@@ -21,6 +21,7 @@ import { KlRollOverButton, RollLine, useRollovers } from './KlRollover'
 import { useBoxesChanged } from './klBoxesChanged'
 import { useKlStages } from './KlStageLine'
 import { markClosedHere, playEmpties } from '../../lib/scenes'
+import { useKlGlance } from './useKlGlance'
 import { useFeature } from '../../lib/features'
 import { useContainerRights } from '../../lib/containerRights'
 
@@ -188,9 +189,10 @@ export function KlLifecycleView({ booking, allocated }: { booking: Booking; allo
   const me = useCurrentUser()
   const steps = useStepsFor(booking)
   const boxNos = useMemo(() => klBoxNos(booking, allocated), [booking, allocated])
-  const states = useMemo(() => klStepStates(steps, lc.ticks, lc.marks, boxNos), [steps, lc.ticks, lc.marks, boxNos])
   // S12: with the new top the steps stand under the eight stages, papers and money after them; without it in the three groups from before
   const byStage = useFeature('nv_booking_top')
+  const auto = useKlGlance(booking.dbId, byStage)?.auto
+  const states = useMemo(() => klStepStates(steps, lc.ticks, lc.marks, boxNos, auto), [steps, lc.ticks, lc.marks, boxNos, auto])
   const where = useKlStages(booking.dbId, states.filter((s) => s.done).length)
   const stageNo = byStage ? where?.stage_no ?? 0 : -1 // -1: the old rule, the first open step
   const p = klProgress(states, stageNo)
@@ -252,7 +254,7 @@ export function KlLifecycleView({ booking, allocated }: { booking: Booking; allo
         <BkCard
           title={`${bookingTypeLabel(booking)} lifecycle`}
           tag={<span className="bk-caption bk-mono">{stepCountText(p.done, p.total, 0)}</span>}
-          action={next && !booking.cancelled && (mayTick(next.step)
+          action={next && !booking.cancelled && !p.closed && (mayTick(next.step)
             ? <button type="button" className="bk-btn bk-btn-primary bk-btn-sm" disabled={busy || confirmNext} onClick={() => { setMsg(null); setConfirmNext(true) }}
                 title={`Ticks "${next.step.name}" with ${nextDay === today ? "today's date" : 'its planned date'}`}>
                 <Check size={14} aria-hidden="true" /> Mark next step done
@@ -290,12 +292,12 @@ export function KlLifecycleView({ booking, allocated }: { booking: Booking; allo
             <BkCard key={g} title={title} tag={<span className="bk-caption">{gDone} of {list.length}</span>} bodyClass="p-0"
               action={byStage && (whole || later) ? <button type="button" className="bk-link text-[13px] font-semibold" onClick={() => setOpenGroups((o) => { const n = new Set(o); n.delete(g); return n })}>Fold</button> : undefined}>
               <ol className="bk-divide">
-                {list.flatMap(({ step: s, done, date, boxesDone }) => {
+                {list.flatMap(({ step: s, done, date, boxesDone, auto: byItself }) => {
                   const bill = INV_KIND[s.key]
                   const mine = bill && inv.data ? inv.data.rows.filter((r) => r.side === 'sales' && r.kind === bill) : []
                   const isNext = next?.step.key === s.key
                   const box = s.group === 'Container'
-                  const allowed = mayTick(s) && !booking.cancelled
+                  const allowed = mayTick(s) && !booking.cancelled && !byItself // done on its own page: nothing to untick here
                   const planned = done ? null : planOf(s)
                   const late = !!planned && planned < today
                   // a planned date can be set on any open step this person may work on (box steps: anyone who sets box dates)
@@ -326,10 +328,10 @@ export function KlLifecycleView({ booking, allocated }: { booking: Booking; allo
                           </p>
                           {bill === 'freight' && mine.map((r) => <InvoiceLine key={r.id} r={r} />)}
                           {bill === 'freight' && mine.length > 0 && !done && !mine[0].ready && <p className="bk-muted text-[11px]">Can be marked sent once it is approved.</p>}
-                          {bill === 'local' && inv.data && !done && <p className="bk-muted text-[11px]">{mine.length ? 'Done once every local invoice below is marked sent.' : 'Each local invoice made in Invoicing shows below as its own step.'}</p>}
+                          {bill === 'local' && inv.data && !done && !s.why && <p className="bk-muted text-[11px]">{mine.length ? 'Done once every local invoice below is marked sent.' : 'Each local invoice made in Invoicing shows below as its own step.'}</p>}
                           {refused?.key === s.key && !done && <p role="alert" className="bk-danger text-[12px] font-medium">{refused.text}</p>}
                           {box && boxNos.length > 0 && !done && <p className="bk-caption">{boxesDone} of {boxNos.length} boxes</p>}
-                          {s.optional && !done && <p className="bk-caption">Also on Bookings, BL pending. Not needed to close the booking.</p>}
+                          {s.optional && !done && <p className="bk-caption">{s.why ?? 'Also on Bookings, BL pending. Not needed to close the booking.'}</p>}
                           {planned && planned === today && <p className="bk-warning text-[11px]">Planned for today, not ticked yet.</p>}
                           {planned && planned > today && <p className="bk-muted text-[11px]">Planned for {bkDate(planned)}. The bell reminds you every day until then, and after it until it is done.</p>}
                         </div>

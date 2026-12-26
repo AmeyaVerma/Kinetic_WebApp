@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { hblStep, klAlertLine, klMainAction, klWhatIsLeft, shipAt, stageWords } from '../../src/lib/klGlance.ts'
 import { klLifecycleSteps, klProgress, klStepStates, nextOpen, PAPERS } from '../../src/components/kinetic/klLifecycleSteps.ts'
-const all = new Set(['shipment', 'container', 'documents', 'do_desk', 'lifecycle', 'invoicing'])
+const all = new Set(['shipment', 'container', 'documents', 'do_desk', 'lifecycle', 'invoicing', 'hbl', 'dnd'])
 const base = { import: false, today: '2026-12-26', stage_no: 0, stage: 'Booked', status: 'Open', steps: [], boxes: 5, ask: null, closed: false, held: false, cancelled: false, qty: 5, on_it: 5, etd: '2027-01-04', eta: '2027-01-20', arrival: null,
   cro: { no: 'CRO/1', till: '2026-12-30', used: false }, hbl: [], hbl_sent: null, hbl_ok: null, hbl_out: null, mbl_in: null, mbl: null, line: null, terms: 'Prepaid', agent_collects: false, waits: [], passes: [], line_do: null, do: null, do_marked: null,
   empties: { back: 0, last_day: null, late: 0 }, stops: ['money'], open: [], admin: false }
@@ -35,6 +35,18 @@ assert.equal(main({ ...imp, stage_no: 6, do: { no: 'DO/1', on: '2026-12-20', til
 assert.match(left({ ...imp, stage_no: 6, do: { no: 'DO/1', on: '2026-12-20', till: null }, empties: { back: 2, last_day: '2026-12-28', late: 0 } })[0], /^3 empties to return$/)
 assert.equal(main({ ...imp, stage_no: 7, do_marked: '2026-12-01', stops: [], admin: true }), 'Close booking'); assert.notEqual(main({ ...imp, stage_no: 7, do_marked: '2026-12-01', stops: [] }), 'Close booking', 'only an Admin closes')
 
+// test of the join, 26 Dec: containers allocated before the CRO went out: the CRO is still the next thing, and What is left names it
+assert.equal(main({ cro: null }), 'Issue CRO'); assert.ok(left({ cro: null }).includes('Pickup order (CRO) not issued'))
+// the containers person: no House BL step is his main button, also where only a tick is missing; the next date is
+{ const box = new Set(['shipment', 'container', 'documents', 'do_desk', 'lifecycle', 'dnd']), got = { ...imp, stage_no: 5, hbl_out: null, do: { no: 'DO/1', on: '2026-12-20', till: null } }
+  assert.equal(main(got), 'Tick House BL released'); assert.equal(main(got, box), 'Enter delivery dates') }
+// Make freight invoice opens the new invoice itself; the Tax Invoice's two papers stay after the DO; detention goes where it is charged
+assert.equal(klMainAction({ ...base, stage_no: 3, hbl: [hbl({ status: 'Issued' })], waits: [wait('freight')] }, all).make, 'freight'); assert.equal(klMainAction({ ...base, stage_no: 3, hbl: [hbl({ status: 'Issued' })], waits: [wait('local')] }, all).make, 'local'); assert.equal(klMainAction(base, all).make, undefined)
+{ const out = { ...base, ...imp, do: { no: 'DO/1', on: '2026-12-20', till: null }, igm: false, can: false }, t = klWhatIsLeft(out, all)
+  assert.ok(t.some((x) => x.key === 'can') && t.find((x) => x.key === 'igm').go.tab === 'shipment'); assert.ok(!klWhatIsLeft({ ...out, igm: true, can: true }, all).some((x) => ['can', 'igm'].includes(x.key))) }
+{ const t = klWhatIsLeft({ ...base, ...imp, stage_no: 7, do_marked: '2026-12-01', stops: ['TESU1 has 3 days of detention not billed or waived', 'the Tax Invoice is still to be made, the proforma is paid: PF1'] }, all)
+  assert.deepEqual(t.filter((x) => x.key.startsWith('stop')).map((x) => x.go.tab), ['dnd', 'invoicing']) }
+
 // nothing on hold, closed or cancelled; a planned date that passed is asked for and never moves the ship
 for (const x of [{ held: true }, { closed: true }, { cancelled: true }]) assert.equal(main({ ...x, on_it: 0 }), null)
 assert.equal(main({ ask: 'The ship was to sail on 20 Dec. Enter the date.' }), 'Enter dates'); assert.match(klAlertLine({ ...base, ask: 'Enter the date.' }), /Enter the date/)
@@ -42,6 +54,11 @@ assert.equal(main({ ask: 'The ship was to sail on 20 Dec. Enter the date.' }), '
 assert.equal(main({ stage_no: 3, hbl: [hbl({ status: 'Issued' })] }, new Set(['container'])), null)
 
 // C16: the lifecycle's next step
+{ const all = (cross) => klStepStates(klLifecycleSteps('Export', 1, false, cross), new Map(), [], []).map((s) => (s.step.key === 'lc_local_invoice' ? s : { ...s, done: true })) // everything but the local invoice is done
+  assert.equal(nextOpen(all(false), 7)?.step.key, 'lc_local_invoice', 'an export still asks for it'); assert.equal(nextOpen(all(true), 7), null, 'a cross trade does not (3734)')
+  assert.match(all(true).find((s) => s.step.key === 'lc_local_invoice').step.why, /cross trade/) }
+{ const s = klStepStates(klLifecycleSteps('Export', 1), new Map(), [], [], { lc_agent_soa: '2026-12-20', lc_rates_set: null }).filter((x) => x.auto) // done on its own page: done here, with the day where one is known
+  assert.deepEqual(s.map((x) => [x.step.key, x.done, x.date]).sort(), [['lc_agent_soa', true, '2026-12-20'], ['lc_rates_set', true, null]]) }
 const steps = klLifecycleSteps('Export', 1), none = klStepStates(steps, new Map(), [], ['AAAU1111111'])
 assert.equal(klProgress(none).nextName, 'Booking received', 'a new booking starts at the first step')
 assert.ok(!/received/.test(klProgress(none, 3).nextName) && nextOpen(none, 3).step.stage === 3, 'a booking that has sailed never asks for "Booking received"')

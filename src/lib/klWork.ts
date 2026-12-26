@@ -12,7 +12,7 @@ export interface NvJob {
   id: string; ref: string; dir: string; customer: string | null; pol: string | null; pod: string | null; etd: string | null; eta: string | null; gate_open: string | null
   /** 0 Booked .. 6 Delivered (klStages) */ stage: number; held: boolean; /** the date the database asks for, in words */ ask: string | null
   boxes: number; qty: number; /** a House BL number from the old ERP */ old_hbl: boolean; cro: boolean; /** Lifecycle steps done, lc_... */ ticks: string[]
-  arrived: string | null; igm: boolean; do_no: string | null; bls: NvBl[]; /** what a BL or a DO release still waits for */ needs: NvNeed[]
+  arrived: string | null; /** the IGM no. is on the booking */ igm: boolean; /** the arrival notice went out */ can?: boolean; do_no: string | null; bls: NvBl[]; /** what a BL or a DO release still waits for */ needs: NvNeed[]
 }
 export interface NvRepair { id: string; job: string; no: string; stage: 'estimate_received' | 'to_recover'; ref: string | null; since: string }
 /** One open booking's containers as MNR counts them: only what these lines need. */
@@ -24,7 +24,8 @@ export interface NvUnbilled { booking_id: string; ref: string; customer: string 
 export interface KlFacts {
   today: string; me: MyLanes; people: DoPeople
   jobs: NvJob[]; repairs: NvRepair[]; boxes: NvBoxes[]; cuts: NvCut[]; surrenders: NvSurrender[]; unbilled: NvUnbilled[]
-  /** stopped or running containers with days over that are not on an invoice yet, per booking */ detention: { ref: string; customer: string | null; n: number }[]
+  /** containers that are back with days over and no detention invoice yet, per booking; raised: the days are charged already, only the invoice is left */ detention: { ref: string; customer: string | null; n: number; raised?: boolean }[]
+  /** proformas paid in full whose Tax Invoice is still to be made */ toTax?: { id: string; ref: string; customer: string | null; no: string | null }[]
   /** already asked for by another line (a purchase invoice is in), so the same booking does not ask twice */ billed?: Set<string>
 }
 
@@ -84,15 +85,22 @@ export function klWork(f: KlFacts): WorkRow[] {
 
     if (me.documents) {
       // an export that has not gone anywhere yet; once its date is past, the date itself is asked for instead
-      if (!imp && j.stage === 0 && !j.cro && !j.ask && j.boxes > 0) go(`cro:${j.id}`, until(j.gate_open ?? j.etd), 'Issue the CRO', line(j.ref, j.customer, route), 'Open containers', at(j.ref, 'container'))
-      if (!j.bls.length && !j.old_hbl && !j.ticks.some((t) => t === 'lc_hbl_released' || t === 'lc_hbl_issued') && (imp ? j.stage >= 3 && j.stage < 6 : j.stage >= 1 && j.stage < 4)) go(`hbl:${j.id}`, imp ? comes : until(j.etd), 'Make the House BL', facts, 'Make the BL', at(j.ref, 'documents'))
+      if (!imp && j.stage === 0 && !j.cro && !j.ask) go(`cro:${j.id}`, until(j.gate_open ?? j.etd), 'Issue the CRO', line(j.ref, j.customer, route), 'Open containers', at(j.ref, 'container'))
+      if (!j.bls.length && !j.old_hbl && !j.ticks.some((t) => t === 'lc_hbl_released' || t === 'lc_hbl_issued') && (imp ? j.stage >= 3 && j.stage < 6 : j.stage >= 1 && j.stage < 4)) {
+        // an import that is here already had its House BL from elsewhere: only the tick is missing, as the booking page says
+        if (imp && j.stage >= 5) go(`hbl:${j.id}`, comes, 'House BL not marked released', facts, 'Tick it', at(j.ref, 'lifecycle'))
+        else go(`hbl:${j.id}`, imp ? comes : until(j.etd), 'Make the House BL', facts, 'Make the BL', at(j.ref, 'documents'))
+      }
       for (const b of j.bls) { const s = nvBlStep(b, j); if (s?.who === 'documents') go(`bl:${b.id}`, imp ? comes : until(j.etd), s.title, line(b.no ?? j.ref, b.no && j.ref, j.customer, imp ? when : sails), s.button, `/nvocc/${encodeURIComponent(j.ref)}/bl/${b.id}`) }
       if (left.some((n) => n.key === 'terms') && (imp ? near : j.stage >= 1)) go(`terms:${j.id}`, imp ? comes : until(j.etd), 'Choose Prepaid or Collect on the booking', facts, 'Open booking', at(j.ref, 'shipment'))
       // the agent's confirmation: only where an outside agent collects (the database leaves it out at our own ports)
       if (left.some((n) => n.key === 'agent') && (imp ? near : j.stage >= 5)) go(`agent:${j.id}`, comes === null ? null : Math.min(comes, 0) || comes, "Mark the agent's collection", line(j.ref, j.customer, 'the agent collects this freight', when), 'Open', at(j.ref, 'documents'))
+      // the Tax Invoice needs both, so they stay after the DO went out too
+      if (imp && near) {
+        if (!j.can && !j.ticks.includes('lc_can_sent')) go(`can:${j.id}`, comes === null ? null : comes - 2, 'Send the arrival notice', facts, 'Open documents', at(j.ref, 'documents'))
+        if (!j.igm) go(`igm:${j.id}`, comes === null ? null : comes - 1, j.ticks.includes('lc_igm_filed') ? 'IGM filed: enter its number' : 'IGM not filed', line(j.ref, 'the surveyor files it', when), 'Enter the no.', at(j.ref, 'shipment'))
+      }
       if (imp && j.stage < 6 && !j.do_no) {
-        if (near && !j.ticks.includes('lc_can_sent')) go(`can:${j.id}`, comes === null ? null : comes - 2, 'Send the arrival notice', facts, 'Open documents', at(j.ref, 'documents'))
-        if (near && !j.igm && !j.ticks.includes('lc_igm_filed')) go(`igm:${j.id}`, comes === null ? null : comes - 1, 'IGM not filed', line(j.ref, 'the surveyor files it', when), 'Open documents', at(j.ref, 'documents'))
         if (near && left.some((n) => n.key === 'hbl')) go(`obl:${j.id}`, comes, 'Get the original House BL back', facts, 'Mark it', at(j.ref, 'documents'))
         if (near && left.some((n) => n.key === 'line_do')) go(`linedo:${j.id}`, comes, "Get the line's DO", facts, 'Mark it', at(j.ref, 'documents'))
         if (!left.length && comes !== null && comes <= 0) go(`do:${j.id}`, 0, 'DO can be issued now', line(j.ref, j.customer, 'nothing holds it'), 'Issue DO', `/documents?tab=do&sub=${encodeURIComponent('Ready to issue')}&open=${encodeURIComponent(j.ref)}`)
@@ -106,18 +114,21 @@ export function klWork(f: KlFacts): WorkRow[] {
     if (me.accounts && !billed.has(j.ref) && !f.unbilled.some((u) => u.kind === 'nvocc' && u.ref === j.ref)) {
       const inv = left.filter(isInvoice)
       // an export's invoice is wanted when it sails, an import's in the 15 days before it arrives
-      if (inv.length && (imp ? comes !== null && comes <= 15 || !!j.arrived : j.stage >= 2)) go(`inv:${j.id}`, imp ? comes : until(j.etd), inv.length > 1 ? 'Make the freight and local invoices' : `Make the ${inv[0].key} invoice`, facts, 'Make invoice', `${at(j.ref, 'invoicing')}&new=sales`)
+      if (inv.length && (imp ? comes !== null && comes <= 15 || !!j.arrived : j.stage >= 2)) go(`inv:${j.id}`, imp ? comes : until(j.etd), inv.length > 1 ? 'Make the freight and local invoices' : `Make the ${inv[0].key} invoice`, facts, 'Make invoice', `${at(j.ref, 'invoicing')}&new=sales&bill=${inv.some((n) => n.key === 'freight') ? 'freight' : 'local'}`)
       else if (!inv.length && left.some((n) => n.key.startsWith('inv:')) && (imp ? !!j.arrived || comes !== null && comes <= 0 : j.stage >= 3)) go(`pay:${j.id}`, 0, 'Payment to record or ask for', line(j.ref, j.customer, `the ${imp ? 'DO' : 'BL'} waits for it`), 'Open invoices', at(j.ref, 'invoicing'))
     }
   }
 
   if (me.accounts) {
-    for (const u of f.unbilled) if (!billed.has(u.ref)) {
+    const paid = new Set((f.toTax ?? []).map((x) => x.ref))
+    for (const x of f.toTax ?? []) go(`tax:${x.id}`, 0, 'Proforma is paid: make the Tax Invoice', line(x.ref, x.customer, x.no), 'Open proforma', `${at(x.ref, 'invoicing')}&invoice=${x.id}`)
+    for (const u of f.unbilled) if (!billed.has(u.ref) && !(u.proforma && paid.has(u.ref))) {
       const part = u.missing_part === 'freight' || u.missing_part === 'local' ? `${u.missing_part} ` : ''
       const to = u.kind === 'nvocc' ? at(u.ref, 'invoicing') : `/freight/${u.booking_id}?tab=invoicing`
-      go(`unb:${u.booking_id}`, u.days === null ? null : -Math.max(0, u.days), u.proforma ? 'Make the tax invoice once it is paid' : `Make the ${part}invoice`, line(u.ref, u.customer, u.sailed && `sailed ${shortDate(u.sailed)}`), u.proforma ? 'Open invoices' : 'Make invoice', u.proforma ? to : `${to}&new=sales`)
+      go(`unb:${u.booking_id}`, u.days === null ? null : -Math.max(0, u.days), u.proforma ? 'Make the tax invoice once it is paid' : `Make the ${part}invoice`, line(u.ref, u.customer, u.sailed && `since ${shortDate(u.sailed)}`), u.proforma ? 'Open invoices' : 'Make invoice', u.proforma ? to : `${to}&new=sales${u.kind === 'nvocc' ? `&bill=${part ? u.missing_part : 'freight'}` : ''}`)
     }
-    for (const d of f.detention) go(`det:${d.ref}`, null, `Detention to invoice: ${plural(d.n, 'container')}`, line(d.ref, d.customer), 'Open invoices', at(d.ref, 'invoicing'))
+    for (const d of f.detention) d.raised ? go(`det:${d.ref}`, null, `Detention charged, invoice to make: ${plural(d.n, 'container')}`, line(d.ref, d.customer), 'Make invoice', `${at(d.ref, 'invoicing')}&put=detention`)
+      : go(`det:${d.ref}`, null, `Detention to charge: ${plural(d.n, 'container')}`, line(d.ref, d.customer), 'Open detention', '/free-days?tab=dnd')
     for (const r of f.repairs) if (r.stage === 'to_recover') go(`rec:${r.id}`, null, 'Repair to invoice', line(r.no, r.ref, r.job), 'Open', r.ref ? at(r.ref, 'invoicing') : '/free-days?tab=repairs')
   }
   if (me.containers || me.documents) for (const b of f.boxes) {

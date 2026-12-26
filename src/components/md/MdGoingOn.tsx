@@ -81,7 +81,7 @@ export function MdAgentsCard() {
   return <Card title="Agents and SOA" right={<Link className="ops-link" to="/soa">Open SOA</Link>}>
     <div data-testid="md-agents">{a === undefined ? <MdWait /> : a === null ? <MdNote bad>The agents could not be read just now. Reload to try again.</MdNote> : <CountRows rows={[
       { key: 'make', title: `SOAs to make for ${monthName(a.last)}`, sub: a.older ? `${plural(a.older, 'more')} from earlier months` : undefined, n: a.make - a.older, to: '/soa/nvocc', bad: true },
-      { key: 'owe', title: 'Agents who have not settled', n: a.owe, to: '/soa/nvocc', bad: true },
+      { key: 'owe', title: 'Agents who have not settled', sub: 'Months that are over', n: a.owe, to: '/soa/nvocc', bad: true },
       { key: 'end', title: 'Agreements ending in 30 days', n: a.ending, to: '/agents' },
     ]} />}</div>
   </Card>

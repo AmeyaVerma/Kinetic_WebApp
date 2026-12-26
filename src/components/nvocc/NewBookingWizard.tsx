@@ -405,7 +405,7 @@ function RouteStep({ form, set }: { form: NvForm; set: SetFn }) {
         <Field label="Port of receipt" pending={form.receipt.pending}>
           <MasterPicker master="sea_port" value={form.receipt.name} onPick={(p) => set('receipt', pick(p))} onClear={() => set('receipt', NO_PICK)} placeholder="If not the POL" />
         </Field>
-        <Field label="POL *" pending={form.loading.pending} error={form.direction === 'Export' && lane ? 'An export loads at an Indian port.' : undefined}>
+        <Field label="POL *" pending={form.loading.pending} error={form.direction === 'Export' && lane ? (form.crossTrade ? 'A cross trade has both ports outside India.' : 'An export loads at an Indian port.') : undefined}>
           <MasterPicker master="sea_port" value={form.loading.name} onPick={(p) => set('loading', pick(p))} onClear={() => set('loading', NO_PICK)} placeholder="Port of loading" />
         </Field>
         <Field label="POD *" pending={form.destination.pending}

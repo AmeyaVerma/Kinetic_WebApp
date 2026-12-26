@@ -25,6 +25,7 @@ import { ReceiptsDialog, type ReceiptInvoice } from './ReceiptsDialog'
 import { MakeReceiptButton } from './MakeReceiptButton'
 import { AdminDeleteInvoiceDialog } from './AdminDeleteInvoiceDialog'
 import { TdsLetterStrip, useTdsLetter } from './TdsLetterStrip'
+import { BILL_NAME, type BillType } from '../../lib/billType'
 import { DocsMissingCell } from './DocsMissing'
 import { docsMissingFor, type DocsMissingRow } from '../../lib/docsMissing'
 import { approvalStates, stateLine, toRedo, type ApprovalState } from '../../lib/invoiceApprovals'
@@ -172,7 +173,7 @@ export function InvoicingPanel({
   const [fromRatesMsg, setFromRatesMsg] = useState('')
   const pf = prefill ?? own
   // 24 Dec (Siddharth): an opened invoice is a step in the history, so Back returns to this booking's invoices and not to the page before the booking
-  const [stepEditor, setEditor] = useStepState<{ id: string | null; docType: DocType; against?: InvoiceRow | null; lines?: EditorLine[] }>('editor', (e) => !!e.id)
+  const [stepEditor, setEditor] = useStepState<{ id: string | null; docType: DocType; against?: InvoiceRow | null; lines?: EditorLine[]; bill?: BillType }>('editor', (e) => !!e.id)
   const [pickingCredit, setPickingCredit] = useState(false)
   const [noteKind, setNoteKind] = useState<'credit_note' | 'debit_note'>('credit_note')
   const [showPurchase, setShowPurchase] = useState(false)
@@ -223,14 +224,15 @@ export function InvoicingPanel({
   const startNew = sp.get('new') === 'sales' && !!(ff || booking) && mayAdd && !onHold
   useEffect(() => {
     if (!startNew) return
-    const next = new URLSearchParams(sp); next.delete('new'); setSp(next, { replace: true })
-    add('sales')
+    const bill = sp.get('bill') as BillType | null // the type the button named (Kinetic NVOCC); it can still be changed on the invoice
+    const next = new URLSearchParams(sp); next.delete('new'); next.delete('bill'); setSp(next, { replace: true })
+    if (bill && bill in BILL_NAME && booking) setEditor({ id: null, docType: 'sales', bill }); else add('sales')
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [startNew])
   const wanted = sp.get('invoice')
   const asked = !stepEditor && wanted ? rows.find((x) => x.id === wanted) : undefined
   const askedKind = asked && kindOf(asked)
-  const editor = stepEditor ?? (asked && askedKind ? { id: asked.id, docType: askedKind === 'purchase' || askedKind === 'all' ? 'sales' as DocType : askedKind, against: undefined, lines: undefined } : null)
+  const editor = stepEditor ?? (asked && askedKind ? { id: asked.id, docType: askedKind === 'purchase' || askedKind === 'all' ? 'sales' as DocType : askedKind, against: undefined, lines: undefined, bill: undefined } : null)
   const closeEditor = () => { if (stepEditor) setEditor(null); else { const next = new URLSearchParams(sp); next.delete('invoice'); setSp(next, { replace: true }) } }
 
   // The charge sheet asks for an invoice prefilled from its selected lines.
@@ -255,7 +257,7 @@ export function InvoicingPanel({
     return (
       <InvoiceEditor
         invoiceId={editor.id} docType={editor.docType} booking={booking} ff={ff} prefillLines={editor.lines} prefillParty={partyId ? { id: partyId, name: '' } : null}
-        against={editor.against} lane={lane} onClose={() => { closeEditor(); void load() }}
+        against={editor.against} startBill={editor.bill} lane={lane} onClose={() => { closeEditor(); void load() }}
         key={`${editor.docType}:${editor.id ?? editor.against?.id ?? 'new'}`} onCreditNote={canNote && editor.id && byId.get(editor.id) ? () => setEditor({ id: null, docType: 'credit_note', against: byId.get(editor.id ?? '') }) : undefined}
       />
     )

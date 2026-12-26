@@ -17,7 +17,8 @@ import { plural } from './format'
  * came back, with each checker's decision and the comments. 24 Dec: "remove invoices from this list once approved by all 3", so an approved one leaves.
  */
 
-export function useAwaitingApprovals(on: boolean): ApprovalRequest[] | null | undefined {
+/** `own`: also what waits for this person's own yes, for a Home whose card would else say that none is waiting (Kinetic, 26 Dec). */
+export function useAwaitingApprovals(on: boolean, own = false): ApprovalRequest[] | null | undefined {
   // staff also keep their own invoices that came back (rejected or changed) until they send them again
   const staff = !useOpsRole().admin
   const [rows, setRows] = useState<ApprovalRequest[] | null | undefined>(undefined)
@@ -28,13 +29,13 @@ export function useAwaitingApprovals(on: boolean): ApprovalRequest[] | null | un
     let refused = false
     const read = () => {
       if (refused || document.visibilityState !== 'visible') return
-      void approvalList().then((r) => { if (r.error && /cannot open/i.test(r.error)) refused = true; if (live) setRows((was) => (r.error ? (/cannot open|does not exist|schema cache|could not find/i.test(r.error) ? null : was) : r.rows.filter((x) => (x.status === 'Waiting' || (staff && x.sent_by_me && toRedo(x))) && x.latest && !x.for_me))) }, () => undefined)
+      void approvalList().then((r) => { if (r.error && /cannot open/i.test(r.error)) refused = true; if (live) setRows((was) => (r.error ? (/cannot open|does not exist|schema cache|could not find/i.test(r.error) ? null : was) : r.rows.filter((x) => (x.status === 'Waiting' || (staff && x.sent_by_me && toRedo(x))) && x.latest && (own || !x.for_me)))) }, () => undefined)
     }
     read()
     const t = setInterval(read, 60_000)
     document.addEventListener('visibilitychange', read)
     return () => { live = false; clearInterval(t); document.removeEventListener('visibilitychange', read) }
-  }, [on, staff])
+  }, [on, staff, own])
   return on ? rows : null
 }
 
@@ -51,7 +52,7 @@ export function AwaitingApprovalCard({ rows, className = '' }: { rows: ApprovalR
         {rows && rows.length > 0 && <ul className="mt-2 divide-y divide-border">
           {shown.map((r) => <li key={r.id}>
             <Link to={to(r)} className="flex items-baseline justify-between gap-3 py-2 text-[13px]">
-              <span className="min-w-0"><b className="block truncate text-text">{r.ref || r.doc_kind}</b><span className="block truncate text-text-muted">{r.party || 'No customer'} · {r.status === 'Waiting' ? waitingLine(r) : <span className="text-danger">{stateLine(r)}, send it again</span>}</span></span>
+              <span className="min-w-0"><b className="block truncate text-text">{r.ref || r.doc_kind}</b><span className="block truncate text-text-muted">{r.party || 'No customer'} · {r.status === 'Waiting' ? (r.for_me ? stateLine(r) : waitingLine(r)) : <span className="text-danger">{stateLine(r)}, send it again</span>}</span></span>
               <span className="shrink-0 tabular-nums text-text"><span className="text-text-muted">{r.currency}</span> {requestTotal(r)}</span>
             </Link>
           </li>)}

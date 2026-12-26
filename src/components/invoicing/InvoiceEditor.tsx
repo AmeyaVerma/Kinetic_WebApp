@@ -31,7 +31,7 @@ import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { BRAND, useCompanyKind, useFfKind } from '../../lib/company'
 import { useAccess } from '../../lib/access'
 import { InvoicePo } from './InvoicePo'
-import { calcLine, calcTotals, inrStatement, invoiceRate, isSezTreatment, subtotalsByCurrency, taxContextFor, money, amountInWords, type EditorLine, type TaxContextResult } from '../../lib/invoiceCalc'
+import { calcLine, calcTotals, noteNeedsReason, inrStatement, invoiceRate, isSezTreatment, subtotalsByCurrency, taxContextFor, money, amountInWords, type EditorLine, type TaxContextResult } from '../../lib/invoiceCalc'
 import { fmtDate } from '../../lib/dates'
 import { findRateCard, type Lane } from '../../lib/rateSource'
 import { DateBox } from '../ui/DateInput'
@@ -128,7 +128,7 @@ export function lineFromItem(i: InvoiceItem, invCur: string, source: EditorLine[
 const isNoteDoc = (k?: string | null) => k === 'Credit Note' || k === 'Debit Note'
 
 export function InvoiceEditor({
-  invoiceId, docType, booking, ff, prefillLines, prefillParty, against, lane, pickBooking, onClose, onCreditNote,
+  invoiceId, docType, booking, ff, prefillLines, prefillParty, against, startBill, lane, pickBooking, onClose, onCreditNote,
 }: {
   invoiceId: string | null
   docType: DocType
@@ -137,6 +137,8 @@ export function InvoiceEditor({
   prefillLines?: EditorLine[]
   prefillParty?: { id: string; name: string } | null
   against?: InvoiceRow | null
+  /** The type a new invoice starts with, when the button that opened it named one. */
+  startBill?: BillType
   /** Mode and lane of the booking or shipment, used to find a matching rate card. */
   lane?: Lane
   /** Opened from Invoicing (23 Dec): the booking is chosen here, or left empty. Gives the lines to start with, if any. */
@@ -196,7 +198,7 @@ export function InvoiceEditor({
   const [confirming, setConfirming] = useState(false)
   // F2: a credit or debit note needs a reason, and an Admin's approval before it is issued (server: migration 0216)
   const NOTE_REASONS = ['Rate correction', 'Waived charge', 'Wrong quantity', 'Detention', 'Port shifting', 'Extra charge', 'Other']
-  const isNote = isRks && (docType === 'credit_note' || docType === 'debit_note')
+  const isNote = noteNeedsReason(docType, { rksRules: isRks, klNvocc, notesFree })
   const [noteReason, setNoteReason] = useState('')
   const [noteNote, setNoteNote] = useState('')
   const isAdminUser = String(viewAs ?? user?.role) === 'admin'
@@ -420,7 +422,7 @@ export function InvoiceEditor({
   const rksEx = (cur: string, ls: EditorLine[]) => (cur === 'INR' ? 1 : ls.find((x) => x.currency === cur && x.exRate > 0)?.exRate ?? 0)
 
   // Siddharth, 23 Dec (SQL 2960): Freight (one per booking) or Local (many); the invoice then stands on that Lifecycle step by itself
-  const [billPick, setBillPick] = useState<BillType | null>(null)
+  const [billPick, setBillPick] = useState<BillType | null>(startBill ?? null)
   const typed = docType === 'sales' && !against && !!(booking?.id ?? ff?.id ?? row?.booking_id ?? row?.ff_shipment_id)
   const nvTypes = useFeature('nv_bill_types') && klNvocc && !!(booking?.id ?? row?.booking_id) // SQL 3673: Detention, Repair recovery, and a freight invoice for each customer
   const billType = billPick ?? row?.bill_type ?? startType(lines.map((l) => l.name), nvTypes)

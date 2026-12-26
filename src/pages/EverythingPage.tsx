@@ -26,6 +26,7 @@ import { portShown } from '../lib/portDisplay'
 import { useSimpleView } from '../lib/simpleView'
 import { supabase } from '../lib/supabaseClient'
 import { GRADE_LABEL } from './kinetic/klFleetHealth'
+import { loadDoBoard } from './kinetic/klRelease'
 import { loadFleet } from './kinetic/klFleet'
 
 /**
@@ -52,7 +53,7 @@ function Page() {
         {kl && <FleetCards />}
         <AgentsCard kl={kl} counts={counts} />
         <MoneyCard report={report} />
-        {kl ? <KlPapersCard /> : <PapersCard />}
+        {kl ? <KlPapersCard counts={counts} /> : <PapersCard />}
         <ForwardingCard />
         {kl ? <KlBoxesCard counts={counts} /> : <BoxesCard />}
         <RatesCard kl={kl} report={report} />
@@ -117,9 +118,10 @@ function FleetCards() {
     grades: GRADES.map((g): Bar => ({ key: g, label: GRADE_LABEL[g], n: f.filter((x) => (x.grade ?? 'none') === g).length, to: `/fleet?grade=${g}` })).filter((x) => x.n).sort((x, y) => y.n - x.n),
     doing: bars(f.map((x) => ({ key: x.group, label: x.group === 'Unknown' ? 'Not known' : fleetGroupLabel(x.group) })), (k) => `/fleet?tab=${encodeURIComponent(k)}`, '/fleet', 9),
   } : null
+  const out = f ? f.filter((x) => x.group === 'Out of fleet').length : 0
   const body = (rows: Bar[] | undefined): ReactNode => (f === undefined ? <MdWait /> : !rows ? <MdNote bad>The containers could not be read just now.</MdNote> : rows.length ? <Bars rows={rows} /> : <MdNote>No container is in the fleet yet.</MdNote>)
   return <>
-    <Card title={f ? `Where our ${plural(f.length, 'container')} are` : 'Where our containers are'} right={more('/fleet', 'Map and list')}><div data-testid="everything-where">{body(b?.where)}</div></Card>
+    <Card title={f ? `Where our ${plural(f.length, 'container')} are` : 'Where our containers are'} right={more('/fleet', 'Map and list')}><div data-testid="everything-where">{body(b?.where)}{out > 0 && <MdNote>{out} of these {out === 1 ? 'is' : 'are'} out of the fleet. Home counts the other {f!.length - out}.</MdNote>}</div></Card>
     <Card title="Container grades" right={more('/fleet', 'Grade and age')}><div data-testid="everything-grades">{body(b?.grades)}</div></Card>
     <Card title="What they are doing" right={more('/fleet/balance', 'Plan and leases')}><div data-testid="everything-doing">{body(b?.doing)}</div></Card>
   </>
@@ -129,7 +131,7 @@ function FleetCards() {
 function AgentsCard({ kl, counts }: { kl: boolean; counts: Counts | null | undefined }) {
   const rows: GoRow[] = kl ? [
     { key: 'agents', title: 'Agents', sub: 'Balance, ports and papers of each', n: of(counts, (c) => c.agents), to: '/agents' },
-    { key: 'soa', title: 'NVOCC SOAs not settled', n: of(counts, (c) => c.settle), to: '/soa/nvocc', bad: true },
+    { key: 'soa', title: 'NVOCC SOAs not settled', sub: 'This month too, if its SOA is made', n: of(counts, (c) => c.settle), to: '/soa/nvocc', bad: true },
     { key: 'agr', title: 'Agreements in force', n: of(counts, (c) => c.agreements), to: '/agents' },
   ] : [
     { key: 'agents', title: 'Agents', sub: 'Bookings, contacts and papers of each', n: of(counts, (c) => c.agents), to: '/agents' },
@@ -152,10 +154,15 @@ function MoneyCard({ report: r }: { report: Report | null | undefined }) {
 
 const notOut = (d: ReturnType<typeof useDeliveryOrders>) => (d.data === undefined ? undefined : d.data === null || d.err ? null : d.data.rows.filter(doNotOut).length)
 const DO_ROW = (n: number | null | undefined): GoRow => ({ key: 'do', title: 'DOs not released', sub: 'Arrived, the DO is not out yet', n, to: '/delivery-orders?show=notout', bad: true })
-function KlPapersCard() {
-  const bl = useKlBlPending(), dos = useDeliveryOrders()
+/** Our own DOs of NVOCC imports that have arrived, from the rows of the DO desk. */
+const readNvDo = async () => { const r = await loadDoBoard(); return r.error || r.missing ? null : r.rows.filter((x) => x.state !== 'Issued' && x.state !== 'Arriving').map((x) => x.bookingId) }
+function KlPapersCard({ counts }: { counts: Counts | null | undefined }) {
+  const bl = useKlBlPending(), dos = useDeliveryOrders(), nv = useLoad(readNvDo)
+  // only the running ones, as the morning summary: on the others every empty is back and nothing is left to hand over
+  const running = new Set((counts?.stages ?? []).map((s) => s.id)), nvDo = !nv || !counts ? (nv === null || counts === null ? null : undefined) : nv.filter((id) => running.has(id)).length
   return <Card title="Papers and release" right={more('/documents', 'Documents')}><div data-testid="everything-papers"><CountRows rows={[
-    { key: 'bl', title: 'NVOCC BLs not released', sub: 'Not surrendered, released or handed in', n: bl.error ? null : bl.count?.n, to: NV_BL, bad: true }, DO_ROW(notOut(dos)),
+    { key: 'bl', title: 'NVOCC BLs not released', sub: 'Not surrendered, released or handed in', n: bl.error ? null : bl.count?.n, to: NV_BL, bad: true },
+    { key: 'nvdo', title: 'NVOCC DOs not released', sub: 'Running bookings that arrived, our DO is not given', n: nvDo, to: '/documents?tab=do', bad: true }, { ...DO_ROW(notOut(dos)), title: 'Freight DOs not released' },
   ]} /></div></Card>
 }
 const readBl = async () => { const r = await loadBlPending(); return r.error ? null : r.rows.length }

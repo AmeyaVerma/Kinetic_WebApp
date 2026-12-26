@@ -1,11 +1,10 @@
-/* Undo 3580. Everything typed on Office expenses is lost (the history rows in audit_log stay); files stay in the office-bills bucket until deleted from the Storage page. */
+/* Undo 3580. What was typed on Office expenses stays in its three tables, which nobody can open without the functions; running 3580 again shows it as before. The files stay in the office-bills bucket. */
 select cron.unschedule('office-renewals');
 drop policy if exists "office-bills read" on storage.objects;
 drop policy if exists "office-bills insert" on storage.objects;
 do $$ declare f record; begin
   for f in select p.oid::regprocedure sig from pg_proc p where p.pronamespace = 'public'::regnamespace and (p.proname like 'office\_%' or p.proname = '_office_cost') loop execute 'drop function ' || f.sig; end loop;
 end $$;
-drop table public.office_expense_bills, public.office_expense_renewals, public.office_expense_items;
 do $$ declare f record; begin
   for f in select p.oid::regprocedure sig from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname like '\_office\_%' loop execute 'drop function ' || f.sig; end loop;
 end $$;

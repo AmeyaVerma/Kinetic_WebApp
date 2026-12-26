@@ -33,7 +33,7 @@ import { useAgentNames } from '../components/kinetic/KlPartiesCard'
 import { klBoxNos } from '../components/kinetic/klLifecycleSteps'
 import { useDataStore } from '../store/useDataStore'
 import { deriveStatus } from '../lib/milestones'
-import { fmtDate } from '../lib/dates'
+import { fmtDate, istDay } from '../lib/dates'
 import { supabase } from '../lib/supabaseClient'
 import { useKlMoney } from '../lib/klMoney'
 import { useAccess } from '../lib/access'
@@ -260,7 +260,7 @@ function NvoccListPage() {
       cros: extras?.cros.get(id) ?? [], dos: uniq([...(extras?.dos.get(id) ?? []), b.doNumber ?? '']),
       agents: agentIds.map((a) => agentNames?.get(a) ?? '').filter(Boolean),
       depots: depotIds.map((d) => extras?.depotNames.get(d) ?? '').filter(Boolean),
-      next: nextStepFor(status, b.direction, s, qty), cutoff: type === 'Export' ? cutoffOf(b) : null,
+      next: nextStepFor(status, b.direction, s, qty, { hasHbl: extras ? !!(extras.hbls.get(id)?.length || b.hblNo) : undefined, doOut: !!(extras?.dos.get(id)?.length || b.doNumber), sailDue: !!b.etd && istDay(b.etd) < istDay(new Date()) }), cutoff: type === 'Export' ? cutoffOf(b) : null,
       vessel: [b.vesselName, b.voyageNo].filter(Boolean).join(' '), line: b.shippingLine ?? '', pol: b.pol ?? '', pod: b.pod ?? '', fpod: b.finalPlaceOfDischarge ?? '',
       etd: b.etd || null, eta: b.eta || null, shipper: b.shipper ?? '', consignee: b.consignee ?? '', created: b.createdAt ?? '', isTest: !!b.isTest,
     }

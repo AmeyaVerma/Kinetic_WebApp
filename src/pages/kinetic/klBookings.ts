@@ -140,10 +140,10 @@ export function bookingSizeGroup(size: string | null | undefined, type: string |
  * What the team does next, from the worked-out status. Kept for the list page; the full answer (CRO expiry, surveyor,
  * release gate) is klNextStep in src/components/kinetic/klBookingRules.ts, which this calls.
  */
-export function nextStepFor(status: string, direction: string, s: KlBookingStatus | undefined, qty: number): string {
+export function nextStepFor(status: string, direction: string, s: KlBookingStatus | undefined, qty: number, more: { hasHbl?: boolean; doOut?: boolean; sailDue?: boolean } = {}): string {
   // sweep item 21: a closed booking has no next step
   if (!status || status === 'Cancelled' || status === 'Closed') return '—'
   if (status === 'Hold') return 'Admin: release the hold'
   return klNextStep({ status, direction, qty, allocated: s?.allocated, atPort: s?.atPort, hasSurveyor: true, hasEmptyYard: true,
-    cro: status === 'CRO issued' ? { state: 'Live', validUntil: null } : null }).label
+    cro: status === 'CRO issued' ? { state: 'Live', validUntil: null } : null, ...more }).label
 }

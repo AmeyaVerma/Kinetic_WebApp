@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
+import { istDay } from '../../lib/dates'
 import type { Booking } from '../../lib/types'
 import { loadBookingBoxes, type KlBookingBox, type KlCro } from '../../pages/kinetic/klBookings'
 import { loadReleaseState } from '../../pages/kinetic/klRelease'
@@ -104,7 +105,8 @@ export function useKlBookingFacts(booking: Booking, enabled: boolean): KlBooking
       status, direction: booking.direction, cancelled: booking.cancelled, onHold: status === 'Hold' || !!row?.hold_reason,
       qty, allocated, cro: cro && cs ? { state: cs, validUntil: cro.validUntil } : null,
       hasSurveyor: !!(row?.surveyor_ref_id || row?.surveyor_id), hasEmptyYard: !!(row?.empty_yard_id || row?.depot_id), hasDepot: !!row?.depot_id,
-      msdsMissing: missing, releaseOpen: release ? release.open : null,
+      msdsMissing: missing, releaseOpen: release ? release.open : null, hasHbl: bls.some((b) => b.role === 'House' && b.status !== 'Cancelled') || !!booking.hblNo, doOut: !!made.doNo,
+      sailDue: !!booking.etd && istDay(booking.etd) < today,
     })
     return {
       loaded: done && (st.loaded || !enabled), status, statusMissing: st.missing, boxes, cros, boxesMissing: !!box?.missing,

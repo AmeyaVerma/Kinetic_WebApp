@@ -50,7 +50,7 @@ import { KlBookingHeader } from '../components/kinetic/KlBookingHeader'
 import { KlBookingTopWired, KlEditButtons, KlLeftCard } from '../components/kinetic/KlBookingTop'
 import { KlPapersCard } from '../components/kinetic/KlPapersCard'
 import { useKlGlance, useKlMay } from '../components/kinetic/useKlGlance'
-import type { KlGlance, KlMay } from '../lib/klGlance'
+import type { KlBill, KlGlance, KlMay } from '../lib/klGlance'
 import { useFeature } from '../lib/features'
 import { useNvGlance } from '../lib/klMd'
 import { reducedMotion } from '../components/ui/motion'
@@ -476,10 +476,11 @@ function KlNvoccBody({ booking, klStatus, klWait, isAdmin, allocated, boxCount, 
   const [params] = useSearchParams()
   const tab = params.get('tab') || 'overview'
   const goTab = useTabStep() // Back leaves the tab first, then the booking (24 Dec)
-  const setTab = useCallback((k: string) => {
+  const setTab = useCallback((k: string, make?: KlBill) => {
     const next = new URLSearchParams(params)
     if (k === 'overview') next.delete('tab'); else next.set('tab', k)
     next.delete('invoice')
+    if (make) { next.set('new', 'sales'); next.set('bill', make) } // Make freight invoice opens the new invoice itself, of that type
     goTab(next)
   }, [params, goTab])
   const workflowStatus = workflowStatusOf(booking)
@@ -492,16 +493,16 @@ function KlNvoccBody({ booking, klStatus, klWait, isAdmin, allocated, boxCount, 
   const may = useKlMay(keys)
   const tabRow = useRef<HTMLDivElement>(null), navigate = useNavigate(), { dirtyCount } = useBookingEdit()
   /** the tab row comes to the top of the screen, so the content of the tab that was pressed is in sight; nothing moves when it is there already */
-  const openTab = useCallback((k: string) => {
-    if (k === 'do_desk') { // the DO itself is issued on the DO desk, under Documents
-      if (dirtyCount === 0 || window.confirm(`You have ${dirtyCount} unsaved change${dirtyCount === 1 ? '' : 's'} on this booking. Leave and discard them?`)) navigate('/documents?tab=do')
+  const openTab = useCallback((k: string, make?: KlBill) => {
+    if (k === 'do_desk' || k === 'dnd') { // the DO itself is issued on the DO desk, under Documents; detention is charged on its own page
+      if (dirtyCount === 0 || window.confirm(`You have ${dirtyCount} unsaved change${dirtyCount === 1 ? '' : 's'} on this booking. Leave and discard them?`)) navigate(k === 'dnd' ? '/free-days?tab=dnd' : `/documents?tab=do&sub=${encodeURIComponent('Ready to issue')}&open=${encodeURIComponent(booking.bookingRef)}`)
       return
     }
-    setTab(k)
+    setTab(k, make)
     if (!topOn) return
     const el = tabRow.current, y = el ? el.getBoundingClientRect().top + window.scrollY : 0
     if (window.scrollY > y - 8 || window.innerWidth < 768) window.scrollTo({ top: Math.max(0, y - 4), behavior: reducedMotion() ? 'auto' : 'smooth' })
-  }, [setTab, topOn, dirtyCount, navigate])
+  }, [setTab, topOn, dirtyCount, navigate, booking.bookingRef])
   const notes = (
     <>
       {booking.demo && <p className="bk-note bk-note-warn mt-2"><strong>Demo row.</strong> This booking was imported from the historical spreadsheet and never saved to the database, so it cannot be edited or have documents generated, and it is left out of every KPI.</p>}
@@ -515,7 +516,7 @@ function KlNvoccBody({ booking, klStatus, klWait, isAdmin, allocated, boxCount, 
   if (topOn) {
     return (
       <Bk className="space-y-4 pb-10">
-        <KlBookingTopWired booking={booking} glance={glance} status={klStatus ?? workflowStatus} statusWaiting={klWait} onHold={onHold} isAdmin={isAdmin} may={may} go={openTab} tabs={keys} notes={notes} />
+        <KlBookingTopWired booking={booking} glance={glance} status={klStatus ?? workflowStatus} statusWaiting={klWait} onHold={onHold} isAdmin={isAdmin} may={may} go={openTab} tab={tab} tabs={keys} notes={notes} />
         {!booking.demo && <KlSendMenu booking={booking} />}
         {booking.dbId && booking.hazmatStatus === 'Haz' && <KlHazGate bookingId={booking.dbId} />}
         {tabsPart}
@@ -580,7 +581,7 @@ function useKlTabs(booking: import('../lib/types').Booking, isAdmin: boolean, bo
  * Rates (Admin), Invoicing, Comments, History. Old tab names in links (?tab=boxes, containers, agents, product, yard) open the tab that holds them now.
  */
 function KlNvoccTabs({ booking, tab: raw, setTab, isAdmin, allocated, setBoxCount, entries, activitiesCount, locked = false, tabs, setCommentCount, top }: {
-  booking: import('../lib/types').Booking; tab: string; setTab: (t: string) => void; isAdmin: boolean; allocated: string[]; locked?: boolean
+  booking: import('../lib/types').Booking; tab: string; setTab: (t: string, make?: KlBill) => void; isAdmin: boolean; allocated: string[]; locked?: boolean
   setBoxCount: (n: number) => void; entries: import('../lib/types').MilestoneEntry[]; activitiesCount: number
   tabs: { key: string; label: string; badge?: number }[]; commentCount: number; setCommentCount: (n: number) => void
   /** the new top is on: What is left and the papers come first on the Overview, and the stages stand at the top of the page only */

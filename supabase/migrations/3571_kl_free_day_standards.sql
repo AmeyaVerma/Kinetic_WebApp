@@ -35,14 +35,16 @@ select '346b813c-572d-487a-ba55-e800f04753fd'::uuid, v.c, v.g, v.p, v.d, date '2
 alter table public.bookings add column if not exists free_days jsonb;
 comment on column public.bookings.free_days is 'Free days by container type (Kinetic NVOCC, SQL 3571). Written only by the ERP; null on bookings made before 26 Dec 2026 that nobody has confirmed.';
 
+-- (plpgsql, so its plan is kept: the clock asks this for every container)
 -- size and kind of a container type, from the ERP's container type list ("20 dry", "40 reefer"). A type that is not on the list stands for itself and has no standard
-create or replace function public._kl_box_group(p_tenant uuid, p_type text) returns text language sql stable security definer set search_path to 'public' as $function$
+create or replace function public._kl_box_group(p_tenant uuid, p_type text) returns text language plpgsql stable security definer set search_path to 'public' as $function$
+begin return (
   with q as (select upper(regexp_replace(coalesce(p_type, ''), '[^A-Za-z0-9]', '', 'g')) t),
   k as (select t, 1 o from q where t <> '' union all select public.kl_size_group(substring(t from '^\d\d'), substring(t from '^\d\d(.*)$')), 2 from q where t ~ '^\d\d[A-Z]*$')
   select coalesce((select c.size_ft || ' ' || lower(btrim(c.category)) from k join public.container_types c on c.tenant_id = p_tenant and c.size_ft is not null
       and (upper(regexp_replace(c.name, '[^A-Za-z0-9]', '', 'g')) = k.t or upper(c.iso_code) = k.t or exists (select 1 from unnest(c.aliases) a where upper(regexp_replace(a, '[^A-Za-z0-9]', '', 'g')) = k.t))
-      order by k.o, c.active desc limit 1), (select nullif(lower(t), '') from q))
-$function$;
+      order by k.o, c.active desc limit 1), (select nullif(lower(t), '') from q)));
+end $function$;
 create or replace function public._kl_group_label(p_group text) returns text language sql immutable set search_path to 'public' as $function$
   select case when p_group ~ '^\d\d ' then regexp_replace(p_group, '^(\d\d) ', '\1'' ') else upper(p_group) end
 $function$;

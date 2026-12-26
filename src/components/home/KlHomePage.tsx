@@ -114,7 +114,7 @@ const weekLine = (b: HomeNvBooking): KlWeekLine => ({ id: b.id, ref: b.ref, cust
 
 /** The one Kinetic Home of an Admin: the RKS Home with the NVOCC lines in its own cards, each figure opening exactly what it counts (lib/klFigures.ts). */
 function KlOneHome({ nv, ff, actions }: { nv: KlNvoccHome; ff: FfHome; actions: ReactNode }) {
-  const t = useKlTodo(nv, LANES_ALL)
+  const t = useKlTodo(nv, LANES_ALL, true)
   const [bills, setBills] = useState<Unbilled[] | null | undefined>(undefined)
   useEffect(() => { let live = true; void loadUnbilled().then((r) => { if (live) setBills(r) }, () => { if (live) setBills(null) }); return () => { live = false } }, [])
   const lists = useNvLists(), rows = lists && nv.bookings?.rows, today = nv.today, cut = !!nv.cutoffs?.alerts.length || !!nv.cutoffs?.error
@@ -236,9 +236,21 @@ function useNvContainers(enabled: boolean): KlBooking[] | null | undefined {
   return enabled ? rows : null
 }
 
+/** NVOCC bookings with nothing open any more, for an Admin (the list under All empties back, SQL 3564). */
+function useReadyToClose(on: boolean): number {
+  const [n, setN] = useState(0)
+  useEffect(() => {
+    if (!on) return
+    let live = true
+    void Promise.resolve(supabase.rpc('kl_close_list')).then(({ data }) => { if (live) setN(((data ?? []) as { kind: string; would_close: boolean }[]).filter((r) => r.kind === 'NVOCC' && r.would_close).length) }, () => undefined)
+    return () => { live = false }
+  }, [on])
+  return n
+}
+
 type Lanes = { docs: boolean; box: boolean; money: boolean }
 /** What needs someone on the NVOCC side, one line per kind, and the bookings with no arrival date. */
-function useKlTodo(nv: KlNvoccHome, lane: Lanes) {
+function useKlTodo(nv: KlNvoccHome, lane: Lanes, admin: boolean) {
   // Access plan (22 Dec): split by job, as RKS. Chitra (the "missing" card): BL, cut-offs and VGM. Dhananjay ("containers"): free days,
   // detention, boxes. Sudarshan ("freight"): NVOCC invoices not raised or unpaid. Admin: every row.
   const invDue = useNvInvoiceDue(lane.money, nv.bookings?.rows, nv.nvOk, nv.today)
@@ -256,10 +268,12 @@ function useKlTodo(nv: KlNvoccHome, lane: Lanes) {
   // F143: open bookings not yet arrived with no arrival date; the voyage brings it to every booking on that ship
   const noEta = live.filter((b) => !b.head.eta && b.head.stage_no < 5).map((b) => ({ id: b.id, ref: b.ref }))
   const dndOn = nv.dndOk && !!nv.dnd && !nv.dnd.missing
+  const done = useReadyToClose(admin)
   const rowsAll = !read || (bl.count === undefined && !bl.error) || (nv.dndOk && !nv.dnd) || invDue === undefined || cont === undefined ? undefined : [
     ...(holds ? [{ key: 'customs', title: 'Customs holds to approve', sub: 'Days to leave out of the detention', count: holds, tone: 'accent' as const, to: '/free-days?tab=tracking&nf=customs', button: 'Decide' }] : []),
     ...(unchecked ? [{ key: 'check', title: 'NVOCC free days to check', sub: 'A container is running on free days that are not set or not checked', count: unchecked, tone: 'danger' as const, to: '/free-days?tab=tracking&nf=check', button: 'Check' }] : []),
     ...(toEnter ? [{ key: 'dates', title: 'NVOCC dates to enter', sub: 'The planned day has passed, or a date is missing', count: toEnter, tone: 'warn' as const, to: '/free-days?tab=tracking&nf=ask', button: 'Enter' }] : []),
+    ...(done ? [{ key: 'close', title: 'NVOCC bookings ready to close', sub: 'Every empty is back, paid and settled', count: done, tone: 'accent' as const, to: '/free-days?tab=tracking&nf=back', button: 'Close' }] : []),
     ...(cutoffN ? [{ key: 'cutoff', title: 'Cut-offs and VGM', sub: 'Documents, VGM or cut-off due', count: cutoffN, tone: 'warn' as const, to: '/nvocc', button: 'Open' }] : []),
     ...(invDue && invDue.notRaised ? [{ key: 'invraise', title: 'NVOCC invoices not raised', sub: 'Sailed with no invoice issued', count: invDue.notRaised, tone: 'warn' as const, to: '/accounts', button: 'Open' }] : []),
     ...(invDue && invDue.unpaid ? [{ key: 'invunpaid', title: 'NVOCC invoices unpaid', sub: 'Past the due date', count: invDue.unpaid, tone: 'danger' as const, to: '/accounts', button: 'Open' }] : []),
@@ -276,8 +290,8 @@ function useKlTodo(nv: KlNvoccHome, lane: Lanes) {
 function KlNvoccLead({ nv, ff }: { nv: KlNvoccHome; ff: FfHome }) {
   const cards = useHomeCards()
   const lane = { docs: cards.admin || cards.has('missing'), box: cards.admin || cards.has('containers'), money: cards.admin || cards.has('freight') }
-  const { rows: rowsAll, noEta } = useKlTodo(nv, lane)
-  const LANE: Record<string, keyof typeof lane | 'admin'> = { cutoff: 'docs', bl: 'docs', invraise: 'money', invunpaid: 'money', appr: 'admin', free: 'box', dnd: 'box', moves: 'box', customs: 'admin', check: 'box', dates: 'box' }
+  const { rows: rowsAll, noEta } = useKlTodo(nv, lane, cards.admin)
+  const LANE: Record<string, keyof typeof lane | 'admin'> = { cutoff: 'docs', bl: 'docs', invraise: 'money', invunpaid: 'money', appr: 'admin', close: 'admin', free: 'box', dnd: 'box', moves: 'box', customs: 'admin', check: 'box', dates: 'box' }
   const rows = rowsAll?.filter((r) => cards.admin || (LANE[r.key] !== 'admin' && lane[LANE[r.key] as keyof typeof lane]))
   if (!nv.nvOk && !nv.fleetOk && !nv.dndOk && !lane.money) return null
   return (

@@ -14,7 +14,7 @@ import { portShown } from './portDisplay'
 type D = string | null
 export interface CrBox { /** Kinetic: the box is back though no return date was entered (bookings brought over from the old ERP) */ back?: boolean; s: D; dis: D; out: D; cin: D; fin: D; fout: D; drop: D; sail: D }
 export interface CrBooking {
-  /** a Kinetic NVOCC booking (SQL 3581) */ nv?: boolean
+  /** a Kinetic NVOCC booking (SQL 3581) */ nv?: boolean; /** its stage by the one stage rule (_kl_stages, 0 Booked to 7 Empty back; SQL 3739). Not sent for freight */ st?: number | null
   id: string; ref: string; type: 'Import' | 'Export'; customer: D; shipper: D; consignee: D; line: D; line_no: D; pol: D; pod: D; fpod: D; inland: boolean; cfs: D; cha: D; vessel: D; hbl: D; mbl: D
   etd: D; eta: D; fpod_eta: D; n: number; size: D; hold: boolean; closed: boolean; closed_on: D; created: string; do_valid: D; actual: D; t: Record<string, string>; boxes: CrBox[]
   /** freight terms on the MBL and HBL, and the rates per container type (ocean freight only; buy, rebate and payable to line serve the agent's SOA) */
@@ -43,6 +43,7 @@ export type BoxState = 'planned' | 'sea' | 'pod' | 'enroute' | 'fpod' | 'out' | 
 
 export interface Ship extends CrBooking {
   stage: Stage; /** sailed or arrived by its date only: nothing entered yet */ byDate: boolean
+  /** NVOCC: the planned day has passed and the real one is not entered, so the stage has not moved */ ask: 'sail' | 'arrive' | null
   arrivedOn: D; teu: number; pod_name: string; dest: string; destKind: 'icd' | 'mswc' | 'cfs' | 'port' | 'none' | 'pod'
   firm: boolean; bl: D; blOk: boolean; doIn: D; doOut: D; agentHold: boolean; states: BoxState[]
   invoices: Receivable[]; owed: number; invoiced: boolean; /** Kinetic NVOCC: every empty is back, only closing is left */ toClose: boolean
@@ -96,12 +97,14 @@ export function buildReport(d: CrData, today: string) {
     const own = d.invoices.filter((i) => i.ff === b.id), mine = erpOpen.filter((r) => r.ff === b.id)
     const seen = imp ? t('imp_discharged') ?? (past(b.actual) ? b.actual : null) ?? any('dis') ?? any('out') ?? t('imp_port_out') ?? t('imp_fpod_arrived') ?? any('fin') ?? any('cin') ?? any('drop') ?? t('imp_empty_drop') : t('exp_arrived_fpod')
     const went = t('imp_on_board') ?? t('exp_sailed') ?? any('sail')
+    // an NVOCC booking stands where Home, its list and Everything have it: by what is entered, never by a planned date alone
+    const st = b.nv && b.st != null ? b.st : null
     const allBackNv = !!b.nv && b.boxes.length > 0 && b.boxes.length >= b.n && b.boxes.every((x) => past(x.drop) || x.back)
-    const arrived = !!seen || past(b.eta) || allBackNv, sailed = arrived || !!went || past(b.etd)
+    const arrived = st !== null ? st >= 5 : !!seen || past(b.eta) || allBackNv, sailed = st !== null ? st >= 3 : arrived || !!went || past(b.etd)
     const doOut = t('imp_do_release_cha')
     const allBack = b.boxes.length ? b.boxes.every((x) => past(x.drop) || x.back) && b.boxes.length >= b.n : !!t('imp_empty_drop')
     const paidAll = own.length > 0 && mine.length === 0
-    const closed = b.closed || (arrived && paidAll && (imp ? !!doOut && allBack : !!(t('exp_cust_bl_released') ?? t('exp_bl_released'))))
+    const closed = b.closed || (st === null && arrived && paidAll && (imp ? !!doOut && allBack : !!(t('exp_cust_bl_released') ?? t('exp_bl_released'))))
     const stage: Stage = closed ? 'closed' : arrived ? 'arrived' : sailed ? 'ongoing' : 'pipeline'
     const junk = /other than/i.test(b.fpod ?? '')
     const pod = (b.nv && !isNS(b.pod) ? portShown(b.pod) : tidy(b.pod)) || 'POD not set', inland = b.inland && !junk && tidy(b.fpod) !== pod
@@ -118,9 +121,10 @@ export function buildReport(d: CrData, today: string) {
     })
     const bl = t(imp ? 'imp_obl_received' : 'exp_cust_bl_released') ?? (imp ? null : t('exp_bl_released')), doIn = t('imp_do_received')
     return {
-      ...b, stage, byDate: !b.closed && (stage === 'arrived' ? !seen : stage === 'ongoing' ? !went : false), arrivedOn: seen ?? (arrived ? b.eta : null), teu: boxes.reduce((n, x) => n + (teuOf(x.s) || teuOf(b.size)), 0),
+      ...b, stage, ask: st === null || closed ? null : !sailed && past(b.etd) ? 'sail' : sailed && !arrived && past(b.eta) ? 'arrive' : null,
+      byDate: st === null && !b.closed && (stage === 'arrived' ? !seen : stage === 'ongoing' ? !went : false), arrivedOn: seen ?? (arrived ? b.eta : null), teu: boxes.reduce((n, x) => n + (teuOf(x.s) || teuOf(b.size)), 0),
       pod_name: pod, dest, destKind, firm: b.nv ? !!b.vessel : !!b.line_no, bl, blOk: !!bl || !!doIn || !!doOut, doIn, doOut, agentHold: !!t('imp_agent_hold'), states,
-      invoices: mine, owed: mine.reduce((n, r) => n + r.inr, 0), invoiced: own.length > 0, toClose: allBackNv && !closed,
+      invoices: mine, owed: mine.reduce((n, r) => n + r.inr, 0), invoiced: own.length > 0, toClose: (st !== null ? st >= 7 : allBackNv) && !closed,
     }
   })
   const open = ships.filter((s) => s.stage !== 'closed')

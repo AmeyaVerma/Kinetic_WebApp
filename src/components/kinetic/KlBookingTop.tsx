@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Check, ChevronLeft } from 'lucide-react'
 import type { Booking } from '../../lib/types'
 import { bookingTypeLabel } from '../../lib/bookingType'
-import { STAGE_SHORT, STAGE_TAB, klAlertLine, klMainAction, klWhatIsLeft, shipAt, stageWords, type KlGlance, type KlMay, type KlTab } from '../../lib/klGlance'
+import { STAGE_SHORT, STAGE_TAB, klAlertLine, klMainAction, klWhatIsLeft, shipAt, stageWords, type KlBill, type KlGlance, type KlMay, type KlTab } from '../../lib/klGlance'
 import { markClosedHere, useScenes } from '../../lib/scenes'
 import { motionOn } from '../../lib/motionKit'
 import { LifecycleVesselLine } from '../ff/LifecycleVesselLine'
@@ -28,10 +28,12 @@ import { KL_STATUS_CHIP } from './klStatusChip'
  * The top of a Kinetic NVOCC booking (S12, D10), in the shape of the freight one: who, where and which vessel in one line, the ship over the eight stages, and one main
  * button that is always the next thing to do. KlBookingHeader before it stays for when the switch nv_booking_top is off.
  */
-export function KlBookingTop({ booking: b, glance: g, status, statusWaiting, onHold, more, may, go, tabs, below, notes }: {
+export function KlBookingTop({ booking: b, glance: g, status, statusWaiting, onHold, more, may, go, tab, tabs, below, notes }: {
   booking: Booking; glance: KlGlance | null | undefined; status: string | null; statusWaiting: boolean; onHold: boolean
   more: { label: string; run: () => void; show?: boolean }[]
-  may: KlMay; go: (tab: KlTab) => void
+  may: KlMay; go: (tab: KlTab, make?: KlBill) => void
+  /** the tab that is open: Edit stays on it when it is one that is edited */
+  tab: string
   /** the tabs this person has; a stage is a button only when its tab is among them */
   tabs: ReadonlySet<string>
   below?: ReactNode; notes?: ReactNode
@@ -40,6 +42,8 @@ export function KlBookingTop({ booking: b, glance: g, status, statusWaiting, onH
   const cancelled = !!b.cancelled
   const shown = cancelled ? (b.voided ? 'Voided' : 'Cancelled') : onHold ? 'Hold' : status
   const action = g ? klMainAction(g, may) : null
+  // the containers person has no Shipment tab: he edits on Container info, where the CRO is issued and the containers are allocated
+  const editOn: KlTab | null = tab === 'container' && tabs.has('container') ? 'container' : tabs.has('shipment') ? 'shipment' : tabs.has('container') ? 'container' : null
   const line = [b.bookingPartyName, `${b.pol || 'POL not set'} → ${b.finalPlaceOfDischarge || b.pod || 'POD not set'}`, [b.vesselName, b.voyageNo].filter((x) => x?.trim()).join(' '), b.hblNo ? `HBL ${b.hblNo}` : '']
     .filter(Boolean).join(' · ')
   const boxes = [b.containerQty || b.numberOfContainers, b.containerType || b.sizeOfContainer].filter(Boolean).join(' × ')
@@ -61,8 +65,8 @@ export function KlBookingTop({ booking: b, glance: g, status, statusWaiting, onH
           {edit.editing ? <KlEditButtons /> : (
             <>
               <MoreMenu items={more.filter((m) => m.show !== false)} plain />
-              {edit.canEdit && edit.editable && tabs.has('shipment') && <button type="button" className="bk-btn" onClick={() => { edit.begin(); go('shipment') }} data-testid="booking-edit">Edit</button>}
-              {action && <button type="button" className="bk-btn bk-btn-primary max-sm:flex-1 max-sm:justify-center" onClick={() => go(action.tab)} data-testid="booking-main-action">{action.label}</button>}
+              {edit.canEdit && edit.editable && editOn && <button type="button" className="bk-btn" onClick={() => { edit.begin(); go(editOn) }} data-testid="booking-edit">Edit</button>}
+              {action && <button type="button" className="bk-btn bk-btn-primary max-sm:flex-1 max-sm:justify-center" onClick={() => go(action.tab, action.make)} data-testid="booking-main-action">{action.label}</button>}
             </>
           )}
         </div>
@@ -146,7 +150,7 @@ export function KlStageRow({ g, onPick, tabs }: { g: KlGlance; onPick?: (tab: Kl
 
 const TONE = { red: 'hold', amber: 'customs', grey: 'booked' } as const
 /** What is left on the booking, the most pressing first. */
-export function KlLeftCard({ g, may, go, onHold }: { g: KlGlance | null | undefined; may: KlMay; go: (tab: KlTab) => void; onHold: boolean }) {
+export function KlLeftCard({ g, may, go, onHold }: { g: KlGlance | null | undefined; may: KlMay; go: (tab: KlTab, make?: KlBill) => void; onHold: boolean }) {
   const [all, setAll] = useState(false)
   const list = g ? klWhatIsLeft(g, may).filter((x) => !onHold || x.key === 'empties') : []
   const say = (t: string) => <p className="bk-muted px-5 pb-2 text-[13px]">{t}</p>
@@ -162,7 +166,7 @@ export function KlLeftCard({ g, may, go, onHold }: { g: KlGlance | null | undefi
             <div key={x.key} className="bkt-row">
               <div className="min-w-0 flex-1"><p className="text-[13px] font-bold" style={{ color: 'var(--bk-text)' }}>{x.title}</p><p className="bk-muted text-[12px]">{x.sub}</p></div>
               {x.chip && <Chip kind={TONE[x.chip.tone]}>{x.chip.text}</Chip>}
-              {x.go && <button type="button" className="bk-btn bk-btn-sm shrink-0" aria-label={`${x.go.label}: ${x.title}`} onClick={() => go(x.go!.tab)}>{x.go.label}</button>}
+              {x.go && <button type="button" className="bk-btn bk-btn-sm shrink-0" aria-label={`${x.go.label}: ${x.title}`} onClick={() => go(x.go!.tab, x.go!.make)}>{x.go.label}</button>}
             </div>
           ))}
         {list.length > 5 && <button type="button" className="bk-link min-h-10 px-5 text-[13px] font-semibold" onClick={() => setAll((v) => !v)}>{all ? 'Show fewer' : `${list.length - 5} more`}</button>}

@@ -15,6 +15,7 @@ interface DueShip { id: string; ref: string; customer: string; eta: string }
 export interface CountLine { key: string; title: string; n: number; one: string; to: string; urgent?: boolean }
 
 export interface WorkFacts {
+  /** Kinetic: its freight lifecycle has no BL release step, so a line about the release BL goes with the DO received tick */ kl?: boolean
   today: string; me: MyLanes; people: DoPeople
   dos: DoRow[]
   odex: (DueShip & { pod: string })[]
@@ -93,7 +94,7 @@ export function myWork(f: WorkFacts): WorkRow[] {
       out.push({ key: `make:${r.ff_id ?? nv}`, days: -Math.max(0, r.days), title: 'Make our invoice', sub: line(r.ref, r.customer, `${[r.freight && 'line freight', r.local && plural(r.local, 'line local', 'line local'), r.other && 'other purchase'].filter(Boolean).join(', ')} invoice is in`),
         to: at, button: 'Make invoice', act: { kind: 'go', to: `${at}&new=sales` } })
     }
-    for (const r of f.freight) if (!billed.has(r.id)) { billed.add(r.id); out.push({ key: `freight:${r.id}`, days: gap(today, r.eta), title: 'Make the freight invoice', sub: line(r.ref, r.customer, arrives(today, r.eta, '')), to: `/freight/${r.id}?tab=invoicing`, button: 'Make invoice', act: { kind: 'go', to: `/freight/${r.id}?tab=invoicing&new=sales` } }) }
+    for (const r of f.freight) if (!billed.has(r.id)) { billed.add(r.id); out.push({ key: `freight:${r.id}`, days: gap(today, r.eta), title: f.kl ? 'Freight invoice: make it, or tick it once it is sent' : 'Make the freight invoice', sub: line(r.ref, r.customer, arrives(today, r.eta, '')), to: `/freight/${r.id}?tab=invoicing`, button: 'Make invoice', act: { kind: 'go', to: `/freight/${r.id}?tab=invoicing&new=sales` } }) }
   }
 
   // delivery orders whose next move is mine; a DO with containers here cannot wait
@@ -112,7 +113,7 @@ export function myWork(f: WorkFacts): WorkRow[] {
 
   if (me.documents) {
     for (const r of f.odex) out.push({ key: `odex:${r.id}`, days: gap(today, r.eta), title: 'File on Odex', sub: line(r.ref, arrives(today, r.eta, r.pod)), to: `/freight/${r.id}?tab=lifecycle`, button: 'Mark filed', act: { kind: 'filed', id: r.id } })
-    for (const r of f.releaseBl) out.push({ key: `rbl:${r.ff_id}`, days: r.agent_hold ? null : 0, title: r.agent_hold ? 'Release BL held by the agent' : 'Release BL not received', sub: line(r.ref, r.customer, r.days_since_arrival > 0 ? `arrived ${plural(r.days_since_arrival, 'day')} ago` : 'arrived today'), button: 'Open documents', act: { kind: 'go', to: `/freight/${r.ff_id}?tab=documents` } })
+    for (const r of f.releaseBl) out.push({ key: `rbl:${r.ff_id}`, days: r.agent_hold ? null : 0, title: r.agent_hold ? 'Release BL held by the agent' : 'Release BL not received', sub: line(r.ref, r.customer, r.days_since_arrival > 0 ? `arrived ${plural(r.days_since_arrival, 'day')} ago` : 'arrived today'), button: f.kl ? 'Tick DO received' : 'Open documents', act: { kind: 'go', to: `/freight/${r.ff_id}?tab=${f.kl ? 'lifecycle' : 'documents'}` } })
   }
   if (me.documents || me.containers) for (const r of f.jobs) out.push({ key: `job:${r.id}`, days: gap(today, r.eta), title: 'Send job order to the CFS', sub: line(r.ref, r.customer, arrives(today, r.eta, r.pod)), button: 'Check and send', act: { kind: 'go', to: `/freight/${r.id}?tab=lifecycle` } })
 
