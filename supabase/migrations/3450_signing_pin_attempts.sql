@@ -21,3 +21,5 @@ do $$ declare t text; begin
     if to_regclass('public.' || t) is not null then execute format('alter table public.%I enable row level security', t); end if;
   end loop;
 end $$;
+
+notify pgrst, 'reload schema'; -- so the server sees the new function at once

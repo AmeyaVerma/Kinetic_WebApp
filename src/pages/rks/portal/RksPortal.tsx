@@ -525,12 +525,13 @@ function InvoicesPage({ company, rules, tenantId, invoices, onChanged }: { compa
       )}
       {rules
         ? <p className="mt-5 text-[13px] text-text-muted">Need a statement of account? <Link to={`/requests?topic=${encodeURIComponent('Statement of account')}`} className="font-medium text-link hover:underline">Ask {shortName(company)} for it</Link></p>
-        : <StatementCard />}
+        : company !== 'rks' && <StatementCard />}
     </>
   )
 }
 
-/** Features 19 Dec, section 4 (open point settled: yes, PDF and Excel). Published invoices, payments, TDS and advances, in INR. */
+/** Features 19 Dec, section 4 (open point settled: yes, PDF and Excel). Published invoices, payments, TDS and advances, in INR.
+    Not at RKS: hidden for every customer login until the owner decides (26 Dec); the database refuses it too (SQL 3735). */
 function StatementCard() {
   const t = today()
   const fyStart = (() => { const d = new Date(); const y = d.getMonth() >= 3 ? d.getFullYear() : d.getFullYear() - 1; return `${y}-04-01` })()

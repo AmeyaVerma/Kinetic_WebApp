@@ -21,7 +21,8 @@ sql(`insert into bookings (tenant_id, booking_ref, module, direction) select id,
 await call(null, 'no login', { action: 'sign' }); await call(CHI, 'staff', { action: 'sign' }); await call(CHI, 'staff, no body', ''); await call(CHI, 'staff, a long body', { action: 'sign', pdf: 'A'.repeat(9000) }); await call(CHI, 'staff, pin_status', { action: 'pin_status' })
 await call(SID, 'not JSON', '{oops'); await call(SID, 'no body', ''); await call(SID, 'null', 'null'); await call(SID, 'unknown action', { action: 'x' }); await call(SID, 'no action', {})
 for (const [co, tenant] of Object.entries(T)) {
-  sql(`update profiles set active_tenant_id = '${tenant}', tenant_id = '${tenant}' where id = '${SID}'; delete from signing_pins`)
+  // at home in another company than the open one, as people are: alike in both would hide a signature taken from the home company
+  sql(`update profiles set active_tenant_id = '${tenant}', tenant_id = '${co === 'kinetic' ? T.rks : T.kinetic}' where id = '${SID}'; delete from signing_pins`)
   const booking = co === 'kinetic' ? sql(`select id from bookings where booking_ref = 'KLNVO2627000064'`) : sql(`select id from bookings where tenant_id = '${tenant}' and booking_ref like 'PINTEST%' limit 1`)
   const s = (what, o = {}) => call(SID, `${co}: ${what}`, { action: 'sign', option: 'signed', pin: '482913', pdf, scan: false, frontSheets: 2, blNumber: 'KLSOHJEA000000', bookingId: booking, ...o })
   await call(SID, `${co}: status`, { action: 'pin_status' }); await s('no PIN set'); await call(SID, `${co}: short PIN`, { action: 'set_pin', pin: '1' }); await call(SID, `${co}: set PIN`, { action: 'set_pin', pin: '482913' }); await call(SID, `${co}: status`, { action: 'pin_status' })
@@ -33,4 +34,4 @@ for (const [co, tenant] of Object.entries(T)) {
   await call(SID, `${co}: locked, change PIN`, { action: 'set_pin', pin: '1234', currentPin: '482913' }); await call(SID, `${co}: locked, status`, { action: 'pin_status' })
 }
 await call(FDX, 'a Fedrex Admin on a Kinetic booking', { action: 'sign', option: 'signed', pin: '1', pdf, bookingId: sql(`select id from bookings where booking_ref = 'KLNVO2627000064'`) })
-console.log(sql(`select string_agg(action || ' ' || (new_data - 'booking_id')::text, E'\\n' order by changed_at, id) from audit_log where action like 'SIGNING%' or action = 'BL_SIGNED'`))
+console.log(sql(`select string_agg((select portal_code from tenants where id = tenant_id) || ' ' || action || ' ' || (new_data - 'booking_id')::text, E'\\n' order by changed_at, id) from audit_log where action like 'SIGNING%' or action = 'BL_SIGNED'`))

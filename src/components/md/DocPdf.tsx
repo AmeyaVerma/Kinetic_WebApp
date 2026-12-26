@@ -42,10 +42,11 @@ function Sale({ id }: { id: string }) {
 }
 
 function Buy({ id }: { id: string }) {
-  const [d, setD] = useState<{ file_name: string; path: string } | null | undefined>(undefined)
+  const [d, setD] = useState<{ file_name: string; path: string | null } | null | undefined>(undefined)
   useEffect(() => {
     let live = true
-    void Promise.resolve(supabase.from('sales_purchase_docs').select('file_name, path').eq('id', id).maybeSingle()).then(({ data }) => { if (live) setD((data as { file_name: string; path: string } | null) ?? null) }, () => { if (live) setD(null) })
+    // nobody may read sales_purchase_docs itself: the list function hands out the files this person may open
+    void Promise.resolve(supabase.rpc('purchase_docs_list', { p_all: true })).then(({ data }) => { if (live) setD((data as { docs?: { id: string; file_name: string; path: string | null }[] } | null)?.docs?.find((x) => x.id === id) ?? null) }, () => { if (live) setD(null) })
     return () => { live = false }
   }, [id])
   if (d === undefined) return <div className="py-16"><Loading /></div>

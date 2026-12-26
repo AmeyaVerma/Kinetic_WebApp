@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Download, KeyRound, PenLine, Stamp } from 'lucide-react'
 import { Button } from '../ui/Button'
 import { TextInput } from '../ui/Field'
-import { supabase } from '../../lib/supabaseClient'
+import { callSignDocument } from '../../lib/signDocument'
 import { blFrontSheetCount } from '../../lib/pdf/templates/BlFrontSheet'
 import { blPdfBlob } from '../../lib/pdf/blPdf'
 import type { BlSnapshot } from '../../lib/pdf/blSnapshot'
@@ -52,7 +52,7 @@ export function SigningPanel({
   const [signed, setSigned] = useState<{ url: string; fileName: string; /** an Original goes to the customer as the scan copy only */ sends: boolean } | null>(null)
 
   const invoke = useCallback(async (body: Record<string, unknown>) => {
-    const { data, error: err } = await supabase.functions.invoke('sign-document', { body })
+    const { data, error: err } = await callSignDocument(body)
     if (err) {
       // Edge function errors carry the real message in the response body.
       let message = err.message

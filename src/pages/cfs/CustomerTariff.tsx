@@ -87,8 +87,11 @@ function CopyTariff({ to, all, lines, addons, mine, onClose, onDone }: { to: { i
     const a = await supabase.from('cfs_tariff_lines').insert(lines.filter((l) => l.tariff_id === s.id).map((l) => ({ tenant_id: tenant, tariff_id: data.id, cargo_type: l.cargo_type, delivery: l.delivery, jo_type: l.jo_type, size: l.size, item_name: l.item_name, rate: l.rate, free_days: l.free_days })))
     const ad = addons.filter((x) => x.tariff_id === s.id)
     const b = ad.length ? await supabase.from('cfs_tariff_addons').insert(ad.map((x) => ({ tenant_id: tenant, tariff_id: data.id, code: x.code, label: x.label, size: x.size, unit: x.unit, rate: x.rate, multiplier: x.multiplier }))) : { error: null }
-    if (a.error || b.error) { setErr((a.error ?? b.error)!.message); setBusy(false); return }
-    if (prev) await supabase.from('cfs_tariffs').update({ status: 'old' }).eq('id', prev.id)
+    if (a.error || b.error) { const kept = await dropTariff(data.id); setErr(`Nothing was changed: ${(a.error ?? b.error)!.message}${kept}`); setBusy(false); return }
+    if (prev) {
+      const o = await supabase.from('cfs_tariffs').update({ status: 'old' }).eq('id', prev.id)
+      if (o.error) { const kept = await dropTariff(data.id); setErr(`Nothing was changed: ${o.error.message}${kept}`); setBusy(false); return }
+    }
     setBusy(false); toast(`${to.name} now uses ${s.customer_name}’s ${s.partner_code} rates`); onDone(s.partner_code)
   }
   return (
