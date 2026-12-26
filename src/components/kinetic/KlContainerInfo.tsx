@@ -187,8 +187,8 @@ export function KlContainerInfo({ booking, allocated, onCount, locked }: { booki
                                 onPick={(p) => setCell(r, 'pkgUnit', p.name)} onClear={() => setCell(r, 'pkgUnit', '')} /></div>
                             </span>
                           : text([r.d.noOfPkgs, r.d.pkgUnit].filter((x) => x && x.trim()).join(' '))}</td>
-                        <td data-label="Net wt (kg)" className="align-top">{canType ? <WeightCell value={r.d.netWeight} onChange={(v) => setCell(r, 'netWeight', v)} /> : text(r.d.netWeight)}</td>
-                        <td data-label="Gross wt (kg)" className="align-top">{canType ? <WeightCell value={r.d.grossWeight} onChange={(v) => setCell(r, 'grossWeight', v)} /> : text(r.d.grossWeight)}</td>
+                        <td data-label="Net wt (kg)" className="align-top">{canType ? <WeightCell label={`Net weight in kg, ${r.no || `row ${r.idx + 1}`}`} value={r.d.netWeight} onChange={(v) => setCell(r, 'netWeight', v)} /> : text(r.d.netWeight)}</td>
+                        <td data-label="Gross wt (kg)" className="align-top">{canType ? <WeightCell label={`Gross weight in kg, ${r.no || `row ${r.idx + 1}`}`} value={r.d.grossWeight} onChange={(v) => setCell(r, 'grossWeight', v)} /> : text(r.d.grossWeight)}</td>
                         <td data-label="Status" className="align-top">{st ? <Chip variant={st.tone}>{st.label}</Chip> : <span className="bk-muted text-[12px]">Not allocated</span>}</td>
                         {liveBoxes && <td className="text-right align-top">{r.box && !r.box.pickedAt && !r.box.releasedAt &&
                           <button type="button" className="bk-link text-[12px]" onClick={() => void takeOff(r.box!)}>Take off</button>}</td>}

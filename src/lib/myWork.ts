@@ -23,7 +23,7 @@ export interface WorkFacts {
   /** arrived imports with no release BL yet */
   releaseBl: { ff_id: string; ref: string; customer: string; days_since_arrival: number; agent_hold: boolean }[]
   /** freight invoices due and not raised */
-  freight: DueShip[]
+  freight: (DueShip & { /** the invoice is in the ERP already, only its Lifecycle step is open */ made?: boolean })[]
   /** line or vendor invoices with no sales invoice */
   toMake: { ff_id: string | null; /** a Kinetic NVOCC booking */ booking_ref?: string | null; ref: string; customer: string | null; days: number; freight: number; local: number; other: number }[]
   /** proformas that came back to the maker */
@@ -94,7 +94,7 @@ export function myWork(f: WorkFacts): WorkRow[] {
       out.push({ key: `make:${r.ff_id ?? nv}`, days: -Math.max(0, r.days), title: 'Make our invoice', sub: line(r.ref, r.customer, `${[r.freight && 'line freight', r.local && plural(r.local, 'line local', 'line local'), r.other && 'other purchase'].filter(Boolean).join(', ')} invoice is in`),
         to: at, button: 'Make invoice', act: { kind: 'go', to: `${at}&new=sales` } })
     }
-    for (const r of f.freight) if (!billed.has(r.id)) { billed.add(r.id); out.push({ key: `freight:${r.id}`, days: gap(today, r.eta), title: f.kl ? 'Freight invoice: make it, or tick it once it is sent' : 'Make the freight invoice', sub: line(r.ref, r.customer, arrives(today, r.eta, '')), to: `/freight/${r.id}?tab=invoicing`, button: 'Make invoice', act: { kind: 'go', to: `/freight/${r.id}?tab=invoicing&new=sales` } }) }
+    for (const r of f.freight) if (!billed.has(r.id)) { billed.add(r.id); out.push({ key: `freight:${r.id}`, days: gap(today, r.eta), title: r.made ? 'Freight invoice is made: tick it once it is sent' : f.kl ? 'Freight invoice: make it, or tick it once it is sent' : 'Make the freight invoice', sub: line(r.ref, r.customer, arrives(today, r.eta, '')), ...(r.made ? { to: `/freight/${r.id}?tab=lifecycle`, button: 'Open lifecycle', act: { kind: 'go' as const, to: `/freight/${r.id}?tab=lifecycle` } } : { to: `/freight/${r.id}?tab=invoicing`, button: 'Make invoice', act: { kind: 'go' as const, to: `/freight/${r.id}?tab=invoicing&new=sales` } }) }) }
   }
 
   // delivery orders whose next move is mine; a DO with containers here cannot wait

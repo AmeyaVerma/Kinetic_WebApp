@@ -57,6 +57,8 @@ assert.deepEqual(turn({ prepaid: true, may_release: false, missing: ['local'], p
 assert.deepEqual(keys(BOX, { counts: [] }), ['free:a', 'job:j', 'unset:u', 'pass:p'])
 // accounts: invoices and the line's payment, one line per booking even when two lists name it
 assert.deepEqual(keys(ACC, { counts: [], passes: [] }), ['make:m', 'do:b', 'freight:f'])
+// last check: the invoice is in the ERP and only its step is open: that is what the line asks for, at both companies
+for (const kl of [false, true]) assert.deepEqual(myWork(facts(ACC, { kl, toMake: [], freight: [{ id: 'f', ref: 'S-8', customer: 'Sample', eta: '2027-01-05', made: true }] })).filter((r) => r.key === 'freight:f').map((r) => [r.title, r.button, r.act.to]), [['Freight invoice is made: tick it once it is sent', 'Open lifecycle', '/freight/f?tab=lifecycle']])
 const w = myWork(facts(DOCS))
 assert.equal(w[0].title, 'Last free day: 2 containers still out'); assert.match(w[0].sub, /2 of 4 containers/)
 assert.equal(w.find((r) => r.key === 'unset:u').button, 'Set 14 days')

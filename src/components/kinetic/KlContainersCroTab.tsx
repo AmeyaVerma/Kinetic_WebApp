@@ -195,6 +195,7 @@ function CroBlock({ c }: { c: KlCro }) {
 }
 
 function CroForm({ booking, existing, made, facts, onDone }: { booking: Booking; existing?: KlCro; /** every CRO of the booking, voided ones too */ made: KlCro[]; facts: { surveyorId: string | null; emptyYardId: string | null }; onDone: (err: string | null) => void }) {
+  const access = useAccess(), mayShipment = access.can('kbookings.nvocc_new.use') // the containers person has no Shipment tab to add the surveyor on
   const [depots, setDepots] = useState<{ id: string; name: string }[]>([])
   const [depotsTick, setDepotsTick] = useState(0) // a depot added from the picker is read back
   useEffect(() => { void supabase.from('empty_depots').select('id, name').order('name').then(({ data }) => setDepots((data as { id: string; name: string }[] | null) ?? [])) }, [depotsTick])
@@ -250,7 +251,7 @@ function CroForm({ booking, existing, made, facts, onDone }: { booking: Booking;
       <label className="block"><span className="mb-1 block text-fs-caption text-text-2">Released to (transporter)</span><input className={cls} value={to} onChange={(e) => setTo(e.target.value)} aria-label="Released to" /></label>
       <p className="text-fs-caption text-text-muted">CRO number: {preview} (made from the booking number when it is issued).</p>
       {existing && <p className="text-fs-caption text-text-muted">This voids {existing.croNo} and issues version {ver}.</p>}
-      {(!facts.surveyorId) && <p className="text-fs-caption text-chip-hold-fg">The surveyor is not set. Add it on Shipment details (Edit) before the CRO goes out.</p>}
+      {(!facts.surveyorId) && <p className="text-fs-caption text-chip-hold-fg">The surveyor is not set. {mayShipment ? 'Add it on Shipment (Edit) before the CRO goes out.' : 'Ask Documents to add it on the booking, then issue the CRO.'}</p>}
       {(err || problem) && <p role="alert" className="text-fs-body text-chip-hold-fg">{err ?? problem}</p>}
       <div className="flex justify-end"><Button onClick={go} disabled={busy || !!problem}>{existing ? 'Re-issue CRO' : 'Issue CRO'}</Button></div>
     </div>

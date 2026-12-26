@@ -982,10 +982,10 @@ function ContainerInfoTab({ booking }: { booking: import('../lib/types').Booking
                         />
                       </td>
                       <td className="border-b border-line px-2 py-1.5">
-                        <WeightCell value={row.netWeight} onChange={setRowField(i, 'netWeight')} disabled={!binding.canType} />
+                        <WeightCell label={`Net weight in kg, row ${i + 1}`} value={row.netWeight} onChange={setRowField(i, 'netWeight')} disabled={!binding.canType} />
                       </td>
                       <td className="border-b border-line px-2 py-1.5">
-                        <WeightCell value={row.grossWeight} onChange={setRowField(i, 'grossWeight')} disabled={!binding.canType} />
+                        <WeightCell label={`Gross weight in kg, row ${i + 1}`} value={row.grossWeight} onChange={setRowField(i, 'grossWeight')} disabled={!binding.canType} />
                       </td>
                       <td className="border-b border-line px-2 py-1.5">
                         <WeightCell
@@ -999,7 +999,7 @@ function ContainerInfoTab({ booking }: { booking: import('../lib/types').Booking
                         />
                       </td>
                       <td className="border-b border-line px-2 py-1.5">
-                        <WeightCell value={row.cargoWeight} onChange={setRowField(i, 'cargoWeight')} disabled={!binding.canType} />
+                        <WeightCell label={`Cargo weight in kg, row ${i + 1}`} value={row.cargoWeight} onChange={setRowField(i, 'cargoWeight')} disabled={!binding.canType} />
                       </td>
                       <td className="border-b border-line px-2 py-1.5">
                         <input

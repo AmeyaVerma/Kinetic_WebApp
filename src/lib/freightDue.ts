@@ -43,6 +43,8 @@ export interface FreightDueRow extends FreightShip {
   late: number
   /** days from today to the ETA (negative once the ETA has passed) */
   toEta: number
+  /** a proforma or tax invoice for it is in the ERP already; its Lifecycle step is still open, so the line stays */
+  made?: boolean
 }
 
 const addDays = (day: string, n: number): string => { const d = new Date(day + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10) }

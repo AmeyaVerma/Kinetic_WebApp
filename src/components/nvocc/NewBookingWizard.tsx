@@ -480,10 +480,10 @@ function ContainersStep({ form, set, free, msds, setMsds }: { form: NvForm; set:
       <BkCard title="Free days, yard and surveyor">
         <FreeDaysFields form={form} free={free} onChange={(v) => set('freeTyped', v)} />
         <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <Field label="Empty container yard" pending={form.emptyYard.pending} note="Can be added later. Needed before the CRO goes out.">
+          <Field label="Empty container yard" pending={form.emptyYard.pending} note={form.direction === 'Import' ? 'Can be added later.' : 'Can be added later. Needed before the CRO goes out.'}>
             <MasterPicker master="empty_yard" value={form.emptyYard.name} onPick={(p) => set('emptyYard', pick(p))} onClear={() => set('emptyYard', NO_PICK)} placeholder="Search or add a yard" />
           </Field>
-          <Field label="Surveyor" pending={form.surveyor.pending} note="Can be added later. Needed before the CRO goes out.">
+          <Field label="Surveyor" pending={form.surveyor.pending} note={form.direction === 'Import' ? 'Can be added later.' : 'Can be added later. Needed before the CRO goes out.'}>
             <MasterPicker master="surveyor" value={form.surveyor.name} onPick={(p) => set('surveyor', pick(p))} onClear={() => set('surveyor', NO_PICK)} placeholder="Search or add a surveyor" />
           </Field>
         </div>
@@ -590,7 +590,7 @@ function Review({ form, admin, msds, free }: { form: NvForm; free: StandardFree;
         ))}
       </dl>
       {pend.length > 0 && <p className="bk-note bk-note-warn mt-3">Waiting for an Admin's approval in the masters: {pend.join(', ')}. They can be used now.</p>}
-      {(!form.emptyYard.name || !form.surveyor.name) && <p className="bk-caption mt-3">The empty container yard and the surveyor are needed before the CRO goes out.</p>}
+      {form.direction !== 'Import' && (!form.emptyYard.name || !form.surveyor.name) && <p className="bk-caption mt-3">The empty container yard and the surveyor are needed before the CRO goes out.</p>}
       {admin
         ? <p className="bk-caption mt-2">{priced ? `${priced} charge line${priced === 1 ? '' : 's'} saved with the booking (Admin only).` : 'Saved as Costing later: no charge lines yet.'}</p>
         : <p className="bk-caption mt-2">Saved as Costing later: an Admin adds the rates.</p>}

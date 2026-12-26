@@ -94,6 +94,8 @@ export function blStage(b: KlBl, changeAsked: boolean): BlStage {
   if (b.status === 'Cancelled') return 'cancelled'
   if (b.status === 'Released' || b.lifecycle === 'Released') return 'released'
   if (changeAsked) return 'change'
+  // a Surrender, Seaway or Express BL is out once it is issued: there is no paper to hand over
+  if (b.status === 'Issued' && ['Surrender', 'Seaway', 'Express', 'RFS'].includes(b.blType ?? '')) return 'released'
   if (b.status === 'Issued' || b.lifecycle === 'Approved') return 'approved'
   if (b.lifecycle === 'Awaiting approval') return 'customer'
   return 'draft'
