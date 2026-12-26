@@ -3,7 +3,7 @@
 \set QUIET 1
 begin;
 create function pg_temp.be(u uuid, t uuid) returns void language plpgsql as $$ begin
-  perform set_config('role', 'postgres', true); update public.profiles set active_tenant_id = t where id = u; perform set_config('app.auth_tenant_c', '', true);
+  perform set_config('role', 'postgres', true); perform set_config('request.jwt.claims', '', true); update public.profiles set active_tenant_id = t where id = u; perform set_config('app.auth_tenant_c', '', true);
   perform set_config('request.jwt.claims', json_build_object('sub', u, 'role', 'authenticated')::text, true); perform set_config('role', 'authenticated', true); perform public.auth_tenant_id(); end $$;
 create function pg_temp.refused(q text) returns text language plpgsql as $$ begin execute q; return null; exception when others then return sqlerrm; end $$;
 do $$ declare

@@ -11,8 +11,9 @@ import { KycContactEditor } from './KycContactEditor'
 import { PersonPermissions } from './PersonPermissions'
 import type { Role } from '../../lib/types'
 import { useCompanyKind, useCompanyShortName, useRksLook } from '../../lib/company'
-import { AddPersonButton, LicenceBadge, NoLoginPersonPage, SalaryCard, designationOf, isNoLogin, licenceDays, loadEmployees, type EmpRow } from './RksPeopleSalary'
+import { AddPersonButton, LicenceBadge, NoLoginPersonPage, SalaryCard, addEmployee, designationOf, isNoLogin, licenceDays, loadEmployees, type EmpRow } from './RksPeopleSalary'
 import { AgreementsPanel } from './RksHr'
+import { useFeature } from '../../lib/features'
 
 /**
  * 7 Dec (Phases 30 and 32), RKS: Users lists every employee; clicking one opens their own page with Profile, KYC, Access and Status.
@@ -44,8 +45,9 @@ export function RksEmployees({ hr = false }: { hr?: boolean } = {}) {
   const [empEmails, setEmpEmails] = useState<Set<string> | null>(null)
   const [changes, setChanges] = useState<KycChange[]>([])
   // RKS final (People and salary): People also lists employees without an ERP login, shows two-factor, and opens salary.
-  // KR1 (16 Dec): Kinetic gets the same People list (no-login people, two-factor, licence); salary stays RKS only (PM answer 3: Kinetic keeps /hr).
-  const isRks = useCompanyKind() === 'rks'
+  // KR1 (16 Dec): Kinetic gets the same People list (no-login people, two-factor, licence). A4 (26 Dec): salary too, on its HR tab (switch salary).
+  const salary = useSalaryHere(hr)
+  const rks = useCompanyKind() === 'rks'
   const rksLook = useRksLook()
   const short = useCompanyShortName()
   const [emps, setEmps] = useState<EmpRow[]>([])
@@ -67,12 +69,12 @@ export function RksEmployees({ hr = false }: { hr?: boolean } = {}) {
   const missing = people.filter((p) => !hasEmp(p)).length
   const person = people.find((p) => p.user_id === open)
   const empOf = (p: Person) => emps.find((e) => (e.email ?? '').trim().toLowerCase() === (p.email ?? '').trim().toLowerCase() && !!p.email) ?? null
-  if (person) return <EmployeePage person={person} colleagues={people} onBack={() => setOpen(null)} reload={load} emp={isRks ? empOf(person) : null} hr={hr} />
+  if (person) return <EmployeePage person={person} colleagues={people} onBack={() => setOpen(null)} reload={load} emp={salary ? empOf(person) : null} hr={hr} />
   const loginEmails = new Set(people.map((p) => (p.email ?? '').trim().toLowerCase()).filter(Boolean))
   // people without a login: rows marked so, or rows whose email belongs to no ERP login
   const noLogin = rksLook ? emps.filter((e) => isNoLogin(e) || !e.email || !loginEmails.has(e.email.trim().toLowerCase())) : []
   const emp = noLogin.find((e) => e.id === openEmp)
-  if (emp) return <NoLoginPersonPage emp={emp} onBack={() => setOpenEmp(null)} reload={load} extra={hr && isRks ? <AgreementsPanel employeeId={emp.id} /> : undefined} />
+  if (emp) return <NoLoginPersonPage emp={emp} onBack={() => setOpenEmp(null)} reload={load} extra={hr && salary ? <AgreementsPanel employeeId={emp.id} /> : undefined} />
   const match = (t: string) => !q.trim() || t.toLowerCase().includes(q.trim().toLowerCase())
   const shown = people.filter((p) => match(`${p.name} ${p.email} ${p.username ?? ''}`))
   const shownEmp = noLogin.filter((e) => match(`${e.name ?? ''} ${designationOf(e)} ${e.code ?? ''}`))
@@ -80,7 +82,7 @@ export function RksEmployees({ hr = false }: { hr?: boolean } = {}) {
   return (
     <Card className="overflow-x-auto" data-testid="rks-employees">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-3">
-        <div><p className="text-sm font-semibold text-heading">People ({people.length + noLogin.length})</p><p className="text-xs text-muted">{rksLook ? `Everyone who works for ${short}, with or without an ERP login. Open a person for their profile, KYC, access${isRks ? ', salary' : ''} and status.` : 'Every RKS user. Open a person to change their profile, KYC, access and status.'}{empEmails && missing > 0 ? ` ${missing} ${missing === 1 ? 'has' : 'have'} no employee record yet${isRks ? ' (SQL 0911 creates them)' : ''}.` : ''}</p></div>
+        <div><p className="text-sm font-semibold text-heading">People ({people.length + noLogin.length})</p><p className="text-xs text-muted">{rksLook ? `Everyone who works for ${short}, with or without an ERP login. Open a person for their profile, KYC, access${salary ? ', salary' : ''} and status.` : 'Every RKS user. Open a person to change their profile, KYC, access and status.'}{empEmails && missing > 0 ? ` ${missing} ${missing === 1 ? 'has' : 'have'} no employee record yet${rks ? ' (SQL 0911 creates them)' : ''}.` : ''}</p></div>
         <div className="flex flex-wrap items-center gap-2">
           <input className="rounded-input border border-line bg-surface px-3 py-1.5 text-sm" placeholder="Search name or email" value={q} onChange={(e) => setQ(e.target.value)} />
           {rksLook && <AddPersonButton onAdded={(id) => { void load().then(() => setOpenEmp(id)) }} />}
@@ -116,8 +118,24 @@ export function RksEmployees({ hr = false }: { hr?: boolean } = {}) {
   )
 }
 
+/** Where a person's salary shows: RKS as before; another company with the switch on, on its HR tab only. */
+const useSalaryHere = (hr: boolean) => { const on = useFeature('salary'), rks = useCompanyKind() === 'rks'; return on && (rks || hr) }
+
+/** A login without an employee record gets one here, with the name and email it already has. */
+function AddRecord({ person: p, onAdded }: { person: Person; onAdded: () => Promise<void> }) {
+  const [busy, setBusy] = useState(false), [err, setErr] = useState('')
+  const add = async () => {
+    setBusy(true); setErr('')
+    const e = await addEmployee({ name: p.name, email: p.email, role: '', phone: '', joined: '', licence: '', login: true })
+    setBusy(false)
+    if (e.error) setErr(e.error); else await onAdded()
+  }
+  return <span className="mt-2 block"><Button size="sm" variant="secondary" disabled={busy} onClick={() => void add()}>Add the employee record</Button>{err && <span role="alert" className="ml-2 text-accent-coral">{err}</span>}</span>
+}
+
 function EmployeePage({ person: p, colleagues, onBack, reload, emp, hr = false }: { person: Person; colleagues: Person[]; onBack: () => void; reload: () => Promise<void>; emp?: EmpRow | null; hr?: boolean }) {
   const isRks = useCompanyKind() === 'rks'
+  const salary = useSalaryHere(hr)
   const rksLook = useRksLook()
   const me = useCurrentUser()
   const sendPasswordReset = useAuthStore((s) => s.sendPasswordReset)
@@ -236,10 +254,10 @@ function EmployeePage({ person: p, colleagues, onBack, reload, emp, hr = false }
       {!hr && !admin && p.role !== 'customer' && p.role !== 'agent' && <PersonPermissions person={{ userId: p.user_id, name: p.name }} colleagues={colleagues} />}
 
       {/* RKS final (People and salary): salary on the person's page, Admin only; needs their employee record (SQL 0911 makes it) */}
-      {isRks && p.role !== 'customer' && p.role !== 'agent' && (emp
+      {salary && p.role !== 'customer' && p.role !== 'agent' && (emp
         ? <>{licenceDays(emp) != null && <p className="text-sm"><LicenceBadge e={emp} /></p>}<SalaryCard employeeId={emp.id} /></>
-        : <Card className="p-5 text-sm text-muted">Salary needs an employee record for {p.name}.{isRks ? ' SQL 0911 creates one for every RKS login.' : ''}</Card>)}
-      {hr && isRks && emp && <AgreementsPanel employeeId={emp.id} />}
+        : <Card className="p-5 text-sm text-muted">Salary needs an employee record for {p.name}.{isRks ? ' SQL 0911 creates one for every RKS login.' : <AddRecord person={p} onAdded={reload} />}</Card>)}
+      {hr && salary && emp && <AgreementsPanel employeeId={emp.id} />}
 
       {signInControls && <Card className="space-y-3 p-5">
         <p className="text-sm font-semibold text-heading">Status <span className="ml-1 text-xs font-normal text-muted">{p.status} · last sign-in {p.last_sign_in ? fmtDateTime(p.last_sign_in) : 'never'}</span></p>
