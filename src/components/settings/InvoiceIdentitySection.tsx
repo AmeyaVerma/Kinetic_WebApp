@@ -79,8 +79,8 @@ export function InvoiceIdentitySection() {
           {terms.map((t, i) => (
             <div key={i} className="flex items-start gap-2">
               <span className="mt-2 w-5 text-xs text-muted">{i + 1}.</span>
-              <textarea rows={2} value={t} onChange={(e) => setTerms((ts) => ts.map((x, j) => (j === i ? e.target.value : x)))} className={cls} />
-              <button type="button" onClick={() => setTerms((ts) => ts.filter((_, j) => j !== i))} className="mt-2 text-xs text-accent-coral">Remove</button>
+              <textarea rows={2} aria-label={`Term ${i + 1}`} value={t} onChange={(e) => setTerms((ts) => ts.map((x, j) => (j === i ? e.target.value : x)))} className={cls} />
+              <button type="button" onClick={() => setTerms((ts) => ts.filter((_, j) => j !== i))} aria-label={`Remove term ${i + 1}`} className="mt-2 text-xs text-accent-coral">Remove</button>
             </div>
           ))}
           <Button size="sm" variant="secondary" onClick={() => setTerms((ts) => [...ts, ''])}>Add a term</Button>

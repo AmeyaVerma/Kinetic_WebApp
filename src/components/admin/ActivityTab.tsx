@@ -4,6 +4,8 @@ import { FileSpreadsheet, Search } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
 import { groupActivity, readable, type ActivityRow } from '../../lib/activity'
 import { downloadXlsx, sheetBrand } from '../../lib/dsrDownload'
+import { useFeature } from '../../lib/features'
+import { useCompanyKind } from '../../lib/company'
 import { useAuthStore } from '../../store/useAuthStore'
 import { Card, CardHeader } from '../ui/Card'
 import { AdminOnlyTag } from '../ui/AdminOnlyTag'
@@ -21,6 +23,7 @@ const KINDS: [string, string][] = [['', 'All changes'], ['booking', 'Bookings an
  * its Excel. Read from the change history the database keeps by itself (rks_activity, SQL 3391); Admins only, there and here.
  */
 export function ActivityTab() {
+  const co = useCompanyKind(), nv = useFeature('nv_history') && co === 'kinetic' // C7: NVOCC records are in the list too
   const [rows, setRows] = useState<ActivityRow[]>([])
   const [more, setMore] = useState<string | null>(null)
   const [people, setPeople] = useState<{ user_id: string; name: string }[]>([])
@@ -72,7 +75,7 @@ export function ActivityTab() {
       <div className="space-y-3 px-5 pb-5">
         <div className="flex flex-wrap items-end gap-2" data-testid="activity-filters">
           <label className="relative block min-w-0 flex-1 basis-56"><Search size={15} className="pointer-events-none absolute left-3 top-1/2 z-10 -translate-y-1/2 text-text-muted" aria-hidden="true" />
-            <TextInput className="!pl-9" value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="Booking or invoice number" aria-label="Booking or invoice number" /></label>
+            <TextInput className="!pl-9" value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={nv ? 'Booking, invoice, House BL or container' : 'Booking or invoice number'} aria-label={nv ? 'Booking, invoice, House BL or container' : 'Booking or invoice number'} /></label>
           <span className="w-44 max-sm:w-[calc(50%-4px)]"><Select aria-label="Person" value={who} onChange={(e) => setWho(e.target.value)}><option value="">Everyone</option>{people.map((p) => <option key={p.user_id} value={p.user_id}>{p.name}</option>)}</Select></span>
           <span className="w-48 max-sm:w-[calc(50%-4px)]"><Select aria-label="Kind of change" value={kind} onChange={(e) => setKind(e.target.value)}>{KINDS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Select></span>
           <span className="flex items-center gap-1.5 max-sm:w-full"><span className="text-[13px] text-text-muted">From</span><DateInput value={from} onChange={setFrom} max={to || undefined} className="w-36 min-w-0 max-sm:w-auto max-sm:flex-1" aria-label="From date" /><span className="text-[13px] text-text-muted">to</span><DateInput value={to} onChange={setTo} min={from || undefined} className="w-36 min-w-0 max-sm:w-auto max-sm:flex-1" aria-label="To date" /></span>

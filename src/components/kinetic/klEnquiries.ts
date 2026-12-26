@@ -42,6 +42,13 @@ export async function loadNvoccLinks(enquiryIds: string[]): Promise<Map<string, 
   return out
 }
 
+/** The item a quoted freight rate is sold under: the active Sales item for ocean freight, or freight. Null when the list has none. */
+export async function freightItem(): Promise<{ id: string; name: string } | null> {
+  const { data } = await supabase.from('invoice_items').select('id, name').eq('active', true).in('applies_to', ['Sales', 'Sales and Purchase']).ilike('name', '%freight%').order('name').limit(200)
+  const l = (data ?? []) as { id: string; name: string }[]
+  return l.find((i) => /^ocean freight( charges)?$/i.test(i.name.trim())) ?? l.find((i) => /^freight( charges)?$/i.test(i.name.trim())) ?? null
+}
+
 type Rec = Record<string, unknown>
 const s = (v: unknown): string => (v == null ? '' : String(v).trim())
 const day = (v: unknown): string => {

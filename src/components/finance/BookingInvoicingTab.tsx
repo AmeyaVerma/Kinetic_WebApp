@@ -65,7 +65,9 @@ export function BookingInvoicingTab(props: Props) {
   const [msg, setMsg] = useState('')
   const [busy, setBusy] = useState('')
   const [open, setOpen] = useState(true)
-  const rks = useCompanyKind() === 'rks'
+  const coKind = useCompanyKind()
+  const rks = coKind !== 'fedrex' // Kinetic too (SQL 3520)
+  const kineticCo = coKind === 'kinetic'
   const [recs, setRecs] = useState<Rec[]>([])
   const [credits, setCredits] = useState<Map<string, number>>(new Map())
   const [portal, setPortal] = useState<Map<string, OnPortal>>(new Map())
@@ -161,7 +163,7 @@ export function BookingInvoicingTab(props: Props) {
         <section className="rounded-card border border-border bg-surface" data-testid="tax-invoice-payments">
           <header className="border-b border-border px-4 py-3">
             <h3 className="text-[14px] font-semibold text-text">Payment</h3>
-            <p className="text-[12px] text-text-muted">Press Paid to record it, in full or after TDS deduction, with the UTR and the payment advice. A draft becomes a Tax Invoice only once it is paid. The TDS declaration is optional.</p>
+            <p className="text-[12px] text-text-muted">{kineticCo ? 'Press Record payment to enter it' : 'Press Paid to record it'}, in full or after TDS deduction, with the UTR and the payment advice. A draft becomes a Tax Invoice only once it is paid. The TDS declaration is optional.</p>
           </header>
           <div className="overflow-x-auto">
           <table className="w-full text-[12px]">

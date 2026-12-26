@@ -9,6 +9,7 @@ import { useCurrentUser } from '../../store/useAuthStore'
 import { useUiStore } from '../../store/useUiStore'
 import { applySavedTheme } from '../../lib/themePref'
 import { slideTo, useMoreHint } from '../../lib/slideRow'
+import { useTabArrows } from '../../lib/tabArrows'
 import { useDismiss } from '../../lib/useDismiss'
 import { fullWidthShell } from '../layout/shellPrefs'
 import { ThemeMoonButton } from '../layout/ThemeToggle'
@@ -51,6 +52,7 @@ export function PortalShell({ company, portal, partyName, userName, menu, onSign
   const site = PORTAL_SITES[company]
   const { pathname } = useLocation()
   const userId = useCurrentUser()?.id
+  useTabArrows(company !== 'fedrex')
   const portalName = portal === 'agent' ? 'Agent portal' : 'Customer portal'
 
   // The company's look, set before the browser paints (same attributes as the staff Layout)
@@ -87,6 +89,7 @@ export function PortalShell({ company, portal, partyName, userName, menu, onSign
 
   return (
     <div className="rks-app flex min-h-screen bg-bg font-sans text-text" data-testid={`portal-shell-${company}`}>
+      <a href="#page" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[60] focus:rounded-[6px] focus:bg-white focus:px-4 focus:py-2 focus:text-[14px] focus:font-semibold focus:text-[#0F1B2D] focus:shadow-card">Skip to content</a>
       {company === 'kinetic' && <KineticPageFlow />}
       <div className="flex min-w-0 flex-1 flex-col">
         <div className="edge-top" aria-hidden="true" />
@@ -120,7 +123,7 @@ export function PortalShell({ company, portal, partyName, userName, menu, onSign
           <div ref={setHeroEl} className="rks-hero-slot" />
         </section>
         <HeroSlotContext.Provider value={heroEl}>
-          <main className={fullWidthShell(company) ? 'app-main w-full min-w-0 flex-1 pb-6 pt-5 lg:pt-6' : 'mx-auto w-full max-w-[1480px] flex-1 px-4 pb-6 pt-5 lg:p-page lg:pt-6'}>
+          <main id="page" tabIndex={-1} style={{ outline: 'none' }} className={fullWidthShell(company) ? 'app-main w-full min-w-0 flex-1 pb-6 pt-5 lg:pt-6' : 'mx-auto w-full max-w-[1480px] flex-1 px-4 pb-6 pt-5 lg:p-page lg:pt-6'}>
             <div className="page-in">{children}</div>
             <p className="mt-8 text-center text-fs-caption text-text-muted print:hidden">Powered by ShippingDesk</p>
           </main>

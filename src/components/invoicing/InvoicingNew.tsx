@@ -8,7 +8,7 @@ import { Card } from '../ui/Card'
 import { Modal } from '../ui/Modal'
 import { Loading } from '../ui/Loading'
 import { InvoiceEditor, type DocType, type InvoiceRow } from './InvoiceEditor'
-import { linesOf } from './InvoicingPanel'
+import { freightBilled, linesOf } from './InvoicingPanel'
 import { BookingPick, bookingById, type PickedBooking } from './BookingPick'
 import { PurchaseDocs, PurchaseRow, usePurchaseDocs, usePurchaseRun } from './PurchaseDocs'
 
@@ -113,6 +113,7 @@ export function InvoiceFromInvoicing({ open, onClose }: { open: OpenInvoice; onC
     setFf(b)
     if (!b || open.id) return null
     // as on the booking itself: Ocean Freight at the sell rate, for the person who holds that tick (SQL 2750); the database returns nothing to anyone else
+    if (await freightBilled(b.id)) return null // the freight is on an invoice already: this one starts empty, as a local invoice
     const { data, error } = await supabase.rpc('rks_freight_from_sell', { p_ff: b.id })
     const rates = error ? [] : ((data as { container_type: string; quantity: number; currency: string; sell_rate: number }[]) ?? [])
     return rates.length ? linesOf(rates.map((r) => ({ name: 'OCEAN FREIGHT', chargeCodeId: null, amount: Number(r.sell_rate), currency: r.currency, qty: Number(r.quantity) || 1, unit: r.container_type }))) : null

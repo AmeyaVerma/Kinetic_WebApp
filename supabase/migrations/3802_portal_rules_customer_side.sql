@@ -1,6 +1,6 @@
 -- 3802 (docs/RKS_PORTAL_RULES.md, Siddharth 26 Dec 2026): what an RKS customer sees and does. After 3800 and 3801. Kinetic is not changed.
 insert into public._functions_before (migration, signature, body)
-select 3472, p.oid::regprocedure::text, pg_get_functiondef(p.oid) from pg_proc p
+select 3802, p.oid::regprocedure::text, pg_get_functiondef(p.oid) from pg_proc p
  where p.pronamespace = 'public'::regnamespace and p.proname in ('rks_portal_shipments', 'rks_portal_shipment', 'rks_portal_document_file', 'rks_portal_detention', 'rks_portal_statement',
    'rks_portal_decide_hbl_draft', 'rks_portal_hbl_drafts', 'tg_ff_doc_portal_guard', 'tg_portal_ff_events', 'rks_portal_invoices', 'portal_invoice_file', 'portal_new_thread', 'notify_invoice_events', 'rks_payment_report_reject', 'account_statement') on conflict do nothing;
 

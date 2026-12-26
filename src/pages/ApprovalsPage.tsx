@@ -28,6 +28,9 @@ import { useUrlParam } from '../lib/useUrlState'
 import { useInTab } from '../components/ui/inTab'
 import { motionOn } from '../lib/motionKit'
 import { useBackState } from '../lib/backState'
+import { blApprovalAt, useBlApprovalsOn } from '../lib/blApprovals'
+import { useFeature } from '../lib/features'
+import { approveBl } from '../lib/blApproval'
 
 
 /** F5 (K16): the RKS tabs show only the types RKS uses. Booking deletes and Quotation margins are gone. */
@@ -47,7 +50,7 @@ const SECOND_ADMIN: string[] = ['agent_charges', 'soa_reopen', 'statement_reopen
 /** P9 (SQL 1010): Kinetic portal requests. Admin, or a person with the Portal requests tick (kl.portal_requests.use); waivers and statement disputes are Admin only, payment proofs need amounts. */
 const PORTAL_TYPES: string[] = ['portal_si', 'portal_vgm', 'portal_bl_approve', 'portal_bl_change', 'portal_waiver', 'portal_do_request', 'portal_payment_proof', 'portal_gate_event', 'portal_survey', 'portal_soa_dispute', 'portal_soa_confirm', 'portal_hbl_change']
 const PORTAL_ADMIN_ONLY: string[] = ['portal_waiver', 'portal_soa_dispute']
-const KINETIC_ONLY_TYPES: string[] = ['amendment_request', 'bl_edit', 'booking_field_edit', 'booking_request', 'credit_hold', 'credit_note', 'detention_waiver_early', 'dnd_waiver', 'document_request', 'ff_field_edit', 'invoice', 'repair_estimate', ...PORTAL_TYPES]
+const KINETIC_ONLY_TYPES: string[] = ['amendment_request', 'bl_draft_to_real', 'bl_edit', 'booking_field_edit', 'booking_request', 'credit_hold', 'credit_note', 'detention_waiver_early', 'dnd_waiver', 'document_request', 'ff_field_edit', 'invoice', 'repair_estimate', ...PORTAL_TYPES]
 
 const TYPE_LABEL: Record<ApprovalEntityType, string> = {
   bl_edit: 'BL edit',
@@ -73,6 +76,7 @@ const TYPE_LABEL: Record<ApprovalEntityType, string> = {
   detention_waiver_early: 'Early release of a detention waiver',
   dnd_waiver: 'Detention waiver (days)',
   do_release: 'Release BL and DO before payment',
+  bl_draft_to_real: 'BL for our signature',
   hazardous_cargo: 'Hazardous cargo',
   sanctions_check: 'Sanctions check (party or lane flagged)',
   oog_cargo: 'Out-of-gauge cargo',
@@ -242,6 +246,8 @@ export function ApprovalsPage() {
   const raisedByMe = kList.filter((a) => !!me && a.requestedBy.trim().toLowerCase() === me)
   const forOthers = kList.filter((a) => !raisedByMe.includes(a))
   const [decideError, setDecideError] = useState('')
+  const blScreen = useBlApprovalsOn(), isBl = (a: Approval) => a.entityType === 'bl_draft_to_real' // a BL is decided on BL approvals, and counted there
+  const autoSign = useFeature('bl_auto_sign') && kl, [signing, setSigning] = useState('')
   // RKS motion 74: a request just approved slides out to the right, a rejected one to the left (250 ms), then the list drops it
   const [leaving, setLeaving] = useState<Record<string, 'Approved' | 'Rejected'>>({})
 
@@ -251,7 +257,7 @@ export function ApprovalsPage() {
       const isMine = (a: Approval) => !!me && a.requestedBy.trim().toLowerCase() === me
       const v = approverView ? klView : (klView === 'mine_done' ? 'mine_done' : 'mine_wait')
       list = list.filter((a) => {
-        if (v === 'waiting') return a.status === 'Pending' && mayDecide(a.entityType)
+        if (v === 'waiting') return a.status === 'Pending' && mayDecide(a.entityType) && !(blScreen && isBl(a))
         if (v === 'today') return a.status !== 'Pending' && istDayOf(a.decidedAt) === today
         if (v === 'mine_wait') return isMine(a) && a.status === 'Pending'
         if (v === 'mine_done') return isMine(a) && a.status !== 'Pending'
@@ -275,7 +281,7 @@ export function ApprovalsPage() {
     if (!showDecided) list = list.filter((a) => a.status === 'Pending')
     return list
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [approvals, tab, showDecided, rk, rksView, cardGroup, approverView, me, kl, klView, today])
+  }, [approvals, tab, showDecided, rk, rksView, cardGroup, approverView, me, kl, klView, today, blScreen])
   // credit_hold/ff_field_edit are FF-sourced (no bookingId) — fall back to
   // looking the shipment up by entityId so the row can still link out.
   const entityFor = (a: Approval) => {
@@ -312,6 +318,9 @@ key={a.id}
       current={currentValuesFor(a, bookings, ffShipments)}
       onDecide={async (d, reason) => {
         setDecideError('')
+        // a Kinetic BL: recorded first, so a refusal is said here, and then our signature goes on it (SQL 3720)
+        const signs = a.entityType === 'bl_draft_to_real' && d === 'Approved' && autoSign
+        if (signs && !(await approveBl(a.id, a.entityId, currentUser?.name ?? 'Admin', (t, bad) => (bad ? setDecideError(t) : setSigning(t))))) return
         if (hasServerDecision(a, d)) {
           const r = await runServerDecision(a, d, reason)
           if (r) {
@@ -386,7 +395,7 @@ key={a.id}
         <Tabs
           tabs={approverView
             ? [
-                { key: 'waiting', label: 'Waiting', badge: approvals.filter((a) => a.status === 'Pending' && mayDecide(a.entityType)).length },
+                { key: 'waiting', label: 'Waiting', badge: approvals.filter((a) => a.status === 'Pending' && mayDecide(a.entityType) && !(blScreen && isBl(a))).length },
                 { key: 'today', label: 'Decided today', badge: approvals.filter((a) => a.status !== 'Pending' && istDayOf(a.decidedAt) === today).length },
                 { key: 'all', label: 'All', badge: approvals.length },
               ]
@@ -416,11 +425,18 @@ key={a.id}
       )}
 
       {decideError && <p className="rounded-btn bg-chip-hold-bg px-3 py-2 text-sm text-danger">{decideError}</p>}
+      <p role="status" className="empty:hidden rounded-btn border border-border bg-surface px-3 py-2 text-sm text-text">{signing}</p>
 
+      {blScreen && approverView && klView === 'waiting' && approvals.some((a) => isBl(a) && a.status === 'Pending') && (
+        <Card className="px-4 py-2" data-testid="approvals-bls">
+          <p className="py-2 text-fs-body font-semibold text-text">BLs are decided on <Link className="text-link underline" to="/bl-approvals">BL approvals</Link></p>
+          <ul className="divide-y divide-border">{approvals.filter((a) => isBl(a) && a.status === 'Pending').map((a) => <li key={a.id}><Link to={blApprovalAt(a.id)} className="flex min-h-11 flex-wrap items-center gap-x-3 py-2 text-fs-body text-text hover:underline"><span className="min-w-0 flex-1">{cleanSummary(a, entityFor(a).ref)}</span><span className="text-text-muted">{a.requestedBy}</span></Link></li>)}</ul>
+        </Card>
+      )}
       {kl ? (
         <KlTable list={filtered} loaded={loaded} staff={!approverView} openId={openId} onOpen={setOpenId}
-          label={(a) => typeLabelFor(a, true)} what={(a) => cleanSummary(a, entityFor(a).ref)} path={(a) => entityFor(a).path}
-          renderRow={rowFor} canDecide={(a) => mayDecide(a.entityType)} />
+          label={(a) => typeLabelFor(a, true)} what={(a) => cleanSummary(a, entityFor(a).ref)} path={(a) => (blScreen && isBl(a) ? blApprovalAt(a.id) : entityFor(a).path)}
+          renderRow={rowFor} canDecide={(a) => mayDecide(a.entityType)} goTo={(a) => (blScreen && isBl(a) ? blApprovalAt(a.id) : null)} />
       ) : <div className="space-y-3">
         {kinetic && raisedByMe.length > 0 && <h2 className="pt-1 text-sm font-semibold text-text">Requests you raised</h2>}
         {(kinetic ? [...raisedByMe, ...forOthers] : filtered).map((a, idx) => (
@@ -443,10 +459,10 @@ key={a.id}
 
 /** P11 K21 (Kinetic): the approvals as one table. Admin opens a row with Decide (the full request card opens under it);
     staff see each request they sent with the decision. No amount is added here; the request summaries carry none. */
-function KlTable({ list, loaded, staff, openId, onOpen, label, what, path, renderRow, canDecide }: {
+function KlTable({ list, loaded, staff, openId, onOpen, label, what, path, renderRow, canDecide, goTo }: {
   list: Approval[]; loaded: boolean; staff: boolean; openId: string | null; onOpen: (id: string | null) => void
   label: (a: Approval) => string; what: (a: Approval) => string; path: (a: Approval) => string | null
-  renderRow: (a: Approval) => ReactNode; canDecide: (a: Approval) => boolean
+  renderRow: (a: Approval) => ReactNode; canDecide: (a: Approval) => boolean; /** it is decided on its own screen */ goTo: (a: Approval) => string | null
 }) {
   const when = (iso: string) => fmtDateTime(iso)
   const decision = (a: Approval) => a.status === 'Pending'
@@ -480,6 +496,7 @@ function KlTable({ list, loaded, staff, openId, onOpen, label, what, path, rende
                   <td className="whitespace-nowrap px-4 py-3 font-mono text-text-2">{when(a.requestedAt)}</td>
                   <td className="px-4 py-3 text-right">
                     {staff ? <div className="text-left">{decision(a)}</div>
+                      : a.status === 'Pending' && goTo(a) ? <Link className="font-semibold text-link underline" to={goTo(a)!}>Open</Link>
                       : a.status === 'Pending' && canDecide(a)
                         ? <Button size="sm" variant="secondary" onClick={() => onOpen(openId === a.id ? null : a.id)}>{openId === a.id ? 'Close' : 'Decide'}</Button>
                         : a.status === 'Pending' ? <span className="text-fs-caption text-text-muted">Another Admin decides</span>
@@ -523,7 +540,7 @@ function ApprovalRow({
   // a shipment id in a payload reads as its job number, never the raw id
   const jobs = useDataStore((st) => st.ffShipments)
   const shown = (v: unknown): string => (typeof v === 'string' && UUID.test(v) ? (jobs.find((j) => j.dbId === v)?.ref ?? entityRef ?? 'Another record') : showValue(v))
-  const [rejecting, setRejecting] = useState(false)
+  const [rejecting, setRejecting] = useState(false), signs = useFeature('bl_auto_sign')
   const [approving, setApproving] = useState(false)
   const [reason, setReason] = useState('')
   const [merging, setMerging] = useState(false)
@@ -639,7 +656,8 @@ function ApprovalRow({
               </div>
             )
           })()}
-          {a.payload && a.entityType !== 'booking_reuse' && a.entityType !== 'booking_change' && !isMasterChange(a.payload) && (
+          {a.entityType === 'bl_draft_to_real' && a.bookingId && <p className="mt-2 text-[13px]"><Link className="font-semibold text-link underline" to={`/nvocc/${encodeURIComponent(a.bookingId)}/bl/${a.entityId}`}>Open the BL</Link>{signs && a.status === 'Pending' && <span className="text-text-2"> · Approving a House BL puts our signature on it.</span>}</p>}
+          {a.payload && a.entityType !== 'bl_draft_to_real' && a.entityType !== 'booking_reuse' && a.entityType !== 'booking_change' && !isMasterChange(a.payload) && (
             <div className="mt-2 rounded-btn border border-border bg-surface-head/50 p-2.5">
               <p className="mb-1 text-[11px] font-semibold text-muted">What would change</p>
               {Object.entries(a.payload as Record<string, unknown>)

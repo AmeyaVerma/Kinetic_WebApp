@@ -1,8 +1,10 @@
+import { askWhy, hidingOn } from '../../lib/removed'
 import { useEffect, useMemo, useState } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
 import { Button } from '../ui/Button'
 import { Select, TextInput } from '../ui/Field'
 import { InvoiceRecords } from './InvoiceRecords'
+import { PortCostsCard } from '../kinetic/port/PortCostsCard'
 import { InvoicingPanel } from '../invoicing/InvoicingPanel'
 import { ItemPickField } from '../invoicing/ItemSearch'
 import { useDataStore } from '../../store/useDataStore'
@@ -97,6 +99,9 @@ export function InvoicingTab({
 
       {booking.dbId && sees && <InvoicingPanel onHold={booking.workflowStatus === 'Hold'} booking={{ id: booking.dbId, ref: booking.bookingRef }} partyId={booking.bookingPartyId || null} prefill={prefill} lane={{ mode: 'Sea FCL', origin: booking.pol, destination: booking.pod }} />}
 
+      {/* 26 Dec (D9): our share of the surveyor's port invoices on this booking */}
+      {kineticNvocc && booking.dbId && sees && <PortCostsCard bookingId={booking.dbId} />}
+
       {/* Kinetic P4: detention bills raised on Free days and D&D, waiting to go on a KLINV */}
       {kineticNvocc && booking.dbId && sees && <KlDetentionToInvoice bookingId={booking.dbId} onPrefill={(lines) => setPrefill({ lines, nonce: Date.now() })} />}
       {/* Kinetic P7: repairs the user caused, waiting for a KLDN */}
@@ -184,7 +189,7 @@ export function InvoicingTab({
                   <td className="px-3 py-2.5 font-mono text-[13px] text-heading">{c.amount.toLocaleString()}</td>
                   <td className="px-3 py-2.5 font-mono text-xs text-body">{c.currency}</td>
                   <td className="px-4 py-2.5 text-right">
-                    <button onClick={() => removeCharge(c.id)} className="text-muted transition-colors hover:text-accent-coral">
+                    <button type="button" aria-label={`Remove ${c.chargeName}`} onClick={() => void (async () => { const why = hidingOn() ? await askWhy(c.chargeName) : undefined; if (why !== null) { const bad = await removeCharge(c.id, why); if (bad) window.alert(bad) } })()} className="text-muted transition-colors hover:text-accent-coral">
                       <Trash2 size={14} />
                     </button>
                   </td>

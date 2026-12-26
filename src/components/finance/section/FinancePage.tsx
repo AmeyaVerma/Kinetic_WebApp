@@ -36,6 +36,7 @@ const SalesRegister = lazy(() => import('./StaffFinance').then((m) => ({ default
 const StaffReceivables = lazy(() => import('./StaffFinance').then((m) => ({ default: m.StaffReceivables })))
 const StaffPayables = lazy(() => import('./StaffFinance').then((m) => ({ default: m.StaffPayables })))
 const PurchaseRegister = lazy(() => import('./StaffFinance').then((m) => ({ default: m.PurchaseRegister })))
+const OfficeExpenses = lazy(() => import('./OfficeExpenses').then((m) => ({ default: m.OfficeExpenses })))
 const Taxes = lazy(() => import('./screens').then((m) => ({ default: m.Taxes })))
 const InvoicePayments = lazy(() => import('../../invoicing/RksInvoiceReports').then((m) => ({ default: m.RksInvoiceReports })))
 const NoDues = lazy(() => import('./NoDues').then((m) => ({ default: m.NoDues })))
@@ -60,6 +61,7 @@ export const FINANCE_MENU: { path: string; label: string }[] = [
   { path: 'invoice-payments', label: 'Invoice payments' },
   { path: 'payables', label: 'Payables' },
   { path: 'purchases', label: 'Purchases and expenses' },
+  { path: 'office-expenses', label: 'Office expenses' },
   { path: 'taxes', label: 'Taxes' },
   { path: 'no-dues', label: 'No-dues certificates' },
   { path: 'bank', label: 'Bank (Zoho)' },
@@ -98,7 +100,7 @@ export function FinancePage() {
   const { full } = a
   const { pathname } = useLocation()
   const rks = useCompanyKind() !== 'fedrex' /* Kinetic too, 21 Dec (SQL 2601) */
-  const rksOnly = useCompanyKind() === 'rks' // the agent SOA stays at Kinetic
+  const kind = useCompanyKind(), rksOnly = kind === 'rks' // the agent SOA stays at Kinetic
   const show = useMenuShow()
   const head = useRksPageTitle()
   const body = (
@@ -123,8 +125,9 @@ export function FinancePage() {
           {/* 1980: on RKS the bank lines open for an Admin or the fin.bank box; balances stay Admin only (server side) */}
           <Route path="bank" element={rks ? <FinRoute stem="fin.bank"><BankPage /></FinRoute> : <BankPage />} />
           <Route path="zoho-bookings" element={<ZohoByBooking />} />
-          <Route path="line-freight" element={<LineFreight />} />
+          <Route path="line-freight" element={kind === 'kinetic' ? <Navigate to="/finance" replace /> : <LineFreight />} />
           <Route path="taxes" element={<FinRoute stem="fin.taxes"><Taxes /></FinRoute>} />
+          {rks && <Route path="office-expenses" element={<FinRoute stem="fin.office"><OfficeExpenses /></FinRoute>} />}
           {/* change 3 (19 Dec): no-dues certificates per financial year, SQL 1550 */}
           <Route path="no-dues" element={<FinRoute stem="fin.no_dues"><NoDues /></FinRoute>} />
           <Route path="reports" element={<ReportsRoute><ReportsIndex /></ReportsRoute>} />
@@ -142,7 +145,7 @@ export function FinancePage() {
         <RksFinanceNav show={show} admin={full} />
         <div className="min-w-0 flex-1 space-y-5">
           {/* glass design (20 Dec): the title row sits in the gradient hero */}
-          <InHero>
+          {!pathname.endsWith('/office-expenses') && <InHero>
           <header className="page-header flex flex-wrap items-end justify-between gap-3 border-b border-border pb-4">
             <div className="min-w-0">
               <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-text-muted">
@@ -152,7 +155,7 @@ export function FinancePage() {
             </div>
             {!pathname.endsWith('/no-dues') && !pathname.endsWith('/bank') && <RksPeriodBar currency={head.adminOnly || pathname.includes('/reports/')} />}
           </header>
-          </InHero>
+          </InHero>}
           {body}
         </div>
       </div>
@@ -174,12 +177,14 @@ export function FinancePage() {
 function useMenuShow(): (path: string) => boolean {
   const a = useFinanceAccess()
   const zoho = useZohoBooksAccess()
+  const rksOnly = useCompanyKind() === 'rks'
   const rks = useCompanyKind() !== 'fedrex' /* Kinetic too, 21 Dec (SQL 2601) */
   const simple = useSimpleView() // 22 Dec: the MD's Finance has no matching, splitting, certificate or Form 16A pages
   return (path) => simple && !simplePageOpen(`/finance/${path}`, '/accounts') ? false : path === 'bank' ? (rks ? a.see('fin.bank') : a.full) : path === 'zoho-bookings' ? zoho.show
-    : path === 'line-freight' ? rks && a.full
+    : path === 'line-freight' ? rksOnly && a.full // Kinetic reads line invoices on the booking and in Booking profit; the database refuses this page there
     : path === 'reports' ? finReportKeys(rks).some((k) => a.see(reportStem(k)))
     : path === 'overview' ? rks && OVERVIEW_STEMS.some((x) => a.see(x))
+    : path === 'office-expenses' ? rks && a.see('fin.office')
     : path === 'sales-register' ? rks && a.see('fin.sales_register')
     : path === 'profit' ? rks && a.see('fin.home')
     : path === '' ? (rks && !a.full ? a.see('fin.home') : a.see('fin.home') || a.see('fin.unmatched_bills') || a.see('fin.overview')) : a.see(FIN_PATH_STEM[path])

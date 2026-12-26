@@ -7,6 +7,7 @@ import { PodAgentPicker } from './PodAgentPicker'
 import { supabase } from '../../lib/supabaseClient'
 import { APPROVAL_TONE as TONE } from '../../lib/statusTone'
 import { useCompanyKind } from '../../lib/company'
+import { WE_ARE_AGENT } from '../../lib/klOwnPorts'
 import { useDataStore } from '../../store/useDataStore'
 
 interface Amendment {
@@ -52,12 +53,15 @@ export function BlAmendments({
   blId,
   currentAgentId,
   currentFreightTerms,
+  podIsOurs = false,
   disabled,
   onReissue,
 }: {
   blId: string
   currentAgentId: string | null | undefined
   currentFreightTerms: string | null | undefined
+  /** Kinetic, SQL 3545: we are the agent at the port of discharge ourselves, so no agent is chosen there */
+  podIsOurs?: boolean
   disabled: boolean
   /** Builds and stores the new version, then records it. Throws to refuse. */
   onReissue: (amendmentId: string) => Promise<void>
@@ -93,7 +97,7 @@ export function BlAmendments({
     const { error: err } = await supabase.rpc('request_bl_amendment', {
       p_bl: blId,
       p_reason: reason,
-      p_pod_agent: agent && agent !== currentAgentId ? agent : null,
+      p_pod_agent: !podIsOurs && agent && agent !== currentAgentId ? agent : null,
       p_freight_terms: terms && terms !== currentFreightTerms ? terms : null,
     })
     setBusy(false)
@@ -145,7 +149,7 @@ export function BlAmendments({
             <div className="text-xs text-muted">
               POD agent
               <div className="mt-1">
-                <PodAgentPicker value={agent} onChange={setAgent} />
+                {podIsOurs ? <p className="text-sm text-text">{WE_ARE_AGENT}</p> : <PodAgentPicker value={agent} onChange={setAgent} />}
               </div>
             </div>
             <label className="text-xs text-muted">

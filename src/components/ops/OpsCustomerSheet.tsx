@@ -15,6 +15,7 @@ import { readAll } from '../../lib/readAll'
 import { openCellEditor, CELL_OPEN_CLASS } from '../../lib/cellOpen'
 import { useCompanyKind } from '../../lib/company'
 import { entryGet, entrySet, isReturning } from '../../lib/backState'
+import { rowKeys } from '../../lib/tabArrows'
 
 /**
  * Customer sheet (Siddharth, 12 Dec: the old arrival sheet, renamed): the open bookings in his customer format, one section per country
@@ -361,7 +362,7 @@ export function OpsCustomerSheet({ rows, kind, onKind }: { rows: OpsBooking[] | 
                   <tbody>
                     {s.items.map((b) => (
                       <tr key={b.id} className="ops-click" title={`Booking ${b.ref}${b.customer ? ` · ${b.customer}` : ''}`}
-                        onClick={() => { pushRecent({ id: b.id, ref: b.ref, customer: b.customer }); navigate(`/freight/${b.id}`) }}>
+                        onClick={() => { pushRecent({ id: b.id, ref: b.ref, customer: b.customer }); navigate(`/freight/${b.id}`) }} {...rowKeys(() => { pushRecent({ id: b.id, ref: b.ref, customer: b.customer }); navigate(`/freight/${b.id}`) })}>
                         {cols.map((c) => <td key={c.key} className={`${c.mono ? 'mono' : ''} ${c.center ? 'text-center' : ''} ${WRAP[c.key] ?? ''} ${c.key === 'remark' && canRemark ? CELL_OPEN_CLASS : ''}`}
                           onClick={c.key === 'remark' && canRemark ? openCellEditor : undefined}>
                           {c.key === 'remark' && canRemark ? <SheetRemark id={b.id} value={c.text(b)} onSave={saveRemark} /> : c.text(b) || ''}</td>)}

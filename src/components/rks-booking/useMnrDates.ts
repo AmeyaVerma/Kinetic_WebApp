@@ -9,7 +9,7 @@ import { cleanContainerNo, containerNoFormatProblem } from '../../lib/entryRules
 import { clearContainerNo, saveContainer, shownNo } from '../../lib/containerSlots'
 import type { MnrBooking, MnrBox } from '../../lib/rksMnr'
 import { samePlace } from '../../lib/rksPendency'
-import { useCompanyKind } from '../../lib/company'
+import { useRksLook } from '../../lib/company'
 import { bkDate, todayIst } from './ui'
 import { closedLockedFor } from '../../lib/bookingLock'
 import { useClosedDateGrant } from '../../lib/closedDateGrant'
@@ -60,7 +60,7 @@ export function useMnrDates(b: MnrBooking, onSaved: () => Promise<void>) {
   const canEdit = rights.dates && open, canEditNo = rights.edit && open
   const imp = b.type === 'Import'
   const h = b.head
-  const isRks = useCompanyKind() === 'rks' // Kinetic's screens stay as they were
+  const isRks = useRksLook() // Kinetic freight too since 26 Dec
   const onward = isRks && imp && b.boxes.length > 0 && 'fpod_in_on' in b.boxes[0] && !samePlace(h.pod, h.fpod, h.pod_port_id, h.fpod_port_id)
   const cols = imp ? (onward ? importColsFor((h.fpod ?? '').trim()) : IMPORT) : EXPORT
   const [busy, setBusy] = useState(false)

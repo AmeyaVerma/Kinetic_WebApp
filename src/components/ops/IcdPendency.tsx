@@ -1,3 +1,4 @@
+import { placeWord } from '../../lib/finalPlace'
 import { useEffect, useState } from 'react'
 import { readMnrBoxes } from '../../lib/mnrBoxes'
 import type { MnrBox } from '../../lib/rksMnr'
@@ -30,10 +31,11 @@ export function useIcdPendency(enabled = true): IcdPendency | null | undefined {
 
 export function IcdPendencyCard({ data, className = '' }: { data: IcdPendency | null | undefined; className?: string }) {
   if (data === null) return null
+  const mixed = placeWord(data?.routes.map((r) => r.fpod) ?? []) !== 'ICD' // Hazira is a port, not an ICD (25 Dec)
   return (
-    <Card title="ICD pendency" right={<a className="ops-link" href="/reports?view=mnr">Report</a>} className={className}>
+    <Card title={mixed ? 'ICD and port pendency' : 'ICD pendency'} right={<a className="ops-link" href="/reports?view=mnr">Report</a>} className={className}>
       <div className="rkc-pad" data-testid="home-icd-pendency">
-        <p className="text-[12.5px] text-text-muted">At the port, not yet at the ICD</p>
+        <p className="text-[12.5px] text-text-muted">At the port, not yet at the {mixed ? 'final place' : 'ICD'}</p>
         <p className="text-[28px] font-bold leading-tight text-text">{data === undefined ? '–' : data.atPort}</p>
         <p className="text-[12.5px] text-text-muted">{data && data.longest !== null ? `Longest wait ${plural(data.longest, 'day')} since port in` : ''}</p>
       </div>

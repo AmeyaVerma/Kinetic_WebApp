@@ -7,6 +7,10 @@ import * as q from '../../src/lib/quoteRules.ts'
 assert.equal(r.balanceOf(11800, [], 1180), 10620); assert.equal(r.balanceOf(11800, [{ amount: 10619.4, tds_amount: 0, round_off: 0.6 }], 1180), 0)
 assert.equal(r.balanceOf(11800, [{ amount: 11800, tds_amount: 0 }], 1180), 0); assert.equal(r.balanceOf(100, [{ amount: 60, tds_amount: 0 }]), 40)
 
+// cash written as Other (SQL 3665)
+assert.equal(r.saysCash('Other', 'Cash given at office'), true); assert.equal(r.saysCash('Other', 'UTR1', 'by CASH'), true)
+assert.equal(r.saysCash('Other', 'CASHEW TRADERS', null), false); assert.equal(r.saysCash('Bank transfer', 'cash deposit'), false); assert.equal(r.saysCash('Cash', 'cash'), false)
+
 // buckets: days past the due date
 assert.equal(r.bucketOf(-3), 'Not due'); assert.equal(r.bucketOf(0), 'Not due')
 assert.equal(r.bucketOf(1), '0-30'); assert.equal(r.bucketOf(30), '0-30')

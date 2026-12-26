@@ -1,6 +1,6 @@
 -- 3803 (docs/RKS_PORTAL_RULES.md, Siddharth 26 Dec 2026): logins, alerts, activity, papers and "view as customer" for the RKS portal. After 3802.
 insert into public._functions_before (migration, signature, body)
-select 3473, p.oid::regprocedure::text, pg_get_functiondef(p.oid) from pg_proc p
+select 3803, p.oid::regprocedure::text, pg_get_functiondef(p.oid) from pg_proc p
  where p.pronamespace = 'public'::regnamespace and p.proname in ('_portal_staff_can', 'portal_staff_login_precheck', 'portal_staff_login_finish', 'decide_login_request', 'portal_party_id', 'portal_kind', 'portal_role',
    'rks_portal_home', 'rks_portal_is_test_login', 'rks_portal_decide_hbl_draft', 'tg_portal_message_to_staff', 'portal_kyc_add', 'staff_doc_ask_set') on conflict do nothing;
 

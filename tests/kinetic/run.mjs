@@ -69,3 +69,13 @@ try {
   execSync(`npx rolldown tests/kinetic/surrender.test.mjs --format cjs --platform node --file ${surrOut}`, { stdio: 'pipe' })
   execSync(`node ${surrOut}`, { stdio: 'inherit' })
 } finally { rmSync(surrOut, { force: true }) }
+
+// Agent agreement rows, the agent SOA sheets and the surveyor's port invoice (3540 to 3543).
+const agrOut = 'tests/kinetic/_agree.bundle.cjs'
+try {
+  execSync(`npx rolldown tests/kinetic/agree.test.mjs --format cjs --platform node --file ${agrOut}`, { stdio: 'pipe' })
+  execSync(`node ${agrOut}`, { stdio: 'inherit' })
+} finally { rmSync(agrOut, { force: true }) }
+
+// The Kinetic menu and shell (its own runner, now part of this suite).
+execSync('node tests/kinetic/shell.run.mjs', { stdio: 'inherit' })

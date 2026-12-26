@@ -1,404 +1,373 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { supabase } from '../../lib/supabaseClient'
 import { PageHeader } from '../../components/ui/PageHeader'
 import { Card, CardHeader } from '../../components/ui/Card'
 import { Chip, type ChipVariant } from '../../components/ui/Chip'
 import { Button } from '../../components/ui/Button'
 import { Modal } from '../../components/ui/Modal'
-import { CsvButton } from '../../components/ui/CsvButton'
+import { Loading } from '../../components/ui/Loading'
 import { DateInput } from '../../components/ui/DateInput'
 import { AdminOnlyTag, useIsAdminView } from '../../components/ui/AdminOnlyTag'
+import { DialogFocus } from '../../components/kinetic/DialogFocus'
+import { AgentDueNote } from '../../components/kinetic/AgentDueNote'
+import { AgentNoteCard } from '../../components/kinetic/AgentNoteCard'
+import { field, fieldBox, fieldLabel } from '../../components/agents/AgreementEditor'
 import { fmtDate, fmtDateTime } from '../../lib/dates'
-import { logExport } from '../../lib/exportLog'
+import { openSoaPdf, saveSoaExcel } from '../../lib/rksSoaFiles'
+import { todayIst } from './klHomeData'
 import { NotSwitchedOn } from './KlState'
 import { klRpc } from './klRelease'
-import {
-  loadAgents, loadSettlement, loadSettlements, money, plain, totals,
-  type AgentLite, type SettlementDetail, type SettlementLine, type SettlementRow, type SettlementStatus,
-} from './klAgency'
-import { useBackState } from '../../lib/backState'
+import { CopyButtons } from '../soa/RksSoaPage'
+import { useFeature } from '../../lib/features'
+import { loadAgents, loadAgreements, loadOurCopy, loadSettlements, loadSoaSheet, type AgentLite, type SettlementRow } from './klAgency'
+import { STATUS_WORD, amt, boxText, dmy, missingRates, monthName, ourSoaFiles, owes, rowsOf, soaFiles, sums, type KlSoaLine, type KlSoaRow, type KlSoaSheet, type SoaStatus } from './klSoa'
 
 /**
- * K17 Agent settlement (Kinetic, 1009). Admin only. One statement per NVOCC agent and month, built from the bookings and the
- * agency agreement valid on each booking's date: commission, freight collect, local charge shares, handling, and destination
- * detention typed from the agent's report. Steps: Draft, Sent to agent, Confirmed or disputed, Finalised, Settled.
- * Red lines (no agreement or no rate) are never billed at zero: the Admin prices or takes them off before sending.
+ * K17 agent SOA (Kinetic). Admins only. One statement per agent and month of booking date, worked out from the agreement (SQL 3541): freight and local charges
+ * the agent collected, his share, the port's and ours, with a summary sheet and a detailed sheet like the RKS SOA. What is not settled is carried into the next
+ * month, and a statement closes only when its balance is settled. Red lines (no agreement, no rate) are never counted at zero.
  */
-const STATUS_LABEL: Record<SettlementStatus, string> = { draft: 'Draft', sent: 'Sent to agent', finalised: 'Finalised', settled: 'Settled' }
-const STATUS_CHIP: Record<SettlementStatus, ChipVariant> = { draft: 'booked', sent: 'transit', finalised: 'arrived', settled: 'delivered' }
-const monthText = (m: string) => new Date(`${m.slice(0, 7)}-01T00:00:00`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })
+const CHIP: Record<SoaStatus, ChipVariant> = { draft: 'booked', sent: 'transit', finalised: 'customs', settled: 'delivered' }
+const th = 'px-3 py-2.5 text-left text-fs-caption font-semibold text-text-2'
+const td = 'px-3 py-2.5 align-top text-fs-body text-text'
+const num = 'whitespace-nowrap text-right tabular-nums'
+const tap = 'max-md:min-h-[40px]'
+const link = `text-fs-body font-semibold text-link hover:underline ${tap}`
+const lastMonth = () => { const [y, m] = todayIst().split('-').map(Number); return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}` }
+const figure = (v: number | null | undefined) => (v ? amt(v) : v === 0 ? '–' : '')
 
+function AdminsOnly({ title }: { title: string }) { return <div className="space-y-4"><PageHeader title={title} /><Card><p className="px-5 py-6 text-fs-body text-text-2">The agent SOA is for Admins only.</p></Card></div> }
+
+/* ── the list ───────────────────────────────────────────────────────────────────────────────────────────────────────────── */
 export function SettlementListPage() {
   const admin = useIsAdminView()
   const nav = useNavigate()
+  const [params, setParams] = useSearchParams()
   const [rows, setRows] = useState<SettlementRow[] | null>(null)
   const [missing, setMissing] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [agents, setAgents] = useState<AgentLite[]>([])
-  const [start, setStart] = useState(false)
+  const [withAgr, setWithAgr] = useState<Set<string>>(new Set())
+  const [start, setStart] = useState(!!params.get('start'))
+  const [show, setShow] = useState<'open' | 'settled' | 'all'>('open')
 
-  const reload = useCallback(async () => {
-    const [r, a] = await Promise.all([loadSettlements(), loadAgents()])
-    setMissing(r.missing); setError(r.missing ? null : r.error); setRows(r.rows); setAgents(a)
-  }, [])
-  useEffect(() => { if (admin) void reload() }, [admin, reload])
-
-  if (!admin) return <div className="space-y-4"><PageHeader title="NVOCC agent settlement" /><Card><p className="px-5 py-6 text-fs-body text-text-muted">Agent settlement is for Admins only.</p></Card></div>
+  useEffect(() => {
+    if (!admin) return
+    let live = true
+    void Promise.all([loadSettlements(), loadAgents()]).then(async ([r, a]) => {
+      if (!live) return
+      setMissing(r.missing); setError(r.error); setRows(r.rows); setAgents(a)
+      const g = await loadAgreements(a); if (live) setWithAgr(new Set(g.rows.map((x) => x.agentId)))
+    })
+    return () => { live = false }
+  }, [admin])
+  if (!admin) return <AdminsOnly title="Agent SOA" />
+  const list = (rows ?? []).filter((r) => show === 'all' || (r.status === 'settled') === (show === 'settled'))
+  const listExcel = (l: SettlementRow[]) => saveSoaExcel(`Agent SOA list ${dmy(todayIst())}`, 'Agent SOA', [`${{ open: 'Not settled', settled: 'Settled', all: 'All statements' }[show]} · NVOCC agents`], [{ name: 'Agent SOA', cols: [
+    { label: 'Statement', w: 18 }, { label: 'Agent', w: 30 }, { label: 'Month', w: 16 }, { label: 'Step', w: 16 }, { label: 'Bookings', num: true, w: 10 }, { label: 'Currency', w: 10 }, { label: 'Due to us', num: true, w: 13 }, { label: 'Due to agent', num: true, w: 13 }, { label: 'Net', num: true, w: 13 }, { label: 'Still open', num: true, w: 13 }],
+  rows: l.map((r) => [r.ref, r.agentName, monthName(r.month), STATUS_WORD[r.status], r.bookings, r.currency, r.kineticDue, r.agentDue, r.net, r.status === 'draft' ? null : r.open]) }]).catch(() => setError('The file could not be made.'))
+  const close = () => { setStart(false); if (params.get('start')) setParams({}, { replace: true }) }
 
   return (
     <div className="space-y-4" data-testid="kl-settlements">
-      <Link to="/soa" className="text-fs-body text-accent hover:underline">‹ SOA and settlement</Link>
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <PageHeader title="NVOCC agent settlement" subtitle="One statement per NVOCC agent and month, built from the bookings and the agency agreements" />
-        {!missing && <div className="flex gap-2">
-          <CsvButton filename="kinetic-agent-settlement" label="Download agent settlement (CSV)" rows={(rows ?? []).map((r) => ({ Statement: r.ref, Agent: r.agentName, Month: monthText(r.month), Status: STATUS_LABEL[r.status], Currency: r.currency, 'Kinetic due': r.kineticDue, 'Agent due': r.agentDue, Net: r.net, Paid: r.paidAmount ?? '' }))} />
-          <Button onClick={() => setStart(true)}>Start a month</Button>
-        </div>}
-      </div>
-      {missing ? <NotSwitchedOn what="Agent settlement" file="1009" /> : (
+      <Link to="/soa" className={`inline-block ${link}`}>← SOA and settlement</Link>
+      <PageHeader title="Agent SOA" tag={<AdminOnlyTag />} subtitle="One statement per NVOCC agent and month of booking date, worked out from the agreement"
+        actions={!missing && <><Button variant="secondary" className={tap} disabled={!list.length} why="There is nothing in the list" onClick={() => void listExcel(list)}>Excel</Button>
+          <Button className={tap} onClick={() => setStart(true)}>Start a month</Button></>} />
+      <AgentDueNote />
+      {missing ? <NotSwitchedOn what="Agent SOA" /> : (
         <Card>
-          {error && <p className="px-5 pt-4 text-fs-body text-chip-hold-fg">{error}</p>}
-          <div className="overflow-x-auto">
-            <table className="w-full text-fs-body">
-              <thead><tr className="bg-surface-head text-left text-fs-caption uppercase text-text-muted">
-                <th className="px-4 py-2">Statement</th><th className="px-4 py-2">Agent</th><th className="px-4 py-2">Month</th><th className="px-4 py-2">Step</th>
-                <th className="px-4 py-2 text-right">Kinetic due</th><th className="px-4 py-2 text-right">Agent due</th><th className="px-4 py-2 text-right">Net</th><th className="px-4 py-2" />
-              </tr></thead>
-              <tbody>
-                {(rows ?? []).map((r) => (
-                  <tr key={r.id} className="border-t border-border">
-                    <td className="px-4 py-2 font-mono text-text">{r.ref}</td>
-                    <td className="px-4 py-2 text-text">{r.agentName}</td>
-                    <td className="px-4 py-2 text-text-2">{monthText(r.month)}</td>
-                    <td className="px-4 py-2"><Chip variant={STATUS_CHIP[r.status]}>{STATUS_LABEL[r.status]}</Chip>
-                      {r.flagged > 0 && <span className="ml-2 text-fs-caption text-chip-hold-fg">{r.flagged} red</span>}
-                      {r.disputed > 0 && <span className="ml-2 text-fs-caption text-chip-hold-fg">{r.disputed} disputed</span>}</td>
-                    <td className="px-4 py-2 text-right font-mono text-text">{plain(r.kineticDue)}</td>
-                    <td className="px-4 py-2 text-right font-mono text-text">{plain(r.agentDue)}</td>
-                    <td className="px-4 py-2 text-right font-mono text-text">{money(r.currency, r.net)}</td>
-                    <td className="px-4 py-2 text-right"><Link className="text-accent hover:underline" to={`/soa/nvocc/${r.id}`}>Open</Link></td>
-                  </tr>
-                ))}
-                {rows && rows.length === 0 && <tr><td colSpan={8} className="px-4 py-8 text-center text-text-muted">No statements yet. Start a month for an agent.</td></tr>}
-                {!rows && <tr><td colSpan={8} className="px-4 py-8 text-center text-text-muted">Loading…</td></tr>}
-              </tbody>
-            </table>
+          <div className="flex flex-wrap items-center gap-2 px-5 py-3" role="group" aria-label="Which statements">
+            {(['open', 'settled', 'all'] as const).map((k) => <button key={k} type="button" aria-pressed={show === k} onClick={() => setShow(k)} className={`rounded-btn border px-3 py-1.5 text-fs-body font-medium ${tap} ${show === k ? 'border-accent bg-accent-tint text-text' : 'border-border text-text-2 hover:bg-surface-head'}`}>{{ open: 'Not settled', settled: 'Settled', all: 'All' }[k]}</button>)}
           </div>
+          {error && <p className="px-5 pb-3 text-fs-body text-danger" role="alert">{error}</p>}
+          {!rows ? <div className="border-t border-border p-5"><Loading /></div> : list.length === 0 ? <p className="border-t border-border px-5 py-10 text-center text-fs-body text-text-2">{rows.length ? 'Nothing here.' : 'No statements yet. Start a month for an agent.'}</p> : <>
+            <div className="hidden overflow-x-auto border-t border-border md:block">
+              <table className="w-full"><caption className="sr-only">Agent statements</caption>
+                <thead><tr className="bg-surface-head"><th scope="col" className={th}>Agent</th><th scope="col" className={th}>Month</th><th scope="col" className={th}>Step</th><th scope="col" className={`${th} text-right`}>Bookings</th><th scope="col" className={`${th} text-right`}>Due to us</th><th scope="col" className={`${th} text-right`}>Due to agent</th><th scope="col" className={`${th} text-right`}>Net</th><th scope="col" className={`${th} text-right`}>Still open</th></tr></thead>
+                <tbody>{list.map((r) => (
+                  <tr key={r.id} className="border-t border-border hover:bg-surface-head">
+                    <th scope="row" className={`${td} text-left font-normal`}><Link className="font-semibold text-link hover:underline" to={`/soa/nvocc/${r.id}`}>{r.agentName}</Link><span className="block text-fs-caption text-text-2">{r.ref}</span></th>
+                    <td className={td}>{monthName(r.month)}</td><td className={td}><Step r={r} /></td><td className={`${td} ${num}`}>{r.bookings}</td>
+                    <td className={`${td} ${num}`}>{amt(r.kineticDue)}</td><td className={`${td} ${num}`}>{amt(r.agentDue)}</td><td className={`${td} ${num}`}>{r.currency} {amt(r.net)}</td>
+                    <td className={`${td} ${num} font-semibold`}>{r.status === 'draft' ? '' : r.open === 0 ? 'None' : <>{r.currency} {amt(Math.abs(r.open))}<span className="block text-fs-caption font-normal text-text-2">{r.open > 0 ? 'agent owes us' : 'we owe agent'}</span></>}</td>
+                  </tr>))}</tbody></table>
+            </div>
+            <ul className="divide-y divide-border border-t border-border md:hidden">{list.map((r) => (
+              <li key={r.id}><Link to={`/soa/nvocc/${r.id}`} className="block space-y-1 px-4 py-3">
+                <span className="flex items-start justify-between gap-2"><span className="text-fs-body font-semibold text-text">{r.agentName}</span><Step r={r} /></span>
+                <span className="flex justify-between gap-2 text-fs-body text-text-2"><span>{monthName(r.month)}, {r.bookings} booking{r.bookings === 1 ? '' : 's'}</span><span className="tabular-nums">{r.currency} {amt(r.net)}</span></span>
+                {r.status !== 'draft' && r.open !== 0 && <span className="block text-fs-body font-semibold text-text">{r.open > 0 ? 'Agent owes us' : 'We owe the agent'} {r.currency} {amt(Math.abs(r.open))}</span>}
+              </Link></li>))}</ul>
+          </>}
         </Card>
       )}
-      {start && <StartModal agents={agents} onClose={() => setStart(false)} onDone={(id) => nav(`/soa/nvocc/${id}`)} />}
+      {start && <StartModal agents={agents} first={withAgr} agent={params.get('start') ?? ''} month={params.get('month') ?? lastMonth()} onClose={close} onDone={(id) => nav(`/soa/nvocc/${id}`)} />}
     </div>
   )
 }
+function Step({ r }: { r: SettlementRow }) {
+  return <span className="inline-flex flex-wrap items-center gap-1.5"><Chip variant={CHIP[r.status]}>{STATUS_WORD[r.status]}</Chip>
+    {r.flagged > 0 && r.status === 'draft' && <span className="text-fs-caption font-semibold text-danger">{r.flagged} to price</span>}{r.disputed > 0 && <span className="text-fs-caption font-semibold text-danger">{r.disputed} disputed</span>}</span>
+}
 
-function StartModal({ agents, onClose, onDone }: { agents: AgentLite[]; onClose: () => void; onDone: (id: string) => void }) {
-  const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 1)
-  const [agent, setAgent] = useState('')
-  const [month, setMonth] = useBackState('kl-settlement.month', d.toISOString().slice(0, 7))
+function StartModal({ agents, first, agent: given, month: gm, onClose, onDone }: { agents: AgentLite[]; first: Set<string>; agent: string; month: string; onClose: () => void; onDone: (id: string) => void }) {
+  const [agent, setAgent] = useState(given)
+  const [month, setMonth] = useState(gm)
   const [err, setErr] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const go = async () => {
+    if (!agent) { setErr('Choose the agent.'); return }
+    if (!month) { setErr('Choose the month.'); return }
+    if (month > todayIst().slice(0, 7)) { setErr('That month has not started yet.'); return }
     setBusy(true); setErr(null)
     const o = await klRpc('kl_settlement_open', { p_agent: agent, p_month: `${month}-01` })
-    if (o.error) { setBusy(false); setErr(o.error); return }
-    const id = o.data as string
-    const b = await klRpc('kl_settlement_build', { p_settlement: id })
     setBusy(false)
-    if (b.error && !/only a draft/i.test(b.error)) { setErr(b.error); return }
-    onDone(id)
+    if (o.error || !o.data) { setErr(o.error ?? 'The agent SOA is not switched on yet.'); return }
+    onDone(o.data as string)
   }
+  const yes = agents.filter((a) => first.has(a.id)), no = agents.filter((a) => !first.has(a.id))
   return (
-    <Modal open onClose={onClose} title="Start a month" subtitle="Opens the agent's statement for the month (or the one already there) and adds the lines from the bookings."
-      footer={<div className="flex justify-end gap-2"><Button variant="ghost" onClick={onClose}>Cancel</Button><Button disabled={!agent || !month || busy} onClick={() => void go()}>{busy ? 'Building…' : 'Open and build'}</Button></div>}>
+    <Modal open onClose={onClose} title="Start a month" subtitle="Opens the agent's statement for the month, or the one that is there already."
+      footer={<div className="flex justify-end gap-2"><Button variant="ghost" className={tap} onClick={onClose}>Cancel</Button><Button className={tap} disabled={busy} onClick={() => void go()}>{busy ? 'Working it out…' : 'Open'}</Button></div>}>
+      <DialogFocus />
       <div className="space-y-3">
-        <label className="block text-fs-caption text-text-muted">Agent
-          <select className="w-full rounded-input border border-border bg-surface px-3 py-1.5 text-fs-body text-text" value={agent} onChange={(e) => setAgent(e.target.value)}>
-            <option value="">Choose an agent</option>{agents.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-          </select>
-        </label>
-        <label className="block text-fs-caption text-text-muted">Month
-          <input type="month" className="w-full rounded-input border border-border bg-surface px-3 py-1.5 text-fs-body text-text" value={month} onChange={(e) => setMonth(e.target.value)} />
-        </label>
-        {err && <p className="text-fs-body text-chip-hold-fg" role="alert">{err}</p>}
+        <label className={fieldLabel}>Agent
+          <select className={field} value={agent} onChange={(e) => setAgent(e.target.value)}><option value="">Choose an agent</option>
+            {yes.length > 0 && <optgroup label="With an agreement">{yes.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</optgroup>}
+            <optgroup label="No agreement yet">{no.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</optgroup></select></label>
+        <label className={fieldLabel}>Month of the booking dates<input type="month" max={todayIst().slice(0, 7)} className={field} value={month} onChange={(e) => setMonth(e.target.value)} /></label>
+        {err && <p className="text-fs-body text-danger" role="alert">{err}</p>}
       </div>
     </Modal>
   )
 }
 
-const STEPS = ['Draft', 'Sent to agent', 'Confirmed or disputed', 'Finalised', 'Settled'] as const
-function stepAt(s: SettlementDetail, disputed: number, pending: number): number {
-  if (s.status === 'settled') return 4
-  if (s.status === 'finalised') return 3
-  if (s.status === 'sent') return disputed > 0 || pending === 0 ? 2 : 1
-  return 0
-}
+/* ── one statement ──────────────────────────────────────────────────────────────────────────────────────────────────────── */
+type Ask = { kind: 'price' | 'accept' | 'reply' | 'answer'; line: KlSoaLine } | { kind: 'add' | 'pay' | 'finalise' } | { kind: 'undo'; group: string } | null
 
 export function SettlementDetailPage() {
   const admin = useIsAdminView()
   const { id = '' } = useParams()
-  const [s, setS] = useState<SettlementDetail | null>(null)
-  const [agentName, setAgentName] = useState('')
-  const [missing, setMissing] = useState(false)
-  const [loaded, setLoaded] = useState(false)
-  const [msg, setMsg] = useState<string | null>(null)
-  const [price, setPrice] = useState<SettlementLine | null>(null)
-  const [accept, setAccept] = useState<SettlementLine | null>(null)
-  const [reply, setReply] = useState<SettlementLine | null>(null)
-  const [answer, setAnswer] = useState<SettlementLine | null>(null)
-  const [add, setAdd] = useState(false)
-  const [pay, setPay] = useState(false)
+  const [params, setParams] = useSearchParams()
+  const detail = params.get('sheet') === 'detailed'
+  const [s, setS] = useState<KlSoaSheet | null>(null)
+  const [state, setState] = useState<'loading' | 'missing' | 'ready'>('loading')
+  const [err, setErr] = useState('')
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
+  const [ask, setAsk] = useState<Ask>(null)
   const [busy, setBusy] = useState(false)
+  const ourOn = useFeature('nv_profit')
 
-  const reload = useCallback(async () => {
-    const r = await loadSettlement(id)
-    setMissing(r.missing); setS(r.s); setLoaded(true)
-    if (r.s) { const a = await loadAgents(); setAgentName(a.find((x) => x.id === r.s?.agentId)?.name ?? '') }
+  const load = useCallback(async () => {
+    const r = await loadSoaSheet(id)
+    if (r.missing) { setState('missing'); return null }
+    if (r.error) setErr(r.error); else { setErr(''); setS(r.s) }
+    setState('ready'); return r.s
   }, [id])
-  useEffect(() => { if (admin) void reload() }, [admin, reload])
+  // a draft is worked out again every time it is opened, so it always follows the bookings and the agreement
+  useEffect(() => {
+    if (!admin) return
+    let live = true
+    void load().then(async (x) => { if (!live || x?.status !== 'draft') return; const b = await klRpc('kl_settlement_build', { p_settlement: id }); if (!live) return; if (b.error) setMsg({ ok: false, text: b.error }); await load() })
+    return () => { live = false }
+  }, [admin, load, id])
 
-  const live = useMemo(() => (s?.lines ?? []).filter((l) => !l.removed), [s])
-  const t = useMemo(() => totals(s?.lines ?? []), [s])
-  const pending = live.filter((l) => l.agentSays === 'pending').length
-  const dispute = live.find((l) => l.agentSays === 'disputed') ?? null
+  const rows = useMemo(() => (s ? rowsOf(s) : []), [s])
+  if (!admin) return <AdminsOnly title="Agent SOA" />
+  if (state === 'missing') return <NotSwitchedOn what="Agent SOA" />
+  if (state === 'loading') return <Loading />
+  if (!s) return <Card className="px-5 py-8 text-center text-fs-body text-text-2">{err || 'This statement was not found.'} <Link to="/soa/nvocc" className={link}>Back to the list</Link></Card>
 
-  if (!admin) return <div className="space-y-4"><PageHeader title="Agent settlement" /><Card><p className="px-5 py-6 text-fs-body text-text-muted">Agent settlement is for Admins only.</p></Card></div>
-  if (missing) return <NotSwitchedOn what="Agent settlement" file="1009" />
-  if (!loaded) return <p className="text-fs-body text-text-muted">Loading…</p>
-  if (!s) return <Card><p className="px-5 py-6 text-fs-body text-text-muted">This statement was not found.</p></Card>
+  const t = sums(s.lines), b = s.balance, draft = s.status === 'draft', live = s.lines.filter((l) => !l.removed)
+  const red = live.filter((l) => l.red).length, disputed = live.filter((l) => l.says === 'disputed'), pending = live.filter((l) => l.says === 'pending').length, rates = missingRates(s.lines)
+  const title = monthName(s.month), agent = s.agent.name
 
-  const act = async (fn: string, args: Record<string, unknown>, done: string) => {
+  const act = async (fn: string, args: Record<string, unknown>, done: string, rebuild = false) => {
     setBusy(true); setMsg(null)
     const r = await klRpc(fn, args)
+    if (!r.error && rebuild) await klRpc('kl_settlement_build', { p_settlement: s.id })
     setBusy(false)
-    if (r.error) { setMsg(r.error); return false }
-    setMsg(done); await reload(); return true
+    if (r.error) { // the bookings may have changed since it was opened: show the figures as they are now
+      if (fn === 'kl_settlement_send') { await klRpc('kl_settlement_build', { p_settlement: s.id }); await load() }
+      setMsg({ ok: false, text: r.error }); return r.error
+    }
+    setMsg({ ok: true, text: done }); await load(); return null
   }
-  const owes = t.net >= 0 ? `Net: ${agentName} owes Kinetic` : `Net: Kinetic owes ${agentName}`
-  const at = stepAt(s, t.disputed, pending)
-  const csvRows = live.map((l) => ({ Booking: l.bookingRef ?? '', Side: l.side, What: l.what, 'Agent collected': l.agentCollected ?? '', 'Kinetic due': l.kineticDue ?? '', 'Agent due': l.agentDue ?? '', 'Agent says': l.agentSays }))
-  const pdf = async () => {
-    const tab = window.open('', '_blank')
+  const file = async (kind: 'excel' | 'pdf', our = false) => {
+    const name = `Agent SOA ${agent} ${title}${our ? ' - OUR COPY' : ''}`
     try {
-      const [{ pdf: render }, { createElement }, { KlSettlementDocument }, { loadInvoiceFonts }, { loadCompany }] = await Promise.all([
-        import('@react-pdf/renderer'), import('react'), import('../../lib/pdf/templates/KlSettlementDocument'), import('../../lib/pdf/templates/InvoiceDocument'), import('../../lib/ffDocs'),
-      ])
-      const [fonts, co] = await Promise.all([loadInvoiceFonts(), loadCompany()])
-      const p = { company: co.block, agent: agentName, ref: s.ref, month: monthText(s.month), currency: s.currency, status: STATUS_LABEL[s.status], generatedOn: fmtDate(new Date()),
-        rows: live.map((l) => [l.bookingRef ?? '', l.side, l.what, plain(l.agentCollected), plain(l.kineticDue), plain(l.agentDue)]),
-        kineticDue: plain(t.kineticDue), agentDue: plain(t.agentDue), net: plain(Math.abs(t.net)), netText: owes }
-      const blob = await render(createElement(KlSettlementDocument, { f: fonts, logo: co.logoUrl, p }) as never).toBlob()
-      logExport('pdf', `Agent settlement ${s.ref}`)
-      const href = URL.createObjectURL(blob)
-      if (tab) tab.location.href = href; else window.open(href, '_blank')
-    } catch (e) { tab?.close(); setMsg(e instanceof Error ? e.message : 'Could not build the PDF.') }
+      let sheets = soaFiles(s)
+      if (our) { const o = await loadOurCopy(s.id); if (!o) { setMsg({ ok: false, text: 'Our copy could not be read.' }); return } sheets = ourSoaFiles(s, o) }
+      const warn = our ? ['Our copy: not for the agent. It shows slot cost and margin.'] : []
+      if (kind === 'excel') await saveSoaExcel(name, `Statement of account · ${agent}`, [`${title} · by booking date · ${s.currency}${draft ? ' · DRAFT' : ''}`, ...warn, ...Object.entries(s.fx).map(([c, v]) => `1 ${s.currency} = ${v} ${c}`)], sheets)
+      else await openSoaPdf(name, { title: 'STATEMENT OF ACCOUNT', sub: warn[0] ?? `${agent} · ${title}`, refs: [['Statement', s.ref], ['Month', title], ['Status', STATUS_WORD[s.status]]], sheets, draft, foot: `Statement of account · ${title}`, currency: s.currency })
+    } catch (e) { setMsg({ ok: false, text: e instanceof Error ? e.message : 'The file could not be made.' }) }
   }
+  const main = draft ? <Button className={tap} disabled={busy || red > 0 || !live.length} why={red ? 'Price the red lines first' : 'There are no lines yet'} onClick={() => void act('kl_settlement_send', { p_settlement: s.id }, `Sent. ${agent} sees it on the portal and agrees or disputes each line.`)}>Send to agent</Button>
+    : s.status === 'sent' ? <Button className={tap} disabled={busy || disputed.length > 0} why="Settle the disputed lines first" onClick={() => setAsk({ kind: 'finalise' })}>Finalise</Button>
+    : s.status === 'finalised' ? <Button className={tap} disabled={busy} onClick={() => setAsk({ kind: 'pay' })}>Record a payment</Button> : null
 
   return (
-    <div className="space-y-4" data-testid="kl-settlement">
-      <Link to="/soa/nvocc" className="text-fs-body text-accent hover:underline">‹ NVOCC agent settlement</Link>
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-[22px] font-semibold text-text">{s.ref} · {agentName}</h1>
-            {t.disputed > 0 && s.status === 'sent' ? <Chip variant="hold">Disputed</Chip> : <Chip variant={STATUS_CHIP[s.status]}>{STATUS_LABEL[s.status]}</Chip>}
-          </div>
-          <p className="text-fs-body text-text-muted">{monthText(s.month)} · {s.currency} · {t.lines} lines</p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <CsvButton filename={`${s.ref}`} rows={csvRows} />
-          <Button variant="secondary" onClick={() => void pdf()}>Download PDF</Button>
-          {s.status === 'draft' && <>
-            <Button variant="secondary" disabled={busy} onClick={() => void act('kl_settlement_build', { p_settlement: s.id }, 'New bookings added.')}>Add new bookings</Button>
-            <Button disabled={busy || t.flagged > 0} title={t.flagged > 0 ? 'Price or take off the red lines first' : undefined} onClick={() => void act('kl_settlement_send', { p_settlement: s.id }, 'Sent to the agent. They confirm or dispute each line on their portal.')}>Send to agent</Button>
-          </>}
-          {s.status === 'sent' && <Button disabled={busy || t.disputed > 0} title={t.disputed > 0 ? 'Settle the disputed lines first' : undefined}
-            onClick={() => { if (window.confirm('Finalise this statement? Lines cannot change after this; a correction goes into next month.')) void act('kl_settlement_finalise', { p_settlement: s.id }, 'Finalised.') }}>Finalise</Button>}
-        </div>
-      </div>
+    <div className="space-y-5" data-testid="kl-settlement">
+      <Link to="/soa/nvocc" className={`inline-block ${link}`}>← All agent SOAs</Link>
+      <PageHeader title={`SOA · ${agent} · ${title}`} tag={<><AdminOnlyTag /><Chip variant={disputed.length && s.status === 'sent' ? 'hold' : CHIP[s.status]}>{disputed.length && s.status === 'sent' ? 'Disputed' : STATUS_WORD[s.status]}</Chip></>}
+        subtitle={<>{s.ref} · by booking date · {s.currency}{s.agreements.length ? ` · agreement ${s.agreements.map((a) => `${a.ref} (${a.port})`).join(', ')}` : ''}{s.sent_at ? ` · sent ${fmtDate(s.sent_at)}` : ''}</>}
+        actions={<>{ourOn && <CopyButtons label="Our copy" title="With slot cost and margin. Not for the agent." onPick={(k) => file(k, true)} />}<CopyButtons label="Agent's copy" title="Without slot cost or margin" onPick={(k) => file(k)} />{main}</>} />
+      {msg && <p role={msg.ok ? 'status' : 'alert'} className={`rounded-card border bg-surface px-4 py-2.5 text-fs-body ${msg.ok ? 'border-border text-text' : 'border-border text-danger'}`}>{msg.text}</p>}
+      <AgentDueNote agentId={s.agent.id} tick={busy ? 0 : s.lines.length + b.left} />
 
-      <ol className="flex items-center gap-2 overflow-x-auto pb-1" aria-label={`Step: ${STEPS[at]}`}>
-        {STEPS.map((x, i) => (
-          <li key={x} className="flex min-w-max items-center gap-2">
-            <span className={`h-2.5 w-2.5 rounded-full ${i <= at ? 'bg-accent' : 'border border-border bg-surface'}`} />
-            <span className={`text-fs-caption ${i <= at ? 'text-text' : 'text-text-muted'}`}>{x}</span>
-            {i < STEPS.length - 1 && <span className={`h-px w-8 sm:w-16 ${i < at ? 'bg-accent' : 'bg-border'}`} />}
-          </li>
-        ))}
-      </ol>
-      {msg && <p className="text-fs-body text-text-2" role="status">{msg}</p>}
+      {draft && rates.map((c) => <FxAsk key={c} cur={c} to={s.currency} busy={busy} onSave={(v) => act('kl_settlement_set_fx', { p_settlement: s.id, p_currency: c, p_rate: v }, `1 ${s.currency} = ${v} ${c}. The lines are worked out again.`)} />)}
+      {draft && red > 0 && <Note>{red} line{red === 1 ? ' is' : 's are'} not counted yet, shown in red on the detailed sheet. {rates.length ? 'Type the rate above, or price' : 'Price'} or take {red === 1 ? 'it' : 'them'} off before sending.</Note>}
+      {s.no_agent.length > 0 && (
+        <Note><p className="font-semibold">{s.no_agent.length} booking{s.no_agent.length === 1 ? '' : 's'} of {title} at this agent’s port {s.no_agent.length === 1 ? 'has' : 'have'} no agent, so {s.no_agent.length === 1 ? 'it is' : 'they are'} on nobody’s SOA.</p>
+          <ul className="mt-1.5 space-y-1">{s.no_agent.map((x) => <li key={x.id} className="flex flex-wrap items-center gap-x-3 gap-y-1"><span><Link className="font-semibold underline" to={`/nvocc/${x.ref}`}>{x.ref}</Link>, {x.side.toLowerCase()}, {dmy(x.date)}, {x.end} {x.port}</span>
+            <Button size="sm" variant="secondary" className={tap} disabled={busy} onClick={() => void act('kl_booking_agent_set', { p_booking: x.id, p_agent: s.agent.id, p_end: x.end }, `${agent} is the ${x.end} agent of ${x.ref} now.`, true)}>It is {agent}’s</Button></li>)}</ul></Note>
+      )}
+
+      {s.elsewhere.length > 0 && <Note><p className="font-semibold">Not on this statement, because it is on another one already:</p><ul className="mt-1 space-y-0.5">{s.elsewhere.map((x) => <li key={x.id + x.on_id}><Link className="font-semibold underline" to={`/nvocc/${x.ref}`}>{x.ref}</Link> is on <Link className="font-semibold underline" to={`/soa/nvocc/${x.on_id}`}>{x.on}</Link></li>)}</ul><p className="mt-1">Its agent or date was changed later. If the amounts belong here, type a line here and a correction for the other agent or month.</p></Note>}
 
       <Card>
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[860px] text-fs-body">
-            <thead><tr className="bg-surface-head text-left text-fs-caption uppercase text-text-muted">
-              <th className="px-4 py-2">Booking</th><th className="px-4 py-2">Side</th><th className="px-4 py-2">What</th>
-              <th className="px-4 py-2 text-right">Agent collected</th><th className="px-4 py-2 text-right">Kinetic due</th><th className="px-4 py-2 text-right">Agent due</th><th className="px-4 py-2">Agent says</th><th className="px-4 py-2" />
-            </tr></thead>
-            <tbody>
-              {s.lines.map((l) => (
-                <tr key={l.id} className={`border-t border-border ${l.removed ? 'opacity-50' : ''}`}>
-                  <td className="px-4 py-2 font-mono text-text">{l.bookingRef ? <Link className="hover:underline" to={`/nvocc/${l.bookingRef}`}>{l.bookingRef}</Link> : '—'}</td>
-                  <td className="px-4 py-2 text-text-2">{l.side}</td>
-                  <td className={`px-4 py-2 ${l.flagged ? 'text-chip-hold-fg' : 'text-text'}`}>{l.removed ? <s>{l.what}</s> : l.what}{l.flagged && !l.removed ? ' · no rate: price it' : ''}</td>
-                  <td className="px-4 py-2 text-right font-mono text-text">{plain(l.agentCollected)}</td>
-                  <td className="px-4 py-2 text-right font-mono text-text">{plain(l.kineticDue)}</td>
-                  <td className="px-4 py-2 text-right font-mono text-text">{plain(l.agentDue)}</td>
-                  <td className="px-4 py-2">{l.removed ? <span className="text-fs-caption text-text-muted">Taken off</span>
-                    : s.status === 'draft' ? <span className="text-fs-caption text-text-muted">Not sent</span>
-                    : <Chip variant={l.agentSays === 'agreed' ? 'delivered' : l.agentSays === 'disputed' ? 'hold' : 'booked'}>{l.agentSays === 'agreed' ? 'Agreed' : l.agentSays === 'disputed' ? 'Disputed' : 'Waiting'}</Chip>}</td>
-                  <td className="whitespace-nowrap px-4 py-2 text-right">
-                    {s.status === 'draft' && !l.removed && <button className="text-fs-caption text-accent hover:underline" onClick={() => setPrice(l)}>{l.flagged ? 'Price' : 'Change'}</button>}
-                    {s.status === 'draft' && <button className="ml-3 text-fs-caption text-text-muted hover:underline" disabled={busy}
-                      onClick={() => void act('kl_settlement_set_line', { p_line: l.id, p_collected: l.agentCollected, p_kinetic: l.kineticDue, p_agent: l.agentDue, p_removed: !l.removed }, l.removed ? 'Line put back.' : 'Line taken off.')}>{l.removed ? 'Put back' : 'Take off'}</button>}
-                    {s.status === 'sent' && !l.removed && l.agentSays !== 'agreed' && <button className="text-fs-caption text-accent hover:underline" onClick={() => setAnswer(l)}>Record agent's answer</button>}
-                  </td>
-                </tr>
-              ))}
-              {s.lines.length === 0 && <tr><td colSpan={8} className="px-4 py-8 text-center text-text-muted">No lines yet. Add new bookings, or type a line.</td></tr>}
-            </tbody>
-          </table>
-        </div>
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border px-4 py-3">
-          <p className="text-fs-caption text-text-muted">All {t.lines} lines · {owes} {money(s.currency, Math.abs(t.net))}{t.flagged > 0 ? ` · ${t.flagged} red line${t.flagged > 1 ? 's' : ''} to price` : ''}</p>
-          {s.status === 'draft' && <Button size="sm" variant="secondary" onClick={() => setAdd(true)}>Type a line</Button>}
-        </div>
+        <CardHeader title={detail ? 'Detailed sheet' : 'Summary sheet'} action={<button type="button" className={link} onClick={() => setParams((p) => { const n = new URLSearchParams(p); if (detail) n.delete('sheet'); else n.set('sheet', 'detailed'); return n }, { replace: true })}>{detail ? 'Show the summary' : 'Show every charge'}</button>} />
+        {rows.length === 0 ? <p className="border-t border-border px-5 py-10 text-center text-fs-body text-text-2">Nothing with {agent} in {title}. {draft ? 'Set the agent on the bookings, or type a line.' : ''}</p>
+          : detail ? <Detailed s={s} rows={rows} busy={busy} onAsk={setAsk} onOff={(l) => act('kl_settlement_set_line', { p_line: l.id, p_collected: l.collected, p_kinetic: l.ours, p_agent: l.agent_due, p_removed: !l.removed }, l.removed ? 'Line put back.' : 'Line taken off.')} /> : <Summary rows={rows} t={t} />}
+        {draft && <div className="border-t border-border px-5 py-3"><Button size="sm" variant="secondary" className={tap} onClick={() => setAsk({ kind: 'add' })}>+ Type a line (detention, correction, other)</Button></div>}
       </Card>
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid gap-5 lg:grid-cols-2">
         <Card>
-          <CardHeader title={dispute ? 'Dispute from the agent' : 'Agent answers'} />
-          <div className="space-y-3 px-5 pb-5 text-fs-body">
-            {!dispute && <p className="text-text-muted">{s.status === 'draft' ? 'The agent sees the statement once it is sent.' : pending > 0 ? `${pending} line${pending > 1 ? 's' : ''} waiting for the agent.` : 'No open dispute.'}</p>}
-            {dispute && <>
-              <p className="text-fs-caption text-text-muted">{agentName}{dispute.disputeAt ? ` · ${fmtDateTime(dispute.disputeAt)}` : ''} · {dispute.bookingRef ?? dispute.what}</p>
-              <p className="text-text">"{dispute.disputeNote}"</p>
-              {dispute.adminReply && <p className="font-semibold text-text">{dispute.adminReply}</p>}
-              <div className="flex flex-wrap gap-2 pt-2">
-                <Button variant="secondary" size="sm" onClick={() => setAccept(dispute)}>Accept and re-issue</Button>
-                <Button size="sm" onClick={() => setReply(dispute)}>Reply with our evidence</Button>
-              </div>
-            </>}
-          </div>
+          <CardHeader title={`Balance with ${agent}`} />
+          <dl className="text-fs-body">
+            <Line k="Due to us" v={amt(t.ours)} /><Line k="Less due to the agent" v={`− ${amt(t.agentDue)}`} /><Line k={`Net for ${title}`} v={amt(b.net)} bold />
+            {b.brought.map((x) => <Line key={x.id} k={<>Not settled from <Link className="text-link underline" to={`/soa/nvocc/${x.id}`}>{monthName(x.month)}</Link></>} v={amt(Number(x.amount))} />)}
+            {b.payments.map((p) => (
+              <div key={p.group} className="border-t border-border px-5 py-2.5"><div className="flex justify-between gap-3"><dt className="text-text-2">{p.amount > 0 ? 'Paid by the agent' : p.amount < 0 ? 'Paid to the agent' : 'Set off'} on {dmy(p.on)}{p.ref ? `, ${p.ref}` : ''}{p.by ? `, typed by ${p.by}` : ''}{Math.abs(p.total) !== Math.abs(p.amount) ? `, part of ${amt(Math.abs(p.total))}` : ''}</dt><dd className="whitespace-nowrap tabular-nums text-text">{p.amount > 0 ? '− ' : ''}{amt(Math.abs(p.amount))}</dd></div>
+                <p className="mt-0.5 flex flex-wrap items-center justify-between gap-2 text-fs-caption text-text-2"><span>Settles {p.settles.map((x) => `${monthName(x.month)} ${amt(Math.abs(x.amount))}`).join(', ')}{p.typed_on !== s.ref ? ` (typed on ${p.typed_on})` : ''}</span><button type="button" className={`font-semibold text-link hover:underline ${tap}`} onClick={() => setAsk({ kind: 'undo', group: p.group })}>Take off</button></p></div>))}
+            <div className="flex flex-wrap items-baseline justify-between gap-2 border-t border-border px-5 py-4"><dt className="font-semibold text-text">{owes(b.left, agent)}</dt><dd className="text-[24px] font-bold tabular-nums text-text" data-testid="soa-left">{s.currency} {amt(Math.abs(b.left))}</dd></div>
+          </dl>
+          <p className="border-t border-border px-5 py-3 text-fs-caption text-text-2">{draft ? 'After sending and finalising, what is not paid goes into the next month by itself.' : s.status === 'settled' ? `Settled${s.settled_at ? ` on ${fmtDate(s.settled_at)}` : ''}.` : 'It closes when the balance is settled. What is left goes into the next month by itself.'}</p>
         </Card>
-        <Card>
-          <CardHeader title="Settlement" tag={<AdminOnlyTag />} />
-          <div className="space-y-2 px-5 pb-5 text-fs-body">
-            <div className="flex justify-between"><span className="text-text-2">Kinetic due from agent</span><span className="font-mono text-text">{money(s.currency, t.kineticDue)}</span></div>
-            <div className="flex justify-between"><span className="text-text-2">Agent due from Kinetic</span><span className="font-mono text-text">{money(s.currency, t.agentDue)}</span></div>
-            <div className="flex justify-between border-t border-border pt-2 font-semibold"><span className="text-text">{t.net >= 0 ? `Net ${agentName} owes Kinetic` : `Net Kinetic owes ${agentName}`}</span><span className="font-mono text-text">{money(s.currency, Math.abs(t.net))}</span></div>
-            {s.status === 'settled' && <p className="text-text-2">Paid {money(s.currency, s.paidAmount)} on {s.paidOn ? fmtDate(s.paidOn) : '—'}{s.paidRef ? ` · ${s.paidRef}` : ''}.</p>}
-            <p className="pt-2 text-fs-caption text-text-muted">Finalising locks the statement. Payment is recorded against it and the agent sees Settled on their portal. Lines can't change after Finalised; a correction goes into next month's statement.</p>
-            {s.status === 'finalised' && <Button variant="secondary" size="sm" onClick={() => setPay(true)}>Record payment</Button>}
-          </div>
-        </Card>
+        <div className="space-y-5">
+          {!draft && <Card>
+            <CardHeader title={disputed.length ? 'Disputed by the agent' : 'Answers of the agent'} />
+            <div className="space-y-4 border-t border-border px-5 py-4 text-fs-body">
+              {!disputed.length && <p className="text-text-2">{pending && s.status === 'sent' ? `${pending} line${pending === 1 ? '' : 's'} not answered yet. The agent answers on the portal. You can also record the answer on the detailed sheet.` : 'No open dispute.'}</p>}
+              {disputed.map((l) => <div key={l.id} className="space-y-1.5"><p className="text-text-2">{s.bookings.find((x) => x.id === l.booking_id)?.ref ?? 'Other'} · {l.what}{l.dispute_at ? ` · ${fmtDateTime(l.dispute_at)}` : ''}</p><p className="text-text">“{l.dispute}”</p>{l.reply && <p className="text-text"><b className="font-semibold">Our reply:</b> {l.reply}</p>}
+                <div className="flex flex-wrap gap-2"><Button size="sm" variant="secondary" className={tap} onClick={() => setAsk({ kind: 'accept', line: l })}>Correct the line</Button><Button size="sm" variant="secondary" className={tap} onClick={() => setAsk({ kind: 'reply', line: l })}>Reply</Button></div></div>)}
+            </div></Card>}
+          <AgentNoteCard settlementId={s.id} month={title} currency={s.currency} agentId={s.agent.id} final={s.status === 'finalised' || s.status === 'settled'} />
+        </div>
       </div>
 
-      {price && <AmountsModal title={price.flagged ? 'Price the line' : 'Change the line'} line={price} currency={s.currency} onClose={() => setPrice(null)}
-        onDone={async (c, k, a) => { if (await act('kl_settlement_set_line', { p_line: price.id, p_collected: c, p_kinetic: k, p_agent: a, p_removed: false }, 'Line saved.')) setPrice(null) }} />}
-      {accept && <AmountsModal title="Accept and re-issue" line={accept} currency={s.currency} note onClose={() => setAccept(null)}
-        onDone={async (c, k, a, n) => { if (await act('kl_settlement_accept_dispute', { p_line: accept.id, p_collected: c, p_kinetic: k, p_agent: a, p_note: n ?? '' }, 'Corrected and back with the agent.')) setAccept(null) }} />}
-      {reply && <TextModal title="Reply to the agent" label="Your reply (for example what Depot moves shows)" onClose={() => setReply(null)}
-        onDone={async (txt) => { if (await act('kl_settlement_reply', { p_line: reply.id, p_reply: txt }, 'Reply saved. The line stays disputed until the agent agrees.')) setReply(null) }} />}
-      {answer && <AnswerModal line={answer} onClose={() => setAnswer(null)}
-        onDone={async (agreed, note) => { if (await act('kl_settlement_agent_answer', { p_line: answer.id, p_agreed: agreed, p_note: note }, agreed ? 'Marked agreed.' : 'Marked disputed.')) setAnswer(null) }} />}
-      {add && <AddLineModal currency={s.currency} onClose={() => setAdd(false)}
-        onDone={async (v) => { if (await act('kl_settlement_add_line', { p_settlement: s.id, ...v }, 'Line added.')) setAdd(false) }} />}
-      {pay && <PayModal currency={s.currency} net={Math.abs(t.net)} onClose={() => setPay(false)}
-        onDone={async (amt, on, ref) => { if (await act('kl_settlement_record_payment', { p_settlement: s.id, p_amount: amt, p_on: on, p_ref: ref }, 'Payment recorded. The statement is settled.')) setPay(false) }} />}
+      {ask && 'line' in ask && (ask.kind === 'price' || ask.kind === 'accept') && <AmountsModal title={ask.kind === 'accept' ? 'Correct the disputed line' : ask.line.red ? 'Price the line' : 'Change the line'} line={ask.line} currency={s.currency} note={ask.kind === 'accept'} onClose={() => setAsk(null)}
+        onDone={async (c, o, a, n) => { const e = ask.kind === 'accept' ? await act('kl_settlement_accept_dispute', { p_line: ask.line.id, p_collected: c, p_kinetic: o, p_agent: a, p_note: n }, 'Corrected. It is back with the agent.') : await act('kl_settlement_set_line', { p_line: ask.line.id, p_collected: c, p_kinetic: o, p_agent: a, p_removed: false }, 'Line saved.'); if (!e) setAsk(null); return e }} />}
+      {ask?.kind === 'reply' && <TextModal title="Reply to the agent" label="Your reply" ok="Send the reply" onClose={() => setAsk(null)} onDone={async (v) => { const e = await act('kl_settlement_reply', { p_line: ask.line.id, p_reply: v }, 'Reply saved. The line stays disputed until the agent agrees.'); if (!e) setAsk(null); return e }} />}
+      {ask?.kind === 'answer' && <AnswerModal line={ask.line} onClose={() => setAsk(null)} onDone={async (yes, note) => { const e = await act('kl_settlement_agent_answer', { p_line: ask.line.id, p_agreed: yes, p_note: note }, yes ? 'Marked agreed.' : 'Marked disputed.'); if (!e) setAsk(null); return e }} />}
+      {ask?.kind === 'add' && <AddLineModal currency={s.currency} onClose={() => setAsk(null)} onDone={async (v) => { const e = await act('kl_settlement_add_line', { p_settlement: s.id, ...v }, 'Line added.'); if (!e) setAsk(null); return e }} />}
+      {ask?.kind === 'finalise' && <Modal open onClose={() => setAsk(null)} title={`Finalise ${title}?`} footer={<div className="flex justify-end gap-2"><Button variant="ghost" className={tap} onClick={() => setAsk(null)}>Cancel</Button><Button className={tap} disabled={busy} onClick={async () => { setAsk(null); await act('kl_settlement_finalise', { p_settlement: s.id }, 'Finalised.') }}>Finalise</Button></div>}>
+        <DialogFocus /><p className="text-fs-body text-text">The lines are fixed after this. A correction goes into the next month.{pending > 0 ? ` ${pending} line${pending === 1 ? ' has' : 's have'} no answer from the agent yet.` : ''}</p></Modal>}
+      {ask?.kind === 'pay' && <PayModal currency={s.currency} left={b.left} agent={agent} onClose={() => setAsk(null)} onDone={async (v, on, ref) => { const e = await act('kl_settlement_record_payment', { p_settlement: s.id, p_amount: v, p_on: on, p_ref: ref }, 'Payment recorded.'); if (!e) setAsk(null); return e }} />}
+      {ask?.kind === 'undo' && <TextModal title="Take this payment off?" label="Reason" ok="Take it off" onClose={() => setAsk(null)} onDone={async (v) => { const e = await act('kl_settlement_payment_undo', { p_group: ask.group, p_reason: v }, 'The payment is taken off and the balance is open again.'); if (!e) setAsk(null); return e }} />}
     </div>
   )
 }
+const Note = ({ children }: { children: ReactNode }) => <div className="rounded-card border border-border bg-chip-customs-bg px-4 py-3 text-fs-body text-chip-customs-fg">{children}</div>
+const Line = ({ k, v, bold }: { k: ReactNode; v: string; bold?: boolean }) => <div className={`flex justify-between gap-3 border-t border-border px-5 py-2.5 ${bold ? 'font-semibold' : ''}`}><dt className={bold ? 'text-text' : 'text-text-2'}>{k}</dt><dd className="whitespace-nowrap tabular-nums text-text">{v}</dd></div>
 
-const inputCls = 'w-full rounded-input border border-border bg-surface px-3 py-1.5 text-fs-body text-text'
-const lbl = 'block text-fs-caption text-text-muted'
-const num = (v: string) => v.trim() === '' ? null : Number(v)
-
-function AmountsModal({ title, line, currency, note, onClose, onDone }: { title: string; line: SettlementLine; currency: string; note?: boolean; onClose: () => void; onDone: (c: number | null, k: number | null, a: number | null, n?: string) => void | Promise<void> }) {
-  const [c, setC] = useState(line.agentCollected?.toString() ?? '')
-  const [k, setK] = useState(line.kineticDue?.toString() ?? '')
-  const [a, setA] = useState(line.agentDue?.toString() ?? '')
-  const [n, setN] = useState('')
-  return (
-    <Modal open onClose={onClose} title={title} subtitle={`${line.bookingRef ?? ''} ${line.what}`.trim()}
-      footer={<div className="flex justify-end gap-2"><Button variant="ghost" onClick={onClose}>Cancel</Button><Button disabled={!c && !k && !a} onClick={() => void onDone(num(c), num(k), num(a), n)}>Save</Button></div>}>
-      <div className="grid gap-3 sm:grid-cols-3">
-        <label className={lbl}>Agent collected ({currency})<input className={inputCls} inputMode="decimal" value={c} onChange={(e) => setC(e.target.value)} /></label>
-        <label className={lbl}>Kinetic due ({currency})<input className={inputCls} inputMode="decimal" value={k} onChange={(e) => setK(e.target.value)} /></label>
-        <label className={lbl}>Agent due ({currency})<input className={inputCls} inputMode="decimal" value={a} onChange={(e) => setA(e.target.value)} /></label>
-        {note && <label className={`${lbl} sm:col-span-3`}>Note to the agent<input className={inputCls} value={n} onChange={(e) => setN(e.target.value)} /></label>}
-      </div>
-    </Modal>
-  )
-}
-
-function TextModal({ title, label, onClose, onDone }: { title: string; label: string; onClose: () => void; onDone: (t: string) => void | Promise<void> }) {
+function FxAsk({ cur, to, busy, onSave }: { cur: string; to: string; busy: boolean; onSave: (v: number) => Promise<unknown> }) {
   const [v, setV] = useState('')
-  return (
-    <Modal open onClose={onClose} title={title}
-      footer={<div className="flex justify-end gap-2"><Button variant="ghost" onClick={onClose}>Cancel</Button><Button disabled={!v.trim()} onClick={() => void onDone(v)}>Save</Button></div>}>
-      <label className={lbl}>{label}<textarea className={inputCls} rows={4} value={v} onChange={(e) => setV(e.target.value)} /></label>
-    </Modal>
-  )
+  const n = Number(v)
+  return <Note><form className="flex flex-wrap items-center gap-2" onSubmit={(e) => { e.preventDefault(); if (n > 0) void onSave(n) }}><label className="flex flex-wrap items-center gap-2 font-semibold">Some charges are in {cur}. 1 {to} =<input aria-label={`How many ${cur} make 1 ${to}`} className={`${fieldBox} w-28 text-right`} inputMode="decimal" value={v} onChange={(e) => setV(e.target.value)} />{cur}</label><Button size="sm" type="submit" className={tap} disabled={busy || !(n > 0)}>Work it out</Button></form></Note>
 }
 
-function AnswerModal({ line, onClose, onDone }: { line: SettlementLine; onClose: () => void; onDone: (agreed: boolean, note: string) => void | Promise<void> }) {
-  const [note, setNote] = useState('')
-  return (
-    <Modal open onClose={onClose} title="Record the agent's answer" subtitle={`From the agent's mail, until they answer on their portal. ${line.bookingRef ?? ''} ${line.what}`.trim()}
-      footer={<div className="flex justify-end gap-2"><Button variant="ghost" onClick={onClose}>Cancel</Button>
-        <Button variant="secondary" disabled={!note.trim()} onClick={() => void onDone(false, note)}>Disputed</Button><Button onClick={() => void onDone(true, '')}>Agreed</Button></div>}>
-      <label className={lbl}>What the agent says is wrong (for a dispute)<textarea className={inputCls} rows={3} value={note} onChange={(e) => setNote(e.target.value)} /></label>
-    </Modal>
-  )
+/* ── the two sheets ─────────────────────────────────────────────────────────────────────────────────────────────────────── */
+const Ref = ({ r }: { r: KlSoaRow }) => (r.booking ? <Link className="font-semibold text-link hover:underline" to={`/nvocc/${r.booking.ref}`}>{r.booking.ref}</Link> : <span className="font-semibold">Other lines</span>)
+const Route = ({ r }: { r: KlSoaRow }) => (r.booking ? <>{r.booking.pol} → {r.booking.pod}</> : null)
+const ToPrice = ({ n }: { n: number }) => (n ? <span className="block text-fs-caption font-semibold text-danger">{n} to price</span> : null)
+
+function Summary({ rows, t }: { rows: KlSoaRow[]; t: ReturnType<typeof sums> }) {
+  const heads: [string, boolean][] = [['Booking', false], ['Route', false], ['Containers', false], ['Freight', false], ['Freight collected', true], ['Locals collected', true], ['Agent share', true], ['Port share', true], ['Our share', true], ['Due to agent', true], ['Net', true]]
+  const cells = (r: KlSoaRow | ReturnType<typeof sums>) => [r.freight, r.locals, r.agentShare, r.portShare, r.ours, r.agentDue]
+  return <>
+    <div className="hidden overflow-x-auto border-t border-border md:block"><table className="w-full"><caption className="sr-only">Summary sheet, one row per booking</caption>
+      <thead><tr className="bg-surface-head">{heads.map(([h, r]) => <th key={h} scope="col" className={`${th} ${r ? 'text-right' : ''}`}>{h}</th>)}</tr></thead>
+      <tbody>{rows.map((r) => (
+        <tr key={r.key} className="border-t border-border"><th scope="row" className={`${td} text-left font-normal`}><Ref r={r} />{r.booking && <span className="block text-fs-caption text-text-2">{dmy(r.booking.date)} · {r.booking.side}</span>}<ToPrice n={r.red} /></th>
+          <td className={td}><Route r={r} /></td><td className={`${td} whitespace-nowrap`}>{boxText(r.booking)}</td><td className={td}>{r.booking?.terms ?? (r.booking ? 'Not set' : '')}</td>
+          {cells(r).map((v, i) => <td key={i} className={`${td} ${num} ${i === 4 ? 'font-semibold' : ''}`}>{figure(v)}</td>)}<td className={`${td} ${num} font-semibold`}>{amt(r.net)}</td></tr>))}</tbody>
+      <tfoot><tr className="border-t-2 border-border font-semibold"><th scope="row" colSpan={4} className={`${td} text-left`}>Total</th>{cells(t).map((v, i) => <td key={i} className={`${td} ${num}`}>{amt(v)}</td>)}<td className={`${td} ${num}`}>{amt(t.net)}</td></tr></tfoot></table></div>
+    <ul className="divide-y divide-border border-t border-border md:hidden">{rows.map((r) => (
+      <li key={r.key} className="space-y-1 px-4 py-3 text-fs-body text-text"><p className="flex justify-between gap-2"><Ref r={r} /><b className="font-semibold tabular-nums">{amt(r.net)}</b></p>
+        {r.booking && <p className="text-text-2">{dmy(r.booking.date)} · {r.booking.side} · {boxText(r.booking)} · {r.booking.terms ?? 'terms not set'}<br /><Route r={r} /></p>}
+        <p className="text-text-2">Collected {amt(r.collected)} · ours {amt(r.ours)} · agent {amt(r.agentShare)} · port {amt(r.portShare)}{r.agentDue ? ` · due to agent ${amt(r.agentDue)}` : ''}</p><ToPrice n={r.red} /></li>))}
+      <li className="flex justify-between px-4 py-3 text-fs-body font-semibold text-text"><span>Net</span><span className="tabular-nums">{amt(t.net)}</span></li></ul>
+  </>
 }
 
-function AddLineModal({ currency, onClose, onDone }: { currency: string; onClose: () => void; onDone: (v: Record<string, unknown>) => void | Promise<void> }) {
-  const [kind, setKind] = useState<'dnd_share' | 'manual'>('dnd_share')
-  const [ref, setRef] = useState('')
-  const [what, setWhat] = useState('')
-  const [c, setC] = useState(''); const [k, setK] = useState(''); const [a, setA] = useState('')
+function Detailed({ s, rows, busy, onAsk, onOff }: { s: KlSoaSheet; rows: KlSoaRow[]; busy: boolean; onAsk: (a: Ask) => void; onOff: (l: KlSoaLine) => void }) {
+  const draft = s.status === 'draft', act = `${link} px-1 py-0.5`
+  const says = (l: KlSoaLine) => (l.removed ? <span className="text-fs-caption text-text-2">Taken off</span> : draft || (l.says === 'pending' && s.status !== 'sent') ? null : <Chip variant={l.says === 'agreed' ? 'delivered' : l.says === 'disputed' ? 'hold' : 'booked'}>{l.says === 'agreed' ? 'Agreed' : l.says === 'disputed' ? 'Disputed' : 'No answer yet'}</Chip>)
+  const about = (l: KlSoaLine, r: KlSoaRow) => `${l.charge ?? l.what} of ${r.booking?.ref ?? 'other lines'}`
+  const buttons = (l: KlSoaLine, r: KlSoaRow) => draft ? <>{!l.removed && <button type="button" className={act} onClick={() => onAsk({ kind: 'price', line: l })}>{l.red ? 'Price' : 'Change'}<span className="sr-only"> {about(l, r)}</span></button>}<button type="button" className={act} disabled={busy} onClick={() => onOff(l)}>{l.removed ? 'Put back' : 'Take off'}<span className="sr-only"> {about(l, r)}</span></button></>
+    : s.status === 'sent' && !l.removed && l.says !== 'agreed' ? <button type="button" className={act} onClick={() => onAsk({ kind: 'answer', line: l })}>Record the answer<span className="sr-only"> for {about(l, r)}</span></button> : null
+  const what = (l: KlSoaLine) => <span className={l.removed ? 'text-text-2 line-through' : l.red ? 'font-medium text-danger' : ''}>{l.what}{l.red && !l.removed && <span className="block text-fs-caption font-semibold">{l.needs_rate ? `Needs the ${l.needs_rate} rate` : 'Not counted: price it or take it off'}</span>}</span>
+  return <>
+    <div className="hidden overflow-x-auto border-t border-border md:block"><table className="w-full"><caption className="sr-only">Detailed sheet, every charge</caption>
+      <thead><tr className="bg-surface-head">{['For', 'Agent collected', 'Agent share', 'Port share', 'Our share', 'Due to agent', ''].map((h, i) => <th key={i} scope="col" className={`${th} ${i > 0 && i < 6 ? 'text-right' : ''}`}>{h || <span className="sr-only">Answer and actions</span>}</th>)}</tr></thead>
+      {rows.map((r) => <tbody key={r.key}><tr className="border-t border-border bg-surface-head"><th scope="rowgroup" colSpan={7} className={`${td} text-left font-normal`}><Ref r={r} />{r.booking && <span className="ml-2 text-text-2">{dmy(r.booking.date)} · {r.booking.side} · <Route r={r} /> · {boxText(r.booking)} · {r.booking.terms ?? 'freight terms not set'}</span>}</th></tr>
+        {r.lines.map((l) => <tr key={l.id} className="border-t border-border"><td className={`${td} pl-6`}>{what(l)}{l.edited && !l.removed && <span className="block text-fs-caption text-text-2">typed by an Admin</span>}</td>{[l.collected, l.agent_share, l.port_share, l.ours, l.agent_due].map((v, i) => <td key={i} className={`${td} ${num} ${l.removed ? 'text-text-2 line-through' : ''}`}>{figure(v)}</td>)}<td className={`${td} whitespace-nowrap text-right`}><span className="inline-flex items-center gap-2">{says(l)}{buttons(l, r)}</span></td></tr>)}</tbody>)}</table></div>
+    <div className="divide-y divide-border border-t border-border md:hidden">{rows.map((r) => <section key={r.key} className="px-4 py-3 text-fs-body text-text"><h4><Ref r={r} /></h4>{r.booking && <p className="text-text-2">{dmy(r.booking.date)} · {r.booking.side} · {boxText(r.booking)}</p>}
+      <ul className="mt-1 space-y-2">{r.lines.map((l) => <li key={l.id} className="rounded-card border border-border px-3 py-2">{what(l)}<p className="text-text-2">{l.collected != null ? `Collected ${amt(l.collected)} · ours ${amt(l.ours)} · agent ${amt(l.agent_share)} · port ${amt(l.port_share)}` : l.agent_due != null ? `Due to agent ${amt(l.agent_due)}` : l.ours != null ? `Due to us ${amt(l.ours)}` : ''}</p><p className="flex flex-wrap items-center gap-3">{says(l)}{buttons(l, r)}</p></li>)}</ul></section>)}</div>
+  </>
+}
+
+/* ── windows ────────────────────────────────────────────────────────────────────────────────────────────────────────────── */
+type Done = Promise<string | null>
+const n0 = (v: string) => (v.trim() === '' ? null : Number(v.replace(/,/g, '')))
+const badNum = (...v: string[]) => v.some((x) => x.trim() !== '' && !(Number(x.replace(/,/g, '')) >= 0))
+function Window({ title, subtitle, ok, onClose, onOk, disabled, children, extra }: { title: string; subtitle?: string; ok: string; onClose: () => void; onOk: () => Done | string | null; disabled?: boolean; children: ReactNode; extra?: ReactNode }) {
   const [err, setErr] = useState<string | null>(null)
-  const go = async () => {
-    setErr(null)
-    let booking: string | null = null
-    if (ref.trim()) {
-      const { supabase } = await import('../../lib/supabaseClient')
-      const { data } = await supabase.from('bookings').select('id').eq('booking_ref', ref.trim()).maybeSingle()
-      if (!data) { setErr('No booking with that number.'); return }
-      booking = (data as { id: string }).id
-    }
-    await onDone({ p_booking: booking, p_kind: kind, p_side: 'Import', p_what: what, p_collected: num(c), p_kinetic: num(k), p_agent: num(a) })
-  }
-  return (
-    <Modal open onClose={onClose} title="Type a line" subtitle={kind === 'dnd_share' ? "From the agent's detention report. Leave Kinetic due empty to use the agreement's share." : 'An agent invoice, a correction from last month, anything else.'}
-      footer={<div className="flex justify-end gap-2"><Button variant="ghost" onClick={onClose}>Cancel</Button><Button disabled={!what.trim()} onClick={() => void go()}>Add line</Button></div>}>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <label className={lbl}>Kind
-          <select className={inputCls} value={kind} onChange={(e) => setKind(e.target.value as 'dnd_share' | 'manual')}><option value="dnd_share">Destination detention</option><option value="manual">Other</option></select>
-        </label>
-        <label className={lbl}>Booking number<input className={inputCls} value={ref} onChange={(e) => setRef(e.target.value)} placeholder="KLNVO2627000187" /></label>
-        <label className={`${lbl} sm:col-span-2`}>What<input className={inputCls} value={what} onChange={(e) => setWhat(e.target.value)} placeholder="Detention 4 days × 2 boxes" /></label>
-        <label className={lbl}>Agent collected ({currency})<input className={inputCls} inputMode="decimal" value={c} onChange={(e) => setC(e.target.value)} /></label>
-        <label className={lbl}>Kinetic due ({currency})<input className={inputCls} inputMode="decimal" value={k} onChange={(e) => setK(e.target.value)} /></label>
-        <label className={lbl}>Agent due ({currency})<input className={inputCls} inputMode="decimal" value={a} onChange={(e) => setA(e.target.value)} /></label>
-        {err && <p className="text-fs-body text-chip-hold-fg sm:col-span-2" role="alert">{err}</p>}
-      </div>
-    </Modal>
-  )
+  const go = async () => { setErr(null); const e = await onOk(); if (e) setErr(e) }
+  return <Modal open onClose={onClose} title={title} subtitle={subtitle} footer={<div className="flex w-full flex-wrap items-center justify-end gap-2">{err && <p role="alert" className="mr-auto text-fs-body text-danger">{err}</p>}<Button variant="ghost" className={tap} onClick={onClose}>Cancel</Button>{extra}<Button className={tap} disabled={disabled} onClick={() => void go()}>{ok}</Button></div>}>
+    <DialogFocus /><form onSubmit={(e) => { e.preventDefault(); if (!disabled) void go() }}>{children}<button type="submit" hidden aria-hidden="true" tabIndex={-1} /></form></Modal>
 }
+const Amount = ({ label, v, on }: { label: string; v: string; on: (v: string) => void }) => <label className={fieldLabel}>{label}<input className={`${field} text-right tabular-nums`} inputMode="decimal" value={v} onChange={(e) => on(e.target.value)} /></label>
 
-function PayModal({ currency, net, onClose, onDone }: { currency: string; net: number; onClose: () => void; onDone: (amt: number, on: string, ref: string) => void | Promise<void> }) {
-  const [amt, setAmt] = useState(net.toFixed(2))
-  const [on, setOn] = useState(new Date().toISOString().slice(0, 10))
-  const [ref, setRef] = useState('')
-  return (
-    <Modal open onClose={onClose} title="Record payment" subtitle="The statement becomes Settled."
-      footer={<div className="flex justify-end gap-2"><Button variant="ghost" onClick={onClose}>Cancel</Button><Button disabled={!amt || !on} onClick={() => void onDone(Number(amt), on, ref)}>Record payment</Button></div>}>
-      <div className="grid gap-3 sm:grid-cols-3">
-        <label className={lbl}>Amount ({currency})<input className={inputCls} inputMode="decimal" value={amt} onChange={(e) => setAmt(e.target.value)} /></label>
-        <label className={lbl}>Paid on<DateInput className={inputCls} value={on} onChange={setOn} aria-label="Paid on" /></label>
-        <label className={lbl}>Bank reference<input className={inputCls} value={ref} onChange={(e) => setRef(e.target.value)} /></label>
-      </div>
-    </Modal>
-  )
+function AmountsModal({ title, line, currency, note, onClose, onDone }: { title: string; line: KlSoaLine; currency: string; note?: boolean; onClose: () => void; onDone: (c: number | null, o: number | null, a: number | null, n: string) => Done }) {
+  const [c, setC] = useState(line.collected?.toString() ?? ''), [o, setO] = useState(line.ours?.toString() ?? ''), [a, setA] = useState(line.agent_due?.toString() ?? ''), [n, setN] = useState('')
+  return <Window title={title} subtitle={line.what} ok="Save" onClose={onClose} disabled={!c && !o && !a} onOk={() => (badNum(c, o, a) ? 'Type the amounts as numbers.' : onDone(n0(c), n0(o), n0(a), n))}>
+    <div className="grid gap-3 sm:grid-cols-3"><Amount label={`Agent collected (${currency})`} v={c} on={setC} /><Amount label={`Our share (${currency})`} v={o} on={setO} /><Amount label={`Due to agent (${currency})`} v={a} on={setA} />
+      {note && <label className={`${fieldLabel} sm:col-span-3`}>Note to the agent<input className={field} value={n} onChange={(e) => setN(e.target.value)} /></label>}</div>
+    <p className="mt-2 text-fs-caption text-text-2">What the agent collected and is not ours is the agent’s share, less the port’s part.</p></Window>
+}
+function TextModal({ title, label, ok, onClose, onDone }: { title: string; label: string; ok: string; onClose: () => void; onDone: (v: string) => Done }) {
+  const [v, setV] = useState('')
+  return <Window title={title} ok={ok} disabled={!v.trim()} onClose={onClose} onOk={() => onDone(v)}><label className={fieldLabel}>{label}<textarea className={field} rows={3} value={v} onChange={(e) => setV(e.target.value)} /></label></Window>
+}
+function AnswerModal({ line, onClose, onDone }: { line: KlSoaLine; onClose: () => void; onDone: (yes: boolean, note: string) => Done }) {
+  const [note, setNote] = useState('')
+  return <Window title="Record the agent's answer" subtitle={`From the agent’s mail, when there is no answer on the portal. ${line.what}`} ok="Agreed" onClose={onClose} onOk={() => onDone(true, '')} extra={<Button variant="secondary" className={tap} disabled={!note.trim()} why="Type what is wrong" onClick={() => void onDone(false, note)}>Disputed</Button>}>
+    <label className={fieldLabel}>What is wrong (for a dispute)<textarea className={field} rows={3} value={note} onChange={(e) => setNote(e.target.value)} /></label></Window>
+}
+function AddLineModal({ currency, onClose, onDone }: { currency: string; onClose: () => void; onDone: (v: Record<string, unknown>) => Done }) {
+  const [kind, setKind] = useState<'dnd_share' | 'manual'>('dnd_share'), [ref, setRef] = useState(''), [what, setWhat] = useState('')
+  const [c, setC] = useState(''), [o, setO] = useState(''), [a, setA] = useState('')
+  const go = async () => {
+    if (!what.trim()) return 'Say what the line is for.'
+    if (badNum(c, o, a)) return 'Type the amounts as numbers.'
+    let booking: string | null = null
+    if (ref.trim()) { const { data } = await supabase.from('bookings').select('id').eq('booking_ref', ref.trim().toUpperCase()).maybeSingle(); if (!data) return 'No booking with that number.'; booking = (data as { id: string }).id }
+    return onDone({ p_booking: booking, p_kind: kind, p_side: null, p_what: what, p_collected: n0(c), p_kinetic: n0(o), p_agent: n0(a) })
+  }
+  return <Window title="Type a line" subtitle={kind === 'dnd_share' ? 'Leave our share blank to use the detention share of the agreement.' : 'A correction, a bill of the agent, a balance from before the ERP.'} ok="Add the line" onClose={onClose} onOk={go}>
+    <div className="grid gap-3 sm:grid-cols-2"><label className={fieldLabel}>Kind<select className={field} value={kind} onChange={(e) => setKind(e.target.value as 'dnd_share' | 'manual')}><option value="dnd_share">Detention the agent collected</option><option value="manual">Other</option></select></label>
+      <label className={fieldLabel}>Booking number<input className={field} value={ref} onChange={(e) => setRef(e.target.value)} placeholder="KLNVO2627000001" /></label>
+      <label className={`${fieldLabel} sm:col-span-2`}>For<input className={field} value={what} onChange={(e) => setWhat(e.target.value)} placeholder={kind === 'dnd_share' ? 'Detention 4 days, 2 containers' : 'Correction for October'} /></label></div>
+    <div className="mt-3 grid gap-3 sm:grid-cols-3"><Amount label={`Agent collected (${currency})`} v={c} on={setC} /><Amount label={`Our share (${currency})`} v={o} on={setO} /><Amount label={`Due to agent (${currency})`} v={a} on={setA} /></div></Window>
+}
+function PayModal({ currency, left, agent, onClose, onDone }: { currency: string; left: number; agent: string; onClose: () => void; onDone: (v: number, on: string, ref: string) => Done }) {
+  const [v, setV] = useState(Math.abs(left).toFixed(2)), [on, setOn] = useState(todayIst()), [ref, setRef] = useState('')
+  return <Window title={left >= 0 ? `${agent} paid us` : `We paid ${agent}`} subtitle="A part is fine: the oldest month is settled first, and the rest stays open." ok="Record it" onClose={onClose} onOk={() => (badNum(v) || !v.trim() ? 'Type the amount paid.' : !on ? 'Type the date.' : onDone(n0(v) ?? 0, on, ref))}>
+    <div className="grid gap-3 sm:grid-cols-3"><Amount label={`Amount (${currency})`} v={v} on={setV} /><label className={fieldLabel}>Paid on<DateInput value={on} onChange={setOn} aria-label="Paid on" /></label><label className={fieldLabel}>Bank reference<input className={field} value={ref} onChange={(e) => setRef(e.target.value)} /></label></div></Window>
 }

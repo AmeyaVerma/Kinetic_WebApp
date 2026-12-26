@@ -4,7 +4,7 @@
 -- 2. HBL draft: until customers use the portal they answer by mail, so staff tick "Customer confirmed on mail". On RKS a draft is approved in the ERP only
 --    after the customer approved it (portal or mail).
 insert into public._functions_before (migration, signature, body)
-select 3470, p.oid::regprocedure::text, pg_get_functiondef(p.oid) from pg_proc p
+select 3800, p.oid::regprocedure::text, pg_get_functiondef(p.oid) from pg_proc p
  where p.pronamespace = 'public'::regnamespace and p.proname in ('approve_ff_doc_file', 'rks_hbl_draft_reviews', 'tg_period_lock', 'rks_portal_decide_hbl_draft', 'rks_send_hbl_draft_to_portal') on conflict do nothing;
 
 -- 1. Pay now ---------------------------------------------------------------------------------------------------------

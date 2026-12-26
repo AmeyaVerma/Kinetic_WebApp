@@ -1,62 +1,61 @@
+import { playDoReleased } from '../../lib/scenes'
 import { supabase } from '../../lib/supabaseClient'
+import type { NvNeed } from '../../lib/klWork'
 import { isMissing } from './KlState'
 import { sortSurrenders, type SurrenderState } from './klSurrenderRules'
+import type { AgentConfirmation } from '../../components/kinetic/AgentCollected'
 
 export { sortSurrenders, surrenderView, type SurrenderState, type SurrenderView } from './klSurrenderRules'
 
 /**
- * P5 data for the release gate (K06), BL and manifest (K14) and the DO desk (K15). The gate is main's release rule
- * (0147: every ERP Tax Invoice paid, or an Admin override with a reason); 1006 adds the staff request ('do_release'
- * approval), the BL release step and the DO desk. Amounts come only for kl_sees_amounts(); the server sends null otherwise.
+ * P5 data for the release card (K06), BL and manifest (K14) and the DO desk (K15). The rule itself is in the database (3521, one rule for every
+ * door); 1006 adds the staff request ('do_release' approval), the BL release step and the DO desk. Amounts come only for kl_sees_amounts().
  */
 export async function klRpc(fn: string, args: Record<string, unknown>): Promise<{ data: unknown; error: string | null; missing: boolean }> {
   const { data, error } = await supabase.rpc(fn, args)
   if (isMissing(error)) return { data: null, error: null, missing: true }
+  if (!error && fn === 'kl_issue_do') playDoReleased() // our own DO has just gone out: the truck leaves, as at RKS
   return { data, error: error ? error.message : null, missing: false }
 }
 
-// ── Release gate (K06) ──────────────────────────────────────────────────────────────────────────────────────────────
-export interface ReleaseRequest { id: string; status: string; requestedBy: string; requestedAt: string; reason: string; decidedBy: string | null; decidedAt: string | null; rejectReason: string | null }
-export interface ReleaseGate {
-  missing: boolean
-  problem: string | null
-  override: { reason: string; approvedBy: string; approvedAt: string } | null
-  requests: ReleaseRequest[]
-  unpaid: { ref: string; total: number; currency: string }[] | null
+// ── Release of the House BL and the DO (K06, one rule in SQL 3521) ───────────────────────────────────────────────────
+export interface ReleaseRequest { id: string; status: string; requestedBy: string; requestedAt: string; reason: string; what: string; decidedBy: string | null; decidedAt: string | null; rejectReason: string | null }
+/** One thing a release asks. money: an Admin can pass it with a reason; paper: nobody can. bl, do: which of the two asks it. */
+export interface ReleaseRow { key: string; part: 'money' | 'paper'; bl: boolean; do: boolean; ok: boolean; pass_bl: boolean; pass_do: boolean; label: string; detail: string }
+export interface ReleaseState {
+  direction: string; terms: string | null; agent_collects: boolean; rows: ReleaseRow[]; bl_problem: string | null; do_problem: string | null
+  confirmations: AgentConfirmation[]; passes: { what: string; reason: string; by: string; at: string }[]
+  /** a DO is out: only an Admin takes a paper's mark away now */ do_out: boolean
+  may_confirm: boolean; may_ask: boolean; may_pass: boolean
 }
+export type ReleaseDoor = 'BL' | 'DO'
+/** Still missing for one door: not there, and not passed by an Admin. */
+export const missingFor = (s: ReleaseState, door: ReleaseDoor) => s.rows.filter((r) => !r.ok && (door === 'DO' ? r.do && !r.pass_do : r.bl && !r.pass_bl))
 
-export async function loadReleaseGate(bookingId: string, seesAmounts: boolean): Promise<ReleaseGate> {
-  const p = await klRpc('kl_release_problem', { p_booking: bookingId })
-  if (p.missing) return { missing: true, problem: null, override: null, requests: [], unpaid: null }
-  const [o, a, u] = await Promise.all([
-    supabase.from('release_overrides').select('reason, approved_by, approved_at').eq('booking_id', bookingId).order('approved_at', { ascending: false }).limit(1),
-    supabase.from('approvals').select('id, status, requested_by, requested_at, payload, summary, decided_by, decided_at, reject_reason')
-      .eq('entity_type', 'do_release').eq('booking_id', bookingId).order('requested_at', { ascending: false }).limit(5),
-    seesAmounts ? supabase.rpc('unpaid_release_invoices', { p_booking: bookingId, p_ff: null }) : Promise.resolve({ data: null, error: null }),
-  ])
-  const ov = (o.data ?? [])[0] as { reason: string; approved_by: string; approved_at: string } | undefined
-  type A = { id: string; status: string; requested_by: string; requested_at: string; payload: { reason?: string } | null; summary: string; decided_by: string | null; decided_at: string | null; reject_reason: string | null }
-  type U = { erp_ref: string | null; zoho_invoice_number: string | null; total: number | null; currency: string | null }
-  return {
-    missing: false,
-    problem: (p.data as string | null) ?? null,
-    override: ov ? { reason: ov.reason, approvedBy: ov.approved_by, approvedAt: ov.approved_at } : null,
-    requests: ((a.data ?? []) as A[]).map((r) => ({
-      id: r.id, status: r.status, requestedBy: r.requested_by, requestedAt: r.requested_at, reason: r.payload?.reason ?? r.summary,
-      decidedBy: r.decided_by, decidedAt: r.decided_at, rejectReason: r.reject_reason,
-    })),
-    unpaid: seesAmounts && u.data ? (u.data as U[]).map((x) => ({ ref: x.erp_ref ?? x.zoho_invoice_number ?? 'Invoice', total: Number(x.total ?? 0), currency: x.currency ?? 'INR' })) : null,
-  }
+export async function loadReleaseState(bookingId: string): Promise<{ state: ReleaseState | null; missing: boolean; error: string | null }> {
+  const r = await klRpc('kl_release_state', { p_booking: bookingId })
+  return { state: (r.data as ReleaseState | null) ?? null, missing: r.missing, error: r.error }
+}
+export async function loadReleaseRequests(bookingId: string): Promise<ReleaseRequest[]> {
+  const { data } = await supabase.from('approvals').select('id, status, requested_by, requested_at, payload, summary, decided_by, decided_at, reject_reason')
+    .eq('entity_type', 'do_release').eq('booking_id', bookingId).order('requested_at', { ascending: false }).limit(5)
+  type A = { id: string; status: string; requested_by: string; requested_at: string; payload: { reason?: string; what?: string } | null; summary: string; decided_by: string | null; decided_at: string | null; reject_reason: string | null }
+  return ((data ?? []) as A[]).map((r) => ({
+    id: r.id, status: r.status, requestedBy: r.requested_by, requestedAt: r.requested_at, reason: r.payload?.reason ?? r.summary, what: r.payload?.what ?? 'BL and DO',
+    decidedBy: r.decided_by, decidedAt: r.decided_at, rejectReason: r.reject_reason,
+  }))
 }
 
 /** Admin decides a staff request in place (the same row Approvals shows). guard_approval_decision checks who may decide. */
-export async function decideRelease(id: string, approve: boolean, by: string, reason?: string): Promise<string | null> {
-  const { error } = await supabase.from('approvals')
+export async function decideRelease(id: string, approve: boolean, by: string, reason?: string, /** what the Admin looked at (BL approvals): nothing else is decided */ seen?: string): Promise<string | null> {
+  const q = supabase.from('approvals')
     .update(approve
       ? { status: 'Approved', decided_by: by, decided_at: new Date().toISOString() }
       : { status: 'Rejected', decided_by: by, decided_at: new Date().toISOString(), reject_reason: reason?.trim() ?? null })
     .eq('id', id).eq('status', 'Pending')
-  return error ? error.message : null
+  if (seen === undefined) { const { error } = await q; return error ? error.message : null }
+  const { data, error } = await q.eq('payload->>stamp', seen).select('id')
+  return error ? error.message : data?.length ? null : 'This BL was changed or decided just now. Look at it once more.'
 }
 
 // ── BL and manifest (K14) ───────────────────────────────────────────────────────────────────────────────────────────
@@ -95,6 +94,8 @@ export function blStage(b: KlBl, changeAsked: boolean): BlStage {
   if (b.status === 'Cancelled') return 'cancelled'
   if (b.status === 'Released' || b.lifecycle === 'Released') return 'released'
   if (changeAsked) return 'change'
+  // a Surrender, Seaway or Express BL is out once it is issued: there is no paper to hand over
+  if (b.status === 'Issued' && ['Surrender', 'Seaway', 'Express', 'RFS'].includes(b.blType ?? '')) return 'released'
   if (b.status === 'Issued' || b.lifecycle === 'Approved') return 'approved'
   if (b.lifecycle === 'Awaiting approval') return 'customer'
   return 'draft'
@@ -105,7 +106,7 @@ export const BL_STAGE_LABEL: Record<BlStage, string> = {
 export function printLabel(b: KlBl): string {
   if (b.blType === 'Seaway') return 'Seaway'
   if (b.blType === 'Surrender') return 'Surrendered'
-  if (b.blType === 'RFS') return 'Express release'
+  if (b.blType === 'RFS' || b.blType === 'Express') return 'Express release'
   if (b.blType === 'Original') return b.printMode === 'Scan' ? 'Original (scan)' : 'Original 3/3'
   return 'Draft'
 }
@@ -129,6 +130,8 @@ export interface DoRow {
   invoiceState: 'Paid' | 'Unpaid' | 'Proforma' | 'No invoice'; unpaidTotal: number | null; unpaidCurrency: string | null; freeTill: string | null; overDays: number
   doId: string | null; doNo: string | null; doIssuedAt: string | null; doValidTill: string | null; deliverTo: string | null
   hblOk: boolean; lineDoReceived: boolean; ooc: boolean; overrideRelease: boolean; releasePending: boolean; problem: string | null; state: DoState
+  /** What the DO still waits for, in short words (SQL 3521) */ waits: string[]
+  /** the same rows, for whose turn it is (lib/klWork.ts) */ needs: NvNeed[]
 }
 
 export async function loadDoBoard(): Promise<{ rows: DoRow[]; missing: boolean; error: string | null }> {
@@ -139,14 +142,15 @@ export async function loadDoBoard(): Promise<{ rows: DoRow[]; missing: boolean; 
     booking_id: string; booking_ref: string; hbl_no: string | null; consignee: string | null; vessel: string | null; eta: string | null; arrived_at: string | null
     invoice_state: DoRow['invoiceState']; unpaid_total: number | null; unpaid_currency: string | null; free_till: string | null; over_days: number | null
     do_id: string | null; do_no: string | null; do_issued_at: string | null; do_valid_till: string | null; deliver_to: string | null
-    hbl_ok: boolean; line_do_received: boolean; ooc: boolean; override_release: boolean; release_pending: boolean; problem: string | null; state: DoState
+    hbl_ok: boolean; line_do_received: boolean; ooc: boolean; override_release: boolean; release_pending: boolean; problem: string | null; state: DoState; missing?: { key: string; part: 'money' | 'paper'; ok: boolean; passed: boolean; label: string }[] | null
   }
   const rows = ((r.data ?? []) as R[]).map((x) => ({
     bookingId: x.booking_id, bookingRef: x.booking_ref, hblNo: x.hbl_no, consignee: x.consignee, vessel: x.vessel, eta: x.eta, arrivedAt: x.arrived_at,
     invoiceState: x.invoice_state, unpaidTotal: x.unpaid_total === null ? null : Number(x.unpaid_total), unpaidCurrency: x.unpaid_currency,
     freeTill: x.free_till, overDays: Number(x.over_days ?? 0), doId: x.do_id, doNo: x.do_no, doIssuedAt: x.do_issued_at, doValidTill: x.do_valid_till,
     deliverTo: x.deliver_to, hblOk: !!x.hbl_ok, lineDoReceived: !!x.line_do_received, ooc: !!x.ooc, overrideRelease: !!x.override_release,
-    releasePending: !!x.release_pending, problem: x.problem, state: x.state,
+    releasePending: !!x.release_pending, problem: x.problem, state: x.state, waits: (x.missing ?? []).filter((m) => !m.ok && !m.passed).map((m) => m.label),
+    needs: (x.missing ?? []).filter((m) => !m.ok).map((m) => ({ key: m.key, part: m.part, bl: false, do: true, pass_bl: false, pass_do: m.passed, label: m.label })),
   }))
   rows.sort((a, b) => (a.eta ?? '').localeCompare(b.eta ?? '') || a.bookingRef.localeCompare(b.bookingRef))
   // sweep item 19: a finished booking (closed, empty returned, cancelled) is not "Arriving"; a blank consignee falls back to the
@@ -202,15 +206,6 @@ export function igmRows(bls: KlBl[]): Record<string, string>[] {
 }
 
 // ── BL release control and surrender tracker (2460) ─────────────────────────────────────────────────────────────────
-/**
- * What still holds an Original or telex release BL on this booking, from the server (2460 kl_bl_release_problem), or null when
- * it may go out. `missing` when 2460 is not run yet: the screen then holds nothing extra and the server keeps main's rule.
- */
-export async function loadBlReleaseProblem(bookingId: string): Promise<{ problem: string | null; missing: boolean; error: string | null }> {
-  const r = await klRpc('kl_bl_release_problem', { p_booking: bookingId })
-  return { problem: r.missing ? null : ((r.data as string | null) ?? null), missing: r.missing, error: r.error }
-}
-
 /**
  * What holds signing an Original or stamping a Surrender BL (2460 bl_sign_problem). Before 2460 runs, falls back to main's
  * release_blocked_reason, which is what the signing panel asked until now.

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { Button } from '../ui/Button'
 import { useKlMoney } from '../../lib/klMoney'
 import { displayContainerNo } from '../../lib/klDomain'
@@ -24,6 +24,15 @@ export function KlDetentionToInvoice({ bookingId, onPrefill }: {
     setBills(r.missing ? [] : r.bills)
   }, [bookingId, seesAmounts])
   useEffect(() => { void load() }, [load])
+  const put = (l: DndBill[]) => onPrefill(l.map((b) => ({ name: detentionLine(b), chargeCodeId: null, amount: b.amount, currency: b.currency })))
+  // "Make invoice" on My work (?put=detention) opens the invoice with these lines in it, not an empty one
+  const [sp, setSp] = useSearchParams(), wanted = sp.get('put') === 'detention' && bills !== null
+  useEffect(() => {
+    if (!wanted) return
+    const next = new URLSearchParams(sp); next.delete('put'); setSp(next, { replace: true })
+    if (bills?.length) put(bills)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wanted])
   if (!seesAmounts || !bills || bills.length === 0) return null
 
   return (
@@ -33,7 +42,7 @@ export function KlDetentionToInvoice({ bookingId, onPrefill }: {
           <p className="text-fs-section font-semibold text-text">Detention waiting for an invoice</p>
           <p className="text-fs-caption text-text-muted">Raised on <Link to="/dnd" className="text-accent hover:underline">Free days &amp; D&amp;D</Link>. Put them on a KLINV; saving the invoice marks them billed.</p>
         </div>
-        <Button size="sm" onClick={() => onPrefill(bills.map((b) => ({ name: detentionLine(b), chargeCodeId: null, amount: b.amount, currency: b.currency })))}>Put on a KLINV</Button>
+        <Button size="sm" onClick={() => put(bills)}>Put on a KLINV</Button>
       </div>
       <div className="mt-3 overflow-x-auto">
         <table className="w-full min-w-[520px] text-fs-body">

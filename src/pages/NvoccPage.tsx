@@ -1,19 +1,30 @@
 import { playBooked } from '../lib/moments'
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { Search } from 'lucide-react'
+import { ArrowRight, FileSpreadsheet, Search } from 'lucide-react'
 import { CsvButton } from '../components/ui/CsvButton'
 import { useIsAdminView } from '../components/ui/AdminOnlyTag'
 import { DataTable, type Column } from '../components/ui/DataTable'
 import { Card, OpsPage, Tabs } from '../components/ops/ui'
 import { InHero } from '../components/ui/heroSlot'
 import { HeroFigures } from '../components/ui/rksCards'
+import { Chip } from '../components/ops/ui'
+import { KlBookingsJourney, type NvStop } from '../components/kinetic/KlBookingsJourney'
+import { SimpleNvBookings } from '../components/kinetic/SimpleNvBookings'
+import { KL_SHOW, isKlShow, loadKlList, useKlCounts, type KlShow } from '../lib/klLists'
+import { nvBookingsSheet } from '../lib/nvBookingsSheet'
+import { downloadXlsx, sheetBrand } from '../lib/dsrDownload'
+import { useFeature } from '../lib/features'
+import { useNvGlance } from '../lib/klMd'
+import { useAuthStore } from '../store/useAuthStore'
 import { DateRangePick, MultiPick, TypeToggle } from '../components/ops/OpsFilterBar'
 import { fmtDay } from '../components/ops/format'
 import { DraftBookings, type BookingDraft } from '../components/ff/DraftBookings'
 import { NewBookingWizard } from '../components/nvocc/NewBookingWizard'
 import { boxLinesOf, boxLinesText, boxTotal, profitView, type NvForm, type ProfitView } from '../components/nvocc/nvoccRules'
 import { nvFormFromEnquiry } from '../components/kinetic/klEnquiryForm'
+import { freightItem } from '../components/kinetic/klEnquiries'
+import { featureOn } from '../lib/features'
 import { loadEnquiry } from '../lib/enquiries'
 import { KlNvChip } from '../components/kinetic/KlNvChip'
 import { KlNvoccDsr } from '../components/kinetic/KlNvoccDsr'
@@ -22,13 +33,14 @@ import { useAgentNames } from '../components/kinetic/KlPartiesCard'
 import { klBoxNos } from '../components/kinetic/klLifecycleSteps'
 import { useDataStore } from '../store/useDataStore'
 import { deriveStatus } from '../lib/milestones'
-import { fmtDate } from '../lib/dates'
+import { fmtDate, istDay } from '../lib/dates'
 import { supabase } from '../lib/supabaseClient'
 import { useKlMoney } from '../lib/klMoney'
 import { useAccess } from '../lib/access'
 import { profitTone } from '../lib/profitTone'
+import { NV_PROFIT_RULE } from '../lib/profitWords'
 import { bookingTypeLabel } from '../lib/bookingType'
-import { loadBookingProfit, loadBookingStatuses, nextStepFor, type KlBookingStatus } from './kinetic/klBookings'
+import { loadBookingProfit, loadBookingStatuses, loadListProfit, nextStepFor, type KlBookingStatus } from './kinetic/klBookings'
 import { bookingsWithSlot } from './kinetic/klSlot'
 import { NV_HOME_VIEWS } from './kinetic/klHome'
 import { loadNvExtras, type NvExtras, type NvItem } from './kinetic/klNvData'
@@ -76,6 +88,12 @@ function ProfitCell({ p, noSlot }: { p: ProfitView; noSlot?: boolean }) {
   if (p.kind === 'inr') return <span className={profitTone(p.inr)}>{amt('INR', p.inr)}</span>
   return <>{p.lines.map(([c, v]) => <div key={c} className={profitTone(v)}>{amt(c, v)}</div>)}</>
 }
+/** The profit of Finance (switch nv_profit): a number only when every cost is in. */
+function FinanceProfit({ p }: { p: { profit: number | null; missing: string[] } | undefined }) {
+  if (!p) return <span className="text-text-muted">-</span>
+  if (p.profit === null) return <span className="text-[12.5px] text-text-muted" title={`Missing: ${p.missing.join(', ')}`}>Not complete</span>
+  return <span className={profitTone(p.profit)}>{amt('INR', p.profit)}</span>
+}
 /** Booking numbers biggest first (KLNVO2627000063 before KLNVO2627000001), digits compared as numbers. */
 const refCmp = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' })
 const addedMinute = (iso: string) => { const t = Date.parse(iso); return Number.isFinite(t) ? Math.floor(t / 60000) : 0 }
@@ -92,7 +110,13 @@ function readRemembered(): SavedView | null {
   } catch { return null }
 }
 
+/** The MD view has the short list with Rates; making a booking, or an enquiry turned into one, opens the full page. */
 export function NvoccPage() {
+  const [sp] = useSearchParams(), md = useNvGlance(), lists = useFeature('booking_lists')
+  return md && lists && !sp.has('new') && !sp.has('fromEnquiry') && !sp.has('full') ? <SimpleNvBookings /> : <NvoccListPage />
+}
+
+function NvoccListPage() {
   const navigate = useNavigate()
   const admin = useIsAdminView()
   const access = useAccess()
@@ -114,9 +138,9 @@ export function NvoccPage() {
     else if (enq) {
       drop('fromEnquiry')
       if (!admin) return
-      void loadEnquiry(enq).then((e) => {
+      void Promise.all([loadEnquiry(enq), featureOn('enquiry_calls') ? freightItem() : undefined]).then(([e, item]) => {
         if (!e) return
-        setDraft(null); setFromEnquiry({ id: e.id, no: e.enquiry_no, form: nvFormFromEnquiry(e) }); setWizardOpen(true)
+        setDraft(null); setFromEnquiry({ id: e.id, no: e.enquiry_no, form: nvFormFromEnquiry(e, item) }); setWizardOpen(true)
       })
     }
   }, [params, setParams, admin])
@@ -131,10 +155,25 @@ export function NvoccPage() {
   const [filters, setFilters] = useState<NvListFilters>(() => remembered?.filters ?? emptyNvListFilters())
   const [sort, setSort] = useState<Sort>(remembered?.sort ?? 'newest')
   const water = !!home.water && params.get('show') === 'water'
+  // C5 (SQL 3688): counts in shipment order, calm rows, phone cards and Excel like the RKS list; ?show=word opens exactly the bookings the figure with that word counts
+  const like = useFeature('booking_lists')
+  const word = params.get('show'), show: KlShow | null = like && isKlShow(word) ? word : null
+  const toclose = like && word === 'toclose'
+  const [showIds, setShowIds] = useState<Set<string> | null | undefined>(undefined)
+  const [klTick, setKlTick] = useState(0)
+  useEffect(() => { const again = () => { if (!document.hidden) setKlTick((n) => n + 1) }; window.addEventListener('focus', again); return () => window.removeEventListener('focus', again) }, [])
+  const klCounts = useKlCounts('nvocc', like, klTick)
+  useEffect(() => {
+    setShowIds(undefined)
+    if (!show) return
+    let live = true
+    void loadKlList('nvocc', show).then((s) => { if (live) setShowIds(s) }, () => { if (live) setShowIds(null) })
+    return () => { live = false }
+  }, [show, klTick])
   useEffect(() => {
     // arriving and open are now a tab and a Show choice; only "on the water" stays a Home filter with its own note
     if (home.view === 'arriving' || home.view === 'bl' || home.scope === 'open') setParams((p) => { const n = new URLSearchParams(p); n.delete('show'); return n }, { replace: true })
-    if (fromHome || remembered) return
+    if (fromHome || remembered || (like && (isKlShow(params.get('show')) || params.get('show') === 'toclose'))) return // a figure's list is never narrowed by a saved filter
     void Promise.resolve(supabase.from('saved_filters').select('config').eq('screen', SCREEN).eq('name', VIEW_NAME).maybeSingle()).then(({ data }) => {
       const v = data?.config as Partial<SavedView> | undefined
       if (!v) return
@@ -173,6 +212,8 @@ export function NvoccPage() {
   const [extras, setExtras] = useState<NvExtras | null>(null)
   const [profit, setProfit] = useState<Map<string, Record<string, number>>>(new Map())
   const [slotted, setSlotted] = useState<{ has: Set<string>; missing: boolean }>({ has: new Set(), missing: true })
+  const oneProfit = useFeature('nv_profit') // the same figure as Finance and the Company report (SQL 3732)
+  const [finProfit, setFinProfit] = useState<Awaited<ReturnType<typeof loadListProfit>>>(null)
   const [usd, setUsd] = useState<{ rate: number; date: string } | null>(null)
   const agentNames = useAgentNames()
   useEffect(() => {
@@ -181,10 +222,11 @@ export function NvoccPage() {
     const list = idKey ? idKey.split(',') : []
     void loadBookingStatuses(list).then((r) => { if (live) setSt({ ...r, key: idKey }) }).catch(() => { if (live) setSt({ map: new Map(), missing: true, key: idKey }) })
     void loadNvExtras(list).catch(() => loadNvExtras([])).then((x) => { if (live) setExtras(x) })
-    if (seesProfit) void loadBookingProfit(list).then((r) => { if (live) setProfit(r) })
+    if (seesProfit && oneProfit) void loadListProfit().then((r) => { if (live) setFinProfit(r) })
+    if (seesProfit && !oneProfit) void loadBookingProfit(list).then((r) => { if (live) setProfit(r) })
     if (seesProfit) void bookingsWithSlot(list).then((r) => { if (live) setSlotted(r) })
     return () => { live = false }
-  }, [idKey, seesProfit, listLoaded])
+  }, [idKey, seesProfit, oneProfit, listLoaded])
   // the saved USD rate (Finance > FX rates), used to show profit in rupees
   useEffect(() => {
     if (!seesProfit) return
@@ -218,7 +260,7 @@ export function NvoccPage() {
       cros: extras?.cros.get(id) ?? [], dos: uniq([...(extras?.dos.get(id) ?? []), b.doNumber ?? '']),
       agents: agentIds.map((a) => agentNames?.get(a) ?? '').filter(Boolean),
       depots: depotIds.map((d) => extras?.depotNames.get(d) ?? '').filter(Boolean),
-      next: nextStepFor(status, b.direction, s, qty), cutoff: type === 'Export' ? cutoffOf(b) : null,
+      next: nextStepFor(status, b.direction, s, qty, { hasHbl: extras ? !!(extras.hbls.get(id)?.length || b.hblNo) : undefined, doOut: !!(extras?.dos.get(id)?.length || b.doNumber), sailDue: !!b.etd && istDay(b.etd) < istDay(new Date()) }), cutoff: type === 'Export' ? cutoffOf(b) : null,
       vessel: [b.vesselName, b.voyageNo].filter(Boolean).join(' '), line: b.shippingLine ?? '', pol: b.pol ?? '', pod: b.pod ?? '', fpod: b.finalPlaceOfDischarge ?? '',
       etd: b.etd || null, eta: b.eta || null, shipper: b.shipper ?? '', consignee: b.consignee ?? '', created: b.createdAt ?? '', isTest: !!b.isTest,
     }
@@ -232,12 +274,13 @@ export function NvoccPage() {
   } satisfies NvFacts])), [items])
   const inView = (x: NvItem, v: NvView, sc: NvScope) => (v === 'arriving' ? nvArriving(listRow(x), today) : nvInScope(listRow(x), sc, now))
     && (!water || (['Sailed', 'BL released'].includes(x.status) && !nvIsDone(x.status) && !x.b.cancelled))
+    && (!show || (!!showIds && !!x.dbId && showIds.has(x.dbId))) && (!toclose || x.status === 'Empty returned')
 
   const [find, setFind] = useBackState('kl-nvocc.find', '')
-  const viewRows = useMemo(() => items.filter((x) => inView(x, view, scope)), [items, view, scope, water]) // eslint-disable-line react-hooks/exhaustive-deps
+  const viewRows = useMemo(() => items.filter((x) => inView(x, view, scope)), [items, view, scope, water, show, showIds, toclose]) // eslint-disable-line react-hooks/exhaustive-deps
   const list = useMemo(() => {
     const out = viewRows.filter((x) => nvPasses(facts.get(x.id)!, filters)
-      && nvSearchHit([x.ref, x.hbl, x.mbl, x.b.customerReference, x.customer, x.line, ...x.boxNos, ...x.cros, ...x.dos, ...(x.dbId ? extras?.blTexts.get(x.dbId) ?? [] : [])], find))
+      && nvSearchHit([x.ref, x.hbl, x.mbl, x.b.customerReference, x.customer, x.line, ...(like ? [x.consignee, x.shipper, x.vessel, x.pol, x.pod] : []), ...x.boxNos, ...x.cros, ...x.dos, ...(x.dbId ? extras?.blTexts.get(x.dbId) ?? [] : [])], find))
     const by: Record<Sort, (a: NvItem, b: NvItem) => number> = {
       newest: (a, b) => addedMinute(b.created) - addedMinute(a.created) || refCmp(b.ref, a.ref),
       oldest: (a, b) => addedMinute(a.created) - addedMinute(b.created) || refCmp(a.ref, b.ref),
@@ -245,12 +288,13 @@ export function NvoccPage() {
       etd: (a, b) => (a.etd?.slice(0, 10) ?? '9999').localeCompare(b.etd?.slice(0, 10) ?? '9999') || refCmp(b.ref, a.ref),
     }
     return out.sort(by[sort])
-  }, [viewRows, facts, filters, find, sort, extras])
+  }, [viewRows, facts, filters, find, sort, extras, like])
   const counts = useMemo(() => ({
     all: items.length,
     open: items.filter((x) => nvInScope(listRow(x), 'open', now)).length,
     arriving: items.filter((x) => nvArriving(listRow(x), today)).length,
     hold: items.filter((x) => x.status === 'Hold').length,
+    toclose: items.filter((x) => x.status === 'Empty returned' && !x.b.cancelled).length,
   }), [items, now, today])
 
   // filter choices from the bookings in this view, each counted with the other filters already chosen
@@ -270,9 +314,16 @@ export function NvoccPage() {
   const clearAll = () => { setFilters(emptyNvListFilters()); setScope('all'); setFind('') }
   const openCount = (to: 'open' | 'arriving' | 'hold') => { if (to === 'arriving') { setView('arriving'); return } setView('all'); setScope(to) }
   const clearWater = () => setParams((p) => { const n = new URLSearchParams(p); n.delete('show'); return n }, { replace: true })
+  /** A count of the band over the list: the page then holds exactly those bookings, whatever filter stood before. */
+  const openStop = (k: NvStop) => {
+    if (k === 'bl') { clearWater(); setView('bl'); return }
+    setView('all'); setFilters(emptyNvListFilters()); setFind(''); setScope(k === 'open' || k === 'hold' ? k : 'all')
+    setParams((p) => { const n = new URLSearchParams(p); if (k === 'open' || k === 'hold') n.delete('show'); else n.set('show', k); return n }, { replace: true })
+  }
+  const stopNow: NvStop | null = view === 'bl' ? 'bl' : toclose ? 'toclose' : show === 'arriving15' || show === 'sailing15' || show === 'freedays' ? show : view === 'all' && !show && (scope === 'open' || scope === 'hold') ? scope : null
 
   const profitOf = (x: NvItem) => profitView(x.dbId ? profit.get(x.dbId) : undefined, usd?.rate ?? null)
-  const anyLines = seesProfit && list.some((x) => profitOf(x).kind === 'lines')
+  const anyLines = seesProfit && !oneProfit && list.some((x) => profitOf(x).kind === 'lines')
   const columns: Column<NvItem>[] = [
     { key: 'booking', header: 'Booking no. and customer', render: (x) => <>
       <span className="mono block font-medium">{x.ref}{x.isTest && <span className="ml-2 font-sans text-fs-caption font-normal text-text-muted">test</span>}</span>
@@ -292,8 +343,39 @@ export function NvoccPage() {
     { key: 'depot', header: 'Depot', optional: true, hiddenByDefault: true, render: (x) => <span className="block">{x.depots.join(', ') || '—'}</span> },
     { key: 'status', header: 'Status', optional: true, render: (x) => <KlNvChip status={x.status} /> },
     { key: 'next', header: 'Next step', optional: true, render: (x) => <span className="block">{x.next}</span> },
-    ...(seesProfit ? [{ key: 'profit', header: 'Profit (Admin only)', optional: true, align: 'n' as const, render: (x: NvItem) => <ProfitCell p={profitOf(x)} noSlot={!slotted.missing && !!x.dbId && !slotted.has.has(x.dbId)} /> }] : []),
+    ...(seesProfit ? [{ key: 'profit', header: 'Profit (Admin only)', optional: true, align: 'n' as const, render: (x: NvItem) => oneProfit ? <FinanceProfit p={x.dbId ? finProfit?.get(x.dbId) : undefined} /> : <ProfitCell p={profitOf(x)} noSlot={!slotted.missing && !!x.dbId && !slotted.has.has(x.dbId)} /> }] : []),
   ]
+
+  // F185: a row is two short lines at most, and what is late is said once, as a mark beside the next step
+  const isLate = (x: NvItem) => !nvIsDone(x.status) && !x.b.cancelled && x.status !== 'Hold' && ((['Booked', 'CRO issued', 'Empty out', 'Gated in', 'BL approved'].includes(x.status) && !!x.etd && x.etd.slice(0, 10) < today)
+    || (['Sailed', 'BL released'].includes(x.status) && !!x.eta && x.eta.slice(0, 10) < today))
+  if (like) {
+    const put = (key: string, c: Partial<Column<NvItem>>) => { const i = columns.findIndex((x) => x.key === key); if (i >= 0) columns[i] = { ...columns[i], ...c } }
+    put('booking', { render: (x) => <><span className="mono block whitespace-nowrap font-semibold">{x.ref}{x.isTest && <span className="ml-2 font-sans text-[12px] font-normal text-text-muted">test</span>}</span><span className="ops-cap block max-w-[13rem] truncate" title={x.customer}>{x.customer || 'No customer'}</span></> })
+    put('hbl', { render: (x) => { const all = x.hbl.split(/,\s*/).filter(Boolean); return <span className="block whitespace-nowrap" title={x.hbl || undefined}>{all[0] ?? '—'}{all.length > 1 && <span className="ops-cap block font-sans">and {all.length - 1} more</span>}</span> } })
+    put('route', { render: (x) => <><span className="block max-w-[12rem] truncate" title={`${x.pol || 'Not set'} to ${x.pod || 'Not set'}${x.fpod && x.fpod !== x.pod ? `, final ${x.fpod}` : ''}`}>{x.pol || 'Not set'} → {x.pod || 'Not set'}</span><span className="ops-cap block">{x.typeLabel}</span></> })
+    put('vessel', { render: (x) => <><span className="block max-w-[12rem] truncate" title={x.vessel || undefined}>{x.vessel || '—'}</span><span className="ops-cap block max-w-[12rem] truncate">{x.line}</span></> })
+    put('containers', { render: (x) => <span className="block" title={x.boxNos.join(', ') || undefined}><span className="mono block whitespace-nowrap">{x.boxText || '—'}</span><span className="ops-cap block whitespace-nowrap">{x.boxSub}</span></span> })
+    put('next', { render: (x) => <span className="flex min-w-[8rem] max-w-[13rem] items-center gap-2"><span className="line-clamp-2 min-w-0">{x.next}</span>{isLate(x) && <span className="shrink-0"><Chip kind="customs">Late</Chip></span>}</span> })
+  }
+  const phoneCard = (x: NvItem) => (
+    <button type="button" className="block w-full text-left" onClick={() => navigate(`/nvocc/${x.id}`)} aria-label={`Open ${x.ref}`}>
+      <span className="flex items-center gap-2"><span className="mono text-[14px] font-semibold text-text">{x.ref}</span><span className="ml-auto shrink-0"><KlNvChip status={x.status} /></span></span>
+      <span className="mt-0.5 block truncate text-[14px] font-medium text-text">{x.customer || 'No customer'}</span>
+      <span className="mt-1 flex items-center gap-1.5 text-[13px] text-text-muted"><span className="min-w-0 truncate">{x.pol || 'No POL'}</span><ArrowRight size={13} className="shrink-0" aria-hidden="true" /><span className="min-w-0 truncate">{x.pod || 'No POD'}</span><span className="ml-auto shrink-0 whitespace-nowrap">{x.boxText}</span></span>
+      <span className="mt-0.5 block text-[13px] tabular-nums text-text-muted">ETD {fmtDay(x.etd) || '—'} · ETA {fmtDay(x.eta) || '—'}</span>
+      {x.next && !nvIsDone(x.status) && <span className="mt-1 flex items-center gap-2 border-t border-border pt-1.5 text-[13px] text-text"><span className="min-w-0 truncate">Next: {x.next}</span>{isLate(x) && <span className="ml-auto shrink-0"><Chip kind="customs">Late</Chip></span>}</span>}
+    </button>
+  )
+  const company = useAuthStore((s) => s.companies.find((c) => c.id === s.activeCompanyId))?.name ?? 'Kinetic'
+  const exportList = async () => {
+    const name = show ? KL_SHOW[show].title : toclose ? 'To be closed' : view === 'arriving' ? 'Arriving this week' : NV_SCOPE_LABEL[scope]
+    const money = seesProfit ? { unit: usd || oneProfit ? 'INR' : 'USD', slot: (x: NvItem) => (slotted.missing ? '' : x.dbId && slotted.has.has(x.dbId) ? 'Entered' : 'Not entered'),
+      // one currency in the column: rupees at the saved rate, or dollars alone. A profit that leaves the slot out is not written as if it were whole
+      profit: (x: NvItem) => { if (oneProfit) return (x.dbId ? finProfit?.get(x.dbId)?.profit : null) ?? null; const p = profitOf(x); if (!slotted.missing && !(x.dbId && slotted.has.has(x.dbId))) return null; return p.kind === 'inr' ? p.inr : p.kind === 'lines' && p.lines.length === 1 && p.lines[0][0] === 'USD' && !usd ? p.lines[0][1] : null } } : undefined
+    const why = await downloadXlsx({ ...sheetBrand(company), ...nvBookingsSheet(list, { list: name, search: find.trim(), filters: chips.filter((c) => c.key !== 'scope').map((c) => c.label), status: (x) => nvStatusLabel(x.status), today, money }) }, `NVOCC bookings ${today}`)
+    if (why) window.alert(why)
+  }
 
   const csv = useMemo(() => list.map((x) => {
     const r: Record<string, string> = {
@@ -301,10 +383,10 @@ export function NvoccPage() {
       ETD: x.etd ? fmtDate(x.etd) : '', ETA: x.eta ? fmtDate(x.eta) : '', 'Cut-off': x.cutoff ? fmtDate(x.cutoff) : '', Containers: x.boxText,
       'Container nos.': x.boxNos.join(', '), 'HBL no.': x.hbl, 'CRO no.': x.cros.join(', '), Status: nvStatusLabel(x.status), 'Next step': x.next,
     }
-    if (seesProfit) { r.Profit = profitText(profitOf(x)); if (!slotted.missing) r['Slot cost'] = x.dbId && slotted.has.has(x.dbId) ? 'Saved' : 'Not set' }
+    if (seesProfit) { const f = x.dbId ? finProfit?.get(x.dbId) : undefined; r.Profit = !oneProfit ? profitText(profitOf(x)) : !f ? '' : f.profit === null ? 'Not complete' : amt('INR', f.profit); if (!slotted.missing) r['Slot cost'] = x.dbId && slotted.has.has(x.dbId) ? 'Saved' : 'Not set' }
     return r
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [list, seesProfit, profit, usd, slotted])
+  }), [list, seesProfit, profit, usd, slotted, oneProfit, finProfit])
 
   const weekEnd = addDays(today, 7)
   return (
@@ -313,16 +395,19 @@ export function NvoccPage() {
       actions={<>
         {view !== 'dsr' && view !== 'bl' && <button type="button" className="ops-btn" onClick={() => setShowFilters((v) => !v)} aria-expanded={showFilters}>Filters{nFilters ? ` (${nFilters})` : ''}</button>}
         {view !== 'dsr' && view !== 'bl' && <button type="button" className="ops-btn" onClick={() => void saveView()} title="Opens the list with this tab, filters and sort next time">Save this view</button>}
-        {view !== 'dsr' && view !== 'bl' && <CsvButton filename="nvocc-bookings" rows={csv} label="Export" />}
+        {view !== 'dsr' && view !== 'bl' && (like
+          ? canDownload && <button type="button" className="ops-btn" disabled={!list.length} onClick={() => void exportList()} data-testid="bookings-excel"><FileSpreadsheet size={14} aria-hidden="true" />Excel</button>
+          : <CsvButton filename="nvocc-bookings" rows={csv} label="Export" />)}
         <button type="button" className="ops-btn ops-btn-primary" onClick={() => { setDraft(null); setFromEnquiry(null); setWizardOpen(true) }}>New NVOCC booking</button>
       </>}>
       {/* Siddharth, 21 Dec (match RKS): the counts sit in the hero as figures, like the RKS Bookings page; each opens its list */}
-      <InHero><HeroFigures testId="kl-nvocc-figures" items={[
+      {like ? <KlBookingsJourney active={stopNow} onOpen={openStop} blRed={blp.count?.red} n={{ open: loading ? undefined : counts.open, arriving15: klCounts?.arriving15, hold: loading ? undefined : counts.hold, sailing15: klCounts?.sailing15, bl: blp.error ? null : blp.count?.n, freedays: klCounts?.freedays, toclose: loading ? undefined : counts.toclose }} />
+      : <InHero><HeroFigures testId="kl-nvocc-figures" items={[
         { label: 'Open bookings', value: loading ? undefined : counts.open, onClick: () => openCount('open') },
         { label: 'Arriving this week', value: loading ? undefined : counts.arriving, note: 'POD ETA in the next 7 days', onClick: () => openCount('arriving') },
         { label: 'On hold', value: loading ? undefined : counts.hold, tone: counts.hold ? 'warn' : undefined, onClick: () => openCount('hold') },
         { label: 'BL pending', value: blp.error ? '—' : blp.count?.n, note: blp.count?.red ? `${blp.count.red} red` : undefined, tone: blp.count?.red ? 'danger' : undefined, onClick: () => setView('bl') },
-      ]} /></InHero>
+      ]} /></InHero>}
       <Tabs tabs={VIEWS.map((v) => ({ id: v.id, label: v.label, n: v.id === 'bl' ? blp.count?.n : v.id === 'dsr' || loading ? undefined : v.id === 'all' ? counts.all : counts.arriving }))} value={view} onChange={setView} />
       {savedNote && <p className="ops-note">{savedNote}</p>}
       {st.missing && <p className="ops-note">Box-based status is not switched on yet. The status column shows the old milestone status until it is.</p>}
@@ -331,6 +416,14 @@ export function NvoccPage() {
         <p className="ops-note flex flex-wrap items-center gap-2">
           Showing from Home: <span className="font-semibold">{NV_HOME_VIEWS.water}</span>
           <button type="button" className="ops-link ml-auto" onClick={clearWater}>Show all bookings</button>
+        </p>
+      )}
+
+      {(show || toclose) && view !== 'dsr' && view !== 'bl' && (
+        <p className="ops-note flex flex-wrap items-center gap-x-2 gap-y-1" data-testid="booking-focus">
+          <b className="font-semibold">{show ? KL_SHOW[show].title : 'To be closed'}{!loading && (toclose || showIds) ? ` (${list.length})` : ''}</b>
+          <span className="min-w-0 flex-1 basis-60">{show ? showIds === null ? 'This list is not available for you, or could not be read just now.' : KL_SHOW[show].rule : 'Every container is back and the booking is not closed yet.'}</span>
+          <button type="button" className="ops-link ml-auto min-h-6" onClick={clearWater}>Show all bookings</button>
         </p>
       )}
 
@@ -348,21 +441,24 @@ export function NvoccPage() {
             ))}
           </div>
         )}
-        <Card>
+        <Card className={like ? 'rks-bookings' : ''}>
           <DataTable<NvItem>
             screen={SCREEN}
             columnsChooser
-            loading={loading}
+            phoneCards={like || undefined}
+            phoneCard={like ? phoneCard : undefined}
+            loading={loading || (!!show && showIds === undefined)}
             rows={list}
             rowKey={(x) => x.id}
             onRowClick={(x) => navigate(`/nvocc/${x.id}`)}
+            rowHref={(x) => `/nvocc/${x.id}`} rowLabel={(x) => `Open ${x.ref}`}
             columns={columns}
             empty={{ art: 'ship', title: items.length ? 'No bookings in this view' : 'No NVOCC bookings yet', hint: nFilters || find.trim() ? 'Clear the filters or the search to see more.' : undefined }}
             pageSize={50}
             toolbar={<>
               <label className="relative min-w-[200px]">
                 <Search size={13} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-text-muted" />
-                <input value={find} onChange={(e) => setFind(e.target.value)} placeholder="Booking, HBL, CRO, DO or container" aria-label="Search NVOCC bookings" className="ops-input w-full pl-7" />
+                <input value={find} onChange={(e) => setFind(e.target.value)} placeholder={like ? 'Booking, BL, customer, consignee, vessel, container' : 'Booking, HBL, CRO, DO or container'} aria-label="Search NVOCC bookings" className="ops-input w-full pl-7" />
               </label>
               {view === 'all' && <label className="ops-cap flex items-center gap-2">Show
                 <select className="ops-input" value={scope} onChange={(e) => setScope(e.target.value as NvScope)}>
@@ -389,7 +485,7 @@ export function NvoccPage() {
           />
         </Card>
         {seesProfit && !loading && (
-          <p className="ops-cap">{usd
+          <p className="ops-cap">{oneProfit ? `Profit (Admin only), without GST, the same figure as Finance. ${NV_PROFIT_RULE} "Not complete": a cost is not entered yet.` : usd
             ? `Profit (Admin only) in ₹ at the saved USD rate ₹${usd.rate.toLocaleString('en-IN')} of ${fmtDate(usd.date)}${anyLines ? '; other currencies on their own line' : ''}.`
             : 'Profit (Admin only): no saved USD rate, so each currency is on its own line.'}</p>
         )}

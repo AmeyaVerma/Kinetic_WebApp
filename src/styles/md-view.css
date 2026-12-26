@@ -8,3 +8,20 @@
 .md-slide[data-more='both'] { -webkit-mask-image: linear-gradient(to right, transparent, #000 44px, #000 calc(100% - 44px), transparent); mask-image: linear-gradient(to right, transparent, #000 44px, #000 calc(100% - 44px), transparent); }
 /* the last item keeps clear of the screen's edge */
 @media (max-width: 1279px) { .rks-mainnav.md-slide::after { content: ''; flex: 0 0 14px; align-self: stretch; } }
+
+/* E5: Kinetic's menu keeps its place beside the search box (switch menu_fit). On a laptop the box is its magnifier until it is used; what still does not fit fades out at the
+   side, slides, and has an arrow that says there is more. */
+@media (min-width: 1280px) and (max-width: 1679px) {
+  html[data-tenant='kinetic'][data-tenant] .rks-topnav.menu-fit .rks-search { min-width: 2.75rem !important; max-width: 2.75rem !important; transition: max-width 160ms ease; }
+  html[data-tenant='kinetic'][data-tenant] .rks-topnav.menu-fit .rks-search:is(:focus-within, :has(input:not(:placeholder-shown))) { min-width: 15rem !important; max-width: 15rem !important; }
+  html[data-tenant='kinetic'][data-tenant] .rks-topnav.menu-fit .rks-search:not(:focus-within):has(input:placeholder-shown) input { cursor: pointer; width: 2.75rem; padding-left: 0; padding-right: 0; }
+  html[data-tenant='kinetic'][data-tenant] .rks-topnav.menu-fit .rks-search:not(:focus-within):has(input:placeholder-shown) div { min-width: 0; max-width: 2.75rem !important; }
+  html[data-tenant='kinetic'][data-tenant] .rks-topnav.menu-fit .rks-search:not(:focus-within) input::placeholder { color: transparent !important; }
+}
+.rks-nav-more > button { display: none; }
+.rks-mainnav[data-more='right'] + .rks-nav-more > button, .rks-mainnav[data-more='both'] + .rks-nav-more > button { display: inline-flex; }
+/* E6: the big search box of the Everything page stands on the dark band, so its magnifier keeps the colour it has on white */
+html[data-tenant] .ev-search > div > svg { z-index: 1; color: #475569 !important; }
+html.dark[data-tenant] .ev-search > div > svg { color: rgba(255, 255, 255, 0.75) !important; }
+.ev-search input { min-height: 46px; }
+.rks-topnav.menu-fit .rks-mainnav[data-more='right'], .rks-topnav.menu-fit .rks-mainnav[data-more='both'] { --fade: 72px; }

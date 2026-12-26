@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { PageHeader } from '../../components/ui/PageHeader'
 import { Card, CardHeader } from '../../components/ui/Card'
@@ -9,7 +9,7 @@ import { AdminOnlyTag, useIsAdminView } from '../../components/ui/AdminOnlyTag'
 import { useAccess } from '../../lib/access'
 import { useKlMoney } from '../../lib/klMoney'
 import { fmtDate, fmtDateTime } from '../../lib/dates'
-import { DEFAULT_TARIFFS, dndAmount, equipmentClass, boxClock, displayContainerNo, normaliseContainerNo, FLEET_STATUS_LABEL } from '../../lib/klDomain'
+import { displayContainerNo, normaliseContainerNo, FLEET_STATUS_LABEL } from '../../lib/klDomain'
 import { loadEvents, loadFleet, type KlBox, type KlEvent, GROUP_CHIP } from './klFleet'
 import { eventLabel } from './klMoveLabels'
 import { NotSwitchedOn, isMissing } from './KlState'
@@ -19,7 +19,6 @@ import { ageYears, builtText, GRADE_COLOR, GRADE_LABEL } from './klFleetHealth'
 import { GateEirCard } from './GateEirCard'
 
 /** K09 Container detail: the box, its full event history and how long it has been out. Money only for Admin. */
-const OUT_STATES = new Set(['empty_out', 'full_in', 'on_vessel', 'in_transshipment', 'discharged', 'full_out'])
 
 export function BoxPage() {
   const { containerNo = '' } = useParams()
@@ -48,22 +47,8 @@ export function BoxPage() {
     return () => { alive = false }
   }, [no, tick])
 
-  // Detention preview: from the last empty pick-up while the box is still out (the DB clock in 1005 is the source of truth).
-  const clock = useMemo(() => {
-    if (!box || !ev || !box.fleetStatus || !OUT_STATES.has(box.fleetStatus)) return null
-    const start = ev.events.find((e) => !e.cancelledAt && e.event === 'gate_out_depot')
-    if (!start) return null
-    const s = start.eventAt.slice(0, 10)
-    const today = new Date().toISOString().slice(0, 10)
-    const t = DEFAULT_TARIFFS[equipmentClass(box.type)]
-    const free = box.freeDays || t.freeDays
-    const c = boxClock(s, today, free)
-    const size: '20' | '40' = String(box.size ?? '').startsWith('2') ? '20' : '40'
-    return { ...c, start: s, currency: t.currency, amount: dndAmount(t, size, s, s, today, free) }
-  }, [box, ev])
-
-  // P4: the real clock from 1005 for the box's current booking (CRO, booking, waiver and customer free days). Falls back to the preview.
-  const [dbClock, setDbClock] = useState<{ start: string; end: string | null; daysUsed: number; freeDays: number; chargeableDays: number; amount: number | null; currency: string } | null>(null)
+  // P4: the real clock from 1005 for the box's current booking (CRO, booking, waiver and customer free days). No clock, no figure: nothing is worked out from a default.
+  const [dbClock, setDbClock] = useState<{ start: string; end: string | null; daysUsed: number; freeDays: number | null; chargeableDays: number; amount: number | null; currency: string } | null>(null)
   useEffect(() => {
     let alive = true
     setDbClock(null)
@@ -72,7 +57,7 @@ export function BoxPage() {
     void (async () => {
       const { data, error } = await supabase.rpc('kl_box_clock', { p_booking: bookingId })
       if (!alive || error || isMissing(error)) return
-      const r = ((data ?? []) as { container_id: string; clock_start: string | null; clock_end: string | null; days_used: number; free_days: number; chargeable_days: number }[]).find((x) => x.container_id === boxId)
+      const r = ((data ?? []) as { container_id: string; clock_start: string | null; clock_end: string | null; days_used: number; free_days: number | null; chargeable_days: number }[]).find((x) => x.container_id === boxId)
       if (!r?.clock_start) return
       let amount: number | null = null
       if (money.seesAmounts) {
@@ -115,7 +100,6 @@ export function BoxPage() {
             <dt className="text-text-muted">Built</dt><dd className="text-text">{builtText(box) ?? '—'}{ageYears(box) !== null ? ` · ${ageYears(box)} years old` : ''}</dd>
             {box.conditionNote && (<><dt className="text-text-muted">Condition</dt><dd><Chip variant="customs">{box.conditionNote}</Chip></dd></>)}
             <dt className="text-text-muted">CSC due</dt><dd className="text-text">{box.cscExpiry ? fmtDate(box.cscExpiry) : '—'}</dd>
-            <dt className="text-text-muted">Free days</dt><dd className="text-text">{box.freeDays || '—'}</dd>
           </dl>
         </Card>
         <Card className="lg:col-span-2">
@@ -140,22 +124,10 @@ export function BoxPage() {
           <CardHeader title="Detention so far" action={<Link to="/dnd" className="text-fs-body text-accent hover:underline">Free days &amp; D&amp;D</Link>} />
           <div className="grid grid-cols-2 gap-3 px-5 pb-5 text-fs-body sm:grid-cols-4">
             <div><div className="text-fs-caption text-text-muted">Clock started</div><div className="text-text">{fmtDate(dbClock.start)}{dbClock.end ? ` to ${fmtDate(dbClock.end)}` : ''}</div></div>
-            <div><div className="text-fs-caption text-text-muted">Days used / free</div><div className="text-text">{dbClock.daysUsed} / {dbClock.freeDays}</div></div>
+            <div><div className="text-fs-caption text-text-muted">Days used / free</div><div className="text-text">{dbClock.daysUsed} / {dbClock.freeDays ?? 'not set'}</div></div>
             <div><div className="text-fs-caption text-text-muted">Chargeable days</div><div className={dbClock.chargeableDays ? 'font-medium text-chip-hold-fg' : 'text-text'}>{dbClock.chargeableDays}</div></div>
             {money.seesAmounts && dbClock.amount !== null && <div><div className="text-fs-caption text-text-muted">Accrued</div><div className="text-text">{dbClock.currency} {dbClock.amount.toLocaleString('en-IN')}</div></div>}
           </div>
-        </Card>
-      )}
-      {!dbClock && clock && (
-        <Card>
-          <CardHeader title="Detention so far" />
-          <div className="grid grid-cols-2 gap-3 px-5 pb-5 text-fs-body sm:grid-cols-4">
-            <div><div className="text-fs-caption text-text-muted">Out since</div><div className="text-text">{fmtDate(clock.start)}</div></div>
-            <div><div className="text-fs-caption text-text-muted">Days used / free</div><div className="text-text">{clock.daysUsed} / {clock.freeDays}</div></div>
-            <div><div className="text-fs-caption text-text-muted">Chargeable days</div><div className={clock.chargeableDays ? 'font-medium text-chip-hold-fg' : 'text-text'}>{clock.chargeableDays}</div></div>
-            {money.seesAmounts && <div><div className="text-fs-caption text-text-muted">Preview at default tariff</div><div className="text-text">{clock.currency} {clock.amount.toLocaleString('en-IN')}</div></div>}
-          </div>
-          <p className="px-5 pb-4 text-fs-caption text-text-muted">A preview from the default tariff. The D&amp;D page works out the bill from the customer's own free days.</p>
         </Card>
       )}
       {money.seesProfit && (

@@ -12,6 +12,7 @@ export function WeightCell({
   onChange,
   disabled,
   bare,
+  label,
 }: {
   value: string
   onChange: (v: string) => void
@@ -19,6 +20,8 @@ export function WeightCell({
   /** Use transparent/borderless styling for nesting inside an outer pill
       (Product info) instead of the boxed table-cell look (Container info). */
   bare?: boolean
+  /** what it is, for a screen reader: a cell in a table has no label of its own */
+  label?: string
 }) {
   const [draft, setDraft] = useState(value)
   useEffect(() => setDraft(value), [value])
@@ -39,6 +42,7 @@ export function WeightCell({
       <input
         type="text"
         inputMode="decimal"
+        aria-label={label}
         value={draft}
         disabled={disabled}
         onChange={(e) => setDraft(e.target.value)}

@@ -9,7 +9,7 @@ import { fmtDateTime } from '../../lib/dates'
 import { VIEW_AS_PARAM } from '../../lib/portalView'
 
 /**
- * Customer portal logins on the RKS party page, for Admins (docs/RKS_PORTAL_RULES.md rules 1 to 7 and 24 to 26; SQL 1620 and 3473, edge function
+ * Customer portal logins on the RKS party page, for Admins (docs/RKS_PORTAL_RULES.md rules 1 to 7 and 24 to 26; SQL 1620 and 3803, edge function
  * portal-login-create). Nothing is mailed: the temporary password is shown once, here, for staff to pass on. The database decides everything.
  */
 interface LoginRow { id: string; name: string | null; email: string | null; portal_role: string; created_at: string; last_sign_in_at: string | null; is_test: boolean }

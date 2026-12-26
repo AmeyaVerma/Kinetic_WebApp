@@ -7,6 +7,8 @@ import { buildInvoicePdf } from '../invoicing/InvoicePdfButton'
 import { askForSale } from '../finance/SaleDuePrompt'
 import { DateInput } from '../ui/DateInput'
 import { Chip, bkDate, todayIst } from './ui'
+import { NV_COST_TYPES, NV_COST_WORD, type NvCostType } from '../../lib/nvCostType'
+import { useFeature } from '../../lib/features'
 
 /**
  * Lifecycle > Billing (Siddharth, 23 Dec; SQL 2960): every sales invoice made in Invoicing stands here by itself, the freight one on its step, each local one as
@@ -119,21 +121,22 @@ export function OtherInvoice({ scope, data, onChanged }: { scope: InvScope; data
   const [who, setWho] = useState('')
   const [which, setWhich] = useState('') // sales: "1", "2"… or "other"
   const [title, setTitle] = useState('')
-  const [buy, setBuy] = useState<'local' | 'freight' | 'other'>('local') // NVOCC has no line invoice steps, so the line's own invoices come in here
+  const [buy, setBuy] = useState<'local' | 'freight' | NvCostType>('local') // NVOCC has no line invoice steps, so the line's own invoices come in here
   const [no, setNo] = useState('')
   const [on, setOn] = useState('')
   const [file, setFile] = useState<File | null>(null)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const pick = useRef<HTMLInputElement>(null)
+  const types = useFeature('purchase_once') && !!scope.bookingId // SQL 3660: what the invoice is for, whoever sent it
   if (!data.may) return null
   const used = new Set(data.rows.filter((r) => r.side === 'sales' && r.kind === 'local').map((r) => r.no))
   const locals = Array.from({ length: Math.max(data.next_local, 1) + 2 }, (_, i) => i + 1)
   const local = side === 'sales' && which !== 'other'
-  const start = () => { setOpen(true); setSide('sales'); setParty('customer'); setWho(''); setWhich(String(locals.find((n) => !used.has(n)) ?? data.next_local)); setTitle(''); setBuy('local'); setNo(''); setOn(''); setFile(null); setErr('') }
-  const lineBuy = !!scope.bookingId && side === 'purchase' && party === 'line' && buy !== 'other'
+  const start = () => { setOpen(true); setSide('sales'); setParty('customer'); setWho(''); setWhich(String(locals.find((n) => !used.has(n)) ?? data.next_local)); setTitle(''); setBuy(types ? 'other' : 'local'); setNo(''); setOn(''); setFile(null); setErr('') }
+  const lineBuy = !!scope.bookingId && side === 'purchase' && (types || party === 'line') && buy !== 'other'
   const target = party === 'other' ? who.trim() || '…' : party === 'line' ? data.line || 'the line' : side === 'purchase' ? data.customer || 'the customer' : 'customer'
-  const label = `${local ? `Local invoice ${which}` : title.trim() || (lineBuy ? `Line ${buy} invoice` : 'Other invoice')} ${side === 'sales' ? 'sent to' : 'received from'} ${target}`
+  const label = `${local ? `Local invoice ${which}` : title.trim() || (lineBuy ? (types ? `${NV_COST_WORD[buy as NvCostType]} invoice` : `Line ${buy} invoice`) : 'Other invoice')} ${side === 'sales' ? 'sent to' : 'received from'} ${target}`
   const save = async () => {
     setErr('')
     if (party === 'other' && !who.trim()) { setErr('Type the name.'); return }
@@ -148,12 +151,12 @@ export function OtherInvoice({ scope, data, onChanged }: { scope: InvScope; data
       const up = await supabase.storage.from('ff-doc-files').upload(path, file, { contentType: file.type, upsert: false })
       if (up.error) { setBusy(false); setErr(up.error.message); return }
     }
-    const { error } = await supabase.rpc('ff_invoice_step_add', { p: { ...(scope.bookingId ? { booking: scope.bookingId } : { ff: scope.ffId }), buy_kind: lineBuy ? buy : null, side, kind: local ? 'local' : 'other', no: local ? which : null, party, party_name: party === 'other' ? who : null, title: local ? null : title, on: on || null, path, file_name: file?.name ?? null, size: file?.size ?? null, type: file?.type ?? null, vendor_no: side === 'purchase' ? no : null } })
+    const { error } = await supabase.rpc('ff_invoice_step_add', { p: { ...(scope.bookingId ? { booking: scope.bookingId } : { ff: scope.ffId }), buy_kind: lineBuy || (types && side === 'purchase') ? buy : null, side, kind: local ? 'local' : 'other', no: local ? which : null, party, party_name: party === 'other' ? who : null, title: local ? null : title, on: on || null, path, file_name: file?.name ?? null, size: file?.size ?? null, type: file?.type ?? null, vendor_no: side === 'purchase' ? no : null } })
     setBusy(false)
     if (error) { setErr(error.message); return }
     setOpen(false)
     window.dispatchEvent(new Event('purchase-docs-changed'))
-    if (lineBuy) askForSale({ ...scope, kind: buy as 'local' | 'freight', files: 1 })
+    if (lineBuy && buy !== 'slot') askForSale({ ...scope, kind: types ? 'local' : buy as 'local' | 'freight', files: 1, vendor: types })
     onChanged(side === 'purchase' ? `${label}: added. It is in the booking's purchase list too, to link with its sales invoice.` : `${label}: added${on ? ' and marked sent' : ', not marked sent yet'}.`)
   }
   const seg = <T extends string>(value: T, set: (v: T) => void, list: [T, string, boolean?][], name: string) => (
@@ -171,7 +174,8 @@ export function OtherInvoice({ scope, data, onChanged }: { scope: InvScope; data
             {side === 'sales' && <label className="bk-label">Which invoice<select className="bk-input mt-1" value={which} onChange={(e) => setWhich(e.target.value)} data-testid="inv-other-which">
               {locals.map((n) => <option key={n} value={n} disabled={used.has(n)}>{`Local ${n}${used.has(n) ? ' (already here)' : ''}`}</option>)}<option value="other">Other</option></select></label>}
             {party === 'other' && <label className="bk-label">Name<input className="bk-input mt-1" value={who} onChange={(e) => setWho(e.target.value)} placeholder="e.g. transporter or CHA" /></label>}
-            {!!scope.bookingId && side === 'purchase' && party === 'line' && <label className="bk-label">Which invoice<select className="bk-input mt-1" value={buy} onChange={(e) => setBuy(e.target.value as 'local' | 'freight' | 'other')} data-testid="inv-other-buy"><option value="local">Line local invoice</option><option value="freight" disabled={!!data.line_freight}>Line freight invoice{data.line_freight ? ' (already in)' : ''}</option><option value="other">Other</option></select></label>}
+            {types && side === 'purchase' && <label className="bk-label">What it is for<select className="bk-input mt-1" value={buy} onChange={(e) => setBuy(e.target.value as NvCostType)} data-testid="inv-other-buy">{NV_COST_TYPES.map((k) => <option key={k} value={k}>{NV_COST_WORD[k]}</option>)}</select></label>}
+            {!types && !!scope.bookingId && side === 'purchase' && party === 'line' && <label className="bk-label">Which invoice<select className="bk-input mt-1" value={buy} onChange={(e) => setBuy(e.target.value as 'local' | 'freight' | 'other')} data-testid="inv-other-buy"><option value="local">Line local invoice</option><option value="freight" disabled={!!data.line_freight}>Line freight invoice{data.line_freight ? ' (already in)' : ''}</option><option value="other">Other</option></select></label>}
             {!local && !lineBuy && <label className="bk-label">What it is for (optional)<input className="bk-input mt-1" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Storage invoice" /></label>}
             {side === 'purchase' && <label className="bk-label">Their invoice no. (optional)<input className="bk-input mt-1" value={no} onChange={(e) => setNo(e.target.value)} /></label>}
             <label className="bk-label">{side === 'sales' ? 'Date sent (leave empty if not sent yet)' : 'Date received'}<DateInput aria-label="Date" className="mt-1" value={on} onChange={setOn} /></label>

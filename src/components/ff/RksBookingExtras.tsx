@@ -452,7 +452,7 @@ export function PreviousUse({ shipment }: { shipment: FfShipment }) {
   useEffect(() => {
     if (!shipment.dbId || !shipment.reusedAt) { setRows([]); setMails([]); setDocs(null); return }
     let live = true
-    void Promise.resolve(supabase.from('ff_reuse_history').select('id, reason, approved_by_name, requested_by_name, approved_at, applied_directly, old_values').eq('ff_shipment_id', shipment.dbId).order('approved_at', { ascending: false }))
+    void Promise.resolve(supabase.rpc('rks_previous_uses', { p_ff: shipment.dbId }))
       .then(({ data }) => { if (live) setRows((data as ReuseRow[]) ?? []) })
     void Promise.resolve(supabase.from('ff_mails').select('id, subject, sent_at').eq('ff_shipment_id', shipment.dbId).lt('sent_at', shipment.reusedAt).order('sent_at', { ascending: false }))
       .then(({ data }) => { if (live) setMails((data as typeof mails) ?? []) })

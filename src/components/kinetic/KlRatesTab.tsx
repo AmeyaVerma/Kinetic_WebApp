@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Trash2 } from 'lucide-react'
 import type { Booking } from '../../lib/types'
+import { askWhy, hidingOn, RemovedFold } from '../../lib/removed'
 import { useDataStore } from '../../store/useDataStore'
 import { useKlMoney } from '../../lib/klMoney'
 import { loadCostLines, type KlCostLine } from '../../pages/kinetic/klBookings'
@@ -40,7 +41,7 @@ export function KlRatesTab({ booking, onPrefill }: { booking: Booking; onPrefill
   const [amt, setAmt] = useState(0)
   const [cur, setCur] = useState<'USD' | 'INR'>('USD')
   const [side, setSide] = useState<'sell' | 'buy'>('sell')
-  const [picked, setPicked] = useState<string[]>([])
+  const [picked, setPicked] = useState<string[]>([]), [msg, setMsg] = useState('')
 
   const lines = useMemo(() => (data?.lines ?? []).filter((l) => admin || l.type === 'sell'), [data, admin])
   const totals = useMemo(() => {
@@ -52,6 +53,12 @@ export function KlRatesTab({ booking, onPrefill }: { booking: Booking; onPrefill
   const boxes = useMemo(() => slotBoxCounts(booking).reduce((a, c) => a + c.boxes, 0), [booking])
   const real = useMemo(() => realMargin(lines, usdEq, boxes), [lines, boxes])
 
+  const drop = async (l: { id: string; name: string }) => {
+    const why = hidingOn() ? await askWhy(l.name) : undefined
+    if (why === null) return
+    const bad = await removeCharge(l.id, why)
+    setMsg(bad ?? ''); reload()
+  }
   if (!seesAmounts) return <BkCard><p className="text-[13px] text-text-2">Rates are open to Admins, and to staff an Admin has given the amounts tick. Ask an Admin if you need something from them.</p></BkCard>
   if (!booking.dbId) return <p className="text-[13px] text-text-muted">Save the booking first.</p>
   if (!data) return <p className="text-[13px] text-text-muted">Loading…</p>
@@ -115,13 +122,15 @@ export function KlRatesTab({ booking, onPrefill }: { booking: Booking; onPrefill
                   {admin && <td className="py-2 pr-3 text-text-2">{l.type === 'buy' ? 'Buy' : 'Sell'}</td>}
                   <td className="py-2 pr-3 text-right text-text">{l.amount.toLocaleString('en-IN')}</td>
                   <td className="py-2 pr-3 text-text-2">{l.currency}</td>
-                  {admin && <td className="py-2 text-right">{isSlotLine(l.name) ? <span className="text-[11px] text-text-muted">change in Slot cost</span> : <button type="button" aria-label={`Remove ${l.name}`} className="text-text-muted hover:text-chip-hold-fg" onClick={() => { removeCharge(l.id); window.setTimeout(reload, 800) }}><Trash2 size={14} /></button>}</td>}
+                  {admin && <td className="py-2 text-right">{isSlotLine(l.name) ? <span className="text-[11px] text-text-muted">change in Slot cost</span> : <button type="button" aria-label={`Remove ${l.name}`} className="text-text-muted hover:text-chip-hold-fg" onClick={() => void drop(l)}><Trash2 size={14} /></button>}</td>}
                 </tr>
               ))}
               {!lines.length && <tr><td colSpan={6} className="py-6 text-center text-text-muted">No charges on this booking yet.</td></tr>}
             </tbody>
           </table>
         </div>
+        {msg && <p className="mt-2 text-[13px] text-er" role="alert">{msg}</p>}
+        {admin && <RemovedFold kinds={['charge']} parent={booking.dbId} version={data} onBack={reload} />}
         {onPrefill && lines.some((l) => l.type === 'sell') && (
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <Button size="sm" disabled={!picked.length} onClick={() => {

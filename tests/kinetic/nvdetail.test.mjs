@@ -1,7 +1,7 @@
 // NVOCC booking page rules (17 Dec build, audit rows 010-013). Plain assertions; bundled by nvdetail.run.mjs.
 import {
-  klNextStep, croState, currentCro, croIssueProblem, releaseGate, boxPickerFilter, isoContainerProblem, sizeGroupOf,
-  containerRowsProblem, datesOrderProblem, legsProblem, hblNumber, msdsMissing, freeDaysOf, historyLabel, boxCountOf, boxLine, ddmmyyyy,
+  klNextStep, croState, currentCro, nextCroVersion, croIssueProblem, boxPickerFilter, isoContainerProblem, sizeGroupOf,
+  containerRowsProblem, datesOrderProblem, legsProblem, hblNumber, msdsMissing, historyLabel, boxCountOf, boxLine, ddmmyyyy,
 } from '../../src/components/kinetic/klBookingRules.ts';
 
 let n = 0, failed = 0;
@@ -20,6 +20,11 @@ t('CRO expired -> re-issue', () => { const s = klNextStep({ status: 'CRO issued'
 t('CRO live, boxes short', () => eq(klNextStep({ status: 'CRO issued', direction: 'Export', qty: 2, allocated: 0, cro: { state: 'Live', validUntil: null } }).label, 'Allocate boxes (0 of 2)'));
 t('CRO live, all allocated', () => eq(klNextStep({ status: 'CRO issued', direction: 'Export', qty: 2, allocated: 2, cro: { state: 'Live', validUntil: null } }).label, 'Wait for empty pick-up'));
 t('import booked', () => eq(klNextStep({ status: 'Booked', direction: 'Import' }).label, 'Attach boxes from the manifest'));
+// test of the join, 26 Dec: the list asks for the same thing as the booking page and My work
+t('gated in, no House BL made', () => eq(klNextStep({ status: 'Gated in', direction: 'Export', hasHbl: false }).label, 'Make the HBL draft'))
+t('sailing day passed', () => eq(klNextStep({ status: 'BL approved', direction: 'Export', allocated: 2, sailDue: true }).label, 'Did it sail? Enter the date'))
+t('DO is out', () => eq(klNextStep({ status: 'Arrived', direction: 'Import', doOut: true }).label, 'Enter the delivery dates'))
+t('the list has not read what the DO waits for', () => eq(klNextStep({ status: 'Arrived', direction: 'Import' }).label, 'Get the DO ready and issue it'))
 t('import arrived, gate closed', () => eq(klNextStep({ status: 'Arrived', direction: 'Import', releaseOpen: false }).tab, 'invoicing'));
 t('import arrived, gate open', () => eq(klNextStep({ status: 'Arrived', direction: 'Import', releaseOpen: true }).label, 'Issue the DO'));
 t('hold wins', () => eq(klNextStep({ status: 'CRO issued', direction: 'Export', onHold: true }).tone, 'stop'));
@@ -34,17 +39,12 @@ t('cro used once a box left', () => eq(croState(cro({ validUntil: '2026-08-01' }
 t('swapped box does not count as used', () => eq(croState(cro({ validUntil: '2026-08-01' }), [{ croId: 'c1', pickedAt: '2026-07-30', releasedAt: '2026-07-31', releaseReason: 'swapped' }], today), 'Expired'));
 t('cro void', () => eq(croState(cro({ voidedAt: '2026-12-01' }), [], today), 'Void'));
 t('current cro = newest open version', () => eq(currentCro([cro({ id: 'a', version: 1, voidedAt: 'x' }), cro({ id: 'b', version: 2 }), cro({ id: 'c', version: 3, voidedAt: 'y' })]).id, 'b'));
+t('next CRO version counts the voided ones of the type', () => { const l = [cro({ id: 'a', sizeGroup: '20GP', version: 1, voidedAt: 'x' }), cro({ id: 'b', sizeGroup: '20GP', version: 2, voidedAt: 'x' }), cro({ id: 'c', sizeGroup: '40HC', version: 5 })]; eq(nextCroVersion(l, '20gp'), 3); eq(nextCroVersion([], '20GP'), 1) });
 t('cro needs depot, date, qty, surveyor, yard', () => eq(croIssueProblem({ depotId: null, validUntil: null, qty: 0, surveyorId: null, emptyYardId: null, today }), 'Add the depot, the valid-till date, how many boxes, the surveyor and the empty yard before the CRO goes out.'));
 t('cro past date refused', () => ok(/passed/.test(croIssueProblem({ depotId: 'd', validUntil: '2026-12-01', qty: 1, surveyorId: 's', emptyYardId: 'y', today }))));
 t('cro ok', () => eq(croIssueProblem({ depotId: 'd', validUntil: '2026-12-20', qty: 1, surveyorId: 's', emptyYardId: 'y', today }), null));
 
 // release gate
-t('no tax invoice -> locked', () => { const g = releaseGate([], false); eq(g.open, false); ok(/No tax invoice/.test(g.reason)); });
-t('proforma only -> locked', () => eq(releaseGate([{ docKind: 'Proforma', status: 'Draft', paid: false }], false).open, false));
-t('unpaid tax invoice -> locked', () => ok(/1 tax invoice is not paid/.test(releaseGate([{ docKind: 'Tax Invoice', status: 'Issued', paid: false }], false).reason)));
-t('paid tax invoice -> open', () => eq(releaseGate([{ docKind: 'Tax Invoice', status: 'Paid', paid: true }], false).open, true));
-t('cancelled tax invoice ignored', () => eq(releaseGate([{ docKind: 'Tax Invoice', status: 'Cancelled', paid: false }, { docKind: 'Tax Invoice', status: 'Paid', paid: true }], false).open, true));
-t('admin override opens', () => eq(releaseGate([], true).open, true));
 
 // box picker
 const fleet = [
@@ -79,8 +79,6 @@ t('dates in order', () => eq(datesOrderProblem({ pickup: '2026-08-01', gateIn: '
 t('hbl from BL record first', () => eq(hblNumber([{ role: 'House', status: 'Draft', blNumber: 'KLMTD2627000015' }], 'KLHBL250026'), 'KLMTD2627000015'));
 t('hbl falls back to booking', () => eq(hblNumber([{ role: 'House', status: 'Cancelled', blNumber: 'X' }, { role: 'Master', status: 'Issued', blNumber: 'M' }], 'KLHBL250026'), 'KLHBL250026'));
 t('msds missing', () => { eq(msdsMissing('Haz', null), true); eq(msdsMissing('Haz', 'x/msds.pdf'), false); eq(msdsMissing('Non-Haz', null), false); });
-t('free days default 5/14', () => eq(freeDaysOf(null, null), { origin: 5, destination: 14, defaulted: true }));
-t('free days typed kept', () => eq(freeDaysOf(7, 14), { origin: 7, destination: 14, defaulted: false }));
 t('history labels plain', () => { eq(historyLabel('booking_party_id'), 'Booking party'); eq(historyLabel('etd'), 'ETD'); eq(historyLabel('some_other_id'), 'Some other'); });
 t('box count source', () => { eq(boxCountOf('2', 1), 2); eq(boxCountOf(null, 1), 1); eq(boxCountOf('', 0), 0); });
 t('box line', () => { eq(boxLine(2, '40HC', '44'), '2 x 40HC'); eq(boxLine(1, '20 ft OT', '3'), '1 x 20OT'); });

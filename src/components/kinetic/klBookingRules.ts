@@ -45,6 +45,10 @@ export function croState(c: CroLike, boxes: BoxLike[], today: string): CroState 
   return 'Live'
 }
 
+/** The version the next CRO of this container type gets: it counts every CRO of the type on the booking, voided ones too, as kl_issue_cro does (3737). */
+export const nextCroVersion = (cros: Pick<CroLike, 'sizeGroup' | 'version'>[], size: string): number =>
+  Math.max(0, ...cros.filter((c) => (c.sizeGroup ?? '').toUpperCase() === size.toUpperCase()).map((c) => c.version)) + 1
+
 /** The one CRO the booking shows: the newest version that is not void (Live, Used or Expired). */
 export function currentCro<T extends CroLike>(cros: T[]): T | null {
   const open = cros.filter((c) => !c.voidedAt && c.status !== 'Void' && c.status !== 'Cancelled')
@@ -157,22 +161,6 @@ export function datesOrderProblem(d: { pickup?: string | null; gateIn?: string |
   return null
 }
 
-// ── Release gate (original BL and DO) ───────────────────────────────────────────────────────────────────────────────
-export interface InvoiceStateLike { docKind: string | null; status: string | null; paid: boolean }
-
-/**
- * Ameya 17 Dec (row 013 (4)): the original BL and the DO are locked until a tax invoice exists AND every tax invoice is
- * paid. An Admin's override with a reason opens it. Proformas and cancelled invoices do not count.
- */
-export function releaseGate(invoices: InvoiceStateLike[], override: boolean): { open: boolean; reason: string | null } {
-  if (override) return { open: true, reason: null }
-  const tax = invoices.filter((i) => (i.docKind ?? '').toLowerCase() === 'tax invoice' && (i.status ?? '') !== 'Cancelled')
-  if (!tax.length) return { open: false, reason: 'No tax invoice yet. Raise the tax invoice first; the original BL and the DO go out once it is paid.' }
-  const unpaid = tax.filter((i) => !i.paid).length
-  if (unpaid) return { open: false, reason: `${unpaid} tax invoice${unpaid === 1 ? ' is' : 's are'} not paid yet. The original BL and the DO go out once paid; only an Admin can override, with a reason.` }
-  return { open: true, reason: null }
-}
-
 // ── HBL number ──────────────────────────────────────────────────────────────────────────────────────────────────────
 /** One HBL number everywhere: the live House BL record's number when there is one, else the booking's own number. */
 export function hblNumber(bls: { role: string; status: string; blNumber: string | null; createdAt?: string | null }[], bookingHbl: string | null | undefined): string | null {
@@ -185,15 +173,6 @@ export function hblNumber(bls: { role: string; status: string; blNumber: string 
 /** Ameya (row 013 (3)): a Haz booking needs the MSDS only. Nothing is blocked; a red chip shows until it is attached. */
 export const msdsMissing = (hazmatStatus: string | null | undefined, msdsPath: string | null | undefined): boolean =>
   (hazmatStatus ?? '').toLowerCase() === 'haz' && !String(msdsPath ?? '').trim()
-
-// ── Free days ───────────────────────────────────────────────────────────────────────────────────────────────────────
-/** Ameya (row 013 (2)): 5 origin / 14 destination unless staff typed others on the booking. */
-export const FREE_DAYS_DEFAULT = { origin: 5, destination: 14 } as const
-export function freeDaysOf(origin: number | null | undefined, destination: number | null | undefined): { origin: number; destination: number; defaulted: boolean } {
-  const o = origin == null ? null : Number(origin)
-  const d = destination == null ? null : Number(destination)
-  return { origin: o ?? FREE_DAYS_DEFAULT.origin, destination: d ?? FREE_DAYS_DEFAULT.destination, defaulted: o == null || d == null }
-}
 
 // ── Next step ───────────────────────────────────────────────────────────────────────────────────────────────────────
 export interface NextStepInput {
@@ -212,8 +191,11 @@ export interface NextStepInput {
   hasEmptyYard?: boolean
   hasDepot?: boolean
   msdsMissing?: boolean
-  /** Release gate for the original BL / DO (export: after sailing; import: before the DO). */
+  /** Release gate for the original BL / DO (export: after sailing; import: before the DO). Left out where it was not read (the list): then the words do not say it is open. */
   releaseOpen?: boolean | null
+  /** false: no House BL was made yet */ hasHbl?: boolean
+  /** the DO went out */ doOut?: boolean
+  /** the sailing day has passed and no Sailed date is in */ sailDue?: boolean
 }
 export type NextTab = 'overview' | 'shipment' | 'container' | 'rates' | 'invoicing' | 'documents'
 export interface NextStep { label: string; tab: NextTab | null; tone: 'normal' | 'warn' | 'stop' }
@@ -228,6 +210,7 @@ export function klNextStep(i: NextStepInput): NextStep {
   if (i.cancelled || st === 'Cancelled') return { label: 'Nothing: the booking is cancelled', tab: null, tone: 'stop' }
   if (i.onHold || st === 'Hold') return { label: 'Resume the booking (it is on hold)', tab: null, tone: 'stop' }
   const qty = Math.max(0, Number(i.qty ?? 0))
+  if (i.sailDue && Number(i.allocated ?? 0) > 0 && ['Booked', 'CRO issued', 'Empty out', 'Gated in', 'BL approved'].includes(st)) return { label: 'Did it sail? Enter the date', tab: 'container', tone: 'warn' }
   switch (st) {
     case 'Booked':
     case 'CRO issued': {
@@ -243,19 +226,22 @@ export function klNextStep(i: NextStepInput): NextStep {
       return { label: 'Wait for empty pick-up', tab: 'container', tone: 'normal' }
     }
     case 'Empty out': return { label: qty > 0 ? `Chase gate-in (${Number(i.atPort ?? 0)} of ${qty} at port)` : 'Chase gate-in', tab: 'container', tone: 'normal' }
-    case 'Gated in': return { label: 'Approve the HBL draft', tab: 'documents', tone: 'normal' }
+    case 'Gated in': return { label: i.hasHbl === false ? 'Make the HBL draft' : 'Approve the HBL draft', tab: 'documents', tone: 'normal' }
     case 'BL approved': return { label: 'Load on vessel', tab: 'container', tone: 'normal' }
     case 'Sailed':
       if (imp) return { label: 'Send arrival notice', tab: 'documents', tone: 'normal' }
       if (i.releaseOpen === false) return { label: 'Raise the tax invoice and collect payment to release the BL', tab: 'invoicing', tone: 'normal' }
+      if (i.releaseOpen === undefined) return { label: 'Get the House BL released', tab: 'documents', tone: 'normal' }
       return { label: 'Release the BL and send the pre-alert to the agent', tab: 'documents', tone: 'normal' }
     case 'BL released': return { label: 'Wait for arrival', tab: null, tone: 'normal' }
     case 'Arrived':
       if (!imp) return { label: 'Agent delivers', tab: null, tone: 'normal' }
+      if (i.doOut) return { label: 'Enter the delivery dates', tab: 'container', tone: 'normal' }
+      if (i.releaseOpen === undefined) return { label: 'Get the DO ready and issue it', tab: 'documents', tone: 'normal' }
       if (i.releaseOpen === false) return { label: 'Raise the tax invoice and collect payment, then issue the DO', tab: 'invoicing', tone: 'normal' }
       return { label: 'Issue the DO', tab: 'documents', tone: 'normal' }
     case 'Delivered': return { label: 'Chase empty return', tab: 'container', tone: 'normal' }
-    case 'Empty returned': return { label: 'Invoice and close', tab: 'invoicing', tone: 'normal' }
+    case 'Empty returned': return { label: 'Finish what is left and close', tab: null, tone: 'normal' }
     case 'Closed': return { label: 'Nothing left', tab: null, tone: 'normal' }
     default: return { label: 'Check the booking', tab: null, tone: 'normal' }
   }

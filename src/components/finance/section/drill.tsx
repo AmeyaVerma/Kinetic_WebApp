@@ -6,9 +6,9 @@ import { monthShort } from '../../reports/ops/opsReportData'
 import { amountIn } from '../shared'
 import { bookingDocs, bookingProfitOne, bookingsByIds, sumSplit, type BillLite, type InvoiceLite, type Money } from './financeApi'
 import { useFinanceFilters, useFinanceNav } from './financeFilters'
-import { useCompanyKind } from '../../../lib/company'
-import { FeedView, FinTable, RKS_PROFIT_RULE, MoneyText, RuleNote, fmtInr, splitLabel, useFeed } from './ui'
+import { FeedView, FinTable, useProfitRule, MoneyText, RuleNote, fmtInr, splitLabel, useFeed } from './ui'
 import { supabase } from '../../../lib/supabaseClient'
+import { NV_PROFIT_RULE } from '../../../lib/profitWords'
 import { useZohoBooksAccess } from '../../../lib/zohoBooks'
 import { ZohoBooksCard } from '../../rks-booking/ZohoBooksCard'
 import { docStatusLabel, matchLabel, type BooksDoc } from './zohoBooksText'
@@ -26,7 +26,7 @@ export function BookingsBehind() {
   }
   return (
     <FeedView feed={rows}>
-      {(data) => <FinTable title={state.title || 'Bookings behind this total'} subtitle={[`${ids.length} bookings`]} rows={data} initialSort={{ col: 'created', desc: true }} onRow={(r) => go.booking(r.id)}
+      {(data) => <FinTable title={state.title || 'Bookings behind this total'} subtitle={[`${ids.length} bookings`]} rows={data} initialSort={{ col: 'created', desc: true }} onRow={(r) => go.booking(r.id)} href={(r) => go.href(r.id)}
         cols={[
           { key: 'ref', label: 'Booking', value: (r) => r.ref },
           { key: 'customer', label: 'Customer', value: (r) => r.customer },
@@ -57,7 +57,7 @@ export function BookingMoney() {
   const { id = '' } = useParams()
   const docs = useFeed(() => bookingDocs(id), [id])
   const profit = useFeed(() => bookingProfitOne(id), [id])
-  const rks = useCompanyKind() === 'rks'
+  const { rule: rks, note } = useProfitRule()
   return (
     <div className="space-y-4" data-testid="finance-booking">
       <FeedView feed={docs}>
@@ -68,9 +68,9 @@ export function BookingMoney() {
                 <b className="text-text">{booking?.ref ?? 'Booking'}</b>
                 {booking && <p className="text-text-muted">{[booking.customer, booking.direction, booking.lane, booking.etd && `ETD ${booking.etd}`].filter(Boolean).join(' · ')}</p>}
               </div>
-              {booking?.ref && <Link to={`/freight/${encodeURIComponent(booking.ref)}?tab=invoicing`} className="ml-auto inline-flex items-center gap-1 rounded-btn border border-border px-3 py-1.5 text-[12px] text-accent hover:bg-surface-head">Open booking <ExternalLink size={12} /></Link>}
+              {booking?.ref && <Link to={`/${booking.mode === 'NVOCC' ? 'nvocc' : 'freight'}/${encodeURIComponent(booking.ref)}?tab=invoicing`} className="ml-auto inline-flex items-center gap-1 rounded-btn border border-border px-3 py-1.5 text-[12px] text-accent hover:bg-surface-head">Open booking <ExternalLink size={12} /></Link>}
             </div>
-            <Panel title="Profit: estimated against actual" note={rks ? RKS_PROFIT_RULE : 'Revenue counts only issued Tax Invoices, Debit and Credit Notes. Cost counts bills matched in Zoho and the Zoho bills that name this booking in their Order Number.'}>
+            <Panel title="Profit: estimated against actual" note={rks ? (booking?.mode === 'NVOCC' ? `${NV_PROFIT_RULE} Without GST, proformas included.` : note.split(' NVOCC:')[0]) : 'Revenue counts only issued Tax Invoices, Debit and Credit Notes. Cost counts bills matched in Zoho and the Zoho bills that name this booking in their Order Number.'}>
               <FeedView feed={profit}>
                 {(p) => (!p ? <p className="px-1 py-2 text-[12px] text-text-muted">The profit engine has no line for this booking yet.</p> : (
                   <div className="space-y-2">
@@ -81,7 +81,7 @@ export function BookingMoney() {
                       <Figure label="Estimated cost (buy + incentive)" m={p.estimated.cost} color={VIZ[1]} />
                       <Figure label="Estimated GP" m={p.estimated.gp} color={VIZ[2]} profit />
                       <Figure label={rks ? 'Sales' : 'Actual revenue'} m={p.actual?.revenue} color={VIZ[0]} />
-                      <Figure label={rks ? 'Line invoices' : 'Actual cost'} m={p.actual?.cost} color={VIZ[1]} />
+                      <Figure label={rks ? (booking?.mode === 'NVOCC' ? 'Costs' : 'Line invoices') : 'Actual cost'} m={p.actual?.cost} color={VIZ[1]} />
                       <Figure label={rks ? 'Profit' : 'Actual GP'} m={p.actual?.gp} color={VIZ[2]} profit />
                       <Figure label={rks ? 'Of the sales, on proforma' : 'Billed on proforma'} m={p.proformaBilled} color={VIZ[5]} />
                       <Figure label="Rebate" m={p.rebate} color={VIZ[6]} />
@@ -92,10 +92,10 @@ export function BookingMoney() {
               </FeedView>
             </Panel>
             <DocTables invoices={invoices} bills={bills} rks={rks} />
-            {rks && <LineInvoicesOfBooking id={id} />}
+            {booking?.mode === 'NVOCC' ? <NvMoneyOfBooking id={id} /> : rks && <LineInvoicesOfBooking id={id} />}
             {/* card review (20 Dec): the Zoho sales and purchases card moved here from the booking page (Zoho only on Finance) */}
-            <ZohoBooksOnFinance id={id} />
-            <ZohoBillsOfBooking id={id} />
+            {booking?.mode !== 'NVOCC' && <><ZohoBooksOnFinance id={id} />
+            <ZohoBillsOfBooking id={id} /></>}
             <BankOfBooking id={id} />
           </div>
         )}
@@ -146,6 +146,17 @@ function LineInvoicesOfBooking({ id }: { id: string }) {
       { key: 'no', label: 'Invoice', value: (r) => r.no }, { key: 'vendor', label: 'Line or vendor', value: (r) => r.vendor }, { key: 'kind', label: 'Type', value: (r) => (r.freight ? 'Freight' : 'Local') },
       { key: 'date', label: 'Date', value: (r) => r.day ?? '' }, { key: 'inr', label: 'Without GST', num: true, value: (r) => (r.known ? Number(r.net_inr) : ''), render: (r) => (r.known ? fmtInr(Number(r.net_inr)) : <span className="text-danger">Amount not known</span>) },
     ]} />
+}
+
+/** An NVOCC booking: every line its profit counts, from the one NVOCC sum (SQL 3640). Admins only; the database refuses anyone else. */
+interface NvPart { inr: number; part: string; side: 'income' | 'cost'; label: string }
+function NvMoneyOfBooking({ id }: { id: string }) {
+  const [rows, setRows] = useState<NvPart[] | null>(null)
+  useEffect(() => { let live = true; void supabase.rpc('kl_booking_profit', { p_booking: id }).then(({ data, error }) => { if (live) setRows(error ? null : ((data as { parts: NvPart[] }[] | null)?.[0]?.parts ?? [])) }); return () => { live = false } }, [id])
+  if (!rows) return null
+  return <FinTable title="What the profit is made of" subtitle={['Without GST, in rupees.']} rows={rows} initialSort={{ col: 'side', desc: true }} empty="No sales invoice and no cost on this booking yet."
+    total={{ label: 'Sales less costs', inr: fmtInr(rows.reduce((a, r) => a + (r.side === 'income' ? 1 : -1) * Number(r.inr), 0)) }}
+    cols={[{ key: 'label', label: 'What', value: (r) => r.label }, { key: 'side', label: 'Type', value: (r) => (r.side === 'income' ? 'Sales' : 'Cost') }, { key: 'inr', label: 'Amount', num: true, value: (r) => Number(r.inr), render: (r) => fmtInr(Number(r.inr)) }]} />
 }
 
 /**

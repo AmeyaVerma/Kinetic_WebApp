@@ -23,9 +23,13 @@ export function useNavPill(on: boolean, pathname: string) {
     place()
     const raf = requestAnimationFrame(place) // fonts and the group buttons' labels settle a frame later
     const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(place)
-    if (ro && nav.current) ro.observe(nav.current)
+    // the items too: one that comes in later, or grows by its red number, moves the ones after it while the row keeps its size
+    const watch = () => { if (ro && nav.current) for (const e of [nav.current, ...nav.current.querySelectorAll('.rks-nav-link')]) ro.observe(e) }
+    watch()
+    const mo = typeof MutationObserver === 'undefined' ? null : new MutationObserver(() => { watch(); place() })
+    if (mo && nav.current) mo.observe(nav.current, { childList: true })
     window.addEventListener('resize', place)
-    return () => { cancelAnimationFrame(raf); ro?.disconnect(); window.removeEventListener('resize', place) }
+    return () => { cancelAnimationFrame(raf); ro?.disconnect(); mo?.disconnect(); window.removeEventListener('resize', place) }
   }, [on, pathname])
   return { nav, pill }
 }

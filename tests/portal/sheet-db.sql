@@ -1,4 +1,4 @@
--- SQL 3474, included by rules-db.sql after the live bodies and 3802 are in.
+-- SQL 3804, included by rules-db.sql after the live bodies and 3802 are in.
 alter table public.ff_shipments add line_booking_no text, add port_of_loading_id uuid, add destination_port_id uuid, add customer_sheet_remark text, alter number_of_containers type text;
 alter table public.ff_containers add discharged_on date, add port_out_on date, add fpod_in_on date, add fpod_out_on date, add cfs_in_on date, add cfs_out_on date, add empty_dropoff_on date, add empty_pickup_on date, add gate_in_on date;
 create table public.sea_ports (id uuid, name text, country text, created_at timestamptz default now()); insert into sea_ports values (u(900), 'Demoport', 'Italy');

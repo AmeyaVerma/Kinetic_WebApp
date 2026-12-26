@@ -1,0 +1,31 @@
+/* Local charges (mockup of 26 Dec): the rate table, the ports list and the segment. Colours come from the company's own tokens. */
+.lc-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.lc-table th { padding: 8px 10px; border-bottom: 1px solid var(--border); text-align: left; font-size: 12px; font-weight: 500; color: var(--text-muted); white-space: nowrap; }
+.lc-table td { padding: 10px; border-bottom: 1px solid var(--row-line, var(--border)); color: var(--text); vertical-align: middle; }
+.lc-table .r { text-align: right; font-variant-numeric: tabular-nums; }
+.lc-table tr.lc-sum td { background: var(--accent-tint); font-weight: 600; }
+.lc-seg { display: inline-flex; overflow: hidden; border: 1px solid var(--border); border-radius: 9px; }
+.lc-seg button { min-height: 38px; padding: 0 14px; font-size: 14px; font-weight: 500; color: var(--text); background: var(--surface); white-space: nowrap; }
+.lc-seg button + button { border-left: 1px solid var(--border); }
+.lc-seg button[aria-pressed='true'] { background: var(--primary); color: var(--primary-ink); }
+.lc-port { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 8px; min-height: 42px; padding: 8px 12px; border-radius: 9px; text-align: left; font-size: 14px; font-weight: 500; color: var(--text); }
+.lc-port:hover { background: var(--hov, var(--surface-2)); }
+.lc-port[aria-current='true'] { background: var(--accent-tint); color: var(--accent); font-weight: 600; }
+/* a customer's own rate is blue in both companies (Kinetic's information colour is teal, like everything else there) */
+.lc-own { color: #1d4ed8 !important; font-weight: 700; } .dark .lc-own { color: #9db8ff !important; }
+.lc-ownpill { background: #e3ebff; color: #1d3fae; } .dark .lc-ownpill { background: #24355f; color: #c5d5ff; }
+.lc-input { min-height: 38px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); padding: 6px 9px; font-size: 14px; color: var(--text); }
+.lc-input[aria-invalid='true'] { border-color: var(--danger); }
+.lc-num { width: 100px; text-align: right; font-variant-numeric: tabular-nums; }
+html.dark[data-tenant='kinetic'] .lc-seg button[aria-pressed='true'] { color: #06231f; } /* white on Kinetic's light teal is hard to read */
+/* RKS in the dark: the chosen port and the small marks were under 4.5 to 1 */
+html.dark:not([data-tenant='kinetic']) .lc-port[aria-current='true'] { color: #a9c3ff; }
+html.dark:not([data-tenant='kinetic']) :is(.lc, .lc-dialog) .bg-was.text-wa { color: #ffb3ab; }
+:is(.lc, .lc-dialog) :is(button, a, input, select, summary):focus-visible, .lc-seg button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.lc-seg button:focus-visible { outline-offset: -3px; }
+.lc-seg button[aria-pressed='true']:focus-visible { outline-color: var(--primary-ink); }
+@media (max-width: 767px) {
+  .lc-input, .lc-seg button, .lc .lc-btn { min-height: 44px; }
+  .lc-input { font-size: 16px; }
+  .lc-seg { display: flex; width: 100%; } .lc-seg button { flex: 1; }
+}

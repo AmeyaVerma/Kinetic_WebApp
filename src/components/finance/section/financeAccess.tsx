@@ -15,6 +15,8 @@ export type FinStem =
   | 'fin.purchases' | 'fin.agents' | 'fin.taxes' | 'fin.no_dues' | 'fin.drill' | `fin.rep.${string}`
   // 1980 (RKS staff Finance, Ameya 19 Dec): the sales register without GP, and the bank lines without balances
   | 'fin.sales_register' | 'fin.bank'
+  // 3580 (RKS and Kinetic): the company's own monthly bills, TDS on them and yearly renewals
+  | 'fin.office'
 
 /** Each menu path and the box that opens it. */
 export const FIN_PATH_STEM: Record<string, FinStem> = {
@@ -23,7 +25,7 @@ export const FIN_PATH_STEM: Record<string, FinStem> = {
   // RKS invoice payment reports (SQL 1611): same box as Receivables
   'invoice-payments': 'fin.receivables',
   // 1980: RKS only (the menu and routes check the company); sales register with no GP, and bank lines without balances
-  'sales-register': 'fin.sales_register', bank: 'fin.bank', profit: 'fin.home',
+  'sales-register': 'fin.sales_register', bank: 'fin.bank', profit: 'fin.home', 'office-expenses': 'fin.office',
 }
 
 /** 1980: the RKS Overview (money in and out, no GP) opens for anyone holding one of these. */
@@ -97,7 +99,7 @@ export function firstFinancePath(a: FinanceAccess, reportKeys: string[] = FIN_RE
   if (a.see('fin.home')) return '/finance'
   if (rks && OVERVIEW_STEMS.some((x) => a.see(x))) return '/finance/overview'
   for (const [path, stem] of Object.entries(FIN_PATH_STEM)) {
-    if (!rks && (path === 'sales-register' || path === 'bank' || path === 'profit')) continue
+    if (!rks && (path === 'sales-register' || path === 'bank' || path === 'profit' || path === 'office-expenses')) continue
     if (a.see(stem)) return path ? `/finance/${path}` : '/finance'
   }
   if (a.see('fin.unmatched_bills') || a.see('fin.overview')) return '/finance'

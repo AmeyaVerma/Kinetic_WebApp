@@ -9,7 +9,7 @@ import { Modal } from '../components/ui/Modal'
 import { Field, Select, TextInput } from '../components/ui/Field'
 import { EmployeeDetail } from '../components/hr/EmployeeDetail'
 import { useDataStore } from '../store/useDataStore'
-import { balanceFor, daysBetween, SICK_CERT_THRESHOLD_DAYS } from '../lib/hr'
+import { balanceFor, daysBetween, worksHere, SICK_CERT_THRESHOLD_DAYS } from '../lib/hr'
 import { HolidaysTab } from '../components/hr/HolidaysTab'
 import { Badge } from '../components/ui/Badge'
 import type { LeaveType } from '../lib/types'
@@ -18,11 +18,23 @@ import * as kpi from '../lib/kpi'
 import { useOptionList } from '../lib/optionLists'
 import { useInTab } from '../components/ui/inTab'
 import { useUrlParam } from '../lib/useUrlState'
+import { useFeature } from '../lib/features'
+import { useCompanyKind } from '../lib/company'
+import { RksEmployees } from '../components/admin/RksEmployees'
+import { SalaryRunsTab } from '../components/admin/RksPeopleSalary'
+import { AttendanceTab, AgreementsPanel } from '../components/admin/RksHr'
+import { useCurrentUser } from '../store/useAuthStore'
+import { rowKeys } from '../lib/tabArrows'
+
+/** A4 (26 Dec): Kinetic's HR is the RKS one (People, Attendance, Salary, Agreements) with its own Leave and Holidays; Admins only, and the database refuses the rest. */
+const SALARY_TABS = [{ key: 'people', label: 'People' }, { key: 'attendance', label: 'Attendance' }, { key: 'salary', label: 'Salary' }, { key: 'agreements', label: 'Agreements' }]
 
 export function HrPage() {
   const inTab = useInTab() // shown as a tab of a merged Kinetic page: the title is above the tabs
   // Ameya (19 Dec): the open tab stays in the address, so a reload keeps it (?sub= when shown inside a merged page's own ?tab=)
-  const [tab, setTab] = useUrlParam(useInTab() ? 'sub' : 'tab', 'employees')
+  const kinetic = useCompanyKind() === 'kinetic', admin = useCurrentUser()?.role === 'admin'
+  const like = useFeature('salary') && kinetic && admin
+  const [tab, setTab] = useUrlParam(useInTab() ? 'sub' : 'tab', like ? 'people' : 'employees', like ? (v) => v === 'leave' || v === 'holidays' || SALARY_TABS.some((t) => t.key === v) : undefined)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [leaveModal, setLeaveModal] = useState(false)
   const { employees, leaveRequests, payrollRuns, cancelLeave } = useDataStore()
@@ -81,26 +93,26 @@ export function HrPage() {
         <div>
           {!inTab && <h1 className="text-2xl font-bold">HR</h1>}
           <p className="mt-1 text-sm text-muted">
-            Employee register, Indian leave engine (CL 12 · SL 12 · EL 15 + carry-forward), manager approvals via
-            the shared queue, clearance-gated exits, and the payroll register (full payroll: Phase 2).
+            {like ? 'Everyone who works for the company, with or without an ERP login: profile, KYC, agreements, attendance, leave and salary. Admins only.'
+              : 'Employee register, Indian leave engine (CL 12 · SL 12 · EL 15 + carry-forward), manager approvals via the shared queue, clearance-gated exits, and the payroll register (full payroll: Phase 2).'}
           </p>
         </div>
-        <Button onClick={() => setLeaveModal(true)}>
+        {(!like || tab === 'leave') && <Button onClick={() => setLeaveModal(true)}>
           <Plus size={15} /> Apply for leave
-        </Button>
+        </Button>}
       </div>
 
       {/* KPI row */}
-      <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
+      {!like && <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
         <StatKpi label="Headcount" value={kpis.headcount} icon={<Users size={17} />} tint="#ECFDF5" color="#10B981" />
         <StatKpi label="On leave today" value={kpis.onLeaveToday} icon={<CalendarOff size={17} />} tint="#EFF6FF" color="#3B82F6" />
         <StatKpi label="Pending approvals" value={kpis.pendingLeave} icon={<ClipboardCheck size={17} />} tint="#FFF7ED" color="#F97316" />
         <StatKpi label="Docs expiring <60d" value={kpis.docsExpiring} icon={<FileWarning size={17} />} tint="#FEE2E2" color="#DC2626" />
         <StatKpi label="On probation" value={kpis.probation} icon={<GraduationCap size={17} />} tint="#F5F3FF" color="#8B5CF6" />
-      </div>
+      </div>}
 
       <Tabs
-        tabs={[
+        tabs={like ? [...SALARY_TABS, { key: 'leave', label: 'Leave requests', badge: kpis.pendingLeave || undefined }, { key: 'holidays', label: 'Holiday calendar' }] : [
           { key: 'employees', label: 'Employees', badge: kpis.headcount },
           { key: 'leave', label: 'Leave requests', badge: kpis.pendingLeave },
           { key: 'holidays', label: 'Holiday calendar' },
@@ -109,6 +121,11 @@ export function HrPage() {
         active={tab}
         onChange={setTab}
       />
+
+      {like && tab === 'people' && <RksEmployees hr />}
+      {like && tab === 'attendance' && <AttendanceTab />}
+      {like && tab === 'salary' && <SalaryRunsTab />}
+      {like && tab === 'agreements' && <AgreementsPanel />}
 
       {tab === 'employees' && (
         <div className="space-y-5">
@@ -134,7 +151,7 @@ export function HrPage() {
                   {listed.map((e) => (
                     <tr
                       key={e.id}
-                      onClick={() => setSelectedId(e.id === selectedId ? null : e.id)}
+                      onClick={() => setSelectedId(e.id === selectedId ? null : e.id)} {...rowKeys(() => setSelectedId(e.id === selectedId ? null : e.id))}
                       className={`cursor-pointer border-b border-line last:border-0 hover:bg-surface-2/60 ${
                         selectedId === e.id ? 'bg-primary/5' : ''
                       }`}
@@ -207,8 +224,8 @@ export function HrPage() {
             </table>
           </div>
           <p className="border-t border-line px-5 py-3 text-xs text-muted">
-            Pending requests are decided in the shared Approvals queue — approving deducts the balance; shortfalls
-            convert to Loss of Pay and flow to the payroll deduction.
+            {like ? 'Pending requests are decided in Approvals. Approving takes the days off the balance. The salary run counts absent days from the Attendance calendar: mark unpaid days there.'
+              : 'Pending requests are decided in the shared Approvals queue — approving deducts the balance; shortfalls convert to Loss of Pay and flow to the payroll deduction.'}
           </p>
         </Card>
       )}
@@ -304,8 +321,8 @@ function LeaveModal({ open, onClose, onDone }: { open: boolean; onClose: () => v
         <Field label="Employee">
           <Select value={employeeId} onChange={(e) => setEmployeeId(e.target.value)}>
             <option value="">Select…</option>
-            {employees.filter((e) => e.status !== 'Exited').map((e) => (
-              <option key={e.id} value={e.id}>{e.name} — {e.department}</option>
+            {employees.filter(worksHere).map((e) => (
+              <option key={e.id} value={e.id}>{e.name}{e.department ? ` — ${e.department}` : ''}</option>
             ))}
           </Select>
         </Field>

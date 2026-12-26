@@ -3,7 +3,7 @@
 -- Its file name carries a stamp of what is printed (figures, lines, party, number, kind, PO number). Once any of that changes the old copy is no longer
 -- handed out, and the next time staff open the booking's Invoicing tab a new one is saved. The portal-download function needs no change.
 insert into public._functions_before (migration, signature, body)
-select 3471, p.oid::regprocedure::text, pg_get_functiondef(p.oid) from pg_proc p
+select 3801, p.oid::regprocedure::text, pg_get_functiondef(p.oid) from pg_proc p
  where p.pronamespace = 'public'::regnamespace and p.proname in ('rks_portal_invoices', 'portal_invoice_file') on conflict do nothing;
 
 -- waiting for the three approvals again (a proforma changed after it was approved): not for the customer until it is approved

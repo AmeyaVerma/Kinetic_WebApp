@@ -1,4 +1,4 @@
--- SQL 3473, included by rules-db.sql before the undo of 3802. docs/RKS_PORTAL_RULES.md gives the rule numbers.
+-- SQL 3803, included by rules-db.sql before the undo of 3802. docs/RKS_PORTAL_RULES.md gives the rule numbers.
 do $$ begin if not exists (select 1 from pg_roles where rolname = 'service_role') then create role service_role; end if; end $$;
 create table auth.users (id uuid primary key, email text, encrypted_password text, last_sign_in_at timestamptz);
 alter table public.parties add tenant_id uuid default u(100), add kyc text default 'Full';
@@ -27,7 +27,7 @@ create function public.portal_role() returns text language sql stable as $$ sele
 create function public.portal_me_party() returns uuid language sql stable as $$ select public.portal_party_id() $$;
 create function public.portal_me_agent() returns uuid language sql stable as $$ select null::uuid $$;
 create function public.portal_thread_files(t uuid, f jsonb, i boolean default false) returns jsonb language sql stable as $$ select coalesce(f, '[]') $$;
-\ir live-3473.sql
+\ir live-3803.sql
 -- as on live: the party comes from the login, and roles from portal_role()
 create or replace function public.rks_portal_party() returns uuid language sql stable security definer as $$ select case when public.portal_kind() = 'customer' then public.portal_party_id() end $$;
 create or replace function public.portal_role_can(a text) returns boolean language sql stable security definer as $$ select case when public.portal_kind() is null then true else coalesce(public.portal_role(), 'Admin') = any (case a when 'accounts' then array['Admin', 'Accounts'] when 'admin' then array['Admin'] else array['Admin', 'Operations', 'Accounts'] end) end $$;

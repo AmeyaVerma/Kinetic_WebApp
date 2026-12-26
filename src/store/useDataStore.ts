@@ -390,6 +390,8 @@ function rowToBooking(row: any): Booking {
     emptyContainerYardDestination: row.empty_container_yard_destination ?? undefined,
     freeDaysOrigin: row.free_days_origin,
     freeDaysDest: row.free_days_dest,
+    freeDays: row.free_days ?? null,
+    freeDaysCheckedAt: row.free_days_checked_at ?? null,
     transitTime: row.transit_time,
     vesselId: row.vessel_id,
     vesselName: row.vessel_name,
@@ -1456,7 +1458,8 @@ interface DataState {
   /** Admin-direct path — applies straight to the charge sheet. Non-admins
       should call requestChargeApproval instead. */
   addCharge: (c: Omit<ChargeLine, 'id'>) => void
-  removeCharge: (chargeId: string) => void
+  /** resolves to the error in words, or null; `why` is the reason, needed where removed lines are kept (SQL 3692) */
+  removeCharge: (chargeId: string, why?: string) => Promise<string | null>
   /** Non-admin path for adding costing — raises a single Admin-approval
       request (entityType 'booking_costing') covering all the given charge
       lines instead of applying them immediately. Used both for the New
@@ -2306,7 +2309,7 @@ export const useDataStore = create<DataState>((set, get) => ({
       }
       const dbId = data.id as string
       set((s) => ({
-        bookings: s.bookings.map((x) => (x.id === id ? { ...x, dbId } : x)),
+        bookings: s.bookings.map((x) => (x.id === id ? { ...x, dbId, freeDays: data.free_days ?? null, freeDaysOrigin: data.free_days_origin ?? x.freeDaysOrigin, freeDaysDest: data.free_days_dest ?? x.freeDaysDest } : x)),
       }))
       if (applyChargesDirectly && chargeLines.length) {
         const rows = chargeLines.map((c) => ({
@@ -3152,15 +3155,15 @@ export const useDataStore = create<DataState>((set, get) => ({
     }
   },
 
-  removeCharge: (chargeId) => {
+  removeCharge: async (chargeId, why) => {
     const charge = get().charges.find((c) => c.id === chargeId)
     set((s) => ({ charges: s.charges.filter((c) => c.id !== chargeId) }))
-    if (charge?.dbId) {
-      ;(async () => {
-        const { error } = await supabase.from('booking_charges').delete().eq('id', charge.dbId)
-        if (error) console.error('removeCharge: failed to persist', error)
-      })()
-    }
+    if (!charge?.dbId) return null
+    const { error } = why !== undefined ? await supabase.rpc('hide_record', { p_kind: 'charge', p_id: charge.dbId, p_reason: why }) : await supabase.from('booking_charges').delete().eq('id', charge.dbId)
+    if (!error) return null
+    console.error('removeCharge: failed to persist', error)
+    set((s) => ({ charges: s.charges.some((c) => c.id === chargeId) ? s.charges : [...s.charges, charge] })) // it is still there
+    return error.message
   },
 
   requestChargeApproval: (bookingId, chargeLines, summary, actor) => {

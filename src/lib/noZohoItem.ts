@@ -5,7 +5,7 @@ import { useCompanyKind } from './company'
 /** RKS (audit F134, SQL 3314): which of these charges have no item in Zoho Books. Asked while the proforma is made, so it is not found after the tax invoice. */
 /** item: the charge the line came from. A line renamed on the invoice still goes out as its own charge. */
 export function useNoZohoItem(lines: { name: string; item: string | null }[]): Set<string> {
-  const rks = useCompanyKind() === 'rks'
+  const rks = useCompanyKind() !== 'fedrex' // Kinetic: the database answers nothing until its Zoho items are in (SQL 3523)
   const [set, setSet] = useState<Set<string>>(new Set())
   const key = [...new Set(lines.filter((l) => l.name.trim()).map((l) => `${l.name.trim()}\t${l.item ?? ''}`))].sort().join('\n')
   useEffect(() => {
