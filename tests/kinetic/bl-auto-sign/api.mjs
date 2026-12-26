@@ -120,4 +120,19 @@ await rpc('chitra', 'kl_bl_save', { p_bl: U, p_base: {}, p_patch: { shippedOnBoa
 { const r = await rpc('siddharth', 'kl_bl_sign_check', { p_bl: U, p_signoff: s1 }); ok(r.s >= 400, 'nor with another BL\'s approval') }
 await make(M, 'Seaway'); sql(`set session_replication_role = replica; update bls set role = 'Master' where id = '${M}'`)
 { const r = await rpc('siddharth', 'kl_bl_sign_start', { p_bl: M }); ok(r.d?.state === 'off', 'a Master BL is not signed by itself') }
+// ---------- the audit trail names the file that came in and the file that went out, by approval as with the PIN
+{ const [i, o, si, so] = sql(`select new_data ->> 'sha256_in', new_data ->> 'sha256_out', new_data ->> 'scan_sha256_in', new_data ->> 'scan_sha256_out' from audit_log where action = 'BL_SIGNED' and new_data ->> 'signoff' = '${s1}'`).split('|')
+  ok([i, o, si, so].join('|') === sql(`select plain_sha256, signed_sha256, scan_plain_sha256, scan_signed_sha256 from kl_bl_signoffs where id = '${s1}'`), 'the audit line of an approval holds all four fingerprints') }
+// ---------- the PIN: tries sent at the same moment are all counted (3450), and the lock holds for the right PIN too
+sql(`delete from signing_pins where user_id = '${ID.siddharth}'; update profiles set active_tenant_id = '${KIN}', tenant_id = '${KIN}' where id = '${ID.siddharth}'`)
+ok((await fnRaw('siddharth', { action: 'set_pin', pin: '482913' })).s === 200, 'an Admin sets a PIN')
+const pin = async (p) => fnRaw('siddharth', { action: 'sign', option: 'signed', pin: p, pdf: await pdf(3), frontSheets: 2, blNumber: 'KLSOHJEA000000', bookingId: BK })
+{ const many = await Promise.all(Array.from({ length: 12 }, () => pin('0000'))), c = (s) => many.filter((r) => r.s === s).length
+  ok(c(401) === 5 && c(429) === 7, `12 wrong PINs at once: 5 are looked at, the others refused (${c(401)} and ${c(429)})`) }
+ok((await pin('482913')).s === 429, 'locked: the right PIN is refused too')
+sql(`update signing_pins set locked_until = now() - interval '1 minute' where user_id = '${ID.siddharth}'`)
+{ const w = await pin('0000'), r = await pin('482913'); ok(w.s === 401 && r.s !== 401 && r.s !== 429, `after the 15 minutes it counts from one again, and the right PIN goes through (${r.s})`)
+  ok(sql(`select failed_attempts || ' ' || coalesce(locked_until::text, 'open') from signing_pins where user_id = '${ID.siddharth}'`) === '0 open', 'and sets the count back') }
+if (sql(`select count(*) from audit_log where action = 'BL_SIGNED' and not (new_data ? 'sha256_in' and new_data ? 'sha256_out')`) !== '0') ok(false, 'every signature has both fingerprints')
+
 console.log(`${n - bad} of ${n} passed`); process.exit(bad ? 1 : 0)
