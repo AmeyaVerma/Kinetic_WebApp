@@ -2,6 +2,9 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabaseClient'
 import { displayContainerNo } from '../../lib/klDomain'
+import { useAccess } from '../../lib/access'
+import type { NvRepair } from '../../lib/klWork'
+import { useCurrentUser } from '../../store/useAuthStore'
 import { Card } from '../ops/ui'
 import { plural } from '../ops/format'
 import { loadDndBoard } from '../../pages/kinetic/klDnd'
@@ -13,8 +16,15 @@ export interface KlToInvoice { detention: ToInvoice[]; repairs: ToInvoice[] }
 
 const boxes = (l: string[]) => (l.length > 3 ? `${l.slice(0, 3).map(displayContainerNo).join(', ')} and ${l.length - 3} more` : l.map(displayContainerNo).join(', '))
 
-async function read(): Promise<KlToInvoice> {
-  const [d, m, b] = await Promise.all([loadDndBoard(true), loadMnrBoard(), supabase.from('dnd_billing').select('booking_id, chargeable_days, containers(container_no), bookings(booking_ref, booking_party_name)').eq('status', 'draft').is('invoice_id', null).limit(1000)])
+/** Repairs waiting for our invoice: from the M&R list for who may open it; Accounts may not, and gets them as on Home (My work today). */
+async function repairs(mnr: boolean): Promise<ToInvoice[]> {
+  if (mnr) return (await loadMnrBoard()).jobs.filter((j) => j.stage === 'to_recover' && !j.recoveryInvoice).map((j) => ({ key: j.id, ref: j.bookingRef, customer: j.chargeToName ?? '', what: `${j.jobNo}, ${displayContainerNo(j.containerNo)}: ${j.damage}` }))
+  const { data } = await supabase.rpc('kl_my_work')
+  return ((data as { repairs?: NvRepair[] } | null)?.repairs ?? []).filter((r) => r.stage === 'to_recover').map((r) => ({ key: r.id, ref: r.ref, customer: '', what: `${r.job}, ${displayContainerNo(r.no)}` }))
+}
+
+async function read(mnr: boolean): Promise<KlToInvoice> {
+  const [d, m, b] = await Promise.all([loadDndBoard(true), repairs(mnr), supabase.from('dnd_billing').select('booking_id, chargeable_days, containers(container_no), bookings(booking_ref, booking_party_name)').eq('status', 'draft').is('invoice_id', null).limit(1000)])
   const by = new Map<string, { ref: string; customer: string; days: number; list: Set<string> }>()
   const add = (id: string, ref: string, customer: string, no: string, days: number) => { const g = by.get(id) ?? { ref, customer, days: 0, list: new Set<string>() }; g.days += days; g.list.add(no); by.set(id, g) }
   // days not on a bill yet, once the clock has stopped; and bills made that stand on no invoice
@@ -23,14 +33,15 @@ async function read(): Promise<KlToInvoice> {
   for (const r of (b.data as unknown as Bill[] | null) ?? []) add(r.booking_id, r.bookings?.booking_ref ?? '', r.bookings?.booking_party_name ?? '', r.containers?.container_no ?? '', Number(r.chargeable_days))
   return {
     detention: [...by].map(([key, g]) => ({ key, ref: g.ref, customer: g.customer, what: `${plural(g.days, 'chargeable day')}: ${boxes([...g.list])}` })).sort((x, y) => (x.ref ?? '').localeCompare(y.ref ?? '')),
-    repairs: m.jobs.filter((j) => j.stage === 'to_recover' && !j.recoveryInvoice).map((j) => ({ key: j.id, ref: j.bookingRef, customer: j.chargeToName ?? '', what: `${j.jobNo}, ${displayContainerNo(j.containerNo)}: ${j.damage}` })),
+    repairs: m,
   }
 }
 
 /** null while loading, when switched off, or when it could not be read. */
 export function useKlToInvoice(on: boolean): KlToInvoice | null {
   const [v, setV] = useState<KlToInvoice | null>(null)
-  useEffect(() => { if (!on) { setV(null); return } let live = true; void read().then((r) => { if (live) setV(r) }, () => { if (live) setV(null) }); return () => { live = false } }, [on])
+  const { can } = useAccess(), admin = useCurrentUser()?.role === 'admin', mnr = admin || can('mnr.jobs.view') || can('mnr.fleet.view')
+  useEffect(() => { if (!on) { setV(null); return } let live = true; void read(mnr).then((r) => { if (live) setV(r) }, () => { if (live) setV(null) }); return () => { live = false } }, [on, mnr])
   return v
 }
 
