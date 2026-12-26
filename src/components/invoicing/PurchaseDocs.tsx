@@ -297,7 +297,7 @@ export function PurchaseRow({ d, forInvoice, mayLink, mayPay, run, onError, tabl
           {d.payments.map((p) => <li key={p.id}>Paid <b className="font-semibold tabular-nums text-heading">{cash(p.amount)}</b> on {fmtDate(p.date)}{p.payee ? ` to ${p.payee}` : ''}{p.reference ? ` · ${p.reference}` : ''}{mayPay && <button type="button" className="ml-2 font-semibold text-link hover:underline" onClick={() => void run(supabase.rpc('bank_unlink', { p_link: p.id, p_reason: 'Unlinked from the purchase invoice' }).then(({ error }) => ({ error })), 'Payment unlinked.')}>Unlink</button>}</li>)}
         </ul>
       )}
-      {hist && <div className="mt-2 rounded-btn border border-line px-3 py-2"><RecordHistory table="sales_purchase_docs" recordId={d.id} /></div>}
+      {hist && <div className={`mt-2 rounded-btn border border-line px-3 py-2 ${co === 'rks' ? '' : 'max-md:sticky max-md:left-0 max-md:w-[calc(100vw-7.75rem)]'}`}>{/* the wide list scrolls sideways on a phone: the history stays in view */}<RecordHistory table="sales_purchase_docs" recordId={d.id} /></div>}
       {joining && <SalesPicker d={d} run={run} onError={onError} onDone={() => setJoining(false)} />}
       {paying && <PayPicker d={d} run={run} onError={onError} onDone={() => setPaying(false)} />}
       {q !== null && !d.zoho && (
