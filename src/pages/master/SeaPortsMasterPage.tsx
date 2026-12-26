@@ -1,3 +1,4 @@
+import { useBackState } from '../../lib/backState'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { ArrowLeft, Plus, Anchor } from 'lucide-react'
@@ -24,7 +25,7 @@ export function SeaPortsMasterPage() {
   const navigate = useNavigate()
   const [ports, setPorts] = useState<SeaPortRecord[]>([])
   const [loading, setLoading] = useState(true)
-  const [query, setQuery] = useState('')
+  const [query, setQuery] = useBackState('sea-ports-master-page.query', '')
   // G5: how many of our bookings use each port, and how many terminals it has
   const [used, setUsed] = useState<Map<string, number>>(new Map())
   const [terms, setTerms] = useState<Map<string, number>>(new Map())

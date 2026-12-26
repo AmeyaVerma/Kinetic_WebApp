@@ -423,8 +423,8 @@ function BookingsTab({ rows }: { rows: AgentBooking[] | null }) {
   const [type, setType] = useBackState('agent-bookings.type', '')
   const [status, setStatus] = useBackState('agent-bookings.status', '')
   const [stage, setStage] = useBackState('agent-bookings.stage', '')
-  const [from, setFrom] = useState('')
-  const [to, setTo] = useState('')
+  const [from, setFrom] = useBackState('rks-agent-detail.from', '')
+  const [to, setTo] = useBackState('rks-agent-detail.to', '')
   const open = (dbId: string) => ffShipments.find((f) => f.dbId === dbId)?.id ?? dbId
   // 117: the stage list holds every lifecycle step any of this agent's bookings is at, in lifecycle order (furthest along last)
   const stages = useMemo(() => {
@@ -672,7 +672,7 @@ function SoaTab({ agentId }: { agentId: string }) {
   const rks = useCompanyKind() === 'rks' // RKS has no statement lines: an open month's net is on its SOA page
   const navigate = useNavigate()
   const [rows, setRows] = useState<{ id: string; month: string; status: string; opening: number | null; net: number | null; lines: number }[] | null>(null)
-  const [month, setMonth] = useState(new Date().toISOString().slice(0, 7))
+  const [month, setMonth] = useBackState('rks-agent-detail.month', new Date().toISOString().slice(0, 7))
   const [msg, setMsg] = useState('')
   const [yearEnd, setYearEnd] = useState<{ id: string; name: string }[] | null>(null)
   useEffect(() => {

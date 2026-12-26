@@ -1,3 +1,4 @@
+import { useBackState } from '../../lib/backState'
 import { placeWord } from '../../lib/finalPlace'
 import { useMemo, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -36,8 +37,8 @@ const ICD_CHIP: Record<PendStatus, string> = { arrive: 'Yet to arrive', podonly:
 export function MnrPendencyReport({ boxes, today, companyName, logo, fpodReady, picker, icdOnly = false }: { icdOnly?: boolean; boxes: MnrBox[]; today: string; companyName: string; logo: string | null | undefined; fpodReady: boolean; /** the report pick, shown first in this report's toolbar */ picker?: ReactNode }) {
   const navigate = useNavigate()
   const [asOn, setAsOn] = useState(today)
-  const [chip, setChip] = useState<Chip>('podonly')
-  const [pod, setPod] = useState(''); const [fpod, setFpod] = useState(''); const [cust, setCust] = useState(''); const [line, setLine] = useState(''); const [q, setQ] = useState('')
+  const [chip, setChip] = useBackState<Chip>('mnr-pendency-report.chip', 'podonly')
+  const [pod, setPod] = useBackState('mnr-pendency-report.pod', ''); const [fpod, setFpod] = useBackState('mnr-pendency-report.fpod', ''); const [cust, setCust] = useBackState('mnr-pendency-report.cust', ''); const [line, setLine] = useBackState('mnr-pendency-report.line', ''); const [q, setQ] = useBackState('mnr-pendency-report.q', '')
   const [msg, setMsg] = useState('')
   const on = asOn || today
   const openRow = (id: string) => navigate(`/mnr-tracking/${id}`, { state: { back: '/mnr-tracking?tab=Pendency' } })

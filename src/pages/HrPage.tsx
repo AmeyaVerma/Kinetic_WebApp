@@ -1,3 +1,4 @@
+import { useBackState } from '../lib/backState'
 import { useMemo, useState } from 'react'
 import { Users, CalendarOff, ClipboardCheck, FileWarning, GraduationCap, Plus } from 'lucide-react'
 import { Card } from '../components/ui/Card'
@@ -40,7 +41,7 @@ export function HrPage() {
   const { employees, leaveRequests, payrollRuns, cancelLeave } = useDataStore()
 
   // Every card is a function in src/lib/kpi.ts that returns the rows; the tables below render the same rows.
-  const [showExited, setShowExited] = useState(false)
+  const [showExited, setShowExited] = useBackState('hr-page.showExited', false)
   const kpis = useMemo(
     () => ({
       headcount: kpi.headcount(employees).length,

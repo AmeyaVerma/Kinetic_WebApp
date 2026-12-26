@@ -1,3 +1,4 @@
+import { useBackState } from '../../lib/backState'
 import { useEffect, useMemo, useState } from 'react'
 import { Card } from '../ui/Card'
 import { CsvButton } from '../ui/CsvButton'
@@ -28,7 +29,7 @@ interface Bill {
  * under it.
  */
 export function ExtraReports() {
-  const [tab, setTab] = useState('payables')
+  const [tab, setTab] = useBackState('extra-reports.tab', 'payables')
   return (
     <div className="space-y-4">
       <Tabs

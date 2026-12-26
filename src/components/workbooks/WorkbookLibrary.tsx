@@ -1,3 +1,4 @@
+import { useBackState } from '../../lib/backState'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, Download, FolderClosed, Pencil, Plus, Search, Trash2, Upload, X } from 'lucide-react'
 import { PageHeader } from '../ui/PageHeader'
@@ -32,7 +33,7 @@ export function WorkbookLibrary({ onLegacy, embedded = false }: { onLegacy?: () 
   const [jumpFilter, setJumpFilter] = useState<string | undefined>(undefined)
   const [folder, setFolder] = useState<string | null>(null)
   const [tag, setTag] = useState<string | null>(null)
-  const [q, setQ] = useState('')
+  const [q, setQ] = useBackState('workbook-library.q', '')
   const [hits, setHits] = useState<SearchHit[] | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [pending, setPending] = useState<Pending | null>(null)

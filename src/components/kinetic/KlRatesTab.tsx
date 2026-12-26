@@ -1,3 +1,4 @@
+import { useBackState } from '../../lib/backState'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Trash2 } from 'lucide-react'
 import type { Booking } from '../../lib/types'
@@ -44,7 +45,7 @@ export function KlRatesTab({ booking, onPrefill }: { booking: Booking; onPrefill
   const [item, setItem] = useState<{ id: string; name: string } | null>(null)
   const [amt, setAmt] = useState(0)
   const [cur, setCur] = useState<'USD' | 'INR'>('USD')
-  const [side, setSide] = useState<'sell' | 'buy'>('sell')
+  const [side, setSide] = useBackState<'sell' | 'buy'>('kl-rates-tab.side', 'sell')
   const [picked, setPicked] = useState<string[]>([]), [msg, setMsg] = useState('')
 
   // Saved straight to the database and read back: the store may not hold this booking's charges, and then Remove did nothing.

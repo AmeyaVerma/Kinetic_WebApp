@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useBackState } from '../../lib/backState'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, Download, Info, Search } from 'lucide-react'
 import { Card } from '../../components/ui/Card'
 import { Button } from '../../components/ui/Button'
@@ -54,12 +55,12 @@ export function HsCodesMasterPage() {
 
   // Ameya (19 Dec): the open tab stays in the address, so a reload keeps it (?sub= when shown inside a merged page's own ?tab=)
   const [tab, setTab] = useUrlParam(useInTab() ? 'sub' : 'tab', 'codes')
-  const [query, setQuery] = useState('')
-  const [chapter, setChapter] = useState('')
+  const [query, setQuery] = useBackState('hs-codes-master-page.query', '')
+  const [chapter, setChapter] = useBackState('hs-codes-master-page.chapter', '')
   const [chapters, setChapters] = useState<{ code: string; description: string }[]>([])
   const [rows, setRows] = useState<CodeRow[]>([])
   const [total, setTotal] = useState<number | null>(null)
-  const [page, setPage] = useState(0)
+  const [page, setPage] = useBackState('hs-codes-master-page.page', 0)
   const [matches, setMatches] = useState<number | null>(null)
   const [countries, setCountries] = useState<CountryRow[]>([])
   const [loading, setLoading] = useState(true)
@@ -116,8 +117,10 @@ export function HsCodesMasterPage() {
     }
   }, [query, chapter, page])
 
-  // A new search or chapter starts again from the first page.
+  // A new search or chapter starts again from the first page; the first run is the page coming back, which keeps its place.
+  const first = useRef(true)
   useEffect(() => {
+    if (first.current) { first.current = false; return }
     setPage(0)
   }, [query, chapter])
 

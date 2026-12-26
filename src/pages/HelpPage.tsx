@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react'
+import { useBackState } from '../lib/backState'
+import { useMemo } from 'react'
 import { Link, Navigate, useParams } from 'react-router-dom'
 import { BookOpen, ChevronLeft, ChevronRight, Image as ImageIcon, Search } from 'lucide-react'
 import { PageHeader } from '../components/ui/PageHeader'
@@ -8,7 +9,7 @@ import { useCompanyKind } from '../lib/company'
 
 /** N2: Help, the list of tutorials. */
 export function HelpPage() {
-  const [q, setQ] = useState('')
+  const [q, setQ] = useBackState('help-page.q', '')
   const needle = q.trim().toLowerCase()
   const kind = useCompanyKind()
   const shown = useMemo(() => helpTopicsFor(kind).filter((t) => !needle || `${t.title} ${t.summary} ${t.steps.map((s) => s.title).join(' ')}`.toLowerCase().includes(needle)), [needle, kind])

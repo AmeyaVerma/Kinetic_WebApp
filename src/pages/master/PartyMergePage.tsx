@@ -1,3 +1,4 @@
+import { useBackState } from '../../lib/backState'
 import { useEffect, useState } from 'react'
 import { ArrowLeft } from 'lucide-react'
 import { Card } from '../../components/ui/Card'
@@ -62,7 +63,7 @@ function SideBySide({ aId, bId }: { aId: string; bId: string }) {
 
 /** F5 (K16): Admin picks a survivor and one or more duplicates, sees a was/now preview with counts, then approves. Nothing moves before that. */
 function ManualMerge({ onDone }: { onDone: () => void }) {
-  const [q, setQ] = useState('')
+  const [q, setQ] = useBackState('party-merge-page.q', '')
   const [opts, setOpts] = useState<PartyOpt[]>([])
   const [keep, setKeep] = useState<PartyOpt | null>(null)
   const [drops, setDrops] = useState<PartyOpt[]>([])

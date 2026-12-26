@@ -1,3 +1,4 @@
+import { useBackState } from '../../lib/backState'
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { PageHeader } from '../../components/ui/PageHeader'
@@ -29,7 +30,7 @@ export function PortInvoicesPage() {
   const [rows, setRows] = useState<PortInvoice[] | null>(null)
   const [state, setState] = useState<{ missing: boolean; error: string | null }>({ missing: false, error: null })
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
-  const [q, setQ] = useState('')
+  const [q, setQ] = useBackState('port-invoices-page.q', '')
   const load = useCallback(async () => { const r = await loadPortInvoices(); setState({ missing: r.missing, error: r.error }); setRows(r.rows) }, [])
   useEffect(() => { void load() }, [load])
   if (state.missing) return <NotSwitchedOn what="Port invoices" />

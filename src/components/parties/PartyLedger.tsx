@@ -1,3 +1,4 @@
+import { useBackState } from '../../lib/backState'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { AlertTriangle, BookOpen, Plus } from 'lucide-react'
@@ -44,12 +45,12 @@ const fyStart = (d: string) => (Number(d.slice(5, 7)) >= 4 ? `${d.slice(0, 4)}-0
  */
 export function PartyLedger({ partyId }: { partyId: string }) {
   const today = new Date().toISOString().slice(0, 10)
-  const [from, setFrom] = useState(fyStart(today))
-  const [to, setTo] = useState(today)
+  const [from, setFrom] = useBackState('party-ledger.from', fyStart(today))
+  const [to, setTo] = useBackState('party-ledger.to', today)
   const [info, setInfo] = useState<{ party: PartyInfo; docs: ErpLedgerDoc[] } | null | undefined>(undefined)
   const [err, setErr] = useState('')
   const [source, setSource] = useState<Source>('erp')
-  const [onlyDiff, setOnlyDiff] = useState(false)
+  const [onlyDiff, setOnlyDiff] = useBackState('party-ledger.onlyDiff', false)
   const [reload, setReload] = useState(0)
   const [advForm, setAdvForm] = useState<null | { direction: 'Received' | 'Paid'; on: string; currency: string; fx: string; amount: string; mode: string; reference: string; note: string }>(null)
   const [applyFor, setApplyFor] = useState<null | { adv: ErpLedgerDoc; target: string; amount: string }>(null)

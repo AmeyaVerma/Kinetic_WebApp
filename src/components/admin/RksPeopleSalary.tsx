@@ -1,3 +1,4 @@
+import { useBackState } from '../../lib/backState'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ArrowLeft, Download, Landmark, Plus } from 'lucide-react'
 import { Card } from '../ui/Card'
@@ -299,7 +300,7 @@ export function SalaryRunsTab() {
   const company = useAuthStore((s) => s.companies.find((c) => c.id === s.activeCompanyId)?.name ?? 'RKS Global Logistics')
   const kind = useCompanyKind()
   const me = useAuthStore((s) => s.session?.user.id ?? null)
-  const [month, setMonth] = useState(thisMonth())
+  const [month, setMonth] = useBackState('rks-people-salary.month', thisMonth())
   const [run, setRun] = useState<{ id: string } | null | undefined>(undefined)
   const [lines, setLines] = useState<Line[]>([])
   const [emps, setEmps] = useState<EmpRow[]>([])

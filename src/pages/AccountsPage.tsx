@@ -158,7 +158,7 @@ export function AccountsPage() {
   })
   const [status, setStatus] = useBackState('accounts.status', 'All')
   const [zoho, setZoho] = useBackState<(typeof ZOHO_FILTERS)[number]>('accounts.zoho', 'All')
-  const [showTest, setShowTest] = useState(false)
+  const [showTest, setShowTest] = useBackState('accounts-page.showTest', false)
   const [range, setRange] = useBackState<DateRange>('accounts.range', 'any')
   const [from, setFrom] = useBackState('accounts.from', '')
   const [to, setTo] = useBackState('accounts.to', '')

@@ -1,3 +1,4 @@
+import { useBackState } from '../../../lib/backState'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { RefreshCw } from 'lucide-react'
@@ -42,7 +43,7 @@ export function ZohoByBooking() {
     const t = window.setTimeout(() => setSynced(false), 1000)
     return () => window.clearTimeout(t)
   }, [synced])
-  const [kind, setKind] = useState<'' | 'invoice' | 'bill'>('')
+  const [kind, setKind] = useBackState<'' | 'invoice' | 'bill'>('zoho-by-booking.kind', '')
   const [allDates, setAllDates] = useState(false)
   const from = allDates ? null : f.query.from
   const to = allDates ? null : f.query.to

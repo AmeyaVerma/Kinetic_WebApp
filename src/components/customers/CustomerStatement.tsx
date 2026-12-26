@@ -1,3 +1,4 @@
+import { useBackState } from '../../lib/backState'
 import { useState } from 'react'
 import { Button } from '../ui/Button'
 import { TextInput } from '../ui/Field'
@@ -14,8 +15,8 @@ export function CustomerStatement({ partyId, partyName }: { partyId: string; par
   // Kinetic (21 Dec, Siddharth): the statement follows the party's Ledger, so drafts, cancelled, void and test documents stay off it, as they do on the Ledger tab.
   const sameAsLedger = useCompanyKind() === 'kinetic'
   const today = new Date().toISOString().slice(0, 10)
-  const [from, setFrom] = useState(`${today.slice(0, 4)}-04-01`)
-  const [to, setTo] = useState(today)
+  const [from, setFrom] = useBackState('customer-statement.from', `${today.slice(0, 4)}-04-01`)
+  const [to, setTo] = useBackState('customer-statement.to', today)
   const [tables, setTables] = useState<StTable[] | null>(null)
   const [msg, setMsg] = useState('')
   const [busy, setBusy] = useState(false)

@@ -1,3 +1,4 @@
+import { useBackState } from '../../lib/backState'
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabaseClient'
@@ -27,7 +28,7 @@ export function ActualProfit() {
   const [rows, setRows] = useState<Row[] | null>(null)
   const [err, setErr] = useState('')
   const [by, setBy] = useState<By>('customer')
-  const [month, setMonth] = useState(currentMonth())
+  const [month, setMonth] = useBackState('actual-profit.month', currentMonth())
   const [msg, setMsg] = useState('')
   // F57, F170: at RKS, and at a company with this switch (SQL 3642), these are the Company report's figures, for the bookings with every invoice in
   const rks = useFeature('freight_profit')

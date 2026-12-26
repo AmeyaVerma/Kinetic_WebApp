@@ -1,3 +1,4 @@
+import { useBackState } from '../lib/backState'
 import { useCallback, useEffect, useState } from 'react'
 import { fillContainerSlots } from '../lib/containerSlots'
 import { Link } from 'react-router-dom'
@@ -23,7 +24,7 @@ interface Bk { id: string; ref: string; customer_name: string | null }
 export function MailInboxPage() {
   const access = useAccess()
   const canView = access.can('mail.inbox.view'), canUse = access.can('mail.inbox.use')
-  const [tab, setTab] = useState<'mails' | 'reader'>('mails')
+  const [tab, setTab] = useBackState<'mails' | 'reader'>('mail-inbox-page.tab', 'mails')
   if (!access.loaded) return <Loading />
   if (!canView) return <p className="text-sm text-muted">You do not have the tick for the mail inbox. Ask an Admin.</p>
   return (
@@ -39,7 +40,7 @@ function Mails({ canUse }: { canUse: boolean }) {
   const [rows, setRows] = useState<Mail[] | null>(null)
   const [msg, setMsg] = useState('')
   const [pick, setPick] = useState<Record<string, string>>({})
-  const [q, setQ] = useState('')
+  const [q, setQ] = useBackState('mail-inbox-page.q', '')
   const [cands, setCands] = useState<Bk[]>([])
   const load = useCallback(async () => { const { data } = await supabase.from('rks_mail_inbox').select('id, from_addr, subject, received_at, body_text, ff_shipment_id, matched, attachments').order('received_at', { ascending: false }).limit(200); setRows((data as Mail[]) ?? []) }, [])
   useEffect(() => { void load() }, [load])
@@ -94,7 +95,7 @@ function Reader({ canUse }: { canUse: boolean }) {
   const [method, setMethod] = useState('')
   const [sg, setSg] = useState<Suggestions | null>(null)
   const [tick, setTick] = useState<Record<string, boolean>>({})
-  const [q, setQ] = useState('')
+  const [q, setQ] = useBackState('mail-inbox-page.q2', '')
   const [cands, setCands] = useState<Bk[]>([])
   const [ff, setFf] = useState('')
   const [slot, setSlot] = useState<SlotKey | ''>('')

@@ -1,3 +1,4 @@
+import { useBackState } from '../../lib/backState'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { ArrowLeft, Plus, Warehouse } from 'lucide-react'
@@ -22,7 +23,7 @@ export function IcdsMasterPage() {
   const navigate = useNavigate()
   const [icds, setIcds] = useState<IcdRecord[]>([])
   const [loading, setLoading] = useState(true)
-  const [query, setQuery] = useState('')
+  const [query, setQuery] = useBackState('icds-master-page.query', '')
 
   useEffect(() => {
     supabase

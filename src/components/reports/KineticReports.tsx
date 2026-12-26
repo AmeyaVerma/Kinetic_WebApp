@@ -1,3 +1,4 @@
+import { useBackState } from '../../lib/backState'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ReportLayout } from './RksReports'
 import { Select } from '../ui/Field'
@@ -47,8 +48,8 @@ export function KineticReports() {
   const seesProfit = useIsAdminView()
   // 1240: profit is Admin only, also while an Admin previews someone
   const isAdmin = (viewAs ?? me?.role) === 'admin' && seesProfit
-  const [kind, setKind] = useState<Kind>('volume')
-  const [showTest, setShowTest] = useState(false)
+  const [kind, setKind] = useBackState<Kind>('kinetic-reports.kind', 'volume')
+  const [showTest, setShowTest] = useBackState('kinetic-reports.showTest', false)
   const { bookings, charges, milestones, fetchBookings, fetchCharges } = useDataStore()
   useEffect(() => { void fetchBookings().then(() => fetchCharges()) /* charges are matched to bookings, so bookings come first */ }, [fetchBookings, fetchCharges])
   const base = useMemo(() => bookings.filter((b) => b.module === 'nvocc' && !b.demo && (showTest || !b.isTest)), [bookings, showTest])
@@ -97,7 +98,7 @@ function groupKey(b: Booking, g: Group, agents: Record<string, string>): string 
 
 function VolumeReport({ base }: { base: Booking[] }) {
   const [g, setG] = useState<Group>('Lane')
-  const [dir, setDir] = useState('')
+  const [dir, setDir] = useBackState('kinetic-reports.dir', '')
   const agents = useAgentNames()
   const rows = useMemo(() => {
     const m = new Map<string, { bookings: number; containers: number; teu: number }>()
@@ -160,7 +161,7 @@ function ProfitReport({ base, charges }: { base: Booking[]; charges: Parameters<
 function BlRegisterReport({ base }: { base: Booking[] }) {
   const [rows, setRows] = useState<{ bl_number: string; booking_id: string | null; allocated_at: string; voided_at: string | null }[]>([])
   const [drafts, setDrafts] = useState<{ booking_id: string; status: string; lifecycle: string | null; created_at: string; bl_number: string | null }[]>([])
-  const [show, setShow] = useState<'register' | 'drafts'>('register')
+  const [show, setShow] = useBackState<'register' | 'drafts'>('kinetic-reports.show', 'register')
   useEffect(() => {
     void supabase.from('bl_number_register').select('bl_number, booking_id, allocated_at, voided_at').order('allocated_at', { ascending: false }).limit(2000).then(({ data }) => setRows((data ?? []) as never))
     void supabase.from('bls').select('booking_id, status, lifecycle, created_at, bl_number').eq('role', 'House').in('lifecycle', ['Draft', 'Edited', 'Awaiting approval']).limit(2000).then(({ data }) => setDrafts((data ?? []) as never))
@@ -302,7 +303,7 @@ const mondayOf = (iso: string): string => {
 /** K14: containers committed with each shipping line (per service and week) against what Kinetic actually booked on that line that week (by ETD). */
 function SpaceReport({ base, canEdit }: { base: Booking[]; canEdit: boolean }) {
   const [rows, setRows] = useState<{ id: string; shipping_line: string; service: string; week_start: string; committed: number }[]>([])
-  const [line, setLine] = useState('')
+  const [line, setLine] = useBackState('kinetic-reports.line', '')
   const [service, setService] = useState('')
   const [week, setWeek] = useState('')
   const [qty, setQty] = useState('')
@@ -349,7 +350,7 @@ function SpaceReport({ base, canEdit }: { base: Booking[]; canEdit: boolean }) {
 /** K14: fleet utilisation. Idle days from the last activity, age, inspection due, and leased boxes with on-hire days and per-diem accrued. */
 function FleetUtilisationReport() {
   const { containers, fetchContainers } = useDataStore()
-  const [only, setOnly] = useState<'all' | 'leased' | 'idle' | 'inspection'>('all')
+  const [only, setOnly] = useBackState<'all' | 'leased' | 'idle' | 'inspection'>('kinetic-reports.only', 'all')
   useEffect(() => { void fetchContainers() }, [fetchContainers])
   const now = Date.now()
   const rows = useMemo(() => containers.map((c) => {

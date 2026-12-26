@@ -1,3 +1,4 @@
+import { useBackState } from '../../lib/backState'
 import { useCompanyKind, useFfKind, useRksLook } from '../../lib/company'
 import { useAccess } from '../../lib/access'
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
@@ -177,7 +178,7 @@ export function InvoicingPanel({
   const purchaseDocs = purchases.length
   const toLink = purchases.filter((d) => !d.paid).length
   const { said: buySaid, setSaid: setBuySaid, run: runBuy } = usePurchaseRun()
-  const [tab, setTab] = useState<Tab>('all')
+  const [tab, setTab] = useBackState<Tab>('invoicing-panel.tab', 'all')
   const [choosing, setChoosing] = useState(false)
   // Siddharth 11 Dec: once the rates are approved, Accounts starts the customer invoice from the approved sell lines (server: 0672)
   const [own, setOwn] = useState<{ lines: PrefillCharge[]; nonce: number } | null>(null)

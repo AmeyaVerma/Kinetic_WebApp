@@ -1,3 +1,4 @@
+import { useBackState } from '../../../lib/backState'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { useSimpleView } from '../../../lib/simpleView'
@@ -64,19 +65,19 @@ export function BankFeed() {
   const [syncing, setSyncing] = useState(false)
   const [now, setNow] = useState(() => Date.now())
   const [account, setAccount] = useState('')
-  const [period, setPeriod] = useState<Period>('30')
-  const [from, setFrom] = useState(addDays(today, -30))
-  const [to, setTo] = useState(today)
-  const [dir, setDir] = useState<'all' | 'in' | 'out'>('all')
+  const [period, setPeriod] = useBackState<Period>('bank-feed.period', '30')
+  const [from, setFrom] = useBackState('bank-feed.from', addDays(today, -30))
+  const [to, setTo] = useBackState('bank-feed.to', today)
+  const [dir, setDir] = useBackState<'all' | 'in' | 'out'>('bank-feed.dir', 'all')
   // card review (20 Dec): the Finance card "Bank lines to match" opens this page on those lines (?only=unmatched)
-  const [onlyUncat, setOnlyUncat] = useState(() => new URLSearchParams(window.location.search).get('only') === 'unmatched')
-  const [q, setQ] = useState('')
+  const [onlyUncat, setOnlyUncat] = useBackState('bank-feed.onlyUncat', () => new URLSearchParams(window.location.search).get('only') === 'unmatched')
+  const [q, setQ] = useBackState('bank-feed.q', '')
   // ERP matching (SQL 2010): who can see bank lines can match them; removing a match that recorded a payment is Admin only (it voids it)
   const simple = useSimpleView() // 22 Dec: the MD reads the bank lines; matching and syncing are staff work
   const canMatch = canOpen && !simple
   const [tick, setTick] = useState(0)
   const [openLine, setOpenLine] = useState<MatchLine | null>(null)
-  const [onlySuggested, setOnlySuggested] = useState(false)
+  const [onlySuggested, setOnlySuggested] = useBackState('bank-feed.onlySuggested', false)
   // M1: a line of the morning summary opens its own bank line (?line=), once
   const wanted = useRef(new URLSearchParams(window.location.search).get('line'))
   useEffect(() => {

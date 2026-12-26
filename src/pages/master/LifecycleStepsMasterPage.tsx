@@ -1,3 +1,4 @@
+import { useBackState } from '../../lib/backState'
 import { useCallback, useEffect, useState } from 'react'
 import { ArrowDown, ArrowLeft, ArrowUp, Plus } from 'lucide-react'
 import { Card } from '../../components/ui/Card'
@@ -32,7 +33,7 @@ export function LifecycleStepsMasterPage({ embedded = false }: { embedded?: bool
   const [newName, setNewName] = useState<Record<string, string>>({})
   // Part E (final decisions): Export and Import tabs at the RKS company ("Arrived at FPOD" is added by SQL 1184)
   const rksFinal = useFfKind() === 'rks' // KR4
-  const [dir, setDir] = useState<'Export' | 'Import'>('Export')
+  const [dir, setDir] = useBackState<'Export' | 'Import'>('lifecycle-steps-master-page.dir', 'Export')
 
   const load = useCallback(async () => {
     const { data } = await supabase.from('lifecycle_steps').select('id, direction, mode, seq, name, active, is_closing, owner_role').order('seq')

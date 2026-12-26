@@ -86,7 +86,7 @@ function LegacyFreightPage() {
   }, [fetchFfShipments])
 
   // Test shipments stay out of the list and every figure unless an Admin ticks the box.
-  const [showTest, setShowTest] = useState(false)
+  const [showTest, setShowTest] = useBackState('freight-page.showTest', false)
   const me = useCurrentUser()
   const asRole = useAuthStore((s) => s.viewAsRole)
   const isAdmin = (asRole ?? me?.role) === 'admin'

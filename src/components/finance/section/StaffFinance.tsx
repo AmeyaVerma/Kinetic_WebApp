@@ -1,3 +1,4 @@
+import { useBackState } from '../../../lib/backState'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { ArrowUpRight, FileSpreadsheet, Search, X } from 'lucide-react'
@@ -341,7 +342,7 @@ export function StaffReceivables() {
   const f = useFinanceFilters()
   const lp = useListParams()
   const open = useOpenDoc()
-  const [q, setQ] = useState('')
+  const [q, setQ] = useBackState('staff-finance.q', '')
   const rks = useCompanyKind() !== 'fedrex' // Kinetic too (SQL 3581): one definition of what customers owe
   const feed = useFeed(() => staffArWithGroup(), [])
   const view = lp.view === 'invoice' ? 'invoice' : 'customer'
@@ -460,7 +461,7 @@ export function StaffPayables() {
   const nav = useNavigate()
   const lp = useListParams()
   const open = useOpenDoc()
-  const [q, setQ] = useState('')
+  const [q, setQ] = useBackState('staff-finance.q2', '')
   const feed = useFeed(() => staffAp('open', ALL_FROM, ALL_TO), [])
   const links = useBillLinks()
   const view = lp.view === 'bill' ? 'bill' : 'vendor'
@@ -509,7 +510,7 @@ export function SalesRegister() {
   const a = useFinanceAccess()
   const open = useOpenDoc()
   const lp = useListParams()
-  const [q, setQ] = useState('')
+  const [q, setQ] = useBackState('staff-finance.q3', '')
   const [src, setSrc] = useState<'all' | 'erp' | 'zoho'>('all')
   const feed = useFeed(() => staffAr('period', f.query.from, f.query.to), [f.query.from, f.query.to])
   const view = (lp.view === 'customer' || lp.view === 'month' ? lp.view : 'doc') as 'doc' | 'customer' | 'month'
@@ -583,7 +584,7 @@ export function PurchaseRegister() {
   const a = useFinanceAccess()
   const open = useOpenDoc()
   const lp = useListParams()
-  const [q, setQ] = useState('')
+  const [q, setQ] = useBackState('staff-finance.q4', '')
   const feed = useFeed(() => staffAp('period', f.query.from, f.query.to), [f.query.from, f.query.to])
   const links = useBillLinks()
   const view = (lp.view === 'vendor' || lp.view === 'month' ? lp.view : 'doc') as 'doc' | 'vendor' | 'month'

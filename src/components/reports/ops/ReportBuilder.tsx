@@ -1,3 +1,4 @@
+import { useBackState } from '../../../lib/backState'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronLeft, Plus, Save, Search, Trash2, X } from 'lucide-react'
 import { useAuthStore } from '../../../store/useAuthStore'
@@ -44,7 +45,7 @@ function presets(rows: OpsRow[]): { key: string; label: string; hint: string; se
 
 /** A searchable tick list of the values a field takes (given the other filters), most used first. */
 function ValuePicker({ field, options, picked, onChange, onClose }: { field: FieldKey; options: { value: string; n: number }[]; picked: string[]; onChange: (v: string[]) => void; onClose: () => void }) {
-  const [q, setQ] = useState('')
+  const [q, setQ] = useBackState('report-builder.q', '')
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const away = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) onClose() }

@@ -1,3 +1,4 @@
+import { useBackState } from '../../../lib/backState'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { ExternalLink, Upload } from 'lucide-react'
@@ -45,12 +46,12 @@ export function NoDues() {
   const canUse = a.use('fin.no_dues')
   const [params, setParams] = useSearchParams()
   const [years, setYears] = useState<NoDuesYear[] | null>(null)
-  const [fy, setFy] = useState('')
+  const [fy, setFy] = useBackState('no-dues.fy', '')
   const [rows, setRows] = useState<NoDuesRow[] | null>(null)
   const [error, setError] = useState('')
   const [msg, setMsg] = useState('')
-  const [filter, setFilter] = useState<Filter>(() => (params.get('show') === 'not-asked' ? 'Not asked yet' : 'All'))
-  const [q, setQ] = useState('')
+  const [filter, setFilter] = useBackState<Filter>('no-dues.filter', () => (params.get('show') === 'not-asked' ? 'Not asked yet' : 'All'))
+  const [q, setQ] = useBackState('no-dues.q', '')
   const [picked, setPicked] = useState<Set<string>>(new Set())
   // RKS motion 68: the bulk bar slides up when the first party is picked and back down when the picks are cleared
   const bulkBar = useExit(picked.size > 0, 200)

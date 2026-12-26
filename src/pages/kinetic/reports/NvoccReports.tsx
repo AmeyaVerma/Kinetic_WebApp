@@ -1,3 +1,4 @@
+import { useBackState } from '../../../lib/backState'
 import { useEffect, useMemo, useState } from 'react'
 import { Card, CardHeader } from '../../../components/ui/Card'
 import { CsvButton } from '../../../components/ui/CsvButton'
@@ -96,7 +97,7 @@ function Volume() {
   // sweep item 7: the report reads the bookings itself (it used to wait for another page to have read them)
   useEffect(() => { void fetchBookings(); void fetchParties() }, [fetchBookings, fetchParties])
   const [by, setBy] = useState<'month' | 'lane' | 'customer' | 'agent'>('month')
-  const [dir, setDir] = useState<'' | 'Export' | 'Import'>('')
+  const [dir, setDir] = useBackState<'' | 'Export' | 'Import'>('nvocc-reports.dir', '')
   const input = useMemo<VolInput[]>(() => {
     const name = new Map(parties.map((p) => [p.id, p.displayName || p.legalName]))
     return bookings.filter((b) => b.module === 'nvocc' && !b.demo && !b.isTest && (!dir || b.direction === dir)).map((b) => {
@@ -230,7 +231,7 @@ function Mnr() {
 
 function Money() {
   const one = useFeature('nv_profit')
-  const [month, setMonth] = useState(() => new Date().toISOString().slice(0, 7))
+  const [month, setMonth] = useBackState('nvocc-reports.month', () => new Date().toISOString().slice(0, 7))
   const load = useRpc<MoneyRow[]>('kl_home_money', { p_month: `${month}-01` }, (d) => (d as MoneyRow[]).map((x) => ({ ...x, amount: x.amount == null ? null : Number(x.amount) })), [month])
   const rows = load?.rows ?? []
   return (
@@ -405,7 +406,7 @@ function Rollovers() {
   const [load, setLoad] = useState<Awaited<ReturnType<typeof loadAllRollovers>> | null>(null)
   const [names, setNames] = useState<Map<string, string>>(new Map())
   const [by, setBy] = useState<'agent' | 'line' | 'port' | 'reason'>('agent')
-  const [group, setGroup] = useState<'' | 'Customer' | 'Line/Agent'>('')
+  const [group, setGroup] = useBackState<'' | 'Customer' | 'Line/Agent'>('nvocc-reports.group', '')
   useEffect(() => {
     let live = true
     void loadAllRollovers().then((l) => { if (live) setLoad(l) })

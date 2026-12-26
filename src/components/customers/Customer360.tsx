@@ -1,3 +1,4 @@
+import { useBackState } from '../../lib/backState'
 import { useEffect, useState } from 'react'
 import { MetricCard } from '../ui/MetricCard'
 import { Link } from 'react-router-dom'
@@ -32,7 +33,7 @@ export function Customer360({ partyId, onTab, rksFinal = false }: { partyId: str
   useEffect(() => { void Promise.resolve(supabase.rpc('rks_customer_staff_stats', { p_party: partyId })).then(({ data }) => { const r = (data as { overdue_count: number; avg_clearance_days: number | null; open_bookings: number; bookings_fy: number }[] | null)?.[0]; if (r) setSstat(r) }) }, [partyId])
   const [v, setV] = useState<View | null | undefined>(undefined)
   const [profit, setProfit] = useState<Profit[]>([])
-  const [showClosed, setShowClosed] = useState(true)
+  const [showClosed, setShowClosed] = useBackState('customer360.showClosed', true)
   useEffect(() => {
     let live = true
     void (async () => {

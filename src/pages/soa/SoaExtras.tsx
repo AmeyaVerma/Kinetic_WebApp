@@ -1,3 +1,4 @@
+import { useBackState } from '../../lib/backState'
 import { useCallback, useEffect, useState } from 'react'
 import { OverlayDialog } from '../../components/ui/OverlayDialog'
 import { useNavigate } from 'react-router-dom'
@@ -76,7 +77,7 @@ export const currentFy = () => { const d = new Date(); const y = d.getMonth() >=
 export function YearEndDialog({ agents, agentId: startAgent, onClose }: { agents: { id: string; name: string }[]; agentId?: string; onClose: () => void }) {
   const tenant = useAuthStore((s) => s.activeCompanyId)
   const [agentId, setAgentId] = useState(startAgent ?? '')
-  const [fy, setFy] = useState(currentFy())
+  const [fy, setFy] = useBackState('soa-extras.fy', currentFy())
   const [data, setData] = useState<YearRow[] | null>(null)
   const [stmts, setStmts] = useState<Stmt[]>([])
   const [busy, setBusy] = useState(false)

@@ -1,3 +1,4 @@
+import { useBackState } from '../../lib/backState'
 import { useEffect, useMemo, useState } from 'react'
 import { Card } from '../ui/Card'
 import { CsvButton } from '../ui/CsvButton'
@@ -18,7 +19,7 @@ const TABLES: [ShipmentGroupKey, string, string][] = [['customer', 'By customer'
 export function ShipmentsByReport({ shipments }: { shipments: FfShipment[] }) {
   const [months, setMonths] = useState(12)
   const [order, setOrder] = useState<'containers' | 'name'>('containers')
-  const [view, setView] = useState<'table' | 'bars'>('table')
+  const [view, setView] = useBackState<'table' | 'bars'>('shipments-by-report.view', 'table')
   const [rows, setRows] = useState<Map<string, number>>(new Map())
 
   // container rows per booking (one query; RLS limits it to what this person may see)

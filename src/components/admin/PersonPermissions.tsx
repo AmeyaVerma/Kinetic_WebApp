@@ -1,3 +1,4 @@
+import { useBackState } from '../../lib/backState'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Card } from '../ui/Card'
 import { Button } from '../ui/Button'
@@ -39,10 +40,10 @@ const baseLabel = (l: string) => l.replace(/: (see|do)$/, '')
 export function PersonPermissions({ person, colleagues }: { person: { userId: string; name: string }; colleagues: Colleague[] }) {
   const [rows, setRows] = useState<Row[] | null>(null)
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
-  const [q, setQ] = useState('')
+  const [q, setQ] = useBackState('person-permissions.q', '')
   const [shut, setShut] = useState<Record<string, boolean>>({})
   const [log, setLog] = useState<Change[] | null>(null)
-  const [showLog, setShowLog] = useState(false)
+  const [showLog, setShowLog] = useBackState('person-permissions.showLog', false)
   const [copyFrom, setCopyFrom] = useState('')
   const rks = useRksLook()
   const rksCo = useFfKind() === 'rks' // KR5: RKS and Kinetic

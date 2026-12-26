@@ -1,3 +1,4 @@
+import { useBackState } from '../../lib/backState'
 import { useEffect, useState } from 'react'
 import { MasterDeleteButton } from '../../components/masters/MasterDeleteButton'
 import { ArrowLeft, Plus } from 'lucide-react'
@@ -27,11 +28,11 @@ export function PackageTypesMasterPage() {
 
   const [types, setTypes] = useState<PackageTypeRecord[]>([])
   const [loading, setLoading] = useState(true)
-  const [query, setQuery] = useState('')
+  const [query, setQuery] = useBackState('package-types-master-page.query', '')
   const [newCode, setNewCode] = useState('')
   const [newName, setNewName] = useState('')
   const [check, setCheck] = useState<CheckRow[]>([])
-  const [showInactive, setShowInactive] = useState(false)
+  const [showInactive, setShowInactive] = useBackState('package-types-master-page.showInactive', false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
 

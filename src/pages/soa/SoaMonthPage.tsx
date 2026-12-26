@@ -40,7 +40,7 @@ export function SoaMonthPage() {
   const { agentId = '', month: ym = '' } = useParams()
   const [tab, setTab] = useBackState<TabKey>('soa-month.tab', new URLSearchParams(window.location.search).get('prior') ? 'giveback' : 'summary')
   const [m, setM] = useState<SoaMonth | null>(null)
-  const [agent, setAgent] = useState('')
+  const [agent, setAgent] = useBackState('soa-month-page.agent', '')
   const [lines, setLines] = useState<SoaLine[]>([])
   const [dd, setDd] = useState<SoaDdRow[]>([])
   const [uploads, setUploads] = useState<UploadRow[]>([])

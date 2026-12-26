@@ -238,9 +238,9 @@ export function ArrivalsReport({ rows, scope }: { rows: OpsRow[]; scope: Scope }
   const open = useOpenBookings()
   const today = todayIso()
   const add = (d: string, n: number) => { const x = new Date(`${d}T00:00:00Z`); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10) }
-  const [kind, setKind] = useState<'arrivals' | 'sailings'>('arrivals')
-  const [from, setFrom] = useState(add(today, -7))
-  const [to, setTo] = useState(add(today, 21))
+  const [kind, setKind] = useBackState<'arrivals' | 'sailings'>('ready-reports.kind', 'arrivals')
+  const [from, setFrom] = useBackState('ready-reports.from', add(today, -7))
+  const [to, setTo] = useBackState('ready-reports.to', add(today, 21))
   const [hideClosed, setHideClosed] = useState(true)
   const dateOfRow = (r: OpsRow) => (kind === 'arrivals' ? r.eta : r.etd)
   const list = rows.filter((r) => {
@@ -298,7 +298,7 @@ export function ArrivalsReport({ rows, scope }: { rows: OpsRow[]; scope: Scope }
 /* ── Handling and lifecycle status ──────────────────────────────── */
 export function StatusReport({ rows, scope }: { rows: OpsRow[]; scope: Scope }) {
   const open = useOpenBookings()
-  const [onlyOpen, setOnlyOpen] = useState(true)
+  const [onlyOpen, setOnlyOpen] = useBackState('ready-reports.onlyOpen', true)
   const base = rows.filter((r) => matchesScope(r, scope))
   const list = onlyOpen ? base.filter((r) => r.handling === 'Active' || r.handling === 'On hold') : scoped(rows, scope)
   const handling = (['Active', 'On hold', 'Closed', 'Cancelled'] as HandlingStatus[]).map((h) => ({ h, list: list.filter((r) => r.handling === h) }))
