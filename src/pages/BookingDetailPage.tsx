@@ -569,7 +569,7 @@ function useKlTabs(booking: import('../lib/types').Booking, isAdmin: boolean, bo
     { key: 'comments', label: commentCount ? `Comments ${commentCount}` : 'Comments' },
     { key: 'history', label: 'History' },
   ]
-  // F82 (SQL 3697): the Invoicing tab follows its own tick for everyone, not only on the slim page. A link with ?tab=invoicing opens the Overview then
+  // F82 (the switch invoicing_tab_tick): the Invoicing tab follows its own tick for everyone, not only on the slim page. A link with ?tab=invoicing opens the Overview then
   const tabs = all.filter((t) => !(tick && t.key === 'invoicing' && !isAdmin && access.loaded && !access.can('kb.invoicing.view'))).filter((t) => !slim || (t.key === 'container' ? access.can('kb.container.use') : t.key === 'invoicing' ? access.can('kb.invoicing.view') : !['shipment', 'comments', 'history'].includes(t.key)))
   return { tabs, commentCount, setCommentCount }
 }
