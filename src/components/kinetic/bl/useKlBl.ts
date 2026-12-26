@@ -3,7 +3,7 @@ import { supabase } from '../../../lib/supabaseClient'
 import { COMPANY_PUBLIC_COLS } from '../../../lib/identity'
 import type { Booking } from '../../../lib/types'
 import { buildBlSnapshot, type CompanySettingsLite } from '../../../lib/pdf/buildBlSnapshot'
-import type { BlSnapshot, KlBacksideFile } from '../../../lib/pdf/blSnapshot'
+import type { BlSnapshot } from '../../../lib/pdf/blSnapshot'
 import { consigneeBox, notifyBox } from '../../../lib/pdf/blRoute'
 import { blLane, portLocode, type PortRow } from '../../../lib/pdf/klBlNumber'
 import { KL_SELF_DELIVERY_AGENT } from '../../../lib/pdf/klBlCargo'
@@ -53,7 +53,7 @@ export async function addKlBl(booking: Booking, role: 'House' | 'Master', by: st
 }
 
 /** What the BL prints from besides the BL's own text, read in one go. */
-interface Source { booking: Booking; company: CompanySettingsLite; backside?: KlBacksideFile; hsLines: { code: string; cargo: string }[]; agent: string; ownPorts: OwnPort[]; lookups: { partyAddresses: Record<string, string>; fleetTypes: Record<string, string> } }
+interface Source { booking: Booking; company: CompanySettingsLite; hsLines: { code: string; cargo: string }[]; agent: string; ownPorts: OwnPort[]; lookups: { partyAddresses: Record<string, string>; fleetTypes: Record<string, string> } }
 
 /** Each party prints with its address from the Parties master, and each container with the fleet's size-type ("20HD"). */
 async function readLookups(booking: Booking): Promise<Source['lookups']> {
@@ -75,17 +75,14 @@ async function readLookups(booking: Booking): Promise<Source['lookups']> {
   return { partyAddresses, fleetTypes }
 }
 async function readSource(booking: Booking): Promise<Source> {
-  const [co, own, hs, agent, lookups, ours] = await Promise.all([
+  const [co, hs, agent, lookups, ours] = await Promise.all([
     supabase.from('company_settings').select(COMPANY_PUBLIC_COLS).limit(1).maybeSingle(),
-    supabase.from('company_settings').select('kl_bl_backside_path, kl_bl_backside_sha256').limit(1).maybeSingle(),
     supabase.from('booking_hs_lines').select('cargo_description, hs_code').eq('booking_id', booking.dbId!).order('sort_order').order('created_at'),
     agentBoxText(booking.podAgentId), readLookups(booking), loadOwnPorts(),
   ])
-  if (co.error || !co.data || own.error || hs.error || ours.error) throw new Error('source')
-  const b = own.data as { kl_bl_backside_path: string | null; kl_bl_backside_sha256: string | null } | null
+  if (co.error || !co.data || hs.error || ours.error) throw new Error('source')
   return {
     booking, company: co.data as unknown as CompanySettingsLite, agent, lookups, ownPorts: ours.rows,
-    ...(b?.kl_bl_backside_path && b.kl_bl_backside_sha256 ? { backside: { path: b.kl_bl_backside_path, sha256: b.kl_bl_backside_sha256 } } : {}),
     hsLines: ((hs.data as { cargo_description: string | null; hs_code: string | null }[] | null) ?? []).map((r) => ({ code: (r.hs_code ?? '').replace(/\./g, ''), cargo: r.cargo_description ?? '' })),
   }
 }
@@ -160,7 +157,7 @@ export function useKlBl(booking: Booking) {
       booking: b, company: s.company, blNumber: row.bl_number ?? '', blType: row.bl_type, printMode: 'Original', useContainerSheet: false, issuedAt: o.issuedAt ?? null,
       deliveryAgent: weDeliver(s) ? KL_SELF_DELIVERY_AGENT : s.agent || (!b.podAgentId && inIndia ? KL_SELF_DELIVERY_AGENT : ''), hsLines: s.hsLines, portNames, kinetic: s.lookups, edits: o.edits ?? null,
     })
-    return s.backside ? { ...snap, backside: s.backside } : snap
+    return snap
   }, [source, ports, portNames])
 
   return { ready, failed, bls, versions, checks, checksError, ports: ports ?? [], podInIndia, podIsOurs, reload, refresh, build }
