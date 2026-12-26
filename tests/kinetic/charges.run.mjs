@@ -23,7 +23,7 @@ const q = (t) => { let kind = 'read', arg, id; const run = async () => {
   const had = db.rows.filter((r) => r.id === id); db.rows = db.rows.filter((r) => r.id !== id); return { data: had.map((r) => ({ id: r.id })), error: null }
 }
 const o = new Proxy({}, { get: (_, k) => (k === 'then' ? (a, b) => run().then(a, b) : (...x) => { if (k === 'insert') { kind = k; arg = [x[0]].flat() } if (k === 'delete') kind = k; if (k === 'eq' && x[0] === 'id') id = x[1]; return o }) }); return o }
-export const supabase = { from: q, rpc: async (f, p) => (f === 'allocate_booking_ref' ? { data: 'KLTEST' + (db.bookings + 1), error: null } : f === 'hide_record' ? (db.refuse ? { data: null, error: { message: db.refuse } } : (db.hidden = [p.p_id, p.p_reason], db.rows = db.rows.filter((r) => r.id !== p.p_id), { data: null, error: null })) : { data: null, error: null }),
+export const supabase = { from: q, rpc: async (f, p) => (f === 'allocate_booking_ref' ? { data: 'KLTEST' + (db.bookings + 1), error: null } : f === 'hide_record' ? (db.refuse || !db.rows.some((r) => r.id === p.p_id) ? { data: null, error: { message: db.refuse || 'It is not there any more. Someone may have removed it already.' } } : (db.hidden = [p.p_id, p.p_reason], db.rows = db.rows.filter((r) => r.id !== p.p_id), { data: null, error: null })) : { data: null, error: null }),
   auth: { onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }), getSession: async () => ({ data: { session: null } }) }, channel: () => ({ on() { return this }, subscribe() { return this } }) }
 export const AUTH_STORAGE_KEY = 'x', SHARED_SESSION = false, supabaseUrl = '', supabaseConfigured = true
 export default supabase`)
@@ -82,6 +82,18 @@ export default supabase`)
   eq('and it can be removed then', [await st().removeCharge(st().charges.find((c) => c.bookingId === 'A').id), db.rows.length], [null, 0])
   { db.late = new Promise((r) => { land = r }); st().addCharge(line('A', 'asked why')); await tick(); const id = st().charges.find((c) => c.chargeName === 'asked why').id; await st().fetchCharges(); land(); db.late = null; await tick()
     eq('saved and read again while the reason was being typed: removed all the same', [names('A'), await st().removeCharge(id, 'typed by mistake'), names('A'), db.rows.length], [['asked why'], null, [], 0]) }
+  // the same line removed twice: the second time it is gone already, that is no failure and it does not come back
+  for (const why of [[], ['typed by mistake']]) {
+    const again = []; const said = await early('twice', async () => { await st().fetchCharges(); again.push(names('A').includes('twice'), await st().removeCharge(st().charges.find((c) => c.chargeName === 'twice').id, ...why)) }, ...why)
+    eq(`removed, read again and removed once more while its save was running${why.length ? ', with a reason' : ''}: gone, no false error`, [again, said], [[true, null], [false, null, [], 0]])
+    const two = []; const first = await early('pressed twice', async (id) => { two.push(st().removeCharge(id, ...why)) }, ...why)
+    eq('pressed twice before the save answered: both say it is gone', [first, await two[0]], [[false, null, [], 0], null])
+    db.refuse = null; st().addCharge(line('A', 'saved')); const id = st().charges.find((c) => c.chargeName === 'saved').id; await tick(); db.slow = why.length ? null : new Promise((r) => { free = r }); const both = [st().removeCharge(id, ...why), st().removeCharge(id, ...why)]; await tick(); free(); db.slow = null
+    eq('pressed twice after the save, and once more later: the same', [await Promise.all(both), await st().removeCharge(id, ...why), names('A'), db.rows.length], [[null, null], null, [], 0])
+  }
+  { const two = []; const first = await early('both refused', async (id) => { db.refuse = 'Not allowed.'; two.push(st().removeCharge(id)) }); eq('pressed twice and refused: both say so, and the line stands there once', [first, await two[0]], [[false, 'Not allowed.', ['both refused'], 1], 'Not allowed.']); db.refuse = null
+    const id = st().charges.find((c) => c.bookingId === 'A').id, dbId = st().charges.find((c) => c.bookingId === 'A').dbId; eq('then it can be removed', [await st().removeCharge(id), db.rows.length], [null, 0])
+    db.rows = [row(dbId, 'db-a', 'put back')]; await st().fetchCharges(); eq('put back and removed again: really taken off again', [names('A'), await st().removeCharge(dbId), names('A'), db.rows.length], [['put back'], null, [], 0]) }
   { db.refuse = 'Not allowed.'; st().addCharge(line('A', 'never saved')); const off = st().removeCharge(st().charges.at(-1).id); eq('removed, and its own save was refused: nothing is left to take off', [await off, names('A'), db.rows.length], [null, [], 0]); db.refuse = null }
   { let made; db.booking = new Promise((r) => { made = r }); const ref = await st().createBooking({}, [{ ...line('', 'keep') }, { ...line('', 'drop') }], { isAdmin: true }); await st().removeCharge(st().charges.find((c) => c.chargeName === 'drop').id); made(); db.booking = null; await tick()
     eq('a line of a new booking, removed before the booking itself was saved: never saved', [names(ref), db.rows.map((r) => r.charge_name)], [['keep'], ['keep']]); db.rows = []; await st().fetchCharges() }

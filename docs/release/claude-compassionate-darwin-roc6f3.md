@@ -78,7 +78,7 @@ Corrected after the third review of Release & QA
 - `sign-document` settles the company once, at the start of a request, and names it in every later question. Before, the rule of unpaid invoices went by the saved company again, and nothing was found unpaid when another window had moved it in between.
 - A signed or surrendered BL is refused when the picture of our signature is not uploaded, the grey one for the scan copy, also when a stamp is there. Before, a surrender could go out with an empty signatory box.
 - A freight shipment without a House BL number is refused with a sentence that says so: without a number the check for another booking's BL was left out. Every page that signs sends the number, and none signs a freight shipment today.
-- Invoicing: a charge removed before its own save had answered left the page only. Now it is taken off in the database as soon as it has landed, with the reason that was typed where lines are kept, and a failure is said and shows the line again. The same for a line that was saved and read again while the reason was being typed, and for a line of a new booking removed before the booking itself was saved.
+- Invoicing: a charge removed before its own save had answered left the page only. Now it is taken off in the database as soon as it has landed, with the reason that was typed where lines are kept, and a failure is said and shows the line again. The same for a line that was saved and read again while the reason was being typed, and for a line of a new booking removed before the booking itself was saved. A line removed twice (pressed twice, or read again and removed once more while its save was still running) stays removed, without a false error.
 
 ### Database
 

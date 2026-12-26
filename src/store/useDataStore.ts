@@ -1738,6 +1738,8 @@ function stopBooking(
 let chargesAsked = 0, chargesShown = 0
 // lines taken off here, by database id, with the newest read asked for by then: such a read may still hold the line and must not bring it back
 const chargesGone = new Map<string, number>()
+// removals the database has not answered yet, by database id: the same line removed once more waits for that answer
+const chargesLeaving = new Map<string, Promise<string | null>>()
 // lines on their way to the database, by the id they have here, and the database id each got (none when it was not saved)
 const chargeSaves = new Map<string, Promise<string | undefined>>()
 
@@ -3180,10 +3182,17 @@ export const useDataStore = create<DataState>((set, get) => ({
     // have brought the saved line in the meantime, under that id.
     const dbId = onScreen?.dbId ?? (await chargeSaves.get(chargeId))
     if (!dbId) return null
-    const charge = onScreen ?? get().charges.find((c) => c.dbId === dbId)
+    // removed twice (a read had brought it back under its database id, or it was pressed twice): it is gone already, which is no failure.
+    // A line that stands on the screen after that was put back, and is taken off again.
+    const leaving = chargesLeaving.get(dbId), standing = get().charges.find((c) => c.dbId === dbId)
+    if (leaving) return leaving
+    if (chargesGone.has(dbId) && !onScreen?.dbId && !standing) return null
+    const charge = onScreen ?? standing
     chargesGone.set(dbId, Infinity)
     set((s) => ({ charges: s.charges.filter((c) => c.dbId !== dbId) }))
-    const bad = await takeOffCharge(dbId, why) // nothing deleted is said too, like on the Rates tab
+    const asked = takeOffCharge(dbId, why) // nothing deleted is said too, like on the Rates tab
+    chargesLeaving.set(dbId, asked)
+    const bad = await asked.finally(() => chargesLeaving.delete(dbId))
     if (!bad) { chargesGone.set(dbId, chargesAsked); return null }
     chargesGone.delete(dbId)
     console.error('removeCharge: failed to persist', bad)
