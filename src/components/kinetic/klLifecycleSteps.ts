@@ -193,13 +193,15 @@ export function boxDate(marks: KlMark[], key: string, no: string): string | null
   return dayOf(marks.find((m) => m.key === key && m.containerNo === no)?.completedAt ?? null)
 }
 
-export interface KlStepState { step: KlLcStep; done: boolean; date: string | null; boxesDone: number }
+export interface KlStepState { step: KlLcStep; done: boolean; date: string | null; boxesDone: number; /** done on its own page, not ticked here */ auto?: boolean }
 
 /** Where each step stands. A box step is done when every box has its date (its date is the latest box date). */
-export function klStepStates(steps: KlLcStep[], ticks: Map<string, KlTick>, marks: KlMark[], boxNos: string[]): KlStepState[] {
+/** `auto`: steps whose work was done on its own page (the agent's account settled, the rates typed); they count as done without a tick. The day where one is known. */
+export function klStepStates(steps: KlLcStep[], ticks: Map<string, KlTick>, marks: KlMark[], boxNos: string[], auto: Record<string, string | null> = {}): KlStepState[] {
   return steps.map((step) => {
     if (step.group !== 'Container') {
       const d = dayOf(ticks.get(step.key)?.completedAt ?? null)
+      if (!d && step.key in auto) return { step, done: true, date: auto[step.key], boxesDone: 0, auto: true }
       return { step, done: !!d, date: d, boxesDone: 0 }
     }
     const dates = boxNos.map((n) => boxDate(marks, step.key, n))

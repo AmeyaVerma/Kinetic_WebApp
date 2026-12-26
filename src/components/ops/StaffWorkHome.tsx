@@ -122,7 +122,7 @@ export function StaffWorkHome({ cards, kl }: { cards: HomeCards; kl?: { actions:
   }, [docs, box, money]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const facts = useMemo<WorkFacts>(() => ({
-    today, me: lanes, people: dos.data?.people ?? {}, dos: (dos.data?.rows ?? []).filter((r) => !kl || !!r.arrived_on || r.started || !!r.eta && r.eta <= addDays(today, 10)), odex: odex?.rows ?? [], jobs: jobs?.rows ?? [], releaseBl: release ?? [], freight: freight?.rows ?? [], toMake: toMake ?? [],
+    kl: !!kl, today, me: lanes, people: dos.data?.people ?? {}, dos: (dos.data?.rows ?? []).filter((r) => !kl || !!r.arrived_on || r.started || !!r.eta && r.eta <= addDays(today, 10)), odex: odex?.rows ?? [], jobs: jobs?.rows ?? [], releaseBl: release ?? [], freight: freight?.rows ?? [], toMake: toMake ?? [],
     sentBack: (awaiting ?? []).filter((r) => r.status === 'Rejected' || r.status === 'Changed'),
     boxes: free ?? [], usual, passes: passes.rows ?? [],
     counts: [...(counts ?? []), ...(zoho ? [{ key: 'zoho', title: 'Not booked in Zoho yet', n: zoho.length, one: 'document', to: '/finance', urgent: zoho.some((z) => z.state === 'late') }] : [])],
@@ -231,12 +231,12 @@ export function StaffWorkHome({ cards, kl }: { cards: HomeCards; kl?: { actions:
               })}</ul>}
             {!!kl && !!arriving && arriving.length > 4 && <div className="border-t border-border px-3 py-1"><MoreRows n={arriving.length} max={4} all={allComing} onToggle={() => setAllComing((v) => !v)} /></div>}
           </Card>}
-          {cards.has('containers') && <Card title={kl ? 'Freight containers at destination' : 'Containers at destination'} right={<Link className="ops-link" to="/mnr-tracking">MNR</Link>}>
+          {cards.has('containers') && <Card title={kl ? 'Freight containers at destination' : 'Containers at destination'} right={<Link className="ops-link" to={kl ? '/free-days?tab=tracking&which=freight' : '/mnr-tracking'}>MNR</Link>}>
           <SplitBar parts={free === undefined ? undefined : [
-            { key: 'in', label: 'Inside free days', value: out.filter((r) => r.left !== null && r.left > 3).length, tone: 'a' as const, to: '/mnr-tracking' },
-            { key: 'soon', label: 'Ending in 3 days', value: out.filter((r) => !(r.over > 0) && r.left !== null && r.left <= 3).length, tone: 'b' as const, to: '/detention?max=3' },
-            { key: 'over', label: 'Over free days', value: out.filter((r) => r.over > 0).length, tone: 'danger' as const, to: '/detention?view=over' },
-            { key: 'back', label: 'Empty returned', value: free.filter((r) => !!r.returned).length, tone: 'muted' as const, to: '/mnr-tracking' }]} />
+            { key: 'in', label: 'Inside free days', value: out.filter((r) => r.left !== null && r.left > 3).length, tone: 'a' as const, to: kl ? '/free-days?tab=tracking&which=freight' : '/mnr-tracking' },
+            { key: 'soon', label: 'Ending in 3 days', value: out.filter((r) => !(r.over > 0) && r.left !== null && r.left <= 3).length, tone: 'b' as const, to: kl ? '/free-days?tab=tracking&which=freight&f=soon' : '/detention?max=3' },
+            { key: 'over', label: 'Over free days', value: out.filter((r) => r.over > 0).length, tone: 'danger' as const, to: kl ? '/free-days?tab=tracking&which=freight&f=over' : '/detention?view=over' },
+            { key: 'back', label: 'Empty returned', value: free.filter((r) => !!r.returned).length, tone: 'muted' as const, to: kl ? '/free-days?tab=tracking&which=freight' : '/mnr-tracking' }]} />
         </Card>}
           {owed && <Card title="Customers owe us" right={<Link className="ops-link" to="/finance/invoice-payments?iview=outstanding">Receivables</Link>}>
             <div className="rkc-pad"><p className="text-[26px] font-bold leading-tight tabular-nums text-text">{inr(owed.inr)}</p><p className="text-[13px] text-text-muted">{`${plural(owed.n, 'invoice')} · ${plural(owed.customers, 'customer')}${owed.usd ? ` · ${usd(owed.usd)}` : ''}`}</p></div>

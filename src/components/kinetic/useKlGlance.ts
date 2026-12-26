@@ -4,6 +4,7 @@ import type { KlGlance, KlMay, KlTab } from '../../lib/klGlance'
 import { useAccess } from '../../lib/access'
 import { useContainerRights } from '../../lib/containerRights'
 import { useBookingEdit } from '../booking/BookingEditContext'
+import { useOpsRole } from '../ops/role'
 import { useBoxesChanged } from './klBoxesChanged'
 import { useLcVersionOf } from './klLcVersion'
 
@@ -28,14 +29,17 @@ export function useKlGlance(bookingId: string | undefined, enabled: boolean, ver
 
 /** The tabs this person can work on: a button never leads to a place where they can change nothing. */
 export function useKlMay(tabs: ReadonlySet<string>): KlMay {
-  const { can } = useAccess(), { canEdit } = useBookingEdit(), dates = useContainerRights().dates
+  const { can } = useAccess(), { canEdit } = useBookingEdit(), dates = useContainerRights().dates, { admin } = useOpsRole()
   return useMemo(() => {
-    const may = new Set<KlTab>()
+    const may = new Set<KlTab | 'hbl'>()
+    // whose job the House BL is (as on My work): everybody's but the containers person's
+    if (admin || can('home.card.missing.view') || !can('rb.container.repairs.use')) may.add('hbl')
+    if (can('kl.dnd.view')) may.add('dnd')
     if (tabs.has('container') && (dates || can('kb.container.use'))) may.add('container')
     if (tabs.has('documents') && (can('kb.documents.use') || can('kl.do_desk.use'))) may.add('documents')
     if (can('kl.do_desk.use')) may.add('do_desk')
     if (tabs.has('invoicing') && (can('kb.invoicing.use') || can('acc.invoice.create.use'))) may.add('invoicing')
     if (canEdit) { may.add('lifecycle'); if (tabs.has('shipment')) may.add('shipment') }
     return may
-  }, [tabs, can, canEdit, dates])
+  }, [tabs, can, canEdit, dates, admin])
 }

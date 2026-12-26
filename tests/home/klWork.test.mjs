@@ -32,6 +32,18 @@ assert.deepEqual(titles(DOC, { jobs: [job({ eta: T, needs: [need('agent')] })] }
 const ask = klWork(f(BOX, { jobs: [job({ stage: 0, etd: '2026-12-20', ask: 'x' })] }))
 assert.deepEqual([ask[0].title, ask[0].days], ['Did it sail? Enter the date', -6])
 
+// test of the join, 26 Dec
+assert.deepEqual(titles(DOC, { jobs: [job({ ref: 'E2', dir: 'Export', stage: 0, cro: false, boxes: 0, qty: 3, etd: '2026-12-30' })] }), ['Issue the CRO'], 'no container on it yet: the CRO is still asked for')
+{ const out = { arrived: '2026-12-24', stage: 5, do_no: 'D01', ticks: [], igm: false, can: false } // the DO is out, the Tax Invoice still waits for both papers
+  assert.deepEqual(titles(DOC, { jobs: [job(out)] }).sort(), ['IGM not filed', 'Send the arrival notice'])
+  assert.deepEqual(klWork(f(DOC, { jobs: [job({ ...out, can: true, ticks: ['lc_igm_filed'] })] })).map((r) => [r.title, /tab=shipment/.test(r.to)]), [['IGM filed: enter its number', true]]) }
+assert.deepEqual(klWork(f(DOC, { jobs: [job({ arrived: '2026-12-24', stage: 5, do_no: 'D01', old_hbl: false, can: true })] })).map((r) => [r.title, /tab=lifecycle/.test(r.to)]), [['House BL not marked released', true]], 'as the booking page says')
+assert.deepEqual(titles(DOC, { jobs: [job({ eta: '2027-01-20', stage: 3, old_hbl: false })] }), ['Make the House BL'])
+{ const paid = { toTax: [{ id: 'i1', ref: 'KLSAMPLE1', customer: 'Sample Imports', no: 'PF1' }], unbilled: [{ booking_id: 'b1', ref: 'KLSAMPLE1', customer: 'Sample Imports', sailed: '2026-12-20', days: 6, proforma: true, kind: 'nvocc' }] }
+  assert.deepEqual(klWork(f(ACC, paid)).map((r) => [r.title, r.to]), [['Proforma is paid: make the Tax Invoice', '/nvocc/KLSAMPLE1?tab=invoicing&invoice=i1']]); assert.deepEqual(titles(DOC, paid), [])
+  assert.match(klWork(f(ACC, { unbilled: [{ ...paid.unbilled[0], proforma: false }] }))[0].sub, /since 20 Dec/, 'an import did not sail that day') }
+assert.deepEqual(klWork(f(ACC, { detention: [{ ref: 'A', customer: null, n: 1, raised: false }, { ref: 'B', customer: null, n: 2, raised: true }] })).map((r) => r.act.to), ['/free-days?tab=dnd', '/nvocc/B?tab=invoicing&new=sales'], 'charged on the detention page first, then the invoice')
+
 // House BL, step by step
 const bl = (o) => ({ id: 'b', no: 'KLSAMPLE', type: 'Original', status: 'Draft', life: 'Draft', sign: 'none', ...o }), j0 = { ticks: [], needs: [], stage: 3 }
 assert.match(nvBlStep(bl({}), j0).title, /draft to the customer/)
@@ -55,7 +67,7 @@ assert.equal(nvDoTurn([need('hbl')], { issued: true }).who, 'containers'); asser
 // accounts: the one unbilled list, freight and NVOCC, never the same booking twice
 const unb = [{ booking_id: 'n', ref: 'KLSAMPLE1', customer: 'A', sailed: '2026-12-20', days: 6, proforma: false, kind: 'nvocc', missing_part: 'local' }, { booking_id: 'x', ref: 'F1', customer: 'B', sailed: '2026-12-20', days: 6, proforma: true, kind: 'freight' }]
 const acc = klWork(f(ACC, { jobs: [job({ eta: T, needs: [need('local')] })], unbilled: unb, detention: [{ ref: 'KLSAMPLE1', customer: 'A', n: 2 }], repairs: [{ id: 'r', job: 'J1', no: 'SAMU1000007', stage: 'to_recover', ref: null, since: T }] }))
-assert.deepEqual(acc.map((r) => r.title), ['Make the local invoice', 'Make the tax invoice once it is paid', 'Detention to invoice: 2 containers', 'Repair to invoice'])
+assert.deepEqual(acc.map((r) => r.title), ['Make the local invoice', 'Make the tax invoice once it is paid', 'Detention to charge: 2 containers', 'Repair to invoice'])
 assert.equal(acc[0].act.to, '/nvocc/KLSAMPLE1?tab=invoicing&new=sales'); assert.equal(acc[1].act.to, '/freight/x?tab=invoicing')
 assert.equal(klWork(f(ACC, { unbilled: unb, billed: new Set(['F1', 'KLSAMPLE1']) })).length, 0)
 // money words never stand in a line: no amount, buy, cost or profit

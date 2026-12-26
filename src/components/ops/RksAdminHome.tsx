@@ -120,7 +120,7 @@ export function RksAdminHome(p: {
   const toApprove = useInvoicesToApprove(simple)
   // Siddharth, 22 Dec: invoices sent for approval that still wait on someone else (not the MD's simple view); null hides the card.
   // 23 Dec: the maker (Sudarshan) has them at the top, not under Money at the bottom of the page
-  const awaiting = useAwaitingApprovals(!simple)
+  const awaiting = useAwaitingApprovals(!simple, !!p.kl && p.cards.admin)
   const mineSent = !p.cards.admin && !!awaiting?.some((r) => r.sent_by_me)
   // Siddharth, 23 Dec: line and vendor invoices uploaded with no sales invoice yet; the database gives it only to people who may see purchases
   const toMake = useSalesYetToMake()

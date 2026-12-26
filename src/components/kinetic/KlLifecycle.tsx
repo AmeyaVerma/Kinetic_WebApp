@@ -21,6 +21,7 @@ import { KlRollOverButton, RollLine, useRollovers } from './KlRollover'
 import { useBoxesChanged } from './klBoxesChanged'
 import { useKlStages } from './KlStageLine'
 import { markClosedHere, playEmpties } from '../../lib/scenes'
+import { useKlGlance } from './useKlGlance'
 import { useFeature } from '../../lib/features'
 import { useContainerRights } from '../../lib/containerRights'
 
@@ -188,9 +189,10 @@ export function KlLifecycleView({ booking, allocated }: { booking: Booking; allo
   const me = useCurrentUser()
   const steps = useStepsFor(booking)
   const boxNos = useMemo(() => klBoxNos(booking, allocated), [booking, allocated])
-  const states = useMemo(() => klStepStates(steps, lc.ticks, lc.marks, boxNos), [steps, lc.ticks, lc.marks, boxNos])
   // S12: with the new top the steps stand under the eight stages, papers and money after them; without it in the three groups from before
   const byStage = useFeature('nv_booking_top')
+  const auto = useKlGlance(booking.dbId, byStage)?.auto
+  const states = useMemo(() => klStepStates(steps, lc.ticks, lc.marks, boxNos, auto), [steps, lc.ticks, lc.marks, boxNos, auto])
   const where = useKlStages(booking.dbId, states.filter((s) => s.done).length)
   const stageNo = byStage ? where?.stage_no ?? 0 : -1 // -1: the old rule, the first open step
   const p = klProgress(states, stageNo)
@@ -252,7 +254,7 @@ export function KlLifecycleView({ booking, allocated }: { booking: Booking; allo
         <BkCard
           title={`${bookingTypeLabel(booking)} lifecycle`}
           tag={<span className="bk-caption bk-mono">{stepCountText(p.done, p.total, 0)}</span>}
-          action={next && !booking.cancelled && (mayTick(next.step)
+          action={next && !booking.cancelled && !p.closed && (mayTick(next.step)
             ? <button type="button" className="bk-btn bk-btn-primary bk-btn-sm" disabled={busy || confirmNext} onClick={() => { setMsg(null); setConfirmNext(true) }}
                 title={`Ticks "${next.step.name}" with ${nextDay === today ? "today's date" : 'its planned date'}`}>
                 <Check size={14} aria-hidden="true" /> Mark next step done
@@ -290,12 +292,12 @@ export function KlLifecycleView({ booking, allocated }: { booking: Booking; allo
             <BkCard key={g} title={title} tag={<span className="bk-caption">{gDone} of {list.length}</span>} bodyClass="p-0"
               action={byStage && (whole || later) ? <button type="button" className="bk-link text-[13px] font-semibold" onClick={() => setOpenGroups((o) => { const n = new Set(o); n.delete(g); return n })}>Fold</button> : undefined}>
               <ol className="bk-divide">
-                {list.flatMap(({ step: s, done, date, boxesDone }) => {
+                {list.flatMap(({ step: s, done, date, boxesDone, auto: byItself }) => {
                   const bill = INV_KIND[s.key]
                   const mine = bill && inv.data ? inv.data.rows.filter((r) => r.side === 'sales' && r.kind === bill) : []
                   const isNext = next?.step.key === s.key
                   const box = s.group === 'Container'
-                  const allowed = mayTick(s) && !booking.cancelled
+                  const allowed = mayTick(s) && !booking.cancelled && !byItself // done on its own page: nothing to untick here
                   const planned = done ? null : planOf(s)
                   const late = !!planned && planned < today
                   // a planned date can be set on any open step this person may work on (box steps: anyone who sets box dates)

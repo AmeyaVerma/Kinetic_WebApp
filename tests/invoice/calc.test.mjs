@@ -1,6 +1,6 @@
 // Invoicing spec section 11: the five tax cases, plus amount in words and round-off. Pure maths, no database.
 import assert from 'node:assert/strict'
-import { taxContextFor, calcLine, calcTotals, inrStatement, amountInWords, summaryByRate, money } from '../../src/lib/invoiceCalc.ts'
+import { taxContextFor, calcLine, calcTotals, inrStatement, amountInWords, summaryByRate, money, noteNeedsReason } from '../../src/lib/invoiceCalc.ts'
 
 const line = (o = {}) => ({ key: 'a', itemId: null, name: 'x', sac: null, narration: '', qty: 1, uom: 'NOS', currency: 'INR', exRate: 1, rate: 1000, discount: 0, gstRate: 18, source: 'typed', validTo: null, ...o })
 
@@ -70,4 +70,7 @@ assert.deepEqual([s6.taxable, s6.igst, s6.total], [1000, 180, 1180])
 // the rupee GST agrees with the USD GST at the same rate (to the paisa, per line)
 const usdT = calcTotals(u, 'USD', 'IGST')
 assert.ok(Math.abs(inrStatement(u, 'USD', 'IGST', 83.5).igst - usdT.igst * 83.5) < 0.1)
+// a note asks for its reason on RKS and on Kinetic, NVOCC too (the server refuses one without); an invoice never does
+const nv = { rksRules: false, klNvocc: true, notesFree: true }
+assert.deepEqual([noteNeedsReason('credit_note', nv), noteNeedsReason('debit_note', nv), noteNeedsReason('sales', nv), noteNeedsReason('credit_note', { ...nv, notesFree: false }), noteNeedsReason('credit_note', { rksRules: true, klNvocc: false, notesFree: true }), noteNeedsReason('credit_note', { rksRules: false, klNvocc: false, notesFree: false })], [true, true, false, false, true, false])
 console.log('invoice calc: all cases OK')

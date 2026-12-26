@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { supabase } from '../../lib/supabaseClient'
 import { blockReason, useKlBookingGate } from '../../lib/kycBlock'
 import { KycBlockedLine } from '../../components/kyc/KycBlock'
 import { Link } from 'react-router-dom'
@@ -172,7 +173,7 @@ function DoPreview({ row, admin, onDone }: { row: DoRow; admin: boolean; onDone:
         {line('Deliver to', d?.deliverTo ?? `${row.consignee ?? 'The consignee'} or their CHA`)}
         {d && line('Boxes', <span className="font-mono">{d.boxes.map(displayContainerNo).join(' · ') || '—'}</span>)}
         {line('Free days till', row.freeTill ? `${fmtDate(row.freeTill)} · then CRO tariff` : row.arrivedAt ? 'Free days not checked yet, see Container info' : 'Clock not started')}
-        {d && line('Empty return', d.emptyDepot ?? 'Booking return depot')}
+        {d && line('Empty return', d.emptyDepot ?? 'Not set: no return depot was on the booking')}
         {d && line('Valid till', fmtDate(d.validTill))}
         {d && line('Issued', `${fmtDate(d.issuedAt)}${d.issuedBy ? ` · ${d.issuedBy}` : ''}`)}
         {d && (
@@ -227,6 +228,15 @@ function IssueModal({ row, onClose, onDone }: { row: DoRow | null; onClose: () =
   // 1730 (change 5): while Kinetic's KYC block is on and the customer is short, Issue DO is grey with the reason (running bookings carry on)
   const kyc = useKlBookingGate(row?.bookingId ?? null)
   const kycBlocked = !!kyc?.blocked
+  // the DO names the booking's return depot; without one it goes out silent about the empty, so that is said here first
+  const [depot, setDepot] = useState<boolean | null>(null)
+  useEffect(() => {
+    if (!row) return
+    let live = true
+    setDepot(null)
+    void Promise.resolve(supabase.from('bookings').select('return_depot_id').eq('id', row.bookingId).maybeSingle()).then(({ data, error }) => { if (live && !error) setDepot(!!(data as { return_depot_id: string | null } | null)?.return_depot_id) }, () => undefined)
+    return () => { live = false }
+  }, [row])
   useEffect(() => {
     if (!row) return
     setErr(''); setTerminal('')
@@ -242,13 +252,14 @@ function IssueModal({ row, onClose, onDone }: { row: DoRow | null; onClose: () =
     else onDone(`${String(r.data)} issued. Print it from the booking's Documents tab.`)
   }
   return (
-    <Modal open={!!row} onClose={onClose} title={`Issue DO · ${row?.bookingRef ?? ''}`} subtitle="The empty goes back to the booking's return depot."
+    <Modal open={!!row} onClose={onClose} title={`Issue DO · ${row?.bookingRef ?? ''}`} subtitle={depot === false ? undefined : "The empty goes back to the booking's return depot."}
       footer={<div className="flex justify-end gap-2"><Button variant="secondary" onClick={onClose}>Cancel</Button><Button disabled={busy || !deliverTo.trim() || !valid || kycBlocked} why={kycBlocked && kyc ? `Blocked: ${blockReason(kyc)}` : undefined} className="disabled:opacity-50" onClick={() => void issue()}>Issue DO</Button></div>}>
       <DialogFocus />
       <div className="space-y-3 text-fs-body">
         <label className="block"><span className="text-fs-caption text-text-muted">To (terminal or CFS)</span><input value={terminal} onChange={(e) => setTerminal(e.target.value)} className="mt-1 w-full rounded-input border border-border bg-surface px-3 py-2 text-text" placeholder="For example: DP World Nhava Sheva (NSICT)" /></label>
         <label className="block"><span className="text-fs-caption text-text-muted">Deliver to</span><input value={deliverTo} onChange={(e) => setDeliverTo(e.target.value)} className="mt-1 w-full rounded-input border border-border bg-surface px-3 py-2 text-text" /></label>
         <label className="block"><span className="text-fs-caption text-text-muted">Valid till</span><DateInput value={valid} onChange={setValid} className="mt-1 w-48" aria-label="Valid till" /></label>
+        {depot === false && row && <p role="status" className="text-chip-hold-fg">No return depot is set on this booking, so the DO will not say where the empty goes. <Link className="font-semibold underline" to={`/nvocc/${encodeURIComponent(row.bookingRef)}?tab=shipment`}>Set it on the booking first</Link></p>}
         {kycBlocked && kyc && <KycBlockedLine partyId={kyc.partyId} partyName={kyc.partyName} status={kyc.status} missing={kyc.missing} what="Issuing the DO is" />}
         {err && <p role="alert" className="text-chip-hold-fg">{err}</p>}
       </div>

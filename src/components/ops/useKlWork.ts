@@ -18,7 +18,7 @@ export function boxesFor(b: KlBooking): NvBoxes {
     notChecked: b.boxes.filter((x) => !x.back && x.start && !x.free_checked).length, missing: b.missing }
 }
 export type KlWorkRead = Omit<KlFacts, 'me' | 'billed'>
-type Answer = { today: string; people: KlFacts['people']; rows: NvJob[]; repairs: NvRepair[] }
+type Answer = { today: string; people: KlFacts['people']; rows: NvJob[]; repairs: NvRepair[]; to_tax?: KlFacts['toTax'] }
 
 /**
  * The NVOCC half of My work today (SQL 3700). undefined while it loads. `failed`: one of the lists did not answer, so an empty list may not be called done.
@@ -44,15 +44,19 @@ export function useKlWork(on: boolean, lanes: MyLanes & { loaded: boolean }): { 
         docs ? safe(loadSurrenderBoard().then((r) => ({ rows: r.rows.map((s) => ({ ref: s.bookingRef, bl: s.blNumber, state: s.state, eta: s.eta })), bad: !!r.error })), []) : none([]),
         money ? safe(loadUnbilled().then((r) => ({ rows: (r ?? []) as NvUnbilled[], bad: r === null })), []) : none([] as NvUnbilled[]),
         money && mayDnd ? safe(loadDndBoard(false).then((r) => {
-          const by = new Map<string, { ref: string; customer: string | null; n: number }>()
+          const by = new Map<string, { ref: string; customer: string | null; n: number; raised: boolean }>()
           // a container still running is billed when it is back; the days before are on the detention page
-          for (const x of r.rows) if (x.clockEnd && x.unbilledDays > 0) { const o = by.get(x.bookingRef) ?? { ref: x.bookingRef, customer: x.customer, n: 0 }; o.n++; by.set(x.bookingRef, o) }
+          // days charged on the detention page but on no invoice yet still stand on that page, so the line stays until the invoice is made
+          for (const x of r.rows) if (x.clockEnd && x.over > 0) {
+            const raised = x.unbilledDays <= 0, key = `${x.bookingRef}:${raised}`, o = by.get(key) ?? { ref: x.bookingRef, customer: x.customer, n: 0, raised }
+            o.n++; by.set(key, o)
+          }
           return { rows: [...by.values()], bad: !!r.error }
         }), []) : none([]),
       ])
       if (me !== turn.current) return
       const a = main.data
-      setGot({ data: { today: a?.today ?? '', people: a?.people ?? {}, jobs: a?.rows ?? [], repairs: a?.repairs ?? [], boxes: boxes.rows, cuts: cuts.rows, surrenders: sur.rows, unbilled: unb.rows, detention: det.rows },
+      setGot({ data: { today: a?.today ?? '', people: a?.people ?? {}, jobs: a?.rows ?? [], repairs: a?.repairs ?? [], toTax: a?.to_tax ?? [], boxes: boxes.rows, cuts: cuts.rows, surrenders: sur.rows, unbilled: unb.rows, detention: det.rows },
         failed: !a || [boxes, cuts, sur, unb, det].some((x) => x.bad), err: main.err })
     })()
   }, [on, loaded, docs, money, box, mayDnd, company])

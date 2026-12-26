@@ -20,6 +20,11 @@ t('CRO expired -> re-issue', () => { const s = klNextStep({ status: 'CRO issued'
 t('CRO live, boxes short', () => eq(klNextStep({ status: 'CRO issued', direction: 'Export', qty: 2, allocated: 0, cro: { state: 'Live', validUntil: null } }).label, 'Allocate boxes (0 of 2)'));
 t('CRO live, all allocated', () => eq(klNextStep({ status: 'CRO issued', direction: 'Export', qty: 2, allocated: 2, cro: { state: 'Live', validUntil: null } }).label, 'Wait for empty pick-up'));
 t('import booked', () => eq(klNextStep({ status: 'Booked', direction: 'Import' }).label, 'Attach boxes from the manifest'));
+// test of the join, 26 Dec: the list asks for the same thing as the booking page and My work
+t('gated in, no House BL made', () => eq(klNextStep({ status: 'Gated in', direction: 'Export', hasHbl: false }).label, 'Make the HBL draft'))
+t('sailing day passed', () => eq(klNextStep({ status: 'BL approved', direction: 'Export', allocated: 2, sailDue: true }).label, 'Did it sail? Enter the date'))
+t('DO is out', () => eq(klNextStep({ status: 'Arrived', direction: 'Import', doOut: true }).label, 'Enter the delivery dates'))
+t('the list has not read what the DO waits for', () => eq(klNextStep({ status: 'Arrived', direction: 'Import' }).label, 'Get the DO ready and issue it'))
 t('import arrived, gate closed', () => eq(klNextStep({ status: 'Arrived', direction: 'Import', releaseOpen: false }).tab, 'invoicing'));
 t('import arrived, gate open', () => eq(klNextStep({ status: 'Arrived', direction: 'Import', releaseOpen: true }).label, 'Issue the DO'));
 t('hold wins', () => eq(klNextStep({ status: 'CRO issued', direction: 'Export', onHold: true }).tone, 'stop'));

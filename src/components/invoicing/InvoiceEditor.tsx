@@ -31,7 +31,7 @@ import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { BRAND, useCompanyKind, useFfKind } from '../../lib/company'
 import { useAccess } from '../../lib/access'
 import { InvoicePo } from './InvoicePo'
-import { calcLine, calcTotals, inrStatement, invoiceRate, isSezTreatment, subtotalsByCurrency, taxContextFor, money, amountInWords, type EditorLine, type TaxContextResult } from '../../lib/invoiceCalc'
+import { calcLine, calcTotals, noteNeedsReason, inrStatement, invoiceRate, isSezTreatment, subtotalsByCurrency, taxContextFor, money, amountInWords, type EditorLine, type TaxContextResult } from '../../lib/invoiceCalc'
 import { fmtDate } from '../../lib/dates'
 import { findRateCard, type Lane } from '../../lib/rateSource'
 import { DateBox } from '../ui/DateInput'
@@ -196,7 +196,7 @@ export function InvoiceEditor({
   const [confirming, setConfirming] = useState(false)
   // F2: a credit or debit note needs a reason, and an Admin's approval before it is issued (server: migration 0216)
   const NOTE_REASONS = ['Rate correction', 'Waived charge', 'Wrong quantity', 'Detention', 'Port shifting', 'Extra charge', 'Other']
-  const isNote = (isRks || (klNvocc && notesFree)) && (docType === 'credit_note' || docType === 'debit_note')
+  const isNote = noteNeedsReason(docType, { rksRules: isRks, klNvocc, notesFree })
   const [noteReason, setNoteReason] = useState('')
   const [noteNote, setNoteNote] = useState('')
   const isAdminUser = String(viewAs ?? user?.role) === 'admin'
