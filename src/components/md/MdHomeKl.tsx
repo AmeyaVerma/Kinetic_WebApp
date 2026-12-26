@@ -5,7 +5,7 @@ import { loadPorts } from '../../lib/localCharges'
 import { mdMargin } from '../../lib/mdHomeKl'
 import { mdName } from '../../lib/mdHome'
 import { useRatesMissing } from '../../lib/ratesMissing'
-import { useMdParts } from '../../lib/simpleView'
+import { useMdParts, useSimpleView } from '../../lib/simpleView'
 import { useApprovalsForMe } from '../../lib/useApprovalCount'
 import { useKycRequestsWaiting } from '../../lib/kycBlock'
 import { useCurrentUser } from '../../store/useAuthStore'
@@ -20,6 +20,7 @@ import { InHero } from '../ui/heroSlot'
 import { HeroFigures } from '../ui/rksCards'
 import { AskRow, Counted, Few, greeting, readAsks, readOwed, todayLong, useRead } from './MdHome'
 import { CountRows, MdAgentsCard, MdFreightCard, MdNvoccCard, type GoRow } from './MdGoingOn'
+import { focusLink } from '../ops/bookingFocus'
 import { MdNote, MdRow, MdWait } from './MdRow'
 
 /**
@@ -84,13 +85,13 @@ function YesCard() {
 }
 
 /** What still needs a rate from this person. Rates missing comes from the database for Admins only (rks_rates_missing); without it these two rows are not drawn. */
-function RatesCard() {
-  const miss = useRatesMissing(true)
+export function RatesCard({ kl = true }: { /** false = RKS, which has no NVOCC */ kl?: boolean }) {
+  const miss = useRatesMissing(true), simple = useSimpleView() // a full Admin's bookings list has this filter under its own address
   const [ports, setPorts] = useState<{ n: number; none: boolean } | null | undefined>(undefined)
   useEffect(() => { let live = true; void loadPorts().then((l) => { if (live) setPorts({ n: l.filter((p) => !(p.export + p.import)).length, none: !l.length }) }, () => { if (live) setPorts(null) }); return () => { live = false } }, [])
   const nv = miss?.filter((r) => r.kind === 'nvocc').length, ff = miss?.filter((r) => r.kind !== 'nvocc').length
   const rows: GoRow[] = [...(miss === null ? [] : [
-    { key: 'nv', title: 'NVOCC without sell or slot cost', n: nv, to: '/nvocc?show=rates', bad: true }, { key: 'ff', title: 'Freight without sell or buy', n: ff, to: '/freight?view=rates', bad: true }])]
+    ...(kl ? [{ key: 'nv', title: 'NVOCC without sell or slot cost', n: nv, to: '/nvocc?show=rates', bad: true }] : []), { key: 'ff', title: kl ? 'Freight without sell or buy' : 'Buy, sell or freight terms missing', n: ff, to: simple ? '/freight?view=rates' : focusLink('rates'), bad: true }])]
   return <Card title="Rates to fill" right={<Link className="ops-link" to="/local-charges">Local charges</Link>}>
     <div data-testid="md-rates">
       {rows.length > 0 && <CountRows rows={rows} />}

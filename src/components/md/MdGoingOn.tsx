@@ -25,7 +25,7 @@ export function CountRows({ rows }: { rows: GoRow[] }) {
 }
 
 /** Read once, and again when the tab is shown. undefined while loading, null when it could not be read. */
-function useLoad<T>(read: () => Promise<T | null>): T | null | undefined {
+export function useLoad<T>(read: () => Promise<T | null>): T | null | undefined {
   const [v, setV] = useState<T | null | undefined>(undefined)
   useEffect(() => {
     let live = true
@@ -37,7 +37,7 @@ function useLoad<T>(read: () => Promise<T | null>): T | null | undefined {
   return v
 }
 
-const readFreight = async () => { const l = await loadBookings(), live = l.filter(isLive), today = todayIso(); return { arriving: live.filter((b) => arrivingThisWeek(b, today)).length, papers: (await loadDocsIncomplete(live)).size } }
+export const readFreight = async () => { const l = await loadBookings(), live = l.filter(isLive), today = todayIso(); return { open: live.length, arriving: live.filter((b) => arrivingThisWeek(b, today)).length, papers: (await loadDocsIncomplete(live)).size } }
 export function MdFreightCard() {
   const f = useLoad(readFreight), dos = useDeliveryOrders()
   const notOut = dos.data === undefined ? undefined : dos.data === null || dos.err ? null : dos.data.rows.filter(doNotOut).length

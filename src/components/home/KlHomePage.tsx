@@ -1,6 +1,6 @@
 import { withWish } from '../../lib/season'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { useAccess } from '../../lib/access'
 import { firstName } from '../../lib/firstName'
 import { useApprovalsForMe } from '../../lib/useApprovalCount'
@@ -18,6 +18,7 @@ import { nvArriving15, nvLive, nvNoHbl, nvSailing15 } from '../../lib/klFigures'
 import { loadUnbilled, type Unbilled } from '../../lib/unbilled'
 import type { KlHomeParts, KlWeekLine } from '../ops/RksAdminHome'
 import { useKlBlPending } from '../kinetic/KlBlPending'
+import { useIsAdminView } from '../ui/AdminOnlyTag'
 import { OpsHome } from '../ops/OpsHome'
 import { useHomeCards } from '../ops/homeCards'
 import { StaffWorkHome } from '../ops/StaffWorkHome'
@@ -100,8 +101,10 @@ export function KlHomePage() {
 function NewButtons() {
   const access = useAccess(), nav = useNavigate()
   const nv = access.can('kbookings.nvocc_new.use'), ff = access.can('kbookings.ff_new.use') || access.can('bookings.list.view')
+  const on = useFeature('everything'), admin = useIsAdminView(), all = on && admin // E6: every report is two presses from Home
   if (!nv && !ff) return null
   return <div className="flex flex-wrap gap-2">
+    {all && <Link to="/everything" className="ops-btn min-h-10">Everything</Link>}
     {nv && <button type="button" className="ops-btn ops-btn-primary min-h-10" onClick={() => nav('/nvocc?new=1')}>New NVOCC booking</button>}
     {ff && <button type="button" className={`ops-btn min-h-10 ${nv ? '' : 'ops-btn-primary'}`} onClick={() => nav('/freight?new=1')}>New freight booking</button>}
   </div>

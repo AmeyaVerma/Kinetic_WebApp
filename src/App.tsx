@@ -35,6 +35,7 @@ const PayablesPage = lazy(() => import('./pages/PayablesPage').then((m) => ({ de
 const AccountsPage = lazy(() => import('./pages/AccountsPage').then((m) => ({ default: m.AccountsPage })))
 const AgeingPage = lazy(() => import('./pages/AgeingPage').then((m) => ({ default: m.AgeingPage })))
 const MailInboxPage = lazy(() => import('./pages/MailInboxPage').then((m) => ({ default: m.MailInboxPage })))
+const EverythingPage = lazy(() => import('./pages/EverythingPage').then((m) => ({ default: m.EverythingPage })))
 const DeliveryOrdersPage = lazy(() => import('./pages/rks/DeliveryOrdersPage').then((m) => ({ default: m.DeliveryOrdersPage })))
 const RksInboxPage = lazy(() => import('./pages/rks/RksInboxPage').then((m) => ({ default: m.RksInboxPage })))
 const LocalChargesPage = lazy(() => import('./pages/LocalChargesPage').then((m) => ({ default: m.LocalChargesPage })))
@@ -491,6 +492,8 @@ export default function App() {
           <Route path="/my-kyc" element={rksLook ? <KycScreen inApp /> : <Navigate to="/home" replace />} />
           <Route path="/my-requests" element={rksLook ? <Guard module="home"><MyRequestsPage /></Guard> : <Navigate to="/home" replace />} />
           {/* W1: opens only for the one person the weekly check is made for (the database answers nobody else) */}
+          {/* E6: every figure and report in one place; Admins only, RKS and Kinetic (the database refuses the rest too, SQL 3706) */}
+          <Route path="/everything" element={kind === 'rks' || kind === 'kinetic' ? <EverythingPage /> : <Navigate to="/home" replace />} />
           <Route path="/weekly-check" element={kind === 'rks' ? <WeeklyCheckPage /> : <Navigate to="/home" replace />} />
           <Route path="/morning" element={kind === 'rks' ? <MorningPage /> : <Navigate to="/home" replace />} />
           <Route path="/help" element={<HelpPage />} />

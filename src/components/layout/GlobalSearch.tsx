@@ -7,6 +7,7 @@ import { useDataStore } from '../../store/useDataStore'
 import { supabase } from '../../lib/supabaseClient'
 import { useAuthStore } from '../../store/useAuthStore'
 import { useRksLook, useCompanyKind } from '../../lib/company'
+import { useFeature } from '../../lib/features'
 import { useSimpleView } from '../../lib/simpleView'
 
 /**
@@ -21,7 +22,7 @@ import { useSimpleView } from '../../lib/simpleView'
 
 type Hit = {
   id: string
-  group: 'Matching bookings' | 'Bookings' | 'Containers' | 'Bills of Lading' | 'Invoices' | 'Parties'
+  group: 'Matching bookings' | 'Bookings' | 'Containers' | 'Bills of Lading' | 'Invoices' | 'Parties' | 'Agents'
   title: string
   subtitle: string
   to: string
@@ -37,7 +38,7 @@ function shipperNote(r: { shipper?: string | null; customer_name?: string | null
   return has(r.shipper) ? `Shipper ${r.shipper}` : has(r.consignee) ? `Consignee ${r.consignee}` : has(r.customer_reference) ? `Customer reference ${r.customer_reference}` : has(r.vessel_name) || has(r.voyage_no) ? `Vessel ${[r.vessel_name, r.voyage_no].filter(Boolean).join(' ')}` : ''
 }
 
-export function GlobalSearch() {
+export function GlobalSearch({ wide = false }: { /** the big box of the Everything page; Ctrl K keeps opening the one in the top bar */ wide?: boolean } = {}) {
   // 11 Dec (C3): "See all N results" lifts the 5-per-group cut to 50
   const [seeAll, setSeeAll] = useState(false)
   const cap = seeAll ? 50 : MAX_PER_GROUP
@@ -51,6 +52,8 @@ export function GlobalSearch() {
   const showKbd = false
   // invoices are read by Admin, Finance and Management only (the database refuses the rest; the search just does not ask)
   const access = useAccess()
+  const more = useFeature('search_more') // E7: NVOCC bookings by shipper, consignee, vessel, voyage, reference, CRO, DO and House BL, and agents
+  const seesAgents = more && access.can('agents.list.view')
   const canSeeInvoices = access.can('acc.invoices.view')
   const [q, setQ] = useState('')
   const [open, setOpen] = useState(false)
@@ -82,12 +85,13 @@ export function GlobalSearch() {
   const inputRef = useRef<HTMLInputElement>(null)
   // Ctrl K (or ⌘K) jumps to the search box from anywhere
   useEffect(() => {
+    if (wide) return
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); inputRef.current?.focus(); inputRef.current?.select() }
     }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
-  }, [])
+  }, [wide])
 
   const needle = q.trim().toUpperCase()
   useEffect(() => setSkip([]), [q])
@@ -160,7 +164,7 @@ export function GlobalSearch() {
         // 12 Dec (Siddharth 22): numbers typed with spaces or dashes still match (ISB 2053832, TGHU-1234567)
         const compact = safe.replace(/[\s-]+/g, '')
         const tenant = useAuthStore.getState().activeCompanyId ?? ''
-        const [bls, invs, cons, ffs, nvs, fleet] = await Promise.all([
+        const [bls, invs, cons, ffs, nvs, fleet, agents] = await Promise.all([
           // Any BL number finds its shipment, house or master (spec v2). RKS has no BLs or container fleet to search.
           rks && !isKl ? none : (isKl ? supabase.from('bls').select('booking_id, bl_number, mbl_number, carrier_booking_no, lifecycle, role, bookings(booking_ref)').eq('tenant_id', tenant) : supabase.from('bls').select('booking_id, bl_number, mbl_number, carrier_booking_no, lifecycle, role, bookings(booking_ref)'))
             .or(`bl_number.ilike.%${safe}%,mbl_number.ilike.%${safe}%,carrier_booking_no.ilike.%${safe}%`)
@@ -188,7 +192,7 @@ export function GlobalSearch() {
             .order('created_at', { ascending: false })
             .limit(cap) : none,
           // Kinetic NVOCC bookings: booking number, MBL, HBL or customer
-          isKl ? supabase
+          isKl && more ? supabase.rpc('kl_nvocc_search', { p_q: q.trim(), p_limit: cap }) : isKl ? supabase
             .from('bookings')
             .select('id, booking_ref, booking_party_name, pol, pod, mbl_no, hbl_no, created_at')
             .eq('tenant_id', tenant)
@@ -202,6 +206,14 @@ export function GlobalSearch() {
             .select('id, container_no, fleet_status, current_port, port')
             .eq('tenant_id', tenant)
             .ilike('container_no', `%${compact}%`)
+            .limit(cap) : none,
+          seesAgents ? supabase
+            .from('agents')
+            .select('id, name, code, country')
+            .eq('tenant_id', tenant)
+            .or('is_test.is.null,is_test.eq.false')
+            .or(`name.ilike.%${safe}%,legal_name.ilike.%${safe}%,code.ilike.%${safe}%`)
+            .order('name')
             .limit(cap) : none,
         ])
         if (cancelled) return
@@ -247,6 +259,8 @@ export function GlobalSearch() {
             }))
         const up = needle.replace(/[\s-]+/g, '')
         const nvHits: Hit[] = ((nvs.data as any[]) ?? []).map((r) => {
+          // the wider search says itself what matched (SQL 3708)
+          if (more) return { id: r.id, group: 'Bookings' as const, title: r.booking_ref, subtitle: ['NVOCC', r.matched === 'Booking' || r.matched === 'Customer' ? '' : `${r.matched} ${r.value}`, r.customer, `${r.pol || '—'} → ${r.pod || '—'}`].filter(Boolean).join(' · '), to: `/nvocc/${r.booking_ref}` }
           const via = r.mbl_no && String(r.mbl_no).toUpperCase().includes(up) ? `MBL ${r.mbl_no}` : r.hbl_no && String(r.hbl_no).toUpperCase().includes(up) ? `HBL ${r.hbl_no}` : ''
           return { id: r.id, group: 'Bookings' as const, title: r.booking_ref, subtitle: ['NVOCC', via, r.booking_party_name, `${r.pol || '—'} → ${r.pod || '—'}`].filter(Boolean).join(' · '), to: `/nvocc/${r.booking_ref}` }
         })
@@ -257,6 +271,7 @@ export function GlobalSearch() {
           subtitle: ['Kinetic box', r.fleet_status, r.current_port ?? r.port].filter(Boolean).join(' · '),
           to: `/fleet/${r.container_no}`,
         }))
+        const agentHits: Hit[] = ((agents.data as any[]) ?? []).map((r) => ({ id: r.id, group: 'Agents' as const, title: r.name, subtitle: [r.code, r.country].filter(Boolean).join(' · ') || 'Agent', to: `/agents/${r.id}` }))
         const ffRaw = (ffs.data as any[]) ?? []
         const reqDates = await loadRequestDates(ffRaw.map((r) => r.id))
         const ffHits: Hit[] = sortNewestFirst(ffRaw.map((r) => ({ ...r, requestDate: reqDates.get(r.id) ?? null, createdAt: r.created_at }))).map((r) => {
@@ -266,7 +281,7 @@ export function GlobalSearch() {
         /* eslint-enable @typescript-eslint/no-explicit-any */
 
         // Screen 31: containers, then bookings, then documents
-        setDbHits(isKl ? [...nvHits, ...ffHits, ...fleetHits, ...conHits, ...blHits, ...invHits] : rks ? [...conHits, ...ffHits, ...blHits, ...invHits] : [...ffHits, ...blHits, ...conHits, ...invHits])
+        setDbHits(isKl ? [...nvHits, ...ffHits, ...fleetHits, ...conHits, ...blHits, ...invHits, ...agentHits] : rks ? [...conHits, ...ffHits, ...blHits, ...invHits, ...agentHits] : [...ffHits, ...blHits, ...conHits, ...invHits])
        } finally {
         finish()
        }
@@ -277,7 +292,7 @@ export function GlobalSearch() {
       clearTimeout(t)
       finish()
     }
-  }, [q, needle, rks, isKl, canSeeInvoices, cap])
+  }, [q, needle, rks, isKl, canSeeInvoices, cap, more, seesAgents])
 
   const hits = useMemo<Hit[]>(() => {
     if (needle.length < 2) return []
@@ -336,14 +351,21 @@ export function GlobalSearch() {
   // "See all results" shows when any group was cut at 5.
   const groupsCut = !seeAll && [...new Set(hits.map((h) => h.group))].some((g) => hits.filter((h) => h.group === g).length >= MAX_PER_GROUP)
 
+  const listId = wide ? 'search-list-wide' : 'search-list', listOpen = open && needle.length >= 2 && hits.length > 0
   return (
-    <div ref={boxRef} className="relative flex-1 max-w-md">
+    <div ref={boxRef} className={wide ? 'relative w-full' : 'relative flex-1 max-w-md'}>
       <Search size={16} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-text-muted" />
       <input
         ref={inputRef}
         type="text"
+        role="combobox"
+        aria-label={wide ? 'Search everything' : 'Search'}
+        aria-autocomplete="list"
+        aria-expanded={listOpen}
+        aria-controls={listId}
+        aria-activedescendant={listOpen && hits[cursor] ? `${listId}-${cursor}` : undefined}
         value={q}
-        placeholder={window.matchMedia('(max-width: 639px)').matches ? 'Search' : rks ? 'Booking, customer, vessel...' : 'Search booking, BL, container, invoice...'}
+        placeholder={wide ? 'Type a booking, BL, container, customer, vessel or agent' : window.matchMedia('(max-width: 639px)').matches ? 'Search' : rks ? 'Booking, customer, vessel...' : 'Search booking, BL, container, invoice...'}
         onChange={(e) => {
           setQ(e.target.value)
           setOpen(true)
@@ -378,12 +400,14 @@ export function GlobalSearch() {
             setQ('')
             setOpen(false)
           }}
+          aria-label="Clear the search"
           className="absolute right-2.5 top-1/2 -translate-y-1/2 text-text-muted hover:text-text"
         >
           <X size={14} />
         </button>
       )}
 
+      <span className="sr-only" role="status">{!open || needle.length < 2 ? '' : hits.length ? `${hits.length} ${hits.length === 1 ? 'result' : 'results'}, use the arrow keys` : pending > 0 ? 'Searching' : 'Nothing found'}</span>
       {open && needle.length >= 2 && (
         <div className="m-grow absolute left-0 right-0 z-30 mt-1.5 max-h-[70vh] origin-top max-sm:fixed max-sm:inset-x-2 max-sm:top-[4.25rem] max-sm:mt-0 overflow-y-auto rounded-btn border border-border bg-surface py-1 shadow-card">
           {smart && smart.chips.length > 0 && (
@@ -403,20 +427,23 @@ export function GlobalSearch() {
               Nothing matches “{q.trim()}”.
             </p>
           ) : (
-            <div className="m-stagger" style={{ '--m-step': '20ms' } as CSSProperties}>
+            <div id={listId} role="listbox" aria-label="Search results" className="m-stagger" style={{ '--m-step': '20ms' } as CSSProperties}>
             {hits.map((hit, i) => {
               const header = hit.group !== lastGroup ? hit.group : null
               lastGroup = hit.group
               return (
-                <div key={`${hit.group}-${hit.id}-${hit.title}`}>
+                <div key={`${hit.group}-${hit.id}-${hit.title}`} role="presentation">
                   {header && (
-                    <p className="px-3 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-wide text-text-muted">
+                    <p role="presentation" className="px-3 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-wide text-text-muted">
                       {header}
                     </p>
                   )}
                   <button
                     type="button"
                     ref={(el) => { if (el && i === cursor) el.scrollIntoView({ block: 'nearest' }) }}
+                    id={`${listId}-${i}`}
+                    role="option"
+                    tabIndex={-1}
                     aria-selected={i === cursor}
                     onMouseEnter={() => setCursor(i)}
                     onClick={() => go(hit)}

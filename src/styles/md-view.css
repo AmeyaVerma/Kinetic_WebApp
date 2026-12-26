@@ -18,5 +18,10 @@
   html[data-tenant='kinetic'][data-tenant] .rks-topnav.menu-fit .rks-search:not(:focus-within):has(input:placeholder-shown) div { min-width: 0; max-width: 2.75rem !important; }
   html[data-tenant='kinetic'][data-tenant] .rks-topnav.menu-fit .rks-search:not(:focus-within) input::placeholder { color: transparent !important; }
 }
-.rks-nav-more { display: none; }
-.rks-mainnav[data-more='right'] + .rks-nav-more, .rks-mainnav[data-more='both'] + .rks-nav-more { display: inline-flex; }
+.rks-nav-more > button { display: none; }
+.rks-mainnav[data-more='right'] + .rks-nav-more > button, .rks-mainnav[data-more='both'] + .rks-nav-more > button { display: inline-flex; }
+/* E6: the big search box of the Everything page stands on the dark band, so its magnifier keeps the colour it has on white */
+html[data-tenant] .ev-search > div > svg { z-index: 1; color: #475569 !important; }
+html.dark[data-tenant] .ev-search > div > svg { color: rgba(255, 255, 255, 0.75) !important; }
+.ev-search input { min-height: 46px; }
+.rks-topnav.menu-fit .rks-mainnav[data-more='right'], .rks-topnav.menu-fit .rks-mainnav[data-more='both'] { --fade: 72px; }

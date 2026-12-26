@@ -212,7 +212,7 @@ export function RksTopNav() {
           : <NavGroup key={g.key} title={g.title ?? ''} items={g.items} />)}
       </nav>
       {/* E5: what does not fit is one press away; a keyboard reaches every item in the row itself, so the arrow is for the mouse and the finger */}
-      {(md || fit) && <button type="button" tabIndex={-1} aria-hidden="true" title="More of the menu" className="rks-nav-more -ml-2 min-h-8 min-w-8 shrink-0 items-center justify-center rounded-full text-white/90 hover:bg-white/15 max-xl:hidden" onClick={() => navRef.current?.scrollBy({ left: navRef.current.clientWidth * 0.7, behavior: 'smooth' })}><ChevronRight size={18} aria-hidden="true" /></button>}
+      {(md || fit) && <span aria-hidden="true" className="rks-nav-more relative w-0 shrink-0 max-xl:hidden"><button type="button" tabIndex={-1} title="More of the menu" className="absolute -top-4 right-0 h-8 w-8 items-center justify-center rounded-full text-white/90 hover:bg-white/15" onClick={() => navRef.current?.scrollBy({ left: navRef.current.clientWidth * 0.7, behavior: 'smooth' })}><ChevronRight size={18} /></button></span>}
       {/* one search box: a compact one in the bar from a tablet up, on its own row under the bar on a phone */}
       <div className={`rks-search order-last flex ${ownSearch || (foldSearch && !searchOpen) ? 'max-md:!hidden' : ''} w-full min-w-0 basis-full pb-2 md:order-none md:ml-auto md:w-auto md:max-w-[16rem] md:flex-1 md:basis-auto md:pb-0`}><div className="min-w-0 flex-1"><GlobalSearch /></div>{/* on a phone the icons above have no room for one more */}<span className="rks-topnav-tools ml-1 shrink-0 sm:hidden"><FxButton /></span></div>
       {/* top-right corner (Siddharth, 20 Dec: "put these on the top right") */}
