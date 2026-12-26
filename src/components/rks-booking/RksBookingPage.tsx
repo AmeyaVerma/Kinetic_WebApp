@@ -125,7 +125,7 @@ function BookingBody({ shipment: f }: { shipment: FfShipment }) {
   // then only their own tabs. Sudarshan: Lifecycle (invoice steps; SQL 2804) and Invoicing. Dhananjay: Container info (MNR dates and
   // repairs), Documents and Lifecycle. Shipment edits, Comments and History stay with the people who run the booking.
   // F81 (25 Dec): Dhananjay has the Bookings list now, but his booking page stays the slim one: at RKS the full page is for people who make bookings.
-  const slim = !admin && access.loaded && (!bookingListOpen('freight', role, access) || (!kinetic && !access.can('bookings.new.use')))
+  const slim = !admin && access.loaded && (!bookingListOpen('freight', role, access) || !access.can(kinetic ? 'kbookings.ff_new.use' : 'bookings.new.use'))
   // the facts at the top (SQL 3395), read again when the booking, its steps or its invoices change
   const [glance, setGlance] = useState<Glance | null | undefined>(undefined)
   const [params] = useSearchParams()

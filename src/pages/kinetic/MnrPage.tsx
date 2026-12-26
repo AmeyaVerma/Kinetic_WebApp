@@ -1,3 +1,4 @@
+import { RowOpen } from '../../components/ui/RowOpen'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { MasterPicker } from '../../components/masters/MasterPicker'
 import { Link } from 'react-router-dom'
@@ -104,7 +105,7 @@ export function MnrPage() {
               {board && shown.length === 0 && <tr><td colSpan={cols.length} className="px-4 py-6 text-center text-text-muted">No M&amp;R job here.</td></tr>}
               {shown.map((j) => (
                 <tr key={j.id} onClick={() => setSel(j.id)} className={`cursor-pointer border-t border-border hover:bg-surface-head ${job?.id === j.id ? 'bg-surface-head' : ''}`}>
-                  <td className="px-4 py-2.5 font-mono text-text">{j.jobNo}</td>
+                  <td className="px-4 py-2.5 font-mono text-text"><RowOpen onOpen={() => setSel(j.id)}>{j.jobNo}</RowOpen></td>
                   <td className="px-4 py-2.5 font-mono text-text">{displayContainerNo(j.containerNo)}</td>
                   <td className="px-4 py-2.5 text-text">{j.depot ?? ''}</td>
                   <td className="px-4 py-2.5 text-text">{j.damage}</td>

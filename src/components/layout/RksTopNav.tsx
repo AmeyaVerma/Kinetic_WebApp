@@ -1,3 +1,4 @@
+import { useUiStore } from '../../store/useUiStore'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { ChevronDown, Download, LogOut, Search } from 'lucide-react'
@@ -22,7 +23,7 @@ import { APPROVALS_PATH, useInvoiceApprovalCount } from '../../lib/invoiceApprov
 import { useMdView, useSimpleBookings, useSimpleView } from '../../lib/simpleView'
 import { mdReportOf } from '../../lib/simplePages'
 import { slideTo, useMoreHint } from '../../lib/slideRow'
-import { WEEKLY_PATH, useWeeklyReader } from '../../lib/weeklyCheck'
+import { WEEKLY_PATH, useMayPutRight, useWeeklyReader } from '../../lib/weeklyCheck'
 
 // Kinetic (21 Dec) wears this bar too, with its own menu names
 type BarItem = Pick<NavItem, 'path' | 'label' | 'icon'> & { labelFor?: NavItem['labelFor'] }
@@ -81,6 +82,8 @@ export function ProfileMenu({ fedrex = false }: { fedrex?: boolean } = {}) {
   const { pathname } = useLocation()
   const simple = useSimpleView() // no My page (tasks, quick booking) and no My requests (staff ask an Admin) for the MD
   const weekly = useWeeklyReader() // the one person the weekly check is made for
+  const still = useUiStore((s) => s.reduceMotion), setStill = useUiStore((s) => s.setReduceMotion) // A14: the choice of My settings, one press away
+  const putRight = useMayPutRight(weekly) // Kinetic: the other admins see its data faults
   const [open, setOpen] = useState(false)
   const box = useRef<HTMLDivElement>(null)
   useDismiss(open, () => setOpen(false), box)
@@ -107,7 +110,9 @@ export function ProfileMenu({ fedrex = false }: { fedrex?: boolean } = {}) {
           )}
           {!simple && <button role="menuitem" onClick={() => go('/me')} className={item}>My page</button>}
           {weekly && <button role="menuitem" onClick={() => go(WEEKLY_PATH)} className={item} data-testid="menu-weekly-check">Weekly check</button>}
+          {putRight && <button role="menuitem" onClick={() => go(WEEKLY_PATH)} className={item} data-testid="menu-put-right">To put right</button>}
           <button role="menuitem" onClick={() => go('/my-settings')} className={item} data-testid="menu-my-settings">My settings</button>
+          {!fedrex && <button role="menuitemcheckbox" aria-checked={still} onClick={() => setStill(!still)} className={item} data-testid="menu-less-motion"><span className="flex-1">Less motion</span><span className="text-fs-caption font-normal text-text-muted">{still ? 'On' : 'Off'}</span></button>}
           <button role="menuitem" onClick={() => go('/help')} className={item}>Help</button>
           <button role="menuitem" onClick={() => { setOpen(false); openReportProblem() }} className={item} data-testid="menu-report-problem">Report a problem</button>
           {!fedrex && !simple && <button role="menuitem" onClick={() => go('/my-requests')} className={item}>My requests</button>}

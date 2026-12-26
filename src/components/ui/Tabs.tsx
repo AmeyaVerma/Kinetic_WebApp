@@ -65,11 +65,12 @@ export function GroupedTabs({ groups, active, onChange, label = 'Section' }: { g
           {shown.map((g) => <optgroup key={g.title} label={g.title}>{g.tabs.map((t) => <option key={t.key} value={t.key}>{t.label}{t.badge ? ` (${t.badge})` : ''}</option>)}</optgroup>)}
         </select>
       </label>
-      <div role="tablist" className="hidden flex-wrap items-end gap-x-7 gap-y-3 border-b border-border md:flex">
+      {/* A14: each section is a row of tabs of its own; one row with captions between is read wrongly by a screen reader */}
+      <div className="hidden flex-wrap items-end gap-x-7 gap-y-3 border-b border-border md:flex">
         {shown.map((g) => (
-          <div key={g.title} className="min-w-0" role="group" aria-label={g.title}>
+          <div key={g.title} className="min-w-0">
             <p className="px-3.5 pb-0.5 text-fs-caption font-semibold uppercase tracking-[0.08em] text-text-muted">{g.title}</p>
-            <div className="flex flex-wrap gap-1">
+            <div className="flex flex-wrap gap-1" role="tablist" aria-label={g.title}>
               {g.tabs.map((t) => (
                 <button key={t.key} type="button" role="tab" aria-selected={active === t.key} onClick={() => onChange(t.key)}
                   className={`relative -mb-px flex items-center gap-1.5 border-b-2 px-3.5 py-2.5 text-fs-body font-medium transition-colors ${active === t.key ? 'border-accent text-text' : 'border-transparent text-text-muted hover:text-text'}`}>

@@ -111,6 +111,7 @@ import { LoginPage } from './pages/LoginPage'
 import { ResetPasswordPage } from './pages/ResetPasswordPage'
 import { CompanyPickerPage } from './pages/CompanyPickerPage'
 import { isRootHost, PORTAL_SITES, rootPickerOn } from './lib/portalHost'
+import { PRIVACY_PATH, privacyKinds } from './lib/privacyPage'
 import { ContinueAtScreen } from './components/auth/ContinueAtScreen'
 import { keptPath, movePath } from './lib/companyAddress'
 import { startHandoff, withHandoffParam } from './lib/companyHandoff'
@@ -135,6 +136,7 @@ const HomePage = lazy(() => import('./pages/HomePage').then((m) => ({ default: m
 const TrackerPage = lazy(() => import('./pages/TrackerPage').then((m) => ({ default: m.TrackerPage })))
 import { MfaGate } from './components/auth/MfaGate'
 const DevPreview = import.meta.env.DEV ? lazy(() => import('./pages/DevPreview').then((m) => ({ default: m.DevPreview }))) : null
+const PrivacyPage = lazy(() => import('./pages/PrivacyPage'))
 const loadChooser = () => import('./pages/CompanyChooserPage')
 const CompanyChooserPage = lazy(() => loadChooser().then((m) => ({ default: m.CompanyChooserPage })))
 const SettingsPage = lazy(() => import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage })))
@@ -271,6 +273,10 @@ export default function App() {
 
   // Screens drawn with made-up data for screenshots (npm run dev only)
   if (DevPreview && window.location.pathname.startsWith('/__preview/')) return <Suspense fallback={null}><DevPreview /></Suspense>
+
+  // A11: the privacy page opens for anyone, signed in or not, and never at Fedrex (there the address is not a page, as before)
+  const privacy = window.location.pathname === PRIVACY_PATH ? privacyKinds(window.location.hostname, window.location.search) : null
+  if (privacy) return <Suspense fallback={null}><PrivacyPage kinds={privacy} /></Suspense>
 
   // Checking for a persisted Supabase session — avoid flashing the login
   // screen before we know whether the user is already signed in.
@@ -490,9 +496,9 @@ export default function App() {
           {/* Siddharth 35: the KYC form as a normal page, so staff upload without being locked out (RKS only) */}
           <Route path="/my-kyc" element={rksLook ? <KycScreen inApp /> : <Navigate to="/home" replace />} />
           <Route path="/my-requests" element={rksLook ? <Guard module="home"><MyRequestsPage /></Guard> : <Navigate to="/home" replace />} />
-          {/* W1: opens only for the one person the weekly check is made for (the database answers nobody else) */}
-          <Route path="/weekly-check" element={kind === 'rks' ? <WeeklyCheckPage /> : <Navigate to="/home" replace />} />
-          <Route path="/morning" element={kind === 'rks' ? <MorningPage /> : <Navigate to="/home" replace />} />
+          {/* W1: opens only for the one person the weekly check is made for (the database answers nobody else); at Kinetic the other admins get "To put right" there */}
+          <Route path="/weekly-check" element={kind === 'rks' || kind === 'kinetic' ? <WeeklyCheckPage /> : <Navigate to="/home" replace />} />
+          <Route path="/morning" element={kind === 'rks' || kind === 'kinetic' ? <MorningPage /> : <Navigate to="/home" replace />} />
           <Route path="/help" element={<HelpPage />} />
           <Route path="/help/:slug" element={<HelpTopicPage />} />
           <Route path="/people/:id" element={<Guard module="users"><><PersonalPage /></></Guard>} />

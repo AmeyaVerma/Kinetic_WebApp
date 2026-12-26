@@ -57,7 +57,7 @@ export function KlSlotRatesCard() {
             )}
             <div className="overflow-x-auto">
               <table className="w-full text-fs-body">
-                <thead><tr className="text-left text-fs-caption text-text-muted"><th className="py-1 pr-3 font-medium">Slot partner</th><th className="py-1 pr-3 font-medium">Lane</th><th className="py-1 pr-3 font-medium">Box type</th><th className="py-1 pr-3 text-right font-medium">Rate per box</th><th className="py-1 pr-3 font-medium">Valid</th><th className="py-1" /></tr></thead>
+                <thead><tr className="text-left text-fs-caption text-text-muted"><th className="py-1 pr-3 font-medium">Slot partner</th><th className="py-1 pr-3 font-medium">Lane</th><th className="py-1 pr-3 font-medium">Box type</th><th className="py-1 pr-3 text-right font-medium">Rate per box</th><th className="py-1 pr-3 font-medium">Valid</th><th className="py-1"><span className="sr-only">Actions</span></th></tr></thead>
                 <tbody>
                   {rates.map((r) => (
                     <tr key={r.id} className={`border-t border-border ${r.active ? '' : 'opacity-50'}`}>

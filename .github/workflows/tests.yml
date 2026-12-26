@@ -1,0 +1,44 @@
+name: Tests
+
+# The checks before a release: types, lint, build, every offline suite, and the database suites on a throwaway Postgres made for this run.
+# It never deploys, holds no secret and reaches no live address: the site is built with a made-up address, the database is empty and thrown away.
+# The list itself is scripts/test-release.mjs, so a person runs the same thing with: npm run test:release
+# A red run stops a release only when the branch "main" is set to require it (GitHub, Settings, Branches): that is for the owner of the repository.
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust # an empty database of this run only
+        ports:
+          - 5432:5432
+        options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      PGHOST: localhost
+      PGUSER: postgres
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run test:release

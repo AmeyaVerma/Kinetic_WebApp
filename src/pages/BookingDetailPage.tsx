@@ -515,7 +515,8 @@ function KlNvoccTabs({ booking, tab: raw, setTab, isAdmin, allocated, boxCount, 
   // Overview, then only their own tabs (Container info for those who work the containers, Invoicing for Accounts, Documents, Lifecycle).
   const access = useAccess()
   const viewAs = useAuthStore((s) => s.viewAsRole)
-  const slim = !isAdmin && access.loaded && !bookingListOpen('nvocc', String(viewAs ?? currentUser?.role ?? ''), access)
+  // A2 (26 Dec): Dhananjay has the list now; his booking stays the slim one, as at RKS (F81): the full page is for people who make bookings.
+  const slim = !isAdmin && access.loaded && (!bookingListOpen('nvocc', String(viewAs ?? currentUser?.role ?? ''), access) || !access.can('kbookings.nvocc_new.use'))
   const all = [
     { key: 'overview', label: 'Overview' },
     { key: 'shipment', label: 'Shipment' },
