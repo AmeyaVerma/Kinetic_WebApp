@@ -39,6 +39,7 @@ import { MarkTestDialog } from './MarkTestDialog'
 import { PhaseVoyage } from './PhaseVoyage'
 import { PassToDialog, PassedHere } from './PassTo'
 import { useCompanyKind } from '../../lib/company'
+import { useFeature } from '../../lib/features'
 
 type TabKey = 'overview' | 'shipment' | 'container' | 'documents' | 'lifecycle' | 'invoicing' | 'rates' | 'comments' | 'history'
 const ALL_TABS: { key: TabKey; label: string }[] = [
@@ -55,7 +56,7 @@ const ALL_TABS: { key: TabKey; label: string }[] = [
 // older links: ?tab=product and ?tab=activities land on the nearest tab; ?tab=containers (the free-days warning link) opens Container info
 const ALIAS: Record<string, TabKey> = { product: 'shipment', activities: 'container', containers: 'container', agents: 'shipment', rates: 'overview' }
 
-/** 08 Booking overview: the RKS booking page (route /freight/:id). Kinetic keeps FfDetailPage as it is. */
+/** 08 Booking overview: the booking page of RKS and of Kinetic freight (route /freight/:id). */
 export function RksBookingPage() {
   const { id } = useParams<{ id: string }>()
   const { ffShipments, fetchFfShipments } = useDataStore()
@@ -83,8 +84,9 @@ function BookingBody({ shipment: f }: { shipment: FfShipment }) {
   const admin = useIsAdmin()
   const kind = useCompanyKind()
   const kinetic = kind === 'kinetic'
-  // mockup 5 (F176, F185): RKS has the short top with the ship over its 8 phases and the three-card Overview; Kinetic and Fedrex keep the page they have
-  const rks = kind === 'rks'
+  // mockup 5 (F176, F185): the short top with the ship over its 8 phases and the three-card Overview. RKS has it; Kinetic freight with the switch booking_top (SQL 3680).
+  // Without the switch the page is the one from before
+  const rks = useFeature('booking_top')
   const edit = useRksEdit()
   const sailing = useSailingDates()
   const fetchFfShipments = useDataStore((s) => s.fetchFfShipments)
@@ -189,7 +191,8 @@ function BookingBody({ shipment: f }: { shipment: FfShipment }) {
     : t.key === 'documents' ? access.can('rb.documents.upload.use') : t.key === 'lifecycle' ? access.can('rb.lifecycle.use')
     : t.key === 'invoicing' ? access.can('acc.invoice.create.use') : t.key === 'shipment')).map((t) => t.key as TabName)), [tabs, access])
   const sea = f.mode !== 'Air' && f.mode !== 'Road'
-  const mayDates = rks && !slim && sea && edit.canEdit && !edit.editing
+  const datesOn = useFeature('sailing_dates')
+  const mayDates = datesOn && !slim && sea && edit.canEdit && !edit.editing
   const changeDates = async () => {
     const day = (x: unknown) => String(x ?? '').slice(0, 10)
     let now = { polEta: day(f.polEta), polEtd: day(f.polEtd), podEta: day(f.podEta) }
@@ -255,7 +258,7 @@ function BookingBody({ shipment: f }: { shipment: FfShipment }) {
         noEdit={slim}
         below={<>{hold.node}{reuse.node}</>}
         onOpenLifecycle={tabs.some((t) => t.key === 'lifecycle') ? () => setTab('lifecycle') : undefined}
-        // 21 Dec (Ameya): the ship sails across the 8 phases (RKS); Kinetic's lists have no phases and keep the ship alone
+        // 21 Dec (Ameya): the ship sails across the 8 phases
         ship={<PhaseVoyage shipment={f} steps={steps} fallback={<HeaderShip shipment={f} />} />}
         extra={<>
           <BookingUnlock shipmentDbId={f.dbId} closed={!!f.lcClosed} />

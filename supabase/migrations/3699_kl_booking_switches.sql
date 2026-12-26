@@ -1,0 +1,12 @@
+-- A second run stops here and changes nothing; 3699_undo.sql opens it again. Run each file as one transaction.
+do $once$ begin if exists (select 1 from public._functions_before where migration = 3699 and signature = '(done)') then raise exception '3699 has already been run. Nothing was changed.'; end if; end $once$;
+-- 3699 The booking switches of round two go on at Kinetic, last, when the database parts above are in. Each one can be set back to false by itself in kl_settings: the old screen and answer are back.
+do $d$ declare v_n int; begin
+  update public.kl_settings s set value = 'true'::jsonb, updated_by = 'migration 3699', updated_at = now() from public.tenants t
+   where t.id = s.tenant_id and t.company_kind = 'kinetic' and s.key in ('booking_top');
+  get diagnostics v_n = row_count;
+  if v_n <> 1 then raise exception '3699: % switches found, not 1. Run 3620 first.', v_n; end if;
+end $d$;
+
+insert into public._functions_before (migration, signature, body) values (3699, '(done)', 'select 1');
+notify pgrst, 'reload schema';
