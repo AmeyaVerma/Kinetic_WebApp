@@ -78,6 +78,8 @@ export function staffCompanyKind(): CompanyKind | null { return staffCompany }
 export function companyHeaderFor(url: string, kind: CompanyKind | null = tabCompany ?? staffCompany, functionsOn: boolean = functionsHeaderOn()): string | null {
   if (!kind) return null
   if (url.includes('/rest/v1/')) return kind
+  // files too: without it a login of both companies is judged by its home company, and an upload on the other portal is refused. Fedrex as it was
+  if (kind !== 'fedrex' && url.includes('/storage/v1/')) return kind
   if (functionsOn && url.includes('/functions/v1/')) return kind
   return null
 }

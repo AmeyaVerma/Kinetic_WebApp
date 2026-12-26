@@ -20,11 +20,12 @@ import { parseProfile, kycFilePath, expiryState } from '../../src/lib/portalProf
 let n = 0;
 const t = (name, fn) => { fn(); n++; };
 
-t('header goes on database calls only while a company is set', () => {
+t('header goes on database and file calls only while a company is set', () => {
   assert.equal(companyHeaderFor('https://x.supabase.co/rest/v1/ff_shipments', 'rks', false), 'rks');
   assert.equal(companyHeaderFor('https://x.supabase.co/rest/v1/ff_shipments', null, false), null);
   assert.equal(companyHeaderFor('https://x.supabase.co/auth/v1/token', 'rks', true), null);
-  assert.equal(companyHeaderFor('https://x.supabase.co/storage/v1/object', 'kinetic', true), null);
+  assert.equal(companyHeaderFor('https://x.supabase.co/storage/v1/object/portal-request-files/a.pdf', 'kinetic', false), 'kinetic'); // a login of both companies sends its paper to the right one
+  assert.equal(companyHeaderFor('https://x.supabase.co/storage/v1/object/a', 'fedrex', true), null);
 });
 t('edge functions get it only once the switch is on', () => {
   assert.equal(companyHeaderFor('https://x.supabase.co/functions/v1/portal-download', 'kinetic', false), null);
