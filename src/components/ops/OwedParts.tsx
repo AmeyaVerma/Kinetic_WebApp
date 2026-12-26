@@ -11,8 +11,8 @@ export function OwedParts({ parts, links = {}, group = false }: { parts: Custome
     <ul className="mt-3 divide-y divide-border border-t border-border" data-testid="owed-parts">
       {rows.map((r) => {
         const body = <><span className="min-w-0 text-[13px] text-text">{r.label}<span className="ml-1.5 text-[12px] text-text-muted">{plural(r.n, 'invoice')}</span></span><span className="shrink-0 text-[13px] font-semibold tabular-nums text-text">{inr(r.inr)}</span></>
-        const cls = `flex min-h-10 items-center justify-between gap-3 py-1.5 ${r.part === 'group' ? 'opacity-70' : ''}`, to = links[r.part]
-        return <li key={r.part}>{to ? <Link to={to} className={`${cls} hover:text-accent hover:underline`}>{body}</Link> : <div className={cls}>{body}</div>}</li>
+        const cls = `flex min-w-0 flex-1 items-center justify-between gap-3 py-1.5 ${r.part === 'group' ? 'opacity-70' : ''}`, to = links[r.part]
+        return <li key={r.part} className="flex min-h-10">{to ? <Link to={to} className={`${cls} hover:text-accent hover:underline`}>{body}</Link> : <div className={cls}>{body}</div>}</li>
       })}
     </ul>
   )
