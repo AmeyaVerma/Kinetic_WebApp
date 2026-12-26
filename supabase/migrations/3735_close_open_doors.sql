@@ -50,6 +50,7 @@ end $p$;
 
 -- 4
 select pg_temp.swaps(3735, 'public.account_statement(uuid)', $a$or not public._kl_portal_money() then return;$a$, $b$or not public._kl_portal_money() or public.is_rks_tenant(public.auth_tenant_id()) then return;$b$);
+select pg_temp.swaps(3735, 'public.rks_portal_statement(date,date)', $a$or not public.portal_role_can('accounts') then return null;$a$, $b$or not public.portal_role_can('accounts') or public.is_rks_tenant(v_t) then return null;$b$); -- the card on the portal page asks this one
 
 -- 5
 create function public._ff_discount_reference(p_ff uuid) returns numeric language sql stable security definer set search_path to 'public' as $f$
