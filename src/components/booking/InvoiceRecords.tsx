@@ -258,7 +258,7 @@ export function InvoiceRecords({ booking, ff = false, hideAdd = false }: { booki
                         <Badge tone={INVOICE_TONE.Paid} label={`Paid · ${r.paid_method ?? ''}`} />
                       ) : waiting ? (
                         <Badge tone={INVOICE_TONE['Payment awaiting approval']} label="Payment awaiting approval" />
-                      ) : receipts && !r.made_in_erp ? (
+                      ) : kind === 'kinetic' && !r.made_in_erp ? (
                         <Badge tone="neutral" label="Old invoice, counts as paid" />
                       ) : (
                         <Badge tone={INVOICE_TONE.Unpaid} label="Unpaid" />
@@ -305,7 +305,7 @@ export function InvoiceRecords({ booking, ff = false, hideAdd = false }: { booki
                         </Button>
                       )}
                       <MakeReceiptButton invoiceId={r.id} docKind={r.doc_kind} status={r.status} />
-                      {!receipts && !r.paid_at && !waiting && !bal.has(r.id) && (
+                      {kind !== 'kinetic' && !r.paid_at && !waiting && !bal.has(r.id) && (
                         <Button size="sm" variant="ghost" onClick={() => setPayFor(payFor === r.id ? null : r.id)}>
                           Mark as paid
                         </Button>

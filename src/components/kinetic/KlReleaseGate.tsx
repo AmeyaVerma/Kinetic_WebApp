@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Check, X } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { Button } from '../ui/Button'
@@ -52,6 +52,9 @@ export function KlReleaseGate({ bookingId, bookingRef, onChanged }: { bookingId:
     setSurr(Object.fromEntries(((sr.data ?? []) as S[]).map((x) => [x.bl_id, { oblAt: x.obl_returned_at, sentAt: x.sent_at, confirmedAt: x.confirmed_at }])))
   }, [bookingId])
   useEffect(() => { void load() }, [load])
+  // the button just pressed is gone once the point is marked: the keyboard then stays here, on the answer, and does not jump to the top of the page
+  const answer = useRef<HTMLParagraphElement>(null)
+  useEffect(() => { if (document.activeElement === document.body) answer.current?.focus({ preventScroll: true }) }, [s])
 
   if (off.missing) return <NotSwitchedOn what="The release card" file="3521" />
   if (off.error) return <p role="alert" className="text-[13px] text-danger">The release check did not load: {off.error}</p>
@@ -179,7 +182,7 @@ export function KlReleaseGate({ bookingId, bookingRef, onChanged }: { bookingId:
         {!s.may_pass && s.may_ask && !pending && moneyOpen.length > 0 && <Button variant="secondary" className="min-h-10" data-testid="release-ask" onClick={() => start('ask')}>Ask an Admin to release</Button>}
         {!s.may_pass && pending && <Chip className={chip12} variant="customs">Waiting for an Admin</Chip>}
         <p className="min-w-0 flex-1 basis-64 text-[12px] text-text-muted">{moneyOpen.length > 0 ? 'An Admin can pass unpaid or missing invoices and the agent’s confirmation, with a reason.' : 'Nothing here needs an Admin.'}{imp ? ' The House BL and the line’s DO are papers: nobody can pass them.' : ''}</p>
-        {said && <p role={said.ok ? 'status' : 'alert'} data-testid="release-said" className={`w-full text-[13px] font-medium ${said.ok ? 'text-ok' : 'text-danger'}`}>{said.text}</p>}
+        {said && <p ref={answer} tabIndex={-1} role={said.ok ? 'status' : 'alert'} data-testid="release-said" className={`w-full text-[13px] font-medium ${said.ok ? 'text-ok' : 'text-danger'}`}>{said.text}</p>}
       </footer>
 
       <Modal open={!!ask} onClose={() => setAsk(null)} title={title} subtitle={ask?.kind === 'ask' ? 'An Admin decides. Your reason goes with the request; no amount does.' : undefined}

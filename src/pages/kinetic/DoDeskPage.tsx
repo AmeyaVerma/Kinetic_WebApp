@@ -8,6 +8,7 @@ import { Card, CardHeader } from '../../components/ui/Card'
 import { Chip, type ChipVariant } from '../../components/ui/Chip'
 import { Button } from '../../components/ui/Button'
 import { Modal } from '../../components/ui/Modal'
+import { DialogFocus } from '../../components/ui/DialogFocus'
 import { CsvButton } from '../../components/ui/CsvButton'
 import { DateInput } from '../../components/ui/DateInput'
 import { useIsAdminView } from '../../components/ui/AdminOnlyTag'
@@ -69,8 +70,8 @@ export function DoDeskPage() {
         actions={mayUse ? <Button disabled={!row || row.state !== 'Ready to issue'} className="disabled:opacity-50" why="Pick a booking that is ready to issue" onClick={() => setIssuing(true)}>Issue DO</Button> : undefined} />
       <Tabs tabs={TABS.map((t) => ({ key: t, label: LABEL[t] ?? t, badge: counts[t] ?? 0 }))} active={tab} onChange={(k) => { setTab(k as DoState); setSel(null) }} />
       {board?.missing && <NotSwitchedOn what="The DO desk" file="1006" />}
-      {board?.error && <p className="text-fs-body text-chip-hold-fg">{board.error}</p>}
-      {msg && <div className="rounded-card border border-border bg-surface px-4 py-3 text-fs-body text-text">{msg}</div>}
+      {board?.error && <p role="alert" className="text-fs-body text-chip-hold-fg">{board.error}</p>}
+      {msg && <div role="status" className="rounded-card border border-border bg-surface px-4 py-3 text-fs-body text-text">{msg}</div>}
 
       {!board?.missing && (
         <Card className="overflow-x-auto">
@@ -152,8 +153,9 @@ function DoPreview({ row, admin, onDone }: { row: DoRow; admin: boolean; onDone:
       </div>
       <Modal open={voiding} onClose={() => setVoiding(false)} title={`Cancel ${d?.doNo ?? 'the DO'}`} subtitle="A re-issue gets the next number."
         footer={<div className="flex justify-end gap-2"><Button variant="secondary" onClick={() => setVoiding(false)}>Keep it</Button><Button disabled={!reason.trim()} className="disabled:opacity-50" onClick={() => void voidDo()}>Cancel DO</Button></div>}>
-        <textarea value={reason} onChange={(e) => setReason(e.target.value)} rows={3} className="w-full rounded-input border border-border bg-surface px-3 py-2 text-fs-body text-text" placeholder="Reason (required)" />
-        {err && <p className="mt-2 text-fs-body text-chip-hold-fg">{err}</p>}
+        <DialogFocus />
+        <textarea aria-label="Reason (required)" aria-invalid={!!err} value={reason} onChange={(e) => setReason(e.target.value)} rows={3} className="w-full rounded-input border border-border bg-surface px-3 py-2 text-fs-body text-text" placeholder="Reason (required)" />
+        {err && <p role="alert" className="mt-2 text-fs-body text-chip-hold-fg">{err}</p>}
       </Modal>
     </Card>
   )
@@ -211,12 +213,13 @@ function IssueModal({ row, onClose, onDone }: { row: DoRow | null; onClose: () =
   return (
     <Modal open={!!row} onClose={onClose} title={`Issue DO · ${row?.bookingRef ?? ''}`} subtitle="The empty goes back to the booking's return depot."
       footer={<div className="flex justify-end gap-2"><Button variant="secondary" onClick={onClose}>Cancel</Button><Button disabled={busy || !deliverTo.trim() || !valid || kycBlocked} why={kycBlocked && kyc ? `Blocked: ${blockReason(kyc)}` : undefined} className="disabled:opacity-50" onClick={() => void issue()}>Issue DO</Button></div>}>
+      <DialogFocus />
       <div className="space-y-3 text-fs-body">
         <label className="block"><span className="text-fs-caption text-text-muted">To (terminal or CFS)</span><input value={terminal} onChange={(e) => setTerminal(e.target.value)} className="mt-1 w-full rounded-input border border-border bg-surface px-3 py-2 text-text" placeholder="For example: DP World Nhava Sheva (NSICT)" /></label>
         <label className="block"><span className="text-fs-caption text-text-muted">Deliver to</span><input value={deliverTo} onChange={(e) => setDeliverTo(e.target.value)} className="mt-1 w-full rounded-input border border-border bg-surface px-3 py-2 text-text" /></label>
         <label className="block"><span className="text-fs-caption text-text-muted">Valid till</span><DateInput value={valid} onChange={setValid} className="mt-1 w-48" aria-label="Valid till" /></label>
         {kycBlocked && kyc && <KycBlockedLine partyId={kyc.partyId} partyName={kyc.partyName} status={kyc.status} missing={kyc.missing} what="Issuing the DO is" />}
-        {err && <p className="text-chip-hold-fg">{err}</p>}
+        {err && <p role="alert" className="text-chip-hold-fg">{err}</p>}
       </div>
     </Modal>
   )

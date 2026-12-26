@@ -60,7 +60,9 @@ export function BookingInvoicingTab(props: Props) {
   const [msg, setMsg] = useState('')
   const [busy, setBusy] = useState('')
   const [open, setOpen] = useState(true)
-  const rks = useCompanyKind() !== 'fedrex' // Kinetic too (SQL 3520)
+  const coKind = useCompanyKind()
+  const rks = coKind !== 'fedrex' // Kinetic too (SQL 3520)
+  const kineticCo = coKind === 'kinetic'
   const [recs, setRecs] = useState<Rec[]>([])
   const [credits, setCredits] = useState<Map<string, number>>(new Map())
   const [payFor, setPayFor] = useState<ReceiptInvoice | null>(null)
@@ -118,7 +120,7 @@ export function BookingInvoicingTab(props: Props) {
         <section className="rounded-card border border-border bg-surface" data-testid="tax-invoice-payments">
           <header className="border-b border-border px-4 py-3">
             <h3 className="text-[14px] font-semibold text-text">Payment</h3>
-            <p className="text-[12px] text-text-muted">Press Record payment to record it, in full or after TDS deduction, with the UTR and the payment advice. A draft becomes a Tax Invoice only once it is paid. The TDS declaration is optional.</p>
+            <p className="text-[12px] text-text-muted">{kineticCo ? 'Press Record payment to enter it' : 'Press Paid to record it'}, in full or after TDS deduction, with the UTR and the payment advice. A draft becomes a Tax Invoice only once it is paid. The TDS declaration is optional.</p>
           </header>
           <div className="overflow-x-auto">
           <table className="w-full text-[12px]">
@@ -142,7 +144,7 @@ export function BookingInvoicingTab(props: Props) {
                     <td className="px-3 text-right">
                       <span className="inline-flex items-center justify-end gap-3">
                         {p.bal > 0.005 && mayPay
-                          ? <Button size="sm" onClick={() => setPayFor(ri)} data-testid="mark-paid">Record payment</Button>
+                          ? <Button size="sm" onClick={() => setPayFor(ri)} data-testid="mark-paid">{rks ? 'Record payment' : 'Paid'}</Button>
                           : <button className="text-[12px] font-medium text-link hover:underline" onClick={() => setPayFor(ri)}>{noDecl && mayPay ? 'Add declaration' : mine.length ? 'Payments' : 'View'}</button>}
                         {/* 2060 (Ameya 20 Dec): Make Receipt, to the right of Paid, for a paid Tax Invoice */}
                         <MakeReceiptButton invoiceId={i.id} docKind={i.doc_kind} status={i.status} compact />
