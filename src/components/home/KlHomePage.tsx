@@ -14,7 +14,8 @@ import { addDays, arrivalWords, fmtDay, isoDay, plural, todayIso } from '../ops/
 import { AgentDueNote } from '../kinetic/AgentDueNote'
 import { CutoffsCard, FleetByPortCard, NvStepsCard, useKlNvoccHome, type KlNvoccHome } from '../../pages/kinetic/KlHome'
 import { fmtMoney, homeApprovals, type HomeNvBooking } from '../../pages/kinetic/klHome'
-import { nvArriving15, nvLive, nvNoHbl, nvSailing15 } from '../../lib/klFigures'
+import { nvArriving15, nvNoHbl, nvOpen, nvPick, nvSailing15 } from '../../lib/klFigures'
+import { useNvLists } from '../../lib/nvLists'
 import { loadUnbilled, type Unbilled } from '../../lib/unbilled'
 import type { KlHomeParts, KlWeekLine } from '../ops/RksAdminHome'
 import { useKlBlPending } from '../kinetic/KlBlPending'
@@ -115,18 +116,18 @@ function KlOneHome({ nv, ff, actions }: { nv: KlNvoccHome; ff: FfHome; actions: 
   const t = useKlTodo(nv, LANES_ALL)
   const [bills, setBills] = useState<Unbilled[] | null | undefined>(undefined)
   useEffect(() => { let live = true; void loadUnbilled().then((r) => { if (live) setBills(r) }, () => { if (live) setBills(null) }); return () => { live = false } }, [])
-  const rows = nv.bookings?.rows, today = nv.today, cut = !!nv.cutoffs?.alerts.length || !!nv.cutoffs?.error
+  const lists = useNvLists(), rows = lists && nv.bookings?.rows, today = nv.today, cut = !!nv.cutoffs?.alerts.length || !!nv.cutoffs?.error
   const unbilled = bills ? { nvocc: bills.filter((r) => r.kind === 'nvocc').length, freight: bills.filter((r) => r.kind !== 'nvocc').length } : null
   const one: NonNullable<KlHomeParts['one']> = {
     // the cut-offs stand in their own card below, so they are not a line here
     todo: t.rows?.filter((r) => r.key !== 'cutoff').map((r) => ({ key: `nv:${r.key}`, title: r.title.replace(/^NVOCC (.)/, (_, c: string) => c.toUpperCase()), mark: r.key === 'appr' ? undefined : 'NVOCC', sub: r.sub, count: r.count, tone: r.tone, to: r.to })),
     note: t.noEta.length ? <NoEtaNote ships={t.noEta} one="NVOCC booking" to={(s) => `/nvocc/${encodeURIComponent(s.ref)}?tab=shipment`} /> : null,
-    arriving: rows?.filter((b) => nvArriving15(b, today)).map(weekLine), sailing: rows?.filter((b) => nvSailing15(b, today)).map(weekLine),
-    noHbl: rows ? { n: rows.filter(nvNoHbl).length, of: rows.filter(nvLive).length } : undefined,
+    arriving: rows && nvPick(rows, lists.arriving15, (b) => nvArriving15(b, today)).map(weekLine), sailing: rows && nvPick(rows, lists.sailing15, (b) => nvSailing15(b, today)).map(weekLine),
+    noHbl: rows ? { n: nvPick(rows, lists.nohbl, nvNoHbl).length, of: rows.filter(nvOpen).length } : undefined,
     unbilled,
     cards: <PhoneFold id="nvocc" title="NVOCC steps, fleet and cut-offs"><div className={`m-stagger sd-home-grid grid grid-cols-1 gap-3 md:grid-cols-2 ${cut ? 'xl:grid-cols-3' : ''}`}><NvStepsCard h={nv} /><FleetByPortCard h={nv} />{cut && <CutoffsCard h={nv} />}</div></PhoneFold>,
   }
-  return <OpsHome kl={{ hero: <KlHeroFigures nv={nv} ff={ff} />, actions, lead: <><AgentDueNote compact />{nv.bookings?.error && <p className="ops-err" role="alert">Could not read the NVOCC bookings: {nv.bookings.error}</p>}</>, one }} />
+  return <OpsHome kl={{ hero: <KlHeroFigures nv={nv} ff={ff} open={nv.bookings ? nv.bookings.rows.filter(nvOpen).length : undefined} />, actions, lead: <><AgentDueNote compact />{nv.bookings?.error && <p className="ops-err" role="alert">Could not read the NVOCC bookings: {nv.bookings.error}</p>}</>, one }} />
 }
 
 function KlCardHome() {
@@ -166,7 +167,7 @@ function KlCardHome() {
 /* ── Kinetic on the RKS Home (21 Dec) ───────────────────────── */
 
 /** The hero figures: NVOCC first (Kinetic's main business), then freight, then the boxes. Each opens the list it counts. */
-function KlHeroFigures({ nv, ff }: { nv: KlNvoccHome; ff: FfHome }) {
+function KlHeroFigures({ nv, ff, open = nv.nv?.open }: { nv: KlNvoccHome; ff: FfHome; /** the one Home counts as the list it opens does; the Home of before keeps its own count */ open?: number }) {
   // Siddharth, 22 Dec: a figure that already stands in a card below on this login is left out here, so nothing shows twice
   const cards = useHomeCards()
   const boxLane = cards.has('containers')
@@ -178,7 +179,7 @@ function KlHeroFigures({ nv, ff }: { nv: KlNvoccHome; ff: FfHome }) {
   const running = (dndOn ? nv.running.length : 0) + (ff.ffOk && ff.free ? ff.underDetention : 0)
   const runRead = (!nv.dndOk || !!nv.dnd) && (!ff.ffOk || ff.loaded)
   const items = [
-    ...(nv.nvOk ? [{ label: 'Open NVOCC bookings', value: nv.nv ? nv.nv.open : undefined, note: nv.nv ? `${nv.nv.madeThisMonth} made this month · ${nv.nv.onWater} on board` : undefined, to: '/nvocc?show=open' }] : []),
+    ...(nv.nvOk ? [{ label: 'Open NVOCC bookings', value: open, note: nv.nv ? `${nv.nv.madeThisMonth} made this month · ${nv.nv.onWater} on board` : undefined, to: '/nvocc?show=open' }] : []),
     ...(ff.ffOk ? [{ label: 'Open freight bookings', value: ff.loaded ? ff.liveB.length : undefined, note: ff.loaded ? `${ff.madeThisMonth} made this month` : undefined, to: '/freight?view=open' }] : []),
     ...((nv.nvOk || ff.ffOk) && !arrivingBelow ? [{ label: 'Arriving in 7 days', value: read ? nvN + ffN : undefined, note: read ? `${nvN} NVOCC · ${ffN} freight` : undefined, to: nvN || !ff.ffOk ? '/nvocc?show=arriving' : '/freight?view=arriving' }] : []),
     ...(nv.fleetOk && !boxLane ? [{ label: 'Boxes available', value: nv.bc ? nv.bc.available : undefined, note: nv.bc ? `of ${nv.bc.total} · ${nv.bc.mnr} in M&R` : undefined, to: '/fleet' }] : []),

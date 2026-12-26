@@ -2,7 +2,7 @@
 do $once$ begin if exists (select 1 from public._functions_before where migration = 3706 and signature = '(done)') then raise exception '3706 has already been run. Nothing was changed.'; end if; end $once$;
 -- 3706 The counts of the Everything page (E6: S9) that no other read of the page brings, in one call. Admins only, RKS and Kinetic (switch everything).
 -- Nothing is worked out here a second time: each figure is the answer of the function behind the page it opens
---   stages       running NVOCC bookings and their stage         kl_stages, as on /nvocc?show=open
+--   stages       running NVOCC bookings and their stage         kl_stages, as on /nvocc?show=open (empties all back = only waits to be closed)
 --   boxes        our containers with their days left            kl_mnr_boxes, as on Free days & M&R
 --   agents       agents, test ones left out                     /agents
 --   settle       NVOCC statements not settled                   /soa/nvocc
@@ -21,7 +21,7 @@ begin
     return v_out || jsonb_build_object(
       'stages', coalesce((select jsonb_agg(jsonb_build_object('id', s.booking_id, 'no', s.stage_no, 'stage', s.stage, 'held', s.held))
                             from public.kl_stages() s join public.bookings b on b.id = s.booking_id
-                           where s.status not in ('Closed', 'Cancelled') and not coalesce(b.is_test, false) and not coalesce(b.cancelled, false) and not coalesce(b.voided, false)), '[]'),
+                           where s.status not in ('Closed', 'Cancelled', 'Empty returned') and not coalesce(b.is_test, false) and not coalesce(b.cancelled, false) and not coalesce(b.voided, false)), '[]'),
       'boxes', coalesce((select jsonb_agg(jsonb_build_object('b', x -> 'booking_id', 'no', x -> 'no', 'back', x -> 'back', 'left', x -> 'left')) from jsonb_array_elements(public.kl_mnr_boxes()) x), '[]'),
       'settle', (select count(*) from public.kl_settlement_list() l where l.status <> 'settled'),
       'agreements', (select count(*) from public.kl_agency_agreements g where g.tenant_id = v_t and g.status = 'active'),

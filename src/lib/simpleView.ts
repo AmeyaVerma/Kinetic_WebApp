@@ -35,7 +35,8 @@ export function useMdView(): boolean {
 
 /** The extra parts of this person's MD view (memberships.md_parts, SQL 3704), set on Permissions: never by name in the code. */
 export type MdPart = 'agents' | 'nvocc' | 'freight'
-export const MD_PARTS: { id: MdPart; label: string; kl?: boolean }[] = [{ id: 'agents', label: 'Agents and SOA' }, { id: 'nvocc', label: 'NVOCC, what is going on', kl: true }, { id: 'freight', label: 'Forwarding, what is going on' }]
+/** `kl`: offered at Kinetic only. RKS has no NVOCC, and its MD Home always holds the SOA card. */
+export const MD_PARTS: { id: MdPart; label: string; kl?: boolean }[] = [{ id: 'agents', label: 'Agents and SOA', kl: true }, { id: 'nvocc', label: 'NVOCC, what is going on', kl: true }, { id: 'freight', label: 'Forwarding, what is going on' }]
 export function useMdParts(): MdPart[] {
   const raw = useAuthStore((s) => s.companies.find((x) => x.id === s.activeCompanyId)?.mdParts)
   return MD_PARTS.filter((p) => raw?.includes(p.id)).map((p) => p.id)

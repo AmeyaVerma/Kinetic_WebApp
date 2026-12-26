@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { inrShort, type Report } from '../../lib/companyReport'
 import { loadPorts } from '../../lib/localCharges'
 import { mdMargin } from '../../lib/mdHomeKl'
-import { mdName } from '../../lib/mdHome'
+import { mdName, ratesMissing } from '../../lib/mdHome'
 import { useRatesMissing } from '../../lib/ratesMissing'
 import { useMdParts, useSimpleView } from '../../lib/simpleView'
 import { useApprovalsForMe } from '../../lib/useApprovalCount'
@@ -44,7 +44,7 @@ function Page({ report, mis, failed }: { report?: Report; mis?: ReturnType<typeo
       <InHero>
         <HeroFigures testId="md-figures" items={[
           { label: 'Sales this month', value: m ? inrShort(m.sales) : failed ? '—' : undefined, note: m ? `${plural(m.salesN, 'invoice')}, without GST` : undefined, to: '/company?tab=mis' },
-          { label: 'Margin', value: margin ? (margin.n ? inrShort(margin.inr) : 'Costs not in') : failed ? '—' : undefined, note: margin ? (!margin.of ? 'nothing sailed this month' : margin.n ? `on ${margin.n} of ${plural(margin.of, 'booking')} sailed this month${margin.n < margin.of ? ', costs of the others not in' : ''}` : `on ${plural(margin.of, 'booking')} sailed this month`) : undefined, to: '/company?tab=profit' },
+          { label: 'Margin', value: margin ? (margin.n ? inrShort(margin.inr) : margin.of ? 'Costs not in' : '—') : failed ? '—' : undefined, note: margin ? (!margin.of ? 'nothing sailed this month' : margin.n ? `on ${margin.n} of ${plural(margin.of, 'booking')} sailed this month${margin.n < margin.of ? ', costs of the others not in' : ''}` : `on ${plural(margin.of, 'booking')} sailed this month`) : undefined, to: '/company?tab=profit' },
           { label: 'TEU booked', value: m ? m.teu : failed ? '—' : undefined, note: m ? plural(m.booked.length, 'new booking') : undefined, to: '/company?tab=mis' },
         ]} />
       </InHero>
@@ -52,7 +52,7 @@ function Page({ report, mis, failed }: { report?: Report; mis?: ReturnType<typeo
       {parts.includes('agents') && <AgentDueNote compact />}
       <div className="m-stagger grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3" data-testid="md-first-row">
         <YesCard />
-        <RatesCard />
+        <RatesCard report={failed ? null : report} />
         <Card title={<Counted n={customers?.length}>Customers this month</Counted>} right={<Link className="ops-link" to="/company?tab=mis">MIS report</Link>}>
           <div data-testid="md-customers">{failed ? <MdNote bad>The customers could not be read just now.</MdNote> : !customers ? <MdWait /> : !customers.length ? <MdNote>No booking and no invoice this month yet.</MdNote>
             : <Few rows={customers} max={5} more="/company?tab=mis" draw={(c) => <MdRow key={c.id} title={c.name} sub={[c.teu ? `${c.teu} TEU` : 'No new booking', c.owes ? `owes ${inrShort(c.owes)}` : ''].filter(Boolean).join(' · ')} end={<b className="font-semibold tabular-nums text-text">{c.sales ? inrShort(c.sales) : 'Not billed'}</b>} />} />}</div>
@@ -85,11 +85,13 @@ function YesCard() {
 }
 
 /** What still needs a rate from this person. Rates missing comes from the database for Admins only (rks_rates_missing); without it these two rows are not drawn. */
-export function RatesCard({ kl = true }: { /** false = RKS, which has no NVOCC */ kl?: boolean }) {
+export function RatesCard({ kl = true, report }: { /** false = RKS, which has no NVOCC */ kl?: boolean; report: Report | null | undefined }) {
   const miss = useRatesMissing(true), simple = useSimpleView() // a full Admin's bookings list has this filter under its own address
   const [ports, setPorts] = useState<{ n: number; none: boolean } | null | undefined>(undefined)
   useEffect(() => { let live = true; void loadPorts().then((l) => { if (live) setPorts({ n: l.filter((p) => !(p.export + p.import)).length, none: !l.length }) }, () => { if (live) setPorts(null) }); return () => { live = false } }, [])
-  const nv = miss?.filter((r) => r.kind === 'nvocc').length, ff = miss?.filter((r) => r.kind !== 'nvocc').length
+  const nv = miss?.filter((r) => r.kind === 'nvocc').length
+  // the MD view's freight list finds the missing rates in the Company report (SimpleBookings), so its figure is counted there too
+  const ff = simple ? report && ratesMissing(report).filter((r) => !r.ship.nv).length : miss?.filter((r) => r.kind !== 'nvocc').length
   const rows: GoRow[] = [...(miss === null ? [] : [
     ...(kl ? [{ key: 'nv', title: 'NVOCC without sell or slot cost', n: nv, to: '/nvocc?show=rates', bad: true }] : []), { key: 'ff', title: kl ? 'Freight without sell or buy' : 'Buy, sell or freight terms missing', n: ff, to: simple ? '/freight?view=rates' : focusLink('rates'), bad: true }])]
   return <Card title="Rates to fill" right={<Link className="ops-link" to="/local-charges">Local charges</Link>}>

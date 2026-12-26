@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { doNotOut } from '../../lib/deliveryOrders'
-import { lateBoxes, nvArriving15, nvSailing15 } from '../../lib/klFigures'
+import { lateBoxes, nvArriving15, nvPick, nvSailing15 } from '../../lib/klFigures'
+import { useNvLists } from '../../lib/nvLists'
 import { readKlBoxes } from '../../lib/klBoxesRead'
 import { monthName } from '../../lib/simpleBookings'
 import { loadAgentsOverview, loadUnsettled } from '../../pages/kinetic/klAgency'
@@ -15,6 +16,8 @@ import { arrivingThisWeek, isLive, loadBookings, loadDocsIncomplete } from '../o
 import { useDeliveryOrders } from '../ops/useDeliveryOrders'
 import { MdNote, MdRow, MdRows, MdWait } from './MdRow'
 
+/** BL pending: a view of the full NVOCC list. The short list of the MD view does not have it, so the address asks for the full one. */
+export const NV_BL = '/nvocc?full=1&show=bl'
 /** The extra cards of the MD view (memberships.md_parts, SQL 3704): agents and SOA, and what is going on in NVOCC and in forwarding. Counts only; every row opens the list it counts. */
 export interface GoRow { key: string; title: string; sub?: string; n: number | null | undefined; to: string; bad?: boolean }
 
@@ -53,12 +56,13 @@ export function MdFreightCard() {
 export function MdNvoccCard() {
   const company = useAuthStore((s) => s.activeCompanyId), today = todayIso()
   const list = useLoad(useCallback(async () => { const r = await loadNvBookings(company); return r.bookings.error ? null : r.bookings.rows }, [company]))
-  const late = useLoad(readLate), bl = useKlBlPending()
+  const late = useLoad(readLate), bl = useKlBlPending(), words = useNvLists()
+  const count = (w: 'sailing15' | 'arriving15', rule: typeof nvSailing15) => (words && list ? nvPick(list, words[w], (b) => rule(b, today)).length : words ? list as null | undefined : undefined)
   return <Card title="NVOCC, what is going on" right={<Link className="ops-link" to="/nvocc?show=open">NVOCC bookings</Link>}>
     <div data-testid="md-nvocc"><CountRows rows={[
-      { key: 'out', title: 'Sailing in the next 15 days', n: list && list.filter((b) => nvSailing15(b, today)).length, to: '/nvocc?show=sailing15' },
-      { key: 'in', title: 'Arriving in the next 15 days', n: list && list.filter((b) => nvArriving15(b, today)).length, to: '/nvocc?show=arriving15' },
-      { key: 'bl', title: 'BL not released', sub: 'Not surrendered, released or handed in', n: bl.error ? null : bl.count?.n, to: '/nvocc?show=bl', bad: true },
+      { key: 'out', title: 'Sailing in the next 15 days', n: count('sailing15', nvSailing15), to: '/nvocc?show=sailing15' },
+      { key: 'in', title: 'Arriving in the next 15 days', n: count('arriving15', nvArriving15), to: '/nvocc?show=arriving15' },
+      { key: 'bl', title: 'BL not released', sub: 'Not surrendered, released or handed in', n: bl.error ? null : bl.count?.n, to: NV_BL, bad: true },
       { key: 'late', title: 'Our containers late', sub: 'Past their free days, not back', n: late && late.size, to: '/free-days?tab=tracking&nf=over', bad: true },
     ]} /></div>
   </Card>

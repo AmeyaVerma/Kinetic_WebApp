@@ -1,7 +1,7 @@
 import { useCallback, useMemo, type ReactNode } from 'react'
 import { Link, Navigate } from 'react-router-dom'
 import { GlobalSearch } from '../components/layout/GlobalSearch'
-import { CountRows, readFreight, useLoad, type GoRow } from '../components/md/MdGoingOn'
+import { CountRows, NV_BL, readFreight, useLoad, type GoRow } from '../components/md/MdGoingOn'
 import { MdNote, MdRow, MdRows, MdWait } from '../components/md/MdRow'
 import { RatesCard } from '../components/md/MdHomeKl'
 import { useKlBlPending } from '../components/kinetic/KlBlPending'
@@ -55,7 +55,7 @@ function Page() {
         {kl ? <KlPapersCard /> : <PapersCard />}
         <ForwardingCard />
         {kl ? <KlBoxesCard counts={counts} /> : <BoxesCard />}
-        <RatesCard kl={kl} />
+        <RatesCard kl={kl} report={report} />
         <ReportsCard kl={kl} />
       </div>
     </OpsPage>
@@ -155,7 +155,7 @@ const DO_ROW = (n: number | null | undefined): GoRow => ({ key: 'do', title: 'DO
 function KlPapersCard() {
   const bl = useKlBlPending(), dos = useDeliveryOrders()
   return <Card title="Papers and release" right={more('/documents', 'Documents')}><div data-testid="everything-papers"><CountRows rows={[
-    { key: 'bl', title: 'NVOCC BLs not released', sub: 'Not surrendered, released or handed in', n: bl.error ? null : bl.count?.n, to: '/nvocc?show=bl', bad: true }, DO_ROW(notOut(dos)),
+    { key: 'bl', title: 'NVOCC BLs not released', sub: 'Not surrendered, released or handed in', n: bl.error ? null : bl.count?.n, to: NV_BL, bad: true }, DO_ROW(notOut(dos)),
   ]} /></div></Card>
 }
 const readBl = async () => { const r = await loadBlPending(); return r.error ? null : r.rows.length }

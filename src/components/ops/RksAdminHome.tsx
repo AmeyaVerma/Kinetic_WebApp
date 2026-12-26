@@ -324,7 +324,7 @@ export function RksAdminHome(p: {
           </div>
           <ActionList rows={owed === undefined || p.collected === undefined || p.unbilled === undefined ? undefined : [
             ...(owed && owed.pf.n && !simple && !owed.parts ? [{ key: 'pf', title: 'Proformas not invoiced', sub: inr(owed.pf.inr), count: owed.pf.n, tone: 'warn' as const, to: '/accounts?type=Proforma', button: 'Open' }] : []),
-            ...(one?.unbilled?.nvocc ? [{ key: 'nvunbilled', title: 'NVOCC bookings not invoiced', sub: 'Sailed or arrived, no invoice yet', count: one.unbilled.nvocc, tone: 'warn' as const, to: '/nvocc?show=unbilled', button: 'Open' }] : []),
+            ...(one?.unbilled?.nvocc ? [{ key: 'nvunbilled', title: 'NVOCC bookings to invoice', sub: 'Sailed or arrived, with an invoice still to make', count: one.unbilled.nvocc, tone: 'warn' as const, to: '/nvocc?show=unbilled', button: 'Open' }] : []),
             ...(one?.unbilled?.freight ? [{ key: 'unbilled', title: 'Freight bookings not invoiced', sub: 'Sailed, arrived or delivered, no tax invoice', count: one.unbilled.freight, tone: 'warn' as const, to: '/freight?view=unbilled', button: 'Open' }] : []),
             ...(p.unbilled && !simple && !one ? [{ key: 'unbilled', title: 'Unbilled shipments', sub: p.kl ? 'Moving or delivered, no tax invoice' : 'Sailed, arrived or delivered, no tax invoice', count: p.unbilled, tone: 'warn' as const, to: '/accounts?tile=unbilled', button: 'Open' }] : []),
             ...(p.collected ? [{ key: 'in', title: 'Collected this month', sub: `${plural(p.collected.n, 'payment')}, without the TDS`, count: inr(p.collected.inr), tone: 'ok' as const, to: simple ? '/finance/reports/payments-received' : '/finance/invoice-payments?iview=received', button: 'Open' }] : []),
