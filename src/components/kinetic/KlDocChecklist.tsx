@@ -83,7 +83,8 @@ export function KlDocChecklist({ booking, facts }: { booking: Booking; facts: Kl
   return (
     <BkCard title="Documents" tag={<Chip kind={done === needed.length ? 'delivered' : 'outline'}>{done} of {needed.length}</Chip>}>
       {!booking.dbId && <p className="bk-note mb-3">This booking is not saved yet, so files cannot be attached.</p>}
-      <div className="space-y-2">
+      {/* on a phone the buttons of a row go under its name instead of squeezing it to a letter a line */}
+      <div className="space-y-2 max-md:[&>div>.flex]:flex-wrap max-md:[&>div>.flex>.flex-1]:basis-[55%]">
         {items.map((it, i) => {
           if (it.key === 'msds') {
             return (
@@ -144,7 +145,7 @@ function BlRow({ n, booking, facts, hint }: { n: number; booking: Booking; facts
       {bls.length > 0 && <ul className="mt-2 divide-y divide-border border-t border-border md:ml-9">
         {bls.map((b) => (
           <li key={b.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
-            <span className="min-w-0 flex-1 break-all font-mono text-[13px] font-semibold text-text">{b.blNumber ?? 'Without a number'}{b.role === 'Master' && <span className="ml-2 font-sans font-normal text-text-muted">Master</span>}</span>
+            <span className="min-w-0 flex-1 break-all font-mono text-[13px] font-semibold text-text max-md:basis-full">{b.blNumber ?? 'Without a number'}{b.role === 'Master' && <span className="ml-2 font-sans font-normal text-text-muted">Master</span>}</span>
             <Chip kind={b.status === 'Draft' ? 'customs' : 'delivered'}>{b.status}</Chip>
             <Link to={`${at}/${b.id}`} aria-label={`Open BL ${b.blNumber ?? ''}`} className="inline-flex items-center rounded-btn border border-border bg-surface px-3 py-1.5 text-[13px] font-medium text-text hover:bg-surface-head max-md:min-h-[40px]">Open</Link>
           </li>

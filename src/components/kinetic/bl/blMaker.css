@@ -2,7 +2,7 @@
    The two teals are one step darker here than elsewhere so white on them, and they on white, read at 4.5:1. */
 html[data-tenant='kinetic']:not(.dark) :is(.blm, .blm-pop) { --accent: #0B6F66; --accent-hover: #095A53; --primary: #0B6F66; --primary-hover: #095A53; --link: #0B6F66; --text-muted: #55657B; --muted: #55657B; }
 :is(.blm, .blm-pop) { --blm-amber: #9A3F04; --blm-amber-fill: #B45309; --blm-amber-bg: #FFF9EF; --blm-ok: #15803D; --blm-blue: #1D4ED8; --blm-edge: #7C8CA1; }
-.dark :is(.blm, .blm-pop) { --blm-amber: #FDB45C; --blm-amber-fill: #B45309; --blm-amber-bg: #2A2110; --blm-ok: #15803D; --blm-blue: #93B4FF; --blm-edge: #64748B; }
+.dark :is(.blm, .blm-pop) { --accent-ink: #04201D; --blm-amber: #FDB45C; --blm-amber-fill: #B45309; --blm-amber-bg: #2A2110; --blm-ok: #15803D; --blm-blue: #93B4FF; --blm-edge: #64748B; }
 
 .blm { padding-bottom: 24px; }
 .blm-head { position: sticky; top: var(--rks-bar-h, 56px); z-index: 20; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; margin-bottom: 16px; padding: 12px 20px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); box-shadow: var(--sh); }
@@ -75,6 +75,8 @@ textarea.blm-in { resize: vertical; field-sizing: content; min-height: 92px; }
 .blm-foot { display: none; }
 /* small print of the older panels shown inside the pop-ups */
 .blm-pop :is([class*='text-[10px]'], [class*='text-[11px]'], .text-xs) { font-size: 12.5px; }
+
+.blm-pop li > label { min-height: 28px; } .blm-pop input[type='checkbox'] { width: 24px; height: 24px; }
 
 @media (min-width: 1100px) { .blm-only-small { display: none; } }
 @media (max-width: 1099px) { .blm-grid { grid-template-columns: minmax(0, 1fr); } .blm-side { display: none; } }

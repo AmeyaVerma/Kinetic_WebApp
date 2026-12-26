@@ -110,12 +110,12 @@ function OneBl({ booking, data, row, rows, back }: { booking: Booking; data: KlB
   const conflicts = Object.keys(d.conflicts).length
   const KEY: Record<string, BlTextKey> = { Shipper: 'consignor', Consignee: 'consignee', 'Notify party': 'notifyAddress', Vessel: 'vesselVoyage', Voyage: 'vesselVoyage', 'Port of loading': 'portOfLoading', 'Port of discharge': 'portOfDischarge', 'Description of goods': 'description' }
   const blanks = [...empty.parties, ...empty.route, ...empty.cargo]
-  const useSum = () => { if (gross?.use) d.set('grossWeight', weightText(gross.use)); if (packs?.use) d.set('description', withPackages(val('description'), packs.use)) }
+  const takeSum = () => { if (gross?.use) d.set('grossWeight', weightText(gross.use)); if (packs?.use) d.set('description', withPackages(val('description'), packs.use)) }
   const own: Own[] = [
     ...(blanks.length ? [{ id: 'blanks', title: 'Boxes still empty', ok: false, text: blanks.join(', '), fix: { label: 'Fill', run: () => focusOn(KEY[blanks[0]]) } }] : []),
     { id: 'sob', title: 'Shipped on board date', ok: !!sob && !late, text: !sob ? 'Not filled' : late ? `${bkDate(sob)} is still to come` : bkDate(sob), fix: { label: sob ? 'Change' : 'Fill', run: () => focusOn('shippedOnBoard') } },
     { id: 'weights', title: 'Weights agree', ok: !wrong.length, text: !wrong.length ? `${val('grossWeight')} kg` : gross ? (gross.use && val('grossWeight') ? `${val('grossWeight')} on the BL, ${weightText(gross.use)} in the containers` : gross.text) : (net ? `Net weight: ${net.text.toLowerCase()}` : packs!.text),
-      fix: { label: 'Fix', run: () => { if (gross?.use || packs?.use) { useSum(); setSay('The sum of the containers is on the BL now.') } else focusOn(net && !gross ? 'netWeight' : 'grossWeight') } } },
+      fix: { label: 'Fix', run: () => { if (gross?.use || packs?.use) { takeSum(); setSay('The sum of the containers is on the BL now.') } else focusOn(net && !gross ? 'netWeight' : 'grossWeight') } } },
     { id: 'boxes', title: 'Containers and seals', ok: box.count > 0 && box.complete === box.count, text: box.count ? `${box.complete} of ${box.count} complete${box.complete < box.count ? `. ${box.rows.find(Boolean)}` : ''}` : 'No containers yet', fix: { label: 'Fill', run: () => focusOn('containers') } },
     ...(!booking.podAgentId && !podInIndia && !val('deliveryAgent').trim() ? [{ id: 'agent', title: 'POD agent', ok: false, text: 'Not chosen on the booking', to: { label: 'Choose', href: settings } }] : []),
     ...(!booking.freightTerms ? [{ id: 'terms', title: 'Freight terms', ok: false, text: 'Prepaid or Collect is not chosen on the booking', to: { label: 'Choose', href: settings } }] : []),

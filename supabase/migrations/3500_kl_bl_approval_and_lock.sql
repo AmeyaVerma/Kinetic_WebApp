@@ -142,4 +142,4 @@ create or replace trigger aa_kl_bl_containers_lock before insert or update or de
 /* the request type in the access list, as "Release before payment" is. Admins hold every key; the trigger above keeps the approval itself to Admins. */
 insert into public.access_catalogue (key, kind, page, label, sort, company, requires) values
   ('appr.type.bl_draft_to_real.view', 'view', 'Approvals', 'Approval type: BL for our signature: see', 4129, 'kinetic', null),
-  ('appr.type.bl_draft_to_real.use', 'use', 'Approvals', 'Approval type: BL for our signature: do', 4130, 'kinetic', 'appr.type.bl_draft_to_real.view') on conflict (key) do nothing;
+  ('appr.type.bl_draft_to_real.use', 'use', 'Approvals', 'Approval type: BL for our signature: do', 4130, 'kinetic', 'appr.type.bl_draft_to_real.view') on conflict (key) do update set retired = false;
