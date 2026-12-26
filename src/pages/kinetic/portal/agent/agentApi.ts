@@ -11,7 +11,8 @@ export interface AgentBooking {
   id: string; ref: string; end: 'POL' | 'POD' | 'Both'; pol: string | null; pod: string | null; final_place: string | null; vessel: string | null; voyage: string | null
   etd: string | null; eta: string | null; status: string; on_hold: boolean; bl_numbers: string[] | null; boxes: number; box_text: string | null; release: Release; collect: AgentCollect | null; closed: boolean
 }
-export const toCollect = (b: AgentBooking): boolean => b.collect?.state === 'To collect'
+/** Freight that waits for this agent. A booking Kinetic closed is out of the list; its own page can still mark it. */
+export const toCollect = (b: AgentBooking): boolean => !b.closed && b.collect?.state === 'To collect'
 export interface AgentBookingBox { no: string; size: string | null; seal: string | null; state: string | null; last_move: string | null; last_at: string | null; free_left: number | null }
 export interface AgentDoc { id: string; kind: 'TDR' | 'BL'; name: string; sent_at: string }
 export interface AgentBookingDetail extends AgentBooking { shipper: string | null; consignee: string | null; containers: AgentBookingBox[] | null; docs: AgentDoc[] | null }
