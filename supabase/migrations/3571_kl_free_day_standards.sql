@@ -317,6 +317,12 @@ create or replace function public._kl_export_clocks(p_booking uuid) returns tabl
 $function$;
 revoke all on function public._kl_export_clocks(uuid) from public, anon, authenticated;
 
+-- the DO desk offers the last free day as the DO's validity: only a number somebody has given. The agent abroad sees the days at destination, never the days before gate-in
+select pg_temp.swap(3571, 'public.kl_do_board()', 'if k.first_charge_date is not null then free_till', 'if k.first_charge_date is not null and public._kl_free_ok(r.id, k.container_id) then free_till');
+select pg_temp.swap(3571, 'public.kl_agent_boxes_at_my_port()', '(select k.free_left - k.chargeable_days from public.kl_box_clock(b.id) k where k.container_id = c.id) end', $b$
+           case when b.direction = 'Export' then (select e.free - e.used from public._kl_export_clocks(b.id) e where e.container_id = c.id and e.clock = 't' and e.stop is null and e.src not in ('form', 'none'))
+                else (select k.free_left - k.chargeable_days from public.kl_box_clock(b.id) k where k.container_id = c.id and public._kl_free_ok(b.id, c.id)) end end$b$);
+
 -- ---------- MNR shows the clock that is running now, and says which. The billed one stays in "owed" once it has stopped
 select pg_temp.swap(3571, 'public._kl_mnr_boxes(uuid,uuid)', $a$  cl as materialized (select b.id bid, c.* from b cross join lateral public._kl_box_clock(b.id) c where exists (select 1 from bx where bx.booking_id = b.id and bx.d ?| array['discharge', 'port_in', 'gate_out'])),$a$,
 $b$  bc as materialized (select b.id bid, b.direction dir, c.* from b cross join lateral public._kl_box_clock(b.id) c where exists (select 1 from bx where bx.booking_id = b.id and bx.d ?| array['discharge', 'port_in', 'gate_out', 'gate_in'])),

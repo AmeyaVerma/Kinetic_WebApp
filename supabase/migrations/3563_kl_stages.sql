@@ -66,7 +66,8 @@ language sql stable security definer set search_path to 'public' as $function$
               else (array['Booked', 'Empty out', 'Gated in', 'Sailed', 'BL released', 'Arrived', 'Delivered', 'Empty returned'])[g.no + 1] end,
          (select jsonb_agg(jsonb_build_object('name', v.name, 'done', v.done, 'on', v.d, 'n', v.n, 'of', case when v.per_box then g.nb end,
                    -- passed without its own date: the booking is further, this one was never entered
-                   'blank', not v.done and v.i < g.no) order by v.i)
+                   -- an import's empty pick-up and gate-in are at the port abroad and are not entered here, so they are not asked for
+                   'blank', not v.done and v.i < g.no and not (g.direction = 'Import' and v.i in (1, 2))) order by v.i)
             from (values (0, 'Booked', true, null::date, null::int, false), (1, 'Empty picked up', g.s1, g.d_out::date, g.n_out, true), (2, 'Gated in', g.s2, g.d_in::date, g.n_in, true), (3, 'Sailed', g.s3, g.d3, g.n_sail, true),
               (4, 'BL released', g.s4, coalesce((g.mj ->> 'lc_hbl_released')::date, (g.mj ->> 'lc_hbl_surrendered')::date), null, false), (5, 'Arrived', g.s5, g.d5, g.n_arr, true), (6, 'Delivered', g.s6, g.d_del::date, g.n_del, true), (7, 'Empty back', g.s7, g.d_back::date, g.n_back, true)) v(i, name, done, d, n, per_box)),
          g.nb,

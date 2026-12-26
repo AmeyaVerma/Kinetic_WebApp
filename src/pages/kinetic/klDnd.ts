@@ -24,7 +24,7 @@ export interface DndRow {
   daysUsed: number
   /** null = not set for this container type */ freeDays: number | null
   waivedDays: number
-  freeLeft: number
+  freeLeft: number | null
   over: number
   firstChargeDate: string | null
   billedTo: string | null
@@ -38,7 +38,7 @@ export interface DndRow {
 type Raw = {
   booking_id: string; booking_ref: string; customer: string | null; direction: string; container_id: string; container_no: string
   size_group: string | null; equipment_class: string | null; clock_start: string | null; clock_end: string | null; days_used: number
-  free_days: number | null; waived_days: number; free_left: number; chargeable_days: number; first_charge_date: string | null
+  free_days: number | null; waived_days: number; free_left: number | null; chargeable_days: number; first_charge_date: string | null
   billed_to: string | null; unbilled_days: number; waiver_pending: boolean; accrued: number | null; unbilled: number | null; currency: string | null
 }
 
@@ -49,7 +49,7 @@ export async function loadDndBoard(includeClosed = false): Promise<{ rows: DndRo
   const rows = ((data ?? []) as Raw[]).map((r) => ({
     bookingId: r.booking_id, bookingRef: r.booking_ref, customer: r.customer, direction: r.direction, containerId: r.container_id,
     containerNo: r.container_no, sizeGroup: r.size_group, equipmentClass: r.equipment_class, clockStart: r.clock_start, clockEnd: r.clock_end,
-    daysUsed: Number(r.days_used ?? 0), freeDays: r.free_days === null ? null : Number(r.free_days), waivedDays: Number(r.waived_days ?? 0), freeLeft: Number(r.free_left ?? 0),
+    daysUsed: Number(r.days_used ?? 0), freeDays: r.free_days === null ? null : Number(r.free_days), waivedDays: Number(r.waived_days ?? 0), freeLeft: r.free_left === null ? null : Number(r.free_left),
     over: Number(r.chargeable_days ?? 0), firstChargeDate: r.first_charge_date, billedTo: r.billed_to, unbilledDays: Number(r.unbilled_days ?? 0),
     waiverPending: !!r.waiver_pending, accrued: r.accrued === null ? null : Number(r.accrued), unbilled: r.unbilled === null ? null : Number(r.unbilled),
     currency: r.currency,
