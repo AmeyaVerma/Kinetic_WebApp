@@ -29,6 +29,10 @@ import { BlPreview } from '../../components/kinetic/bl/BlPreview'
 import { BlCheck, serverLines, type Own } from '../../components/kinetic/bl/BlCheck'
 import { BlMore, boxesOf } from '../../components/kinetic/bl/BlMore'
 import { putSignature, signedBl } from '../../components/kinetic/bl/blSignature'
+import { SiCard } from '../../components/kinetic/bl/SiCard'
+import { SiView } from '../../components/kinetic/bl/SiView'
+import { siAgainst, useSi } from '../../components/kinetic/bl/useSi'
+import { siLine, type SiItem } from '../../lib/siRead'
 import { useOurSignature } from '../../components/kinetic/bl/OurSignature'
 
 /**
@@ -85,6 +89,7 @@ function OneBl({ booking, data, row, rows, back }: { booking: Booking; data: KlB
   const d = useBlDraft(row.id, row.current_fields, row.version, locked, () => void reload())
   const [busy, setBusy] = useState(false), [err, setErr] = useState(''), [say, setSay] = useState(''), [see, setSee] = useState(false), [asking, setAsking] = useState(false), [adding, setAdding] = useState<'House' | 'Master' | null>(null)
 
+  const si = useSi(booking.dbId, row.id, canWrite), [side, setSide] = useState<Side>('bl')
   const { ours, reload: lookAgain } = useOurSignature(booking.dbId!, row, data.bls, admin)
 
   /* what the booking prints, what this BL prints, and the frozen copy once it is issued */
@@ -119,6 +124,19 @@ function OneBl({ booking, data, row, rows, back }: { booking: Booking; data: KlB
   }
   const own: Own[] = list.map((o) => ({ ...o, ...RIGHT[o.id] }))
   const s = serverLines(row, checks, kyc)
+  /* the customer's SI against what is typed now; an issued BL against the copy that went out */
+  const out = !isDraft && kept ? blNow(kept, {}) : bl
+  const cmp = row.role === 'House' ? siAgainst(si, row.id, { val: out.val, boxes: out.boxes, blType: row.bl_type, freightTerms: booking.freightTerms }) : null
+  const hasSi = si.on && row.role === 'House' && !!si.file, shows: Side = hasSi ? side : 'bl'
+  const useSiBox = (i: SiItem): (() => void) | null => {
+    const u = i.use
+    if (!u) return null
+    if ('type' in u) { const was = row.bl_type; void pickType(u.type as BlType); return () => void pickType(was) }
+    const k = 'boxes' in u ? 'boxes' as const : u.text, was = d.draft[k]
+    if ('boxes' in u) d.set('boxes', u.boxes); else d.set(u.text, u.value === from[u.text] ? undefined : u.value)
+    return () => d.set(k, was as never)
+  }
+  const seeSi = () => { if (window.matchMedia('(max-width: 1099px)').matches) setSee(true); setSide('si') }
   const open = own.filter((o) => !o.ok).length + (s.paid ? 0 : 1) + (s.mto ? 0 : 1) + s.booking.length
   const approved = s.sign?.state === 'approved', typeChosen = row.bl_type !== 'Draft'
   const ready = isDraft && canWrite && typeChosen && open === 0 && !!checks && (approved || (admin && s.sign?.state !== 'waiting') || (admin && s.sign?.state === 'waiting'))
@@ -244,8 +262,9 @@ function OneBl({ booking, data, row, rows, back }: { booking: Booking; data: KlB
       {!isDraft && !say && row.status !== 'Cancelled' && <p className="mb-4 rounded-[10px] border border-border bg-surface px-4 py-3 text-[14px] text-text-2">This BL is issued, so it no longer changes. Use Amendments, under More, for a change.</p>}
       {!isDraft && ours?.missing && <div className="mb-4 flex flex-wrap items-center gap-3 rounded-[10px] border border-border bg-surface px-4 py-3 text-[14px] text-text" data-testid="bl-no-signature"><p className="min-w-0 flex-1">{ours.note}</p>{ours.button}</div>}
 
-      <div className="blm-grid">
+      <div className={`blm-grid ${shows === 'both' ? 'is-both' : ''}`}>
         <div className="blm-steps">
+          <SiCard booking={booking} row={row} houses={rows.filter((b) => b.role === 'House' && b.status !== 'Cancelled')} si={si} cmp={cmp} canWrite={canWrite} me={me?.name ?? 'Ops'} onUse={useSiBox} onView={seeSi} settings={settings} />
           <StepCard n={1} title="Parties" ok={!empty.parties.length && !named}>
             <div className="blm-cols3">
               <BlField {...f} k="consignor" label="Shipper" from={from.consignor} rows={4} warn={empty.parties.includes('Shipper') ? 'Needed before issue' : null} />
@@ -289,19 +308,25 @@ function OneBl({ booking, data, row, rows, back }: { booking: Booking; data: KlB
           </StepCard>
 
           <StepCard n={4} title="Check and issue" ok={!isDraft || ready}>
-            <BlCheck booking={booking} row={row} own={own} checks={checks} checksError={checksError} kyc={kyc} admin={admin} canWrite={canWrite} me={me?.name ?? 'Admin'} open={open} onType={(t) => void pickType(t)} onDone={reload} beforeAsk={d.flush} ours={ours} shown={shownTexts(now, row.bl_type, booking.freightTerms)} />
+            <BlCheck booking={booking} row={row} own={own} checks={checks} checksError={checksError} kyc={kyc} admin={admin} canWrite={canWrite} me={me?.name ?? 'Admin'} open={open} onType={(t) => void pickType(t)} onDone={reload} beforeAsk={d.flush} ours={ours} shown={shownTexts(now, row.bl_type, booking.freightTerms)} si={cmp && { ok: !cmp.sum.open.length && !cmp.sum.unread.length, text: siLine(cmp.sum) }} />
           </StepCard>
 
           <BlMore booking={booking} row={row} all={rows} snapshot={shown} versions={isDraft ? [] : mine} admin={admin} canWrite={canWrite} blocked={!!kyc} podIsOurs={podIsOurs} onChanged={reload} onReissue={reissue} ours={ours} onAddMaster={() => { setErr(''); setAdding('Master') }}
             onBoxes={(nos) => d.set('boxes', boxesOf(boxes.length ? boxes : base.kl?.boxes ?? [], nos))} />
         </div>
-        <aside className="blm-side blm-see" aria-label="What will print"><BlPreview snapshot={shown} label={isDraft ? 'Changes as you type' : 'As issued'} /></aside>
+        <aside className="blm-side blm-see" aria-label="What will print">
+          {hasSi && <SideSwitch at={shows} onPick={setSide} all />}
+          {hasSi && shows !== 'bl' && <div className="blm-si"><SiView file={si.file!} lead={<h2 className="truncate pl-1 text-[15px] font-semibold text-text">SI from customer</h2>} /></div>}
+          <div className={shows === 'si' ? 'hidden' : 'min-w-0'}><BlPreview snapshot={shown} label={isDraft ? 'Changes as you type' : 'As issued'} /></div>
+        </aside>
       </div>
 
       <div className="blm-only-small mt-4 max-md:hidden"><button type="button" className="blm-btn" onClick={() => setSee(true)}>See the BL</button></div>
       <div className="blm-foot"><button type="button" className="blm-btn" onClick={() => setSee(true)}>See the BL</button>{issueBtn('w-full') || <button type="button" className="blm-btn is-main" onClick={() => void print()}>{isDraft ? 'Print draft' : 'Print BL'}</button>}</div>
 
-      <BlPop open={see} onClose={() => setSee(false)} wide title={`${row.role} BL ${row.bl_number ?? ''}`} footer={<button type="button" className="blm-btn" onClick={() => void print()}>{isDraft ? 'Print draft' : 'Print BL'}</button>}><BlPreview bare snapshot={shown} label={isDraft ? 'As typed so far' : 'As issued'} /></BlPop>
+      <BlPop open={see} onClose={() => setSee(false)} wide title={shows === 'si' ? 'SI from customer' : `${row.role} BL ${row.bl_number ?? ''}`} footer={<button type="button" className="blm-btn" onClick={() => void print()}>{isDraft ? 'Print draft' : 'Print BL'}</button>}>
+        {hasSi && <SideSwitch at={shows === 'si' ? 'si' : 'bl'} onPick={setSide} />}
+        {shows === 'si' ? <div className="blm-si"><SiView file={si.file!} /></div> : <BlPreview bare snapshot={shown} label={isDraft ? 'As typed so far' : 'As issued'} />}</BlPop>
       <BlPop open={asking} onClose={() => { if (!busy) setAsking(false) }} title={issueName} footer={<>
         <button type="button" className="blm-btn" disabled={busy} onClick={() => setAsking(false)}>Cancel</button><button type="button" className="blm-btn is-main" disabled={busy} data-first onClick={() => void issue()}>{busy ? 'Issuing…' : issueName}</button></>}>
         <p className="text-[14px] text-text-2">{row.role} BL <b className="text-text">{row.bl_number}</b> goes out under {company}. After this it no longer changes; a correction needs an amendment.{admin && !approved ? (ours ? ' Issuing it is your approval, and puts our signature on it.' : ' Issuing it is your approval: it carries our signature.') : ''}</p>
@@ -314,6 +339,12 @@ function OneBl({ booking, data, row, rows, back }: { booking: Booking; data: KlB
       </BlPop>
     </div>
   )
+}
+
+type Side = 'bl' | 'si' | 'both'
+/** BL, SI, or the two beside each other: one switch where the preview is. */
+function SideSwitch({ at, onPick, all }: { at: Side; onPick: (s: Side) => void; /** there is room for both */ all?: boolean }) {
+  return <div role="group" aria-label="What to look at" className="blm-switch">{([['bl', 'BL'], ['si', 'SI'], ...(all ? [['both', 'Side by side']] : [])] as [Side, string][]).map(([k, l]) => <button key={k} type="button" aria-pressed={at === k} onClick={() => onPick(k)}>{l}</button>)}</div>
 }
 
 const tidyWeight = (v: string): string => { const n = numOf(v); return n === null ? v.trim() : weightText(n) }

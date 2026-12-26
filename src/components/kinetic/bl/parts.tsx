@@ -39,15 +39,15 @@ export function BlPop({ open, onClose, title, subtitle, wide, footer, children }
 }
 
 /** Asks for a reason, then does it. The answer of the server is said in the pop-up when it refuses. */
-export function ReasonPop({ title, note, button, need = true, optional, placeholder, run, onClose }: { title: string; note?: string; button: string; need?: boolean; /** nothing is needed, but a line may be written: its name */ optional?: string; placeholder?: string; run: (reason: string) => Promise<string | null>; onClose: () => void }) {
+export function ReasonPop({ title, note, button, need = true, optional, word, placeholder, run, onClose }: { title: string; note?: string; button: string; need?: boolean; /** nothing is needed, but a line may be written: its name */ optional?: string; /** the name of the box when not Reason; a short word is enough then */ word?: string; placeholder?: string; run: (reason: string) => Promise<string | null>; onClose: () => void }) {
   const [reason, setReason] = useState(''), [busy, setBusy] = useState(false), [err, setErr] = useState('')
   const go = async () => { setBusy(true); const e = await run(reason.trim()); setBusy(false); if (e) setErr(e); else onClose() }
   return (
     <BlPop open onClose={onClose} title={title} footer={<>
       <button type="button" className="blm-btn" onClick={onClose}>Cancel</button>
-      <button type="button" className="blm-btn is-main" disabled={busy || (need && reason.trim().length < 5)} onClick={() => void go()}>{busy ? 'One moment…' : button}</button></>}>
+      <button type="button" className="blm-btn is-main" disabled={busy || (need && reason.trim().length < (word ? 2 : 5))} onClick={() => void go()}>{busy ? 'One moment…' : button}</button></>}>
       {note && <p className="mb-3 text-[13.5px] text-text-2">{note}</p>}
-      {(need || optional) && <label className="block"><span className="blm-lab">{need ? 'Reason' : optional}</span>
+      {(need || optional) && <label className="block"><span className="blm-lab">{need ? word ?? 'Reason' : optional}</span>
         <textarea data-first rows={3} className="blm-in" style={{ fontFamily: 'inherit' }} value={reason} placeholder={placeholder} onChange={(e) => setReason(e.target.value)} aria-describedby={err ? 'blm-reason-err' : undefined} /></label>}
       {err && <p id="blm-reason-err" role="alert" className="mt-3 text-[13.5px] text-danger">{err}</p>}
     </BlPop>

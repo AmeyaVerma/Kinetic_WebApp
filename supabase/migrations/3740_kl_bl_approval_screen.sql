@@ -49,7 +49,7 @@ create or replace function public.kl_bl_approval_list() returns jsonb language s
       'party', coalesce(nullif(split_part(coalesce(l.current_fields #>> '{bl_edits,consignor}', b.shipper, ''), E'\n', 1), ''), b.booking_party_name), 'route', concat_ws(' to ', nullif(b.pol, ''), nullif(b.pod, '')),
       'bl_status', l.status, 'seen', a.payload ->> 'stamp', 'status', s.st, 'sent_by', a.requested_by, 'sent_by_me', a.requested_by_user = me.uid, 'sent_at', a.requested_at, 'sent_note', r.note, 'closed_at', a.decided_at, 'latest', a.latest,
       'for_me', me.adm and s.st = 'Waiting', 'resent', r.id is not null and exists (select 1 from public.kl_bl_rounds o where o.bl_id = l.id and o.sent_at < r.sent_at),
-      'people', jsonb_build_array(jsonb_build_object('step', 1, 'name', coalesce(case when a.status <> 'Pending' then a.decided_by end, 'An Admin'), 'decision', case when a.status in ('Approved', 'Rejected') then a.status end,
+      'people', jsonb_build_array(jsonb_build_object('step', 1, 'name', coalesce(case when a.status <> 'Pending' then a.decided_by end, 'Admin'), 'decision', case when a.status in ('Approved', 'Rejected') then a.status end,
           'comment', case a.status when 'Rejected' then a.reject_reason when 'Approved' then (select m.body from public.kl_bl_remarks m where m.approval_id = a.id and m.kind = 'approved' order by m.at desc limit 1) end, 'at', a.decided_at)),
       'comments', coalesce((select jsonb_agg(jsonb_build_object('name', m.by_name, 'comment', m.body, 'at', m.at) order by m.at) from public.kl_bl_remarks m where m.approval_id = a.id and m.kind = 'comment'), '[]')
     ) order by case when a.status = 'Pending' then a.requested_at end, coalesce(a.decided_at, a.requested_at) desc), '[]')

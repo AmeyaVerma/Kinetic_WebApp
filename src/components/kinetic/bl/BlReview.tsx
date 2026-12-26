@@ -14,6 +14,9 @@ import { shortName } from '../../../lib/invoiceApprovals'
 import { playMoment } from '../../../lib/moments'
 import { decideRelease } from '../../../pages/kinetic/klRelease'
 import { useBlReview, type Told } from './useBlReview'
+import { SiDiff } from './SiCard'
+import { SiView } from './SiView'
+import { siAgainst, useSi, type SiCompare, type SiData } from './useSi'
 import { useOurSignature } from './OurSignature'
 import type { KlBlRow } from './useKlBl'
 
@@ -26,6 +29,7 @@ export function BlReview({ r, full, wide, onWide, onClose, onDone, onSay, admin 
   const { data, failed, tryAgain } = useBlReview(r, admin)
   const [comment, setComment] = useState(''), [busy, setBusy] = useState<'yes' | 'no' | 'say' | null>(null), [err, setErr] = useState('')
   const box = useRef<HTMLDivElement>(null)
+  const si = useSi(r.booking_id, r.bl_id, admin), cmp = data?.n ? siAgainst(si, r.bl_id, { val: data.n.val, boxes: data.n.boxes, blType: data.row.bl_type, freightTerms: data.freightTerms }) : null
   useEffect(() => { setComment(''); setErr('') }, [r.id])
   const openBl = () => nav(`/nvocc/${encodeURIComponent(data?.bookingRef ?? r.booking ?? '')}/bl/${r.bl_id}`)
   const told = () => { blApprovalsChanged(); void useDataStore.getState().fetchApprovals() }
@@ -61,14 +65,14 @@ export function BlReview({ r, full, wide, onWide, onClose, onDone, onSay, admin 
     if (e) setErr(e); else { setComment(''); onDone(`Your comment is added. ${sender} is told.`) }
   }
 
-  const line = [r.ref, r.booking, r.route].filter(Boolean).join(' · ')
+  const line = [r.ref, r.booking, !full && r.route].filter(Boolean).join(' · ')
   return (
     <ReviewFrame r={r} what={`${r.doc_kind} BL`} party={r.party ?? 'Customer'} line={line} end={r.doc_kind} full={full} wide={wide} onWide={onWide} onClose={onClose} footer={<div ref={box} className="space-y-2">
       {err && <p role="alert" className="text-fs-body font-medium text-danger">{err}</p>}
       {r.for_me ? (
         <DecideBar comment={comment} onComment={setComment} busy={busy} onReject={() => void reject()} onApprove={() => void approve()} label="Comment, needed to reject" placeholder="Add a comment (needed to reject)"
           blocked={failed ? 'Open the BL first' : !data ? 'The BL is still opening' : null}
-          extra={<Button variant="secondary" className="min-h-12 justify-center max-lg:w-full" disabled={!!busy || !comment.trim()} why="Write a comment first" onClick={() => void say()} data-testid="approval-say">{busy === 'say' ? 'Adding…' : 'Comment'}</Button>} />
+          extra={<Button variant="secondary" className="min-h-12 justify-center max-md:!px-3" disabled={!!busy || !comment.trim()} why="Write a comment first" onClick={() => void say()} data-testid="approval-say">{busy === 'say' ? 'Adding…' : 'Comment'}</Button>} />
       ) : (
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="min-w-0 text-fs-body font-medium text-text">{blStateLine(r)}{blToRedo(r) ? `. ${r.sent_by_me ? (r.status === 'Rejected' ? 'Correct it on the BL and send it again.' : 'Send it again from the BL.') : `${sender} sends it again.`}` : ''}</p>
@@ -82,7 +86,8 @@ export function BlReview({ r, full, wide, onWide, onClose, onDone, onSay, admin 
       {r.status === 'Rejected' && r.people[0]?.comment && !admin && <p className="border-b border-border bg-ers px-3 py-2.5 text-[14px] text-text md:px-5"><b className="font-semibold text-danger">Sent back by {r.people[0].name}.</b> {r.people[0].comment}</p>}
       {r.status === 'Waiting' && data?.changes && <ChangesFold list={data.changes.list} at={data.changes.at} />}
       {r.status === 'Waiting' && data && <Checks list={data.checks} />}
-      <DocCompare of={r.id} word="BL" phone={full} onSide={onWide} docs={() => []} testId="bl-compare" main={(lead) => failed
+      {r.status === 'Waiting' && data && r.role === 'House' && si.on && si.ready && <SiFold key={`${r.id}${cmp ? 1 : 0}`} si={si} cmp={cmp} />}
+      <DocCompare of={r.id} word="BL" phone={full} onSide={onWide} docs={() => (si.file && r.role === 'House' ? [{ id: 'si', name: 'SI from customer', title: si.file.name, draw: (lead) => <SiView key={si.file!.id} file={si.file!} lead={lead} /> }] : [])} testId="bl-compare" main={(lead) => failed
         ? <>{lead && <div className="flex min-h-11 items-center border-b border-border px-2">{lead}</div>}<div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center"><p role="alert" className="text-fs-body text-text">The BL could not be opened just now.</p><Button variant="secondary" onClick={tryAgain}>Try again</Button></div></>
         : <PdfPages blob={data?.blob ?? null} name={`BL ${r.ref ?? ''}`} className="flex-1" lead={lead} />} />
     </ReviewFrame>
@@ -100,6 +105,24 @@ function Checks({ list }: { list: Told[] }) {
           <span className="min-w-0 break-words text-text"><b className={`font-semibold ${c.ok ? '' : 'text-danger'}`}>{c.title}.</b> {c.text}</span></li>)}
       </ul>}
       {good.length > 0 && <p className="text-[13px] text-text-muted">In order: {good.map((c) => `${c.title} (${c.text})`).join('; ')}.</p>}
+    </CheckFold>
+  )
+}
+
+/** What differs from the SI the customer sent: said in one line, and box by box when it is opened. It stops nothing. */
+function SiFold({ si, cmp }: { si: SiData; cmp: SiCompare | null }) {
+  const s = cmp?.sum, n = s?.open.length ?? 0, [open, setOpen] = useState(false)
+  const quiet = (t: string) => <p role="status" className="flex min-h-11 items-center gap-2 border-b border-border px-3 text-[14px] text-text-2 md:px-5" data-testid="bl-si"><Info size={17} className="shrink-0 text-text-muted" aria-hidden="true" />{t}</p>
+  if (!si.file) return quiet('No SI from the customer on this booking')
+  if (!s) return quiet(si.err || 'Reading the SI from the customer…')
+  const read = s.same.length > 0 || s.settled.length > 0 || n > 0
+  if (!read) return quiet('The SI from the customer could not be read. Compare it by eye.')
+  return (
+    <CheckFold label="Against the SI from the customer" testId="bl-si" n={n} open={open} onOpen={setOpen} bad={`${n} difference${n === 1 ? '' : 's'} with the customer's SI`} good={s.unread.length ? `Nothing differs from the SI, ${s.unread.length} could not be read` : s.settled.length ? 'Nothing else differs from the customer\'s SI' : 'Says what the customer\'s SI says'}>
+      {n > 0 && <ul className="divide-y divide-border">{s.open.map((i) => <SiDiff key={i.key} i={i} />)}</ul>}
+      {s.settled.map((i) => { const m = cmp!.markOf(i)!; return <p key={i.key} className="text-[14px] text-text"><b className="font-semibold">{i.name}</b> is correct as it is: {m.word} ({m.by ?? 'Staff'}). SI: {i.si.replace(/\n/g, ', ')}. BL: {i.bl.replace(/\n/g, ', ')}.</p> })}
+      {s.unread.length > 0 && <p className="text-[13px] text-text-2">Could not be read, please look: {s.unread.map((i) => i.name).join(', ')}.</p>}
+      {s.same.length > 0 && <p className="text-[13px] text-text-muted">Same: {s.same.map((i) => i.name).join(', ')}.</p>}
     </CheckFold>
   )
 }

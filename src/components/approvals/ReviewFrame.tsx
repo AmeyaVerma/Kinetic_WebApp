@@ -63,15 +63,15 @@ export function ReviewFrame({ r, what, party, line, end, full, wide, onWide, onC
 /** The comment, Reject and Approve, in the same places for every document. */
 export function DecideBar({ comment, onComment, busy, onReject, onApprove, blocked, busyWhy = 'One moment', label = 'Comment, optional', placeholder = 'Add a comment (optional)', extra }: {
   comment: string; onComment: (v: string) => void; busy: 'yes' | 'no' | string | null; onReject: () => void; onApprove: () => void; /** why it cannot be approved yet, in words */ blocked: string | null; busyWhy?: string
-  label?: string; placeholder?: string; /** one more button between the box and the two */ extra?: ReactNode
+  label?: string; placeholder?: string; /** one more button before the two */ extra?: ReactNode
 }) {
   return (
     <div className="space-y-2 lg:flex lg:items-stretch lg:gap-2.5 lg:space-y-0">
       {/* 16 px text: an iPhone zooms the whole page into any smaller box */}
       <textarea value={comment} onChange={(e) => onComment(e.target.value)} rows={1} maxLength={1000} aria-label={label} placeholder={placeholder}
         className="block w-full min-w-0 resize-none lg:flex-1 rounded-input border border-border bg-surface px-3 py-2.5 text-[16px] leading-snug text-text focus:border-accent focus:outline-none" data-testid="approval-comment" />
-      {extra}
-      <div className="flex gap-2.5 lg:w-[300px] lg:shrink-0">
+      <div className={`flex gap-2.5 lg:shrink-0 ${extra ? 'lg:w-[420px]' : 'lg:w-[300px]'}`}>
+        {extra}
         <Button variant="secondary" className={`${BIG_BUTTON} !border-danger !text-danger`} disabled={!!busy} why="One moment" onClick={onReject} data-testid="approval-reject">{busy === 'no' ? 'Rejecting…' : 'Reject'}</Button>
         <Button className={BIG_BUTTON} disabled={!!busy || !!blocked} why={blocked ?? busyWhy} onClick={onApprove} data-testid="approval-approve">{busy === 'yes' ? 'Approving…' : 'Approve'}</Button>
       </div>
