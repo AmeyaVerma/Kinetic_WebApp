@@ -30,5 +30,10 @@ html[data-readable='on']:is([data-tenant='rks'], [data-tenant='kinetic']) .rks-n
 /* the KYC strip and other amber notes: dark brown on pale amber */
 html[data-readable='on']:not(.dark):is([data-tenant='rks'], [data-tenant='kinetic']) :is([data-testid='kyc-banner'], .text-wa, .text-accent-orange) { color: #7A4100; }
 
+/* the dark look: the KYC strip, white counts on red, and the count chips */
+html[data-readable='on'].dark:is([data-tenant='rks'], [data-tenant='kinetic']) :is([data-testid='kyc-banner'], [data-testid='kyc-banner'] *) { color: #FFD3AE; }
+html[data-readable='on'].dark:is([data-tenant='rks'], [data-tenant='kinetic']) .bg-danger.text-white { background-color: #B3261E; }
+html[data-readable='on'][data-tenant='rks'].dark .bg-accent.text-white { color: #FFFFFF; }
+
 /* nothing under 12 px */
 html[data-readable='on']:is([data-tenant='rks'], [data-tenant='kinetic']) :is(.text-\[9px\], .text-\[10px\], .text-\[10\.5px\], .text-\[11px\], .text-\[11\.5px\], .text-fs-caption) { font-size: 12px !important; line-height: 16px; }
