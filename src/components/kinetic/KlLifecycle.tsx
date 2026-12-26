@@ -8,7 +8,7 @@ import { LifecycleVesselLine } from '../ff/LifecycleVesselLine'
 import { deriveVesselStatus } from '../../lib/lifecycleVessel'
 import { stepCountText } from '../../lib/lifecycleProgress'
 import { InvoiceLine, InvoiceStepRow, OtherInvoice, useInvoiceSteps } from '../rks-booking/InvoiceSteps'
-import { focusNextStep } from '../../lib/nextStep'
+import { focusNextStep, focusStepAgain } from '../../lib/nextStep'
 import { supabase } from '../../lib/supabaseClient'
 import { DateInput } from '../ui/DateInput'
 import { BkCard, Bk, bkDate, todayIst, useIsAdmin } from '../rks-booking/ui'
@@ -223,7 +223,7 @@ export function KlLifecycleView({ booking, allocated }: { booking: Booking; allo
     const bill = INV_KIND[s.key]
     const err = bill && inv.data ? (await supabase.rpc('kl_invoice_step_tick', { p_booking: booking.dbId, p_kind: bill, p_on: day })).error?.message ?? null : await saveTick(booking.dbId!, s.key, day, me?.name ?? null)
     setBusy(false)
-    if (err) { setMsg({ text: err, bad: true }); setRefused({ key: s.key, text: err }); return }
+    if (err) { setMsg({ text: err, bad: true }); setRefused({ key: s.key, text: err }); focusStepAgain(`kl-step-${s.key}`); return }
     if (bill) void inv.reload()
     setMsg({ text: day ? `${s.name}: done.` : `${s.name}: unticked.` })
     setDateFor(null)

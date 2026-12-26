@@ -16,3 +16,11 @@ export function focusNextStep(doneId: string): void {
   }
   setTimeout(go, 60)
 }
+/** The step was refused: its round button was off while it was asked, which drops the keyboard. The focus goes back to it, unless the person is somewhere else already. */
+export function focusStepAgain(id: string): void {
+  setTimeout(() => {
+    const now = document.activeElement
+    if (now && now !== document.body) return
+    document.getElementById(id)?.querySelector<HTMLButtonElement>('button.bk-step-open:not([disabled])')?.focus({ preventScroll: true })
+  }, 60)
+}
