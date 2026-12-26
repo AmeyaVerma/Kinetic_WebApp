@@ -74,6 +74,7 @@ begin
     select count(*) into n from account_statement(rpt) s where s.invoice_no = 'TEST-DOOR-2'; perform pg_temp.ok(n = 0, 'RKS customer ' || k || ' sees the statement');
     perform pg_temp.ok(rks_portal_statement(date '2020-01-01', current_date) is null and rks_portal_statement(null, null) is null, 'RKS customer ' || k || ' downloads the statement');
     perform pg_temp.ok(coalesce(pg_temp.err(format('select party_ledger(%L)', rpt)), '') <> '', 'RKS customer ' || k || ' reads our ledger'); perform set_config('role', 'postgres', true);
+    perform pg_temp.be(u, rks); perform pg_temp.ok((select string_agg(t.portal_code, ',') from portal_accounts a left join tenants t on t.id = a.tenant_id) = 'rks', 'RKS customer ' || k || ': the older page must know the login is of RKS'); perform set_config('role', 'postgres', true);
     if k in ('Admin', 'Accounts') then perform pg_temp.be(u, rks); perform pg_temp.ok(exists (select 1 from rks_portal_invoices()), 'RKS customer ' || k || ' still sees the invoices'); perform set_config('role', 'postgres', true); end if;
     update portal_accounts set kind = 'customer', party_id = pt, agent_id = null, portal_role = k where user_id = u and tenant_id = kin; perform pg_temp.be(u, kin); -- Kinetic as before: by role
     perform pg_temp.ok(coalesce(rks_portal_statement(date '2020-01-01', current_date)::text like '%TEST-DOOR-1%', false) = (k in ('Admin', 'Accounts')), 'Kinetic customer ' || k || ', the statement'); perform set_config('role', 'postgres', true);
