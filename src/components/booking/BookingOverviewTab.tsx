@@ -41,7 +41,8 @@ interface InvoiceLine {
  * tabs, on every tab.
  */
 export function BookingOverviewTab({ booking, noMilestone = false }: { booking: Booking; /** the page says what is next at its top (Kinetic NVOCC): the older milestone list is not asked */ noMilestone?: boolean }) {
-  const { blStates, charges, milestones } = useDataStore()
+  const { blStates, charges, milestones, fetchCharges } = useDataStore()
+  useEffect(() => { void fetchCharges() }, [fetchCharges]) // else the Money block said 0 lines until Invoicing had been opened
   // sweep 26: the cost (buy) side is Admin only, for every company; on Kinetic the Money block needs the invoices tick too
   const user = useCurrentUser()
   const viewAsRole = useAuthStore((s) => s.viewAsRole)

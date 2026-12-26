@@ -55,7 +55,7 @@ export function AgreementsPage({ agentId }: { agentId?: string } = {}) {
   const [missing, setMissing] = useState(false)
   const [error, setError] = useState<string | null>(null)
   // Ameya (19 Dec): the open tab stays in the address, so a reload keeps it (?sub= when shown inside a merged page's own ?tab=)
-  const [tab, setTab] = useUrlParam<TabKey>(useInTab() ? 'sub' : 'tab', 'active', (v) => v === 'ending' || v === 'expired')
+  const [tab, setTab] = useUrlParam<TabKey>(useInTab() || !!agentId ? 'sub' : 'tab', 'active', (v) => v === 'ending' || v === 'expired')
   const [sel, setSel] = useState<string | null>(null)
   const [edit, setEdit] = useState<AgreementDraft | null>(null)
   const [ending, setEnding] = useState<Agreement | null>(null)

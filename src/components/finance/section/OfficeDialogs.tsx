@@ -111,7 +111,8 @@ export function BillDialog({ open, bill, ym, today, onClose, onDone, onView }: {
   </div>}>
     <Text label="Expense" value={v.name} onChange={set('name')} err={errs.name} first={!bill} placeholder="Office rent" />
     <div className="grid gap-4 sm:grid-cols-3"><Day label="Bill date" value={v.bill_date} onChange={set('bill_date')} /><Day label="Due date" value={v.due_date} onChange={set('due_date')} /><Day label="Payment date" value={v.paid_on} onChange={set('paid_on')} hint="Empty if not paid" /></div>
-    {doubt && <p role="status" className="oex-ask">{doubt}. Check the dates; it can still be saved.</p>}
+    {/* the line keeps its place: when it appeared, Save moved away under the mouse and the first press was lost */}
+    <p role="status" className={`oex-ask ${doubt ? '' : 'invisible'}`}>{doubt ? `${doubt}. Check the dates; it can still be saved.` : '\u00a0'}</p>
     <Text label={v.paid_on ? 'Amount paid (₹)' : 'Amount to pay (₹)'} numeric first={fresh && !!bill} value={paid} onChange={(x) => { setOwn(x.trim() !== ''); set('amount')(x) }} err={errs.amount}
       hint={off ? <span className="oex-err">GST and TDS make it {inrFull(w.pay!)}. Your amount will be kept.</span> : w.base !== null && (n.gst || n.tds) ? `${inr2(w.base)} + GST ${inr2(w.gst)} - TDS ${inr2(w.tds)}` : 'This alone is enough. GST and TDS are below.'} />
     <details open={!!(bill?.gst_pct || bill?.tds_pct || bill?.base) || undefined}><summary className="oex-sum">GST and TDS</summary>

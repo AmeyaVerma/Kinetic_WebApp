@@ -142,6 +142,22 @@ export function readBook(books: BookSheet[], ports: LcPort[], allTypes: LcType[]
   return { changes, problems, same, saves: (from) => [...byScope.values()].map((b) => ({ port_id: b.sheet.port.id, direction: b.sheet.dir, valid_from: from, stamp: b.sheet.stamp, rows: [...b.rows.values()] })) }
 }
 
+/** One row as it stands in the boxes. */
+export interface LcTyped { per: Per; currency: string; gst: string; sac: string; amount: string; amounts: Record<string, string> }
+const box = (v: string | undefined) => { const n = readAmount(v ?? ''); return n === null ? String(v).trim() : n }
+/** Nothing was typed over in this row since it was opened. Such a row is not saved again: it can have another rate from a later or an earlier day (health check, 26 Dec). */
+export const sameTyped = (now: LcTyped, opened: LcTyped): boolean => now.per === opened.per && now.currency === opened.currency && now.gst === opened.gst && now.sac === opened.sac
+  && (now.per === 'container' ? [...new Set([...Object.keys(now.amounts), ...Object.keys(opened.amounts)])].every((t) => box(now.amounts[t]) === box(opened.amounts[t])) : box(now.amount) === box(opened.amount))
+/** A changed row for another day than the one shown: the boxes nobody touched take what stands on that day. null = on that day the charge has another currency or another "per". */
+export function onThatDay(now: LcTyped, opened: LcTyped, then: LcRow | undefined, own: boolean): LcTyped | null {
+  if (!then || (own && !then.own) || now.per !== opened.per || now.currency !== opened.currency) return now
+  if (then.per !== now.per || then.currency !== now.currency) return null
+  if (now.per !== 'container') return box(now.amount) === box(opened.amount) ? { ...now, amount: String(then.amount ?? '') } : now
+  const amounts = { ...now.amounts }
+  for (const t of new Set([...Object.keys(amounts), ...Object.keys(then.amounts)])) if (box(now.amounts[t]) === box(opened.amounts[t])) amounts[t] = !own || then.own_types.includes(t) ? String(then.amounts[t] ?? '') : ''
+  return { ...now, amounts }
+}
+
 /** The text that goes into WhatsApp or the mail. The PDF is attached by the person. */
 export function sendText(company: string, customer: string | null, sheets: LcSheet[], until: string | null, fmt: (d: string) => string): { subject: string; body: string } {
   const where = sheets.map((s) => `${portName(s.port.name)}, ${s.dir.toLowerCase()}`).join('; ')

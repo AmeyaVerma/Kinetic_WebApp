@@ -187,7 +187,12 @@ export async function loadCompany(): Promise<{ block: CompanyBlock; logoUrl: str
   const { data } = await supabase.from('company_settings').select('legal_name, corporate_address, tel, email, docs_email, website, gstin, pan, cin, registered_office, tagline, doc_logo_path, logo_path').eq('tenant_id', tenantId()).maybeSingle()
   const pid = await loadPrintIdentity()
   const r = { ...((data ?? {}) as Record<string, string | null>), invoice_address: pid.invoice_address, bank_name: pid.bank_name, bank_account: pid.bank_account, bank_ifsc: pid.bank_ifsc } as Record<string, string | null>
-  const block: CompanyBlock = {
+  const block = companyBlockOf(r, companyKindFrom(useAuthStore.getState().companies.find((c) => c.id === tenantId())) === 'kinetic')
+  return { block, logoUrl: await companyLogo(r) }
+}
+/** The letterhead from a row of company settings: ours, or what the portal may read of them. */
+export function companyBlockOf(r: Record<string, string | null>, kinetic: boolean): CompanyBlock {
+  return {
     legalName: r.legal_name ?? '',
     addressLine: (r.invoice_address ?? r.corporate_address ?? '').replace(/\s*\n\s*/g, ' ').replace(/,\s*Maharashtra\s+(\d{6})/, ' $1, Maharashtra'),
     tel: r.tel ?? '',
@@ -197,12 +202,12 @@ export async function loadCompany(): Promise<{ block: CompanyBlock; logoUrl: str
     registeredOffice: r.registered_office ?? r.corporate_address ?? '',
     bankName: r.bank_name ?? '', bankAccount: r.bank_account ?? '', bankIfsc: r.bank_ifsc ?? '',
     tagline: r.tagline ?? 'Your Cargo. Our Commitment.',
-    ...(companyKindFrom(useAuthStore.getState().companies.find((c) => c.id === tenantId())) === 'kinetic' ? { nameGap: 3.5 } : {}),
+    ...(kinetic ? { nameGap: 3.5, mark: 'KINETIC' } : {}),
   }
+}
+export async function companyLogo(r: Record<string, string | null>): Promise<string | null> {
   const path = r.doc_logo_path || r.logo_path
-  let logoUrl: string | null = null
-  if (path) logoUrl = (await supabase.storage.from('company-assets').createSignedUrl(path, 600)).data?.signedUrl ?? null
-  return { block, logoUrl }
+  return path ? (await supabase.storage.from('company-assets').createSignedUrl(path, 600)).data?.signedUrl ?? null : null
 }
 
 // ── prefill ───────────────────────────────────────────────────────────────────────────────────────

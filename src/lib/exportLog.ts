@@ -1,5 +1,6 @@
 import { hasAmountColumn, hasMoneyColumn, isMoneyColumn, isMoneyHeader } from './exportRules'
 import { supabase } from './supabaseClient'
+import { useAuthStore } from '../store/useAuthStore'
 
 /**
  * Every Excel, CSV and PDF export is written to the export log (who, what, when, device; Admin can read it in Users & Roles). The log row is made by the
@@ -29,6 +30,8 @@ export async function exportRefusal(headers: string[]): Promise<string | null> {
   return acc === true ? null : 'Lists that hold money can be exported only by Admin and Accounts.'
 }
 
+const isPortalLogin = () => ['customer', 'agent'].includes(useAuthStore.getState().profile?.role ?? '')
+
 /**
  * W4b: instead of refusing the whole file, leave out the money columns for a person who may not export them (margin and profit need the
  * gross-profit export tick, amounts need the accounts export tick; Admin has both). Returns the column positions to drop. If a check cannot
@@ -36,6 +39,8 @@ export async function exportRefusal(headers: string[]): Promise<string | null> {
  */
 export async function exportMoneyDrop(headers: string[]): Promise<Set<number>> {
   const drop = new Set<number>()
+  // a customer or agent takes along his own amounts, the ones his page shows: the staff ticks are not for him, and the database gives him nothing else
+  if (isPortalLogin()) return drop
   const margin = headers.some((h) => isMoneyHeader(h)); const amount = headers.some((h) => isMoneyColumn(h))
   if (!margin && !amount) return drop
   const gate = async (key: string) => { const { data, error } = await supabase.rpc('acc_gate', { p_key: key, p_legacy: false }); return !error && data === true }

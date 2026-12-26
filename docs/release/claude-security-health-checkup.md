@@ -1,6 +1,80 @@
-# For Release & QA: `claude/security-health-checkup`
+# Release note: `claude/security-health-checkup` (health check session)
 
-Not live. Nothing here has been run or deployed on the live project. Based on `main` at 6ac4c3c4.
+## 26-27 Dec 2026: fixes for everything the testers found in the joined build
+
+**State: finished and tested on local copies, on top of `claude/compassionate-darwin-roc6f3` (`13e2319a`). Not merged, not deployed, no database file run on the live project. It waits for the owner's yes.**
+The part below "Already live" went live on 26 Dec (`c6d2fb81`).
+
+### Order to go live
+1. All database files of the joined build (3500 to 3758), then `3760_portal_own_only.sql`, `3761_kl_health_check.sql`, `3762_invoice_money_check.sql`. Each is one transaction, refuses a second run, and has its `_undo.sql`.
+2. Deploy the function `portal-download` (keep its JWT setting) after the SQL, before the site. It gives a customer the kept copy of an invoice made here.
+3. The site.
+Undo: the site, `portal-download`, then 3762, 3761, 3760, then the rest.
+
+The two portal branches change some of the same files (see "Joining" below).
+
+### Found and fixed. "Live" = the fault is on the live site today
+**Kinetic**
+- High: a USD invoice was counted as rupees one to one, and a mixed USD and INR invoice was saved with other figures than the screen showed (live). USD lines now carry their own rate, and a rate of 1 or less is refused by the page and the database (3762).
+- High: credit notes were taken off twice in the Sales register and customer totals (live, 3762).
+- High: a debit note could not be issued on an NVOCC booking (live). It now asks which tax invoice it belongs to.
+- High: pressing twice on a slow connection could record an agent payment twice.
+- High: local charges: a rate change for a later or earlier day could overwrite that day's other rates.
+- High: the hazardous answer was lost between a portal booking request and the booking (live, 3761).
+- High: a settled agent SOA could be asked to reopen, but nobody could decide it (live, 3760). The bell said "approved" without doing it.
+- High: wrong container count at a glance and in the booking's header when a booking has several types.
+- Agent booking requests could not be approved, the delivery order lost its terminal (both live, 3761), a request without a weight stopped with a database error.
+- Portal: wrong name on the agent's statement PDF, amounts missing in the Excel file, receipts not shown, "Open" on invoices with no file, no message after a gate move, logins reading helper calls of others (all live, 3760).
+- Chitra could read receipt amounts through the API (3762). Dollars were missing in "Collected this month". "Charge lines 0" on Overview. Lists not refreshed after a change. One paisa rounding. A part payment could be negative.
+- SI reader: unsure shipper or consignee is marked as unsure; .docx and files up to 15 MB are taken.
+- Agreement tabs, note card, rates in the settlement PDF, "Start it", dates, agreement texts, pasted heading row.
+- "Allocate boxes" no longer offers boxes that are on a live booking (live). "Issue CRO" at the top opens the page ready to issue.
+
+**RKS**
+- Admin menu: "Control" lay partly under the search box at 1366 and 1536 wide.
+- A new booking with "same party" now saves the shipper's or consignee's name too; Overview, lists and exports showed it empty (live). Bookings made before keep their empty name.
+- A closed booking counts its Close step and no longer offers "Mark next step done".
+- Old customer portal: a failed read shows "Try again" in place of the old page. Receipts are shown (live).
+- Salary month change, monthly office item counted twice, note keeping its place, MIS text, a space in the TDS note.
+- USD invoices with a rupee line: tax summary and words in the PDF.
+
+**Fedrex**
+- High: a new tariff version that failed to save said "Nothing was changed", but invoices used its rates. It is now marked "Not saved" and no list or invoice reads it. The live data has no such tariff.
+
+**Live data, read only:** no invoice on the live project is in a foreign currency with a rate of 1, so nothing needs correcting by hand.
+
+### Left open, on purpose
+- **Kinetic: dates typed on a booking do not move the container in Fleet.** The booking says "Gated in", Fleet says "Available". `kl_set_box_dates` writes the booking's dates only; Fleet follows "Record a move". Joining them touches free days, CRO validity and M&R, so it needs a decision first.
+- A temporary customer rate that ends: back to the standard rate, or the rate before it? The owner decides.
+- VGM of 99,999 kg on a 20GP is accepted without a warning (seen once). RKS Home lists a booking under "Sales invoices yet to be made" though both exist (seen once).
+- The six points agreed with ERP Functionalities (`8782a42c`) were not touched here.
+
+### Tested
+- Types, lint, build and every offline test. New: `tests/access/health-check-db.sql`, `tests/cfs/tariff.test.mjs`, and cases for rounding, closed bookings, the box picker, local charges, pasted agreements and the SI reader.
+- All 138 database files on a clean copy; the three new ones forward, undo, forward.
+- RKS working day 192 of 192, Kinetic working day 56 of 56. Export and import from booking to close (`whole-way-db.sql`) passes on a copy that has an agent.
+- Fedrex answers before and after are the same, except the list of permission boxes and one security setting that this release changes.
+- On screen, signed in as test people: USD and mixed invoices, debit note up to its last confirmation, Sales register, Home, double payment on a slow connection, settlement PDF, SOA reopen from the bell (done, and refused), local charges with a future date, customer and agent portal, kept invoice copy, failed portal read, tariff failure, new RKS booking, closed booking, box picker, Issue CRO, menu at six widths.
+- `claude/rks-lifecycle-tick-visible` (`ab562939`) looked at signed in, RKS and Kinetic, 1366 and 390 wide: circles are clear, no errors, nothing too wide. Looks only.
+
+### Not tested
+- 14 database suites and scripts need live-like data that a copy without customers does not have; they stopped the same way before these fixes: sets, phone, open-doors, kl-salary, kl-morning, kl-roles, kl-weekly, rks-figures, kl-bl-maker, bl-auto-sign, bl-ui, booking-db, and rks-day and the Fedrex comparison inside the suite (both were run by hand, above).
+- Only by types, tests or reading, not clicked after the fix: "Start it", salary month, office note, MIS text, SI upload on screen, agreement paste on screen, part payment, list refresh after a void, the message of a failed approval on the Approvals page, saved debit note through to payment.
+- Zoho, mail, WhatsApp, bank, Google and live updates: none of them exist on a copy. RKS export and ICD to closing on screen, Freight Certificate, arrival notice.
+
+### Joining with the portal branches
+A trial join (nothing was kept) clashes in more files than the joined build alone does: `InvoiceRecords.tsx`, `InvoicingTab.tsx`, `RksPaidSidebar.tsx`, `CustomerPortal.tsx`, `KlPortal.tsx`, `ExternalPortal.tsx`, `features.ts`. Keep from here:
+- `InvoiceRecords`, `InvoicingTab`: the lists refresh each other (`again`, `onChanged`), and a debit note asks for its tax invoice.
+- `RksPaidSidebar`: no negative part payment.
+- `ExternalPortal`, `rksPortal.ts`: a failed read shows "Try again".
+- `CustomerPortal`, `KlPortal`, `klPortal.ts`: "Ask us for the copy" when there is no file, the kept copy when there is one.
+- The portal branches also corrected receipts and the hazardous answer: compare their SQL with 3760 and 3761, so that one function is not replaced by an older text of it. Their files run after these.
+
+---
+
+# Already live (26 Dec, `c6d2fb81`)
+
+The earlier note, as it was written before that release. Based on `main` at 6ac4c3c4.
 
 **What changed:** security hardening, data fixes (Kinetic Rates add/remove, monthly export, reports loading order, salary month change, Fedrex tariff saves, failed saves now shown), dependency updates, four unused layout files removed, `CLAUDE.md` added.
 

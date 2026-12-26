@@ -129,8 +129,12 @@ export interface PrefillCharge { name: string; chargeCodeId: string | null; amou
  * Admin overrides it with a reason.
  */
 export function InvoicingPanel({
-  booking, ff, partyId, prefill, lane, onHold,
+  booking, ff, partyId, prefill, lane, onHold, again = 0, onChanged,
 }: {
+  /** goes up when the payments beside this list changed something: it is read again */
+  again?: number
+  /** something changed here */
+  onChanged?: () => void
   /** A booking on hold takes no new invoice (the server refuses it too, migration 0217). */
   onHold?: boolean
   booking?: { id: string; ref: string }
@@ -226,7 +230,7 @@ export function InvoicingPanel({
     void reloadTds()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [booking?.id, ff?.id, isRksPanel, klPanel])
-  useEffect(() => { void load() }, [load])
+  useEffect(() => { void load() }, [load, again])
   const docsCol = isRksPanel || (klPanel && dm.size > 0)
   // Final decisions (14 Dec): the Invoicing page's invoice number opens this tab with `invoice=<id>`; open that invoice (its editor has
   // View PDF and Download PDF) once the rows are read. The parameter stays while it is open (24 Dec), so Back from a page opened inside it returns to it.
@@ -268,7 +272,7 @@ export function InvoicingPanel({
     return (
       <InvoiceEditor
         invoiceId={editor.id} docType={editor.docType} booking={booking} ff={ff} prefillLines={editor.lines} prefillParty={partyId ? { id: partyId, name: '' } : null}
-        against={editor.against} startBill={editor.bill} lane={lane} onClose={() => { closeEditor(); void load() }}
+        against={editor.against} startBill={editor.bill} lane={lane} onClose={() => { closeEditor(); void load(); onChanged?.() }}
         key={`${editor.docType}:${editor.id ?? editor.against?.id ?? 'new'}`} onCreditNote={canNote && editor.id && byId.get(editor.id) ? () => setEditor({ id: null, docType: 'credit_note', against: byId.get(editor.id ?? '') }) : undefined}
       />
     )
@@ -298,8 +302,8 @@ export function InvoicingPanel({
   const add = (k: DocType | 'purchase') => {
     setChoosing(false)
     if (k === 'purchase') return setShowPurchase(true)
-    // RKS: a debit note, like a credit note, is raised against a created Tax Invoice (spec B1)
-    if (k === 'credit_note' || (k === 'debit_note' && isRksPanel)) { setNoteKind(k); return setPickingCredit(true) }
+    // a debit note, like a credit note, is raised against a created Tax Invoice (spec B1)
+    if (k === 'credit_note' || k === 'debit_note') { setNoteKind(k); return setPickingCredit(true) }
     // 22 Dec (Siddharth, SQL 2750, 2760): for Sudarshan sir only (tick rb.invoicing.freight_sell.view), a new RKS sales invoice starts with Ocean Freight at the sell rate an Admin set per
     // container type (Rates tab), quantity = the boxes of that type. Prefilled only: the person raising it can still change or remove it.
     if (k === 'sales' && isRksPanel && ff?.id) {
@@ -390,8 +394,8 @@ export function InvoicingPanel({
       {toLink > 0 && <p className="text-[13px] font-semibold text-er" data-testid="purchase-to-link">{toLink} purchase payment{toLink === 1 ? '' : 's'} to link</p>}
       {buySaid && <p role={buySaid.ok ? 'status' : 'alert'} className={`text-[13px] ${buySaid.ok ? 'text-ok' : 'text-er'}`}>{buySaid.text}</p>}
       <div className="overflow-x-auto">
-        {receiptFor && <ReceiptsDialog invoice={receiptFor} onClose={() => setReceiptFor(null)} onChanged={() => void load()} />}
-        {deleteFor && <AdminDeleteInvoiceDialog invoiceId={deleteFor} onClose={() => setDeleteFor(null)} onDeleted={() => { setDeleteFor(null); void load() }} onCreditNote={canNote && byId.get(deleteFor) ? () => { const against = byId.get(deleteFor); setDeleteFor(null); setEditor({ id: null, docType: 'credit_note', against }) } : undefined} />}
+        {receiptFor && <ReceiptsDialog invoice={receiptFor} onClose={() => setReceiptFor(null)} onChanged={() => { void load(); onChanged?.() }} />}
+        {deleteFor && <AdminDeleteInvoiceDialog invoiceId={deleteFor} onClose={() => setDeleteFor(null)} onDeleted={() => { setDeleteFor(null); void load(); onChanged?.() }} onCreditNote={canNote && byId.get(deleteFor) ? () => { const against = byId.get(deleteFor); setDeleteFor(null); setEditor({ id: null, docType: 'credit_note', against }) } : undefined} />}
         <table className={`w-full min-w-[820px] text-left text-sm ${rksOnly ? 'phone-cards inv-cards' : ''}`}>
           <thead>
             <tr className="border-b-2 border-line text-[11px] font-semibold uppercase tracking-wide text-muted">

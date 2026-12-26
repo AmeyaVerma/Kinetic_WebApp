@@ -7,7 +7,7 @@ import { supabase } from '../../../lib/supabaseClient'
 import { fmtDateTime } from '../../../lib/dates'
 import { fetchDownloadUrl, startDownload } from '../../../lib/portalDownload'
 import type { PortalBooking } from '../../../lib/portal'
-import { rows, type AgentBooking } from './klPortal'
+import { docLabel, rows, type AgentBooking } from './klPortal'
 import { INPUT, Msg, Note, TD, TH, Title } from './PortalBits'
 import { loadDocAsks, openAsks, type DocAsk } from '../../../components/portalShell/portalApi'
 import { DocAsksBanner, DocAsksList } from '../../../components/portalShell/DocAsks'
@@ -29,11 +29,6 @@ import { DocAsksBanner, DocAsksList } from '../../../components/portalShell/DocA
 /** has_file from portal_my_documents (SQL 2820); storage_path only from the old direct read, before 2820. */
 interface Doc { id: string; booking_id: string; doc_type: string; status: string | null; storage_path?: string | null; has_file?: boolean; uploaded_at: string | null }
 
-const TYPE_LABEL: Record<string, string> = {
-  CRO: 'Container release order', HBL: 'House BL', MBL: 'Master BL', MANIFEST: 'Manifest', AN: 'Arrival notice',
-  ARRIVAL_NOTICE: 'Arrival notice', DO: 'Delivery order', EIR: 'EIR', RO: 'Release order',
-}
-const label = (t: string) => TYPE_LABEL[t.toUpperCase()] ?? t.replace(/_/g, ' ')
 
 /** `canUpload` false (Viewer): the uploads list shows without the upload form; the database refuses a Viewer's insert anyway. */
 export function AgentDocuments({ userId, canUpload }: { userId: string; canUpload: boolean }) {
@@ -94,7 +89,7 @@ export function AgentDocuments({ userId, canUpload }: { userId: string; canUploa
             <Title>From Kinetic</Title>
             <select className={`${INPUT} w-56`} value={type} onChange={(e) => setType(e.target.value)} aria-label="Type">
               <option value="">All types</option>
-              {types.map((t) => <option key={t} value={t}>{label(t)}</option>)}
+              {types.map((t) => <option key={t} value={t}>{docLabel(t)}</option>)}
             </select>
           </div>
           {docs === null ? <p className="p-5 text-fs-body text-text-muted">Loading…</p> : shown.length === 0 ? (
@@ -106,7 +101,7 @@ export function AgentDocuments({ userId, canUpload }: { userId: string; canUploa
                 <tbody>
                   {shown.map((d) => (
                     <tr key={d.id} className="border-b border-border last:border-0">
-                      <td className={TD}>{label(d.doc_type)}{d.status ? <span className="block text-fs-caption text-text-muted">{d.status}</span> : null}</td>
+                      <td className={TD}>{docLabel(d.doc_type)}{d.status ? <span className="block text-fs-caption text-text-muted">{d.status}</span> : null}</td>
                       <td className={`${TD} font-mono`}>{refOf.get(d.booking_id) ?? ''}</td>
                       <td className={TD}>{d.doc_type}</td>
                       <td className={`${TD} font-mono`}>{d.uploaded_at ? fmtDateTime(d.uploaded_at) : ''}</td>

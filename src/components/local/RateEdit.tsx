@@ -7,7 +7,9 @@ import { fmtDate, fmtDateTime } from '../../lib/dates'
 import { toastOk } from '../ui/Toast'
 import { Act, NoItem, Say, usePhone } from './bits'
 import { CopyPort } from './CopyPort'
-import { amt, editingMark, PER, readAmount, saveRates, todayIst, type LcPort, type LcSheet, type LcType, type Per } from '../../lib/localCharges'
+import { stopAtBadDate } from '../../lib/badDate'
+import { useAuthStore } from '../../store/useAuthStore'
+import { amt, editingMark, loadSheet, onThatDay, PER, readAmount, sameTyped, saveRates, todayIst, type LcPort, type LcSheet, type LcType, type Per } from '../../lib/localCharges'
 
 export interface LcItem { id: string; name: string; sac_hsn: string | null; gst_rate: number }
 interface Row { key: string; charge_id: string | null; name: string; item: string | null; sac: string; gst: string; per: Per; currency: string; amount: string; amounts: Record<string, string>; removed: boolean; std: LcSheet['rows'][number] | null }
@@ -17,19 +19,21 @@ const txt = (v: number | null | undefined) => (v == null ? '' : String(v))
 /** The company's sales items and the currencies switched on, for the charge and currency boxes. */
 export function useLcLists() {
   const [items, setItems] = useState<LcItem[]>([]); const [types, setTypes] = useState<LcType[]>([]); const [currencies, setCurrencies] = useState<string[]>(['INR'])
+  const company = useAuthStore((s) => s.activeCompanyId) // a person of both companies may read both lists of currencies and types
   useEffect(() => {
+    if (!company) return
     let live = true
     void Promise.all([
       supabase.from('invoice_items').select('id, name, sac_hsn, gst_rate').eq('active', true).in('applies_to', ['Sales', 'Sales and Purchase']).order('name').limit(1000),
-      supabase.from('container_types').select('id, name').eq('active', true).is('pending_by', null).order('size_ft').order('name'),
-      supabase.from('currencies').select('code').eq('active', true).order('code'),
+      supabase.from('container_types').select('id, name').eq('tenant_id', company).eq('active', true).is('pending_by', null).order('size_ft').order('name'),
+      supabase.from('currencies').select('code').eq('tenant_id', company).eq('active', true).order('code'),
     ]).then(([a, b, c]) => {
       if (!live) return
       setItems((a.data as LcItem[]) ?? []); setTypes((b.data as LcType[]) ?? [])
       const cur = ((c.data as { code: string }[]) ?? []).map((x) => x.code); setCurrencies(cur.length ? ['INR', ...cur.filter((x) => x !== 'INR')] : ['INR'])
     })
     return () => { live = false }
-  }, [])
+  }, [company])
   return { items, types, currencies }
 }
 
@@ -76,12 +80,27 @@ export function RateEdit({ s, party, start, ports, onClose, onSaved }: { s: LcSh
   const left = useMemo(() => all.filter((t) => !types.some((x) => x.id === t.id)), [all, types])
 
   const save = async () => {
+    if (stopAtBadDate(box.current)) throw new Error('not saved') // the words stand under the date; the button then shows no tick
     const e: Record<string, string> = {}
     const names = new Set<string>()
-    const out = rows.map((r) => {
+    // only what was changed is saved. When nothing was changed and the day is earlier than the rates themselves, the person moves all of them to that day.
+    const opened = (r: Row) => (r.std ? from0(r.std, 0) : null)
+    const same = (r: Row) => { const o = opened(r); return !!o && !r.removed && sameTyped(r, o) }
+    const none = rows.every((r) => same(r) || (!r.charge_id && !r.name.trim()))
+    const starts = (r: Row) => (party ? r.std?.own_from : s.from)
+    const change = (r: Row) => !same(r) || (none && !!from && from < (starts(r) ?? '')) || (!!party && untilTyped.current && !!r.std?.own)
+    let then: LcSheet | null = null
+    if (from && from !== s.date && rows.some((r) => r.std && !r.removed && !none && change(r))) {
+      try { then = await loadSheet(s.port.id, s.dir, party?.id, from) } catch (x) { setBad((x as Error).message); throw x }
+    }
+    const out = rows.map((typed) => {
+      if (!change(typed)) { if (typed.name.trim()) names.add(typed.name.trim().toUpperCase()); return null }
+      const o = opened(typed), day = then && o && !typed.removed ? onThatDay(typed, o, then.rows.find((x) => x.charge_id === typed.charge_id), !!party) : typed
+      if (!day) { e[`${typed.key}/${typed.per === 'container' ? types[0]?.id ?? 'name' : 'one'}`] = `On ${fmtDate(from)} ${typed.name} has another currency or another "per". Choose another start date, or type the whole row`; return null }
+      const r: Row = { ...typed, ...day }
       const nm = r.name.trim(); const base = { charge_id: r.charge_id, item_id: itemOf(nm)?.id ?? r.item, name: nm, sac: r.sac.trim() || null, gst: Number(r.gst) || 0, per: r.per, currency: r.currency }
       if (r.removed) return r.charge_id ? { ...base, removed: true } : null
-      const cells = r.per === 'container' ? types.map((t) => [t.id, readAmount(r.amounts[t.id] ?? '')] as const) : []
+      const cells = r.per === 'container' ? [...new Set([...types.map((t) => t.id), ...Object.keys(r.amounts)])].map((t) => [t, readAmount(r.amounts[t] ?? '')] as const) : []
       const one = r.per === 'container' ? '' : readAmount(r.amount)
       if (!nm && !r.charge_id) { if (cells.some(([, v]) => v !== '') || one !== '') e[`${r.key}/name`] = 'Choose the charge'; return null }
       if (names.has(nm.toUpperCase())) e[`${r.key}/name`] = 'This charge is on the list twice'; names.add(nm.toUpperCase())
@@ -92,10 +111,6 @@ export function RateEdit({ s, party, start, ports, onClose, onSaved }: { s: LcSh
       const empty = r.per === 'container' ? cells.every(([, v]) => v === '') : one === ''
       if (empty && !party) e[`${r.key}/${r.per === 'container' ? types[0]?.id ?? 'name' : 'one'}`] = 'Type a rate, or remove the charge'
       if (empty && party) return r.std?.own ? { ...base, removed: true } : null
-      // his other own rates, not touched here, keep their own end dates
-      const was = r.std
-      if (party && was?.own && !untilTyped.current && was.own_from && from >= was.own_from && (r.per === 'container'
-        ? cells.every(([id, v]) => (was.own_types.includes(id) ? Number(was.amounts[id]) === v : v === '')) : Number(was.amount) === one)) return null
       return r.per === 'container' ? { ...base, amounts: Object.fromEntries(cells.filter(([, v]) => typeof v === 'number')) as Record<string, number> } : { ...base, amount: one as number }
     }).filter((x): x is NonNullable<typeof x> => !!x)
     if (!from) e.from = 'Choose the start date'
@@ -158,7 +173,7 @@ export function RateEdit({ s, party, start, ports, onClose, onSaved }: { s: LcSh
         {party && <div className="text-[13px] text-text-muted"><span className="mb-1 block">Until (empty = until changed)</span>{field('until', () => <DateInput value={until} onChange={(d) => { untilTyped.current = true; setUntil(d) }} aria-label="Until, empty means until changed" />)}</div>}
         <div className="flex gap-2 md:mt-5"><Act main id="lc-save" onClick={save}>Save rates</Act><Act onClick={close}>Cancel</Act></div>
       </div>
-      <p className="text-[13px] text-text-muted">{from && from < todayIst() ? `Bookings that sailed or arrived from ${fmtDate(from)} on use these rates too, if they are not billed yet. ` : ''}{party ? 'An empty box follows the standard rate, shown in grey. 0 means free for this customer.' : 'An empty box means no charge for that container type. Older bookings keep the older rates.'}{s.last && ` Last saved by ${s.last.by ?? 'a person'}, ${fmtDateTime(s.last.at)}.`}</p>
+      <p className="text-[13px] text-text-muted">{from && from < todayIst() ? `Bookings that sailed or arrived from ${fmtDate(from)} on use these rates too, if they are not billed yet. ` : ''}{party ? ('An empty box follows the standard rate, shown in grey. 0 means free for this customer.' + (until ? ` After ${fmtDate(until)} the standard rate applies, also if this customer had another rate of his own before.` : '')) : 'An empty box means no charge for that container type. Older bookings keep the older rates.'}{s.last && ` Last saved by ${s.last.by ?? 'a person'}, ${fmtDateTime(s.last.at)}.`}</p>
       {bad && <Say bad>{bad}</Say>}
       {copy && <CopyPort ports={ports} here={{ id: s.port.id, dir: s.dir }} onClose={() => setCopy(false)} onCopy={(x) => {
         dirty.current = true; setCopy(false)

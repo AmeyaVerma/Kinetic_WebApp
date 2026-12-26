@@ -29,5 +29,9 @@ export const bankLines = (p: AgentPapers) => [['Account name', p.account_name ??
 export async function paperCompany(): Promise<{ block: CompanyBlock; logoUrl: string | null }> {
   const { state } = await loadAgentPapers()
   if (state?.ready && state.company) return issuerCompany(state.company)
-  return (await import('./ffDocs')).loadCompany()
+  const ff = await import('./ffDocs')
+  // an agent's or customer's login: its own company, from the database (SQL 3760). It has no open company here, and once got the letterhead of RKS on a paper of Kinetic
+  const { data } = await supabase.rpc('portal_paper_company')
+  if (data) { const r = data as Record<string, string | null>; return { block: ff.companyBlockOf(r, r.code === 'kinetic'), logoUrl: await ff.companyLogo(r) } }
+  return ff.loadCompany()
 }

@@ -21,6 +21,7 @@ eq(copyDirection([thc, { ...blankCharge('Export'), chargeName: 'BL fee', us: '10
 eq(copyDirection([thc, { ...thc, direction: 'Export', rate20: '7' }], 'Import').length, 2, 'a charge that is there already is not doubled')
 const p1 = pasteCharges("Charge\t20'\t40'\tCurrency\tCollected by\tPrincipal %\tAgent %\tPort %\nTHC\t1,100\t1,650\tAED\tAgent\t20%\t30%\t50%\nDO fee\t\t\tUSD\tKinetic\t0.5\t0.5\t\n\t\t\t\t\t\t\t", 'Import')
 eq(p1.rows.map((r) => [r.chargeName, r.rate20, r.rate40, r.currency, r.collectedBy, r.us, r.agent, r.port]), [['THC', '1100', '1650', 'AED', 'agent', '20', '30', '50'], ['DO fee', '', '', 'USD', 'kinetic', '50', '50', '0']], 'pasted with headings')
+eq(pasteCharges('Charge\t20\t40\tCurrency\nTHC\t100\t200\tUSD', 'Import').rows.map((r) => [r.chargeName, r.rate20]), [['THC', '100']], 'a heading row with a plain 20 and 40 is not a charge')
 eq(pasteCharges('Seal\t10\t10\t\tUSD\tAgent\t100', 'Export').rows.map((r) => [r.direction, r.chargeName, r.rate20, r.us, r.agent, r.port]), [['Export', 'Seal', '10', '100', '0', '0']], 'pasted without headings, the rest filled to 100')
 eq(pasteCharges("Port %\tCharge\tImport/Export\tPer BL\n0\tBL fee\tExport\tas per tariff", 'Import').rows.map((r) => [r.direction, r.chargeName, r.rateBl, r.rateText]), [['Export', 'BL fee', '', 'as per tariff']], 'columns in another order, a rate in words')
 eq([nextCell('Enter', 0, 2, 3), nextCell('ArrowUp', 0, 2, 3), nextCell('ArrowDown', 2, 1, 3)], [[1, 2], null, null], 'arrow keys in the grid')

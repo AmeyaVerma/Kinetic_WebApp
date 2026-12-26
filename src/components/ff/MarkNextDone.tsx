@@ -18,7 +18,7 @@ export function MarkNextDone({ shipment }: { shipment: FfShipment }) {
   const access = useAccess()
   const [busy, setBusy] = useState(false)
   if (!access.can('rb.lifecycle.use')) return null
-  if (shipment.workflowStatus === 'Cancelled' || !p.ready || !p.nextId || !shipment.dbId) return null
+  if (shipment.workflowStatus === 'Cancelled' || shipment.closedAt || !p.ready || !p.nextId || !shipment.dbId) return null
 
   const go = async () => {
     setBusy(true)

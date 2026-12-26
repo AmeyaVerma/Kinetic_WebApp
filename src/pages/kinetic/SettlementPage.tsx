@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { supabase } from '../../lib/supabaseClient'
 import { PageHeader } from '../../components/ui/PageHeader'
@@ -13,6 +13,7 @@ import { DialogFocus } from '../../components/kinetic/DialogFocus'
 import { AgentDueNote } from '../../components/kinetic/AgentDueNote'
 import { AgentNoteCard } from '../../components/kinetic/AgentNoteCard'
 import { field, fieldBox, fieldLabel } from '../../components/agents/AgreementEditor'
+import { stopAtBadDate } from '../../lib/badDate'
 import { fmtDate, fmtDateTime } from '../../lib/dates'
 import { openSoaPdf, saveSoaExcel } from '../../lib/rksSoaFiles'
 import { todayIst } from './klHomeData'
@@ -49,7 +50,7 @@ export function SettlementListPage() {
   const [error, setError] = useState<string | null>(null)
   const [agents, setAgents] = useState<AgentLite[]>([])
   const [withAgr, setWithAgr] = useState<Set<string>>(new Set())
-  const [start, setStart] = useState(!!params.get('start'))
+  const [start, setStart] = useState(false)
   const [show, setShow] = useState<'open' | 'settled' | 'all'>('open')
 
   useEffect(() => {
@@ -103,7 +104,7 @@ export function SettlementListPage() {
           </>}
         </Card>
       )}
-      {start && <StartModal agents={agents} first={withAgr} agent={params.get('start') ?? ''} month={params.get('month') ?? lastMonth()} onClose={close} onDone={(id) => nav(`/soa/nvocc/${id}`)} />}
+      {(start || !!params.get('start')) && <StartModal key={`${params.get('start')}${params.get('month')}`} agents={agents} first={withAgr} agent={params.get('start') ?? ''} month={params.get('month') ?? lastMonth()} onClose={close} onDone={(id) => nav(`/soa/nvocc/${id}`)} />}
     </div>
   )
 }
@@ -202,7 +203,7 @@ export function SettlementDetailPage() {
       if (our) { const o = await loadOurCopy(s.id); if (!o) { setMsg({ ok: false, text: 'Our copy could not be read.' }); return } sheets = ourSoaFiles(s, o) }
       const warn = our ? ['Our copy: not for the agent. It shows slot cost and margin.'] : []
       if (kind === 'excel') await saveSoaExcel(name, `Statement of account · ${agent}`, [`${title} · by booking date · ${s.currency}${draft ? ' · DRAFT' : ''}`, ...warn, ...Object.entries(s.fx).map(([c, v]) => `1 ${s.currency} = ${v} ${c}`)], sheets)
-      else await openSoaPdf(name, { title: 'STATEMENT OF ACCOUNT', sub: warn[0] ?? `${agent} · ${title}`, refs: [['Statement', s.ref], ['Month', title], ['Status', STATUS_WORD[s.status]]], sheets, draft, foot: `Statement of account · ${title}`, currency: s.currency })
+      else await openSoaPdf(name, { title: 'STATEMENT OF ACCOUNT', sub: warn[0] ?? `${agent} · ${title}`, refs: [['Statement', s.ref], ['Month', title], ['Status', STATUS_WORD[s.status]], ...rateRefs(s)], sheets, draft, foot: `Statement of account · ${title}`, currency: s.currency })
     } catch (e) { setMsg({ ok: false, text: e instanceof Error ? e.message : 'The file could not be made.' }) }
   }
   const main = draft ? <Button className={tap} disabled={busy || red > 0 || !live.length} why={red ? 'Price the red lines first' : 'There are no lines yet'} onClick={() => void act('kl_settlement_send', { p_settlement: s.id }, `Sent. ${agent} sees it on the portal and agrees or disputes each line.`)}>Send to agent</Button>
@@ -256,7 +257,7 @@ export function SettlementDetailPage() {
               {disputed.map((l) => <div key={l.id} className="space-y-1.5"><p className="text-text-2">{s.bookings.find((x) => x.id === l.booking_id)?.ref ?? 'Other'} · {l.what}{l.dispute_at ? ` · ${fmtDateTime(l.dispute_at)}` : ''}</p><p className="text-text">“{l.dispute}”</p>{l.reply && <p className="text-text"><b className="font-semibold">Our reply:</b> {l.reply}</p>}
                 <div className="flex flex-wrap gap-2"><Button size="sm" variant="secondary" className={tap} onClick={() => setAsk({ kind: 'accept', line: l })}>Correct the line</Button><Button size="sm" variant="secondary" className={tap} onClick={() => setAsk({ kind: 'reply', line: l })}>Reply</Button></div></div>)}
             </div></Card>}
-          <AgentNoteCard settlementId={s.id} month={title} currency={s.currency} agentId={s.agent.id} final={s.status === 'finalised' || s.status === 'settled'} />
+          <AgentNoteCard settlementId={s.id} month={title} currency={s.currency} agentId={s.agent.id} final={s.status === 'finalised' || s.status === 'settled'} tick={`${s.status} ${t.ours} ${t.agentDue}`} />
         </div>
       </div>
 
@@ -272,6 +273,8 @@ export function SettlementDetailPage() {
     </div>
   )
 }
+/** The exchange rates of the statement, for the head of the PDF: the agent can check the converted amounts. */
+const rateRefs = (s: KlSoaSheet): [string, string][] => Object.entries(s.fx).map(([c, v]) => [`1 ${s.currency}`, `${v} ${c}`])
 const Note = ({ children }: { children: ReactNode }) => <div className="rounded-card border border-border bg-chip-customs-bg px-4 py-3 text-fs-body text-chip-customs-fg">{children}</div>
 const Line = ({ k, v, bold }: { k: ReactNode; v: string; bold?: boolean }) => <div className={`flex justify-between gap-3 border-t border-border px-5 py-2.5 ${bold ? 'font-semibold' : ''}`}><dt className={bold ? 'text-text' : 'text-text-2'}>{k}</dt><dd className="whitespace-nowrap tabular-nums text-text">{v}</dd></div>
 
@@ -324,13 +327,25 @@ function Detailed({ s, rows, busy, onAsk, onOff }: { s: KlSoaSheet; rows: KlSoaR
 
 /* ── windows ────────────────────────────────────────────────────────────────────────────────────────────────────────────── */
 type Done = Promise<string | null>
+/** Runs one answer of a window at a time: a second click or Enter while the first is being saved does nothing (a payment was recorded twice, 26 Dec). */
+type Run = { busy: boolean; run: (f: () => Done | string | null) => Promise<void> }
+const WindowRun = createContext<Run>({ busy: false, run: async () => undefined })
+function Second({ children, disabled, why, onOk }: { children: ReactNode; disabled?: boolean; why?: string; onOk: () => Done | string | null }) {
+  const w = useContext(WindowRun)
+  return <Button variant="secondary" className={tap} disabled={disabled || w.busy} why={w.busy ? 'Saving' : why} onClick={() => void w.run(onOk)}>{children}</Button>
+}
 const n0 = (v: string) => (v.trim() === '' ? null : Number(v.replace(/,/g, '')))
 const badNum = (...v: string[]) => v.some((x) => x.trim() !== '' && !(Number(x.replace(/,/g, '')) >= 0))
 function Window({ title, subtitle, ok, onClose, onOk, disabled, children, extra }: { title: string; subtitle?: string; ok: string; onClose: () => void; onOk: () => Done | string | null; disabled?: boolean; children: ReactNode; extra?: ReactNode }) {
-  const [err, setErr] = useState<string | null>(null)
-  const go = async () => { setErr(null); const e = await onOk(); if (e) setErr(e) }
-  return <Modal open onClose={onClose} title={title} subtitle={subtitle} footer={<div className="flex w-full flex-wrap items-center justify-end gap-2">{err && <p role="alert" className="mr-auto text-fs-body text-danger">{err}</p>}<Button variant="ghost" className={tap} onClick={onClose}>Cancel</Button>{extra}<Button className={tap} disabled={disabled} onClick={() => void go()}>{ok}</Button></div>}>
-    <DialogFocus /><form onSubmit={(e) => { e.preventDefault(); if (!disabled) void go() }}>{children}<button type="submit" hidden aria-hidden="true" tabIndex={-1} /></form></Modal>
+  const [err, setErr] = useState<string | null>(null), [busy, setBusy] = useState(false), saving = useRef(false)
+  const run = useCallback(async (f: () => Done | string | null) => {
+    if (saving.current || stopAtBadDate()) return
+    saving.current = true; setBusy(true); setErr(null)
+    try { const e = await f(); if (e) setErr(e) } catch (x) { setErr(x instanceof Error ? x.message : 'It was not saved.') } finally { saving.current = false; setBusy(false) }
+  }, [])
+  const go = () => run(onOk)
+  return <WindowRun.Provider value={{ busy, run }}><Modal open onClose={onClose} title={title} subtitle={subtitle} footer={<div className="flex w-full flex-wrap items-center justify-end gap-2">{err && <p role="alert" className="mr-auto text-fs-body text-danger">{err}</p>}<Button variant="ghost" className={tap} onClick={onClose}>Cancel</Button>{extra}<Button className={tap} disabled={disabled || busy} why={busy ? 'Saving' : undefined} onClick={() => void go()}>{busy ? 'Saving…' : ok}</Button></div>}>
+    <DialogFocus /><form onSubmit={(e) => { e.preventDefault(); if (!disabled) void go() }}>{children}<button type="submit" hidden aria-hidden="true" tabIndex={-1} /></form></Modal></WindowRun.Provider>
 }
 const Amount = ({ label, v, on }: { label: string; v: string; on: (v: string) => void }) => <label className={fieldLabel}>{label}<input className={`${field} text-right tabular-nums`} inputMode="decimal" value={v} onChange={(e) => on(e.target.value)} /></label>
 
@@ -347,7 +362,7 @@ function TextModal({ title, label, ok, onClose, onDone }: { title: string; label
 }
 function AnswerModal({ line, onClose, onDone }: { line: KlSoaLine; onClose: () => void; onDone: (yes: boolean, note: string) => Done }) {
   const [note, setNote] = useState('')
-  return <Window title="Record the agent's answer" subtitle={`From the agent’s mail, when there is no answer on the portal. ${line.what}`} ok="Agreed" onClose={onClose} onOk={() => onDone(true, '')} extra={<Button variant="secondary" className={tap} disabled={!note.trim()} why="Type what is wrong" onClick={() => void onDone(false, note)}>Disputed</Button>}>
+  return <Window title="Record the agent's answer" subtitle={`From the agent’s mail, when there is no answer on the portal. ${line.what}`} ok="Agreed" onClose={onClose} onOk={() => onDone(true, '')} extra={<Second disabled={!note.trim()} why="Type what is wrong" onOk={() => onDone(false, note)}>Disputed</Second>}>
     <label className={fieldLabel}>What is wrong (for a dispute)<textarea className={field} rows={3} value={note} onChange={(e) => setNote(e.target.value)} /></label></Window>
 }
 function AddLineModal({ currency, onClose, onDone }: { currency: string; onClose: () => void; onDone: (v: Record<string, unknown>) => Done }) {
@@ -368,6 +383,6 @@ function AddLineModal({ currency, onClose, onDone }: { currency: string; onClose
 }
 function PayModal({ currency, left, agent, onClose, onDone }: { currency: string; left: number; agent: string; onClose: () => void; onDone: (v: number, on: string, ref: string) => Done }) {
   const [v, setV] = useState(Math.abs(left).toFixed(2)), [on, setOn] = useState(todayIst()), [ref, setRef] = useState('')
-  return <Window title={left >= 0 ? `${agent} paid us` : `We paid ${agent}`} subtitle="A part is fine: the oldest month is settled first, and the rest stays open." ok="Record it" onClose={onClose} onOk={() => (badNum(v) || !v.trim() ? 'Type the amount paid.' : !on ? 'Type the date.' : onDone(n0(v) ?? 0, on, ref))}>
-    <div className="grid gap-3 sm:grid-cols-3"><Amount label={`Amount (${currency})`} v={v} on={setV} /><label className={fieldLabel}>Paid on<DateInput value={on} onChange={setOn} aria-label="Paid on" /></label><label className={fieldLabel}>Bank reference<input className={field} value={ref} onChange={(e) => setRef(e.target.value)} /></label></div></Window>
+  return <Window title={left >= 0 ? `${agent} paid us` : `We paid ${agent}`} subtitle="A part is fine: the oldest month is settled first, and the rest stays open." ok="Record it" onClose={onClose} onOk={() => (badNum(v) || !v.trim() ? 'Type the amount paid.' : !on ? 'Type the date.' : on > todayIst() ? 'The payment date cannot be after today.' : onDone(n0(v) ?? 0, on, ref))}>
+    <div className="grid gap-3 sm:grid-cols-3"><Amount label={`Amount (${currency})`} v={v} on={setV} /><label className={fieldLabel}>Paid on<DateInput value={on} max={todayIst()} onChange={setOn} aria-label="Paid on" /></label><label className={fieldLabel}>Bank reference<input className={field} value={ref} onChange={(e) => setRef(e.target.value)} /></label></div></Window>
 }

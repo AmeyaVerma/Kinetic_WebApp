@@ -449,7 +449,7 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
                         : fromBank ? <span className="text-primary">Not needed: the payment is matched to the bank line below. You can still attach it.</span>
                         : 'Payment advice: pick a file, or paste a screenshot with Ctrl+V. Not needed if you pick the bank line below.'}</span>
                     </div>
-                    {cash > 0 && !full && <p className="mt-2 text-[11px] text-muted">This is a part payment: {cur} {money(r2(balance - tdsNow - cash))} will still be due.</p>}
+                    {cash > 0 && !full && r2(balance - tdsNow - cash) > 0 && <p className="mt-2 text-[11px] text-muted">This is a part payment: {cur} {money(r2(balance - tdsNow - cash))} will still be due.</p>}
                   </div>
                 )}
 

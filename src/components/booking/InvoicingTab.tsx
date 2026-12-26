@@ -87,6 +87,8 @@ export function InvoicingTab({
     return { rate, inrLeft }
   }, [bookingCharges, usdRate])
 
+  // the invoice list and the payments below it show the same invoices: a change in one is read again by the other
+  const [listN, setListN] = useState(0), [paidN, setPaidN] = useState(0)
   const toggle = (id: string) => setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]))
 
   return (
@@ -97,7 +99,7 @@ export function InvoicingTab({
           tick, can upload it; no amounts (the Invoicing panel below carries the full strip for those who see amounts) */}
       {kineticNvocc && booking.dbId && !sees && <KlTdsLetterNoAmounts bookingId={booking.dbId} />}
 
-      {booking.dbId && sees && <InvoicingPanel onHold={booking.workflowStatus === 'Hold'} booking={{ id: booking.dbId, ref: booking.bookingRef }} partyId={booking.bookingPartyId || null} prefill={prefill} lane={{ mode: 'Sea FCL', origin: booking.pol, destination: booking.pod }} />}
+      {booking.dbId && sees && <InvoicingPanel again={listN} onChanged={() => setPaidN((n) => n + 1)} onHold={booking.workflowStatus === 'Hold'} booking={{ id: booking.dbId, ref: booking.bookingRef }} partyId={booking.bookingPartyId || null} prefill={prefill} lane={{ mode: 'Sea FCL', origin: booking.pol, destination: booking.pod }} />}
 
       {/* 26 Dec (D9): our share of the surveyor's port invoices on this booking */}
       {kineticNvocc && booking.dbId && sees && <PortCostsCard bookingId={booking.dbId} />}
@@ -108,7 +110,7 @@ export function InvoicingTab({
       {kineticNvocc && booking.dbId && sees && <KlMnrToInvoice bookingId={booking.dbId} onPrefill={(lines) => setPrefill({ lines, nonce: Date.now() })} />}
 
       {/* Payment, receipts and the portal, for invoices already created */}
-      {(!kineticNvocc || sees) && <InvoiceRecords booking={booking} hideAdd />}
+      {(!kineticNvocc || sees) && <InvoiceRecords booking={booking} hideAdd again={paidN} onChanged={() => setListN((n) => n + 1)} />}
 
       {showSheet && (<>
       {/* KPI row */}

@@ -87,3 +87,9 @@ export const nextActionText = (p: Pick<StepProgress<ProgStep>, 'nextName' | 'all
 /** Siddharth 60: "Late" always names the step that is late. */
 export const lateText = (stepName: string | null | undefined, days?: number | null) =>
   `Late on ${stepName || 'the next step'}${days ? `: nothing ticked for ${days} day${days === 1 ? '' : 's'}` : ''}`
+
+/** A booking an Admin closed from its page, or that closed by itself, has no tick on "Close shipment": the closing itself stands for it, so the count, the next step and the phase say closed. */
+export function closeAsTick<S extends { id: string; is_closing?: boolean | null }, T>(steps: S[], ticks: Map<string, T>, closedAt: string | null | undefined, tick: (step: S, on: string) => T): void {
+  if (!closedAt) return
+  for (const s of steps) if (s.is_closing && !ticks.has(s.id)) ticks.set(s.id, tick(s, new Date(new Date(closedAt).getTime() + 330 * 60000).toISOString().slice(0, 10)))
+}

@@ -3,7 +3,7 @@ import { ShieldCheck } from 'lucide-react'
 import { Button } from '../ui/Button'
 import { useDialogKeys } from '../ui/useDialogKeys'
 import { supabase } from '../../lib/supabaseClient'
-import { useCompanyKind } from '../../lib/company'
+import { useCompanyKind, type CompanyKind } from '../../lib/company'
 import { privacyLink } from '../../lib/privacyPage'
 
 interface Status {
@@ -21,11 +21,11 @@ interface Status {
  * shows is displayed. The acceptance is stored with the user, the version
  * (a hash of the text) and the time, so changing the terms asks again.
  */
-export function PortalTermsGate() {
+export function PortalTermsGate({ company }: { /** the portal it stands on: a portal login has no open company to ask */ company?: CompanyKind } = {}) {
   const [status, setStatus] = useState<Status | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const kind = useCompanyKind(), privacy = privacyLink(kind)
+  const open = useCompanyKind(), kind = company ?? open, privacy = privacyLink(kind)
   // A13: the keyboard goes into the window and stays there until the terms are accepted (Fedrex as it was)
   const box = useRef<HTMLDivElement>(null), asks = !!status && status.required && !status.accepted
   useDialogKeys(box, asks && kind !== 'fedrex', 'window')

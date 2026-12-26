@@ -8,7 +8,7 @@ import type { BlBox, BlTextKey } from './pdf/klBlEdits'
  * and what was not read is never called the same. Nothing is filled in here; it only says which text a press would put on the BL. Pure, so tests run it with plain node.
  */
 /** Raise by one when the reading changes: every SI is then read again. */
-export const SI_READER = 2
+export const SI_READER = 3
 export interface SiBox { no: string; seal: string | null; type: string | null; pkgs: string | null; gross: string | null; /** the check digit agrees */ valid: boolean; /** stands on the SI and could not be read: 'weight', 'seal', 'packages' */ unsure?: string[] }
 export interface SiRead {
   shipper: string | null; consignee: string | null; notify: string | null; vessel: string | null; voyage: string | null; pol: string | null; pod: string | null; final: string | null
@@ -128,6 +128,25 @@ function wholeBox(t: string, front: Line[], /** the headings it can stand under 
   return [...before, ...out].join('\n')
 }
 
+/** Is the text of this box beside its heading, and not under it (a Word or Excel form saved as PDF)? The reader looks under a heading: there it finds the next box, or half of this one. */
+function beside(front: Line[], /** the headings of the box */ head: RegExp): boolean {
+  for (const [i, l] of front.entries()) {
+    const h = l.cells.find((c) => head.test(c.text) && c.text.length < 90)
+    if (!h) continue
+    let right = l.cells.some((c) => c.x > h.x + 20 && !HEADING.test(c.text) && !/:\s*\S/.test(h.text))
+    for (let k = i + 1; k < front.length && front[k - 1].y - front[k].y <= 45; k++) {
+      const own = front[k].cells.find((c) => Math.abs(c.x - h.x) < 12)
+      if (own && HEADING.test(own.text)) break
+      if (own && !HEAD_REST.test(own.text) && /[\p{L}\p{N}]/u.test(own.text)) return false
+      if (front[k].cells.some((c) => c.x > h.x + 20 && c.x < h.x + 260 && !HEADING.test(c.text))) right = true
+    }
+    return right
+  }
+  return false
+}
+/** What is left of a heading on its second line: "Notify" over "Party". */
+const HEAD_REST = /^\W*(\(?(COMPLETE )?(NAME|ADDRESS|DETAILS?|PARTY|PARTIES)( (AND|&) (FULL )?ADDRESS)?\)?)\W*$/i
+
 /** The lines right under one heading, no wider than up to the next heading beside it. `over`: a text runs past that edge; `into`: one comes in over the left edge. */
 function column(front: Line[], head: RegExp): { lines: string[]; over: boolean; into: boolean; x: number; right: number } {
   const i = front.findIndex((l) => l.cells.length > 1 && l.cells.some((c) => head.test(c.text) && c.text.length < 90)), out: string[] = []
@@ -159,6 +178,8 @@ export function readSi(lines: Line[], /** pages nobody read, in words */ left: s
     for (const [i, l] of front.entries()) if (l.cells.some((c) => labels.some((h) => c.text.toUpperCase().startsWith(h)))) for (const n of [l, ...front.slice(i + 1, i + 3)]) { const o = /(?:^|:\s*)(TO (?:THE )?ORDER(?: OF [A-Z ]+)?)\s*$/i.exec(n.text.trim()); if (o) return o[1].toUpperCase() }
     return null
   }
+  // three texts that go on a BL: one that may belong to another box is not read, never compared and never offered
+  const sure = (key: string, head: RegExp, t: string | null) => { if (!beside(front, head) && !HEAD_REST.test((t ?? '').split('\n')[0])) return t; unsure.push(key); return null }
   // the totals stand outside the table of containers: under its headings is one container's figure
   const outside = front.filter((l) => !l.cells.some((c) => BOX_NO.test(c.text)) && !isHeads(heads(l)))
   const label = (...l: string[]) => byLabel(outside, l)?.value ?? null
@@ -207,7 +228,9 @@ const bad = t?.unsure ?? [], has = (k: string) => !bad.includes(k)
   const [ship, trip] = read.vessel?.includes('/') && (!read.voyage || read.voyage === read.vessel) ? [read.vessel.slice(0, read.vessel.indexOf('/')).trim(), read.vessel.slice(read.vessel.indexOf('/') + 1).trim()] : [read.vessel, read.voyage]
   const shut = /\b(KGS?|CBM|WEIGHT)\b/i
   const out: SiRead = {
-    shipper: party(read.shipper_block, read.shipper, ['SHIPPER', 'CONSIGNOR', 'EXPORTER']), consignee: party(read.consignee_block, read.consignee, ['CONSIGNEE', 'CONSIGNED']), notify: party(read.notify_block, read.notify_party, ['NOTIFY']),
+    shipper: sure('shipper', /^\W*(\d{1,2}[.)]\s*)?(SHIPPER|CONSIGNOR|EXPORTER)/i, party(read.shipper_block, read.shipper, ['SHIPPER', 'CONSIGNOR', 'EXPORTER'])),
+    consignee: sure('consignee', /^\W*(\d{1,2}[.)]\s*)?CONSIGNE[ED]/i, party(read.consignee_block, read.consignee, ['CONSIGNEE', 'CONSIGNED'])),
+    notify: sure('notify', /^\W*(\d{1,2}[.)]\s*)?(1ST |FIRST )?NOTIFY/i, party(read.notify_block, read.notify_party, ['NOTIFY'])),
     vessel: ship && !shut.test(ship) ? ship : null, voyage: trip || null, pol: read.pol ?? null, pod: read.pod ?? null, final: read.fpod ?? null,
     goods, packages, kind: (packages && counts.get(packages)) || null, marks, freeDays: freeDays(all), hs, receipt: label('PLACE OF RECEIPT', 'PORT OF RECEIPT'),
     gross: pick('gross', ['TOTAL GROSS WEIGHT', 'GROSS WEIGHT', 'GROSS WT', 'G.W.'], false, Number(read.gross_weight_kg ?? 0) >= 500 ? read.gross_weight_kg! : null),

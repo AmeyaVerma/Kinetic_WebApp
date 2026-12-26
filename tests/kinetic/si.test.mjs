@@ -34,6 +34,14 @@ const SI = [['Shipper', 'SAMPLE EXPORTS PRIVATE LIMITED\n12, Sample Road, Mumbai
 t('Word form, heading left and text right', () => assert.deepEqual(states(compareSi(form(SI), bl())), WANT))
 t('Excel form, the address over several rows', () => assert.deepEqual(states(compareSi(form(SI.flatMap(([k, v]) => v.split('\n').map((l, i) => [i ? '' : `${k}:`, l]))), bl())), WANT))
 
+// ---- the same form saved as PDF: the text stands beside its heading. None of the three parties is guessed.
+const sheet = (rows) => rows.map(([y, ...c]) => ({ y: -100 - y, cells: c.map(([x, text]) => ({ x, text })), text: c.map((k) => k[1]).join('  ') }))
+const PARTY3 = ['shipper', 'consignee', 'notify'], unread = (rows) => { const l = compareSi(readSi(sheet(rows)), bl()); assert.deepEqual(PARTY3.map((k) => [by(l, k).state, by(l, k).use]), PARTY3.map(() => ['unread', undefined])) }
+const S3 = ['SAMPLE EXPORTS PVT LTD', '12 SAMPLE ROAD, MUMBAI 400001', 'INDIA'], C3 = ['OTHER TRADING LLC', 'WAREHOUSE 9, SAMPLE QUARTER', 'DUBAI, UAE']
+t('PDF form, heading left at the first line', () => unread([[0, [40, 'Shipper'], [180, S3[0]]], [12, [180, S3[1]]], [24, [180, S3[2]]], [40, [40, 'Consignee'], [180, C3[0]]], [52, [180, C3[1]]], [64, [180, C3[2]]], [80, [40, 'Notify'], [180, C3[0]]], [92, [40, 'Party'], [180, C3[1]]], [110, [40, 'Port of Loading'], [180, 'SOHAR']]]))
+t('PDF form, heading left in the middle of its box', () => unread([[0, [180, S3[0]]], [12, [40, 'Shipper:'], [180, S3[1]]], [24, [180, S3[2]]], [40, [180, C3[0]]], [52, [40, 'Consignee:'], [180, C3[1]]], [64, [180, C3[2]]], [80, [180, C3[0]]], [92, [40, 'Notify Party:'], [180, C3[1]]], [104, [180, C3[2]]], [120, [40, 'Port of Loading:'], [180, 'SOHAR']]]))
+t('PDF, heading above and another box beside it, is read as before', () => { const r = readSi(sheet([[0, [40, 'Shipper'], [320, 'KINETIC LINE']], [12, [40, S3[0]]], [24, [40, S3[1]]], [50, [40, 'Consignee'], [320, 'Booking No']], [62, [40, C3[0]], [320, 'KL1']], [74, [40, C3[1]]], [100, [40, 'Notify Party']], [112, [40, C3[0]]], [140, [40, 'Port of Loading']], [152, [40, 'SOHAR']]])); assert.deepEqual([r.shipper, r.consignee, r.notify], [S3.slice(0, 2).join('\n'), C3.slice(0, 2).join('\n'), C3[0]]) })
+
 // ---- what is a difference
 t('capitals, spaces, commas and legal short forms are none', () => { for (const [a, b] of [['Sample  Exports Private Limited', 'SAMPLE EXPORTS PVT. LTD.'], ['A & B CO.', 'A AND B COMPANY'], ['X L.L.C.', 'X LLC'], ['1,260', '1260'], ['MUMBAI 400 001', 'MUMBAI,400001']]) assert.equal(sameKey(a), sameKey(b), a) })
 t('a changed digit always is', () => { for (const [a, b] of [['PLOT 12', 'PLOT 13'], ['12/3', '123'], ['1.5', '15'], ['PIN 400001', 'PIN 400010'], ['SAMPLE A', 'SAMPLE B']]) assert.notEqual(sameKey(a), sameKey(b), a) })

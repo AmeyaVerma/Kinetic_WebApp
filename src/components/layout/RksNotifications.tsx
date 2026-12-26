@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useAccess } from '../../lib/access'
 import { useApprovalsForMe } from '../../lib/useApprovalCount'
+import { hasServerDecision, needsApproveReason, runServerDecision } from '../../lib/approvalServer'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { Bell, CheckCheck, Settings2, X, MessageSquare, HelpCircle, Pin, CheckCircle2, XCircle, Clock, AlertCircle, UserPlus, UserX, Trash2, Unlock, CreditCard, Ship, Hourglass, Timer, CalendarClock, Moon, Wallet, FileWarning, RefreshCw, FileClock, AlertTriangle, Circle, Mail, type LucideIcon } from 'lucide-react'
 import { useCompanyKind } from '../../lib/company'
@@ -169,16 +170,31 @@ export function RksNotifications() {
   const approvalsCount = pendingApprovals.length + approvalNotes.filter((n) => !n.read_at).length
   const [blSay, setBlSay] = useState('')
   const blScreen = useBlApprovalsOn() // a BL is decided where it can be read: here it only opens
+  const [asking, setAsking] = useState<'Approved' | 'Rejected'>('Rejected')
+  const [deciding, setDeciding] = useState<string | null>(null)
+  /** The same way as the Approvals page: what the database does with the decision comes first. When it refuses, the row stays and the reason stands above it. */
+  const decide = async (id: string, d: 'Approved' | 'Rejected', why?: string) => {
+    const a = pendingApprovals.find((x) => x.id === id)
+    if (!a || !user || deciding) return
+    setDeciding(id); setBlSay('')
+    try {
+      const no = hasServerDecision(a, d) ? await runServerDecision(a, d, why) : null
+      if (no) { setBlSay(`Not recorded: ${no.error}`); return }
+      decideApproval(id, d, { name: user.name, isAdmin, ownOk: true }, why)
+      setRejecting(null); setRejectWhy('')
+    } finally { setDeciding(null) }
+  }
   const approveNow = async (id: string) => {
     if (!user) return
     const a = pendingApprovals.find((x) => x.id === id)
     if (a?.entityType === 'bl_draft_to_real' && kl && featureOn('bl_auto_sign') && !(await approveBl(id, a.entityId, user.name, setBlSay))) return // a Kinetic BL: our signature goes on with the approval
-    decideApproval(id, 'Approved', { name: user.name, isAdmin })
+    if (a && needsApproveReason(a)) { setRejecting(id); setAsking('Approved'); setRejectWhy(''); return }
+    await decide(id, 'Approved')
   }
   // final decisions: approve or reject from the bell row; a reason is asked only to reject
   const [rejecting, setRejecting] = useState<string | null>(null)
   const [rejectWhy, setRejectWhy] = useState('')
-  const rejectNow = (id: string) => { if (user && rejectWhy.trim()) { decideApproval(id, 'Rejected', { name: user.name, isAdmin }, rejectWhy.trim()); setRejecting(null); setRejectWhy('') } }
+  const rejectNow = (id: string) => { if (rejectWhy.trim()) void decide(id, asking, rejectWhy.trim()) }
   // final decisions: the Approvals page is gone on RKS; Open goes to the booking (past decisions are on its History tab)
   const approvalLink = (a: { id: string; entityType: string; entityId: string; bookingId: string | null }) => {
     if (a.entityType === 'bl_draft_to_real' && blScreen) return blApprovalAt(a.id)
@@ -304,13 +320,13 @@ export function RksNotifications() {
                       {a.entityType === 'booking_close' && <CloseDone ff={a.entityId} />}
                       {rejecting === a.id && (
                         <span className="mt-1.5 flex gap-1.5">
-                          <input autoFocus value={rejectWhy} onChange={(e) => setRejectWhy(e.target.value)} placeholder="Reason for rejecting" aria-label="Reason for rejecting" className="min-w-0 flex-1 rounded-input border border-border bg-surface px-2 py-1 text-fs-table text-text" />
-                          <button disabled={!rejectWhy.trim()} className="rounded-btn bg-[color:var(--er,#c0392b)] px-2.5 py-1 text-fs-table font-semibold text-white disabled:opacity-40" onClick={() => rejectNow(a.id)}>Reject</button>
+                          <input autoFocus value={rejectWhy} onChange={(e) => setRejectWhy(e.target.value)} placeholder={asking === 'Approved' ? 'Reason for approving' : 'Reason for rejecting'} aria-label={asking === 'Approved' ? 'Reason for approving' : 'Reason for rejecting'} className="min-w-0 flex-1 rounded-input border border-border bg-surface px-2 py-1 text-fs-table text-text" />
+                          <button disabled={!rejectWhy.trim() || deciding === a.id} className={`rounded-btn px-2.5 py-1 text-fs-table font-semibold disabled:opacity-40 ${asking === 'Approved' ? 'bg-accent text-accent-ink' : 'bg-[color:var(--er,#c0392b)] text-white'}`} onClick={() => rejectNow(a.id)}>{asking === 'Approved' ? 'Approve' : 'Reject'}</button>
                         </span>
                       )}
                     </span>
-                    {!(blScreen && a.entityType === 'bl_draft_to_real') && <><button className="rounded-btn bg-accent px-3 py-1 text-fs-table font-semibold text-accent-ink hover:bg-accent-hover" onClick={() => void approveNow(a.id)}>Approve</button>
-                    <button className="rounded-btn border border-border px-3 py-1 text-fs-table font-semibold text-text hover:bg-accent-tint" onClick={() => { setRejecting(rejecting === a.id ? null : a.id); setRejectWhy('') }}>Reject</button></>}
+                    {!(blScreen && a.entityType === 'bl_draft_to_real') && <><button disabled={deciding === a.id} className="rounded-btn bg-accent px-3 py-1 text-fs-table font-semibold text-accent-ink hover:bg-accent-hover disabled:opacity-40" onClick={() => void approveNow(a.id)}>Approve</button>
+                    <button className="rounded-btn border border-border px-3 py-1 text-fs-table font-semibold text-text hover:bg-accent-tint" onClick={() => { setRejecting(rejecting === a.id && asking === 'Rejected' ? null : a.id); setAsking('Rejected'); setRejectWhy('') }}>Reject</button></>}
                     <button className="rounded-btn px-2 py-1 text-fs-table font-semibold text-accent hover:bg-accent-tint" onClick={() => { setOpen(false); navigate(approvalLink(a)) }}>Open</button>
                   </li>
                 ))}

@@ -21,6 +21,7 @@ import { groupOfType } from '../../lib/klFreeDays'
 import { useKlFreeDays } from './KlFreeDaysPanel'
 import { boxCountOf, boxPickerFilter, croIssueProblem, croState, currentCro, nextCroVersion, isoContainerProblem, sizeGroupOf, todayIstDay, type CroState } from './klBookingRules'
 import { useBackState } from '../../lib/backState'
+import { readAll } from '../../lib/readAll'
 
 /**
  * K05 CRO and box allocation on a Kinetic NVOCC booking (inside Container info since 17 Dec). Allocation, CRO versions and pick-up all go through the 1004 functions,
@@ -262,6 +263,7 @@ function AllocateForm({ booking, depotId, room, onDone }: { booking: Booking; de
   const want = sizeGroupOf(null, booking.containerType) || bookingSizeGroup(booking.sizeOfContainer ?? null, booking.containerType)
   const [boxes, setBoxes] = useState<KlBox[] | null>(null)
   const [mnr, setMnr] = useState<Set<string>>(new Set())
+  const [taken, setTaken] = useState<Set<string>>(new Set())
   const [q, setQ] = useBackState('kl-cro.q', '')
   const [picked, setPicked] = useState<Set<string>>(new Set())
   const [busy, setBusy] = useState(false)
@@ -269,7 +271,10 @@ function AllocateForm({ booking, depotId, room, onDone }: { booking: Booking; de
     void Promise.all([
       loadFleet(),
       supabase.from('mnr_estimates').select('container_id').is('closed_at', null),
-    ]).then(([f, m]) => {
+      readAll<{ container_id: string | null }>((from, to) => supabase.from('booking_containers').select('container_id').is('released_at', null).order('id').range(from, to)),
+    ]).then(([f, m, a]) => {
+      const on = new Set(a.data.map((x) => x.container_id))
+      setTaken(new Set(f.boxes.filter((b) => on.has(b.id)).map((b) => b.containerNo)))
       const ids = new Set(((m.data ?? []) as { container_id: string | null }[]).map((x) => x.container_id).filter(Boolean) as string[])
       setMnr(new Set(f.boxes.filter((b) => ids.has(b.id)).map((b) => b.containerNo)))
       setBoxes(f.boxes)
@@ -277,10 +282,10 @@ function AllocateForm({ booking, depotId, room, onDone }: { booking: Booking; de
   }, [])
   const list = useMemo(() => {
     const s = q.trim().toUpperCase().replace(/\s+/g, '')
-    return boxPickerFilter(boxes ?? [], { depotId, sizeGroup: want, inMnr: mnr })
+    return boxPickerFilter(boxes ?? [], { depotId, sizeGroup: want, inMnr: mnr, allocated: taken })
       .filter((b) => !s || b.containerNo.includes(s))
       .sort((a, b) => a.containerNo.localeCompare(b.containerNo))
-  }, [boxes, q, want, depotId, mnr])
+  }, [boxes, q, want, depotId, mnr, taken])
   const go = async () => {
     setBusy(true)
     const errs: string[] = []

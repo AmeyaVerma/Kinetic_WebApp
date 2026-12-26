@@ -163,6 +163,8 @@ export function InvoiceEditor({
   // a USD invoice carries no GST at all (INR keeps GST), the Send button, and the Zoho payment suggestions (Kinetic's own Zoho).
   // Never true on RKS or Fedrex, so their invoices are unchanged.
   const klNvocc = coKind === 'kinetic' && !isRksEd
+  // the database works out the lines of a Kinetic NVOCC invoice as for RKS: a currency on every line, its rate in rupees. The screen does the same, or the two disagree (health check, 26 Dec: dollars saved as rupees)
+  const lineFx = isRks || klNvocc
   const ffRules = useFfKind() === 'rks' // RKS, and Kinetic (KR8): the party GSTIN check before an invoice (SQL 1281)
   // KR3: the RKS invoicing rules (notes and discounts need no approval) also cover a Kinetic freight invoice; a Kinetic NVOCC
   // invoice keeps its own approvals. Same test as the server's ff_rks_invoice(); on RKS it is always true.
@@ -369,7 +371,8 @@ export function InvoiceEditor({
             key: newKey(), itemId: (l.item_id as string) ?? null, name: String(l.particulars), sac: (l.sac_code as string) ?? null,
             narration: (l.narration as string) ?? '', qty: Number(l.qty), uom: String(l.uom ?? 'NOS'), currency: String(l.currency),
             // a locked line from before C8 has no inr_amount and its ex_rate is the old line-to-invoice rate: read it as INR 1, or the invoice's rate for a line in a foreign invoice currency
-            exRate: isRks && l.inr_amount == null && inv ? (String(l.currency) === 'INR' ? 1 : String(l.currency) === (inv as InvoiceRow).currency ? Number((inv as InvoiceRow).fx_rate) || 1 : Number(l.ex_rate)) : Number(l.ex_rate),
+            // a draft in dollars saved with the rate 1 asks for its rate again
+            exRate: lineFx && !(inv as InvoiceRow | null)?.locked_at && String(l.currency) === 'USD' && Number(l.ex_rate) <= 1 ? 0 : lineFx && l.inr_amount == null && inv ? (String(l.currency) === 'INR' ? 1 : String(l.currency) === (inv as InvoiceRow).currency ? Number((inv as InvoiceRow).fx_rate) || 1 : Number(l.ex_rate)) : Number(l.ex_rate),
             rate: Number(l.rate), discount: Number(l.discount), discountPct: l.discount_pct != null ? Number(l.discount_pct) : (isRks ? (Number(l.amount) > 0 ? Math.round((Number(l.discount) / Number(l.amount)) * 10000) / 100 : 0) : undefined), gstRate: Number(l.gst_rate), source: ((l.rate_source as EditorLine['source']) ?? 'typed'), validTo: (l.rate_valid_to as string) ?? null,
           })),
         )
@@ -397,8 +400,8 @@ export function InvoiceEditor({
   // RKS (C8): each line has its own currency and rate; a USD invoice takes the USD figure of an INR line at the rate of its first USD line
   const rksRate = invoiceRate(lines, currency)
   // 7 Dec (Phase 17): on screen a USD invoice shows USD only. The rate is still typed and kept (books, Zoho, and the INR block on the printed PDF).
-  const usdOnly = isRks && currency === 'USD'
-  const rks = isRks ? { rate: rksRate } : undefined
+  const usdOnly = lineFx && currency === 'USD'
+  const rks = lineFx ? { rate: rksRate } : undefined
   const totals = useMemo(() => calcTotals(lines, currency, taxType, rks), [lines, currency, taxType, rksRate]) // eslint-disable-line react-hooks/exhaustive-deps
   const sources = [...new Set(lines.map((l) => l.source))]
   const rateSource = sources.length === 0 ? '—' : sources.map((s, i) => (s === 'booking' ? 'Booking rates' : s === 'rate_card' ? 'Rate cards' : s === 'local' ? 'Local charges' : i === 0 ? 'Invoice-time rates' : 'invoice-time rates')).join(' + ')
@@ -416,8 +419,8 @@ export function InvoiceEditor({
   const patch = (k: string, p: Partial<EditorLine>) => setLines((ls) => ls.map((l) => (l.key === k ? { ...l, ...p } : l)))
   const num = (v: string) => (v === '' ? 0 : Number(v))
   // RKS: every foreign line needs its own rate, and a USD invoice needs a USD line (the server refuses it too)
-  const exPrompt = isRks ? lines.some((l) => l.currency !== 'INR' && !(l.exRate > 0)) || (currency !== 'INR' && !(rksRate > 0)) : lines.some((l) => l.currency !== currency && !(l.exRate > 0))
-  const inr = useMemo(() => inrStatement(lines, currency, taxType, isRks ? rksRate : currency === 'INR' ? 1 : (lines.find((l) => l.currency !== currency)?.exRate ?? 1), isRks), [lines, currency, taxType, rksRate, isRks])
+  const exPrompt = lineFx ? lines.some((l) => l.currency !== 'INR' && !(l.exRate > 0)) || (currency !== 'INR' && !(rksRate > 0)) : lines.some((l) => l.currency !== currency && !(l.exRate > 0))
+  const inr = useMemo(() => inrStatement(lines, currency, taxType, lineFx ? rksRate : currency === 'INR' ? 1 : (lines.find((l) => l.currency !== currency)?.exRate ?? 1), lineFx), [lines, currency, taxType, rksRate, lineFx])
   const perCurrency = useMemo(() => subtotalsByCurrency(lines), [lines])
   // a new line in a foreign currency takes the rate already typed for that currency on this invoice
   const rksEx = (cur: string, ls: EditorLine[]) => (cur === 'INR' ? 1 : ls.find((x) => x.currency === cur && x.exRate > 0)?.exRate ?? 0)
@@ -451,9 +454,9 @@ export function InvoiceEditor({
   const payload = () => ({
     ...(typed ? { bill_type: billType } : {}),
     id: row?.id ?? invoiceId ?? undefined, doc_type: docType, booking_id: booking?.id ?? row?.booking_id ?? null, ff_shipment_id: pickBooking ? ff?.id ?? null : ff?.id ?? row?.ff_shipment_id ?? null,
-    party_id: party?.id, invoice_date: date, ...(isRks && creditDays != null ? { due_date: addDays(date, creditDays) } : {}), currency, exchange_rate: isRks ? rksRate : (lines.find((l) => l.currency !== currency)?.exRate ?? 1),
+    party_id: party?.id, invoice_date: date, ...(isRks && creditDays != null ? { due_date: addDays(date, creditDays) } : {}), currency, exchange_rate: lineFx ? rksRate : (lines.find((l) => l.currency !== currency)?.exRate ?? 1),
     against_invoice_id: against?.id ?? row?.against_invoice_id ?? null, notes, rate_source_note: rateSource, expected_saved_at: row?.saved_at ?? undefined,
-    lines: lines.map((l) => ({ item_id: l.itemId, particulars: l.name, sac_code: l.sac, narration: l.narration, qty: l.qty, uom: l.uom, rate: l.rate, currency: l.currency, ex_rate: isRks && l.currency === 'INR' ? 1 : l.exRate, discount: l.discount, ...(isRks ? { discount_pct: l.discountPct ?? 0 } : {}), gst_rate: l.gstRate, rate_source: l.source, rate_valid_to: l.validTo })),
+    lines: lines.map((l) => ({ item_id: l.itemId, particulars: l.name, sac_code: l.sac, narration: l.narration, qty: l.qty, uom: l.uom, rate: l.rate, currency: l.currency, ex_rate: lineFx && l.currency === 'INR' ? 1 : l.exRate, discount: l.discount, ...(isRks ? { discount_pct: l.discountPct ?? 0 } : {}), gst_rate: l.gstRate, rate_source: l.source, rate_valid_to: l.validTo })),
   })
 
   // PDF: what the PDF shows is the SAVED invoice, so unsaved edits ask to save first
@@ -677,7 +680,7 @@ export function InvoiceEditor({
           {locked || !!against ? <div className={fieldBox}>{currency}</div> : (
             <select aria-label={isRks ? 'Invoice currency' : 'Currency'} value={currency} onChange={(e) => {
               const nc = e.target.value
-              if (isRks) { setCurrency(nc); return } // the lines keep their own currency and rate
+              if (lineFx) { setCurrency(nc); return } // the lines keep their own currency and rate
               setCurrency(nc); setLines((ls) => ls.map((l) => (l.currency === nc ? { ...l, exRate: 1 } : l.exRate === 1 ? { ...l, exRate: 0 } : l)))
             }} className={`${fieldBox} w-full bg-surface`}>{currencies.map((c) => <option key={c}>{c}</option>)}</select>
           )}
@@ -703,7 +706,7 @@ export function InvoiceEditor({
       <ul className="space-y-3 md:hidden" data-testid="invoice-line-cards">
         {lines.map((l, i) => {
           const c = calcLine(l, currency, taxType, rks)
-          const same = isRks ? l.currency === 'INR' : l.currency === currency
+          const same = lineFx ? l.currency === 'INR' : l.currency === currency
           const fig = (label: string, v: number) => (
             <div className="flex justify-between gap-3 py-0.5"><span className="text-[12px] text-muted">{label}</span><span className="whitespace-nowrap font-mono tabular-nums text-[13px] text-ink">{money(v)}</span></div>
           )
@@ -722,11 +725,11 @@ export function InvoiceEditor({
               <div className="mt-2 grid grid-cols-2 gap-2">
                 {field('Qty', <input data-qty={l.key} disabled={locked} type="number" min={0} step="any" inputMode="decimal" value={l.qty || ''} onChange={(e) => patch(l.key, { qty: num(e.target.value) })} className={input} />)}
                 {field('UOM', locked ? <p className="py-1 text-[13px] text-body">{l.uom}</p> : <UomSelect value={l.uom} onChange={(uom) => patch(l.key, { uom })} className="w-full text-[13px]" />)}
-                {field('Currency', isRks && !locked
+                {field('Currency', lineFx && !locked
                   ? <select value={l.currency} onChange={(e) => { const nc = e.target.value; patch(l.key, { currency: nc, exRate: rksEx(nc, lines.filter((x) => x.key !== l.key)) }) }} className="w-full rounded-input border border-line bg-surface px-1.5 py-1 text-[13px] text-heading">{currencies.map((cu) => <option key={cu}>{cu}</option>)}</select>
                   : <p className="py-1 text-[13px] text-body">{l.currency}</p>)}
                 {field('Rate', <input disabled={locked} type="number" min={0} step="any" inputMode="decimal" value={l.rate || ''} onChange={(e) => patch(l.key, { rate: num(e.target.value), source: l.source === 'typed' ? 'typed' : l.source })} className={input} />)}
-                {field(isRks ? (usdOnly ? 'Ex. rate (books)' : 'Ex. rate (INR)') : 'Ex. rate', same || locked
+                {field(lineFx ? (usdOnly ? 'Ex. rate (books)' : 'Ex. rate (INR)') : 'Ex. rate', same || locked
                   ? <p className="py-1 text-right font-mono tabular-nums text-[13px] text-body">{money(same ? 1 : l.exRate)}</p>
                   : <input type="number" min={0} step="any" inputMode="decimal" value={l.exRate || ''} placeholder="INR per unit" onChange={(e) => patch(l.key, { exRate: num(e.target.value) })} className={input} />)}
                 {field(isRks ? 'Discount %' : 'Discount', isRks
@@ -736,7 +739,7 @@ export function InvoiceEditor({
                 {isSplit && field('CGST % / SGST %', <div className="flex items-center gap-1">{gstCell(l, 2, 'CGST')}<span className="text-muted">/</span>{gstCell(l, 2, 'SGST')}</div>)}
               </div>
               <div className="mt-2 rounded-input bg-hov px-2 py-1.5">
-                {fig(`Amount${isRks ? ` (${currency})` : ''}`, c.amount)}
+                {fig(`Amount${lineFx ? ` (${currency})` : ''}`, c.amount)}
                 {fig('Taxable', c.taxable)}
                 {isIgst && fig('IGST', c.igst)}
                 {isSplit && <>{fig('CGST', c.cgst)}{fig('SGST', c.sgst)}</>}
@@ -753,9 +756,9 @@ export function InvoiceEditor({
           <thead>
             <tr className="border-b border-line text-[10px] font-semibold uppercase tracking-wide text-muted">
               <th className="px-2 py-2">Item</th><th className="px-2 py-2">Narration</th>
-              <th className="px-2 py-2 text-right">Qty</th><th className={`px-2 py-2 ${locked ? calc : ''}`}>UOM</th>{isRks ? <th className="px-2 py-2">Cur</th> : <th className={`px-2 py-2 ${calc}`}>Cur</th>}
-              <th className="px-2 py-2 text-right" title={usdOnly ? 'Kept for the books and the printed invoice; not shown on screen as INR' : undefined}>{isRks ? (usdOnly ? 'Ex. rate (books)' : 'Ex. rate (INR)') : 'Ex. rate'}</th><th className="px-2 py-2 text-right">Rate</th>
-              <th className={`px-2 py-2 text-right ${calc}`}>Amount{isRks ? ` (${currency})` : ''}</th><th className="px-2 py-2 text-right">{isRks ? 'Discount %' : 'Discount'}</th><th className={`px-2 py-2 text-right ${calc}`}>Taxable</th>
+              <th className="px-2 py-2 text-right">Qty</th><th className={`px-2 py-2 ${locked ? calc : ''}`}>UOM</th>{lineFx ? <th className="px-2 py-2">Cur</th> : <th className={`px-2 py-2 ${calc}`}>Cur</th>}
+              <th className="px-2 py-2 text-right" title={usdOnly ? 'Kept for the books and the printed invoice; not shown on screen as INR' : undefined}>{lineFx ? (usdOnly ? 'Ex. rate (books)' : 'Ex. rate (INR)') : 'Ex. rate'}</th><th className="px-2 py-2 text-right">Rate</th>
+              <th className={`px-2 py-2 text-right ${calc}`}>Amount{lineFx ? ` (${currency})` : ''}</th><th className="px-2 py-2 text-right">{isRks ? 'Discount %' : 'Discount'}</th><th className={`px-2 py-2 text-right ${calc}`}>Taxable</th>
               {isIgst && <><th className="px-2 py-2 text-right">IGST %</th><th className={`px-2 py-2 text-right ${calc}`}>IGST amt</th></>}
               {isSplit && <><th className="px-2 py-2 text-right" title="CGST and SGST are always the same rate: changing one changes the other">CGST %</th><th className={`px-2 py-2 text-right ${calc}`}>CGST amt</th><th className="px-2 py-2 text-right" title="CGST and SGST are always the same rate: changing one changes the other">SGST %</th><th className={`px-2 py-2 text-right ${calc}`}>SGST amt</th></>}
               <th className={`px-2 py-2 text-right ${calc}`}>Total</th><th className="w-6" />
@@ -764,7 +767,7 @@ export function InvoiceEditor({
           <tbody>
             {lines.map((l) => {
               const c = calcLine(l, currency, taxType, rks)
-              const same = isRks ? l.currency === 'INR' : l.currency === currency
+              const same = lineFx ? l.currency === 'INR' : l.currency === currency
               return (
                 <tr key={l.key} className={`border-b border-line align-middle ${newLine(l.key)}`}>
                   <td className="px-2 py-2">
@@ -775,7 +778,7 @@ export function InvoiceEditor({
                   <td className="px-2 py-2"><input aria-label={`Narration of ${l.name}`} disabled={locked} value={l.narration} onChange={(e) => patch(l.key, { narration: e.target.value })} className="w-36 rounded-full border border-line bg-surface px-3 py-1 text-xs focus:border-primary focus:outline-none disabled:bg-transparent" /></td>
                   <td className="px-2 py-2"><input data-qty={l.key} aria-label={`Quantity of ${l.name}`} disabled={locked} type="number" min={0} step="any" value={l.qty || ''} onChange={(e) => patch(l.key, { qty: num(e.target.value) })} className={input} style={fitWidth(l.qty, 4)} /></td>
                   <td className={`px-2 py-2 text-[12px] text-body ${locked ? calc : ''}`}>{locked ? l.uom : <UomSelect value={l.uom} onChange={(uom) => patch(l.key, { uom })} className="w-[74px] text-[12px]" />}</td>
-                  {isRks
+                  {lineFx
                     ? <td className="px-2 py-2">{locked ? <span className="text-[12px] text-body">{l.currency}</span> : <select aria-label={`Currency of ${l.name}`} value={l.currency} onChange={(e) => { const nc = e.target.value; patch(l.key, { currency: nc, exRate: rksEx(nc, lines.filter((x) => x.key !== l.key)) }) }} className="rounded-input border border-line bg-surface px-1.5 py-1 text-[12px] text-heading">{currencies.map((c) => <option key={c}>{c}</option>)}</select>}</td>
                     : <td className={`px-2 py-2 text-[12px] text-body ${calc}`}>{l.currency}</td>}
                   <td className={`px-2 py-2 text-right ${same || locked ? calc : ''}`}>{same || locked ? <span className="whitespace-nowrap font-mono tabular-nums text-[13px] text-body">{money(same ? 1 : l.exRate)}</span> : <input aria-label={`Exchange rate of ${l.name}`} type="number" min={0} step="any" value={l.exRate || ''} placeholder="INR per unit" onChange={(e) => patch(l.key, { exRate: num(e.target.value) })} className={input} style={fitWidth(l.exRate, 7)} />}</td>
@@ -807,9 +810,9 @@ export function InvoiceEditor({
             setLines((ls) => {
               let nl: EditorLine = hit ? { ...base, rate: hit.rate, currency: hit.currency, source: 'rate_card', validTo: hit.validTo } : base
               // the first line of a foreign-currency invoice starts in the invoice currency (the item's own default may be INR); its rate is typed
-              if (isRks && ls.length === 0 && !hit && currency !== 'INR' && nl.currency !== currency) nl = { ...nl, currency, rate: 0 }
+              if (lineFx && ls.length === 0 && !hit && currency !== 'INR' && nl.currency !== currency) nl = { ...nl, currency, rate: 0 }
               toQty.current = nl.key
-              return [...ls, isRks ? { ...nl, exRate: rksEx(nl.currency, ls) } : nl]
+              return [...ls, lineFx ? { ...nl, exRate: rksEx(nl.currency, ls) } : nl]
             })
           }}
         />
@@ -829,10 +832,10 @@ export function InvoiceEditor({
               {perCurrency.map((p) => <div key={p.currency} className="flex justify-between gap-4 py-0.5"><span className="text-body">{p.currency}</span><span className="whitespace-nowrap font-mono font-semibold">{p.currency === 'INR' ? '₹' : `${p.currency} `}{money(p.amount)}</span></div>)}
             </div>
           )}
-          {isRks && currency !== 'INR' && !usdOnly && (
+          {lineFx && currency !== 'INR' && !usdOnly && (
             <div className="mt-3 space-y-1 border-t border-line pt-2">
               <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">GST stated in INR{rksRate > 0 && currency !== 'INR' ? ` (1 ${currency} = ${money(rksRate)} INR)` : ''}</p>
-              {(isRks ? rksRate > 0 : true) ? (
+              {rksRate > 0 ? (
                 <>
                   <div className="flex justify-between gap-4 py-0.5"><span className="text-body">Taxable value</span><span className="whitespace-nowrap font-mono font-semibold">₹{money(inr.taxable)}</span></div>
                   {isIgst && <div className="flex justify-between gap-4 py-0.5"><span className="text-body">IGST</span><span className="whitespace-nowrap font-mono font-semibold">₹{money(inr.igst)}</span></div>}

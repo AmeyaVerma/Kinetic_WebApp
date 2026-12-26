@@ -8,6 +8,7 @@ import { readGateList, type GateLine, type GateState } from '../../lib/container
 import {
   asGateBoxes, asGateCol, boxSteps, klBookings, klDateProblem, klLeftText, klTone, shownSteps, type BoxStep, type KlBooking, type KlBoxRow, type WorkBox,
 } from '../../lib/klBoxes'
+import { stopAtBadDate } from '../../lib/badDate'
 import { readKlBoxes } from '../../lib/klBoxesRead'
 import type { MnrBox, Tone } from '../../lib/rksMnr'
 import { useIsAdminView } from '../ui/AdminOnlyTag'
@@ -209,6 +210,7 @@ function CustomsHold({ b, r, canEdit, admin, onClose, onSaved }: { b: KlBooking;
   const today = todayIst(), id = r.customs?.id ?? null
   const run = async (f: () => PromiseLike<{ error: { message: string } | null }>) => { setBusy(true); setErr(''); const { error } = await f(); setBusy(false); if (error) { setErr(error.message); return } onSaved(); onClose() }
   const save = async () => {
+    if (stopAtBadDate(box.current)) return
     if (!from) { setErr('Give the day Customs held the container.'); return }
     let cert: { path: string; name: string } | null = null
     if (file) {

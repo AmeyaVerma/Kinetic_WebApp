@@ -115,14 +115,14 @@ const NOT_FREE = new Set(['damaged', 'empty_returned', 'off_hire', 'total_loss',
 
 /**
  * The allocate-box picker: only Kinetic's own fleet boxes that are free (available, on no live booking), at the
- * booking's pickup depot, of the booking's box type, and not in M&R. `inMnr` lists boxes with an open repair job.
+ * booking's pickup depot, of the booking's box type, and not in M&R. `inMnr` lists boxes with an open repair job, `allocated` those already on a live booking (the fleet row learns its booking only at the pick-up).
  */
-export function boxPickerFilter<T extends FleetBoxLike>(boxes: T[], want: { depotId: string | null; sizeGroup: string; inMnr?: Set<string> }): T[] {
+export function boxPickerFilter<T extends FleetBoxLike>(boxes: T[], want: { depotId: string | null; sizeGroup: string; inMnr?: Set<string>; allocated?: Set<string> }): T[] {
   return boxes.filter((b) =>
     b.fleetStatus === 'available' && !NOT_FREE.has(b.fleetStatus ?? '') && !b.bookingId
     && (!want.depotId || b.depotId === want.depotId)
     && (!want.sizeGroup || sizeGroupOf(b.size, b.type) === want.sizeGroup)
-    && !(want.inMnr?.has(b.containerNo)))
+    && !(want.inMnr?.has(b.containerNo)) && !(want.allocated?.has(b.containerNo)))
 }
 
 // ── Container rows on save ──────────────────────────────────────────────────────────────────────────────────────────

@@ -2,6 +2,7 @@ import '../rks-booking/top.css'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Check, ChevronLeft } from 'lucide-react'
 import type { Booking } from '../../lib/types'
+import { boxLinesOf } from '../nvocc/nvoccRules'
 import { bookingTypeLabel } from '../../lib/bookingType'
 import { STAGE_SHORT, STAGE_TAB, klAlertLine, klMainAction, klWhatIsLeft, shipAt, stageWords, type KlBill, type KlGlance, type KlMay, type KlTab } from '../../lib/klGlance'
 import { markClosedHere, useScenes } from '../../lib/scenes'
@@ -47,7 +48,7 @@ export function KlBookingTop({ booking: b, glance: g, status, statusWaiting, onH
   const editOn: KlTab | null = tab === 'container' && tabs.has('container') ? 'container' : tabs.has('shipment') ? 'shipment' : tabs.has('container') ? 'container' : null
   const line = [b.bookingPartyName, `${b.pol || 'POL not set'} → ${b.finalPlaceOfDischarge || b.pod || 'POD not set'}`, [b.vesselName, b.voyageNo].filter((x) => x?.trim()).join(' '), b.hblNo ? `HBL ${b.hblNo}` : '']
     .filter(Boolean).join(' · ')
-  const boxes = [b.containerQty || b.numberOfContainers, b.containerType || b.sizeOfContainer].filter(Boolean).join(' × ')
+  const boxes = boxLinesOf({ containerDetails: b.containerDetails, containerQty: Number(b.containerQty || b.numberOfContainers) || null, containerType: b.containerType || b.sizeOfContainer }).map((l) => `${l.count} × ${l.type}`).join(' + ')
   return (
     <header className="bk-card bkt" data-testid="booking-top">
       <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
@@ -67,7 +68,7 @@ export function KlBookingTop({ booking: b, glance: g, status, statusWaiting, onH
             <>
               <MoreMenu items={more.filter((m) => m.show !== false)} plain />
               {edit.canEdit && edit.editable && editOn && <button type="button" className="bk-btn" onClick={() => { edit.begin(); go(editOn) }} data-testid="booking-edit">Edit</button>}
-              {action && <button type="button" className="bk-btn bk-btn-primary max-sm:flex-1 max-sm:justify-center" onClick={() => { if (action.label === 'Close booking' && b.dbId) useCloseAsked.getState().ask(b.dbId); go(action.tab, action.make) }} data-testid="booking-main-action">{action.label}</button>}
+              {action && <button type="button" className="bk-btn bk-btn-primary max-sm:flex-1 max-sm:justify-center" onClick={() => { if (action.label === 'Close booking' && b.dbId) useCloseAsked.getState().ask(b.dbId); if (/^Issue CRO/.test(action.label) && edit.canEdit && edit.editable) edit.begin(); go(action.tab, action.make) }} data-testid="booking-main-action">{action.label}</button>}
             </>
           )}
         </div>

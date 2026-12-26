@@ -13,7 +13,7 @@ import { CustomerUploads } from '../../../components/portal/CustomerUploads'
 import { fetchDownloadUrl, startDownload } from '../../../lib/portalDownload'
 import { loadPortalData, type PortalBooking, type PortalDocument } from '../../../lib/portal'
 import {
-  NEXT_STEP_LABEL, boxNo, call, inr, loadCustomerBooking, rows,
+  NEXT_STEP_LABEL, boxNo, call, docLabel, inr, invoicesWithFile, loadCustomerBooking, rows,
   type BoxClock, type BoxWithMe, type CustBooking, type CustBookingDetail, type CustInvoice, type PortalMe,
 } from './klPortal'
 import { Field, INPUT, Kpi, Msg, Note, Steps, TD, TH, Title } from './PortalBits'
@@ -383,9 +383,11 @@ function DocumentsTab({ userId, invoices }: { userId: string; invoices: CustInvo
   const [bks, setBks] = useState<PortalBooking[]>([])
   const [asks, setAsks] = useState<DocAsk[]>([])
   const [view, setView] = useState('published')
+  const [withFile, setWithFile] = useState<Set<string> | null>(null)
   const [err, setErr] = useState('')
   useEffect(() => {
     void loadPortalData().then((d) => { setDocs(d.documents); setBks(d.bookings) })
+    void invoicesWithFile().then(setWithFile)
     void loadDocAsks().then(setAsks).catch((e: unknown) => setErr(e instanceof Error ? e.message : 'Could not load what is asked from you.'))
   }, [])
   const refOf = useMemo(() => new Map(bks.map((b) => [b.id, b.bookingRef])), [bks])
@@ -410,13 +412,13 @@ function DocumentsTab({ userId, invoices }: { userId: string; invoices: CustInvo
               {invoices.filter((i) => i.status !== 'Cancelled').map((i) => (
                 <tr key={i.invoice_id} className="border-b border-border">
                   <td className={`${TD} font-mono`}>{i.booking_ref}</td><td className={TD}>{i.kind} {i.number}</td><td className={`${TD} font-mono`}>{fmtDate(i.invoice_date)}</td>
-                  <td className={`${TD} text-right`}><Button size="sm" variant="secondary" onClick={() => open({ invoice_id: i.invoice_id, kind: 'invoice' })}>Open</Button></td>
+                  <td className={`${TD} text-right`}>{!withFile || withFile.has(i.invoice_id) ? <Button size="sm" variant="secondary" onClick={() => open({ invoice_id: i.invoice_id, kind: 'invoice' })}>Open</Button> : <span className="text-fs-caption text-text-muted">Ask us for the copy</span>}</td>
                 </tr>
               ))}
               {docs.map((d) => (
                 <tr key={d.id} className="border-b border-border last:border-0">
-                  <td className={`${TD} font-mono`}>{refOf.get(d.bookingId) ?? ''}</td><td className={TD}>{d.docType}</td><td className={`${TD} font-mono`}>{d.uploadedAt ? fmtDateTime(d.uploadedAt) : ''}</td>
-                  <td className={`${TD} text-right`}>{d.storagePath ? <Button size="sm" variant="secondary" onClick={() => open({ booking_document_id: d.id })}>Open</Button> : null}</td>
+                  <td className={`${TD} font-mono`}>{refOf.get(d.bookingId) ?? ''}</td><td className={TD}>{docLabel(d.docType)}</td><td className={`${TD} font-mono`}>{d.uploadedAt ? fmtDateTime(d.uploadedAt) : ''}</td>
+                  <td className={`${TD} text-right`}>{d.hasFile ? <Button size="sm" variant="secondary" onClick={() => open({ booking_document_id: d.id })}>Open</Button> : null}</td>
                 </tr>
               ))}
               {invoices.length + docs.length === 0 && <tr><td colSpan={4} className="px-5 py-10 text-center text-fs-body text-text-muted">No documents have been shared with you yet.</td></tr>}

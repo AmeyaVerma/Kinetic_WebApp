@@ -13,7 +13,8 @@ import { ProfilePage } from '../../../components/portalShell/PortalProfile'
 import { loadPortalRole, loadPortalTenant } from '../../../components/portalShell/portalApi'
 import { applyPortalTab } from '../../../lib/portalHost'
 import { roleCan, type PortalArea } from '../../../lib/portalRoles'
-import { useFeature } from '../../../lib/features'
+import { useFeature, useFeaturesRead } from '../../../lib/features'
+import { Loading } from '../../../components/ui/Loading'
 
 /**
  * Portal phase 4 and 7: a Kinetic customer or agent gets the pack's frame (rail, top bar, phone bottom bar) in Kinetic
@@ -77,16 +78,17 @@ function KlCustomerFrame({ user, me }: { user: AppUser; me: PortalMe }) {
   const { pathname, key } = useLocation()
   const navigate = useNavigate()
   const { role, tenantId } = usePortalBasics()
-  const moneyRoles = useFeature('portal_money_roles')
+  const moneyRoles = useFeature('portal_money_roles'), known = useFeaturesRead()
   const pages = useMemo(() => pagesFor(CUSTOMER_PAGES, role ?? 'Admin', moneyRoles), [role, moneyRoles])
   const current = pages.find((p) => p.path === pathname) ?? pages[0]
   const refs = useRefs('kl_customer_my_bookings')
   useEffect(() => { applyPortalTab('kinetic', 'customer', current.page) }, [current.page])
   if (pathname.startsWith('/agent')) return <Navigate to="/" replace />
+  if (!known || role === null) return <Loading /> // which pages this login has depends on both, so nobody sees "To pay 0" flash by
   const menu: PortalMenuItem[] = pages.map((p) => ({ to: p.path, label: p.label, icon: p.icon, primary: p.primary }))
   return (
     <PortalShell company="kinetic" portal="customer" partyName={me.partyName ?? ''} userName={user.name || user.email} menu={menu} onSignOut={() => void signOut()}>
-      <PortalTermsGate />
+      <PortalTermsGate company="kinetic" />
       {current.tab === 'requests' ? <RequestsPage company="kinetic" tenantId={tenantId} refs={refs} canWrite={roleCan(role, 'requests')} />
         : current.tab === 'notifications' ? <NotificationsPage company="kinetic" note="Updates about your own bookings." />
         : current.tab === 'profile' ? <ProfilePage company="kinetic" tenantId={tenantId} savedParties />
@@ -100,17 +102,18 @@ function KlAgentFrame({ user, me }: { user: AppUser; me: PortalMe }) {
   const { pathname } = useLocation()
   const navigate = useNavigate()
   const { role, tenantId } = usePortalBasics()
-  const moneyRoles = useFeature('portal_money_roles')
+  const moneyRoles = useFeature('portal_money_roles'), known = useFeaturesRead()
   const pages = useMemo(() => pagesFor(AGENT_PAGES, role ?? 'Admin', moneyRoles), [role, moneyRoles])
   const current = pages.find((p) => p.path === pathname) ?? pages[0]
   const refs = useRefs('kl_agent_my_bookings')
   useEffect(() => { applyPortalTab('kinetic', 'agent', current.page) }, [current.page])
   // Agents live under /agent (pack KA01); an old address or /agent/login after signing in lands on Home.
   if (!pages.some((p) => p.path === pathname)) return <Navigate to={current.path} replace />
+  if (!known || role === null) return <Loading /> // which pages this login has depends on both, so nobody sees "To pay 0" flash by
   const menu: PortalMenuItem[] = pages.map((p) => ({ to: p.path, label: p.label, icon: p.icon, primary: p.primary }))
   return (
     <PortalShell company="kinetic" portal="agent" partyName={me.agentName ?? (me.ports.length ? `Ports: ${me.ports.join(', ')}` : '')} userName={user.name || user.email} menu={menu} onSignOut={() => void signOut()}>
-      <PortalTermsGate />
+      <PortalTermsGate company="kinetic" />
       {current.tab === 'messages' ? <RequestsPage company="kinetic" title="Messages" tenantId={tenantId} refs={refs} canWrite={roleCan(role, 'requests')} />
         : current.tab === 'notifications' ? <NotificationsPage company="kinetic" note="Updates about bookings and boxes at your port." />
         : current.tab === 'profile' ? <ProfilePage company="kinetic" tenantId={tenantId} />

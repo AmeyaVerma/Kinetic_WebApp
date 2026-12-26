@@ -1,4 +1,5 @@
 import { klRpc } from '../klRelease'
+import { supabase } from '../../../lib/supabaseClient'
 
 /**
  * Kinetic portals (P01 to P04, SQL 1010). Portal users read and ask only through these functions; nothing here writes a
@@ -97,4 +98,18 @@ export const REQUEST_LABEL: Record<string, string> = {
   booking: 'Booking request', si: 'Shipping instructions', vgm: 'VGM', bl_approve: 'HBL approval', bl_change: 'HBL change', hbl_change: 'HBL change',
   waiver: 'Waiver request', do_request: 'DO request', payment_proof: 'Payment proof', gate_event: 'Gate move', survey: 'Survey',
   soa_dispute: 'Statement dispute', soa_confirm: 'Statement confirmed',
+}
+
+// ── Papers ──
+const TYPE_LABEL: Record<string, string> = {
+  HBL_DRAFT: 'House BL draft', BL_DRAFT: 'House BL draft', INVOICE: 'Invoice', PACKING_LIST: 'Packing list',
+  CRO: 'Container release order', HBL: 'House BL', MBL: 'Master BL', MANIFEST: 'Manifest', AN: 'Arrival notice',
+  ARRIVAL_NOTICE: 'Arrival notice', DO: 'Delivery order', EIR: 'EIR', RO: 'Release order',
+}
+/** The name of a paper as people say it: ARRIVAL_NOTICE is an arrival notice. */
+export const docLabel = (t: string) => TYPE_LABEL[t.toUpperCase()] ?? t.replace(/_/g, ' ')
+/** Which of his invoices have a file to open (SQL 3760); null = not known, then every line keeps its button as before. */
+export async function invoicesWithFile(): Promise<Set<string> | null> {
+  const { data, error } = await supabase.rpc('portal_invoices_with_file')
+  return error || !Array.isArray(data) ? null : new Set(data as string[])
 }

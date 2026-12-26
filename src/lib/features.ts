@@ -38,7 +38,9 @@ const useKnown = create<{ known: Known }>(() => ({ known: null }))
 
 const openCompany = () => { const s = useAuthStore.getState(); return s.companies.find((c) => c.id === s.activeCompanyId) }
 /** The person and the company an answer belongs to; an answer for anyone else is never used. */
-const whoOf = (s: ReturnType<typeof useAuthStore.getState>) => (s.session && s.activeCompanyId ? `${s.session.user.id}|${s.activeCompanyId}` : '')
+/** A customer's or agent's login opens no company here: the database knows which one it belongs to, and answers for that one. */
+const portalOf = (s: ReturnType<typeof useAuthStore.getState>) => !s.activeCompanyId && (s.profile?.role === 'customer' || s.profile?.role === 'agent')
+const whoOf = (s: ReturnType<typeof useAuthStore.getState>) => (s.session && s.activeCompanyId ? `${s.session.user.id}|${s.activeCompanyId}` : s.session && portalOf(s) ? `${s.session.user.id}|portal` : '')
 const on = (k: FeatureKey, s: ReturnType<typeof useAuthStore.getState>, known: Known) =>
   companyKindFrom(s.companies.find((c) => c.id === s.activeCompanyId)) === 'rks' || (!!known && known.who === whoOf(s) && known.keys.has(k))
 
@@ -46,8 +48,8 @@ const WAIT = [0, 2_000, 10_000, 60_000]
 let asking = ''
 async function read(who: string) {
   if (!who || asking === who || useKnown.getState().known?.who === who) return
-  const c = openCompany()
-  if (!c || companyKindFrom(c) === 'rks') return
+  const c = openCompany(), portal = who.endsWith('|portal')
+  if (!portal && (!c || companyKindFrom(c) === 'rks')) return
   asking = who
   try {
     for (const ms of WAIT) {
@@ -58,6 +60,7 @@ async function read(who: string) {
       if (error?.code === 'PGRST202') return // the database does not have the switches yet: everything stays off
       if (error || !Array.isArray(data)) continue
       // "*" is RKS's answer: another tab moved the saved company. Put it back and ask again.
+      if (data.includes('*') && portal) { useKnown.setState({ known: { who, keys: new Set(FEATURE_KEYS) } }); return }
       if (data.includes('*')) { await assertActiveCompany().catch(() => undefined); continue }
       useKnown.setState({ known: { who, keys: new Set(data as string[]) } })
       return

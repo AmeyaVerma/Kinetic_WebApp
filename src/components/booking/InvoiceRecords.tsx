@@ -71,7 +71,7 @@ import { ReceiptsDialog, type ReceiptInvoice } from '../invoicing/ReceiptsDialog
 import { MakeReceiptButton } from '../invoicing/MakeReceiptButton'
 import { money as fmtMoney } from '../../lib/invoiceCalc'
 
-export function InvoiceRecords({ booking, ff = false, hideAdd = false }: { booking: InvoiceOwner; ff?: boolean; hideAdd?: boolean }) {
+export function InvoiceRecords({ booking, ff = false, hideAdd = false, again = 0, onChanged }: { booking: InvoiceOwner; ff?: boolean; hideAdd?: boolean; /** goes up when the invoice list above changed something */ again?: number; /** something changed here */ onChanged?: () => void }) {
   const access = useAccess()
   const mayPublish = !useTicksOn() || access.can('acc.invoice.publish.use') || access.can('acc.invoice.request_release.use') // SQL 3331 (F26) asks for the same
   const [rows, setRows] = useState<InvoiceRecord[]>([])
@@ -135,7 +135,7 @@ export function InvoiceRecords({ booking, ff = false, hideAdd = false }: { booki
 
   useEffect(() => {
     void load()
-  }, [load])
+  }, [load, again])
 
   const run = async (fn: () => PromiseLike<{ error: { message: string } | null }>, ok?: string) => {
     setError(null)
@@ -146,7 +146,7 @@ export function InvoiceRecords({ booking, ff = false, hideAdd = false }: { booki
       return false
     }
     if (ok) setNote(ok)
-    await load()
+    await load(); onChanged?.()
     return true
   }
 
@@ -203,7 +203,7 @@ export function InvoiceRecords({ booking, ff = false, hideAdd = false }: { booki
           onDone={async (message) => {
             setAdding(false)
             setNote(message)
-            await load()
+            await load(); onChanged?.()
           }}
           onError={setError}
         />
@@ -294,7 +294,7 @@ export function InvoiceRecords({ booking, ff = false, hideAdd = false }: { booki
                           current={r.receipt_name}
                           onDone={async () => {
                             setNote('Receipt attached. The customer can download it.')
-                            await load()
+                            await load(); onChanged?.()
                           }}
                           onError={setError}
                         />
@@ -352,13 +352,13 @@ export function InvoiceRecords({ booking, ff = false, hideAdd = false }: { booki
           onDone={async () => {
             setPayFor(null)
             setNote(rks ? 'Payment recorded. The invoice is Paid.' : 'Payment recorded. It is waiting for an Admin or Approver to agree, and the invoice stays Unpaid until then.')
-            await load()
+            await load(); onChanged?.()
           }}
           onError={setError}
         />
       )}
 
-      {receiptFor && <ReceiptsDialog invoice={receiptFor} onClose={() => setReceiptFor(null)} onChanged={() => void load()} />}
+      {receiptFor && <ReceiptsDialog invoice={receiptFor} onClose={() => setReceiptFor(null)} onChanged={() => { void load(); onChanged?.() }} />}
 
       <p className="flex items-start gap-1.5 text-[11px] text-muted">
         <Info size={12} className="mt-0.5 shrink-0" />

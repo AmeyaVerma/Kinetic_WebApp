@@ -15,6 +15,12 @@ ok('one 20GP, one BL', m.oneBox(sheet.rows, 'a'), { INR: 15750 }); ok('one 40HC,
 ok('two currencies are not added up', m.curList(m.oneBox([...sheet.rows, row('Extra', 'container', { a: 10 }, null, { currency: 'USD' })], 'a')), '15,750 + USD 10')
 ok('port name', m.portName('Jawaharlal Nehru (Nhava Sheva)'), 'Nhava Sheva')
 
+// a change for another day keeps what stands on that day in the boxes nobody touched (health check, 26 Dec)
+const typed = (amounts, x = {}) => ({ per: 'container', currency: 'INR', gst: '18', sac: '', amount: '', amounts, ...x }), opened = typed({ a: '10000', b: '12000' })
+ok('nothing typed over', m.sameTyped(typed({ a: '10,000', b: '12000' }), opened), true); ok('one box typed over', m.sameTyped(typed({ a: '10000', b: '12500' }), opened), false)
+ok('the untouched box takes that day', m.onThatDay(typed({ a: '10000', b: '12500' }), opened, row('T', 'container', { a: 15000, b: 12000 }, null), false).amounts, { a: '15000', b: '12500' })
+ok('another currency on that day', m.onThatDay(typed({ a: '10000', b: '12500' }), opened, row('T', 'container', { a: 15000 }, null, { currency: 'USD' }), false), null)
+
 const ports = [{ id: 'p1', name: 'Jawaharlal Nehru (Nhava Sheva)', code: 'INNSA' }, { id: 'p2', name: 'Mundra', code: 'INMUN' }]
 const types = [{ id: 'a', name: '20GP' }, { id: 'b', name: '40HC' }, { id: 'c', name: '40RF' }]
 const other = { ...sheet, port: { id: 'p2', name: 'Mundra', code: 'INMUN' }, dir: 'Import', rows: [], types: [], stamp: 's2' }

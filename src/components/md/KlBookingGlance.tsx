@@ -24,7 +24,7 @@ import { MdFact, MdFacts, MdNote, MdWait } from './MdRow'
  */
 interface Bill { id: string; no: string; kind: string; type: string | null; currency: string; owed: number; late: number }
 interface Money {
-  ref: string; customer: string | null; pol: string | null; pod: string | null; final: string | null; vessel: string | null; size: string | null; qty: number
+  ref: string; customer: string | null; pol: string | null; pod: string | null; final: string | null; vessel: string | null; size: string | null; qty: number; /** as booked, per type: 1 × 20GP + 1 × 40HC (SQL 3761) */ boxes?: string | null
   bills: Bill[]; buys: { id: string; no: string | null; vendor: string | null; currency: string; total: number | null }[]
   sell: { currency: string; amount: number }[]; slot: { type: string; boxes: number; rate: number; currency: string; partner: string | null }[]
 }
@@ -84,7 +84,7 @@ function Glance({ id }: { id: string }) {
   const owed = [...m.bills.reduce((a, b) => a.set(b.currency, (a.get(b.currency) ?? 0) + b.owed), new Map<string, number>())].filter(([, v]) => v > 0)
   const terms = g.terms ? `${g.terms}, ${g.agent_collects ? 'the agent collects' : 'we collect'}` : null
   return (
-    <OpsPage title={m.ref} sub={[m.customer || 'Customer not set', `${m.pol || 'POL'} → ${m.final || m.pod || 'POD'}`, m.vessel, m.qty ? `${m.qty} × ${m.size ?? 'containers'}` : ''].filter(Boolean).join(' · ')} actions={actions}>
+    <OpsPage title={m.ref} sub={[m.customer || 'Customer not set', `${m.pol || 'POL'} → ${m.final || m.pod || 'POD'}`, m.vessel, m.boxes || (m.qty ? `${m.qty} × ${m.size ?? 'containers'}` : '')].filter(Boolean).join(' · ')} actions={actions}>
       <Bk><div className="bk-card bkt !pt-2" data-testid="glance-voyage"><p className="text-[13px] font-semibold text-text">{g.status}{`, ${klKind(g)}`}</p><KlVoyage b={{ dbId: id, cancelled: g.cancelled }} g={g} onHold={g.held} /></div></Bk>
       <div className="mt-3 grid grid-cols-1 items-start gap-3 md:grid-cols-2 xl:grid-cols-3" data-testid="kl-booking-glance">
         <Card title="Papers">

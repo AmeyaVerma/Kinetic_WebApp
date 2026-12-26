@@ -13,12 +13,12 @@ import { amt, dmy, type RebateInvoice } from '../../lib/rksSoa'
 interface NoteState { to_invoice: number; missing: string[]; note: (RebateInvoice & { currency: string }) | null; cancelled: { no: string; amount: number; by: string | null; reason: string }[] }
 
 /** The debit note to the agent for what is ours in a month, in the name of our Dubai company (SQL 3542). It changes no balance. */
-export function AgentNoteCard({ settlementId, month, currency, agentId, final }: { settlementId: string; month: string; currency: string; agentId: string; final: boolean }) {
+export function AgentNoteCard({ settlementId, month, currency, agentId, final, tick = '' }: { settlementId: string; month: string; currency: string; agentId: string; final: boolean; /** the figures of the statement: the card reads again when they change */ tick?: string }) {
   const [s, setS] = useState<NoteState | null>(null)
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const [cancel, setCancel] = useState<string | null>(null)
   const load = useCallback(async () => { const r = await klRpc('kl_agent_note_state', { p_settlement: settlementId }); setS(r.error || r.missing ? null : (r.data as NoteState)) }, [settlementId])
-  useEffect(() => { void load() }, [load, final])
+  useEffect(() => { void load() }, [load, final, tick])
   if (!s) return null
   const act = async (fn: string, args: Record<string, unknown>, ok: string) => { const r = await klRpc(fn, args); setMsg(r.error ? { ok: false, text: r.error } : { ok: true, text: ok }); if (!r.error) await load() }
   const tap = 'max-md:min-h-[40px]'

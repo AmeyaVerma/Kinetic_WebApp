@@ -163,7 +163,7 @@ export function MdHome({ err, ready, live, all, free, owed, collected }: { err: 
             <p className="text-[28px] font-bold leading-tight text-text">{owed === undefined ? '–' : owed === null ? '—' : inr(owed.inr)}</p>
             <p className="text-[12.5px] text-text-muted">{owed ? `${plural(owed.n, 'invoice')} · ${plural(owed.customers, 'customer')}${owed.usd ? ` · ${usd(owed.usd)}` : ''}` : ''}</p>
           </div>
-          <ActionList rows={collected === undefined ? undefined : collected ? [{ key: 'in', title: 'Collected this month', sub: plural(collected.n, 'payment'), count: inr(collected.inr), tone: 'ok', to: '/finance/reports/payments-received', button: 'Open' }] : []} empty="Nothing open." />
+          <ActionList rows={collected === undefined ? undefined : collected ? [{ key: 'in', title: 'Collected this month', sub: plural(collected.n, 'payment'), count: collected.usd ? `${inr(collected.inr)} + $${Math.round(collected.usd).toLocaleString('en-US')}` : inr(collected.inr), tone: 'ok', to: '/finance/reports/payments-received', button: 'Open' }] : []} empty="Nothing open." />
         </Card> },
         toMake?.length === 0 && { key: 'tomake', done: { text: 'Sales invoices: made for every purchase' }, node: null },
       ]} />

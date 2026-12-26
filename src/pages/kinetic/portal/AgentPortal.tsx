@@ -117,7 +117,7 @@ function AgentHome({ boxes, stmts, onTab }: { boxes: AgentBox[] | null; stmts: A
 
 function BoxesAtPort({ me, boxes, onSent, bump }: { me: PortalMe; boxes: AgentBox[] | null; onSent: () => void; bump: number }) {
   const [q, setQ] = useState('')
-  const [pick, setPick] = useState('')
+  const [pick, setPick] = useState<{ no: string } | null>(null)
   const list = useMemo(() => {
     const s = q.trim().toUpperCase().replace(/\s/g, '')
     return (boxes ?? []).filter((b) => !s || b.container_no.includes(s) || (b.booking_ref ?? '').toUpperCase().includes(s) || (b.consignee ?? '').toUpperCase().includes(s))
@@ -163,7 +163,7 @@ function BoxesAtPort({ me, boxes, onSent, bump }: { me: PortalMe; boxes: AgentBo
                         <td className={TD}><Chip variant={st.tone}>{st.label}</Chip>{b.move_pending && <span className="mt-1 block text-fs-caption text-text-muted">Your move is with Kinetic</span>}</td>
                         <td className={TD}>{moveLabel(b.last_event)}<span className="block font-mono text-fs-caption text-text-muted">{b.last_event_at ? fmtDateTime(b.last_event_at) : ''}</span></td>
                         <td className={`${TD} text-right font-mono ${(b.free_left ?? 0) < 0 ? 'text-chip-hold-fg' : ''}`}>{b.free_left ?? ''}</td>
-                        <td className={`${TD} text-right`}><Button size="sm" variant="secondary" onClick={() => setPick(b.container_no)}>Report move</Button></td>
+                        <td className={`${TD} text-right`}><Button size="sm" variant="secondary" onClick={() => setPick({ no: b.container_no })}>Report move</Button></td>
                       </tr>
                     )
                   })}
@@ -174,7 +174,7 @@ function BoxesAtPort({ me, boxes, onSent, bump }: { me: PortalMe; boxes: AgentBo
           )}
           <p className="border-t border-border px-4 py-2.5 text-fs-caption text-text-muted">Only boxes at {me.ports.join(', ') || 'your ports'} show here. Free days are the consignee&apos;s; Kinetic bills detention.</p>
         </Card>
-        <GateMoveForm key={pick} initial={pick} onSent={() => { setPick(''); onSent() }} />
+        <GateMoveForm pick={pick} onSent={() => { setPick(null); onSent() }} />
       </div>
       <MyRequests only={['gate_event', 'survey']} title="Gate moves I reported" refreshKey={bump} />
     </>
@@ -186,11 +186,12 @@ function nowLocal() {
   return { date: `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`, time: `${p(d.getHours())}:${p(d.getMinutes())}` }
 }
 
-function GateMoveForm({ initial, onSent }: { initial: string; onSent: () => void }) {
+function GateMoveForm({ pick, onSent }: { /** the box pressed in the list */ pick: { no: string } | null; onSent: () => void }) {
   const n = nowLocal()
-  const [f, setF] = useState({ no: initial, event: 'gate_out_port', date: n.date, time: n.time, depot: '', condition: '', eir: '', note: '' })
+  const [f, setF] = useState({ no: '', event: 'gate_out_port', date: n.date, time: n.time, depot: '', condition: '', eir: '', note: '' })
   const [msg, setMsg] = useState({ text: '', ok: false })
   const set = (k: keyof typeof f, v: string) => setF((x) => ({ ...x, [k]: v }))
+  useEffect(() => { if (pick) { setF((x) => ({ ...x, no: pick.no })); setMsg({ text: '', ok: false }) } }, [pick])
   const needsEir = EIR_MOVES.includes(f.event)
   const send = async () => {
     const no = f.no.trim().toUpperCase().replace(/\s/g, '')
@@ -355,7 +356,7 @@ function StatementDetail({ me, s, onBack, onChange }: { me: PortalMe; s: AgentSt
   const open = s.status === 'sent'
   const pending = all.filter((l) => l.agent_says === 'pending').length
   const disputes = all.filter((l) => l.agent_says === 'disputed')
-  const csv = all.map((l) => ({ Booking: l.booking_ref ?? '', Side: l.side ?? '', What: l.what, 'You collected': l.agent_collected ?? '', 'Kinetic due': l.kinetic_due ?? '', 'Your share': l.agent_due ?? '', 'Your answer': l.agent_says }))
+  const csv = all.map((l) => ({ Booking: l.booking_ref ?? '', Side: l.side ?? '', What: l.what, 'You collected': l.agent_collected ?? '', 'Kinetic due': l.kinetic_due ?? '', 'Due to you': l.agent_due ?? '', 'Your answer': l.agent_says }))
   const pdf = async () => {
     const tab = window.open('', '_blank')
     try {
@@ -364,8 +365,8 @@ function StatementDetail({ me, s, onBack, onChange }: { me: PortalMe; s: AgentSt
       ])
       const fonts = await loadInvoiceFonts()
       const co = await paperCompany().catch(() => null)
-      const block = co?.block ?? { legalName: '', addressLine: '', tel: '', email: '', website: '', gstin: '', pan: '', cin: '', registeredOffice: '', bankName: '', bankAccount: '', bankIfsc: '', tagline: '' }
-      const p = { company: { ...block, legalName: block.legalName || 'Kinetic Line' }, agent: me.agentName ?? '', ref: s.ref, month: monthText(s.month), currency: s.currency, status: ST_LABEL[s.status], generatedOn: fmtDate(new Date()),
+      const block = co?.block ?? { legalName: '', addressLine: '', tel: '', email: '', website: '', gstin: '', pan: '', cin: '', registeredOffice: '', bankName: '', bankAccount: '', bankIfsc: '', tagline: '', taxLine: '' }
+      const p = { company: { ...block, legalName: block.legalName || 'Kinetic Line', mark: 'KINETIC' }, agent: me.agentName ?? '', ref: s.ref, month: monthText(s.month), currency: s.currency, status: ST_LABEL[s.status], generatedOn: fmtDate(new Date()),
         rows: all.map((l) => [l.booking_ref ?? '', l.side ?? '', l.what, num(l.agent_collected), num(l.kinetic_due), num(l.agent_due)]),
         kineticDue: num(tot.k), agentDue: num(tot.a), net: num(Math.abs(net)), netText: owes }
       const blob = await render(createElement(KlSettlementDocument, { f: fonts, logo: co?.logoUrl ?? null, p }) as never).toBlob()
@@ -391,7 +392,7 @@ function StatementDetail({ me, s, onBack, onChange }: { me: PortalMe; s: AgentSt
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Kpi label="You collected" value={`${s.currency} ${num(tot.c)}`} />
         <Kpi label="Due to Kinetic" value={`${s.currency} ${num(tot.k)}`} />
-        <Kpi label="Your share" value={`${s.currency} ${num(tot.a)}`} />
+        <Kpi label="Due to you" value={`${s.currency} ${num(tot.a)}`} />
         <Kpi label={owes} value={`${s.currency} ${num(Math.abs(net))}`} tone={disputes.length ? 'warn' : undefined} note={disputes.length ? `${disputes.length} line${disputes.length > 1 ? 's' : ''} disputed` : pending ? `${pending} to answer` : 'All lines answered'} />
       </div>
       {bal && (bal.brought.length > 0 || bal.payments.length > 0) && <Card className="px-5 py-4 text-fs-body text-text"><h2 className="mb-2 font-semibold">Balance</h2><dl className="space-y-1">
@@ -403,7 +404,7 @@ function StatementDetail({ me, s, onBack, onChange }: { me: PortalMe; s: AgentSt
       <Card className="overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full min-w-[820px]">
-            <thead><tr className="border-b border-border bg-surface-head"><th className={TH}>Booking</th><th className={TH}>What</th><th className={`${TH} text-right`}>You collected</th><th className={`${TH} text-right`}>Kinetic due</th><th className={`${TH} text-right`}>Your share</th><th className={TH}>Your answer</th></tr></thead>
+            <thead><tr className="border-b border-border bg-surface-head"><th className={TH}>Booking</th><th className={TH}>What</th><th className={`${TH} text-right`}>You collected</th><th className={`${TH} text-right`}>Kinetic due</th><th className={`${TH} text-right`}>Due to you</th><th className={TH}>Your answer</th></tr></thead>
             <tbody>
               {all.map((l) => (
                 <tr key={l.line_id} className="border-b border-border last:border-0">

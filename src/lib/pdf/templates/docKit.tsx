@@ -47,6 +47,8 @@ export interface CompanyBlock {
   taxLine?: string
   /** Room under the company name, in points. Kinetic's name touched its address line (26 Dec); RKS has none, so its papers stay as they are. */
   nameGap?: number
+  /** What stands in the place of a missing logo; RKS when nothing is given. */
+  mark?: string
 }
 
 export type W = (weight: 400 | 600 | 700) => { fontFamily: string; fontWeight?: 400 | 700 }
@@ -59,7 +61,7 @@ export function Letterhead({ c, logo, w }: { c: CompanyBlock; logo: string | nul
   return (
     <View fixed style={{ flexDirection: 'row', alignItems: 'center', paddingBottom: px(7), borderBottomWidth: px(2.2), borderBottomColor: C.blue, borderBottomStyle: 'solid' }}>
       <View style={{ alignItems: 'center', marginRight: px(14) }}>
-        {logo ? <Image src={logo} style={{ height: px(40), width: px(40) * (535 / 184) }} /> : c.taxLine !== undefined ? null : <Text style={{ ...w(700), fontSize: sz(16), color: C.blue }}>RKS</Text>}
+        {logo ? <Image src={logo} style={{ height: px(40), width: px(40) * (535 / 184) }} /> : c.taxLine !== undefined ? null : <Text style={{ ...w(700), fontSize: sz(16), color: C.blue }}>{c.mark ?? 'RKS'}</Text>}
         {c.taxLine === undefined && <Text style={{ ...w(700), fontSize: sz(6.6), marginTop: 2 }}>
           <Text style={{ color: C.orange }}>{t1} </Text>
           <Text style={{ color: C.blue }}>{t2 ?? ''}</Text>

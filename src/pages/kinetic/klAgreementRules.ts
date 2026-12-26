@@ -17,8 +17,9 @@ export const isBlank = (c: ChargeRow) => !c.chargeName.trim() && !c.rate20 && !c
 export function chargeProblem(c: ChargeRow, all: ChargeRow[] = []): string {
   if (isBlank(c)) return ''
   if (!c.chargeName.trim()) return 'Type the name of the charge.'
-  for (const [k, v] of [['20\'', c.rate20], ['40\'', c.rate40], ['per BL', c.rateBl], ['our share', c.us], ['agent share', c.agent], ['port share', c.port]] as const)
+  for (const [k, v] of [['20\'', c.rate20], ['40\'', c.rate40], ['per BL', c.rateBl]] as const)
     if (v.trim() && !(n(v) >= 0)) return `The ${k} amount is not a number.`
+  for (const [k, v] of [['Our', c.us], ['The agent\'s', c.agent], ['The port\'s', c.port]] as const) if (v.trim() && !(n(v) >= 0)) return `${k} share is not a number.`
   if (!/^[A-Z]{3}$/.test(c.currency)) return 'The currency has three letters, for example USD.'
   if (!c.rate20 && !c.rate40 && !c.rateBl && !c.rateText.trim()) return 'Type a rate, or a note such as "as per tariff".'
   const s = shareSum(c)
@@ -60,7 +61,9 @@ export function pasteCharges(text: string, direction: Dir, currency = 'USD'): { 
   const lines = text.replace(/\r/g, '').split('\n').map((l) => l.split('\t').map((c) => c.trim())).filter((c) => c.some(Boolean))
   if (!lines.length) return { rows: [], skipped: 0 }
   const guess = lines[0].map(fieldOf)
-  const headed = guess.filter(Boolean).length >= 2 && lines[0].every((c) => !/^\d+([.,]\d+)?%?$/.test(c))
+  // a heading may be just 20 or 40, but only beside the word Charge: "THC  20  40" is a row of rates
+  const named = lines[0].some((c) => /^\W*(charges?|charge name|name of (the )?charge|description|particulars?)\W*$/i.test(c))
+  const headed = guess.filter(Boolean).length >= 2 && lines[0].every((c) => !/^\d+([.,]\d+)?%?$/.test(c) || (named && /^(20|40|45)$/.test(c)))
   const cols: (Field | null)[] = headed ? guess : ORDER
   let skipped = 0
   const rows: ChargeRow[] = []

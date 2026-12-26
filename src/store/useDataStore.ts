@@ -991,6 +991,8 @@ function ffShipmentToInsertRow(s: FfShipment) {
     voyage_no: s.voyageNo ?? null,
     booking_party_id: s.bookingPartyId ?? null,
     ...(s.salesOwnerId ? { sales_owner_id: s.salesOwnerId } : {}),
+    shipper: s.shipper?.trim() || null, // the names go along with the links: the overview, the lists and the exports read them
+    consignee: s.consignee?.trim() || null,
     shipper_party_id: s.shipperPartyId ?? null,
     consignee_party_id: s.consigneePartyId ?? null,
     notify_party_id: s.notifyPartyId ?? null,
@@ -5043,5 +5045,9 @@ useDataStore.subscribe((state, prev) => {
   const bookings = state.bookings
   void syncApprovals(state.approvals, (bookingId) =>
     bookingId ? bookings.find((b) => b.id === bookingId)?.dbId ?? null : null,
-  )
+  (id, was, message) => {
+    // the queue never says "decided" for what the database refused (health check, 26 Dec)
+    useDataStore.setState((s) => ({ approvals: s.approvals.map((a) => (a.id === id ? { ...a, status: was as typeof a.status, decidedBy: undefined, rejectReason: undefined } : a)) }))
+    toastError(`Not recorded: ${message}`)
+  })
 })

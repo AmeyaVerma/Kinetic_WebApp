@@ -56,6 +56,7 @@ const fleet = [
   { containerNo: 'KLCU4000006', size: '40', type: 'HC', fleetStatus: 'available', depotId: 'd1', bookingId: null },
 ];
 t('picker: free, at depot, same type, not M&R', () => eq(boxPickerFilter(fleet, { depotId: 'd1', sizeGroup: '40HC', inMnr: new Set(['KLCU4000006']) }).map((b) => b.containerNo), ['KLCU4000001']));
+t('picker: a box on a live booking is not offered', () => eq(boxPickerFilter(fleet, { depotId: 'd1', sizeGroup: '40HC', allocated: new Set(['KLCU4000001']) }).map((b) => b.containerNo).includes('KLCU4000001'), false));
 t('picker: no depot given lists every depot', () => eq(boxPickerFilter(fleet, { depotId: null, sizeGroup: '40HC' }).length, 3));
 
 // container numbers and rows

@@ -343,7 +343,8 @@ export function SalaryRunsTab() {
     } else { setLines([]); setLinks([]) }
   }, [month, tenantId])
   // the message is cleared here and not in load(): every action reloads, which wiped its own error before anyone could read it
-  useEffect(() => { shownMonth.current = month; setMsg(''); void load() }, [load, month])
+  // and the month before leaves the table at once: a payslip made while the new one was read had the old month's figures
+  useEffect(() => { shownMonth.current = month; setMsg(''); setRun(undefined); setLines([]); setLinks([]); setMatching(null); void load() }, [load, month])
 
   const refresh = async (runId: string) => {
     setMsg('')

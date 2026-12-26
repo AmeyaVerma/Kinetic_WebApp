@@ -161,7 +161,13 @@ Deno.serve(async (req) => {
         return await sign(userData.user.id, inv.tenant_id, 'invoices', invId, inv.receipt_path,
           inv.receipt_name ?? 'receipt.pdf', 'booking-documents')
       }
-      if (!inv.pdf_path) return fail(403, 'No PDF has been attached to this invoice.')
+      if (!inv.pdf_path) {
+        // an invoice made here has no uploaded file: the kept copy of the issued one goes out (SQL 3316). The caller's own right to this invoice is checked above.
+        const { data: kept } = await createClient(SUPABASE_URL, SERVICE_KEY)
+          .from('issued_invoice_copies').select('path').eq('invoice_id', invId).eq('tenant_id', inv.tenant_id).maybeSingle()
+        if (!kept?.path) return fail(403, 'No PDF has been attached to this invoice.')
+        return await sign(userData.user.id, inv.tenant_id, 'invoices', invId, kept.path, (inv.invoice_no ?? 'invoice').replace(/[\\/]+/g, '-') + '.pdf', 'issued-invoices')
+      }
       return await sign(userData.user.id, inv.tenant_id, 'invoices', invId, inv.pdf_path,
         (inv.zoho_invoice_id ?? inv.invoice_no) + '.pdf', 'booking-documents')
     }
@@ -229,7 +235,7 @@ async function sign(
   // booking-documents and generated-documents paths start with a booking (NVOCC or freight) id of that company.
   const top = String(path ?? '').split('/')[0]
   if (!top || String(path).includes('..')) return fail(404, 'File not found')
-  if (bucket === 'ff-doc-files') {
+  if (bucket === 'ff-doc-files' || bucket === 'issued-invoices') {
     if (top !== tenantId) return fail(404, 'File not found')
   } else {
     if (!/^[0-9a-f-]{36}$/i.test(top)) return fail(404, 'File not found')

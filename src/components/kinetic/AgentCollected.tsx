@@ -3,6 +3,7 @@ import { Button } from '../ui/Button'
 import { DateInput } from '../ui/DateInput'
 import { DialogFocus } from '../ui/DialogFocus'
 import { Modal } from '../ui/Modal'
+import { stopAtBadDate } from '../../lib/badDate'
 import { fmtDate } from '../../lib/dates'
 import { openInTab } from '../../lib/openFile'
 import { supabase } from '../../lib/supabaseClient'
@@ -44,6 +45,7 @@ export function AgentCollected({ bookingId, ffId, bookingRef, list, mayConfirm, 
       if (error) { setErr(error.message); return }
       setOpen(null); onChanged('The confirmation is taken back.'); return
     }
+    if (stopAtBadDate()) return
     if (!day) { setErr('Give the day the agent confirmed it.'); return }
     setBusy(true); setErr('')
     let path: string | null = null
@@ -81,7 +83,7 @@ export function AgentCollected({ bookingId, ffId, bookingRef, list, mayConfirm, 
             <textarea rows={2} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} aria-invalid={open === 'undo' && !!err} aria-describedby={err ? 'agent-err' : undefined}
               placeholder={open === 'undo' ? undefined : 'For example: by email from the agent'} className="mt-1 w-full rounded-input border border-border bg-surface px-3 py-2 text-[16px] font-normal text-text md:text-[14px]" /></label>
           {open === 'mark' && <label className="block">File from the agent (optional)
-            <input type="file" accept=".pdf,.jpg,.jpeg,.png,.eml,.msg" onChange={(e) => setFile(e.target.files?.[0] ?? null)} className="mt-1 block min-h-10 w-full text-[13px] font-normal text-text-2" /></label>}
+            <input type="file" accept=".pdf,.jpg,.jpeg,.png,.docx,.xlsx" onChange={(e) => setFile(e.target.files?.[0] ?? null)} className="mt-1 block min-h-10 w-full text-[13px] font-normal text-text-2" /></label>}
           {err && <p id="agent-err" role="alert" className="font-medium text-danger">{err}</p>}
         </div>
       </Modal>

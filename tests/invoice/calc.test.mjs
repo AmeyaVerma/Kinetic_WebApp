@@ -1,6 +1,6 @@
 // Invoicing spec section 11: the five tax cases, plus amount in words and round-off. Pure maths, no database.
 import assert from 'node:assert/strict'
-import { taxContextFor, calcLine, calcTotals, inrStatement, amountInWords, summaryByRate, money, noteNeedsReason } from '../../src/lib/invoiceCalc.ts'
+import { taxContextFor, calcLine, calcTotals, inrStatement, amountInWords, summaryByRate, money, noteNeedsReason, r2 } from '../../src/lib/invoiceCalc.ts'
 
 const line = (o = {}) => ({ key: 'a', itemId: null, name: 'x', sac: null, narration: '', qty: 1, uom: 'NOS', currency: 'INR', exRate: 1, rate: 1000, discount: 0, gstRate: 18, source: 'typed', validTo: null, ...o })
 
@@ -73,4 +73,6 @@ assert.ok(Math.abs(inrStatement(u, 'USD', 'IGST', 83.5).igst - usdT.igst * 83.5)
 // a note asks for its reason on RKS and on Kinetic, NVOCC too (the server refuses one without); an invoice never does
 const nv = { rksRules: false, klNvocc: true, notesFree: true }
 assert.deepEqual([noteNeedsReason('credit_note', nv), noteNeedsReason('debit_note', nv), noteNeedsReason('sales', nv), noteNeedsReason('credit_note', { ...nv, notesFree: false }), noteNeedsReason('credit_note', { rksRules: true, klNvocc: false, notesFree: true }), noteNeedsReason('credit_note', { rksRules: false, klNvocc: false, notesFree: false })], [true, true, false, false, true, false])
+// rounded as the database rounds: half a paisa goes up, away from zero (health check, 26 Dec 2026)
+assert.deepEqual([r2(1.005), r2(-1.005), r2(2950.28975), r2(0.285), r2(1234.565), r2(-0.001)], [1.01, -1.01, 2950.29, 0.29, 1234.57, 0])
 console.log('invoice calc: all cases OK')

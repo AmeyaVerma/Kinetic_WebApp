@@ -8,6 +8,7 @@ import { AddChargeModal, AddZohoPartyModal, Pick } from '../../components/cfs/Pi
 import { Card, Chip, ErrorLine, ExportBar, Input, Lab, Select, Table, Td, Tr, Note } from '../../components/cfs/ui'
 import { useIsAdminView } from '../../components/ui/AdminOnlyTag'
 import { askText } from '../../components/ui/askText'
+import { NOT_SAVED, isSaved } from '../../lib/cfs/tariff'
 
 export interface Tariff { id: string; customer_id: string | null; customer_name: string; partner_code: string; name: string; version: number; start_date: string; free_days: number | null; storage_rate: number | null; status: string; source: string | null; notes: string | null }
 export interface TLine { id: string; tariff_id: string; cargo_type: string; delivery: string; jo_type: string; size: string; item_name: string; rate: number | null; free_days: number | null }
@@ -25,7 +26,7 @@ export function CfsTariffs({ canEdit }: { canEdit: boolean }) {
   const [open, setOpen] = useState<string | null>(null)
   const [editing, setEditing] = useState<Tariff | null>(null)
   const [adding, setAdding] = useState(false)
-  const list = useMemo(() => tariffs.rows.filter((t) => cfs === 'all' || t.partner_code === cfs), [tariffs.rows, cfs])
+  const list = useMemo(() => tariffs.rows.filter((t) => isSaved(t) && (cfs === 'all' || t.partner_code === cfs)), [tariffs.rows, cfs])
   const sel = tariffs.rows.find((t) => t.id === open) ?? null
   const reload = () => { tariffs.reload(); lines.reload(); addons.reload() }
   return (
@@ -70,10 +71,10 @@ export function CfsTariffs({ canEdit }: { canEdit: boolean }) {
   )
 }
 
-/** Sets aside a tariff whose rate rows could not be saved, so invoices never read one without rates (tariffs are never deleted, by database rule).
+/** Sets aside a tariff that could not be saved whole, so no invoice ever reads it (tariffs are never deleted, by database rule). "old" alone is not enough: an older version prices older invoices.
     Returns a warning when even that failed. */
 export async function dropTariff(id: string): Promise<string> {
-  const { data, error } = await supabase.from('cfs_tariffs').update({ status: 'old' }).eq('id', id).select('id')
+  const { data, error } = await supabase.from('cfs_tariffs').update({ status: 'old', source: NOT_SAVED }).eq('id', id).select('id')
   return error || !data?.length ? ' An unfinished tariff was left behind: tell an Admin before invoicing.' : ''
 }
 
