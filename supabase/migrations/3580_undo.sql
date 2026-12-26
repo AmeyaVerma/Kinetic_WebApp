@@ -15,5 +15,6 @@ delete from public.access_catalogue where key in ('fin.office.view', 'fin.office
 delete from public.alert_log where kind = 'office_renewal';
 delete from public.notifications where type = 'renewal_due';
 do $$ declare d text := pg_get_functiondef('public.kl_money_key(text)'::regprocedure); begin execute replace(d, $q$'fin.office', $q$, ''); end $$;
+set local storage.allow_delete_query = 'true'; -- the file store refuses a delete by SQL without this; it holds for this file only, and only an empty bucket goes
 delete from storage.buckets b where b.id = 'office-bills' and not exists (select 1 from storage.objects o where o.bucket_id = b.id);
 delete from public._functions_before where migration = 3580 and signature = '(done)';
