@@ -7,11 +7,14 @@ import {
   companyHeaderFor, withCompanyHeader, notRecognisedMessage, isNotRecognised, signInErrorFor, portalLoginAllowed,
   portalTitle, resetRedirectFor, pickerUrl, isRootHost, rootPickerOn, PORTAL_KINDS, COMPANY_HEADER, portalHostAllowed,
 } from '../../src/lib/portalHost.ts';
-import { withBalance, boxLine } from '../../src/pages/rks/portal/rksPortalCalc.ts';
+import { readFileSync } from 'node:fs';
+import { viewHeader, viewBlocks } from '../../src/lib/portalView.ts';
+import { withBalance, boxLine, bookingAskText } from '../../src/pages/rks/portal/rksPortalCalc.ts';
+import { toSheetRow, sheetSections, sheetStatusText, sheetPayment, vesselLine } from '../../src/pages/rks/portal/sheetRows.ts';
 import { portalStatus, portalBucket, invoiceState, invoiceCounters, noticeGroup } from '../../src/lib/portalStatus.ts';
 import { roleCan, roleLabel, roleOptions } from '../../src/lib/portalRoles.ts';
 import { parseFiles, requestFilePath, requestFileProblem } from '../../src/lib/portalFiles.ts';
-import { isAgentLoginPath } from '../../src/lib/portalHost.ts';
+import { isAgentLoginPath, pageWithoutHome } from '../../src/lib/portalHost.ts';
 import { parseProfile, kycFilePath, expiryState } from '../../src/lib/portalProfile.ts';
 
 let n = 0;
@@ -146,6 +149,20 @@ t('RKS logins only on rks.shippingdesk.in (1620)', () => {
   assert.ok(!portalHostAllowed('rks', 'kinetic.shippingdesk.in')); assert.ok(!portalHostAllowed('rks', 'kinetic-web-app.vercel.app'));
   assert.ok(!portalHostAllowed('rks', 'rks-evil.example.com')); assert.ok(portalHostAllowed('rks', 'localhost'));
 });
+t('view as customer: only portal calls carry it, nothing is sent (3803)', () => {
+  const id = '00000000-0000-0000-0000-000000000001', r = 'https://x/rest/v1/rpc/';
+  assert.equal(viewHeader(r + 'rks_portal_home', id), id); assert.equal(viewHeader(r + 'rks_portal_home', null), null);
+  for (const u of [r + 'portal_view_as_start', r + 'notify_user', 'https://x/rest/v1/profiles', 'https://x/functions/v1/portal-download']) assert.equal(viewHeader(u, id), null);
+  for (const u of ['rks_portal_decide_hbl_draft', 'rks_portal_report_payments', 'rks_portal_send_paper', 'portal_new_thread', 'portal_reply', 'portal_invite', 'portal_kyc_add', 'portal_saved_party_save', 'set_portal_email_pref']) { assert.ok(viewBlocks(r + u, 'POST', id), u); assert.ok(!viewBlocks(r + u, 'POST', null)); }
+  assert.ok(viewBlocks('https://x/storage/v1/object/portal-request-files/a', 'POST', id) && !viewBlocks('https://x/storage/v1/object/sign/b/a', 'POST', id));
+  for (const u of ['rks_portal_home', 'rks_portal_shipments', 'portal_threads_list', 'portal_profile']) assert.ok(!viewBlocks(r + u, 'POST', id), u);
+});
+t('booking form reads as a request, hold shows the customer line', () => {
+  const { topic, body } = bookingAskText({ want: 'Rate', direction: 'Import', pol: ' Shanghai ', pod: 'Nhava Sheva', container: "40' HC", count: '2', cargo: 'Tiles', hazardous: false, ready: '2027-01-05', note: ' ' });
+  assert.equal(topic, 'Rate request: Shanghai to Nhava Sheva'); assert.ok(body.includes("Container: 2 x 40' HC") && body.includes('5 Jan 2027') && !body.includes('Note') && body.includes('Hazardous cargo: No'));
+  assert.ok(bookingAskText({ want: 'Booking', direction: 'Export', pol: 'A', pod: 'B', container: 'LCL', count: '1', cargo: 'Paint', hazardous: true, ready: '2027-01-05', note: '' }).body.includes('Hazardous cargo: Yes'));
+  assert.equal(portalStatus({ onHold: true, holdLine: 'Payment is pending' }, 'rks').note, 'Payment is pending');
+});
 t('statement running balance (1620)', () => {
   const r = withBalance(100, [
     { date: '2026-12-01', kind: 'Invoice', ref: 'A', booking: null, currency: 'INR', amount: 1000, debit: 1000, credit: 0 },
@@ -166,5 +183,46 @@ t('detention line per box (1620)', () => {
   assert.equal(boxLine({ ...base, dischargedOn: null }).tone, 'muted');
   assert.equal(boxLine({ ...base, returnedOn: '2026-12-10' }).tone, 'muted');
   assert.equal(boxLine({ ...base, freeDays: null }).tone, 'muted');
+});
+t('customer sheet: sections, status words, payment word', () => {
+  const r = (x) => toSheetRow({ ref: 'A', type: 'Import', country: 'ITALY', containers: 2, ...x });
+  const secs = sheetSections([r({}), r({ country: null }), r({ type: 'Export', country: 'SPAIN' }), r({ country: 'TURKEY' }), r({ country: 'TURKEY', containers: null })]);
+  assert.equal(secs.map((s) => s.title).join(), 'TURKEY IMPORTS,ITALY IMPORTS,OTHER IMPORTS,SPAIN EXPORTS');
+  assert.equal(secs[0].count, '2 shipments · 2 containers');
+  assert.equal(sheetStatusText(r({ on_hold: true, hold_line: 'Customs issue' }), 'Booked', '2026-12-26'), 'On hold: Customs issue');
+  assert.equal(sheetStatusText(r({}), 'Booked', '2026-12-26'), 'Booked');
+  assert.ok(sheetStatusText(r({ etd: '2026-12-04' }), 'Booked', '2026-12-26').startsWith('Sailed'));
+  assert.equal(sheetStatusText(r({ etd: '2026-12-30' }), 'Booked', '2026-12-26'), 'Booked');
+  const inv = (docKind, paidAt) => ({ bookingRef: 'A', docKind, paidAt });
+  assert.equal(sheetPayment('A', []), 'Not invoiced');
+  assert.equal(sheetPayment('A', [inv('Tax Invoice', '2026-12-01'), inv('Credit Note', null)]), 'Paid');
+  assert.equal(sheetPayment('A', [inv('Tax Invoice', '2026-12-01'), inv('Proforma', null)]), 'Pending');
+  assert.equal(vesselLine({ vessel: 'DEMO STAR', voyage: '044W' }), 'DEMO STAR 044W');
+});
+t('no home: a customer of RKS or Kinetic never gets the old page with the statement', () => {
+  for (const failed of [true, false]) for (const at of [null, 'rks', 'kinetic', 'fedrex']) {
+    const said = failed ? 'retry' : 'closed';
+    assert.equal(pageWithoutHome(failed, 'customer', null, at), said);
+    assert.equal(pageWithoutHome(failed, null, 'customer', at), said);
+    assert.equal(pageWithoutHome(failed, 'agent', 'customer', at), said);
+    assert.equal(pageWithoutHome(failed, 'unavailable', null, at), 'retry');
+    assert.equal(pageWithoutHome(failed, null, 'unavailable', at), 'retry');
+  }
+  assert.equal(pageWithoutHome(false, null, null, 'rks'), 'closed'); // every login closed, still signed in
+  assert.equal(pageWithoutHome(true, null, null, 'kinetic'), 'retry');
+});
+t('no home: Fedrex and agents keep the page they have', () => {
+  for (const failed of [true, false]) {
+    assert.equal(pageWithoutHome(failed, null, null, 'fedrex'), 'old');
+    assert.equal(pageWithoutHome(failed, null, null, null), 'old');
+    assert.equal(pageWithoutHome(failed, null, 'agent', null), 'old');
+  }
+});
+t('the pages ask that rule: a failed home call is not read as "no home", and nothing else opens the old page', () => {
+  const page = readFileSync(new URL('../../src/pages/ExternalPortal.tsx', import.meta.url), 'utf8');
+  const lib = readFileSync(new URL('../../src/pages/rks/portal/rksPortal.ts', import.meta.url), 'utf8');
+  assert.equal(page.split('<LegacyPortal').length, 2);
+  assert.ok(page.includes("if (page === 'retry') setFailed(true)") && page.includes("else if (page === 'closed') setClosed(true)"));
+  assert.ok(/rpc\('rks_portal_home'\)\s*\n\s*if \(error\) throw/.test(lib));
 });
 console.log(`portal host: ${n} groups passed`);

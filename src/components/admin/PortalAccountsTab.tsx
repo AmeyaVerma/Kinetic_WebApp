@@ -10,6 +10,7 @@ import { useDataStore } from '../../store/useDataStore'
 import { supabase } from '../../lib/supabaseClient'
 import { roleLabel, roleOptions, type PortalRoleName } from '../../lib/portalRoles'
 import { Loading } from '../ui/Loading'
+import { useCompanyKind } from '../../lib/company'
 
 interface PortalAccountRow {
   id: string
@@ -51,6 +52,8 @@ export function PortalAccountsTab() {
   const [agents, setAgents] = useState<{ id: string; name: string; code: string | null }[]>([])
   const [kind, setKind] = useState<'customer' | 'agent'>('customer')
   const [portalRole, setPortalRole] = useState<PortalRoleName>('Admin')
+  const isRks = useCompanyKind() === 'rks'
+  useEffect(() => { if (isRks) setKind('agent') }, [isRks])
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
 
@@ -147,6 +150,7 @@ export function PortalAccountsTab() {
         <h2 className="flex items-center gap-2 text-sm font-semibold">
           <Link2 size={15} className="text-primary" /> Link a portal login
         </h2>
+        {isRks && <p className="mt-2 text-sm text-muted">Customer logins are made on the customer's own page, once their KYC is complete. Only agent logins are linked here.</p>}
         {externalUsers.length === 0 ? (
           <p className="mt-3 text-sm text-muted">
             No customer or agent logins exist yet. They are created when someone signs up and an
@@ -174,7 +178,7 @@ export function PortalAccountsTab() {
                     if (e.target.value !== 'agent' && portalRole === 'Gate moves') setPortalRole('Operations')
                   }}
                 >
-                  <option value="customer">Customer — bookings they placed</option>
+                  {!isRks && <option value="customer">Customer — bookings they placed</option>}
                   <option value="agent">Agent — bookings they handle</option>
                 </Select>
               </Field>

@@ -1,5 +1,8 @@
-import { useCallback, useEffect, useState } from 'react'
+import { Fragment, useCallback, useEffect, useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
+import { approvalStates, type ApprovalState } from '../../lib/invoiceApprovalStates'
+import { keepPortalPdfs } from '../../lib/portalInvoicePdf'
+import { openInTab } from '../../lib/openFile'
 import { invokeZohoPush } from './zohoPush'
 import { Button } from '../ui/Button'
 import { Loading } from '../ui/Loading'
@@ -9,6 +12,7 @@ import { InvoicePdfButton } from '../invoicing/InvoicePdfButton'
 import { fmtDate } from '../../lib/dates'
 import { AdminTag, amountIn, thCls, useIsAdmin } from './shared'
 import { useCompanyKind } from '../../lib/company'
+import { useFeature } from '../../lib/features'
 import { ReceiptsDialog, type ReceiptInvoice } from '../invoicing/ReceiptsDialog'
 import { MakeReceiptButton } from '../invoicing/MakeReceiptButton'
 import { balanceOf, settledOf, type ReceiptLike } from '../../lib/receipts'
@@ -25,8 +29,10 @@ import { useTdsLetter } from '../invoicing/TdsLetterStrip'
  * Pending / Overdue, and Mark paid (UTR + payment advice) for Finance and Admin (acc.receipts.use). A draft becomes a Tax Invoice only once
  * it is paid in full (Ameya 19 Dec; the database refuses it otherwise).
  */
-interface Inv { id: string; erp_ref: string | null; invoice_no: string | null; doc_kind: string; status: string; currency: string; grand_total: number | null; total_inr: number | null; invoice_date: string; due_date: string | null; locked_at: string | null; zoho_invoice_id: string | null; zoho_status: string | null; type: string; tax_treatment: string | null; party_name: string | null }
-interface Rec extends ReceiptLike { invoice_id: string; received_on: string }
+interface Inv { made_in_erp?: boolean | null; id: string; erp_ref: string | null; invoice_no: string | null; doc_kind: string; status: string; currency: string; grand_total: number | null; total_inr: number | null; invoice_date: string; due_date: string | null; locked_at: string | null; zoho_invoice_id: string | null; zoho_status: string | null; type: string; tax_treatment: string | null; party_name: string | null }
+interface Rec extends ReceiptLike { invoice_id: string; received_on: string; created_at: string }
+/** Customer portal (SQL 3800): is it on the portal, and what the customer told us they paid. */
+interface OnPortal { id: string; published_to_portal: boolean; reported_at: string | null; reported_paid_on: string | null; reported_amount: number | null; reported_reference: string | null; reported_proof_path: string | null }
 
 /** Paid / Part paid / Overdue / Pending for one issued Tax Invoice (same rule as rks_invoice_report in SQL 1610). */
 function payWord(i: { status: string; zoho_status: string | null; due_date: string | null }, total: number, recs: ReceiptLike[], credits = 0): { word: string; bal: number; got: number } {
@@ -41,7 +47,7 @@ function payWord(i: { status: string; zoho_status: string | null; due_date: stri
 const payTone = (w: string) => (w === 'Paid' ? 'bg-emerald-100 text-emerald-800' : w === 'Overdue' ? 'bg-red-100 text-red-800' : w === 'Part paid' ? 'bg-amber-100 text-amber-800' : 'bg-surface-head text-text-2')
 interface Line { id: string; invoice_id: string; line_no: number | null; particulars: string; qty: number; uom: string | null; rate: number; amount: number; gst_rate: number | null }
 
-type Props = { onHold?: boolean; booking?: { id: string; ref: string }; ff?: { id: string; ref: string }; partyId?: string | null; prefill?: { lines: PrefillCharge[]; nonce: number }; lane?: { mode?: string | null; origin?: string | null; destination?: string | null } }
+type Props = { /** Kinetic NVOCC (3811): only the Payment table; the tab around it keeps its own invoice panels */ paymentOnly?: boolean; /** goes up when the invoice panels around it changed something */ again?: number; /** a payment changed here */ onChanged?: () => void; onHold?: boolean; booking?: { id: string; ref: string }; ff?: { id: string; ref: string }; partyId?: string | null; prefill?: { lines: PrefillCharge[]; nonce: number }; lane?: { mode?: string | null; origin?: string | null; destination?: string | null } }
 
 const KINDS = [
   { cur: 'USD', title: 'Freight invoice', sub: 'USD, no GST' },
@@ -63,25 +69,37 @@ export function BookingInvoicingTab(props: Props) {
   const coKind = useCompanyKind()
   const rks = coKind !== 'fedrex' // Kinetic too (SQL 3520)
   const kineticCo = coKind === 'kinetic'
+  const sends = useFeature('portal_rules') // "Send to customer" and what the customer says they paid: RKS, and Kinetic from SQL 3830. Before it Kinetic keeps the table it had
   const [recs, setRecs] = useState<Rec[]>([])
   const [credits, setCredits] = useState<Map<string, number>>(new Map())
+  const [portal, setPortal] = useState<Map<string, OnPortal>>(new Map())
+  const [appr, setAppr] = useState<Map<string, ApprovalState>>(new Map())
+  const [noPdf, setNoPdf] = useState<string[]>([])
+  const [notFound, setNotFound] = useState<{ id: string; why: string } | null>(null)
   const [payFor, setPayFor] = useState<ReceiptInvoice | null>(null)
   // 3220 (Siddharth, 24 Dec): the TDS declaration is optional, so a settled invoice is Paid; the note stays until it is in
-  const { state: tdsState, reload: reloadTds } = useTdsLetter(rks ? (props.ff?.id ?? null) : null, null)
+  const { state: tdsState, reload: reloadTds } = useTdsLetter(rks ? (props.ff?.id ?? null) : null, props.paymentOnly ? (props.booking?.id ?? null) : null)
 
   const load = useCallback(async () => {
     if (!id) { setInv([]); return }
-    const { data } = await supabase.from('invoices').select('id, erp_ref, invoice_no, doc_kind, status, currency, grand_total, total_inr, invoice_date, due_date, locked_at, zoho_invoice_id, zoho_status, type, tax_treatment, party_name').eq(col, id).eq('type', 'AR').is('deleted_at', null).in('doc_kind', ['Proforma', 'Tax Invoice']).neq('status', 'Cancelled').order('created_at', { ascending: false })
-    const list = (data as Inv[]) ?? []
+    const { data } = await supabase.from('invoices').select('id, erp_ref, invoice_no, doc_kind, status, made_in_erp, currency, grand_total, total_inr, invoice_date, due_date, locked_at, zoho_invoice_id, zoho_status, type, tax_treatment, party_name').eq(col, id).eq('type', 'AR').is('deleted_at', null).in('doc_kind', sends ? ['Proforma', 'Tax Invoice', 'Debit Note'] : ['Proforma', 'Tax Invoice']).neq('status', 'Cancelled').order('created_at', { ascending: false })
+    const list = ((data as Inv[]) ?? []).filter((x) => !props.paymentOnly || x.made_in_erp) // older Zoho records keep their own list
     setInv(list)
     if (list.length) {
       const { data: l } = await supabase.from('invoice_lines').select('id, invoice_id, line_no, particulars, qty, uom, rate, amount, gst_rate').in('invoice_id', list.map((x) => x.id)).order('line_no')
       setLines((l as Line[]) ?? [])
       const tax = list.filter((x) => x.doc_kind === 'Proforma' || x.status !== 'Draft').map((x) => x.id)
       if (tax.length) {
-        const { data: r } = await supabase.from('invoice_receipts').select('invoice_id, received_on, amount, tds_amount, round_off, voided_at').in('invoice_id', tax)
+        const { data: r } = await supabase.from('invoice_receipts').select('invoice_id, received_on, amount, tds_amount, round_off, voided_at, created_at').in('invoice_id', tax)
         setRecs((r as Rec[]) ?? [])
-        if (rks) setCredits(await creditsAgainst(tax))
+        if (rks) {
+          setCredits(await creditsAgainst(tax))
+        }
+        if (sends) {
+          const { data: p } = await supabase.from('invoices').select('id, published_to_portal, reported_at, reported_paid_on, reported_amount, reported_reference, reported_proof_path').in('id', tax)
+          setAppr(await approvalStates(tax))
+          setPortal(new Map(((p as OnPortal[]) ?? []).map((x) => [x.id, x])))
+        }
       } else setRecs([])
     } else { setLines([]); setRecs([]) }
     if (admin && col === 'ff_shipment_id') {
@@ -90,8 +108,19 @@ export function BookingInvoicingTab(props: Props) {
       for (const r of (v as { currency: string; amount: number }[]) ?? []) c[r.currency] = (c[r.currency] ?? 0) + Number(r.amount)
       setCost(c)
     }
-  }, [id, col, admin, rks])
-  useEffect(() => { void load() }, [load])
+  }, [id, col, admin, rks, sends, props.paymentOnly])
+  useEffect(() => { void load() }, [load, props.again])
+
+  // the customer's PDF copy follows the invoice (SQL 3801): saved again when the one on the portal no longer matches
+  const mayPublish = access.can('acc.invoice.publish.use') || (!!props.paymentOnly && access.can('acc.invoice.request_release.use'))
+  const shown = [...portal.values()].filter((x) => x.published_to_portal).map((x) => x.id).sort().join(',')
+  useEffect(() => {
+    if (!mayPublish || !shown) return
+    let on = true
+    void keepPortalPdfs(shown.split(',')).then((x) => { if (on) setNoPdf(x) })
+    return () => { on = false }
+  }, [mayPublish, shown])
+  const retryPdf = async (i: Inv) => { setBusy(i.id); const left = await keepPortalPdfs([i.id]); setNoPdf((v) => v.filter((x) => x !== i.id || left.includes(x))); setBusy('') }
 
   const push = async (i: Inv) => {
     setBusy(i.id); setMsg('')
@@ -106,7 +135,32 @@ export function BookingInvoicingTab(props: Props) {
     setBusy(''); setMsg(text || (data?.message ?? 'Draft pushed to Zoho.')); await load()
   }
 
-  if (!inv) return <Loading />
+  const publish = async (i: Inv) => {
+    setBusy(i.id); setMsg('')
+    const { error } = await supabase.rpc('publish_invoice', { p_invoice: i.id })
+    // Kinetic NVOCC: a customer on credit hold, an Admin or Approver releases the invoice first
+    if (props.paymentOnly && error?.message.includes('credit hold')) {
+      const why = window.prompt('This customer is on credit hold. Why should the invoice go out? Your reason goes to an Admin or Approver.')?.trim()
+      const r = why ? await supabase.rpc('request_invoice_release', { p_invoice: i.id, p_reason: why }) : null
+      setBusy(''); setMsg(!r ? error.message : r.error ? r.error.message : 'Asked. It goes to the customer once an Admin or Approver agrees.')
+      return
+    }
+    setBusy(''); setMsg(error ? error.message : `${i.erp_ref ?? i.invoice_no ?? 'The invoice'} is sent. The customer sees it on the portal now.`)
+    await load()
+  }
+  const reject = async () => {
+    if (!notFound) return
+    setBusy(notFound.id); setMsg('')
+    const { error } = await supabase.rpc('rks_payment_report_reject', { p_invoice: notFound.id, p_reason: notFound.why })
+    setBusy(''); setMsg(error ? error.message : 'The customer is told. The invoice is back in their To pay list.')
+    if (!error) setNotFound(null)
+    await load()
+  }
+  const openProof = async (path: string) => {
+    if (!(await openInTab(async () => (await supabase.storage.from('portal-payment-proofs').createSignedUrl(path, 300)).data?.signedUrl ?? null))) setMsg('The payment advice could not be opened.')
+  }
+
+  if (!inv) return props.paymentOnly ? null : <Loading />
   const state = (i: Inv) => (i.zoho_invoice_id ? 'In Zoho' : i.locked_at ? 'Created' : 'Draft')
   const taxInvs = rks && seeAmounts ? inv.filter((i) => i.doc_kind === 'Proforma' || i.status !== 'Draft') : []
   const mayPay = access.can('acc.receipts.use')
@@ -115,7 +169,7 @@ export function BookingInvoicingTab(props: Props) {
 
   return (
     <div className="space-y-4">
-      {payFor && <ReceiptsDialog invoice={payFor} onClose={() => setPayFor(null)} onChanged={() => { void load(); void reloadTds() }} />}
+      {payFor && <ReceiptsDialog invoice={payFor} onClose={() => setPayFor(null)} onChanged={() => { void load(); void reloadTds(); props.onChanged?.() }} />}
       {taxInvs.length > 0 && (
         <section className="rounded-card border border-border bg-surface" data-testid="tax-invoice-payments">
           <header className="border-b border-border px-4 py-3">
@@ -131,11 +185,16 @@ export function BookingInvoicingTab(props: Props) {
                 const p0 = payWord(i, totalOf(i), mine, credits.get(i.id))
                 const cut = mine.some((r) => !r.voided_at && Number(r.tds_amount) > 0)
                 const p = p0, noDecl = cut && !!tdsState?.pending
-                const ri: ReceiptInvoice = { id: i.id, ref: numberOf(i), currency: i.currency ?? 'INR', total: totalOf(i), party: i.party_name }
+                const op = portal.get(i.id)
+                // what the customer told us stays until a receipt is recorded after it
+                const said = op?.reported_at && p.bal > 0.005 && !mine.some((r) => !r.voided_at && r.created_at > (op.reported_at as string)) ? op : null
+                const ri: ReceiptInvoice = { id: i.id, ref: numberOf(i), currency: i.currency ?? 'INR', total: totalOf(i), party: i.party_name,
+                  told: said ? { on: said.reported_paid_on, amount: said.reported_amount, reference: said.reported_reference, proof: said.reported_proof_path } : undefined }
                 return (
-                  <tr key={i.id} className="h-11 border-t border-border">
+                  <Fragment key={i.id}>
+                  <tr className="h-11 border-t border-border">
                     <td className="px-3 font-mono text-text">{numberOf(i)}</td>
-                    <td className="px-3 text-text-2">{i.doc_kind === 'Proforma' ? 'Proforma' : 'Tax Invoice'}</td>
+                    <td className="px-3 text-text-2">{i.doc_kind}</td>
                     <td className="px-3 text-text-2">{fmtDate(i.invoice_date)}</td>
                     <td className="px-3 text-right font-mono text-text">{amountIn(i.currency, totalOf(i))}</td>
                     <td className="px-3 text-right font-mono text-text-2">{amountIn(i.currency, p.got)}</td>
@@ -143,6 +202,10 @@ export function BookingInvoicingTab(props: Props) {
                     <td className="px-3"><span className={`rounded px-2 py-0.5 text-[11px] font-semibold ${payTone(p.word)}`}>{p.word}</span>{noDecl && <span className="ml-2 text-[11px] text-warning" data-testid="tds-not-received">TDS declaration not received</span>}{i.doc_kind === 'Proforma' && p.word === 'Paid' && <span className="ml-2 text-[11px] text-text-muted">Tax Invoice can be created</span>}</td>
                     <td className="px-3 text-right">
                       <span className="inline-flex items-center justify-end gap-3">
+                        {!sends ? null : op?.published_to_portal ? <span className="text-[11px] text-text-muted">Sent to customer{noPdf.includes(i.id) && <> · <button className="text-link hover:underline disabled:opacity-50" disabled={busy === i.id} title="The customer sees this invoice without its PDF" onClick={() => void retryPdf(i)}>{busy === i.id ? 'Saving PDF…' : 'PDF not saved, retry'}</button></>}</span>
+                          // Siddharth, 26 Dec: a proforma goes to the customer only once it is approved and somebody presses this (the database refuses it too)
+                          : i.doc_kind === 'Proforma' && (appr.get(i.id)?.hold !== false || appr.get(i.id)?.request?.status !== 'Approved') ? <span className="text-[11px] text-text-muted" data-testid="send-after-approval">Send after approval</span>
+                          : mayPublish && op && <button className="text-[12px] font-medium text-link hover:underline disabled:opacity-50" disabled={busy === i.id} onClick={() => void publish(i)} data-testid="publish-portal">Send to customer</button>}
                         {p.bal > 0.005 && mayPay
                           ? <Button size="sm" onClick={() => setPayFor(ri)} data-testid="mark-paid">{rks ? 'Record payment' : 'Paid'}</Button>
                           : <button className="text-[12px] font-medium text-link hover:underline" onClick={() => setPayFor(ri)}>{noDecl && mayPay ? 'Add declaration' : mine.length ? 'Payments' : 'View'}</button>}
@@ -151,16 +214,35 @@ export function BookingInvoicingTab(props: Props) {
                       </span>
                     </td>
                   </tr>
+                  {said && (
+                    <tr data-testid="customer-says-paid"><td colSpan={8} className="px-3 pb-3">
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded border border-border bg-surface-head px-3 py-2 text-[12px] text-text">
+                        <span><b>Customer says paid</b> {amountIn(i.currency, Number(said.reported_amount ?? 0))}{said.reported_paid_on ? ` on ${fmtDate(said.reported_paid_on)}` : ''} · UTR <span className="font-mono">{said.reported_reference}</span></span>
+                        {said.reported_proof_path && <button className="font-medium text-link hover:underline" onClick={() => void openProof(said.reported_proof_path as string)}>Payment advice</button>}
+                        <span className="text-text-muted">Check the bank, then press Record payment.</span>
+                        {mayPay && notFound?.id !== i.id && <button className="font-medium text-link hover:underline" onClick={() => setNotFound({ id: i.id, why: '' })}>Not in our bank</button>}
+                        {notFound?.id === i.id && (
+                          <span className="flex w-full flex-wrap items-center gap-2">
+                            <input className="min-w-[14rem] flex-1 rounded-input border border-line bg-surface px-3 py-1.5" autoFocus maxLength={300} placeholder="What should the customer check?" aria-label="What should the customer check?" value={notFound.why} onChange={(e) => setNotFound({ id: i.id, why: e.target.value })} />
+                            <Button size="sm" disabled={busy === i.id || notFound.why.trim().length < 3} onClick={() => void reject()}>Tell the customer</Button>
+                            <Button size="sm" variant="ghost" onClick={() => setNotFound(null)}>Cancel</Button>
+                          </span>
+                        )}
+                      </div>
+                    </td></tr>
+                  )}
+                  </Fragment>
                 )
               })}
             </tbody>
           </table>
           </div>
+          {msg && <p className="border-t border-border px-4 py-2 text-[12px] text-text-2" role="status">{msg}</p>}
         </section>
       )}
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+      {!props.paymentOnly && <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
         {KINDS.map((k) => {
-          const mine = inv.filter((i) => i.currency === k.cur)
+          const mine = inv.filter((i) => i.currency === k.cur && i.doc_kind !== 'Debit Note')
           const first = mine[0]
           const ls = first ? lines.filter((l) => l.invoice_id === first.id) : []
           const total = mine.reduce((a, i) => a + Number(i.grand_total ?? 0), 0)
@@ -216,9 +298,9 @@ export function BookingInvoicingTab(props: Props) {
             </section>
           )
         })}
-      </div>
-      {msg && <p className="text-[12px] text-text">{msg}</p>}
-      {seeAmounts && (
+      </div>}
+      {msg && taxInvs.length === 0 && <p className="text-[12px] text-text">{msg}</p>}
+      {seeAmounts && !props.paymentOnly && (
         <div>
           <button className="mb-2 text-[12px] font-medium text-link hover:underline" onClick={() => setOpen((v) => !v)}>{open ? 'Hide all documents' : 'Show all documents (add, edit, notes, receipts)'}</button>
           {open && <InvoicingPanel {...props} />}

@@ -131,6 +131,19 @@ export function portalLoginAllowed(hostKind: CompanyKind | null, check: LoginChe
 }
 
 /**
+ * What a portal login sees when the home call gave no home. `failed`: the call broke, or the login is known to have a home.
+ * The old portal page has a statement of account and another company's name on it, so a customer of RKS or Kinetic never gets it (rule 21 of docs/RKS_PORTAL_RULES.md):
+ * 'retry' says that it did not open, 'closed' that this login opens nothing here (any more). When we cannot tell whose login it is, 'retry' too.
+ * `at`: the company of the address, for a customer; on those two addresses a customer without any login left gets 'closed' as well.
+ */
+export function pageWithoutHome(failed: boolean, rks: LoginCheck | 'unavailable', kinetic: LoginCheck | 'unavailable', at: CompanyKind | null = null): 'retry' | 'closed' | 'old' {
+  if (rks === 'unavailable' || kinetic === 'unavailable') return 'retry'
+  if (rks === 'customer' || kinetic === 'customer') return failed ? 'retry' : 'closed'
+  if (rks === null && kinetic === null && (at === 'rks' || at === 'kinetic')) return failed ? 'retry' : 'closed'
+  return 'old'
+}
+
+/**
  * Features 19 Dec 2026, section 4 (Siddharth, Dec 13 decision): a company's customer and agent logins work only on that
  * company's own address. Any other address (www.shippingdesk.in, the vercel.app name, another company's subdomain) shows
  * a page pointing to the right one and no data. localhost stays open for development.

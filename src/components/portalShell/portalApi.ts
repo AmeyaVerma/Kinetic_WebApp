@@ -1,3 +1,4 @@
+import { viewingPortal } from '../../lib/portalView'
 import { supabase } from '../../lib/supabaseClient'
 import { REQUEST_FILES_PER_MESSAGE, requestFileProblem, requestFilePath, parseFiles, type PortalFile } from '../../lib/portalFiles'
 import { parseProfile, kycFilePath, type PortalProfile } from '../../lib/portalProfile'
@@ -47,6 +48,11 @@ export async function uploadRequestFiles(tenantId: string, threadId: string, fil
   return out
 }
 
+/** Rule 25 (SQL 3803): notes what was opened or downloaded. Never in the way of the screen; not sent while an Admin views as the customer. */
+export function notePortal(action: 'Signed in' | 'Opened shipment' | 'Opened HBL draft' | 'Downloaded', ref?: string | null) {
+  if (!viewingPortal()) void Promise.resolve(supabase.rpc('portal_log', { p_action: action, p_ref: ref ?? null })).catch(() => undefined)
+}
+
 export async function openRequestFile(path: string): Promise<void> {
   const { data, error } = await supabase.storage.from(REQUEST_FILE_BUCKET).createSignedUrl(path, 120)
   if (error || !data?.signedUrl) throw new Error(error?.message ?? 'Could not open the file.')
@@ -85,7 +91,8 @@ export async function replyThread(tenantId: string, threadId: string, body: stri
 
 // ── Documents asked from the portal (1213) ───────────────────────────────────────────────────────────────────────────
 /** Open: nothing sent yet. Sent: the portal replied with a file and staff have not checked it. Done: staff marked it received. */
-export interface DocAsk { id: string; threadId: string; docType: string; ref: string | null; dueOn: string | null; status: 'Open' | 'Sent' | 'Done'; createdAt: string }
+export interface DocAsk { id: string; threadId: string; docType: string; ref: string | null; dueOn: string | null; status: 'Open' | 'Sent' | 'Done'; createdAt: string; /** an SI as the customer typed it (Kinetic) */ form: Record<string, unknown> | null }
+export const SI_PAPER = 'Shipping instructions (SI)'
 export const openAsks = (asks: DocAsk[]) => asks.filter((a) => a.status === 'Open')
 /** Before 1213 the call is missing; the page then simply shows no asks. */
 export async function loadDocAsks(): Promise<DocAsk[]> {
@@ -93,7 +100,7 @@ export async function loadDocAsks(): Promise<DocAsk[]> {
   if (error) { if (missingFn(error.message)) return []; throw new Error(error.message) }
   return ((data ?? []) as Row[]).map((a) => ({
     id: String(a.id), threadId: String(a.thread_id), docType: String(a.doc_type ?? ''), ref: s(a.ref), dueOn: s(a.due_on),
-    status: a.status === 'Done' ? 'Done' : a.status === 'Sent' ? 'Sent' : 'Open', createdAt: String(a.created_at ?? ''),
+    status: a.status === 'Done' ? 'Done' : a.status === 'Sent' ? 'Sent' : 'Open', createdAt: String(a.created_at ?? ''), form: (a.form ?? null) as DocAsk['form'],
   }))
 }
 
@@ -104,11 +111,20 @@ export async function loadNotices(): Promise<PortalNotice[]> {
   if (error) throw new Error(error.message)
   return ((data ?? []) as Row[]).map((n) => ({ id: String(n.id), type: String(n.type ?? ''), title: String(n.title ?? ''), body: s(n.body), link: s(n.link), readAt: s(n.read_at), createdAt: String(n.created_at ?? '') }))
 }
+/** How many are unread, for the bell. 0 when it cannot be read: a missing count must never block the page. */
+export async function countUnreadNotices(): Promise<number> {
+  if (viewingPortal()) return 0 // they would be the Admin's own
+  const { count, error } = await supabase.from('notifications').select('id', { count: 'exact', head: true }).is('read_at', null)
+  return error ? 0 : count ?? 0
+}
+/** Sent after notices are marked read, so the bell counts again. */
+export const NOTICES_READ = 'portal-notices-read'
 /** Marks only the given notices, so notices from another company the same person uses stay unread. */
 export async function markNoticesRead(ids: string[]): Promise<void> {
   if (ids.length === 0) return
   const { error } = await supabase.rpc('notifications_mark_read', { p_ids: ids })
   if (error) throw new Error(error.message)
+  window.dispatchEvent(new Event(NOTICES_READ))
 }
 
 // ── Company profile, KYC, people, email settings and saved parties (1207, 1209) ────────────────────────────────────────

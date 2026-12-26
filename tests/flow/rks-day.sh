@@ -16,10 +16,19 @@ run() { # <template> <copy> <file> <out>
 }
 run "$src" "flow_new_$$" rks-day.sql "$tmp/rks"
 run "$src" "flow_new_$$" kinetic-day.sql "$tmp/kin"
+# the HBL draft, for each company that has the portal rules on (SQL 3800 to 3830)
+: > "$tmp/hbl"; made+=("flow_hbl_$$")
+if [ "$(psql -Atqc "select to_regprocedure('public._portal_hbl_wait(uuid)') is not null" "$src")" = t ]; then
+  createdb -T "$src" "flow_hbl_$$"
+  on=$(psql -Atqc "select case when to_regprocedure('public._portal_rules_on(uuid)') is null then 'is_rks_tenant' else '_portal_rules_on' end" "$src")
+  for co in $(psql -Atqc "select split_part(name, ' ', 1) from public.tenants where public.$on(id) order by 1" "$src"); do
+    psql -v ON_ERROR_STOP=1 -v co="$co" -X -q -A -t -d "flow_hbl_$$" -f people.sql -f hbl-draft.sql >>"$tmp/hbl" 2>&1 || { cat "$tmp/hbl"; echo "The script itself stopped in hbl-draft.sql"; exit 1; }
+  done
+fi
 bad=0
-[ -n "${QUIET:-}" ] || cat "$tmp/rks" "$tmp/kin"
-if grep -h '^FAIL' "$tmp/rks" "$tmp/kin"; then bad=1; fi
-echo "RKS: $(grep -c '^ok' "$tmp/rks") steps right. Kinetic: $(grep -c '^ok' "$tmp/kin") steps right."
+[ -n "${QUIET:-}" ] || cat "$tmp/rks" "$tmp/kin" "$tmp/hbl"
+if grep -h '^FAIL' "$tmp/rks" "$tmp/kin" "$tmp/hbl"; then bad=1; fi
+echo "RKS: $(grep -c '^ok' "$tmp/rks") steps right. Kinetic: $(grep -c '^ok' "$tmp/kin") steps right. HBL draft: $(grep -c '^ok' "$tmp/hbl") steps right."
 if [ -n "$old" ]; then
   run "$old" "flow_old_$$" kinetic-day.sql "$tmp/kin_old"
   if diff "$tmp/kin_old" "$tmp/kin"; then echo "Kinetic: the same as $old."; else echo "FAIL Kinetic is not the same as $old (above: < $old, > $src)"; bad=1; fi

@@ -1,3 +1,4 @@
+import { requestedView } from './lib/portalView'
 import { useIdleSignOut } from './lib/useIdleSignOut'
 import { OtpGate } from './components/auth/OtpGate'
 import { DataUseGate } from './components/auth/DataUseGate'
@@ -143,6 +144,7 @@ const loadChooser = () => import('./pages/CompanyChooserPage')
 const CompanyChooserPage = lazy(() => loadChooser().then((m) => ({ default: m.CompanyChooserPage })))
 const SettingsPage = lazy(() => import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage })))
 const MySettingsPage = lazy(() => import('./pages/SettingsPage').then((m) => ({ default: m.MySettingsPage })))
+const PortalViewAs = lazy(() => import('./pages/rks/portal/PortalViewAs').then((m) => ({ default: m.PortalViewAs })))
 const ExternalPortal = lazy(() => import('./pages/ExternalPortal').then((m) => ({ default: m.ExternalPortal })))
 const UsersRolesPage = lazy(() => import('./pages/admin/UsersRolesPage').then((m) => ({ default: m.UsersRolesPage })))
 const CompanySettingsPage = lazy(() => import('./pages/admin/CompanySettingsPage').then((m) => ({ default: m.CompanySettingsPage })))
@@ -350,6 +352,14 @@ export default function App() {
     }
   }
 
+  // Rule 24 (docs/RKS_PORTAL_RULES.md): an Admin looks at the customer portal as one login sees it, in its own tab
+  const view = user.role === 'admin' && (kind === 'rks' || kind === 'kinetic') ? requestedView() : null
+  if (view) return (
+    <MfaGate role={user.role} onSignOut={signOut}><OtpGate onSignOut={signOut}><DataUseGate onSignOut={signOut}>
+      <BrowserRouter><Suspense fallback={<BootLoading />}><PortalViewAs user={user} account={view} /></Suspense></BrowserRouter>
+    </DataUseGate></OtpGate></MfaGate>
+  )
+
   // External roles → scoped portal, no internal shell
   if (isExternal(user.role)) {
     return (
@@ -440,7 +450,7 @@ export default function App() {
           <Route path="/accounts/ageing" element={rksLook ? <Navigate to="/accounts?tab=ageing" replace /> : <Guard module="accounts"><><AgeingPage /></></Guard>} />
           {/* 20 Dec (page plan): RKS has one Inbox on the main menu, Portal requests and Mail and documents as its tabs */}
           <Route path="/inbox" element={kind === 'rks' ? <RksInbox /> : <MailInboxPage />} />
-          <Route path="/portal-requests" element={kind === 'rks' ? <Navigate to="/inbox" replace /> : <Guard module="freight"><PortalRequestsPage /></Guard>} />
+          <Route path="/portal-requests" element={kind === 'rks' ? <Navigate to="/inbox" replace /> : <Guard module="freight">{kind === 'kinetic' ? <RksInboxPage /> : <PortalRequestsPage />}</Guard>} />
           <Route path="/detention" element={<Guard module="tracker"><DetentionOrMnr /></Guard>} />
           <Route path="/master" element={kind === 'kinetic' ? <KlMasterDataPage /> : <Guard module="master"><MasterDataPage /></Guard>} />
           <Route path="/master/parties" element={<Guard module="master"><PartiesMasterPage /></Guard>} />
