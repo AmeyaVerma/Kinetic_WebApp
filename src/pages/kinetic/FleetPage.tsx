@@ -34,9 +34,10 @@ const PAGE = 50
 
 /** `over`: days past its free days, from the container clock (E8), the count Free days & M&R shows; never from the old free days typed on the container. */
 export function nextStep(b: Pick<KlBox, 'fleetStatus' | 'bookingRef'>, over = 0): string {
+  if (over > 0) return `${over} ${over === 1 ? 'day' : 'days'} past free days`
   switch (b.fleetStatus) {
     case 'available': return b.bookingRef ? 'Allocated' : 'Ready to allocate'
-    case 'empty_out': case 'full_out': return over > 0 ? `${over} ${over === 1 ? 'day' : 'days'} past free days` : 'With customer'
+    case 'empty_out': case 'full_out': return 'With customer'
     case 'full_in': return 'Waits to load'
     case 'on_vessel': case 'in_transshipment': return 'On the way'
     case 'discharged': return 'Waits for delivery'
