@@ -130,7 +130,7 @@ export function lineFromItem(i: InvoiceItem, invCur: string, source: EditorLine[
 const isNoteDoc = (k?: string | null) => k === 'Credit Note' || k === 'Debit Note'
 
 export function InvoiceEditor({
-  invoiceId, docType, booking, ff, prefillLines, prefillParty, against, lane, pickBooking, onClose,
+  invoiceId, docType, booking, ff, prefillLines, prefillParty, against, lane, pickBooking, onClose, onCreditNote,
 }: {
   invoiceId: string | null
   docType: DocType
@@ -144,6 +144,8 @@ export function InvoiceEditor({
   /** Opened from Invoicing (23 Dec): the booking is chosen here, or left empty. Gives the lines to start with, if any. */
   pickBooking?: (b: PickedBooking | null) => Promise<EditorLine[] | null>
   onClose: () => void
+  /** Starts a Credit Note against this invoice (from the Delete box, SQL 3667). */
+  onCreditNote?: () => void
 }) {
   const user = useCurrentUser()
   const viewAs = useAuthStore((s) => s.viewAsRole)
@@ -879,7 +881,7 @@ export function InvoiceEditor({
             <textarea value={why} onChange={(e) => setWhy(e.target.value)} rows={2} maxLength={600} data-testid="send-why" className="mt-1 w-full rounded-input border border-line bg-surface px-3 py-2 text-[16px] text-heading md:text-sm" /></label>}
           <p className="text-[13px] text-text-muted">The approvers see these{needWhy ? ' and your reason' : ''} too.</p></div>}
       </Modal>
-      {adminDeleting && row && <AdminDeleteInvoiceDialog invoiceId={row.id} onClose={() => setAdminDeleting(false)} onDeleted={() => { setAdminDeleting(false); onClose() }} />}
+      {adminDeleting && row && <AdminDeleteInvoiceDialog invoiceId={row.id} onClose={() => setAdminDeleting(false)} onDeleted={() => { setAdminDeleting(false); onClose() }} onCreditNote={onCreditNote && (() => { setAdminDeleting(false); onCreditNote() })} />}
       <Modal
         open={deleting}
         onClose={() => setDeleting(false)}
