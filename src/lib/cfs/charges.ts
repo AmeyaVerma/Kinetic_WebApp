@@ -93,18 +93,19 @@ export function containerServices(c: SvcBox, jo: { tariff_id: string | null; jo_
   const tid = jo.tariff_id
   const name = (code: string, fb?: string) => ctx.defs.find((d) => d.code === code)?.name ?? FALLBACK_CHARGES[code] ?? fb ?? code
   const notes: string[] = []
-  if (!tid) return { rows: [], notes: ['No tariff is linked to this job order: add one before invoicing.'] }
+  // no tariff: the services still come, each without a rate, so the rates can be typed
+  if (!tid) notes.push('The customer on the job order has no tariff for this CFS: type the rates, or add the tariff first.')
   const rows: SvcRow[] = []
   const push = (code: string, rate: number | null, qty: number, mandatory: boolean, note = '') => rows.push({ code, label: name(code), rate, qty, container_id: c.id, container_no: c.container_no, mandatory, note })
   // handling by delivery type
   const dv = deliveryOf(c, jo)
-  if (!dv) notes.push(`${c.container_no}: delivery type is not set on the job order; the Factory destuff handling rate is used.`)
+  if (!dv && tid) notes.push(`${c.container_no}: delivery type is not set on the job order; the Factory destuff handling rate is used.`)
   const want = DELIVERY_TARIFF[dv ?? 'loaded']
   const cand = ctx.lines.filter((l) => l.tariff_id === tid && sz(l.size) === sz(c.size))
   const score = (l: TLineD) => (l.delivery === want ? 4 : 0) + (l.cargo_type === (c.cargo ?? 'General') ? 2 : 0) + (l.jo_type === jo.jo_type ? 1 : l.jo_type === 'Any' ? 0.5 : 0)
   const h = [...cand].sort((a, b) => score(b) - score(a))[0]
   if (h && h.delivery !== want) notes.push(`${c.container_no}: the tariff has no "${want}" handling line for this size; "${h.delivery}" was used.`)
-  push('handling', h?.rate ?? null, 1, false, h ? (h.rate == null ? 'no price in tariff' : '') : 'no handling line for this size in the tariff')
+  push('handling', h?.rate ?? null, 1, false, h ? (h.rate == null ? 'no price in tariff' : '') : tid ? 'no handling line for this size in the tariff' : 'no tariff: type the rate')
   const ad = ctx.addons.filter((a) => a.tariff_id === tid)
   const addon = (code: string) => ad.find((a) => a.code === code && sz(a.size) === sz(c.size)) ?? ad.find((a) => a.code === code && !a.size) ?? ad.find((a) => a.code === code)
   const price = (code: string) => { const a = addon(code); return a?.rate != null ? a.rate * (a.multiplier ?? 1) : null }

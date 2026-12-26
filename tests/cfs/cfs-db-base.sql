@@ -27,3 +27,11 @@ create function public.auth_role() returns text language sql stable as $$ select
 create function public.can(k text) returns boolean language sql stable as $$ select public.is_admin() or k = any (string_to_array(coalesce(current_setting('t.keys', true), ''), ',')) $$;
 create function public.access_admin_check(p uuid) returns void language sql as $$ select $$;
 create function public.audit_row_change() returns trigger language plpgsql as $$ begin return null; end $$;
+
+-- the Zoho bank feed (1890), as 3904 needs it
+create table public.zoho_bank_feed_config (key text primary key, value text not null); insert into public.zoho_bank_feed_config values ('tenants', '1aca8f16-a17c-4a99-96a9-a67302d0a430');
+create table public.zoho_connections (tenant_id uuid primary key, connected boolean);
+create table public.zoho_bank_txns (tenant_id uuid, txn_id text, account_id text, date date, amount numeric, direction text, status text not null default '', description text not null default '', payee text not null default '', reference text not null default '',
+  currency text not null default 'INR', first_seen_at timestamptz not null default now(), changed_at timestamptz not null default now(), removed_at timestamptz, primary key (tenant_id, txn_id));
+create table public.zoho_bank_feed_runs (id uuid primary key default gen_random_uuid(), tenant_id uuid, finished_at timestamptz, error text);
+create table public.zoho_bank_feed_state (tenant_id uuid primary key, last_ok_at timestamptz, last_error text, fail_count int not null default 0);

@@ -19,12 +19,12 @@ import { askText } from '../../components/ui/askText'
 import { playMoment } from '../../lib/moments'
 import { FreeDaysBar } from '../../components/ui/Moments'
 import { useCfsTenant, useConfig, usePartners, useRows, stageOf, stageTone, validContainer, cleanContainer, fmtDate, fmtDT, freeDays, daysBetween, todayIso, type Container, type JobOrder, type Partner } from '../../lib/cfs/core'
-import { buildMail, mailKindOf, REQUIRED_FILES, FILE_KINDS, type MailKind } from '../../lib/cfs/mail'
-import { AddLookupModal, AddNameModal, AddPartyModal, AddVesselVoyageModal, AddZohoPartyModal, MasterPick, Pick, useLookupOpts, usePartyOpts, vvLabel, type Voyage } from '../../components/cfs/Pickers'
+import { buildMail, mailKindOf, REQUIRED_FILES, FILE_KINDS, isBlFile, isEdiFile, type MailKind } from '../../lib/cfs/mail'
+import { AddLookupModal, AddNameModal, AddPartyModal, AddVesselVoyageModal, AddZohoPartyModal, MasterPick, Pick, TerminalPick, usePartyOpts, vvLabel, type Voyage } from '../../components/cfs/Pickers'
 import { Area, Card, Chip, ErrorLine, Input, Lab, Note, Select, useCan } from '../../components/cfs/ui'
 import { FxPdfButtons, fedrexPdf, useFedrexCompany } from '../../components/cfs/FxPdf'
 import { fedrexJobOrderDoc, type FxJob } from '../../lib/cfs/fedrexDoc'
-import { sameName, sameVoyage, sizeWord, type JoRead } from '../../lib/cfs/joRead'
+import { blSlot, doubt, mergeBoxes, ownBl, pickBl, sameName, sameVoyage, type JoRead, type OnJob } from '../../lib/cfs/joRead'
 import { readPaper, ReadPaperModal } from './jo/ReadPaper'
 import { BackLink } from '../../components/ui/BackLink'
 
@@ -69,14 +69,16 @@ export function CfsJobOrderPage() {
   const [loaded, setLoaded] = useState(isNew)
   const [typeOpen, setTypeOpen] = useState(false)
   const [mailOpen, setMailOpen] = useState(false)
-  const fx = useFedrexCompany(); const ports = useLookupOpts('port')
+  const fx = useFedrexCompany()
   // a BL or EDI file given before the first save: read at once, attached when the job order is saved
   const [waiting, setWaiting] = useState<{ file: File; kind: string }[]>([])
-  const [read, setRead] = useState<JoRead | null>(null); const [reading, setReading] = useState('')
+  // files read and not yet on the job order, oldest first; the first one waits in the window only when it may be the wrong file
+  const [queue, setQueue] = useState<JoRead[]>([]); const [asking, setAsking] = useState<JoRead | null>(null); const [reading, setReading] = useState('')
+  const [autoSave, setAutoSave] = useState<string[] | null>(null)
   const [adding, setAdding] = useState<null | 'cha' | 'shipper' | 'consignee' | 'line' | 'voyage' | 'customer'>(null)
   // 20 Dec: what was typed in the picker, so the add form opens with it filled in; the container row the size or cargo is being added for
   const [addText, setAddText] = useState('')
-  const [addLk, setAddLk] = useState<null | { kind: 'size' | 'cargo' | 'port'; row: number; text: string }>(null)
+  const [addLk, setAddLk] = useState<null | { kind: 'size' | 'cargo'; row: number; text: string }>(null)
   const startAdd = (k: NonNullable<typeof adding>) => (t: string) => { setAddText(t); setAdding(k) }
   const cha = usePartyOpts('cha'); const shipper = usePartyOpts('shipper'); const consignee = usePartyOpts('consignee')
   const lines = useRows<{ id: string; name: string; active: boolean }>('cfs_lines', { order: 'name', asc: true, limit: 2000 })
@@ -142,8 +144,8 @@ export function CfsJobOrderPage() {
     return w
   }, [f.edi_count, f.packages, f.weight, filled])
 
-  const save = async () => {
-    setErr(null); setMsg([])
+  const save = async (keep: string[] = []) => {
+    setErr(null); setMsg(keep)
     if (!tenant) return
     if (!f.partner_code) { setErr('Choose the CFS first (MSWC or DRT).'); return }
     // an invalid container stays on the screen with its message; everything else is saved
@@ -152,7 +154,7 @@ export function CfsJobOrderPage() {
     const status = missing.length === 0 && checked.every((r) => !r.err) ? 'ready' : 'draft'
     const type = isNew ? (source === 'EDI' ? 'Enbloc' : f.jo_type === 'Non-DPD' ? 'Non-DPD' : 'DPD') : undefined
     const cust = customers.rows.find((c) => c.name === f.customer_name)
-    let tariff_id: string | null = jo?.tariff_id ?? null
+    let tariff_id: string | null = jo && jo.customer_name === (f.customer_name || null) && jo.partner_code === f.partner_code ? jo.tariff_id : null // another customer: never the tariff of the one before
     if (f.customer_name && f.partner_code) {
       // the customer's own tariff for this CFS (change 7); a name match only for customers not in the master
       const t = cust ? await supabase.from('cfs_tariffs').select('id').eq('tenant_id', tenant).eq('partner_code', f.partner_code).eq('customer_id', cust.id).eq('status', 'active').order('version', { ascending: false }).limit(1)
@@ -184,13 +186,18 @@ export function CfsJobOrderPage() {
     }
     const problems: string[] = []; const left = checked.filter((x) => x.container_no.trim() && x.err)
     if (left.length) problems.push(...left.map((x) => `${x.container_no}: ${x.err}. Not saved.`))
-    for (const r of checked.filter((x) => x.container_no.trim() && !x.err)) {
-      const c = { tenant_id: tenant, job_order_id: joId, container_no: cleanContainer(r.container_no), size: r.size || null, ctype: r.size.replace(/^\d+/, '') || null, cargo: r.cargo || 'General', seal_no: r.seal_no || null, weight: num(r.weight), packages: num(r.packages), delivery_type: r.delivery_type || null }
+    const good = checked.filter((x) => x.container_no.trim() && !x.err)
+    const boxOf = (r: CRow) => ({ tenant_id: tenant, job_order_id: joId, container_no: cleanContainer(r.container_no), size: r.size || null, ctype: r.size.replace(/^\d+/, '') || null, cargo: r.cargo || 'General', seal_no: r.seal_no || null, weight: num(r.weight), packages: num(r.packages), delivery_type: r.delivery_type || null })
+    // new boxes go together in one call; only if the database refuses one are they sent one by one, to name the box and keep the others
+    const fresh = good.filter((x) => !x.id); const together = fresh.length > 1 && !(await supabase.from('cfs_containers').insert(fresh.map(boxOf))).error
+    for (const r of good) {
+      if (!r.id && together) continue
+      const c = boxOf(r)
       const res = r.id ? await supabase.from('cfs_containers').update(c).eq('id', r.id) : await supabase.from('cfs_containers').insert(c)
       if (res.error) { problems.push(`${c.container_no}: ${res.error.message} Not saved.`); left.push({ ...r, err: res.error.message }) }
     }
     if (left.length && status === 'ready') await supabase.from('cfs_job_orders').update({ status: 'draft' }).eq('id', joId!)
-    carry = left.length ? { id: joId!, rows: left, why: problems } : null
+    carry = left.length ? { id: joId!, rows: left, why: [...problems, ...keep] } : null
     for (const w of waiting) await attach(w.file, w.kind, joId!)
     setWaiting([])
     toast(left.length ? `Saved, but ${left.length} container${left.length > 1 ? 's were' : ' was'} not: see the message` : status === 'ready' ? 'Saved: Ready' : 'Saved as a draft: nothing typed is lost')
@@ -229,38 +236,68 @@ export function CfsJobOrderPage() {
     if (error) setErr(`${file.name} was not attached: ${error.message}`)
     return !error
   }
-  const upload = async (file: File, kind: string) => {
-    if (!tenant) return
+  // a paper from the checklist: attached, then ticked as received, the same tick as on CFS OUT (which the gate asks for)
+  const uploadDoc = async (file: File, kind: string, flag: DocFlag | null, label: string) => {
+    if (!jo || !(await upload(file, kind)) || !flag || jo[flag]) return
+    const { error } = await supabase.from('cfs_job_orders').update({ [flag]: true }).eq('id', jo.id)
+    if (error) { setErr(`The file is attached, but ${label} could not be ticked as received: ${error.message}`); return }
+    setJo((p) => (p ? { ...p, [flag]: true } : p))
+    await supabase.from('cfs_jo_events').insert({ tenant_id: tenant, job_order_id: jo.id, kind: 'docs', detail: `${label} received (file uploaded)`, by_name: me })
+  }
+  const upload = async (file: File, kind: string): Promise<boolean> => {
+    if (!tenant) return false
     if (!jo) setWaiting((p) => [...p, { file, kind }])
-    else if (await attach(file, kind, jo.id)) { toast('File attached'); const { data } = await supabase.from('cfs_jo_files').select('*').eq('job_order_id', jo.id).order('at', { ascending: false }); setFiles((data as JFile[]) ?? []) }
+    else {
+      if (!(await attach(file, kind, jo.id))) return false
+      toast('File attached')
+      const { data } = await supabase.from('cfs_jo_files').select('*').eq('job_order_id', jo.id).order('at', { ascending: false }); setFiles((data as JFile[]) ?? [])
+    }
     if ((kind === 'BL' || kind === 'EDI') && !locked) await readFile(file, kind)
+    return true
   }
   const readFile = async (file: File, kind: 'BL' | 'EDI') => {
     setReading(`Reading ${file.name}…`)
-    try { setRead(await readPaper(file, kind, setReading)) } catch (e) { setErr(`${file.name} could not be read${e instanceof Error && e.message ? `: ${e.message}` : ''}. Type the details instead.`) } finally { setReading('') }
+    try { const got = await readPaper(file, kind, setReading); setQueue((p) => [...p, got]) } catch (e) { setErr(`${file.name} could not be read${e instanceof Error && e.message ? `: ${e.message}` : ''}. Type the details instead.`) } finally { setReading('') }
   }
   const readStored = async (x: JFile) => {
     const { data, error } = await supabase.storage.from('cfs-files').download(x.storage_path)
     if (error || !data) { setErr(error?.message ?? 'The file could not be opened.'); return }
     await readFile(new File([data], x.file_name, { type: data.type }), x.kind === 'EDI' ? 'EDI' : 'BL')
   }
+  const job: OnJob = { mine: f.partner_code, hbl: f.hbl_no, mbl: f.mbl_no, boxes: filled.map((r) => cleanContainer(r.container_no)), cfs: partners.rows.filter((p) => p.active) }
+  // 27 Dec: what was read goes on the job order at once. One file at a time, so a BL and an EDI given together both see what the other brought
+  const next = queue[0]; const ready = loaded && !partners.loading && !lookups.loading
+  useEffect(() => {
+    if (!next || asking || autoSave || !ready) return
+    const own = next.bls ? ownBl(next.bls, job) : null; const one = next.bls ? (own ? pickBl(next, own) : null) : next
+    setQueue((p) => p.slice(1))
+    if (!one || doubt(one, job)) setAsking(one ?? next); else putRead(one, blSlot(one, job))
+  }, [next, asking, autoSave, ready]) // eslint-disable-line react-hooks/exhaustive-deps
+  // the save runs on the next drawing, when the form holds what was just read
+  useEffect(() => { if (autoSave) { void save(autoSave).finally(() => setAutoSave(null)) } }, [autoSave]) // eslint-disable-line react-hooks/exhaustive-deps
   // only empty boxes are filled: what a person typed is never replaced
-  const useRead = (r: JoRead, blIs: 'hbl' | 'mbl') => {
+  const putRead = (r: JoRead, blIs: 'hbl' | 'mbl') => {
     const voy = voyages.rows.find((v) => sameVoyage(r.vessel, r.voyage, { vessel: vName.get(v.vessel_id) ?? '', voyage: v.voyage }))
     const con = sameName(r.consignee, consignee.opts); const shp = sameName(r.shipper, shipper.opts)
     setF((p) => ({ ...p, [`${blIs}_no`]: p[`${blIs}_no`] || (r.bl ?? ''), [`${blIs}_date`]: p[`${blIs}_date`] || (r.bl_date ?? ''),
-      port_of_loading: p.port_of_loading || (r.pol ?? ''), cargo_desc: p.cargo_desc || (r.cargo ?? ''), packages: p.packages || String(r.packages ?? ''), weight: p.weight || String(r.weight ?? ''), igm_no: p.igm_no || (r.igm_no ?? ''), igm_date: p.igm_date || (r.igm_date ?? ''),
+      port_of_loading: p.port_of_loading || (r.pol ?? ''), cargo_desc: p.cargo_desc || (r.cargo ?? ''), packages: p.packages || String(r.packages ?? ''), weight: p.weight || String(r.weight ?? ''), igm_no: p.igm_no || (r.igm_no ?? ''), igm_date: p.igm_date || (r.igm_date ?? ''), item_no: p.item_no || (r.item_no ?? ''),
+      ...(!p.partner_code && r.cfs_code ? { partner_code: partners.rows.find((x) => x.active && (x.edi_code ?? '').trim().toUpperCase() === r.cfs_code!.toUpperCase())?.code ?? '' } : {}),
       ...(con && !p.consignee ? { consignee: con.name, consignee_id: con.id } : {}), ...(shp && !p.shipper ? { shipper: shp.name, shipper_id: shp.id } : {}),
-      ...(voy && !p.voyage_id ? { voyage_id: voy.id, voyage: voy.voyage, vessel_id: voy.vessel_id, vessel: vName.get(voy.vessel_id) ?? '', eta: voy.eta ?? p.eta, etb: voy.etb ?? p.etb, igm_no: voy.igm_no ?? p.igm_no, igm_date: voy.igm_date ?? p.igm_date } : {}),
+      ...(voy && !p.voyage_id ? { voyage_id: voy.id, voyage: voy.voyage, vessel_id: voy.vessel_id, vessel: vName.get(voy.vessel_id) ?? '', eta: voy.eta ?? p.eta, etb: voy.etb ?? p.etb, igm_no: voy.igm_no ?? p.igm_no, igm_date: voy.igm_date ?? p.igm_date, port_of_discharge: voy.terminal || p.port_of_discharge } : {}),
       ...(r.from === 'EDI' ? { edi_count: String(r.boxes.length) } : {}) }))
-    const have = new Set(rows.map((x) => cleanContainer(x.container_no)))
-    const add = r.boxes.filter((b) => !have.has(b.container_no)).map((b): CRow => ({ ...emptyRow(), container_no: b.container_no, size: sizeWord(b, opts('size')), seal_no: b.seal_no ?? '', weight: b.weight ? String(b.weight) : '', packages: b.packages ? String(b.packages) : '' }))
-    setRows((p) => { const keep = p.filter((x) => x.container_no.trim() || x.id); return keep.length + add.length ? [...keep, ...add] : p })
+    const m = mergeBoxes(rows.filter((x) => x.container_no.trim() || x.id), r.boxes, opts('size'), emptyRow)
+    if (m.rows.length) setRows(m.rows)
     if (isNew && r.from === 'EDI') setSource('EDI') // an EDI file makes it an Enbloc job order
-    setRead(null)
-    const todo = [r.vessel && !voy && !f.voyage_id && `vessel ${[r.vessel, r.voyage].filter(Boolean).join(' ')}`, r.consignee && !con && !f.consignee && `consignee ${r.consignee}`, r.shipper && !shp && !f.shipper && `shipper ${r.shipper}`].filter(Boolean) as string[]
-    setMsg(todo.length ? [`Not in the masters yet, pick or add: ${todo.join('; ')}.`] : [])
-    toast(`${add.length} container(s) added. Save to keep them.`)
+    setAsking(null)
+    const todo = [!r.vessel && r.imo && !f.voyage_id && `the vessel (the file gives only IMO ${r.imo}${r.voyage ? `, voyage ${r.voyage}` : ''})`, r.vessel && !voy && !f.voyage_id && `vessel ${[r.vessel, r.voyage].filter(Boolean).join(' ')}`, r.consignee && !con && !f.consignee && `consignee ${r.consignee}`, r.shipper && !shp && !f.shipper && `shipper ${r.shipper}`].filter(Boolean) as string[]
+    const badNo = r.boxes.map((b) => b.container_no).filter((c) => isoCheck(c)); const had = job.boxes.length > 0
+    const notes = [!r.boxes.length && 'No container number was found in the file. Type or paste them in the list.', r.how === 'scan' && 'This was a scan: check every container number against the paper, then save.', badNo.length && `Check digit does not match, look at the paper: ${badNo.join(', ')}.`, m.differ.length && `The papers differ, what was there first is kept: ${m.differ.join('; ')}.`, had && m.added && `${m.added} container(s) in the file were not on the job order before: check, then save.`, r.repeated.length && `Listed more than once in the file, taken once: ${r.repeated.join(', ')}.`, todo.length && `Not in the masters yet, pick or add: ${todo.join('; ')}.`].filter(Boolean) as string[]
+    setMsg(notes)
+    const what = [m.added && `${m.added} container${m.added === 1 ? '' : 's'} added`, m.filled && `${m.filled} completed`].filter(Boolean).join(', ') || 'No new container in the file'
+    // a job order that is saved already takes them straight away; a doubtful number waits for a person, because a saved box cannot be removed
+    const sure = !!jo && !!f.partner_code && !!r.boxes.length && r.how !== 'scan' && !badNo.length && !(had && m.added)
+    if (sure) setAutoSave(notes)
+    toast(sure ? `${what}. Saving…` : `${what}. Save to keep ${m.added === 1 ? 'it' : 'them'}.`)
   }
   const openFile = async (p: string) => {
     const { data } = await supabase.storage.from('cfs-files').createSignedUrl(p, 300)
@@ -293,6 +330,7 @@ export function CfsJobOrderPage() {
   if (!loaded) return <p className="text-sm text-mut">Loading…</p>
   const stage = jo ? stageOf(jo, cs) : 'Draft'
   const cancelled = !!(jo as (JobOrder & { cancelled_at?: string | null }) | null)?.cancelled_at
+  const canFile = !locked && !cancelled && can('cfs.jo.use')
   const kind: MailKind = mailKindOf({ source, jo_type: (jo?.jo_type ?? (source === 'EDI' ? 'Enbloc' : f.jo_type)) as JobOrder['jo_type'] })
   const lateDays = sum.current?.late && sum.current.planned ? daysBetween(sum.current.planned, todayIso()) : null
   const more = jo ? [
@@ -364,15 +402,15 @@ export function CfsJobOrderPage() {
               <Lab label="MBL number"><Input disabled={locked} value={f.mbl_no} onChange={(e) => set('mbl_no', e.target.value)} placeholder="HBL or MBL is needed" /></Lab>
               <Lab label="MBL date"><Input type="date" disabled={locked} value={f.mbl_date} onChange={(e) => set('mbl_date', e.target.value)} /></Lab>
               <MasterPick label="Shipping line" disabled={locked} value={f.line} opts={lines.rows.filter((x) => x.active).map((x) => ({ id: x.id, name: x.name }))} onPick={(id, n) => setF((p) => ({ ...p, line: n, line_id: id }))} onAdd={startAdd('line')} />
-              <MasterPick label="Vessel and voyage" wide disabled={locked} value={vvLabel(f.vessel, f.voyage)} opts={voyOpts} hint="ETA, ETB, IGM number and IGM date are kept on this vessel-voyage in the master: what you save here updates it, and every job order on it shows the same"
-                onPick={(id) => { const v = voyages.rows.find((x) => x.id === id); if (v) setF((p) => ({ ...p, voyage_id: v.id, voyage: v.voyage, vessel_id: v.vessel_id, vessel: vName.get(v.vessel_id) ?? p.vessel, eta: v.eta ?? '', etb: v.etb ?? '', igm_no: v.igm_no ?? '', igm_date: v.igm_date ?? '' })) }} onAdd={startAdd('voyage')} noun="vessel and voyage" />
+              <MasterPick label="Vessel and voyage" wide disabled={locked} value={vvLabel(f.vessel, f.voyage)} opts={voyOpts} hint="ETA, ETB, terminal, IGM number and IGM date are kept on this vessel-voyage in the master: what you save here updates it, and every job order on it shows the same"
+                onPick={(id) => { const v = voyages.rows.find((x) => x.id === id); if (v) setF((p) => ({ ...p, voyage_id: v.id, voyage: v.voyage, vessel_id: v.vessel_id, vessel: vName.get(v.vessel_id) ?? p.vessel, eta: v.eta ?? '', etb: v.etb ?? '', igm_no: v.igm_no ?? '', igm_date: v.igm_date ?? '', port_of_discharge: v.terminal || (p.voyage_id ? '' : p.port_of_discharge) })) }} onAdd={startAdd('voyage')} noun="vessel and voyage" />
               <Lab label="ETA Nhava Sheva"><Input type="date" disabled={locked} value={f.eta} onChange={(e) => set('eta', e.target.value)} /></Lab>
               <Lab label="ETB"><Input type="date" disabled={locked} value={f.etb} onChange={(e) => set('etb', e.target.value)} /></Lab>
               <Lab label="IGM number"><Input disabled={locked} value={f.igm_no} onChange={(e) => set('igm_no', e.target.value)} /></Lab>
               <Lab label="IGM date"><Input type="date" disabled={locked} value={f.igm_date} onChange={(e) => set('igm_date', e.target.value)} /></Lab>
               <Lab label="Item number"><Input disabled={locked} value={f.item_no} onChange={(e) => set('item_no', e.target.value)} /></Lab>
               <Lab label="Port of loading"><Input disabled={locked} value={f.port_of_loading} onChange={(e) => set('port_of_loading', e.target.value)} /></Lab>
-              <Lab label="Terminal, Nhava Sheva"><Pick noun="terminal" none="Not known yet" disabled={locked} value={f.port_of_discharge} onChange={(v) => set('port_of_discharge', v)} opts={[...ports.opts, ...(f.port_of_discharge && !ports.opts.some((o) => o.id === f.port_of_discharge) ? [{ id: f.port_of_discharge, name: f.port_of_discharge }] : [])]} onAdd={(t) => setAddLk({ kind: 'port', row: -1, text: t })} /></Lab>
+              <TerminalPick disabled={locked} value={f.port_of_discharge} onChange={(v) => set('port_of_discharge', v)} />
               <MasterPick label="Consignee" wide disabled={locked} value={f.consignee} opts={consignee.opts} hint={consignee.opts.find((o) => o.id === f.consignee_id)?.sub} onPick={(id, n) => setF((p) => ({ ...p, consignee: n, consignee_id: id }))} onAdd={startAdd('consignee')} />
               <MasterPick label="Shipper" disabled={locked} value={f.shipper} opts={shipper.opts} hint={shipper.opts.find((o) => o.id === f.shipper_id)?.sub} onPick={(id, n) => setF((p) => ({ ...p, shipper: n, shipper_id: id }))} onAdd={startAdd('shipper')} />
               <Lab label="Cargo description" wide><Input disabled={locked} value={f.cargo_desc} onChange={(e) => set('cargo_desc', e.target.value)} /></Lab>
@@ -384,7 +422,7 @@ export function CfsJobOrderPage() {
               {(f.jo_type === 'Non-DPD' || jo?.jo_type === 'Non-DPD') && <Lab label="Non-DPD papers (LOI or bond)" wide><Input disabled={locked} value={f.non_dpd_papers} onChange={(e) => set('non_dpd_papers', e.target.value)} /></Lab>}
             </div>
           </Card>
-          <JoDocs waiting={waiting} reading={reading} onRead={readStored} jo={jo} files={files} canUse={!locked && !cancelled && can('cfs.jo.use')} onUpload={upload} onOpen={openFile} />
+          <JoDocs waiting={waiting} reading={reading} onRead={readStored} jo={jo} files={files} canUse={!locked && !cancelled && can('cfs.jo.use')} onUpload={(x, k) => void (jo && k === 'BL' ? uploadDoc(x, 'BL', 'doc_bl', 'BL copy') : upload(x, k))} onOpen={openFile} />
         </>)}
 
         {show('containers') && (<>
@@ -441,17 +479,23 @@ export function CfsJobOrderPage() {
 
         {jo && tab === 'documents' && (
           <div className="grid items-start gap-5 xl:grid-cols-[1fr_1fr]">
-            <Card title="Document checklist">
-              <ul className="space-y-2.5 text-[13.5px]">
-                {([['BL copy', files.some((x) => /bl/i.test(x.kind)) || jo.doc_bl], ...(jo.source === 'EDI' ? [['EDI.IGM file', files.some((x) => /edi/i.test(x.kind))]] : []), ['Bill of Entry', jo.doc_boe], ['Duty paid', jo.doc_duty], ['Delivery order', jo.doc_do], ['Out of charge', jo.doc_ooc]] as [string, boolean][]).map(([l, ok]) => (
-                  <li key={l} className="flex items-center justify-between gap-3 border-b border-line pb-2 last:border-0"><span className="text-ink">{l}</span><Chip tone={ok ? 'green' : 'red'}>{ok ? 'Received' : 'Missing'}</Chip></li>
-                ))}
+            <Card title="Documents needed">
+              {reading ? <Note tone="blue">{reading}</Note> : null}
+              <ul className="text-[13.5px]">
+                {([['BL copy', 'BL', 'doc_bl'], ...(jo.source === 'EDI' ? [['EDI or IGM file', 'EDI', null]] : []), ['Bill of Entry', 'Bill of Entry', 'doc_boe'], ['Duty paid', 'Duty paid', 'doc_duty'], ['Delivery order', 'Delivery order', 'doc_do'], ['Out of charge', 'Out of charge', 'doc_ooc']] as [string, string, DocFlag | null][]).map(([l, k, flag]) => {
+                  const mine = files.filter((x) => (k === 'BL' ? isBlFile(x.kind) : k === 'EDI' ? isEdiFile(x.kind) : x.kind === k)); const ok = mine.length > 0 || (!!flag && jo[flag])
+                  return (
+                    <li key={l} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 border-b border-line py-2.5 last:border-0">
+                      <span className="min-w-0 flex-1"><span className="block text-ink">{l}</span>{mine.map((x) => <FileLink key={x.id} x={x} onOpen={openFile} />)}{ok && !mine.length && <span className="text-[12px] text-mut">Ticked on CFS OUT, no file here</span>}</span>
+                      <span className="flex items-center gap-2"><Chip tone={ok ? 'green' : 'red'}>{ok ? 'Received' : 'Missing'}</Chip>{canFile && <FilePick label={mine.length ? 'Add another' : 'Upload'} aria={`Upload ${l}`} onPick={(x) => void uploadDoc(x, k, flag, l)} />}</span>
+                    </li>)
+                })}
               </ul>
-              <p className="mt-3 text-[12.5px] text-mut">Customs papers are ticked on the Customs screen; files attached here count too.</p>
+              <p className="mt-3 text-[12.5px] text-mut">A paper uploaded here is also ticked on CFS OUT. The numbers and dates (Bill of Entry, DO validity) are typed there.</p>
             </Card>
-            <Card title="Attachments" right={`${files.length}`}>
-              <ul className="mb-3 space-y-2 text-[13px]">{files.map((x) => <li key={x.id} className="flex items-center justify-between gap-2"><button type="button" className="flex min-w-0 items-center gap-1.5 text-left hover:underline" onClick={() => void openFile(x.storage_path)}><Paperclip size={13} className="shrink-0 text-mut" /><span className="truncate">{x.file_name}</span></button><span className="flex items-center gap-2"><span className="text-[12px] text-mut">{fmtDate(x.at)}</span><Chip dot={false}>{x.kind}</Chip></span></li>)}{!files.length && <li className="text-mut">No files yet.</li>}</ul>
-              {can('cfs.jo.use') && <Uploader onPick={upload} />}
+            <Card title="Other files" right={`${files.filter(otherFile).length}`}>
+              <ul className="mb-4 text-[13.5px]">{files.filter(otherFile).map((x) => <li key={x.id} className="flex items-center justify-between gap-3 border-b border-line py-2.5 last:border-0"><span className="min-w-0 flex-1"><span className="block break-words text-ink">{x.kind}</span><FileLink x={x} onOpen={openFile} /></span><span className="text-[12px] text-mut">{fmtDate(x.at)}</span></li>)}{!files.some(otherFile) && <li className="text-mut">No other files yet.</li>}</ul>
+              {canFile && <Uploader onPick={(x, k) => void upload(x, k)} />}
             </Card>
           </div>
         )}
@@ -483,7 +527,7 @@ export function CfsJobOrderPage() {
       {!jo?.closed && !cancelled && (can('cfs.jo.use') || isNew) && (isNew || tab === 'details' || tab === 'containers') && (
         <div className="m-savebar-in sticky bottom-0 z-20 mt-5 flex flex-wrap items-center justify-end gap-2 border-t border-line bg-card/95 px-4 py-3 backdrop-blur">
           {jo && can('cfs.jo.mail.use') && <Button variant="secondary" onClick={() => setMailOpen(true)} disabled={jo.status !== 'ready'}><Mail size={14} /> Send to CFS</Button>}
-          <Button onClick={save}>Save</Button>
+          <Button onClick={() => void save()}>Save</Button>
         </div>
       )}
       {jo && !jo.closed && !cancelled && !isNew && tab !== 'details' && tab !== 'containers' && can('cfs.jo.mail.use') && jo.status === 'ready' && !jo.mailed_at && (
@@ -494,9 +538,9 @@ export function CfsJobOrderPage() {
       {adding === 'consignee' && <AddPartyModal kind="consignee" initial={addText} label="consignee" onClose={() => setAdding(null)} onDone={(id, n) => { setF((p) => ({ ...p, consignee: n, consignee_id: id })); consignee.reload(); setAdding(null) }} />}
       {adding === 'line' && <AddNameModal table="cfs_lines" initial={addText} label="shipping line" onClose={() => setAdding(null)} onDone={(id, n) => { setF((p) => ({ ...p, line: n, line_id: id })); lines.reload(); setAdding(null) }} />}
       {adding === 'customer' && <AddZohoPartyModal table="cfs_customers" initial={addText} onClose={() => setAdding(null)} onDone={(_id, n) => { set('customer_name', n); customers.reload(); setAdding(null) }} />}
-      {addLk && <AddLookupModal kind={addLk.kind} initial={addLk.text} onClose={() => setAddLk(null)} onDone={(n) => { const k = addLk.kind; const at = addLk.row; if (k === 'port') { set('port_of_discharge', n); ports.reload() } else setRows((p) => p.map((x, j) => (j === at ? { ...x, [k]: n } : x))); lookups.reload(); setAddLk(null) }} />}
-      {adding === 'voyage' && <AddVesselVoyageModal initial={addText} onClose={() => setAdding(null)} onDone={(v, vessel) => { setF((p) => ({ ...p, voyage: v.voyage, voyage_id: v.id, vessel_id: v.vessel_id, vessel, eta: v.eta ?? p.eta, etb: v.etb ?? p.etb, igm_no: v.igm_no ?? p.igm_no, igm_date: v.igm_date ?? p.igm_date })); voyages.reload(); vessels.reload(); setAdding(null) }} />}
-      {read && <ReadPaperModal r={read} sizes={opts('size')} onClose={() => setRead(null)} onUse={useRead} />}
+      {addLk && <AddLookupModal kind={addLk.kind} initial={addLk.text} onClose={() => setAddLk(null)} onDone={(n) => { const k = addLk.kind; const at = addLk.row; setRows((p) => p.map((x, j) => (j === at ? { ...x, [k]: n } : x))); lookups.reload(); setAddLk(null) }} />}
+      {adding === 'voyage' && <AddVesselVoyageModal initial={addText} onClose={() => setAdding(null)} onDone={(v, vessel) => { setF((p) => ({ ...p, voyage: v.voyage, voyage_id: v.id, vessel_id: v.vessel_id, vessel, eta: v.eta ?? p.eta, etb: v.etb ?? p.etb, igm_no: v.igm_no ?? p.igm_no, igm_date: v.igm_date ?? p.igm_date, port_of_discharge: v.terminal || (p.voyage_id ? '' : p.port_of_discharge) })); voyages.reload(); vessels.reload(); setAdding(null) }} />}
+      {asking && <ReadPaperModal r={asking} sizes={opts('size')} job={job} onClose={() => setAsking(null)} onUse={putRead} />}
       {typeOpen && jo && <TypeModal jo={jo} afterIn={afterIn} tenant={tenant!} me={me} onClose={() => setTypeOpen(false)} onDone={() => { setTypeOpen(false); void load() }} />}
       {mailOpen && jo && partner && <MailModal attach={attach} jobPdf={() => fedrexPdf({ paper: fedrexJobOrderDoc(jo as unknown as FxJob, cs, fx.co, fx.partner(jo.partner_code), me) })} jo={jo} cs={cs} files={files} partner={partner} kind={kind} cfg={cfg.map} prior={mails} tenant={tenant!} me={me} onClose={() => setMailOpen(false)} onDone={() => { setMailOpen(false); void load() }} />}
     </>
@@ -504,11 +548,21 @@ export function CfsJobOrderPage() {
 }
 
 
+type DocFlag = 'doc_bl' | 'doc_boe' | 'doc_duty' | 'doc_do' | 'doc_ooc'
+const NEEDED = ['Bill of Entry', 'Duty paid', 'Delivery order', 'Out of charge']
+const otherFile = (x: { kind: string }) => !isBlFile(x.kind) && !isEdiFile(x.kind) && !NEEDED.includes(x.kind)
+const FileLink = ({ x, onOpen }: { x: JFile; onOpen: (path: string) => void }) => <button type="button" className="flex max-w-full items-center gap-1.5 text-left text-[12.5px] text-mut hover:underline" onClick={() => void onOpen(x.storage_path)}><Paperclip size={13} className="shrink-0" /><span className="truncate">{x.file_name}</span></button>
+const FilePick = ({ label, aria, onPick }: { label: string; aria: string; onPick: (f: File) => void }) => <label className="cursor-pointer whitespace-nowrap rounded-[8px] border border-line bg-card px-3 py-1.5 text-[13px] font-medium focus-within:outline focus-within:outline-2 focus-within:outline-[var(--acc)] hover:bg-hov">{label}<input type="file" aria-label={aria} className="sr-only" onChange={(e) => { const x = e.target.files?.[0]; if (x) onPick(x); e.target.value = '' }} /></label>
+
+/** Any other paper, under the name the person gives it; the usual names are offered. Without a name it is kept under its file name. */
 function Uploader({ onPick }: { onPick: (f: File, kind: string) => void }) {
-  const [kind, setKind] = useState('Other')
+  const [name, setName] = useState('')
   return (
-    <div className="flex items-center gap-2"><Select className="max-w-[150px]" value={kind} onChange={(e) => setKind(e.target.value)}>{FILE_KINDS.map((k) => <option key={k}>{k}</option>)}</Select>
-      <label className="cursor-pointer rounded-[8px] border border-line bg-card px-3 py-2 text-[13px] font-medium hover:bg-hov">Add file<input type="file" className="hidden" onChange={(e) => { const x = e.target.files?.[0]; if (x) onPick(x, kind); e.target.value = '' }} /></label></div>
+    <div className="flex flex-wrap items-end gap-2">
+      <div className="min-w-[200px] flex-1"><Lab label="Name of the file"><Input list="cfs-file-names" maxLength={60} placeholder="For example Survey report" value={name} onChange={(e) => setName(e.target.value)} /></Lab></div>
+      <datalist id="cfs-file-names">{FILE_KINDS.filter((k) => otherFile({ kind: k }) && k !== 'Other').map((k) => <option key={k} value={k} />)}</datalist>
+      <FilePick label="Upload file" aria="Upload other file" onPick={(x) => { onPick(x, name.trim() || x.name.replace(/\.[^.]+$/, '').slice(0, 60) || 'Other'); setName('') }} />
+    </div>
   )
 }
 
@@ -611,11 +665,11 @@ function MailModal({ attach, jobPdf, jo, cs, files, partner, kind, cfg, prior, t
 
 /** Change 3 (Siddharth 21 Dec): documents on the job order itself, with a place for the BL and the EDI file. Other papers go on the Documents tab. */
 function JoDocs({ waiting, reading, onRead, jo, files, canUse, onUpload, onOpen }: { waiting: { file: File; kind: string }[]; reading: string; onRead: (x: JFile) => void; jo: JobOrder | null; files: JFile[]; canUse: boolean; onUpload: (f: File, kind: string) => void; onOpen: (path: string) => void }) {
-  const slots: [string, string][] = [['BL', 'BL copy (HBL or MBL)'], ['EDI', 'EDI file']]
+  const slots: [string, string][] = [['BL', 'BL copy (HBL or MBL)'], ['EDI', 'EDI, IGM or CSN file']]
   return (
     <Card title="Documents" right={jo ? `${files.length} attached` : ''}>
       {reading ? <Note tone="blue">{reading}</Note> : null}
-      {!jo && <Note>Add the BL or the EDI file first: it is read and fills the job order. The files are attached when you save.</Note>}
+      {!jo && <Note>Add the BL or the EDI file first: it is read and its containers go in the list at once. The files are attached when you save.</Note>}
       {(
         <div className="grid gap-4 md:grid-cols-2">
           {slots.map(([kind, label]) => {

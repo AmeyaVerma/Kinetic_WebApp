@@ -1,7 +1,8 @@
+import { isBlFile, isEdiFile } from '../../src/lib/cfs/mail.ts'
 // Fedrex: what is read from a vendor's bill, a BL or EDI, a bank line, an Excel list, and what goes to Zoho.   node tests/cfs/readers.test.mjs
 import assert from 'node:assert/strict'
 import { billLines, chargeOf, gstRateOf, paperDiffers, plainRows, vendorOnBill } from '../../src/lib/cfs/billRead.ts'
-import { fromBl, sameName, sameVoyage, sizeWord } from '../../src/lib/cfs/joRead.ts'
+import { blSlot, doubt, mergeBoxes, ownBl, fromBl, sameName, sameVoyage, sizeWord } from '../../src/lib/cfs/joRead.ts'
 import { matchLine } from '../../src/lib/cfs/bankMatch.ts'
 import { readMasterTable } from '../../src/lib/cfs/masterImport.ts'
 import { mergeSameItems } from '../../src/lib/cfs/mergeLines.ts'
@@ -62,4 +63,20 @@ assert.deepEqual([col(ZOHO_INVOICE, z, 'Item Tax'), col(ZOHO_INVOICE, z, 'Place 
 z = zohoCredits([{ note_no: 'C1', note_date: '2026-12-21', reason: 'x', inv: { ...zi, gst_mode: 'intra' }, lines: zl }]); assert.ok(z.every((x) => x.length === ZOHO_CREDIT.length)); assert.equal(col(ZOHO_CREDIT, z, 'Item Tax'), 'GST18')
 z = zohoBills([{ bill: { id: 'b', bill_no: 'B', bill_date: '2026-12-20', due_date: null, vendor_name: 'V', vendor_gstin: null, gst_mode: 'none' }, lines: zl }]); assert.ok(z.every((x) => x.length === ZOHO_BILL.length)); assert.deepEqual([col(ZOHO_BILL, z, 'Tax Name'), col(ZOHO_BILL, z, 'GST Treatment')], ['', 'business_none'])
 assert.equal(zohoState(null, null), 'MH')
+// ── boxes at once: what goes on without a question, and what a person must see first
+const J = (o = {}) => ({ mine: 'MSWC', hbl: '', mbl: '', boxes: [], cfs: [{ code: 'MSWC', edi_code: 'INAAA1MSW1' }, { code: 'DRT', edi_code: null }], ...o })
+const R = (o = {}) => ({ from: 'EDI', how: 'igm', bl: 'SMPL1', boxes: [{ container_no: 'TEMU1234565', size: '20', ctype: 'GP', seal_no: 'S1', weight: 1000, packages: 5 }], repeated: [], ...o })
+assert.equal(doubt(R(), J()), null); assert.equal(doubt(R({ cfs_code: 'inaaa1msw1' }), J()), null); assert.equal(doubt(R({ cfs_code: 'INAAA1XXX1' }), J({ mine: '' })), null)
+assert.match(doubt(R({ cfs_code: 'INAAA1XXX1' }), J()), /for MSWC/); assert.match(doubt(R({ cfs_code: 'INAAA1MSW1' }), J({ mine: 'DRT' })), /goes to MSWC/)
+assert.match(doubt(R(), J({ mbl: 'OTHER9' })), /BL SMPL1.*MBL OTHER9/); assert.equal(doubt(R(), J({ mbl: 'smpl 1' })), null)
+assert.equal(blSlot(R({ from: 'BL' }), J({ mbl: 'SMPL1' })), 'mbl'); assert.equal(blSlot(R({ from: 'BL' }), J()), 'hbl'); assert.equal(blSlot(R(), J()), 'mbl')
+assert.match(doubt(R(), J({ boxes: ['TEMU7654321'] })), /None of the containers/); assert.equal(doubt(R(), J({ boxes: ['TEMU7654321', 'TEMU1234565'] })), null)
+assert.match(doubt(R({ bl: null, boxes: Array.from({ length: 31 }, (_, i) => ({ container_no: `TEMU${1000000 + i}` })) }), J()), /whole vessel/)
+const B = (bl, cfs_code) => ({ bl, cfs_code, boxes: [] }); const list = [B('A1', 'INAAA1MSW1'), B('A2', 'INAAA1XXX1'), B('A3', 'INAAA1XXX1')]
+assert.equal(ownBl(list, J()).bl, 'A1'); assert.equal(ownBl(list, J({ mbl: 'a3' })).bl, 'A3'); assert.equal(ownBl(list, J({ mbl: 'ZZ' })), null); assert.equal(ownBl(list, J({ mine: '' })), null); assert.equal(ownBl([...list, B('A4', 'INAAA1MSW1')], J()), null)
+const blank = () => ({ container_no: '', size: '', seal_no: '', weight: '', packages: '', cargo: 'General' })
+const mg = mergeBoxes([{ ...blank(), container_no: 'temu 1234565', seal_no: 'S9', weight: '1000', id: 'x' }], [...R().boxes, { container_no: 'TEMU7654321', size: null, ctype: null, seal_no: null, weight: null, packages: null }], ['20GP', '40HC'], blank)
+assert.deepEqual([mg.added, mg.filled, mg.rows[0].size, mg.rows[0].seal_no, mg.rows[0].packages, mg.rows[0].id, mg.rows[1].container_no, mg.rows[1].cargo], [1, 1, '20GP', 'S9', '5', 'x', 'TEMU7654321', 'General']); assert.deepEqual(mg.differ, ['TEMU1234565 seal S9, the file says S1'])
+// a paper with a name of one's own never counts as the BL or the EDI
+assert.deepEqual(['BL', 'HBL', 'BL copy', 'Blank form', 'Credit note for BL'].map(isBlFile), [true, true, true, false, false]); assert.deepEqual(['EDI', 'EDI.IGM file', 'Credit note'].map(isEdiFile), [true, true, false])
 console.log('Fedrex readers, bank matching, Excel lists and Zoho files: passed')

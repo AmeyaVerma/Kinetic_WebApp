@@ -6,7 +6,6 @@ drop trigger if exists cfs_bill_payments_bank on public.cfs_bill_payments;
 drop function if exists public.cfs_receipt_before();
 drop function if exists public.cfs_bank_link();
 drop function if exists public.cfs_bank_free(text);
-drop function if exists public.cfs_bank_import(jsonb);
 do $c$ begin
   if not exists (select 1 from public.cfs_receipts where bank_txn_id is not null or paid_how is not null or tds_letter_path is not null) then alter table public.cfs_receipts drop column if exists tds_letter_path, drop column if exists tds_letter_at, drop column if exists paid_how, drop column if exists bank_txn_id; end if;
   if not exists (select 1 from public.cfs_bill_payments where bank_txn_id is not null or advice_path is not null) then alter table public.cfs_bill_payments drop column if exists advice_path, drop column if exists bank_txn_id; end if;

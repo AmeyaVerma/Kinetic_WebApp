@@ -1,6 +1,6 @@
 import { withWish } from '../../lib/season'
 import { arrivalWords } from '../../components/ops/format'
-import { useState, type CSSProperties, type ReactNode } from 'react'
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { InHero } from '../../components/ui/heroSlot'
 import { OpsPage, Stat } from '../../components/ops/ui'
@@ -14,7 +14,7 @@ import { PageHeader } from '../../components/ui/PageHeader'
 import { Button } from '../../components/ui/Button'
 import { toast } from '../../components/ui/Toast'
 import { useYard } from '../../lib/cfs/yard'
-import { useConfig, useRows,  fmtDT, inr, daysBetween, } from '../../lib/cfs/core'
+import { useConfig, usePartners, useRows, fmtDT, inr, daysBetween, } from '../../lib/cfs/core'
 import { Card, Chip, ErrorLine, Note, Table, Td, Tr, useCan } from '../../components/cfs/ui'
 import { FxMeters, FxPanel, FxSplit, FxTodo, FxWeek, type Meter, type SplitPart, type TodoItem, type WeekDay, type WeekItem } from '../../components/cfs/FxCards'
 import { NotInZohoCard } from '../../components/cfs/NotInZoho'
@@ -162,13 +162,15 @@ export function CfsHome() {
 
 export function CfsReadinessPanel() {
   const y = useYard(); const cfg = useConfig(); const pv = useRows<{ key: string; value: string | null }>('cfs_private'); const inv = useRows<{ id: string }>('cfs_invoices', { select: 'id', limit: 5 })
+  const partners = usePartners(); const [zoho, setZoho] = useState(false); useEffect(() => { void supabase.rpc('cfs_bank_feed_info').then(({ data }) => setZoho(!!(data as { connected?: boolean } | null)?.connected)) }, [])
   const people = useRows<{ id: string; name: string; email: string | null; is_admin: boolean; note: string | null }>('cfs_people_to_invite', { order: 'name', asc: true })
   const items: [string, boolean, string][] = [
     ['Company numbers typed (GSTIN, PAN, TAN, Udyam)', !!(cfg.map.gstin && cfg.map.pan && cfg.map.tan && cfg.map.udyam_no), 'Settings, Company'],
     ['Bank account number and IFSC typed', !!(pv.rows.find((x) => x.key === 'bank_account')?.value && cfg.map.bank_ifsc), 'Settings, Company'],
     ['Number series fit GST (16 characters at most)', ['inv', 'cn', 'dn'].every((k) => ['mswc', 'drt'].every((c) => (cfg.map[`${k}_pattern_${c}`] ?? '').length <= 16)), 'Settings, Company: tax invoice, credit note and debit note numbers'],
     ['Mail account connected and sending on', cfg.map.mail_sending === 'on', 'Ameya connects it on the server; test it with the test address first'],
-    ['Zoho connection', cfg.map.zoho_switch === 'on', 'Not connected; use the files in Settings, Zoho'],
+    ['Zoho connected (brings the bank lines)', zoho, 'An Admin connects it in Settings, Zoho'],
+    ['DRT and MSWC have their EDI / IGM code', partners.rows.length > 0 && partners.rows.filter((p) => p.active).every((p) => p.edi_code), 'Settings, CFS partners: it marks your BLs in a Customs file'],
     ['Test job orders removed before go-live', y.list.length === 0, `${y.list.length} job order(s) now; remove test data, then load real ones`],
     ['Test invoices removed', inv.rows.length === 0, 'Invoices are never deleted: start the real series clean'],
   ]

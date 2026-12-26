@@ -1,4 +1,5 @@
 import { addDays, type Container, type JobOrder } from './core'
+import { isBlFile, isEdiFile } from './mail'
 import { billCounts, billDue, SMALL, toReceive } from './money'
 
 /**
@@ -64,13 +65,13 @@ export function autoDone(f: LcFacts): Record<number, string | null | false> {
   const nocs = f.nocs.filter((n) => !n.cancelled_at)
   const cleared = cs.length > 0 && cs.every((c) => c.customs_status === 'Cleared' || (!c.customs_status && (c.rms || c.scan_done)))
   const dock = cs.filter((c) => (c.delivery_type ?? jo.delivery_type) === 'destuff')
-  const hasFile = (re: RegExp) => f.files.some((x) => re.test(x.kind))
+  const hasPaper = f.files.some((x) => isBlFile(x.kind) || isEdiFile(x.kind))
   const created = d10(jo.created_at)
   return {
     1: created,
     2: jo.status === 'ready' ? created : false,
     3: jo.status === 'ready' && !!jo.jo_type ? created : false,
-    4: hasFile(/bl|edi/i) ? created : false,
+    4: hasPaper ? created : false,
     5: jo.mailed_at ? d10(jo.mailed_at) : false,
     6: cs.some((c) => c.port_in_date || c.cfs_in_date) ? minD(cs.map((c) => c.port_in_date ?? c.cfs_in_date)) : false,
     7: all('port_in_date') || all('cfs_in_date') ? maxD(cs.map((c) => c.port_in_date ?? c.cfs_in_date)) : false,

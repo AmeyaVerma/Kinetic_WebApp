@@ -34,7 +34,7 @@ const SWITCHES: { key: string; label: string; help: string }[] = [
   { key: 'test_mail_to', label: 'Test mail address', help: 'While sending is off, a test send goes only here' },
 ]
 
-const YES: Record<string, [string, string]> = { out_payment_check: ['Stop CFS OUT until the invoice is paid', 'An Admin can let a box out with a reason'], out_credit_customers: ['Customers with credit days may go out unpaid', 'Uses the credit days on the customer'] }
+const YES: Record<string, [string, string]> = { out_payment_check: ['Stop CFS OUT until the invoice is paid', 'An Admin can let a box out with a reason'], out_credit_customers: ['Customers with credit days may go out unpaid', 'Off: payment first for everybody. On: uses the credit days on the customer'] }
 const SERIES_KEYS = ['MSWC', 'DRT'].flatMap((c) => SERIES.map((s) => ({ key: seriesKey(s.key, c), label: `${s.label}, ${c}`, tax: ['inv', 'cn', 'dn'].includes(s.key) })))
 
 function Company({ canEdit }: { canEdit: boolean }) {

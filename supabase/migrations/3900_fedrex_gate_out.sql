@@ -3,7 +3,7 @@ do $once$ begin if exists (select 1 from public._functions_before where migratio
 set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 -- 3900 (Siddharth, 26 Dec: "build all this"): gate-out of Fedrex Terminals. Fedrex tables (cfs_*) and Fedrex functions only; RKS and Kinetic are not touched.
 --  1. CFS OUT also needs: the job order not on hold, a DO that is still valid on the day out, a NOC that names the box, and every invoice of the job order (or of the box's lot) paid in full.
---     A customer with credit days in the master needs the invoice but not the payment. Each check has one place (_cfs_out_missing); the screen asks the same function (cfs_out_check).
+--     Payment first for everybody; the switch out_credit_customers (off) would let a customer with credit days in the master go on the invoice alone. Each check has one place (_cfs_out_missing); the screen asks the same function (cfs_out_check).
 --     An Admin with the override tick can still let a box go with a reason, as before.
 --  2. The day out can be typed: never in the future, never before CFS IN. More than out_backdate_days back needs the override. A day out that is already recorded is corrected only by an Admin with a reason.
 --  3. Lots: a box goes only on a lot of its own job order, and not once it is out or named on a NOC. A wrong NOC is cancelled with a reason, never deleted.
@@ -17,7 +17,7 @@ alter table public.cfs_noc add column if not exists cancelled_at timestamptz, ad
 insert into public.cfs_config (tenant_id, key, value, note)
 select t.id, v.k, v.v, v.n from public.tenants t cross join (values
   ('out_payment_check', 'on', 'CFS OUT needs every invoice of the job order paid in full (on / off)'),
-  ('out_credit_customers', 'on', 'A customer with credit days in the master may take delivery before paying (on / off)'),
+  ('out_credit_customers', 'off', 'Off (Siddharth, 27 Dec: everything is payment first). On: a customer with credit days in the master may take delivery before paying (on / off)'),
   ('out_backdate_days', '7', 'CFS OUT can be back-dated this many days without the Admin override')) v(k, v, n)
  where public.is_fedrex_tenant(t.id) on conflict (tenant_id, key) do nothing;
 
@@ -49,7 +49,7 @@ begin
   if coalesce(cfg->>'out_payment_check', 'on') <> 'off' then
     select count(*), count(*) filter (where i.total - i.paid_amount
              - coalesce((select sum(case when k.kind = 'credit' then k.total else -k.total end) from public.cfs_notes k where k.invoice_id = i.id and k.status = 'approved'), 0) >= 1
-             and not (coalesce(cfg->>'out_credit_customers', 'on') <> 'off' and coalesce(cu.payment_terms, 0) > 0))
+             and not (coalesce(cfg->>'out_credit_customers', 'off') = 'on' and coalesce(cu.payment_terms, 0) > 0))
       into n, n_open
       from public.cfs_invoices i left join public.cfs_customers cu on cu.id = i.customer_id
      where i.job_order_id = j.id and i.status <> 'cancelled' and i.deleted_at is null and (i.lot_id is null or c.lot_id is null or i.lot_id = c.lot_id);

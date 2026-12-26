@@ -69,11 +69,11 @@ export function CfsJobOrdersPage() {
   return (
     <>
       <PageHeader title="Job orders" subtitle="EDI is Enbloc; BL is DPD or Non-DPD."
-        actions={<>{can('cfs.reports.use') && <ExportBar name="job-orders" headers={['Job order', 'BL / EDI ref', 'Customer', 'Source', 'Type', 'CFS', 'Boxes', 'Stage']} rows={exportRows} />}{can('cfs.jo.use') && <Button onClick={() => nav('/cfs/job-orders/new')}>+ New job order</Button>}</>} />
+        actions={<>{can('cfs.reports.use') && <ExportBar name="job-orders" headers={['Job order', 'BL', 'Customer', 'Source', 'Type', 'CFS', 'Boxes', 'Stage']} rows={exportRows} />}{can('cfs.jo.use') && <Button onClick={() => nav('/cfs/job-orders/new')}>+ New job order</Button>}</>} />
       <FxYardRoad title="Where the boxes are, in order" rows={road} stops={stops} active={f} onOpen={toggle} />
       <ErrorLine msg={y.error} />
       <Pills value={f} onChange={setF} items={[pill('all', 'All'), pill('Enbloc', 'Enbloc'), pill('DPD', 'DPD'), pill('Non-DPD', 'Non-DPD'), pill('MSWC', 'MSWC'), pill('DRT', 'DRT'), pill('notmailed', 'Not mailed'), pill('pending', 'Pending'), pill('month', 'This month'), pill('hold', 'On hold')]} />
-      <Table head={['Job order', 'BL / EDI ref', 'Customer', 'Source', 'Type', 'CFS', 'Boxes', 'ETA', 'Stage']} loading={y.loading} art="gate" empty="No job orders match.">
+      <Table head={['Job order', 'BL', 'Customer', 'Source', 'Type', 'CFS', 'Boxes', 'ETA', 'Stage']} loading={y.loading} art="gate" empty="No job orders match.">
         {rows.map((j) => {
           const s = stage(j.id)
           const late = j.eta && !byJo.get(j.id)?.some((r) => r.c.port_in_date || r.c.cfs_in_date) && (daysBetween(j.eta, y.today) ?? 0) > 0

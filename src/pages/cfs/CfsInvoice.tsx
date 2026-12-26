@@ -19,7 +19,7 @@ import { useCredits } from '../../lib/cfs/useCredits'
 import { SMALL, toReceive } from '../../lib/cfs/money'
 import { nextNumber, seriesKey } from '../../lib/cfs/numbers'
 import { mergeSameItems } from '../../lib/cfs/mergeLines'
-import { customerTariff, tariffCharges, tariffRate, type TTariff } from '../../lib/cfs/tariff'
+import { jobTariff, tariffCharges, tariffRate, type TTariff } from '../../lib/cfs/tariff'
 import { Modal } from '../../components/ui/Modal'
 import { Chip } from '../../components/cfs/ui'
 import { useIsAdminView } from '../../components/ui/AdminOnlyTag'
@@ -77,10 +77,10 @@ export function CfsInvoicePage() {
   const party = customers.rows.find((c) => c.id === f.party)
   const mand = defs.rows.filter((d) => d.mandatory && d.active).map((d) => d.code); const mandCodes = mand.length ? mand : MANDATORY_CODES
   const defName = (code: string) => defs.rows.find((d) => d.code === code)?.name ?? code
-  // Changes 8-9 (21 Dec): rates come from the billing party's own tariff for this CFS on the invoice date (else the job order's tariff)
-  const tariff = party && f.partner_code ? customerTariff(tariffs.rows, party.id, f.partner_code, f.invoice_date, party.name) : null
-  const tid = tariff?.id ?? jo?.tariff_id ?? null
-  const tariffNow = tariff ?? tariffs.rows.find((t) => t.id === tid) ?? null
+  // Rates come from the tariff of the customer on the job order (Sandesh, 27 Dec). The billing party decides only whose name, GSTIN and place of supply are printed.
+  const joCust = jo ? jo.customer_id ?? customers.rows.find((c) => c.name === jo.customer_name)?.id ?? null : null
+  const tariffNow = jobTariff(tariffs.rows, jo ? { ...jo, customer_id: joCust } : null, f.partner_code, f.invoice_date)
+  const tid = tariffNow?.id ?? null
   const boxesOf = () => (jo ? y.rows.filter((r) => r.jo.id === jo.id && (!f.lot || r.c.lot_id === f.lot)).map((r) => r.c) : [])
   const rateOf = (code: string) => {
     const b = boxesOf()[0]
@@ -243,7 +243,7 @@ export function CfsInvoicePage() {
         {party && <p className="mt-3 text-[12.5px] text-mut">{party.name}{branch ? `, ${branch.name}` : ''} · GSTIN {branch?.gstin || party.gstin || '-'} · PAN {party.pan || '-'} · {(branch && [branch.address, branch.city].filter(Boolean).join(', ')) || party.address}. These come from the customer master and print on the invoice.</p>}
         {jo && <p className="mt-1 text-[12.5px] text-mut">CHA {jo.cha || '-'} · Consignee {jo.consignee || '-'} · Vessel {jo.vessel || '-'} · IGM {jo.igm_no || '-'} · printed from the job order.</p>}
         <div className="mt-4 flex flex-wrap items-center gap-2"><Button variant="secondary" onClick={draft} disabled={!jo}>Draft lines from the tariff</Button><Button variant="secondary" onClick={() => setTariffOpen(true)} disabled={!tid}>Add tariff</Button>
-          {party && f.partner_code && (tariffNow ? <span className="text-[12.5px] text-mut">Rates from <Chip tone="green" dot={false}>{tariffNow.customer_name} · {tariffNow.partner_code} v{tariffNow.version}</Chip>{!tariff ? ' (the job order’s tariff: this billing party has none of its own)' : ''}</span> : <span className="text-[12.5px] text-wa">{party.name} has no {f.partner_code} tariff. Add one in Masters, Customers, Tariff, or type the rates.</span>)}</div>
+          {jo && (tariffNow ? <span className="text-[12.5px] text-mut">Rates from <Chip tone="green" dot={false}>{tariffNow.customer_name} · {tariffNow.partner_code} v{tariffNow.version}</Chip>{party && joCust && party.id !== joCust ? `, the customer on the job order. Billed to ${party.name}.` : ''}</span> : <span className="text-[12.5px] text-wa">{jo.customer_name ? `${jo.customer_name}, the customer on the job order, has no ${f.partner_code} tariff. Add one in Masters, Customers, Tariff, or type the rates.` : 'The job order has no customer, so there is no tariff to read.'}</span>)}</div>
       </Card>
       {lines.length > 0 && (
         <Card className="mt-5" title="Charges (one line per service)" right={`${conts.length} container(s): quantity is the number of containers`} pad={false}>
@@ -268,7 +268,7 @@ export function CfsInvoicePage() {
   )
 }
 
-/** Change 9 (21 Dec): "Add tariff" in a sales invoice: the billing party's tariff, charge by charge, ticked ones go onto the invoice with their rate (editable after). */
+/** Change 9 (21 Dec): "Add tariff" in a sales invoice: the customer's tariff, charge by charge, ticked ones go onto the invoice with their rate (editable after). */
 function AddTariffModal({ title, charges, have, onClose, onAdd }: { title: string; charges: ReturnType<typeof tariffCharges>; have: string[]; onClose: () => void; onAdd: (c: ReturnType<typeof tariffCharges>) => void }) {
   const [on, setOn] = useState<Record<string, boolean>>(() => Object.fromEntries(charges.map((c) => [c.key, c.rate != null && !have.includes(c.label)])))
   const [qty, setQty] = useState<Record<string, string>>(() => Object.fromEntries(charges.map((c) => [c.key, String(c.qty)])))

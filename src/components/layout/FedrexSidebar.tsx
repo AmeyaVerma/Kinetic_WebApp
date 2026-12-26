@@ -15,7 +15,7 @@ export const GROUPS: { title?: string; items: Item[] }[] = [
   { items: [{ label: 'Home', path: '/home', icon: Home, key: 'cfs.home.view' }] },
   { items: [{ label: 'Job orders', path: '/cfs/job-orders', icon: FileText, key: 'cfs.jo.view', badge: 'jo' }] },
   { items: [{ label: 'DSR', path: '/cfs/dsr', icon: Table2, any: ['cfs.jo.view', 'cfs.reports.view'] }] },
-  { title: 'Ops', items: [
+  { title: 'Operation update', items: [
     { label: 'Pipeline', path: '/cfs/pipeline', icon: ArrowRight, key: 'cfs.pipeline.view', badge: 'pipeline' },
     { label: 'Port pendency', path: '/cfs/port', icon: Anchor, key: 'cfs.port.view', badge: 'port' },
     { label: 'In CFS', path: '/cfs/in-cfs', icon: Warehouse, key: 'cfs.incfs.view', badge: 'incfs' },

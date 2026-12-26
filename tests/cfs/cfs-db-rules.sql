@@ -66,10 +66,14 @@ begin
   perform pg_temp.no(s0 || format('%L, %L, %L, 1160, 20, %L, %L)', td, 'UPI', 'U1', 'x/a.pdf', 'full'), 'no TDS');
   perform pg_temp.no(s0 || format('%L, %L, %L, 1190, 0, %L, %L)', td, 'UPI', 'U1', 'x/a.pdf', 'full'), 'more than is still due');
   perform set_config('t.uid', adm::text, true), set_config('t.admin', '1', true);
-  x := public.cfs_bank_import(format('[{"date":"%s","narration":"NEFT SAMPLE","ref":"U1","debit":0,"credit":1160,"key":"k1"},{"date":"%s","narration":"NEFT SAMPLE","ref":"U1","debit":0,"credit":1160,"key":"k1"},{"date":"%s","narration":"PAID","ref":"P1","debit":500,"credit":0,"key":"k2"}]', td, td, td)::jsonb)::text;
-  if x::jsonb <> '{"added":2,"known":1}'::jsonb then raise exception 'FAIL: statement: %', x; end if;
+  -- bank lines come from Zoho after a good read; another company's read, a failed one and a line in dollars bring nothing
+  insert into public.zoho_bank_txns (tenant_id, txn_id, account_id, date, amount, direction, description, reference, currency) values (t, 'z1', 'A', td, 1160, 'in', 'NEFT SAMPLE', 'U1', 'INR'), (t, 'z2', 'A', td, 500, 'out', 'PAID', 'P1', 'INR'), (t, 'z3', 'A', td, 5, 'in', 'USD', '', 'USD');
+  insert into public.zoho_bank_feed_runs (tenant_id) values (t) returning id into e;
+  update public.zoho_bank_feed_runs set finished_at = now(), error = 'x' where id = e;
+  if exists (select 1 from public.cfs_bank_txns) then raise exception 'FAIL: a failed read brought lines'; end if;
+  insert into public.zoho_bank_feed_runs (tenant_id) values (t), (t); update public.zoho_bank_feed_runs set finished_at = now() where finished_at is null;
+  if (select string_agg(narration || credit || '/' || debit, ' ' order by narration) from public.cfs_bank_txns) <> 'NEFT SAMPLE1160/0 PAID0/500' then raise exception 'FAIL: bank lines from Zoho'; end if;
   perform set_config('t.uid', acc::text, true), set_config('t.admin', '', true);
-  perform pg_temp.no('select cfs_bank_import(''[]'')', 'Not allowed');
   select id into bk from public.cfs_bank_free('in'); if bk is null or (select count(*) from public.cfs_bank_free('in')) <> 1 or (select count(*) from public.cfs_bank_free('out')) <> 1 then raise exception 'FAIL: free lines'; end if;
   insert into public.cfs_receipts (tenant_id, invoice_id, received_on, mode, reference, amount, tds_amount, bank_txn_id, paid_how) values (t, inv, td, 'NEFT/RTGS', 'U1', 1160, 20, bk, 'tds') returning id into e;
   if (select match_status from public.cfs_bank_txns where id = bk) <> 'approved' or (select count(*) from public.cfs_bank_free('in')) <> 0 then raise exception 'FAIL: the bank line is not taken'; end if;
@@ -79,6 +83,10 @@ begin
   update public.cfs_receipts set voided_at = now(), void_reason = 'Wrong invoice' where id = e;
   if (select count(*) from public.cfs_bank_free('in')) <> 1 or (select paid_amount from public.cfs_invoices where id = inv) <> 0 then raise exception 'FAIL: a voided payment frees the line'; end if;
   insert into public.cfs_receipts (tenant_id, invoice_id, received_on, mode, reference, amount, tds_amount, bank_txn_id, paid_how) values (t, inv, td, 'NEFT/RTGS', 'U1', 1160, 20, bk, 'tds');
+  -- Zoho gives the line a new number (first both are there, then the old one goes): the payment stays on the line and nothing is free twice; an unpaid line that goes, goes
+  insert into public.zoho_bank_txns (tenant_id, txn_id, account_id, date, amount, direction, description, reference) values (t, 'z9', 'A', td, 1160, 'in', 'Receipt', 'u-1'); perform public._cfs_bank_from_zoho(t);
+  update public.zoho_bank_txns set removed_at = now() where txn_id in ('z1', 'z2'); perform public._cfs_bank_from_zoho(t);
+  if (select string_agg(import_key, ' ') from public.cfs_bank_txns) <> 'zoho:z9' or (select id from public.cfs_bank_txns) <> bk or (select count(*) from public.cfs_bank_free('in')) <> 0 then raise exception 'FAIL: the bank line did not follow its new number'; end if;
   -- the TDS letter may come later; it is put on the payment, never taken off
   update public.cfs_receipts set tds_letter_path = 'x/letter.pdf' where invoice_id = inv and voided_at is null returning id into e;
   if (select tds_letter_at from public.cfs_receipts where id = e) is null then raise exception 'FAIL: the day of the TDS letter'; end if;
@@ -86,12 +94,14 @@ begin
   -- the second invoice cannot use the same line for more than it holds
   inv2 := public.cfs_save_invoice(jsonb_build_object('partner_code', 'MSWC', 'invoice_no', 'T/2', 'customer_id', cr, 'job_order_id', jo, 'lot_id', l2), '[{"description":"Handling","charge_code":"handling","qty":1,"rate":1000}]');
   perform pg_temp.no(format('insert into cfs_receipts (tenant_id, invoice_id, received_on, reference, amount, bank_txn_id) values (%L, %L, %L, %L, 100, %L)', t, inv2, td, 'U1', bk), 'does not cover');
+  if pg_temp.miss(b) <> 'payment (1 invoice not paid in full)' then raise exception 'FAIL: payment first, also with credit days: %', pg_temp.miss(b); end if;
+  update public.cfs_config set value = 'on' where tenant_id = t and key = 'out_credit_customers';
   if pg_temp.miss(b) <> '' then raise exception 'FAIL: a credit customer needs no payment: %', pg_temp.miss(b); end if;
   update public.cfs_config set value = 'off' where tenant_id = t and key = 'out_credit_customers';
   if pg_temp.miss(b) <> 'payment (1 invoice not paid in full)' then raise exception 'FAIL: credit switched off'; end if;
   update public.cfs_config set value = 'off' where tenant_id = t and key = 'out_payment_check';
   if pg_temp.miss(b) <> '' then raise exception 'FAIL: payment check switched off'; end if;
-  update public.cfs_config set value = 'on' where tenant_id = t and key in ('out_payment_check', 'out_credit_customers');
+  update public.cfs_config set value = case key when 'out_payment_check' then 'on' else 'off' end where tenant_id = t and key in ('out_payment_check', 'out_credit_customers');
 
   -- out
   perform set_config('t.uid', ops::text, true), set_config('t.keys', k_ops, true);
@@ -120,9 +130,18 @@ begin
   perform public.cfs_save_invoice(jsonb_build_object('partner_code', 'DRT', 'invoice_no', 'T/3', 'customer_id', cr, 'job_order_id', j2), '[{"description":"Handling","charge_code":"handling","qty":1,"rate":10}]');
   insert into public.cfs_lots (tenant_id, job_order_id, lot_no) values (t, j2, 1) returning id into l1; insert into public.cfs_lots (tenant_id, job_order_id, lot_no) values (t, j2, 2) returning id into l2;
   insert into public.cfs_noc (tenant_id, job_order_id, lot_id, noc_no) values (t, j2, l1, 'D1');
-  if pg_temp.miss(d) <> 'NOC' then raise exception 'FAIL: one lot is still without NOC: %', pg_temp.miss(d); end if;
+  if pg_temp.miss(d) <> 'NOC, payment (1 invoice not paid in full)' then raise exception 'FAIL: one lot is still without NOC: %', pg_temp.miss(d); end if;
   insert into public.cfs_noc (tenant_id, job_order_id, lot_id, noc_no) values (t, j2, l2, 'D2');
-  if pg_temp.miss(d) <> '' then raise exception 'FAIL: every lot has its NOC: %', pg_temp.miss(d); end if;
+  if pg_temp.miss(d) <> 'payment (1 invoice not paid in full)' then raise exception 'FAIL: every lot has its NOC: %', pg_temp.miss(d); end if;
+  -- the terminal lives on the vessel and voyage: job order to voyage to the other job order; the port's own name is not a terminal
+  insert into public.cfs_vessels (tenant_id, name) values (t, 'SAMPLE STAR') returning id into e;
+  insert into public.cfs_voyages (tenant_id, vessel_id, voyage) values (t, e, '01W') returning id into e;
+  update public.cfs_job_orders set voyage_id = e, port_of_discharge = 'NHAVA SHEVA' where id = jo; update public.cfs_job_orders set voyage_id = e, port_of_discharge = null where id = j2;
+  if (select terminal from public.cfs_voyages where id = e) is not null then raise exception 'FAIL: the port was taken for a terminal'; end if;
+  update public.cfs_job_orders set port_of_discharge = 'GTI' where id = j2;
+  if (select terminal from public.cfs_voyages where id = e) is distinct from 'GTI' or (select port_of_discharge from public.cfs_job_orders where id = jo) is distinct from 'GTI' then raise exception 'FAIL: the terminal did not reach the voyage and its job orders'; end if;
+  update public.cfs_voyages set terminal = 'BMCT' where id = e;
+  if (select count(*) from public.cfs_job_orders where voyage_id = e and port_of_discharge = 'BMCT') <> 2 then raise exception 'FAIL: the voyage did not reach its job orders'; end if;
   perform pg_temp.no(format('update cfs_containers set lot_id = %L where id = %L', (select id from public.cfs_lots where job_order_id = jo limit 1), d), 'another job order');
 
   -- empties, also on a closed job order; nothing else of it moves
@@ -171,7 +190,7 @@ begin
   -- another company sees and does nothing
   select id into other from public.tenants where name = 'Sample Forwarder';
   perform set_config('t.tenant', other::text, true);
-  perform pg_temp.no(format('select * from cfs_out_check(%L)', jo), 'Not allowed'); perform pg_temp.no('select * from cfs_bank_free(''in'')', 'Not allowed'); perform pg_temp.no('select cfs_bank_import(''[]'')', 'Not allowed');
+  perform pg_temp.no(format('select * from cfs_out_check(%L)', jo), 'Not allowed'); perform pg_temp.no('select * from cfs_bank_free(''in'')', 'Not allowed'); perform pg_temp.no('select cfs_bank_feed_info()', 'Not allowed');
   set local role authenticated;
   if (select count(*) from public.cfs_party_branches) + (select count(*) from public.cfs_containers) + (select count(*) from public.cfs_bank_txns) > 0 then raise exception 'FAIL: another company reads Fedrex'; end if;
   reset role;

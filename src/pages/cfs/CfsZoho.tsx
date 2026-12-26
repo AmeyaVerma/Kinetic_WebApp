@@ -1,16 +1,54 @@
-import { useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
 import { Button } from '../../components/ui/Button'
-import { Card, Chip, ErrorLine, Input, Lab, Note, Table, Td, Tr, useCan } from '../../components/cfs/ui'
-import { fmtDT, todayIso, useCfsTenant, useConfig, useRows } from '../../lib/cfs/core'
+import { Card, Chip, ErrorLine, Input, Lab, Note, Select, Table, Td, Tr, useCan } from '../../components/cfs/ui'
+import { fmtDT, todayIso, useCfsTenant, useRows } from '../../lib/cfs/core'
 import { exportRefusal } from '../../lib/exportLog'
 import { downloadCsv } from '../../lib/csv'
+import { zohoFunctionError } from '../../lib/zohoErrors'
+import { useCurrentUser } from '../../store/useAuthStore'
 import { ZOHO_BILL, ZOHO_CREDIT, ZOHO_INVOICE, zohoBills, zohoCredits, zohoInvoices, type ZBill, type ZInv, type ZLine } from '../../lib/cfs/zohoExport'
 
 type R = Record<string, unknown>
-/** Zoho for Fedrex: the live link is not connected; until then the same documents go across as files for Zoho's own Import. */
+interface Feed { connected: boolean; last_ok_at: string | null; error: string | null }
+interface Reply { connected?: boolean; organisation?: string; message?: string; choose?: { id: string; name: string }[] }
+/** One step, as at RKS: the three values go to the Zoho function, which keeps them in the server's vault. They are never stored or shown here. */
+function ConnectZoho({ feed, onDone }: { feed: Feed | null; onDone: () => void }) {
+  const admin = useCurrentUser()?.role === 'admin'; const none = { client_id: '', client_secret: '', grant_code: '', dc: 'in', org_id: '' }
+  const [f, setF] = useState(none); const [open, setOpen] = useState(false); const [busy, setBusy] = useState(false); const [msg, setMsg] = useState<string | null>(null); const [err, setErr] = useState<string | null>(null); const [orgs, setOrgs] = useState<{ id: string; name: string }[]>([])
+  const connect = async () => {
+    setBusy(true); setErr(null); setMsg(null)
+    const { data, error } = await supabase.functions.invoke('zoho-invoice', { body: { action: 'connect', ...f } }); setBusy(false)
+    if (error) { setErr(await zohoFunctionError(error)); return }
+    const r = data as Reply
+    if (r.choose?.length) { setOrgs(r.choose); setF((p) => ({ ...p, grant_code: '', org_id: r.choose![0].id })); setMsg('Zoho lists more than one organisation. Pick Fedrex Terminals, make a new code in Zoho and press Connect again.'); return }
+    if (r.connected) { setF(none); setOrgs([]); setOpen(false); setMsg(`Connected to ${r.organisation ?? 'Zoho'}. The bank lines come to the Bank page within about ten minutes.`) } else setErr(r.message ?? 'Zoho did not connect.')
+    onDone()
+  }
+  const box = (k: 'client_id' | 'client_secret' | 'grant_code', l: string) => <Lab label={l}><Input type={k === 'client_id' ? 'text' : 'password'} autoComplete="off" value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value.trim() })} /></Lab>
+  return (
+    <Card title="Zoho Books" right={feed ? <Chip tone={feed.connected ? 'green' : 'amber'}>{feed.connected ? 'Connected' : 'Not connected'}</Chip> : undefined}>
+      <ErrorLine msg={err} />
+      {msg && <Note tone="blue">{msg}</Note>}
+      <p className="text-[13.5px]">{feed?.connected ? `The bank lines come from Zoho by themselves.${feed.last_ok_at ? ` Last read ${fmtDT(feed.last_ok_at)}.` : ''}` : 'Once connected, the bank lines come from Zoho by themselves. Nothing is uploaded and nothing is written to Zoho.'}</p>
+      {feed?.error && <Note tone="amber">The last bank read failed: {feed.error}</Note>}
+      {!admin ? !feed?.connected && <p className="mt-2 text-[13px] text-mut">An Admin connects it here.</p> : feed?.connected && !open ? <Button className="mt-3" size="sm" variant="secondary" onClick={() => setOpen(true)}>Connect again</Button> : (
+        <div className="mt-4 space-y-3 border-t border-line pt-4">
+          <ol className="list-decimal space-y-1 pl-5 text-[13px] text-mut"><li>Sign in to Zoho with the login that opens the Fedrex books, then open api-console.zoho.in.</li><li>Self Client, Generate Code: scope <span className="font-mono text-ink">ZohoBooks.fullaccess.all</span>, time 10 minutes.</li><li>Paste the three values here and press Connect within the 10 minutes.</li></ol>
+          <div className="grid gap-4 sm:grid-cols-2">{box('client_id', 'Client ID')}{box('client_secret', 'Client secret')}{box('grant_code', 'Code')}
+            <Lab label="Data centre"><Select value={f.dc} onChange={(e) => setF({ ...f, dc: e.target.value })}><option value="in">India (zoho.in)</option><option value="com">zoho.com</option></Select></Lab>
+            {orgs.length > 0 && <Lab label="Organisation"><Select value={f.org_id} onChange={(e) => setF({ ...f, org_id: e.target.value })}>{orgs.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}</Select></Lab>}</div>
+          <Button disabled={busy || !f.client_id || !f.client_secret || !f.grant_code} onClick={() => void connect()}>{busy ? 'Connecting…' : 'Connect'}</Button>
+        </div>)}
+    </Card>
+  )
+}
+
+/** Zoho for Fedrex: connected once by an Admin, then the bank lines come by themselves. Invoices and bills still go across as files for Zoho's own Import. */
 export function CfsZohoPanel() {
-  const tenant = useCfsTenant(); const cfg = useConfig(); const can = useCan()
+  const tenant = useCfsTenant(); const can = useCan()
+  const [feed, setFeed] = useState<Feed | null>(null); const readFeed = useCallback(async () => { const { data } = await supabase.rpc('cfs_bank_feed_info'); setFeed((data as Feed | null) ?? null) }, [])
+  useEffect(() => { void readFeed() }, [readFeed])
   const log = useRows<{ id: string; at: string; entity: string; action: string; detail: string | null }>('cfs_sync_log', { order: 'at', limit: 20 })
   const t = todayIso(); const [from, setFrom] = useState(`${t.slice(0, 7)}-01`); const [to, setTo] = useState(t); const [busy, setBusy] = useState(''); const [msg, setMsg] = useState<string | null>(null); const [err, setErr] = useState<string | null>(null)
   const page = async (table: string, sel: string, f: (q: any) => any): Promise<R[]> => { // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -43,14 +81,14 @@ export function CfsZohoPanel() {
   }
   return (
     <div className="space-y-5">
-      <Note tone="amber">Zoho Books is not connected for Fedrex yet. Ameya connects it on the server. Until then use the files below.</Note>
-      <Card title="Files for Zoho Books">
+      <ConnectZoho feed={feed} onDone={() => void readFeed()} />
+      <Card title="Invoices and bills for Zoho Books">
+        <p className="mb-3 text-[13px] text-mut">These go across as files for now: Import in Zoho Books on the same page.</p>
         <ErrorLine msg={err} />
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4"><Lab label="From"><Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></Lab><Lab label="To"><Input type="date" value={to} onChange={(e) => setTo(e.target.value)} /></Lab></div>
         <div className="mt-4 flex flex-wrap gap-2">{([['invoices', 'Sales invoices', 'cfs.invoices.view'], ['credits', 'Credit notes', 'cfs.invoices.view'], ['bills', 'Purchase bills', 'cfs.bills.view']] as const).filter((x) => can(x[2])).map(([k, l]) => <Button key={k} variant="secondary" disabled={!!busy} onClick={() => void make(k)}>{busy === k ? 'Making…' : l}</Button>)}</div>
         {msg && <p className="mt-3 text-[13px] text-mut">{msg}</p>}
       </Card>
-      <Card title="Connection"><p className="text-[13.5px]">{cfg.map.zoho_plan || 'Zoho Books'} <Chip tone={cfg.map.zoho_switch === 'on' ? 'green' : 'gray'}>{cfg.map.zoho_switch === 'on' ? 'On' : 'Not connected'}</Chip></p></Card>
       <Card title="Sync log" pad={false}><Table head={['When', 'What', 'Action', 'Detail']} empty="No sync yet.">{log.rows.map((l) => <Tr key={l.id}><Td>{fmtDT(l.at)}</Td><Td>{l.entity}</Td><Td>{l.action}</Td><Td className="whitespace-normal">{l.detail}</Td></Tr>)}</Table></Card>
     </div>
   )

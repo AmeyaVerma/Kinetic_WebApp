@@ -1,4 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react'
+import { isBlFile, isEdiFile } from '../../../lib/cfs/mail'
 import { Link } from 'react-router-dom'
 import { supabase } from '../../../lib/supabaseClient'
 import { toast } from '../../../components/ui/Toast'
@@ -23,7 +24,7 @@ export function OverviewTab({ jo, cs, steps, invoices, bills, files, admin, go }
   const sum = summary(steps)
   const today = todayIso()
   const nx = sum.current
-  const docs: [string, boolean][] = [['BL copy', files.some((x) => /bl/i.test(x.kind)) || jo.doc_bl], ['EDI file', jo.source !== 'EDI' || files.some((x) => /edi/i.test(x.kind))], ['Bill of Entry', jo.doc_boe], ['Duty paid', jo.doc_duty], [`DO${jo.do_validity ? `, valid to ${fmtDate(jo.do_validity)}` : ''}`, jo.doc_do], ['OOC', jo.doc_ooc]]
+  const docs: [string, boolean][] = [['BL copy', files.some((x) => isBlFile(x.kind)) || jo.doc_bl], ['EDI file', jo.source !== 'EDI' || files.some((x) => isEdiFile(x.kind))], ['Bill of Entry', jo.doc_boe], ['Duty paid', jo.doc_duty], [`DO${jo.do_validity ? `, valid to ${fmtDate(jo.do_validity)}` : ''}`, jo.doc_do], ['OOC', jo.doc_ooc]]
   const issued = invoices.filter((i) => i.status === 'issued')
   const billed = issued.reduce((s, i) => s + i.subtotal - (i.total ? (i.credit * i.subtotal) / i.total : 0), 0)
   const cost = bills.filter(billCounts).reduce((s, b) => s + b.subtotal, 0)

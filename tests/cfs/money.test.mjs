@@ -2,7 +2,8 @@
 import assert from 'node:assert/strict'
 import { billDue, billNet, creditByInvoice, invoiceDue, overpaid, toReceive, tdsOf } from '../../src/lib/cfs/money.ts'
 import { nextNumber, seriesOn } from '../../src/lib/cfs/numbers.ts'
-import { bankAmount, bankDate, readBankTable } from '../../src/lib/cfs/bankFile.ts'
+import { fromEdi } from '../../src/lib/cfs/joRead.ts'
+import { isCfsEdiUpload, uploadBodyProblem } from '../../src/lib/uploadRules.ts'
 import { isoSize, readEdiTable, readEdiText } from '../../src/lib/cfs/edi.ts'
 
 // ---- money
@@ -37,20 +38,6 @@ assert.equal(nextNumber('N9999', ['N9999'], '2026-12-26'), 'N10000')
 assert.equal(nextNumber('', ['1'], '2026-12-26'), ''); assert.equal(nextNumber('no digits', [], '2026-12-26'), '')
 assert.equal(seriesOn('FTM/99-00/01', '2100-04-01').start, 'FTM/00-01/')
 
-// ---- the bank's file (made up)
-assert.deepEqual(['26/12/2026', '26-12-26', '26-Dec-2026', '26 Dec 26', '2026-12-26', '46382', '31/02/2026', 'Total', '26/12/2026 10:15'].map(bankDate), ['2026-12-26', '2026-12-26', '2026-12-26', '2026-12-26', '2026-12-26', '2026-12-26', '', '', '2026-12-26'])
-assert.deepEqual(bankAmount('1,23,456.78'), { n: 123456.78, side: null }); assert.deepEqual(bankAmount('500.00 Dr'), { n: 500, side: 'dr' }); assert.equal(bankAmount('(75.00)').n, -75); assert.equal(bankAmount('-'), null)
-const icici = [['Statement of account'], ['', ''], ['S No.', 'Value Date', 'Transaction Date', 'Cheque Number', 'Transaction Remarks', 'Withdrawal Amount (INR )', 'Deposit Amount (INR )', 'Balance (INR )'],
-  ['1', '24/12/2026', '24/12/2026', '-', 'NEFT-MADEUP0001-EXAMPLE TRADERS', '0', '1,18,000.00', '2,18,000.00'], ['2', '25/12/2026', '25/12/2026', '000123', 'CHQ PAID EXAMPLE CFS', '50,000.00', '0', '1,68,000.00'], ['', '', '', '', 'Total', '50,000.00', '1,18,000.00', '']]
-const f = readBankTable(icici)
-assert.equal(f.problem, null); assert.equal(f.rows.length, 2); assert.equal(f.skipped, 1)
-assert.deepEqual([f.rows[0].date, f.rows[0].credit, f.rows[0].debit, f.rows[0].balance], ['2026-12-24', 118000, 0, 218000]); assert.equal(f.rows[1].debit, 50000); assert.equal(f.rows[1].ref, '000123')
-const one = readBankTable([['Date', 'Particulars', 'Chq/Ref No', 'Dr/Cr', 'Amount', 'Balance'], ['01-Dec-26', 'UPI', '9', 'CR', '10.00', '10 Cr'], ['01-Dec-26', 'CHG', '', 'DR', '4', '6 Cr']])
-assert.deepEqual(one.rows.map((r) => [r.credit, r.debit, r.balance]), [[10, 0, 10], [0, 4, 6]])
-const twin = readBankTable([['Date', 'Narration', 'Debit', 'Credit'], ['01/12/2026', 'X', '', '5'], ['01/12/2026', 'X', '', '5']])
-assert.equal(new Set(twin.rows.map((r) => r.key)).size, 2); assert.equal(readBankTable(icici).rows[0].key, f.rows[0].key)
-assert.match(readBankTable([['a', 'b'], ['c', 'd']]).problem, /heading row/)
-
 // ---- the line's container list (made-up numbers)
 assert.deepEqual(['22G1', '2210', '45G1', '4510', 'L5G1', '45R1', '22U1', '42G1', '40HC', '20', 'zz'].map((c) => Object.values(isoSize(c)).join('')), ['20GP', '20GP', '40HC', '40HC', '45HC', '40RF', '20OT', '40GP', '40HC', '20', ''])
 const coprar = readEdiText("UNB+UNOA:2+LINE+CFS'UNH+1+COPRAR:D:95B:UN'TDT+20+077W+1++LIN:172:20+++9V12345:103::EXAMPLE STAR'EQD+CN+TEST1234567+45G1:102:5++3+5'RFF+BM:EXBL001'MEA+AAE+G+KGM:21500'SEL+SL001+CA'EQD+CN+DEMU7654321+22G1:102:5++3+5'MEA+AAE+G+TNE:12.5'EQD+CN+TEST1234567+45G1'UNZ+1'")
@@ -65,4 +52,20 @@ assert.equal(igm.kind, 'Customs IGM'); assert.deepEqual(igm.boxes, [{ container_
 const xl = readEdiTable([['Container list'], ['Sr', 'Container No.', 'Size/Type', 'Seal No', 'Gross Wt (MT)', 'Packages'], ['1', 'TEST 123456-7', '40HC', 'A1', '20.5', '10'], ['2', 'bad', '', '', '', '']])
 assert.deepEqual(xl.boxes, [{ container_no: 'TEST1234567', size: '40', ctype: 'HC', seal_no: 'A1', weight: 20500, packages: 10 }])
 assert.equal(readEdiText('Boxes: TESU1234567, demu 765432-1 and nothing else').boxes.length, 2); assert.equal(readEdiText('hello').boxes.length, 0)
-console.log('cfs money, numbers, bank file, container list: ok')
+// the two Customs files as Sandesh sent them (Dec 2026), with made-up numbers: one BL fills the job order; a CSN of a whole vessel never puts every box on one job order
+const cargo = (line, bl, no) => ['F', 'INNSA1', '9000001', 'CALL', '015N', '', '', line, '0', bl, '07122026', 'LKCMB', 'INNSA1', '', '', 'EXAMPLE TRADING CO', 'ADDR', '', '', 'EXAMPLE TRADING CO', 'ADDR', '', '', 'C', 'OT', 'LC', 'INNSA1MSW1', '400', 'CTN', '4440.000', 'KGS', '', '', 'NIL', 'EXAMPLE GOODS', 'ZZZZZ'].join(FS)
+const cont = (line, no) => ['F', 'INNSA1', '9000001', 'CALL', '015N', '', '', line, '0', no, '498', 'AGENT', 'FCL', '400', '04.44', '2200', 'N'].join(FS)
+const man = (c, k) => `HREC${FS}ZZ\n<manifest>\n<vesinfo>\n${['F', 'INNSA1', '', '', '9000001', 'CALL', '015N', 'LIN'].join(FS)}\n<END-vesinfo>\n<cargo>\n${c.join('\n')}\n<END-cargo>\n<contain>\n${k.join('\n')}\n<END-contain>\n<END-manifest>`
+const o1 = fromEdi(readEdiText(man([cargo('5', 'EXBL0001')], [cont('5', 'TEST1234567')])))
+assert.deepEqual([o1.bl, o1.bl_date, o1.item_no, o1.cfs_code, o1.consignee, o1.pol, o1.cargo, o1.packages, o1.weight, o1.voyage, o1.imo, o1.bls, o1.boxes.length, o1.boxes[0].weight], ['EXBL0001', '2026-12-07', '5', 'INNSA1MSW1', 'EXAMPLE TRADING CO', 'LKCMB', 'EXAMPLE GOODS', 400, 4440, '015N', '9000001', undefined, 1, 4440])
+const o2 = fromEdi(readEdiText(man([cargo('5', 'EXBL0001'), cargo('6', 'EXBL0002')], [cont('5', 'TEST1234567'), cont('6', 'DEMU7654321')])))
+assert.deepEqual([o2.bl, o2.bls.map((b) => [b.bl, b.boxes.map((x) => x.container_no).join()])], [null, [['EXBL0001', 'TEST1234567'], ['EXBL0002', 'DEMU7654321']]])
+const dec = (lineNo, bl, code, nos) => ({ MCRef: { lineNo, mstrBlNo: bl, mstrBlDt: '20261124' }, locCstm: { destPrt: code }, trnsprtDoc: { prtOfAcptName: 'SHANGHAI PORT', cnsgnrsName: 'EXAMPLE MAKER', cnsgnesName: 'EXAMPLE BUYER' }, trnsprtDocMsr: { nmbrOfPkgs: 155, grossWeight: 12942.0, unitOfWeight: 'KGS' }, itemDtls: [{ crgoItemDesc: 'PARTS' }], trnsprtEqmt: nos.map((n) => ({ eqmtId: n, eqmtSize: '4400', eqmtSealNmbr: 'S1', cntrWeight: 12942.0, totalNmbrOfPkgs: 39 })) })
+const c2 = fromEdi(readEdiText(JSON.stringify({ master: { vesselDtls: { trnsprtMeansId: '9000002' }, mastrCnsgmtDec: [dec(1, 'EXCSN1', 'INNSA1ALS1', ['TEST1234567']), dec(5, 'EXCSN2', 'INNSA1MSW1', ['DEMU7654321'])] } })))
+assert.deepEqual([c2.how, c2.bl, c2.imo, c2.bls[1].bl, c2.bls[1].bl_date, c2.bls[1].cfs_code, c2.bls[1].consignee, c2.bls[1].boxes], ['Customs CSN', null, '9000002', 'EXCSN2', '2026-11-24', 'INNSA1MSW1', 'EXAMPLE BUYER', [{ container_no: 'DEMU7654321', size: '40', ctype: 'HC', seal_no: 'S1', weight: 12942, packages: 39 }]])
+assert.equal(readEdiText('{"a":1}').boxes.length, 0)
+// those files may be attached to a Fedrex job order, and only there
+const st = 'https://x/storage/v1/object/'
+assert.deepEqual([`${st}cfs-files/t/j/1-A.IGM`, `${st}cfs-files/t/j/1-a.json`, `${st}cfs-files/t/j/1-a.exe`, `${st}documents/t/j/1-a.json`].map(isCfsEdiUpload), [true, true, false, false])
+const fd = new FormData(); fd.append('', new File(['x'], 'A.IGM')); assert.match(uploadBodyProblem(fd), /Only PDF/); assert.equal(uploadBodyProblem(fd, true), null)
+console.log('cfs money, numbers, container list, customs files: ok')

@@ -105,24 +105,9 @@ begin
 end $$;
 revoke all on function public.cfs_bank_free(text) from public, anon; grant execute on function public.cfs_bank_free(text) to authenticated;
 
--- 4. statement from the bank's file
+-- 4. where a bank line came from (3904: Zoho)
 alter table public.cfs_bank_txns add column if not exists import_key text, add column if not exists source text;
 create unique index if not exists cfs_bank_import_key on public.cfs_bank_txns (tenant_id, import_key) where import_key is not null;
-create or replace function public.cfs_bank_import(p_rows jsonb) returns jsonb language plpgsql security definer set search_path to 'public' as $$
-declare t uuid := public.auth_tenant_id(); r jsonb; n int := 0; dup int := 0; k int;
-begin
-  if not public.cfs_ok(t, 'cfs.bank.use') then raise exception 'Not allowed.' using errcode = 'insufficient_privilege'; end if;
-  if jsonb_array_length(coalesce(p_rows, '[]')) > 5000 then raise exception 'Load at most 5,000 lines at a time.'; end if;
-  for r in select * from jsonb_array_elements(coalesce(p_rows, '[]')) loop
-    if coalesce((r->>'debit')::numeric, 0) < 0 or coalesce((r->>'credit')::numeric, 0) < 0 or coalesce((r->>'debit')::numeric, 0) + coalesce((r->>'credit')::numeric, 0) = 0 then raise exception 'A statement line needs an amount paid in or paid out.'; end if;
-    insert into public.cfs_bank_txns (tenant_id, txn_date, narration, ref, debit, credit, balance, import_key, source)
-    values (t, (r->>'date')::date, nullif(r->>'narration', ''), nullif(r->>'ref', ''), coalesce((r->>'debit')::numeric, 0), coalesce((r->>'credit')::numeric, 0), nullif(r->>'balance', '')::numeric, r->>'key', 'Statement file')
-    on conflict (tenant_id, import_key) where import_key is not null do nothing;
-    get diagnostics k = row_count; if k = 1 then n := n + 1; else dup := dup + 1; end if;
-  end loop;
-  return jsonb_build_object('added', n, 'known', dup);
-end $$;
-revoke all on function public.cfs_bank_import(jsonb) from public, anon; grant execute on function public.cfs_bank_import(jsonb) to authenticated;
 
 -- 5. first number of each series ({FY} moves by itself on 1 April and the count starts again at 1)
 insert into public.cfs_config (tenant_id, key, value, note)
