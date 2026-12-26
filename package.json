@@ -27,6 +27,7 @@
     "test:zoho-books": "node tests/zoho/books-sync.test.mjs",
     "test:staff-finance": "node tests/finance/staff-calc.test.mjs && bash tests/finance/staff-db.sh",
     "test:bank-match": "node tests/finance/bank-match.test.mjs && bash tests/finance/bank-match-db.sh",
+    "test:kl-money": "bash tests/kinetic/money-db.sh",
     "test:hr": "bash tests/hr/hr-db.sh"
   },
   "dependencies": {
