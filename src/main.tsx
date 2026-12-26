@@ -49,6 +49,7 @@ import { installMotion } from './lib/motionKit'
 import { Toaster } from './components/ui/Toast'
 import { useAuthStore } from './store/useAuthStore'
 import { companyKindOf } from './lib/company'
+import { startFeatures } from './lib/features'
 import { tabCompanyKind } from './lib/portalHost'
 
 installErrorTracking(supabase)
@@ -61,6 +62,7 @@ void supabase.auth.getSession().then(({ data }) => { if (data.session) void warm
 installVersionWatch()
 // Every Save / Update / Submit press shows Saved, or why it was not saved (Ameya, Dec 17). RKS only: the open RKS company, or the RKS portal tab.
 installMotion()
+startFeatures() // the open company's switches (SQL 3620)
 installSaveFeedback(() => {
   const s = useAuthStore.getState()
   return companyKindOf(s.companies.find((c) => c.id === s.activeCompanyId)?.name) === 'rks' || tabCompanyKind() === 'rks'

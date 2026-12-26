@@ -154,7 +154,7 @@ export interface Company {
   ticksOn?: boolean
   /** SQL 2650: this person uses the simple view here (RKS Admins only, see lib/simpleView.ts). */
   simpleView?: boolean
-  /** Which of the three companies this is (from its name, as everywhere else). */
+  /** Which of the three companies this is: the mark on its row (SQL 3620), else from its name. */
   kind?: CompanyKind
 }
 
@@ -562,7 +562,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         supabase.from('memberships').select('tenant_id, role, is_approver, tenants(id, name, ff_rks_rules)').eq('user_id', id),
         // KP1: the ticks switch is read on its own so a company list still loads before migration 0304 is applied (an error just means "off").
         // SQL 2650: the simple view switch is read the same way (before 2650 the read fails and everyone keeps the usual screens).
-        supabase.from('tenants').select('id, ticks_on'),
+        supabase.from('tenants').select('*'), // every column, so the company mark (SQL 3620) comes along once it is there
         supabase.from('memberships').select('tenant_id, simple_view').eq('user_id', id),
       ])
       const guess = get().session?.user.id
@@ -593,6 +593,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       if (!tk.error) {
         const on = new Set(((tk.data as { id: string; ticks_on: boolean }[]) ?? []).filter((t) => t.ticks_on).map((t) => t.id))
         companies.forEach((c) => { c.ticksOn = on.has(c.id) || !!c.ffRules })
+        const kinds = new Map(((tk.data as { id: string; company_kind?: CompanyKind | null }[]) ?? []).map((x) => [x.id, x.company_kind]))
+        companies.forEach((c) => { c.kind = kinds.get(c.id) ?? c.kind })
       }
       if (!sv.error) {
         const on = new Set(((sv.data as { tenant_id: string; simple_view: boolean }[]) ?? []).filter((m) => m.simple_view).map((m) => m.tenant_id))
