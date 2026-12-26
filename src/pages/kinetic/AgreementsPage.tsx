@@ -152,7 +152,7 @@ export function AgreementsPage({ agentId }: { agentId?: string } = {}) {
                       {current.endedNote ? ` · ${current.endedNote}` : ''}
                     </p>
                     <section aria-label="Signed agreement" className="flex flex-wrap items-center gap-3 rounded-card border border-border px-4 py-3">
-                      <div className="min-w-0 flex-1 text-fs-body">
+                      <div className="min-w-0 flex-1 max-md:basis-full text-fs-body">
                         {current.signedFiles.length === 0 ? <p className="text-text-2">No signed agreement uploaded yet.</p>
                           : [...current.signedFiles].reverse().map((f, i) => (
                             <p key={f.path} className="flex flex-wrap items-baseline gap-x-2"><button type="button" className="break-all py-1 text-left font-medium text-link hover:underline max-md:min-h-[40px]" onClick={() => void openStored(f.path).then((e) => { if (e) setMsg(e) })}>{f.name}</button>

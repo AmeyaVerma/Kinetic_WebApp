@@ -107,6 +107,20 @@ select public.kl_settlement_record_payment((select id from k where name = 'nov')
 select pg_temp.eq('all settled', (select string_agg(status, ' ' order by month) from public.kl_settlements where agent_id = '00000000-0000-4000-8000-0000000000a1'), 'settled settled');
 select pg_temp.eq('no red note left', (select count(*) from public.kl_agents_unsettled('00000000-0000-4000-8000-0000000000a1')), 0::bigint);
 
+-- 4b. the agent on the portal: his own statement and balance, nobody else's
+select pg_temp.back();
+create temp table pu as select m.user_id id from public.memberships m join public.profiles p on p.id = m.user_id where p.name = 'TEST ops' and m.tenant_id = '346b813c-572d-487a-ba55-e800f04753fd'; grant all on pu to authenticated;
+update public.memberships set role = 'agent' where user_id = (select id from pu); update public.profiles set role = 'agent', status = 'Active' where id = (select id from pu);
+insert into public.portal_accounts (user_id, tenant_id, kind, agent_id) select id, '346b813c-572d-487a-ba55-e800f04753fd', 'agent', '00000000-0000-4000-8000-0000000000a1' from pu;
+insert into public.kl_settlements (id, tenant_id, agent_id, month, ref, status) values ('00000000-0000-4000-8000-0000000000d2', '346b813c-572d-487a-ba55-e800f04753fd', '00000000-0000-4000-8000-0000000000a2', '2026-10-01', 'TOA-X', 'sent');
+select pg_temp.become((select id from pu));
+select pg_temp.eq('portal: his two statements', (select count(*) from public.kl_agent_statements()), 2::bigint);
+select pg_temp.eq('portal: his balance', (public.kl_settlement_balance((select id from k where name = 'nov')) ->> 'left')::numeric, 0.00);
+select pg_temp.no('select public.kl_settlement_balance(''00000000-0000-4000-8000-0000000000d2'')', 'not found');
+select pg_temp.no(format('select public.kl_settlement_sheet(%L)', (select id from k where name = 'nov')), 'Admins only');
+select pg_temp.eq('portal: company details only when complete', (select public.agent_papers_company() ->> 'ready'), 'false');
+select pg_temp.eq('portal: no red notes', (select count(*) from public.kl_agents_unsettled()), 0::bigint);
+
 -- 5. staff: nothing at all
 do $$ declare u uuid; begin
   foreach u in array array['be7d3715-3883-4584-82d2-323e96d64cc8', '0137b53c-1264-43df-82ca-938a564fc977', '8b16fab2-7df4-442e-adf7-4275c75bc2cd']::uuid[] loop
