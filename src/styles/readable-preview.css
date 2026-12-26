@@ -15,6 +15,10 @@ html[data-readable='on'][data-tenant='kinetic'].dark :is(button, a):is(.bg-prima
 html[data-readable='on']:not(.dark):is([data-tenant='rks'], [data-tenant='kinetic']) :is(.text-\[\#64748B\], .text-\[\#94A3B8\]) { color: #526075; }
 html[data-readable='on']:is([data-tenant='rks'], [data-tenant='kinetic']) ::placeholder { color: var(--text-muted); opacity: 1; }
 
+/* counts beside the choices, and the week day in the calendar strips */
+html[data-readable='on']:is([data-tenant='rks'], [data-tenant='kinetic']) button > .opacity-70 { opacity: 1; }
+html[data-readable='on']:not(.dark):is([data-tenant='rks'], [data-tenant='kinetic']) .rkc-day-dow { color: #46546A; }
+
 /* the edges of boxes to type or tick in: 3 to 1 */
 html[data-readable='on']:not(.dark):is([data-tenant='rks'], [data-tenant='kinetic']) main :is(input, select, textarea):not([type='checkbox']):not([type='radio']):not([type='file']):not(.border-0) { border-color: #7C8AA0 !important; }
 html[data-readable='on'].dark:is([data-tenant='rks'], [data-tenant='kinetic']) main :is(input, select, textarea):not([type='checkbox']):not([type='radio']):not([type='file']):not(.border-0) { border-color: #74819A !important; }
