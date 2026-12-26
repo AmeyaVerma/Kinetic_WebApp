@@ -425,6 +425,7 @@ E('Finance', 'fin.payables', 'Payables: open vendor bills by vendor', { r: 'admi
 E('Finance', 'fin.purchases', 'Purchases and expenses: vendor bills per month, other expenses', { r: 'admin', k: '-' }, { r: 'admin', k: '-' })
 E('Finance', 'fin.agents', 'Agents: agent profit and rebate, rebate by booking', { r: 'admin', k: '-' }, { r: 'admin', k: '-' })
 E('Finance', 'fin.taxes', 'Taxes (GST, TDS from Zoho)', { r: 'admin', k: '-' }, { r: 'admin', k: '-' })
+E('Finance', 'fin.office', 'Office expenses: monthly bills, TDS to deposit and yearly renewals', { r: 'admin', k: '-' }, { r: 'admin', k: '-' })
 E('Finance', 'fin.drill', 'Click a figure to open the bookings behind it and one booking\'s money (invoices, bills, profit)', { r: 'admin', k: '-' }, { r: 'admin', k: '-' })
 E('Finance', 'fin.rep.gp_per_teu', 'Report: GP per TEU', { r: 'admin', k: '-' }, { r: 'admin', k: '-' })
 E('Finance', 'fin.rep.fx_gain_loss', 'Report: Exchange gain/loss', { r: 'admin', k: '-' }, { r: 'admin', k: '-' })

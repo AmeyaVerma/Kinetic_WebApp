@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
 import {
   ArrowDownLeft, ArrowUpRight, BadgeIndianRupee, BarChart3, BookOpenCheck, CalendarRange, FileCheck2, FileSpreadsheet, Landmark, LayoutDashboard,
-  Link2, Lock, Ship, ShoppingCart, TrendingUp, Wallet,
+  Link2, Lock, ReceiptText, Ship, ShoppingCart, TrendingUp, Wallet,
 } from 'lucide-react'
 import { DateInput } from '../../ui/DateInput'
 import { fmtDay } from '../../ui/format'
@@ -28,6 +28,7 @@ export const RKS_NAV: Group[] = [
   { title: 'Money out', items: [
     { path: 'purchases', label: 'Purchases', icon: <ShoppingCart size={I} /> },
     { path: 'payables', label: 'Payables', icon: <ArrowUpRight size={I} /> },
+    { path: 'office-expenses', label: 'Office expenses', icon: <ReceiptText size={I} /> },
   ] },
   { title: 'Bank', items: [{ path: 'bank', label: 'Bank (live)', icon: <Landmark size={I} /> }] },
   { title: 'Tax and compliance', items: [

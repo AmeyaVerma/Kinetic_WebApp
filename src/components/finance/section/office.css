@@ -1,0 +1,39 @@
+/* Office expenses and the MIS tab (package kexp): the four pill tones, each chosen for its own background in light and dark */
+:root { --oex-ok-bg: #e4f5e9; --oex-ok: #0c6b2a; --oex-am-bg: #fff1d9; --oex-am: #8a4a00; --oex-rd-bg: #fde8e8; --oex-rd: #a11720; --oex-gy-bg: #eef1f6; --oex-gy: #44506a; }
+.dark { --oex-ok-bg: #12352a; --oex-ok: #7fe0a8; --oex-am-bg: #3d2c10; --oex-am: #f5c478; --oex-rd-bg: #43191d; --oex-rd: #f7a4a4; --oex-gy-bg: #232c40; --oex-gy: #c3cde0; }
+.oex-pill { display: inline-block; border-radius: 99px; padding: 3px 10px; font-size: 12px; font-weight: 600; line-height: 1.4; white-space: nowrap; }
+.oex-ok { background: var(--oex-ok-bg); color: var(--oex-ok); } .oex-am { background: var(--oex-am-bg); color: var(--oex-am); }
+.oex-rd { background: var(--oex-rd-bg); color: var(--oex-rd); } .oex-gy { background: var(--oex-gy-bg); color: var(--oex-gy); }
+.oex-table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+.oex-table th { padding: 8px 10px; text-align: left; font-size: 12px; font-weight: 600; color: var(--text-muted); border-bottom: 1px solid var(--border); white-space: nowrap; }
+.oex-table td { padding: 11px 10px; color: var(--text); border-bottom: 1px solid var(--border); vertical-align: middle; }
+.oex-table tbody tr:last-child td { border-bottom: 0; }
+.oex-table .r { text-align: right; }
+.oex-table tfoot td { font-weight: 700; border: 0; background: color-mix(in srgb, var(--accent) 7%, transparent); }
+.oex-link { display: inline-flex; align-items: center; min-height: 24px; font-weight: 600; color: var(--link, var(--accent)); text-align: left; }
+.oex-link:hover { text-decoration: underline; }
+.oex-name { font-weight: 600; color: var(--text); text-align: left; min-height: 24px; }
+button.oex-name:hover { text-decoration: underline; }
+.oex-tabs { display: flex; gap: 8px; overflow-x: auto; padding: 3px; margin: -3px; scrollbar-width: none; }
+.oex-tab { min-height: 36px; flex: none; border-radius: 99px; border: 1px solid var(--border); background: var(--surface); color: var(--text); padding: 0 14px; font-size: 13px; font-weight: 600; }
+.oex-tab:hover { border-color: var(--accent); }
+.oex-tab[aria-pressed='true'] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink, #fff); }
+:is(.oex-link, .oex-name, .oex-tab, .oex-row, .oex-box, .oex-sum):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+.oex-tab:focus-visible { border-radius: 99px; }
+.oex-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 10px; width: 100%; padding: 12px 0; text-align: left; font-size: 13px; color: var(--text); }
+.oex-row > :nth-child(even) { justify-self: end; text-align: right; }
+.oex-mut { color: var(--text-muted); }
+.oex-lab { display: block; margin-bottom: 5px; font-size: 12.5px; font-weight: 600; color: var(--text-2); }
+.oex-box { width: 100%; min-height: 40px; border-radius: 8px; border: 1px solid var(--oex-edge); background: var(--surface); color: var(--text); padding: 0 11px; font-size: 14px; }
+:root { --oex-edge: #8391a7; } .dark { --oex-edge: #6c7a96; }
+.oex-box[aria-invalid='true'] { border-color: var(--oex-rd); }
+.oex-err { margin-top: 4px; font-size: 12.5px; color: var(--oex-rd); }
+.oex-sum { display: flex; align-items: center; min-height: 40px; cursor: pointer; font-size: 13px; font-weight: 600; color: var(--text); }
+.oex-sum::before { content: ''; width: 7px; height: 7px; margin: 0 10px 0 3px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg); } details[open] > .oex-sum::before { transform: rotate(45deg) translate(-1px, -1px); }
+.oex-sum::-webkit-details-marker { display: none; }
+.oex-ask { border-radius: 10px; border: 1px solid var(--border); background: var(--oex-am-bg); color: var(--text); padding: 12px 14px; font-size: 13px; }
+@media (pointer: coarse) { .oex-tab, .oex-link { min-height: 40px; } .oex-row { min-height: 44px; } }
+/* Kinetic's bright dark-mode accent is too light under white words */
+html[data-tenant='kinetic'].dark .oex-tab[aria-pressed='true'] { background: #0f766e; border-color: #0f766e; }
+/* the box's edge can be seen against its background (3:1): the shared field style reads this value */
+.oex-box { --field-border: var(--oex-edge); }
