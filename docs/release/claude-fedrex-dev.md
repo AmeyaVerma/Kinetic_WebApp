@@ -2,7 +2,13 @@
 
 ## 27 Dec 2026: the CFS app, built like RKS where a CFS works the same way
 
-**State: built and tested on local copies only (again on 27 Dec with main `914475f5` merged in: 99 of 99). Nothing is live. It waits for the owner's yes and for Release & QA.**
+**State: LIVE since 27 Dec 2026 (approved by Siddharth, taken live by the Fedrex session). Main commit `7584aa59`.** Tests before: 99 of 99 with main `914475f5` in.
+
+- SQL 3900 to 3905 ran on live from the pushed files; `3900_proof.sql`: all 15 rows true. Invoices, bills, job orders and boxes the same before and after.
+- Function `cfs-send-mail` deployed (login needed; no mail secrets set, so it sends nothing).
+- Website ready on Vercel. The RKS bank feed ran without error after SQL 3904.
+- Checked on live as an active Fedrex admin inside a rolled back transaction: company, job orders, gate list, own-named file row. Not checked: the pages by hand with a real login, a staff login (all four are Suspended), Zoho for Fedrex (not connected).
+- To go back: the previous Vercel deployment (`914475f5`), then `3905_undo.sql` down to `3900_undo.sql`.
 
 The branch holds `main` as of 27 Dec (`914475f5`, with the big build and the portals). SQL numbers 3900 to 3999 are kept for Fedrex. SQL 3900 to 3905; nothing below 3900 is touched.
 
