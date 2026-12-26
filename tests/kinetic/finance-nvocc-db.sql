@@ -32,4 +32,9 @@ select pg_temp.is('and the list of faults too', (select detail from fin_leakage(
 select pg_temp.t(w, 'profit of an NVOCC booking', format('select gp::text from fin_booking_profit(null, null, null, %L)', pg_temp.g('m1')), 'Profit is for Admins') from unnest(array['sud', 'chi', 'dha']) w;
 select pg_temp.t(w, 'bookings of Finance', 'select ref from _fin_bookings(array[auth_tenant_id()]) limit 1', 'permission denied') from unnest(array['sud', 'sid']) w;
 select pg_temp.rks('sid'); select pg_temp.is('RKS sees no NVOCC', (select count(*)::text from fin_booking_profit('rks', null, null) where service ilike 'nvocc%'), '0');
+\echo == proformas of the old ERP are not "billed on proforma"
+select pg_temp.sw('finance_nvocc', true); select pg_temp.me('sid');
+select pg_temp.is('old proformas are left out, ours are in', (select (count(*) filter (where d.invoice_no like 'KLPRO-OLD%'))::text || ' ' || (count(*) filter (where d.erp_ref = 'TM/L1'))::text from fin_ar_docs('proforma', '2026-04-01', '2031-12-31', null) d), '0 1');
+select pg_temp.sw('finance_nvocc', false); select pg_temp.me('sid');
+select pg_temp.is('off: as before', (select (count(*) > 0)::text from fin_ar_docs('proforma', '2026-04-01', '2031-12-31', null) d where d.invoice_no like 'KLPRO-OLD%'), 'true');
 rollback;

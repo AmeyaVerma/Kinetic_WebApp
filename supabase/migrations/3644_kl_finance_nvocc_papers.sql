@@ -23,7 +23,8 @@ select pg_temp.swap(3644, 'public.fin_booking_lite(uuid[])', $a$   where s.tenan
    order by 13 desc;$b$);
 select pg_temp.swap(3644, 'public.fin_ar_docs(text,date,date,uuid)', $a$i.paid_at::text, i.ff_shipment_id
 $a$, $b$i.paid_at::text, case when public._fin_nv(v_ten) then coalesce(i.ff_shipment_id, i.booking_id) else i.ff_shipment_id end
-$b$, $a$else i.ff_shipment_id = p_booking$a$, $b$else i.ff_shipment_id = p_booking or public._fin_nv(v_ten) and i.booking_id = p_booking$b$);
+$b$, $a$else i.ff_shipment_id = p_booking$a$, $b$else i.ff_shipment_id = p_booking or public._fin_nv(v_ten) and i.booking_id = p_booking$b$,
+  $a$i.doc_kind = 'Proforma' and i.cancelled_at is null$a$, $b$i.doc_kind = 'Proforma' and (i.made_in_erp or not public._fin_nv(v_ten)) and i.cancelled_at is null$b$); -- proformas of the old ERP were never sales; their invoices are
 select pg_temp.swap(3644, 'public.fin_staff_receipts(date,date)', $a$s.ref::text, i.ff_shipment_id$a$, $b$coalesce(s.ref, case when public._fin_nv(v_t) then (select b.booking_ref from public.bookings b where b.id = i.booking_id) end)::text, i.ff_shipment_id$b$);
 
 insert into public._functions_before (migration, signature, body) values (3644, '(done)', 'select 1');

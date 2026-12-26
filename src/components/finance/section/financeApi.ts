@@ -435,7 +435,7 @@ async function viaStaffRpc(fn: string, args: Record<string, unknown>, always = f
 }
 type ArMode = 'open' | 'overdue' | 'proforma' | 'booking'
 const arDocs = (mode: ArMode, from: string | null, to: string | null, booking: string | null = null) =>
-  viaStaffRpc('fin_ar_docs', { p_mode: mode, p_from: from, p_to: to, p_booking: booking }, mode === 'booking' && nvocc())
+  viaStaffRpc('fin_ar_docs', { p_mode: mode, p_from: from, p_to: to, p_booking: booking }, (mode === 'booking' || mode === 'proforma') && nvocc())
 type BillMode = 'open' | 'period' | 'booking' | 'all'
 async function billDocs(mode: BillMode, from: string | null, to: string | null, booking: string | null = null): Promise<BillLite[] | null> {
   const rows = await viaStaffRpc('fin_bill_docs', { p_mode: mode, p_from: from, p_to: to, p_booking: booking })
@@ -496,7 +496,12 @@ export function proformas(q: FinanceQuery): Promise<Feed<InvoiceLite[]>> {
       if (tenant) x = x.eq('tenant_id', tenant)
       return x.order('invoice_date', { ascending: false }).range(a, b)
     })
-    return rows.map(toInvoice)
+    const list = rows.map(toInvoice), part = partOf(q.company)
+    if (!part || !list.length) return list
+    // Kinetic, Freight or NVOCC chosen at the top: a booking that is no freight job is NVOCC
+    const { data } = await supabase.from('ff_shipments').select('id').in('id', [...new Set(list.map((r) => r.bookingId).filter((x): x is string => !!x))])
+    const ff = new Set(((data ?? []) as { id: string }[]).map((r) => r.id))
+    return list.filter((r) => (part === 'freight') === (!!r.bookingId && ff.has(r.bookingId)))
   })
 }
 
