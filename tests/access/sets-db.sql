@@ -22,13 +22,20 @@ begin
   raise notice 'ok jobs';
   -- the three people hold exactly their set
   for s in select * from (values ('Documents', chi), ('Accounts', sud), ('Containers', dha)) v(name, who) loop
-    if exists (select 1 from access_sets a, unnest(a.keys) x where a.company_kind = 'kinetic' and a.name = s.name and not access_new(kin, s.who, 'staff', x)) then raise exception '% has less than the set', s.name; end if;
-    if exists (select 1 from access_grants g join access_catalogue c on c.key = g.key and not c.retired where g.tenant_id = kin and g.user_id = s.who and access_new(kin, s.who, 'staff', g.key)
-                and not g.key = any ((select keys from access_sets a where a.company_kind = 'kinetic' and a.name = s.name)::text[])) then raise exception '% has more than the set', s.name; end if;
+    if exists (select 1 from access_sets a, unnest(a.keys) x where a.company_kind = 'kinetic' and a.name = s.name and not access_new(kin, s.who, 'staff', x) and x not like 'master.%.remove.use') then raise exception '% has less than the set', s.name; end if;
+    if exists (select 1 from access_grants g join access_catalogue c on c.key = g.key and not c.retired where g.tenant_id = kin and g.user_id = s.who and not g.key = any ((select keys from access_sets a where a.company_kind = 'kinetic' and a.name = s.name)::text[])) then raise exception '% has more than the set', s.name; end if;
   end loop;
+  -- the five "remove or archive" boxes stay on record (3731) and still open nothing for staff
+  if (select count(*) from access_grants g where g.tenant_id = kin and g.user_id in (chi, sud) and g.key like 'master.%.remove.use') <> 10 or access_new(kin, chi, 'staff', 'master.parties.remove.use') or access_new(kin, sud, 'staff', 'master.vendors.remove.use') then raise exception 'master remove boxes'; end if;
   -- an Admin applies a set, exactly
   perform pg_temp.be(sid, kin);
   if (select count(*) from access_sets) <> 3 then raise exception 'an Admin at Kinetic reads the three sets'; end if;
+  -- "Reset to it" on Chitra and Sudarshan: no offered box goes
+  for s in select * from (values ('Documents', chi), ('Accounts', sud)) v(name, who) loop
+    n := (select count(*) from person_grants(s.who) where granted);
+    perform rks_access_set_apply(s.who, (select keys from access_sets where name = s.name), true);
+    if (select count(*) from person_grants(s.who) where granted) <> n then raise exception 'Reset took a box off %', s.name; end if;
+  end loop;
   perform rks_access_set_apply(t, (select keys from access_sets where name = 'Containers'), true);
   perform set_config('role', 'postgres', true);
   if exists (select key from access_grants where tenant_id = kin and user_id = t except select unnest(keys) from access_sets where name = 'Containers') or exists (select unnest(keys) from access_sets where name = 'Containers' except select key from access_grants where tenant_id = kin and user_id = t) then raise exception 'Reset is not exact'; end if;

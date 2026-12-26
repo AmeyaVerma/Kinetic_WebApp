@@ -53,7 +53,7 @@ export const RKS_ACCESS_SET_NAMES = Object.keys(RKS_ACCESS_SETS) as RksAccessSet
 
 /**
  * The same for Kinetic, freight and NVOCC (A2, 26 Dec 2026): what each job holds after SQL 3621. The database keeps the list too (access_sets, SQL 3622) and refuses
- * any other, so an RKS set cannot be used at Kinetic. tests/access/sets.test.mjs keeps both lists the same: change them together.
+ * any other, so an RKS set cannot be used at Kinetic. The five master "remove" boxes are Admin only; they stand in two sets so that Reset leaves them on record (3731). tests/access/sets.test.mjs keeps both lists the same: change them together.
  */
 export type KlAccessSet = 'Documents' | 'Accounts' | 'Containers'
 export const KL_ACCESS_SETS: Record<KlAccessSet, { about: string; keys: string[] }> = {
@@ -77,7 +77,8 @@ export const KL_ACCESS_SETS: Record<KlAccessSet, { about: string; keys: string[]
   'rb.documents.use rb.documents.view rb.history.view rb.invoicing.view rb.job_order.mails.view rb.job_order.send.use rb.lifecycle.container_dates.use ' +
   'rb.lifecycle.invoice_steps.use rb.lifecycle.invoice_steps.view rb.lifecycle.skip.use rb.lifecycle.step_files.use rb.lifecycle.untick.use rb.lifecycle.use ' +
   'rb.lifecycle.view rb.overview.view rb.reuse.use rb.shipment.add_master.use rb.shipment.use rb.shipment.view rep.bookings.export.use rep.bookings.view ' +
-  'rep.freedays_k.view rep.shipments.view topbar.fx.view tracker.page.view ') },
+  'rep.freedays_k.view rep.shipments.view topbar.fx.view tracker.page.view ' +
+  'master.agents.remove.use master.cfs.remove.use master.empty_yards.remove.use master.parties.remove.use master.vendors.remove.use ') },
   Accounts: { about: 'Invoices, payments and bank, freight and NVOCC, and the masters. No buy, slot cost or profit.', keys: words(
   'acc.ageing.export.use acc.ageing.view acc.export.use acc.invoice.create.use acc.invoice.credit_debit_note.use acc.invoice.delete.use acc.invoice.discount_request.use ' +
   'acc.invoice.edit.use acc.invoice.po.use acc.invoice.publish.use acc.invoice.request_change.use acc.invoice.request_release.use acc.invoice.restore.use ' +
@@ -96,7 +97,8 @@ export const KL_ACCESS_SETS: Record<KlAccessSet, { about: string; keys: string[]
   'master.payment_terms.use master.payment_terms.view master.sea_ports.use master.sea_ports.view master.surveyors.use master.surveyors.view master.uom.use ' +
   'master.uom.view master.vendors.use master.vendors.view master.vessels.use master.vessels.view rb.comments.view rb.container.view rb.documents.view rb.history.view ' +
   'rb.invoicing.view rb.lifecycle.invoice_steps.use rb.lifecycle.invoice_steps.view rb.lifecycle.step_files.use rb.lifecycle.untick.use rb.lifecycle.use ' +
-  'rb.lifecycle.view rb.overview.view rb.shipment.view rep.freedays_k.view rep.overdue.view rep.receivables.export.use rep.receivables.view topbar.fx.view ') },
+  'rb.lifecycle.view rb.overview.view rb.shipment.view rep.freedays_k.view rep.overdue.view rep.receivables.export.use rep.receivables.view topbar.fx.view ' +
+  'master.agents.remove.use master.cfs.remove.use master.empty_yards.remove.use master.parties.remove.use master.vendors.remove.use ') },
   Containers: { about: 'Containers, equipment, repairs, documents and the DO desk, with both booking lists. No rates and no invoices.', keys: words(
   'detention.page.view dsr.download_pdf.use dsr.download_xlsx.use dsr.export.view dsr.import.view dsr.sheets.view home.card.containers.view home.card.joborders.view ' +
   'home.card.pendency.view home.card.todo.view kb.audit.view kb.container.use kb.container.view kb.documents.use kb.documents.view kb.overview.use kb.overview.view ' +
@@ -112,6 +114,6 @@ export const accessSetsOf = (company: string): Record<string, { about: string; k
 
 /** What applying a set would do to a person: the ticks it adds, and those Reset would take away. */
 export function setDifference(set: RksAccessSet | readonly string[], granted: string[], adminOnly: ReadonlySet<string> = new Set()): { add: string[]; remove: string[] } {
-  const want = new Set((typeof set === 'string' ? RKS_ACCESS_SETS[set].keys : set).filter((k) => !adminOnly.has(k))), have = new Set(granted)
-  return { add: [...want].filter((k) => !have.has(k)), remove: granted.filter((k) => !want.has(k)) }
+  const want = new Set(typeof set === 'string' ? RKS_ACCESS_SETS[set].keys : set), have = new Set(granted)
+  return { add: [...want].filter((k) => !have.has(k) && !adminOnly.has(k)), remove: granted.filter((k) => !want.has(k)) }
 }
