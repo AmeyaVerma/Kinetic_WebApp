@@ -13,7 +13,8 @@ const STATE: Record<Unsettled['state'], string> = { 'not started': 'not started'
  * anyone who is not an Admin. `agentId`: only that agent. `compact`: one line, for Home.
  */
 export function AgentDueNote({ agentId, compact = false, tick = 0 }: { agentId?: string; compact?: boolean; /** change it to read again */ tick?: number }) {
-  const on = useIsAdminView() && useCompanyKind() === 'kinetic'
+  const adminView = useIsAdminView(), kind = useCompanyKind()
+  const on = adminView && kind === 'kinetic'
   const [rows, setRows] = useState<Unsettled[]>([])
   const [all, setAll] = useState(false)
   useEffect(() => { let live = true; if (on) void loadUnsettled(agentId).then((r) => { if (live) setRows(r) }); return () => { live = false } }, [on, agentId, tick])

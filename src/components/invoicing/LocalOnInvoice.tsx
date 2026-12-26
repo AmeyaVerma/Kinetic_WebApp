@@ -92,7 +92,7 @@ export function useLocalOnInvoice({ on, ffId, bookingId, partyId, date, currency
   const under = !!check?.under
   const why = reason ?? check?.reason ?? ''
   const reasonMissing = under && why.trim().length < 5
-  const useAgreed = (k?: string) => setLines((ls) => ls.map((l) => { const r = rowOf.get(l.key); return r?.diff !== undefined && r.agreed !== undefined && (!k || l.key === k) ? { ...l, rate: Number(r.agreed), discount: 0, ...(l.discountPct !== undefined ? { discountPct: 0 } : {}) } : l }))
+  const applyAgreed = (k?: string) => setLines((ls) => ls.map((l) => { const r = rowOf.get(l.key); return r?.diff !== undefined && r.agreed !== undefined && (!k || l.key === k) ? { ...l, rate: Number(r.agreed), discount: 0, ...(l.discountPct !== undefined ? { discountPct: 0 } : {}) } : l }))
 
   /** Under the line's name: what does not fit, in words. */
   const note = (l: EditorLine): ReactNode => {
@@ -104,7 +104,7 @@ export function useLocalOnInvoice({ on, ffId, bookingId, partyId, date, currency
     return (
       <span className="mt-1 block max-w-[230px] space-y-1 text-[12px] leading-snug max-md:max-w-none max-md:text-[13px]" data-testid="lc-note">
         {off && <span className={`block font-medium ${d < 0 ? 'text-danger' : 'text-warning'}`}>{d < 0 ? 'Less' : 'More'} than {r.own ? "this customer's" : 'the standard'} local charges: {amt(now)}, agreed {amt(r.agreed)}
-          <button type="button" onClick={() => useAgreed(l.key)} className="ml-1.5 inline-flex min-h-6 items-center font-semibold text-link underline max-md:min-h-10">Use agreed rate</button></span>}
+          <button type="button" onClick={() => applyAgreed(l.key)} className="ml-1.5 inline-flex min-h-6 items-center font-semibold text-link underline max-md:min-h-10">Use agreed rate</button></span>}
         {r.last !== undefined && <span className="block text-text-2">Last time this customer paid {now > Number(r.last) ? 'less' : 'more'}: {l.currency === 'INR' ? '' : `${l.currency} `}{amt(r.last)} on {r.last_no}, {fmtDate(r.last_on)}</span>}
         {r.none && <span className="block text-text-2">{r.none}</span>}
       </span>
@@ -122,7 +122,7 @@ export function useLocalOnInvoice({ on, ffId, bookingId, partyId, date, currency
       {err && <p role="alert" className="font-medium text-danger">{err}</p>}
       {!!fill?.notes.length && <ul className="list-disc space-y-0.5 pl-5" data-testid="lc-notes">{fill.notes.map((n) => <li key={n}>{n}</li>)}</ul>}
       {!!check?.differ && <div className="flex flex-wrap items-center justify-between gap-2" role="status"><p data-testid="lc-total" className="min-w-0 font-semibold">{check.differ} rate{check.differ === 1 ? ' differs' : 's differ'}{Math.abs(check.less) >= 1 ? `, ${withCur('INR', Math.abs(check.less))} ${check.less > 0 ? 'less' : 'more'} than agreed` : ', the same in total'}</p>
-        {check.differ > 1 && <Button type="button" size="sm" variant="secondary" className="max-md:min-h-11" onClick={() => useAgreed()}>Use agreed rates</Button>}</div>}
+        {check.differ > 1 && <Button type="button" size="sm" variant="secondary" className="max-md:min-h-11" onClick={() => applyAgreed()}>Use agreed rates</Button>}</div>}
       {under && <label className="block">Why a rate is under the agreed one (the approvers see it; it is not printed)
         <input value={why} maxLength={500} onChange={(e) => setReason(e.target.value)} data-testid="lc-reason" aria-invalid={reasonMissing || undefined} aria-describedby="lc-reason-say" className="mt-1 w-full rounded-input border border-border bg-surface px-3 py-2 text-[14px] text-text max-md:min-h-11 max-md:text-[16px]" />
         {reasonMissing && <span id="lc-reason-say" className="mt-1 block text-[12px] text-text-muted">A few words are needed before it goes for approval.</span>}</label>}
