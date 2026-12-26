@@ -84,7 +84,10 @@ export function DocumentCentre({ bookingDbId }: { bookingDbId?: string }) {
     setBusy(false)
     if (e) { setError(e); return }
     setMoving(null); setTurn((n) => n + 1)
+    // the checklist above follows: out of its old place, and read again for the new one
+    const st = useDataStore.getState(), bk = st.bookings.find((b) => b.dbId === bookingDbId)
     if (gone) useDataStore.setState((s) => ({ documents: s.documents.filter((d) => d.id !== gone) }))
+    if (bk) void st.fetchDocuments(bk.id)
   }
   const takeOff = async (r: Row) => {
     const why = r.doc && await askText(`Why is ${r.type} removed?`, { label: 'Reason', okLabel: 'Remove' })

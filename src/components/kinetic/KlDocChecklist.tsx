@@ -78,7 +78,9 @@ export function useKlDocCount(booking: Booking, facts: KlBookingFacts, enabled: 
 }
 
 export function KlDocChecklist({ booking, facts }: { booking: Booking; facts: KlBookingFacts }) {
-  const { documents, uploadDocumentFile, getDocumentUrl } = useDataStore()
+  const { documents, uploadDocumentFile, getDocumentUrl, fetchDocuments } = useDataStore()
+  // D17: nothing read the booking's files here, so every paper that was uploaded stood as Pending
+  useEffect(() => { if (booking.dbId) void fetchDocuments(booking.id) }, [booking.id, booking.dbId, fetchDocuments])
   const me = useCurrentUser()
   const docs = documents.filter((d) => d.bookingId === booking.id)
   const items = klDocItems(booking, facts)
