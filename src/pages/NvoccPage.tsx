@@ -356,6 +356,7 @@ export function NvoccPage() {
             rows={list}
             rowKey={(x) => x.id}
             onRowClick={(x) => navigate(`/nvocc/${x.id}`)}
+            rowHref={(x) => `/nvocc/${x.id}`} rowLabel={(x) => `Open ${x.ref}`}
             columns={columns}
             empty={{ art: 'ship', title: items.length ? 'No bookings in this view' : 'No NVOCC bookings yet', hint: nFilters || find.trim() ? 'Clear the filters or the search to see more.' : undefined }}
             pageSize={50}
