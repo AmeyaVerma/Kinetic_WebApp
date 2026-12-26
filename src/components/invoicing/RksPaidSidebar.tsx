@@ -5,7 +5,7 @@ import { supabase } from '../../lib/supabaseClient'
 import { useAccess } from '../../lib/access'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { uploadProblem } from '../../lib/uploadRules'
-import { balanceOf, settledOf, type ReceiptLike } from '../../lib/receipts'
+import { balanceOf, saysCash, settledOf, type ReceiptLike } from '../../lib/receipts'
 import { creditsAgainst } from '../../lib/creditNotes'
 import { money } from '../../lib/invoiceCalc'
 import { fmtDate } from '../../lib/dates'
@@ -20,7 +20,7 @@ import { looksLikePaymentAdvice } from '../../lib/docFiling'
 import { TdsLetterStrip, useTdsLetter } from './TdsLetterStrip'
 import type { ReceiptInvoice } from './ReceiptsDialog'
 import { noTdsRoundOff, roundOffTds } from '../finance/section/bankSeveral'
-import { companyKindOf } from '../../lib/companyKind'
+import { useFeature } from '../../lib/features'
 import { payRpc, stampPaid } from '../../lib/payRpc'
 import { notPaidNow } from '../../lib/doneMotion'
 import { PaidStamp, usePaidStamp } from '../ui/doneMotion'
@@ -110,10 +110,12 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
   const [file, setFile] = useState<File | null>(null)
   const [confirmedBy, setConfirmedBy] = useState<'' | 'hand' | string>('')
   const [lines, setLines] = useState<BankLine[]>([])
-  const rks = useAuthStore((s) => companyKindOf(s.companies.find((c) => c.id === s.activeCompanyId)?.name) === 'rks')
+  const rks = useFeature('payment_checks') // RKS, and Kinetic since SQL 3664: the date check, the round-off and credit notes are the same there
   const [allLines, setAllLines] = useState(false)
   const [lineQ, setLineQ] = useState('')
   const [dupes, setDupes] = useState(0)
+  const cashRule = useFeature('cash_limit')
+  const [cashNo, setCashNo] = useState('') // SQL 3665: why this cash cannot be taken
   const [utrLine, setUtrLine] = useState<UtrLine | null>(null)
   const [appr, setAppr] = useState<ApprovalState | null>(null)
   const [ask, setAsk] = useState<'' | 'anyone' | 'admin'>('') // SQL 3302: the payment was stopped, a reason passes it
@@ -166,7 +168,7 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
   // 24 Dec (Siddharth): the customer cuts TDS in whole rupees, so the money can be up to a rupee off; that round-off goes into the TDS
   const tdsSave = cash > 0 ? r2(roundOffTds(balance, cash, tdsNow)) : tdsNow
   const roundOff = r2(tdsSave - tdsNow)
-  // F69: up to a rupee short with no TDS is given up as round-off, so the invoice is settled (the database does the same). RKS only
+  // F69: up to a rupee short with no TDS is given up as round-off, so the invoice is settled (the database does the same)
   const given = rks && (inv?.currency ?? 'INR') === 'INR' ? noTdsRoundOff(balance, cash, tdsSave) : 0
   const full = Math.abs(cash + tdsSave + given - balance) < 0.01
   const tooOld = rks && (inv?.doc_kind ?? '') === 'Proforma' && !!inv?.invoice_date && !!on && Date.parse(on) < Date.parse(inv.invoice_date) - 60 * 86_400_000
@@ -202,6 +204,15 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
     const near = hit.filter((l) => l.score >= 45 || Math.abs(l.left - toReceive) <= 1)
     return allLines || lineNeedle ? hit : (near.length ? near : hit).slice(0, 5)
   }, [lines, lineNeedle, allLines, toReceive])
+
+  // cash of Rs 2,00,000 or more is refused: said under the amount before anything is saved. The database counts and refuses by itself.
+  useEffect(() => {
+    if (!cashRule || mode !== 'Cash' || !(cash > 0)) { setCashNo(''); return }
+    let live = true
+    const t = setTimeout(() => { void supabase.rpc('cash_problem', { p_invoice: invoice.id, p_amount: cash, p_on: on || null }).then(({ data, error }) => { if (live) setCashNo(error ? '' : String(data ?? '')) }) }, 300)
+    return () => { live = false; clearTimeout(t) }
+  }, [cashRule, mode, cash, on, invoice.id, rows])
+  const cashWords = cashRule && saysCash(mode, utr) ? 'This says cash. Choose Cash as the mode.' : mode === 'Cash' ? cashNo : ''
 
   // has this UTR already been used? (fine when one transfer paid several invoices)
   useEffect(() => {
@@ -256,6 +267,7 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
   const save = async (reason = '') => {
     setMsg(null); setAsk('')
     if (!hasUtr) { setMsg({ ok: false, text: mode === 'Cash' ? 'Enter the cash receipt no.' : 'Enter the UTR / reference no.' }); return }
+    if (cashWords) { setMsg({ ok: false, text: cashWords }); return }
     if (!file && !fromBank) { setMsg({ ok: false, text: 'Attach the payment advice (paste a screenshot with Ctrl+V or pick a file), or pick the bank line it came in on.' }); return }
     if (file) { const p = uploadProblem(file); if (p) { setMsg({ ok: false, text: p }); return } }
     if (!confirmed) { setMsg({ ok: false, text: 'Confirm the payment came in: pick the matching bank line or tick it by hand.' }); return }
@@ -417,7 +429,7 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
                   <div>
                     {step(how === 'without' ? 3 : 2, hasAdvice && hasUtr, 'Payment advice and UTR')}
                     <div className="grid grid-cols-2 gap-x-4 gap-y-3">
-                      <Field label={`Amount received (${cur})`} required><TextInput type="number" min="0" step="any" value={amount} onChange={(e) => { setAmount(e.target.value); setAmountTouched(true) }} /></Field>
+                      <Field label={`Amount received (${cur})`} required><TextInput type="number" min="0" step="any" value={amount} onChange={(e) => { setAmount(e.target.value); setAmountTouched(true) }} aria-invalid={!!cashWords || undefined} aria-describedby={cashWords ? 'paid-cash-no' : undefined} />{cashWords && <span id="paid-cash-no" role="alert" className="mt-1 block text-[11px] text-accent-coral" data-testid="paid-cash-no">{cashWords}</span>}</Field>
                       <Field label="Date received" required><TextInput type="date" max={todayIst()} value={on} onChange={(e) => setOn(e.target.value)} />{tooOld && <span className="mt-1 block text-[11px] text-amber-800 dark:text-amber-200" data-testid="paid-too-old">More than 60 days before this proforma ({fmtDate(inv.invoice_date)}). Check the date.</span>}</Field>
                       <Field label="Mode" required><Select value={mode} onChange={(e) => setMode(e.target.value)}>{MODES.map((m) => <option key={m}>{m}</option>)}</Select></Field>
                       <Field label={mode === 'Cash' ? 'Cash receipt no.' : 'UTR / reference no.'} required>

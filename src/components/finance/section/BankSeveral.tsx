@@ -5,8 +5,7 @@ import { containerShort } from '../../../lib/containerLabel'
 import { fmtDate } from '../../../lib/dates'
 import { amountIn } from '../shared'
 import { Button } from '../../ui/Button'
-import { useAuthStore } from '../../../store/useAuthStore'
-import { companyKindOf } from '../../../lib/companyKind'
+import { useFeature } from '../../../lib/features'
 import { payRpc, stampPaid } from '../../../lib/payRpc'
 import { inHeldOrder, rksMotion, stampGap } from '../../../lib/doneMotion'
 import { PaidStamp } from '../../ui/doneMotion'
@@ -21,7 +20,7 @@ import { fitsWithTds, planOf, type OpenDoc, type RowPick } from './bankSeveral'
 export function BankSeveral({ txnId, isIn, isAdmin, currency, left, preTick, onSaved, onStamping }: {
   txnId: string; isAdmin: boolean; isIn: boolean; currency: string; left: number; /** an invoice ticked from the start (opened from its Paid panel) */ preTick?: string; onSaved: (text: string) => void; /** the rows just paid are being stamped: keep the list on screen for that moment */ onStamping?: (on: boolean) => void
 }) {
-  const rks = useAuthStore((s) => companyKindOf(s.companies.find((c) => c.id === s.activeCompanyId)?.name) === 'rks') // the round-off without TDS is RKS only (SQL 3302)
+  const rks = useFeature('payment_checks') // the round-off without TDS: RKS, and Kinetic (SQL 3520, 3664)
   const [q, setQ] = useState('')
   const [docs, setDocs] = useState<OpenDoc[] | null>(null)
   const [kept, setKept] = useState<OpenDoc[]>([]) // ticked rows stay on the list while another name is searched
