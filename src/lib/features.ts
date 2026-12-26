@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { create } from 'zustand'
 import { assertActiveCompany, useAuthStore } from '../store/useAuthStore'
 import { companyKindFrom } from './company'
@@ -73,6 +73,14 @@ export function useFeature(key: FeatureKey): boolean {
   const known = useKnown((s) => s.known), who = useAuthStore(whoOf)
   useEffect(() => { void read(who) }, [who])
   return useAuthStore((s) => on(key, s, known))
+}
+/** Are the open company's switches read yet? A Home that looks quite different with a switch waits for this, at most 4 seconds, so nobody sees the old one flash by. */
+export function useFeaturesRead(): boolean {
+  const known = useKnown((s) => s.known), who = useAuthStore(whoOf)
+  const rks = useAuthStore((s) => companyKindFrom(s.companies.find((c) => c.id === s.activeCompanyId)) === 'rks')
+  const [late, setLate] = useState('')
+  useEffect(() => { const t = setTimeout(() => setLate(who), 4_000); return () => clearTimeout(t) }, [who])
+  return rks || (!!known && known.who === who) || late === who
 }
 /** The same question for plain functions. */
 export const featureOn = (key: FeatureKey): boolean => on(key, useAuthStore.getState(), useKnown.getState().known)

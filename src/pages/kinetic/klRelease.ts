@@ -1,5 +1,6 @@
 import { playDoReleased } from '../../lib/scenes'
 import { supabase } from '../../lib/supabaseClient'
+import type { NvNeed } from '../../lib/klWork'
 import { isMissing } from './KlState'
 import { sortSurrenders, type SurrenderState } from './klSurrenderRules'
 import type { AgentConfirmation } from '../../components/kinetic/AgentCollected'
@@ -126,6 +127,7 @@ export interface DoRow {
   doId: string | null; doNo: string | null; doIssuedAt: string | null; doValidTill: string | null; deliverTo: string | null
   hblOk: boolean; lineDoReceived: boolean; ooc: boolean; overrideRelease: boolean; releasePending: boolean; problem: string | null; state: DoState
   /** What the DO still waits for, in short words (SQL 3521) */ waits: string[]
+  /** the same rows, for whose turn it is (lib/klWork.ts) */ needs: NvNeed[]
 }
 
 export async function loadDoBoard(): Promise<{ rows: DoRow[]; missing: boolean; error: string | null }> {
@@ -136,7 +138,7 @@ export async function loadDoBoard(): Promise<{ rows: DoRow[]; missing: boolean; 
     booking_id: string; booking_ref: string; hbl_no: string | null; consignee: string | null; vessel: string | null; eta: string | null; arrived_at: string | null
     invoice_state: DoRow['invoiceState']; unpaid_total: number | null; unpaid_currency: string | null; free_till: string | null; over_days: number | null
     do_id: string | null; do_no: string | null; do_issued_at: string | null; do_valid_till: string | null; deliver_to: string | null
-    hbl_ok: boolean; line_do_received: boolean; ooc: boolean; override_release: boolean; release_pending: boolean; problem: string | null; state: DoState; missing?: { ok: boolean; passed: boolean; label: string }[] | null
+    hbl_ok: boolean; line_do_received: boolean; ooc: boolean; override_release: boolean; release_pending: boolean; problem: string | null; state: DoState; missing?: { key: string; part: 'money' | 'paper'; ok: boolean; passed: boolean; label: string }[] | null
   }
   const rows = ((r.data ?? []) as R[]).map((x) => ({
     bookingId: x.booking_id, bookingRef: x.booking_ref, hblNo: x.hbl_no, consignee: x.consignee, vessel: x.vessel, eta: x.eta, arrivedAt: x.arrived_at,
@@ -144,6 +146,7 @@ export async function loadDoBoard(): Promise<{ rows: DoRow[]; missing: boolean; 
     freeTill: x.free_till, overDays: Number(x.over_days ?? 0), doId: x.do_id, doNo: x.do_no, doIssuedAt: x.do_issued_at, doValidTill: x.do_valid_till,
     deliverTo: x.deliver_to, hblOk: !!x.hbl_ok, lineDoReceived: !!x.line_do_received, ooc: !!x.ooc, overrideRelease: !!x.override_release,
     releasePending: !!x.release_pending, problem: x.problem, state: x.state, waits: (x.missing ?? []).filter((m) => !m.ok && !m.passed).map((m) => m.label),
+    needs: (x.missing ?? []).filter((m) => !m.ok).map((m) => ({ key: m.key, part: m.part, bl: false, do: true, pass_bl: false, pass_do: m.passed, label: m.label })),
   }))
   rows.sort((a, b) => (a.eta ?? '').localeCompare(b.eta ?? '') || a.bookingRef.localeCompare(b.bookingRef))
   // sweep item 19: a finished booking (closed, empty returned, cancelled) is not "Arriving"; a blank consignee falls back to the

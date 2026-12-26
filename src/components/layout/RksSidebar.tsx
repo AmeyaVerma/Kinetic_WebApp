@@ -4,7 +4,7 @@ import { useDismiss } from '../../lib/useDismiss'
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { LogOut, Download, ChevronUp, ChevronsLeft, ChevronsRight } from 'lucide-react'
 import { canPromptInstall, isIos, isStandalone, promptInstall } from '../../lib/push'
-import { NAV_ITEMS, navShownFor, simpleNav, type NavItem, KL_NAV, KL_NAV_GROUPS, klActivePath, type KlNavItem } from './nav'
+import { NAV_ITEMS, navShownFor, simpleNav, type NavItem, KL_NAV, KL_NAV_GROUPS, klActivePath, klMdNav, type KlNavItem } from './nav'
 import { useUiStore } from '../../store/useUiStore'
 import { useApprovalCount } from '../../lib/useApprovalCount'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
@@ -13,12 +13,13 @@ import { useCompanyBrand } from '../../lib/useCompanyBrand'
 import { useCompanyKind, rksLook as rksLookOf } from '../../lib/company'
 import { openReportProblem } from '../ui/reportStore'
 import { useExit } from '../ui/motionKit'
-import { useSimpleView } from '../../lib/simpleView'
+import { useMdParts, useMdView, useSimpleView } from '../../lib/simpleView'
 import { useInboxLive } from '../../lib/inboxLive'
 import { simplePageOpen } from '../../lib/simplePages'
+import { useFeature, type FeatureKey } from '../../lib/features'
 
 /** Order inside each RKS group (the brief's order); anything not listed keeps its place after these. */
-const ORDER = ['/home', '/nvocc', '/enquiries', '/freight', '/mnr-tracking', '/delivery-orders', '/inbox', '/dnd', '/tracker', '/fleet', '/mnr', '/bl', '/do', '/finance', '/accounts', '/invoice-approvals', '/local-charges', '/soa', '/agents', '/agreements', '/customers', '/portal/agent', '/approvals', '/requests', '/reports', '/master', '/hr', '/admin/users', '/settings', '/admin/safety', '/admin/database', '/help']
+const ORDER = ['/home', '/nvocc', '/enquiries', '/freight', '/mnr-tracking', '/delivery-orders', '/inbox', '/everything', '/dnd', '/tracker', '/fleet', '/mnr', '/bl', '/do', '/finance', '/accounts', '/invoice-approvals', '/local-charges', '/soa', '/agents', '/agreements', '/customers', '/portal/agent', '/approvals', '/requests', '/reports', '/master', '/hr', '/admin/users', '/settings', '/admin/safety', '/admin/database', '/help']
 export const rksNavRank = (p: string) => { const i = ORDER.indexOf(p); return i < 0 ? 99 : i }
 
 export const RKS_NAV_GROUPS: { key: NonNullable<NavItem['group']>; title?: string }[] = [
@@ -112,6 +113,8 @@ export function useKlNav() {
   // Kinetic rail (audit rows 003/004): its own list and groups (KL_NAV). Each item opens by the same rules as above, for any of its modules;
   // Admin-only items (SOA & settlement, People and Permissions) never show to staff. RKS keeps the list above, unchanged.
   const isKl = kind === 'kinetic'
+  const doOn = useFeature('delivery_orders'), allOn = useFeature('everything'), md = useMdView(), mdParts = useMdParts()
+  const features = new Set<FeatureKey>([...(doOn ? ['delivery_orders' as const] : []), ...(allOn ? ['everything' as const] : [])])
   const adminNow = role === 'admin' && !previewAs
   const klOpenOne = (path: string, module: NavItem['module']): boolean => {
     if (path === '/finance') return financeOpen
@@ -123,10 +126,10 @@ export function useKlNav() {
     if (!viewAsRole && (path === '/freight' || path === '/nvocc')) return bookingListOpen(module, role, access)
     return viewAsRole ? effectiveAccess(role, overrides, module) !== 'none' : moduleOpenByTicks(module, role, access)
   }
-  const klVisible: KlNavItem[] = isKl ? KL_NAV.filter((i) => (!i.adminOnly || adminNow) && i.modules.some((m) => klOpenOne(i.path, m)) && (role === 'admin' || i.group !== 'control' || ['/settings', '/reports', '/master', '/approvals'].includes(i.path))) : []
+  const klVisible: KlNavItem[] = isKl ? KL_NAV.filter((i) => (!i.feature || features.has(i.feature)) && (i.path !== '/delivery-orders' || adminNow || access.can('rb.lifecycle.view')) && (!i.adminOnly || adminNow) && i.modules.some((m) => klOpenOne(i.path, m)) && (role === 'admin' || i.group !== 'control' || ['/settings', '/reports', '/master', '/approvals'].includes(i.path))) : []
   // Access plan (22 Dec): Kinetic simple view (Capt. Khurana): data pages only, as at RKS (lib/simplePages.ts)
   const simple = useSimpleView()
-  const klShown = simple ? klVisible.filter((i) => simplePageOpen(i.path, '/invoice-approvals')) : klVisible
+  const klShown = isKl && md ? klMdNav(klVisible, mdParts.includes('agents')) : simple ? klVisible.filter((i) => simplePageOpen(i.path, '/invoice-approvals')) : klVisible
   return { ...nav, isKl, klVisible: klShown }
 }
 
@@ -140,6 +143,8 @@ export function RksSidebarContent({ collapsed = false, onToggleCollapsed }: { co
   const menuBox = useRef<HTMLDivElement>(null)
   useDismiss(menuOpen, () => setMenuOpen(false), menuBox)
   const { reduceMotion, setReduceMotion } = useUiStore()
+  // E5 (menu_fit): portal requests and mail stand in this menu only once something can be in them
+  const fit = useFeature('menu_fit') && isKl, inbox = useInboxLive(useAuthStore((s) => s.activeCompanyId), fit, true), portalOn = !fit || inbox
   const { signOut, signOutForgetDevice } = useAuthStore()
   const nav = useNavigate()
   const initials = (user?.name ?? '').split(' ').map((w) => w[0]).slice(0, 2).join('').toUpperCase()
@@ -237,8 +242,8 @@ export function RksSidebarContent({ collapsed = false, onToggleCollapsed }: { co
                 {rksLook && <button onClick={() => { setMenuOpen(false); openReportProblem() }} className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-xs font-medium text-ink hover:bg-hov" data-testid="menu-report-problem">Report a problem</button>}
                 {rksLook && <button onClick={() => { setMenuOpen(false); nav('/my-requests') }} className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-xs font-medium text-ink hover:bg-hov">My requests</button>}
                 {/* 20 Dec (page plan): at RKS these two are the Inbox item on the main menu; Kinetic keeps them here */}
-                {rksLook && !isRks && <button onClick={() => { setMenuOpen(false); nav('/portal-requests') }} className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-xs font-medium text-ink hover:bg-hov">{isKl ? 'Portal requests' : 'Customer portal requests'}</button>}
-                {!isRks && access.can('mail.inbox.view') && <button onClick={() => { setMenuOpen(false); nav('/inbox') }} className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-xs font-medium text-ink hover:bg-hov">Mail and documents</button>}
+                {rksLook && !isRks && portalOn && <button onClick={() => { setMenuOpen(false); nav('/portal-requests') }} className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-xs font-medium text-ink hover:bg-hov">{isKl ? 'Portal requests' : 'Customer portal requests'}</button>}
+                {!isRks && portalOn && access.can('mail.inbox.view') && <button onClick={() => { setMenuOpen(false); nav('/inbox') }} className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-xs font-medium text-ink hover:bg-hov">Mail and documents</button>}
                 {!rksLook && user.role === 'admin' && !visible.some((i) => i.path === '/admin/database') && <button onClick={() => { setMenuOpen(false); nav('/admin/database') }} className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-xs font-medium text-ink hover:bg-hov">Workbook library</button>}
                 {/* 20 Dec (page plan): RKS drops this switch here; My settings > Appearance has it */}
                 {!isRks && <label className="flex w-full cursor-pointer items-center justify-between gap-2 border-t border-line px-3 py-2.5 text-xs font-medium text-ink hover:bg-hov">

@@ -21,7 +21,7 @@ import { useBackState } from '../../lib/backState'
  * released. Red rows (export: from 3 days before ETA POD; import OBL: once the vessel arrived) come first. "Mark done" saves the
  * date on the booking's Lifecycle with an optional surrender copy or OBL scan, and the row drops. No money anywhere on this list.
  */
-export function useKlBlPending() {
+export function useKlBlPending(on = true) {
   const company = useAuthStore((s) => s.activeCompanyId)
   const [rows, setRows] = useState<KlBlpRow[] | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -29,7 +29,7 @@ export function useKlBlPending() {
     const r = await loadKlBlPending(company).catch((e: unknown) => ({ rows: [] as KlBlpRow[], error: e instanceof Error ? e.message : String(e) }))
     setRows(r.rows); setError(r.error)
   }, [company])
-  useEffect(() => { void reload() }, [reload])
+  useEffect(() => { if (on) void reload() }, [reload, on])
   const drop = (key: string) => setRows((l) => (l ? l.filter((r) => r.key !== key) : l))
   return { rows, error, reload, drop, count: rows ? klBlPendingCount(rows) : null }
 }

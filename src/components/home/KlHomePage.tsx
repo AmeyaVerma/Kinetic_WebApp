@@ -1,6 +1,6 @@
 import { withWish } from '../../lib/season'
-import { useEffect, useMemo, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
 import { useAccess } from '../../lib/access'
 import { firstName } from '../../lib/firstName'
 import { useApprovalsForMe } from '../../lib/useApprovalCount'
@@ -13,10 +13,19 @@ import { chipOf, isLive, loadFreeDays, type FreeRow } from '../ops/data'
 import { addDays, arrivalWords, fmtDay, isoDay, plural, todayIso } from '../ops/format'
 import { AgentDueNote } from '../kinetic/AgentDueNote'
 import { CutoffsCard, FleetByPortCard, NvStepsCard, useKlNvoccHome, type KlNvoccHome } from '../../pages/kinetic/KlHome'
-import { fmtMoney, homeApprovals } from '../../pages/kinetic/klHome'
+import { fmtMoney, homeApprovals, type HomeNvBooking } from '../../pages/kinetic/klHome'
+import { nvArriving15, nvNoHbl, nvOpen, nvPick, nvSailing15 } from '../../lib/klFigures'
+import { useNvLists } from '../../lib/nvLists'
+import { loadUnbilled, type Unbilled } from '../../lib/unbilled'
+import type { KlHomeParts, KlWeekLine } from '../ops/RksAdminHome'
 import { useKlBlPending } from '../kinetic/KlBlPending'
 import { OpsHome } from '../ops/OpsHome'
 import { useHomeCards } from '../ops/homeCards'
+import { StaffWorkHome } from '../ops/StaffWorkHome'
+import { MdHomeKl } from '../md/MdHomeKl'
+import { useMdView } from '../../lib/simpleView'
+import { useMyLanes } from '../ops/useDeliveryOrders'
+import { useFeature, useFeaturesRead } from '../../lib/features'
 import { ActionList, HeroFigures } from '../ui/rksCards'
 import { PhoneFold } from '../ops/HomeSections'
 import { supabase } from '../../lib/supabaseClient'
@@ -77,7 +86,52 @@ function useFfHome(admin: boolean) {
 }
 type FfHome = ReturnType<typeof useFfHome>
 
+/**
+ * Which Home a Kinetic login opens on. Staff with a job of their own (documents, containers, accounts) get the one work list, as at RKS (switch my_work); every other
+ * login, and every login while the switch is off, keeps the Home below.
+ */
 export function KlHomePage() {
+  const { admin } = useOpsRole()
+  const cards = useHomeCards(), lanes = useMyLanes(), read = useFeaturesRead(), work = useFeature('my_work'), md = useMdView()
+  if (!cards.loaded || !lanes.loaded || !read) return null
+  if (md) return <MdHomeKl />
+  return !admin && work && (lanes.documents || lanes.containers || lanes.accounts) ? <StaffWorkHome cards={cards} kl={{ actions: <NewButtons /> }} /> : <KlCardHome />
+}
+
+function NewButtons() {
+  const access = useAccess(), nav = useNavigate()
+  const nv = access.can('kbookings.nvocc_new.use'), ff = access.can('kbookings.ff_new.use') || access.can('bookings.list.view')
+  if (!nv && !ff) return null
+  return <div className="flex flex-wrap gap-2">
+    {nv && <button type="button" className="ops-btn ops-btn-primary min-h-10" onClick={() => nav('/nvocc?new=1')}>New NVOCC booking</button>}
+    {ff && <button type="button" className={`ops-btn min-h-10 ${nv ? '' : 'ops-btn-primary'}`} onClick={() => nav('/freight?new=1')}>New freight booking</button>}
+  </div>
+}
+
+const LANES_ALL = { docs: true, box: true, money: false }
+const weekLine = (b: HomeNvBooking): KlWeekLine => ({ id: b.id, ref: b.ref, customer: b.customer ?? '', pol: b.pol ?? '', pod: b.pod ?? '', vessel: b.vessel ?? '', etd: b.etd, eta: b.eta, sailed: ['Sailed', 'BL released'].includes(b.status) })
+
+/** The one Kinetic Home of an Admin: the RKS Home with the NVOCC lines in its own cards, each figure opening exactly what it counts (lib/klFigures.ts). */
+function KlOneHome({ nv, ff, actions }: { nv: KlNvoccHome; ff: FfHome; actions: ReactNode }) {
+  const t = useKlTodo(nv, LANES_ALL)
+  const [bills, setBills] = useState<Unbilled[] | null | undefined>(undefined)
+  useEffect(() => { let live = true; void loadUnbilled().then((r) => { if (live) setBills(r) }, () => { if (live) setBills(null) }); return () => { live = false } }, [])
+  const lists = useNvLists(), rows = lists && nv.bookings?.rows, today = nv.today, cut = !!nv.cutoffs?.alerts.length || !!nv.cutoffs?.error
+  const unbilled = bills ? { nvocc: bills.filter((r) => r.kind === 'nvocc').length, freight: bills.filter((r) => r.kind !== 'nvocc').length } : null
+  const one: NonNullable<KlHomeParts['one']> = {
+    // the cut-offs stand in their own card below, so they are not a line here
+    todo: t.rows?.filter((r) => r.key !== 'cutoff').map((r) => ({ key: `nv:${r.key}`, title: r.title.replace(/^NVOCC (.)/, (_, c: string) => c.toUpperCase()), mark: r.key === 'appr' ? undefined : 'NVOCC', sub: r.sub, count: r.count, tone: r.tone, to: r.to })),
+    note: t.noEta.length ? <NoEtaNote ships={t.noEta} one="NVOCC booking" to={(s) => `/nvocc/${encodeURIComponent(s.ref)}?tab=shipment`} /> : null,
+    arriving: rows && nvPick(rows, lists.arriving15, (b) => nvArriving15(b, today)).map(weekLine), sailing: rows && nvPick(rows, lists.sailing15, (b) => nvSailing15(b, today)).map(weekLine),
+    noHbl: rows ? { n: nvPick(rows, lists.nohbl, nvNoHbl).length, of: rows.filter(nvOpen).length } : undefined,
+    unbilled,
+    cards: <PhoneFold id="nvocc" title="NVOCC steps, fleet and cut-offs"><div className={`m-stagger sd-home-grid grid grid-cols-1 gap-3 md:grid-cols-2 ${cut ? 'xl:grid-cols-3' : ''}`}><NvStepsCard h={nv} /><FleetByPortCard h={nv} />{cut && <CutoffsCard h={nv} />}</div></PhoneFold>,
+  }
+  return <OpsHome kl={{ hero: <KlHeroFigures nv={nv} ff={ff} open={nv.bookings ? nv.bookings.rows.filter(nvOpen).length : undefined} />, actions, lead: <><AgentDueNote compact />{nv.bookings?.error && <p className="ops-err" role="alert">Could not read the NVOCC bookings: {nv.bookings.error}</p>}</>, one }} />
+}
+
+function KlCardHome() {
+  const one = useFeature('one_home')
   const { admin } = useOpsRole()
   const user = useCurrentUser()
   const nav = useNavigate()
@@ -85,8 +139,10 @@ export function KlHomePage() {
   const cards = useHomeCards()
   const ff = useFfHome(admin)
   const first = firstName(user?.name)
+  const everything = useFeature('everything') // E6: every report is two presses from an Admin's Home
   const actions = (nv.canNew || ff.ffNew) ? (
     <div className="flex flex-wrap gap-2">
+      {admin && everything && <Link to="/everything" className="ops-btn">Everything</Link>}
       {nv.canNew && <button type="button" className="ops-btn ops-btn-primary" onClick={() => nav('/nvocc?new=1')}>New NVOCC booking</button>}
       {ff.ffNew && <button type="button" className={`ops-btn ${nv.canNew ? '' : 'ops-btn-primary'}`} onClick={() => nav('/freight?new=1')}>New freight booking</button>}
     </div>
@@ -96,6 +152,8 @@ export function KlHomePage() {
   // Access plan (Siddharth, 22 Dec: Kinetic Home "same split as RKS"): a staff login with Home card ticks at Kinetic (SQL 2805) gets
   // this same Home, showing only its ticked cards, as at RKS.
   if (!admin && !cards.loaded) return null
+  // E3 (switch one_home): Admins get ONE Home, the NVOCC side inside the same cards; everyone else, and the switch off, the two halves of before
+  if (admin && one) return <KlOneHome nv={nv} ff={ff} actions={actions} />
   if (admin || cards.any) return <OpsHome kl={{ hero: <KlHeroFigures nv={nv} ff={ff} />, actions, lead: <><AgentDueNote compact /><KlNvoccLead nv={nv} ff={ff} /></> }} />
   return (
     <OpsPage title={`${greeting()}${first ? `, ${first}` : ''}`} sub={todayLong()} actions={actions}>
@@ -109,7 +167,7 @@ export function KlHomePage() {
 /* ── Kinetic on the RKS Home (21 Dec) ───────────────────────── */
 
 /** The hero figures: NVOCC first (Kinetic's main business), then freight, then the boxes. Each opens the list it counts. */
-function KlHeroFigures({ nv, ff }: { nv: KlNvoccHome; ff: FfHome }) {
+function KlHeroFigures({ nv, ff, open = nv.nv?.open }: { nv: KlNvoccHome; ff: FfHome; /** the one Home counts as the list it opens does; the Home of before keeps its own count */ open?: number }) {
   // Siddharth, 22 Dec: a figure that already stands in a card below on this login is left out here, so nothing shows twice
   const cards = useHomeCards()
   const boxLane = cards.has('containers')
@@ -121,7 +179,7 @@ function KlHeroFigures({ nv, ff }: { nv: KlNvoccHome; ff: FfHome }) {
   const running = (dndOn ? nv.running.length : 0) + (ff.ffOk && ff.free ? ff.underDetention : 0)
   const runRead = (!nv.dndOk || !!nv.dnd) && (!ff.ffOk || ff.loaded)
   const items = [
-    ...(nv.nvOk ? [{ label: 'Open NVOCC bookings', value: nv.nv ? nv.nv.open : undefined, note: nv.nv ? `${nv.nv.madeThisMonth} made this month · ${nv.nv.onWater} on board` : undefined, to: '/nvocc?show=open' }] : []),
+    ...(nv.nvOk ? [{ label: 'Open NVOCC bookings', value: open, note: nv.nv ? `${nv.nv.madeThisMonth} made this month · ${nv.nv.onWater} on board` : undefined, to: '/nvocc?show=open' }] : []),
     ...(ff.ffOk ? [{ label: 'Open freight bookings', value: ff.loaded ? ff.liveB.length : undefined, note: ff.loaded ? `${ff.madeThisMonth} made this month` : undefined, to: '/freight?view=open' }] : []),
     ...((nv.nvOk || ff.ffOk) && !arrivingBelow ? [{ label: 'Arriving in 7 days', value: read ? nvN + ffN : undefined, note: read ? `${nvN} NVOCC · ${ffN} freight` : undefined, to: nvN || !ff.ffOk ? '/nvocc?show=arriving' : '/freight?view=arriving' }] : []),
     ...(nv.fleetOk && !boxLane ? [{ label: 'Boxes available', value: nv.bc ? nv.bc.available : undefined, note: nv.bc ? `of ${nv.bc.total} · ${nv.bc.mnr} in M&R` : undefined, to: '/fleet' }] : []),
@@ -177,11 +235,11 @@ function useNvContainers(enabled: boolean): KlBooking[] | null | undefined {
   return enabled ? rows : null
 }
 
-function KlNvoccLead({ nv, ff }: { nv: KlNvoccHome; ff: FfHome }) {
+type Lanes = { docs: boolean; box: boolean; money: boolean }
+/** What needs someone on the NVOCC side, one line per kind, and the bookings with no arrival date. */
+function useKlTodo(nv: KlNvoccHome, lane: Lanes) {
   // Access plan (22 Dec): split by job, as RKS. Chitra (the "missing" card): BL, cut-offs and VGM. Dhananjay ("containers"): free days,
   // detention, boxes. Sudarshan ("freight"): NVOCC invoices not raised or unpaid. Admin: every row.
-  const cards = useHomeCards()
-  const lane = { docs: cards.admin || cards.has('missing'), box: cards.admin || cards.has('containers'), money: cards.admin || cards.has('freight') }
   const invDue = useNvInvoiceDue(lane.money, nv.bookings?.rows, nv.nvOk, nv.today)
   const cutoffN = nv.cutoffs?.alerts.length ?? 0
   const fetchApprovals = useDataStore((s) => s.fetchApprovals)
@@ -209,6 +267,13 @@ function KlNvoccLead({ nv, ff }: { nv: KlNvoccHome; ff: FfHome }) {
     ...(dndOn && nv.running.length ? [{ key: 'dnd', title: 'NVOCC detention running', sub: nv.seesAmounts && nv.unbilled.length ? `${nv.unbilled.map(([c, v]) => fmtMoney(c, v)).join(' · ')} not billed` : 'Boxes over their free days', count: nv.running.length, tone: 'danger' as const, to: '/free-days?tab=dnd', button: 'Open' }] : []),
     ...(nv.fleetOk && nv.bc && nv.bc.unknown ? [{ key: 'moves', title: 'Boxes with no move recorded', sub: 'Fleet', count: nv.bc.unknown, tone: 'warn' as const, to: '/fleet', button: 'Fix' }] : []),
   ]
+  return { rows: rowsAll, noEta }
+}
+
+function KlNvoccLead({ nv, ff }: { nv: KlNvoccHome; ff: FfHome }) {
+  const cards = useHomeCards()
+  const lane = { docs: cards.admin || cards.has('missing'), box: cards.admin || cards.has('containers'), money: cards.admin || cards.has('freight') }
+  const { rows: rowsAll, noEta } = useKlTodo(nv, lane)
   const LANE: Record<string, keyof typeof lane | 'admin'> = { cutoff: 'docs', bl: 'docs', invraise: 'money', invunpaid: 'money', appr: 'admin', free: 'box', dnd: 'box', moves: 'box', customs: 'admin', check: 'box', dates: 'box' }
   const rows = rowsAll?.filter((r) => cards.admin || (LANE[r.key] !== 'admin' && lane[LANE[r.key] as keyof typeof lane]))
   if (!nv.nvOk && !nv.fleetOk && !nv.dndOk && !lane.money) return null

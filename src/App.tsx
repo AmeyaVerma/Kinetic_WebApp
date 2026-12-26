@@ -35,6 +35,7 @@ const PayablesPage = lazy(() => import('./pages/PayablesPage').then((m) => ({ de
 const AccountsPage = lazy(() => import('./pages/AccountsPage').then((m) => ({ default: m.AccountsPage })))
 const AgeingPage = lazy(() => import('./pages/AgeingPage').then((m) => ({ default: m.AgeingPage })))
 const MailInboxPage = lazy(() => import('./pages/MailInboxPage').then((m) => ({ default: m.MailInboxPage })))
+const EverythingPage = lazy(() => import('./pages/EverythingPage').then((m) => ({ default: m.EverythingPage })))
 const DeliveryOrdersPage = lazy(() => import('./pages/rks/DeliveryOrdersPage').then((m) => ({ default: m.DeliveryOrdersPage })))
 const RksInboxPage = lazy(() => import('./pages/rks/RksInboxPage').then((m) => ({ default: m.RksInboxPage })))
 const LocalChargesPage = lazy(() => import('./pages/LocalChargesPage').then((m) => ({ default: m.LocalChargesPage })))
@@ -394,8 +395,8 @@ export default function App() {
           <Route path="/freight" element={<Guard module="freight" list><FreightPage /></Guard>} />
           {/* RKS change 6 (19 Dec): Enquiries, Admin only (EnquiriesPage sends anyone else home; SQL 1560 refuses them too) */}
           <Route path="/enquiries" element={<EnquiriesPage />} />
-          {/* audit F187: where each delivery order stands and whose turn it is (RKS) */}
-          <Route path="/delivery-orders" element={kind === 'rks' ? <Guard module="freight"><DeliveryOrdersPage /></Guard> : <Navigate to="/home" replace />} />
+          {/* audit F187: where each delivery order stands and whose turn it is (RKS; Kinetic freight by the switch delivery_orders, read on the page) */}
+          <Route path="/delivery-orders" element={kind === 'rks' || kind === 'kinetic' ? <Guard module="freight"><DeliveryOrdersPage /></Guard> : <Navigate to="/home" replace />} />
           <Route path="/work" element={<Guard module="home"><MyWorkPage /></Guard>} />
           <Route path="/agents" element={<Guard module="rks_agents"><RksAgentsPage /></Guard>} />
           <Route path="/agents/:id" element={<Guard module="rks_agents"><RksAgentPage /></Guard>} />
@@ -501,6 +502,8 @@ export default function App() {
           {/* W1: opens only for the one person the weekly check is made for (the database answers nobody else); at Kinetic the other admins get "To put right" there */}
           <Route path="/weekly-check" element={kind === 'rks' || kind === 'kinetic' ? <WeeklyCheckPage /> : <Navigate to="/home" replace />} />
           <Route path="/morning" element={kind === 'rks' || kind === 'kinetic' ? <MorningPage /> : <Navigate to="/home" replace />} />
+          {/* E6: every figure and report in one place; Admins only, RKS and Kinetic (the database refuses the rest too, SQL 3706) */}
+          <Route path="/everything" element={kind === 'rks' || kind === 'kinetic' ? <EverythingPage /> : <Navigate to="/home" replace />} />
           <Route path="/help" element={<HelpPage />} />
           <Route path="/help/:slug" element={<HelpTopicPage />} />
           <Route path="/people/:id" element={<Guard module="users"><><PersonalPage /></></Guard>} />
