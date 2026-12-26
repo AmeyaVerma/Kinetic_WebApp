@@ -19,7 +19,7 @@ import { blockReason, useKlBookingGate } from '../../lib/kycBlock'
 import { KycBlockedLine } from '../kyc/KycBlock'
 import { groupOfType } from '../../lib/klFreeDays'
 import { useKlFreeDays } from './KlFreeDaysPanel'
-import { boxCountOf, boxPickerFilter, croIssueProblem, croState, currentCro, isoContainerProblem, sizeGroupOf, todayIstDay, type CroState } from './klBookingRules'
+import { boxCountOf, boxPickerFilter, croIssueProblem, croState, currentCro, nextCroVersion, isoContainerProblem, sizeGroupOf, todayIstDay, type CroState } from './klBookingRules'
 import { useBackState } from '../../lib/backState'
 
 /**
@@ -166,7 +166,7 @@ export function KlContainersCroTab({ booking, onCount, editing, facts, onChanged
       </Card>}
 
       <Modal open={modal === 'cro'} onClose={() => setModal('')} title={cro ? 'Re-issue CRO' : 'Issue CRO'} subtitle={booking.bookingRef}>
-        <CroForm booking={booking} existing={cro ?? undefined} facts={facts} onDone={(e) => { setMsg(e); setModal(''); reload() }} />
+        <CroForm booking={booking} existing={cro ?? undefined} made={data?.cros ?? []} facts={facts} onDone={(e) => { setMsg(e); setModal(''); reload() }} />
       </Modal>
       <Modal open={modal === 'allocate'} onClose={() => setModal('')} title="Allocate boxes" subtitle={booking.bookingRef} wide>
         <AllocateForm booking={booking} depotId={cro?.depotId ?? booking.depotId ?? null} room={Math.max(0, qty - allocated)} onDone={(e) => { setMsg(e); setModal(''); reload() }} />
@@ -194,7 +194,8 @@ function CroBlock({ c }: { c: KlCro }) {
   )
 }
 
-function CroForm({ booking, existing, facts, onDone }: { booking: Booking; existing?: KlCro; facts: { surveyorId: string | null; emptyYardId: string | null }; onDone: (err: string | null) => void }) {
+function CroForm({ booking, existing, made, facts, onDone }: { booking: Booking; existing?: KlCro; /** every CRO of the booking, voided ones too */ made: KlCro[]; facts: { surveyorId: string | null; emptyYardId: string | null }; onDone: (err: string | null) => void }) {
+  const access = useAccess(), mayShipment = access.can('kbookings.nvocc_new.use') // the containers person has no Shipment tab to add the surveyor on
   const [depots, setDepots] = useState<{ id: string; name: string }[]>([])
   const [depotsTick, setDepotsTick] = useState(0) // a depot added from the picker is read back
   useEffect(() => { void supabase.from('empty_depots').select('id, name').order('name').then(({ data }) => setDepots((data as { id: string; name: string }[] | null) ?? [])) }, [depotsTick])
@@ -214,7 +215,8 @@ function CroForm({ booking, existing, facts, onDone }: { booking: Booking; exist
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const problem = croIssueProblem({ depotId: depot || null, validUntil: valid || null, qty: Number(qty), surveyorId: facts.surveyorId, emptyYardId: facts.emptyYardId ?? (depot || null), today: todayIstDay() })
-  const preview = `${booking.bookingRef}_CRO_${Number(qty) || 'n'}X${(size.match(/\d+/)?.[0]) ?? ''}_V${existing ? existing.version + 1 : 1}`
+  const ver = nextCroVersion(made, size)
+  const preview = `${booking.bookingRef}_CRO_${Number(qty) || 'n'}X${(size.match(/\d+/)?.[0]) ?? ''}${ver > 1 ? `_V${ver}` : ''}`
   const go = async () => {
     if (problem) { setErr(problem); return }
     if (free.trim() && (!/^\d{1,3}$/.test(free.trim()) || Number(free) > 120)) { setErr('Free days are a whole number from 0 to 120.'); return }
@@ -248,8 +250,8 @@ function CroForm({ booking, existing, facts, onDone }: { booking: Booking; exist
       </div>
       <label className="block"><span className="mb-1 block text-fs-caption text-text-2">Released to (transporter)</span><input className={cls} value={to} onChange={(e) => setTo(e.target.value)} aria-label="Released to" /></label>
       <p className="text-fs-caption text-text-muted">CRO number: {preview} (made from the booking number when it is issued).</p>
-      {existing && <p className="text-fs-caption text-text-muted">This voids {existing.croNo} and issues version {existing.version + 1}.</p>}
-      {(!facts.surveyorId) && <p className="text-fs-caption text-chip-hold-fg">The surveyor is not set. Add it on Shipment details (Edit) before the CRO goes out.</p>}
+      {existing && <p className="text-fs-caption text-text-muted">This voids {existing.croNo} and issues version {ver}.</p>}
+      {(!facts.surveyorId) && <p className="text-fs-caption text-chip-hold-fg">The surveyor is not set. {mayShipment ? 'Add it on Shipment (Edit) before the CRO goes out.' : 'Ask Documents to add it on the booking, then issue the CRO.'}</p>}
       {(err || problem) && <p role="alert" className="text-fs-body text-chip-hold-fg">{err ?? problem}</p>}
       <div className="flex justify-end"><Button onClick={go} disabled={busy || !!problem}>{existing ? 'Re-issue CRO' : 'Issue CRO'}</Button></div>
     </div>

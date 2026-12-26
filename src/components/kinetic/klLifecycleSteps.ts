@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
+import { useFeature } from '../../lib/features'
+import { fpodDiffersFrom } from '../../lib/fpod'
 import type { Booking, Direction } from '../../lib/types'
 
 /**
@@ -11,6 +13,10 @@ import type { Booking, Direction } from '../../lib/types'
  */
 export type KlLcGroup = 'Operational' | 'Document' | 'Container'
 export const KL_LC_GROUPS: KlLcGroup[] = ['Operational', 'Document', 'Container']
+
+/** Invoices, the agent's account, the survey and Close: beside the eight stages, after them in the list. */
+export const PAPERS = 8
+export const KL_STAGES = ['Booked', 'Empty picked up', 'Gated in', 'Sailed', 'BL released', 'Arrived', 'Delivered', 'Empty back']
 
 export interface KlLcStep {
   /** booking_milestones key (Operational, Document) or container_activity_marks key (Container) */
@@ -25,87 +31,98 @@ export interface KlLcStep {
   legsOnly?: boolean
   /** Short column name on MNR tracking */
   short?: string
+  /** The stage of the booking it belongs to, 0 Booked to 7 Empty back (the eight stages of kl_stages); PAPERS for papers and money that run alongside */
+  stage: number
   /** Not needed to close the booking (BL pending steps, change 11: a seaway or telex BL may never need them) */
   optional?: boolean
+  /** Said under the step when this booking does not need it */
+  why?: string
 }
 
-const op = (key: string, name: string, extra: Partial<KlLcStep> = {}): KlLcStep => ({ key: `lc_${key}`, name, group: 'Operational', ...extra })
-const doc = (key: string, name: string, extra: Partial<KlLcStep> = {}): KlLcStep => ({ key: `lc_${key}`, name, group: 'Document', ...extra })
-const box = (key: string, name: string, short: string, extra: Partial<KlLcStep> = {}): KlLcStep => ({ key, name, group: 'Container', short, ...extra })
+const op = (key: string, name: string, stage: number, extra: Partial<KlLcStep> = {}): KlLcStep => ({ key: `lc_${key}`, name, group: 'Operational', stage, ...extra })
+const doc = (key: string, name: string, stage: number, extra: Partial<KlLcStep> = {}): KlLcStep => ({ key: `lc_${key}`, name, group: 'Document', stage, ...extra })
+const box = (key: string, name: string, short: string, stage: number, extra: Partial<KlLcStep> = {}): KlLcStep => ({ key, name, group: 'Container', short, stage, ...extra })
 
 const EXPORT_STEPS: KlLcStep[] = [
-  op('booking_received', 'Booking received'),
-  op('rates_set', 'Rates set: sell and buy', { admin: true }),
-  op('carrier_confirmed', 'Booking confirmed with the carrier'),
-  op('vessel_fixed', 'Vessel and ETD fixed'),
-  doc('si', 'SI received'),
-  doc('vgm', 'VGM received'),
-  doc('sb_leo', 'Shipping bill and LEO (CHA)'),
-  doc('hbl_draft_sent', 'HBL draft sent'),
-  doc('hbl_draft_approved', 'HBL draft approved'),
-  doc('mbl_received', 'MBL received from the carrier'),
-  doc('hbl_released', 'HBL released (after payment or Admin release)'),
-  doc('onboard_sent', 'Onboard confirmation sent'),
-  doc('prealert', 'Pre-alert to the destination agent'),
+  op('booking_received', 'Booking received', 0),
+  op('rates_set', 'Rates set: sell and buy', PAPERS, { admin: true }),
+  op('carrier_confirmed', 'Booking confirmed with the carrier', 0),
+  op('vessel_fixed', 'Vessel and ETD fixed', 0),
+  doc('si', 'SI received', 2),
+  doc('vgm', 'VGM received', 2),
+  doc('sb_leo', 'Shipping bill and LEO (CHA)', 2),
+  doc('hbl_draft_sent', 'HBL draft sent', 3),
+  doc('hbl_draft_approved', 'HBL draft approved', 3),
+  doc('mbl_received', 'MBL received from the carrier', 4),
+  doc('hbl_released', 'HBL released (after payment or Admin release)', 4),
+  doc('onboard_sent', 'Onboard confirmation sent', 4),
+  doc('prealert', 'Pre-alert to the destination agent', 4),
   // change 11 (19 Dec): ticked from Bookings > BL pending, or here
-  doc('hbl_surrendered', 'HBL surrendered, telexed or seaway released', { optional: true }),
-  doc('mbl_surrendered', 'MBL surrendered, telexed or seaway released with the line', { optional: true }),
-  box('cro_issued', 'CRO issued', 'CRO'),
-  box('gate_out', 'Empty picked up from depot', 'Empty pickup'),
-  box('stuffing_done', 'Stuffing done', 'Stuffed'),
-  box('gate_in', 'Gated in at port (laden)', 'Gate-in'),
-  box('vessel_load', 'Loaded on vessel', 'Loaded'),
-  box('vessel_sailed', 'Sailed', 'Sailed'),
-  box('tranship', 'Transhipment discharge and load', 'Tranship', { legsOnly: true }),
-  box('discharge', 'Discharged at POD', 'Discharged'),
-  box('delivery', 'Delivered at destination', 'Delivered'),
-  box('empty_return', 'Empty returned at destination depot', 'Empty back'),
-  op('freight_invoice', 'Freight invoice'),
-  op('local_invoice', 'Local invoice'),
-  op('zoho_draft', 'Draft to Zoho Books'),
-  op('payment_received', 'Payment received'),
-  op('agent_soa', 'Agent SOA for the month', { admin: true }),
-  op('close', 'Close booking', { admin: true, closing: true }),
+  doc('hbl_surrendered', 'HBL surrendered, telexed or seaway released', 4, { optional: true }),
+  doc('mbl_surrendered', 'MBL surrendered, telexed or seaway released with the line', 4, { optional: true }),
+  box('cro_issued', 'CRO issued', 'CRO', 1),
+  box('gate_out', 'Empty picked up from depot', 'Empty pickup', 1),
+  box('stuffing_done', 'Stuffing done', 'Stuffed', 2),
+  box('gate_in', 'Gated in at port (laden)', 'Gate-in', 2),
+  box('vessel_load', 'Loaded on vessel', 'Loaded', 3),
+  box('vessel_sailed', 'Sailed', 'Sailed', 3),
+  box('tranship', 'Transhipment discharge and load', 'Tranship', 5, { legsOnly: true }),
+  box('discharge', 'Discharged at POD', 'Discharged', 5),
+  box('delivery', 'Delivered at destination', 'Delivered', 6),
+  box('empty_return', 'Empty returned at destination depot', 'Empty back', 7),
+  op('freight_invoice', 'Freight invoice', PAPERS),
+  op('local_invoice', 'Local invoice', PAPERS),
+  op('zoho_draft', 'Draft to Zoho Books', PAPERS),
+  op('payment_received', 'Payment received', PAPERS),
+  op('agent_soa', 'Agent SOA for the month', PAPERS, { admin: true }),
+  op('close', 'Close booking', PAPERS, { admin: true, closing: true }),
 ]
 
 const IMPORT_STEPS: KlLcStep[] = [
-  op('origin_confirmation', 'Booking confirmation from the origin agent'),
-  op('rates_set', 'Rates set: sell and buy', { admin: true }),
-  op('eta_updated', 'ETA updated'),
-  op('cfs_nomination', 'CFS nomination (job order)'),
-  doc('hbl_draft_origin', 'HBL draft from the origin agent'),
-  doc('hbl_issued', 'HBL approved and issued by Mumbai'),
-  doc('igm_filed', 'IGM filed by the surveyor'),
-  doc('can_sent', 'Arrival notice (CAN) sent'),
+  op('origin_confirmation', 'Booking confirmation from the origin agent', 0),
+  op('rates_set', 'Rates set: sell and buy', PAPERS, { admin: true }),
+  op('eta_updated', 'ETA updated', 5),
+  op('cfs_nomination', 'CFS nomination (job order)', 5),
+  doc('hbl_draft_origin', 'HBL draft from the origin agent', 4),
+  doc('hbl_issued', 'HBL approved and issued by Mumbai', 4),
+  doc('igm_filed', 'IGM filed by the surveyor', 5),
+  doc('can_sent', 'Arrival notice (CAN) sent', 5),
   // change 11 (19 Dec): ticked from Bookings > BL pending, or here
-  doc('obl_received', 'OBL received from the consignee', { optional: true }),
-  doc('mbl_line_released', 'Line MBL released', { optional: true }),
-  doc('do_released', 'DO released (after payment or Admin release)'),
-  doc('offloading_letter', 'Off-loading letter'),
-  box('stuffing_done', 'Stuffing done at origin (agent)', 'Stuffed'),
-  box('vessel_load', 'Loaded at origin', 'Loaded'),
-  box('vessel_sailed', 'Sailed', 'Sailed'),
-  box('tranship', 'Transhipment discharge and load', 'Tranship', { legsOnly: true }),
-  box('vessel_arrived', 'Vessel arrived', 'Arrived'),
-  box('discharge', 'Discharged, free days start', 'Discharged'),
-  box('port_in', 'Port in', 'Port in'),
-  box('port_out', 'Port out', 'Port out'),
-  box('cfs_in', 'CFS in', 'CFS in'),
-  box('cfs_out', 'CFS out', 'CFS out'),
-  box('delivery', 'Delivered to consignee', 'Delivered'),
-  box('empty_return', 'Empty returned to depot, free days stop', 'Empty back'),
-  box('survey', 'Survey: sound or damaged', 'Survey'),
-  op('freight_invoice', 'Freight invoice'),
-  op('local_invoice', 'Local invoice'),
-  op('zoho_draft', 'Draft to Zoho Books'),
-  op('payment_received', 'Payment received'),
-  op('agent_soa', 'Agent SOA for the month', { admin: true }),
-  op('close', 'Close booking', { admin: true, closing: true }),
+  doc('obl_received', 'OBL received from the consignee', 6, { optional: true }),
+  doc('mbl_line_released', 'Line MBL released', 4, { optional: true }),
+  doc('do_released', 'DO released (after payment or Admin release)', 6),
+  doc('offloading_letter', 'Off-loading letter', 6),
+  box('stuffing_done', 'Stuffing done at origin (agent)', 'Stuffed', 2),
+  box('vessel_load', 'Loaded at origin', 'Loaded', 3),
+  box('vessel_sailed', 'Sailed', 'Sailed', 3),
+  box('tranship', 'Transhipment discharge and load', 'Tranship', 5, { legsOnly: true }),
+  box('vessel_arrived', 'Vessel arrived', 'Arrived', 5),
+  box('discharge', 'Discharged, free days start', 'Discharged', 5),
+  box('port_in', 'Port in', 'Port in', 5),
+  box('port_out', 'Port out', 'Port out', 6),
+  box('cfs_in', 'CFS in', 'CFS in', 6),
+  box('cfs_out', 'CFS out', 'CFS out', 6),
+  box('delivery', 'Delivered to consignee', 'Delivered', 6),
+  box('empty_return', 'Empty returned to depot, free days stop', 'Empty back', 7),
+  box('survey', 'Survey: sound or damaged', 'Survey', PAPERS),
+  op('freight_invoice', 'Freight invoice', PAPERS),
+  op('local_invoice', 'Local invoice', PAPERS),
+  op('zoho_draft', 'Draft to Zoho Books', PAPERS),
+  op('payment_received', 'Payment received', PAPERS),
+  op('agent_soa', 'Agent SOA for the month', PAPERS, { admin: true }),
+  op('close', 'Close booking', PAPERS, { admin: true, closing: true }),
 ]
 
-/** The steps for one booking, in the order they happen. Transhipment only shows when the booking has more than one vessel leg. */
-export function klLifecycleSteps(direction: Direction, legs = 1): KlLcStep[] {
-  return (direction === 'Import' ? IMPORT_STEPS : EXPORT_STEPS).filter((s) => !s.legsOnly || legs > 1)
+const CROSS_WHY: Record<string, string> = { lc_local_invoice: 'Not needed: we raise no local invoice on a cross trade.', lc_sb_leo: 'Not needed: a cross trade has no Indian shipping bill.' }
+const CFS_STEPS = ['lc_cfs_nomination', 'cfs_in', 'cfs_out']
+/**
+ * The steps for one booking, in the order they happen. Transhipment only shows when the booking has more than one vessel leg. `noCfs`: the import goes on to a final place
+ * after its POD and the switch nv_icd_no_cfs is on (off until the owner answers), so no job order and no CFS dates are asked for. A cross trade gets no
+ * local invoice from us (the owner, 26 Dec; SQL 3734): the step stays, so an invoice made anyway can be ticked, but nothing asks for it.
+ */
+export function klLifecycleSteps(direction: Direction, legs = 1, noCfs = false, crossTrade = false): KlLcStep[] {
+  return (direction === 'Import' ? IMPORT_STEPS : EXPORT_STEPS).filter((s) => (!s.legsOnly || legs > 1) && !(noCfs && CFS_STEPS.includes(s.key)))
+    .map((s) => (crossTrade && CROSS_WHY[s.key] ? { ...s, optional: true, why: CROSS_WHY[s.key] } : s))
 }
 
 /** Box steps only, in order: the date columns of the Container info grid and MNR tracking. */
@@ -177,27 +194,43 @@ export function boxDate(marks: KlMark[], key: string, no: string): string | null
   return dayOf(marks.find((m) => m.key === key && m.containerNo === no)?.completedAt ?? null)
 }
 
-export interface KlStepState { step: KlLcStep; done: boolean; date: string | null; boxesDone: number }
+export interface KlStepState { step: KlLcStep; done: boolean; date: string | null; boxesDone: number; /** done on its own page, not ticked here */ auto?: boolean }
 
 /** Where each step stands. A box step is done when every box has its date (its date is the latest box date). */
-export function klStepStates(steps: KlLcStep[], ticks: Map<string, KlTick>, marks: KlMark[], boxNos: string[]): KlStepState[] {
+/** `auto`: steps whose work was done on its own page (the agent's account settled, the rates typed); they count as done without a tick. The day where one is known. */
+export function klStepStates(steps: KlLcStep[], ticks: Map<string, KlTick>, marks: KlMark[], boxNos: string[], auto: Record<string, string | null> = {}): KlStepState[] {
   return steps.map((step) => {
     if (step.group !== 'Container') {
       const d = dayOf(ticks.get(step.key)?.completedAt ?? null)
+      if (!d && step.key in auto) return { step, done: true, date: auto[step.key], boxesDone: 0, auto: true }
       return { step, done: !!d, date: d, boxesDone: 0 }
     }
     const dates = boxNos.map((n) => boxDate(marks, step.key, n))
     const have = dates.filter((d): d is string => !!d)
     const done = boxNos.length > 0 && have.length === boxNos.length
+    // the CRO went out for every container: done, whichever container it was typed on
+    if (!done && step.key in auto) return { step, done: true, date: auto[step.key], boxesDone: boxNos.length, auto: true }
     return { step, done, date: done ? have.sort().at(-1)! : null, boxesDone: have.length }
   })
 }
 
+/**
+ * The next open step. A step belongs to a stage; once the booking has reached a stage, what was left open before it is no longer "next": a booking that has sailed asks for
+ * its House BL, not for "Booking received" (C16). First the stage reached and later, then papers and money, then Close, then what was left open earlier.
+ */
+export function nextOpen(states: KlStepState[], stageNo = 0): KlStepState | null {
+  if (stageNo < 0) return states.find((s) => !s.done) ?? null // the switch nv_booking_top is off: as before
+  const reached = Math.max(stageNo, ...states.filter((s) => s.step.stage < PAPERS && (s.done || s.boxesDone > 0)).map((s) => s.step.stage), 0)
+  const rank = (s: KlStepState) => (s.step.closing ? 3 : s.step.stage >= PAPERS ? 2 : s.step.stage >= reached ? 1 : 4)
+  const at = (s: KlStepState) => rank(s) * 100 + (rank(s) === 1 ? s.step.stage : 0)
+  return states.filter((s) => !s.done && !s.step.optional).reduce<KlStepState | null>((best, s) => (!best || at(s) < at(best) ? s : best), null)
+}
+
 /** Progress for the header ship: steps done, total, last done, next open. */
-export function klProgress(states: KlStepState[]) {
+export function klProgress(states: KlStepState[], stageNo = 0) {
   const done = states.filter((s) => s.done)
   const last = [...done].sort((a, b) => (a.date ?? '').localeCompare(b.date ?? '')).at(-1) ?? null
-  const next = states.find((s) => !s.done) ?? null
+  const next = nextOpen(states, stageNo)
   return {
     done: done.length, total: states.length,
     lastStep: last?.step.name ?? null, lastDate: last?.date ?? null,
@@ -244,9 +277,11 @@ export function conflicts(marks: KlMark[], key: string, boxNos: string[], day: s
   return boxNos.filter((n) => { const d = boxDate(marks, key, n); return !!d && d !== day })
 }
 
-export const useStepsFor = (booking: Booking) =>
+export function useStepsFor(booking: Booking): KlLcStep[] {
+  const on = useFeature('nv_icd_no_cfs'), noCfs = on && booking.direction === 'Import' && fpodDiffersFrom(booking.finalPlaceOfDischarge, booking.pod)
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  useMemo(() => klLifecycleSteps(booking.direction, booking.vesselLegs?.length ?? 1), [booking.direction, booking.vesselLegs?.length])
+  return useMemo(() => klLifecycleSteps(booking.direction, booking.vesselLegs?.length ?? 1, noCfs, !!booking.crossTrade), [booking.direction, booking.vesselLegs?.length, noCfs, booking.crossTrade])
+}
 
 /** Container numbers of the boxes allocated to a booking (released boxes left out). Empty while loading or when nothing is allocated. */
 export function useAllocatedNos(dbId: string | undefined, version = 0): string[] {

@@ -1,15 +1,16 @@
 import { Link } from 'react-router-dom'
 import { useCompanyKind } from '../../lib/company'
+import { useFeature } from '../../lib/features'
 import { fmtDay } from './format'
 
 export interface Due { id: string; ref: string; customer?: string | null; vessel?: string | null; voyage?: string | null; pod?: string | null; eta: string | null; late: number }
 /**
  * One booking on a "due before arrival" card (RKS audit F173, F179, F185). The number is never shortened and has its own line; the customer, then the vessel with the port, stand under
- * it. Kinetic keeps the row it has. On a wide card (`wide`) the same facts stand in columns, so the number and its days are not a screen apart.
+ * it. Kinetic has the same row with the switch one_home, and its old row without. On a wide card (`wide`) the same facts stand in columns, so the number and its days are not a screen apart.
  */
 export function DueRow({ r, to, title, words, arrival, wide = false }: { r: Due; to: string; title: string; /** "37 days overdue" */ words: string; /** "ETA passed 22 days ago" */ arrival: string; wide?: boolean }) {
   const vessel = [[r.vessel, r.voyage].filter(Boolean).join(' ') || 'Vessel not set', r.pod || 'Port not set'].join(' · ')
-  const rks = useCompanyKind() === 'rks'
+  const kind = useCompanyKind(), one = useFeature('one_home'), rks = kind === 'rks' || one
   if (!rks) return (
     <Link to={to} className="rkc-week-row" title={title} style={{ gridTemplateColumns: '76px minmax(0, 1fr) auto' }}>
       <span className="rkc-week-when">ETA<br />{fmtDay(r.eta, true)}</span>

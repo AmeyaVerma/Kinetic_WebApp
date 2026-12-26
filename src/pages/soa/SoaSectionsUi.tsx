@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { RowOpen } from '../../components/ui/RowOpen'
 import { Link } from 'react-router-dom'
 import { askText } from '../../components/ui/askText'
 import { supabase } from '../../lib/supabaseClient'
@@ -98,7 +99,7 @@ export function SectionTab({ section, lines, editable, refs, dups, busy, onAddRo
               return (
                 <>
                   <tr key={r.key} className="cursor-pointer border-b border-line hover:bg-surface-2" onClick={() => setOpen(open === r.key ? null : r.key)}>
-                    <td className="py-2 pr-2 font-mono text-xs">{refs.get(l0.ff_shipment_id ?? '') ?? '—'}</td>
+                    <td className="py-2 pr-2 font-mono text-xs"><RowOpen expanded={open === r.key}>{refs.get(l0.ff_shipment_id ?? '') ?? '—'}</RowOpen></td>
                     {spec.info.map((c) => <td key={c.key} className="py-2 pr-3 whitespace-nowrap">{r.info[c.key] || '—'}</td>)}
                     {section === 'E' && <td className="py-2 pr-3 text-right font-mono">{money(r.total)}</td>}
                     {cols.map((c) => <td key={c.key} className="py-2 pr-3 text-right font-mono">{r.money[c.key] === undefined ? '' : money(r.money[c.key])}</td>)}

@@ -6,7 +6,8 @@ const assert = {
   ok(v, m) { if (!v) throw new Error(m ?? 'expected truthy') },
   deepEqual(a, b) { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`expected ${JSON.stringify(b)}, got ${JSON.stringify(a)}`) },
 }
-import { NAV_ITEMS, navShownFor, KL_NAV, KL_NAV_GROUPS, klActivePath, KL_ADMIN_ONLY_PATHS } from '../../src/components/layout/nav.ts'
+import { NAV_ITEMS, navShownFor, KL_NAV, KL_NAV_GROUPS, klActivePath, klMdNav, KL_ADMIN_ONLY_PATHS } from '../../src/components/layout/nav.ts'
+import { simplePageOpen } from '../../src/lib/simplePages.ts'
 import { namesOtherCompany } from '../../src/lib/alertCompany.ts'
 import { loadingKind } from '../../src/lib/loadingBrand.ts'
 
@@ -22,11 +23,14 @@ assert.deepEqual(KL_NAV.map((i) => [i.group, i.path, i.label]), [
   ['nvocc', '/free-days', 'Free days & M&R'],
   ['nvocc', '/documents', 'Documents'],
   ['ff', '/freight', 'Freight forwarding'],
+  ['ff', '/delivery-orders', 'Delivery orders'],
   ['finance', '/finance', 'Finance'],
   ['finance', '/accounts', 'Invoicing'],
   ['finance', '/invoice-approvals', 'Invoice approvals'],
+  ['finance', '/bl-approvals', 'BL approvals'],
   ['finance', '/local-charges', 'Local charges'],
   ['finance', '/soa', 'SOA & settlement'],
+  ['control', '/everything', 'Everything'],
   ['control', '/approvals', 'Approvals'],
   ['control', '/reports', 'Reports'],
   ['control', '/company', 'Company report'],
@@ -37,7 +41,9 @@ assert.deepEqual(KL_NAV.map((i) => [i.group, i.path, i.label]), [
 // grouped items are contiguous, in group order, so the rail reads top to bottom as listed
 const order = KL_NAV_GROUPS.map((g) => g.key)
 assert.ok(KL_NAV.every((it, i) => i === 0 || order.indexOf(KL_NAV[i - 1].group) <= order.indexOf(it.group)), 'groups out of order'); ok('items sit in group order')
-assert.ok(KL_NAV.length <= 18, 'too many rail items'); ok(`rail has ${KL_NAV.length} items (no scrolling at 992 px)`)
+const always = KL_NAV.filter((i) => !i.feature)
+assert.ok(always.length <= 18, 'too many rail items'); ok(`rail has ${always.length} items without a switch`)
+assert.deepEqual(KL_NAV.filter((i) => i.feature).map((i) => [i.path, i.feature]), [['/delivery-orders', 'delivery_orders'], ['/bl-approvals', 'bl_approval_screen'], ['/everything', 'everything']]); ok('items of round two show only while their switch is on')
 assert.equal(new Set(KL_NAV.map((i) => i.path)).size, KL_NAV.length); ok('no duplicate paths')
 assert.equal(KL_NAV_GROUPS.find((g) => g.key === 'ff').title, undefined); ok('one-item Freight forwarding group has no heading repeating its item')
 for (const gone of ['/tracker', '/agents', '/customers', '/admin/safety', '/admin/database', '/help', '/requests', '/hr', '/agreements', '/portal/agent', '/dnd', '/mnr', '/mnr-tracking', '/bl', '/do'])
@@ -45,9 +51,17 @@ for (const gone of ['/tracker', '/agents', '/customers', '/admin/safety', '/admi
 ok('folded pages and RKS off-rail pages are not rail items')
 
 // ── Admin only (row 003c) ──
-assert.deepEqual(KL_NAV.filter((i) => i.adminOnly).map((i) => i.path), ['/enquiries', '/invoice-approvals', '/soa', '/company', '/admin/users']); ok('Enquiries, Invoice approvals, SOA & settlement, Company report and People and Permissions are Admin only on the rail')
+assert.deepEqual(KL_NAV.filter((i) => i.adminOnly).map((i) => i.path), ['/enquiries', '/invoice-approvals', '/soa', '/everything', '/company', '/admin/users']); ok('Enquiries, Invoice approvals, SOA & settlement, Company report and People and Permissions are Admin only on the rail')
 for (const p of ['/soa', '/admin/users', '/hr', '/agreements', '/people', '/enquiries', '/company']) assert.ok(KL_ADMIN_ONLY_PATHS.includes(p), p)
 ok('SOA, People and Permissions, HR, Agency agreements, person pages and Enquiries are guarded Admin only')
+
+// ── The MD view's menu (E5) ──
+const mdMenu = (agents) => klMdNav(KL_NAV, agents).map((i) => `${i.label} ${i.path}`)
+assert.deepEqual(mdMenu(false), ['Home /home', 'NVOCC /nvocc', 'Freight /freight', 'Rates /nvocc?show=rates', 'Local charges /local-charges', 'Customers /customers', 'Invoicing /invoice-approvals', 'Everything /everything', 'Company report /company'])
+assert.deepEqual(mdMenu(true).filter((x) => !mdMenu(false).includes(x)), ['Agents and SOA /soa'])
+for (const i of klMdNav(KL_NAV, true)) assert.ok(simplePageOpen(i.path.split('?')[0], '/invoice-approvals', true), `${i.path} would bounce to Home`)
+assert.ok(!klMdNav(KL_NAV.filter((i) => i.path !== '/nvocc'), true).some((i) => i.path.startsWith('/nvocc')), 'no Rates without the bookings')
+ok('MD menu: short, Agents and SOA only for that part, and every item opens')
 
 // ── Which rail item owns an address ──
 const owns = { '/home': '/home', '/nvocc/abc': '/nvocc', '/fleet': '/fleet', '/fleet/ABCU1234567': '/fleet', '/fleet/moves': '/free-days', '/fleet/balance': '/fleet',
@@ -65,10 +79,10 @@ assert.deepEqual(rksRail, [
   ['main', '/home', 'Home', false], ['main', '/enquiries', 'Enquiries', true], ['main', '/freight', 'Bookings', false], ['main', '/mnr-tracking', 'MNR', false],
   ['main', '/delivery-orders', 'Delivery orders', false], ['main', '/inbox', 'Inbox', false],
   ['finance', '/finance', 'Finance', true], ['finance', '/accounts', 'Invoicing', false], ['finance', '/invoice-approvals', 'Invoice approvals', true], ['finance', '/local-charges', 'Local charges', false], ['finance', '/soa', 'SOA', false],
-  ['control', '/reports', 'Reports', false], ['control', '/master', 'Master data', false], ['control', '/company', 'Company report', true], ['main', '/customer-summary', 'Customer summary', true],
+  ['main', '/everything', 'Everything', true], ['control', '/reports', 'Reports', false], ['control', '/master', 'Master data', false], ['control', '/company', 'Company report', true], ['main', '/customer-summary', 'Customer summary', true],
   ['control', '/hr', 'HR', false], ['control', '/admin/users', 'Permissions', false], ['control', '/settings', 'Settings', false],
 ]); ok('RKS rail list (the release of 25 Dec, with Local charges of 26 Dec after Invoice approvals; Local charges shows only with its right)')
-assert.equal(NAV_ITEMS.length, 25); ok('shared NAV_ITEMS list: 25 entries (Kinetic uses KL_NAV)')
+assert.equal(NAV_ITEMS.length, 26); ok('shared NAV_ITEMS list: 26 entries (Kinetic uses KL_NAV)')
 assert.ok(!navShownFor(NAV_ITEMS.find((i) => i.path === '/hr'), 'kinetic')); ok('the RKS HR item never shows on the Kinetic or Fedrex rails')
 
 // ── Bell: only the open company's lines (row 005a) ──

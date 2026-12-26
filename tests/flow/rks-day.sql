@@ -217,7 +217,7 @@ select flow.does('Chitra', 'types line booking no., HBL and MBL', $$update publi
 select flow.does('Dhananjay', 'types Port in of both', flow.boxes('icd', 'discharged_on', flow.val('d5')), null, '2');
 select flow.does('Dhananjay', 'reads no last day yet: nothing is at the ICD', $$select coalesce(public.ff_free_days('{icd}') ->> 'ends_on', 'none')$$, null, 'none');
 select flow.does('Dhananjay', 'types Port out', flow.boxes('icd', 'port_out_on', flow.val('d5')));
-select flow.refused('Dhananjay', 'type an ICD arrival before Port out', $$select public.set_ff_container_dates('{icd}', 'fpod_in_on', '[{"id":"{i1}","d":"{d6}"}]')$$, 'In at the ICD on %, before Port out%');
+select flow.refused('Dhananjay', 'type an ICD arrival before Port out', $$select public.set_ff_container_dates('{icd}', 'fpod_in_on', '[{"id":"{i1}","d":"{d6}"}]')$$, 'In at ICD TUMB on %, before Port out%');
 select flow.does('Dhananjay', 'types each container''s own arrival at the ICD', $$select public.set_ff_container_dates('{icd}', 'fpod_in_on', '[{"id":"{i1}","d":"{d3}"},{"id":"{i2}","d":"{d1}"}]')$$, null, '2');
 select flow.look('Each has its own last day', $$select string_agg(last_day::text, ' ' order by last_day) from public._container_days('{tenant}', false, '{icd}')$$, '{n10} {n12}');
 select flow.does('Dhananjay', 'reads the earliest on the booking', $$select public.ff_free_days('{icd}') ->> 'ends_on'$$, null, '{n10}');

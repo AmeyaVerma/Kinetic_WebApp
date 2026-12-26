@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { Lock } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
+import { useCompanyKind } from '../../lib/company'
 import { useAccess } from '../../lib/access'
 import { approveFile, listFiles, type DocFile, type SlotKey } from '../../lib/ffDocs'
 import { hideHblDraftFromPortal, listHblDraftReviews, sendHblDraftToPortal, tickHblDraftMail, NEEDS_0650, type HblDraftReview } from '../../lib/hblDraftReview'
@@ -62,7 +63,7 @@ export function DocumentsView({ shipment: f, canSeeInvoices, onChanged }: { ship
  * and the BL pending list read), so setting it here shows there too. Sea bookings only, as the BL step is.
  */
 function ReleaseTypeCard({ shipment: f }: { shipment: FfShipment }) {
-  const access = useAccess()
+  const access = useAccess(), kinetic = useCompanyKind() === 'kinetic' && f.bookingType === 'Import' // its import steps have no BL step
   const closed = !!f.lcClosed || !!f.closedAt
   const canSet = access.can('rb.lifecycle.use') && !closed
   const [value, setValue] = useState<BlChoice | null | undefined>(undefined)
@@ -95,7 +96,7 @@ function ReleaseTypeCard({ shipment: f }: { shipment: FfShipment }) {
       )}
       {err && <p className="bk-note bk-note-warn mt-2" role="alert">{err}</p>}
       <p className="bk-caption mt-2">
-        {closed ? 'This booking is closed, so the release type cannot be changed.' : !access.can('rb.lifecycle.use') ? 'Documentation or an Admin sets the release type.' : 'Shown on the BL pending list and on the BL step of the lifecycle.'}
+        {closed ? 'This booking is closed, so the release type cannot be changed.' : !access.can('rb.lifecycle.use') ? 'Documentation or an Admin sets the release type.' : kinetic ? 'Shown on the BL pending list.' : 'Shown on the BL pending list and on the BL step of the lifecycle.'}
       </p>
     </BkCard>
   )

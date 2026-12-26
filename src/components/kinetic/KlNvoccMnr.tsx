@@ -35,7 +35,7 @@ export function KlNvoccMnr() {
   const [filter, setFilter] = useBackState('kl-mnr.filter', KL_FILTERS.some((f) => f.id === params.get('nf')) ? params.get('nf') as string : 'all')
   const [cust, setCust] = useBackState('kl-mnr.cust', '')
   const [q, setQ] = useBackState('kl-mnr.q', '')
-  const [backOpen, setBackOpen] = useBackState('kl-mnr.back-open', false)
+  const [backOpen, setBackOpen] = useBackState('kl-mnr.back-open', params.get('nf') === 'back')
   const [msg, setMsg] = useState('')
   const v = useBoxesChanged((s) => s.v)
   const companyName = useAuthStore((s) => s.companies.find((c) => c.id === s.activeCompanyId)?.name ?? '')

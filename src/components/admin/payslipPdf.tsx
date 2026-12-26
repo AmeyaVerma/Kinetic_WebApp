@@ -1,6 +1,8 @@
 /** RKS final A (People and salary): a one-page PDF payslip for one person and one month. Loaded only when someone downloads one. */
 export interface PayslipData {
   company: string
+  /** The company's own colour; RKS blue when not given. */
+  accent?: string
   month: string // YYYY-MM
   name: string
   code: string | null
@@ -24,8 +26,8 @@ export async function downloadPayslip(d: PayslipData) {
   const { Document, Page, Text, View, StyleSheet, pdf } = await import('@react-pdf/renderer')
   const s = StyleSheet.create({
     page: { padding: 36, fontSize: 10, fontFamily: 'Helvetica', color: '#111827' },
-    head: { borderBottomWidth: 2, borderBottomColor: '#0A3FB4', paddingBottom: 8, marginBottom: 16 },
-    company: { fontSize: 16, fontFamily: 'Helvetica-Bold', color: '#0A3FB4' },
+    head: { borderBottomWidth: 2, borderBottomColor: d.accent ?? '#0A3FB4', paddingBottom: 8, marginBottom: 16 },
+    company: { fontSize: 16, fontFamily: 'Helvetica-Bold', color: d.accent ?? '#0A3FB4' },
     title: { fontSize: 12, marginTop: 4 },
     row: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 5, borderBottomWidth: 0.5, borderBottomColor: '#E5E7EB' },
     label: { color: '#4B5563' },

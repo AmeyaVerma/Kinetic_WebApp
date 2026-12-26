@@ -24,7 +24,14 @@ const { output } = await build({
 globalThis.T = { asked: [], put: 0, answer: () => ({ data: ['kinetic_rules', 'salary'], error: null }) }
 const m = await import('data:text/javascript;base64,' + Buffer.from(output[0].code).toString('base64'))
 const { FEATURE_KEYS, isFeatureKey, featureOn, startFeatures, useAuthStore } = m
-assert.deepEqual([...FEATURE_KEYS], [...inSql, 'portal_rules'], 'the list on screen is the list in the database, in the same order')
+// a switch added by a later migration: its own file makes the row (off, Kinetic only) and its own undo takes it away
+const LATER = { bl_auto_sign: '3720_kl_bl_auto_sign', bl_approval_screen: '3740_kl_bl_approval_screen', bl_si_compare: '3740_kl_bl_approval_screen', portal_rules: '3810_portal_rules_switch' }
+for (const [k, f] of Object.entries(LATER)) {
+  const up = fs.readFileSync(`supabase/migrations/${f}.sql`, 'utf8'), down = fs.readFileSync(`supabase/migrations/${f.slice(0, 4)}_undo.sql`, 'utf8')
+  assert.match(up, new RegExp(`select t\\.id, '${k}', 'false'::jsonb,.*where t\\.company_kind = 'kinetic'`), `${k} starts off, for Kinetic only`)
+  assert.ok(down.includes(`delete from public.kl_settings where key = '${k}'`), `${k}: the undo takes it away`)
+}
+assert.deepEqual([...FEATURE_KEYS], [...inSql, ...Object.keys(LATER)], 'the list on screen is the list in the database, in the same order')
 assert.deepEqual(inUndo, inSql, 'the undo takes the same list away')
 assert.equal(new Set(inSql).size, inSql.length, 'no key twice')
 assert.ok(isFeatureKey('salary') && !isFeatureKey('kinetic_rules'))

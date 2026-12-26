@@ -1,3 +1,4 @@
+import { useTabArrows } from '../../lib/tabArrows'
 import { SaleDuePrompt } from '../finance/SaleDuePrompt'
 import { DoCheckPrompt } from '../ff/DoCheckPrompt'
 import { Suspense, useEffect, useLayoutEffect, useState } from 'react'
@@ -33,6 +34,7 @@ import { loadHr, loadMnrJobs } from '../../store/persistedSlices'
 import { loadPackageTypes } from '../../lib/packageTypes'
 import { ErrorBoundary } from '../ui/ErrorBoundary'
 import { useCompanyKind, rksLook as rksLookOf } from '../../lib/company'
+import { useFeature } from '../../lib/features'
 import { OPEN_COMPANY_KEY } from '../../lib/loadingBrand'
 import { KycBanner } from './KycBanner'
 import { BlAutoSync } from './BlAutoSync'
@@ -47,6 +49,11 @@ import { FedrexHeroArt } from './FedrexHeroArt'
 import { KineticHeroArt, KineticPageFlow } from '../kinetic/KineticHeroArt'
 
 const INVOICING_TAB: Record<string, string> = { ageing: 'Receipts and ageing', payables: 'Payables', fx: 'Exchange rates', zoho: 'Zoho sync', deleted: 'Deleted' }
+
+/** A14: pages that stand in no menu of their own still name their browser tab (RKS and Kinetic). */
+const OTHER_TITLES: Record<string, string> = {
+  '/work': 'My work', '/me': 'My page', '/my-settings': 'My settings', '/my-requests': 'My requests', '/help': 'Help', '/weekly-check': 'Weekly check', '/morning': 'Morning summary', '/delivery-orders': 'Delivery orders', '/customer-summary': 'Customer summary',
+}
 
 export function Layout() {
   useEffect(() => installPageWarming(), []) // the menu's pages are fetched ahead, so a tap opens them at once
@@ -103,7 +110,8 @@ export function Layout() {
     // Kinetic names its pages by its own rail (merged pages and their old addresses included)
     const klHit = kind === 'kinetic' ? KL_NAV.find((n) => n.path === klActivePath(pathname)) : undefined
     const label = kind === 'kinetic' ? klHit?.label : hit ? hit.labelFor?.[kind] ?? hit.label : undefined
-    document.title = label ? `${companyName ? companyName + ': ' : ''}${label}${tab ? ` · ${tab}` : ''}` : companyName || 'ShippingDesk'
+    const name = label ?? (kind !== 'fedrex' ? Object.entries(OTHER_TITLES).find(([p]) => pathname === p || pathname.startsWith(p + '/'))?.[1] : undefined)
+    document.title = name ? `${companyName ? companyName + ': ' : ''}${name}${tab ? ` · ${tab}` : ''}` : companyName || 'ShippingDesk'
     if (companyName) { try { localStorage.setItem('sd.companyName', companyName); sessionStorage.setItem(OPEN_COMPANY_KEY, companyName) } catch { /* private mode */ } }
   }, [pathname, search, companyName, kind, rksLook])
   // Signed-out pages (login, reset) carry the product name, never the last company used on this browser
@@ -152,12 +160,15 @@ export function Layout() {
     return () => window.removeEventListener('scroll', on)
   }, [glass])
 
+  useTabArrows(kind !== 'fedrex')
+
   // Motion 65 (RKS): sticky table headers get a soft shadow once their box is scrolled
   useStickyHeadShadow()
 
   // simple view (22 Dec, lib/simplePages.ts): an old link to a staff page opens the nearest page the person keeps
   const simple = useSimpleView()
   const md = useMdView()
+  const scenesF = useFeature('booking_top'), scenesN = useFeature('nv_booking_top'), scenesOn = scenesF || scenesN // the short booking scenes: RKS, and Kinetic with its booking tops
   const elsewhere = simple ? simpleRedirect(pathname, simpleInvoicingPath(), md) : null
   const previewAs = useAuthStore((s) => s.previewAs)
   const setPreviewAs = useAuthStore((s) => s.setPreviewAs)
@@ -167,7 +178,7 @@ export function Layout() {
   if (maint.on && !isAdmin) return <PlannedDownPage message={maint.message} endsAt={maint.endsAt} />
   return (
     <div className={`flex min-h-screen bg-bg font-sans text-text ${glass ? 'rks-app' : ''}`}>
-      {kind === 'kinetic' && <a href="#page" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[60] focus:rounded-btn focus:bg-surface focus:px-4 focus:py-2 focus:text-[14px] focus:font-semibold focus:text-text focus:shadow-card">Skip to content</a>}
+      {(kind === 'kinetic' || kind === 'rks') && <a href="#page" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[60] focus:rounded-btn focus:bg-surface focus:px-4 focus:py-2 focus:text-[14px] focus:font-semibold focus:text-text focus:shadow-card">Skip to content</a>}
       {kind === 'kinetic' && <KineticPageFlow />}
       <UnreachableOverlay />
       <TopProgress />
@@ -213,7 +224,7 @@ export function Layout() {
             </div>
             <UndoBar />
             <AskTextHost />
-            {kind === 'rks' && <SceneHost />}
+            {scenesOn && <SceneHost />}
             {/* sweep 38: room under the last row so the floating "Report a problem" button never covers it */}
             {/* RKS (Ameya, 21 Dec): the floating button covered cards; Report a problem stays in the profile menu */}
             {(rksLook || kind === 'fedrex') && <>{kind === 'fedrex' && <><div aria-hidden="true" className="h-14 print:hidden" /><ReportProblemButton /></>}</>}

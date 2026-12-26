@@ -26,6 +26,6 @@ html.reduce-motion .bkt-bar { transition: none; }
   /* the tab row stays at the top of the screen, so a tapped tab always shows its content */
   .bkt-tabs { position: sticky; top: 0; z-index: 15; margin: 0 -16px; padding: 0 16px; background: var(--bg); }
   /* the page area hides what is too wide by scrolling inside itself, and a row inside such a box cannot stay at the top of the screen; clip hides the same without that */
-  html[data-company='rks'] main:has(.bkt-tabs) { overflow-x: clip; }
+  html:is([data-company='rks'], [data-company='kinetic']) main:has(.bkt-tabs) { overflow-x: clip; }
   .bkt-back { min-height: 40px; display: inline-flex; align-items: center; }
 }

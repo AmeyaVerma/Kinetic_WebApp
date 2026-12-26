@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { Search, X } from 'lucide-react'
 import { PageHeader } from '../../components/ui/PageHeader'
 import { Tabs } from '../../components/ui/Tabs'
@@ -12,10 +12,12 @@ import { loadFleet, daysInState, GROUPS, GROUP_CHIP, type KlBox } from './klFlee
 import { FleetMap } from '../../components/kinetic/fleet/FleetMap'
 import { FleetHealth } from '../../components/kinetic/fleet/FleetHealth'
 import { healthFilterLabel, matchesHealth, type HealthFilter } from '../../components/kinetic/fleet/fleetHealthFilter'
-import { ageYears, builtText, GRADE_COLOR, hasFloorIssue } from './klFleetHealth'
+import { ageYears, asGrade, builtText, GRADE_COLOR, hasFloorIssue } from './klFleetHealth'
 import { portShown } from '../../lib/portDisplay'
 import { useUrlParam } from '../../lib/useUrlState'
 import { useInTab } from '../../components/ui/inTab'
+import { lateBoxes } from '../../lib/klFigures'
+import { readKlBoxes } from '../../lib/klBoxesRead'
 import { useBackState } from '../../lib/backState'
 
 /**
@@ -30,10 +32,12 @@ const BAR: Record<string, string> = {
 type Tab = 'all' | (typeof GROUPS)[number] | 'Unknown'
 const PAGE = 50
 
-export function nextStep(b: KlBox, days: number | null): string {
+/** `over`: days past its free days, from the container clock (E8), the count Free days & M&R shows; never from the old free days typed on the container. */
+export function nextStep(b: Pick<KlBox, 'fleetStatus' | 'bookingRef'>, over = 0): string {
+  if (over > 0) return `${over} ${over === 1 ? 'day' : 'days'} past free days`
   switch (b.fleetStatus) {
     case 'available': return b.bookingRef ? 'Allocated' : 'Ready to allocate'
-    case 'empty_out': case 'full_out': return days !== null && b.freeDays > 0 && days > b.freeDays ? `Past ${b.freeDays} free days` : 'With customer'
+    case 'empty_out': case 'full_out': return 'With customer'
     case 'full_in': return 'Waits to load'
     case 'on_vessel': case 'in_transshipment': return 'On the way'
     case 'discharged': return 'Waits for delivery'
@@ -60,7 +64,24 @@ export function FleetPage() {
   const [health, setHealth] = useState<HealthFilter | null>(null)
   useEffect(() => { let live = true; void loadFleet().then((r) => { if (live) setData(r) }); return () => { live = false } }, [])
 
+  // E8: which containers are late comes from the container clock (kl_mnr_boxes), the same rows as Free days & M&R and Everything
+  const [late, setLate] = useState<Map<string, number> | null>(null)
+  useEffect(() => { let live = true; void readKlBoxes().then((r) => { if (live && r.rows) setLate(lateBoxes(r.rows)) }); return () => { live = false } }, [])
+  // E6: Everything opens this list on a port, a grade or the late ones, by the address
+  const [params] = useSearchParams()
+  const [lateOnly, setLateOnly] = useState(params.get('late') === '1')
+  const asked = useRef(false)
+  useEffect(() => {
+    if (asked.current) return
+    asked.current = true
+    const p = params.get('port'), g = params.get('grade')
+    if (!p && !g && !lateOnly) return
+    setPort(p ?? ''); setQ(''); setType(''); setMinDays('')
+    if (g === 'none' || asGrade(g)) setHealth({ grade: g === 'none' ? 'none' : asGrade(g)! })
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
   const boxes = useMemo(() => data?.boxes ?? [], [data])
+  const lateN = useMemo(() => (late ? boxes.filter((b) => late.has(b.containerNo)).length : 0), [boxes, late])
   const counts = useMemo(() => {
     const m = new Map<string, number>()
     for (const b of boxes) m.set(b.group, (m.get(b.group) ?? 0) + 1)
@@ -75,11 +96,11 @@ export function FleetPage() {
     return boxes.filter((b) => (!place || place.ids.has(b.id)) && (tab === 'all' || b.group === tab)
       && (!s || b.containerNo.toUpperCase().includes(s) || (b.bookingRef ?? '').toUpperCase().includes(s))
       && (!port || b.port === port) && (!type || b.sizeGroup === type)
-      && (md === null || (daysInState(b, now) ?? -1) >= md) && matchesHealth(b, health, now))
-  }, [boxes, tab, q, port, type, minDays, now, place, health])
+      && (md === null || (daysInState(b, now) ?? -1) >= md) && matchesHealth(b, health, now) && (!lateOnly || !!late?.has(b.containerNo)))
+  }, [boxes, tab, q, port, type, minDays, now, place, health, lateOnly, late])
   // a changed filter starts the list at its first rows; the first run is the page coming back (Back keeps how far it was opened)
   const firstFilter = useRef(true)
-  useEffect(() => { if (firstFilter.current) { firstFilter.current = false; return } setShown(PAGE) }, [tab, q, port, type, minDays, place, health]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (firstFilter.current) { firstFilter.current = false; return } setShown(PAGE) }, [tab, q, port, type, minDays, place, health, lateOnly]) // eslint-disable-line react-hooks/exhaustive-deps
   const oldStatus = useMemo(() => boxes.filter((b) => b.fromOldStatus).length, [boxes])
   const showInList = (ids: string[], label: string) => {
     setPlace({ ids: new Set(ids), label }); setHealth(null); setTab('all'); setQ(''); setPort(''); setType(''); setMinDays('')
@@ -90,6 +111,10 @@ export function FleetPage() {
     setHealth(same ? null : f); setPlace(null); setTab('all'); setQ(''); setPort(''); setType(''); setMinDays('')
     if (!same) requestAnimationFrame(() => document.getElementById('fleet-list')?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
   }
+
+  // opened on a port, a grade, a state or the late ones: start at the list, not at the map
+  const toList = useRef(['port', 'grade', 'late', 'tab'].some((k) => params.has(k)))
+  useEffect(() => { if (!data || !toList.current) return; toList.current = false; requestAnimationFrame(() => document.getElementById('fleet-list')?.scrollIntoView({ block: 'start' })) }, [data])
 
   const total = boxes.length
   const tabs = [{ key: 'all', label: 'All', badge: total }, ...GROUPS.filter((g) => counts.get(g)).map((g) => ({ key: g, label: fleetGroupLabel(g), badge: counts.get(g) })),
@@ -131,6 +156,9 @@ export function FleetPage() {
         </Card>
       )}
       <div id="fleet-list" className="flex scroll-mt-4 flex-wrap items-center gap-2">
+        {lateN > 0 && (
+          <button type="button" aria-pressed={lateOnly} data-testid="fleet-late" onClick={() => setLateOnly((v) => !v)} className={`min-h-8 rounded-chip border px-2.5 py-1 text-fs-caption font-medium ${lateOnly ? 'border-accent bg-accent-tint text-text' : 'border-border bg-surface text-chip-hold-fg'}`}>Past their free days: {lateN}</button>
+        )}
         {health && (
           <span className="inline-flex items-center gap-1 rounded-chip border border-accent bg-accent-tint px-2 py-1 text-fs-caption font-medium text-text">
             {healthFilterLabel(health)} ({rows.length})
@@ -161,7 +189,7 @@ export function FleetPage() {
             {data && rows.length === 0 && <tr><td colSpan={cols} className="px-4 py-6 text-center text-text-muted">{total === 0 ? 'No boxes in the fleet yet.' : 'No boxes match.'}</td></tr>}
             {rows.slice(0, shown).map((b) => {
               const d = daysInState(b, now)
-              const late = (b.fleetStatus === 'empty_out' || b.fleetStatus === 'full_out') && d !== null && b.freeDays > 0 && d > b.freeDays
+              const over = late?.get(b.containerNo) ?? 0
               return (
                 <tr key={b.id} className="border-t border-border hover:bg-surface-head">
                   <td className="px-4 py-2.5"><Link to={`/fleet/${encodeURIComponent(b.containerNo)}`} className="font-medium text-text hover:text-accent">{displayContainerNo(b.containerNo)}</Link></td>
@@ -171,8 +199,8 @@ export function FleetPage() {
                   <td className="px-3 py-2.5"><Chip variant={GROUP_CHIP[b.group]} title={b.fromOldStatus ? 'From the old status typed on the box; no move recorded yet' : undefined}>{b.fleetStatus ? FLEET_STATUS_LABEL[b.fleetStatus] : 'Not known'}</Chip></td>
                   <td className="px-3 py-2.5 text-text-2">{whereOf(b) || '—'}</td>
                   {hasBooking && <td className="px-3 py-2.5 text-text-2">{b.bookingRef ?? ''}</td>}
-                  <td className={`px-3 py-2.5 text-right tabular-nums ${late ? 'font-semibold text-chip-hold-fg' : 'text-text'}`}>{d ?? '—'}</td>
-                  <td className="px-3 py-2.5 text-text-2">{nextStep(b, d)}</td>
+                  <td className={`px-3 py-2.5 text-right tabular-nums ${over > 0 ? 'font-semibold text-chip-hold-fg' : 'text-text'}`}>{d ?? '—'}</td>
+                  <td className="px-3 py-2.5 text-text-2">{nextStep(b, over)}</td>
                 </tr>
               )
             })}

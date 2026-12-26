@@ -1,11 +1,12 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState, type ClipboardEvent } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
+import { isTopDialog, useDialogKeys } from '../ui/useDialogKeys'
 import { supabase } from '../../lib/supabaseClient'
 import { useAccess } from '../../lib/access'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { uploadProblem } from '../../lib/uploadRules'
-import { balanceOf, settledOf, type ReceiptLike } from '../../lib/receipts'
+import { balanceOf, saysCash, settledOf, type ReceiptLike } from '../../lib/receipts'
 import { creditsAgainst } from '../../lib/creditNotes'
 import { money } from '../../lib/invoiceCalc'
 import { fmtDate } from '../../lib/dates'
@@ -20,12 +21,13 @@ import { looksLikePaymentAdvice } from '../../lib/docFiling'
 import { TdsLetterStrip, useTdsLetter } from './TdsLetterStrip'
 import type { ReceiptInvoice } from './ReceiptsDialog'
 import { noTdsRoundOff, roundOffTds } from '../finance/section/bankSeveral'
-import { companyKindOf } from '../../lib/companyKind'
+import { useFeature } from '../../lib/features'
 import { payRpc, stampPaid } from '../../lib/payRpc'
 import { notPaidNow } from '../../lib/doneMotion'
 import { PaidStamp, usePaidStamp } from '../ui/doneMotion'
 import { approvalStates, type ApprovalState } from '../../lib/invoiceApprovalStates'
 import { PayReason } from './PayReason'
+import { HistoryFold } from '../admin/HistoryFold'
 import { ZohoPayButton } from './ZohoPayButton'
 
 const BankMatchPanel = lazy(() => import('../finance/section/BankMatch').then((m) => ({ default: m.BankMatchPanel })))
@@ -110,10 +112,12 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
   const [file, setFile] = useState<File | null>(null)
   const [confirmedBy, setConfirmedBy] = useState<'' | 'hand' | string>('')
   const [lines, setLines] = useState<BankLine[]>([])
-  const rks = useAuthStore((s) => companyKindOf(s.companies.find((c) => c.id === s.activeCompanyId)?.name) === 'rks')
+  const rks = useFeature('payment_checks') // RKS, and Kinetic since SQL 3664: the date check, the round-off and credit notes are the same there
   const [allLines, setAllLines] = useState(false)
   const [lineQ, setLineQ] = useState('')
   const [dupes, setDupes] = useState(0)
+  const cashRule = useFeature('cash_limit')
+  const [cashNo, setCashNo] = useState('') // SQL 3665: why this cash cannot be taken
   const [utrLine, setUtrLine] = useState<UtrLine | null>(null)
   const [appr, setAppr] = useState<ApprovalState | null>(null)
   const [ask, setAsk] = useState<'' | 'anyone' | 'admin'>('') // SQL 3302: the payment was stopped, a reason passes it
@@ -151,9 +155,11 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
     return () => { live = false }
   }, [proof])
 
-  // Escape closes the sidebar
+  // The keyboard goes into the sidebar, stays in it, and goes back to the button that opened it. Escape closes it, unless another window lies on top.
+  const panel = useRef<HTMLElement>(null)
+  useDialogKeys(panel, true, 'window')
   useEffect(() => {
-    const k = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented && !many) onClose() }
+    const k = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented && !many && isTopDialog(panel.current)) { e.preventDefault(); onClose() } }
     document.addEventListener('keydown', k)
     return () => document.removeEventListener('keydown', k)
   }, [onClose, many])
@@ -177,7 +183,7 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
   // 24 Dec (Siddharth): the customer cuts TDS in whole rupees, so the money can be up to a rupee off; that round-off goes into the TDS
   const tdsSave = cash > 0 ? r2(roundOffTds(balance, cash, tdsNow)) : tdsNow
   const roundOff = r2(tdsSave - tdsNow)
-  // F69: up to a rupee short with no TDS is given up as round-off, so the invoice is settled (the database does the same). RKS only
+  // F69: up to a rupee short with no TDS is given up as round-off, so the invoice is settled (the database does the same)
   const given = rks && (inv?.currency ?? 'INR') === 'INR' ? noTdsRoundOff(balance, cash, tdsSave) : 0
   const full = Math.abs(cash + tdsSave + given - balance) < 0.01
   const tooOld = rks && (inv?.doc_kind ?? '') === 'Proforma' && !!inv?.invoice_date && !!on && Date.parse(on) < Date.parse(inv.invoice_date) - 60 * 86_400_000
@@ -213,6 +219,15 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
     const near = hit.filter((l) => l.score >= 45 || Math.abs(l.left - toReceive) <= 1)
     return allLines || lineNeedle ? hit : (near.length ? near : hit).slice(0, 5)
   }, [lines, lineNeedle, allLines, toReceive])
+
+  // cash of Rs 2,00,000 or more is refused: said under the amount before anything is saved. The database counts and refuses by itself.
+  useEffect(() => {
+    if (!cashRule || mode !== 'Cash' || !(cash > 0)) { setCashNo(''); return }
+    let live = true
+    const t = setTimeout(() => { void supabase.rpc('cash_problem', { p_invoice: invoice.id, p_amount: cash, p_on: on || null }).then(({ data, error }) => { if (live) setCashNo(error ? '' : String(data ?? '')) }) }, 300)
+    return () => { live = false; clearTimeout(t) }
+  }, [cashRule, mode, cash, on, invoice.id, rows])
+  const cashWords = cashRule && saysCash(mode, utr) ? 'This says cash. Choose Cash as the mode.' : mode === 'Cash' ? cashNo : ''
 
   // has this UTR already been used? (fine when one transfer paid several invoices)
   useEffect(() => {
@@ -267,6 +282,7 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
   const save = async (reason = '') => {
     setMsg(null); setAsk('')
     if (!hasUtr) { setMsg({ ok: false, text: mode === 'Cash' ? 'Enter the cash receipt no.' : 'Enter the UTR / reference no.' }); return }
+    if (cashWords) { setMsg({ ok: false, text: cashWords }); return }
     if (!file && !fromBank) { setMsg({ ok: false, text: 'Attach the payment advice (paste a screenshot with Ctrl+V or pick a file), or pick the bank line it came in on.' }); return }
     if (file) { const p = uploadProblem(file); if (p) { setMsg({ ok: false, text: p }); return } }
     if (!confirmed) { setMsg({ ok: false, text: 'Confirm the payment came in: pick the matching bank line or tick it by hand.' }); return }
@@ -336,7 +352,7 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
   return createPortal(
     <div className="fixed inset-0 z-50" data-testid="rks-paid-sidebar">
       <div className="absolute inset-0" onClick={onClose} />
-      <aside className="absolute right-0 top-0 flex h-full w-full flex-col border-l border-line bg-surface shadow-none md:w-[min(900px,62vw)]" onPaste={onPaste}>
+      <aside ref={panel} role="dialog" aria-modal="true" aria-label={`Paid: ${invoice.ref}`} tabIndex={-1} style={{ outline: 'none' }} className="absolute right-0 top-0 flex h-full w-full flex-col border-l border-line bg-surface shadow-none md:w-[min(900px,62vw)]" onPaste={onPaste}>
         <header className="flex items-start justify-between border-b border-line px-6 py-5 md:px-10 md:py-6">
           <div className="min-w-0">
             <h3 className="text-lg font-semibold text-heading">Paid: {invoice.ref}</h3>
@@ -428,7 +444,7 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
                   <div>
                     {step(how === 'without' ? 3 : 2, hasAdvice && hasUtr, 'Payment advice and UTR')}
                     <div className="grid grid-cols-2 gap-x-4 gap-y-3">
-                      <Field label={`Amount received (${cur})`} required><TextInput type="number" min="0" step="any" value={amount} onChange={(e) => { setAmount(e.target.value); setAmountTouched(true) }} /></Field>
+                      <Field label={`Amount received (${cur})`} required><TextInput type="number" min="0" step="any" value={amount} onChange={(e) => { setAmount(e.target.value); setAmountTouched(true) }} aria-invalid={!!cashWords || undefined} aria-describedby={cashWords ? 'paid-cash-no' : undefined} />{cashWords && <span id="paid-cash-no" role="alert" className="mt-1 block text-[12px] text-accent-coral" data-testid="paid-cash-no">{cashWords}</span>}</Field>
                       <Field label="Date received" required><TextInput type="date" max={todayIst()} value={on} onChange={(e) => setOn(e.target.value)} />{tooOld && <span className="mt-1 block text-[11px] text-amber-800 dark:text-amber-200" data-testid="paid-too-old">More than 60 days before this proforma ({fmtDate(inv.invoice_date)}). Check the date.</span>}</Field>
                       <Field label="Mode" required><Select value={mode} onChange={(e) => setMode(e.target.value)}>{MODES.map((m) => <option key={m}>{m}</option>)}</Select></Field>
                       <Field label={mode === 'Cash' ? 'Cash receipt no.' : 'UTR / reference no.'} required>
@@ -439,7 +455,7 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
                       </Field>
                     </div>
                     <div className="mt-3 rounded-btn border border-dashed border-line p-4 text-[13px]">
-                      <input type="file" accept=".pdf,.jpg,.jpeg,.png" onChange={(e) => setFile(e.target.files?.[0] ?? null)} className="block w-full text-xs" data-testid="paid-advice" />
+                      <input type="file" aria-label="Payment advice" accept=".pdf,.jpg,.jpeg,.png" onChange={(e) => setFile(e.target.files?.[0] ?? null)} className="block w-full text-xs" data-testid="paid-advice" />
                       <span className="mt-1 block text-muted">{file ? <span className="text-primary">Payment advice attached: {file.name}</span>
                         : fromBank ? <span className="text-primary">Not needed: the payment is matched to the bank line below. You can still attach it.</span>
                         : 'Payment advice: pick a file, or paste a screenshot with Ctrl+V. Not needed if you pick the bank line below.'}</span>
@@ -494,10 +510,11 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
                       <div className="mt-1 flex items-center justify-between gap-2 text-muted">
                         <span>{r.proof_path ? <button className="text-link hover:underline" onClick={() => void openFile(r.proof_path as string)}>Payment advice</button> : 'No payment advice'}{r.created_by_name ? ` · ${r.created_by_name}` : ''}{Number(r.round_off) > 0 ? ` · Round-off ${money(Number(r.round_off))}` : ''}{r.check_reason && <span className="block">Reason: {r.check_reason}</span>}</span>
                         {r.voided_at ? <span className="no-underline">Voided: {r.void_reason}</span> : isAdmin && (voiding === r.id ? (
-                          <span className="flex items-center gap-1"><TextInput value={why} onChange={(e) => setWhy(e.target.value)} placeholder="Reason" /><Button size="sm" onClick={() => void voidIt(r.id)}>Void</Button></span>
+                          <span className="flex items-center gap-1"><TextInput aria-label="Reason for voiding" value={why} onChange={(e) => setWhy(e.target.value)} placeholder="Reason" /><Button size="sm" onClick={() => void voidIt(r.id)}>Void</Button></span>
                         ) : <button className="text-link hover:underline" onClick={() => { setVoiding(r.id); setWhy('') }}>Void</button>)}
                       </div>
                       {!r.voided_at && <ZohoPayButton invoiceId={invoice.id} receiptId={r.id} isAdmin={isAdmin} />}
+                      <HistoryFold table="invoice_receipts" recordId={r.id} className="mt-1 no-underline" />
                     </div>
                   ))}
                 </div>
@@ -510,7 +527,7 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
                 {check?.override ? (
                   <p className="mt-1">Allowed by {check.override.by ?? 'Admin'} on {fmtDate(check.override.at)}: {check.override.reason}. <button className="text-link hover:underline" onClick={() => void allow(false)}>Take back</button></p>
                 ) : allowing ? (
-                  <div className="mt-2 flex items-center gap-2"><TextInput value={allowWhy} onChange={(e) => setAllowWhy(e.target.value)} placeholder="Reason" maxLength={200} /><Button size="sm" onClick={() => void allow(true)}>Allow</Button></div>
+                  <div className="mt-2 flex items-center gap-2"><TextInput aria-label="Reason for allowing it" value={allowWhy} onChange={(e) => setAllowWhy(e.target.value)} placeholder="Reason" maxLength={200} /><Button size="sm" onClick={() => void allow(true)}>Allow</Button></div>
                 ) : (
                   <p className="mt-1 text-muted">It will still show on the No payment list. <button className="text-link hover:underline" onClick={() => setAllowing(true)}>Make Tax Invoice anyway</button></p>
                 )}

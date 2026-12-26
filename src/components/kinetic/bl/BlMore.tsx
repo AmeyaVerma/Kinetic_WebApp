@@ -14,6 +14,9 @@ import { BlContainerSplit } from '../../booking/BlContainerSplit'
 import { BlAmendments } from '../../booking/BlAmendments'
 import { setSurrenderStep } from '../../../pages/kinetic/klRelease'
 import type { BlVersion, KlBlRow } from './useKlBl'
+import { openInTab } from '../../../lib/openFile'
+import { signedBl } from './blSignature'
+import type { OurSignature } from './OurSignature'
 import { BlPop } from './parts'
 
 const SigningPanel = lazy(() => import('../../booking/SigningPanel').then((m) => ({ default: m.SigningPanel })))
@@ -21,14 +24,20 @@ type What = 'master' | 'split' | 'history' | 'amend' | 'sign'
 const NAME: Record<string, string> = { consignor: 'Shipper', consignee: 'Consignee', notifyAddress: 'Notify party', vesselVoyage: 'Vessel and voyage', portOfLoading: 'Port of loading', portOfDischarge: 'Port of discharge', portOfReceipt: 'Port of receipt', finalPort: 'Final port of delivery', preCarriage: 'Pre-carriage', transhipment: 'Transhipment', deliveryAgent: 'Delivery agent', shippedOnBoard: 'Shipped on board', description: 'Description of goods', boxes: 'Containers', grossWeight: 'Gross weight', netWeight: 'Net weight', measurement: 'Measurement' }
 
 /** Everything about a BL that is not needed every time. */
-export function BlMore({ booking, row, all, snapshot, versions, admin, canWrite, blocked, podIsOurs, onChanged, onReissue, onAddMaster, onBoxes }: {
+export function BlMore({ booking, row, all, snapshot, versions, admin, canWrite, blocked, podIsOurs, onChanged, onReissue, onAddMaster, onBoxes, ours }: {
   booking: Booking; row: KlBlRow; all: KlBlRow[]; snapshot: BlSnapshot | null; versions: BlVersion[]; admin: boolean; canWrite: boolean; blocked: boolean; /** we are the agent at the port of discharge ourselves */ podIsOurs: boolean
-  onChanged: () => Promise<void>; onReissue: (id: string) => Promise<void>; onAddMaster: () => void; /** print only these containers on this BL */ onBoxes: (nos: string[]) => void
+  onChanged: () => Promise<void>; onReissue: (id: string) => Promise<void>; onAddMaster: () => void; /** print only these containers on this BL */ onBoxes: (nos: string[]) => void; /** our signature goes on with the approval; null: with the PIN, as before */ ours: OurSignature | null
 }) {
   const [what, setWhat] = useState<What | null>(null), [err, setErr] = useState(''), [say, setSay] = useState(''), [scan, setScan] = useState(false)
   const issued = row.status === 'Issued' || row.status === 'Released', master = all.find((b) => b.role === 'Master' && b.status !== 'Cancelled')
   const give = async (make: () => Promise<Blob>, name: string) => { setErr(''); try { downloadPdf(await make(), name) } catch { setErr('The file could not be made just now. Try again.') } }
   const openFile = async (v: BlVersion) => {
+    if (ours?.state === 'on' && v.id === versions[0]?.id) { // the copy it was issued as: with our signature
+      let why = ''
+      const ok = await openInTab(async () => { const r = await signedBl(row.id); if ('blob' in r) return URL.createObjectURL(r.blob); why = r.why; return null })
+      if (ok) return
+      setErr(`This copy has no signature on it: ${why}`)
+    }
     const { data, error } = v.storage_path ? await supabase.storage.from('generated-documents').createSignedUrl(v.storage_path, 300) : { data: null, error: true }
     if (error || !data) setErr('That copy could not be opened just now.'); else window.open(data.signedUrl, '_blank', 'noopener')
   }
@@ -50,7 +59,7 @@ export function BlMore({ booking, row, all, snapshot, versions, admin, canWrite,
         {b('Attach sheet', () => void give(() => pdf(<ContainerAttachSheet snapshot={snapshot!} />).toBlob(), `${row.bl_number}_CONTAINER_SHEET.pdf`), !snapshot?.containers.length, 'No containers on this BL yet')}
         {b('Backside', () => void give(() => klBacksideBlob(snapshot?.backside), `${row.bl_number}_BACKSIDE.pdf`))}
         {issued && b('Amendments', () => setWhat('amend'))}
-        {admin && row.bl_type !== 'Draft' && b('Signing', () => setWhat('sign'), !issued, 'The BL is signed once it is issued')}
+        {admin && row.bl_type !== 'Draft' && b('Signing', () => setWhat('sign'), !issued, ours ? 'Opens once the BL is issued' : 'The BL is signed once it is issued')}
         {b(`History (${versions.length})`, () => setWhat('history'))}
       </div>
       {issued && row.role === 'House' && <AfterIssue row={row} canWrite={canWrite} onChanged={onChanged} />}
@@ -82,6 +91,7 @@ export function BlMore({ booking, row, all, snapshot, versions, admin, canWrite,
         <BlAmendments key={row.id} blId={row.id} currentAgentId={booking.podAgentId} currentFreightTerms={booking.freightTerms} podIsOurs={podIsOurs} disabled={!canWrite || blocked} onReissue={onReissue} />
       </BlPop>
       <BlPop open={what === 'sign'} onClose={() => setWhat(null)} wide title="Signing">
+        {ours?.state === 'on' && <p className="mb-3 text-[13.5px] text-text-2">Our signature is already on this BL. Print BL gives the signed copy.{row.bl_type === 'Surrender' ? ' The surrender stamp is put on here, with your PIN; that copy carries both.' : ''}</p>}
         {row.bl_type === 'Original' && <label className="mb-3 flex min-h-[24px] items-center gap-2 text-[13.5px]"><input type="checkbox" checked={scan} onChange={(e) => setScan(e.target.checked)} />Scan copy, black and white</label>}
         {snapshot && row.bl_number && <Suspense fallback={<p className="text-[13.5px] text-text-muted">Loading…</p>}><SigningPanel snapshot={{ ...snapshot, printMode: scan ? 'Scan' : 'Original' }} blNumber={row.bl_number} blType={row.bl_type} bookingId={booking.dbId!} isAdmin={admin} /></Suspense>}
       </BlPop>

@@ -40,7 +40,7 @@ interface InvoiceLine {
  * deliberately left out: the page header already carries them, above the
  * tabs, on every tab.
  */
-export function BookingOverviewTab({ booking }: { booking: Booking }) {
+export function BookingOverviewTab({ booking, noMilestone = false }: { booking: Booking; /** the page says what is next at its top (Kinetic NVOCC): the older milestone list is not asked */ noMilestone?: boolean }) {
   const { blStates, charges, milestones } = useDataStore()
   // sweep 26: the cost (buy) side is Admin only, for every company; on Kinetic the Money block needs the invoices tick too
   const user = useCurrentUser()
@@ -141,7 +141,7 @@ export function BookingOverviewTab({ booking }: { booking: Booking }) {
           </div>
         </div>
         <FieldPill label="MBL number" value={booking.mblNo ?? ''} />
-        <FieldPill label="Next milestone" value={nextStep ? nextStep.label : 'All marked'} />
+        {!noMilestone && <FieldPill label="Next milestone" value={nextStep ? nextStep.label : 'All marked'} />}
       </Section>
 
       {showMoney && <Section icon={<Receipt size={15} />} title="Money">

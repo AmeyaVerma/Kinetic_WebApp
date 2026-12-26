@@ -12,13 +12,14 @@ import { ProfilePage } from '../../../components/portalShell/PortalProfile'
 import { loadPortalRole, loadPortalTenant } from '../../../components/portalShell/portalApi'
 import { applyPortalTab } from '../../../lib/portalHost'
 import { roleCan, type PortalArea } from '../../../lib/portalRoles'
+import { useFeature } from '../../../lib/features'
 
 /**
  * Portal phase 7: a Kinetic agent gets the portal frame in Kinetic colours. Each menu item is an address, so the back
  * button and a shared link work. Agents live under /agent (pack KA01 to KA12). A page shows only when the login's role can use it (pack section 4, SQL 1204);
  * the database checks the role again on every write.
  */
-interface KlPage { tab: string; path: string; label: string; page: string; icon: PortalMenuItem['icon']; place?: PortalMenuItem['place']; needs?: PortalArea }
+interface KlPage { tab: string; path: string; label: string; page: string; icon: PortalMenuItem['icon']; place?: PortalMenuItem['place']; needs?: PortalArea; /** Shows invoices, statements or amounts. */ money?: boolean }
 
 /** Statements wait on open decision Q2; the page is kept as built. */
 const AGENT_PAGES: KlPage[] = [
@@ -28,16 +29,15 @@ const AGENT_PAGES: KlPage[] = [
   { tab: 'booking', path: '/agent/bookings/new', label: 'Booking requests', page: 'Booking requests', icon: ClipboardList, needs: 'operations' },
   { tab: 'hbl', path: '/agent/bl-requests', label: 'BL requests', page: 'BL requests', icon: FilePen, needs: 'operations' },
   { tab: 'documents', path: '/agent/documents', label: 'Documents', page: 'Documents', icon: FileText },
-  { tab: 'statements', path: '/agent/statements', label: 'Statements', page: 'Statements', icon: Landmark, needs: 'accounts' },
+  { tab: 'statements', path: '/agent/statements', label: 'Statements', page: 'Statements', icon: Landmark, needs: 'accounts', money: true },
   { tab: 'messages', path: '/agent/messages', label: 'Messages', page: 'Messages', icon: MessageSquare },
   { tab: 'notifications', path: '/agent/notifications', label: 'Notifications', page: 'Notifications', icon: Bell, place: 'bell' },
   { tab: 'profile', path: '/agent/profile', label: 'Profile and users', page: 'Profile and users', icon: UserCog, place: 'profile' },
 ]
 
-/** Pages the role may open. Viewer sees every page but cannot send. */
-function pagesFor(list: KlPage[], role: string): KlPage[] {
-  if (role === 'Viewer') return list
-  return list.filter((p) => !p.needs || roleCan(role, p.needs))
+/** Pages the role may open. Viewer sees every page without money but cannot send. Money pages are for Admin and Accounts (switch portal_money_roles, SQL 3624). */
+function pagesFor(list: KlPage[], role: string, moneyRoles: boolean): KlPage[] {
+  return list.filter((p) => (moneyRoles && p.money ? roleCan(role, 'accounts') : role === 'Viewer' || !p.needs || roleCan(role, p.needs)))
 }
 
 function usePortalBasics() {
@@ -65,7 +65,8 @@ export function KlPortal({ user, me }: { user: AppUser; me: PortalMe }) {
   const { pathname } = useLocation()
   const navigate = useNavigate()
   const { role, tenantId } = usePortalBasics()
-  const pages = useMemo(() => pagesFor(AGENT_PAGES, role ?? 'Admin'), [role])
+  const moneyRoles = useFeature('portal_money_roles')
+  const pages = useMemo(() => pagesFor(AGENT_PAGES, role ?? 'Admin', moneyRoles), [role, moneyRoles])
   const current = pages.find((p) => p.path === pathname) ?? pages[0]
   const refs = useRefs()
   useEffect(() => { applyPortalTab('kinetic', 'agent', current.page) }, [current.page])

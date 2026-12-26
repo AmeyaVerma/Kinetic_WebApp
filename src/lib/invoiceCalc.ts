@@ -235,3 +235,7 @@ function amountInWordsRaw(amount: number, cur = 'INR'): string {
   if (frac > 0) s += ` and ${below1000(frac)} ${minor}`
   return `${s} Only`
 }
+
+/** A credit or debit note carries a reason (and is worth nothing without one) on every booking whose notes go by the RKS rule: RKS, and Kinetic's freight and NVOCC with the switch notes_like_rks. */
+export const noteNeedsReason = (docType: string, o: { rksRules: boolean; klNvocc: boolean; notesFree: boolean }): boolean =>
+  (docType === 'credit_note' || docType === 'debit_note') && (o.rksRules || (o.klNvocc && o.notesFree))

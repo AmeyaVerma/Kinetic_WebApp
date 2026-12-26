@@ -5,6 +5,7 @@ import {
   boxesOutTooLongDays, nvoccWarnItems, nvoccMyDay, NV_WARN_TITLE,
 } from '../../src/pages/kinetic/klHome.ts';
 import { lastMoveGroup, lastMoveState } from '../../src/pages/kinetic/klFleet.ts';
+import { blStage } from '../../src/pages/kinetic/klRelease.ts';
 
 const assert = {
   equal(a, b) { if (a !== b) throw new Error(`expected ${JSON.stringify(b)}, got ${JSON.stringify(a)}`); },
@@ -12,6 +13,11 @@ const assert = {
   deepEqual(a, b) { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`expected ${JSON.stringify(b)}, got ${JSON.stringify(a)}`); },
 };
 let n = 0; const ok = (label) => { n++; console.log('ok ', label); };
+
+// BL and manifest: a Surrender, Seaway or Express BL is out once issued, an Original waits to be handed over
+{ const at = (blType, status, x = {}, ask = false) => blStage({ status, blType, lifecycle: 'Approved', ...x }, ask);
+  assert.deepEqual(['Surrender', 'Seaway', 'Express', 'Original'].map((t) => at(t, 'Issued')), ['released', 'released', 'released', 'approved']);
+  assert.deepEqual([at('Surrender', 'Draft'), at('Surrender', 'Issued', {}, true), at('Original', 'Released'), at('Original', 'Draft', { lifecycle: 'Awaiting approval' })], ['approved', 'change', 'released', 'customer']); ok('an issued Surrender BL is not "Ready to release"'); }
 
 // 006b approvals
 assert.equal(HOME_APPROVAL_KEEP.filter((k) => HOME_APPROVAL_OFF.includes(k)).length, 0); ok('no kind is on both lists');

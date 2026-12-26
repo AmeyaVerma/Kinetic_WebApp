@@ -137,9 +137,13 @@ select pg_temp.ok(public.kl_mto_remind() = 1, '30 days before');
 select pg_temp.ok(not exists (select 1 from public.notifications n where n.type = 'mto_validity' and not exists (select 1 from public.memberships m where m.user_id = n.user_id and m.tenant_id = n.tenant_id and m.role = 'admin')), 'only Admins are told');
 select pg_temp.ok(not exists (select 1 from public.notifications n where n.type = 'mto_validity' and not public.kl_tenant(n.tenant_id)), 'and only for Kinetic');
 
--- the backside
+-- the backside: one page only (3636). Nobody puts another file in its place, not an Admin and not a table owner; a new BL cannot name one either
 select set_config('role', 'postgres', true);
-do $$ begin update public.company_settings set kl_bl_backside_path = 'x', kl_bl_backside_sha256 = null where public.kl_tenant(tenant_id); insert into t_res (ok, what) values (false, 'a backside without its fingerprint [it was allowed]'); exception when check_violation then insert into t_res (ok, what) values (true, 'a backside without its fingerprint is refused'); end $$;
+do $$ begin update public.company_settings set kl_bl_backside_path = 'x', kl_bl_backside_sha256 = null where public.kl_tenant(tenant_id); insert into t_res (ok, what) values (false, 'a backside without its fingerprint [it was allowed]'); exception when check_violation or restrict_violation then insert into t_res (ok, what) values (true, 'a backside without its fingerprint is refused'); end $$;
+do $$ begin update public.company_settings set kl_bl_backside_path = 'x', kl_bl_backside_sha256 = repeat('a', 64) where public.kl_tenant(tenant_id); insert into t_res (ok, what) values (false, 'another backside [it was allowed]'); exception when restrict_violation then insert into t_res (ok, what) values (true, 'another backside is refused in the database itself'); end $$;
+do $$ begin insert into public.document_versions (tenant_id, booking_id, doc_type, version, snapshot) select tenant_id, id, 'BL', 999, '{"backside": {"path": "x", "sha256": "y"}}' from public.bookings where public.kl_tenant(tenant_id) limit 1; insert into t_res (ok, what) values (false, 'a BL with another backside [it was allowed]'); exception when restrict_violation then insert into t_res (ok, what) values (true, 'a BL that names another backside is refused'); end $$;
+select pg_temp.act(:sid);
+do $$ begin update public.company_settings set kl_bl_backside_path = 'x', kl_bl_backside_sha256 = repeat('a', 64) where public.kl_tenant(tenant_id); insert into t_res (ok, what) values (false, 'an Admin replaced the backside [it was allowed]'); exception when restrict_violation then insert into t_res (ok, what) values (true, 'an Admin cannot replace the backside'); end $$;
 select pg_temp.act(:chi);
 update public.company_settings set kl_bl_backside_path = 'x', kl_bl_backside_sha256 = repeat('a', 64) where public.kl_tenant(tenant_id);
 select pg_temp.ok((select kl_bl_backside_path is null from public.company_settings where public.kl_tenant(tenant_id)), 'staff cannot replace the backside');

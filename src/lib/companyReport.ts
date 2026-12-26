@@ -14,7 +14,7 @@ import { portShown } from './portDisplay'
 type D = string | null
 export interface CrBox { /** Kinetic: the box is back though no return date was entered (bookings brought over from the old ERP) */ back?: boolean; s: D; dis: D; out: D; cin: D; fin: D; fout: D; drop: D; sail: D }
 export interface CrBooking {
-  /** a Kinetic NVOCC booking (SQL 3581) */ nv?: boolean
+  /** a Kinetic NVOCC booking (SQL 3581) */ nv?: boolean; /** its stage by the one stage rule (_kl_stages, 0 Booked to 7 Empty back; SQL 3739). Not sent for freight */ st?: number | null
   id: string; ref: string; type: 'Import' | 'Export'; customer: D; shipper: D; consignee: D; line: D; line_no: D; pol: D; pod: D; fpod: D; inland: boolean; cfs: D; cha: D; vessel: D; hbl: D; mbl: D
   etd: D; eta: D; fpod_eta: D; n: number; size: D; hold: boolean; closed: boolean; closed_on: D; created: string; do_valid: D; actual: D; t: Record<string, string>; boxes: CrBox[]
   /** freight terms on the MBL and HBL, and the rates per container type (ocean freight only; buy, rebate and payable to line serve the agent's SOA) */
@@ -32,8 +32,10 @@ export interface CrBill { id: string; ff?: D; no: string; status: string; inr: n
 /** 3360: what customers owe (_rks_owed) and the profit per booking (_rks_profit), worked out in the database for every screen. */
 export type OwedPart = 'tax' | 'proforma' | 'zoho' | 'group'
 export interface CrOwed { id: string; where: 'erp' | 'zoho'; part: OwedPart; no: string; kind: string; party: D; date: D; due: D; inr: number; ff: D }
-export interface CrProfit { ff: string; terms: 'Collect' | 'Prepaid' | null; sales: number; cost: number; margin: number | null; profit: number; missing: string[]; line_fr: number; should: number | null }
-export interface CrData { owed?: CrOwed[] | null; profit?: CrProfit[] | null; bookings: CrBooking[]; invoices: CrInvoice[]; zinv: CrZoho[]; zbills: CrZoho[]; buys: CrBuy[]; /** Zoho bills already on a booking */ bkbills?: CrBill[]; /** INR per USD, latest */ fx?: number | null }
+export interface CrProfit { /** NVOCC (SQL 3641) */ nv?: boolean; ff: string; terms: 'Collect' | 'Prepaid' | null; sales: number; cost: number; margin: number | null; profit: number; missing: string[]; line_fr: number; should: number | null }
+/** What an open NVOCC booking still needs and still brings, as typed and without GST (SQL 3646). slot is null when it is not entered. */
+export interface CrNvFunds { ff: string; day: D; terms: 'Collect' | 'Prepaid' | null; slot: number | null; other: number; coming: number; missing: string[] }
+export interface CrData { /** which bookings `profit` covers, when not all of them; and the month's costs that belong to no booking (empty moves) */ profit_kinds?: ('ff' | 'nv')[]; profit_month?: { what: string; month: string; inr: number; open: boolean }[]; nv_funds?: CrNvFunds[] | null; owed?: CrOwed[] | null; profit?: CrProfit[] | null; bookings: CrBooking[]; invoices: CrInvoice[]; zinv: CrZoho[]; zbills: CrZoho[]; buys: CrBuy[]; /** Zoho bills already on a booking */ bkbills?: CrBill[]; /** INR per USD, latest */ fx?: number | null }
 
 export type Stage = 'pipeline' | 'ongoing' | 'arrived' | 'closed'
 export const STAGE_WORD: Record<Stage, string> = { pipeline: 'Pipeline', ongoing: 'Ongoing', arrived: 'Arrived', closed: 'Closed' }
@@ -41,10 +43,13 @@ export type BoxState = 'planned' | 'sea' | 'pod' | 'enroute' | 'fpod' | 'out' | 
 
 export interface Ship extends CrBooking {
   stage: Stage; /** sailed or arrived by its date only: nothing entered yet */ byDate: boolean
+  /** NVOCC: the planned day has passed and the real one is not entered, so the stage has not moved */ ask: 'sail' | 'arrive' | null
   arrivedOn: D; teu: number; pod_name: string; dest: string; destKind: 'icd' | 'mswc' | 'cfs' | 'port' | 'none' | 'pod'
   firm: boolean; bl: D; blOk: boolean; doIn: D; doOut: D; agentHold: boolean; states: BoxState[]
   invoices: Receivable[]; owed: number; invoiced: boolean; /** Kinetic NVOCC: every empty is back, only closing is left */ toClose: boolean
 }
+/** Every container is back at the depot: no BL and no DO holds anything up on this booking any more, whatever was not marked. */
+export const emptiesBack = (s: Pick<Ship, 'toClose' | 'states'>): boolean => s.toClose || (s.states.length > 0 && s.states.every((x) => x === 'back'))
 export interface Receivable { id: string; no: string; kind: string; party: string; date: D; due: D; inr: number; ff: D; ref: string; days: number; where: 'erp' | 'zoho'; part: OwedPart }
 export interface Payable { id: string; no: string; party: string; date: D; due: D; inr: number | null; days: number; ff: D; ref: string; /** the booking is read from the bill number in an uploaded line invoice */ guess: boolean }
 
@@ -94,12 +99,14 @@ export function buildReport(d: CrData, today: string) {
     const own = d.invoices.filter((i) => i.ff === b.id), mine = erpOpen.filter((r) => r.ff === b.id)
     const seen = imp ? t('imp_discharged') ?? (past(b.actual) ? b.actual : null) ?? any('dis') ?? any('out') ?? t('imp_port_out') ?? t('imp_fpod_arrived') ?? any('fin') ?? any('cin') ?? any('drop') ?? t('imp_empty_drop') : t('exp_arrived_fpod')
     const went = t('imp_on_board') ?? t('exp_sailed') ?? any('sail')
+    // an NVOCC booking stands where Home, its list and Everything have it: by what is entered, never by a planned date alone
+    const st = b.nv && b.st != null ? b.st : null
     const allBackNv = !!b.nv && b.boxes.length > 0 && b.boxes.length >= b.n && b.boxes.every((x) => past(x.drop) || x.back)
-    const arrived = !!seen || past(b.eta) || allBackNv, sailed = arrived || !!went || past(b.etd)
+    const arrived = st !== null ? st >= 5 : !!seen || past(b.eta) || allBackNv, sailed = st !== null ? st >= 3 : arrived || !!went || past(b.etd)
     const doOut = t('imp_do_release_cha')
     const allBack = b.boxes.length ? b.boxes.every((x) => past(x.drop) || x.back) && b.boxes.length >= b.n : !!t('imp_empty_drop')
     const paidAll = own.length > 0 && mine.length === 0
-    const closed = b.closed || (arrived && paidAll && (imp ? !!doOut && allBack : !!(t('exp_cust_bl_released') ?? t('exp_bl_released'))))
+    const closed = b.closed || (st === null && arrived && paidAll && (imp ? !!doOut && allBack : !!(t('exp_cust_bl_released') ?? t('exp_bl_released'))))
     const stage: Stage = closed ? 'closed' : arrived ? 'arrived' : sailed ? 'ongoing' : 'pipeline'
     const junk = /other than/i.test(b.fpod ?? '')
     const pod = (b.nv && !isNS(b.pod) ? portShown(b.pod) : tidy(b.pod)) || 'POD not set', inland = b.inland && !junk && tidy(b.fpod) !== pod
@@ -116,24 +123,29 @@ export function buildReport(d: CrData, today: string) {
     })
     const bl = t(imp ? 'imp_obl_received' : 'exp_cust_bl_released') ?? (imp ? null : t('exp_bl_released')), doIn = t('imp_do_received')
     return {
-      ...b, stage, byDate: !b.closed && (stage === 'arrived' ? !seen : stage === 'ongoing' ? !went : false), arrivedOn: seen ?? (arrived ? b.eta : null), teu: boxes.reduce((n, x) => n + (teuOf(x.s) || teuOf(b.size)), 0),
+      ...b, stage, ask: st === null || closed ? null : !sailed && past(b.etd) ? 'sail' : sailed && !arrived && past(b.eta) ? 'arrive' : null,
+      byDate: st === null && !b.closed && (stage === 'arrived' ? !seen : stage === 'ongoing' ? !went : false), arrivedOn: seen ?? (arrived ? b.eta : null), teu: boxes.reduce((n, x) => n + (teuOf(x.s) || teuOf(b.size)), 0),
       pod_name: pod, dest, destKind, firm: b.nv ? !!b.vessel : !!b.line_no, bl, blOk: !!bl || !!doIn || !!doOut, doIn, doOut, agentHold: !!t('imp_agent_hold'), states,
-      invoices: mine, owed: mine.reduce((n, r) => n + r.inr, 0), invoiced: own.length > 0, toClose: allBackNv && !closed,
+      invoices: mine, owed: mine.reduce((n, r) => n + r.inr, 0), invoiced: own.length > 0, toClose: (st !== null ? st >= 7 : allBackNv) && !closed,
     }
   })
   const open = ships.filter((s) => s.stage !== 'closed')
+  // Y19: a place like Hazira is a port, so the word ICD stands only while a booking really goes to one
+  const destWord = open.some((s) => s.destKind === 'icd') ? 'CFS or ICD not entered' : 'CFS or onward place not entered'
+  for (const s of ships) if (s.destKind === 'none') s.dest = destWord
+  const kl = d.bookings.some((b) => b.nv)
 
   /* papers and links that are missing */
   const gaps = {
     // F169: judged by booking. A booking's freight, local and storage invoices are linked to different sales invoices, so one invoice alone says nothing
     buyNoSale: d.bookings.filter((b) => !live.some((i) => i.ff === b.id)).flatMap((b): Gap[] => {
       const l = d.buys.filter((x) => x.ff === b.id && !x.sales)
-      return l.length ? [{ id: b.id, no: count(l.length, 'line invoice'), party: b.customer ?? '', ff: b.id, ref: b.ref, inr: l.every((x) => x.zb ?? x.rd) ? l.reduce((a, x) => a + (x.zb ?? x.rd)!.inr, 0) : null, note: 'Nothing billed to the customer' }] : []
+      return l.length ? [{ id: b.id, no: count(l.length, b.nv ? 'vendor invoice' : 'line invoice'), party: b.customer ?? '', ff: b.id, ref: b.ref, inr: l.every((x) => x.zb ?? x.rd) ? l.reduce((a, x) => a + (x.zb ?? x.rd)!.inr, 0) : null, note: 'Nothing billed to the customer' }] : []
     }).concat(d.buys.filter((b) => !b.ff && !b.sales).map((b) => ({ id: b.id, no: b.no || b.file || '', party: b.vendor ?? '', ff: null, ref: '', inr: (b.zb ?? b.rd)?.inr ?? null, note: 'No booking and no sales invoice' }))),
     // a proforma is not counted here: the line's invoice may still be on its way while the customer has not paid
     saleNoBuy: d.bookings.flatMap((b): Gap[] => {
       const l = live.filter((i) => i.ff === b.id && i.kind === 'Tax Invoice')
-      return l.length && !d.buys.some((x) => x.ff === b.id) && !(d.bkbills ?? []).some((x) => x.ff === b.id) ? [{ id: b.id, no: count(l.length, 'tax invoice'), party: b.customer ?? '', ff: b.id, ref: b.ref, inr: l.reduce((a, i) => a + Number(i.inr ?? i.total), 0), note: 'No line invoice uploaded' }] : []
+      return l.length && !d.buys.some((x) => x.ff === b.id) && !(d.bkbills ?? []).some((x) => x.ff === b.id) ? [{ id: b.id, no: count(l.length, 'tax invoice'), party: b.customer ?? '', ff: b.id, ref: b.ref, inr: l.reduce((a, i) => a + Number(i.inr ?? i.total), 0), note: b.nv ? 'No slot, terminal, port or haulage invoice uploaded' : 'No line invoice uploaded' }] : []
     }),
     noZoho: [
       ...live.filter((i) => i.kind !== 'Proforma' && !i.zoho && !d.zinv.some((z) => key(z.no) === key(i.no))).map((i) => ({ id: i.id, no: i.no, party: i.party ?? '', ff: i.ff, ref: refOf.get(i.ff ?? '') ?? '', inr: Number(i.inr ?? i.total), note: 'Sales: not in Zoho' })),
@@ -151,8 +163,8 @@ export function buildReport(d: CrData, today: string) {
     { key: 'bl', title: 'Release BL not received', tab: 'bldo' as const, rows: work.filter((s) => s.type === 'Import' && !s.blOk && near(s.eta)).map((s) => item(s, s.eta, s.agentHold ? 'On hold by agent' : 'Release BL to come')) },
     { key: 'dov', title: 'DO validity ending', tab: 'bldo' as const, rows: work.filter((s) => s.do_valid && near(s.do_valid) && s.states.some((x) => x === 'pod' || x === 'noentry')).map((s) => item(s, s.do_valid, 'Containers still at port')) },
     { key: 'line', title: "Sailing without the line's booking no.", tab: 'ships' as const, rows: work.filter((s) => !s.firm && !s.nv && s.stage === 'pipeline' && near(s.etd)).map((s) => item(s, s.etd, s.line ?? 'Line not set')) },
-    { key: 'dest', title: 'CFS or ICD not entered', tab: 'ships' as const, rows: work.filter((s) => s.destKind === 'none' && near(s.eta) && !s.doOut).map((s) => item(s, s.eta, 'Nhava Sheva')) },
-    { key: 'bills', title: 'Line and vendor bills to pay', tab: 'money' as const, rows: payable.filter((p) => near(p.due)).map((p) => ({ id: p.id, ref: p.no, party: p.party, days: -p.days, note: inrShort(p.inr ?? 0) })) },
+    { key: 'dest', title: destWord, tab: 'ships' as const, rows: work.filter((s) => s.destKind === 'none' && near(s.eta) && !s.doOut).map((s) => item(s, s.eta, 'Nhava Sheva')) },
+    { key: 'bills', title: kl ? 'Line, slot and vendor bills to pay' : 'Line and vendor bills to pay', tab: 'money' as const, rows: payable.filter((p) => near(p.due)).map((p) => ({ id: p.id, ref: p.no, party: p.party, days: -p.days, note: inrShort(p.inr ?? 0) })) },
   ].filter((u) => u.rows.length).map((u) => {
     const rows = u.rows.sort((a, b) => a.days - b.days), over = rows.filter((x) => x.days < 0).length, word = u.key === 'bills' ? 'late' : u.key === 'line' ? 'past ETD' : u.key === 'dov' ? 'expired' : 'already arrived'
     const sum = u.key === 'bills' ? sumInr(payable.filter((p) => near(p.due))) : u.key === 'pay' ? work.filter((s) => rows.some((x) => x.id === s.id)).reduce((a, s) => a + s.owed, 0) : 0
@@ -161,7 +173,7 @@ export function buildReport(d: CrData, today: string) {
 
   /** no bill of any kind is in the ERP: what lines cost is not known, which is not the same as nothing */
   const noBills = !d.zbills.length && !(d.bkbills ?? []).length && !d.buys.length
-  return { today, data: d, noBills, /** Kinetic: NVOCC bookings are in here */ kl: d.bookings.some((b) => b.nv), old, ships, open, receivable, group, payable, linePending, gaps, urgent, invoices: live }
+  return { today, data: d, noBills, /** Kinetic: NVOCC bookings are in here */ kl, old, ships, open, receivable, group, payable, linePending, gaps, urgent, invoices: live }
 }
 interface Gap { id: string; no: string; party: string; ff: D; ref: string; inr: number | null; note: string }
 const count = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`

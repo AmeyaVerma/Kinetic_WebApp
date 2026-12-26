@@ -155,6 +155,8 @@ export interface Company {
   ticksOn?: boolean
   /** SQL 2650: this person uses the simple view here (RKS Admins only, see lib/simpleView.ts). */
   simpleView?: boolean
+  /** SQL 3704: the extra parts of this person's MD view (lib/simpleView.ts, useMdParts). */
+  mdParts?: string[]
   /** Which of the three companies this is: the mark on its row (SQL 3620), else from its name. */
   kind?: CompanyKind
 }
@@ -565,7 +567,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         // KP1: the ticks switch is read on its own so a company list still loads before migration 0304 is applied (an error just means "off").
         // SQL 2650: the simple view switch is read the same way (before 2650 the read fails and everyone keeps the usual screens).
         supabase.from('tenants').select('*'), // every column, so the company mark (SQL 3620) comes along once it is there
-        supabase.from('memberships').select('tenant_id, simple_view').eq('user_id', id),
+        supabase.from('memberships').select('*').eq('user_id', id), // every column, so the read works before SQL 3704 adds md_parts too
       ])
       const guess = get().session?.user.id
       if (guess && !get().companies.length) startGateReads(guess, !!tabCompanyKind()) // opening the app, not a tab shown again
@@ -601,6 +603,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       if (!sv.error) {
         const on = new Set(((sv.data as { tenant_id: string; simple_view: boolean }[]) ?? []).filter((m) => m.simple_view).map((m) => m.tenant_id))
         companies.forEach((c) => { if (on.has(c.id)) c.simpleView = true })
+        for (const m of (sv.data as { tenant_id: string; md_parts?: string[] | null }[]) ?? []) { const c = companies.find((x) => x.id === m.tenant_id); if (c && m.md_parts?.length) c.mdParts = m.md_parts }
       }
 
       const hostKind = hostCompanyKind()

@@ -1,0 +1,123 @@
+// Our signature on an approved Kinetic House BL, through the API as real people: the real sign-document function (Deno), PostgREST and the storage
+// rules on a COPY of the database, by gateway.mjs. Artwork is a made-up sample. It writes to that copy.
+//   GW (gateway address), DB (the copy), FILES (its files), JWT_SECRET. Run: node tests/kinetic/bl-auto-sign/api.mjs
+import crypto from 'node:crypto'
+import { execFileSync } from 'node:child_process'
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { PDFDocument } from 'pdf-lib'
+import { token } from './gateway.mjs'
+
+const { GW, DB, FILES } = process.env
+const KIN = '346b813c-572d-487a-ba55-e800f04753fd', RKS = '1aca8f16-a17c-4a99-96a9-a67302d0a430', FDX = '20a3e5df-6695-4991-9d50-5f7cadbd57f8'
+const ID = { chitra: '0137b53c-1264-43df-82ca-938a564fc977', sudarshan: 'be7d3715-3883-4584-82d2-323e96d64cc8', dhananjay: '8b16fab2-7df4-442e-adf7-4275c75bc2cd', siddharth: '594349ec-eea9-40e1-82c9-3cf75ec36ac2', capt: '2aee237f-6dc4-4a4a-8fc6-4d77839cd579', seema: '75e73303-a118-4169-a636-e74549d5e03e', fedrexAdmin: '382a6c3e-8622-4176-918b-1bd65edb3c9b' }
+const sql = (q) => execFileSync('psql', ['-h', '/var/run/postgresql', '-X', '-q', '-At', '-v', 'ON_ERROR_STOP=1', '-d', DB, '-c', q]).toString().trim()
+ID.portal = sql(`select p.id from profiles p join portal_accounts a on a.user_id = p.id where a.tenant_id = '${KIN}' and a.kind = 'customer' and p.status = 'Active' limit 1`)
+ID.portalAgent = sql(`select p.id from profiles p join portal_accounts a on a.user_id = p.id where a.tenant_id = '${KIN}' and a.kind = 'agent' and p.status = 'Active' limit 1`) || undefined
+ID.suspended = sql(`select id from profiles where role = 'admin' and status = 'Suspended' and tenant_id = '${KIN}' limit 1`)
+let n = 0, bad = 0
+const ok = (c, what) => { n++; if (!c) bad++; console.log(c ? 'ok  ' : 'FAIL', what) }
+const head = (who) => ({ 'content-type': 'application/json', ...(who ? { authorization: `Bearer ${token({ sub: ID[who], role: 'authenticated', session_id: ID[who], aal: 'aal2' })}` } : {}) })
+const rest = async (who, path, method = 'GET', body) => { const r = await fetch(`${GW}/rest/v1/${path}`, { method, headers: { ...head(who), prefer: 'return=representation' }, body: body && JSON.stringify(body) }); const t = await r.text(); return { s: r.status, d: t ? JSON.parse(t) : null } }
+const rpc = (who, fn, args) => rest(who, `rpc/${fn}`, 'POST', args)
+const fnRaw = async (who, body) => { const r = await fetch(`${GW}/functions/v1/sign-document`, { method: 'POST', headers: head(who), body: typeof body === 'string' ? body : JSON.stringify(body) }); const t = await r.text(); let d; try { d = JSON.parse(t) } catch { d = { error: t } } return { s: r.status, d } }
+const pdf = async (pages = 2, note = '') => { const p = await PDFDocument.create(); for (let i = 0; i < pages; i++) p.addPage([595, 842]).drawText(`Sample ${note} sheet ${i + 1}`, { x: 60, y: 760, size: 18 }); return Buffer.from(await p.save()).toString('base64') }
+const sha = (b) => crypto.createHash('sha256').update(b).digest('hex')
+const imagesOn = async (b64) => (await PDFDocument.load(Buffer.from(b64, 'base64'))).getPages().map((p) => p.node.Resources()?.toString().includes('/Image') ?? false)
+const kept = () => { try { return readdirSync(`${FILES}/bl-signed`, { recursive: true }).filter((f) => /pdf$/.test(f)) } catch { return [] } }
+
+const BK = sql(`select id from bookings where booking_ref = 'KLNVO2627000064'`), bl = (i) => sql(`select id from bls where bl_number = 'KLSOHJEA00000${i}'`)
+const A = bl(0), B = bl(1), S = bl(2), E = bl(3), R = bl(4), U = bl(5), M = bl(6)
+const today = sql(`select (now() at time zone 'Asia/Kolkata')::date`)
+const make = async (id, type) => { const a = await rest('chitra', `bls?id=eq.${id}`, 'PATCH', { bl_type: type }), b = await rpc('chitra', 'kl_bl_save', { p_bl: id, p_base: {}, p_patch: { shippedOnBoard: today } }); if (a.s >= 300 || b.s >= 300) console.log('make', a, b) }
+const send = (id) => rpc('chitra', 'kl_bl_send_for_approval', { p_bl: id, p_note: null })
+const approve = (who, id) => rest(who, `approvals?entity_type=eq.bl_draft_to_real&entity_id=eq.${id}&status=eq.Pending`, 'PATCH', { status: 'Approved' })
+const start = async (who, id) => (await rpc(who, 'kl_bl_sign_start', { p_bl: id })).d
+const issue = (who, id) => rest(who, `bls?id=eq.${id}`, 'PATCH', { status: 'Issued', issued_at: new Date().toISOString() })
+const sign = async (who, id, signoffId, o = {}) => fnRaw(who, { action: 'sign_approved', blId: id, signoffId, frontSheets: 1, pdf: await pdf(), ...o })
+const copy = (who, id, scan = false) => fnRaw(who, { action: 'signed_copy', blId: id, scan })
+const PEOPLE = ['chitra', 'sudarshan', 'dhananjay', 'capt', 'seema', 'siddharth', 'portal', ...(ID.portalAgent ? ['portalAgent'] : []), 'suspended', 'fedrexAdmin', null]
+
+// ---------- before any approval
+await make(A, 'Original')
+for (const w of PEOPLE) { const r = await sign(w, A, crypto.randomUUID(), { scanPdf: await pdf() }); ok(r.s >= 400 && !r.d.pdf && !r.d.state, `${w ?? 'no login'}: an own PDF with a made-up approval is refused (${r.s})`) }
+ok((await send(A)).s === 200, 'Chitra sends the BL')
+for (const w of ['chitra', 'sudarshan', 'dhananjay', 'portal', null]) { await approve(w, A).catch(() => null); ok(sql(`select status from approvals where entity_id = '${A}' order by requested_at desc limit 1`) === 'Pending', `${w ?? 'no login'} does not approve it`) }
+ok((await approve('capt', A)).s === 200, 'Capt. Khurana approves it')
+const s1 = (await start('capt', A)).signoff
+ok(!!s1, 'and has the approval to sign on')
+// ---------- his approval in other hands
+for (const w of PEOPLE.filter((x) => x !== 'capt')) { const r = await sign(w, A, s1, { scanPdf: await pdf() }); ok(r.s >= 400, `${w ?? 'no login'}: his approval does not sign for them (${r.s})`) }
+ok((await sign('capt', B, s1, { scanPdf: await pdf() })).s === 409, 'his approval on another BL: refused')
+ok((await sign('capt', A, crypto.randomUUID(), { scanPdf: await pdf() })).s === 409, 'a made-up approval: refused')
+ok((await sign('capt', A, `x' or 1=1`, {})).s === 400, 'something that is no approval at all: refused')
+sql(`update profiles set active_tenant_id = '${RKS}' where id = '${ID.capt}'`)
+ok((await sign('capt', A, s1, { scanPdf: await pdf() })).s === 409, 'the same Admin while RKS is open: refused')
+sql(`update profiles set active_tenant_id = '${KIN}' where id = '${ID.capt}'`)
+// ---------- what is sent
+const bodies = [['nothing', { pdf: '' }, 400], ['a text file', { pdf: Buffer.from('hello').toString('base64') }, 400], ['a picture', { pdf: readFileSync(`${FILES}/company-assets/${KIN}/sig.png`).toString('base64') }, 400], ['a broken PDF', { pdf: Buffer.from('%PDF-1.7 rubbish').toString('base64') }, 400], ['not base64', { pdf: '%%%%' }, 400],
+  ['no scan copy for an Original', {}, 400], ['one page, so the signature would land on the backside', { pdf: await pdf(1), scanPdf: await pdf(1) }, 400], ['more front sheets than there are', { frontSheets: 2, scanPdf: await pdf() }, 400], ['fewer front sheets than there are', { pdf: await pdf(4), scanPdf: await pdf(4), frontSheets: 2 }, 400], ['no number of front sheets', { frontSheets: 'many', scanPdf: await pdf() }, 400],
+  ['61 pages', { pdf: await pdf(61), scanPdf: await pdf(61), frontSheets: 60 }, 400], ['11 MB', { pdf: Buffer.concat([Buffer.from('%PDF-1.7\n'), Buffer.alloc(11 * 1024 * 1024, 65)]).toString('base64'), scanPdf: await pdf() }, 400], ['30 MB', { pdf: 'A'.repeat(30 * 1024 * 1024) }, 413]]
+for (const [what, o, s] of bodies) { const r = await sign('capt', A, s1, o); ok(r.s === s, `${what}: refused (${r.s}) ${r.d.error}`) }
+ok(kept().length === 0 && sql(`select count(*) from audit_log where action = 'BL_SIGNED'`) === '0', 'nothing was signed or kept so far')
+// ---------- what goes wrong on the server
+sql(`create or replace function _t_bad() returns trigger language plpgsql as $$ begin if new.action = 'BL_SIGNED' then raise exception 'down'; end if; return new; end $$; create trigger t_bad before insert on audit_log for each row execute function _t_bad()`)
+{ const r = await sign('capt', A, s1, { scanPdf: await pdf() }); ok(r.s === 500 && /audit trail/.test(r.d.error), 'the audit line cannot be written: not signed. ' + r.d.error); ok(kept().length === 0 && sql(`select signed_at is null from kl_bl_signoffs where id = '${s1}'`) === 't', 'and no signed file stays behind') }
+sql('drop trigger t_bad on audit_log; drop function _t_bad()')
+sql(`update company_settings set signature_path = null where tenant_id = '${KIN}'`)
+{ const r = await sign('capt', A, s1, { scanPdf: await pdf() }); ok(r.s === 409 && /not uploaded/.test(r.d.error), 'the artwork is missing: ' + r.d.error) }
+sql(`update company_settings set signature_path = tenant_id || '/sig.png' where tenant_id = '${KIN}'`)
+ok((await rpc('chitra', 'kl_bl_signatures', { p_booking: BK })).d.bls.find((x) => x.bl_id === A).state === 'missing', 'the approval stands, and the BL says our signature is missing')
+// ---------- signed, twice at once
+const two = await Promise.all([sign('capt', A, s1, { scanPdf: await pdf(2, 'scan') }), sign('capt', A, s1, { scanPdf: await pdf(2, 'scan') })])
+ok(two.every((r) => r.s === 200 && r.d.state === 'on' && !r.d.pdf), 'pressed twice at once: both say it is on, and no file comes back')
+ok(kept().length === 2 && sql(`select count(*) from audit_log where action = 'BL_SIGNED' and new_data ->> 'bl_id' = '${A}'`) === '1', 'one signed file with its scan copy, one line in the audit trail')
+ok((await sign('capt', A, s1, { scanPdf: await pdf() })).d.state === 'on' && kept().length === 2, 'and again later: nothing new')
+// ---------- nobody gets it before the issue
+for (const w of PEOPLE) { const r = await copy(w, A); ok(r.s >= 400 && !r.d.pdf, `${w ?? 'no login'}: not before the issue (${r.s})`) }
+const PATH = kept().find((f) => !/scan/.test(f)), read = (who, how) => fetch(`${GW}/storage/v1/object/${how}bl-signed/${PATH}`, { headers: head(who) })
+for (const w of PEOPLE) {
+  const direct = await read(w, ''), auth = await read(w, 'authenticated/'), pub = await read(w, 'public/'), link = await fetch(`${GW}/storage/v1/object/sign/bl-signed/${PATH}`, { method: 'POST', headers: head(w), body: '{"expiresIn":60}' })
+  const put = await fetch(`${GW}/storage/v1/object/bl-signed/${PATH}x.pdf`, { method: 'POST', headers: { ...head(w), 'content-type': 'application/pdf' }, body: 'x' }), del = await (await fetch(`${GW}/storage/v1/object/bl-signed`, { method: 'DELETE', headers: head(w), body: JSON.stringify({ prefixes: [PATH] }) })).json()
+  ok([direct, auth, pub, link, put].every((r) => r.status >= 400) && !(del.length > 0), `${w ?? 'no login'}: the bucket gives nothing, no link, takes nothing and loses nothing`)
+  const t = await rest(w, 'kl_bl_signoffs?select=signed_path,signed_sha256'), k = await rpc(w, '_kl_bl_sign_keep', { p_bl: A, p_signoff: s1, p_user: ID.capt, p_file: {} }), f = await rpc(w, '_kl_bl_sign_facts', { p_bl: A })
+  ok([t, k, f].every((r) => r.s >= 400), `${w ?? 'no login'}: neither the approvals' table nor the server's own steps`)
+}
+ok(kept().length === 2, 'the file is still there')
+// ---------- changed after the approval, then issued as approved
+await rpc('chitra', 'kl_bl_save', { p_bl: A, p_base: {}, p_patch: { netWeight: '7' } })
+ok((await copy('chitra', A)).s === 409 && (await sign('capt', A, s1, { scanPdf: await pdf() })).s === 409, 'changed after the approval: neither given nor signed again on it')
+ok((await issue('chitra', A)).s >= 400, 'and Chitra cannot issue it')
+await rpc('chitra', 'kl_bl_save', { p_bl: A, p_base: { netWeight: '7' }, p_patch: { netWeight: null } })
+ok((await issue('chitra', A)).s === 200, 'put back as approved: Chitra issues it')
+for (const [w, s] of [['chitra', 200], ['capt', 200], ['seema', 200], ['siddharth', 200], ['portal', 403], ['suspended', 403], [null, 401]]) { const r = await copy(w, A); ok(r.s === s && !!r.d.pdf === (s === 200), `${w ?? 'no login'}: the signed copy after the issue (${r.s})`) }
+for (const w of ['sudarshan', 'dhananjay']) { const r = await copy(w, A), may = (await rpc(w, 'can', { p_key: 'kb.documents.view' })).d; ok((r.s === 200) === may, `${w}: ${may ? 'sees BL documents, so gets it' : 'does not see BL documents, so does not get it'} (${r.s})`) }
+{ const r = await copy('fedrexAdmin', A); ok(r.s >= 400, `an Admin of another company: refused (${r.s})`) }
+sql(`update profiles set active_tenant_id = '${RKS}' where id = '${ID.siddharth}'`); ok((await copy('siddharth', A)).s === 409, 'with RKS open a Kinetic BL is not given'); sql(`update profiles set active_tenant_id = '${KIN}' where id = '${ID.siddharth}'`)
+const got = await copy('chitra', A), scan = await copy('chitra', A, true)
+ok(JSON.stringify(await imagesOn(got.d.pdf)) === '[true,false]' && JSON.stringify(await imagesOn(scan.d.pdf)) === '[true,false]', 'the signature is on the front sheet and not on the last page, on both')
+{ const [f, p, sf, by] = sql(`select signed_sha256, plain_sha256, scan_signed_sha256, approved_by from kl_bl_signoffs where id = '${s1}'`).split('|'); ok(f === sha(Buffer.from(got.d.pdf, 'base64')) && p.length === 64 && p !== f && sf === sha(Buffer.from(scan.d.pdf, 'base64')) && by === ID.capt, 'what is given has the fingerprint that was kept with his approval') }
+ok(+sql(`select count(*) from audit_log where action = 'DOCUMENT_DOWNLOADED' and new_data ->> 'bl_id' = '${A}'`) >= 6 && sql(`select count(distinct actor_id) from audit_log where action = 'DOCUMENT_DOWNLOADED' and new_data ->> 'bl_id' = '${A}'`) >= '4', 'every copy given is logged with who took it')
+{ const l = JSON.parse(sql(`select row_to_json(a) from audit_log a where action = 'BL_SIGNED' and new_data ->> 'bl_id' = '${A}'`)); ok(l.actor_id === ID.capt && l.new_data.how === 'by approval' && l.new_data.bl_type === 'Original' && l.new_data.bl_number === 'KLSOHJEA000000' && !!l.new_data.signed_by, 'the signing is logged: who, BL number, type, by approval') }
+// ---------- payment, a file that was exchanged
+const pass = sql(`select row_to_json(o) from release_overrides o where booking_id = '${BK}' limit 1`); sql(`delete from release_overrides where booking_id = '${BK}'`)
+{ const r = await copy('chitra', A); ok(r.s === 409 && !!r.d.error, `not paid and not passed: the file waits. ${r.d.error}`); ok((await copy('siddharth', A)).s === 409, 'for an Admin too') }
+sql(`insert into release_overrides select * from json_populate_record(null::release_overrides, '${pass.replaceAll("'", "''")}')`)
+{ const f = `${FILES}/bl-signed/${PATH}`, was = readFileSync(f); writeFileSync(f, Buffer.from(await pdf(2, 'exchanged'), 'base64')); const r = await copy('chitra', A); ok(r.s === 500 && /not the one that was signed/.test(r.d.error), 'a file exchanged behind our back is not given out'); writeFileSync(f, was); ok((await copy('chitra', A)).s === 200, 'the right one is') }
+// ---------- an Admin issues directly; the other kinds
+for (const [id, type, who] of [[B, 'Seaway', 'siddharth'], [S, 'Surrender', 'seema'], [E, 'Express', 'capt']]) {
+  await make(id, type); await issue(who, id); const st = await start(who, id), r = await sign(who, id, st.signoff, { pdf: await pdf(4), frontSheets: 3 }), c = await copy('chitra', id)
+  ok(r.s === 200 && JSON.stringify(await imagesOn(c.d.pdf)) === '[true,true,true,false]', `${type}: issued by an Admin, signed on all three front sheets, not on the backside`)
+  ok((await copy('chitra', id, true)).s === 409, `${type}: has no scan copy`)
+}
+// ---------- two Admins at once
+await make(R, 'Seaway'); await send(R); await Promise.all([approve('capt', R), approve('siddharth', R)])
+{ const [a, b] = await Promise.all([start('capt', R), start('siddharth', R)]), before = kept().length
+  const r = await Promise.all([sign('capt', R, a.signoff), sign('siddharth', R, b.signoff)])
+  ok(r.every((x) => x.s === 200) && kept().length === before + 1 && sql(`select count(*) from audit_log where action = 'BL_SIGNED' and new_data ->> 'bl_id' = '${R}'`) === '1', 'two Admins at once: one signed file, one line') }
+// ---------- a Draft, a Master, not approved
+await rpc('chitra', 'kl_bl_save', { p_bl: U, p_base: {}, p_patch: { shippedOnBoard: today } })
+{ const r = await rpc('siddharth', 'kl_bl_sign_start', { p_bl: U }); ok(r.d?.state === 'off', 'a Draft BL carries nothing') }
+{ const r = await rpc('siddharth', 'kl_bl_sign_check', { p_bl: U, p_signoff: s1 }); ok(r.s >= 400, 'nor with another BL\'s approval') }
+await make(M, 'Seaway'); sql(`set session_replication_role = replica; update bls set role = 'Master' where id = '${M}'`)
+{ const r = await rpc('siddharth', 'kl_bl_sign_start', { p_bl: M }); ok(r.d?.state === 'off', 'a Master BL is not signed by itself') }
+console.log(`${n - bad} of ${n} passed`); process.exit(bad ? 1 : 0)

@@ -100,7 +100,7 @@ export function FinancePage() {
   const { full } = a
   const { pathname } = useLocation()
   const rks = useCompanyKind() !== 'fedrex' /* Kinetic too, 21 Dec (SQL 2601) */
-  const rksOnly = useCompanyKind() === 'rks' // the agent SOA stays at Kinetic
+  const kind = useCompanyKind(), rksOnly = kind === 'rks' // the agent SOA stays at Kinetic
   const show = useMenuShow()
   const head = useRksPageTitle()
   const body = (
@@ -125,7 +125,7 @@ export function FinancePage() {
           {/* 1980: on RKS the bank lines open for an Admin or the fin.bank box; balances stay Admin only (server side) */}
           <Route path="bank" element={rks ? <FinRoute stem="fin.bank"><BankPage /></FinRoute> : <BankPage />} />
           <Route path="zoho-bookings" element={<ZohoByBooking />} />
-          <Route path="line-freight" element={<LineFreight />} />
+          <Route path="line-freight" element={kind === 'kinetic' ? <Navigate to="/finance" replace /> : <LineFreight />} />
           <Route path="taxes" element={<FinRoute stem="fin.taxes"><Taxes /></FinRoute>} />
           {rks && <Route path="office-expenses" element={<FinRoute stem="fin.office"><OfficeExpenses /></FinRoute>} />}
           {/* change 3 (19 Dec): no-dues certificates per financial year, SQL 1550 */}
@@ -177,10 +177,11 @@ export function FinancePage() {
 function useMenuShow(): (path: string) => boolean {
   const a = useFinanceAccess()
   const zoho = useZohoBooksAccess()
+  const rksOnly = useCompanyKind() === 'rks'
   const rks = useCompanyKind() !== 'fedrex' /* Kinetic too, 21 Dec (SQL 2601) */
   const simple = useSimpleView() // 22 Dec: the MD's Finance has no matching, splitting, certificate or Form 16A pages
   return (path) => simple && !simplePageOpen(`/finance/${path}`, '/accounts') ? false : path === 'bank' ? (rks ? a.see('fin.bank') : a.full) : path === 'zoho-bookings' ? zoho.show
-    : path === 'line-freight' ? rks && a.full
+    : path === 'line-freight' ? rksOnly && a.full // Kinetic reads line invoices on the booking and in Booking profit; the database refuses this page there
     : path === 'reports' ? finReportKeys(rks).some((k) => a.see(reportStem(k)))
     : path === 'overview' ? rks && OVERVIEW_STEMS.some((x) => a.see(x))
     : path === 'office-expenses' ? rks && a.see('fin.office')

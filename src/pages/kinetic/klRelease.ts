@@ -1,4 +1,6 @@
+import { playDoReleased } from '../../lib/scenes'
 import { supabase } from '../../lib/supabaseClient'
+import type { NvNeed } from '../../lib/klWork'
 import { isMissing } from './KlState'
 import { sortSurrenders, type SurrenderState } from './klSurrenderRules'
 import type { AgentConfirmation } from '../../components/kinetic/AgentCollected'
@@ -12,6 +14,7 @@ export { sortSurrenders, surrenderView, type SurrenderState, type SurrenderView 
 export async function klRpc(fn: string, args: Record<string, unknown>): Promise<{ data: unknown; error: string | null; missing: boolean }> {
   const { data, error } = await supabase.rpc(fn, args)
   if (isMissing(error)) return { data: null, error: null, missing: true }
+  if (!error && fn === 'kl_issue_do') playDoReleased() // our own DO has just gone out: the truck leaves, as at RKS
   return { data, error: error ? error.message : null, missing: false }
 }
 
@@ -44,13 +47,15 @@ export async function loadReleaseRequests(bookingId: string): Promise<ReleaseReq
 }
 
 /** Admin decides a staff request in place (the same row Approvals shows). guard_approval_decision checks who may decide. */
-export async function decideRelease(id: string, approve: boolean, by: string, reason?: string): Promise<string | null> {
-  const { error } = await supabase.from('approvals')
+export async function decideRelease(id: string, approve: boolean, by: string, reason?: string, /** what the Admin looked at (BL approvals): nothing else is decided */ seen?: string): Promise<string | null> {
+  const q = supabase.from('approvals')
     .update(approve
       ? { status: 'Approved', decided_by: by, decided_at: new Date().toISOString() }
       : { status: 'Rejected', decided_by: by, decided_at: new Date().toISOString(), reject_reason: reason?.trim() ?? null })
     .eq('id', id).eq('status', 'Pending')
-  return error ? error.message : null
+  if (seen === undefined) { const { error } = await q; return error ? error.message : null }
+  const { data, error } = await q.eq('payload->>stamp', seen).select('id')
+  return error ? error.message : data?.length ? null : 'This BL was changed or decided just now. Look at it once more.'
 }
 
 // ── BL and manifest (K14) ───────────────────────────────────────────────────────────────────────────────────────────
@@ -89,6 +94,8 @@ export function blStage(b: KlBl, changeAsked: boolean): BlStage {
   if (b.status === 'Cancelled') return 'cancelled'
   if (b.status === 'Released' || b.lifecycle === 'Released') return 'released'
   if (changeAsked) return 'change'
+  // a Surrender, Seaway or Express BL is out once it is issued: there is no paper to hand over
+  if (b.status === 'Issued' && ['Surrender', 'Seaway', 'Express', 'RFS'].includes(b.blType ?? '')) return 'released'
   if (b.status === 'Issued' || b.lifecycle === 'Approved') return 'approved'
   if (b.lifecycle === 'Awaiting approval') return 'customer'
   return 'draft'
@@ -124,6 +131,7 @@ export interface DoRow {
   doId: string | null; doNo: string | null; doIssuedAt: string | null; doValidTill: string | null; deliverTo: string | null
   hblOk: boolean; lineDoReceived: boolean; ooc: boolean; overrideRelease: boolean; releasePending: boolean; problem: string | null; state: DoState
   /** What the DO still waits for, in short words (SQL 3521) */ waits: string[]
+  /** the same rows, for whose turn it is (lib/klWork.ts) */ needs: NvNeed[]
 }
 
 export async function loadDoBoard(): Promise<{ rows: DoRow[]; missing: boolean; error: string | null }> {
@@ -134,7 +142,7 @@ export async function loadDoBoard(): Promise<{ rows: DoRow[]; missing: boolean; 
     booking_id: string; booking_ref: string; hbl_no: string | null; consignee: string | null; vessel: string | null; eta: string | null; arrived_at: string | null
     invoice_state: DoRow['invoiceState']; unpaid_total: number | null; unpaid_currency: string | null; free_till: string | null; over_days: number | null
     do_id: string | null; do_no: string | null; do_issued_at: string | null; do_valid_till: string | null; deliver_to: string | null
-    hbl_ok: boolean; line_do_received: boolean; ooc: boolean; override_release: boolean; release_pending: boolean; problem: string | null; state: DoState; missing?: { ok: boolean; passed: boolean; label: string }[] | null
+    hbl_ok: boolean; line_do_received: boolean; ooc: boolean; override_release: boolean; release_pending: boolean; problem: string | null; state: DoState; missing?: { key: string; part: 'money' | 'paper'; ok: boolean; passed: boolean; label: string }[] | null
   }
   const rows = ((r.data ?? []) as R[]).map((x) => ({
     bookingId: x.booking_id, bookingRef: x.booking_ref, hblNo: x.hbl_no, consignee: x.consignee, vessel: x.vessel, eta: x.eta, arrivedAt: x.arrived_at,
@@ -142,6 +150,7 @@ export async function loadDoBoard(): Promise<{ rows: DoRow[]; missing: boolean; 
     freeTill: x.free_till, overDays: Number(x.over_days ?? 0), doId: x.do_id, doNo: x.do_no, doIssuedAt: x.do_issued_at, doValidTill: x.do_valid_till,
     deliverTo: x.deliver_to, hblOk: !!x.hbl_ok, lineDoReceived: !!x.line_do_received, ooc: !!x.ooc, overrideRelease: !!x.override_release,
     releasePending: !!x.release_pending, problem: x.problem, state: x.state, waits: (x.missing ?? []).filter((m) => !m.ok && !m.passed).map((m) => m.label),
+    needs: (x.missing ?? []).filter((m) => !m.ok).map((m) => ({ key: m.key, part: m.part, bl: false, do: true, pass_bl: false, pass_do: m.passed, label: m.label })),
   }))
   rows.sort((a, b) => (a.eta ?? '').localeCompare(b.eta ?? '') || a.bookingRef.localeCompare(b.bookingRef))
   // sweep item 19: a finished booking (closed, empty returned, cancelled) is not "Arriving"; a blank consignee falls back to the

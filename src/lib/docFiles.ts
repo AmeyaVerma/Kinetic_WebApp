@@ -1,10 +1,11 @@
 import { supabase } from './supabaseClient'
 import { isRksCompany } from './company'
+import { featureOn } from './features'
 import { docsMissingChanged } from './docsMissing'
 import { draftSlotOf, nameSaysDraft } from './docFiling'
 import { slotLabel, type SlotKey } from './ffDocs'
 
-/** SQL 3400 (F106, F107, F137): files put under another document, removed files and putting them back, and the same file on another booking. RKS only. */
+/** SQL 3400 (F106, F107, F137): files put under another document, removed files and putting them back, and the same file on another booking. RKS; Kinetic freight too by file_rules (SQL 3676). */
 export interface RemovedFile { id: string; slot: SlotKey; file_name: string; storage_path: string; uploaded_by_name: string | null; uploaded_at: string; removed_at: string; removed_by: string | null; reason: string | null; can_restore: boolean }
 
 export async function moveFile(id: string, slot: SlotKey, reason: string): Promise<string | null> {
@@ -13,7 +14,7 @@ export async function moveFile(id: string, slot: SlotKey, reason: string): Promi
   return error?.message ?? null
 }
 export async function removedFiles(ffId: string): Promise<RemovedFile[]> {
-  if (!isRksCompany()) return []
+  if (!featureOn('file_rules')) return []
   const { data } = await supabase.rpc('removed_ff_doc_files', { p_ff: ffId })
   return (data as RemovedFile[] | null) ?? []
 }
@@ -23,11 +24,18 @@ export async function restoreFile(id: string): Promise<string | null> {
   return error?.message ?? null
 }
 
+/** SQL 3676, Kinetic: the files that nobody may move or remove (an issued House BL, CRO or DO, surrender proof, invoice papers), each with why. Empty at RKS. */
+export async function neverMoved(ffId: string): Promise<Record<string, string>> {
+  if (isRksCompany() || !featureOn('file_rules')) return {}
+  const { data } = await supabase.rpc('ff_docs_never', { p_ff: ffId })
+  return Object.fromEntries(((data as { id: string; why: string }[] | null) ?? []).map((r) => [r.id, r.why]))
+}
+
 export interface Chosen { file: File; slot: SlotKey }
 export interface FilingNote { file: File; text: string; draft?: SlotKey }
 /** What to ask before these files are stored: a draft going under the final BL, or a file another booking already has. Empty = nothing to ask. */
 export async function filingNotes(ffId: string, chosen: Chosen[]): Promise<FilingNote[]> {
-  if (!isRksCompany()) return []
+  if (!featureOn('file_rules')) return []
   return (await Promise.all(chosen.map(async ({ file, slot }) => {
     const out: FilingNote[] = []
     const draft = draftSlotOf(slot)

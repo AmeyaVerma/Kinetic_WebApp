@@ -7,10 +7,11 @@
  */
 const KEPT = ['/company', '/nvocc', '/free-days', '/customer-summary', '/home', '/freight', '/mnr-tracking', '/detention', '/reports', '/finance', '/local-charges', '/help', '/my-settings', '/my-kyc']
 /**
- * RKS only (audit F160, 25 Dec 2026): the one MD view that Capt. Khurana and Seema share also keeps the agent SOA, which Seema makes, and an
- * agent's own page, where the country a debit note needs is filled in. Kinetic's simple view does not have them.
+ * The MD view (audit F160, 25 Dec 2026; Kinetic by the switch md_view) also keeps the agent SOA, an agent's own page (where the country a debit note needs is filled in),
+ * customers, and Everything with the pages it opens: fleet, documents, delivery orders and Kinetic's approvals (a House BL carries our signature).
+ * Kinetic's simple view without the switch does not have them.
  */
-const KEPT_MD = ['/soa', '/agents']
+const KEPT_MD = ['/soa', '/agents', '/customers', '/everything', '/fleet', '/documents', '/delivery-orders', '/approvals', '/bl-approvals']
 /** Inside a kept page: matching bills and bank lines, splitting line bills, chasing certificates, Form 16A entry, quotations and rate cards. */
 const SHUT = ['/finance/zoho-bookings', '/finance/line-freight', '/finance/no-dues', '/finance/taxes', '/freight/quotations', '/freight/rate-cards']
 const under = (path: string, root: string) => path === root || path.startsWith(`${root}/`)

@@ -36,6 +36,11 @@ assert.equal(stopsOf({ ...water, eta: '2026-12-20' })[2].state, 'alert')
 for (const k of ['hold', 'cancelled', 'locked']) assert.equal(mainAction(base, null, all, { ...free, [k]: true }), null)
 assert.equal(mainAction({ ...base, closed_on: '2026-12-25' }, null, all, free), null)
 assert.deepEqual(whatIsLeft({ ...base, closed_on: '2026-12-25' }, null, ['x'], all), [])
+// Kinetic (3751): closed, and still on the list of Accounts to invoice: the page says the same, and only that
+const shut = (to_invoice, may = all) => whatIsLeft({ ...base, closed_on: '2026-12-25', to_invoice }, null, ['x'], may)
+assert.deepEqual(shut({ part: 'both', proforma: false }).map((x) => [x.title, x.go?.tab]), [['No invoice is made', 'invoicing']])
+assert.equal(shut({ part: 'both', proforma: true })[0].title, 'Tax Invoice not made'); assert.equal(shut({ part: 'local', proforma: true })[0].title, 'Local invoice not made')
+assert.equal(shut({ part: 'both', proforma: false }, new Set(['documents']))[0].go, undefined)
 // a closed, held or cancelled booking asks for nothing
 assert.equal(/alert|now/.test(st({ ...base, closed_on: '2026-12-25' })), false)
 assert.equal(/alert|now/.test(stopsOf({ ...base, pay: 'Pending', do_on: null, last_day: null }, true).map((x) => x.state).join(' ')), false)
@@ -48,6 +53,16 @@ assert.equal(st(ex), 'done done done now todo done todo')
 assert.deepEqual([daysChip('2026-12-25', '2026-12-25').text, daysChip('2026-12-23', '2026-12-25').text, daysChip('2026-12-26', '2026-12-25').text], ['Today', '2 days late', '1 day'])
 // many documents do not push everything else off the card
 assert.equal(whatIsLeft(base, null, ['a', 'b', 'c', 'd', 'e'], all).filter((x) => /missing/.test(x.title)).length, 3)
+
+// Kinetic (SQL 3680): on a Prepaid House BL the agent collects the freight, so the DO waits for the agent's confirmation and nothing calls it ready before that
+const agent = { ...base, do_on: null, last_day: '2027-01-20', agent_collects: true, agent_on: null, terms_missing: false, credit_waiting: false }
+assert.equal(mainAction(agent, null, all, free).label, 'Mark agent collected')
+assert.equal(alertLine(agent), '')
+assert.ok(whatIsLeft(agent, null, [], all).some((x) => x.key === 'agent' && x.go.tab === 'lifecycle'))
+assert.equal(mainAction({ ...agent, agent_on: '2026-12-24' }, null, all, free).label, 'Release the DO')
+assert.equal(whatIsLeft({ ...agent, agent_on: '2026-12-24' }, null, [], all).some((x) => x.key === 'agent'), false)
+assert.notEqual(mainAction({ ...agent, agent_collects: false, credit_waiting: true }, null, all, free)?.label, 'Release the DO')
+assert.deepEqual(whatIsLeft({ ...agent, agent_collects: false, terms_missing: true, credit_waiting: true }, null, [], all).map((x) => x.key).filter((k) => ['terms', 'credit', 'agent'].includes(k)), ['terms', 'credit'])
 
 // the one line under the phases: only what is red, in words
 assert.equal(alertLine({ ...base, boxes: 13, back: 10, last_day: '2026-12-25' }), 'Empties back: 10 of 13, by 25 Dec')

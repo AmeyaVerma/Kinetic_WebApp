@@ -223,7 +223,7 @@ function labelLike(text: string): boolean {
   const m = F.match(/^([A-Z][A-Z\s'’.&()/-]+):/)
   return !!m && m[1].trim().length >= 10 && m[1].includes(' ')
 }
-function byLabel(lines: Line[], labels: string[]): { value: string; label: string } | null {
+export function byLabel(lines: Line[], labels: string[]): { value: string; label: string } | null {
   const hits = labelHits(lines, labels)
   const ordered = [...hits.filter((h) => !longerLabel(h.rest)), ...hits.filter((h) => longerLabel(h.rest))]
   for (const { i, cell, label, rest } of ordered) {
@@ -262,7 +262,7 @@ function pageRight(lines: Line[], y: number): number {
  * GST line, PAN at the far end of a line, a line indented under the address). Used to check that RKS's own details are on the MBL
  * consignee and the HBL delivery agent, and to hold the HBL parties against the booking.
  */
-function blockByLabel(lines: Line[], labels: string[]): string | null {
+export function blockByLabel(lines: Line[], labels: string[]): string | null {
   const stops = ALL_LABELS().map(up)
   for (const { i, cell, rest } of labelHits(lines, labels)) {
     const left = cell.x - 8

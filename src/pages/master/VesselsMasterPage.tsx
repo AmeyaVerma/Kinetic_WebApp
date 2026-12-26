@@ -1,3 +1,4 @@
+import { RowOpen } from '../../components/ui/RowOpen'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Plus, Ship } from 'lucide-react'
@@ -202,7 +203,7 @@ function VesselRow({ vessel: v, onClick, bookings }: { vessel: VesselRecord; onC
     <tr onClick={onClick} className="cursor-pointer border-b border-line last:border-0 hover:bg-surface-2/60">
       <td className="px-5 py-3 text-xs font-medium text-link">
         <span className="inline-flex items-center gap-1.5">
-          <Ship size={12} className="shrink-0 text-muted" /> {v.name}
+          <Ship size={12} className="shrink-0 text-muted" /> <RowOpen onOpen={onClick}>{v.name}</RowOpen>
         </span>
       </td>
       <td className="px-3 py-3 font-mono text-xs text-body">{v.code || <span className="text-muted">—</span>}</td>

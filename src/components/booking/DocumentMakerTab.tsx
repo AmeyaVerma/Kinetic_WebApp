@@ -52,6 +52,7 @@ import { BlContainerSplit } from './BlContainerSplit'
 import { useAccess } from '../../lib/access'
 import { useFeature } from '../../lib/features'
 import { SendToCustomer } from '../kinetic/SendToCustomer'
+import { NvFreightCert } from '../kinetic/NvFreightCert'
 
 /**
  * The Documents tab: every document this booking can produce, in one place.
@@ -785,6 +786,7 @@ export function DocumentMakerTab({ booking, onlyOwnDirection, croLine }: {
             )
           })
         })}
+        {kinetic && <NvFreightCert booking={booking} canMake={canWrite && !kycBlocked} why={kycWhy} />}
       </div>
 
       {error && <p className="text-sm text-red-600">{error}</p>}

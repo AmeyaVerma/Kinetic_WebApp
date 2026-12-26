@@ -37,8 +37,10 @@ export function packagesInText(description: string): number | null {
   const m = PACK_LINE.exec(description)
   return m ? numOf(m[3]) : null
 }
-export function withPackages(description: string, n: number): string {
-  return description.replace(PACK_LINE, (_, a: string, b: string, _c: string, d: string) => a + b + countText(n) + d)
+/** How they are packed, as that line says it: "PACKAGES". */
+export const packKind = (description: string): string | null => PACK_LINE.exec(description)?.[4].trim().toUpperCase() ?? null
+export function withPackages(description: string, n: number, kind?: string | null): string {
+  return description.replace(PACK_LINE, (_, a: string, b: string, _c: string, d: string) => a + b + countText(n) + (kind ? ` ${kind}` : d))
 }
 
 /** What does not agree on this BL. `use` is the figure one press puts right. */

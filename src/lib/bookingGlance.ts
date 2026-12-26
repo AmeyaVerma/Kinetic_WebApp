@@ -1,6 +1,6 @@
 /**
  * The top of the RKS booking page (mockup 5, RKS audit F176 and F185): what needs somebody, what is left, and the one next thing to do. The facts come from
- * rks_booking_glance (SQL 3395): words and dates, never an amount.
+ * rks_booking_glance (SQL 3395): words and dates, never an amount. Kinetic freight uses the same page (SQL 3680).
  */
 export interface Glance {
   import: boolean; booked: string | null; sailed: boolean; sailed_on: string | null; arrived: boolean; arrived_on: string | null; eta: string | null
@@ -9,7 +9,13 @@ export interface Glance {
   bl_on: string | null; gated: number; gated_on: string | null; cutoff: string | null
   boxes: number; no_number: number; back: number; back_on: string | null; last_day: string | null; no_last_day: boolean
   closed_on: string | null; today: string
+  /** Kinetic only (SQL 3680): the agent collects the freight (import on a Prepaid, export on a Collect House BL) and the day the agent confirmed it; the House BL says neither;
+   *  a credit note waits for an Admin's yes. The DO waits for the same things. */
+  agent_collects?: boolean; agent_on?: string | null; terms_missing?: boolean; credit_waiting?: boolean
+  to_invoice?: ToInvoice
 }
+/** Kinetic only (SQL 3751): the booking is closed and still on the list of Accounts to invoice, in the words of that list. */
+export interface ToInvoice { part: 'freight' | 'local' | 'both'; proforma: boolean }
 /** done: behind us. alert: needs somebody (late, or due within SOON days). now: the next one. todo: later. */
 export type StopState = 'done' | 'alert' | 'now' | 'todo'
 export interface Stop { key: string; label: string; sub: string; state: StopState }
@@ -31,6 +37,8 @@ export const daysChip = (d: string, today: string): { text: string; tone: 'red' 
 
 /** Every customer invoice is made and paid. A booking with only one of the two invoices made is not paid yet. */
 export const fullyPaid = (g: Glance): boolean => g.pay === 'Paid' && !g.freight_missing && !g.local_missing
+/** Nothing but the payments holds the DO back (Kinetic: the agent's confirmation, the freight terms, a credit note). Always true at RKS. */
+const doClear = (g: Glance): boolean => !g.import || (!(g.agent_collects && !g.agent_on) && !g.terms_missing && !g.credit_waiting)
 const payWords = (g: Glance): string => (g.pay === 'Pending' ? 'Not paid yet' : g.freight_missing && g.local_missing ? 'No invoice yet' : g.freight_missing ? 'Freight invoice missing' : 'Local invoice missing')
 
 /** `quiet`: a booking that is cancelled or on hold. Its stops say where it is and ask for nothing, except empties that are due: detention runs on during a hold. */
@@ -46,7 +54,7 @@ export function stopsOf(g: Glance, quiet = false): Stop[] {
   const closed = s('closed', 'Closed', !!g.closed_on, day(g.closed_on))
   const list = g.import ? [
     booked, sailed, arrived, pay,
-    s('do', 'DO released', released, g.do_on ? day(g.do_on) : g.do_skipped ? 'Not needed' : g.do_in ? 'DO is here' : '', !!g.do_in && paid),
+    s('do', 'DO released', released, g.do_on ? day(g.do_on) : g.do_skipped ? 'Not needed' : g.do_in ? 'DO is here' : '', !!g.do_in && paid && doClear(g)),
     s('empties', 'Empties back', allBack, allBack ? day(g.back_on) : g.boxes ? `${g.back} of ${g.boxes}${g.last_day ? ` · by ${day(g.last_day)}` : ''}` : '', emptiesDue),
     closed,
   ] : [
@@ -96,7 +104,8 @@ export function mainAction(g: Glance, next: NextStep | null, may: May, state: { 
     [g.import && g.arrived && g.back < g.boxes && !!g.last_day && daysTo(g.last_day, g.today) <= SOON && (!!g.do_on || g.do_skipped), 'Enter empty returns', 'container'],
     [g.sailed && g.freight_missing, 'Make freight invoice', 'invoicing'],
     [g.sailed && g.local_missing && !g.freight_missing && g.arrived, 'Make local invoice', 'invoicing'],
-    [g.import && fullyPaid(g) && g.do_in && !g.do_on && !g.do_skipped, 'Release the DO', 'lifecycle'],
+    [g.import && g.arrived && !!g.agent_collects && !g.agent_on && !g.do_on && !g.do_skipped, 'Mark agent collected', 'lifecycle'],
+    [g.import && fullyPaid(g) && doClear(g) && g.do_in && !g.do_on && !g.do_skipped, 'Release the DO', 'lifecycle'],
   ]
   for (const [on, label, tab] of want) if (on && may.has(tab)) return { label, tab }
   const step = next?.code ? STEP_BUTTON[next.code] : undefined
@@ -105,10 +114,16 @@ export function mainAction(g: Glance, next: NextStep | null, may: May, state: { 
   return next?.name && may.has('lifecycle') ? { label: 'Open next step', tab: 'lifecycle' } : null
 }
 
+/** What a closed booking still asks for: its page says the same as the list of Accounts. */
+export const leftAfterClosing = (x: ToInvoice | undefined): { key: string; title: string; sub: string }[] => (x ? [{
+  key: 'to_invoice', title: x.part === 'freight' ? 'Freight invoice not made' : x.part === 'local' ? 'Local invoice not made' : x.proforma ? 'Tax Invoice not made' : 'No invoice is made',
+  sub: `The booking is closed, but Accounts still has it to invoice${x.proforma && x.part === 'both' ? '. Only the proforma is there' : ''}`,
+}] : [])
+
 const COVERED = /^(imp_do_release_cha|imp_empty_drop|(imp|exp)_payment|imp_cust_(freight|local)_inv|exp_(freight|local)_invoice|(imp|exp)_close)$/
 /** "What is left": the most pressing first. `docs`: the mandatory documents not in yet, by name. */
 export function whatIsLeft(g: Glance, next: NextStep | null, docs: string[], may: May): Todo[] {
-  if (g.closed_on) return []
+  if (g.closed_on) return leftAfterClosing(g.to_invoice).map((x) => ({ ...x, ...(may.has('invoicing') ? { go: { label: 'Open', tab: 'invoicing' as const } } : {}) }))
   const out: (Todo & { rank: number })[] = [], t = g.today
   const go = (label: string, tab: TabName) => (may.has(tab) ? { label, tab } : undefined)
   const add = (rank: number, x: Todo) => out.push({ ...x, rank })
@@ -123,6 +138,11 @@ export function whatIsLeft(g: Glance, next: NextStep | null, docs: string[], may
   if (g.freight_missing) add(g.sailed ? 2 : 7, { key: 'freight', title: 'Freight invoice not made', sub: g.import ? 'Needed before the DO is released' : 'Needed before closing', go: go('Make', 'invoicing') })
   if (g.local_missing) add(g.arrived ? 2 : 7, { key: 'local', title: 'Local invoice not made', sub: g.import ? 'Needed before the DO is released' : 'Needed before closing', go: go('Make', 'invoicing') })
   if (g.pay === 'Pending') add(g.arrived ? 2 : 6, { key: 'pay', title: 'Customer has not paid everything', sub: g.import ? 'The DO goes out once every invoice is paid' : 'Needed before closing', go: go('Open', 'invoicing') })
+  if (g.import && !g.do_on && !g.do_skipped) {
+    if (g.terms_missing) add(g.arrived ? 2 : 6, { key: 'terms', title: 'House BL not marked Prepaid or Collect', sub: 'It decides who collects the freight. Needed before the DO is released', go: go('Enter', 'shipment') })
+    if (g.agent_collects && !g.agent_on) add(g.arrived ? 2 : 6, { key: 'agent', title: "Agent's confirmation not marked", sub: 'The House BL is Prepaid, so the agent collects the freight. The DO waits for the confirmation', go: go('Mark', 'lifecycle') })
+    if (g.credit_waiting) add(2, { key: 'credit', title: 'A credit note waits for an Admin', sub: 'Needed before the DO is released', go: go('Open', 'invoicing') })
+  }
   if (g.import && g.arrived && !g.do_on && !g.do_skipped) add(3, { key: 'do', title: 'DO not released to the CHA', sub: g.do_in ? `The DO is here${g.do_valid ? `, valid up to ${shortDay(g.do_valid, t)}` : ''}` : 'The DO has not come from the line yet', go: go('Open', 'lifecycle') })
   if (next?.name && !(next.code && COVERED.test(next.code))) {
     const late = !!next.planned && daysTo(next.planned, t) < 0

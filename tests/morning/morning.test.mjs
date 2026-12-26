@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { byUrgency, clock, dayText, notToday, refreshText, stateLine } from '../../src/lib/morning'
+import { MINE, byUrgency, clock, dayText, notToday, refreshText, stateLine } from '../../src/lib/morning'
 
 const rep = { for_day: '2026-12-25', made_at: '2026-12-25T02:28:00Z', checked_at: '2026-12-25T02:28:00Z', status: 'done' }
 // the line under the button
@@ -30,4 +30,7 @@ assert.equal(refreshText(new Set(['a', 'b', 'c']), new Set(['c', 'd'])), 'Checke
 // urgent first, then the line that has stood longer
 const r = (o) => ({ sort: 1100, first_seen: '2026-12-25', ref: 'B', ...o })
 assert.deepEqual([r({ ref: 'B' }), r({ ref: 'A' }), r({ ref: 'C', first_seen: '2026-12-20' }), r({ ref: 'D', sort: 1099 })].sort(byUrgency).map((x) => x.ref), ['D', 'C', 'A', 'B'])
+// the "This is fine" list shows the morning's own lines and the ones it shares with the weekly check, for both companies
+for (const k of ['m_free_end:x:2026-12-25', 'mk_ask:x', 'kl_no_invoice:x', 'free_days:x', 'kl_soa:x:2026-10-01']) assert.ok(MINE.test(k), k)
+for (const k of ['kl_weight:x', 'gstin_wrong:x', 'kl_free_dayss']) assert.ok(!MINE.test(k), k)
 console.log('morning summary: all passed')

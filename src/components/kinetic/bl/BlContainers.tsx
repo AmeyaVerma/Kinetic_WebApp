@@ -63,7 +63,7 @@ export function BlContainers({ d, from, locked }: { d: BlDraft; from: BlBox[]; l
         {!locked && <button type="button" id={`${uid}add`} className="blm-btn" onClick={add}>+ Add container</button>}
         {!locked && <button type="button" className="blm-btn" onClick={() => { setText(''); setPasting(true) }}>Paste from Excel</button>}
         <span className="text-[12.5px] text-text-muted">{typed ? <span className="blm-typed">Typed on this BL</span> : rows.length ? 'From the booking' : ''}</span>
-        {typed && !locked && from.length > 0 && <button type="button" className="blm-link text-[12.5px]" aria-label="Containers: use the booking's" onClick={() => { d.set('boxes', undefined); setSay('The containers of the booking are back.'); setTimeout(() => document.getElementById(`${uid}add`)?.focus(), 0) }}>Use booking</button>}
+        {typed && !locked && from.length > 0 && <button type="button" className="blm-link text-[12.5px]" aria-label="Use booking for the containers" onClick={() => { d.set('boxes', undefined); setSay('The containers of the booking are back.'); setTimeout(() => document.getElementById(`${uid}add`)?.focus(), 0) }}>Use booking</button>}
       </div>
       <p className="sr-only" role="status">{say}</p>
       <ConflictNote d={d} k="boxes" shown={Array.isArray(d.conflicts.boxes?.value) ? (d.conflicts.boxes!.value as BlBox[]).map((b) => [b.no, b.sizeType, b.seal, b.gross, b.pkgs].filter(Boolean).join(' · ')).join('\n') : 'The booking\'s containers'} />

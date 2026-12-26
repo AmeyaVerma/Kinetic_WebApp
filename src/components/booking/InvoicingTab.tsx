@@ -1,3 +1,4 @@
+import { askWhy, hidingOn } from '../../lib/removed'
 import { useEffect, useMemo, useState } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
 import { Button } from '../ui/Button'
@@ -192,7 +193,7 @@ export function InvoicingTab({
                   <td className="px-3 py-2.5 font-mono text-[13px] text-heading">{c.amount.toLocaleString()}</td>
                   <td className="px-3 py-2.5 font-mono text-xs text-body">{c.currency}</td>
                   <td className="px-4 py-2.5 text-right">
-                    <button onClick={() => removeCharge(c.id)} className="text-muted transition-colors hover:text-accent-coral">
+                    <button type="button" aria-label={`Remove ${c.chargeName}`} onClick={() => void (async () => { const why = hidingOn() ? await askWhy(c.chargeName) : undefined; if (why !== null) { const bad = await removeCharge(c.id, why); if (bad) window.alert(bad) } })()} className="text-muted transition-colors hover:text-accent-coral">
                       <Trash2 size={14} />
                     </button>
                   </td>

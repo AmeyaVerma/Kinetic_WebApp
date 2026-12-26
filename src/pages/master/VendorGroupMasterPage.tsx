@@ -14,6 +14,7 @@ import { supabase } from '../../lib/supabaseClient'
 import { Loading } from '../../components/ui/Loading'
 import { MasterDeleteButton } from '../../components/masters/MasterDeleteButton'
 import { MasterTableExcel } from '../../components/masters/MasterTableExcel'
+import { rowKeys } from '../../lib/tabArrows'
 
 /**
  * The shared screen for the masters spec v2 added as a group: Agents, CFS and
@@ -304,7 +305,7 @@ export function VendorGroupMasterPage({ config }: { config: GroupMasterConfig })
                     <tr
                       key={r.id}
                       className="cursor-pointer border-b border-line last:border-0 hover:bg-surface-2/60"
-                      onClick={() => setOpenId(open ? null : r.id)}
+                      onClick={() => setOpenId(open ? null : r.id)} {...rowKeys(() => setOpenId(open ? null : r.id))}
                     >
                       <td className="px-3 py-3 text-muted">
                         {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
