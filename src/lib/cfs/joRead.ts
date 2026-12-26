@@ -11,7 +11,9 @@ const t = (v: string | null | undefined) => (v ?? '').trim() || null
 export const fromEdi = (r: EdiRead): JoRead => ({ from: 'EDI', how: r.kind, bl: r.bl, bl_date: null, vessel: r.vessel, voyage: r.voyage, igm_no: r.igm_no, igm_date: r.igm_date, shipper: null, consignee: null, pol: null, cargo: null, packages: null, weight: null, boxes: r.boxes, repeated: r.repeated })
 
 export function fromBl(r: BlRead, size: (type: string | null | undefined) => { size: string | null; ctype: string | null }, day: (s: string | null | undefined) => string | null): JoRead {
-  return { from: 'BL', how: r._method === 'ocr' ? 'scan' : 'PDF', bl: t(r.bl_no), bl_date: day(r.bl_date), vessel: t(r.vessel), voyage: t(r.voyage), igm_no: null, igm_date: null, shipper: t(r.shipper), consignee: t(r.consignee), pol: t(r.pol), cargo: t(r.commodity), packages: num(r.packages), weight: num(r.gross_weight_kg),
+  // "SAMPLE STAR / 014W" in one box of the BL: the part after the slash is the voyage
+  const both = (r.vessel ?? '').match(/^(.*?[A-Za-z]{2}.*?)\s*\/\s*((?=\S*\d)[A-Z0-9-]{2,8})$/i); const vy = (r.voyage ?? '').split('/').pop()
+  return { from: 'BL', how: r._method === 'ocr' ? 'scan' : 'PDF', bl: t(r.bl_no), bl_date: day(r.bl_date), vessel: t(both?.[1] ?? r.vessel), voyage: t(both ? both[2] : vy), igm_no: null, igm_date: null, shipper: t(r.shipper), consignee: t(r.consignee), pol: t(r.pol), cargo: t(r.commodity), packages: num(r.packages), weight: num(r.gross_weight_kg),
     boxes: r.containers.map((c) => ({ container_no: c.no, ...size(c.type), seal_no: t(c.seal), weight: num(c.gross_kg), packages: num(c.packages) })), repeated: [] }
 }
 

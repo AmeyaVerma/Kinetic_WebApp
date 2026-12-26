@@ -150,7 +150,9 @@ create trigger cfs_noc_guard before update on public.cfs_noc for each row execut
 create or replace function public.cfs_closed_child_guard() returns trigger language plpgsql security definer set search_path to 'public' as $$
 declare j uuid; r record := coalesce(new, old);
 begin
-  if tg_table_name = 'cfs_invoice_lines' then select job_order_id into j from public.cfs_invoices where id = r.invoice_id; else j := r.job_order_id; end if;
+  if tg_table_name in ('cfs_invoice_lines', 'cfs_invoice_containers') then select job_order_id into j from public.cfs_invoices where id = r.invoice_id;
+  elsif tg_table_name = 'cfs_bill_lines' then select job_order_id into j from public.cfs_bills where id = r.bill_id;
+  else j := r.job_order_id; end if;
   if tg_op = 'UPDATE' and tg_table_name in ('cfs_invoices', 'cfs_bills')
      and (to_jsonb(new) - array['paid_amount', 'paid_on', 'updated_at']) = (to_jsonb(old) - array['paid_amount', 'paid_on', 'updated_at']) then return new; end if;
   if tg_op = 'UPDATE' and tg_table_name = 'cfs_containers'

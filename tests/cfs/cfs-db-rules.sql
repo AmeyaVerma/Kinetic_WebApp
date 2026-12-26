@@ -55,7 +55,8 @@ begin
 
   -- payment: the invoice of its own lot counts
   perform set_config('t.uid', acc::text, true), set_config('t.keys', k_acc, true);
-  inv := public.cfs_save_invoice(jsonb_build_object('partner_code', 'MSWC', 'invoice_no', 'T/1', 'customer_id', cu, 'job_order_id', jo, 'lot_id', l1), '[{"description":"Handling","charge_code":"handling","qty":1,"rate":1000}]');
+  inv := public.cfs_save_invoice(jsonb_build_object('partner_code', 'MSWC', 'invoice_no', 'T/1', 'customer_id', cu, 'job_order_id', jo, 'lot_id', l1), '[{"description":"Handling","charge_code":"handling","qty":1,"rate":1000}]', jsonb_build_array(jsonb_build_object('container_id', a, 'container_no', 'ABCD1234567')));
+  if (select count(*) from public.cfs_invoice_containers where invoice_id = inv) <> 1 then raise exception 'FAIL: the containers of the invoice were not saved'; end if;
   if pg_temp.miss(a) <> 'payment (1 invoice not paid in full)' or pg_temp.miss(b) <> 'an invoice' then raise exception 'FAIL: payment per lot: % / %', pg_temp.miss(a), pg_temp.miss(b); end if;
   -- receipts
   s0 := format('insert into cfs_receipts (tenant_id, invoice_id, received_on, mode, reference, amount, tds_amount, advice_path, paid_how) values (%L, %L, ', t, inv);
@@ -142,7 +143,12 @@ begin
   perform pg_temp.no(format('select cfs_issue_invoice(%L, %L, %L)', inv2, 'T/50', td + 1), 'future');
   perform public.cfs_issue_invoice(inv2, 'T/50', td);
   select * into r from public.cfs_invoices where id = inv2; if r.invoice_no <> 'T/50' or r.proforma_no <> 'PI/1' or r.status <> 'issued' then raise exception 'FAIL: number at issue'; end if;
+  -- a vendor's bill with its lines, before and after the job order is closed
+  vd := public.cfs_save_bill(jsonb_build_object('bill_no', 'V/1', 'bill_date', td, 'vendor_name', 'Sample Transporter', 'job_order_id', jo), '[{"description":"Transport","qty":2,"rate":6000,"gst_rate":18}]');
+  if (select count(*) from public.cfs_bill_lines where bill_id = vd) <> 1 or (select total from public.cfs_bills where id = vd) <> 14160 then raise exception 'FAIL: bill with lines'; end if;
   update public.cfs_job_orders set closed = true where id = jo;
+  perform pg_temp.no(format('insert into cfs_bill_lines (tenant_id, bill_id, sr, description, qty, rate, amount) values (%L, %L, 9, %L, 1, 1, 1)', t, vd, 'x'), 'closed');
+  perform pg_temp.no(format('insert into cfs_invoice_containers (tenant_id, invoice_id, sr, container_no) values (%L, %L, 9, %L)', t, inv, 'ABCD1234567'), 'closed');
   update public.cfs_containers set empty_date = td, empty_depot = 'Sample Depot', empty_ref = 'EIR1' where id = a;
   perform pg_temp.no(format('update cfs_containers set seal_no = %L where id = %L', 'x', a), 'closed');
 

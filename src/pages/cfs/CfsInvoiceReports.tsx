@@ -46,7 +46,7 @@ export function FxInvoiceReports({ invs, notes }: { invs: Inv[]; notes: Note_[] 
       <div className="mb-3 flex flex-wrap items-center gap-3 text-[13px] text-mut">
         <label className="flex items-center gap-1">From <input type="date" className="rounded-[8px] border border-line bg-transparent px-2 py-1" value={from} onChange={(e) => setFrom(e.target.value)} /></label>
         <label className="flex items-center gap-1">To <input type="date" className="rounded-[8px] border border-line bg-transparent px-2 py-1" value={to} onChange={(e) => setTo(e.target.value)} /></label>
-        <span className="ml-auto"><ExportBar name={`fedrex-${view}`} headers={data.head} rows={data.rows.map((r) => r.cells)} /></span>
+        <span className="ml-auto flex gap-2"><ExportBar name={`fedrex-${view}`} headers={data.head} rows={data.rows.map((r) => r.cells)} /></span>
       </div>
       {view === 'tds_pending' && <p className="mb-2 text-[12.5px] text-mut">Payments where the customer cut TDS and no TDS declaration or payment advice is attached yet.</p>}
       <Table head={data.head} loading={rc.loading} empty="Nothing in this report.">

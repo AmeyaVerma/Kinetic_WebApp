@@ -30,6 +30,8 @@ import { BackLink } from '../../components/ui/BackLink'
 
 interface CRow { id?: string; container_no: string; size: string; cargo: string; seal_no: string; weight: string; packages: string; delivery_type: string; err?: string }
 const emptyRow = (): CRow => ({ container_no: '', size: '20GP', cargo: 'General', seal_no: '', weight: '', packages: '', delivery_type: '' })
+/** boxes the last save refused, by job order: kept until the next save */
+let carry: { id: string; rows: CRow[]; why: string[] } | null = null
 const blank = { partner_code: '', customer_id: '', customer_name: '', hbl_no: '', hbl_date: '', mbl_no: '', mbl_date: '', etb: '', bl_no: '', bl_date: '', edi_ref: '', jo_type: 'DPD', line: '', vessel: '', voyage: '', port_of_loading: '', port_of_discharge: '', igm_no: '', igm_date: '', item_no: '', eta: '', cha: '', consignee: '', shipper: '', cha_id: '', consignee_id: '', shipper_id: '', line_id: '', vessel_id: '', voyage_id: '', cargo_desc: '', packages: '', weight: '', delivery: 'full', delivery_type: '', edi_count: '', non_dpd_papers: '' }
 type Form = typeof blank
 const num = (s: string) => (s.trim() === '' ? null : Number(s))
@@ -99,7 +101,12 @@ export function CfsJobOrderPage() {
     setF((p) => ({ ...p, ...Object.fromEntries(Object.keys(blank).map((k) => [k, String((row as unknown as Record<string, unknown>)[k] ?? '')])) as Form }))
     const list = (c.data as Container[]) ?? []
     setCs(list)
-    setRows(list.map((x): CRow => ({ id: x.id, container_no: x.container_no, size: x.size ?? '', cargo: x.cargo ?? 'General', seal_no: x.seal_no ?? '', weight: x.weight == null ? '' : String(x.weight), packages: x.packages == null ? '' : String(x.packages), delivery_type: x.delivery_type ?? '' })).concat(list.length ? [] : [emptyRow()]))
+    // boxes the last save could not take stay on the screen with the reason, also when the page moved from New to the saved job order
+    const left = carry?.id === id ? carry : null
+    const saved = list.map((x): CRow => ({ id: x.id, container_no: x.container_no, size: x.size ?? '', cargo: x.cargo ?? 'General', seal_no: x.seal_no ?? '', weight: x.weight == null ? '' : String(x.weight), packages: x.packages == null ? '' : String(x.packages), delivery_type: x.delivery_type ?? '' }))
+    const all = [...saved.map((x) => left?.rows.find((k) => k.id === x.id) ?? x), ...(left?.rows.filter((k) => !k.id) ?? [])]
+    setRows(all.length ? all : [emptyRow()])
+    if (left) setMsg(left.why)
     setEvs((e.data as Ev[]) ?? []); setMails((m.data as Mail[]) ?? []); setFiles((fl.data as JFile[]) ?? [])
     setLoaded(true)
   }, [id, isNew, tenant])
@@ -149,7 +156,7 @@ export function CfsJobOrderPage() {
     if (f.customer_name && f.partner_code) {
       // the customer's own tariff for this CFS (change 7); a name match only for customers not in the master
       const t = cust ? await supabase.from('cfs_tariffs').select('id').eq('tenant_id', tenant).eq('partner_code', f.partner_code).eq('customer_id', cust.id).eq('status', 'active').order('version', { ascending: false }).limit(1)
-        : await supabase.from('cfs_tariffs').select('id').eq('tenant_id', tenant).eq('partner_code', f.partner_code).ilike('customer_name', `%${f.customer_name.split(' ')[0]}%`).eq('status', 'active').order('version', { ascending: false }).limit(1)
+        : await supabase.from('cfs_tariffs').select('id').eq('tenant_id', tenant).eq('partner_code', f.partner_code).ilike('customer_name', f.customer_name.trim().replace(/[%_\\]/g, '\\$&')).eq('status', 'active').order('version', { ascending: false }).limit(1)
       if (t.data?.[0]) tariff_id = t.data[0].id as string
     }
     let change_reason: string | null | undefined
@@ -175,17 +182,19 @@ export function CfsJobOrderPage() {
       if (error) { setErr(error.message); return }
       await supabase.from('cfs_jo_events').insert({ tenant_id: tenant, job_order_id: joId, kind: 'saved', detail: status === 'ready' ? 'Saved as Ready' : `Saved as draft (missing: ${missing.join(', ') || 'a container number fix'})`, by_name: me })
     }
-    const problems: string[] = []
+    const problems: string[] = []; const left = checked.filter((x) => x.container_no.trim() && x.err)
+    if (left.length) problems.push(...left.map((x) => `${x.container_no}: ${x.err}. Not saved.`))
     for (const r of checked.filter((x) => x.container_no.trim() && !x.err)) {
       const c = { tenant_id: tenant, job_order_id: joId, container_no: cleanContainer(r.container_no), size: r.size || null, ctype: r.size.replace(/^\d+/, '') || null, cargo: r.cargo || 'General', seal_no: r.seal_no || null, weight: num(r.weight), packages: num(r.packages), delivery_type: r.delivery_type || null }
       const res = r.id ? await supabase.from('cfs_containers').update(c).eq('id', r.id) : await supabase.from('cfs_containers').insert(c)
-      if (res.error) problems.push(`${c.container_no}: ${res.error.message}`)
+      if (res.error) { problems.push(`${c.container_no}: ${res.error.message} Not saved.`); left.push({ ...r, err: res.error.message }) }
     }
-    if (problems.length) setMsg(problems)
+    if (left.length && status === 'ready') await supabase.from('cfs_job_orders').update({ status: 'draft' }).eq('id', joId!)
+    carry = left.length ? { id: joId!, rows: left, why: problems } : null
     for (const w of waiting) await attach(w.file, w.kind, joId!)
     setWaiting([])
-    toast(status === 'ready' ? 'Saved: Ready' : 'Saved as a draft: nothing typed is lost')
-    if (isNew) nav(`/cfs/job-orders/${joId}`, { replace: true }); else await load()
+    toast(left.length ? `Saved, but ${left.length} container${left.length > 1 ? 's were' : ' was'} not: see the message` : status === 'ready' ? 'Saved: Ready' : 'Saved as a draft: nothing typed is lost')
+    if (isNew) nav(`/cfs/job-orders/${joId}${left.length ? '?tab=containers' : ''}`, { replace: true }); else await load()
   }
 
   const setHold = async () => {
@@ -247,6 +256,7 @@ export function CfsJobOrderPage() {
     const have = new Set(rows.map((x) => cleanContainer(x.container_no)))
     const add = r.boxes.filter((b) => !have.has(b.container_no)).map((b): CRow => ({ ...emptyRow(), container_no: b.container_no, size: sizeWord(b, opts('size')), seal_no: b.seal_no ?? '', weight: b.weight ? String(b.weight) : '', packages: b.packages ? String(b.packages) : '' }))
     setRows((p) => { const keep = p.filter((x) => x.container_no.trim() || x.id); return keep.length + add.length ? [...keep, ...add] : p })
+    if (isNew && r.from === 'EDI') setSource('EDI') // an EDI file makes it an Enbloc job order
     setRead(null)
     const todo = [r.vessel && !voy && !f.voyage_id && `vessel ${[r.vessel, r.voyage].filter(Boolean).join(' ')}`, r.consignee && !con && !f.consignee && `consignee ${r.consignee}`, r.shipper && !shp && !f.shipper && `shipper ${r.shipper}`].filter(Boolean) as string[]
     setMsg(todo.length ? [`Not in the masters yet, pick or add: ${todo.join('; ')}.`] : [])
@@ -433,7 +443,7 @@ export function CfsJobOrderPage() {
           <div className="grid items-start gap-5 xl:grid-cols-[1fr_1fr]">
             <Card title="Document checklist">
               <ul className="space-y-2.5 text-[13.5px]">
-                {([['BL copy', files.some((x) => /bl/i.test(x.kind)) || jo.doc_bl], ['EDI.IGM file', jo.source !== 'EDI' || files.some((x) => /edi/i.test(x.kind))], ['Bill of Entry', jo.doc_boe], ['Duty paid', jo.doc_duty], ['Delivery order', jo.doc_do], ['Out of charge', jo.doc_ooc]] as [string, boolean][]).map(([l, ok]) => (
+                {([['BL copy', files.some((x) => /bl/i.test(x.kind)) || jo.doc_bl], ...(jo.source === 'EDI' ? [['EDI.IGM file', files.some((x) => /edi/i.test(x.kind))]] : []), ['Bill of Entry', jo.doc_boe], ['Duty paid', jo.doc_duty], ['Delivery order', jo.doc_do], ['Out of charge', jo.doc_ooc]] as [string, boolean][]).map(([l, ok]) => (
                   <li key={l} className="flex items-center justify-between gap-3 border-b border-line pb-2 last:border-0"><span className="text-ink">{l}</span><Chip tone={ok ? 'green' : 'red'}>{ok ? 'Received' : 'Missing'}</Chip></li>
                 ))}
               </ul>

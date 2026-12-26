@@ -37,7 +37,8 @@ export function fedrexCompany(cfg: Record<string, string>, priv: Record<string, 
 }
 
 const r2 = (n: number) => Math.round(n * 100) / 100
-const dmy = (d: string | null | undefined) => (d ? `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}` : '')
+// a stored time is UTC: its India day is printed, so a paper made after midnight does not carry yesterday's date
+const dmy = (v: string | null | undefined) => { if (!v) return ''; const d = v.length > 10 && !Number.isNaN(Date.parse(v)) ? new Date(v).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }) : v; return `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}` }
 const words = (n: number) => inWords(n).replace(/^Rupees /, '').replace(/ Only$/, '') + ' Rupees Only'
 
 /** Terms printed on every Fedrex sales document (from the Fedrex Tax Invoice they used before, kept word for word in meaning). */

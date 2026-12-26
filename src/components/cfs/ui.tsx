@@ -59,7 +59,7 @@ export const Tr = ({ children, onClick, red }: { children: ReactNode; onClick?: 
   <tr onClick={onClick} className={`border-b border-line last:border-0 ${onClick ? 'cursor-pointer hover:bg-hov' : ''} ${red ? 'bg-ers/40' : ''}`}>{children}</tr>
 )
 export const Td = ({ children, bold, right, mono, className = '' }: { children?: ReactNode; bold?: boolean; right?: boolean; mono?: boolean; className?: string }) => (
-  <td className={`whitespace-nowrap px-4 py-3 ${bold ? 'font-bold text-ink' : 'text-ink'} ${right ? 'text-right tabular-nums' : ''} ${mono ? 'font-mono text-[12.5px]' : ''} ${className}`}>{children}</td>
+  <td className={`${className.includes('whitespace-normal') ? '' : 'whitespace-nowrap'} px-4 py-3 ${bold ? 'font-bold text-ink' : 'text-ink'} ${right ? 'text-right tabular-nums' : ''} ${mono ? 'font-mono text-[12.5px]' : ''} ${className}`}>{children}</td>
 )
 
 const inputCls = 'w-full rounded-[8px] border border-line bg-card px-3 py-2 text-[13.5px] text-ink placeholder:text-mut focus:border-acc focus:outline-none focus:ring-1 focus:ring-acc disabled:opacity-60'
@@ -75,7 +75,7 @@ export function Lab({ label, children, wide }: { label: string; children: ReactN
 
 export function Pills<T extends string>({ items, value, onChange }: { items: { key: T; label: string; n?: number }[]; value: T; onChange: (k: T) => void }) {
   return (
-    <div className="mb-4 flex flex-wrap gap-2">
+    <div className="mb-4 flex flex-wrap gap-2 [.pill-row_&]:mb-0">
       {items.map((i) => (
         <button key={i.key} type="button" onClick={() => onChange(i.key)} className={`m-press rounded-full border px-3.5 py-1.5 text-[13px] font-medium transition-colors ${value === i.key ? 'border-acc bg-acc text-accink' : 'border-line bg-card text-ink hover:bg-hov'}`}>
           {i.label}{i.n !== undefined ? ` ${i.n}` : ''}

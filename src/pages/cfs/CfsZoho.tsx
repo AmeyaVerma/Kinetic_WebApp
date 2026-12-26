@@ -3,6 +3,7 @@ import { supabase } from '../../lib/supabaseClient'
 import { Button } from '../../components/ui/Button'
 import { Card, Chip, ErrorLine, Input, Lab, Note, Table, Td, Tr, useCan } from '../../components/cfs/ui'
 import { fmtDT, todayIso, useCfsTenant, useConfig, useRows } from '../../lib/cfs/core'
+import { exportRefusal } from '../../lib/exportLog'
 import { downloadCsv } from '../../lib/csv'
 import { ZOHO_BILL, ZOHO_CREDIT, ZOHO_INVOICE, zohoBills, zohoCredits, zohoInvoices, type ZBill, type ZInv, type ZLine } from '../../lib/cfs/zohoExport'
 
@@ -34,7 +35,10 @@ export function CfsZohoPanel() {
         const b = await page('cfs_bills', '*', (q) => q.eq('status', 'approved').gte('bill_date', from).lte('bill_date', to)); const v = new Map((await page('cfs_vendors', 'id, gstin', (q) => q)).map((x) => [String(x.id), (x.gstin as string | null) ?? null])); const l = await linesOf('cfs_bill_lines', 'bill_id', b.map((x) => String(x.id)))
         head = ZOHO_BILL; n = b.length; rows = zohoBills(b.map((x) => ({ bill: { ...(x as unknown as ZBill), gst_mode: String(x.gst_mode ?? 'intra'), vendor_gstin: v.get(String(x.vendor_id)) ?? null, jo_no: jn(x) }, lines: l.get(String(x.id)) ?? [{ description: String(x.description ?? 'CFS charges'), sac: '996711', qty: 1, rate: Number(x.subtotal), amount: Number(x.subtotal), gst_rate: Number(x.subtotal) ? Math.round((Number(x.gst) / Number(x.subtotal)) * 100) : 0 }] })))
       }
-      if (!rows.length) setMsg('Nothing between these dates.'); else { await downloadCsv(`zoho-${what}-${from}-to-${to}.csv`, rows.map((r) => Object.fromEntries(head.map((h, i) => [h, r[i]])))); setMsg(`${n} ${what === 'credits' ? 'credit notes' : what} in the file. In Zoho Books use Import on the same page; they come in as drafts.`) }
+      if (!rows.length) setMsg('Nothing between these dates.'); else {
+        // a file without its amounts would go into Zoho wrong: all of it or nothing
+        const no = await exportRefusal(head); if (no) { setErr(no); return }
+        await downloadCsv(`zoho-${what}-${from}-to-${to}.csv`, rows.map((r) => Object.fromEntries(head.map((h, i) => [h, r[i]])))); setMsg(`${n} ${what === 'credits' ? 'credit notes' : what} in the file. In Zoho Books use Import on the same page; they come in as drafts.`) }
     } catch (e) { setErr(e instanceof Error ? e.message : 'The file could not be made.') } finally { setBusy('') }
   }
   return (

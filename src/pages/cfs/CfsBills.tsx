@@ -70,7 +70,7 @@ export function CfsBillsPage() {
         <Stat key="n" label="No paper attached" value={files.loading ? undefined : bills.rows.filter((b) => billCounts(b) && !paper(b.id)).length} note="Vendor invoice not uploaded" onClick={() => setF('all')} />,
       ]}</FxHeroFigures>
       <ErrorLine msg={err ?? bills.error} />
-      <div className="mb-3 flex flex-wrap items-center gap-3"><Pills value={f} onChange={setF} items={[{ key: 'all', label: 'All', n: sets.all.length }, { key: 'entered', label: 'To approve', n: sets.entered.length }, { key: 'due', label: 'To pay', n: sets.due.length }, { key: 'paid', label: 'Paid', n: sets.paid.length }, { key: 'rejected', label: 'Rejected', n: sets.rejected.length }]} /><Input className="max-w-[260px]" placeholder="Bill, vendor or job order" value={q} onChange={(e) => setQ(e.target.value)} /></div>
+      <div className="pill-row mb-4 flex flex-wrap items-center gap-3"><Pills value={f} onChange={setF} items={[{ key: 'all', label: 'All', n: sets.all.length }, { key: 'entered', label: 'To approve', n: sets.entered.length }, { key: 'due', label: 'To pay', n: sets.due.length }, { key: 'paid', label: 'Paid', n: sets.paid.length }, { key: 'rejected', label: 'Rejected', n: sets.rejected.length }]} /><Input className="max-w-[260px]" placeholder="Bill, vendor or job order" value={q} onChange={(e) => setQ(e.target.value)} /></div>
       <Table head={['Bill', 'Date', 'Vendor', 'Job order', 'Total', 'TDS', 'Balance', 'Due date', 'Paper', 'Status']} loading={bills.loading} empty={q || f !== 'all' ? 'No bill here.' : 'No purchase invoice yet. Upload the vendor’s bill and the form fills itself.'}>
         {rows.map((b) => { const st = billState(b); const late = st !== 'Paid' && (b.status ?? 'approved') === 'approved' && (b.due_date ?? '9') < todayIso(); return (
           <Tr key={b.id} onClick={() => setOpen(b.id)}><Td bold>{b.bill_no}</Td><Td>{fmtDate(b.bill_date)}</Td><Td>{b.vendor_name}</Td><Td>{joNo(b.job_order_id)}</Td><Td right>{inr(b.total)}</Td><Td right>{b.tds_amount ? inr(b.tds_amount) : ''}</Td><Td right>{st === 'Rejected' ? '' : inr(billDue(b))}</Td>
@@ -165,7 +165,7 @@ function BillForm({ edit, paper, more, all, y, onClose, onDone }: { edit: Bill |
       setRead(r); setState(r.no || r.total !== null || r.taxable !== null ? 'done' : 'none')
       setF((p) => ({ ...p, bill_no: r.no ?? p.bill_no, bill_date: date || p.bill_date, due_date: r.due ?? p.due_date, jo: jo || p.jo }))
       if (vd) takeVendor(vd, date || todayIso())
-      setLs(billLines(r, defs.rows))
+      setLs(billLines(r, defs.rows, text.map((l) => l.text)))
     })()
   }, [file, ready, y.loading]) // eslint-disable-line react-hooks/exhaustive-deps
 

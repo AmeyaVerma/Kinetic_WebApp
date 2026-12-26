@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useRef, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { supabase } from '../../lib/supabaseClient'
 import { useAuthStore } from '../../store/useAuthStore'
@@ -59,11 +59,12 @@ export function CfsInvoicePage() {
   const [qs] = useSearchParams()
   const preJo = isNew ? qs.get('jo') : null
   useEffect(() => {
-    if (!preJo || f.jo) return
+    // waits for the customer list: picked before it was here, the billing party stayed empty
+    if (!preJo || f.jo || customers.loading) return
     const j = y.list.find((x) => x.id === preJo); if (!j) return
     setF((p) => ({ ...p, partner_code: j.partner_code, jo: j.id }))
     const c = customers.rows.find((x) => x.id === j.customer_id) ?? customers.rows.find((x) => x.name === j.customer_name); if (c) pickParty(c.id)
-  }, [preJo, y.list, customers.rows]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [preJo, y.list, customers.rows, customers.loading]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (jo) void supabase.from('cfs_lots').select('id, lot_no').eq('job_order_id', jo.id).order('lot_no').then((r) => setLots((r.data as { id: string; lot_no: number }[]) ?? [])) }, [jo?.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // the proforma number fills itself with the next one of the CFS's series (Settings); the tax invoice gets its own number when it is issued, as RKS
@@ -110,6 +111,9 @@ export function CfsInvoicePage() {
       return { id: c.id, sr: i + 1, container_no: c.container_no, size: c.size, cargo: c.cargo, scan_type: c.scan_type, examine: c.rms ? 'RMS' : c.below25 ? 'Below 25%' : c.above25 ? 'Above 25%' : 'None', weight: c.weight, gate_in: c.cfs_in_date, storage_from: st.from, storage_to: st.to, total_days: st.total || null, storage_charges: sr?.rate != null ? sr.rate * sr.qty : 0 }
     }))
   }
+  // opened from a job order: the charges of the tariff are there at once
+  const drafted = useRef(false); const ready = !tariffs.loading && !tLines.loading && !tAdd.loading && !defs.loading
+  useEffect(() => { if (!preJo || drafted.current || !ready || f.jo !== preJo || !jo || lines.length || !boxesOf().length) return; drafted.current = true; draft() }, [preJo, ready, f.jo, f.party, y.rows]) // eslint-disable-line react-hooks/exhaustive-deps
   const addCharge = () => { const d = defs.rows.find((x) => x.code === addPick); if (!d) return; setLines((p) => mergeSameItems([...p, { description: d.name, charge_code: d.code, qty: String(Math.max(1, conts.length || boxesOf().length)), ...rateOf(d.code), mandatory: false, container_id: null }])); setAddPick('') }
 
   // 2440 (RKS way): GST rate per line from the charge master, split per line, total rounded to the rupee with the round-off shown
@@ -133,6 +137,8 @@ export function CfsInvoicePage() {
     if (!lines.length) { setErr('The invoice has no lines.'); return }
     const lines_ = mergeSameItems(lines)
     if (lines.some((l) => !l.description.trim())) { setErr('Every line needs a description.'); return }
+    const noRate = lines.filter((l) => l.rate.trim() === '' || !(Number(l.rate) >= 0) || !(Number(l.qty) > 0))
+    if (noRate.length) { setErr(`No rate or quantity: ${noRate.map((l) => l.description).join(', ')}. Type it (0 only if it is free of charge), or remove the line.`); return }
     if (missingMand.length) { setErr(`Mandatory: ${missingMand.map(defName).join(', ')}. Use "Draft lines from the tariff".`); return }
     const s = editing && inv ? inv : null
     const { data, error } = await supabase.rpc('cfs_save_invoice', {

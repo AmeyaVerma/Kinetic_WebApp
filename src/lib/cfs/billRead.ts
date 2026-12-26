@@ -36,13 +36,31 @@ export const gstRateOf = (taxable: number | null, gst: number | null) => {
   const p = (gst / taxable) * 100
   return [0, 5, 12, 18, 28, 40].reduce((a, b) => (Math.abs(b - p) < Math.abs(a - p) ? b : a))
 }
-export function billLines(read: LineInvoice, defs: ChargeLite[]): BillLine[] {
+/** "1 Container transportation 996511 2 6,000.00 12,000.00": the plain table of a transporter's or a yard's own bill, which the shipping line reader does not know. A row counts only when quantity x rate is its amount. */
+export function plainRows(text: string[]): { name: string; sac: string | null; qty: number; rate: number }[] {
+  const n = (s: string | undefined) => (s && /^[\d,]+(\.\d{1,3})?$/.test(s) ? Number(s.replace(/,/g, '')) : NaN)
+  return text.flatMap((l) => {
+    const w = l.replace(/[₹|]|\bRs\.?/g, ' ').trim().split(/\s+/)
+    if (/^\d{1,3}[.)]?$/.test(w[0])) w.shift()
+    for (let i = 1; i < w.length - 2; i++) {
+      const j = /^[A-Za-z]{2,5}\.?$/.test(w[i + 1]) ? i + 2 : i + 1 // "3 Nos 500 1,500"
+      const qty = n(w[i]), rate = n(w[j]), amt = n(w[j + 1])
+      if (!(qty > 0 && qty < 10000 && rate > 0 && Math.abs(qty * rate - amt) < 0.5)) continue
+      const sac = i > 1 && /^(99\d{2,4}|\d{8})$/.test(w[i - 1]) ? w[i - 1] : null; const name = w.slice(0, sac ? i - 1 : i).join(' ')
+      return /[A-Za-z]{3}/.test(name) ? [{ name, sac, qty, rate }] : []
+    }
+    return []
+  })
+}
+export function billLines(read: LineInvoice, defs: ChargeLite[], text: string[] = []): BillLine[] {
   const rate = gstRateOf(read.taxable, read.gst)
   const make = (name: string, qty: number, unit: number): BillLine => { const d = chargeOf(name, defs); return { ...blankBillLine(), charge_id: d?.id ?? '', charge_code: d?.code ?? '', description: d?.name ?? name, qty: String(qty), rate: String(r2(unit)), gst_rate: String(rate), sac: d?.sac ?? '996711' } }
   const inr = read.charges.filter((c) => (c.inr ?? 0) > 0)
   const got = r2(inr.reduce((s, c) => s + (c.inr ?? 0), 0))
   // the lines are used only when they add up to the paper; otherwise one line with the paper's own taxable amount
   if (inr.length && (read.taxable === null || Math.abs(got - read.taxable) <= 1)) return inr.map((c) => { const q = c.qty && c.qty > 0 && Math.abs(r2((c.inr ?? 0) / c.qty) * c.qty - (c.inr ?? 0)) < 0.01 ? c.qty : 1; return make(c.name, q, (c.inr ?? 0) / q) })
+  const rows = plainRows(text)
+  if (rows.length && read.taxable !== null && Math.abs(rows.reduce((s, r) => s + r.qty * r.rate, 0) - read.taxable) <= 1) return rows.map((r) => ({ ...make(r.name, r.qty, r.rate), ...(r.sac ? { sac: r.sac } : {}) }))
   const base = read.taxable ?? (read.total !== null && read.gst !== null ? r2(read.total - read.gst) : null)
   return base ? [make(read.charges[0]?.name ?? 'As per bill', 1, base)] : [blankBillLine()]
 }

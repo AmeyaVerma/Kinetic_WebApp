@@ -62,6 +62,12 @@ docs.push(['5 Fedrex Purchase Invoice SAMPLE', fedrexBillDoc({ bill_no: 'TRN/202
   [{ description: 'Port to CFS transport', sac: '996791', qty: 2, rate: 12000, amount: 24000, gst_rate: 18, container_no: 'TGHU4122030, MSKU7088154' }], { gstin: '27AAAAA1111A1Z1', state: 'Maharashtra', address: 'Uran, Navi Mumbai 400702', bank_name: 'Sample Bank (sample)', bank_account: '1111 2222 3333 (sample)', bank_ifsc: 'SMPL0000001' },
   { jo_no: 'FTM-JO-0912', bl_no: 'KLNSHA2611047', igm_no: '1221457', vessel: 'MAERSK SAMPLE / 612W', consignee_name: 'Sample Industries Pvt Ltd', cha_name: null }, co, mswc)])
 
+// long pages: 60 boxes and 26 charge lines on one invoice
+const many: FxCont[] = Array.from({ length: 60 }, (_, i) => ({ ...conts[i % 2], container_no: `TEST${1234500 + i}`, size: i % 3 ? '40HC' : '20GP' }))
+const longLines = Array.from({ length: 26 }, (_, i) => L(`${lines[i % lines.length].description} (SAMPLE LINE ${i + 1})`, 1 + (i % 4), 900 + i * 50))
+docs.push(['9 Fedrex Tax Invoice LONG (60 boxes, 26 lines) SAMPLE', fedrexInvoiceDoc({ ...tax, ...sums(longLines, 'inter') }, lineSplit(longLines, 'inter'), many, co, drt)])
+docs.push(['10 Fedrex Proforma LONG (60 boxes, 7 lines) SAMPLE', fedrexInvoiceDoc(proforma, lineSplit(lines, 'intra'), many, co, mswc)])
+
 void (async () => {
   for (const [name, d] of docs) {
     writeFileSync(`${dir}/${name}.pdf`, Buffer.from(await (await rksPdfBlob(d, fonts)).arrayBuffer()))
