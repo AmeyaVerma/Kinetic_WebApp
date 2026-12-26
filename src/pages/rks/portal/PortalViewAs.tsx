@@ -30,5 +30,5 @@ export function PortalViewAs({ user, account }: { user: AppUser; account: string
       <button type="button" className="rounded-btn border border-white/70 px-2 py-0.5" onClick={close}>Close</button>
     </div>
   )
-  return <>{bar}{err ? <p className="p-8 text-center text-[13px] text-danger" role="alert">{err}</p> : got ? <RksPortal user={{ ...user, name: got.who }} home={got.home} /> : <Loading />}</>
+  return <>{bar}{err ? <p className="p-8 text-center text-[13px] text-danger" role="alert">{err}</p> : got ? <RksPortal user={{ ...user, name: got.who }} home={got.home} onLeave={close} /> : <Loading />}</>
 }

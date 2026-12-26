@@ -59,7 +59,12 @@ export function ExternalPortal({ user }: { user: AppUser }) {
   // portal accounts, kl_portal_me is missing or refuses, and the portal below shows exactly as before.
   const [kl, setKl] = useState<{ me: PortalMe | null; rks: RksHome | null } | null>(null)
   const [first, setFirst] = useState<boolean | null>(null) // signed in with the password we gave (SQL 3473)
-  useEffect(() => { void supabase.rpc('portal_must_change_password').then(({ data }) => setFirst(data === true)) }, [])
+  const [failed, setFailed] = useState(false)
+  const ask = () => void supabase.rpc('portal_must_change_password').then(({ data, error }) => {
+    if (error && error.code !== 'PGRST202' && error.code !== '42883') return setFailed(true) // not "no": the wrong page would open. A database without 3473 has no such call.
+    setFailed(false); setFirst(data === true)
+  })
+  useEffect(ask, [])
   // Pack 2.1: the tab shows the company of the address and its icon ("Kinetic Line · Agent portal").
   useEffect(() => { applyPortalTab(hostCompanyKind(), user.role === 'agent' ? 'agent' : 'customer') }, [user.role])
   useEffect(() => {
@@ -73,6 +78,7 @@ export function ExternalPortal({ user }: { user: AppUser }) {
     })
     return () => { cancelled = true }
   }, [first])
+  if (failed) return <p className="p-8 text-center text-sm" role="alert">The portal did not open. Check your connection. <button type="button" className="font-medium text-link hover:underline" onClick={ask}>Try again</button></p>
   if (first) return <FirstPassword onDone={() => setFirst(false)} />
   if (!kl) return <Loading />
   if (kl.me) return <KlPortal user={user} me={kl.me} />

@@ -148,6 +148,7 @@ begin
   select * into r from public.ff_hbl_draft_reviews x where x.doc_file_id = f.id and x.tenant_id = v_t and x.status <> 'Withdrawn' order by x.sent_at desc limit 1 for update;
   if coalesce(p_confirmed, false) then
     if r.status = 'Approved' then return; end if;
+    if r.status = 'Correction' and public.is_rks_tenant(v_t) then raise exception 'The customer asked for a correction on this draft. Upload the corrected draft first.' using errcode = 'restrict_violation'; end if;
     if r.status = 'Waiting' then v_id := r.id;
     else
       insert into public.ff_hbl_draft_reviews (tenant_id, ff_shipment_id, doc_file_id, version, sent_by, sent_by_name, status, sent_at)
@@ -190,7 +191,9 @@ begin
     -- showing a draft the customer already approved does not ask them again
     ('rks_send_hbl_draft_to_portal', $a$  if v_id is not null then return v_id; end if;$a$, $b$  if v_id is not null then return v_id; end if;
   select x.id into v_id from (select r.id, r.status from public.ff_hbl_draft_reviews r where r.doc_file_id = p_file and r.status <> 'Withdrawn' order by r.sent_at desc limit 1) x where x.status = 'Approved'; -- 3470
-  if v_id is not null then return v_id; end if;$b$),
+  if v_id is not null then return v_id; end if;
+  if public.is_rks_tenant(v_t) and coalesce((select r.status from public.ff_hbl_draft_reviews r where r.doc_file_id = p_file and r.status <> 'Withdrawn' order by r.sent_at desc limit 1), '') = 'Correction' then
+    raise exception 'The customer asked for a correction on this draft. Upload the corrected draft first.' using errcode = 'restrict_violation'; end if;$b$),
     -- a payment report touches only the reported_ columns, so a closed month does not stop it
     ('tg_period_lock', $a$  if tg_table_name = 'invoices' then$a$, $b$  if tg_table_name = 'invoices' and tg_op = 'UPDATE' and coalesce(current_setting('app.payment_report', true), '') = '1' then return new; end if; -- 3470
   if tg_table_name = 'invoices' then$b$)

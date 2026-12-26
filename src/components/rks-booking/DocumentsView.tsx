@@ -321,7 +321,7 @@ function HblDraftConfirm({ draft, reviews, current, sending, canSend, onSend, on
       <div className="space-y-2" data-testid="hbl-confirm">
         {portal && <ReviewRow r={current} />}
         <div className="flex flex-wrap items-center justify-between gap-3">
-          {portal && yes ? <span /> : (
+          {current?.status === 'Correction' ? <span className="bk-muted text-[13px]">Upload the corrected draft. The customer confirms that one.</span> : portal && yes ? <span /> : (
             <label className="inline-flex items-center gap-2 text-[13px]">
               <input type="checkbox" className="h-4 w-4" checked={tick ?? onMail} disabled={busy || !canSend} onChange={(e) => { const on = e.target.checked; setTick(on); void run(() => tickHblDraftMail(draft.id, on)) }} />
               Customer confirmed on mail

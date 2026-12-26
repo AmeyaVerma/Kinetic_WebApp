@@ -26,6 +26,7 @@ import { HOLD_REASONS, RETIRED_REASONS, holdLine, retiredMark } from '../../lib/
 // final decisions 14 Dec: Hold asks one short reason (typed, or one of these picked from the list); the reason shows on the booking
 // (lib/holdReasons). F191: two reasons say what became of the booking and show as its mark: Cancelled by customer, Number free to reuse.
 function HoldReasonPicks({ value, onPick }: { value: string; onPick: (r: string) => void }) {
+  const portal = useCompanyKind() === 'rks' // docs/RKS_PORTAL_RULES.md rule 12
   const chip = (r: string) => (
     <button key={r} type="button" aria-pressed={value === r} onClick={() => onPick(r)}
       className={`min-h-10 rounded-full border px-3 text-xs font-medium sm:min-h-8 ${value === r ? 'border-accent bg-accent text-accent-ink' : 'border-border bg-surface text-text hover:bg-surface-head'}`}>{r}</button>
@@ -34,6 +35,7 @@ function HoldReasonPicks({ value, onPick }: { value: string; onPick: (r: string)
     <div className="w-full space-y-1.5">
       <div className="flex flex-wrap gap-1.5" aria-label="Waiting for something">{HOLD_REASONS.map(chip)}</div>
       <div className="flex flex-wrap items-center gap-1.5"><span className="text-xs text-text-muted">Not going ahead:</span>{RETIRED_REASONS.map(chip)}</div>
+      {portal && <p className="text-xs text-text-muted">The customer reads the reason you pick here on their portal. A reason you type yourself stays with us.</p>}
     </div>
   )
 }

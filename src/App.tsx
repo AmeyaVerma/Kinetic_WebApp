@@ -340,7 +340,11 @@ export default function App() {
 
   // Rule 24 (docs/RKS_PORTAL_RULES.md): an Admin looks at the RKS customer portal as one login sees it, in its own tab
   const view = user.role === 'admin' && kind === 'rks' ? requestedView() : null
-  if (view) return <BrowserRouter><Suspense fallback={<BootLoading />}><PortalViewAs user={user} account={view} /></Suspense></BrowserRouter>
+  if (view) return (
+    <MfaGate role={user.role} onSignOut={signOut}><OtpGate onSignOut={signOut}><DataUseGate onSignOut={signOut}>
+      <BrowserRouter><Suspense fallback={<BootLoading />}><PortalViewAs user={user} account={view} /></Suspense></BrowserRouter>
+    </DataUseGate></OtpGate></MfaGate>
+  )
 
   // External roles → scoped portal, no internal shell
   if (isExternal(user.role)) {

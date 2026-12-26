@@ -40,7 +40,7 @@ const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kol
 /** A credit note is already taken off its invoice, so it is never counted. The figures count what is left to pay on an open invoice, and the full amount of a paid one. */
 const owing = (invs: RksInvoice[]) => invs.filter((i) => i.docKind !== 'Credit Note').map((i) => (i.paidAt ? i : { ...i, amount: i.balance }))
 
-export function RksPortal({ user, home }: { user: AppUser; home: RksHome }) {
+export function RksPortal({ user, home, onLeave }: { user: AppUser; home: RksHome; /** "View as customer": Log out closes the view, not the Admin's own session */ onLeave?: () => void }) {
   const { signOut } = useAuthStore()
   const company = home.companyCode
   const [rows, setRows] = useState<RksShipmentRow[] | null>(null)
@@ -73,7 +73,7 @@ export function RksPortal({ user, home }: { user: AppUser; home: RksHome }) {
   const reloadInvoices = () => void loadRksInvoices().then(setInvoices).catch(() => undefined)
 
   return (
-    <PortalShell company={company} portal="customer" partyName={home.partyName} userName={user.name || user.email} menu={menu} onSignOut={() => void signOut()}>
+    <PortalShell company={company} portal="customer" partyName={home.partyName} userName={user.name || user.email} menu={menu} onSignOut={() => (onLeave ? onLeave() : void signOut())}>
       {error && <Banner tone="bad">{error}</Banner>}
       {!rows || !invoices ? <Loading /> : (
         <Routes>

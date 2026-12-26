@@ -4,7 +4,7 @@ create table auth.users (id uuid primary key, email text, encrypted_password tex
 alter table public.parties add tenant_id uuid default u(100), add kyc text default 'Full';
 alter table public.profiles add role text, add tenant_id uuid;
 alter table public.memberships add is_approver boolean default false, add created_at timestamptz default now();
-alter table public.portal_accounts add created_by text, add created_at timestamptz default now(), add agent_id uuid;
+alter table public.portal_accounts add created_by text, add agent_id uuid;
 create table public.company_email_settings (tenant_id uuid, subject_prefix text, from_name text, portal_url text, from_address text, reply_to text);
 insert into company_email_settings values (u(100), 'RKS', 'RKS', 'https://portal.example', 'x@example.com', null);
 alter table public.notification_outbox add if not exists last_error text, add from_address text, add from_name text, add reply_to text, add link text, add created_at timestamptz default now();
@@ -41,7 +41,7 @@ create function public.new_login(n int, party int, r text default 'Operations') 
   insert into auth.users values (public.u(n), 'p' || n || '@example.com', 'hash-temp-' || n, null); insert into public.profiles (id, name) values (public.u(n), 'x');
   perform public.portal_temp_password_mark(public.u(n), (j ->> 'actor')::uuid);
   return public.portal_staff_login_finish((j ->> 'actor')::uuid, (j ->> 'tenant_id')::uuid, public.u(n), public.u(party), 'Person ' || n, 'p' || n || '@example.com', r, true); end $$;
-insert into parties (id, display_name, kyc) values (u(210), 'Fresh Co', 'Partial'), (u(211), 'Overseas Co', 'Not needed');
+insert into parties (id, display_name, kyc) values (u(210), 'Fresh Co', 'Partial'), (u(211), 'Overseas Co', 'Not needed'), (u(212), 'Papers Missing Co', 'None');
 -- 1, 5
 select who(3); select refused('1: staff cannot make a login', 'select new_login(50, 210)', 'Only an Admin');
 select who(11); select refused('1: nor can a customer', 'select new_login(50, 210)', 'Only an Admin');
@@ -104,6 +104,11 @@ select set_config('request.headers', '', false); select who(1); select ok('24: w
 update portal_accounts set created_at = now() - interval '100 days' where user_id = u(52);
 select ok('7: unused logins stand first and still work', (select array_agg(email) filter (where unused) = array['p52@example.com'] from portal_staff_all_logins()));
 -- 26, 6
+insert into portal_login_requests (id, tenant_id, party_id, requested_by, name, email, portal_role, status) values (u(702), u(100), u(210), u(50), 'Made', 'p54@example.com', 'Viewer', 'Approved');
+update portal_login_requests set made_at = now() where id = u(702); select portal_staff_login_remove((select id from portal_accounts where user_id = u(54)));
+select ok('2: a request already used does not come back', portal_staff_overview(u(210)) -> 'requests' @> '[{"email":"new@example.com","approved":true}]' and (portal_staff_overview(u(210)) -> 'requests')::text not like '%p54@%');
+select refused('5: nor past the table itself', format('insert into portal_accounts (user_id, tenant_id, party_id, kind) values (%L, %L, %L, %L)', u(1), u(100), u(212), 'customer'), 'KYC is not complete');
+do $$ begin perform new_login(56, 210); end $$; insert into portal_login_requests (tenant_id, party_id, requested_by, name, email, portal_role) values (u(100), u(210), u(50), 'Six', 'p57@example.com', 'Viewer');
 select ok('26: all closed in one press', portal_staff_logins_close(u(210)) = 6); select ok('26: none left, and no request either', not exists (select 1 from portal_accounts where party_id = u(210)) and (select status = 'Rejected' from portal_login_requests where id = u(701)));
 select who(50); select ok('6: it stops at once', rks_portal_home() is null and not exists (select 1 from rks_portal_shipments())); select ok('26: the bookings stay', (select count(*) = 1 from ff_shipments where booking_party_id = u(210)));
 select who(1); \ir ../../supabase/migrations/3473_undo.sql

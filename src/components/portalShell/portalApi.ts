@@ -112,6 +112,7 @@ export async function loadNotices(): Promise<PortalNotice[]> {
 }
 /** How many are unread, for the bell. 0 when it cannot be read: a missing count must never block the page. */
 export async function countUnreadNotices(): Promise<number> {
+  if (viewingPortal()) return 0 // they would be the Admin's own
   const { count, error } = await supabase.from('notifications').select('id', { count: 'exact', head: true }).is('read_at', null)
   return error ? 0 : count ?? 0
 }

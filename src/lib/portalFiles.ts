@@ -2,9 +2,8 @@
 export interface PortalFile { path: string; name: string; type: string; size: number | null }
 type Row = Record<string, unknown>
 
-export const REQUEST_FILE_TYPES = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp',
-  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'application/vnd.ms-excel',
-  'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'application/msword']
+export const REQUEST_FILE_TYPES = ['application/pdf', 'image/jpeg', 'image/png', // the same kinds lib/uploadRules lets through
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document']
 export const REQUEST_FILE_MAX = 10 * 1024 * 1024
 export const REQUEST_FILES_PER_MESSAGE = 5
 

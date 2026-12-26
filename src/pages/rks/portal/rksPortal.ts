@@ -22,6 +22,8 @@ export interface RksHome {
 }
 
 export interface RksShipmentRow {
+  /** the hold in the customer's words */
+  holdLine: string | null
   id: string
   ref: string
   direction: string | null
@@ -49,7 +51,6 @@ export interface RksDoc { id: string; bookingRef?: string; slot: string; version
 
 export interface RksShipmentDetail extends Omit<RksShipmentRow, 'createdAt' | 'containerType' | 'numberOfContainers'> {
   fpodEta: string | null
-  holdLine: string | null
   lineName: string | null
   vesselName: string | null
   voyageNo: string | null
@@ -94,7 +95,7 @@ function toShipment(r: Row): RksShipmentRow {
   return {
     id: String(r.id), ref: String(r.ref), direction: s(r.direction), mode: String(r.mode ?? ''), customerReference: s(r.customer_reference),
     origin: s(r.origin), portOfLoading: s(r.port_of_loading), destination: s(r.destination), fpod: s(r.fpod), etd: s(r.etd), eta: s(r.eta),
-    workflowStatus: s(r.workflow_status), lcStage: s(r.lc_stage), lcClosed: b(r.lc_closed), onHold: b(r.on_hold), doIssued: b(r.do_issued),
+    workflowStatus: s(r.workflow_status), lcStage: s(r.lc_stage), lcClosed: b(r.lc_closed), onHold: b(r.on_hold), holdLine: s(r.hold_line), doIssued: b(r.do_issued),
     hblNo: s(r.hbl_no), containerType: s(r.container_type), numberOfContainers: s(r.number_of_containers), createdAt: String(r.created_at ?? ''),
     hblDraftWaiting: b(r.hbl_draft_waiting),
   }
@@ -135,7 +136,7 @@ export async function loadRksShipment(ref: string): Promise<RksShipmentDetail | 
   const base = toShipment(r)
   return {
     ...base,
-    fpodEta: s(r.fpod_eta), holdLine: s(r.hold_line), lineName: s(r.line_name), vesselName: s(r.vessel_name), voyageNo: s(r.voyage_no), shipper: s(r.shipper), consignee: s(r.consignee),
+    fpodEta: s(r.fpod_eta), lineName: s(r.line_name), vesselName: s(r.vessel_name), voyageNo: s(r.voyage_no), shipper: s(r.shipper), consignee: s(r.consignee),
     notifyParty: s(r.notify_party), commodity: s(r.commodity), packages: s(r.packages), packageType: s(r.package_type),
     grossWeightKg: s(r.gross_weight_kg), freeDays: Number(r.free_days ?? 0), freeUntil: s(r.free_until),
     containers: ((r.containers ?? []) as Row[]).map((c) => ({ containerNo: String(c.container_no), sizeType: s(c.size_type), sealNo: s(c.seal_no) })),

@@ -6,6 +6,8 @@ select 3473, p.oid::regprocedure::text, pg_get_functiondef(p.oid) from pg_proc p
 
 -- Rule 3: up to 5 logins for one customer; an Admin can allow more
 alter table public.parties add column if not exists portal_login_max int check (portal_login_max between 1 and 50);
+-- set once the login a colleague asked for is made, so the request does not come back when that login is removed later
+alter table public.portal_login_requests add column if not exists made_at timestamptz;
 -- Rule 4: the stamp is of the password we gave. Once the person sets their own, it no longer matches and the portal opens.
 create table if not exists public.portal_temp_passwords (user_id uuid primary key, stamp text not null, set_at timestamptz not null default now(), set_by uuid);
 -- Rule 25
@@ -70,6 +72,15 @@ begin
   if n >= p.lim then raise exception 'This customer already has % logins, which is the limit. Allow one more first.', n using errcode = 'restrict_violation'; end if;
 end $$;
 
+-- the same two rules however a login is linked (Permissions, Portal logins writes the table directly)
+create or replace function public.tg_portal_login_room() returns trigger language plpgsql security definer set search_path to 'public' as $$
+begin
+  if new.kind = 'customer' and not coalesce(new.is_test, false) and public.is_rks_tenant(new.tenant_id) then perform public._portal_login_room(new.party_id); end if;
+  return new;
+end $$;
+drop trigger if exists portal_login_room on public.portal_accounts;
+create trigger portal_login_room before insert on public.portal_accounts for each row execute function public.tg_portal_login_room();
+
 -- What the login card on the customer's page needs, in one read (Admins)
 create or replace function public.portal_staff_overview(p_party uuid) returns jsonb language plpgsql stable security definer set search_path to 'public' as $$
 declare v_t uuid := public.auth_tenant_id(); k record;
@@ -78,8 +89,8 @@ begin
   select * into k from public.party_kyc_row(p_party);
   return jsonb_build_object('limit', (select coalesce(p.portal_login_max, 5) from public.parties p where p.id = p_party), 'kyc', k.status, 'kyc_missing', to_jsonb(k.missing),
     'must_change', coalesce((select jsonb_agg(a.id) from public.portal_accounts a where a.tenant_id = v_t and a.party_id = p_party and public._portal_must_change(a.user_id)), '[]'),
-    'requests', coalesce((select jsonb_agg(jsonb_build_object('id', r.id, 'name', r.name, 'email', r.email, 'role', r.portal_role, 'at', r.created_at) order by r.created_at) from public.portal_login_requests r
-       where r.tenant_id = v_t and r.party_id = p_party and (r.status = 'Pending' or (r.status = 'Approved' and r.created_at > now() - interval '60 days'
+    'requests', coalesce((select jsonb_agg(jsonb_build_object('id', r.id, 'name', r.name, 'email', r.email, 'role', r.portal_role, 'at', r.created_at, 'approved', r.status = 'Approved') order by r.created_at) from public.portal_login_requests r
+       where r.tenant_id = v_t and r.party_id = p_party and (r.status = 'Pending' or (r.status = 'Approved' and r.made_at is null and r.created_at > now() - interval '60 days'
          and not exists (select 1 from public.portal_accounts a join public.profiles p on p.id = a.user_id where a.tenant_id = v_t and lower(p.email) = lower(r.email))))), '[]'),
     'activity', coalesce((select jsonb_agg(to_jsonb(x)) from (select coalesce(nullif(p.name, ''), p.email, 'Removed login') who, a.action, a.ref, a.at from public.portal_activity a left join public.profiles p on p.id = a.user_id
        where a.tenant_id = v_t and a.party_id = p_party order by a.at desc limit 200) x), '[]'));
@@ -87,7 +98,7 @@ end $$;
 create or replace function public.portal_login_limit_raise(p_party uuid) returns int language plpgsql security definer set search_path to 'public' as $$
 declare v_t uuid := public.auth_tenant_id(); n int;
 begin
-  if v_t is null or not public._portal_staff_can(auth.uid(), v_t) then raise exception 'Only an Admin can allow more logins.' using errcode = 'insufficient_privilege'; end if;
+  if v_t is null or not public._portal_staff_can(auth.uid(), v_t) or not public.is_admin() then raise exception 'Only an Admin can allow more logins.' using errcode = 'insufficient_privilege'; end if;
   update public.parties set portal_login_max = coalesce(portal_login_max, 5) + 1 where id = p_party and tenant_id = v_t returning portal_login_max into n;
   return n;
 end $$;
@@ -95,7 +106,7 @@ end $$;
 create or replace function public.portal_staff_login_reset_check(p_account uuid) returns uuid language plpgsql stable security definer set search_path to 'public' as $$
 declare v_t uuid := public.auth_tenant_id(); u uuid;
 begin
-  if v_t is null or not public._portal_staff_can(auth.uid(), v_t) then raise exception 'Only an Admin can do this.' using errcode = 'insufficient_privilege'; end if;
+  if v_t is null or not public._portal_staff_can(auth.uid(), v_t) or not public.is_admin() then raise exception 'Only an Admin can do this.' using errcode = 'insufficient_privilege'; end if;
   select a.user_id into u from public.portal_accounts a where a.id = p_account and a.tenant_id = v_t and a.kind = 'customer' and not exists (select 1 from public.memberships m where m.user_id = a.user_id);
   if u is null then raise exception 'Login not found.' using errcode = 'no_data_found'; end if;
   if exists (select 1 from public.portal_accounts a where a.user_id = u and a.tenant_id <> v_t) then raise exception 'This person also uses the portal of our other company. Ask them to use Forgot password.' using errcode = 'restrict_violation'; end if;
@@ -105,9 +116,10 @@ end $$;
 create or replace function public.portal_staff_logins_close(p_party uuid) returns int language plpgsql security definer set search_path to 'public' as $$
 declare v_t uuid := public.auth_tenant_id(); r record; n int := 0;
 begin
-  if v_t is null or not public._portal_staff_can(auth.uid(), v_t) then raise exception 'Only an Admin can close logins.' using errcode = 'insufficient_privilege'; end if;
+  if v_t is null or not public._portal_staff_can(auth.uid(), v_t) or not public.is_admin() then raise exception 'Only an Admin can close logins.' using errcode = 'insufficient_privilege'; end if;
   for r in select a.id from public.portal_accounts a where a.party_id = p_party and a.tenant_id = v_t and a.kind = 'customer' loop perform public.portal_staff_login_remove(r.id); n := n + 1; end loop;
   for r in select q.id from public.portal_login_requests q where q.party_id = p_party and q.tenant_id = v_t and q.status = 'Pending' loop perform public.decide_login_request(r.id, false, 'Portal closed for this customer'); end loop;
+  update public.portal_login_requests set made_at = now() where party_id = p_party and tenant_id = v_t and status = 'Approved' and made_at is null;
   return n;
 end $$;
 -- Rule 7, and every login in one list
@@ -123,11 +135,12 @@ end $$;
 
 -- Rule 25: what is opened or downloaded is noted by the portal screen; answers, payments, messages and papers by the database itself
 create or replace function public._portal_note(p_tenant uuid, p_party uuid, p_user uuid, p_action text, p_ref text) returns void language sql security definer set search_path to 'public' as $$
-  insert into public.portal_activity (tenant_id, party_id, user_id, action, ref) select p_tenant, p_party, p_user, left(p_action, 60), left(p_ref, 160)
-   where not exists (select 1 from public.portal_activity a where a.user_id = p_user and a.tenant_id = p_tenant and a.action = left(p_action, 60) and a.ref is not distinct from left(p_ref, 160) and a.at > now() - interval '10 minutes') $$;
+  insert into public.portal_activity (tenant_id, party_id, user_id, action, ref) select p_tenant, p_party, p_user, left(p_action, 60), left(p_ref, 160) $$;
 create or replace function public.portal_log(p_action text, p_ref text default null) returns void language plpgsql security definer set search_path to 'public' as $$
 begin
   if p_action not in ('Signed in', 'Opened shipment', 'Opened HBL draft', 'Downloaded') or public.portal_kind() is distinct from 'customer' or public.portal_party_id() is null or not public.is_rks_tenant(public.auth_tenant_id()) then return; end if;
+  -- the same thing opened again within 10 minutes is one entry; answers, payments and messages below are always written
+  if exists (select 1 from public.portal_activity a where a.user_id = auth.uid() and a.tenant_id = public.auth_tenant_id() and a.action = p_action and a.ref is not distinct from left(nullif(btrim(p_ref), ''), 160) and a.at > now() - interval '10 minutes') then return; end if;
   perform public._portal_note(public.auth_tenant_id(), public.portal_party_id(), auth.uid(), p_action, nullif(btrim(p_ref), ''));
 end $$;
 create or replace function public.tg_portal_activity() returns trigger language plpgsql security definer set search_path to 'public' as $$
@@ -136,7 +149,7 @@ begin
   if v_party is null or not public.is_rks_tenant(new.tenant_id) then return null; end if;
   if tg_table_name = 'ff_hbl_draft_reviews' then
     if new.status in ('Approved', 'Correction') and new.status is distinct from old.status then
-      perform public._portal_note(new.tenant_id, v_party, auth.uid(), case new.status when 'Approved' then 'Approved HBL draft' else 'Asked for an HBL correction' end, (select f.ref from public.ff_shipments f where f.id = new.ff_shipment_id)); end if;
+      perform public._portal_note(new.tenant_id, v_party, auth.uid(), case new.status when 'Approved' then 'Approved HBL draft' else 'Asked for an HBL correction' end, (select f.ref || ' draft ' || new.version from public.ff_shipments f where f.id = new.ff_shipment_id)); end if;
   elsif tg_table_name = 'invoices' then
     if new.reported_at is not null and new.reported_at is distinct from old.reported_at then
       perform public._portal_note(new.tenant_id, v_party, auth.uid(), 'Told us about a payment', coalesce(new.zoho_invoice_number, new.invoice_no) || ' · UTR ' || coalesce(new.reported_reference, '-')); end if;
@@ -197,13 +210,15 @@ begin
     ('portal_staff_login_finish', $a$  return v_id;$a$, $b$  if public.is_rks_tenant(p_tenant) then -- 3473: we give the password ourselves, so no "use Forgot password" mail
     update public.notification_outbox set status = 'Skipped', last_error = 'The password is given by RKS.' where event_type = 'portal_invite' and entity_id = v_id::text;
   end if;
+  update public.portal_login_requests set made_at = now() where tenant_id = p_tenant and party_id = p_party and lower(email) = v_email and made_at is null;
   return v_id;$b$),
     -- rule 2
     ('decide_login_request', $a$  if r.requested_by = auth.uid() then$a$, $b$  if public.is_rks_tenant(r.tenant_id) and not public.is_admin() then raise exception 'Only an Admin can decide this.' using errcode = 'insufficient_privilege'; end if; -- 3473
   if r.requested_by = auth.uid() then$b$),
     ('rks_portal_home', $a$(select pa.portal_role from public.portal_accounts pa where pa.user_id = auth.uid() and pa.tenant_id = public.auth_tenant_id())$a$, $b$public.portal_role()$b$),
     ('rks_portal_decide_hbl_draft', $a$(m.role in ('admin', 'documentation') or m.user_id = r.sent_by)$a$, $b$(m.role in ('admin', 'documentation') or m.user_id = r.sent_by or m.user_id in (select public._portal_alert(r.tenant_id, 'rb.documents.approve_file.use')))$b$),
-    ('tg_portal_message_to_staff', $a$select m.user_id from public.memberships m where m.tenant_id = th.tenant_id and m.role = 'admin' loop$a$, $b$select a user_id from public._portal_alert(th.tenant_id, 'cust.portal.view') a loop$b$),
+    ('tg_portal_message_to_staff', $a$select m.user_id from public.memberships m where m.tenant_id = th.tenant_id and m.role = 'admin' loop$a$, $b$select a user_id from public._portal_alert(th.tenant_id, 'cust.portal.view') a
+     union select a from public._portal_alert(th.tenant_id, 'rb.documents.approve_file.use') a where public.is_rks_tenant(th.tenant_id) and jsonb_array_length(coalesce(new.files, '[]')) > 0 loop -- 3473: papers$b$),
     ('portal_kyc_add', $a$select m.user_id from public.memberships m where m.tenant_id = public.auth_tenant_id() and m.role = 'admin' loop$a$, $b$select a user_id from public._portal_alert(public.auth_tenant_id(), 'rb.documents.approve_file.use') a loop$b$)
   ) v(fn, a, b) loop
     select count(*), max(pg_get_functiondef(p.oid)) into n, d from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = c.fn;
@@ -217,7 +232,7 @@ do $g$ declare s text; begin
                            'portal_staff_all_logins()', 'portal_log(text,text)', 'rks_portal_send_paper(text,text,jsonb,uuid)', 'staff_doc_ask_reject(uuid,text)'] loop
     execute format('revoke all on function public.%s from public, anon', s); execute format('grant execute on function public.%s to authenticated', s);
   end loop;
-  foreach s in array array['_portal_must_change(uuid)', 'portal_temp_password_mark(uuid,uuid)', '_portal_view_as()', '_portal_me()', '_portal_login_room(uuid)', '_portal_note(uuid,uuid,uuid,text,text)', '_portal_alert(uuid,text)', 'tg_portal_activity()'] loop
+  foreach s in array array['_portal_must_change(uuid)', 'portal_temp_password_mark(uuid,uuid)', '_portal_view_as()', '_portal_me()', '_portal_login_room(uuid)', '_portal_note(uuid,uuid,uuid,text,text)', '_portal_alert(uuid,text)', 'tg_portal_activity()', 'tg_portal_login_room()'] loop
     execute format('revoke all on function public.%s from public, anon, authenticated', s);
   end loop;
 end $g$;

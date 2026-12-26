@@ -32,7 +32,7 @@ export function SendPaper({ tenantId, refs, fixedRef, onSent }: { tenantId: stri
         {!fixedRef && <label className={LABEL}>Shipment<select className={box} value={ref} onChange={(e) => setRef(e.target.value)}><option value="">Not for one shipment</option>{refs?.map((r) => <option key={r}>{r}</option>)}</select></label>}
         <label className={LABEL}>Paper<select className={box} value={type} onChange={(e) => setType(e.target.value)}><option value="">Choose</option>{TYPES.map((t) => <option key={t}>{t}</option>)}</select></label>
         {type === 'Other' && <label className={LABEL}>Which paper<input className={box} maxLength={80} value={other} onChange={(e) => setOther(e.target.value)} /></label>}
-        <label className={LABEL}>File<input key={n} type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,.doc,.docx,.xls,.xlsx" className="mt-1 block w-full text-[13px]" onChange={(e) => setFile(e.target.files?.[0] ?? null)} /></label>
+        <label className={LABEL}>File<input key={n} type="file" accept=".pdf,.jpg,.jpeg,.png,.docx,.xlsx" className="mt-1 block w-full text-[13px]" onChange={(e) => setFile(e.target.files?.[0] ?? null)} /></label>
         <div><button type="button" className={`${BTN_MAIN} disabled:opacity-50`} disabled={st.busy || !file || name.length < 2} onClick={() => void send()}>{st.busy ? 'Sending…' : 'Send to RKS'}</button></div>
         {st.ok && <p className="text-[13px] text-success" role="status">{st.ok}</p>}
         {st.err && <p className="text-[13px] text-danger" role="alert">{st.err}</p>}

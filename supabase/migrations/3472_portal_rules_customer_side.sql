@@ -2,7 +2,7 @@
 insert into public._functions_before (migration, signature, body)
 select 3472, p.oid::regprocedure::text, pg_get_functiondef(p.oid) from pg_proc p
  where p.pronamespace = 'public'::regnamespace and p.proname in ('rks_portal_shipments', 'rks_portal_shipment', 'rks_portal_document_file', 'rks_portal_detention', 'rks_portal_statement',
-   'rks_portal_decide_hbl_draft', 'rks_portal_hbl_drafts', 'tg_ff_doc_portal_guard', 'tg_portal_ff_events', 'rks_portal_invoices', 'portal_invoice_file', 'portal_new_thread') on conflict do nothing;
+   'rks_portal_decide_hbl_draft', 'rks_portal_hbl_drafts', 'tg_ff_doc_portal_guard', 'tg_portal_ff_events', 'rks_portal_invoices', 'portal_invoice_file', 'portal_new_thread', 'notify_invoice_events', 'rks_payment_report_reject', 'account_statement') on conflict do nothing;
 
 -- Rule 9: the list starts on the day the first real customer login is made; older shipments show while open. Any own booking still opens by its number.
 alter table public.tenants add column if not exists portal_since date;
@@ -10,12 +10,15 @@ comment on column public.tenants.portal_since is 'The day the customer portal st
 create or replace function public.tg_portal_since() returns trigger language plpgsql security definer set search_path to 'public' as $$
 begin
   if new.kind = 'customer' and not coalesce(new.is_test, false) then
-    update public.tenants set portal_since = (now() at time zone 'Asia/Kolkata')::date where id = new.tenant_id and portal_since is null;
+    update public.tenants set portal_since = (new.created_at at time zone 'Asia/Kolkata')::date where id = new.tenant_id and portal_since is null;
+  elsif tg_op = 'UPDATE' and new.kind = 'customer' and new.is_test and not coalesce(old.is_test, false) then -- a login marked as a test later does not count: take the first real one, or none yet
+    update public.tenants t set portal_since = (select min((a.created_at at time zone 'Asia/Kolkata')::date) from public.portal_accounts a where a.tenant_id = t.id and a.kind = 'customer' and not coalesce(a.is_test, false))
+     where t.id = new.tenant_id and t.portal_since = (new.created_at at time zone 'Asia/Kolkata')::date;
   end if;
   return null;
 end $$;
 drop trigger if exists portal_since on public.portal_accounts;
-create trigger portal_since after insert on public.portal_accounts for each row execute function public.tg_portal_since();
+create trigger portal_since after insert or update of is_test on public.portal_accounts for each row execute function public.tg_portal_since();
 
 -- Rule 12: staff already pick the hold reason from a fixed list; this is how the customer reads it. Anything typed by hand stays internal (null).
 create or replace function public._portal_hold_line(p_reason text) returns text language sql immutable set search_path to 'public' as $$
@@ -27,6 +30,9 @@ create or replace function public._portal_hold_line(p_reason text) returns text 
 create or replace function public._portal_hbl_issued(p_ff uuid) returns boolean language sql stable security definer set search_path to 'public' as $$
   select exists (select 1 from public.ff_shipments f where f.id = p_ff and coalesce(f.house_doc_version, 0) > 0)
       or exists (select 1 from public.ff_doc_files d where d.ff_shipment_id = p_ff and d.slot = 'HBL' and d.deleted_at is null and coalesce(d.status, '') <> 'Superseded') $$;
+
+create or replace function public._portal_do_sent(p_ff uuid) returns boolean language sql stable security definer set search_path to 'public' as $$
+  select exists (select 1 from public.ff_doc_files d where d.ff_shipment_id = p_ff and d.slot = 'DO' and d.visible_to_portal and d.deleted_at is null and coalesce(d.status, '') <> 'Superseded') $$;
 
 -- Rule 19: the Tax Invoice needs its own "Send to customer". Until then the customer keeps seeing the proforma they paid, without its PDF.
 create table if not exists public.portal_proforma_kept (invoice_id uuid primary key, tenant_id uuid not null, proforma_no text, kept_at timestamptz not null default now());
@@ -48,6 +54,14 @@ drop trigger if exists zzz_portal_tax_needs_send on public.invoices;
 create trigger zzz_portal_tax_needs_send before update of doc_kind, published_to_portal on public.invoices for each row execute function public.tg_portal_tax_needs_send();
 create or replace function public._portal_proforma_kept(p_inv uuid) returns boolean language sql stable security definer set search_path to 'public' as $$
   select exists (select 1 from public.portal_proforma_kept k where k.invoice_id = p_inv) $$;
+
+-- Rule 18: why a DO cannot go to the customer yet, null when it can. An Admin's early release is the "DO released to CHA" tick with its reason (ff_do_payment_guard).
+create or replace function public._portal_do_wait(p_ff uuid) returns text language sql stable security definer set search_path to 'public' as $$
+  select case when not exists (select 1 from public.ff_lifecycle_ticks t join public.lifecycle_steps l on l.id = t.step_id
+                 where t.ff_shipment_id = p_ff and l.code = 'imp_do_release_cha' and t.unticked_at is null and not coalesce(t.skipped, false) and t.note ilike 'Released without full payment:%')
+    then nullif(concat_ws(' ', nullif(public._rks_do_block_reason(p_ff), ''),
+      (select 'Payment is still pending on debit note ' || string_agg(i.invoice_no, ', ' order by i.invoice_no) || '.' from public.invoices i
+        where i.ff_shipment_id = p_ff and i.type = 'AR' and i.doc_kind = 'Debit Note' and i.deleted_at is null and i.paid_at is null and coalesce(i.status, '') not in ('Draft', 'Cancelled', 'Void') and public._invoice_balance(i.id) > 0.005)), '') end $$;
 
 -- Rule 17: the customer hears about an HBL, arrival notice or DO when staff send it, not before.
 create or replace function public.tg_portal_doc_sent() returns trigger language plpgsql security definer set search_path to 'public' as $$
@@ -103,9 +117,19 @@ begin
   for c in select * from (values
     ('rks_portal_shipments', $a$     and not f.is_consol_parent$a$, $b$     and not f.is_consol_parent
      and (not public.is_rks_tenant(f.tenant_id) or (coalesce(f.hold_reason, '') not like 'Number free to reuse%' -- 3472
-          and (not coalesce(f.lc_closed, false) or (f.created_at at time zone 'Asia/Kolkata')::date >= (select t.portal_since from public.tenants t where t.id = f.tenant_id))))$b$),
+          and (not (coalesce(f.lc_closed, false) or f.closed_at is not null) or (f.created_at at time zone 'Asia/Kolkata')::date >= (select t.portal_since from public.tenants t where t.id = f.tenant_id))))$b$),
     ('rks_portal_shipment', $a$'on_hold', f.on_hold,$a$, $b$'on_hold', f.on_hold, 'hold_line', case when f.on_hold and public.is_rks_tenant(f.tenant_id) then public._portal_hold_line(f.hold_reason) end, -- 3472
    $b$),
+    ('rks_portal_shipment', $a$'lc_closed', f.lc_closed,$a$, $b$'lc_closed', coalesce(f.lc_closed, false) or (public.is_rks_tenant(f.tenant_id) and f.closed_at is not null),$b$),
+    ('rks_portal_shipment', $a$'do_issued', f.do_issued,$a$, $b$'do_issued', case when public.is_rks_tenant(f.tenant_id) then public._portal_do_sent(f.id) else f.do_issued end,$b$),
+    -- a payment confirmed, or not found, on a proforma whose Tax Invoice is not sent yet
+    ('notify_invoice_events', $a$old.paid_at is null and new.published_to_portal then$a$, $b$old.paid_at is null and (new.published_to_portal or public._portal_proforma_kept(new.id)) then -- 3472$b$),
+    ('notify_invoice_events', $a$'Payment received for invoice ' || coalesce(new.zoho_invoice_id, new.invoice_no)$a$, $b$'Payment received for invoice ' || case when new.published_to_portal then coalesce(new.zoho_invoice_id, new.invoice_no) else coalesce(new.proforma_no, new.invoice_no) end$b$),
+    ('notify_invoice_events', $a$your payment for invoice ' || coalesce(new.zoho_invoice_id, new.invoice_no)$a$, $b$your payment for invoice ' || case when new.published_to_portal then coalesce(new.zoho_invoice_id, new.invoice_no) else coalesce(new.proforma_no, new.invoice_no) end$b$),
+    ('rks_payment_report_reject', $a$i.party_id is not null and i.published_to_portal then$a$, $b$i.party_id is not null and (i.published_to_portal or public._portal_proforma_kept(i.id)) then$b$),
+    ('rks_payment_report_reject', $a$payment for ' || coalesce(i.zoho_invoice_number, i.invoice_no)$a$, $b$payment for ' || case when i.published_to_portal then coalesce(i.zoho_invoice_number, i.invoice_no) else coalesce(i.proforma_no, i.invoice_no) end$b$),
+    -- rule 21, the older statement call too
+    ('account_statement', $a$if p_party is distinct from public.portal_party_id() then return; end if;$a$, $b$if p_party is distinct from public.portal_party_id() or public.is_rks_tenant(public.auth_tenant_id()) then return; end if; -- 3472$b$),
     -- rule 10: free days yes, the detention amount no
     ('rks_portal_detention', $a$case when public.portal_role_can('accounts') then d.expected end$a$, $b$case when public.portal_role_can('accounts') and not public.is_rks_tenant(s.tenant_id) then d.expected end$b$),
     -- rule 21: the statement is asked for, not downloaded
@@ -117,8 +141,8 @@ begin
     ('rks_portal_decide_hbl_draft', $a$correction = case when p_approve then null else v_note end$a$, $b$correction = case when p_approve then null else v_note end, decided_via = 'Portal', recorded_by_name = null$b$),
     -- rule 18: a DO goes to the customer once released: everything paid, or an Admin released it with a reason
     ('tg_ff_doc_portal_guard', $a$  return new;$a$, $b$  if new.visible_to_portal and new.slot = 'DO' and (tg_op = 'INSERT' or not coalesce(old.visible_to_portal, false)) and public.is_rks_tenant(new.tenant_id)
-     and not exists (select 1 from public.ff_shipments f where f.id = new.ff_shipment_id and f.do_issued) and nullif(public._rks_do_block_reason(new.ff_shipment_id), '') is not null then -- 3472
-    raise exception '% The DO goes to the customer after payment, or once an Admin releases it with a reason.', public._rks_do_block_reason(new.ff_shipment_id) using errcode = 'restrict_violation';
+     and public._portal_do_wait(new.ff_shipment_id) is not null then -- 3472
+    raise exception '% The DO goes to the customer after payment, or once an Admin releases it with a reason.', public._portal_do_wait(new.ff_shipment_id) using errcode = 'restrict_violation';
   end if;
   return new;$b$),
     ('tg_portal_ff_events', $a$  if coalesce(new.house_doc_version, 0) > coalesce(old.house_doc_version, 0) and$a$, $b$  if not public.is_rks_tenant(new.tenant_id) and coalesce(new.house_doc_version, 0) > coalesce(old.house_doc_version, 0) and$b$),
@@ -138,5 +162,22 @@ begin
     execute replace(d, c.a, c.b);
   end loop;
 end $x$;
-revoke all on function public._portal_hold_line(text), public._portal_hbl_issued(uuid), public._portal_proforma_kept(uuid), public.tg_portal_since(), public.tg_portal_tax_needs_send(), public.tg_portal_doc_sent() from public, anon, authenticated;
+
+-- The list also gives the hold reason in our words, and "DO ready" only once the DO was sent. One more column, so the function is made again.
+do $x$
+declare d text; v text; c record;
+begin
+  select pg_get_functiondef('public.rks_portal_shipments()'::regprocedure) into d; v := d;
+  for c in select * from (values ('hbl_draft_waiting boolean)', 'hbl_draft_waiting boolean, hold_line text)'),
+    ('f.lc_closed, f.on_hold, f.do_issued,', 'coalesce(f.lc_closed, false) or (public.is_rks_tenant(f.tenant_id) and f.closed_at is not null), f.on_hold, case when public.is_rks_tenant(f.tenant_id) then public._portal_do_sent(f.id) else f.do_issued end,'),
+    ('r.ff_shipment_id = f.id and r.status = ''Waiting'')', 'r.ff_shipment_id = f.id and r.status = ''Waiting''),
+         case when f.on_hold and public.is_rks_tenant(f.tenant_id) then public._portal_hold_line(f.hold_reason) end')) x(a, b) loop
+    if length(v) - length(replace(v, c.a, '')) <> length(c.a) then raise exception '3472: rks_portal_shipments is not as expected (%)', c.a; end if;
+    v := replace(v, c.a, c.b);
+  end loop;
+  drop function public.rks_portal_shipments(); execute v;
+end $x$;
+revoke all on function public.rks_portal_shipments() from public, anon;
+grant execute on function public.rks_portal_shipments() to authenticated, service_role;
+revoke all on function public._portal_hold_line(text), public._portal_hbl_issued(uuid), public._portal_proforma_kept(uuid), public._portal_do_wait(uuid), public._portal_do_sent(uuid), public.tg_portal_since(), public.tg_portal_tax_needs_send(), public.tg_portal_doc_sent() from public, anon, authenticated;
 notify pgrst, 'reload schema';

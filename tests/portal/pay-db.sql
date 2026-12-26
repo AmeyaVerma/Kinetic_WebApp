@@ -327,8 +327,7 @@ select who(11); do $$ begin perform rks_portal_decide_hbl_draft(u(600), false, '
 select ok('a correction on the portal takes our approval back', (select approved_at is null from ff_doc_files where id = u(500)));
 select refused('customer cannot approve for us', format('select approve_ff_doc_file(%L, true)', u(500)), 'access');
 select who(3); select refused('a correction is not an approval', format('select approve_ff_doc_file(%L, true)', u(500)), 'has not approved');
-do $$ begin perform rks_hbl_draft_mail_tick(u(500), true); end $$;
-select ok('a later mail yes is a new round, the correction is kept', (select status = 'Approved' from rks_hbl_draft_reviews(u(300)) limit 1) and exists (select 1 from ff_hbl_draft_reviews where status = 'Correction' and correction = 'Wrong port'));
+select refused('a corrected draft is not ticked again: a new one is uploaded', format('select rks_hbl_draft_mail_tick(%L, true)', u(500)), 'corrected draft first');
 insert into ff_hbl_draft_reviews (tenant_id, ff_shipment_id, doc_file_id, version, sent_at, status) values (u(100), u(300), u(500), 1, clock_timestamp(), 'Approved');
 select refused('a portal yes cannot be unticked', format('select rks_hbl_draft_mail_tick(%L, false)', u(500)), 'no mail tick');
 

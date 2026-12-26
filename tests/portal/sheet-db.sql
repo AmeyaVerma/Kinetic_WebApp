@@ -1,8 +1,6 @@
 -- SQL 3474, included by rules-db.sql after the live bodies and 3472 are in.
-alter table public.ff_shipments add closed_at timestamptz, add line_booking_no text, add port_of_loading_id uuid, add destination_port_id uuid, add customer_sheet_remark text, alter number_of_containers type text;
+alter table public.ff_shipments add line_booking_no text, add port_of_loading_id uuid, add destination_port_id uuid, add customer_sheet_remark text, alter number_of_containers type text;
 alter table public.ff_containers add discharged_on date, add port_out_on date, add fpod_in_on date, add fpod_out_on date, add cfs_in_on date, add cfs_out_on date, add empty_dropoff_on date, add empty_pickup_on date, add gate_in_on date;
-create table public.lifecycle_steps (id uuid primary key, code text);
-create table public.ff_lifecycle_ticks (ff_shipment_id uuid, step_id uuid, done_on date, unticked_at timestamptz, skipped boolean);
 create table public.sea_ports (id uuid, name text, country text, created_at timestamptz default now()); insert into sea_ports values (u(900), 'Demoport', 'Italy');
 \ir ../../supabase/migrations/3474_portal_customer_sheet.sql
 \ir ../../supabase/migrations/3474_proof.sql
@@ -13,7 +11,7 @@ insert into ff_shipments (id, tenant_id, ref, booking_party_id, booking_type, po
 insert into ff_shipments (id, tenant_id, ref, booking_party_id, booking_type, lc_closed, closed_at, workflow_status, on_hold, hold_reason) values (u(364), u(100), 'SH-CLOSED', u(220), 'Import', true, now(), null, false, null),
   (u(365), u(100), 'SH-CANCELLED', u(220), 'Import', false, null, 'Cancelled', false, null), (u(366), u(100), 'SH-HOLD', u(220), 'Import', false, null, null, true, 'Customs issue: officer X'), (u(367), u(100), 'SH-GONE', u(220), 'Import', false, null, null, true, 'Cancelled by customer');
 insert into ff_containers (ff_shipment_id, container_no, empty_dropoff_on) values (u(361), 'A', current_date), (u(362), 'B', current_date), (u(362), 'C', null);
-insert into lifecycle_steps values (u(910), 'imp_on_board'), (u(911), 'imp_invoice_raised'); insert into ff_lifecycle_ticks values (u(360), u(910), '2026-12-03', null, false), (u(360), u(911), '2026-12-04', null, false);
+insert into lifecycle_steps values (u(910), 'imp_on_board'), (u(911), 'imp_invoice_raised'); insert into ff_lifecycle_ticks (ff_shipment_id, step_id, done_on) values (u(360), u(910), '2026-12-03'), (u(360), u(911), '2026-12-04');
 select who(60);
 select ok('sheet: open bookings only, earliest ETD first', (select array_agg(e ->> 'ref') = array['SH-ONEOUT', 'SH-OPEN', 'SH-EXPORT', 'SH-HOLD'] from jsonb_array_elements(rks_portal_sheet()) e));
 select ok('sheet: the staff columns, with the country', (select e ->> 'country' = 'ITALY' and e ->> 'booking_no' = 'LINE1' and (e ->> 'containers')::int = 2 and e ->> 'remark' = 'Rolled to next vessel' and e ->> 'fpod' = 'Nhava Sheva' from jsonb_array_elements(rks_portal_sheet()) e where e ->> 'ref' = 'SH-OPEN'));

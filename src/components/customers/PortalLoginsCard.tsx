@@ -15,7 +15,7 @@ import { VIEW_AS_PARAM } from '../../lib/portalView'
 interface LoginRow { id: string; name: string | null; email: string | null; portal_role: string; created_at: string; last_sign_in_at: string | null; is_test: boolean }
 interface Overview {
   limit: number; kyc: string; kyc_missing: string[] | null; must_change: string[]
-  requests: { id: string; name: string; email: string; role: string; at: string }[]
+  requests: { id: string; name: string; email: string; role: string; at: string; approved: boolean }[]
   activity: { who: string; action: string; ref: string | null; at: string }[]
 }
 const ROLES = [
@@ -29,7 +29,9 @@ const old = (r: LoginRow) => Date.now() - new Date(r.last_sign_in_at ?? r.create
 
 async function callFn(body: Record<string, unknown>): Promise<{ password: string | null; error?: string }> {
   const { data, error } = await supabase.functions.invoke('portal-login-create', { body })
-  const d = data as { error?: string; password?: string | null } | null
+  const d = data as { error?: string; password?: string | null; new_login?: boolean } | null
+  // the older edge function makes a login without a password; say so instead of "they already had one"
+  if (!error && !d?.error && !d?.password && d?.new_login !== false) return { password: null, error: 'The login was made, but without a password. Press New password next to it. (The portal-login-create function needs its update.)' }
   if (!error && !d?.error) return { password: d?.password ?? null }
   let text = d?.error ?? ''
   if (!text && error && 'context' in error) { try { text = (await (error as { context: Response }).context.json()).error ?? '' } catch { /* keep the plain message */ } }
@@ -129,8 +131,8 @@ export function PortalLoginsCard({ partyId, portalHost = 'rks.shippingdesk.in' }
         {rows.length === 0 && <li className="text-xs text-muted">No portal logins yet.</li>}
         {ov.requests.map((q) => (
           <li key={q.id} className="flex flex-wrap items-center gap-2 rounded-btn border border-warning/40 px-3 py-2 text-xs">
-            <span className="font-medium text-heading">{q.name}</span><span className="text-muted">{q.email} · {q.role} · asked by the customer on {when(q.at)}</span>
-            <span className="ml-auto flex gap-2"><Button size="sm" disabled={!ready} onClick={() => void add(q, q.id)}>Approve and add</Button><Button size="sm" variant="ghost" onClick={() => refuse(q.id, q.name)}>Refuse</Button></span>
+            <span className="font-medium text-heading">{q.name}</span><span className="text-muted">{q.email} · {q.role} · asked by the customer on {when(q.at)}{q.approved ? ' · approved, login not made yet' : ''}</span>
+            <span className="ml-auto flex gap-2"><Button size="sm" disabled={!ready} onClick={() => void add(q, q.approved ? undefined : q.id)}>{q.approved ? 'Add login' : 'Approve and add'}</Button>{!q.approved && <Button size="sm" variant="ghost" onClick={() => refuse(q.id, q.name)}>Refuse</Button>}</span>
           </li>
         ))}
       </ul>

@@ -7,6 +7,7 @@
    (that's a later phase). External customer/agent logins are governed
    inside their own records, not here (design §4).                  */
 
+import { endView } from '../lib/portalView'
 import { setPreviewGuard } from '../lib/previewGuard'
 import { holdDataCalls, setCompanyRealigner } from '../lib/errorTracking'
 import { forgetThisDevice } from '../lib/device'
@@ -358,6 +359,7 @@ function reportLogin(session: Session) {
 /** Two logouts (spec A1): plain Logout keeps the remembered device; Logout and forget this device deletes its record. Both are logged. */
 async function endSession(forget: boolean) {
   try { sessionStorage.removeItem('kinetic.pickedCompany') } catch { /* nothing to clear */ }
+  endView() // a tab left on "View as customer" does not open there for the next sign-in
   forgetOpenCompany() // shippingdesk.in: the next sign-in shows the plain loader until a company is picked
   // Free any invoice draft this person was editing, while the session is still live (else others wait 3 minutes).
   await Promise.resolve(supabase.rpc('release_my_invoice_edits')).catch(() => undefined)

@@ -7,11 +7,12 @@ import { supabase } from './supabaseClient'
  */
 let kept: { key: string; at: number; p: Promise<boolean> } | null = null
 async function ask(company: string): Promise<boolean> {
-  const [a, b] = await Promise.all([
+  const [a, b, c] = await Promise.all([
     supabase.from('portal_threads').select('id').eq('tenant_id', company).limit(1),
     supabase.from('rks_mail_inbox').select('id').eq('tenant_id', company).limit(1),
+    supabase.from('portal_accounts').select('id').eq('tenant_id', company).eq('kind', 'customer').limit(1), // Admins only read these; the list of logins is a tab of Inbox
   ])
-  return !!a.data?.length || !!b.data?.length
+  return !!a.data?.length || !!b.data?.length || !!c.data?.length
 }
 export function useInboxLive(company: string | null | undefined, on: boolean): boolean {
   const [live, setLive] = useState(false)

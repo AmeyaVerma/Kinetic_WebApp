@@ -35,7 +35,7 @@ export function RequestsPage({ company, tenantId, refs, canWrite, shipmentHref, 
   const [tab, setTab] = useState<'Open' | 'Closed'>('Open')
   // ?thread=<id> opens one request (a document asked from Documents); ?ref= (and ?topic=) starts a new one.
   const [openId, setOpenId] = useState<string | null>(params.get('thread'))
-  const [composing, setComposing] = useState(canWrite && !params.get('thread') && !!params.get('ref'))
+  const [composing, setComposing] = useState(canWrite && !params.get('thread') && !!(params.get('ref') || params.get('topic')))
   const reload = () => void loadThreads().then((t) => { setThreads(t); setErr('') }).catch((e: unknown) => { setThreads([]); setErr(e instanceof Error ? e.message : 'Could not load requests.') })
   useEffect(reload, [])
   // A linked request that is already closed shows under Closed.
@@ -134,10 +134,9 @@ export function FileLinks({ files }: { files: PortalFile[] }) {
 }
 
 function NewRequest({ tenantId, refs, initialRef, initialTopic = '', onCancel, onSent }: { tenantId: string; refs: RequestRef[]; initialRef: string; initialTopic?: string; onCancel: () => void; onSent: (id: string) => void }) {
-  const [ref, setRef] = useState(refs.some((r) => r.ref === initialRef) ? initialRef : '')
-  // The bookings list loads after the page opens; pick the linked booking once it is there.
-  const known = refs.some((r) => r.ref === initialRef)
-  useEffect(() => { if (known) setRef((r) => r || initialRef) }, [known, initialRef])
+  // The booking the person came from. An older closed one is not in the list, so it gets its own line; the database checks it is theirs.
+  const [ref, setRef] = useState(initialRef)
+  const known = !initialRef || refs.some((r) => r.ref === initialRef)
   const [topic, setTopic] = useState(initialTopic.slice(0, 120))
   const [body, setBody] = useState('')
   const [files, setFiles] = useState<File[]>([])
@@ -153,6 +152,7 @@ function NewRequest({ tenantId, refs, initialRef, initialTopic = '', onCancel, o
       <label className={LABEL}>Shipment
         <select value={ref} onChange={(e) => setRef(e.target.value)} className={input}>
           <option value="">General question, no shipment</option>
+          {!known && <option value={initialRef}>{initialRef}</option>}
           {refs.map((r) => <option key={r.ref} value={r.ref}>{r.ref}{r.note ? ` · ${r.note}` : ''}</option>)}
         </select>
       </label>

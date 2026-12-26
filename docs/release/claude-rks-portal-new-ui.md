@@ -34,8 +34,18 @@ Later, once no old page is open: revoke `rks_portal_report_payment` from `authen
 - SQL order: 3470, 3471, 3472, 3473, 3474 (proof after each; undo in reverse). Then deploy the edge function `portal-login-create`, then the web app. All three belong to one release: the new login card needs 3473 and the new function.
 - 3472, customer side: which shipments show, hold reasons in customer words, any login answers an HBL draft and can correct it until the HBL is issued, HBL / arrival notice / DO only on "Send to customer", DO only after payment or an Admin release, the Tax Invoice needs its own press (until then the customer keeps seeing the paid proforma), no statement, no detention amount.
 - 3473, staff side: Admins only, KYC first, 5 logins, temporary password that must be changed, requests for colleagues, unused logins, close all, activity, papers from the customer (accept or reject), alerts, "View as" (read only, enforced in the database).
-- Checks: `bash tests/portal/pay-db.sh` (146 on a throwaway Postgres), `node tests/portal/run.mjs`.
-- Not tested: the live database, the edge function itself, a real login. Try these first with a test login (`is_test`): add, sign in with the temporary password, change it, View as, HBL answer, a paper, close.
+- Checks: `bash tests/portal/pay-db.sh` (164 on a throwaway Postgres), `node tests/portal/run.mjs`.
+- Not tested: the live database, the edge function itself, a real login. Try these first with one login, mark it as a test login afterwards (the portal start date then goes back by itself): add, sign in with the temporary password, change it, View as, HBL answer, a paper, close.
 - Live today: only 2 RKS customers have complete KYC and 26 need none, so rule 5 stops logins for the others until their papers are in.
 - No customer gets a login until Siddharth names the first ones.
 - 3474: `rks_portal_sheet()`, the customer sheet on the portal home page (open bookings only). Without it the home page keeps its short list.
+
+## After the independent check, 26 Dec (all in the same SQL files, none was applied yet)
+
+- An Admin's early DO release (the "DO released to CHA" tick with its reason) now lets the DO go to the customer; before, nothing did. An unpaid debit note holds the DO too.
+- A booking closed with Close booking counts as closed on the portal. "DO ready" shows only once the DO is sent. The hold reason shows in the lists as well.
+- A draft the customer corrected cannot be ticked or sent again; the corrected draft is uploaded first.
+- KYC and the login limit hold in the table itself, so Permissions, Portal logins cannot pass them; at RKS that page links agents only.
+- A new password, "allow one more" and "close all" are for Admins in every company. A used login request no longer comes back after the login is removed.
+- "View as customer" sits behind the Admin's own second step, and its Log out only closes the view.
+- `portal-login-create` must be deployed before the web app: with the old one the card says that the password is missing.
