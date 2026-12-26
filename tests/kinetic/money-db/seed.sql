@@ -50,3 +50,21 @@ insert into public.mnr_estimate_line_costs (line_id, tenant_id, amount, currency
 insert into public.kl_empty_moves (id, tenant_id, from_port, to_port, size_group, carrier, status, sailed_at, slot_cost_per_box, slot_currency, local_cost_inr) values ('00000000-0000-4000-8000-000000000351', :K, 'NHAVA SHEVA', 'JEBEL ALI', '20', 'Sample Feeder', 'sailed', '2031-03-20', 100, 'USD', 5000);
 insert into public.kl_empty_move_boxes (move_id, container_id, tenant_id) select '00000000-0000-4000-8000-000000000351', c.id, :K from public.containers c order by c.id limit 3;
 set local session_replication_role = origin;
+
+-- Freight, the RKS rule: Collect F1: sales 300,000 - line freight 180,000 - line locals 40,000 = 80,000.  Prepaid F2: 2 x USD (1,200 - 1,000) = 32,000 + locals 60,000 - line locals 25,000 = 67,000
+set local session_replication_role = replica;
+insert into public.ff_shipments (id, tenant_id, ref, mode, booking_type, customer_name, line_name, port_of_loading, destination, agent_name, number_of_containers, container_type, mbl_freight_terms, pol_etd, pod_eta, created_at, workflow_status) values
+  ('00000000-0000-4000-8000-0000000004b1', :K, 'TM-F1', 'Sea FCL', 'Import', 'Sample Traders', 'Sample Line', 'JEBEL ALI', 'NHAVA SHEVA', 'Test Dubai Agency', '1', '40HC', 'Collect', '2031-03-02', '2031-03-08', '2031-03-01', 'Open'),
+  ('00000000-0000-4000-8000-0000000004b2', :K, 'TM-F2', 'Sea FCL', 'Import', 'Sample Imports', 'Sample Line', 'JEBEL ALI', 'NHAVA SHEVA', 'Test Dubai Agency', '2', '20GP', 'Prepaid', '2031-03-03', '2031-03-09', '2031-03-01', 'Open');
+insert into public.ff_agent_rates (tenant_id, ff_shipment_id, container_type, buy_rate, sell_rate, currency, saved_qty) values (:K, '00000000-0000-4000-8000-0000000004b2', '20GP', 1000, 1200, 'USD', 2), (:K, '00000000-0000-4000-8000-0000000004b1', '40HC', 1900, 2500, 'USD', 1);
+insert into public.invoices (id, tenant_id, invoice_no, erp_ref, series, fy_code, type, doc_kind, status, ff_shipment_id, party_name, invoice_date, due_date, currency, subtotal, tax_total, total_inr, grand_total, made_in_erp, locked_at) values
+  ('00000000-0000-4000-8000-0000000004c1', :K, 'TM/FF1', 'TM/FF1', 'T', '3031', 'AR', 'Tax Invoice', 'Approved', '00000000-0000-4000-8000-0000000004b1', 'Sample Traders', '2031-03-08', '2031-03-15', 'INR', 300000, 15000, 315000, 315000, true, now()),
+  ('00000000-0000-4000-8000-0000000004c2', :K, 'TM/FF2', 'TM/FF2', 'T', '3031', 'AR', 'Tax Invoice', 'Approved', '00000000-0000-4000-8000-0000000004b2', 'Sample Imports', '2031-03-09', '2031-03-16', 'INR', 60000, 10800, 70800, 70800, true, now());
+insert into public.invoice_lines (invoice_id, tenant_id, line_no, particulars, qty, uom, rate, currency, inr_amount, taxable_amount) values
+  ('00000000-0000-4000-8000-0000000004c1', :K, 1, 'OCEAN FREIGHT', 1, '40HC', 200000, 'INR', 200000, 200000), ('00000000-0000-4000-8000-0000000004c1', :K, 2, 'IMPORT LOCAL CHARGES', 1, '40HC', 100000, 'INR', 100000, 100000),
+  ('00000000-0000-4000-8000-0000000004c2', :K, 1, 'IMPORT LOCAL CHARGES', 2, '20GP', 30000, 'INR', 60000, 60000);
+insert into public.sales_purchase_docs (id, tenant_id, ff_shipment_id, path, file_name, vendor, vendor_invoice_no, confirmed_at, kind, inv_date, inv_currency, inv_taxable, inv_gst, inv_total, uploaded_by, uploaded_by_name) values
+  ('00000000-0000-4000-8000-0000000004f1', :K, '00000000-0000-4000-8000-0000000004b1', 't/tm-4', 'a.pdf', 'Sample Line', 'SL/1', now(), 'freight', '2031-03-08', 'INR', 180000, 9000, 189000, 'be7d3715-3883-4584-82d2-323e96d64cc8', 'Test'),
+  ('00000000-0000-4000-8000-0000000004f2', :K, '00000000-0000-4000-8000-0000000004b1', 't/tm-5', 'b.pdf', 'Sample Line', 'SL/2', now(), 'local', '2031-03-08', 'INR', 40000, 7200, 47200, 'be7d3715-3883-4584-82d2-323e96d64cc8', 'Test'),
+  ('00000000-0000-4000-8000-0000000004f3', :K, '00000000-0000-4000-8000-0000000004b2', 't/tm-6', 'c.pdf', 'Sample Line', 'SL/3', now(), 'local', '2031-03-09', 'INR', 25000, 4500, 29500, 'be7d3715-3883-4584-82d2-323e96d64cc8', 'Test');
+set local session_replication_role = origin;
