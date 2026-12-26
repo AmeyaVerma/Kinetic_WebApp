@@ -21,7 +21,7 @@ Kinetic
 RKS and Kinetic
 - Office expenses, MIS tab in the Company report, local charges with rate warnings, cash limit, list of payments without a bank line, customs hold, privacy page.
 - Rate lines, containers of a booking and extras of an agent SOA are taken off with a reason instead of deleted, and can be put back (3692, 3693). A direct delete is refused with "Reload the page".
-- Vendor bills, their lines, payments, bank matches, rebate notes and money files keep a full history: who, when, before and after (3668). Admins read it.
+- Vendor bills, their lines, purchase payments, bank matches and rebate notes keep a full history: who, when, before and after (3668). Admins read it.
 - A date typed without slashes is taken: 05012027 is 05/01/2027. What is not a date is said in words under the box, and a new booking does not go on until it is put right.
 - Lists, pickers and pop-ups by keyboard, names for screen readers, a visible focus ring. No design change.
 
