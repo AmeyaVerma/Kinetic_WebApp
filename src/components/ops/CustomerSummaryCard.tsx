@@ -5,8 +5,11 @@ import { supabase } from '../../lib/supabaseClient'
 import { useBackState } from '../../lib/backState'
 import { Card, Skel } from './ui'
 import { loadBookings, type OpsBooking } from './data'
-import { fmtDay, inr, isoDay, plural, usd } from './format'
+import { fmtDay, inr, isoDay, nameKey, plural, usd } from './format'
 import type { OwedRow } from '../../lib/outstandingByCustomer'
+import { customersOwe } from '../../lib/customersOwe'
+import { useFeature } from '../../lib/features'
+import { useCompanyKind } from '../../lib/company'
 
 /**
  * Customer summary for Capt. Khurana (Siddharth, 22 Dec: "build a customer summary which allow the user to select customer and then shows the
@@ -14,25 +17,42 @@ import type { OwedRow } from '../../lib/outstandingByCustomer'
  * Reading only. What counts is the same as TEUs per customer (lib/simpleBookings.ts): every booking, import and export, open and closed, not
  * cancelled. Invoices pending are the unpaid ones of Outstanding payments (rks_invoice_report), matched to the booking by its number.
  * Simple view only (RksAdminHome renders it for no one else).
+ *
+ * Kinetic (switch customer_summary_nvocc, SQL 3653): NVOCC bookings and their containers stand beside the freight ones, and what a customer owes is the
+ * one figure Finance shows (rks_customers_owe), with invoices that have no booking counted under the customer they are made out to.
  */
+/** What this list needs of a booking, freight or NVOCC. */
+type Row = Pick<OpsBooking, 'id' | 'ref' | 'customer' | 'customerKey' | 'shipper' | 'pol' | 'pod' | 'etd' | 'eta' | 'teu' | 'containers' | 'unsized' | 'closed'> & { nv?: boolean }
+type Owed = Pick<OwedRow, 'booking_ref' | 'currency' | 'balance'> & { party?: string }
+interface NvRow { id: string; ref: string; customer: string; shipper: string; pol: string; pod: string; etd: string | null; eta: string | null; containers: number; teu: number; unsized: number; closed: boolean }
+/** NVOCC bookings; none when the database does not have them yet. */
+async function loadNv(): Promise<Row[]> {
+  const { data, error } = await supabase.rpc('kl_customer_summary_rows')
+  return error ? [] : ((data as NvRow[] | null) ?? []).map((r) => ({ ...r, teu: Number(r.teu), customerKey: nameKey(r.customer), nv: true }))
+}
 type Pending = { n: number; by: Map<string, number> }
 const money = (cur: string, n: number) => (cur === 'INR' ? inr(n) : cur === 'USD' ? usd(n) : `${cur} ${n.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`)
 const MAX_ROWS = 100
 
 export function CustomerSummaryCard({ className = '' }: { className?: string }) {
-  const [rows, setRows] = useState<OpsBooking[] | null | undefined>(undefined)
-  const [owed, setOwed] = useState<OwedRow[] | null | undefined>(undefined)
+  const [rows, setRows] = useState<Row[] | null | undefined>(undefined)
+  const [owed, setOwed] = useState<Owed[] | null | undefined>(undefined)
   const [key, setKey] = useBackState('md-customer-summary.key', '')
   const [open, setOpen] = useBackState('md-customer-summary.open', false)
   const [all, setAll] = useState(false)
+  const nv = useFeature('customer_summary_nvocc') && useCompanyKind() === 'kinetic'
 
   useEffect(() => {
     let on = true
-    void loadBookings().then((b) => { if (on) setRows(b.filter((x) => !x.cancelled)) }, () => { if (on) setRows(null) })
+    void Promise.all([loadBookings(), nv ? loadNv() : []]).then(([b, n]) => { if (on) setRows([...b.filter((x) => !x.cancelled), ...n]) }, () => { if (on) setRows(null) })
+    if (nv) {
+      void customersOwe(true).then((o) => { if (on) setOwed(o ? (o.rows ?? []).filter((r) => r.part !== 'group').map((r) => ({ booking_ref: r.ref, currency: r.currency, balance: r.balance, party: r.party })) : null) }, () => { if (on) setOwed(null) })
+      return () => { on = false }
+    }
     // a failed read of the invoices shows the bookings with "–" under Invoices pending, never a false "none"
     void Promise.resolve(supabase.rpc('rks_invoice_report', { p_include_test: false })).then(({ data, error }) => { if (on) setOwed(error ? null : (data as OwedRow[] | null) ?? []) }, () => { if (on) setOwed(null) })
     return () => { on = false }
-  }, [])
+  }, [nv])
 
   // customers, the one with most TEU first
   const customers = useMemo(() => {
@@ -55,11 +75,22 @@ export function CustomerSummaryCard({ className = '' }: { className?: string }) 
     return m
   }, [owed])
 
+  // Kinetic: invoices without a booking stand under the customer they are made out to
+  const loose = useMemo(() => {
+    const m = new Map<string, Pending>(), refs = new Set((rows ?? []).map((b) => b.ref))
+    for (const r of nv ? owed ?? [] : []) {
+      if (r.booking_ref && refs.has(r.booking_ref)) continue
+      const k = nameKey(r.party), p = m.get(k) ?? { n: 0, by: new Map<string, number>() }
+      p.n++; p.by.set(r.currency, (p.by.get(r.currency) ?? 0) + (Number(r.balance) || 0)); m.set(k, p)
+    }
+    return m
+  }, [nv, owed, rows])
   const owedByCustomer = useMemo(() => {
     const m = new Map<string, Map<string, number>>()
     for (const b of rows ?? []) { const p = pendingByRef.get(b.ref); if (!p) continue; const t = m.get(b.customerKey) ?? new Map<string, number>(); for (const [c, v] of p.by) t.set(c, (t.get(c) ?? 0) + v); m.set(b.customerKey, t) }
+    for (const [k, p] of loose) { const t = m.get(k) ?? new Map<string, number>(); for (const [c, v] of p.by) t.set(c, (t.get(c) ?? 0) + v); m.set(k, t) }
     return new Map([...m].map(([k, t]) => [k, [...t]] as const))
-  }, [rows, pendingByRef])
+  }, [rows, pendingByRef, loose])
   const sel = customers.find((c) => c.key === key)
   const mine = useMemo(() => (rows ?? []).filter((b) => b.customerKey === key).sort((a, b) => (isoDay(b.eta ?? b.etd) ?? '').localeCompare(isoDay(a.eta ?? a.etd) ?? '')), [rows, key])
   const teu = mine.reduce((n, b) => n + b.teu, 0)
@@ -77,8 +108,10 @@ export function CustomerSummaryCard({ className = '' }: { className?: string }) 
   const owedTotals = useMemo(() => {
     const t = new Map<string, number>(); let n = 0
     for (const b of mine) { const p = pendingByRef.get(b.ref); if (!p) continue; n += p.n; for (const [c, v] of p.by) t.set(c, (t.get(c) ?? 0) + v) }
+    const more = loose.get(key); if (more) { n += more.n; for (const [c, v] of more.by) t.set(c, (t.get(c) ?? 0) + v) }
     return { n, by: [...t] }
-  }, [mine, pendingByRef])
+  }, [mine, pendingByRef, loose, key])
+  const kinds = nv && mine.some((b) => b.nv) ? `${plural(mine.filter((b) => !b.nv).length, 'freight booking')}, ${plural(mine.filter((b) => b.nv).length, 'NVOCC booking')} · ` : '', apart = loose.get(key)
 
   const shown = all ? mine : mine.slice(0, MAX_ROWS)
   return (
@@ -105,9 +138,10 @@ export function CustomerSummaryCard({ className = '' }: { className?: string }) 
               <div><p className="text-[12.5px] text-text-muted">Invoices pending</p><p className="text-[26px] font-bold leading-tight tabular-nums text-text">{owed === undefined ? '–' : owed === null ? '–' : owedTotals.n}</p></div>
             </div>
             <p className="pt-1 text-[12.5px] text-text-muted">
-              {plural(boxes, 'container')}{owedTotals.by.length ? ` · owes ${owedTotals.by.map(([c, v]) => money(c, v)).join(' and ')}` : ''}
+              {kinds}{plural(boxes, 'container')}{owedTotals.by.length ? ` · owes ${owedTotals.by.map(([c, v]) => money(c, v)).join(' and ')}` : ''}
               {unsized ? ` · ${plural(unsized, 'container')} with no size are not in the TEU` : ''}
             </p>
+            {!!apart && <p className="pt-1 text-[12.5px] text-text-muted">{plural(apart.n, 'invoice')} of these {apart.n === 1 ? 'has' : 'have'} no booking: {[...apart.by].map(([c, v]) => money(c, v)).join(' and ')}.</p>}
             <h3 className="pt-4 text-[13px] font-semibold text-text">Lanes</h3>
             <ul className="divide-y divide-border" data-testid="cs-lanes">
               {lanes.map((l) => <li key={`${l.pol}-${l.pod}`} className="flex items-baseline justify-between gap-3 py-2 text-[13px]">
@@ -122,8 +156,8 @@ export function CustomerSummaryCard({ className = '' }: { className?: string }) 
               <ul className="divide-y divide-border" data-testid="cs-bookings">
                 {shown.map((b) => {
                   const p = pendingByRef.get(b.ref)
-                  return <li key={b.id}><Link to={`/freight/${b.id}`} className="block py-2.5 text-[13px]">
-                    <span className="flex items-baseline justify-between gap-3"><b className="text-text">{b.ref}</b><span className="shrink-0 text-text-muted">ETA {b.eta ? fmtDay(isoDay(b.eta) ?? '') : 'not set'}</span></span>
+                  return <li key={b.id}><Link to={b.nv ? `/nvocc/${encodeURIComponent(b.ref)}` : `/freight/${b.id}`} className="block py-2.5 text-[13px]">
+                    <span className="flex items-baseline justify-between gap-3"><b className="text-text">{b.ref}{b.nv && <span className="font-normal text-text-muted"> · NVOCC</span>}</b><span className="shrink-0 text-text-muted">ETA {b.eta ? fmtDay(isoDay(b.eta) ?? '') : 'not set'}</span></span>
                     <span className="block truncate text-text-muted">{b.shipper || 'Shipper not set'} · {b.pol || 'POL'} to {b.pod || 'POD'}</span>
                     <span className={`block ${p ? 'text-danger' : 'text-text-muted'}`}>{owed === undefined || owed === null ? 'Invoices pending: –' : p ? `${plural(p.n, 'invoice')} pending · ${[...p.by].map(([c, v]) => money(c, v)).join(' and ')}` : 'No invoice pending'}</span>
                   </Link></li>
