@@ -1,3 +1,4 @@
+import { partyPick } from '../lib/partyPick'
 import { playBooked } from '../lib/moments'
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
@@ -129,12 +130,18 @@ function NvoccListPage() {
   const [draft, setDraft] = useState<BookingDraft | null>(null)
   const [draftKey, setDraftKey] = useState(0)
   // Change 6 at Kinetic (19 Dec): an enquiry's "Convert to NVOCC booking" arrives as ?fromEnquiry=<id> (Admin only; the table refuses staff)
+  const [forCustomer, setForCustomer] = useState<Partial<NvForm> | null>(null) // the search's "New NVOCC booking for <customer>"
   const [fromEnquiry, setFromEnquiry] = useState<{ id: string; no: string; form: Partial<NvForm> } | null>(null)
   // the Bookings page's "New NVOCC booking" arrives as ?new=1
   useEffect(() => {
-    const drop = (k: string) => setParams((p) => { const n = new URLSearchParams(p); n.delete(k); return n }, { replace: true })
+    const drop = (...ks: string[]) => setParams((p) => { const n = new URLSearchParams(p); ks.forEach((k) => n.delete(k)); return n }, { replace: true })
     const enq = params.get('fromEnquiry')
-    if (params.get('new') === '1') { setFromEnquiry(null); setWizardOpen(true); drop('new') }
+    if (params.get('new') === '1') {
+      const party = params.get('party')
+      setFromEnquiry(null); drop('new', 'party')
+      if (!party) setWizardOpen(true)
+      else void partyPick(party).then((customer) => { setForCustomer(customer ? { customer } : null); setWizardOpen(true) })
+    }
     else if (enq) {
       drop('fromEnquiry')
       if (!admin) return
@@ -146,7 +153,7 @@ function NvoccListPage() {
   }, [params, setParams, admin])
 
   // A Home card link (?show=arriving|open|water) opens exactly what the card counted; then remembered and saved views are not used
-  const [home] = useState(() => nvFromHome(params.get('show')))
+  const [home] = useState<ReturnType<typeof nvFromHome>>(() => params.get('view') === 'dsr' ? { view: 'dsr' } : nvFromHome(params.get('show'))) // ?view=dsr is the search's "Open DSR"
   const fromHome = !!(home.view || home.scope || home.water)
   // what this history step showed wins over the Home card link (Back to a list opened from a card shows what was left on screen)
   const [remembered] = useState<SavedView | null>(() => readRemembered())
@@ -491,9 +498,9 @@ function NvoccListPage() {
         )}
       </>}
 
-      <NewBookingWizard open={wizardOpen} draft={draft} fromEnquiry={fromEnquiry}
-        onClose={() => { setWizardOpen(false); setDraft(null); setFromEnquiry(null); setDraftKey((k) => k + 1) }}
-        onCreated={(id) => { setWizardOpen(false); setDraft(null); setFromEnquiry(null); setDraftKey((k) => k + 1); navigate(`/nvocc/${id}`); playBooked('NVOCC booking created', 'bookings', id) }} />
+      <NewBookingWizard open={wizardOpen} draft={draft} fromEnquiry={fromEnquiry} start={forCustomer}
+        onClose={() => { setWizardOpen(false); setDraft(null); setFromEnquiry(null); setForCustomer(null); setDraftKey((k) => k + 1) }}
+        onCreated={(id) => { setWizardOpen(false); setDraft(null); setFromEnquiry(null); setForCustomer(null); setDraftKey((k) => k + 1); navigate(`/nvocc/${id}`); playBooked('NVOCC booking created', 'bookings', id) }} />
     </OpsPage>
   )
 }

@@ -1,3 +1,4 @@
+import { partyPick } from '../../lib/partyPick'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { replay } from '../../lib/motionKit'
 import { useNavigate, useSearchParams } from 'react-router-dom'
@@ -156,7 +157,13 @@ export function OpsBookings() {
     const drop = (...ks: string[]) => setParams((p) => { const n = new URLSearchParams(p); ks.forEach((k) => n.delete(k)); return n }, { replace: true })
     const enq = params.get('fromEnquiry')
     if (a) { setAgentPrefill(a); setWizardOpen(true); drop('newAgent') }
-    else if (params.get('new') === '1') { setWizardOpen(true); drop('new') }
+    else if (params.get('new') === '1') {
+      // the search's "New booking for <customer>" (?new=1&party=<id>) fills the customer in
+      const party = params.get('party')
+      drop('new', 'party')
+      if (!party) setWizardOpen(true)
+      else void partyPick(party).then((customer) => { if (customer) setDraft({ id: '', title: '', step: 1, payload: { customer }, created_by_name: null, updated_at: '' }); setWizardOpen(true) })
+    }
     else if (enq) {
       // RKS change 6 (19 Dec): Convert to booking on an enquiry (Admin only) opens New booking filled from it
       drop('fromEnquiry')
