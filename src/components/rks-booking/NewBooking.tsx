@@ -1,5 +1,6 @@
 import { groupInOrder, mixSummary } from '../../lib/containerLabel'
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { cloneElement, isValidElement, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { toNewLine, useStepFocus } from '../ui/useStepFocus'
 import { Link } from 'react-router-dom'
 import { Check, Trash2 } from 'lucide-react'
 import { replay } from '../../lib/motionKit'
@@ -109,6 +110,8 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
   const ffShipments = useDataStore((s) => s.ffShipments)
   const [form, setForm] = useState<Form>(empty)
   const [step, setStep] = useState(0)
+  const stepList = useRef<HTMLOListElement>(null)
+  useStepFocus(stepList, step)
   const [draftId, setDraftId] = useState<string | null>(null)
   const [savedAt, setSavedAt] = useState<string | null>(null)
   const [saveErr, setSaveErr] = useState('')
@@ -331,7 +334,7 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
       }
     >
       <div className="bk space-y-4">
-        <ol className="bk-wizard-steps flex flex-wrap gap-4" aria-label="Steps">
+        <ol ref={stepList} className="bk-wizard-steps flex flex-wrap gap-4" aria-label="Steps">
           {steps.map((s, i) => (
             <li key={s} className={`bk-wizard-step ${i === step ? 'bk-wizard-on' : ''} ${i < step ? 'bk-wizard-done' : ''}`}>
               <button type="button" className="flex items-center gap-2" disabled={i > step && steps.slice(0, i).some((x) => need(x).length > 0)} onClick={() => go(i)} aria-current={i === step ? 'step' : undefined}>
@@ -464,7 +467,7 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
                         </div>
                       ))}
                       <div className="flex flex-wrap items-center gap-3">
-                        <button type="button" className="bk-btn bk-btn-secondary bk-btn-sm" onClick={() => set('cons', [...form.cons, { type: '', no: '' }])}>{form.cons.length ? 'Add another type' : 'Add containers'}</button>
+                        <button type="button" className="bk-btn bk-btn-secondary bk-btn-sm" onClick={(e) => { set('cons', [...form.cons, { type: '', no: '' }]); toNewLine(e, 'How many containers of this type') }}>{form.cons.length ? 'Add another type' : 'Add containers'}</button>
                         {form.cons.length > 0 && <span className="bk-caption">{form.cons.length} container{form.cons.length === 1 ? '' : 's'}: {mixSummary(groupInOrder(form.cons.map((c) => c.type)))}</span>}
                       </div>
                     </div>
@@ -543,10 +546,12 @@ function trimForm(f: Form): Form {
 }
 
 function Field({ label, children, pending, error, wide }: { label: string; children: ReactNode; pending?: boolean; error?: string; wide?: boolean }) {
+  // the label names a plain box or list for a screen reader (the pickers and date boxes name themselves), as on the NVOCC form
+  const named = isValidElement<{ 'aria-label'?: string }>(children) && ['input', 'select', 'textarea'].includes(children.type as string) && !children.props['aria-label'] ? cloneElement(children, { 'aria-label': label.replace(/ \*$/, '') }) : children
   return (
     <div className={wide ? 'sm:col-span-2' : ''}>
       <p className="bk-label mb-1 flex items-center gap-1.5">{label}{pending && <Chip kind="customs" title="Added from a booking; usable now, an Admin approves it">Pending</Chip>}</p>
-      {children}
+      {named}
       {error && <p className="bk-danger mt-1 text-[11px]" role="alert">{error}</p>}
     </div>
   )

@@ -1,4 +1,5 @@
 import { cloneElement, isValidElement, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { toNewLine, useStepFocus } from '../ui/useStepFocus'
 import { Link } from 'react-router-dom'
 import { Check, Plus, Trash2 } from 'lucide-react'
 import { Modal } from '../ui/Modal'
@@ -54,6 +55,8 @@ export function NewBookingWizard({ open, onClose, onCreated, draft, fromEnquiry 
   const bookings = useDataStore((s) => s.bookings)
   const [form, setForm] = useState<NvForm>(() => emptyNvForm(todayIst()))
   const [step, setStep] = useState(0)
+  const stepList = useRef<HTMLOListElement>(null)
+  useStepFocus(stepList, step)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [msds, setMsds] = useState<File | null>(null)
@@ -249,7 +252,7 @@ export function NewBookingWizard({ open, onClose, onCreated, draft, fromEnquiry 
       }
     >
       <div className="bk space-y-4">
-        <ol className="flex flex-wrap gap-4" aria-label="Steps">
+        <ol ref={stepList} className="flex flex-wrap gap-4" aria-label="Steps">
           {steps.map((s, i) => (
             <li key={s} className={`bk-wizard-step ${i === step ? 'bk-wizard-on' : ''} ${i < step ? 'bk-wizard-done' : ''}`}>
               <button type="button" className="flex items-center gap-2" disabled={i > step && steps.slice(0, i).some((x) => needOf(x).length > 0)} onClick={() => setStep(i)} aria-current={i === step ? 'step' : undefined}>
@@ -361,10 +364,10 @@ function BasicsStep({ form, set, today, kycCheck }: { form: NvForm; set: SetFn; 
           </Field>
           <div className="hidden sm:block" />
           {!agentAsked(form, 'origin') ? <Field label="Origin agent"><p className="bk-input bk-muted">{OURS}</p></Field> : <Field label="Origin agent *" pending={form.originAgent.pending}>
-            <MasterPicker master="agent" value={form.originAgent.name} onPick={(p) => set('originAgent', pick(p))} onClear={() => set('originAgent', NO_PICK)} placeholder="Search or add an agent" />
+            <MasterPicker master="agent" value={form.originAgent.name} onPick={(p) => set('originAgent', pick(p))} onClear={() => set('originAgent', NO_PICK)} label="Origin agent" placeholder="Search or add an agent" />
           </Field>}
           {!agentAsked(form, 'dest') ? <Field label="Destination agent"><p className="bk-input bk-muted">{OURS}</p></Field> : <Field label="Destination agent *" pending={form.destAgent.pending} note="Printed as the delivery agent on the BL.">
-            <MasterPicker master="agent" value={form.destAgent.name} onPick={(p) => set('destAgent', pick(p))} onClear={() => set('destAgent', NO_PICK)} placeholder="Search or add an agent" />
+            <MasterPicker master="agent" value={form.destAgent.name} onPick={(p) => set('destAgent', pick(p))} onClear={() => set('destAgent', NO_PICK)} label="Destination agent" placeholder="Search or add an agent" />
           </Field>}
         </div>
       </BkCard>
@@ -465,7 +468,7 @@ function ContainersStep({ form, set, free, msds, setMsds }: { form: NvForm; set:
             </div>
           ))}
           <div className="flex flex-wrap items-center gap-3">
-            <button type="button" className="bk-btn bk-btn-sm" onClick={() => set('boxes', [...lines, { type: '', count: '1' }])}>
+            <button type="button" className="bk-btn bk-btn-sm" onClick={(e) => { set('boxes', [...lines, { type: '', count: '1' }]); toNewLine(e, 'How many containers of this type') }}>
               <Plus size={12} aria-hidden="true" /> {lines.length ? 'Add another type' : 'Add containers'}
             </button>
             {lines.length > 0 && !problems.length && <span className="bk-caption">{total} container{total === 1 ? '' : 's'} in all. Box numbers are allocated after the booking is made.</span>}
