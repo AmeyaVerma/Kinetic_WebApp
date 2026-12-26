@@ -34,7 +34,7 @@ export function ExcelLocal({ ports, onClose, onSaved }: { ports: LcPort[]; onClo
       footer={<><Act onClick={onClose}>Close</Act>{read && <Act main id="lc-import-save" disabled={!read.changes.length || !from} why={from ? 'The file changes nothing' : 'Choose the start date'} onClick={save}>Save these changes</Act>}</>}>
       <div className="lc-dialog space-y-4"><DialogFocus />
         <div className="flex flex-wrap gap-2"><Act id="lc-excel-down" onClick={down}>Download Excel</Act><Act onClick={() => file.current?.click()}>Upload Excel</Act>
-          <input ref={file} type="file" accept=".xlsx" tabIndex={-1} className="sr-only" aria-label="Excel file with local charges" data-testid="lc-excel-file" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void look(f, from) }} /></div>
+          <input ref={file} type="file" accept=".xlsx" tabIndex={-1} className="hidden" aria-label="Excel file with local charges" data-testid="lc-excel-file" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void look(f, from) }} /></div>
         <p className="text-[14px] text-text-muted">Fill the downloaded sheet and upload it. An empty box in the file leaves that rate as it is.</p>
         {bad && <Say bad>{bad}</Say>}
         {read && <>
