@@ -16,7 +16,7 @@ import {
   type PortalMenuItem,
 } from '../../../components/portalShell/PortalShell'
 import {
-  loadRksShipments, loadRksShipment, loadRksDocuments, loadRksInvoices, day, money, whole, route, shipmentsCsv,
+  loadRksShipments, loadRksSheet, loadRksShipment, loadRksDocuments, loadRksInvoices, day, money, whole, route, shipmentsCsv,
   loadRksReceipts, loadRksStatement, loadRksDetention, boxLine, statementExcel, statementPdf,
   type RksHome, type RksShipmentRow, type RksShipmentDetail, type RksDoc, type RksInvoice, type RksReceipt, type RksBox,
 } from './rksPortal'
@@ -25,6 +25,8 @@ import { RequestsPage, NotificationsPage } from '../../../components/portalShell
 import { DocAsksBanner, DocAsksList } from '../../../components/portalShell/DocAsks'
 import { loadDocAsks, notePortal, openAsks, type DocAsk } from '../../../components/portalShell/portalApi'
 import { ProfilePage } from '../../../components/portalShell/PortalProfile'
+import { CustomerSheet } from './CustomerSheet'
+import type { SheetRow } from './sheetRows'
 import { AskBooking } from './AskBooking'
 import { SendPaper } from './SendPaper'
 import { viewingPortal } from '../../../lib/portalView'
@@ -101,6 +103,15 @@ function useTab(company: RksHome['companyCode'], page: string) {
 function HomePage({ home, rows, invoices }: { home: RksHome; rows: RksShipmentRow[]; invoices: RksInvoice[] }) {
   const site = PORTAL_SITES[home.companyCode]
   useTab(home.companyCode, 'Home')
+  const isRks = home.companyCode === 'rks'
+  const [sheet, setSheet] = useState<SheetRow[] | null | undefined>(isRks ? undefined : null)
+  const [sheetError, setSheetError] = useState('')
+  useEffect(() => {
+    if (!isRks) return
+    let live = true
+    loadRksSheet().then((x) => { if (live) setSheet(x) }).catch((e: unknown) => { if (live) { setSheet(null); setSheetError(e instanceof Error ? e.message : 'Could not load your open bookings.') } })
+    return () => { live = false }
+  }, [isRks])
   const moving = rows.filter((r) => portalBucket(portalStatus(r, home.companyCode)) !== 'delivered' && portalStatus(r, home.companyCode).label !== 'Cancelled').slice(0, 6)
   const waiting = rows.filter((r) => r.hblDraftWaiting)
   const owed = totalsByCurrency(owing(invoices), today())
@@ -120,9 +131,12 @@ function HomePage({ home, rows, invoices }: { home: RksHome; rows: RksShipmentRo
           The HBL draft for {waiting[0].ref} is waiting for your approval.
         </Banner>
       )}
-      <PCard title="Shipments on the move" actions={<Link to="/shipments" className={LINK}>See all</Link>} pad={false}>
-        {moving.length === 0 ? <Empty>Nothing is moving right now.</Empty> : <ShipmentTable company={home.companyCode} rows={moving} compact />}
-      </PCard>
+      {sheetError && <Banner tone="bad">{sheetError}</Banner>}
+      {sheet === undefined ? <Loading /> : sheet ? <CustomerSheet sheet={sheet} rows={rows} invoices={roleCan(home.portalRole, 'accounts') ? invoices : null} today={today()} /> : (
+        <PCard title="Shipments on the move" actions={<Link to="/shipments" className={LINK}>See all</Link>} pad={false}>
+          {moving.length === 0 ? <Empty>Nothing is moving right now.</Empty> : <ShipmentTable company={home.companyCode} rows={moving} compact />}
+        </PCard>
+      )}
     </>
   )
 }

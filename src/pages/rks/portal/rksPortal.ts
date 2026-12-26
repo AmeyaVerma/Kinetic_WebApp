@@ -1,3 +1,4 @@
+import { toSheetRow, type SheetRow } from './sheetRows'
 import { supabase } from '../../../lib/supabaseClient'
 import type { CompanyKind } from '../../../lib/company'
 import { day, withBalance, type StatementLine, type RksBox } from './rksPortalCalc'
@@ -116,6 +117,14 @@ export async function loadRksShipments(): Promise<RksShipmentRow[]> {
   const { data, error } = await supabase.rpc('rks_portal_shipments')
   if (error) throw new Error(error.message)
   return ((data ?? []) as Row[]).map(toShipment)
+}
+
+/** The customer sheet for the home page. null before SQL 3474 is on the database: the home page keeps its short list. */
+export async function loadRksSheet(): Promise<SheetRow[] | null> {
+  const { data, error } = await supabase.rpc('rks_portal_sheet')
+  if (error && notThere(error)) return null
+  if (error) throw new Error(error.message)
+  return ((data ?? []) as Row[]).map(toSheetRow)
 }
 
 export async function loadRksShipment(ref: string): Promise<RksShipmentDetail | null> {

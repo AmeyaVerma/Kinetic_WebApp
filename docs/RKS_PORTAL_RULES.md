@@ -24,6 +24,9 @@ Siddharth's answers to 28 questions, 26 Dec 2026. Where another document says so
 15. Any login of the customer can approve an HBL draft.
 16. Until the HBL is issued they can still ask for a correction. That cancels both approvals until a new draft is approved.
 
+## Home page
+29. The home page shows the customer sheet: the customer's open bookings only, never closed ones, in the same columns staff send, one section per country. Payment shows as a word, only to logins that may see invoices. A booking on hold stays on it with its reason.
+
 ## Documents and money
 17. HBL, arrival notice and DO reach the customer only when staff press "Send to customer".
 18. The DO cannot be sent while an invoice on the booking is unpaid, unless an Admin allows it with a reason.

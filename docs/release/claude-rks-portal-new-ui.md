@@ -31,10 +31,11 @@ Later, once no old page is open: revoke `rks_portal_report_payment` from `authen
 
 ## The 28 rules (docs/RKS_PORTAL_RULES.md), added later on 26 Dec
 
-- SQL order: 3470, 3471, 3472, 3473 (proof after each; undo in reverse). Then deploy the edge function `portal-login-create`, then the web app. All three belong to one release: the new login card needs 3473 and the new function.
+- SQL order: 3470, 3471, 3472, 3473, 3474 (proof after each; undo in reverse). Then deploy the edge function `portal-login-create`, then the web app. All three belong to one release: the new login card needs 3473 and the new function.
 - 3472, customer side: which shipments show, hold reasons in customer words, any login answers an HBL draft and can correct it until the HBL is issued, HBL / arrival notice / DO only on "Send to customer", DO only after payment or an Admin release, the Tax Invoice needs its own press (until then the customer keeps seeing the paid proforma), no statement, no detention amount.
 - 3473, staff side: Admins only, KYC first, 5 logins, temporary password that must be changed, requests for colleagues, unused logins, close all, activity, papers from the customer (accept or reject), alerts, "View as" (read only, enforced in the database).
 - Checks: `bash tests/portal/pay-db.sh` (146 on a throwaway Postgres), `node tests/portal/run.mjs`.
 - Not tested: the live database, the edge function itself, a real login. Try these first with a test login (`is_test`): add, sign in with the temporary password, change it, View as, HBL answer, a paper, close.
 - Live today: only 2 RKS customers have complete KYC and 26 need none, so rule 5 stops logins for the others until their papers are in.
 - No customer gets a login until Siddharth names the first ones.
+- 3474: `rks_portal_sheet()`, the customer sheet on the portal home page (open bookings only). Without it the home page keeps its short list.

@@ -9,6 +9,7 @@ import {
 } from '../../src/lib/portalHost.ts';
 import { viewHeader, viewBlocks } from '../../src/lib/portalView.ts';
 import { withBalance, boxLine, bookingAskText } from '../../src/pages/rks/portal/rksPortalCalc.ts';
+import { toSheetRow, sheetSections, sheetStatusText, sheetPayment, vesselLine } from '../../src/pages/rks/portal/sheetRows.ts';
 import { portalStatus, portalBucket, invoiceState, invoiceCounters, noticeGroup } from '../../src/lib/portalStatus.ts';
 import { roleCan, roleLabel, roleOptions } from '../../src/lib/portalRoles.ts';
 import { parseFiles, requestFilePath, requestFileProblem } from '../../src/lib/portalFiles.ts';
@@ -180,5 +181,20 @@ t('detention line per box (1620)', () => {
   assert.equal(boxLine({ ...base, dischargedOn: null }).tone, 'muted');
   assert.equal(boxLine({ ...base, returnedOn: '2026-12-10' }).tone, 'muted');
   assert.equal(boxLine({ ...base, freeDays: null }).tone, 'muted');
+});
+t('customer sheet: sections, status words, payment word', () => {
+  const r = (x) => toSheetRow({ ref: 'A', type: 'Import', country: 'ITALY', containers: 2, ...x });
+  const secs = sheetSections([r({}), r({ country: null }), r({ type: 'Export', country: 'SPAIN' }), r({ country: 'TURKEY' }), r({ country: 'TURKEY', containers: null })]);
+  assert.equal(secs.map((s) => s.title).join(), 'TURKEY IMPORTS,ITALY IMPORTS,OTHER IMPORTS,SPAIN EXPORTS');
+  assert.equal(secs[0].count, '2 shipments · 2 containers');
+  assert.equal(sheetStatusText(r({ on_hold: true, hold_line: 'Customs issue' }), 'Booked', '2026-12-26'), 'On hold: Customs issue');
+  assert.equal(sheetStatusText(r({}), 'Booked', '2026-12-26'), 'Booked');
+  assert.ok(sheetStatusText(r({ etd: '2026-12-04' }), 'Booked', '2026-12-26').startsWith('Sailed'));
+  assert.equal(sheetStatusText(r({ etd: '2026-12-30' }), 'Booked', '2026-12-26'), 'Booked');
+  const inv = (docKind, paidAt) => ({ bookingRef: 'A', docKind, paidAt });
+  assert.equal(sheetPayment('A', []), 'Not invoiced');
+  assert.equal(sheetPayment('A', [inv('Tax Invoice', '2026-12-01'), inv('Credit Note', null)]), 'Paid');
+  assert.equal(sheetPayment('A', [inv('Tax Invoice', '2026-12-01'), inv('Proforma', null)]), 'Pending');
+  assert.equal(vesselLine({ vessel: 'DEMO STAR', voyage: '044W' }), 'DEMO STAR 044W');
 });
 console.log(`portal host: ${n} groups passed`);
