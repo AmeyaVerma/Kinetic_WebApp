@@ -136,7 +136,7 @@ export function KlStageRow({ g, onPick, tabs }: { g: KlGlance; onPick?: (tab: Kl
         const tab = STAGE_TAB[i]
         return (
           <li key={x.name} className="min-w-0" aria-current={now ? 'step' : undefined}>
-            {onPick && tabs?.has(tab) ? <button type="button" className="bkt-phase" title={`${said}. Open it.`} aria-label={said} onClick={() => onPick(tab)}>{body}</button> : <div title={said}><span className="sr-only">{said}</span><div aria-hidden="true">{body}</div></div>}
+            {onPick && tabs?.has(tab) ? <button type="button" className="bkt-phase" title={`${said}. Open it.`} aria-label={said} onClick={() => onPick(tab)}>{body}</button> : <div title={said} className={onPick ? 'pt-1' : undefined}><span className="sr-only">{said}</span><div aria-hidden="true">{body}</div></div>}
           </li>
         )
       })}
