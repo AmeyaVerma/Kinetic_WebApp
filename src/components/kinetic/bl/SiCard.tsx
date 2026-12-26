@@ -103,7 +103,7 @@ export function SiCard({ booking, row, houses, si, cmp, canWrite, me, onUse, onV
       <div className="mt-2 space-y-2 empty:hidden">{said}{whose}{si.err && <p role="alert" className="text-[13.5px] text-danger">{si.err} <button type="button" className="blm-link" onClick={si.again}>Try again</button></p>}</div>
       {s && (
         <div className="mt-3 border-t border-border pt-3 text-[13.5px]" data-testid="si-says">
-          <p className={`font-semibold ${open.length ? 'blm-warn' : 'text-text'}`}>{open.length ? `${open.length} difference${open.length === 1 ? '' : 's'} with this BL` : !s.same.length && !s.settled.length ? 'The SI could not be read. Compare it by eye.' : s.settled.length ? 'Nothing else differs' : 'Nothing differs from this BL'}</p>
+          <p className={`font-semibold ${open.length ? 'blm-warn' : 'text-text'}`}>{open.length ? `${open.length} difference${open.length === 1 ? '' : 's'} with this BL` : !s.same.length && !s.settled.length ? 'The SI could not be read. Compare it by eye.' : s.settled.length ? 'Nothing else differs' : s.unread.length ? 'Nothing differs from this BL in what could be read' : 'Nothing differs from this BL'}</p>
           {open.length > 0 && <ul className="mt-1 divide-y divide-border">{shown.map((i) => <SiDiff key={i.key} i={i}>{may && <>
             {i.use && <button type="button" className="blm-btn" aria-label={`Use the SI: ${i.name}`} onClick={() => use(i)}>Use the SI</button>}
             {i.booking && <a className="blm-btn" href={settings}>Change on the booking</a>}

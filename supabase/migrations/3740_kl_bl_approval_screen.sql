@@ -42,8 +42,10 @@ revoke all on function public.kl_bl_send(uuid, text, jsonb) from public, anon; g
 create or replace function public.kl_bl_approval_list() returns jsonb language sql stable security definer set search_path to 'public' as $$
   with me as (select public._kl_bl_screen('bl_approval_screen') t, public.is_admin() adm, auth.uid() uid),
   asked as materialized (
-    select a.*, public.try_uuid(a.entity_id) bl, row_number() over (partition by a.entity_id order by a.requested_at desc, a.id) = 1 latest
-      from public.approvals a, me where a.tenant_id = me.t and a.entity_type = 'bl_draft_to_real' and (me.adm or a.requested_by_user = me.uid)
+    select a.*, public.try_uuid(a.entity_id) bl
+      -- the newest of everybody's: a BL that a colleague sent again is no longer waiting for the first sender to correct it
+      from (select x.*, row_number() over (partition by x.entity_id order by x.requested_at desc, x.id) = 1 latest from public.approvals x where x.tenant_id = (select t from me) and x.entity_type = 'bl_draft_to_real') a, me
+     where me.adm or a.requested_by_user = me.uid
      order by (a.status = 'Pending') desc, a.requested_at desc limit 400)
   select coalesce(jsonb_agg(jsonb_build_object('id', a.id, 'bl_id', l.id, 'booking_id', b.id, 'booking', b.booking_ref, 'ref', coalesce(l.bl_number, a.payload ->> 'bl_number'), 'doc_kind', coalesce(a.payload ->> 'bl_type', l.bl_type), 'role', l.role,
       'party', coalesce(nullif(split_part(coalesce(l.current_fields #>> '{bl_edits,consignor}', b.shipper, ''), E'\n', 1), ''), b.booking_party_name), 'route', concat_ws(' to ', nullif(b.pol, ''), nullif(b.pod, '')),

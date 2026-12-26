@@ -12,13 +12,25 @@ const MIME: Record<string, string> = { pdf: 'application/pdf', jpg: 'image/jpeg'
 /** A small zip can hold a huge file: more than this unpacked is not opened. */
 const MAX_UNPACKED = 80 * 1024 * 1024
 
+type Part = { dir: boolean; internalStream: (t: 'uint8array') => { on: (e: string, f: (x: Uint8Array) => void) => unknown; pause: () => unknown; resume: () => unknown } }
+/** How large it is once opened, counted while it is unpacked and thrown away: what the file says about its own size may be a lie. */
+const unpacked = (parts: Part[], most: number): Promise<number> => parts.reduce(async (was, f) => {
+  const n = await was
+  if (f.dir || n > most) return n
+  return new Promise<number>((ok, no) => { let size = n; const s = f.internalStream('uint8array'); s.on('data', (x) => { size += x.length; if (size > most) { s.pause(); ok(size) } }); s.on('end', () => ok(size)); s.on('error', () => no(new Error('broken'))); s.resume() })
+}, Promise.resolve(0))
+const opened = new WeakMap<Blob, Promise<InstanceType<typeof import('jszip')>>>()
 async function openZip(blob: Blob) {
-  const { default: JSZip } = await import('jszip')
-  const zip = await JSZip.loadAsync(blob)
-  let size = 0
-  for (const f of Object.values(zip.files)) size += (f as unknown as { _data?: { uncompressedSize?: number } })._data?.uncompressedSize ?? 0
-  if (size > MAX_UNPACKED) throw new Error('too big')
-  return zip
+  const had = opened.get(blob)
+  if (had) return had
+  const work = (async () => {
+    const { default: JSZip } = await import('jszip')
+    const zip = await JSZip.loadAsync(blob), parts = Object.values(zip.files)
+    if (parts.length > 5000 || (await unpacked(parts as unknown as Part[], MAX_UNPACKED)) > MAX_UNPACKED) throw new Error('too big')
+    return zip
+  })()
+  opened.set(blob, work)
+  return work
 }
 /** What the file really is, or null when it is none of the kinds that are taken. */
 export async function sniff(blob: Blob): Promise<{ kind: SiKind; ext: string; mime: string } | null> {
@@ -43,7 +55,7 @@ export async function siProblem(file: File): Promise<string | null> {
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'
 /** The paragraphs and tables of a Word file, as text only. */
-export async function readWord(blob: Blob): Promise<SiBlock[]> {
+export async function readWord(blob: Blob, /** to look at: the letterhead and the foot of the page too */ whole = false): Promise<SiBlock[]> {
   const zip = await openZip(blob), xml = await zip.file('word/document.xml')?.async('string')
   const body = xml && new DOMParser().parseFromString(xml, 'application/xml').getElementsByTagNameNS(W, 'body')[0]
   if (!body) throw new Error('not a Word file')
@@ -52,7 +64,7 @@ export async function readWord(blob: Blob): Promise<SiBlock[]> {
   const text = (e: Element): string => {
     let s = ''
     for (const c of Array.from(e.children)) {
-      if (c.localName === 'Fallback' || is(c, 'del')) continue
+      if (c.localName === 'Fallback' || is(c, 'del') || is(c, 'moveFrom')) continue
       if (is(c, 'txbxContent')) { boxes.push(...blocks(c)); continue }
       s += is(c, 't') ? c.textContent ?? '' : is(c, 'tab') && !is(e, 'tabs') ? '\t' : is(c, 'br') || is(c, 'cr') ? '\n' : text(c)
     }
@@ -73,22 +85,25 @@ export async function readWord(blob: Blob): Promise<SiBlock[]> {
     }
     return out
   }
-  return blocks(body)
+  const part = async (re: RegExp) => (await Promise.all(zip.file(re).map((f) => f.async('string')))).flatMap((x) => { const root = new DOMParser().parseFromString(x, 'application/xml').documentElement; return root.namespaceURI === W ? blocks(root) : [] }).filter((b) => b.t === 'table' || b.text.trim())
+  return whole ? [...(await part(/^word\/header\d*\.xml$/)), ...blocks(body), ...(await part(/^word\/footer\d*\.xml$/))] : blocks(body)
 }
-/** Every sheet of an Excel file as a table of text. */
+/** Pictures in a Word or Excel file are not shown in the page, so that is said. */
+export const holdsPictures = async (blob: Blob): Promise<boolean> => (await openZip(blob)).file(/^(word|xl)\/media\/./).length > 0
+/** Every sheet of an Excel file as a table of text. A hidden sheet is left out: whoever sent it did not see it either. */
 export async function readExcel(blob: Blob): Promise<SiBlock[]> {
   await openZip(blob)
   const { readWorkbook } = await import('./xlsxBook')
   // the workbook reader names an empty heading "Column 2"; the customer wrote no such thing
-  return (await readWorkbook(blob)).map((s): SiBlock => ({ t: 'table', name: s.name, rows: [s.columns.map((c, i) => c === `Column ${i + 1}` ? '' : c), ...s.rows.map((r) => r.cells)].slice(0, 2000).map((r) => r.slice(0, 60)) })).filter((b) => b.t === 'table' && b.rows.some((r) => r.some((c) => c.trim())))
+  return (await readWorkbook(blob)).filter((s) => !s.hidden).map((s): SiBlock => ({ t: 'table', name: s.name, rows: [s.columns.map((c, i) => c === `Column ${i + 1}` ? '' : c), ...s.rows.map((r) => r.cells)].slice(0, 2000).map((r) => r.slice(0, 60)) })).filter((b) => b.t === 'table' && b.rows.some((r) => r.some((c) => c.trim())))
 }
 
-const HEAD = /^\W*(\d{1,2}[.)]\s*)?(SHIPPER|EXPORTER|CONSIGNOR|CONSIGNEE|(1ST |FIRST |ALSO |2ND )?NOTIFY|PORT|PLACE|FINAL|LOAD PORT|VESSEL|VSL|VOY|CONTAINER|CONT\b|CNTR|SEAL|TYPE|SIZE|(TOTAL )?(GROSS|NET|NETT|TARE|MEASUREMENT|VOLUME|PACKAGES|PKGS|NO\b|NUMBER)|CBM|MARKS|DESCRIPTION|GOODS|CARGO|COMMODITY|H\.?S\.?N?\b|PACKAGES?|PKGS?|KIND|FREIGHT|B\/?L\b|BILL|DELIVERY|TERMS|BOOKING|WEIGHT|INVOICE|QTY|QUANTITY|REMARKS?|MODE OF|RELEASE|PRE.?CARRIAGE|DATE)/i
+const HEAD = /^\W*(\d{1,2}[.)]\s*)?(SHIPPER|EXPORTER|CONSIGNOR|CONSIGNEE|(1ST |FIRST |ALSO |2ND )?NOTIFY|PORT|PLACE|FINAL|LOAD PORT|VESSEL|VSL|VOY|CONTAINER|CONT\b|CNTR|SEAL|TYPE|SIZE|(TOTAL )?(GROSS|NET|NETT|TARE|MEASUREMENT|VOLUME|PACKAGES|PKGS|NO\b|NUMBER)|CBM|MARKS|DESCRIPTION|GOODS|CARGO|COMMODITY|H\.?S\.?N?\b|PACKAGES?|PKGS?|KIND|FREIGHT|B\/?L\b|BILL|DELIVERY|TERMS|BOOKING|WEIGHT|INVOICE|QTY|QUANTITY|REMARKS?|MODE OF|RELEASE|PRE.?CARRIAGE|DATE|VGM|TEMP)/i
 const isHead = (s: string) => s.length < 60 && !s.includes('\n') && HEAD.test(s.trim()) && !/:\s*\S/.test(s)
 /** The same lines the PDF reader makes, so that one reader reads them all. A form with the heading at the left and its text at the right is read as a heading with the text under it. */
 export function blockLines(blocks: SiBlock[]): Line[] {
   const out: Line[] = []
-  let y = -9200
+  let y = -10 // as high as a first page can be, so that a long sheet is still one page
   const put = (cells: { x: number; text: string }[], gap: number) => { const c = cells.filter((k) => k.text.trim()).map((k) => ({ x: k.x, text: k.text.replace(/\s+/g, ' ').trim() })); if (c.length) out.push({ y, cells: c, text: c.map((k) => k.text).join('  ') }); y -= gap }
   for (const b of blocks) {
     if (b.t === 'p') { for (const l of b.text.split('\n')) put(l.split('\t').map((text, i) => ({ x: 30 + i * 180, text })), 14); continue }
@@ -113,19 +128,28 @@ export function blockLines(blocks: SiBlock[]): Line[] {
   return out
 }
 
+/** More pages than this are not read, and that is said. */
+const PAGES = 8
+async function pageCount(data: ArrayBuffer): Promise<number> {
+  const pdfjs = await import('pdfjs-dist'), doc = await pdfjs.getDocument({ data: data.slice(0) }).promise, n = doc.numPages
+  await doc.loadingTask.destroy()
+  return n
+}
 /** Opens one SI and reads it, all in this browser. */
 export async function readSiBlob(blob: Blob, onProgress?: (m: string) => void): Promise<{ read: SiRead; method: 'text' | 'ocr' } | { error: string }> {
   try {
     const real = await sniff(blob)
     if (!real) return { error: 'This file could not be opened.' }
-    const { readSi } = await import('./siRead')
+    const { readSi, pageOf } = await import('./siRead')
     if (real.kind === 'word' || real.kind === 'excel') return { read: readSi(blockLines(real.kind === 'word' ? await readWord(blob) : await readExcel(blob))), method: 'text' }
     const { pdfLines, pdfPages, ocrLines } = await import('./blReader')
     const typed = blob.type === real.mime ? blob : new Blob([blob], { type: real.mime })
     if (real.kind === 'image') return { read: readSi(await ocrLines([typed], onProgress)), method: 'ocr' }
-    const buf = await blob.arrayBuffer(), lines = await pdfLines(buf)
-    // a scan has almost no text of its own: its pages are read as pictures
-    if (lines.map((l) => l.text).join('').replace(/\s/g, '').length >= 40) return { read: readSi(lines), method: 'text' }
-    return { read: readSi(await ocrLines(await pdfPages(buf, 4), onProgress)), method: 'ocr' }
+    const buf = await blob.arrayBuffer(), text = await pdfLines(buf), all = await pageCount(buf), upTo = Math.min(all, PAGES)
+    // a page that is a scan has almost no text of its own: it is read as a picture, also when the other pages are typed
+    const scans = Array.from({ length: upTo }, (_, i) => i + 1).filter((p) => text.filter((l) => pageOf(l) === p).map((l) => l.text).join('').replace(/\s/g, '').length < 40)
+    const seen = scans.length ? await ocrLines((await pdfPages(buf, upTo)).filter((_, i) => scans.includes(i + 1)), onProgress) : []
+    const lines = [...text.filter((l) => !scans.includes(pageOf(l))), ...seen.map((l) => ({ ...l, y: l.y - (scans[pageOf(l) - 1] - pageOf(l)) * 10000 }))].sort((a, b) => b.y - a.y)
+    return { read: readSi(lines, all > PAGES ? [all === PAGES + 1 ? `Page ${all}` : `Pages ${PAGES + 1} to ${all}`] : []), method: scans.length ? 'ocr' : 'text' }
   } catch (e) { return { error: `This file could not be read${e instanceof Error && e.message === 'too big' ? ': it is too large once opened' : ''}.` } }
 }

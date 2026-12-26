@@ -1,5 +1,5 @@
 import { blockByLabel, byLabel, iso6346Ok, parseBl, weightNum, type BlField, type Line } from './blParse.ts'
-import { mergeBoxes, numOf, packagesInText, weightText, withPackages } from './pdf/klBlChecks.ts'
+import { mergeBoxes, numOf, packKind, packagesInText, countText, weightText, withPackages } from './pdf/klBlChecks.ts'
 import type { BlBox, BlTextKey } from './pdf/klBlEdits'
 
 /**
@@ -8,11 +8,13 @@ import type { BlBox, BlTextKey } from './pdf/klBlEdits'
  * and what was not read is never called the same. Nothing is filled in here; it only says which text a press would put on the BL. Pure, so tests run it with plain node.
  */
 /** Raise by one when the reading changes: every SI is then read again. */
-export const SI_READER = 1
-export interface SiBox { no: string; seal: string | null; type: string | null; pkgs: string | null; gross: string | null; /** the check digit agrees */ valid: boolean }
+export const SI_READER = 2
+export interface SiBox { no: string; seal: string | null; type: string | null; pkgs: string | null; gross: string | null; /** the check digit agrees */ valid: boolean; /** stands on the SI and could not be read: 'weight', 'seal', 'packages' */ unsure?: string[] }
 export interface SiRead {
   shipper: string | null; consignee: string | null; notify: string | null; vessel: string | null; voyage: string | null; pol: string | null; pod: string | null; final: string | null
   goods: string | null; packages: string | null; hs: string[]; gross: string | null; net: string | null; measurement: string | null; freight: 'PREPAID' | 'COLLECT' | null; blType: string | null; boxes: SiBox[]
+  receipt?: string | null; /** how they are packed: CARTONS */ kind?: string | null; marks?: string | null; freeDays?: string | null
+  /** boxes that have something on the SI which could not be read for certain, by their key */ unsure?: string[]; /** parts of the file nobody read, in words: "Page 9" */ missed?: string[]
 }
 
 const MORE: Partial<Record<BlField, string[]>> = {
@@ -30,26 +32,35 @@ export function exact(text: string | null | undefined, small = false): number | 
   return n === null ? null : Math.round(n * (tons ? 1000 : 1) * 1000) / 1000
 }
 const KIND = 'PACKAGES?|PKGS?|CARTONS?|CTNS?|BAGS?|BALES?|BUNDLES?|DRUMS?|PALLETS?|PIECES|PCS|ROLLS?|CASES?|BOXES|CRATES?|SACKS?|BARRELS?|COILS?|BLOCKS?|SLABS?|JUMBO BAGS?'
-/** Lines of a goods box that are not the goods: how many, how packed, the clauses, the codes, the weights. */
-const NOT_GOODS = new RegExp(`^\\s*(\\d[\\d,]*\\s*(X\\s*)?(${KIND})\\s*\\.?$|\\(?\\s*(SAID TO CONTAIN|S\\.?T\\.?C\\.?)\\s*:?\\)?$|SHIPPER.{0,3}S\\b.*(LOAD|STOW|COUNT)|.*\\bCONTAINER/S$|H\\.?\\s?S\\.?N?\\s*(CODE|NO)|FREIGHT\\s*(IS\\s*)?(PREPAID|COLLECT)|(GROSS|NET|NETT|TARE)\\b.*\\d|TOTAL\\b.*\\d|MEASUREMENT\\b.*\\d|[\\d.,]+\\s*(KGS?|CBM|M3|MTS?)$)`, 'i')
-const CLAUSE = /\bFREE DAYS\b|\bCARRIER OR ITS AGENT\b|\bNOT RESPONSIBLE\b|\bCLEAN ON BOARD\b/i
-/** Where the goods themselves stand in the BL's goods column: [first line, the line after the last]. */
-export function goodsSpan(lines: string[]): [number, number] {
-  let a = lines.findIndex((l) => l.trim() && !NOT_GOODS.test(l) && !CLAUSE.test(l))
-  if (a < 0) a = lines.length
+const count = (l: string): { n: string; kind: string } | null => { const m = new RegExp(`^\\W*(?:TOTAL\\W*)?(\\d[\\d,]*)\\s*(?:X\\s*)?(${KIND})\\b\\W*$`, 'i').exec(l); return m && { n: m[1].replace(/,/g, ''), kind: m[2] } }
+/** Lines of a goods box that are not the goods: the clauses, how many containers, the weights. The count of packages and the HS codes are told apart in `goodsLines`. */
+const NOT_GOODS = new RegExp(`^\\s*(\\(?\\s*(SAID TO CONTAIN|S\\.?T\\.?C\\.?)\\s*:?\\)?$|SHIPPER.{0,3}S\\b.*(LOAD|STOW|COUNT)|.*\\bCONTAINER/S$|\\d+\\s*X\\s*(20|40|45).{0,20}\\bCONTAINERS?(\\(S\\))?\\W*(SAID TO CONTAIN\\W*)?$|FREIGHT\\s*(IS\\s*)?(PREPAID|COLLECT)|(GROSS|NET|NETT|TARE)\\b.*\\d|TOTAL\\s+(NO\\.?\\s*(OF\\s*)?|NUMBER\\s+OF\\s+)?(GROSS|NETT?|WEIGHT|MEASUREMENT|VOLUME|CBM|PACKAGES|PKGS)\\b.*\\d|MEASUREMENT\\b.*\\d|[\\d.,]+\\s*(KGS?|CBM|M3|MTS?)$)`, 'i')
+const CLAUSE = /\bFREE (DAYS|TIME)\b|\bDAYS FREE\b|\bCARRIER OR ITS AGENT\b|\bNOT RESPONSIBLE\b|\bCLEAN ON BOARD\b/i
+const HS = /\bH\.?\s?S\.?\s?N?\.?\s*(?:CODES?|NOS?\.?|NUMBERS?)?\s*[:#.\-]*\s*(?=\d)/i, HS_ALONE = /^\W*H\.?\s?S\.?\s?N?\.?\s*(CODES?|NOS?\.?|NUMBERS?)\W*$/i, CODES = /^\W*\d{4}(?:[. ]?\d{2}){0,3}(?:[\s,;/&-]+\d{4}(?:[. ]?\d{2}){0,3})*\W*$/
+/** The lines that hold HS codes: the one that says so, and the lines of nothing but codes under it. */
+const hsAt = (lines: string[]): Set<number> => { const out = new Set<number>(); lines.forEach((l, i) => { if (HS.test(l) || HS_ALONE.test(l) || (out.has(i - 1) && CODES.test(l))) out.add(i) }); return out }
+/** What each line of a goods box is: the goods, or something else that is compared on its own. A count that is not the number of packages ("TOTAL 55 ROLLS") belongs to the goods. */
+const goodsLines = (lines: string[], packs: string | null, marks: Set<string>) => { const hs = hsAt(lines); return lines.map((l, i) => { const c = count(l); return !!l.trim() && !hs.has(i) && !CLAUSE.test(l) && !marks.has(sameKey(l)) && !(c ? packs === null || c.n === packs : NOT_GOODS.test(l)) }) }
+/** Where the goods themselves stand in the BL's goods column: [first line, the line after the last]. Our own clauses end it. */
+export function goodsSpan(lines: string[], packs: string | null = null, marks = new Set<string>()): [number, number] {
+  const is = goodsLines(lines, packs, marks), stop = lines.findIndex((l) => CLAUSE.test(l)), end = stop < 0 ? lines.length : stop
+  let a = is.findIndex((x, i) => x && i < end)
+  if (a < 0) a = end
   let b = a
-  for (let i = a; i < lines.length && !CLAUSE.test(lines[i]) && !/^\s*H\.?\s?S\.?N?\s*(CODE|NO)/i.test(lines[i]); i++) if (lines[i].trim() && !NOT_GOODS.test(lines[i])) b = i + 1
+  for (let i = a; i < end; i++) if (is[i]) b = i + 1
   return [a, b]
 }
-const goodsIn = (text: string): string => { const l = text.split('\n'), [a, b] = goodsSpan(l); return l.slice(a, b).filter((x) => x.trim() && !NOT_GOODS.test(x)).map((x) => x.trim()).join('\n') }
+const goodsIn = (text: string, packs: string | null, marks = new Set<string>()): string => { const l = text.split('\n'), is = goodsLines(l, packs, marks); return l.filter((_, i) => is[i]).map((x) => (packs === null ? x : x.replace(new RegExp(`^\\s*\\d[\\d,]*\\s*(?:${KIND})[^\\S\\n]+(?:OF\\s+)?`, 'i'), (m) => (/^\s*([\d,]+)/.exec(m)![1].replace(/,/g, '') === packs ? '' : m))).trim()).join('\n') }
+const CODE = /\d{4}(?:[. ]?\d{2}){1,3}(?!\d)/g
+const hsRest = (l: string) => l.replace(HS, ' ')
 export function hsCodes(text: string): string[] {
-  const out = new Set<string>()
-  for (const l of text.split('\n')) {
-    const m = /\bH\.?\s?S\.?\s?N?\.?\s*(?:CODES?|NOS?\.?|NUMBERS?)?\s*[:#.\-]*\s*(?=\d)/i.exec(l)
-    if (m) for (const c of l.slice(m.index + m[0].length).matchAll(/\d{4}(?:[. ]?\d{2}){1,3}(?!\d)/g)) out.add(c[0].replace(/\D/g, ''))
-  }
+  const out = new Set<string>(), lines = text.split('\n')
+  for (const i of hsAt(lines)) for (const c of hsRest(lines[i]).matchAll(CODE)) out.add(c[0].replace(/\D/g, ''))
   return [...out]
 }
+/** A code of four digits, or one cut off: then the list is not whole, and it is not compared. */
+const hsUnsure = (text: string) => { const lines = text.split('\n'); return [...hsAt(lines)].some((i) => /\d{4}/.test(hsRest(lines[i]).replace(CODE, ' '))) }
+const freeDays = (text: string): string | null => { const m = /(\d{1,3})\s*(?:\([A-Z ]+\)\s*)?(?:DAYS?\s*FREE|FREE\s*(?:DAYS?|TIME))|FREE\s*(?:TIME|DAYS?)\W*(\d{1,3})\b/i.exec(text); return m ? String(Number(m[1] ?? m[2])) : null }
 
 type Col = 'no' | 'seal' | 'type' | 'pkgs' | 'gross' | 'skip'
 const COLS: [Col, RegExp][] = [['skip', /\bNET\b|\bTARE\b|\bVGM\b|MEASURE|CBM|\bM3\b|VOLUME/i], ['no', /CONT(AINER|R)?\b.*(NO|NUM|#)|^CONTAINERS?$|^CNTR/i], ['seal', /SEAL/i], ['pkgs', /PACK|PKG|CARTON|CTN|QTY|BAGS/i], ['gross', /GROSS|WEIGHT|\bWT\b|KGS/i], ['type', /TYPE|SIZE/i]]
@@ -74,18 +85,76 @@ export function boxTable(lines: Line[]): SiBox[] {
       const mid = c.x + width(c.text) / 2, at = [...cols].sort((a, b) => Math.min(Math.abs(a.x - c.x), Math.abs(a.mid - mid)) - Math.min(Math.abs(b.x - c.x), Math.abs(b.mid - mid)))[0]
       got[at.k] = got[at.k] ? `${got[at.k]} ${c.text}` : c.text
     }
-    const id = (no[1] + no[2] + no[3]).toUpperCase(), g = exact(got.gross), p = got.pkgs ? /^\s*(\d[\d,]*)(?!\s*[.\d])/.exec(got.pkgs)?.[1] : null
-    out.push({ no: id, seal: /^[A-Z0-9/-]{4,20}$/i.test((got.seal ?? '').trim()) ? got.seal!.trim().toUpperCase() : null, type: got.type?.trim().toUpperCase() || null, pkgs: p?.replace(/,/g, '') ?? null, gross: g ? String(g) : null, valid: iso6346Ok(id) })
+    // a figure or a seal that stands there and does not read one way is said, never left out
+    const id = (no[1] + no[2] + no[3]).toUpperCase(), g = exact(got.gross), p = got.pkgs ? new RegExp(`^\\s*(\\d[\\d,]*)\\s*(?:${KIND})?\\W*$`, 'i').exec(got.pkgs)?.[1] : null
+    const seal = (got.seal ?? '').replace(/\s+/g, ' ').trim().toUpperCase(), sealed = /\d/.test(seal) && tight(seal).length >= 4 && seal.length <= 40
+    const unsure = [seal && !sealed && 'seal', got.gross && /\d/.test(got.gross) && (!g || g > 90000) && 'weight', got.pkgs?.trim() && !p && 'packages'].filter(Boolean) as string[]
+    out.push({ no: id, seal: sealed ? seal : null, type: got.type?.trim().toUpperCase() || null, pkgs: p?.replace(/,/g, '') ?? null, gross: g && g <= 90000 ? String(g) : null, valid: iso6346Ok(id), ...(unsure.length ? { unsure } : {}) })
   }
   return out
 }
 
+const HEADING = /^\W*(\d{1,2}[.)]\s*)?(SHIPPER|EXPORTER|CONSIGNOR|CONSIGNEE|(1ST |FIRST |ALSO |2ND )?NOTIFY|GOODS|CARGO|COMMODITY|PORT OF|PLACE OF|FINAL (PLACE|DESTINATION|PORT)|VESSEL|VOYAGE|CONTAINER|MARKS|DESCRIPTION|FREIGHT|B\/?L (TYPE|NO|DATE)|TYPE OF B|BOOKING|PRE.?CARRIAGE|(TOTAL )?(GROSS|NETT?) W|MEASUREMENT|H\.?S\.?N? CODE)/i
+const NUMBERED = /^\W*\d{1,2}[.)]\s*\D/
+/** Short and foreign lines ("B2", an Arabic name) are passed over by the reader, and a long box is cut: here they are put back, so that a box is never compared by a part of it. */
+function wholeBox(t: string, front: Line[], /** the headings it can stand under */ under: string[], /** the goods go on after a weight or a code that stands between them */ through = false): string {
+  const ls = t.split('\n').map((x) => x.replace(/\s+/g, ' ').trim())
+  // the same words can stand in two boxes (consignee and notify party): the lines that lie together, under the right heading
+  const from = (start: number) => { const at: { i: number; x: number }[] = []; for (const l of ls) for (let i = at.length ? at[at.length - 1].i + 1 : start; i < front.length; i++) { const c = front[i].cells.find((k) => k.text === l && (!at.length || Math.abs(k.x - at[0].x) < 40)); if (c) { at.push({ i, x: c.x }); break } } return at }
+  const right = (at: { i: number; x: number }[]) => { for (let i = at[0].i; i >= 0; i--) for (const c of front[i].cells) if (Math.abs(c.x - at[0].x) < 40 && HEADING.test(c.text)) return under.some((h) => c.text.toUpperCase().includes(h)); return false }
+  let at: { i: number; x: number }[] = [], best = Infinity
+  for (let i = 0; i < front.length; i++) {
+    const a = from(i)
+    if (!a.length || a.length < ls.length - 1) break
+    const n = (ls.length - a.length) * 1e4 + (right(a) ? 0 : 1e3) + a[a.length - 1].i - a[0].i
+    if (n < best) { best = n; at = a }
+    i = a[0].i
+  }
+  if (!at.length || at.length < ls.length - 1) return t // the first line may stand beside its heading
+  const x = Math.min(...at.map((a) => a.x)), cell = (i: number) => front[i]?.cells.find((c) => Math.abs(c.x - x) < 12 && /[\p{L}\p{N}]/u.test(c.text))?.text ?? null
+  const plain = (s: string) => (s.match(/[A-Za-z0-9]/g) ?? []).length >= 3, gap = (a: number, b: number) => front[a].y - front[b].y
+  const first = at[0].i, last = at[at.length - 1].i, before: string[] = [], out: string[] = at.length < ls.length ? [ls[0]] : []
+  for (let i = first - 1; i >= 0 && gap(i, first) <= 45; i--) { const c = cell(i); if (c === null) continue; if (plain(c) || HEADING.test(c)) break; before.unshift(c) }
+  for (let i = first; i <= last; i++) { const c = at.some((a) => a.i === i) ? ls[ls.length - at.length + at.findIndex((a) => a.i === i)] : cell(i); if (c) out.push(c) }
+  const cut = ls.length >= 16 || gap(first, last) > 185
+  for (let i = last + 1, y = last; i < front.length && gap(y, i) <= (cut ? 45 : 20); i++) {
+    const c = cell(i)
+    if (c === null) continue
+    const inline = through && /^\W*((TOTAL )?(GROSS|NETT?) W|MEASUREMENT|H\.?S)[^\d]*\d/i.test(c)
+    if (HEADING.test(c) && !inline) break
+    if (!cut && !through && plain(c)) break
+    out.push(c); y = i
+  }
+  return [...before, ...out].join('\n')
+}
+
+/** The lines right under one heading, no wider than up to the next heading beside it. `over`: a text runs past that edge; `into`: one comes in over the left edge. */
+function column(front: Line[], head: RegExp): { lines: string[]; over: boolean; into: boolean; x: number; right: number } {
+  const i = front.findIndex((l) => l.cells.length > 1 && l.cells.some((c) => head.test(c.text) && c.text.length < 90)), out: string[] = []
+  if (i < 0) { const one = front.findIndex((l) => l.cells.some((c) => head.test(c.text) && c.text.length < 40)); if (one < 0) return { lines: [], over: false, into: false, x: 0, right: Infinity }; const x = front[one].cells.find((c) => head.test(c.text))!.x; for (let k = one + 1; k < front.length && front[k - 1].y - front[k].y <= 45; k++) { const c = front[k].cells.find((e) => Math.abs(e.x - x) < 12); if (c && HEADING.test(c.text)) break; if (c) out.push(c.text) } return { lines: out, over: false, into: false, x: 0, right: Infinity } }
+  const cell = front[i].cells.find((c) => head.test(c.text) && c.text.length < 90)!, right = Math.min(...front[i].cells.filter((c) => c.x > cell.x + 5).map((c) => c.x), cell.x + 330)
+  let over = false, into = false
+  for (let k = i + 1, y = front[i].y; k < front.length && y - front[k].y <= 45 && front[i].y - front[k].y < 260; k++) {
+    if (front[k].cells.some((c) => BOX_NO.test(c.text) && c.x < cell.x) || isHeads(heads(front[k]))) break
+    const mine = front[k].cells.filter((c) => c.x >= cell.x - 12 && c.x < right - 2)
+    if (mine.length && HEADING.test(mine[0].text)) break
+    if (front[k].cells.some((c) => c.x < cell.x - 12 && c.x + c.text.length * 4 > cell.x + 20)) into = true
+    if (!mine.length) continue
+    if (mine.some((c) => c.x + c.text.length * 4 > right + 20)) over = true
+    out.push(mine.map((c) => c.text).join(' ')); y = front[k].y
+  }
+  return { lines: out, over, into, x: cell.x, right }
+}
+
+/** Which page a line is on: the readers put every page 10,000 lower than the one before. */
+export const pageOf = (l: { y: number }) => Math.max(1, Math.ceil(-l.y / 10000))
 /** Reads the lines of an SI, however they were made: the text of a PDF, OCR of a scan, a Word form or an Excel sheet. */
-export function readSi(lines: Line[]): SiRead {
-  const { read } = parseBl(lines, MORE), front = lines.filter((l) => l.y > -20000), all = lines.map((l) => l.text).join('\n')
+export function readSi(lines: Line[], /** pages nobody read, in words */ left: string[] = []): SiRead {
+  const { read } = parseBl(lines, MORE), front = lines.filter((l) => l.y > -20000), all = lines.map((l) => l.text).join('\n'), unsure: string[] = []
   const party = (block: string | null | undefined, one: string | null | undefined, labels: string[]) => {
-    const t = (block ?? one ?? '').split('\n').map((x) => x.replace(/\s+/g, ' ').trim()).filter(Boolean).join('\n')
-    if (t) return t
+    const got = (block ?? one ?? '').split('\n').map((x) => x.replace(/\s+/g, ' ').trim()).filter(Boolean), next = got.findIndex((l, i) => i > 0 && NUMBERED.test(l) && HEADING.test(l)) // "3. Notify Party" is the next box
+    const t = got.slice(0, next < 0 ? undefined : next).join('\n')
+    if (t) return wholeBox(t, front, labels)
     // "TO ORDER" on its own: the reader takes it for the heading's small print
     for (const [i, l] of front.entries()) if (l.cells.some((c) => labels.some((h) => c.text.toUpperCase().startsWith(h)))) for (const n of [l, ...front.slice(i + 1, i + 3)]) { const o = /(?:^|:\s*)(TO (?:THE )?ORDER(?: OF [A-Z ]+)?)\s*$/i.exec(n.text.trim()); if (o) return o[1].toUpperCase() }
     return null
@@ -93,43 +162,86 @@ export function readSi(lines: Line[]): SiRead {
   // the totals stand outside the table of containers: under its headings is one container's figure
   const outside = front.filter((l) => !l.cells.some((c) => BOX_NO.test(c.text)) && !isHeads(heads(l)))
   const label = (...l: string[]) => byLabel(outside, l)?.value ?? null
-  const pick = (labels: string[], small = false) => { for (const l of labels) { const v = label(l), n = v && /\d/.test(v) ? exact(v, small) : null; if (n) return String(n) } return null }
+  // a figure that stands there but reads two ways, or two figures that disagree, is not read; and nothing else is put in its place
+  const pick = (key: string, labels: string[], small = false, other: string | null = null) => {
+    for (const l of labels) {
+      const v = label(l)
+      if (!v || !/\d/.test(v)) continue
+      const all = [...v.matchAll(new RegExp(`\\d[\\d.,]*\\s*(?:${UNIT}\\b)?`, 'gi'))].map((m) => m[0]).filter((x, i) => !i || x.replace(/\D/g, '').length > 2).map((x) => exact(x, small))
+      if (all[0] && all.every((n) => n === all[0])) return String(all[0])
+      unsure.push(key); return null
+    }
+    return other
+  }
   const table = new Map(boxTable(lines).map((b) => [b.no, b]))
   const boxes: SiBox[] = read.containers.map((c) => {
     const t = table.get(c.no), wt = (v?: string | null) => (v && Number(v) >= 500 ? v : null) // "26.100" reads as 26.1: not read
     // two readings that disagree are no reading
     const one = (a: string | null | undefined, b: string | null | undefined, same: (x: string, y: string) => boolean) => (a && b ? (same(a, b) ? a : null) : a ?? b ?? null)
-    return { no: c.no, valid: c.valid !== false, seal: one(t?.seal, c.seal, (a, b) => tight(a) === tight(b)), type: t?.type ?? c.type ?? null, pkgs: one(t?.pkgs, t ? null : c.packages, (a, b) => a === b), gross: one(t?.gross, wt(c.gross_kg), (a, b) => Number(a) === Number(b)) }
+const bad = t?.unsure ?? [], has = (k: string) => !bad.includes(k)
+    // the reader's own seal is one word; the column may hold two of them
+    const own = t?.seal && c.seal && tight(t.seal).includes(tight(c.seal)) ? t.seal : has('seal') ? one(t?.seal, c.seal, (a, b) => tight(a) === tight(b)) : null
+    return { no: c.no, valid: c.valid !== false, seal: own, type: t?.type ?? c.type ?? null, pkgs: has('packages') ? one(t?.pkgs, t ? null : c.packages, (a, b) => a === b) : null, gross: has('weight') ? one(t?.gross, t ? null : wt(c.gross_kg), (a, b) => Number(a) === Number(b)) : null, ...(bad.length ? { unsure: bad } : {}) }
   })
   for (const b of table.values()) if (!boxes.some((x) => x.no === b.no)) boxes.push(b)
   const block = blockByLabel(front, ['DESCRIPTION OF GOODS', 'GOODS DESCRIPTION', 'DESCRIPTION OF CARGO', 'CARGO DESCRIPTION', 'COMMODITY', 'DESCRIPTION'])
-  const goods = goodsIn((block ?? '').replace(new RegExp(`^\\s*\\d[\\d,]*\\s*(?:${KIND})\\s+(?:OF\\s+)?`, 'gim'), '')) || read.commodity || null
-  const counts = [...new Set(outside.flatMap((l) => l.cells).map((c) => new RegExp(`^\\W*(?:TOTAL\\W*)?(\\d[\\d,]*)\\s*(?:X\\s*)?(?:${KIND})\\b`, 'i').exec(c.text)?.[1].replace(/,/g, '')).filter(Boolean))] as string[]
+  const counts = new Map(outside.flatMap((l) => l.cells).flatMap((c) => { const m = new RegExp(`^\\W*(?:TOTAL\\W*)?(\\d[\\d,]*)\\s*(?:X\\s*)?(${KIND})\\b`, 'i').exec(c.text); return m ? [[m[1].replace(/,/g, ''), m[2].toUpperCase()] as const] : [] }))
   const packs = boxes.length && boxes.every((b) => b.pkgs) ? String(boxes.reduce((a, b) => a + Number(b.pkgs), 0)) : null
+  const packages = counts.size === 1 ? [...counts.keys()][0] : packs ?? (counts.size ? null : read.packages ?? null)
+  if (counts.size > 1 && !packages) unsure.push('packages')
+  const marksCol = column(front, /^\W*(\d{1,2}[.)]\s*)?(SHIPPING\s+)?MARKS?\b/i), marksBox = marksCol.lines
+  if (marksCol.over) unsure.push('marks')
+  const marks = marksBox.map((l) => l.replace(new RegExp(BOX_NO.source, 'gi'), ' ').trim()).filter((l) => /[\p{L}\p{N}]/u.test(l) && !/^\W*(N\s*[/.]?\s*M|NIL|NONE|NO MARKS?|(&|AND)?\s*(NUMBERS|NOS)\.?)\W*$/i.test(l) && !boxes.some((b) => b.seal && tight(l).includes(tight(b.seal))) && !NOT_GOODS.test(l) && !count(l)).join('\n') || null
+  // a line that runs into the column from the left cannot be cut in two for certain
+  const goodsCol = column(front, /DESCRIPTION|COMMODITY/i), goodsOver = goodsCol.into, rowOf = new Map(front.map((l) => { const c = l.cells.filter((k) => k.x >= goodsCol.x - 12); return [c.map((k) => k.text).join(' '), c.filter((k) => k.x < goodsCol.right - 2).map((k) => k.text).join(' ')] as const }).filter(([a, b]) => b && a !== b))
+  // the reader's box can be wider than the column: the weight beside the goods is cut off again
+  const alone = (t: string) => t.split('\n').map((x) => x.replace(/\s+/g, ' ').trim()).map((l) => { const whole = [...rowOf.keys()].find((k) => k.startsWith(l) && l.length > rowOf.get(k)!.length); return whole ? rowOf.get(whole)! : l }).join('\n')
+  if (goodsOver) unsure.push('goods')
+  const goods = goodsOver ? null : (block && goodsIn(wholeBox(alone(block), front, ['DESCRIPTION', 'GOODS', 'COMMODITY', 'CARGO'], true), packages, new Set(marks?.split('\n').map(sameKey)))) || read.commodity || null
   const hs = hsCodes(all), hsBox = label('HS CODE', 'HSN CODE', 'H.S. CODE', 'HS CODES', 'H.S.CODE')
   if (!hs.length && hsBox) hs.push(...hsCodes(`HS CODE ${hsBox}`))
+  if (hsUnsure(all) || (hsBox && hsUnsure(`HS CODE ${hsBox}`))) { hs.length = 0; unsure.push('hs') }
   const type = (label('TYPE OF BL REQUIRED', 'TYPE OF BL', 'TYPE OF B/L', 'BL TYPE', 'B/L TYPE', 'BL RELEASE', 'RELEASE TYPE', 'MODE OF RELEASE', 'BL REQUIRED') ?? '').toUpperCase()
   const types = [/TELEX|SURRENDER/, /SEA ?WAY/, /EXPRESS/, /ORIGINAL/].map((re, i) => (re.test(type) ? ['Surrender', 'Seaway', 'Express', 'Original'][i] : null)).filter(Boolean)
   // "VESSEL / VOYAGE" as one heading is found for both
   const [ship, trip] = read.vessel?.includes('/') && (!read.voyage || read.voyage === read.vessel) ? [read.vessel.slice(0, read.vessel.indexOf('/')).trim(), read.vessel.slice(read.vessel.indexOf('/') + 1).trim()] : [read.vessel, read.voyage]
   const shut = /\b(KGS?|CBM|WEIGHT)\b/i
-  return {
-    shipper: party(read.shipper_block, read.shipper, ['SHIPPER', 'CONSIGNOR']), consignee: party(read.consignee_block, read.consignee, ['CONSIGNEE']), notify: party(read.notify_block, read.notify_party, ['NOTIFY']),
+  const out: SiRead = {
+    shipper: party(read.shipper_block, read.shipper, ['SHIPPER', 'CONSIGNOR', 'EXPORTER']), consignee: party(read.consignee_block, read.consignee, ['CONSIGNEE', 'CONSIGNED']), notify: party(read.notify_block, read.notify_party, ['NOTIFY']),
     vessel: ship && !shut.test(ship) ? ship : null, voyage: trip || null, pol: read.pol ?? null, pod: read.pod ?? null, final: read.fpod ?? null,
-    goods, packages: counts.length === 1 ? counts[0] : packs ?? (counts.length ? null : read.packages ?? null), hs,
-    gross: pick(['TOTAL GROSS WEIGHT', 'GROSS WEIGHT', 'GROSS WT', 'G.W.']) ?? (Number(read.gross_weight_kg ?? 0) >= 500 ? read.gross_weight_kg! : null),
-    net: pick(['TOTAL NET WEIGHT', 'NET WEIGHT', 'NETT WEIGHT', 'NET WT', 'N.W.']) ?? (Number(read.net_weight_kg ?? 0) >= 500 ? read.net_weight_kg! : null),
-    measurement: pick(['TOTAL MEASUREMENT', 'MEASUREMENT', 'TOTAL VOLUME', 'VOLUME', 'CBM'], true),
-    freight: read.freight_terms ? (read.freight_terms.toUpperCase() as 'PREPAID' | 'COLLECT') : null, blType: types.length === 1 ? types[0]! : null, boxes,
+    goods, packages, kind: (packages && counts.get(packages)) || null, marks, freeDays: freeDays(all), hs, receipt: label('PLACE OF RECEIPT', 'PORT OF RECEIPT'),
+    gross: pick('gross', ['TOTAL GROSS WEIGHT', 'GROSS WEIGHT', 'GROSS WT', 'G.W.'], false, Number(read.gross_weight_kg ?? 0) >= 500 ? read.gross_weight_kg! : null),
+    net: pick('net', ['TOTAL NET WEIGHT', 'NET WEIGHT', 'NETT WEIGHT', 'NET WT', 'N.W.'], false, Number(read.net_weight_kg ?? 0) >= 500 ? read.net_weight_kg! : null),
+    measurement: pick('measurement', ['TOTAL MEASUREMENT', 'MEASUREMENT', 'TOTAL VOLUME', 'VOLUME', 'CBM'], true),
+    freight: read.freight_terms ? (read.freight_terms.toUpperCase() as 'PREPAID' | 'COLLECT') : null, blType: types.length === 1 ? types[0]! : null, boxes, ...(unsure.length ? { unsure } : {}),
   }
+  // on the sheets after the first, what is neither a container nor in a box above is for a person: a list or a clause there is not on the BL just because nothing was said
+  const known = new Set([...lines.filter((l) => pageOf(l) === 1).map((l) => tight(l.text)), ...[out.shipper, out.consignee, out.notify, out.goods, out.marks, out.pol, out.pod, out.final].flatMap((t) => (t ?? '').split('\n').map(tight))]), later = new Map<number, number>()
+  for (const l of lines) if (pageOf(l) > 1 && !l.cells.some((c) => BOX_NO.test(c.text)) && !isHeads(heads(l)) && !known.has(tight(l.text)) && !/^\W*(PAGE\b.*|TOTAL\b[\s\d.,A-Z]*)$/i.test(l.text)) later.set(pageOf(l), (later.get(pageOf(l)) ?? 0) + l.text.replace(/[^\p{L}\p{N}]/gu, '').length)
+  const missed = [...[...later].filter(([, n]) => n >= 25).map(([p]) => `Page ${p}`), ...left]
+  return missed.length ? { ...out, missed } : out
 }
 
 const tight = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, '')
 const SHORT: Record<string, string> = { PRIVATE: 'PVT', LIMITED: 'LTD', COMPANY: 'CO', CORPORATION: 'CORP', INCORPORATED: 'INC' }
+/** The text without what makes no difference. Between two digits a mark is kept: _ for a point, a slash or a hyphen, \u0001 for a comma or a new line, \u0002 for a space. Letters of every script count. */
+const bare = (s: string): string => s.toUpperCase().normalize('NFKD').replace(/\p{M}/gu, '').replace(/&/g, ' AND ').replace(/\(\s*P\s*\)(?=\s*(LTD|LIMITED)\b)|\bP\.?(?=\s+(LTD|LIMITED)\b)/g, ' PVT ').replace(/\bLIMITED\s+LIABILITY\s+COMPANY\b/g, 'LLC').replace(/\b([A-Z])\.(?=[A-Z]\b)/g, '$1')
+  .replace(/(?<![\d.,])\d{1,3}(?:,\d{2,3})*,\d{3}(?![\d,])/g, (m) => m.replace(/,/g, '')).replace(/(\d)\s*([./\\-])\s*(?=\d)/g, '$1_').replace(/(\d)[^\p{L}\p{N}_]+(?=\d)/gu, (m, d: string) => d + (/[,;\n]/.test(m) ? '\u0001' : '\u0002'))
+  .replace(/[^\p{L}\p{N}_\u0001\u0002]+/gu, ' ').trim().split(' ').map((w) => SHORT[w] ?? w).join('')
 /** Two texts are the same when only capitals, spaces, commas or the short form of PRIVATE LIMITED and the like tell them apart. What stands between two digits stays. */
-export function sameKey(s: string): string {
-  return s.toUpperCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/&/g, ' AND ').replace(/\b([A-Z])\.(?=[A-Z]\b)/g, '$1')
-    .replace(/(\d),(?=\d)/g, '$1').replace(/(\d)\s*([./\\-])\s*(?=\d)/g, '$1_').replace(/[^A-Z0-9_]+/g, ' ').trim().split(' ').map((w) => SHORT[w] ?? w).join('')
+export const sameKey = (s: string): string => bare(s).replace(/[\u0001\u0002]/g, '')
+/** The same, and the figures are cut the same way: "400 001" is 400001, but "1 23" is not "12 3", and "1, 23" is not 123. */
+export function sameText(a: string, b: string): boolean {
+  if (sameKey(a) !== sameKey(b)) return false
+  const cuts = (s: string) => { const out = new Map<number, string>(); let n = 0; for (const c of bare(s)) if (c === '\u0001' || c === '\u0002') out.set(n, c); else n++; return out }
+  const x = cuts(a), y = cuts(b), k = sameKey(a)
+  for (const m of k.matchAll(/\d+/g)) {
+    const of = (c: Map<number, string>) => [...c].filter(([i]) => i > m.index && i < m.index + m[0].length), p = of(x), q = of(y)
+    const only = (s: [number, string][], o: Map<number, string>) => s.filter(([i]) => !o.has(i))
+    const l = only(p, y), r = only(q, x)
+    if ((l.length && r.length) || [...l, ...r].some(([, c]) => c === '\u0001')) return false
+  }
+  return true
 }
 const COUNTRY = new Set(['INDIA', 'UAE', 'UNITEDARABEMIRATES', 'OMAN', 'QATAR', 'KUWAIT', 'BAHRAIN', 'SAUDIARABIA', 'KSA', 'IRAQ', 'IRAN', 'EGYPT', 'TURKEY', 'TURKIYE', 'CHINA', 'PRCHINA', 'HONGKONG', 'SINGAPORE', 'MALAYSIA', 'THAILAND', 'VIETNAM', 'INDONESIA', 'PHILIPPINES', 'JAPAN', 'KOREA', 'SOUTHKOREA', 'TAIWAN', 'BANGLADESH', 'SRILANKA', 'PAKISTAN', 'NEPAL', 'KENYA', 'TANZANIA', 'UGANDA', 'SOUTHAFRICA', 'MOZAMBIQUE', 'NIGERIA', 'GHANA', 'DJIBOUTI', 'SUDAN', 'JORDAN', 'ISRAEL', 'LEBANON', 'ITALY', 'SPAIN', 'PORTUGAL', 'FRANCE', 'GERMANY', 'NETHERLANDS', 'BELGIUM', 'GREECE', 'POLAND', 'UK', 'UNITEDKINGDOM', 'USA', 'UNITEDSTATES', 'CANADA', 'MEXICO', 'BRAZIL', 'ARGENTINA', 'CHILE', 'AUSTRALIA', 'NEWZEALAND', 'RUSSIA', 'UKRAINE', 'ROMANIA', 'MOROCCO', 'ALGERIA', 'TUNISIA', 'LIBYA', 'YEMEN', 'MAURITIUS', 'MALDIVES', 'MYANMAR', 'CAMBODIA'])
 /** The same port, also when one of the two adds its country: "JEBEL ALI, UAE". */
@@ -154,39 +266,51 @@ export interface BlSide { val: (k: BlTextKey) => string; boxes: BlBox[]; blType:
 
 const said = (n: string | null) => (n ? weightText(Number(n)) : '')
 export function compareSi(si: SiRead, bl: BlSide): SiItem[] {
-  const out: SiItem[] = []
-  const add = (key: string, name: string, s: string | null, b: string, same: (a: string, b: string) => boolean, more: Partial<SiItem> = {}) => {
-    if (!s && !b.trim()) return // neither says anything
+  const out: SiItem[] = [], unsure = new Set(si.unsure ?? [])
+  const add = (key: string, name: string, s: string | null | undefined, b: string, same: (a: string, b: string) => boolean, more: Partial<SiItem> = {}) => {
+    if (!s && !b.trim() && !unsure.has(key)) return // neither says anything
     out.push({ key, name, state: !s ? 'unread' : b.trim() && same(s, b) ? 'same' : 'differs', si: s ?? '', bl: b, ...(s ? more : {}) })
   }
-  const text = (a: string, b: string) => sameKey(a) === sameKey(b), put = (k: BlTextKey, value: string | null): Partial<SiItem> => (value ? { use: { text: k, value } } : {})
+  const put = (k: BlTextKey, value: string | null | undefined): Partial<SiItem> => (value ? { use: { text: k, value } } : {})
   const n = (a: string, b: string) => numOf(a) !== null && numOf(a) === numOf(b)
-  add('shipper', 'Shipper', si.shipper, bl.val('consignor'), text, put('consignor', si.shipper))
-  add('consignee', 'Consignee', si.consignee, bl.val('consignee'), text, put('consignee', si.consignee))
+  add('shipper', 'Shipper', si.shipper, bl.val('consignor'), sameText, put('consignor', si.shipper))
+  add('consignee', 'Consignee', si.consignee, bl.val('consignee'), sameText, put('consignee', si.consignee))
   const asConsignee = !!si.notify && /^\s*SAME AS (THE )?CONSIGNEE\W*$/i.test(si.notify)
-  add('notify', 'Notify party', si.notify, bl.val('notifyAddress'), (a, b) => text(a, b) || (asConsignee && text(bl.val('consignee'), b)), put('notifyAddress', si.notify))
+  add('notify', 'Notify party', si.notify, bl.val('notifyAddress'), (a, b) => sameText(a, b) || (asConsignee && sameText(bl.val('consignee'), b)), put('notifyAddress', si.notify))
   if (si.vessel) {
+    // without a voyage on the SI only the ship is compared, and it is called so
     const v = si.voyage ? `${si.vessel} / ${si.voyage}` : si.vessel, b = bl.val('vesselVoyage')
-    add('vessel', 'Vessel and voyage', v, b, (a) => text(a, si.voyage ? b : b.split('/')[0]), put('vesselVoyage', si.voyage ? v : `${si.vessel}${b.includes('/') ? ` / ${b.split('/').slice(1).join('/').trim()}` : ''}`))
+    add('vessel', si.voyage ? 'Vessel and voyage' : 'Vessel', v, b, (a) => sameText(a, si.voyage ? b : b.split('/')[0]), put('vesselVoyage', si.voyage ? v : `${si.vessel}${b.includes('/') ? ` / ${b.split('/').slice(1).join('/').trim()}` : ''}`))
   }
+  if (si.receipt) add('receipt', 'Port of receipt', si.receipt, bl.val('portOfReceipt'), samePort, put('portOfReceipt', si.receipt))
   add('pol', 'Port of loading', si.pol, bl.val('portOfLoading'), samePort, put('portOfLoading', si.pol))
   add('pod', 'Port of discharge', si.pod, bl.val('portOfDischarge'), samePort, put('portOfDischarge', si.pod))
   if (si.final) add('final', 'Final port of delivery', si.final, bl.val('finalPort') || bl.val('portOfDischarge'), samePort, put('finalPort', si.final))
   boxItems(si, bl.boxes, out)
-  const desc = bl.val('description'), typed = packagesInText(desc), sum = bl.boxes.reduce((a, b) => a + (numOf(b.pkgs) ?? 0), 0), packs = typed ?? (sum || null)
-  add('packages', 'Packages', si.packages, packs === null ? '' : String(packs), n, typed !== null && si.packages ? put('description', withPackages(desc, Number(si.packages))) : {})
-  const lines = desc.split('\n'), [a, b] = goodsSpan(lines)
-  add('goods', 'Description of goods', si.goods, goodsIn(desc), text, si.goods ? put('description', [...lines.slice(0, a), ...si.goods.split('\n'), ...lines.slice(b)].join('\n')) : {})
-  const ours = hsCodes(desc), hsSame = () => [...si.hs].sort().join() === [...ours].sort().join()
-  const hsAt = lines.findIndex((l) => hsCodes(l).length > 0), rest = lines.filter((l) => !hsCodes(l).length), hsNew = si.hs.map((h) => `HS CODE- ${h}`)
-  add('hs', 'HS code', si.hs.join(', ') || null, ours.join(', '), hsSame, put('description', [...rest.slice(0, hsAt < 0 ? b : hsAt), ...hsNew, ...rest.slice(hsAt < 0 ? b : hsAt)].join('\n')))
+  const desc = bl.val('description'), typed = packagesInText(desc), sum = bl.boxes.reduce((a, b) => a + (numOf(b.pkgs) ?? 0), 0), packs = typed ?? (sum || null), ourKind = typed === null ? null : packKind(desc), kinds = !!si.kind && !!ourKind
+  const says = (v: number, k: string | null | undefined) => `${countText(v)}${kinds && k ? ` ${k.toUpperCase()}` : ''}`
+  add('packages', 'Packages', si.packages && says(Number(si.packages), si.kind), packs === null ? '' : says(packs, ourKind), () => Number(si.packages) === packs && (!kinds || kindKey(si.kind!) === kindKey(ourKind!)),
+    typed !== null && si.packages ? put('description', withPackages(desc, Number(si.packages), kinds && kindKey(si.kind!) !== kindKey(ourKind!) ? si.kind : null)) : {})
+  const lines = desc.split('\n'), ours = typed === null ? null : String(typed), marks = new Set((si.marks ?? '').split('\n').filter(Boolean).map(sameKey)), [a, b] = goodsSpan(lines, ours, marks)
+  // what is not the goods between them (the count, the codes) stays, after the new text
+  const is = goodsLines(lines, ours, marks), kept = lines.slice(a, b).filter((l, i) => l.trim() && !is[a + i])
+  add('goods', 'Description of goods', si.goods, goodsIn(lines.slice(0, b).join('\n'), ours, marks), sameText, si.goods ? put('description', [...lines.slice(0, a), ...si.goods.split('\n'), ...kept, ...lines.slice(b)].join('\n')) : {})
+  if (si.marks && !unsure.has('marks')) { const on = si.marks.split('\n').filter((m) => lines.some((l) => sameText(l, m))); add('marks', 'Marks and numbers', si.marks, on.join('\n'), sameText, put('description', [...lines.slice(0, b), ...si.marks.split('\n').filter((m) => !on.includes(m)), ...lines.slice(b)].join('\n'))) }
+  else if (unsure.has('marks')) add('marks', 'Marks and numbers', null, '', sameText)
+  const codes = hsCodes(desc), hsSame = () => [...si.hs].sort().join() === [...codes].sort().join(), hsIs = hsAt(lines)
+  const at = lines.findIndex((_, i) => hsIs.has(i)), rest = lines.filter((_, i) => !hsIs.has(i)), hsNew = si.hs.map((h) => `HS CODE- ${h}`), to = at < 0 ? b : at
+  add('hs', 'HS code', si.hs.join(', ') || null, codes.join(', '), hsSame, put('description', [...rest.slice(0, to), ...hsNew, ...rest.slice(to)].join('\n')))
   add('gross', 'Gross weight', said(si.gross) || null, bl.val('grossWeight'), n, put('grossWeight', said(si.gross)))
   add('net', 'Net weight', said(si.net) || null, bl.val('netWeight'), n, put('netWeight', said(si.net)))
   add('measurement', 'Measurement', si.measurement, bl.val('measurement'), n, put('measurement', si.measurement))
-  add('freight', 'Freight terms', si.freight, (bl.freightTerms ?? '').toUpperCase(), text, { booking: true })
-  if (si.blType || bl.blType !== 'Draft') add('type', 'BL type', si.blType, bl.blType === 'Draft' ? 'Not chosen' : bl.blType, text, si.blType ? { use: { type: si.blType } } : {})
+  if (si.freeDays) { const f = freeDays(desc); add('freedays', 'Free days', si.freeDays, f ?? '', n, f ? put('description', lines.map((l) => (freeDays(l) === f ? l.replace(f, si.freeDays!) : l)).join('\n')) : {}) }
+  add('freight', 'Freight terms', si.freight, (bl.freightTerms ?? '').toUpperCase(), sameText, { booking: true })
+  if (si.blType || bl.blType !== 'Draft') add('type', 'BL type', si.blType, bl.blType === 'Draft' ? 'Not chosen' : bl.blType, sameText, si.blType ? { use: { type: si.blType } } : {})
+  if (si.missed?.length) out.push({ key: 'pages', name: `${si.missed.join(', ')} of the SI`, state: 'unread', si: '', bl: '' })
   return out
 }
+/** CTNS is CARTONS, PKGS is PACKAGES. */
+const kindKey = (k: string) => k.toUpperCase().replace(/\s+/g, ' ').trim().replace(/^PKG/, 'PACKAGE').replace(/^CTN/, 'CARTON').replace(/^PCS$/, 'PIECE').replace(/ES$/, 'E').replace(/^BOXE?$/, 'BOX').replace(/S$/, '')
 
 /** The containers: one line when all of them agree, else one line for each that does not. */
 function boxItems(si: SiRead, ours: BlBox[], out: SiItem[]) {
@@ -205,7 +329,8 @@ function boxItems(si: SiRead, ours: BlBox[], out: SiItem[]) {
     if (s.gross && Number(s.gross) !== numOf(b.gross)) bad.push([`${weightText(Number(s.gross))} kg`, b.gross ? `${weightText(numOf(b.gross) ?? 0)} kg` : 'no weight', { gross: Number(s.gross).toFixed(3) }])
     if (s.pkgs && Number(s.pkgs) !== numOf(b.pkgs)) bad.push([`${s.pkgs} packages`, b.pkgs ? `${b.pkgs} packages` : 'no packages', { pkgs: s.pkgs }])
     if (bad.length) items.push({ key: k, name, state: 'differs', si: bad.map((x) => x[0]).join(', '), bl: bad.map((x) => x[1]).join(', '), use: { boxes: ours.map((x) => (x === b ? Object.assign({ ...x }, ...bad.map((y) => y[2])) : x)) } })
-    else if (!s.seal) items.push({ key: k, name: `${name}, seal`, state: 'unread', si: '', bl: b.seal })
+    const not = [!s.seal && 'seal', ...(s.unsure ?? []).filter((u) => u !== 'seal')].filter(Boolean)
+    if (not.length) items.push({ key: bad.length ? `${k}:look` : k, name: `${name}, ${not.join(' and ')}`, state: 'unread', si: '', bl: b.seal })
   }
   for (const b of mine) if (!si.boxes.some((s) => s.no === key(b.no))) items.push({ key: `box:${key(b.no).slice(0, 20)}`, name: `Container ${b.no}`, state: 'differs', si: 'Not on the SI', bl: [b.sizeType, b.seal && `seal ${b.seal}`].filter(Boolean).join(', ') || 'On the BL' })
   if (!items.length) out.push({ key: 'boxes', name: 'Containers and seals', state: 'same', si: list(good.length), bl: list(mine.length) })

@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { linesFromItems } from '../../src/lib/blParse.ts'
-import { compareSi, exact, goodsSpan, markOf, readSi, sameKey, samePort, siLine, siSum, wordsAgainst } from '../../src/lib/siRead.ts'
+import { compareSi, exact, goodsSpan, markOf, readSi, sameKey, samePort, sameText, siLine, siSum, wordsAgainst } from '../../src/lib/siRead.ts'
 import { blockLines } from '../../src/lib/siFile.ts'
 import { shownChanges } from '../../src/lib/blShown.ts'
 let n = 0; const t = (name, f) => { f(); n++; if (process.env.V) console.log('ok', name) }
@@ -68,4 +68,48 @@ t('it counts while both sides say what they said, and comes back when one change
 // ---- what changed since it was last sent
 t('only what changed, old and new', () => assert.deepEqual(shownChanges({ grossWeight: '1', consignee: 'A  B', 'box:X1': 'seal 1', blType: 'Original' }, { grossWeight: '2', consignee: 'A B', 'box:X2': 'seal 1', blType: 'Original' }),
   [{ what: 'Gross weight', was: '1', now: '2' }, { what: 'Container X2', was: null, now: 'seal 1' }, { what: 'Container X1', was: 'seal 1', now: null }]))
+// ---- nothing that differs, and nothing that was not read, is called the same
+const F = { Shipper: V.consignor, Consignee: V.consignee, 'Notify Party': V.notifyAddress, 'Vessel / Voyage': 'LUK / LUK623', 'Port of Loading': 'SOHAR', 'Port of Discharge': 'JEBEL ALI', Freight: 'PREPAID', 'BL Type': 'ORIGINAL', 'Description of Goods': '1,260 PACKAGES\nSAMPLE COTTON FABRICS\nHS CODE: 520811', 'Gross Weight': '75,340.000 KGS', 'Net Weight': '74,250.000 KGS', Measurement: '198.500 CBM' }
+const HEADS = ['Container No', 'Seal No', 'Type', 'Packages', 'Gross Weight (KGS)'], ROWS = boxes.map((b) => [b.no, b.seal, b.sizeType, b.pkgs, b.gross])
+const nasty = (over = {}, cell = null, more = [], heads = HEADS) => { const l = compareSi(readSi(blockLines([{ t: 'table', rows: Object.entries({ ...F, ...over }).filter(([, v]) => v !== null) }, { t: 'p', text: '' }, { t: 'table', rows: [heads, ...ROWS.map((r, i) => r.map((c, j) => (cell && i === 1 && j === cell[0] ? cell[1] : c)))] }, ...more])), bl()), s = siSum(l, 'x', []); return { d: s.open.map((i) => i.key), u: s.unread.map((i) => i.key), l } }
+const G = (t) => ({ 'Description of Goods': `1,260 PACKAGES\nSAMPLE COTTON FABRICS\n${t}` }), HSL = 'HS CODE: 520811'
+for (const [name, args, d, u] of [
+  ['the same SI', [], [], []],
+  ['one digit of a container', [{}, [0, 'SMPU4100084']], ['box:SMPU4100083'], ['box:SMPU4100084']],
+  ['one digit of a seal', [{}, [1, 'SL204521']], ['box:SMPU4100083'], []],
+  ['a second seal', [{}, [1, 'SL204512 / CUS9911']], ['box:SMPU4100083'], []],
+  ['one gram of a container', [{}, [4, '25113.334']], ['box:SMPU4100083'], []],
+  ['a container weight that reads two ways', [{}, [4, '25.113']], [], ['box:SMPU4100083']],
+  ['a count with a letter in it', [{}, [3, '42O']], [], ['box:SMPU4100083']],
+  ['consignee and notify party swapped', [{ Consignee: V.notifyAddress, 'Notify Party': V.consignee }], ['consignee', 'notify'], []],
+  ['gross and net swapped', [{ 'Gross Weight': '74,250.000 KGS', 'Net Weight': '75,340.000 KGS' }], ['gross', 'net'], []],
+  ['a gross weight that reads two ways: not the net in its place', [{ 'Gross Weight': '75.340 KGS' }], [], ['gross']],
+  ['two gross weights in one box', [{ 'Gross Weight': '75,340.000 / 75,430.000 KGS' }], [], ['gross']],
+  ['pallets, not packages', [{ 'Description of Goods': F['Description of Goods'].replace('PACKAGES', 'PALLETS') }], ['packages'], []],
+  ['another number of free days', [G(`${HSL}\n21 FREE DAYS AT DESTINATION`)], ['freedays'], []],
+  ['the same free days in other words', [G(`${HSL}\n14 DAYS FREE TIME`)], [], []],
+  ['a line after the HS code', [G(`${HSL}\nSB NO 1234567`)], ['goods'], []],
+  ['a second count', [G(`TOTAL 55 ROLLS\n${HSL}`)], ['goods'], []],
+  ['a second HS code on a line of its own', [G(`${HSL}\n630210`)], ['hs'], []],
+  ['an HS code cut short', [G('HS CODE: 520811, 5209')], [], ['hs']],
+  ['marks', [{ 'Marks and Numbers': 'LOT 5' }], ['marks'], []], ['no marks', [{ 'Marks and Numbers': 'N/M' }], [], []],
+  ['a short last line of an address', [{ Shipper: `${V.consignor}\nB2` }], ['shipper'], []],
+  ['a name in other letters', [{ Shipper: `\u0634\u0631\u0643\u0629\n${V.consignor}` }], ['shipper'], []],
+  ['an address of 18 lines, not the first 16', [{ Shipper: `${V.consignor}\n${Array.from({ length: 15 }, (_, i) => `SAMPLE LINE ${i + 1}`).join('\n')}` }], ['shipper'], []],
+  ['VGM is no gross weight', [{}, null, [], [...HEADS.slice(0, 4), 'VGM (KGS)']], [], []],
+]) t(name, () => { const x = nasty(...args); assert.deepEqual([x.d, x.u], [d, u], `${name}: ${JSON.stringify([x.d, x.u])}`) })
+t('the tail of a long address is there', () => { const x = nasty({ Shipper: Array.from({ length: 18 }, (_, i) => `SAMPLE LINE ${i + 1}`).join('\n') }); assert.match(by(x.l, 'shipper').si, /LINE 18$/) })
+t('without a voyage only the ship is called the same', () => assert.equal(by(nasty({ 'Vessel / Voyage': null, Vessel: 'LUK' }).l, 'vessel').name, 'Vessel'))
+t('figures cut in another way are another number', () => { assert.ok(sameText('MUMBAI 400 001', 'MUMBAI 400001')); assert.ok(!sameText('PLOT 1 23', 'PLOT 12 3')); assert.ok(!sameText('1, 23', '123')); assert.ok(!sameText('198,5', '1985')); assert.ok(!sameText('\u0634\u0631\u0643\u0629', '\u0627\u0644\u0646\u0648\u0631')); assert.ok(sameText('X (P) LTD', 'X PRIVATE LIMITED')) })
+t('text on a second page is for a person, containers there are read', () => {
+  const line = (page, y, ...c) => ({ y: y - page * 10000, cells: c.map(([x, text]) => ({ x, text })), text: c.map((k) => k[1]).join('  ') }), one = [line(1, 700, [40, 'SHIPPER']), line(1, 688, [40, 'SAMPLE EXPORTS PVT LTD'])]
+  assert.deepEqual(readSi([...one, line(2, 700, [40, 'SAMPLE SILK SCARVES 200 PCS, INVOICE 9988'])]).missed, ['Page 2'])
+  assert.equal(readSi([...one, line(2, 700, [40, 'Container No'], [130, 'Seal No']), line(2, 688, [40, no[0]], [130, 'SL204511'])]).missed, undefined)
+  assert.equal(compareSi(readSi(one, ['Page 9']), bl()).at(-1).name, 'Page 9 of the SI')
+})
+t('Use the SI after such a line: the count, the codes and our clauses stay', () => { const u = by(nasty(G(`${HSL}\nSB NO 1234567`)).l, 'goods').use, again = compareSi(readSi(blockLines([{ t: 'table', rows: Object.entries({ ...F, ...G(`${HSL}\nSB NO 1234567`) }) }])), bl({ description: u.value })); assert.deepEqual([by(again, 'goods').state, by(again, 'hs').state, by(again, 'packages').state], ['same', 'same', 'same']); assert.match(u.value, /14 FREE DAYS TO DISCHARGE/) })
+t('Use the SI: marks, kind of package and free days, each alone', () => {
+  const a = nasty({ 'Marks and Numbers': 'LOT 5', 'Description of Goods': `1,260 PALLETS\nSAMPLE COTTON FABRICS\n${HSL}\n21 FREE DAYS` }).l
+  assert.equal(by(a, 'packages').use.value, V.description.replace('PACKAGES', 'PALLETS')); assert.equal(by(a, 'freedays').use.value, V.description.replace('14 FREE', '21 FREE')); assert.equal(by(a, 'marks').use.value, V.description.replace('SAMPLE COTTON FABRICS\n', 'SAMPLE COTTON FABRICS\nLOT 5\n'))
+})
 console.log(`si: ${n} checks passed`)
