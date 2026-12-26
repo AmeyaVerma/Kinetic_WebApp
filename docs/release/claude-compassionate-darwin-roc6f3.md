@@ -6,7 +6,7 @@
 
 This entry replaces the earlier ones. Nothing in it is live, except the Kinetic BL backside of commit `6ac4c3c4`, which was live before the release rule (undo: revert that commit).
 
-It holds `claude/security-health-checkup` as well, the health check of the security session (credit: that session; its own note is `docs/release/claude-security-health-checkup.md`). Release this branch only: releasing the other one after it, or its `sign-document` alone, takes the signature by approval away again.
+The health check of the security session (`claude/security-health-checkup`, `2b1d73a0`) went live by itself on 26 Dec with 3450 and 3451 (`main` = `c6d2fb81`). This branch holds that `main`. So the SQL starts at 3500, the undo stops at 3500, and 3450 and 3451 stay. Do not put the `sign-document` of `main` back after this release, except in an undo: it does not know the signature by approval.
 
 ### What changed
 
@@ -47,7 +47,7 @@ Corrected while testing (3734 to 3739, 3750 to 3756 and some earlier files in pl
 - The agent's account charges a per BL charge and a per BL commission for every House BL, as the local invoice does; once one is issued, a draft that is left over is not charged. A booking does not close while an agent still owes us for it; an agent with nothing to settle holds it only while the month runs. Only an Admin ticks "Agent SOA for the month" (3753). An export with two House BLs is "BL released" only when both are out. A cross trade needs no Indian shipping bill for its Tax Invoice (3754).
 - One answer on every page: VGM, CRO, sent back BLs, what a proforma waits for, "Zoho is not connected" instead of "All in Zoho", sailed and arrived in the right tense, old sailed bookings stay on the Home list (3754 and the screens).
 
-From the security health check (all companies)
+From the security health check (all companies; live since 26 Dec, listed here because this branch joins it; new on top of it are only the fingerprint with an Admin's approval and that removing a rate line still asks for the reason)
 - A wrong signing PIN is counted in the database before it is looked at, so many tries at the same moment no longer pass the lock of 5 (3450). Each signature keeps the fingerprint of the file that came in and of the file that went out, with the PIN and by an Admin's approval alike.
 - The keys of the timed functions are compared in constant time; links in invites and notifications lead to our own site only; the mail check asks for the mailbox's own company; a problem report links only its own screenshot.
 - The site sends two more headers (`Content-Security-Policy` for base, forms and framing, `Cross-Origin-Opener-Policy`).
@@ -62,6 +62,7 @@ From the security health check (all companies)
 Corrected after the review of Release & QA (in the files themselves)
 - 3737: merging two depots failed when a booking had an open CRO of the same size at both. Now the merge goes through: such a CRO stays open at its old depot, nothing is voided, and a pick-up takes the newest CRO and goes out of the depot it was merged into. The CRO card, "Allocate boxes", "Re-issue CRO" and the mail read such a CRO at that depot too. The one-time step of the file goes by the same rule. (Live had no CRO on the copy of 25 Dec.)
 - 3754: "CRO issued" counts the newest open CRO of each size, as the allocation of containers does. A CRO issued again for another depot counted the same containers twice. The page cannot issue one size from two depots: when the depot changes it voids the CRO of before, and nothing on a CRO tells a split from an issue again. So if one size really goes out from two depots, only the newest CRO counts and "CRO issued" does not tick itself: tick it by hand on the Lifecycle.
+- 3737: a container put on another booking between midnight and 5.30 in the morning counted as put there the day before, and could be moved back to where its last trip ended. The day in India counts now. Found by running the checks after midnight; two older checks that read the server's date (`tests/zoho/bank-feed-db.sql`, `tests/morning/kl-morning-db.sql`) now go by the day in India too.
 - 3626 and 3629 no longer switch on Kinetic's weekly check and morning summary; 3758 does, with the other switches.
 - The undo of 3521 and of 3560, see Undo.
 
@@ -70,7 +71,7 @@ Corrected after the second review of Release & QA
 - `sign-document` took the signature, the stamp and the company of the audit line from the person's home company. An Admin at home in Kinetic with RKS open put Kinetic's signature on a BL of RKS. This is live today and older than this work. Now the company is that of the BL's own booking, looked up by the server; it must be the company that is open, and the person must be an active Admin of it, by membership. A BL of a company that is not open is refused, a booking that does not exist too, and a company without its own signature gets a sentence that says so, never another company's signature. RKS and Fedrex have no signature uploaded on the copy of 25 Dec: signing there says so until an Admin uploads it.
 - An Admin by membership only can now sign and set a PIN, and an Admin of another company only cannot. The PIN stays one for each person, for all companies; its audit lines go to the company that was open. Siddharth and Ameya are Admins of all three companies and keep everything.
 - For a freight shipment the server asks the rule of unpaid invoices of that shipment. No page signs one today. The number of a House BL from the BL maker is refused with the id of a freight shipment: a call made by hand could sign a BL that way which was not issued.
-- A PIN that cannot be read is no longer taken for "no PIN yet", and 3450 tells the server about its new function at once.
+- A PIN that cannot be read is no longer taken for "no PIN yet".
 - Rates and Invoicing of Kinetic: once the last charge of a booking was removed, Invoicing kept showing it until a reload and could put it on an invoice. Now it goes at once. A charge that could not be saved is taken off the page again, with the message. When nothing was deleted, Invoicing says so. A line removed in Invoicing while the list was still being read does not come back with that read.
 
 Corrected after the third review of Release & QA
@@ -82,13 +83,14 @@ Corrected after the third review of Release & QA
 
 ### Database
 
-- Files: `supabase/migrations/3450` and `3451`, then `3500` to `3758`: 135 files, each with its own undo file. None has run on the live project.
+- Files: `supabase/migrations/3500` to `3758`: 133 files, each with its own undo file. None has run on the live project. 3450 and 3451 are on live already: do not run them again, do not undo them.
+- On 26 Dec, after 3450 and 3451 went live, the live structure was read again (reading only) and held against our copy: 1,764 functions, 852 rules, 5,525 columns, all triggers, indexes and views. The same, but for one comment line in `_fin_lines` and the wording of the phone check on `profiles`, which these files do not touch.
 - Order: the file number. Run each file as one transaction and stop at the first error: `psql -X -1 -v ON_ERROR_STOP=1 -f <file>`, the undo files too. The files have no `begin` and `commit` of their own: without `-1` a fault leaves half a file behind and the 5 seconds below do not count. Another tool must do the same, one transaction for each whole file.
 - `claude/rks-portal-new-ui` changes two of the same functions in its 3472: `account_statement` and `rks_portal_statement`. Both branches close the statement for RKS and both expect the text of before, so the second one stops with "not as expected" and changes nothing. Both ways were tried on a copy:
   - This branch first, as planned: in 3472 leave out its two lines for `account_statement` and `rks_portal_statement`. The rest of 3470 to 3472 runs as it is.
   - That branch first: in our 3624 the old and the new text of `account_statement` need the added words `or public.is_rks_tenant(public.auth_tenant_id())`, and in our 3735 the two lines for these functions are left out.
   - On the page, `src/pages/rks/portal/RksPortal.tsx`: take the version of that branch. It shows one line that asks for a statement by a request; that line needs its change in `PortalRequests.tsx`, so it is not shown here.
-- A second run of a file stops by itself and changes nothing (3450 and 3451 may run twice; they do the same again).
+- A second run of a file stops by itself and changes nothing.
 - Every file from 3500 on, and every undo, waits 5 seconds at most for a busy table (`set local lock_timeout`, on its first lines). It then stops with "canceling statement due to lock timeout", nothing is changed, and it is run again.
 - Who runs them: the usual role. **3521, 3580, 3675 and 3720 change rules on the file storage (`storage.objects`), so they need a role that may change its rules.** The role `postgres` of the live project should be able to; that is to be confirmed. The SI files use the storage rules of the booking documents and need nothing new. Check this before starting; if that role is not at hand, stop.
 - Before starting: a fresh backup, and pause the frequent jobs `bl-auto-check`, `push-run` and `ops-alerts`. On 25 Dec they locked against the release (two failed runs, no harm).
@@ -101,8 +103,8 @@ Corrected after the third review of Release & QA
 - After the last file run `analyze`, or the first weekly check is slow.
 
 Order of the release
-1. `3450_signing_pin_attempts.sql`, which the new `sign-document` needs, then `3451_role_in_the_open_company.sql`.
-2. The five functions (see "Functions to deploy"), `sign-document` first. They work with the site and the database of today.
+1. Look that 3450 and 3451 are on live (they are, 26 Dec).
+2. The two functions (see "Functions to deploy"), `sign-document` first. They work with the site and the database of today.
 3. Pause the jobs, then the database files in number order, without 3637, 3659, 3693, 3699, 3710, 3721, 3749 and 3758.
 4. The website, straight after. Database and website belong together.
 5. The MTO dates, on the new screen (see "Data to put in"). The site of before has no fields for them. The job that asks for them is still paused.
@@ -111,17 +113,14 @@ Order of the release
 
 ### Functions to deploy
 
-After 3450, each with the JWT setting it has today:
+Two, each with the JWT setting it has today:
 
 | Function | JWT | Why |
 |---|---|---|
-| `sign-document` (`index.ts` and `approval.ts`) | on | the signature of the BL's own company, the signature by approval, the PIN counted in the database, the fingerprints |
-| `invite-member` | on | the link leads to our own site only |
-| `report-mail` | on | only the reporter's own screenshot |
-| `push-send` | off | key compared in constant time |
-| `bl-auto-check` (with `_shared/bl`) | off | the same |
+| `sign-document` (`index.ts` and `approval.ts`) | on | the signature of the BL's own company, the signature by approval |
+| `bl-auto-check` (with `_shared/bl`) | off | key compared in constant time; not deployed with the health check |
 
-Deploy them from this branch, not from the security branch: `sign-document` there does not know the approval.
+`invite-member`, `report-mail` and `push-send` are on live and the same here: nothing to deploy.
 
 ### Switches
 
@@ -156,7 +155,7 @@ Rows of Kinetic in `kl_settings`. Each can be turned off alone, by its undo file
 
 ### Tested, on local copies only
 
-- On the joined code with the security health check: all 135 files on a fresh copy of the live structure and data, once in number order and once in the order of the release: the same database. A second run is refused by each of the 133 files from 3500 on; 3450 and 3451 do the same again. All undone in reverse, and also undone after step 3 alone: the 1,763 functions of `public` with their rights, the policies, triggers, views and timed jobs as before. Only the new tables, columns and indexes stay, with ten history triggers, two read rules, and the rule that keeps the store of signed BLs closed.
+- On the joined code with the security health check: all 133 files (3500 to 3758), on a fresh copy of the live structure and data where 3450 and 3451 have run as on live, once in number order and once in the order of the release: the same database. A second run is refused by each of them. All undone in reverse, and also undone after step 3 alone: the 1,763 functions of `public` with their rights, the policies, triggers, views and timed jobs as before. Only the new tables, columns and indexes stay, with ten history triggers, two read rules, and the rule that keeps the store of signed BLs closed.
 - `node scripts/test-release.mjs --db <copy> --old <copy before round two>`: GREEN, all 127 passed (types, lint, build, offline suites, database suites, Fedrex the same).
 - The two faults of the review, repeated first on a copy, then tested as put right: `tests/kinetic/boxes-follow-db.sql` (the merge, the pick-up, and the one-time step of the file on CROs left behind), `tests/kinetic/crodepot.run.mjs` (the depot the screens read) and `tests/kinetic/last-check-db.sql`. The undo, also of a release given up before the switch files: `tests/release/undo-safe-db.sh`.
 - The new headers in a full Chromium, with the site served by the rules of `vercel.json` itself: a PDF in a frame, a PDF made here and a stored file in a new tab, the print window, a download, the BL preview, the SI beside the BL and calls to another address. All work, the browser reported nothing blocked.
@@ -192,11 +191,11 @@ Rows of Kinetic in `kl_settings`. Each can be turned off alone, by its undo file
 - To switch off only the new BL screens or the signature: the undo of 3749 or 3721, nothing else.
 - Database: the undo files in reverse number order, 3758 first, 3500 last. Do not skip any. The same holds when the release is given up after step 3, before the switch files of step 6: their undo files then change nothing.
 - If it is given up in the middle of step 3: begin with the undo of the last file that went through, and take every one below it.
-- Then function `sign-document`: put the version of before back. Only after that `3451_undo.sql` and `3450_undo.sql`, because the new function needs what it takes away. The other four functions can stay.
+- Then function `sign-document`: put the version of `c6d2fb81` back. 3450 and 3451 stay: that version needs them. `bl-auto-check` can stay.
 - 3521: a pass an Admin gave for one door of an import, the House BL alone or the DO alone, is set aside, because the old rule would read it as a pass for both. It comes back when 3521 is run again; until then an Admin passes that booking anew. Other passes stay and cover everything again, as passes did before.
 - 3560: takes only the four people it put on the list of container notices; people added since stay. Closing by itself is off again, also when an Admin had said yes.
 - What people typed stays in its tables and is shown again when the files are run again. Signed BLs stay in their closed store.
-- Not taken back, and no harm: the closed reading of twelve old copy tables (3450), the column `ff_shipment_id` of `work_items`, which may stay empty (3684), containers moved out of merged depots and open CROs that went with them (3737), release types that were set, VGM figures copied to the containers, Kinetic's NVOCC booking counter, set right by 3572 (64 instead of 63 on the copy), two retired rows in the list of rights (`appr.type.bl_draft_to_real.view` and `.use`, 3500), the version numbers of the records that were touched, and the lines of the history.
+- Not taken back, and no harm: the column `ff_shipment_id` of `work_items`, which may stay empty (3684), containers moved out of merged depots and open CROs that went with them (3737), release types that were set, VGM figures copied to the containers, Kinetic's NVOCC booking counter, set right by 3572 (64 instead of 63 on the copy), two retired rows in the list of rights (`appr.type.bl_draft_to_real.view` and `.use`, 3500), the version numbers of the records that were touched, and the lines of the history.
 - Boxes ticked by hand on Permissions for Office expenses and Local charges must be ticked again after an undo and a new run.
 - Run the undo and the website together, or pages ask for functions that are gone.
 - Last, switch the three old jobs on again, or phone alerts, operations alerts and the BL check stay off. The undo files take the five new jobs away and do not touch these three:
