@@ -131,8 +131,8 @@ select pg_temp.pg();
 update bookings set workflow_status = 'Hold', hold_reason = 'Customer asked', held_at = now() where id = pg_temp.g('n9');
 insert into container_activity_marks (tenant_id, booking_id, key, container_no, completed_at) values (:K, pg_temp.g('n9'), 'vessel_load', 'TSTU0000009', now() - interval '1 day');
 insert into kl_booking_slot_costs (tenant_id, booking_id, box_type, boxes, rate) values (:K, pg_temp.g('n9'), '20GP', 1, 76543);
+-- the slot cost writes its own history line since 3669
 insert into booking_charges (tenant_id, booking_id, charge_name, amount, currency) values (:K, pg_temp.g('n9'), 'Ocean freight', 98765, 'USD');
-insert into audit_log (tenant_id, table_name, record_id, action, new_data) values (:K, 'kl_booking_slot_costs', gen_random_uuid(), 'INSERT', jsonb_build_object('booking_id', pg_temp.g('n9'), 'box_type', '20GP', 'rate', 76543, 'currency', 'USD'));
 select pg_temp.me('chi');
 select pg_temp.is('Chitra reads the ETA, old and new', (select who || ' ' || (before is distinct from after) from kl_booking_history(pg_temp.g('n9')) where what = 'ETA' limit 1) is not null || '', 'true');
 select pg_temp.is('the hold with its reason', (select after from kl_booking_history(pg_temp.g('n9')) where what = 'Put on hold'), 'Customer asked');
