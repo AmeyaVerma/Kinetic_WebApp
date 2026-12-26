@@ -151,7 +151,7 @@ export function MdHome({ err, ready, live, all, free, owed, collected }: { err: 
       ]} />
       <HomeSection id="boxes" title="Containers" parts={[
         { key: 'containers', node: <Card title="Containers at destination" right={<Link className="ops-link" to="/mnr-tracking">MNR</Link>}><SplitBar parts={parts} note={noFree ? `${plural(noFree, 'container')} here with free days not set, so their last day cannot be counted.` : undefined} /></Card> },
-        pendency !== null && { key: 'pendency', done: pendency && !pendency.atPort && !pendency.routes.length ? { text: 'ICD pendency: none', to: '/reports?view=mnr' } : null, node: <IcdPendencyCard data={pendency} /> },
+        pendency !== null && { key: 'pendency', done: pendency && !pendency.atPort && !pendency.routes.length ? { text: 'ICD and port pendency: none', to: '/reports?view=mnr' } : null, node: <IcdPendencyCard data={pendency} /> },
       ]} />
       <HomeSection id="money" title="Money" parts={[
         { key: 'money', node: <Card title="Customers owe us" right={<Link className="ops-link" to="/finance/receivables">Receivables</Link>}>

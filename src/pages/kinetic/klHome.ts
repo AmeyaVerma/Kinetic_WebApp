@@ -245,6 +245,10 @@ export interface HomeNvBooking {
   hasMsds: boolean
   /** port of discharge, for the Arriving card (18 Dec) */
   pod?: string | null
+  pol?: string | null
+  hbl?: string | null
+  customer?: string | null
+  vessel?: string | null
 }
 
 const CLOSED_STATUSES = new Set(['Closed', 'Cancelled', 'Void', 'Voided'])

@@ -1,6 +1,6 @@
 import { withWish } from '../../lib/season'
 import { InHero } from '../ui/heroSlot'
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { supabase } from '../../lib/supabaseClient'
 import { useCurrentUser } from '../../store/useAuthStore'
@@ -23,7 +23,7 @@ import { loadReleaseHold, releaseHoldCounts, releaseHoldNote } from '../../lib/r
 import { exportBlReleaseCounts, exportBlReleaseNote, loadExportBlRelease } from '../../lib/exportBlRelease'
 import { OPEN_BELL_APPROVALS } from '../layout/RksNotifications'
 import type { MyDayExtraRow } from '../../pages/kinetic/klHome'
-import { RksAdminHome, RksHeroStrip } from './RksAdminHome'
+import { RksAdminHome, RksHeroStrip, type KlHomeParts } from './RksAdminHome'
 import { EmptyOffloadHome, useEmptyOffload } from './EmptyOffload'
 import { useHomeCards, type HomeCards } from './homeCards'
 import { useMdView, useSimpleBookings } from '../../lib/simpleView'
@@ -351,7 +351,7 @@ export async function loadCollectedThisMonth(): Promise<{ inr: number; usd: numb
 }
 
 /** What Kinetic adds to the RKS Home (components/home/KlHomePage.tsx). */
-export type KlHomeParts = { hero: ReactNode; actions: ReactNode; lead: ReactNode }
+export type { KlHomeParts } from './RksAdminHome'
 
 function AdminHome({ cards, kl }: { cards: HomeCards; kl?: KlHomeParts }) {
   const nav = useNavigate()

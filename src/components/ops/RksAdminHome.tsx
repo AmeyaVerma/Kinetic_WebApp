@@ -41,6 +41,20 @@ import { usePasses } from './useDeliveryOrders'
 import { PassLine } from '../rks-booking/PassTo'
 import { useCallsDue } from '../../lib/enquiryCalls'
 
+const TONE_RANK = { danger: 0, warn: 1, accent: 2 } as const
+/** Kinetic: a card holding both businesses opens the list of each. */
+const LinkPair = ({ nv, ff }: { nv: string; ff: string }) => <span className="inline-flex gap-3"><Link className="ops-link" to={nv}>NVOCC</Link><Link className="ops-link" to={ff}>Freight</Link></span>
+/** An NVOCC booking in the 15 days, drawn as the freight ones beside it. */
+const nvWeekItem = (b: KlWeekLine, list: 'arriving' | 'sailing', today: string) => {
+  const iso = isoDay(list === 'arriving' ? b.eta : b.etd) ?? today, late = iso < today
+  return {
+    key: `nv-${b.id}`, iso, title: `${b.ref} · NVOCC`, to: `/nvocc/${encodeURIComponent(b.ref)}`,
+    sub: list === 'arriving' ? `${b.customer} · arrives ${b.pod || 'POD'} from ${b.pol || 'POL'}` : `${b.customer} · ${b.vessel || 'vessel not set'} sails ${b.pol || 'POL'} to ${b.pod || 'POD'}`,
+    chip: list === 'arriving' ? <span className={`rkc-pill rkc-pill-${late ? 'warn' : 'ok'}`}>{arrivalWords(iso, today)}</span>
+      : b.sailed ? <span className="rkc-pill rkc-pill-ok">Sailed</span> : late ? <span className="rkc-pill rkc-pill-warn">ETD passed</span> : <span className="rkc-pill">Sails</span>,
+  }
+}
+
 const DOW = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 
 /** Today and the next 15 days as the strip's days: the same window Bookings > Arriving and Sailing count (Siddharth, 22 Dec). */
@@ -59,6 +73,16 @@ const pendingOf = (d: { rows: unknown[] } | null | undefined) => d?.rows.length
 type Owed = { inr: number; usd: number; n: number; customers: number; pf: { n: number; inr: number; usd: number }; parts?: CustomersOwe['parts'] } | null | undefined
 type Collected = { inr: number; usd: number; n: number } | null | undefined
 
+/** One line of "Needs you today" or of the 15 days, as the Kinetic NVOCC side hands it over. */
+export interface KlTodoLine { key: string; title: string; mark?: string; sub?: string; count: number; tone: 'danger' | 'warn' | 'accent'; to?: string }
+export interface KlWeekLine { id: string; ref: string; customer: string; pol: string; pod: string; vessel: string; etd: string | null; eta: string | null; sailed: boolean }
+export interface KlHomeParts {
+  hero: ReactNode; actions: ReactNode; lead: ReactNode
+  /** The one Kinetic Home (switch one_home): the NVOCC side joins the RKS Home's own cards, so there is one "Needs you today", one card for the next 15 days and nothing twice. */
+  one?: { todo: KlTodoLine[] | undefined; note: ReactNode; arriving: KlWeekLine[] | undefined; sailing: KlWeekLine[] | undefined; cards: ReactNode
+    noHbl: { n: number; of: number } | undefined; unbilled: { nvocc: number; freight: number } | null }
+}
+
 export function RksAdminHome(p: {
   first: string; nav: NavigateFunction; err: string; ready: boolean; live: OpsBooking[] | undefined; base: Base | undefined
   free: FreeRow[] | undefined; ending: FreeRow[] | undefined; endingBookings: number; underDetention: number | undefined; approvals: number | undefined
@@ -68,13 +92,13 @@ export function RksAdminHome(p: {
   cards: HomeCards; canBook: boolean
   /** Kinetic (Siddharth, 21 Dec: "make Kinetic match RKS in full"): its own hero figures, buttons and NVOCC cards on the same Home.
       The NVOCC cards come first: NVOCC is Kinetic's main business. RKS passes none of these. */
-  kl?: { hero: ReactNode; actions: ReactNode; lead: ReactNode }
+  kl?: KlHomeParts
 }) {
   // 22 Dec (Siddharth): on the simple view the staff-work cards are off (ODeX filing, job orders, Zoho, missing details); figures stay
   const simple = useSimpleView()
   const freightList = useFreightRights().list // F73: no link to a list this login may not open
   const show = (c: Parameters<HomeCards['has']>[0]) => p.cards.has(c) && !(simple && ['odex', 'joborders', 'zoho', 'missing'].includes(c))
-  const { ready, live } = p
+  const { live } = p, one = p.kl?.one, ready = p.ready && (!one || (!!one.arriving && !!one.sailing))
   const [rel, setRel] = useState<{ n: number; hold: number } | null | undefined>(undefined)
   useEffect(() => {
     let on = true
@@ -90,7 +114,7 @@ export function RksAdminHome(p: {
   }, [])
   const zoho = useZohoLate(show('zoho'))
   // F125: the reminder for the people who enter rates; the database refuses anyone who is not an Admin
-  const rates = useRatesMissing(p.cards.admin && !p.kl)
+  const rates = useRatesMissing(p.cards.admin && (!p.kl || !!one))
   const freightDue = useFreightNotRaised(show('freight'))
   // on the simple view "Needs you today" holds only invoices (lib/simpleTodo.ts)
   const toApprove = useInvoicesToApprove(simple)
@@ -124,7 +148,7 @@ export function RksAdminHome(p: {
   // Ameya, 21 Dec ("let me switch between arrival and sailing list in the card itself"): one list at a time. Until he picks,
   // the card opens on Arriving, or on Sailing when nothing arrives this week.
   const [weekPick, setWeekPick] = useState<'arriving' | 'sailing' | null>(null)
-  const weekList = weekPick ?? (ready && !arriving!.length && sailing!.length ? 'sailing' : 'arriving')
+  const weekList = weekPick ?? (ready && !(arriving!.length + (one?.arriving?.length ?? 0)) && sailing!.length + (one?.sailing?.length ?? 0) ? 'sailing' : 'arriving')
   const linePending = live?.filter(lineBookingPending).length
 
   // Access plan (Siddharth, 22 Dec): "Needs you today" is split by job. Admin sees every row. Staff see their own lane, read from their
@@ -135,7 +159,7 @@ export function RksAdminHome(p: {
   // Siddharth, 23 Dec: "a small card for needs you today, not details", and freight, Odex and job orders each in a card with details. Those
   // three are counted in their cards only, so they are no longer lines here.
   // the to-do list: only what needs someone today
-  const todoAll = !ready || p.bl === undefined || rel === undefined || expRel === undefined ? undefined : [
+  const freightTodo = !p.ready || p.bl === undefined || rel === undefined || expRel === undefined ? undefined : [
     ...(rel && rel.n ? [{ key: 'release', title: 'Release BL not received', tag: 'Imports', sub: rel.hold ? `${rel.hold} on hold by agent` : 'Arrived imports waiting for the release BL', count: rel.n, tone: 'danger' as const, to: '/freight?view=release', button: 'Open' }] : []),
     ...(expRel && expRel.n ? [{ key: 'exprelease', title: 'Export BL: awaiting customer release', tag: 'Exports', sub: expRel.sailed ? `${expRel.sailed} sailed, customer has not released the BL` : 'Customer has not released the BL', count: expRel.n, tone: (expRel.sailed ? 'danger' : 'warn') as 'danger' | 'warn', to: '/freight?view=exprelease', button: 'Open' }] : []),
     ...(p.bl && p.bl.n ? [{ key: 'bl', title: 'BL pending', sub: p.bl.red ? `${p.bl.red} red: not surrendered, released or handed in` : 'Not surrendered, released or handed in', count: p.bl.n, tone: (p.bl.red ? 'danger' : 'warn') as 'danger' | 'warn', to: '/freight?view=bl', button: 'Open' }] : []),
@@ -146,31 +170,38 @@ export function RksAdminHome(p: {
     ...(p.approvals ? [{ key: 'close', title: 'Close requests', sub: 'Waiting for your decision', count: p.approvals, tone: 'accent' as const, onClick: () => window.dispatchEvent(new Event(OPEN_BELL_APPROVALS)), button: 'Decide' }] : []),
     ...(p.attention ?? []).filter((a) => a.key !== 'free').map((a) => ({ key: a.key, title: a.title, sub: a.line, tone: a.tone, to: a.to, button: 'Open' })),
   ]
-  const todo = todoAll === undefined ? undefined : [
-    ...todoAll.filter((r) => admin || (r.key !== 'close' && lane.docs)),
+  const mine = freightTodo === undefined ? undefined : [
+    ...freightTodo.filter((r) => admin || (r.key !== 'close' && lane.docs)),
   ]
+  // one Kinetic Home: both businesses in one list, each line marked, the red ones first
+  const todo: (KlTodoLine | NonNullable<typeof mine>[number])[] | undefined = !one ? mine : mine === undefined || one.todo === undefined ? undefined
+    : [...one.todo, ...mine.map((r) => (r.key === 'close' ? r : { ...r, mark: 'Freight' }))].map((r, i) => ({ r, i })).sort((a, b) => TONE_RANK[a.r.tone] - TONE_RANK[b.r.tone] || a.i - b.i).map((x) => x.r)
   // staff whose only job has its own card get no empty "Nothing needs you today" above them
   const todoOn = show('todo') && (simple || admin || lane.docs || lane.box || !todo || todo.length > 0)
 
   // containers at destination, from the free-days board
   const free = p.free
   const out = free?.filter((r) => !r.returned && r.discharged)
+  const box = (r: string, kl: string) => (one ? kl : r)
   const parts = free === undefined ? undefined : [
-    { key: 'in', label: 'Inside free days', value: out!.filter((r) => r.left !== null && r.left > 3).length, tone: 'a' as const, to: '/mnr-tracking' },
-    { key: 'soon', label: 'Ending in 3 days', value: out!.filter((r) => !(r.over > 0) && r.left !== null && r.left <= 3).length, tone: 'b' as const, to: '/detention?max=3' },
-    { key: 'over', label: 'Over free days', value: out!.filter((r) => r.over > 0).length, tone: 'danger' as const, to: '/detention?view=over' },
-    { key: 'back', label: 'Empty returned', value: free.filter((r) => !!r.returned).length, tone: 'muted' as const, to: '/mnr-tracking' },
+    { key: 'in', label: 'Inside free days', value: out!.filter((r) => r.left !== null && r.left > 3).length, tone: 'a' as const, to: box('/mnr-tracking', '/free-days?tab=tracking&which=freight') },
+    { key: 'soon', label: 'Ending in 3 days', value: out!.filter((r) => !(r.over > 0) && r.left !== null && r.left <= 3).length, tone: 'b' as const, to: box('/detention?max=3', '/free-days?tab=tracking&which=freight&f=soon') },
+    { key: 'over', label: 'Over free days', value: out!.filter((r) => r.over > 0).length, tone: 'danger' as const, to: box('/detention?view=over', '/free-days?tab=tracking&which=freight&f=over') },
+    { key: 'back', label: 'Empty returned', value: free.filter((r) => !!r.returned).length, tone: 'muted' as const, to: box('/mnr-tracking', '/free-days?tab=tracking&which=freight') },
   ]
   const noFree = free?.filter((r) => !r.returned && r.discharged && r.left === null).length ?? 0
 
   // what is missing on open bookings
   const sea = live?.filter((b) => b.mode !== 'Air' && b.mode !== 'Road')
-  const only = (k: string) => (p.kl ? '/freight?view=open' : focusLink(k)) // F168: RKS only
+  // F168: at Kinetic with one_home; the word nohbl is an address of its own there (list and figure from one function)
+  const only = (k: string) => (one ? (k === 'nohbl' ? '/freight?view=nohbl' : focusLink(k)) : p.kl ? '/freight?view=open' : focusLink(k))
+  const f = one ? 'Freight: ' : '', lab = (t: string) => (f ? `${f}${t[0].toLowerCase()}${t.slice(1)}` : t)
   const meters = !ready || !sea ? undefined : [
-    { key: 'hbl', label: 'No HBL no.', n: sea.filter(noHbl).length, of: sea.length, to: only('nohbl'), action: 'Open' },
-    { key: 'mbl', label: 'No MBL no.', n: sea.filter(noMbl).length, of: sea.length, to: only('nombl'), action: 'Open' },
-    ...(todoOn && lane.docs && !simple ? [] : [{ key: 'line', label: 'No line booking no.', n: linePending ?? 0, of: sea.length, to: '/freight?view=line', action: 'Fix' }]),
-    { key: 'vessel', label: 'No vessel or voyage', n: sea.filter(noVessel).length, of: sea.length, to: only('novessel'), action: 'Open' },
+    ...(one?.noHbl ? [{ key: 'nvhbl', label: 'NVOCC: no House BL no.', n: one.noHbl.n, of: one.noHbl.of, to: '/nvocc?show=nohbl', action: 'Open' }] : []),
+    { key: 'hbl', label: lab('No HBL no.'), n: sea.filter(noHbl).length, of: sea.length, to: only('nohbl'), action: 'Open' },
+    { key: 'mbl', label: lab('No MBL no.'), n: sea.filter(noMbl).length, of: sea.length, to: only('nombl'), action: 'Open' },
+    ...(todoOn && lane.docs && !simple ? [] : [{ key: 'line', label: lab('No line booking no.'), n: linePending ?? 0, of: sea.length, to: '/freight?view=line', action: 'Fix' }]),
+    { key: 'vessel', label: lab('No vessel or voyage'), n: sea.filter(noVessel).length, of: sea.length, to: only('novessel'), action: 'Open' },
   ]
 
   // the freight card; a login with no to-do list and no other due-date card (Sudarshan) gets it at the top beside the arrivals
@@ -190,7 +221,8 @@ export function RksAdminHome(p: {
         {p.kl ? p.kl.hero : <RksHeroStrip ongoing={simple ? report : null} all={p.base?.bookings} live={live} ready={ready} underDetention={p.underDetention} below={{ arriving: show('week'), freeDays: show('containers') }} />}
       </InHero>
       {!!passes.rows?.some((x) => x.status === 'Open') && <Card title="Passed between colleagues"><div className="space-y-2 px-5 pb-4" data-testid="home-passes">{passes.rows.filter((x) => x.status === 'Open').map((x) => <PassLine key={x.id} p={x} withRef />)}</div></Card>}
-      {!simple && !p.kl && <ZohoLateNote />}
+      {/* at Kinetic too with the one Home: it is silent while Kinetic has no Zoho connection */}
+      {!simple && (!p.kl || !!one) && <ZohoLateNote />}
       {mineSent && <MyApprovalsCard rows={awaiting!} />}
       {/* Siddharth, 23 Dec: for Sudarshan, himself, Capt. Khurana and Seema, at the top while a line or vendor invoice has no sales invoice */}
       {makesSales && !!toMake?.length && <SalesYetToMakeCard rows={toMake} />}
@@ -200,10 +232,11 @@ export function RksAdminHome(p: {
 
       {(todoOn || show('week')) && <div className={`m-stagger grid grid-cols-1 gap-3 ${!show('week') ? '' : todoOn ? 'md:grid-cols-[minmax(260px,1fr)_minmax(0,2fr)]' : freightTop ? 'xl:grid-cols-[1.15fr_1fr]' : ''}`}>
         {todoOn && <div className="flex min-w-0 flex-col gap-3">
-        <Card className="flex-auto" title={p.kl ? 'Freight forwarding: needs you today' : 'Needs you today'} right={simple || !freightList ? undefined : <a className="ops-link" href="/freight">All bookings</a>}>
+        <Card className="flex-auto" title={p.kl && !one ? 'Freight forwarding: needs you today' : 'Needs you today'} right={simple || !freightList ? undefined : one ? <LinkPair nv="/nvocc?show=open" ff="/freight?view=open" /> : <a className="ops-link" href="/freight">All bookings</a>}>
           <div data-testid="home-todo">{simple
             ? <CountList rows={invoiceTodo} empty={toApprove === null ? 'The invoices could not be checked just now. Reload to try again.' : 'No invoice waits for you.'} />
             : <CountList rows={todo} empty="Nothing needs you today." />}</div>
+          {one?.note && <div className="px-5 pb-3">{one.note}</div>}
           {!!report?.urgent.length && <div className="border-t border-border"><p className="flex items-center gap-1.5 bg-ers px-5 py-2 text-[13px] font-bold text-er"><Siren size={16} aria-hidden="true" />Urgent: due in 5 days or late</p><UrgentList urgent={report.urgent} /></div>}
         </Card>
         {/* Siddharth, 22 Dec: "add a card after needs you today showing no. of bookings in which line booking no. is pending".
@@ -233,14 +266,14 @@ export function RksAdminHome(p: {
               })}</ul><MoreRows n={arrivingSoon!.length} max={3} all={allArriving} onToggle={() => setAllArriving((v) => !v)} /></>}
           </div>
         </Card>}
-        {show('week') && !simple && <Card title={`${p.kl ? 'Freight: ' : ''}${weekList === 'sailing' ? 'Sailing, next 15 days' : 'Arriving, next 15 days'}`} right={<span className="inline-flex flex-wrap items-center gap-2">
+        {show('week') && !simple && <Card title={`${p.kl && !one ? 'Freight: ' : ''}${weekList === 'sailing' ? 'Sailing, next 15 days' : 'Arriving, next 15 days'}`} right={<span className="inline-flex flex-wrap items-center gap-2">
           <span className="seg inline-flex gap-1.5" role="group" aria-label="Show arriving or sailing" data-testid="week-switch">
-            <MnrChip on={weekList === 'arriving'} onClick={() => setWeekPick('arriving')} label="Arriving" count={ready ? arriving!.length : undefined} />
-            <MnrChip on={weekList === 'sailing'} onClick={() => setWeekPick('sailing')} label="Sailing" count={ready ? sailing!.length : undefined} />
+            <MnrChip on={weekList === 'arriving'} onClick={() => setWeekPick('arriving')} label="Arriving" count={ready ? arriving!.length + (one?.arriving?.length ?? 0) : undefined} />
+            <MnrChip on={weekList === 'sailing'} onClick={() => setWeekPick('sailing')} label="Sailing" count={ready ? sailing!.length + (one?.sailing?.length ?? 0) : undefined} />
           </span>
-          {freightList && <a className="ops-link" href={`/freight?view=${weekList}`}>Open list</a>}</span>}>
+          {one ? <LinkPair nv={`/nvocc?show=${weekList}15`} ff={`/freight?view=${weekList}`} /> : freightList && <a className="ops-link" href={`/freight?view=${weekList}`}>Open list</a>}</span>}>
           <div data-testid="arriving-7">
-            <WeekStrip key={weekList} max={todoOn ? 3 : 5} days={days} empty={weekList === 'sailing' ? 'No import sails in the next 15 days.' : 'No import is due in the next 15 days.'} items={!ready ? undefined : (weekList === 'arriving'
+            <WeekStrip key={weekList} max={todoOn ? 3 : 5} days={days} empty={one ? (weekList === 'sailing' ? 'Nothing sails in the next 15 days.' : 'Nothing is due in the next 15 days.') : weekList === 'sailing' ? 'No import sails in the next 15 days.' : 'No import is due in the next 15 days.'} items={!ready ? undefined : (weekList === 'arriving'
               ? arriving!.map((b) => ({
                 key: `a-${b.id}`, iso: isoDay(b.eta) ?? today, title: b.ref, sub: `${b.customer} · arrives ${b.pod || 'POD'} from ${b.pol || 'POL'}`,
                 chip: <span className={`rkc-pill rkc-pill-${(isoDay(b.eta) ?? today) < today ? 'warn' : 'ok'}`}>{arrivalWords(b.eta, today)}</span>, to: `/freight/${b.id}`,
@@ -252,7 +285,7 @@ export function RksAdminHome(p: {
                   : (isoDay(b.etd) ?? today) < today ? <span className="rkc-pill rkc-pill-warn">ETD passed</span> : <span className="rkc-pill">Sails</span>,
                 to: `/freight/${b.id}`,
               }))
-            ).sort((a, b) => a.iso.localeCompare(b.iso))} />
+            ).concat(!one ? [] : (weekList === 'arriving' ? one.arriving! : one.sailing!).map((b) => nvWeekItem(b, weekList, today)) as never[]).sort((a, b) => a.iso.localeCompare(b.iso))} />
           </div>
         </Card>}
       </div>}
@@ -266,6 +299,7 @@ export function RksAdminHome(p: {
           "Job order sent to CFS" is ticked. Hidden cards drop out and the rest share the row. */}
       {/* Siddharth, 22 Dec ("the cards are very messed up", for everyone): the cards sit by job under a heading, the same order on every login.
           What a login may not see drops out, an empty block is not drawn, and a card with nothing pending becomes one line (HomeSections). */}
+      {one?.cards}
       <HomeSection id="due" title="Due before arrival" parts={[
         show('freight') && !freightTop && freightDue !== null && { key: 'freight', n: pendingOf(freightDue), done: allDone(freightDue, 'Freight invoices: all raised', 'booking'), node: freightCard },
         show('odex') && odexDue !== null && { key: 'odex', n: pendingOf(odexDue), done: allDone(odexDue, 'Odex filing: all filed', 'sea import'), node: <OdexFilingCard data={odexDue} /> },
@@ -274,10 +308,10 @@ export function RksAdminHome(p: {
       <HomeSection id="boxes" title="Containers" parts={[
         offload !== null && { key: 'offload', wide: true, n: offload?.rows.length, done: offload && !offload.rows.length && !offload.noDates.length ? { text: 'Empty offloading: none waiting' } : null,
           node: <EmptyOffloadCard data={offload} to={simple ? '/mnr-tracking' : '/reports?view=mnr&r=empty'} /> },
-        show('containers') && { key: 'containers', node: <Card title="Containers at destination" right={<a className="ops-link" href="/mnr-tracking">MNR</a>}>
+        show('containers') && { key: 'containers', node: <Card title={one ? 'Freight containers at destination' : 'Containers at destination'} right={<a className="ops-link" href={one ? '/free-days?tab=tracking&which=freight' : '/mnr-tracking'}>MNR</a>}>
           <SplitBar parts={parts} note={noFree ? `${plural(noFree, 'container')} here with free days not set, so their last day cannot be counted.` : undefined} />
         </Card> },
-        show('pendency') && pendency !== null && { key: 'pendency', done: pendency && !pendency.atPort && !pendency.routes.length ? { text: 'ICD pendency: none', to: '/reports?view=mnr' } : null, node: <IcdPendencyCard data={pendency} /> },
+        show('pendency') && pendency !== null && { key: 'pendency', done: pendency && !pendency.atPort && !pendency.routes.length ? { text: 'ICD and port pendency: none', to: '/reports?view=mnr' } : null, node: <IcdPendencyCard data={pendency} /> },
       ]} />
       <HomeSection id="money" title="Money" parts={[
         toMake !== null && !(makesSales && toMake?.length) && { key: 'tomake', n: toMake?.length, done: toMake && !toMake.length ? { text: 'Sales invoices: made for every purchase' } : null, node: <SalesYetToMakeCard rows={toMake} /> },
@@ -290,7 +324,9 @@ export function RksAdminHome(p: {
           </div>
           <ActionList rows={owed === undefined || p.collected === undefined || p.unbilled === undefined ? undefined : [
             ...(owed && owed.pf.n && !simple && !owed.parts ? [{ key: 'pf', title: 'Proformas not invoiced', sub: inr(owed.pf.inr), count: owed.pf.n, tone: 'warn' as const, to: '/accounts?type=Proforma', button: 'Open' }] : []),
-            ...(p.unbilled && !simple ? [{ key: 'unbilled', title: 'Unbilled shipments', sub: p.kl ? 'Moving or delivered, no tax invoice' : 'Sailed, arrived or delivered, no tax invoice', count: p.unbilled, tone: 'warn' as const, to: '/accounts?tile=unbilled', button: 'Open' }] : []),
+            ...(one?.unbilled?.nvocc ? [{ key: 'nvunbilled', title: 'NVOCC bookings not invoiced', sub: 'Sailed or arrived, no invoice yet', count: one.unbilled.nvocc, tone: 'warn' as const, to: '/nvocc?show=unbilled', button: 'Open' }] : []),
+            ...(one?.unbilled?.freight ? [{ key: 'unbilled', title: 'Freight bookings not invoiced', sub: 'Sailed, arrived or delivered, no tax invoice', count: one.unbilled.freight, tone: 'warn' as const, to: '/freight?view=unbilled', button: 'Open' }] : []),
+            ...(p.unbilled && !simple && !one ? [{ key: 'unbilled', title: 'Unbilled shipments', sub: p.kl ? 'Moving or delivered, no tax invoice' : 'Sailed, arrived or delivered, no tax invoice', count: p.unbilled, tone: 'warn' as const, to: '/accounts?tile=unbilled', button: 'Open' }] : []),
             ...(p.collected ? [{ key: 'in', title: 'Collected this month', sub: `${plural(p.collected.n, 'payment')}, without the TDS`, count: inr(p.collected.inr), tone: 'ok' as const, to: simple ? '/finance/reports/payments-received' : '/finance/invoice-payments?iview=received', button: 'Open' }] : []),
           ]} empty="Nothing open." />
         </Card> },

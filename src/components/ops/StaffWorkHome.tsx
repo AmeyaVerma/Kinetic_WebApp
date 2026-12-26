@@ -247,7 +247,7 @@ export function StaffWorkHome({ cards, kl }: { cards: HomeCards; kl?: { actions:
       {!!links.rows?.length && <LinkSuggestionsCard rows={links.rows} reload={links.load} />}
       <HomeSection id="boxes" title="Containers" parts={[
         offload !== null && (docs || box) && { key: 'offload', wide: true, n: offload?.rows.length, done: offload && !offload.rows.length && !offload.noDates.length ? { text: 'Empty offloading: none waiting' } : null, node: <EmptyOffloadCard data={offload} to="/reports?view=mnr&r=empty" /> },
-        cards.has('pendency') && pendency !== null && { key: 'pendency', done: pendency && !pendency.atPort && !pendency.routes.length ? { text: 'ICD pendency: none', to: '/reports?view=mnr' } : null, node: <IcdPendencyCard data={pendency} /> },
+        cards.has('pendency') && pendency !== null && { key: 'pendency', done: pendency && !pendency.atPort && !pendency.routes.length ? { text: 'ICD and port pendency: none', to: '/reports?view=mnr' } : null, node: <IcdPendencyCard data={pendency} /> },
       ]} />
     </OpsPage>
   )
