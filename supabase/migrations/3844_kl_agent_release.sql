@@ -129,7 +129,8 @@ select pg_temp.swap(3844, 'public.kl_portal_request_booking(jsonb)', $a$  if coa
     v_p := (v_p - 'bookingPartyName') || jsonb_build_object('direction', case when public.bk_port_is_indian(v_p->>'pod') is distinct from false and (public._kl_agent_port_in(v_p->>'pol', v_ports) or public.bk_port_is_indian(v_p->>'pol') is false) then 'Import' else 'Export' end);
   end if;
   if coalesce(nullif(v_p->>'containerQty', '')::int, 0) < 1$b$);
-select pg_temp.swap(3844, 'public.kl_portal_request_booking(jsonb)', $a$jsonb_build_object('bookingRequestId', v_id, 'kl_portal', true, 'portal_kind', v_kind)$a$, $b$jsonb_build_object('bookingRequestId', v_id, 'kl_portal', true, 'portal_kind', v_kind) || case when v_agent is null then '{}' else jsonb_build_object('agent_id', v_agent, 'agent', (select a.name from public.agents a where a.id = v_agent)) end /* 3844 */$b$);
+-- 3761 already names the agent on the approval ('from_agent'); this adds the agent's id and name for the new booking. An empty value is left out there
+select pg_temp.swap(3844, 'public.kl_portal_request_booking(jsonb)', $a$jsonb_build_object('bookingRequestId', v_id, 'kl_portal', true, 'portal_kind', v_kind,$a$, $b$jsonb_build_object('bookingRequestId', v_id, 'kl_portal', true, 'portal_kind', v_kind, 'agent_id', v_agent, 'agent', (select a.name from public.agents a where a.id = v_agent), /* 3844 */$b$);
 select pg_temp.swap(3844, 'public.notify_new_booking_request()', $a$(select display_name from public.parties where id = new.party_id), 'a portal user')$a$, $b$(select display_name from public.parties where id = new.party_id), (select 'the agent ' || a.name from public.agents a where a.id = new.agent_id), 'a portal user') /* 3844 */$b$);
 -- a row an agent login writes by itself carries its own office and no customer
 create or replace function public.tg_kl_agent_booking_request() returns trigger language plpgsql security definer set search_path to 'public' as $$
@@ -163,16 +164,14 @@ select pg_temp.swap(3844, 'public.approve_booking_request(uuid,text)', $a$  v_re
     v_cross := public.bk_port_is_indian(v_p->>'pol') is false and public.bk_port_is_indian(v_p->>'pod') is false;
   end if;
   v_ref := public.allocate_booking_ref();$b$);
-select pg_temp.swap(3844, 'public.approve_booking_request(uuid,text)', $a$  if coalesce(trim(v_req.party_id::text), '') = '' or$a$, $b$  if v_req.agent_id is not null and v_req.party_id is null then raise exception 'Choose the customer of this booking first.' using errcode = 'restrict_violation'; end if; /* 3844 */
-  if coalesce(trim(v_req.party_id::text), '') = '' or$b$);
-select pg_temp.swap(3844, 'public.approve_booking_request(uuid,text)', $a$    cancelled, workflow_status
-  ) values ($a$, $b$    cancelled, workflow_status, origin_agent_id, pod_agent_id, cross_trade, hazmat_status /* 3844 */
+-- 3761 takes the one customer with the name the agent typed; when there is not exactly one, staff now choose the customer on the approval
+select pg_temp.swap(3844, 'public.approve_booking_request(uuid,text)', $a$'The agent asks for the shipper "%", and there is not exactly one party with that name. Add it in Parties, or correct the name there, and approve again.', coalesce(nullif(trim(v_p->>'customerName'), ''), 'not given')$a$, $b$'Choose the customer of this booking first.' /* 3844 */$b$);
+select pg_temp.swap(3844, 'public.approve_booking_request(uuid,text)', $a$hs_code, cancelled, workflow_status
+  ) values ($a$, $b$hs_code, cancelled, workflow_status, origin_agent_id, pod_agent_id, cross_trade /* 3844 */
   ) values ($b$);
-select pg_temp.swap(3844, 'public.approve_booking_request(uuid,text)', $a$    false, 'Booked'
-$a$, $b$    false, 'Booked', case when v_at_pol then v_req.agent_id::text end, case when v_at_pod then v_req.agent_id end, v_cross, case when v_p->>'hazardous' = 'true' then 'Haz' else 'Non-Haz' end
+select pg_temp.swap(3844, 'public.approve_booking_request(uuid,text)', $a$, false, 'Booked'
+$a$, $b$, false, 'Booked', case when v_at_pol then v_req.agent_id::text end, case when v_at_pod then v_req.agent_id end, v_cross
 $b$);
--- the form does not ask for the weight, and a booking cannot be saved without one
-select pg_temp.swap(3844, 'public.approve_booking_request(uuid,text)', $a$    nullif(v_p->>'grossWeightKg', '')::numeric,$a$, $b$    coalesce(nullif(v_p->>'grossWeightKg', '')::numeric, 0),$b$);
 
 -- a BL change: on their own booking, in words
 select pg_temp.swap(3844, 'public.kl_portal_request(text,uuid,jsonb,text)', $a$  if pg_column_size(p_payload) > 50000$a$, $b$  if v_kind = 'agent' then perform public._kl_agent_need(); end if; /* 3844 */
