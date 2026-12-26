@@ -1,7 +1,7 @@
 // Continuity on Back (Siddharth, 21 Dec): each history step keeps its own view.   node tests/back/back-state.test.mjs
 import fs from 'node:fs'
 import assert from 'node:assert/strict'
-import { tokenFor, trackEntry, entryGet, entrySet, isReturning, previousPath, _resetForTest } from '../../src/lib/backState.ts'
+import { tokenFor, trackEntry, entryGet, entrySet, isReturning, previousPath, _resetForTest, entryAll, seedEntry, pageKey } from '../../src/lib/backState.ts'
 
 const mem = () => { const m = new Map(); return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k), get length() { return m.size }, key: (i) => [...m.keys()][i] ?? null } }
 const s = mem()
@@ -64,5 +64,24 @@ assert.ok(/entrySet\(SESSION_KEY, \{ view, filters, sort, scope, docsOnly, q \}\
 // booking pages go back with history when they came from the list
 for (const f of ['src/components/rks-booking/BookingHeader.tsx', 'src/components/kinetic/KlBookingHeader.tsx', 'src/pages/cfs/CfsJobOrderPage.tsx']) {
   assert.ok(/<BackLink /.test(fs.readFileSync(f, 'utf8')), `${f}: the way back to the list uses BackLink`)
+}
+// My Views: a saved view opens on a new step with its filters already there, over any page, and Back leaves it
+{
+  const m = mem(), step = (key, nav, path, idx) => trackEntry(key, nav, path, idx, m)
+  _resetForTest()
+  const plain = step('a', 'POP', '/nvocc', 0)
+  assert.equal(pageKey(plain, '/nvocc', false), '/nvocc')
+  entrySet('nvocc.find', 'nhava', plain, m); entrySet('nvocc.dir', 'import', plain, m)
+  assert.deepEqual(entryAll(plain, m), { 'nvocc.find': 'nhava', 'nvocc.dir': 'import' }, 'everything the page keeps is in the view')
+  const kept = entryAll(plain, m); entrySet('nvocc.find', '', plain, m)
+  const view = step('b', 'PUSH', '/nvocc', 1)
+  assert.ok(seedEntry(kept, view, m)); assert.ok(isReturning(), 'the page opens as if the person came back to it')
+  assert.equal(entryGet('nvocc.find', view, m), 'nhava')
+  assert.notEqual(pageKey(view, '/nvocc', true), '/nvocc', 'the same page is made afresh')
+  entrySet('nvocc.find', 'mundra', view, m) // the filter is changed while the view is open
+  assert.equal(step('a', 'POP', '/nvocc', 0), plain); assert.equal(pageKey(plain, '/nvocc', false), '/nvocc', 'Back makes the first page again')
+  assert.equal(entryGet('nvocc.find', plain, m), '', 'as it was left')
+  assert.equal(step('b', 'POP', '/nvocc', 1), view); assert.ok(!seedEntry(kept, view, m), 'Forward shows what was left, not the saved filters again')
+  assert.equal(entryGet('nvocc.find', view, m), 'mundra')
 }
 console.log('PASS back-state: each history step keeps its own view')

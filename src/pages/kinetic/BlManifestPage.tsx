@@ -1,3 +1,4 @@
+import { useViewCount } from '../../components/list/SaveView'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Search } from 'lucide-react'
@@ -85,6 +86,7 @@ export function BlManifestPage() {
     const s = q.trim().toLowerCase()
     return staged.filter((x) => (x.stage as string) === tab && (!s || [x.b.blNumber ?? '', x.b.bookingRef, x.b.customer ?? '', x.b.vessel ?? ''].some((v) => v.toLowerCase().includes(s))))
   }, [staged, tab, q])
+  useViewCount(shown.length)
 
   const release = (b: KlBl, stage: BlStage) => {
     if (stage === 'released') return 'Released'

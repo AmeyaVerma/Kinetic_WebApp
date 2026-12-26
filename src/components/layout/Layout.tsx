@@ -15,7 +15,7 @@ import { UndoBar } from '../ui/UndoBar'
 import { SceneHost } from '../rks-booking/SceneHost'
 import { Navigate, Outlet, useLocation, useNavigationType } from 'react-router-dom'
 import { noteLocation } from '../../lib/arrival'
-import { trackEntry } from '../../lib/backState'
+import { pageKey, seedEntry, trackEntry } from '../../lib/backState'
 import { useBackScroll } from '../../lib/backScroll'
 import { NAV_ITEMS, KL_NAV, klActivePath, simpleInvoicingPath } from './nav'
 import { useMdView, useSimpleView } from '../../lib/simpleView'
@@ -64,6 +64,9 @@ export function Layout() {
   // Siddharth (21 Dec): Back or Forward opens a page exactly as it was left (view, tab, filters, sort, page and scroll).
   // This replaces Ameya's 19 Dec rule that dropped the filters on Back. Each history step keeps its own view (lib/backState.ts).
   const backScope = trackEntry(key, navType, pathname)
+  // My Views (kr/003): a saved view brings its filters with it; they are laid down before the page renders
+  const viewKept = (state as { myView?: { kept: Record<string, unknown> } } | null)?.myView?.kept
+  const pageAs = pageKey(backScope, pathname, !!viewKept && seedEntry(viewKept, backScope))
   useBackScroll(backScope, navType)
   // full check bug 20: a page the person may not open sends them here with its address, so say why instead of a silent jump
   const bounced = (state as { noAccess?: string } | null)?.noAccess
@@ -219,7 +222,7 @@ export function Layout() {
               </div>
             )}
             {md && <MdReportsRow />}
-            <div key={pathname} className="page-in">
+            <div key={pageAs} className="page-in">
               <Suspense fallback={<PageLoading />}>{elsewhere ? <Navigate to={elsewhere} replace /> : <Outlet />}</Suspense>
             </div>
             <UndoBar />

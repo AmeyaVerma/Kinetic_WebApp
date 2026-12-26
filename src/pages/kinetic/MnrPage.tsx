@@ -1,3 +1,4 @@
+import { useViewCount } from '../../components/list/SaveView'
 import { RowOpen } from '../../components/ui/RowOpen'
 import { useFeature } from '../../lib/features'
 import { useCallback, useEffect, useMemo, useState } from 'react'
@@ -73,6 +74,7 @@ export function MnrPage() {
   const jobs = useMemo(() => board?.jobs ?? [], [board])
   const counts = useMemo(() => Object.fromEntries(TABS.map((t) => [t.key, jobs.filter((j) => inTab(j, t.key)).length])), [jobs])
   const shown = useMemo(() => jobs.filter((j) => inTab(j, tab)), [jobs, tab])
+  useViewCount(board ? shown.length : null)
   const job = shown.find((j) => j.id === sel) ?? shown[0] ?? null
 
   const csvRows = shown.map((j) => ({

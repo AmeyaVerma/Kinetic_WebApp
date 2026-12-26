@@ -4,7 +4,7 @@ import { replay } from '../../lib/motionKit'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { supabase } from '../../lib/supabaseClient'
 import { useAccess } from '../../lib/access'
-import { useCompanyKind } from '../../lib/company'
+import { isKineticCompany, useCompanyKind } from '../../lib/company'
 import { RksBookingWizard } from '../ff/RksBookingWizard'
 import { DraftBookings, type BookingDraft } from '../ff/DraftBookings'
 import { Card, Chip, OpsPage, Skel, Tabs } from './ui'
@@ -26,7 +26,7 @@ import { loadExportBlRelease } from '../../lib/exportBlRelease'
 import { loadReleaseHold, type ReleaseHoldRow } from '../../lib/releaseHold'
 import { loadBlPending, type BlPendingRow } from '../../lib/blPending'
 import { OpsBookingsJourney, type JourneyKey } from './OpsBookingsJourney'
-import { useOdexFiling } from './OdexFiling'
+import { loadOdexDue, useOdexFiling } from './OdexFiling'
 import { ODEX_LEAD_DAYS, odexLateWords } from '../../lib/odexFiling'
 import { playBooked } from '../../lib/moments'
 import { DateRangePick, MultiPick, TypeToggle, type PickOption } from './OpsFilterBar'
@@ -135,6 +135,48 @@ const addedMinute = (b: { created: string }) => {
 }
 const byAddedDesc = (a: { ref: string; created: string }, b: { ref: string; created: string }) => addedMinute(b) - addedMinute(a) || compareRefAsc(b.ref, a.ref)
 const byAddedAsc = (a: { ref: string; created: string }, b: { ref: string; created: string }) => addedMinute(a) - addedMinute(b) || compareRefAsc(a.ref, b.ref)
+
+/** The rule of each view and Show choice: the list, its figures and the number beside a saved view all use it. */
+function bookingInView(b: OpsBooking, v: View | Scope, risk: Map<string, unknown>, odexBy: Map<string, unknown>): boolean {
+  switch (v) {
+    case 'all': return true
+    case 'open': return !b.closed
+    case 'arriving': return arrivingThisWeek(b)
+    case 'arriving30': return arrivingNextDays(b, todayIso(), 30)
+    case 'sailing': return sailingThisWeek(b)
+    case 'line': return lineBookingPending(b)
+    case 'odex': return odexBy.has(b.id)
+    case 'risk': return isLive(b) && risk.has(b.id)
+    case 'hold': return b.onHold && !b.closed
+    case 'stale': return notUpdated7(b)
+    case 'closed': return b.closed
+    default: return true
+  }
+}
+
+function passesFilters(b: OpsBooking, f: Filters): boolean {
+  return (!f.type || b.type === f.type)
+    // a party picked in a view saved before is a name, so it also matches the booking's party name
+    && MULTI.every((k) => !f[k].length || f[k].includes(keyOf(b, k)) || (k === 'party' && f.party.includes(b.customerKey)))
+    && (!f.etaFrom || (isoDay(b.eta) ?? '') >= f.etaFrom)
+    && (!f.etaTo || ((isoDay(b.eta) ?? '9999') <= f.etaTo))
+}
+
+/** My Views: how many bookings a saved view of this list holds now. The lists with a page of their own (DSR, BL pending, Release) have no number here. */
+export async function countBookingsView({ search, kept }: { search: string; kept: Record<string, unknown> }): Promise<number | null> {
+  const s = kept[SESSION_KEY] as Partial<SavedView & { docsOnly: boolean; q: string }> | undefined, p = new URLSearchParams(search)
+  const view = s?.view as View | undefined
+  if (!s || !view || ['dsr', 'bl', 'release', 'exprelease'].includes(view)) return null
+  const kl = isKineticCompany(), focus = kl ? KL_FOCUS[p.get('only') ?? p.get('view') ?? ''] : FOCUS[p.get('only') ?? '']
+  const scope = toScope(s.scope) ?? DEFAULT_SCOPE, f = normFilters(s.filters), stage = p.get('stage'), q = s.q ?? ''
+  const rows = await loadBookings()
+  const [risk, odex, ids, docs] = await Promise.all([
+    scope === 'risk' ? loadAtRisk() : new Map<string, string[]>(), view === 'odex' ? loadOdexDue() : null, focus?.ids ? focus.ids(rows) : null, s.docsOnly ? loadDocsIncomplete(rows.filter(isLive)) : null])
+  if ((view === 'odex' && !odex) || (focus?.ids && !ids)) return null // not read just now
+  const odexBy = new Map((odex?.rows ?? []).map((r) => [r.id, r]))
+  return rows.filter((b) => bookingInView(b, view === 'all' ? scope : view, risk, odexBy) && (!docs || (docs.has(b.id) && isLive(b)))
+    && (!focus || (focus.test ? focus.test(b) : !ids || ids.has(b.id))) && (!q.trim() || findsBooking(b, q)) && (!stage || (isLive(b) && chipOf(b).kind === stage)) && passesFilters(b, f)).length
+}
 
 export function OpsBookings() {
   // K-F58 (Kinetic audit): Kinetic's list is named after its menu item; RKS keeps "Bookings"
@@ -285,22 +327,7 @@ export function OpsBookings() {
 
   // Siddharth, 22 Dec: the Odex number opens its own list, the same bookings the number counts (lib/odexFiling.ts)
   const odexBy = useMemo(() => new Map((odexDue?.rows ?? []).map((r) => [r.id, r])), [odexDue])
-  const inView = (b: OpsBooking, v: View | Scope) => {
-    switch (v) {
-      case 'all': return true
-      case 'open': return !b.closed
-      case 'arriving': return arrivingThisWeek(b)
-      case 'arriving30': return arrivingNextDays(b, todayIso(), 30)
-      case 'sailing': return sailingThisWeek(b)
-      case 'line': return lineBookingPending(b)
-      case 'odex': return odexBy.has(b.id)
-      case 'risk': return isLive(b) && risk.has(b.id)
-      case 'hold': return b.onHold && !b.closed
-      case 'stale': return notUpdated7(b)
-      case 'closed': return b.closed
-      default: return true
-    }
-  }
+  const inView = (b: OpsBooking, v: View | Scope) => bookingInView(b, v, risk, odexBy)
   const counts = useMemo(() => {
     const m = new Map<View | Scope, number>()
     for (const v of ['all', 'open', 'arriving', 'arriving30', 'sailing', 'hold', 'line'] as const) m.set(v, (rows ?? []).filter((b) => inView(b, v)).length)
@@ -314,11 +341,7 @@ export function OpsBookings() {
       && inFocus(b)
       && (!rks || !q.trim() || findsBooking(b, q))
       && (!stageOnly || (isLive(b) && chipOf(b).kind === stageOnly)) // final decisions (Home): a Bookings by stage bar opens the list at that stage
-      && (!f.type || b.type === f.type)
-      // a party picked in a view saved before is a name, so it also matches the booking's party name
-      && MULTI.every((k) => !f[k].length || f[k].includes(keyOf(b, k)) || (k === 'party' && f.party.includes(b.customerKey)))
-      && (!f.etaFrom || (isoDay(b.eta) ?? '') >= f.etaFrom)
-      && (!f.etaTo || ((isoDay(b.eta) ?? '9999') <= f.etaTo)))
+      && passesFilters(b, f))
     const by: Record<Sort, (a: OpsBooking, b: OpsBooking) => number> = {
       newest: byAddedDesc,
       oldest: byAddedAsc,
@@ -509,7 +532,7 @@ export function OpsBookings() {
       </span> : <Skel w={260} h={12} />}
       actions={<>
         {view !== 'dsr' && view !== 'bl' && view !== 'release' && view !== 'exprelease' && <button type="button" className="ops-btn" onClick={() => setShowFilters((v) => !v)} aria-expanded={showFilters}>Filters{nFilters ? ` (${nFilters})` : ''}</button>}
-        {view !== 'dsr' && view !== 'bl' && view !== 'release' && view !== 'exprelease' && <button type="button" className="ops-btn" onClick={() => void saveView()} title="Opens the list with this tab, filters and sort next time">Save this view</button>}
+        {view !== 'dsr' && view !== 'bl' && view !== 'release' && view !== 'exprelease' && <button type="button" className="ops-btn" onClick={() => void saveView()} title="The list opens with this tab, filters and sort next time">Set as my default</button>}
         {/* F81 (25 Dec): Dhananjay has this list but does not make bookings, so the button follows its own box (the database refuses him too) */}
         {mayNew && <button type="button" className="ops-btn ops-btn-primary" onClick={() => setWizardOpen(true)}>{klCo ? 'New freight job' : 'New booking'}</button>}
       </>}>

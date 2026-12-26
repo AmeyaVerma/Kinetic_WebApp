@@ -101,6 +101,59 @@ const addedMinute = (iso: string) => { const t = Date.parse(iso); return Number.
 const listRow = (x: NvItem): NvListRow => ({ direction: x.type, status: x.status, cancelled: !!x.b.cancelled, eta: x.eta, cutoff: x.cutoff })
 const uniq = (l: string[]) => l.filter((n, i, a) => !!n && a.indexOf(n) === i)
 
+/** One row per booking, from what the list reads: for the page, and for the number beside a saved view. */
+function nvItemsOf(shown: Booking[], stMap: Map<string, KlBookingStatus>, milestones: ReturnType<typeof useDataStore.getState>['milestones'], extras: NvExtras | null, agentNames: Map<string, string> | null): NvItem[] {
+  return shown.map((b) => {
+    const s = b.dbId ? stMap.get(b.dbId) : undefined
+    const status = s?.status ?? deriveStatus(b.direction, milestones.filter((x) => x.bookingId === b.id), b.cancelled)
+    const lines = boxLinesOf(b)
+    const qty = boxTotal(lines)
+    const type: 'Import' | 'Export' = b.direction === 'Import' ? 'Import' : 'Export'
+    const sub = !s || !qty ? '' : type === 'Import' ? (s.picked ? `${s.picked} attached` : 'Agent booking')
+      : s.returned && s.returned === s.picked ? 'Returned' : s.picked ? (status === 'Gated in' || status === 'BL approved' ? `${s.atPort} of ${qty} gated in` : `${s.picked} of ${qty} out`)
+      : `${s.allocated} of ${qty} allocated`
+    const id = b.dbId ?? ''
+    const depotIds = uniq([b.depotId ?? '', b.emptyYardId ?? '', b.returnDepotId ?? '', ...(extras?.croDepots.get(id) ?? [])])
+    const agentIds = uniq([b.originAgentId ?? '', b.podAgentId ?? ''])
+    return {
+      b, id: b.id, dbId: b.dbId ?? null, ref: b.bookingRef, customer: b.bookingPartyName ?? '', type, typeLabel: bookingTypeLabel(b), status,
+      boxText: boxLinesText(lines), boxSub: sub, qty, allocated: s ? s.allocated : null,
+      boxNos: uniq([...klBoxNos(b, extras?.boxes.get(id) ?? []), ...(b.containerNos ?? []).map((n) => n.trim().toUpperCase())]),
+      boxTypes: lines.map((l) => l.type),
+      hbl: (extras?.hbls.get(id) ?? []).join(', ') || b.hblNo || '', mbl: b.mblNo ?? '',
+      cros: extras?.cros.get(id) ?? [], dos: uniq([...(extras?.dos.get(id) ?? []), b.doNumber ?? '']),
+      agents: agentIds.map((a) => agentNames?.get(a) ?? '').filter(Boolean),
+      depots: depotIds.map((d) => extras?.depotNames.get(d) ?? '').filter(Boolean),
+      next: nextStepFor(status, b.direction, s, qty, { hasHbl: extras ? !!(extras.hbls.get(id)?.length || b.hblNo) : undefined, doOut: !!(extras?.dos.get(id)?.length || b.doNumber), sailDue: !!b.etd && istDay(b.etd) < istDay(new Date()) }), cutoff: type === 'Export' ? cutoffOf(b) : null,
+      vessel: [b.vesselName, b.voyageNo].filter(Boolean).join(' '), line: b.shippingLine ?? '', pol: b.pol ?? '', pod: b.pod ?? '', fpod: b.finalPlaceOfDischarge ?? '',
+      etd: b.etd || null, eta: b.eta || null, shipper: b.shipper ?? '', consignee: b.consignee ?? '', created: b.createdAt ?? '', isTest: !!b.isTest,
+    }
+  })
+}
+const nvFactsOf = (x: NvItem): NvFacts => ({
+  type: x.type, etd: x.etd,
+  values: { party: [x.customer], pol: [x.pol], pod: [x.pod], line: [x.line], agent: x.agents, boxType: x.boxTypes, depot: x.depots, status: [x.status] },
+})
+const nvFinds = (x: NvItem, find: string, like: boolean, extras: NvExtras | null) => nvSearchHit([x.ref, x.hbl, x.mbl, x.b.customerReference, x.customer, x.line, ...(like ? [x.consignee, x.shipper, x.vessel, x.pol, x.pod] : []), ...x.boxNos, ...x.cros, ...x.dos, ...(x.dbId ? extras?.blTexts.get(x.dbId) ?? [] : [])], find)
+const nvInView = (x: NvItem, v: NvView, sc: NvScope, o: { today: string; now: number; water: boolean; showIds: Set<string> | null | undefined; show: boolean; toclose: boolean }) => (v === 'arriving' ? nvArriving(listRow(x), o.today) : nvInScope(listRow(x), sc, o.now))
+  && (!o.water || (['Sailed', 'BL released'].includes(x.status) && !nvIsDone(x.status) && !x.b.cancelled))
+  && (!o.show || (!!o.showIds && !!x.dbId && o.showIds.has(x.dbId))) && (!o.toclose || x.status === 'Empty returned')
+
+/** My Views: how many bookings a saved view of this list holds now (DSR and BL pending have no number here). */
+export async function countNvoccView({ search, kept }: { search: string; kept: Record<string, unknown> }): Promise<number | null> {
+  const s = kept[SESSION_KEY] as Partial<SavedView> | undefined
+  if (!s || (s.view !== 'all' && s.view !== 'arriving')) return null
+  if (!useDataStore.getState().bookings.length) await useDataStore.getState().fetchBookings()
+  const { bookings, milestones } = useDataStore.getState(), tests = kept['nvocc-page.showTest'] === true
+  const shown = bookings.filter((b) => b.module === 'nvocc' && !b.demo && (tests || !b.isTest)), ids = shown.map((b) => b.dbId).filter(Boolean) as string[]
+  const word = new URLSearchParams(search).get('show'), like = featureOn('booking_lists'), show = like && isKlShow(word) ? word : null
+  const [st, extras, agents, showIds] = await Promise.all([loadBookingStatuses(ids), loadNvExtras(ids), supabase.from('agents').select('id, name'), show ? loadKlList('nvocc', show) : null])
+  const names = new Map(((agents.data ?? []) as { id: string; name: string }[]).map((a) => [a.id, a.name]))
+  const o = { today: new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date()), now: Date.now(), water: word === 'water', show: !!show, showIds, toclose: like && word === 'toclose' }
+  const filters = normNvFilters(s.filters), find = String(kept['kl-nvocc.find'] ?? '')
+  return nvItemsOf(shown, st.map, milestones, extras, names).filter((x) => nvInView(x, s.view as NvView, isNvScope(s.scope) ? s.scope : 'all', o) && nvPasses(nvFactsOf(x), filters) && nvFinds(x, find, like, extras)).length
+}
+
 function readRemembered(): SavedView | null {
   // Siddharth (21 Dec): kept per history step, so Back (or a reload) opens the list exactly as it was left; a fresh open starts on All
   if (!isReturning()) return null
@@ -246,48 +299,18 @@ function NvoccListPage() {
   const blp = useKlBlPending()
 
   // one row per booking: everything the list, the filters, the DSR and the arrival sheet need
-  const items: NvItem[] = useMemo(() => shown.map((b) => {
-    const s = b.dbId ? st.map.get(b.dbId) : undefined
-    const status = s?.status ?? deriveStatus(b.direction, milestones.filter((x) => x.bookingId === b.id), b.cancelled)
-    const lines = boxLinesOf(b)
-    const qty = boxTotal(lines)
-    const type: 'Import' | 'Export' = b.direction === 'Import' ? 'Import' : 'Export'
-    const sub = !s || !qty ? '' : type === 'Import' ? (s.picked ? `${s.picked} attached` : 'Agent booking')
-      : s.returned && s.returned === s.picked ? 'Returned' : s.picked ? (status === 'Gated in' || status === 'BL approved' ? `${s.atPort} of ${qty} gated in` : `${s.picked} of ${qty} out`)
-      : `${s.allocated} of ${qty} allocated`
-    const id = b.dbId ?? ''
-    const depotIds = uniq([b.depotId ?? '', b.emptyYardId ?? '', b.returnDepotId ?? '', ...(extras?.croDepots.get(id) ?? [])])
-    const agentIds = uniq([b.originAgentId ?? '', b.podAgentId ?? ''])
-    return {
-      b, id: b.id, dbId: b.dbId ?? null, ref: b.bookingRef, customer: b.bookingPartyName ?? '', type, typeLabel: bookingTypeLabel(b), status,
-      boxText: boxLinesText(lines), boxSub: sub, qty, allocated: s ? s.allocated : null,
-      boxNos: uniq([...klBoxNos(b, extras?.boxes.get(id) ?? []), ...(b.containerNos ?? []).map((n) => n.trim().toUpperCase())]),
-      boxTypes: lines.map((l) => l.type),
-      hbl: (extras?.hbls.get(id) ?? []).join(', ') || b.hblNo || '', mbl: b.mblNo ?? '',
-      cros: extras?.cros.get(id) ?? [], dos: uniq([...(extras?.dos.get(id) ?? []), b.doNumber ?? '']),
-      agents: agentIds.map((a) => agentNames?.get(a) ?? '').filter(Boolean),
-      depots: depotIds.map((d) => extras?.depotNames.get(d) ?? '').filter(Boolean),
-      next: nextStepFor(status, b.direction, s, qty, { hasHbl: extras ? !!(extras.hbls.get(id)?.length || b.hblNo) : undefined, doOut: !!(extras?.dos.get(id)?.length || b.doNumber), sailDue: !!b.etd && istDay(b.etd) < istDay(new Date()) }), cutoff: type === 'Export' ? cutoffOf(b) : null,
-      vessel: [b.vesselName, b.voyageNo].filter(Boolean).join(' '), line: b.shippingLine ?? '', pol: b.pol ?? '', pod: b.pod ?? '', fpod: b.finalPlaceOfDischarge ?? '',
-      etd: b.etd || null, eta: b.eta || null, shipper: b.shipper ?? '', consignee: b.consignee ?? '', created: b.createdAt ?? '', isTest: !!b.isTest,
-    }
-  }), [shown, st, milestones, extras, agentNames])
+  const items: NvItem[] = useMemo(() => nvItemsOf(shown, st.map, milestones, extras, agentNames), [shown, st, milestones, extras, agentNames])
 
   const now = useMemo(() => Date.now(), [])
   const today = useMemo(() => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date()), [])
-  const facts = useMemo(() => new Map(items.map((x) => [x.id, {
-    type: x.type, etd: x.etd,
-    values: { party: [x.customer], pol: [x.pol], pod: [x.pod], line: [x.line], agent: x.agents, boxType: x.boxTypes, depot: x.depots, status: [x.status] },
-  } satisfies NvFacts])), [items])
-  const inView = (x: NvItem, v: NvView, sc: NvScope) => (v === 'arriving' ? nvArriving(listRow(x), today) : nvInScope(listRow(x), sc, now))
-    && (!water || (['Sailed', 'BL released'].includes(x.status) && !nvIsDone(x.status) && !x.b.cancelled))
-    && (!show || (!!showIds && !!x.dbId && showIds.has(x.dbId))) && (!toclose || x.status === 'Empty returned')
+  const facts = useMemo(() => new Map(items.map((x) => [x.id, nvFactsOf(x)])), [items])
+  const inView = (x: NvItem, v: NvView, sc: NvScope) => nvInView(x, v, sc, { today, now, water, showIds, show: !!show, toclose })
 
   const [find, setFind] = useBackState('kl-nvocc.find', '')
   const viewRows = useMemo(() => items.filter((x) => inView(x, view, scope)), [items, view, scope, water, show, showIds, toclose]) // eslint-disable-line react-hooks/exhaustive-deps
   const list = useMemo(() => {
     const out = viewRows.filter((x) => nvPasses(facts.get(x.id)!, filters)
-      && nvSearchHit([x.ref, x.hbl, x.mbl, x.b.customerReference, x.customer, x.line, ...(like ? [x.consignee, x.shipper, x.vessel, x.pol, x.pod] : []), ...x.boxNos, ...x.cros, ...x.dos, ...(x.dbId ? extras?.blTexts.get(x.dbId) ?? [] : [])], find))
+      && nvFinds(x, find, like, extras))
     const by: Record<Sort, (a: NvItem, b: NvItem) => number> = {
       newest: (a, b) => addedMinute(b.created) - addedMinute(a.created) || refCmp(b.ref, a.ref),
       oldest: (a, b) => addedMinute(a.created) - addedMinute(b.created) || refCmp(a.ref, b.ref),
@@ -401,7 +424,7 @@ function NvoccListPage() {
       sub={<span data-testid="heading-counts">KLNVO series{testCount && !(admin && showTest) ? ' · test bookings not shown' : ''}</span>}
       actions={<>
         {view !== 'dsr' && view !== 'bl' && <button type="button" className="ops-btn" onClick={() => setShowFilters((v) => !v)} aria-expanded={showFilters}>Filters{nFilters ? ` (${nFilters})` : ''}</button>}
-        {view !== 'dsr' && view !== 'bl' && <button type="button" className="ops-btn" onClick={() => void saveView()} title="Opens the list with this tab, filters and sort next time">Save this view</button>}
+        {view !== 'dsr' && view !== 'bl' && <button type="button" className="ops-btn" onClick={() => void saveView()} title="The list opens with this tab, filters and sort next time">Set as my default</button>}
         {view !== 'dsr' && view !== 'bl' && (like
           ? canDownload && <button type="button" className="ops-btn" disabled={!list.length} onClick={() => void exportList()} data-testid="bookings-excel"><FileSpreadsheet size={14} aria-hidden="true" />Excel</button>
           : <CsvButton filename="nvocc-bookings" rows={csv} label="Export" />)}

@@ -1,3 +1,4 @@
+import { useViewCount } from '../list/SaveView'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { supabase } from '../../lib/supabaseClient'
@@ -88,6 +89,7 @@ export function OpsFreeDays() {
     return all.filter((r) => test[view](r) && (!t || [r.ref, r.container, r.customer, r.line, r.cfs].some((v) => v.toUpperCase().includes(t))))
       .sort((a, b) => (a.left ?? 9999) - (b.left ?? 9999))
   }, [rows, view, q]) // eslint-disable-line react-hooks/exhaustive-deps
+  useViewCount(list.length)
 
   // Chase and Plan
   const [planFor, setPlanFor] = useState<FreeRow | null>(null)

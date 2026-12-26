@@ -10,6 +10,7 @@ import { SeasonHat } from '../ui/Season'
 import { GlobalSearch } from './GlobalSearch'
 import { RksNotifications } from './RksNotifications'
 import { MyTodos } from './MyTodos'
+import { MyViews } from './MyViews'
 import { RksWarnings } from './RksWarnings'
 import { CompanySwitcher } from './CompanySwitcher'
 import { FxButton } from './FxButton'
@@ -198,6 +199,7 @@ export function RksTopNav() {
         <FxButton className="hidden sm:block" />
         <span className="hidden sm:contents"><ThemeMoonButton /></span>
         {!simple && <RksWarnings />}
+        {!simple && <MyViews />}
         {!simple && <MyTodos />}
         <RksNotifications />
         <ProfileMenu />
