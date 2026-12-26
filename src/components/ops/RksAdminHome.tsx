@@ -70,7 +70,7 @@ const allDone = (d: { rows: unknown[]; noEta: number } | undefined, text: string
 /** Bookings waiting in a due-date card, for the folded heading on a phone. */
 const pendingOf = (d: { rows: unknown[] } | null | undefined) => d?.rows.length
 
-type Owed = { inr: number; usd: number; n: number; customers: number; pf: { n: number; inr: number; usd: number }; parts?: CustomersOwe['parts'] } | null | undefined
+type Owed = { inr: number; usd: number; n: number; customers: number; pf: { n: number; inr: number; usd: number }; parts?: CustomersOwe['parts']; agents?: CustomersOwe['agents'] } | null | undefined
 type Collected = { inr: number; usd: number; n: number } | null | undefined
 
 /** One line of "Needs you today" or of the 15 days, as the Kinetic NVOCC side hands it over. */
@@ -321,6 +321,8 @@ export function RksAdminHome(p: {
             <p className="text-[28px] font-bold leading-tight text-text">{owed === undefined ? '–' : owed === null ? '—' : inr(owed.inr)}</p>
             <p className="text-[12.5px] text-text-muted">{owed ? `${plural(owed.n, 'invoice')} · ${plural(owed.customers, 'customer')}${owed.usd ? ` · ${usd(owed.usd)}` : ''}` : ''}</p>
             {owed?.parts && <OwedParts parts={owed.parts} links={simple ? {} : { tax: '/accounts?tab=reports', proforma: '/accounts?type=Proforma', zoho: '/finance/receivables?view=invoice' }} />}
+            {/* Kinetic (SQL 3645): open statements of agents, a line of its own, never in the figure above */}
+            {!!owed?.agents?.n && <p className="mt-3 border-t border-border pt-2 text-[13px] text-text" data-testid="home-agents-owe"><Link className="text-link hover:underline" to="/soa/nvocc">Agents owe {inr(Number(owed.agents.inr))}</Link> on {plural(owed.agents.n, 'statement')}, not in the figure above.</p>}
           </div>
           <ActionList rows={owed === undefined || p.collected === undefined || p.unbilled === undefined ? undefined : [
             ...(owed && owed.pf.n && !simple && !owed.parts ? [{ key: 'pf', title: 'Proformas not invoiced', sub: inr(owed.pf.inr), count: owed.pf.n, tone: 'warn' as const, to: '/accounts?type=Proforma', button: 'Open' }] : []),
