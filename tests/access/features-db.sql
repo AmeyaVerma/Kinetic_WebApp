@@ -25,6 +25,7 @@ begin
   select m.user_id into strict u from public.memberships m join public.profiles p on p.id = m.user_id
    where m.role = 'admin' and p.status = 'Active' and exists (select 1 from public.memberships x where x.user_id = m.user_id and x.tenant_id = rks) and exists (select 1 from public.memberships x where x.user_id = m.user_id and x.tenant_id = fdx) and m.tenant_id = kin limit 1;
   update public.kl_settings set value = 'true' where tenant_id = kin and key = 'salary';
+  update public.kl_settings set value = 'false' where tenant_id = kin and key = 'my_work'; -- one that is off, whatever is switched on by now
   perform set_config('request.jwt.claims', json_build_object('sub', u, 'role', 'authenticated')::text, true);
   update public.profiles set active_tenant_id = kin where id = u; perform set_config('app.auth_tenant_c', '', true); got := public.my_features();
   if '*' = any(got) or not 'salary' = any(got) or 'my_work' = any(got) or exists (select 1 from unnest(got) g where not public.feature_on(kin, g)) then raise exception 'Kinetic: %', got; end if;

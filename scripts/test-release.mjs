@@ -62,6 +62,8 @@ if (pg) for (const f of OWN_DB) step(f, 'bash', [f])
 const notes = Object.entries(LEFT_OUT).filter(([f]) => !f.includes('idle')).map(([f, why]) => `${f}: left out, ${why}`)
 if (!pg) notes.push('database suites: left out, no local Postgres answered')
 if (db && pg) {
+  // a new copy carries no fresh statistics, and the weekly check then takes ten times as long as on the running database
+  if (!only) step('statistics of the copy', 'psql', ['-X', '-q', '-d', db, '-c', 'analyze'])
   for (const f of COPY_SQL) step(f, 'psql', ['-X', '-q', '-v', 'ON_ERROR_STOP=1', '-d', db, '-f', f], 10)
   // the RKS money figures, as an Admin and as the person of Accounts
   step('tests/finance/rks-figures-db.sql', 'psql', ['-X', '-q', '-v', 'ON_ERROR_STOP=1', '-v', 'admin=594349ec-eea9-40e1-82c9-3cf75ec36ac2', '-v', 'staff=be7d3715-3883-4584-82d2-323e96d64cc8', '-d', db, '-f', 'tests/finance/rks-figures-db.sql'], 10)
