@@ -30,7 +30,7 @@ RKS and Kinetic
 RKS and Fedrex
 - Stay as they are, except the points above that name RKS and the security corrections of 3735. What those change at RKS:
   - staff no longer read the totals of old quotes and quotations, the full copy kept of a reused booking, or the quoted sell of a booking. The card "Sell price against the quote" is therefore for Admins only. No booking has a quoted sell today, so nobody loses a figure now.
-  - a portal login of a customer with the role Viewer or Operations gets no account statement; Admin and Accounts do.
+  - the account statement is hidden for every RKS customer login, of every role, also when it is called directly (3735). No portal page shows it today. The owner decides later whether customers see it. Our staff read it as before, and Kinetic is not part of this.
   - two functions can no longer be called directly (no screen calls them).
 - RKS: an Admin can delete a Tax Invoice only on the day it was made and only if it was never sent: by mail or WhatsApp, to the portal, to Zoho, or ticked as given to the customer (3667). After that it needs a Credit Note. Before, any Tax Invoice that was not in Zoho could be deleted.
 - 3752 closes a door at all three companies: a signed-in person could write a request into the approvals that was "Approved" already, with any name as the one who decided. A request now starts as waiting, nothing of a decided one changes any more, who asked stays, and the real name goes on the decision. The pages work as before.
@@ -135,7 +135,7 @@ Rows of Kinetic in `kl_settings`. Each can be turned off alone, by its undo file
 ### Tested, on local copies only
 
 - On the joined code with the security health check: all 134 files on a fresh copy of the live structure and data, once in number order and once in the order of the release: the same database. A second run is refused by each of the 133 files from 3500 on; 3450 does the same again. All undone in reverse, and also undone after step 3 alone: the 1,763 functions of `public` with their rights, the policies, triggers, views and timed jobs as before. Only the new tables, columns and indexes stay, with ten history triggers, two read rules, and the rule that keeps the store of signed BLs closed.
-- `node scripts/test-release.mjs --db <copy> --old <copy before round two>`: GREEN, all 122 passed (types, lint, build, offline suites, database suites, Fedrex the same).
+- `node scripts/test-release.mjs --db <copy> --old <copy before round two>`: GREEN, all 123 passed (types, lint, build, offline suites, database suites, Fedrex the same).
 - The two faults of the review, repeated first on a copy, then tested as put right: `tests/kinetic/boxes-follow-db.sql` (the merge, the pick-up, and the one-time step of the file on CROs left behind), `tests/kinetic/crodepot.run.mjs` (the depot the screens read) and `tests/kinetic/last-check-db.sql`. The undo, also of a release given up before the switch files: `tests/release/undo-safe-db.sh`.
 - The new headers in a full Chromium, with the site served by the rules of `vercel.json` itself: a PDF in a frame, a PDF made here and a stored file in a new tab, the print window, a download, the BL preview, the SI beside the BL and calls to another address. All work, the browser reported nothing blocked.
 - Kinetic Rates on screen: a line added, taken off with a reason, and a failed save and a failed removal said.

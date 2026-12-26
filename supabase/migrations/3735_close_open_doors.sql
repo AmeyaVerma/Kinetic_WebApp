@@ -6,7 +6,8 @@ set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; 
 --     "agent of the login = agent of the statement" is null for a login without an agent, and "not null" let everybody through.
 --  2. The full copy kept when a booking number is used again holds buy and sell: Admins only. Staff get the few facts the booking page shows from rks_previous_uses.
 --  3. The totals (buy, margin) of the old quotes and quotations: Admins only at RKS and Kinetic, like their lines (3634).
---  4. RKS customer portal: a Viewer or Operations login sees no amounts, also not by calling the statement directly.
+--  4. RKS customer portal: the account statement stays hidden for every customer login, of every role, also when it is called directly (owner, 26 Dec: hidden for now, to be decided later). Our own
+--     staff read it as before; Kinetic keeps its rule by role (3624).
 --  5. The quoted sell of a booking: not for portal logins; at RKS and Kinetic for Admins only. Asking for a discount works as before.
 --  6. Portal logins: no VGM list, no reasons why a booking cannot be used again, no rate context, no numbers of our series, and none of three internal BL tables.
 --  7. The path of an issued invoice copy only for the people who may issue; the box summary only from inside; the old salary tables at Kinetic only for Admins.
@@ -48,7 +49,7 @@ do $p$ declare t text; begin
 end $p$;
 
 -- 4
-select pg_temp.swaps(3735, 'public.account_statement(uuid)', $a$or not public._kl_portal_money() then return;$a$, $b$or not public._kl_portal_money() or (public.is_rks_tenant(public.auth_tenant_id()) and not public.portal_role_can('accounts')) then return;$b$);
+select pg_temp.swaps(3735, 'public.account_statement(uuid)', $a$or not public._kl_portal_money() then return;$a$, $b$or not public._kl_portal_money() or public.is_rks_tenant(public.auth_tenant_id()) then return;$b$);
 
 -- 5
 create function public._ff_discount_reference(p_ff uuid) returns numeric language sql stable security definer set search_path to 'public' as $f$

@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Trash2 } from 'lucide-react'
 import type { Booking } from '../../lib/types'
-import { askWhy, hideRecord, hidingOn, RemovedFold } from '../../lib/removed'
+import { askWhy, hidingOn, RemovedFold } from '../../lib/removed'
+import { takeOffCharge } from './klTakeOffCharge'
 import { useDataStore } from '../../store/useDataStore'
 import { supabase } from '../../lib/supabaseClient'
 import { toastError } from '../ui/Toast'
@@ -61,12 +62,7 @@ export function KlRatesTab({ booking, onPrefill }: { booking: Booking; onPrefill
     const why = hidingOn() ? await askWhy(l.name) : undefined
     if (why === null) return
     setBusy(true); setMsg('')
-    let bad: string | null
-    if (why !== undefined) bad = await hideRecord('charge', l.id, why)
-    else {
-      const { data: gone, error } = await supabase.from('booking_charges').delete().eq('id', l.id).select('id')
-      bad = error?.message ?? (gone?.length ? null : 'Reload and try again.')
-    }
+    const bad = await takeOffCharge(l.id, why)
     setBusy(false)
     if (bad) setMsg(`The charge was not removed. ${bad}`)
     else void fetchCharges()
