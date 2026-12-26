@@ -10,6 +10,8 @@ import { InvoiceEditor, lineFromItem, newKey, type DocType, type InvoiceRow } fr
 import { InvoicePdfButton } from './InvoicePdfButton'
 import { useIsAdminView } from '../ui/AdminOnlyTag'
 import { VendorBillsPanel } from '../ff/VendorBillsPanel'
+import { BookingBankLines } from './BookingBankLines'
+import { useFeature } from '../../lib/features'
 import { PurchaseInvoicesPanel } from './PurchaseInvoicesPanel'
 import { KIND_WORD, PurchaseDocs, PurchaseRow, usePurchaseDocs, usePurchaseRun, type PurchaseDoc } from './PurchaseDocs'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
@@ -136,6 +138,7 @@ export function InvoicingPanel({
   // 1750 (change 10): on a Kinetic NVOCC booking the proforma rows get the same Docs missing column. It shows only once the database
   // answers for them (SQL 1750), so before that the tab looks as it does today. Never on RKS or Fedrex.
   const klPanel = useCompanyKind() === 'kinetic' && !!booking
+  const nvBank = useFeature('bank_nvocc') && klPanel // D2: its matched bank lines
   const panelUser = useCurrentUser()
   const panelViewAs = useAuthStore((s) => s.viewAsRole)
   // Ameya (Dec 12): staff must not see sell rates, so only an Admin can start an invoice from the approved sell lines
@@ -437,6 +440,7 @@ export function InvoicingPanel({
           </tbody>
         </table>
       </div>
+      {nvBank && <BookingBankLines bookingId={booking!.id} again={buys} />}
     </Card>
   )
 }

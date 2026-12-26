@@ -8,7 +8,7 @@ import { Button } from '../../ui/Button'
 import { BankSeveral } from './BankSeveral'
 import { payRpc } from '../../../lib/payRpc'
 import { PayReason } from '../../invoicing/PayReason'
-import { linkLabel, matchChip, round2, type BankLink, type BankSuggestion, type LineMatch } from './bankMatchText'
+import { bookingPath, linkLabel, matchChip, round2, type BankLink, type BankSuggestion, type LineMatch } from './bankMatchText'
 
 /**
  * Bank matching (SQL 2010, 19 Dec, Ameya: "add option to match a money out transaction and money in transaction to bookings too, also invoices
@@ -53,7 +53,8 @@ export function BankMatchChip({ line, m, onOpen }: { line: MatchLine; m: LineMat
 }
 
 interface InvoiceHit { invoice_id: string; doc_no: string; doc_kind: string; party: string | null; date: string | null; booking_ref: string | null; balance: number; tds2: number }
-interface BillHit { bill_source: 'erp' | 'zoho'; bill_ref: string; doc_no: string; party: string | null; date: string | null; total: number }
+interface BillHit { /** doc: a vendor invoice uploaded on an NVOCC booking (SQL 3663) */ bill_source: 'erp' | 'zoho' | 'doc'; bill_ref: string; doc_no: string; party: string | null; date: string | null; total: number | null }
+const billWord = (b: BillHit) => (b.bill_source === 'zoho' ? 'Zoho bill' : b.bill_source === 'doc' ? 'Vendor invoice' : 'Bill')
 interface BookingHit { booking_id: string; booking_ref: string; hbl_no: string | null; mbl_no: string | null; bills: BillHit[] }
 
 /** The side panel for one bank line. `isAdmin`: may remove a match that recorded a payment (that voids the payment, as Void does). */
@@ -116,7 +117,7 @@ export function BankMatchPanel({ line, m, isAdmin, onClose, onChanged, several, 
   const linkBooking = async (bookingId: string | null, bill: { bill_source: string; bill_ref: string } | null, amount: number, what: string) => {
     setMsg(null)
     if (!(amount > 0)) { setMsg({ ok: false, text: 'Enter an amount above zero.' }); return }
-    const { error } = await supabase.rpc('bank_link_booking', {
+    const { error } = bill?.bill_source === 'doc' ? await supabase.rpc('purchase_doc_pay', { p_doc: bill.bill_ref, p_txn: line.txn_id, p_amount: amount }) : await supabase.rpc('bank_link_booking', {
       p_txn: line.txn_id, p_booking: bookingId, p_amount: amount, p_bill_source: bill?.bill_source ?? null, p_bill_ref: bill?.bill_ref ?? null, p_note: note.trim() || null,
     })
     if (error) { setMsg({ ok: false, text: error.message }); return }
@@ -168,7 +169,7 @@ export function BankMatchPanel({ line, m, isAdmin, onClose, onChanged, several, 
                       <div className="min-w-0">
                         <p className="font-semibold text-text">{linkLabel(l)}</p>
                         <p className="mt-0.5 text-[11.5px] text-text-muted">
-                          {l.party ? `${l.party} · ` : ''}{l.booking_ref ? <Link className="text-accent hover:underline" to={`/freight/${encodeURIComponent(l.booking_ref)}`}>{l.booking_ref}</Link> : null}
+                          {l.party ? `${l.party} · ` : ''}{l.booking_ref ? <Link className="text-accent hover:underline" to={bookingPath(l)}>{l.booking_ref}</Link> : null}
                           {l.booking_ref ? ' · ' : ''}Matched by {l.by ?? 'someone'} on {String(l.at).slice(0, 10)}{l.note ? ` · ${l.note}` : ''}
                         </p>
                       </div>
@@ -264,7 +265,7 @@ export function BankMatchPanel({ line, m, isAdmin, onClose, onChanged, several, 
                         {!isIn && b.bills.map((x) => (
                           <button key={`${x.bill_source}${x.bill_ref}`} type="button" onClick={() => setPick({ booking: b, bill: x })}
                             className="rounded-full border border-border px-2.5 py-0.5 text-[11.5px] hover:border-accent hover:text-accent">
-                            {x.bill_source === 'zoho' ? 'Zoho bill' : 'Bill'} {x.doc_no} · {x.party ?? ''} · {amountIn('INR', Number(x.total), 0)}
+                            {billWord(x)} {x.doc_no} · {x.party ?? ''}{x.total == null ? '' : ` · ${amountIn('INR', Number(x.total), 0)}`}
                           </button>
                         ))}
                         <button type="button" onClick={() => setPick({ booking: b, bill: null })} className="rounded-full border border-dashed border-border px-2.5 py-0.5 text-[11.5px] text-text-2 hover:border-accent hover:text-accent">
@@ -279,12 +280,12 @@ export function BankMatchPanel({ line, m, isAdmin, onClose, onChanged, several, 
 
               {pick && (
                 <div className="mt-3 rounded-btn border border-accent px-3 py-3">
-                  <p className="font-semibold text-text">{pick.bill ? `${pick.bill.bill_source === 'zoho' ? 'Zoho bill' : 'Bill'} ${pick.bill.doc_no} on ${pick.booking.booking_ref}` : `Booking ${pick.booking.booking_ref}`}</p>
+                  <p className="font-semibold text-text">{pick.bill ? `${billWord(pick.bill)} ${pick.bill.doc_no} on ${pick.booking.booking_ref}` : `Booking ${pick.booking.booking_ref}`}</p>
                   <div className="mt-2 flex flex-wrap items-center gap-2">
                     <input type="number" min="0" step="any" aria-label="Amount" className={`${input} w-32 text-right font-mono`}
-                      value={amounts.pick ?? String(round2(pick.bill ? Math.min(left, Number(pick.bill.total)) : left))} onChange={(e) => setAmounts({ ...amounts, pick: e.target.value })} />
+                      value={amounts.pick ?? String(round2(pick.bill?.total != null ? Math.min(left, Number(pick.bill.total)) : left))} onChange={(e) => setAmounts({ ...amounts, pick: e.target.value })} />
                     <input className={`${input} min-w-[12rem] flex-1`} value={note} onChange={(e) => setNote(e.target.value)} placeholder={isIn ? 'Note (e.g. advance)' : 'Note (optional)'} maxLength={200} />
-                    <Button size="sm" onClick={() => linkBooking(pick.booking.booking_id, pick.bill, amountOf('pick', pick.bill ? Math.min(left, Number(pick.bill.total)) : left),
+                    <Button size="sm" onClick={() => linkBooking(pick.booking.booking_id, pick.bill, amountOf('pick', pick.bill?.total != null ? Math.min(left, Number(pick.bill.total)) : left),
                       pick.bill ? `bill ${pick.bill.doc_no}` : `booking ${pick.booking.booking_ref}`)}>Match</Button>
                     <Button size="sm" variant="ghost" onClick={() => setPick(null)}>Back</Button>
                   </div>
