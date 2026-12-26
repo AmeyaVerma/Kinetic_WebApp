@@ -29,7 +29,7 @@ $b$],
     array['public.override_release(uuid,uuid,text)', $a$  if p_booking is not null and public._kl_is_nvocc(p_booking) then perform public.kl_release_pass(p_booking, p_reason); return; end if; -- 3521
   if (p_booking is null) = (p_ff is null) then$a$, $b$  if (p_booking is null) = (p_ff is null) then$b$],
     array['public.release_blocked_reason(uuid,uuid)', $a$  if p_booking is not null and p_ff is null and public._kl_is_nvocc(p_booking) then -- 3521: the unpaid tax invoices no Admin has passed
-    return (select 'Payment is pending on ' || string_agg(coalesce(u.erp_ref, u.zoho_invoice_number, 'an invoice'), ', ' order by u.erp_ref) || '. Only an Admin can pass this, with a reason.' from public.unpaid_release_invoices(p_booking, null) u
+    return (select 'Payment is pending on ' || string_agg(coalesce(u.erp_ref, u.zoho_invoice_number, 'an invoice'), ', ' order by u.erp_ref) || '. Ask Admin: only an Admin can pass this, with a reason.' from public.unpaid_release_invoices(p_booking, null) u
              where not exists (select 1 from public._kl_release_rows(p_booking) r where r.key = 'inv:' || u.id and (r.pass_bl or r.pass_do)));
   end if;
   if exists (select 1 from public.release_overrides o where o.tenant_id$a$, $b$  if exists (select 1 from public.release_overrides o where o.tenant_id$b$]

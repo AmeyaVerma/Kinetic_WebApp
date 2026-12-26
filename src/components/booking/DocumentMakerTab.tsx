@@ -1011,7 +1011,7 @@ export function DocumentMakerTab({ booking, onlyOwnDirection, croLine }: {
 
           {releaseHeld && (
             <p className="rounded border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950/30 dark:text-amber-200" data-testid="kl-bl-payment-hold">
-              <strong>Held for payment.</strong> {releaseHeld} The Release gate card above shows what is unpaid and lets you ask an Admin.
+              <strong>Held for payment.</strong> {releaseHeld} The release card above shows what is missing, with Ask Admin.
             </p>
           )}
 

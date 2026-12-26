@@ -130,7 +130,7 @@ export function KlReleaseGate({ bookingId, bookingRef, onChanged }: { bookingId:
     }
     return null
   }
-  const title = !ask ? '' : ask.kind === 'ask' ? `Ask an Admin to release ${bookingRef}` : ask.kind === 'decline' ? 'Decline the release' : ask.kind === 'no_line_do' ? `${bookingRef}: no DO from the line` : `Release ${bookingRef} before payment`
+  const title = !ask ? '' : ask.kind === 'ask' ? `Ask Admin to release ${bookingRef}` : ask.kind === 'decline' ? 'Decline the release' : ask.kind === 'no_line_do' ? `${bookingRef}: no DO from the line` : `Release ${bookingRef} before payment`
 
   return (
     <section ref={card} tabIndex={-1} aria-label="Release of the House BL and the DO" className="rounded-card border border-border bg-surface" data-testid="kl-release-gate">
@@ -182,9 +182,9 @@ export function KlReleaseGate({ bookingId, bookingRef, onChanged }: { bookingId:
       <footer className="flex flex-wrap items-center gap-2 border-t border-border px-4 py-3 md:px-5">
         {s.may_pass && pending && <><Button className={`min-h-10 ${DARK_INK}`} disabled={busy} data-testid="release-approve" onClick={() => void approve()}>Approve the request</Button><Button className="min-h-10" variant="secondary" onClick={() => start('decline')}>Decline</Button></>}
         {s.may_pass && !pending && moneyOpen.length > 0 && <Button variant="secondary" className="min-h-10" data-testid="release-pass" onClick={() => start('pass')}>Release before payment</Button>}
-        {!s.may_pass && s.may_ask && !pending && moneyOpen.length > 0 && <Button variant="secondary" className="min-h-10" data-testid="release-ask" onClick={() => start('ask')}>Ask an Admin to release</Button>}
+        {!s.may_pass && s.may_ask && !pending && moneyOpen.length > 0 && <Button variant="secondary" className="min-h-10" data-testid="release-ask" onClick={() => start('ask')}>Ask Admin</Button>}
         {!s.may_pass && pending && <Chip className={chip12} variant="customs">Waiting for an Admin</Chip>}
-        <p className="min-w-0 flex-1 basis-64 text-[12px] text-text-muted">{moneyOpen.length > 0 ? 'An Admin can pass unpaid or missing invoices and the agent’s confirmation, with a reason.' : 'Nothing here needs an Admin.'}{imp ? ' The House BL and the line’s DO are papers: nobody can pass them.' : ''}</p>
+        <p className="min-w-0 flex-1 basis-64 text-[12px] text-text-muted">{moneyOpen.length > 0 ? s.may_pass ? 'You can pass unpaid or missing invoices and the agent’s confirmation, with a reason.' : 'Ask Admin: an Admin can pass unpaid or missing invoices and the agent’s confirmation, with a reason.' : 'Nothing here needs an Admin.'}{imp ? ' The House BL and the line’s DO are papers: nobody can pass them.' : ''}</p>
         {said && <p role={said.ok ? 'status' : 'alert'} data-testid="release-said" className={`w-full text-[13px] font-medium ${said.ok ? 'text-ok' : 'text-danger'}`}>{said.text}</p>}
       </footer>
 

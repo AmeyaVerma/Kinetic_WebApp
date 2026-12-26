@@ -2,7 +2,8 @@
 -- steps, the DO desk, a DO made on the Documents tab, and the Lifecycle ticks "HBL released / issued / surrendered" and "DO released".
 --  Money, for the House BL and for the DO. An Admin can pass it with a reason:
 --   * who raises the ocean freight (D1): Export Prepaid and Import Collect here, Import Prepaid and Export Collect the agent;
---   * the freight invoice where it is raised here, and the local invoice, are made. For the House BL of an IMPORT the local invoice is not asked: it is raised later, for the DO;
+--   * the freight invoice where it is raised here, and OUR local invoice on every booking, import and export, also where the agent collects the freight. Owner, 26 Dec: the House BL of an
+--     import keeps waiting for the paid local invoice too, unless an Admin let it go earlier; on Export Collect a local invoice is always raised here, and one not made is shown as missing;
 --   * every proforma, tax invoice and debit note made in the ERP on the booking is paid. The old imported invoices count as paid (D3), deleted ones do not count at all;
 --   * a credit note that settles an invoice has an Admin's yes (F6);
 --   * where the agent collects, his confirmation is marked: who, which day, a note, a file if there is one (kl_agent_collections).
@@ -83,9 +84,9 @@ create or replace function public._kl_release_rows(p_booking uuid)
   r as (
     select 1 ord, 'terms' key, 'money' part, true for_bl, true for_do, false ok, 'Prepaid or Collect' label, 'The booking does not say Prepaid or Collect.' detail, null::text ref, '{}'::text[] kinds from b where b.terms is null
     union all
-    select 2, 'freight', 'money', true, true, exists (select 1 from k where kind = 'freight'), 'Freight invoice', case when exists (select 1 from k where kind = 'freight') then 'Made.' else 'The freight invoice is not made yet.' end, null, '{}' from b where b.terms is not null and not b.agent
+    select 2, 'freight', 'money', true, true, exists (select 1 from k where kind = 'freight'), 'Freight invoice', case when exists (select 1 from k where kind = 'freight') then 'Made.' else 'The freight invoice is not made yet. It has to be made and paid.' end, null, '{}' from b where b.terms is not null and not b.agent
     union all
-    select 3, 'local', 'money', not b.imp, true, exists (select 1 from k where kind = 'local'), 'Local invoice', case when exists (select 1 from k where kind = 'local') then 'Made.' else 'The local invoice is not made yet.' end, null, '{}' from b
+    select 3, 'local', 'money', true, true, exists (select 1 from k where kind = 'local'), 'Local invoice', case when exists (select 1 from k where kind = 'local') then 'Made.' else 'The local invoice is not made yet. It has to be made and paid.' end, null, '{}' from b
     union all
     select 4, 'inv:' || i.id, 'money', true, true, i.paid, i.doc_kind || ' ' || i.no, case when i.paid then 'Paid.' else 'Payment is pending on ' || i.no || '.' end, i.no,
            array(select z from unnest(i.kinds) z where not exists (select 1 from inv e where e.made_in_erp and e.worth and z = any (e.kinds) and (e.created_at, e.id) < (i.created_at, i.id))) from inv i where i.made_in_erp
@@ -118,7 +119,7 @@ create or replace function public._kl_release_text(p_booking uuid, p_door text) 
       || concat_ws(' ', string_agg(detail, ' ' order by ord, key) filter (where ref is null and part = 'money' and ord < 4),
            'Payment is pending on ' || string_agg(ref, ', ' order by ref) || '.',
            string_agg(detail, ' ' order by ord, key) filter (where ref is null and part = 'money' and ord > 4),
-           case when count(*) filter (where part = 'money') > 0 then 'Only an Admin can pass ' || case when count(*) filter (where part = 'money') = 1 then 'this' else 'these' end || ', with a reason.' end,
+           case when count(*) filter (where part = 'money') > 0 then 'Ask Admin: only an Admin can pass ' || case when count(*) filter (where part = 'money') = 1 then 'this' else 'these' end || ', with a reason.' end,
            string_agg(detail, ' ' order by ord, key) filter (where part = 'paper'),
            case when count(*) filter (where part = 'paper') > 0 then 'A missing paper cannot be passed: mark it on the DO desk when it is here.' end) end from m $$;
 revoke all on function public._kl_release_text(uuid, text) from public, anon, authenticated;
@@ -154,7 +155,7 @@ create or replace function public.kl_do_payment_problem(p_booking uuid) returns 
 declare b record;
 begin
   select x.tenant_id, x.module into b from public.bookings x where x.id = p_booking;
-  if not found or b.tenant_id is distinct from public.auth_tenant_id() then return 'Booking not found.'; end if;
+  if not found or b.tenant_id <> public.auth_tenant_id() then return 'Booking not found.'; end if; -- <> on purpose, as before: a server job without a company is not refused at RKS and Fedrex
   if not public.kl_tenant(b.tenant_id) or b.module is distinct from 'nvocc' then return null; end if;
   return public.kl_do_problem(p_booking);
 end $$;
@@ -416,7 +417,7 @@ declare e text[]; d text;
 begin
   foreach e slice 1 in array array[
     array['public.release_blocked_reason(uuid,uuid)', $a$  if exists (select 1 from public.release_overrides o where o.tenant_id$a$, $b$  if p_booking is not null and p_ff is null and public._kl_is_nvocc(p_booking) then -- 3521: the unpaid tax invoices no Admin has passed
-    return (select 'Payment is pending on ' || string_agg(coalesce(u.erp_ref, u.zoho_invoice_number, 'an invoice'), ', ' order by u.erp_ref) || '. Only an Admin can pass this, with a reason.' from public.unpaid_release_invoices(p_booking, null) u
+    return (select 'Payment is pending on ' || string_agg(coalesce(u.erp_ref, u.zoho_invoice_number, 'an invoice'), ', ' order by u.erp_ref) || '. Ask Admin: only an Admin can pass this, with a reason.' from public.unpaid_release_invoices(p_booking, null) u
              where not exists (select 1 from public._kl_release_rows(p_booking) r where r.key = 'inv:' || u.id and (r.pass_bl or r.pass_do)));
   end if;
   if exists (select 1 from public.release_overrides o where o.tenant_id$b$],
