@@ -33,6 +33,7 @@ import { loadHr, loadMnrJobs } from '../../store/persistedSlices'
 import { loadPackageTypes } from '../../lib/packageTypes'
 import { ErrorBoundary } from '../ui/ErrorBoundary'
 import { useCompanyKind, rksLook as rksLookOf } from '../../lib/company'
+import { useFeature } from '../../lib/features'
 import { OPEN_COMPANY_KEY } from '../../lib/loadingBrand'
 import { KycBanner } from './KycBanner'
 import { BlAutoSync } from './BlAutoSync'
@@ -158,6 +159,7 @@ export function Layout() {
   // simple view (22 Dec, lib/simplePages.ts): an old link to a staff page opens the nearest page the person keeps
   const simple = useSimpleView()
   const md = useMdView()
+  const scenesF = useFeature('booking_top'), scenesN = useFeature('nv_booking_top'), scenesOn = scenesF || scenesN // the short booking scenes: RKS, and Kinetic with its booking tops
   const elsewhere = simple ? simpleRedirect(pathname, simpleInvoicingPath(), md) : null
   const previewAs = useAuthStore((s) => s.previewAs)
   const setPreviewAs = useAuthStore((s) => s.setPreviewAs)
@@ -213,7 +215,7 @@ export function Layout() {
             </div>
             <UndoBar />
             <AskTextHost />
-            {kind === 'rks' && <SceneHost />}
+            {scenesOn && <SceneHost />}
             {/* sweep 38: room under the last row so the floating "Report a problem" button never covers it */}
             {/* RKS (Ameya, 21 Dec): the floating button covered cards; Report a problem stays in the profile menu */}
             {(rksLook || kind === 'fedrex') && <>{kind === 'fedrex' && <><div aria-hidden="true" className="h-14 print:hidden" /><ReportProblemButton /></>}</>}

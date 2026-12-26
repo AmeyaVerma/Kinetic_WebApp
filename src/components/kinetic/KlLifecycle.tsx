@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { create } from 'zustand'
+import { useLcVersion } from './klLcVersion'
 import { CalendarDays, Check } from 'lucide-react'
 import type { Booking } from '../../lib/types'
 import { useCurrentUser } from '../../store/useAuthStore'
@@ -12,21 +12,20 @@ import { supabase } from '../../lib/supabaseClient'
 import { DateInput } from '../ui/DateInput'
 import { BkCard, Bk, bkDate, todayIst, useIsAdmin } from '../rks-booking/ui'
 import {
-  KL_LC_GROUPS, boxDate, conflicts, klBoxNos, klProgress, klStepStates, saveBoxDates, savePlan, saveTick, useKlLifecycle, useStepsFor,
+  KL_LC_GROUPS, KL_STAGES, boxDate, conflicts, klBoxNos, klProgress, nextOpen, klStepStates, saveBoxDates, savePlan, saveTick, useKlLifecycle, useStepsFor,
   type KlLcStep, type KlLifecycleState,
 } from './klLifecycleSteps'
 import { bookingTypeLabel } from '../../lib/bookingType'
 import { KlRollOverButton, RollLine, useRollovers } from './KlRollover'
 import { useBoxesChanged } from './klBoxesChanged'
+import { useKlStages } from './KlStageLine'
+import { markClosedHere, playEmpties } from '../../lib/scenes'
+import { useFeature } from '../../lib/features'
 import { useContainerRights } from '../../lib/containerRights'
 
 const INV_KIND: Record<string, 'freight' | 'local' | undefined> = { lc_freight_invoice: 'freight', lc_local_invoice: 'local' }
 
-/** One counter per booking: a save on any tab (Lifecycle, Container info, header) reloads the others, so they always agree. */
-const useLcVersion = create<{ v: Record<string, number>; bump: (id: string) => void }>((set) => ({
-  v: {},
-  bump: (id) => set((s) => ({ v: { ...s.v, [id]: (s.v[id] ?? 0) + 1 } })),
-}))
+
 export function useKlLc(dbId: string | undefined): KlLifecycleState & { bump: () => void } {
   const version = useLcVersion((s) => (dbId ? s.v[dbId] ?? 0 : 0))
   const bumpFn = useLcVersion((s) => s.bump)
@@ -50,10 +49,11 @@ function useAfterSave(dbId: string | undefined) {
  */
 export function KlHeaderShip({ booking, allocated, onHold }: { booking: Booking; allocated: string[]; onHold: boolean }) {
   const lc = useKlLc(booking.dbId)
+  const stages = useKlStages(booking.dbId)
   const steps = useStepsFor(booking)
   const boxNos = useMemo(() => klBoxNos(booking, allocated), [booking, allocated])
   if (!lc.ready) return <div className="h-[84px]" aria-hidden="true" />
-  const p = klProgress(klStepStates(steps, lc.ticks, lc.marks, boxNos))
+  const p = klProgress(klStepStates(steps, lc.ticks, lc.marks, boxNos), stages?.stage_no)
   const { status, overdueDays } = deriveVesselStatus({
     workflowStatus: booking.cancelled ? 'Cancelled' : booking.workflowStatus, onHold,
     lcClosed: p.closed, lcLastDate: p.lastDate, createdAt: booking.createdAt,
@@ -103,6 +103,7 @@ export function KlBoxDatesGrid({ booking, allocated, onlyStep, canEdit: asked = 
     setBusy(false)
     if (err) { setMsg({ text: err, bad: true }); return }
     setMsg({ text: d ? `${stepName(key)}: ${bkDate(d)} saved on ${nos.length} box${nos.length === 1 ? '' : 'es'}.` : `${stepName(key)}: date removed.` })
+    if (key === 'empty_return') playEmpties(boxNos.map((n) => ({ id: n, back: boxDate(lc.marks, key, n) })), nos.map((n) => ({ id: n, d, old: boxDate(lc.marks, key, n) })), today)
     after()
   }
   const bulk = () => {
@@ -186,7 +187,11 @@ export function KlLifecycleView({ booking, allocated }: { booking: Booking; allo
   const steps = useStepsFor(booking)
   const boxNos = useMemo(() => klBoxNos(booking, allocated), [booking, allocated])
   const states = useMemo(() => klStepStates(steps, lc.ticks, lc.marks, boxNos), [steps, lc.ticks, lc.marks, boxNos])
-  const p = klProgress(states)
+  // S12: with the new top the steps stand under the eight stages, papers and money after them; without it in the three groups from before
+  const byStage = useFeature('nv_booking_top')
+  const where = useKlStages(booking.dbId, states.filter((s) => s.done).length)
+  const stageNo = where?.stage_no ?? 0
+  const p = klProgress(states, stageNo)
   const today = todayIst()
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<{ text: string; bad?: boolean } | null>(null)
@@ -231,7 +236,10 @@ export function KlLifecycleView({ booking, allocated }: { booking: Booking; allo
     if (dateFor?.key === s.key) setDateFor({ ...dateFor, plan: day ?? '' })
     after()
   }
-  const next = states.find((s) => !s.done && s.step.group !== 'Container') ?? null
+  const next = nextOpen(states.filter((s) => s.step.group !== 'Container'), stageNo)
+  const sections = byStage
+    ? [...KL_STAGES, 'Papers and money'].map((title, i) => ({ key: title, title, list: states.filter((s) => s.step.stage === i), stage: i }))
+    : KL_LC_GROUPS.map((g) => ({ key: g as string, title: g === 'Container' ? 'Container (per box)' : g as string, list: states.filter((s) => s.step.group === g), stage: -1 }))
   const mayTick = (s: KlLcStep) => !s.admin || admin
   const nextDay = next ? doneDay(next.step) : today
 
@@ -260,23 +268,24 @@ export function KlLifecycleView({ booking, allocated }: { booking: Booking; allo
           {msg && <p className={`bk-note mt-3 ${msg.bad ? 'bk-note-danger' : 'bk-note-ok'}`} role="status">{msg.text}</p>}
         </BkCard>
 
-        {KL_LC_GROUPS.map((g) => {
-          const list = states.filter((s) => s.step.group === g)
+        {sections.map(({ key: g, title, list, stage }) => {
           if (!list.length) return null
-          const gDone = list.filter((s) => s.done).length
-          const title = g === 'Container' ? 'Container (per box)' : g
-          if (gDone === list.length && !openGroups.has(g)) {
+          const gDone = list.filter((s) => s.done).length, whole = gDone === list.length
+          // a stage further on folds too: open are the stage the booking is in, the next one, and one with the next step
+          const later = stage >= 0 && stage <= 7 && (stage > stageNo + 1 || stage < stageNo) && !list.some((s) => s.step.key === next?.step.key)
+          if ((whole || later) && !openGroups.has(g)) {
             return (
-              <button key={g} type="button" className="bk-card flex w-full items-center gap-3 rounded-card border border-line bg-surface px-4 py-3 text-left"
+              <button key={g} type="button" aria-expanded={false} className="bk-card flex w-full items-center gap-3 rounded-card border border-line bg-surface px-4 py-3 text-left"
                 onClick={() => setOpenGroups((o) => new Set(o).add(g))}>
-                <span className="bk-step-done"><Check size={12} aria-hidden="true" /></span>
+                <span className={whole ? 'bk-step-done' : 'bk-step-open'}>{whole && <Check size={12} aria-hidden="true" />}</span>
                 <span className="bk-section flex-1 text-[13px]">{title}</span>
                 <span className="bk-caption">{gDone} of {list.length}</span>
               </button>
             )
           }
           return (
-            <BkCard key={g} title={title} tag={<span className="bk-caption">{gDone} of {list.length}</span>} bodyClass="p-0">
+            <BkCard key={g} title={title} tag={<span className="bk-caption">{gDone} of {list.length}</span>} bodyClass="p-0"
+              action={byStage && (whole || later) ? <button type="button" className="bk-link text-[13px] font-semibold" onClick={() => setOpenGroups((o) => { const n = new Set(o); n.delete(g); return n })}>Fold</button> : undefined}>
               <ol className="bk-divide">
                 {list.flatMap(({ step: s, done, date, boxesDone }) => {
                   const bill = INV_KIND[s.key]
@@ -336,7 +345,7 @@ export function KlLifecycleView({ booking, allocated }: { booking: Booking; allo
                           )}
                         </div>
                       </div>
-                      {s.closing && closing && !done && <CloseBooking bookingId={booking.dbId!} by={me?.name ?? null} onDone={(t) => { setClosing(false); setMsg({ text: t }); after() }} onCancel={() => setClosing(false)} />}
+                      {s.closing && closing && !done && <CloseBooking bookingId={booking.dbId!} by={me?.name ?? null} onDone={(t) => { setClosing(false); setMsg({ text: t }); markClosedHere(booking.dbId); after() }} onCancel={() => setClosing(false)} />}
                       {(s.key === 'vessel_load' || s.key === 'tranship') && rolls && !rolls.missing && (() => {
                         const at: 'POL' | 'Transhipment' = s.key === 'vessel_load' ? 'POL' : 'Transhipment'
                         const mine = rolls.rows.filter((r) => r.atKind === at)

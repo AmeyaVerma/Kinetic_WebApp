@@ -7,16 +7,11 @@ import { useBookingEdit } from '../booking/BookingEditContext'
 import { useNvoccHold } from '../booking/HoldControl'
 import { useCloneBooking } from '../booking/CloneBookingButton'
 import { MoreMenu } from '../rks-booking/BookingHeader'
-import { Chip, Skel, type ChipKind } from '../rks-booking/ui'
+import { Chip, Skel } from '../rks-booking/ui'
+import { KL_STATUS_CHIP } from './klStatusChip'
 import { KycBadge } from '../kyc/KycBadge'
 import { KlKycBanner } from '../kyc/KycBlock'
 import { BackLink } from '../../components/ui/BackLink'
-
-const STATUS_CHIP: Record<string, ChipKind> = {
-  Booked: 'booked', 'CRO issued': 'booked', Allocated: 'booked', 'Empty out': 'transit', 'Gated in': 'arrived', 'Gated in full': 'arrived',
-  'BL approved': 'arrived', 'BL released': 'transit', Sailed: 'transit', Arrived: 'arrived', Delivered: 'delivered', 'Empty returned': 'delivered',
-  Closed: 'delivered', Hold: 'hold', Cancelled: 'booked',
-}
 
 /**
  * Part 3 (18 Dec): the Kinetic NVOCC booking header in the RKS pattern (BookingHeader): breadcrumb, booking number, type and status
@@ -68,7 +63,7 @@ export function KlBookingHeader({ booking, status, statusWaiting, onHold, isAdmi
               <h1 className="bk-title bk-mono">{booking.bookingRef}</h1>
               {type && <Chip kind={booking.direction === 'Import' ? 'transit' : 'arrived'}>{type}</Chip>}
               <Chip kind="outline">NVOCC</Chip>
-              {statusWaiting ? <span className="inline-block w-20"><Skel h={22} /></span> : shown ? <Chip kind={STATUS_CHIP[shown] ?? 'booked'}>{shown === 'Hold' ? 'On hold' : shown}</Chip> : null}
+              {statusWaiting ? <span className="inline-block w-20"><Skel h={22} /></span> : shown ? <Chip kind={KL_STATUS_CHIP[shown] ?? 'booked'}>{shown === 'Hold' ? 'On hold' : shown}</Chip> : null}
               {booking.hazmatStatus === 'Haz' && <Chip kind="hold">Haz</Chip>}
               {/* 1500 (change 1): the booking party's KYC status, with what is missing (same badge as the RKS header) */}
               <KycBadge partyId={booking.bookingPartyId && /^[0-9a-f-]{36}$/i.test(booking.bookingPartyId) ? booking.bookingPartyId : null} name={booking.bookingPartyName} />

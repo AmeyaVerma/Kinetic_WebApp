@@ -16,6 +16,7 @@ import { bkDate, todayIst } from '../rks-booking/ui'
 import { KlFreeDaysPanel } from './KlFreeDaysPanel'
 import { KlPill } from './KlPill'
 import { useBoxesChanged } from './klBoxesChanged'
+import { playEmpties } from '../../lib/scenes'
 
 /**
  * Kinetic NVOCC containers of one booking, worked like the RKS MNR page (Siddharth, 26 Dec): tick containers and set one date on all of them, or paste the
@@ -93,6 +94,7 @@ export function KlBoxWork({ b, extra = [], locked = false, headed = true }: { b:
     if (error) { setMsg({ t: `Not saved. ${error.message}`, bad: true }); return false }
     setMsg({ t: undoing ? `${s.label} put back on ${plural(rows.length, 'container')}.` : `${s.label} saved on ${plural(rows.length, 'container')}.` })
     if (!undoing) setLast({ step: s, rows: rows.map((r) => ({ no: r.no, d: r.old, old: r.d })) })
+    if (!undoing && s.key === 'empty_return') playEmpties(boxes.map((x) => ({ id: x.no, back: x.d.empty_return ?? null })), rows.map((r) => ({ id: r.no, d: r.d, old: r.old })), today)
     changed(b.id)
     return true
   }

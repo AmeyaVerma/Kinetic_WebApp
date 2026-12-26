@@ -1,3 +1,4 @@
+import { playDoReleased } from '../../lib/scenes'
 import { supabase } from '../../lib/supabaseClient'
 import { isMissing } from './KlState'
 import { sortSurrenders, type SurrenderState } from './klSurrenderRules'
@@ -12,6 +13,7 @@ export { sortSurrenders, surrenderView, type SurrenderState, type SurrenderView 
 export async function klRpc(fn: string, args: Record<string, unknown>): Promise<{ data: unknown; error: string | null; missing: boolean }> {
   const { data, error } = await supabase.rpc(fn, args)
   if (isMissing(error)) return { data: null, error: null, missing: true }
+  if (!error && fn === 'kl_issue_do') playDoReleased() // our own DO has just gone out: the truck leaves, as at RKS
   return { data, error: error ? error.message : null, missing: false }
 }
 
