@@ -63,4 +63,16 @@ select pg_temp.t('sid', 'typed on another booking, an Admin too', format($q$upda
 select pg_temp.t('chi', 'its own number', format($q$update bookings set hbl_no = 'KLTJTJ990002' where id = %L returning 'ok'$q$, pg_temp.g('exp')), '');
 select pg_temp.t('chi', 'a Master BL may carry it', format($q$insert into bls (tenant_id, booking_id, role, bl_type, status, bl_number) values (auth_tenant_id(), %L, 'Master', 'Draft', 'Draft', 'KLTJTJ990002') returning 'ok'$q$, pg_temp.g('coast')), '');
 select pg_temp.t('pg', 'but not become a House BL with it', format($q$update bls set role = 'House' where booking_id = %L and role = 'Master' returning 'ok'$q$, pg_temp.g('coast')), 'never used twice');
+\echo == terminal handling: one line per container type, added up (3605)
+select pg_temp.pg();
+set local session_replication_role = replica;
+update bookings set container_qty = 3 where id = pg_temp.g('exp');
+insert into invoices (id, tenant_id, booking_id, series, fy_code, type, status, party_name, currency, invoice_date) values ('00000000-0000-4000-8000-0000000000f1', :K, pg_temp.g('exp'), 'KLPF', '2627', 'AR', 'Draft', 'TEST', 'INR', '2026-12-05');
+insert into invoice_lines (tenant_id, invoice_id, line_no, particulars, qty, uom, rate, gst_rate) values (:K, '00000000-0000-4000-8000-0000000000f1', 1, 'Terminal handling (THC)', 2, '20GP', 1, 18), (:K, '00000000-0000-4000-8000-0000000000f1', 2, 'Terminal handling (THC)', 1, '40RF', 1, 18);
+set local session_replication_role = origin;
+create or replace function pg_temp.boxsay() returns text language sql as $$ select string_agg(distinct x ->> 'text', ' / ') from jsonb_path_query(invoice_check('00000000-0000-4000-8000-0000000000f1'), 'strict $.**?(@.topic == "Containers")') x $$;
+select pg_temp.me('sud'); select pg_temp.is('2 and 1 on a booking of 3', pg_temp.boxsay(), null);
+select pg_temp.pg(); update invoice_lines set qty = 3 where invoice_id = '00000000-0000-4000-8000-0000000000f1' and line_no = 1;
+select pg_temp.me('sud'); select pg_temp.is('3 and 1 on a booking of 3', pg_temp.boxsay(), 'Terminal handling (THC) is for 4; the booking has 3 containers.');
+
 rollback;
