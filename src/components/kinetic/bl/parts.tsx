@@ -120,7 +120,7 @@ export function BlField({ d, k, label, from, locked, rows, date, warn, use, tidy
           : <input {...common} type="text" autoComplete="off" onChange={(e) => put(e.target.value)} onBlur={() => { if (tidy && !locked && typed) { const t = tidy(value); if (t !== value) put(t) } }} />}
       <div id={`${id}-src`} className="blm-src">
         <span>{said ? <span className="blm-warn">{said}</span> : typed !== undefined ? <span className="blm-typed">Typed on this BL</span> : from ? 'From the booking' : 'Not on the booking'}</span>
-        {typed !== undefined && !locked && <button type="button" className="blm-link" onClick={back} aria-label={`${label}: use the booking's`}>Use booking</button>}
+        {typed !== undefined && !locked && <button type="button" className="blm-link" onClick={back} aria-label={`Use booking for ${label}`}>Use booking</button>}
       </div>
       {use && !locked && <button type="button" className="blm-link text-[13px]" onClick={() => { use.run(); box.current?.querySelector<HTMLElement>('input, textarea')?.focus() }}>{use.label}</button>}
       <ConflictNote d={d} k={k} />

@@ -56,7 +56,7 @@ export function SiView({ file, lead, className = 'flex-1' }: { file: Pick<SiFile
 /** White as the paper it stands for, in light and in dark. */
 function Blocks({ blocks, zoom }: { blocks: SiBlock[]; zoom: number }) {
   return (
-    <div className="mx-auto w-max min-w-full max-w-none bg-white p-5 text-[#111827] shadow-card" style={{ fontSize: 13 * zoom, lineHeight: 1.45 }}>
+    <div className="blm-paper mx-auto w-max min-w-full max-w-none bg-white p-5 text-[#111827] shadow-card" style={{ fontSize: 13 * zoom, lineHeight: 1.45 }}>
       {blocks.map((b, i) => b.t === 'p' ? (b.text.trim() ? <p key={i} className="max-w-[80ch] whitespace-pre-wrap py-0.5">{b.text}</p> : <div key={i} className="h-3" />)
         : <div key={i} className="py-1.5">{b.name && blocks.length > 1 && <p className="pb-1 font-semibold">{b.name}</p>}
           <table className="border-collapse"><tbody>{b.rows.map((r, j) => <tr key={j}>{r.map((c, k) => <td key={k} className={`max-w-[46ch] whitespace-pre-wrap px-2 py-1 align-top ${b.rows.length > 1 ? 'border border-[#D1D5DB]' : ''}`}>{c}</td>)}</tr>)}</tbody></table></div>)}

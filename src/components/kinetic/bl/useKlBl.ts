@@ -112,7 +112,7 @@ export function useKlBl(booking: Booking) {
   const reload = useCallback(async () => {
     if (!dbId) return
     const [l, v, c] = await Promise.all([
-      supabase.from('bls').select('*').eq('booking_id', dbId).order('role').order('created_at'),
+      supabase.from('bls').select('*').eq('booking_id', dbId).order('role').order('created_at').order('bl_number'),
       supabase.from('document_versions').select('id, equipment_group, version, file_name, storage_path, generated_at').eq('booking_id', dbId).eq('doc_type', 'bl').order('version', { ascending: false }),
       supabase.rpc('kl_bl_checks', { p_booking: dbId }),
     ])

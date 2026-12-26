@@ -79,7 +79,8 @@ export async function readWord(blob: Blob): Promise<SiBlock[]> {
 export async function readExcel(blob: Blob): Promise<SiBlock[]> {
   await openZip(blob)
   const { readWorkbook } = await import('./xlsxBook')
-  return (await readWorkbook(blob)).map((s): SiBlock => ({ t: 'table', name: s.name, rows: [s.columns, ...s.rows.map((r) => r.cells)].slice(0, 2000).map((r) => r.slice(0, 60)) })).filter((b) => b.t === 'table' && b.rows.some((r) => r.some((c) => c.trim())))
+  // the workbook reader names an empty heading "Column 2"; the customer wrote no such thing
+  return (await readWorkbook(blob)).map((s): SiBlock => ({ t: 'table', name: s.name, rows: [s.columns.map((c, i) => c === `Column ${i + 1}` ? '' : c), ...s.rows.map((r) => r.cells)].slice(0, 2000).map((r) => r.slice(0, 60)) })).filter((b) => b.t === 'table' && b.rows.some((r) => r.some((c) => c.trim())))
 }
 
 const HEAD = /^\W*(\d{1,2}[.)]\s*)?(SHIPPER|EXPORTER|CONSIGNOR|CONSIGNEE|(1ST |FIRST |ALSO |2ND )?NOTIFY|PORT|PLACE|FINAL|LOAD PORT|VESSEL|VSL|VOY|CONTAINER|CONT\b|CNTR|SEAL|TYPE|SIZE|(TOTAL )?(GROSS|NET|NETT|TARE|MEASUREMENT|VOLUME|PACKAGES|PKGS|NO\b|NUMBER)|CBM|MARKS|DESCRIPTION|GOODS|CARGO|COMMODITY|H\.?S\.?N?\b|PACKAGES?|PKGS?|KIND|FREIGHT|B\/?L\b|BILL|DELIVERY|TERMS|BOOKING|WEIGHT|INVOICE|QTY|QUANTITY|REMARKS?|MODE OF|RELEASE|PRE.?CARRIAGE|DATE)/i
