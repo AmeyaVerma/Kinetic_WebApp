@@ -9,6 +9,7 @@ import { FeedNote, FinTable, RuleNote, type FinCol } from './ui'
 import { inr } from './staffFinanceCalc'
 import type { Feed } from './financeApi'
 import type { ZohoLate } from './staffFinanceApi'
+import { ZOHO_OFF, useNoZoho } from '../../../lib/zohoState'
 
 /**
  * RKS Finance Overview (Ameya, 19 Dec): "add a warning card showing no. invoices and purchases not booked in zoho within 15 days or in
@@ -25,7 +26,7 @@ type Show = 'late' | 'all'
 export function ZohoLateCard({ feed, seeInvoices, seeBuys }: { feed: Feed<ZohoLate[]> | undefined; seeInvoices: boolean; seeBuys: boolean }) {
   const [open, setOpen] = useUrlParam<'' | Side>('zlate', '', (v) => v === 'invoices' || v === 'purchases')
   const [show, setShow] = useUrlParam<Show>('zshow', 'late', (v) => v === 'all')
-  const rows = feed?.state === 'ready' ? feed.data : null
+  const rows = feed?.state === 'ready' ? feed.data : null, off = useNoZoho()
   const part = (side: 'invoice' | 'purchase') => {
     const xs = rows?.filter((r) => r.side === side) ?? []
     const late = xs.filter((r) => r.state === 'late')
@@ -35,7 +36,7 @@ export function ZohoLateCard({ feed, seeInvoices, seeBuys }: { feed: Feed<ZohoLa
   const inv = part('invoice'), buy = part('purchase')
   const lateCount = (seeInvoices ? inv.late.length : 0) + (seeBuys ? buy.late.length : 0)
   const dueCount = (seeInvoices ? inv.due.length : 0) + (seeBuys ? buy.due.length : 0)
-  const tone = !rows ? 'muted' : lateCount > 0 ? 'bad' : dueCount > 0 ? 'warn' : 'ok'
+  const tone = !rows || off && !lateCount && !dueCount ? 'muted' : lateCount > 0 ? 'bad' : dueCount > 0 ? 'warn' : 'ok'
   const color = tone === 'bad' ? 'var(--danger)' : tone === 'warn' ? 'var(--warning)' : tone === 'ok' ? 'var(--success)' : 'var(--border)'
 
   if (feed && feed.state !== 'ready') return <section className="rounded-[14px] border border-border bg-surface px-5 py-4"><FeedNote feed={feed} compact /></section>
@@ -48,7 +49,7 @@ export function ZohoLateCard({ feed, seeInvoices, seeBuys }: { feed: Feed<ZohoLa
         <span className={`mt-1 block text-[28px] font-bold leading-8 tabular-nums ${p.late.length ? 'text-danger' : 'text-text'}`}>{rows ? p.late.length : '…'}</span>
         <span className="mt-1 block text-[12px] text-text-muted">
           {!rows ? 'Reading…' : p.late.length ? `late for Zoho${p.due.length ? `, and ${p.due.length} more due by ${fmtDay(p.next)}` : ''}`
-            : p.due.length ? `none late; ${p.due.length} due by ${fmtDay(p.next)}` : 'all booked in Zoho on time'}
+            : p.due.length ? `none late; ${p.due.length} due by ${fmtDay(p.next)}` : off ? `none to book yet; ${ZOHO_OFF}` : 'all booked in Zoho on time'}
         </span>
       </span>
       <ArrowUpRight size={15} className="mt-1 shrink-0 text-text-muted transition group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-accent" />
