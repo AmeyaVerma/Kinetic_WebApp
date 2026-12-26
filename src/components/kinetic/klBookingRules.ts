@@ -45,6 +45,10 @@ export function croState(c: CroLike, boxes: BoxLike[], today: string): CroState 
   return 'Live'
 }
 
+/** The version the next CRO of this container type gets: it counts every CRO of the type on the booking, voided ones too, as kl_issue_cro does (3737). */
+export const nextCroVersion = (cros: Pick<CroLike, 'sizeGroup' | 'version'>[], size: string): number =>
+  Math.max(0, ...cros.filter((c) => (c.sizeGroup ?? '').toUpperCase() === size.toUpperCase()).map((c) => c.version)) + 1
+
 /** The one CRO the booking shows: the newest version that is not void (Live, Used or Expired). */
 export function currentCro<T extends CroLike>(cros: T[]): T | null {
   const open = cros.filter((c) => !c.voidedAt && c.status !== 'Void' && c.status !== 'Cancelled')
@@ -237,7 +241,7 @@ export function klNextStep(i: NextStepInput): NextStep {
       if (i.releaseOpen === false) return { label: 'Raise the tax invoice and collect payment, then issue the DO', tab: 'invoicing', tone: 'normal' }
       return { label: 'Issue the DO', tab: 'documents', tone: 'normal' }
     case 'Delivered': return { label: 'Chase empty return', tab: 'container', tone: 'normal' }
-    case 'Empty returned': return { label: 'Invoice and close', tab: 'invoicing', tone: 'normal' }
+    case 'Empty returned': return { label: 'Finish what is left and close', tab: null, tone: 'normal' }
     case 'Closed': return { label: 'Nothing left', tab: null, tone: 'normal' }
     default: return { label: 'Check the booking', tab: null, tone: 'normal' }
   }

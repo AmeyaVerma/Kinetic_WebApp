@@ -1,6 +1,6 @@
 // NVOCC booking page rules (17 Dec build, audit rows 010-013). Plain assertions; bundled by nvdetail.run.mjs.
 import {
-  klNextStep, croState, currentCro, croIssueProblem, boxPickerFilter, isoContainerProblem, sizeGroupOf,
+  klNextStep, croState, currentCro, nextCroVersion, croIssueProblem, boxPickerFilter, isoContainerProblem, sizeGroupOf,
   containerRowsProblem, datesOrderProblem, legsProblem, hblNumber, msdsMissing, historyLabel, boxCountOf, boxLine, ddmmyyyy,
 } from '../../src/components/kinetic/klBookingRules.ts';
 
@@ -39,6 +39,7 @@ t('cro used once a box left', () => eq(croState(cro({ validUntil: '2026-08-01' }
 t('swapped box does not count as used', () => eq(croState(cro({ validUntil: '2026-08-01' }), [{ croId: 'c1', pickedAt: '2026-07-30', releasedAt: '2026-07-31', releaseReason: 'swapped' }], today), 'Expired'));
 t('cro void', () => eq(croState(cro({ voidedAt: '2026-12-01' }), [], today), 'Void'));
 t('current cro = newest open version', () => eq(currentCro([cro({ id: 'a', version: 1, voidedAt: 'x' }), cro({ id: 'b', version: 2 }), cro({ id: 'c', version: 3, voidedAt: 'y' })]).id, 'b'));
+t('next CRO version counts the voided ones of the type', () => { const l = [cro({ id: 'a', sizeGroup: '20GP', version: 1, voidedAt: 'x' }), cro({ id: 'b', sizeGroup: '20GP', version: 2, voidedAt: 'x' }), cro({ id: 'c', sizeGroup: '40HC', version: 5 })]; eq(nextCroVersion(l, '20gp'), 3); eq(nextCroVersion([], '20GP'), 1) });
 t('cro needs depot, date, qty, surveyor, yard', () => eq(croIssueProblem({ depotId: null, validUntil: null, qty: 0, surveyorId: null, emptyYardId: null, today }), 'Add the depot, the valid-till date, how many boxes, the surveyor and the empty yard before the CRO goes out.'));
 t('cro past date refused', () => ok(/passed/.test(croIssueProblem({ depotId: 'd', validUntil: '2026-12-01', qty: 1, surveyorId: 's', emptyYardId: 'y', today }))));
 t('cro ok', () => eq(croIssueProblem({ depotId: 'd', validUntil: '2026-12-20', qty: 1, surveyorId: 's', emptyYardId: 'y', today }), null));
