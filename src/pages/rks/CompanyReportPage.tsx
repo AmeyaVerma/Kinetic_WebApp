@@ -20,6 +20,7 @@ import { useAuthStore } from '../../store/useAuthStore'
 import { useCompanyBrand } from '../../lib/useCompanyBrand'
 import { noBill } from '../../lib/misReport'
 import { downloadXlsx, sheetBrand } from '../../lib/dsrDownload'
+import { NV_PROFIT_RULE } from '../../lib/profitWords'
 import { fundsOf, localPlace, type FundRow, type ProfitRow } from '../../lib/companyFunds'
 import { boxesOf, inrShort, monthOf, routesOf, OWED_WORD, STAGE_WORD, sumInr, type BoxState, type OwedPart, type Report, type Ship, type Stage } from '../../lib/companyReport'
 
@@ -138,8 +139,8 @@ function Overview({ r, ym, urgent }: { r: Report; ym: string; /** the kind of ur
           { k: 'in', label: 'To receive from customers', sub: `${plural(r.receivable.length, 'invoice')}, unpaid proformas included`, v: inrShort(inAll), to: '/company?tab=money' },
           { k: 'out', label: 'To pay lines and vendors', sub: r.noBills ? 'No bill is in the ERP' : `${plural(r.payable.length, 'open bill')}`, v: r.noBills ? 'Not entered' : inrShort(out), tone: r.noBills ? undefined : 'danger' },
           { k: 'n', label: 'Money needed, next 30 days', sub: `${inrShort(f.next30.come)} expected in`, v: r.noBills ? 'Not known' : inrShort(f.next30.need), tone: !r.noBills && f.next30.need > f.next30.come ? 'danger' : undefined, to: go('funds') },
-          { k: 'g', label: 'Billed, no line invoice uploaded', sub: plural(r.gaps.saleNoBuy.length, 'booking'), v: r.gaps.saleNoBuy.length, to: '/company?tab=money&show=saleNoBuy' },
-          { k: 'h', label: 'Line invoices in, nothing billed', v: r.gaps.buyNoSale.length, tone: r.gaps.buyNoSale.length ? 'danger' : 'ok', to: '/company?tab=money&show=buyNoSale' },
+          { k: 'g', label: r.kl ? 'Billed, no line or vendor invoice uploaded' : 'Billed, no line invoice uploaded', sub: plural(r.gaps.saleNoBuy.length, 'booking'), v: r.gaps.saleNoBuy.length, to: '/company?tab=money&show=saleNoBuy' },
+          { k: 'h', label: r.kl ? 'Line or vendor invoices in, nothing billed' : 'Line invoices in, nothing billed', v: r.gaps.buyNoSale.length, tone: r.gaps.buyNoSale.length ? 'danger' : 'ok', to: '/company?tab=money&show=buyNoSale' },
           { k: 'z', label: 'Not linked to Zoho', v: r.gaps.noZoho.length, to: '/company?tab=money&show=noZoho' },
         ]} />
       </Card>
@@ -220,7 +221,7 @@ function Money({ r, sp, set, save }: { r: Report; sp: URLSearchParams; set: (k: 
       return l.length ? [{ k, label: k === 'group' && r.kl ? 'RKS and Fedrex, not counted' : OWED_WORD[k], sub: k === 'proforma' ? `${plural(l.length, 'invoice')}. The tax invoice is made once it is paid` : plural(l.length, 'invoice'), v: k === 'group' ? <span className="font-semibold text-text-muted">{inrShort(sumInr(l))}</span> : inrShort(sumInr(l)) }] : []
     })} /></Card>
     <Card title="Details" right={<Button size="sm" variant="secondary" onClick={excel}><Download size={14} /> Excel</Button>}>
-      <div className="px-5 pb-2 pt-3"><Chips label="Show" value={show} onPick={(v) => set({ show: v === 'in' ? null : v })} items={[{ v: 'in', label: 'To receive', n: r.receivable.length }, { v: 'out', label: 'To pay', n: outs.length }, { v: 'buyNoSale', label: 'Line invoices, nothing billed', n: r.gaps.buyNoSale.length }, { v: 'saleNoBuy', label: 'Billed, no line invoice', n: r.gaps.saleNoBuy.length }, { v: 'noZoho', label: 'Not linked to Zoho', n: r.gaps.noZoho.length }]} /></div>
+      <div className="px-5 pb-2 pt-3"><Chips label="Show" value={show} onPick={(v) => set({ show: v === 'in' ? null : v })} items={[{ v: 'in', label: 'To receive', n: r.receivable.length }, { v: 'out', label: 'To pay', n: outs.length }, { v: 'buyNoSale', label: r.kl ? 'Line or vendor invoices, nothing billed' : 'Line invoices, nothing billed', n: r.gaps.buyNoSale.length }, { v: 'saleNoBuy', label: r.kl ? 'Billed, no line or vendor invoice' : 'Billed, no line invoice', n: r.gaps.saleNoBuy.length }, { v: 'noZoho', label: 'Not linked to Zoho', n: r.gaps.noZoho.length }]} /></div>
       {old && <p className={`px-5 pb-2 ${muted}`}>More than 60 days late, {inrShort(sumInr(ins))} <button type="button" className={link} onClick={() => set({ late: null })}>Show all</button></p>}
       {show === 'in' ? <List key="in" rows={ins} empty="Nothing to receive." cols={[
         { h: 'Invoice', cell: (x) => <>{No({ id: x.id, no: x.no, party: x.party })}<span className={`block ${muted}`}>{x.kind}</span></> },
@@ -234,7 +235,7 @@ function Money({ r, sp, set, save }: { r: Report; sp: URLSearchParams; set: (k: 
           { h: 'Bill', cell: (x) => No({ id: x.id, no: x.no, party: x.party, wrap: true }) }, { h: 'Line or vendor', cell: (x) => x.party || '—' }, { h: 'For booking', cell: (x) => <Ref id={x.ff} r={x.ref} /> },
           { h: 'Date', wide: true, cell: (x) => day(x.date) }, { h: 'Due', cell: (x) => (x.inr === null ? <span className="text-text-muted">No bill in Zoho</span> : late(x.days, x.due)) },
           { h: 'Pending', right: true, side: true, cell: (x) => (x.inr === null ? <span className="text-text-muted">Not known</span> : <b className="font-semibold">{inrShort(x.inr)}</b>) },
-        ]} /></> : <List key={show} rows={g} empty={show === 'buyNoSale' ? 'Every booking with a line invoice has been billed.' : show === 'saleNoBuy' ? 'Every billed booking has a line invoice.' : 'Nothing is missing.'} cols={[
+        ]} /></> : <List key={show} rows={g} empty={show === 'buyNoSale' ? r.kl ? 'Every booking with a line or vendor invoice has been billed.' : 'Every booking with a line invoice has been billed.' : show === 'saleNoBuy' ? r.kl ? 'Every billed booking has a line or vendor invoice.' : 'Every billed booking has a line invoice.' : 'Nothing is missing.'} cols={[
         { h: show === 'noZoho' ? 'Invoice' : 'What is there', cell: (x) => No({ id: x.id, no: x.no, party: x.party, wrap: true }) }, { h: show === 'noZoho' ? 'Party' : 'Customer', cell: (x) => x.party || '—' }, { h: 'Booking', cell: (x) => <Ref id={x.ff} r={x.ref} /> }, { h: 'What is missing', cell: (x) => x.note },
         { h: 'Amount', right: true, side: true, cell: (x) => (x.inr === null ? '—' : inrShort(x.inr)) },
       ]} />}
@@ -248,18 +249,23 @@ const est = (v: number | null) => (v === null ? <span className="text-text-muted
 const weekWord = (k: string, label: string) => (k === '00' || k === 'zz' ? label : `Week of ${fmtDay(k)}`)
 
 /** Money needed against money coming, week by week. Buy and sell are ocean freight; the line's locals are learned from past bills. */
+/** The line of a freight booking; for our own containers the vessel. */
+const lineOf = (s: Ship) => (s.nv ? s.vessel : s.line)
+
 function Funds({ r, save }: { r: Report; save: Save }) {
   const md = useMdView()
   const f = useMemo(() => fundsOf(r), [r]), short = f.next30.need - f.next30.come
   const learnt = f.lineLocal.map((a) => ({ ...a, id: `${a.line}|${a.place}` }))
   const rows = f.rows.map((x) => ({ ...x, id: x.ship.id })), weeks = f.weeks.map((w) => ({ ...w, id: w.key }))
-  const notes = [f.noTerms ? `${plural(f.noTerms, 'booking')} with no MBL freight terms` : '', f.noBuy ? `${plural(f.noBuy, 'Collect booking')} with no buy` : '', f.noLocal.length ? `no past bill for ${f.noLocal.join(', ')}` : ''].filter(Boolean)
+  const notes = [f.noTerms ? `${plural(f.noTerms, 'booking')} with no MBL freight terms` : '', f.noBuy ? `${plural(f.noBuy, 'Collect booking')} with no buy` : '', f.noSlot ? `${plural(f.noSlot, 'NVOCC booking')} with no slot cost` : '', f.noNvTerms ? `${plural(f.noNvTerms, 'NVOCC booking')} without Prepaid or Collect` : '', f.noLocal.length ? `no past bill for ${f.noLocal.join(', ')}` : ''].filter(Boolean)
   const left = f.rows.filter((x) => x.freight === null || x.missing.includes('Sell')).length
-  const excel = () => save('Funds', ['Booking', 'Customer', 'Line', 'Going to', 'ETA', 'Containers', 'MBL terms', 'Freight to line', 'Line locals', 'Still to invoice', 'Missing'], f.rows.map((x) => [x.ship.ref, x.ship.customer, x.ship.line, localPlace(x.ship), day(x.when), x.ship.n, x.terms.mbl, x.freight, x.locals, x.coming, x.missing.join(', ')]))
+  // our own containers have no line: slot cost, and terminal, port and haulage
+  const W = r.kl ? { freight: 'Freight to line, or slot cost', locals: 'Line locals, or terminal, port and haulage' } : { freight: 'Freight to line', locals: 'Line locals' }
+  const excel = () => save('Funds', ['Booking', 'Customer', 'Line', 'Going to', 'ETA', 'Containers', r.kl ? 'Freight terms' : 'MBL terms', W.freight, W.locals, 'Still to invoice', 'Missing'], f.rows.map((x) => [x.ship.ref, x.ship.customer, lineOf(x.ship), localPlace(x.ship), day(x.when), x.ship.n, x.terms.mbl, x.freight, x.locals, x.coming, x.missing.join(', ')]))
   return <div className="space-y-3">
     <Card title="Next 30 days">
       <Lines rows={[
-        { k: 'n', label: 'Money needed', sub: 'Open bills, freight to lines on Collect shipments, and line locals', v: r.noBills ? 'Not known' : inrShort(f.next30.need), tone: r.noBills ? undefined : 'danger' },
+        { k: 'n', label: 'Money needed', sub: r.kl ? 'Open bills, freight to lines on Collect shipments and line locals, and for NVOCC slot cost, terminal, port and haulage' : 'Open bills, freight to lines on Collect shipments, and line locals', v: r.noBills ? 'Not known' : inrShort(f.next30.need), tone: r.noBills ? undefined : 'danger' },
         { k: 'c', label: 'Money coming', sub: 'Unpaid customer invoices, and what is still to be invoiced', v: inrShort(f.next30.come) },
         { k: 's', label: short > 0 ? 'Short by' : 'Left over', sub: 'Bank balance is not counted', v: r.noBills ? 'Not known' : inrShort(Math.abs(short)), tone: r.noBills ? undefined : short > 0 ? 'danger' : 'ok' },
       ]} />
@@ -273,14 +279,14 @@ function Funds({ r, save }: { r: Report; save: Save }) {
     </Card>
     <Card title="Week by week, by ETA"><List rows={weeks} max={12} fold={md} empty="Nothing is due." testId="fund-weeks" cols={[
       { h: 'Week', cell: (w) => <b className="font-semibold">{weekWord(w.key, w.label)}</b> },
-      { h: 'Bills open', right: true, cell: (w) => est(w.bills) }, { h: 'Freight to lines', right: true, cell: (w) => est(w.freight) }, { h: 'Line locals', right: true, cell: (w) => est(w.locals) },
+      { h: 'Bills open', right: true, cell: (w) => est(w.bills) }, { h: r.kl ? W.freight : 'Freight to lines', right: true, cell: (w) => est(w.freight) }, { h: W.locals, right: true, cell: (w) => est(w.locals) },
       { h: 'Needed', right: true, cell: (w) => <b className="font-semibold">{inrShort(w.need)}</b> }, { h: 'Coming', right: true, cell: (w) => <b className="font-semibold">{inrShort(w.come)}</b> },
       { h: 'Gap', right: true, side: true, cell: (w) => <b className={`font-semibold ${w.gap < 0 ? 'text-danger' : 'text-ok'}`}>{inrShort(w.gap)}</b> }, { h: 'Running total', right: true, cell: (w) => <span className={w.run < 0 ? 'text-danger' : 'text-ok'}>{inrShort(w.run)}</span> },
     ]} /></Card>
-    <Card title="Each shipment still coming" right={<Button size="sm" variant="secondary" onClick={excel}><Download size={14} /> Excel</Button>}><List<FundRow & { id: string }> fold={md} rows={rows} empty="No import is on the way." cols={[
+    <Card title="Each shipment still coming" right={<Button size="sm" variant="secondary" onClick={excel}><Download size={14} /> Excel</Button>}><List<FundRow & { id: string }> fold={md} rows={rows} empty={r.kl ? 'Nothing is on the way.' : 'No import is on the way.'} cols={[
       { h: 'Booking', cell: (x) => <><Ref id={x.ship.id} r={x.ship.ref} /><span className={`block ${muted}`}>{x.ship.customer}</span></> },
-      { h: 'Line', cell: (x) => <>{x.ship.line || '—'}<span className={`block ${muted}`}>{localPlace(x.ship)}, {plural(x.ship.n, 'container')}</span></> }, { h: 'ETA', cell: (x) => day(x.when) },
-      { h: 'MBL', cell: (x) => x.terms.mbl ?? <span className="text-danger">Not set</span> }, { h: 'Freight to line', right: true, cell: (x) => (x.terms.mbl === 'Prepaid' ? <span className="text-text-muted">Prepaid</span> : est(x.freight)) }, { h: 'Line locals', right: true, cell: (x) => est(x.locals) },
+      { h: r.kl ? 'Line or vessel' : 'Line', cell: (x) => <>{lineOf(x.ship) || '—'}<span className={`block ${muted}`}>{localPlace(x.ship)}, {plural(x.ship.n, 'container')}</span></> }, { h: r.kl ? 'ETA, or ETD' : 'ETA', cell: (x) => day(x.when) },
+      { h: r.kl ? 'Terms' : 'MBL', cell: (x) => x.terms.mbl ?? <span className="text-danger">Not set</span> }, { h: W.freight, right: true, cell: (x) => (x.terms.mbl === 'Prepaid' && !x.ship.nv ? <span className="text-text-muted">Prepaid</span> : est(x.freight)) }, { h: W.locals, right: true, cell: (x) => est(x.locals) },
       { h: 'To invoice', right: true, side: true, cell: (x) => est(x.coming) }, { h: 'Missing', cell: (x) => <Missing m={x.missing} /> },
     ]} /></Card>
     <Card title="Line locals learned, per container with GST"><List fold={md} rows={learnt} empty="No line bill is uploaded yet." cols={[
@@ -291,16 +297,18 @@ function Funds({ r, save }: { r: Report; save: Save }) {
 
 function Profit({ r, save, loss, all }: { r: Report; save: Save; /** only the bookings that made a loss (from the MIS) */ loss?: boolean; all: () => void }) {
   const f = useMemo(() => fundsOf(r), [r]), rows = f.profits.filter((p) => !loss || (!p.missing.length && p.profit < 0)).map((p) => ({ ...p, id: p.ship.id }))
-  const excel = () => save('Profit', ['Booking', 'Customer', 'Type', 'MBL terms', 'Sales without GST', 'Line invoices without GST', 'Prepaid freight, sell less buy', 'Profit', 'Missing'], f.profits.map((p) => [p.ship.ref, p.ship.customer, p.ship.type, p.terms.mbl, Math.round(p.sales), Math.round(p.cost), p.frMargin === null ? '' : Math.round(p.frMargin), p.missing.length ? '' : Math.round(p.profit), p.missing.join(', ')]))
+  const costs = r.kl ? 'Costs' : 'Line invoices'
+  const excel = () => save('Profit', ['Booking', 'Customer', 'Type', r.kl ? 'Freight terms' : 'MBL terms', 'Sales without GST', `${costs} without GST`, 'Prepaid freight, sell less buy', 'Profit', 'Missing'], f.profits.map((p) => [p.ship.ref, p.ship.customer, p.ship.type, p.terms.mbl, Math.round(p.sales), Math.round(p.cost), p.frMargin === null ? '' : Math.round(p.frMargin), p.missing.length ? '' : Math.round(p.profit), p.missing.join(', ')]).concat(f.noBooking.map((x) => [`${x.what}, ${ymWord(x.month.slice(0, 7))}`, 'No booking', '', '', '', '', '', x.open ? '' : Math.round(Number(x.inr)), x.open ? 'Not complete' : ''])))
   return <div className="space-y-3">
     <Card title="Profit so far"><Lines rows={[
       { k: 'p', label: 'Profit', sub: `${f.done.length} of ${plural(f.profits.length, 'booking')} have every invoice in, without GST`, v: r.noBills && !f.done.length ? 'Not known' : inrShort(f.profit), tone: r.noBills && !f.done.length ? undefined : f.profit < 0 ? 'danger' : 'ok' },
       { k: 's', label: 'On sales of', v: inrShort(f.sales) },
-    ]} /><p className="border-t border-border px-5 py-2.5 text-[12.5px] text-text-muted">Collect: all sales invoices less all line invoices. Prepaid: ocean freight sell less buy, plus locals. Agent rebates are settled in the SOA and are not in here.</p></Card>
+      ...(f.noBooking.length ? [{ k: 'e', label: 'Empty moves and other costs without a booking', sub: 'Already in the profit above', v: inrShort(f.apart), tone: f.apart < 0 ? 'danger' as const : undefined }] : []),
+    ]} /><p className="border-t border-border px-5 py-2.5 text-[12.5px] text-text-muted">{r.kl && 'Freight. '}Collect: all sales invoices less all line invoices. Prepaid: ocean freight sell less buy, plus locals. Agent rebates are settled in the SOA and are not in here.{r.kl && ` ${NV_PROFIT_RULE}`}</p></Card>
     <Card title="Each booking" right={<Button size="sm" variant="secondary" onClick={excel}><Download size={14} /> Excel</Button>}>{loss && <p className={`px-5 pb-2 ${muted}`}>Only bookings that made a loss <button type="button" className={link} onClick={all}>Show all</button></p>}<List<ProfitRow & { id: string }> rows={rows} max={15} empty={loss ? 'No booking with every invoice in made a loss.' : 'No booking has an invoice yet.'} cols={[
-      { h: 'Booking', cell: (p) => <><Ref id={p.ship.id} r={p.ship.ref} /><span className={`block ${muted}`}>{p.ship.customer}</span></> }, { h: 'MBL', cell: (p) => p.terms.mbl ?? <span className="text-danger">Not set</span> },
-      { h: 'Sales', right: true, cell: (p) => inrShort(p.sales) }, { h: 'Line invoices', right: true, cell: (p) => est(p.cost) },
-      { h: "Line's freight check", cell: (p) => (p.diff === null ? <span className="text-text-muted">{p.terms.mbl === 'Prepaid' ? 'Prepaid' : p.lineFr ? 'Buy not entered' : '—'}</span> : Math.abs(p.diff) <= (p.should ?? 0) * 0.02 ? <Pill tone="ok">Matches</Pill> : <span className="text-danger">{inrShort(Math.abs(p.diff))} {p.diff > 0 ? 'more than agreed' : 'less than agreed'}</span>) },
+      { h: 'Booking', cell: (p) => <><Ref id={p.ship.id} r={p.ship.ref} /><span className={`block ${muted}`}>{p.ship.customer}</span></> }, { h: r.kl ? 'Terms' : 'MBL', cell: (p) => p.terms.mbl ?? <span className="text-danger">Not set</span> },
+      { h: 'Sales', right: true, cell: (p) => inrShort(p.sales) }, { h: costs, right: true, cell: (p) => est(p.cost) },
+      { h: "Line's freight check", cell: (p) => (p.diff === null ? <span className="text-text-muted">{p.ship.nv ? 'Our own containers' : p.terms.mbl === 'Prepaid' ? 'Prepaid' : p.lineFr ? 'Buy not entered' : '—'}</span> : Math.abs(p.diff) <= (p.should ?? 0) * 0.02 ? <Pill tone="ok">Matches</Pill> : <span className="text-danger">{inrShort(Math.abs(p.diff))} {p.diff > 0 ? 'more than agreed' : 'less than agreed'}</span>) },
       { h: 'Missing', cell: (p) => <Missing m={p.missing} /> }, { h: 'Profit', right: true, side: true, cell: (p) => (p.missing.length ? <span className="text-text-muted">Not complete</span> : <b className={`font-semibold ${p.profit < 0 ? 'text-danger' : 'text-ok'}`}>{inrShort(p.profit)}</b>) },
     ]} /></Card>
   </div>

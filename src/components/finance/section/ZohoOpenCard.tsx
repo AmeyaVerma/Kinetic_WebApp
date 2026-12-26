@@ -44,7 +44,7 @@ export function ZohoOpenCard() {
       <Modal wide open={open === 'list' && n > 0} onClose={() => setOpen('')} title="Paid here, still open in Zoho" subtitle="Largest first. Differences below one rupee are left out.">
         <div className="space-y-3">
           <RuleNote>Enter the payment in Zoho, and the invoice leaves this list within a few minutes. If the payment was wrong here, an admin voids it on the invoice. Click a line to open its booking's invoices.</RuleNote>
-          <FinTable title="Paid here, still open in Zoho" rows={rows} cols={cols} initialSort={{ col: 'open', desc: true }} empty="Nothing to settle." onRow={(r) => { if (r.booking_ref) nav(`/freight/${encodeURIComponent(r.booking_ref)}?tab=invoicing`) }} />
+          <FinTable title="Paid here, still open in Zoho" rows={rows} cols={cols} initialSort={{ col: 'open', desc: true }} empty="Nothing to settle." href={(r) => (r.booking_ref ? `/freight/${encodeURIComponent(r.booking_ref)}?tab=invoicing` : undefined)} onRow={(r) => { if (r.booking_ref) nav(`/freight/${encodeURIComponent(r.booking_ref)}?tab=invoicing`) }} />
         </div>
       </Modal>
     </>

@@ -6,7 +6,8 @@ import { FinStemScope, reportStem, useFinanceAccess, type FinStem } from './fina
 import { FeedView, FigureTile, FinTable, SplitText, moneyRaw, useFeed } from './ui'
 import { monthShort } from '../../reports/ops/opsReportData'
 import { useCompanyKind } from '../../../lib/company'
-import { UNBILLED_RULE } from '../../../lib/unbilled'
+import { useFeature } from '../../../lib/features'
+import { KL_UNBILLED_RULE, UNBILLED_RULE } from '../../../lib/unbilled'
 import { MetricCard } from '../../ui/MetricCard'
 import { CountUp } from '../../ui/motionKit'
 
@@ -68,7 +69,7 @@ function OwnerDashboard() {
   const f = useFinanceFilters()
   const go = useFinanceNav()
   const a = useFinanceAccess()
-  const fy = fyOf(f.today), rks = useCompanyKind() === 'rks'
+  const fy = fyOf(f.today), rks = useCompanyKind() === 'rks', rule = useFeature('freight_profit'), one = useFeature('unbilled_one_list')
   // the figures are always this month against last month, for the company open at the top
   const month = { company: f.query.company, from: f.today.slice(0, 7) + '-01', to: f.today }
   const figures = useFeed(async () => ({ state: 'ready' as const, data: await ownerFigures(month, f.today), source: 'erp' as const, asOf: '' }), [month.company, f.today])
@@ -87,7 +88,7 @@ function OwnerDashboard() {
           ? figures.data.map((fig, i) => <FigureTile key={fig.key} label={fig.label} hint={fig.hint} feed={fig.feed} showIn={f.showIn} color={VIZ[i % VIZ.length]} profit={fig.key === 'gp' || fig.key === 'net_profit' || fig.key === 'gp_per_teu'}
             onOpen={fig.key === 'net_profit' ? (a.see('fin.overview') ? toStatements : undefined) : OPEN[fig.key] && a.see(OPEN_STEM[fig.key]) ? () => go.to(OPEN[fig.key]!) : undefined} />)
           : Array.from({ length: 6 }, (_, i) => <div key={i} className="h-[92px] animate-pulse rounded-card border border-border bg-surface" />))}
-        {home && <CountTile label="Unbilled jobs" hint={rks ? UNBILLED_RULE : 'Bookings this financial year that have sailed with no issued Tax Invoice (a proforma alone still counts as unbilled).'}
+        {home && <CountTile label="Unbilled jobs" hint={rks ? UNBILLED_RULE : one ? KL_UNBILLED_RULE : 'Bookings this financial year that have sailed with no issued Tax Invoice (a proforma alone still counts as unbilled).'}
           count={count(unbilled)} unit="sailed, no sales invoice yet" color={VIZ[7]}
           onOpen={a.see(reportStem('unbilled-jobs')) ? () => go.to('/finance/reports/unbilled-jobs', { p: 'this-fy' }) : undefined} />}
         {a.see('fin.unmatched_bills') && !(rks && !count(unmatched)) && <CountTile label="Bills not matched in Zoho" hint="Vendor bills left out of actual cost until matched in Zoho. The list is on Payables."
@@ -104,7 +105,7 @@ function OwnerDashboard() {
               const data = fy.months.map((m) => { const r = by.get(m); return { label: monthShort(m), gp: r ? moneyRaw(r.gp, f.showIn) : 0, est: r ? moneyRaw(r.estimatedGp, f.showIn) : 0 } })
               return (
                 <>
-                  <Bars data={data} x="label" series={[{ key: 'gp', label: rks ? 'Profit' : 'Actual GP', color: VIZ[2] }, { key: 'est', label: 'Estimated GP', color: VIZ[0] }]} />
+                  <Bars data={data} x="label" series={[{ key: 'gp', label: rule ? 'Profit' : 'Actual GP', color: VIZ[2] }, { key: 'est', label: 'Estimated GP', color: VIZ[0] }]} />
                   {go.drill && rows.length > 0 && <div className="mt-2 flex flex-wrap gap-1">
                     {rows.map((r) => <button key={r.month} type="button" onClick={() => go.bookings(r.bookingIds, `Bookings with profit month ${monthShort(r.month)}`)} className="rounded border border-border px-2 py-0.5 text-[11px] text-text-2 hover:bg-surface-head">{monthShort(r.month)}</button>)}
                   </div>}

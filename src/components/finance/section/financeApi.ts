@@ -3,6 +3,7 @@ import { useAuthStore } from '../../../store/useAuthStore'
 import { companyKindOf, type CompanyKind } from '../../../lib/company'
 import { todayIst } from '../../../lib/kpi'
 import { zohoFunctionError } from '../../../lib/zohoErrors'
+import { featureOn } from '../../../lib/features'
 import { customersOwe } from '../../../lib/customersOwe'
 import { bookingRebate, loadAgentRateRows, loadPartyNames, rebateLabel } from '../../../lib/agentRates'
 
@@ -29,8 +30,17 @@ import { bookingRebate, loadAgentRateRows, loadPartyNames, rebateLabel } from '.
 
 /* ── Query, money and feed shapes ────────────────────────────────────────────── */
 
-export type CompanyPick = CompanyKind | 'all'
-export const COMPANY_LABEL: Record<CompanyPick, string> = { rks: 'RKS', kinetic: 'Kinetic', fedrex: 'Fedrex', all: 'All companies' }
+/** Kinetic can be read whole, or freight and NVOCC apart (SQL 3643). */
+export type FinancePart = 'freight' | 'nvocc'
+export type CompanyPick = CompanyKind | 'all' | `kinetic:${FinancePart}`
+/** The company of a pick, without its part. */
+export const companyOf = (c: CompanyPick) => c.split(':')[0] as CompanyKind | 'all'
+const partOf = (c: CompanyPick): FinancePart | undefined => c.split(':')[1] as FinancePart | undefined
+/** NVOCC bookings are in Finance here (switch finance_nvocc). RKS and Fedrex have none. */
+const nvocc = () => activeTenant().kind === 'kinetic' && featureOn('finance_nvocc')
+/** A line of a month that belongs to no booking (empty moves) has a made-up id that starts with zeros; it opens nothing and counts as no booking. */
+export const isBooking = (id: string | null | undefined): id is string => !!id && !id.startsWith('00000000-0000-0000-0000')
+export const COMPANY_LABEL: Record<CompanyPick, string> = { rks: 'RKS', kinetic: 'Kinetic', fedrex: 'Fedrex', all: 'All companies', 'kinetic:freight': 'Kinetic freight', 'kinetic:nvocc': 'Kinetic NVOCC' }
 
 export interface FinanceQuery {
   company: CompanyPick
@@ -332,7 +342,7 @@ export const needsZoho = <T,>(what: string): Feed<T> => waiting<T>(what, 'zoho')
 /** ZF1: a live, read-only read from Zoho through the zoho-invoice function (Admin only there). Answers for the company that is open. */
 async function zohoRead<T>(q: FinanceQuery, body: Record<string, unknown>): Promise<Feed<T>> {
   const t = activeTenant()
-  if (q.company !== t.kind) return { state: 'other-company', company: q.company }
+  if (companyOf(q.company) !== t.kind) return { state: 'other-company', company: q.company }
   const { data, error } = await supabase.functions.invoke('zoho-invoice', { body })
   if (error) return failed<T>(new Error(await zohoFunctionError(error)))
   return ready(data as T, 'erp')
@@ -371,7 +381,7 @@ function activeTenant(): { id: string | null; kind: CompanyKind } {
 /** Plain reads answer only for the company that is open (the database scopes every read to it). */
 async function plain<T>(q: FinanceQuery | null, run: (tenant: string | null) => Promise<T>): Promise<Feed<T>> {
   const t = activeTenant()
-  if (q && q.company !== t.kind) return { state: 'other-company', company: q.company }
+  if (q && companyOf(q.company) !== t.kind) return { state: 'other-company', company: q.company }
   try { return ready(await run(t.id)) } catch (e) { return failed<T>(e) }
 }
 
@@ -411,8 +421,8 @@ async function byIdsIn(table: string, cols: string, key: string, ids: string[]):
  * direct read runs, which the database's own row rules decide.
  */
 const staffReads = (): boolean => useAuthStore.getState().profile?.role !== 'admin'
-async function viaStaffRpc(fn: string, args: Record<string, unknown>): Promise<Rec[] | null> {
-  if (!staffReads()) return null
+async function viaStaffRpc(fn: string, args: Record<string, unknown>, always = false): Promise<Rec[] | null> {
+  if (!staffReads() && !always) return null
   const out: Rec[] = []
   for (let i = 0; i < 50; i++) {
     const { data, error } = await supabase.rpc(fn, args).range(i * 1000, i * 1000 + 999)
@@ -425,7 +435,7 @@ async function viaStaffRpc(fn: string, args: Record<string, unknown>): Promise<R
 }
 type ArMode = 'open' | 'overdue' | 'proforma' | 'booking'
 const arDocs = (mode: ArMode, from: string | null, to: string | null, booking: string | null = null) =>
-  viaStaffRpc('fin_ar_docs', { p_mode: mode, p_from: from, p_to: to, p_booking: booking })
+  viaStaffRpc('fin_ar_docs', { p_mode: mode, p_from: from, p_to: to, p_booking: booking }, mode === 'booking' && nvocc())
 type BillMode = 'open' | 'period' | 'booking' | 'all'
 async function billDocs(mode: BillMode, from: string | null, to: string | null, booking: string | null = null): Promise<BillLite[] | null> {
   const rows = await viaStaffRpc('fin_bill_docs', { p_mode: mode, p_from: from, p_to: to, p_booking: booking })
@@ -466,10 +476,10 @@ export function receivables(q: FinanceQuery): Promise<Feed<InvoiceLite[]>> {
 export function overdueAsOf(day: string, company: CompanyPick | null = null): Promise<Feed<InvoiceLite[]>> {
   return plain(company ? { company, from: day, to: day } : null, async (tenant) => {
     // F62: at RKS the one list of what customers owe (SQL 3360), proformas and invoices in Zoho only included
-    if (activeTenant().kind === 'rks') {
-      const owe = await customersOwe(true)
-      if (owe) return (owe.rows ?? []).filter((r) => r.part !== 'group' && !!r.due && r.due < day).map((r): InvoiceLite => ({
-        id: r.id, number: r.no, docKind: r.kind, party: r.party, invoiceDate: r.date, dueDate: r.due, currency: r.currency, amount: r.balance, status: 'Overdue', zohoStatus: r.src === 'zoho' ? 'In Zoho only' : '', paidAt: null, bookingId: r.ff,
+    if (featureOn('owed_one_figure')) {
+      const owe = await customersOwe(true), part = company ? partOf(company) : undefined
+      if (owe) return (owe.rows ?? []).filter((r) => r.part !== 'group' && (!part || (part === 'nvocc' ? !!r.nv : !!r.ff)) && !!r.due && r.due < day).map((r): InvoiceLite => ({
+        id: r.id, number: r.no, docKind: r.kind, party: r.party, invoiceDate: r.date, dueDate: r.due, currency: r.currency, amount: r.balance, status: 'Overdue', zohoStatus: r.src === 'zoho' ? 'In Zoho only' : '', paidAt: null, bookingId: r.ff ?? r.nv ?? null,
       }))
     }
     const rows = (await arDocs('overdue', day, day)) ?? await pages((a, b) => issuedSales(tenant).lt('due_date', day).or(`paid_at.is.null,paid_at.gt.${day}`).not('status', 'in', '("Cancelled","Void")').order('due_date').range(a, b))
@@ -563,10 +573,10 @@ export function bookingsByIds(ids: string[]): Promise<Feed<BookingLite[]>> {
 }
 async function bookingLite(ids: string[]): Promise<Rec[] | null> {
   const uniq = [...new Set(ids.filter(Boolean))]
-  if (!staffReads()) return null
+  if (!staffReads() && !nvocc()) return null
   const out: Rec[] = []
   for (let i = 0; i < uniq.length; i += 200) {
-    const rows = await viaStaffRpc('fin_booking_lite', { p_ids: uniq.slice(i, i + 200) } as Record<string, unknown>)
+    const rows = await viaStaffRpc('fin_booking_lite', { p_ids: uniq.slice(i, i + 200) } as Record<string, unknown>, nvocc())
     if (rows === null) return null
     out.push(...rows)
   }
@@ -674,12 +684,12 @@ export async function ownerFigures(q: FinanceQuery, today: string): Promise<Owne
   const netProfit: F = npNow.failed ? (npNow.failed as unknown as F)
     : npNow.net == null ? failed<FigurePair<Split>>(new Error('Zoho answered, but its Profit and Loss has no net profit line for this period.'))
     : ready<FigurePair<Split>>({ now: { INR: npNow.net }, before: npBefore.net == null ? null : { INR: npBefore.net } })
-  const rks = activeTenant().kind === 'rks'
+  const rks = featureOn('freight_profit'), one = featureOn('owed_one_figure'), nv = nvocc()
   return [
-    { key: 'gp', label: rks ? "Month's profit" : "Month's GP", hint: rks ? 'Bookings with every invoice in, by profit month. The same figures as Company report, Profit.' : 'Issued Tax Invoices, Debit and Credit Notes less bills matched in Zoho, by profit month.', feed: pick("This month's GP", (o) => o.gp) },
+    { key: 'gp', label: rks ? "Month's profit" : "Month's GP", hint: rks ? 'Bookings with every invoice in, by profit month. The same figures as Company report, Profit.' + (nv ? ' NVOCC bookings by the month of sailing, less empty moves.' : '') : 'Issued Tax Invoices, Debit and Credit Notes less bills matched in Zoho, by profit month.', feed: pick("This month's GP", (o) => o.gp) },
     { key: 'net_profit', label: 'Net profit', hint: 'Zoho Books Profit and Loss for this month, against last month.', feed: netProfit },
     { key: 'bank_balance', label: 'Bank balance', hint: 'All active bank accounts as Zoho Books shows them now. Each currency kept apart.', feed: bank },
-    { key: 'overdue_receivables', label: 'Overdue receivables', hint: rks ? 'Tax invoices, unpaid proformas and older invoices in Zoho only, past their due date.' : 'Issued Tax Invoices and Debit Notes past due and not paid, at the invoice day\'s rate. Against the end of last month.', feed: overdue },
+    { key: 'overdue_receivables', label: 'Overdue receivables', hint: one ? 'Tax invoices, unpaid proformas and older invoices in Zoho only, past their due date.' : 'Issued Tax Invoices and Debit Notes past due and not paid, at the invoice day\'s rate. Against the end of last month.', feed: overdue },
     { key: 'payables_due_week', label: 'Payables due this week', hint: 'Open vendor bills falling due in the next 7 days. Against the same week last month.', feed: pick('Payables due this week', (o) => o.payablesDueWeek) },
     { key: 'gp_per_teu', label: 'GP per TEU', hint: "This month's GP divided by its TEU.", feed: pick('GP per TEU', (o) => o.gpPerTeu) },
   ]

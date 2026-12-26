@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { MetricCard } from '../../ui/MetricCard'
+import { RowOpen } from '../../ui/RowOpen'
 import { ArrowDown, ArrowUp, FileSpreadsheet, FileText, FileDown, Hourglass, Plug, Building2, AlertTriangle, ExternalLink } from 'lucide-react'
 import { useAuthStore } from '../../../store/useAuthStore'
 import { useCompanyBrand } from '../../../lib/useCompanyBrand'
@@ -11,6 +12,9 @@ import { useFinStem, useFinanceAccess } from './financeAccess'
 import { COMPANY_LABEL, type Feed, type Money, type ShowIn, type Split } from './financeApi'
 import { profitTone } from '../../../lib/profitTone'
 import { CountUp } from '../../ui/motionKit'
+import { featureOn, useFeature } from '../../../lib/features'
+import { NV_PROFIT_RULE } from '../../../lib/profitWords'
+import { useCompanyKind } from '../../../lib/company'
 
 /* ── Loading a feed ──────────────────────────────────────────────────────────── */
 
@@ -30,10 +34,16 @@ export function useFeed<T>(run: () => Promise<Feed<T>>, deps: unknown[]): Feed<T
 /** F57: how RKS works out profit, in the words of the Company report; the other companies keep their own note. */
 export const RKS_PROFIT_RULE = 'Collect: all sales invoices less all line invoices. Prepaid: ocean freight sell less buy, plus locals. Without GST, proformas included. A booking with something missing shows "Not complete" and is not counted.'
 
-/** F163: how late an amount is, from not due to over 90 days: blue, then warmer with age. Kinetic keeps its colours. */
+/** Which profit rule the open company goes by, its note, and its word for cost. */
+export function useProfitRule(): { rule: boolean; note: string; cost: string; nv: boolean } {
+  const rule = useFeature('freight_profit'), nv = useFeature('finance_nvocc') && useCompanyKind() === 'kinetic'
+  return { rule, nv, note: nv ? `Freight, ${RKS_PROFIT_RULE.charAt(0).toLowerCase()}${RKS_PROFIT_RULE.slice(1)} ${NV_PROFIT_RULE}` : RKS_PROFIT_RULE, cost: nv ? 'Costs' : 'Line invoices' }
+}
+
+/** F163: how late an amount is, from not due to over 90 days: blue, then warmer with age. Kinetic too by the switch money_screens. */
 const AGE_RKS = ['var(--viz-1)', 'color-mix(in srgb, var(--viz-4) 45%, var(--surface))', 'var(--viz-4)', 'var(--viz-2)', 'var(--viz-8)']
 const AGE_OTHER = ['var(--viz-3)', 'var(--viz-1)', 'var(--viz-5)', 'var(--viz-6)', 'var(--viz-8)']
-export const ageColors = (kind: string): string[] => (kind === 'rks' ? AGE_RKS : AGE_OTHER)
+export const ageColors = (kind: string): string[] => (kind === 'rks' || featureOn('money_screens') ? AGE_RKS : AGE_OTHER)
 
 /** What a feed shows when it has no data: the engine or Zoho is not there yet, another company, or an error. */
 export function FeedNote({ feed, compact = false }: { feed: Feed<unknown> | undefined; compact?: boolean }) {
@@ -105,7 +115,7 @@ export function MoneyText({ m, showIn, profit, count }: { m: Money | null | unde
   if (!m) return <span className="text-text-muted">—</span>
   // F57 (RKS): a profit with something missing is never shown as a number
   if (profit && m.open && !m.on) return <span className="whitespace-nowrap text-[12.5px] font-normal text-text-muted" title={m.missing ? `Missing: ${m.missing}` : undefined}>Not complete{!m.missing && m.open > 1 ? ` (${m.open})` : ''}</span>
-  if (profit && m.on === 0) return <span className="text-text-muted">—</span>
+  if (profit && m.on === 0 && !m.inr) return <span className="text-text-muted">—</span>
   return (
     <span className="whitespace-nowrap">
       {/* A profit, GP or margin amount: green above 0, red at 0 or below (lib/profitTone). Any other amount: red only below 0. */}
@@ -181,6 +191,8 @@ export interface FinCol<R> {
   value: (r: R) => string | number
   /** How the cell shows on screen (defaults to the value). */
   render?: (r: R) => ReactNode
+  /** The cell holds a link or button of its own, so the row is opened from the next cell. */
+  own?: boolean
 }
 
 const th = 'px-3 py-2.5 text-[11px] font-semibold uppercase tracking-wide text-text-muted select-none'
@@ -210,7 +222,7 @@ export function FinanceExport({ build }: { build: () => ExportTable }) {
 }
 
 /** A sortable table with a totals line, Excel/PDF/CSV, and a click on a line to open what sits behind it. */
-export function FinTable<R>({ title, subtitle, cols, rows, total, empty = 'Nothing for this choice.', onRow, toolbar, initialSort }: {
+export function FinTable<R>({ title, subtitle, cols, rows, total, empty = 'Nothing for this choice.', onRow, href, toolbar, initialSort }: {
   title: string
   subtitle?: string[]
   cols: FinCol<R>[]
@@ -219,6 +231,8 @@ export function FinTable<R>({ title, subtitle, cols, rows, total, empty = 'Nothi
   total?: Record<string, string | number>
   empty?: string
   onRow?: (r: R) => void
+  /** The page the row opens, so that its first cell is a real link. Nothing back: this row opens nothing. */
+  href?: (r: R) => string | undefined
   toolbar?: ReactNode
   initialSort?: { col: string; desc: boolean }
 }) {
@@ -229,6 +243,7 @@ export function FinTable<R>({ title, subtitle, cols, rows, total, empty = 'Nothi
     return c ? sortBy(rows, (r) => c.value(r), sort.desc) : rows
   }, [rows, cols, sort])
   const shown = all ? sorted : sorted.slice(0, 300)
+  const door = onRow ? cols.findIndex((c) => !c.own) : -1
   const click = (c: FinCol<R>) => setSort((x) => (x.col === c.key ? { col: c.key, desc: !x.desc } : { col: c.key, desc: !!c.num }))
   const build = (): ExportTable => ({
     title, subtitle,
@@ -262,7 +277,7 @@ export function FinTable<R>({ title, subtitle, cols, rows, total, empty = 'Nothi
               <tr key={i} onClick={onRow ? () => onRow(r) : undefined} className={`h-10 border-t border-border ${onRow ? 'cursor-pointer hover:bg-surface-head' : ''}`}>
                 {cols.map((c, ci) => (
                   <td key={c.key} className={`px-3 ${c.num ? 'text-right font-mono text-text' : 'text-text-2'} ${ci === 0 ? 'text-text' : ''}`}>
-                    {c.render ? c.render(r) : (() => { const v = c.value(r); return typeof v === 'number' ? v.toLocaleString('en-IN') : v || '—' })()}
+                    {((v: ReactNode) => (ci !== door ? v : !href ? <RowOpen>{v}</RowOpen> : href(r) ? <RowOpen href={href(r)}>{v}</RowOpen> : v))(c.render ? c.render(r) : (() => { const v = c.value(r); return typeof v === 'number' ? v.toLocaleString('en-IN') : v || '—' })())}
                   </td>
                 ))}
               </tr>

@@ -9,11 +9,10 @@ import {
   agentProfit, bookingProfit, needsZoho, payables, zohoReport, zohoReceivables, type ZohoReportKind, type ZohoReportSection, profitByMonth, proformas, purchases, rebates, receivables, sales, sumSplit, unmatchedBills,
   type AgentProfitRow, type BillLite, type BookingProfitRow, type InvoiceLite, type Money, type MonthProfitRow, type RebateLine, type SalesBy, type SalesRow, type ShowIn,
 } from './financeApi'
-import { useFinanceFilters, useFinanceNav } from './financeFilters'
+import { bookingPath, useFinanceFilters, useFinanceNav } from './financeFilters'
 import { FinStemScope, useFinanceAccess } from './financeAccess'
 import { Form16aPanel } from './Form16aPanel'
-import { useCompanyKind } from '../../../lib/company'
-import { FeedNote, FeedView, FinTable, RKS_PROFIT_RULE, OpenInZoho, MoneyText, RuleNote, SplitText, moneyRaw, splitLabel, useFeed, type FinCol } from './ui'
+import { FeedNote, FeedView, FinTable, useProfitRule, OpenInZoho, MoneyText, RuleNote, SplitText, moneyRaw, splitLabel, useFeed, type FinCol } from './ui'
 import { useUrlParam } from '../../../lib/useUrlState'
 
 /* ── helpers ─────────────────────────────────────────────────────────────────── */
@@ -75,7 +74,7 @@ export function Overview({ embedded }: { embedded?: boolean } = {}) {
   const f = useFinanceFilters()
   const go = useFinanceNav()
   const months = useFeed(() => profitByMonth(f.query), [f.query.company, f.query.from, f.query.to])
-  const rks = useCompanyKind() === 'rks'
+  const { rule: rks, note } = useProfitRule()
   return (
     <div className="space-y-4" data-testid="finance-overview">
       <div className="grid scroll-mt-20 gap-3 lg:grid-cols-3" id="zoho-statements">
@@ -85,7 +84,7 @@ export function Overview({ embedded }: { embedded?: boolean } = {}) {
           </Panel>
         ))}
       </div>
-      <Panel title="Profit by month" note={rks ? RKS_PROFIT_RULE : 'Revenue counts only issued Tax Invoices, Debit and Credit Notes. Cost counts only bills matched in Zoho. One profit month per booking.'}>
+      <Panel title="Profit by month" note={rks ? note : 'Revenue counts only issued Tax Invoices, Debit and Credit Notes. Cost counts only bills matched in Zoho. One profit month per booking.'}>
         <FeedView feed={months}>
           {(rows) => (
             <div className="space-y-3">
@@ -114,7 +113,7 @@ export function Overview({ embedded }: { embedded?: boolean } = {}) {
 export function BookingProfit() {
   const f = useFinanceFilters()
   const go = useFinanceNav()
-  const rks = useCompanyKind() === 'rks'
+  const { rule: rks, note, cost } = useProfitRule()
   const [view, setView] = useUrlParam<'booking' | 'month'>('view', 'booking', (v) => v === 'month')
   const rows = useFeed(() => bookingProfit(f.query), [f.query.company, f.query.from, f.query.to])
   const months = useFeed(() => profitByMonth(f.query), [f.query.company, f.query.from, f.query.to])
@@ -131,7 +130,7 @@ export function BookingProfit() {
     // the answer first: at RKS the estimate stands after what was billed
     ...(rks ? [] : est),
     moneyCol('arev', rks ? 'Sales' : 'Actual revenue', (r) => r.actual?.revenue, f.showIn),
-    moneyCol('acost', rks ? 'Line invoices' : 'Actual cost', (r) => r.actual?.cost, f.showIn),
+    moneyCol('acost', rks ? cost : 'Actual cost', (r) => r.actual?.cost, f.showIn),
     profitCol('agp', rks ? 'Profit' : 'Actual GP', (r) => r.actual?.gp, f.showIn),
     ...(rks ? [{ key: 'miss', label: 'Missing', value: (r: BookingProfitRow) => r.actual?.gp.missing ?? '', render: (r: BookingProfitRow) => <span className="block min-w-[180px] text-[12px] text-danger">{r.actual?.gp.missing}</span> }] : []),
     moneyCol('pf', rks ? 'Of the sales, on proforma' : 'Billed on proforma', (r) => r.proformaBilled, f.showIn),
@@ -142,11 +141,11 @@ export function BookingProfit() {
     <div className="space-y-3" data-testid="finance-booking-profit">
       <div className="flex flex-wrap items-center gap-2">
         <span className="inline-flex gap-1"><button type="button" className={pill(view === 'booking')} onClick={() => setView('booking')}>Per booking</button><button type="button" className={pill(view === 'month')} onClick={() => setView('month')}>Per month</button></span>
-        <RuleNote>{rks ? <>{RKS_PROFIT_RULE} <Link className="text-link hover:underline" to="/company?tab=profit">Company report, Profit</Link> shows the same figures.</> : 'Estimated (costing sheet) beside actual (issued documents less bills matched in Zoho). Proformas are shown apart and never count as revenue.'}</RuleNote>
+        <RuleNote>{rks ? <>{note} <Link className="text-link hover:underline" to="/company?tab=profit">Company report, Profit</Link> shows the same figures.</> : 'Estimated (costing sheet) beside actual (issued documents less bills matched in Zoho). Proformas are shown apart and never count as revenue.'}</RuleNote>
       </div>
       {view === 'booking' && (
         <FeedView feed={rows}>
-          {(data) => <FinTable title="Booking profit" subtitle={[f.label]} rows={data} cols={cols} initialSort={{ col: 'month', desc: true }} onRow={go.drill ? (r) => go.booking(r.bookingId) : undefined} />}
+          {(data) => <FinTable title="Booking profit" subtitle={[f.label]} rows={data} cols={cols} initialSort={{ col: 'month', desc: true }} onRow={go.drill ? (r) => go.booking(r.bookingId) : undefined} href={(r) => go.href(r.bookingId)} />}
         </FeedView>
       )}
       {view === 'month' && (
@@ -179,7 +178,7 @@ export function Sales() {
   const f = useFinanceFilters()
   const go = useFinanceNav()
   const [by, setBy] = useState<SalesBy>('customer')
-  const rks = useCompanyKind() === 'rks'
+  const { rule: rks, note } = useProfitRule()
   const rows = useFeed(() => sales(f.query, by), [f.query.company, f.query.from, f.query.to, by])
   const pf = useFeed(() => proformas(f.query), [f.query.company, f.query.from, f.query.to])
   const pill = (on: boolean) => `rounded px-2.5 py-1 text-[12px] font-medium ${on ? 'bg-accent-tint text-accent' : 'text-text-2 hover:bg-surface-head'}`
@@ -188,7 +187,7 @@ export function Sales() {
     <div className="space-y-4" data-testid="finance-sales">
       <div className="flex flex-wrap items-center gap-2">
         <span className="inline-flex gap-1">{(['customer', 'service', 'lane'] as SalesBy[]).map((k) => <button key={k} type="button" className={pill(by === k)} onClick={() => setBy(k)}>By {LABEL[k].toLowerCase()}</button>)}</span>
-        <RuleNote>{rks ? `Sales count tax invoices and proformas, less credit notes. ${RKS_PROFIT_RULE}` : 'Sales count issued Tax Invoices, Debit and Credit Notes. Customer follows the invoice party.'}</RuleNote>
+        <RuleNote>{rks ? `Sales count tax invoices and proformas, less credit notes. ${note}` : 'Sales count issued Tax Invoices, Debit and Credit Notes. Customer follows the invoice party.'}</RuleNote>
       </div>
       <FeedView feed={rows}>
         {(data) => (
@@ -234,7 +233,7 @@ function InvoiceTable({ title, rows, label, today }: { title: string; rows: Invo
   ]
   const tot = sumSplit(rows)
   return <FinTable title={title} subtitle={[label]} rows={rows} cols={cols} initialSort={{ col: today ? 'late' : 'date', desc: true }}
-    total={{ no: 'Total', amount: splitLabel(tot) }} onRow={go.drill ? (r) => r.bookingId && go.booking(r.bookingId) : undefined} />
+    total={{ no: 'Total', amount: splitLabel(tot) }} onRow={go.drill ? (r) => r.bookingId && go.booking(r.bookingId) : undefined} href={(r) => go.href(r.bookingId)} />
 }
 
 export function Receivables() {
@@ -307,7 +306,7 @@ function ZohoOpenInvoices() {
 function BillTable({ title, rows, label }: { title: string; rows: BillLite[]; label: string }) {
   const nav = useNavigate()
   return <FinTable title={title} subtitle={[label]} rows={rows} initialSort={{ col: 'date', desc: true }} total={{ bill: 'Total', amount: splitLabel(sumSplit(rows)) }}
-    onRow={(b) => b.bookingRef && nav(`/freight/${encodeURIComponent(b.bookingRef)}?tab=invoicing`)}
+    onRow={(b) => b.bookingRef && nav(bookingPath(b.bookingRef, 'invoicing'))} href={(b) => (b.bookingRef ? bookingPath(b.bookingRef, 'invoicing') : undefined)}
     cols={[
       { key: 'bill', label: 'Bill', value: (b) => b.billNo },
       { key: 'vendor', label: 'Vendor', value: (b) => b.vendor },
@@ -414,7 +413,7 @@ export function Agents() {
       <Section title="Rebate by booking">
         <RuleNote>Rebate as typed per container on the booking, × containers, from the profit engine. Each booking's rebate is from or to a party (from the agent unless another party is picked).</RuleNote>
         <FeedView feed={lines}>
-          {(data) => <FinTable title="Rebate by booking" subtitle={[f.label]} rows={data} onRow={go.drill ? (r) => go.booking(r.bookingId) : undefined}
+          {(data) => <FinTable title="Rebate by booking" subtitle={[f.label]} rows={data} onRow={go.drill ? (r) => go.booking(r.bookingId) : undefined} href={(r) => go.href(r.bookingId)}
             cols={[
               { key: 'ref', label: 'Booking', value: (r) => r.ref },
               { key: 'agent', label: 'Agent', value: (r) => r.agent },
@@ -470,7 +469,7 @@ export function UnmatchedBillsList() {
         <FinTable title="Bills not yet matched in Zoho" subtitle={['Left out of actual cost until matched in Zoho', 'All dates']} rows={rows} initialSort={{ col: 'date', desc: false }}
           empty={zohoOn === false ? 'Zoho is not connected for this company, so no bill is matched yet.' : 'Every vendor bill is matched in Zoho.'}
           toolbar={<RuleNote>Cost counts only from bills matched in Zoho. Each line opens the bill on its booking.</RuleNote>}
-          onRow={(b) => b.bookingRef && nav(`/freight/${encodeURIComponent(b.bookingRef)}?tab=invoicing`)}
+          onRow={(b) => b.bookingRef && nav(bookingPath(b.bookingRef, 'invoicing'))} href={(b) => (b.bookingRef ? bookingPath(b.bookingRef, 'invoicing') : undefined)}
           cols={[
             { key: 'bill', label: 'Bill', value: (b) => b.billNo, render: (b) => <span className="inline-flex items-center gap-1 text-accent">{b.billNo}<ExternalLink size={11} /></span> },
             { key: 'vendor', label: 'Vendor', value: (b) => b.vendor },

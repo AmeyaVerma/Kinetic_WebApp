@@ -58,6 +58,9 @@ select pg_temp.is('a cancelled freight invoice', (select missing::text from _kl_
 select pg_temp.is('old imported invoices are sales and are not asked for again', (select (sum(income) > 0 and bool_and(not missing && array['Freight invoice', 'Local invoice']))::text from _kl_nv_profit_all('346b813c-572d-487a-ba55-e800f04753fd') p where p.booking_id in (select booking_id from invoices where not made_in_erp and doc_kind = 'Tax Invoice')), 'true');
 set local session_replication_role = origin;
 
+\echo == funds of the Company report: the import has its slot invoice in, so only the typed terminal charge is still to come (its haulage was taken off above)
+select pg_temp.is('funds of the import', (select concat_ws(' ', slot, other, coming, missing) from _kl_nv_funds('346b813c-572d-487a-ba55-e800f04753fd') where booking_id = pg_temp.g('m1')), '0.00 7000.00 0.00 {}');
+
 \echo == refused
 select pg_temp.t(w, 'profit of a booking', format('select income::text from kl_booking_profit(%L)', pg_temp.g('x1')), 'for Admins') from unnest(array['sud', 'chi', 'dha']) w;
 select pg_temp.t(w, 'the month', 'select line from kl_home_money(''2031-03-01'') limit 1', 'Not allowed') from unnest(array['sud', 'chi', 'dha']) w;

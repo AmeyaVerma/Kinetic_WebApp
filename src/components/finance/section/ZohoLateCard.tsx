@@ -124,7 +124,7 @@ function LateList({ side, rows, show, setShow, tabs, setSide }: { side: Side; ro
       <FinTable title={side === 'invoices' ? 'Invoices not in Zoho' : 'Bookings with no purchase bill in Zoho'} rows={list} cols={cols}
         initialSort={{ col: 'late', desc: true }}
         empty={show === 'late' ? 'Nothing is late. Pick "Late and due soon" to see what is coming up.' : 'Everything here is booked in Zoho.'}
-        onRow={(r) => { if (r.booking_ref) nav(`/freight/${encodeURIComponent(r.booking_ref)}${side === 'invoices' ? '?tab=invoicing' : ''}`) }} />
+        href={(r) => (r.booking_ref ? `/freight/${encodeURIComponent(r.booking_ref)}${side === 'invoices' ? '?tab=invoicing' : ''}` : undefined)} onRow={(r) => { if (r.booking_ref) nav(`/freight/${encodeURIComponent(r.booking_ref)}${side === 'invoices' ? '?tab=invoicing' : ''}`) }} />
     </div>
   )
 }

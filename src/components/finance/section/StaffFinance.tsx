@@ -1,16 +1,18 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { ArrowUpRight, FileSpreadsheet, Search, X } from 'lucide-react'
 import { Bars, Panel, RankBars, VIZ } from '../../reports/ops/Charts'
 import { monthShort } from '../../reports/ops/opsReportData'
 import { amountIn } from '../shared'
-import { useFinanceFilters } from './financeFilters'
+import { bookingPath, useFinanceFilters } from './financeFilters'
 import { useFinanceAccess } from './financeAccess'
 import { ageColors, FeedView, FinTable, RuleNote, splitLabel, useFeed, type FinCol } from './ui'
 import { BillBookingCell, useBillLinks, type BillLinks } from './BillBookingLink'
 import { ALL_FROM, ALL_TO, staffAp, staffAr, staffArWithGroup, staffReceipts, zohoLate } from './staffFinanceApi'
 import { useSimpleView } from '../../../lib/simpleView'
 import { useCompanyKind } from '../../../lib/company'
+import { featureOn, useFeature } from '../../../lib/features'
+import { customersOwe, type CustomersOwe } from '../../../lib/customersOwe'
 import { OWED_WORD } from '../../../lib/companyReport'
 import { ZohoLateCard } from './ZohoLateCard'
 import { ZohoOpenCard } from './ZohoOpenCard'
@@ -95,11 +97,13 @@ const StatusPill = ({ s }: { s: string }) => {
   return <span className={`inline-block rounded-full border px-2 py-0.5 text-[11px] ${tone}`}>{s}</span>
 }
 
+/** Freight and NVOCC bookings have their own pages: a Kinetic row with a booking and no freight job is NVOCC. */
+const place = (ff: string | null | undefined) => (ff === null && featureOn('finance_nvocc') ? 'nvocc' : 'freight')
 /** Where a document's row goes: its booking in the ERP, else the document in Zoho. */
 function useOpenDoc() {
   const nav = useNavigate()
-  return (d: { src?: 'erp' | 'zoho'; kind: 'invoice' | 'bill'; doc_id: string; booking_ref: string | null }) => {
-    if (d.booking_ref) nav(`/freight/${encodeURIComponent(d.booking_ref)}${d.src === 'erp' ? '?tab=invoicing' : ''}`)
+  return (d: { src?: 'erp' | 'zoho'; kind: 'invoice' | 'bill'; doc_id: string; booking_ref: string | null; ff_shipment_id?: string | null }) => {
+    if (d.booking_ref) nav(`/${place(d.ff_shipment_id)}/${encodeURIComponent(d.booking_ref)}${d.src === 'erp' ? '?tab=invoicing' : ''}`)
     else if (d.src !== 'erp') window.open(zohoDocUrl(d.kind, d.doc_id), '_blank', 'noopener')
   }
 }
@@ -319,7 +323,7 @@ export function FinanceOverview() {
 /* ── Receivables / debtors ───────────────────────────────────────────────────── */
 
 const partyCols = (who: string, onPick: (p: string) => void): FinCol<PartyBalance>[] => [
-  { key: 'party', label: who, value: (r) => r.party, render: (r) => <button type="button" className="text-left font-medium text-text hover:text-accent hover:underline" onClick={(e) => { e.stopPropagation(); onPick(r.party) }}>{r.party}</button> },
+  { key: 'party', label: who, own: true, value: (r) => r.party, render: (r) => <button type="button" className="text-left font-medium text-text hover:text-accent hover:underline" onClick={(e) => { e.stopPropagation(); onPick(r.party) }}>{r.party}</button> },
   { key: 'n', label: 'Open', num: true, value: (r) => r.count },
   ...AGE_BUCKETS.map((b, i) => ({ key: `b${i}`, label: b, num: true, value: (r: PartyBalance) => Math.round(r.byBucket[i]), render: (r: PartyBalance) => (r.byBucket[i] ? inr(r.byBucket[i]) : <span className="text-text-muted">—</span>) })),
   { key: 'total', label: 'Balance (₹)', num: true, value: (r) => Math.round(r.inr), render: (r) => <b>{inr(r.inr)}</b> },
@@ -353,6 +357,7 @@ export function StaffReceivables() {
                 <KpiCard label="Over 90 days" color={VIZ[6]} value={inrShort(age[4].inr)} sub={`${age[4].count} invoices`} active={lp.age === 'Over 90 days'} onOpen={() => lp.set('age', lp.age === 'Over 90 days' ? null : 'Over 90 days')} />
               </div>
               {rks && <OwedPartsLine rows={list} group={lp.age || lp.party || q ? [] : group} />}
+              {rks && !lp.age && !lp.party && !q && <OwedBesides />}
               <Panel title="Ageing" right={<span className="text-[11px] text-text-muted">Click a part to filter</span>}><AgeStrip data={age} active={lp.age} onPick={(b) => lp.set('age', b)} /></Panel>
               <div className="flex flex-wrap items-center gap-2">
                 <Seg value={view} options={[['customer', 'By customer'], ['invoice', 'By invoice']]} onChange={(v) => lp.set('view', v === 'customer' ? null : v)} />
@@ -364,11 +369,27 @@ export function StaffReceivables() {
                 ? <FinTable title="Debtors" subtitle={['Open now, in ₹']} rows={parties} initialSort={{ col: 'total', desc: true }} empty="No customer owes anything for this choice."
                     total={{ party: 'Total', n: parties.reduce((s, p) => s + p.count, 0), total: inr(total), ...Object.fromEntries(AGE_BUCKETS.map((_, i) => [`b${i}`, inr(parties.reduce((s, p) => s + p.byBucket[i], 0))])) }}
                     onRow={(p) => { lp.set('party', p.party); lp.set('view', 'invoice') }} cols={partyCols('Customer', (p) => { lp.set('party', p) })} />
-                : <ArTable title="Open invoices" rows={list} today={f.today} onRow={(r) => open({ src: r.src, kind: 'invoice', doc_id: r.doc_id, booking_ref: r.booking_ref })} withTotal />}
+                : <ArTable title="Open invoices" rows={list} today={f.today} onRow={(r) => open({ src: r.src, kind: 'invoice', doc_id: r.doc_id, booking_ref: r.booking_ref, ff_shipment_id: r.ff_shipment_id })} withTotal />}
             </>
           )
         }}
       </FeedView>
+    </div>
+  )
+}
+
+/** Kinetic (SQL 3645): the balance as freight and NVOCC and in its own currencies, and, for Admins, what agents owe on their statements, which is never in it. */
+function OwedBesides() {
+  const on = useFeature('owed_one_figure') && useCompanyKind() === 'kinetic'
+  const [o, setO] = useState<CustomersOwe | null>(null)
+  useEffect(() => { if (!on) return; let live = true; void customersOwe().then((r) => { if (live) setO(r) }); return () => { live = false } }, [on])
+  if (!on || !o) return null
+  const cur = Object.entries(o.by_currency ?? {}).filter(([, v]) => Number(v)), split = splitLabel(Object.fromEntries(cur.map(([c, v]) => [c, Number(v)])))
+  return (
+    <div className="space-y-1.5 text-[13px] text-text-2" data-testid="owed-besides">
+      {!!(o.nvocc?.n || o.freight?.n) && <p>Freight bookings {inrShort(Number(o.freight?.inr ?? 0))}, NVOCC bookings {inrShort(Number(o.nvocc?.inr ?? 0))}{cur.some(([c]) => c !== 'INR') && <>. In its own currency: {split}</>}.</p>}
+      {!!o.agents?.n && <div><p>Agents owe {inrShort(Number(o.agents.inr))} on their statements, not in the balance above:</p>
+        <ul className="mt-1 flex flex-wrap gap-x-4 gap-y-1">{o.agents.rows.map((a) => <li key={a.id}><Link className="text-link hover:underline" to={`/soa/nvocc/${a.id}`}>{a.ref}</Link> {a.agent} · {amountIn(a.currency, Number(a.balance), 0)}</li>)}</ul></div>}
     </div>
   )
 }
@@ -684,7 +705,7 @@ function PaymentsReceivedReport() {
             </div>
             <div id="payments-received-list" className="scroll-mt-20" />
             <FinTable title="Payments received" subtitle={[f.label]} rows={rows} initialSort={{ col: 'on', desc: true }}
-              onRow={(r) => r.booking_ref && nav(`/freight/${encodeURIComponent(r.booking_ref)}?tab=invoicing`)}
+              onRow={(r) => r.booking_ref && nav(`/${place(r.ff_shipment_id)}/${encodeURIComponent(r.booking_ref)}?tab=invoicing`)}
               total={{ on: 'Total', amount: splitLabel(split), tds: splitLabel(tds) }}
               cols={[
                 { key: 'on', label: 'Received on', value: (r) => r.received_on },
@@ -760,7 +781,7 @@ function PaymentsDueReport() {
               ))}
             </div>
             <ApTable title={pick == null ? 'Open bills by due date' : `Bills due: ${weeks[pick].label}`} subtitle={[`Open on ${f.today}`]} rows={list} today={f.today}
-              onRow={(r) => (r.booking_ref ? nav(`/freight/${encodeURIComponent(r.booking_ref)}`) : window.open(zohoDocUrl('bill', r.doc_id), '_blank', 'noopener'))}
+              onRow={(r) => (r.booking_ref ? nav(bookingPath(r.booking_ref)) : window.open(zohoDocUrl('bill', r.doc_id), '_blank', 'noopener'))}
               total={{ no: 'Total', balinr: inr(list.reduce((s, r) => s + r.balance_inr, 0)) }} />
           </div>
         )
