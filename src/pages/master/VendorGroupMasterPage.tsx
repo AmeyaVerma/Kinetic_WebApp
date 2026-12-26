@@ -204,10 +204,11 @@ export function VendorGroupMasterPage({ config }: { config: GroupMasterConfig })
   const [adding, setAdding] = useState(false)
   const [draft, setDraft] = useState({ name: '', code: '', country: '' })
   const activeCompanyId = useAuthStore((s) => s.activeCompanyId)
+  const hasCountry = config.table !== 'cfs' // the CFS list holds Indian yards only and has no country column
   const addRecord = async () => {
     if (!draft.name.trim() || !activeCompanyId) return
     setSaving(true); setError(null)
-    const { error: err } = await supabase.from(config.table).insert({ tenant_id: activeCompanyId, name: draft.name.trim(), code: draft.code.trim() || null, country: draft.country.trim() || null, status: 'Active', review_status: 'Ready' })
+    const { error: err } = await supabase.from(config.table).insert({ tenant_id: activeCompanyId, name: draft.name.trim(), code: draft.code.trim() || null, ...(hasCountry ? { country: draft.country.trim() || null } : {}), status: 'Active', review_status: 'Ready' })
     setSaving(false)
     if (err) { setError(err.message); return }
     setAdding(false); setDraft({ name: '', code: '', country: '' }); setTab('all'); await load()
@@ -242,7 +243,7 @@ export function VendorGroupMasterPage({ config }: { config: GroupMasterConfig })
         <Card className="grid grid-cols-1 gap-3 p-4 sm:grid-cols-4">
           <label className="text-xs text-muted sm:col-span-2">Name<TextInput className="mt-1" value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} /></label>
           <label className="text-xs text-muted">Code (optional)<TextInput className="mt-1" value={draft.code} onChange={(e) => setDraft({ ...draft, code: e.target.value })} /></label>
-          <label className="text-xs text-muted">Country (optional)<CountrySelect className="mt-1" value={draft.country} onChange={(v) => setDraft({ ...draft, country: v })} /></label>
+          {hasCountry && <label className="text-xs text-muted">Country (optional)<CountrySelect className="mt-1" value={draft.country} onChange={(v) => setDraft({ ...draft, country: v })} /></label>}
           <div className="sm:col-span-4"><Button size="sm" disabled={saving || !draft.name.trim()} onClick={() => void addRecord()}>Save</Button></div>
         </Card>
       )}

@@ -53,7 +53,10 @@ From the security health check (all companies)
 - The site sends two more headers (`Content-Security-Policy` for base, forms and framing, `Cross-Origin-Opener-Policy`).
 - A save in the background that fails is said on screen. Kinetic Rates: adding and removing a line goes straight to the database; where lines are kept, removing still asks for the reason. Bookings are read before what is matched to them, long lists are read to the end, and the monthly export has the last day of the month.
 - Salary: changing the month quickly no longer mixes two months, also when something saved in the month before answers late, and an error stays readable.
-- Fedrex: a tariff whose rates could not be saved is set aside and said, and a job order takes the newest active tariff. These are the only changes in Fedrex's own pages (three files; `tests/release/fedrex.json` was renewed for exactly these three).
+- Fedrex: a tariff whose rates could not be saved is set aside and said, and a job order takes the newest active tariff. A customer gets one running tariff for one CFS, a tariff made today can get its rates today, a copy that fails half way changes nothing, and Masters counts the shipping lines and vessels. These are the only changes in Fedrex's own pages (`CfsJobOrderPage`, `CfsTariffs`, `CustomerTariff`, `CfsMasterEdit`; `tests/release/fedrex.json` was renewed for exactly these).
+- Settings: Year close, Monthly export and Emails open their own page again (wrong on live now). The "Saved" tick on a button no longer breaks a tab (on live now).
+- Master data, Vendors, CFS: Add works. Purchase PDFs open in the simple view. The history of a booking and the audit export name colleagues whose home company is another one.
+- 3451: whether a second Admin must agree on an SOA, and who may manage portal logins, goes by the role in the company concerned. So reopening an SOA or not carrying one over asks for a second Admin whenever the company has one; before, that depended on which company the others had open. The Fedrex comparison leaves this one function out.
 - Newer versions of libraries, and four layout files that nothing used are gone.
 
 Corrected after the review of Release & QA (in the files themselves)
@@ -73,13 +76,13 @@ Corrected after the second review of Release & QA
 
 ### Database
 
-- Files: `supabase/migrations/3450`, then `3500` to `3758`: 134 files, each with its own undo file. None has run on the live project.
+- Files: `supabase/migrations/3450` and `3451`, then `3500` to `3758`: 135 files, each with its own undo file. None has run on the live project.
 - Order: the file number. Run each file as one transaction and stop at the first error: `psql -X -1 -v ON_ERROR_STOP=1 -f <file>`, the undo files too. The files have no `begin` and `commit` of their own: without `-1` a fault leaves half a file behind and the 5 seconds below do not count. Another tool must do the same, one transaction for each whole file.
 - `claude/rks-portal-new-ui` changes two of the same functions in its 3472: `account_statement` and `rks_portal_statement`. Both branches close the statement for RKS and both expect the text of before, so the second one stops with "not as expected" and changes nothing. Both ways were tried on a copy:
   - This branch first, as planned: in 3472 leave out its two lines for `account_statement` and `rks_portal_statement`. The rest of 3470 to 3472 runs as it is.
   - That branch first: in our 3624 the old and the new text of `account_statement` need the added words `or public.is_rks_tenant(public.auth_tenant_id())`, and in our 3735 the two lines for these functions are left out.
   - On the page, `src/pages/rks/portal/RksPortal.tsx`: take the version of that branch. It shows one line that asks for a statement by a request; that line needs its change in `PortalRequests.tsx`, so it is not shown here.
-- A second run of a file stops by itself and changes nothing (3450 may run twice; it does the same again).
+- A second run of a file stops by itself and changes nothing (3450 and 3451 may run twice; they do the same again).
 - Every file from 3500 on, and every undo, waits 5 seconds at most for a busy table (`set local lock_timeout`, on its first lines). It then stops with "canceling statement due to lock timeout", nothing is changed, and it is run again.
 - Who runs them: the usual role. **3521, 3580, 3675 and 3720 change rules on the file storage (`storage.objects`), so they need a role that may change its rules.** The role `postgres` of the live project should be able to; that is to be confirmed. The SI files use the storage rules of the booking documents and need nothing new. Check this before starting; if that role is not at hand, stop.
 - Before starting: a fresh backup, and pause the frequent jobs `bl-auto-check`, `push-run` and `ops-alerts`. On 25 Dec they locked against the release (two failed runs, no harm).
@@ -92,7 +95,7 @@ Corrected after the second review of Release & QA
 - After the last file run `analyze`, or the first weekly check is slow.
 
 Order of the release
-1. `3450_signing_pin_attempts.sql`. The new `sign-document` needs it.
+1. `3450_signing_pin_attempts.sql`, which the new `sign-document` needs, then `3451_role_in_the_open_company.sql`.
 2. The five functions (see "Functions to deploy"), `sign-document` first. They work with the site and the database of today.
 3. Pause the jobs, then the database files in number order, without 3637, 3659, 3693, 3699, 3710, 3721, 3749 and 3758.
 4. The website, straight after. Database and website belong together.
@@ -147,8 +150,8 @@ Rows of Kinetic in `kl_settings`. Each can be turned off alone, by its undo file
 
 ### Tested, on local copies only
 
-- On the joined code with the security health check: all 134 files on a fresh copy of the live structure and data, once in number order and once in the order of the release: the same database. A second run is refused by each of the 133 files from 3500 on; 3450 does the same again. All undone in reverse, and also undone after step 3 alone: the 1,763 functions of `public` with their rights, the policies, triggers, views and timed jobs as before. Only the new tables, columns and indexes stay, with ten history triggers, two read rules, and the rule that keeps the store of signed BLs closed.
-- `node scripts/test-release.mjs --db <copy> --old <copy before round two>`: GREEN, all 126 passed (types, lint, build, offline suites, database suites, Fedrex the same).
+- On the joined code with the security health check: all 135 files on a fresh copy of the live structure and data, once in number order and once in the order of the release: the same database. A second run is refused by each of the 133 files from 3500 on; 3450 and 3451 do the same again. All undone in reverse, and also undone after step 3 alone: the 1,763 functions of `public` with their rights, the policies, triggers, views and timed jobs as before. Only the new tables, columns and indexes stay, with ten history triggers, two read rules, and the rule that keeps the store of signed BLs closed.
+- `node scripts/test-release.mjs --db <copy> --old <copy before round two>`: GREEN, all 127 passed (types, lint, build, offline suites, database suites, Fedrex the same).
 - The two faults of the review, repeated first on a copy, then tested as put right: `tests/kinetic/boxes-follow-db.sql` (the merge, the pick-up, and the one-time step of the file on CROs left behind), `tests/kinetic/crodepot.run.mjs` (the depot the screens read) and `tests/kinetic/last-check-db.sql`. The undo, also of a release given up before the switch files: `tests/release/undo-safe-db.sh`.
 - The new headers in a full Chromium, with the site served by the rules of `vercel.json` itself: a PDF in a frame, a PDF made here and a stored file in a new tab, the print window, a download, the BL preview, the SI beside the BL and calls to another address. All work, the browser reported nothing blocked.
 - RKS portal on screen, as Admin and Accounts of a customer, 1440 and 390 wide: the card is gone, the invoices stand there. The Kinetic portal gives the same picture as before, dot for dot. In the database every role: `tests/access/open-doors-db.sql`.
@@ -183,7 +186,7 @@ Rows of Kinetic in `kl_settings`. Each can be turned off alone, by its undo file
 - To switch off only the new BL screens or the signature: the undo of 3749 or 3721, nothing else.
 - Database: the undo files in reverse number order, 3758 first, 3500 last. Do not skip any. The same holds when the release is given up after step 3, before the switch files of step 6: their undo files then change nothing.
 - If it is given up in the middle of step 3: begin with the undo of the last file that went through, and take every one below it.
-- Then function `sign-document`: put the version of before back. Only after that `3450_undo.sql`, because the new function needs what it takes away. The other four functions can stay.
+- Then function `sign-document`: put the version of before back. Only after that `3451_undo.sql` and `3450_undo.sql`, because the new function needs what it takes away. The other four functions can stay.
 - 3521: a pass an Admin gave for one door of an import, the House BL alone or the DO alone, is set aside, because the old rule would read it as a pass for both. It comes back when 3521 is run again; until then an Admin passes that booking anew. Other passes stay and cover everything again, as passes did before.
 - 3560: takes only the four people it put on the list of container notices; people added since stay. Closing by itself is off again, also when an Admin had said yes.
 - What people typed stays in its tables and is shown again when the files are run again. Signed BLs stay in their closed store.
