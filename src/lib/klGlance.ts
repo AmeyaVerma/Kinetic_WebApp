@@ -27,7 +27,9 @@ export interface KlGlance {
 export type KlTab = 'shipment' | 'container' | 'documents' | 'lifecycle' | 'invoicing' | 'do_desk' | 'dnd'
 /** hbl: this person makes the House BLs (the documents job); the containers person has the Documents tab too, but the House BL is not his next step */
 export type KlMay = ReadonlySet<KlTab | 'hbl'>
-export interface KlTodo { key: string; title: string; sub: string; chip?: { text: string; tone: 'red' | 'amber' | 'grey' }; go?: { label: string; tab: KlTab; /** opens the new invoice itself, not only the tab */ make?: boolean } }
+/** The invoice a Make button starts */
+export type KlBill = 'freight' | 'local'
+export interface KlTodo { key: string; title: string; sub: string; chip?: { text: string; tone: 'red' | 'amber' | 'grey' }; go?: { label: string; tab: KlTab; /** opens the new invoice itself, of this type, not only the tab */ make?: KlBill } }
 
 /** The tab where a stage's date is typed, or its paper made. */
 export const STAGE_TAB: KlTab[] = ['shipment', 'container', 'container', 'container', 'documents', 'container', 'container', 'container']
@@ -71,7 +73,7 @@ export function hblStep(g: KlGlance): HblStep | null {
 }
 
 /** The one main button: the most pressing thing this person can do here, or null when there is nothing for them. */
-export function klMainAction(g: KlGlance, may: KlMay): { label: string; tab: KlTab; make?: boolean } | null {
+export function klMainAction(g: KlGlance, may: KlMay): { label: string; tab: KlTab; make?: KlBill } | null {
   if (g.closed || g.cancelled || g.held) return null
   const h = hblStep(g), no = g.stage_no, sailed = no >= 3, arrived = no >= 5, imp = g.import, short = g.on_it < g.qty
   const due = !!g.empties.last_day && daysTo(g.empties.last_day, g.today) <= SOON
@@ -100,7 +102,7 @@ export function klMainAction(g: KlGlance, may: KlMay): { label: string; tab: KlT
     [no >= 5 && no < 7, no === 5 ? 'Enter delivery dates' : 'Enter empty returns', 'container'],
     [no >= 7 && g.admin && !g.stops.length, 'Close booking', 'lifecycle'],
   ]
-  for (const [on, label, tab] of want) if (on && may.has(tab)) return tab === 'invoicing' && label.startsWith('Make ') ? { label, tab, make: true } : { label, tab }
+  for (const [on, label, tab] of want) if (on && may.has(tab)) return tab === 'invoicing' && label.startsWith('Make ') ? { label, tab, make: label === 'Make local invoice' ? 'local' : 'freight' } : { label, tab }
   return null
 }
 
@@ -109,7 +111,7 @@ export function klWhatIsLeft(g: KlGlance, may: KlMay): KlTodo[] {
   if (g.closed || g.cancelled) return []
   const out: (KlTodo & { rank: number })[] = [], t = g.today, no = g.stage_no, imp = g.import
   const go = (label: string, tab: KlTab) => (may.has(tab) ? { label, tab } : undefined)
-  const make = () => (may.has('invoicing') ? { label: 'Make', tab: 'invoicing' as const, make: true } : undefined)
+  const make = (bill: KlBill) => (may.has('invoicing') ? { label: 'Make', tab: 'invoicing' as const, make: bill } : undefined)
   const add = (rank: number, x: KlTodo) => out.push({ ...x, rank })
   const rest = g.boxes - g.empties.back, doOut = doneDo(g), blOut = hblOut(g)
   if (g.boxes > 0 && rest > 0 && no >= (imp ? 5 : 6)) {
@@ -129,8 +131,8 @@ export function klWhatIsLeft(g: KlGlance, may: KlMay): KlTodo[] {
     const over = no >= LAST, list = g.waits.filter((w) => (imp ? w.do : w.bl) && !(over && w.part === 'paper')), r = soon ? 2 : 6, sub = over ? 'Needed before closing' : `Needed before ${what}`
     for (const w of list) {
       if (w.key === 'terms') add(2, { key: w.key, title: 'Prepaid or Collect not set', sub: 'It decides who collects the freight', go: go('Enter', 'shipment') })
-      else if (w.key === 'freight') add(r, { key: w.key, title: 'Freight invoice not made', sub, go: make() })
-      else if (w.key === 'local') add(r, { key: w.key, title: 'Local invoice not made', sub, go: make() })
+      else if (w.key === 'freight') add(r, { key: w.key, title: 'Freight invoice not made', sub, go: make('freight') })
+      else if (w.key === 'local') add(r, { key: w.key, title: 'Local invoice not made', sub, go: make('local') })
       else if (w.key === 'agent') add(r, { key: w.key, title: "Agent's confirmation not marked", sub: `The agent collects this freight. ${sub}`, go: go('Mark', 'documents') })
       else if (w.key === 'hbl') add(r + 0.2, { key: w.key, title: 'Original House BL not back', sub: `Or surrendered, seaway or express. ${sub}`, go: go('Mark', 'documents') })
       else if (w.key === 'line_do') add(r + 0.1, { key: w.key, title: "Line's DO not received", sub, go: go('Mark', 'documents') })

@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Check, ChevronLeft } from 'lucide-react'
 import type { Booking } from '../../lib/types'
 import { bookingTypeLabel } from '../../lib/bookingType'
-import { STAGE_SHORT, STAGE_TAB, klAlertLine, klMainAction, klWhatIsLeft, shipAt, stageWords, type KlGlance, type KlMay, type KlTab } from '../../lib/klGlance'
+import { STAGE_SHORT, STAGE_TAB, klAlertLine, klMainAction, klWhatIsLeft, shipAt, stageWords, type KlBill, type KlGlance, type KlMay, type KlTab } from '../../lib/klGlance'
 import { markClosedHere, useScenes } from '../../lib/scenes'
 import { motionOn } from '../../lib/motionKit'
 import { LifecycleVesselLine } from '../ff/LifecycleVesselLine'
@@ -31,7 +31,7 @@ import { KL_STATUS_CHIP } from './klStatusChip'
 export function KlBookingTop({ booking: b, glance: g, status, statusWaiting, onHold, more, may, go, tab, tabs, below, notes }: {
   booking: Booking; glance: KlGlance | null | undefined; status: string | null; statusWaiting: boolean; onHold: boolean
   more: { label: string; run: () => void; show?: boolean }[]
-  may: KlMay; go: (tab: KlTab, make?: boolean) => void
+  may: KlMay; go: (tab: KlTab, make?: KlBill) => void
   /** the tab that is open: Edit stays on it when it is one that is edited */
   tab: string
   /** the tabs this person has; a stage is a button only when its tab is among them */
@@ -150,7 +150,7 @@ export function KlStageRow({ g, onPick, tabs }: { g: KlGlance; onPick?: (tab: Kl
 
 const TONE = { red: 'hold', amber: 'customs', grey: 'booked' } as const
 /** What is left on the booking, the most pressing first. */
-export function KlLeftCard({ g, may, go, onHold }: { g: KlGlance | null | undefined; may: KlMay; go: (tab: KlTab, make?: boolean) => void; onHold: boolean }) {
+export function KlLeftCard({ g, may, go, onHold }: { g: KlGlance | null | undefined; may: KlMay; go: (tab: KlTab, make?: KlBill) => void; onHold: boolean }) {
   const [all, setAll] = useState(false)
   const list = g ? klWhatIsLeft(g, may).filter((x) => !onHold || x.key === 'empties') : []
   const say = (t: string) => <p className="bk-muted px-5 pb-2 text-[13px]">{t}</p>

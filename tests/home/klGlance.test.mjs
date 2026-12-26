@@ -41,7 +41,7 @@ assert.equal(main({ cro: null }), 'Issue CRO'); assert.ok(left({ cro: null }).in
 { const box = new Set(['shipment', 'container', 'documents', 'do_desk', 'lifecycle', 'dnd']), got = { ...imp, stage_no: 5, hbl_out: null, do: { no: 'DO/1', on: '2026-12-20', till: null } }
   assert.equal(main(got), 'Tick House BL released'); assert.equal(main(got, box), 'Enter delivery dates') }
 // Make freight invoice opens the new invoice itself; the Tax Invoice's two papers stay after the DO; detention goes where it is charged
-assert.equal(klMainAction({ ...base, stage_no: 3, hbl: [hbl({ status: 'Issued' })], waits: [wait('freight')] }, all).make, true); assert.equal(klMainAction(base, all).make, undefined)
+assert.equal(klMainAction({ ...base, stage_no: 3, hbl: [hbl({ status: 'Issued' })], waits: [wait('freight')] }, all).make, 'freight'); assert.equal(klMainAction({ ...base, stage_no: 3, hbl: [hbl({ status: 'Issued' })], waits: [wait('local')] }, all).make, 'local'); assert.equal(klMainAction(base, all).make, undefined)
 { const out = { ...base, ...imp, do: { no: 'DO/1', on: '2026-12-20', till: null }, igm: false, can: false }, t = klWhatIsLeft(out, all)
   assert.ok(t.some((x) => x.key === 'can') && t.find((x) => x.key === 'igm').go.tab === 'shipment'); assert.ok(!klWhatIsLeft({ ...out, igm: true, can: true }, all).some((x) => ['can', 'igm'].includes(x.key))) }
 { const t = klWhatIsLeft({ ...base, ...imp, stage_no: 7, do_marked: '2026-12-01', stops: ['TESU1 has 3 days of detention not billed or waived', 'the Tax Invoice is still to be made, the proforma is paid: PF1'] }, all)

@@ -114,7 +114,7 @@ export function klWork(f: KlFacts): WorkRow[] {
     if (me.accounts && !billed.has(j.ref) && !f.unbilled.some((u) => u.kind === 'nvocc' && u.ref === j.ref)) {
       const inv = left.filter(isInvoice)
       // an export's invoice is wanted when it sails, an import's in the 15 days before it arrives
-      if (inv.length && (imp ? comes !== null && comes <= 15 || !!j.arrived : j.stage >= 2)) go(`inv:${j.id}`, imp ? comes : until(j.etd), inv.length > 1 ? 'Make the freight and local invoices' : `Make the ${inv[0].key} invoice`, facts, 'Make invoice', `${at(j.ref, 'invoicing')}&new=sales`)
+      if (inv.length && (imp ? comes !== null && comes <= 15 || !!j.arrived : j.stage >= 2)) go(`inv:${j.id}`, imp ? comes : until(j.etd), inv.length > 1 ? 'Make the freight and local invoices' : `Make the ${inv[0].key} invoice`, facts, 'Make invoice', `${at(j.ref, 'invoicing')}&new=sales&bill=${inv.some((n) => n.key === 'freight') ? 'freight' : 'local'}`)
       else if (!inv.length && left.some((n) => n.key.startsWith('inv:')) && (imp ? !!j.arrived || comes !== null && comes <= 0 : j.stage >= 3)) go(`pay:${j.id}`, 0, 'Payment to record or ask for', line(j.ref, j.customer, `the ${imp ? 'DO' : 'BL'} waits for it`), 'Open invoices', at(j.ref, 'invoicing'))
     }
   }
@@ -125,9 +125,9 @@ export function klWork(f: KlFacts): WorkRow[] {
     for (const u of f.unbilled) if (!billed.has(u.ref) && !(u.proforma && paid.has(u.ref))) {
       const part = u.missing_part === 'freight' || u.missing_part === 'local' ? `${u.missing_part} ` : ''
       const to = u.kind === 'nvocc' ? at(u.ref, 'invoicing') : `/freight/${u.booking_id}?tab=invoicing`
-      go(`unb:${u.booking_id}`, u.days === null ? null : -Math.max(0, u.days), u.proforma ? 'Make the tax invoice once it is paid' : `Make the ${part}invoice`, line(u.ref, u.customer, u.sailed && `since ${shortDate(u.sailed)}`), u.proforma ? 'Open invoices' : 'Make invoice', u.proforma ? to : `${to}&new=sales`)
+      go(`unb:${u.booking_id}`, u.days === null ? null : -Math.max(0, u.days), u.proforma ? 'Make the tax invoice once it is paid' : `Make the ${part}invoice`, line(u.ref, u.customer, u.sailed && `since ${shortDate(u.sailed)}`), u.proforma ? 'Open invoices' : 'Make invoice', u.proforma ? to : `${to}&new=sales${u.kind === 'nvocc' ? `&bill=${part ? u.missing_part : 'freight'}` : ''}`)
     }
-    for (const d of f.detention) d.raised ? go(`det:${d.ref}`, null, `Detention charged, invoice to make: ${plural(d.n, 'container')}`, line(d.ref, d.customer), 'Make invoice', `${at(d.ref, 'invoicing')}&new=sales`)
+    for (const d of f.detention) d.raised ? go(`det:${d.ref}`, null, `Detention charged, invoice to make: ${plural(d.n, 'container')}`, line(d.ref, d.customer), 'Make invoice', `${at(d.ref, 'invoicing')}&put=detention`)
       : go(`det:${d.ref}`, null, `Detention to charge: ${plural(d.n, 'container')}`, line(d.ref, d.customer), 'Open detention', '/free-days?tab=dnd')
     for (const r of f.repairs) if (r.stage === 'to_recover') go(`rec:${r.id}`, null, 'Repair to invoice', line(r.no, r.ref, r.job), 'Open', r.ref ? at(r.ref, 'invoicing') : '/free-days?tab=repairs')
   }
