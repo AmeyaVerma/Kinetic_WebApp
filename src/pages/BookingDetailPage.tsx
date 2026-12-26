@@ -21,6 +21,7 @@ import { DocumentFieldsSection } from '../components/booking/DocumentFieldsSecti
 import { BookingEditProvider, useBookingEdit, useFieldBinding } from '../components/booking/BookingEditContext'
 import { BookingEditBar } from '../components/booking/BookingEditBar'
 import { BookingAuditLog } from '../components/booking/BookingAuditLog'
+import { KlBookingHistory } from '../components/kinetic/KlBookingHistory'
 import { BookingOverviewTab } from '../components/booking/BookingOverviewTab'
 import { DepotPicker } from '../components/booking/DepotPicker'
 import { PodAgentPicker } from '../components/booking/PodAgentPicker'
@@ -465,7 +466,7 @@ function BookingDetailPageFull() {
 
 /**
  * Part 3 (18 Dec): the Kinetic NVOCC booking page in the RKS pattern. The header (KlBookingHeader) holds the number, status, Edit and the
- * More menu (Print, Copy booking no., Hold or Resume, Reuse booking, Copy link) with the small lifecycle ship under it; the tab is kept
+ * More menu (Print, Copy booking no., Hold or Resume, Copy booking, Copy link) with the small lifecycle ship under it; the tab is kept
  * in the address (?tab=...) like RKS, so a copied link opens the same tab.
  */
 function KlNvoccBody({ booking, klStatus, klWait, isAdmin, allocated, boxCount, setBoxCount, entries, activitiesCount }: {
@@ -584,6 +585,7 @@ function KlNvoccTabs({ booking, tab: raw, setTab, isAdmin, allocated, setBoxCoun
   const currentUser = useCurrentUser()
   const { editing } = useBookingEdit()
   const aliased = KL_TAB_ALIAS[raw] ?? raw
+  const histOn = useFeature('nv_history')
   const tab = tabs.some((t) => t.key === aliased) ? aliased : 'overview'
   return (
     <>
@@ -671,7 +673,7 @@ function KlNvoccTabs({ booking, tab: raw, setTab, isAdmin, allocated, setBoxCoun
         {tab === 'comments' && (booking.dbId
           ? <CommentsView record={{ table: 'bookings', id: booking.dbId }} onCount={setCommentCount} />
           : <BkCard><p className="bk-muted text-[13px]">Save the booking first.</p></BkCard>)}
-        {tab === 'history' && (
+        {tab === 'history' && (histOn ? <KlBookingHistory bookingId={booking.dbId} version={activitiesCount} /> :
           <BkCard title="History">
             <p className="bk-caption mb-2">Every save on this booking, with the old and new value and who made it.</p>
             <BookingAuditLog dbId={booking.dbId} key={booking.dbId + String(activitiesCount)} />
