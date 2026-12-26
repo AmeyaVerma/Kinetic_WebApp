@@ -54,7 +54,10 @@ export function KlReleaseGate({ bookingId, bookingRef, onChanged }: { bookingId:
   useEffect(() => { void load() }, [load])
   // the button just pressed is gone once the point is marked: the keyboard then stays here, on the answer, and does not jump to the top of the page
   const answer = useRef<HTMLParagraphElement>(null)
-  useEffect(() => { if (document.activeElement === document.body) answer.current?.focus({ preventScroll: true }) }, [s])
+  useEffect(() => {
+    const t = window.setTimeout(() => { if (document.activeElement === document.body) answer.current?.focus({ preventScroll: true }) }, 250) // after the pop-up has closed
+    return () => window.clearTimeout(t)
+  }, [s, said])
 
   if (off.missing) return <NotSwitchedOn what="The release card" file="3521" />
   if (off.error) return <p role="alert" className="text-[13px] text-danger">The release check did not load: {off.error}</p>
