@@ -81,7 +81,7 @@ export function DoDeskPage() {
     const t = turnOf(r), booking = `/nvocc/${encodeURIComponent(r.bookingRef)}`
     if (t.act === 'containers') return <WorkButton to={`${booking}?tab=documents`} label={`Print the DO of ${r.bookingRef}`}>Print DO</WorkButton>
     if (t.act === 'release') return mayUse && r.state === 'Ready to issue' ? <WorkButton main onClick={() => { setSel(r.bookingId); setIssuing(true) }} label={`Issue the DO of ${r.bookingRef}`}>Issue DO</WorkButton> : <WorkButton to={booking} label={`Open ${r.bookingRef}`}>Open</WorkButton>
-    if (t.who === 'accounts' || t.who === 'customer') return <WorkButton main={isMine(t.who, lanes)} to={`${booking}?tab=${lanes.accounts || admin ? 'invoicing' : 'documents'}`} label={`Invoices of ${r.bookingRef}`}>{lanes.accounts || admin ? 'Invoices' : 'Open'}</WorkButton>
+    if (t.who === 'accounts' || t.who === 'customer') return <WorkButton main={isMine(t.who, lanes)} to={`${booking}?tab=${lanes.accounts || admin ? 'invoicing' : 'documents'}`} label={`${lanes.accounts || admin ? 'Invoices' : 'Open'}: ${r.bookingRef}`}>{lanes.accounts || admin ? 'Invoices' : 'Open'}</WorkButton>
     return <WorkButton main={isMine(t.who, lanes)} onClick={() => show(r)} label={`What the DO of ${r.bookingRef} waits for`}>{t.who === 'agent' ? 'Mark collection' : 'Mark it'}</WorkButton>
   }
   const heads = turns ? ['Booking · HBL', 'Consignee', 'Vessel · Arrived', 'Invoice', 'Waiting on', 'Last free day', 'DO', ''] : ['Booking · HBL', 'Consignee', 'Vessel · Arrived', 'Invoice', 'Waits for', 'Free days till', 'DO']
