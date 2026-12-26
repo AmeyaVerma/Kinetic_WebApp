@@ -15,9 +15,9 @@ begin
   set local session_replication_role = replica;
   insert into bookings (id, tenant_id, booking_ref, module, direction, pol, pod, booking_date, etd, eta, container_type, container_qty, workflow_status, depot_id, return_depot_id)
     values (ex, k, 'TBOX-1', 'nvocc', 'Export', 'NHAVA SHEVA', 'Jebel Ali', current_date, now() + interval '5 days', now() + interval '9 days', '20GP', 2, 'Booked', d[1], null),
-           (im, k, 'TBOX-2', 'nvocc', 'Import', 'JEBEL ALI', 'MUNDRA', current_date - 40, now() - interval '30 days', now() - interval '20 days', '20GP', 1, 'Booked', null, d[3]);
+           (im, k, 'TBOX-2', 'nvocc', 'Import', 'JEBEL ALI', 'Jawaharlal Nehru (Nhava Sheva)', current_date - 40, now() - interval '30 days', now() - interval '20 days', '20GP', 1, 'Booked', null, d[3]);
   insert into containers (id, tenant_id, container_no, size, container_type, fleet_status, current_port, port, current_depot_id, depot)
-    select c[x], k, n[x], '20', '20GP', case when x = 3 then 'full_out' else 'available' end, 'NHAVA SHEVA', 'NHAVA SHEVA', d[case when x = 4 then 2 else 1 end], 'TEST YARD ' || case when x = 4 then 2 else 1 end from generate_series(1, 4) x;
+    select c[x], k, n[x], '20', '20GP', case when x = 3 then 'full_out' else 'available' end, case when x = 3 then 'JEBEL ALI' else 'NHAVA SHEVA' end, case when x = 3 then 'JEBEL ALI' else 'NHAVA SHEVA' end, d[case when x = 4 then 2 else 1 end], 'TEST YARD ' || case when x = 4 then 2 else 1 end from generate_series(1, 4) x;
   set local session_replication_role = origin;
 
   -- 1 the VGM: declared after and before the container is on the booking
@@ -57,7 +57,7 @@ begin
   insert into booking_containers (tenant_id, booking_id, container_id, size_group, allocated_at, released_at, release_reason) values (k, im, c[2], '20GP', now(), now(), 'returned');
   insert into booking_milestones (tenant_id, booking_id, key, completed_at, note) select k, b, 'lc_close', now(), 'closed for the test' from unnest(array[ex, im]) b;
   perform pg_temp.eq('the export ends at the far port', (select current_port || '/' || coalesce(depot, 'no depot') || '/' || fleet_status from containers where id = c[1]), 'JEBEL ALI/no depot/available');
-  perform pg_temp.eq('the import ends at the return depot', (select current_port || '/' || depot || '/' || fleet_status from containers where id = c[3]), 'MUNDRA/TEST YARD 3/empty_returned');
+  perform pg_temp.eq('the import ends at the return depot', (select current_port || '/' || depot || '/' || fleet_status from containers where id = c[3]), 'NHAVA SHEVA/TEST YARD 3/empty_returned');
   perform pg_temp.eq('a container that went on another booking since is left alone', (select current_port from containers where id = c[2]), 'SOHAR');
 end $$;
 rollback;

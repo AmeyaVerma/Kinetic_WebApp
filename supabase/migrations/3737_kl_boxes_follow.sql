@@ -71,8 +71,8 @@ update public.cro_documents c set depot_id = public._depot_now(c.depot_id) from 
 select pg_temp.swaps(3737, 'public.kl_close_frees_boxes()',
   $o$     where c.id = r.container_id and (c.current_booking_id is null or c.current_booking_id = new.booking_id);
 $o$, $n$     where c.id = r.container_id and (c.current_booking_id is null or c.current_booking_id = new.booking_id);
-    -- 3737: it stands where it came back, unless a fleet movement said so already, or it has moved since
-    update public.containers c set current_port = coalesce(upper(nullif(btrim(b.pod), '')), c.current_port), current_depot_id = public._depot_now(b.return_depot_id),
+    -- 3737: it stands where it came back (the port by the one name the fleet uses, not the booking's longer one), unless a fleet movement said so already, or it has moved since
+    update public.containers c set current_port = coalesce(public._kl_port_key(b.pod), c.current_port), current_depot_id = public._depot_now(b.return_depot_id),
            depot = case when b.return_depot_id is null then null else (select d.name from public.empty_depots d where d.id = public._depot_now(b.return_depot_id)) end
       from public.bookings b
      where b.id = new.booking_id and c.id = r.container_id and (c.current_booking_id is null or c.current_booking_id = new.booking_id) and c.fleet_status in ('available', 'empty_returned')
