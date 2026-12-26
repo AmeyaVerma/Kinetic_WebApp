@@ -14,6 +14,7 @@ import { useCompanyKind } from '../../../lib/company'
 import { OWED_WORD } from '../../../lib/companyReport'
 import { ZohoLateCard } from './ZohoLateCard'
 import { ZohoOpenCard } from './ZohoOpenCard'
+import { PaidNoBankCard } from './PaidNoBankCard'
 import { MetricCard } from '../../ui/MetricCard'
 import { AdminOnlyTag } from '../../ui/AdminOnlyTag'
 import { bankToMatch } from './bankToMatch'
@@ -237,6 +238,8 @@ export function FinanceOverview() {
 
       {/* F138: paid here, still open in Zoho; hidden for people who may not see Zoho */}
       {!simple && <ZohoOpenCard />}
+      {/* SQL 3666: marked paid, but not in the bank after 3 days; Admins only */}
+      {!simple && <PaidNoBankCard isAdmin={a.full} />}
 
       {/* Admin only: the totals and profit Ameya keeps for Admins */}
       {a.full && (seeSales || seeBuy) && (

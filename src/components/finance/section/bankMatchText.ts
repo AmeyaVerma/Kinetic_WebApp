@@ -4,6 +4,8 @@ export interface BankLink {
   /** a number without a booking_id is an NVOCC booking (SQL 3663) */
   invoice_id: string | null; receipt_id: string | null; bill_source: 'erp' | 'zoho' | null; bill_ref: string | null
   doc_no: string | null; party: string | null; note: string | null; by: string | null; at: string
+  /** put on a payment that was recorded earlier (SQL 3666): taking it off leaves the payment */
+  paid_before?: boolean
 }
 export interface BankSuggestion {
   kind: 'invoice' | 'bill'; invoice_id: string | null; bill_source: 'erp' | 'zoho' | null; bill_ref: string | null; doc_no: string; party: string | null

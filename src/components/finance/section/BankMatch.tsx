@@ -133,7 +133,7 @@ export function BankMatchPanel({ line, m, isAdmin, onClose, onChanged, several, 
     const { error } = await supabase.rpc('bank_unlink', { p_link: l.id, p_reason: why })
     if (error) { setMsg({ ok: false, text: error.message }); return }
     setRemoving(null); setWhy('')
-    setMsg({ ok: true, text: l.kind === 'receipt' ? 'Match removed and its payment voided. The bank line is free to match again.' : 'Match removed. The bank line is free to match again.' })
+    setMsg({ ok: true, text: l.kind === 'receipt' && !l.paid_before ? 'Match removed and its payment voided. The bank line is free to match again.' : 'Match removed. The bank line is free to match again.' })
     onChanged()
   }
 
@@ -178,10 +178,10 @@ export function BankMatchPanel({ line, m, isAdmin, onClose, onChanged, several, 
                     {removing === l.id ? (
                       <div className="mt-2 flex flex-wrap items-center gap-2">
                         <input className={`${input} min-w-[14rem] flex-1`} value={why} onChange={(e) => setWhy(e.target.value)} placeholder="Why remove it? (e.g. wrong customer)" maxLength={200} autoFocus />
-                        <Button size="sm" disabled={!why.trim()} onClick={() => remove(l)}>{l.kind === 'receipt' ? 'Remove and void payment' : 'Remove'}</Button>
+                        <Button size="sm" disabled={!why.trim()} onClick={() => remove(l)}>{l.kind === 'receipt' && !l.paid_before ? 'Remove and void payment' : 'Remove'}</Button>
                         <Button size="sm" variant="ghost" onClick={() => { setRemoving(null); setWhy('') }}>Keep</Button>
                       </div>
-                    ) : (l.kind !== 'receipt' || isAdmin) ? (
+                    ) : (l.kind !== 'receipt' || l.paid_before || isAdmin) ? (
                       <button className="mt-1.5 text-[11.5px] font-medium text-danger hover:underline" onClick={() => { setRemoving(l.id); setWhy('') }} data-testid="bank-match-remove">Remove this match</button>
                     ) : <p className="mt-1.5 text-[11px] text-text-muted">This match recorded a payment; an Admin can remove it (the payment is voided with it).</p>}
                   </li>

@@ -10,7 +10,7 @@ insert into people_ values ('sid', '594349ec-eea9-40e1-82c9-3cf75ec36ac2'), ('ca
 create or replace function pg_temp.co(c text) returns uuid language sql as $$ select id from public.tenants where company_kind = c $$;
 -- signed in as somebody in a company; back() is the database owner again
 create or replace function pg_temp.be(w text, c text default 'kinetic') returns void language plpgsql as $$ declare u uuid; t uuid; begin
-  perform set_config('role', 'postgres', true); select id into u from people_ where who = w; t := pg_temp.co(c);
+  perform set_config('role', 'postgres', true); perform set_config('request.jwt.claims', '', true); select id into u from people_ where who = w; t := pg_temp.co(c);
   update public.profiles set active_tenant_id = t where id = u; perform set_config('app.auth_tenant_c', '', true);
   perform set_config('request.jwt.claims', json_build_object('sub', u, 'role', 'authenticated')::text, true);
   perform set_config('role', 'authenticated', true); perform public.auth_tenant_id(); end $$;
