@@ -11,6 +11,7 @@ import { boxTurnsAndIdle, type BoxMove, type BoxTurn, type IdleSpell } from './k
  *   out at the POL on its first date (empty pick-up, else stuffing, gate-in or loading); an import box's first date at origin
  *   (stuffing, loading or sailing; the empty pick-up there is not recorded); either comes back on "Empty returned" at the POD.
  * - The fleet moves (container_events): empty picked up from the depot, empty returned to the depot, at the port the move names.
+ *   Those made from a typed date (source 'system') are left out: the date is counted above already.
  * No money column is read. Test, cancelled and voided bookings are left out.
  */
 export interface BoxMovesLoad {
@@ -76,7 +77,7 @@ export async function loadBoxMoves(): Promise<BoxMovesLoad> {
   // fleet moves (left out quietly when the table is not there)
   type Ev = { container_id: string; event: string; event_at: string; port: string | null }
   const ev = await readAll<Ev>((from, to) => supabase.from('container_events').select('container_id, event, event_at, port')
-    .in('event', ['gate_out_depot', 'gate_in_depot']).is('cancelled_at', null).order('event_at').range(from, to))
+    .in('event', ['gate_out_depot', 'gate_in_depot']).is('cancelled_at', null).neq('source', 'system').order('event_at').range(from, to))
   const eventsMissing = !!ev.error && isMissing(ev.error as { code?: string; message?: string })
   let eventsRead = 0
   if (!ev.error) for (const e of ev.data) {

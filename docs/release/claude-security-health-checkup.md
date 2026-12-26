@@ -44,8 +44,7 @@ The two portal branches change some of the same files (see "Joining" below).
 **Live data, read only:** no invoice on the live project is in a foreign currency with a rate of 1, so nothing needs correcting by hand.
 
 ### Left open, on purpose
-- **Kinetic: dates typed on a booking do not move the container in Fleet.** The booking says "Gated in", Fleet says "Available". `kl_set_box_dates` writes the booking's dates only; Fleet follows "Record a move". Joining them touches free days, CRO validity and M&R, so it needs a decision first.
-- A temporary customer rate that ends: back to the standard rate, or the rate before it? The owner decides.
+- Decided by Siddharth on 27 Dec and built: `3763` (a temporary customer rate that ends goes back to the customer's rate of before) and `3764` (Fleet follows the container dates typed on a Kinetic booking). Both run after 3762, before the switches. Undo: 3764, 3763, then the rest. Dates typed before 3764 move nothing until a date of that container is typed or corrected. Test: `tests/kinetic/fleet-follows-db.sql`.
 - VGM of 99,999 kg on a 20GP is accepted without a warning (seen once). RKS Home lists a booking under "Sales invoices yet to be made" though both exist (seen once).
 - The six points agreed with ERP Functionalities (`8782a42c`) were not touched here.
 
