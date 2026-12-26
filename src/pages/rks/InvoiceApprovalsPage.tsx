@@ -108,7 +108,7 @@ export function InvoiceApprovalsPage() {
             <div className={`grid grid-cols-1 gap-4 lg:items-start ${wide ? '' : 'lg:grid-cols-[minmax(300px,380px)_minmax(0,1fr)]'}`}>
               <Card className={`overflow-hidden ${wide ? 'lg:hidden' : ''}`}>
                 {list.length === 0 ? <EmptyState title={empty[tab][0]} hint={empty[tab][1]} /> : (
-                  <ul ref={row.box} className="divide-y divide-[color:var(--row-line)] lg:max-h-[calc(100vh-13rem)] lg:overflow-y-auto" data-testid="approval-list">
+                  <ul ref={row.box} tabIndex={0} aria-label="Invoices" className="divide-y divide-[color:var(--row-line)] lg:max-h-[calc(100vh-13rem)] lg:overflow-y-auto" data-testid="approval-list">
                     {list.map(({ r, play }) => <ApprovalRow key={r.id} r={r} play={play} on={!play && !phone && beside?.id === r.id} onOpen={() => show(r)} />)}
                   </ul>
                 )}

@@ -16,6 +16,7 @@ import { customersOwe, type CustomersOwe } from '../../../lib/customersOwe'
 import { OWED_WORD } from '../../../lib/companyReport'
 import { ZohoLateCard } from './ZohoLateCard'
 import { ZohoOpenCard } from './ZohoOpenCard'
+import { PaidNoBankCard } from './PaidNoBankCard'
 import { MetricCard } from '../../ui/MetricCard'
 import { AdminOnlyTag } from '../../ui/AdminOnlyTag'
 import { bankToMatch } from './bankToMatch'
@@ -183,6 +184,7 @@ export function FinanceOverview() {
   const receipts = useFeed(() => (seeAr ? staffReceipts(fy.from, f.today) : none), [seeAr, fy.from, f.today])
   // 2100 (Ameya, 19 Dec): invoices and purchases not booked in Zoho within 15 days or the same month
   const late = useFeed(() => (seeSales || seeBuy ? zohoLate() : none), [seeSales, seeBuy])
+  const zohoList = useFeature('zoho_open_list') // SQL 3679: RKS; Kinetic once its own Zoho is connected
   const simple = useSimpleView() // 22 Dec: no Zoho or bank matching work on the MD's Overview
   const seeBank = a.see('fin.bank') && !simple, rks = useCompanyKind() === 'rks'
   const [bank, setBank] = useState<{ lines: number; accounts: number } | null | undefined>(undefined)
@@ -240,7 +242,9 @@ export function FinanceOverview() {
       {(seeSales || seeBuy) && !simple && <ZohoLateCard feed={late} seeInvoices={seeSales} seeBuys={seeBuy} />}
 
       {/* F138: paid here, still open in Zoho; hidden for people who may not see Zoho */}
-      {!simple && <ZohoOpenCard />}
+      {!simple && zohoList && <ZohoOpenCard />}
+      {/* SQL 3666: marked paid, but not in the bank after 3 days; Admins only */}
+      {!simple && <PaidNoBankCard isAdmin={a.full} />}
 
       {/* Admin only: the totals and profit Ameya keeps for Admins */}
       {a.full && (seeSales || seeBuy) && (

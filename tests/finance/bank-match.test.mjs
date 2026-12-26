@@ -31,3 +31,10 @@ h = m.matchHover('uncategorized', 5000, { left: 5000, links: [], suggestions: [{
 assert.match(h, /^Not matched in the ERP yet\. Suggested: invoice RKS2627077 \(High\)\./)
 assert.match(m.matchHover('matched', 10, undefined), /Not matched in the ERP yet/)
 console.log('bank-match hover ok')
+
+// D2 (SQL 3663): a number without a freight id is an NVOCC booking
+{
+  const { bookingPath } = await import('../../src/components/finance/section/bankMatchText.ts')
+  if (bookingPath({ booking_id: 'x', booking_ref: 'RKSF1' }) !== '/freight/RKSF1' || bookingPath({ booking_id: null, booking_ref: 'KLNVO1' }) !== '/nvocc/KLNVO1' || bookingPath({ booking_id: null, booking_ref: null }) !== '') throw new Error('bookingPath')
+  console.log('ok: a match opens its freight or NVOCC booking')
+}

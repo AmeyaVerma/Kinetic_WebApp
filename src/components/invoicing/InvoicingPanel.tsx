@@ -10,6 +10,8 @@ import { InvoiceEditor, lineFromItem, newKey, type DocType, type InvoiceRow } fr
 import { InvoicePdfButton } from './InvoicePdfButton'
 import { useIsAdminView } from '../ui/AdminOnlyTag'
 import { VendorBillsPanel } from '../ff/VendorBillsPanel'
+import { BookingBankLines } from './BookingBankLines'
+import { useFeature } from '../../lib/features'
 import { PurchaseInvoicesPanel } from './PurchaseInvoicesPanel'
 import { KIND_WORD, PurchaseDocs, PurchaseRow, usePurchaseDocs, usePurchaseRun, type PurchaseDoc } from './PurchaseDocs'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
@@ -136,6 +138,7 @@ export function InvoicingPanel({
   // 1750 (change 10): on a Kinetic NVOCC booking the proforma rows get the same Docs missing column. It shows only once the database
   // answers for them (SQL 1750), so before that the tab looks as it does today. Never on RKS or Fedrex.
   const klPanel = useCompanyKind() === 'kinetic' && !!booking
+  const nvBank = useFeature('bank_nvocc') && klPanel // D2: its matched bank lines
   const panelUser = useCurrentUser()
   const panelViewAs = useAuthStore((s) => s.viewAsRole)
   // Ameya (Dec 12): staff must not see sell rates, so only an Admin can start an invoice from the approved sell lines
@@ -253,6 +256,7 @@ export function InvoicingPanel({
       <InvoiceEditor
         invoiceId={editor.id} docType={editor.docType} booking={booking} ff={ff} prefillLines={editor.lines} prefillParty={partyId ? { id: partyId, name: '' } : null}
         against={editor.against} lane={lane} onClose={() => { closeEditor(); void load() }}
+        key={`${editor.docType}:${editor.id ?? editor.against?.id ?? 'new'}`} onCreditNote={canNote && editor.id && byId.get(editor.id) ? () => setEditor({ id: null, docType: 'credit_note', against: byId.get(editor.id ?? '') }) : undefined}
       />
     )
   }
@@ -368,7 +372,7 @@ export function InvoicingPanel({
       {buySaid && <p role={buySaid.ok ? 'status' : 'alert'} className={`text-[13px] ${buySaid.ok ? 'text-ok' : 'text-er'}`}>{buySaid.text}</p>}
       <div className="overflow-x-auto">
         {receiptFor && <ReceiptsDialog invoice={receiptFor} onClose={() => setReceiptFor(null)} onChanged={() => void load()} />}
-        {deleteFor && <AdminDeleteInvoiceDialog invoiceId={deleteFor} onClose={() => setDeleteFor(null)} onDeleted={() => { setDeleteFor(null); void load() }} />}
+        {deleteFor && <AdminDeleteInvoiceDialog invoiceId={deleteFor} onClose={() => setDeleteFor(null)} onDeleted={() => { setDeleteFor(null); void load() }} onCreditNote={canNote && byId.get(deleteFor) ? () => { const against = byId.get(deleteFor); setDeleteFor(null); setEditor({ id: null, docType: 'credit_note', against }) } : undefined} />}
         <table className={`w-full min-w-[820px] text-left text-sm ${rksOnly ? 'phone-cards inv-cards' : ''}`}>
           <thead>
             <tr className="border-b-2 border-line text-[11px] font-semibold uppercase tracking-wide text-muted">
@@ -437,6 +441,7 @@ export function InvoicingPanel({
           </tbody>
         </table>
       </div>
+      {nvBank && <BookingBankLines bookingId={booking!.id} again={buys} />}
     </Card>
   )
 }

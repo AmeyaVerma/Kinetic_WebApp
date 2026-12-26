@@ -4,10 +4,15 @@ import { AlertTriangle, ArrowUpRight, CheckCircle2 } from 'lucide-react'
 import { Modal } from '../../ui/Modal'
 import { fmtDay } from '../../ui/format'
 import { useUrlParam } from '../../../lib/useUrlState'
+import { isRksCompany } from '../../../lib/company'
+import { useDataStore } from '../../../store/useDataStore'
 import { amountIn } from '../shared'
 import { FinTable, RuleNote, type FinCol } from './ui'
 import { inr, inrShort } from './staffFinanceCalc'
 import { zohoOpenButPaid, type ZohoOpen } from './staffFinanceApi'
+
+/** The Invoicing tab of a booking, NVOCC or freight. */
+const invoicesOf = (ref: string) => `/${useDataStore.getState().bookings.some((b) => b.bookingRef === ref) ? 'nvocc' : 'freight'}/${encodeURIComponent(ref)}?tab=invoicing`
 
 /**
  * F138: invoices Paid here with money still open in Zoho. The nightly check found them, but no screen showed them. Read from the ERP's copy of Zoho Books, which
@@ -18,7 +23,7 @@ export function ZohoOpenCard() {
   const [open, setOpen] = useUrlParam<'' | 'list'>('zopen', '', (v) => v === 'list')
   const [rows, setRows] = useState<ZohoOpen[] | null | undefined>(undefined)
   useEffect(() => { let live = true; void zohoOpenButPaid().then((r) => { if (live) setRows(r) }, () => { if (live) setRows(null) }); return () => { live = false } }, [])
-  if (!rows) return null
+  if (!rows || (!rows.length && !isRksCompany())) return null // another company without a Zoho link has nothing to say here (SQL 3679)
   const sum = rows.reduce((a, r) => a + r.zoho_open_inr, 0), n = rows.length
   const color = n ? 'var(--warning)' : 'var(--success)'
   const cols: FinCol<ZohoOpen>[] = [
@@ -44,7 +49,7 @@ export function ZohoOpenCard() {
       <Modal wide open={open === 'list' && n > 0} onClose={() => setOpen('')} title="Paid here, still open in Zoho" subtitle="Largest first. Differences below one rupee are left out.">
         <div className="space-y-3">
           <RuleNote>Enter the payment in Zoho, and the invoice leaves this list within a few minutes. If the payment was wrong here, an admin voids it on the invoice. Click a line to open its booking's invoices.</RuleNote>
-          <FinTable title="Paid here, still open in Zoho" rows={rows} cols={cols} initialSort={{ col: 'open', desc: true }} empty="Nothing to settle." href={(r) => (r.booking_ref ? `/freight/${encodeURIComponent(r.booking_ref)}?tab=invoicing` : undefined)} onRow={(r) => { if (r.booking_ref) nav(`/freight/${encodeURIComponent(r.booking_ref)}?tab=invoicing`) }} />
+          <FinTable title="Paid here, still open in Zoho" rows={rows} cols={cols} initialSort={{ col: 'open', desc: true }} empty="Nothing to settle." href={(r) => (r.booking_ref ? invoicesOf(r.booking_ref) : undefined)} onRow={(r) => { if (r.booking_ref) nav(invoicesOf(r.booking_ref)) }} />
         </div>
       </Modal>
     </>

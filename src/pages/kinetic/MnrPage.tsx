@@ -1,4 +1,5 @@
 import { RowOpen } from '../../components/ui/RowOpen'
+import { useFeature } from '../../lib/features'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { MasterPicker } from '../../components/masters/MasterPicker'
 import { Link } from 'react-router-dom'
@@ -138,6 +139,7 @@ function JobCard({ job, admin, mayWork, seesAmounts, onDone }: { job: MnrJob; ad
   const [text, setText] = useState('')
   const [day, setDay] = useState(new Date().toISOString().slice(0, 10))
   const [err, setErr] = useState('')
+  const nvTypes = useFeature('nv_bill_types') // SQL 3673
   const [busy, setBusy] = useState(false)
   const loadLines = useCallback(async () => setLines(await loadMnrLines(job.id)), [job.id])
   useEffect(() => { void loadLines() }, [loadLines, job.version, job.stage])
@@ -216,7 +218,7 @@ function JobCard({ job, admin, mayWork, seesAmounts, onDone }: { job: MnrJob; ad
 
         {job.stage === 'to_recover' && (
           <p className="mt-3 rounded-card bg-surface-head px-3 py-2 text-text-2">
-            {job.recoveryInvoice ? `On ${job.recoveryInvoice}. The job closes when it is paid.` : 'Waiting for the debit note on the booking that returned the box.'}
+            {job.recoveryInvoice ? `On ${job.recoveryInvoice}. The job closes when it is paid.` : nvTypes ? 'Waiting for the Repair recovery invoice on the booking that returned the box.' : 'Waiting for the debit note on the booking that returned the box.'}
             {seesAmounts && job.bookingRef && !job.recoveryInvoice && <> <Link to={`/nvocc/${encodeURIComponent(job.bookingRef)}?tab=invoicing`} className="text-accent hover:underline">Open the booking's invoices</Link></>}
           </p>
         )}

@@ -31,6 +31,9 @@ export function balanceOf(total: number | string, receipts: ReceiptLike[], credi
 }
 
 /** the most a new receipt (cash plus TDS) may be */
+/** SQL 3665: "Other" that says cash is cash; it is refused until Cash is chosen. */
+export const saysCash = (mode: string, ...words: (string | null | undefined)[]): boolean => mode === 'Other' && words.some((w) => /\bcash\b/i.test(w ?? ''))
+
 export const maxNextReceipt = (balance: number): number => Math.max(0, balance)
 
 export interface AgeRow {

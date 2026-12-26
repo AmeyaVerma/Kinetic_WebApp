@@ -46,7 +46,7 @@ export function LinkSuggestionsCard({ rows, reload }: { rows: Sug[]; reload: () 
           <span className="min-w-0 flex-1 basis-60"><span className="block text-[13.5px] text-text">{word(r)}</span><span className="block text-[12.5px] text-text-muted">{sub(r)}</span></span>
           <b className="text-[14px] font-semibold tabular-nums text-text">{inr(r.amount)}</b>
           <span className="flex gap-2">
-            {r.kind === 'invoice' ? <Link className="inline-flex min-h-9 items-center rounded-btn border border-border px-3 text-[13px] font-semibold text-link hover:bg-accent-tint" to={r.ff ? `/freight/${r.ff}?tab=invoicing&invoice=${r.invoice}` : `/accounts?invoice=${r.invoice}`}>Record payment</Link>
+            {r.kind === 'invoice' ? <Link className="inline-flex min-h-9 items-center rounded-btn border border-border px-3 text-[13px] font-semibold text-link hover:bg-accent-tint" to={r.ff ? `/freight/${r.ff}?tab=invoicing&invoice=${r.invoice}` : r.ref ? `/nvocc/${encodeURIComponent(r.ref)}?tab=invoicing&invoice=${r.invoice}` : `/accounts?invoice=${r.invoice}`}>Record payment</Link>
               : r.kind === 'loose' ? <Link className="inline-flex min-h-9 items-center rounded-btn border border-border px-3 text-[13px] font-semibold text-link hover:bg-accent-tint" to="/accounts">Open Invoicing</Link>
                 : <Button size="sm" variant="secondary" disabled={!!busy} onClick={() => void run(r.key, supabase.rpc('link_suggestion_accept', { p_keys: [r.key] }), () => 'Linked.')}>{busy === r.key ? 'Linking…' : 'Link'}</Button>}
             <Button size="sm" variant="ghost" disabled={!!busy} onClick={() => void run(r.key, supabase.rpc('link_suggestion_skip', { p_key: r.key }), () => 'Removed from the list.')}>Not this</Button>

@@ -1,3 +1,4 @@
+import { HistoryFold } from '../../components/admin/HistoryFold'
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { supabase } from '../../lib/supabaseClient'
@@ -167,6 +168,7 @@ export function RksSoaPage() {
             </div>
           )}
           {!s.invoice && t.to_invoice > 0 && !s.agent.address && <p className="text-[12px] text-text-muted">The agent's address is blank too. The debit note can be made, but it will show no address.</p>}
+          <HistoryFold table="soa_rebate_invoices" recordId={s.invoice?.id} />
           {s.cancelled.map((c) => <p key={c.no} className="text-[12px] text-text-muted">{c.no} (USD {amt(c.amount)}) cancelled by {c.by ?? 'an Admin'}: {c.reason}</p>)}
           <p className="text-[12px] text-text-muted">Only Admins can see this. Staff do not find it in Invoicing, in reports or in search.</p>
         </div>

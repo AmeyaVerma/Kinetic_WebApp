@@ -176,7 +176,7 @@ export function DataTable<R>({ columns, rows: inRows, rowKey, onRowClick, rowHre
           {shown.map((r, i) => (
             <tr
               key={rowKey(r)}
-              onClick={onRowClick ? () => onRowClick(r) : undefined} {...rowKeys(onRowClick ? () => onRowClick(r) : undefined)}
+              onClick={onRowClick ? () => onRowClick(r) : undefined} {...rowKeys(onRowClick && !rowHref?.(r) ? () => onRowClick(r) : undefined)}
               style={{ animationDelay: `${Math.min(i, 14) * 30}ms` }}
               className={`row-in transition-colors hover:bg-surface-head ${onRowClick ? 'cursor-pointer' : ''}`}
             >
