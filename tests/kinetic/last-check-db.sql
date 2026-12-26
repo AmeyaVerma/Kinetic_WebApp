@@ -1,4 +1,4 @@
--- 3752 to 3754 and 3758: decisions are not forged; the agent's account holds every House BL and every booking; one stage, one list of papers; the CRO takes its depot along.
+-- 3752 to 3755 and 3758: decisions are not forged; the agent's account holds every House BL and every booking; one stage, one list of papers; the CRO takes its depot along.
 -- LOCAL copy with every migration; rolled back.   psql -h /var/run/postgresql -d <copy> -X -v ON_ERROR_STOP=1 -f tests/kinetic/last-check-db.sql
 \set QUIET 1
 begin;
@@ -106,6 +106,24 @@ begin
 
   -- 7. a booking of another company
   perform pg_temp.eq('own booking', (booking_issue_problem(x2, 'CRO') is not null)::text, 'true'); perform pg_temp.be(chi, rks); perform pg_temp.eq('of another company', booking_issue_problem(x2, 'CRO'), null); reset role;
+
+  -- 9. the check before approval: ocean freight on a local invoice, and billed a second time (at Kinetic for the same customer only)
+  foreach t in array array[rks, k] loop
+    set local session_replication_role = replica;
+    s := gen_random_uuid(); s2 := gen_random_uuid(); i := gen_random_uuid(); a := gen_random_uuid(); ag := gen_random_uuid(); ag2 := gen_random_uuid();
+    insert into ff_shipments (id, tenant_id, ref, booking_type, mode, customer_name) values (s, t, 'TCHKF' || left(s::text, 6), 'Export', 'Sea FCL', 'Sample Exports');
+    insert into invoices (id, tenant_id, series, type, doc_kind, status, ff_shipment_id, party_id, party_name, invoice_date, currency, grand_total, total_inr, made_in_erp, bill_type, erp_ref, invoice_no) values
+      (i, t, 'T', 'AR', 'Proforma', 'Draft', s, ag, 'Sample Exports', current_date, 'INR', 100, 100, true, 'freight', 'TCHK/1', 'TCHK/1'), (a, t, 'T', 'AR', 'Proforma', 'Draft', s, ag, 'Sample Exports', current_date, 'INR', 100, 100, true, 'local', 'TCHK/2', 'TCHK/2'),
+      (s2, t, 'T', 'AR', 'Proforma', 'Draft', s, ag2, 'Sample Imports', current_date, 'INR', 100, 100, true, 'local', 'TCHK/3', 'TCHK/3');
+    insert into invoice_lines (tenant_id, invoice_id, line_no, particulars, qty, rate, currency, ex_rate, gst_rate) values (t, i, 1, 'OCEAN FREIGHT', 1, 100, 'INR', 1, 5), (t, a, 1, 'Ocean freight', 1, 100, 'INR', 1, 5), (t, s2, 1, 'BL FEES', 1, 100, 'INR', 1, 18);
+    set local session_replication_role = origin; perform pg_temp.be(sid, t);
+    perform pg_temp.has('local with freight', invoice_check(a) ->> 'faults', 'local invoice, but it bills ocean freight'); perform pg_temp.has('billed already', invoice_check(a) ->> 'faults', 'billed already on TCHK/1');
+    perform pg_temp.eq('no freight, no word', (invoice_check(s2) ->> 'faults' ~ 'ocean freight|billed already')::text, 'false'); perform pg_temp.eq('its own type', (invoice_check(i) ->> 'faults' ~ 'local invoice, but')::text, 'false');
+    reset role; set local session_replication_role = replica; update invoices set party_id = ag2 where id = a; set local session_replication_role = origin; perform pg_temp.be(sid, t);
+    perform pg_temp.eq('another customer', (invoice_check(a) ->> 'faults' ~ 'billed already')::text, (t = rks)::text);
+    reset role; set local session_replication_role = replica; update invoices set status = 'Cancelled', cancelled_at = now() where id = i; set local session_replication_role = origin; perform pg_temp.be(sid, t);
+    perform pg_temp.eq('the other is cancelled', (invoice_check(a) ->> 'faults' ~ 'billed already')::text, 'false'); reset role;
+  end loop;
 
   -- 8. the switches of payments and papers are on, from their own file
   perform pg_temp.eq('13 switches', (select count(*)::text from kl_settings where tenant_id = k and value = 'true' and key in ('purchase_once', 'bank_nvocc', 'payment_checks', 'cash_limit', 'no_bank_line', 'money_history', 'issued_copy', 'payment_step', 'notes_like_rks', 'nv_bill_types', 'freight_certificate', 'file_rules', 'bl_check')), '13');

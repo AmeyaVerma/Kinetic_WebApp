@@ -34,6 +34,7 @@ import { FxRatesPage } from '../components/finance/FxRatesPage'
 import { ZohoSyncPage } from '../components/finance/ZohoSyncPage'
 import { InvoiceCounts, type CountTile } from '../components/finance/InvoiceCounts'
 import { customersOwe, overdueHere } from '../lib/customersOwe'
+import { proformaState } from '../lib/proformaState'
 import { useZohoLate, ZohoNotBookedCard } from '../components/finance/ZohoNotBooked'
 import { FreightNotRaisedCard, useFreightNotRaised } from '../components/finance/FreightNotRaised'
 import { SalesYetToMakeCard, useSalesYetToMake } from '../components/finance/SalesYetToMake'
@@ -200,6 +201,8 @@ export function AccountsPage() {
   useEffect(() => { if (companyKind === 'rks') void Promise.resolve(supabase.rpc('list_deleted_invoices')).then(({ data }) => setDeletedCount(Array.isArray(data) ? data.length : null)) }, [companyKind, hubTab])
   // RKS: what is still owed on each Tax Invoice after receipts and TDS (E1.5)
   const [bal, setBal] = useState<Map<string, number>>(new Map())
+  // Kinetic: what is still open on a proforma, only for its status: it is no invoice yet, so it is in no total and no balance here
+  const [pfBal, setPfBal] = useState<Map<string, number>>(new Map())
   // F62: the overdue ones by the rule every screen uses, unpaid proformas too; null at the other companies or when it cannot be read
   const [late, setLate] = useState<Map<string, number> | null>(null)
   const [receiptFor, setReceiptFor] = useStepState<ReceiptInvoice>('receipt', () => false)
@@ -239,6 +242,8 @@ export function AccountsPage() {
       // 1750: at Kinetic, NVOCC proformas (booking, no freight job) too; the database answers for them once 1750 is applied
       const pf = list.filter((r) => r.type === 'AR' && r.doc_kind === 'Proforma' && (!!r.ff_shipment_id || (kineticCo && !!r.booking_id)) && !r.locked_at && !['Cancelled', 'Void'].includes(String(r.status ?? ''))).map((r) => r.id)
       setDm(pf.length ? await docsMissingFor(pf) : new Map())
+      const made = kineticCo ? list.filter((r) => r.type === 'AR' && r.doc_kind === 'Proforma' && r.made_in_erp && !r.locked_at && !['Cancelled', 'Void'].includes(String(r.status ?? ''))).map((r) => r.id) : []
+      setPfBal(made.length ? new Map((((await supabase.rpc('invoice_balances', { p_ids: made })).data as { invoice_id: string; balance: number }[]) ?? []).map((x) => [x.invoice_id, Number(x.balance)])) : new Map())
       // SQL 2807: Kinetic invoices (freight jobs and NVOCC bookings) go through the same approvals as RKS
       setAppr(rksCoOnly || kineticCo ? await approvalStates(list.filter((r) => r.type === 'AR' && !r.locked_at && (!r.booking_id || !!r.ff_shipment_id || kineticCo)).map((r) => r.id)) : new Map())
     }
@@ -290,7 +295,7 @@ export function AccountsPage() {
   const hiddenTest = rows.length - rows.filter((r) => !r.is_test).length
   const rks = companyKind === 'rks'
   const today = istToday()
-  const statusOf = useCallback((r: InvoiceRow): string => (rks ? (appr.get(r.id)?.request?.status === 'Waiting' && r.status !== 'Cancelled' ? 'Pending approval' : rksStatus(r, bal.get(r.id), today)) : r.status), [rks, bal, today, appr])
+  const statusOf = useCallback((r: InvoiceRow): string => (kineticCo ? proformaState(r, pfBal.get(r.id), appr.get(r.id)?.request?.status) : null) ?? (rks ? (appr.get(r.id)?.request?.status === 'Waiting' && r.status !== 'Cancelled' ? 'Pending approval' : rksStatus(r, bal.get(r.id), today)) : r.status), [rks, bal, pfBal, kineticCo, today, appr])
   const statuses = useMemo(() => (rks ? ['All', ...RKS_STATUSES] : ['All', ...ALL_STATUSES, ...Array.from(new Set(live.map((r) => r.status))).filter((x) => !ALL_STATUSES.includes(x)).sort()]), [live, rks])
   const [dFrom, dTo] = range === 'this' || range === 'last' ? monthBounds(range, today) : range === 'custom' ? [from, to] : ['', '']
 

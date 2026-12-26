@@ -26,7 +26,7 @@ import { DocsMissingNote } from './DocsMissing'
 import { docsMissingTarget, docsTabHref, missingText, useDocsMissing } from '../../lib/docsMissing'
 import { buildInvoicePdf, InvoicePdfButton } from './InvoicePdfButton'
 import { featureOn, useFeature } from '../../lib/features'
-import { BILL_NAME, isLocalBill, startType, type BillType } from '../../lib/billType'
+import { BILL_NAME, isLocalBill, startLeft, startType, type BillType } from '../../lib/billType'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { BRAND, useCompanyKind, useFfKind } from '../../lib/company'
 import { useAccess } from '../../lib/access'
@@ -423,14 +423,29 @@ export function InvoiceEditor({
 
   // Siddharth, 23 Dec (SQL 2960): Freight (one per booking) or Local (many); the invoice then stands on that Lifecycle step by itself
   const [billPick, setBillPick] = useState<BillType | null>(startBill ?? null)
+  // the ocean freight a new invoice starts with is not for a Local invoice: it goes when Local is chosen, unless somebody changed it, and is back with Freight
+  const started = useRef<EditorLine[]>(prefillLines ?? []), [tookOut, setTookOut] = useState<EditorLine[] | null>(null)
+  const pickBill = (t: BillType) => {
+    setBillPick(t)
+    if (row || invoiceId || !isLocalBill(t)) return
+    const go = startLeft(lines, started.current)
+    if (go.length) { setTookOut(lines.filter((l) => go.includes(l.key))); setLines((ls) => ls.filter((l) => !go.includes(l.key))) }
+  }
   const typed = docType === 'sales' && !against && !!(booking?.id ?? ff?.id ?? row?.booking_id ?? row?.ff_shipment_id)
   const nvTypes = useFeature('nv_bill_types') && klNvocc && !!(booking?.id ?? row?.booking_id) // SQL 3673: Detention, Repair recovery, and a freight invoice for each customer
   const billType = billPick ?? row?.bill_type ?? startType(lines.map((l) => l.name), nvTypes)
   // 26 Dec (SQL 3602): a Local invoice is filled from the local charges, and each local line is checked against them and against last time
   const lc = useLocalOnInvoice({
     on: typed && !locked && canEdit && !isNoteDoc(row?.doc_kind), ffId: ff?.id ?? row?.ff_shipment_id ?? null, bookingId: booking?.id ?? row?.booking_id ?? null, partyId: party?.id ?? null, date, currency, invoiceId: row?.id ?? invoiceId ?? null,
-    lines, setLines, local: isLocalBill(billType), auto: !row && !invoiceId && !prefillLines?.length && (pickBooking ? billPick === 'local' : billType === 'local'), percentDiscount: isRks, zeroGst: isSezTreatment(party?.gstTreatment),
+    lines, setLines, local: isLocalBill(billType), auto: !row && !invoiceId && (!prefillLines?.length || !!tookOut) && (pickBooking ? billPick === 'local' : billType === 'local'), percentDiscount: isRks, zeroGst: isSezTreatment(party?.gstTreatment),
   })
+
+  // after the lines a Local invoice filled by itself are gone again (useLocalOnInvoice)
+  useEffect(() => {
+    if (billType !== 'freight' || !tookOut) return
+    setTookOut(null); setLines((ls) => (ls.length ? ls : tookOut))
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [billType])
 
   const payload = () => ({
     ...(typed ? { bill_type: billType } : {}),
@@ -669,10 +684,10 @@ export function InvoiceEditor({
         {isRks && <div><span className={label}>Due date</span><div className={fieldBox} title={seesTerms && creditDays != null ? `${creditDays} credit days from the customer's terms` : undefined}>{dueDate ? fmtDate(dueDate) : '—'}{seesTerms && <span className="ml-1.5 text-[11px] text-muted">{creditDays != null ? `(${creditDays} credit days)` : '(no credit days on the customer)'}</span>}</div></div>}
         <div><span className={label}>Booking{pickBooking && !locked ? ' (optional)' : ''}</span>{pickBooking && !locked ? <BookingPick value={ff ?? null} className={`${fieldBox} bg-surface`} onChange={(b) => {
           if (b?.partyId && !party) void loadParty(b.partyId)
-          void pickBooking(b).then((start) => { if (start?.length) setLines((ls) => (ls.length ? ls : start)) })
+          void pickBooking(b).then((start) => { if (start?.length) { started.current = start; setLines((ls) => (ls.length ? ls : start)) } })
         }} /> : <div className={fieldBox}>{booking?.ref ?? ff?.ref ?? (pickBooking ? 'No booking' : '—')}</div>}</div>
         {typed && <div><span className={label}>Invoice type</span>{locked ? <div className={fieldBox}>{BILL_NAME[billType]}</div>
-          : <select aria-label="Invoice type" value={billType} onChange={(e) => setBillPick(e.target.value as BillType)} data-testid="invoice-bill-type" title={nvTypes ? 'Files the invoice on that Lifecycle step. One freight invoice for each customer; local ones can be many.' : 'Files the invoice on that Lifecycle step. One freight invoice per booking; local ones can be many.'} className={`${fieldBox} w-full bg-surface`}><option value="freight">Freight invoice ({nvTypes ? 'one for each customer' : 'one per booking'})</option><option value="local">Local invoice</option><option value="additional_local">Additional local invoice</option>{nvTypes && <><option value="detention">Detention invoice</option><option value="repair">Repair recovery invoice</option></>}</select>}</div>}
+          : <select aria-label="Invoice type" value={billType} onChange={(e) => pickBill(e.target.value as BillType)} data-testid="invoice-bill-type" title={nvTypes ? 'Files the invoice on that Lifecycle step. One freight invoice for each customer; local ones can be many.' : 'Files the invoice on that Lifecycle step. One freight invoice per booking; local ones can be many.'} className={`${fieldBox} w-full bg-surface`}><option value="freight">Freight invoice ({nvTypes ? 'one for each customer' : 'one per booking'})</option><option value="local">Local invoice</option><option value="additional_local">Additional local invoice</option>{nvTypes && <><option value="detention">Detention invoice</option><option value="repair">Repair recovery invoice</option></>}</select>}</div>}
         <div><span className={label}>Rate source</span><div className={fieldBox}>{rateSource}</div></div>
       </div>
       {isRks && row?.id && <InvoicePo invoiceId={row.id} number={(row as { customer_po_number?: string | null }).customer_po_number ?? null} docPath={(row as { customer_po_path?: string | null }).customer_po_path ?? null} docName={(row as { customer_po_name?: string | null }).customer_po_name ?? null} onSaved={() => { void supabase.from('invoices').select('*').eq('id', row.id).maybeSingle().then(({ data }) => { if (data) setRow(data as InvoiceRow) }) }} />}

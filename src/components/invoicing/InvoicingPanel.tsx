@@ -25,7 +25,8 @@ import { ReceiptsDialog, type ReceiptInvoice } from './ReceiptsDialog'
 import { MakeReceiptButton } from './MakeReceiptButton'
 import { AdminDeleteInvoiceDialog } from './AdminDeleteInvoiceDialog'
 import { TdsLetterStrip, useTdsLetter } from './TdsLetterStrip'
-import { BILL_NAME, type BillType } from '../../lib/billType'
+import { BILL_NAME, billsFreight, type BillType } from '../../lib/billType'
+import { proformaState } from '../../lib/proformaState'
 import { DocsMissingCell } from './DocsMissing'
 import { docsMissingFor, type DocsMissingRow } from '../../lib/docsMissing'
 import { approvalStates, stateLine, toRedo, type ApprovalState } from '../../lib/invoiceApprovals'
@@ -39,6 +40,12 @@ const kindOf = (i: InvoiceRow): Tab => (i.doc_kind === 'Credit Note' ? 'credit_n
 const CHIP: Record<Tab, { text: string; cls: string }> = {
   all: { text: '', cls: '' }, sales: { text: 'SALES', cls: 'bg-oks text-ok' }, purchase: { text: 'PURCHASE', cls: 'bg-ins text-in' },
   debit_note: { text: 'DEBIT NOTE', cls: 'bg-was text-wa' }, credit_note: { text: 'CREDIT NOTE', cls: 'bg-ers text-er' },
+}
+
+/** Ocean freight of this freight booking is billed already (a proforma or a tax invoice). */
+export const freightBilled = async (ffId: string): Promise<boolean> => {
+  const { data } = await supabase.from('invoices').select('bill_type, doc_kind, status, deleted_at, invoice_lines(particulars)').eq('ff_shipment_id', ffId).eq('type', 'AR')
+  return billsFreight((data ?? []) as Parameters<typeof billsFreight>[0])
 }
 
 /** Charges as editor lines, matched to the Invoice Items master. */
@@ -138,7 +145,7 @@ export function InvoicingPanel({
   const isRksPanel = isRksKind && !booking
   // 1750 (change 10): on a Kinetic NVOCC booking the proforma rows get the same Docs missing column. It shows only once the database
   // answers for them (SQL 1750), so before that the tab looks as it does today. Never on RKS or Fedrex.
-  const klPanel = useCompanyKind() === 'kinetic' && !!booking
+  const klCo = useCompanyKind() === 'kinetic', klPanel = klCo && !!booking
   const nvBank = useFeature('bank_nvocc') && klPanel // D2: its matched bank lines
   const panelUser = useCurrentUser()
   const panelViewAs = useAuthStore((s) => s.viewAsRole)
@@ -179,6 +186,8 @@ export function InvoicingPanel({
   const [showPurchase, setShowPurchase] = useState(false)
   // RKS: balance due on each issued Tax Invoice and Debit Note, and the Receipts dialog (record a payment from the booking)
   const [bal, setBal] = useState<Map<string, number>>(new Map())
+  // Kinetic NVOCC: what is open on a proforma, for its status only
+  const [pfBal, setPfBal] = useState<Map<string, number>>(new Map())
   const [receiptFor, setReceiptFor] = useState<ReceiptInvoice | null>(null)
   // SQL 1940 (Ameya 19 Dec): an Admin can delete a created RKS invoice (Tax Invoice, Debit or Credit Note), with a reason; drafts keep
   // their own Delete inside the editor. The database checks the role and refuses one that is in Zoho.
@@ -210,6 +219,8 @@ export function InvoicingPanel({
     } else setBal(new Map())
     const pf = isRksPanel || klPanel ? list.filter((r) => r.type === 'AR' && r.doc_kind === 'Proforma' && !r.locked_at && !['Cancelled', 'Void'].includes(String(r.status ?? ''))).map((r) => r.id) : []
     setDm(pf.length ? await docsMissingFor(pf) : new Map())
+    const made = klPanel ? list.filter((r) => pf.includes(r.id) && r.made_in_erp).map((r) => r.id) : []
+    setPfBal(made.length ? new Map((((await supabase.rpc('invoice_balances', { p_ids: made })).data as { invoice_id: string; balance: number }[]) ?? []).map((x) => [x.invoice_id, Number(x.balance)])) : new Map())
     // SQL 2807: Kinetic NVOCC invoices go through the same approvals
     setAppr(isRksPanel || klPanel ? await approvalStates(list.filter((r) => r.type === 'AR' && !!r.made_in_erp && !r.locked_at).map((r) => r.id)) : new Map())
     void reloadTds()
@@ -274,6 +285,10 @@ export function InvoicingPanel({
   }
   const status = (i: InvoiceRow): [string, string] => {
     if (i.status === 'Cancelled') return ['Cancelled', 'text-muted']
+    if (klCo) { // a Kinetic proforma says where its money and its approval stand, not "Draft"
+      const p = proformaState(i, bal.get(i.id) ?? pfBal.get(i.id), appr.get(i.id)?.request?.status)
+      if (p) return [p, p === 'Paid' ? 'text-ok' : p === 'Unpaid' ? 'text-heading' : 'text-wa']
+    }
     if (i.zoho_invoice_id) return [i.zoho_status === 'Paid' ? 'Paid' : 'Linked to Zoho', 'text-ok']
     if (i.status === 'Paid') return ['Paid', 'text-ok']
     if (i.made_in_erp && !i.locked_at) return ['Draft', 'text-wa']
@@ -290,6 +305,8 @@ export function InvoicingPanel({
     if (k === 'sales' && isRksPanel && ff?.id) {
       const ffId = ff.id
       void (async () => {
+        // the freight is on an invoice already: this one starts empty, as a local invoice
+        if (await freightBilled(ffId)) return setEditor({ id: null, docType: k, bill: 'local' })
         const { data, error } = await supabase.rpc('rks_freight_from_sell', { p_ff: ffId })
         const rows = error ? [] : ((data as { container_type: string; quantity: number; currency: string; sell_rate: number }[]) ?? [])
         if (!rows.length) return setEditor({ id: null, docType: k })
