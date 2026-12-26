@@ -132,7 +132,7 @@ export function AuditTrailTab() {
         return (
           (d.option === 'surrender' ? 'Applied the surrender stamp' : 'Signed the BL') +
           bl +
-          (d.scan ? ' (Scan Copy)' : '') +
+          (d.how === 'by approval' ? ' by approving it' + (d.scan ? ', scan copy too' : '') : d.scan ? ' (Scan Copy)' : '') +
           (d.front_sheets ? ' across ' + String(d.front_sheets) + ' sheet(s)' : '')
         )
       case 'SIGNING_PIN_SET':

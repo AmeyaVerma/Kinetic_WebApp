@@ -25,6 +25,8 @@ export const FEATURE_KEYS = [
   'my_work', 'delivery_orders', 'one_home', 'md_view', 'menu_fit', 'everything', 'search_more',
   // off until the owner says yes, or until a connection exists
   'nv_freight_certificate', 'nv_icd_no_cfs', 'zoho_open_list',
+  // our signature on an approved House BL (SQL 3720)
+  'bl_auto_sign',
 ] as const
 export type FeatureKey = (typeof FEATURE_KEYS)[number]
 export const isFeatureKey = (k: string): k is FeatureKey => (FEATURE_KEYS as readonly string[]).includes(k)

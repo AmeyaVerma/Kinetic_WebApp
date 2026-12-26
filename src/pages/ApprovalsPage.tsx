@@ -28,6 +28,8 @@ import { useUrlParam } from '../lib/useUrlState'
 import { useInTab } from '../components/ui/inTab'
 import { motionOn } from '../lib/motionKit'
 import { useBackState } from '../lib/backState'
+import { useFeature } from '../lib/features'
+import { approveBl } from '../lib/blApproval'
 
 
 /** F5 (K16): the RKS tabs show only the types RKS uses. Booking deletes and Quotation margins are gone. */
@@ -243,6 +245,7 @@ export function ApprovalsPage() {
   const raisedByMe = kList.filter((a) => !!me && a.requestedBy.trim().toLowerCase() === me)
   const forOthers = kList.filter((a) => !raisedByMe.includes(a))
   const [decideError, setDecideError] = useState('')
+  const autoSign = useFeature('bl_auto_sign') && kl, [signing, setSigning] = useState('')
   // RKS motion 74: a request just approved slides out to the right, a rejected one to the left (250 ms), then the list drops it
   const [leaving, setLeaving] = useState<Record<string, 'Approved' | 'Rejected'>>({})
 
@@ -313,6 +316,9 @@ key={a.id}
       current={currentValuesFor(a, bookings, ffShipments)}
       onDecide={async (d, reason) => {
         setDecideError('')
+        // a Kinetic BL: recorded first, so a refusal is said here, and then our signature goes on it (SQL 3720)
+        const signs = a.entityType === 'bl_draft_to_real' && d === 'Approved' && autoSign
+        if (signs && !(await approveBl(a.id, a.entityId, currentUser?.name ?? 'Admin', (t, bad) => (bad ? setDecideError(t) : setSigning(t))))) return
         if (hasServerDecision(a, d)) {
           const r = await runServerDecision(a, d, reason)
           if (r) {
@@ -417,6 +423,7 @@ key={a.id}
       )}
 
       {decideError && <p className="rounded-btn bg-chip-hold-bg px-3 py-2 text-sm text-danger">{decideError}</p>}
+      <p role="status" className="empty:hidden rounded-btn border border-border bg-surface px-3 py-2 text-sm text-text">{signing}</p>
 
       {kl ? (
         <KlTable list={filtered} loaded={loaded} staff={!approverView} openId={openId} onOpen={setOpenId}
@@ -524,7 +531,7 @@ function ApprovalRow({
   // a shipment id in a payload reads as its job number, never the raw id
   const jobs = useDataStore((st) => st.ffShipments)
   const shown = (v: unknown): string => (typeof v === 'string' && UUID.test(v) ? (jobs.find((j) => j.dbId === v)?.ref ?? entityRef ?? 'Another record') : showValue(v))
-  const [rejecting, setRejecting] = useState(false)
+  const [rejecting, setRejecting] = useState(false), signs = useFeature('bl_auto_sign')
   const [approving, setApproving] = useState(false)
   const [reason, setReason] = useState('')
   const [merging, setMerging] = useState(false)
@@ -640,7 +647,7 @@ function ApprovalRow({
               </div>
             )
           })()}
-          {a.entityType === 'bl_draft_to_real' && a.bookingId && <p className="mt-2 text-[13px]"><Link className="font-semibold text-link underline" to={`/nvocc/${encodeURIComponent(a.bookingId)}/bl/${a.entityId}`}>Open the BL</Link></p>}
+          {a.entityType === 'bl_draft_to_real' && a.bookingId && <p className="mt-2 text-[13px]"><Link className="font-semibold text-link underline" to={`/nvocc/${encodeURIComponent(a.bookingId)}/bl/${a.entityId}`}>Open the BL</Link>{signs && a.status === 'Pending' && <span className="text-text-2"> · Approving a House BL puts our signature on it.</span>}</p>}
           {a.payload && a.entityType !== 'bl_draft_to_real' && a.entityType !== 'booking_reuse' && a.entityType !== 'booking_change' && !isMasterChange(a.payload) && (
             <div className="mt-2 rounded-btn border border-border bg-surface-head/50 p-2.5">
               <p className="mb-1 text-[11px] font-semibold text-muted">What would change</p>

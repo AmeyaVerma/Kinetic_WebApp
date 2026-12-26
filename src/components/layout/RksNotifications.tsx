@@ -10,6 +10,8 @@ import { fmtDateTime } from '../../lib/dates'
 import { fmtDayTime } from '../ui/format'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { approvalSummary } from '../../lib/approvalText'
+import { approveBl } from '../../lib/blApproval'
+import { featureOn } from '../../lib/features'
 import { useDataStore } from '../../store/useDataStore'
 import { PhoneNotifications } from '../settings/PhoneNotifications'
 import { useDismiss } from '../../lib/useDismiss'
@@ -164,13 +166,20 @@ export function RksNotifications() {
   const unreadMentions = mentions.filter((n) => !n.read_at).length
   const needsCount = pendingApprovals.length + myNeeds.length + unreadMentions
   const approvalsCount = pendingApprovals.length + approvalNotes.filter((n) => !n.read_at).length
-  const approveNow = (id: string) => { if (user) decideApproval(id, 'Approved', { name: user.name, isAdmin }); }
+  const [blSay, setBlSay] = useState('')
+  const approveNow = async (id: string) => {
+    if (!user) return
+    const a = pendingApprovals.find((x) => x.id === id)
+    if (a?.entityType === 'bl_draft_to_real' && kl && featureOn('bl_auto_sign') && !(await approveBl(id, a.entityId, user.name, setBlSay))) return // a Kinetic BL: our signature goes on with the approval
+    decideApproval(id, 'Approved', { name: user.name, isAdmin })
+  }
   // final decisions: approve or reject from the bell row; a reason is asked only to reject
   const [rejecting, setRejecting] = useState<string | null>(null)
   const [rejectWhy, setRejectWhy] = useState('')
   const rejectNow = (id: string) => { if (user && rejectWhy.trim()) { decideApproval(id, 'Rejected', { name: user.name, isAdmin }, rejectWhy.trim()); setRejecting(null); setRejectWhy('') } }
   // final decisions: the Approvals page is gone on RKS; Open goes to the booking (past decisions are on its History tab)
   const approvalLink = (a: { entityType: string; entityId: string; bookingId: string | null }) => {
+    if (a.entityType === 'bl_draft_to_real' && a.bookingId) return `/nvocc/${encodeURIComponent(a.bookingId)}/bl/${a.entityId}`
     const ffId = a.entityType === 'booking_close' || a.entityType === 'booking_reuse' || a.entityType === 'booking_hold' ? a.entityId : a.bookingId
     if (!ffId) return '/'
     const ff = ffShipments.find((f) => f.id === ffId || f.dbId === ffId)
@@ -283,6 +292,7 @@ export function RksNotifications() {
                 ))}
               </div>
             )}
+            {!settings && tab === 'approvals' && <p role="status" className="border-b border-border px-4 py-3 text-fs-table text-text empty:hidden">{blSay}</p>}
             {!settings && tab === 'approvals' && (
               <ul className="max-h-[70vh] divide-y divide-[color:var(--row-line)] overflow-y-auto">
                 {pendingApprovals.map((a) => (
@@ -296,7 +306,7 @@ export function RksNotifications() {
                         </span>
                       )}
                     </span>
-                    <button className="rounded-btn bg-accent px-3 py-1 text-fs-table font-semibold text-accent-ink hover:bg-accent-hover" onClick={() => approveNow(a.id)}>Approve</button>
+                    <button className="rounded-btn bg-accent px-3 py-1 text-fs-table font-semibold text-accent-ink hover:bg-accent-hover" onClick={() => void approveNow(a.id)}>Approve</button>
                     <button className="rounded-btn border border-border px-3 py-1 text-fs-table font-semibold text-text hover:bg-accent-tint" onClick={() => { setRejecting(rejecting === a.id ? null : a.id); setRejectWhy('') }}>Reject</button>
                     <button className="rounded-btn px-2 py-1 text-fs-table font-semibold text-accent hover:bg-accent-tint" onClick={() => { setOpen(false); navigate(approvalLink(a)) }}>Open</button>
                   </li>
