@@ -7,6 +7,7 @@ import { useDataStore } from '../../store/useDataStore'
 import { supabase } from '../../lib/supabaseClient'
 import { useAuthStore } from '../../store/useAuthStore'
 import { useRksLook, useCompanyKind } from '../../lib/company'
+import { useModuleOpen } from './routeAccess'
 import { useFeature } from '../../lib/features'
 import { useSimpleView } from '../../lib/simpleView'
 
@@ -53,7 +54,8 @@ export function GlobalSearch({ wide = false }: { /** the big box of the Everythi
   // invoices are read by Admin, Finance and Management only (the database refuses the rest; the search just does not ask)
   const access = useAccess()
   const more = useFeature('search_more') // E7: NVOCC bookings by shipper, consignee, vessel, voyage, reference, CRO, DO and House BL, and agents
-  const seesAgents = more && access.can('agents.list.view')
+  const moduleOpen = useModuleOpen()
+  const seesAgents = more && moduleOpen('rks_agents') // only to a person whose menu opens an agent's page; the row rules decide again
   const canSeeInvoices = access.can('acc.invoices.view')
   const [q, setQ] = useState('')
   const [open, setOpen] = useState(false)
