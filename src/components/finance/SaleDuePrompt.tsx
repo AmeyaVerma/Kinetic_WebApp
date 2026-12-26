@@ -8,7 +8,7 @@ import { Modal } from '../ui/Modal'
  * Siddharth, 23 Dec: "locals invoices when uploaded should show a pop up when sales invoice not made linked to it". Every place a line invoice is uploaded calls askForSale; the
  * window is drawn once, in the app's frame. The booking also stands on the Home card "Sales invoices yet to be made" until a sales invoice covers it.
  */
-interface Due { ffId?: string; bookingId?: string; bookingRef?: string; kind: 'local' | 'freight'; files: number }
+interface Due { ffId?: string; bookingId?: string; bookingRef?: string; kind: 'local' | 'freight'; files: number; /** NVOCC (SQL 3660): a terminal, haulage, depot or repair bill, not the line's */ vendor?: boolean }
 const useDue = create<{ due: Due | null; set: (due: Due | null) => void }>((set) => ({ due: null, set: (due) => set({ due }) }))
 export const askForSale = (due: Due) => { if (due.kind === 'local') useDue.getState().set(due) } // he asked for local invoices; the card counts the freight ones too
 
@@ -20,7 +20,7 @@ export function SaleDuePrompt() {
   const close = () => set(null)
   const go = (extra: string) => { const d = due; close(); if (d) nav(`${d.ffId ? `/freight/${d.ffId}` : `/nvocc/${encodeURIComponent(d.bookingRef ?? '')}`}?tab=invoicing${extra}`) }
   const many = (due?.files ?? 1) > 1
-  const what = `line ${due?.kind ?? 'local'} invoice${many ? 's' : ''}`
+  const what = `${due?.vendor ? 'vendor' : `line ${due?.kind ?? 'local'}`} invoice${many ? 's' : ''}`
   return (
     <Modal open={!!due} onClose={close} title="No sales invoice yet"
       footer={mayMake

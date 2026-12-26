@@ -14,7 +14,9 @@ import { fmtDate } from '../../lib/dates'
 import { NotSwitchedOn } from './KlState'
 import { klRpc } from './klRelease'
 import { openStored } from './klAgency'
-import { SPLIT_WORD, loadPortInvoices, money, type PortInvoice } from './klPort'
+import { SPLIT_WORD, costWord, loadPortInvoices, money, type PortInvoice } from './klPort'
+import { isNvCostType } from '../../lib/nvCostType'
+import { useFeature } from '../../lib/features'
 
 /**
  * Surveyor's port invoices at Kinetic (D9, SQL 3543). An invoice holds containers of several parties: only our containers' share is booked, on the bookings they
@@ -23,7 +25,7 @@ import { SPLIT_WORD, loadPortInvoices, money, type PortInvoice } from './klPort'
 const tap = 'max-md:min-h-[40px]'
 export function PortInvoicesPage() {
   const [params, setParams] = useSearchParams()
-  const adding = params.get('new') === '1', openId = params.get('id')
+  const adding = params.get('new') === '1', openId = params.get('id'), wanted = params.get('for'), more = useFeature('purchase_once')
   const [rows, setRows] = useState<PortInvoice[] | null>(null)
   const [state, setState] = useState<{ missing: boolean; error: string | null }>({ missing: false, error: null })
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
@@ -31,14 +33,14 @@ export function PortInvoicesPage() {
   const load = useCallback(async () => { const r = await loadPortInvoices(); setState({ missing: r.missing, error: r.error }); setRows(r.rows) }, [])
   useEffect(() => { void load() }, [load])
   if (state.missing) return <NotSwitchedOn what="Port invoices" />
-  if (adding) return <PortInvoiceForm onClose={() => setParams({}, { replace: true })} onSaved={async (text) => { setParams({}, { replace: true }); setMsg({ ok: true, text }); await load() }} />
+  if (adding) return <PortInvoiceForm start={isNvCostType(wanted) ? wanted : 'port'} onClose={() => setParams({}, { replace: true })} onSaved={async (text) => { setParams({}, { replace: true }); setMsg({ ok: true, text }); await load() }} />
 
   const want = q.trim().toLowerCase()
   const list = (rows ?? []).filter((r) => !want || [r.vendor, r.no, ...r.bookings.map((b) => b.ref)].some((x) => x.toLowerCase().includes(want)))
   const th = 'px-3 py-2.5 text-left text-fs-caption font-semibold text-text-2', td = 'px-3 py-2.5 align-top text-fs-body text-text'
   return (
     <div className="space-y-4" data-testid="port-invoices">
-      <PageHeader title="Port invoices" subtitle="The surveyor's invoices. Only our containers' share is booked, on their bookings"
+      <PageHeader title="Port invoices" subtitle={more ? "The surveyor's invoices, and slot, haulage or other bills over several bookings. Only our containers' share is booked" : "The surveyor's invoices. Only our containers' share is booked, on their bookings"}
         actions={<><input type="search" aria-label="Search vendor, invoice or booking" placeholder="Vendor, invoice or booking" className={`${fieldBox} w-56 max-md:w-full`} value={q} onChange={(e) => setQ(e.target.value)} /><Button className={tap} onClick={() => { setMsg(null); setParams({ new: '1' }) }}>Add an invoice</Button></>} />
       {msg && <p role={msg.ok ? 'status' : 'alert'} className={`rounded-card border bg-surface px-4 py-2.5 text-fs-body ${msg.ok ? 'border-border text-text' : 'border-border text-danger'}`}>{msg.text}</p>}
       {state.error && <p role="alert" className="text-fs-body text-danger">{state.error}</p>}
@@ -49,7 +51,7 @@ export function PortInvoicesPage() {
               <thead><tr className="bg-surface-head"><th scope="col" className={th}>Invoice</th><th scope="col" className={th}>Bookings</th><th scope="col" className={`${th} text-right`}>Containers</th><th scope="col" className={`${th} text-right`}>Whole invoice</th><th scope="col" className={`${th} text-right`}>Our share with tax</th><th scope="col" className={th}>Payment</th></tr></thead>
               <tbody>{list.map((r) => (
                 <tr key={r.id} className="border-t border-border hover:bg-surface-head">
-                  <th scope="row" className={`${td} text-left font-normal`}><button type="button" className="font-semibold text-link hover:underline" onClick={() => setParams({ id: r.id })}>{r.no}</button><span className="block text-fs-caption text-text-2">{r.vendor}, {fmtDate(r.date)}</span></th>
+                  <th scope="row" className={`${td} text-left font-normal`}><button type="button" className="font-semibold text-link hover:underline" onClick={() => setParams({ id: r.id })}>{r.no}</button><span className="block text-fs-caption text-text-2">{r.vendor}, {fmtDate(r.date)}{more ? `, ${costWord(r.cost).toLowerCase()}` : ''}</span></th>
                   <td className={td}><Refs r={r} /></td><td className={`${td} text-right tabular-nums`}>{r.ours} ours{r.others > 0 && <span className="block text-fs-caption text-text-2">others left out</span>}</td>
                   <td className={`${td} whitespace-nowrap text-right tabular-nums`}>{money(r.currency, r.total)}</td><td className={`${td} whitespace-nowrap text-right font-semibold tabular-nums`}>{money(r.currency, r.our_total)}</td><td className={td}><State r={r} /></td>
                 </tr>))}</tbody></table></div>
@@ -81,7 +83,7 @@ function Detail({ id, onClose, onChanged }: { id: string; onClose: () => void; o
   }
   const remove = async () => { const e = (await klRpc('kl_port_invoice_remove', { p_id: id, p_reason: why })).error; if (e) setErr(e); else await onChanged('Taken off. Its costs are off the bookings too.') }
   return (
-    <Modal open wide onClose={onClose} title={r ? `${r.no} of ${r.vendor}` : 'Port invoice'} subtitle={r ? `${fmtDate(r.date)} · ${SPLIT_WORD[r.split]} · saved by ${r.by ?? 'somebody'}, ${fmtDate(r.at)}` : undefined}
+    <Modal open wide onClose={onClose} title={r ? `${r.no} of ${r.vendor}` : 'Port invoice'} subtitle={r ? `${r.cost && r.cost !== 'port' ? `${costWord(r.cost)} · ` : ''}${fmtDate(r.date)} · ${SPLIT_WORD[r.split]} · saved by ${r.by ?? 'somebody'}, ${fmtDate(r.at)}` : undefined}
       footer={<div className="flex w-full flex-wrap items-center justify-end gap-2">{err && <p role="alert" className="mr-auto text-fs-body text-danger">{err}</p>}
         {why !== null ? <><label className={`${fieldLabel} mr-auto min-w-[200px] flex-1`}>Reason for taking it off<input autoFocus className={field} value={why} onChange={(e) => setWhy(e.target.value)} /></label><Button variant="ghost" className={tap} onClick={() => setWhy(null)}>Keep it</Button><Button className={tap} disabled={!why.trim()} why="Type the reason" onClick={() => void remove()}>Take it off</Button></>
           : <>{r?.may_remove && !r.paid && <Button variant="ghost" className={tap} onClick={() => setWhy('')}>Take it off</Button>}{r?.path && <Button variant="secondary" className={tap} onClick={async () => { const e = await openStored(r.path!); if (e) setErr(e) }}>Open the file</Button>}{r && !r.has_file && <UploadButton busy={busy} onFile={(f) => void addFile(f)}>Add the file</UploadButton>}<Button className={tap} onClick={onClose}>Close</Button></>}</div>}>
