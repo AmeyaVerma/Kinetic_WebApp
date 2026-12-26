@@ -32,7 +32,7 @@ const offline = [...runs, ...files.filter((f) => f.endsWith('.test.mjs') && !tak
 const OWN_DB = files.filter((f) => f.endsWith('-db.sh') && !/\$\{1/.test(fs.readFileSync(f, 'utf8'))).concat('tests/release/sql-syntax.sh')
 // suites on a local copy; everything they plant is rolled back
 const COPY_SQL = ['access/features-db', 'access/sets-db', 'access/phone-db', 'access/small-db', 'access/open-doors-db', 'hr/kl-salary-db', 'morning/kl-morning-db', 'morning/final-place-db', 'portal/kl-roles-db', 'weekly/kl-weekly-db',
-  'kinetic/agent-soa-db', 'kinetic/agree-review-db', 'kinetic/own-ports-db', 'kinetic/port-invoice-db', 'kinetic/speed-db', 'kinetic/cross-trade-db', 'kinetic/boxes-follow-db', 'kinetic/says-missing-db'].map((f) => `tests/${f}.sql`)
+  'kinetic/agent-soa-db', 'kinetic/agree-review-db', 'kinetic/own-ports-db', 'kinetic/port-invoice-db', 'kinetic/speed-db', 'kinetic/cross-trade-db', 'kinetic/boxes-follow-db', 'kinetic/says-missing-db', 'kinetic/report-stage-db'].map((f) => `tests/${f}.sql`)
 const COPY_SH = ['tests/booking/kl-bl-maker-db.sh', 'tests/kinetic/release-rule-db.sh', 'tests/flow/rks-day.sh', 'tests/kinetic/money-db.sh', 'tests/payments/db.sh', 'tests/kinetic/booking-db.sh', 'tests/release/undo-keeps-db.sh']
 
 const env = { ...process.env, VITE_SUPABASE_URL: 'https://fake.invalid', VITE_SUPABASE_ANON_KEY: 'made-up', TZ: process.env.TZ ?? 'Asia/Kolkata' }

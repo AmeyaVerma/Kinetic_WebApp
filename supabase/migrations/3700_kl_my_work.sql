@@ -15,7 +15,7 @@ begin
     select x.*, s.stage_no, s.held, s.ask, s.boxes nb from public._kl_stages(v_t, null) s join public.bookings x on x.id = s.booking_id
      where not s.closed and s.stage_no < 7 and not coalesce(x.cancelled, false) and not coalesce(x.voided, false) and not coalesce(x.is_test, false))
   select jsonb_agg(jsonb_build_object('id', b.id, 'ref', b.booking_ref, 'dir', b.direction, 'pol', b.pol, 'pod', b.pod,
-      'customer', case when b.direction = 'Import' then coalesce(nullif(btrim(b.consignee), ''), b.booking_party_name) else b.booking_party_name end,
+      'customer', coalesce(nullif(btrim(b.booking_party_name), ''), nullif(btrim(b.consignee), '')),
       'etd', public.kl_local_date(b.etd), 'eta', public.kl_local_date(b.eta), 'gate_open', public.kl_local_date(b.planned_gate_open), 'stage', b.stage_no, 'held', b.held, 'ask', b.ask,
       'boxes', b.nb, 'qty', coalesce(b.container_qty, 0), 'old_hbl', nullif(btrim(coalesce(b.hbl_no, '')), '') is not null,
       'cro', exists (select 1 from public.cro_documents c where c.booking_id = b.id and c.voided_at is null and c.status = 'Issued'),

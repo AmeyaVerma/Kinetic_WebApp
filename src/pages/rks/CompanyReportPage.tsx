@@ -23,6 +23,7 @@ import { downloadXlsx, sheetBrand } from '../../lib/dsrDownload'
 import { NV_PROFIT_RULE } from '../../lib/profitWords'
 import { fundsOf, localPlace, type FundRow, type ProfitRow } from '../../lib/companyFunds'
 import { boxesOf, inrShort, monthOf, routesOf, OWED_WORD, STAGE_WORD, sumInr, type BoxState, type OwedPart, type Report, type Ship, type Stage } from '../../lib/companyReport'
+import { mdMargin, sailedIn } from '../../lib/mdHomeKl'
 
 /**
  * Company report (Siddharth, 23 Dec, for Capt. Khurana: "he needs to manage funds, inform customers, overlook everything going on, just
@@ -69,7 +70,7 @@ function List<T extends { id: string }>({ rows, cols, empty, max = 10, testId, f
 
 const Party = ({ s }: { s: Ship }) => <><span className="block font-medium">{s.customer || '—'}</span>{s.shipper && <span className={`block ${muted}`}>Shipper: {s.shipper}</span>}</>
 const stageTone: Record<Stage, 'accent' | 'warn' | 'ok' | 'muted'> = { pipeline: 'muted', ongoing: 'accent', arrived: 'warn', closed: 'ok' }
-const StagePill = ({ s }: { s: Ship }) => <><Pill tone={stageTone[s.stage]}>{STAGE_WORD[s.stage]}</Pill>{s.byDate && <span className="mt-0.5 block text-[12px] text-danger">{s.stage === 'arrived' ? 'By ETA, arrival not entered' : 'By ETD, sailing not entered'}</span>}{s.hold && <span className="mt-0.5 block text-[12px] text-danger">On hold</span>}</>
+const StagePill = ({ s }: { s: Ship }) => <><Pill tone={stageTone[s.stage]}>{STAGE_WORD[s.stage]}</Pill>{s.byDate && <span className="mt-0.5 block text-[12px] text-danger">{s.stage === 'arrived' ? 'By ETA, arrival not entered' : 'By ETD, sailing not entered'}</span>}{s.ask && <span className="mt-0.5 block text-[12px] text-danger">{s.ask === 'sail' ? 'ETD passed, sailing not entered' : 'ETA passed, arrival not entered'}</span>}{s.hold && <span className="mt-0.5 block text-[12px] text-danger">On hold</span>}</>
 const Paid = ({ s }: { s: Ship }) => (s.owed > 0 ? <span className="font-semibold text-danger">{inrShort(s.owed)}</span> : s.invoiced ? <span className="text-ok">Paid</span> : <span className="text-text-muted">Not invoiced</span>)
 
 function Chips<T extends string>({ value, items, onPick, label }: { value: T; items: { v: T; label: string; n?: number }[]; onPick: (v: T) => void; label: string }) {
@@ -295,11 +296,15 @@ function Funds({ r, save }: { r: Report; save: Save }) {
   </div>
 }
 
-function Profit({ r, save, loss, all }: { r: Report; save: Save; /** only the bookings that made a loss (from the MIS) */ loss?: boolean; all: () => void }) {
-  const f = useMemo(() => fundsOf(r), [r]), rows = f.profits.filter((p) => !loss || (!p.missing.length && p.profit < 0)).map((p) => ({ ...p, id: p.ship.id }))
-  const costs = r.kl ? 'Costs' : 'Line invoices'
+function Profit({ r, save, loss, month, all }: { r: Report; save: Save; /** Kinetic: only what sailed in this month, as the tile on the MD Home counts it */ month?: string; /** only the bookings that made a loss (from the MIS) */ loss?: boolean; all: () => void }) {
+  const f = useMemo(() => fundsOf(r), [r]), rows = f.profits.filter((p) => (!loss || (!p.missing.length && p.profit < 0)) && (!month || sailedIn(p.ship, month))).map((p) => ({ ...p, id: p.ship.id }))
+  const costs = r.kl ? 'Costs' : 'Line invoices', only = month ? mdMargin(r, month) : null
   const excel = () => save('Profit', ['Booking', 'Customer', 'Type', r.kl ? 'Freight terms' : 'MBL terms', 'Sales without GST', `${costs} without GST`, 'Prepaid freight, sell less buy', 'Profit', 'Missing'], f.profits.map((p) => [p.ship.ref, p.ship.customer, p.ship.type, p.terms.mbl, Math.round(p.sales), Math.round(p.cost), p.frMargin === null ? '' : Math.round(p.frMargin), p.missing.length ? '' : Math.round(p.profit), p.missing.join(', ')]).concat(f.noBooking.map((x) => [`${x.what}, ${ymWord(x.month.slice(0, 7))}`, 'No booking', '', '', '', '', '', x.open ? '' : Math.round(Number(x.inr)), x.open ? 'Not complete' : ''])))
   return <div className="space-y-3">
+    {only && <Card title={`Bookings that sailed in ${ymWord(month!)}`} right={<button type="button" className={link} onClick={all}>Show all months</button>}><Lines rows={[
+      { k: 'm', label: 'Margin', sub: `${only.n} of ${plural(only.of, 'booking')} have every cost in, without GST`, v: only.n ? inrShort(only.inr) : 'Not known', tone: only.n ? (only.inr < 0 ? 'danger' : 'ok') : undefined },
+      ...(only.apart ? [{ k: 'a', label: 'Empty moves and other costs without a booking', sub: 'Already taken off above', v: inrShort(only.apart) }] : []),
+    ]} /></Card>}
     <Card title="Profit so far"><Lines rows={[
       { k: 'p', label: 'Profit', sub: `${f.done.length} of ${plural(f.profits.length, 'booking')} have every invoice in, without GST`, v: r.noBills && !f.done.length ? 'Not known' : inrShort(f.profit), tone: r.noBills && !f.done.length ? undefined : f.profit < 0 ? 'danger' : 'ok' },
       { k: 's', label: 'On sales of', v: inrShort(f.sales) },
@@ -408,12 +413,12 @@ export function CompanyReportPage() {
     <OpsPage title="Company report" sub={r ? `As on ${fmtDay(r.today)}` : undefined}>
       {/* F162 (the MD view): the four boxes stand on Overview; the other tabs have them as one thin line, still links, so what was opened starts at the top */}
       <InHero>{md && tab !== 'all' ? <p className="flex flex-wrap gap-x-4 gap-y-1 text-[13px] text-white/80" data-testid="company-stages-line">{(['pipeline', 'ongoing', 'arrived', 'closed'] as Stage[]).map((s) => <Link key={s} to={`/company?tab=ships&stage=${s}`} className="inline-flex min-h-8 items-center gap-1 text-white/85 no-underline hover:underline">{STAGE_WORD[s]} <b className="tabular-nums text-white">{r ? st(s).length : '–'}</b></Link>)}</p>
-        : <HeroFigures testId="company-stages" items={[fig('pipeline', 'going to sail'), fig('ongoing', 'sailed'), fig('arrived', 'at POD or beyond'), fig('closed', 'DO out, empties back, paid')]} />}</InHero>
+        : <HeroFigures testId="company-stages" items={[fig('pipeline', 'going to sail'), fig('ongoing', 'sailed'), fig('arrived', r?.open.some((s) => s.toClose) ? `at POD or beyond, ${r.open.filter((s) => s.toClose).length} only to close` : 'at POD or beyond'), fig('closed', 'DO out, empties back, paid')]} />}</InHero>
       {tabRowEl}
       {msg && <p role="alert" className="text-[13px] text-danger">{msg}</p>}
       {r === null ? <Card><p className="px-5 py-6 text-[13px] text-text">The report could not be read just now. Reload to try again.</p></Card>
         : r === undefined ? <Card><div className="space-y-3 p-5" aria-busy="true">{[0, 1, 2].map((i) => <span key={i} className="shimmer block h-10 rounded-chip" />)}</div></Card>
-          : tab === 'ships' ? <Shipments r={r} sp={sp} set={set} save={save} /> : tab === 'money' ? <Money r={r} sp={sp} set={set} save={save} /> : tab === 'funds' ? <Funds r={r} save={save} /> : tab === 'profit' ? <Profit r={r} save={save} loss={sp.get('loss') === '1'} all={() => set({ loss: null })} /> : tab === 'bldo' ? <BlDo r={r} sp={sp} set={set} save={save} />
+          : tab === 'ships' ? <Shipments r={r} sp={sp} set={set} save={save} /> : tab === 'money' ? <Money r={r} sp={sp} set={set} save={save} /> : tab === 'funds' ? <Funds r={r} save={save} /> : tab === 'profit' ? <Profit r={r} save={save} loss={sp.get('loss') === '1'} month={r.kl && /^\d{4}-\d{2}$/.test(sp.get('m') ?? '') ? sp.get('m')! : undefined} all={() => set({ loss: null, m: null })} /> : tab === 'bldo' ? <BlDo r={r} sp={sp} set={set} save={save} />
             : tab === 'month' ? <Month r={r} ym={ym} set={set} /> : tab === 'boxes' ? <Containers r={r} /> : <Overview r={r} ym={r.today.slice(0, 7)} urgent={sp.get('urgent')} />}
     </OpsPage>
   )

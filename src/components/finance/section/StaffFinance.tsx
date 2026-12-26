@@ -19,6 +19,7 @@ import { ZohoOpenCard } from './ZohoOpenCard'
 import { PaidNoBankCard } from './PaidNoBankCard'
 import { MetricCard } from '../../ui/MetricCard'
 import { AdminOnlyTag } from '../../ui/AdminOnlyTag'
+import { supabase } from '../../../lib/supabaseClient'
 import { bankToMatch } from './bankToMatch'
 import {
   AGE_BUCKETS, ageing, arParts, isGroupCompany, byParty, collectionSpeed, daysLate, bucketOf, dueByWeek, fyQuarter, inr, inrShort, monthsBetween, perMonth, registerTotals, zohoDocUrl,
@@ -169,6 +170,21 @@ const OVERVIEW_REPORTS: { key: string; label: string; what: string; color: strin
   { key: 'tds-deducted', label: 'TDS by customers', what: 'By customer and quarter', color: 'var(--viz-6)' },
 ]
 
+/** Kinetic: the invoices brought over from the old ERP that Finance leaves out (the MIS and the Company report count them), and whether Zoho is connected, where its bills come from. */
+function useKlApart(on: boolean, from: string, to: string) {
+  const [v, setV] = useState<{ old: number | null; zoho: boolean | null } | undefined>(undefined)
+  useEffect(() => {
+    if (!on) return
+    let live = true
+    void Promise.all([
+      supabase.from('invoices').select('id', { count: 'exact', head: true }).eq('type', 'AR').eq('status', 'Draft').eq('doc_kind', 'Tax Invoice').or('made_in_erp.is.null,made_in_erp.eq.false').is('deleted_at', null).is('cancelled_at', null).eq('is_test', false).gte('invoice_date', from).lte('invoice_date', to),
+      supabase.from('zoho_connections').select('connected').maybeSingle(),
+    ]).then(([o, z]) => { if (live) setV({ old: o.error ? null : o.count, zoho: z.error ? null : !!(z.data as { connected: boolean | null } | null)?.connected }) }, () => undefined)
+    return () => { live = false }
+  }, [on, from, to])
+  return v
+}
+
 export function FinanceOverview() {
   const f = useFinanceFilters()
   const a = useFinanceAccess()
@@ -191,6 +207,7 @@ export function FinanceOverview() {
   useEffect(() => { if (!seeBank) return; let live = true; void bankToMatch(a.full).then((r) => { if (live) setBank(r) }); return () => { live = false } }, [seeBank, a.full])
   const ready = <T,>(x: { state: string; data?: T } | undefined): T | null => (x?.state === 'ready' ? (x as { data: T }).data : null)
   const ar = ready<ArDoc[]>(openAr), ap = ready<ApDoc[]>(openAp), sl = ready<ArDoc[]>(sales), bl = ready<ApDoc[]>(buys), rc = ready<Receipt[]>(receipts)
+  const kin = useCompanyKind() === 'kinetic', apart = useKlApart(kin, fy.from, f.today), noZoho = kin && apart?.zoho === false
   const sum = (xs: number[]) => xs.reduce((t, v) => t + v, 0)
   const dots = '…'
   const inPeriod = (d: string | null) => !!d && d >= f.query.from && d <= f.query.to
@@ -221,8 +238,8 @@ export function FinanceOverview() {
         <div className="relative mt-5 grid gap-6 sm:grid-cols-2 xl:grid-cols-4">
           {seeAr && <BandFigure big label="Customers owe us" value={ar ? inrShort(sum(ar.map((r) => r.balance_inr))) : dots}
             sub={ar ? `${ar.length} open invoices · ${debtors?.length ?? 0} customers${rks && ar.some((r) => r.doc_kind === 'Proforma') ? ', unpaid proformas included' : ''}` : undefined} onOpen={() => go('/finance/receivables')} />}
-          {seeAp && <BandFigure big label="We owe vendors" value={ap ? inrShort(sum(ap.map((r) => r.balance_inr))) : dots}
-            sub={ap ? `${ap.length} open bills · ${creditors?.length ?? 0} vendors` : undefined} onOpen={() => go('/finance/payables')} />}
+          {seeAp && <BandFigure big label="We owe vendors" value={noZoho && ap && !ap.length ? 'Not known' : ap ? inrShort(sum(ap.map((r) => r.balance_inr))) : dots}
+            sub={noZoho ? 'Bills come from Zoho, which is not connected. Uploaded vendor invoices are in the Company report' : ap ? `${ap.length} open bills · ${creditors?.length ?? 0} vendors` : undefined} onOpen={() => go('/finance/payables')} />}
           {seeAr && <BandFigure label={`Collected, ${periodWord}`} value={collectedText}
             sub={periodReceipts ? `${periodReceipts.length} payments recorded` : undefined} onOpen={() => go('/finance/reports/payments-received')} />}
           {seeAr && <BandFigure label="Days to collect" value={avgDays == null ? 'None yet' : `${avgDays} days`} sub="Average, this financial year" onOpen={() => go('/finance/reports/collection-speed')} />}
@@ -250,8 +267,8 @@ export function FinanceOverview() {
       {a.full && (seeSales || seeBuy) && (
         <section className="flex flex-wrap items-center gap-x-8 gap-y-3 rounded-[14px] border border-warning/40 bg-surface px-5 py-3.5" style={{ borderColor: 'color-mix(in srgb, var(--warning) 45%, transparent)' }}>
           <AdminOnlyTag />
-          <button type="button" onClick={() => go('/finance/sales-register', { p: 'this-fy' })} className="text-left"><span className="block text-[11px] text-text-muted">Sales this FY</span><b className="font-mono text-[17px] text-text">{sl ? inrShort(sum(sl.map((r) => r.total_inr))) : dots}</b></button>
-          <button type="button" onClick={() => go('/finance/purchases', { p: 'this-fy' })} className="text-left"><span className="block text-[11px] text-text-muted">Purchases this FY</span><b className="font-mono text-[17px] text-text">{bl ? inrShort(sum(bl.map((r) => r.total_inr))) : dots}</b></button>
+          <button type="button" onClick={() => go('/finance/sales-register', { p: 'this-fy' })} className="text-left"><span className="block text-[11px] text-text-muted">Sales this FY</span><b className="font-mono text-[17px] text-text">{sl ? inrShort(sum(sl.map((r) => r.total_inr))) : dots}</b>{!!apart?.old && <span className="block text-[11.5px] text-text-muted" data-testid="fin-old-left-out">{apart.old} older {apart.old === 1 ? 'invoice' : 'invoices'} from the old ERP not counted. The MIS counts them</span>}</button>
+          <button type="button" onClick={() => go('/finance/purchases', { p: 'this-fy' })} className="text-left"><span className="block text-[11px] text-text-muted">Purchases this FY</span><b className="font-mono text-[17px] text-text">{noZoho && bl && !bl.length ? 'Not known' : bl ? inrShort(sum(bl.map((r) => r.total_inr))) : dots}</b></button>
           <span className="ml-auto flex flex-wrap gap-3">
             <CardLink onClick={() => go('/finance/profit')}>Profit dashboard</CardLink>
             <CardLink onClick={() => go('/finance/booking-profit')}>Booking profit</CardLink>

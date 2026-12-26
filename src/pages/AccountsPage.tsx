@@ -457,7 +457,7 @@ export function AccountsPage() {
       </>}
       {lineOn && <ToDoLine items={[
         ...(kineticCo ? ([['freight', 'freight'], ['nvocc', 'NVOCC']] as const).map(([k, word]) => { const l = (toMake ?? []).filter((r) => (r.ff_id ? 'freight' : 'nvocc') === k)
-          return l.length ? { key: `make-${k}`, n: l.length, text: `${word} ${l.length === 1 ? 'sales invoice' : 'sales invoices'} yet to be made`, late: l.some((r) => r.days > 0), card: <SalesYetToMakeCard rows={l} /> } : null }) : []),
+          return l.length ? { key: `make-${k}`, n: l.length, text: `${word} ${l.length === 1 ? 'booking' : 'bookings'} with a vendor invoice but no sales invoice`, late: l.some((r) => r.days > 0), card: <SalesYetToMakeCard rows={l} /> } : null }) : []),
         !kineticCo && toMake?.length ? { key: 'make', n: toMake.length, text: toMake.length === 1 ? 'sales invoice yet to be made' : 'sales invoices yet to be made', late: toMake.some((r) => r.days > 0), card: <SalesYetToMakeCard rows={toMake} /> } : null,
         freightDue?.rows.length ? { key: 'freight', n: freightDue.rows.length, text: freightDue.rows.length === 1 ? 'freight invoice not raised' : 'freight invoices not raised', late: freightDue.rows.some((r) => r.late > 0), card: <FreightNotRaisedCard data={freightDue} /> } : null,
         zohoLate?.length ? { key: 'zoho', n: zohoLate.length, text: 'not booked in Zoho yet', late: zohoLate.some((r) => r.state === 'late'), card: <ZohoNotBookedCard rows={zohoLate} /> } : null,

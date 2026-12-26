@@ -43,8 +43,8 @@ function Page({ report, mis, failed }: { report?: Report; mis?: ReturnType<typeo
     <OpsPage title={`${greeting()}, ${mdName(user?.name)}`} sub={todayLong()}>
       <InHero>
         <HeroFigures testId="md-figures" items={[
-          { label: 'Sales this month', value: m ? inrShort(m.sales) : failed ? '—' : undefined, note: m ? `${plural(m.salesN, 'invoice')}, without GST` : undefined, to: '/company?tab=mis' },
-          { label: 'Margin', value: margin ? (margin.n ? inrShort(margin.inr) : margin.of ? 'Costs not in' : '—') : failed ? '—' : undefined, note: margin ? (!margin.of ? 'nothing sailed this month' : margin.n ? `on ${margin.n} of ${plural(margin.of, 'booking')} sailed this month${margin.n < margin.of ? ', costs of the others not in' : ''}` : `on ${plural(margin.of, 'booking')} sailed this month`) : undefined, to: '/company?tab=profit' },
+          { label: 'Sales this month', value: m ? inrShort(m.sales) : failed ? '—' : undefined, note: m ? `${plural(m.salesN - m.creditN, 'invoice')}${m.creditN ? ` less ${plural(m.creditN, 'credit note')}` : ''}, without GST` : undefined, to: '/company?tab=mis' },
+          { label: 'Margin', value: margin ? (margin.n ? inrShort(margin.inr) : margin.of ? 'Costs not in' : '—') : failed ? '—' : undefined, note: margin ? (!margin.of ? 'nothing sailed this month' : margin.n ? `on ${margin.n} of ${plural(margin.of, 'booking')} sailed this month${margin.n < margin.of ? ', costs of the others not in' : ''}` : `on ${plural(margin.of, 'booking')} sailed this month`) : undefined, to: `/company?tab=profit&m=${ym}` },
           { label: 'TEU booked', value: m ? m.teu : failed ? '—' : undefined, note: m ? plural(m.booked.length, 'new booking') : undefined, to: '/company?tab=mis' },
         ]} />
       </InHero>

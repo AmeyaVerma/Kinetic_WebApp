@@ -7,6 +7,7 @@ import { Card, Skel } from './ui'
 import { loadBookings, type OpsBooking } from './data'
 import { fmtDay, inr, isoDay, nameKey, plural, usd } from './format'
 import type { OwedRow } from '../../lib/outstandingByCustomer'
+import { chosenCustomer, customerKeyOf } from '../../lib/customerKey'
 import { customersOwe } from '../../lib/customersOwe'
 import { useFeature } from '../../lib/features'
 import { useCompanyKind } from '../../lib/company'
@@ -44,7 +45,7 @@ export function CustomerSummaryCard({ className = '' }: { className?: string }) 
 
   useEffect(() => {
     let on = true
-    void Promise.all([loadBookings(), nv ? loadNv() : []]).then(([b, n]) => { if (on) setRows([...b.filter((x) => !x.cancelled), ...n]) }, () => { if (on) setRows(null) })
+    void Promise.all([loadBookings(), nv ? loadNv() : []]).then(([b, n]) => { if (on) setRows([...b.filter((x) => !x.cancelled), ...n].map((x) => ({ ...x, customerKey: customerKeyOf(x.customerKey) }))) }, () => { if (on) setRows(null) })
     if (nv) {
       void customersOwe(true).then((o) => { if (on) setOwed(o ? (o.rows ?? []).filter((r) => r.part !== 'group').map((r) => ({ booking_ref: r.ref, currency: r.currency, balance: r.balance, party: r.party })) : null) }, () => { if (on) setOwed(null) })
       return () => { on = false }
@@ -80,7 +81,7 @@ export function CustomerSummaryCard({ className = '' }: { className?: string }) 
     const m = new Map<string, Pending>(), refs = new Set((rows ?? []).map((b) => b.ref))
     for (const r of nv ? owed ?? [] : []) {
       if (r.booking_ref && refs.has(r.booking_ref)) continue
-      const k = nameKey(r.party), p = m.get(k) ?? { n: 0, by: new Map<string, number>() }
+      const k = customerKeyOf(nameKey(r.party)), p = m.get(k) ?? { n: 0, by: new Map<string, number>() }
       p.n++; p.by.set(r.currency, (p.by.get(r.currency) ?? 0) + (Number(r.balance) || 0)); m.set(k, p)
     }
     return m
@@ -91,7 +92,7 @@ export function CustomerSummaryCard({ className = '' }: { className?: string }) 
     for (const [k, p] of loose) { const t = m.get(k) ?? new Map<string, number>(); for (const [c, v] of p.by) t.set(c, (t.get(c) ?? 0) + v); m.set(k, t) }
     return new Map([...m].map(([k, t]) => [k, [...t]] as const))
   }, [rows, pendingByRef, loose])
-  const sel = customers.find((c) => c.key === key)
+  const sel = chosenCustomer(customers, key)
   const mine = useMemo(() => (rows ?? []).filter((b) => b.customerKey === key).sort((a, b) => (isoDay(b.eta ?? b.etd) ?? '').localeCompare(isoDay(a.eta ?? a.etd) ?? '')), [rows, key])
   const teu = mine.reduce((n, b) => n + b.teu, 0)
   const boxes = mine.reduce((n, b) => n + b.containers, 0)

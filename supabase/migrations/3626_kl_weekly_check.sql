@@ -184,7 +184,7 @@ insert into public.rks_check_rules (code, grp, dept, who, title, fix, source, so
 ('kl_weight', 'correct', 'Bookings', 'Chitra', 'Net weight is more than gross weight (NVOCC)', 'Correct the weights from the packing list.', '_kl_chk_bookings', 161, '{kinetic}', true),
 ('kl_bl_gap', 'correct', 'Bookings', 'Chitra', 'House BL number is skipped', 'Find the BL of this number. If there is none, press This is fine.', '_kl_chk_bookings', 171, '{kinetic}', false),
 ('kl_passed', 'missing', 'Bookings', 'Siddharth', 'Passed by an Admin, still open', 'Collect what is still open.', '_kl_chk_bookings', 195, '{kinetic}', false),
-('kl_no_invoice', 'missing', 'Accounts', 'Sudarshan', 'Sailed, customer not invoiced', 'Make the proforma.', '_kl_chk_money', 201, '{kinetic}', false),
+('kl_no_invoice', 'missing', 'Accounts', 'Sudarshan', 'Open booking sailed, customer not invoiced', 'Make the proforma.', '_kl_chk_money', 201, '{kinetic}', false),
 ('kl_detention', 'missing', 'Accounts', 'Sudarshan', 'Free days over, no detention invoice', 'Make the detention invoice, or ask an Admin to waive the days.', '_kl_chk_boxes', 202, '{kinetic}', false),
 ('kl_old_proforma', 'missing', 'Accounts', 'Sudarshan', 'Old proforma', 'Make it again in the ERP if it is still wanted. If not, press This is fine.', '_kl_chk_money', 211, '{kinetic}', true),
 ('kl_soa', 'missing', 'Accounts', 'Sudarshan', 'Agent''s statement', 'Make it, send it and settle it.', '_kl_chk_money', 216, '{kinetic}', false),
