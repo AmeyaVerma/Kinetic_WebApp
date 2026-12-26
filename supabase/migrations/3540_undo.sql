@@ -2,6 +2,18 @@
 drop trigger if exists kl_agency_agreements_audit on public.kl_agency_agreements;
 drop trigger if exists kl_agency_agreement_charges_audit on public.kl_agency_agreement_charges;
 drop function if exists public.kl_agreement_attach(uuid, text, text);
+CREATE OR REPLACE FUNCTION public.kl_agreement_on(p_agent uuid, p_port text, p_on date)
+ RETURNS uuid
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  select a.id from public.kl_agency_agreements a
+   where a.tenant_id = public.auth_tenant_id() and a.agent_id = p_agent and a.status = 'active'
+     and lower(trim(a.port)) = lower(trim(coalesce(p_port, '')))
+     and a.valid_from <= p_on and (a.valid_to is null or a.valid_to >= p_on)
+   order by a.valid_from desc limit 1 $function$
+;
 drop index if exists public.kl_agr_charges_once;
 alter table public.kl_agency_agreement_charges drop constraint if exists kl_agr_charges_shares_100;
 CREATE OR REPLACE FUNCTION public.kl_agreement_save(p jsonb)

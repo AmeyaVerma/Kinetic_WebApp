@@ -10,6 +10,7 @@
 --   * local charges: from the agreement, for exports and imports on their own. What the agent collects is split into our share (due to us), the agent's
 --     share and the port's share. For what WE collect, the agent is due his share and the port's (he pays the port at his end);
 --   * another currency than the statement's: worked out with the rate typed on the statement; red until it is typed. Nothing is billed at zero;
+--   * a booking whose agent, date or terms change moves by itself between statements that are not sent; one that stands on a sent statement is named, not billed again;
 --   * a booking typed after its month was sent goes into the next open statement of the agent;
 --   * the statements of an agent are sent and finalised in order of month. What is not settled is carried into the next one, and a statement closes only
 --     when its balance is settled. One payment settles the oldest month first; what we owe the agent is set off against what he owes us;
@@ -123,6 +124,19 @@ language sql stable security definer set search_path to 'public' as $$
                            where l.booking_id = p_booking and o.agent_id = p_agent and o.id <> p_settlement)) $$;
 revoke all on function public._kl_soa_takes(uuid, uuid, uuid, date, uuid, date) from public, anon, authenticated;
 
+-- is this worked-out line of the booking one of the given end? (the freight stands at the end where the agent collects it)
+create or replace function public._kl_soa_key_at(p_key text, p_booking uuid, p_side text, p_end text) returns boolean
+language sql immutable set search_path to 'public' as $$
+  select coalesce(p_key = 'local:' || p_booking || ':' || p_end or starts_with(p_key, 'local:' || p_booking || ':' || p_end || ':') or p_key = 'handling:' || p_booking || ':' || p_end
+      or (p_key = 'freight:' || p_booking and p_end = case when p_side = 'Import' then 'POL' else 'POD' end), false) $$;
+revoke all on function public._kl_soa_key_at(text, uuid, text, text) from public, anon, authenticated;
+-- the figures of a statement in one word, to see whether they changed
+create or replace function public._kl_soa_sign(p_settlement uuid) returns text
+language sql stable security definer set search_path to 'public' as $$
+  select md5(coalesce(string_agg(concat_ws('|', l.event_key, l.agent_collected, l.kinetic_due, l.agent_share, l.port_share, l.agent_due, l.flagged_no_rate), ';' order by l.event_key), ''))
+    from public.kl_settlement_lines l where l.settlement_id = p_settlement and l.event_key is not null and not l.removed $$;
+revoke all on function public._kl_soa_sign(uuid) from public, anon, authenticated;
+
 create or replace function public.kl_settlement_build(p_settlement uuid) returns integer
 language plpgsql security definer set search_path to 'public' as $$
 declare v_ten uuid := public.kl_agency_admin(); s record; b record; a record; c record; v_n record; v_of record; v_cnt int;
@@ -139,13 +153,16 @@ begin
      where public._kl_soa_takes(v_ten, s.agent_id, s.id, s.month, k.id, k.day)
      order by k.day, k.ref, k.at_end
   loop
+    -- the booking has moved here (another agent or another month): what an unsent statement had worked out for this end goes, or it would be on neither
+    delete from public.kl_settlement_lines l using public.kl_settlements o where o.id = l.settlement_id and o.id <> s.id and o.status = 'draft' and l.tenant_id = v_ten and l.booking_id = b.id
+       and public._kl_soa_key_at(l.event_key, b.id, b.side, b.at_end) and not l.edited and not l.removed;
     a := null;
     select g.* into a from public.kl_agency_agreements g where g.id = public.kl_agreement_on(s.agent_id, b.port, b.day);
     select * into v_n from public._kl_soa_boxes(b.id);
     select * into v_of from public.kl_booking_ocean_freight(b.id);
 
     -- 1. freight
-    if b.terms is null then
+    if b.terms is null and b.at_end = (case when b.side = 'Import' then 'POL' else 'POD' end) then
       insert into public.kl_settlement_lines (tenant_id, settlement_id, booking_id, kind, side, charge, what, event_key, flagged_no_rate)
       values (v_ten, s.id, b.id, 'freight_collect', b.side, 'Freight', 'Freight terms are not set on the booking: choose Collect or Prepaid', 'freight:' || b.id, true) on conflict do nothing;
     elsif (b.side = 'Import' and b.at_end = 'POL' and b.terms = 'Prepaid') or (b.side = 'Export' and b.at_end = 'POD' and b.terms = 'Collect') then
@@ -167,9 +184,8 @@ begin
     else
       for c in select ch.* from public.kl_agency_agreement_charges ch where ch.agreement_id = a.id and ch.direction = b.side order by ch.sort loop
         continue when c.collected_by = 'kinetic' and c.kinetic_share_pct = 100;
-        v_amt := case when c.rate_text is not null and c.rate_20 is null and c.rate_40 is null and c.rate_bl is null then null
-                      when v_n.n20 + v_n.n40 = 0 and c.rate_bl is null then null
-                      when c.rate_bl is null and ((v_n.n20 > 0 and c.rate_20 is null) or (v_n.n40 > 0 and c.rate_40 is null)) then null
+        v_amt := case when coalesce(c.rate_20, c.rate_40, c.rate_bl) is null then null
+                      when coalesce(c.rate_20, c.rate_40) is not null and (v_n.n20 + v_n.n40 = 0 or (v_n.n20 > 0 and c.rate_20 is null) or (v_n.n40 > 0 and c.rate_40 is null)) then null
                       else coalesce(c.rate_20, 0) * v_n.n20 + coalesce(c.rate_40, 0) * v_n.n40 + coalesce(c.rate_bl, 0) end;
         v_need := null; v_conv := null;
         if v_amt is not null then
@@ -207,16 +223,18 @@ begin
       from public.bookings x
      where x.tenant_id = v_ten and x.module = 'nvocc' and not coalesce(x.cancelled, false) and not coalesce(x.voided, false) and not coalesce(x.is_test, false)
        and coalesce(x.hold_reason, '') !~* '^\s*(cancelled by customer|number free to reuse)'
-       and (x.canvassed_by_agent_id = s.agent_id or x.pod_agent_id = s.agent_id or x.origin_agent_id = s.agent_id::text)
+       and (x.canvassed_by_agent_id = s.agent_id or coalesce(x.pod_agent_id::text, x.destination_agent_id) = s.agent_id::text or x.origin_agent_id = s.agent_id::text)
        and public._kl_soa_takes(v_ten, s.agent_id, s.id, s.month, x.id, coalesce(x.booking_date, (x.created_at at time zone 'Asia/Kolkata')::date))
      order by 7, 2
   loop
+    delete from public.kl_settlement_lines l using public.kl_settlements o where o.id = l.settlement_id and o.id <> s.id and o.status = 'draft' and l.tenant_id = v_ten
+       and l.event_key = 'commission:' || b.id || ':' || s.agent_id and not l.edited and not l.removed;
     a := null;
     select g.* into a from public.kl_agency_agreements g where g.id = coalesce(public.kl_agreement_on(s.agent_id, b.pol, b.day), public.kl_agreement_on(s.agent_id, b.pod, b.day));
     continue when b.canvassed is distinct from s.agent_id and (a.id is null or a.commission_scope <> 'all_port_bookings');
     if a.id is null then
       insert into public.kl_settlement_lines (tenant_id, settlement_id, booking_id, kind, side, charge, what, event_key, flagged_no_rate)
-      values (v_ten, s.id, b.id, 'commission', b.side, 'Commission', 'Agency commission: no agreement on ' || to_char(b.day, 'DD/MM/YYYY'), 'commission:' || b.id, true) on conflict do nothing;
+      values (v_ten, s.id, b.id, 'commission', b.side, 'Commission', 'Agency commission: no agreement on ' || to_char(b.day, 'DD/MM/YYYY'), 'commission:' || b.id || ':' || s.agent_id, true) on conflict do nothing;
       continue;
     end if;
     continue when a.commission_basis is null;
@@ -238,7 +256,7 @@ begin
       v_what := case when a.commission_basis = 'per_bl' then format('Commission %s %s per BL', a.currency, a.commission_value) else format('Commission %s × %s %s', v_n.n20 + v_n.n40, a.currency, a.commission_value) end;
     end if;
     insert into public.kl_settlement_lines (tenant_id, settlement_id, booking_id, kind, side, charge, what, agent_due, needs_rate, event_key, flagged_no_rate)
-    values (v_ten, s.id, b.id, 'commission', b.side, 'Commission', v_what, v_conv, v_need, 'commission:' || b.id, v_conv is null) on conflict do nothing;
+    values (v_ten, s.id, b.id, 'commission', b.side, 'Commission', v_what, v_conv, v_need, 'commission:' || b.id || ':' || s.agent_id, v_conv is null) on conflict do nothing;
   end loop;
 
   select count(*) into v_cnt from public.kl_settlement_lines where settlement_id = s.id;
@@ -264,7 +282,7 @@ language plpgsql security definer set search_path to 'public' as $$
 declare v_ten uuid := public.kl_agency_admin(); v_status text; v_flag boolean;
 begin
   select s.status, l.flagged_no_rate into v_status, v_flag from public.kl_settlement_lines l join public.kl_settlements s on s.id = l.settlement_id
-   where l.id = p_line and l.tenant_id = v_ten for update of l;
+   where l.id = p_line and l.tenant_id = v_ten for update of l, s;
   if not found then raise exception 'Line not found.'; end if;
   if v_status <> 'draft' then raise exception 'Lines can only change while the statement is a draft (or by accepting a dispute).'; end if;
   if coalesce(p_collected, 0) < 0 or coalesce(p_kinetic, 0) < 0 or coalesce(p_agent, 0) < 0 then raise exception 'An amount cannot be below zero. Use the other column instead.'; end if;
@@ -329,22 +347,27 @@ revoke all on function public._kl_settlement_brought(uuid) from public, anon, au
 
 create or replace function public.kl_settlement_balance(p_settlement uuid) returns jsonb
 language plpgsql stable security definer set search_path to 'public' as $$
-declare s record; v_net numeric; v_b jsonb; v_here numeric;
+declare s record; v_net numeric; v_b jsonb; v_bt numeric; v_left numeric;
 begin
   select x.id, x.agent_id, x.tenant_id, x.status, x.brought, x.month, x.currency into s from public.kl_settlements x where x.id = p_settlement and x.tenant_id = public.auth_tenant_id();
   if not found or not public.kl_tenant(s.tenant_id) or not (public.kl_sees_profit() or (public.portal_agent_id() = s.agent_id and s.status <> 'draft')) then
     raise exception 'Statement not found' using errcode = '42501'; end if;
   select coalesce(sum(coalesce(l.kinetic_due, 0) - coalesce(l.agent_due, 0)), 0) into v_net from public.kl_settlement_lines l where l.settlement_id = s.id and not l.removed;
-  v_b := case when s.status in ('finalised', 'settled') and s.brought is not null then s.brought else public._kl_settlement_brought(s.id) end;
-  select coalesce(sum(p.amount), 0) into v_here from public.kl_settlement_payments p where p.recorded_on = s.id and p.removed_at is null;
-  return jsonb_build_object('net', v_net, 'brought', v_b, 'brought_total', coalesce((select sum((x ->> 'amount')::numeric) from jsonb_array_elements(v_b) x), 0), 'paid', v_here,
+  -- net + brought - paid = left, always: brought is what the earlier months stood at before this month's payments; paid is what was typed on this statement or a later one
+  select coalesce(jsonb_agg(jsonb_build_object('id', x.id, 'ref', x.ref, 'month', x.month, 'amount', x.bal) order by x.month) filter (where x.bal <> 0), '[]'::jsonb), coalesce(sum(x.bal), 0), coalesce(sum(x.open), 0) into v_b, v_bt, v_left
+    from (select e.id, e.ref, e.month, public._kl_settlement_open(e.id) open,
+                 public._kl_settlement_open(e.id) + coalesce((select sum(p.amount) from public.kl_settlement_payments p join public.kl_settlements r on r.id = p.recorded_on where p.settlement_id = e.id and p.removed_at is null and r.month >= s.month), 0) bal
+            from public.kl_settlements e where e.tenant_id = s.tenant_id and e.agent_id = s.agent_id and e.currency = s.currency and e.month < s.month and e.status <> 'draft') x;
+  v_left := v_left + public._kl_settlement_open(s.id);
+  return jsonb_build_object('net', v_net, 'brought', v_b, 'brought_total', v_bt, 'paid', v_net + v_bt - v_left,
     'own_open', public._kl_settlement_open(s.id),
-    'left', public._kl_settlement_open(s.id) + coalesce((select sum((x ->> 'amount')::numeric) from jsonb_array_elements(public._kl_settlement_brought(s.id)) x), 0),
-    'payments', coalesce((select jsonb_agg(jsonb_build_object('group', g.group_id, 'amount', g.amt, 'on', g.paid_on, 'ref', g.ref, 'by', g.by_name, 'settles', g.settles, 'typed_on', g.typed_on) order by g.paid_on, g.at)
-       from (select p.group_id, max(p.paid_total) amt, max(p.paid_on) paid_on, max(p.ref) ref, max(p.by_name) by_name, min(p.created_at) at,
+    'left', v_left,
+    'payments', coalesce((select jsonb_agg(jsonb_build_object('group', g.group_id, 'amount', g.amt, 'total', g.total, 'on', g.paid_on, 'ref', g.ref, 'by', g.by_name, 'settles', g.settles, 'typed_on', g.typed_on) order by g.paid_on, g.at)
+       from (select p.group_id, max(p.paid_total) total, sum(p.amount) amt,  -- the part of the payment that settles this month and the ones before
+                    max(p.paid_on) paid_on, max(p.ref) ref, max(p.by_name) by_name, min(p.created_at) at,
                     jsonb_agg(jsonb_build_object('month', e.month, 'ref', e.ref, 'amount', p.amount) order by e.month) settles, max(r.ref) typed_on
                from public.kl_settlement_payments p join public.kl_settlements e on e.id = p.settlement_id join public.kl_settlements r on r.id = p.recorded_on
-              where p.removed_at is null and p.group_id in (select q.group_id from public.kl_settlement_payments q where q.removed_at is null and (q.settlement_id = s.id or q.recorded_on = s.id))
+              where p.removed_at is null and p.tenant_id = s.tenant_id and e.agent_id = s.agent_id and e.currency = s.currency and e.month <= s.month and r.month >= s.month
               group by p.group_id) g), '[]'::jsonb));
 end $$;
 
@@ -358,6 +381,9 @@ begin
   select o.ref into v_old from public.kl_settlements o where o.tenant_id = v_ten and o.agent_id = s.agent_id and o.month < s.month and o.status = 'draft'
      and exists (select 1 from public.kl_settlement_lines l where l.settlement_id = o.id and not l.removed) order by o.month limit 1;
   if v_old is not null then raise exception 'Send % first: its balance is carried into this one.', v_old; end if;
+  -- what goes out is what the bookings and the agreement say now, not what they said when the page was opened
+  v_old := public._kl_soa_sign(s.id); perform public.kl_settlement_build(s.id);
+  if public._kl_soa_sign(s.id) <> v_old then raise exception 'A booking or the agreement has changed since this statement was worked out. Check the new figures, then send it.'; end if;
   if exists (select 1 from public.kl_settlement_lines where settlement_id = p_settlement and not removed and flagged_no_rate) then
     raise exception 'Some lines are still red. Price them, type the missing rate, or take them off before sending.';
   end if;
@@ -471,7 +497,11 @@ begin
         where a.tenant_id = v_ten and a.agent_id = s.agent_id and a.status in ('active', 'terminated') and a.valid_from < (s.month + interval '1 month')::date and (a.valid_to is null or a.valid_to >= s.month)), '[]'::jsonb),
     -- bookings of the month at a port of this agent that have no agent yet: they are on nobody's statement
     'no_agent', case when s.status <> 'draft' then '[]'::jsonb else coalesce((select jsonb_agg(jsonb_build_object('id', k.id, 'ref', k.ref, 'date', k.day, 'side', k.side, 'end', k.at_end, 'port', k.port) order by k.day, k.ref)
-        from public._kl_soa_bookings(v_ten, null) k where k.day between s.month and (s.month + interval '1 month - 1 day')::date and public.kl_agreement_on(s.agent_id, k.port, k.day) is not null), '[]'::jsonb) end);
+        from public._kl_soa_bookings(v_ten, null) k where k.day between s.month and (s.month + interval '1 month - 1 day')::date and public.kl_agreement_on(s.agent_id, k.port, k.day) is not null), '[]'::jsonb) end,
+    -- bookings that belong here now, but stand on another statement: they moved to this agent or month later, and are not billed twice
+    'elsewhere', case when s.status <> 'draft' then '[]'::jsonb else coalesce((select jsonb_agg(jsonb_build_object('id', x.id, 'ref', x.ref, 'on', x.o_ref, 'on_id', x.o_id) order by x.ref, x.o_ref)
+        from (select distinct k.id, k.ref, o.ref o_ref, o.id o_id from public._kl_soa_bookings(v_ten, s.agent_id) k join public.kl_settlement_lines l on l.booking_id = k.id join public.kl_settlements o on o.id = l.settlement_id
+               where o.id <> s.id and o.tenant_id = v_ten and public._kl_soa_key_at(l.event_key, k.id, k.side, k.at_end) and public._kl_soa_takes(v_ten, s.agent_id, s.id, s.month, k.id, k.day)) x), '[]'::jsonb) end);
 end $$;
 
 -- put an agent on a booking from the SOA screen
@@ -482,7 +512,7 @@ begin
   if p_end not in ('POL', 'POD') then raise exception 'Choose the POL or the POD.'; end if;
   if not exists (select 1 from public.agents where id = p_agent and tenant_id = v_ten) then raise exception 'Agent not found.'; end if;
   if p_end = 'POL' then update public.bookings set origin_agent_id = p_agent::text where id = p_booking and tenant_id = v_ten and module = 'nvocc' and nullif(origin_agent_id, '') is null;
-  else update public.bookings set pod_agent_id = p_agent, destination_agent_id = p_agent::text where id = p_booking and tenant_id = v_ten and module = 'nvocc' and pod_agent_id is null; end if;
+  else update public.bookings set pod_agent_id = p_agent, destination_agent_id = p_agent::text where id = p_booking and tenant_id = v_ten and module = 'nvocc' and coalesce(pod_agent_id::text, nullif(destination_agent_id, '')) is null; end if;
   if not found then raise exception 'That booking already has an agent, or it was not found.'; end if;
 end $$;
 
@@ -500,7 +530,7 @@ begin
      and (s.status <> 'draft' or exists (select 1 from public.kl_settlement_lines l where l.settlement_id = s.id and not l.removed))
   union all
   select g.agent_id, a.name, null::uuid, null::text, m.mon, 'not started', null::text, null::numeric
-    from (select distinct x.agent_id from public.kl_agency_agreements x where x.tenant_id = v_ten and x.status = 'active' and x.valid_from < v_this and (p_agent is null or x.agent_id = p_agent)) g
+    from (select distinct x.agent_id from public.kl_agency_agreements x where x.tenant_id = v_ten and (x.status = 'active' or (x.status = 'terminated' and x.valid_to >= v_last)) and x.valid_from < v_this and (p_agent is null or x.agent_id = p_agent)) g
     join public.agents a on a.id = g.agent_id
     -- last month, and any month skipped since this agent's first statement
     cross join lateral (select distinct date_trunc('month', k.day)::date mon from public._kl_soa_bookings(v_ten, g.agent_id) k
@@ -522,6 +552,19 @@ begin
     cross join lateral public.kl_settlement_totals(s.id) t
    where s.tenant_id = v_ten
    order by s.month desc, a.name;
+end $$;
+
+-- a month that has not started cannot be opened; a corrected line cannot give us more than the agent collected
+do $$ declare d text; a text; begin
+  select pg_get_functiondef('public.kl_settlement_open(uuid, date)'::regprocedure) into d;
+  a := '  if v_id is not null then return v_id; end if;' || chr(10);
+  if (length(d) - length(replace(d, a, ''))) / length(a) <> 1 then raise exception 'kl_settlement_open has changed: look at it again'; end if;
+  execute replace(d, a, a || '  if v_m is null or v_m > (now() at time zone ''Asia/Kolkata'')::date then raise exception ''That month has not started yet.''; end if;' || chr(10));
+  select pg_get_functiondef('public.kl_settlement_accept_dispute(uuid, numeric, numeric, numeric, text)'::regprocedure) into d;
+  a := 'then raise exception ''Type the corrected amounts.''; end if;' || chr(10);
+  if (length(d) - length(replace(d, a, ''))) / length(a) <> 1 then raise exception 'kl_settlement_accept_dispute has changed: look at it again'; end if;
+  execute replace(d, a, a || '  if p_collected < 0 or p_kinetic < 0 or p_agent < 0 then raise exception ''An amount cannot be below zero. Use the other column instead.''; end if;' || chr(10)
+    || '  if p_kinetic > p_collected then raise exception ''Our share is more than what the agent collected.''; end if;' || chr(10));
 end $$;
 
 -- the Agents list: "Open NVOCC SOA" is what is left after payments, no longer the whole of every open month

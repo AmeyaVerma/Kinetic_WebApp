@@ -60,6 +60,9 @@ language plpgsql security definer set search_path to 'public' as $$
 declare v_me text; t text;
 begin
   if not public._agent_papers_may() then raise exception 'Only an Admin of RKS or Kinetic can change the company on agent papers.' using errcode = '42501'; end if;
+  perform pg_advisory_xact_lock(hashtext('agent_papers_company'));
+  if p ? 'seen' and (select c.updated_at from public.agent_papers_company c) is distinct from nullif(p ->> 'seen', '')::timestamptz then
+    raise exception 'Somebody else changed these details while you had it open. Load the page again and check them, the bank details above all.'; end if;
   foreach t in array array['legal_name', 'address', 'country', 'tax_no', 'phone', 'email', 'website', 'bank_name', 'bank_address', 'account_name', 'account_no', 'iban', 'swift'] loop
     if length(coalesce(p ->> t, '')) > 400 then raise exception 'One of the details is too long.'; end if;
   end loop;
@@ -72,7 +75,7 @@ begin
           nullif(trim(p ->> 'bank_name'), ''), nullif(trim(p ->> 'bank_address'), ''), nullif(trim(p ->> 'account_name'), ''), nullif(trim(p ->> 'account_no'), ''), upper(nullif(regexp_replace(p ->> 'iban', '\s', '', 'g'), '')), upper(nullif(regexp_replace(p ->> 'swift', '\s', '', 'g'), '')), nullif(p ->> 'logo', ''), v_me)
   on conflict (id) do update set legal_name = excluded.legal_name, address = excluded.address, country = excluded.country, tax_no = excluded.tax_no, phone = excluded.phone, email = excluded.email, website = excluded.website,
     bank_name = excluded.bank_name, bank_address = excluded.bank_address, account_name = excluded.account_name, account_no = excluded.account_no, iban = excluded.iban, swift = excluded.swift, logo = excluded.logo,
-    updated_by_name = excluded.updated_by_name, updated_at = now();
+    updated_by_name = excluded.updated_by_name, updated_at = clock_timestamp();
   return public.agent_papers_company();
 end $$;
 

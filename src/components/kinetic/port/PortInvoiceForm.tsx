@@ -75,7 +75,7 @@ export function PortInvoiceForm({ onClose, onSaved }: { onClose: () => void; onS
   // our bookings of the containers typed so far
   const boxes = useMemo(() => [...new Set(rows.map((r) => tight(r.no)).filter((x) => /^[A-Z]{4}\d{7}$/.test(x)))].sort(), [rows])
   const boxKey = boxes.join(',')
-  useEffect(() => { let live = true; const t = setTimeout(() => { void matchBoxes(boxKey ? boxKey.split(',') : [], h.date).then((r) => { if (live) { setMatches(r.map); if (r.error) setErr(r.error) } }) }, 250); return () => { live = false; clearTimeout(t) } }, [boxKey, h.date])
+  useEffect(() => { let live = true; const t = setTimeout(() => { void matchBoxes(boxKey ? boxKey.split(',') : [], h.date).then((r) => { if (live) { setMatches((old) => { if (JSON.stringify([...old]) !== JSON.stringify([...r.map])) setChecked(false); return r.map }); if (r.error) setErr(r.error) } }) }, 250); return () => { live = false; clearTimeout(t) } }, [boxKey, h.date])
   const bookingOf = (r: Row): PortMatch | null => (r.who === 'other' ? null : (matches.get(tight(r.no)) ?? []).find((m) => !r.who || m.booking_id === r.who) ?? null)
   // the lump sum shared over the rows the person has listed
   const taxable = n(h.taxable) ?? 0, gst = n(h.gst) ?? 0
@@ -125,11 +125,14 @@ export function PortInvoiceForm({ onClose, onSaved }: { onClose: () => void; onS
     await onSaved(`Saved. ${money(h.currency, share.total)} of ${h.no.trim()} is booked on ${perBooking.map((b) => b.ref).join(', ')}.${file ? '' : ' Add its file later from the list, so it can be paid.'}`)
   }
 
+  // going back must not lose a typed invoice
+  const leave = () => { if (!(file || h.vendor || h.no || rows.length) || window.confirm('Leave without saving? What you typed here will be lost.')) onClose() }
+
   const cell = `${field} px-2`
   const other = rows.length - mine.length
   return (
     <div className="space-y-5" data-testid="port-form">
-      <button ref={back} type="button" className={`text-fs-body font-semibold text-link hover:underline ${tap}`} onClick={onClose}>← Port invoices</button>
+      <button ref={back} type="button" className={`text-fs-body font-semibold text-link hover:underline ${tap}`} onClick={leave}>← Port invoices</button>
       <PageHeader title="Add a port invoice" subtitle="Our containers are found by their numbers. Containers of other parties stay on the list and are left out" />
 
       <Card className="flex flex-wrap items-center gap-3 px-5 py-4">
@@ -162,7 +165,7 @@ export function PortInvoiceForm({ onClose, onSaved }: { onClose: () => void; onS
             <tbody className="max-md:block max-md:space-y-3">{rows.map((r, i) => {
               const all = matches.get(tight(r.no)) ?? [], b = bookingOf(r), odd = r.no.trim() ? containerNoProblem(r.no) : null, name = tight(r.no) || `row ${i + 1}`
               return <tr key={r.key} className="align-top max-md:grid max-md:grid-cols-2 max-md:gap-2 max-md:rounded-card max-md:border max-md:border-border max-md:p-3">
-                <td className="py-1 pr-2 max-md:p-0"><input aria-label={`Container ${i + 1}`} className={`${cell} uppercase`} value={r.no} placeholder="ABCD1234567" onChange={(e) => patch(r.key, { no: e.target.value, who: r.who === 'other' && !r.no ? '' : r.who })} />{odd && <span className="mt-0.5 block text-fs-caption text-warning">{odd}</span>}</td>
+                <td className="py-1 pr-2 max-md:p-0"><input aria-label={`Container ${i + 1}`} className={`${cell} uppercase`} value={r.no} placeholder="ABCD1234567" onChange={(e) => patch(r.key, { no: e.target.value, who: '' }) /* another number is matched afresh */} />{odd && <span className="mt-0.5 block text-fs-caption text-warning">{odd}</span>}</td>
                 <td className="py-1 pr-2 max-md:p-0"><input aria-label={`Size of ${name}`} className={cell} value={r.size} placeholder={b?.size ?? '20GP'} onChange={(e) => { patch(r.key, { size: e.target.value.toUpperCase() }); if (how === 'teu') setHow('') }} /></td>
                 <td className="py-1 pr-2 max-md:p-0"><input aria-label={`Charge of ${name}`} className={cell} value={r.charge} placeholder="Port charges" onChange={(e) => patch(r.key, { charge: e.target.value })} /></td>
                 <td className="py-1 pr-2 max-md:p-0"><input aria-label={`Amount of ${name}`} className={`${cell} text-right tabular-nums`} inputMode="decimal" value={r.amount} placeholder="Amount" onChange={(e) => { patch(r.key, { amount: e.target.value }); if (mode === 'lump') setTyped(true) }} /></td>
@@ -192,7 +195,7 @@ export function PortInvoiceForm({ onClose, onSaved }: { onClose: () => void; onS
         </div>
         <label className={`${fieldLabel} mt-3`}>Note<input className={field} value={h.note} onChange={(e) => set('note')(e.target.value)} /></label>
         <label className={`mt-3 flex items-center gap-2 ${tap}`}><input type="checkbox" className="h-4 w-4" checked={checked} onChange={(e) => { setChecked(e.target.checked); setErr('') }} /> I checked the containers and the split against the paper</label>
-        <div className="mt-3 flex flex-wrap items-center gap-3"><Button className={tap} disabled={busy || reading} onClick={() => void save()}>{busy ? 'Saving…' : 'Save'}</Button><Button variant="ghost" className={tap} onClick={onClose}>Cancel</Button>{err && <p role="alert" className="text-danger">{err}</p>}</div>
+        <div className="mt-3 flex flex-wrap items-center gap-3"><Button className={tap} disabled={busy || reading} onClick={() => void save()}>{busy ? 'Saving…' : 'Save'}</Button><Button variant="ghost" className={tap} onClick={leave}>Cancel</Button>{err && <p role="alert" className="text-danger">{err}</p>}</div>
       </Card>
     </div>
   )

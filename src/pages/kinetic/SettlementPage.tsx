@@ -116,6 +116,7 @@ function StartModal({ agents, first, agent: given, month: gm, onClose, onDone }:
   const go = async () => {
     if (!agent) { setErr('Choose the agent.'); return }
     if (!month) { setErr('Choose the month.'); return }
+    if (month > todayIst().slice(0, 7)) { setErr('That month has not started yet.'); return }
     setBusy(true); setErr(null)
     const o = await klRpc('kl_settlement_open', { p_agent: agent, p_month: `${month}-01` })
     setBusy(false)
@@ -132,7 +133,7 @@ function StartModal({ agents, first, agent: given, month: gm, onClose, onDone }:
           <select className={field} value={agent} onChange={(e) => setAgent(e.target.value)}><option value="">Choose an agent</option>
             {yes.length > 0 && <optgroup label="With an agreement">{yes.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</optgroup>}
             <optgroup label="No agreement yet">{no.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</optgroup></select></label>
-        <label className={fieldLabel}>Month of the booking dates<input type="month" className={field} value={month} onChange={(e) => setMonth(e.target.value)} /></label>
+        <label className={fieldLabel}>Month of the booking dates<input type="month" max={todayIst().slice(0, 7)} className={field} value={month} onChange={(e) => setMonth(e.target.value)} /></label>
         {err && <p className="text-fs-body text-danger" role="alert">{err}</p>}
       </div>
     </Modal>
@@ -183,7 +184,10 @@ export function SettlementDetailPage() {
     const r = await klRpc(fn, args)
     if (!r.error && rebuild) await klRpc('kl_settlement_build', { p_settlement: s.id })
     setBusy(false)
-    if (r.error) { setMsg({ ok: false, text: r.error }); return r.error }
+    if (r.error) { // the bookings may have changed since it was opened: show the figures as they are now
+      if (fn === 'kl_settlement_send') { await klRpc('kl_settlement_build', { p_settlement: s.id }); await load() }
+      setMsg({ ok: false, text: r.error }); return r.error
+    }
     setMsg({ ok: true, text: done }); await load(); return null
   }
   const file = async (kind: 'excel' | 'pdf') => {
@@ -214,6 +218,8 @@ export function SettlementDetailPage() {
             <Button size="sm" variant="secondary" className={tap} disabled={busy} onClick={() => void act('kl_booking_agent_set', { p_booking: x.id, p_agent: s.agent.id, p_end: x.end }, `${agent} is the ${x.end} agent of ${x.ref} now.`, true)}>It is {agent}’s</Button></li>)}</ul></Note>
       )}
 
+      {s.elsewhere.length > 0 && <Note><p className="font-semibold">Not on this statement, because it is on another one already:</p><ul className="mt-1 space-y-0.5">{s.elsewhere.map((x) => <li key={x.id + x.on_id}><Link className="font-semibold underline" to={`/nvocc/${x.ref}`}>{x.ref}</Link> is on <Link className="font-semibold underline" to={`/soa/nvocc/${x.on_id}`}>{x.on}</Link></li>)}</ul><p className="mt-1">Its agent or date was changed later. If the amounts belong here, type a line here and a correction for the other agent or month.</p></Note>}
+
       <Card>
         <CardHeader title={detail ? 'Detailed sheet' : 'Summary sheet'} action={<button type="button" className={link} onClick={() => setParams((p) => { const n = new URLSearchParams(p); if (detail) n.delete('sheet'); else n.set('sheet', 'detailed'); return n }, { replace: true })}>{detail ? 'Show the summary' : 'Show every charge'}</button>} />
         {rows.length === 0 ? <p className="border-t border-border px-5 py-10 text-center text-fs-body text-text-2">Nothing with {agent} in {title}. {draft ? 'Set the agent on the bookings, or type a line.' : ''}</p>
@@ -228,7 +234,7 @@ export function SettlementDetailPage() {
             <Line k="Due to us" v={amt(t.ours)} /><Line k="Less due to the agent" v={`− ${amt(t.agentDue)}`} /><Line k={`Net for ${title}`} v={amt(b.net)} bold />
             {b.brought.map((x) => <Line key={x.id} k={<>Not settled from <Link className="text-link underline" to={`/soa/nvocc/${x.id}`}>{monthName(x.month)}</Link></>} v={amt(Number(x.amount))} />)}
             {b.payments.map((p) => (
-              <div key={p.group} className="border-t border-border px-5 py-2.5"><div className="flex justify-between gap-3"><dt className="text-text-2">{p.amount > 0 ? 'Paid by the agent' : p.amount < 0 ? 'Paid to the agent' : 'Set off'} on {dmy(p.on)}{p.ref ? `, ${p.ref}` : ''}{p.by ? `, typed by ${p.by}` : ''}</dt><dd className="whitespace-nowrap tabular-nums text-text">{p.amount > 0 ? '− ' : ''}{amt(Math.abs(p.amount))}</dd></div>
+              <div key={p.group} className="border-t border-border px-5 py-2.5"><div className="flex justify-between gap-3"><dt className="text-text-2">{p.amount > 0 ? 'Paid by the agent' : p.amount < 0 ? 'Paid to the agent' : 'Set off'} on {dmy(p.on)}{p.ref ? `, ${p.ref}` : ''}{p.by ? `, typed by ${p.by}` : ''}{Math.abs(p.total) !== Math.abs(p.amount) ? `, part of ${amt(Math.abs(p.total))}` : ''}</dt><dd className="whitespace-nowrap tabular-nums text-text">{p.amount > 0 ? '− ' : ''}{amt(Math.abs(p.amount))}</dd></div>
                 <p className="mt-0.5 flex flex-wrap items-center justify-between gap-2 text-fs-caption text-text-2"><span>Settles {p.settles.map((x) => `${monthName(x.month)} ${amt(Math.abs(x.amount))}`).join(', ')}{p.typed_on !== s.ref ? ` (typed on ${p.typed_on})` : ''}</span><button type="button" className={`font-semibold text-link hover:underline ${tap}`} onClick={() => setAsk({ kind: 'undo', group: p.group })}>Take off</button></p></div>))}
             <div className="flex flex-wrap items-baseline justify-between gap-2 border-t border-border px-5 py-4"><dt className="font-semibold text-text">{owes(b.left, agent)}</dt><dd className="text-[24px] font-bold tabular-nums text-text" data-testid="soa-left">{s.currency} {amt(Math.abs(b.left))}</dd></div>
           </dl>

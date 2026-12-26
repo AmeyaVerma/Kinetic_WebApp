@@ -26,7 +26,7 @@ export interface Agreement {
   validFrom: string; validTo: string | null; currency: string
   commissionBasis: CommissionBasis | null; commissionValue: number | null; commissionScope: CommissionScope
   ownHandlingPerBox: number | null; dndKineticSharePct: number | null; freeDaysDry: number | null; freeDaysSpecial: number | null
-  paymentTermsDays: number | null; signedFiles: SignedFile[]; note: string | null; endedNote: string | null; replacesId: string | null
+  paymentTermsDays: number | null; signedFiles: SignedFile[]; note: string | null; endedNote: string | null; replacesId: string | null; updatedAt: string
   charges: AgreementCharge[]
 }
 export interface AgentLite { id: string; name: string; code: string | null; ports: string[]; country: string | null }
@@ -41,7 +41,7 @@ type AgrRow = {
   id: string; ref: string; agent_id: string; port: string; status: 'draft' | 'active' | 'terminated'; valid_from: string; valid_to: string | null
   currency: string; commission_basis: CommissionBasis | null; commission_value: number | null; commission_scope: CommissionScope
   own_handling_per_box: number | null; dnd_kinetic_share_pct: number | null; free_days_dry: number | null; free_days_special: number | null
-  payment_terms_days: number | null; signed_files: SignedFile[] | null; note: string | null; ended_note: string | null; replaces_id: string | null
+  payment_terms_days: number | null; signed_files: SignedFile[] | null; note: string | null; ended_note: string | null; replaces_id: string | null; updated_at: string
   kl_agency_agreement_charges: { sort: number; direction: Dir; charge_name: string; rate_20: number | null; rate_40: number | null; rate_bl: number | null; rate_text: string | null
     currency: string; collected_by: 'agent' | 'kinetic'; kinetic_share_pct: number; agent_share_pct: number; port_share_pct: number }[] | null
 }
@@ -54,7 +54,7 @@ export async function loadAgents(): Promise<AgentLite[]> {
 
 export async function loadAgreements(agents: AgentLite[]): Promise<{ rows: Agreement[]; missing: boolean; error: string | null }> {
   const { data, error } = await supabase.from('kl_agency_agreements')
-    .select('id, ref, agent_id, port, status, valid_from, valid_to, currency, commission_basis, commission_value, commission_scope, own_handling_per_box, dnd_kinetic_share_pct, free_days_dry, free_days_special, payment_terms_days, signed_files, note, ended_note, replaces_id, kl_agency_agreement_charges(sort, direction, charge_name, rate_20, rate_40, rate_bl, rate_text, currency, collected_by, kinetic_share_pct, agent_share_pct, port_share_pct)')
+    .select('id, ref, agent_id, port, status, valid_from, valid_to, currency, commission_basis, commission_value, commission_scope, own_handling_per_box, dnd_kinetic_share_pct, free_days_dry, free_days_special, payment_terms_days, signed_files, note, ended_note, replaces_id, updated_at, kl_agency_agreement_charges(sort, direction, charge_name, rate_20, rate_40, rate_bl, rate_text, currency, collected_by, kinetic_share_pct, agent_share_pct, port_share_pct)')
     .order('valid_from', { ascending: false }).limit(2000)
   if (error) return { rows: [], missing: isMissing(error), error: error.message }
   const names = new Map(agents.map((a) => [a.id, a.name]))
@@ -67,7 +67,7 @@ export async function loadAgreements(agents: AgentLite[]): Promise<{ rows: Agree
     ownHandlingPerBox: r.own_handling_per_box == null ? null : Number(r.own_handling_per_box),
     dndKineticSharePct: r.dnd_kinetic_share_pct == null ? null : Number(r.dnd_kinetic_share_pct),
     freeDaysDry: r.free_days_dry, freeDaysSpecial: r.free_days_special, paymentTermsDays: r.payment_terms_days,
-    signedFiles: r.signed_files ?? [], note: r.note, endedNote: r.ended_note, replacesId: r.replaces_id,
+    signedFiles: r.signed_files ?? [], note: r.note, endedNote: r.ended_note, replacesId: r.replaces_id, updatedAt: r.updated_at,
     charges: [...(r.kl_agency_agreement_charges ?? [])].sort((a, b) => a.sort - b.sort).map((c) => ({
       direction: c.direction, chargeName: c.charge_name, rate20: c.rate_20 == null ? null : Number(c.rate_20), rate40: c.rate_40 == null ? null : Number(c.rate_40), rateBl: c.rate_bl == null ? null : Number(c.rate_bl),
       rateText: c.rate_text, currency: c.currency, collectedBy: c.collected_by, us: Number(c.kinetic_share_pct), agent: Number(c.agent_share_pct), port: Number(c.port_share_pct),
@@ -77,13 +77,13 @@ export async function loadAgreements(agents: AgentLite[]): Promise<{ rows: Agree
 }
 
 export interface AgreementDraft {
-  id?: string; agentId: string; port: string; validFrom: string; validTo: string; currency: string
+  id?: string; /** when the draft was last saved, as this person saw it: a later save by somebody else is not overwritten */ seen?: string; agentId: string; port: string; validFrom: string; validTo: string; currency: string
   commissionBasis: CommissionBasis | ''; commissionValue: string; commissionScope: CommissionScope
   ownHandlingPerBox: string; dndKineticSharePct: string; freeDaysDry: string; freeDaysSpecial: string; paymentTermsDays: string
   note: string; charges: ChargeRow[]
 }
 export const draftFrom = (a?: Agreement): AgreementDraft => ({
-  id: a?.id, agentId: a?.agentId ?? '', port: a?.port ?? '', validFrom: a?.validFrom ?? today(), validTo: a?.validTo ?? '', currency: a?.currency ?? 'USD',
+  id: a?.id, seen: a?.updatedAt, agentId: a?.agentId ?? '', port: a?.port ?? '', validFrom: a?.validFrom ?? today(), validTo: a?.validTo ?? '', currency: a?.currency ?? 'USD',
   commissionBasis: a?.commissionBasis ?? '', commissionValue: a?.commissionValue?.toString() ?? '', commissionScope: a?.commissionScope ?? 'canvassed_only',
   ownHandlingPerBox: a?.ownHandlingPerBox?.toString() ?? '', dndKineticSharePct: a?.dndKineticSharePct?.toString() ?? '',
   freeDaysDry: a?.freeDaysDry?.toString() ?? '', freeDaysSpecial: a?.freeDaysSpecial?.toString() ?? '', paymentTermsDays: a?.paymentTermsDays?.toString() ?? '',
@@ -94,7 +94,7 @@ export const chargeRow = (c: AgreementCharge): ChargeRow => ({ direction: c.dire
 
 export async function saveAgreement(d: AgreementDraft) {
   return klRpc('kl_agreement_save', { p: {
-    id: d.id ?? '', agent_id: d.agentId, port: d.port, valid_from: d.validFrom, valid_to: d.validTo, currency: d.currency,
+    id: d.id ?? '', ...(d.id ? { seen: d.seen ?? '' } : {}), agent_id: d.agentId, port: d.port, valid_from: d.validFrom, valid_to: d.validTo, currency: d.currency,
     commission_basis: d.commissionBasis, commission_value: d.commissionBasis ? d.commissionValue : '', commission_scope: d.commissionScope,
     own_handling_per_box: d.ownHandlingPerBox, dnd_kinetic_share_pct: d.dndKineticSharePct, free_days_dry: d.freeDaysDry,
     free_days_special: d.freeDaysSpecial, payment_terms_days: d.paymentTermsDays, note: d.note, charges: cleanCharges(d.charges),

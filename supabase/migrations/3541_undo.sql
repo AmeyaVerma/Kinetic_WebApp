@@ -5,6 +5,13 @@ drop trigger if exists kl_settlement_lines_audit on public.kl_settlement_lines;
 drop trigger if exists kl_settlement_line_shares on public.kl_settlement_lines;
 drop function if exists public.tg_kl_settlement_line_shares();
 drop function if exists public.kl_settlement_list();
+do $$ declare d text; begin
+  select pg_get_functiondef('public.kl_settlement_open(uuid, date)'::regprocedure) into d;
+  execute replace(d, '  if v_m is null or v_m > (now() at time zone ''Asia/Kolkata'')::date then raise exception ''That month has not started yet.''; end if;' || chr(10), '');
+  select pg_get_functiondef('public.kl_settlement_accept_dispute(uuid, numeric, numeric, numeric, text)'::regprocedure) into d;
+  execute replace(replace(d, '  if p_collected < 0 or p_kinetic < 0 or p_agent < 0 then raise exception ''An amount cannot be below zero. Use the other column instead.''; end if;' || chr(10), ''),
+    '  if p_kinetic > p_collected then raise exception ''Our share is more than what the agent collected.''; end if;' || chr(10), '');
+end $$;
 CREATE OR REPLACE FUNCTION public.kl_settlement_build(p_settlement uuid)
  RETURNS integer
  LANGUAGE plpgsql
@@ -263,3 +270,5 @@ drop function if exists public._kl_soa_bookings(uuid, uuid);
 drop policy if exists "kl settlement payments admin read" on public.kl_settlement_payments;
 revoke all on public.kl_settlement_payments from authenticated;
 grant execute on function public.kl_settlement_list() to service_role;
+drop function if exists public._kl_soa_key_at(text, uuid, text, text);
+drop function if exists public._kl_soa_sign(uuid);

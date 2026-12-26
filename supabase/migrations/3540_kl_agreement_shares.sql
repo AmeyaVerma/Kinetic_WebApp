@@ -4,6 +4,7 @@
 --         three shares in percent (us, agent, port) that must add up to 100;
 --       * the same charge can stand only once for a direction, so nothing is billed twice;
 --       * the signed file is uploaded on the agreement (kept in the Admin-only SOA folder); an older file stays in the list when a newer one is added;
+--       * an agreement ended early still counts up to its last day; two people cannot save over each other's draft;
 --       * the port is matched without minding capitals and spaces (as before); changes are kept in the history.
 -- Rights: as today, Admins of Kinetic only (kl_agency_admin). All these tables are empty on 25 Dec 2026.
 -- Undo: 3540_undo.sql
@@ -25,7 +26,7 @@ alter table public.kl_agency_agreements add column if not exists signed_files js
 create or replace function public.kl_agreement_save(p jsonb) returns uuid
 language plpgsql security definer set search_path to 'public' as $$
 declare v_ten uuid := public.kl_agency_admin(); v_id uuid := nullif(p ->> 'id', '')::uuid; v_status text; v_ref text; r jsonb; i int := 0;
-        v_name text; v_dir text; v_us numeric; v_ag numeric; v_po numeric;
+        v_name text; v_dir text; v_us numeric; v_ag numeric; v_po numeric; v_seen timestamptz;
 begin
   if not exists (select 1 from public.agents where id = nullif(p ->> 'agent_id', '')::uuid and tenant_id = v_ten) then
     raise exception 'Choose an agent of this company.';
@@ -35,9 +36,10 @@ begin
   if nullif(p ->> 'valid_to', '')::date < (p ->> 'valid_from')::date then raise exception 'The end date is before the start date.'; end if;
   if nullif(p ->> 'commission_basis', '') is not null and nullif(p ->> 'commission_value', '') is null then raise exception 'Type the commission, or choose No commission.'; end if;
   if v_id is not null then
-    select status into v_status from public.kl_agency_agreements where id = v_id and tenant_id = v_ten for update;
+    select status, updated_at into v_status, v_seen from public.kl_agency_agreements where id = v_id and tenant_id = v_ten for update;
     if not found then raise exception 'Agreement not found.'; end if;
     if v_status <> 'draft' then raise exception 'Only a draft can be changed. Make a new version of an active agreement.'; end if;
+    if p ? 'seen' and v_seen is distinct from nullif(p ->> 'seen', '')::timestamptz then raise exception 'Somebody else changed this draft while you had it open. Close it and open it again, so their changes are not lost.'; end if;
     update public.kl_agency_agreements set
       agent_id = (p ->> 'agent_id')::uuid, port = trim(p ->> 'port'),
       valid_from = (p ->> 'valid_from')::date, valid_to = nullif(p ->> 'valid_to', '')::date,
@@ -108,6 +110,15 @@ begin
   if p_from <= v_start then raise exception 'The new version has to start after the one it replaces (%).', to_char(v_start, 'DD/MM/YYYY'); end if;
   return public.kl_agreement_save(p);
 end $$;
+
+-- An agreement ended early still counts for the bookings up to its last day (it used to count for none of them, so an old month turned red)
+create or replace function public.kl_agreement_on(p_agent uuid, p_port text, p_on date) returns uuid
+language sql stable security definer set search_path to 'public' as $$
+  select a.id from public.kl_agency_agreements a
+   where a.tenant_id = public.auth_tenant_id() and a.agent_id = p_agent and a.status in ('active', 'terminated')
+     and lower(trim(a.port)) = lower(trim(coalesce(p_port, '')))
+     and a.valid_from <= p_on and (a.valid_to is null or a.valid_to >= p_on)
+   order by (a.status = 'active') desc, a.valid_from desc limit 1 $$;
 
 -- The signed file. It can be added to an agreement in any state: it is often signed after it starts.
 create or replace function public.kl_agreement_attach(p_id uuid, p_path text, p_name text) returns void

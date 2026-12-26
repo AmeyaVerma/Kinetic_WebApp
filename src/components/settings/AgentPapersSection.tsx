@@ -33,7 +33,7 @@ export function AgentPapersSection() {
   }
   const save = async () => {
     setMsg(null)
-    const { data, error } = await supabase.rpc('agent_papers_company_set', { p: f })
+    const { data, error } = await supabase.rpc('agent_papers_company_set', { p: { ...f, seen: s.company?.updated_at ?? '' } })
     if (error) { setMsg({ ok: false, text: error.message }); return }
     const n = data as AgentPapersState; setS(n); setF(formOf(n.company))
     setMsg({ ok: true, text: n.ready ? 'Saved. New SOAs and debit notes to agents carry this company now, in RKS and Kinetic.' : `Saved. Still missing: ${n.missing.join(', ')}. Until then every paper keeps the name it has today.` })

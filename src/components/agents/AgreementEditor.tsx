@@ -74,6 +74,10 @@ export function AgreementEditor({ draft, agents, others, lockAgent = false, onCl
     if (!d.agentId) { setErr('Choose the agent.'); return }
     if (!d.port.trim()) { setErr('Choose the port.'); return }
     if (!d.validFrom) { setErr('Type the date it starts.'); return }
+    const odd = ([['Commission', d.commissionBasis ? d.commissionValue : ''], ['Handling', d.ownHandlingPerBox], ['Our share of detention', d.dndKineticSharePct], ['Free days, dry', d.freeDaysDry], ['Free days, reefer and special', d.freeDaysSpecial], ['Days to settle', d.paymentTermsDays]] as const).find(([, v]) => v.trim() !== '' && !(Number(v) >= 0))
+    if (odd) { setErr(`${odd[0]}: type a number.`); return }
+    if (Number(d.dndKineticSharePct) > 100) { setErr('Our share of detention can be at most 100%.'); return }
+    if (!/^[A-Z]{3}$/.test(d.currency)) { setErr('The currency of the SOA has three letters, for example USD.'); return }
     if (bad >= 0) { setDir(d.charges[bad].direction); setErr(`${d.charges[bad].direction}: ${problems[bad]}`); return }
     setBusy(true)
     const r = await saveAgreement(d)
@@ -81,6 +85,9 @@ export function AgreementEditor({ draft, agents, others, lockAgent = false, onCl
     if (r.error || r.missing) { setErr(r.error ?? 'Agency agreements are not switched on yet.'); return }
     await onSaved(d.id ? 'Draft saved.' : 'Agreement saved as a draft. Add the signed file and make it active.', r.data as string)
   }
+
+  // Escape or a click beside the window must not lose a typed agreement
+  const close = () => { if (JSON.stringify(d) === JSON.stringify(draft) || window.confirm('Close without saving? What you typed here will be lost.')) onClose() }
 
   const cell = (c: ChargeRow, i: number, r: number, k: number) => {
     const { key, label, num } = COLS[k], a11y = { 'data-cell': `${r}:${k}`, 'aria-label': `${label}, ${c.chargeName || `row ${r + 1}`}`, onKeyDown: keys(r, k) }
@@ -95,8 +102,8 @@ export function AgreementEditor({ draft, agents, others, lockAgent = false, onCl
   }
 
   return (
-    <Modal open onClose={onClose} wide title={d.id ? 'Change the draft agreement' : 'New agent agreement'} subtitle="Saved as a draft. It counts on the monthly SOA only once it is made active."
-      footer={<div className="flex w-full flex-wrap items-center justify-end gap-2">{err && <p className="mr-auto text-fs-body text-danger" role="alert">{err}</p>}<Button variant="ghost" className="max-md:min-h-[40px]" onClick={onClose}>Cancel</Button><Button className="max-md:min-h-[40px]" disabled={busy} onClick={() => void save()}>{busy ? 'Saving…' : 'Save draft'}</Button></div>}>
+    <Modal open onClose={close} wide title={d.id ? 'Change the draft agreement' : 'New agent agreement'} subtitle="Saved as a draft. It counts on the monthly SOA only once it is made active."
+      footer={<div className="flex w-full flex-wrap items-center justify-end gap-2">{err && <p className="mr-auto text-fs-body text-danger" role="alert">{err}</p>}<Button variant="ghost" className="max-md:min-h-[40px]" onClick={close}>Cancel</Button><Button className="max-md:min-h-[40px]" disabled={busy} onClick={() => void save()}>{busy ? 'Saving…' : 'Save draft'}</Button></div>}>
       <DialogFocus />
       <div className="space-y-5">
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">

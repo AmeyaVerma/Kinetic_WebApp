@@ -85,7 +85,7 @@ language plpgsql stable security definer set search_path to 'public' as $$
 declare v_ten uuid := public._kl_port_may(true); v_stop text; v_warn text[];
 begin
   select format('%s is already saved here, by %s on %s.', i.invoice_no, coalesce(i.created_by_name, 'somebody'), to_char(i.created_at at time zone 'Asia/Kolkata', 'DD/MM/YYYY')) into v_stop from public.kl_port_invoices i
-   where i.tenant_id = v_ten and i.removed_at is null and i.id is distinct from p_except and public._purchase_tight(i.vendor) = public._purchase_tight(p_vendor) and public._purchase_tight(i.invoice_no) = public._purchase_tight(p_no) limit 1;
+   where i.tenant_id = v_ten and i.removed_at is null and i.id is distinct from p_except and left(public._purchase_tight(i.vendor), 6) = left(public._purchase_tight(p_vendor), 6) and public._purchase_tight(i.invoice_no) = public._purchase_tight(p_no) limit 1;
   if v_stop is null then
     select format('%s is already in the purchase invoices%s, by %s on %s. Remove it there first, so it is not booked twice.', d.vendor_invoice_no, coalesce(' of ' || b.booking_ref, ''), d.uploaded_by_name, to_char(d.created_at at time zone 'Asia/Kolkata', 'DD/MM/YYYY')) into v_stop
       from public.sales_purchase_docs d left join public.bookings b on b.id = d.booking_id

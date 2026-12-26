@@ -15,7 +15,7 @@ export interface KlSoaLine {
 export interface KlSoaBooking { id: string; ref: string; date: string; side: 'Export' | 'Import'; pol: string | null; pod: string | null; terms: 'Collect' | 'Prepaid' | null; n20: number; n40: number; etd: string | null; eta: string | null; bl: string | null; closed_later: boolean }
 export interface KlSoaBalance {
   net: number; brought: { id: string; ref: string; month: string; amount: number }[]; brought_total: number; paid: number; own_open: number; left: number
-  payments: { group: string; amount: number; on: string; ref: string | null; by: string | null; typed_on: string; settles: { month: string; ref: string; amount: number }[] }[]
+  payments: { group: string; /** the part that settles this month and the ones before */ amount: number; /** the whole payment */ total: number; on: string; ref: string | null; by: string | null; typed_on: string; settles: { month: string; ref: string; amount: number }[] }[]
 }
 export interface KlSoaSheet {
   id: string; ref: string; month: string; currency: string; status: SoaStatus; fx: Record<string, number>; sent_at: string | null; finalised_at: string | null; settled_at: string | null
@@ -23,6 +23,7 @@ export interface KlSoaSheet {
   bookings: KlSoaBooking[]; lines: KlSoaLine[]; balance: KlSoaBalance
   agreements: { ref: string; port: string; from: string; to: string | null }[]
   no_agent: { id: string; ref: string; date: string; side: string; end: 'POL' | 'POD'; port: string }[]
+  /** bookings that belong here now but stand on another statement already */ elsewhere: { id: string; ref: string; on: string; on_id: string }[]
 }
 export const STATUS_WORD: Record<SoaStatus, string> = { draft: 'Draft', sent: 'Sent to agent', finalised: 'Finalised', settled: 'Settled' }
 const r2 = (v: number) => Math.round((v + Number.EPSILON) * 100) / 100
