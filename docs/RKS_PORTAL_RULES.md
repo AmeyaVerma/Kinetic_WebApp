@@ -23,9 +23,11 @@ Siddharth's answers to 28 questions, 26 Dec 2026. Where another document says so
 14. Upload shipment papers, KYC papers, payment advice and TDS papers.
 15. Any login of the customer can approve an HBL draft.
 16. Until the HBL is issued they can still ask for a correction. That cancels both approvals until a new draft is approved.
+30. A draft is compulsory: no HBL goes to the customer before its draft was sent and approved, on the portal or by the mail tick. RKS and Kinetic freight. (Siddharth, 26 Dec 2026)
+31. The papers of a cancelled booking stay visible to its customer. A cancelled BL does not.
 
 ## Home page
-29. The home page shows the customer sheet: the customer's open bookings only, never closed ones, in the same columns staff send, one section per country. Payment shows as a word, only to logins that may see invoices. A booking on hold stays on it with its reason.
+29. The home page lists the shipments on the move, as a plain list. The arrival sheet is an option beside it: the customer's open bookings only, never closed ones, in the same columns staff send, one section per country. Payment shows as a word, only to logins that may see invoices. A booking on hold stays on it with its reason.
 
 ## Documents and money
 17. HBL, arrival notice and DO reach the customer only when staff press "Send to customer".

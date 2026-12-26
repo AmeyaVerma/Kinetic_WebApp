@@ -17,7 +17,7 @@ import {
 } from '../../../components/portalShell/PortalShell'
 import {
   loadRksShipments, loadRksSheet, loadRksShipment, loadRksDocuments, loadRksInvoices, day, money, whole, route, shipmentsCsv,
-  loadRksReceipts, loadRksStatement, loadRksDetention, boxLine, requestDo, statementExcel, statementPdf,
+  isOriginalScan, loadRksReceipts, loadRksStatement, loadRksDetention, boxLine, requestDo, statementExcel, statementPdf,
   type RksHome, type RksShipmentRow, type RksShipmentDetail, type RksDoc, type RksInvoice, type RksReceipt, type RksBox,
 } from './rksPortal'
 import { InvoiceList } from './PayNow'
@@ -134,14 +134,17 @@ function HomePage({ home, rows, invoices }: { home: RksHome; rows: RksShipmentRo
   const site = PORTAL_SITES[home.companyCode]
   useTab(home.companyCode, 'Home')
   const rules = home.portalRules
-  const [sheet, setSheet] = useState<SheetRow[] | null | undefined>(rules ? undefined : null)
+  // The bookings show as a plain list; the arrival sheet is an option beside it, read when it is first opened
+  const [view, setView] = useState<'list' | 'sheet'>('list')
+  const [sheet, setSheet] = useState<SheetRow[] | null | undefined>(undefined)
   const [sheetError, setSheetError] = useState('')
+  const wantSheet = rules && view === 'sheet'
   useEffect(() => {
-    if (!rules) return
+    if (!wantSheet) return
     let live = true
-    loadRksSheet().then((x) => { if (live) setSheet(x) }).catch((e: unknown) => { if (live) { setSheet(null); setSheetError(e instanceof Error ? e.message : 'Could not load your open bookings.') } })
+    loadRksSheet().then((x) => { if (live) { setSheet(x); setSheetError(x ? '' : 'The arrival sheet cannot be shown just now.') } }).catch((e: unknown) => { if (live) { setSheet(null); setSheetError(e instanceof Error ? e.message : 'Could not load the arrival sheet.') } })
     return () => { live = false }
-  }, [rules])
+  }, [wantSheet])
   const moving = rows.filter((r) => portalBucket(portalStatus(r, home.companyCode)) !== 'delivered' && portalStatus(r, home.companyCode).label !== 'Cancelled').slice(0, 6)
   const waiting = rows.filter((r) => r.hblDraftWaiting)
   const owed = totalsByCurrency(owing(invoices), today())
@@ -161,8 +164,9 @@ function HomePage({ home, rows, invoices }: { home: RksHome; rows: RksShipmentRo
           The {draftName(home.companyCode)} for {waiting[0].ref} is waiting for your approval.
         </Banner>
       )}
-      {sheetError && <Banner tone="bad">{sheetError}</Banner>}
-      {sheet === undefined ? <Loading /> : sheet ? <CustomerSheet company={home.companyCode} sheet={sheet} rows={rows} invoices={roleCan(home.portalRole, 'accounts') ? invoices : null} today={today()} /> : (
+      {rules && <TabBar tabs={[{ key: 'list', label: 'Bookings' }, { key: 'sheet', label: 'Arrival sheet' }]} value={view} onChange={setView} />}
+      {view === 'sheet' && sheetError && <Banner tone="bad">{sheetError}</Banner>}
+      {view === 'sheet' ? sheet === undefined ? <Loading /> : sheet && <CustomerSheet company={home.companyCode} sheet={sheet} rows={rows} invoices={roleCan(home.portalRole, 'accounts') ? invoices : null} today={today()} /> : (
         <PCard title="Shipments on the move" actions={<Link to="/shipments" className={LINK}>See all</Link>} pad={false}>
           {moving.length === 0 ? <Empty>Nothing is moving right now.</Empty> : <ShipmentTable company={home.companyCode} rows={moving} compact />}
         </PCard>
@@ -450,6 +454,7 @@ function DocList({ company, docs, withBooking, at }: { company: RksHome['company
             <div className="min-w-0 flex-1">
               <p className="truncate text-[13px] font-medium">{blWords(company, DOC_SLOT_LABEL[d.slot] ?? d.slot)}{d.version > 1 ? ` · v${d.version}` : ''}</p>
               <p className="truncate text-fs-caption text-text-muted">{withBooking && d.bookingRef ? <span className={MONO}>{d.bookingRef} · </span> : null}{d.fileName} · {day(d.publishedAt)}</p>
+              {isOriginalScan(d) && <p className="text-[13px] text-text-2">Scan copy. Please collect the original BL from our office.</p>}
             </div>
             <button type="button" disabled={busy === d.id} onClick={() => void get(d.id)} className={BTN}>
               <Download size={13} aria-hidden /> Download

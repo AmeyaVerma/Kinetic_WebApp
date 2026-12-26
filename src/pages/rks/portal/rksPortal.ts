@@ -53,6 +53,8 @@ export interface RksShipmentRow {
   hblDraftWaiting: boolean
 }
 
+/** An Original House BL is on the portal as the scan copy only; the customer collects the paper one from us (Siddharth, 26 Dec 2026). The name is ours: "<BL no>_ORIGINAL...pdf". */
+export const isOriginalScan = (d: { slot: string; fileName: string }): boolean => d.slot === 'HBL' && /_ORIGINAL[_.]/.test(d.fileName)
 export interface RksDoc { id: string; bookingRef?: string; slot: string; version: number; fileName: string; publishedAt: string }
 
 export interface RksShipmentDetail extends Omit<RksShipmentRow, 'createdAt' | 'containerType' | 'numberOfContainers'> {
