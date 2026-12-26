@@ -1,6 +1,8 @@
 // Agent agreement rows, the agent SOA sheets and the surveyor's port invoice (26 Dec, SQL 3540 to 3543). Bundled by tests/kinetic/run.mjs.
 import { blankCharge, chargeProblem, cleanCharges, copyDirection, nextCell, pasteCharges, shareSum } from '../../src/pages/kinetic/klAgreementRules.ts'
 import { boxText, missingRates, owes, rowsOf, soaFiles, sums } from '../../src/pages/kinetic/klSoa.ts'
+import { ownPortAt, ownPortIn, portIs } from '../../src/lib/klOwnPorts.ts'
+import { agentAsked, emptyNvForm, nvNeed, withAskedAgents } from '../../src/components/nvocc/nvoccRules.ts'
 import { ourShare, pastePortRows, readPortInvoice, splitLump } from '../../src/lib/portInvoiceRead.ts'
 
 let n = 0
@@ -22,6 +24,19 @@ eq(p1.rows.map((r) => [r.chargeName, r.rate20, r.rate40, r.currency, r.collected
 eq(pasteCharges('Seal\t10\t10\t\tUSD\tAgent\t100', 'Export').rows.map((r) => [r.direction, r.chargeName, r.rate20, r.us, r.agent, r.port]), [['Export', 'Seal', '10', '100', '0', '0']], 'pasted without headings, the rest filled to 100')
 eq(pasteCharges("Port %\tCharge\tImport/Export\tPer BL\n0\tBL fee\tExport\tas per tariff", 'Import').rows.map((r) => [r.direction, r.chargeName, r.rateBl, r.rateText]), [['Export', 'BL fee', '', 'as per tariff']], 'columns in another order, a rate in words')
 eq([nextCell('Enter', 0, 2, 3), nextCell('ArrowUp', 0, 2, 3), nextCell('ArrowDown', 2, 1, 3)], [[1, 2], null, null], 'arrow keys in the grid')
+
+// ── ports where we are the agent (3545): the same answers as tests/kinetic/own-ports-db.sql ──
+const NS = { id: '1', name: 'Nhava Sheva', code: 'INNSA', spellings: ['nhava sheva', 'nhavasheva', 'nava sheva', 'nhava', 'jawaharlal nehru', 'jnpt', 'jnpa', 'nsa', 'injnp'], from: null, to: null }
+const MU = { id: '2', name: 'Mundra', code: 'INMUN', spellings: ['mundra', 'adani mundra'], from: null, to: null }
+const SA = { id: '3', name: 'Salalah', code: 'OMSLL', spellings: ['salalah'], from: '2026-11-01', to: '2026-11-30' }
+eq(['NHAVA SHEVA', 'Nhava-Sheva', 'NHAVA SHEVA (INNSA)', 'Nhava Sheva, India', 'Jawaharlal Nehru (Nhava Sheva)', 'JNPT', 'INNSA1', ' mundra ', 'MUNDRA PORT SEZ', 'Port of Mundra', 'INMUN', 'JEBEL ALI', 'Mundrapur', 'Kristiansand', 'ICD TUMB', '', null].filter((p) => !portIs(p, NS) && !portIs(p, MU)), ['JEBEL ALI', 'Mundrapur', 'Kristiansand', 'ICD TUMB', '', null], 'our ports in every spelling')
+eq(['2026-10-31', '2026-11-01', '2026-11-30', '2026-12-01'].map((d) => !!ownPortAt([NS, SA], 'SALALAH, OMAN', d)), [false, true, true, false], 'a port counts from its first to its last day')
+eq([['2026-01-01', '2026-10-31'], ['2026-01-01', ''], ['2026-12-01', '']].map(([a, b]) => !!ownPortIn([NS, SA], 'Salalah', a, b)), [false, true, false], 'an agreement may stand only outside those days')
+const nv = { ...emptyNvForm('2026-12-26'), originAgent: { id: 'a', name: 'A' }, destAgent: { id: 'b', name: 'B' } }
+const asked = (o) => { const f = { ...nv, ...o, originAgent: { id: null, name: '' }, destAgent: { id: null, name: '' } }; return nvNeed('Basics', f, '2026-12-26').filter((x) => /agent/.test(x)).join(', ') }
+eq([asked({ direction: 'Export' }), asked({ direction: 'Import' }), asked({ direction: 'Export', crossTrade: true }), asked({ direction: null })], ['destination agent', 'origin agent', 'origin agent, destination agent', 'origin agent, destination agent'], 'new booking: one outside agent for India, both for a cross trade')
+eq([withAskedAgents({ ...nv, direction: 'Import' }), withAskedAgents({ ...nv, direction: 'Export' }), withAskedAgents({ ...nv, direction: 'Export', crossTrade: true })].map((f) => [f.originAgent.name, f.destAgent.name]), [['A', ''], ['', 'B'], ['A', 'B']], 'an agent left at the Indian end is not saved')
+eq(agentAsked({ direction: 'Import', crossTrade: false }, 'dest'), false, 'an import asks no destination agent')
 
 // ── SOA sheets ──
 const L = (o) => ({ id: 'x', booking_id: 'b1', kind: 'local_charge', side: 'Export', charge: 'THC', what: 'THC', collected: null, ours: null, agent_share: null, port_share: null, agent_due: null, src_currency: null, src_amount: null, needs_rate: null, red: false, removed: false, edited: false, says: 'pending', ...o })

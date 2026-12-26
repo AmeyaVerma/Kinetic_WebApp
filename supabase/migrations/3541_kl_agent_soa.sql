@@ -95,7 +95,7 @@ language sql stable security definer set search_path to 'public' as $$
        and coalesce(x.hold_reason, '') !~* '^\s*(cancelled by customer|number free to reuse)')
   select b.id, b.booking_ref, b.d, coalesce(b.direction, 'Export'), e.at_end, trim(e.port), b.freight_terms, b.canvassed_by_agent_id
     from b cross join lateral (values ('POL', b.pol, b.orig), ('POD', b.pod, b.dest)) e(at_end, port, agent)
-   where (p_agent is null and e.agent is null and e.at_end = case when coalesce(b.direction, 'Export') = 'Import' then 'POL' else 'POD' end)
+   where (p_agent is null and e.agent is null)
       or (p_agent is not null and e.agent = p_agent::text) $$;
 revoke all on function public._kl_soa_bookings(uuid, uuid) from public, anon, authenticated;
 
@@ -182,7 +182,9 @@ begin
       insert into public.kl_settlement_lines (tenant_id, settlement_id, booking_id, kind, side, charge, what, event_key, flagged_no_rate)
       values (v_ten, s.id, b.id, 'local_charge', b.side, 'Local charges', 'No agreement for ' || coalesce(nullif(b.port, ''), 'the port') || ' on ' || to_char(b.day, 'DD/MM/YYYY'), 'local:' || b.id || ':' || b.at_end, true) on conflict do nothing;
     else
-      for c in select ch.* from public.kl_agency_agreement_charges ch where ch.agreement_id = a.id and ch.direction = b.side order by ch.sort loop
+      -- the list goes by the end the agent stands at: at the POL the cargo leaves his port (our Import list), at the POD it arrives (our Export list).
+      -- The same as the job for an India booking; a cross trade has an agent at both ends and each is worked out from his own list
+      for c in select ch.* from public.kl_agency_agreement_charges ch where ch.agreement_id = a.id and ch.direction = case when b.at_end = 'POL' then 'Import' else 'Export' end order by ch.sort loop
         continue when c.collected_by = 'kinetic' and c.kinetic_share_pct = 100;
         v_amt := case when coalesce(c.rate_20, c.rate_40, c.rate_bl) is null then null
                       when coalesce(c.rate_20, c.rate_40) is not null and (v_n.n20 + v_n.n40 = 0 or (v_n.n20 > 0 and c.rate_20 is null) or (v_n.n40 > 0 and c.rate_40 is null)) then null
@@ -219,18 +221,21 @@ begin
 
   -- 4. commission: on the bookings the agent brought in, or on every booking at his port when the agreement says so
   for b in
-    select x.id, x.booking_ref ref, coalesce(x.direction, 'Export') side, x.pol, x.pod, x.canvassed_by_agent_id canvassed, coalesce(x.booking_date, (x.created_at at time zone 'Asia/Kolkata')::date) as day
+    select x.id, x.booking_ref ref, coalesce(x.direction, 'Export') side, x.pol, x.pod, x.canvassed_by_agent_id canvassed,
+           x.origin_agent_id = s.agent_id::text at_pol, coalesce(x.pod_agent_id::text, x.destination_agent_id) = s.agent_id::text at_pod, coalesce(x.booking_date, (x.created_at at time zone 'Asia/Kolkata')::date) as day
       from public.bookings x
      where x.tenant_id = v_ten and x.module = 'nvocc' and not coalesce(x.cancelled, false) and not coalesce(x.voided, false) and not coalesce(x.is_test, false)
        and coalesce(x.hold_reason, '') !~* '^\s*(cancelled by customer|number free to reuse)'
        and (x.canvassed_by_agent_id = s.agent_id or coalesce(x.pod_agent_id::text, x.destination_agent_id) = s.agent_id::text or x.origin_agent_id = s.agent_id::text)
        and public._kl_soa_takes(v_ten, s.agent_id, s.id, s.month, x.id, coalesce(x.booking_date, (x.created_at at time zone 'Asia/Kolkata')::date))
-     order by 7, 2
+     order by 9, 2
   loop
     delete from public.kl_settlement_lines l using public.kl_settlements o where o.id = l.settlement_id and o.id <> s.id and o.status = 'draft' and l.tenant_id = v_ten
        and l.event_key = 'commission:' || b.id || ':' || s.agent_id and not l.edited and not l.removed;
     a := null;
-    select g.* into a from public.kl_agency_agreements g where g.id = coalesce(public.kl_agreement_on(s.agent_id, b.pol, b.day), public.kl_agreement_on(s.agent_id, b.pod, b.day));
+    select g.* into a from public.kl_agency_agreements g where g.id = coalesce( -- first the agreement of the end he stands at, then, for a booking he brought in, any of the two
+      case when b.at_pol then public.kl_agreement_on(s.agent_id, b.pol, b.day) end, case when b.at_pod then public.kl_agreement_on(s.agent_id, b.pod, b.day) end,
+      case when b.canvassed = s.agent_id then coalesce(public.kl_agreement_on(s.agent_id, b.pol, b.day), public.kl_agreement_on(s.agent_id, b.pod, b.day)) end);
     continue when b.canvassed is distinct from s.agent_id and (a.id is null or a.commission_scope <> 'all_port_bookings');
     if a.id is null then
       insert into public.kl_settlement_lines (tenant_id, settlement_id, booking_id, kind, side, charge, what, event_key, flagged_no_rate)

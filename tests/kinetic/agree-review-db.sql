@@ -1,4 +1,5 @@
 -- Agreement and SOA: what the review of 26 Dec tried to break (moved bookings, ended agreements, two people, sums). Rolled back.
+-- (TREV-2 goes to Kandla: an outside agent at Mundra counts no more, see own-ports-db.sql)
 --   psql -d <copy> -v ON_ERROR_STOP=1 -f tests/kinetic/agree-review-db.sql
 \set ON_ERROR_STOP 1
 set client_min_messages = notice;
@@ -22,7 +23,7 @@ insert into public.agents (id, tenant_id, name, code, country, status) values
   ('00000000-0000-4000-8000-0000000000a2', '346b813c-572d-487a-ba55-e800f04753fd', 'Test Other Agency', 'TOA', 'Oman', 'Active');
 insert into public.bookings (id, tenant_id, booking_ref, module, direction, pol, pod, booking_date, freight_terms, container_type, container_qty, pod_agent_id, origin_agent_id)
 values ('00000000-0000-4000-8000-0000000000b1', '346b813c-572d-487a-ba55-e800f04753fd', 'TREV-1', 'nvocc', 'Export', 'MUNDRA', 'JEBEL ALI', '2026-10-05', 'Collect', '20GP', 2, '00000000-0000-4000-8000-0000000000a1', null),
-       ('00000000-0000-4000-8000-0000000000b2', '346b813c-572d-487a-ba55-e800f04753fd', 'TREV-2', 'nvocc', 'Import', 'JEBEL ALI', 'MUNDRA', '2026-10-06', null, '20GP', 1, '00000000-0000-4000-8000-0000000000a2', '00000000-0000-4000-8000-0000000000a1'),
+       ('00000000-0000-4000-8000-0000000000b2', '346b813c-572d-487a-ba55-e800f04753fd', 'TREV-2', 'nvocc', 'Import', 'JEBEL ALI', 'KANDLA', '2026-10-06', null, '20GP', 1, '00000000-0000-4000-8000-0000000000a2', '00000000-0000-4000-8000-0000000000a1'),
        ('00000000-0000-4000-8000-0000000000b3', '346b813c-572d-487a-ba55-e800f04753fd', 'TREV-3', 'nvocc', 'Export', 'MUNDRA', 'JEBEL ALI', '2026-11-06', 'Collect', '40HC', 1, '00000000-0000-4000-8000-0000000000a1', null);
 insert into public.booking_charges (tenant_id, booking_id, charge_name, type, amount, currency) select '346b813c-572d-487a-ba55-e800f04753fd', x::uuid, 'Ocean freight', 'sell', 1000, 'USD' from unnest(array['00000000-0000-4000-8000-0000000000b1','00000000-0000-4000-8000-0000000000b2','00000000-0000-4000-8000-0000000000b3']) x;
 create temp table k (name text primary key, id uuid); grant all on k to authenticated;

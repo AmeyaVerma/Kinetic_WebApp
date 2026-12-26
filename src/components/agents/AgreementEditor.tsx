@@ -5,6 +5,8 @@ import { Button } from '../ui/Button'
 import { DateInput } from '../ui/DateInput'
 import { Modal } from '../ui/Modal'
 import { DialogFocus } from '../kinetic/DialogFocus'
+import { useOwnPorts } from '../kinetic/useOwnPorts'
+import { ownPortIn, portIs } from '../../lib/klOwnPorts'
 import { chargeRow, loadPorts, saveAgreement, type AgentLite, type Agreement, type AgreementDraft } from '../../pages/kinetic/klAgency'
 import { blankCharge, chargeProblem, copyDirection, isBlank, nextCell, pasteCharges, shareSum, type ChargeRow, type Dir } from '../../pages/kinetic/klAgreementRules'
 
@@ -36,6 +38,8 @@ export function AgreementEditor({ draft, agents, others, lockAgent = false, onCl
   const grid = useRef<HTMLDivElement>(null)
   useEffect(() => { void loadPorts().then(setPorts) }, [])
   const agent = agents.find((a) => a.id === d.agentId)
+  const own = useOwnPorts() // where we are the agent ourselves there is no agreement with anybody (SQL 3545 refuses it too)
+  const ours = d.port.trim() && d.validFrom ? ownPortIn(own, d.port, d.validFrom, d.validTo) : undefined
   const set = <K extends keyof AgreementDraft>(k: K, v: AgreementDraft[K]) => setD((x) => ({ ...x, [k]: v }))
   const setRow = (i: number, p: Partial<ChargeRow>) => setD((x) => ({ ...x, charges: x.charges.map((c, j) => (j === i ? { ...c, ...p } : c)) }))
   const mine = useMemo(() => d.charges.map((c, i) => ({ c, i })).filter((x) => x.c.direction === dir), [d.charges, dir])
@@ -74,6 +78,7 @@ export function AgreementEditor({ draft, agents, others, lockAgent = false, onCl
     if (!d.agentId) { setErr('Choose the agent.'); return }
     if (!d.port.trim()) { setErr('Choose the port.'); return }
     if (!d.validFrom) { setErr('Type the date it starts.'); return }
+    if (ours) { setErr(`We are the agent at ${ours.name} ourselves. Choose the port of the outside agent.`); return }
     const odd = ([['Commission', d.commissionBasis ? d.commissionValue : ''], ['Handling', d.ownHandlingPerBox], ['Our share of detention', d.dndKineticSharePct], ['Free days, dry', d.freeDaysDry], ['Free days, reefer and special', d.freeDaysSpecial], ['Days to settle', d.paymentTermsDays]] as const).find(([, v]) => v.trim() !== '' && !(Number(v) >= 0))
     if (odd) { setErr(`${odd[0]}: type a number.`); return }
     if (Number(d.dndKineticSharePct) > 100) { setErr('Our share of detention can be at most 100%.'); return }
@@ -112,9 +117,10 @@ export function AgreementEditor({ draft, agents, others, lockAgent = false, onCl
               onPick={(p) => { if (p.id) { setPicked({ id: p.id, name: p.name }); set('agentId', p.id) } }} onClear={() => set('agentId', '')} />
           </div>
           <label className={fieldLabel}>Port of the agent
-            <input className={field} list="kl-agr-ports" value={d.port} onChange={(e) => set('port', e.target.value)} placeholder="Jebel Ali" />
-            <datalist id="kl-agr-ports">{[...new Set([...(agent?.ports ?? []), ...ports])].map((p) => <option key={p} value={p} />)}</datalist>
-            {!!d.port.trim() && ports.length > 0 && !ports.some((p) => p.toLowerCase() === d.port.trim().toLowerCase()) && <span className="mt-1 block text-warning">No booking has this port written like this. The SOA finds bookings by the name of the port.</span>}
+            <input className={field} list="kl-agr-ports" value={d.port} onChange={(e) => set('port', e.target.value)} placeholder="Jebel Ali" aria-invalid={!!ours || undefined} aria-describedby={ours ? 'agr-ours' : undefined} />
+            <datalist id="kl-agr-ports">{[...new Set([...(agent?.ports ?? []), ...ports])].filter((p) => !own.some((o) => o.live && portIs(p, o))).map((p) => <option key={p} value={p} />)}</datalist>
+            {ours && <span id="agr-ours" role="alert" className="mt-1 block text-danger">We are the agent at {ours.name} ourselves, so no agreement is made there. Admins keep the list in Settings, Company.</span>}
+            {!ours && !!d.port.trim() && ports.length > 0 && !ports.some((p) => p.toLowerCase() === d.port.trim().toLowerCase()) && <span className="mt-1 block text-warning">No booking has this port written like this. The SOA finds bookings by the name of the port.</span>}
           </label>
           <label className={fieldLabel}>Valid from<DateInput value={d.validFrom} onChange={(v) => set('validFrom', v)} aria-label="Valid from" /></label>
           <label className={fieldLabel}>Valid to (blank: no end)<DateInput value={d.validTo} onChange={(v) => set('validTo', v)} aria-label="Valid to" /></label>
@@ -132,7 +138,7 @@ export function AgreementEditor({ draft, agents, others, lockAgent = false, onCl
               {others.length > 0 && <select aria-label="Copy the charges of another agreement" className={`${fieldBox} max-w-[240px]`} value="" onChange={(e) => copyFrom(e.target.value)}><option value="">Copy from another agent…</option>{others.map((a) => <option key={a.id} value={a.id}>{a.agentName}, {a.port} ({a.ref})</option>)}</select>}
             </div>
           </div>
-          <p className="text-fs-caption text-text-2">Charges at the agent’s port when the booking is our {dir.toLowerCase()}. Rates are per container, or per BL. The shares are ours, the agent’s and the port’s, and make 100. Enter goes down a column.</p>
+          <p className="text-fs-caption text-text-2">{dir === 'Export' ? 'Charges at the agent’s port on cargo that arrives there: our exports, and cross trades that end there.' : 'Charges at the agent’s port on cargo that leaves there: our imports, and cross trades that start there.'} Rates are per container, or per BL. The shares are ours, the agent’s and the port’s, and make 100. Enter goes down a column.</p>
           {note && <p role="status" className="text-fs-body text-text-2">{note}</p>}
           {paste !== null && (
             <div className="space-y-2 rounded-card border border-border bg-surface-head p-3">

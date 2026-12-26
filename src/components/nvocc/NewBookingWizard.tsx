@@ -19,7 +19,7 @@ import type { Booking, ChargeLine, ContainerLineItem } from '../../lib/types'
 import {
   FREE_DAYS_DEFAULT, NO_PICK, boxLineProblems, boxRowsFromLines, emptyNvForm, laneProblem, nvAllNeeded, nvNeed, nvSteps,
   partyTexts, podIsPol, pricedLine, sailedBeforeBooking, transitDays, wholeNumber,
-  type NvForm, type NvPick, type NvStep,
+  agentAsked, withAskedAgents, type NvForm, type NvPick, type NvStep,
 } from './nvoccRules'
 
 interface Props {
@@ -33,6 +33,8 @@ interface Props {
   fromEnquiry?: { id: string; no: string; form: Partial<NvForm> } | null
 }
 
+/** 26 Dec: stands at the Indian end in place of an agent */
+const OURS = 'Kinetic (we are the agent there)'
 const pick = (p: PickedMaster): NvPick => ({ id: p.id, name: p.name, pending: p.pending, country: (p.row?.raw?.country as string | null | undefined) ?? null })
 
 /**
@@ -111,7 +113,7 @@ export function NewBookingWizard({ open, onClose, onCreated, draft, fromEnquiry 
   const confirm = async () => {
     if (allNeeded.length || busy) return
     setBusy(true); setError('')
-    const f = form
+    const f = withAskedAgents(form)
     const parties = partyTexts(f)
     const rows = boxRowsFromLines(f.boxes)
     const details: ContainerLineItem[] = rows.map((r) => ({
@@ -346,12 +348,12 @@ function BasicsStep({ form, set, today, kycCheck }: { form: NvForm; set: SetFn; 
             <Tick checked={form.notifySameAsConsignee} onChange={(v) => { set('notifySameAsConsignee', v); if (v) set('notify', NO_PICK) }} label="Same as consignee" />
           </Field>
           <div className="hidden sm:block" />
-          <Field label="Origin agent *" pending={form.originAgent.pending}>
+          {!agentAsked(form, 'origin') ? <Field label="Origin agent"><p className="bk-input bk-muted">{OURS}</p></Field> : <Field label="Origin agent *" pending={form.originAgent.pending}>
             <MasterPicker master="agent" value={form.originAgent.name} onPick={(p) => set('originAgent', pick(p))} onClear={() => set('originAgent', NO_PICK)} placeholder="Search or add an agent" />
-          </Field>
-          <Field label="Destination agent *" pending={form.destAgent.pending} note="Printed as the delivery agent on the BL.">
+          </Field>}
+          {!agentAsked(form, 'dest') ? <Field label="Destination agent"><p className="bk-input bk-muted">{OURS}</p></Field> : <Field label="Destination agent *" pending={form.destAgent.pending} note="Printed as the delivery agent on the BL.">
             <MasterPicker master="agent" value={form.destAgent.name} onPick={(p) => set('destAgent', pick(p))} onClear={() => set('destAgent', NO_PICK)} placeholder="Search or add an agent" />
-          </Field>
+          </Field>}
         </div>
       </BkCard>
     </>
@@ -553,8 +555,8 @@ function Review({ form, admin, msds }: { form: NvForm; admin: boolean; msds: Fil
     ['Shipper', form.shipper.name],
     ['Consignee', form.consigneeToOrder ? 'To order' : p.consignee],
     ['Notify party', p.notify],
-    ['Origin agent', form.originAgent.name],
-    ['Destination agent', form.destAgent.name],
+    ['Origin agent', agentAsked(form, 'origin') ? form.originAgent.name : OURS],
+    ['Destination agent', agentAsked(form, 'dest') ? form.destAgent.name : OURS],
     ['Route', [form.receipt.name && `${form.receipt.name} (receipt)`, form.loading.name, form.destination.name, form.fpod.name && form.fpod.name !== form.destination.name ? form.fpod.name : ''].filter(Boolean).join(' to ')],
     ['Shipping line', form.line.name],
     ['Vessel', form.vessel.name ? `${form.vessel.name}${form.voyage ? ` / ${form.voyage}` : ''}` : ''],

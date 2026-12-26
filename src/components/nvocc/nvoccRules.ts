@@ -226,6 +226,14 @@ export const podIsPol = (f: Pick<NvForm, 'loading' | 'destination'>) => samePlac
 /** A priced charge line: an item picked and an amount above 0. */
 export const pricedLine = (c: NvCharge) => !!c.itemId && Number(c.amount) > 0
 
+/**
+ * Owner, 26 Dec: an India booking has one outside agent, at the foreign end: the origin agent of an import, the destination agent of an export. Only a cross
+ * trade has both. We are the agent ourselves at the Indian port (Nhava Sheva, Mundra; SQL 3545).
+ */
+export const agentAsked = (f: Pick<NvForm, 'direction' | 'crossTrade'>, end: 'origin' | 'dest') => f.crossTrade || f.direction !== (end === 'origin' ? 'Export' : 'Import')
+/** The form as it is saved: an agent left over from another type, a copy or a draft does not go along. */
+export const withAskedAgents = (f: NvForm): NvForm => ({ ...f, originAgent: agentAsked(f, 'origin') ? f.originAgent : NO_PICK, destAgent: agentAsked(f, 'dest') ? f.destAgent : NO_PICK })
+
 /** What each step still needs before Next (and Confirm) can be pressed, in the order the form shows the fields. */
 export function nvNeed(step: NvStep, f: NvForm, today: string): string[] {
   const m: string[] = []
@@ -235,8 +243,8 @@ export function nvNeed(step: NvStep, f: NvForm, today: string): string[] {
     if (!f.bookingDate) m.push('booking date')
     if (!f.principal.trim()) m.push('principal')
     if (!f.freightTerms) m.push('freight terms')
-    if (!f.originAgent.name.trim()) m.push('origin agent')
-    if (!f.destAgent.name.trim()) m.push('destination agent')
+    if (agentAsked(f, 'origin') && !f.originAgent.name.trim()) m.push('origin agent')
+    if (agentAsked(f, 'dest') && !f.destAgent.name.trim()) m.push('destination agent')
     if (f.bookingDate && f.bookingDate.slice(0, 10) > today) m.push('a booking date that is not in the future')
   }
   if (step === 'Route and vessel') {
