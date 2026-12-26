@@ -26,9 +26,13 @@ import { BlField, BlPop, StepCard } from '../../components/kinetic/bl/parts'
 import { BlContainers } from '../../components/kinetic/bl/BlContainers'
 import { blPdfBlob } from '../../lib/pdf/blPdf'
 import { BlPreview } from '../../components/kinetic/bl/BlPreview'
+import { BlCustomer } from '../../components/kinetic/bl/BlCustomer'
+import { useSent } from '../../components/kinetic/SendToCustomer'
+import { draftConfirmed, newestSent, sendToCustomer } from '../../lib/klPortalDocs'
+import { useFeature } from '../../lib/features'
 import { BlCheck, serverLines, type Own } from '../../components/kinetic/bl/BlCheck'
 import { BlMore, boxesOf } from '../../components/kinetic/bl/BlMore'
-import { putSignature, signedBl } from '../../components/kinetic/bl/blSignature'
+import { customerCopy, putSignature, signedBl } from '../../components/kinetic/bl/blSignature'
 import { SiCard } from '../../components/kinetic/bl/SiCard'
 import { SiView } from '../../components/kinetic/bl/SiView'
 import { siAgainst, useSi } from '../../components/kinetic/bl/useSi'
@@ -82,10 +86,14 @@ const focusOn = (k: BlTextKey | 'containers') => {
 function OneBl({ booking, data, row, rows, back }: { booking: Booking; data: KlBlData; row: KlBlRow; rows: KlBlRow[]; back: string }) {
   const nav = useNavigate(), me = useCurrentUser(), access = useAccess(), admin = useIsAdminView()
   const company = useAuthStore((s) => s.companies.find((c) => c.id === s.activeCompanyId)?.name ?? 'this company')
+  const tenant = useAuthStore((s) => s.activeCompanyId)
   const { build, checks, checksError, reload, refresh, ports, podInIndia, podIsOurs } = data
   const canWrite = admin || access.can('kb.documents.use')
   const locked = !canWrite || row.status !== 'Draft', isDraft = row.status === 'Draft'
   const gate = useKlBookingGate(booking.dbId), kyc = gate?.blocked ? `Blocked: ${blockReason(gate)}` : null
+  // the customer's side of a House BL (SQL 3820)
+  const asksCustomer = useFeature('portal_rules') && row.role === 'House' && row.status !== 'Cancelled'
+  const sent = useSent(booking.dbId, asksCustomer, row.version)
   const d = useBlDraft(row.id, row.current_fields, row.version, locked, () => void reload())
   const [busy, setBusy] = useState(false), [err, setErr] = useState(''), [say, setSay] = useState(''), [see, setSee] = useState(false), [asking, setAsking] = useState(false), [adding, setAdding] = useState<'House' | 'Master' | null>(null)
 
@@ -124,6 +132,7 @@ function OneBl({ booking, data, row, rows, back }: { booking: Booking; data: KlB
   }
   const own: Own[] = list.map((o) => ({ ...o, ...RIGHT[o.id] }))
   const s = serverLines(row, checks, kyc)
+  const waitsCustomer = asksCustomer && isDraft && !draftConfirmed(sent.rows ? newestSent(sent.rows, 'HBL_DRAFT', row.id) : null)
   /* the customer's SI against what is typed now; an issued BL against the copy that went out */
   const out = !isDraft && kept ? blNow(kept, {}) : bl
   const cmp = row.role === 'House' ? siAgainst(si, row.id, { val: out.val, boxes: out.boxes, blType: row.bl_type, freightTerms: booking.freightTerms }) : null
@@ -137,7 +146,7 @@ function OneBl({ booking, data, row, rows, back }: { booking: Booking; data: KlB
     return () => d.set(k, was as never)
   }
   const seeSi = () => { if (window.matchMedia('(max-width: 1099px)').matches) setSee(true); setSide('si') }
-  const open = own.filter((o) => !o.ok).length + (s.paid ? 0 : 1) + (s.mto ? 0 : 1) + s.booking.length
+  const open = own.filter((o) => !o.ok).length + (waitsCustomer ? 1 : 0) + (s.paid ? 0 : 1) + (s.mto ? 0 : 1) + s.booking.length
   const approved = s.sign?.state === 'approved', typeChosen = row.bl_type !== 'Draft'
   const ready = isDraft && canWrite && typeChosen && open === 0 && !!checks && (approved || (admin && s.sign?.state !== 'waiting') || (admin && s.sign?.state === 'waiting'))
   const left = open || (approved || (admin && typeChosen) ? 0 : 1)
@@ -156,6 +165,31 @@ function OneBl({ booking, data, row, rows, back }: { booking: Booking; data: KlB
     } else printPlain(scan)
   }
   const printPlain = (scan: boolean) => { if (shown) void save(blPdfBlob(isDraft ? asDraft(now) : { ...shown, printMode: scan ? 'Scan' : 'Original' }), `${row.bl_number}_${isDraft ? 'DRAFT' : row.bl_type.toUpperCase()}${scan ? '_SCAN' : ''}.pdf`) }
+
+  /** The draft the customer reads: from the BL as it is saved, never from text still being typed. */
+  const makeDraft = async () => {
+    if (!(await d.flush())) throw new Error('What you typed is not saved yet. Wait a moment and send it again.')
+    const read = async () => (await supabase.from('bls').select('*').eq('id', row.id).maybeSingle()).data as KlBlRow | null
+    const [r, source] = await Promise.all([read(), refresh()])
+    const snap = r && source && build(r, { edits: readBlEdits(r.current_fields), source })
+    if (!snap) throw new Error('The BL could not be read just now. Try again.')
+    const blob = await blPdfBlob(asDraft(snap))
+    if ((await read())?.version !== r.version) throw new Error('Somebody changed this BL just now. Look at it once more and send it again.')
+    return { blob, name: `${r.bl_number}_DRAFT.pdf` }
+  }
+  /** The issued BL, with our signature on it. An Original goes as the scan copy: the three originals are paper. */
+  const makeIssued = async () => {
+    const scan = row.bl_type === 'Original', signed = await customerCopy(booking.dbId!, row.id, scan)
+    if (signed) return { blob: signed, name: signedName(scan) }
+    if (!kept) throw new Error('The issued copy is still being read. Try again in a moment.')
+    return { blob: await blPdfBlob(scan ? { ...kept, printMode: 'Scan' } : kept), name: `${row.bl_number}_${row.bl_type.toUpperCase()}.pdf` }
+  }
+
+  /** A copy signed with the PIN (an amendment, the surrender stamp) goes to the customer from where it is signed. */
+  const sendSigned = async (blob: Blob, name: string) => {
+    const e = tenant ? await sendToCustomer(tenant, booking.dbId!, 'HBL', row.id, blob, name) : 'Sign in again.'
+    await sent.load(); return e
+  }
 
   const pickType = async (t: BlType) => {
     setErr('')
@@ -308,10 +342,12 @@ function OneBl({ booking, data, row, rows, back }: { booking: Booking; data: KlB
           </StepCard>
 
           <StepCard n={4} title="Check and issue" ok={!isDraft || ready}>
-            <BlCheck booking={booking} row={row} own={own} checks={checks} checksError={checksError} kyc={kyc} admin={admin} canWrite={canWrite} me={me?.name ?? 'Admin'} open={open} onType={(t) => void pickType(t)} onDone={reload} beforeAsk={d.flush} ours={ours} shown={shownTexts(now, row.bl_type, booking.freightTerms)} si={cmp && { ok: !cmp.sum.open.length && !cmp.sum.unread.length, text: siLine(cmp.sum) }} />
+            <BlCheck booking={booking} row={row} own={own} checks={checks} checksError={checksError} kyc={kyc} admin={admin} canWrite={canWrite} me={me?.name ?? 'Admin'} open={open} customerOpen={waitsCustomer && !!sent.rows}
+              customer={asksCustomer && <BlCustomer bookingId={booking.dbId!} blId={row.id} draft={isDraft} rows={sent.rows} canWrite={canWrite} makeDraft={makeDraft} makeIssued={makeIssued} issuedCopyAt={mine[0]?.generated_at ?? null} unsent={ours?.unsent ?? null} plain={!ours} onDone={async () => { await Promise.all([sent.load(), reload()]) }} />}
+              onType={(t) => void pickType(t)} onDone={reload} beforeAsk={d.flush} ours={ours} shown={shownTexts(now, row.bl_type, booking.freightTerms)} si={cmp && { ok: !cmp.sum.open.length && !cmp.sum.unread.length, text: siLine(cmp.sum) }} />
           </StepCard>
 
-          <BlMore booking={booking} row={row} all={rows} snapshot={shown} versions={isDraft ? [] : mine} admin={admin} canWrite={canWrite} blocked={!!kyc} podIsOurs={podIsOurs} onChanged={reload} onReissue={reissue} ours={ours} onAddMaster={() => { setErr(''); setAdding('Master') }}
+          <BlMore booking={booking} row={row} all={rows} snapshot={shown} versions={isDraft ? [] : mine} admin={admin} canWrite={canWrite} blocked={!!kyc} podIsOurs={podIsOurs} onChanged={reload} onReissue={reissue} ours={ours} onSend={asksCustomer && canWrite && !isDraft ? sendSigned : undefined} onAddMaster={() => { setErr(''); setAdding('Master') }}
             onBoxes={(nos) => d.set('boxes', boxesOf(boxes.length ? boxes : base.kl?.boxes ?? [], nos))} />
         </div>
         <aside className="blm-side blm-see" aria-label="What will print">

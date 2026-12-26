@@ -5,6 +5,8 @@ import { Button } from '../ui/Button'
 import { Select, TextInput } from '../ui/Field'
 import { InvoiceRecords } from './InvoiceRecords'
 import { PortCostsCard } from '../kinetic/port/PortCostsCard'
+import { BookingInvoicingTab } from '../finance/BookingInvoicingTab'
+import { useFeature } from '../../lib/features'
 import { InvoicingPanel } from '../invoicing/InvoicingPanel'
 import { ItemPickField } from '../invoicing/ItemSearch'
 import { useDataStore } from '../../store/useDataStore'
@@ -49,6 +51,7 @@ export function InvoicingTab({
   const viewAsRole = useAuthStore((s) => s.viewAsRole)
   const access = useAccess()
   const kineticNvocc = useCompanyKind() === 'kinetic' && booking.module === 'nvocc'
+  const sends = useFeature('portal_rules') && kineticNvocc // "Send to customer", what the customer says they paid
   const isAdmin = (viewAsRole ?? currentUser?.role) === 'admin'
   const actor = currentUser?.name ?? 'Ops'
   // Invoices are for Finance and Admin (Management reads); Operations and Documentation do not see them.
@@ -110,7 +113,8 @@ export function InvoicingTab({
       {kineticNvocc && booking.dbId && sees && <KlMnrToInvoice bookingId={booking.dbId} onPrefill={(lines) => setPrefill({ lines, nonce: Date.now() })} />}
 
       {/* Payment, receipts and the portal, for invoices already created */}
-      {(!kineticNvocc || sees) && <InvoiceRecords booking={booking} hideAdd again={paidN} onChanged={() => setListN((n) => n + 1)} />}
+      {sends && sees && booking.dbId && <BookingInvoicingTab paymentOnly again={paidN} onChanged={() => setListN((n) => n + 1)} booking={{ id: booking.dbId, ref: booking.bookingRef }} partyId={booking.bookingPartyId || null} />}
+      {(!kineticNvocc || sees) && <InvoiceRecords booking={booking} hideAdd oldOnly={sends} again={paidN} onChanged={() => setListN((n) => n + 1)} />}
 
       {showSheet && (<>
       {/* KPI row */}

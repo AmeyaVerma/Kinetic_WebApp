@@ -24,9 +24,9 @@ type What = 'master' | 'split' | 'history' | 'amend' | 'sign'
 const NAME: Record<string, string> = { consignor: 'Shipper', consignee: 'Consignee', notifyAddress: 'Notify party', vesselVoyage: 'Vessel and voyage', portOfLoading: 'Port of loading', portOfDischarge: 'Port of discharge', portOfReceipt: 'Port of receipt', finalPort: 'Final port of delivery', preCarriage: 'Pre-carriage', transhipment: 'Transhipment', deliveryAgent: 'Delivery agent', shippedOnBoard: 'Shipped on board', description: 'Description of goods', boxes: 'Containers', grossWeight: 'Gross weight', netWeight: 'Net weight', measurement: 'Measurement' }
 
 /** Everything about a BL that is not needed every time. */
-export function BlMore({ booking, row, all, snapshot, versions, admin, canWrite, blocked, podIsOurs, onChanged, onReissue, onAddMaster, onBoxes, ours }: {
+export function BlMore({ booking, row, all, snapshot, versions, admin, canWrite, blocked, podIsOurs, onChanged, onReissue, onAddMaster, onBoxes, ours, onSend }: {
   booking: Booking; row: KlBlRow; all: KlBlRow[]; snapshot: BlSnapshot | null; versions: BlVersion[]; admin: boolean; canWrite: boolean; blocked: boolean; /** we are the agent at the port of discharge ourselves */ podIsOurs: boolean
-  onChanged: () => Promise<void>; onReissue: (id: string) => Promise<void>; onAddMaster: () => void; /** print only these containers on this BL */ onBoxes: (nos: string[]) => void; /** our signature goes on with the approval; null: with the PIN, as before */ ours: OurSignature | null
+  onChanged: () => Promise<void>; onReissue: (id: string) => Promise<void>; onAddMaster: () => void; /** print only these containers on this BL */ onBoxes: (nos: string[]) => void; /** our signature goes on with the approval; null: with the PIN, as before */ ours: OurSignature | null; /** a copy signed here goes to the customer (SQL 3820) */ onSend?: (blob: Blob, name: string) => Promise<string | null>
 }) {
   const [what, setWhat] = useState<What | null>(null), [err, setErr] = useState(''), [say, setSay] = useState(''), [scan, setScan] = useState(false)
   const issued = row.status === 'Issued' || row.status === 'Released', master = all.find((b) => b.role === 'Master' && b.status !== 'Cancelled')
@@ -93,7 +93,7 @@ export function BlMore({ booking, row, all, snapshot, versions, admin, canWrite,
       <BlPop open={what === 'sign'} onClose={() => setWhat(null)} wide title="Signing">
         {ours?.state === 'on' && <p className="mb-3 text-[13.5px] text-text-2">Our signature is already on this BL. Print BL gives the signed copy.{row.bl_type === 'Surrender' ? ' The surrender stamp is put on here, with your PIN; that copy carries both.' : ''}</p>}
         {row.bl_type === 'Original' && <label className="mb-3 flex min-h-[24px] items-center gap-2 text-[13.5px]"><input type="checkbox" checked={scan} onChange={(e) => setScan(e.target.checked)} />Scan copy, black and white</label>}
-        {snapshot && row.bl_number && <Suspense fallback={<p className="text-[13.5px] text-text-muted">Loading…</p>}><SigningPanel snapshot={{ ...snapshot, printMode: scan ? 'Scan' : 'Original' }} blNumber={row.bl_number} blType={row.bl_type} bookingId={booking.dbId!} isAdmin={admin} /></Suspense>}
+        {snapshot && row.bl_number && <Suspense fallback={<p className="text-[13.5px] text-text-muted">Loading…</p>}><SigningPanel snapshot={{ ...snapshot, printMode: scan ? 'Scan' : 'Original' }} blNumber={row.bl_number} blType={row.bl_type} bookingId={booking.dbId!} isAdmin={admin} onSend={onSend} /></Suspense>}
       </BlPop>
     </section>
   )

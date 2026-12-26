@@ -32,7 +32,7 @@ export function BlApprovalsPage() {
       }}
       problem={() => 'The BLs could not be read just now. This page tries again by itself.'}
       row={({ r, on: open, play, onOpen }) => <ApprovalRowShell key={r.id} r={r} on={open} play={play} onOpen={onOpen} party={r.party ?? 'Customer'} end={<span className="text-fs-table">{r.doc_kind}</span>}
-        line={[r.ref, r.booking].filter(Boolean).join(' · ')} more={[r.route, r.sent_by && `sent by ${shortName(r.sent_by)}`].filter(Boolean).join(' · ')} steps={<ApprovalSteps r={r} play={play} />}
+        line={[r.ref, r.booking].filter(Boolean).join(' · ')} more={[r.status === 'Waiting' && r.customer && 'Customer has not approved', r.route, r.sent_by && `sent by ${shortName(r.sent_by)}`].filter(Boolean).join(' · ')} steps={<ApprovalSteps r={r} play={play} />}
         bad={r.status === 'Rejected' || (r.status === 'Changed' && blToRedo(r))} good={r.status === 'Approved'} state={r.status !== 'Waiting' ? blStateLine(r) : open ? '' : fmtDayTime(r.sent_at)} notes={<ApprovalNotes r={r} />} />}
       review={(p) => <BlReview key={p.r.id} {...p} admin={admin} />} />
   )

@@ -2,6 +2,19 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 27 Dec 2026: customer portals of RKS and Kinetic
+
+Built by the portal sessions (`claude/rks-portal-new-ui` and Kinetic's), finished in Kin/Rks Dev (`claude/merged-portals`, commit `57070699`).
+
+- RKS and Kinetic customers get the new portal: bookings, SI, papers, House BL draft to approve or correct, invoices, requests and messages.
+- A House BL goes out only after the customer approved the draft on the portal or staff ticked "Customer confirmed on mail".
+- Staff add and close customer logins on the customer's page. A new login gets a temporary password.
+- The account statement of RKS stays hidden.
+
+**Live steps:** SQL 3800 to 3804, 3810 to 3812 and 3820 to 3824; function portal-login-create; website; 3830, the switch for Kinetic.
+
+**Roll back:** Kinetic alone: `3830_undo.sql`, and keep the website. Everything: 3830_undo, the website of before, then the undo files 3824 down to 3800, then portal-login-create from `c6d2fb81`.
+
 ## 27 Dec 2026: the big build for RKS and Kinetic
 
 Built by ERP Functionalities (`claude/compassionate-darwin-roc6f3`), finished in Kin/Rks Dev (`claude/merged-release`, commit `94ac91c2`). Fedrex changes only where the note says so.

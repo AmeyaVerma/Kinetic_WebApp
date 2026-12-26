@@ -78,6 +78,8 @@ export function staffCompanyKind(): CompanyKind | null { return staffCompany }
 export function companyHeaderFor(url: string, kind: CompanyKind | null = tabCompany ?? staffCompany, functionsOn: boolean = functionsHeaderOn()): string | null {
   if (!kind) return null
   if (url.includes('/rest/v1/')) return kind
+  // files too: without it a login of both companies is judged by its home company, and an upload on the other portal is refused. Fedrex as it was
+  if (kind !== 'fedrex' && url.includes('/storage/v1/')) return kind
   if (functionsOn && url.includes('/functions/v1/')) return kind
   return null
 }
@@ -128,6 +130,19 @@ export function portalLoginAllowed(hostKind: CompanyKind | null, check: LoginChe
   if (!hostKind || check === 'unavailable') return true
   if (check !== 'customer' && check !== 'agent') return false
   return PORTAL_KINDS[hostKind].includes(check)
+}
+
+/**
+ * What a portal login sees when the home call gave no home. `failed`: the call broke, or the login is known to have a home.
+ * The old portal page has a statement of account and another company's name on it, so a customer of RKS or Kinetic never gets it (rule 21 of docs/RKS_PORTAL_RULES.md):
+ * 'retry' says that it did not open, 'closed' that this login opens nothing here (any more). When we cannot tell whose login it is, 'retry' too.
+ * `at`: the company of the address, for a customer; on those two addresses a customer without any login left gets 'closed' as well.
+ */
+export function pageWithoutHome(failed: boolean, rks: LoginCheck | 'unavailable', kinetic: LoginCheck | 'unavailable', at: CompanyKind | null = null): 'retry' | 'closed' | 'old' {
+  if (rks === 'unavailable' || kinetic === 'unavailable') return 'retry'
+  if (rks === 'customer' || kinetic === 'customer') return failed ? 'retry' : 'closed'
+  if (rks === null && kinetic === null && (at === 'rks' || at === 'kinetic')) return failed ? 'retry' : 'closed'
+  return 'old'
 }
 
 /**

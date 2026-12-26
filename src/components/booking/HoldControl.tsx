@@ -33,6 +33,8 @@ export function useNvoccHold({ dbId, onHold, isAdmin }: { dbId: string | undefin
   const { canEdit } = useBookingEdit()
   // C11: the pick list of reasons; a booking the customer cancelled is taken off hold by an Admin only (SQL 3696)
   const picks = useFeature('hold_reasons')
+  // Rule 12: with the portal on, the customer reads the reason in their own words, never the note
+  const portal = useFeature('portal_rules')
   const [reason, setReason] = useState('')
   const [open, setOpen] = useState(false)
   const [heldFor, setHeldFor] = useState<string | null>(null)
@@ -86,7 +88,7 @@ export function useNvoccHold({ dbId, onHold, isAdmin }: { dbId: string | undefin
         </fieldset>
       )}
       <div className="flex flex-wrap items-center gap-2">
-        <input className="h-10 w-72 max-w-full rounded-btn border border-line bg-surface px-3 text-[13px] sm:h-9" maxLength={200} placeholder="Note, if any" aria-label="Note about the hold" value={note} onChange={(e) => setNote(e.target.value)} />
+        <input className="h-10 w-72 max-w-full rounded-btn border border-line bg-surface px-3 text-[13px] sm:h-9" maxLength={200} placeholder={portal ? 'Note for us, the customer does not see it' : 'Note, if any'} aria-label="Note about the hold" value={note} onChange={(e) => setNote(e.target.value)} />
         <Button size="sm" className="max-sm:min-h-10" disabled={busy || !reason} onClick={() => void holdIt()}>{busy ? 'Saving…' : 'Put on hold'}</Button>
         <Button size="sm" className="max-sm:min-h-10" variant="ghost" onClick={() => { setOpen(false); setReason('') }}>Cancel</Button>
       </div>

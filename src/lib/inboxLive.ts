@@ -10,7 +10,9 @@ async function ask(company: string, logins: boolean): Promise<boolean> {
   const [a, b, c] = await Promise.all([
     supabase.from('portal_threads').select('id').eq('tenant_id', company).limit(1),
     supabase.from('rks_mail_inbox').select('id').eq('tenant_id', company).limit(1),
-    logins ? supabase.from('memberships').select('id').eq('tenant_id', company).in('role', ['customer', 'agent']).limit(1) : Promise.resolve({ data: null }),
+    // the list of logins is a tab of Inbox: customer logins at RKS (Admins only read these), any portal login at Kinetic
+    logins ? supabase.from('memberships').select('id').eq('tenant_id', company).in('role', ['customer', 'agent']).limit(1)
+      : supabase.from('portal_accounts').select('id').eq('tenant_id', company).eq('kind', 'customer').limit(1),
   ])
   return !!a.data?.length || !!b.data?.length || !!c.data?.length
 }

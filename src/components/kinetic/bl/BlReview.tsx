@@ -9,7 +9,7 @@ import type { ReviewProps } from '../../approvals/ApprovalBoard'
 import { useCurrentUser } from '../../../store/useAuthStore'
 import { useDataStore } from '../../../store/useDataStore'
 import { approveBl } from '../../../lib/blApproval'
-import { blApprovalsChanged, blStateLine, blToRedo, sayOnBl, type BlRequest } from '../../../lib/blApprovals'
+import { blApprovalsChanged, blClosedItself, blStateLine, blToRedo, sayOnBl, type BlRequest } from '../../../lib/blApprovals'
 import { shortName } from '../../../lib/invoiceApprovals'
 import { playMoment } from '../../../lib/moments'
 import { decideRelease } from '../../../pages/kinetic/klRelease'
@@ -18,6 +18,10 @@ import { SiDiff } from './SiCard'
 import { SiView } from './SiView'
 import { siAgainst, useSi, type SiCompare, type SiData } from './useSi'
 import { useOurSignature } from './OurSignature'
+import { draftSays } from './BlCustomer'
+import { useSent } from '../SendToCustomer'
+import { draftConfirmed, newestSent } from '../../../lib/klPortalDocs'
+import { useFeature } from '../../../lib/features'
 import type { KlBlRow } from './useKlBl'
 
 /**
@@ -30,6 +34,10 @@ export function BlReview({ r, full, wide, onWide, onClose, onDone, onSay, admin 
   const [comment, setComment] = useState(''), [busy, setBusy] = useState<'yes' | 'no' | 'say' | null>(null), [err, setErr] = useState('')
   const box = useRef<HTMLDivElement>(null)
   const si = useSi(r.booking_id, r.bl_id, admin), cmp = data?.n ? siAgainst(si, r.bl_id, { val: data.n.val, boxes: data.n.boxes, blType: data.row.bl_type, freightTerms: data.freightTerms }) : null
+  // the customer approves the draft first (docs/KINETIC_PORTAL_RULES.md, SQL 3820); the database refuses the Admin's yes until then
+  const asks = useFeature('portal_rules') && r.role === 'House' && r.status === 'Waiting', sent = useSent(r.booking_id, asks, r.seen)
+  const draft = sent.rows && newestSent(sent.rows, 'HBL_DRAFT', r.bl_id), customerOpen = asks && !!sent.rows && !draftConfirmed(draft)
+  const customer: Told | null = !asks ? null : { id: 'customer', title: 'Customer approval', ok: !customerOpen, note: !sent.rows, text: sent.rows ? draftSays(draft).text : 'Being checked' }
   useEffect(() => { setComment(''); setErr('') }, [r.id])
   const openBl = () => nav(`/nvocc/${encodeURIComponent(data?.bookingRef ?? r.booking ?? '')}/bl/${r.bl_id}`)
   const told = () => { blApprovalsChanged(); void useDataStore.getState().fetchApprovals() }
@@ -69,9 +77,10 @@ export function BlReview({ r, full, wide, onWide, onClose, onDone, onSay, admin 
   return (
     <ReviewFrame r={r} what={`${r.doc_kind} BL`} party={r.party ?? 'Customer'} line={line} end={r.doc_kind} full={full} wide={wide} onWide={onWide} onClose={onClose} footer={<div ref={box} className="space-y-2">
       {err && <p role="alert" className="text-fs-body font-medium text-danger">{err}</p>}
+      {r.for_me && customerOpen && <p role="status" className="text-fs-body text-text" data-testid="customer-first">The customer has not approved this BL yet, so it cannot be approved. <button type="button" className="min-h-6 font-semibold text-link underline" onClick={openBl}>Open the BL</button></p>}
       {r.for_me ? (
-        <DecideBar comment={comment} onComment={setComment} busy={busy} onReject={() => void reject()} onApprove={() => void approve()} label="Comment, needed to reject" placeholder="Add a comment (needed to reject)"
-          blocked={failed ? 'Open the BL first' : !data ? 'The BL is still opening' : null}
+        <DecideBar comment={comment} onComment={setComment} busy={busy} onReject={() => void reject()} onApprove={() => void approve()} grey={customerOpen} label="Comment, needed to reject" placeholder="Add a comment (needed to reject)"
+          blocked={failed ? 'Open the BL first' : !data ? 'The BL is still opening' : customerOpen ? 'The customer has not approved the draft yet' : null}
           extra={<Button variant="secondary" className="min-h-12 justify-center max-md:!px-3" disabled={!!busy || !comment.trim()} why="Write a comment first" onClick={() => void say()} data-testid="approval-say">{busy === 'say' ? 'Adding…' : 'Comment'}</Button>} />
       ) : (
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -83,9 +92,9 @@ export function BlReview({ r, full, wide, onWide, onClose, onDone, onSay, admin 
         </div>
       )}
     </div>}>
-      {r.status === 'Rejected' && r.people[0]?.comment && !admin && <p className="border-b border-border bg-ers px-3 py-2.5 text-[14px] text-text md:px-5"><b className="font-semibold text-danger">Sent back by {r.people[0].name}.</b> {r.people[0].comment}</p>}
+      {r.status === 'Rejected' && r.people[0]?.comment && !admin && <p className="border-b border-border bg-ers px-3 py-2.5 text-[14px] text-text md:px-5"><b className="font-semibold text-danger">{blClosedItself(r) ? 'Closed.' : `Sent back by ${r.people[0].name}.`}</b> {r.people[0].comment}</p>}
       {r.status === 'Waiting' && data?.changes && <ChangesFold list={data.changes.list} at={data.changes.at} />}
-      {r.status === 'Waiting' && data && <Checks list={data.checks} />}
+      {r.status === 'Waiting' && data && <Checks key={`${r.id}${sent.rows ? customerOpen : ''}`} list={customer ? [customer, ...data.checks] : data.checks} />}
       {r.status === 'Waiting' && data && r.role === 'House' && si.on && si.ready && <SiFold key={`${r.id}${cmp ? 1 : 0}`} si={si} cmp={cmp} />}
       <DocCompare of={r.id} word="BL" phone={full} onSide={onWide} docs={() => (si.file && r.role === 'House' ? [{ id: 'si', name: 'SI from customer', title: si.file.name, draw: (lead) => <SiView key={si.file!.id} file={si.file!} lead={lead} /> }] : [])} testId="bl-compare" main={(lead) => failed
         ? <>{lead && <div className="flex min-h-11 items-center border-b border-border px-2">{lead}</div>}<div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center"><p role="alert" className="text-fs-body text-text">The BL could not be opened just now.</p><Button variant="secondary" onClick={tryAgain}>Try again</Button></div></>
