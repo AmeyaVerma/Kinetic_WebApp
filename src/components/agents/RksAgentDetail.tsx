@@ -26,11 +26,13 @@ import { AgentAgreementTab } from './AgentAgreementTab'
 import { YearEndDialog } from '../../pages/soa/SoaExtras'
 import { useCompanyKind, useFfKind } from '../../lib/company'
 import { Bars, VIZ } from '../reports/ops/Charts'
+import { useAgentPortalOn } from '../../lib/klAgentPortal'
 import { useIsAdminView } from '../ui/AdminOnlyTag'
 import { useUrlParam } from '../../lib/useUrlState'
 import { useBackState } from '../../lib/backState'
 
 // Kinetic only (Siddharth 18 Dec, Q7): the NVOCC agency agreement is a tab on the agent's page; the separate page goes
+const AgentPortalLogins = lazy(() => import('./AgentPortalLogins').then((m) => ({ default: m.AgentPortalLogins })))
 const KlAgreementTab = lazy(() => import('../../pages/kinetic/AgreementsPage').then((m) => ({ default: m.AgreementsPage })))
 
 const TONE = { Active: 'success', 'Needs review': 'attention', Inactive: 'neutral' } as const
@@ -68,12 +70,13 @@ export function RksAgentDetail({ agent, onChanged, onDeleted, initialTab }: { ag
   // Kinetic NVOCC agency agreement: Admins only (staff never get the tab; the table returns nothing to them either). RKS: never.
   const adminView = useIsAdminView()
   const klAgreement = klParty && rksFinal && isAdmin && adminView
+  const portalTab = useAgentPortalOn() && klAgreement // logins on the agent portal (SQL 3840): Admins only
   const tabs = useMemo(() => {
     if (rksFinal) {
       const money = canSeeInvoices || canSoaTab || canAgreement
       if (financeOnly) return [{ key: 'money', label: 'Money' }]
       return [{ key: 'general', label: 'Overview' }, { key: 'contacts', label: 'Contacts' }, { key: 'bookings', label: 'Bookings' }, ...(money ? [{ key: 'money', label: 'Money' }] : []),
-        ...(klAgreement ? [{ key: 'agreement', label: 'Agreement' }] : []),
+        ...(klAgreement ? [{ key: 'agreement', label: 'Agreement' }] : []), ...(portalTab ? [{ key: 'portal', label: 'Portal' }] : []),
         ...(canDocs ? [{ key: 'documents', label: 'Documents' }] : []), { key: 'history', label: 'History' }]
     }
     if (financeOnly) return [{ key: 'invoices', label: 'Invoices & bills' }]
@@ -83,7 +86,7 @@ export function RksAgentDetail({ agent, onChanged, onDeleted, initialTab }: { ag
       ...(canDocs ? [{ key: 'documents', label: 'Documents' }] : []), ...(canAgreement ? [{ key: 'agreement', label: 'Rebate terms' }] : []), { key: 'activity', label: 'Activity' },
       ...(canSoaTab ? [{ key: 'soa', label: 'SOA' }] : []), ...(isAdmin ? [{ key: 'audit', label: 'Audit log' }] : []),
     ]
-  }, [financeOnly, canSeeInvoices, isAdmin, canReports, canDocs, canAgreement, canSoaTab, rksFinal, klAgreement])
+  }, [financeOnly, canSeeInvoices, isAdmin, canReports, canDocs, canAgreement, canSoaTab, rksFinal, klAgreement, portalTab])
   const firstTab = (initialTab && tabs.some((t) => t.key === initialTab) ? initialTab : tabs[0].key)
   // Ameya (19 Dec): the open tab stays in the address (?tab=), so a reload keeps it
   const [asked, setTab] = useUrlParam<string>('tab', '')
@@ -172,6 +175,7 @@ export function RksAgentDetail({ agent, onChanged, onDeleted, initialTab }: { ag
       {tab === 'reports' && canReports && <AgentReportsTab agentId={agent.id} />}
       {tab === 'invoices' && canSeeInvoices && <InvoicesTab agentId={agent.id} linked={!!agent.party_id} />}
       {tab === 'agreement' && rksFinal && klAgreement && <Suspense fallback={<Loading />}><KlAgreementTab agentId={agent.id} /></Suspense>}
+      {tab === 'portal' && portalTab && <Suspense fallback={<Loading />}><AgentPortalLogins agentId={agent.id} /></Suspense>}
       {tab === 'agreement' && !rksFinal && canAgreement && <AgentAgreementTab agentId={agent.id} canEdit={canEdit} isAdmin={canAskCharge} />}
       {tab === 'documents' && canDocs && <DocumentsTab agentId={agent.id} canUpload={canDocsUse} isAdmin={isAdmin} />}
       {tab === 'activity' && <ActivityTab agent={agent} bookings={bookings ?? []} canSeeInvoices={canSeeInvoices} />}

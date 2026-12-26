@@ -26,10 +26,10 @@ export function roleLabel(role: string | null | undefined): string {
 export function roleOptions(kind: 'customer' | 'agent'): { value: PortalRoleName; label: string }[] {
   const out: { value: PortalRoleName; label: string }[] = [
     { value: 'Admin', label: 'Admin: everything, and asks for logins' },
-    { value: 'Operations', label: kind === 'agent' ? 'Operations: bookings, boxes, gate moves, BL requests' : 'Operations: bookings, documents and requests' },
-    { value: 'Accounts', label: kind === 'agent' ? 'Accounts: statements and requests' : 'Accounts: invoices, payments and requests' },
+    { value: 'Operations', label: kind === 'agent' ? 'Operations: bookings, moves, requests' : 'Operations: bookings, documents and requests' },
+    { value: 'Accounts', label: kind === 'agent' ? 'Accounts: bookings, freight, SOA' : 'Accounts: invoices, payments and requests' },
   ]
-  if (kind === 'agent') out.push({ value: 'Gate moves', label: 'Gate moves: boxes at the port and gate moves only' })
-  out.push({ value: 'Viewer', label: kind === 'agent' ? 'Viewer: looks only, no statements or amounts' : 'Viewer: looks, and answers HBL drafts. No invoices or amounts' })
+  if (kind === 'agent') out.push({ value: 'Gate moves', label: 'Gate moves: containers, moves only' })
+  out.push({ value: 'Viewer', label: kind === 'agent' ? 'Viewer: looks only. No SOA or amounts' : 'Viewer: looks, and answers HBL drafts. No invoices or amounts' })
   return out
 }

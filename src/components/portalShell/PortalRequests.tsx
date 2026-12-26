@@ -24,7 +24,8 @@ const day = (iso: string) => {
   return Number.isNaN(d.getTime()) ? '—' : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
 }
 
-export function RequestsPage({ company, tenantId, refs, canWrite, shipmentHref, title = 'Requests' }: {
+export function RequestsPage({ company, tenantId, refs, canWrite, shipmentHref, title = 'Requests', agent = false }: {
+  /** The agent portal: a booking, not a shipment, and no invoices. */ agent?: boolean
   company: CompanyKind; tenantId: string | null; refs: RequestRef[]; canWrite: boolean; shipmentHref?: (ref: string) => string | null; title?: string
 }) {
   const short = shortName(company)
@@ -48,15 +49,15 @@ export function RequestsPage({ company, tenantId, refs, canWrite, shipmentHref, 
   const current = threads.find((t) => t.id === openId) ?? null
   return (
     <>
-      <PageHead title={title} note={`Ask ${short} anything about a shipment, document or invoice.`}
-        actions={canWrite ? <button type="button" onClick={() => { setComposing(true); setOpenId(null) }} className={BTN_MAIN}>New request</button> : undefined} />
+      <PageHead title={title} note={`Ask ${short} anything about ${agent ? 'a booking, a container or your SOA' : 'a shipment, document or invoice'}.`}
+        actions={canWrite ? <button type="button" onClick={() => { setComposing(true); setOpenId(null) }} className={BTN_MAIN}>{agent ? 'New message' : 'New request'}</button> : undefined} />
       {err && <Banner tone="bad">{err}</Banner>}
-      {!canWrite && <Banner>Your login can read requests but not send them. Ask your company Admin.</Banner>}
+      {!canWrite && <Banner>Your login can read {agent ? 'messages' : 'requests'} but not send them. Ask your company Admin.</Banner>}
       <TabBar value={tab} onChange={(k) => { setTab(k); setOpenId(null) }}
         tabs={[{ key: 'Open', label: 'Open', count: threads.filter((t) => t.status === 'Open').length }, { key: 'Closed', label: 'Closed', count: threads.filter((t) => t.status === 'Closed').length }]} />
       <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
         <PCard pad={false}>
-          {shown.length === 0 ? <Empty>No {tab.toLowerCase()} requests.</Empty> : (
+          {shown.length === 0 ? <Empty>No {tab.toLowerCase()} {agent ? 'messages' : 'requests'}.</Empty> : (
             <ul className={ROWS}>
               {shown.map((t) => (
                 <li key={t.id}>
@@ -73,10 +74,10 @@ export function RequestsPage({ company, tenantId, refs, canWrite, shipmentHref, 
           )}
         </PCard>
         <div>
-          {composing && tenantId ? <NewRequest tenantId={tenantId} refs={refs} initialRef={params.get('ref') ?? ''} initialTopic={params.get('topic') ?? ''} onCancel={() => setComposing(false)}
+          {composing && tenantId ? <NewRequest noun={agent ? 'booking' : 'shipment'} tenantId={tenantId} refs={refs} initialRef={params.get('ref') ?? ''} initialTopic={params.get('topic') ?? ''} onCancel={() => setComposing(false)}
             onSent={(id) => { setComposing(false); setTab('Open'); setOpenId(id); reload() }} />
             : current ? <ThreadView thread={current} tenantId={tenantId} canWrite={canWrite} shipmentHref={shipmentHref} onSent={reload} />
-            : <PCard><Empty>Pick a request to read it{canWrite ? ', or start a new one' : ''}.</Empty></PCard>}
+            : <PCard><Empty>Pick a {agent ? 'message' : 'request'} to read it{canWrite ? ', or start a new one' : ''}.</Empty></PCard>}
         </div>
       </div>
     </>
@@ -132,7 +133,7 @@ export function FileLinks({ files }: { files: PortalFile[] }) {
   )
 }
 
-function NewRequest({ tenantId, refs, initialRef, initialTopic = '', onCancel, onSent }: { tenantId: string; refs: RequestRef[]; initialRef: string; initialTopic?: string; onCancel: () => void; onSent: (id: string) => void }) {
+function NewRequest({ noun, tenantId, refs, initialRef, initialTopic = '', onCancel, onSent }: { noun: 'shipment' | 'booking'; tenantId: string; refs: RequestRef[]; initialRef: string; initialTopic?: string; onCancel: () => void; onSent: (id: string) => void }) {
   // The booking the person came from. An older closed one is not in the list, so it gets its own line; the database checks it is theirs.
   const [ref, setRef] = useState(initialRef)
   const known = !initialRef || refs.some((r) => r.ref === initialRef)
@@ -147,10 +148,10 @@ function NewRequest({ tenantId, refs, initialRef, initialTopic = '', onCancel, o
     try { onSent(await newThread(tenantId, ref, topic, body, files)) } catch (e) { setErr(e instanceof Error ? e.message : 'Could not send.') } finally { setBusy(false) }
   }
   return (
-    <PCard title="New request">
-      <label className={LABEL}>Shipment
+    <PCard title={noun === 'booking' ? 'New message' : 'New request'}>
+      <label className={LABEL}>{noun === 'booking' ? 'Booking' : 'Shipment'}
         <select value={ref} onChange={(e) => setRef(e.target.value)} className={input}>
-          <option value="">General question, no shipment</option>
+          <option value="">General question, no {noun}</option>
           {!known && <option value={initialRef}>{initialRef}</option>}
           {refs.map((r) => <option key={r.ref} value={r.ref}>{r.ref}{r.note ? ` · ${r.note}` : ''}</option>)}
         </select>
@@ -214,7 +215,7 @@ function ThreadView({ thread, tenantId, canWrite, shipmentHref, onSent }: {
 
 // R10 Notifications ---------------------------------------------------------------------------------------------------
 type NoticeTab = 'all' | 'unread' | 'shipments' | 'documents' | 'invoices'
-export function NotificationsPage({ note = 'Updates about your own shipments.' }: { note?: string }) {
+export function NotificationsPage({ note = 'Updates about your own shipments.', agent = false }: { note?: string; /** the agent portal: bookings, and no invoices */ agent?: boolean }) {
   const navigate = useNavigate()
   const [list, setList] = useState<PortalNotice[] | null>(null)
   const [err, setErr] = useState('')
@@ -233,7 +234,7 @@ export function NotificationsPage({ note = 'Updates about your own shipments.' }
   const markAll = () => void markNoticesRead(unread.map((n) => n.id)).then(reload).catch((e: unknown) => setErr(e instanceof Error ? e.message : 'Could not mark as read.'))
   const tabs: { key: NoticeTab; label: string; count?: number }[] = [
     { key: 'all', label: 'All' }, { key: 'unread', label: 'Unread', count: unread.length },
-    { key: 'shipments', label: 'Shipments' }, { key: 'documents', label: 'Documents' }, { key: 'invoices', label: 'Invoices' },
+    { key: 'shipments', label: agent ? 'Bookings' : 'Shipments' }, { key: 'documents', label: 'Documents' }, ...(agent ? [] : [{ key: 'invoices' as const, label: 'Invoices' }]),
   ]
   return (
     <>

@@ -5,6 +5,8 @@ import { Card } from '../ui/Card'
 import { Badge } from '../ui/Badge'
 import { supabase } from '../../lib/supabaseClient'
 import { fmtDate, fmtDateTime } from '../../lib/dates'
+import { useAgentPortalOn } from '../../lib/klAgentPortal'
+import { useIsAdminView } from '../ui/AdminOnlyTag'
 
 interface AgentRow {
   id: string
@@ -60,6 +62,7 @@ function AgentRecords({ agent }: { agent: AgentRow }) {
   const [requests, setRequests] = useState<{ id: string; status: string; created_at: string }[]>([])
   const [logins, setLogins] = useState<{ id: string; user_id: string; portal_role: string }[]>([])
   const [docs, setDocs] = useState<{ id: string; doc_type?: string; expires_on?: string | null }[]>([])
+  const portal = useAgentPortalOn(), admin = useIsAdminView()
   const [activity, setActivity] = useState<{ changed_at: string; action: string }[]>([])
 
   useEffect(() => {
@@ -98,6 +101,7 @@ function AgentRecords({ agent }: { agent: AgentRow }) {
         <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted">Portal logins ({logins.length})</p>
         {logins.map((x) => <p key={x.id} className="text-xs">{x.portal_role} · <span className="font-mono text-muted">{x.user_id.slice(0, 8)}</span></p>)}
         {logins.length === 0 && <p className="text-xs text-muted">None linked.</p>}
+        {portal && admin && <Link to={`/agents/${agent.id}?tab=portal`} className="mt-1 inline-block text-xs font-semibold text-link hover:underline">Add or change logins</Link>}
       </div>
       <div className={box}>
         <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted">Documents on file ({docs.length}) and activity</p>

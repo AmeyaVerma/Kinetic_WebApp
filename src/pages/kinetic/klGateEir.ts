@@ -73,6 +73,8 @@ export async function openEstimateFromEir(eirId: string, damage: string, chargeT
 
 // ── Files ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 const BUCKET = 'container-files'
+/** The files of an EIR made from an agent's gate move (SQL 3841) lie where the agent put them. */
+const bucketOf = (path: string) => (path.split('/')[1] === 'agent-eir' ? 'ff-doc-files' : BUCKET)
 export const MAX_BYTES = 10 * 1024 * 1024
 export const PHOTO_OK = /^image\/(png|jpeg|webp)$/
 export const SCAN_OK = /^(application\/pdf|image\/(png|jpeg|webp))$/
@@ -108,7 +110,7 @@ const urlCache = new Map<string, { url: string; until: number }>()
 export async function fileUrl(path: string): Promise<string | null> {
   const hit = urlCache.get(path)
   if (hit && hit.until > Date.now()) return hit.url
-  const { data } = await supabase.storage.from(BUCKET).createSignedUrl(path, 600)
+  const { data } = await supabase.storage.from(bucketOf(path)).createSignedUrl(path, 600)
   if (!data?.signedUrl) return null
   urlCache.set(path, { url: data.signedUrl, until: Date.now() + 540_000 })
   return data.signedUrl

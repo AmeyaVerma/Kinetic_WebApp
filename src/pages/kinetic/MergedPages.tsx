@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom'
 import { MergedTabs } from '../../components/layout/MergedTabs'
 import { Guard } from '../../components/layout/RouteGuard'
 import { useAdminNow, useModuleOpen } from '../../components/layout/routeAccess'
+import { useAgentPortalOn } from '../../lib/klAgentPortal'
 import { KL_MERGED } from './klMergedTabs'
 
 /**
@@ -14,6 +15,7 @@ const DndPage = lazy(() => import('./DndPage').then((m) => ({ default: m.DndPage
 const MnrTrackingPage = lazy(() => import('../MnrTrackingPage').then((m) => ({ default: m.MnrTrackingPage })))
 const MnrPage = lazy(() => import('./MnrPage').then((m) => ({ default: m.MnrPage })))
 const BlManifestPage = lazy(() => import('./BlManifestPage').then((m) => ({ default: m.BlManifestPage })))
+const TdrPage = lazy(() => import('./TdrPage').then((m) => ({ default: m.TdrPage })))
 const DoDeskPage = lazy(() => import('./DoDeskPage').then((m) => ({ default: m.DoDeskPage })))
 const ApprovalsPage = lazy(() => import('../ApprovalsPage').then((m) => ({ default: m.ApprovalsPage })))
 const RequestsPage = lazy(() => import('../RequestsPage').then((m) => ({ default: m.RequestsPage })))
@@ -58,10 +60,12 @@ function KlMnrTracking({ nvocc, freight }: { nvocc: boolean; freight: boolean })
 
 export function DocumentsPage() {
   const open = useModuleOpen()
-  const t = KL_MERGED.documents.tabs
+  const t = KL_MERGED.documents.tabs, tdr = useAgentPortalOn()
   return (
     <MergedTabs title={KL_MERGED.documents.title} tabs={[
       { key: 'bl', label: t.bl, show: open('bl_manifest'), render: () => <Guard module="bl_manifest"><BlManifestPage /></Guard> },
+      // the TDR per vessel for the agent at the POD (SQL 3842)
+      ...(tdr ? [{ key: 'tdr', label: t.tdr, show: open('bl_manifest'), render: () => <Guard module="bl_manifest"><TdrPage /></Guard> }] : []),
       { key: 'do', label: t.do, show: open('do_desk'), render: () => <Guard module="do_desk"><DoDeskPage /></Guard> },
     ]} />
   )
