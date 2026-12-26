@@ -5,6 +5,7 @@ import { fmtDateTime } from '../../lib/dates'
 import { openInTab } from '../../lib/openFile'
 import { useKlMoney } from '../../lib/klMoney'
 import { featureOn } from '../../lib/features'
+import { isKineticCompany } from '../../lib/company'
 
 interface Row {
   key: string
@@ -67,7 +68,7 @@ export function DocumentCentre({ bookingDbId }: { bookingDbId?: string }) {
     if (!r.path) return setError('This record has no file attached.')
     let failed = ''
     const ok = await openInTab(async () => {
-      if (r.bl && bookingDbId && featureOn('bl_auto_sign')) { // SQL 3720: the copy it was issued as opens with our signature
+      if (r.bl && bookingDbId && isKineticCompany() && featureOn('bl_auto_sign')) { // SQL 3720: the copy it was issued as opens with our signature
         const got = await import('../kinetic/bl/blSignature').then((m) => m.signedKeptCopy(bookingDbId, r.bl!, r.key.slice(1))).catch(() => null)
         if (got && 'blob' in got) return URL.createObjectURL(got.blob)
         if (got) setError(`This copy has no signature on it: ${got.why}`)

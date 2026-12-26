@@ -19,14 +19,14 @@ export const FEATURE_KEYS = [
   'nv_profit', 'freight_profit', 'finance_nvocc', 'owed_one_figure', 'unbilled_one_list', 'rates_missing', 'freight_soa', 'money_screens', 'customer_summary_nvocc', 'enquiry_calls',
   // payments and papers
   'purchase_once', 'bank_nvocc', 'payment_checks', 'cash_limit', 'no_bank_line', 'money_history', 'issued_copy', 'payment_step', 'notes_like_rks', 'nv_bill_types', 'freight_certificate', 'file_rules', 'bl_check',
-  // our signature on an approved House BL (SQL 3720)
-  'bl_auto_sign',
   // bookings
   'booking_top', 'nv_booking_top', 'nv_glance', 'pass_to', 'next_move', 'alerts_by_job', 'booking_lists', 'sailing_dates', 'nv_history', 'hide_records', 'booking_small', 'hold_reasons', 'invoicing_tab_tick', 'done_motion',
   // home and menus
   'my_work', 'delivery_orders', 'one_home', 'md_view', 'menu_fit', 'everything', 'search_more',
   // off until the owner says yes, or until a connection exists
   'nv_freight_certificate', 'nv_icd_no_cfs', 'zoho_open_list',
+  // our signature on an approved House BL (SQL 3720)
+  'bl_auto_sign',
 ] as const
 export type FeatureKey = (typeof FEATURE_KEYS)[number]
 export const isFeatureKey = (k: string): k is FeatureKey => (FEATURE_KEYS as readonly string[]).includes(k)
