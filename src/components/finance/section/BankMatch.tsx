@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Check, Link2, Search, Sparkles, X } from 'lucide-react'
+import { isTopDialog, useDialogKeys } from '../../ui/useDialogKeys'
 import { supabase } from '../../../lib/supabaseClient'
 import { isMissingInDb } from '../../../lib/zohoErrors'
 import { amountIn } from '../shared'
@@ -77,8 +78,11 @@ export function BankMatchPanel({ line, m, isAdmin, onClose, onChanged, several, 
   const [pick, setPick] = useState<{ booking: BookingHit; bill: BillHit | null } | null>(null)
   const [note, setNote] = useState('')
 
+  // the keyboard goes into the panel, stays in it, and goes back to the bank line that opened it
+  const panel = useRef<HTMLElement>(null)
+  useDialogKeys(panel, true, 'window')
   useEffect(() => {
-    const k = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented) onClose() }
+    const k = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented && isTopDialog(panel.current)) { e.preventDefault(); onClose() } }
     document.addEventListener('keydown', k)
     return () => document.removeEventListener('keydown', k)
   }, [onClose])
@@ -142,7 +146,7 @@ export function BankMatchPanel({ line, m, isAdmin, onClose, onChanged, several, 
   return (
     <div className="fixed inset-0 z-50" data-testid="bank-match-panel">
       <div className="absolute inset-0 bg-black/10" onClick={onClose} />
-      <aside className="absolute right-0 top-0 flex h-full w-full flex-col border-l border-border bg-surface shadow-card md:w-[min(720px,56vw)]">
+      <aside ref={panel} role="dialog" aria-modal="true" aria-label={`${isIn ? 'Money in' : 'Money out'} ${line.date}, ${line.payee || line.description || 'no payee'}`} tabIndex={-1} style={{ outline: 'none' }} className="absolute right-0 top-0 flex h-full w-full flex-col border-l border-border bg-surface shadow-card md:w-[min(720px,56vw)]">
         <header className="flex items-start justify-between gap-3 border-b border-border px-6 py-5">
           <div className="min-w-0">
             <p className="text-[11.5px] font-medium uppercase tracking-wider text-text-muted">{isIn ? 'Money in' : 'Money out'} · {line.date}</p>
@@ -178,7 +182,7 @@ export function BankMatchPanel({ line, m, isAdmin, onClose, onChanged, several, 
                     </div>
                     {removing === l.id ? (
                       <div className="mt-2 flex flex-wrap items-center gap-2">
-                        <input className={`${input} min-w-[14rem] flex-1`} value={why} onChange={(e) => setWhy(e.target.value)} placeholder="Why remove it? (e.g. wrong customer)" maxLength={200} autoFocus />
+                        <input className={`${input} min-w-[14rem] flex-1`} value={why} onChange={(e) => setWhy(e.target.value)} aria-label="Why remove this match" placeholder="Why remove it? (e.g. wrong customer)" maxLength={200} autoFocus />
                         <Button size="sm" disabled={!why.trim()} onClick={() => remove(l)}>{l.kind === 'receipt' && !l.paid_before ? 'Remove and void payment' : 'Remove'}</Button>
                         <Button size="sm" variant="ghost" onClick={() => { setRemoving(null); setWhy('') }}>Keep</Button>
                       </div>
@@ -286,7 +290,7 @@ export function BankMatchPanel({ line, m, isAdmin, onClose, onChanged, several, 
                   <div className="mt-2 flex flex-wrap items-center gap-2">
                     <input type="number" min="0" step="any" aria-label="Amount" className={`${input} w-32 text-right font-mono`}
                       value={amounts.pick ?? String(round2(pick.bill?.total != null ? Math.min(left, Number(pick.bill.total)) : left))} onChange={(e) => setAmounts({ ...amounts, pick: e.target.value })} />
-                    <input className={`${input} min-w-[12rem] flex-1`} value={note} onChange={(e) => setNote(e.target.value)} placeholder={isIn ? 'Note (e.g. advance)' : 'Note (optional)'} maxLength={200} />
+                    <input className={`${input} min-w-[12rem] flex-1`} value={note} onChange={(e) => setNote(e.target.value)} aria-label="Note" placeholder={isIn ? 'Note (e.g. advance)' : 'Note (optional)'} maxLength={200} />
                     <Button size="sm" onClick={() => linkBooking(pick.booking.booking_id, pick.bill, amountOf('pick', pick.bill?.total != null ? Math.min(left, Number(pick.bill.total)) : left),
                       pick.bill ? `bill ${pick.bill.doc_no}` : `booking ${pick.booking.booking_ref}`)}>Match</Button>
                     <Button size="sm" variant="ghost" onClick={() => setPick(null)}>Back</Button>

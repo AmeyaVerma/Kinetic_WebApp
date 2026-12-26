@@ -1,6 +1,7 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState, type ClipboardEvent } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
+import { isTopDialog, useDialogKeys } from '../ui/useDialogKeys'
 import { supabase } from '../../lib/supabaseClient'
 import { useAccess } from '../../lib/access'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
@@ -88,7 +89,7 @@ export function useRksTaxCheck(invoiceId?: string | null, enabled = true) {
 /** The two ways a payment comes in, in Siddharth's words (23 Dec); the reports use the same. */
 export const TDS_CUT = 'Paid after TDS deduction', TDS_NONE = 'Paid in full (No TDS deducted)'
 
-export const PAID_GREEN = '!border-green-600 !bg-green-600 !text-white hover:!bg-green-700 hover:!border-green-700 font-semibold'
+export const PAID_GREEN = '!border-green-700 !bg-green-700 !text-white hover:!bg-green-800 hover:!border-green-800 font-semibold' // one step darker, so the white words on it can be read (4.5 to 1)
 
 export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: ReceiptInvoice; onClose: () => void; onChanged: () => void }) {
   const user = useCurrentUser()
@@ -143,9 +144,11 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
   useEffect(() => { void load() }, [load])
   useEffect(() => { let on = true; void approvalStates([invoice.id]).then((m) => { if (on) setAppr(m.get(invoice.id) ?? null) }); return () => { on = false } }, [invoice.id])
 
-  // Escape closes the sidebar
+  // The keyboard goes into the sidebar, stays in it, and goes back to the button that opened it. Escape closes it, unless another window lies on top.
+  const panel = useRef<HTMLElement>(null)
+  useDialogKeys(panel, true, 'window')
   useEffect(() => {
-    const k = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented && !many) onClose() }
+    const k = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented && !many && isTopDialog(panel.current)) { e.preventDefault(); onClose() } }
     document.addEventListener('keydown', k)
     return () => document.removeEventListener('keydown', k)
   }, [onClose, many])
@@ -338,7 +341,7 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
   return createPortal(
     <div className="fixed inset-0 z-50" data-testid="rks-paid-sidebar">
       <div className="absolute inset-0" onClick={onClose} />
-      <aside className="absolute right-0 top-0 flex h-full w-full flex-col border-l border-line bg-surface shadow-none md:w-[min(900px,62vw)]" onPaste={onPaste}>
+      <aside ref={panel} role="dialog" aria-modal="true" aria-label={`Paid: ${invoice.ref}`} tabIndex={-1} style={{ outline: 'none' }} className="absolute right-0 top-0 flex h-full w-full flex-col border-l border-line bg-surface shadow-none md:w-[min(900px,62vw)]" onPaste={onPaste}>
         <header className="flex items-start justify-between border-b border-line px-6 py-5 md:px-10 md:py-6">
           <div className="min-w-0">
             <h3 className="text-lg font-semibold text-heading">Paid: {invoice.ref}</h3>
@@ -441,7 +444,7 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
                       </Field>
                     </div>
                     <div className="mt-3 rounded-btn border border-dashed border-line p-4 text-[13px]">
-                      <input type="file" accept=".pdf,.jpg,.jpeg,.png" onChange={(e) => setFile(e.target.files?.[0] ?? null)} className="block w-full text-xs" data-testid="paid-advice" />
+                      <input type="file" aria-label="Payment advice" accept=".pdf,.jpg,.jpeg,.png" onChange={(e) => setFile(e.target.files?.[0] ?? null)} className="block w-full text-xs" data-testid="paid-advice" />
                       <span className="mt-1 block text-muted">{file ? <span className="text-primary">Payment advice attached: {file.name}</span>
                         : fromBank ? <span className="text-primary">Not needed: the payment is matched to the bank line below. You can still attach it.</span>
                         : 'Payment advice: pick a file, or paste a screenshot with Ctrl+V. Not needed if you pick the bank line below.'}</span>
@@ -496,7 +499,7 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
                       <div className="mt-1 flex items-center justify-between gap-2 text-muted">
                         <span>{r.proof_path ? <button className="text-link hover:underline" onClick={() => void openFile(r.proof_path as string)}>Payment advice</button> : 'No payment advice'}{r.created_by_name ? ` · ${r.created_by_name}` : ''}{Number(r.round_off) > 0 ? ` · Round-off ${money(Number(r.round_off))}` : ''}{r.check_reason && <span className="block">Reason: {r.check_reason}</span>}</span>
                         {r.voided_at ? <span className="no-underline">Voided: {r.void_reason}</span> : isAdmin && (voiding === r.id ? (
-                          <span className="flex items-center gap-1"><TextInput value={why} onChange={(e) => setWhy(e.target.value)} placeholder="Reason" /><Button size="sm" onClick={() => void voidIt(r.id)}>Void</Button></span>
+                          <span className="flex items-center gap-1"><TextInput aria-label="Reason for voiding" value={why} onChange={(e) => setWhy(e.target.value)} placeholder="Reason" /><Button size="sm" onClick={() => void voidIt(r.id)}>Void</Button></span>
                         ) : <button className="text-link hover:underline" onClick={() => { setVoiding(r.id); setWhy('') }}>Void</button>)}
                       </div>
                       {!r.voided_at && <ZohoPayButton invoiceId={invoice.id} receiptId={r.id} isAdmin={isAdmin} />}
@@ -513,7 +516,7 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
                 {check?.override ? (
                   <p className="mt-1">Allowed by {check.override.by ?? 'Admin'} on {fmtDate(check.override.at)}: {check.override.reason}. <button className="text-link hover:underline" onClick={() => void allow(false)}>Take back</button></p>
                 ) : allowing ? (
-                  <div className="mt-2 flex items-center gap-2"><TextInput value={allowWhy} onChange={(e) => setAllowWhy(e.target.value)} placeholder="Reason" maxLength={200} /><Button size="sm" onClick={() => void allow(true)}>Allow</Button></div>
+                  <div className="mt-2 flex items-center gap-2"><TextInput aria-label="Reason for allowing it" value={allowWhy} onChange={(e) => setAllowWhy(e.target.value)} placeholder="Reason" maxLength={200} /><Button size="sm" onClick={() => void allow(true)}>Allow</Button></div>
                 ) : (
                   <p className="mt-1 text-muted">It will still show on the No payment list. <button className="text-link hover:underline" onClick={() => setAllowing(true)}>Make Tax Invoice anyway</button></p>
                 )}

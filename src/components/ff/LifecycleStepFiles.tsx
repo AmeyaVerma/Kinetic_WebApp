@@ -107,7 +107,7 @@ export function LifecycleStepFiles({ ffId, bookingType, slots, files, canUpload,
         <>
           <input ref={(el) => { inputs.current[key] = el }} type="file" multiple={!ONE_FILE.has(key)} className="hidden" accept={ACCEPT}
             onChange={(e) => { void upload(key, Array.from(e.target.files ?? [])); e.target.value = '' }} />
-          <Button size="sm" variant="ghost" disabled={busy === key} onClick={() => inputs.current[key]?.click()}>
+          <Button size="sm" variant="ghost" disabled={busy === key} aria-label={`${busy === key ? 'Uploading…' : live.length ? 'Add files' : 'Upload files'}: ${label}`} onClick={() => inputs.current[key]?.click()}>
             <Upload size={12} /> {busy === key ? 'Uploading…' : live.length ? 'Add files' : 'Upload files'}
           </Button>
         </>
