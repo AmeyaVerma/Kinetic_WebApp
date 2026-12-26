@@ -17,7 +17,7 @@ import { readReportIds } from '../reports/ops/openBookings'
 import { loadFreightDue } from '../finance/FreightNotRaised'
 import { SimpleArrivalSheet } from './SimpleArrivalSheet'
 import { useAccess } from '../../lib/access'
-import { useMdView } from '../../lib/simpleView'
+import { useKlMdView } from '../../lib/klMd'
 import { hasGap, mixOfShip, ratesGap } from '../../lib/mdHome'
 import { GapPills } from '../md/GapPills'
 import { useCompanyReport } from './useCompanyReport'
@@ -77,8 +77,8 @@ export function SimpleBookings() {
   const [rates, setRates] = useState<Row | null>(null)
   const [dirty, setDirty] = useState(false)
   // the MD view at RKS (F125, F160, F161, 25 Dec): a Containers column, what is still missing beside Rates, and the booking number opens
-  // "Booking at a glance". Kinetic's simple list stays as it was.
-  const md = useMdView()
+  // "Booking at a glance". Kinetic's too, by its switch md_view.
+  const md = useKlMdView()
   const [again, setAgain] = useState(0)
   const report = useCompanyReport(md, again)
   const ships = useMemo(() => new Map((report?.ships ?? []).map((s) => [s.id, s])), [report])
