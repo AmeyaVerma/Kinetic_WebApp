@@ -26,7 +26,8 @@ import { DocsMissingNote } from './DocsMissing'
 import { docsMissingTarget, docsTabHref, missingText, useDocsMissing } from '../../lib/docsMissing'
 import { buildInvoicePdf, InvoicePdfButton } from './InvoicePdfButton'
 import { featureOn, useFeature } from '../../lib/features'
-import { BILL_NAME, isLocalBill, startLeft, startType, type BillType } from '../../lib/billType'
+import { BILL_NAME, freightBack, isLocalBill, startLeft, startType, type BillType } from '../../lib/billType'
+import { asksReason } from '../../lib/invoiceReason'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { BRAND, useCompanyKind, useFfKind } from '../../lib/company'
 import { useAccess } from '../../lib/access'
@@ -49,7 +50,7 @@ import { InvoiceBookingLine } from './InvoiceBookingLine'
 import { NO_ZOHO, NO_ZOHO_WHY, useNoZohoItem } from '../../lib/noZohoItem'
 import { PurchaseDocs } from './PurchaseDocs'
 import { useLocalOnInvoice } from './LocalOnInvoice'
-import { CHECK_FAILED, checkInvoice, CheckedRest, FaultList, type InvoiceCheck } from './InvoiceFaults'
+import { checkInvoice, CheckedRest, FaultList, type InvoiceCheck } from './InvoiceFaults'
 import { sendForApproval, useApprovalSetup, useApprovalState, type ApprovalKind } from '../../lib/invoiceApprovals'
 
 export type DocType = 'sales' | 'debit_note' | 'credit_note'
@@ -264,7 +265,7 @@ export function InvoiceEditor({
   // 24 Dec: what does not match the booking, shown before it goes for approval
   const [faults, setFaults] = useState<InvoiceCheck | null>(null)
   const [why, setWhy] = useState('') // F145: sent although something does not match
-  const needWhy = coKind !== 'fedrex' && !!faults?.faults.some((f) => f.topic !== 'Zoho' && f.topic !== CHECK_FAILED && f.topic !== 'Local charges') // a rate under the agreed one has its own reason (SQL 3602)
+  const needWhy = coKind !== 'fedrex' && !!faults?.faults.some(asksReason)
   const purchasePending = useRef<((invoiceId: string) => Promise<boolean>) | null>(null)
   // 1510 (change 5): while the company's KYC block is on, a bill-to with Partial or No KYC cannot get a new proforma or a tax invoice,
   // unless the booking is a running one (made before the block or under an override). Credit and debit notes are never blocked.
@@ -443,7 +444,7 @@ export function InvoiceEditor({
   // after the lines a Local invoice filled by itself are gone again (useLocalOnInvoice)
   useEffect(() => {
     if (billType !== 'freight' || !tookOut) return
-    setTookOut(null); setLines((ls) => (ls.length ? ls : tookOut))
+    setTookOut(null); setLines((ls) => freightBack(ls, tookOut))
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [billType])
 

@@ -1,7 +1,7 @@
 -- A second run stops here and changes nothing; 3755_undo.sql opens it again. Run as one transaction.
 do $once$ begin if exists (select 1 from public._functions_before where migration = 3755 and signature = '(done)') then raise exception '3755 has already been run. Nothing was changed.'; end if; end $once$;
 -- 3755 (last check, 26 Dec): the check before approval says it when a Local invoice bills ocean freight, and when the ocean freight of the booking is on another live
--- sales invoice already (at Kinetic: of the same customer, because there each customer has a freight invoice). It points out, it stops nothing. Every company.
+-- sales invoice already (at Kinetic: of the same customer, because there each customer has a freight invoice). Every company. As with everything this check finds at RKS and Kinetic, the proforma is sent all the same once a reason is written (3314); the page asks for it.
 -- several changes of one function at once: old, new, old, new, ... Each old text must stand there exactly once.
 create or replace function pg_temp.swaps(p_mig int, p_fn text, variadic p text[]) returns void language plpgsql as $s$
 declare d text := pg_get_functiondef(p_fn::regprocedure); b text := d; n int; i int := 1;

@@ -62,7 +62,7 @@ begin
     dir := b.direction; v_hbl := b.hbl_no;
     if dir = 'Export' then port_text := b.pol; port_id := public._lc_port_own(p_ten, v_v.pol_port_id, b.pol); day := coalesce(b.shipped_on_board, v_v.pol_etd, v_v.etd, (b.etd at time zone z)::date);
     else port_text := b.pod; port_id := public._lc_port_own(p_ten, v_v.pod_port_id, b.pod); day := coalesce(b.arrival_date, v_v.pod_eta, v_v.eta, (b.eta at time zone z)::date); end if;
-    select count(*) into bls from public.bls x where x.booking_id = b.id and x.role = 'House' and x.cancelled_at is null;
+    select count(*) into bls from public.bls x where x.booking_id = b.id and x.role = 'House' and x.status <> 'Cancelled' and x.cancelled_at is null;
   else return; end if;
   if dir is null or dir not in ('Export', 'Import') then return; end if;
   bls := greatest(coalesce(bls, 0), (select count(*) from regexp_split_to_table(coalesce(v_hbl, ''), '[,;&\n]+') h where btrim(h) <> ''), 1);

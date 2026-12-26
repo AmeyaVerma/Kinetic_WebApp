@@ -2,9 +2,12 @@
 do $once$ begin if exists (select 1 from public._functions_before where migration = 3753 and signature = '(done)') then raise exception '3753 has already been run. Nothing was changed.'; end if; end $once$;
 -- 3753 (last check, 26 Dec): the agent's account holds every House BL and every booking.
 --  1. A charge or a commission "per BL" was counted once for a booking. It is counted for each House BL, by the same count as the local invoice (_lc_facts).
+--     Once one of them is issued only the issued ones count: a draft that is left over is not a BL the agent works for.
 --  2. A booking closed with "everything is paid and settled" when ANY settled statement of that agent and month existed, also when the booking was on none and the agent still held our freight.
 --     Now the booking must be on a settled statement, of every outside agent it has, unless that agent has nothing to settle on it. A booking that came after the month was settled waits for the
 --     next statement, which takes it along (_kl_soa_takes). An Admin's tick of the step "Agent SOA for the month" passes it, as before.
+--     When the month is over an agent with nothing to settle on the booking does not hold it: a statement without lines cannot be sent, so his month could never be settled.
+--     That step is an Admin's, as the page shows it: the database now refuses it to others, because the tick lets a booking close.
 --  3. A booking with several House BLs is not "BL released" for closing before the last one is.
 --  4. An agreement sent by a page from before the update has no direction on its charges, and the name of a signed file that is no longer kept there: it is refused with "Reload the page" instead
 --     of being saved as Import, and without the name, in silence.
@@ -22,7 +25,9 @@ begin
 end $s$;
 
 create or replace function public._kl_soa_bls(p_booking uuid) returns int language sql stable security definer set search_path to 'public' as $$
-  select greatest(coalesce((select f.bls from public.bookings b cross join lateral public._lc_facts(b.tenant_id, null, b.id) f where b.id = p_booking), 1), 1) $$;
+  select greatest(coalesce((select case when h.n = 0 then f.bls else greatest(h.n, (select count(*)::int from regexp_split_to_table(coalesce(b.hbl_no, ''), '[,;&\n]+') x where btrim(x) <> '')) end
+    from public.bookings b cross join lateral public._lc_facts(b.tenant_id, null, b.id) f
+    cross join lateral (select count(*)::int n from public.bls l where l.booking_id = b.id and l.role = 'House' and l.status in ('Issued', 'Released')) h where b.id = p_booking), 1), 1) $$;
 -- does this agent's statement get a line from this booking? The same questions as kl_settlement_build asks: his end, freight he collects, his agreement, handling, commission
 create or replace function public._kl_soa_owes(p_booking uuid, p_agent uuid) returns boolean language plpgsql stable security definer set search_path to 'public' as $$
 declare k record; a public.kl_agency_agreements%rowtype; v_ten uuid; v_none boolean := true;
@@ -72,7 +77,7 @@ select pg_temp.swaps(3753, 'public._kl_close_state(uuid)',
               where e.a is not null and not public._kl_we_are_agent_on(b.tenant_id, e.port, coalesce(b.booking_date, b.created_at::date))
                 and not exists (select 1 from public.kl_settlements s join public.kl_settlement_lines l on l.settlement_id = s.id where s.agent_id = e.a and s.status = 'settled' and l.booking_id = p_booking)
               group by e.a order by 2, 1 loop
-      continue when k.month_done and not public._kl_soa_owes(p_booking, k.a);
+      continue when (k.month_done or v_month + interval '1 month' <= public.kl_local_date(now())) and not public._kl_soa_owes(p_booking, k.a);
       v := case when k.month_done then 'the agent''s account for ' || to_char(v_month, 'FMMonth YYYY') || ' was settled without this booking, so it goes on his next statement' else 'the agent''s account for ' || to_char(v_month, 'FMMonth YYYY') || ' is not settled' end;
       if not v = any (blockers) then blockers := blockers || v; end if;
     end loop;
@@ -81,6 +86,10 @@ select pg_temp.swaps(3753, 'public._kl_close_state(uuid)',
   $a$  if not exists (select 1 from public.bls l where l.booking_id = p_booking and l.role = 'House' and l.status <> 'Cancelled' and (l.status = 'Released' or l.lifecycle = 'Released' or l.status = 'Issued' and l.bl_type in ('Surrender', 'Seaway', 'Express', 'RFS')))
 $a$, $b$  if not coalesce((select bool_and(l.status = 'Released' or coalesce(l.lifecycle, '') = 'Released' or l.status = 'Issued' and l.bl_type in ('Surrender', 'Seaway', 'Express', 'RFS')) from public.bls l where l.booking_id = p_booking and l.role = 'House' and l.status <> 'Cancelled'), false)
 $b$);
+
+select pg_temp.swaps(3753, 'public.guard_kl_step_date()',
+  $a$'Only an Admin closes or reopens a booking.' using errcode = '42501'; end if;$a$, $b$'Only an Admin closes or reopens a booking.' using errcode = '42501'; end if;
+  if (tg_op <> 'INSERT' and old.key = 'lc_agent_soa' or tg_op <> 'DELETE' and new.key = 'lc_agent_soa') and auth.uid() is not null and not public.is_admin() then raise exception 'Only an Admin ticks the Agent SOA of a booking.' using errcode = '42501'; end if; -- 3753$b$);
 
 select pg_temp.swaps(3753, 'public.kl_agreement_save(jsonb)',
   $a$  perform public._kl_own_port_check(v_ten,$a$, $b$  if exists (select 1 from jsonb_array_elements(case jsonb_typeof(p -> 'charges') when 'array' then p -> 'charges' else '[]' end) c where btrim(coalesce(c ->> 'charge_name', '')) <> '' and coalesce(c ->> 'direction', '') = '')
