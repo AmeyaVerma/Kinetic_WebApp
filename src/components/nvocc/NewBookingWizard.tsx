@@ -35,6 +35,8 @@ interface Props {
   /** Change 6 at Kinetic (19 Dec): opened by an enquiry's Convert to NVOCC booking (Admin only). The form starts filled from it, and
    *  the booking, once confirmed, is linked back to the enquiry (klEnquiries.linkEnquiryToNvocc). */
   fromEnquiry?: { id: string; no: string; form: Partial<NvForm> } | null
+  /** Filled in already on a fresh booking (the customer, from the top search) */
+  start?: Partial<NvForm> | null
 }
 
 /** 26 Dec: stands at the Indian end in place of an agent */
@@ -49,7 +51,7 @@ const pick = (p: PickedMaster): NvPick => ({ id: p.id, name: p.name, pending: p.
  * booking makes the booking and removes the draft. Rates are never kept in a draft, and an MSDS file is not kept in
  * any draft. Closing the form asks once when something was typed since the last save.
  */
-export function NewBookingWizard({ open, onClose, onCreated, draft, fromEnquiry }: Props) {
+export function NewBookingWizard({ open, onClose, onCreated, draft, fromEnquiry, start }: Props) {
   const admin = useIsAdmin()
   const me = useCurrentUser()
   const createBooking = useDataStore((s) => s.createBooking)
@@ -73,14 +75,14 @@ export function NewBookingWizard({ open, onClose, onCreated, draft, fromEnquiry 
   useEffect(() => {
     if (!open) return
     const saved = draft?.payload?.kind === 'nvocc' && draft.payload.form && typeof draft.payload.form === 'object' ? draft.payload.form as Partial<NvForm> : null
-    setForm(saved ? { ...emptyNvForm(todayIst()), ...saved } : fromEnquiry ? { ...emptyNvForm(todayIst()), ...fromEnquiry.form } : emptyNvForm(todayIst()))
+    setForm(saved ? { ...emptyNvForm(todayIst()), ...saved } : fromEnquiry ? { ...emptyNvForm(todayIst()), ...fromEnquiry.form } : { ...emptyNvForm(todayIst()), ...start })
     setStep(saved ? Math.max(0, Math.min((draft?.step ?? 1) - 1, steps.length - 1)) : 0)
     setDraftId(saved && draft ? draft.id : null); setDraftMsg('')
     // a draft made from an enquiry keeps the enquiry, so the booking is still linked when the draft is confirmed later
     const dEnq = saved && typeof draft?.payload?.enquiryId === 'string' ? { id: draft.payload.enquiryId as string, no: String(draft.payload.enquiryNo ?? '') } : null
     setEnquiry(dEnq ?? (!saved && fromEnquiry ? { id: fromEnquiry.id, no: fromEnquiry.no } : null))
     setError(''); setMsds(null); setBusy(false); dirty.current = !saved && !!fromEnquiry
-  }, [open, draft, fromEnquiry]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [open, draft, fromEnquiry, start]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Save draft (plan part 2): the form as typed, no booking number. Rates are never kept in a draft: a draft row can be
   // read by the staff member who started it, so buy and sell must not land there (Admin re-enters them on confirm)

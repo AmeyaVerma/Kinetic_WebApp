@@ -10,6 +10,8 @@ import { useRksLook, useCompanyKind } from '../../lib/company'
 import { useModuleOpen } from './routeAccess'
 import { useFeature } from '../../lib/features'
 import { useSimpleView } from '../../lib/simpleView'
+import { matchActions, newBookingFor, newInvoiceOn, parseAsk } from '../../lib/searchActions'
+import { useSearchActions } from './useSearchActions'
 
 /**
  * The top-bar search, which until now was an input with nothing behind it.
@@ -23,7 +25,7 @@ import { useSimpleView } from '../../lib/simpleView'
 
 type Hit = {
   id: string
-  group: 'Matching bookings' | 'Bookings' | 'Containers' | 'Bills of Lading' | 'Invoices' | 'Parties' | 'Agents'
+  group: 'Actions' | 'Matching bookings' | 'Bookings' | 'Containers' | 'Bills of Lading' | 'Invoices' | 'Parties' | 'Agents'
   title: string
   subtitle: string
   to: string
@@ -57,7 +59,11 @@ export function GlobalSearch({ wide = false }: { /** the big box of the Everythi
   const moduleOpen = useModuleOpen()
   const seesAgents = more && moduleOpen('rks_agents') // only to a person whose menu opens an agent's page; the row rules decide again
   const canSeeInvoices = access.can('acc.invoices.view')
-  const [q, setQ] = useState('')
+  const [typed, setQ] = useState('')
+  // "new booking for X": the records are searched for X, and what was found is offered as the action
+  const ask = useMemo(() => parseAsk(typed), [typed])
+  const q = ask?.rest ?? typed
+  const can = useSearchActions()
   const [open, setOpen] = useState(false)
   const [parties, setParties] = useState<Hit[]>([])
   /**
@@ -296,7 +302,7 @@ export function GlobalSearch({ wide = false }: { /** the big box of the Everythi
     }
   }, [q, needle, rks, isKl, canSeeInvoices, cap, more, seesAgents])
 
-  const hits = useMemo<Hit[]>(() => {
+  const found = useMemo<Hit[]>(() => {
     if (needle.length < 2) return []
     const has = (...fields: (string | null | undefined)[]) =>
       fields.some((f) => f && f.toUpperCase().includes(needle))
@@ -329,7 +335,18 @@ export function GlobalSearch({ wide = false }: { /** the big box of the Everythi
     return [...smartHits, ...bookingHits, ...dbHits, ...parties]
   }, [needle, bookings, dbHits, parties, rks, smart, cap])
 
-  useEffect(() => setCursor(0), [needle])
+  // what the person can do with the words typed, above what was found
+  const doHits = useMemo<Hit[]>(() => {
+    const act = (id: string, title: string, subtitle: string, to: string): Hit => ({ id, group: 'Actions', title, subtitle, to })
+    if (!ask) return matchActions(typed, can.actions).map((a) => act(a.id, a.title, a.subtitle, a.to))
+    if (ask.kind === 'booking') return parties.slice(0, 4).flatMap((p) => can.book.map((b) => act(`${b.page}:${p.id}`, `${b.label} for ${p.title}`, 'Opens it with the customer filled in', newBookingFor(b.page, p.id)))).slice(0, 5)
+    if (!can.invoice) return []
+    const seen = new Set<string>()
+    return found.filter((h) => (h.group === 'Bookings' || h.group === 'Matching bookings') && !seen.has(h.to) && seen.add(h.to)).slice(0, 5).map((h) => act(`inv:${h.to}`, `New invoice on ${h.title}`, h.subtitle, newInvoiceOn(h.to)))
+  }, [ask, typed, can, parties, found])
+  const hits = useMemo(() => [...doHits, ...found], [doHits, found])
+
+  useEffect(() => setCursor(0), [typed])
   useEffect(() => setSeeAll(false), [q])
 
   // Close when the click lands outside, not on a blur — a blur fires before
@@ -351,7 +368,7 @@ export function GlobalSearch({ wide = false }: { /** the big box of the Everythi
 
   let lastGroup = ''
   // "See all results" shows when any group was cut at 5.
-  const groupsCut = !seeAll && [...new Set(hits.map((h) => h.group))].some((g) => hits.filter((h) => h.group === g).length >= MAX_PER_GROUP)
+  const groupsCut = !seeAll && [...new Set(found.map((h) => h.group))].some((g) => hits.filter((h) => h.group === g).length >= MAX_PER_GROUP)
 
   const listId = wide ? 'search-list-wide' : 'search-list', listOpen = open && needle.length >= 2 && hits.length > 0
   return (
@@ -366,7 +383,7 @@ export function GlobalSearch({ wide = false }: { /** the big box of the Everythi
         aria-expanded={listOpen}
         aria-controls={listId}
         aria-activedescendant={listOpen && hits[cursor] ? `${listId}-${cursor}` : undefined}
-        value={q}
+        value={typed}
         placeholder={wide ? 'Type a booking, BL, container, customer, vessel or agent' : window.matchMedia('(max-width: 639px)').matches ? 'Search' : rks ? 'Booking, customer, vessel...' : 'Search booking, BL, container, invoice...'}
         onChange={(e) => {
           setQ(e.target.value)
@@ -377,7 +394,7 @@ export function GlobalSearch({ wide = false }: { /** the big box of the Everythi
           // Siddharth 156: Esc clears the search and closes the list; a second Esc (box already empty) leaves the box.
           if (e.key === 'Escape') {
             e.preventDefault()
-            if (q) { setQ(''); setOpen(false) } else { setOpen(false); inputRef.current?.blur() }
+            if (typed) { setQ(''); setOpen(false) } else { setOpen(false); inputRef.current?.blur() }
           }
           if (e.key === 'ArrowDown') {
             e.preventDefault()
@@ -394,8 +411,8 @@ export function GlobalSearch({ wide = false }: { /** the big box of the Everythi
         }}
         className={`w-full rounded-input border border-border bg-surface py-2.5 pl-10 ${showKbd ? 'pr-16' : 'pr-9'} text-fs-body text-text placeholder:text-text-muted focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent`}
       />
-      {!q && showKbd && <kbd className="pointer-events-none absolute right-2.5 top-1/2 hidden -translate-y-1/2 rounded-chip border border-border bg-surface px-1.5 py-px text-fs-caption font-semibold text-text-muted sm:block">{/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘K' : 'Ctrl K'}</kbd>}
-      {q && (
+      {!typed && showKbd && <kbd className="pointer-events-none absolute right-2.5 top-1/2 hidden -translate-y-1/2 rounded-chip border border-border bg-surface px-1.5 py-px text-fs-caption font-semibold text-text-muted sm:block">{/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘K' : 'Ctrl K'}</kbd>}
+      {typed && (
         <button
           type="button"
           onClick={() => {
@@ -452,7 +469,7 @@ export function GlobalSearch({ wide = false }: { /** the big box of the Everythi
                     data-hit
                     className={`block w-full px-3 py-2 text-left ${i === cursor ? 'bg-accent-tint' : ''}`}
                   >
-                    <span className="block font-mono text-fs-table font-medium text-text">{hit.title}</span>
+                    <span className={`block text-fs-table font-medium text-text ${hit.group === 'Actions' ? '' : 'font-mono'}`}>{hit.title}</span>
                     <span className="block truncate text-fs-caption text-text-muted">{hit.subtitle}</span>
                   </button>
                 </div>
