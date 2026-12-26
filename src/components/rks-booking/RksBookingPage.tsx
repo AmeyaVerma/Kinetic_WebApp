@@ -94,9 +94,12 @@ function BookingBody({ shipment: f }: { shipment: FfShipment }) {
   const asRole = useAuthStore((s) => s.viewAsRole)
   const companyName = useAuthStore((s) => s.companies.find((c) => c.id === s.activeCompanyId)?.name) ?? 'RKS Global Logistics'
   const role = String(asRole ?? me?.role)
+  const rksCo = useCompanyKind() === 'rks'
   const canSeeInvoices = ['admin', 'finance', 'management'].includes(role) || (role === 'staff' && access.can('acc.invoices.view'))
   // F82: the tab has its own right, so operations can see paid or pending on the booking without the Invoicing menu
-  const canSeeInvoiceTab = canSeeInvoices || (role === 'staff' && access.can('rb.invoicing.view'))
+  // C12: at Kinetic the tab follows Kinetic's own tick and nothing else; an Admin always has it
+  const ownTick = useFeature('invoicing_tab_tick') && !rksCo
+  const canSeeInvoiceTab = ownTick ? role === 'admin' || access.can('kf.invoicing.view') : canSeeInvoices || (role === 'staff' && access.can('rb.invoicing.view'))
   const canEditBooking = access.can('rb.shipment.use')
   const steps = useBookingSteps(f)
   const docCount = useDocCount(f.dbId, f)
@@ -178,7 +181,7 @@ function BookingBody({ shipment: f }: { shipment: FfShipment }) {
 
   const [markTest, setMarkTest] = useState(false)
   // audit F190: pass a job on this booking to a colleague (RKS; whoever sees the Lifecycle)
-  const passOn = useFeature('pass_to'), rksCo = useCompanyKind() === 'rks'
+  const passOn = useFeature('pass_to')
   const [passing, setPassing] = useState(false)
   const [openPhase, setOpenPhase] = useState<number | null>(null) // a phase pressed at the top
   const phaseOpened = useCallback(() => setOpenPhase(null), [])
