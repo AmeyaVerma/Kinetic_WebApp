@@ -236,3 +236,4 @@ drop function if exists public._kl_invoice_kinds(uuid);
 drop function if exists public._freight_terms(text);
 drop function if exists public._kl_may_agent_collect();
 -- the table kl_agent_collections and the new columns stay, so nothing anyone marked is lost. A pass made after 3521 covers everything again, as passes did before.
+delete from public._functions_before where migration = 3521 and signature = '(done)';

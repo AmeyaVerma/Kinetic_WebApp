@@ -1,3 +1,5 @@
+-- A second run stops here and changes nothing; 3525_undo.sql opens it again. Run each file as one transaction.
+do $once$ begin if exists (select 1 from public._functions_before where migration = 3525 and signature = '(done)') then raise exception '3525 has already been run. Nothing was changed.'; end if; end $once$;
 -- 3525 (F60, D16). Kinetic numbers are given once.
 --  * A House BL number that was ever used, on a BL, on an NVOCC booking or on a freight booking of Kinetic, open or closed, is refused on another booking.
 --  * The line's MBL number is refused while another open NVOCC booking has it; a closed or cancelled one does not hold it. An Admin may use it twice (one MBL over two bookings).
@@ -61,3 +63,5 @@ $b$]
     execute replace(d, e[2], e[3]);
   end loop;
 end $x$;
+
+insert into public._functions_before (migration, signature, body) values (3525, '(done)', 'select 1');

@@ -1,3 +1,5 @@
+-- A second run stops here and changes nothing; 3561_undo.sql opens it again. Run each file as one transaction.
+do $once$ begin if exists (select 1 from public._functions_before where migration = 3561 and signature = '(done)') then raise exception '3561 has already been run. Nothing was changed.'; end if; end $once$;
 -- 3561 Kinetic NVOCC: one clock for a box, from the dates the team types (F47, F51, F121, F144, D11, D15). Reuses 3140 by hand.
 -- Before: MNR read the typed dates (container_activity_marks); the detention board, DO desk, portal and billing read the moves of the Fleet page, of which there
 -- are none, so they never started. Now a typed date counts first and a recorded move fills in where nothing is typed, for all of them.
@@ -247,3 +249,5 @@ select pg_temp.swap(3561, 'public.kl_customer_boxes_with_me()', 'cross join late
 select pg_temp.swap(3561, 'public.kl_do_board()', $a$select public.kl_local_date(min(e.event_at)) into arrived_at from public.container_events e
      where e.booking_id = r.id and e.event = 'discharge' and e.cancelled_at is null;$a$, $b$select min(coalesce(public._kl_box_date(r.id, c.id, c.container_no, 'discharge'), public._kl_box_date(r.id, c.id, c.container_no, 'port_in'))) into arrived_at
       from public.booking_containers bc join public.containers c on c.id = bc.container_id where bc.booking_id = r.id;$b$);
+
+insert into public._functions_before (migration, signature, body) values (3561, '(done)', 'select 1');

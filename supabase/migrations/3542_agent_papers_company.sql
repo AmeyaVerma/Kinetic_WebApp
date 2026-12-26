@@ -1,3 +1,5 @@
+-- A second run stops here and changes nothing; 3542_undo.sql opens it again. Run each file as one transaction.
+do $once$ begin if exists (select 1 from public._functions_before where migration = 3542 and signature = '(done)') then raise exception '3542 has already been run. Nothing was changed.'; end if; end $once$;
 -- 3542 · Agent papers in the name of our Dubai company, for RKS and Kinetic (kagree c; D7)
 --
 -- What: * one place for the company that stands on the papers to agents (name, address, tax number, bank, logo). One record for RKS and Kinetic: typed once;
@@ -186,3 +188,5 @@ do $$ declare f text; begin
     execute format('grant execute on function public.%s to authenticated', f);
   end loop;
 end $$;
+
+insert into public._functions_before (migration, signature, body) values (3542, '(done)', 'select 1');

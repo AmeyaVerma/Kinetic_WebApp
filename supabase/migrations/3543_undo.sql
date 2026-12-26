@@ -14,3 +14,4 @@ drop policy if exists "port invoices money roles read" on public.kl_port_invoice
 revoke all on public.kl_port_invoices, public.kl_port_invoice_lines from authenticated;
 drop trigger if exists kl_port_invoices_audit on public.kl_port_invoices;
 drop trigger if exists kl_port_invoice_lines_audit on public.kl_port_invoice_lines;
+delete from public._functions_before where migration = 3543 and signature = '(done)';

@@ -36,3 +36,4 @@ $b$],
 end $x$;
 drop function if exists public._release_to_go(uuid, uuid);
 drop function if exists public._do_rules(uuid);
+delete from public._functions_before where migration = 3522 and signature = '(done)';

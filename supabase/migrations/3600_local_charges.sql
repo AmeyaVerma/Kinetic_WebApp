@@ -1,3 +1,5 @@
+-- A second run stops here and changes nothing; 3600_undo.sql opens it again. Run each file as one transaction.
+do $once$ begin if exists (select 1 from public._functions_before where migration = 3600 and signature = '(done)') then raise exception '3600 has already been run. Nothing was changed.'; end if; end $once$;
 -- 3600 · Local charges for RKS and Kinetic (freight and NVOCC): what the customer pays per port, and one function that finds the rate
 --
 -- What: * lc_ports: the ports a company serves, picked from the sea port master. Empty at the start.
@@ -178,3 +180,5 @@ do $$ declare f text; begin
   foreach f in array array['_lc_edit()', '_lc_view()', '_lc_type(uuid,text)', '_lc_port(uuid,text)', '_lc_port_own(uuid,uuid,text)', '_lc_item(uuid,uuid,text)', '_lc_key(text)', '_lc_resolve(uuid,uuid,uuid,text,uuid,date)'] loop
     execute 'revoke all on function public.' || f || ' from public, anon, authenticated'; end loop;
 end $$;
+
+insert into public._functions_before (migration, signature, body) values (3600, '(done)', 'select 1');

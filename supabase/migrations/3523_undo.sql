@@ -31,3 +31,4 @@ drop function if exists public._small_check_rules(uuid);
 drop function if exists public._charge_list_rules(uuid);
 drop function if exists public._zoho_item_rules(uuid);
 delete from public.kl_settings where key = 'charges_from_list';
+delete from public._functions_before where migration = 3523 and signature = '(done)';

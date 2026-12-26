@@ -38,3 +38,4 @@ $b$],
     execute replace(d, e[2], e[3]);
   end loop;
 end $x$;
+delete from public._functions_before where migration = 3520 and signature = '(done)';

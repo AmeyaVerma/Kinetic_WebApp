@@ -63,3 +63,4 @@ drop policy if exists "kl agent notes admin read" on public.kl_agent_notes;
 revoke all on public.kl_agent_notes from authenticated;
 drop trigger if exists kl_agent_notes_audit on public.kl_agent_notes;
 drop trigger if exists agent_papers_company_audit on public.agent_papers_company;
+delete from public._functions_before where migration = 3542 and signature = '(done)';

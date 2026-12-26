@@ -1,3 +1,5 @@
+-- A second run stops here and changes nothing; 3605_undo.sql opens it again. Run each file as one transaction.
+do $once$ begin if exists (select 1 from public._functions_before where migration = 3605 and signature = '(done)') then raise exception '3605 has already been run. Nothing was changed.'; end if; end $once$;
 -- 3605 Kinetic: the check before a proforma is sent compares the terminal handling of ALL container types together with the booking.
 -- The local charges (3602) put one line per container type on the invoice: 2 x 20GP and 1 x 40RF on a booking of 3. invoice_check compared each line alone with the 3 containers, so every
 -- booking of mixed types got two false remarks. Lines of terminal handling with the same name are added up first; every other line is compared as before.
@@ -16,3 +18,5 @@ begin
   insert into public._functions_before (migration, signature, body) values (3605, f, d) on conflict do nothing;
   execute replace(d, a, b);
 end $x$;
+
+insert into public._functions_before (migration, signature, body) values (3605, '(done)', 'select 1');

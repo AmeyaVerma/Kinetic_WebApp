@@ -272,3 +272,4 @@ revoke all on public.kl_settlement_payments from authenticated;
 grant execute on function public.kl_settlement_list() to service_role;
 drop function if exists public._kl_soa_key_at(text, uuid, text, text);
 drop function if exists public._kl_soa_sign(uuid);
+delete from public._functions_before where migration = 3541 and signature = '(done)';

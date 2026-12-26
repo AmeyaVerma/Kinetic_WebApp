@@ -12,3 +12,4 @@ end $m$;
 drop function public.mis_report_data();
 drop function public._mis_salaries(uuid, date);
 drop function public._nv_report_bookings(uuid);
+delete from public._functions_before where migration = 3581 and signature = '(done)';

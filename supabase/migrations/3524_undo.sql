@@ -28,3 +28,4 @@ begin
   end loop;
 end $x$;
 drop function if exists public._nv_box_nos(uuid);
+delete from public._functions_before where migration = 3524 and signature = '(done)';

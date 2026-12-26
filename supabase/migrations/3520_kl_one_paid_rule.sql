@@ -1,3 +1,5 @@
+-- A second run stops here and changes nothing; 3520_undo.sql opens it again. Run each file as one transaction.
+do $once$ begin if exists (select 1 from public._functions_before where migration = 3520 and signature = '(done)') then raise exception '3520 has already been run. Nothing was changed.'; end if; end $once$;
 -- 3520 (F6, F69, F1, "one paid rule", D3). Kinetic freight and NVOCC count an invoice as paid the way RKS does (3351), and Paid comes only from a real payment (3300).
 --  * left on an invoice = total, less money, TDS and a round-off of up to one rupee (INR), less its issued credit notes. Nothing left = Paid;
 --  * a deleted invoice never counts as unpaid, in the release check, the customer's statement or the credit figures;
@@ -53,3 +55,5 @@ end $$;
 revoke all on function public.tg_kl_document_fee_paid() from public, anon, authenticated;
 drop trigger if exists zz_kl_document_fee_paid on public.invoice_receipts;
 create trigger zz_kl_document_fee_paid after insert on public.invoice_receipts for each row execute function public.tg_kl_document_fee_paid();
+
+insert into public._functions_before (migration, signature, body) values (3520, '(done)', 'select 1');

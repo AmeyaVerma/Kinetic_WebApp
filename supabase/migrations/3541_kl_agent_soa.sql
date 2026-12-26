@@ -1,3 +1,5 @@
+-- A second run stops here and changes nothing; 3541_undo.sql opens it again. Run each file as one transaction.
+do $once$ begin if exists (select 1 from public._functions_before where migration = 3541 and signature = '(done)') then raise exception '3541 has already been run. Nothing was changed.'; end if; end $once$;
 -- 3541 · Kinetic NVOCC agent SOA worked out from the agreement, with the balance carried on (kagree b; D1, D6)
 --
 -- Rules (owner, 25 and 26 Dec 2026):
@@ -587,3 +589,5 @@ do $$ declare f text; begin
     execute format('grant execute on function public.%s to authenticated', f);
   end loop;
 end $$;
+
+insert into public._functions_before (migration, signature, body) values (3541, '(done)', 'select 1');

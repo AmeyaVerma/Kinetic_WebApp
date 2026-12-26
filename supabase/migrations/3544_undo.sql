@@ -71,3 +71,4 @@ end $function$
 ;
 drop function if exists public._kl_agent_month_money(date);
 drop function if exists public._kl_port_month_money(date);
+delete from public._functions_before where migration = 3544 and signature = '(done)';

@@ -1,3 +1,5 @@
+-- A second run stops here and changes nothing; 3500_undo.sql opens it again. Run each file as one transaction.
+do $once$ begin if exists (select 1 from public._functions_before where migration = 3500 and signature = '(done)') then raise exception '3500 has already been run. Nothing was changed.'; end if; end $once$;
 /* Kinetic BL maker (kbl), decision D4. Kinetic only: every trigger returns at once for any other company.
    1. An Admin approves every Original, Surrender, Seaway and Express BL (and the old RFS type, so it is not a way round) before it is issued.
       The approval belongs to the BL exactly as it stood: a change to anything that prints needs a new one. An Admin who issues it approves it by doing so.
@@ -146,3 +148,5 @@ create or replace trigger aa_kl_bl_containers_lock before insert or update or de
 insert into public.access_catalogue (key, kind, page, label, sort, company, requires) values
   ('appr.type.bl_draft_to_real.view', 'view', 'Approvals', 'Approval type: BL for our signature: see', 4129, 'kinetic', null),
   ('appr.type.bl_draft_to_real.use', 'use', 'Approvals', 'Approval type: BL for our signature: do', 4130, 'kinetic', 'appr.type.bl_draft_to_real.view') on conflict (key) do update set retired = false;
+
+insert into public._functions_before (migration, signature, body) values (3500, '(done)', 'select 1');

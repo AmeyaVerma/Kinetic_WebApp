@@ -11,3 +11,4 @@ begin
   alter table public.bookings enable trigger guard_booking_dates;
 end $d$;
 drop table public._kl_voyage_dates_before;
+delete from public._functions_before where migration = 3568 and signature = '(done)';

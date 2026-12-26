@@ -1,3 +1,5 @@
+-- A second run stops here and changes nothing; 3545_undo.sql opens it again. Run each file as one transaction.
+do $once$ begin if exists (select 1 from public._functions_before where migration = 3545 and signature = '(done)') then raise exception '3545 has already been run. Nothing was changed.'; end if; end $once$;
 -- 3545 · Kinetic: "Ports where we are the agent" (owner, 26 Dec 2026: "we will be the agent at nhava sheva and mundra always")
 --
 -- What: * one list of ports where Kinetic itself is the agent, filled with Nhava Sheva and Mundra (always). An Admin can add a port from the port master from a date, or
@@ -199,3 +201,5 @@ do $$ declare f text; begin
     execute format('grant execute on function public.%s to authenticated', f);
   end loop;
 end $$;
+
+insert into public._functions_before (migration, signature, body) values (3545, '(done)', 'select 1');

@@ -1,3 +1,5 @@
+-- A second run stops here and changes nothing; 3602_undo.sql opens it again. Run each file as one transaction.
+do $once$ begin if exists (select 1 from public._functions_before where migration = 3602 and signature = '(done)') then raise exception '3602 has already been run. Nothing was changed.'; end if; end $once$;
 -- 3602 · Local charges on the sales invoice: filled from the rates, and each line checked against the rate and against last time
 --
 -- * lc_for_invoice: the lines a LOCAL invoice of a booking should have: its real containers by type, its number of House BLs, the port where we bill (POL of
@@ -303,3 +305,5 @@ do $$ declare f text; begin
   foreach f in array array['lc_for_invoice(uuid,uuid,uuid,date,uuid,jsonb)', 'lc_check_lines(uuid,uuid,uuid,uuid,jsonb)', 'lc_reason_set(uuid,text)'] loop
     execute 'revoke all on function public.' || f || ' from public, anon'; execute 'grant execute on function public.' || f || ' to authenticated'; end loop;
 end $$;
+
+insert into public._functions_before (migration, signature, body) values (3602, '(done)', 'select 1');

@@ -1,3 +1,5 @@
+-- A second run stops here and changes nothing; 3603_undo.sql opens it again. Run each file as one transaction.
+do $once$ begin if exists (select 1 from public._functions_before where migration = 3603 and signature = '(done)') then raise exception '3603 has already been run. Nothing was changed.'; end if; end $once$;
 -- 3603 Kinetic: what the packages of round 1 ask of each other. Runs after 3521 (release), 3500-3502 (BL), 3545 (ports where we are the agent), 3564 (closing), 3571 (free days).
 --  * where the freight would be collected at a port of ours, WE collect it: our freight invoice is asked for, and no agent's confirmation
 --  * closing: only the accounts of outside agents hold a booking open, at a cross trade both; no agent is missed at a port of ours
@@ -46,3 +48,5 @@ select pg_temp.swap('public.kl_bl_checks(uuid)', $a$where o.booking_id = p_booki
 select pg_temp.swap('public.kl_bl_checks(uuid)', $a$a.entity_type = 'do_release' and a.status = 'Pending' limit 1));$a$, $b$a.entity_type = 'do_release' and a.status = 'Pending' and coalesce(a.payload ->> 'what', 'BL') <> 'DO' limit 1));$b$);
 select pg_temp.swap('public.kl_bl_checks(uuid)', $a$'mto', v_mto, 'booking', v_book,$a$, $b$'mto', v_mto, 'booking', v_book, 'weight', public.kl_weight_problem(p_booking),$b$);
 select pg_temp.swap('public._kl_bl_stamp(uuid,text,jsonb)', $a$'z', b.free_days_dest,$a$, $b$'z', b.free_days_dest, 'z1', b.free_days, 'z2', public._kl_we_are_agent_on(b.tenant_id, b.pod, coalesce(b.booking_date, (b.created_at at time zone 'Asia/Kolkata')::date)),$b$);
+
+insert into public._functions_before (migration, signature, body) values (3603, '(done)', 'select 1');

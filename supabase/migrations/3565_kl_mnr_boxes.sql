@@ -1,3 +1,5 @@
+-- A second run stops here and changes nothing; 3565_undo.sql opens it again. Run each file as one transaction.
+do $once$ begin if exists (select 1 from public._functions_before where migration = 3565 and signature = '(done)') then raise exception '3565 has already been run. Nothing was changed.'; end if; end $once$;
 -- 3565 Kinetic NVOCC: the list behind MNR (F47, F49, F51, F172, F174, F183). Every box of every open booking, with BOTH last days: the customer's (our free days) and the
 -- line's (its free days to us), whether the customer's days were checked, the Customs hold and the gate slip. No amounts. Reuses 3140 by hand; unlike 3140 a
 -- missing gate slip (EIR) is shown as missing, and bookings whose boxes are all back are kept (folded on the screen) with what is still open.
@@ -40,3 +42,5 @@ begin
 end $function$;
 revoke all on function public.kl_mnr_boxes(uuid) from public, anon;
 grant execute on function public.kl_mnr_boxes(uuid) to authenticated;
+
+insert into public._functions_before (migration, signature, body) values (3565, '(done)', 'select 1');

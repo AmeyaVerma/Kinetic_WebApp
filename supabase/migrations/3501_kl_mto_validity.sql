@@ -1,3 +1,5 @@
+-- A second run stops here and changes nothing; 3501_undo.sql opens it again. Run each file as one transaction.
+do $once$ begin if exists (select 1 from public._functions_before where migration = 3501 and signature = '(done)') then raise exception '3501 has already been run. Nothing was changed.'; end if; end $once$;
 /* Kinetic BL maker (kbl), decision D5. Until when the MTO certificate and its insurance are valid, for Kinetic only.
    Admins are told 90 and 30 days before, and once when it has expired. After expiry no House BL is issued, unless an Admin passes that BL with a reason.
    No date saved: a reminder to the Admins once a month, never a block. */
@@ -66,3 +68,5 @@ begin
 end $$;
 revoke all on function public.kl_mto_remind() from public, anon, authenticated;
 select cron.schedule('kl-mto-remind', '37 3 * * *', 'select public.kl_mto_remind()'); -- 9:07 in India
+
+insert into public._functions_before (migration, signature, body) values (3501, '(done)', 'select 1');

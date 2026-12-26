@@ -1,3 +1,5 @@
+-- A second run stops here and changes nothing; 3580_undo.sql opens it again. Run each file as one transaction.
+do $once$ begin if exists (select 1 from public._functions_before where migration = 3580 and signature = '(done)') then raise exception '3580 has already been run. Nothing was changed.'; end if; end $once$;
 /* 3580 Office expenses, RKS and Kinetic (package kexp, part A; the owner's approved page of 26 Dec 2026).
    Each company's own monthly bills (rent, electricity, phone ...), one-off bills, TDS cut on them and yearly renewals.
    1. Right fin.office.view / fin.office.use, on Finance. Admins always; given now to the accounts person of each company (whoever holds the no-dues box), off for everybody else.
@@ -321,3 +323,5 @@ do $$ declare f record; begin
   end loop;
 end $$;
 select cron.schedule('office-renewals', '37 2 * * *', 'select public.office_renewal_reminders()');
+
+insert into public._functions_before (migration, signature, body) values (3580, '(done)', 'select 1');

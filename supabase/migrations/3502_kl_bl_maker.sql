@@ -1,3 +1,5 @@
+-- A second run stops here and changes nothing; 3502_undo.sql opens it again. Run each file as one transaction.
+do $once$ begin if exists (select 1 from public._functions_before where migration = 3502 and signature = '(done)') then raise exception '3502 has already been run. Nothing was changed.'; end if; end $once$;
 /* Kinetic BL maker (kbl): what the new screen reads and writes. Kinetic only.
    kl_bl_save: keeps what is typed on one BL, box by box. Two people can work on the same BL: a box somebody else changed in the meantime is not written over but handed back.
    kl_bl_checks: what still holds each BL of a booking, in one call: on board date, charges (package krel's rule), MTO papers, the booking's own gaps, and the Admin's approval.
@@ -74,3 +76,5 @@ begin
   return jsonb_build_object('booking_stamp', public._kl_bl_stamp(p_booking, '', '{}'), 'paid', v_paid, 'mto', v_mto, 'booking', v_book, 'bls', v_out);
 end $$;
 revoke all on function public.kl_bl_checks(uuid) from public, anon; grant execute on function public.kl_bl_checks(uuid) to authenticated;
+
+insert into public._functions_before (migration, signature, body) values (3502, '(done)', 'select 1');

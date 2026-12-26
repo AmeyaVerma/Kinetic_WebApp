@@ -1,3 +1,5 @@
+-- A second run stops here and changes nothing; 3581_undo.sql opens it again. Run each file as one transaction.
+do $once$ begin if exists (select 1 from public._functions_before where migration = 3581 and signature = '(done)') then raise exception '3581 has already been run. Nothing was changed.'; end if; end $once$;
 /* 3581 Company report at Kinetic with its NVOCC bookings, and the figures of the MIS report for RKS and Kinetic (package kexp, part B). Admins only, inside the functions.
    RKS: md_company_report and fin_staff_ar give exactly what they gave before.
    Kinetic: what customers owe comes from the one definition of 3360 (_rks_owed) in the Company report, the MIS and Finance > Receivables. The invoices brought over from the old ERP
@@ -75,3 +77,5 @@ begin
     'renewals', coalesce((select jsonb_agg(jsonb_build_object('name', r.name, 'by', r.renew_by) order by r.renew_by) from public.office_expense_renewals r where r.tenant_id = v_t and r.removed_at is null and r.renewed_at is null and r.renew_by <= (now() at time zone 'Asia/Kolkata')::date + 30), '[]'::jsonb)));
 end $$;
 revoke all on function public.mis_report_data() from public, anon; grant execute on function public.mis_report_data() to authenticated;
+
+insert into public._functions_before (migration, signature, body) values (3581, '(done)', 'select 1');

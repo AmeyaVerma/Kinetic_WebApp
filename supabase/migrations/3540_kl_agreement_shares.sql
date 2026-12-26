@@ -1,3 +1,5 @@
+-- A second run stops here and changes nothing; 3540_undo.sql opens it again. Run each file as one transaction.
+do $once$ begin if exists (select 1 from public._functions_before where migration = 3540 and signature = '(done)') then raise exception '3540 has already been run. Nothing was changed.'; end if; end $once$;
 -- 3540 · Kinetic agent agreement: every charge for import and export on its own, shared between us, the agent and the port (kagree a, D6)
 --
 -- What: * each charge says whether it is for our Exports or our Imports, has a rate per 20', per 40' or per BL, a currency, who collects it, and
@@ -142,3 +144,5 @@ drop trigger if exists kl_agency_agreements_audit on public.kl_agency_agreements
 create trigger kl_agency_agreements_audit after insert or update or delete on public.kl_agency_agreements for each row execute function public.audit_row_change();
 drop trigger if exists kl_agency_agreement_charges_audit on public.kl_agency_agreement_charges;
 create trigger kl_agency_agreement_charges_audit after insert or update or delete on public.kl_agency_agreement_charges for each row execute function public.audit_row_change();
+
+insert into public._functions_before (migration, signature, body) values (3540, '(done)', 'select 1');

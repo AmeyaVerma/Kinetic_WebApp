@@ -1,3 +1,5 @@
+-- A second run stops here and changes nothing; 3521_undo.sql opens it again. Run each file as one transaction.
+do $once$ begin if exists (select 1 from public._functions_before where migration = 3521 and signature = '(done)') then raise exception '3521 has already been run. Nothing was changed.'; end if; end $once$;
 -- 3521 (D1, D2, D3, F6, F24, F78, F122, F123, F145). One release rule for a Kinetic NVOCC booking, in _kl_release_rows, asked by every door: issuing or releasing a House BL, the surrender
 -- steps, the DO desk, a DO made on the Documents tab, and the Lifecycle ticks "HBL released / issued / surrendered" and "DO released".
 --  Money, for the House BL and for the DO. An Admin can pass it with a reason:
@@ -500,3 +502,5 @@ begin
 end $function$;
 revoke all on function public.kl_do_board() from public, anon;
 grant execute on function public.kl_do_board() to authenticated, service_role;
+
+insert into public._functions_before (migration, signature, body) values (3521, '(done)', 'select 1');

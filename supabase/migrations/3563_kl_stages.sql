@@ -1,3 +1,5 @@
+-- A second run stops here and changes nothing; 3563_undo.sql opens it again. Run each file as one transaction.
+do $once$ begin if exists (select 1 from public._functions_before where migration = 3563 and signature = '(done)') then raise exception '3563 has already been run. Nothing was changed.'; end if; end $once$;
 -- 3563 Kinetic NVOCC: eight stages for every booking (D10), worked out in one place, and the status word that goes with them. Reuses 3160 by hand.
 -- Booked, Empty picked up, Gated in, Sailed, BL released, Arrived, Delivered, Empty back. A stage is reached by a date the team typed, a recorded move, the
 -- shipped-on-board date or a BL paper, never because a planned date has passed: when the ETD has passed the ERP asks (ask), it does not say Sailed (F72).
@@ -98,3 +100,5 @@ create or replace function public.kl_booking_statuses(p_ids uuid[]) returns tabl
     left join (select q.booking_id, count(*) filter (where q.d ? 'gate_out' or q.back)::int p, count(*) filter (where q.d ? 'gate_in' and not q.d ? 'vessel_sailed' and not q.back)::int g, count(*) filter (where q.back)::int r from public._kl_boxes(public.auth_tenant_id(), p_ids) q group by 1) x on x.booking_id = s.booking_id
    where public.kl_tenant(public.auth_tenant_id()) and (select public.can_read_nvocc())
 $function$;
+
+insert into public._functions_before (migration, signature, body) values (3563, '(done)', 'select 1');

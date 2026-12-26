@@ -1,3 +1,5 @@
+-- A second run stops here and changes nothing; 3562_undo.sql opens it again. Run each file as one transaction.
+do $once$ begin if exists (select 1 from public._functions_before where migration = 3562 and signature = '(done)') then raise exception '3562 has already been run. Nothing was changed.'; end if; end $once$;
 -- 3562 Kinetic NVOCC: box dates and step dates that cannot be right are refused, by whom they may be set, and who gave them (F10, F41, F64, F119, F120, F128).
 --  * a box moves in one order; a later step can never carry an earlier date. Transhipment lies between sailing and discharge. A step may be left out:
 --    an empty can come back with no delivery date, a direct delivery has no CFS dates
@@ -193,3 +195,5 @@ create trigger zz_kl_number_once before insert or update of bl_number, role on p
 -- 3525 asks this list as well: a number a BL carried once stays used after the BL got another number
 select pg_temp.swap(3562, 'public._kl_hbl_used_on(uuid,text[],uuid,uuid)', $a$ && p_nos) x limit 1$a$, $b$ && p_nos
     union all select b.booking_ref from public.kl_numbers_given g join public.bookings b on b.id = g.record_id where g.tenant_id = p_tenant and g.kind = 'house_bl' and g.record_id is distinct from p_booking and public._no_list(g.number) && p_nos) x limit 1$b$);
+
+insert into public._functions_before (migration, signature, body) values (3562, '(done)', 'select 1');

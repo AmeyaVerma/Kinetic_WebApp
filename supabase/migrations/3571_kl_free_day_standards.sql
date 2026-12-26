@@ -1,3 +1,5 @@
+-- A second run stops here and changes nothing; 3571_undo.sql opens it again. Run each file as one transaction.
+do $once$ begin if exists (select 1 from public._functions_before where migration = 3571 and signature = '(done)') then raise exception '3571 has already been run. Nothing was changed.'; end if; end $once$;
 -- 3571 Kinetic NVOCC: the standard free days, kept in one place, by container type and origin port (owner, 26 Dec). Three clocks, never mixed:
 --   p  empty picked up until gated in (exports)          5 days, every container type; after that our container detention starts. Our own containers only
 --   o  after gate-in, at the origin port                 20' dry: Nhava Sheva 5, Mundra 2. 40' reefer: Nhava Sheva 2, Mundra 2
@@ -362,3 +364,5 @@ create or replace function public._kl_free_not_checked(p_tenant uuid) returns ta
     from jsonb_to_recordset(public._kl_mnr_boxes(p_tenant)) x(booking_id uuid, ref text, customer text, start date, back boolean, free_checked boolean, box_free integer)
    where not x.back and x.start is not null and not x.free_checked and x.start >= coalesce((select (s.value #>> '{}')::date from public.kl_settings s where s.tenant_id = p_tenant and s.key = 'box_notices_from'), '-infinity') - 30 group by 1, 2, 3
 $function$;
+
+insert into public._functions_before (migration, signature, body) values (3571, '(done)', 'select 1');

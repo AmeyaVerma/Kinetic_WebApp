@@ -48,3 +48,4 @@ drop function if exists public._kl_we_are_agent(text);
 drop function if exists public._kl_we_are_agent_on(uuid, text, date);
 drop function if exists public._kl_own_port_is(text, text[], text);
 drop function if exists public._kl_own_port_key(text);
+delete from public._functions_before where migration = 3545 and signature = '(done)';

@@ -1,3 +1,5 @@
+-- A second run stops here and changes nothing; 3544_undo.sql opens it again. Run each file as one transaction.
+do $once$ begin if exists (select 1 from public._functions_before where migration = 3544 and signature = '(done)') then raise exception '3544 has already been run. Nothing was changed.'; end if; end $once$;
 -- 3544 · Kinetic: agent money and port charges count in the month's profit and in what is owed (kagree b, d; D7 "count it like the rest", D8)
 --
 -- What, in kl_home_money (the month's money of the NVOCC reports, Admins only as before):
@@ -60,3 +62,5 @@ begin
   end loop;
   execute d;
 end $$;
+
+insert into public._functions_before (migration, signature, body) values (3544, '(done)', 'select 1');

@@ -97,3 +97,4 @@ begin
   return v_new;
 end $function$
 ;
+delete from public._functions_before where migration = 3540 and signature = '(done)';

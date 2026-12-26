@@ -1,3 +1,5 @@
+-- A second run stops here and changes nothing; 3560_undo.sql opens it again. Run each file as one transaction.
+do $once$ begin if exists (select 1 from public._functions_before where migration = 3560 and signature = '(done)') then raise exception '3560 has already been run. Nothing was changed.'; end if; end $once$;
 -- 3560 Kinetic like RKS, freight containers and dates (F37, F41, F47, F49, F51, F64, F65, F72, F75, F119, F120, F121, F128, F144, F149, F157, D10 to D12, D16).
 -- Every rule has its own named test, so one can be switched off for Kinetic without touching the others: RKS always, Kinetic while its setting is true.
 -- is_rks_tenant is never true for Kinetic. RKS and Fedrex answers do not change.
@@ -95,3 +97,5 @@ select pg_temp.swap(3560, 'public.request_booking_close(uuid,text)', 'public.is_
 select pg_temp.swap(3560, 'public.rks_auto_close()', 'where public.is_rks_tenant(s.tenant_id)', $b$where (public.is_rks_tenant(s.tenant_id) or public.auto_close_rule(s.tenant_id) and public._kl_feature(s.tenant_id, 'auto_close_on'))$b$);
 
 -- A Kinetic booking number is never used again (D16): 3525 refuses it.
+
+insert into public._functions_before (migration, signature, body) values (3560, '(done)', 'select 1');

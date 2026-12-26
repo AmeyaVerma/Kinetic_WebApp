@@ -1,3 +1,5 @@
+-- A second run stops here and changes nothing; 3566_undo.sql opens it again. Run each file as one transaction.
+do $once$ begin if exists (select 1 from public._functions_before where migration = 3566 and signature = '(done)') then raise exception '3566 has already been run. Nothing was changed.'; end if; end $once$;
 -- 3566 Kinetic NVOCC notices (F49, F75, F149, D14): per box from the real clock, to named people, and cut-offs to staff only.
 --  * each morning: last day in 3 days or less, today, or passed. Dhananjay, Chitra and Siddharth; Capt. Khurana only when a box is late (container_notice_people, 3560)
 --  * no ring for old bookings on day one: only a last day on or after the setting box_notices_from (the day this file runs) is told, to staff and to customers
@@ -107,3 +109,5 @@ begin
 end $function$;
 revoke all on function public.kl_cutoff_reminders() from public, anon, authenticated;
 select cron.schedule('kl-cutoff-reminders', '22 * * * *', 'select public.kl_cutoff_reminders()');
+
+insert into public._functions_before (migration, signature, body) values (3566, '(done)', 'select 1');
