@@ -1,3 +1,4 @@
+import { useFeature } from '../../lib/features'
 import { Pill, type PillTone } from '../ui/Pill'
 import { BookingPack } from './BookingPack'
 import { SiBlCompare } from './SiBlCompare'
@@ -83,6 +84,7 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
   // the HBL and MBL are read (again, when the reader has improved) and the booking is filled by itself; each BL's discrepancies show on
   // its own row, each with "Show where" to point the reader at the right place on the page (blAuto.ts, blTeach.ts, BlShowWhere)
   const rks = useCompanyKind() === 'rks'
+  const certRule = useFeature('freight_certificate') // SQL 3674: Kinetic freight too
   // F137 (SQL 3400), RKS: your own uploads, or the Remove right. The database checks it again. Elsewhere (1141): an upload, anyone with the upload tick; an issued document, the Remove right
   const canRemove = (v: DocFile) => (rks ? mayTakeOff(v, { id: me?.id, admin: realAdmin, accounts: access.can('acc.receipts.use'), remove: isAdmin }) : v.kind === 'issued' ? isAdmin : canUpload || isAdmin)
   const canMove = (v: DocFile) => rks && canUpload && v.kind === 'upload' && v.status !== 'Superseded' && v.slot !== 'MSDS' && canRemove(v)
@@ -92,11 +94,11 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
   // F59: is there a sell rate in USD for the freight certificate? null = not asked yet
   const [sellIn, setSellIn] = useState<boolean | null>(null)
   useEffect(() => {
-    if (!rks || !canGenerate || !shipment.dbId || shipment.bookingType !== 'Import') return
+    if (!certRule || !canGenerate || !shipment.dbId || shipment.bookingType !== 'Import') return
     let on = true
     void certFreight(shipment).then((x) => { if (on) setSellIn(x.lines.length > 0 && !x.other) })
     return () => { on = false }
-  }, [rks, canGenerate, shipment])
+  }, [certRule, canGenerate, shipment])
   const [bl, setBl] = useState<BlState | null>(null)
   const [blBusy, setBlBusy] = useState<Partial<Record<'HBL' | 'MBL', string>>>({})
   const [teach, setTeach] = useState<{ slot: 'HBL' | 'MBL'; field: TeachField; issue: Issue } | null>(null)
@@ -233,7 +235,7 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
       return need.length ? `Generate opens once these are in: ${need.join(', ')}.` : null
     }
     if (kind === 'FREIGHT_CERT') {
-      const need = [!(shipment.hblNo || shipment.mblNo) && 'MBL or HBL no.', !(shipment.numberOfContainers ?? 0) && 'at least one container', rks && sellIn === false && 'the sell rate in USD (an Admin enters it)'].filter(Boolean)
+      const need = [!(shipment.hblNo || shipment.mblNo) && 'MBL or HBL no.', !(shipment.numberOfContainers ?? 0) && 'at least one container', certRule && sellIn === false && 'the sell rate in USD (an Admin enters it)'].filter(Boolean)
       return need.length ? `Generate opens once these are in: ${need.join(', ')}.` : null
     }
     return null
