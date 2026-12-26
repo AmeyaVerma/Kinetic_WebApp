@@ -1736,6 +1736,8 @@ function stopBooking(
 
 // two reads of the charges at once: the older answer must not come in over the newer one
 let chargesAsked = 0, chargesShown = 0
+// lines taken off here, by database id, with the newest read asked for by then: such a read may still hold the line and must not bring it back
+const chargesGone = new Map<string, number>()
 
 /** Saves charge lines the store shows already and gives each its database id, so a later read knows them again. A line that was not saved is taken
     off: it must not be put on an invoice. A read that ran meanwhile may have brought the saved line: then it stands there once, not twice. */
@@ -1886,7 +1888,7 @@ export const useDataStore = create<DataState>((set, get) => ({
       const fetched = (data as any[])
         .map((r) => {
           const bookingId = localIdOf.get(r.booking_id as string)
-          if (!bookingId) return null
+          if (!bookingId || (chargesGone.get(r.id as string) ?? 0) >= n) return null
           return {
             id: r.id as string,
             dbId: r.id as string,
@@ -3164,8 +3166,10 @@ export const useDataStore = create<DataState>((set, get) => ({
     const charge = get().charges.find((c) => c.id === chargeId)
     set((s) => ({ charges: s.charges.filter((c) => c.id !== chargeId) }))
     if (!charge?.dbId) return null
+    chargesGone.set(charge.dbId, Infinity)
     const bad = await takeOffCharge(charge.dbId, why) // nothing deleted is said too, like on the Rates tab
-    if (!bad) return null
+    if (!bad) { chargesGone.set(charge.dbId, chargesAsked); return null }
+    chargesGone.delete(charge.dbId)
     console.error('removeCharge: failed to persist', bad)
     set((s) => ({ charges: s.charges.some((c) => c.id === chargeId) ? s.charges : [...s.charges, charge] })) // it is still there
     return bad

@@ -18,6 +18,7 @@ const q = (t) => { let kind = 'read', arg, id; const run = async () => {
   if (t !== 'booking_charges') return { data: [], error: null }
   if (db.refuse) return { data: null, error: { message: db.refuse } }
   if (kind === 'insert') { const made = arg.map((r) => ({ ...r, id: 'row' + ++db.n })); db.rows.push(...made); if (db.late) await db.late; return { data: made.map((r) => ({ id: r.id })), error: null } }
+  if (db.slow) await db.slow
   const had = db.rows.filter((r) => r.id === id); db.rows = db.rows.filter((r) => r.id !== id); return { data: had.map((r) => ({ id: r.id })), error: null }
 }
 const o = new Proxy({}, { get: (_, k) => (k === 'then' ? (a, b) => run().then(a, b) : (...x) => { if (k === 'insert') { kind = k; arg = [x[0]].flat() } if (k === 'delete') kind = k; if (k === 'eq' && x[0] === 'id') id = x[1]; return o }) }); return o }
@@ -55,6 +56,17 @@ export default supabase`)
   eq('nothing was deleted: said, not counted as removed', await st().removeCharge(b1.id), 'Reload and try again.'); eq('and the line is shown until the next read', names('B').includes('freight'), true)
   await st().fetchCharges(); eq('which takes it off', names('B'), ['on its way'])
   eq('really deleted', [await st().removeCharge(st().charges.find((c) => c.bookingId === 'B').id), names('B'), db.rows.length], [null, [], 0])
+  // removed while a read is still running: the read holds the line from before, and must not bring it back
+  const held = async (during) => { let go; db.gate = new Promise((r) => { go = r }); const reading = st().fetchCharges(); await tick(); db.gate = null; const said = await during(); go(); await reading; return said }
+  db.rows = [row('c1', 'db-a', 'taken off'), row('c2', 'db-a', 'stays')]; await st().fetchCharges()
+  eq('removed while a read runs: gone in the database', [await held(() => st().removeCharge('c1')), db.rows.map((r) => r.id)], [null, ['c2']])
+  eq('and it does not come back with that read', names('A'), ['stays'])
+  db.refuse = 'Not allowed.'; eq('refused while a read runs: said', await held(() => st().removeCharge('c2')), 'Not allowed.'); db.refuse = null
+  eq('and the line stands there once', names('A'), ['stays'])
+  let free; db.slow = new Promise((r) => { free = r }); const off = st().removeCharge('c2'); await tick(); await st().fetchCharges(); eq('a read that answers before the removal does: not shown meanwhile', names('A'), []); free(); db.slow = null; await off
+  await st().fetchCharges(); eq('gone', names('A'), [])
+  db.rows = [row('c1', 'db-a', 'put back')]; await st().fetchCharges(); eq('put back later under the same id: the next read shows it', names('A'), ['put back'])
+  db.rows = []; await st().fetchCharges()
   // refused: not shown as if it were there
   db.refuse = 'Not allowed.'; st().addCharge(line('B', 'refused')); await tick(); db.refuse = null
   eq('a line that was not saved is taken off', names('B'), [])
