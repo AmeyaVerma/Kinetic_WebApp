@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { OverlayDialog } from '../../components/ui/OverlayDialog'
 import { useNavigate } from 'react-router-dom'
 import { supabase } from '../../lib/supabaseClient'
 import { useAuthStore } from '../../store/useAuthStore'
@@ -57,12 +58,11 @@ export function AgentsToSettle() {
       )}
       {err && <p className="mt-2 text-sm text-red-600">{err}</p>}
       {skip && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onMouseDown={(e) => { if (e.target === e.currentTarget) setSkip(null) }}>
-          <div className="w-full max-w-md rounded-[16px] bg-surface p-6"><h3 className="mb-3 text-lg font-bold">Nothing to settle</h3>
+        <OverlayDialog title="Nothing to settle" onClose={() => setSkip(null)} width="max-w-md" scroll={false}>
             <p className="mb-2 text-sm text-muted">{skip.row.agent_name} · {monthTitle(skip.row.month.slice(0, 7))}</p>
-            <input className={`${input} w-full`} placeholder="Reason (required, for example: no activity)" value={skip.reason} onChange={(e) => setSkip({ ...skip, reason: e.target.value })} />
-            <div className="mt-4 flex justify-end gap-2"><button className={btn} onClick={() => setSkip(null)}>Cancel</button><button className={primary} disabled={!skip.reason.trim()} onClick={() => void nothing()}>Confirm</button></div></div>
-        </div>)}
+            <input className={`${input} w-full`} aria-label="Reason" placeholder="Reason (required, for example: no activity)" value={skip.reason} onChange={(e) => setSkip({ ...skip, reason: e.target.value })} />
+            <div className="mt-4 flex justify-end gap-2"><button className={btn} onClick={() => setSkip(null)}>Cancel</button><button className={primary} disabled={!skip.reason.trim()} onClick={() => void nothing()}>Confirm</button></div>
+        </OverlayDialog>)}
     </div>
   )
 }
@@ -153,9 +153,7 @@ export function YearEndDialog({ agents, agentId: startAgent, onClose }: { agents
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/40 p-4" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose() }}>
-      <div className="w-full max-w-3xl rounded-[16px] bg-surface p-6">
-        <h3 className="mb-3 text-lg font-bold">Year-end statement</h3>
+    <OverlayDialog title="Year-end statement" onClose={onClose} width="max-w-3xl">
         <div className="flex flex-wrap items-end gap-3">
           <label className="text-[11px] text-muted">Agent<select className={`${input} mt-0.5 block w-60`} value={agentId} onChange={(e) => setAgentId(e.target.value)}><option value="">Select agent</option>{agents.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>
           <label className="text-[11px] text-muted">Financial year<input className={`${input} mt-0.5 block w-28`} value={fy} onChange={(e) => setFy(e.target.value)} placeholder="2026-27" /></label>
@@ -179,7 +177,6 @@ export function YearEndDialog({ agents, agentId: startAgent, onClose }: { agents
           </div>)}
         {msg && <p className={`mt-3 text-sm ${msg.ok ? 'text-ok' : 'text-red-600'}`}>{msg.text}</p>}
         <div className="mt-4 flex justify-end"><button className={btn} onClick={onClose}>Close</button></div>
-      </div>
-    </div>
+    </OverlayDialog>
   )
 }

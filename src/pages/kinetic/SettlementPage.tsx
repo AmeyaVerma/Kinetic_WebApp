@@ -7,7 +7,6 @@ import { Chip, type ChipVariant } from '../../components/ui/Chip'
 import { Button } from '../../components/ui/Button'
 import { Modal } from '../../components/ui/Modal'
 import { Loading } from '../../components/ui/Loading'
-import { CsvButton } from '../../components/ui/CsvButton'
 import { DateInput } from '../../components/ui/DateInput'
 import { AdminOnlyTag, useIsAdminView } from '../../components/ui/AdminOnlyTag'
 import { DialogFocus } from '../../components/kinetic/DialogFocus'
@@ -19,8 +18,10 @@ import { openSoaPdf, saveSoaExcel } from '../../lib/rksSoaFiles'
 import { todayIst } from './klHomeData'
 import { NotSwitchedOn } from './KlState'
 import { klRpc } from './klRelease'
-import { loadAgents, loadAgreements, loadSettlements, loadSoaSheet, type AgentLite, type SettlementRow } from './klAgency'
-import { STATUS_WORD, amt, boxText, dmy, missingRates, monthName, owes, rowsOf, soaFiles, sums, type KlSoaLine, type KlSoaRow, type KlSoaSheet, type SoaStatus } from './klSoa'
+import { CopyButtons } from '../soa/RksSoaPage'
+import { useFeature } from '../../lib/features'
+import { loadAgents, loadAgreements, loadOurCopy, loadSettlements, loadSoaSheet, type AgentLite, type SettlementRow } from './klAgency'
+import { STATUS_WORD, amt, boxText, dmy, missingRates, monthName, ourSoaFiles, owes, rowsOf, soaFiles, sums, type KlSoaLine, type KlSoaRow, type KlSoaSheet, type SoaStatus } from './klSoa'
 
 /**
  * K17 agent SOA (Kinetic). Admins only. One statement per agent and month of booking date, worked out from the agreement (SQL 3541): freight and local charges
@@ -63,13 +64,16 @@ export function SettlementListPage() {
   }, [admin])
   if (!admin) return <AdminsOnly title="Agent SOA" />
   const list = (rows ?? []).filter((r) => show === 'all' || (r.status === 'settled') === (show === 'settled'))
+  const listExcel = (l: SettlementRow[]) => saveSoaExcel(`Agent SOA list ${dmy(todayIst())}`, 'Agent SOA', [`${{ open: 'Not settled', settled: 'Settled', all: 'All statements' }[show]} · NVOCC agents`], [{ name: 'Agent SOA', cols: [
+    { label: 'Statement', w: 18 }, { label: 'Agent', w: 30 }, { label: 'Month', w: 16 }, { label: 'Step', w: 16 }, { label: 'Bookings', num: true, w: 10 }, { label: 'Currency', w: 10 }, { label: 'Due to us', num: true, w: 13 }, { label: 'Due to agent', num: true, w: 13 }, { label: 'Net', num: true, w: 13 }, { label: 'Still open', num: true, w: 13 }],
+  rows: l.map((r) => [r.ref, r.agentName, monthName(r.month), STATUS_WORD[r.status], r.bookings, r.currency, r.kineticDue, r.agentDue, r.net, r.status === 'draft' ? null : r.open]) }]).catch(() => setError('The file could not be made.'))
   const close = () => { setStart(false); if (params.get('start')) setParams({}, { replace: true }) }
 
   return (
     <div className="space-y-4" data-testid="kl-settlements">
       <Link to="/soa" className={`inline-block ${link}`}>← SOA and settlement</Link>
       <PageHeader title="Agent SOA" tag={<AdminOnlyTag />} subtitle="One statement per NVOCC agent and month of booking date, worked out from the agreement"
-        actions={!missing && <><CsvButton filename="kinetic-agent-soa" label="Download the list" rows={(rows ?? []).map((r) => ({ Statement: r.ref, Agent: r.agentName, Month: monthName(r.month), Status: STATUS_WORD[r.status], Currency: r.currency, 'Due to us': r.kineticDue, 'Due to agent': r.agentDue, Net: r.net, 'Still open': r.status === 'draft' ? '' : r.open }))} />
+        actions={!missing && <><Button variant="secondary" className={tap} disabled={!list.length} why="There is nothing in the list" onClick={() => void listExcel(list)}>Excel</Button>
           <Button className={tap} onClick={() => setStart(true)}>Start a month</Button></>} />
       <AgentDueNote />
       {missing ? <NotSwitchedOn what="Agent SOA" /> : (
@@ -154,6 +158,7 @@ export function SettlementDetailPage() {
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const [ask, setAsk] = useState<Ask>(null)
   const [busy, setBusy] = useState(false)
+  const ourOn = useFeature('nv_profit')
 
   const load = useCallback(async () => {
     const r = await loadSoaSheet(id)
@@ -190,11 +195,14 @@ export function SettlementDetailPage() {
     }
     setMsg({ ok: true, text: done }); await load(); return null
   }
-  const file = async (kind: 'excel' | 'pdf') => {
-    const name = `Agent SOA ${agent} ${title}`, sheets = soaFiles(s)
+  const file = async (kind: 'excel' | 'pdf', our = false) => {
+    const name = `Agent SOA ${agent} ${title}${our ? ' - OUR COPY' : ''}`
     try {
-      if (kind === 'excel') await saveSoaExcel(name, `Statement of account · ${agent}`, [`${title} · by booking date · ${s.currency}${draft ? ' · DRAFT' : ''}`, ...Object.entries(s.fx).map(([c, v]) => `1 ${s.currency} = ${v} ${c}`)], sheets)
-      else await openSoaPdf(name, { title: 'STATEMENT OF ACCOUNT', sub: `${agent} · ${title}`, refs: [['Statement', s.ref], ['Month', title], ['Status', STATUS_WORD[s.status]]], sheets, draft, foot: `Statement of account · ${title}`, currency: s.currency })
+      let sheets = soaFiles(s)
+      if (our) { const o = await loadOurCopy(s.id); if (!o) { setMsg({ ok: false, text: 'Our copy could not be read.' }); return } sheets = ourSoaFiles(s, o) }
+      const warn = our ? ['Our copy: not for the agent. It shows slot cost and margin.'] : []
+      if (kind === 'excel') await saveSoaExcel(name, `Statement of account · ${agent}`, [`${title} · by booking date · ${s.currency}${draft ? ' · DRAFT' : ''}`, ...warn, ...Object.entries(s.fx).map(([c, v]) => `1 ${s.currency} = ${v} ${c}`)], sheets)
+      else await openSoaPdf(name, { title: 'STATEMENT OF ACCOUNT', sub: warn[0] ?? `${agent} · ${title}`, refs: [['Statement', s.ref], ['Month', title], ['Status', STATUS_WORD[s.status]]], sheets, draft, foot: `Statement of account · ${title}`, currency: s.currency })
     } catch (e) { setMsg({ ok: false, text: e instanceof Error ? e.message : 'The file could not be made.' }) }
   }
   const main = draft ? <Button className={tap} disabled={busy || red > 0 || !live.length} why={red ? 'Price the red lines first' : 'There are no lines yet'} onClick={() => void act('kl_settlement_send', { p_settlement: s.id }, `Sent. ${agent} sees it on the portal and agrees or disputes each line.`)}>Send to agent</Button>
@@ -206,7 +214,7 @@ export function SettlementDetailPage() {
       <Link to="/soa/nvocc" className={`inline-block ${link}`}>← All agent SOAs</Link>
       <PageHeader title={`SOA · ${agent} · ${title}`} tag={<><AdminOnlyTag /><Chip variant={disputed.length && s.status === 'sent' ? 'hold' : CHIP[s.status]}>{disputed.length && s.status === 'sent' ? 'Disputed' : STATUS_WORD[s.status]}</Chip></>}
         subtitle={<>{s.ref} · by booking date · {s.currency}{s.agreements.length ? ` · agreement ${s.agreements.map((a) => `${a.ref} (${a.port})`).join(', ')}` : ''}{s.sent_at ? ` · sent ${fmtDate(s.sent_at)}` : ''}</>}
-        actions={<><Button variant="secondary" className={tap} onClick={() => void file('excel')}>Excel</Button><Button variant="secondary" className={tap} onClick={() => void file('pdf')}>PDF</Button>{main}</>} />
+        actions={<>{ourOn && <CopyButtons label="Our copy" title="With slot cost and margin. Not for the agent." onPick={(k) => file(k, true)} />}<CopyButtons label="Agent's copy" title="Without slot cost or margin" onPick={(k) => file(k)} />{main}</>} />
       {msg && <p role={msg.ok ? 'status' : 'alert'} className={`rounded-card border bg-surface px-4 py-2.5 text-fs-body ${msg.ok ? 'border-border text-text' : 'border-border text-danger'}`}>{msg.text}</p>}
       <AgentDueNote agentId={s.agent.id} tick={busy ? 0 : s.lines.length + b.left} />
 

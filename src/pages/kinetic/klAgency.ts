@@ -2,7 +2,7 @@ import { supabase } from '../../lib/supabaseClient'
 import { isMissing } from './KlState'
 import { klRpc } from './klRelease'
 import { cleanCharges, type ChargeRow, type Dir } from './klAgreementRules'
-import type { KlSoaSheet } from './klSoa'
+import type { KlSoaSheet, OurRow } from './klSoa'
 
 /**
  * P8 data for K16 Agency agreements, K17 Agent settlement and the Kinetic columns of K18 Agents (file 1009).
@@ -144,7 +144,12 @@ export async function loadSoaSheet(id: string): Promise<{ s: KlSoaSheet | null; 
   const r = await klRpc('kl_settlement_sheet', { p_settlement: id })
   return { s: r.error ? null : (r.data as KlSoaSheet), missing: r.missing, error: r.error }
 }
-export interface Unsettled { agent_id: string; agent_name: string; settlement_id: string | null; ref: string | null; month: string; state: 'draft' | 'sent' | 'finalised' | 'not started'; currency: string | null; open: number | null }
+/** Our copy only (SQL 3652): what each booking on the statement earned. The database gives it to Admins alone. null when it could not be read. */
+export async function loadOurCopy(id: string): Promise<OurRow[] | null> {
+  const r = await klRpc('kl_settlement_our_copy', { p_settlement: id })
+  return r.error ? null : ((r.data as OurRow[] | null) ?? [])
+}
+export interface Unsettled { agent_id: string; agent_name: string; settlement_id: string | null; ref: string | null; month: string; state: 'draft' | 'sent' | 'finalised' | 'not started' | 'no agreement'; currency: string | null; open: number | null }
 /** Agents whose last month (or an earlier one) is not settled. Empty for anyone who is not an Admin. */
 export async function loadUnsettled(agentId?: string): Promise<Unsettled[]> {
   const r = await klRpc('kl_agents_unsettled', { p_agent: agentId ?? null })

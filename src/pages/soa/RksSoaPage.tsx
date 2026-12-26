@@ -18,11 +18,12 @@ import { DateInput } from '../../components/ui/DateInput'
 import { AdminTag, LockPage, todayIst, useIsAdmin } from '../../components/finance/shared'
 import { ReceiptDialog } from './SoaMonthPage'
 import { useMdView } from '../../lib/simpleView'
+import { useCompanyKind } from '../../lib/company'
 
 /**
- * The RKS agent SOA for one agent and one month (mockup 6, 25 Dec): summary sheet, detailed sheet, the credits the agent asked for, the net, the
+ * The agent SOA sheet of RKS and of Kinetic freight (SQL 3649) for one agent and one month (mockup 6, 25 Dec): summary sheet, detailed sheet, the credits the agent asked for, the net, the
  * two copies as Excel and PDF, and the debit note for the rebates. Admins only: every figure comes from rks_soa_sheet (SQL 3350), which refuses
- * everyone else. The agent's copy is a file of its own without buy, sell or margin (lib/rksSoa agentCopy). Kinetic keeps SoaMonthPage.
+ * everyone else. The agent's copy is a file of its own without buy, sell or margin (lib/rksSoa agentCopy). NVOCC agents have their own settlement (/soa/nvocc).
  */
 const input = 'h-10 w-full rounded-input border border-border bg-surface px-3 text-[13px] text-text focus:border-acc focus:outline-none focus:ring-1 focus:ring-acc'
 const th = 'px-3 py-2.5 text-left text-[12px] font-semibold text-text-muted'
@@ -34,6 +35,7 @@ type Ask = { kind: 'credit' } | { kind: 'approve' } | { kind: 'reopen' } | { kin
 
 export function RksSoaPage() {
   const admin = useIsAdmin()
+  const nvocc = useCompanyKind() === 'kinetic'
   const md = useMdView() // Company settings do not open there
   const { agentId = '', month: ym = '' } = useParams()
   const [params, setParams] = useSearchParams()
@@ -104,7 +106,7 @@ export function RksSoaPage() {
 
   return (
     <div className="space-y-5" data-testid="rks-soa">
-      <Link to={`/soa?party=${agentId}`} className="inline-block text-[13px] font-medium text-link hover:underline">← All agents</Link>
+      <div className="flex flex-wrap gap-x-5 gap-y-1"><Link to={`/soa?party=${agentId}`} className="inline-block text-[13px] font-medium text-link hover:underline">← All agents</Link>{nvocc && <Link to="/soa/nvocc" className="inline-block text-[13px] font-medium text-link hover:underline">NVOCC agent settlement</Link>}</div>
       <PageHeader title={`SOA · ${s.agent.name} · ${title}`} tag={<><AdminTag /><StepChip step={step} /></>}
         subtitle={<>By booking date{m?.approved_by && !editable ? ` · approved by ${m.approved_by} on ${fmtDate(m.approved_at)}` : ''}{m?.sent_at ? ` · sent by ${m.sent_by ?? 'an Admin'} on ${fmtDate(m.sent_at)}` : ''}</>}
         actions={<><CopyButtons label="Our copy" onPick={ours} /><CopyButtons label="Agent's copy" title="Without buy, sell or margin" onPick={theirs} />{main}</>} />
@@ -326,7 +328,7 @@ function Phone({ s, detail, editable, busy, onTerms }: { s: SoaSheet; detail: bo
 function StepChip({ step }: { step: ReturnType<typeof soaStep> }) { return <Chip variant={step === 'Settled' ? 'delivered' : step === 'Sent' ? 'arrived' : step === 'Approved' ? 'transit' : 'booked'}>{step}</Chip> }
 function Note({ children }: { tone: 'warn'; children: ReactNode }) { return <p className="rounded-card border border-warning/40 bg-chip-customs-bg px-4 py-3 text-[13px] text-chip-customs-fg">{children}</p> }
 function Line({ k, v }: { k: string; v: string }) { return <div className="flex justify-between gap-3 border-t border-row-line px-5 py-3"><dt className="text-text-muted">{k}</dt><dd className="whitespace-nowrap tabular-nums text-text">{v}</dd></div> }
-function CopyButtons({ label, title, onPick }: { label: string; title?: string; onPick: (k: 'excel' | 'pdf') => Promise<void> }) {
+export function CopyButtons({ label, title, onPick }: { label: string; title?: string; onPick: (k: 'excel' | 'pdf') => Promise<void> }) {
   const b = 'inline-flex h-9 items-center px-3 text-[13px] font-semibold hover:bg-surface-2 max-md:h-10'
   return (
     <span title={title} role="group" aria-label={label} className="inline-flex items-center overflow-hidden rounded-btn border border-line bg-surface text-body">
