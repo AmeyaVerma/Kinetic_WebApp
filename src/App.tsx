@@ -48,6 +48,7 @@ const SafetyPage = lazy(() => import('./pages/admin/SafetyPage').then((m) => ({ 
 const ApprovalsPage = lazy(() => import('./pages/ApprovalsPage').then((m) => ({ default: m.ApprovalsPage })))
 const MnrPage = lazy(() => import('./pages/kinetic/MnrPage').then((m) => ({ default: m.MnrPage })))
 const AgreementsPage = lazy(() => import('./pages/kinetic/AgreementsPage').then((m) => ({ default: m.AgreementsPage })))
+const PortInvoicesPage = lazy(() => import('./pages/kinetic/PortInvoicesPage').then((m) => ({ default: m.PortInvoicesPage })))
 const SettlementListPage = lazy(() => import('./pages/kinetic/SettlementPage').then((m) => ({ default: m.SettlementListPage })))
 const SettlementDetailPage = lazy(() => import('./pages/kinetic/SettlementPage').then((m) => ({ default: m.SettlementDetailPage })))
 const KlMnrBookingPage = lazy(() => import('./pages/mnr/KlMnrBookingPage').then((m) => ({ default: m.KlMnrBookingPage })))
@@ -391,6 +392,7 @@ export default function App() {
           <Route path="/agents" element={<Guard module="rks_agents"><RksAgentsPage /></Guard>} />
           <Route path="/agents/:id" element={<Guard module="rks_agents"><RksAgentPage /></Guard>} />
           <Route path="/soa" element={<Guard module="soa"><>{rksLook ? <SoaHub /> : <SoaPage />}</></Guard>} />
+          <Route path="/port-invoices" element={<Guard module="accounts"><PortInvoicesPage /></Guard>} />
           <Route path="/soa/nvocc" element={<Guard module="soa"><SettlementListPage /></Guard>} />
           <Route path="/soa/nvocc/:id" element={<Guard module="soa"><SettlementDetailPage /></Guard>} />
           {/* final decisions: on RKS and Kinetic (KR5) the SOA reports are a tab of the SOA page */}

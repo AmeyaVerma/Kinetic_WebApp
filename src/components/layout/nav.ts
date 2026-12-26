@@ -157,7 +157,7 @@ export const KL_NAV: KlNavItem[] = [
   { label: 'Documents', path: '/documents', icon: FileText, modules: ['bl_manifest', 'do_desk'], group: 'nvocc', also: ['/bl', '/do'] },
   { label: 'Freight forwarding', path: '/freight', icon: Boxes, modules: ['freight'], group: 'ff' },
   { label: 'Finance', path: '/finance', icon: Landmark, modules: ['accounts'], group: 'finance' },
-  { label: 'Invoicing', path: '/accounts', icon: Wallet, modules: ['accounts'], group: 'finance', also: ['/payables'] },
+  { label: 'Invoicing', path: '/accounts', icon: Wallet, modules: ['accounts'], group: 'finance', also: ['/payables', '/port-invoices'] },
   // SQL 2807 (22 Dec): Kinetic invoices go through the same three approvals as RKS
   { label: 'Invoice approvals', path: '/invoice-approvals', icon: ClipboardCheck, modules: ['accounts'], group: 'finance', adminOnly: true },
   { label: 'Local charges', path: '/local-charges', icon: Anchor, modules: ['accounts'], group: 'finance' },

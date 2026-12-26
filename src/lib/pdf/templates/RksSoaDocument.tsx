@@ -6,7 +6,7 @@ import { amt, dmy, type FileSheet, type RebateInvoice } from '../../rksSoa'
 const text = (v: string | number | null | undefined) => (typeof v === 'number' ? amt(v) : v ?? '')
 
 /** The agent SOA on paper, landscape. It prints exactly the tables it is given, so the agent's copy holds only what lib/rksSoa agentCopy allows. */
-export function RksSoaDocument({ f, logo, company, title, sub, refs, sheets, draft, foot }: { f: Fonts; logo: string | null; company: CompanyBlock; title: string; sub: string; refs: [string, string][]; sheets: FileSheet[]; draft: boolean; foot: string }) {
+export function RksSoaDocument({ f, logo, company, title, sub, refs, sheets, draft, foot, currency = 'USD' }: { f: Fonts; logo: string | null; company: CompanyBlock; title: string; sub: string; refs: [string, string][]; sheets: FileSheet[]; draft: boolean; foot: string; currency?: string }) {
   const w = weightOf(f)
   return (
     <Document title={`${title} ${sub}`} author={company.legalName}>
@@ -18,7 +18,7 @@ export function RksSoaDocument({ f, logo, company, title, sub, refs, sheets, dra
           {sheets.map((s, n) => {
             const sum = s.cols.reduce((n, c) => n + c.w, 0)
             return (
-              <View key={s.name} break={n === 1}><Section title={`${s.name} (USD)`} w={w} top={8}>
+              <View key={s.name} break={n === 1}><Section title={`${s.name} (${currency})`} w={w} top={8}>
                 <Table w={w} cols={s.cols.map((c) => ({ label: c.label, w: `${(c.w / sum) * 100}%`, right: c.num }))} rows={s.rows.length ? s.rows.map((r) => r.map(text)) : [s.cols.map((_, i) => (i === 0 ? 'None' : ''))]} total={s.total?.map(text)} />
                 {!!s.foot?.length && (
                   <View wrap={false} style={{ alignSelf: 'flex-end', width: 250, marginTop: px(8) }}>
@@ -36,23 +36,23 @@ export function RksSoaDocument({ f, logo, company, title, sub, refs, sheets, dra
 }
 
 /** The rebate we bill to an agent: a debit note of its own, so it names no original invoice. */
-export function RebateInvoiceDocument({ f, logo, company, inv, monthName }: { f: Fonts; logo: string | null; company: CompanyBlock; inv: RebateInvoice; monthName: string }) {
-  const w = weightOf(f)
+export function RebateInvoiceDocument({ f, logo, company, inv, monthName, bank }: { f: Fonts; logo: string | null; company: CompanyBlock; inv: RebateInvoice; monthName: string; /** the bank lines of another issuer than this company (SQL 3542) */ bank?: { k: string; v: string }[] }) {
+  const w = weightOf(f), cur = inv.currency ?? 'USD'
   return (
     <Document title={`Debit note ${inv.invoice_no}`} author={company.legalName}>
       <Page size="A4" style={{ ...PAGE_PAD, ...w(400), fontSize: sz(8.6), color: C.ink, lineHeight: LH }}>
         <Letterhead c={company} logo={logo} w={w} />
-        <TitleRow w={w} title="DEBIT NOTE" sub={`Rebates for bookings of ${monthName}`} refs={[['Number', inv.invoice_no], ['Date', dmy(inv.invoice_date)], ['Currency', 'USD']]} />
+        <TitleRow w={w} title="DEBIT NOTE" sub={bank && inv.currency ? `Agent account for bookings of ${monthName}` : `Rebates for bookings of ${monthName}`} refs={[['Number', inv.invoice_no], ['Date', dmy(inv.invoice_date)], ['Currency', cur]]} />
         <Section title="Bill to" w={w}>
-          <Grid w={w} cols={2} cells={[{ k: 'Agent', v: inv.bill_to_name, party: true }, { k: 'Country', v: inv.bill_to_country }, { k: 'Address', v: inv.bill_to_address ?? '' }, { k: 'LUT number', v: inv.lut_number }]} />
+          <Grid w={w} cols={2} cells={[{ k: 'Agent', v: inv.bill_to_name, party: true }, { k: 'Country', v: inv.bill_to_country }, { k: 'Address', v: inv.bill_to_address ?? '' }, ...(bank ? [] : [{ k: 'LUT number', v: inv.lut_number }])]} />
         </Section>
         <Section title="Details" w={w} top={8}>
-          <Table w={w} cols={[{ label: 'For', w: '26%' }, { label: 'Booking no.', w: '20%' }, { label: 'BL no.', w: '24%' }, { label: 'Containers', w: '14%' }, { label: 'Amount (USD)', w: '16%', right: true }]}
+          <Table w={w} cols={[{ label: 'For', w: '26%' }, { label: 'Booking no.', w: '20%' }, { label: 'BL no.', w: '24%' }, { label: 'Containers', w: '14%' }, { label: `Amount (${cur})`, w: '16%', right: true }]}
             rows={inv.lines.map((l) => [l.what, l.ref ?? '', l.bl ?? '', l.mix ?? '', amt(l.amount)])} total={['Total', '', '', '', amt(inv.amount)]} />
           <KV top={8} k="Total in words" v={inv.amount_in_words ?? ''} w={w} />
         </Section>
         <Section title="Bank details" w={w} top={8}>
-          <Grid w={w} cols={3} cells={[{ k: 'Bank', v: company.bankName }, { k: 'Account no.', v: company.bankAccount }, { k: 'IFSC', v: company.bankIfsc }]} />
+          <Grid w={w} cols={3} cells={bank ?? [{ k: 'Bank', v: company.bankName }, { k: 'Account no.', v: company.bankAccount }, { k: 'IFSC', v: company.bankIfsc }]} />
         </Section>
         <Footer w={w} left={`${company.legalName} · Debit note ${inv.invoice_no}`} right="Computer-generated document" />
       </Page>

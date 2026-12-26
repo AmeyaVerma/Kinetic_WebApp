@@ -11,6 +11,7 @@ import { useOpsRole } from '../ops/role'
 import { freeEnding, loadAdminMoney, loadBase, MyDay, type AdminMoney, type Base } from '../ops/OpsHome'
 import { chipOf, isLive, loadFreeDays, type FreeRow } from '../ops/data'
 import { addDays, arrivalWords, fmtDay, isoDay, plural, todayIso } from '../ops/format'
+import { AgentDueNote } from '../kinetic/AgentDueNote'
 import { CutoffsCard, FleetByPortCard, NvStepsCard, useKlNvoccHome, type KlNvoccHome } from '../../pages/kinetic/KlHome'
 import { fmtMoney, homeApprovals } from '../../pages/kinetic/klHome'
 import { useKlBlPending } from '../kinetic/KlBlPending'
@@ -95,7 +96,7 @@ export function KlHomePage() {
   // Access plan (Siddharth, 22 Dec: Kinetic Home "same split as RKS"): a staff login with Home card ticks at Kinetic (SQL 2805) gets
   // this same Home, showing only its ticked cards, as at RKS.
   if (!admin && !cards.loaded) return null
-  if (admin || cards.any) return <OpsHome kl={{ hero: <KlHeroFigures nv={nv} ff={ff} />, actions, lead: <KlNvoccLead nv={nv} ff={ff} /> }} />
+  if (admin || cards.any) return <OpsHome kl={{ hero: <KlHeroFigures nv={nv} ff={ff} />, actions, lead: <><AgentDueNote compact /><KlNvoccLead nv={nv} ff={ff} /></> }} />
   return (
     <OpsPage title={`${greeting()}${first ? `, ${first}` : ''}`} sub={todayLong()} actions={actions}>
       {ff.err && <p className="ops-err">{ff.err}</p>}
