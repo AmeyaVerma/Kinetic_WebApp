@@ -1,3 +1,5 @@
+import { useBoxesChanged } from './klBoxesChanged'
+import { useLcVersionOf } from './klLcVersion'
 import { useEffect, useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
 import { isMissing } from '../../pages/kinetic/KlState'
@@ -7,6 +9,7 @@ import { closedBookingIds, nextStepFor, withClosed } from '../../pages/kinetic/k
 /** `loaded` turns true after the first answer (bug 19: the page waits for it, so it does not show Booked and then CRO issued). */
 export function useKlBookingStatus(dbId: string | undefined, enabled: boolean, refreshKey = 0): { status: string | null; missing: boolean; loaded: boolean } {
   const [s, setS] = useState<{ status: string | null; missing: boolean; loaded: boolean }>({ status: null, missing: false, loaded: false })
+  const boxes = useBoxesChanged((x) => x.v), steps = useLcVersionOf(dbId) // a date or a step saved here: the chip follows the ship at once
   useEffect(() => {
     if (!enabled || !dbId) return
     let live = true
@@ -17,7 +20,7 @@ export function useKlBookingStatus(dbId: string | undefined, enabled: boolean, r
     load()
     const t = window.setInterval(() => { if (!document.hidden) load() }, 60_000) // a hidden tab reads nothing (company wall)
     return () => { live = false; window.clearInterval(t) }
-  }, [dbId, enabled, refreshKey])
+  }, [dbId, enabled, refreshKey, boxes, steps])
   return s
 }
 

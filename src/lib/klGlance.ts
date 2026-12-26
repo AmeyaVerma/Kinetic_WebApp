@@ -21,7 +21,8 @@ export interface KlGlance {
   empties: { back: number; last_day: string | null; late: number }
   stops: string[]; open: string[]; admin: boolean
 }
-export type KlTab = 'shipment' | 'container' | 'documents' | 'lifecycle' | 'invoicing'
+/** do_desk: the DO desk under Documents, where the DO itself is issued; the others are tabs of the booking */
+export type KlTab = 'shipment' | 'container' | 'documents' | 'lifecycle' | 'invoicing' | 'do_desk'
 export type KlMay = ReadonlySet<KlTab>
 export interface KlTodo { key: string; title: string; sub: string; chip?: { text: string; tone: 'red' | 'amber' | 'grey' }; go?: { label: string; tab: KlTab } }
 
@@ -88,7 +89,7 @@ export function klMainAction(g: KlGlance, may: KlMay): { label: string; tab: KlT
     [g.waits.some((w) => w.key.startsWith('inv:') && w[door]) && dueMoney, 'Record payment', 'invoicing'],
     [imp && arrived && no < LAST && !doneDo(g) && waits(g, 'line_do'), "Mark line's DO", 'documents'],
     [imp && arrived && no < LAST && !doneDo(g) && waits(g, 'hbl'), 'Mark House BL back', 'documents'],
-    [imp && arrived && no < LAST && !doneDo(g) && !g.waits.some((w) => w.do), 'Issue DO', 'documents'],
+    [imp && arrived && no < LAST && !doneDo(g) && !g.waits.some((w) => w.do), 'Issue DO', 'do_desk'],
     [!!h && h.mine && (no >= 1 || imp), h?.button ?? '', h?.tab ?? 'documents'],
     [no === 0 && g.boxes > 0 && !imp, 'Enter empty pickups', 'container'],
     [no === 1, 'Enter gate-in dates', 'container'],
@@ -133,7 +134,7 @@ export function klWhatIsLeft(g: KlGlance, may: KlMay): KlTodo[] {
     }
     const bills = list.filter((w) => w.key.startsWith('inv:'))
     if (bills.length) add(r, { key: 'pay', title: bills.length === 1 ? 'Customer has not paid' : `${bills.length} invoices not paid`, sub: bills.length === 1 ? bills[0].detail : sub, go: go('Open', 'invoicing') })
-    if (imp && no >= 5 && !over && !list.length) add(1.8, { key: 'do', title: 'DO not issued', sub: 'Everything it waited for is here', go: go('Issue', 'documents') })
+    if (imp && no >= 5 && !over && !list.length) add(1.8, { key: 'do', title: 'DO not issued', sub: 'Everything it waited for is here', go: go('Issue', 'do_desk') })
   }
   const h = hblStep(g)
   if (h && (no >= 1 || imp)) add(no >= 3 ? 3 : 4, { key: h.key, title: h.title, sub: h.sub, ...(h.mine ? { go: go(h.key === 'hbl_make' ? 'Make' : 'Open', h.tab) } : {}) })

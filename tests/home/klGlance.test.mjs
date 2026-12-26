@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { hblStep, klAlertLine, klMainAction, klWhatIsLeft, shipAt, stageWords } from '../../src/lib/klGlance.ts'
 import { klLifecycleSteps, klProgress, klStepStates, nextOpen, PAPERS } from '../../src/components/kinetic/klLifecycleSteps.ts'
-const all = new Set(['shipment', 'container', 'documents', 'lifecycle', 'invoicing'])
+const all = new Set(['shipment', 'container', 'documents', 'do_desk', 'lifecycle', 'invoicing'])
 const base = { import: false, today: '2026-12-26', stage_no: 0, stage: 'Booked', status: 'Open', steps: [], boxes: 5, ask: null, closed: false, held: false, cancelled: false, qty: 5, on_it: 5, etd: '2027-01-04', eta: '2027-01-20', arrival: null,
   cro: { no: 'CRO/1', till: '2026-12-30', used: false }, hbl: [], hbl_sent: null, hbl_ok: null, hbl_out: null, mbl_in: null, mbl: null, line: null, terms: 'Prepaid', agent_collects: false, waits: [], passes: [], line_do: null, do: null, do_marked: null,
   empties: { back: 0, last_day: null, late: 0 }, stops: ['money'], open: [], admin: false }

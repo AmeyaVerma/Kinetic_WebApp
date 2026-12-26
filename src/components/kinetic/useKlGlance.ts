@@ -33,6 +33,7 @@ export function useKlMay(tabs: ReadonlySet<string>): KlMay {
     const may = new Set<KlTab>()
     if (tabs.has('container') && (dates || can('kb.container.use'))) may.add('container')
     if (tabs.has('documents') && (can('kb.documents.use') || can('kl.do_desk.use'))) may.add('documents')
+    if (can('kl.do_desk.use')) may.add('do_desk')
     if (tabs.has('invoicing') && (can('kb.invoicing.use') || can('acc.invoice.create.use'))) may.add('invoicing')
     if (canEdit) { may.add('lifecycle'); if (tabs.has('shipment')) may.add('shipment') }
     return may
