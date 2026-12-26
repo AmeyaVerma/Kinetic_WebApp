@@ -161,6 +161,7 @@ end $function$;
 revoke all on function public.kl_weight_problem(uuid) from public, anon;
 grant execute on function public.kl_weight_problem(uuid) to authenticated;
 
+-- The House BL number itself is refused in one place only, 3525; here the list of numbers given is kept, and 3525 reads it too.
 -- ---------- numbers are never used twice (D16): every booking and House BL number that was ever given stays here, also when its BL is cancelled
 create table if not exists public.kl_numbers_given (tenant_id uuid not null references public.tenants(id), number text not null, kind text not null check (kind in ('booking', 'house_bl')), record_id uuid not null, given_at timestamptz not null default now(), primary key (tenant_id, kind, number));
 alter table public.kl_numbers_given enable row level security;
@@ -180,7 +181,7 @@ begin
   end if;
   if v_no = '' then return new; end if;
   select g.record_id into v_was from public.kl_numbers_given g where g.tenant_id = new.tenant_id and g.kind = v_kind and g.number = v_no;
-  if found and v_was is distinct from v_id then raise exception 'Number % was used before. Booking and House BL numbers are never used again.', v_no using errcode = 'unique_violation'; end if;
+  if found and v_was is distinct from v_id and v_kind = 'booking' then raise exception 'Number % was used before. A booking number is never used again.', v_no using errcode = 'unique_violation'; end if;
   if not found then insert into public.kl_numbers_given (tenant_id, number, kind, record_id) values (new.tenant_id, v_no, v_kind, v_id) on conflict do nothing; end if;
   return new;
 end $function$;
@@ -189,3 +190,6 @@ drop trigger if exists zz_kl_number_once on public.bookings;
 create trigger zz_kl_number_once before insert or update of booking_ref on public.bookings for each row execute function public.kl_number_once();
 drop trigger if exists zz_kl_number_once on public.bls;
 create trigger zz_kl_number_once before insert or update of bl_number, role on public.bls for each row execute function public.kl_number_once();
+-- 3525 asks this list as well: a number a BL carried once stays used after the BL got another number
+select pg_temp.swap(3562, 'public._kl_hbl_used_on(uuid,text[],uuid,uuid)', $a$ && p_nos) x limit 1$a$, $b$ && p_nos
+    union all select b.booking_ref from public.kl_numbers_given g join public.bookings b on b.id = g.record_id where g.tenant_id = p_tenant and g.kind = 'house_bl' and g.record_id is distinct from p_booking and public._no_list(g.number) && p_nos) x limit 1$b$);

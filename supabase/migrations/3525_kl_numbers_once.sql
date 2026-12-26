@@ -21,7 +21,7 @@ begin
   if not public.kl_tenant(new.tenant_id) or coalesce((v_new ->> 'is_test')::boolean, false) then return new; end if;
   if tg_table_name = 'bookings' then v_bk := new.id; elsif tg_table_name = 'bls' then v_bk := (v_new ->> 'booking_id')::uuid; else v_ff := new.id; end if;
   v_n := public._no_list(case when tg_table_name = 'bls' then v_new ->> 'bl_number' else v_new ->> 'hbl_no' end);
-  if tg_op = 'UPDATE' then v_n := array(select unnest(v_n) except select unnest(public._no_list(case when tg_table_name = 'bls' then v_old ->> 'bl_number' else v_old ->> 'hbl_no' end))); end if;
+  if tg_op = 'UPDATE' and v_new ->> 'role' is not distinct from v_old ->> 'role' then v_n := array(select unnest(v_n) except select unnest(public._no_list(case when tg_table_name = 'bls' then v_old ->> 'bl_number' else v_old ->> 'hbl_no' end))); end if;
   if cardinality(v_n) > 0 then perform pg_advisory_xact_lock(hashtextextended('kl_numbers:' || new.tenant_id::text, 0)); end if; -- two people typing the same number at once
   if cardinality(v_n) > 0 and (tg_table_name <> 'bls' or v_new ->> 'role' = 'House') then
     v_o := public._kl_hbl_used_on(new.tenant_id, v_n, v_bk, v_ff);
@@ -42,7 +42,7 @@ revoke all on function public.tg_kl_numbers_once() from public, anon, authentica
 drop trigger if exists ad_kl_numbers_once on public.bookings;
 create trigger ad_kl_numbers_once before insert or update of hbl_no, mbl_no on public.bookings for each row when (new.module = 'nvocc') execute function public.tg_kl_numbers_once();
 drop trigger if exists zz_kl_numbers_once on public.bls;
-create trigger zz_kl_numbers_once before insert or update of bl_number on public.bls for each row execute function public.tg_kl_numbers_once();
+create trigger zz_kl_numbers_once before insert or update of bl_number, role on public.bls for each row execute function public.tg_kl_numbers_once();
 drop trigger if exists ad_kl_numbers_once on public.ff_shipments;
 create trigger ad_kl_numbers_once before insert or update of hbl_no on public.ff_shipments for each row execute function public.tg_kl_numbers_once();
 do $x$

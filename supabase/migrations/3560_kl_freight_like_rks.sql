@@ -94,6 +94,4 @@ select pg_temp.swap(3560, 'public.rks_close_blockers(uuid)', 'public.is_rks_tena
 select pg_temp.swap(3560, 'public.request_booking_close(uuid,text)', 'public.is_rks_tenant(s.tenant_id)', 'public.auto_close_rule(s.tenant_id)');
 select pg_temp.swap(3560, 'public.rks_auto_close()', 'where public.is_rks_tenant(s.tenant_id)', $b$where (public.is_rks_tenant(s.tenant_id) or public.auto_close_rule(s.tenant_id) and public._kl_feature(s.tenant_id, 'auto_close_on'))$b$);
 
--- ---------- a Kinetic booking number is never used again (D16)
-select pg_temp.swap(3560, 'public.booking_reuse_blockers(uuid)', $a$  if s.closed_at is not null then r := r ||$a$, $b$  if public.kl_tenant(s.tenant_id) then return array['A Kinetic booking number is never used again. Put this booking on hold and make a new one.']; end if; -- 3560
-  if s.closed_at is not null then r := r ||$b$);
+-- A Kinetic booking number is never used again (D16): 3525 refuses it.
