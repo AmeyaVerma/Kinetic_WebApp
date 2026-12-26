@@ -6,10 +6,10 @@ import { SOON, daysChip, daysTo, leftAfterClosing, shortDay, type ToInvoice } fr
  * We issue the House BL ourselves, so it is never "to receive"; the MBL and the line's DO are. A date that is only planned never moves the ship: when it has passed the ERP asks.
  */
 export interface KlStageFact { name: string; done: boolean | null; on: string | null; n: number | null; of: number | null; blank: boolean }
-export interface KlHbl { no: string | null; type: string; status: string; sign: boolean; waiting: boolean; approved: boolean; back: boolean }
+export interface KlHbl { no: string | null; type: string; status: string; sign: boolean; waiting: boolean; approved: boolean; back: boolean; /** the Admin sent it back, and it was not sent again (SQL 3754) */ refused?: boolean }
 export interface KlWait { key: string; part: 'money' | 'paper'; detail: string; bl: boolean; do: boolean }
 export interface KlGlance {
-  import: boolean; today: string
+  import: boolean; /** neither end in India (SQL 3754) */ cross?: boolean; today: string
   stage_no: number; stage: string; status: string; steps: KlStageFact[]; boxes: number; ask: string | null; closed: boolean; held: boolean; cancelled: boolean
   qty: number; on_it: number; etd: string | null; eta: string | null; arrival: string | null
   cro: { no: string | null; till: string | null; used: boolean } | null
@@ -56,21 +56,27 @@ const money = (g: KlGlance, door: 'bl' | 'do') => g.waits.filter((w) => w.part =
 const waits = (g: KlGlance, key: string) => g.waits.some((w) => w.key === key && (w.bl || w.do))
 
 export interface HblStep { key: string; title: string; button: string; sub: string; tab: KlTab; mine: boolean }
-/** The next thing the House BL needs. `mine`: somebody here has to do it; false: we wait for somebody else. */
+/** What one House BL that is not issued needs. Asking the customer about the draft comes before the Admin, so a BL that is with the Admin or back from him is past it. */
+const draftStep = (g: KlGlance, h: KlHbl): 'back' | 'issue' | 'send' | 'ok' | 'sign' | 'wait' =>
+  h.approved ? 'issue' : h.waiting ? 'wait' : h.refused ? 'back' : !g.hbl_sent && !g.hbl_ok ? 'send' : !g.hbl_ok ? 'ok' : 'sign'
+/** The next thing the House BL needs. `mine`: somebody here has to do it; false: we wait for somebody else. With several House BLs the one that needs a hand first, by its number. */
 export function hblStep(g: KlGlance): HblStep | null {
   if (hblOut(g)) return null
-  const no = g.hbl.length > 1 ? 'House BLs' : 'House BL', s = (key: string, title: string, button: string, sub: string, tab: KlTab = 'documents', mine = true): HblStep => ({ key, title, button, sub, tab, mine })
+  const s = (key: string, title: string, button: string, sub: string, tab: KlTab = 'documents', mine = true): HblStep => ({ key, title, button, sub, tab, mine })
   if (!g.hbl.length && g.stage_no >= 5) return s('hbl_mark', 'House BL not marked released', 'Tick House BL released', 'It was not made in the ERP', 'lifecycle')
   if (!g.hbl.length) return s('hbl_make', 'House BL draft not made', 'Make HBL draft', 'We issue it ourselves')
-  const open = g.hbl.filter((h) => !issued(h)), left = open[0]
-  if (open.length) {
-    if (!g.hbl_sent && !g.hbl_ok) return s('hbl_send', `${no} draft not sent`, 'Send HBL draft', 'Send it to the customer, then tick it on the Lifecycle')
-    if (!g.hbl_ok) return s('hbl_ok', `Customer has not approved the ${no} draft`, 'Tick HBL draft approved', `Sent on ${shortDay(g.hbl_sent, g.today)}`, 'lifecycle', false)
-    if (left.type === 'Draft' || (left.sign && !left.approved && !left.waiting)) return s('hbl_sign', `${no} needs an Admin's approval`, 'Get approval', left.type === 'Draft' ? 'Choose Original, Surrender, Seaway or Express first' : 'Before it is issued')
-    if (left.waiting) return s('hbl_wait', `${no} waits for an Admin's approval`, 'Approve House BL', 'Asked, not answered yet', 'documents', g.admin)
-    return s('hbl_issue', `${no} not issued`, 'Issue House BL', 'Approved, ready to issue')
-  }
-  return money(g, 'bl').length ? null : s('hbl_release', `${no} not released`, 'Release House BL', 'Everything it waited for is here')
+  const at = g.hbl.filter((h) => !isOut(h)).map((h) => ({ h, k: issued(h) ? 'release' as const : draftStep(g, h) }))
+  const k = (['back', 'issue', 'send', 'sign', 'release', 'ok', 'wait'] as const).find((x) => at.some((y) => y.k === x) && !(x === 'release' && money(g, 'bl').length))
+  if (!k) return null
+  const those = at.filter((y) => y.k === k).map((y) => y.h), many = those.length > 1
+  const no = many ? 'House BLs' : g.hbl.length > 1 && those[0].no ? `House BL ${those[0].no}` : 'House BL', left = those.find((h) => h.type === 'Draft') ?? those[0]
+  if (k === 'back') return s('hbl_back', `${no} ${many ? 'were' : 'was'} sent back`, 'Correct House BL', 'The Admin wrote why. Correct it and send it again')
+  if (k === 'send') return s('hbl_send', `${no} draft not sent`, 'Send HBL draft', 'Send it to the customer, then tick it on the Lifecycle')
+  if (k === 'ok') return s('hbl_ok', `Customer has not approved the ${no} draft`, 'Tick HBL draft approved', `Sent on ${shortDay(g.hbl_sent, g.today)}`, 'lifecycle', false)
+  if (k === 'sign') return s('hbl_sign', `${no} ${many ? 'need' : 'needs'} an Admin's approval`, 'Get approval', left.type === 'Draft' ? 'Choose Original, Surrender, Seaway or Express first' : 'Before it is issued')
+  if (k === 'wait') return s('hbl_wait', `${no} ${many ? 'wait' : 'waits'} for an Admin's approval`, 'Approve House BL', 'Asked, not answered yet', 'documents', g.admin)
+  if (k === 'issue') return s('hbl_issue', `${no} not issued`, 'Issue House BL', 'Approved, ready to issue')
+  return s('hbl_release', `${no} not released`, 'Release House BL', 'Everything it waited for is here')
 }
 
 /** The one main button: the most pressing thing this person can do here, or null when there is nothing for them. */
@@ -156,6 +162,10 @@ export function klWhatIsLeft(g: KlGlance, may: KlMay): KlTodo[] {
   }
   return out.sort((a, b) => a.rank - b.rank).map(({ rank: _r, ...x }) => x)
 }
+/** Export, Import or Cross trade, as the list and the booking page say it. */
+export const klKind = (g: Pick<KlGlance, 'import' | 'cross'>): 'export' | 'import' | 'cross trade' => (g.cross ? 'cross trade' : g.import ? 'import' : 'export')
+/** The line's MBL in words: its number, or the day it was ticked as received; null when neither. */
+export const mblWords = (g: Pick<KlGlance, 'mbl' | 'mbl_in' | 'today'>): string | null => g.mbl ?? (g.mbl_in ? `Received ${shortDay(g.mbl_in, g.today)}, no number typed` : null)
 /** What needs somebody now, in one short line under the stages. Empty when nothing does. */
 export function klAlertLine(g: KlGlance): string {
   if (g.closed || g.cancelled) return ''

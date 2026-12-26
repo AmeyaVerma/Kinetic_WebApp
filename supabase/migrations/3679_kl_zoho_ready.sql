@@ -3,7 +3,7 @@ do $once$ begin if exists (select 1 from public._functions_before where migratio
 -- 3679 (1) Zoho for Kinetic, ready but off (D15, M28): "Paid here, still open in Zoho" for a company that has read its Zoho Books, with the NVOCC booking's number. Switch zoho_open_list stays off
 --      until Kinetic's own Zoho is connected; without Zoho rows nothing is shown. Kinetic's Zoho item number is the one in zoho_item_id_kinetic, which is where the reader of its own Zoho writes it.
 --      Recording a payment in Zoho stays with RKS. Nothing here calls Zoho.
---      (2) The switches of this package go on at Kinetic. nv_freight_certificate, nv_icd_no_cfs and zoho_open_list stay off.
+--      (2) The switches of this package go on with 3758, once the new site is live. nv_freight_certificate, nv_icd_no_cfs and zoho_open_list stay off.
 create or replace function pg_temp.swap(p_mig int, p_fn text, p_old text, p_new text, p_times int default 1) returns void language plpgsql as $s$
 declare d text := pg_get_functiondef(p_fn::regprocedure); n int := (length(d) - length(replace(d, p_old, ''))) / length(p_old);
 begin
@@ -32,9 +32,5 @@ select pg_temp.swap(3679, 'public.rks_no_zoho_item(text[],uuid[])', 'x.zoho_item
 select pg_temp.swap(3679, 'public.invoice_check(uuid)', 'x.zoho_item_id_rks is not null', 'public._zoho_item_no(x.tenant_id, x.zoho_item_id_rks, x.zoho_item_id_kinetic) is not null');
 select pg_temp.swaps(3679, 'public.zoho_open_but_paid()', 'not public._rks_tenant(v_t)', $b$not (public._rks_tenant(v_t) or public._kl_feature(v_t, 'zoho_open_list'))$b$, 's.ref::text', 'coalesce(s.ref, bk.booking_ref)::text',
   'left join public.ff_shipments s on s.id = i.ff_shipment_id', 'left join public.ff_shipments s on s.id = i.ff_shipment_id left join public.bookings bk on bk.id = i.booking_id');
-insert into public.kl_settings (tenant_id, key, value, note)
-select t.id, k, 'true', 'Payments and papers: ' || replace(k, '_', ' ') from public.tenants t, unnest(array['purchase_once', 'bank_nvocc', 'payment_checks', 'cash_limit', 'no_bank_line', 'money_history', 'issued_copy', 'payment_step', 'notes_like_rks', 'nv_bill_types', 'freight_certificate', 'file_rules', 'bl_check']) k
- where t.company_kind = 'kinetic' on conflict (tenant_id, key) do update set value = 'true', updated_at = now();
-
 insert into public._functions_before (migration, signature, body) values (3679, '(done)', 'select 1');
 notify pgrst, 'reload schema';

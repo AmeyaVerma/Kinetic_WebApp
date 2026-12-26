@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { ArrowLeft } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
 import { shortDay } from '../../lib/bookingGlance'
+import { klKind, mblWords } from '../../lib/klGlance'
 import { readKlBoxes } from '../../lib/klBoxesRead'
 import { boxSteps, type KlBoxRow } from '../../lib/klBoxes'
 import { KlVoyage } from '../kinetic/KlBookingTop'
@@ -84,12 +85,12 @@ function Glance({ id }: { id: string }) {
   const terms = g.terms ? `${g.terms}, ${g.agent_collects ? 'the agent collects' : 'we collect'}` : null
   return (
     <OpsPage title={m.ref} sub={[m.customer || 'Customer not set', `${m.pol || 'POL'} → ${m.final || m.pod || 'POD'}`, m.vessel, m.qty ? `${m.qty} × ${m.size ?? 'containers'}` : ''].filter(Boolean).join(' · ')} actions={actions}>
-      <Bk><div className="bk-card bkt !pt-2" data-testid="glance-voyage"><p className="text-[13px] font-semibold text-text">{g.status}{g.import ? ', import' : ', export'}</p><KlVoyage b={{ dbId: id, cancelled: g.cancelled }} g={g} onHold={g.held} /></div></Bk>
+      <Bk><div className="bk-card bkt !pt-2" data-testid="glance-voyage"><p className="text-[13px] font-semibold text-text">{g.status}{`, ${klKind(g)}`}</p><KlVoyage b={{ dbId: id, cancelled: g.cancelled }} g={g} onHold={g.held} /></div></Bk>
       <div className="mt-3 grid grid-cols-1 items-start gap-3 md:grid-cols-2 xl:grid-cols-3" data-testid="kl-booking-glance">
         <Card title="Papers">
           <MdFacts>
             {g.hbl.length ? hblWords(g).map((h) => <MdFact key={h.no} k="House BL"><span className="text-right">{h.no}<span className="block text-[12px] text-text-muted">{h.is}</span></span></MdFact>) : <MdFact k="House BL">{none('Not made in the ERP')}</MdFact>}
-            <MdFact k="Line's MBL">{g.mbl || none()}</MdFact>
+            <MdFact k="Line's MBL">{mblWords(g) ?? none()}</MdFact>
             {g.import && <MdFact k="Line's DO">{g.line_do?.on ? `Received ${fmtDay(g.line_do.on)}` : g.line_do?.none ? 'Not needed' : none()}</MdFact>}
             {g.import && <MdFact k="Our DO">{g.do ? <span className="text-right">{g.do.no}<span className="block text-[12px] text-text-muted">Issued {fmtDay(g.do.on)}{g.do.till ? `, valid till ${fmtDay(g.do.till)}` : ''}</span></span> : g.do_marked ? `Released ${fmtDay(g.do_marked)}` : none('Not issued')}</MdFact>}
             <MdFact k="Line">{g.line || none('Not set')}</MdFact>
