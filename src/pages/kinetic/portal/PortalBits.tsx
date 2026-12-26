@@ -35,20 +35,6 @@ export function Msg({ text, ok }: { text: string; ok?: boolean }) {
   return <p role="status" className={`text-fs-caption ${ok ? 'text-chip-delivered-fg' : 'text-chip-hold-fg'}`}>{text}</p>
 }
 
-/** A row of steps with the reached ones filled (P02). */
-export function Steps({ steps, reached }: { steps: string[]; reached: number }) {
-  return (
-    <ol className="flex items-start gap-1 overflow-x-auto pb-1" aria-label="Progress">
-      {steps.map((s, i) => (
-        <li key={s} className="flex min-w-[84px] flex-1 flex-col gap-1.5">
-          <span className={`h-1.5 rounded-full ${i <= reached ? 'bg-accent' : 'bg-border'}`} aria-hidden="true" />
-          <span className={`text-fs-caption ${i <= reached ? 'font-medium text-text' : 'text-text-muted'}`}>{s}{i <= reached ? '' : ''}</span>
-        </li>
-      ))}
-    </ol>
-  )
-}
-
 /** A card title without the card header's own padding, for cards that set their own. */
 export function Title({ children, note }: { children: ReactNode; note?: ReactNode }) {
   return (

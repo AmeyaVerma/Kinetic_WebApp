@@ -6,6 +6,8 @@ import { build } from 'rolldown'
 const sql = fs.readFileSync('supabase/migrations/3620_features.sql', 'utf8'), undo = fs.readFileSync('supabase/migrations/3620_undo.sql', 'utf8')
 const inSql = [...sql.split('cross join (values')[1].split(') v(key, note)')[0].matchAll(/^\s*\('([a-z_]+)',/gm)].map((m) => m[1])
 const inUndo = [...undo.split('where key in (')[1].matchAll(/'([a-z_]+)'/g)].map((m) => m[1]).filter((k) => k !== 'reload schema')
+const later = fs.readFileSync('supabase/migrations/3810_portal_rules_switch.sql', 'utf8') // the customer portal switch came later
+assert.ok(/select t\.id, 'portal_rules', 'false'::jsonb/.test(later) && /company_kind = 'kinetic'/.test(later), 'portal_rules starts off, for Kinetic only')
 assert.ok(/select t\.id, v\.key, 'false'::jsonb/.test(sql), 'every new switch starts off')
 assert.ok(/where t\.company_kind = 'kinetic'/.test(sql), 'rows for Kinetic only')
 
@@ -23,7 +25,7 @@ globalThis.T = { asked: [], put: 0, answer: () => ({ data: ['kinetic_rules', 'sa
 const m = await import('data:text/javascript;base64,' + Buffer.from(output[0].code).toString('base64'))
 const { FEATURE_KEYS, isFeatureKey, featureOn, startFeatures, useAuthStore } = m
 // a switch added by a later migration: its own file makes the row (off, Kinetic only) and its own undo takes it away
-const LATER = { bl_auto_sign: '3720_kl_bl_auto_sign', bl_approval_screen: '3740_kl_bl_approval_screen', bl_si_compare: '3740_kl_bl_approval_screen' }
+const LATER = { bl_auto_sign: '3720_kl_bl_auto_sign', bl_approval_screen: '3740_kl_bl_approval_screen', bl_si_compare: '3740_kl_bl_approval_screen', portal_rules: '3810_portal_rules_switch' }
 for (const [k, f] of Object.entries(LATER)) {
   const up = fs.readFileSync(`supabase/migrations/${f}.sql`, 'utf8'), down = fs.readFileSync(`supabase/migrations/${f.slice(0, 4)}_undo.sql`, 'utf8')
   assert.match(up, new RegExp(`select t\\.id, '${k}', 'false'::jsonb,.*where t\\.company_kind = 'kinetic'`), `${k} starts off, for Kinetic only`)
@@ -49,5 +51,5 @@ T.answer = () => ({ data: null, error: { code: 'PGRST202', message: 'no function
 assert.equal(featureOn('salary'), false, 'the database without the switches: off'); assert.equal(T.asked.length, 3, 'and it is not asked again')
 T.answer = () => ({ data: ['*'], error: null }); open('k', 'z'); await settle()
 assert.equal(featureOn('salary'), false, "RKS's answer is not used for Kinetic"); assert.equal(T.put, 1, 'the open company is put back first')
-console.log(`features: all checks passed (${inSql.length} switches)`)
+console.log(`features: all checks passed (${FEATURE_KEYS.length} switches)`)
 process.exit(0)

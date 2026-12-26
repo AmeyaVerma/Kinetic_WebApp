@@ -16,25 +16,38 @@ export interface PortalStatus {
 export interface PortalStatusInput {
   workflowStatus?: string | null
   onHold?: boolean | null
+  /** The reason in the customer's words (SQL 3802); never the internal one. */
+  holdLine?: string | null
   lcClosed?: boolean | null
   lcStage?: string | null
   doIssued?: boolean | null
   hblDraftWaiting?: boolean | null
   mode?: string | null
+  /** Kinetic table bookings: the booking's own status word from its boxes; null everywhere else */
+  statusText?: string | null
   /** True for a booking request the company has not confirmed yet (Kinetic customer and agent requests). */
   requested?: boolean | null
 }
 
 const SHORT: Record<CompanyKind, string> = { rks: 'RKS', kinetic: 'Kinetic', fedrex: 'Fedrex' }
 
+/** The status words of a Kinetic table booking and their colour. */
+const TEXT_TONE: Record<string, PortalChipTone> = {
+  Cancelled: 'grey', Closed: 'grey', Booked: 'grey', 'CRO issued': 'grey', 'Empty out': 'amber', 'Gated in': 'amber', 'BL approved': 'amber',
+  Sailed: 'blue', 'BL released': 'blue', Arrived: 'blue', Delivered: 'green', 'Empty returned': 'green',
+}
+
 export function portalStatus(s: PortalStatusInput, company: CompanyKind): PortalStatus {
   const wf = (s.workflowStatus ?? '').trim().toLowerCase()
   if (wf === 'cancelled') return { label: 'Cancelled', tone: 'grey' }
-  if (s.onHold || wf === 'on hold' || wf === 'hold') return { label: 'On hold', tone: 'red', note: `${SHORT[company]} will contact you` }
+  if (s.onHold || wf === 'on hold' || wf === 'hold') return { label: 'On hold', tone: 'red', note: s.holdLine || `${SHORT[company]} will contact you` }
+  const word = (s.statusText ?? '').trim()
+  if (word === 'Hold') return { label: 'On hold', tone: 'red', note: s.holdLine || `${SHORT[company]} will contact you` }
+  if (word) return { label: word, tone: TEXT_TONE[word] ?? 'grey' }
   if (s.requested) return { label: 'Requested', tone: 'purple' }
   if (s.lcClosed || wf === 'completed' || wf === 'closed' || wf === 'returned') return { label: 'Delivered', tone: 'grey' }
   if (s.doIssued) return { label: 'DO ready', tone: 'green' }
-  if (s.hblDraftWaiting) return { label: 'HBL draft', tone: 'amber' }
+  if (s.hblDraftWaiting) return { label: company === 'kinetic' ? 'BL draft' : 'HBL draft', tone: 'amber' }
   const stage = (s.lcStage ?? '').toLowerCase()
   if (/deliver/.test(stage)) return { label: 'Delivered', tone: 'grey' }
   if (/arriv|discharg|\bpod\b/.test(stage)) return { label: 'Arrived', tone: 'blue' }
@@ -46,19 +59,9 @@ export function portalStatus(s: PortalStatusInput, company: CompanyKind): Portal
 /** Tab buckets on the shipment list (R03): All / Active / Arriving / Delivered. */
 export function portalBucket(st: PortalStatus): 'active' | 'arriving' | 'delivered' | 'other' {
   if (st.label === 'Cancelled') return 'other'
-  if (st.label === 'Delivered') return 'delivered'
+  if (st.label === 'Delivered' || st.label === 'Empty returned' || st.label === 'Closed') return 'delivered'
   if (st.label === 'Arrived' || st.label === 'DO ready') return 'arriving'
   return 'active'
-}
-
-/** Chip colours: text and background, light tints so they read on white cards. */
-export const CHIP_STYLE: Record<PortalChipTone, { fg: string; bg: string }> = {
-  purple: { fg: '#6D28D9', bg: '#EDE9FE' },
-  grey: { fg: '#475569', bg: '#F1F5F9' },
-  amber: { fg: '#B45309', bg: '#FEF3C7' },
-  blue: { fg: '#1D4ED8', bg: '#DBEAFE' },
-  green: { fg: '#047857', bg: '#D1FAE5' },
-  red: { fg: '#B91C1C', bg: '#FEE2E2' },
 }
 
 /** Pretty names for the document slots a customer can see. */
@@ -76,7 +79,7 @@ export function invoiceState(inv: { paidAt?: string | null; reportedAt?: string 
   return 'due'
 }
 
-/** "To pay" and the other R07 counters, in the invoice's own currency only when all share one; INR otherwise. */
+/** "To pay" and the other R07 counters over invoices of one currency (totalsByCurrency splits them). */
 export function invoiceCounters(invs: { amount: number; paidAt?: string | null; reportedAt?: string | null; dueDate?: string | null }[], today: string) {
   const weekAhead = addDays(today, 7)
   const monthStart = today.slice(0, 8) + '01'
@@ -89,6 +92,12 @@ export function invoiceCounters(invs: { amount: number; paidAt?: string | null; 
     else if (i.dueDate && i.dueDate <= weekAhead) dueWeek += i.amount
   }
   return { outstanding, dueWeek, overdue, paidMonth }
+}
+
+/** The counters per currency, rupees first. Freight is billed in USD and local charges in INR, so one sum over both would be wrong. */
+export function totalsByCurrency(invs: { currency: string; amount: number; paidAt?: string | null; reportedAt?: string | null; dueDate?: string | null }[], today: string) {
+  const all = [...new Set(invs.map((i) => i.currency || 'INR'))].sort((a, b) => (a === 'INR' ? -1 : b === 'INR' ? 1 : a.localeCompare(b)))
+  return all.map((currency) => ({ currency, c: invoiceCounters(invs.filter((i) => (i.currency || 'INR') === currency), today) }))
 }
 
 export function addDays(isoDay: string, n: number): string {

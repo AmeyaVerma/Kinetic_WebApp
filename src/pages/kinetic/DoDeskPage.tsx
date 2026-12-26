@@ -26,6 +26,10 @@ import { fmtDate } from '../../lib/dates'
 import { NotSwitchedOn } from './KlState'
 import { KlReleaseGate } from '../../components/kinetic/KlReleaseGate'
 import { klRpc, loadDo, loadDoBoard, type DoRow, type DoState, type KlDo } from './klRelease'
+import { SendToCustomer } from '../../components/kinetic/SendToCustomer'
+import { klDocPdf } from '../../lib/klPortalDocs'
+import { useDataStore } from '../../store/useDataStore'
+import { useCurrentUser } from '../../store/useAuthStore'
 import { useUrlParam } from '../../lib/useUrlState'
 import { useInTab } from '../../components/ui/inTab'
 
@@ -58,7 +62,15 @@ export function DoDeskPage() {
   // My work today opens the desk on one booking (?open=)
   const [asked] = useState(() => new URLSearchParams(window.location.search).get('open'))
 
-  const load = useCallback(async () => { setBoard(await loadDoBoard()) }, [])
+  // the customer pressed Request DO on the portal (SQL 3823); sending the DO closes it
+  const rules = useFeature('portal_rules')
+  const [wanted, setWanted] = useState<ReadonlySet<string>>(new Set())
+  const load = useCallback(async () => {
+    setBoard(await loadDoBoard())
+    if (!rules) return
+    const { data } = await supabase.rpc('kl_do_asked')
+    setWanted(new Set(((data as { booking_id: string }[] | null) ?? []).map((x) => x.booking_id)))
+  }, [rules])
   useEffect(() => { void load() }, [load])
 
   const rows = useMemo(() => board?.rows ?? [], [board])
@@ -116,6 +128,7 @@ export function DoDeskPage() {
                   <td className="px-4 py-2.5">
                     <Link to={`/nvocc/${encodeURIComponent(r.bookingRef)}?tab=documents`} onClick={(e) => e.stopPropagation()} className="inline-flex min-h-6 items-center font-mono text-text underline-offset-2 hover:underline max-md:min-h-10">{r.bookingRef}</Link>
                     {r.hblNo && <p className="font-mono text-fs-caption text-text-muted">{r.hblNo}</p>}
+                    {wanted.has(r.bookingId) && <p><Chip variant="customs">Customer asked for the DO</Chip></p>}
                   </td>
                   <td className="px-4 py-2.5 text-text">{r.consignee ?? ''}</td>
                   <td className="px-4 py-2.5 text-text">{r.vessel ?? ''}<p className="text-fs-caption text-text-muted">{r.arrivedAt ? `Arrived ${fmtDate(r.arrivedAt)}` : r.eta ? `ETA ${fmtDate(r.eta)}` : ''}</p></td>
@@ -137,7 +150,7 @@ export function DoDeskPage() {
 
       {!board?.missing && row && (
         <div ref={card} tabIndex={-1} aria-label={`Release of ${row.bookingRef}`} role="group" className="grid scroll-mt-24 outline-none grid-cols-1 items-start gap-5 lg:grid-cols-2">
-          <DoPreview row={row} admin={admin} onDone={(t) => { setMsg(t); void load() }} />
+          <DoPreview row={row} admin={admin} sends={rules && mayUse && (admin || can('kb.documents.use') || can('kf.documents.use'))} onSent={() => void load()} onDone={(t) => { setMsg(t); void load() }} />
           <div className="space-y-5">
             <KlReleaseGate key={row.bookingId} bookingId={row.bookingId} bookingRef={row.bookingRef} onChanged={() => void load()} />
             <AlsoHere row={row} mayUse={mayUse} onDone={load} />
@@ -150,7 +163,14 @@ export function DoDeskPage() {
   )
 }
 
-function DoPreview({ row, admin, onDone }: { row: DoRow; admin: boolean; onDone: (msg: string) => void }) {
+function DoPreview({ row, admin, sends, onSent, onDone }: { row: DoRow; admin: boolean; sends: boolean; onSent: () => void; onDone: (msg: string) => void }) {
+  const me = useCurrentUser()
+  const makePdf = async () => {
+    await useDataStore.getState().fetchBookings() // the DO number and dates are on the booking since it was issued
+    const b = useDataStore.getState().bookings.find((x) => x.dbId === row.bookingId)
+    if (!b) throw new Error('The booking could not be read just now. Try again.')
+    return { blob: await klDocPdf(b, 'do', me?.name ?? ''), name: `${row.bookingRef}_DO.pdf` }
+  }
   const [d, setD] = useState<KlDo | null>(null)
   const [voiding, setVoiding] = useState(false)
   const [reason, setReason] = useState('')
@@ -180,6 +200,7 @@ function DoPreview({ row, admin, onDone }: { row: DoRow; admin: boolean; onDone:
           <div className="mt-3 flex flex-wrap gap-2">
             <Link to={`/nvocc/${encodeURIComponent(row.bookingRef)}?tab=documents`} className="rounded-btn border border-border px-3 py-1.5 font-medium text-accent hover:bg-surface-head">Print DO</Link>
             {admin && <Button variant="secondary" size="sm" onClick={() => setVoiding(true)}>Cancel DO</Button>}
+            {sends && <SendToCustomer key={row.bookingId} bookingId={row.bookingId} slot="DO" make={makePdf} onSent={onSent} />}
           </div>
         )}
       </div>

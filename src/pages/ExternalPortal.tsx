@@ -33,8 +33,10 @@ import { Loading } from '../components/ui/Loading'
 import { KlPortal } from './kinetic/portal/KlPortal'
 import { loadPortalMe, type PortalMe } from './kinetic/portal/klPortal'
 import { hostCompanyKind } from '../lib/hostCompany'
-import { applyPortalTab, portalHostAllowed, PORTAL_SITES } from '../lib/portalHost'
+import { applyPortalTab, pageWithoutHome, portalHostAllowed, PORTAL_SITES, type LoginCheck } from '../lib/portalHost'
 import { RksPortal } from './rks/portal/RksPortal'
+import { FirstPassword } from './rks/portal/FirstPassword'
+import { supabase } from '../lib/supabaseClient'
 import { roleCan } from '../lib/portalRoles'
 import { loadRksHome, type RksHome } from './rks/portal/rksPortal'
 
@@ -54,51 +56,69 @@ const inr = (n: number) => new Intl.NumberFormat('en-IN', { maximumFractionDigit
  * the data was seeded. Both are now the database's job.
  */
 export function ExternalPortal({ user }: { user: AppUser }) {
-  // P9: a Kinetic portal account gets the Kinetic portal (SQL 1010). Before 1010 is applied, or for RKS and Fedrex
-  // portal accounts, kl_portal_me is missing or refuses, and the portal below shows exactly as before.
+  // A Kinetic agent gets the agent portal (SQL 1010); a Kinetic customer the same portal as RKS customers, in green (docs/KINETIC_PORTAL_RULES.md).
+  // For RKS and Fedrex accounts kl_portal_me refuses.
   const [kl, setKl] = useState<{ me: PortalMe | null; rks: RksHome | null } | null>(null)
-  const [failed, setFailed] = useState(false), [again, setAgain] = useState(0)
+  const [first, setFirst] = useState<boolean | null>(null) // signed in with the password we gave (SQL 3803)
+  const [failed, setFailed] = useState(false)
+  const [closed, setClosed] = useState(false)
+  const [tries, setTries] = useState(0)
+  const ask = () => void supabase.rpc('portal_must_change_password').then(({ data, error }) => {
+    if (error && error.code !== 'PGRST202' && error.code !== '42883') return setFailed(true) // not "no": the wrong page would open. A database without 3803 has no such call.
+    setFailed(false); setClosed(false); setFirst(data === true); setTries((n) => n + 1)
+  })
+  useEffect(ask, [])
   // Pack 2.1: the tab shows the company of the address and its icon ("Kinetic Line · Agent portal").
   useEffect(() => { applyPortalTab(hostCompanyKind(), user.role === 'agent' ? 'agent' : 'customer') }, [user.role])
   useEffect(() => {
+    if (first !== false) return
     let cancelled = false
-    // Portal phase 3: an RKS customer login gets the new RKS portal once SQL 1201 is applied. Before that,
-    // rks_portal_home is missing, loadRksHome answers null and the portal below shows exactly as before.
-    // A read that failed is no answer: it says so and asks again, and never opens the older portal below under another company's name.
+    // No home: who may still get the old page is decided in pageWithoutHome (never a customer of RKS or Kinetic).
     void loadPortalMe().then(async (r) => {
-      if (r.error && !/portal users only/i.test(r.error)) throw new Error(r.error)
-      const rks = r.me ? null : await loadRksHome()
-      if (!cancelled) { setFailed(false); setKl({ me: r.me, rks }) }
-    }).catch(() => { if (!cancelled) setFailed(true) })
+      const me = r.me?.kind === 'agent' ? r.me : null
+      const got = me ? { home: null, failed: false } : await loadRksHome().then((home) => ({ home, failed: false }), () => ({ home: null, failed: true }))
+      const page = me || got.home ? null : pageWithoutHome(got.failed || !!r.me, await loginAt('rks'), await loginAt('kinetic'), user.role === 'customer' ? hostCompanyKind() : null)
+      if (cancelled) return
+      if (page === 'retry') setFailed(true)
+      else if (page === 'closed') setClosed(true)
+      else setKl({ me, rks: got.home })
+    })
     return () => { cancelled = true }
-  }, [again])
-  if (failed) return <NotOpened onAgain={() => { setFailed(false); setAgain((n) => n + 1) }} />
+  }, [first, tries, user.role])
+  if (failed) return <NoPortal onRetry={ask}>The portal did not open. Check your connection.</NoPortal>
+  if (closed) return <NoPortal onRetry={ask}>This login does not open a portal here at the moment. Please write to us.</NoPortal>
+  if (first) return <FirstPassword onDone={() => setFirst(false)} />
   if (!kl) return <Loading />
   if (kl.me) return <KlPortal user={user} me={kl.me} />
-  // Features 19 Dec, section 4: RKS customer logins work on rks.shippingdesk.in only.
-  if (kl.rks && kl.rks.companyCode === 'rks' && !portalHostAllowed('rks', window.location.hostname)) return <WrongAddress company="rks" />
+  // Features 19 Dec, section 4: a company's customer logins work on its own address only.
+  const code = kl.rks?.companyCode
+  if ((code === 'rks' || code === 'kinetic') && !portalHostAllowed(code, window.location.hostname)) return <WrongAddress company={code} />
   if (kl.rks) return <RksPortal user={user} home={kl.rks} />
   return <LegacyPortal user={user} />
 }
 
-function NotOpened({ onAgain }: { onAgain: () => void }) {
+/** Has this person a login at the company, and which kind (SQL 1200)? */
+async function loginAt(company: 'rks' | 'kinetic'): Promise<LoginCheck | 'unavailable'> {
+  const { data, error } = await supabase.rpc('portal_login_check', { p_company: company })
+  return error ? 'unavailable' : ((data as LoginCheck) ?? null)
+}
+
+/** Nothing to show, said plainly: no company name, because we may not know it. */
+function NoPortal({ onRetry, children }: { onRetry: () => void; children: string }) {
   const { signOut } = useAuthStore()
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[#F3F5F9] px-4">
-      <div role="alert" className="w-full max-w-[420px] rounded-[12px] bg-white p-6 text-center shadow-sm">
-        <h1 className="text-[18px] font-semibold text-[#0F1B2D]">Your portal could not be opened</h1>
-        <p className="mt-2 text-[13px] text-[#475569]">The connection was interrupted. Nothing is lost; please try again.</p>
-        <div className="mt-5 flex flex-col gap-2">
-          <button type="button" onClick={onAgain} className="rounded-[6px] bg-[#0F1B2D] px-4 py-2 text-[13px] font-semibold text-white">Try again</button>
-          <button type="button" onClick={() => void signOut()} className="rounded-[6px] border border-[#E2E8F0] px-4 py-2 text-[13px] text-[#0F1B2D]">Sign out</button>
-        </div>
-      </div>
+    <div className="p-8 text-center text-sm" role="alert" data-testid="no-portal">
+      <p>{children}</p>
+      <p className="mt-3 flex justify-center gap-4">
+        <button type="button" className="font-medium text-link hover:underline" onClick={onRetry}>Try again</button>
+        <button type="button" className="font-medium text-link hover:underline" onClick={() => void signOut()}>Sign out</button>
+      </p>
     </div>
   )
 }
 
 /** A company's customer login opened on another address: point to the right one, show no data. */
-function WrongAddress({ company }: { company: 'rks' }) {
+function WrongAddress({ company }: { company: 'rks' | 'kinetic' }) {
   const { signOut } = useAuthStore()
   const site = PORTAL_SITES[company]
   const url = `https://${site.host}`
@@ -418,7 +438,7 @@ function LegacyPortal({ user }: { user: AppUser }) {
               </>
             )}
 
-            {tab === 'hbl' && identity?.kind === 'customer' && <HblDraftApprovals onCount={(waiting) => setHblDrafts((c) => ({ ...c, waiting }))} />}
+            {tab === 'hbl' && identity?.kind === 'customer' && <div className="mt-5"><HblDraftApprovals onCount={(waiting) => setHblDrafts((c) => ({ ...c, waiting }))} /></div>}
 
             {tab === 'uploads' && <CustomerUploads userId={user.id} bookings={bookings} />}
 

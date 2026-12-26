@@ -1,13 +1,14 @@
+import { toSheetRow, type SheetRow } from './sheetRows'
 import { supabase } from '../../../lib/supabaseClient'
 import type { CompanyKind } from '../../../lib/company'
-import { day, withBalance, type StatementLine, type RksBox } from './rksPortalCalc'
-export { day, money, withBalance, boxLine, type StatementLine, type RksBox } from './rksPortalCalc'
+import { day, paidState, withBalance, type SiForm, type StatementLine, type RksBox } from './rksPortalCalc'
+export { day, money, whole, withBalance, boxLine, type StatementLine, type RksBox } from './rksPortalCalc'
 
 /**
  * RKS customer portal reads (pack R02 to R07). Everything comes through the SQL 1201/1202 functions, which name their
  * columns, so no MBL number, cost or agent field can reach the screen. The shipping line shows (Siddharth, 25 Dec: "Line only"). Amounts go only to Admin
- * and Accounts logins (SQL 3332). Before 1201 is applied the home call
- * fails and the old portal shows instead (ExternalPortal).
+ * and Accounts logins (SQL 3332). When the home call fails, ExternalPortal
+ * says so and offers Try again; the old portal is never shown to these customers.
  */
 export interface RksHome {
   tenantId: string
@@ -18,9 +19,17 @@ export interface RksHome {
   active: number
   waiting: number
   arrivingWeek: number
+  /** The rules of docs/RKS_PORTAL_RULES.md are on for this company (Kinetic: SQL 3830). RKS always follows them. */
+  portalRules: boolean
 }
 
 export interface RksShipmentRow {
+  /** 'nvocc': a Kinetic table booking; everything else is freight */
+  kind: 'ff' | 'nvocc'
+  /** the status word of a table booking, from its boxes */
+  statusText: string | null
+  /** the hold in the customer's words */
+  holdLine: string | null
   id: string
   ref: string
   direction: string | null
@@ -44,6 +53,8 @@ export interface RksShipmentRow {
   hblDraftWaiting: boolean
 }
 
+/** An Original House BL is on the portal as the scan copy only; the customer collects the paper one from us (Siddharth, 26 Dec 2026). The name is ours: "<BL no>_ORIGINAL...pdf". */
+export const isOriginalScan = (d: { slot: string; fileName: string }): boolean => d.slot === 'HBL' && /_ORIGINAL[_.]/.test(d.fileName)
 export interface RksDoc { id: string; bookingRef?: string; slot: string; version: number; fileName: string; publishedAt: string }
 
 export interface RksShipmentDetail extends Omit<RksShipmentRow, 'createdAt' | 'containerType' | 'numberOfContainers'> {
@@ -60,6 +71,10 @@ export interface RksShipmentDetail extends Omit<RksShipmentRow, 'createdAt' | 'c
   grossWeightKg: string | null
   freeDays: number
   freeUntil: string | null
+  canRequestDo: boolean
+  /** The BL is not issued and the booking is open (SQL 3823). */
+  canSendSi: boolean
+  doRequested: boolean
   containers: { containerNo: string; sizeType: string | null; sealNo: string | null }[]
   documents: RksDoc[]
 }
@@ -74,36 +89,46 @@ export interface RksInvoice {
   currency: string
   amount: number
   paidAt: string | null
+  /** Paid, and nobody knows when */
+  noPaidDate: boolean
   hasPdf: boolean
+  /** Set while our Finance is still checking the payment the customer told us about. */
   reportedAt: string | null
+  /** What is left to pay: part payments, TDS and credit notes taken off (SQL 3800). */
+  balance: number
+  /** Can go in a Pay now. */
+  payable: boolean
+  reported: { on: string | null; amount: number | null; reference: string | null } | null
 }
 
 type Row = Record<string, unknown>
 const s = (v: unknown) => (v == null ? null : String(v))
+/** a container that has no number yet */
+const NO_NUMBER = 'No number yet'
 const b = (v: unknown) => v === true
 
 function toShipment(r: Row): RksShipmentRow {
   return {
     id: String(r.id), ref: String(r.ref), direction: s(r.direction), mode: String(r.mode ?? ''), customerReference: s(r.customer_reference),
     origin: s(r.origin), portOfLoading: s(r.port_of_loading), destination: s(r.destination), fpod: s(r.fpod), etd: s(r.etd), eta: s(r.eta),
-    workflowStatus: s(r.workflow_status), lcStage: s(r.lc_stage), lcClosed: b(r.lc_closed), onHold: b(r.on_hold), doIssued: b(r.do_issued),
+    workflowStatus: s(r.workflow_status), lcStage: s(r.lc_stage), lcClosed: b(r.lc_closed), onHold: b(r.on_hold), holdLine: s(r.hold_line), doIssued: b(r.do_issued),
     hblNo: s(r.hbl_no), containerType: s(r.container_type), numberOfContainers: s(r.number_of_containers), createdAt: String(r.created_at ?? ''),
-    hblDraftWaiting: b(r.hbl_draft_waiting),
+    hblDraftWaiting: b(r.hbl_draft_waiting), kind: r.kind === 'nvocc' ? 'nvocc' : 'ff', statusText: s(r.status_text),
   }
 }
 
-/** null: not an RKS-style customer portal login, or 1201 is not applied yet. */
-/** null = not a login of this portal. A read that failed is thrown, never taken for that. */
+/** null: this login has no home on the new portal. A call that fails throws, so nobody takes it for that. */
 export async function loadRksHome(): Promise<RksHome | null> {
   const { data, error } = await supabase.rpc('rks_portal_home')
-  if (error && error.code !== 'PGRST202' && error.code !== '42501') throw new Error(error.message)
-  if (error || !data) return null
+  if (error) throw new Error(error.message)
+  if (!data) return null
   const r = data as Row
   const code = String(r.company_code ?? '')
   if (code !== 'rks' && code !== 'kinetic' && code !== 'fedrex') return null
   return {
     tenantId: String(r.tenant_id ?? ''), companyCode: code, companyName: String(r.company_name ?? ''), partyName: String(r.party_name ?? ''),
     portalRole: String(r.portal_role ?? 'Admin'), active: Number(r.active ?? 0), waiting: Number(r.waiting ?? 0), arrivingWeek: Number(r.arriving_week ?? 0),
+    portalRules: code === 'rks' || b(r.portal_rules),
   }
 }
 
@@ -111,6 +136,14 @@ export async function loadRksShipments(): Promise<RksShipmentRow[]> {
   const { data, error } = await supabase.rpc('rks_portal_shipments')
   if (error) throw new Error(error.message)
   return ((data ?? []) as Row[]).map(toShipment)
+}
+
+/** The customer sheet for the home page. null before SQL 3804 is on the database: the home page keeps its short list. */
+export async function loadRksSheet(): Promise<SheetRow[] | null> {
+  const { data, error } = await supabase.rpc('rks_portal_sheet')
+  if (error && notThere(error)) return null
+  if (error) throw new Error(error.message)
+  return ((data ?? []) as Row[]).map(toSheetRow)
 }
 
 export async function loadRksShipment(ref: string): Promise<RksShipmentDetail | null> {
@@ -124,9 +157,22 @@ export async function loadRksShipment(ref: string): Promise<RksShipmentDetail | 
     fpodEta: s(r.fpod_eta), lineName: s(r.line_name), vesselName: s(r.vessel_name), voyageNo: s(r.voyage_no), shipper: s(r.shipper), consignee: s(r.consignee),
     notifyParty: s(r.notify_party), commodity: s(r.commodity), packages: s(r.packages), packageType: s(r.package_type),
     grossWeightKg: s(r.gross_weight_kg), freeDays: Number(r.free_days ?? 0), freeUntil: s(r.free_until),
-    containers: ((r.containers ?? []) as Row[]).map((c) => ({ containerNo: String(c.container_no), sizeType: s(c.size_type), sealNo: s(c.seal_no) })),
+    canRequestDo: b(r.can_request_do), canSendSi: b(r.can_send_si), doRequested: b(r.do_requested),
+    containers: ((r.containers ?? []) as Row[]).map((c) => ({ containerNo: s(c.container_no) ?? NO_NUMBER, sizeType: s(c.size_type), sealNo: s(c.seal_no) })),
     documents: ((r.documents ?? []) as Row[]).map((d) => ({ id: String(d.id), slot: String(d.slot), version: Number(d.version ?? 1), fileName: String(d.file_name ?? ''), publishedAt: String(d.published_at ?? '') })),
   }
+}
+
+/** The customer wants the delivery order. Staff issue and send it; payment is checked then. */
+export async function requestDo(ref: string): Promise<void> {
+  const { error } = await supabase.rpc('kl_portal_request_do', { p_ref: ref })
+  if (error) throw new Error(notThere(error) ? 'This is not switched on yet. Please send us a message.' : error.message)
+}
+
+/** The shipping instructions as a form. Staff check them before anything goes on the booking. */
+export async function sendSi(ref: string, form: SiForm): Promise<void> {
+  const { error } = await supabase.rpc('kl_portal_send_si', { p_ref: ref, p_form: form, p_id: crypto.randomUUID() })
+  if (error) throw new Error(notThere(error) ? 'This is not switched on yet. Please send us a message.' : error.message)
 }
 
 export async function loadRksDocuments(): Promise<RksDoc[]> {
@@ -135,34 +181,56 @@ export async function loadRksDocuments(): Promise<RksDoc[]> {
   return ((data ?? []) as Row[]).map((d) => ({ id: String(d.id), bookingRef: String(d.booking_ref ?? ''), slot: String(d.slot), version: Number(d.version ?? 1), fileName: String(d.file_name ?? ''), publishedAt: String(d.published_at ?? '') }))
 }
 
-export async function loadRksInvoices(): Promise<RksInvoice[]> {
-  const { data, error } = await supabase.rpc('rks_portal_invoices')
+const notThere = (e: { code?: string; message?: string }) => e.code === 'PGRST202' || /could not find the function/i.test(e.message ?? '')
+
+export async function loadRksInvoices(kinetic: boolean): Promise<RksInvoice[]> {
+  const [{ data, error }, pay] = await Promise.all([supabase.rpc('rks_portal_invoices'), supabase.rpc('rks_portal_payable')])
   if (error) throw new Error(error.message)
-  return ((data ?? []) as Row[]).map((i) => ({
-    id: String(i.id), invoiceNo: s(i.invoice_no), docKind: String(i.doc_kind ?? ''), bookingRef: s(i.booking_ref), invoiceDate: String(i.invoice_date ?? ''),
-    dueDate: s(i.due_date), currency: String(i.currency ?? 'INR'), amount: Number(i.amount ?? 0), paidAt: s(i.paid_at), hasPdf: b(i.has_pdf),
-    reportedAt: s(i.reported_at),
-  }))
+  // before SQL 3800 the list still shows, without Pay now
+  if (pay.error && !notThere(pay.error)) throw new Error(pay.error.message)
+  const left = new Map(((pay.data ?? []) as Row[]).map((p) => [String(p.id), p]))
+  return ((data ?? []) as Row[]).map((i) => {
+    const p = left.get(String(i.id)), amount = Number(i.amount ?? 0)
+    return {
+      id: String(i.id), invoiceNo: s(i.invoice_no), docKind: String(i.doc_kind ?? ''), bookingRef: s(i.booking_ref), invoiceDate: String(i.invoice_date ?? ''),
+      dueDate: s(i.due_date), currency: String(i.currency ?? 'INR'), amount, ...paidState({ paidAt: s(i.paid_at), settledOn: s(p?.settled_on), balance: p ? Number(p.balance ?? 0) : null, docKind: String(i.doc_kind ?? ''), invoiceDate: String(i.invoice_date ?? '') }, kinetic), hasPdf: b(i.has_pdf),
+      reportedAt: p && !b(p.report_open) ? null : s(i.reported_at), balance: p ? Number(p.balance ?? 0) : i.paid_at ? 0 : amount, payable: b(p?.payable),
+      reported: p && b(p.report_open) ? { on: s(p.reported_on), amount: p.reported_amount == null ? null : Number(p.reported_amount), reference: s(p.reported_reference) } : null,
+    }
+  })
+}
+
+/** Our bank details as saved in Settings, the same ones printed on the invoice (SQL 3800). Never written in this code. */
+export interface RksBank { beneficiary: string; bank: string; account: string; code: string | null; codeLabel: 'IFSC' | 'SWIFT' }
+export async function loadRksBank(currency: string): Promise<RksBank | null> {
+  const { data, error } = await supabase.rpc('rks_portal_bank')
+  if (error) throw new Error(error.message)
+  const r = (data ?? {}) as Row
+  const usd = currency === 'USD'
+  const k = (usd ? r.usd : currency === 'INR' ? r.inr : null) as Row | null
+  if (!k?.account) return null
+  return { beneficiary: String(r.beneficiary ?? ''), bank: String(k.bank ?? ''), account: String(k.account), code: s(usd ? k.swift : k.ifsc), codeLabel: usd ? 'SWIFT' : 'IFSC' }
 }
 
 /** Proof files go to the private bucket from SQL 1208, under the path rks_portal_report_payment checks. */
-export const PROOF_TYPES = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp']
+export const PROOF_TYPES = ['application/pdf', 'image/jpeg', 'image/png']
 export const PROOF_MAX_BYTES = 10 * 1024 * 1024
 export function proofPath(tenantId: string, invoiceId: string, fileName: string, now = Date.now()): string {
   const safe = fileName.replace(/[^a-zA-Z0-9._-]/g, '_').slice(-80) || 'proof'
   return `${tenantId}/payment-proofs/${invoiceId}/${now}_${safe}`
 }
 
-export async function reportPayment(invoiceId: string, paidOn: string, amount: number, reference: string, proof?: { file: File; tenantId: string }): Promise<void> {
+/** One transfer with one UTR for one or several invoices. It only tells our Finance; nothing is marked paid. */
+export async function reportPayments(items: { invoice: string; amount: number }[], paidOn: string, reference: string, proof?: { file: File; tenantId: string }): Promise<void> {
   let path: string | null = null
   if (proof) {
-    if (!PROOF_TYPES.includes(proof.file.type)) throw new Error('The proof must be a PDF or a photo (JPG, PNG or WebP).')
+    if (!PROOF_TYPES.includes(proof.file.type)) throw new Error('The proof must be a PDF or a photo (JPG or PNG).')
     if (proof.file.size > PROOF_MAX_BYTES) throw new Error('The proof file is over 10 MB.')
-    path = proofPath(proof.tenantId, invoiceId, proof.file.name)
+    path = proofPath(proof.tenantId, items[0].invoice, proof.file.name)
     const up = await supabase.storage.from('portal-payment-proofs').upload(path, proof.file, { contentType: proof.file.type })
     if (up.error) throw new Error(`Could not upload the proof: ${up.error.message}`)
   }
-  const { error } = await supabase.rpc('rks_portal_report_payment', { p_invoice: invoiceId, p_paid_on: paidOn, p_amount: amount, p_reference: reference, p_proof_path: path })
+  const { error } = await supabase.rpc('rks_portal_report_payments', { p_items: items, p_paid_on: paidOn, p_reference: reference, p_proof_path: path })
   if (error) throw new Error(error.message)
 }
 
@@ -180,15 +248,16 @@ export function shipmentsCsv(rows: { ref: string; customerReference: string | nu
 }
 
 // SQL 1620 (features 19 Dec, section 4): receipts, customer statement and detention running per box ------------------
-/** Receipts come from the payment build's portal_receipts() (SQL 1600s, feature 1). Until it is on live the list is empty. */
+/** What we received on the customer's invoices: portal_receipts(), SQL 3800. */
 export interface RksReceipt {
   id: string; receiptNo: string | null; invoiceNo: string | null; bookingRef: string | null; receivedOn: string; currency: string
   amount: number; tdsAmount: number; mode: string | null; reference: string | null
 }
 
-export async function loadRksReceipts(): Promise<RksReceipt[]> {
+/** null when it could not be read (or before SQL 3800): the page then shows no tab, and never says that nothing was received. */
+export async function loadRksReceipts(): Promise<RksReceipt[] | null> {
   const { data, error } = await supabase.rpc('portal_receipts')
-  if (error) return []
+  if (error) return null
   return ((data ?? []) as Row[]).map((r) => ({
     id: String(r.id ?? r.receipt_id), receiptNo: s(r.receipt_no), invoiceNo: s(r.invoice_no), bookingRef: s(r.booking_ref),
     receivedOn: String(r.received_on ?? r.receipt_date ?? r.date ?? ''), currency: String(r.currency ?? 'INR'), amount: Number(r.amount ?? 0),
@@ -228,7 +297,7 @@ export async function loadRksDetention(): Promise<RksBox[]> {
   if (error) throw new Error(error.message)
   const n = (v: unknown) => (v == null ? null : Number(v))
   return ((data ?? []) as Row[]).map((r) => ({
-    ref: String(r.ref), containerNo: String(r.container_no), sizeType: s(r.size_type), dischargedOn: s(r.discharged_on), returnedOn: s(r.returned_on),
+    ref: String(r.ref), containerNo: s(r.container_no) ?? NO_NUMBER, sizeType: s(r.size_type), dischargedOn: s(r.discharged_on), returnedOn: s(r.returned_on),
     freeDays: n(r.free_days), freeEndsOn: s(r.free_ends_on), daysUsed: n(r.days_used), daysLeft: n(r.days_left), overDays: Number(r.over_days ?? 0),
     amount: n(r.amount), currency: s(r.currency), risk: String(r.risk ?? ''),
   }))

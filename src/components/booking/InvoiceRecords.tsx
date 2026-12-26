@@ -67,11 +67,12 @@ type InvoiceOwner = Pick<Booking, 'dbId' | 'bookingPartyName'>
 
 import { useCompanyKind, useFfKind, useTicksOn } from '../../lib/company'
 import { useAccess } from '../../lib/access'
+import { useFeature } from '../../lib/features'
 import { ReceiptsDialog, type ReceiptInvoice } from '../invoicing/ReceiptsDialog'
 import { MakeReceiptButton } from '../invoicing/MakeReceiptButton'
 import { money as fmtMoney } from '../../lib/invoiceCalc'
 
-export function InvoiceRecords({ booking, ff = false, hideAdd = false, again = 0, onChanged }: { booking: InvoiceOwner; ff?: boolean; hideAdd?: boolean; /** goes up when the invoice list above changed something */ again?: number; /** something changed here */ onChanged?: () => void }) {
+export function InvoiceRecords({ booking, ff = false, hideAdd = false, oldOnly = false, again = 0, onChanged }: { booking: InvoiceOwner; ff?: boolean; hideAdd?: boolean; /** Kinetic NVOCC: invoices made here are in the Payment table (BookingInvoicingTab), so only the older Zoho records are listed */ oldOnly?: boolean; /** goes up when the invoice list above changed something */ again?: number; /** something changed here */ onChanged?: () => void }) {
   const access = useAccess()
   const mayPublish = !useTicksOn() || access.can('acc.invoice.publish.use') || access.can('acc.invoice.request_release.use') // SQL 3331 (F26) asks for the same
   const [rows, setRows] = useState<InvoiceRecord[]>([])
@@ -88,6 +89,7 @@ export function InvoiceRecords({ booking, ff = false, hideAdd = false, again = 0
   const rks = useFfKind() === 'rks' && ff // KP4: an NVOCC booking's invoices keep Kinetic's own rules
   // F1 (SQL 3520): Kinetic too, NVOCC included. Paid comes from a recorded payment; "Mark as paid" by request is closed there
   const kind = useCompanyKind()
+  const rules = useFeature('portal_rules') // freight: from SQL 3830 the portal asks for these too, so we no longer call them paid
   const receipts = kind !== 'fedrex'
   const [bal, setBal] = useState<Map<string, number>>(new Map())
   const [receiptFor, setReceiptFor] = useState<ReceiptInvoice | null>(null)
@@ -115,7 +117,7 @@ export function InvoiceRecords({ booking, ff = false, hideAdd = false, again = 0
     // Invoices made in the ERP appear here once they are Tax Invoices (payment, receipt and portal); drafts and notes live in the Invoicing panel.
     // RKS (BUG-2): an issued Debit Note shows here too, so a receipt can be recorded on it (it blocks closing until paid).
     const issuedDn = (r: InvoiceRecord) => receipts && r.doc_kind === 'Debit Note' && !['Draft', 'Cancelled', 'Void'].includes(String(r.status ?? ''))
-    const shownRows = ((inv.data as InvoiceRecord[]) ?? []).filter((r) => !r.made_in_erp || r.doc_kind === 'Tax Invoice' || issuedDn(r))
+    const shownRows = ((inv.data as InvoiceRecord[]) ?? []).filter((r) => !r.made_in_erp || (!oldOnly && (r.doc_kind === 'Tax Invoice' || issuedDn(r))))
     setRows(shownRows)
     const ids = receipts ? shownRows.filter((r) => r.made_in_erp && (r.doc_kind === 'Tax Invoice' || issuedDn(r))).map((r) => r.id) : []
     if (ids.length) {
@@ -131,7 +133,7 @@ export function InvoiceRecords({ booking, ff = false, hideAdd = false, again = 0
       setReported(repErr ? new Map() : new Map(((rep as CustomerReport[]) ?? []).map((x) => [x.id, x])))
     } else setReported(new Map())
     setLoading(false)
-  }, [dbId, !!ff, receipts])
+  }, [dbId, !!ff, receipts, oldOnly])
 
   useEffect(() => {
     void load()
@@ -163,11 +165,11 @@ export function InvoiceRecords({ booking, ff = false, hideAdd = false, again = 0
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h3 className="flex items-center gap-2 text-[15px] font-semibold">
-            <FileText size={16} className="text-primary" /> {hideAdd ? 'Payment, receipts and portal' : 'Invoice records'}
+            <FileText size={16} className="text-primary" /> {oldOnly ? 'Older invoices' : hideAdd ? 'Payment, receipts and portal' : 'Invoice records'}
           </h3>
           <p className="mt-1 max-w-2xl text-xs text-muted">
             {/* M5 (Siddharth 184): on RKS release and mark paid apply at once (0839) */}
-            {hideAdd ? `${kind === 'kinetic' ? 'Record a payment' : `Mark an invoice paid${rks ? '' : ' (an Admin or Approver confirms)'}`}, attach the receipt and publish it to the customer portal. Created Tax Invoices and the older Zoho records appear here.` : 'The invoices for this booking. Each is raised in Zoho by hand; this holds its record and the Zoho PDF. Nothing here calculates GST or posts to Zoho.'}
+            {oldOnly ? 'Zoho records from before the ERP. They count as paid.' : hideAdd ? `${kind === 'kinetic' ? 'Record a payment' : `Mark an invoice paid${rks ? '' : ' (an Admin or Approver confirms)'}`}, attach the receipt and publish it to the customer portal. Created Tax Invoices and the older Zoho records appear here.` : 'The invoices for this booking. Each is raised in Zoho by hand; this holds its record and the Zoho PDF. Nothing here calculates GST or posts to Zoho.'}
           </p>
         </div>
         {!hideAdd && (
@@ -258,7 +260,7 @@ export function InvoiceRecords({ booking, ff = false, hideAdd = false, again = 0
                         <Badge tone={INVOICE_TONE.Paid} label={`Paid · ${r.paid_method ?? ''}`} />
                       ) : waiting ? (
                         <Badge tone={INVOICE_TONE['Payment awaiting approval']} label="Payment awaiting approval" />
-                      ) : kind === 'kinetic' && !r.made_in_erp ? (
+                      ) : kind === 'kinetic' && !(ff && rules) && !r.made_in_erp ? (
                         <Badge tone="neutral" label="Old invoice, counts as paid" />
                       ) : (
                         <Badge tone={INVOICE_TONE.Unpaid} label="Unpaid" />
@@ -268,7 +270,7 @@ export function InvoiceRecords({ booking, ff = false, hideAdd = false, again = 0
                       )}
                       <Badge
                         tone={r.published_to_portal ? 'info' : 'neutral'}
-                        label={r.published_to_portal ? 'On portal' : 'Not on portal'}
+                        label={oldOnly ? (r.published_to_portal ? 'Sent to customer' : 'Not sent') : r.published_to_portal ? 'On portal' : 'Not on portal'}
                       />
                     </div>
                     {!r.paid_at && reported.has(r.id) && <CustomerReportLine rep={reported.get(r.id) as CustomerReport} currency={r.currency ?? 'INR'} onError={setError} />}
@@ -280,11 +282,11 @@ export function InvoiceRecords({ booking, ff = false, hideAdd = false, again = 0
                           size="sm"
                           variant="ghost"
                           onClick={async () => {
-                            const ok = await run(() => supabase.rpc('publish_invoice', { p_invoice: r.id }), 'Published to the portal.')
+                            const ok = await run(() => supabase.rpc('publish_invoice', { p_invoice: r.id }), oldOnly ? 'Sent. The customer sees it on the portal now.' : 'Published to the portal.')
                             if (!ok) setReleaseFor(r.id)
                           }}
                         >
-                          Publish to portal
+                          {oldOnly ? 'Send to customer' : 'Publish to portal'}
                         </Button>
                       )}
                       {r.paid_at && (
@@ -360,11 +362,11 @@ export function InvoiceRecords({ booking, ff = false, hideAdd = false, again = 0
 
       {receiptFor && <ReceiptsDialog invoice={receiptFor} onClose={() => setReceiptFor(null)} onChanged={() => { void load(); onChanged?.() }} />}
 
-      <p className="flex items-start gap-1.5 text-[11px] text-muted">
+      {!oldOnly && <p className="flex items-start gap-1.5 text-[11px] text-muted">
         <Info size={12} className="mt-0.5 shrink-0" />
         Publishing shows the invoice record to the customer. Its PDF stays in private storage and
         is not downloadable from the portal yet.
-      </p>
+      </p>}
     </Card>
   )
 }
