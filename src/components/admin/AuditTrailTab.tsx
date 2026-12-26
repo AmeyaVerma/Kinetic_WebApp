@@ -233,7 +233,7 @@ export function AuditTrailTab() {
           <label className="text-[11px] font-semibold text-muted">Record type
             <Select value={recType} onChange={(e) => setRecType(e.target.value)} className="mt-0.5 max-w-[12rem]">
               <option value="">All records</option>
-              {[['ff_shipments', 'Booking'], ['invoices', 'Invoice'], ['quotations', 'Quote'], ['parties', 'Customer / party'], ['approvals', 'Approval'], ['rks_invoice_approvals', 'Invoice approval'], ['soa_months', 'SOA'], ['period_closes', 'Period close']].map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+              {[['ff_shipments', 'Booking'], ['invoices', 'Invoice'], ['quotations', 'Quote'], ['parties', 'Customer / party'], ['approvals', 'Approval'], ['rks_invoice_approvals', 'Invoice approval'], ['soa_months', 'SOA'], ['period_closes', 'Period close'], ...MONEY_RECORDS].map(([k, l]) => <option key={k} value={k}>{l}</option>)}
             </Select>
           </label>
           {(who || from || to || recType) && <Button size="sm" variant="ghost" onClick={() => { setWho(''); setFrom(''); setTo(''); setRecType('') }}>Clear filters</Button>}
@@ -288,6 +288,10 @@ export function AuditTrailTab() {
   )
 }
 
+/** SQL 3668, 3669: the money and container records that keep a history (RKS and Kinetic). */
+const MONEY_RECORDS: [string, string][] = [['sales_purchase_docs', 'Line or vendor invoice'], ['vendor_bills', 'Vendor bill'], ['purchase_payments', 'Payment to a vendor'], ['invoice_receipts', 'Payment received'], ['bank_txn_links', 'Bank match'], ['soa_rebate_invoices', 'Rebate debit note'], ['agent_statement_payments', 'Payment on an agent statement'],
+  ['kl_slot_rates', 'Slot rate'], ['kl_booking_slot_costs', 'Slot cost on a booking'], ['container_events', 'Container event'], ['booking_containers', 'Container on a booking'], ['kl_leases', 'Lease'], ['kl_empty_moves', 'Empty move'], ['mnr_estimates', 'Repair estimate'], ['dnd_billing', 'Detention bill']]
+
 const withA = (w: string) => `${/^[aeio]/i.test(w) ? 'an' : 'a'} ${w}`
 
 function humanTable(table: string): string {
@@ -315,6 +319,12 @@ function humanTable(table: string): string {
     company_settings: 'company setting',
     signing_pins: 'signing PIN',
     profiles: 'user profile',
+    vendor_bills: 'vendor bill', vendor_bill_lines: 'vendor bill line', purchase_payments: 'payment to a vendor', bank_txn_links: 'bank match', paid_line_ok: 'payment said to be right',
+    zoho_bank_matches: 'suggested bank match', zoho_bills: 'bill sent to Zoho', soa_rebate_invoices: 'rebate debit note', sales_purchase_docs: 'line or vendor invoice', sales_purchase_links: 'link between a sale and a purchase',
+    agent_statement_payments: 'payment on an agent statement', rks_credit_note_yes: 'yes for a credit note', ff_line_paid: 'line paid mark',
+    kl_slot_rates: 'slot rate', kl_booking_slot_costs: 'slot cost on a booking', kl_leases: 'lease', kl_lease_boxes: 'container on a lease', kl_empty_moves: 'empty move', kl_empty_move_boxes: 'container on an empty move',
+    container_events: 'container event', booking_containers: 'container on a booking', container_hire_costs: 'container hire cost', dnd_billing: 'detention bill',
+    mnr_jobs: 'repair job', mnr_estimates: 'repair estimate', mnr_estimate_lines: 'repair estimate line', mnr_estimate_line_costs: 'repair cost',
   }
   return names[table] ?? table.replace(/_/g, ' ')
 }

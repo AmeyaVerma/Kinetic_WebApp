@@ -7,6 +7,7 @@ import { amountIn } from '../shared'
 import { Button } from '../../ui/Button'
 import { BankSeveral } from './BankSeveral'
 import { payRpc } from '../../../lib/payRpc'
+import { HistoryFold } from '../../admin/HistoryFold'
 import { PayReason } from '../../invoicing/PayReason'
 import { bookingPath, linkLabel, matchChip, round2, type BankLink, type BankSuggestion, type LineMatch } from './bankMatchText'
 
@@ -184,6 +185,7 @@ export function BankMatchPanel({ line, m, isAdmin, onClose, onChanged, several, 
                     ) : (l.kind !== 'receipt' || l.paid_before || isAdmin) ? (
                       <button className="mt-1.5 text-[11.5px] font-medium text-danger hover:underline" onClick={() => { setRemoving(l.id); setWhy('') }} data-testid="bank-match-remove">Remove this match</button>
                     ) : <p className="mt-1.5 text-[11px] text-text-muted">This match recorded a payment; an Admin can remove it (the payment is voided with it).</p>}
+                    <HistoryFold table="bank_txn_links" recordId={l.id} className="mt-1.5" />
                   </li>
                 ))}
               </ul>

@@ -26,6 +26,7 @@ import { notPaidNow } from '../../lib/doneMotion'
 import { PaidStamp, usePaidStamp } from '../ui/doneMotion'
 import { approvalStates, type ApprovalState } from '../../lib/invoiceApprovalStates'
 import { PayReason } from './PayReason'
+import { HistoryFold } from '../admin/HistoryFold'
 import { ZohoPayButton } from './ZohoPayButton'
 
 const BankMatchPanel = lazy(() => import('../finance/section/BankMatch').then((m) => ({ default: m.BankMatchPanel })))
@@ -499,6 +500,7 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
                         ) : <button className="text-link hover:underline" onClick={() => { setVoiding(r.id); setWhy('') }}>Void</button>)}
                       </div>
                       {!r.voided_at && <ZohoPayButton invoiceId={invoice.id} receiptId={r.id} isAdmin={isAdmin} />}
+                      <HistoryFold table="invoice_receipts" recordId={r.id} className="mt-1 no-underline" />
                     </div>
                   ))}
                 </div>

@@ -1,3 +1,4 @@
+import { HistoryFold } from '../admin/HistoryFold'
 import { useCallback, useEffect, useState } from 'react'
 import { useAccess } from '../../lib/access'
 import { Button } from '../ui/Button'
@@ -309,6 +310,7 @@ function BillCard({ bill: b, lines, pays, isAdmin, buyInr, onView, onChanged, sl
           )}
         </div>
       )}
+      <HistoryFold table="vendor_bills" recordId={b.id} />
       {msg && <p className="text-xs text-muted">{msg}</p>}
     </div>
   )

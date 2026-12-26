@@ -13,6 +13,8 @@ import { EMPTY_FORM, formOf, formProblem, invoiceWarnings, rateWarnings, readInv
 import type { LineCharge, LineInvoice } from '../../lib/lineInvoice'
 import { NV_COST_TYPES, NV_COST_WORD, costTypeOf, type NvCostType } from '../../lib/nvCostType'
 import { useFeature } from '../../lib/features'
+import { useIsAdminView } from '../ui/AdminOnlyTag'
+import { RecordHistory } from '../admin/RecordHistory'
 
 /**
  * The vendor's invoice kept with a sales invoice (Siddharth, 23 Dec, SQL 2850): uploaded on the sales invoice, listed under the booking's
@@ -235,6 +237,8 @@ export function PurchaseRow({ d, forInvoice, mayLink, mayPay, run, onError, tabl
   const [paying, setPaying] = useState(false)
   const [joining, setJoining] = useState(false)
   const [edit, setEdit] = useState<InvoiceForm | null>(null)
+  const [hist, setHist] = useState(false)
+  const admin = useIsAdminView(), histOn = useFeature('money_history'), mayHist = admin && histOn // SQL 3668: Admins only
   const typed = useFeature('purchase_once'), co = useCompanyKind()
   const nvDoc = typed && co !== 'rks' && !d.ff_id && !!d.booking_ref
   const [kind, setKind] = useState<PurchaseKind>(d.kind ?? 'other')
@@ -272,12 +276,13 @@ export function PurchaseRow({ d, forInvoice, mayLink, mayPay, run, onError, tabl
           {mayLink && d.confirmed && (d.zoho ? <button type="button" className={link} onClick={() => void run(supabase.rpc('purchase_doc_link', { p_doc: d.id, p_zoho_id: null }), 'Unlinked.')}>Unlink bill</button>
             : <button type="button" className={link} data-testid="purchase-doc-link" aria-expanded={q !== null} onClick={() => { setBills(null); setPaying(false); setJoining(false); setQ(q === null ? '' : null) }}>{q === null ? 'Link Zoho bill' : 'Close'}</button>)}
           {table?.connect && d.confirmed && <button type="button" className={link} data-testid="purchase-connect" aria-expanded={joining} onClick={() => { setJoining(!joining); setPaying(false); setQ(null) }}>{joining ? 'Close' : sales.length ? 'Connect another sale' : 'Connect sales invoice'}</button>}
+          {mayHist && <button type="button" className={link} data-testid="purchase-history" aria-expanded={hist} onClick={() => setHist(!hist)}>{hist ? 'Close history' : 'History'}</button>}
           {/* on a sales invoice a purchase of the booking is unticked, not deleted */}
           {d.may_remove && !(forInvoice && d.confirmed) && (sure
             ? <span className="flex items-center gap-2"><button type="button" className="font-semibold text-er hover:underline" onClick={() => void run(supabase.rpc('purchase_doc_remove', { p_doc: d.id }), 'Removed.')}>Remove it</button><button type="button" className="text-muted hover:underline" onClick={() => setSure(false)}>Keep</button></span>
             : <button type="button" className="text-muted hover:text-er hover:underline" onClick={() => setSure(true)}>Remove</button>)}
   </>
-  const details = d.payments.length > 0 || paying || joining || edit || d.buy_note || d.rate_notes?.length || (q !== null && !d.zoho) ? <>
+  const details = d.payments.length > 0 || paying || joining || edit || hist || d.buy_note || d.rate_notes?.length || (q !== null && !d.zoho) ? <>
       {d.buy_note && <p className="mt-1.5 text-[13px] font-medium text-er" data-testid="purchase-buy-note">{d.buy_note}</p>}
       {d.rate_notes?.map((t) => <p key={t} className="mt-1.5 break-words text-[13px] font-medium text-er" data-testid="purchase-rate-note">{t}</p>)}
       {edit && (
@@ -292,6 +297,7 @@ export function PurchaseRow({ d, forInvoice, mayLink, mayPay, run, onError, tabl
           {d.payments.map((p) => <li key={p.id}>Paid <b className="font-semibold tabular-nums text-heading">{cash(p.amount)}</b> on {fmtDate(p.date)}{p.payee ? ` to ${p.payee}` : ''}{p.reference ? ` · ${p.reference}` : ''}{mayPay && <button type="button" className="ml-2 font-semibold text-link hover:underline" onClick={() => void run(supabase.rpc('bank_unlink', { p_link: p.id, p_reason: 'Unlinked from the purchase invoice' }).then(({ error }) => ({ error })), 'Payment unlinked.')}>Unlink</button>}</li>)}
         </ul>
       )}
+      {hist && <div className="mt-2 rounded-btn border border-line px-3 py-2"><RecordHistory table="sales_purchase_docs" recordId={d.id} /></div>}
       {joining && <SalesPicker d={d} run={run} onError={onError} onDone={() => setJoining(false)} />}
       {paying && <PayPicker d={d} run={run} onError={onError} onDone={() => setPaying(false)} />}
       {q !== null && !d.zoho && (
