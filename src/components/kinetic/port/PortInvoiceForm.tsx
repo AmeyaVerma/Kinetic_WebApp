@@ -65,10 +65,11 @@ export function PortInvoiceForm({ onClose, onSaved, start = 'port' }: { onClose:
   // the containers of a booking, for a bill that names bookings and not containers
   const addBooking = async () => {
     setErr('')
-    const r = await klRpc('kl_booking_boxes', { p_ref: ref.trim() }), found = (r.data as { container_no: string; size: string | null }[] | null) ?? []
+    const named = ref.trim().toUpperCase() // the booking the person typed, also when a container was on another booking nearer the invoice date
+    const r = await klRpc('kl_booking_boxes', { p_ref: named }), found = (r.data as { container_no: string; size: string | null }[] | null) ?? []
     if (r.error) { setErr(r.error); return }
     if (!found.length) { setErr(`${ref.trim().toUpperCase()} has no containers yet.`); return }
-    setRows((x) => { const have = new Set(x.map((y) => tight(y.no))); return [...x.filter((y) => y.no.trim() || y.amount.trim()), ...found.filter((b) => !have.has(b.container_no)).map((b) => row({ containerNo: b.container_no, size: b.size ?? '', charge: x.at(-1)?.charge || (cost === 'port' ? '' : costWord(cost)) }))] })
+    setRows((x) => { const have = new Set(x.map((y) => tight(y.no))); return [...x.filter((y) => y.no.trim() || y.amount.trim()), ...found.filter((b) => !have.has(b.container_no)).map((b) => row({ containerNo: b.container_no, size: b.size ?? '', charge: x.at(-1)?.charge || (cost === 'port' ? '' : costWord(cost)) }, named))] })
     setRef(''); setHow(''); setChecked(false)
   }
   const patch = (k: number, p: Partial<Row>) => { setChecked(false); setRows((x) => x.map((r) => (r.key === k ? { ...r, ...p } : r))) }
@@ -91,7 +92,7 @@ export function PortInvoiceForm({ onClose, onSaved, start = 'port' }: { onClose:
   const boxes = useMemo(() => [...new Set(rows.map((r) => tight(r.no)).filter((x) => /^[A-Z]{4}\d{7}$/.test(x)))].sort(), [rows])
   const boxKey = boxes.join(',')
   useEffect(() => { let live = true; const t = setTimeout(() => { void matchBoxes(boxKey ? boxKey.split(',') : [], h.date).then((r) => { if (live) { setMatches((old) => { if (JSON.stringify([...old]) !== JSON.stringify([...r.map])) setChecked(false); return r.map }); if (r.error) setErr(r.error) } }) }, 250); return () => { live = false; clearTimeout(t) } }, [boxKey, h.date])
-  const bookingOf = (r: Row): PortMatch | null => (r.who === 'other' ? null : (matches.get(tight(r.no)) ?? []).find((m) => !r.who || m.booking_id === r.who) ?? null)
+  const bookingOf = (r: Row): PortMatch | null => (r.who === 'other' ? null : (matches.get(tight(r.no)) ?? []).find((m) => !r.who || m.booking_id === r.who || m.booking_ref.toUpperCase() === r.who) ?? null)
   // the lump sum shared over the rows the person has listed
   const taxable = n(h.taxable) ?? 0, gst = n(h.gst) ?? 0
   const applySplit = (m: 'teu' | 'equal', list = rows) => {
@@ -187,7 +188,7 @@ export function PortInvoiceForm({ onClose, onSaved, start = 'port' }: { onClose:
                 <td className="py-1 pr-2 max-md:p-0"><input aria-label={`Amount of ${name}`} className={`${cell} text-right tabular-nums`} inputMode="decimal" value={r.amount} placeholder="Amount" onChange={(e) => { patch(r.key, { amount: e.target.value }); if (mode === 'lump') setTyped(true) }} /></td>
                 <td className="py-1 pr-2 max-md:col-span-2 max-md:p-0"><select aria-label={`Whose is ${name}`} className={`${cell} ${b ? 'font-semibold' : 'text-text-2'}`} value={b ? b.booking_id : 'other'} onChange={(e) => patch(r.key, { who: e.target.value })}>
                   {all.map((m) => <option key={m.booking_id} value={m.booking_id}>Ours: {m.booking_ref}, {m.direction.toLowerCase()}, {fmtDate(m.day)}</option>)}<option value="other">Other party, left out</option></select>
-                  {all.length > 1 && b && <span className="mt-0.5 block text-fs-caption text-text-2">It was on {all.length} of our bookings. The one closest to the invoice date is chosen.</span>}{b && b.away > 60 && <span className="mt-0.5 block text-fs-caption text-warning">That booking is {b.away} days away from the invoice date. Check it.</span>}</td>
+                  {all.length > 1 && b && !r.who && <span className="mt-0.5 block text-fs-caption text-text-2">It was on {all.length} of our bookings. The one closest to the invoice date is chosen.</span>}{b && b.away > 60 && <span className="mt-0.5 block text-fs-caption text-warning">That booking is {b.away} days away from the invoice date. Check it.</span>}</td>
                 <td className="py-1 max-md:col-span-2 max-md:p-0 max-md:text-right"><button type="button" aria-label={`Remove ${name}`} title="Remove" className="inline-flex h-8 min-w-8 items-center justify-center gap-1 rounded-btn text-text-2 hover:bg-surface-head hover:text-danger max-md:h-10 max-md:px-3" onClick={() => { setRows((x) => x.filter((y) => y.key !== r.key)); setHow(''); setChecked(false) }}><X size={15} aria-hidden="true" /><span className="md:hidden">Remove</span></button></td></tr>
             })}</tbody></table></div>}
         <div className="flex flex-wrap items-end gap-3 border-t border-border px-5 py-3">
