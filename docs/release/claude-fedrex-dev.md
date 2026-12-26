@@ -2,9 +2,9 @@
 
 ## 27 Dec 2026: the CFS app, built like RKS where a CFS works the same way
 
-**State: built and tested on local copies only (again on 27 Dec with main merged in: 96 of 96). Nothing is live. It waits for the owner's yes and for Release & QA.**
+**State: built and tested on local copies only (again on 27 Dec with main `914475f5` merged in: 99 of 99). Nothing is live. It waits for the owner's yes and for Release & QA.**
 
-The branch holds `main` as of 27 Dec (`039f3f06`, with the big RKS and Kinetic build). SQL numbers 3900 to 3999 are kept for Fedrex. SQL 3900 to 3905; nothing below 3900 is touched.
+The branch holds `main` as of 27 Dec (`914475f5`, with the big build and the portals). SQL numbers 3900 to 3999 are kept for Fedrex. SQL 3900 to 3905; nothing below 3900 is touched.
 
 ### What changed (Fedrex only)
 - **CFS OUT**: what a box still needs is listed before it goes (hold, valid DO, NOC naming the box, invoice paid). Payment first for everybody (Siddharth, 27 Dec); the switch for customers with credit days is there and off. NOC as PDF, bulk moves in the yard pages, empty return with depot and EIR, day out can be typed.
