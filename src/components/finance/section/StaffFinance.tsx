@@ -385,11 +385,12 @@ function OwedBesides() {
   useEffect(() => { if (!on) return; let live = true; void customersOwe().then((r) => { if (live) setO(r) }); return () => { live = false } }, [on])
   if (!on || !o) return null
   const cur = Object.entries(o.by_currency ?? {}).filter(([, v]) => Number(v)), split = splitLabel(Object.fromEntries(cur.map(([c, v]) => [c, Number(v)])))
+  const loose = Number(o.inr ?? 0) - Number(o.freight?.inr ?? 0) - Number(o.nvocc?.inr ?? 0)
   return (
     <div className="space-y-1.5 text-[13px] text-text-2" data-testid="owed-besides">
-      {!!(o.nvocc?.n || o.freight?.n) && <p>Freight bookings {inrShort(Number(o.freight?.inr ?? 0))}, NVOCC bookings {inrShort(Number(o.nvocc?.inr ?? 0))}{cur.some(([c]) => c !== 'INR') && <>. In its own currency: {split}</>}.</p>}
+      {!!(o.nvocc?.n || o.freight?.n) && <p>Freight bookings {inrShort(Number(o.freight?.inr ?? 0))}, NVOCC bookings {inrShort(Number(o.nvocc?.inr ?? 0))}{loose >= 1 && <>, without a booking {inrShort(loose)}</>}{cur.some(([c]) => c !== 'INR') && <>. In its own currency: {split}</>}.</p>}
       {!!o.agents?.n && <div><p>Agents owe {inrShort(Number(o.agents.inr))} on their statements, not in the balance above:</p>
-        <ul className="mt-1 flex flex-wrap gap-x-4 gap-y-1">{o.agents.rows.map((a) => <li key={a.id}><Link className="text-link hover:underline" to={`/soa/nvocc/${a.id}`}>{a.ref}</Link> {a.agent} · {amountIn(a.currency, Number(a.balance), 0)}</li>)}</ul></div>}
+        <ul className="mt-1 flex flex-wrap gap-x-4 gap-y-1">{o.agents.rows.map((a) => <li key={a.id}><Link className="text-link underline" to={`/soa/nvocc/${a.id}`}>{a.ref}</Link> {a.agent} · {amountIn(a.currency, Number(a.balance), 0)}</li>)}</ul></div>}
     </div>
   )
 }

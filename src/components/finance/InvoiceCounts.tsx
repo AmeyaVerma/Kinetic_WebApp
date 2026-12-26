@@ -137,7 +137,7 @@ export function InvoiceCounts({ invoices, ffShipments, nvoccBookings, active = n
 
   const stepNames = (dir: string) => Array.from(new Set(steps.filter((s) => s.direction.toLowerCase() === dir.toLowerCase()).map((s) => s.name)))
   const pickLine = withNvocc
-    ? `${c.unbilled.ships.length} freight · ${c.unbilled.nvocc.length} NVOCC, ${one ? 'sailed or arrived, invoice to make' : 'no Tax Invoice yet'}`
+    ? `${c.unbilled.ships.length} freight · ${c.unbilled.nvocc.length} NVOCC${one ? ' to invoice' : ', no Tax Invoice yet'}`
     : pick.Import || pick.Export
     ? [pick.Import && `imports past “${pick.Import}”`, pick.Export && `exports past “${pick.Export}”`].filter(Boolean).join(', ')
     : 'no Tax Invoice yet'
