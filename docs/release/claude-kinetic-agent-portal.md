@@ -2,7 +2,7 @@
 
 27 Dec 2026. Built and tested on local copies. Nothing of it is live. The owner approved the pages on 26 Dec 2026. **That is not a go-ahead: it goes live only when Siddharth says so.** Rules: `docs/KINETIC_PORTAL_RULES.md`, "Agent portal".
 
-**It goes after the Kinetic customer portal** (3810 to 3830, `claude-kinetic-portals.md`), as a separate release. This branch starts from commit `22f74088` of `claude/kinetic-portals`; that branch has nothing of the agent portal.
+**It goes after the Kinetic customer portal** (3810 to 3830, `claude-kinetic-portals.md`), as a separate release. This branch starts from commit `41fd7161` of `claude/kinetic-portals`; that branch has nothing of the agent portal.
 
 ## What it does (behind the switch `agent_portal`)
 - Agents: Home, Bookings with Hold, Release or Release against original BL, Containers, Gate moves with the EIR, TDR, SOA, Requests, Messages, Profile and users.
@@ -10,6 +10,7 @@
 - 3840 logins and what an agent may see. 3841 containers and gate moves. 3842 TDR. 3843 SOA. 3844 bookings, release, freight collected, requests. 3850 the switch.
 - Changed after the review: the copy of an unpaid BL waits while the TDR goes (3842), a new login needs the uploaded agreement file (3840), SOA and messages stay open 60 days after the agreement ends (3840, 3843). These three follow our own proposals; Siddharth approved the pages without answering them one by one.
 - A customer's booking request without a weight can now be approved too (3844); before it always failed.
+- The agent ticks "Hazardous cargo" on a booking request. The Approvals card says so in red, and the accepted booking is marked Haz, so it waits for the MSDS (3844).
 
 ## Order
 1. 3840 to 3844, each in one transaction, then its proof in `supabase/proofs/`. 3840, 3841, 3842 and 3843 change rules on the file storage or on tables: use the role that owns the storage tables.

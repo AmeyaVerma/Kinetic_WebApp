@@ -319,7 +319,7 @@ select pg_temp.t('aview', 'a view-only login', pg_temp.ask('Mundra', 'Jebel Ali'
 select pg_temp.t('atemp', 'a temporary password', pg_temp.ask('Mundra', 'Jebel Ali'), 'password');
 select pg_temp.t('aops', 'an export to their port', pg_temp.ask('Mundra', 'Jebel Ali'));
 select pg_temp.t('oadm', 'an import from their port', pg_temp.ask('Shanghai', 'Nhava Sheva'));
-select pg_temp.t('oadm', 'a cross trade', pg_temp.ask('Shanghai', 'Jebel Ali'));
+select pg_temp.t('oadm', 'a cross trade', pg_temp.ask('Shanghai', 'Jebel Ali', '{"hazardous": true}'));
 select pg_temp.v('pg', 'the way of the cargo follows from the ports', $q$select string_agg(payload ->> 'direction', ' ' order by payload ->> 'pol', payload ->> 'pod') from booking_requests where payload ->> 'customerName' = 'Shipper abroad'$q$, 'Export Export Import');
 select pg_temp.v('pg', 'the others who answer agents hear of it', $q$select concat(pg_temp.bells('answer', 'From the agent Demo Agent One'), pg_temp.bells('plain', 'From the agent%'))$q$, '10');
 select pg_temp.v('aadm', 'the whole office sees it', $q$select concat_ws('|', x ->> 'kind', x ->> 'summary', x ->> 'status', x ->> 'sent_by', x ->> 'ref') from jsonb_array_elements(kl_agent_requests()) x$q$, 'booking|2 x 20GP, Mundra to Jebel Ali, Tiles, Shipper abroad|Waiting|Person aops');
@@ -332,13 +332,13 @@ select pg_temp.t('answer', 'a customer who is not active', pg_temp.party('Mundra
 select pg_temp.t('answer', 'chooses the customer', pg_temp.party('Mundra-Jebel Ali', 'P'));
 select pg_temp.t('admin', 'accepts it', format('select kl_decide_portal_request(%L, true)', pg_temp.appr(pg_temp.req('Mundra-Jebel Ali'))));
 select pg_temp.t('admin', 'the customer after that', pg_temp.party('Mundra-Jebel Ali', 'P'), 'decided already');
-create function pg_temp.made(p text) returns text language sql security definer set search_path = public, pg_temp as $$ select concat_ws('|', b.direction, b.booking_party_name, coalesce((select a.name from agents a where a.id::text = b.origin_agent_id), '-'), coalesce((select a.name from agents a where a.id = b.pod_agent_id), '-'), b.cross_trade, b.container_qty) from bookings b join booking_requests r on r.booking_id = b.id where r.id = pg_temp.req(p) $$;
-select pg_temp.v('pg', 'the booking has the customer, and this agent at the POD', $q$select pg_temp.made('Mundra-Jebel Ali')$q$, 'Export|Alpha Test Co|-|Demo Agent One|f|2');
+create function pg_temp.made(p text) returns text language sql security definer set search_path = public, pg_temp as $$ select concat_ws('|', b.direction, b.booking_party_name, coalesce((select a.name from agents a where a.id::text = b.origin_agent_id), '-'), coalesce((select a.name from agents a where a.id = b.pod_agent_id), '-'), b.cross_trade, b.container_qty, b.hazmat_status) from bookings b join booking_requests r on r.booking_id = b.id where r.id = pg_temp.req(p) $$;
+select pg_temp.v('pg', 'the booking has the customer, and this agent at the POD', $q$select pg_temp.made('Mundra-Jebel Ali')$q$, 'Export|Alpha Test Co|-|Demo Agent One|f|2|Non-Haz');
 select pg_temp.v('aview', 'the office sees the booking', $q$select concat_ws('|', x ->> 'status', kl_agent_booking(x ->> 'ref') ->> 'end') from jsonb_array_elements(kl_agent_requests()) x$q$, 'Accepted|POD');
 select pg_temp.v('pg', 'and is told on its own page', $q$select link from notifications where user_id = pg_temp.g('aops') and title = 'Your booking request'$q$, '/agent/requests');
 select pg_temp.t('admin', 'sets and accepts: ' || r, 'select 1 from (' || pg_temp.party(r, 'P') || ' offset 0) a') from unnest(array['Shanghai-Nhava Sheva', 'Shanghai-Jebel Ali']) r;
 select pg_temp.t('admin', 'accepts ' || r, format('select kl_decide_portal_request(%L, true)', pg_temp.appr(pg_temp.req(r)))) from unnest(array['Shanghai-Nhava Sheva', 'Shanghai-Jebel Ali']) r;
-select pg_temp.v('pg', r, format('select pg_temp.made(%L)', r), x) from (values ('Shanghai-Nhava Sheva', 'Import|Alpha Test Co|Demo Agent Three|-|f|2'), ('Shanghai-Jebel Ali', 'Export|Alpha Test Co|Demo Agent Three|-|t|2')) x(r, x);
+select pg_temp.v('pg', r, format('select pg_temp.made(%L)', r), x) from (values ('Shanghai-Nhava Sheva', 'Import|Alpha Test Co|Demo Agent Three|-|f|2|Non-Haz'), ('Shanghai-Jebel Ali', 'Export|Alpha Test Co|Demo Agent Three|-|t|2|Haz')) x(r, x);
 select pg_temp.v('badm', 'B has no part in A''s cross trade', $q$select jsonb_array_length(kl_agent_bookings())$q$, '1');
 select pg_temp.t('badm', 'asks for a booking', pg_temp.ask('Nhava Sheva', 'Jebel Ali'));
 select pg_temp.t('admin', 'not accepted, with a reason', format('select kl_decide_portal_request(%L, false, %L)', pg_temp.appr(pg_temp.req('Nhava Sheva-Jebel Ali')), 'No space this month'));

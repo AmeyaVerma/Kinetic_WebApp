@@ -67,6 +67,7 @@ const ViewOnly = ({ title }: { title: string }) => <><PageHead title={title} bac
 export function AgentAskBooking({ ports, bookings, canAsk }: { ports: string[]; bookings: AgentBooking[]; canAsk: boolean }) {
   useTab('Ask for a booking')
   const go = useNavigate()
+  const [haz, setHaz] = useState(false)
   const [f, setF] = useState({ shipper: '', pol: '', pod: '', type: '20GP', qty: '1', cargo: '', ready: '', weight: '', ref: '' })
   const [st, setSt] = useState<{ busy?: boolean; err?: string }>({})
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => { const v = e.target.value; setF((x) => ({ ...x, [k]: v })); setSt({}) }
@@ -76,7 +77,7 @@ export function AgentAskBooking({ ports, bookings, canAsk }: { ports: string[]; 
     if (!f.shipper.trim() || !f.pol.trim() || !f.pod.trim() || !f.cargo.trim() || !f.ready || !(Number(f.qty) > 0)) return setSt({ err: 'Fill in the fields marked *.' })
     setSt({ busy: true })
     try {
-      await askBooking({ shipper: f.shipper.trim(), customerName: f.shipper.trim(), pol: f.pol.trim(), pod: f.pod.trim(), containerType: f.type, containerQty: String(Number(f.qty)), commodity: f.cargo.trim(), readyDate: f.ready, weightPerBoxKg: f.weight ? String(Number(f.weight)) : '', customerReference: f.ref.trim() || null })
+      await askBooking({ shipper: f.shipper.trim(), customerName: f.shipper.trim(), pol: f.pol.trim(), pod: f.pod.trim(), containerType: f.type, containerQty: String(Number(f.qty)), commodity: f.cargo.trim(), hazardous: haz, readyDate: f.ready, weightPerBoxKg: f.weight ? String(Number(f.weight)) : '', customerReference: f.ref.trim() || null })
       go('/agent/requests', { state: { sent: 'Booking request sent. Kinetic confirms it with a booking number.' } })
     } catch (e) { setSt({ err: say(e, 'Could not send the request.') }) }
   }
@@ -97,6 +98,8 @@ export function AgentAskBooking({ ports, bookings, canAsk }: { ports: string[]; 
             <Field label="Cargo ready on" need><DateInput value={f.ready} min={localDay()} onChange={(v) => set('ready')({ target: { value: v } })} className="mt-1" inputClassName="ops-input" aria-label="Cargo ready on" /></Field>
             <Field label="Your reference"><input className={BOX} maxLength={60} value={f.ref} onChange={set('ref')} /></Field>
           </div>
+          <label className="mt-4 flex min-h-6 items-center gap-2 text-[13px] text-text max-md:min-h-10"><input type="checkbox" checked={haz} onChange={(e) => setHaz(e.target.checked)} /> Hazardous cargo</label>
+          {haz && <p className="mt-1 text-[13px] text-text-muted">Kinetic will ask you for the MSDS.</p>}
           <div className="mt-4 grid gap-3"><Say err={st.err} /><div><button type="submit" disabled={st.busy} className={BTN_MAIN}>{st.busy ? 'Sending…' : 'Send to Kinetic'}</button></div></div>
         </form>
       </PCard>

@@ -56,9 +56,11 @@ export function AgentBookingAsk({ requestId, agent, canPick, onReady }: { reques
   const v = (k: string) => (p?.[k] == null ? '' : String(p[k]).trim())
   const rows: [string, string][] = [['Agent', agent], ['Export or import', v('direction')], ['From and to', [v('pol'), v('pod')].filter(Boolean).join(' to ')], ['Containers', [v('containerQty'), v('containerType')].filter(Boolean).join(' x ')], ['Cargo', v('commodity')], ['Weight per container', v('weightPerBoxKg') && `${v('weightPerBoxKg')} kg`],
     ['Shipper', v('shipper')], ['Consignee', v('consignee')], ['Cargo ready', v('readyDate') ? fmtDate(v('readyDate')) : ''], ['Their reference', v('customerReference')]]
+  const haz = v('hazardous') === 'true'
   return (
     <div className="mt-2 space-y-2 rounded-btn border border-border bg-surface-head/50 p-2.5 text-xs" data-testid="agent-booking-ask">
       {p && <div>{rows.filter(([, x]) => x).map(([k, x]) => <p key={k} className="text-text-2"><span className="font-medium text-text">{k}:</span> {x}</p>)}</div>}
+      {haz && <p className="font-semibold text-danger">Hazardous cargo. The booking needs the MSDS before it can be confirmed.</p>}
       {canPick
         ? <div className="max-w-sm"><p className="mb-1 font-semibold text-text">Customer of this booking</p>
             <PartySearchField value={who} roles={[]} commercialRole="Customer" placeholder="Search the customer" onSelect={(c) => void pick(c.id, c.name)} />

@@ -166,10 +166,10 @@ select pg_temp.swap(3844, 'public.approve_booking_request(uuid,text)', $a$  v_re
 select pg_temp.swap(3844, 'public.approve_booking_request(uuid,text)', $a$  if coalesce(trim(v_req.party_id::text), '') = '' or$a$, $b$  if v_req.agent_id is not null and v_req.party_id is null then raise exception 'Choose the customer of this booking first.' using errcode = 'restrict_violation'; end if; /* 3844 */
   if coalesce(trim(v_req.party_id::text), '') = '' or$b$);
 select pg_temp.swap(3844, 'public.approve_booking_request(uuid,text)', $a$    cancelled, workflow_status
-  ) values ($a$, $b$    cancelled, workflow_status, origin_agent_id, pod_agent_id, cross_trade /* 3844 */
+  ) values ($a$, $b$    cancelled, workflow_status, origin_agent_id, pod_agent_id, cross_trade, hazmat_status /* 3844 */
   ) values ($b$);
 select pg_temp.swap(3844, 'public.approve_booking_request(uuid,text)', $a$    false, 'Booked'
-$a$, $b$    false, 'Booked', case when v_at_pol then v_req.agent_id::text end, case when v_at_pod then v_req.agent_id end, v_cross
+$a$, $b$    false, 'Booked', case when v_at_pol then v_req.agent_id::text end, case when v_at_pod then v_req.agent_id end, v_cross, case when v_p->>'hazardous' = 'true' then 'Haz' else 'Non-Haz' end
 $b$);
 -- the form does not ask for the weight, and a booking cannot be saved without one
 select pg_temp.swap(3844, 'public.approve_booking_request(uuid,text)', $a$    nullif(v_p->>'grossWeightKg', '')::numeric,$a$, $b$    coalesce(nullif(v_p->>'grossWeightKg', '')::numeric, 0),$b$);
