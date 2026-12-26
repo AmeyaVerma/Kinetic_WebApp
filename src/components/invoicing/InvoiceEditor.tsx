@@ -11,6 +11,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { X } from 'lucide-react'
 import { loadPrintIdentity } from '../../lib/identity'
 import { supabase } from '../../lib/supabaseClient'
+import { keepPortalPdfs } from '../../lib/portalInvoicePdf'
 import { Button } from '../ui/Button'
 import { Modal } from '../ui/Modal'
 import { PartySearchField } from '../nvocc/PartySearchField'
@@ -499,6 +500,7 @@ export function InvoiceEditor({
     const { error } = await supabase.rpc('create_tax_invoice', { p_id: id })
     setBusy(false)
     if (error) return setMsg({ ok: false, text: error.message })
+    void keepPortalPdfs([id]) // on the customer portal already: the customer gets the Tax Invoice PDF in place of the proforma
     const { data: inv } = await supabase.from('invoices').select('*').eq('id', id).maybeSingle()
     if (inv) setRow(inv as InvoiceRow)
     setMsg(editsLost.current

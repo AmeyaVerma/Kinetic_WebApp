@@ -1,5 +1,6 @@
 import { Fragment, useCallback, useEffect, useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
+import { keepPortalPdfs } from '../../lib/portalInvoicePdf'
 import { openInTab } from '../../lib/openFile'
 import { invokeZohoPush } from './zohoPush'
 import { Button } from '../ui/Button'
@@ -67,6 +68,7 @@ export function BookingInvoicingTab(props: Props) {
   const [recs, setRecs] = useState<Rec[]>([])
   const [credits, setCredits] = useState<Map<string, number>>(new Map())
   const [portal, setPortal] = useState<Map<string, OnPortal>>(new Map())
+  const [noPdf, setNoPdf] = useState<string[]>([])
   const [notFound, setNotFound] = useState<{ id: string; why: string } | null>(null)
   const [payFor, setPayFor] = useState<ReceiptInvoice | null>(null)
   // 3220 (Siddharth, 24 Dec): the TDS declaration is optional, so a settled invoice is Paid; the note stays until it is in
@@ -99,6 +101,17 @@ export function BookingInvoicingTab(props: Props) {
     }
   }, [id, col, admin, rks])
   useEffect(() => { void load() }, [load])
+
+  // the customer's PDF copy follows the invoice (SQL 3471): saved again when the one on the portal no longer matches
+  const mayPublish = access.can('acc.invoice.publish.use')
+  const shown = [...portal.values()].filter((x) => x.published_to_portal).map((x) => x.id).sort().join(',')
+  useEffect(() => {
+    if (!mayPublish || !shown) return
+    let on = true
+    void keepPortalPdfs(shown.split(',')).then((x) => { if (on) setNoPdf(x) })
+    return () => { on = false }
+  }, [mayPublish, shown])
+  const retryPdf = async (i: Inv) => { setBusy(i.id); const left = await keepPortalPdfs([i.id]); setNoPdf((v) => v.filter((x) => x !== i.id || left.includes(x))); setBusy('') }
 
   const push = async (i: Inv) => {
     setBusy(i.id); setMsg('')
@@ -134,7 +147,7 @@ export function BookingInvoicingTab(props: Props) {
   if (!inv) return <Loading />
   const state = (i: Inv) => (i.zoho_invoice_id ? 'In Zoho' : i.locked_at ? 'Created' : 'Draft')
   const taxInvs = rks && seeAmounts ? inv.filter((i) => i.doc_kind === 'Proforma' || i.status !== 'Draft') : []
-  const mayPay = access.can('acc.receipts.use'), mayPublish = access.can('acc.invoice.publish.use')
+  const mayPay = access.can('acc.receipts.use')
   const numberOf = (i: Inv) => i.erp_ref ?? i.invoice_no ?? (i.doc_kind === 'Proforma' ? 'Proforma' : 'Tax Invoice')
   const totalOf = (i: Inv) => Number(i.grand_total ?? i.total_inr ?? 0)
 
@@ -173,7 +186,7 @@ export function BookingInvoicingTab(props: Props) {
                     <td className="px-3"><span className={`rounded px-2 py-0.5 text-[11px] font-semibold ${payTone(p.word)}`}>{p.word}</span>{noDecl && <span className="ml-2 text-[11px] text-warning" data-testid="tds-not-received">TDS declaration not received</span>}{i.doc_kind === 'Proforma' && p.word === 'Paid' && <span className="ml-2 text-[11px] text-text-muted">Tax Invoice can be created</span>}</td>
                     <td className="px-3 text-right">
                       <span className="inline-flex items-center justify-end gap-3">
-                        {op?.published_to_portal ? <span className="text-[11px] text-text-muted">On portal</span>
+                        {op?.published_to_portal ? <span className="text-[11px] text-text-muted">On portal{noPdf.includes(i.id) && <> · <button className="text-link hover:underline disabled:opacity-50" disabled={busy === i.id} title="The customer sees this invoice without its PDF" onClick={() => void retryPdf(i)}>{busy === i.id ? 'Saving PDF…' : 'PDF not saved, retry'}</button></>}</span>
                           : mayPublish && op && <button className="text-[12px] font-medium text-link hover:underline disabled:opacity-50" disabled={busy === i.id} onClick={() => void publish(i)} data-testid="publish-portal">Show on portal</button>}
                         {p.bal > 0.005 && mayPay
                           ? <Button size="sm" onClick={() => setPayFor(ri)} data-testid="mark-paid">{rks ? 'Record payment' : 'Paid'}</Button>

@@ -18,7 +18,8 @@ create table public.company_settings (tenant_id uuid, legal_name text, bank_name
 create table public.master_banks (tenant_id uuid, name text, active boolean, is_default boolean, usd_bank_name text, usd_account_no text, usd_swift text);
 create table public.notifications (tenant_id uuid, user_id uuid, type text, title text, body text, link text);
 create table public.ff_shipments (id uuid primary key, tenant_id uuid, ref text, booking_party_id uuid, customer_id text, closed boolean default false, port_of_loading text, destination text);
-create table public.invoices (id uuid primary key, tenant_id uuid, invoice_no text, zoho_invoice_number text, doc_kind text default 'Tax Invoice', ff_shipment_id uuid, party_id uuid, currency text default 'INR', grand_total numeric, invoice_date date default current_date, created_at timestamptz default now(),
+create table public.invoices (id uuid primary key, tenant_id uuid, invoice_no text, zoho_invoice_number text, zoho_invoice_id text, erp_ref text, doc_kind text default 'Tax Invoice', type text default 'AR', made_in_erp boolean default true, locked_at timestamptz default now(),
+  deleted_at timestamptz, cancelled_at timestamptz, customer_po_number text, pdf_path text, receipt_path text, receipt_name text, due_date date, total_inr numeric, booking_id uuid, ff_shipment_id uuid, party_id uuid, currency text default 'INR', grand_total numeric, invoice_date date default current_date, created_at timestamptz default now(),
   paid_at timestamptz, published_to_portal boolean default true, reported_paid_on date, reported_amount numeric, reported_reference text, reported_proof_path text, reported_at timestamptz, reported_by uuid);
 create table public.invoice_receipts (invoice_id uuid, received_on date, amount numeric, voided_at timestamptz, created_at timestamptz default clock_timestamp());
 create table public.ff_doc_files (id uuid primary key, tenant_id uuid, ff_shipment_id uuid, slot text, version int, status text default 'Uploaded', deleted_at timestamptz, approved_at timestamptz, approved_by_name text, visible_to_portal boolean default false);
@@ -35,13 +36,46 @@ create function public.ff_booking_locked(p uuid) returns boolean language sql st
 create function public.rks_portal_party() returns uuid language sql stable security definer as $$ select party_id from public.portal_accounts where user_id = auth.uid() $$;
 create function public.portal_role_can(a text) returns boolean language sql stable security definer as $$ select portal_role in ('Admin', 'Accounts') from public.portal_accounts where user_id = auth.uid() $$;
 create function public._invoice_balance(p uuid) returns numeric language sql stable as $$ select i.grand_total - coalesce((select sum(amount) from public.invoice_receipts r where r.invoice_id = i.id and voided_at is null), 0) from public.invoices i where i.id = p $$;
-create function public.rks_portal_invoices() returns table(id uuid) language sql stable security definer as $$ select i.id from public.invoices i where public.portal_role_can('accounts') and i.party_id = public.rks_portal_party() and i.published_to_portal $$;
 create function public.notify_user(a uuid, b uuid, c text, d text, e text, f text) returns void language sql as $$ insert into public.notifications values (a, b, c, d, e, f) $$;
 create function public.portal_notify_party(a uuid, p uuid, k text, c text, d text, e text, f text) returns void language sql as $$ insert into public.notifications select a, user_id, c, d, e, f from public.portal_accounts where party_id = p $$;
 create table public.notification_outbox (tenant_id uuid, event_type text, channel text, recipient text, recipient_user uuid, subject text, body text, entity_type text, entity_id text, status text, provider text, last_error text);
 create table public.closed_months (tenant_id uuid, m date);
 create function public.period_is_closed(t uuid, d date) returns boolean language sql stable as $$ select exists (select 1 from public.closed_months where tenant_id = t and m = date_trunc('month', d)) $$;
 create function public.portal_kind() returns text language sql stable security definer as $$ select 'customer' from public.portal_accounts where user_id = auth.uid() $$;
+create function public._tds_letter_pending(a uuid, b uuid, c uuid) returns boolean language sql stable as $$ select false $$;
+-- live bodies, 26 Dec 2026
+CREATE OR REPLACE FUNCTION public.rks_portal_invoices()
+ RETURNS TABLE(id uuid, invoice_no text, doc_kind text, booking_ref text, invoice_date date, due_date date, currency text, amount numeric, paid_at timestamp with time zone, has_pdf boolean, reported_at timestamp with time zone)
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  select i.id, coalesce(i.zoho_invoice_number, i.invoice_no), i.doc_kind, s.ref, i.invoice_date, i.due_date, i.currency,
+         coalesce(i.grand_total, i.total_inr), i.paid_at, i.pdf_path is not null, i.reported_at
+    from public.invoices i
+    left join public.ff_shipments s on s.id = i.ff_shipment_id
+   where public.rks_portal_party() is not null and public.portal_role_can('accounts') -- 3332
+     and i.tenant_id = public.auth_tenant_id()
+     and i.type = 'AR'
+     and i.party_id = public.rks_portal_party()
+     and i.published_to_portal
+     and i.cancelled_at is null and i.deleted_at is null
+     -- 1521: a Tax Invoice waiting for the customer's TDS letter stays off the portal
+     and not (i.doc_kind = 'Tax Invoice' and public._tds_letter_pending(i.tenant_id, i.ff_shipment_id, i.booking_id))
+   order by i.invoice_date desc
+$function$;
+create function public._portal_invoice_ids() returns setof uuid language sql stable security definer as $$ select x.id from public.rks_portal_invoices() x $$;
+CREATE OR REPLACE FUNCTION public.portal_invoice_file(p_invoice uuid)
+ RETURNS TABLE(tenant_id uuid, label text, pdf_path text, receipt_path text, receipt_name text, paid_at timestamp with time zone)
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  select i.tenant_id, coalesce(i.zoho_invoice_id, i.invoice_no), i.pdf_path, i.receipt_path, i.receipt_name, i.paid_at
+    from public.invoices i
+   where i.id = p_invoice
+     and i.id in (select public._portal_invoice_ids())
+$function$;
 create function public.portal_party_id() returns uuid language sql stable security definer as $$ select public.rks_portal_party() $$;
 create function public.rks_portal_owns_ff(p uuid) returns boolean language sql stable as $$ select booking_party_id = public.rks_portal_party() from public.ff_shipments where id = p $$;
 create function public.set_ff_doc_portal(p uuid, v boolean) returns void language sql as $$ update public.ff_doc_files set visible_to_portal = v where id = p $$;
@@ -176,6 +210,16 @@ begin
   end if;
   return case when tg_op = 'DELETE' then old else new end;
 end $function$;
+create function public.can(k text) returns boolean language sql stable as $$ select public.acc_gate(k, false) $$;
+create function public._rks_appr_fingerprint(p uuid) returns text language sql stable as $$ select grand_total::text from public.invoices where id = p $$;
+create function public._rks_appr_on(t uuid, k text) returns boolean language sql stable as $$ select k = 'Proforma' $$;
+create table public.approved (id uuid, amt numeric);
+create function public._rks_appr_ok(p uuid, k text) returns boolean language sql stable as $$ select exists (select 1 from public.approved a join public.invoices i using (id) where i.id = p and a.amt = i.grand_total) $$;
+create schema storage;
+create table storage.objects (bucket_id text, name text);
+alter table storage.objects enable row level security;
+create function storage.foldername(n text) returns text[] language sql immutable as $$ select (string_to_array(n, '/'))[1:cardinality(string_to_array(n, '/')) - 1] $$;
+grant usage on schema storage, auth to authenticated; grant insert on storage.objects to authenticated;
 -- stands in for guard_closed_booking
 create function public.closed_guard() returns trigger language plpgsql as $$ begin
   if coalesce(current_setting('app.booking_close', true), '') <> '1' and public.ff_booking_locked(new.ff_shipment_id) and public.auth_role() <> 'admin' then raise exception 'This booking is closed.'; end if; return new; end $$;
@@ -287,6 +331,37 @@ do $$ begin perform rks_hbl_draft_mail_tick(u(500), true); end $$;
 select ok('a later mail yes is a new round, the correction is kept', (select status = 'Approved' from rks_hbl_draft_reviews(u(300)) limit 1) and exists (select 1 from ff_hbl_draft_reviews where status = 'Correction' and correction = 'Wrong port'));
 insert into ff_hbl_draft_reviews (tenant_id, ff_shipment_id, doc_file_id, version, sent_at, status) values (u(100), u(300), u(500), 1, clock_timestamp(), 'Approved');
 select refused('a portal yes cannot be unticked', format('select rks_hbl_draft_mail_tick(%L, false)', u(500)), 'no mail tick');
+
+-- 3471: the customer's PDF
+\ir ../../supabase/migrations/3471_portal_invoice_pdf.sql
+\ir ../../supabase/migrations/3471_proof.sql
+insert into invoices (id, tenant_id, invoice_no, ff_shipment_id, party_id, grand_total, doc_kind, locked_at, invoice_date) values (u(410), u(100), 'PF1', u(301), u(200), 800, 'Proforma', null, date '2020-01-10');
+insert into approved values (u(410), 800);
+create function put(n text) returns void language plpgsql as $$ begin set local role authenticated; insert into storage.objects values ('booking-documents', n); reset role; end $$;
+create function want(n int) returns text language sql as $$ select path from public.rks_portal_pdf_wanted(array[public.u(n)]) $$;
+select who(3); select ok('documentation is asked for nothing', want(410) is null);
+select who(11); select ok('nor is the customer', want(410) is null); select ok('no PDF yet', (select not has_pdf from rks_portal_invoices() where id = u(410)));
+select who(2); select set_config('t.path', want(410), false); select ok('Finance is asked for the copy', current_setting('t.path') like u(301) || '/portal-invoices/' || u(410) || '/%.pdf');
+select refused('not another file name', format('select put(%L)', u(301) || '/portal-invoices/' || u(410) || '/x.pdf'), 'row-level security');
+select refused('nothing uploaded', format('select rks_portal_pdf_keep(%L, %L)', u(410), current_setting('t.path')), 'did not arrive');
+select who(11); select refused('customer cannot save one', format('select put(%L)', current_setting('t.path')), 'row-level security');
+select refused('customer cannot keep one', format('select rks_portal_pdf_keep(%L, %L)', u(410), current_setting('t.path')), 'access');
+select who(2); select put(current_setting('t.path')); select ok('kept, on a closed booking and month', rks_portal_pdf_keep(u(410), current_setting('t.path'))); select ok('nothing more is wanted', want(410) is null);
+select who(11); select ok('the customer can open it', (select has_pdf from rks_portal_invoices() where id = u(410)) and (select pdf_path = current_setting('t.path') from portal_invoice_file(u(410))));
+select who(21); select ok('another customer cannot', not exists (select 1 from portal_invoice_file(u(410))));
+-- the proforma is changed after approval, approved again, then made a Tax Invoice
+select who(1); select set_config('app.payment_report', '1', false); update invoices set grand_total = 900 where id = u(410);
+select who(11); select ok('a changed proforma leaves the portal until it is approved', not exists (select 1 from rks_portal_invoices() where id = u(410)));
+select who(2); select ok('and no copy is made of it', want(410) is null); insert into approved values (u(410), 900);
+select who(11); select ok('approved again: back, without the old PDF', (select not has_pdf and amount = 900 from rks_portal_invoices() where id = u(410)) and (select pdf_path is null from portal_invoice_file(u(410))));
+select who(2); select ok('a new copy is wanted', want(410) <> current_setting('t.path')); select ok('the old one is not taken', not rks_portal_pdf_keep(u(410), current_setting('t.path')));
+select set_config('t.path', want(410), false); select put(want(410)); select rks_portal_pdf_keep(u(410), want(410));
+select who(1); update invoices set doc_kind = 'Tax Invoice', locked_at = now(), invoice_no = 'TI1' where id = u(410); select set_config('app.payment_report', '', false);
+select who(2); select ok('as a Tax Invoice it needs its own copy', want(410) <> current_setting('t.path'));
+update invoices set pdf_path = 'x/hand.pdf' where id = u(401); select ok('a PDF attached by hand is left alone', want(401) is null);
+select who(11); select ok('and still opens', (select pdf_path = 'x/hand.pdf' from portal_invoice_file(u(401)))); select who(3);
+\ir ../../supabase/migrations/3471_undo.sql
+select ok('3471 undone', to_regprocedure('public.rks_portal_pdf_wanted(uuid[])') is null and not exists (select 1 from invoices where pdf_path like '%portal-invoices%') and not exists (select 1 from _functions_before where migration = 3471));
 
 \ir ../../supabase/migrations/3470_undo.sql
 do $$ begin perform approve_ff_doc_file(u(500), true); end $$;
