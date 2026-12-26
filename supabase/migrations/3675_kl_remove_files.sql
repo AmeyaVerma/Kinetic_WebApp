@@ -47,6 +47,16 @@ end $$;
 drop trigger if exists a_booking_document_kept on public.booking_documents;
 create trigger a_booking_document_kept before update or delete on public.booking_documents for each row execute function public.tg_booking_document_kept();
 
+-- The file itself, in the store: a paper that is filed on a booking, also one under Removed, is not deleted or overwritten there either. A file that was uploaded a moment ago and is filed nowhere
+-- may go: the screens clean up after themselves when the filing failed.
+create or replace function public._nv_file_kept(p_name text, p_at timestamptz) returns boolean language sql stable security definer set search_path to 'public' as $$
+  select exists (select 1 from public.bookings b where b.id = public.try_uuid(split_part(p_name, '/', 1)) and public._kl_feature(b.tenant_id, 'file_rules'))
+     and (coalesce(p_at, '-infinity') < now() - interval '1 hour' or exists (select 1 from public.booking_documents d where d.storage_path = p_name)) $$;
+drop policy if exists "nvocc papers are kept" on storage.objects;
+create policy "nvocc papers are kept" on storage.objects as restrictive for delete to authenticated using (bucket_id <> 'booking-documents' or not public._nv_file_kept(name, created_at));
+drop policy if exists "nvocc papers are not replaced" on storage.objects;
+create policy "nvocc papers are not replaced" on storage.objects as restrictive for update to authenticated using (bucket_id <> 'booking-documents' or not public._nv_file_kept(name, created_at));
+
 create or replace function public._nv_doc_mine(p_id uuid, p_removed boolean) returns public.booking_documents language plpgsql stable security definer set search_path to 'public' as $$
 declare d public.booking_documents%rowtype;
 begin
@@ -98,7 +108,7 @@ begin
   perform set_config('app.file_move', '', true);
 end $$;
 do $c$ declare f text; begin
-  foreach f in array array['nv_doc_makers(uuid)', 'nv_doc_remove(uuid,text)', 'nv_doc_restore(uuid)', 'nv_docs_removed(uuid)', 'nv_doc_move(uuid,text,text)'] loop execute format('revoke all on function public.%s from public, anon', f); execute format('grant execute on function public.%s to authenticated', f); end loop;
+  foreach f in array array['_nv_file_kept(text,timestamptz)', 'nv_doc_makers(uuid)', 'nv_doc_remove(uuid,text)', 'nv_doc_restore(uuid)', 'nv_docs_removed(uuid)', 'nv_doc_move(uuid,text,text)'] loop execute format('revoke all on function public.%s from public, anon', f); execute format('grant execute on function public.%s to authenticated', f); end loop;
   foreach f in array array['_nv_doc_mine(uuid,boolean)', 'tg_booking_document_kept()'] loop execute format('revoke all on function public.%s from public, anon, authenticated', f); end loop; end $c$;
 select pg_temp.swap(3675, 'public._kl_docs_missing(uuid,uuid)', $a$where d.booking_id = p_booking and (d.storage_path$a$, $b$where d.booking_id = p_booking and d.removed_at is null and (d.storage_path$b$);
 select pg_temp.swap(3675, 'public.portal_booking_document_file(uuid)', 'where d.id = p_doc', 'where d.id = p_doc and d.removed_at is null');

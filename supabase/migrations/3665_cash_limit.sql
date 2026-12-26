@@ -3,7 +3,7 @@ do $once$ begin if exists (select 1 from public._functions_before where migratio
 -- 3665 Cash of Rs 2,00,000 or more is refused (D4). Switch: cash_limit; RKS and Kinetic. Fedrex unchanged.
 -- Counted in rupees at the invoice's rate, voided payments left out: all cash on one invoice, and all cash of one customer on one day (his advances too), so it cannot be split.
 -- Nobody can pass it, an Admin neither. "Other" with the word cash in it is refused, so cash is always written as cash. The same for an advance on a party's ledger and for a payment
--- on an agent's statement that says it was cash. The limit is one value: kl_settings, key cash_limit_inr, for each company (no row: 2,00,000).
+-- on an agent's statement that says it was cash. An advance taken in cash and applied to an invoice counts as cash on that invoice. The limit is one value: kl_settings, key cash_limit_inr, for each company (no row: 2,00,000).
 create or replace function pg_temp.swap(p_mig int, p_fn text, p_old text, p_new text, p_times int default 1) returns void language plpgsql as $s$
 declare d text := pg_get_functiondef(p_fn::regprocedure); n int := (length(d) - length(replace(d, p_old, ''))) / length(p_old);
 begin
@@ -39,6 +39,7 @@ begin
   if p_inr >= v_lim then return format('Cash of ₹%s or more cannot be taken. %s', public._inr_words(v_lim), v_say); end if;
   if p_direction = 'Received' then
     select coalesce(sum(r.amount * coalesce(nullif(i.fx_rate, 0), 1)), 0) into v_inv from public.invoice_receipts r join public.invoices i on i.id = r.invoice_id where r.invoice_id = p_invoice and r.voided_at is null and r.mode = 'Cash';
+    select v_inv + coalesce(sum(u.amount_inr), 0) into v_inv from public.party_advance_uses u join public.party_advances a on a.id = u.advance_id join public.invoice_receipts r on r.id = u.receipt_id where r.invoice_id = p_invoice and r.voided_at is null and a.mode = 'Cash';
     if v_inv + p_inr >= v_lim then return format('₹%s was already taken in cash on this invoice. With this it is ₹%s or more, which cannot be taken in cash. %s', public._inr_words(v_inv), public._inr_words(v_lim), v_say); end if;
     select coalesce(sum(r.amount * coalesce(nullif(i.fx_rate, 0), 1)), 0) into v_day from public.invoice_receipts r join public.invoices i on i.id = r.invoice_id
      where r.tenant_id = p_tenant and r.voided_at is null and r.mode = 'Cash' and r.received_on = p_on
@@ -72,7 +73,7 @@ select pg_temp.swaps(3665, 'public.check_receipt()',
   $a$  v_total := coalesce(i.grand_total, i.total_inr, 0);
 $a$, $b$  v_total := coalesce(i.grand_total, i.total_inr, 0);
   if new.amount > 0 and public.feature_on(new.tenant_id, 'cash_limit') then -- 3665: no reason and no Admin passes it
-    if new.mode = 'Other' and public._says_cash(new.reference, new.note) then
+    if new.mode = 'Other' and coalesce(current_setting('app.advance_apply', true), '') <> '1' and public._says_cash(new.reference, new.note) then
       raise exception 'This says cash. Choose Cash as the way it was paid.' using errcode = 'restrict_violation';
     end if;
     if new.mode = 'Cash' then
@@ -94,6 +95,21 @@ $a$, $b$  if public.feature_on(v_t, 'cash_limit') then -- 3665
     end if;
   end if;
   select name into v_me from public.profiles where id = auth.uid();
+$b$);
+-- applying an advance writes a payment of the way "Other" with the advance's own reference on it: that is not cash hidden as something else, and cash of the advance counts on the invoice
+select pg_temp.swaps(3665, 'public.party_advance_apply(uuid,uuid,numeric)',
+  $a$    v_res := public.record_receipt(i.id, v_on, p_amount, 'Other', v_ref, 0, null, null, null, 'From the advance of ' || to_char(a.paid_on, 'DD Mon YYYY'));
+$a$, $b$    if a.mode = 'Cash' and public.feature_on(a.tenant_id, 'cash_limit') then -- 3665
+      perform 1 from public.invoices x where x.id = i.id for update;
+      if (select coalesce(sum(r.amount * coalesce(nullif(i.fx_rate, 0), 1)), 0) from public.invoice_receipts r where r.invoice_id = i.id and r.voided_at is null and r.mode = 'Cash')
+         + (select coalesce(sum(u.amount_inr), 0) from public.party_advance_uses u join public.party_advances c on c.id = u.advance_id join public.invoice_receipts r on r.id = u.receipt_id where r.invoice_id = i.id and r.voided_at is null and c.mode = 'Cash')
+         + v_inr >= public._cash_limit(a.tenant_id) then
+        raise exception 'This advance was taken in cash. With it the cash on this invoice is ₹% or more, which cannot be taken in cash.', public._inr_words(public._cash_limit(a.tenant_id)) using errcode = 'restrict_violation';
+      end if;
+    end if;
+    perform set_config('app.advance_apply', '1', true);
+    v_res := public.record_receipt(i.id, v_on, p_amount, 'Other', v_ref, 0, null, null, null, 'From the advance of ' || to_char(a.paid_on, 'DD Mon YYYY'));
+    perform set_config('app.advance_apply', '', true);
 $b$);
 -- an agent's statement is in dollars and has no way of payment: what is typed says whether it was cash
 select pg_temp.swaps(3665, 'public.statement_add_payment(uuid,date,numeric,text,text)',

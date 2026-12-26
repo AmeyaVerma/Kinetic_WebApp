@@ -37,12 +37,20 @@ create policy "paid line ok read" on public.paid_line_ok for select to authentic
 revoke all on public.paid_line_ok from anon, authenticated; grant select on public.paid_line_ok to authenticated;
 -- a match put on a payment that was recorded before it: taking the match off leaves the payment as it is
 alter table public.bank_txn_links add column if not exists paid_before boolean not null default false;
+-- which payment of a bill that is paid in parts the bank line is; empty when the bill was matched as a whole
+alter table public.bank_txn_links add column if not exists purchase_payment_id uuid references public.purchase_payments(id) on delete set null;
+create index if not exists bank_txn_links_purchase_payment on public.bank_txn_links (purchase_payment_id) where purchase_payment_id is not null;
 
 create or replace function public._paid_bank_connected(p_tenant uuid) returns boolean language sql stable security definer set search_path to 'public' as $$ select exists (select 1 from public.zoho_bank_txns t where t.tenant_id = p_tenant) $$;
 
 create or replace function public._paid_no_bank_line(p_tenant uuid) returns table (kind text, id uuid, invoice_id uuid, number text, party text, amount numeric, currency text, paid_on date, days int, reference text, mode text, by_name text, booking_ref text, freight boolean, older boolean, cash boolean, reason text)
 language sql stable security definer set search_path to 'public' as $$
   with d as (select (now() at time zone 'Asia/Kolkata')::date today, coalesce((select c.bank_from from public.rks_check_settings c where c.tenant_id = p_tenant), (select min(t.date) from public.zoho_bank_txns t where t.tenant_id = p_tenant)) from_),
+  -- a bill paid in parts: a bank line tied to one part covers that part; one tied to the whole bill covers its parts from the oldest, as far as its money goes
+  part as (select p.id, exists (select 1 from public.bank_txn_links k where k.purchase_payment_id = p.id and k.removed_at is null) own, p.bill_id, p.amount_inr, p.paid_on, p.created_at from public.purchase_payments p where p.tenant_id = p_tenant),
+  bill_link as (select k.bill_ref, sum(k.amount) all_, coalesce(sum(k.amount) filter (where k.purchase_payment_id is null), 0) whole from public.bank_txn_links k where k.tenant_id = p_tenant and k.removed_at is null and k.kind = 'bill' and k.bill_source = 'erp' group by 1),
+  covered as (select x.id from (select q.id, q.bill_id, sum(q.amount_inr) over (partition by q.bill_id order by q.paid_on, q.created_at, q.id) upto from part q where not q.own) x join bill_link l on l.bill_ref = x.bill_id::text and x.upto <= l.whole + 1
+              union all select q.id from part q where q.own),
   r as (
     select 'receipt' k, r.id, i.id inv, coalesce(nullif(i.erp_ref, ''), nullif(i.invoice_no, ''), i.proforma_no) no_, i.party_name party, r.amount amt, coalesce(nullif(r.currency, ''), 'INR') cur, r.received_on on_, (r.created_at at time zone 'Asia/Kolkata')::date made,
            r.reference ref, r.mode, r.created_by_name who, coalesce(s.ref, b.booking_ref) bk, s.id is not null ff
@@ -55,15 +63,13 @@ language sql stable security definer set search_path to 'public' as $$
     select 'purchase', p.id, v.id, coalesce(nullif(v.vendor_invoice_no, ''), v.bill_no), v.vendor_name, p.amount_inr, 'INR', p.paid_on, (p.created_at at time zone 'Asia/Kolkata')::date,
            p.utr, 'Bank transfer', (select f.name from public.profiles f where f.id = p.paid_by), coalesce(s.ref, b.booking_ref), s.id is not null
       from public.purchase_payments p join public.vendor_bills v on v.id = p.bill_id left join public.ff_shipments s on s.id = v.ff_shipment_id left join public.bookings b on v.ff_shipment_id is null and b.id = v.booking_id
-     where p.tenant_id = p_tenant and not exists (select 1 from public.party_advance_uses u where u.payment_id = p.id)
-       and not exists (select 1 from public.bank_txn_links k where k.tenant_id = p_tenant and k.removed_at is null and k.kind = 'bill' and k.bill_source = 'erp' and k.bill_ref = v.id::text)
+     where p.tenant_id = p_tenant and not exists (select 1 from public.party_advance_uses u where u.payment_id = p.id) and p.id not in (select c.id from covered c)
        and not exists (select 1 from public.zoho_bank_txns t where t.tenant_id = p_tenant and t.removed_at is null and t.direction = 'out' and t.date between p.paid_on - 10 and p.paid_on + 10 and public._utr_on_line(p.utr, t.reference, t.description))
     union all
-    select 'bill', v.id, v.id, coalesce(nullif(v.vendor_invoice_no, ''), v.bill_no), v.vendor_name, coalesce(v.amount_inr, v.amount) - coalesce(v.tds_amount, 0), 'INR', (v.paid_at at time zone 'Asia/Kolkata')::date, (v.paid_at at time zone 'Asia/Kolkata')::date,
+    select 'bill', v.id, v.id, coalesce(nullif(v.vendor_invoice_no, ''), v.bill_no), v.vendor_name, coalesce(v.amount_inr, v.amount) - coalesce(v.tds_amount, 0) - coalesce(l.all_, 0), 'INR', (v.paid_at at time zone 'Asia/Kolkata')::date, (v.paid_at at time zone 'Asia/Kolkata')::date,
            null, null, null, coalesce(s.ref, b.booking_ref), s.id is not null
-      from public.vendor_bills v left join public.ff_shipments s on s.id = v.ff_shipment_id left join public.bookings b on v.ff_shipment_id is null and b.id = v.booking_id
-     where v.tenant_id = p_tenant and v.status = 'Paid' and v.paid_at is not null and not exists (select 1 from public.purchase_payments p where p.bill_id = v.id)
-       and not exists (select 1 from public.bank_txn_links k where k.tenant_id = p_tenant and k.removed_at is null and k.kind = 'bill' and k.bill_source = 'erp' and k.bill_ref = v.id::text))
+      from public.vendor_bills v left join public.ff_shipments s on s.id = v.ff_shipment_id left join public.bookings b on v.ff_shipment_id is null and b.id = v.booking_id left join bill_link l on l.bill_ref = v.id::text
+     where v.tenant_id = p_tenant and v.status = 'Paid' and v.paid_at is not null and not exists (select 1 from public.purchase_payments p where p.bill_id = v.id) and (l.bill_ref is null or coalesce(v.amount_inr, v.amount) - coalesce(v.tds_amount, 0) - l.all_ > 1))
   select r.k, r.id, r.inv, r.no_::text, r.party::text, r.amt, r.cur, r.on_, d.today - r.on_, nullif(btrim(r.ref), ''), r.mode, r.who, r.bk::text, r.ff, r.on_ < d.from_, coalesce(r.mode = 'Cash', false), o.reason
     from r cross join d left join public.paid_line_ok o on o.kind = r.k and o.ref_id = r.id and o.undone_at is null
    where public._paid_bank_connected(p_tenant) and (r.mode = 'Cash' or greatest(r.on_, r.made) < d.today - 3) $$;
@@ -144,8 +150,8 @@ begin
     values (v_t, t.txn_id, 'in', 'receipt', v_amt, v_ff, v_bk, x.invoice_id, p_id, x.number, x.party, 'The payment was recorded before', coalesce(v_me, 'Admin'), true);
   else
     select v.ff_shipment_id, case when v.ff_shipment_id is null then v.booking_id end into v_ff, v_bk from public.vendor_bills v where v.id = x.invoice_id;
-    insert into public.bank_txn_links (tenant_id, txn_id, direction, kind, amount, booking_id, nv_booking_id, bill_source, bill_ref, doc_no, party, note, created_by_name, paid_before)
-    values (v_t, t.txn_id, 'out', 'bill', v_amt, v_ff, v_bk, 'erp', x.invoice_id::text, x.number, x.party, 'The payment was recorded before', coalesce(v_me, 'Admin'), true);
+    insert into public.bank_txn_links (tenant_id, txn_id, direction, kind, amount, booking_id, nv_booking_id, bill_source, bill_ref, purchase_payment_id, doc_no, party, note, created_by_name, paid_before)
+    values (v_t, t.txn_id, 'out', 'bill', v_amt, v_ff, v_bk, 'erp', x.invoice_id::text, case when p_kind = 'purchase' then p_id end, x.number, x.party, 'The payment was recorded before', coalesce(v_me, 'Admin'), true);
   end if;
   return jsonb_build_object('left', public._bank_txn_left(v_t, t.txn_id));
 end $$;

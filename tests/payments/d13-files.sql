@@ -22,6 +22,12 @@ select pg_temp.no('delete from public.booking_documents where id = pg_temp.id(''
 select pg_temp.no('update public.booking_documents set removed_at = now() where id = pg_temp.id(''d_SI'')', 'with a reason');
 select public.nv_doc_move(pg_temp.id('d_SI'), 'VGM', 'Wrong place'); select pg_temp.yes('moved, and it says from where', (select doc_type = 'VGM' and moved -> 0 ->> 'from' = 'SI' from public.booking_documents where id = pg_temp.id('d_SI')));
 select pg_temp.no('select public.nv_doc_move(pg_temp.id(''d_SI''), ''TDS_LETTER'')', 'cannot be moved');
+-- the file in the store: not deleted and not overwritten, also after Remove; one that is filed nowhere yet may go
+select pg_temp.back(); grant select, update, delete on storage.objects to authenticated; insert into storage.objects (bucket_id, name, created_at) select 'booking-documents', pg_temp.id('b') || x.n, now() - x.a from (values ('/BL/1_final.pdf', interval '1 minute'), ('/SI/2_old.pdf', interval '3 days'), ('/SI/3_new.pdf', interval '1 minute')) x(n, a);
+insert into public.booking_documents (tenant_id, booking_id, doc_type, status, storage_path, uploaded_by) values (pg_temp.co('kinetic'), pg_temp.id('b'), 'BL', 'uploaded', pg_temp.id('b') || '/BL/1_final.pdf', 'Sample2');
+create or replace function pg_temp.stored() returns bigint language sql security definer as $$ select count(*) from storage.objects where bucket_id = 'booking-documents' and name like pg_temp.id('b') || '%' and coalesce(metadata ->> 'x', '') = '' $$;
+select pg_temp.be('chi'); update storage.objects set metadata = '{"x": "1"}' where bucket_id = 'booking-documents' and name like pg_temp.id('b') || '/BL/%'; select pg_temp.eq('not overwritten', pg_temp.stored(), 3::bigint);
+delete from storage.objects where bucket_id = 'booking-documents' and name like pg_temp.id('b') || '%'; select pg_temp.eq('only the one filed nowhere went', pg_temp.stored(), 2::bigint);
 select pg_temp.be('capt');
 select pg_temp.no(format('select public.nv_doc_remove(%L, ''try it'')', pg_temp.id('d_' || x)), 'never moved or removed') from unnest(array['BL', 'CRO', 'DO', 'BL surrender copy', 'TDS_LETTER', 'Freight invoice']) x;
 select pg_temp.no('select public.nv_doc_move(pg_temp.id(''d_DO''), ''SI'')', 'never moved or removed');

@@ -64,6 +64,17 @@ select pg_temp.no('select public.party_advance_add(pg_temp.id(''party''), ''Rece
 select public.party_advance_add(pg_temp.id('party'), 'Received', current_date, 'INR', 150000, 1, 'Cash', 'C', '');
 select pg_temp.no('select public.party_advance_add(pg_temp.id(''party''), ''Received'', current_date, ''INR'', 60000, 1, ''Cash'', ''C'', '''')', 'in one day');
 select pg_temp.no('select public.party_advance_add(pg_temp.id(''party''), ''Received'', current_date, ''INR'', 600, 1, ''Other'', ''C'', ''cash'')', 'Choose Cash');
+-- an advance taken in cash counts as cash on the invoice it is applied to, and its own words "cash" do not stop it
+select pg_temp.back(); select pg_temp.inv('AD', 'rks', null, pg_temp.id('rf'), 300000); update public.invoices set party_id = pg_temp.id('party') where id = pg_temp.id('AD');
+select pg_temp.be('sid', 'rks'); select set_config('app.bank_match', '1', true); -- no payment advice asked: applying an advance has none
+select public.party_advance_add(pg_temp.id('party'), 'Received', current_date - 5, 'INR', 150000, 1, 'Cash', 'cash slip 7', ''), public.party_advance_add(pg_temp.id('party'), 'Received', current_date - 6, 'INR', 150000, 1, 'Cash', 'S8', '');
+create or replace function pg_temp.adv(r text) returns uuid language sql as $$ select id from public.party_advances where reference = r and party_id = pg_temp.id('party') $$;
+select public.party_advance_apply(pg_temp.adv('cash slip 7'), pg_temp.id('AD'), 150000);
+select pg_temp.eq('a cash advance is applied', pg_temp.bal('AD'), 204000.00);
+select pg_temp.no('select public.party_advance_apply(pg_temp.adv(''S8''), pg_temp.id(''AD''), 50000)', 'cash on this invoice');
+select pg_temp.no('select pg_temp.pay(''AD'', 50000, ''Cash'')', 'already taken in cash on this invoice');
+select public.party_advance_apply(pg_temp.adv('S8'), pg_temp.id('AD'), 49999); select pg_temp.eq('up to the limit it is', pg_temp.bal('AD'), 154001.00);
+select set_config('app.bank_match', '', true);
 select pg_temp.back(); insert into k_ select 'st', id, null from public.agent_statements where tenant_id = pg_temp.co('rks') limit 1; update public.agent_statements set status = 'Draft' where id = pg_temp.id('st');
 select pg_temp.be('sid', 'rks');
 select pg_temp.no('select public.statement_add_payment(pg_temp.id(''st''), current_date, 5000, ''X1'', ''paid in cash'')', '2,00,000 or more');

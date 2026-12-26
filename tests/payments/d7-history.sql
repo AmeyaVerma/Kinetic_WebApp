@@ -43,4 +43,7 @@ create temp table n1 as select count(*) c from public.audit_log; select public.r
 select pg_temp.be('sud', 'rks'); select pg_temp.eq('staff: nothing from the bill', pg_temp.hist('vendor_bills', pg_temp.id('v')), 0::bigint); select pg_temp.eq('nor from the list', (select count(*) from public.audit_log), 0::bigint);
 select pg_temp.be('chi'); select pg_temp.eq('nor at Kinetic', (select count(*) from public.audit_log), 0::bigint);
 select pg_temp.back(); select pg_temp.switch('money_history', false); update public.container_events set note = 'x' where booking_id = pg_temp.id('b') and event = 'hold'; select pg_temp.eq('switched off: no line', pg_temp.lines('container_events'), (select count(*) from public.container_events where booking_id = pg_temp.id('b') and event = 'hold' and created_at >= now()));
+-- a repair job's id is a text: it saves, and keeps its line
+select pg_temp.back(); select pg_temp.switch('money_history', true); insert into public.mnr_jobs (id, tenant_id, data) values ('MR-SAMPLE-1', pg_temp.co('kinetic'), '{}'); update public.mnr_jobs set data = '{"a": 1}' where id = 'MR-SAMPLE-1';
+select pg_temp.eq('repair job: two lines', (select count(*) from public.audit_log where table_name = 'mnr_jobs' and new_data ->> 'id' = 'MR-SAMPLE-1'), 2::bigint);
 rollback;

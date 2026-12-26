@@ -5,5 +5,7 @@ end $u$;
 delete from public._functions_before where migration = 3675;
 drop trigger if exists a_booking_document_kept on public.booking_documents;
 drop policy if exists "removed files are out of the lists" on public.booking_documents;
-drop function if exists public.nv_doc_remove(uuid, text), public.nv_doc_restore(uuid), public.nv_docs_removed(uuid), public.nv_doc_makers(uuid), public.nv_doc_move(uuid, text, text), public._nv_doc_mine(uuid, boolean), public._nv_doc_places(), public._nv_doc_never(text, text), public.tg_booking_document_kept();
+drop policy if exists "nvocc papers are kept" on storage.objects;
+drop policy if exists "nvocc papers are not replaced" on storage.objects;
+drop function if exists public._nv_file_kept(text, timestamptz), public.nv_doc_remove(uuid, text), public.nv_doc_restore(uuid), public.nv_docs_removed(uuid), public.nv_doc_makers(uuid), public.nv_doc_move(uuid, text, text), public._nv_doc_mine(uuid, boolean), public._nv_doc_places(), public._nv_doc_never(text, text), public.tg_booking_document_kept();
 notify pgrst, 'reload schema';

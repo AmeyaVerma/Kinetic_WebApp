@@ -33,7 +33,8 @@ begin
   if v_t is null and tg_table_name = 'mnr_estimate_lines' then select e.tenant_id into v_t from public.mnr_estimates e where e.id = (d ->> 'estimate_id')::uuid; end if;
   if v_t is null or not public.feature_on(v_t, 'money_history') then return null; end if;
   -- the record's own id; tables without one are kept under what they belong to
-  v_id := coalesce(d ->> 'id', d ->> 'note_id', d ->> 'bill_id', d ->> 'move_id', d ->> 'lease_id', d ->> 'line_id', d ->> 'container_id', d ->> 'ff_shipment_id')::uuid;
+  -- (a repair job's id is a text like a job number: its line stands without an id, never stopping the save)
+  v_id := case when d ? 'id' then public.try_uuid(d ->> 'id') else public.try_uuid(coalesce(d ->> 'note_id', d ->> 'bill_id', d ->> 'move_id', d ->> 'lease_id', d ->> 'line_id', d ->> 'container_id', d ->> 'ff_shipment_id')) end;
   insert into public.audit_log (tenant_id, table_name, record_id, action, actor_id, actor_role, old_data, new_data, device)
   values (v_t, tg_table_name, v_id, tg_op, auth.uid(), public.auth_role(), o, n, public._request_device());
   return null;

@@ -33,6 +33,16 @@ select pg_temp.no('select public.paid_line_match(''receipt'', pg_temp.id(''A4'')
 select public.bank_unlink((select id from public.bank_txn_links where receipt_id = pg_temp.id('A4') and removed_at is null), 'wrong line');
 select pg_temp.eq('back again', pg_temp.has('A4'), true); select pg_temp.yes('the payment was not voided', (select voided_at is null from public.invoice_receipts where id = pg_temp.id('A4')));
 select public.paid_line_match('purchase', pg_temp.id('pp'), 'T-NB3'); select pg_temp.eq('vendor payment matched', pg_temp.has('pp'), false);
+-- a bill paid in two parts: the bank line of one part does not hide the other
+select pg_temp.back();
+insert into public.vendor_bills (tenant_id, ff_shipment_id, vendor_name, bill_no, bill_date, amount, currency, fx_rate, amount_inr, status, purchase, paid_inr, paid_at) values (pg_temp.co('rks'), pg_temp.id('rf'), 'SAMPLE HAULIERS', 'SB-2', current_date - 9, 5000, 'INR', 1, 5000, 'Paid', true, 5000, now() - interval '5 days');
+select pg_temp.keep('vb2', id) from public.vendor_bills where bill_no = 'SB-2';
+insert into public.purchase_payments (tenant_id, bill_id, amount_inr, utr, paid_on, created_at) values (pg_temp.co('rks'), pg_temp.id('vb2'), 3000, 'UTR82000003', current_date - 6, now() - interval '6 days'), (pg_temp.co('rks'), pg_temp.id('vb2'), 2000, 'UTR82000002', current_date - 5, now() - interval '5 days');
+select pg_temp.keep('pp3', id) from public.purchase_payments where utr = 'UTR82000003'; select pg_temp.keep('pp2', id) from public.purchase_payments where utr = 'UTR82000002';
+insert into public.zoho_bank_txns (tenant_id, txn_id, account_id, date, amount, direction, status, description, payee, reference, currency) values (pg_temp.co('rks'), 'T-NB4', 'A1', current_date - 5, 2000, 'out', 'uncategorized', 'RTGS SAMPLE HAULIERS', 'SAMPLE HAULIERS', 'OUTREF2', 'INR'), (pg_temp.co('rks'), 'T-NB5', 'A1', current_date - 6, 3000, 'out', 'uncategorized', 'RTGS SAMPLE HAULIERS', 'SAMPLE HAULIERS', 'OUTREF3', 'INR');
+select pg_temp.be('sid', 'rks');
+select public.paid_line_match('purchase', pg_temp.id('pp2'), 'T-NB4'); select pg_temp.eq('the matched part is off', pg_temp.has('pp2'), false), pg_temp.eq('the other part stays on', pg_temp.has('pp3'), true);
+select public.bank_link_booking('T-NB5', pg_temp.id('rf'), 3000, 'erp', pg_temp.id('vb2')::text, null); select pg_temp.eq('matched as a bill in the bank window: off too', pg_temp.has('pp3'), false);
 -- This is right, with a reason
 select pg_temp.no('select public.paid_line_right(''receipt'', pg_temp.id(''A4''), '' '')', 'Say why');
 select public.paid_line_right('receipt', pg_temp.id('A4'), 'Came into another account'); select pg_temp.eq('off the list', pg_temp.has('A4'), false);
