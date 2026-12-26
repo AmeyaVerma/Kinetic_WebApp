@@ -1,5 +1,6 @@
 -- A second run stops here and changes nothing; 3522_undo.sql opens it again. Run each file as one transaction.
 do $once$ begin if exists (select 1 from public._functions_before where migration = 3522 and signature = '(done)') then raise exception '3522 has already been run. Nothing was changed.'; end if; end $once$;
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 -- 3522 (F6, F23, F24, F78, F122, D2). Kinetic FREIGHT imports: "DO release to CHA" waits as at RKS (3321): the freight and the local invoice are made, everything is paid, a credit note has an
 -- Admin's yes, "Not applicable" is for an Admin, and the older second button is closed. One difference, by the owner's decision: on a Prepaid House BL the agent raised the freight, so the DO
 -- waits for the agent's confirmation of collection (3521) in place of an Admin each time.

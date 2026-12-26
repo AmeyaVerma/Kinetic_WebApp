@@ -1,4 +1,5 @@
 -- Undo 3561. The columns and the Customs holds stay (nothing typed is lost); nothing reads them once the bodies are back.
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 do $u$ declare r record; begin
   for r in select body from public._functions_before where migration = 3561 loop execute r.body; end loop;
 end $u$;

@@ -1,5 +1,6 @@
 -- A second run stops here and changes nothing; 3675_undo.sql opens it again. Run as one transaction.
 do $once$ begin if exists (select 1 from public._functions_before where migration = 3675 and signature = '(done)') then raise exception '3675 has already been run. Nothing was changed.'; end if; end $once$;
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 -- 3675 NVOCC files at Kinetic (D13, M25, S28): move a paper filed in the wrong place, take one off with a reason, and put it back. Switch: file_rules.
 -- Until now anyone with the documents right could delete a row of booking_documents for good. Now a row is only marked removed: with the name, the time and the reason. An issued House BL, CRO or
 -- DO, surrender proof and invoice papers are never moved or removed, by anyone. Other companies have no such screen and keep their rules.

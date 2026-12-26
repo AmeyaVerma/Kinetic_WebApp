@@ -1,11 +1,15 @@
 -- A second run stops here and changes nothing; 3737_undo.sql opens it again. Run as one transaction.
 do $once$ begin if exists (select 1 from public._functions_before where migration = 3737 and signature = '(done)') then raise exception '3737 has already been run. Nothing was changed.'; end if; end $once$;
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 -- 3737 The container's own record follows the work (test of the join, 26 Dec). Kinetic only by its data; nothing on a screen has to change.
 --   1. The VGM is declared in booking_vgm, but the papers list, the cut-offs and the missing-papers rule read booking_containers.vgm_kg, which nothing filled: a declared VGM
 --      stood as missing and stopped the Tax Invoice. The declaration is now copied to the booking's container, whichever of the two is entered first.
 --   2. Closing a booking frees its containers, but left the port and depot of before the trip, so a container back at the far port was offered here. It now stands where it came back:
 --      the port of discharge and the booking's return depot. A container whose empty return was entered as a fleet movement has its place from there already and is left alone.
 --   3. Containers of a depot that was merged into another stayed with the old, inactive depot and could not be picked. They go with the merge, and those left behind go now.
+--      An open CRO goes along too, except where the booking has an open CRO of that size at the depot it would come to (only one may be open per booking, size and depot):
+--      it then stays open at its old depot, nothing is voided, and a pick-up, from the merged depot or without a depot named, finds the newest of the two.
+--      The screens read such a CRO at the depot it was merged into (loadBookingBoxes).
 --   4. A CRO issued again for another depot got the number of the one it replaces. The version counts every CRO of that size on the booking.
 -- several changes of one function at once: old, new, old, new, ... Each old text must stand there exactly once.
 create or replace function pg_temp.swaps(p_mig int, p_fn text, variadic p text[]) returns void language plpgsql as $s$
@@ -58,14 +62,21 @@ $function$;
 create or replace function public.kl_boxes_follow_depot() returns trigger language plpgsql security definer set search_path to 'public' as $function$
 begin
   update public.containers set current_depot_id = public._depot_now(new.id), updated_at = now() where current_depot_id = new.id;
-  update public.cro_documents set depot_id = public._depot_now(new.id) where depot_id = new.id and status = 'Issued' and voided_at is null;
+  update public.cro_documents c set depot_id = public._depot_now(new.id) where c.depot_id = new.id and c.status = 'Issued' and c.voided_at is null
+    and not exists (select 1 from public.cro_documents o where o.booking_id = c.booking_id and o.size_group = c.size_group and o.depot_id = public._depot_now(new.id) and o.status = 'Issued' and o.voided_at is null);
   return null;
 end $function$;
 revoke all on function public._depot_now(uuid), public.kl_boxes_follow_depot() from public, anon, authenticated;
 drop trigger if exists zz_kl_boxes_follow_depot on public.empty_depots;
 create trigger zz_kl_boxes_follow_depot after update of merged_into on public.empty_depots for each row when (new.merged_into is not null and new.merged_into is distinct from old.merged_into) execute function public.kl_boxes_follow_depot();
 update public.containers c set current_depot_id = public._depot_now(c.current_depot_id) from public.empty_depots d where d.id = c.current_depot_id and d.merged_into is not null;
-update public.cro_documents c set depot_id = public._depot_now(c.depot_id) from public.empty_depots d where d.id = c.depot_id and d.merged_into is not null and c.status = 'Issued' and c.voided_at is null;
+-- the same for open CROs, the newest one first when two of a booking would come to one depot
+update public.cro_documents c set depot_id = m.goes_to
+  from (select x.id, public._depot_now(x.depot_id) goes_to, row_number() over (partition by x.booking_id, x.size_group, public._depot_now(x.depot_id) order by x.version desc, x.issued_at desc nulls last, x.id) n
+          from public.cro_documents x join public.empty_depots d on d.id = x.depot_id and d.merged_into is not null where x.status = 'Issued' and x.voided_at is null) m
+ where c.id = m.id and (c.size_group is null or m.n = 1 and not exists (select 1 from public.cro_documents o where o.booking_id = c.booking_id and o.size_group = c.size_group and o.depot_id = m.goes_to and o.status = 'Issued' and o.voided_at is null));
+select pg_temp.swaps(3737, 'public.kl_pickup_box(uuid,text,uuid,timestamptz,text)', 'depot_id = p_depot)', 'depot_id = p_depot or public._depot_now(depot_id) = p_depot)', -- a CRO that stayed at a merged depot
+  'coalesce(p_depot, v_cro.depot_id)', 'coalesce(p_depot, public._depot_now(v_cro.depot_id))'); -- and picked up without a depot named: gate out of the depot it was merged into
 
 -- 2. where a container stands after its trip
 select pg_temp.swaps(3737, 'public.kl_close_frees_boxes()',

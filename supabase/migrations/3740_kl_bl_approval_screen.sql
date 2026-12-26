@@ -1,5 +1,6 @@
 -- A second run stops here and changes nothing; 3740_undo.sql opens it again. Run as one transaction, after 3721.
 do $once$ begin if exists (select 1 from public._functions_before where migration = 3740 and signature = '(done)') then raise exception '3740 has already been run. Nothing was changed.'; end if; end $once$;
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 /* U1 (the owner, 26 Dec 2026: "make sure the BL approval screen is like the invoice approval screen"). Kinetic NVOCC House and Master BLs only, behind the switch bl_approval_screen (false here, 3749 turns it on).
    What the screen needs besides the request itself (public.approvals, bl_draft_to_real), which stays the only truth of who asked and who decided:
    1. kl_bl_rounds: each time a BL is sent, the text of its boxes as the sender's screen showed them, so that the next time only what changed has to be read.

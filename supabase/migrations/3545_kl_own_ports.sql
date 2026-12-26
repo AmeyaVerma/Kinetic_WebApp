@@ -1,5 +1,6 @@
 -- A second run stops here and changes nothing; 3545_undo.sql opens it again. Run each file as one transaction.
 do $once$ begin if exists (select 1 from public._functions_before where migration = 3545 and signature = '(done)') then raise exception '3545 has already been run. Nothing was changed.'; end if; end $once$;
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 -- 3545 · Kinetic: "Ports where we are the agent" (owner, 26 Dec 2026: "we will be the agent at nhava sheva and mundra always")
 --
 -- What: * one list of ports where Kinetic itself is the agent, filled with Nhava Sheva and Mundra (always). An Admin can add a port from the port master from a date, or

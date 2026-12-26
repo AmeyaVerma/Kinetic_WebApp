@@ -1,5 +1,6 @@
 -- A second run stops here and changes nothing; 3652_undo.sql opens it again. Run as one transaction.
 do $once$ begin if exists (select 1 from public._functions_before where migration = 3652 and signature = '(done)') then raise exception '3652 has already been run. Nothing was changed.'; end if; end $once$;
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 -- 3652 The NVOCC agent SOA, the rest (B9).
 --   Our copy: sales, slot cost, other costs and margin of each booking on the statement, from the one NVOCC profit (3640). Admins only. The agent's copy is the sheet it was: it has none of them.
 --   A statement that holds a booking without Prepaid or Collect is refused when it is sent, as at RKS: who collected the freight is not known.

@@ -1,4 +1,5 @@
 -- undo 3540: the earlier save and new-version functions; the added columns stay (old values kept)
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 drop trigger if exists kl_agency_agreements_audit on public.kl_agency_agreements;
 drop trigger if exists kl_agency_agreement_charges_audit on public.kl_agency_agreement_charges;
 drop function if exists public.kl_agreement_attach(uuid, text, text);

@@ -1,5 +1,6 @@
 -- A second run stops here and changes nothing; 3686_undo.sql opens it again. Run each file as one transaction.
 do $once$ begin if exists (select 1 from public._functions_before where migration = 3686 and signature = '(done)') then raise exception '3686 has already been run. Nothing was changed.'; end if; end $once$;
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 -- 3686 (C4): each person at Kinetic gets the alerts of their own job (switch alerts_by_job), as at RKS since 3382: documents, containers with the DO desk, accounts, admins. Somebody with none of these
 -- jobs still sees everything. The NVOCC warnings of the triangle at the top get their jobs here too. RKS gets the list it had: the NVOCC kinds do not exist there.
 -- helper of this file only: keeps the body for the undo, then changes one piece of text that must occur exactly as often as expected

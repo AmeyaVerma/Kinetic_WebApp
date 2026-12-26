@@ -1,4 +1,5 @@
 -- undo 3545: every changed function back to what 3540 to 3544 made. The list of our ports stays as a table, nobody reads it then (nothing is deleted)
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 create or replace function pg_temp.patch(f text, a text, b text) returns void language plpgsql as $$
 declare d text := pg_get_functiondef(f::regprocedure);
 begin

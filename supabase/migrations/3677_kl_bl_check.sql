@@ -1,5 +1,6 @@
 -- A second run stops here and changes nothing; 3677_undo.sql opens it again. Run as one transaction.
 do $once$ begin if exists (select 1 from public._functions_before where migration = 3677 and signature = '(done)') then raise exception '3677 has already been run. Nothing was changed.'; end if; end $once$;
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 -- 3677 BL checker for Kinetic freight (D14, S30, F79): on the line's MBL the shipper and the consignee are the forwarders, not the customer's parties, so they are no longer compared with the
 -- booking; on an import MBL the consignee has to be Kinetic. This is the rule RKS has since 3402. Switch: bl_check. The RKS answers are the same as before.
 create or replace function pg_temp.swap(p_mig int, p_fn text, p_old text, p_new text, p_times int default 1) returns void language plpgsql as $s$

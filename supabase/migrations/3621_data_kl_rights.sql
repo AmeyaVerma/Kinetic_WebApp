@@ -1,5 +1,6 @@
 -- A second run stops here and changes nothing; 3621_undo.sql opens it again. Run as one transaction.
 do $once$ begin if exists (select 1 from public._functions_before where migration = 3621 and signature = '(done)') then raise exception '3621 has already been run. Nothing was changed.'; end if; end $once$;
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 -- 3621 DATA (A2: Y1, S2): the rights of three people at KINETIC, the same as at RKS (owner's decision; model 3334). RKS and Fedrex rights are not touched.
 -- Every row is one box on the Permissions page. The rows taken away are kept in kl_rights_before_3621, so 3621_undo.sql puts exactly them back.
 create table if not exists public.kl_rights_before_3621 as select g.*, false as admin_box from public.access_grants g where false;

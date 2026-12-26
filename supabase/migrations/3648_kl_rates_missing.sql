@@ -1,5 +1,6 @@
 -- A second run stops here and changes nothing; 3648_undo.sql opens it again. Run as one transaction.
 do $once$ begin if exists (select 1 from public._functions_before where migration = 3648 and signature = '(done)') then raise exception '3648 has already been run. Nothing was changed.'; end if; end $once$;
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 -- 3648 Rates missing: the reminder for Admins at Kinetic too (B7), by the switch rates_missing. RKS gets what it got, with kind = freight.
 --   NVOCC: sell (the ocean freight), slot cost (typed, or a slot invoice in) and Prepaid or Collect; open bookings only, not on hold. Admins only: staff are refused, so they learn nothing about buy.
 create or replace function pg_temp.swap(p_mig int, p_fn text, variadic p text[]) returns void language plpgsql as $s$

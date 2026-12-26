@@ -1,5 +1,6 @@
 -- A second run stops here and changes nothing; 3643_undo.sql opens it again. Run as one transaction.
 do $once$ begin if exists (select 1 from public._functions_before where migration = 3643 and signature = '(done)') then raise exception '3643 has already been run. Nothing was changed.'; end if; end $once$;
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 -- 3643 Every Finance page at Kinetic reads NVOCC bookings too (B3), by the switch finance_nvocc. RKS and Fedrex get what they got.
 --   _fin_bookings, _fin_lines and the profit row are the source of some 20 Finance functions, so the NVOCC rows are added there and the reports follow by themselves.
 --   The money of an NVOCC booking is 3640's, line by line, so Finance, Home and the Company report cannot differ. The month is the month of sailing.

@@ -1,5 +1,6 @@
 -- A second run stops here and changes nothing; 3691_undo.sql opens it again. Run each file as one transaction.
 do $once$ begin if exists (select 1 from public._functions_before where migration = 3691 and signature = '(done)') then raise exception '3691 has already been run. Nothing was changed.'; end if; end $once$;
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 -- 3691 (C7): Settings, Logs, Activity knows NVOCC: bookings, BLs, pickup orders, DOs, container dates, releases, papers and lifecycle stand in their group with the booking number and a link to it, in the
 -- same words as the booking's own History (_kl_change_lines, 3690), and the search finds an NVOCC booking number, a House BL and a container. Bills, payments, bank matches, rebate notes, slot costs and
 -- settlements stand under invoices. Admins only, as before. For RKS nothing else changes: it has no NVOCC records.

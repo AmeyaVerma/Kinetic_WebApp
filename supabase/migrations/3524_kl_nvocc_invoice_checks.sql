@@ -1,5 +1,6 @@
 -- A second run stops here and changes nothing; 3524_undo.sql opens it again. Run each file as one transaction.
 do $once$ begin if exists (select 1 from public._functions_before where migration = 3524 and signature = '(done)') then raise exception '3524 has already been run. Nothing was changed.'; end if; end $once$;
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 -- 3524 (3120 brought over; "the proforma check on NVOCC"). The proforma check, the line invoice check and the overcharge catcher counted an NVOCC booking's containers from containers.booking_id, a
 -- column that does not exist, so on NVOCC bookings the check failed and the screen showed nothing. They count the booking's own boxes now (booking_containers). Also: BL numbers of NVOCC bookings are
 -- known, an invoice billed to the shipper or consignee is a note and not a fault, and Outstanding invoices carry the NVOCC booking, shipper, ports, containers and HBL.

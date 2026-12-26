@@ -1,5 +1,6 @@
 -- A second run stops here and changes nothing; 3688_undo.sql opens it again. Run each file as one transaction.
 do $once$ begin if exists (select 1 from public._functions_before where migration = 3688 and signature = '(done)') then raise exception '3688 has already been run. Nothing was changed.'; end if; end $once$;
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 -- 3688 (C5): the lists a figure opens (/nvocc?show=word and /freight?view=word, switch booking_lists). The figure and the opened list ask the same function, so they always agree:
 --   kl_list_ids('nvocc' or 'freight', word)  the bookings, as ids; empty answer (null) when this person may not see the list or it cannot be worked out here
 --   kl_list_counts('nvocc' or 'freight')     every word with its number, for the figures; a word that is not there is not known

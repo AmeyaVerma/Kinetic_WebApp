@@ -1,5 +1,6 @@
 -- A second run stops here and changes nothing; 3739_undo.sql opens it again. Run as one transaction.
 do $once$ begin if exists (select 1 from public._functions_before where migration = 3739 and signature = '(done)') then raise exception '3739 has already been run. Nothing was changed.'; end if; end $once$;
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 -- 3739 The Company report, the MIS and the MD Home have an NVOCC booking at the stage where every other page has it (test of the join, 26 Dec).
 -- They worked the stage out from the planned dates; Home, the NVOCC list, Everything and My work ask _kl_stages (what is entered). The report's booking now carries that
 -- stage as "st" and is closed where _kl_stages has it closed. Kinetic only: _nv_report_bookings holds NVOCC bookings and nothing else. Needs 3581.

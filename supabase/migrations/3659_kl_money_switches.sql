@@ -1,5 +1,6 @@
 -- A second run stops here and changes nothing; 3659_undo.sql opens it again. Run as one transaction.
 do $once$ begin if exists (select 1 from public._functions_before where migration = 3659 and signature = '(done)') then raise exception '3659 has already been run. Nothing was changed.'; end if; end $once$;
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 -- 3659 The money switches of round two are turned on for Kinetic. Run it last of 3640 to 3659. Each can be turned off by itself: set its row in kl_settings to false.
 --   RKS has them all already; Fedrex has no row and stays off.
 do $x$ declare n int; begin

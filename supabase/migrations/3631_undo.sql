@@ -1,4 +1,5 @@
 -- Undo 3631: one switch for all companies again, read from the old row, which was never changed
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 do $u$ declare r record; begin
   for r in select body from public._functions_before where migration = 3631 and signature <> '(done)' loop execute r.body; end loop;
 end $u$;

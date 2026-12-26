@@ -1,5 +1,6 @@
 -- A second run stops here and changes nothing; 3692_undo.sql opens it again. Run each file as one transaction.
 do $once$ begin if exists (select 1 from public._functions_before where migration = 3692 and signature = '(done)') then raise exception '3692 has already been run. Nothing was changed.'; end if; end $once$;
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 -- 3692 (C8): removed with a reason instead of deleted, RKS and Kinetic (switch hide_records): freight rate lines and containers, SOA extras, slot rates and NVOCC charge lines. hide_record moves the
 -- whole row, and what hangs on it, into removed_records in one step; put_back_record puts it back under the same id. The working tables stay as they are, so every count, total and check is right by itself.
 -- The rights are those of today: containers, SOA extras and NVOCC charges are for Admins, slot rates for who sees profit, rate lines for the rates right. Table removed_records stays after an undo.

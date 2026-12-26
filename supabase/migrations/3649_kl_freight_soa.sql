@@ -1,5 +1,6 @@
 -- A second run stops here and changes nothing; 3649_undo.sql opens it again. Run as one transaction.
 do $once$ begin if exists (select 1 from public._functions_before where migration = 3649 and signature = '(done)') then raise exception '3649 has already been run. Nothing was changed.'; end if; end $once$;
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 -- 3649 The agent SOA sheet for Kinetic freight (B8), by the switch freight_soa: one agent, one month of booking dates, summary and detailed sheet, credits, net, two copies,
 --   and the debit note for the rebates. The same functions as RKS, opened by one named test, _soa_sheet(tenant). RKS gets what it got; Fedrex keeps the old page.
 --   Kinetic's debit notes have their own series (KRB). NVOCC agents keep their own settlement (/soa/nvocc). An agent at one of our own ports never gets a sheet: there we are the agent.

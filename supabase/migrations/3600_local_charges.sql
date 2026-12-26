@@ -1,5 +1,6 @@
 -- A second run stops here and changes nothing; 3600_undo.sql opens it again. Run each file as one transaction.
 do $once$ begin if exists (select 1 from public._functions_before where migration = 3600 and signature = '(done)') then raise exception '3600 has already been run. Nothing was changed.'; end if; end $once$;
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 -- 3600 · Local charges for RKS and Kinetic (freight and NVOCC): what the customer pays per port, and one function that finds the rate
 --
 -- What: * lc_ports: the ports a company serves, picked from the sea port master. Empty at the start.

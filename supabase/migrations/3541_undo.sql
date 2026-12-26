@@ -1,4 +1,5 @@
 -- undo 3541: the earlier functions; added columns and the payments table stay (nothing is deleted)
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 drop trigger if exists kl_settlements_audit on public.kl_settlements;
 drop trigger if exists kl_settlement_payments_audit on public.kl_settlement_payments;
 drop trigger if exists kl_settlement_lines_audit on public.kl_settlement_lines;

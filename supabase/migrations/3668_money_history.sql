@@ -1,5 +1,6 @@
 -- A second run stops here and changes nothing; 3668_undo.sql opens it again. Run as one transaction.
 do $once$ begin if exists (select 1 from public._functions_before where migration = 3668 and signature = '(done)') then raise exception '3668 has already been run. Nothing was changed.'; end if; end $once$;
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 -- 3668 Full history on the money records that had none (D7): who, when, before and after. RKS and Kinetic only (switch: money_history); Fedrex writes no more lines than before.
 -- Read by Admins only (audit_log and record_history were already so): these records hold what we pay. What a reading job writes leaves no line: _audit_core leaves out its fields, and the
 -- tables a job fills are recorded only when a person is signed in. 3669 adds the containers, leases, empty moves and repairs.

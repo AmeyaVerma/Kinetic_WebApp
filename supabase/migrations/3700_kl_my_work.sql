@@ -1,5 +1,6 @@
 -- A second run stops here and changes nothing; 3700_undo.sql opens it again. Run as one transaction.
 do $once$ begin if exists (select 1 from public._functions_before where migration = 3700 and signature = '(done)') then raise exception '3700 has already been run. Nothing was changed.'; end if; end $once$;
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 -- 3700 My work today at Kinetic (E1: S3, M27; audit F167, F182, F190), the NVOCC half. One read-only answer with the FACTS of every open NVOCC booking: dates, yes and no, and what a
 -- release still waits for. The rules that turn them into lines are in src/lib/klWork.ts. What holds a BL or a DO comes from the one release rule (_kl_release_rows, 3521), the stage and
 -- the date to ask for from _kl_stages (3563), an approval from kl_bl_checks (3500): nothing is decided a second time here. No amount, buy, slot cost or profit is in the answer.

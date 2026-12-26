@@ -1,5 +1,6 @@
 -- A second run stops here and changes nothing; 3562_undo.sql opens it again. Run each file as one transaction.
 do $once$ begin if exists (select 1 from public._functions_before where migration = 3562 and signature = '(done)') then raise exception '3562 has already been run. Nothing was changed.'; end if; end $once$;
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 -- 3562 Kinetic NVOCC: box dates and step dates that cannot be right are refused, by whom they may be set, and who gave them (F10, F41, F64, F119, F120, F128).
 --  * a box moves in one order; a later step can never carry an earlier date. Transhipment lies between sailing and discharge. A step may be left out:
 --    an empty can come back with no delivery date, a direct delivery has no CFS dates

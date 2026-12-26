@@ -1,5 +1,6 @@
 -- A second run stops here and changes nothing; 3685_undo.sql opens it again. Run each file as one transaction.
 do $once$ begin if exists (select 1 from public._functions_before where migration = 3685 and signature = '(done)') then raise exception '3685 has already been run. Nothing was changed.'; end if; end $once$;
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 -- 3685 (C4): "it is your turn" at Kinetic (switch next_move). Freight: the RKS notices as they are. NVOCC: one notice to the person whose turn it is, once for each fact: the customer paid so
 -- the House BL or the DO can go, the agent's collection is marked, the line's DO is in, the House BL is released or surrendered, our DO is out, the containers are out so the empties are due back.
 -- What is already so on the day this goes in is noted as told, so no old booking rings. A detention notice of a booking's containers reads itself once none of them is late any more.

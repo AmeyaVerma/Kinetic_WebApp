@@ -1,5 +1,6 @@
 -- A second run stops here and changes nothing; 3696_undo.sql opens it again. Run each file as one transaction.
 do $once$ begin if exists (select 1 from public._functions_before where migration = 3696 and signature = '(done)') then raise exception '3696 has already been run. Nothing was changed.'; end if; end $once$;
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 -- 3696 (C11): an NVOCC hold with the pick list of reasons, "Cancelled by customer" among them (switch hold_reasons). With that one the person may say yes to three things, each by itself: release the
 -- containers that have not left the depot, void the pickup orders (CRO) nobody used, cancel the draft House BLs. A container that is out, a CRO in use and an issued BL are never touched, and the
 -- answer says so. Only an Admin takes such a booking off hold; staff can send the resume request, as elsewhere. All of it in one step, or nothing.

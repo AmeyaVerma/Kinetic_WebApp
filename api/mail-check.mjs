@@ -16,8 +16,9 @@ export default async function handler(req, res) {
     const admin = createClient(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY)
     const { data: u } = await admin.auth.getUser(token)
     if (!u?.user) return res.status(401).json({ message: 'Sign in first' })
-    const { data: prof } = await admin.from('profiles').select('role, tenant_id').eq('id', u.user.id).maybeSingle()
-    if (!prof || (prof.role !== 'admin' && !(await userMayUse(admin, u.user.id)))) return res.status(403).json({ message: 'Not allowed' })
+    const { data: prof } = await admin.from('profiles').select('status').eq('id', u.user.id).maybeSingle()
+    // the person must be active and belong to the company whose mailbox this is; being Admin of a sister company is not enough
+    if (prof?.status !== 'Active' || !(await userMayUse(admin, u.user.id, env.MAIL_TENANT_ID))) return res.status(403).json({ message: 'Not allowed' })
     const { ImapFlow } = await import('imapflow')
     const { simpleParser } = await import('mailparser')
     const client = new ImapFlow({ host: env.MAIL_IMAP_HOST, port: 993, secure: true, auth: { user: env.MAIL_IMAP_USER, pass: env.MAIL_IMAP_PASS }, logger: false })
@@ -35,10 +36,14 @@ export default async function handler(req, res) {
     await client.logout()
     return res.status(200).json({ configured: true, read })
   } catch (e) {
-    return res.status(500).json({ configured: true, message: e instanceof Error ? e.message : 'Mail check failed' })
+    console.error('mail-check', e)
+    return res.status(500).json({ configured: true, message: 'Mail check failed. Try again in a few minutes.' })
   }
 }
-async function userMayUse(admin, id) {
-  const { data } = await admin.from('access_grants').select('key').eq('user_id', id).eq('key', 'mail.inbox.use').limit(1)
+async function userMayUse(admin, id, tenant) {
+  const { data: m } = await admin.from('memberships').select('role').eq('user_id', id).eq('tenant_id', tenant).maybeSingle()
+  if (!m) return false
+  if (m.role === 'admin') return true
+  const { data } = await admin.from('access_grants').select('key').eq('user_id', id).eq('tenant_id', tenant).eq('key', 'mail.inbox.use').limit(1)
   return !!data?.length
 }

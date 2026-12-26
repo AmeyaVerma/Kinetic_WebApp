@@ -1,5 +1,6 @@
 -- A second run stops here and changes nothing; 3644_undo.sql opens it again. Run as one transaction.
 do $once$ begin if exists (select 1 from public._functions_before where migration = 3644 and signature = '(done)') then raise exception '3644 has already been run. Nothing was changed.'; end if; end $once$;
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 -- 3644 The bookings and papers behind a Finance figure, for NVOCC (B3): the short booking list, the invoices of a booking. By the switch finance_nvocc; others as they were.
 create or replace function pg_temp.swap(p_mig int, p_fn text, variadic p text[]) returns void language plpgsql as $s$
 declare d text := pg_get_functiondef(p_fn::regprocedure); n int; i int; -- pairs: the text as it stands (exactly once), the text in its place

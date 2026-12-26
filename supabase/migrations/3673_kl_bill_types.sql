@@ -1,5 +1,6 @@
 -- A second run stops here and changes nothing; 3673_undo.sql opens it again. Run as one transaction.
 do $once$ begin if exists (select 1 from public._functions_before where migration = 3673 and signature = '(done)') then raise exception '3673 has already been run. Nothing was changed.'; end if; end $once$;
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 -- 3673 Two more sales invoice types on a Kinetic NVOCC booking: Detention and Repair recovery (D11). Switch: nv_bill_types. They are neither the freight nor the local invoice of the booking, so the
 -- release card still asks for those. And two freight invoices on one NVOCC booking when they are billed to two different customers (the shipper and the consignee each pay a part); never two to the
 -- same one. RKS and Kinetic freight keep one freight invoice for each booking and their list of types.

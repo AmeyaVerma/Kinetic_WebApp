@@ -1,5 +1,6 @@
 -- A second run stops here and changes nothing; 3702_undo.sql opens it again. Run as one transaction.
 do $once$ begin if exists (select 1 from public._functions_before where migration = 3702 and signature = '(done)') then raise exception '3702 has already been run. Nothing was changed.'; end if; end $once$;
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 -- 3702 Delivery orders for Kinetic FREIGHT imports (E2: S4; audit F187). The page RKS has: rks_delivery_orders, "line is paid" and Remind open by the switch delivery_orders.
 -- The release keeps its one rule (_rks_do_block_reason, 3522); the list only adds, for Kinetic, two facts read from that same reason: the agent's confirmation is waited for,
 -- and Prepaid or Collect is not chosen; and it holds every open import. RKS gets the very same answer as before; Fedrex is refused as before.

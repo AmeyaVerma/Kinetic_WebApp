@@ -1,5 +1,6 @@
 -- A second run stops here and changes nothing; 3604_undo.sql opens it again. Run each file as one transaction.
 do $once$ begin if exists (select 1 from public._functions_before where migration = 3604 and signature = '(done)') then raise exception '3604 has already been run. Nothing was changed.'; end if; end $once$;
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 -- 3604 Kinetic: a BL no longer waits for a charge line on the booking (owner, 26 Dec 2026: the old rule goes).
 -- booking_issue_problem refused a BL while "Costing later" was ticked or while the booking had no charge line with an amount. Only an Admin can type charge lines, no Kinetic booking has one,
 -- and the money is already checked by the release rule (3521: the invoices made and paid, the agent's confirmation). Everything else it asks stays: unpaid invoices, VGM, advance filing,

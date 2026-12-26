@@ -1,5 +1,6 @@
 -- A second run stops here and changes nothing; 3736_undo.sql opens it again. Run as one transaction.
 do $once$ begin if exists (select 1 from public._functions_before where migration = 3736 and signature = '(done)') then raise exception '3736 has already been run. Nothing was changed.'; end if; end $once$;
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 -- 3736 (test of the joined round two): the Kinetic lists stay quick when there are more bookings. With five times today's bookings Home alerts and the NVOCC list took 5 seconds.
 --  1. _kl_mnr_boxes spent 9 tenths of its time on compiling itself (jit) because the planner expects far more rows than there are. It is not compiled any more.
 --  2. The clock of one booking worked out every date of a container up to 26 times. Each step is worked out once now. Same answers.

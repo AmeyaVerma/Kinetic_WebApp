@@ -1,4 +1,5 @@
 -- Undo 3525: a Kinetic House BL number can be typed twice again, and a Kinetic freight booking can be reused.
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 drop trigger if exists ad_kl_numbers_once on public.bookings;
 drop trigger if exists zz_kl_numbers_once on public.bls;
 drop trigger if exists ad_kl_numbers_once on public.ff_shipments;

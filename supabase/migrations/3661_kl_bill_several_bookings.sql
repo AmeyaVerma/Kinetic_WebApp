@@ -1,5 +1,6 @@
 -- A second run stops here and changes nothing; 3661_undo.sql opens it again. Run as one transaction.
 do $once$ begin if exists (select 1 from public._functions_before where migration = 3661 and signature = '(done)') then raise exception '3661 has already been run. Nothing was changed.'; end if; end $once$;
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 -- 3661 One slot, haulage, terminal, depot or repair bill over several NVOCC bookings (D1). Switch: purchase_once.
 -- The splitting of Port invoices (3543) is used as it is; a split invoice now also says what it is for:
 --   kl_port_invoices.cost_type: 'port' (port additional charges, as every one so far) or a cost type of 3660 ('slot', 'terminal', 'haulage', 'depot', 'repair', 'other').

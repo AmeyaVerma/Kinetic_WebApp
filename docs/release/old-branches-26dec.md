@@ -1,0 +1,246 @@
+# Old branches, 26 Dec 2026 (`main` at 6ac4c3c4). Nothing has been deleted.
+
+## Everything in them is already in main: safe to delete
+- backup/nightly-s3
+- claude/add-sentry-gnndq0
+- claude/admin-device-30d-22dec-22665r
+- claude/booking-customer-follows-party
+- claude/bookings-customer-filter-1797070048
+- claude/company-subdomains-22c042
+- claude/dev27-m5-security-3a8451
+- claude/distracted-mayer-4acc4d
+- claude/dsr-newest-first
+- claude/eloquent-hertz-3dab35
+- claude/fedrex-job-order-update-920871
+- claude/fedrex-merge-lines
+- claude/fix-full-check-bugs-924mo9
+- claude/fix-mobile-menu-dropdowns-1mkbio
+- claude/invoice-add-to-master-0wt3br
+- claude/invoice-approvals-22dec-4anaei
+- claude/invoice-pdf-text-wrap-5kxbl9
+- claude/khurana-invoicing-22dec-gwu8rd
+- claude/khurana-screens-22dec-nvtcqs
+- claude/kinetic-bl-release-21dec
+- claude/kinetic-booking-like-rks
+- claude/kinetic-cutoff-alerts-21dec
+- claude/kinetic-fleet-grades
+- claude/kinetic-full-build
+- claude/kinetic-gate-eir-21dec
+- claude/kinetic-merge-21dec
+- claude/kinetic-nvocc-uw2cgl
+- claude/kinetic-rks-parity-21dec
+- claude/kinetic-slot-cost-21dec
+- claude/kinetic-ui-v2-22dec
+- claude/kinetic-voyage-master-21dec
+- claude/kr1-kinetic-shell
+- claude/kr2-kinetic-bookings
+- claude/kr3-kinetic-invoicing
+- claude/kr4-kinetic-parties
+- claude/kr5-kinetic
+- claude/kr6-kinetic
+- claude/kr7-kinetic
+- claude/kr7b-item-list
+- claude/kr8-final-sweep
+- claude/login-restore-22dec-b3gni6
+- claude/my-todo-list
+- claude/my-todos-add-bar
+- claude/portals-finish
+- claude/portals-kinetic-rks
+- claude/portals-pdf-rest
+- claude/project-thread-056tta
+- claude/project-thread-07kij9
+- claude/project-thread-0qos71
+- claude/project-thread-19xs0q
+- claude/project-thread-26pyvg
+- claude/project-thread-2a52mh
+- claude/project-thread-2plywb
+- claude/project-thread-3u5gyp
+- claude/project-thread-40l246
+- claude/project-thread-4bevsv
+- claude/project-thread-4iovxd
+- claude/project-thread-5sn3pq
+- claude/project-thread-5vfyyi
+- claude/project-thread-6b7uro
+- claude/project-thread-6e0s7w
+- claude/project-thread-6zrcl4
+- claude/project-thread-7lxfzk
+- claude/project-thread-8dq2rk
+- claude/project-thread-8fdmyd
+- claude/project-thread-95mfdl
+- claude/project-thread-97z8zw
+- claude/project-thread-9f1zal
+- claude/project-thread-9qzfwe
+- claude/project-thread-a1tnlj
+- claude/project-thread-aqj5v9
+- claude/project-thread-b5vw7b
+- claude/project-thread-be13h9
+- claude/project-thread-bi1vpu
+- claude/project-thread-br5ndc
+- claude/project-thread-d9a4du
+- claude/project-thread-dylp52
+- claude/project-thread-en8p20
+- claude/project-thread-ezufuo
+- claude/project-thread-faj3ex
+- claude/project-thread-g421q5
+- claude/project-thread-g50hlg
+- claude/project-thread-gyt6xj
+- claude/project-thread-hln27l
+- claude/project-thread-hmsvoa
+- claude/project-thread-hzau9n
+- claude/project-thread-je2l9u
+- claude/project-thread-jm5z51
+- claude/project-thread-jqm34b
+- claude/project-thread-jyjx4b
+- claude/project-thread-kvgr51
+- claude/project-thread-lcbzbl
+- claude/project-thread-lhr325
+- claude/project-thread-ljlrkg
+- claude/project-thread-m2nuw9
+- claude/project-thread-m3nqgn
+- claude/project-thread-mnw3gc
+- claude/project-thread-n5y4im
+- claude/project-thread-n8k1ej
+- claude/project-thread-o8xm1q
+- claude/project-thread-okrabv
+- claude/project-thread-oz0oy9
+- claude/project-thread-oz3ktc
+- claude/project-thread-p0bx60
+- claude/project-thread-q5cvxz
+- claude/project-thread-rv1m36
+- claude/project-thread-sekr1f
+- claude/project-thread-t8urh8
+- claude/project-thread-tj1rdv
+- claude/project-thread-tjh1pj
+- claude/project-thread-ubspy9
+- claude/project-thread-uf7692
+- claude/project-thread-upt94p
+- claude/project-thread-v41kqi
+- claude/project-thread-v8f6u4
+- claude/project-thread-veogoh
+- claude/project-thread-vym6xu
+- claude/project-thread-w8bv4g
+- claude/project-thread-w8gywi
+- claude/project-thread-wr1hpk
+- claude/project-thread-xrhfju
+- claude/project-thread-yh9hwj
+- claude/rks-admin-invoice-delete-1m47n1
+- claude/rks-allow-past-dates-r80kpi
+- claude/rks-b-d-combined
+- claude/rks-bank-matching-ouh62f
+- claude/rks-bank-screen-redesign-ths4i2
+- claude/rks-bl-release-type-xiuy8p
+- claude/rks-closed-bookings-doc-approvals-vsrvi5
+- claude/rks-container-dates-redesign-8x7ilo
+- claude/rks-container-type
+- claude/rks-containers-either-bl-fl7a44
+- claude/rks-dsr-import-export
+- claude/rks-f1-invoice-tax
+- claude/rks-f2-notes
+- claude/rks-fewest-pages
+- claude/rks-final-a-s1puna
+- claude/rks-final-b-5k0loz
+- claude/rks-final-c-36htf3
+- claude/rks-final-d-284373
+- claude/rks-final-e-5ohm73
+- claude/rks-finance-section
+- claude/rks-freight-not-raised
+- claude/rks-freight-tick
+- claude/rks-freight-tick-only
+- claude/rks-hold-in-more
+- claude/rks-home-cards-per-person
+- claude/rks-home-fx-card
+- claude/rks-invoice-etd-eta
+- claude/rks-invoice-payments-reports
+- claude/rks-invoicing-step-files
+- claude/rks-job-orders
+- claude/rks-kinetic-admin-bugfixes
+- claude/rks-mnr-excel-fpod-8x7ilo
+- claude/rks-mnr-redesign-o5eqlo
+- claude/rks-odex-filing
+- claude/rks-outstanding-totals-dj26pj
+- claude/rks-paid-sidebar
+- claude/rks-permissions-staff-access
+- claude/rks-profit-engine
+- claude/rks-rebate-option-anxj0x
+- claude/rks-reports-ops-only
+- claude/rks-save-voyage-dates
+- claude/rks-sidebar-spacing
+- claude/rks-staff-finance-2u0eb7
+- claude/rks-tax-invoice-gate-eowhcq
+- claude/rks-u1-shell
+- claude/rks-u2-login
+- claude/rks-u3-home
+- claude/rks-u4-bookings
+- claude/rks-u5a-screens
+- claude/rks-u5b-screens
+- claude/rks-u5c-screens
+- claude/rks-u5d-screens
+- claude/rks-u5e-phone
+- claude/rks-u6-notifications
+- claude/rks-ui-v2-22dec
+- claude/rks-zoho-bank-feed-xedhi7
+- claude/rks-zoho-sales-purchases-vapvqv
+- claude/save-feedback-everywhere
+- claude/stay-on-page-after-reload-jxlrjv
+- claude/subdomains-v2-22dec
+- claude/zoho-tax-invoice-push-iynm8l
+- container-dates-any-staff
+- feat/bl-maker-foundations
+- feat/documents-from-booking
+- feat/rks-7dec
+- fix/filter-dropdown-off-page
+- fix/rks-u-perf
+- fix/stability-loading-20dec
+- kinetic-sweep-fixes
+- kl-dec18
+- kl-rks-all
+- manual-12dec-dev24
+- mumbai-vapid-key
+- redesign/booking
+- redesign/merged
+- redesign/ops
+- rks-merge-duplicate-parties
+- rks-redesign-base
+- siddharth-12dec-core
+- siddharth/arriving-sailing-11-days
+- siddharth/home-line-booking-card
+- siddharth/invoice-exrate-one-line
+- siddharth/khurana-arriving-only
+- siddharth/khurana-customer-summary
+- siddharth/outstanding-line-container-lane
+- wave3/dev24
+
+## Same changes already in main under another commit: safe to delete
+- claude/invoice-fit-pages
+- claude/project-thread-0w1dfj
+- claude/project-thread-73f43h
+- claude/project-thread-bwejf9
+- claude/project-thread-ji73zc
+- claude/project-thread-onc1fb
+- claude/project-thread-sfg58w
+- claude/vessel-merge-2177
+- fix/rks-arriving-sailing-switch
+- fix/rks-sailing-this-week
+
+## Old, with work that is not in main: look before deleting
+- claude/fedrex-v2-ui (21 Dec): Fedrex UI v2: band, CFS header picture, flat buttons, nav pill, moving gradients and light animations (design 
+- claude/kinetic-nvocc-on-rks (19 Dec): 1360: split the NVOCC copy list into two calls
+- claude/kinetic-portals-19dec (19 Dec): SQL 1650 no longer waits for 1620 (repeats its _portal_staff_can)
+- claude/kinetic-strategy (19 Dec): Kinetic strategy: meeting and review packs, customer account tab, agent scorecard, Admin alerts, Enquiries men
+- claude/perf-db-health-review-wr88ki (13 Dec): Add speed and database health review (read-only findings and plan)
+- claude/portal-steps-1-4-26f5f7 (22 Dec): 1620 TEST proof: kinetic-header check no longer calls the internal rks_portal_party() (customers may not call 
+- claude/project-thread-5l7da5 (14 Dec): Merge remote-tracking branch 'origin/main' into claude/project-thread-5l7da5
+- claude/project-thread-6d96pt (20 Dec): RKS + Fedrex phone: Finance and Control drop-downs list their pages one under the other
+- claude/project-thread-gznbqm (18 Dec): Merge main into the HBL / terms branch; Ameya's 10 terms print as given in the RKS format; terms SQL is now 12
+- claude/rks-bl-auto-20s (19 Dec): RKS BL check: every 20 s, drafts, SI, SOB dates, containers found anywhere
+- claude/rks-invoice-tidy (19 Dec): RKS Invoicing: Paid buttons green on the invoice list, booking Invoicing tab and reports; Customer PO box off 
+- claude/rks-mnr-pendency-report (19 Dec): RKS MNR repairs: invoice, cost and photos per container, repair reports (SQL 1613)
+- claude/rks-proforma-tick (21 Dec): RKS: invoice raised Lifecycle steps accept a Proforma (SQL 2440, not applied)
+- claude/rks-proforma-tick-2630 (23 Dec): SQL 2630: a Proforma counts for invoice raised steps only once approved (2840 maker-checker) or if made before
+- claude/shipper-search-22dec-lw44rv (22 Dec): Bookings are found by shipper name: top search, two-word search (SQL 2670) and a Shipper filter on the full li
+- fedrex-account-cap-50 (17 Dec): 1280: raise the account cap from 30 to 50 (live had 31 logins, so no new login could be made)
+- fedrex-rks-way (20 Dec): Merge remote-tracking branch 'origin/main' into fedrex-rks-way
+- fix/rks-20ft-dry-container-type (17 Dec): Renumber the RKS container type SQL to 1277 (1276 is the booking customer trigger, now on live)
+- kinetic-handoff (12 Dec): Kinetic NVOCC handoff pack from Siddharth (reference only, for the Kinetic Duet)
+- kl-quotes (19 Dec): Kinetic quote requests (features list 19 Dec, section 2): SQL 1800 (not applied), Quote requests page with sel
+- kl-search-f10 (19 Dec): Kinetic search: a failed list read is not cached

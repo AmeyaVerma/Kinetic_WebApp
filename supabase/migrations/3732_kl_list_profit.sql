@@ -1,5 +1,6 @@
 -- A second run stops here and changes nothing; 3732_undo.sql opens it again. Run as one transaction.
 do $once$ begin if exists (select 1 from public._functions_before where migration = 3732 and signature = '(done)') then raise exception '3732 has already been run. Nothing was changed.'; end if; end $once$;
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 -- 3732 (joining round two): the Profit column of the NVOCC bookings list is the figure Finance and the Company report show (3640), in one answer for the whole list.
 -- Admins only, as kl_booking_profit. A booking with a cost missing has no profit, and its missing costs are named. With the switch nv_profit off: no rows.
 create function public.kl_booking_profits() returns table(booking_id uuid, profit numeric, missing text[]) language plpgsql stable security definer set search_path to 'public' as $function$

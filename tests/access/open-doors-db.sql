@@ -71,7 +71,7 @@ begin
   -- 4. statement of an RKS customer login
   foreach k in array array['Admin', 'Accounts', 'Operations', 'Viewer'] loop
     update portal_accounts set portal_role = k where user_id = u and tenant_id = rks; perform pg_temp.be(u, rks);
-    select count(*) into n from account_statement(rpt) s where s.invoice_no = 'TEST-DOOR-2'; perform pg_temp.ok((n = 1) = (k in ('Admin', 'Accounts')), 'RKS customer ' || k || ' and the statement'); perform set_config('role', 'postgres', true);
+    select count(*) into n from account_statement(rpt) s where s.invoice_no = 'TEST-DOOR-2'; perform pg_temp.ok(n = 0, 'RKS customer ' || k || ' sees the statement'); perform set_config('role', 'postgres', true);
   end loop;
   perform pg_temp.be(sud, rks); perform pg_temp.ok(exists (select 1 from account_statement(rpt) s where s.invoice_no = 'TEST-DOOR-2'), 'Accounts must see the statement'); perform set_config('role', 'postgres', true);
   raise notice 'ok the statement of a customer';

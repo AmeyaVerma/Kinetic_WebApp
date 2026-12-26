@@ -1,5 +1,6 @@
 -- A second run stops here and changes nothing; 3629_undo.sql opens it again. Run as one transaction.
 do $once$ begin if exists (select 1 from public._functions_before where migration = 3629 and signature = '(done)') then raise exception '3629 has already been run. Nothing was changed.'; end if; end $once$;
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 -- 3629 (A6: Y12): the morning summary for Kinetic, its own page for its own reader, made Monday to Saturday before 8:00 AM by the job that makes RKS's.
 --  * Kinetic freight answers RKS's morning rules; NVOCC has its own in five functions on the ERP's own answers (stages, box clock, release rule, statements).
 --  * A line that also stands on the weekly check carries the same key, so one "This is fine" counts for both.
@@ -144,7 +145,7 @@ begin
 select pg_temp.swap(3629, 'public._rks_morning_facts(uuid,date)', $a$'morning' = any (q.reports) group by$a$, $b$'morning' = any (q.reports) and v_kind = any (q.companies)
       and (q.needs is null or v_kind = 'rks' or q.needs = 'bank' and exists (select 1 from public.zoho_bank_txns z where z.tenant_id = p_tenant)) group by$b$);
 select pg_temp.swap(3629, 'public._rks_morning_make(uuid,date,boolean)', 'if v_user is null or not public.is_rks_tenant(p_tenant) then return null; end if;', 'if v_user is null then return null; end if; -- 3629: one summary per company with a settings row');
-update public.rks_check_settings set morning_on = true where tenant_id in (select id from public.tenants where company_kind = 'kinetic');
+-- morning_on is switched on by 3758, when the new screens are live
 
 insert into public._functions_before (migration, signature, body) values (3629, '(done)', 'select 1');
 notify pgrst, 'reload schema';

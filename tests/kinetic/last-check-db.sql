@@ -137,6 +137,12 @@ begin
   reset role; perform pg_temp.eq('it is on the booking', (select (depot_id = dep)::text from bookings where id = x1), 'true');
   perform pg_temp.be(chi); perform pg_temp.eq('one of two containers', (kl_booking_glance(x1) -> 'auto' ? 'cro_issued')::text, 'false');
   perform kl_issue_cro(x1, '20GP', 2, null, current_date + 9); perform pg_temp.eq('all of them', kl_booking_glance(x1) -> 'auto' ->> 'cro_issued', kl_local_date(now())::text);
+  -- issued again for another depot: the same containers, not more of them. A CRO for the other size makes it complete
+  reset role; update bookings set container_qty = 4 where id = x1; insert into empty_depots (id, tenant_id, name) values (i, k, 'TEST YARD OTHER'); perform pg_temp.be(chi);
+  perform kl_issue_cro(x1, '20GP', 2, i, current_date + 9);
+  perform pg_temp.eq('2 of 4, named at two depots', (select count(*) from cro_documents where booking_id = x1 and voided_at is null) || ' open, all covered ' || (kl_booking_glance(x1) -> 'auto' ? 'cro_issued')::text, '2 open, all covered false');
+  perform kl_issue_cro(x1, '40HC', 2, i, current_date + 9);
+  perform pg_temp.eq('2 of each size', kl_booking_glance(x1) -> 'auto' ->> 'cro_issued', kl_local_date(now())::text);
 
   -- 7. a booking of another company
   perform pg_temp.eq('own booking', (booking_issue_problem(x2, 'CRO') is not null)::text, 'true'); perform pg_temp.be(chi, rks); perform pg_temp.eq('of another company', booking_issue_problem(x2, 'CRO'), null); reset role;

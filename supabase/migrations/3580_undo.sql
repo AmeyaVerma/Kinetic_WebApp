@@ -1,4 +1,5 @@
 /* Undo 3580. What was typed on Office expenses stays in its three tables, which nobody can open without the functions; running 3580 again shows it as before. The files stay in the office-bills bucket. */
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 select cron.unschedule('office-renewals');
 drop policy if exists "office-bills read" on storage.objects;
 drop policy if exists "office-bills insert" on storage.objects;

@@ -1,5 +1,6 @@
 -- A second run stops here and changes nothing; 3626_undo.sql opens it again. Run as one transaction.
 do $once$ begin if exists (select 1 from public._functions_before where migration = 3626 and signature = '(done)') then raise exception '3626 has already been run. Nothing was changed.'; end if; end $once$;
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 -- 3626 (A5: Y11, Y20, S31): the weekly check for Kinetic, its own report for its own reader, on the same tables and with the same lock as RKS.
 --  * rks_check_rules says which companies a rule is asked for. RKS keeps its rules and its report line by line; Kinetic freight answers the same ones.
 --  * NVOCC has its own rules in four functions, on the ERP's own answers (stages 3563, box clock 3561, release rule 3521), so two pages never disagree. Open bookings only.
@@ -227,9 +228,9 @@ end $function$;
 revoke all on function public._kl_chk_open(uuid, date), public._kl_chk_bookings(uuid, date), public._kl_chk_boxes(uuid, date), public._kl_chk_money(uuid, date), public._kl_chk_customers(uuid, date), public._kl_agents_unsettled(uuid, uuid) from public, anon, authenticated, service_role;
 revoke all on function public.to_put_right() from public, anon, service_role; grant execute on function public.to_put_right() to authenticated;
 
--- the report is made for the same person as at RKS. morning_on waits for 3629
+-- the report is made for the same person as at RKS. weekly_on and morning_on are switched on by 3758, when the new screens are live
 insert into public.rks_check_settings (tenant_id, recipient, weekly_on, bank_from, morning_on)
-select k.id, s.recipient, true, (now() at time zone 'Asia/Kolkata')::date, false from public.tenants k, public.rks_check_settings s join public.tenants r on r.id = s.tenant_id and r.company_kind = 'rks' where k.company_kind = 'kinetic' on conflict (tenant_id) do nothing;
+select k.id, s.recipient, false, (now() at time zone 'Asia/Kolkata')::date, false from public.tenants k, public.rks_check_settings s join public.tenants r on r.id = s.tenant_id and r.company_kind = 'rks' where k.company_kind = 'kinetic' on conflict (tenant_id) do nothing;
 
 insert into public._functions_before (migration, signature, body) values (3626, '(done)', 'select 1');
 notify pgrst, 'reload schema';

@@ -1,5 +1,6 @@
 -- A second run stops here and changes nothing; 3671_undo.sql opens it again. Run as one transaction.
 do $once$ begin if exists (select 1 from public._functions_before where migration = 3671 and signature = '(done)') then raise exception '3671 has already been run. Nothing was changed.'; end if; end $once$;
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 -- 3671 "Payment received" follows the invoices at Kinetic too (D9: F104, SQL 3403 for RKS). Switch: payment_step.
 -- Freight: the same rule as RKS. NVOCC: the step is ticked with the last payment's date once every sales invoice, proforma and debit note of the booking is settled, by the same test as the release
 -- card (_kl_release_rows, 3521); a new unpaid one, a voided payment, or a credit note that still waits for an Admin's yes takes it off. Kinetic's old draft invoices from before the ERP count as paid there and so here. No recorded payment, no tick.

@@ -1,5 +1,6 @@
 -- A second run stops here and changes nothing; 3653_undo.sql opens it again. Run as one transaction.
 do $once$ begin if exists (select 1 from public._functions_before where migration = 3653 and signature = '(done)') then raise exception '3653 has already been run. Nothing was changed.'; end if; end $once$;
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 -- 3653 Customer summary at Kinetic with NVOCC (B10), by the switch customer_summary_nvocc: one row per NVOCC booking with its containers and TEU, for the summary of each customer.
 --   What he owes comes from rks_customers_owe (3645), the one figure Finance shows, so invoices of the old ERP never stand as unpaid. No amount is in here. TEU counts as Finance counts it.
 create or replace function pg_temp.swap(p_mig int, p_fn text, variadic p text[]) returns void language plpgsql as $s$

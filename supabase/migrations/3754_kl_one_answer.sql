@@ -1,9 +1,10 @@
 -- A second run stops here and changes nothing; 3754_undo.sql opens it again. Run as one transaction.
 do $once$ begin if exists (select 1 from public._functions_before where migration = 3754 and signature = '(done)') then raise exception '3754 has already been run. Nothing was changed.'; end if; end $once$;
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 -- 3754 (last check, 26 Dec): the pages give one answer about a booking.
 --  1. Stage: "BL released" (and "BL approved") only when every House BL of the booking is. One of two was enough.
 --  2. Cross trade: the cargo does not pass Indian customs, so no shipping bill and no LEO is asked for before the Tax Invoice.
---  3. The top of the booking also says: it is a cross trade; a BL was sent back; the VGM of every container is declared and the CRO covers every container, so those Lifecycle steps are done.
+--  3. The top of the booking also says: it is a cross trade; a BL was sent back; the VGM of every container is declared and the CRO covers every container (of each size the newest open CRO counts, as when containers are allocated), so those Lifecycle steps are done.
 --  4. My work knows the day the ship sailed.
 --  5. A CRO that names a depot puts it on the booking when the booking has none, instead of being refused for it.
 --  6. Home, "NVOCC bookings by step": a running booking stays on the list however old it is. Those that sailed over 120 days ago were left out without a word.
@@ -35,7 +36,7 @@ select pg_temp.swaps(3754, 'public.kl_booking_glance(uuid)',
                 'back', exists (select 1 from public.kl_bl_surrenders r$b$,
   $a$        union all select 'lc_rates_set'$a$, $b$        union all select 'lc_vgm', to_jsonb(max(public.kl_local_date(g.declared_at))) from public.booking_containers x left join public.containers y on y.id = x.container_id
             left join public.booking_vgm g on g.booking_id = x.booking_id and upper(regexp_replace(g.container_no, '[^A-Za-z0-9]', '', 'g')) = y.container_no where x.booking_id = p_booking and x.released_at is null and b.direction <> 'Import' having count(*) > 0 and bool_and(coalesce(x.vgm_kg, 0) > 0)
-        union all select 'cro_issued', to_jsonb(max(public.kl_local_date(o.issued_at))) from public.cro_documents o where o.booking_id = p_booking and o.status = 'Issued' and o.voided_at is null having sum(o.qty) >= greatest(b.container_qty, 1)
+        union all select 'cro_issued', to_jsonb(max(public.kl_local_date(o.issued_at))) from (select distinct on (n.size_group) n.issued_at, n.qty from public.cro_documents n where n.booking_id = p_booking and n.status = 'Issued' and n.voided_at is null order by n.size_group, n.version desc, n.issued_at desc) o having sum(o.qty) >= greatest(b.container_qty, 1)
         union all select 'lc_rates_set'$b$);
 select pg_temp.swaps(3754, 'public.kl_my_work()',
   's.ask, s.boxes nb from', $b$s.ask, s.boxes nb, s.steps -> 3 ->> 'on' sailed_on from$b$,

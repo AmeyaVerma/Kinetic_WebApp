@@ -1,5 +1,6 @@
 -- A second run stops here and changes nothing; 3680_undo.sql opens it again. Run each file as one transaction.
 do $once$ begin if exists (select 1 from public._functions_before where migration = 3680 and signature = '(done)') then raise exception '3680 has already been run. Nothing was changed.'; end if; end $once$;
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 -- 3680 (C1): the facts at the top of a Kinetic FREIGHT booking (rks_booking_glance, 3395), opened by the switch booking_top. RKS: the same answer as before, key by key.
 -- At Kinetic the agent collects the freight on an import with a Prepaid House BL and an export with a Collect House BL (D1), so no freight invoice is missed there. Four facts more, only for
 -- a company other than RKS: agent_collects, agent_on (the day the agent confirmed), terms_missing (the House BL says neither), credit_waiting (a credit note waits for an Admin's yes).

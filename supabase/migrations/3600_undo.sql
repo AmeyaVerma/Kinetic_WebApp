@@ -1,4 +1,5 @@
 -- Undo 3600. The ports, charges and rates typed stay in their tables, which nobody can open without the functions; running 3600 again shows them as before.
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 delete from public.access_grants where key = 'local_charges.page.view';
 delete from public.role_grants where item_key = 'local_charges.page.view';
 delete from public.user_changes where item_key = 'local_charges.page.view';
