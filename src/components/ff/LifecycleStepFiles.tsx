@@ -1,10 +1,11 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Download, Trash2, Upload } from 'lucide-react'
 import { askForSale } from '../finance/SaleDuePrompt'
 import { Button } from '../ui/Button'
 import { askText } from '../ui/askText'
 import { useFilingAsk } from './FilingAsk'
-import { useCompanyKind } from '../../lib/company'
+import { useFeature } from '../../lib/features'
+import { neverMoved } from '../../lib/docFiles'
 import { useAccess } from '../../lib/access'
 import { useCurrentUser } from '../../store/useAuthStore'
 import { mayTakeOff } from '../../lib/docFiling'
@@ -32,8 +33,9 @@ export function LifecycleStepFiles({ ffId, bookingType, slots, files, canUpload,
   const [err, setErr] = useState('')
   const [notes, setNotes] = useState<string[]>([]) // F61: what the reader noticed on a line invoice
   const inputs = useRef<Record<string, HTMLInputElement | null>>({})
-  const rks = useCompanyKind() === 'rks', access = useAccess(), me = useCurrentUser()
-  const mayRemove = (f: DocFile) => !rks || mayTakeOff(f, { id: me?.id, admin: String(me?.role) === 'admin', accounts: access.can('acc.receipts.use'), remove: access.can('rb.documents.remove.use') })
+  const filing = useFeature('file_rules'), [never, setNever] = useState<Record<string, string>>({}), access = useAccess(), me = useCurrentUser()
+  useEffect(() => { void neverMoved(ffId).then(setNever) }, [ffId, files, filing]) // SQL 3676
+  const mayRemove = (f: DocFile) => !never[f.id] && (!filing || mayTakeOff(f, { id: me?.id, admin: String(me?.role) === 'admin', accounts: access.can('acc.receipts.use'), remove: access.can('rb.documents.remove.use') }))
   const { start: askFirst, panel: filingAsk } = useFilingAsk(ffId)
   const upload = async (key: string, list: File[]) => {
     if (key === STEP_KEY) return uploadTo(key, list)
@@ -63,7 +65,7 @@ export function LifecycleStepFiles({ ffId, bookingType, slots, files, canUpload,
   const [confirm, setConfirm] = useState<string | null>(null)
   const remove = async (f: DocFile) => {
     // F137, RKS: a file goes only with a reason (SQL 3400), and stays under Removed files on Documents
-    const why = rks ? await askText(`Why is ${fileTitle(f)} removed?`, { label: 'Reason', okLabel: 'Remove' }) : 'Removed from the lifecycle step'
+    const why = filing ? await askText(`Why is ${fileTitle(f)} removed?`, { label: 'Reason', okLabel: 'Remove' }) : 'Removed from the lifecycle step'
     if (!why) return
     setBusy(f.id); setErr('')
     const e = await deleteFile(f.id, why)
@@ -92,7 +94,7 @@ export function LifecycleStepFiles({ ffId, bookingType, slots, files, canUpload,
                   <button type="button" className="hover:underline" onClick={() => setConfirm(null)}>Keep</button>
                 </span>
               ) : (
-                <button type="button" className="text-muted hover:text-accent-coral" title={`Remove ${f.file_name}`} aria-label={`Remove ${f.file_name}`} onClick={() => (rks ? void remove(f) : setConfirm(f.id))}>
+                <button type="button" className="text-muted hover:text-accent-coral" title={`Remove ${f.file_name}`} aria-label={`Remove ${f.file_name}`} onClick={() => (filing ? void remove(f) : setConfirm(f.id))}>
                   <Trash2 size={12} aria-hidden="true" />
                 </button>
               ))}
@@ -100,7 +102,7 @@ export function LifecycleStepFiles({ ffId, bookingType, slots, files, canUpload,
           )}
         </span>
       ))}
-      {canUpload && ONE_FILE.has(key) && live.length > 0 && <span>Only one is allowed. {canRemove ? 'Remove it to upload another.' : ''}</span>}
+      {canUpload && ONE_FILE.has(key) && live.length > 0 && <span>Only one is allowed. {live.some((f) => never[f.id]) ? 'Take a wrong one off under purchase invoices on Invoicing.' : canRemove ? 'Remove it to upload another.' : ''}</span>}
       {canUpload && !(ONE_FILE.has(key) && live.length > 0) && (
         <>
           <input ref={(el) => { inputs.current[key] = el }} type="file" multiple={!ONE_FILE.has(key)} className="hidden" accept={ACCEPT}

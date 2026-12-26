@@ -27,7 +27,7 @@ import { useCompanyKind } from '../../lib/company'
 import { BlShowWhere } from './BlShowWhere'
 import { useFilingAsk } from './FilingAsk'
 import { RemovedFiles } from './RemovedFiles'
-import { moveFile, type Chosen } from '../../lib/docFiles'
+import { moveFile, neverMoved, type Chosen } from '../../lib/docFiles'
 import { draftSlotOf, mayTakeOff, nameSaysDraft, printsDraft } from '../../lib/docFiling'
 import { certFreight } from '../../lib/ffDocs'
 import { AlertTriangle, ArrowRightLeft, CheckCircle2, HelpCircle, MapPin } from 'lucide-react'
@@ -86,8 +86,11 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
   const rks = useCompanyKind() === 'rks'
   const certRule = useFeature('freight_certificate') // SQL 3674: Kinetic freight too
   // F137 (SQL 3400), RKS: your own uploads, or the Remove right. The database checks it again. Elsewhere (1141): an upload, anyone with the upload tick; an issued document, the Remove right
-  const canRemove = (v: DocFile) => (rks ? mayTakeOff(v, { id: me?.id, admin: realAdmin, accounts: access.can('acc.receipts.use'), remove: isAdmin }) : v.kind === 'issued' ? isAdmin : canUpload || isAdmin)
-  const canMove = (v: DocFile) => rks && canUpload && v.kind === 'upload' && v.status !== 'Superseded' && v.slot !== 'MSDS' && canRemove(v)
+  const filing = useFeature('file_rules') // SQL 3676: Kinetic freight too
+  const [never, setNever] = useState<Record<string, string>>({})
+  useEffect(() => { if (shipment.dbId) void neverMoved(shipment.dbId).then(setNever) }, [shipment.dbId, files, filing])
+  const canRemove = (v: DocFile) => !never[v.id] && (filing ? mayTakeOff(v, { id: me?.id, admin: realAdmin, accounts: access.can('acc.receipts.use'), remove: isAdmin }) : v.kind === 'issued' ? isAdmin : canUpload || isAdmin)
+  const canMove = (v: DocFile) => filing && canUpload && v.kind === 'upload' && v.status !== 'Superseded' && v.slot !== 'MSDS' && canRemove(v)
   const [moving, setMoving] = useState<{ id: string; to: string } | null>(null)
   const [removedV, setRemovedV] = useState(0)
   const { start: askFirst, panel: filingAsk } = useFilingAsk(shipment.dbId)
@@ -191,7 +194,7 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
     if (download) { const a = document.createElement('a'); a.href = url; a.download = f.file_name; a.click() } else if (tab) { tab.opener = null; tab.location.href = url } else window.open(url, '_blank')
   }
   const remove = async (f: DocFile) => {
-    if (rks && reason.trim().length < 3) { setMsg('Write why this file is removed.'); return }
+    if (filing && reason.trim().length < 3) { setMsg('Write why this file is removed.'); return }
     const err = await deleteFile(f.id, reason.trim() || 'Removed from the Documents tab')
     setMsg(err ?? `${f.file_name} removed.`)
     if (!err) { setDeleting(null); setReason(''); setRemovedV((n) => n + 1) }
@@ -317,7 +320,7 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
           <ul className="divide-y divide-line border-t border-line">{otherRows.map(renderRow)}</ul>
         </details>
       )}
-      {rks && shipment.dbId && <RemovedFiles ffId={shipment.dbId} bookingType={shipment.bookingType} version={removedV} onRestored={() => void changed()} />}
+      {filing && shipment.dbId && <RemovedFiles ffId={shipment.dbId} bookingType={shipment.bookingType} version={removedV} onRestored={() => void changed()} />}
       {!canUpload && <p className="text-[11px] text-muted">You do not have the tick to upload documents. Ask an Admin.</p>}
       {issuing && <IssueDocumentDialog kind={issuing} shipment={shipment} onClose={() => setIssuing(null)} onIssued={() => void changed()} />}
       {teach && shipment.dbId && latestBl(files, teach.slot) && bl?.last[teach.slot] && (
@@ -404,7 +407,7 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
               {slot.generate && slot.generate !== 'HBL_DRAFT' && canGenerate && !isOld && !issued && !draftAt && generateHint(slot.generate) && <p className="mt-1 pl-8 text-[11px] text-muted">{generateHint(slot.generate)}</p>}
               {(slot.key === 'HBL' || slot.key === 'MBL') && latest && BlRowChecks({ slot: slot.key })}
               {/* F106: a draft standing as the final BL, by what the file prints or by its name; one press puts it under the draft row */}
-              {rks && live.map((v) => {
+              {filing && live.map((v) => {
                 const to = draftSlotOf(slot.key), last = slot.key === 'HBL' || slot.key === 'MBL' ? bl?.last[slot.key] : undefined
                 const printed = last?.doc_file_id === v.id && printsDraft(last.read._text)
                 if (!to || v.kind !== 'upload' || !(printed || nameSaysDraft(fileTitle(v)))) return null
@@ -449,8 +452,8 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
                       {canRemove(v) && deleting !== v.id && <button type="button" onClick={() => { setDeleting(v.id); setReason('') }} className="text-muted hover:text-accent-coral" title="Remove this file"><Trash2 size={13} /></button>}
                       {deleting === v.id && (
                         <span className="flex w-full items-center gap-2">
-                          <TextInput className="!py-1 text-[12px]" placeholder={rks ? 'Why is it removed?' : 'Reason (optional)'} aria-label="Reason for removing" value={reason} onChange={(e) => setReason(e.target.value)} />
-                          <Button size="sm" disabled={rks && reason.trim().length < 3} onClick={() => void remove(v)}>Remove</Button>
+                          <TextInput className="!py-1 text-[12px]" placeholder={filing ? 'Why is it removed?' : 'Reason (optional)'} aria-label="Reason for removing" value={reason} onChange={(e) => setReason(e.target.value)} />
+                          <Button size="sm" disabled={filing && reason.trim().length < 3} onClick={() => void remove(v)}>Remove</Button>
                           <Button size="sm" variant="ghost" onClick={() => setDeleting(null)}>Cancel</Button>
                         </span>
                       )}
