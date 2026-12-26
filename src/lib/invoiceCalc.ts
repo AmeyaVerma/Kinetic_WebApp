@@ -91,7 +91,7 @@ export interface EditorLine {
   /** RKS: the discount is a percentage (0 to 100, two decimals); the amount is worked out from it. */
   discountPct?: number
   gstRate: number
-  source: 'booking' | 'rate_card' | 'typed'
+  source: 'booking' | 'rate_card' | 'typed' | 'local'
   validTo: string | null
 }
 

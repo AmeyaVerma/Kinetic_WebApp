@@ -47,7 +47,8 @@ import { CreditNoteDoLine } from './CreditNoteYes'
 import { InvoiceBookingLine } from './InvoiceBookingLine'
 import { NO_ZOHO, NO_ZOHO_WHY, useNoZohoItem } from '../../lib/noZohoItem'
 import { PurchaseDocs } from './PurchaseDocs'
-import { checkInvoice, CheckedRest, FaultList, type InvoiceCheck } from './InvoiceFaults'
+import { useLocalOnInvoice } from './LocalOnInvoice'
+import { CHECK_FAILED, checkInvoice, CheckedRest, FaultList, type InvoiceCheck } from './InvoiceFaults'
 import { sendForApproval, useApprovalSetup, useApprovalState, type ApprovalKind } from '../../lib/invoiceApprovals'
 
 export type DocType = 'sales' | 'debit_note' | 'credit_note'
@@ -164,7 +165,7 @@ export function InvoiceEditor({
   // invoice keeps its own approvals. Same test as the server's ff_rks_invoice(); on RKS it is always true.
   const rksCo = coKind === 'rks' || isRksEd
   const brandShort = BRAND[coKind].short
-  const payWord = coKind === 'rks' ? 'Record payment' : 'Paid' // F164
+  const payWord = coKind !== 'fedrex' ? 'Record payment' : 'Paid' // F164, Kinetic too
 
   const [row, setRow] = useState<InvoiceRow | null>(null)
   const [party, setParty] = useState<PartyInfo | null>(null)
@@ -237,8 +238,8 @@ export function InvoiceEditor({
   const setup = useApprovalSetup()
   const { state: appr, reload: reloadAppr } = useApprovalState(row?.id ?? null, row?.saved_at ?? null)
   const apprWaiting = appr?.request?.status === 'Waiting'
-  // F123 (SQL 3313): on RKS a proforma is locked once it is sent; Take back opens it again. The database refuses a change too.
-  const sentLock = coKind === 'rks' && !!row && !row.locked_at && (apprWaiting || appr?.request?.status === 'Approved')
+  // F123 (SQL 3313, 3523): on RKS and Kinetic a proforma is locked once it is sent; Take back opens it again. The database refuses a change too.
+  const sentLock = coKind !== 'fedrex' && !!row && !row.locked_at && (apprWaiting || appr?.request?.status === 'Approved')
   const locked = closed || sentLock
   const apprKind: ApprovalKind | null = row?.locked_at ? null
     : isNoteDoc(row?.doc_kind) || docType !== 'sales'
@@ -250,7 +251,7 @@ export function InvoiceEditor({
   // 24 Dec: what does not match the booking, shown before it goes for approval
   const [faults, setFaults] = useState<InvoiceCheck | null>(null)
   const [why, setWhy] = useState('') // F145: sent although something does not match
-  const needWhy = coKind === 'rks' && !!faults?.faults.some((f) => f.topic !== 'Zoho')
+  const needWhy = coKind !== 'fedrex' && !!faults?.faults.some((f) => f.topic !== 'Zoho' && f.topic !== CHECK_FAILED && f.topic !== 'Local charges') // a rate under the agreed one has its own reason (SQL 3602)
   const purchasePending = useRef<((invoiceId: string) => Promise<boolean>) | null>(null)
   // 1510 (change 5): while the company's KYC block is on, a bill-to with Partial or No KYC cannot get a new proforma or a tax invoice,
   // unless the booking is a running one (made before the block or under an override). Credit and debit notes are never blocked.
@@ -386,7 +387,7 @@ export function InvoiceEditor({
   const rks = isRks ? { rate: rksRate } : undefined
   const totals = useMemo(() => calcTotals(lines, currency, taxType, rks), [lines, currency, taxType, rksRate]) // eslint-disable-line react-hooks/exhaustive-deps
   const sources = [...new Set(lines.map((l) => l.source))]
-  const rateSource = sources.length === 0 ? '—' : sources.map((s, i) => (s === 'booking' ? 'Booking rates' : s === 'rate_card' ? 'Rate cards' : i === 0 ? 'Invoice-time rates' : 'invoice-time rates')).join(' + ')
+  const rateSource = sources.length === 0 ? '—' : sources.map((s, i) => (s === 'booking' ? 'Booking rates' : s === 'rate_card' ? 'Rate cards' : s === 'local' ? 'Local charges' : i === 0 ? 'Invoice-time rates' : 'invoice-time rates')).join(' + ')
 
   // 17 Dec: billing a new invoice to an SEZ unit or developer starts every line at 0% (zero-rated under LUT). Typed rates after that stay.
   const sezParty = isSezTreatment(party?.gstTreatment)
@@ -411,6 +412,11 @@ export function InvoiceEditor({
   const [billPick, setBillPick] = useState<BillType | null>(null)
   const typed = docType === 'sales' && !against && !!(booking?.id ?? ff?.id ?? row?.booking_id ?? row?.ff_shipment_id)
   const billType = billPick ?? row?.bill_type ?? (lines.some((l) => isFreightLine(l.name)) ? 'freight' : 'local')
+  // 26 Dec (SQL 3602): a Local invoice is filled from the local charges, and each local line is checked against them and against last time
+  const lc = useLocalOnInvoice({
+    on: typed && !locked && canEdit && !isNoteDoc(row?.doc_kind), ffId: ff?.id ?? row?.ff_shipment_id ?? null, bookingId: booking?.id ?? row?.booking_id ?? null, partyId: party?.id ?? null, date, currency, invoiceId: row?.id ?? invoiceId ?? null,
+    lines, setLines, local: billType !== 'freight', auto: !row && !invoiceId && !prefillLines?.length && (pickBooking ? billPick === 'local' : billType === 'local'), percentDiscount: isRks, zeroGst: isSezTreatment(party?.gstTreatment),
+  })
 
   const payload = () => ({
     ...(typed ? { bill_type: billType } : {}),
@@ -435,6 +441,7 @@ export function InvoiceEditor({
     setBusy(false)
     if (error) { setMsg({ ok: false, text: error.message }); return null }
     const id = data as string
+    const lcSaid = await lc.saveReason(id)
     const [{ data: inv }, { data: kept }] = await Promise.all([
       supabase.from('invoices').select('*').eq('id', id).maybeSingle(),
       supabase.from('invoice_lines').select('line_no, particulars, gst_rate').eq('invoice_id', id).order('line_no'),
@@ -455,6 +462,7 @@ export function InvoiceEditor({
         : 'Saved, but the changed item name or GST % was not kept: the database still uses the Invoice Items master. It is kept once Ameya runs SQL 1271. The lines now show what was saved.' })
       return id
     }
+    if (lcSaid) { setMsg({ ok: false, text: `Saved, but not the reason for the rate: ${lcSaid}` }); return id }
     setMsg({ ok: true, text: `Saved ${new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}` })
     return id
   }
@@ -462,6 +470,7 @@ export function InvoiceEditor({
   const sendIt = async (anyway = false) => {
     setSending(false); setFaults(null)
     if (!apprKind) return
+    if (lc.reasonMissing) { document.querySelector<HTMLElement>('[data-testid="lc-reason"]')?.focus(); return setMsg({ ok: false, text: 'Write in a few words why a rate is under the agreed one (Local charges box above the lines), or press Use agreed rate. Then send it.' }) }
     const id = await save()
     if (!id) return
     if (isNote) {
@@ -604,7 +613,7 @@ export function InvoiceEditor({
       {/* A refusal (save, create, approve) also shows here at the top, next to the buttons: at the bottom it was off screen and looked like nothing happened. */}
       {msg && !msg.ok && <p role="alert" data-testid="invoice-error" className="rounded-btn border border-red-300 bg-red-50 px-3 py-2 text-sm font-medium text-red-700 dark:bg-surface-2">{msg.text}</p>}
       <ApprovalStrip state={appr} onChanged={() => void reloadAppr()} />
-      {row?.locked_at && row.doc_kind === 'Credit Note' && coKind === 'rks' && <CreditNoteDoLine noteId={row.id} />}
+      {row?.locked_at && row.doc_kind === 'Credit Note' && coKind !== 'fedrex' && <CreditNoteDoLine noteId={row.id} />}
       {dirty && appr?.request && (apprWaiting || appr.request.status === 'Approved') && <p role="status" className="rounded-btn border border-line px-3 py-2 text-[13px] font-medium text-warning">{apprWaiting ? 'This is waiting for approval. ' : 'This is approved. '}If you save a change, it has to be sent for approval again.</p>}
       {gstGap && !closed && <p role="status" data-testid="gstin-gap" className="rounded-btn border border-accent-coral/50 bg-accent-coral/10 px-3 py-2 text-sm font-medium text-accent-coral">{gstGap}{party?.id && <a href={`/customers/${party.id}`} target="_blank" rel="noreferrer" className="ml-2 underline">Open the party</a>}</p>}
       {/* 1500 (change 1): the bill-to party's KYC status and what is missing, on proformas, tax invoices and notes */}
@@ -657,6 +666,7 @@ export function InvoiceEditor({
         <BillToFillTax party={party} needed={!!ctx && !ctx.ok} onSaved={() => void loadParty(party.id)} />
       )}
 
+      {lc.strip}
       {/* Mobile pass (Ameya, 20 Dec: "Rework it"): on a phone each line is a card with the same fields, the same inputs and the same sums as the
           laptop table below (which a phone no longer shows). Nothing about how a line is worked out changes. */}
       <ul className="space-y-3 md:hidden" data-testid="invoice-line-cards">
@@ -673,7 +683,7 @@ export function InvoiceEditor({
                 <span className="mt-1 text-[12px] text-muted">{i + 1}.</span>
                 <div className="min-w-0 flex-1">
                   {locked ? <p className="text-[14px] font-semibold text-heading">{l.name}</p> : <input aria-label="Item name on this invoice" title="Changes the name on this invoice only. The Invoice Items master is not changed." value={l.name} onChange={(e) => patch(l.key, { name: e.target.value })} className="w-full rounded-input border border-line bg-surface px-2 py-1 text-[14px] font-semibold text-heading focus:border-primary focus:outline-none" />}
-                  {zohoTag(l)}
+                  {zohoTag(l)}{lc.note(l)}
                 </div>
                 {!locked && <button type="button" aria-label={`Remove ${l.name || 'this line'}`} onClick={() => setLines((ls) => ls.filter((x) => x.key !== l.key))} className="flex h-11 w-11 shrink-0 items-center justify-center text-muted hover:text-accent-coral"><X size={16} /></button>}
               </div>
@@ -729,7 +739,7 @@ export function InvoiceEditor({
                   <td className="px-2 py-2">
                     {/* 17 Dec (Siddharth): the item name can be changed for this invoice only; the Invoice Items master keeps its own name */}
                     {locked ? <p className="text-[13px] text-heading">{l.name}</p> : <input aria-label="Item name on this invoice" title="Changes the name on this invoice only. The Invoice Items master is not changed." value={l.name} onChange={(e) => patch(l.key, { name: e.target.value })} className="w-48 rounded-input border border-line bg-surface px-2 py-1 text-[13px] text-heading focus:border-primary focus:outline-none" />}
-                  {zohoTag(l)}
+                  {zohoTag(l)}{lc.note(l)}
                   </td>
                   <td className="px-2 py-2"><input disabled={locked} value={l.narration} onChange={(e) => patch(l.key, { narration: e.target.value })} className="w-36 rounded-full border border-line bg-surface px-3 py-1 text-xs focus:border-primary focus:outline-none disabled:bg-transparent" /></td>
                   <td className="px-2 py-2"><input disabled={locked} type="number" min={0} step="any" value={l.qty || ''} onChange={(e) => patch(l.key, { qty: num(e.target.value) })} className={input} style={fitWidth(l.qty, 4)} /></td>
@@ -857,7 +867,7 @@ export function InvoiceEditor({
         subtitle={setup ? setup.people.join(', ') : undefined}
         footer={<><Button variant="ghost" onClick={() => setSending(false)}>Cancel</Button><Button data-testid="send-for-approval-yes" onClick={() => void sendIt()}>Send for approval</Button></>}
       >
-        <p className="mb-3 text-sm text-body">{apprKind === 'Proforma' ? 'It can go to the customer after the last approval.' : 'It can go to the customer after the last approval.'}{coKind === 'rks' ? ' It is locked once sent: to change it, press Take back.' : ' If you change it after sending, all three approvals start again.'}</p>
+        <p className="mb-3 text-sm text-body">{apprKind === 'Proforma' ? 'It can go to the customer after the last approval.' : 'It can go to the customer after the last approval.'}{coKind !== 'fedrex' ? ' It is locked once sent: to change it, press Take back.' : ' If you change it after sending, all three approvals start again.'}</p>
         <label className="block text-xs font-medium text-text">Note to the approvers (optional)
           <textarea value={sendNote} onChange={(e) => setSendNote(e.target.value)} rows={2} maxLength={1000} className="mt-1 w-full rounded-input border border-line bg-surface px-3 py-2 text-[16px] text-heading md:text-sm" />
         </label>

@@ -198,7 +198,7 @@ function FreeDays({ seesAmounts }: { seesAmounts: boolean }) {
   const rows = (load?.rows ?? []).filter((r) => !r.clockEnd)
   const csv = rows.map((r) => ({
     Container: displayContainerNo(r.containerNo), Booking: r.bookingRef, Customer: r.customer ?? '', Direction: r.direction,
-    'Days used': r.daysUsed, 'Free days': r.freeDays, 'Days over': r.over, ...(seesAmounts ? { 'Not billed': r.unbilled ?? '', Currency: r.currency ?? '' } : {}),
+    'Days used': r.daysUsed, 'Free days': r.freeDays ?? 'Not set', 'Days over': r.over, ...(seesAmounts ? { 'Not billed': r.unbilled ?? '', Currency: r.currency ?? '' } : {}),
   }))
   return (
     <Card>
@@ -207,7 +207,7 @@ function FreeDays({ seesAmounts }: { seesAmounts: boolean }) {
       <State load={load} what="Free days" file="1005" />
       {load && !load.missing && !load.error && (
         <Table head={['Container', 'Booking', 'Customer', 'Days used', 'Free', 'Over', ...(seesAmounts ? ['Not billed'] : [])]}
-          rows={rows.map((r) => [displayContainerNo(r.containerNo), r.bookingRef, r.customer ?? '', r.daysUsed, r.freeDays, r.over, ...(seesAmounts ? [fmtMoney(r.currency, r.unbilled)] : [])])}
+          rows={rows.map((r) => [displayContainerNo(r.containerNo), r.bookingRef, r.customer ?? '', r.daysUsed, r.freeDays ?? 'Not set', r.over, ...(seesAmounts ? [fmtMoney(r.currency, r.unbilled)] : [])])}
           right={[3, 4, 5, 6]} />
       )}
     </Card>

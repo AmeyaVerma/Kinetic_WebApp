@@ -189,6 +189,9 @@ export const rksFilters = (tab: 'All' | 'Import' | 'Export'): FilterDef[] => {
   if (tab === 'Export') return EXPORT_FILTERS
   return (tab === 'Import' ? IMPORT_FILTERS : ALL_FILTERS).flatMap((f) => (f.id === 'eir' ? [] : f.id === 'soon' ? [f, NOT_SET] : [f]))
 }
+/** Kinetic freight: the same, with its gate slips (EIR) still followed until the owner says otherwise. */
+export const kineticFilters = (tab: 'All' | 'Import' | 'Export'): FilterDef[] =>
+  tab === 'Export' ? EXPORT_FILTERS : (tab === 'Import' ? IMPORT_FILTERS : ALL_FILTERS).flatMap((f) => (f.id === 'soon' ? [f, NOT_SET] : [f]))
 /** Siddharth, 23 Dec: "show mnr only bookings once they have 5 days left for sailing till they are closed, not before". rks_mnr_boxes() leaves out
  *  closed bookings. One already moving (sailed, or any container date in) shows whatever its ETD says; with no ETD and nothing moving it waits. */
 export const SAIL_DAYS = 5

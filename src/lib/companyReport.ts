@@ -10,9 +10,11 @@
  * Sailed and arrived come from what the team entered. Where nothing is entered but the ETD or ETA has passed, the booking moves on as well and
  * is marked, so a missed entry shows as "not entered" and never as a wrong stage without a warning.
  */
+import { portShown } from './portDisplay'
 type D = string | null
-export interface CrBox { s: D; dis: D; out: D; cin: D; fin: D; fout: D; drop: D; sail: D }
+export interface CrBox { /** Kinetic: the box is back though no return date was entered (bookings brought over from the old ERP) */ back?: boolean; s: D; dis: D; out: D; cin: D; fin: D; fout: D; drop: D; sail: D }
 export interface CrBooking {
+  /** a Kinetic NVOCC booking (SQL 3581) */ nv?: boolean
   id: string; ref: string; type: 'Import' | 'Export'; customer: D; shipper: D; consignee: D; line: D; line_no: D; pol: D; pod: D; fpod: D; inland: boolean; cfs: D; cha: D; vessel: D; hbl: D; mbl: D
   etd: D; eta: D; fpod_eta: D; n: number; size: D; hold: boolean; closed: boolean; closed_on: D; created: string; do_valid: D; actual: D; t: Record<string, string>; boxes: CrBox[]
   /** freight terms on the MBL and HBL, and the rates per container type (ocean freight only; buy, rebate and payable to line serve the agent's SOA) */
@@ -20,6 +22,7 @@ export interface CrBooking {
 }
 export interface CrInvoice {
   id: string; ff: D; no: string; kind: string; party: D; date: D; due: D; cur: string; total: number; inr: number | null; got: number; /** what is left on it, credit notes taken off (RKS, SQL 3351) */ open?: number | null; got_on: D; paid: boolean; status: D
+  /** Kinetic: brought over from the old ERP as a draft. A sale of its month, and counted as paid (owner, 26 Dec) */ old?: boolean
   zoho: boolean; zbal: number | null; zst: D; bank: boolean; buys: number
   /** without GST, in INR; its ocean freight part without and with GST */ net?: number | null; fr?: number; frg?: number
 }
@@ -40,7 +43,7 @@ export interface Ship extends CrBooking {
   stage: Stage; /** sailed or arrived by its date only: nothing entered yet */ byDate: boolean
   arrivedOn: D; teu: number; pod_name: string; dest: string; destKind: 'icd' | 'mswc' | 'cfs' | 'port' | 'none' | 'pod'
   firm: boolean; bl: D; blOk: boolean; doIn: D; doOut: D; agentHold: boolean; states: BoxState[]
-  invoices: Receivable[]; owed: number; invoiced: boolean
+  invoices: Receivable[]; owed: number; invoiced: boolean; /** Kinetic NVOCC: every empty is back, only closing is left */ toClose: boolean
 }
 export interface Receivable { id: string; no: string; kind: string; party: string; date: D; due: D; inr: number; ff: D; ref: string; days: number; where: 'erp' | 'zoho'; part: OwedPart }
 export interface Payable { id: string; no: string; party: string; date: D; due: D; inr: number | null; days: number; ff: D; ref: string; /** the booking is read from the bill number in an uploaded line invoice */ guess: boolean }
@@ -61,7 +64,7 @@ export function buildReport(d: CrData, today: string) {
   const late = (due: D) => (due ? daysBetween(due, today) : 0)
 
   /* money in: what the ERP has unpaid, and Zoho invoices the ERP does not hold (the older ones) */
-  const live = d.invoices
+  const live = d.invoices.filter((i) => !i.old), old = d.invoices.filter((i) => i.old)
   const left = (i: CrInvoice) => {
     if (i.paid) return 0
     const total = Number(i.total) || 0, bal = Math.max(0, i.open != null ? Number(i.open) : total - Number(i.got))
@@ -86,24 +89,25 @@ export function buildReport(d: CrData, today: string) {
 
   const ships: Ship[] = d.bookings.map((b) => {
     const t = (c: string) => (past(b.t[c]) ? b.t[c] : null)
-    const any = (k: keyof CrBox) => b.boxes.map((x) => x[k]).filter((x): x is string => past(x)).sort()[0] ?? null
+    const any = (k: Exclude<keyof CrBox, 'back'>) => b.boxes.map((x) => x[k]).filter((x): x is string => past(x)).sort()[0] ?? null
     const imp = b.type === 'Import'
-    const own = live.filter((i) => i.ff === b.id), mine = erpOpen.filter((r) => r.ff === b.id)
+    const own = d.invoices.filter((i) => i.ff === b.id), mine = erpOpen.filter((r) => r.ff === b.id)
     const seen = imp ? t('imp_discharged') ?? (past(b.actual) ? b.actual : null) ?? any('dis') ?? any('out') ?? t('imp_port_out') ?? t('imp_fpod_arrived') ?? any('fin') ?? any('cin') ?? any('drop') ?? t('imp_empty_drop') : t('exp_arrived_fpod')
     const went = t('imp_on_board') ?? t('exp_sailed') ?? any('sail')
-    const arrived = !!seen || past(b.eta), sailed = arrived || !!went || past(b.etd)
+    const allBackNv = !!b.nv && b.boxes.length > 0 && b.boxes.length >= b.n && b.boxes.every((x) => past(x.drop) || x.back)
+    const arrived = !!seen || past(b.eta) || allBackNv, sailed = arrived || !!went || past(b.etd)
     const doOut = t('imp_do_release_cha')
-    const allBack = b.boxes.length ? b.boxes.every((x) => past(x.drop)) && b.boxes.length >= b.n : !!t('imp_empty_drop')
+    const allBack = b.boxes.length ? b.boxes.every((x) => past(x.drop) || x.back) && b.boxes.length >= b.n : !!t('imp_empty_drop')
     const paidAll = own.length > 0 && mine.length === 0
     const closed = b.closed || (arrived && paidAll && (imp ? !!doOut && allBack : !!(t('exp_cust_bl_released') ?? t('exp_bl_released'))))
     const stage: Stage = closed ? 'closed' : arrived ? 'arrived' : sailed ? 'ongoing' : 'pipeline'
     const junk = /other than/i.test(b.fpod ?? '')
-    const pod = tidy(b.pod) || 'POD not set', inland = b.inland && !junk && tidy(b.fpod) !== pod
-    const destKind = !imp ? 'pod' : inland ? (/icd|inland/i.test(b.fpod ?? '') ? 'icd' : 'port') : /mswc/i.test(b.cfs ?? '') ? 'mswc' : b.cfs ? 'cfs' : isNS(b.pod) ? 'none' : 'pod'
+    const pod = (b.nv && !isNS(b.pod) ? portShown(b.pod) : tidy(b.pod)) || 'POD not set', inland = b.inland && !junk && tidy(b.fpod) !== pod
+    const destKind = !imp || (b.nv && !inland) ? 'pod' : inland ? (/icd|inland/i.test(b.fpod ?? '') ? 'icd' : 'port') : /mswc/i.test(b.cfs ?? '') ? 'mswc' : b.cfs ? 'cfs' : isNS(b.pod) ? 'none' : 'pod'
     const dest = destKind === 'icd' || destKind === 'port' ? caps(tidy(b.fpod)) : destKind === 'mswc' ? 'MSWC CFS' : destKind === 'cfs' ? b.cfs! : destKind === 'none' ? 'CFS or ICD not entered' : pod
     const boxes: CrBox[] = [...b.boxes, ...Array.from({ length: Math.max(0, b.n - b.boxes.length) }, () => ({ s: b.size, dis: null, out: null, cin: null, fin: null, fout: null, drop: null, sail: null }))]
-    const states = !imp ? [] : boxes.map((x): BoxState => {
-      if (past(x.drop) || (!b.boxes.length && t('imp_empty_drop'))) return 'back'
+    const states = !imp && !b.nv ? [] : boxes.map((x): BoxState => {
+      if (past(x.drop) || x.back || (!b.boxes.length && t('imp_empty_drop'))) return 'back'
       if (inland && past(x.fin)) return 'fpod'
       if (past(x.out)) return inland ? 'enroute' : 'out'
       if (past(x.cin)) return 'out'
@@ -113,8 +117,8 @@ export function buildReport(d: CrData, today: string) {
     const bl = t(imp ? 'imp_obl_received' : 'exp_cust_bl_released') ?? (imp ? null : t('exp_bl_released')), doIn = t('imp_do_received')
     return {
       ...b, stage, byDate: !b.closed && (stage === 'arrived' ? !seen : stage === 'ongoing' ? !went : false), arrivedOn: seen ?? (arrived ? b.eta : null), teu: boxes.reduce((n, x) => n + (teuOf(x.s) || teuOf(b.size)), 0),
-      pod_name: pod, dest, destKind, firm: !!b.line_no, bl, blOk: !!bl || !!doIn || !!doOut, doIn, doOut, agentHold: !!t('imp_agent_hold'), states,
-      invoices: mine, owed: mine.reduce((n, r) => n + r.inr, 0), invoiced: own.length > 0,
+      pod_name: pod, dest, destKind, firm: b.nv ? !!b.vessel : !!b.line_no, bl, blOk: !!bl || !!doIn || !!doOut, doIn, doOut, agentHold: !!t('imp_agent_hold'), states,
+      invoices: mine, owed: mine.reduce((n, r) => n + r.inr, 0), invoiced: own.length > 0, toClose: allBackNv && !closed,
     }
   })
   const open = ships.filter((s) => s.stage !== 'closed')
@@ -140,13 +144,13 @@ export function buildReport(d: CrData, today: string) {
 
   /* due in 5 days or already late */
   const near = (x: D) => !!x && daysBetween(today, x) <= URGENT_DAYS
-  const work = open.filter((s) => !s.hold), item = (s: Ship, on: D, note: string) => ({ id: s.id, ref: s.ref, party: s.customer ?? '', days: on ? daysBetween(today, on) : 0, note })
+  const work = open.filter((s) => !s.hold && !s.toClose), item = (s: Ship, on: D, note: string) => ({ id: s.id, ref: s.ref, party: s.customer ?? '', days: on ? daysBetween(today, on) : 0, note })
   const urgent: Urgent[] = [
     { key: 'pay', title: 'Customer payment pending', tab: 'money' as const, rows: work.filter((s) => s.type === 'Import' && s.owed > 0 && near(s.eta)).map((s) => item(s, s.eta, inrShort(s.owed))) },
-    { key: 'uninv', title: 'No invoice made', tab: 'money' as const, rows: work.filter((s) => s.type === 'Import' && !s.invoiced && near(s.eta)).map((s) => item(s, s.eta, 'Not invoiced')) },
+    { key: 'uninv', title: 'No invoice made', tab: 'money' as const, rows: work.filter((s) => (s.type === 'Import' || s.nv) && !s.invoiced && near(s.eta)).map((s) => item(s, s.eta, 'Not invoiced')) },
     { key: 'bl', title: 'Release BL not received', tab: 'bldo' as const, rows: work.filter((s) => s.type === 'Import' && !s.blOk && near(s.eta)).map((s) => item(s, s.eta, s.agentHold ? 'On hold by agent' : 'Release BL to come')) },
     { key: 'dov', title: 'DO validity ending', tab: 'bldo' as const, rows: work.filter((s) => s.do_valid && near(s.do_valid) && s.states.some((x) => x === 'pod' || x === 'noentry')).map((s) => item(s, s.do_valid, 'Containers still at port')) },
-    { key: 'line', title: "Sailing without the line's booking no.", tab: 'ships' as const, rows: work.filter((s) => !s.firm && s.stage === 'pipeline' && near(s.etd)).map((s) => item(s, s.etd, s.line ?? 'Line not set')) },
+    { key: 'line', title: "Sailing without the line's booking no.", tab: 'ships' as const, rows: work.filter((s) => !s.firm && !s.nv && s.stage === 'pipeline' && near(s.etd)).map((s) => item(s, s.etd, s.line ?? 'Line not set')) },
     { key: 'dest', title: 'CFS or ICD not entered', tab: 'ships' as const, rows: work.filter((s) => s.destKind === 'none' && near(s.eta) && !s.doOut).map((s) => item(s, s.eta, 'Nhava Sheva')) },
     { key: 'bills', title: 'Line and vendor bills to pay', tab: 'money' as const, rows: payable.filter((p) => near(p.due)).map((p) => ({ id: p.id, ref: p.no, party: p.party, days: -p.days, note: inrShort(p.inr ?? 0) })) },
   ].filter((u) => u.rows.length).map((u) => {
@@ -155,7 +159,9 @@ export function buildReport(d: CrData, today: string) {
     return { ...u, rows, sub: [sum ? inrShort(sum) : '', over ? `${over} ${word}` : '', rows.length - over ? `${rows.length - over} in the next 5 days` : ''].filter(Boolean).join(', ') }
   })
 
-  return { today, data: d, ships, open, receivable, group, payable, linePending, gaps, urgent, invoices: live }
+  /** no bill of any kind is in the ERP: what lines cost is not known, which is not the same as nothing */
+  const noBills = !d.zbills.length && !(d.bkbills ?? []).length && !d.buys.length
+  return { today, data: d, noBills, /** Kinetic: NVOCC bookings are in here */ kl: d.bookings.some((b) => b.nv), old, ships, open, receivable, group, payable, linePending, gaps, urgent, invoices: live }
 }
 interface Gap { id: string; no: string; party: string; ff: D; ref: string; inr: number | null; note: string }
 const count = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`
@@ -177,7 +183,7 @@ export function inrShort(v: number): string {
 export interface Route { pod: string; dest: string; kind: Ship['destKind']; ships: Ship[] }
 export function routesOf(ships: Ship[]): { pod: string; routes: Route[] }[] {
   const by = new Map<string, Route>(), order = ['mswc', 'cfs', 'icd', 'port', 'none', 'pod']
-  for (const s of ships) if (s.type === 'Import') { const k = `${s.pod_name}|${s.dest}`; const r = by.get(k) ?? { pod: s.pod_name, dest: s.dest, kind: s.destKind, ships: [] }; r.ships.push(s); by.set(k, r) }
+  for (const s of ships) if (s.type === 'Import' || s.nv) { const k = `${s.pod_name}|${s.dest}`; const r = by.get(k) ?? { pod: s.pod_name, dest: s.dest, kind: s.destKind, ships: [] }; r.ships.push(s); by.set(k, r) }
   const pods = [...new Set([...by.values()].map((r) => r.pod))].sort((a, b) => Number(b === 'Nhava Sheva') - Number(a === 'Nhava Sheva') || Number(b === 'Mundra') - Number(a === 'Mundra') || a.localeCompare(b))
   return pods.map((pod) => ({ pod, routes: [...by.values()].filter((r) => r.pod === pod).sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind) || boxesOf(b.ships) - boxesOf(a.ships)) }))
 }
@@ -185,7 +191,7 @@ export function routesOf(ships: Ship[]): { pod: string; routes: Route[] }[] {
 /** One month: containers due in (by ETA at POD), arrived, still to come, and the money around them. */
 export function monthOf(r: Report, ym: string) {
   const inM = (x: D) => !!x && x.slice(0, 7) === ym
-  const imps = r.ships.filter((s) => s.type === 'Import' && inM(s.arrivedOn && s.stage !== 'ongoing' && s.stage !== 'pipeline' ? s.arrivedOn : s.eta))
+  const imps = r.ships.filter((s) => (s.type === 'Import' || s.nv) && inM(s.arrivedOn && s.stage !== 'ongoing' && s.stage !== 'pipeline' ? s.arrivedOn : s.eta))
   const here = imps.filter((s) => s.stage === 'arrived' || s.stage === 'closed'), toCome = imps.filter((s) => !here.includes(s))
   const weeks = [[1, 7], [8, 14], [15, 21], [22, 31]].map(([a, b]) => {
     const l = imps.filter((s) => { const dd = Number((here.includes(s) ? s.arrivedOn! : s.eta!).slice(8, 10)); return dd >= a && dd <= b })
@@ -195,7 +201,7 @@ export function monthOf(r: Report, ym: string) {
   return {
     imps, here, toCome, weeks, owed: imps.reduce((a, s) => a + s.owed, 0), owedShips: imps.filter((s) => s.owed > 0), notInvoiced: imps.filter((s) => !s.invoiced && s.stage !== 'closed'), bills,
     received: r.invoices.filter((i) => inM(i.got_on)).reduce((a, i) => a + (i.total ? (Number(i.got) / Number(i.total)) * Number(i.inr ?? i.total) : 0), 0),
-    billedOut: r.invoices.filter((i) => i.kind === 'Tax Invoice' && inM(i.date)), created: r.ships.filter((s) => inM(s.created)),
+    billedOut: [...r.invoices, ...r.old].filter((i) => i.kind === 'Tax Invoice' && inM(i.date)), created: r.ships.filter((s) => inM(s.created)),
     sailed: r.ships.filter((s) => s.stage !== 'pipeline' && inM(s.etd)), doOut: r.ships.filter((s) => inM(s.doOut)),
     emptiesBack: r.ships.reduce((a, s) => a + s.boxes.filter((b) => inM(b.drop)).length, 0), closed: r.ships.filter((s) => s.stage === 'closed' && inM(s.closed_on)),
   }

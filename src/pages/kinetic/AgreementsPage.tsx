@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { MasterPicker } from '../../components/masters/MasterPicker'
 import { PageHeader } from '../../components/ui/PageHeader'
 import { Tabs } from '../../components/ui/Tabs'
 import { Card, CardHeader } from '../../components/ui/Card'
@@ -9,17 +8,24 @@ import { Modal } from '../../components/ui/Modal'
 import { DateInput } from '../../components/ui/DateInput'
 import { AdminOnlyTag, useIsAdminView } from '../../components/ui/AdminOnlyTag'
 import { fmtDate } from '../../lib/dates'
+import { UploadButton } from '../../components/ui/UploadButton'
+import { DialogFocus } from '../../components/kinetic/DialogFocus'
+import { AgreementEditor, field, fieldLabel } from '../../components/agents/AgreementEditor'
+import { AgentDueNote } from '../../components/kinetic/AgentDueNote'
+import { useAuthStore } from '../../store/useAuthStore'
 import { NotSwitchedOn } from './KlState'
+import { todayIst } from './klHomeData'
 import { klRpc } from './klRelease'
 import {
-  daysLeft, draftFrom, loadAgents, loadAgreements, saveAgreement,
-  type AgentLite, type Agreement, type AgreementDraft, type AgreementStatus,
+  attachSigned, daysLeft, draftFrom, loadAgents, loadAgreements, openStored,
+  type AgentLite, type Agreement, type AgreementCharge, type AgreementDraft, type AgreementStatus,
 } from './klAgency'
 import { useUrlParam } from '../../lib/useUrlState'
 import { useInTab } from '../../components/ui/inTab'
 
 /**
- * K16 Agency agreements (Kinetic, 1009). Admin only: what each NVOCC agent charges, shares and earns at their port.
+ * K16 Agency agreements (Kinetic, 1009; charges for export and import with three shares: 3540). Admin only: what each NVOCC agent charges, shares and
+ * earns at their port, with the signed file. The monthly SOA is worked out from it.
  * A draft can be changed; making it active ends the running one the day before. A change to an active agreement is a new
  * version (a draft copy from a date); bookings before that date keep the old one. Staff never reach this page (Admin-only
  * menu item, and the tables return nothing to them).
@@ -33,9 +39,9 @@ const inTab = (a: Agreement, t: TabKey) => {
   if (t === 'ending') return a.status === 'active' && d != null && d <= 30
   return a.status === 'active' || a.status === 'draft'
 }
-const basisText = (a: Agreement) => !a.commissionBasis ? 'Not set' : a.commissionBasis === 'pct_ocean_freight' ? `${a.commissionValue}% of ocean freight`
-  : a.commissionBasis === 'per_box' ? `Fixed ${a.currency} ${a.commissionValue} per box` : `Fixed ${a.currency} ${a.commissionValue} per BL`
-const rateText = (cur: string, v: number | null, t: string | null) => t ? t : v == null ? '—' : `${cur} ${v.toLocaleString('en-IN')}`
+const basisText = (a: Agreement) => !a.commissionBasis ? 'None' : a.commissionBasis === 'pct_ocean_freight' ? `${a.commissionValue}% of ocean freight`
+  : a.commissionBasis === 'per_box' ? `Fixed ${a.currency} ${a.commissionValue} per container` : `Fixed ${a.currency} ${a.commissionValue} per BL`
+const rate = (cur: string, v: number | null) => (v == null ? '' : `${cur} ${v.toLocaleString('en-US')}`)
 
 /**
  * With `agentId` (Siddharth 18 Dec, Q7: "Agreement tab on each agent page, separate page goes") the same page shows only that
@@ -55,12 +61,15 @@ export function AgreementsPage({ agentId }: { agentId?: string } = {}) {
   const [ending, setEnding] = useState<Agreement | null>(null)
   const [versionOf, setVersionOf] = useState<Agreement | null>(null)
   const [msg, setMsg] = useState<string | null>(null)
+  const [all, setAll] = useState<Agreement[]>([]) // every agent's, to copy charges from
+  const [uploading, setUploading] = useState(false)
+  const company = useAuthStore((s) => s.activeCompanyId)
 
   const reload = useCallback(async () => {
     const ag = await loadAgents()
     setAgents(ag)
     const r = await loadAgreements(ag)
-    setMissing(r.missing); setError(r.missing ? null : r.error); setRows(agentId ? r.rows.filter((a) => a.agentId === agentId) : r.rows)
+    setMissing(r.missing); setError(r.missing ? null : r.error); setAll(r.rows); setRows(agentId ? r.rows.filter((a) => a.agentId === agentId) : r.rows)
   }, [agentId])
   useEffect(() => { if (admin) void reload() }, [admin, reload])
 
@@ -75,7 +84,7 @@ export function AgreementsPage({ agentId }: { agentId?: string } = {}) {
   if (!admin) {
     if (scoped) return null
     return <div className="space-y-4"><PageHeader title="Agency agreements" subtitle="What each NVOCC agent charges, shares and earns at their port" />
-      <Card><p className="px-5 py-6 text-fs-body text-text-muted">Agency agreements are for Admins only.</p></Card></div>
+      <Card><p className="px-5 py-6 text-fs-body text-text-2">Agency agreements are for Admins only.</p></Card></div>
   }
 
   const act = async (fn: string, args: Record<string, unknown>, done: string) => {
@@ -85,12 +94,20 @@ export function AgreementsPage({ agentId }: { agentId?: string } = {}) {
     setMsg(done); await reload(); return true
   }
 
+  const upload = async (a: Agreement, f: File) => {
+    setUploading(true); setMsg(null)
+    const bad = await attachSigned(a.id, company ?? '', f)
+    setUploading(false); setMsg(bad ?? 'The signed agreement is uploaded.')
+    if (!bad) await reload()
+  }
+
   return (
     <div className="space-y-4" data-testid="kl-agreements">
+      <AgentDueNote agentId={agentId} />
       {scoped ? (
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-fs-caption text-text-muted">What this agent charges, shares and earns at their port. Admin only.</p>
-          {!missing && <Button size="sm" onClick={() => setEdit({ ...draftFrom(), agentId: agentId ?? '' })}>New agreement</Button>}
+          <p className="text-fs-caption text-text-2">What this agent charges, shares and earns at their port. Admin only.</p>
+          {!missing && <Button size="sm" className="max-md:min-h-[40px]" onClick={() => setEdit({ ...draftFrom(), agentId: agentId ?? '' })}>New agreement</Button>}
         </div>
       ) : (
         <div className="flex flex-wrap items-start justify-between gap-2">
@@ -100,23 +117,23 @@ export function AgreementsPage({ agentId }: { agentId?: string } = {}) {
       )}
       {missing ? <NotSwitchedOn what="Agency agreements" file="1009" /> : (
         <>
-          <Tabs tabs={[{ key: 'active', label: 'Active', badge: counts.active }, { key: 'ending', label: 'Ending in 30 days', badge: counts.ending }, { key: 'expired', label: 'Expired', badge: counts.expired }]}
+          <Tabs tabs={[{ key: 'active', label: 'Active and drafts', badge: counts.active }, { key: 'ending', label: 'Ending in 30 days', badge: counts.ending }, { key: 'expired', label: 'Expired', badge: counts.expired }]}
             active={tab} onChange={(k) => { setTab(k as TabKey); setSel(null) }} />
-          {error && <p className="text-fs-body text-chip-hold-fg">{error}</p>}
+          {error && <p className="text-fs-body text-danger" role="alert">{error}</p>}
           {msg && <p className="text-fs-body text-text-2" role="status">{msg}</p>}
-          {rows === null ? <p className="text-fs-body text-text-muted">Loading…</p> : (
+          {rows === null ? <p className="text-fs-body text-text-2">Loading…</p> : (
             <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
               <Card>
-                {list.length === 0 && <p className="px-5 py-6 text-fs-body text-text-muted">{scoped && tab === 'active' ? 'No agreement for this agent yet. Use New agreement to add one.' : 'No agreements here.'}</p>}
+                {list.length === 0 && <p className="px-5 py-6 text-fs-body text-text-2">{scoped && tab === 'active' ? 'No agreement for this agent yet. Use New agreement to add one.' : 'No agreements here.'}</p>}
                 <ul>
                   {list.map((a) => {
                     const d = daysLeft(a)
                     return (
                       <li key={a.id}>
-                        <button onClick={() => setSel(a.id)} className={`flex w-full items-start justify-between gap-3 border-b border-border px-5 py-4 text-left ${current?.id === a.id ? 'bg-accent-tint' : 'hover:bg-surface-head'}`}>
+                        <button type="button" aria-pressed={current?.id === a.id} onClick={() => setSel(a.id)} className={`flex w-full items-start justify-between gap-3 border-b border-border px-5 py-4 text-left ${current?.id === a.id ? 'bg-accent-tint' : 'hover:bg-surface-head'}`}>
                           <span>
                             <span className="block text-fs-body font-semibold text-text">{scoped ? a.port : a.agentName}</span>
-                            <span className="block text-fs-caption text-text-muted">{scoped ? `${a.ref} · from ${fmtDate(a.validFrom)}` : `${a.port} · ${a.ref}`}</span>
+                            <span className="block text-fs-caption text-text-2">{scoped ? `${a.ref} · from ${fmtDate(a.validFrom)}` : `${a.port} · ${a.ref}`}</span>
                           </span>
                           {a.status === 'active' && d != null && d <= 30 ? <Chip variant="customs">{d < 0 ? 'Ended' : `Ends in ${d} days`}</Chip>
                             : <Chip variant={STATUS_CHIP[a.status]}>{STATUS_LABEL[a.status]}</Chip>}
@@ -130,64 +147,42 @@ export function AgreementsPage({ agentId }: { agentId?: string } = {}) {
                 <Card>
                   <CardHeader title={`${current.ref} · ${current.agentName}`} tag={<AdminOnlyTag />} />
                   <div className="space-y-5 px-5 pb-5">
-                    <p className="text-fs-caption text-text-muted">
-                      NVOCC agent at {current.port} · valid {fmtDate(current.validFrom)} to {current.validTo ? fmtDate(current.validTo) : 'no end date'}
-                      {current.signedCopyName ? ` · signed copy: ${current.signedCopyName}` : ' · no signed copy noted'}
+                    <p className="text-fs-body text-text-2">
+                      Agent at {current.port} · valid {fmtDate(current.validFrom)} to {current.validTo ? fmtDate(current.validTo) : 'no end date'}
                       {current.endedNote ? ` · ${current.endedNote}` : ''}
                     </p>
-                    <section>
-                      <h3 className="mb-2 text-fs-body font-semibold text-text">Local charges at {current.port}</h3>
-                      <div className="overflow-x-auto rounded-card border border-border">
-                        <table className="w-full text-fs-body">
-                          <thead><tr className="bg-surface-head text-left text-fs-caption uppercase text-text-muted">
-                            <th className="px-3 py-2">Charge</th><th className="px-3 py-2 text-right">20'</th><th className="px-3 py-2 text-right">40'</th><th className="px-3 py-2">Collected by</th><th className="px-3 py-2 text-right">Kinetic share</th>
-                          </tr></thead>
-                          <tbody>
-                            {current.charges.map((c, i) => (
-                              <tr key={i} className="border-t border-border">
-                                <td className="px-3 py-2 text-text">{c.chargeName}</td>
-                                <td className="px-3 py-2 text-right font-mono text-text">{rateText(c.currency, c.rate20, c.rateText)}</td>
-                                <td className="px-3 py-2 text-right font-mono text-text">{rateText(c.currency, c.rate40, c.rateText)}</td>
-                                <td className="px-3 py-2 text-text-2">{c.collectedBy === 'agent' ? 'Agent' : 'Kinetic'}</td>
-                                <td className="px-3 py-2 text-right font-mono text-text">{c.kineticSharePct}%</td>
-                              </tr>
-                            ))}
-                            {current.charges.length === 0 && <tr><td colSpan={5} className="px-3 py-4 text-center text-text-muted">No local charges on this agreement.</td></tr>}
-                          </tbody>
-                        </table>
+                    <section aria-label="Signed agreement" className="flex flex-wrap items-center gap-3 rounded-card border border-border px-4 py-3">
+                      <div className="min-w-0 flex-1 max-md:basis-full text-fs-body">
+                        {current.signedFiles.length === 0 ? <p className="text-text-2">No signed agreement uploaded yet.</p>
+                          : [...current.signedFiles].reverse().map((f, i) => (
+                            <p key={f.path} className="flex flex-wrap items-baseline gap-x-2"><button type="button" className="break-all py-1 text-left font-medium text-link hover:underline max-md:min-h-[40px]" onClick={() => void openStored(f.path).then((e) => { if (e) setMsg(e) })}>{f.name}</button>
+                              <span className="text-fs-caption text-text-2">{i === 0 ? '' : 'earlier file · '}{f.by ?? 'an Admin'}, {fmtDate(f.at)}</span></p>))}
                       </div>
+                      <UploadButton variant="secondary" busy={uploading} onFile={(f) => void upload(current, f)} testId="agr-file">{current.signedFiles.length ? 'Upload a newer one' : 'Upload the signed agreement'}</UploadButton>
                     </section>
-                    <section>
-                      <h3 className="mb-2 text-fs-body font-semibold text-text">Free days at {current.port}</h3>
-                      <dl className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] gap-y-1 text-fs-body">
-                        <dt className="text-text-muted">20' and 40' dry</dt><dd className="text-text">{current.freeDaysDry == null ? 'Not set' : `${current.freeDaysDry} days from discharge`}</dd>
-                        <dt className="text-text-muted">Reefer, flat rack, open top</dt><dd className="text-text">{current.freeDaysSpecial == null ? 'Not set' : `${current.freeDaysSpecial} days`}</dd>
-                        <dt className="text-text-muted">Kinetic share of destination detention</dt><dd className="text-text">{current.dndKineticSharePct == null ? 'Not set' : `${current.dndKineticSharePct}%`}</dd>
-                      </dl>
-                    </section>
+                    <ChargeTable title="Export charges" rows={current.charges.filter((c) => c.direction === 'Export')} />
+                    <ChargeTable title="Import charges" rows={current.charges.filter((c) => c.direction === 'Import')} />
                     <section className="border-t border-border pt-4">
-                      <h3 className="mb-2 text-fs-body font-semibold text-text">Agency commission · set per agreement</h3>
-                      <dl className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] gap-y-1 text-fs-body">
-                        <dt className="text-text-muted">{current.commissionScope === 'all_port_bookings' ? `On every booking at ${current.port}` : `On bookings ${current.agentName} brings in`}</dt>
-                        <dd className="text-text">{basisText(current)}</dd>
-                        <dt className="text-text-muted">On Kinetic's own bookings</dt>
-                        <dd className="text-text">{current.ownHandlingPerBox == null ? 'Not set' : `Fixed ${current.currency} ${current.ownHandlingPerBox} per box handled`}</dd>
-                        <dt className="text-text-muted">Paid through</dt><dd className="text-text">Monthly SOA (Agent settlement){current.paymentTermsDays != null ? `, ${current.paymentTermsDays} days` : ''}</dd>
+                      <h3 className="mb-2 text-fs-body font-semibold text-text">Commission, detention and terms</h3>
+                      <dl className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] gap-x-3 gap-y-1.5 text-fs-body">
+                        <dt className="text-text-2">{current.commissionScope === 'all_port_bookings' ? `Commission, every booking at ${current.port}` : 'Commission, bookings the agent brings in'}</dt><dd className="text-text">{basisText(current)}</dd>
+                        <dt className="text-text-2">Handling on our own bookings</dt><dd className="text-text">{current.ownHandlingPerBox == null ? 'None' : `${current.currency} ${current.ownHandlingPerBox} per container`}</dd>
+                        <dt className="text-text-2">Detention the agent collects</dt><dd className="text-text">{current.dndKineticSharePct == null ? 'Not set' : `${current.dndKineticSharePct}% ours, ${100 - current.dndKineticSharePct}% the agent's`}</dd>
+                        <dt className="text-text-2">Free days</dt><dd className="text-text">{[current.freeDaysDry == null ? '' : `${current.freeDaysDry} dry`, current.freeDaysSpecial == null ? '' : `${current.freeDaysSpecial} reefer and special`].filter(Boolean).join(', ') || 'Not set'}</dd>
+                        <dt className="text-text-2">Monthly SOA</dt><dd className="text-text">In {current.currency}{current.paymentTermsDays != null ? `, to settle in ${current.paymentTermsDays} days` : ''}</dd>
                       </dl>
                     </section>
                     {current.note && <p className="text-fs-body text-text-2">{current.note}</p>}
-                    <p className="rounded-card bg-accent-tint px-4 py-3 text-fs-body text-accent">
-                      Rates come into bookings from here: a booking to {current.port} reads free days, local charge share and commission from the agreement valid on its ETD. A change makes a new agreement version; old bookings keep the old one.
-                    </p>
+                    <p className="text-fs-caption text-text-2">The monthly SOA takes the agreement valid on the booking date. A change is a new version from a date, so older months keep the old one.</p>
                     <div className="flex flex-wrap gap-2">
                       {current.storedStatus === 'draft' && <>
-                        <Button size="sm" onClick={() => setEdit(draftFrom(current))}>Change draft</Button>
-                        <Button size="sm" variant="secondary" onClick={() => void act('kl_agreement_activate', { p_id: current.id }, `${current.ref} is now active.`)}>Make active</Button>
-                        <Button size="sm" variant="ghost" onClick={() => { if (window.confirm(`Throw away draft ${current.ref}?`)) void act('kl_agreement_end', { p_id: current.id, p_on: null, p_reason: null }, 'Draft thrown away.') }}>Throw away draft</Button>
+                        <Button size="sm" className="max-md:min-h-[40px]" onClick={() => setEdit(draftFrom(current))}>Change draft</Button>
+                        <Button size="sm" className="max-md:min-h-[40px]" variant="secondary" onClick={() => void act('kl_agreement_activate', { p_id: current.id }, `${current.ref} is now active.`)}>Make active</Button>
+                        <Button size="sm" className="max-md:min-h-[40px]" variant="ghost" onClick={() => { if (window.confirm(`Throw away draft ${current.ref}?`)) void act('kl_agreement_end', { p_id: current.id, p_on: null, p_reason: null }, 'Draft thrown away.') }}>Throw away draft</Button>
                       </>}
                       {current.status === 'active' && <>
-                        <Button size="sm" variant="secondary" onClick={() => setVersionOf(current)}>New version</Button>
-                        <Button size="sm" variant="ghost" onClick={() => setEnding(current)}>End early</Button>
+                        <Button size="sm" className="max-md:min-h-[40px]" variant="secondary" onClick={() => setVersionOf(current)}>New version</Button>
+                        <Button size="sm" className="max-md:min-h-[40px]" variant="ghost" onClick={() => setEnding(current)}>End early</Button>
                       </>}
                     </div>
                   </div>
@@ -197,126 +192,64 @@ export function AgreementsPage({ agentId }: { agentId?: string } = {}) {
           )}
         </>
       )}
-      {edit && <AgreementEditor draft={edit} agents={agents} lockAgent={scoped} onClose={() => setEdit(null)} onSaved={async (m) => { setEdit(null); setMsg(m); await reload() }} />}
+      {edit && <AgreementEditor draft={edit} agents={agents} others={all.filter((a) => a.id !== edit.id && a.charges.length > 0)} lockAgent={scoped} onClose={() => setEdit(null)} onSaved={async (m, id) => { setEdit(null); setMsg(m); setTab('active'); setSel(id); await reload() }} />}
       {ending && <EndModal a={ending} onClose={() => setEnding(null)} onDone={async (on, why) => { if (await act('kl_agreement_end', { p_id: ending.id, p_on: on, p_reason: why }, `${ending.ref} ended.`)) setEnding(null) }} />}
       {versionOf && <VersionModal a={versionOf} onClose={() => setVersionOf(null)} onDone={async (from) => { if (await act('kl_agreement_new_version', { p_id: versionOf.id, p_from: from }, 'New version saved as a draft. Check it and make it active.')) { setVersionOf(null); setTab('active') } }} />}
     </div>
   )
 }
 
-const inputCls = 'w-full rounded-input border border-border bg-surface px-3 py-1.5 text-fs-body text-text'
-const label = 'block text-fs-caption text-text-muted'
-
-function AgreementEditor({ draft, agents, lockAgent = false, onClose, onSaved }: { draft: AgreementDraft; agents: AgentLite[]; lockAgent?: boolean; onClose: () => void; onSaved: (msg: string) => void | Promise<void> }) {
-  const [pickedAgent, setPickedAgent] = useState<{ id: string; name: string } | null>(null) // an agent just added from the picker
-  const [d, setD] = useState<AgreementDraft>(draft)
-  const [err, setErr] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
-  const agent = agents.find((a) => a.id === d.agentId)
-  const set = <K extends keyof AgreementDraft>(k: K, v: AgreementDraft[K]) => setD((x) => ({ ...x, [k]: v }))
-  const setCharge = (i: number, k: keyof AgreementDraft['charges'][number], v: string) =>
-    setD((x) => ({ ...x, charges: x.charges.map((c, j) => j === i ? { ...c, [k]: v } : c) }))
-  const save = async () => {
-    setBusy(true); setErr(null)
-    const r = await saveAgreement(d)
-    setBusy(false)
-    if (r.error) { setErr(r.missing ? 'Agency agreements are not switched on yet.' : r.error); return }
-    await onSaved(d.id ? 'Draft saved.' : 'Agreement saved as a draft. Make it active when it is signed.')
-  }
+/** Charges of one direction with who collects them and the three shares. On a phone each charge is a small card. */
+function ChargeTable({ title, rows }: { title: string; rows: AgreementCharge[] }) {
   return (
-    <Modal open onClose={onClose} wide title={d.id ? 'Change draft agreement' : 'New agency agreement'} subtitle="Saved as a draft. Nothing reaches bookings until it is made active."
-      footer={<div className="flex justify-end gap-2"><Button variant="ghost" onClick={onClose}>Cancel</Button><Button disabled={busy} onClick={() => void save()}>{busy ? 'Saving…' : 'Save draft'}</Button></div>}>
-      <div className="space-y-4">
-        <div className="grid gap-3 sm:grid-cols-2">
-          {/* Siddharth, 21 Dec (match RKS): the agent picker, close matches first, "Add to master" when the agent is not there */}
-          <div className={label}>Agent
-            <MasterPicker master="agent" value={agents.find((a) => a.id === d.agentId)?.name ?? (pickedAgent?.id === d.agentId ? pickedAgent.name : '')} disabled={lockAgent} placeholder="Search or add an agent"
-              onPick={(p) => { if (p.id) { setPickedAgent({ id: p.id, name: p.name }); set('agentId', p.id) } }} onClear={() => set('agentId', '')} />
-          </div>
-          <label className={label}>Port
-            <input className={inputCls} list="kl-agr-ports" value={d.port} onChange={(e) => set('port', e.target.value)} placeholder="Jebel Ali" />
-            <datalist id="kl-agr-ports">{(agent?.ports ?? []).map((p) => <option key={p} value={p} />)}</datalist>
-          </label>
-          <label className={label}>Valid from<DateInput className={inputCls} value={d.validFrom} onChange={(v) => set('validFrom', v)} aria-label="Valid from" /></label>
-          <label className={label}>Valid to (empty: no end date)<DateInput className={inputCls} value={d.validTo} onChange={(v) => set('validTo', v)} aria-label="Valid to" /></label>
-          <label className={label}>Statement currency<input className={inputCls} value={d.currency} maxLength={3} onChange={(e) => set('currency', e.target.value.toUpperCase())} /></label>
-          <label className={label}>Payment terms (days)<input className={inputCls} inputMode="numeric" value={d.paymentTermsDays} onChange={(e) => set('paymentTermsDays', e.target.value)} /></label>
+    <section aria-label={title}>
+      <h3 className="mb-2 text-fs-body font-semibold text-text">{title}</h3>
+      {rows.length === 0 ? <p className="rounded-card border border-dashed border-border px-4 py-3 text-fs-body text-text-2">None on this agreement.</p> : <>
+        <div className="hidden overflow-x-auto rounded-card border border-border md:block">
+          <table className="w-full text-fs-body">
+            <thead><tr className="bg-surface-head text-left text-fs-caption text-text-2"><th scope="col" className="px-3 py-2">Charge</th><th scope="col" className="px-3 py-2 text-right">20'</th><th scope="col" className="px-3 py-2 text-right">40'</th><th scope="col" className="px-3 py-2 text-right">Per BL</th><th scope="col" className="px-3 py-2">Collected by</th><th scope="col" className="px-3 py-2 text-right">Us</th><th scope="col" className="px-3 py-2 text-right">Agent</th><th scope="col" className="px-3 py-2 text-right">Port</th></tr></thead>
+            <tbody>{rows.map((c) => (
+              <tr key={c.chargeName} className="border-t border-border">
+                <th scope="row" className="px-3 py-2 text-left font-medium text-text">{c.chargeName}{c.rateText && <span className="block text-fs-caption font-normal text-text-2">{c.rateText}</span>}</th>
+                <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums text-text">{rate(c.currency, c.rate20)}</td><td className="whitespace-nowrap px-3 py-2 text-right tabular-nums text-text">{rate(c.currency, c.rate40)}</td><td className="whitespace-nowrap px-3 py-2 text-right tabular-nums text-text">{rate(c.currency, c.rateBl)}</td>
+                <td className="px-3 py-2 text-text-2">{c.collectedBy === 'agent' ? 'Agent' : 'Us'}</td>
+                <td className="px-3 py-2 text-right font-semibold tabular-nums text-text">{c.us}%</td><td className="px-3 py-2 text-right tabular-nums text-text">{c.agent}%</td><td className="px-3 py-2 text-right tabular-nums text-text">{c.port}%</td>
+              </tr>))}</tbody>
+          </table>
         </div>
-
-        <fieldset className="space-y-2">
-          <legend className="text-fs-body font-semibold text-text">Local charges at the port</legend>
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[720px] text-fs-body">
-              <thead><tr className="text-left text-fs-caption text-text-muted"><th className="pr-2">Charge</th><th className="pr-2">20'</th><th className="pr-2">40'</th><th className="pr-2">Or text</th><th className="pr-2">Cur.</th><th className="pr-2">Collected by</th><th className="pr-2">Kinetic share %</th><th /></tr></thead>
-              <tbody>
-                {d.charges.map((c, i) => (
-                  <tr key={i}>
-                    <td className="py-1 pr-2"><input className={inputCls} value={c.chargeName} onChange={(e) => setCharge(i, 'chargeName', e.target.value)} placeholder="DO fee" /></td>
-                    <td className="py-1 pr-2"><input className={inputCls} inputMode="decimal" value={c.rate20} onChange={(e) => setCharge(i, 'rate20', e.target.value)} /></td>
-                    <td className="py-1 pr-2"><input className={inputCls} inputMode="decimal" value={c.rate40} onChange={(e) => setCharge(i, 'rate40', e.target.value)} /></td>
-                    <td className="py-1 pr-2"><input className={inputCls} value={c.rateText} onChange={(e) => setCharge(i, 'rateText', e.target.value)} placeholder="CRO tariff" /></td>
-                    <td className="py-1 pr-2"><input className={`${inputCls} w-16`} maxLength={3} value={c.currency} onChange={(e) => setCharge(i, 'currency', e.target.value.toUpperCase())} /></td>
-                    <td className="py-1 pr-2"><select className={inputCls} value={c.collectedBy} onChange={(e) => setCharge(i, 'collectedBy', e.target.value)}><option value="agent">Agent</option><option value="kinetic">Kinetic</option></select></td>
-                    <td className="py-1 pr-2"><input className={`${inputCls} w-20`} inputMode="decimal" value={c.kineticSharePct} onChange={(e) => setCharge(i, 'kineticSharePct', e.target.value)} /></td>
-                    <td className="py-1"><button className="text-fs-caption text-text-muted hover:text-chip-hold-fg" onClick={() => setD((x) => ({ ...x, charges: x.charges.filter((_, j) => j !== i) }))} aria-label="Remove charge">Remove</button></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <Button size="sm" variant="secondary" onClick={() => setD((x) => ({ ...x, charges: [...x.charges, { chargeName: '', rate20: '', rate40: '', rateText: '', currency: x.currency || 'USD', collectedBy: 'agent', kineticSharePct: '0' }] }))}>Add a charge</Button>
-        </fieldset>
-
-        <div className="grid gap-3 sm:grid-cols-3">
-          <label className={label}>Free days, 20' and 40' dry<input className={inputCls} inputMode="numeric" value={d.freeDaysDry} onChange={(e) => set('freeDaysDry', e.target.value)} /></label>
-          <label className={label}>Free days, reefer / flat rack / open top<input className={inputCls} inputMode="numeric" value={d.freeDaysSpecial} onChange={(e) => set('freeDaysSpecial', e.target.value)} /></label>
-          <label className={label}>Kinetic share of destination detention %<input className={inputCls} inputMode="decimal" value={d.dndKineticSharePct} onChange={(e) => set('dndKineticSharePct', e.target.value)} /></label>
-        </div>
-
-        <div className="grid gap-3 sm:grid-cols-2">
-          <label className={label}>Commission basis
-            <select className={inputCls} value={d.commissionBasis} onChange={(e) => set('commissionBasis', e.target.value as AgreementDraft['commissionBasis'])}>
-              <option value="">No commission</option><option value="pct_ocean_freight">% of ocean freight</option><option value="per_box">Fixed per box</option><option value="per_bl">Fixed per BL</option>
-            </select>
-          </label>
-          <label className={label}>{d.commissionBasis === 'pct_ocean_freight' ? 'Commission %' : `Commission (${d.currency})`}
-            <input className={inputCls} inputMode="decimal" disabled={!d.commissionBasis} value={d.commissionValue} onChange={(e) => set('commissionValue', e.target.value)} />
-          </label>
-          <label className={label}>Commission on
-            <select className={inputCls} value={d.commissionScope} onChange={(e) => set('commissionScope', e.target.value as AgreementDraft['commissionScope'])}>
-              <option value="canvassed_only">Bookings the agent brings in</option><option value="all_port_bookings">Every booking at the port</option>
-            </select>
-          </label>
-          <label className={label}>Handling on Kinetic's own bookings ({d.currency} per box)<input className={inputCls} inputMode="decimal" value={d.ownHandlingPerBox} onChange={(e) => set('ownHandlingPerBox', e.target.value)} /></label>
-          <label className={label}>Signed copy (file name; upload comes later)<input className={inputCls} value={d.signedCopyName} onChange={(e) => set('signedCopyName', e.target.value)} /></label>
-          <label className={label}>Note<input className={inputCls} value={d.note} onChange={(e) => set('note', e.target.value)} /></label>
-        </div>
-        {err && <p className="text-fs-body text-chip-hold-fg" role="alert">{err}</p>}
-      </div>
-    </Modal>
+        <ul className="space-y-2 md:hidden">{rows.map((c) => (
+          <li key={c.chargeName} className="rounded-card border border-border px-3 py-2.5 text-fs-body text-text">
+            <p className="font-semibold">{c.chargeName}</p>
+            <p className="text-text-2">{[c.rate20 != null && `20' ${rate(c.currency, c.rate20)}`, c.rate40 != null && `40' ${rate(c.currency, c.rate40)}`, c.rateBl != null && `${rate(c.currency, c.rateBl)} per BL`, c.rateText].filter(Boolean).join(' · ')}</p>
+            <p className="text-fs-caption text-text-2">Collected by {c.collectedBy === 'agent' ? 'the agent' : 'us'} · us {c.us}% · agent {c.agent}% · port {c.port}%</p>
+          </li>))}</ul>
+      </>}
+    </section>
   )
 }
 
 function EndModal({ a, onClose, onDone }: { a: Agreement; onClose: () => void; onDone: (on: string, why: string) => void | Promise<void> }) {
-  const [on, setOn] = useState(new Date().toISOString().slice(0, 10))
+  const [on, setOn] = useState(todayIst())
   const [why, setWhy] = useState('')
   return (
     <Modal open onClose={onClose} title={`End ${a.ref} early`} subtitle="Bookings after this date find no agreement and land on the statement in red, for you to price."
       footer={<div className="flex justify-end gap-2"><Button variant="ghost" onClick={onClose}>Cancel</Button><Button disabled={!why.trim()} onClick={() => void onDone(on, why)}>End agreement</Button></div>}>
+      <DialogFocus />
       <div className="space-y-3">
-        <label className={label}>Last day<DateInput className={inputCls} value={on} onChange={setOn} aria-label="Last day" /></label>
-        <label className={label}>Reason<input className={inputCls} value={why} onChange={(e) => setWhy(e.target.value)} /></label>
+        <label className={fieldLabel}>Last day<DateInput value={on} onChange={setOn} aria-label="Last day" /></label>
+        <label className={fieldLabel}>Reason<input className={field} value={why} onChange={(e) => setWhy(e.target.value)} /></label>
       </div>
     </Modal>
   )
 }
 
 function VersionModal({ a, onClose, onDone }: { a: Agreement; onClose: () => void; onDone: (from: string) => void | Promise<void> }) {
-  const [from, setFrom] = useState(new Date().toISOString().slice(0, 10))
+  const [from, setFrom] = useState(todayIst())
   return (
     <Modal open onClose={onClose} title={`New version of ${a.ref}`} subtitle="A draft copy from this date. When you make it active, the current one ends the day before."
       footer={<div className="flex justify-end gap-2"><Button variant="ghost" onClick={onClose}>Cancel</Button><Button onClick={() => void onDone(from)}>Make the draft</Button></div>}>
-      <label className={label}>Starts on<DateInput className={inputCls} value={from} onChange={setFrom} aria-label="Starts on" /></label>
+      <DialogFocus />
+      <label className={fieldLabel}>Starts on<DateInput value={from} onChange={setFrom} aria-label="Starts on" /></label>
     </Modal>
   )
 }

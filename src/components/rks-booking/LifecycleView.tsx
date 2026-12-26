@@ -34,6 +34,7 @@ import { askText } from '../ui/askText'
 import { motionOn, replay } from '../../lib/motionKit'
 import { useChangeClass } from '../ui/motionKit'
 import { markClosedHere, playDoReleased } from '../../lib/scenes'
+import { AgentCollectedFreight } from '../kinetic/AgentCollectedFreight'
 
 /** 1018: RKS steps that keep no files (Ameya 14 Dec: every step except Close shipment and Draft pushed to Zoho Books has uploads). */
 const NO_FILE_STEPS = new Set(['imp_zoho_draft', 'exp_zoho_draft'])
@@ -74,6 +75,7 @@ export function LifecycleView({ shipment: f, openPhase = null, onPhaseOpened }: 
   const admin = useIsAdmin()
   const canTick = access.can('rb.lifecycle.use')
   const rksOnlyCo = useCompanyKind() === 'rks'
+  const kineticCo = useCompanyKind() === 'kinetic'
   const canUntick = access.can('rb.lifecycle.untick.use')
   // container dates: who may set them is in lib/containerRights (the step itself still ticks by itself once every container has its date)
   const me = useCurrentUser(), rights = useContainerRights()
@@ -400,6 +402,7 @@ export function LifecycleView({ shipment: f, openPhase = null, onPhaseOpened }: 
                         <StepLines s={s} t={t} f={f} files={files} conts={conts} dates={dates} pay={pay} planned={planned} missingDocs={missingDocs} closeNeeds={rks ? closeNeeds : null} admin={admin}
                           doReceived={rksOnlyCo ? ticks.find((x) => !x.unticked_at && !x.skipped && x.step_id === rows.find((r) => r.code === 'imp_do_received')?.id)?.done_on ?? null : undefined} />
                         {refused?.id === s.id && !t && <p role="alert" className="bk-danger mt-1 text-[12px] font-medium" data-testid="step-refused">{refused.text}</p>}
+                        {kineticCo && s.code === 'imp_do_release_cha' && !t && f.dbId && f.hblFreightTerms === 'Prepaid' && <AgentCollectedFreight ffId={f.dbId} bookingRef={f.ref} />}
                         {ROLL_STEPS.has(s.code ?? '') && <RollMarkers rows={rolls} />}
                         {ROLL_STEPS.has(s.code ?? '') && canRoll && f.dbId && !rollOpen && (
                           <button type="button" className="bk-link mt-1 text-[12px] font-semibold" disabled={busy} data-testid="rollover-open"

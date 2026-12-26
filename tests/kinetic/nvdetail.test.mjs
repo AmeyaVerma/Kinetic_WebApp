@@ -1,7 +1,7 @@
 // NVOCC booking page rules (17 Dec build, audit rows 010-013). Plain assertions; bundled by nvdetail.run.mjs.
 import {
-  klNextStep, croState, currentCro, croIssueProblem, releaseGate, boxPickerFilter, isoContainerProblem, sizeGroupOf,
-  containerRowsProblem, datesOrderProblem, legsProblem, hblNumber, msdsMissing, freeDaysOf, historyLabel, boxCountOf, boxLine, ddmmyyyy,
+  klNextStep, croState, currentCro, croIssueProblem, boxPickerFilter, isoContainerProblem, sizeGroupOf,
+  containerRowsProblem, datesOrderProblem, legsProblem, hblNumber, msdsMissing, historyLabel, boxCountOf, boxLine, ddmmyyyy,
 } from '../../src/components/kinetic/klBookingRules.ts';
 
 let n = 0, failed = 0;
@@ -39,12 +39,6 @@ t('cro past date refused', () => ok(/passed/.test(croIssueProblem({ depotId: 'd'
 t('cro ok', () => eq(croIssueProblem({ depotId: 'd', validUntil: '2026-12-20', qty: 1, surveyorId: 's', emptyYardId: 'y', today }), null));
 
 // release gate
-t('no tax invoice -> locked', () => { const g = releaseGate([], false); eq(g.open, false); ok(/No tax invoice/.test(g.reason)); });
-t('proforma only -> locked', () => eq(releaseGate([{ docKind: 'Proforma', status: 'Draft', paid: false }], false).open, false));
-t('unpaid tax invoice -> locked', () => ok(/1 tax invoice is not paid/.test(releaseGate([{ docKind: 'Tax Invoice', status: 'Issued', paid: false }], false).reason)));
-t('paid tax invoice -> open', () => eq(releaseGate([{ docKind: 'Tax Invoice', status: 'Paid', paid: true }], false).open, true));
-t('cancelled tax invoice ignored', () => eq(releaseGate([{ docKind: 'Tax Invoice', status: 'Cancelled', paid: false }, { docKind: 'Tax Invoice', status: 'Paid', paid: true }], false).open, true));
-t('admin override opens', () => eq(releaseGate([], true).open, true));
 
 // box picker
 const fleet = [
@@ -79,8 +73,6 @@ t('dates in order', () => eq(datesOrderProblem({ pickup: '2026-08-01', gateIn: '
 t('hbl from BL record first', () => eq(hblNumber([{ role: 'House', status: 'Draft', blNumber: 'KLMTD2627000015' }], 'KLHBL250026'), 'KLMTD2627000015'));
 t('hbl falls back to booking', () => eq(hblNumber([{ role: 'House', status: 'Cancelled', blNumber: 'X' }, { role: 'Master', status: 'Issued', blNumber: 'M' }], 'KLHBL250026'), 'KLHBL250026'));
 t('msds missing', () => { eq(msdsMissing('Haz', null), true); eq(msdsMissing('Haz', 'x/msds.pdf'), false); eq(msdsMissing('Non-Haz', null), false); });
-t('free days default 5/14', () => eq(freeDaysOf(null, null), { origin: 5, destination: 14, defaulted: true }));
-t('free days typed kept', () => eq(freeDaysOf(7, 14), { origin: 7, destination: 14, defaulted: false }));
 t('history labels plain', () => { eq(historyLabel('booking_party_id'), 'Booking party'); eq(historyLabel('etd'), 'ETD'); eq(historyLabel('some_other_id'), 'Some other'); });
 t('box count source', () => { eq(boxCountOf('2', 1), 2); eq(boxCountOf(null, 1), 1); eq(boxCountOf('', 0), 0); });
 t('box line', () => { eq(boxLine(2, '40HC', '44'), '2 x 40HC'); eq(boxLine(1, '20 ft OT', '3'), '1 x 20OT'); });

@@ -372,7 +372,8 @@ export function OpsBookings() {
     if (k === 'open' || k === 'arriving' || k === 'hold') { openCount(k); return }
     setDocsOnly(false); leaveFocus(); setView(k)
   }
-  const open = (b: OpsBooking) => { pushRecent({ id: b.id, ref: b.ref, customer: b.customer }); navigate(`/freight/${b.id}${view === 'odex' ? '?tab=lifecycle' : ''}`) }
+  const hrefOf = (b: OpsBooking) => `/freight/${b.id}${view === 'odex' ? '?tab=lifecycle' : ''}`
+  const open = (b: OpsBooking) => { pushRecent({ id: b.id, ref: b.ref, customer: b.customer }); navigate(hrefOf(b)) }
 
   const columns: Column<OpsBooking>[] = [
     { key: 'booking', header: klCo ? 'Job no. and customer' : 'Booking no. and customer', render: (b) => <>
@@ -562,6 +563,7 @@ export function OpsBookings() {
             rows={list}
             rowKey={(b) => b.id}
             onRowClick={open}
+            rowHref={hrefOf} rowLabel={(b) => `Open ${b.ref}`}
             columns={view === 'line' ? pendingColumns : view === 'odex' ? odexColumns : columns}
             empty={{ art: 'ship', title: view === 'odex' ? 'Nothing to file on Odex' : klCo ? 'No freight jobs in this view' : 'No bookings in this view', hint: nFilters ? 'Clear the filters to see more.' : rks && q.trim() ? 'Nothing here matches what you typed. Check the number, or try part of a name.' : undefined }}
             pageSize={50}

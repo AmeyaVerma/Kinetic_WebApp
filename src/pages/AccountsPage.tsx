@@ -385,6 +385,7 @@ export function AccountsPage() {
             Every invoice raised from a booking or shipment{company ? ` for ${company.name}` : ''}. Books are separate per
             company. The accounts themselves are kept in Zoho; the ERP only raises the documents and reads their status.
           </>} />
+        {kineticCo && canOpenHere && <Link to="/port-invoices" className="inline-flex items-center rounded-btn border border-border bg-surface px-4 py-2 text-sm font-medium text-text hover:bg-surface-head max-md:min-h-[40px]">Port invoices</Link>}
         {canOpenHere && <NewInvoiceButton onOpen={setOpened} onPurchase={() => { setHubTab('purchases'); setAddBuy(true) }} />}
         {companyKind !== 'rks' && (
           <Button variant="ghost" size="sm" onClick={() => void load()} disabled={loading}>

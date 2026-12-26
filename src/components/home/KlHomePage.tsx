@@ -11,6 +11,7 @@ import { useOpsRole } from '../ops/role'
 import { freeEnding, loadAdminMoney, loadBase, MyDay, type AdminMoney, type Base } from '../ops/OpsHome'
 import { chipOf, isLive, loadFreeDays, type FreeRow } from '../ops/data'
 import { addDays, arrivalWords, fmtDay, isoDay, plural, todayIso } from '../ops/format'
+import { AgentDueNote } from '../kinetic/AgentDueNote'
 import { CutoffsCard, FleetByPortCard, NvStepsCard, useKlNvoccHome, type KlNvoccHome } from '../../pages/kinetic/KlHome'
 import { fmtMoney, homeApprovals } from '../../pages/kinetic/klHome'
 import { useKlBlPending } from '../kinetic/KlBlPending'
@@ -20,6 +21,9 @@ import { ActionList, HeroFigures } from '../ui/rksCards'
 import { PhoneFold } from '../ops/HomeSections'
 import { supabase } from '../../lib/supabaseClient'
 import { loadNvBookings } from '../../pages/kinetic/klHomeData'
+import { klBookings, type KlBooking } from '../../lib/klBoxes'
+import { readKlBoxes } from '../../lib/klBoxesRead'
+import { NoEtaNote } from '../ops/NoEtaNote'
 import { useAuthStore } from '../../store/useAuthStore'
 
 /**
@@ -92,7 +96,7 @@ export function KlHomePage() {
   // Access plan (Siddharth, 22 Dec: Kinetic Home "same split as RKS"): a staff login with Home card ticks at Kinetic (SQL 2805) gets
   // this same Home, showing only its ticked cards, as at RKS.
   if (!admin && !cards.loaded) return null
-  if (admin || cards.any) return <OpsHome kl={{ hero: <KlHeroFigures nv={nv} ff={ff} />, actions, lead: <KlNvoccLead nv={nv} ff={ff} /> }} />
+  if (admin || cards.any) return <OpsHome kl={{ hero: <KlHeroFigures nv={nv} ff={ff} />, actions, lead: <><AgentDueNote compact /><KlNvoccLead nv={nv} ff={ff} /></> }} />
   return (
     <OpsPage title={`${greeting()}${first ? `, ${first}` : ''}`} sub={todayLong()} actions={actions}>
       {ff.err && <p className="ops-err">{ff.err}</p>}
@@ -161,6 +165,18 @@ function useNvInvoiceDue(enabled: boolean, given: { id: string; etd: string | nu
   }, [enabled, inv, rows, today])
 }
 
+/** Open NVOCC bookings with their containers (SQL 3565): what somebody has to enter or decide. */
+function useNvContainers(enabled: boolean): KlBooking[] | null | undefined {
+  const [rows, setRows] = useState<KlBooking[] | null | undefined>(undefined)
+  useEffect(() => {
+    if (!enabled) return
+    let live = true
+    void readKlBoxes().then((r) => { if (live) setRows(r.rows ? klBookings(r.rows) : null) }, () => { if (live) setRows(null) })
+    return () => { live = false }
+  }, [enabled])
+  return enabled ? rows : null
+}
+
 function KlNvoccLead({ nv, ff }: { nv: KlNvoccHome; ff: FfHome }) {
   // Access plan (22 Dec): split by job, as RKS. Chitra (the "missing" card): BL, cut-offs and VGM. Dhananjay ("containers"): free days,
   // detention, boxes. Sudarshan ("freight"): NVOCC invoices not raised or unpaid. Admin: every row.
@@ -174,8 +190,16 @@ function KlNvoccLead({ nv, ff }: { nv: KlNvoccHome; ff: FfHome }) {
   useEffect(() => { let live = true; void fetchApprovals().finally(() => { if (live) setRead(true) }); return () => { live = false } }, [fetchApprovals])
   const important = useMemo(() => homeApprovals(forMe), [forMe])
   const bl = useKlBlPending()
+  const cont = useNvContainers(nv.nvOk || lane.box || lane.docs)
+  const live = (cont ?? []).filter((b) => !b.allBack)
+  const toEnter = live.filter((b) => b.head.ask || b.missing.length).length, unchecked = live.filter((b) => b.notChecked).length, holds = live.filter((b) => b.boxes.some((x) => x.customs?.status === 'waiting')).length
+  // F143: open bookings not yet arrived with no arrival date; the voyage brings it to every booking on that ship
+  const noEta = live.filter((b) => !b.head.eta && b.head.stage_no < 5).map((b) => ({ id: b.id, ref: b.ref }))
   const dndOn = nv.dndOk && !!nv.dnd && !nv.dnd.missing
-  const rowsAll = !read || (bl.count === undefined && !bl.error) || (nv.dndOk && !nv.dnd) || invDue === undefined ? undefined : [
+  const rowsAll = !read || (bl.count === undefined && !bl.error) || (nv.dndOk && !nv.dnd) || invDue === undefined || cont === undefined ? undefined : [
+    ...(holds ? [{ key: 'customs', title: 'Customs holds to approve', sub: 'Days to leave out of the detention', count: holds, tone: 'accent' as const, to: '/free-days?tab=tracking&nf=customs', button: 'Decide' }] : []),
+    ...(unchecked ? [{ key: 'check', title: 'NVOCC free days to check', sub: 'A container is running on free days that are not set or not checked', count: unchecked, tone: 'danger' as const, to: '/free-days?tab=tracking&nf=check', button: 'Check' }] : []),
+    ...(toEnter ? [{ key: 'dates', title: 'NVOCC dates to enter', sub: 'The planned day has passed, or a date is missing', count: toEnter, tone: 'warn' as const, to: '/free-days?tab=tracking&nf=ask', button: 'Enter' }] : []),
     ...(cutoffN ? [{ key: 'cutoff', title: 'Cut-offs and VGM', sub: 'Documents, VGM or cut-off due', count: cutoffN, tone: 'warn' as const, to: '/nvocc', button: 'Open' }] : []),
     ...(invDue && invDue.notRaised ? [{ key: 'invraise', title: 'NVOCC invoices not raised', sub: 'Sailed with no invoice issued', count: invDue.notRaised, tone: 'warn' as const, to: '/accounts', button: 'Open' }] : []),
     ...(invDue && invDue.unpaid ? [{ key: 'invunpaid', title: 'NVOCC invoices unpaid', sub: 'Past the due date', count: invDue.unpaid, tone: 'danger' as const, to: '/accounts', button: 'Open' }] : []),
@@ -185,7 +209,7 @@ function KlNvoccLead({ nv, ff }: { nv: KlNvoccHome; ff: FfHome }) {
     ...(dndOn && nv.running.length ? [{ key: 'dnd', title: 'NVOCC detention running', sub: nv.seesAmounts && nv.unbilled.length ? `${nv.unbilled.map(([c, v]) => fmtMoney(c, v)).join(' · ')} not billed` : 'Boxes over their free days', count: nv.running.length, tone: 'danger' as const, to: '/free-days?tab=dnd', button: 'Open' }] : []),
     ...(nv.fleetOk && nv.bc && nv.bc.unknown ? [{ key: 'moves', title: 'Boxes with no move recorded', sub: 'Fleet', count: nv.bc.unknown, tone: 'warn' as const, to: '/fleet', button: 'Fix' }] : []),
   ]
-  const LANE: Record<string, keyof typeof lane | 'admin'> = { cutoff: 'docs', bl: 'docs', invraise: 'money', invunpaid: 'money', appr: 'admin', free: 'box', dnd: 'box', moves: 'box' }
+  const LANE: Record<string, keyof typeof lane | 'admin'> = { cutoff: 'docs', bl: 'docs', invraise: 'money', invunpaid: 'money', appr: 'admin', free: 'box', dnd: 'box', moves: 'box', customs: 'admin', check: 'box', dates: 'box' }
   const rows = rowsAll?.filter((r) => cards.admin || (LANE[r.key] !== 'admin' && lane[LANE[r.key] as keyof typeof lane]))
   if (!nv.nvOk && !nv.fleetOk && !nv.dndOk && !lane.money) return null
   return (
@@ -193,6 +217,7 @@ function KlNvoccLead({ nv, ff }: { nv: KlNvoccHome; ff: FfHome }) {
       <div className="m-stagger grid grid-cols-1 gap-3 xl:grid-cols-[1.15fr_1fr]">
         <Card title="NVOCC: needs you today" right={<a className="ops-link" href="/nvocc">NVOCC bookings</a>}>
           <div data-testid="kl-home-todo"><ActionList rows={rows} empty="Nothing on the NVOCC side needs you today." /></div>
+          {(lane.docs || lane.box) && noEta.length > 0 && <div className="px-4 pb-3"><NoEtaNote ships={noEta} one="NVOCC booking" to={(s) => `/nvocc/${encodeURIComponent(s.ref)}?tab=shipment`} /></div>}
         </Card>
         <Arriving nv={nv} ff={ff} />
       </div>

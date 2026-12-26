@@ -98,7 +98,7 @@ export function DoCheckPrompt() {
               {c.valid && c.valid !== valid && <li>The booking has {fmtDate(c.valid)} now.</li>}
               {c.free_days !== null ? guess !== null && guess !== c.free_days && <li className="text-er">The booking has {c.free_days} free days; this DO works out to {guess}.</li>
                 : guess !== null ? <li>{guess} days is worked out: discharged {fmtDate(c.discharged!)}, to the validity date, both days counted.</li>
-                  : <li>Free days are not printed on this DO{d.extended ? ', and an extended DO cannot tell them' : c.inland ? ', and it goes on to an ICD' : !c.discharged ? ', and no discharge date is entered yet' : ''}. Type them if you know them.</li>}
+                  : <li>Free days are not printed on this DO{d.extended ? ', and an extended DO cannot tell them' : c.inland ? ', and it goes on to another final place' : !c.discharged ? ', and no discharge date is entered yet' : ''}. Type them if you know them.</li>}
             </ul>
             {c.add.length > 0 ? c.may_boxes && <label className="flex cursor-pointer items-start gap-2.5"><input type="checkbox" checked={add} onChange={(e) => setAdd(e.target.checked)} className="mt-1 h-4 w-4 shrink-0 accent-primary" /><span className="min-w-0">Add {plural(c.add.length, 'container')} that {c.add.length === 1 ? 'is' : 'are'} not on the booking yet<span className="block break-words text-[13px] text-text-muted">{c.add.join(', ')}</span></span></label>
               : d.boxes.length > 0 && c.not_on_do.length === 0 && <p className="flex items-center gap-2 text-[13px] text-ok"><CheckCircle2 size={15} aria-hidden="true" />All {plural(d.boxes.length, 'container')} match the booking.</p>}

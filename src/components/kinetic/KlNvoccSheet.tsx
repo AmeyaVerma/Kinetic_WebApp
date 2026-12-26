@@ -88,7 +88,7 @@ export function KlNvoccSheet({ items, canDownload }: { items: NvItem[] | undefin
   const base: Row[] = useMemo(() => (imports ?? []).flatMap((b) => {
     const boxes = (b.dbId ? clocks?.get(b.dbId) : undefined) ?? []
     if (!nvSheetKeeps(b.status, !!b.b.cancelled, boxes)) return []
-    return [{ b, country: (countries ? portCountry(countries, null, b.pol) : '') || 'OTHER', freeTill: nvFreeTill(boxes, b.b.freeDaysDest) }]
+    return [{ b, country: (countries ? portCountry(countries, null, b.pol) : '') || 'OTHER', freeTill: nvFreeTill(boxes, b.b) }]
   }), [imports, clocks, countries])
 
   const options = useMemo(() => {

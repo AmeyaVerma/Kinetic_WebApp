@@ -51,6 +51,7 @@ export function KlBlPending({ state }: { state: KlBlPendingState }) {
   }, [rows, find, type, redOnly])
   const n = state.count
 
+  const hrefOf = (r: KlBlpRow) => `/nvocc/${encodeURIComponent(r.ref || r.bookingId)}`
   const columns: Column<KlBlpRow>[] = [
     { key: 'booking', header: 'Booking', sortValue: (r) => r.ref, render: (r) => (
       <span className={`mono block font-medium ${r.red ? 'text-danger' : ''}`}>
@@ -89,7 +90,8 @@ export function KlBlPending({ state }: { state: KlBlPendingState }) {
           loading={rows === null}
           rows={list}
           rowKey={(r) => r.key}
-          onRowClick={(r) => navigate(`/nvocc/${encodeURIComponent(r.ref || r.bookingId)}`)}
+          onRowClick={(r) => navigate(hrefOf(r))}
+          rowHref={hrefOf} rowLabel={(r) => `Open ${r.ref}`}
           columns={columns}
           pageSize={50}
           empty={{ title: rows?.length ? 'No BL in this view' : 'No BL pending', hint: rows?.length ? 'Clear the search or the filters to see more.' : 'Every issued BL is surrendered, telexed or released.' }}

@@ -87,6 +87,8 @@ V('Home', 'home.card.zoho', 'Home card: Not booked in Zoho yet', { r: 'admin', k
 V('Home', 'home.card.fx', 'Exchange rate card on Home (no longer shown; see the top bar button)', { r: 'admin', k: '-' })
 // SQL 2950: not a home.card tick, so it does not switch a staff login to the Admin Home
 V('Home', 'topbar.fx', 'Exchange rate button in the top bar', { r: 'admin', k: '-' })
+// SQL 3600: standard and customers' own local charges. Given to nobody until the owner says so; changing them is for Admins only.
+V('Accounts / Invoicing', 'local_charges.page', "Local charges page (standard and customers' own rates)", { r: 'admin', k: 'admin' })
 V('Home', 'home.card.missing', 'Home card: Missing on open bookings', { r: 'admin', k: '-' })
 E('Home', 'home.fx_rate', 'Daily exchange rate card (and entering the rate with its proof)', { r: 'sens:home_fx_rate', k: '-' }, { r: 'sensE:home_fx_rate', k: '-' })
 U('Home', 'mail.arrival', 'Queue arrival notices to customers (sending is off)', { r: 'admin', k: '-' }, 'home.page.view')
@@ -329,7 +331,7 @@ const APPROVAL_TYPES: [string, string, 'both' | 'rks' | 'kinetic'][] = [
   ['master_change', 'Master changes', 'both'], ['booking_close', 'Close booking', 'rks'], ['booking_reopen', 'Edit closed booking', 'rks'],
   ['master_addition', 'New master entries', 'rks'], ['invoice_identity', 'Invoice identity (name, tax, bank)', 'both'], ['portal_account', 'Portal logins', 'both'],
   ['invoice', 'Invoices', 'kinetic'], ['mark_as_paid', 'Mark as paid (payments)', 'both'], ['credit_note', 'Invoice changes (credit note)', 'kinetic'],
-  ['detention_waiver_early', 'Detention waivers', 'kinetic'], ['dnd_waiver', 'Detention waiver (days)', 'kinetic'], ['do_release', 'Release before payment', 'kinetic'], ['agent_charges', 'Agent charges', 'both'], ['soa_no_carry', 'SOA no carry-forward', 'both'],
+  ['detention_waiver_early', 'Detention waivers', 'kinetic'], ['dnd_waiver', 'Detention waiver (days)', 'kinetic'], ['do_release', 'Release before payment', 'kinetic'], ['bl_draft_to_real', 'BL for our signature', 'kinetic'], ['agent_charges', 'Agent charges', 'both'], ['soa_no_carry', 'SOA no carry-forward', 'both'],
   ['discount', 'Discounts', 'both'], ['credit_hold', 'Credit hold', 'kinetic'], ['booking_request', 'Booking requests (portal)', 'kinetic'],
   ['document_request', 'Document requests (portal)', 'kinetic'], ['bl_edit', 'BL edits', 'kinetic'], ['amendment_request', 'BL amendments', 'kinetic'],
   ['repair_estimate', 'Repair estimates (MNR)', 'kinetic'], ['booking_field_edit', 'Booking field edits', 'kinetic'], ['ff_field_edit', 'Freight forwarding field edits', 'kinetic'],
@@ -425,6 +427,7 @@ E('Finance', 'fin.payables', 'Payables: open vendor bills by vendor', { r: 'admi
 E('Finance', 'fin.purchases', 'Purchases and expenses: vendor bills per month, other expenses', { r: 'admin', k: '-' }, { r: 'admin', k: '-' })
 E('Finance', 'fin.agents', 'Agents: agent profit and rebate, rebate by booking', { r: 'admin', k: '-' }, { r: 'admin', k: '-' })
 E('Finance', 'fin.taxes', 'Taxes (GST, TDS from Zoho)', { r: 'admin', k: '-' }, { r: 'admin', k: '-' })
+E('Finance', 'fin.office', 'Office expenses: monthly bills, TDS to deposit and yearly renewals', { r: 'admin', k: '-' }, { r: 'admin', k: '-' })
 E('Finance', 'fin.drill', 'Click a figure to open the bookings behind it and one booking\'s money (invoices, bills, profit)', { r: 'admin', k: '-' }, { r: 'admin', k: '-' })
 E('Finance', 'fin.rep.gp_per_teu', 'Report: GP per TEU', { r: 'admin', k: '-' }, { r: 'admin', k: '-' })
 E('Finance', 'fin.rep.fx_gain_loss', 'Report: Exchange gain/loss', { r: 'admin', k: '-' }, { r: 'admin', k: '-' })

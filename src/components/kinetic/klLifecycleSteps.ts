@@ -209,15 +209,16 @@ export function klProgress(states: KlStepState[]) {
 /** Save one date on chosen boxes for a box step (null clears it). Returns the database's message on refusal. */
 export async function saveBoxDates(dbId: string, key: string, boxNos: string[], day: string | null, by: string | null): Promise<string | null> {
   if (!boxNos.length) return null
-  const rows = boxNos.map((no) => ({ booking_id: dbId, key, container_no: no, completed_at: day ? atNoonIst(day) : null, marked_by: by }))
-  const { error } = await supabase.from('container_activity_marks').upsert(rows, { onConflict: 'booking_id,key,container_no' })
+  // all or nothing, with the order, future and rights checks of SQL 3562; `by` is taken from the signed-in person there
+  void by
+  const { error } = await supabase.rpc('kl_set_box_dates', { p_booking: dbId, p_key: key, p_rows: boxNos.map((no) => ({ no, d: day })) })
   return error ? error.message : null
 }
 
 /** Tick (day) or untick (null) an Operational or Document step. */
-export async function saveTick(dbId: string, key: string, day: string | null, by: string | null): Promise<string | null> {
+export async function saveTick(dbId: string, key: string, day: string | null, by: string | null, note?: string): Promise<string | null> {
   const { error } = await supabase.from('booking_milestones').upsert(
-    { booking_id: dbId, key, completed_at: day ? atNoonIst(day) : null, completed_by: day ? by : null },
+    { booking_id: dbId, key, completed_at: day ? atNoonIst(day) : null, completed_by: day ? by : null, ...(note !== undefined ? { note: note.trim() || null } : {}) },
     { onConflict: 'booking_id,key' },
   )
   return error ? error.message : null

@@ -97,6 +97,7 @@ export const HOME_APPROVAL_KEEP = [
   'mark_as_paid',
   'invoice_identity', 'identity_change', // invoice identity, party name, tax or bank change
   'do_release', 'invoice_release', // BL or DO release before payment
+  'bl_draft_to_real', // an Original, Surrender, Seaway or Express BL carries our signature
   'dnd_waiver', 'detention_waiver_early', // D&D waiver and early waiver release
   'booking_reopen', // edit a closed booking
   'soa_reopen', 'statement_reopen', 'soa_no_carry', // SOA or statement reopen, no carry-forward
@@ -207,7 +208,7 @@ export function fleetByPort(boxes: HomeBox[], need: { port: string; need: number
 }
 
 /** One box row of the free days board (klDnd.loadDndBoard), only the parts Home needs. Days only, never amounts. */
-export interface HomeDndRow { containerNo: string; clockEnd: string | null; freeLeft: number; over: number }
+export interface HomeDndRow { containerNo: string; clockEnd: string | null; /** null: no free days set, so nothing ends */ freeLeft: number | null; over: number }
 
 /**
  * 007b "Boxes out too long": a box still with the customer past its free days. Read from the free days board when its clock runs, and
@@ -225,7 +226,7 @@ export function boxesOutTooLong(boxes: HomeBox[], dnd: HomeDndRow[]): string[] {
 
 /** 007b "Free days ending soon": clock running, not over yet, free days run out within `days` days (today counts). */
 export function freeDaysEndingSoon(dnd: HomeDndRow[], days = 3): string[] {
-  return [...new Set(dnd.filter((r) => !r.clockEnd && r.over === 0 && r.freeLeft >= 0 && r.freeLeft <= days).map((r) => r.containerNo))].sort()
+  return [...new Set(dnd.filter((r) => !r.clockEnd && r.over === 0 && r.freeLeft !== null && r.freeLeft >= 0 && r.freeLeft <= days).map((r) => r.containerNo))].sort()
 }
 
 /* ── NVOCC bookings (006a, 006c, 007b) ── */
@@ -380,11 +381,11 @@ export function nvoccWarnItems(x: NvWarnInput): NvWarn[] {
     out.push({ key: `kl:out:${b.containerNo}`, type: 'kl_box_out', sev: 0, ref: b.containerNo, link: boxLink(b.containerNo),
       message: `Still with the customer ${plural(b.over, 'day')} after free days ran out` })
   }
-  const ending = new Map<string, HomeDndRow & { bookingRef?: string | null }>()
+  const ending = new Map<string, HomeDndRow & { freeLeft: number; bookingRef?: string | null }>()
   for (const r of x.dnd ?? []) {
-    if (r.clockEnd || r.over > 0 || r.freeLeft < 0 || r.freeLeft > 3) continue
+    if (r.clockEnd || r.over > 0 || r.freeLeft === null || r.freeLeft < 0 || r.freeLeft > 3) continue
     const cur = ending.get(r.containerNo)
-    if (!cur || r.freeLeft < cur.freeLeft) ending.set(r.containerNo, r)
+    if (!cur || r.freeLeft < cur.freeLeft) ending.set(r.containerNo, { ...r, freeLeft: r.freeLeft })
   }
   for (const r of [...ending.values()].sort((a, b) => a.freeLeft - b.freeLeft || a.containerNo.localeCompare(b.containerNo))) {
     out.push({ key: `kl:end:${r.containerNo}`, type: 'kl_free_ending', sev: r.freeLeft <= 1 ? 0 : 1, ref: r.containerNo, link: dndLink,

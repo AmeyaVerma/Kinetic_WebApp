@@ -7,7 +7,7 @@ const assert = {
 import {
   isoCodeOf, showType, kineticBoxTypes, ISO_BOX_TYPES, boxLinesOf, boxLinesText, boxTotal, wholeNumber, boxLineProblems, boxRowsFromLines,
   dateProblems, sailedBeforeBooking, transitDays, emptyNvForm, nvSteps, nvNeed, nvAllNeeded, partyTexts, isTickName, dedupeByName,
-  orderPackageTypes, packageLabel, profitView, emptyNvFilters, nvMatches, nvOptions, nvHasFilters, laneProblem, podIsPol, FREE_DAYS_DEFAULT,
+  orderPackageTypes, packageLabel, profitView, emptyNvFilters, nvMatches, nvOptions, nvHasFilters, laneProblem, podIsPol,
 } from '../../src/components/nvocc/nvoccRules.ts';
 import { iso6346Valid } from '../../src/lib/klDomain.ts';
 
@@ -56,7 +56,7 @@ assert.equal(transitDays('2026-12-20', '2027-01-10'), 21); assert.equal(transitD
 
 // required fields
 const f0 = emptyNvForm(TODAY);
-assert.equal(f0.freeDaysOrigin, String(FREE_DAYS_DEFAULT.origin)); assert.equal(f0.freeDaysDest, '14'); assert.equal(FREE_DAYS_DEFAULT.origin, 5); ok('free days default 5 / 14');
+assert.deepEqual(f0.freeTyped, {}); ok('no free days are made up on the form: the standards fill them');
 assert.deepEqual(f0.boxes, []); assert.equal(f0.transit, ''); assert.equal(f0.direction, null); ok('no silent default for boxes, transit or type');
 assert.deepEqual(nvSteps(true), ['Basics', 'Route and vessel', 'Containers and cargo', 'Rates', 'Review']); assert.ok(!nvSteps(false).includes('Rates')); ok('Rates step is Admin only');
 const basics = nvNeed('Basics', f0, TODAY);
@@ -78,7 +78,7 @@ assert.ok(nvNeed('Route and vessel', { ...full, destination: P('Nhava Sheva', 'I
 assert.ok(podIsPol({ loading: P('Mundra'), destination: { id: 'x', name: 'mundra' } })); ok('same port by name');
 assert.ok(laneProblem({ direction: 'Export', loading: P('Jebel Ali', 'AE'), destination: P('Mundra', 'IN') })); ok('export from a foreign port is refused');
 assert.equal(laneProblem({ direction: 'Export', loading: { id: 'p', name: 'Nhava Sheva' }, destination: P('X') }), null); ok('lane not checked when country is unknown');
-assert.ok(nvNeed('Containers and cargo', { ...full, freeDaysOrigin: '' }, TODAY).some((w) => w.includes('origin'))); ok('free days must be a whole number');
+assert.ok(nvNeed('Containers and cargo', { ...full, freeTyped: { '20 dry|t': '121' } }, TODAY).some((w) => w.includes('free days'))); assert.ok(!nvNeed('Containers and cargo', { ...full, freeTyped: { '20 dry|t': '' } }, TODAY).some((w) => w.includes('free days'))); ok('typed free days are 0 to 120');
 
 // parties
 assert.deepEqual(partyTexts({ consignee: P('Bob'), consigneeToOrder: true, notify: P('Ann'), notifySameAsConsignee: true }), { consignee: 'TO ORDER', notify: 'Same as consignee' }); ok('ticks save the words documents print');
