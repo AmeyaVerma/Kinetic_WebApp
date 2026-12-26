@@ -6,7 +6,7 @@ import { build } from 'rolldown'
 const stubs = {
   supabaseClient: `const q = { upload: async (p) => { T.up.push(p); return { error: T.upErr ?? null } } }; export const supabase = { rpc: async (fn, a) => { T.calls.push([fn, a]); return { data: T.data ?? null, error: T.err ?? null } }, functions: { invoke: async (f, o) => { T.calls.push([f, o.body]); return T.signed ?? { data: null, error: {} } } }, storage: { from: (b) => { T.bucket = b; return q } } }`,
   blPdf: 'export const blPdfBlob = 0', BlFrontSheet: 'export const blFrontSheetCount = 0', useKlBl: 'export const buildKlBl = 0, readSource = 0', klHomeData: 'export const todayIst = 0', useDataStore: 'export const useDataStore = 0',
-  useAuthStore: `export const useAuthStore = () => 't'`, parts: `export const CheckRow = () => null`, dates: `export const fmtDateTime = (d) => 'D' + d.slice(8, 10)`,
+  useAuthStore: `export const useAuthStore = () => 't', assertActiveCompany = () => {}`, parts: `export const CheckRow = () => null`, dates: `export const fmtDateTime = (d) => 'D' + d.slice(8, 10)`,
 }
 const { output } = await build({
   input: 'virtual:in', write: false, external: [/^node:/], output: { format: 'esm', codeSplitting: false }, transform: { define: { 'process.env.NODE_ENV': '"production"' } },

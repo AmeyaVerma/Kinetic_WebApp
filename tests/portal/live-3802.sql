@@ -177,7 +177,7 @@ declare v_party uuid := public.rks_portal_party(); v_t uuid := public.auth_tenan
         v_from date := coalesce(p_from, date '2000-01-01'); v_to date := coalesce(p_to, (now() at time zone 'Asia/Kolkata')::date);
         v_all jsonb; v_open numeric; p public.parties%rowtype;
 begin
-  if v_party is null or not public.portal_role_can('accounts') then return null; end if; -- 3332
+  if v_party is null or not public.portal_role_can('accounts') or public.is_rks_tenant(v_t) then return null; end if; -- 3332
   if v_to < v_from then raise exception 'The end date is before the start date.' using errcode = 'check_violation'; end if;
   select * into p from public.parties where id = v_party;
   with inv as (

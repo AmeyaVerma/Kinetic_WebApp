@@ -10,7 +10,9 @@ create function public.refused(what text, q text, like_ text) returns void langu
 insert into invoices (id, tenant_id, invoice_no, ff_shipment_id, party_id, grand_total, doc_kind, locked_at) values (u(407), u(100), 'PF7', u(300), u(200), 100, 'Proforma', null); insert into approved values (u(407), 100);
 insert into ff_shipments (id, tenant_id, ref, booking_party_id, booking_type, on_hold, hold_reason, lc_closed, created_at) values (u(320), u(100), 'R-HOLD', u(200), 'Import', true, 'Payment pending: x', false, now()), (u(321), u(100), 'R-OLD', u(200), 'Import', false, null, true, now() - interval '90 days');
 update ff_shipments set booking_type = 'Import', pod_eta = date '2026-12-20' where id = u(300);
+set session_replication_role = replica; -- sent before rule 30, without a draft
 insert into ff_doc_files (id, tenant_id, ff_shipment_id, slot, version, visible_to_portal, storage_path, file_name, uploaded_at) values (u(510), u(100), u(300), 'HBL', 2, true, 'a/b.pdf', 'b.pdf', now()), (u(511), u(100), u(300), 'HBL_DRAFT', 2, true, 'a/d.pdf', 'd.pdf', now());
+set session_replication_role = origin;
 insert into ff_hbl_draft_reviews (id, tenant_id, ff_shipment_id, doc_file_id, version) values (u(610), u(100), u(300), u(511), 2);
 update tenants set portal_since = current_date - 1 where id = u(100);
 create function public.rks_answers() returns text language plpgsql as $$ declare n int; r text; out text := ''; q text; begin

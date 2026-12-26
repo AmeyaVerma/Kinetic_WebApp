@@ -31,7 +31,7 @@ create or replace function public._portal_hold_line(p_reason text) returns text 
     when 'Line or vessel issue' then 'Shipping line or vessel issue' when 'Customs issue' then 'Customs issue' when 'Cancelled by customer' then 'Cancelled at your request' end $$;
 
 -- Rule 21: no statement of account on the portal, for any login role. This function is the one place that says it: both statement calls ask it, staff and agents never.
--- Should customers get it after all: let it answer false, and take the RKS condition out of account_statement that ERP 3735 put there (owner, 26 Dec: hidden for now, decided later).
+-- The ERP (3735) hides it at RKS too; its two conditions are replaced by this one. Should customers get it after all (owner, 26 Dec: hidden for now, decided later): let it answer false, and Admin and Accounts logins read it.
 create or replace function public._portal_no_statement(p_tenant uuid) returns boolean language sql stable security definer set search_path to 'public' as $$ select public.is_rks_tenant(p_tenant) $$;
 
 -- Rule 16: a correction can be asked until the HBL itself is there.
@@ -77,11 +77,17 @@ create or replace function public._portal_do_wait(p_ff uuid) returns text langua
         where i.created_at > r.at and i.ff_shipment_id = p_ff and i.type = 'AR' and i.doc_kind in ('Proforma', 'Tax Invoice', 'Debit Note') and i.deleted_at is null and i.paid_at is null
           and coalesce(i.status, '') not in ('Draft', 'Cancelled', 'Void', 'Paid') and public._invoice_balance(i.id) > 0.005)), '') from (select public._portal_do_released(p_ff) at) r $$;
 
--- Rule 16: the newest draft that still counts has to be approved before the HBL goes. Null when it is, or when no draft was ever sent (one that waited and was removed counts as not sent).
+-- Rules 16 and 30: no HBL goes to the customer before its newest draft was approved, on the portal or by the mail tick. Null when it may go. A draft that waited and was removed counts as not sent.
 create or replace function public._portal_hbl_wait(p_ff uuid) returns text language sql stable security definer set search_path to 'public' as $$
-  select case x.status when 'Waiting' then 'The customer has not approved the HBL draft yet. If they did on mail, tick "Customer confirmed on mail" first.'
-                       when 'Correction' then 'The customer asked for a correction. Send the corrected draft first; the HBL goes after they approve it.' end
-    from (select r.status from public.ff_hbl_draft_reviews r join public.ff_doc_files d on d.id = r.doc_file_id where r.ff_shipment_id = p_ff and r.status <> 'Withdrawn' and (r.status = 'Correction' or d.deleted_at is null) order by r.sent_at desc, r.version desc limit 1) x $$;
+  select case x.status when 'Approved' then null when 'Waiting' then 'The customer has not approved the HBL draft yet. If they did on mail, tick "Customer confirmed on mail" first.'
+                       when 'Correction' then 'The customer asked for a correction. Send the corrected draft first; the HBL goes after they approve it.'
+                       else 'Send the HBL draft first. The HBL goes to the customer after they approve the draft, on the portal or on mail.' end
+    from (select 1) one left join lateral (select r.status from public.ff_hbl_draft_reviews r join public.ff_doc_files d on d.id = r.doc_file_id
+           where r.ff_shipment_id = p_ff and r.status <> 'Withdrawn' and (r.status in ('Correction', 'Approved') or d.deleted_at is null) order by r.sent_at desc, r.version desc limit 1) x on true $$;
+-- Until when the customer answers a draft: until the HBL is there and its draft is approved. An HBL that staff uploaded early does not go out without that answer, so the draft stays open.
+create or replace function public._portal_draft_locked(p_ff uuid) returns boolean language sql stable security definer set search_path to 'public' as $$
+  select public._portal_hbl_issued(p_ff) and (public._portal_hbl_wait(p_ff) is null
+      or exists (select 1 from public.ff_doc_files d where d.ff_shipment_id = p_ff and d.slot = 'HBL' and d.visible_to_portal and d.deleted_at is null and coalesce(d.status, '') <> 'Superseded')) $$;
 
 -- Rule 19, the invoice as a file on the Documents tab: only once every invoice of that kind on the booking is approved, and there is one. Null when it can go. Asked again each time the customer opens it.
 create or replace function public._portal_paper_wait(p_ff uuid, p_slot text) returns text language sql stable security definer set search_path to 'public' as $$
@@ -114,6 +120,8 @@ begin
     insert into public.portal_docs_taken_back (doc_file_id, migration, slot, party_id)
     select d.id, p_mig, d.slot, coalesce(f.booking_party_id, public.try_uuid(f.customer_id::text)) from public.ff_doc_files d join public.ff_shipments f on f.id = d.ff_shipment_id
      where d.tenant_id = p_tenant and d.visible_to_portal and d.slot in ('HBL', 'DO') and d.deleted_at is null and coalesce(d.status, '') <> 'Superseded' and (case d.slot when 'DO' then public._portal_do_wait(d.ff_shipment_id) else public._portal_hbl_wait(d.ff_shipment_id) end) is not null
+       -- an HBL that customers had before rule 30 and that never had a draft stays with them
+       and (d.slot = 'DO' or exists (select 1 from public.ff_hbl_draft_reviews r join public.ff_doc_files x on x.id = r.doc_file_id where r.ff_shipment_id = d.ff_shipment_id and r.status <> 'Withdrawn' and (r.status in ('Correction', 'Approved') or x.deleted_at is null)))
     on conflict (doc_file_id) do nothing returning doc_file_id)
   update public.ff_doc_files d set visible_to_portal = false from old where d.id = old.doc_file_id;
   get diagnostics n = row_count;
@@ -182,8 +190,8 @@ begin
   v_any := v_any or coalesce(v_role, 'Admin') in ('Admin', 'Operations', 'Booker');
   return query
   select r.id, f.ref, f.port_of_loading, f.destination, r.version, d.file_name, r.sent_at, r.status, r.decided_at, r.decided_by_name, r.correction,
-         o.ok, r.status = 'Waiting' and v_any and o.ok and not (public.is_rks_tenant(r.tenant_id) and public._portal_hbl_issued(r.ff_shipment_id)),
-         r.status = 'Approved' and v_any and o.ok and public.is_rks_tenant(r.tenant_id) and not public._portal_hbl_issued(r.ff_shipment_id)
+         o.ok, r.status = 'Waiting' and v_any and o.ok and not (public.is_rks_tenant(r.tenant_id) and public._portal_draft_locked(r.ff_shipment_id)),
+         r.status = 'Approved' and v_any and o.ok and public.is_rks_tenant(r.tenant_id) and not public._portal_draft_locked(r.ff_shipment_id)
     from public.ff_hbl_draft_reviews r
     join public.ff_shipments f on f.id = r.ff_shipment_id
     join public.ff_doc_files d on d.id = r.doc_file_id
@@ -218,7 +226,7 @@ begin
     ('rks_portal_documents', $a$public._rks_portal_slot_mine(d.slot)$a$, $b$public._portal_paper_ok(d.tenant_id, d.ff_shipment_id, d.slot) /* 3802 */ and public._rks_portal_slot_mine(d.slot)$b$),
     ('rks_portal_shipment', $a$'on_hold', f.on_hold,$a$, $b$'on_hold', f.on_hold, 'hold_line', case when f.on_hold and public.is_rks_tenant(f.tenant_id) then public._portal_hold_line(f.hold_reason) end, -- 3802
    $b$),
-    ('rks_portal_shipment', $a$r.ff_shipment_id = f.id and r.status = 'Waiting')$a$, $b$r.ff_shipment_id = f.id and r.status = 'Waiting' and public._portal_draft_open(r.doc_file_id, r.withdrawn_at)) and not (public.is_rks_tenant(f.tenant_id) and public._portal_hbl_issued(f.id))$b$),
+    ('rks_portal_shipment', $a$r.ff_shipment_id = f.id and r.status = 'Waiting')$a$, $b$r.ff_shipment_id = f.id and r.status = 'Waiting' and public._portal_draft_open(r.doc_file_id, r.withdrawn_at)) and not (public.is_rks_tenant(f.tenant_id) and public._portal_draft_locked(f.id))$b$),
     ('rks_portal_shipment', $a$'lc_closed', f.lc_closed,$a$, $b$'lc_closed', coalesce(f.lc_closed, false) or (public.is_rks_tenant(f.tenant_id) and f.closed_at is not null),$b$),
     ('rks_portal_shipment', $a$'do_issued', f.do_issued,$a$, $b$'do_issued', case when public.is_rks_tenant(f.tenant_id) then public._portal_do_sent(f.id) else f.do_issued end,$b$),
     -- a payment confirmed, or not found, on a proforma whose Tax Invoice is not sent yet
@@ -230,13 +238,13 @@ begin
     ('rks_payment_report_reject', $a$i.party_id is not null and i.published_to_portal then$a$, $b$i.party_id is not null and (i.published_to_portal or public._portal_proforma_kept(i.id)) then$b$),
     ('rks_payment_report_reject', $a$payment for ' || coalesce(i.zoho_invoice_number, i.invoice_no)$a$, $b$payment for ' || case when i.published_to_portal then coalesce(i.zoho_invoice_number, i.invoice_no) else coalesce(i.proforma_no, i.invoice_no) end$b$),
     -- rule 21, the older statement call too
-    ('account_statement', $a$if p_party is distinct from public.portal_party_id()$a$, $b$if p_party is distinct from public.portal_party_id() or public._portal_no_statement(public.auth_tenant_id()) /* 3802 */$b$),
+    ('account_statement', $a$or not public._kl_portal_money() or public.is_rks_tenant(public.auth_tenant_id()) then return;$a$, $b$or not public._kl_portal_money() or public._portal_no_statement(public.auth_tenant_id()) or (public.is_rks_tenant(public.auth_tenant_id()) and not public.portal_role_can('accounts')) /* 3802 */ then return;$b$),
     -- rule 10: free days yes, the detention amount no
     ('rks_portal_detention', $a$case when public.portal_role_can('accounts') then d.expected end$a$, $b$case when public.portal_role_can('accounts') and not public.is_rks_tenant(s.tenant_id) then d.expected end$b$),
     -- rule 21: the statement is asked for, not downloaded
-    ('rks_portal_statement', $a$  if v_party is null or not public.portal_role_can('accounts') then return null; end if;$a$, $b$  if v_party is null or not public.portal_role_can('accounts') or public._portal_no_statement(v_t) then return null; end if; /* 3802 */$b$),
+    ('rks_portal_statement', $a$  if v_party is null or not public.portal_role_can('accounts') or public.is_rks_tenant(v_t) then return null; end if;$a$, $b$  if v_party is null or not public.portal_role_can('accounts') or public._portal_no_statement(v_t) then return null; end if; /* 3802 */$b$),
     ('rks_portal_decide_hbl_draft', $a$  if coalesce(v_role, 'Admin') not in ('Admin', 'Operations', 'Booker') then$a$, $b$  if coalesce(v_role, 'Admin') not in ('Admin', 'Operations', 'Booker') and not public.is_rks_tenant(public.auth_tenant_id()) then$b$),
-    ('rks_portal_decide_hbl_draft', $a$  if r.status <> 'Waiting' then$a$, $b$  if public.is_rks_tenant(r.tenant_id) and (r.status = 'Waiting' or r.status = 'Approved' and not p_approve) and public._portal_hbl_issued(r.ff_shipment_id) then -- 3802
+    ('rks_portal_decide_hbl_draft', $a$  if r.status <> 'Waiting' then$a$, $b$  if public.is_rks_tenant(r.tenant_id) and (r.status = 'Waiting' or r.status = 'Approved' and not p_approve) and public._portal_draft_locked(r.ff_shipment_id) then -- 3802
     raise exception 'The HBL is already issued. Send us a message instead.' using errcode = 'restrict_violation'; end if;
   if r.status = 'Approved' and not p_approve and public.is_rks_tenant(r.tenant_id) then null; -- a correction after approving
   elsif r.status <> 'Waiting' then$b$),
@@ -335,7 +343,7 @@ begin
   select pg_get_functiondef('public.rks_portal_shipments()'::regprocedure) into d; v := d;
   for c in select * from (values ('hbl_draft_waiting boolean)', 'hbl_draft_waiting boolean, hold_line text)'),
     ('f.lc_closed, f.on_hold, f.do_issued,', 'coalesce(f.lc_closed, false) or (public.is_rks_tenant(f.tenant_id) and f.closed_at is not null), f.on_hold, case when public.is_rks_tenant(f.tenant_id) then public._portal_do_sent(f.id) else f.do_issued end,'),
-    ('r.ff_shipment_id = f.id and r.status = ''Waiting'')', 'r.ff_shipment_id = f.id and r.status = ''Waiting'' and public._portal_draft_open(r.doc_file_id, r.withdrawn_at)) and not (public.is_rks_tenant(f.tenant_id) and public._portal_hbl_issued(f.id)),
+    ('r.ff_shipment_id = f.id and r.status = ''Waiting'')', 'r.ff_shipment_id = f.id and r.status = ''Waiting'' and public._portal_draft_open(r.doc_file_id, r.withdrawn_at)) and not (public.is_rks_tenant(f.tenant_id) and public._portal_draft_locked(f.id)),
          case when f.on_hold and public.is_rks_tenant(f.tenant_id) then public._portal_hold_line(f.hold_reason) end')) x(a, b) loop
     if length(v) - length(replace(v, c.a, '')) <> length(c.a) then raise exception '3802: rks_portal_shipments is not as expected (%)', c.a; end if;
     v := replace(v, c.a, c.b);
@@ -344,7 +352,7 @@ begin
 end $x$;
 revoke all on function public.rks_portal_shipments() from public, anon;
 grant execute on function public.rks_portal_shipments() to authenticated, service_role;
-revoke all on function public._portal_hold_line(text), public._portal_no_statement(uuid), public._portal_draft_open(uuid, timestamptz), public._portal_hbl_issued(uuid), public._portal_proforma_kept(uuid), public._portal_do_wait(uuid), public._portal_do_released(uuid), public._portal_hbl_wait(uuid), public.tg_portal_party_changed(), public._portal_do_sent(uuid), public.tg_portal_since(), public.tg_portal_tax_needs_send(), public.tg_portal_doc_sent(), public._portal_paper_wait(uuid, text), public._portal_paper_ok(uuid, uuid, text), public._portal_stage(text), public._portal_take_back_old(int, uuid), public._portal_put_back_old(int) from public, anon, authenticated;
+revoke all on function public._portal_hold_line(text), public._portal_no_statement(uuid), public._portal_draft_open(uuid, timestamptz), public._portal_hbl_issued(uuid), public._portal_proforma_kept(uuid), public._portal_do_wait(uuid), public._portal_do_released(uuid), public._portal_hbl_wait(uuid), public._portal_draft_locked(uuid), public.tg_portal_party_changed(), public._portal_do_sent(uuid), public.tg_portal_since(), public.tg_portal_tax_needs_send(), public.tg_portal_doc_sent(), public._portal_paper_wait(uuid, text), public._portal_paper_ok(uuid, uuid, text), public._portal_stage(text), public._portal_take_back_old(int, uuid), public._portal_put_back_old(int) from public, anon, authenticated;
 select public._portal_take_back_old(3802, t.id) from public.tenants t where public.is_rks_tenant(t.id);
 insert into public._functions_before (migration, signature, body) values (3802, '(done)', 'select 1');
 notify pgrst, 'reload schema';

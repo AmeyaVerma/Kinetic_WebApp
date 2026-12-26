@@ -15,7 +15,7 @@ CREATE OR REPLACE FUNCTION public.account_statement(p_party uuid)
 AS $function$
 begin
   if public.portal_kind() = 'customer' then
-    if p_party is distinct from public.portal_party_id() or not public._kl_portal_money() or (public.is_rks_tenant(public.auth_tenant_id()) and not public.portal_role_can('accounts')) then return; end if;
+    if p_party is distinct from public.portal_party_id() or not public._kl_portal_money() or public.is_rks_tenant(public.auth_tenant_id()) then return; end if;
   elsif not public.acc_gate_any(array['acc.invoices.view','cust.statement.view'], public.can_read_accounts()) then
     return;
   end if;

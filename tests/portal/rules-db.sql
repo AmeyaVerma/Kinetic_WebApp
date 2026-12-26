@@ -62,7 +62,9 @@ select ok('12: a typed reason stays with us', rks_portal_shipment('HELD2') ->> '
 select ok('10: free days without the amount', (select over_days = 6 and amount is null from rks_portal_detention()));
 select ok('21: no statement', rks_portal_statement(null, null) is null);
 -- files
+set session_replication_role = replica; -- sent before rule 30, without a draft
 insert into ff_doc_files (id, tenant_id, ff_shipment_id, slot, version, visible_to_portal, storage_path) values (u(520), u(100), u(310), 'HBL', 1, true, 'p/old.pdf'), (u(521), u(100), u(313), 'HBL', 1, true, 'p/theirs.pdf'), (u(522), u(100), u(311), 'HBL', 1, false, 'p/hidden.pdf');
+set session_replication_role = origin;
 select ok('9: its document opens', (select storage_path = 'p/old.pdf' from rks_portal_document_file(u(520))));
 select ok('8, 17: another customer''s, or one not sent, does not', not exists (select 1 from rks_portal_document_file(u(521))) and not exists (select 1 from rks_portal_document_file(u(522))));
 select who(4); select ok('staff do not use the portal call', not exists (select 1 from rks_portal_document_file(u(520))));

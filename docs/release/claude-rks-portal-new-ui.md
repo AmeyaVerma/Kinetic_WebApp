@@ -1,6 +1,6 @@
 # For Release & QA: RKS customer portal (branch `claude/kinetic-portals`, SQL 3800 to 3804)
 
-26 Dec 2026. Built and tested on local copies. Nothing of it is live. It waits for the owner's yes and for Release & QA. Rules: `docs/RKS_PORTAL_RULES.md`. Tested on the ERP branch at `fec40080`.
+26 Dec 2026. Built and tested on local copies. Nothing of it is live. It waits for the owner's yes and for Release & QA. Rules: `docs/RKS_PORTAL_RULES.md`. Tested on the ERP branch at `6fc335ed`.
 
 **It goes after the ERP branch** (`claude/compassionate-darwin-roc6f3`, SQL 3500 to 3758, already merged into this branch). 3800 stops by itself when the ERP files are not there.
 **3800 to 3804 can go without the rest.** 3810 to 3830 are the Kinetic portal and have their own note (`claude-kinetic-portals.md`). Without them nothing changes for Kinetic's customers.
@@ -22,7 +22,8 @@
   - Only an Admin changes the login limit. A new password leaves history (who, for whom). The first `view_as_portal` (0122, no page uses it) is for Admins only at RKS; agents and Fedrex as before. A login request always starts as waiting.
   - "Close all logins": the portal opens nothing for them any more. The sign-in account itself stays, and the page now says so.
 - When the portal does not open, an RKS or Kinetic customer sees that, with "Try again" and "Sign out". The old page with the statement is never shown to them. Fedrex and agents keep theirs.
-- No statement of account on the portal (rule 21). The ERP's 3735 hides it too (owner, 26 Dec: hidden for now, decided later). To give it back, change both: `_portal_no_statement` in 3802 and the RKS condition of 3735.
+- No statement of account on the portal (rule 21; owner, 26 Dec: hidden for now, decided later). 3802 needs the ERP's 3735 first and takes over its two conditions: from then on `_portal_no_statement` alone decides, for both calls. To give it back, let it answer false.
+- 3803 changes `_portal_staff_can` in the text of the ERP's 3451, so 3451 runs first.
 - A portal login no longer gets answers from inner staff calls (what blocks closing, missing papers, open invoices of others).
 
 ## Order
@@ -49,5 +50,5 @@ Kinetic first if it is on (its note). Then the web app of before, 3804, 3803, 38
 
 ## For the owner
 - On 26 Dec only 2 RKS customers had full KYC and 26 needed none. The others get a login once their papers are in. No login until the first customers are named.
-- An HBL without any draft may still be sent. Should a draft always come first?
-- Papers of a cancelled booking stay visible to its customer. Is that right?
+- A draft is compulsory (rule 30, owner, 26 Dec): no HBL goes out before its draft was approved, on the portal or by the mail tick. An HBL uploaded early leaves the draft open for the customer. HBLs that customers already had without a draft stay with them.
+- Papers of a cancelled booking stay visible to its customer (rule 31, owner, 26 Dec).

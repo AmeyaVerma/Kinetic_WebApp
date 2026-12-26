@@ -230,7 +230,7 @@ declare c record; d text; n int;
 begin
   for c in select * from (values
     -- rule 1
-    ('_portal_staff_can', $a$          or public.access_new($a$, $b$          or not public.is_rks_tenant(p_tenant) and public.access_new($b$),
+    ('_portal_staff_can', $a$(m.role = 'admin' or public.access_new($a$, $b$(m.role = 'admin' or not public.is_rks_tenant(p_tenant) and public.access_new($b$),
     ('portal_staff_login_precheck', $a$  if length(btrim(coalesce(p_name, ''))) < 2 then$a$, $b$  perform public._portal_login_room(p_party); -- 3803
   if length(btrim(coalesce(p_name, ''))) < 2 then$b$),
     ('portal_staff_login_finish', $a$  if coalesce(p_role, '') not in ('Admin', 'Operations', 'Accounts', 'Viewer') then$a$, $b$  perform 1 from public.parties where id = p_party for update; perform public._portal_login_room(p_party); -- 3803: two at once cannot pass the limit

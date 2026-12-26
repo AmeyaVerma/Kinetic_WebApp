@@ -1,6 +1,6 @@
 # For Release & QA: Kinetic customer portal (branch `claude/kinetic-portals`, SQL 3810 to 3830)
 
-26 Dec 2026. Built and tested on local copies. Nothing of it is live. It waits for the owner's yes and for Release & QA. Rules: `docs/KINETIC_PORTAL_RULES.md`. Tested on the ERP branch at `fec40080`.
+26 Dec 2026. Built and tested on local copies. Nothing of it is live. It waits for the owner's yes and for Release & QA. Rules: `docs/KINETIC_PORTAL_RULES.md`. Tested on the ERP branch at `6fc335ed`.
 
 **It goes after two others**: the ERP branch (SQL 3500 to 3758, `claude-compassionate-darwin-roc6f3.md`), then the RKS portal (3800 to 3804, `claude-rks-portal-new-ui.md`). Both are in this branch.
 

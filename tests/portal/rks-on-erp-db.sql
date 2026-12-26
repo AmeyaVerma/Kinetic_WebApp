@@ -59,11 +59,14 @@ select pg_temp.t('aadm', 'asks for a correction', format(:'answer', pg_temp.g('r
 set local session_replication_role = replica; insert into ff_doc_files (id, tenant_id, ff_shipment_id, slot, version, kind, status, file_name, storage_path) values (pg_temp.g('hbl'), pg_temp.g('R'), pg_temp.g('s1'), 'HBL', 1, 'upload', 'Uploaded', 'hbl.pdf', 'x/hbl.pdf'); set local session_replication_role = origin;
 select pg_temp.t('docs', 'sends the HBL', format('select set_ff_doc_portal(%L, true)', pg_temp.g('hbl')), 'asked for a correction');
 select pg_temp.t('docs', 'sends the corrected draft', format('select rks_send_hbl_draft_to_portal(%L)', pg_temp.g('dr2'))); select pg_temp.t('docs', 'the HBL while it waits', format('select set_ff_doc_portal(%L, true)', pg_temp.g('hbl')), 'has not approved the HBL draft yet');
-\echo == RKS: once the HBL is there the portal takes no answer, also not on a draft that waits; staff tick the mail
+\echo == RKS: no HBL without a draft; an HBL that staff uploaded early leaves the draft open, and it is closed once the draft is approved
+savepoint s; update ff_hbl_draft_reviews set status = 'Withdrawn' where ff_shipment_id = pg_temp.g('s1'); select pg_temp.t('docs', 'the HBL without any draft', format('select set_ff_doc_portal(%L, true)', pg_temp.g('hbl')), 'Send the HBL draft first'); rollback to s;
 insert into t select 'rev2', id from ff_hbl_draft_reviews where doc_file_id = pg_temp.g('dr2');
-select pg_temp.t('aadm', 'a late ' || w, format(:'answer', pg_temp.g('rev2'), y, 'late change'), 'already issued') from (values ('correction', false), ('yes', true)) x(w, y);
+select pg_temp.v('aadm', 'the button and the waiting mark are there', $q$select concat_ws('|', (select can_answer from rks_portal_hbl_drafts() where id = pg_temp.g('rev2')), (select hbl_draft_waiting from rks_portal_shipments() where ref = 'ZTR-1'), rks_portal_shipment('ZTR-1') ->> 'hbl_draft_waiting')$q$, 't|t|true');
+savepoint s; select pg_temp.t('docs', 'confirmed on mail', format('select rks_hbl_draft_mail_tick(%L, true)', pg_temp.g('dr2'))); select pg_temp.t('docs', 'sends the HBL after the mail tick', format('select set_ff_doc_portal(%L, true)', pg_temp.g('hbl'))); rollback to s;
+select pg_temp.t('aadm', 'approves the corrected draft', format(:'answer', pg_temp.g('rev2'), true, null));
+select pg_temp.t('aadm', 'a late correction', format(:'answer', pg_temp.g('rev2'), false, 'late change'), 'already issued');
 select pg_temp.v('aadm', 'no buttons, no waiting mark', $q$select concat_ws('|', (select can_answer or can_correct from rks_portal_hbl_drafts() where id = pg_temp.g('rev2')), (select hbl_draft_waiting from rks_portal_shipments() where ref = 'ZTR-1'), rks_portal_shipment('ZTR-1') ->> 'hbl_draft_waiting')$q$, 'f|f|false');
-select pg_temp.t('docs', 'confirmed on mail', format('select rks_hbl_draft_mail_tick(%L, true)', pg_temp.g('dr2')));
 \echo == RKS: a HBL that is taken away or removed is gone, for list, file and draft
 select pg_temp.t('docs', 'sends the HBL', format('select set_ff_doc_portal(%L, true)', pg_temp.g('hbl'))); select pg_temp.v('aadm', 'it is there', format('select (select count(*) from rks_portal_documents() where slot = ''HBL'') || (select count(*) from rks_portal_document_file(%L))::text', pg_temp.g('hbl')), '11');
 select pg_temp.t('docs', 'the DO before payment', format('select set_ff_doc_portal(%L, true)', pg_temp.g('do')), 'after payment');

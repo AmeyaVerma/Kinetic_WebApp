@@ -125,9 +125,8 @@ CREATE OR REPLACE FUNCTION public._portal_staff_can(p_user uuid, p_tenant uuid)
  STABLE SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
-  select exists (select 1 from public.memberships m where m.user_id = p_user and m.tenant_id = p_tenant)
-     and (exists (select 1 from public.memberships m where m.user_id = p_user and m.tenant_id = p_tenant and m.role = 'admin')
-          or public.access_new(p_tenant, p_user, (select pr.role from public.profiles pr where pr.id = p_user), 'cust.portal.use'))
+  select exists (select 1 from public.memberships m where m.user_id = p_user and m.tenant_id = p_tenant
+                    and (m.role = 'admin' or public.access_new(p_tenant, p_user, m.role, 'cust.portal.use')))
 $function$;
 
 CREATE OR REPLACE FUNCTION public.portal_kyc_add(p_path text, p_name text, p_kind text, p_expires date)

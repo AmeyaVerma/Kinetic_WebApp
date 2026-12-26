@@ -35,6 +35,7 @@ const GONE = {
   // the order of a list is now a column number, because NVOCC rows are added
   'rks_portal_documents()': 'order by d.uploaded_at', 'rks_portal_shipments()': 'order by f.created_at', 'rks_portal_detention()': 'order by d.risk_rank, d.free_ends_on, d.ref, d.container_no',
   'rks_portal_shipment(text)': 'return null; is_rks_tenant', 'portal_profile()': 'is_rks_tenant', // now the NVOCC booking; now _portal_rules_on
+  'rks_portal_statement(date,date)': 'is_rks_tenant', // now _portal_no_statement(), the same answer for RKS
   // the call for one invoice hands over to the call for several, which has every one of these checks and more
   'rks_portal_report_payment(uuid,date,numeric,text,text)': '*',
   'release_blocked_reason(uuid,uuid)': 'unpaid_release_invoices', // now _unpaid_release_full: the open one gives a portal login nothing
