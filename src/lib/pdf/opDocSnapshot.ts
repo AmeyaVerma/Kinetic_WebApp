@@ -325,8 +325,8 @@ export function buildOpDocSnapshot({
     containers: rows,
     shipmentType: booking.shipmentType ?? 'FCL',
     shipmentTerms: booking.shipmentTerms ?? '',
-    // CRO: the type on it, empty pick-up to gate-in. Arrival notice and the rest: at destination for an import, at the port of loading for an export
-    freeDays: docType === 'cro' ? (booking.freeDays ? freeForCustomer(booking, 'p', equipmentGroup) : String(booking.freeDaysOrigin || '')) : freeForCustomer(booking, booking.direction === 'Import' ? 't' : 'o'),
+    // CRO: the type on it, empty pick-up to gate-in. Arrival notice and onboard confirmation (it has sailed): at destination
+    freeDays: docType === 'cro' ? (booking.freeDays ? freeForCustomer(booking, 'p', equipmentGroup) : String(booking.freeDaysOrigin || '')) : freeForCustomer(booking, booking.direction === 'Import' || docType === 'onboard' ? 't' : 'o'),
     freeDaysPort: docType === 'cro' && booking.freeDays ? freeForCustomer(booking, 'o', equipmentGroup) : '',
     cfs: booking.cfs ?? '',
 

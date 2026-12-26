@@ -160,7 +160,7 @@ export function KlOnboardDocument({ snapshot: s, f = HELV, dn = 0, lay, watermar
       <KlSection title="Shipment">
         <KlGrid cols={4} cells={[
           { k: 'Vessel / voyage', v: join(s.vessel, s.voyage), span: 2 }, { k: 'Shipped on board', v: ddmmyyyy(s.sob), hl: true, big: true }, { k: 'Customer reference', v: s.customerReference },
-          { k: 'Port of loading', v: s.pol }, { k: 'Port of discharge', v: s.pod }, { k: 'ETA at port of discharge', v: ddmmyyyy(s.eta) }, { k: 'Free days', v: s.freeDays },
+          { k: 'Port of loading', v: s.pol }, { k: 'Port of discharge', v: s.pod }, { k: 'ETA at port of discharge', v: ddmmyyyy(s.eta) }, { k: 'Free days at destination', v: s.freeDays },
           { k: 'HBL no. / date', v: join(s.hblNo, ddmmyyyy(s.hblDate)) }, { k: 'Shipping line', v: s.shippingLine }, { k: 'Shipping bill no. / date', v: join(s.sbNumber, ddmmyyyy(s.sbDate)) }, { k: 'CFS', v: s.cfs },
           { k: 'Shipment terms', v: s.shipmentTerms }, { k: 'Packages', v: packageLine(s.packages, s.packageType) }, { k: 'Net wt (kg)', v: s.netWeightKgs }, { k: 'Gross wt (kg)', v: s.grossWeightKgs },
           { k: 'Product description', v: s.commodity, span: 4 },
