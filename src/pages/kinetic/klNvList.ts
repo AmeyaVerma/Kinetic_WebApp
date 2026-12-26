@@ -3,6 +3,7 @@
  * (views All / Arriving this week / DSR view, Filters, Save this view, Columns). No React and no database here, so the offline
  * tests (tests/nvlist) check every rule.
  */
+import { freeOk, freeRows, type FreeByType } from '../../lib/klFreeDays'
 import { nvInHomeView } from './klHome'
 
 /* ── Status chips ──────────────────────────────────────────────────────────────────────────────────────── */
@@ -163,6 +164,8 @@ export const addDays = (iso: string, n: number): string => {
   return d.toISOString().slice(0, 10)
 }
 
+export type NvFreeBooking = { freeDays?: FreeByType | null; freeDaysDest?: number | null; freeDaysCheckedAt?: string | null }
+
 /** One box's clock from kl_box_clock (the same clock Free days and D&D uses); lifecycle dates stand in where it has not started. */
 export interface NvBoxClock {
   containerNo: string
@@ -179,13 +182,18 @@ export interface NvBoxClock {
  * Server clock first (first charge date minus one day). A box the server has not started but the lifecycle shows discharged
  * counts from its discharge date with the booking's destination free days, start day counted (as the MNR page does).
  */
-export function nvFreeTill(boxes: NvBoxClock[], freeDaysDest: number | null | undefined): string | null {
+export function nvFreeTill(boxes: NvBoxClock[], b: NvFreeBooking): string | null {
+  const rows = freeRows(b.freeDays)
+  // a customer is told only a number that somebody has given or checked
+  if (rows.length ? !rows.some((r) => freeOk(r.t)) : !b.freeDaysCheckedAt) return null
+  const mixed = new Set(rows.map((r) => r.t?.d)).size > 1, days = rows.length ? rows.find((r) => freeOk(r.t))?.t?.d : b.freeDaysDest
   let best: string | null = null
   for (const b of boxes) {
     if (b.clockEnd || b.emptyReturnMark) continue
     let till: string | null = null
     if (b.clockStart && b.firstChargeDate) till = addDays(b.firstChargeDate, -1)
-    else if (b.dischargeMark) till = addDays(b.dischargeMark, Math.max(0, Number(freeDaysDest ?? 0)) - 1)
+    // typed on the booking but not one of our containers on its list: its type is known only when the booking has one
+    else if (!b.clockStart && b.dischargeMark && !mixed && Number(days) > 0) till = addDays(b.dischargeMark, Number(days) - 1)
     if (till && (!best || till < best)) best = till
   }
   return best

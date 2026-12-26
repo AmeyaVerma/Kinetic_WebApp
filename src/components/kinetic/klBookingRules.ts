@@ -170,15 +170,6 @@ export function hblNumber(bls: { role: string; status: string; blNumber: string 
 export const msdsMissing = (hazmatStatus: string | null | undefined, msdsPath: string | null | undefined): boolean =>
   (hazmatStatus ?? '').toLowerCase() === 'haz' && !String(msdsPath ?? '').trim()
 
-// ── Free days ───────────────────────────────────────────────────────────────────────────────────────────────────────
-/** Ameya (row 013 (2)): 5 origin / 14 destination unless staff typed others on the booking. */
-export const FREE_DAYS_DEFAULT = { origin: 5, destination: 14 } as const
-export function freeDaysOf(origin: number | null | undefined, destination: number | null | undefined): { origin: number; destination: number; defaulted: boolean } {
-  const o = origin == null ? null : Number(origin)
-  const d = destination == null ? null : Number(destination)
-  return { origin: o ?? FREE_DAYS_DEFAULT.origin, destination: d ?? FREE_DAYS_DEFAULT.destination, defaulted: o == null || d == null }
-}
-
 // ── Next step ───────────────────────────────────────────────────────────────────────────────────────────────────────
 export interface NextStepInput {
   /** kl_booking_status() answer: Booked, CRO issued, Empty out, Gated in, BL approved, Sailed, BL released, Arrived, Delivered, Empty returned, Closed, Hold, Cancelled. */

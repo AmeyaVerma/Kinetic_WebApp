@@ -176,8 +176,8 @@ export interface NvForm {
   eta: string
   transit: string
   boxes: { type: string; count: string }[]
-  freeDaysOrigin: string
-  freeDaysDest: string
+  /** Free days typed over the standard, by "20 dry|t" (kind of container and clock, lib/klFreeDays). Empty = the company's standard. */
+  freeTyped: Record<string, string>
   emptyYard: NvPick
   surveyor: NvPick
   commodity: string
@@ -191,16 +191,13 @@ export interface NvForm {
   costingLater: boolean
 }
 
-/** Free days at booking (Ameya, audit row 013): 5 at origin, 14 at destination, changed by staff when agreed otherwise. */
-export const FREE_DAYS_DEFAULT = { origin: 5, dest: 14 }
-
 export function emptyNvForm(today: string): NvForm {
   return {
     direction: null, crossTrade: false, customer: NO_PICK, bookingDate: today, principal: 'Kinetic Line', customerRef: '', freightTerms: '',
     shipper: NO_PICK, consignee: NO_PICK, consigneeToOrder: false, notify: NO_PICK, notifySameAsConsignee: true,
     originAgent: NO_PICK, destAgent: NO_PICK,
     receipt: NO_PICK, loading: NO_PICK, destination: NO_PICK, fpod: NO_PICK, line: NO_PICK, vessel: NO_PICK, voyage: '', etd: '', eta: '', transit: '',
-    boxes: [], freeDaysOrigin: String(FREE_DAYS_DEFAULT.origin), freeDaysDest: String(FREE_DAYS_DEFAULT.dest), emptyYard: NO_PICK, surveyor: NO_PICK,
+    boxes: [], freeTyped: {}, emptyYard: NO_PICK, surveyor: NO_PICK,
     commodity: '', packages: '', packageType: '', grossWeight: '', hazardous: false, unNo: '', imoClass: '',
     charges: [], costingLater: false,
   }
@@ -252,8 +249,7 @@ export function nvNeed(step: NvStep, f: NvForm, today: string): string[] {
   }
   if (step === 'Containers and cargo') {
     m.push(...boxLineProblems(f.boxes))
-    if (wholeNumber(f.freeDaysOrigin) === null) m.push('free days at origin (a whole number)')
-    if (wholeNumber(f.freeDaysDest) === null) m.push('free days at destination (a whole number)')
+    if (Object.values(f.freeTyped).some((v) => v.trim() && (wholeNumber(v) === null || Number(v) > 120))) m.push('free days as whole numbers from 0 to 120')
     if (!f.commodity.trim()) m.push('commodity')
     if (f.packages.trim() && wholeNumber(f.packages) === null) m.push('packages as a whole number')
     if (f.grossWeight.trim() && !(Number(f.grossWeight) >= 0)) m.push('gross weight as a number')

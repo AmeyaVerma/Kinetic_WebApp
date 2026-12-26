@@ -12,7 +12,7 @@ import { downloadPdf, downloadXlsx, downloadXlsxZip, sheetBrand, type SheetSpec 
 import { useCompanyBrand } from '../../lib/useCompanyBrand'
 import { useAuthStore } from '../../store/useAuthStore'
 import { useAccess } from '../../lib/access'
-import { useCompanyKind } from '../../lib/company'
+import { useRksLook } from '../../lib/company'
 import { reloadedHere } from '../../lib/arrival'
 
 type SheetRow = Record<string, unknown>
@@ -41,9 +41,9 @@ export function DsrArrivalSheets() {
   const pol = polList.join('|')
   const sortBy = params.get('sort') ?? 'booking_asc'   // ascending by booking number unless the person picks otherwise
   const laneWord = type === 'Import' ? 'POL' : 'POD'
-  // F46 (Siddharth, 25 Dec, "Line only"): the customer sheet shows the line, not the MBL number. RKS only.
-  const rksCo = useCompanyKind() === 'rks'
-  const COLS = BASE_COLS.filter((c) => !(rksCo && c.key === 'mbl_no')).map((c) => (c.key === 'eta_nhava_sheva' ? { ...c, label: type === 'Import' ? 'ETA Nhava Sheva' : 'ETA at POD' } : c))
+  // F46 (Siddharth, 25 Dec, "Line only"): the customer sheet shows the line, not the MBL number. RKS, and Kinetic since 26 Dec.
+  const noMbl = useRksLook()
+  const COLS = BASE_COLS.filter((c) => !(noMbl && c.key === 'mbl_no')).map((c) => (c.key === 'eta_nhava_sheva' ? { ...c, label: type === 'Import' ? 'ETA Nhava Sheva' : 'ETA at POD' } : c))
   const companyName = useAuthStore((s) => s.companies.find((c) => c.id === s.activeCompanyId)?.name ?? '')
   const brandLogo = useCompanyBrand().logoUrl
   const setFilter = (c: string, p: string, t: 'Import' | 'Export' = type) => {

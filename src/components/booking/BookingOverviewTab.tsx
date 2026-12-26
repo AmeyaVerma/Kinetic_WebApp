@@ -1,3 +1,4 @@
+import { freeForCustomer } from '../../lib/klFreeDays'
 import { useEffect, useMemo, useState } from 'react'
 import { FileText, Ship, Boxes, Users, Receipt } from 'lucide-react'
 import { FieldPill } from '../ui/Field'
@@ -122,8 +123,9 @@ export function BookingOverviewTab({ booking }: { booking: Booking }) {
       <Section icon={<Boxes size={15} />} title="Equipment">
         <FieldPill label="Container type" value={booking.containerType} />
         <FieldPill label="Containers" value={String(booking.containerQty ?? 0)} />
-        <FieldPill label="Free days (origin)" value={String(booking.freeDaysOrigin ?? 0)} />
-        <FieldPill label="Free days (destination)" value={String(booking.freeDaysDest ?? 0)} />
+        {booking.freeDays && booking.direction === 'Export' && <FieldPill label="Free days to gate-in" value={freeForCustomer(booking, 'p')} />}
+        <FieldPill label="Free days (origin)" value={booking.freeDays ? freeForCustomer(booking, 'o') : String(booking.freeDaysOrigin ?? 0)} />
+        <FieldPill label="Free days (destination)" value={booking.freeDays ? freeForCustomer(booking, 't') : String(booking.freeDaysDest ?? 0)} />
         <FieldPill label="Commodity" value={booking.commodity} />
         <FieldPill label="Gross weight" value={booking.grossWeightKg ? `${booking.grossWeightKg} kg` : ''} />
       </Section>
