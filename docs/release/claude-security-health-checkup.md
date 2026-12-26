@@ -23,3 +23,13 @@ Not live. Nothing here has been run or deployed on the live project. Based on `m
 - `supabase.functions.invoke` invite: the email link opens our site.
 
 **Undo:** redeploy the earlier `sign-document` first, then run `3450_undo.sql`, then revert the merge.
+
+## Merging with the other waiting branches (checked 26 Dec)
+Conflicts with `claude/compassionate-darwin-roc6f3` in six files. Whichever goes second, keep:
+- `SendButton.tsx`, `tests/layout/no-glow.test.mjs`: the ERP Functionalities version.
+- `package.json`: its `check` line, plus `&& node tests/subdomains/run.mjs` at the end, plus the `test:subdomains` line.
+- `RksPeopleSalary.tsx`: its queries (with `tenant_id`), plus the `seq` checks after each await and the message cleared in the effect, not in `load`.
+- `useDataStore.ts`: its `removeCharge`.
+- `KlRatesTab.tsx`: **neither side as it is.** That branch's Remove goes through `removeCharge`, which returns "no error" when the store does not hold the charge, so nothing is removed and nothing is said. This branch deletes directly, which 3692/3693 refuse. Keep this branch's `add` and `remove`, but in `remove` ask with `askWhy(l.name)` when `hidingOn()` and then call `supabase.rpc('hide_record', { p_kind: 'charge', p_id: l.id, p_reason: why })` with the id shown on screen. Then remove a charge on a freshly opened booking and see it go.
+
+SQL numbers used twice, by `claude/compassionate-darwin-roc6f3` and `claude/kinetic-portals`: 3700, 3702, 3710, 3720. Renumber one side before running any of them; both notes name files by number only.
