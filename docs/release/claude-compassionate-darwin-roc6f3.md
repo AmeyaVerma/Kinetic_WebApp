@@ -23,7 +23,10 @@ RKS and Kinetic
 - Lists, pickers and pop-ups by keyboard, names for screen readers, a visible focus ring. No design change.
 
 RKS and Fedrex
-- Stay as they are, except the points above that name RKS and the security corrections of 3735.
+- Stay as they are, except the points above that name RKS and the security corrections of 3735. What those change at RKS:
+  - staff no longer read the totals of old quotes and quotations, the full copy kept of a reused booking, or the quoted sell of a booking. The card "Sell price against the quote" is therefore for Admins only. No booking has a quoted sell today, so nobody loses a figure now.
+  - a portal login of a customer with the role Viewer or Operations gets no account statement; Admin and Accounts do.
+  - two functions can no longer be called directly (no screen calls them).
 
 Corrected after four people tried to break the joined work (files 3734 to 3739, and 3580, 3600, 3602, 3626, 3629, 3675, 3682, 3700 in place)
 - Doors that stood open to a signed-in person or an outside login are closed (3735).
@@ -32,6 +35,13 @@ Corrected after four people tried to break the joined work (files 3734 to 3739, 
 - A VGM declared on the booking counts for the container, a container stands where its trip ended, containers of a merged depot go along with it, and a CRO issued again has its own number (3737).
 - A booking that cannot close says what is really missing; Home, the list, My work and the booking page ask for the same next step; ticking Close shipment closes a Kinetic freight booking; the same payment reference twice on one invoice asks why (3738).
 - Company report, MIS and MD Home have an NVOCC booking at the same stage as every other page. The month's margin takes off empty moves. Customer summary opens on all customers. Finance says that it leaves out the invoices of the old ERP and that bills are not known while Zoho is not connected. Everything counts NVOCC delivery orders (3739 and screens).
+
+Corrected at the last reading (3561, 3571 and 3737 in place, and screens)
+- "Make freight invoice", "Make local invoice" and the detention line of My work open that kind of invoice; the detention lines are filled in. Before, a freight invoice opened as a local one and the detention invoice was empty.
+- The container of a closed import stands at NHAVA SHEVA, the name the fleet uses. New bookings write the port as "Jawaharlal Nehru (Nhava Sheva)", which would have made a second port.
+- The CRO form shows the number and version that the database gives.
+- The container clock is a quarter quicker, with the same answers.
+- Finance: the fourth stop of the route card stands in its row, as at RKS.
 
 ### Database
 
@@ -67,16 +77,19 @@ None from this entry. `sign-document` comes with the signature part.
 
 ### Tested, on local copies only
 
-- All 119 files on a fresh copy of the live structure and data; each refuses a second run; all undone in reverse. After that every function, its rights, every policy and every trigger is as before. Only the new tables, columns and indexes stay.
+- All 119 files on a fresh copy of the live structure and data; each refuses a second run; all undone in reverse. After that every function, its rights, every policy and every trigger is as before (3,202 compared). Only the new tables, columns and indexes stay, with the history triggers and two read rules on the new tables.
 - `node scripts/test-release.mjs --db <copy> --old <copy before>`: GREEN, all 113 passed (types, lint, build, offline suites, database suites, Fedrex the same).
-- RKS and Fedrex: their answers from the database before and after. Fedrex: all the same. RKS: about 18,000 answers; the differences are new fields and settings of this work, and two functions that nobody signed in may call directly any more (3735; no screen calls them).
-- The changed figure pages and the Homes on screen at 1440 and 390 wide, as an Admin, the MD view and the three staff roles.
+- RKS and Fedrex: their answers from the database before and after. Fedrex: all the same. RKS: about 18,000 answers; the differences are new fields and settings of this work, and the two functions named above.
+- The changed figure pages and the Homes on screen at 1440 and 390 wide, as an Admin, the MD view and the three staff roles. Twelve Kinetic pages in dark mode, fifteen RKS pages on a phone.
+- On screen from start to close: one NVOCC export, one NVOCC import with detention, and the closing of one freight import. Each closed booking asks for nothing more.
+- 320 NVOCC bookings, half of the containers with a running clock: every list under 2 seconds.
+- The nine cross trades of today: no local invoice asked for, by the invoice list, the closing or the BL and DO rule. Every other booking answers as before.
 
 ### Not tested
 
 - The live database, live logins and the suites `tests/smoke`, `tests/roles`, `tests/booking/readback.mjs`: for Release & QA after the release.
 - Signing with a PIN, real files in storage, WhatsApp, e-mail, Zoho and bank with Kinetic's own account, alerts on a real phone.
-- The last corrections in dark mode, and the RKS screens on a phone.
+- A debit note on screen (the credit note was made; both use the same code), and two people working in one booking on screen (tested in the database only).
 - The rehearsal with the signature part.
 
 ### Undo
