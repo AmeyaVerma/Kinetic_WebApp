@@ -22,7 +22,7 @@ export function AgentDueNote({ agentId, compact = false, tick = 0 }: { agentId?:
   const head = agentId ? `The SOA of ${rows.length === 1 ? monthName(rows[0].month) : `${rows.length} months`} is not settled with ${rows[0].agent_name}.` : `${agents} agent${agents === 1 ? ' has' : 's have'} an SOA of last month or earlier that is not settled.`
   const shown = compact ? [] : all ? rows : rows.slice(0, 4)
   return (
-    <section aria-label="Agent SOA not settled" data-testid="agent-due" className="rounded-card border border-danger/40 bg-chip-hold-bg px-4 py-3 text-fs-body text-chip-hold-fg">
+    <section aria-label="Agent SOA not settled" data-testid="agent-due" className="rounded-card border border-border bg-chip-hold-bg px-4 py-3 text-fs-body text-chip-hold-fg">
       <p className="flex items-start gap-2 font-semibold"><AlertTriangle size={16} aria-hidden="true" className="mt-0.5 shrink-0" /><span>{head}{compact && <> <Link to="/soa/nvocc" className="underline">Open the agent SOAs</Link></>}</span></p>
       {shown.length > 0 && <ul className="mt-1.5 space-y-0.5 pl-6">{shown.map((r) => (
         <li key={`${r.agent_id}${r.month}`} className="py-0.5">{!agentId && <b className="font-semibold">{r.agent_name}: </b>}{monthName(r.month)}, {STATE[r.state]}{r.open ? `. ${owes(Number(r.open), r.agent_name)} ${r.currency} ${amt(Math.abs(Number(r.open)))}` : ''}

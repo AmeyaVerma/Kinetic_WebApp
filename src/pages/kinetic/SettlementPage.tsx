@@ -207,7 +207,7 @@ export function SettlementDetailPage() {
       <PageHeader title={`SOA · ${agent} · ${title}`} tag={<><AdminOnlyTag /><Chip variant={disputed.length && s.status === 'sent' ? 'hold' : CHIP[s.status]}>{disputed.length && s.status === 'sent' ? 'Disputed' : STATUS_WORD[s.status]}</Chip></>}
         subtitle={<>{s.ref} · by booking date · {s.currency}{s.agreements.length ? ` · agreement ${s.agreements.map((a) => `${a.ref} (${a.port})`).join(', ')}` : ''}{s.sent_at ? ` · sent ${fmtDate(s.sent_at)}` : ''}</>}
         actions={<><Button variant="secondary" className={tap} onClick={() => void file('excel')}>Excel</Button><Button variant="secondary" className={tap} onClick={() => void file('pdf')}>PDF</Button>{main}</>} />
-      {msg && <p role={msg.ok ? 'status' : 'alert'} className={`rounded-card border bg-surface px-4 py-2.5 text-fs-body ${msg.ok ? 'border-border text-text' : 'border-danger/40 text-danger'}`}>{msg.text}</p>}
+      {msg && <p role={msg.ok ? 'status' : 'alert'} className={`rounded-card border bg-surface px-4 py-2.5 text-fs-body ${msg.ok ? 'border-border text-text' : 'border-border text-danger'}`}>{msg.text}</p>}
       <AgentDueNote agentId={s.agent.id} tick={busy ? 0 : s.lines.length + b.left} />
 
       {draft && rates.map((c) => <FxAsk key={c} cur={c} to={s.currency} busy={busy} onSave={(v) => act('kl_settlement_set_fx', { p_settlement: s.id, p_currency: c, p_rate: v }, `1 ${s.currency} = ${v} ${c}. The lines are worked out again.`)} />)}
@@ -264,7 +264,7 @@ export function SettlementDetailPage() {
     </div>
   )
 }
-const Note = ({ children }: { children: ReactNode }) => <div className="rounded-card border border-warning/40 bg-chip-customs-bg px-4 py-3 text-fs-body text-chip-customs-fg">{children}</div>
+const Note = ({ children }: { children: ReactNode }) => <div className="rounded-card border border-border bg-chip-customs-bg px-4 py-3 text-fs-body text-chip-customs-fg">{children}</div>
 const Line = ({ k, v, bold }: { k: ReactNode; v: string; bold?: boolean }) => <div className={`flex justify-between gap-3 border-t border-border px-5 py-2.5 ${bold ? 'font-semibold' : ''}`}><dt className={bold ? 'text-text' : 'text-text-2'}>{k}</dt><dd className="whitespace-nowrap tabular-nums text-text">{v}</dd></div>
 
 function FxAsk({ cur, to, busy, onSave }: { cur: string; to: string; busy: boolean; onSave: (v: number) => Promise<unknown> }) {

@@ -40,7 +40,7 @@ export function PortInvoicesPage() {
     <div className="space-y-4" data-testid="port-invoices">
       <PageHeader title="Port invoices" subtitle="The surveyor's invoices. Only our containers' share is booked, on their bookings"
         actions={<><input type="search" aria-label="Search vendor, invoice or booking" placeholder="Vendor, invoice or booking" className={`${fieldBox} w-56 max-md:w-full`} value={q} onChange={(e) => setQ(e.target.value)} /><Button className={tap} onClick={() => { setMsg(null); setParams({ new: '1' }) }}>Add an invoice</Button></>} />
-      {msg && <p role={msg.ok ? 'status' : 'alert'} className={`rounded-card border bg-surface px-4 py-2.5 text-fs-body ${msg.ok ? 'border-border text-text' : 'border-danger/40 text-danger'}`}>{msg.text}</p>}
+      {msg && <p role={msg.ok ? 'status' : 'alert'} className={`rounded-card border bg-surface px-4 py-2.5 text-fs-body ${msg.ok ? 'border-border text-text' : 'border-border text-danger'}`}>{msg.text}</p>}
       {state.error && <p role="alert" className="text-fs-body text-danger">{state.error}</p>}
       {!rows ? <Loading /> : (
         <Card>
