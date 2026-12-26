@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # My Views (SQL 4000): only the person's own rows, in the company they were made in. On a LOCAL copy only: tests/views/my-views-db.sh <db>
 set -euo pipefail
-psql -XAtq -v ON_ERROR_STOP=1 -d "$1" <<'SQL'
+psql -XAtq -v ON_ERROR_STOP=1 -d "${1:?a local copy}" <<'SQL'
 begin;
 create temp table w (u uuid, t uuid, n serial) on commit drop;
 -- people who can really work: their login, asked the way the app asks, has a company
