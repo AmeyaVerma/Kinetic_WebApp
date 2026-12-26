@@ -140,7 +140,7 @@ function DoPreview({ row, admin, onDone }: { row: DoRow; admin: boolean; onDone:
         {line('To', d?.toTerminal ?? 'Terminal or CFS, chosen on issue')}
         {line('Deliver to', d?.deliverTo ?? `${row.consignee ?? 'The consignee'} or their CHA`)}
         {d && line('Boxes', <span className="font-mono">{d.boxes.map(displayContainerNo).join(' · ') || '—'}</span>)}
-        {line('Free days till', row.freeTill ? `${fmtDate(row.freeTill)} · then CRO tariff` : 'Clock not started')}
+        {line('Free days till', row.freeTill ? `${fmtDate(row.freeTill)} · then CRO tariff` : row.arrivedAt ? 'Free days not checked yet, see Container info' : 'Clock not started')}
         {d && line('Empty return', d.emptyDepot ?? 'Booking return depot')}
         {d && line('Valid till', fmtDate(d.validTill))}
         {d && line('Issued', `${fmtDate(d.issuedAt)}${d.issuedBy ? ` · ${d.issuedBy}` : ''}`)}
