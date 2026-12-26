@@ -1,7 +1,7 @@
 -- D11 (3673): Detention and Repair recovery on NVOCC, and two freight invoices only to two different customers.
 begin;
 \ir people.sql
-insert into k_ select 'b', id, booking_ref from public.bookings b where tenant_id = pg_temp.co('kinetic') and module = 'nvocc' and not coalesce(cancelled, false) and not coalesce(voided, false) and not exists (select 1 from public.invoices i where i.booking_id = b.id) order by created_at desc limit 1;
+insert into k_ select 'b', id, booking_ref from public.bookings b where tenant_id = pg_temp.co('kinetic') and module = 'nvocc' and not coalesce(cross_trade, false) and not coalesce(cancelled, false) and not coalesce(voided, false) and not exists (select 1 from public.invoices i where i.booking_id = b.id) order by created_at desc limit 1;
 insert into k_ select 'f', id, ref from public.ff_shipments f where tenant_id = pg_temp.co('kinetic') and deleted_at is null and not exists (select 1 from public.invoices i where i.ff_shipment_id = f.id) order by created_at desc limit 1;
 insert into k_ select 'p' || row_number() over (order by created_at), id, null from public.parties where tenant_id = pg_temp.co('kinetic') and coalesce(gstin, '') <> '' and coalesce(state, '') <> '' order by created_at limit 2;
 create or replace function pg_temp.mk(n text, bk text, ff text, p text, t text, line text) returns uuid language plpgsql as $$ declare r jsonb; begin

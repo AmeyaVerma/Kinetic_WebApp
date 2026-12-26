@@ -59,6 +59,7 @@ select pg_temp.yes('said before it is saved', public.cash_problem(pg_temp.id('K3
 select pg_temp.eq('nothing to say', public.cash_problem(pg_temp.id('K1'), 5000), null::text);
 -- an advance on the party's ledger, and a payment on an agent's statement
 select pg_temp.back(); insert into k_ select 'party', id, null from public.parties where tenant_id = pg_temp.co('rks') order by created_at limit 1;
+insert into public.kyc_overrides (tenant_id, party_id, reason, granted_by, granted_by_name, expires_at) select pg_temp.co('rks'), pg_temp.id('party'), 'Test of the payment rules', p.id, 'Sample', now() + interval '30 days' from people_ p where who = 'sid'; -- KYC is not what is tested here
 select pg_temp.be('sid', 'rks');
 select pg_temp.no('select public.party_advance_add(pg_temp.id(''party''), ''Received'', current_date, ''INR'', 200000, 1, ''Cash'', ''C'', '''')', '2,00,000 or more');
 select public.party_advance_add(pg_temp.id('party'), 'Received', current_date, 'INR', 150000, 1, 'Cash', 'C', '');
