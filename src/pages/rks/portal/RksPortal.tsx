@@ -446,13 +446,14 @@ function InvoicesPage({ company, tenantId, invoices, canReport, onChanged }: { c
           )}
         </PCard>
       )}
-      <StatementCard colour={site.colour} />
+      {company !== 'rks' && <StatementCard colour={site.colour} />}
       {reporting && <ReportPayment invoice={reporting} tenantId={tenantId} colour={site.colour} companyShort={company === 'rks' ? 'RKS' : site.name} onClose={() => setReporting(null)} onDone={() => { setReporting(null); onChanged() }} />}
     </>
   )
 }
 
-/** Features 19 Dec, section 4 (open point settled: yes, PDF and Excel). Published invoices, payments, TDS and advances, in INR. */
+/** Features 19 Dec, section 4 (open point settled: yes, PDF and Excel). Published invoices, payments, TDS and advances, in INR.
+    Not at RKS: hidden for every customer login until the owner decides (26 Dec); the database refuses it too (SQL 3735). */
 function StatementCard({ colour }: { colour: string }) {
   const t = today()
   const fyStart = (() => { const d = new Date(); const y = d.getMonth() >= 3 ? d.getFullYear() : d.getFullYear() - 1; return `${y}-04-01` })()

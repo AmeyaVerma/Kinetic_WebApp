@@ -68,6 +68,10 @@ html:is([data-tenant='rks'],[data-tenant='fedrex'],[data-tenant='kinetic']) .m-t
 html:is([data-tenant='rks'],[data-tenant='fedrex'],[data-tenant='kinetic']) .m-flash > td, html:is([data-tenant='rks'],[data-tenant='fedrex'],[data-tenant='kinetic']) .m-flash:not(tr) { animation: m-tint 1200ms ease-out; }
 /* 23: a field that saved by itself: a green ring that fades (an overlay, so only its opacity changes) */
 html:is([data-tenant='rks'],[data-tenant='fedrex'],[data-tenant='kinetic']) .m-saved { position: relative; }
+/* 15: the tick laid over a button that just saved (buttonSaved in lib/motionKit.ts); the button's own label stays in place, hidden */
+button[data-m-saved] { color: transparent !important; transition: none !important; }
+button[data-m-saved] > :not(.m-btn-saved) { visibility: hidden; }
+.m-btn-saved { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; white-space: nowrap; pointer-events: none; }
 html:is([data-tenant='rks'],[data-tenant='fedrex'],[data-tenant='kinetic']) .m-saved-ring { position: absolute; inset: -3px; border: 2px solid var(--success); border-radius: 10px; pointer-events: none; animation: m-glow 800ms ease-out forwards; }
 /* 31: the one loop, a soft ring around a red dot */
 html:is([data-tenant='rks'],[data-tenant='fedrex'],[data-tenant='kinetic']) .m-pulse { position: relative; }

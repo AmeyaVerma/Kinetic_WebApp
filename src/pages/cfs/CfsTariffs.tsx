@@ -92,7 +92,9 @@ export function NewVersion({ t, lines, addons, tenant, onClose, onDone }: { t: T
   useEffect(() => { setLr(Object.fromEntries(lines.map((l) => [l.id, l.rate == null ? '' : String(l.rate)]))); setAr(Object.fromEntries(addons.map((a) => [a.id, a.rate == null ? '' : String(a.rate)]))) }, [t.id]) // eslint-disable-line
   const n = (s: string) => (s.trim() === '' ? null : Number(s))
   const save = async () => {
-    if (start <= t.start_date) { setErr('The new version must start after the current one.'); return }
+    // a tariff made today has no rates yet, and its rates are entered with New version: that first one may start the same day
+    const noRates = !lines.some((l) => l.rate != null) && !addons.some((a) => a.rate != null)
+    if (start < t.start_date || (start === t.start_date && !noRates)) { setErr('The new version must start after the current one.'); return }
     const { data: h, error } = await supabase.from('cfs_tariffs').insert({ tenant_id: tenant, customer_id: t.customer_id, customer_name: t.customer_name, partner_code: t.partner_code, name: t.name, version: t.version + 1, start_date: start, free_days: n(free), storage_rate: n(stor), source: `New version of v${t.version}` }).select('id').single()
     if (error) { setErr(error.message); return }
     const a = await supabase.from('cfs_tariff_lines').insert(lines.map((l) => ({ tenant_id: tenant, tariff_id: h.id, cargo_type: l.cargo_type, delivery: l.delivery, jo_type: l.jo_type, size: l.size, item_name: l.item_name, rate: n(lr[l.id] ?? ''), free_days: l.free_days })))
@@ -132,6 +134,10 @@ export function NewTariff({ tenant, customers, onClose, onDone }: { tenant: stri
   const save = async () => {
     const c = [...customers, ...added].find((x) => x.id === cust)
     if (!c) { setErr('Pick the customer.'); return }
+    // one running tariff per customer per CFS: with two, a job order could take the wrong rates
+    const same = await supabase.from('cfs_tariffs').select('version').eq('tenant_id', tenant).eq('customer_id', c.id).eq('partner_code', cfs).eq('status', 'active').limit(1)
+    if (same.error) { setErr(same.error.message); return }
+    if (same.data.length) { setErr(`${c.name} already has a ${cfs} tariff (version ${same.data[0].version}). Open it in the list and press New version.`); return }
     const { data, error } = await supabase.from('cfs_tariffs').insert({ tenant_id: tenant, customer_id: c.id, customer_name: c.name, partner_code: cfs, name: `${c.name} · ${cfs}`, free_days: Number(free) || null, storage_rate: stor.trim() === '' ? null : Number(stor), source: 'Created in the app' }).select('id').single()
     if (error) { setErr(error.message); return }
     const sizes = ['20', '40']
