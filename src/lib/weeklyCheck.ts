@@ -154,7 +154,8 @@ export interface PutRightRow { rule: string; item_key: string; grp: 'correct' | 
 export async function listPutRight(): Promise<CheckRow[]> {
   const { data, error } = await supabase.rpc('to_put_right')
   if (error) throw new Error(error.message)
-  return ((data as PutRightRow[] | null) ?? []).map((r) => ({ ...r, id: r.item_key, state: 'open', mark: '', first_seen: '' }))
+  // this list has no "This is fine" button, so the words about it are left out
+  return ((data as PutRightRow[] | null) ?? []).map((r) => ({ ...r, fix: r.fix.replace(/\s*[^.]*This is fine\.?/, ''), id: r.item_key, state: 'open', mark: '', first_seen: '' }))
 }
 /** May this person open "To put right"? Admins at Kinetic; the reader has the same lines in the report. The caller hands in what useWeeklyReader said, so that both answers come from one read. */
 export function useMayPutRight(reader: boolean | null): boolean {
