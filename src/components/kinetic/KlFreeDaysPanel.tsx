@@ -29,7 +29,8 @@ export function KlFreeDaysPanel({ b, canEdit, onSaved }: { b: KlBooking; canEdit
   const [typed, setTyped] = useState<Record<string, string> | null>(null)
   const [line, setLine] = useState('')
   const [err, setErr] = useState(''), [busy, setBusy] = useState(false)
-  const btn = useRef<HTMLButtonElement>(null)
+  const btn = useRef<HTMLButtonElement>(null), wasOpen = useRef(false), open = typed !== null
+  useEffect(() => { if (wasOpen.current && !open) btn.current?.focus(); wasOpen.current = open }, [open]) // closing gives the focus back to the button
   if (error) return <p role="alert" className="border-t border-border px-5 py-3 text-[13px] text-danger">The free days could not be read: {error}</p>
   if (!f) return <p className="border-t border-border px-5 py-3 text-[13px] text-text-muted" aria-busy="true">Reading the free days…</p>
   const clocks = clocksOf(f), billed: FreeClock = f.direction === 'Export' ? 'p' : 't'
@@ -39,7 +40,7 @@ export function KlFreeDaysPanel({ b, canEdit, onSaved }: { b: KlBooking; canEdit
     setTyped(Object.fromEntries(f.rows.flatMap((r) => clocks.map((c) => [`${r.key}|${c}`, num(r, c).d === null ? '' : String(num(r, c).d)]))))
     setLine(f.line === null ? '' : String(f.line)); setErr('')
   }
-  const close = () => { setTyped(null); window.setTimeout(() => btn.current?.focus(), 0) }
+  const close = () => setTyped(null)
   const save = async () => {
     if (!typed) return
     const wrong = Object.values(typed).some((v) => v.trim() && (!/^\d{1,3}$/.test(v.trim()) || +v > 120))

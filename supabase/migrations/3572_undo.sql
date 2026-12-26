@@ -1,0 +1,1 @@
+-- Undo 3572: nothing. Putting the counter back would hand out a number that is in use.

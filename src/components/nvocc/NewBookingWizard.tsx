@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { cloneElement, isValidElement, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { Check, Plus, Trash2 } from 'lucide-react'
 import { Modal } from '../ui/Modal'
@@ -278,10 +278,12 @@ export function NewBookingWizard({ open, onClose, onCreated, draft, fromEnquiry 
 type SetFn = <K extends keyof NvForm>(k: K, v: NvForm[K]) => void
 
 function Field({ label, children, pending, error, note, wide }: { label: string; children: ReactNode; pending?: boolean; error?: string; note?: string; wide?: boolean }) {
+  // the label names a plain box or list for a screen reader (the pickers and date boxes name themselves)
+  const named = isValidElement<{ 'aria-label'?: string }>(children) && (children.type === 'input' || children.type === 'select') && !children.props['aria-label'] ? cloneElement(children, { 'aria-label': label.replace(/ \*$/, '') }) : children
   return (
     <div className={wide ? 'sm:col-span-2' : ''}>
       <p className="bk-label mb-1 flex items-center gap-1.5">{label}{pending && <Chip kind="customs" title="Added from a booking; usable now, an Admin approves it">Pending</Chip>}</p>
-      {children}
+      {named}
       {note && !error && <p className="bk-caption mt-1">{note}</p>}
       {error && <p className="bk-danger mt-1 text-[11px]" role="alert">{error}</p>}
     </div>

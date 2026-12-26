@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
 import { FREE_CLOCKS, type FreeClock } from '../../lib/klFreeDays'
 import { bkDate, todayIst } from '../rks-booking/ui'
@@ -25,7 +25,9 @@ export function KlFreeStandards({ admin }: { admin: boolean }) {
     const have = new Set(now.map((r) => r.group)), none = have.has(null) ? [] : (d?.groups ?? []).filter((g) => !have.has(g.key)).map((g) => g.label)
     return { ...c, now, later, none }
   }), [d, today])
-  const close = () => { setOpen(false); setErr(''); window.setTimeout(() => document.getElementById('kl-std-change')?.focus(), 0) }
+  const close = () => { setOpen(false); setErr('') }
+  const wasOpen = useRef(false) // closing gives the focus back to the button
+  useEffect(() => { if (wasOpen.current && !open) document.getElementById('kl-std-change')?.focus(); wasOpen.current = open }, [open])
   const save = async () => {
     if (clock !== 'p' && !group) { setErr('Choose the container type.'); return }
     if (clock === 'o' && !port.trim()) { setErr('Type the origin port.'); return }
