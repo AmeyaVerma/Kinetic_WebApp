@@ -315,7 +315,7 @@ function OneBl({ booking, data, row, rows, back }: { booking: Booking; data: KlB
             onBoxes={(nos) => d.set('boxes', boxesOf(boxes.length ? boxes : base.kl?.boxes ?? [], nos))} />
         </div>
         <aside className="blm-side blm-see" aria-label="What will print">
-          {hasSi && <SideSwitch at={shows} onPick={setSide} all />}
+          {hasSi && <div className="flex flex-wrap items-center gap-x-4"><SideSwitch at={shows} onPick={setSide} all />{cmp && cmp.sum.open.length > 0 && <p className="blm-warn mb-2.5 text-[13px]">{cmp.sum.open.length} difference{cmp.sum.open.length === 1 ? '' : 's'} with the SI</p>}</div>}
           {hasSi && shows !== 'bl' && <div className="blm-si"><SiView file={si.file!} lead={<h2 className="truncate pl-1 text-[15px] font-semibold text-text">SI from customer</h2>} /></div>}
           <div className={shows === 'si' ? 'hidden' : 'min-w-0'}><BlPreview snapshot={shown} label={isDraft ? 'Changes as you type' : 'As issued'} /></div>
         </aside>

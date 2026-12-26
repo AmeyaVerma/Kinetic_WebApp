@@ -91,7 +91,7 @@ textarea.blm-in { resize: vertical; field-sizing: content; min-height: 92px; }
 .blm-pop .blm-si { height: 62vh; }
 .blm-grid.is-both { grid-template-columns: minmax(0, 1fr); }
 .blm-grid.is-both .blm-see { position: static; order: -1; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 20px; }
-.blm-grid.is-both .blm-switch { grid-column: 1 / -1; justify-self: start; }
+.blm-grid.is-both .blm-see > :first-child { grid-column: 1 / -1; }
 
 @media (min-width: 1100px) { .blm-only-small { display: none; } }
 @media (max-width: 1099px) { .blm-grid { grid-template-columns: minmax(0, 1fr); } .blm-grid .blm-side.blm-side { display: none; } }

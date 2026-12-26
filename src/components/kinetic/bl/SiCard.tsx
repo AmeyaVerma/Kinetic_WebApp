@@ -4,13 +4,16 @@ import type { Booking } from '../../../lib/types'
 import { supabase } from '../../../lib/supabaseClient'
 import { fmtDateTime } from '../../../lib/dates'
 import { useDataStore } from '../../../store/useDataStore'
-import type { SiItem } from '../../../lib/siRead'
+import { wordsAgainst, type SiItem } from '../../../lib/siRead'
 import { ReasonPop } from './parts'
 import { useFeature } from '../../../lib/features'
 import type { SiCompare, SiData } from './useSi'
 import type { KlBlRow } from './useKlBl'
 
 const one = (t: string) => t.split('\n').map((l) => l.trim()).filter(Boolean).join(', ')
+
+/** A text, with what the other side does not have in heavy type. */
+const Words = ({ a, b }: { a: string; b: string }) => <>{a ? wordsAgainst(a, b).map((w, n) => <span key={n}>{n > 0 && ' '}{w.other ? <b className="font-bold text-text underline decoration-2 underline-offset-2">{w.word}</b> : w.word}</span>) : 'Empty'}</>
 
 /** One box that is not the same: what each side says. The buttons stand after it, on the BL maker only. */
 export function SiDiff({ i, children }: { i: SiItem; children?: React.ReactNode }) {
@@ -19,8 +22,8 @@ export function SiDiff({ i, children }: { i: SiItem; children?: React.ReactNode 
       <div className="min-w-0 flex-1 basis-[260px] text-[13.5px]">
         <p className="font-semibold text-text">{i.name}</p>
         <dl className="mt-0.5 grid grid-cols-[2.2rem_minmax(0,1fr)] gap-x-2 gap-y-0.5 text-text-2">
-          <dt className="font-semibold">SI</dt><dd className="break-words">{one(i.si) || 'Empty'}</dd>
-          <dt className="font-semibold">BL</dt><dd className="break-words">{one(i.bl) || 'Empty'}</dd>
+          <dt className="font-semibold">SI</dt><dd className="break-words"><Words a={one(i.si)} b={one(i.bl)} /></dd>
+          <dt className="font-semibold">BL</dt><dd className="break-words"><Words a={one(i.bl)} b={one(i.si)} /></dd>
         </dl>
       </div>
       {children && <div className="flex flex-wrap items-center gap-2">{children}</div>}
@@ -48,7 +51,7 @@ export function SiCard({ booking, row, houses, si, cmp, canWrite, me, onUse, onV
     if (e.error) { setBusy(''); setErr(e.error); return }
     const list = await si.reload()
     if (only) { const mine = list?.files.find((x) => x.source === 'staff'); const { error } = mine ? await supabase.rpc('kl_si_belongs', { p_file: mine.id, p_bl: only }) : { error: { message: 'It is saved for all BLs of the booking.' } }; if (error) setErr(error.message); await si.reload() }
-    setBusy(''); setSay({ text: `${file.name} is saved with the booking's documents${keepRules ? '. An older one stays there too' : ''}.` })
+    setBusy(''); setSay({ text: `${file.name} is saved with the booking's documents${keepRules && si.file ? '. The older one stays there too' : ''}.` })
   }
   const take = async (file: File | undefined) => {
     if (pick.current) pick.current.value = ''

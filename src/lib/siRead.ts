@@ -141,6 +141,11 @@ export function samePort(a: string, b: string): boolean {
 }
 const typeKey = (t: string) => { const k = t.toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/FT|FEET/, ''); return k.replace(/(HQ|HIGHCUBE)/, 'HC').replace(/(GP|DV|DC|ST|STD|DRY|HD)$/, 'GP').replace(/^(45G1)$/, '40HC').replace(/^(22G1)$/, '20GP').replace(/^(42G1)$/, '40GP') }
 
+/** The words of a text, and whether the other side has them too: so that the eye finds "WAREHOUSE 9" at once. */
+export function wordsAgainst(a: string, b: string): { word: string; other: boolean }[] {
+  const has = new Set(b.split(/[\s,]+/).map(sameKey))
+  return a.split(/\s+/).filter(Boolean).map((word) => ({ word, other: !!b.trim() && !has.has(sameKey(word)) }))
+}
 export type SiState = 'same' | 'differs' | 'unread'
 /** What one press puts on the BL, through the maker's own typing. */
 export type SiUse = { text: BlTextKey; value: string } | { boxes: BlBox[] } | { type: string }
@@ -179,7 +184,7 @@ export function compareSi(si: SiRead, bl: BlSide): SiItem[] {
   add('net', 'Net weight', said(si.net) || null, bl.val('netWeight'), n, put('netWeight', said(si.net)))
   add('measurement', 'Measurement', si.measurement, bl.val('measurement'), n, put('measurement', si.measurement))
   add('freight', 'Freight terms', si.freight, (bl.freightTerms ?? '').toUpperCase(), text, { booking: true })
-  if (si.blType || bl.blType !== 'Draft') add('type', 'BL type', si.blType, bl.blType === 'Draft' ? '' : bl.blType, text, si.blType ? { use: { type: si.blType } } : {})
+  if (si.blType || bl.blType !== 'Draft') add('type', 'BL type', si.blType, bl.blType === 'Draft' ? 'Not chosen' : bl.blType, text, si.blType ? { use: { type: si.blType } } : {})
   return out
 }
 

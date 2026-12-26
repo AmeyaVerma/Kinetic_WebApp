@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { linesFromItems } from '../../src/lib/blParse.ts'
-import { compareSi, exact, goodsSpan, markOf, readSi, sameKey, samePort, siLine, siSum } from '../../src/lib/siRead.ts'
+import { compareSi, exact, goodsSpan, markOf, readSi, sameKey, samePort, siLine, siSum, wordsAgainst } from '../../src/lib/siRead.ts'
 import { blockLines } from '../../src/lib/siFile.ts'
 import { shownChanges } from '../../src/lib/blShown.ts'
 let n = 0; const t = (name, f) => { f(); n++; if (process.env.V) console.log('ok', name) }
@@ -55,6 +55,7 @@ t('Use the SI: one seal, the other containers untouched', () => { const b = by(c
 t('Use the SI: goods keep the count, the clause and the HS code', () => { const u = by(compareSi({ ...read, goods: 'SAMPLE SILK\nIN ROLLS' }, bl()), 'goods').use; assert.equal(u.value, V.description.replace('SAMPLE COTTON FABRICS', 'SAMPLE SILK\nIN ROLLS')) })
 t('Use the SI: HS code only', () => assert.equal(by(compareSi({ ...read, hs: ['630210'] }, bl()), 'hs').use.value, V.description.replace('520811', '630210')))
 t('taking it over leaves nothing to say', () => { const u = by(cmp, 'gross').use, l = compareSi(read, bl({ [u.text]: u.value, consignee: by(cmp, 'consignee').use.value }, { boxes: by(cmp, 'box:SMPU4100083').use.boxes })); assert.deepEqual(new Set(l.map((i) => i.state)), new Set(['same'])) })
+t('the words that differ stand out', () => { assert.deepEqual(wordsAgainst('WAREHOUSE 9, DUBAI', 'Warehouse 7, Dubai').map((w) => w.other), [false, true, false]) })
 t('the goods in the goods column', () => assert.deepEqual(goodsSpan(V.description.split('\n')), [4, 5]))
 
 // ---- Correct as it is
