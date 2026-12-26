@@ -6,6 +6,8 @@ do $once$ begin if exists (select 1 from public._functions_before where migratio
    2. kl_bl_sign_start / kl_bl_sign_check: only an active Admin, only on that Admin's own approval, only while the BL still is what was approved, never on a Draft type.
    3. _kl_bl_sign_keep: only the server may call it. It checks everything once more, then writes the BL_SIGNED line and the file's place together: no line, no signed file.
    4. kl_bl_signed_take: gives the file's place to the server for a person who may see the BL's documents, once the BL is Issued or Released, nothing holds it (bl_sign_problem) and it was not amended. Each time is logged.
+   5. The stamp of a BL (3500) also covers what else is printed from outside the booking: the company's own lines, each container's size and type from the fleet, the ports of
+      transhipment, the seal of an older booking, and which booking it is. A change there after the approval needs a new approval too.
    A BL that is issued no longer changes (3500), so what counts from then on is the stamp it was issued with: a later change on the booking does not touch a BL that is already out. */
 alter table public.kl_bl_signoffs
   add column if not exists issued_at timestamptz, add column if not exists signed_at timestamptz, add column if not exists signed_bl_number text, add column if not exists signed_path text, add column if not exists scan_path text,
@@ -22,6 +24,19 @@ create policy "signed BLs only through the server" on storage.objects as restric
 insert into public.kl_settings (tenant_id, key, value, note, updated_by)
 select t.id, 'bl_auto_sign', 'false'::jsonb, 'Our signature goes on a House BL when an Admin approves it', 'migration 3720' from public.tenants t where t.company_kind = 'kinetic' on conflict (tenant_id, key) do nothing;
 
+-- ---------- the stamp: everything the BL prints. The body of before is kept for the undo.
+insert into public._functions_before (migration, signature, body) select 3720, '_kl_bl_stamp', pg_get_functiondef('public._kl_bl_stamp(uuid, text, jsonb)'::regprocedure);
+do $p$
+declare v text := pg_get_functiondef('public._kl_bl_stamp(uuid, text, jsonb)'::regprocedure); a text := ')::text from public.bookings b where b.id = p_booking)';
+begin
+  if (length(v) - length(replace(v, a, ''))) / length(a) <> 1 then raise exception '3720: _kl_bl_stamp is not the one expected. Nothing was changed.'; end if;
+  execute replace(v, a, $n$, 'ba', b.id, 'bb', b.seal_no,
+        'bc', (select jsonb_agg(jsonb_build_array(upper(c.container_no), c.size, c.container_type) order by upper(c.container_no), c.id) from public.containers c where c.tenant_id = b.tenant_id and upper(c.container_no) in (
+                 select upper(trim(x ->> 'containerNo')) from jsonb_array_elements(case when jsonb_typeof(b.container_details) = 'array' then b.container_details else '[]' end) x union select upper(trim(x)) from unnest(b.container_nos) x)),
+        'bd', (select jsonb_agg(p.name order by n) from jsonb_array_elements(case when jsonb_typeof(b.vessel_legs) = 'array' then b.vessel_legs else '[]' end) with ordinality x(l, n) join public.sea_ports p on p.id::text = x.l ->> 'portId'),
+        'be', (select jsonb_build_array(s.legal_name, s.tagline, s.corporate_address, s.tel, s.email, s.website, s.mto_registration, s.place_of_issue) from public.company_settings s where s.tenant_id = b.tenant_id))::text from public.bookings b where b.id = p_booking)$n$);
+end $p$;
+
 -- ---------- where one BL stands. state: null = not for this BL (switch off, Master, Draft type, another company); none = no approval for the BL as it is now; missing = approved, our signature is not on it;
 -- on = signed; amended = signed, but the BL was amended since; old = issued before our signature went on by itself.
 create or replace function public._kl_bl_sign_facts(p_bl uuid, out tenant_id uuid, out booking_id uuid, out bl_number text, out bl_type text, out status text, out stamp text, out same boolean, out state text, out signed uuid)
@@ -36,7 +51,7 @@ begin
   v_out := l.status in ('Issued', 'Released');
   if not v_out and l.status <> 'Draft' then state := 'none'; return; end if;
   v_now := public._kl_bl_stamp(l.booking_id, l.bl_type, l.current_fields);
-  if v_out then select s.stamp into stamp from public.kl_bl_signoffs s where s.bl_id = l.id and s.issued_at is not null order by s.issued_at limit 1;
+  if v_out then select s.stamp into stamp from public.kl_bl_signoffs s where s.bl_id = l.id and s.issued_at is not null order by s.issued_at desc limit 1;
     if stamp is null then state := 'old'; return; end if;
   else stamp := v_now; end if;
   same := stamp = v_now;
@@ -46,11 +61,13 @@ begin
 end $$;
 revoke all on function public._kl_bl_sign_facts(uuid) from public, anon, authenticated;
 
--- the approval a BL was issued with
+-- the approval a BL was issued with. One that was cancelled and is issued again goes by the approval it has now, never by the one of before.
 create or replace function public.tg_kl_bl_signoff_issued() returns trigger language plpgsql security definer set search_path to 'public' as $$
 begin
-  if new.status not in ('Issued', 'Released') or old.status in ('Issued', 'Released') or not public._kl_bl_needs_sign(new.bl_type) or not public.kl_tenant(new.tenant_id) or not public.feature_on(new.tenant_id, 'bl_auto_sign') then return new; end if;
-  update public.kl_bl_signoffs set issued_at = now() where bl_id = new.id and issued_at is null and stamp = public._kl_bl_stamp(new.booking_id, new.bl_type, new.current_fields);
+  if new.status not in ('Issued', 'Released') or old.status in ('Issued', 'Released') or not public.kl_tenant(new.tenant_id) then return new; end if;
+  update public.kl_bl_signoffs set issued_at = null where bl_id = new.id and issued_at is not null;
+  if not public._kl_bl_needs_sign(new.bl_type) or not public.feature_on(new.tenant_id, 'bl_auto_sign') then return new; end if;
+  update public.kl_bl_signoffs set issued_at = now() where bl_id = new.id and stamp = public._kl_bl_stamp(new.booking_id, new.bl_type, new.current_fields);
   return new;
 end $$;
 revoke all on function public.tg_kl_bl_signoff_issued() from public, anon, authenticated;

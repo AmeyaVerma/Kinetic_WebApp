@@ -3,15 +3,17 @@
 \set QUIET on
 \pset tuples_only on
 begin;
-create temp table t_res (n serial, ok boolean, what text) on commit drop; grant all on t_res, t_res_n_seq to authenticated;
+-- counted in two sequences: a number taken stays taken when a part of the test is rolled back to its savepoint, a row would not
+create temp sequence t_good; create temp sequence t_bad; grant all on t_good, t_bad to authenticated, service_role;
+create function pg_temp.note(p boolean, w text) returns void language plpgsql as $$ begin if coalesce(p, false) then perform nextval('t_good'); else perform nextval('t_bad'); raise warning 'FAIL %', w; end if; end $$;
 create function pg_temp.act(p uuid) returns void language plpgsql as $$ begin
   perform set_config('role', 'postgres', true); update public.profiles set active_tenant_id = coalesce(nullif(current_setting('t.tenant', true), '')::uuid, '346b813c-572d-487a-ba55-e800f04753fd') where id = p;
   perform set_config('app.auth_tenant_c', '', true), set_config('request.jwt.claims', json_build_object('sub', p, 'role', 'authenticated')::text, true), set_config('role', 'authenticated', true); perform public.auth_tenant_id(); end $$;
-create function pg_temp.ok(p boolean, w text) returns void language sql as $$ insert into t_res (ok, what) values (coalesce(p, false), w) $$;
+create function pg_temp.ok(p boolean, w text) returns void language sql as $$ select pg_temp.note(p, w) $$;
 -- runs a statement that must be refused with these words
 create function pg_temp.no(q text, words text, w text) returns void language plpgsql as $$ begin
-  begin execute q; exception when others then insert into t_res (ok, what) values (sqlerrm ilike '%' || words || '%', w || case when sqlerrm ilike '%' || words || '%' then '' else ' [' || sqlerrm || ']' end); return; end;
-  insert into t_res (ok, what) values (false, w || ' [it was allowed]'); end $$;
+  begin execute q; exception when others then perform pg_temp.note(sqlerrm ilike '%' || words || '%', w || case when sqlerrm ilike '%' || words || '%' then '' else ' [' || sqlerrm || ']' end); return; end;
+  perform pg_temp.note(false, w || ' [it was allowed]'); end $$;
 grant execute on all functions in schema pg_temp to authenticated;
 \set chi '''0137b53c-1264-43df-82ca-938a564fc977'''
 \set sud '''be7d3715-3883-4584-82d2-323e96d64cc8'''
@@ -35,7 +37,7 @@ create function pg_temp.svc() returns void language sql as $$ select set_config(
 -- what the server writes once it has signed (the file itself is api.mjs)
 create function pg_temp.file(p_bl uuid, p_scan boolean, p_n int default 1) returns jsonb language sql as $$ select jsonb_strip_nulls(jsonb_build_object('path', '346b813c-572d-487a-ba55-e800f04753fd/' || p_bl || '/f' || p_n || '.pdf', 'sha256', repeat('a', 64), 'plain', repeat('b', 64), 'front_sheets', 1,
   'scan_path', case when p_scan then '346b813c-572d-487a-ba55-e800f04753fd/' || p_bl || '/f' || p_n || '_scan.pdf' end, 'scan_sha256', case when p_scan then repeat('c', 64) end, 'scan_plain', case when p_scan then repeat('d', 64) end)) $$;
-grant execute on all functions in schema pg_temp to authenticated, service_role; grant all on t_res, t_res_n_seq to service_role; grant select on t_b to service_role;
+grant execute on all functions in schema pg_temp to authenticated, service_role; grant select on t_b to service_role;
 
 -- Chitra makes an Original, an Admin approves it
 select pg_temp.act(:chi);
@@ -148,6 +150,35 @@ select set_config('role', 'postgres', true); update public.bls set status = 'Can
 select pg_temp.act(:chi);
 select pg_temp.no(format('select public.kl_bl_signed_take(%L)', :'b1'), 'no signed copy', 'a cancelled BL gives nothing');
 rollback to savepoint gone;
+-- cancelled, changed, and issued again by an Admin: a new approval, and the signed file of the first is not given for it
+savepoint again;
+select pg_temp.act(:sid);
+update public.bls set status = 'Cancelled' where id = :'b1';
+select set_config('role', 'postgres', true); update public.bookings set cargo_description = 'OTHER GOODS' where id = :'bk';
+select pg_temp.act(:sid);
+update public.bls set status = 'Issued' where id = :'b1';
+select pg_temp.ok(pg_temp.st(:'bk', :'b1') ->> 'state' = 'missing', 'cancelled, changed and issued again: approved anew, and not signed yet');
+select pg_temp.no(format('select public.kl_bl_signed_take(%L)', :'b1'), 'no signed copy', 'the signed file of before is not given for it');
+rollback to savepoint again;
+savepoint same_again;
+select pg_temp.act(:sid);
+update public.bls set status = 'Cancelled' where id = :'b1';
+update public.bls set status = 'Issued' where id = :'b1';
+select pg_temp.ok(public.kl_bl_signed_take(:'b1') ->> 'path' like '%/f3.pdf', 'issued again unchanged: the same signed file');
+rollback to savepoint same_again;
+-- what is printed from outside the booking is part of what was approved
+select set_config('role', 'none', true), set_config('request.jwt.claims', '', true);
+create function pg_temp.moves(p_bk uuid, q text, w text) returns void language plpgsql as $$ declare a text := public._kl_bl_stamp(p_bk, 'Original', '{}'); c text; begin
+  begin execute q; c := public._kl_bl_stamp(p_bk, 'Original', '{}'); raise exception 'back'; exception when others then if sqlerrm <> 'back' then c := a; w := w || ' [' || sqlerrm || ']'; end if; end;
+  perform pg_temp.note(c <> a, w); end $$;
+savepoint printed;
+update public.bookings set container_nos = array[(select container_no from public.containers where tenant_id = bookings.tenant_id limit 1)], vessel_legs = jsonb_build_array(jsonb_build_object('portId', (select id from public.sea_ports order by id limit 1))) where id = :'bk';
+select pg_temp.moves(:'bk', format('update public.containers set container_type = ''XX'' where container_no = (select container_nos[1] from public.bookings where id = %L)', :'bk'), 'a container''s type in the fleet: approved again');
+select pg_temp.moves(:'bk', format('update public.bookings set seal_no = ''NEW1'' where id = %L', :'bk'), 'the seal of the booking: approved again');
+select pg_temp.moves(:'bk', 'update public.sea_ports set name = ''OTHER'' where id = (select id from public.sea_ports order by id limit 1)', 'the port of transhipment: approved again');
+select pg_temp.moves(:'bk', format('update public.company_settings set mto_registration = ''OTHER'' where tenant_id = (select tenant_id from public.bookings where id = %L)', :'bk'), 'the company''s own lines: approved again');
+select pg_temp.ok(public._kl_bl_stamp(:'bk', 'Original', '{}') = public._kl_bl_stamp(:'bk', 'Original', '{}'), 'nothing changed: the same stamp');
+rollback to savepoint printed;
 -- other companies and other people
 select set_config('role', 'postgres', true), set_config('t.tenant', :rks, true);
 select pg_temp.act(:chi);
@@ -179,6 +210,7 @@ select pg_temp.no(format('select public.kl_bl_sign_start(%L)', :'b2'), 'Use More
 select set_config('role', 'postgres', true);
 select pg_temp.ok(not exists (select 1 from information_schema.role_table_grants where table_name = 'kl_bl_signoffs' and grantee in ('anon', 'authenticated', 'PUBLIC')) and not exists (select 1 from pg_policies where tablename = 'kl_bl_signoffs'), 'the approvals'' table has no way in for a session');
 
-select 'FAIL ' || what from t_res where not ok;
-select case when bool_and(ok) then 'BL signature rules: ' || count(*) || ' passed' else 'BL signature rules: ' || count(*) filter (where not ok) || ' of ' || count(*) || ' FAILED' end from t_res;
+-- a sequence starts at 1 before it is used, so one is taken from each first
+select nextval('t_good') - 1 as good, nextval('t_bad') - 1 as bad \gset
+select case when :bad = 0 then 'BL signature rules: ' || :good || ' passed' else 'BL signature rules: ' || :bad || ' of ' || :good + :bad || ' FAILED' end;
 rollback;
