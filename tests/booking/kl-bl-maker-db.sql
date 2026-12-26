@@ -1,5 +1,5 @@
 -- The Kinetic BL maker's rules, tried as real people on a copy of the database. Everything is rolled back.
--- Run: psql -h /var/run/postgresql -d <copy with 3500-3502> -v ON_ERROR_STOP=1 -f tests/booking/kl-bl-maker-db.sql   (prints "BL maker rules: n passed")
+-- Run: psql -h /var/run/postgresql -d <copy with 3500-3503> -v ON_ERROR_STOP=1 -f tests/booking/kl-bl-maker-db.sql   (prints "BL maker rules: n passed")
 \set QUIET on
 \pset tuples_only on
 begin;
@@ -73,6 +73,20 @@ select pg_temp.ok((select x -> 'sign' ->> 'state' from jsonb_array_elements(publ
 select public.kl_bl_save(:'b1', '{"netWeight":"6"}', '{"netWeight":"5"}') is null;
 select pg_temp.no(format('update public.bls set status = ''Issued'' where id = %L', :'b1'), 'Send it again', 'changed after the approval: refused');
 select public.kl_bl_save(:'b1', '{"netWeight":"5"}', '{"netWeight":"6"}') is null;
+select set_config('role', 'postgres', true);
+create temp table t_was on commit drop as select cargo_description c, pod_agent_id a from public.bookings where id = :'bk';
+select public.kl_bl_checks(:'bk') ->> 'booking_stamp' st1 \gset
+update public.bookings set cargo_description = 'OTHER GOODS' where id = :'bk';
+select pg_temp.act(:chi);
+select pg_temp.ok(public.kl_bl_checks(:'bk') ->> 'booking_stamp' <> :'st1', 'the booking changed: an open screen can tell');
+select pg_temp.no(format('update public.bls set status = ''Issued'' where id = %L', :'b1'), 'Send it again', 'the goods changed on the booking after the approval: refused');
+select set_config('role', 'postgres', true);
+update public.bookings set cargo_description = (select c from t_was), pod_agent_id = (select id from public.agents g where g.tenant_id = bookings.tenant_id and g.id is distinct from bookings.pod_agent_id limit 1) where id = :'bk';
+select pg_temp.act(:chi);
+select pg_temp.no(format('update public.bls set status = ''Issued'' where id = %L', :'b1'), 'Send it again', 'another delivery agent after the approval: refused');
+select set_config('role', 'postgres', true);
+update public.bookings set pod_agent_id = (select a from t_was) where id = :'bk';
+select pg_temp.act(:chi);
 update public.bls set status = 'Issued', issued_at = now() where id = :'b1';
 select pg_temp.ok((select status from public.bls where id = :'b1') = 'Issued', 'put back as it was approved: Chitra issues it');
 
@@ -83,8 +97,18 @@ select pg_temp.no(format('update public.bls set bl_type = ''Surrender'' where id
 select pg_temp.no(format('update public.bls set status = ''Draft'' where id = %L', :'b1'), 'does not go back', 'nor back to a draft');
 select pg_temp.no(format('delete from public.bls where id = %L', :'b1'), 'it is kept', 'nor deleted');
 select pg_temp.no(format('insert into public.bl_containers (bl_id, booking_id, role, container_no) values (%L, %L, ''House'', ''X'')', :'b1', :'bk'), 'no longer change', 'nor its containers');
+select pg_temp.no(format('update public.bls set bl_number = ''KLXXXYYY000001'' where id = %L', :'b1'), 'never changes', 'nor its number');
+select pg_temp.no(format('update public.bls set bl_number = ''KLXXXYYY000001'' where id = %L', :'b2'), 'never changes', 'a draft keeps its number too');
+select pg_temp.no(format('update public.bls set issued_at = now() - interval ''9 days'' where id = %L', :'b1'), 'no longer changes', 'nor its date of issue');
 update public.bls set print_mode = 'Scan' where id = :'b1';
 select pg_temp.ok((select print_mode from public.bls where id = :'b1') = 'Scan', 'the scan copy can still be printed');
+
+savepoint c;
+update public.bls set status = 'Cancelled' where id = :'b1';
+select pg_temp.no(format('update public.bls set status = ''Draft'' where id = %L', :'b1'), 'does not go back', 'cancelled after issue: not a way back to a draft');
+select pg_temp.no(format('update public.bls set current_fields = ''{}'' where id = %L', :'b1'), 'no longer changes', 'nor to change its text');
+select pg_temp.no(format('delete from public.bls where id = %L', :'b1'), 'it is kept', 'nor to delete it');
+update public.bls set status = 'Issued' where id = :'b1';
 
 -- MTO
 select set_config('role', 'postgres', true);
@@ -112,6 +136,14 @@ update public.company_settings set mto_valid_till = (now() at time zone 'Asia/Ko
 select pg_temp.ok(public.kl_mto_remind() = 1, '30 days before');
 select pg_temp.ok(not exists (select 1 from public.notifications n where n.type = 'mto_validity' and not exists (select 1 from public.memberships m where m.user_id = n.user_id and m.tenant_id = n.tenant_id and m.role = 'admin')), 'only Admins are told');
 select pg_temp.ok(not exists (select 1 from public.notifications n where n.type = 'mto_validity' and not public.kl_tenant(n.tenant_id)), 'and only for Kinetic');
+
+-- the backside
+select set_config('role', 'postgres', true);
+do $$ begin update public.company_settings set kl_bl_backside_path = 'x', kl_bl_backside_sha256 = null where public.kl_tenant(tenant_id); insert into t_res (ok, what) values (false, 'a backside without its fingerprint [it was allowed]'); exception when check_violation then insert into t_res (ok, what) values (true, 'a backside without its fingerprint is refused'); end $$;
+select pg_temp.act(:chi);
+update public.company_settings set kl_bl_backside_path = 'x', kl_bl_backside_sha256 = repeat('a', 64) where public.kl_tenant(tenant_id);
+select pg_temp.ok((select kl_bl_backside_path is null from public.company_settings where public.kl_tenant(tenant_id)), 'staff cannot replace the backside');
+select set_config('role', 'postgres', true);
 
 -- other companies are not touched by the new rules
 select pg_temp.ok(public._kl_mto_problem('1aca8f16-a17c-4a99-96a9-a67302d0a430') is null, 'RKS has no MTO stop');

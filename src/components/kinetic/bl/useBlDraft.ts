@@ -22,6 +22,7 @@ export function useBlDraft(blId: string, fields: unknown, version: number, locke
   const [error, setError] = useState<string | null>(null)
   const now = useRef(draft), base = useRef<BlEdits>(draft), clash = useRef(conflicts)
   const newest = useRef(version)
+  const tried = useRef<Partial<Record<Key, Val>>>({}) // sent, but the answer never came: if the server has it after all, it is this person's own text
   const timer = useRef<number | undefined>(undefined), busy = useRef<Promise<boolean> | null>(null), done = useRef(onSaved), gone = useRef(false)
   done.current = onSaved; clash.current = conflicts
 
@@ -39,20 +40,23 @@ export function useBlDraft(blId: string, fields: unknown, version: number, locke
   }, [dirty, put])
 
   const send = useCallback(async (): Promise<boolean> => {
-    if (busy.current) { await busy.current }
+    while (busy.current) await busy.current // two callers may have waited for the same save
     const keys = dirty()
     if (!keys.length) { if (!gone.current) setState('saved'); return true }
     const patch = Object.fromEntries(keys.map((k) => [k, now.current[k] ?? null])), from = Object.fromEntries(keys.map((k) => [k, base.current[k] ?? null]))
     const work = (async () => {
       if (!gone.current) setState('saving')
       const { data, error: e } = await supabase.rpc('kl_bl_save', { p_bl: blId, p_patch: patch, p_base: from })
-      if (e) { if (!gone.current) { setError(e.message); setState('failed') } return false }
+      if (e) { Object.assign(tried.current, Object.fromEntries(keys.map((k) => [k, patch[k] ?? undefined]))); if (!gone.current) { setError(e.message); setState('failed') } return false }
       const r = data as { fields: unknown; conflicts: { key: Key; value: Val | null; by: string | null; at: string | null }[]; at: string; version: number }
       newest.current = Math.max(newest.current, r.version)
-      const bad = new Set(r.conflicts.map((c) => c.key))
+      const own = r.conflicts.filter((c) => c.key in tried.current && same(c.value ?? undefined, tried.current[c.key]))
+      for (const c of own) { if (c.value === null) delete base.current[c.key]; else Object.assign(base.current, { [c.key]: c.value }) }
+      const bad = new Set(r.conflicts.map((c) => c.key)), others = r.conflicts.filter((c) => !own.includes(c))
+      tried.current = {}
       for (const k of keys) if (!bad.has(k)) { if (patch[k] === null) delete base.current[k]; else Object.assign(base.current, { [k]: patch[k] }) }
-      if (r.conflicts.length) {
-        clash.current = { ...clash.current, ...Object.fromEntries(r.conflicts.map((c) => [c.key, { value: c.value ?? undefined, by: c.by, at: c.at }])) }
+      if (others.length) {
+        clash.current = { ...clash.current, ...Object.fromEntries(others.map((c) => [c.key, { value: c.value ?? undefined, by: c.by, at: c.at }])) }
         if (!gone.current) setConflicts(clash.current)
       }
       if (gone.current) return true

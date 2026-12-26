@@ -2,7 +2,7 @@
    1. An Admin approves every Original, Surrender, Seaway and Express BL (and the old RFS type, so it is not a way round) before it is issued.
       The approval belongs to the BL exactly as it stood: a change to anything that prints needs a new one. An Admin who issues it approves it by doing so.
    2. Only a Draft BL may go out without a shipped on board date; a date still to come is refused too.
-   3. An issued BL stays locked: its text, its type and its containers do not change and it is not deleted. Changes go through an amendment.
+   3. An issued BL stays locked, also once cancelled: its text, its type, its booking, its date of issue and its containers do not change and it is not deleted. Changes go through an amendment. The number itself is already kept by the BL register.
    Reuses the never-applied 3170, with the date rule, the lock and a fingerprint that leaves out what does not print (gate and pick-up dates, the container split). */
 create table if not exists public.kl_bl_signoffs (
   id uuid primary key default gen_random_uuid(), tenant_id uuid not null references public.tenants(id) on delete cascade, bl_id uuid not null references public.bls(id) on delete cascade,
@@ -21,6 +21,7 @@ create or replace function public._kl_bl_stamp(p_booking uuid, p_type text, p_fi
                 from jsonb_array_elements(case when jsonb_typeof(b.container_details) = 'array' then b.container_details else '[]' end) with ordinality x(c, n)),
         'n', b.container_nos, 'o', b.container_type, 'p', b.container_qty, 'q', b.cargo_description, 'r', b.commodity, 's', b.packages, 't', b.package_type, 'u', b.gross_weight_kg, 'v', b.net_weight_kg, 'w', b.measurement_m3, 'x', b.pod_agent_id,
         'y', b.shipped_on_board, 'z', b.free_days_dest, 'aa', b.transhipment, 'ab', b.vessel_legs, 'ae', b.consignee_to_order, 'af', b.notify_same_as_consignee,
+        'ah', (select jsonb_build_array(a.name, (select jsonb_agg(jsonb_build_array(r.address_raw, r.city, r.country) order by r.id) from public.agent_branches r where r.agent_id = a.id)) from public.agents a where a.id = b.pod_agent_id),
         'ag', (select jsonb_agg(p.address_raw order by p.id) from public.parties p where p.tenant_id = b.tenant_id and (lower(p.legal_name) in (lower(trim(b.shipper)), lower(trim(b.consignee)), lower(trim(b.notify_party)))
                  or lower(p.display_name) in (lower(trim(b.shipper)), lower(trim(b.consignee)), lower(trim(b.notify_party))))))::text from public.bookings b where b.id = p_booking),
     (select string_agg(concat_ws(':', h.hs_code, h.cargo_description), ';' order by h.sort_order, h.id) from public.booking_hs_lines h where h.booking_id = p_booking))) $$;
@@ -111,15 +112,17 @@ create or replace trigger kl_bl_sign_decided after update of status on public.ap
 /* an issued BL stays as it was issued */
 create or replace function public.tg_kl_bl_lock() returns trigger language plpgsql security definer set search_path to 'public' as $$
 begin
-  if not public.kl_tenant(old.tenant_id) or old.status not in ('Issued', 'Released') then return case when tg_op = 'DELETE' then old else new end; end if;
+  if not public.kl_tenant(old.tenant_id) then return case when tg_op = 'DELETE' then old else new end; end if;
+  if old.status not in ('Issued', 'Released') and not (old.status = 'Cancelled' and old.issued_at is not null) then return case when tg_op = 'DELETE' then old else new end; end if;
   if tg_op = 'DELETE' then
     if pg_trigger_depth() > 1 then return old; end if; -- the whole booking is being removed
     raise exception 'BL % is issued, so it is kept.', old.bl_number using errcode = 'restrict_violation';
   end if;
-  if new.current_fields is distinct from old.current_fields or new.bl_type is distinct from old.bl_type then
+  if new.current_fields is distinct from old.current_fields or new.bl_type is distinct from old.bl_type or new.booking_id is distinct from old.booking_id
+     or new.role is distinct from old.role or (old.issued_at is not null and new.issued_at is distinct from old.issued_at) then
     raise exception 'BL % is issued, so it no longer changes. Use an amendment.', old.bl_number using errcode = 'restrict_violation';
   end if;
-  if new.status = 'Draft' then raise exception 'BL % is issued. It does not go back to a draft.', old.bl_number using errcode = 'restrict_violation'; end if;
+  if new.status = 'Draft' then raise exception 'BL % was issued. It does not go back to a draft.', old.bl_number using errcode = 'restrict_violation'; end if;
   return new;
 end $$;
 revoke all on function public.tg_kl_bl_lock() from public, anon, authenticated;
@@ -129,8 +132,8 @@ create or replace function public.tg_kl_bl_containers_lock() returns trigger lan
 declare l record;
 begin
   if pg_trigger_depth() > 1 then return case when tg_op = 'DELETE' then old else new end; end if;
-  for l in select b.bl_number, b.tenant_id, b.status from public.bls b where b.id in (case when tg_op <> 'INSERT' then old.bl_id end, case when tg_op <> 'DELETE' then new.bl_id end) loop
-    if l.status in ('Issued', 'Released') and public.kl_tenant(l.tenant_id) then
+  for l in select b.bl_number, b.tenant_id, b.status, b.issued_at from public.bls b where b.id in (case when tg_op <> 'INSERT' then old.bl_id end, case when tg_op <> 'DELETE' then new.bl_id end) loop
+    if (l.status in ('Issued', 'Released') or (l.status = 'Cancelled' and l.issued_at is not null)) and public.kl_tenant(l.tenant_id) then
       raise exception 'BL % is issued, so its containers no longer change.', l.bl_number using errcode = 'restrict_violation';
     end if;
   end loop;

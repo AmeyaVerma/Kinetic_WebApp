@@ -1,15 +1,16 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '../../../lib/supabaseClient'
 import { COMPANY_PUBLIC_COLS } from '../../../lib/identity'
 import type { Booking } from '../../../lib/types'
 import { buildBlSnapshot, type CompanySettingsLite } from '../../../lib/pdf/buildBlSnapshot'
-import type { BlSnapshot } from '../../../lib/pdf/blSnapshot'
+import type { BlSnapshot, KlBacksideFile } from '../../../lib/pdf/blSnapshot'
 import { consigneeBox, notifyBox } from '../../../lib/pdf/blRoute'
 import { blLane, portLocode, type PortRow } from '../../../lib/pdf/klBlNumber'
 import { KL_SELF_DELIVERY_AGENT } from '../../../lib/pdf/klBlCargo'
 import { agentBoxText } from '../../../lib/pdf/docVersions'
 import type { BlEdits } from '../../../lib/pdf/klBlEdits'
 import type { BlType } from '../../../lib/pdf/strings/bl'
+import { useDataStore } from '../../../store/useDataStore'
 
 export interface KlBlRow {
   id: string; role: 'House' | 'Master'; bl_number: string | null; bl_type: BlType; print_mode: 'Original' | 'Scan'
@@ -22,6 +23,7 @@ export interface BlVersion { id: string; equipment_group: string; version: numbe
 interface Stamp { by: string | null; at: string | null; reason?: string | null }
 /** What the server says is still open on the booking's BLs (kl_bl_checks). */
 export interface BlChecks {
+  /** changes when anything the BLs take from the booking changes */ booking_stamp?: string
   paid: { problem: string | null; paid_on: string | null; passed: Stamp | null; asked: (Stamp & { id: string }) | null }
   mto: { problem: string | null; certificate: string | null; insurance: string | null }
   booking: string[]
@@ -46,6 +48,44 @@ export async function addKlBl(booking: Booking, role: 'House' | 'Master', by: st
   return data as { id: string }
 }
 
+/** What the BL prints from besides the BL's own text, read in one go. */
+interface Source { booking: Booking; company: CompanySettingsLite; backside?: KlBacksideFile; hsLines: { code: string; cargo: string }[]; agent: string; lookups: { partyAddresses: Record<string, string>; fleetTypes: Record<string, string> } }
+
+/** Each party prints with its address from the Parties master, and each container with the fleet's size-type ("20HD"). */
+async function readLookups(booking: Booking): Promise<Source['lookups']> {
+  const names = [booking.shipper, consigneeBox(booking), notifyBox(booking)].map((n) => (n ?? '').trim()).filter(Boolean)
+  const nos = [...new Set([...(booking.containerDetails ?? []).map((d) => d.containerNo ?? ''), ...(booking.containerNos ?? [])].map((n) => n.trim().toUpperCase()).filter(Boolean))]
+  const [pr, cr] = await Promise.all([
+    names.length ? supabase.from('parties').select('legal_name, display_name, address_raw').or(names.map((n) => 'legal_name.ilike.' + JSON.stringify(n) + ',display_name.ilike.' + JSON.stringify(n)).join(',')) : { data: [], error: null },
+    nos.length ? supabase.from('containers').select('container_no, size, container_type').in('container_no', nos) : { data: [], error: null },
+  ])
+  if (pr.error || cr.error) throw new Error('lookups')
+  const partyAddresses: Record<string, string> = {}, fleetTypes: Record<string, string> = {}
+  for (const r of (pr.data as { legal_name: string | null; display_name: string | null; address_raw: string | null }[] | null) ?? []) {
+    if (r.address_raw) for (const n of [r.legal_name, r.display_name]) if (n) partyAddresses[n.trim().toUpperCase()] ??= r.address_raw
+  }
+  for (const r of (cr.data as { container_no: string; size: string | null; container_type: string | null }[] | null) ?? []) {
+    const size = (r.size ?? '').replace(/\D/g, '')
+    if (size && r.container_type) fleetTypes[r.container_no.toUpperCase()] = size + r.container_type.toUpperCase()
+  }
+  return { partyAddresses, fleetTypes }
+}
+async function readSource(booking: Booking): Promise<Source> {
+  const [co, own, hs, agent, lookups] = await Promise.all([
+    supabase.from('company_settings').select(COMPANY_PUBLIC_COLS).limit(1).maybeSingle(),
+    supabase.from('company_settings').select('kl_bl_backside_path, kl_bl_backside_sha256').limit(1).maybeSingle(),
+    supabase.from('booking_hs_lines').select('cargo_description, hs_code').eq('booking_id', booking.dbId!).order('sort_order').order('created_at'),
+    agentBoxText(booking.podAgentId), readLookups(booking),
+  ])
+  if (co.error || !co.data || own.error || hs.error) throw new Error('source')
+  const b = own.data as { kl_bl_backside_path: string | null; kl_bl_backside_sha256: string | null } | null
+  return {
+    booking, company: co.data as unknown as CompanySettingsLite, agent, lookups,
+    ...(b?.kl_bl_backside_path && b.kl_bl_backside_sha256 ? { backside: { path: b.kl_bl_backside_path, sha256: b.kl_bl_backside_sha256 } } : {}),
+    hsLines: ((hs.data as { cargo_description: string | null; hs_code: string | null }[] | null) ?? []).map((r) => ({ code: (r.hs_code ?? '').replace(/\./g, ''), cargo: r.cargo_description ?? '' })),
+  }
+}
+
 /** Everything the BL maker prints from: the booking's BLs, the company, the ports, the agent, the party addresses and the fleet's types. */
 export function useKlBl(booking: Booking) {
   const dbId = booking.dbId
@@ -53,11 +93,9 @@ export function useKlBl(booking: Booking) {
   const [versions, setVersions] = useState<BlVersion[]>([])
   const [checks, setChecks] = useState<BlChecks | null>(null)
   const [checksError, setChecksError] = useState(false)
-  const [company, setCompany] = useState<CompanySettingsLite | null>(null)
   const [ports, setPorts] = useState<(PortRow & { id: string })[] | null>(null)
-  const [hsLines, setHsLines] = useState<{ code: string; cargo: string }[] | null>(null)
-  const [agent, setAgent] = useState<string | null>(null)
-  const [lookups, setLookups] = useState<{ partyAddresses: Record<string, string>; fleetTypes: Record<string, string> } | null>(null)
+  const [source, setSource] = useState<Source | null>(null)
+  const [failed, setFailed] = useState(false)
 
   const reload = useCallback(async () => {
     if (!dbId) return
@@ -72,62 +110,51 @@ export function useKlBl(booking: Booking) {
     if (c.data) setChecks(c.data as BlChecks)
   }, [dbId])
   useEffect(() => { void reload() }, [reload])
+  useEffect(() => {
+    let live = true
+    void supabase.from('sea_ports').select('id, name, code').then(({ data }) => { if (live) setPorts((data as (PortRow & { id: string })[] | null) ?? []) })
+    return () => { live = false }
+  }, [])
 
+  // the booking as this screen has it, and again whenever the server says that something the BL takes from it has changed
+  const newest = useRef(booking), turn = useRef(0)
+  newest.current = booking
+  const key = JSON.stringify(booking)
   useEffect(() => {
     if (!dbId) return
-    let live = true
-    void supabase.from('company_settings').select(COMPANY_PUBLIC_COLS).limit(1).maybeSingle().then(({ data }) => { if (live) setCompany(data as unknown as CompanySettingsLite | null) })
-    void supabase.from('sea_ports').select('id, name, code').then(({ data }) => { if (live) setPorts((data as (PortRow & { id: string })[] | null) ?? []) })
-    void supabase.from('booking_hs_lines').select('cargo_description, hs_code').eq('booking_id', dbId).order('sort_order').order('created_at').then(({ data }) => {
-      if (live) setHsLines(((data as { cargo_description: string | null; hs_code: string | null }[] | null) ?? []).map((r) => ({ code: (r.hs_code ?? '').replace(/\./g, ''), cargo: r.cargo_description ?? '' })))
-    })
-    return () => { live = false }
+    const mine = ++turn.current
+    readSource(newest.current).then((s) => { if (mine === turn.current) { setSource(s); setFailed(false) } }, () => { if (mine === turn.current) setFailed(true) })
+  }, [dbId, key])
+  useEffect(() => () => { turn.current++ }, [])
+  /** Reads the booking and everything around it once more; null when it could not be read. */
+  const refresh = useCallback(async (): Promise<Source | null> => {
+    await useDataStore.getState().fetchBookings()
+    const b = useDataStore.getState().bookings.find((x) => x.dbId === dbId)
+    if (!b) return null
+    const mine = ++turn.current, s = await readSource(b).catch(() => null)
+    if (s && mine === turn.current) { setSource(s); setFailed(false) }
+    return s
   }, [dbId])
-  useEffect(() => {
-    let live = true
-    void agentBoxText(booking.podAgentId).then((t) => { if (live) setAgent(t) })
-    return () => { live = false }
-  }, [booking.podAgentId])
-
-  /* Each party prints with its address from the Parties master, and each container with the fleet's size-type ("20HD"). */
-  const names = [booking.shipper, consigneeBox(booking), notifyBox(booking)].map((n) => (n ?? '').trim()).filter(Boolean).join('|')
-  const nos = [...new Set([...(booking.containerDetails ?? []).map((d) => d.containerNo ?? ''), ...(booking.containerNos ?? [])].map((n) => n.trim().toUpperCase()).filter(Boolean))].join('|')
-  useEffect(() => {
-    let live = true
-    void (async () => {
-      const [pr, cr] = await Promise.all([
-        names ? supabase.from('parties').select('legal_name, display_name, address_raw').or(names.split('|').map((n) => 'legal_name.ilike.' + JSON.stringify(n) + ',display_name.ilike.' + JSON.stringify(n)).join(',')) : { data: [] },
-        nos ? supabase.from('containers').select('container_no, size, container_type').in('container_no', nos.split('|')) : { data: [] },
-      ])
-      if (!live) return
-      const partyAddresses: Record<string, string> = {}, fleetTypes: Record<string, string> = {}
-      for (const r of (pr.data as { legal_name: string | null; display_name: string | null; address_raw: string | null }[] | null) ?? []) {
-        if (r.address_raw) for (const n of [r.legal_name, r.display_name]) if (n) partyAddresses[n.trim().toUpperCase()] ??= r.address_raw
-      }
-      for (const r of (cr.data as { container_no: string; size: string | null; container_type: string | null }[] | null) ?? []) {
-        const size = (r.size ?? '').replace(/\D/g, '')
-        if (size && r.container_type) fleetTypes[r.container_no.toUpperCase()] = size + r.container_type.toUpperCase()
-      }
-      setLookups({ partyAddresses, fleetTypes })
-    })()
-    return () => { live = false }
-  }, [names, nos])
+  const stamp = checks?.booking_stamp, seen = useRef<string | undefined>(undefined)
+  useEffect(() => { if (stamp && seen.current && stamp !== seen.current) void refresh(); if (stamp) seen.current = stamp }, [stamp, refresh])
 
   const portNames = useMemo(() => Object.fromEntries((ports ?? []).map((p) => [p.id, p.name])), [ports])
   // Goods delivered in India with no POD agent chosen: Kinetic itself is the delivery agent, as on its import BLs.
   const podInIndia = (portLocode(booking.pod, ports ?? []) ?? '').startsWith('IN')
-  const ready = !!(company && ports && hsLines && lookups && agent !== null && bls)
+  const ready = !!(source && ports && bls)
 
   /** The values the BL prints; without `edits`, from the booking alone. */
-  const build = useCallback((row: KlBlRow, o: { edits?: BlEdits | null; type?: BlType; issuedAt?: string | null; printMode?: 'Original' | 'Scan'; booking?: Booking; agent?: string } = {}): BlSnapshot | null => {
-    if (!company || !hsLines || !lookups || agent === null) return null
-    const b = o.booking ?? booking
-    return buildBlSnapshot({
-      booking: b, company, blNumber: row.bl_number ?? '', blType: o.type ?? row.bl_type, printMode: o.printMode ?? 'Original', useContainerSheet: false, issuedAt: o.issuedAt ?? null,
-      deliveryAgent: (o.agent ?? agent) || (!b.podAgentId && podInIndia ? KL_SELF_DELIVERY_AGENT : ''), hsLines, portNames, kinetic: lookups, edits: o.edits ?? null,
+  const build = useCallback((row: KlBlRow, o: { edits?: BlEdits | null; issuedAt?: string | null; source?: Source } = {}): BlSnapshot | null => {
+    const s = o.source ?? source
+    if (!s) return null
+    const b = s.booking, inIndia = (portLocode(b.pod, ports ?? []) ?? '').startsWith('IN')
+    const snap = buildBlSnapshot({
+      booking: b, company: s.company, blNumber: row.bl_number ?? '', blType: row.bl_type, printMode: 'Original', useContainerSheet: false, issuedAt: o.issuedAt ?? null,
+      deliveryAgent: s.agent || (!b.podAgentId && inIndia ? KL_SELF_DELIVERY_AGENT : ''), hsLines: s.hsLines, portNames, kinetic: s.lookups, edits: o.edits ?? null,
     })
-  }, [company, hsLines, lookups, agent, booking, podInIndia, portNames])
+    return s.backside ? { ...snap, backside: s.backside } : snap
+  }, [source, ports, portNames])
 
-  return { ready, bls, versions, checks, checksError, ports: ports ?? [], podInIndia, reload, build }
+  return { ready, failed, bls, versions, checks, checksError, ports: ports ?? [], podInIndia, reload, refresh, build }
 }
 export type KlBlData = ReturnType<typeof useKlBl>

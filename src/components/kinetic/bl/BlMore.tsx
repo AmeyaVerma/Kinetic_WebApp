@@ -1,13 +1,12 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
-import { pdf, Document } from '@react-pdf/renderer'
+import { pdf } from '@react-pdf/renderer'
 import { Link } from 'react-router-dom'
 import type { Booking } from '../../../lib/types'
 import { supabase } from '../../../lib/supabaseClient'
 import { fmtDateTime } from '../../../lib/dates'
 import type { BlSnapshot } from '../../../lib/pdf/blSnapshot'
-import { BlBackside } from '../../../lib/pdf/templates/BlFrontSheet'
 import { ContainerAttachSheet } from '../../../lib/pdf/templates/ContainerAttachSheet'
-import { KL_BACKSIDE } from '../../../lib/pdf/templates/KlBlDocument'
+import { klBacksideBlob } from '../../../lib/pdf/blPdf'
 import { downloadPdf } from '../../../lib/pdf/docVersions'
 import type { BlBox } from '../../../lib/pdf/klBlEdits'
 import { BlMasterLink } from '../../booking/BlMasterLink'
@@ -49,7 +48,7 @@ export function BlMore({ booking, row, all, snapshot, versions, admin, canWrite,
         {b('Master BL', () => setWhat('master'))}
         {b('Container split', () => setWhat('split'))}
         {b('Attach sheet', () => void give(() => pdf(<ContainerAttachSheet snapshot={snapshot!} />).toBlob(), `${row.bl_number}_CONTAINER_SHEET.pdf`), !snapshot?.containers.length, 'No containers on this BL yet')}
-        {b('Backside', () => void give(() => pdf(<Document title={`${row.bl_number} backside`}><BlBackside scan={false} src={KL_BACKSIDE.colour} /></Document>).toBlob(), `${row.bl_number}_BACKSIDE.pdf`))}
+        {b('Backside', () => void give(() => klBacksideBlob(snapshot?.backside), `${row.bl_number}_BACKSIDE.pdf`))}
         {issued && b('Amendments', () => setWhat('amend'))}
         {admin && row.bl_type !== 'Draft' && b('Signing', () => setWhat('sign'), !issued, 'The BL is signed once it is issued')}
         {b(`History (${versions.length})`, () => setWhat('history'))}

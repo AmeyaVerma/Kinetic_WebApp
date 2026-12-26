@@ -1,6 +1,7 @@
 /* Kinetic BL maker (kbl): what the new screen reads and writes. Kinetic only.
    kl_bl_save: keeps what is typed on one BL, box by box. Two people can work on the same BL: a box somebody else changed in the meantime is not written over but handed back.
-   kl_bl_checks: what still holds each BL of a booking, in one call: on board date, charges (package krel's rule), MTO papers, the booking's own gaps, and the Admin's approval. */
+   kl_bl_checks: what still holds each BL of a booking, in one call: on board date, charges (package krel's rule), MTO papers, the booking's own gaps, and the Admin's approval.
+   booking_stamp changes when anything the BL takes from the booking changes, so an open screen knows to read it again. */
 create or replace function public.kl_bl_save(p_bl uuid, p_patch jsonb, p_base jsonb default '{}') returns jsonb language plpgsql security definer set search_path to 'public' as $$
 declare l public.bls%rowtype; k text; v jsonb; b jsonb; cur jsonb; e jsonb; w jsonb; v_me text; v_conf jsonb := '[]'; v_new jsonb; r jsonb;
 begin
@@ -70,6 +71,6 @@ begin
     left join lateral (select * from public.approvals a where a.entity_type = 'bl_draft_to_real' and a.entity_id = l.id::text and a.tenant_id = l.tenant_id and a.status = 'Pending' limit 1) w on true
     left join lateral (select * from public.approvals a where a.entity_type = 'bl_draft_to_real' and a.entity_id = l.id::text and a.tenant_id = l.tenant_id and a.status = 'Rejected' and a.payload ->> 'stamp' = x.stamp order by a.decided_at desc limit 1) r on true
    where l.booking_id = p_booking and l.tenant_id = b.tenant_id;
-  return jsonb_build_object('paid', v_paid, 'mto', v_mto, 'booking', v_book, 'bls', v_out);
+  return jsonb_build_object('booking_stamp', public._kl_bl_stamp(p_booking, '', '{}'), 'paid', v_paid, 'mto', v_mto, 'booking', v_book, 'bls', v_out);
 end $$;
 revoke all on function public.kl_bl_checks(uuid) from public, anon; grant execute on function public.kl_bl_checks(uuid) to authenticated;

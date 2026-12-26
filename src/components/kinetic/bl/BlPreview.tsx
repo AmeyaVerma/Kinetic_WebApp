@@ -1,28 +1,32 @@
 import { useEffect, useRef, useState } from 'react'
-import { pdf } from '@react-pdf/renderer'
 import type { BlSnapshot } from '../../../lib/pdf/blSnapshot'
-import { KlBlDocument, klFrontSheetCount } from '../../../lib/pdf/templates/KlBlDocument'
+import { blPdfBlob, KL_BACKSIDE_SHA256 } from '../../../lib/pdf/blPdf'
+import { klFrontSheetCount } from '../../../lib/pdf/templates/KlBlDocument'
 import { PdfPages } from '../../ui/PdfPages'
 import { BlPop } from './parts'
 
-/** The BL as a file, exactly as it is printed. */
-export const blPdf = (s: BlSnapshot): Promise<Blob> => pdf(<KlBlDocument snapshot={s} />).toBlob()
+type PdfDoc = { numPages: number; getPage: (n: number) => Promise<{ getViewport: (o: { scale: number }) => { width: number; height: number }; render: (o: { canvasContext: CanvasRenderingContext2D; viewport: unknown; canvas: HTMLCanvasElement }) => { promise: Promise<void> } }>; destroy?: () => Promise<void> }
 
-type PdfDoc = { getPage: (n: number) => Promise<{ getViewport: (o: { scale: number }) => { width: number; height: number }; render: (o: { canvasContext: CanvasRenderingContext2D; viewport: unknown; canvas: HTMLCanvasElement }) => { promise: Promise<void> } }>; destroy?: () => Promise<void> }
+/** The backside never changes while typing, so it is drawn once. */
+const backs = new Map<string, HTMLCanvasElement>()
+const copyOf = (c: HTMLCanvasElement) => { const n = document.createElement('canvas'); n.width = c.width; n.height = c.height; n.getContext('2d')?.drawImage(c, 0, 0); return n }
 
-/** The front sheets drawn out of sight. */
-async function draw(blob: Blob, sheets: number): Promise<HTMLCanvasElement[]> {
+/** Every page of the file, drawn out of sight; what comes after the front sheets is the backside. */
+async function draw(blob: Blob, sheets: number, back: string): Promise<HTMLCanvasElement[]> {
   const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs')
   const worker = await import('pdfjs-dist/legacy/build/pdf.worker.min.mjs?url')
   pdfjs.GlobalWorkerOptions.workerSrc = worker.default
   const doc = (await pdfjs.getDocument({ data: await blob.arrayBuffer() }).promise) as unknown as PdfDoc
   const out: HTMLCanvasElement[] = []
-  for (let n = 1; n <= sheets; n++) {
+  for (let n = 1; n <= doc.numPages; n++) {
+    const had = n > sheets ? backs.get(back) : undefined
+    if (had) { out.push(copyOf(had)); continue }
     const page = await doc.getPage(n), base = page.getViewport({ scale: 1 }), viewport = page.getViewport({ scale: 1500 / base.width })
     const c = document.createElement('canvas'); c.width = Math.round(viewport.width); c.height = Math.round(viewport.height)
     const ctx = c.getContext('2d'); if (!ctx) break
     await page.render({ canvasContext: ctx, viewport, canvas: c }).promise
     out.push(c)
+    if (n > sheets) backs.set(back, copyOf(c))
   }
   void doc.destroy?.()
   return out
@@ -41,11 +45,11 @@ export function BlPreview({ snapshot, label, bare }: { snapshot: BlSnapshot | nu
     const mine = ++turn.current, first = !box.current?.childElementCount
     const t = window.setTimeout(() => { void (async () => {
       try {
-        const s = JSON.parse(key) as BlSnapshot, b = await blPdf(s)
+        const s = JSON.parse(key) as BlSnapshot, b = await blPdfBlob(s), sheets = klFrontSheetCount(s)
         if (mine !== turn.current) return
-        const made = await draw(b, klFrontSheetCount(s))
+        const made = await draw(b, sheets, s.backside?.sha256 ?? KL_BACKSIDE_SHA256)
         if (mine !== turn.current || !box.current) return
-        made.forEach((c, i) => { c.setAttribute('role', 'img'); c.setAttribute('aria-label', `The BL as it will print, sheet ${i + 1} of ${made.length}`); c.style.width = '100%'; if (i) c.style.marginTop = '10px' })
+        made.forEach((c, i) => { c.setAttribute('role', 'img'); c.setAttribute('aria-label', i < sheets ? `The BL as it will print, sheet ${i + 1} of ${sheets}` : 'The backside, the last page'); c.style.width = '100%'; if (i) c.style.marginTop = '10px' })
         box.current.replaceChildren(...made)
         setBlob(b); setPages(made.length); setFailed(false)
       } catch { if (mine === turn.current) setFailed(true) }
