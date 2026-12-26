@@ -83,7 +83,7 @@ export function ProfileMenu({ fedrex = false }: { fedrex?: boolean } = {}) {
   const simple = useSimpleView() // no My page (tasks, quick booking) and no My requests (staff ask an Admin) for the MD
   const weekly = useWeeklyReader() // the one person the weekly check is made for
   const still = useUiStore((s) => s.reduceMotion), setStill = useUiStore((s) => s.setReduceMotion) // A14: the choice of My settings, one press away
-  const putRight = useMayPutRight() // Kinetic: the other admins see its data faults
+  const putRight = useMayPutRight(weekly) // Kinetic: the other admins see its data faults
   const [open, setOpen] = useState(false)
   const box = useRef<HTMLDivElement>(null)
   useDismiss(open, () => setOpen(false), box)

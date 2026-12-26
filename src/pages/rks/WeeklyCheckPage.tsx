@@ -20,7 +20,7 @@ const SHOW = 4
  * types the address goes Home, and the database gives them nothing anyway.
  */
 export function WeeklyCheckPage() {
-  const reader = useWeeklyReader(), putRight = useMayPutRight()
+  const reader = useWeeklyReader(), putRight = useMayPutRight(reader)
   if (reader === null) return <Loading rows={6} />
   return reader ? <Report /> : putRight ? <PutRight /> : <Navigate to="/home" replace />
 }

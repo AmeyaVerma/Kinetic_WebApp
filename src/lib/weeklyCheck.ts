@@ -156,9 +156,9 @@ export async function listPutRight(): Promise<CheckRow[]> {
   if (error) throw new Error(error.message)
   return ((data as PutRightRow[] | null) ?? []).map((r) => ({ ...r, id: r.item_key, state: 'open', mark: '', first_seen: '' }))
 }
-/** May this person open "To put right"? Admins at Kinetic; the reader has the same lines in the report. */
-export function useMayPutRight(): boolean {
-  const kind = useCompanyKind(), reader = useWeeklyReader()
+/** May this person open "To put right"? Admins at Kinetic; the reader has the same lines in the report. The caller hands in what useWeeklyReader said, so that both answers come from one read. */
+export function useMayPutRight(reader: boolean | null): boolean {
+  const kind = useCompanyKind()
   const admin = useAdminNow(), preview = useAuthStore((s) => !!s.previewAs || !!s.viewAsRole)
   return kind === 'kinetic' && admin && !preview && reader === false
 }
