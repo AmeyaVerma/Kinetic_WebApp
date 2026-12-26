@@ -2,7 +2,7 @@
 
 ## 27 Dec 2026: the CFS app, built like RKS where a CFS works the same way
 
-**State: built and tested on local copies only. Nothing is live. It waits for the owner's yes and for Release & QA.**
+**State: built and tested on local copies only (again on 27 Dec with main merged in: 96 of 96). Nothing is live. It waits for the owner's yes and for Release & QA.**
 
 The branch holds `main` as of 27 Dec (`039f3f06`, with the big RKS and Kinetic build). SQL numbers 3900 to 3999 are kept for Fedrex. SQL 3900 to 3905; nothing below 3900 is touched.
 
