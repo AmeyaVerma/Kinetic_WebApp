@@ -1,50 +1,55 @@
-# For Release & QA: `claude/kinetic-portals` (26 Dec 2026)
+# For Release & QA: Kinetic customer portal (branch `claude/kinetic-portals`, SQL 3810 to 3830)
 
-The Kinetic customer portal follows the RKS rules (`docs/KINETIC_PORTAL_RULES.md`), for table bookings and freight forwarding. **Goes live only after** `claude/rks-portal-new-ui` and `claude/compassionate-darwin-roc6f3`, each by its own note. Both are already merged into this branch.
+26 Dec 2026. Built and tested on local copies. Nothing of it is live. It waits for the owner's yes and for Release & QA. Rules: `docs/KINETIC_PORTAL_RULES.md`.
 
-**What changed for Kinetic staff** (all behind the switch `portal_rules`)
-- Customer's page, Portal: logins as at RKS, with Kinetic's name and address. Portal requests has a "Portal logins" tab for Admins. Approving a login request opens the customer's page, where the login is made.
-- BL maker, step 4: "Customer approval". Send the draft, see the answer, or tick "Customer confirmed on mail". After issue: "Send to customer" for the BL. An Original goes as the scan copy.
-- Documents tab and DO desk: "Send to customer" for the arrival notice and the DO. The desk marks "Customer asked for the DO". Cancelling a DO takes it off the portal.
-- Booking, Invoicing: the Payment table with "Send to customer", "Customer says paid" and "Not in our bank". Older Zoho invoices are in their own list.
-- Portal requests, Documents asked: "Check" shows the SI next to what is on the booking, with a tick per field, or the file. Accept puts it on the booking. Accept on an SI needs the Documents tick; a freight SI also "Shipment details: do". A rejected SI goes back to the customer's form. An SI is refused once the BL is issued.
-- A paper that came from a customer is marked (new column `booking_documents.from_customer`) and never shows to an agent.
-- Hold: the reason is picked from the fixed list; the note stays with us.
-- Old unpaid detention is a line on the Release card. An Admin passes it with "Release before payment"; in freight with the early DO release. An unpaid detention proforma counts too.
-- Older Zoho invoices on table bookings show to the customer as Paid, as the release rule counts them. Freight ones still show as owed.
+**It goes after two others**: the ERP branch (SQL 3500 to 3758, `claude-compassionate-darwin-roc6f3.md`), then the RKS portal (3800 to 3804, `claude-rks-portal-new-ui.md`). Both are in this branch.
 
-**Database**, after 3620, each in one transaction with its proof: 3810, 3811, 3812, 3820, 3821, 3822, 3823, 3824. Then 3830, which turns it on.
+## What changed for Kinetic (all behind the switch `portal_rules`)
+- Customer's page, Portal: logins as at RKS. Portal requests has a "Portal logins" tab for Admins.
+- BL maker: the customer approves the draft on the portal, or staff tick "Customer confirmed on mail". Without that no House BL goes up for approval or out. A new version needs a new answer. After the issue nothing is answered any more.
+- Home and booking show the customer's real answer per House BL: send the draft, waits, correct it, send again.
+- After the issue: "Send to customer". The customer gets the signed file; an Original goes as the scan copy. BLs that were amended or issued before the ERP release are sent from More.
+- Arrival notice and DO: "Send to customer" on the Documents tab and the DO desk. Cancelling a DO takes it off the portal.
+- Payment table with "Send to customer", "Customer says paid", "Not in our bank". Older Zoho invoices are in their own list. The invoice PDF opens for the customer only after "Send to customer", also straight from the file store.
+- Customer's SI and papers: checked under Portal requests. The SI form stands beside the BL only after Accept.
+- Hold: the reason comes from the fixed list, the note stays with us.
+- Old unpaid detention holds BL and DO until paid or passed by an Admin. A later one holds again.
+- Booking party changed or parties merged: papers, drafts and answers of the old customer are taken back. A first party on a booking without one keeps the mail tick.
 
-**Order**
-1. 3800 to 3804, then 3500 to 3620, as in their notes. All files from 3800 to 3830 were run in this order on a copy with default database settings: none stops.
-2. 3810 to 3824. Nothing changes yet for Kinetic.
-3. Edge function `portal-login-create`. `portal-download` does not change.
-4. The web app.
-5. 3830 last. From then on every House BL needs the customer's approval or the mail tick, and that tick is only in the new web app.
+## Order
+1. The ERP branch to the end of its note, switches included. Before 3830 these must be on: `hold_reasons` (3699), `bl_auto_sign` (3721), `bl_approval_screen` and `bl_si_compare` (3749). 3830 does not check them.
+2. 3800 to 3804 with their proofs.
+3. 3810, 3811, 3812, 3820, 3821, 3822, 3823, 3824. Each in one transaction, then its proof in `supabase/proofs/`. Nothing changes yet for Kinetic, but 3824 closes four old customer calls that no page of this branch uses. **3801, 3811 and 3820 change rules on the file storage: use the role that owns the storage tables.**
+4. Edge function `portal-login-create`, once, before the web app. `portal-download` does not change.
+5. The web app.
+6. 3830, last, once the web app is live: from then on a House BL needs the customer's answer or the mail tick, and only the new page has that tick. It stops if a file before it is missing.
 
-**Tested**
-- Types, production build, `oxlint` (no errors), `node tests/portal/run.mjs`, `node tests/kinetic/run.mjs`, `portalStaff` and `features` tests.
-- `bash tests/kinetic/kl-portal-db.sh <local copy up to 3620>`: 266 checks with the live schema and all files in order, every proof, a second run, and every undo in reverse.
-- `bash tests/portal/kl-shared-db.sh` (RKS: the same 159 checks before and after; Kinetic: 83) and `bash tests/portal/pay-db.sh` (164), on a new Postgres.
-- RKS answers for a made-up customer on the full schema: the same before and after, apart from the new key `portal_rules`.
-- The customer screens in a browser against the real SQL with made-up data: home, bookings, Request DO, VGM, SI for both trades, approve, correction, invoices, part payment, a view-only login, another customer.
-- The staff screens in a browser with made-up answers only, also without the Documents tick.
-- After that, small screen fixes for Kinetic only: the grey box behind a back link, the menu highlight on phones, one colour for "Arrived".
+## Tested
+- `bash tests/kinetic/kl-portal-db.sh <local copy up to 3758>`: 3800 to 3830 in order with default settings, all proofs, second runs stop, undos in reverse give the same database back. 359 cases as every role, two cases with two people at the same moment, and the switch off. The ERP's code is still in all 69 functions we change.
+- `bash tests/portal/kl-shared-db.sh`: RKS the same 168 checks before and after 3810 to 3830, Kinetic 83. `bash tests/portal/pay-db.sh`: 173.
+- `bash tests/portal/portal-answers-db.sh <same copy>`: no login reads a planted secret, RKS answers the same with and without the Kinetic files.
+- Types, lint, build, all 72 offline suites.
+- The ERP's suites on a copy (31 of `scripts/test-release.mjs --db`), once without and once with our files, with made-up bookings and staff. The local copy has no real rows, so 15 suites pass to the end and 16 stop or fail on missing rows, with and without our files alike. Run all of them on a copy with real rows.
+  - With the rules switched off: the same result, but for one. `access/open-doors-db` wants a statement for RKS customers, which rule 21 took away; the rest of that suite passes.
+  - With the rules on, these stop or differ because the owner's rules hold: `kl-bl-maker`, `bl-auto-sign`, `bl-ui`, `release-rule`, `whole-way` (the customer has not approved the draft), `kl-roles` and `release-rule/gaps` (old calls closed by 3824), `features` (a portal login also hears of `portal_rules`), `open-doors` (statement).
+  - So for Release & QA: on the copy with 3830 run `psql -v ON_ERROR_STOP=1 -d <copy> -f tests/portal/rules-off.sql` first, then the ERP's command. Never on the live database.
+  - `tests/release/fedrex-db.sh`: 4,068 Fedrex answers, all the same with and without our files (rules off, made-up rows).
 
-**Not tested**
-- The staff screens against the real database, and as a non-Admin.
-- A real login and password, real file downloads, "View as" on Kinetic's own address.
-- A freight paper going to the Documents tab, and the freight DO step after an early release.
-- `tests/kinetic/release-rule-db` has one line ("portal words" in `gaps.sql`) that fails once 3824 is in: it calls an old customer function that 3824 closes. With 3830 on, more of its lines stop, because the BL waits for the customer. The freight part of that folder already failed on made-up data before these files.
+## Not tested
+- The live database, storage and real rows; the edge function; a real login, password and download; "View as" on Kinetic's own address.
+- The staff screens against the real database, and as a non-Admin. The screens after the join with the ERP in a browser.
+- The ERP suites on real rows, see above.
 
-**Undo**: 3830_undo first (everything is off again), then the previous web app, then 3824 to 3810 in reverse. 3810_undo deletes the record of what was sent to customers. 3822_undo renames accepted customer papers to "Internal: ...", so agents still do not see them.
+## Undo
+3830_undo first (the rules are off again), then the web app of before, then 3824, 3823, 3822, 3821, 3820, 3812, 3811, 3810 (`_undo.sql`). RKS after that by its note, the ERP last. 3810_undo deletes the record of what was sent to customers. 3822_undo renames accepted customer papers to "Internal: ...", so agents still do not see them.
 
 ## For the owner, before the first login
-- KYC: no matched Kinetic customer has complete KYC, so no login can be made until the papers are in.
-- Booking party: half of the table bookings have no linked booking party. Those do not show on the portal, and nothing can be sent on them except the BL draft.
-- Ticks: who answers messages and checks papers needs Documents and Portal requests. Accepting files also needs the right to edit table bookings. Putting a freight SI on the shipment needs "Shipment details: do" (`rb.shipment.use`); six Kinetic logins have it.
-- Tell staff about the new BL rule. It holds for customers without a login too: send the draft, then tick the mail.
-- A detention invoice that staff send shows its total, because it has to be paid. No detention amount shows anywhere else.
+- KYC: on 26 Dec no matched Kinetic customer had full KYC. No login until the papers are in.
+- Half of the table bookings had no linked booking party. They do not show on the portal.
+- Checking papers needs the ticks Documents and Portal requests. Accepting also needs the right to edit the booking; a freight SI needs "Shipment details: do".
+- Tell staff about the BL rule. It holds for customers without a login too: send the draft, then tick the mail.
+- A detention invoice that staff send shows its total, because it has to be paid. No detention amount shows elsewhere.
 - Kinetic has no sender address yet, so notices show on the portal only.
-- Every Kinetic customer sees the old "Terms and privacy" prompt once. No terms are written on it unless Settings has them. RKS has no such prompt.
-- An issued BL of type Original goes to the customer as the scan copy. Please confirm.
+- Every Kinetic customer sees the old "Terms and privacy" prompt once.
+- An Original goes to the customer as the scan copy. Please confirm.
+- An older invoice PDF that staff attached by hand opens as before; only the PDFs made by the ERP follow the new store rule.

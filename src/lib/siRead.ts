@@ -222,6 +222,15 @@ const bad = t?.unsure ?? [], has = (k: string) => !bad.includes(k)
   return missed.length ? { ...out, missed } : out
 }
 
+/** An SI the customer typed as a form on the portal (SQL 3822): every box is known, so nothing is read or guessed. What the form does not ask stays empty. */
+export function siFromForm(form: Record<string, unknown>): SiRead {
+  const t = (k: string) => String(form[k] ?? '').trim() || null, num = (k: string) => { const n = Number((t(k) ?? '').replace(/,/g, '')); return n > 0 ? String(n) : null }
+  const packages = num('packages'), said = t('marks'), marks = said && !/^\W*(N\s*[/.]?\s*M|NIL|NONE|NO MARKS?)\W*$/i.test(said) ? said : null, goods = t('cargo_description') ?? '', code = t('hs_code')
+  const text = [goods, code && `HS CODE ${code}`].filter(Boolean).join('\n'), bad = hsUnsure(text)
+  return { shipper: t('shipper'), consignee: t('consignee'), notify: t('notify_party'), vessel: null, voyage: null, pol: null, pod: null, final: null, goods: goodsIn(goods, packages, new Set(marks?.split('\n').map(sameKey))) || null,
+    packages, kind: t('package_type')?.toUpperCase() ?? null, marks, hs: bad ? [] : hsCodes(text), gross: num('gross_weight_kg'), net: num('net_weight_kg'), measurement: num('measurement_m3'), freight: null, blType: null, boxes: [], freeDays: freeDays(goods), ...(bad ? { unsure: ['hs'] } : {}) }
+}
+
 const tight = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, '')
 const SHORT: Record<string, string> = { PRIVATE: 'PVT', LIMITED: 'LTD', COMPANY: 'CO', CORPORATION: 'CORP', INCORPORATED: 'INC' }
 /** The text without what makes no difference. Between two digits a mark is kept: _ for a point, a slash or a hyphen, \u0001 for a comma or a new line, \u0002 for a space. Letters of every script count. */

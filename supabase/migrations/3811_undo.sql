@@ -5,5 +5,7 @@ do $u$ declare r record; begin
 end $u$;
 revoke all on function public.rks_portal_shipments() from public, anon;
 grant execute on function public.rks_portal_shipments() to authenticated, service_role;
+drop policy if exists "portal invoice pdf read" on storage.objects;
+drop function if exists public._portal_bl_word(uuid);
 delete from public._functions_before where migration = 3811;
 notify pgrst, 'reload schema';

@@ -97,6 +97,32 @@ export async function signedBl(blId: string, scan = false): Promise<{ blob: Blob
   return bytes.length ? { blob: new Blob([bytes], { type: 'application/pdf' }) } : { why: 'The server could not be reached.' }
 }
 
+const NO_COPY: Record<BlSignature['state'], string> = {
+  none: 'This BL has no copy with our signature.', on: '',
+  missing: 'Our signature is not on this BL yet. An Admin presses Put our signature on, then it can go.',
+  amended: 'The amended BL is signed with the PIN. An Admin signs it under More, Signing, and sends it from there.',
+  old: 'This BL is signed with the PIN. An Admin signs it under More, Signing, and sends it from there.',
+}
+/** Why an issued House BL cannot go to the customer from the check list; null = it can. */
+export const noCustomerCopy = (state: BlSignature['state'] | null, moved = false): string | null =>
+  !state || state === 'on' ? null : state === 'missing' && moved ? 'The booking was changed after the issue, so this BL is signed with the PIN. An Admin signs it under More, Signing, and sends it from there.' : NO_COPY[state]
+/**
+ * The issued BL as the customer gets it (docs/KINETIC_PORTAL_RULES.md): always the signed file while our signature goes on by itself, asked again at the moment of sending.
+ * Throws with the reason when that file cannot be given, so nothing unsigned goes out in its place. null: signing is switched off, so the kept copy is what there is.
+ */
+export async function customerCopy(bookingId: string, blId: string, scan: boolean): Promise<Blob | null> {
+  const { data, error } = await supabase.rpc('kl_bl_signatures', { p_booking: bookingId })
+  if (error?.code === 'PGRST202') return null
+  if (error || !data) throw new Error('Nothing was sent: the signature of this BL could not be checked just now. Try again.')
+  const sigs = data as BlSignatures
+  if (!sigs.on) return null
+  const sig = sigs.bls.find((b) => b.bl_id === blId), why = noCustomerCopy(sig?.state ?? 'none', sig?.moved)
+  if (why) throw new Error(`Nothing was sent. ${why}`)
+  const r = await signedBl(blId, scan)
+  if ('why' in r) throw new Error(`Nothing was sent, because the signed copy is not given: ${r.why}`)
+  return r.blob
+}
+
 /** A kept copy opened from a list of files: the signed one when it is the copy the BL was issued as; null when there is none, so the kept file opens as before. */
 export async function signedKeptCopy(bookingId: string, blNumber: string, versionId: string): Promise<{ blob: Blob } | { why: string } | null> {
   const [l, v, s] = await Promise.all([

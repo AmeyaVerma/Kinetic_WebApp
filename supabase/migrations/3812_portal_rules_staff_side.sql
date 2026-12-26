@@ -33,7 +33,8 @@ select pg_temp.swap(3812, 'public.portal_staff_login_finish(uuid,uuid,uuid,uuid,
 -- rule 2, for customer logins
 select pg_temp.swap(3812, 'public.decide_login_request(uuid,boolean,text)', $a$if public.is_rks_tenant(r.tenant_id) and not public.is_admin()$a$, $b$if public._portal_rules_on(r.tenant_id) and r.agent_id is null and not public.is_admin()$b$);
 -- the credit limit and the sales person stay with us
-select pg_temp.swap(3812, 'public.portal_profile()', 'not public.is_rks_tenant(v_t)', 'not public._portal_rules_on(v_t)', 2);
+select pg_temp.swap(3812, 'public.portal_profile()', 'not public.is_rks_tenant(v_t)', 'not public._portal_rules_on(v_t)'); -- the sales person
+select pg_temp.swap(3812, 'public.portal_profile()', $a$not public.feature_on(v_t, 'credit_limit_off')$a$, $b$not public.feature_on(v_t, 'credit_limit_off') and not public._portal_rules_on(v_t)$b$); -- the limit, also while limits are in use
 
 insert into public._functions_before (migration, signature, body) values (3812, '(done)', 'select 1');
 notify pgrst, 'reload schema';

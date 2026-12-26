@@ -28,12 +28,15 @@ export function SigningPanel({
   blType,
   bookingId,
   isAdmin,
+  onSend,
 }: {
   snapshot: BlSnapshot
   blNumber: string
   blType: string
   bookingId: string
   isAdmin: boolean
+  /** Kinetic: sends the copy signed here to the customer portal; answers what went wrong */
+  onSend?: (blob: Blob, name: string) => Promise<string | null>
 }) {
   const [hasPin, setHasPin] = useState<boolean | null>(null)
   const [lockedUntil, setLockedUntil] = useState<string | null>(null)
@@ -46,7 +49,7 @@ export function SigningPanel({
   // The signed PDF is shown before it is saved. Downloading straight out of
   // the PIN prompt gave nobody a chance to check the stamp landed correctly
   // -- on a document that carries legal weight, that is the wrong default.
-  const [signed, setSigned] = useState<{ url: string; fileName: string } | null>(null)
+  const [signed, setSigned] = useState<{ url: string; fileName: string; /** an Original goes to the customer as the scan copy only */ sends: boolean } | null>(null)
 
   const invoke = useCallback(async (body: Record<string, unknown>) => {
     const { data, error: err } = await supabase.functions.invoke('sign-document', { body })
@@ -131,7 +134,7 @@ export function SigningPanel({
       const fileName =
         blNumber + (option === 'surrender' ? '_SURRENDER_STAMP' : '_SIGNED') + '.pdf'
       if (signed) URL.revokeObjectURL(signed.url)
-      setSigned({ url: base64ToBlobUrl(data.pdf as string), fileName })
+      setSigned({ url: base64ToBlobUrl(data.pdf as string), fileName, sends: blType !== 'Original' || snapshot.printMode === 'Scan' })
       setNote(
         option === 'surrender'
           ? 'Surrender stamp applied — check it below, then download.'
@@ -143,6 +146,14 @@ export function SigningPanel({
       setError(e instanceof Error ? e.message : 'Signing failed')
       refreshStatus()
     }
+    setBusy(false)
+  }
+
+  const send = async () => {
+    if (!signed || !onSend) return
+    setBusy(true); setError(null); setNote(null)
+    const e = await fetch(signed.url).then((r) => r.blob()).then((b) => onSend(b, signed.fileName)).catch(() => 'It could not be sent just now. Try again.')
+    if (e) setError(e); else setNote('Sent. The customer sees this copy on the portal now.')
     setBusy(false)
   }
 
@@ -260,6 +271,11 @@ export function SigningPanel({
             >
               <Download size={14} /> Download
             </Button>
+            {onSend && (
+              <Button size="sm" disabled={busy || !signed.sends} why={busy ? 'One moment' : 'An Original goes to the customer as the scan copy: tick Scan copy and sign again'} onClick={() => void send()}>
+                {busy ? 'One moment…' : 'Send to customer'}
+              </Button>
+            )}
             <Button
               size="sm"
               variant="ghost"

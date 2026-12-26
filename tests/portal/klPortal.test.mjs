@@ -1,6 +1,7 @@
 // The Kinetic customer portal's own rules (docs/KINETIC_PORTAL_RULES.md). Plain assertions, made-up data. Run: node tests/portal/run.mjs
 const eq = (a, b) => { if (a !== b) throw new Error(`expected ${JSON.stringify(b)}, got ${JSON.stringify(a)}`); };
 const ok = (v, m) => { if (!v) throw new Error(m ?? 'expected truthy'); };
+import fs from 'node:fs';
 import { portalStatus, portalBucket } from '../../src/lib/portalStatus.ts';
 import { viewHeader, viewBlocks } from '../../src/lib/portalView.ts';
 import { boxLine, paidState, siProblem, siStart, SI_KEYS } from '../../src/pages/rks/portal/rksPortalCalc.ts';
@@ -57,5 +58,7 @@ t('the SI under any of its names; BL in place of HBL at Kinetic only', () => {
   for (const x of ['Shipping instructions (SI)', 'shipping instruction', 'SI', 'SI for the BL']) ok(isSiPaper(x), x);
   for (const x of ['Size list', 'Packing list', 'VGM', 'MSDS']) ok(!isSiPaper(x), x);
   eq(blWords('kinetic', 'HBL drafts ready to approve'), 'BL drafts ready to approve'); eq(blWords('rks', 'HBL drafts'), 'HBL drafts');
+  // a paper's name goes through the company's own word
+  eq(fs.readFileSync('src/pages/rks/portal/RksPortal.tsx', 'utf8').split('\n').filter((l) => /DOC_SLOT_LABEL\[/.test(l) && !/blWords\(company, DOC_SLOT_LABEL/.test(l)).length, 0);
 });
 console.log(`klPortal: ${n} checks passed`);

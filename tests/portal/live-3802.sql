@@ -253,3 +253,5 @@ language sql stable security definer set search_path to 'public' as $function$
      and public.rks_portal_party() in (public.try_uuid(s.booking_party_id::text), public.try_uuid(s.customer_id::text))
    order by d.risk_rank, d.free_ends_on nulls last, d.ref, d.container_no
 $function$;
+-- why a document waits: a stand-in, as the real one reads the Lifecycle (tested on the real one in rks-on-erp-db.sql)
+create or replace function public.release_blocked_reason(p_booking uuid, p_ff uuid) returns text language sql stable security definer set search_path to 'public' as $$ select 'Payment is pending on an invoice'::text /* the real one asks public.unpaid_release_invoices(p_booking, null) and public.unpaid_release_invoices(p_booking, p_ff) */ $$;

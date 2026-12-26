@@ -10,7 +10,7 @@ begin
 end $s$;
 -- the rate per day and its currency are not returned any more, also not to a server job
 select pg_temp.swap(3824, 'public.kl_customer_box_clock(uuid)', $a$         (select case when k.size_group like '40%' or k.size_group like '45%' then s.rate_40 else s.rate_20 end
-            from public.dnd_tariff_slabs s where z.ok and s.tariff_id = k.tariff_id
+            from public.dnd_tariff_slabs s where z.ok and public._kl_portal_money() and s.tariff_id = k.tariff_id
              and s.from_day <= greatest(1, k.free_days - k.slab_base_days + 1)
              and (s.to_day is null or s.to_day >= greatest(1, k.free_days - k.slab_base_days + 1))
            order by s.from_day desc limit 1),
@@ -37,21 +37,7 @@ select pg_temp.swap(3824, 'public.portal_my_milestones()', $a$   where public.po
 $a$, $b$   where public.portal_kind() is not null and not (public.portal_kind() = 'customer' and public._kl_portal_on(public.auth_tenant_id())) -- 3824
 $b$);
 
--- why a document waits: our own words name invoices, also of other bookings. A Kinetic portal login hears only that it waits; everybody else gets the same answer as before
-do $x$ declare d text := pg_get_functiondef('public.release_blocked_reason(uuid,uuid)'::regprocedure); begin
-  if (length(d) - length(replace(d, 'public.release_blocked_reason(', ''))) / length('public.release_blocked_reason(') <> 1 then raise exception '3824: release_blocked_reason is not as expected'; end if;
-  insert into public._functions_before (migration, signature, body) values (3824, 'public.release_blocked_reason(uuid,uuid)', d);
-  execute replace(d, 'public.release_blocked_reason(', 'public._release_blocked_full(');
-end $x$;
-create or replace function public.release_blocked_reason(p_booking uuid, p_ff uuid) returns text language plpgsql stable security definer set search_path to 'public' as $$
-declare v text := public._release_blocked_full(p_booking, p_ff);
-begin
-  if public._portal_fenced() and public._kl_portal_on(public.auth_tenant_id()) then -- 3824
-    -- no answer about a booking that is not theirs; the same words as when it waits, because nothing here may read as "released"
-    if v is not null or not (coalesce(public.portal_can_see_booking(p_booking), false) or coalesce(public.rks_portal_owns_ff(p_ff), false)) then return 'This is not released yet. Please send us a message.'; end if;
-  end if;
-  return v;
-end $$;
-revoke all on function public._release_blocked_full(uuid, uuid) from public, anon, authenticated;
+-- why a document waits: a Kinetic portal login hears only that it waits, as at RKS since 3802
+select pg_temp.swap(3824, 'public.release_blocked_reason(uuid,uuid)', 'public.is_rks_tenant(', 'public._portal_rules_on(');
 insert into public._functions_before (migration, signature, body) values (3824, '(done)', 'select 1');
 notify pgrst, 'reload schema';

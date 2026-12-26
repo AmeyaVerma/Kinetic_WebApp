@@ -63,6 +63,13 @@ assert.equal(main({ stage_no: 3, hbl: [hbl({ status: 'Issued' })] }, new Set(['c
   // two House BLs: the one that needs a hand, by its number
   assert.equal(st([hbl({ ...A, status: 'Released' }), hbl({ ...B, approved: true })]).title, 'House BL B1 not issued'); assert.equal(st([hbl({ ...A, waiting: true }), hbl({ ...B, refused: true })]).key, 'hbl_back')
   assert.equal(st([hbl({ ...A, approved: true }), hbl({ ...B, approved: true })]).title, 'House BLs not issued'); assert.equal(st([hbl({ status: 'Released' })]), null) }
+// the customer's real answer to the draft (SQL 3820) goes before the steps ticked by hand, both ways
+{ const st = (is, x = {}, y = {}) => hblStep({ ...base, stage_no: 3, hbl: [hbl({ draft: { is, on: '2026-12-20' }, ...x })], ...y }), ticked = { hbl_sent: '2026-12-20', hbl_ok: '2026-12-22' }
+  assert.equal(st('none', {}, ticked).key, 'hbl_send', 'ticked by hand, but no draft went out'); assert.ok(!/Lifecycle/.test(st('none').sub))
+  assert.deepEqual([st('sent').key, st('sent').mine], ['hbl_ok', false]); assert.equal(st('ok').key, 'hbl_sign', 'approved on the portal, nothing ticked')
+  assert.equal(st('correction').key, 'hbl_fix'); assert.equal(st('changed', { approved: true }).key, 'hbl_again', 'the database refuses the issue, so the page does not offer it')
+  assert.deepEqual([{ approved: true }, { waiting: true }, { refused: true }].map((x) => st('ok', x).key), ['hbl_issue', 'hbl_wait', 'hbl_back'])
+  assert.equal(main({ stage_no: 3, hbl: [hbl({ draft: { is: 'ok', on: '2026-12-20' } })] }), 'Get approval'); assert.equal(main({ stage_no: 1, hbl: [hbl({ draft: { is: 'none', on: null } })] }), 'Send BL draft') }
 // what it is called, and the line's MBL that was ticked without a number
 assert.deepEqual([{ import: false, cross: true }, { import: true }, { import: false }].map(klKind), ['cross trade', 'import', 'export'])
 assert.deepEqual([{ mbl: 'M1', mbl_in: null }, { mbl: null, mbl_in: '2026-12-20' }, { mbl: null, mbl_in: null }].map((x) => mblWords({ ...x, today: base.today })), ['M1', 'Received 20 Dec, no number typed', null])

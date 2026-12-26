@@ -15,9 +15,9 @@ select 3822, 'public.' || p.oid::regprocedure::text, pg_get_functiondef(p.oid) f
 -- a file that came from the customer stays between them and us: an agent neither sees it nor hears of it
 alter table public.booking_documents add column if not exists from_customer boolean not null default false;
 comment on column public.booking_documents.from_customer is '3822: sent by the customer on the portal and accepted by staff; never shown to an agent';
-select pg_temp.swap(3822, 'public.portal_my_documents()', $a$     and not public._portal_doc_hidden(d.doc_type)$a$, $b$     and not public._portal_doc_hidden(d.doc_type) and not d.from_customer -- 3822$b$);
-select pg_temp.swap(3822, 'public.portal_booking_document_file(uuid)', $a$     and not public._portal_doc_hidden(d.doc_type)$a$, $b$     and not public._portal_doc_hidden(d.doc_type) and not d.from_customer -- 3822$b$);
-select pg_temp.swap(3822, 'public.tg_portal_booking_document()', $a$  if v_type is null or new.storage_path is null then return new; end if;$a$, $b$  if v_type is null or new.storage_path is null or new.from_customer then return new; end if; -- 3822$b$);
+select pg_temp.swap(3822, 'public.portal_my_documents()', $a$     and not public._portal_doc_hidden(d.doc_type)$a$, $b$     and not public._portal_doc_hidden(d.doc_type) and not d.from_customer /* 3822 */$b$);
+select pg_temp.swap(3822, 'public.portal_booking_document_file(uuid)', $a$     and not public._portal_doc_hidden(d.doc_type)$a$, $b$     and not public._portal_doc_hidden(d.doc_type) and not d.from_customer /* 3822 */$b$);
+select pg_temp.swap(3822, 'public.tg_portal_booking_document()', $a$  if v_type is null or new.storage_path is null then return new; end if;$a$, $b$  if v_type is null or new.storage_path is null or new.from_customer then return new; end if; /* 3822 */$b$);
 
 -- staff and customers write the name of this paper in more than one way
 create or replace function public._kl_is_si(p_doc text) returns boolean language sql immutable set search_path to 'public' as $$ select coalesce(p_doc ~* '(shipping instruction|^si\M)', false) $$;
@@ -155,7 +155,7 @@ select pg_temp.swap(3822, 'public.staff_doc_ask_set(uuid,text)', $a$  update pub
      set status = p_status,$b$);
 
 -- an SI that was sent back is put right in its form: a file in the talk does not bring the old form back to staff
-select pg_temp.swap(3822, 'public.tg_portal_doc_ask_answered()', $a$where thread_id = new.thread_id and status = 'Open';$a$, $b$where thread_id = new.thread_id and status = 'Open' and (form is null or not public._kl_portal_on(tenant_id)); -- 3822$b$);
+select pg_temp.swap(3822, 'public.tg_portal_doc_ask_answered()', $a$where thread_id = new.thread_id and status = 'Open';$a$, $b$where thread_id = new.thread_id and status = 'Open' and (form is null or not public._kl_portal_on(tenant_id)); /* 3822 */$b$);
 select pg_temp.swap(3822, 'public.staff_doc_ask_reject(uuid,text)', $a$  perform public.staff_portal_reply(a.thread_id, a.doc_type || ' not accepted: ' || v_why || ' Please send it again here.', false);$a$,
   $b$  if public._kl_is_si(a.doc_type) and a.portal_kind = 'customer' and coalesce(a.booking_id, a.ff_shipment_id) is not null and public._kl_portal_on(a.tenant_id) then -- 3822
     perform set_config('app.kl_portal_link', '/shipments/' || coalesce((select b.booking_ref from public.bookings b where b.id = a.booking_id), (select s.ref from public.ff_shipments s where s.id = a.ff_shipment_id)) || '/si', true);

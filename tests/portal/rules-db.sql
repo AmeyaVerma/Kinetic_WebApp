@@ -3,7 +3,7 @@ set check_function_bodies = off;
 create table public.tenants (id uuid primary key, portal_kinds text[] default '{customer}', portal_code text, name text); insert into tenants values (u(100), '{customer}', 'rks', 'RKS demo');
 alter table public.portal_accounts add id uuid default gen_random_uuid(), add is_test boolean default false, add created_at timestamptz default now();
 create table public.lifecycle_steps (id uuid primary key, code text); insert into lifecycle_steps values (u(912), 'imp_do_release_cha');
-create table public.ff_lifecycle_ticks (ff_shipment_id uuid, step_id uuid, done_on date, unticked_at timestamptz, skipped boolean default false, note text);
+create table public.ff_lifecycle_ticks (ff_shipment_id uuid, step_id uuid, done_on date, unticked_at timestamptz, skipped boolean default false, note text, ticked_by uuid default auth.uid(), ticked_at timestamptz default clock_timestamp());
 alter table public.ff_shipments add is_test boolean default false, add is_consol_parent boolean default false, add deleted_at timestamptz, add created_at timestamptz default now(), add lc_closed boolean default false, add closed_at timestamptz,
   add on_hold boolean default false, add hold_reason text, add do_issued boolean default false, add house_doc_version int default 0, add arrival_notice_sent boolean default false, add departed boolean, add eta date, add etd date, add pod_eta date,
   add pol_etd date, add booking_type text, add mode text, add customer_reference text, add origin text, add fpod text, add fpod_eta date, add workflow_status text, add lc_stage text, add hbl_no text, add line_name text, add vessel_name text,
@@ -20,10 +20,12 @@ create function public._detention_rows(t uuid, b boolean) returns table(ff_id uu
 create function public._rks_do_block_reason(p uuid) returns text language sql stable as $$ select coalesce(current_setting('t.block', true), '') $$;
 \ir live-3802.sql
 \ir live-notify.sql
+\ir live-own-work.sql
+create trigger portal_hbl_draft_sent after insert or update of status on public.ff_hbl_draft_reviews for each row execute function public.tg_portal_hbl_draft_sent();
 create trigger guard before insert or update on public.ff_doc_files for each row execute function public.tg_ff_doc_portal_guard();
 create trigger ev after update on public.ff_shipments for each row execute function public.tg_portal_ff_events();
 \ir ../../supabase/migrations/3802_portal_rules_customer_side.sql
-\ir ../../supabase/migrations/3802_proof.sql
+\ir ../../supabase/proofs/3802_proof.sql
 
 insert into profiles (id, name) values (u(13), 'Cust Viewer');
 insert into portal_accounts (user_id, tenant_id, party_id, portal_role, is_test) values (u(13), u(100), u(200), 'Viewer', true);
@@ -89,9 +91,9 @@ select refused('a correction is answered once', format('select rks_portal_decide
 select who(3); select refused('16: the same draft cannot be ticked again', format('select rks_hbl_draft_mail_tick(%L, true)', u(540)), 'corrected draft first');
 select refused('16: nor sent again', format('select rks_send_hbl_draft_to_portal(%L)', u(540)), 'corrected draft first');
 insert into ff_doc_files (id, tenant_id, ff_shipment_id, slot, version, visible_to_portal) values (u(541), u(100), u(311), 'HBL_DRAFT', 2, true); do $$ begin perform rks_hbl_draft_mail_tick(u(541), true); end $$;
-select who(12); select ok('16: also after a mail tick', (select count(*) = 1 from rks_portal_hbl_drafts() where can_correct));
+select who(12); select ok('16: also after a mail tick', (select count(*) = 1 from rks_portal_hbl_drafts() where can_correct and booking_ref = 'OLDOPEN'));
 update ff_shipments set house_doc_version = 1 where id = u(311);
-select ok('16: not once the HBL is issued', not exists (select 1 from rks_portal_hbl_drafts() where can_correct));
+select ok('16: not once the HBL is issued', not exists (select 1 from rks_portal_hbl_drafts() where can_correct and booking_ref = 'OLDOPEN'));
 select refused('16: refused by the database too', format('select rks_portal_decide_hbl_draft(%L, false, %L)', (select id from ff_hbl_draft_reviews where doc_file_id = u(541) and status = 'Approved'), 'late'), 'already issued');
 -- 19: the Tax Invoice needs its own press
 select who(1); select set_config('app.payment_report', '1', false);

@@ -130,8 +130,9 @@ export function StaffWorkHome({ cards, kl }: { cards: HomeCards; kl?: { actions:
   // everything arrives together, then draws once: a list that grows under the finger is pressed wrong
   const whole = [dos.data, passes.rows, odex, jobs, freight, toMake, awaiting, zoho, free, release, counts].every((x) => x !== undefined) && (!kl || !!nv.data && (!docs || !!nvBl.count || !!nvBl.error))
   const ready = lanes.loaded && (whole || waited)
+  const customerAnswers = useFeature('portal_rules')
   const nvData = nv.data, nvBlN = nvBl.count?.n ?? 0, nvBlRed = nvBl.count?.red ?? 0
-  const nvFacts = useMemo(() => (nvData ? { ...nvData, today: nvData.today || today, me: lanes, billed: new Set((toMake ?? []).flatMap((r) => (r.ff_id ? [r.ref] : [r.booking_ref ?? r.ref]))) } : null), [nvData, lanes, today, toMake])
+  const nvFacts = useMemo(() => (nvData ? { ...nvData, today: nvData.today || today, me: lanes, customerAnswers, billed: new Set((toMake ?? []).flatMap((r) => (r.ff_id ? [r.ref] : [r.booking_ref ?? r.ref]))) } : null), [nvData, lanes, today, toMake, customerAnswers])
   const rows = useMemo(() => {
     const own = myWork(facts)
     const all = !nvFacts ? own : oneList(own, klWork(nvFacts), nvBlN ? [{ key: 'n:nvbl', days: nvBlRed ? 0 : null, title: 'NVOCC BL pending: not surrendered, released or handed in', sub: `${plural(nvBlN, 'BL')}${nvBlRed ? `, ${nvBlRed} urgent` : ''}`, button: 'Open', act: { kind: 'go', to: '/nvocc?show=bl' } }] : [])

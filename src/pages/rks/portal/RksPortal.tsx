@@ -31,7 +31,7 @@ import { AskBooking } from './AskBooking'
 import { SendPaper } from './SendPaper'
 import { SiPage } from './SiForm'
 import { FreeDaysPage } from './FreeDays'
-import { draftName, isSiPaper, shortName } from '../../../components/portalShell/names'
+import { blWords, draftName, isSiPaper, shortName } from '../../../components/portalShell/names'
 import { PortalTermsGate } from '../../../components/portal/PortalTermsGate'
 import { viewingPortal } from '../../../lib/portalView'
 import { roleCan } from '../../../lib/portalRoles'
@@ -226,7 +226,7 @@ function ShipmentsPage({ company, rules, canAsk, rows }: { company: RksHome['com
       <TabBar value={tab} onChange={(t) => { setTab(t); setPage(0) }}
         tabs={(['all', 'active', 'arriving', 'delivered'] as ShipTab[]).map((k) => ({ key: k, label: k[0].toUpperCase() + k.slice(1), count: count(k) }))} />
       <div className="mb-3 flex flex-wrap items-center gap-2">
-        <input value={q} onChange={(e) => { setQ(e.target.value); setPage(0) }} placeholder="Search booking, HBL or your reference"
+        <input value={q} onChange={(e) => { setQ(e.target.value); setPage(0) }} placeholder={blWords(company, 'Search booking, HBL or your reference')}
           className="ops-input w-full max-w-[320px]" aria-label="Search shipments" />
         {(company === 'kinetic' ? KL_FILTERS : MODE_FILTERS).map((f) => {
           const on = filters.includes(f)
@@ -322,7 +322,7 @@ function ShipmentPage({ company, rules, tenantId, canWrite, invoices, onChanged 
   const facts: [string, string | null][] = [
     ['Shipper', d.shipper], ['Consignee', d.consignee], ['Notify party', d.notifyParty],
     ['Port of loading', d.portOfLoading || d.origin], ['Port of discharge', d.destination], ['Final destination', d.fpod],
-    ['Shipping line', d.lineName], ['Vessel and voyage', [d.vesselName, d.voyageNo].filter(Boolean).join(' / ') || null], ['HBL number', d.hblNo],
+    ['Shipping line', d.lineName], ['Vessel and voyage', [d.vesselName, d.voyageNo].filter(Boolean).join(' / ') || null], [blWords(company, 'HBL number'), d.hblNo],
     ['Commodity', d.commodity], ['Packages', [d.packages, d.packageType].filter(Boolean).join(' ') || null],
     ['Gross weight (kg)', d.grossWeightKg], ['ETD', day(d.etd)], ['ETA', day(d.eta)],
     // a Kinetic table booking has them per container
@@ -374,7 +374,7 @@ function ShipmentPage({ company, rules, tenantId, canWrite, invoices, onChanged 
               </ul>
             )}
           </PCard>
-          <PCard title="Documents" pad={false}><DocList docs={d.documents} at={d.ref} /></PCard>
+          <PCard title="Documents" pad={false}><DocList company={company} docs={d.documents} at={d.ref} /></PCard>
           {rules && canWrite && <SendPaper company={company} key={d.ref} tenantId={tenantId} fixedRef={d.ref} onSent={() => undefined} />}
         </div>
       </div>
@@ -421,11 +421,11 @@ function DocumentsPage({ company, rules, tenantId, refs, canWrite }: { company: 
       {types.length > 1 && (
         <select value={type} onChange={(e) => { setType(e.target.value); setPage(0) }} className="ops-input mb-3" aria-label="Document type">
           <option value="">All types</option>
-          {types.map((t) => <option key={t} value={t}>{DOC_SLOT_LABEL[t] ?? t}</option>)}
+          {types.map((t) => <option key={t} value={t}>{blWords(company, DOC_SLOT_LABEL[t] ?? t)}</option>)}
         </select>
       )}
       <PCard pad={false}>
-        <DocList docs={shown.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE)} withBooking />
+        <DocList company={company} docs={shown.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE)} withBooking />
         <Pager page={page} total={shown.length} onPage={setPage} />
       </PCard>
       </>}
@@ -433,12 +433,12 @@ function DocumentsPage({ company, rules, tenantId, refs, canWrite }: { company: 
   )
 }
 
-function DocList({ docs, withBooking, at }: { docs: RksDoc[]; withBooking?: boolean; at?: string }) {
+function DocList({ company, docs, withBooking, at }: { company: RksHome['companyCode']; docs: RksDoc[]; withBooking?: boolean; at?: string }) {
   const [busy, setBusy] = useState('')
   const [err, setErr] = useState('')
   const get = async (id: string) => {
     setBusy(id); setErr('')
-    try { startDownload(await fetchDownloadUrl({ ff_doc_file_id: id })); const d = docs.find((x) => x.id === id); notePortal('Downloaded', d ? `${DOC_SLOT_LABEL[d.slot] ?? d.slot}${d.bookingRef || at ? ` · ${d.bookingRef || at}` : ''}` : null) } catch (e) { setErr(e instanceof Error ? e.message : 'Could not download.') } finally { setBusy('') }
+    try { startDownload(await fetchDownloadUrl({ ff_doc_file_id: id })); const d = docs.find((x) => x.id === id); notePortal('Downloaded', d ? `${blWords(company, DOC_SLOT_LABEL[d.slot] ?? d.slot)}${d.bookingRef || at ? ` · ${d.bookingRef || at}` : ''}` : null) } catch (e) { setErr(e instanceof Error ? e.message : 'Could not download.') } finally { setBusy('') }
   }
   if (docs.length === 0) return <Empty>No documents yet.</Empty>
   return (
@@ -448,7 +448,7 @@ function DocList({ docs, withBooking, at }: { docs: RksDoc[]; withBooking?: bool
         {docs.map((d) => (
           <li key={d.id} className="flex items-center gap-3 px-5 py-3">
             <div className="min-w-0 flex-1">
-              <p className="truncate text-[13px] font-medium">{DOC_SLOT_LABEL[d.slot] ?? d.slot}{d.version > 1 ? ` · v${d.version}` : ''}</p>
+              <p className="truncate text-[13px] font-medium">{blWords(company, DOC_SLOT_LABEL[d.slot] ?? d.slot)}{d.version > 1 ? ` · v${d.version}` : ''}</p>
               <p className="truncate text-fs-caption text-text-muted">{withBooking && d.bookingRef ? <span className={MONO}>{d.bookingRef} · </span> : null}{d.fileName} · {day(d.publishedAt)}</p>
             </div>
             <button type="button" disabled={busy === d.id} onClick={() => void get(d.id)} className={BTN}>
@@ -480,7 +480,7 @@ function InvoicesPage({ company, rules, tenantId, invoices, onChanged }: { compa
   const t = today()
   const [tab, setTab] = useState<InvTab>('due')
   const [receipts, setReceipts] = useState<RksReceipt[] | null>(null)
-  useEffect(() => { void loadRksReceipts().then(setReceipts).catch(() => setReceipts([])) }, [invoices])
+  useEffect(() => { void loadRksReceipts().then(setReceipts, () => setReceipts(null)) }, [invoices])
   const c = totalsByCurrency(owing(invoices), t)
   const bucket = (i: RksInvoice): InvTab => { if (i.docKind === 'Credit Note') return 'paid'; const st = invoiceState(i, t); return st === 'paid' ? 'paid' : st === 'sent' ? 'sent' : 'due' }
   const shown = invoices.filter((i) => bucket(i) === tab)
@@ -496,10 +496,10 @@ function InvoicesPage({ company, rules, tenantId, invoices, onChanged }: { compa
         ]} />
       </InHero>
       <TabBar value={tab} onChange={setTab}
-        tabs={[{ key: 'due', label: 'To pay', count: invoices.filter((i) => bucket(i) === 'due').length }, { key: 'sent', label: 'Payment sent', count: invoices.filter((i) => bucket(i) === 'sent').length }, { key: 'paid', label: 'Paid', count: invoices.filter((i) => bucket(i) === 'paid').length }, { key: 'receipts', label: 'Receipts', count: receipts?.length ?? 0 }]} />
+        tabs={[{ key: 'due', label: 'To pay', count: invoices.filter((i) => bucket(i) === 'due').length }, { key: 'sent', label: 'Payment sent', count: invoices.filter((i) => bucket(i) === 'sent').length }, { key: 'paid', label: 'Paid', count: invoices.filter((i) => bucket(i) === 'paid').length }, ...(receipts || tab === 'receipts' ? [{ key: 'receipts' as const, label: 'Receipts', count: receipts?.length ?? 0 }] : [])]} />
       {tab === 'receipts' ? (
         <PCard pad={false}>
-          {!receipts ? <Loading /> : receipts.length === 0 ? <Empty>No payments recorded yet.</Empty> : (
+          {!receipts ? <Empty>The receipts could not be read just now. Reload the page.</Empty> : receipts.length === 0 ? <Empty>No payments recorded yet.</Empty> : (
             <ul className={ROWS}>
               {receipts.map((r) => (
                 <li key={r.id} className="flex flex-wrap items-center gap-3 px-5 py-3">

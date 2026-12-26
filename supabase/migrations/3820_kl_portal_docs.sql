@@ -37,7 +37,10 @@ create or replace function public._kl_draft_text(p_booking uuid, p_fields jsonb)
         'n', b.container_nos, 'o', b.container_type, 'p', b.container_qty, 'q', b.cargo_description, 'r', b.commodity, 's', b.packages, 't', b.package_type, 'u', b.gross_weight_kg, 'v', b.net_weight_kg, 'w', b.measurement_m3, 'aa', b.transhipment,
         'ab', (select jsonb_agg((select jsonb_object_agg(k.key, k.value) from jsonb_each(case when jsonb_typeof(g) = 'object' then g else '{}' end) k where k.key !~* '(etd|eta|planned|cutoff|gate|terminal|date|id$|at$)') order by n)
                 from jsonb_array_elements(case when jsonb_typeof(b.vessel_legs) = 'array' then b.vessel_legs else '[]' end) with ordinality x(g, n) where n > 1), -- the first ship is d and e
-        'ae', b.consignee_to_order, 'af', b.notify_same_as_consignee)::text from public.bookings b where b.id = p_booking),
+        'ae', b.consignee_to_order, 'af', b.notify_same_as_consignee, 'bb', b.seal_no, -- bb to bd as in the Admin's stamp (3720): also printed
+        'bc', (select jsonb_agg(jsonb_build_array(upper(c.container_no), c.size, c.container_type) order by upper(c.container_no), c.id) from public.containers c where c.tenant_id = b.tenant_id and upper(c.container_no) in (
+                 select upper(trim(x ->> 'containerNo')) from jsonb_array_elements(case when jsonb_typeof(b.container_details) = 'array' then b.container_details else '[]' end) x union select upper(trim(x)) from unnest(b.container_nos) x)),
+        'bd', (select jsonb_agg(p.name order by n) from jsonb_array_elements(case when jsonb_typeof(b.vessel_legs) = 'array' then b.vessel_legs else '[]' end) with ordinality x(l, n) join public.sea_ports p on p.id::text = x.l ->> 'portId' where n > 1))::text from public.bookings b where b.id = p_booking),
     (select string_agg(concat_ws(':', h.hs_code, h.cargo_description), ';' order by h.sort_order, h.id) from public.booking_hs_lines h where h.booking_id = p_booking))) $$;
 create or replace function public._kl_draft_stamp(p_bl uuid) returns text language sql stable security definer set search_path to 'public' as $$
   select public._kl_draft_text(l.booking_id, l.current_fields) from public.bls l where l.id = p_bl $$;
@@ -57,17 +60,20 @@ begin
 exception when restrict_violation then null;
 end $$;
 
--- the Admin's yes, given or asked for, does not count any more
-create or replace function public._kl_bl_unapprove(p_bl uuid, p_given boolean, p_why text) returns void language plpgsql security definer set search_path to 'public' as $$
+-- the customer's yes is gone, so the Admin's, given or asked for, does not count any more, and our signature that went on with it (3720) neither: the customer comes first
+create or replace function public._kl_bl_unapprove(p_bl uuid, p_why text) returns void language plpgsql security definer set search_path to 'public' as $$
 begin
-  if p_given then delete from public.kl_bl_signoffs where bl_id = p_bl; end if;
+  if not exists (select 1 from public.bls l where l.id = p_bl and l.status = 'Draft') then return; end if; -- an issued BL keeps what it was issued on
+  delete from public.kl_bl_signoffs where bl_id = p_bl;
   perform set_config('app.kl_portal_answers', '1', true);
-  update public.approvals set status = 'Rejected', reject_reason = p_why, decided_at = now() where entity_type = 'bl_draft_to_real' and entity_id = p_bl::text and status = 'Pending';
+  update public.approvals set status = 'Rejected', reject_reason = p_why, decided_at = now(),
+         decided_by = case when public.portal_kind() = 'customer' then 'Customer' else (select coalesce(nullif(btrim(p.name), ''), p.email) from public.profiles p where p.id = auth.uid()) end where entity_type = 'bl_draft_to_real' and entity_id = p_bl::text and status = 'Pending';
   perform set_config('app.kl_portal_answers', '', true);
 end $$;
-select pg_temp.swap(3820, 'public.guard_approval_decision()', $a$    if auth.uid() is null then return new; end if;$a$,
-  $b$    if auth.uid() is null or (coalesce(current_setting('app.kl_portal_answers', true), '') = '1' -- 3820: the draft was sent again or corrected by the customer, or the DO they asked for was sent
-         and (old.entity_type = 'bl_draft_to_real' and new.status = 'Rejected' or old.entity_type = 'portal_do_request' and new.status = 'Approved')) then return new; end if;$b$);
+select pg_temp.swap(3820, 'public.guard_approval_decision()', $a$    if auth.uid() is null or new.entity_type = $a$,
+  $b$    if auth.uid() is null or coalesce(current_setting('app.kl_portal_answers', true), '') = '1' -- 3820: the draft was sent again or corrected by the customer, or the DO they asked for was sent
+         and (old.entity_type = 'bl_draft_to_real' and new.status = 'Rejected' or old.entity_type = 'portal_do_request' and new.status = 'Approved')
+       or new.entity_type = $b$);
 
 -- ---------- staff
 create or replace function public.kl_portal_doc_send(p_id uuid, p_booking uuid, p_slot text, p_bl uuid, p_file_name text, p_path text) returns uuid
@@ -92,6 +98,7 @@ begin
     v_bl := l.id;
     if p_slot = 'HBL_DRAFT' and l.status <> 'Draft' then raise exception 'This BL is already %. A draft goes to the customer before that.', lower(l.status) using errcode = 'restrict_violation'; end if;
     if p_slot = 'HBL' and l.status not in ('Issued', 'Released') then raise exception 'The BL is not issued yet.' using errcode = 'restrict_violation'; end if;
+    if p_slot = 'HBL' and exists (select 1 from public.bl_amendments x where x.bl_id = l.id and x.status = 'Approved') then raise exception 'This BL is being amended. Re-issue it first, then send the new copy.' using errcode = 'restrict_violation'; end if;
   end if;
   if p_slot = 'CAN' and b.direction is distinct from 'Import' then raise exception 'An arrival notice is for import bookings.' using errcode = 'restrict_violation'; end if;
   if p_slot = 'DO' then
@@ -113,7 +120,7 @@ begin
   values (p_id, v_t, p_booking, v_bl, p_slot, v_ver, left(coalesce(nullif(btrim(p_file_name), ''), p_slot || '.pdf'), 200), p_path, v_stamp, auth.uid(), v_me, case when p_slot = 'HBL_DRAFT' then 'Waiting' end);
   if p_slot = 'HBL_DRAFT' then
     perform public._kl_bl_mark(v_bl, 'Awaiting approval');
-    perform public._kl_bl_unapprove(v_bl, false, 'A new draft was sent to the customer.');
+    perform public._kl_bl_unapprove(v_bl, 'A new draft was sent to the customer.');
   elsif p_slot = 'DO' then
     perform set_config('app.kl_portal_answers', '1', true);
     update public.approvals set status = 'Approved', decided_at = now(), decided_by = v_me where entity_type = 'portal_do_request' and booking_id = p_booking and tenant_id = v_t and status = 'Pending';
@@ -140,7 +147,7 @@ begin
   select coalesce(nullif(btrim(name), ''), email, 'Staff') into v_me from public.profiles where id = auth.uid();
   v_new := not exists (select 1 from public.kl_portal_docs x where x.bl_id = d.bl_id and x.slot = 'HBL_DRAFT' and x.withdrawn_at is null and x.version > d.version);
   update public.kl_portal_docs set withdrawn_at = now(), withdrawn_by_name = v_me, status = case when status = 'Waiting' then 'Withdrawn' else status end where id = d.id;
-  if d.slot = 'HBL_DRAFT' and v_new then perform public._kl_bl_mark(d.bl_id, 'Draft'); end if;
+  if d.slot = 'HBL_DRAFT' and v_new then perform public._kl_bl_mark(d.bl_id, 'Draft'); perform public._kl_bl_unapprove(d.bl_id, 'The draft was taken back from the customer.'); end if;
 end $$;
 
 create or replace function public.kl_portal_docs_staff(p_booking uuid)
@@ -179,7 +186,7 @@ begin
     if d.status is distinct from 'Approved' or d.decided_via is distinct from 'Mail' then raise exception 'There is no mail tick to take off.' using errcode = 'restrict_violation'; end if;
     update public.kl_portal_docs set status = 'Waiting', decided_at = null, decided_by = null, decided_by_name = null, decided_via = null, recorded_by_name = null where id = d.id;
     perform public._kl_bl_mark(d.bl_id, 'Awaiting approval');
-    perform public._kl_bl_unapprove(d.bl_id, false, 'The customer''s confirmation on mail was taken off.');
+    perform public._kl_bl_unapprove(d.bl_id, 'The customer''s confirmation on mail was taken off.');
   end if;
 end $$;
 
@@ -200,6 +207,41 @@ begin
 end $$;
 drop trigger if exists kl_do_void_portal on public.kl_delivery_orders;
 create trigger kl_do_void_portal after update of voided_at on public.kl_delivery_orders for each row when (old.voided_at is null and new.voided_at is not null) execute function public.tg_kl_do_void_portal();
+
+-- a cancelled BL leaves it too, the copy and every draft, whoever cancels it and from wherever
+create or replace function public.tg_kl_bl_cancelled_portal() returns trigger language plpgsql security definer set search_path to 'public' as $$
+begin
+  update public.kl_portal_docs set withdrawn_at = now(), withdrawn_by_name = coalesce((select coalesce(nullif(btrim(p.name), ''), p.email) from public.profiles p where p.id = auth.uid()), 'BL cancelled'),
+         status = case when status = 'Waiting' then 'Withdrawn' else status end where bl_id = new.id and withdrawn_at is null;
+  return null;
+end $$;
+drop trigger if exists kl_bl_cancelled_portal on public.bls;
+create trigger kl_bl_cancelled_portal after update of status on public.bls for each row when (new.status = 'Cancelled' and old.status is distinct from 'Cancelled') execute function public.tg_kl_bl_cancelled_portal();
+-- an amended BL: the copy sent before is not the BL any more. Staff send the re-issued one
+create or replace function public.tg_kl_bl_amended_portal() returns trigger language plpgsql security definer set search_path to 'public' as $$
+begin
+  update public.kl_portal_docs set withdrawn_at = now(), withdrawn_by_name = coalesce((select coalesce(nullif(btrim(p.name), ''), p.email) from public.profiles p where p.id = auth.uid()), 'BL amended')
+   where bl_id = new.bl_id and slot = 'HBL' and withdrawn_at is null;
+  return null;
+end $$;
+drop trigger if exists kl_bl_amended_portal on public.bl_amendments;
+create trigger kl_bl_amended_portal after insert or update of status on public.bl_amendments for each row when (new.status in ('Approved', 'Reissued')) execute function public.tg_kl_bl_amended_portal();
+
+-- another booking party on a booking is another customer (3802 has the same for freight): what the first one was sent, wrote or approved is taken back, and staff send it again. Linking the first party changes nothing
+create or replace function public.tg_kl_portal_party_changed() returns trigger language plpgsql security definer set search_path to 'public' as $$
+declare v_bl uuid;
+begin
+  if not public._kl_portal_on(new.tenant_id) then return null; end if;
+  for v_bl in select distinct d.bl_id from public.kl_portal_docs d where d.booking_id = new.id and d.slot = 'HBL_DRAFT' and d.withdrawn_at is null loop
+    perform public._kl_bl_mark(v_bl, 'Draft'); perform public._kl_bl_unapprove(v_bl, 'The booking party was changed.');
+  end loop;
+  update public.kl_portal_docs set withdrawn_at = now(), withdrawn_by_name = coalesce((select coalesce(nullif(btrim(p.name), ''), p.email) from public.profiles p where p.id = auth.uid()), 'Booking party changed'),
+         status = case when status = 'Waiting' then 'Withdrawn' else status end where booking_id = new.id and withdrawn_at is null;
+  return null;
+end $$;
+drop trigger if exists zz_kl_portal_party_changed on public.bookings;
+create trigger zz_kl_portal_party_changed after update of booking_party_id on public.bookings for each row
+  when (nullif(btrim(old.booking_party_id::text), '') is not null and old.booking_party_id is distinct from new.booking_party_id) execute function public.tg_kl_portal_party_changed();
 
 -- ---------- customer: the bodies of the 3810 helpers
 create or replace function public._kl_portal_docs() returns table(id uuid, booking_ref text, slot text, version integer, file_name text, published_at timestamptz)
@@ -225,6 +267,7 @@ begin
   if not found then return false; end if;
   if d.booking_id not in (select public._kl_portal_mine()) then raise exception 'That draft was not found.' using errcode = 'no_data_found'; end if;
   select b.booking_ref into v_ref from public.bookings b where b.id = d.booking_id for update; -- in the same order as sending
+  perform 1 from public.bls l where l.id = (select x.bl_id from public.kl_portal_docs x where x.id = p_review) for update; -- an Admin issuing it at this moment comes first, or waits for the answer
   select * into d from public.kl_portal_docs x where x.id = p_review for update;
   -- the BL this draft is of: another BL of the same booking may be out already
   if (select l.status from public.bls l where l.id = d.bl_id) in ('Issued', 'Released') then raise exception 'The BL is issued. Send us a message for a change.' using errcode = 'restrict_violation'; end if;
@@ -239,7 +282,7 @@ begin
   if v_yes then perform public._kl_bl_mark(d.bl_id, 'Approved');
   else
     perform public._kl_bl_mark(d.bl_id, 'Draft');
-    perform public._kl_bl_unapprove(d.bl_id, true, 'The customer asked for a correction.');
+    perform public._kl_bl_unapprove(d.bl_id, 'The customer asked for a correction.');
   end if;
   perform public._portal_note(v_t, public.rks_portal_party(), auth.uid(), case when v_yes then 'Approved BL draft' else 'Asked for a BL correction' end, v_ref || ' draft ' || d.version);
   for u in select a from public._portal_alert(v_t, 'rb.documents.approve_file.use') a union select d.sent_by where exists (select 1 from public.memberships m where m.user_id = d.sent_by and m.tenant_id = v_t) loop
@@ -264,17 +307,29 @@ select pg_temp.swap(3820, 'public.tg_kl_bl_sign_guard()', $a$begin
   end if;
   if not public._kl_bl_needs_sign(new.bl_type)$b$);
 
+-- BL approvals (3740): an approval that the customer's correction took back does not read as Approved any more
+select pg_temp.swap(3820, 'public.kl_bl_approval_list()', $a$public._kl_bl_stamp(l.booking_id, l.bl_type, l.current_fields) then 'Changed'$a$, $b$public._kl_bl_stamp(l.booking_id, l.bl_type, l.current_fields)
+          or a.status = 'Approved' and l.role = 'House' and public._kl_portal_on(l.tenant_id) and not exists (select 1 from public.kl_bl_signoffs s where s.bl_id = l.id and s.stamp = a.payload ->> 'stamp') /* 3820 */ then 'Changed'$b$);
+
+-- and the list says when the customer's yes is still missing (src/lib/blApprovals.ts)
+select pg_temp.swap(3820, 'public.kl_bl_approval_list()', $a$'for_me', me.adm and s.st = 'Waiting',$a$, $b$'for_me', me.adm and s.st = 'Waiting', 'customer', case when s.st = 'Waiting' then public._kl_bl_customer_ok(l.id) end, /* 3820 */$b$);
+-- the booking page asks for the next step by the customer's real answer to each House BL, not by a step ticked by hand (src/lib/klGlance.ts): none, sent, changed, correction, ok
+create or replace function public._kl_bl_draft_state(p_bl uuid) returns jsonb language sql stable security definer set search_path to 'public' as $$
+  select case when public._kl_portal_on(l.tenant_id) then jsonb_build_object('is', case when d.id is null then 'none' when d.status = 'Correction' then 'correction' when d.text_stamp is distinct from public._kl_draft_text(l.booking_id, l.current_fields) then 'changed'
+              when d.status = 'Approved' then 'ok' else 'sent' end, 'on', public.kl_local_date(d.sent_at)) end
+    from public.bls l left join lateral (select x.* from public.kl_portal_docs x where x.bl_id = l.id and x.slot = 'HBL_DRAFT' and x.withdrawn_at is null order by x.version desc limit 1) d on true where l.id = p_bl $$;
+select pg_temp.swap(3820, 'public.kl_booking_glance(uuid)', $a$'sign', public._kl_bl_needs_sign(l.bl_type),$a$, $b$'sign', public._kl_bl_needs_sign(l.bl_type), 'draft', public._kl_bl_draft_state(l.id), /* 3820 */$b$);
+
 -- ---------- a file on the booking is not on the portal by itself any more. Agents: as before
 select pg_temp.swap(3820, 'public.tg_portal_booking_document()', $a$  perform public.portal_notify_booking(new.tenant_id, b.party, $a$, $b$  perform public.portal_notify_booking(new.tenant_id, case when not public._kl_portal_on(new.tenant_id) then b.party end, $b$);
-select pg_temp.swap(3820, 'public.portal_my_documents()', $a$   where public.portal_kind() is not null
-$a$, $b$   where public.portal_kind() is not null and not (public.portal_kind() = 'customer' and public._kl_portal_on(public.auth_tenant_id())) -- 3820: they see what was sent
-$b$);
+select pg_temp.swap(3820, 'public.portal_my_documents()', $a$   where public.portal_kind() is not null and d.removed_at is null$a$,
+  $b$   where public.portal_kind() is not null and not (public.portal_kind() = 'customer' and public._kl_portal_on(public.auth_tenant_id())) /* 3820: they see what was sent */ and d.removed_at is null$b$);
 select pg_temp.swap(3820, 'public.portal_booking_document_file(uuid)', $a$     and public.portal_kind() is not null
 $a$, $b$     and public.portal_kind() is not null and not (public.portal_kind() = 'customer' and public._kl_portal_on(public.auth_tenant_id())) -- 3820
 $b$);
 
 revoke all on function public._kl_portal_on(uuid), public._kl_portal_mine(), public._kl_bl_issued(uuid), public._kl_draft_text(uuid, jsonb), public._kl_draft_stamp(uuid), public._kl_bl_customer_text(uuid, uuid, jsonb), public._kl_bl_customer_ok(uuid),
-  public._kl_bl_mark(uuid, text), public._kl_bl_unapprove(uuid, boolean, text), public._kl_portal_docs(), public._kl_portal_doc_file(uuid), public._kl_portal_drafts(), public._kl_portal_decide_draft(uuid, boolean, text), public.tg_kl_do_void_portal() from public, anon, authenticated;
+  public._kl_bl_mark(uuid, text), public._kl_bl_unapprove(uuid, text), public._kl_portal_docs(), public._kl_portal_doc_file(uuid), public._kl_portal_drafts(), public._kl_portal_decide_draft(uuid, boolean, text), public.tg_kl_do_void_portal(), public.tg_kl_bl_cancelled_portal(), public.tg_kl_bl_amended_portal(), public.tg_kl_portal_party_changed(), public._kl_bl_draft_state(uuid) from public, anon, authenticated;
 do $g$ declare s text; begin
   foreach s in array array['kl_portal_doc_send(uuid,uuid,text,uuid,text,text)', 'kl_portal_doc_hide(uuid)', 'kl_portal_docs_staff(uuid)', 'kl_bl_draft_mail_tick(uuid,boolean)'] loop
     execute format('revoke all on function public.%s from public, anon', s); execute format('grant execute on function public.%s to authenticated', s);

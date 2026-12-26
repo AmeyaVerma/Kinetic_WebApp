@@ -15,6 +15,7 @@ export const blApprovalAt = (id: string) => `${BL_APPROVALS_PATH}?open=${id}`
 
 export interface BlRequest extends ApprovalBase {
   bl_id: string; booking_id: string; /** Original, Surrender, Seaway, Express */ doc_kind: string; role: 'House' | 'Master'; route: string; bl_status: 'Draft' | 'Issued' | 'Released' | 'Cancelled'
+  /** why the customer's yes to the draft is still missing (SQL 3820); null = it is there, or not asked for */ customer?: string | null
 }
 
 /** Kinetic, once the switch is on. RKS counts every switch as on, so the company is asked too. */
@@ -50,10 +51,12 @@ export function splitBls(all: BlRequest[]) {
   const waiting = all.filter((r) => r.status === 'Waiting' && !r.for_me)
   return { you, waiting, done: all.filter((r) => r.latest && r.status !== 'Waiting' && !you.includes(r)) }
 }
+/** Closed by the customer's answer or by a new draft (SQL 3820), not by a person: the words say why. */
+export const blClosedItself = (r: BlRequest): string | null => (r.status === 'Rejected' && r.people[0]?.name === 'Admin' && r.people[0].comment ? r.people[0].comment : null)
 /** One short line on where it stands. */
 export function blStateLine(r: BlRequest): string {
   if (r.status === 'Waiting') return r.for_me ? 'Waiting for you' : 'Waiting for an Admin'
-  if (r.status === 'Rejected') return `Sent back by ${shortName(r.people[0]?.name ?? 'an Admin')}`
+  if (r.status === 'Rejected') return blClosedItself(r)?.replace(/\.$/, '') ?? `Sent back by ${shortName(r.people[0]?.name ?? 'an Admin')}`
   if (r.status === 'Changed') return 'Changed after it was sent'
   if (r.status === 'Withdrawn') return 'The BL is cancelled'
   return r.bl_status === 'Issued' || r.bl_status === 'Released' ? 'Approved and issued' : 'Approved'

@@ -34,7 +34,7 @@ create or replace function public.portal_role_can(a text) returns boolean langua
 create trigger m1 after insert on public.portal_thread_messages for each row execute function public.tg_portal_doc_ask_answered();
 create trigger m2 after insert on public.portal_thread_messages for each row execute function public.tg_portal_message_to_staff();
 \ir ../../supabase/migrations/3803_portal_rules_staff_side.sql
-\ir ../../supabase/migrations/3803_proof.sql
+\ir ../../supabase/proofs/3803_proof.sql
 
 create function public.new_login(n int, party int, r text default 'Operations') returns uuid language plpgsql as $$ declare j jsonb; begin
   j := public.portal_staff_login_precheck(public.u(party), 'p' || n || '@example.com', 'Person ' || n, r);

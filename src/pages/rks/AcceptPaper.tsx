@@ -8,6 +8,10 @@ import { REQUEST_FILE_BUCKET } from '../../components/portalShell/portalApi'
 import { parseFiles, type PortalFile } from '../../lib/portalFiles'
 import { uploadFiles } from '../../lib/ffDocs'
 import { useAccess } from '../../lib/access'
+import { fmtDateTime } from '../../lib/dates'
+import { toastError } from '../../components/ui/Toast'
+import { useFeature } from '../../lib/features'
+import { siFromForm, SI_READER } from '../../lib/siRead'
 import { formRows, siTick, slotOf, staysOnRequest, type PaperAsk } from './paperRules'
 
 /** Staff check a paper from a Kinetic customer before it goes on the booking (SQL 3822): an SI field by field, a file by its tick. */
@@ -20,6 +24,7 @@ export function AcceptPaper({ ask, onDone, onClose }: { ask: PaperAsk; onDone: (
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const stays = staysOnRequest(ask)
+  const beside = useFeature('bl_si_compare') && !!ask.form && ask.kind === 'nvocc' && !!ask.record_id // the BL screen shows the customer's SI beside the BL (SQL 3741)
   const access = useAccess(), needs = access.loaded ? siTick(ask, access.can) : null
   useEffect(() => {
     if (ask.form) return
@@ -49,13 +54,32 @@ export function AcceptPaper({ ask, onDone, onClose }: { ask: PaperAsk; onDone: (
     }
     return out
   }
+  /** An SI typed as a form becomes one page among the booking's SI files. It never stops the accept: the fields go on the booking either way. */
+  const page = async (): Promise<{ path: string; name: string }[]> => {
+    try {
+      const { siPaperBlob } = await import('../../lib/pdf/kinetic/klSiForm'), ref = ask.ref ?? 'SI'
+      const blob = await siPaperBlob({ ref, by: ask.owner_name ?? 'the customer', on: fmtDateTime(ask.answered_at ?? ask.created_at ?? new Date().toISOString()), rows: rows.map((r) => ({ label: r.label, text: r.now })) })
+      const name = `SI_from_customer_${ref.replace(/[^a-zA-Z0-9._-]/g, '_')}.pdf`, path = `${ask.record_id}/portal/${Date.now()}0_${name}`
+      const up = await supabase.storage.from('booking-documents').upload(path, blob, { contentType: 'application/pdf' })
+      if (up.error) throw new Error(up.error.message)
+      return [{ path, name }]
+    } catch { return [] }
+  }
+  /** What they typed is kept as the reading of that page, so the BL screen compares with their own words. Without it the page is read like any other file. */
+  const keepReading = async (path: string) => {
+    const { data } = await supabase.rpc('kl_si_list', { p_booking: ask.record_id })
+    const f = (data as { files: { id: string; path: string }[] } | null)?.files.find((x) => x.path === path)
+    if (f) await supabase.rpc('kl_si_read_save', { p_file: f.id, p_reader: SI_READER, p_read: siFromForm(ask.form!), p_method: 'text' })
+  }
   const accept = async () => {
     setBusy(true); setErr('')
     try {
-      const done = onBooking ?? (await copy())
+      const done = onBooking ?? (beside ? await page() : await copy())
       setOnBooking(done)
       const { error } = await supabase.rpc('kl_paper_accept', { p_ask: ask.id, p_fields: ask.form ? [...take] : null, p_files: done })
       if (error) throw new Error(error.code === 'PGRST202' ? 'Checking papers is not switched on yet.' : error.message)
+      if (beside && done[0]) await keepReading(done[0].path)
+      else if (beside) toastError('Accepted. The SI could not be saved as a file, so it does not show beside the BL.')
       onDone()
     } catch (e) { setErr(e instanceof Error ? e.message : 'That did not work. Try again.') }
     setBusy(false)

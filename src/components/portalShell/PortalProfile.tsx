@@ -1,7 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { blWords, shortName } from './names'
 import { privacyLink } from '../../lib/privacyPage'
-import { PORTAL_SITES } from '../../lib/portalHost'
 import type { CompanyKind } from '../../lib/company'
 import { roleCan, roleLabel, roleOptions } from '../../lib/portalRoles'
 import { expiryState, type PortalProfile } from '../../lib/portalProfile'
@@ -29,7 +28,6 @@ const day = (iso: string | null) => {
 
 export function ProfilePage({ company, tenantId, savedParties = false }: { company: CompanyKind; tenantId: string | null; savedParties?: boolean }) {
   const short = shortName(company)
-  const site = PORTAL_SITES[company]
   const privacy = privacyLink(company)
   const [p, setP] = useState<PortalProfile | null>(null)
   const [problem, setProblem] = useState('')
@@ -50,7 +48,7 @@ export function ProfilePage({ company, tenantId, savedParties = false }: { compa
         <PeopleCard p={p} company={company} short={short} tenantId={tenantId} onChanged={reload} />
         <EmailCard company={company} short={short} />
       </div>
-      {privacy && <p className="mt-4 text-[13px]"><a href={privacy} target="_blank" rel="noopener" className="font-semibold hover:underline" style={{ color: site.colour }}>Privacy: how {short} keeps your details</a></p>}
+      {privacy && <p className="mt-4 text-[13px]"><a href={privacy} target="_blank" rel="noopener" className={LINK}>Privacy: how {short} keeps your details</a></p>}
     </>
   )
 }

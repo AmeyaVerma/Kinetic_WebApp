@@ -3,7 +3,7 @@ alter table public.ff_shipments add line_booking_no text, add port_of_loading_id
 alter table public.ff_containers add discharged_on date, add port_out_on date, add fpod_in_on date, add fpod_out_on date, add cfs_in_on date, add cfs_out_on date, add empty_dropoff_on date, add empty_pickup_on date, add gate_in_on date;
 create table public.sea_ports (id uuid, name text, country text, created_at timestamptz default now()); insert into sea_ports values (u(900), 'Demoport', 'Italy');
 \ir ../../supabase/migrations/3804_portal_customer_sheet.sql
-\ir ../../supabase/migrations/3804_proof.sql
+\ir ../../supabase/proofs/3804_proof.sql
 insert into parties (id, display_name) values (u(220), 'Sheet Co'); insert into profiles (id, name) values (u(60), 'Sheet login'); insert into portal_accounts (user_id, tenant_id, party_id, portal_role) values (u(60), u(100), u(220), 'Viewer');
 insert into ff_shipments (id, tenant_id, ref, booking_party_id, booking_type, port_of_loading, destination, number_of_containers, line_booking_no, customer_sheet_remark, pol_etd) values
   (u(360), u(100), 'SH-OPEN', u(220), 'Import', 'demoport', 'Nhava Sheva', '2 x 20', 'LINE1', 'Rolled to next vessel', '2026-12-02'), (u(361), u(100), 'SH-ALLBACK', u(220), 'Import', 'demoport', 'X', '1', null, null, null),

@@ -48,11 +48,11 @@ insert into invoices (id, tenant_id, invoice_no, booking_id, party_id, grand_tot
 insert into approved values (u(1413), 500);
 
 \i :mig/3810_portal_rules_switch.sql
-\i :mig/3810_proof.sql
+\i :mig/../proofs/3810_proof.sql
 \i :mig/3811_portal_rules_customer_side.sql
-\i :mig/3811_proof.sql
+\i :mig/../proofs/3811_proof.sql
 \i :mig/3812_portal_rules_staff_side.sql
-\i :mig/3812_proof.sql
+\i :mig/../proofs/3812_proof.sql
 select ok('RKS: every answer is the same after 3812', rks_answers() = a) from _before;
 select who(11); select ok('RKS: two more columns, and the rules read as on', (select bool_and(kind = 'ff' and status_text is null) from rks_portal_shipments()) and (rks_portal_home() ->> 'portal_rules')::boolean and not rks_portal_shipment('DEMO1') ? 'kind');
 
@@ -73,7 +73,7 @@ select ok('nine stubs', (select count(*) = 9 from _stubs));
 
 \i :here/kl-shared-fill.sql
 \i :mig/3830_portal_rules_on.sql
-\i :mig/3830_proof.sql
+\i :mig/../proofs/3830_proof.sql
 select ok('RKS: every answer is the same after 3830', rks_answers() = a) from _before;
 select who(1, 1200); select ok('Fedrex: off', not _portal_rules_on(u(1200)));
 
@@ -109,7 +109,7 @@ select ok('an NVOCC document and a draft open', (select storage_path = 'k/hbl.pd
 select ok('15: drafts of both trades, a view-only login may answer', (select count(*) = 2 and bool_and(can_answer) from rks_portal_hbl_drafts()));
 do $$ begin perform rks_portal_decide_hbl_draft(u(1701), true); perform rks_portal_decide_hbl_draft((select id from ff_hbl_draft_reviews where doc_file_id = u(1510)), true); end $$;
 select ok('15: each answer lands in its own trade', (select status = 'Approved' from kl_portal_docs where id = u(1701)) and (select status = 'Approved' and decided_via = 'Portal' from ff_hbl_draft_reviews where doc_file_id = u(1510)));
-select ok('25: the answer is noted', exists (select 1 from portal_activity where tenant_id = u(1100) and action = 'Approved HBL draft'));
+select ok('25: the answer is noted', exists (select 1 from portal_activity where tenant_id = u(1100) and action = 'Approved BL draft'));
 select who(1001, 1100); do $$ begin perform approve_ff_doc_file(u(1510), true); end $$;
 select who(1012, 1100); do $$ begin perform rks_portal_decide_hbl_draft((select id from ff_hbl_draft_reviews where doc_file_id = u(1510)), false, 'Weight is wrong'); end $$;
 select ok('16: a correction takes both approvals back', (select approved_at is null from ff_doc_files where id = u(1510)) and (select status = 'Correction' from ff_hbl_draft_reviews where doc_file_id = u(1510)));

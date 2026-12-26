@@ -10,6 +10,7 @@ create function auth.uid() returns uuid language sql stable as $$ select nullif(
 create function public.u(n int) returns uuid language sql immutable as $$ select ('00000000-0000-0000-0000-' || lpad(n::text, 12, '0'))::uuid $$;
 create function public.try_uuid(t text) returns uuid language plpgsql immutable as $$ begin return t::uuid; exception when others then return null; end $$;
 create table public._functions_before (migration int not null, signature text not null, body text not null, kept_at timestamptz not null default now(), primary key (migration, signature));
+insert into public._functions_before values (3756, '(done)', 'select 1'); -- 3800 stops when the ERP files have not run
 create table public.memberships (tenant_id uuid, user_id uuid, role text);
 create table public.profiles (id uuid primary key, name text, email text, status text default 'Active');
 create table public.parties (id uuid primary key, display_name text, legal_name text);
@@ -21,7 +22,7 @@ create table public.ff_shipments (id uuid primary key, tenant_id uuid, ref text,
 create table public.invoices (id uuid primary key, tenant_id uuid, invoice_no text, zoho_invoice_number text, zoho_invoice_id text, erp_ref text, doc_kind text default 'Tax Invoice', type text default 'AR', made_in_erp boolean default true, locked_at timestamptz default now(),
   deleted_at timestamptz, cancelled_at timestamptz, customer_po_number text, pdf_path text, receipt_path text, receipt_name text, due_date date, total_inr numeric, booking_id uuid, ff_shipment_id uuid, party_id uuid, currency text default 'INR', grand_total numeric, invoice_date date default current_date, created_at timestamptz default now(),
   paid_at timestamptz, published_to_portal boolean default true, reported_paid_on date, reported_amount numeric, reported_reference text, reported_proof_path text, reported_at timestamptz, reported_by uuid);
-create table public.invoice_receipts (invoice_id uuid, received_on date, amount numeric, voided_at timestamptz, created_at timestamptz default clock_timestamp());
+create table public.invoice_receipts (invoice_id uuid, received_on date, amount numeric, voided_at timestamptz, created_at timestamptz default clock_timestamp(), id uuid default gen_random_uuid(), currency text default 'INR', tds_amount numeric default 0, mode text default 'Bank transfer', reference text, note text, is_test boolean default false);
 create table public.ff_doc_files (id uuid primary key, tenant_id uuid, ff_shipment_id uuid, slot text, version int, status text default 'Uploaded', deleted_at timestamptz, approved_at timestamptz, approved_by_name text, visible_to_portal boolean default false);
 create table public.ff_hbl_draft_reviews (id uuid primary key default gen_random_uuid(), tenant_id uuid, ff_shipment_id uuid, doc_file_id uuid, version int, sent_at timestamptz not null default now(), sent_by uuid, sent_by_name text,
   status text not null default 'Waiting' check (status in ('Waiting', 'Approved', 'Correction', 'Withdrawn')), decided_at timestamptz, decided_by uuid, decided_by_name text, decided_by_party text, correction text, withdrawn_at timestamptz, withdrawn_by_name text);
@@ -241,10 +242,13 @@ insert into public.invoices (id, tenant_id, invoice_no, ff_shipment_id, party_id
 insert into public.invoice_receipts (invoice_id, received_on, amount) values (u(401), current_date, 400);
 update public.invoices set invoice_date = date '2020-01-15' where id = u(402);
 insert into public.closed_months values (u(100), date '2020-01-01');
-insert into public.ff_doc_files (id, tenant_id, ff_shipment_id, slot, version) values (u(500), u(100), u(300), 'HBL_DRAFT', 1), (u(501), u(100), u(300), 'HBL', 1), (u(502), u(100), u(301), 'HBL_DRAFT', 1);
+insert into public.ff_doc_files (id, tenant_id, ff_shipment_id, slot, version) values (u(500), u(100), u(300), 'HBL_DRAFT', 1), (u(501), u(100), u(300), 'CAN', 1), (u(502), u(100), u(301), 'HBL_DRAFT', 1);
 
+set check_function_bodies = off;
+\ir live-3800.sql
+set check_function_bodies = on;
 \ir ../../supabase/migrations/3800_portal_pay_now_and_hbl_by_mail.sql
-\ir ../../supabase/migrations/3800_proof.sql
+\ir ../../supabase/proofs/3800_proof.sql
 
 create function public.who(n int) returns void language sql as $$ select set_config('t.uid', public.u(n)::text, false) $$;
 create function public.ok(what text, yes boolean) returns void language plpgsql as $$ begin if yes is not true then raise exception 'FAIL %', what; end if; raise notice 'PASS %', what; end $$;
@@ -277,6 +281,12 @@ select refused('zero', pay('[' || it(401, 0) || ']'), 'amount');
 select refused('nothing chosen', pay('[]'), 'at least one');
 select refused('proof of another invoice', pay('[' || it(401, 600) || ']', 'UTR1234567', current_date, u(100) || '/payment-proofs/' || u(406) || '/x.pdf'), 'proof');
 select ok('nothing was saved by a refused report', not exists (select 1 from invoices where reported_at is not null) and not exists (select 1 from notifications));
+-- the call for one invoice of an older page: the same checks, and it cannot write over a report
+select refused('older call: more than is left', format('select rks_portal_report_payment(%L, current_date, 9999999, %L)', u(402), 'UTR9999999'), 'more than what is left'); select refused('older call: a short UTR', format('select rks_portal_report_payment(%L, current_date, 500, %L)', u(402), 'zzzz'), 'full UTR');
+select refused('older call: a credit note', format('select rks_portal_report_payment(%L, current_date, 50, %L)', u(405), 'UTR9999999'), 'credit note'); select refused('older call: another customer''s', format('select rks_portal_report_payment(%L, current_date, 50, %L)', u(403), 'UTR9999999'), 'not found');
+-- receipts
+select ok('receipts of their own invoices', (select count(*) = 1 and bool_and(invoice_no = 'A1' and booking_ref = 'DEMO1' and amount = 400) from portal_receipts()));
+select who(12); select ok('no receipts for a login that sees no invoices', not exists (select 1 from portal_receipts())); select who(21); select ok('nor for another customer', not exists (select 1 from portal_receipts())); select who(1); select ok('staff do not use it', not exists (select 1 from portal_receipts()));
 select who(12); select refused('customer Operations', pay('[' || it(401, 600) || ']'), 'cannot report');
 select who(1); select refused('staff', pay('[' || it(401, 600) || ']'), 'cannot report');
 select refused('the closed month still holds for any other change', format('update invoices set grand_total = 1 where id = %L', u(402)), 'closed period');
@@ -286,7 +296,7 @@ select ok('both carry the UTR', (select count(*) = 2 and sum(reported_amount) = 
 select ok('the switches are off again', coalesce(current_setting('app.booking_close', true), '') = '' and coalesce(current_setting('app.payment_report', true), '') = '');
 select ok('admin and finance get one notice each', (select count(*) = 2 and bool_and(body like 'INR 1,100.00%A1, A2%') from notifications where type = 'payment_reported'));
 select ok('shows as sent', (select report_open and not payable and reported_reference = 'UTR1234567' from rks_portal_payable() where id = u(401)));
-select refused('told twice', pay('[' || it(401, 600) || ']'), 'already told');
+select refused('told twice', pay('[' || it(401, 600) || ']'), 'already told'); select refused('nor through the older call', format('select rks_portal_report_payment(%L, current_date, 700, %L)', u(401), 'OTHER12345'), 'already told');
 -- Finance records part of it: the rest can be paid again
 insert into invoice_receipts (invoice_id, received_on, amount) values (u(401), current_date, 200);
 select ok('after a receipt the rest is open again', (select balance = 400 and payable and not report_open from rks_portal_payable() where id = u(401)));
@@ -333,7 +343,7 @@ select refused('a portal yes cannot be unticked', format('select rks_hbl_draft_m
 
 -- 3801: the customer's PDF
 \ir ../../supabase/migrations/3801_portal_invoice_pdf.sql
-\ir ../../supabase/migrations/3801_proof.sql
+\ir ../../supabase/proofs/3801_proof.sql
 insert into invoices (id, tenant_id, invoice_no, ff_shipment_id, party_id, grand_total, doc_kind, locked_at, invoice_date) values (u(410), u(100), 'PF1', u(301), u(200), 800, 'Proforma', null, date '2020-01-10');
 insert into approved values (u(410), 800);
 create function put(n text) returns void language plpgsql as $$ begin set local role authenticated; insert into storage.objects values ('booking-documents', n); reset role; end $$;
@@ -365,5 +375,5 @@ select ok('3801 undone', to_regprocedure('public.rks_portal_pdf_wanted(uuid[])')
 
 \ir ../../supabase/migrations/3800_undo.sql
 do $$ begin perform approve_ff_doc_file(u(500), true); end $$;
-select ok('undo puts the old functions back', (select approved_at is not null from ff_doc_files where id = u(500)) and to_regprocedure('public.rks_portal_bank()') is null and not exists (select 1 from _functions_before));
+select ok('undo puts the old functions back', (select approved_at is not null from ff_doc_files where id = u(500)) and to_regprocedure('public.rks_portal_bank()') is null and to_regprocedure('public.portal_receipts()') is null and (select array_agg(migration) = array[3756] from _functions_before));
 \echo pay-db ok

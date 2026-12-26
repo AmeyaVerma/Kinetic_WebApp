@@ -1,6 +1,7 @@
 import { Fragment } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { PCard, Empty, LINK } from '../../../components/portalShell/PortalShell'
+import { blWords } from '../../../components/portalShell/names'
 import { portalStatus } from '../../../lib/portalStatus'
 import type { CompanyKind } from '../../../lib/company'
 import { day, type RksInvoice, type RksShipmentRow } from './rksPortal'
@@ -26,7 +27,7 @@ export function CustomerSheet({ company, sheet, rows, invoices, today }: { compa
               <div className="ops-sheet-band">{s.title} <span className="ops-sheet-band-n">· {s.count}</span></div>
               <table className="ops-sheet-table">
                 <thead><tr>
-                  {['Booking No.', 'HBL No.', 'Containers', s.type === 'Import' ? 'Shipper' : 'Consignee', 'POL', 'POD', 'FPOD', 'Line', 'Vessel', 'ETD POL', 'ETA POD', 'Status', ...(invoices ? ['Payment'] : []), 'Remarks']
+                  {['Booking No.', blWords(company, 'HBL No.'), 'Containers', s.type === 'Import' ? 'Shipper' : 'Consignee', 'POL', 'POD', 'FPOD', 'Line', 'Vessel', 'ETD POL', 'ETA POD', 'Status', ...(invoices ? ['Payment'] : []), 'Remarks']
                     .map((h) => <th key={h} className="!px-2 !py-[7px] !text-center !text-[color:var(--rail-text-active)]">{h}</th>)}
                 </tr></thead>
                 <tbody>

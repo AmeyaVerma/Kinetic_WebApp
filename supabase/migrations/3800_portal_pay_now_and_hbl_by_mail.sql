@@ -1,3 +1,7 @@
+-- A second run stops here and changes nothing; 3800_undo.sql opens it again. Run as one transaction.
+do $once$ begin if exists (select 1 from public._functions_before where migration = 3800 and signature = '(done)') then raise exception '3800 has already been run. Nothing was changed.'; end if; end $once$;
+-- Our files are written on top of the ERP's 3500 to 3758. Without those they would run, and the ERP files would stop half way later.
+do $erp$ begin if not exists (select 1 from public._functions_before where migration = 3756 and signature = '(done)') then raise exception '3800: run the ERP files 3500 to 3758 first (docs/release/claude-rks-portal-new-ui.md). Nothing was changed.'; end if; end $erp$;
 -- 3800 (Siddharth, 26 Dec 2026): customer portal "Pay now" and the HBL draft answer by mail.
 -- 1. Pay now: the customer sees our bank details, pays by bank transfer, then gives one UTR for one or several invoices. No gateway, and nothing
 --    here marks an invoice paid: Finance checks the bank and records the receipt as before. Finance gets a bell notice.
@@ -5,7 +9,7 @@
 --    after the customer approved it (portal or mail).
 insert into public._functions_before (migration, signature, body)
 select 3800, p.oid::regprocedure::text, pg_get_functiondef(p.oid) from pg_proc p
- where p.pronamespace = 'public'::regnamespace and p.proname in ('approve_ff_doc_file', 'rks_hbl_draft_reviews', 'tg_period_lock', 'rks_portal_decide_hbl_draft', 'rks_send_hbl_draft_to_portal') on conflict do nothing;
+ where p.pronamespace = 'public'::regnamespace and p.proname in ('rks_portal_report_payment', 'approve_ff_doc_file', 'rks_hbl_draft_reviews', 'tg_period_lock', 'rks_portal_decide_hbl_draft', 'rks_send_hbl_draft_to_portal') on conflict do nothing;
 
 -- 1. Pay now ---------------------------------------------------------------------------------------------------------
 -- A customer's report still waits for Finance: made, not paid, and no receipt recorded since.
@@ -92,6 +96,22 @@ begin
   end loop;
   return cardinality(v_ids);
 end $$;
+
+-- The call for one invoice of a page that was not reloaded: the same checks, or it would write over the UTR that Finance is checking.
+create or replace function public.rks_portal_report_payment(p_invoice uuid, p_paid_on date, p_amount numeric, p_reference text, p_proof_path text default null) returns void
+language plpgsql security definer set search_path to 'public' as $$
+begin
+  perform public.rks_portal_report_payments(jsonb_build_array(jsonb_build_object('invoice', p_invoice, 'amount', p_amount)), p_paid_on, p_reference, p_proof_path);
+end $$;
+
+-- What we have received, on the invoices this login sees. Nothing of a voided receipt, and none of our notes.
+create or replace function public.portal_receipts()
+returns table(id uuid, invoice_no text, booking_ref text, received_on date, currency text, amount numeric, tds_amount numeric, mode text, reference text)
+language sql stable security definer set search_path to 'public' as $$
+  select r.id, x.invoice_no, x.booking_ref, r.received_on, r.currency, r.amount, r.tds_amount, r.mode, r.reference
+    from public.rks_portal_invoices() x join public.invoice_receipts r on r.invoice_id = x.id
+   where r.voided_at is null and not coalesce(r.is_test, false) order by r.received_on desc, r.created_at desc
+$$;
 
 -- Staff: the money is not in our bank (wrong UTR, transfer failed). The invoice goes back to "To pay" on the portal and the customer is told.
 create or replace function public.rks_payment_report_reject(p_invoice uuid, p_reason text) returns void
@@ -205,10 +225,11 @@ begin
 end $x$;
 
 do $g$ declare s text; begin
-  foreach s in array array['rks_portal_payable()', 'rks_portal_bank()', 'rks_portal_report_payments(jsonb,date,text,text)', 'rks_payment_report_reject(uuid,text)',
+  foreach s in array array['rks_portal_payable()', 'portal_receipts()', 'rks_portal_bank()', 'rks_portal_report_payments(jsonb,date,text,text)', 'rks_payment_report_reject(uuid,text)',
                            'rks_hbl_draft_reviews(uuid)', 'rks_hbl_draft_mail_tick(uuid,boolean)'] loop
     execute format('revoke all on function public.%s from public, anon', s);
     execute format('grant execute on function public.%s to authenticated', s);
   end loop;
 end $g$;
+insert into public._functions_before (migration, signature, body) values (3800, '(done)', 'select 1');
 notify pgrst, 'reload schema';

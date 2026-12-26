@@ -61,9 +61,9 @@ export function ReviewFrame({ r, what, party, line, end, full, wide, onWide, onC
 }
 
 /** The comment, Reject and Approve, in the same places for every document. */
-export function DecideBar({ comment, onComment, busy, onReject, onApprove, blocked, busyWhy = 'One moment', label = 'Comment, optional', placeholder = 'Add a comment (optional)', extra }: {
+export function DecideBar({ comment, onComment, busy, onReject, onApprove, blocked, busyWhy = 'One moment', label = 'Comment, optional', placeholder = 'Add a comment (optional)', extra, grey = false }: {
   comment: string; onComment: (v: string) => void; busy: 'yes' | 'no' | string | null; onReject: () => void; onApprove: () => void; /** why it cannot be approved yet, in words */ blocked: string | null; busyWhy?: string
-  label?: string; placeholder?: string; /** one more button before the two */ extra?: ReactNode
+  label?: string; placeholder?: string; /** one more button before the two */ extra?: ReactNode; /** Approve also looks switched off while it is blocked */ grey?: boolean
 }) {
   return (
     <div className="space-y-2 lg:flex lg:items-stretch lg:gap-2.5 lg:space-y-0">
@@ -73,7 +73,7 @@ export function DecideBar({ comment, onComment, busy, onReject, onApprove, block
       <div className={`flex gap-2.5 ${extra ? 'lg:w-[420px]' : 'lg:w-[300px]'} lg:shrink-0`}>
         {extra}
         <Button variant="secondary" className={`${BIG_BUTTON} !border-danger !text-danger`} disabled={!!busy} why="One moment" onClick={onReject} data-testid="approval-reject">{busy === 'no' ? 'Rejecting…' : 'Reject'}</Button>
-        <Button className={BIG_BUTTON} disabled={!!busy || !!blocked} why={blocked ?? busyWhy} onClick={onApprove} data-testid="approval-approve">{busy === 'yes' ? 'Approving…' : 'Approve'}</Button>
+        <Button className={`${BIG_BUTTON} ${grey ? 'disabled:opacity-50' : ''}`} disabled={!!busy || !!blocked} why={blocked ?? busyWhy} onClick={onApprove} data-testid="approval-approve">{busy === 'yes' ? 'Approving…' : 'Approve'}</Button>
       </div>
     </div>
   )

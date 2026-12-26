@@ -27,6 +27,7 @@ export interface KlFacts {
   /** containers that are back with days over and no detention invoice yet, per booking; raised: the days are charged already, only the invoice is left */ detention: { ref: string; customer: string | null; n: number; raised?: boolean }[]
   /** proformas paid in full whose Tax Invoice is still to be made */ toTax?: { id: string; ref: string; customer: string | null; no: string | null }[]
   /** already asked for by another line (a purchase invoice is in), so the same booking does not ask twice */ billed?: Set<string>
+  /** the customer portal rules are on */ customerAnswers?: boolean
 }
 
 /** From this many days before arrival a paper for an import is ours to chase; before that nothing is late. */
@@ -56,7 +57,7 @@ export function nvDoTurn(needs: NvNeed[], o: { issued: boolean; held?: boolean }
 
 type BlStep = { who: 'documents' | 'approval' | 'customer' | 'accounts'; title: string; button: string }
 /** The next step of one House BL until it is released; null when nothing is to be done. */
-export function nvBlStep(b: NvBl, j: Pick<NvJob, 'ticks' | 'needs' | 'stage'>): BlStep | null {
+export function nvBlStep(b: NvBl, j: Pick<NvJob, 'ticks' | 'needs' | 'stage'>, /** the customer answers on the BL itself (SQL 3820), so a step ticked by hand says nothing */ answers = false): BlStep | null {
   if (b.status === 'Released' || b.status === 'Cancelled') return null
   if (b.status === 'Issued') {
     if (['Surrender', 'Seaway', 'Express', 'RFS'].includes(b.type) || j.stage < 3) return null
@@ -65,8 +66,9 @@ export function nvBlStep(b: NvBl, j: Pick<NvJob, 'ticks' | 'needs' | 'stage'>): 
   if (b.sign === 'waiting') return { who: 'approval', title: 'House BL', button: 'Open' }
   if (b.sign === 'approved') return { who: 'documents', title: 'Issue the House BL', button: 'Open BL' }
   if (b.sign === 'rejected') return { who: 'documents', title: 'House BL was sent back: correct it and ask again', button: 'Open BL' }
-  if (b.life === 'Approved' || j.ticks.includes('lc_hbl_draft_approved')) return { who: 'documents', title: 'Send the House BL to an Admin for approval', button: 'Open BL' }
-  if (b.life === 'Awaiting approval' || j.ticks.includes('lc_hbl_draft_sent')) return { who: 'documents', title: 'Get the House BL draft approved by the customer', button: 'Open BL' }
+  const ticks = answers ? [] : j.ticks
+  if (b.life === 'Approved' || ticks.includes('lc_hbl_draft_approved')) return { who: 'documents', title: 'Send the House BL to an Admin for approval', button: 'Open BL' }
+  if (b.life === 'Awaiting approval' || ticks.includes('lc_hbl_draft_sent')) return { who: 'documents', title: 'Get the House BL draft approved by the customer', button: 'Open BL' }
   return { who: 'documents', title: 'Send the House BL draft to the customer', button: 'Open BL' }
 }
 
@@ -91,7 +93,7 @@ export function klWork(f: KlFacts): WorkRow[] {
         if (imp && j.stage >= 5) go(`hbl:${j.id}`, comes, 'House BL not marked released', facts, 'Tick it', at(j.ref, 'lifecycle'))
         else go(`hbl:${j.id}`, imp ? comes : until(j.etd), 'Make the House BL', facts, 'Make the BL', at(j.ref, 'documents'))
       }
-      for (const b of j.bls) { const s = nvBlStep(b, j); if (s?.who === 'documents') go(`bl:${b.id}`, imp ? comes : until(j.etd), s.title, line(b.no ?? j.ref, b.no && j.ref, j.customer, imp ? when : sails), s.button, `/nvocc/${encodeURIComponent(j.ref)}/bl/${b.id}`) }
+      for (const b of j.bls) { const s = nvBlStep(b, j, f.customerAnswers); if (s?.who === 'documents') go(`bl:${b.id}`, imp ? comes : until(j.etd), s.title, line(b.no ?? j.ref, b.no && j.ref, j.customer, imp ? when : sails), s.button, `/nvocc/${encodeURIComponent(j.ref)}/bl/${b.id}`) }
       if (left.some((n) => n.key === 'terms') && (imp ? near : j.stage >= 1)) go(`terms:${j.id}`, imp ? comes : until(j.etd), 'Choose Prepaid or Collect on the booking', facts, 'Open booking', at(j.ref, 'shipment'))
       // the agent's confirmation: only where an outside agent collects (the database leaves it out at our own ports)
       if (left.some((n) => n.key === 'agent') && (imp ? near : j.stage >= 5)) go(`agent:${j.id}`, comes === null ? null : Math.min(comes, 0) || comes, "Mark the agent's collection", line(j.ref, j.customer, 'the agent collects this freight', when), 'Open', at(j.ref, 'documents'))
@@ -154,12 +156,12 @@ export function klWork(f: KlFacts): WorkRow[] {
 export const oneList = (...lists: WorkRow[][]): WorkRow[] => byUrgency(lists.flat())
 
 /** What waits on somebody else on the NVOCC side: approval of a BL, the customer's payment, the agent, or a colleague. */
-export function klWaiting(f: Pick<KlFacts, 'today' | 'me' | 'people' | 'jobs' | 'surrenders'>): Waiting[] {
+export function klWaiting(f: Pick<KlFacts, 'today' | 'customerAnswers' | 'me' | 'people' | 'jobs' | 'surrenders'>): Waiting[] {
   const out: Waiting[] = [], mine = (w: string) => w === 'documents' ? f.me.documents : w === 'accounts' ? f.me.accounts : w === 'containers' ? f.me.containers : false
   if (!f.me.documents && !f.me.accounts) return out
   for (const j of f.jobs) {
     if (j.held) continue
-    if (f.me.documents) for (const b of j.bls) if (nvBlStep(b, j)?.who === 'approval') out.push({ key: `nvbl:${b.id}`, title: `${b.no ?? j.ref} · House BL`, sub: 'Sent to an Admin for approval', who: 'Approval', to: `/nvocc/${encodeURIComponent(j.ref)}/bl/${b.id}` })
+    if (f.me.documents) for (const b of j.bls) if (nvBlStep(b, j, f.customerAnswers)?.who === 'approval') out.push({ key: `nvbl:${b.id}`, title: `${b.no ?? j.ref} · House BL`, sub: 'Sent to an Admin for approval', who: 'Approval', to: `/nvocc/${encodeURIComponent(j.ref)}/bl/${b.id}` })
     const comes = j.arrived ? 0 : j.eta ? gap(f.today, j.eta) : null
     if (j.dir !== 'Import' || j.do_no || comes === null || comes > PAPER_DAYS) continue
     const t = nvDoTurn(j.needs, { issued: false })

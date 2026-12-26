@@ -243,15 +243,16 @@ export function shipmentsCsv(rows: { ref: string; customerReference: string | nu
 }
 
 // SQL 1620 (features 19 Dec, section 4): receipts, customer statement and detention running per box ------------------
-/** Receipts come from the payment build's portal_receipts() (SQL 1600s, feature 1). Until it is on live the list is empty. */
+/** What we received on the customer's invoices: portal_receipts(), SQL 3800. */
 export interface RksReceipt {
   id: string; receiptNo: string | null; invoiceNo: string | null; bookingRef: string | null; receivedOn: string; currency: string
   amount: number; tdsAmount: number; mode: string | null; reference: string | null
 }
 
-export async function loadRksReceipts(): Promise<RksReceipt[]> {
+/** null when it could not be read (or before SQL 3800): the page then shows no tab, and never says that nothing was received. */
+export async function loadRksReceipts(): Promise<RksReceipt[] | null> {
   const { data, error } = await supabase.rpc('portal_receipts')
-  if (error) return []
+  if (error) return null
   return ((data ?? []) as Row[]).map((r) => ({
     id: String(r.id ?? r.receipt_id), receiptNo: s(r.receipt_no), invoiceNo: s(r.invoice_no), bookingRef: s(r.booking_ref),
     receivedOn: String(r.received_on ?? r.receipt_date ?? r.date ?? ''), currency: String(r.currency ?? 'INR'), amount: Number(r.amount ?? 0),

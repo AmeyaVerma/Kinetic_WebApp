@@ -1,3 +1,5 @@
+-- A second run stops here and changes nothing; 3804_undo.sql opens it again. Run as one transaction.
+do $once$ begin if exists (select 1 from public._functions_before where migration = 3804 and signature = '(done)') then raise exception '3804 has already been run. Nothing was changed.'; end if; end $once$;
 -- 3804 (Siddharth, 26 Dec 2026): the customer sheet on the home page of the RKS customer portal, open bookings only. After 3803.
 -- The same columns staff send in the Customer sheet (DSR). Only the customer's own bookings: the list comes from rks_portal_shipments().
 -- Steps are sent by their code for the few the sheet has words for (src/lib/latestUpdate.ts); invoices, payments, job orders and the MBL never leave.
@@ -35,4 +37,5 @@ create or replace function public.rks_portal_sheet() returns jsonb language sql 
    where not (m.booking_type = 'Import' and coalesce(b.back, 0) > 0 and b.back >= greatest(b.n, m.booked)) $$;
 revoke all on function public.rks_portal_sheet() from public, anon;
 grant execute on function public.rks_portal_sheet() to authenticated;
+insert into public._functions_before (migration, signature, body) values (3804, '(done)', 'select 1');
 notify pgrst, 'reload schema';

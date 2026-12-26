@@ -5,6 +5,7 @@ import { isSiPaper } from '../../components/portalShell/names'
 export interface PaperAsk {
   id: string; thread_id: string; doc_type: string; ref: string | null
   /** the SI as typed */ form?: Record<string, unknown> | null; kind?: 'nvocc' | 'ff' | null; record_id?: string | null; /** the booking's values of the same fields now */ current?: Record<string, unknown> | null
+  owner_name?: string | null; created_at?: string; answered_at?: string | null
 }
 export const SI_FIELDS: [string, string][] = [
   ['shipper', 'Shipper'], ['consignee', 'Consignee'], ['notify_party', 'Notify party'], ['cargo_description', 'Cargo'], ['hs_code', 'HS code'], ['packages', 'Packages'], ['package_type', 'Package type'],

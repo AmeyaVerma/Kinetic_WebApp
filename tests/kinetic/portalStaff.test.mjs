@@ -4,13 +4,14 @@ import fs from 'node:fs'
 import { build } from 'rolldown'
 
 const stubs = {
-  supabaseClient: `const q = { upload: async (p) => { T.up.push(p); return { error: T.upErr ?? null } } }; export const supabase = { rpc: async (fn, a) => { T.calls.push([fn, a]); return { data: null, error: T.err ?? null } }, storage: { from: (b) => { T.bucket = b; return q } } }`,
+  supabaseClient: `const q = { upload: async (p) => { T.up.push(p); return { error: T.upErr ?? null } } }; export const supabase = { rpc: async (fn, a) => { T.calls.push([fn, a]); return { data: T.data ?? null, error: T.err ?? null } }, functions: { invoke: async (f, o) => { T.calls.push([f, o.body]); return T.signed ?? { data: null, error: {} } } }, storage: { from: (b) => { T.bucket = b; return q } } }`,
+  blPdf: 'export const blPdfBlob = 0', BlFrontSheet: 'export const blFrontSheetCount = 0', useKlBl: 'export const buildKlBl = 0, readSource = 0', klHomeData: 'export const todayIst = 0', useDataStore: 'export const useDataStore = 0',
   useAuthStore: `export const useAuthStore = () => 't'`, parts: `export const CheckRow = () => null`, dates: `export const fmtDateTime = (d) => 'D' + d.slice(8, 10)`,
 }
 const { output } = await build({
   input: 'virtual:in', write: false, external: [/^node:/], output: { format: 'esm', codeSplitting: false }, transform: { define: { 'process.env.NODE_ENV': '"production"' } },
   plugins: [{ name: 's', resolveId: (id) => (id === 'virtual:in' ? id : /\/(identity|opDocSnapshot|klOpDocs)$/.test(id) ? '\0empty' : stubs[id.split('/').pop()] ? `\0${id.split('/').pop()}` : null),
-    load: (id) => (id === 'virtual:in' ? `export * from '${process.cwd()}/src/lib/klPortalDocs.ts'; export { draftSays } from '${process.cwd()}/src/components/kinetic/bl/BlCustomer.tsx'; export * from '${process.cwd()}/src/pages/rks/paperRules.ts'` : id === '\0empty' ? 'export default 0' : stubs[id.slice(1)] ?? null) }],
+    load: (id) => (id === 'virtual:in' ? `export * from '${process.cwd()}/src/lib/klPortalDocs.ts'; export { draftSays } from '${process.cwd()}/src/components/kinetic/bl/BlCustomer.tsx'; export * from '${process.cwd()}/src/pages/rks/paperRules.ts'; export { customerCopy, noCustomerCopy } from '${process.cwd()}/src/components/kinetic/bl/blSignature.ts'; export { nvBlStep } from '${process.cwd()}/src/lib/klWork.ts'; export { compareSi, siFromForm } from '${process.cwd()}/src/lib/siRead.ts'` : id === '\0empty' ? 'export default 0' : stubs[id.slice(1)] ?? null) }],
 })
 globalThis.T = { calls: [], up: [] }
 const m = await import('data:text/javascript;base64,' + Buffer.from(output[0].code).toString('base64'))
@@ -48,5 +49,29 @@ const siAsk = (o) => ({ id: 'a', thread_id: 't', doc_type: 'Shipping instruction
 assert.equal(m.siTick(siAsk(), holds('kl.portal_requests.use')), 'Needs the Documents tick.'); assert.equal(m.siTick(siAsk(), holds('kb.documents.use')), null)
 assert.equal(m.siTick(siAsk({ kind: 'ff' }), holds('kf.documents.use')), 'Needs the tick "Shipment details: do".'); assert.equal(m.siTick(siAsk({ kind: 'ff' }), holds('kf.documents.use', 'rb.shipment.use')), null)
 assert.equal(m.siTick(siAsk({ form: null }), holds()), null, 'a file is not an SI form')
+
+// the issued BL goes to the customer with our signature, or not at all (SQL 3720)
+T.err = null; T.calls = []
+const copy = (state, more = {}) => { T.data = { on: true, bls: state ? [{ bl_id: 'b1', state, ...more }] : [] }; return m.customerCopy('bk', 'b1', true).then((b) => b, (e) => e.message) }
+T.signed = { data: { pdf: Buffer.from('signed').toString('base64') }, error: null }
+assert.equal(await (await copy('on')).text(), 'signed'); assert.deepEqual(T.calls.pop(), ['sign-document', { action: 'signed_copy', blId: 'b1', scan: true }], 'an Original goes as the signed scan')
+for (const s of ['missing', 'amended', 'old', 'none', null]) assert.match(await copy(s), /^Nothing was sent/, String(s))
+assert.match(await copy('missing', { moved: true }), /PIN/); assert.ok(!T.calls.some(([f]) => f === 'sign-document'), 'no file is asked for then')
+T.signed = { data: null, error: { context: new Response(JSON.stringify({ error: 'Invoice DEMO-1 is unpaid' }), { status: 400 }) } }; assert.match(await copy('on'), /^Nothing was sent.*DEMO-1 is unpaid/)
+T.signed = { data: null, error: {} }; assert.match(await copy('on'), /could not be reached/)
+T.data = { on: false, bls: [] }; assert.equal(await m.customerCopy('bk', 'b1', false), null, 'signing switched off: the kept copy')
+T.data = null; assert.match(await m.customerCopy('bk', 'b1', false).catch((e) => e.message), /could not be checked/, 'never unsigned because the answer did not come')
+T.err = { code: '500', message: 'x' }; assert.match(await m.customerCopy('bk', 'b1', false).catch((e) => e.message), /could not be checked/); T.err = null
+
+// My work follows the customer's answer, not a step ticked by hand
+const bl = (life) => ({ id: 'b', no: 'N', type: 'Original', status: 'Draft', life, sign: 'none' }), job = { ticks: ['lc_hbl_draft_sent', 'lc_hbl_draft_approved'], needs: [], stage: 1 }
+assert.match(m.nvBlStep(bl('Draft'), job).title, /to an Admin/); assert.match(m.nvBlStep(bl('Draft'), job, true).title, /draft to the customer/); assert.match(m.nvBlStep(bl('Approved'), job, true).title, /to an Admin/)
+
+// the SI typed on the portal beside our BL (SQL 3741): their own words, nothing guessed
+const form = { shipper: 'DEMO EXPORTS PVT LTD\nMUMBAI 400001', consignee: 'DEMO TRADING FZE\nDUBAI', cargo_description: 'CERAMIC TILES', hs_code: '69072100', packages: '1,260', package_type: 'Cartons', gross_weight_kg: '26100', marks: 'N/M' }
+const V = { consignor: 'Demo Exports Private Limited\nMumbai 400001', consignee: 'DEMO TRADING FZE\nSHARJAH', description: '1,260 CARTONS\nSAID TO CONTAIN\n\nCERAMIC TILES\n\nHS CODE- 69072100', grossWeight: '26,100.000' }
+const said = Object.fromEntries(m.compareSi(m.siFromForm(form), { val: (k) => V[k] ?? '', boxes: [], blType: 'Original', freightTerms: 'PREPAID' }).map((i) => [i.key, i.state]))
+assert.deepEqual([said.shipper, said.consignee, said.goods, said.packages, said.hs, said.gross, said.marks], ['same', 'differs', 'same', 'same', 'same', 'same', undefined])
+assert.deepEqual(m.siFromForm({ ...form, hs_code: '6907' }).unsure, ['hs'], 'a code of four digits is not compared')
 
 console.log('portal, staff side at Kinetic: all checks passed')

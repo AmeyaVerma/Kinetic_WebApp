@@ -28,11 +28,11 @@ import { blPdfBlob } from '../../lib/pdf/blPdf'
 import { BlPreview } from '../../components/kinetic/bl/BlPreview'
 import { BlCustomer } from '../../components/kinetic/bl/BlCustomer'
 import { useSent } from '../../components/kinetic/SendToCustomer'
-import { draftConfirmed, newestSent } from '../../lib/klPortalDocs'
+import { draftConfirmed, newestSent, sendToCustomer } from '../../lib/klPortalDocs'
 import { useFeature } from '../../lib/features'
 import { BlCheck, serverLines, type Own } from '../../components/kinetic/bl/BlCheck'
 import { BlMore, boxesOf } from '../../components/kinetic/bl/BlMore'
-import { putSignature, signedBl } from '../../components/kinetic/bl/blSignature'
+import { customerCopy, putSignature, signedBl } from '../../components/kinetic/bl/blSignature'
 import { SiCard } from '../../components/kinetic/bl/SiCard'
 import { SiView } from '../../components/kinetic/bl/SiView'
 import { siAgainst, useSi } from '../../components/kinetic/bl/useSi'
@@ -86,6 +86,7 @@ const focusOn = (k: BlTextKey | 'containers') => {
 function OneBl({ booking, data, row, rows, back }: { booking: Booking; data: KlBlData; row: KlBlRow; rows: KlBlRow[]; back: string }) {
   const nav = useNavigate(), me = useCurrentUser(), access = useAccess(), admin = useIsAdminView()
   const company = useAuthStore((s) => s.companies.find((c) => c.id === s.activeCompanyId)?.name ?? 'this company')
+  const tenant = useAuthStore((s) => s.activeCompanyId)
   const { build, checks, checksError, reload, refresh, ports, podInIndia, podIsOurs } = data
   const canWrite = admin || access.can('kb.documents.use')
   const locked = !canWrite || row.status !== 'Draft', isDraft = row.status === 'Draft'
@@ -176,10 +177,18 @@ function OneBl({ booking, data, row, rows, back }: { booking: Booking; data: KlB
     if ((await read())?.version !== r.version) throw new Error('Somebody changed this BL just now. Look at it once more and send it again.')
     return { blob, name: `${r.bl_number}_DRAFT.pdf` }
   }
-  /** The issued BL. An Original goes as the scan copy: the three originals are paper. */
+  /** The issued BL, with our signature on it. An Original goes as the scan copy: the three originals are paper. */
   const makeIssued = async () => {
+    const scan = row.bl_type === 'Original', signed = await customerCopy(booking.dbId!, row.id, scan)
+    if (signed) return { blob: signed, name: signedName(scan) }
     if (!kept) throw new Error('The issued copy is still being read. Try again in a moment.')
-    return { blob: await blPdfBlob(row.bl_type === 'Original' ? { ...kept, printMode: 'Scan' } : kept), name: `${row.bl_number}_${row.bl_type.toUpperCase()}.pdf` }
+    return { blob: await blPdfBlob(scan ? { ...kept, printMode: 'Scan' } : kept), name: `${row.bl_number}_${row.bl_type.toUpperCase()}.pdf` }
+  }
+
+  /** A copy signed with the PIN (an amendment, the surrender stamp) goes to the customer from where it is signed. */
+  const sendSigned = async (blob: Blob, name: string) => {
+    const e = tenant ? await sendToCustomer(tenant, booking.dbId!, 'HBL', row.id, blob, name) : 'Sign in again.'
+    await sent.load(); return e
   }
 
   const pickType = async (t: BlType) => {
@@ -333,12 +342,12 @@ function OneBl({ booking, data, row, rows, back }: { booking: Booking; data: KlB
           </StepCard>
 
           <StepCard n={4} title="Check and issue" ok={!isDraft || ready}>
-            <BlCheck booking={booking} row={row} own={own} checks={checks} checksError={checksError} kyc={kyc} admin={admin} canWrite={canWrite} me={me?.name ?? 'Admin'} open={open}
-              customer={asksCustomer && <BlCustomer bookingId={booking.dbId!} blId={row.id} draft={isDraft} rows={sent.rows} canWrite={canWrite} makeDraft={makeDraft} makeIssued={makeIssued} issuedCopyAt={mine[0]?.generated_at ?? null} onDone={async () => { await Promise.all([sent.load(), reload()]) }} />}
+            <BlCheck booking={booking} row={row} own={own} checks={checks} checksError={checksError} kyc={kyc} admin={admin} canWrite={canWrite} me={me?.name ?? 'Admin'} open={open} customerOpen={waitsCustomer && !!sent.rows}
+              customer={asksCustomer && <BlCustomer bookingId={booking.dbId!} blId={row.id} draft={isDraft} rows={sent.rows} canWrite={canWrite} makeDraft={makeDraft} makeIssued={makeIssued} issuedCopyAt={mine[0]?.generated_at ?? null} unsent={ours?.unsent ?? null} plain={!ours} onDone={async () => { await Promise.all([sent.load(), reload()]) }} />}
               onType={(t) => void pickType(t)} onDone={reload} beforeAsk={d.flush} ours={ours} shown={shownTexts(now, row.bl_type, booking.freightTerms)} si={cmp && { ok: !cmp.sum.open.length && !cmp.sum.unread.length, text: siLine(cmp.sum) }} />
           </StepCard>
 
-          <BlMore booking={booking} row={row} all={rows} snapshot={shown} versions={isDraft ? [] : mine} admin={admin} canWrite={canWrite} blocked={!!kyc} podIsOurs={podIsOurs} onChanged={reload} onReissue={reissue} ours={ours} onAddMaster={() => { setErr(''); setAdding('Master') }}
+          <BlMore booking={booking} row={row} all={rows} snapshot={shown} versions={isDraft ? [] : mine} admin={admin} canWrite={canWrite} blocked={!!kyc} podIsOurs={podIsOurs} onChanged={reload} onReissue={reissue} ours={ours} onSend={asksCustomer && canWrite && !isDraft ? sendSigned : undefined} onAddMaster={() => { setErr(''); setAdding('Master') }}
             onBoxes={(nos) => d.set('boxes', boxesOf(boxes.length ? boxes : base.kl?.boxes ?? [], nos))} />
         </div>
         <aside className="blm-side blm-see" aria-label="What will print">

@@ -1,3 +1,5 @@
+-- A second run stops here and changes nothing; 3803_undo.sql opens it again. Run as one transaction.
+do $once$ begin if exists (select 1 from public._functions_before where migration = 3803 and signature = '(done)') then raise exception '3803 has already been run. Nothing was changed.'; end if; end $once$;
 -- 3803 (docs/RKS_PORTAL_RULES.md, Siddharth 26 Dec 2026): logins, alerts, activity, papers and "view as customer" for the RKS portal. After 3802.
 insert into public._functions_before (migration, signature, body)
 select 3803, p.oid::regprocedure::text, pg_get_functiondef(p.oid) from pg_proc p
@@ -72,14 +74,16 @@ begin
   if n >= p.lim then raise exception 'This customer already has % logins, which is the limit. Allow one more first.', n using errcode = 'restrict_violation'; end if;
 end $$;
 
--- the same two rules however a login is linked (Permissions, Portal logins writes the table directly)
+-- the same two rules however a login is linked (Permissions, Portal logins writes the table directly), also when a test login becomes a real one or a login moves to another customer.
+-- The row itself is not in the count then: it was a test, or it stood under the other customer
 create or replace function public.tg_portal_login_room() returns trigger language plpgsql security definer set search_path to 'public' as $$
 begin
-  if new.kind = 'customer' and not coalesce(new.is_test, false) and public.is_rks_tenant(new.tenant_id) then perform public._portal_login_room(new.party_id); end if;
+  if new.kind = 'customer' and not coalesce(new.is_test, false) and public.is_rks_tenant(new.tenant_id)
+     and (tg_op = 'INSERT' or coalesce(old.is_test, false) or old.kind is distinct from new.kind or old.party_id is distinct from new.party_id) then perform public._portal_login_room(new.party_id); end if;
   return new;
 end $$;
 drop trigger if exists portal_login_room on public.portal_accounts;
-create trigger portal_login_room before insert on public.portal_accounts for each row execute function public.tg_portal_login_room();
+create trigger portal_login_room before insert or update of is_test, party_id, kind on public.portal_accounts for each row execute function public.tg_portal_login_room();
 
 -- What the login card on the customer's page needs, in one read (Admins)
 create or replace function public.portal_staff_overview(p_party uuid) returns jsonb language plpgsql stable security definer set search_path to 'public' as $$
@@ -218,7 +222,7 @@ begin
     ('rks_portal_home', $a$(select pa.portal_role from public.portal_accounts pa where pa.user_id = auth.uid() and pa.tenant_id = public.auth_tenant_id())$a$, $b$public.portal_role()$b$),
     ('rks_portal_decide_hbl_draft', $a$(m.role in ('admin', 'documentation') or m.user_id = r.sent_by)$a$, $b$(m.role in ('admin', 'documentation') or m.user_id = r.sent_by or m.user_id in (select public._portal_alert(r.tenant_id, 'rb.documents.approve_file.use')))$b$),
     ('tg_portal_message_to_staff', $a$select m.user_id from public.memberships m where m.tenant_id = th.tenant_id and m.role = 'admin' loop$a$, $b$select a user_id from public._portal_alert(th.tenant_id, 'cust.portal.view') a
-     union select a from public._portal_alert(th.tenant_id, 'rb.documents.approve_file.use') a where public.is_rks_tenant(th.tenant_id) and jsonb_array_length(coalesce(new.files, '[]')) > 0 loop -- 3803: papers$b$),
+     union select a from public._portal_alert(th.tenant_id, 'rb.documents.approve_file.use') a where public.is_rks_tenant(th.tenant_id) and jsonb_array_length(coalesce(new.files, '[]')) > 0 loop /* 3803: papers */$b$),
     ('portal_kyc_add', $a$select m.user_id from public.memberships m where m.tenant_id = public.auth_tenant_id() and m.role = 'admin' loop$a$, $b$select a user_id from public._portal_alert(public.auth_tenant_id(), 'rb.documents.approve_file.use') a loop$b$)
   ) v(fn, a, b) loop
     select count(*), max(pg_get_functiondef(p.oid)) into n, d from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = c.fn;
@@ -237,4 +241,5 @@ do $g$ declare s text; begin
   end loop;
 end $g$;
 grant execute on function public.portal_temp_password_mark(uuid, uuid) to service_role;
+insert into public._functions_before (migration, signature, body) values (3803, '(done)', 'select 1');
 notify pgrst, 'reload schema';

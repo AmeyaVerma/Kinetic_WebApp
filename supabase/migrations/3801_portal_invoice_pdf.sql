@@ -1,3 +1,5 @@
+-- A second run stops here and changes nothing; 3801_undo.sql opens it again. Run as one transaction.
+do $once$ begin if exists (select 1 from public._functions_before where migration = 3801 and signature = '(done)') then raise exception '3801 has already been run. Nothing was changed.'; end if; end $once$;
 -- 3801 (Siddharth, 26 Dec 2026): invoices made in the ERP get a PDF on the RKS customer portal. After 3800.
 -- The ERP builds invoice PDFs in the staff browser, so nothing was stored for the customer. Now the customer's copy is saved when staff press "Send to customer".
 -- Its file name carries a stamp of what is printed (figures, lines, party, number, kind, PO number). Once any of that changes the old copy is no longer
@@ -53,7 +55,7 @@ declare c record; d text; n int;
 begin
   for c in select * from (values
     ('rks_portal_invoices', $a$i.paid_at, i.pdf_path is not null, i.reported_at$a$, $b$i.paid_at, public._portal_pdf_current(i.id, i.pdf_path) is not null, i.reported_at$b$),
-    ('rks_portal_invoices', $a$     and i.cancelled_at is null and i.deleted_at is null$a$, $b$     and i.cancelled_at is null and i.deleted_at is null and not public._portal_invoice_unapproved(i.id) -- 3801$b$),
+    ('rks_portal_invoices', $a$     and i.cancelled_at is null and i.deleted_at is null$a$, $b$     and i.cancelled_at is null and i.deleted_at is null and not public._portal_invoice_unapproved(i.id) /* 3801 */$b$),
     ('portal_invoice_file', $a$i.invoice_no), i.pdf_path, i.receipt_path$a$, $b$i.invoice_no), public._portal_pdf_current(i.id, i.pdf_path), i.receipt_path$b$)
   ) v(fn, a, b) loop
     select count(*), max(pg_get_functiondef(p.oid)) into n, d from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = c.fn;
@@ -64,4 +66,5 @@ end $x$;
 
 revoke all on function public.rks_portal_pdf_wanted(uuid[]), public._portal_pdf_may_save(text), public.rks_portal_pdf_keep(uuid, text) from public, anon;
 grant execute on function public.rks_portal_pdf_wanted(uuid[]), public._portal_pdf_may_save(text), public.rks_portal_pdf_keep(uuid, text) to authenticated;
+insert into public._functions_before (migration, signature, body) values (3801, '(done)', 'select 1');
 notify pgrst, 'reload schema';

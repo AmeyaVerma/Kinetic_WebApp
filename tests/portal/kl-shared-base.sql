@@ -2,12 +2,20 @@
 alter table public.tenants add company_kind text; update public.tenants set company_kind = 'rks';
 insert into public.tenants (id, portal_kinds, portal_code, name, company_kind) values (u(1100), '{customer,agent}', 'kinetic', 'Kinetic demo', 'kinetic'), (u(1200), '{}', 'fedrex', 'Fedrex demo', 'fedrex');
 create table public.kl_settings (tenant_id uuid, key text, value jsonb, note text, updated_by text, primary key (tenant_id, key));
-insert into public.kl_settings values (u(1100), 'kinetic_rules', 'true', null, null), (u(1100), 'portal_money_roles', 'false', null, null);
+insert into public.kl_settings values (u(1100), 'kinetic_rules', 'true', null, null), (u(1100), 'portal_money_roles', 'true', null, null); -- on since 3637
 create or replace function public.auth_tenant_id() returns uuid language sql stable as $$ select coalesce(nullif(current_setting('t.ten', true), '')::uuid, public.u(100)) $$;
 create or replace function public.is_rks_tenant(p uuid) returns boolean language sql stable security definer as $$ select exists (select 1 from public.tenants t where t.id = p and t.company_kind = 'rks') $$;
 create function public.kl_tenant(p uuid) returns boolean language sql stable security definer as $$ select public._kl_feature(p, 'kinetic_rules') $$;
 create function public._kl_feature(p_tenant uuid, p_key text) returns boolean language sql stable security definer as $$ select coalesce((select s.value = 'true'::jsonb from public.kl_settings s where s.tenant_id = p_tenant and s.key = p_key), false) $$;
 create function public.feature_on(p_tenant uuid, p_key text) returns boolean language sql stable security definer as $$ select public.is_rks_tenant(p_tenant) or public._kl_feature(p_tenant, p_key) $$;
+CREATE OR REPLACE FUNCTION public._kl_portal_money()
+ RETURNS boolean
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  select case when public._kl_feature(public.auth_tenant_id(), 'portal_money_roles') then public.portal_role_can('accounts') else true end
+$function$;
 -- access: 'kdocs' is Kinetic staff with the NVOCC documents tick only
 create or replace function public.access_new(t uuid, usr uuid, r text, k text) returns boolean language sql stable as $$
   select r = 'admin' or (r = 'finance' and k like 'acc.%') or (r = 'documentation' and (k like 'rb.%' or k = 'cust.portal.view')) or (r = 'kdocs' and k = 'kb.documents.use') or (r = 'kfull' and k in ('cust.portal.use', 'cust.portal.view', 'rb.documents.share_portal.use')) $$;
@@ -49,6 +57,7 @@ begin
 end $function$;
 create function public.notify_admins(t uuid, a text, b text, c text, d text) returns void language sql as $$ insert into public.notifications select t, m.user_id, a, b, c, d from public.memberships m where m.tenant_id = t and m.role = 'admin' $$;
 alter table public.approvals add tenant_id uuid, add entity_type text, add summary text, add requested_by text, add requested_by_user uuid;
+create function public._kl_approval_link(t uuid, k text, i uuid) returns text language sql stable as $$ select '/approvals'::text $$;
 CREATE OR REPLACE FUNCTION public.tg_notify_approval()
  RETURNS trigger
  LANGUAGE plpgsql
@@ -58,10 +67,10 @@ AS $function$
 begin
   if not public.ff_rules_tenant(new.tenant_id) then return new; end if;
   if tg_op = 'INSERT' and new.status = 'Pending' then
-    perform public.notify_admins(new.tenant_id, 'approval_waiting', 'Approval waiting', coalesce(new.summary, new.entity_type) || ' · asked by ' || coalesce(new.requested_by, 'someone'), '/approvals');
+    perform public.notify_admins(new.tenant_id, 'approval_waiting', 'Approval waiting', coalesce(new.summary, new.entity_type) || ' · asked by ' || coalesce(new.requested_by, 'someone'), public._kl_approval_link(new.tenant_id, new.entity_type, new.id));
   elsif tg_op = 'UPDATE' and old.status = 'Pending' and new.status in ('Approved', 'Rejected') and new.requested_by_user is not null then
     perform public.notify_user(new.tenant_id, new.requested_by_user, 'request_decided', 'Your request was ' || lower(new.status),
-      coalesce(new.summary, new.entity_type) || case when new.status = 'Rejected' and new.reject_reason is not null then ' · ' || new.reject_reason else '' end, '/approvals');
+      coalesce(new.summary, new.entity_type) || case when new.status = 'Rejected' and new.reject_reason is not null then ' · ' || new.reject_reason else '' end, public._kl_approval_link(new.tenant_id, new.entity_type, new.id));
   end if;
   return new;
 end $function$;
@@ -91,7 +100,7 @@ begin
              'iec', public.portal_mask(p.iec), 'gstin', public.portal_mask(p.gstin), 'pan', public.portal_mask(p.pan),
              'email', p.email, 'phone', p.phone,
              'paymentTerms', ca.payment_terms, 'creditDays', p.credit_limit_days,
-             'creditLimit', case when not public.is_rks_tenant(v_t) then coalesce(nullif(ca.credit_limit, 0), p.credit_limit_amount) end, 'creditCurrency', ca.credit_currency,
+             'creditLimit', case when not public.feature_on(v_t, 'credit_limit_off') then coalesce(nullif(ca.credit_limit, 0), p.credit_limit_amount) end, 'creditCurrency', ca.credit_currency,
              'salesContact', case when not public.is_rks_tenant(v_t) then coalesce(nullif(btrim(ca.sales_owner), ''), nullif(btrim(p.sales_person), '')) end)
       into v_company
       from public.parties p left join public.customer_accounts ca on ca.party_id = p.id and ca.tenant_id = p.tenant_id
@@ -121,3 +130,5 @@ begin
                           order by r.created_at desc limit 20) r));
 end $function$;
 revoke all on function public._portal_staff_can(uuid, uuid) from public, anon, authenticated; -- as on live
+create function public.can_read_invoices() returns boolean language sql stable as $$ select public.auth_role() in ('admin', 'finance') $$;
+create function public.kl_sees_amounts() returns boolean language sql stable as $$ select public.auth_role() = 'admin' $$;

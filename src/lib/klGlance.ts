@@ -6,7 +6,8 @@ import { SOON, daysChip, daysTo, leftAfterClosing, shortDay, type ToInvoice } fr
  * We issue the House BL ourselves, so it is never "to receive"; the MBL and the line's DO are. A date that is only planned never moves the ship: when it has passed the ERP asks.
  */
 export interface KlStageFact { name: string; done: boolean | null; on: string | null; n: number | null; of: number | null; blank: boolean }
-export interface KlHbl { no: string | null; type: string; status: string; sign: boolean; waiting: boolean; approved: boolean; back: boolean; /** the Admin sent it back, and it was not sent again (SQL 3754) */ refused?: boolean }
+export interface KlHbl { no: string | null; type: string; status: string; sign: boolean; waiting: boolean; approved: boolean; back: boolean; /** the Admin sent it back, and it was not sent again (SQL 3754) */ refused?: boolean
+  /** what the customer said to the draft on the portal or by mail (SQL 3820); null or missing: only the steps ticked by hand tell */ draft?: { is: 'none' | 'sent' | 'changed' | 'correction' | 'ok'; on: string | null } | null }
 export interface KlWait { key: string; part: 'money' | 'paper'; detail: string; bl: boolean; do: boolean }
 export interface KlGlance {
   import: boolean; /** neither end in India (SQL 3754) */ cross?: boolean; today: string
@@ -57,8 +58,11 @@ const waits = (g: KlGlance, key: string) => g.waits.some((w) => w.key === key &&
 
 export interface HblStep { key: string; title: string; button: string; sub: string; tab: KlTab; mine: boolean }
 /** What one House BL that is not issued needs. Asking the customer about the draft comes before the Admin, so a BL that is with the Admin or back from him is past it. */
-const draftStep = (g: KlGlance, h: KlHbl): 'back' | 'issue' | 'send' | 'ok' | 'sign' | 'wait' =>
-  h.approved ? 'issue' : h.waiting ? 'wait' : h.refused ? 'back' : !g.hbl_sent && !g.hbl_ok ? 'send' : !g.hbl_ok ? 'ok' : 'sign'
+const draftStep = (g: KlGlance, h: KlHbl): 'back' | 'issue' | 'send' | 'fix' | 'again' | 'ok' | 'sign' | 'wait' =>
+  // the database takes neither the Admin's yes nor the issue without the customer's, so theirs comes first and a step ticked by hand says nothing
+  h.draft && h.draft.is !== 'ok' ? ({ none: 'send', correction: 'fix', changed: 'again', sent: 'ok' } as const)[h.draft.is]
+    : h.draft ? (h.approved ? 'issue' : h.waiting ? 'wait' : h.refused ? 'back' : 'sign')
+    : h.approved ? 'issue' : h.waiting ? 'wait' : h.refused ? 'back' : !g.hbl_sent && !g.hbl_ok ? 'send' : !g.hbl_ok ? 'ok' : 'sign'
 /** The next thing the House BL needs. `mine`: somebody here has to do it; false: we wait for somebody else. With several House BLs the one that needs a hand first, by its number. */
 export function hblStep(g: KlGlance): HblStep | null {
   if (hblOut(g)) return null
@@ -66,11 +70,15 @@ export function hblStep(g: KlGlance): HblStep | null {
   if (!g.hbl.length && g.stage_no >= 5) return s('hbl_mark', 'House BL not marked released', 'Tick House BL released', 'It was not made in the ERP', 'lifecycle')
   if (!g.hbl.length) return s('hbl_make', 'House BL draft not made', 'Make HBL draft', 'We issue it ourselves')
   const at = g.hbl.filter((h) => !isOut(h)).map((h) => ({ h, k: issued(h) ? 'release' as const : draftStep(g, h) }))
-  const k = (['back', 'issue', 'send', 'sign', 'release', 'ok', 'wait'] as const).find((x) => at.some((y) => y.k === x) && !(x === 'release' && money(g, 'bl').length))
+  const k = (['back', 'fix', 'issue', 'again', 'send', 'sign', 'release', 'ok', 'wait'] as const).find((x) => at.some((y) => y.k === x) && !(x === 'release' && money(g, 'bl').length))
   if (!k) return null
   const those = at.filter((y) => y.k === k).map((y) => y.h), many = those.length > 1
   const no = many ? 'House BLs' : g.hbl.length > 1 && those[0].no ? `House BL ${those[0].no}` : 'House BL', left = those.find((h) => h.type === 'Draft') ?? those[0]
   if (k === 'back') return s('hbl_back', `${no} ${many ? 'were' : 'was'} sent back`, 'Correct House BL', 'The Admin wrote why. Correct it and send it again')
+  if (k === 'fix') return s('hbl_fix', `Customer asked for a correction on the ${no} draft`, 'Correct House BL', 'Open the BL, correct it and send the new draft')
+  if (k === 'again') return s('hbl_again', `${no} ${many ? 'were' : 'was'} changed after the draft was sent`, 'Send new BL draft', 'Open the BL and send the draft again')
+  if (k === 'send' && left.draft) return s('hbl_send', `${no} draft not sent`, 'Send BL draft', 'Open the BL and send the draft to the customer')
+  if (k === 'ok' && left.draft) return s('hbl_ok', `Customer has not approved the ${no} draft`, 'Open House BL', `Sent on ${shortDay(left.draft.on, g.today)}. Tick it on the BL if they confirm on mail`, 'documents', false)
   if (k === 'send') return s('hbl_send', `${no} draft not sent`, 'Send HBL draft', 'Send it to the customer, then tick it on the Lifecycle')
   if (k === 'ok') return s('hbl_ok', `Customer has not approved the ${no} draft`, 'Tick HBL draft approved', `Sent on ${shortDay(g.hbl_sent, g.today)}`, 'lifecycle', false)
   if (k === 'sign') return s('hbl_sign', `${no} ${many ? 'need' : 'needs'} an Admin's approval`, 'Get approval', left.type === 'Draft' ? 'Choose Original, Surrender, Seaway or Express first' : 'Before it is issued')

@@ -2,6 +2,7 @@
 drop trigger if exists portal_since on public.portal_accounts;
 drop trigger if exists zzz_portal_tax_needs_send on public.invoices;
 drop trigger if exists zz_portal_doc_sent on public.ff_doc_files;
+drop trigger if exists zz_portal_party_changed on public.ff_shipments;
 drop function if exists public.rks_portal_hbl_drafts(), public.rks_portal_shipments();
 do $u$ declare r record; begin
   for r in select body from public._functions_before where migration = 3802 loop execute r.body; end loop;
@@ -15,7 +16,7 @@ alter table public.invoices disable trigger invoices_notify; -- the customer is 
 update public.invoices i set published_to_portal = true from public.portal_proforma_kept k where k.invoice_id = i.id and not i.published_to_portal and i.deleted_at is null;
 alter table public.invoices enable trigger invoices_notify;
 select set_config('app.booking_close', '', false), set_config('app.payment_report', '', false);
-drop function if exists public.tg_portal_since(), public.tg_portal_tax_needs_send(), public.tg_portal_doc_sent(), public._portal_hold_line(text), public._portal_hbl_issued(uuid), public._portal_proforma_kept(uuid), public._portal_do_wait(uuid), public._portal_do_sent(uuid);
+drop function if exists public._release_blocked_full(uuid, uuid), public._unpaid_release_full(uuid, uuid), public._portal_hbl_wait(uuid), public.tg_portal_party_changed(), public.tg_portal_since(), public.tg_portal_tax_needs_send(), public.tg_portal_doc_sent(), public._portal_hold_line(text), public._portal_no_statement(uuid), public._portal_draft_open(uuid, timestamptz), public._portal_hbl_issued(uuid), public._portal_proforma_kept(uuid), public._portal_do_wait(uuid), public._portal_do_released(uuid), public._portal_do_sent(uuid);
 drop table if exists public.portal_proforma_kept;
 alter table public.tenants drop column if exists portal_since;
 notify pgrst, 'reload schema';

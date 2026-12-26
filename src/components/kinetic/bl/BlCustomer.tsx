@@ -17,9 +17,9 @@ export function draftSays(d: SentDoc | null): { text: string; send: string | nul
 }
 
 /** The customer's side of one House BL, in the check list: the draft and its answer before issue, the BL itself after it. */
-export function BlCustomer({ bookingId, blId, draft, rows, canWrite, makeDraft, makeIssued, issuedCopyAt, onDone }: {
+export function BlCustomer({ bookingId, blId, draft, rows, canWrite, makeDraft, makeIssued, issuedCopyAt, unsent, plain, onDone }: {
   bookingId: string; blId: string; draft: boolean; rows: SentDoc[] | null; canWrite: boolean; makeDraft: Made; makeIssued: Made
-  /** when the newest issued copy was made: a BL reissued later is sent again */ issuedCopyAt: string | null; onDone: () => Promise<void>
+  /** when the newest issued copy was made: a BL reissued later is sent again */ issuedCopyAt: string | null; /** why the signed copy cannot go from here */ unsent: string | null; /** signing by itself is off: the copy sent from here has no signature */ plain: boolean; onDone: () => Promise<void>
 }) {
   const tenant = useAuthStore((s) => s.activeCompanyId)
   const [busy, setBusy] = useState(false), [err, setErr] = useState(''), [tick, setTick] = useState<boolean | null>(null) // shown at once, until the saved answer is read back
@@ -34,8 +34,8 @@ export function BlCustomer({ bookingId, blId, draft, rows, canWrite, makeDraft, 
   if (!rows) return <CheckRow id="customer" mark="later" title="Customer approval" text="Checking…" />
   if (!draft) {
     const bl = newestSent(rows, 'HBL', blId), old = !!bl && !!issuedCopyAt && issuedCopyAt > bl.sent_at
-    return <><CheckRow id="customer" mark={bl && !old ? 'ok' : 'open'} title="Sent to the customer" text={!bl ? 'Not sent yet' : old ? 'Issued again since. Send the new one.' : `Sent ${fmtDateTime(bl.sent_at)}${bl.sent_by_name ? ` by ${bl.sent_by_name}` : ''}`}
-      action={canWrite ? <>{bl && btn('Take back', () => void run(() => hideSent(bl.id)))}{(!bl || old) && btn('Send to customer', () => send('HBL', makeIssued))}</> : undefined} />{error}</>
+    return <><CheckRow id="customer" mark={bl && !old ? 'ok' : 'open'} title="Sent to the customer" text={!bl || old ? [!bl ? 'Not sent yet.' : 'Issued again since. Send the new one.', unsent ?? (plain ? 'The copy sent from here has no signature on it. A signed one goes from More, Signing.' : '')].filter(Boolean).join(' ') : `Sent ${fmtDateTime(bl.sent_at)}${bl.sent_by_name ? ` by ${bl.sent_by_name}` : ''}`}
+      action={canWrite ? <>{bl && btn('Take back', () => void run(() => hideSent(bl.id)))}{(!bl || old) && !unsent && btn('Send to customer', () => send('HBL', makeIssued))}</> : undefined} />{error}</>
   }
   const d = newestSent(rows, 'HBL_DRAFT', blId), s = draftSays(d)
   return <><CheckRow id="customer" mark={draftConfirmed(d) ? 'ok' : 'open'} title="Customer approval" text={s.text}

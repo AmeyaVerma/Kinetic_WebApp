@@ -4,6 +4,5 @@ do $u$ declare r record; begin
 end $u$;
 revoke all on function public.kl_customer_my_bookings(), public.kl_customer_booking(uuid), public.kl_customer_invoices(uuid), public.kl_customer_box_clock(uuid) from public, anon;
 grant execute on function public.kl_customer_my_bookings(), public.kl_customer_booking(uuid), public.kl_customer_invoices(uuid), public.kl_customer_box_clock(uuid) to authenticated, service_role;
-drop function if exists public._release_blocked_full(uuid, uuid);
 delete from public._functions_before where migration = 3824;
 notify pgrst, 'reload schema';

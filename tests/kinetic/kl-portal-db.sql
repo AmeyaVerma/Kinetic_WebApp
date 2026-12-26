@@ -150,7 +150,57 @@ select pg_temp.t('docs', 'the customer confirms the change on mail', format('sel
 select pg_temp.v('pg', 'then it is fine again', format('select _kl_bl_customer_ok(%L)', pg_temp.g('l_exp')), null); rollback to s;
 update bls set current_fields = '{"bl_edits": {"shippedOnBoard": "2026-12-20"}}' where id = pg_temp.g('l_exp'); select pg_temp.v('pg', 'the on board date typed on the BL does not', format('select _kl_bl_customer_ok(%L)', pg_temp.g('l_exp')), null);
 select pg_temp.t('docs', 'sends for the Admin''s approval', format('select kl_bl_send_for_approval(%L)', pg_temp.g('l_exp')));
+\echo == the booking page asks for the next step by the customer's answer (3820)
+create function pg_temp.dr(p text, p_bl text default 'l_exp') returns text language sql as $$ select h -> 'draft' ->> 'is' from jsonb_array_elements(public.kl_booking_glance(pg_temp.g(p)) -> 'hbl') h $$;
+savepoint s; select pg_temp.v('docs', 'approved, no step ticked by hand', $q$select concat_ws('|', pg_temp.dr('exp'), kl_booking_glance(pg_temp.g('exp')) ->> 'hbl_ok')$q$, 'ok'); select pg_temp.v('docs', 'no draft sent', $q$select pg_temp.dr('imp')$q$, 'none');
+select pg_temp.t('aadm', 'asks for a correction', format(:'answer', pg_temp.g('d1'), false, 'Consignee name is wrong')); select pg_temp.v('docs', 'then to be corrected', $q$select pg_temp.dr('exp')$q$, 'correction');
+select pg_temp.t('docs', 'a new draft', pg_temp.send('d2', 'exp', 'HBL_DRAFT', 'l_exp')); select pg_temp.v('docs', 'then it waits for the customer', $q$select pg_temp.dr('exp')$q$, 'sent');
+update bookings set cargo_description = 'SILK' where id = pg_temp.g('exp'); select pg_temp.v('docs', 'changed after it was sent', $q$select pg_temp.dr('exp')$q$, 'changed'); rollback to s;
+\echo == another booking party on the booking: the new customer sees nothing of the first, and has to approve themselves
+savepoint s; select pg_temp.v('pg', 'the Admin was asked', $q$select count(*) from approvals where entity_type = 'bl_draft_to_real' and entity_id = pg_temp.g('l_exp')::text and status = 'Pending'$q$, '1');
+update bookings set booking_party_id = pg_temp.g('B')::text where id = pg_temp.g('exp');
+select pg_temp.v('badm', 'no draft, no file, no waiting mark', format('select concat_ws(''|'', (select count(*) from rks_portal_hbl_drafts() where booking_ref = ''ZT-EXP''), (select count(*) from rks_portal_hbl_draft_file(%L)), (select hbl_draft_waiting from rks_portal_shipments() where ref = ''ZT-EXP''))', pg_temp.g('d1')), '0|0|f');
+select pg_temp.v('pg', 'the yes of the first does not count, nor the question to the Admin', $q$select (_kl_bl_customer_ok(pg_temp.g('l_exp')) is not null)::text || '|' || (select count(*) from approvals where entity_type = 'bl_draft_to_real' and entity_id = pg_temp.g('l_exp')::text and status = 'Pending')$q$, 'true|0');
+select pg_temp.t('docs', 'sends for approval', format('select kl_bl_send_for_approval(%L)', pg_temp.g('l_exp')), 'has not approved the draft yet'); select pg_temp.t('docs', 'sends it to the new one', pg_temp.send('d2', 'exp', 'HBL_DRAFT', 'l_exp'));
+select pg_temp.v('badm', 'who sees only that one', $q$select string_agg(id::text, ',') = pg_temp.g('d2')::text from rks_portal_hbl_drafts() where booking_ref = 'ZT-EXP'$q$, 'true'); rollback to s;
+savepoint s; select pg_temp.t('docs', 'a booking without a linked customer: a draft', pg_temp.send('dn', 'nopty', 'HBL_DRAFT', 'l_nopty')); select pg_temp.t('docs', 'confirmed on mail', format('select kl_bl_draft_mail_tick(%L, true)', pg_temp.g('dn')));
+update bookings set booking_party_id = pg_temp.g('A')::text where id = pg_temp.g('nopty'); select pg_temp.v('pg', 'linking the customer later keeps the mail tick', $q$select _kl_bl_customer_ok(pg_temp.g('l_nopty'))$q$, null); rollback to s;
 \echo == a correction cancels both approvals
+\echo == the BL approvals screen, our signature by itself, and the customer first
+savepoint s; update approvals set status = 'Rejected', reject_reason = 'made up' where entity_type = 'bl_draft_to_real' and entity_id = pg_temp.g('l_exp')::text and status = 'Pending';
+-- everything here is one moment of the clock: an earlier request is moved an hour back before the next
+create function pg_temp.earlier() returns void language sql as $$ update approvals set requested_at = requested_at - interval '1 hour' where entity_type = 'bl_draft_to_real' and entity_id = pg_temp.g('l_exp')::text $$; select pg_temp.earlier() \g /dev/null
+create function pg_temp.sg(p_bl text) returns text language sql as $$ select f.state from public._kl_bl_sign_facts(pg_temp.g(p_bl)) f $$;
+create function pg_temp.scr(p_bl text) returns text language sql as $$ select x ->> 'status' from jsonb_array_elements(public.kl_bl_approval_list()) x where x ->> 'bl_id' = pg_temp.g(p_bl)::text and (x ->> 'latest')::boolean $$;
+\set yes 'update approvals set status = ''Approved'' where entity_type = ''bl_draft_to_real'' and entity_id = %L and status = ''Pending'' returning ''ok'''
+select pg_temp.t('docs', 'the import BL without the customer, from the screen', format('select kl_bl_send(%L, null, ''{}'')', pg_temp.g('l_imp')), 'has not approved the draft yet');
+select pg_temp.t('docs', 'sends the BL from the maker', format('select kl_bl_send(%L, null, ''{}'')', pg_temp.g('l_exp'))); select pg_temp.v('admin', 'it waits on the screen', $q$select pg_temp.scr('l_exp') || kl_bl_approval_count()$q$, 'Waiting1');
+savepoint s3; select pg_temp.v('admin', 'the row says when the customer has not approved', $q$select x -> 'customer' from jsonb_array_elements(public.kl_bl_approval_list()) x where x ->> 'bl_id' = pg_temp.g('l_exp')::text and (x ->> 'latest')::boolean$q$, 'null'); set local session_replication_role = replica; update kl_portal_docs set status = 'Waiting' where id = pg_temp.g('d1'); set local session_replication_role = origin;
+select pg_temp.v('admin', 'and then it does', $q$select x ->> 'customer' from jsonb_array_elements(public.kl_bl_approval_list()) x where x ->> 'bl_id' = pg_temp.g('l_exp')::text and (x ->> 'latest')::boolean$q$, 'The customer has not approved the draft yet. Send it, or tick Customer confirmed on mail.'); rollback to s3;
+select pg_temp.t('admin', 'approves it on the screen', format(:'yes', pg_temp.g('l_exp')));
+insert into t select 'so', id from kl_bl_signoffs where bl_id = pg_temp.g('l_exp');
+select pg_temp.t('admin', 'signing starts', format('select kl_bl_sign_start(%L)', pg_temp.g('l_exp')));
+select pg_temp.v('pg', 'the server keeps the signed file', format('select _kl_bl_sign_keep(%L, %L, %L, %L)', pg_temp.g('l_exp'), pg_temp.g('so'), pg_temp.g('admin'), jsonb_build_object('path', pg_temp.g('K') || '/' || pg_temp.g('l_exp') || '/a.pdf', 'sha256', repeat('a', 64), 'plain', repeat('b', 64), 'front_sheets', 1,
+  'scan_path', pg_temp.g('K') || '/' || pg_temp.g('l_exp') || '/s.pdf', 'scan_sha256', repeat('c', 64), 'scan_plain', repeat('d', 64))), 'kept'); select pg_temp.v('pg', 'our signature is on', $q$select pg_temp.sg('l_exp')$q$, 'on');
+savepoint s2; select pg_temp.t('aadm', 'asks for a correction', format(:'answer', pg_temp.g('d1'), false, 'Consignee name is wrong'));
+select pg_temp.v('pg', 'the signature is off with the approval', $q$select pg_temp.sg('l_exp')$q$, 'none'); select pg_temp.v('admin', 'the screen no longer says Approved', $q$select pg_temp.scr('l_exp')$q$, 'Changed');
+select pg_temp.t('admin', 'signs it again', format('select kl_bl_sign_start(%L)', pg_temp.g('l_exp')), 'not approved as it stands'); select pg_temp.t('admin', 'issues it', format($q$update bls set status = 'Issued' where id = %L returning 'ok'$q$, pg_temp.g('l_exp')), 'has not approved the draft yet');
+select pg_temp.t('docs', 'the signed copy', format('select kl_bl_signed_take(%L)', pg_temp.g('l_exp')), 'no signed copy'); select pg_temp.t('docs', 'asks the Admin again', format('select kl_bl_send(%L, null, ''{}'')', pg_temp.g('l_exp')), 'has not approved the draft yet');
+select pg_temp.up('sg1', 'exp') \g /dev/null
+select pg_temp.t('docs', 'sends a new draft, same text', pg_temp.send('sg1', 'exp', 'HBL_DRAFT', 'l_exp')); select pg_temp.v('pg', 'nothing comes back by that', $q$select pg_temp.sg('l_exp')$q$, 'none');
+select pg_temp.t('aadm', 'approves it', format(:'answer', pg_temp.g('sg1'), true, null)); select pg_temp.v('pg', 'the Admin has to approve again', $q$select pg_temp.sg('l_exp')$q$, 'none');
+select pg_temp.earlier() \g /dev/null
+select pg_temp.t('docs', 'sends it to the Admin', format('select kl_bl_send(%L, null, ''{}'')', pg_temp.g('l_exp'))); 
+savepoint s3; select pg_temp.t('aadm', 'corrects while it waits on the screen', format(:'answer', pg_temp.g('sg1'), false, 'Consignee name is wrong')); select pg_temp.v('admin', 'who sent it back', $q$select x ->> 'status' || (x #>> '{people,0,name}') from jsonb_array_elements(kl_bl_approval_list()) x where x ->> 'bl_id' = pg_temp.g('l_exp')::text and (x ->> 'latest')::boolean$q$, 'RejectedCustomer'); rollback to s3;
+select pg_temp.t('admin', 'approves', format(:'yes', pg_temp.g('l_exp'))); rollback to s2;
+savepoint s2; select pg_temp.up('sg2', 'exp') \g /dev/null
+select pg_temp.t('docs', 'sends another draft after the Admin', pg_temp.send('sg2', 'exp', 'HBL_DRAFT', 'l_exp')); select pg_temp.v('pg', 'the customer comes first again', $q$select pg_temp.sg('l_exp')$q$, 'none'); rollback to s2;
+savepoint s2; select pg_temp.t('docs', 'takes the approved draft back', format('select kl_portal_doc_hide(%L)', pg_temp.g('d1'))); select pg_temp.v('pg', 'the Admin''s approval ends too', $q$select pg_temp.sg('l_exp')$q$, 'none'); rollback to s2;
+savepoint s2; set local session_replication_role = replica; update kl_portal_docs set withdrawn_at = now() where id = pg_temp.g('d1'); delete from kl_bl_signoffs where bl_id = pg_temp.g('l_exp'); set local session_replication_role = origin;
+insert into approvals (tenant_id, entity_type, entity_id, booking_id, summary, requested_by, status, payload) values (pg_temp.g('K'), 'bl_draft_to_real', pg_temp.g('l_exp')::text, pg_temp.g('exp'), 'x', 'x', 'Pending', jsonb_build_object('stamp', (select _kl_bl_stamp(l.booking_id, l.bl_type, l.current_fields) from bls l where l.id = pg_temp.g('l_exp'))));
+select pg_temp.t('admin', 'approves a request that got there without the customer (one or many at once)', format(:'yes', pg_temp.g('l_exp')), 'has not approved the draft yet'); rollback to s2;
+select pg_temp.t('admin', 'issues the signed one', format($q$update bls set status = 'Issued', issued_at = now() where id = %L returning 'ok'$q$, pg_temp.g('l_exp'))); select pg_temp.v('pg', 'it stays signed', $q$select pg_temp.sg('l_exp')$q$, 'on');
+select pg_temp.t('aadm', 'a correction now', format(:'answer', pg_temp.g('d1'), false, 'Consignee name is wrong'), 'The BL is issued'); rollback to s;
 savepoint s;
 select pg_temp.t('admin', 'approves the final BL', format($q$update approvals set status = 'Approved' where entity_type = 'bl_draft_to_real' and entity_id = %L and status = 'Pending' returning 'ok'$q$, pg_temp.g('l_exp')));
 select pg_temp.v('aacc', 'may still correct', $q$select can_answer || '|' || can_correct from rks_portal_hbl_drafts() where booking_ref = 'ZT-EXP'$q$, 'false|true');
@@ -201,13 +251,51 @@ select pg_temp.t('docs', 'a draft can be recorded, so the mail tick works', pg_t
 \echo == documents only on Send to customer
 insert into booking_documents (tenant_id, booking_id, doc_type, status, storage_path, uploaded_at) values (pg_temp.g('K'), pg_temp.g('imp'), 'HBL', 'uploaded', pg_temp.g('imp') || '/x.pdf', now());
 select pg_temp.v('pg', 'an upload tells nobody at the customer', $q$select pg_temp.bells('aadm', 'HBL for ZT-IMP')$q$, '0'); select pg_temp.v('aadm', 'and is not listed', 'select count(*) from portal_my_documents()', '0');
-select pg_temp.v('pg', 'the agent still hears of it', $q$select pg_temp.bells('agt', 'HBL for ZT-IMP')$q$, '1'); select pg_temp.v('agt', 'and still sees it', $q$select count(*) > 0 from portal_my_documents()$q$, 'true');
+-- agents: the rule of the ERP (_kl_portal_doc_ok) stands beside ours
+select pg_temp.v('pg', 'a BL that is not released: the agent hears nothing', $q$select pg_temp.bells('agt', 'HBL for ZT-IMP')$q$, '0'); select pg_temp.v('agt', 'and does not see it', 'select count(*) from portal_my_documents()', '0');
+insert into t select 'bd_hbl', id from booking_documents where booking_id = pg_temp.g('imp') and doc_type = 'HBL';
+select pg_temp.v('agt', 'nor open it', format('select count(*) from portal_booking_document_file(%L)', pg_temp.g('bd_hbl')), '0');
+savepoint s; set local session_replication_role = replica; update bls set status = 'Released' where id = pg_temp.g('l_imp');
+insert into booking_documents (id, tenant_id, booking_id, doc_type, status, storage_path, uploaded_at, from_customer, removed_at) select pg_temp.id(k), pg_temp.g('K'), pg_temp.g('imp'), dt, 'uploaded', pg_temp.g('imp') || '/' || k, now(), c, case when r then now() end
+  from (values ('bd_cust', 'BL', true, false), ('bd_can', 'Arrival Notice', false, false), ('bd_custcan', 'Arrival Notice', true, false), ('bd_inv', 'Vendor Invoice', false, false), ('bd_mbl', 'MBL', false, false), ('bd_do', 'DO', false, false), ('bd_gone', 'BL', false, true)) x(k, dt, c, r); set local session_replication_role = origin;
+select pg_temp.v('agt', 'released: the BL and the arrival notice, not the rest', $q$select string_agg(doc_type, ',' order by doc_type) from portal_my_documents()$q$, 'Arrival Notice,HBL');
+select pg_temp.v('agt', w || ': file', format('select count(*) from portal_booking_document_file(%L)', pg_temp.g(k)), n) from (values ('the BL', 'bd_hbl', '1'), ('the arrival notice', 'bd_can', '1'), ('a BL paper that came from the customer', 'bd_cust', '0'), ('an arrival notice from the customer', 'bd_custcan', '0'),
+  ('a paper _kl_portal_doc_ok refuses', 'bd_inv', '0'), ('the MBL', 'bd_mbl', '0'), ('a DO that is not issued', 'bd_do', '0'), ('a removed file', 'bd_gone', '0')) x(w, k, n);
+select pg_temp.v('aadm', 'the customer opens none of them there', format('select count(*) from portal_booking_document_file(%L)', pg_temp.g(k)), '0') from unnest(array['bd_hbl', 'bd_can', 'bd_mbl']) k; rollback to s;
 select pg_temp.t('docs', 'arrival notice', pg_temp.send('can', 'imp', 'CAN')); select pg_temp.t('docs', 'arrival notice of an export', pg_temp.send('can2', 'exp', 'CAN'), 'import bookings');
 select pg_temp.t('docs', 'BL copy', pg_temp.send('h1', 'exp', 'HBL', 'l_exp')); select pg_temp.t('docs', 'BL copy again', pg_temp.send('h2', 'exp', 'HBL', 'l_exp'));
 select pg_temp.v('aadm', 'the customer has the newest of each', $q$select string_agg(booking_ref || slot || version, ' ' order by booking_ref) from rks_portal_documents() where booking_ref like 'ZT-%'$q$, 'ZT-EXPHBL2 ZT-IMPCAN1');
 select pg_temp.v('aadm', 'the booking lists them too', $q$select rks_portal_shipment('ZT-IMP') -> 'documents' -> 0 ->> 'slot'$q$, 'CAN');
 select pg_temp.v('badm', 'another customer opens none', format('select count(*) from rks_portal_document_file(%L)', pg_temp.g('can')), '0'); select pg_temp.v('aadm', 'they do', format('select count(*) from rks_portal_document_file(%L)', pg_temp.g('can')), '1');
 select pg_temp.t('docs', 'takes it back', format('select kl_portal_doc_hide(%L)', pg_temp.g('can'))); select pg_temp.v('aadm', 'gone', format('select count(*) from rks_portal_document_file(%L)', pg_temp.g('can')), '0');
+
+\echo == a cancelled BL shows nowhere, an amended one not as the present one
+savepoint s; select pg_temp.up(d, b) from (values ('h3', 'exp'), ('h4', 'exp'), ('h5', 'exp')) x(d, b) \g /dev/null
+select pg_temp.t(w, 'cancels the released BL', format($q$update bls set status = 'Cancelled' where id = %L returning 'ok'$q$, pg_temp.g('l_exp'))) from unnest(array['docs']) w;
+select pg_temp.v('aadm', 'no copy, no draft, no number, no waiting mark', $q$select concat_ws('|', (select count(*) from rks_portal_documents() where booking_ref = 'ZT-EXP'), (select count(*) from rks_portal_hbl_drafts() where booking_ref = 'ZT-EXP'), jsonb_array_length(j -> 'documents'), coalesce(j ->> 'hbl_no', 'none'), j ->> 'hbl_draft_waiting') from (select rks_portal_shipment('ZT-EXP') j) x$q$, '0|0|0|none|false');
+select pg_temp.v('aadm', 'nor by the address of the file', format('select (select count(*) from rks_portal_document_file(%L)) + (select count(*) from rks_portal_document_file(%L)) + (select count(*) from rks_portal_hbl_draft_file(%L)) + (select count(*) from rks_portal_hbl_draft_file(%L))', pg_temp.g('h2'), pg_temp.g('d3'), pg_temp.g('d3'), pg_temp.g('d1')), '0');
+select pg_temp.v('docs', 'staff still see what was sent, and who cancelled', format($q$select count(*) || max(withdrawn_by_name) from (select k.withdrawn_at, x.withdrawn_by_name from kl_portal_docs_staff(%L) k, (select 'Person docs' withdrawn_by_name) x where slot = 'HBL' and k.withdrawn_at is not null) y$q$, pg_temp.g('exp')), '2Person docs');
+select pg_temp.t('docs', 'sends it again', pg_temp.send('h3', 'exp', 'HBL', 'l_exp'), 'not issued yet'); rollback to s;
+savepoint s; select pg_temp.up(d, b) from (values ('h3', 'exp'), ('h4', 'exp')) x(d, b) \g /dev/null
+select pg_temp.t('admin', 'amends the released BL', format($q$select request_bl_amendment(%L, 'freight is prepaid', null, 'Prepaid')$q$, pg_temp.g('l_exp')));
+select pg_temp.v('aadm', 'the old copy is gone', format($q$select (select count(*) from rks_portal_documents() where booking_ref = 'ZT-EXP') + (select count(*) from rks_portal_document_file(%L))$q$, pg_temp.g('h2')), '0');
+select pg_temp.t('docs', 'sends a copy before the re-issue', pg_temp.send('h3', 'exp', 'HBL', 'l_exp'), 'being amended');
+set local session_replication_role = replica; insert into document_versions (tenant_id, booking_id, doc_type, version, snapshot) values (pg_temp.g('K'), pg_temp.g('exp'), 'bl', 2, '{}'); set local session_replication_role = origin;
+select pg_temp.t('admin', 're-issues it', format('select record_bl_reissue(%L, 2)', (select id from bl_amendments where bl_id = pg_temp.g('l_exp')))); select pg_temp.t('docs', 'sends the new copy', pg_temp.send('h3', 'exp', 'HBL', 'l_exp'));
+select pg_temp.v('aadm', 'only the new one is there', $q$select string_agg(slot || version, ',') from rks_portal_documents() where booking_ref = 'ZT-EXP'$q$, 'HBL3'); rollback to s;
+savepoint s; select pg_temp.t('docs', 'a draft for customer B', pg_temp.send('db', 'bimp', 'HBL_DRAFT', 'l_bimp')); select pg_temp.v('badm', 'waits for them', 'select count(*) from rks_portal_hbl_drafts() where can_answer', '1');
+select pg_temp.t('admin', 'the customer cancels: hold with the draft BL taken away', format($q$select kl_hold_booking(%L, 'Cancelled by customer', null, false, false, true)$q$, pg_temp.g('bimp')));
+select pg_temp.v('badm', 'the draft is gone with it', format($q$select concat_ws('|', (select count(*) from rks_portal_hbl_drafts()), (select count(*) from rks_portal_hbl_draft_file(%L)), (select hbl_draft_waiting from rks_portal_shipments() where ref = 'ZT-BIMP'))$q$, pg_temp.g('db')), '0|0|f');
+select pg_temp.t('badm', 'answers it all the same', format(:'answer', pg_temp.g('db'), true, null), 'cancelled'); rollback to s;
+
+\echo == no statement of account on the portal, for any role; staff as before
+savepoint s; set local session_replication_role = replica;
+insert into invoices (id, tenant_id, booking_id, series, type, doc_kind, status, party_id, party_name, currency, invoice_date, invoice_no, made_in_erp, total_inr, grand_total, published_to_portal, locked_at) select pg_temp.id('i_st' || c), pg_temp.g(c), null, 'KLTX', 'AR', 'Tax Invoice', 'Sent', pg_temp.g(p), 'x', 'INR', current_date - 5, 'ZST/' || c, true, 700, 700, true, now() from (values ('K', 'A'), ('R', 'RP')) x(c, p); set local session_replication_role = origin;
+select pg_temp.v(w, 'statement', format($q$select (select count(*) from account_statement(%L)) || coalesce(rks_portal_statement(current_date - 90, current_date)::text, 'none')$q$, pg_temp.g(p)), '0none') from (values ('aadm', 'A'), ('aacc', 'A'), ('aview', 'A'), ('radm', 'RP'), ('badm', 'A'), ('agt', 'A')) x(w, p);
+select pg_temp.v('admin', 'an Admin of ours reads it', format('select count(*) from account_statement(%L)', pg_temp.g('A')), '1');
+-- the one place to change if the owner decides otherwise: then the roles of the ERP decide again
+create or replace function public._portal_no_statement(p_tenant uuid) returns boolean language sql stable security definer set search_path to 'public' as $$ select false $$;
+select pg_temp.v(w, 'if the rule is taken back', format('select count(*) from account_statement(%L)', pg_temp.g(p)), n) from (values ('aadm', 'A', '1'), ('aacc', 'A', '1'), ('aview', 'A', '0'), ('radm', 'RP', '1')) x(w, p, n); rollback to s;
 
 \echo == Request DO
 select pg_temp.v('aadm', 'may be asked on the import, not the export', $q$select concat_ws('|', rks_portal_shipment('ZT-IMP') ->> 'can_request_do', rks_portal_shipment('ZT-EXP') ->> 'can_request_do', rks_portal_shipment('ZT-OLDC') ->> 'can_request_do', rks_portal_shipment('ZTF-1') ->> 'can_request_do')$q$, 'true|false|false|true');
@@ -252,8 +340,11 @@ select pg_temp.v('aadm', 'it is off the portal at once, and can be asked for aga
 select pg_temp.t('aadm', 'asks after it came', $q$select kl_portal_request_do('ZT-IMP')$q$, 'on your portal already');
 select pg_temp.v('pg', 'freight: the same sentence', $q$select _rks_do_block_reason(pg_temp.g('ff')) like '%Detention invoice ZDET/i_old on an earlier booking is not paid.%'$q$, 'true'); select pg_temp.v('pg', 'freight of another customer: only theirs', $q$select _rks_do_block_reason(pg_temp.g('ffb')) ~ 'i_old' or not _rks_do_block_reason(pg_temp.g('ffb')) ~ 'i_other'$q$, 'false');
 savepoint s; set local session_replication_role = replica;
-insert into ff_lifecycle_ticks select (jsonb_populate_record(null::ff_lifecycle_ticks, jsonb_build_object('id', gen_random_uuid(), 'tenant_id', pg_temp.g('K'), 'ff_shipment_id', pg_temp.g('ff'), 'step_id', (select id from lifecycle_steps where code = 'imp_do_release_cha' limit 1), 'step_name', 'DO release to CHA', 'direction', 'Import', 'done_on', current_date, 'skipped', false, 'ticked_at', now(), 'note', 'Released without full payment: they pay every Friday'))).*;
-set local session_replication_role = origin; select pg_temp.v('pg', 'freight: let out early by an Admin with a reason', $q$select _portal_do_wait(pg_temp.g('ff'))$q$, null); rollback to s;
+insert into ff_lifecycle_ticks select (jsonb_populate_record(null::ff_lifecycle_ticks, jsonb_build_object('id', gen_random_uuid(), 'tenant_id', pg_temp.g('K'), 'ff_shipment_id', pg_temp.g('ff'), 'step_id', (select id from lifecycle_steps where code = 'imp_do_release_cha' limit 1), 'step_name', 'DO release to CHA', 'direction', 'Import', 'done_on', current_date, 'skipped', false, 'ticked_at', now(), 'ticked_by', pg_temp.g('docs'), 'note', 'Released without full payment: they pay every Friday'))).*;
+set local session_replication_role = origin; select pg_temp.v('pg', 'freight: the same words by somebody else release nothing', $q$select _portal_do_wait(pg_temp.g('ff')) ~ 'i_old'$q$, 'true');
+set local session_replication_role = replica; update ff_lifecycle_ticks set ticked_by = pg_temp.g('admin') where ff_shipment_id = pg_temp.g('ff'); select pg_temp.v('pg', 'freight: let out early by an Admin with a reason', $q$select _portal_do_wait(pg_temp.g('ff'))$q$, null);
+update invoices set created_at = now() + interval '1 hour' where id = pg_temp.g('i_old'); create or replace function public.kl_local_date(p_at timestamptz) returns date language sql stable as $$ select case when p_at = now() then current_date + 1 else (p_at at time zone 'Asia/Kolkata')::date end $$;
+select pg_temp.v('pg', 'freight: a detention invoice made after that holds it again', $q$select _portal_do_wait(pg_temp.g('ff')) ~ 'i_old.*after an Admin released'$q$, 'true'); rollback to s;
 
 \echo == an unpaid detention proforma holds the DO too: a bill stays a proforma until it is paid
 savepoint s; set local session_replication_role = replica; update invoices set doc_kind = 'Proforma', type = 'AR' where id = pg_temp.g('i_old'); update invoices set deleted_at = now() where id = pg_temp.g('i_new');
@@ -344,6 +435,15 @@ select pg_temp.t('aadm', 'the staff box call', format('select count(*) from kl_b
 
 select pg_temp.v('aadm', 'the old lists are empty', 'select (select count(*) from portal_my_bookings()) + (select count(*) from portal_my_milestones())', '0'); select pg_temp.v('agt', 'the agent keeps them', 'select (select count(*) from portal_my_bookings()) > 0 and (select count(*) from portal_my_milestones()) > 0', 'true');
 
+\echo == an NVOCC invoice copy: only who sees the amounts opens it
+grant select on ff_shipments to authenticated; -- as on live; the copy lacks it
+insert into storage.objects (bucket_id, name) values ('booking-documents', pg_temp.g('imp') || '/portal-invoices/x/y.pdf'), ('booking-documents', pg_temp.g('imp') || '/other/y.pdf');
+select pg_temp.v('docs', 'documentation opens the other papers only', format('select string_agg(split_part(name, ''/'', 2), '','') from storage.objects where bucket_id = ''booking-documents'' and name like %L and name like %L', pg_temp.g('imp') || '/%', '%y.pdf'), 'other');
+select pg_temp.v('admin', 'an Admin both', format('select count(*) from storage.objects where bucket_id = ''booking-documents'' and name like %L and name like %L', pg_temp.g('imp') || '/%', '%y.pdf'), '2');
+\echo == Kinetic says BL, on freight too
+insert into ff_doc_files (id, tenant_id, ff_shipment_id, slot, version, kind, status, file_name, storage_path) values (pg_temp.id('fdr'), pg_temp.g('K'), pg_temp.g('ff'), 'HBL_DRAFT', 1, 'upload', 'Uploaded', 'dr.pdf', 'x/fdr.pdf');
+insert into ff_hbl_draft_reviews (tenant_id, ff_shipment_id, doc_file_id, version, sent_by_name) values (pg_temp.g('K'), pg_temp.g('ff'), pg_temp.g('fdr'), 1, 'Staff');
+select pg_temp.v('pg', 'the notice, and its link', $q$select distinct title || '|' || link from notifications where user_id = pg_temp.g('aadm') and title like '%draft%ZTF-1'$q$, 'BL draft ready for ZTF-1|/hbl-drafts');
 \echo == view as customer changes nothing
 select pg_temp.id('va') \g /dev/null
 update t set id = (select id from portal_accounts where user_id = pg_temp.g('aadm')) where k = 'va';

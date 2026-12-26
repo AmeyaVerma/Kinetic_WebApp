@@ -30,9 +30,9 @@ export function serverLines(row: KlBlRow, c: BlChecks | null, kyc: string | null
 }
 
 /** Step 4: one list of everything that is needed before the BL goes out. */
-export function BlCheck({ booking, row, own, checks, checksError, kyc, admin, canWrite, me, open, customer, onType, onDone, beforeAsk, ours, shown, si }: {
+export function BlCheck({ booking, row, own, checks, checksError, kyc, admin, canWrite, me, open, customer, customerOpen = false, onType, onDone, beforeAsk, ours, shown, si }: {
   booking: Booking; row: KlBlRow; own: Own[]; checks: BlChecks | null; checksError: boolean; kyc: string | null; admin: boolean; canWrite: boolean; me: string
-  /** how many lines are still open, the approval not counted */ open: number; /** the customer's approval of the draft (SQL 3820) */ customer?: ReactNode
+  /** how many lines are still open, the approval not counted */ open: number; /** the customer's approval of the draft (SQL 3820) */ customer?: ReactNode; /** the customer has not approved the draft, so nobody can approve the BL yet */ customerOpen?: boolean
   onType: (t: BlType) => void; onDone: () => Promise<void>; /** saves what is typed before the BL is sent or approved */ beforeAsk: () => Promise<boolean>
   /** our signature goes on with the approval (SQL 3720); null: with the PIN, as before */ ours: OurSignature | null
   /** what the BL says, box by box: kept with the request, so that the next time only the changes have to be read */ shown?: Shown
@@ -43,7 +43,7 @@ export function BlCheck({ booking, row, own, checks, checksError, kyc, admin, ca
   const after = async (e: string | null) => { if (!e) { window.dispatchEvent(new Event('kl-release-changed')); await onDone() } return e }
   const run = async (f: () => Promise<string | null>) => { setBusy(true); setErr(''); const e = await after(await f()); setBusy(false); if (e) { setErr(e); await onDone() } }
   const rpc = async (fn: string, args: Record<string, unknown>) => (await klRpc(fn, args)).error
-  const btn = (label: string, go: () => void, main = false) => <button key={label} type="button" className={`blm-btn ${main ? 'is-main' : ''}`} disabled={busy} onClick={go}>{label}</button>
+  const btn = (label: string, go: () => void, main = false, off = '') => <button key={label} type="button" className={`blm-btn ${main ? 'is-main' : ''}`} disabled={busy || !!off} title={off || undefined} onClick={go}>{label}</button>
 
   const p = checks?.paid, asked = p?.asked ?? null
   const paidText = !checks ? (checksError ? 'Could not be checked just now. Reload to try again.' : 'Checking…')
@@ -59,7 +59,7 @@ export function BlCheck({ booking, row, own, checks, checksError, kyc, admin, ca
       : st === 'rejected' ? `Not approved by ${said({ by: sign!.by, at: null, reason: sign!.reason })}`
         : open > 0 || type === 'Draft' ? (st === 'changed' ? 'The BL was changed, so it is asked for again when everything above is done' : 'Asked for when everything above is done')
           : admin ? `Issuing it is your approval${ours ? ', and puts our signature on it' : ''}` : st === 'changed' ? 'The BL was changed after it was sent or approved. Send it again.' : ours ? 'An Admin approves it first, and that puts our signature on it' : 'The BL carries our signature, so an Admin approves it first'
-  const signText = !ours ? said0 : !draft && st !== 'approved' ? ours.note || said0 : st === 'approved' ? [said0, ours.note].filter(Boolean).join('. ') : st === 'waiting' && admin ? `${said0}. Approving it puts our signature on.` : said0
+  const signText = !ours ? said0 : !draft && st !== 'approved' ? ours.note || said0 : st === 'approved' ? [said0, ours.note].filter(Boolean).join('. ') : st === 'waiting' && admin && !customerOpen ? `${said0}. Approving it puts our signature on.` : said0
 
   return (
     <>
@@ -80,8 +80,8 @@ export function BlCheck({ booking, row, own, checks, checksError, kyc, admin, ca
         {si && <CheckRow id="si" mark={si.ok ? 'ok' : 'note'} title="SI from customer" text={si.text} />}
         <LineMblCheck booking={booking} canWrite={canWrite} />
         {customer}
-        {(draft || sign) && <CheckRow id="sign" mark={ours?.missing ? 'note' : draft ? signMark : 'ok'} title="Admin approval" text={signText} action={!draft ? undefined : ours?.missing && ours.button ? ours.button
-          : st === 'waiting' && admin ? <>{btn('Send back', () => setPop('reject'))}{btn('Approve', () => void run(async () => ((await beforeAsk()) ? (await decideRelease(sign!.approval_id!, true, me)) || (await ours?.afterApproval(), null) : 'What you typed is not saved yet. Try again.')))}</>
+        {(draft || sign) && <CheckRow id="sign" mark={ours?.missing ? 'note' : draft ? signMark : 'ok'} title="Admin approval" text={draft && st === 'waiting' && customerOpen ? `${signText}. It can be approved once the customer has approved the draft.` : signText} action={!draft ? undefined : ours?.missing && ours.button ? ours.button
+          : st === 'waiting' && admin ? <>{btn('Send back', () => setPop('reject'))}{btn('Approve', () => void run(async () => ((await beforeAsk()) ? (await decideRelease(sign!.approval_id!, true, me)) || (await ours?.afterApproval(), null) : 'What you typed is not saved yet. Try again.')), false, customerOpen ? 'The customer has not approved the draft yet' : '')}</>
             : !admin && canWrite && type !== 'Draft' && open === 0 && st !== 'waiting' && st !== 'approved' ? btn('Send for approval', () => setPop('send'), true) : undefined} />}
       </ul>
       {err && <p role="alert" className="mt-3 text-[13.5px] text-danger">{err}</p>}

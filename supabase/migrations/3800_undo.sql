@@ -10,6 +10,7 @@ drop function if exists public.rks_hbl_draft_mail_tick(uuid, boolean);
 drop function if exists public.rks_payment_report_reject(uuid, text);
 drop function if exists public.rks_portal_report_payments(jsonb, date, text, text);
 drop function if exists public.rks_portal_bank();
+drop function if exists public.portal_receipts();
 drop function if exists public.rks_portal_payable();
 drop function if exists public._portal_report_open(uuid);
 alter table public.ff_hbl_draft_reviews drop column if exists decided_via, drop column if exists recorded_by_name;

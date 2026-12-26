@@ -38,13 +38,18 @@ select pg_temp.swap(3823, 'public._rks_do_block_reason(uuid)', $a$      v := v |
     end if;
     v := v || array(select 'Detention invoice ' || coalesce(i.erp_ref, i.invoice_no, '') || ' on an earlier booking is not paid.' from public.ff_shipments s cross join lateral public._kl_old_detention(v_t, coalesce(public.try_uuid(s.booking_party_id::text), public.try_uuid(s.customer_id::text)), null, s.id) z -- 3823
                       join public.invoices i on i.id = z.invoice_id where s.id = p_ff and s.booking_type = 'Import' and not coalesce(s.is_test, false) order by i.created_at);$b$);
+-- freight: the Admin's early release covers the detention of that day, not a later one
+select pg_temp.swap(3823, 'public._portal_do_wait(uuid)', $a$)), '') from (select$a$, $b$),
+      (select 'Detention invoice ' || string_agg(coalesce(i.erp_ref, i.invoice_no, ''), ', ' order by i.created_at) || ' on an earlier booking is not paid, and it was made after an Admin released the DO.' -- 3823
+         from public.ff_shipments s cross join lateral public._kl_old_detention(s.tenant_id, coalesce(public.try_uuid(s.booking_party_id::text), public.try_uuid(s.customer_id::text)), null, s.id) z
+         join public.invoices i on i.id = z.invoice_id where s.id = p_ff and s.booking_type = 'Import' and not coalesce(s.is_test, false) and i.created_at > r.at)), '') from (select$b$);
 
 -- NVOCC invoices from before the ERP count as paid (3521), on the portal too: nothing to pay, no payment report and no reminder
 create or replace function public._kl_old_paid(p_inv uuid) returns boolean language sql stable security definer set search_path to 'public' as $$
   select exists (select 1 from public.invoices i where i.id = p_inv and not coalesce(i.made_in_erp, false) and i.ff_shipment_id is null and public._kl_portal_on(i.tenant_id)) $$;
 select pg_temp.swap(3823, 'public.rks_portal_payable()', $a$case when i.paid_at is not null then 0$a$, $b$case when i.paid_at is not null or public._kl_old_paid(i.id) then 0$b$);
 select pg_temp.swap(3823, 'public.rks_portal_report_payments(jsonb,date,text,text)', $a$    if i.paid_at is not null then raise$a$, $b$    if i.paid_at is not null or public._kl_old_paid(i.id) then raise$b$);
-select pg_temp.swap(3823, 'public.portal_send_reminders(date)', $a$              and x.due_date <= v_today + 3 loop$a$, $b$              and x.due_date <= v_today + 3 and not public._kl_old_paid(x.id) loop -- 3823$b$);
+select pg_temp.swap(3823, 'public.portal_send_reminders(date)', $a$and not public._portal_invoice_unapproved(x.id) loop$a$, $b$and not public._portal_invoice_unapproved(x.id) and not public._kl_old_paid(x.id) loop /* 3823 */$b$);
 
 -- may the customer ask for the DO or send the SI now, and did they ask already
 create or replace function public._kl_do_ask_state(p_booking uuid, p_ff uuid) returns jsonb language sql stable security definer set search_path to 'public' as $$
@@ -52,11 +57,12 @@ create or replace function public._kl_do_ask_state(p_booking uuid, p_ff uuid) re
     select b.direction = 'Import' and not coalesce(b.cancelled, false) and not public._kl_closed(b.id) and not public._kl_portal_do_sent(b.id) open,
            -- a request that staff marked as seen still waits for the DO
            exists (select 1 from public.approvals a where a.entity_type = 'portal_do_request' and a.booking_id = b.id and a.tenant_id = b.tenant_id and a.status in ('Pending', 'Approved')
-                     and not exists (select 1 from public.kl_portal_docs d where d.booking_id = b.id and d.slot = 'DO' and d.sent_at >= a.requested_at)) asked
+                     and not exists (select 1 from public.kl_portal_docs d where d.booking_id = b.id and d.slot = 'DO' and d.sent_at >= a.requested_at)
+                     and coalesce(a.payload ->> 'party_id', public.rks_portal_party()::text) = public.rks_portal_party()::text) asked -- not what an earlier booking party asked
       from public.bookings b where b.id = p_booking and b.id in (select public._kl_portal_mine())
     union all
     select f.booking_type = 'Import' and not coalesce(f.lc_closed, false) and f.closed_at is null and coalesce(f.workflow_status, '') <> 'Cancelled' and not public._portal_do_sent(f.id),
-           exists (select 1 from public.portal_threads t where t.ff_shipment_id = f.id and t.tenant_id = f.tenant_id and t.status = 'Open' and t.topic = 'Delivery order wanted for ' || f.ref)
+           exists (select 1 from public.portal_threads t where t.ff_shipment_id = f.id and t.tenant_id = f.tenant_id and t.status = 'Open' and t.topic = 'Delivery order wanted for ' || f.ref and t.party_id = public.rks_portal_party())
       from public.ff_shipments f where f.id = p_ff and public._kl_portal_on(f.tenant_id) and public.rks_portal_owns_ff(f.id))
   select jsonb_build_object('can_request_do', coalesce((select x.open and not x.asked from x), false) and public.portal_role_can('requests'), 'do_requested', coalesce((select x.open and x.asked from x), false),
     -- the same tests as in kl_portal_send_si
