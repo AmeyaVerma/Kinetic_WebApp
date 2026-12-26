@@ -83,7 +83,7 @@ export function AgentDocuments({ userId, canUpload }: { userId: string; canUploa
     <div className="space-y-4">
       <div>
         <h1 className="text-xl font-semibold text-text">Documents</h1>
-        <p className="text-fs-body text-text-muted">HBLs, manifests, release orders, arrival notices and EIRs for your bookings</p>
+        <p className="text-fs-body text-text-muted">House BLs once released, draft BLs, arrival notices and delivery orders for your bookings</p>
       </div>
       <DocAsksBanner company="kinetic" asks={asks} onShow={tab === 'asked' ? undefined : () => setTab('asked')} />
       <Tabs tabs={[{ key: 'kinetic', label: 'From Kinetic', badge: mine.length || undefined }, { key: 'asked', label: 'Asked from you', badge: openAsks(asks).length || undefined }, { key: 'mine', label: 'Uploaded by you' }]} active={tab} onChange={setTab} />

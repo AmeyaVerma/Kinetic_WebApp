@@ -36,7 +36,7 @@ const done = (s: string) => s === 'Empty returned' || s === 'Cancelled'
  * `tab` and `onTab` given: the page is driven by the portal frame's menu (portal phase 4) and draws no tab bar of its own.
  * Left out: the tab bar shows, as before.
  */
-export function CustomerPortal({ me, userId, tab: shownTab, onTab, navKey }: { me: PortalMe; userId: string; tab?: string; onTab?: (k: string) => void; navKey?: string }) {
+export function CustomerPortal({ me, userId, tab: shownTab, onTab, navKey, money = true }: { me: PortalMe; userId: string; /** false: this login sees no invoice or amount (SQL 3624 sends none either). */ money?: boolean; tab?: string; onTab?: (k: string) => void; navKey?: string }) {
   const [ownTab, setOwnTab] = useState('bookings')
   const tab = shownTab ?? ownTab
   const [open, setOpen] = useState<string | null>(null)
@@ -61,7 +61,7 @@ export function CustomerPortal({ me, userId, tab: shownTab, onTab, navKey }: { m
   const tabs = [
     { key: 'bookings', label: 'My bookings', badge: active.length },
     { key: 'request', label: 'Request a booking' },
-    { key: 'invoices', label: 'Invoices', badge: unpaid.length || undefined },
+    ...(money ? [{ key: 'invoices', label: 'Invoices', badge: unpaid.length || undefined }] : []),
     { key: 'documents', label: 'Documents' },
     { key: 'boxes', label: 'Boxes with me', badge: boxes.length || undefined },
   ]
@@ -72,12 +72,12 @@ export function CustomerPortal({ me, userId, tab: shownTab, onTab, navKey }: { m
       {!onTab && <Tabs tabs={tabs} active={open ? 'bookings' : tab} onChange={go} />}
       {err && <Msg text={err} />}
       {open ? (
-        <BookingDetail id={open} party={me.partyName ?? ''} onBack={() => { setOpen(null); void load() }} />
+        <BookingDetail id={open} money={money} party={me.partyName ?? ''} onBack={() => { setOpen(null); void load() }} />
       ) : tab === 'bookings' ? (
-        <MyBookings me={me} bookings={bookings} invoices={invoices} unpaid={unpaid} boxes={boxes} waiting={waiting} active={active} onOpen={setOpen} onTab={go} onSent={() => void load()} />
+        <MyBookings me={me} money={money} bookings={bookings} invoices={invoices} unpaid={unpaid} boxes={boxes} waiting={waiting} active={active} onOpen={setOpen} onTab={go} onSent={() => void load()} />
       ) : tab === 'request' ? (
         <RequestBookingPage onSent={() => void load()} onDone={() => go('bookings')} />
-      ) : tab === 'invoices' ? (
+      ) : tab === 'invoices' && money ? (
         <InvoicesTab invoices={invoices} onOpen={setOpen} />
       ) : tab === 'documents' ? (
         <DocumentsTab userId={userId} invoices={invoices} />
@@ -94,8 +94,8 @@ function toPay(unpaid: CustInvoice[]) {
   return [...by.entries()]
 }
 
-function MyBookings({ me, bookings, invoices, unpaid, boxes, waiting, active, onOpen, onTab, onSent }: {
-  me: PortalMe; bookings: CustBooking[] | null; invoices: CustInvoice[]; unpaid: CustInvoice[]; boxes: BoxWithMe[]; waiting: CustBooking[]; active: CustBooking[]
+function MyBookings({ me, money, bookings, invoices, unpaid, boxes, waiting, active, onOpen, onTab, onSent }: {
+  me: PortalMe; money: boolean; bookings: CustBooking[] | null; invoices: CustInvoice[]; unpaid: CustInvoice[]; boxes: BoxWithMe[]; waiting: CustBooking[]; active: CustBooking[]
   onOpen: (id: string) => void; onTab: (k: string) => void; onSent: () => void
 }) {
   const [showAll, setShowAll] = useState(false)
@@ -112,17 +112,17 @@ function MyBookings({ me, bookings, invoices, unpaid, boxes, waiting, active, on
           <p className="text-fs-body text-text-muted">{me.partyName} · everything you ship with Kinetic Line</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <CsvButton filename="kinetic-statement" rows={csv} label="Download statement" />
+          {money && <CsvButton filename="kinetic-statement" rows={csv} label="Download statement" />}
           <Button onClick={() => onTab('request')}>Request a booking</Button>
         </div>
       </div>
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className={`grid grid-cols-2 gap-3 ${money ? 'lg:grid-cols-4' : 'lg:grid-cols-3'}`}>
         <Kpi label="Active bookings" value={active.length} note={`${active.filter((b) => b.direction === 'Export').length} export · ${active.filter((b) => b.direction === 'Import').length} import`} />
         <Kpi label="Waiting for you" value={waiting.length} tone={waiting.length ? 'warn' : undefined}
           note={waiting.length ? Object.entries(waiting.reduce<Record<string, number>>((m, b) => { const k = NEXT_STEP_LABEL[b.next_step!]; m[k] = (m[k] ?? 0) + 1; return m }, {})).map(([k, n]) => `${n} ${k.toLowerCase()}`).join(' · ') : 'Nothing'} />
         <Kpi label="Boxes with you" value={boxes.length} note={minLeft === null ? 'None out' : `Fewest free days left: ${minLeft}`} tone={minLeft !== null && minLeft <= 1 ? 'warn' : undefined} />
-        <Kpi label="To pay" value={pay.length ? pay.map(([c, v]) => inr(c, v)).join(' + ') : '0'} tone={pay.length ? 'warn' : undefined}
-          note={unpaid.length ? `${unpaid.length} invoice${unpaid.length > 1 ? 's' : ''}${dueFirst ? ` · due ${fmtDate(dueFirst)}` : ''}` : 'All paid'} />
+        {money && <Kpi label="To pay" value={pay.length ? pay.map(([c, v]) => inr(c, v)).join(' + ') : '0'} tone={pay.length ? 'warn' : undefined}
+          note={unpaid.length ? `${unpaid.length} invoice${unpaid.length > 1 ? 's' : ''}${dueFirst ? ` · due ${fmtDate(dueFirst)}` : ''}` : 'All paid'} />}
       </div>
       <div className="grid gap-4 xl:grid-cols-[1fr_380px]">
         <Card className="overflow-hidden">
@@ -173,7 +173,7 @@ function reached(b: CustBookingDetail, paid: boolean): number {
   return ({ Booked: 0, 'CRO issued': 0, 'Empty out': 1, 'Gated in': 2, 'BL approved': 2, Sailed: 3, 'BL released': 3, Arrived: 4, Delivered: 4, 'Empty returned': 5 } as Record<string, number>)[s] ?? 0
 }
 
-function BookingDetail({ id, party, onBack }: { id: string; party: string; onBack: () => void }) {
+function BookingDetail({ id, party, money, onBack }: { id: string; party: string; money: boolean; onBack: () => void }) {
   const [b, setB] = useState<CustBookingDetail | null>(null)
   const [inv, setInv] = useState<CustInvoice[]>([])
   const [clock, setClock] = useState<BoxClock[]>([])
@@ -213,7 +213,9 @@ function BookingDetail({ id, party, onBack }: { id: string; party: string; onBac
         </div>
         {b.direction === 'Import' && !b.do && <Button disabled={b.do_requested} why={b.do_requested ? 'Your DO request is with Kinetic' : undefined} onClick={() => setModal('do')}>{b.do_requested ? 'DO requested' : 'Request DO'}</Button>}
       </div>
-      <Steps steps={b.direction === 'Import' ? IMPORT_STEPS : EXPORT_STEPS} reached={reached(b, paid)} />
+      {b.direction === 'Import' && !money
+        ? <Steps steps={IMPORT_STEPS.filter((s) => s !== 'Paid')} reached={((r) => (r > 2 ? r - 1 : r))(reached(b, false))} />
+        : <Steps steps={b.direction === 'Import' ? IMPORT_STEPS : EXPORT_STEPS} reached={reached(b, paid)} />}
       <Msg text={err} /><Msg text={ok} ok />
 
       {awaitingHbl && (
@@ -230,7 +232,7 @@ function BookingDetail({ id, party, onBack }: { id: string; party: string; onBac
       )}
 
       <div className="grid gap-4 lg:grid-cols-2">
-        <Card className="overflow-hidden">
+        {money && <Card className="overflow-hidden">
           <div className="p-4 pb-2"><Title>Invoices</Title><p className="text-fs-caption text-text-muted">{b.direction === 'Import' ? 'Pay before the DO can be issued' : 'Your invoices on this booking'}</p></div>
           <div className="overflow-x-auto px-4">
             <table className="w-full min-w-[420px] rounded-card border border-border">
@@ -252,7 +254,7 @@ function BookingDetail({ id, party, onBack }: { id: string; party: string; onBac
             <p className="max-w-sm text-fs-caption text-text-muted">Pay by NEFT to the account on the invoice, then send the payment details. Accounts confirms it.</p>
             {inv.some((i) => i.status === 'Unpaid') && <Button variant="secondary" onClick={() => setModal('proof')}>Send payment proof</Button>}
           </div>
-        </Card>
+        </Card>}
 
         {b.direction === 'Import' ? (
           <Card className="space-y-3 p-4">
