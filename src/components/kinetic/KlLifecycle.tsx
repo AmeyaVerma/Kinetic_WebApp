@@ -1,7 +1,6 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { create } from 'zustand'
 import { CalendarDays, Check } from 'lucide-react'
-import { portShown } from '../../lib/portDisplay'
 import type { Booking } from '../../lib/types'
 import { useCurrentUser } from '../../store/useAuthStore'
 import { useDataStore } from '../../store/useDataStore'
@@ -18,6 +17,8 @@ import {
 } from './klLifecycleSteps'
 import { bookingTypeLabel } from '../../lib/bookingType'
 import { KlRollOverButton, RollLine, useRollovers } from './KlRollover'
+import { useBoxesChanged } from './klBoxesChanged'
+import { useContainerRights } from '../../lib/containerRights'
 
 const INV_KIND: Record<string, 'freight' | 'local' | undefined> = { lc_freight_invoice: 'freight', lc_local_invoice: 'local' }
 
@@ -29,7 +30,8 @@ const useLcVersion = create<{ v: Record<string, number>; bump: (id: string) => v
 export function useKlLc(dbId: string | undefined): KlLifecycleState & { bump: () => void } {
   const version = useLcVersion((s) => (dbId ? s.v[dbId] ?? 0 : 0))
   const bumpFn = useLcVersion((s) => s.bump)
-  const lc = useKlLifecycle(dbId, version)
+  const boxes = useBoxesChanged((s) => s.v) // a date saved on MNR or Container info
+  const lc = useKlLifecycle(dbId, version + boxes)
   return { ...lc, bump: () => { if (dbId) bumpFn(dbId) } }
 }
 
@@ -38,7 +40,8 @@ function useAfterSave(dbId: string | undefined) {
   const fetchMarks = useDataStore((s) => s.fetchContainerActivityMarks)
   const fetchActs = useDataStore((s) => s.fetchContainerActivities)
   const bump = useLcVersion((s) => s.bump)
-  return () => { if (dbId) bump(dbId); void fetchMarks(); void fetchActs() }
+  const boxes = useBoxesChanged((s) => s.bump)
+  return () => { if (dbId) bump(dbId); boxes(dbId); void fetchMarks(); void fetchActs() }
 }
 
 /**
@@ -59,7 +62,7 @@ export function KlHeaderShip({ booking, allocated, onHold }: { booking: Booking;
     <Bk className="mt-4">
       <LifecycleVesselLine
         stepsDone={p.done} totalSteps={p.total} mode="sea" status={status}
-        originLabel={portShown(booking.pol)} destinationLabel={portShown(booking.finalPlaceOfDischarge || booking.pod)}
+        originLabel={booking.pol} destinationLabel={booking.finalPlaceOfDischarge || booking.pod}
         currentStepName={p.lastStep} nextStepName={p.nextName} lastDate={p.lastDate}
         cancelledReason={booking.cancelReason ?? null} overdueDays={overdueDays} nameLateStep
       />
@@ -72,9 +75,10 @@ export function KlHeaderShip({ booking, allocated, onHold }: { booking: Booking;
  * or on the whole lot or chosen boxes at once (the bar on top). Saves to the same rows MNR tracking reads, so all three agree.
  * A box that already has another date for that step is only changed after one "overwrite?" question.
  */
-export function KlBoxDatesGrid({ booking, allocated, onlyStep, canEdit = true }: { booking: Booking; allocated: string[]; onlyStep?: string; canEdit?: boolean }) {
+export function KlBoxDatesGrid({ booking, allocated, onlyStep, canEdit: asked = true }: { booking: Booking; allocated: string[]; onlyStep?: string; canEdit?: boolean }) {
   const lc = useKlLc(booking.dbId)
   const after = useAfterSave(booking.dbId)
+  const canEdit = useContainerRights().dates && asked // Chitra, Dhananjay and the admins, as on MNR
   const me = useCurrentUser()
   const all = useStepsFor(booking).filter((s) => s.group === 'Container')
   const steps = onlyStep ? all.filter((s) => s.key === onlyStep) : all
@@ -190,6 +194,7 @@ export function KlLifecycleView({ booking, allocated }: { booking: Booking; allo
   const [grid, setGrid] = useState<string | null>(null)
   const [openGroups, setOpenGroups] = useState<Set<string>>(new Set())
   const [confirmNext, setConfirmNext] = useState(false)
+  const [closing, setClosing] = useState(false)
   // change 7: roll-overs show at the loading and transhipment steps, with the Roll over button there
   const rolls = useRollovers(booking.dbId)
   // Siddharth, 23 Dec (SQL 2970): the billing steps as on freight bookings: each sales invoice stands here by itself, + Others adds the rest
@@ -204,11 +209,9 @@ export function KlLifecycleView({ booking, allocated }: { booking: Booking; allo
   const planOf = (s: KlLcStep): string | null => (plansOn ? lc.plans.get(s.key) ?? null : null)
   /** RKS rule: Done ticks with the planned date once that day has come, otherwise with today. */
   const doneDay = (s: KlLcStep) => { const pl = planOf(s); return pl && pl <= today ? pl : today }
-  // BL pending steps (optional) never hold up Close
-  const others = states.filter((s) => !s.step.closing && !s.step.optional && !s.done).length
   const tick = async (s: KlLcStep, day: string | null) => {
     if (day && day > today) { setMsg({ text: 'A date in the future cannot be saved as done. Set it as the planned date instead.', bad: true }); return }
-    if (day && s.closing && others > 0) { setMsg({ text: `Close needs every other step done (${others} open).`, bad: true }); return }
+    if (day && s.closing) { setClosing(true); return } // the closing card says what is still open and asks for a note when needed
     setBusy(true); setMsg(null); setRefused(null)
     const bill = INV_KIND[s.key]
     const err = bill && inv.data ? (await supabase.rpc('kl_invoice_step_tick', { p_booking: booking.dbId, p_kind: bill, p_on: day })).error?.message ?? null : await saveTick(booking.dbId!, s.key, day, me?.name ?? null)
@@ -300,8 +303,8 @@ export function KlLifecycleView({ booking, allocated }: { booking: Booking; allo
                               ? <button type="button" className="bk-step-done" disabled={busy} title="Press to untick this step" aria-label={`Untick ${s.name}`} onClick={() => void tick(s, null)}><Check size={12} aria-hidden="true" /></button>
                               : <span className="bk-step-done"><Check size={12} aria-hidden="true" /></span>)
                             : allowed
-                              ? <button type="button" className={`bk-step-open ${isNext ? 'bk-step-next' : ''}`} disabled={busy || (s.closing && others > 0)}
-                                  title={s.closing && others > 0 ? `Close needs every other step done (${others} open)` : `Tick ${s.name} as done`} aria-label={`Tick ${s.name} as done`}
+                              ? <button type="button" className={`bk-step-open ${isNext ? 'bk-step-next' : ''}`} disabled={busy}
+                                  title={`Tick ${s.name} as done`} aria-label={`Tick ${s.name} as done`}
                                   onClick={() => void tick(s, doneDay(s))} />
                               : <span className={`bk-step-open ${isNext ? 'bk-step-next' : ''}`} />}
                         <div className="min-w-0 flex-1">
@@ -333,6 +336,7 @@ export function KlLifecycleView({ booking, allocated }: { booking: Booking; allo
                           )}
                         </div>
                       </div>
+                      {s.closing && closing && !done && <CloseBooking bookingId={booking.dbId!} by={me?.name ?? null} onDone={(t) => { setClosing(false); setMsg({ text: t }); after() }} onCancel={() => setClosing(false)} />}
                       {(s.key === 'vessel_load' || s.key === 'tranship') && rolls && !rolls.missing && (() => {
                         const at: 'POL' | 'Transhipment' = s.key === 'vessel_load' ? 'POL' : 'Transhipment'
                         const mine = rolls.rows.filter((r) => r.atKind === at)
@@ -389,5 +393,32 @@ function PlanRow({ current, busy, onSave }: { current: string | null; busy: bool
       {current && <button type="button" className="bk-btn bk-btn-ghost bk-btn-sm" disabled={busy} onClick={() => onSave(null)}>Remove planned date</button>}
       <span className="bk-caption">The step ticks itself once every box has its date.</span>
     </div>
+  )
+}
+
+/** Closing a booking: what still stops it (nobody can pass those), what is only open (a note passes it), then Close. Rules in the database, SQL 3564. */
+function CloseBooking({ bookingId, by, onDone, onCancel }: { bookingId: string; by: string | null; onDone: (text: string) => void; onCancel: () => void }) {
+  const [st, setSt] = useState<{ blockers: string[]; waits: string[] } | null>(null)
+  const [note, setNote] = useState(''), [err, setErr] = useState(''), [busy, setBusy] = useState(false)
+  useEffect(() => { let live = true; void supabase.rpc('kl_close_state', { p_booking: bookingId }).then(({ data, error }) => { if (!live) return; if (error) setErr(error.message); else setSt(data as { blockers: string[]; waits: string[] }) }); return () => { live = false } }, [bookingId])
+  const close = async () => {
+    if (st?.waits.length && note.trim().length < 3) { setErr('Write a note first: something is still open.'); return }
+    setBusy(true); setErr('')
+    const e = await saveTick(bookingId, 'lc_close', todayIst(), by, note)
+    setBusy(false)
+    if (e) setErr(e); else onDone('Booking closed. Its containers are free for the next booking.')
+  }
+  return (
+    <form className="bk-note mt-3 space-y-2" aria-label="Close this booking" data-testid="kl-close" onSubmit={(e) => { e.preventDefault(); void close() }} onKeyDown={(e) => { if (e.key === 'Escape') onCancel() }}>
+      {!st && !err && <p className="text-[13px]">Checking what is still open…</p>}
+      {st && (st.blockers.length > 0
+        ? <><p className="text-[13px] font-semibold">This booking cannot close yet</p><ul className="list-disc space-y-0.5 pl-4 text-[13px]">{st.blockers.map((x) => <li key={x}>{x}</li>)}</ul></>
+        : st.waits.length > 0 ? <><p className="text-[13px] font-semibold">Still open</p><ul className="list-disc space-y-0.5 pl-4 text-[13px]">{st.waits.map((x) => <li key={x}>{x}</li>)}</ul>
+          <label className="bk-label block">Note, to close it anyway<input autoFocus className="bk-input mt-1 !h-10" value={note} onChange={(e) => setNote(e.target.value)} /></label></>
+          : <p className="text-[13px]">Every container is back, everything is paid and settled.</p>)}
+      {err && <p role="alert" className="text-[13px] font-medium bk-danger">{err}</p>}
+      <div className="flex flex-wrap gap-2">{st && !st.blockers.length && <button type="submit" className="bk-btn bk-btn-primary bk-btn-sm" disabled={busy}>{busy ? 'Closing…' : 'Close the booking'}</button>}
+        <button type="button" className="bk-btn bk-btn-ghost bk-btn-sm" onClick={onCancel}>{st?.blockers.length ? 'Close this note' : 'Cancel'}</button></div>
+    </form>
   )
 }

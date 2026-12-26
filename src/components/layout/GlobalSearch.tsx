@@ -30,9 +30,11 @@ type Hit = {
 const MAX_PER_GROUP = 5
 
 /** Which shipper matched, for a booking found by its shipper's name; blank when the customer's own name matched too (an export's shipper is its customer). */
-function shipperNote(r: { shipper?: string | null; customer_name?: string | null }, needle: string): string {
+function shipperNote(r: { shipper?: string | null; customer_name?: string | null; consignee?: string | null; vessel_name?: string | null; voyage_no?: string | null; customer_reference?: string | null }, needle: string): string {
   const has = (v?: string | null) => String(v ?? '').toUpperCase().includes(needle)
-  return has(r.shipper) && !has(r.customer_name) ? `Shipper ${r.shipper}` : ''
+  if (has(r.customer_name)) return ''
+  // F166: the same for the fields searched since: which one matched is said, or the result looks wrong
+  return has(r.shipper) ? `Shipper ${r.shipper}` : has(r.consignee) ? `Consignee ${r.consignee}` : has(r.customer_reference) ? `Customer reference ${r.customer_reference}` : has(r.vessel_name) || has(r.voyage_no) ? `Vessel ${[r.vessel_name, r.voyage_no].filter(Boolean).join(' ')}` : ''
 }
 
 export function GlobalSearch() {
@@ -180,9 +182,9 @@ export function GlobalSearch() {
           // RKS bookings: the booking number, MBL, HBL, agent booking no., line booking no., customer and shipper (Siddharth, 22 Dec); row security applies
           rks ? supabase
             .from('ff_shipments')
-            .select('id, ref, created_at, booking_type, customer_name, shipper, mode, origin, destination, mbl_no, hbl_no, agent_booking_no, line_booking_no')
+            .select('id, ref, created_at, booking_type, customer_name, shipper, consignee, vessel_name, voyage_no, customer_reference, mode, origin, destination, mbl_no, hbl_no, agent_booking_no, line_booking_no')
             .is('deleted_at', null)
-            .or(`ref.ilike.%${safe}%,ref.ilike.%${compact}%,mbl_no.ilike.%${compact}%,hbl_no.ilike.%${compact}%,agent_booking_no.ilike.%${safe}%,agent_booking_no.ilike.%${compact}%,line_booking_no.ilike.%${safe}%,line_booking_no.ilike.%${compact}%,customer_name.ilike.%${safe}%,shipper.ilike.%${safe}%`)
+            .or(`ref.ilike.%${safe}%,ref.ilike.%${compact}%,mbl_no.ilike.%${compact}%,hbl_no.ilike.%${compact}%,agent_booking_no.ilike.%${safe}%,agent_booking_no.ilike.%${compact}%,line_booking_no.ilike.%${safe}%,line_booking_no.ilike.%${compact}%,customer_name.ilike.%${safe}%,shipper.ilike.%${safe}%,consignee.ilike.%${safe}%,vessel_name.ilike.%${safe}%,voyage_no.ilike.%${safe}%,customer_reference.ilike.%${safe}%`)
             .order('created_at', { ascending: false })
             .limit(cap) : none,
           // Kinetic NVOCC bookings: booking number, MBL, HBL or customer
@@ -224,7 +226,7 @@ export function GlobalSearch() {
           id: r.id,
           group: 'Invoices' as const,
           title: r.invoice_no ?? r.erp_ref,
-          subtitle: [r.type, r.status, r.bookings?.booking_ref, r.customer_po_number ? `PO ${r.customer_po_number}` : ''].filter(Boolean).join(' · '),
+          subtitle: [r.type, r.status, r.bookings?.booking_ref ?? r.ff_shipments?.ref, r.customer_po_number ? `PO ${r.customer_po_number}` : ''].filter(Boolean).join(' · '),
           to: r.ff_shipment_id ? `/freight/${r.ff_shipments?.ref ?? r.ff_shipment_id}?tab=invoicing` : r.bookings?.booking_ref ? `/nvocc/${r.bookings.booking_ref}` : '/accounts',
         }))
 
@@ -341,7 +343,7 @@ export function GlobalSearch() {
         ref={inputRef}
         type="text"
         value={q}
-        placeholder={window.matchMedia('(max-width: 639px)').matches ? 'Search' : rks ? 'Booking, customer, shipper...' : 'Search booking, BL, container, invoice...'}
+        placeholder={window.matchMedia('(max-width: 639px)').matches ? 'Search' : rks ? 'Booking, customer, vessel...' : 'Search booking, BL, container, invoice...'}
         onChange={(e) => {
           setQ(e.target.value)
           setOpen(true)
@@ -418,6 +420,7 @@ export function GlobalSearch() {
                     aria-selected={i === cursor}
                     onMouseEnter={() => setCursor(i)}
                     onClick={() => go(hit)}
+                    data-hit
                     className={`block w-full px-3 py-2 text-left ${i === cursor ? 'bg-accent-tint' : ''}`}
                   >
                     <span className="block font-mono text-fs-table font-medium text-text">{hit.title}</span>

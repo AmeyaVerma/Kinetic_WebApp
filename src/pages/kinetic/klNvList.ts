@@ -3,7 +3,8 @@
  * (views All / Arriving this week / DSR view, Filters, Save this view, Columns). No React and no database here, so the offline
  * tests (tests/nvlist) check every rule.
  */
-import { nvInHomeView, nvSailing } from './klHome'
+import { freeOk, freeRows, type FreeByType } from '../../lib/klFreeDays'
+import { nvInHomeView } from './klHome'
 
 /* ── Status chips ──────────────────────────────────────────────────────────────────────────────────────── */
 
@@ -28,17 +29,17 @@ export function nvChip(status: string): NvChipLook {
 /** The word the chip shows ("Hold" reads "On hold", as on the freight list). */
 export const nvStatusLabel = (status: string): string => (status === 'Hold' ? 'On hold' : status || 'Not set')
 
-/** Done with: closed or cancelled. A booking whose empties are all back stays open until it is closed, as at RKS and on Home (24 Dec: the list and Home gave two different counts). */
-export const NV_DONE = new Set(['Closed', 'Cancelled'])
+/** Done with: empty returned, closed or cancelled (the list's "Closed" scope, as before). */
+export const NV_DONE = new Set(['Empty returned', 'Closed', 'Cancelled'])
 export const nvIsDone = (status: string): boolean => NV_DONE.has(status)
 
 /* ── Views and scopes ──────────────────────────────────────────────────────────────────────────────────── */
 
 /** 'bl' is Bookings > BL pending (change 11, 19 Dec) */
 export type NvView = 'all' | 'arriving' | 'dsr' | 'bl'
-export type NvScope = 'all' | 'open' | 'sailing' | 'cutoff' | 'hold' | 'toclose' | 'noeta' | 'nombl' | 'closed'
-export const NV_SCOPES: NvScope[] = ['open', 'sailing', 'cutoff', 'hold', 'toclose', 'noeta', 'nombl', 'closed']
-export const NV_SCOPE_LABEL: Record<NvScope, string> = { all: 'All', open: 'Open', sailing: 'Sailing, next 15 days', toclose: 'Empties back, to be closed', noeta: 'No ETA', nombl: 'No MBL no.', cutoff: 'Cut-off in the next 7 days', hold: 'On hold', closed: 'Closed' }
+export type NvScope = 'all' | 'open' | 'cutoff' | 'hold' | 'closed'
+export const NV_SCOPES: NvScope[] = ['open', 'cutoff', 'hold', 'closed']
+export const NV_SCOPE_LABEL: Record<NvScope, string> = { all: 'All', open: 'All open', cutoff: 'Cut-off in the next 7 days', hold: 'On hold', closed: 'Closed' }
 export const isNvScope = (v: unknown): v is NvScope => v === 'all' || NV_SCOPES.includes(v as NvScope)
 
 export interface NvListRow {
@@ -48,8 +49,6 @@ export interface NvListRow {
   eta: string | null
   /** First planned cut-off (CY, gate close or SI), exports only. */
   cutoff: string | null
-  etd?: string | null
-  mbl?: string
 }
 
 const DAY = 86_400_000
@@ -62,7 +61,7 @@ export function nvCutoffSoon(r: NvListRow, now: number): boolean {
 }
 
 /**
- * Arriving: the same bookings Home's Arriving card counts (open, not yet arrived, POD ETA today to 15 days on),
+ * Arriving this week: the same bookings Home's "Arriving in 7 days" card counts (open, not yet arrived, POD ETA today to 7 days on),
  * so ?show=arriving from Home lands on a tab with the same number.
  */
 export const nvArriving = (r: NvListRow, today: string): boolean =>
@@ -74,11 +73,6 @@ export function nvInScope(r: NvListRow, s: NvScope, now: number): boolean {
     case 'open': return !nvIsDone(r.status) && !r.cancelled
     case 'cutoff': return nvCutoffSoon(r, now)
     case 'hold': return r.status === 'Hold'
-    case 'sailing': return nvSailing({ status: r.status, cancelled: r.cancelled, etd: r.etd ?? null }, new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(now))
-    case 'toclose': return r.status === 'Empty returned' && !r.cancelled
-    // the same bookings Home's "Missing" card counts: open, cargo not finished
-    case 'noeta': return !nvIsDone(r.status) && !r.cancelled && r.status !== 'Empty returned' && !r.eta
-    case 'nombl': return !nvIsDone(r.status) && !r.cancelled && r.status !== 'Empty returned' && !(r.mbl ?? '').trim()
     case 'closed': return nvIsDone(r.status) || r.cancelled
   }
 }
@@ -87,18 +81,18 @@ export function nvInScope(r: NvListRow, s: NvScope, now: number): boolean {
 export function nvFromHome(show: string | null): { view?: NvView; scope?: NvScope; water?: boolean } {
   if (show === 'arriving') return { view: 'arriving' }
   if (show === 'bl') return { view: 'bl' }
-  if (show === 'open' || show === 'sailing' || show === 'toclose' || show === 'noeta' || show === 'nombl') return { view: 'all', scope: show }
+  if (show === 'open') return { view: 'all', scope: 'open' }
   if (show === 'water') return { view: 'all', water: true }
   return {}
 }
 
 /* ── Filters (OR within one filter, AND across) ────────────────────────────────────────────────────────── */
 
-export type NvKey = 'party' | 'shipper' | 'pol' | 'pod' | 'line' | 'agent' | 'boxType' | 'depot' | 'status'
-export const NV_KEYS: NvKey[] = ['party', 'shipper', 'pol', 'pod', 'line', 'agent', 'boxType', 'depot', 'status']
-export const NV_KEY_LABEL: Record<NvKey, string> = { party: 'Customer', shipper: 'Shipper', pol: 'POL', pod: 'POD', line: 'Line', agent: 'Agent', boxType: 'Container type', depot: 'Depot', status: 'Status' }
+export type NvKey = 'party' | 'pol' | 'pod' | 'line' | 'agent' | 'boxType' | 'depot' | 'status'
+export const NV_KEYS: NvKey[] = ['party', 'pol', 'pod', 'line', 'agent', 'boxType', 'depot', 'status']
+export const NV_KEY_LABEL: Record<NvKey, string> = { party: 'Customer', pol: 'POL', pod: 'POD', line: 'Line', agent: 'Agent', boxType: 'Container type', depot: 'Depot', status: 'Status' }
 export interface NvListFilters { type: '' | 'Import' | 'Export'; keys: Record<NvKey, string[]>; etdFrom: string; etdTo: string }
-export const emptyNvListFilters = (): NvListFilters => ({ type: '', keys: { party: [], shipper: [], pol: [], pod: [], line: [], agent: [], boxType: [], depot: [], status: [] }, etdFrom: '', etdTo: '' })
+export const emptyNvListFilters = (): NvListFilters => ({ type: '', keys: { party: [], pol: [], pod: [], line: [], agent: [], boxType: [], depot: [], status: [] }, etdFrom: '', etdTo: '' })
 
 /** What one booking holds for each filter: several values where a booking has several (two agents, two box types). */
 export interface NvFacts { type: 'Import' | 'Export'; etd: string | null; values: Record<NvKey, string[]> }
@@ -170,6 +164,8 @@ export const addDays = (iso: string, n: number): string => {
   return d.toISOString().slice(0, 10)
 }
 
+export type NvFreeBooking = { freeDays?: FreeByType | null; freeDaysDest?: number | null; freeDaysCheckedAt?: string | null }
+
 /** One box's clock from kl_box_clock (the same clock Free days and D&D uses); lifecycle dates stand in where it has not started. */
 export interface NvBoxClock {
   containerNo: string
@@ -186,13 +182,18 @@ export interface NvBoxClock {
  * Server clock first (first charge date minus one day). A box the server has not started but the lifecycle shows discharged
  * counts from its discharge date with the booking's destination free days, start day counted (as the MNR page does).
  */
-export function nvFreeTill(boxes: NvBoxClock[], freeDaysDest: number | null | undefined): string | null {
+export function nvFreeTill(boxes: NvBoxClock[], b: NvFreeBooking): string | null {
+  const rows = freeRows(b.freeDays)
+  // a customer is told only a number that somebody has given or checked
+  if (rows.length ? !rows.some((r) => freeOk(r.t)) : !b.freeDaysCheckedAt) return null
+  const mixed = new Set(rows.map((r) => r.t?.d)).size > 1, days = rows.length ? rows.find((r) => freeOk(r.t))?.t?.d : b.freeDaysDest
   let best: string | null = null
   for (const b of boxes) {
     if (b.clockEnd || b.emptyReturnMark) continue
     let till: string | null = null
     if (b.clockStart && b.firstChargeDate) till = addDays(b.firstChargeDate, -1)
-    else if (b.dischargeMark) till = addDays(b.dischargeMark, Math.max(0, Number(freeDaysDest ?? 0)) - 1)
+    // typed on the booking but not one of our containers on its list: its type is known only when the booking has one
+    else if (!b.clockStart && b.dischargeMark && !mixed && Number(days) > 0) till = addDays(b.dischargeMark, Number(days) - 1)
     if (till && (!best || till < best)) best = till
   }
   return best
@@ -203,7 +204,7 @@ export function nvFreeTill(boxes: NvBoxClock[], freeDaysDest: number | null | un
  * every box on it is returned empty. Bookings on hold never go to a customer (as on RKS's sheet).
  */
 export function nvSheetKeeps(status: string, cancelled: boolean, boxes: NvBoxClock[]): boolean {
-  if (cancelled || nvIsDone(status) || status === 'Empty returned' || status === 'Hold') return false
+  if (cancelled || nvIsDone(status) || status === 'Hold') return false
   if (boxes.length && boxes.every((b) => !!b.clockEnd || !!b.emptyReturnMark)) return false
   return true
 }

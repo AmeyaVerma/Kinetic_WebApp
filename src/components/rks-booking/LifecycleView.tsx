@@ -4,14 +4,16 @@ import { blankStandIns } from '../../lib/containerSlots'
 import { CalendarDays, Check } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
 import { useAccess } from '../../lib/access'
-import { canSetContainerDates } from '../../lib/rbac'
+import { useContainerRights } from '../../lib/containerRights'
 import { useCurrentUser } from '../../store/useAuthStore'
-import { useFfKind, useRksLook } from '../../lib/company'
+import { useCompanyKind, useFfKind, useRksLook } from '../../lib/company'
 import { useDataStore } from '../../store/useDataStore'
 import { bumpLifecycle, stepCountText, useLifecycleVersion } from '../../lib/lifecycleProgress'
 import { stepProgress } from '../../lib/stepProgress'
 import { listFiles, type DocFile } from '../../lib/ffDocs'
 import { missingForStep } from '../../lib/docChecklist'
+import { oddTickDate } from '../../lib/docFiling'
+import { istDay } from '../../lib/dates'
 import type { FfShipment } from '../../lib/types'
 import { useUndo } from '../ui/UndoBar'
 import { LifecycleStepFiles } from '../ff/LifecycleStepFiles'
@@ -31,6 +33,8 @@ import { loadRollovers, type Rollover } from '../../lib/rollovers'
 import { askText } from '../ui/askText'
 import { motionOn, replay } from '../../lib/motionKit'
 import { useChangeClass } from '../ui/motionKit'
+import { markClosedHere, playDoReleased } from '../../lib/scenes'
+import { AgentCollectedFreight } from '../kinetic/AgentCollectedFreight'
 
 /** 1018: RKS steps that keep no files (Ameya 14 Dec: every step except Close shipment and Draft pushed to Zoho Books has uploads). */
 const NO_FILE_STEPS = new Set(['imp_zoho_draft', 'exp_zoho_draft'])
@@ -58,7 +62,7 @@ interface Tick {
   source?: string | null; source_file?: string | null
 }
 interface Pay { invoices: number; total: number; received: number; balance: number; state: string }
-interface FreeDays { free_days: number; started: boolean; used?: number; left?: number; over?: boolean; warn?: boolean; end?: string | null; from?: 'POD' | 'FPOD'; ends_on?: string }
+interface FreeDays { free_days: number | null; started: boolean; used?: number; left?: number; over?: boolean; warn?: boolean; end?: string | null; from?: 'POD' | 'FPOD'; ends_on?: string }
 
 /**
  * 12 Lifecycle (T3). This booking's own list (import 27 / export 25, no stuffing or SI on an import), in three groups, each step with
@@ -66,16 +70,18 @@ interface FreeDays { free_days: number; started: boolean; used?: number; left?: 
  * see "Admin approves". Every tick goes through the same database functions as before (tick_ff_step, save_ff_step, untick_ff_step).
  * Ameya's ship line is used as it is.
  */
-export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
+export function LifecycleView({ shipment: f, openPhase = null, onPhaseOpened }: { shipment: FfShipment; /** RKS: a phase pressed at the top of the page, to open and bring into sight */ openPhase?: number | null; onPhaseOpened?: () => void }) {
   const access = useAccess()
   const admin = useIsAdmin()
   const canTick = access.can('rb.lifecycle.use')
+  const rksOnlyCo = useCompanyKind() === 'rks'
+  const kineticCo = useCompanyKind() === 'kinetic'
   const canUntick = access.can('rb.lifecycle.untick.use')
-  // 1212: container dates need no tick, only a staff login (the step itself still ticks by itself once every container has its date)
-  const me = useCurrentUser()
+  // container dates: who may set them is in lib/containerRights (the step itself still ticks by itself once every container has its date)
+  const me = useCurrentUser(), rights = useContainerRights()
   // 19 Dec: a closed booking takes container dates only from an Admin (guard_closed_booking), so the grid is read-only for anyone else
   const dateGrant = useClosedDateGrant() // SQL 1991
-  const canDates = canSetContainerDates(me?.role) && !f.lcClosed && (dateGrant || !bookingLockedFor(f, String(me?.role) === 'admin'))
+  const canDates = rights.dates && !f.lcClosed && (dateGrant || !bookingLockedFor(f, String(me?.role) === 'admin'))
   // 1018 (Ameya 14 Dec): an RKS booking closes once its containers are empty returned and its invoices are paid; no documents or other steps needed.
   // KR2: the same at Kinetic (RKS rules company), with files on each step (SQL 1264).
   const rks = useFfKind() === 'rks'
@@ -152,6 +158,14 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
   }, [f.dbId, type, access, admin, rks])
   useEffect(() => { void load() }, [load, version])
   const inv = useInvoiceSteps(f.dbId, rks && !!type)
+  useEffect(() => {
+    if (!openPhase || !ready) return
+    const key = `p${openPhase}`
+    setFolds((m) => new Map(m).set(key, true))
+    onPhaseOpened?.()
+    // after the tab's own scroll has started, or the page would stop at the tabs
+    window.setTimeout(() => document.getElementById(`lc-phase-${openPhase}`)?.scrollIntoView({ behavior: motionOn() ? 'smooth' : 'auto', block: 'start' }), 80)
+  }, [openPhase, ready, onPhaseOpened])
 
   const live = useMemo(() => new Map(ticks.filter((t) => !t.unticked_at && t.direction === type).map((t) => [t.step_id, t])), [ticks, type])
   // own list: this direction only, no stuffing or SI on an import; a switched-off step this booking already ticked stays visible
@@ -180,10 +194,26 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
     if (s.code === 'imp_do_release_cha') {
       const { data: block, error: bErr } = await supabase.rpc('rks_do_release_block', { p_ff: f.dbId })
       const why = !bErr && typeof block === 'string' ? block : ''
-      if (why && !admin) { setBusy(false); refuse(`DO not released. ${why} The DO goes to the CHA once the booking is paid; an Admin can release it with a reason.`); return true }
+      // F6: a credit note lifts the block only after an Admin's yes. It is the same yes as on the note and on Invoice approvals (SQL 3311), asked here first
+      if (admin && /credit note/i.test(why)) {
+        const { data: held } = await supabase.rpc('rks_credit_notes_for_do')
+        const mine = ((held as { id: string; ff_id: string | null }[] | null) ?? []).filter((n) => n.ff_id === f.dbId)
+        setBusy(false)
+        if (mine.length) {
+          const yes = await askText(`${why} Does the credit note count for the DO?`, { confirmOnly: true, okLabel: 'Yes, the DO may go' })
+          if (yes === null) { setMsg({ text: 'DO not released. The credit note still waits for an Admin.', bad: true }); return true }
+          for (const n of mine) {
+            const { error: yErr } = await supabase.rpc('rks_credit_note_say_yes', { p_note: n.id, p_on: true })
+            if (yErr) { refuse(yErr.message); return true }
+          }
+          return tick(s, on, note)
+        }
+        setBusy(true)
+      }
+      if (why && !admin) { setBusy(false); refuse(`DO not released. ${why} Only an Admin can release it now, with a reason.`); return true }
       if (why && admin && !(note ?? '').trim()) {
         setBusy(false)
-        const reason = await askText(`${why} Release the DO anyway?`, { label: 'Reason for releasing without full payment (kept in the history)', okLabel: 'Release DO' })
+        const reason = await askText(`${why} Release the DO anyway?`, { label: 'Reason for releasing it now, 10 letters or more (kept in the history)', okLabel: 'Release DO' })
         if (!reason || !reason.trim()) { setMsg({ text: 'DO not released.', bad: true }); return true }
         note = reason.trim()
         setBusy(true)
@@ -193,6 +223,8 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
     setBusy(false)
     if (error) { refuse(error.message); return false }
     setMsg({ text: `${cleanStepName(s.name)}: done.` })
+    if (s.code === 'imp_do_release_cha') playDoReleased()
+    if (s.is_closing) markClosedHere(f.dbId)
     setForm(null)
     if (motionOn()) setJustDone(s.id)
     await after()
@@ -226,6 +258,7 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
     const { error } = await supabase.rpc('untick_ff_step', { p_tick: t.id, p_reason: 'Unticked from the lifecycle' })
     setBusy(false)
     if (error) { setMsg({ text: error.message, bad: true }); return }
+    useUndo.getState().clear() // F88: the Undo of the tick just taken off has nothing left to undo
     setMsg({ text: `${cleanStepName(t.step_name)}: unticked.` })
     await after()
   }
@@ -262,6 +295,8 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
   }
   const setFold = (key: string, open: boolean) => setFolds((m) => new Map(m).set(key, open))
   const nextIsClose = next?.is_closing ?? false
+  // F143: a booking that has sailed with no ETA is watched by no card, so the ETA is asked for here until it is typed
+  const noEta = !f.podEta && !f.closedAt && rows.some((s) => ROLL_STEPS.has(s.code ?? '') && live.has(s.id) && !live.get(s.id)!.skipped)
 
   return (
     <div className="space-y-4">
@@ -276,7 +311,7 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
       >
         {free?.started && (
           <p className={`mt-2 text-[12px] ${free.over ? 'bk-danger font-semibold' : free.warn ? 'bk-warning font-semibold' : 'bk-muted'}`}>
-            Free days{free.from ? ` from ${free.from} arrival` : ''}: {free.used} of {free.free_days} used{free.end ? ' (containers returned)' : free.over ? `, ${Math.abs(free.left ?? 0)} over, detention is running` : `, ${free.left} left`}{free.ends_on && !free.end ? `, end on ${bkDate(free.ends_on)}` : ''}
+            {free.free_days == null ? `Last day to return the empties ${bkDate(free.ends_on)}${free.end ? ' (containers returned)' : free.over ? `, ${Math.abs(free.left ?? 0)} ${Math.abs(free.left ?? 0) === 1 ? 'day' : 'days'} over` : `, ${free.left} ${free.left === 1 ? 'day' : 'days'} left`}` : <>Free days{free.from ? ` from ${free.from} arrival` : ''}: {free.used} of {free.free_days} used{free.end ? ' (containers returned)' : free.over ? `, ${Math.abs(free.left ?? 0)} over, detention is running` : `, ${free.left} left`}{free.ends_on && !free.end ? `, end on ${bkDate(free.ends_on)}` : ''}</>}
           </p>
         )}
         {/* final decisions 14 Dec: the help line "Each step has a date and a tick..." is gone */}
@@ -287,6 +322,7 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
             <button type="button" className="bk-btn bk-btn-ghost bk-btn-sm" onClick={() => setConfirmNext(false)}>Cancel</button>
           </div>
         )}
+        {noEta && <p className="bk-note bk-note-warn mt-3" data-testid="ask-eta">This booking has sailed but has no ETA at POD, so nothing can warn you before it arrives. <Link to={{ search: '?tab=shipment' }} className="bk-link font-semibold">Enter the ETA</Link></p>}
         {msg && <p className={`bk-note mt-3 ${msg.bad ? 'bk-note-danger' : 'bk-note-ok'}`} role="status">{msg.text}</p>}
       </BkCard>
 
@@ -316,7 +352,7 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
         )
         if (!isOpen(sec)) {
           return (
-            <button key={g} type="button" className="bk-card flex w-full items-center gap-3 px-4 py-3 text-left" aria-expanded={false}
+            <button key={g} id={`lc-phase-${sec.n}`} type="button" className="bk-card flex w-full scroll-mt-16 items-center gap-3 px-4 py-3 text-left" aria-expanded={false}
               onClick={() => setFold(g, true)}>
               {finished ? <span className="bk-step-done"><Check size={12} aria-hidden="true" /></span> : <span className="bk-step-open" />}
               <span className="bk-section min-w-0 flex-1 text-[13px]">{head}</span>
@@ -325,7 +361,7 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
           )
         }
         return (
-          <BkCard key={g} title={head} tag={facts} bodyClass="p-0"
+          <div key={g} id={`lc-phase-${sec.n}`} className="scroll-mt-16"><BkCard title={head} tag={facts} bodyClass="p-0"
             action={finished || phased ? <button type="button" className="bk-link text-[12px] font-semibold" onClick={() => setFold(g, false)}>Fold</button> : undefined}>
             <ol className="bk-divide">
               {list.flatMap((s) => {
@@ -363,8 +399,10 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
                           {isNext && <span className="bk-chip bk-chip-arrived ml-2">Next</span>}
                           {ROLL_STEPS.has(s.code ?? '') && rolls.length > 0 && <span className="bk-chip bk-chip-hold ml-2">Rolled over{rolls.length > 1 ? ` ${rolls.length}x` : ''}</span>}
                         </p>
-                        <StepLines s={s} t={t} f={f} files={files} conts={conts} dates={dates} pay={pay} planned={planned} missingDocs={missingDocs} closeNeeds={rks ? closeNeeds : null} admin={admin} />
+                        <StepLines s={s} t={t} f={f} files={files} conts={conts} dates={dates} pay={pay} planned={planned} missingDocs={missingDocs} closeNeeds={rks ? closeNeeds : null} admin={admin}
+                          doReceived={rksOnlyCo ? ticks.find((x) => !x.unticked_at && !x.skipped && x.step_id === rows.find((r) => r.code === 'imp_do_received')?.id)?.done_on ?? null : undefined} />
                         {refused?.id === s.id && !t && <p role="alert" className="bk-danger mt-1 text-[12px] font-medium" data-testid="step-refused">{refused.text}</p>}
+                        {kineticCo && s.code === 'imp_do_release_cha' && !t && f.dbId && f.hblFreightTerms === 'Prepaid' && <AgentCollectedFreight ffId={f.dbId} bookingRef={f.ref} />}
                         {ROLL_STEPS.has(s.code ?? '') && <RollMarkers rows={rolls} />}
                         {ROLL_STEPS.has(s.code ?? '') && canRoll && f.dbId && !rollOpen && (
                           <button type="button" className="bk-link mt-1 text-[12px] font-semibold" disabled={busy} data-testid="rollover-open"
@@ -442,7 +480,7 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
                   <OtherInvoice key="others" scope={{ ffId: f.dbId }} data={inv.data} onChanged={(text) => { setMsg({ text }); void after() }} />] : [])]
               })}
             </ol>
-          </BkCard>
+          </BkCard></div>
         )
       })}
 
@@ -451,8 +489,10 @@ export function LifecycleView({ shipment: f }: { shipment: FfShipment }) {
   )
 }
 
-function StepLines({ s, t, f, files, conts, dates, pay, planned, missingDocs, closeNeeds, admin }: {
+function StepLines({ s, t, f, files, conts, dates, pay, planned, missingDocs, closeNeeds, admin, doReceived }: {
   s: BkStep; t?: Tick; f: FfShipment; files: DocFile[]; conts: Cont[]; dates: Map<string, StepDate>; pay: Pay | null; planned: string | null; missingDocs: string[]; closeNeeds: string[] | null; admin: boolean
+  /** RKS only (F104): the DO received date, or null; undefined = this company does not check the done dates */
+  doReceived?: string | null
 }) {
   const lines: { text: string; tone?: 'danger' | 'warning' }[] = []
   if (t?.skipped) lines.push({ text: `Not applicable: ${t.skip_reason ?? ''}` })
@@ -463,6 +503,11 @@ function StepLines({ s, t, f, files, conts, dates, pay, planned, missingDocs, cl
     else if (planned) lines.push({ text: `Planned for ${bkDate(planned)}. The bell reminds you every day until then, and after it until it is done.` })
     if (s.is_closing && closeNeeds) { if (closeNeeds.length) lines.push({ text: `Close needs: ${closeNeeds.join('; ')}.`, tone: 'danger' }) }
     else if (s.is_closing && missingDocs.length) lines.push({ text: `Documents missing: ${missingDocs.join(', ')}.${admin ? ' You can close with a reason.' : ''}`, tone: 'danger' })
+  }
+  // F104: a done date that cannot be right beside the booking's own dates; only the person who knows the true date can put it right
+  if (t && !t.skipped && doReceived !== undefined) {
+    const odd = oddTickDate(s.code, t.done_on, { etd: f.polEtd ? istDay(f.polEtd) : null, doReceived, discharged: conts.map((c) => c.discharged_on), arrival: f.podEta ? istDay(f.podEta) : null })
+    if (odd) lines.push({ text: `${odd} If the done date is wrong, take the tick off and tick it again with the true date.`, tone: 'warning' })
   }
   if (s.container_field && conts.length) lines.push({ text: `${conts.filter((c) => c[s.container_field!]).length} of ${conts.length} containers dated` })
   if (s.code === 'imp_cha' && dates.get('imp_cha')?.party) lines.push({ text: `CHA: ${dates.get('imp_cha')!.party}` })

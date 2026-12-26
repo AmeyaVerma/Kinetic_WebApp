@@ -15,6 +15,8 @@ import { FxRatesSection } from '../components/settings/FxRatesSection'
 import { SecurityPolicySection } from '../components/settings/SecurityPolicySection'
 import { ZohoConnectionSection } from '../components/settings/ZohoConnectionSection'
 import { ZohoCleanupPanel } from '../components/settings/ZohoCleanupPanel'
+import { AgentPapersSection } from '../components/settings/AgentPapersSection'
+import { OwnPortsSection } from '../components/settings/OwnPortsSection'
 import { InvoiceIdentitySection } from '../components/settings/InvoiceIdentitySection'
 import { OptionListsSection } from '../components/settings/OptionListsSection'
 import { TwoFactorSection } from '../components/settings/TwoFactorSection'
@@ -41,6 +43,7 @@ import { SafetyPage } from './admin/SafetyPage'
 import { CompanySettingsPage } from './admin/CompanySettingsPage'
 import { LifecycleStepsMasterPage } from './master/LifecycleStepsMasterPage'
 import { RecycleList } from '../components/invoicing/RecycleList'
+import { ActivityTab } from '../components/admin/ActivityTab'
 import { AuditTrailTab } from '../components/admin/AuditTrailTab'
 import { OutboxTab } from '../components/admin/OutboxTab'
 import { AdminDatabasePage } from './AdminDatabasePage'
@@ -156,14 +159,16 @@ export function SettingsPage() {
             {rks && <ZohoPointerCard onOpen={() => setTab(isRks ? 'integrations' : 'zoho')} />}
             {/* 138: at RKS the invoice identity (LUT, invoice address, bank, terms) lives on the one Company page */}
             {!rks && may('settings.invoice_identity.view', isAdmin) && <InvoiceIdentitySection />}
+            {/* 26 Dec (D7): our Dubai company on papers to agents, one record for RKS and Kinetic */}
+            {(rksCo || kinetic) && <AgentPapersSection />}
+            {/* 26 Dec: Nhava Sheva, Mundra and what an Admin adds. No outside agent there */}
+            {kinetic && <OwnPortsSection />}
             {/* 7 Dec (Phase 22): at RKS the exchange rates live in Accounts */}
             {!rks && may('acc.fx_rate_k.view', false) && <FxRatesSection />}
             {/* 7 Dec (Phase 26): Option lists hold the MNR damage codes, Kinetic's; RKS does not show them. */}
             {!rks && <OptionListsSection />}
-            {/* KP2: Kinetic gets the same maintenance switch RKS has (RKS keeps it under Users and Roles) */}
+            {/* KP2: the maintenance switch for a company without the RKS look (RKS has it under Data and safety) */}
             {!rks && may('settings.maintenance.use', isAdmin) && <MaintenanceCard />}
-            {/* 20 Dec (page plan): RKS's maintenance switch moved here from HR > Add people and KYC */}
-            {rksCo && <MaintenanceCard />}
             {/* Siddharth 141: at RKS the sign-in policy moved to the one Security place (the Security tab below); the Workspace card is back here. */}
             {/* RKS final (241): with Security on My settings, the company's sign-in policy is a company setting again. */}
             <SecurityPolicySection />
@@ -212,15 +217,18 @@ export function SettingsPage() {
         )}
         {tab === 'logs' && isRks && isAdmin && (
           <>
+            {/* F66: one Activity list, first; the old list (signing, bulk imports) stays for Kinetic and Fedrex */}
+            {rks ? <ActivityTab /> : <AuditTrailTab />}
             {may('settings.error_log.view', isAdmin) && <ErrorLogTab />}
             {may('settings.export_log.view', isAdmin) && <ExportLogTab />}
-            <AuditTrailTab />
             <OutboxTab />
           </>
         )}
         {tab === 'lifecycle' && rksCo && <LifecycleStepsMasterPage embedded />}
         {tab === 'bin' && isRks && safetyAny && <SafetyPage embedded />}
         {tab === 'bin' && rksCo && canRestore && <Card className="overflow-hidden"><RecycleList onRestored={() => undefined} /></Card>}
+        {/* F142 (25 Dec): RKS's maintenance switch sits with the safety settings, away from the Save buttons of the Company tab */}
+        {tab === 'bin' && rksCo && isAdmin && <MaintenanceCard />}
         {tab === 'workbooks' && isRks && isAdmin && <AdminDatabasePage embedded />}
         {tab === 'problems' && isRks && isAdmin && <ProblemReportsTab />}
         {tab === 'notifications' && (

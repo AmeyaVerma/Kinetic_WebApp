@@ -18,13 +18,17 @@ export function bucketOf(daysPastDue: number): Bucket {
   return '90+'
 }
 
-export interface ReceiptLike { amount: number | string; tds_amount: number | string; voided_at?: string | null }
+export interface ReceiptLike { amount: number | string; tds_amount: number | string; /** SQL 3302: up to a rupee given up to settle it */ round_off?: number | string | null; voided_at?: string | null }
 
-/** cash + TDS of the receipts that have not been voided */
+/** cash + TDS (and a round-off of up to a rupee) of the receipts that have not been voided */
 export function settledOf(receipts: ReceiptLike[]): number {
-  return fromPaise(receipts.filter((r) => !r.voided_at).reduce((a, r) => a + toPaise(r.amount) + toPaise(r.tds_amount), 0))
+  return fromPaise(receipts.filter((r) => !r.voided_at).reduce((a, r) => a + toPaise(r.amount) + toPaise(r.tds_amount) + toPaise(r.round_off), 0))
 }
-export const balanceOf = (total: number | string, receipts: ReceiptLike[]): number => fromPaise(toPaise(total) - Math.round(settledOf(receipts) * 100))
+/** What is left. `credits` = the issued credit notes against it (RKS, creditsAgainst): they never push it below zero. The same rule as _invoice_balance (SQL 3351). */
+export function balanceOf(total: number | string, receipts: ReceiptLike[], credits = 0): number {
+  const owed = toPaise(total) - Math.round(settledOf(receipts) * 100)
+  return fromPaise(owed > 0 ? Math.max(0, owed - toPaise(credits)) : owed)
+}
 
 /** the most a new receipt (cash plus TDS) may be */
 export const maxNextReceipt = (balance: number): number => Math.max(0, balance)

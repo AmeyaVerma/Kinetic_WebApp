@@ -185,6 +185,7 @@ export function OpsDsr() {
           rows={list}
           rowKey={(b) => b.id}
           onRowClick={(b) => { pushRecent({ id: b.id, ref: b.ref, customer: b.customer }); navigate(`/freight/${b.id}`) }}
+          rowHref={(b) => `/freight/${b.id}`} rowLabel={(b) => `Open ${b.ref}`}
           columns={columns}
           initialSort={{ key: 'booking', dir: 'desc' }}
           empty={{ title: keepClosed ? (customer ? 'This customer has no bookings' : 'No bookings') : (customer ? 'This customer has no open bookings' : kind ? `No open ${kind.toLowerCase()} bookings` : 'No open bookings') }}
@@ -200,7 +201,7 @@ export function OpsDsr() {
                 <option value="Import">Import</option>
                 <option value="Export">Export</option>
               </select></label>
-            <button type="button" className="ops-btn ops-btn-sm" disabled title="Sending from the ERP is off for now. Download the Excel and attach it to your mail.">Email to customer</button>
+            {!rksCo && <button type="button" className="ops-btn ops-btn-sm" disabled title="Sending from the ERP is off for now. Download the Excel and attach it to your mail.">Email to customer</button>}
             {access.can('dsr.download_xlsx.use') && <button type="button" className="ops-btn ops-btn-sm" disabled={!list.length} onClick={() => void download()}>Download Excel</button>}
             <ColumnChooser columns={COLS.filter((c) => c.key !== 'booking' && (rksCo || c.key !== 'payment')).map((c) => ({ key: c.key, label: c.header }))} visible={visible} onChange={setVisible} fixed={['Booking no.']} />
           </>}

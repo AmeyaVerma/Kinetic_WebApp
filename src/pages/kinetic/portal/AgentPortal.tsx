@@ -1,3 +1,5 @@
+import { klRpc } from '../klRelease'
+import type { KlSoaBalance } from '../klSoa'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Card } from '../../../components/ui/Card'
 import { Chip } from '../../../components/ui/Chip'
@@ -333,9 +335,11 @@ function StatementDetail({ me, s, onBack, onChange }: { me: PortalMe; s: AgentSt
   const [msg, setMsg] = useState({ text: '', ok: false })
   const [dispute, setDispute] = useState<AgentLine | null>(null)
   const [noteFor, setNoteFor] = useState<AgentLine | null>(null)
+  const [bal, setBal] = useState<KlSoaBalance | null>(null) // 26 Dec (SQL 3541): earlier months not settled, payments and what is left
   const load = useCallback(async () => {
     const r = await rows<AgentLine>('kl_agent_statement_lines', { p_settlement: s.id })
     setLines(r.rows); if (r.error) setMsg({ text: r.error, ok: false })
+    const b = await klRpc('kl_settlement_balance', { p_settlement: s.id }); setBal(b.error || b.missing ? null : (b.data as KlSoaBalance))
   }, [s.id])
   useEffect(() => { void load() }, [load])
   const act = async (fn: string, args: Record<string, unknown>, done: string) => {
@@ -354,11 +358,11 @@ function StatementDetail({ me, s, onBack, onChange }: { me: PortalMe; s: AgentSt
   const pdf = async () => {
     const tab = window.open('', '_blank')
     try {
-      const [{ pdf: render }, { createElement }, { KlSettlementDocument }, { loadInvoiceFonts }, { loadCompany }] = await Promise.all([
-        import('@react-pdf/renderer'), import('react'), import('../../../lib/pdf/templates/KlSettlementDocument'), import('../../../lib/pdf/templates/InvoiceDocument'), import('../../../lib/ffDocs'),
+      const [{ pdf: render }, { createElement }, { KlSettlementDocument }, { loadInvoiceFonts }, { paperCompany }] = await Promise.all([
+        import('@react-pdf/renderer'), import('react'), import('../../../lib/pdf/templates/KlSettlementDocument'), import('../../../lib/pdf/templates/InvoiceDocument'), import('../../../lib/agentPapers'),
       ])
       const fonts = await loadInvoiceFonts()
-      const co = await loadCompany().catch(() => null)
+      const co = await paperCompany().catch(() => null)
       const block = co?.block ?? { legalName: '', addressLine: '', tel: '', email: '', website: '', gstin: '', pan: '', cin: '', registeredOffice: '', bankName: '', bankAccount: '', bankIfsc: '', tagline: '' }
       const p = { company: { ...block, legalName: block.legalName || 'Kinetic Line' }, agent: me.agentName ?? '', ref: s.ref, month: monthText(s.month), currency: s.currency, status: ST_LABEL[s.status], generatedOn: fmtDate(new Date()),
         rows: all.map((l) => [l.booking_ref ?? '', l.side ?? '', l.what, num(l.agent_collected), num(l.kinetic_due), num(l.agent_due)]),
@@ -389,6 +393,11 @@ function StatementDetail({ me, s, onBack, onChange }: { me: PortalMe; s: AgentSt
         <Kpi label="Your share" value={`${s.currency} ${num(tot.a)}`} />
         <Kpi label={owes} value={`${s.currency} ${num(Math.abs(net))}`} tone={disputes.length ? 'warn' : undefined} note={disputes.length ? `${disputes.length} line${disputes.length > 1 ? 's' : ''} disputed` : pending ? `${pending} to answer` : 'All lines answered'} />
       </div>
+      {bal && (bal.brought.length > 0 || bal.payments.length > 0) && <Card className="px-5 py-4 text-fs-body text-text"><h2 className="mb-2 font-semibold">Balance</h2><dl className="space-y-1">
+        <div className="flex justify-between gap-4"><dt>This month</dt><dd className="tabular-nums">{num(bal.net)}</dd></div>
+        {bal.brought.map((x) => <div key={x.id} className="flex justify-between gap-4"><dt>Not settled from {monthText(x.month)}</dt><dd className="tabular-nums">{num(Number(x.amount))}</dd></div>)}
+        {bal.payments.map((x) => <div key={x.group} className="flex justify-between gap-4"><dt>{x.amount >= 0 ? 'You paid' : 'Paid to you'} on {fmtDate(x.on)}{x.ref ? `, ${x.ref}` : ''}</dt><dd className="tabular-nums">{num(-x.amount)}</dd></div>)}
+        <div className="flex justify-between gap-4 border-t border-border pt-1.5 font-semibold"><dt>{bal.left > 0 ? 'You owe Kinetic' : bal.left < 0 ? 'Kinetic owes you' : 'Nothing to settle'}</dt><dd className="tabular-nums">{s.currency} {num(Math.abs(bal.left))}</dd></div></dl></Card>}
       <Msg text={msg.text} ok={msg.ok} />
       <Card className="overflow-hidden">
         <div className="overflow-x-auto">

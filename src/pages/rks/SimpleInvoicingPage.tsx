@@ -1,10 +1,9 @@
-import { portShown } from '../../lib/portDisplay'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { CheckCircle2, ChevronDown, FileText } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
-import { useSimpleView } from '../../lib/simpleView'
+import { useMdView, useSimpleView } from '../../lib/simpleView'
 import { useBackState } from '../../lib/backState'
 import { fmtDate } from '../../lib/dates'
 import { approvalList, canPreApprove, type ApprovalRequest } from '../../lib/invoiceApprovals'
@@ -16,9 +15,15 @@ import { Card } from '../../components/ui/Card'
 import { Button } from '../../components/ui/Button'
 import { Loading } from '../../components/ui/Loading'
 import { EmptyState } from '../../components/ui/EmptyState'
+import { CreditNotesForDoCard } from '../../components/invoicing/CreditNoteYes'
+import { KycRequestsCard } from '../../components/kyc/KycBlock'
+import { DecideFacts } from '../../components/md/DecideFacts'
+import { useCompanyReport } from '../../components/ops/useCompanyReport'
 import { ApprovalReview } from '../../components/invoicing/ApprovalReview'
 import { InvoicePdfView } from '../../components/invoicing/InvoicePdfView'
 import { useWideReview } from './useWideReview'
+import { useApprovalPlay } from './useApprovalPlay'
+import type { ApprovalPlay } from '../../lib/doneMotion'
 import { ApprovalRow, InvoiceApprovalsPage } from './InvoiceApprovalsPage'
 
 /**
@@ -75,11 +80,16 @@ export function SimpleInvoicingPage() {
   const [openCust, setOpenCust] = useBackState<string[]>('md-invoicing.open', [])
   const [sp, setSp] = useSearchParams()
   const phone = usePhone()
+  // the MD view (F160): beside a proforma, what the customer also owes and the booking's freight margin; and KYC requests, which any Admin decides
+  const md = useMdView()
+  const report = useCompanyReport(md)
+  const facts = (r: ApprovalRequest) => (md ? <DecideFacts r={r} out={out} report={report} /> : undefined)
 
   // a list that is already on screen stays there when a later read fails (a phone that lost its signal)
-  const load = useCallback(async () => {
+  const load = useCallback(async (withRows?: (list: ApprovalRequest[]) => void) => {
     const [a, o] = await Promise.all([approvalList(), supabase.rpc('rks_invoice_report', { p_include_test: false })])
     setAskErr(a.error ?? ''); setAsks((was) => (a.error ? was ?? [] : a.rows))
+    if (!a.error) withRows?.(a.rows)
     setOwedErr(o.error?.message ?? ''); setOwed((was) => (o.error ? was : (o.data as OwedRow[] | null) ?? []))
   }, [])
   useEffect(() => {
@@ -94,12 +104,6 @@ export function SimpleInvoicingPage() {
   // SQL 2930 (Siddharth, 23 Dec): everything waiting on him is above, the checkers done or not; here is what he approved ahead, until they do
   const early = useMemo(() => (asks ?? []).filter((r) => r.can_comment && r.pre_at), [asks])
   const out = useMemo(() => (owed ? outstandingByCustomer(owed) : null), [owed])
-  // Kinetic: an NVOCC booking is not in the freight list; its lane, shipper and boxes come with the invoice (SQL 3120)
-  const lanes = useMemo(() => {
-    const m = new Map<string, LaneInfo>(books)
-    for (const o of owed ?? []) if (o.booking_ref && !o.ff_shipment_id && !m.has(o.booking_ref)) m.set(o.booking_ref, { line: 'Kinetic Line', pol: portShown(o.pol), pod: portShown(o.pod), shipper: o.shipper ?? '', containerNos: (o.container_nos ?? '').split(', ').filter(Boolean) })
-    return m
-  }, [books, owed])
   const openId = sp.get('open'); const pdfId = sp.get('pdf')
   // a notice can point at a request he has decided since, so an open request is looked for among all of them
   const ask = useMemo(() => (asks ?? []).find((r) => r.id === openId) ?? null, [asks, openId])
@@ -113,7 +117,13 @@ export function SimpleInvoicingPage() {
   const stepped = useRef(false)
   const show = (what: { open: string } | { pdf: string }) => { setSaid(''); stepped.current = phone && !openId && !pdfId; setSp(what, { replace: !stepped.current }) }
   const close = () => { if (stepped.current) { stepped.current = false; nav(-1) } else setSp({}, { replace: true }) }
-  const done = async (line: string) => { setSaid(line); close(); await load(); window.scrollTo({ top: 0 }) }
+  const row = useApprovalPlay()
+  const done = async (r: ApprovalRequest, line: string, play?: ApprovalPlay, sheet?: () => void) => {
+    const at = mine.findIndex((x) => x.id === r.id)
+    let plays = false
+    setSaid(line); close(); await load(play && ((list) => { plays = row.start('mine', at, r, list, play, sheet) })); if (!plays) sheet?.(); window.scrollTo({ top: 0 })
+  }
+  const waiting = row.rowsOf('mine', mine)
 
   // while an invoice fills the phone screen the page behind does not scroll
   const covers = phone && !!(ask || pdf)
@@ -134,6 +144,8 @@ export function SimpleInvoicingPage() {
       {said && <p role="status" data-testid="approval-said" className="m-drop flex items-start gap-2 rounded-card border border-border bg-surface px-4 py-3 text-fs-body font-medium text-text shadow-card"><CheckCircle2 size={18} className="mt-px shrink-0 text-ok" aria-hidden="true" />{said}</p>}
       <div className={`grid grid-cols-1 gap-4 lg:items-start ${wide ? '' : 'lg:grid-cols-[minmax(340px,430px)_minmax(0,1fr)]'}`}>
         <div className={`min-w-0 space-y-4 ${wide ? 'lg:hidden' : ''}`}>
+          {md && <KycRequestsCard />}
+          <CreditNotesForDoCard />
           {/* until the approvals are switched on in the database this card is not there at all */}
           {!notOn(askErr) && (
             <Card className="overflow-hidden" data-testid="md-approvals">
@@ -141,9 +153,9 @@ export function SimpleInvoicingPage() {
                 {mine.length > 0 && <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-danger px-1.5 text-[12px] font-bold leading-none text-white">{mine.length}</span>}
               </h2>
               {asks === null ? <div className="py-8"><Loading /></div>
-                : askErr ? <Problem text="The invoices waiting for you could not be read." onAgain={load} />
-                  : mine.length === 0 ? <p className="px-4 py-5 text-fs-body text-text-muted">No invoice is waiting for you.</p>
-                    : <ul className="divide-y divide-[color:var(--row-line)]" data-testid="approval-list">{mine.map((r) => <ApprovalRow key={r.id} r={r} on={!phone && besideAsk?.id === r.id} onOpen={() => show({ open: r.id })} />)}</ul>}
+                : askErr ? <Problem text="The invoices waiting for you could not be read." onAgain={() => load()} />
+                  : waiting.length === 0 ? <p className="px-4 py-5 text-fs-body text-text-muted">No invoice is waiting for you.</p>
+                    : <ul className="divide-y divide-[color:var(--row-line)]" ref={row.box} data-testid="approval-list">{waiting.map(({ r, play }) => <ApprovalRow key={r.id} r={r} play={play} on={!play && !phone && besideAsk?.id === r.id} onOpen={() => show({ open: r.id })} />)}</ul>}
             </Card>
           )}
           {early.length > 0 && (
@@ -166,29 +178,28 @@ export function SimpleInvoicingPage() {
                 </div>
               ))}
             </div>
-            {!out ? (owedErr ? <Problem text="The outstanding invoices could not be read." onAgain={load} /> : <div className="py-10"><Loading /></div>)
+            {!out ? (owedErr ? <Problem text="The outstanding invoices could not be read." onAgain={() => load()} /> : <div className="py-10"><Loading /></div>)
               : out.customers.length === 0 ? <EmptyState title="Nothing is outstanding" hint="Every invoice is paid in full." />
-                : <ul className="divide-y divide-[color:var(--row-line)]">{out.customers.map((c) => <Customer key={c.key} c={c} books={lanes} open={openCust.includes(c.key)} on={phone ? null : pdfId} onToggle={() => toggle(c.key)} onPdf={(i) => show({ pdf: i.id })} />)}</ul>}
+                : <ul className="divide-y divide-[color:var(--row-line)]">{out.customers.map((c) => <Customer key={c.key} c={c} books={books} open={openCust.includes(c.key)} on={phone ? null : pdfId} onToggle={() => toggle(c.key)} onPdf={(i) => show({ pdf: i.id })} />)}</ul>}
           </Card>
         </div>
         {!phone && (
           <div ref={panel} className={`sticky top-4 scroll-mt-2 min-h-[560px] ${wide ? 'h-[calc(100vh-1.5rem)]' : 'h-[calc(100vh-11rem)]'}`}>
-            {besideAsk ? <ApprovalReview key={besideAsk.id} r={besideAsk} wide={wide} onWide={onWide} full={false} onClose={close} onDone={(l) => void done(l)} />
+            {besideAsk ? <ApprovalReview key={besideAsk.id} r={besideAsk} facts={facts(besideAsk)} wide={wide} onWide={onWide} full={false} onClose={close} onDone={(...a) => void done(besideAsk, ...a)} />
               : pdf ? <InvoicePdfView key={pdf.inv.id} inv={pdf.inv} customer={pdf.customer} full={false} onClose={close} />
                 : <Card className="flex h-full items-center justify-center"><EmptyState title="Pick an invoice to see its PDF" hint="Open a customer on the left, then an invoice." /></Card>}
           </div>
         )}
       </div>
       {/* drawn on the page itself, not inside a card, so nothing around it can cut it off on a phone */}
-      {covers && createPortal(ask ? <ApprovalReview key={ask.id} r={ask} full onClose={close} onDone={(l) => void done(l)} />
+      {covers && createPortal(ask ? <ApprovalReview key={ask.id} r={ask} facts={facts(ask)} full onClose={close} onDone={(...a) => void done(ask, ...a)} />
         : pdf && <InvoicePdfView key={pdf.inv.id} inv={pdf.inv} customer={pdf.customer} full onClose={close} />, document.body)}
     </div>
   )
 }
 
 /** Line, POL to POD, shipper and container numbers of the invoice's booking (22 Dec): two lines, nothing when the booking is not known. */
-type LaneInfo = Pick<OpsBooking, 'line' | 'pol' | 'pod' | 'shipper' | 'containerNos'>
-function Lane({ b }: { b: LaneInfo | undefined }) {
+function Lane({ b }: { b: OpsBooking | undefined }) {
   if (!b) return null
   const boxes = b.containerNos.length > 2 ? `${b.containerNos.slice(0, 2).join(', ')} +${b.containerNos.length - 2} more` : b.containerNos.join(', ')
   return <span data-testid="owed-lane">
@@ -204,7 +215,7 @@ function Problem({ text, onAgain }: { text: string; onAgain: () => Promise<void>
   return <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-4"><p role="alert" className="text-fs-body text-danger">{text}</p><Button variant="secondary" size="sm" onClick={() => void onAgain()}>Try again</Button></div>
 }
 
-function Customer({ c, books, open, on, onToggle, onPdf }: { c: OwedCustomer; books: Map<string, LaneInfo>; open: boolean; on: string | null; onToggle: () => void; onPdf: (i: OwedInvoice) => void }) {
+function Customer({ c, books, open, on, onToggle, onPdf }: { c: OwedCustomer; books: Map<string, OpsBooking>; open: boolean; on: string | null; onToggle: () => void; onPdf: (i: OwedInvoice) => void }) {
   const n = c.invoices.length
   return (
     <li>

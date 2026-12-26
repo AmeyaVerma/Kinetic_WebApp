@@ -3,7 +3,9 @@ import { supabase } from '../../lib/supabaseClient'
 import { useAccess } from '../../lib/access'
 import { useAuthStore } from '../../store/useAuthStore'
 import { uploadProblem } from '../../lib/uploadRules'
-import { signedUrl } from '../../lib/ffDocs'
+import { signedUrl, uploadFiles } from '../../lib/ffDocs'
+import { looksLikePaymentAdvice } from '../../lib/docFiling'
+import { PaymentAdviceAsk } from './PaymentAdviceAsk'
 import { openInTab } from '../../lib/openFile'
 import { money } from '../../lib/invoiceCalc'
 import { fmtDate } from '../../lib/dates'
@@ -57,7 +59,11 @@ export function TdsLetterStrip({ ff, booking, state, onChanged, noView }: {
   // NVOCC document upload needs: the documents tick and the NVOCC write tick (Admin has both). The database checks the same.
   const nvBooking = !ff?.id && booking?.id ? booking.id : null
   const nvDocs = access.can('kb.documents.use') && (access.can('kb.shipment.use') || access.can('kbookings.nvocc_new.use') || access.can('kb.overview.use'))
-  const optional = useCompanyKind() !== 'fedrex'
+  const kind = useCompanyKind()
+  const optional = kind !== 'fedrex'
+  // F105, RKS: the payment advice has its own upload beside this one (the booking's Payment proof), and one picked here by mistake is asked about
+  const adviceHere = kind === 'rks' && !!ff?.id && access.can('rb.lifecycle.invoice_steps.use')
+  const [ask, setAsk] = useState<File | null>(null)
   const doc = optional ? 'TDS declaration' : 'TDS letter'
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState('')
@@ -76,9 +82,19 @@ export function TdsLetterStrip({ ff, booking, state, onChanged, noView }: {
     onChanged()
   }
 
-  const upload = async (file: File | null) => {
+  const uploadAdvice = async (file: File | null) => {
+    setAsk(null)
+    if (!file || !ff?.id) return
+    setMsg(''); setBusy(true)
+    const e = await uploadFiles(ff.id, 'PAYMENT_PROOF', [file])
+    setBusy(false)
+    setMsg(e ?? 'Payment advice uploaded. It is on the booking, under Payment received.')
+    if (!e) onChanged()
+  }
+  const upload = async (file: File | null, sure = false) => {
     if (!file || (!ff?.id && !nvBooking)) return
-    setMsg('')
+    setMsg(''); setAsk(null)
+    if (adviceHere && !sure && looksLikePaymentAdvice(file.name)) { setAsk(file); return }
     const p = uploadProblem(file); if (p) { setMsg(p); return }
     if (!['application/pdf', 'image/jpeg', 'image/png'].includes(file.type)) { setMsg('Only PDF, JPG or PNG files can be uploaded.'); return }
     if (nvBooking) { await uploadNv(file, nvBooking); return }
@@ -123,11 +139,13 @@ export function TdsLetterStrip({ ff, booking, state, onChanged, noView }: {
       {(ff?.id && (finance || docs)) || (nvBooking && nvDocs) ? (
         <div className="flex flex-wrap items-center gap-2">
           <UploadButton busy={busy} onFile={(f) => void upload(f)} testId="tds-letter-file">Upload {doc}</UploadButton>
+          {adviceHere && <UploadButton variant="secondary" busy={busy} onFile={(f) => void uploadAdvice(f)} testId="payment-advice-file">Upload payment advice</UploadButton>}
           <span className="text-muted">PDF, JPG or PNG, up to 15 MB</span>
         </div>
       ) : (
         <p className="text-muted">{nvBooking ? 'Ask an Admin or someone who uploads this booking\'s documents to upload it here.' : booking?.id ? 'Upload it in Documents as "TDS_LETTER".' : 'Ask Finance or someone who uploads booking documents to upload it.'}</p>
       )}
+      {ask && <PaymentAdviceAsk file={ask} busy={busy} onAdvice={() => void uploadAdvice(ask)} onTds={() => void upload(ask, true)} onCancel={() => setAsk(null)} />}
       {msg && <p className={/uploaded\./.test(msg) ? 'text-primary' : 'text-red-600'}>{msg}</p>}
     </div>
   )

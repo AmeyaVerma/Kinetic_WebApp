@@ -1,11 +1,12 @@
 import { iso6346Valid } from './docRead'
+import { cleanContainerNo } from './containerText'
 /** Data-entry rules shared by every booking and party form (spec D1). The server enforces the same rules; these give the message as the person types. */
 
 /** Upper case with no spaces: Agent booking no., MBL no., HBL no. */
 export const upperRef = (v: string): string => v.toUpperCase().replace(/\s+/g, '')
 
 /** Container number as typed: upper case, no spaces or dashes. */
-export const cleanContainerNo = (v: string): string => v.toUpperCase().replace(/[\s-]/g, '')
+export { cleanContainerNo }
 /** Spec A11: four letters then seven digits. */
 export const CONTAINER_NO_RE = /^[A-Z]{4}\d{7}$/
 export const CONTAINER_NO_MESSAGE = 'A container number is 4 letters then 7 digits, for example CSQU3054383.'
@@ -14,7 +15,7 @@ export const containerNoFormatProblem = (raw: string): string | null => {
   if (!no) return null
   if (!CONTAINER_NO_RE.test(no)) return CONTAINER_NO_MESSAGE
   // S2: ISO 6346 check digit, so a mistyped number turns red before it is saved
-  return iso6346Valid(no) ? null : `${no} fails the ISO 6346 check digit. Check the number against the container.`
+  return iso6346Valid(no) ? null : `${no} is not a real container number (its last digit does not fit). Check it against the container.`
 }
 
 /** Final decisions 14 Dec (Siddharth): warn only above 30,080 kg per container. */
@@ -46,3 +47,5 @@ export const phoneProblem = (v: string): string | null => (!v || /^\+\d{1,3}[\s-
 /** Free text pasted from elsewhere: line breaks and runs of spaces become single spaces. */
 export const cleanPasted = (v: string): string => v.replace(/[\r\n\t]+/g, ' ').replace(/ {2,}/g, ' ')
 export const TEXT_MAX = 255
+
+export { netOverGross } from './weights'

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Download } from 'lucide-react'
 import { Button } from '../ui/Button'
+import { historyWho } from '../../lib/historyWho'
 import { supabase } from '../../lib/supabaseClient'
 import { downloadCsv } from '../../lib/csv'
 import { fmtDateTime } from '../../lib/dates'
@@ -20,7 +21,8 @@ interface A {
   actor_role: string | null
   actor_tenant_id: string | null
   old_data: unknown
-  new_data: unknown
+  new_data: Record<string, unknown> | null
+  device: string | null
 }
 
 /**
@@ -56,7 +58,7 @@ export function AuditExport() {
     for (let start = 0; ; start += 1000) {
       let q = supabase
         .from('audit_log')
-        .select('changed_at, table_name, record_id, action, actor_id, actor_role, actor_tenant_id, old_data, new_data')
+        .select('changed_at, table_name, record_id, action, actor_id, actor_role, actor_tenant_id, old_data, new_data, device')
         .gte('changed_at', `${from}T00:00:00+05:30`)
         .lte('changed_at', `${to}T23:59:59+05:30`)
         .order('changed_at', { ascending: true })
@@ -78,7 +80,8 @@ export function AuditExport() {
       rows.map((r) => ({
         When: fmtDateTime(r.changed_at),
         Company: r.actor_tenant_id ? (companies.get(r.actor_tenant_id) ?? r.actor_tenant_id) : '',
-        Who: r.actor_id ? (names.get(r.actor_id) ?? r.actor_id) : 'System',
+        Who: historyWho(r, r.actor_id ? (names.get(r.actor_id) ?? r.actor_id) : undefined),
+        Device: r.device ?? '',
         Role: r.actor_role ?? '',
         Action: r.action,
         Table: r.table_name,

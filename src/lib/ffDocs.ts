@@ -5,6 +5,8 @@ import { docsMissingChanged } from './docsMissing'
 import { useAuthStore } from '../store/useAuthStore'
 import { fmtDate, fmtDateTime } from './dates'
 import { amountInWords, money } from './invoiceCalc'
+import { isRksCompany } from './company'
+import { freightFromSell, type CertLine, type SellRow } from './docFiling'
 import { certificateWords, containersHeading, fmt3, num, totalsOf } from './ffDocMath'
 import { ROLE_LABELS } from './rbac'
 import type { FfShipment } from './types'
@@ -40,7 +42,7 @@ export const SLOTS: SlotDef[] = [
   { key: 'DO', label: 'DO (delivery order)', importOnly: true },
   { key: 'FREIGHT_CERT', label: 'Freight certificate', generate: 'FREIGHT_CERT', importOnly: true },
   { key: 'OFFLOADING_LETTER', label: 'Offloading letter', importOnly: true },
-  { key: 'BOOKING_COPY', label: 'Booking confirmation', exportOnly: true },
+  { key: 'BOOKING_COPY', label: 'Booking confirmation' },
   { key: 'LEO', label: 'LEO (let export order)', exportOnly: true },
   { key: 'PRE_ALERT', label: 'Pre-alert', exportOnly: true },
   { key: 'LINE_FREIGHT_INV', label: 'Line freight invoice' },
@@ -59,6 +61,9 @@ export const SLOTS: SlotDef[] = [
   // 1520 (change 2): the customer's TDS letter, uploaded from the Invoicing tab when they cut TDS. Not on the Documents tab list.
   { key: 'TDS_LETTER', label: 'TDS letter from customer', internal: true },
 ]
+/** The only documents a customer may be shown on the portal (SQL 3332 refuses the rest). */
+export const PORTAL_SLOTS: SlotKey[] = ['HBL', 'HBL_DRAFT', 'CAN', 'DO', 'FREIGHT_CERT', 'CUST_FREIGHT_INV', 'CUST_LOCAL_INV']
+export const portalSlotOk = (key: SlotKey) => PORTAL_SLOTS.includes(key)
 /** An Export booking's SI comes from the shipper, an Import booking's from the customer. */
 export const slotLabel = (key: SlotKey, bookingType?: string | null) => (key === 'SI' && bookingType === 'Export' ? 'SI from shipper' : SLOTS.find((s) => s.key === key)?.label ?? key)
 export const MAX_BYTES = 15 * 1024 * 1024
@@ -88,6 +93,7 @@ export interface DocFile {
   locked: boolean
   payload: Record<string, unknown> | null
   uploaded_by_name: string | null
+  uploaded_by?: string | null
   uploaded_at: string
 }
 
@@ -96,7 +102,7 @@ const tenantId = () => useAuthStore.getState().activeCompanyId as string
 export async function listFiles(shipmentDbId: string): Promise<DocFile[]> {
   const { data } = await supabase
     .from('ff_doc_files')
-    .select('id, slot, version, kind, status, visible_to_portal, approved_at, approved_by_name, file_name, content_type, size_bytes, storage_path, doc_number, revision, locked, payload, uploaded_by_name, uploaded_at')
+    .select('id, slot, version, kind, status, visible_to_portal, approved_at, approved_by_name, file_name, content_type, size_bytes, storage_path, doc_number, revision, locked, payload, uploaded_by, uploaded_by_name, uploaded_at')
     .eq('ff_shipment_id', shipmentDbId)
     .order('version', { ascending: false })
   return (data as DocFile[]) ?? []
@@ -120,21 +126,37 @@ export function fileTitle(f: Pick<DocFile, 'kind' | 'file_name' | 'storage_path'
 
 const safeName = (n: string) => n.replace(/[^A-Za-z0-9._-]+/g, '_').slice(-80)
 
-/** Uploads one or more files into a slot: each becomes a new version, none overwrites another. Returns an error text or null. */
-export async function uploadFiles(shipmentDbId: string, slot: SlotKey, files: File[]): Promise<string | null> {
+/** Uploads one or more files into a slot: each becomes a new version, none overwrites another. Returns an error text or null.
+ *  F61: a line invoice is read as it comes in, as Invoicing does; what the reader noticed goes to onNotes. RKS only. */
+export async function uploadFiles(shipmentDbId: string, slot: SlotKey, files: File[], onNotes?: (notes: string[]) => void): Promise<string | null> {
+  const line = isRksCompany() && (slot === 'LINE_FREIGHT_INV' || slot === 'LINE_LOCAL_INV')
   for (const file of files) {
     if (!typeOf(file)) return `${file.name}: only PDF, JPG, PNG, DOCX or XLSX files can be uploaded.`
     if (file.size > MAX_BYTES) return `${file.name}: a file can be at most 15 MB.`
   }
   for (const file of files) {
     const path = `${tenantId()}/${shipmentDbId}/${slot}/${Date.now()}-${safeName(file.name)}`
+    const read = line ? await import('./lineInvoiceRead').then((m) => m.readAtUpload(shipmentDbId, file)).catch(() => null) : null // reading never stops an upload
+    if (read?.stop) return read.stop
     const up = await supabase.storage.from('ff-doc-files').upload(path, file, { contentType: typeOf(file), upsert: false })
     if (up.error) return up.error.message
     const { error } = await supabase.rpc('add_ff_doc_file', { p_ff: shipmentDbId, p_slot: slot, p_path: path, p_name: file.name, p_size: file.size, p_type: typeOf(file) })
     if (error) return error.message
+    if (read) { const notes = await read.save(path).catch(() => []); if (notes.length) onNotes?.(notes) }
   }
   docsMissingChanged() // 1530 (change 10): the proforma's Docs missing list reads again
   if (slot === 'DO') window.dispatchEvent(new CustomEvent('do-uploaded', { detail: { ffId: shipmentDbId, files } })) // 24 Dec: read and offered to the booking (DoCheckPrompt)
+  return null
+}
+
+/** Read the booking's uploaded delivery order again and offer its dates (the pop-up of the upload). Returns why not, or null. */
+export async function readDoAgain(shipmentDbId: string): Promise<string | null> {
+  const list = (await listFiles(shipmentDbId)).filter((f) => f.slot === 'DO' && (/pdf$/i.test(f.content_type ?? '') || /\.pdf$/i.test(f.file_name)))
+  if (!list.length) return 'No delivery order PDF is uploaded on this booking.'
+  const files: File[] = []
+  for (const f of list) { const { data } = await supabase.storage.from('ff-doc-files').download(f.storage_path); if (data) files.push(new File([data], fileTitle(f), { type: 'application/pdf' })) }
+  if (!files.length) return 'The delivery order could not be opened. Try again.'
+  window.dispatchEvent(new CustomEvent('do-uploaded', { detail: { ffId: shipmentDbId, files, again: true } }))
   return null
 }
 
@@ -191,9 +213,9 @@ export async function loadParty(id: string | null | undefined): Promise<PartyRow
 export const addressOf = (p: PartyRow | null) => (p ? (p.address_raw || [p.address_line, p.city, p.state, p.country].filter(Boolean).join(', ')) : '')
 export const nameOf = (p: PartyRow | null, fallback?: string | null) => (p ? (p.legal_name || p.display_name || '') : fallback ?? '')
 
-export interface ContainerRow { id: string; /** Blank until the number is known (12 Dec). */ container_no: string | null; size_type: string | null; seal_no: string | null; custom_seal_no?: string | null; empty_yard_name?: string | null; packages: string | null; gross_weight_kg: number | null; net_weight_kg: number | null; vgm_kg?: number | null; description: string | null }
+export interface ContainerRow { id: string; /** Blank until the number is known (12 Dec). */ container_no: string | null; size_type: string | null; seal_no: string | null; custom_seal_no?: string | null; empty_yard_name?: string | null; packages: string | null; gross_weight_kg: number | null; net_weight_kg: number | null; vgm_kg?: number | null; tare_kg?: number | null; description: string | null }
 export async function loadContainers(shipmentDbId: string): Promise<ContainerRow[]> {
-  const { data } = await supabase.from('ff_containers').select('id, container_no, size_type, seal_no, custom_seal_no, empty_yard_name, packages, gross_weight_kg, net_weight_kg, vgm_kg, description').eq('ff_shipment_id', shipmentDbId).order('created_at')
+  const { data } = await supabase.from('ff_containers').select('id, container_no, size_type, seal_no, custom_seal_no, empty_yard_name, packages, gross_weight_kg, net_weight_kg, vgm_kg, tare_kg, description').eq('ff_shipment_id', shipmentDbId).order('created_at')
   return blankStandIns((data as ContainerRow[]) ?? [])
 }
 
@@ -289,6 +311,15 @@ export async function buildCanPayload(f: FfShipment): Promise<Omit<CanPayload, '
   }
 }
 
+const routeOf = (f: FfShipment) => `${titleCase(f.portOfLoading || f.origin || '')} to ${titleCase(f.destination || '')}`
+/** F59 (SQL 3401), RKS imports: the certificate's freight from the sell rate the Admins entered. The database sends the sell only, never the buy. `other` = a sell that is not in USD. */
+export async function certFreight(f: FfShipment): Promise<{ lines: CertLine[]; other: string | null }> {
+  if (!f.dbId || !isRksCompany()) return { lines: [], other: null }
+  const { data } = await supabase.rpc('ff_cert_freight', { p_ff: f.dbId })
+  const rows = (data as SellRow[] | null) ?? []
+  return { lines: freightFromSell(rows, routeOf(f)), other: rows.find((r) => r.currency !== 'USD')?.currency ?? null }
+}
+
 export async function buildFcPayload(f: FfShipment): Promise<Omit<FcPayload, 'number' | 'issue_date' | 'issued_by' | 'issued_at' | 'revision' | 'revision_label' | 'company'>> {
   const [shipper, consignee, containers, onBoard, rates] = await Promise.all([
     loadParty(f.shipperPartyId), loadParty(f.consigneePartyId ?? f.bookingPartyId),
@@ -304,6 +335,7 @@ export async function buildFcPayload(f: FfShipment): Promise<Omit<FcPayload, 'nu
     basis: sizes.size === 1 ? `Per ${Array.from(sizes)[0].replace(/\s*[A-Za-z]{2}$/, '')} container` : r.unit ? `Per ${r.unit.toLowerCase()}` : 'Per container',
     qty: String(r.quantity), currency: r.currency, rate: money(Number(r.sell_rate)), amount: money(Number(r.amount)),
   }))
+  if (!freight.length) freight.push(...(await certFreight(f)).lines)
   const cur = 'USD'
   const total = freight.reduce((a, r) => a + num(r.amount), 0)
   const blDate = f.blDate || onBoard || ''

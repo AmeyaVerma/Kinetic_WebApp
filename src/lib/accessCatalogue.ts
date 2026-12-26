@@ -33,6 +33,24 @@ export const ADMIN_ONLY_FIXED = [
   'SOA reopen and statement reopen (approval types soa_reopen, statement_reopen and the reopen buttons)',
 ] as const
 
+/**
+ * SQL 3333 (F189): no screen and no database rule reads these keys, so the Permissions page no longer offers them (access_catalogue.retired).
+ * To use one again, make something read it and clear `retired` in the same change. tests/access/run.mjs keeps this list and the code in step.
+ */
+export const RETIRED_KEYS: readonly string[] = [
+  'home.page.view', 'home.export.use', 'home.card.fx.view', 'tracker.mark_milestone.use',
+  'tracker.export.use', 'detention.export.use', 'rb.shipment.key_change_request.use', 'rb.shipment.cha.use',
+  'rb.invoicing.amounts.view', 'rb.invoicing.amounts.use', 'rb.documents.download.use', 'rb.documents.generate_pdf.use',
+  'rb.documents.generate_word.use', 'rb.on_soa_chip.use', 'acc.invoice.pdf.use', 'acc.receipts.mark_paid_request.use',
+  'acc.payables.decide.use', 'acc.invoice_amounts.use', 'cust.statement.export.use', 'cust.credit_limit.view',
+  'cust.credit_limit.use', 'cust.sanctions.view', 'cust.sanctions.use', 'cust.portal.view',
+  'cust.audit.view', 'cust.notifications.view', 'cust.notifications.use', 'agents.reports.export.use',
+  'rep.shipments.export.use', 'rep.profit_agent.view', 'appr.export.use', 'master.containers.export.use',
+  'master.invoice_items.export.use', 'master.hub.view', 'master.parties.history.use', 'master.cfs.mail.use',
+  'settings.page.view', 'settings.restricted_lanes.view', 'search.global.view', 'comments.record.view',
+  'comments.record.use', 'notifications.bell.view',
+]
+
 const out: CatalogueKey[] = []
 let sort = 0
 const split = (x: R | null | undefined): [string, string] => (x == null ? ['-', '-'] : typeof x === 'string' ? [x, x] : [x.r ?? '-', x.k ?? '-'])
@@ -69,6 +87,8 @@ V('Home', 'home.card.zoho', 'Home card: Not booked in Zoho yet', { r: 'admin', k
 V('Home', 'home.card.fx', 'Exchange rate card on Home (no longer shown; see the top bar button)', { r: 'admin', k: '-' })
 // SQL 2950: not a home.card tick, so it does not switch a staff login to the Admin Home
 V('Home', 'topbar.fx', 'Exchange rate button in the top bar', { r: 'admin', k: '-' })
+// SQL 3600: standard and customers' own local charges. Given to nobody until the owner says so; changing them is for Admins only.
+V('Accounts / Invoicing', 'local_charges.page', "Local charges page (standard and customers' own rates)", { r: 'admin', k: 'admin' })
 V('Home', 'home.card.missing', 'Home card: Missing on open bookings', { r: 'admin', k: '-' })
 E('Home', 'home.fx_rate', 'Daily exchange rate card (and entering the rate with its proof)', { r: 'sens:home_fx_rate', k: '-' }, { r: 'sensE:home_fx_rate', k: '-' })
 U('Home', 'mail.arrival', 'Queue arrival notices to customers (sending is off)', { r: 'admin', k: '-' }, 'home.page.view')
@@ -117,6 +137,7 @@ U(RB, 'rb.shipment.key_change_request', 'Ask for a change to a key field (party,
 U(RB, 'rb.shipment.cha', 'Pick the CHA on the booking', { r: `mxF:freight&${BW}&tabE:freight`, k: '-' }, 'rb.shipment.view')
 U(RB, 'rb.shipment.add_master', 'Masters: add (needs approval)', { r: `mxF:freight&${BW}&tabE:freight`, k: '-' }, 'rb.shipment.view')
 E(RB, 'rb.container', 'Container info tab (containers, container dates)', { r: 'mx:freight&roles:admin,documentation,ops,sales,finance,management&tabV:containers', k: '-' }, { r: `mxF:freight&${BW}&tabE:containers`, k: '-' })
+U(RB, 'rb.container.repairs', 'Container repairs (cost, who pays, settled)', { r: `mxF:freight&${BW}&tabE:containers`, k: '-' }, 'rb.container.view') // 3342
 E(RB, 'rb.rates', 'Rates tab: customer rate lines', { r: 'mx:freight&fn:can_read_ff&sens:rates_customer', k: '-' }, { r: `${BW}&sensE:rates_customer`, k: '-' })
 E(RB, 'rb.rates.agent', 'Rates tab: agent sell, buy and rebate', { r: 'sens:rates_agent', k: '-' }, { r: 'sensE:rates_agent', k: '-' })
 E(RB, 'rb.rates.profit', 'Rates tab: profit figures', { r: 'sens:rates_profit', k: '-' }, null)
@@ -406,6 +427,7 @@ E('Finance', 'fin.payables', 'Payables: open vendor bills by vendor', { r: 'admi
 E('Finance', 'fin.purchases', 'Purchases and expenses: vendor bills per month, other expenses', { r: 'admin', k: '-' }, { r: 'admin', k: '-' })
 E('Finance', 'fin.agents', 'Agents: agent profit and rebate, rebate by booking', { r: 'admin', k: '-' }, { r: 'admin', k: '-' })
 E('Finance', 'fin.taxes', 'Taxes (GST, TDS from Zoho)', { r: 'admin', k: '-' }, { r: 'admin', k: '-' })
+E('Finance', 'fin.office', 'Office expenses: monthly bills, TDS to deposit and yearly renewals', { r: 'admin', k: '-' }, { r: 'admin', k: '-' })
 E('Finance', 'fin.drill', 'Click a figure to open the bookings behind it and one booking\'s money (invoices, bills, profit)', { r: 'admin', k: '-' }, { r: 'admin', k: '-' })
 E('Finance', 'fin.rep.gp_per_teu', 'Report: GP per TEU', { r: 'admin', k: '-' }, { r: 'admin', k: '-' })
 E('Finance', 'fin.rep.fx_gain_loss', 'Report: Exchange gain/loss', { r: 'admin', k: '-' }, { r: 'admin', k: '-' })

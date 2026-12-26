@@ -1,11 +1,20 @@
 # claude/compassionate-darwin-roc6f3 (ERP Functionalities session)
 
-## 26 Dec 2026: branch `claude/compassionate-darwin-roc6f3`
+## 26 Dec 2026, second entry
 
-**Not ready. Do not merge this branch as it stands.** Its application files are older than `main`, so a full merge would take out screens that are live.
+**NOT READY. Do not merge, do not run the migrations, do not deploy.** This is round one of two, saved here so that it is not lost. Siddharth has seen some previews and has not approved it yet. A final note replaces this one when round two is joined and tested.
 
-- Safe to take on its own: the commit that adds `CLAUDE.md`. The same file is on `claude/security-health-checkup`; `claude/beautiful-ritchie-a7pb7x` has a shorter one. `main` needs one of them, so that new sessions read the rule.
-- Being built, not on this branch yet: Kinetic BL maker, BL and DO release rules, agent agreements and SOA, containers and free days; for RKS and Kinetic, office expenses, the new MIS tab and local charges. A new entry follows when they are joined and tested.
-- Siddharth wants to see previews of the Kinetic work and say yes before it is released.
-- Already live before this rule: `6ac4c3c4` on `main`, the Kinetic BL backside (the owner's own PDF page). Undo: revert that commit. PIN signing was not tested on the live system.
-- Known on `main`: `tests/layout/no-glow.test.mjs` fails since `e00b7ecd`; it expects `no-glow.css` to be the last style import, and `screen-edges.css` now is.
+The branch now holds everything that was on `main` at `6ac4c3c4`, plus round one:
+- Kinetic: BL maker with Admin approval, BL and DO release rules, agent agreements and monthly SOA, port invoices, containers, stages and free days.
+- RKS and Kinetic: office expenses, MIS tab in Company report, local charges.
+- Groundwork for round two: switches per feature and company (all off), keyboard use of lists and pop-ups.
+
+Database: `supabase/migrations/3500` to `3605` and `3620`, 38 files, each with an undo file, none run on the live project. Run order is the file number, each file as one transaction. A second run of a file stops by itself. Database and website must go live together. The undo files keep the added empty columns and tables.
+
+Edge functions: none in this entry are to be deployed.
+
+Tested on a local copy only: every migration forward, twice and back; the rules as six people, an agent, a customer and without a login; RKS and Fedrex answers before and after; the main screens in a browser. Not tested: the live database and logins, PIN signing, real files, WhatsApp, e-mail, Zoho, a real phone.
+
+Known on `main` too: `tests/layout/no-glow.test.mjs` fails since `e00b7ecd`.
+
+Already live before the release rule: `6ac4c3c4`, the Kinetic BL backside. Undo: revert that commit.

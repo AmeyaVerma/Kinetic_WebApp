@@ -34,10 +34,10 @@ export async function call(fn: string, args: Record<string, unknown>): Promise<s
 export type NextStep = 'approve_hbl' | 'pay_for_do' | 'request_do' | null
 export interface CustBooking { booking_id: string; booking_ref: string; direction: string; pol: string | null; pod: string | null; etd: string | null; eta: string | null; status: string; boxes: string | null; box_count: number; next_step: NextStep; open_requests: number }
 export interface CustInvoice { invoice_id: string; booking_id: string; booking_ref: string; number: string | null; kind: string | null; invoice_date: string | null; due_date: string | null; total: number | null; currency: string; status: 'Paid' | 'Unpaid' | 'Replaced' | 'Cancelled' }
-export interface BoxClock { container_no: string; size_group: string | null; clock_start: string | null; clock_end: string | null; days_used: number; free_days: number; free_left: number; first_charge_date: string | null; rate_from_first_charge: number | null; currency: string | null }
-export interface BoxWithMe { booking_id: string; booking_ref: string; container_no: string; size_group: string | null; clock_start: string | null; free_left: number; first_charge_date: string | null }
+export interface BoxClock { container_no: string; size_group: string | null; clock_start: string | null; clock_end: string | null; days_used: number; /** null until Kinetic has checked the free days (SQL 3561) */ free_days: number | null; free_left: number | null; first_charge_date: string | null; rate_from_first_charge: number | null; currency: string | null }
+export interface BoxWithMe { booking_id: string; booking_ref: string; container_no: string; size_group: string | null; clock_start: string | null; free_left: number | null; first_charge_date: string | null }
 export interface CustBookingDetail {
-  id: string; booking_ref: string; direction: string; pol: string | null; pod: string | null; vessel: string | null; voyage: string | null
+  id: string; booking_ref: string; direction: string; pol: string | null; pod: string | null; /** the shipping line, when typed; never the Master BL number */ line?: string | null; vessel: string | null; voyage: string | null
   etd: string | null; eta: string | null; status: string; boxes: string | null; return_depot: string | null
   hbl: { id: string; number: string | null; lifecycle: string | null; status: string; type: string } | null
   do: { number: string; deliver_to: string; valid_till: string; boxes: string[]; issued_at: string } | null

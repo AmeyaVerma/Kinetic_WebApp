@@ -10,7 +10,6 @@ import { fromPaise, toPaise } from './receipts'
 export interface OwedRow {
   invoice_id: string; invoice_ref: string | null; doc: string; invoice_date: string; due_date: string | null; party_id: string | null; party_name: string | null
   currency: string; total: number | string; balance: number | string; days_past_due: number | string; booking_ref: string | null
-  /** SQL 3120: an NVOCC booking's own fields come with the invoice */ ff_shipment_id?: string | null; pol?: string | null; pod?: string | null; shipper?: string | null; container_nos?: string | null
 }
 export interface Owed { currency: string; amount: number }
 export interface OwedInvoice { id: string; ref: string; doc: 'Proforma' | 'Tax Invoice'; booking: string | null; due: string | null; currency: string; total: number; balance: number; days: number }

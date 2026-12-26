@@ -1,5 +1,3 @@
-import { portShown } from '../../../lib/portDisplay'
-import { teuOfType } from '../klHome'
 import { useEffect, useMemo, useState } from 'react'
 import { Card, CardHeader } from '../../../components/ui/Card'
 import { CsvButton } from '../../../components/ui/CsvButton'
@@ -103,9 +101,8 @@ function Volume() {
     return bookings.filter((b) => b.module === 'nvocc' && !b.demo && !b.isTest && (!dir || b.direction === dir)).map((b) => {
       const agentId = b.direction === 'Import' ? b.originAgentId : b.destinationAgentId
       return {
-        date: b.bookingDate || b.etd || null, direction: b.direction, lane: [portShown(b.pol), portShown(b.pod)].filter(Boolean).join(' to '),
+        date: b.bookingDate || b.etd || null, direction: b.direction, lane: [b.pol, b.pod].filter(Boolean).join(' to '),
         customer: b.bookingPartyName, agent: (agentId && name.get(agentId)) || '', boxes: boxTotal(boxLinesOf(b)) || Number(b.containerQty) || 0,
-        teu: boxLinesOf(b).reduce((t, l) => t + l.count * teuOfType(l.type), 0) || (Number(b.containerQty) || 0) * teuOfType(b.containerType),
       }
     })
   }, [bookings, parties, dir])
@@ -114,7 +111,7 @@ function Volume() {
   const sel = 'rounded-input border border-border bg-surface px-2 py-1.5 text-fs-caption text-text'
   return (
     <Card>
-      <CardHeader title={`NVOCC volume by ${title.toLowerCase()}`} action={<CsvButton filename={`nvocc-volume-by-${by}`} rows={rows.map((r) => ({ [title]: r.name, Bookings: r.bookings, Boxes: r.boxes, TEU: r.teu }))} label="CSV" />} />
+      <CardHeader title={`NVOCC volume by ${title.toLowerCase()}`} action={<CsvButton filename={`nvocc-volume-by-${by}`} rows={rows.map((r) => ({ [title]: r.name, Bookings: r.bookings, Boxes: r.boxes }))} label="CSV" />} />
       <div className="flex flex-wrap gap-2 px-5 pb-3">
         <select aria-label="Group by" value={by} onChange={(e) => setBy(e.target.value as typeof by)} className={sel}>
           <option value="month">By month</option><option value="lane">By lane</option><option value="customer">By customer</option><option value="agent">By agent</option>
@@ -125,7 +122,7 @@ function Volume() {
         <span className="self-center text-fs-caption text-text-muted">Counts only. Test bookings are left out.</span>
       </div>
       {!loaded ? <p className="px-5 pb-5 text-fs-body text-text-muted">Reading…</p>
-        : <Table head={[title, 'Bookings', 'Boxes', 'TEU']} rows={rows.map((r) => [r.name, r.bookings, r.boxes, r.teu])} right={[1, 2, 3]} />}
+        : <Table head={[title, 'Bookings', 'Boxes']} rows={rows.map((r) => [r.name, r.bookings, r.boxes])} right={[1, 2]} />}
     </Card>
   )
 }
@@ -201,7 +198,7 @@ function FreeDays({ seesAmounts }: { seesAmounts: boolean }) {
   const rows = (load?.rows ?? []).filter((r) => !r.clockEnd)
   const csv = rows.map((r) => ({
     Container: displayContainerNo(r.containerNo), Booking: r.bookingRef, Customer: r.customer ?? '', Direction: r.direction,
-    'Days used': r.daysUsed, 'Free days': r.freeDays, 'Days over': r.over, ...(seesAmounts ? { 'Not billed': r.unbilled ?? '', Currency: r.currency ?? '' } : {}),
+    'Days used': r.daysUsed, 'Free days': r.freeDays ?? 'Not set', 'Days over': r.over, ...(seesAmounts ? { 'Not billed': r.unbilled ?? '', Currency: r.currency ?? '' } : {}),
   }))
   return (
     <Card>
@@ -210,7 +207,7 @@ function FreeDays({ seesAmounts }: { seesAmounts: boolean }) {
       <State load={load} what="Free days" file="1005" />
       {load && !load.missing && !load.error && (
         <Table head={['Container', 'Booking', 'Customer', 'Days used', 'Free', 'Over', ...(seesAmounts ? ['Not billed'] : [])]}
-          rows={rows.map((r) => [displayContainerNo(r.containerNo), r.bookingRef, r.customer ?? '', r.daysUsed, r.freeDays, r.over, ...(seesAmounts ? [fmtMoney(r.currency, r.unbilled)] : [])])}
+          rows={rows.map((r) => [displayContainerNo(r.containerNo), r.bookingRef, r.customer ?? '', r.daysUsed, r.freeDays ?? 'Not set', r.over, ...(seesAmounts ? [fmtMoney(r.currency, r.unbilled)] : [])])}
           right={[3, 4, 5, 6]} />
       )}
     </Card>

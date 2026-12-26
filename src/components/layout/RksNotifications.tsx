@@ -15,8 +15,8 @@ import { PhoneNotifications } from '../settings/PhoneNotifications'
 import { useDismiss } from '../../lib/useDismiss'
 import { useChangeClass } from '../ui/motionKit'
 import { motionOn, replay } from '../../lib/motionKit'
-import { useSimpleView } from '../../lib/simpleView'
-import { SIMPLE_NOTE_TYPES, simpleNote } from '../../lib/simplePages'
+import { useMdView, useSimpleView } from '../../lib/simpleView'
+import { MD_NOTE_TYPES, SIMPLE_NOTE_TYPES, simpleNote } from '../../lib/simplePages'
 
 /**
  * RKS notifications (Launch kit D): the bell with a count, the list with Mark all read, per-type settings, and live pop-ups at the bottom right.
@@ -31,20 +31,22 @@ const iconOf = (n: Pick<Note, 'type' | 'title' | 'body'>) => (isRejected(n) ? '�
 const STALE_WAIT = /\s*\((?:waiting for|pending) (?:an admin(?:'s)? )?approval[^)]*\)/gi
 const tidyDecided = (n: Note): Note => (n.type !== 'request_decided' || isRejected(n) ? n : { ...n, title: n.title.replace(STALE_WAIT, ''), body: n.body ? n.body.replace(STALE_WAIT, '') : n.body })
 
-const MEMBER_TYPES: [string, string][] = [['work_assigned', 'Work assigned to me'], ['request_decided', 'My request was decided'], ['work_due_soon', 'Work due in 2 hours'], ['work_overdue', 'Work overdue'], ['free_days_ending', 'Free days ending'], ['step_confirm', 'Lifecycle step to confirm'], ['detention_started', 'Detention has started'], ['eta_changed', 'ETA changed'], ['lifecycle_stale', 'Lifecycle step not updated for 7 days'], ['document_missing', 'Document missing for the next step'], ['quote_expiring', 'Quote about to expire']]
+const MEMBER_TYPES: [string, string][] = [['next_move', 'The next move is mine (paid, DO released, reminders)'], ['work_done', 'A job I passed on is done'], ['work_assigned', 'Work assigned to me'], ['request_decided', 'My request was decided'], ['work_due_soon', 'Work due in 2 hours'], ['work_overdue', 'Work overdue'], ['free_days_ending', 'Free days ending'], ['step_confirm', 'Lifecycle step to confirm'], ['detention_started', 'Detention has started'], ['eta_changed', 'ETA changed'], ['lifecycle_stale', 'Lifecycle step not updated for 7 days'], ['document_missing', 'Document missing for the next step'], ['quote_expiring', 'Quote about to expire']]
 // 2190 (bell clean-up): at RKS "Payment marked paid" is no longer sent, and a page error reaches the bell only when it keeps happening
 const RKS_ADMIN_LABEL: Record<string, string> = { page_error: 'A page error keeps happening (5 times in an hour or for 3 people)' }
 const ADMIN_TYPES: [string, string][] = [['approval_waiting', 'An approval is waiting'], ['member_joined', 'A member joined'], ['member_suspended', 'A member was suspended'], ['record_deleted', 'An invoice or booking was deleted'], ['soa_reopened', 'An SOA month was reopened'], ['payment_paid', 'A payment was marked paid'], ['page_error', 'A page error happened'], ['invoice_unpaid', 'An invoice is unpaid (due, +7, +15, +30 days)'], ['zoho_failed', 'A Zoho push failed']]
 // 1520 (change 2): Form 16A from a customer not received 15 days after the quarter's TDS return date (Finance and Admin, weekly)
 // 1550 (change 3): no-dues certificate asked on mail 15+ days ago and not received (Admin and the No-dues do box, weekly)
-const FINANCE_TYPES: [string, string][] = [['tds_form16a', 'Form 16A not received from a customer'], ['no_dues_chase', 'No-dues certificate not received 15 days after asking']]
+const FINANCE_TYPES: [string, string][] = [['tds_form16a', 'Form 16A not received from a customer'], ['no_dues_chase', 'No-dues certificate not received 15 days after asking'], ['renewal_due', 'Office expenses: a yearly renewal is due (30, 7 and 1 day before)']]
 const MONEY_TYPES = ['tds_form16a', 'invoice_unpaid', 'payment_paid', 'payment_received', 'payment_confirmed', 'soa_reopened', 'soa_disputed', 'zoho_failed', 'credit_hold', 'credit_note', 'collection', 'vendor_bill_pending']
-const APPROVAL_TYPES = ['invoice_approval', 'approval_waiting', 'approval_overdue', 'request_decided']
+/** Audit F167: who may get in. Unread ones stand on top of an RKS Admin's list until they are read. */
+const SECURITY_TYPES = ['member_joined', 'member_suspended', 'password_reset']
+const APPROVAL_TYPES = ['invoice_approval', 'credit_note_do', 'approval_waiting', 'approval_overdue', 'request_decided']
 const CRITICAL = ['approval_waiting', 'page_error', 'invoice_unpaid', 'zoho_failed']
-const ICON: Record<string, string> = { mention: '💬', step_confirm: '❓', work_assigned: '📌', request_decided: '✅', work_due_soon: '⏰', work_overdue: '🔴', approval_waiting: '🔔', invoice_approval: '🧾', member_joined: '👤', member_suspended: '⛔', record_deleted: '🗑️', soa_reopened: '🔓', payment_paid: '💳', cutoff_near: '🚢', free_days_ending: '⏳', detention_started: '⏱️', eta_changed: '🛳️', lifecycle_stale: '💤', invoice_unpaid: '💰', document_missing: '📄', zoho_failed: '❌', quote_expiring: '📝', page_error: '⚠️', tds_form16a: '🧾', no_dues_chase: '📨' }
+const ICON: Record<string, string> = { renewal_due: '📅', next_move: '👉', work_done: '✅', mention: '💬', step_confirm: '❓', work_assigned: '📌', request_decided: '✅', work_due_soon: '⏰', work_overdue: '🔴', approval_waiting: '🔔', invoice_approval: '🧾', member_joined: '👤', member_suspended: '⛔', record_deleted: '🗑️', soa_reopened: '🔓', payment_paid: '💳', cutoff_near: '🚢', free_days_ending: '⏳', detention_started: '⏱️', eta_changed: '🛳️', lifecycle_stale: '💤', invoice_unpaid: '💰', document_missing: '📄', zoho_failed: '❌', quote_expiring: '📝', page_error: '⚠️', tds_form16a: '🧾', no_dues_chase: '📨' }
 
 /** Row 005c (Kinetic audit): Kinetic shows plain line icons in the bell, no emoji. RKS keeps ICON above. */
-const KL_ICON: Record<string, LucideIcon> = { mention: MessageSquare, step_confirm: HelpCircle, work_assigned: Pin, request_decided: CheckCircle2, work_due_soon: Clock, work_overdue: AlertCircle, approval_waiting: Bell, member_joined: UserPlus, member_suspended: UserX, record_deleted: Trash2, soa_reopened: Unlock, payment_paid: CreditCard, cutoff_near: CalendarClock, free_days_ending: Hourglass, detention_started: Timer, eta_changed: Ship, lifecycle_stale: Moon, invoice_unpaid: Wallet, document_missing: FileWarning, zoho_failed: RefreshCw, quote_expiring: FileClock, page_error: AlertTriangle, tds_form16a: FileWarning, no_dues_chase: Mail }
+const KL_ICON: Record<string, LucideIcon> = { renewal_due: CalendarClock, mention: MessageSquare, step_confirm: HelpCircle, work_assigned: Pin, request_decided: CheckCircle2, work_due_soon: Clock, work_overdue: AlertCircle, approval_waiting: Bell, member_joined: UserPlus, member_suspended: UserX, record_deleted: Trash2, soa_reopened: Unlock, payment_paid: CreditCard, cutoff_near: CalendarClock, free_days_ending: Hourglass, detention_started: Timer, eta_changed: Ship, lifecycle_stale: Moon, invoice_unpaid: Wallet, document_missing: FileWarning, zoho_failed: RefreshCw, quote_expiring: FileClock, page_error: AlertTriangle, tds_form16a: FileWarning, no_dues_chase: Mail, mto_validity: FileClock }
 function NoteIcon({ n, kl, size = 16 }: { n: Pick<Note, 'type' | 'title' | 'body'>; kl: boolean; size?: number }) {
   if (!kl) return <span className="text-base leading-5" aria-hidden="true">{iconOf(n)}</span>
   const Icon = isRejected(n) ? XCircle : KL_ICON[n.type] ?? Circle
@@ -66,6 +68,7 @@ export function RksNotifications() {
   const kind = useCompanyKind()
   const kl = kind === 'kinetic'
   const simple = useSimpleView() // the MD's bell: invoice approvals and mentions only (22 Dec)
+  const md = useMdView() // 25 Dec: at RKS also the requests that wait for an Admin (an SOA to reopen, a KYC exemption), a container past its last day, and an SOA reopened
   const [notes, setNotes] = useState<Note[]>([])
   const [open, setOpen] = useState(false)
   const [settings, setSettings] = useState(false)
@@ -103,7 +106,7 @@ export function RksNotifications() {
     for (const f of ffShipments) {
       if (f.isTest || f.departed) continue
       // each upcoming cut-off is its own nudge (SI, VGM, CY, gate close): one that has passed no longer hides the next
-      const dates: [string, string | undefined][] = [['SI cut-off', f.plannedSiCutoff], ['VGM cut-off', f.plannedVgmCutoff], ['CY cut-off', f.plannedCyCutoff], ['Gate close', f.plannedGateClose]]
+      const dates: [string, string | undefined][] = [...(kl ? [['SI cut-off', f.plannedSiCutoff], ['VGM cut-off', f.plannedVgmCutoff]] as [string, string | undefined][] : []), ['CY cut-off', f.plannedCyCutoff], ['Gate close', f.plannedGateClose]]
       for (const [label, when] of dates) {
         if (!when) continue
         const t = new Date(when).getTime()
@@ -127,9 +130,11 @@ export function RksNotifications() {
   const isMoneyNote = (n: Note) => MONEY_TYPES.includes(n.type) || (n.type === 'approval_waiting' && /^(Credit|Debit) Note/.test(n.body ?? '')) || /[₹$€]\s?\d/.test(`${n.title} ${n.body ?? ''}`)
   // page errors are an Admin-only System item, and they are written in plain words (no stack or file names)
   const plain = (n: Note): Note => (n.type !== 'page_error' ? tidyDecided(n) : { ...n, title: 'A page had a problem', body: `${(n.title || '').replace(/^.*?:\s*/, '').slice(0, 90)}${n.body ? ` · ${n.body.split('\n')[0].slice(0, 80)}` : ''}`.trim() || 'Something went wrong on a page.' })
-  const all = [...cutoffs, ...alertNotes, ...notes.map(plain)].filter((n) => !isTestNote(n) && (!simple || simpleNote(n)) && (isAdmin || !isMoneyNote(n) || (finance && n.type === 'tds_form16a')) && (isAdmin || n.type !== 'page_error')).sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
+  const pin = (n: Note) => (!kl && isAdmin && !n.read_at && SECURITY_TYPES.includes(n.type) ? 1 : 0)
+  const all = [...cutoffs, ...alertNotes, ...notes.map(plain)].filter((n) => !isTestNote(n) && (!simple || simpleNote(n, md)) && (isAdmin || !isMoneyNote(n) || (finance && n.type === 'tds_form16a')) && (isAdmin || n.type !== 'page_error'))
+    .sort((a, b) => pin(b) - pin(a) || new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
   const unread = all.filter((n) => !n.read_at).length
-  const inFilter = (n: Note) => nf === '' ? true : nf === 'work' ? ['work_assigned', 'request_decided', 'work_due_soon', 'work_overdue', 'step_confirm'].includes(n.type)
+  const inFilter = (n: Note) => nf === '' ? true : nf === 'work' ? ['work_assigned', 'work_done', 'next_move', 'request_decided', 'work_due_soon', 'work_overdue', 'step_confirm'].includes(n.type)
     : nf === 'cutoffs' ? n.type === 'cutoff_near' : nf === 'alerts' ? n.id.startsWith('al-') : nf === 'money' ? isMoneyNote(n) : n.type === 'page_error'
 
   // K17: three tabs. Needs you = approvals (Admin) and decisions or work addressed to me; Pending = anything missing or late, as grouped counts;
@@ -142,18 +147,18 @@ export function RksNotifications() {
   const NEVER = /edit|tick|receipt|comment|test/i
   const forMe = useApprovalsForMe()
   // K8: the same one count as the sidebar and Home (Kinetic: only what this person may decide; RKS: unchanged)
-  const pendingApprovals = isAdmin && !simple ? forMe : []
+  const pendingApprovals = isAdmin && (!simple || md) ? forMe : []
   // F2: a credit or debit note waiting for approval is raised as an approval_waiting notice; it shows in Needs you for Admin.
   const isNoteWait = (n: { type: string; body: string | null }) => n.type === 'approval_waiting' && /^(Credit|Debit) Note/.test(n.body ?? '')
   // staff sweep 12 Dec: an approved request is news, not something to do, so only a rejected one (to redo) counts in "need you"
-  const myNeeds = all.filter((n) => !n.read_at && !NEVER.test(n.type) && (n.type === 'work_assigned' || n.type === 'invoice_approval' || isRejected(n) || (isAdmin && isNoteWait(n))))
+  const myNeeds = all.filter((n) => !n.read_at && !NEVER.test(n.type) && (n.type === 'work_assigned' || n.type === 'next_move' || n.type === 'invoice_approval' || n.type === 'credit_note_do' || isRejected(n) || (isAdmin && isNoteWait(n))))
   const mentions = all.filter((n) => n.type === 'mention')
   // Bug 47: an Admin already sees each waiting request in the live list above, so the "still waiting" reminders for it
   // are not listed again; the same reminder sent more than once shows once (newest kept, the list is newest first).
   const approvalNotes = (() => {
     const seen = new Set<string>()
     return all.filter((n) => APPROVAL_TYPES.includes(n.type))
-      .filter((n) => !isAdmin || n.type === 'request_decided' || n.type === 'invoice_approval' || isNoteWait(n))
+      .filter((n) => !isAdmin || n.type === 'request_decided' || n.type === 'invoice_approval' || n.type === 'credit_note_do' || isNoteWait(n))
       .filter((n) => { const k = `${n.type}|${n.title}|${(n.body ?? '').replace(/\d+ day\(s\)/g, '')}`; if (seen.has(k)) return false; seen.add(k); return true })
   })()
   const unreadMentions = mentions.filter((n) => !n.read_at).length
@@ -177,7 +182,7 @@ export function RksNotifications() {
     let ask = supabase.from('notifications').select('*')
     if (company) ask = ask.eq('tenant_id', company)
     // simple view: ask for its own kinds, or the newest 40 of every kind could leave no invoice among them
-    if (simple) ask = ask.in('type', SIMPLE_NOTE_TYPES)
+    if (simple) ask = ask.in('type', md ? [...SIMPLE_NOTE_TYPES, ...MD_NOTE_TYPES] : SIMPLE_NOTE_TYPES)
     const [{ data }, { data: pf }] = await Promise.all([
       ask.order('created_at', { ascending: false }).limit(40),
       supabase.from('notification_prefs').select('type, enabled, email_enabled'),
@@ -186,7 +191,7 @@ export function RksNotifications() {
     const cut = Date.now() - 30 * 86400000
     setNotes(((data as Note[]) ?? []).filter((n) => !n.read_at || new Date(n.read_at).getTime() >= cut))
     setPrefs(new Map(((pf as { type: string; enabled: boolean; email_enabled: boolean }[]) ?? []).map((p) => [p.type, { enabled: p.enabled, email: p.email_enabled }])))
-  }, [company, simple])
+  }, [company, simple, md])
   useEffect(() => { const t = setTimeout(() => void load(), 800); return () => clearTimeout(t) }, [load])
   // bug 32: a screen that closes work (Done or Cancelled) asks the bell to reload, so "need you" drops at once
   useEffect(() => {
@@ -209,7 +214,7 @@ export function RksNotifications() {
         setFresh((cur) => new Set(cur).add(n.id))
         setTimeout(() => setFresh((cur) => { const next = new Set(cur); next.delete(n.id); return next }), 1500)
       }
-      if (simple && !simpleNote(n)) return
+      if (simple && !simpleNote(n, md)) return
       setToasts((cur) => [n, ...cur].slice(0, 3))
       setRing(true); setTimeout(() => setRing(false), 900)
       setTimeout(() => setToasts((cur) => cur.filter((x) => x.id !== n.id)), 7000)
@@ -220,7 +225,7 @@ export function RksNotifications() {
       setNotes((cur) => (cur.some((x) => x.id === n.id) ? cur.map((x) => (x.id === n.id ? { ...x, ...n } : x)) : cur))
     }).subscribe()
     return () => { void supabase.removeChannel(ch) }
-  }, [user?.id, fetchApprovals, company, simple])
+  }, [user?.id, fetchApprovals, company, simple, md])
 
   // closes on Escape and when the page changes
   useEffect(() => { setOpen(false) }, [pathname])
@@ -238,7 +243,9 @@ export function RksNotifications() {
     setNotes((cur) => cur.map((n) => (ids === null || ids.includes(n.id) ? { ...n, read_at: n.read_at ?? new Date().toISOString() } : n)))
     await supabase.rpc('notifications_mark_read', { p_ids: ids })
   }
-  const go = (n: Note) => { void markRead([n.id]); setToasts((c) => c.filter((x) => x.id !== n.id)); setOpen(false); if (n.link) navigate(n.link) }
+  // audit F167: old notices point at the Approvals page RKS no longer has, which opened Home; they open this list's Approvals instead
+  const go = (n: Note) => { if (!kl && n.link === '/approvals') { void markRead([n.id]); setToasts((c) => c.filter((x) => x.id !== n.id)); setTab('approvals'); setOpen(true); return }
+    void markRead([n.id]); setToasts((c) => c.filter((x) => x.id !== n.id)); setOpen(false); if (n.link) navigate(n.link) }
   const setPref = async (type: string, enabled: boolean, email: boolean) => {
     setPrefs((cur) => new Map(cur).set(type, { enabled, email }))
     const { error } = await supabase.rpc('set_notification_pref', { p_type: type, p_enabled: enabled, p_email: email })

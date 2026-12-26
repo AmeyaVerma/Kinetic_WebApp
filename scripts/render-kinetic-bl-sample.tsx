@@ -1,6 +1,6 @@
 // Renders every Kinetic Line BL type (Draft, Original, Seaway, Surrender, RFS, and an Original as a scan copy) in a short
 // and a long version, with obviously sample data, so the layouts can be checked without a booking. Dev tool only.
-// The backside is the placeholder page here: the app prints the backside image saved in Company settings.
+// Front sheets only: the backside is added by blPdfBlob (src/lib/pdf/blPdf.tsx), which needs the browser.
 //
 //   npx rolldown scripts/render-kinetic-bl-sample.tsx --format cjs --platform node --file <tmp>/bl.cjs -e react -e @react-pdf/renderer
 //   node <tmp>/bl.cjs <outdir>

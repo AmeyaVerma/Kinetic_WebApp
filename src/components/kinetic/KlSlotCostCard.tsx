@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from 'react'
-import { portShown } from '../../lib/portDisplay'
 import type { Booking } from '../../lib/types'
 import { BkCard, amount } from '../rks-booking/ui'
 import { Button } from '../ui/Button'
@@ -66,7 +65,7 @@ export function KlSlotCostCard({ booking, onSaved }: { booking: Booking; onSaved
     <BkCard title="Slot cost" tag={<AdminOnlyTag />}
       action={<Button size="sm" variant="secondary" onClick={() => setRows((rs) => [...(rs ?? []), { boxType: '40HC', boxes: 1, rate: 0, currency: 'USD', slotPartner: '', rateId: null, fromSheet: false }])}>Add box type</Button>}>
       <p className="mb-3 text-[12px] text-text-muted">
-        What Kinetic pays the carrier for the slots its boxes take on this booking ({portShown(booking.pol) || 'POL'} to {portShown(booking.pod) || 'POD'}).
+        What Kinetic pays the carrier for the slots its boxes take on this booking ({booking.pol || 'POL'} to {booking.pod || 'POD'}).
         {saved ? ' Saved on the buy side.' : ' Not saved yet, so the margin above leaves the slot out.'}
       </p>
       <div className="overflow-x-auto">

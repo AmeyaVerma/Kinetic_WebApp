@@ -31,7 +31,10 @@ const ns = routesOf(r.open)[0]; assert.equal(ns.pod, 'Nhava Sheva'); assert.equa
 // ERP balance 600 and the old Zoho invoices; A-2 is the ERP's own A2, so it is not counted twice
 assert.equal(sumInr(r.receivable), 600 + 700); assert.ok(!r.receivable.some((x) => /kinetic/i.test(x.party))); assert.equal(s.unpaid.owed, 600); assert.equal(s.here.owed, 0)
 assert.deepEqual(r.payable.map((p) => [p.no, p.ref, p.days]), [['X-9', '', 175], ['INMUMPM260088680', 'here', -2]]); assert.deepEqual(r.linePending.map((p) => p.id), ['d2'])
-assert.deepEqual(r.gaps.buyNoSale.map((g) => g.id), ['d1']); assert.deepEqual(r.gaps.saleNoBuy.map((g) => g.id), ['A2']); assert.deepEqual(r.gaps.noZoho.map((g) => g.id), ['A1p', 'd1', 'd2'])
+// F169: by booking. 'here' has a proforma, so its line invoices are billed; the three with a tax invoice and no line invoice are named once each
+assert.deepEqual(r.gaps.buyNoSale, []); assert.deepEqual(r.gaps.saleNoBuy.map((g) => [g.id, g.no]), [['done', '1 tax invoice'], ['unpaid', '1 tax invoice'], ['oneOut', '1 tax invoice']])
+{ const g = buildReport({ ...data, invoices: data.invoices.filter((i) => i.id !== 'P1'), buys: data.buys.map((b) => ({ ...b, sales: 0 })) }, '2026-12-23').gaps; assert.deepEqual(g.buyNoSale.map((x) => [x.id, x.no, x.inr]), [['here', '2 line invoices', null]]) }
+ assert.deepEqual(r.gaps.noZoho.map((g) => g.id), ['A1p', 'd1', 'd2'])
 const u = Object.fromEntries(r.urgent.map((x) => [x.key, x.rows.map((y) => y.id)])); assert.deepEqual(u.line, ['pre']); assert.deepEqual(u.pay, ['unpaid']); assert.deepEqual(u.bl, ['byEta']); assert.deepEqual(u.bills, ['b2', 'b1'])
 const m = monthOf(r, '2026-12'); assert.equal(boxesOf(m.imps), 10); assert.equal(boxesOf(m.toCome), 0); assert.equal(m.weeks.reduce((a, w) => a + w.all, 0), 10); assert.equal(boxesOf(monthOf(r, '2027-01').toCome), 6)
 assert.equal(inrShort(13084505), '₹1.31 Cr'); assert.equal(inrShort(7080), '₹7,080')
@@ -45,5 +48,11 @@ assert.equal(inrShort(13084505), '₹1.31 Cr'); assert.equal(inrShort(7080), '�
   const b = buildReport({ ...base, zbills: [{ id: 'z1', no: 'MSC-1', ref: null, party: 'MSC', date: '2026-12-14', due: '2026-12-20', cur: 'INR', bal: 11800, inr: 11800, ff: null }], buys: [{ ...doc, zb }] }, '2026-12-24')
   assert.deepEqual(b.payable.map((x) => [x.id, x.inr]), [['z1', 11800]])
   assert.equal(buildReport({ ...base, buys: [{ ...doc, rd: { ...doc.rd, bal: 0 } }] }, '2026-12-24').payable.length, 0)
+}
+// F62: the database's own list is used as it is, and the group companies stand apart
+{
+  const o = (id, part, inr, x = {}) => ({ id, where: part === 'zoho' ? 'zoho' : 'erp', part, no: id, kind: part === 'proforma' ? 'Proforma' : 'Tax Invoice', party: 'ACME', date: '2026-12-01', due: '2026-12-10', inr, ff: null, ...x })
+  const a = buildReport({ ...data, owed: [o('t', 'tax', 100, { ff: 'unpaid' }), o('p', 'proforma', 200), o('z', 'zoho', 300), o('g', 'group', 900)] }, '2026-12-23')
+  assert.equal(sumInr(a.receivable), 600); assert.equal(sumInr(a.group), 900); assert.equal(a.ships.find((x) => x.id === 'unpaid').owed, 100)
 }
 console.log('companyReport: ok')

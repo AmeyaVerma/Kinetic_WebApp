@@ -1,0 +1,1 @@
+Changes that wait for a person: 3371 switches Seema to the MD view at RKS, and waits because the owner will ask her first; to switch her, run 3371_data_seema_md_view.sql once (3371_undo.sql puts her back). Nothing else depends on it.

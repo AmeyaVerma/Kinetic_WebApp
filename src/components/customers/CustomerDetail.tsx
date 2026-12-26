@@ -1,3 +1,5 @@
+import { CustomerLocal } from '../local/CustomerLocal'
+import { useLocalChargesOpen } from '../../lib/localChargesOpen'
 import { useEffect, useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
 import type { Party } from '../../lib/types'
@@ -6,7 +8,7 @@ import { useAccess } from '../../lib/access'
 import { useIsAdmin } from '../finance/shared'
 import { fmtDate } from '../../lib/dates'
 import { Check, X, AlertTriangle, Plus, ShieldAlert, Table2 } from 'lucide-react'
-import { useFfKind, useRksLook } from '../../lib/company'
+import { useCompanyKind, useFfKind, useRksLook } from '../../lib/company'
 import { MissingBadges } from '../../pages/CustomersPage'
 import { missingDetails } from '../../lib/partyMissing'
 import { PartyIdClashHint } from '../masters/PartyIdClashHint'
@@ -14,6 +16,7 @@ import { nameKey } from '../ops/format'
 import { Card } from '../ui/Card'
 import { Button } from '../ui/Button'
 import { Tabs } from '../ui/Tabs'
+import { PartyCall } from '../ui/CallLink'
 import { PartyFinanceCard } from '../parties/PartyFinanceCard'
 import { PartyNoDuesCard } from '../parties/PartyNoDuesCard'
 import { PartyLedger } from '../parties/PartyLedger'
@@ -54,6 +57,7 @@ const RKS_FINAL_TABS = [
   { key: 'details', label: 'Details' },
   { key: 'account', label: 'Bookings and statement' },
   { key: 'ledger', label: 'Ledger' },
+  { key: 'local', label: 'Local charges' },
   { key: 'contacts', label: 'Contacts' },
   { key: 'portal', label: 'Portal' },
   { key: 'compliance', label: 'Documents and KYC' },
@@ -62,6 +66,7 @@ const RKS_FINAL_TABS = [
 
 export function CustomerDetail({ customer: c }: { customer: CustomerRecord }) {
   const rks = useFfKind() === 'rks' // KP5: follows the RKS rules switch
+  const rksOnly = useCompanyKind() === 'rks'
   const rksFinal = rks // KR4: final party tabs at RKS and Kinetic (same content, regrouped)
   // 1500: the KYC badge on a booking or an invoice links here with ?tab=compliance, so the checklist opens straight away
   // Ameya (19 Dec): the open tab stays in the address, so a reload keeps it
@@ -74,7 +79,8 @@ export function CustomerDetail({ customer: c }: { customer: CustomerRecord }) {
   const access = useAccess()
   const canLedger = admin || access.can('cust.statement.view')
   const canEditParty = admin || access.can('master.parties.use') || access.can('cust.profile.use')
-  const finalTabs = canLedger ? RKS_FINAL_TABS : RKS_FINAL_TABS.filter((t) => t.key !== 'ledger')
+  const local = useLocalChargesOpen() // 26 Dec, SQL 3600: his own local charges, for whoever sees that page
+  const finalTabs = RKS_FINAL_TABS.filter((t) => (canLedger || t.key !== 'ledger') && (local.open || t.key !== 'local'))
   // Part E: "Customer sheet" opens the DSR's customer sheet filtered to this customer (the sheet keys customers by their name)
   const openSheet = () => {
     try {
@@ -89,7 +95,7 @@ export function CustomerDetail({ customer: c }: { customer: CustomerRecord }) {
     <Card className="p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h3 className="text-lg font-bold">{c.displayName || c.legalName}</h3>
+          <h3 className="text-lg font-bold">{c.displayName || c.legalName} {rksOnly && <PartyCall partyId={c.id} name={c.displayName || c.legalName} />}</h3>
           <p className="font-mono text-xs text-muted">{c.code} · created {fmtDate(c.createdAt)}</p>
           {rksFinal && <p className="mt-1"><MissingBadges list={missingDetails({ ...c, address: c.billingAddress })} /></p>}
         </div>
@@ -120,6 +126,7 @@ export function CustomerDetail({ customer: c }: { customer: CustomerRecord }) {
           </div>
         )}
         {tab === 'ledger' && rksFinal && canLedger && <PartyLedger partyId={c.id} />}
+        {tab === 'local' && rksFinal && local.open && <CustomerLocal key={c.id} partyId={c.id} />}
         {tab === 'portal' && rksFinal && (
           <div className="space-y-6">
             {/* Features 19 Dec, section 4: real portal logins (SQL 1620) for RKS; the switches below stay as they were */}

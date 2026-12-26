@@ -4,7 +4,7 @@ import { supabase } from './supabaseClient'
 export interface Maintenance { on: boolean; message: string | null; endsAt: string | null }
 
 /**
- * Maintenance mode (Launch kit B): asks the database every 30 s (and when the tab is shown again or the network returns), so a page that is already open
+ * Maintenance mode (Launch kit B): asks the database every minute while the tab is on screen (F202: a hidden tab does not ask), and when the tab is shown again or the network returns, so a page that is already open
  * switches to the down page by itself, and back (with a reload) when it is switched off.
  */
 export function useMaintenance(enabled: boolean): Maintenance {
@@ -24,7 +24,7 @@ export function useMaintenance(enabled: boolean): Maintenance {
       setM((c) => (c.on === on && c.message === message && c.endsAt === endsAt ? c : { on, message, endsAt }))
     }
     void check()
-    const t = setInterval(() => void check(), 30000)
+    const t = setInterval(() => { if (document.visibilityState === 'visible' || was.current) void check() }, 60_000)
     const vis = () => { if (document.visibilityState === 'visible') void check() }
     document.addEventListener('visibilitychange', vis); window.addEventListener('online', vis)
     return () => { live = false; clearInterval(t); document.removeEventListener('visibilitychange', vis); window.removeEventListener('online', vis) }

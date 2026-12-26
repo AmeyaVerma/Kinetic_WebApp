@@ -9,7 +9,7 @@ import { MnrContainerDates } from '../../components/rks-booking/MnrContainerDate
 import { DoChip, useMnrDo } from '../../components/rks-booking/mnrDo'
 import { samePlace } from '../../lib/rksPendency'
 import { MnrRepairs } from '../../components/rks-booking/MnrRepairs'
-import { useCompanyKind } from '../../lib/company'
+import { useRksLook } from '../../lib/company'
 import type { MnrListState } from '../MnrTrackingPage'
 import { useChangeClass } from '../../components/ui/motionKit'
 import { BackLink } from '../../components/ui/BackLink'
@@ -42,7 +42,7 @@ export function MnrBookingPage() {
   const today = todayIst()
   const [boxes, setBoxes] = useState<MnrBox[] | null>(null)
   const [err, setErr] = useState('')
-  const isRks = useCompanyKind() === 'rks'
+  const isRks = useRksLook() // Kinetic freight too since 26 Dec
 
   const load = useCallback(async () => {
     const { data, error } = await supabase.rpc('rks_mnr_boxes')
@@ -50,6 +50,8 @@ export function MnrBookingPage() {
     else setBoxes(((data as MnrBox[]) ?? []).filter((r) => r.ff_id === id))
   }, [id])
   useEffect(() => { void load() }, [load])
+  // the last days saved from the delivery order's pop-up (DoCheckPrompt)
+  useEffect(() => { const on = () => void load(); window.addEventListener('mnr-return-dates', on); return () => window.removeEventListener('mnr-return-dates', on) }, [load])
   // Siddharth, 23 Dec: the line's booking number beside the line (read from the booking; rks_mnr_boxes does not carry it)
   const [lineNo, setLineNo] = useState('')
   useEffect(() => {
@@ -103,6 +105,7 @@ export function MnrBookingPage() {
                 <h1 className="bk-title bk-mono">{b.ref}</h1>
                 <Chip kind={imp ? 'transit' : 'arrived'}>{b.type}</Chip>
                 <StatusChip status={status} />
+                {isRks && b.nNotSet > 0 && <Chip kind="hold">Free days not set</Chip>}
                 {leftChip && <Chip kind={TONE_CHIP[b.tone]}>{leftChip}</Chip>}
                 {imp && <DoChip d={dos?.get(b.ff_id)} />}
               </div>
@@ -126,8 +129,8 @@ export function MnrBookingPage() {
             {imp ? (<>
               <Fact label={isRks && finalName ? `Arrived at ${finalName}` : 'Arrived at FPOD'} value={D(h.arrived_fpod_on)} />
               <Fact label="CFS" value={h.cfs_name} />
-              <Fact label="Free days end" value={w ? `${D(w.free_ends_on)}${w.container_no ? ` (${w.container_no})` : ''}` : b.notStarted ? 'Starts at port in' : ''} />
-              <Fact label="Free days from" value={w ? D(w.clock_from) : ''} />
+              <Fact label={isRks ? 'Last day to return' : 'Free days end'} value={isRks && b.nNotSet ? 'Free days not set' : w ? `${D(w.free_ends_on)}${w.container_no ? ` (${w.container_no})` : ''}` : b.notStarted ? 'Starts at port in' : ''} />
+              <Fact label="Free days from" value={w ? D(w.clock_from) : isRks && b.nNotSet ? D(b.boxes.find((x) => x.clock_from)?.clock_from) : ''} />
             </>) : (<>
               <Fact label="Gate-in cut-off" value={cutoff ? `${D(cutoff)}${cutoffIn === null ? '' : cutoffIn < 0 ? ' (passed)' : cutoffIn === 0 ? ' (today)' : ` (in ${cutoffIn} day${cutoffIn === 1 ? '' : 's'})`}` : ''} />
               <Fact label="POL free days" value={h.export_free_days_pol === null ? 'No clock' : `${h.export_free_days_pol} days from empty pickup`} />

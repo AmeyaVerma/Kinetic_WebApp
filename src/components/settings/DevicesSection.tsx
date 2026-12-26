@@ -25,8 +25,8 @@ export function DevicesSection() {
     setRows(list)
     const ids = Array.from(new Set(list.map((d) => d.user_id)))
     if (isAdmin && ids.length) {
-      const { data: ps } = await supabase.from('profiles').select('id, name, email').in('id', ids)
-      setNames(new Map(((ps as { id: string; name: string | null; email: string }[]) ?? []).map((p) => [p.id, p.name || p.email])))
+      const { data: ps } = await supabase.rpc('people_names', { p_ids: ids })
+      setNames(new Map(((ps as { id: string; name: string }[] | null) ?? []).map((p) => [p.id, p.name])))
     }
     if (isAdmin) { const { data: o } = await supabase.rpc('otp_enabled'); setOtp(o === true) }
   }, [isAdmin])
@@ -34,6 +34,7 @@ export function DevicesSection() {
 
   const toggleOtp = async (on: boolean) => {
     setMsg('')
+    if (on && !window.confirm('Ask everyone in this company for an emailed code on a new device? Until the email sender works nobody can receive one, and people would be stuck at sign-in.')) return
     const { error } = await supabase.rpc('set_require_otp', { p_on: on })
     if (error) setMsg(error.message); else setOtp(on)
   }
@@ -72,7 +73,7 @@ export function DevicesSection() {
           <h3 className="text-[15px] font-semibold">Sign-in code (OTP) and active sessions</h3>
           <label className="flex items-start gap-2 text-sm text-heading">
             <input type="checkbox" className="mt-1 accent-primary" checked={otp === true} disabled={otp === null} onChange={(e) => void toggleOtp(e.target.checked)} />
-            <span>Require a 6-digit email code at sign-in (new devices)<span className="block text-xs text-muted">Keep this OFF until the real email sender is set up, or nobody can receive their code.</span></span>
+            <span>Ask for a 6-digit email code at sign-in (new devices)<span className="block text-xs text-muted">For this company only. Keep it off until the email sender is set up, or nobody can receive their code.</span></span>
           </label>
           {msg && <p className="text-xs text-accent-coral">{msg}</p>}
           <p className="text-xs font-semibold text-heading">Active in the last 8 hours</p>

@@ -1,8 +1,9 @@
+import { containerCountNote, saidContainers } from '../../lib/bookingClash'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { blankStandIns } from '../../lib/containerSlots'
 import { supabase } from '../../lib/supabaseClient'
 import { useCurrentUser } from '../../store/useAuthStore'
-import { canSetContainerDates } from '../../lib/rbac'
+import { useContainerRights } from '../../lib/containerRights'
 import { bumpLifecycle } from '../../lib/lifecycleProgress'
 import type { FfShipment } from '../../lib/types'
 import { DateInput } from '../ui/DateInput'
@@ -17,6 +18,8 @@ import { CLOSED_DATES_NOTE, bookingLockedFor } from '../../lib/bookingLock'
 import { useClosedDateGrant } from '../../lib/closedDateGrant'
 import { checkCutoff, cutoffWarning } from '../../lib/rksCutoff'
 import { todayIst } from './ui'
+import { applyAll } from '../../lib/applyAll'
+import { EMPTY_FIELD, playEmpties } from '../../lib/scenes'
 
 type Row = { id: string; container_no: string | null; [k: string]: string | null }
 interface Col { field: string; label: string }
@@ -39,18 +42,37 @@ const EXPORT: Col[] = [
  */
 export function ContainerInfoView({ shipment: f }: { shipment: FfShipment }) {
   const isRks = useCompanyKind() === 'rks' // the BL checker is RKS only; Kinetic's screen stays as it was
+  // F176: once the vessel has sailed the dates are what people come here for, so they stand first
+  const datesFirst = isRks && !!f.polEtd && f.polEtd.slice(0, 10) <= todayIst()
   return (
     <div className="space-y-4">
+      {datesFirst && <ContainerDates shipment={f} />}
       <BkCard title="Containers">
         <div className="space-y-4">
           {isRks && <OneDocFlagFor ffId={f.dbId} />}
+          {isRks && <ContainerCountNote shipment={f} />}
           <FfContainersEditor shipment={f} hideDates />
           {f.bookingType === 'Export' && <RksCroSection />}
         </div>
       </BkCard>
-      <ContainerDates shipment={f} />
+      {!datesFirst && <ContainerDates shipment={f} />}
     </div>
   )
+}
+
+/** F145: the number of containers on the booking against the rows here. */
+function ContainerCountNote({ shipment: f }: { shipment: FfShipment }) {
+  const [n, setN] = useState<number | null>(null)
+  useEffect(() => {
+    if (!f.dbId) return
+    let live = true
+    const read = () => void Promise.resolve(supabase.from('ff_containers').select('id', { count: 'exact', head: true }).eq('ff_shipment_id', f.dbId)).then(({ count }) => { if (live) setN(count ?? null) }, () => undefined)
+    read()
+    const t = setInterval(read, 20_000) // rows are added and removed just below
+    return () => { live = false; clearInterval(t) }
+  }, [f.dbId, f.numberOfContainers])
+  const note = n == null ? '' : containerCountNote(saidContainers(f.numberOfContainers), n)
+  return note ? <p role="status" data-testid="container-count-note" className="rounded-btn border border-accent-orange px-3 py-2 text-[13px] text-heading">{note}</p> : null
 }
 
 function ContainerDates({ shipment: f }: { shipment: FfShipment }) {
@@ -58,7 +80,7 @@ function ContainerDates({ shipment: f }: { shipment: FfShipment }) {
   // 19 Dec: a closed booking (closed_at, no edit window) takes dates only from an Admin (guard_closed_booking); show it read-only with why
   const grant = useClosedDateGrant() // SQL 1991
   const locked = bookingLockedFor(f, String(user?.role) === 'admin') && !grant
-  const canEdit = canSetContainerDates(user?.role) && !f.lcClosed && !locked // 1212: any staff login, no tick
+  const canEdit = useContainerRights().dates && !f.lcClosed && !locked
   const [rows, setRows] = useState<Row[] | null>(null)
   // SQL 1612 (Ameya 19 Dec): a booking whose FPOD is not its POD (Nhava Sheva, then ICD TUMB) records "<FPOD> in" and "<FPOD> out"
   // in place of CFS in and out. Before 1612 is run the containers have no FPOD columns and the CFS columns stay.
@@ -86,6 +108,7 @@ function ContainerDates({ shipment: f }: { shipment: FfShipment }) {
     setBusy(true); setMsg('')
     const { error } = await supabase.rpc('set_ff_container_dates', { p_ff: f.dbId, p_field: field, p_rows: changes })
     setBusy(false)
+    if (!error && field === EMPTY_FIELD) playEmpties((rows ?? []).map((r) => ({ id: r.id, back: r[field] ?? null })), changes, todayIst())
     setMsg(error ? error.message : changes.length > 1 ? `${label} set on ${changes.length} containers.` : '')
     await load()
     bumpLifecycle(f.dbId)
@@ -116,13 +139,14 @@ function ContainerDates({ shipment: f }: { shipment: FfShipment }) {
         : !rows.length ? <p className="bk-muted text-[13px]">Add the containers first, then their dates appear here.</p>
         : (
           <>
-            <div className="overflow-x-auto">
+            {isRks && <DateCards rows={rows} cols={cols} canEdit={canEdit} busy={busy} save={save} open={setPanel} />}
+            <div className={`overflow-x-auto ${isRks ? 'max-md:hidden' : ''}`}>
               <table className="bk-table min-w-[44rem]">
                 <thead>
                   <tr>
                     <th>Container</th>
                     {cols.map((c) => <th key={c.field}>{c.label}<span className="bk-caption block font-normal normal-case">{rows.filter((r) => r[c.field]).length} of {rows.length}</span></th>)}
-                    <th>EIR</th>
+                    <th>{isRks ? 'More' : 'EIR'}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -134,7 +158,7 @@ function ContainerDates({ shipment: f }: { shipment: FfShipment }) {
                         return (
                           <td key={c.field} className="py-1.5 align-top">
                             <DateInput aria-label={`${c.label} for every container`} value={all} className="w-32" disabled={busy}
-                              onChange={(v) => { if (v) void save(c.field, rows.filter((x) => x[c.field] !== v).map((x) => ({ id: x.id, d: v, old: x[c.field] ?? null })), c.label) }} />
+                              onChange={(v) => { if (v) void save(c.field, applyAll(rows.map((x) => ({ id: x.id, no: x.container_no ?? null, old: x[c.field] ?? null })), v, c.label, (t) => window.confirm(t)), c.label) }} />
                           </td>
                         )
                       })}
@@ -151,14 +175,14 @@ function ContainerDates({ shipment: f }: { shipment: FfShipment }) {
                         </td>
                       ))}
                       <td className="whitespace-nowrap py-1.5 align-top">
-                        <button className="text-[13px] font-medium text-brand underline" onClick={() => setPanel(rows.indexOf(r))}>{r.eir_file ? 'EIR' : 'Add EIR'}</button>
+                        <button className="text-[13px] font-medium text-brand underline" onClick={() => setPanel(rows.indexOf(r))}>{isRks ? 'Depot, photos' : r.eir_file ? 'EIR' : 'Add EIR'}</button>
                       </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
-            <p className="bk-caption mt-2">{canEdit ? 'A date in Apply to all fills every container; each container can then be changed on its own. A future date is a plan: the step ticks only once every container date has come.' : locked ? CLOSED_DATES_NOTE : 'Company staff change container dates.'}</p>
+            <p className="bk-caption mt-2">{canEdit ? <><span className={isRks ? 'max-md:hidden' : ''}>A date in Apply to all</span>{isRks && <span className="md:hidden">A date under Every container</span>} fills the containers that have none; it asks before it replaces a date. Each container can be changed on its own. A future date is a plan: the step ticks only once every container date has come.</> : locked ? CLOSED_DATES_NOTE : 'You can see the dates here. MNR or an Admin changes them.'}</p>
             {warnings.map((w) => <p key={w} className="bk-note bk-note-warn mt-2">Check: {w}</p>)}
           </>
         )}
@@ -167,6 +191,46 @@ function ContainerDates({ shipment: f }: { shipment: FfShipment }) {
         <ContainerPanel ffId={f.dbId} rows={rows} cols={cols} index={panel} canEdit={canEdit} onIndex={setPanel} onClose={() => setPanel(null)} onChanged={load} />
       )}
     </BkCard>
+  )
+}
+
+/** F176: on a phone, one small card per container with its dates two in a row; "Every container" on top fills one date on all, as the first row of the table does. */
+function DateCards({ rows, cols, canEdit, busy, save, open }: {
+  rows: Row[]; cols: Col[]; canEdit: boolean; busy: boolean; open: (i: number) => void
+  save: (field: string, changes: { id: string; d: string | null; old: string | null }[], label: string) => Promise<void>
+}) {
+  const allSame = (c: Col) => (rows.every((x) => x[c.field] && x[c.field] === rows[0][c.field]) ? rows[0][c.field] ?? '' : '')
+  const grid = 'keep-grid grid grid-cols-2 gap-x-3 gap-y-2'
+  return (
+    <div className="space-y-3 md:hidden" data-testid="date-cards">
+      {canEdit && rows.length > 1 && (
+        <section className="rounded-card border border-line bg-surface-2/60 p-3" aria-label="Every container">
+          <p className="mb-2 text-[13px] font-semibold" style={{ color: 'var(--bk-text)' }}>Every container ({rows.length})</p>
+          <div className={grid}>
+            {cols.map((c) => (
+              <div key={c.field} className="min-w-0"><p className="bk-label mb-0.5">{c.label} · {rows.filter((r) => r[c.field]).length} of {rows.length}</p>
+                <DateInput aria-label={`${c.label} for every container`} value={allSame(c)} disabled={busy}
+                  onChange={(v) => { if (v) void save(c.field, applyAll(rows.map((x) => ({ id: x.id, no: x.container_no ?? null, old: x[c.field] ?? null })), v, c.label, (t) => window.confirm(t)), c.label) }} /></div>
+            ))}
+          </div>
+        </section>
+      )}
+      {rows.map((r, i) => (
+        <section key={r.id} className="rounded-card border border-line p-3" aria-label={r.container_no ?? `Container ${i + 1}`}>
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <p className="bk-mono text-[14px] font-semibold" style={{ color: 'var(--bk-text)' }}>{r.container_no || 'No number yet'}{r.size_type ? <span className="bk-muted ml-2 text-[13px] font-normal">{r.size_type}</span> : null}</p>
+            <button type="button" className="bk-link min-h-10 text-[13px] font-semibold" onClick={() => open(i)}>Depot, photos</button>
+          </div>
+          <div className={grid}>
+            {cols.map((c) => (
+              <div key={c.field} className="min-w-0"><p className="bk-label mb-0.5">{c.label}</p>
+                {canEdit ? <DateInput aria-label={`${c.label}, ${r.container_no ?? 'container'}`} value={r[c.field] ?? ''} onChange={(v) => void save(c.field, [{ id: r.id, d: v || null, old: r[c.field] ?? null }], c.label)} />
+                  : <p className="text-[13px]">{bkDate(r[c.field]) || <span className="bk-muted">Not yet</span>}</p>}</div>
+            ))}
+          </div>
+        </section>
+      ))}
+    </div>
   )
 }
 

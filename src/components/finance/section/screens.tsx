@@ -12,7 +12,8 @@ import {
 import { useFinanceFilters, useFinanceNav } from './financeFilters'
 import { FinStemScope, useFinanceAccess } from './financeAccess'
 import { Form16aPanel } from './Form16aPanel'
-import { FeedNote, FeedView, FinTable, OpenInZoho, MoneyText, RuleNote, SplitText, moneyRaw, splitLabel, useFeed, type FinCol } from './ui'
+import { useCompanyKind } from '../../../lib/company'
+import { FeedNote, FeedView, FinTable, RKS_PROFIT_RULE, OpenInZoho, MoneyText, RuleNote, SplitText, moneyRaw, splitLabel, useFeed, type FinCol } from './ui'
 import { useUrlParam } from '../../../lib/useUrlState'
 
 /* ── helpers ─────────────────────────────────────────────────────────────────── */
@@ -74,6 +75,7 @@ export function Overview({ embedded }: { embedded?: boolean } = {}) {
   const f = useFinanceFilters()
   const go = useFinanceNav()
   const months = useFeed(() => profitByMonth(f.query), [f.query.company, f.query.from, f.query.to])
+  const rks = useCompanyKind() === 'rks'
   return (
     <div className="space-y-4" data-testid="finance-overview">
       <div className="grid scroll-mt-20 gap-3 lg:grid-cols-3" id="zoho-statements">
@@ -83,7 +85,7 @@ export function Overview({ embedded }: { embedded?: boolean } = {}) {
           </Panel>
         ))}
       </div>
-      <Panel title="Profit by month" note="Revenue counts only issued Tax Invoices, Debit and Credit Notes. Cost counts only bills matched in Zoho. One profit month per booking.">
+      <Panel title="Profit by month" note={rks ? RKS_PROFIT_RULE : 'Revenue counts only issued Tax Invoices, Debit and Credit Notes. Cost counts only bills matched in Zoho. One profit month per booking.'}>
         <FeedView feed={months}>
           {(rows) => (
             <div className="space-y-3">
@@ -112,28 +114,35 @@ export function Overview({ embedded }: { embedded?: boolean } = {}) {
 export function BookingProfit() {
   const f = useFinanceFilters()
   const go = useFinanceNav()
+  const rks = useCompanyKind() === 'rks'
   const [view, setView] = useUrlParam<'booking' | 'month'>('view', 'booking', (v) => v === 'month')
   const rows = useFeed(() => bookingProfit(f.query), [f.query.company, f.query.from, f.query.to])
   const months = useFeed(() => profitByMonth(f.query), [f.query.company, f.query.from, f.query.to])
   const pill = (on: boolean) => `rounded px-2.5 py-1 text-[12px] font-medium ${on ? 'bg-accent-tint text-accent' : 'text-text-2 hover:bg-surface-head'}`
+  const est: FinCol<BookingProfitRow>[] = [
+    moneyCol('erev', 'Est. revenue', (r) => r.estimated.revenue, f.showIn),
+    moneyCol('ecost', 'Est. cost', (r) => r.estimated.cost, f.showIn),
+    profitCol('egp', 'Est. GP', (r) => r.estimated.gp, f.showIn),
+  ]
   const cols: FinCol<BookingProfitRow>[] = [
     { key: 'ref', label: 'Booking', value: (r) => r.ref },
     { key: 'month', label: 'Profit month', value: (r) => r.profitMonth, render: (r) => monthShort(r.profitMonth) },
     { key: 'customer', label: 'Customer (invoice party)', value: (r) => r.customer },
-    moneyCol('erev', 'Est. revenue', (r) => r.estimated.revenue, f.showIn),
-    moneyCol('ecost', 'Est. cost', (r) => r.estimated.cost, f.showIn),
-    profitCol('egp', 'Est. GP', (r) => r.estimated.gp, f.showIn),
-    moneyCol('arev', 'Actual revenue', (r) => r.actual?.revenue, f.showIn),
-    moneyCol('acost', 'Actual cost', (r) => r.actual?.cost, f.showIn),
-    profitCol('agp', 'Actual GP', (r) => r.actual?.gp, f.showIn),
-    moneyCol('pf', 'Billed on proforma', (r) => r.proformaBilled, f.showIn),
-    { key: 'unm', label: 'Bills not matched', num: true, value: (r) => r.unmatchedBills },
+    // the answer first: at RKS the estimate stands after what was billed
+    ...(rks ? [] : est),
+    moneyCol('arev', rks ? 'Sales' : 'Actual revenue', (r) => r.actual?.revenue, f.showIn),
+    moneyCol('acost', rks ? 'Line invoices' : 'Actual cost', (r) => r.actual?.cost, f.showIn),
+    profitCol('agp', rks ? 'Profit' : 'Actual GP', (r) => r.actual?.gp, f.showIn),
+    ...(rks ? [{ key: 'miss', label: 'Missing', value: (r: BookingProfitRow) => r.actual?.gp.missing ?? '', render: (r: BookingProfitRow) => <span className="block min-w-[180px] text-[12px] text-danger">{r.actual?.gp.missing}</span> }] : []),
+    moneyCol('pf', rks ? 'Of the sales, on proforma' : 'Billed on proforma', (r) => r.proformaBilled, f.showIn),
+    ...(rks ? [] : [{ key: 'unm', label: 'Bills not matched', num: true, value: (r: BookingProfitRow) => r.unmatchedBills }]),
+    ...(rks ? est : []),
   ]
   return (
     <div className="space-y-3" data-testid="finance-booking-profit">
       <div className="flex flex-wrap items-center gap-2">
         <span className="inline-flex gap-1"><button type="button" className={pill(view === 'booking')} onClick={() => setView('booking')}>Per booking</button><button type="button" className={pill(view === 'month')} onClick={() => setView('month')}>Per month</button></span>
-        <RuleNote>Estimated (costing sheet) beside actual (issued documents less bills matched in Zoho). Proformas are shown apart and never count as revenue.</RuleNote>
+        <RuleNote>{rks ? <>{RKS_PROFIT_RULE} <Link className="text-link hover:underline" to="/company?tab=profit">Company report, Profit</Link> shows the same figures.</> : 'Estimated (costing sheet) beside actual (issued documents less bills matched in Zoho). Proformas are shown apart and never count as revenue.'}</RuleNote>
       </div>
       {view === 'booking' && (
         <FeedView feed={rows}>
@@ -170,6 +179,7 @@ export function Sales() {
   const f = useFinanceFilters()
   const go = useFinanceNav()
   const [by, setBy] = useState<SalesBy>('customer')
+  const rks = useCompanyKind() === 'rks'
   const rows = useFeed(() => sales(f.query, by), [f.query.company, f.query.from, f.query.to, by])
   const pf = useFeed(() => proformas(f.query), [f.query.company, f.query.from, f.query.to])
   const pill = (on: boolean) => `rounded px-2.5 py-1 text-[12px] font-medium ${on ? 'bg-accent-tint text-accent' : 'text-text-2 hover:bg-surface-head'}`
@@ -178,7 +188,7 @@ export function Sales() {
     <div className="space-y-4" data-testid="finance-sales">
       <div className="flex flex-wrap items-center gap-2">
         <span className="inline-flex gap-1">{(['customer', 'service', 'lane'] as SalesBy[]).map((k) => <button key={k} type="button" className={pill(by === k)} onClick={() => setBy(k)}>By {LABEL[k].toLowerCase()}</button>)}</span>
-        <RuleNote>Sales count issued Tax Invoices, Debit and Credit Notes. Customer follows the invoice party.</RuleNote>
+        <RuleNote>{rks ? `Sales count tax invoices and proformas, less credit notes. ${RKS_PROFIT_RULE}` : 'Sales count issued Tax Invoices, Debit and Credit Notes. Customer follows the invoice party.'}</RuleNote>
       </div>
       <FeedView feed={rows}>
         {(data) => (
@@ -194,13 +204,13 @@ export function Sales() {
                 { key: 'teu', label: 'TEU', num: true, value: (r) => r.teu },
                 moneyCol<SalesRow>('rev', 'Revenue', (r) => r.revenue, f.showIn),
                 profitCol<SalesRow>('gp', 'GP', (r) => r.gp, f.showIn),
-                moneyCol<SalesRow>('pf', 'Billed on proforma', (r) => r.proformaBilled, f.showIn),
+                moneyCol<SalesRow>('pf', rks ? 'Of it on proforma' : 'Billed on proforma', (r) => r.proformaBilled, f.showIn),
               ]} />
           </div>
         )}
       </FeedView>
       <Section title="Billed on proforma">
-        <RuleNote>Proformas raised in the period. They are shown apart and never count as sales. {PLAIN}</RuleNote>
+        <RuleNote>Proformas raised in the period. {rks ? 'They count as sales: the tax invoice is made once the proforma is paid.' : `They are shown apart and never count as sales. ${PLAIN}`}</RuleNote>
         <FeedView feed={pf}>{(data) => <InvoiceTable title="Billed on proforma" rows={data} label={f.label} />}</FeedView>
       </Section>
     </div>

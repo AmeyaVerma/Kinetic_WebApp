@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import { Paperclip } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
 import { useAuthStore } from '../../store/useAuthStore'
+import { useCompanyKind } from '../../lib/company'
 import { fmtDate } from '../../lib/dates'
 import { Button } from '../ui/Button'
 import { cash, ZohoPayPicker } from './ZohoPayPicker'
@@ -21,7 +22,7 @@ interface ZohoBill { id: string; number?: string | null; party?: string | null; 
 export type PurchaseKind = 'freight' | 'local' | 'other'
 export const KIND_WORD: Record<PurchaseKind, string> = { freight: 'Line freight', local: 'Line local', other: 'Purchase' }
 interface DocInvoice { date: string | null; due: string | null; currency: string | null; taxable: number | null; gst: number | null; total: number | null; checked_by: string | null; bl: string | null; boxes: string[] | null; charges: LineCharge[] | null }
-export interface PurchaseDoc { id: string; /** what the invoice itself says; read: a reading was tried */ inv?: DocInvoice | null; read?: boolean; may_edit?: boolean; /** Admins: the line's freight differs from the buy */ buy_note?: string | null; /** a rate higher than before, a new charge, or more containers than booked (SQL 3090) */ rate_notes?: string[] | null; kind?: PurchaseKind; /** every sales invoice that covers it (SQL 2920) */ sales?: { id: string; ref: string; confirmed: boolean }[]; booking_ref?: string | null; ff_id?: string | null; invoice_id: string | null; invoice_ref: string | null; file_name: string; path: string | null; vendor: string | null; vendor_invoice_no: string | null; by: string; at: string; may_remove: boolean; zoho: ZohoBill | null; confirmed: boolean; paid: boolean; payments: { id: string; date: string; amount: number; payee: string | null; reference: string | null }[] }
+export interface PurchaseDoc { id: string; /** F61: the invoice this is a second copy of (SQL 3363); a copy is never counted */ same_as?: string | null; /** what the invoice itself says; read: a reading was tried */ inv?: DocInvoice | null; read?: boolean; may_edit?: boolean; /** Admins: the line's freight differs from the buy */ buy_note?: string | null; /** a rate higher than before, a new charge, or more containers than booked (SQL 3090) */ rate_notes?: string[] | null; kind?: PurchaseKind; /** every sales invoice that covers it (SQL 2920) */ sales?: { id: string; ref: string; confirmed: boolean }[]; booking_ref?: string | null; ff_id?: string | null; invoice_id: string | null; invoice_ref: string | null; file_name: string; path: string | null; vendor: string | null; vendor_invoice_no: string | null; by: string; at: string; may_remove: boolean; zoho: ZohoBill | null; confirmed: boolean; paid: boolean; payments: { id: string; date: string; amount: number; payee: string | null; reference: string | null }[] }
 interface Lists { may_add: boolean; may_link: boolean; may_pay: boolean; docs: PurchaseDoc[] }
 
 const TYPES = ['application/pdf', 'image/jpeg', 'image/png']
@@ -70,6 +71,7 @@ export function PurchaseDocs({ ffId, bookingId, bookingRef, invoiceId, onlyInvoi
   const [files, setFiles] = useState<Picked[]>([])
   const [busy, setBusy] = useState(false)
   const { said: msg, setSaid: setMsg, run } = usePurchaseRun()
+  const rks = useCompanyKind() === 'rks'
   const [target, setTarget] = useState(forInvoices?.length === 1 ? forInvoices[0].id : '')
   const pick = useRef<HTMLInputElement>(null)
   const uploadRef = useRef<(id?: string) => Promise<boolean>>(async () => true)
@@ -96,7 +98,7 @@ export function PurchaseDocs({ ffId, bookingId, bookingRef, invoiceId, onlyInvoi
         const read = await readInvoiceFile(row.file, row.file.name)
         const warnings = read ? await invoiceWarnings({ ffId, bookingId }, read.no ?? '', read) : []
         if (read) warnings.push(...await rateWarnings({ ffId, bookingId }, read))
-        patch(row.key, (x) => ({ ...x, state: 'done', read, warnings, form: read ? formOf(read) : x.form, kind: !x.set && start !== 'other' && read?.kind === 'freight' && !freightIn ? 'freight' : x.kind }))
+        patch(row.key, (x) => ({ ...x, state: 'done', read, warnings, form: read ? formOf(read) : x.form, kind: x.set ? x.kind : start === 'other' ? (rks && onlyInvoice && read?.vendor && read.kind ? read.kind : x.kind) : read?.kind === 'freight' && !freightIn ? 'freight' : x.kind }))
       }
     })()
   }
@@ -113,6 +115,7 @@ export function PurchaseDocs({ ffId, bookingId, bookingRef, invoiceId, onlyInvoi
     const forInvoice = onlyInvoice ? given ?? invoiceId ?? (await saveFirst?.()) ?? null : target || null
     if (onlyInvoice && !forInvoice) { setBusy(false); setMsg({ ok: false, text: 'The draft could not be saved, so the file is not uploaded. See the message at the top.' }); return false }
     let notKept = ''
+    const typedHere = !(ffId || bookingId) && onlyInvoice && rks
     for (const [n, { file, kind, form, read, state }] of files.entries()) {
       const line = !!(ffId || bookingId) && kind !== 'other', vendor = form.vendor.trim()
       const path = `${useAuthStore.getState().activeCompanyId}/purchase-bills/${ffId ?? bookingId ?? 'no-booking'}/${Date.now()}-${file.name.replace(/[^A-Za-z0-9._-]+/g, '_').slice(-120)}`
@@ -126,6 +129,8 @@ export function PurchaseDocs({ ffId, bookingId, bookingRef, invoiceId, onlyInvoi
       const error = res.error
       if (error) { setBusy(false); setFiles(files.slice(n)); changed(); setMsg({ ok: false, text: `${n ? `${n} of ${files.length} uploaded. ` : ''}${file.name}: ${error.message}` }); return false }
       if (state === 'done' && res.data) { const d = await saveDetails(String(res.data), form, read, !!form.total.trim()); if (d.error) notKept = ` The details of ${file.name} were not kept: ${d.error.message}` }
+      // F83 (SQL 3312): opened without its booking here, but the sales invoice has one: the file goes onto its Lifecycle step
+      if (typedHere && kind !== 'other' && res.data) { const k = await supabase.rpc('purchase_doc_set_kind', { p_doc: String(res.data), p_kind: kind }); if (k.error) notKept += ` ${file.name} is kept as a plain purchase: ${k.error.message}` }
     }
     const many = files.length > 1, locals = ffId || bookingId ? files.filter((x) => x.kind === 'local').length : 0
     setBusy(false); drop()
@@ -151,7 +156,7 @@ export function PurchaseDocs({ ffId, bookingId, bookingRef, invoiceId, onlyInvoi
               <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-[13px]">
                 <span className="flex min-w-0 max-w-full items-center gap-1.5 font-medium text-heading"><Paperclip size={14} className="shrink-0" aria-hidden="true" /><span className="truncate">{x.file.name}</span></span>
                 <span role="status" className="text-xs text-muted">{x.state === 'reading' ? 'Reading the invoice…' : x.read ? 'Filled from the invoice. Check it before you upload.' : 'Nothing could be read. Type the details if you want them here.'}</span>
-                {(ffId || bookingId) && <select value={x.kind} onChange={(e) => patch(x.key, (y) => ({ ...y, kind: e.target.value as PurchaseKind, set: true }))} aria-label={`Type of ${x.file.name}`} data-testid="purchase-kind" className={`${box} md:ml-auto`}>
+                {(ffId || bookingId || (rks && onlyInvoice)) && <select value={x.kind} onChange={(e) => patch(x.key, (y) => ({ ...y, kind: e.target.value as PurchaseKind, set: true }))} aria-label={`Type of ${x.file.name}`} data-testid="purchase-kind" className={`${box} md:ml-auto`}>
                   <option value="local">Line local invoice</option><option value="freight" disabled={freightIn}>Line freight invoice{freightIn ? ' (already in)' : ''}</option><option value="other">Other vendor</option>
                 </select>}
                 {files.length > 1 && <button type="button" className="text-xs text-muted hover:underline" aria-label={`Leave out ${x.file.name}`} onClick={() => setFiles(files.filter((y) => y.key !== x.key))}>Leave out</button>}
@@ -244,7 +249,8 @@ export function PurchaseRow({ d, forInvoice, mayLink, mayPay, run, onError, tabl
   const file = d.path ? <button type="button" className={`min-w-0 truncate text-left ${link}`} title="Open the purchase invoice" onClick={() => void open()}>{d.vendor_invoice_no || d.file_name}</button> : <span>{d.file_name}</span>
   const sales = d.sales ?? (d.invoice_id ? [{ id: d.invoice_id, ref: d.invoice_ref ?? '', confirmed: d.confirmed }] : [])
   const here = forInvoice ? sales.find((x) => x.id === forInvoice) : undefined
-  const status = !d.confirmed || (here && !here.confirmed) ? <span className="rounded-badge bg-surface-2 px-2 py-0.5 text-[12px] text-muted">{d.confirmed ? 'Linked once approved' : 'Joins purchases once approved'}</span>
+  const status = d.same_as ? <span className="whitespace-nowrap rounded-badge bg-chip-customs-bg px-2 py-0.5 text-[12px] font-semibold text-chip-customs-fg" title="The same invoice is already on this booking. This copy is not counted anywhere and can be removed." data-testid="second-copy">Second copy of {d.same_as}</span>
+    : !d.confirmed || (here && !here.confirmed) ? <span className="rounded-badge bg-surface-2 px-2 py-0.5 text-[12px] text-muted">{d.confirmed ? 'Linked once approved' : 'Joins purchases once approved'}</span>
     : d.paid ? <span className="rounded-badge bg-oks px-2 py-0.5 text-[12px] font-semibold text-ok">Payment linked</span>
       : <span className="rounded-badge bg-ers whitespace-nowrap px-2 py-0.5 text-[12px] font-semibold text-er">Payment to be linked</span>
   const editing = () => setEdit(edit ? null : formOf({ ...d.inv, vendor: d.vendor, no: d.vendor_invoice_no }))

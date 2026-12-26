@@ -1,0 +1,10 @@
+/* The MD view (25 Dec 2026, mockups 1 and 2), RKS only. */
+
+/* rows that slide sideways: no scroll bar, and a soft fade at the side where more is hidden (lib/slideRow.ts marks it) */
+.md-slide { scrollbar-width: none; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; }
+.md-slide::-webkit-scrollbar { display: none; }
+.md-slide[data-more='right'] { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 44px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 44px), transparent); }
+.md-slide[data-more='left'] { -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 44px), transparent); mask-image: linear-gradient(to left, #000 calc(100% - 44px), transparent); }
+.md-slide[data-more='both'] { -webkit-mask-image: linear-gradient(to right, transparent, #000 44px, #000 calc(100% - 44px), transparent); mask-image: linear-gradient(to right, transparent, #000 44px, #000 calc(100% - 44px), transparent); }
+/* the last item keeps clear of the screen's edge */
+@media (max-width: 1279px) { .rks-mainnav.md-slide::after { content: ''; flex: 0 0 14px; align-self: stretch; } }

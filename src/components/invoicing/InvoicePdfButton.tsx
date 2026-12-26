@@ -4,7 +4,10 @@ import { Download, FileDown } from 'lucide-react'
 import { Button } from '../ui/Button'
 import { reportRenderError } from '../../lib/errorTracking'
 import { useAccess } from '../../lib/access'
-import { useRksLook } from '../../lib/company'
+import { isRksCompany, useRksLook } from '../../lib/company'
+import { frozenSnapshot } from '../../lib/frozenSnapshot'
+import { issuedCopy, issuedFile, keepIssued } from '../../lib/issuedCopy'
+import { useAuthStore } from '../../store/useAuthStore'
 import { useIsAdminView } from '../ui/AdminOnlyTag'
 
 const fileStem = (t: string) => t.replace(/[^A-Za-z0-9._-]+/g, '-')
@@ -29,12 +32,20 @@ export async function buildInvoicePdf(id: string, purchase = false, asTax = fals
     return { blob, name: `Purchase-${fileStem(d.docNo || 'invoice')}.pdf` }
   }
   const { loadInvoiceSnapshot } = await import('../../lib/pdf/invoiceSnapshot')
-  const snap = await loadInvoiceSnapshot(id, { asTax })
+  const rksCo = isRksCompany()
+  // F136: an issued RKS document is the file kept when it was first opened, not a new one built from today's address and booking
+  const copy = rksCo && !asTax ? await issuedCopy(id) : null
+  if (copy?.path) {
+    const kept = await issuedFile(copy.path)
+    if (kept) return { blob: kept, name: `${fileStem(copy.snap.details?.number || copy.snap.title || 'invoice')}.pdf` }
+  }
+  const snap = frozenSnapshot(await loadInvoiceSnapshot(id, { asTax }), copy?.snap)
   const isNote = snap.title === 'CREDIT NOTE' || snap.title === 'DEBIT NOTE'
   if (snap.rks) {
     const [{ rksDocFromInvoice }, { rksPdfBlob }] = await Promise.all([import('../../lib/pdf/rksDoc'), import('../../lib/pdf/templates/RksDocument')])
     const note = isNote ? await (await import('../../lib/pdf/noteSnapshot')).loadNoteSnapshot(id) : null
     const blob = await rksPdfBlob(rksDocFromInvoice(snap, note), fonts)
+    if (rksCo && !asTax && snap.issued && !copy?.path) void keepIssued(id, useAuthStore.getState().activeCompanyId, blob, snap)
     // a draft shown as the Tax Invoice it will become has no number yet, so the file is named after the booking
     return { blob, name: `${fileStem(asTax ? `Tax-Invoice-${snap.details.booking || 'draft'}-for-approval` : snap.details.number || snap.title)}.pdf` }
   }

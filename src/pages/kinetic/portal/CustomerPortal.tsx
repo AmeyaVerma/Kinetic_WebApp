@@ -101,7 +101,7 @@ function MyBookings({ me, bookings, invoices, unpaid, boxes, waiting, active, on
   const [showAll, setShowAll] = useState(false)
   const pay = toPay(unpaid)
   const dueFirst = unpaid.map((i) => i.due_date).filter(Boolean).sort()[0] ?? null
-  const minLeft = boxes.length ? Math.min(...boxes.map((b) => b.free_left)) : null
+  const lefts = boxes.flatMap((b) => (b.free_left === null ? [] : [b.free_left])), minLeft = lefts.length ? Math.min(...lefts) : null
   const list = showAll ? bookings ?? [] : active
   const csv = invoices.map((i) => ({ Invoice: i.number ?? '', Booking: i.booking_ref, Kind: i.kind ?? '', Date: fmtDate(i.invoice_date), Due: fmtDate(i.due_date), Currency: i.currency, Amount: i.total ?? '', Status: i.status }))
   return (
@@ -208,7 +208,7 @@ function BookingDetail({ id, party, onBack }: { id: string; party: string; onBac
             <Chip variant={STATUS_CHIP[b.status] ?? 'booked'}>{b.status}</Chip>
           </div>
           <p className="mt-1 text-fs-body text-text-muted">
-            {[`${b.pol ?? '?'} → ${b.pod ?? '?'}`, [b.vessel, b.voyage].filter(Boolean).join(' '), b.direction === 'Import' ? (b.eta ? `arrives ${fmtDate(b.eta)}` : '') : (b.etd ? `ETD ${fmtDate(b.etd)}` : ''), b.boxes].filter(Boolean).join(' · ')}
+            {[`${b.pol ?? '?'} → ${b.pod ?? '?'}`, [b.line, b.vessel, b.voyage].filter(Boolean).join(' '), b.direction === 'Import' ? (b.eta ? `arrives ${fmtDate(b.eta)}` : '') : (b.etd ? `ETD ${fmtDate(b.etd)}` : ''), b.boxes].filter(Boolean).join(' · ')}
           </p>
         </div>
         {b.direction === 'Import' && !b.do && <Button disabled={b.do_requested} why={b.do_requested ? 'Your DO request is with Kinetic' : undefined} onClick={() => setModal('do')}>{b.do_requested ? 'DO requested' : 'Request DO'}</Button>}
@@ -260,7 +260,7 @@ function BookingDetail({ id, party, onBack }: { id: string; party: string; onBac
             <dl className="grid grid-cols-[110px_1fr] gap-y-2 text-fs-body">
               <dt className="text-text-muted">DO to</dt><dd className="text-text">{b.do?.deliver_to ?? `${party} or your CHA`}</dd>
               {b.do && <><dt className="text-text-muted">DO number</dt><dd className="font-mono text-text">{b.do.number}</dd></>}
-              <dt className="text-text-muted">Valid till</dt><dd className="text-text">{b.do ? fmtDate(b.do.valid_till) : clock[0]?.first_charge_date ? `Free days end · ${fmtDate(clock[0].first_charge_date)}` : 'Set when issued'}</dd>
+              <dt className="text-text-muted">Valid till</dt><dd className="text-text">{b.do ? fmtDate(b.do.valid_till) : clock[0]?.first_charge_date ? `Free days end · ${fmtDate(dayBefore(clock[0].first_charge_date))}` : 'Set when issued'}</dd>
               <dt className="text-text-muted">Boxes</dt><dd className="font-mono text-text">{(b.do?.boxes?.length ? b.do.boxes : clock.map((c) => c.container_no)).map(boxNo).join(' · ') || '—'}</dd>
             </dl>
             <Note>{b.do ? 'The DO is issued. Kinetic sends it to you by email.' : 'Request DO is open now. Kinetic issues the DO once the invoice is paid; you get it here and by email.'}</Note>
@@ -285,9 +285,9 @@ function BookingDetail({ id, party, onBack }: { id: string; party: string; onBac
                   <td className={`${TD} font-mono`}>{boxNo(c.container_no)}</td>
                   <td className={TD}>{c.size_group ?? ''}</td>
                   <td className={`${TD} font-mono`}>{c.clock_start ? fmtDate(c.clock_start) : 'Not yet'}</td>
-                  <td className={`${TD} text-right font-mono`}>{c.free_days}</td>
+                  <td className={`${TD} text-right font-mono`}>{c.free_days ?? 'To be confirmed'}</td>
                   <td className={`${TD} text-right font-mono`}>{c.clock_start ? c.days_used : ''}</td>
-                  <td className={`${TD} text-right font-mono ${c.free_left <= 1 && c.clock_start && !c.clock_end ? 'text-chip-customs-fg' : ''}`}>{c.clock_end ? 'Returned' : c.clock_start ? c.free_left : ''}</td>
+                  <td className={`${TD} text-right font-mono ${c.free_left !== null && c.free_left <= 1 && c.clock_start && !c.clock_end ? 'text-chip-customs-fg' : ''}`}>{c.clock_end ? 'Returned' : c.clock_start ? c.free_left ?? '' : ''}</td>
                   <td className={TD}>{b.return_depot ?? 'As on your DO'}</td>
                   <td className={`${TD} text-text-muted`}>{c.rate_from_first_charge != null && c.first_charge_date ? `${c.currency ?? 'USD'} ${c.rate_from_first_charge} per day from ${fmtDate(c.first_charge_date)}` : ''}</td>
                 </tr>
@@ -481,7 +481,7 @@ function BoxesTab({ boxes, onOpen }: { boxes: BoxWithMe[]; onOpen: (id: string) 
                     <td className={`${TD} font-mono`}>{fmtDate(b.clock_start)}</td>
                     <td className={TD}>{depots.get(b.booking_id) ?? <span className="text-text-muted">Ask us</span>}</td>
                     <td className={`${TD} text-right`}>
-                      <span className={`font-mono ${st === 'past' ? 'font-semibold text-chip-hold-fg' : st === 'soon' ? 'font-semibold text-chip-customs-fg' : ''}`}>{st === 'past' ? 'Over' : b.free_left}</span>
+                      <span className={`font-mono ${st === 'past' ? 'font-semibold text-chip-hold-fg' : st === 'soon' ? 'font-semibold text-chip-customs-fg' : ''}`}>{st === 'past' ? 'Over' : b.free_left ?? 'To be confirmed'}</span>
                       {b.first_charge_date && <span className="block text-fs-caption text-text-muted">{st === 'past' ? `ended ${fmtDate(dayBefore(b.first_charge_date))}` : `return by ${fmtDate(dayBefore(b.first_charge_date))}`}</span>}
                     </td>
                     <td className={`${TD} text-right`}>

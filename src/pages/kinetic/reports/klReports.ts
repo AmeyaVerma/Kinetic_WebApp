@@ -2,8 +2,8 @@
  * P11 NVOCC reports (pure helpers, no Supabase here so the tests can import them).
  * Volumes count bookings and boxes only; there is no money in them.
  */
-export interface VolRow { name: string; bookings: number; boxes: number; teu: number }
-export interface VolInput { date: string | null; direction: string; lane: string; customer: string; agent: string; boxes: number; teu?: number }
+export interface VolRow { name: string; bookings: number; boxes: number }
+export interface VolInput { date: string | null; direction: string; lane: string; customer: string; agent: string; boxes: number }
 
 /** "2026-12" from an ISO date or dd/mm/yyyy; '' when there is no date. */
 export function monthKey(d: string | null | undefined): string {
@@ -26,10 +26,9 @@ export function volumeBy(rows: VolInput[], by: 'month' | 'lane' | 'customer' | '
   for (const r of rows) {
     const k = by === 'month' ? monthKey(r.date) : (r[by] || '').trim()
     const name = by === 'month' ? k : k || (by === 'agent' ? 'No agent' : 'Not given')
-    const v = m.get(name) ?? { name, bookings: 0, boxes: 0, teu: 0 }
+    const v = m.get(name) ?? { name, bookings: 0, boxes: 0 }
     v.bookings += 1
     v.boxes += Math.max(0, Number(r.boxes) || 0)
-    v.teu += r.teu ?? 0
     m.set(name, v)
   }
   const out = [...m.values()]

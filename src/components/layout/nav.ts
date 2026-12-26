@@ -21,11 +21,11 @@ import {
   Handshake,
   Briefcase,
   Inbox,
+  Anchor,
   type LucideIcon,
 } from 'lucide-react'
 import type { ModuleKey } from '../../lib/rbac'
 import type { CompanyKind } from '../../lib/company'
-import { simplePageOpen } from '../../lib/simplePages'
 
 export interface NavItem {
   label: string
@@ -56,7 +56,10 @@ export const NAV_ITEMS: NavItem[] = [
   // MNR panel (RKS 16 Dec; Kinetic KR2): freight containers still with MNR. Kinetic's NVOCC repair page is /mnr ("M&R"), a different
   // thing, so at Kinetic this one is called "MNR tracking".
   { label: 'MNR', path: '/mnr-tracking', icon: Container, module: 'freight', only: ['rks', 'kinetic'], labelFor: { kinetic: 'MNR tracking' }, group: 'main' },
-  // 20 Dec (page plan, Ameya's pick): Inbox, customer and agent portal requests plus Mail and documents (they were in the profile menu); RKS only
+  // audit F187: where each delivery order stands and whose turn it is (whoever sees a booking's Lifecycle: RksSidebar)
+  { label: 'Delivery orders', path: '/delivery-orders', icon: ClipboardCheck, module: 'freight', group: 'main', only: 'rks' },
+  // 20 Dec (page plan, Ameya's pick): Inbox, customer and agent portal requests plus Mail and documents (they were in the profile menu); RKS only.
+  // audit F178: off the menu until a customer login or the mailbox is live (RksSidebar, useInboxLive); /inbox still opens
   { label: 'Inbox', path: '/inbox', icon: Inbox, module: 'home', group: 'main', only: 'rks' },
   { label: 'Tracker', path: '/tracker', icon: Route, module: 'tracker', group: 'main' },
   // Finance section (owner dashboard, profit, reports): Admin only (or Finance ticks). Shared with Kinetic since P0.
@@ -65,6 +68,8 @@ export const NAV_ITEMS: NavItem[] = [
   // 22 Dec (Siddharth): the approval screen for Seema, Siddharth and Capt. Khurana; Sudarshan sees his own there too (SQL 2660)
   // Siddharth, 22 Dec: Admins only. Staff send an invoice for approval from the invoice itself and follow it on their Home card.
   { label: 'Invoice approvals', path: '/invoice-approvals', icon: ClipboardCheck, module: 'accounts', group: 'finance', only: ['rks', 'kinetic'], adminOnly: true },
+  // 26 Dec (owner): what customers pay per port; Admins, and whoever holds the one named right (RksSidebar)
+  { label: 'Local charges', path: '/local-charges', icon: Anchor, module: 'accounts', group: 'finance', only: ['rks', 'kinetic'] },
   { label: 'SOA', path: '/soa', icon: Scale, module: 'soa', labelFor: { kinetic: 'SOA & settlement' }, group: 'finance' },
   { label: 'Agents', path: '/agents', icon: UserCog, module: 'rks_agents', group: 'network' },
   { label: 'Customers', path: '/customers', icon: Users, module: 'customers', group: 'network' },
@@ -74,8 +79,6 @@ export const NAV_ITEMS: NavItem[] = [
   // Access plan (Siddharth, 22 Dec): Capt. Khurana's Customer summary, off his Home onto its own page. RKS simple view only (RksSidebar).
   // Siddharth, 23 Dec: the MD's own report on everything in the company; Admins only, second on Capt. Khurana's row
   { label: 'Company report', path: '/company', icon: FileBarChart2, module: 'home', group: 'control', only: 'rks', adminOnly: true },
-  // Siddharth, 24 Dec: the monthly MIS for Capt. Khurana, himself and Seema ma'am
-  { label: 'MIS', path: '/mis', icon: FileBarChart2, module: 'home', group: 'control', only: 'rks', adminOnly: true },
   { label: 'Customer summary', path: '/customer-summary', icon: FileBarChart2, module: 'home', group: 'main', only: 'rks', adminOnly: true },
   // RKS HR (19 Dec, Ameya: "add a hr tab below the master data"): people, KYC, agreements, attendance and salary. Admins and the box
   // hr.rks.view (Chitra, SQL 2050) see it; the rail and the route check that, and the database enforces it (rks_salary_ok).
@@ -90,9 +93,9 @@ export const NAV_ITEMS: NavItem[] = [
 ]
 
 /**
- * Simple view (Siddharth, 22 Dec; lib/simpleView.ts), RKS only: the main row reads Home, Bookings, MNR, Invoicing, Reports. Invoicing takes
- * Inbox's place and Reports comes out of the Control menu, because those are what the MD opens. Of the rest only Finance stays: staff pages
- * are off (lib/simplePages.ts). Takes the items already allowed for the person, so it can never add one they may not open.
+ * Simple view (Siddharth, 22 Dec; lib/simpleView.ts), RKS only: the main row reads Home, Company report, Bookings, MNR, Invoicing, SOA (mockup 1,
+ * 25 Dec). Finance, Reports and Customer summary sit inside Company report (MdReportsRow), so the menu always fits; staff pages are off
+ * (lib/simplePages.ts). Takes the items already allowed for the person, so it can never add one they may not open.
  *
  * His Invoicing is the invoices sent to him for approval ("he should get the invoices once approved by me"): the Invoice approvals page
  * when the app has it. Without that page, Invoicing opens the full page.
@@ -102,18 +105,8 @@ const APPROVALS = '/invoice-approvals'
 export const simpleInvoicingPath = (items: Pick<NavItem, 'path'>[] = NAV_ITEMS): string => (items.some((i) => i.path === APPROVALS) ? APPROVALS : '/accounts')
 export function simpleNav(items: NavItem[]): NavItem[] {
   const invoicing = simpleInvoicingPath(items)
-  const main = ['/home', '/company', '/mis', '/freight', '/mnr-tracking', invoicing, '/reports', '/customer-summary']
-  return items.filter((i) => simplePageOpen(i.path, invoicing)).map((i) => {
-    const at = main.indexOf(i.path)
-    return at < 0 ? i : { ...i, label: i.path === invoicing ? 'Invoicing' : i.label, group: 'main' as const, rank: at }
-  })
-}
-
-/** The simple view at Kinetic (24 Dec): the same row as at RKS. Home, his reports, the bookings, MNR and his approvals; Finance alone keeps its place. */
-export function simpleKlNav(items: KlNavItem[]): KlNavItem[] {
-  const main = ['/home', '/company', '/mis', '/nvocc', '/freight', '/free-days', APPROVALS, '/reports']
-  return items.filter((i) => simplePageOpen(i.path, APPROVALS) && i.path !== '/fleet').map((i) => (main.includes(i.path) ? { ...i, label: i.path === APPROVALS ? 'Invoicing' : i.label, group: 'main' as const } : i))
-    .sort((a, b) => (main.indexOf(a.path) + 1 || 99) - (main.indexOf(b.path) + 1 || 99))
+  const main = ['/home', '/company', '/freight', '/mnr-tracking', invoicing, '/local-charges', '/soa']
+  return items.filter((i) => main.includes(i.path)).map((i) => ({ ...i, label: i.path === invoicing ? 'Invoicing' : i.label, group: 'main' as const, rank: main.indexOf(i.path) }))
 }
 
 /** KR2: is a menu item shown for this company? */
@@ -158,21 +151,21 @@ export const KL_NAV: KlNavItem[] = [
   { label: 'Home', path: '/home', icon: House, modules: ['home'], group: 'main' },
   // Change 6 at Kinetic (19 Dec, owner: "Admin only"): the same Enquiries page and tables as RKS (SQL 1560, company-scoped, Admin only)
   { label: 'Enquiries', path: '/enquiries', icon: Handshake, modules: ['nvocc', 'freight'], group: 'sales', adminOnly: true },
-  { label: 'NVOCC', path: '/nvocc', icon: Ship, modules: ['nvocc'], group: 'nvocc', also: ['/bookings'] },
+  { label: 'NVOCC bookings', path: '/nvocc', icon: Ship, modules: ['nvocc'], group: 'nvocc', also: ['/bookings'] },
   { label: 'Fleet', path: '/fleet', icon: Container, modules: ['fleet'], group: 'nvocc', also: ['/master/containers'] },
-  { label: 'MNR', path: '/free-days', icon: Clock, modules: ['dnd', 'freight', 'mnr', 'nvocc'], group: 'nvocc', also: ['/dnd', '/mnr-tracking', '/mnr', '/detention', '/fleet/moves'] },
+  { label: 'Free days & M&R', path: '/free-days', icon: Clock, modules: ['dnd', 'freight', 'mnr', 'nvocc'], group: 'nvocc', also: ['/dnd', '/mnr-tracking', '/mnr', '/detention', '/fleet/moves'] },
   { label: 'Documents', path: '/documents', icon: FileText, modules: ['bl_manifest', 'do_desk'], group: 'nvocc', also: ['/bl', '/do'] },
-  { label: 'Freight', path: '/freight', icon: Boxes, modules: ['freight'], group: 'ff' },
+  { label: 'Freight forwarding', path: '/freight', icon: Boxes, modules: ['freight'], group: 'ff' },
   { label: 'Finance', path: '/finance', icon: Landmark, modules: ['accounts'], group: 'finance' },
-  { label: 'Invoicing', path: '/accounts', icon: Wallet, modules: ['accounts'], group: 'finance', also: ['/payables'] },
+  { label: 'Invoicing', path: '/accounts', icon: Wallet, modules: ['accounts'], group: 'finance', also: ['/payables', '/port-invoices'] },
   // SQL 2807 (22 Dec): Kinetic invoices go through the same three approvals as RKS
   { label: 'Invoice approvals', path: '/invoice-approvals', icon: ClipboardCheck, modules: ['accounts'], group: 'finance', adminOnly: true },
+  { label: 'Local charges', path: '/local-charges', icon: Anchor, modules: ['accounts'], group: 'finance' },
   { label: 'SOA & settlement', path: '/soa', icon: Scale, modules: ['soa'], group: 'finance', adminOnly: true },
   { label: 'Approvals', path: '/approvals', icon: ClipboardCheck, modules: ['approvals'], group: 'control', badgeKey: 'approvals', also: ['/requests'] },
-  // Siddharth, 24 Dec: Capt. Khurana's Company report and the monthly MIS, as at RKS; Admins only
-  { label: 'Company report', path: '/company', icon: FileBarChart2, modules: ['home'], group: 'control', adminOnly: true },
-  { label: 'MIS', path: '/mis', icon: FileBarChart2, modules: ['home'], group: 'control', adminOnly: true },
   { label: 'Reports', path: '/reports', icon: FileBarChart2, modules: ['reports'], group: 'control' },
+  // 3581: Company report with the MIS as its tab, as at RKS; Admins only
+  { label: 'Company report', path: '/company', icon: FileBarChart2, modules: ['home'], group: 'control', adminOnly: true },
   { label: 'Master data', path: '/master', icon: Database, modules: ['master', 'agents', 'agreements'], group: 'control', also: ['/agreements', '/portal/agent', '/agents', '/customers'] },
   { label: 'People and Permissions', path: '/admin/users', icon: ShieldCheck, modules: ['users'], group: 'control', adminOnly: true, also: ['/hr', '/people'] },
   { label: 'Settings', path: '/settings', icon: Settings, modules: ['settings'], group: 'control', also: ['/admin/safety', '/admin/database'] },
@@ -191,4 +184,4 @@ export function klActivePath(pathname: string): string | null {
 }
 
 /** Kinetic pages guarded as Admin only on top of their ticks (row 003c). Agency agreements and Finance were Admin only already. */
-export const KL_ADMIN_ONLY_PATHS = ['/soa', '/admin/users', '/people', '/hr', '/agreements', '/enquiries']
+export const KL_ADMIN_ONLY_PATHS = ['/soa', '/admin/users', '/people', '/hr', '/agreements', '/enquiries', '/company']

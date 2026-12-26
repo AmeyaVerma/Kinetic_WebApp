@@ -390,6 +390,8 @@ function rowToBooking(row: any): Booking {
     emptyContainerYardDestination: row.empty_container_yard_destination ?? undefined,
     freeDaysOrigin: row.free_days_origin,
     freeDaysDest: row.free_days_dest,
+    freeDays: row.free_days ?? null,
+    freeDaysCheckedAt: row.free_days_checked_at ?? null,
     transitTime: row.transit_time,
     vesselId: row.vessel_id,
     vesselName: row.vessel_name,
@@ -883,6 +885,7 @@ function rowToFfShipment(row: any): FfShipment {
     mblUploaded: row.mbl_uploaded,
     houseDocStatus: row.house_doc_status,
     houseDocVersion: row.house_doc_version,
+    rowVersion: row.version ?? null,
     houseReleaseType: row.house_release_type,
     brokerAssigned: row.broker_assigned,
     exportHold: row.export_hold,
@@ -938,6 +941,7 @@ function rowToFfShipment(row: any): FfShipment {
     surveyorName: row.surveyor_name ?? undefined,
     emptyContainerYardOrigin: row.empty_container_yard_origin ?? undefined,
     croValidTill: row.cro_valid_till ?? undefined,
+    customerReference: row.customer_reference ?? null,
     doValidUpto: row.do_valid_upto ?? undefined,
     vesselId: row.vessel_id ?? null,
     voyageId: row.voyage_id ?? null,
@@ -1558,6 +1562,8 @@ interface DataState {
          'awbNo' | 'airline' | 'flightNo' | 'chargeableWeightKg' | 'vehicleNo' | 'lrNumber'>>,
     vendorLines: Omit<FfVendorLine, 'id' | 'billedAmount' | 'varianceFlag'>[],
     legs?: FfLegDraft[],
+    /** RKS New booking: containers, received date, cut-off, reference, note and rates, saved together with the booking (SQL 3326). */
+    more?: Record<string, unknown>,
   ) => string
   addChildHbl: (parentId: string, child: { customerId: string | null; customerName: string; sellAmount: number }) => void
   closeConsolRun: (parentId: string) => void
@@ -2302,7 +2308,7 @@ export const useDataStore = create<DataState>((set, get) => ({
       }
       const dbId = data.id as string
       set((s) => ({
-        bookings: s.bookings.map((x) => (x.id === id ? { ...x, dbId } : x)),
+        bookings: s.bookings.map((x) => (x.id === id ? { ...x, dbId, freeDays: data.free_days ?? null, freeDaysOrigin: data.free_days_origin ?? x.freeDaysOrigin, freeDaysDest: data.free_days_dest ?? x.freeDaysDest } : x)),
       }))
       if (applyChargesDirectly && chargeLines.length) {
         const rows = chargeLines.map((c) => ({
@@ -3703,7 +3709,7 @@ export const useDataStore = create<DataState>((set, get) => ({
     })
   },
 
-  createFfShipment: (s, vendorLines, legs) => {
+  createFfShipment: (s, vendorLines, legs, more) => {
     const st = get()
     // RKS numbering, per Siddharth: RKSF + financial year + six digits,
     // mirroring Kinetic's KLNVO2627NNNNNN, and starting at 000001.
@@ -3803,11 +3809,14 @@ export const useDataStore = create<DataState>((set, get) => ({
     let resolveOutcome: (r: FfInsertOutcome) => void = () => undefined
     ffInsertOutcome.set(id, new Promise<FfInsertOutcome>((res) => { resolveOutcome = res }))
     ;(async () => {
-      const { data, error } = await supabase
-        .from('ff_shipments')
-        .insert(ffShipmentToInsertRow(shipment))
-        .select('id, ref')
-        .single()
+      // F70: with `more` (containers, received date, note, rates ...) the booking and all of it are saved in one step, or nothing is (SQL 3326)
+      const { data, error } = more
+        ? await supabase.rpc('rks_new_booking', { p_row: ffShipmentToInsertRow(shipment), p_more: more }).single<{ id: string; ref: string }>()
+        : await supabase
+          .from('ff_shipments')
+          .insert(ffShipmentToInsertRow(shipment))
+          .select('id, ref')
+          .single()
       if (error || !data) {
         console.error('createFfShipment: failed to persist to Supabase', error)
         // nothing was saved: take the booking back out of the list instead of leaving a phantom row

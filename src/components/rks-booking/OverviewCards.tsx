@@ -1,3 +1,6 @@
+import { useCompanyKind } from '../../lib/company'
+import { CallLink } from '../ui/CallLink'
+import { fpodDiffersFrom } from '../../lib/fpod'
 import { useEffect, useState } from 'react'
 import { blankStandIns } from '../../lib/containerSlots'
 import { AlertTriangle, FileWarning } from 'lucide-react'
@@ -95,14 +98,30 @@ function dueFor(steps: BookingSteps): string {
 }
 
 function PartiesCard({ f }: { f: FfShipment }) {
+  // F195: a call icon beside a party with a saved number (RKS)
+  const rks = useCompanyKind() === 'rks'
+  const [phones, setPhones] = useState<Map<string, string | null>>(new Map())
+  const ids = [f.bookingPartyId, f.shipperPartyId, f.consigneePartyId, f.notifyPartyId].filter(Boolean).join(',')
+  useEffect(() => {
+    if (!rks || !ids) return
+    let on = true
+    void supabase.from('parties').select('id, phone').in('id', ids.split(',')).then(({ data }) => { if (on) setPhones(new Map(((data as { id: string; phone: string | null }[] | null) ?? []).map((p) => [p.id, p.phone]))) })
+    return () => { on = false }
+  }, [rks, ids])
+  const party = (label: string, name: string | null | undefined, id: string | null | undefined) => (
+    <div className="relative">
+      <Fact label={label} value={name} wrap />
+      {name && id && phones.get(id) && <span className="absolute -top-0.5 right-0"><CallLink phone={phones.get(id)} name={name} /></span>}
+    </div>
+  )
   return (
     <BkCard title="Parties">
       <div className="grid grid-cols-2 gap-3">
-        <Fact label="Booking party" value={f.customerName} wrap />
+        {party('Booking party', f.customerName, f.bookingPartyId)}
         <Fact label="Overseas agent" value={f.agentName} wrap />
-        <Fact label="Shipper" value={f.shipper} wrap />
-        <Fact label="Consignee" value={f.consignee} wrap />
-        <Fact label="Notify party" value={f.notifyParty} wrap />
+        {party('Shipper', f.shipper, f.shipperPartyId)}
+        {party('Consignee', f.consignee, f.consigneePartyId)}
+        {party('Notify party', f.notifyParty, f.notifyPartyId)}
         <Fact label="Line" value={f.lineName} wrap />
         {f.chaName && <Fact label="CHA" value={f.chaName} wrap />}
         {f.cfsName && <Fact label="CFS" value={f.cfsName} wrap />}
@@ -121,11 +140,11 @@ function RouteCard({ f }: { f: FfShipment }) {
   const lineUrl = useLineTracking()(f.lineName, f.mblNo)
   const [free, setFree] = useState<FreeDaysRow | null>(null)
   useEffect(() => {
-    if (!f.dbId || f.freeDays == null) { setFree(null); return }
+    if (!f.dbId || (f.freeDays == null && !f.doValidUpto)) { setFree(null); return }
     let live = true
     void supabase.rpc('ff_free_days', { p_ff: f.dbId }).then(({ data, error }) => { if (live) setFree(error ? null : (data as FreeDaysRow | null)) })
     return () => { live = false }
-  }, [f.dbId, f.freeDays])
+  }, [f.dbId, f.freeDays, f.doValidUpto])
   return (
     <BkCard title="Route and vessel">
       <div className="grid grid-cols-2 gap-3">
@@ -153,11 +172,9 @@ function RouteCard({ f }: { f: FfShipment }) {
   )
 }
 
-interface FreeDaysRow { free_days: number; started: boolean; start?: string; end?: string | null; left?: number; ends_on?: string }
+interface FreeDaysRow { free_days: number | null; started: boolean; start?: string | null; end?: string | null; left?: number; ends_on?: string }
 
-const low = (v: string | null | undefined) => String(v ?? '').trim().toLowerCase()
-/** FPOD set and not the same port as POD. */
-const fpodDiffers = (f: FfShipment) => !!low(f.fpod) && low(f.fpod) !== low(f.destination)
+const fpodDiffers = (f: FfShipment) => fpodDiffersFrom(f.fpod, f.destination, f.fpodPortId, f.destinationPortId)
 
 const addDays = (iso: string, n: number) => { const d = new Date(`${iso.slice(0, 10)}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10) }
 
@@ -166,7 +183,7 @@ const addDays = (iso: string, n: number) => { const d = new Date(`${iso.slice(0,
  * Once started, the arrival day is day 1 (Siddharth, 23 Dec; SQL 2900); before that it is worked out from POD ETA (or FPOD ETA) and marked planned.
  */
 function freeDaysText(f: FfShipment, free: FreeDaysRow | null): string {
-  if (f.freeDays == null) return ''
+  if (f.freeDays == null) return free?.ends_on ? `Not set. Last day to return ${bkDate(free.ends_on)}, from the DO` : ''
   const n = Number(f.freeDays)
   if (f.bookingType !== 'Import') return String(n)
   if (free?.started && free.start) return `${n}, end on ${bkDate(free.ends_on ?? addDays(free.start, n - 1))}`
@@ -245,7 +262,7 @@ function DocumentsCard({ f, onOpen }: { f: FfShipment; onOpen: () => void }) {
             <p className="bk-note bk-note-warn flex items-start gap-2"><FileWarning size={14} className="mt-0.5 shrink-0" aria-hidden="true" />Before the arrival notice: {beforeCan.map((d) => d.label).join(', ')}.</p>
           )}
           {missing.length > 0 ? (
-            <p className="bk-note bk-note-danger flex items-start gap-2"><AlertTriangle size={14} className="mt-0.5 shrink-0" aria-hidden="true" />Needed before close: {missing.map((m) => m.label).join(', ')}.</p>
+            <p className="bk-note bk-note-danger flex items-start gap-2"><AlertTriangle size={14} className="mt-0.5 shrink-0" aria-hidden="true" />Still to upload: {missing.map((m) => m.label).join(', ')}.</p>
           ) : <p className="bk-note bk-note-ok">Every document needed to close is in.</p>}
         </div>
       )}

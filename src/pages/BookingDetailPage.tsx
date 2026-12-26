@@ -11,6 +11,7 @@ import { Tabs } from '../components/ui/Tabs'
 import { FieldPill, TextInput, Select } from '../components/ui/Field'
 import { DocumentsTab } from '../components/booking/DocumentsTab'
 import { CutoffFlag } from '../components/booking/CutoffFlag'
+import { KlStageLine } from '../components/kinetic/KlStageLine'
 import { KlCutoffStrip } from '../components/kinetic/KlCutoffStrip'
 import { VgmPanel } from '../components/booking/VgmPanel'
 import { RollCargoPanel } from '../components/booking/RollCargoPanel'
@@ -143,7 +144,6 @@ export function BookingDetailPage() {
   const kinetic = useCompanyKind() === 'kinetic'
   const [boxCount, setBoxCount] = useState<number | undefined>(undefined)
   const viewAsRole = useAuthStore((st) => st.viewAsRole)
-  const previewAs = useAuthStore((st) => st.previewAs)
   const currentUser = useCurrentUser()
   const {
     bookings,
@@ -167,11 +167,13 @@ export function BookingDetailPage() {
     fetchBlStates()
   }, [fetchBookings, fetchContainerActivities, fetchContainerActivityMarks, fetchBlStates])
 
-  const isAdmin = (viewAsRole ?? currentUser?.role) === 'admin' && !previewAs // Preview as user: no Rates tab, no cost
+  const isAdmin = (viewAsRole ?? currentUser?.role) === 'admin'
   // sweep items 1, 2 and 25: a link may carry the booking number or the database id; until the first read comes back the page says so
   const booking = bookings.find((b) => b.id === id) ?? bookings.find((b) => !!b.dbId && b.dbId === id)
   const bookingsLoaded = useDataStore((s) => s.bookingsLoaded)
-  const kl = useKlBookingStatus(booking?.dbId, kinetic && booking?.module === 'nvocc')
+  // the status is asked again when a step or a container date was saved here, so the chip never lags behind the ship
+  const stepsDone = milestones.reduce((n, m) => n + (booking && m.bookingId === booking.id && m.completedAt ? 1 : 0), 0)
+  const kl = useKlBookingStatus(booking?.dbId, kinetic && booking?.module === 'nvocc', stepsDone)
   const klOn = kinetic && !!kl.status
   // bug 19 and 22: a Kinetic NVOCC booking waits for its box-based status instead of showing the old status and roadmap first
   const klWait = kinetic && booking?.module === 'nvocc' && !!booking?.dbId && !kl.loaded
@@ -408,7 +410,7 @@ export function BookingDetailPage() {
         {tab === 'documents' && (
           <div className="space-y-6">
             {/* Kinetic NVOCC (1006): the release gate for the Original BL and the DO, K06 */}
-            {kinetic && booking.module === 'nvocc' && booking.dbId && <KlReleaseGate bookingId={booking.dbId} bookingRef={booking.id} isImport={booking.direction === 'Import'} />}
+            {kinetic && booking.module === 'nvocc' && booking.dbId && <KlReleaseGate bookingId={booking.dbId} bookingRef={booking.id} />}
             {kinetic && booking.module === 'nvocc' && booking.dbId && <KlDocChecklistWired booking={booking} />}
             {/* Documents this booking can produce, from the booking's own
                 data. The BL is created here too — there is no separate BL
@@ -534,6 +536,7 @@ function KlNvoccTabs({ booking, tab: raw, setTab, isAdmin, allocated, boxCount, 
       <ErrorBoundary where={`Booking tab: ${tab}`} resetKey={`${booking.id}:${tab}`}>
         {tab === 'overview' && (
           <div className="space-y-4">
+            {booking.dbId && <KlStageLine bookingId={booking.dbId} version={entries.length} />}
             <Card className="p-5"><BookingOverviewTab booking={booking} /></Card>
             <KlAgentsDepotCard booking={booking} onEdit={() => setTab('shipment')} />
           </div>
@@ -568,7 +571,7 @@ function KlNvoccTabs({ booking, tab: raw, setTab, isAdmin, allocated, boxCount, 
         {tab === 'documents' && (
           <Card className="p-5">
             <div className="space-y-6">
-              {booking.dbId && <KlReleaseGate bookingId={booking.dbId} bookingRef={booking.id} isImport={booking.direction === 'Import'} />}
+              {booking.dbId && <KlReleaseGate bookingId={booking.dbId} bookingRef={booking.id} />}
               {booking.dbId && <KlDocChecklistWired booking={booking} />}
               {/* sweep 24: one checklist (the one above; the old 13-row list is gone here) and only this booking's direction's cards */}
               <Suspense fallback={<p className="p-4 text-sm text-muted">Loading document engine…</p>}>
@@ -1173,9 +1176,10 @@ function ProductInfoTab({ booking }: { booking: import('../lib/types').Booking }
 
 /** Cargo class (REQ-073) and the "Costing later" tick (REQ-065). The database
     refuses to issue a BL or CRO while a class's required details are blank, or
-    to issue a BL while costing is marked later. */
+    to issue a BL while costing is marked later (not on Kinetic, SQL 3604). */
 function CargoClassAndCosting({ binding }: { binding: ReturnType<typeof useFieldBinding> }) {
-  const oogNeedsApproval = useCompanyKind() !== 'kinetic' // 1020: no out-of-gauge approval on Kinetic
+  const kinetic = useCompanyKind() === 'kinetic'
+  const oogNeedsApproval = !kinetic // 1020: no out-of-gauge approval on Kinetic
   const cls = binding.value('cargoClass') || 'General'
   const num = (field: string, label: string, unit: string) => (
     <label className="block rounded-btn border border-line bg-surface-2/60 px-3 py-2 focus-within:border-primary">
@@ -1283,7 +1287,7 @@ function CargoClassAndCosting({ binding }: { binding: ReturnType<typeof useField
           </div>
         )}
       </div>
-      <div>{tick('costingLater', 'Costing later (blocks BL issue until cleared)')}</div>
+      <div>{tick('costingLater', kinetic ? 'Costing later' : 'Costing later (blocks BL issue until cleared)')}</div>
     </div>
   )
 }

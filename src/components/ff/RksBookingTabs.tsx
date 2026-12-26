@@ -1,5 +1,6 @@
+import { useSailingDates } from '../rks-booking/SailingDates'
 import { PodTerminalPicker } from './PodTerminalPicker'
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Pencil } from 'lucide-react'
 import { Button } from '../ui/Button'
 import { askText } from '../ui/askText'
@@ -13,11 +14,15 @@ import { useDataStore } from '../../store/useDataStore'
 import { fmtDate } from '../../lib/dates'
 import { bookingLocked, bookingLockedFor } from '../../lib/bookingLock'
 import { useCompanyKind, useFfKind } from '../../lib/company'
+import { clashes } from '../../lib/bookingClash'
+import { useAccess } from '../../lib/access'
+import { bigMoves, countProblem, dateProblem } from '../../lib/bookingDates'
+import { todayIst } from '../rks-booking/ui'
 import { packageLabel } from '../../lib/packageTypes'
 import { laneKindOf } from './LanePortField'
 import type { MasterKey } from '../../lib/masterPickers'
 import type { FfShipment } from '../../lib/types'
-import { upperRef, netWeightProblem, netWeightWarning, containerCount } from '../../lib/entryRules'
+import { upperRef, netOverGross, netWeightProblem, netWeightWarning, containerCount } from '../../lib/entryRules'
 import { HsCodesField } from './HsCodesField'
 import { useIncoterms } from '../../lib/useMasterCodes'
 import { sectorOf } from '../../lib/dsr'
@@ -92,8 +97,30 @@ export function RksEditProvider({ shipment, children }: { shipment: FfShipment; 
   // 7 Dec (Phase 35): a closed booking is read-only for everyone until an Admin opens it (the server refuses too).
   // 1016 (Ameya, 14 Dec): on RKS an Admin can change a closed booking without opening it; staff cannot.
   const rksCo = useFfKind() === 'rks' // 1020: Kinetic freight follows the RKS booking rules
+  const rks1 = useCompanyKind() === 'rks'
+  // F145: what the booking and its voyage said when Edit was pressed, so a change somebody else saved meanwhile is noticed
+  const opened = useRef<{ version: number | null; seen: FfShipment; voyage: { id: string; dates: Record<string, string | null> } | null } | null>(null)
+  const noteOpened = async () => {
+    opened.current = null
+    if (!rks1 || !shipment.dbId) return
+    const [{ data: s }, { data: v }] = await Promise.all([
+      supabase.from('ff_shipments').select('version').eq('id', shipment.dbId).maybeSingle(),
+      shipment.voyageId ? supabase.from('vessel_voyages').select('id, pol_eta, pol_etd, pod_eta').eq('id', shipment.voyageId).maybeSingle() : Promise.resolve({ data: null }),
+    ])
+    const day = (x: unknown) => (x ? String(x).slice(0, 10) : null)
+    // the page was older than the database when Edit was pressed: show today's values first, so nobody edits over a change he never saw
+    let seen = shipment
+    if (s && seen.rowVersion != null && Number((s as { version?: number }).version) !== seen.rowVersion) {
+      await fetchFfShipments()
+      seen = useDataStore.getState().ffShipments.find((x) => x.dbId === shipment.dbId) ?? shipment
+    }
+    opened.current = { version: seen.rowVersion ?? null, seen, voyage: v ? { id: v.id, dates: { pol_eta: day(v.pol_eta), pol_etd: day(v.pol_etd), pod_eta: day(v.pod_eta) } } : null }
+  }
   const rksAdmin = rksCo && String(user?.role) === 'admin'
-  const canEdit = ['admin', 'staff', 'documentation', 'ops', 'sales'].includes(String(user?.role)) && !bookingLockedFor(shipment, rksAdmin)
+  const sailing = useSailingDates() // F171: a sailing's dates are changed in one place, which lists the bookings that move and asks where the dates came from
+  const access = useAccess()
+  // F73: Edit shows only to someone who may change the booking (the database refused the rest after they had typed)
+  const canEdit = ['admin', 'staff', 'documentation', 'ops', 'sales'].includes(String(user?.role)) && (!rksCo || access.can('rb.shipment.use')) && !bookingLockedFor(shipment, rksAdmin)
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState<Partial<FfShipment>>({})
   const [busy, setBusy] = useState(false)
@@ -155,6 +182,22 @@ It will follow the ${String(patch.booking_type ?? '')} lifecycle list. Steps alr
 The change is kept in the booking history.`)
       if (!ok) return
     }
+    // F119: dates that cannot be true are refused here in the same words as the database (SQL 3323), and a date that moves more than 21 days is asked once,
+    // naming the other bookings on the voyage that take it too.
+    {
+      const before = { polEta: shipment.polEta, polEtd: shipment.polEtd, podEta: shipment.podEta }
+      const after = dateChange ?? { polEta: val('polEta') as string | null, polEtd: val('polEtd') as string | null, podEta: val('podEta') as string | null }
+      const wrong = dateProblem(before, after, todayIst()) ?? ('number_of_containers' in patch ? countProblem(patch.number_of_containers as string) : null)
+      if (wrong) { setMsg(`Not saved: ${wrong}`); return }
+      const moved = rks1 && dateChange ? [] : bigMoves(before, after) // at RKS the sailing dates window says it, with the bookings
+      if (moved.length) {
+        const { data: others } = dateChange && saveVoyageId
+          ? await supabase.from('ff_shipments').select('ref').eq('voyage_id', saveVoyageId).is('deleted_at', null).is('closed_at', null).neq('id', shipment.dbId).order('ref')
+          : { data: [] }
+        const refs = ((others as { ref: string }[] | null) ?? []).map((x) => x.ref)
+        if (!window.confirm(`Are you sure? ${moved.join(', ')}.${refs.length ? `\n\nThe same voyage is on ${refs.length === 1 ? 'one more booking' : `${refs.length} more bookings`}, which will change too: ${refs.join(', ')}.` : ''}`)) return
+      }
+    }
     // Redesign rule: POD can never equal POL.
     {
       const polId = 'port_of_loading_id' in patch ? patch.port_of_loading_id : shipment.portOfLoadingId
@@ -177,6 +220,18 @@ The change is kept in the booking history.`)
         if (originName && polName && !sameAsPol) { setMsg('Not saved: POL must match the origin (port of receipt). Set both to the same port.'); return }
       }
     }
+    // F145: the values the database refuses too (SQL 3317), said before anything is saved
+    if (rks1 && ('fpod' in patch || 'port_of_loading' in patch)) {
+      const fpod = String(('fpod' in patch ? patch.fpod : shipment.fpod) ?? '').trim().toLowerCase(), pol = String(('port_of_loading' in patch ? patch.port_of_loading : shipment.portOfLoading) ?? '').trim().toLowerCase()
+      if (fpod && fpod === pol) { setMsg('Not saved: FPOD cannot be the same as POL. Pick another FPOD.'); return }
+    }
+    // F64: the net weight is inside the gross weight (SQL 3390 refuses the same)
+    if (rks1 && ('net_weight_kg' in patch || 'gross_weight_kg' in patch)) {
+      const over = netOverGross('net_weight_kg' in patch ? patch.net_weight_kg : shipment.netWeightKg, 'gross_weight_kg' in patch ? patch.gross_weight_kg : shipment.grossWeightKg)
+      if (over) { setMsg(`Not saved: ${over}`); return }
+    }
+    if (rks1 && patch.volume_m3 != null && Number(patch.volume_m3) < 0) { setMsg('Not saved: the volume cannot be less than zero.'); return }
+    if (rks1 && patch.free_days != null && !(Number(patch.free_days) >= 0 && Number(patch.free_days) <= 120)) { setMsg('Not saved: free days must be from 0 to 120.'); return }
     // Spec A5: only the commodity is required.
     if ('commodity' in patch && !patch.commodity && !shipment.isConsolParent) { setMsg('Required: commodity.'); return }
     if ('net_weight_kg' in patch && patch.net_weight_kg != null) {
@@ -217,11 +272,33 @@ Save these changes?`)
       if (!why) { setMsg('Not saved: a reason is required for a closed booking.'); return }
       patch.edit_reason = why
     }
+    // F145: somebody else saved this booking since Edit was pressed. Only the fields being changed here matter; the person sees the other value and decides.
+    if (rks1 && Object.keys(patch).length && opened.current?.version != null) {
+      const keys = Object.keys(patch).filter((k) => k !== 'edit_reason')
+      const { data: cur } = await supabase.from('ff_shipments').select(['version', ...keys].join(', ')).eq('id', shipment.dbId).maybeSingle()
+      const row = cur as Record<string, unknown> | null
+      if (row && Number(row.version) !== opened.current.version) {
+        const clash = clashes(keys, (k) => (opened.current!.seen as unknown as Record<string, unknown>)[k.replace(/_([a-z0-9])/g, (_, x: string) => x.toUpperCase())], row, patch)
+        if (clash.length && !window.confirm(`Somebody else changed this booking while you were editing:\n\n${clash.map((c) => `${c.label}: now ${c.now}, you have ${c.mine}`).join('\n')}\n\nSave yours over it?`)) { setMsg('Not saved. Press Cancel to see the new values.'); return }
+      }
+    }
     // M5 (Siddharth 184, 129): RKS staff change booking party, POL, POD, Import/Export, Incoterm and line directly; no approval (0837).
     setBusy(true)
     setMsg('')
     let error: { message: string } | null = null
-    if (Object.keys(patch).length) {
+    // F171: no voyage from the vessel list, so only this booking moves; a date that was there before still asks where the new one came from
+    if (rks1 && !saveVoyageId && !('voyage_id' in patch) && (['pol_eta', 'pol_etd', 'pod_eta'] as const).some((k) => k in patch && day({ pol_eta: shipment.polEta, pol_etd: shipment.polEtd, pod_eta: shipment.podEta }[k]))) {
+      const at = (k: 'pol_eta' | 'pol_etd' | 'pod_eta', was: unknown) => (k in patch ? day(patch[k]) : day(was))
+      setBusy(false)
+      const moved = await sailing.askSailing({
+        voyageId: null, voyageName: '', ff: { id: shipment.dbId, ref: shipment.ref }, now: { polEta: day(shipment.polEta), polEtd: day(shipment.polEtd), podEta: day(shipment.podEta) },
+        typed: { polEta: at('pol_eta', shipment.polEta), polEtd: at('pol_etd', shipment.polEtd), podEta: at('pod_eta', shipment.podEta) },
+      })
+      if (moved === null) { setMsg('Not saved.'); return }
+      for (const k of ['pol_eta', 'pol_etd', 'pod_eta']) delete patch[k]
+      setBusy(true)
+    }
+    if (Object.keys(patch).filter((k) => k !== 'edit_reason').length) {
       let res = await supabase.from('ff_shipments').update(patch).eq('id', shipment.dbId)
       if (res.error && /has an invoice.*reason/i.test(res.error.message)) {
         const why = await askText('This booking has an invoice.', { label: 'Reason for changing a key field', okLabel: 'Save' })
@@ -232,9 +309,19 @@ Save these changes?`)
     if (error) { setBusy(false); setMsg(`Nothing was saved. ${error.message}`); return }
     // The voyage dates go straight after the booking's change, so the save confirmation counts both writes as one Save.
     let datesProblem = ''
-    if (dateChange && saveVoyageId) {
+    if (dateChange && saveVoyageId && rks1) {
+      setBusy(false)
+      const was = opened.current?.voyage?.id === saveVoyageId ? opened.current.voyage.dates : null
+      const moved = await sailing.askSailing({
+        voyageId: saveVoyageId, voyageName: [val('vesselName'), val('voyageNo')].filter(Boolean).join(' '), ff: { id: shipment.dbId, ref: shipment.ref },
+        now: was ? { polEta: was.pol_eta ?? '', polEtd: was.pol_etd ?? '', podEta: was.pod_eta ?? '' } : { polEta: day(val('polEta')), polEtd: day(val('polEtd')), podEta: day(val('podEta')) }, typed: dateChange,
+      })
+      if (moved === null) datesProblem = `${Object.keys(patch).length ? 'The booking is saved. ' : ''}The sailing dates were not changed.`
+    } else if (dateChange && saveVoyageId) {
       const bookingSaved = Object.keys(patch).length > 0
-      const { error: dErr } = await supabase.rpc('set_voyage_dates', { p_voyage: saveVoyageId, p_pol_eta: dateChange.polEta || null, p_pol_etd: dateChange.polEtd || null, p_pod_eta: dateChange.podEta || null })
+      const dates = { p_voyage: saveVoyageId, p_pol_eta: dateChange.polEta || null, p_pol_etd: dateChange.polEtd || null, p_pod_eta: dateChange.podEta || null }
+      const seen = rks1 && opened.current?.voyage?.id === saveVoyageId ? opened.current.voyage.dates : null
+      const { error: dErr } = seen ? await supabase.rpc('set_voyage_dates_seen', { ...dates, p_seen: seen }) : await supabase.rpc('set_voyage_dates', dates)
       if (dErr) {
         // the confirmation shows the red "Not saved: reason" for this refused write
         datesProblem = `${bookingSaved ? 'The booking is saved, but the' : 'The'} voyage dates were not saved: ${dErr.message}`
@@ -258,11 +345,11 @@ Save these changes?`)
 
   const value: Ctx = {
     shipment, editing, canEdit, rksClosedNote: rksCo, val, set, busy, msg, pending, voyageDates, setVoyageDates,
-    startEdit: () => { setDraft({}); setVoyageDates(null); setMsg(''); setEditing(true) },
+    startEdit: () => { void noteOpened(); setDraft({}); setVoyageDates(null); setMsg(''); setEditing(true) },
     cancel: () => { setEditing(false); setDraft({}); setVoyageDates(null); setMsg('') },
     save: () => void save(),
   }
-  return <EditCtx.Provider value={value}>{children}</EditCtx.Provider>
+  return <EditCtx.Provider value={value}>{children}{sailing.node}</EditCtx.Provider>
 }
 
 /** The Edit / Save / Cancel controls, drawn in the page header. A booking is never deleted: it is put on hold or cancelled instead. */
@@ -279,7 +366,7 @@ export function RksEditBar(_props: { shipment: FfShipment }) {
           </>
         )}
       </div>
-      {!c.canEdit && <p className="text-[11px] text-muted">{bookingLocked(c.shipment) ? (c.rksClosedNote ? 'Closed. Only an Admin can change it.' : 'Closed: read-only.') : 'Read-only for your role.'}</p>}
+      {!c.canEdit && (!c.rksClosedNote || bookingLocked(c.shipment)) && <p className="text-[11px] text-muted">{bookingLocked(c.shipment) ? (c.rksClosedNote ? 'Closed. Only an Admin can change it.' : 'Closed: read-only.') : 'Read-only for your role.'}</p>}
       {c.msg && <p className="max-w-xs text-right text-[11px] text-muted">{c.msg}</p>}
     </div>
   )
@@ -362,6 +449,7 @@ export function SelectF({ label, k, options, blank, noBlank }: { label: string; 
  *  added to master from here opens that pop-up next. Bookings on the same voyage share its dates ("match the dates for eta and etds"). */
 export function VesselVoyageF() {
   const c = useRksEdit()
+  const rksOnly = useCompanyKind() === 'rks'
   const vesselId = (c.val('vesselId') ?? null) as string | null
   const voyageId = (c.val('voyageId') ?? null) as string | null
   const vesselName = String(c.val('vesselName') ?? '')
@@ -389,6 +477,9 @@ export function VesselVoyageF() {
   const datesChanged = dateDraft.polEta !== curDates.polEta || dateDraft.polEtd !== curDates.polEtd || dateDraft.podEta !== curDates.podEta
   const saveDates = async () => {
     if (!voyageId) return
+    const wrong = dateProblem(curDates, dateDraft, todayIst()), moved = bigMoves(curDates, dateDraft)
+    if (wrong) { setMsg(`Not saved: ${wrong}`); return }
+    if (moved.length && !window.confirm(`Are you sure? ${moved.join(', ')}. Every booking on this voyage takes the new dates.`)) return
     setDateBusy(true)
     const { error } = await supabase.rpc('set_voyage_dates', { p_voyage: voyageId, p_pol_eta: dateDraft.polEta || null, p_pol_etd: dateDraft.polEtd || null, p_pod_eta: dateDraft.podEta || null })
     setDateBusy(false)
@@ -444,7 +535,8 @@ export function VesselVoyageF() {
           <Box label="POL ETA"><TextInput type="date" value={dateDraft.polEta} onChange={(e) => setDateDraft((d) => ({ ...d, polEta: e.target.value }))} /></Box>
           <Box label="POL ETD"><TextInput type="date" value={dateDraft.polEtd} onChange={(e) => setDateDraft((d) => ({ ...d, polEtd: e.target.value }))} /></Box>
           <Box label="POD ETA"><TextInput type="date" value={dateDraft.podEta} onChange={(e) => setDateDraft((d) => ({ ...d, podEta: e.target.value }))} /></Box>
-          {datesChanged && <div className="col-span-full"><Button size="sm" disabled={dateBusy} onClick={() => void saveDates()}>{dateBusy ? 'Saving…' : 'Save dates to the voyage'}</Button></div>}
+          {datesChanged && rksOnly && <p className="bk-note col-span-full" role="status">Press Save: you will see which bookings on this voyage move, and be asked where the new dates came from.</p>}
+          {datesChanged && !rksOnly && <div className="col-span-full"><Button size="sm" disabled={dateBusy} onClick={() => void saveDates()}>{dateBusy ? 'Saving…' : 'Save dates to the voyage'}</Button></div>}
         </>
       ) : (
         <>

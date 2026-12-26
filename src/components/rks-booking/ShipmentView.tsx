@@ -1,5 +1,5 @@
+import { useCompanyKind } from '../../lib/company'
 import { useEffect, useState, type ReactNode } from 'react'
-import { supabase } from '../../lib/supabaseClient'
 import type { FfShipment } from '../../lib/types'
 import { netWeightWarning, containerCount } from '../../lib/entryRules'
 import { laneKindOf } from '../ff/LanePortField'
@@ -14,10 +14,12 @@ import { bkDate, BkCard } from './ui'
 import { VesselOrder } from './TranshipVessels'
 import { useTranshipVessels } from './useTranshipVessels'
 import { useShipmentRollOver } from './useShipmentRollOver'
+import { readStepsAndTicks } from '../../lib/bookingSteps'
+import { useLifecycleVersion } from '../../lib/lifecycleProgress'
 import { LineBookingNoWarning } from './LineBookingNoWarning'
 import { DoValidNote } from './ContainerInfoView'
 import { DateInput } from '../ui/DateInput'
-import { cutoffDay, cutoffToSave } from '../../lib/rksCutoff'
+import { cutoffAt, cutoffDay, cutoffTime, cutoffToSave } from '../../lib/rksCutoff'
 import { CutoffWarning } from './CutoffWarning'
 
 const MODES = ['Sea FCL', 'Sea LCL', 'Air']
@@ -34,6 +36,7 @@ function Grid({ children }: { children: ReactNode }) {
  */
 export function ShipmentView({ shipment: f }: { shipment: FfShipment }) {
   const c = useRksEdit()
+  const rksCo = useCompanyKind() === 'rks'
   const kind = laneKindOf(c.val('mode') ?? f.mode)
   const portMaster: MasterKey = kind === 'air' ? 'air_port' : 'sea_port'
   const sea = kind === 'sea'
@@ -50,6 +53,7 @@ export function ShipmentView({ shipment: f }: { shipment: FfShipment }) {
   const low = (v: unknown) => String(v ?? '').trim().toLowerCase()
   const pol = low(c.val('portOfLoading')), pod = low(c.val('destination')), origin = low(c.val('origin'))
   const podErr = c.editing && pol && pod && pol === pod ? 'POD cannot be the same as POL.' : undefined
+  const fpodErr = c.editing && pol && low(c.val('fpod')) === pol ? 'FPOD cannot be the same as POL.' : undefined // F145
   const originErr = c.editing && pol && origin && origin !== pol && origin !== low(f.origin) ? 'POL must match the origin (port of receipt).' : undefined
 
   return (
@@ -78,13 +82,15 @@ export function ShipmentView({ shipment: f }: { shipment: FfShipment }) {
           <MasterF label="POL" master={portMaster} nameKey="portOfLoading" idKey="portOfLoadingId" error={originErr} />
           <MasterF label="POD" master={portMaster} nameKey="destination" idKey="destinationPortId" error={podErr} clearOnChange={sea ? 'terminal' : undefined} />
           {sea && <TerminalF />}
-          <MasterF label="FPOD (final port)" master={portMaster} nameKey="fpod" idKey="fpodPortId" />
+          <MasterF label="FPOD (final port)" master={portMaster} nameKey="fpod" idKey="fpodPortId" error={fpodErr} />
           {/* final decisions 14 Dec: FPOD ETA sits next to FPOD on every sea booking (it was on exports only, further down) */}
           {sea && <TextF label="FPOD ETA" k="fpodEta" type="date" />}
           {sea && <SectorPill />}
           {sea && <MasterF label="Line" master="line" nameKey="lineName" idKey="lineId" />}
           {sea && <VesselVoyageF />}
           {sea && exp && <CutoffF />}
+          {sea && exp && rksCo && <LineCutoffF field="plannedSiCutoff" label="SI cut-off" />}
+          {sea && exp && rksCo && <LineCutoffF field="plannedVgmCutoff" label="VGM cut-off" />}
           {sea && (
             <VesselOrder
               shipment={f}
@@ -127,6 +133,7 @@ export function ShipmentView({ shipment: f }: { shipment: FfShipment }) {
           <FieldPill label="Booking no." value={f.ref} />
           <FieldPill label="Created" value={bkDate(f.createdAt)} />
           <TextF label="Agent booking no." k="agentBookingNo" upper max={40} />
+          {rksCo && <TextF label="Customer reference" k="customerReference" max={60} />}
           {sea && <div><TextF label="Line booking no." k="lineBookingNo" /><LineBookingNoWarning value={String(c.val('lineBookingNo') ?? '')} exclude={f.dbId} /></div>}
           {sea && <TextF label="MBL no." k="mblNo" upper dup="mbl" />}
           {sea && <TextF label="MBL date" k="mblDate" type="date" />}
@@ -167,11 +174,12 @@ export function ShipmentView({ shipment: f }: { shipment: FfShipment }) {
         </Grid>
       </BkCard>
 
-      <BkCard title="Hazardous, customs and exceptions">
+      <BkCard title={rksCo ? 'Hazardous and customs' : 'Hazardous, customs and exceptions'}>
         <div className="space-y-6">
-          <RksHazardous shipment={f} editable={c.editing} />
-          <RksCustoms shipment={f} editable={c.editing} />
-          <RksExceptions shipment={f} />
+          <RksHazardous shipment={f} editable={c.editing} draft={rksCo ? c : undefined} />
+          <RksCustoms shipment={f} editable={c.editing} draft={rksCo ? c : undefined} />
+          {/* F158: never used at RKS; vessel date changes are in History, with the days moved */}
+          {!rksCo && <RksExceptions shipment={f} />}
         </div>
       </BkCard>
     </div>
@@ -181,16 +189,13 @@ export function ShipmentView({ shipment: f }: { shipment: FfShipment }) {
 /** The dates the "Discharged at POD" and "Arrived at FPOD" lifecycle steps were ticked. fpodStep: this booking's list has the FPOD step (only when FPOD differs from POD). */
 function useArrivalTicks(ffId: string | undefined): { pod: string | null; fpod: string | null; fpodStep: boolean } {
   const [out, setOut] = useState<{ pod: string | null; fpod: string | null; fpodStep: boolean }>({ pod: null, fpod: null, fpodStep: false })
+  const version = useLifecycleVersion(ffId)
   useEffect(() => {
     if (!ffId) { setOut({ pod: null, fpod: null, fpodStep: false }); return }
     let live = true
-    void Promise.all([
-      supabase.rpc('ff_steps_for', { p_ff: ffId }),
-      supabase.from('ff_lifecycle_ticks').select('step_id, done_on, skipped, unticked_at').eq('ff_shipment_id', ffId).is('unticked_at', null),
-    ]).then(([st, tk]) => {
+    void readStepsAndTicks(ffId, version).then(({ steps: list, ticks }) => {
       if (!live) return
-      const steps = (st.data as { id: string; code?: string | null }[] | null) ?? []
-      const ticks = (tk.data as { step_id: string; done_on: string | null; skipped: boolean | null }[] | null) ?? []
+      const steps = list as { id: string; code?: string | null }[]
       const dateOf = (code: string) => {
         const id = steps.find((s) => s.code === code)?.id
         const t = id ? ticks.find((x) => x.step_id === id && !x.skipped) : undefined
@@ -199,7 +204,7 @@ function useArrivalTicks(ffId: string | undefined): { pod: string | null; fpod: 
       setOut({ pod: dateOf('imp_discharged'), fpod: dateOf('imp_fpod_arrived'), fpodStep: steps.some((s) => s.code === 'imp_fpod_arrived') })
     })
     return () => { live = false }
-  }, [ffId])
+  }, [ffId, version])
   return out
 }
 
@@ -223,6 +228,25 @@ function CutoffF() {
       <p className="bk-label mb-1">Gate-in cut-off</p>
       <DateInput aria-label="Gate-in cut-off" value={day} onChange={(v) => c.set({ plannedCyCutoff: cutoffToSave(v) ?? '' })} />
       <p className="bk-caption mt-0.5">A warning shows if a container is not gated in by this date.</p>
+    </div>
+  )
+}
+
+/** Audit F75 (RKS exports): the line's SI and VGM cut-off, day and hour. The bell reminds 48 and 24 hours before, until the step is ticked (SQL 3381). */
+function LineCutoffF({ field, label }: { field: 'plannedSiCutoff' | 'plannedVgmCutoff'; label: string }) {
+  const c = useRksEdit()
+  const v = c.val(field) as string | undefined
+  const day = cutoffDay(v), time = cutoffTime(v)
+  if (!c.editing) return <FieldPill label={label} value={day ? `${bkDate(day)}${time ? `, ${time}` : ''}` : ''} />
+  const save = (d: string, t: string) => c.set({ [field]: cutoffAt(d, t) ?? '' })
+  return (
+    <div>
+      <p className="bk-label mb-1">{label}</p>
+      <div className="flex gap-2">
+        <DateInput className="min-w-0 flex-1" aria-label={`${label}, day`} value={day} onChange={(d) => save(d, time)} />
+        <input type="time" aria-label={`${label}, hour`} disabled={!day} className="w-[7.5rem] rounded-input border border-border bg-surface px-2 py-2 text-[13px] text-text disabled:opacity-50" value={time} onChange={(e) => save(day, e.target.value)} />
+      </div>
+      <p className="bk-caption mt-0.5">A reminder comes 48 and 24 hours before.</p>
     </div>
   )
 }

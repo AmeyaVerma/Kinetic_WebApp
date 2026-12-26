@@ -12,6 +12,7 @@ import { useCompanyKind } from '../../lib/company'
 import { ReceiptsDialog, type ReceiptInvoice } from '../invoicing/ReceiptsDialog'
 import { MakeReceiptButton } from '../invoicing/MakeReceiptButton'
 import { balanceOf, settledOf, type ReceiptLike } from '../../lib/receipts'
+import { creditsAgainst } from '../../lib/creditNotes'
 import { useTdsLetter } from '../invoicing/TdsLetterStrip'
 
 /**
@@ -28,10 +29,10 @@ interface Inv { id: string; erp_ref: string | null; invoice_no: string | null; d
 interface Rec extends ReceiptLike { invoice_id: string; received_on: string }
 
 /** Paid / Part paid / Overdue / Pending for one issued Tax Invoice (same rule as rks_invoice_report in SQL 1610). */
-function payWord(i: { status: string; zoho_status: string | null; due_date: string | null }, total: number, recs: ReceiptLike[]): { word: string; bal: number; got: number } {
+function payWord(i: { status: string; zoho_status: string | null; due_date: string | null }, total: number, recs: ReceiptLike[], credits = 0): { word: string; bal: number; got: number } {
   const got = settledOf(recs)
   const paidFlag = i.status === 'Paid' || i.zoho_status === 'Paid'
-  const bal = paidFlag ? 0 : balanceOf(total, recs)
+  const bal = paidFlag ? 0 : balanceOf(total, recs, credits)
   if (bal <= 0.005) return { word: 'Paid', bal: 0, got }
   if (got > 0.005) return { word: 'Part paid', bal, got }
   const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })
@@ -59,8 +60,11 @@ export function BookingInvoicingTab(props: Props) {
   const [msg, setMsg] = useState('')
   const [busy, setBusy] = useState('')
   const [open, setOpen] = useState(true)
-  const rks = useCompanyKind() === 'rks'
+  const coKind = useCompanyKind()
+  const rks = coKind !== 'fedrex' // Kinetic too (SQL 3520)
+  const kineticCo = coKind === 'kinetic'
   const [recs, setRecs] = useState<Rec[]>([])
+  const [credits, setCredits] = useState<Map<string, number>>(new Map())
   const [payFor, setPayFor] = useState<ReceiptInvoice | null>(null)
   // 3220 (Siddharth, 24 Dec): the TDS declaration is optional, so a settled invoice is Paid; the note stays until it is in
   const { state: tdsState, reload: reloadTds } = useTdsLetter(rks ? (props.ff?.id ?? null) : null, null)
@@ -75,8 +79,9 @@ export function BookingInvoicingTab(props: Props) {
       setLines((l as Line[]) ?? [])
       const tax = list.filter((x) => x.doc_kind === 'Proforma' || x.status !== 'Draft').map((x) => x.id)
       if (tax.length) {
-        const { data: r } = await supabase.from('invoice_receipts').select('invoice_id, received_on, amount, tds_amount, voided_at').in('invoice_id', tax)
+        const { data: r } = await supabase.from('invoice_receipts').select('invoice_id, received_on, amount, tds_amount, round_off, voided_at').in('invoice_id', tax)
         setRecs((r as Rec[]) ?? [])
+        if (rks) setCredits(await creditsAgainst(tax))
       } else setRecs([])
     } else { setLines([]); setRecs([]) }
     if (admin && col === 'ff_shipment_id') {
@@ -85,12 +90,12 @@ export function BookingInvoicingTab(props: Props) {
       for (const r of (v as { currency: string; amount: number }[]) ?? []) c[r.currency] = (c[r.currency] ?? 0) + Number(r.amount)
       setCost(c)
     }
-  }, [id, col, admin])
+  }, [id, col, admin, rks])
   useEffect(() => { void load() }, [load])
 
   const push = async (i: Inv) => {
     setBusy(i.id); setMsg('')
-    const { error } = await invokeZohoPush(i.id)
+    const { data, error } = await invokeZohoPush(i.id)
     let text = ''
     if (error) {
       text = error.message
@@ -98,7 +103,7 @@ export function BookingInvoicingTab(props: Props) {
       if (/not found|failed to send|404/i.test(text)) text = 'Zoho is not connected yet. Nothing was sent.'
     }
     await supabase.rpc('zoho_note_failure', { p_id: i.id, p_error: text })
-    setBusy(''); setMsg(text || 'Draft pushed to Zoho.'); await load()
+    setBusy(''); setMsg(text || (data?.message ?? 'Draft pushed to Zoho.')); await load()
   }
 
   if (!inv) return <Loading />
@@ -115,7 +120,7 @@ export function BookingInvoicingTab(props: Props) {
         <section className="rounded-card border border-border bg-surface" data-testid="tax-invoice-payments">
           <header className="border-b border-border px-4 py-3">
             <h3 className="text-[14px] font-semibold text-text">Payment</h3>
-            <p className="text-[12px] text-text-muted">Press Paid to record it, in full or after TDS deduction, with the UTR and the payment advice. A draft becomes a Tax Invoice only once it is paid. The TDS declaration is optional.</p>
+            <p className="text-[12px] text-text-muted">{kineticCo ? 'Press Record payment to enter it' : 'Press Paid to record it'}, in full or after TDS deduction, with the UTR and the payment advice. A draft becomes a Tax Invoice only once it is paid. The TDS declaration is optional.</p>
           </header>
           <div className="overflow-x-auto">
           <table className="w-full text-[12px]">
@@ -123,7 +128,7 @@ export function BookingInvoicingTab(props: Props) {
             <tbody>
               {taxInvs.map((i) => {
                 const mine = recs.filter((r) => r.invoice_id === i.id)
-                const p0 = payWord(i, totalOf(i), mine)
+                const p0 = payWord(i, totalOf(i), mine, credits.get(i.id))
                 const cut = mine.some((r) => !r.voided_at && Number(r.tds_amount) > 0)
                 const p = p0, noDecl = cut && !!tdsState?.pending
                 const ri: ReceiptInvoice = { id: i.id, ref: numberOf(i), currency: i.currency ?? 'INR', total: totalOf(i), party: i.party_name }
@@ -139,7 +144,7 @@ export function BookingInvoicingTab(props: Props) {
                     <td className="px-3 text-right">
                       <span className="inline-flex items-center justify-end gap-3">
                         {p.bal > 0.005 && mayPay
-                          ? <Button size="sm" onClick={() => setPayFor(ri)} data-testid="mark-paid">Paid</Button>
+                          ? <Button size="sm" onClick={() => setPayFor(ri)} data-testid="mark-paid">{rks ? 'Record payment' : 'Paid'}</Button>
                           : <button className="text-[12px] font-medium text-link hover:underline" onClick={() => setPayFor(ri)}>{noDecl && mayPay ? 'Add declaration' : mine.length ? 'Payments' : 'View'}</button>}
                         {/* 2060 (Ameya 20 Dec): Make Receipt, to the right of Paid, for a paid Tax Invoice */}
                         <MakeReceiptButton invoiceId={i.id} docKind={i.doc_kind} status={i.status} compact />

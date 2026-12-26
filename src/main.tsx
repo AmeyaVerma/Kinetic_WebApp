@@ -29,6 +29,7 @@ import './styles/fedrex-v2.css' // Fedrex UI v2 (Siddharth, 21 Dec): the v2 mock
 import './styles/kinetic-v2.css' // Kinetic UI v2 (Siddharth, 22 Dec): the v2 mockups' design only, no new cards or data; Kinetic only
 import './styles/no-glow.css' // RKS + Fedrex: no glow behind menus, pop-ups and panels (Siddharth, 20 Dec); last so it wins
 import './styles/calm-glass.css' // Calm glass (Siddharth, 22 Dec): see-through frosted cards over a brand gradient, all three companies; loaded last
+import './styles/md-view.css' // the MD view of RKS (25 Dec 2026)
 import './styles/few-colours.css' // Fewer colours (Siddharth, 23 Dec): one page tint, red only for late; after calm-glass
 import './styles/quick-motion.css' // Quick and minimal sign-in, chooser and company-opening motion (Siddharth, 22 Dec); loaded last
 import './styles/typography.css' // One font, one size scale, sentence-case labels (Siddharth, 23 Dec); loaded last
@@ -48,6 +49,7 @@ import { installMotion } from './lib/motionKit'
 import { Toaster } from './components/ui/Toast'
 import { useAuthStore } from './store/useAuthStore'
 import { companyKindOf } from './lib/company'
+import { startFeatures } from './lib/features'
 import { tabCompanyKind } from './lib/portalHost'
 
 installErrorTracking(supabase)
@@ -60,6 +62,7 @@ void supabase.auth.getSession().then(({ data }) => { if (data.session) void warm
 installVersionWatch()
 // Every Save / Update / Submit press shows Saved, or why it was not saved (Ameya, Dec 17). RKS only: the open RKS company, or the RKS portal tab.
 installMotion()
+startFeatures() // the open company's switches (SQL 3620)
 installSaveFeedback(() => {
   const s = useAuthStore.getState()
   return companyKindOf(s.companies.find((c) => c.id === s.activeCompanyId)?.name) === 'rks' || tabCompanyKind() === 'rks'

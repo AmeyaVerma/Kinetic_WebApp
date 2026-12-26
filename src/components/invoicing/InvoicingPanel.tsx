@@ -1,7 +1,7 @@
 import { useCompanyKind, useFfKind, useRksLook } from '../../lib/company'
 import { useAccess } from '../../lib/access'
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { useStepState } from '../../lib/historyStep'
 import { supabase } from '../../lib/supabaseClient'
 import { Button } from '../ui/Button'
@@ -69,6 +69,7 @@ export function ReleaseStrip({ ff, booking }: { ff?: { id: string }; booking?: {
   const access = useAccess()
   const rksStrip = useRksLook()
   const rksCoStrip = useCompanyKind() !== 'fedrex' // Kinetic too (21 Dec)
+  const rksOnlyStrip = useCompanyKind() === 'rks'
   const [blocked, setBlocked] = useState<string | null>(null)
   const [reason, setReason] = useState('')
   const [msg, setMsg] = useState('')
@@ -78,6 +79,17 @@ export function ReleaseStrip({ ff, booking }: { ff?: { id: string }; booking?: {
   }, [booking?.id, ff?.id]) // ids, not the objects: callers pass `ff={{ id, ref }}` made fresh on every render, which refetched on every render
   useEffect(() => { void load() }, [load])
   if (!blocked) return null
+  // F78: at RKS there is one DO rule and one place to release it, the Lifecycle step; the second button here never unlocked that step
+  if (rksOnlyStrip && ff) {
+    if (/^No invoice is raised/.test(blocked)) return null // nothing to release yet: the booking is still early
+    return (
+      <div className="rounded-btn border border-line bg-surface-2/50 p-3 text-xs" data-testid="do-strip">
+        <p className="font-semibold text-heading">The DO cannot go to the CHA yet</p>
+        <p className="mt-0.5 text-accent-orange">{blocked}</p>
+        <Link to={{ search: '?tab=lifecycle' }} className="bk-link mt-1 inline-block font-semibold">Open the step "DO release to CHA"</Link>
+      </div>
+    )
+  }
   return (
     <div className="rounded-btn border border-line bg-surface-2/50 p-3 text-xs">
       <p className="font-semibold text-heading">Release of documents and the Delivery Order</p>
@@ -86,7 +98,7 @@ export function ReleaseStrip({ ff, booking }: { ff?: { id: string }; booking?: {
       {(rksStrip ? access.can('acc.invoice.override_release.use') : role === 'admin') && (
         <div className="mt-2 flex flex-wrap items-center gap-2">
           <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Reason for releasing before payment (required, logged)" className="min-w-[18rem] flex-1 rounded-input border border-line bg-surface px-3 py-1.5" />
-          <Button size="sm" variant="secondary" disabled={!reason.trim()} className="disabled:opacity-50" onClick={async () => {
+          <Button size="sm" variant="secondary" disabled={reason.trim().length < (rksStrip ? 10 : 1)} title={rksStrip ? '10 letters or more' : undefined} className="disabled:opacity-50" onClick={async () => {
             const { error } = await supabase.rpc('override_release', { p_booking: booking?.id ?? null, p_ff: ff?.id ?? null, p_reason: reason })
             setMsg(error ? error.message : 'Override recorded with your name and the reason.')
             if (!error) { setReason(''); await load() }
@@ -118,6 +130,8 @@ export function InvoicingPanel({
   lane?: { mode?: string | null; origin?: string | null; destination?: string | null }
 }) {
   const isRksKind = useFfKind() === 'rks'
+  const rksOnly = useCompanyKind() === 'rks'
+  const payWords = useCompanyKind() !== 'fedrex' // F164: "Record payment", on Kinetic too
   const isRksPanel = isRksKind && !booking
   // 1750 (change 10): on a Kinetic NVOCC booking the proforma rows get the same Docs missing column. It shows only once the database
   // answers for them (SQL 1750), so before that the tab looks as it does today. Never on RKS or Fedrex.
@@ -355,7 +369,7 @@ export function InvoicingPanel({
       <div className="overflow-x-auto">
         {receiptFor && <ReceiptsDialog invoice={receiptFor} onClose={() => setReceiptFor(null)} onChanged={() => void load()} />}
         {deleteFor && <AdminDeleteInvoiceDialog invoiceId={deleteFor} onClose={() => setDeleteFor(null)} onDeleted={() => { setDeleteFor(null); void load() }} />}
-        <table className="w-full min-w-[820px] text-left text-sm">
+        <table className={`w-full min-w-[820px] text-left text-sm ${rksOnly ? 'phone-cards inv-cards' : ''}`}>
           <thead>
             <tr className="border-b-2 border-line text-[11px] font-semibold uppercase tracking-wide text-muted">
               <th className="px-3 py-2">Type</th><th className="px-3 py-2">Reference</th><th className="px-3 py-2">Date</th><th className="px-3 py-2">Party</th>
@@ -400,9 +414,10 @@ export function InvoicingPanel({
                         {(i as { customer_po_number?: string | null }).customer_po_number && <span className="rounded-badge bg-surface-2 px-1.5 py-px text-[10px] text-muted" title="Customer PO">PO {(i as { customer_po_number?: string | null }).customer_po_number}{(i as { customer_po_path?: string | null }).customer_po_path ? ' + file' : ''}</span>}
                         {bal.has(i.id) && mayReceipt && (
                           <button className="font-semibold text-link hover:underline" data-testid="invoice-receipts" title="Record or see receipts on this invoice" onClick={() => setReceiptFor({ id: i.id, ref: numberOf(i), currency: i.currency ?? 'INR', total: Number(i.grand_total ?? i.total_inr ?? 0), party: i.party_name })}>
-                            {isRksKind ? ((bal.get(i.id) as number) > 0.005 ? `Paid · due ${money(bal.get(i.id) as number)}` : 'Payments') : <>Receipts{(bal.get(i.id) as number) > 0.005 ? ` · due ${money(bal.get(i.id) as number)}` : i.doc_kind === 'Proforma' ? ' · settled' : ' · paid'}</>}
+                            {isRksKind ? ((bal.get(i.id) as number) > 0.005 ? (payWords ? 'Record payment' : `Paid · due ${money(bal.get(i.id) as number)}`) : 'Payments') : payWords ? ((bal.get(i.id) as number) > 0.005 ? 'Record payment' : 'Payments') : <>Receipts{(bal.get(i.id) as number) > 0.005 ? ` · due ${money(bal.get(i.id) as number)}` : i.doc_kind === 'Proforma' ? ' · settled' : ' · paid'}</>}
                           </button>
                         )}
+                        {payWords && (bal.get(i.id) ?? 0) > 0.005 && <span className="whitespace-nowrap text-[12px] text-muted" data-testid="invoice-due">Due {i.currency && i.currency !== 'INR' ? `${i.currency} ` : ''}{money(bal.get(i.id) as number)}</span>}
                         {/* 2060 (Ameya 20 Dec): Make Receipt, to the right of Paid / Payments, for a paid Tax Invoice */}
                         <MakeReceiptButton invoiceId={i.id} docKind={i.doc_kind} status={i.status} compact />
                         {i.zoho_invoice_id

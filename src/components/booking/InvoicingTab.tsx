@@ -3,6 +3,7 @@ import { Plus, Trash2 } from 'lucide-react'
 import { Button } from '../ui/Button'
 import { Select, TextInput } from '../ui/Field'
 import { InvoiceRecords } from './InvoiceRecords'
+import { PortCostsCard } from '../kinetic/port/PortCostsCard'
 import { InvoicingPanel } from '../invoicing/InvoicingPanel'
 import { ItemPickField } from '../invoicing/ItemSearch'
 import { useDataStore } from '../../store/useDataStore'
@@ -97,6 +98,9 @@ export function InvoicingTab({
 
       {booking.dbId && sees && <InvoicingPanel onHold={booking.workflowStatus === 'Hold'} booking={{ id: booking.dbId, ref: booking.bookingRef }} partyId={booking.bookingPartyId || null} prefill={prefill} lane={{ mode: 'Sea FCL', origin: booking.pol, destination: booking.pod }} />}
 
+      {/* 26 Dec (D9): our share of the surveyor's port invoices on this booking */}
+      {kineticNvocc && booking.dbId && sees && <PortCostsCard bookingId={booking.dbId} />}
+
       {/* Kinetic P4: detention bills raised on Free days and D&D, waiting to go on a KLINV */}
       {kineticNvocc && booking.dbId && sees && <KlDetentionToInvoice bookingId={booking.dbId} onPrefill={(lines) => setPrefill({ lines, nonce: Date.now() })} />}
       {/* Kinetic P7: repairs the user caused, waiting for a KLDN */}
@@ -121,7 +125,7 @@ export function InvoicingTab({
       {/* Rates / charge sheet (doc §8 "Rates tab") */}
       <div>
         <div className="mb-3 flex items-center justify-between">
-          <p className="text-xs font-semibold uppercase tracking-wide text-muted">Charge sheet: pick lines, then prefill an invoice</p>
+          <p className="text-xs font-semibold uppercase tracking-wide text-muted">Charge sheet — select lines, then prefill an invoice</p>
           <Button size="sm" variant="secondary" onClick={() => setAdding((v) => !v)}>
             <Plus size={13} /> Add line
           </Button>

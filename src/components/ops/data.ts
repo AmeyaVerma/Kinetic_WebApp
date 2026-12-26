@@ -1,11 +1,15 @@
 import { containerBreakdown, groupTypes } from '../../lib/containerLabel'
 import { coalesce } from '../../lib/coalesce'
 import { supabase } from '../../lib/supabaseClient'
-import { checklistFor } from '../../lib/docChecklist'
+import { checklistFor, docDue } from '../../lib/docChecklist'
+import { companyKindOf } from '../../lib/companyKind'
+import { useAuthStore } from '../../store/useAuthStore'
 import { isoDay, nameKey, pickSpelling, todayIso, addDays } from './format'
 import { ownSteps } from '../rks-booking/lifecycleSpec'
 import { plainStepName, stepProgress, type ProgTick } from '../../lib/stepProgress'
 import { onBoard } from '../../lib/onBoard'
+import { holdWord } from '../../lib/holdReasons'
+import { fpodDiffersFrom } from '../../lib/fpod'
 import { teuOfBooking } from '../reports/ops/teu'
 
 /**
@@ -16,11 +20,11 @@ import { teuOfBooking } from '../reports/ops/teu'
 
 /** Columns read for every booking row. Every one exists today (checked against the store mapping). None is money. */
 const BOOKING_COLS = [
-  'id', 'ref', 'booking_type', 'mode', 'customer_id', 'customer_name', 'agent_name', 'agent_ref', 'agent_booking_no', 'line_booking_no',
+  'id', 'ref', 'booking_type', 'mode', 'customer_id', 'customer_name', 'agent_name', 'agent_ref', 'agent_booking_no', 'line_booking_no', 'customer_reference',
   'origin', 'destination', 'port_of_loading', 'port_of_loading_id', 'origin_port_id', 'destination_port_id',
   'line_name', 'vessel_name', 'voyage_no', 'pol_etd', 'pol_eta', 'pod_eta', 'eta', 'etd', 'number_of_containers',
   'lc_stage', 'lc_closed', 'lc_last_at', 'lc_last_step', 'lc_last_by', 'lc_done', 'lc_total', 'lc_next',
-  'on_hold', 'hold_reason', 'remark', 'created_at', 'closed_at', 'workflow_status', 'cfs_name', 'fpod', 'hbl_no',
+  'on_hold', 'hold_reason', 'remark', 'created_at', 'closed_at', 'workflow_status', 'cfs_name', 'fpod', 'fpod_port_id', 'hbl_no',
   'size_of_container', 'container_type',
 ].join(', ')
 
@@ -35,12 +39,15 @@ export interface OpsBooking {
   customerKey: string
   agent: string
   theirRef: string
+  /** The customer's own reference (their PO or order number), as typed on New booking or Shipment. */
+  customerRef?: string
   /** The shipping line's booking number as typed on the booking (blank when not entered yet). Drives Bookings > Booking pending. */
   lineBookingNo: string
   pol: string
   pod: string
   /** Final port of discharge, when the booking has one. */
   fpod: string
+  fpodId?: string | null
   polId: string | null
   podId: string | null
   line: string
@@ -113,8 +120,8 @@ function toBooking(r: Record<string, unknown>): OpsBooking {
   return {
     id: s(r.id), ref: s(r.ref), type, mode: s(r.mode),
     customer: s(r.customer_name).trim(), customerKey: nameKey(s(r.customer_name)),
-    agent: s(r.agent_name), theirRef: s(r.line_booking_no || r.agent_booking_no), lineBookingNo: s(r.line_booking_no).trim(),
-    pol: s(r.port_of_loading || r.origin), pod: s(r.destination), fpod: s(r.fpod), polId: (r.port_of_loading_id ?? r.origin_port_id ?? null) as string | null, podId: (r.destination_port_id ?? null) as string | null,
+    agent: s(r.agent_name), theirRef: s(r.line_booking_no || r.agent_booking_no), customerRef: s(r.customer_reference), lineBookingNo: s(r.line_booking_no).trim(),
+    pol: s(r.port_of_loading || r.origin), pod: s(r.destination), fpod: s(r.fpod), fpodId: (r.fpod_port_id ?? null) as string | null, polId: (r.port_of_loading_id ?? r.origin_port_id ?? null) as string | null, podId: (r.destination_port_id ?? null) as string | null,
     line: s(r.line_name), vessel: s(r.vessel_name), voyage: s(r.voyage_no),
     etd: (r.pol_etd ?? r.etd ?? null) as string | null, eta: (r.pod_eta ?? r.eta ?? null) as string | null,
     containers: parseInt(s(r.number_of_containers) || '0', 10) || 0, teu: 0, unsized: 0, containerNos: [], sizeType: containerBreakdown({ count: s(r.number_of_containers), size: s(r.size_of_container), type: s(r.container_type) }),
@@ -277,6 +284,8 @@ export async function loadSteps(): Promise<Step[]> {
   }))
 }
 
+const rksNow = (): boolean => { const a = useAuthStore.getState(); return a.companies.some((c) => c.id === a.activeCompanyId && companyKindOf(c.name) === 'rks') }
+
 /** 59: the invoicing steps are left out for anyone the booking page leaves them out for (ff_steps_for), so the counts agree. */
 export const visibleSteps = (steps: Step[], seeInvoiceSteps: boolean) => (seeInvoiceSteps ? steps : steps.filter((x) => !x.invoicing))
 
@@ -285,9 +294,11 @@ export const visibleSteps = (steps: Step[], seeInvoiceSteps: boolean) => (seeInv
  * Staff sweep 12 Dec: the booking page (ff_steps_raw) takes the steps of the booking's own mode when lc_v3 is on, else only the
  * steps with no mode. Mixing both lists made the Bookings list and Tracker say "Step 3 of 34" and "Next: Pre-alert received" while
  * the booking said "Step 3 of 28" and "Next: Booking request received". The same rule is used here when the flag is known. */
-export function stepsFor(b: Pick<OpsBooking, 'type' | 'mode'> & { lcV3?: boolean | null; fpod?: string; pod?: string }, steps: Step[]): Step[] {
+export function stepsFor(b: Pick<OpsBooking, 'type' | 'mode'> & { lcV3?: boolean | null; fpod?: string; pod?: string; fpodId?: string | null; podId?: string | null }, steps: Step[]): Step[] {
   // final decisions 14 Dec (SQL 1122): "Arrived at FPOD" belongs only to a booking whose FPOD differs from its POD, as on the booking page (ff_steps_raw)
-  const mine = ownSteps(steps.filter((x) => x.direction === b.type && (x.code !== 'imp_fpod_arrived' || fpodDiffersFrom(b.fpod, b.pod))), b.type)
+  // 25 Dec (SQL 3430, F76): on RKS a booking that goes on to an ICD has no "Job order sent to CFS"; the same test decides both
+  const onward = fpodDiffersFrom(b.fpod, b.pod, b.fpodId, b.podId), noJobOrder = onward && rksNow()
+  const mine = ownSteps(steps.filter((x) => x.direction === b.type && (x.code !== 'imp_fpod_arrived' || onward) && !(noJobOrder && x.code === 'imp_job_order')), b.type)
   if (b.lcV3 != null) {
     const want = b.lcV3 ? (b.mode || null) : null
     const exact = mine.filter((x) => (x.mode || null) === want)
@@ -296,10 +307,6 @@ export function stepsFor(b: Pick<OpsBooking, 'type' | 'mode'> & { lcV3?: boolean
   const modeHit = mine.filter((x) => !x.mode || x.mode === b.mode)
   return (modeHit.length ? modeHit : mine).sort((a, c) => a.seq - c.seq)
 }
-
-const lowTrim = (v: string | null | undefined) => String(v ?? '').trim().toLowerCase()
-/** FPOD set and not the same port as POD. */
-export const fpodDiffersFrom = (fpod: string | null | undefined, pod: string | null | undefined) => !!lowTrim(fpod) && lowTrim(fpod) !== lowTrim(pod)
 
 /** Live ticks (ticked or skipped, not unticked) per booking: booking id → step id → whether it was marked Not applicable. */
 export type TickMap = Map<string, Map<string, ProgTick>>
@@ -364,7 +371,7 @@ const has = (t: string, ...words: string[]) => words.some((w) => t.includes(w))
  * one the booking page, Home, the Tracker and the DSR show. Before that, the old rule read from the last step's name.
  */
 export function chipOf(b: OpsBooking): { kind: ChipKind; label: string } {
-  if (b.onHold) return { kind: 'hold', label: 'On hold' }
+  if (b.onHold) return { kind: 'hold', label: holdWord(b.holdReason) }
   if (b.engine) return { kind: b.engine.chip, label: b.engine.chipLabel }
   if (b.closed) return { kind: 'delivered', label: 'Closed' }
   const t = b.stage.toLowerCase()
@@ -477,9 +484,10 @@ export function isMine(b: OpsBooking, me: { id?: string | null; name?: string | 
   return !!me.name && !!b.lastBy && nameKey(b.lastBy) === nameKey(me.name)
 }
 
-/** Documents pending (section 10): the live bookings whose mandatory document checklist is incomplete. */
+/** Documents pending (section 10): the live bookings whose mandatory document checklist is incomplete. At RKS a document counts once its step is
+ * reached (F168, docDue): a booking that has not sailed is not pending for want of a DO. Closing still needs every one of them. */
 export async function loadDocsIncomplete(live: OpsBooking[]): Promise<Set<string>> {
-  const ids = live.map((b) => b.id)
+  const ids = live.map((b) => b.id), rks = rksNow()
   const files = new Map<string, Set<string>>()
   for (let i = 0; i < ids.length; i += 300) {
     const { data } = await readAll((from, to) => supabase.from('ff_doc_files').select('ff_shipment_id, slot, status').in('ff_shipment_id', ids.slice(i, i + 300)).is('deleted_at', null).order('id').range(from, to))
@@ -494,7 +502,9 @@ export async function loadDocsIncomplete(live: OpsBooking[]): Promise<Set<string
     if (!b.type) continue
     const have = files.get(b.id) ?? new Set<string>()
     const items = checklistFor({ bookingType: b.type, mode: b.mode as never, hazmatStatus: undefined }, have)
-    if (items.some((c) => c.mandatory && !have.has(c.slot) && !(c.either && have.has(c.either)))) out.add(b.id)
+    const at = chipOf({ ...b, onHold: false }).kind, arrived = at === 'arrived' || at === 'delivered' || (at === 'customs' && b.type === 'Import')
+    const due = { type: b.type, arrived, sailed: arrived || at === 'transit', lineNo: !!b.lineBookingNo.trim() }
+    if (items.some((c) => c.mandatory && !have.has(c.slot) && !(c.either && have.has(c.either)) && (!rks || docDue(c.slot, due)))) out.add(b.id)
   }
   return out
 }

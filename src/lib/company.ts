@@ -11,9 +11,12 @@ export const BRAND: Record<CompanyKind, { name: string; tagline: string; short: 
 }
 
 
+/** Which company a row of the company list is: the mark on its row in the database (SQL 3620); by its name only where that mark is not there. */
+export const companyKindFrom = (c: { name?: string | null; kind?: CompanyKind } | null | undefined): CompanyKind => c?.kind ?? companyKindOf(c?.name)
+
 /** The active company's kind. Before a company is chosen this reads as Kinetic (the chooser and login are shown then). */
 export function useCompanyKind(): CompanyKind {
-  return useAuthStore((s) => companyKindOf(s.companies.find((c) => c.id === s.activeCompanyId)?.name))
+  return useAuthStore((s) => companyKindFrom(s.companies.find((c) => c.id === s.activeCompanyId)))
 }
 
 /**
@@ -24,15 +27,27 @@ export function useCompanyKind(): CompanyKind {
 export function useFfKind(): CompanyKind {
   return useAuthStore((s) => {
     const c = s.companies.find((x) => x.id === s.activeCompanyId)
-    return companyKindOf(c?.name) === 'rks' || c?.ffRules ? 'rks' : 'kinetic'
+    return companyKindFrom(c) === 'rks' || c?.ffRules ? 'rks' : 'kinetic'
   })
+}
+
+/** The open company is RKS, for code outside a component. */
+export function isRksCompany(): boolean {
+  const s = useAuthStore.getState()
+  return companyKindFrom(s.companies.find((c) => c.id === s.activeCompanyId)) === 'rks'
+}
+
+/** The open company is Kinetic, for code outside a component. */
+export function isKineticCompany(): boolean {
+  const s = useAuthStore.getState()
+  return companyKindFrom(s.companies.find((c) => c.id === s.activeCompanyId)) === 'kinetic'
 }
 
 /** Non-hook form of useFfKind(): does this company (default: the open one) run the RKS booking rules? Used by master pickers and other plain functions. */
 export function ffRulesOn(companyId?: string | null): boolean {
   const s = useAuthStore.getState()
   const c = s.companies.find((x) => x.id === (companyId ?? s.activeCompanyId))
-  return companyKindOf(c?.name) === 'rks' || !!c?.ffRules
+  return companyKindFrom(c) === 'rks' || !!c?.ffRules
 }
 
 /**
@@ -42,7 +57,7 @@ export function ffRulesOn(companyId?: string | null): boolean {
 export function useTicksOn(): boolean {
   return useAuthStore((s) => {
     const c = s.companies.find((x) => x.id === s.activeCompanyId)
-    return companyKindOf(c?.name) !== 'kinetic' || !!c?.ffRules || !!c?.ticksOn
+    return companyKindFrom(c) !== 'kinetic' || !!c?.ffRules || !!c?.ticksOn
   })
 }
 
@@ -53,16 +68,16 @@ export function useTicksOn(): boolean {
  */
 export const rksLook = (k: CompanyKind): boolean => k === 'rks' || k === 'kinetic'
 export function useRksLook(): boolean {
-  return useAuthStore((s) => rksLook(companyKindOf(s.companies.find((c) => c.id === s.activeCompanyId)?.name)))
+  return useAuthStore((s) => rksLook(companyKindFrom(s.companies.find((c) => c.id === s.activeCompanyId))))
 }
 /** Non-hook form of useRksLook() for plain functions. */
 export function rksLookOn(companyId?: string | null): boolean {
   const s = useAuthStore.getState()
-  return rksLook(companyKindOf(s.companies.find((c) => c.id === (companyId ?? s.activeCompanyId))?.name))
+  return rksLook(companyKindFrom(s.companies.find((c) => c.id === (companyId ?? s.activeCompanyId))))
 }
 
 /** Modules that exist only for Kinetic (NVOCC carrier work, containers, HR, agents). RKS never shows or opens them. */
-export const KINETIC_ONLY_PATHS = ['/free-days', '/documents', '/nvocc', '/mnr', '/portal/agent', '/requests', '/master/containers', '/fleet', '/dnd', '/bl', '/do', '/agreements']
+export const KINETIC_ONLY_PATHS = ['/free-days', '/documents', '/nvocc', '/mnr', '/portal/agent', '/requests', '/master/containers', '/fleet', '/dnd', '/bl', '/do', '/agreements', '/port-invoices']
 /** Pages RKS no longer has (K8: Quotations is gone from the sidebar and its route). Kinetic keeps them. */
 export const KINETIC_ONLY_EXACT = ['/freight/quotations', '/bookings']
 

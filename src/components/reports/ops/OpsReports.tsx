@@ -12,6 +12,7 @@ import { ArrivalsReport, ByFieldReport, OwnerView, StatusReport, type Scope } fr
 import { GroupVolumes } from './GroupVolumes'
 import { VIZ } from './Charts'
 import { useCompanyKind } from '../../../lib/company'
+import { useSimpleView } from '../../../lib/simpleView'
 import { NvoccReports } from '../../../pages/kinetic/reports/NvoccReports'
 import { EnquiryReports } from '../../enquiries/EnquiryReports'
 import { KlEnquiryReports } from '../../kinetic/KlEnquiryReports'
@@ -41,6 +42,7 @@ const OLD_VIEW: Record<string, View> = { volume: 'overview', mom: 'customers', e
 export function OpsReports() {
   const access = useAccess()
   const admin = useIsAdmin()
+  const simple = useSimpleView()
   const [params, setParams] = useSearchParams()
   const [data, setData] = useState<OpsData | null>(null)
   const [err, setErr] = useState('')
@@ -69,12 +71,12 @@ export function OpsReports() {
     // RKS 19 Dec: transit time per shipping line, POL ETD to POD ETA, actual dates where filled in; RKS only
     ...(!kineticCo ? [{ key: 'transit' as View, label: 'Transit time' }] : []),
     // 20 Dec (page plan, Ameya "Build it"): MNR Pendency and Repairs reports moved here from the MNR page; RKS only
-    // 24 Dec: Kinetic too (Empty offloading status, pendency and repairs)
-    { key: 'mnr' as View, label: 'MNR' },
+    ...(rksOnly ? [{ key: 'mnr' as View, label: 'MNR' }] : []),
     { key: 'builder', label: 'Report builder' },
     // RKS change 6 (19 Dec): win rate, loss reasons, agent lag and lane strength from the enquiries; Admin only (Kinetic too since 19 Dec)
     ...(admin ? [{ key: 'enquiries' as View, label: 'Enquiries', admin: true }] : []),
-    ...(admin ? [{ key: 'group' as View, label: 'Group view', admin: true }] : []),
+    // F33 (25 Dec): Siddharth and Ameya keep the Group view; the MD view shows RKS only
+    ...(admin && !simple ? [{ key: 'group' as View, label: 'Group view', admin: true }] : []),
   ]
   const rawView = params.get('view') ?? ''
   const asked = (OLD_VIEW[rawView] ?? rawView) as View
@@ -96,6 +98,7 @@ export function OpsReports() {
   const toMonth = (s: Scope, m?: string): Scope => (m ? { ...s, fromMonth: m, toMonth: m } : s)
   const pickCustomer = (c: string, m?: string) => { setScope((s) => toMonth({ ...s, customer: c }, m)); if (view === 'overview') go('customers') }
 
+  const [showFilters, setShowFilters] = useState(false)
   if (!canSee) {
     return (
       <div className="space-y-4">
@@ -113,7 +116,16 @@ export function OpsReports() {
         actions={<button type="button" onClick={() => { setData(null); void load() }} className="inline-flex items-center gap-1 rounded-btn border border-border px-3 py-1.5 text-[12px] text-text hover:bg-surface-head"><RefreshCw size={13} />Refresh</button>} />
 
       {/* RKS (Ameya, 21 Dec): the tabs in four plain groups, with no coloured dots */}
-      <nav className="flex flex-wrap items-end gap-x-5 gap-y-2 border-b border-border pb-2" aria-label="Reports">
+      {/* F177: a phone has one list of reports and one Filters button, so the first figure is on the first screen */}
+      <div className="flex items-end gap-2 md:hidden" data-testid="reports-phone">
+        <label className="min-w-0 flex-1 text-[13px] text-text-muted">Report
+          <select aria-label="Report" value={view} onChange={(e) => go(e.target.value as typeof view)} className="mt-0.5 block w-full rounded-input border border-border bg-surface px-3 py-2 text-text">
+            {TAB_GROUPS.map((g) => ({ g, ts: tabs.filter((t) => groupOf(t.key) === g) })).filter((x) => x.ts.length).map(({ g, ts }) => <optgroup key={g} label={g}>{ts.map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}</optgroup>)}
+          </select>
+        </label>
+        {usesScope && <button type="button" className="shrink-0 rounded-btn border border-border bg-surface px-4 text-[13px] font-semibold text-text" aria-expanded={showFilters} onClick={() => setShowFilters((v) => !v)}>Filters{anyFilter ? ' (on)' : ''}</button>}
+      </div>
+      <nav className="flex flex-wrap items-end gap-x-5 gap-y-2 border-b border-border pb-2 max-md:hidden" aria-label="Reports">
         {TAB_GROUPS.map((g) => ({ g, ts: tabs.filter((t) => groupOf(t.key) === g) })).filter((x) => x.ts.length).map(({ g, ts }) => (
           <div key={g} className="flex flex-col gap-1">
             <span className="px-3 text-[11px] font-semibold uppercase tracking-[0.06em] text-text-muted">{g}</span>
@@ -130,7 +142,7 @@ export function OpsReports() {
       </nav>
 
       {usesScope && (
-        <div className="flex flex-wrap items-center gap-2">
+        <div className={`flex flex-wrap items-center gap-2 max-md:[&>select]:w-[calc(50%-4px)] max-md:[&>select]:max-w-none ${showFilters ? '' : 'max-md:hidden'}`}>
           <select aria-label="Financial year" value={scope.fy} onChange={(e) => setScope((s) => ({ ...s, fy: Number(e.target.value), fromMonth: '', toMonth: '' }))} className={sel}>
             {fyOptions.map((y) => <option key={y} value={y}>{fyLabel(y)}</option>)}
           </select>
@@ -167,8 +179,8 @@ export function OpsReports() {
       {/* RKS animation 55: switching report cross-fades the report below */}
       <div key={view} className="m-fade space-y-4">
       {view === 'nvocc' && kineticCo && <NvoccReports />}
-      {view === 'group' && admin && <GroupVolumes fy={scope.fy} />}
-      {view === 'mnr' && <MnrReportsTab />}
+      {view === 'group' && admin && !simple && <GroupVolumes fy={scope.fy} />}
+      {view === 'mnr' && rksOnly && <MnrReportsTab />}
       {!['group', 'nvocc', 'mnr'].includes(view) && !data && !err && <p className="py-10 text-center text-[12px] text-text-muted">Reading the bookings…</p>}
       {data && (
         <>

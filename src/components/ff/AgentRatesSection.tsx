@@ -1,11 +1,14 @@
 import { fmtDate, fmtDateTime } from '../../lib/dates'
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { Button } from '../ui/Button'
 import { Select, TextInput } from '../ui/Field'
 import { Loading } from '../ui/Loading'
 import { supabase } from '../../lib/supabaseClient'
 import { money } from '../../lib/invoiceCalc'
 import { AMT } from '../../lib/amountTone'
+import { useCompanyKind } from '../../lib/company'
+import { useDataStore } from '../../store/useDataStore'
 import { useAccess } from '../../lib/access'
 import { useIsAdminView } from '../ui/AdminOnlyTag'
 import { agentProfit, agentRebate, bookingRebate, buyMismatch, INCENTIVE_COL, isPrepaidTerms, loadPartyNames, REBATE_COLS, rebateLabel, savedPayableToLine, type RebateDir } from '../../lib/agentRates'
@@ -58,6 +61,9 @@ export function AgentRatesSection({ shipmentDbId, agentId, direction, onNoteCrea
   const [noteMsg, setNoteMsg] = useState('')
   const [agreed, setAgreed] = useState<{ size: string | null; direction: string | null; rate: number; currency: string; charge: string }[]>([])
   const [prepaid, setPrepaid] = useState(false)
+  // F126 (25 Dec): with no MBL freight terms, whether the rebate counts is not known, so the screen says so and asks for them (a reminder, never a block)
+  const [noTerms, setNoTerms] = useState(false)
+  const rks = useCompanyKind() === 'rks'
   // 1975: one rebate direction and party for the booking (null party on From = the agent)
   const [reb, setReb] = useState<{ dir: RebateDir; partyId: string | null; partyName: string }>({ dir: 'from', partyId: null, partyName: '' })
   const [rebBase, setRebBase] = useState('')
@@ -93,6 +99,7 @@ export function AgentRatesSection({ shipmentDbId, agentId, direction, onNoteCrea
     setReb(rb); setRebBase(JSON.stringify([rb.dir, rb.partyId]))
     const terms = sh as { mbl_freight_terms: string | null; freight_terms: string | null } | null
     setPrepaid(isPrepaidTerms(terms?.mbl_freight_terms, terms?.freight_terms))
+    setNoTerms(!!terms && !(terms.mbl_freight_terms ?? '').trim() && !(terms.freight_terms ?? '').trim())
     const qty = new Map((cx?.types ?? []).map((t) => [t.type, t.qty]))
     const byType = new Map(dbRows.map((d) => [d.container_type, d]))
     const types = [...new Set([...qty.keys(), ...dbRows.map((d) => d.container_type)])].sort()
@@ -165,6 +172,7 @@ export function AgentRatesSection({ shipmentDbId, agentId, direction, onNoteCrea
     setBusy(false)
     if (error) { setMsg(error.message); return }
     setMsg(simple ? 'Rates saved.' : 'Agent rates saved.')
+    window.dispatchEvent(new Event('rks-rates-saved')) // the Rates card on the Overview reads them again
     setHist(null)
     await load()
   }
@@ -218,6 +226,28 @@ export function AgentRatesSection({ shipmentDbId, agentId, direction, onNoteCrea
   const incOn = hasIncentive && showProfit
   if (!mayView) return null
   if (loading) return <Loading />
+  const setTerms = async (v: 'Collect' | 'Prepaid') => {
+    if (!shipmentDbId) return
+    setBusy(true); setMsg('')
+    const { error } = await supabase.from('ff_shipments').update({ mbl_freight_terms: v }).eq('id', shipmentDbId)
+    setBusy(false)
+    if (error) { setMsg(error.message); return }
+    setPrepaid(v === 'Prepaid'); setNoTerms(false); setMsg(`Freight terms: ${v}.`)
+    void useDataStore.getState().fetchFfShipments()
+  }
+  const termsAsk = rks && noTerms ? (
+    <div className="flex flex-wrap items-center gap-3 rounded-btn border border-warning/40 bg-chip-customs-bg px-3 py-2 text-[12px] text-chip-customs-fg" data-testid="terms-not-set">
+      <p className="min-w-0 flex-1 basis-[14rem]"><b className="font-semibold">Freight terms not set.</b> The profit and the agent's rebate depend on them.</p>
+      {mayEdit && <span className="flex gap-2">{(['Collect', 'Prepaid'] as const).map((v) => <button key={v} type="button" disabled={busy} className="h-10 rounded-btn border border-line bg-card px-4 text-[13px] font-semibold text-heading hover:bg-surface-2 disabled:opacity-60" onClick={() => void setTerms(v)}>{v}</button>)}</span>}
+    </div>
+  ) : null
+  // F84, F125: one side of a rate alone gives no profit, so it is said plainly (a reminder, never a block)
+  const oneSided = rks ? rows.filter((r) => r.qty > 0 && (r.sell === null) !== (r.buy === null)) : []
+  const oneSidedNote = oneSided.length ? (
+    <p className="rounded-btn border border-warning/40 bg-chip-customs-bg px-3 py-2 text-[12px] text-chip-customs-fg" role="status" data-testid="one-sided-rate">
+      {oneSided.map((r) => `${r.type}: ${r.sell === null ? 'Sell' : 'Buy'} is not entered`).join('. ')}. Until it is, Funds leave its freight out, and a Prepaid booking shows no profit.
+    </p>
+  ) : null
   const oldNew = (r: Row) => {
     const mul = (q: number) => q * agentProfit(r.sell, r.buy, r.incentive)
     return { was: mul(r.savedQty ?? 0), now: mul(r.qty) }
@@ -227,6 +257,8 @@ export function AgentRatesSection({ shipmentDbId, agentId, direction, onNoteCrea
     const boxes = [['sell', 'Sell'], ['buy', 'Buy'], ...(incOn ? [['incentive', 'Incentive']] : [])] as ['sell' | 'buy' | 'incentive', string][]
     return (
       <div className="space-y-3" data-testid="simple-rates">
+        {termsAsk}
+        {oneSidedNote}
         {rows.length === 0 ? (
           <p className="rounded-btn border border-dashed border-line px-3 py-6 text-center text-sm text-muted">No containers on this booking yet. Rates open here for each container type once they are added.</p>
         ) : rows.map((r, i) => (
@@ -277,7 +309,7 @@ export function AgentRatesSection({ shipmentDbId, agentId, direction, onNoteCrea
     <section className="space-y-3 rounded-card border border-line bg-card p-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <p className="text-sm font-semibold text-heading">Agent rates (Admin only)</p>
+          <p className="text-sm font-semibold text-heading">Rates per container type</p>
           <p className="text-[11px] text-muted">One row per container type on this booking. Types and quantities come from Container info. Rates are per unit, and none is required.</p>
           {prepaid && <p className="mt-1 text-[11px] text-muted"><span className="rounded-full border border-line px-2 py-0.5 text-[10px] font-semibold">Prepaid</span> Only Sell and Buy count on a prepaid booking. Payable to line and the rebate are not used.</p>}
         </div>
@@ -287,6 +319,9 @@ export function AgentRatesSection({ shipmentDbId, agentId, direction, onNoteCrea
           {mayEdit && <Button size="sm" disabled={!dirty || busy} className="disabled:opacity-50" onClick={() => void save()}>{busy ? 'Saving…' : 'Save agent rates'}</Button>}
         </div>
       </div>
+
+      {termsAsk}
+      {oneSidedNote}
 
       {/* 1975: the Rebate, From or To, with a party from the parties master (collect bookings; a prepaid booking has no rebate) */}
       {!prepaid && rows.length > 0 && (
@@ -321,7 +356,35 @@ export function AgentRatesSection({ shipmentDbId, agentId, direction, onNoteCrea
       {rows.length === 0 ? (
         <p className="rounded-btn border border-dashed border-line px-3 py-4 text-center text-sm text-muted">No containers on this booking yet. Add them in Container info and a row appears here for each type.</p>
       ) : (
-        <div className="overflow-x-auto rounded-card border border-line">
+        <>
+        {/* F176: on a phone every admin gets one block per container type, as in Capt. Khurana's form, with the payable, rebate and incentive too */}
+        {rks && (
+          <div className="space-y-3 md:hidden" data-testid="rates-stacked">
+            {rows.map((r, i) => (
+              <section key={r.type} className="rounded-card border border-line p-3" aria-label={`Rates for ${r.type}`}>
+                <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-[14px] font-semibold text-heading">{r.type} <span className="ml-1 text-[13px] font-normal text-muted">{r.qty} container{r.qty === 1 ? '' : 's'}</span></p>
+                  <span className="w-24"><Select aria-label={`Currency for ${r.type}`} disabled={!mayEdit} value={r.currency} onChange={(e) => patch(r.type, { currency: e.target.value as 'USD' | 'INR' })}><option>USD</option><option>INR</option></Select></span>
+                </div>
+                <div className="space-y-2">
+                  {([['sell', 'Sell'], ['buy', 'Buy'], ...(prepaid ? [] : [['paid', 'Payable to line'], ['rebate', rebHead]]), ...(incOn ? [['incentive', 'Incentive']] : [])] as ['sell' | 'buy' | 'paid' | 'rebate' | 'incentive', string][]).map(([k, label]) => {
+                    const off = k === 'buy' && calc.per[i].expectedBuy !== null
+                    return (
+                      <label key={k} className="keep-grid grid grid-cols-[minmax(0,1fr)_8rem] items-center gap-2 text-[13px] text-heading">
+                        <span className="min-w-0 break-words">{label} <span className="text-muted">/ unit</span></span>
+                        <TextInput type="number" inputMode="decimal" min={0} step="any" className={`w-full text-right ${AMT[k]} ${off ? 'border-warn ring-1 ring-warn/60' : ''}`} disabled={!mayEdit} value={r[k] ?? ''} onChange={(e) => patch(r.type, { [k]: e.target.value === '' ? null : Math.max(0, +e.target.value) })} />
+                        {off && <span className="col-span-2 text-right text-[13px] font-semibold text-warn">Should be {money(calc.per[i].expectedBuy as number)}</span>}
+                      </label>
+                    )
+                  })}
+                </div>
+                {showProfit && <p className="mt-2 flex justify-between border-t border-line pt-2 text-[13px]"><span className="text-muted">Profit, all containers</span><b className={`font-mono ${profitTone(calc.per[i].profitUsd)}`}>{calc.per[i].profitUsd === null ? 'no exchange rate' : `USD ${money(calc.per[i].profitUsd as number)}`}</b></p>}
+              </section>
+            ))}
+            {rows.length > 1 && showProfit && <p className="flex justify-between px-3 text-[13px] font-semibold"><span>Total profit</span><span className={`font-mono ${profitTone(calc.profitUsd)}`}>{calc.profitUsd === null ? 'no exchange rate' : `USD ${money(calc.profitUsd)}`}</span></p>}
+          </div>
+        )}
+        <div className={`overflow-x-auto rounded-card border border-line ${rks ? 'max-md:hidden' : ''}`}>
           <table className="w-full text-left text-sm">
             <thead>
               <tr className="border-b border-line bg-surface-2/60 text-[11px] uppercase tracking-wide text-muted">
@@ -382,6 +445,7 @@ export function AgentRatesSection({ shipmentDbId, agentId, direction, onNoteCrea
             </tbody>
           </table>
         </div>
+        </>
       )}
 
       {showProfit && rows.length > 0 && (
@@ -413,7 +477,14 @@ export function AgentRatesSection({ shipmentDbId, agentId, direction, onNoteCrea
         </div>
       )}
 
-      {calc.rebateUsd > 0 && !dirty && mayEdit && reb.dir === 'from' && (
+      {/* F16 (25 Dec): on RKS the rebate is billed from the agent's SOA, where only Admins see it. A debit note made here would be in the invoice list staff read. */}
+      {rks && calc.rebateUsd > 0 && !dirty && mayEdit && reb.dir === 'from' && (!reb.partyId || reb.partyId === agentParty.id) && agentId && (
+        <p className="border-t border-line pt-2 text-[12px] text-muted">This rebate (USD {money(calc.rebateUsd)}) goes to {rebParty} with the month's SOA. <Link className="font-semibold text-link hover:underline" to={ctx?.request_date ? `/soa/${agentId}/${ctx.request_date.slice(0, 7)}` : `/soa?party=${agentId}`}>Open the SOA</Link></p>
+      )}
+      {rks && !noTerms && calc.rebateUsd > 0 && !dirty && mayEdit && reb.dir === 'from' && !!reb.partyId && reb.partyId !== agentParty.id && (
+        <p className="border-t border-line pt-2 text-[12px] text-muted">This rebate is from {rebParty}, not from this booking's agent, so it is not on the agent's SOA and the ERP does not bill it. It shows on our copy only.</p>
+      )}
+      {!rks && calc.rebateUsd > 0 && !dirty && mayEdit && reb.dir === 'from' && (
         <div className="flex flex-wrap items-center gap-2 border-t border-line pt-2">
           <Button size="sm" variant="secondary" onClick={() => void raiseRebateNote()}>Raise rebate debit note to {rebParty} (USD {money(calc.rebateUsd)})</Button>
           {noteMsg && <p className="text-[11px] text-heading">{noteMsg}</p>}

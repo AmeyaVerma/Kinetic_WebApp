@@ -1,4 +1,5 @@
 import { SLOTS, type DocFile, type SlotKey } from './ffDocs'
+import { isRksCompany } from './company'
 import type { FfShipment } from './types'
 
 /**
@@ -84,7 +85,9 @@ export function checklistFor(f: Pick<FfShipment, 'bookingType' | 'mode' | 'hazma
   else items = []
   const msds: CheckItem = { slot: 'MSDS', label: 'MSDS (hazardous cargo)', step: f.bookingType === 'Import' ? 'imp_request' : 'exp_line_confirmed', stepName: 'Booking request received', blocks: true }
   // G2: optional extra documents, never mandatory
-  const extra: CheckItem[] = items.length ? ([['BOOKING_REQUEST_MAIL', 'Booking request mail'], ['INSURANCE_CERT', 'Insurance certificate'], ['COO', 'Certificate of origin'], ['PHYTO_CERT', 'Phytosanitary / fumigation certificate'], ['LC', 'Letter of credit (LC)'],
+  const extra: CheckItem[] = items.length ? ([['BOOKING_REQUEST_MAIL', 'Booking request mail'],
+    // F107: the line's own booking confirmation has its row on RKS imports too, never mandatory (an export has it on its list above)
+    ...(f.bookingType === 'Import' && isRksCompany() ? [['BOOKING_COPY', 'Booking confirmation']] : []), ['INSURANCE_CERT', 'Insurance certificate'], ['COO', 'Certificate of origin'], ['PHYTO_CERT', 'Phytosanitary / fumigation certificate'], ['LC', 'Letter of credit (LC)'],
     ...(f.bookingType === 'Export' ? [['CRO_FILE', 'CRO file']] : [])] as [SlotKey, string][]).filter(([k]) => !items.some((i) => i.slot === k)).map(([slot, label]) => ({ slot, label })) : []
   items = [...items, ...extra]
   // 74: the checklist follows Import / Export: a slot marked for one direction never shows on the other (CRO file export only, DO import only)
@@ -92,6 +95,17 @@ export function checklistFor(f: Pick<FfShipment, 'bookingType' | 'mode' | 'hazma
   items = items.filter((c) => !(f.bookingType === 'Import' && side(c.slot)?.exportOnly) && !(f.bookingType === 'Export' && side(c.slot)?.importOnly))
   if (siIsIn(files)) items = items.map(hblOnly)
   return f.hazmatStatus === 'Haz' ? [msds, ...items] : items
+}
+
+/**
+ * F168: whether a mandatory document should be in by now, for the "Documents pending" count and list (never for closing, which needs them all).
+ *   Import: the BL drafts and the BLs once the ship has sailed; the DO and the freight certificate once it has arrived.
+ *   Export: the booking confirmation once the line's booking number is in; the shipping bill, LEO and BL once the ship has sailed.
+ */
+export function docDue(slot: SlotKey, b: { type: string | null; sailed: boolean; arrived: boolean; lineNo: boolean }): boolean {
+  if (b.type === 'Import' && (slot === 'DO' || slot === 'FREIGHT_CERT')) return b.arrived
+  if (b.type === 'Export' && slot === 'BOOKING_COPY') return b.lineNo || b.sailed
+  return b.sailed || b.arrived
 }
 
 export type ItemState = 'Missing' | 'Uploaded' | 'Approved'

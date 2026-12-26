@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { buildReport } from '../../src/lib/companyReport'
-import { ageing, change, ledger, misOf } from '../../src/lib/misReport'
+import { stepsOf } from '../../src/components/reports/mis/MisCharts'
+import { beforePay, payNote, versus, ageing, change, headOf, ledger, lookAt, misOf, noBill } from '../../src/lib/misReport'
 let n = 0; const ok = (t) => { n++; console.log('  ok', t) }
 const T = '2026-12-24'
 const bk = (o) => ({ id: 'a', ref: 'RKSF1', type: 'Import', customer: 'Acme', shipper: null, consignee: null, line: 'MSC', line_no: '1', pol: 'Shanghai', pod: 'Nhava Sheva', fpod: null, inland: false, cfs: 'X', cha: null, vessel: 'V 1', hbl: null, mbl: null, etd: '2026-11-20', eta: '2026-12-10', fpod_eta: null, n: 2, size: '40', hold: false, closed: false, closed_on: null, created: '2026-12-07', do_valid: null, actual: null, t: {}, boxes: [], ...o })
@@ -34,12 +35,37 @@ const mis = (o) => ({ booked: {}, zdocs: [], credits: [], receipts: [], ...o })
   assert.deepEqual(x.pace('2026-12'), { transit: { days: 20, n: 1 }, toDo: { days: 4, n: 1 }, toEmpty: { days: 10, n: 1 } }); ok('average days') }
 { const a = ageing([{ days: 0, inr: 1 }, { days: 30, inr: 2 }, { days: 31, inr: 3 }, { days: 60, inr: 4 }, { days: 61, inr: null }]); assert.deepEqual(a.map((x) => [x.n, x.inr]), [[1, 1], [1, 2], [2, 7], [1, 0]]); ok('ageing bands') }
 assert.deepEqual([change(5, 8), change(150, 100, true), change(3, 0), change(4, 4), change(20, 40)], ['-3', '+50%', '', 'Same', '-50%']); ok('change in words')
-{ // Kinetic NVOCC: its own booking in the Company report
+{ // Kinetic NVOCC: its own booking in the Company report; an invoice of the old ERP is a sale and counts as paid (owner, 26 Dec)
   const box = (o) => ({ s: '20GP', dis: null, out: null, cin: null, fin: null, fout: null, drop: null, sail: null, ...o })
-  const r = rep({ bookings: [bk({ nv: true, id: 'n1', ref: 'KLNVO1', type: 'Export', pod: 'SOHAR', eta: null, n: 1, boxes: [box({ back: true })] }), bk({ nv: true, id: 'n2', ref: 'KLNVO2', n: 1, vessel: null, line_no: 'X', cfs: null, boxes: [box({ dis: '2026-12-10' })] })], invoices: [inv({ ff: 'n1', old: true })] })
-  const [a, b] = r.ships; assert.equal(r.kl, true); assert.deepEqual([a.stage, a.toClose, a.payUnknown, a.pod_name, a.states[0]], ['arrived', true, true, 'Sohar', 'back']); ok('every empty back: to be closed, payment not known')
-  assert.deepEqual([b.firm, b.destKind, b.states[0], b.toClose], [false, 'pod', 'pod', false]); ok('no vessel: not firm; no CFS is no fault at NVOCC')
-  assert.ok(!r.urgent.some((u) => u.rows.some((x) => x.ref === 'KLNVO1'))); ok('a finished booking is not urgent'); assert.equal(r.noBills, true); ok('no bill in the ERP is not zero')
-  assert.equal(misOf(r, mis({})).month('2026-12').empties, 0); ok('a box brought over as returned is not counted as returned this month')
+  const r = rep({ bookings: [bk({ nv: true, id: 'n1', ref: 'KLNVO1', type: 'Export', pod: 'SOHAR', eta: null, n: 1, boxes: [box({ back: true })] }), bk({ nv: true, id: 'n2', ref: 'KLNVO2', n: 1, vessel: null, line_no: 'X', cfs: null, boxes: [box({ dis: '2026-12-10' })] })], invoices: [inv({ ff: 'n1', old: true, status: 'Draft' })] })
+  const [a, b] = r.ships; assert.equal(r.kl, true); assert.deepEqual([a.stage, a.toClose, a.invoiced, a.owed, a.pod_name, a.states[0]], ['arrived', true, true, 0, 'Sohar', 'back']); ok('every empty back: to be closed, old invoice paid')
+  assert.deepEqual([b.firm, b.states[0], b.toClose], [false, 'pod', false]); ok('no vessel: not firm; discharged')
 }
-console.log(`misReport: ${n} passed`)
+const Z = (id, k, date, net, o = {}) => doc({ id, no: id, k, date, net, party: k === 'bill' ? 'MSC' : 'Acme', ...o })
+{ // office expenses, what is left, and the sentence, by fixed rules
+  const r = rep({ zbills: [{ id: 'q', no: 'q', ref: null, party: 'MSC', date: '2026-12-01', due: '2026-12-30', cur: 'INR', bal: 5, inr: 5 }], zinv: [{ id: 'o', no: 'o', ref: null, party: 'Late Co', date: '2026-09-01', due: '2026-09-10', cur: 'INR', bal: 700000, inr: 700000 }] })
+  const d = mis({ zdocs: [Z('s1', 'invoice', '2026-10-03', 1000000), Z('b1', 'bill', '2026-10-04', 700000), Z('s2', 'invoice', '2026-11-03', 1140000), Z('b2', 'bill', '2026-11-04', 749000), Z('s3', 'invoice', '2026-12-03', 600000), Z('b3', 'bill', '2026-12-04', 500000)], office: [{ m: '2026-10', name: 'Rent', inr: 80250 }, { m: '2026-11', name: 'Rent', inr: 80250 }, { m: '2026-11', name: 'rent ', inr: 50 }], office_wait: { '2026-12': 2 }, renewals: [{ name: 'Z', by: '2027-01-04' }] })
+  const x = misOf(r, d), n = x.month('2026-11'); assert.deepEqual([n.margin, n.office, n.left], [391000, 80300, 310700]); assert.equal(x.office('2026-11').rows.length, 1); ok('left = sales less bills less office; one line per name')
+  const h = headOf(r, x, '2026-11'); assert.equal(h.running, false); assert.equal(h.big, '₹3.1 L'); assert.equal(h.bold, '₹90,950 more'); assert.equal(h.rest, 'than October'); assert.equal(h.label, 'Left after line and office costs, before salaries'); assert.equal(h.say, 'A better month. Sales rose 14% and line costs only 7%. Salaries not entered for this month. The weak spot is collection: ₹7.0 L is more than 60 days late.'); ok('finished month: headline and sentence')
+  const k = headOf(r, x, '2026-12'); assert.equal(k.running, true); assert.match(k.label, /so far/); assert.match(k.say, /^December is still running\. Sales are 47% below all of November and line costs 33% below\. No office expense is typed for December\./); ok('the month still running says so, and is not called weaker')
+  assert.equal(x.month('2026-12').office, null); ok('no office expense typed: none, not zero')
+  const none = headOf(r, misOf(r, mis({ zdocs: [Z('s', 'invoice', '2026-12-03', 100)] })), '2026-12'); assert.equal(none.label, 'Sales so far'); assert.match(none.say, /No line or vendor bill of December is in yet, so what is left is not known/); ok('no bill: what is left is not claimed')
+  const l = lookAt(r, x, [{ profit: -38000 }, { profit: -5 }], '2026-12'); assert.deepEqual(l.map((q) => q.key), ['late', 'loss', 'nobill', 'office', 'renew']); assert.equal(`${l[0].bold} ${l[0].text}`, '1 customer is over 60 days late, together ₹7.0 L.'); assert.equal(`${l[1].bold} ${l[1].text}`, '2 bookings made a loss. The largest is ₹38,000.'); assert.equal(noBill(r).length, 1); ok('what to look at')
+  assert.equal(x.lanes('2026-12')[0]?.name ?? '', 'Shanghai'); ok('lane by port')
+}
+{ // staff salaries: one total, their own bar; a month without them is never made to look better; one person's pay is never alone
+  const d = (salaries, office = [{ m: '2026-10', name: 'Rent', inr: 100 }, { m: '2026-11', name: 'Rent', inr: 100 }]) => mis({ zdocs: [Z('s1', 'invoice', '2026-10-03', 1000), Z('b1', 'bill', '2026-10-04', 500), Z('s2', 'invoice', '2026-11-03', 1100), Z('b2', 'bill', '2026-11-04', 500)], salaries, office }), r = rep({}), T2 = { m: '2026-10', inr: 300 }, N = { m: '2026-11', inr: 200 }
+  let x = misOf(r, d([T2, N])), h = headOf(r, x, '2026-11')
+  assert.deepEqual([x.month('2026-11').left, h.label, h.bold, h.rest], [300, 'Left after line, office and salary costs', '₹200 more', 'than October']); assert.doesNotMatch(h.say, /alaries/); assert.deepEqual(stepsOf(x.month('2026-11')).map((s) => [s.name, s.v]), [['Sales', 1100], ['Lines, vendors', -500], ['Margin', 600], ['Office', -100], ['Staff salaries', -200], ['Left over', 300]]); ok('salaries counted, with their own bar')
+  x = misOf(r, d([T2])); h = headOf(r, x, '2026-11')
+  assert.deepEqual([x.month('2026-11').staff, x.month('2026-11').left, h.label, h.bold, h.rest], [null, 500, 'Left after line and office costs, before salaries', '₹100 more', 'than October, both before salaries']); assert.match(h.say, /Salaries not entered for this month\./); assert.equal(stepsOf(x.month('2026-11')).at(-1).name, 'Before salaries'); assert.ok(lookAt(r, x, [], '2026-11').some((l) => l.key === 'pay')); ok('not entered: said so, not zero, and compared like with like')
+  x = misOf(r, d([T2, { m: '2026-11', one: true, inr: 260 }], [{ m: '2026-10', name: 'Rent', inr: 100 }])); const m = x.month('2026-11'); h = headOf(r, x, '2026-11')
+  assert.deepEqual([m.staff, m.office, m.both, m.left, beforePay(m), h.label, h.rest], [null, null, 260, 340, null, 'Left after line, office and salary costs', 'than October']); assert.equal(payNote(m), 'Staff salaries are included in office and staff costs.'); assert.ok(!stepsOf(m).some((s) => s.name === 'Staff salaries')); ok('one person paid: only office and staff together')
+  x = misOf(r, d([{ m: '2026-11', one: true, inr: null }], [])); assert.match(headOf(r, x, '2026-11').label, /before salaries/); assert.equal(x.month('2026-11').left, 600); ok('one person paid and no office expense: no figure, and said')
+  assert.deepEqual([versus({ margin: 9, office: null, staff: 2, both: null, left: 7 }, { margin: 5, office: 1, staff: null, both: null, left: 4 })], [{ d: 4, base: 5, note: ', both before office and salary costs' }]); ok('nothing in common: before both')
+}
+{ // the owed total is the database's own (3360): nothing is added or left out here
+  const r = rep({ owed: [{ id: '1', where: 'erp', part: 'tax', no: 'a', kind: 'Tax Invoice', party: 'A', date: '2026-12-01', due: '2026-12-20', inr: 300, ff: null }, { id: '2', where: 'zoho', part: 'zoho', no: 'b', kind: 'Tax Invoice', party: 'B', date: '2026-09-01', due: null, inr: 200, ff: null }, { id: '3', where: 'erp', part: 'group', no: 'c', kind: 'Tax Invoice', party: 'KINETIC LINE', date: '2026-12-01', due: null, inr: 900, ff: null }] })
+  assert.equal(misOf(r, mis({})).owedAge.reduce((a, x) => a + x.inr, 0), 500); ok('customers owe = Finance figure, group companies apart')
+}
+console.log(`misReport: ${n} checks passed`)

@@ -10,7 +10,7 @@ import { Button } from '../ui/Button'
 import { Select, TextInput } from '../ui/Field'
 import { IssueDocumentDialog } from './IssueDocumentDialog'
 import { fmtDateTime } from '../../lib/dates'
-import { SLOTS, slotLabel, deleteFile, fileTitle, listDraftKinds, listFiles, revisionLabel, setPortalVisible, signedUrl, uploadFiles, type DocFile, type SlotDef } from '../../lib/ffDocs'
+import { SLOTS, portalSlotOk, slotLabel, deleteFile, fileTitle, listDraftKinds, listFiles, revisionLabel, setPortalVisible, signedUrl, uploadFiles, type DocFile, type SlotDef } from '../../lib/ffDocs'
 import { checklistFor, docCounts, siIsIn, stateOf, type CheckItem } from '../../lib/docChecklist'
 import type { DocKind } from '../../lib/docSpec'
 import type { FfShipment } from '../../lib/types'
@@ -24,20 +24,26 @@ import { teachFieldOf, type TeachField } from '../../lib/blTeach'
 import type { Issue } from '../../lib/blSyncPlan'
 import { useCompanyKind } from '../../lib/company'
 import { BlShowWhere } from './BlShowWhere'
+import { useFilingAsk } from './FilingAsk'
+import { RemovedFiles } from './RemovedFiles'
+import { moveFile, type Chosen } from '../../lib/docFiles'
+import { draftSlotOf, mayTakeOff, nameSaysDraft, printsDraft } from '../../lib/docFiling'
+import { certFreight } from '../../lib/ffDocs'
 import { AlertTriangle, ArrowRightLeft, CheckCircle2, HelpCircle, MapPin } from 'lucide-react'
 
 const size = (n: number | null) => (n === null ? '' : n > 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`)
 
 /** Counts for the booking tab label and header: "Mandatory 2/4 · All 9/13" (R5e). Files of the old slots (job order, DO request) are not counted. */
-export function useDocCount(shipmentDbId: string | undefined, f: FfShipment | undefined): { done: number; total: number; mandDone: number; mandTotal: number; reload: () => void } {
-  const [files, setFiles] = useState<DocFile[]>([])
+export function useDocCount(shipmentDbId: string | undefined, f: FfShipment | undefined): { done: number; total: number; mandDone: number; mandTotal: number; files: DocFile[] | null; reload: () => void } {
+  const [read, setFiles] = useState<DocFile[] | null>(null)
+  const files = read ?? []
   const reload = useCallback(() => {
     if (!shipmentDbId) return
     void listFiles(shipmentDbId).then(setFiles)
   }, [shipmentDbId])
   useEffect(() => { reload() }, [reload])
   const c = f ? docCounts(checklistFor(f, files), files) : { done: 0, total: 0, mandDone: 0, mandTotal: 0 }
-  return { ...c, reload }
+  return { ...c, files: read, reload }
 }
 
 const STATE_TONE: Record<string, PillTone> = { Missing: 'er', Uploaded: 'in', Approved: 'ok' }
@@ -46,13 +52,14 @@ const STATE_TONE: Record<string, PillTone> = { Missing: 'er', Uploaded: 'in', Ap
  * RKS booking documents (Phase 7). A checklist for this kind of booking, each tied to the lifecycle step that needs it. Every upload is
  * kept and listed (23 Dec: a document can hold several files); a re-issue marks the older version SUPERSEDED, and it stays viewable.
  * Final decisions (15 Dec): only "Mandatory X/Y · All X/Y" on top; the mandatory documents first, the rest folded under "Other documents";
- * "Add files" on a row that has a file; anyone who uploads can remove an uploaded file (SQL 1141; an issued, numbered document stays
- * Admin only); several files dropped at once, each given its type; no approval for any document (Compare stays, without Approve).
+ * "Add files" on a row that has a file; at RKS a file is removed with a reason, by its uploader or with the Remove right, and can be put
+ * back (SQL 3400; elsewhere SQL 1141: anyone who uploads, an issued, numbered document stays Admin only); several files dropped at once, each given its type; no approval for any document (Compare stays, without Approve).
  * The BL reader's results moved to the "BL check" card beside the Arrival notice (BlCheckCard).
  */
 export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment; onChanged?: () => void }) {
   const access = useAccess()
-  const realAdmin = String(useCurrentUser()?.role) === 'admin'
+  const me = useCurrentUser()
+  const realAdmin = String(me?.role) === 'admin'
   const canUpload = access.can('rb.documents.upload.use')
   const canGenerate = access.can('rb.documents.generate.use')
   const kyc = useFfGate(shipment.dbId) // 1510 (change 5): Generate is grey while the customer's KYC blocks documents
@@ -72,12 +79,24 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
   const [pending, setPending] = useState<{ file: File; slot: string }[]>([])
   const [dragOver, setDragOver] = useState(false)
   const dropInput = useRef<HTMLInputElement | null>(null)
-  // removing an uploaded file: anyone with the upload tick (1141); an issued, numbered document: the remove tick (Admin)
-  const canRemove = (v: DocFile) => (v.kind === 'issued' ? isAdmin : canUpload || isAdmin)
   // 19 Dec (Siddharth: "the sync should be automatic, and discrepancies should be available on the documents page beside the document"):
   // the HBL and MBL are read (again, when the reader has improved) and the booking is filled by itself; each BL's discrepancies show on
   // its own row, each with "Show where" to point the reader at the right place on the page (blAuto.ts, blTeach.ts, BlShowWhere)
   const rks = useCompanyKind() === 'rks'
+  // F137 (SQL 3400), RKS: your own uploads, or the Remove right. The database checks it again. Elsewhere (1141): an upload, anyone with the upload tick; an issued document, the Remove right
+  const canRemove = (v: DocFile) => (rks ? mayTakeOff(v, { id: me?.id, admin: realAdmin, accounts: access.can('acc.receipts.use'), remove: isAdmin }) : v.kind === 'issued' ? isAdmin : canUpload || isAdmin)
+  const canMove = (v: DocFile) => rks && canUpload && v.kind === 'upload' && v.status !== 'Superseded' && v.slot !== 'MSDS' && canRemove(v)
+  const [moving, setMoving] = useState<{ id: string; to: string } | null>(null)
+  const [removedV, setRemovedV] = useState(0)
+  const { start: askFirst, panel: filingAsk } = useFilingAsk(shipment.dbId)
+  // F59: is there a sell rate in USD for the freight certificate? null = not asked yet
+  const [sellIn, setSellIn] = useState<boolean | null>(null)
+  useEffect(() => {
+    if (!rks || !canGenerate || !shipment.dbId || shipment.bookingType !== 'Import') return
+    let on = true
+    void certFreight(shipment).then((x) => { if (on) setSellIn(x.lines.length > 0 && !x.other) })
+    return () => { on = false }
+  }, [rks, canGenerate, shipment])
   const [bl, setBl] = useState<BlState | null>(null)
   const [blBusy, setBlBusy] = useState<Partial<Record<'HBL' | 'MBL', string>>>({})
   const [teach, setTeach] = useState<{ slot: 'HBL' | 'MBL'; field: TeachField; issue: Issue } | null>(null)
@@ -125,12 +144,26 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
   useEffect(() => { void load() }, [load])
   const changed = async () => { await load(); onChanged?.() }
 
+  const move = async (f: DocFile, to: SlotDef['key']) => {
+    setMoving(null); setMsg('')
+    const err = await moveFile(f.id, to, 'Moved on the Documents tab')
+    setMsg(err ?? `${fileTitle(f)} is now under ${slotLabel(to, shipment.bookingType)}.`)
+    await changed()
+  }
+  /** Files going to one row each, after any question about where they belong. */
+  const store = async (chosen: Chosen[]) => {
+    for (const key of new Set(chosen.map((c) => c.slot))) await uploadTo({ ...(SLOTS.find((x) => x.key === key) as SlotDef), label: slotLabel(key, shipment.bookingType) }, chosen.filter((c) => c.slot === key).map((c) => c.file))
+  }
   const upload = async (slot: SlotDef, list: File[]) => {
+    if (list.length) await askFirst(list.map((file) => ({ file, slot: slot.key })), (c) => void store(c))
+  }
+  const uploadTo = async (slot: SlotDef, list: File[]) => {
     if (list.length === 0 || !shipment.dbId) return
     setBusy(slot.key); setMsg('')
-    const err = await uploadFiles(shipment.dbId, slot.key, list)
+    const notes: string[] = []
+    const err = await uploadFiles(shipment.dbId, slot.key, list, (n) => notes.push(...n))
     setBusy('')
-    setMsg(err ?? `${list.length} file${list.length === 1 ? '' : 's'} added to ${slot.label}.`)
+    setMsg(err ?? [`${list.length} file${list.length === 1 ? '' : 's'} added to ${slot.label}.`, ...notes].join(' '))
     // Phase 36: an uploaded HBL/MBL is read and checked against the booking at once
     if (!err && (slot.key === 'HBL' || slot.key === 'MBL')) {
       const newest = (await listFiles(shipment.dbId)).find((x) => x.slot === slot.key && x.status !== 'Superseded')
@@ -156,9 +189,10 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
     if (download) { const a = document.createElement('a'); a.href = url; a.download = f.file_name; a.click() } else if (tab) { tab.opener = null; tab.location.href = url } else window.open(url, '_blank')
   }
   const remove = async (f: DocFile) => {
+    if (rks && reason.trim().length < 3) { setMsg('Write why this file is removed.'); return }
     const err = await deleteFile(f.id, reason.trim() || 'Removed from the Documents tab')
     setMsg(err ?? `${f.file_name} removed.`)
-    if (!err) { setDeleting(null); setReason('') }
+    if (!err) { setDeleting(null); setReason(''); setRemovedV((n) => n + 1) }
     await changed()
   }
   const portal = async (f: DocFile) => {
@@ -171,11 +205,15 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
   const uploadAll = async () => {
     if (!shipment.dbId || !pending.length) return
     if (pending.some((x) => !x.slot)) { setMsg('Pick a type for every file first.'); return }
+    await askFirst(pending.map((x) => ({ file: x.file, slot: x.slot as SlotDef['key'] })), (c) => void storeAll(c))
+  }
+  const storeAll = async (pending: Chosen[]) => {
+    if (!shipment.dbId) return
     setBusy('drop'); setMsg('')
     const errors: string[] = []
     const bls = new Set<string>()
     for (const x of pending) {
-      const err = await uploadFiles(shipment.dbId, x.slot as SlotDef['key'], [x.file])
+      const err = await uploadFiles(shipment.dbId, x.slot, [x.file])
       if (err) errors.push(`${x.file.name}: ${err}`)
       else if (x.slot === 'HBL' || x.slot === 'MBL') bls.add(x.slot)
     }
@@ -195,7 +233,7 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
       return need.length ? `Generate opens once these are in: ${need.join(', ')}.` : null
     }
     if (kind === 'FREIGHT_CERT') {
-      const need = [!(shipment.hblNo || shipment.mblNo) && 'MBL or HBL no.', !(shipment.numberOfContainers ?? 0) && 'at least one container'].filter(Boolean)
+      const need = [!(shipment.hblNo || shipment.mblNo) && 'MBL or HBL no.', !(shipment.numberOfContainers ?? 0) && 'at least one container', rks && sellIn === false && 'the sell rate in USD (an Admin enters it)'].filter(Boolean)
       return need.length ? `Generate opens once these are in: ${need.join(', ')}.` : null
     }
     return null
@@ -265,7 +303,8 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
           )}
         </div>
       )}
-      {msg && <p className="rounded-btn bg-surface-2 px-3 py-2 text-xs text-body">{msg}</p>}
+      {filingAsk}
+      {msg && <p className="rounded-btn bg-surface-2 px-3 py-2 text-xs text-body" role="status">{msg}</p>}
       <BookingPack files={files} order={rows.map((r) => r.slot.key)} bookingRef={shipment.ref} bookingType={shipment.bookingType ?? null} isAdmin={realAdmin} />
       <ul className="divide-y divide-line rounded-card border border-line">
         {topRows.map(renderRow)}
@@ -276,6 +315,7 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
           <ul className="divide-y divide-line border-t border-line">{otherRows.map(renderRow)}</ul>
         </details>
       )}
+      {rks && shipment.dbId && <RemovedFiles ffId={shipment.dbId} bookingType={shipment.bookingType} version={removedV} onRestored={() => void changed()} />}
       {!canUpload && <p className="text-[11px] text-muted">You do not have the tick to upload documents. Ask an Admin.</p>}
       {issuing && <IssueDocumentDialog kind={issuing} shipment={shipment} onClose={() => setIssuing(null)} onIssued={() => void changed()} />}
       {teach && shipment.dbId && latestBl(files, teach.slot) && bl?.last[teach.slot] && (
@@ -361,6 +401,18 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
               </div>
               {slot.generate && slot.generate !== 'HBL_DRAFT' && canGenerate && !isOld && !issued && !draftAt && generateHint(slot.generate) && <p className="mt-1 pl-8 text-[11px] text-muted">{generateHint(slot.generate)}</p>}
               {(slot.key === 'HBL' || slot.key === 'MBL') && latest && BlRowChecks({ slot: slot.key })}
+              {/* F106: a draft standing as the final BL, by what the file prints or by its name; one press puts it under the draft row */}
+              {rks && live.map((v) => {
+                const to = draftSlotOf(slot.key), last = slot.key === 'HBL' || slot.key === 'MBL' ? bl?.last[slot.key] : undefined
+                const printed = last?.doc_file_id === v.id && printsDraft(last.read._text)
+                if (!to || v.kind !== 'upload' || !(printed || nameSaysDraft(fileTitle(v)))) return null
+                return (
+                  <p key={`draft-${v.id}`} className="mt-2 flex flex-wrap items-center gap-2 pl-8 text-[12px] text-wa" data-testid="bl-is-draft">
+                    <AlertTriangle size={13} className="shrink-0" /><span className="min-w-0 break-words">{printed ? 'This file prints DRAFT' : 'The name of this file says draft'}{live.length > 1 ? ` (${fileTitle(v)})` : ''}, but it stands as the final {slot.label}.</span>
+                    {canMove(v) && <Button size="sm" className="max-sm:min-h-10" variant="secondary" onClick={() => void move(v, to)}>Move to {slotLabel(to)}</Button>}
+                  </p>
+                )
+              })}
 
               {expanded && (
                 <div className="mt-3 space-y-1.5 rounded-btn bg-surface-2/40 p-3">
@@ -380,12 +432,23 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
                       <Button size="sm" variant="ghost" onClick={() => void view(v)}>View</Button>
                       <Button size="sm" variant="ghost" onClick={() => void view(v, true)}>Download</Button>
                       {v.status !== 'Superseded' && compareSource(slot.key) && <Button size="sm" variant="ghost" onClick={() => setCmp(cmp === v.id ? null : v.id)}>Compare with {compareSource(slot.key)!.label}</Button>}
-                      {canPortal && v.status !== 'Superseded' && slot.key !== 'JOB_ORDER' && <Button size="sm" variant="ghost" onClick={() => void portal(v)} title="Internal documents such as costing never show on the portal">{v.visible_to_portal ? 'Hide from portal' : 'Show on portal'}</Button>}
+                      {canPortal && v.status !== 'Superseded' && (v.visible_to_portal || portalSlotOk(slot.key)) && <Button size="sm" variant="ghost" onClick={() => void portal(v)} title="The customer sees this file in their portal">{v.visible_to_portal ? 'Hide from portal' : 'Show on portal'}</Button>}
+                      {canMove(v) && moving?.id !== v.id && <Button size="sm" variant="ghost" onClick={() => setMoving({ id: v.id, to: '' })} title="It belongs under another document">Move</Button>}
+                      {moving?.id === v.id && (
+                        <span className="flex w-full flex-wrap items-center gap-2">
+                          <Select aria-label="Move this file to" className="!w-56 !py-1 text-xs" value={moving.to} onChange={(e) => setMoving({ id: v.id, to: e.target.value })}>
+                            <option value="">Move to…</option>
+                            {rows.filter((r) => !r.legacy && r.slot.key !== v.slot && !['MSDS', 'CAN', 'AWB'].includes(r.slot.key)).map((r) => <option key={r.slot.key} value={r.slot.key}>{r.slot.label}</option>)}
+                          </Select>
+                          <Button size="sm" disabled={!moving.to} onClick={() => void move(v, moving.to as SlotDef['key'])}>Move</Button>
+                          <Button size="sm" variant="ghost" onClick={() => setMoving(null)}>Cancel</Button>
+                        </span>
+                      )}
                       {canRemove(v) && deleting !== v.id && <button type="button" onClick={() => { setDeleting(v.id); setReason('') }} className="text-muted hover:text-accent-coral" title="Remove this file"><Trash2 size={13} /></button>}
                       {deleting === v.id && (
                         <span className="flex w-full items-center gap-2">
-                          <TextInput className="!py-1 text-[12px]" placeholder="Reason (optional)" value={reason} onChange={(e) => setReason(e.target.value)} />
-                          <Button size="sm" onClick={() => void remove(v)}>Remove</Button>
+                          <TextInput className="!py-1 text-[12px]" placeholder={rks ? 'Why is it removed?' : 'Reason (optional)'} aria-label="Reason for removing" value={reason} onChange={(e) => setReason(e.target.value)} />
+                          <Button size="sm" disabled={rks && reason.trim().length < 3} onClick={() => void remove(v)}>Remove</Button>
                           <Button size="sm" variant="ghost" onClick={() => setDeleting(null)}>Cancel</Button>
                         </span>
                       )}

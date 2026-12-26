@@ -1,0 +1,31 @@
+/* The short scenes over an RKS booking (SceneHost.tsx). Only transform and opacity move. The drawing's colours are those of the loading screens (ui/shippingScene.css). */
+.scn { --ss-0: #2457D6; --ss-1: #D9454F; --ss-2: #0E9F8E; --ss-hull: #14234F; --ss-window: #BFD3FF;
+  position: fixed; z-index: 125; top: 92px; left: 50%; width: 300px; margin-left: -150px; padding: 12px 14px 10px; overflow: hidden; pointer-events: none; text-align: center;
+  background: var(--surface); border: 1px solid var(--border, var(--line)); border-radius: 14px; box-shadow: 0 14px 40px rgba(15, 23, 42, 0.2);
+  animation: scn-in 160ms ease-out both, scn-out 160ms ease-in 1240ms forwards; }
+.dark .scn { --ss-0: #6C95FF; --ss-1: #FF7A74; --ss-2: #3FCDBB; --ss-hull: #E6ECFF; --ss-window: #2A3C73; }
+.scn svg { display: block; width: 100%; height: auto; }
+.scn-floor { fill: var(--text-muted, var(--muted)); opacity: 0.35; }
+.scn-stripe { fill: #fff; opacity: 0.85; }
+.scn-say { margin: 6px 0 0; font-size: 14px; font-weight: 700; line-height: 20px; color: var(--text, var(--heading)); font-variant-numeric: tabular-nums; }
+.scn-more { fill: var(--text, var(--heading)); font-size: 17px; font-weight: 700; animation: m-fade 200ms ease-out 560ms both; }
+.scn-bar { transform-box: view-box; transform-origin: 260.5px 60.5px; animation: scn-bar 340ms cubic-bezier(0.3, 0.7, 0.3, 1) 140ms both; }
+.scn-truck { animation: scn-truck 860ms cubic-bezier(0.55, 0.05, 0.75, 0.6) 380ms both; }
+.scn-drop { animation: scn-drop 340ms cubic-bezier(0.3, 0.9, 0.3, 1) calc(100ms + var(--i) * 55ms) both; }
+.scn-row { display: flex; align-items: center; justify-content: center; gap: 8px; height: 20px; margin-top: 4px; }
+.scn-track { flex: 0 1 200px; height: 6px; overflow: hidden; border-radius: 6px; background: var(--row-line, var(--line)); }
+.scn-fill { display: block; height: 100%; transform-origin: left center; transform: scaleX(var(--to)); background: var(--accent, var(--primary)); animation: scn-fill 560ms ease-out 200ms both; }
+.scn-fill.is-all { background: var(--success, var(--ok)); }
+.scn-tick { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; color: #fff; background: var(--success, var(--ok)); animation: m-popin 180ms ease-out 640ms both; }
+.dark .scn-tick { color: #0b1220; }
+.scn-tick .m-tick :is(path, polyline) { animation-delay: 700ms !important; }
+@keyframes scn-in { from { opacity: 0; transform: translateY(-8px) } }
+@keyframes scn-out { to { opacity: 0; transform: translateY(-6px) } }
+@keyframes scn-bar { from { transform: none } to { transform: rotate(80deg) } }
+@keyframes scn-truck { from { transform: none } to { transform: translateX(265px) } }
+@keyframes scn-drop { from { opacity: 0; transform: translateY(-34px) } 60% { opacity: 1 } to { opacity: 1; transform: none } }
+@keyframes scn-fill { from { transform: scaleX(var(--from)) } to { transform: scaleX(var(--to)) } }
+@media (max-width: 767px) { .scn { top: 76px; width: 260px; margin-left: -130px; } }
+@media (prefers-reduced-motion: reduce) { .scn { display: none; } }
+html.reduce-motion .scn { display: none; }
+@media print { .scn { display: none; } }

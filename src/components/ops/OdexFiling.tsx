@@ -1,17 +1,20 @@
+import { DueRow } from './DueRow'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabaseClient'
 import { readAll } from '../../lib/readAll'
 import { Card } from './ui'
-import { arrivalWords, fmtDay, isoDay, plural, todayIso } from './format'
+import { arrivalWords, isoDay, todayIso } from './format'
 import { ODEX_DONE_CODES, ODEX_LEAD_DAYS, odexChecked, odexLateWords, odexToFile, type OdexDueRow, type OdexShip } from '../../lib/odexFiling'
+import { useFreightRights } from '../../lib/access'
+import { NoEtaNote } from './NoEtaNote'
 
 /**
  * "Shipments to be filed on Odex" (Ameya, 21 Dec: on Home beside the freight card, and in the Bookings header beside the paperwork
  * route). RKS sea imports from 11 days before the ETA at POD until "Filed on Odex" is ticked in Lifecycle; each row opens the
  * booking's Lifecycle tab. The rules are in lib/odexFiling.ts. Reads only ids, names, dates and step ticks, never an amount.
  */
-export type OdexDue = { rows: OdexDueRow[]; noEta: number }
+export type OdexDue = { rows: OdexDueRow[]; noEta: number; noEtaShips?: { id: string; ref: string }[] }
 
 const s = (v: unknown): string => (v == null ? '' : String(v).trim())
 
@@ -60,6 +63,7 @@ const lifecycleLink = (id: string) => `/freight/${id}?tab=lifecycle`
 
 /** Home: a card like Freight invoices not raised, the five most overdue, the rest in the Bookings header card. */
 export function OdexFilingCard({ data, className = '' }: { data: OdexDue | null | undefined; className?: string }) {
+  const { list } = useFreightRights()
   if (data === null) return null
   const rows = data?.rows
   const shown = rows?.slice(0, 5)
@@ -77,25 +81,14 @@ export function OdexFilingCard({ data, className = '' }: { data: OdexDue | null 
         ) : (
           <ul className="rkc-week-list !mt-0">
             {shown.map((r) => (
-              <li key={r.id}>
-                <Link to={lifecycleLink(r.id)} className="rkc-week-row" style={{ gridTemplateColumns: '76px minmax(0, 1fr) auto' }} title="Open the booking's Lifecycle to tick Filed on Odex">
-                  <span className="rkc-week-when">ETA<br />{fmtDay(r.eta, true)}</span>
-                  <span className="min-w-0">
-                    <span className="rkc-week-title sm:truncate">{r.ref}{r.customer ? ` · ${r.customer}` : ''}</span>
-                    <span className="rkc-action-sub sm:truncate">
-                      {[[r.vessel, r.voyage].filter(Boolean).join(' ') || 'Vessel not set', r.pod || 'POD not set'].join(' · ')}
-                    </span>
-                  </span>
-                  <span className="flex flex-col items-end gap-1"><span className={`rkc-pill rkc-pill-${r.late > 0 ? 'danger' : 'warn'}`}>{odexLateWords(r.late)}</span><span className="whitespace-nowrap text-[12px] text-text-muted">{arrivalWords(r.eta)}</span></span>
-                </Link>
-              </li>
+              <li key={r.id}><DueRow r={r} to={lifecycleLink(r.id)} title={"Open the booking's Lifecycle to tick Filed on Odex"} words={odexLateWords(r.late)} arrival={arrivalWords(r.eta)} /></li>
             ))}
           </ul>
         )}
         {(more > 0 || (data && data.noEta > 0)) && (
           <p className="rkc-note">
-            {data && data.noEta > 0 ? `${plural(data.noEta, 'sea import')} with no ETA at POD not checked yet. ` : ''}
-            {more > 0 && <Link to="/freight?view=odex" className="rkc-link">All {rows!.length} on Bookings</Link>}
+            <NoEtaNote ships={data?.noEtaShips} one="sea import" />{' '}
+            {more > 0 && list && <Link to="/freight?view=odex" className="rkc-link !ml-0">All {rows!.length} on Bookings</Link>}
           </p>
         )}
       </div>

@@ -166,3 +166,11 @@ export const STAFF_REPORTS: { key: string; label: string; what: string; stem: 'f
   { key: 'payments-due', label: 'Payments due calendar', what: 'Bills falling due week by week, and what is already overdue.', stem: 'fin.payables' },
   { key: 'tds-deducted', label: 'TDS deducted by customers', what: 'TDS customers cut from their payments, by customer and quarter.', stem: 'fin.rep.tds' },
 ]
+
+/** Kinetic, RKS and Fedrex are the group's own companies, not customers (the same rule as SQL 3360, _rks_sister). */
+export const isGroupCompany = (party: string | null | undefined): boolean => /^(kinetic|rks|fedrex)\b/i.test((party ?? '').trim())
+/** F62: what customers owe by its parts: tax invoices, proformas, and older invoices that stand only in Zoho. */
+export function arParts(rows: Pick<ArDoc, 'src' | 'doc_kind' | 'balance_inr'>[]): { key: 'tax' | 'proforma' | 'zoho'; n: number; inr: number }[] {
+  const of = (r: Pick<ArDoc, 'src' | 'doc_kind'>) => (r.src === 'zoho' ? 'zoho' : r.doc_kind === 'Proforma' ? 'proforma' : 'tax')
+  return (['tax', 'proforma', 'zoho'] as const).map((key) => { const l = rows.filter((r) => of(r) === key); return { key, n: l.length, inr: l.reduce((a, r) => a + r.balance_inr, 0) } }).filter((x) => x.n)
+}

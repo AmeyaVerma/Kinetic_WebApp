@@ -1,3 +1,4 @@
+import { DueRow } from '../ops/DueRow'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabaseClient'
@@ -5,15 +6,16 @@ import { readAll } from '../../lib/readAll'
 import { useAccess } from '../../lib/access'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { Card } from '../ops/ui'
-import { arrivalWords, fmtDay, isoDay, plural, todayIso } from '../ops/format'
+import { arrivalWords, isoDay, todayIso } from '../ops/format'
 import { FREIGHT_LEAD_DAYS, FREIGHT_STEP_CODES, freightNotRaised, lateWords, type FreightDueRow, type FreightShip } from '../../lib/freightDue'
+import { NoEtaNote } from '../ops/NoEtaNote'
 
 /**
  * "Freight invoices not raised" (Ameya, 21 Dec: on Invoicing and Home). Live bookings whose freight invoice was due to the customer
  * 15 days before the ETA at POD and has not been ticked as raised in Lifecycle yet, most overdue first; each row opens the booking's Invoicing tab.
  * The rules are in lib/freightDue.ts. Reads only ids, names, dates and Lifecycle ticks, never an amount.
  */
-export type FreightDue = { rows: FreightDueRow[]; noEta: number }
+export type FreightDue = { rows: FreightDueRow[]; noEta: number; noEtaShips?: { id: string; ref: string }[] }
 
 /** Who may see the card: the people who see a booking's Invoicing tab (the same rule as the booking page). */
 export function useCanSeeInvoices(): boolean {
@@ -89,26 +91,14 @@ export function FreightNotRaisedCard({ data, compact = false, className = '', al
         ) : (
           <ul className={`rkc-week-list !mt-0${compact ? '' : ' max-h-[420px] overflow-y-auto'}`}>
             {shown.map((r) => (
-              <li key={r.id}>
-                <Link to={`/freight/${r.id}?tab=invoicing`} className="rkc-week-row" title={allTo ? 'Open the booking' : "Open the booking's Invoicing tab"}
-                  style={{ gridTemplateColumns: '76px minmax(0, 1fr) auto' }}>
-                  <span className="rkc-week-when">ETA<br />{fmtDay(r.eta, true)}</span>
-                  <span className="min-w-0">
-                    <span className="rkc-week-title sm:truncate">{r.ref}{r.customer ? ` · ${r.customer}` : ''}</span>
-                    <span className="rkc-action-sub sm:truncate">
-                      {[[r.vessel, r.voyage].filter(Boolean).join(' ') || 'Vessel not set', r.pod || 'POD not set'].join(' · ')}
-                    </span>
-                  </span>
-                  <span className="flex flex-col items-end gap-1"><span className={`rkc-pill rkc-pill-${r.late > 0 ? 'danger' : 'warn'}`}>{lateWords(r.late)}</span><span className="whitespace-nowrap text-[12px] text-text-muted">{arrivalWords(r.eta)}</span></span>
-                </Link>
-              </li>
+              <li key={r.id}><DueRow r={r} to={`/freight/${r.id}?tab=invoicing`} title={allTo ? 'Open the booking' : "Open the booking's Invoicing tab"} words={lateWords(r.late)} arrival={arrivalWords(r.eta)} wide={!compact} /></li>
             ))}
           </ul>
         )}
         {(more > 0 || (data && data.noEta > 0)) && (
           <p className="rkc-note">
-            {data && data.noEta > 0 ? `${plural(data.noEta, 'open booking')} with no ETA at POD not checked yet.` : ''}
-            {more > 0 && <Link to={allTo ?? '/accounts'} className="rkc-link">All {rows!.length} on {allTo ? 'Bookings' : 'Invoicing'}</Link>}
+            <NoEtaNote ships={data?.noEtaShips} one="open booking" />{' '}
+            {more > 0 && <Link to={allTo ?? '/accounts'} className="rkc-link !ml-0">All {rows!.length} on {allTo ? 'Bookings' : 'Invoicing'}</Link>}
           </p>
         )}
       </div>

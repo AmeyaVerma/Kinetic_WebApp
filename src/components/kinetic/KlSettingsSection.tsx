@@ -5,6 +5,7 @@ import { AdminOnlyTag } from '../ui/AdminOnlyTag'
 import { supabase } from '../../lib/supabaseClient'
 import { useCurrentUser } from '../../store/useAuthStore'
 import { fyCode } from '../../lib/klDomain'
+import { isFeatureKey } from '../../lib/features'
 import { KL_MAIL_SETTING_KEY } from '../../lib/klMailTemplates'
 import { NotSwitchedOn, isMissing } from '../../pages/kinetic/KlState'
 import { KlSlotRatesCard } from './KlSlotRatesCard'
@@ -32,6 +33,7 @@ const CHOICES: Record<string, { label: string; options: { v: unknown; l: string 
   fx_mode: { label: 'Exchange rate', options: [{ v: 'per_invoice', l: 'Typed on each invoice' }, { v: 'daily', l: 'One rate a day' }] },
   hbl_equals_booking_no: { label: 'House BL number', options: [{ v: false, l: 'Own KLMTD series' }, { v: true, l: 'Same as the booking number' }] },
   csc_missing_blocks: { label: 'Box with no CSC date', options: [{ v: false, l: 'Can be picked up' }, { v: true, l: 'Cannot be picked up' }] },
+  charges_from_list: { label: 'Charges only from the Invoice items list', options: [{ v: false, l: 'No, any charge can be typed' }, { v: true, l: 'Yes, once the list is filled' }] },
   release_before_payment: { label: 'BL or DO released before payment', options: [{ v: 'admin_approval', l: 'Needs an Admin approval' }] },
 }
 
@@ -44,8 +46,9 @@ export function KlSettingsSection() {
   const load = useCallback(async () => {
     const { data, error } = await supabase.from('kl_settings').select('key, value, note, pending_decision').order('key')
     if (isMissing(error)) { setMissing(true); setRows([]); return }
-    // Part 7: the mail templates share this table but are edited on Settings > Email templates, not listed as a rule
-    setRows(((data as Row[] | null) ?? []).filter((r) => r.key !== KL_MAIL_SETTING_KEY))
+    // Part 7: the mail templates share this table but are edited on Settings > Email templates, not listed as a rule.
+    // Nor are the switches of new screens (SQL 3620): they are set when a screen is released, they are not rules to choose.
+    setRows(((data as Row[] | null) ?? []).filter((r) => r.key !== KL_MAIL_SETTING_KEY && !isFeatureKey(r.key)))
   }, [])
   useEffect(() => { void load() }, [load])
 

@@ -516,6 +516,9 @@ export interface Booking {
   emptyContainerYardDestination?: string
   freeDaysOrigin: number
   freeDaysDest: number
+  /** Kinetic NVOCC: the three free days by container type (SQL 3571, lib/klFreeDays); null on bookings made before, which hold the two numbers above. */
+  freeDays?: import('./klFreeDays').FreeByType | null
+  freeDaysCheckedAt?: string | null
   transitTime: number
   vesselId: string | null
   vesselName: string
@@ -1260,6 +1263,8 @@ export interface FfShipment {
   mblUploaded: boolean
   houseDocStatus: HouseDocStatus
   houseDocVersion: number
+  /** goes up with every save of the booking; tells whether somebody else saved it meanwhile. Read only. */
+  rowVersion?: number | null
   houseReleaseType: string | null
   // Flow 4 — export & transit
   brokerAssigned: boolean
@@ -1358,6 +1363,8 @@ export interface FfShipment {
   emptyContainerYardOrigin?: string
   croValidTill?: string
   /** Import: the date the delivery order stops being valid (0681). The bell warns 2 days before. */
+  /** The customer's own reference for this booking (F88: it was asked on New booking and never shown again) */
+  customerReference?: string | null
   doValidUpto?: string
   /** Real Supabase row id, once persisted — see Booking.dbId for the same pattern. */
   dbId?: string

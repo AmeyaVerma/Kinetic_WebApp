@@ -114,6 +114,8 @@ export interface KlCargoInput {
   goods?: string | null
   hsCodes?: string[]
   freeDaysDest?: number | null
+  /** only when the booking's container types have different days: each with its own (owner, 26 Dec) */
+  freeDaysMixed?: { label: string; d: number }[] | null
   pod?: string | null
 }
 
@@ -142,10 +144,11 @@ export function klCargo(input: KlCargoInput): KlBlCargo {
   const clauses: string[] = []
   const days = num(input.freeDaysDest)
   const pod = (input.pod ?? '').trim().toUpperCase()
-  if (days > 0 && pod)
+  const said = input.freeDaysMixed?.length ? input.freeDaysMixed.map((x) => x.d + ' FREE DAYS FOR ' + x.label.toUpperCase()).join(' AND ') : days + ' FREE DAYS'
+  if ((days > 0 || input.freeDaysMixed?.length) && pod)
     clauses.push(
       ...wrapText(
-        days + ' FREE DAYS TO DISCHARGE AT ' + pod +
+        said + ' TO DISCHARGE AT ' + pod +
           ' & THEREAFTER DEMURRAGE / DETENTION CHARGES AS PER TARIFF /PER DAY/ PER TANK INCLUDING DAY OF VESSEL ARRIVAL',
         KL_WRAP.goods,
       ),

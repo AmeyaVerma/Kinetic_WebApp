@@ -1,19 +1,18 @@
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { ChevronDown, Download } from 'lucide-react'
-import { boxLink as to, readAllBoxes } from '../../lib/mnrBoxes'
+import { readMnrBoxes } from '../../lib/mnrBoxes'
 import type { MnrBox } from '../../lib/rksMnr'
 import { emptyOffload, leftWords, type Offload, type OffloadRow } from '../../lib/emptyOffload'
 import { downloadXlsx, sheetBrand } from '../../lib/dsrDownload'
 import { supabase } from '../../lib/supabaseClient'
-import { useAccess } from '../../lib/access'
+import { useContainerRights } from '../../lib/containerRights'
 import { Button } from '../ui/Button'
 import { DateInput } from '../ui/DateInput'
 import { Card } from './ui'
 import { fmtDay, plural, todayIso } from './format'
 import { MnrButton, MnrEmpty, MnrPanel, MnrToolbar } from '../rks-booking/mnrUi'
 import { PhoneFold } from './HomeSections'
-import { MoreRows } from '../ui/rksCards'
 import { useMnrDo } from '../rks-booking/mnrDo'
 
 /** The bookings whose "DO release to CHA" is ticked. undefined while it is read, null when it could not be. */
@@ -30,7 +29,7 @@ export function useEmptyOffload(enabled = true): Offload | null | undefined {
   useEffect(() => {
     if (!enabled) return
     let live = true
-    void readAllBoxes().then(({ data: b, error }) => { if (live) setBoxes(error ? null : b) }, () => { if (live) setBoxes(null) })
+    void readMnrBoxes().then(({ data: b, error }) => { if (live) setBoxes(error ? null : (b as MnrBox[] | null) ?? []) }, () => { if (live) setBoxes(null) })
     return () => { live = false }
   }, [enabled, again])
   useEffect(() => { const on = () => setAgain((n) => n + 1); window.addEventListener(CHANGED, on); return () => window.removeEventListener(CHANGED, on) }, [])
@@ -41,8 +40,7 @@ const CHANGED = 'mnr-return-dates'
 
 /** The containers still out by their own last day (Siddharth, 24 Dec, "return countdown") and a way to correct the date. No detention cost: the lines' slabs are not known yet. */
 function StillOut({ r, onSaved }: { r: OffloadRow; onSaved: () => void }) {
-  const access = useAccess()
-  const may = access.can('rb.container.use') && !r.nv // an NVOCC box's last day follows the booking's free days
+  const may = useContainerRights().dates
   const [edit, setEdit] = useState<number | null>(null)
   const [day, setDay] = useState('')
   const [err, setErr] = useState('')
@@ -51,7 +49,7 @@ function StillOut({ r, onSaved }: { r: OffloadRow; onSaved: () => void }) {
     setBusy(true); setErr('')
     const { error } = await supabase.rpc('container_return_dates', { p_ff: r.ffId, p_dates: nos.map((no) => ({ no, valid: day })) })
     setBusy(false)
-    if (error) setErr(error.message); else { setEdit(null); onSaved() }
+    if (error) setErr(`Not saved. ${error.message}`); else { setEdit(null); onSaved() }
   }
   return (
     <ul className="divide-y divide-border rounded-btn border border-border text-[13px]" data-testid="offload-due">
@@ -72,12 +70,11 @@ function StillOut({ r, onSaved }: { r: OffloadRow; onSaved: () => void }) {
 const toneOf = (r: { left: number | null }) => (r.left === null ? 'text-text-muted' : r.left < 0 ? 'text-danger' : r.left <= 3 ? 'text-warning' : 'text-text-muted')
 const LastDay = ({ r }: { r: OffloadRow }) => <><span className="whitespace-nowrap font-semibold tabular-nums text-text">{r.lastDay ? fmtDay(r.lastDay) : '—'}</span><span className={`block text-[12px] font-medium ${toneOf(r)}`}>{leftWords(r.left)}</span></>
 
-export function EmptyOffloadTable({ data, max }: { data: Offload; /** Home shows the first few; the rest with a press */ max?: number }) {
-  const { rows: allRows, noDates, noDo } = data
-  const [all, setAll] = useState(false)
-  const rows = max && !all ? allRows.slice(0, max) : allRows
+export function EmptyOffloadTable({ data }: { data: Offload }) {
+  const { rows, noDates, noDo } = data
   const [openId, setOpenId] = useState('')
   const onSaved = () => window.dispatchEvent(new Event(CHANGED))
+  const to = (r: { ffId: string }) => `/mnr-tracking/${r.ffId}`
   return (
     <div data-testid="empty-offload">
       {!rows.length ? <p className="px-5 py-6 text-[13px] text-text-muted">No empty is waiting to be offloaded on a booking whose DO is released.</p> : <>
@@ -85,7 +82,7 @@ export function EmptyOffloadTable({ data, max }: { data: Offload; /** Home shows
           <table className="w-full text-left text-[13px]">
             <thead>
               <tr className="border-b border-border text-[12px] text-text-muted">
-                {['Sr no.', 'Customer', 'Booking', 'Offloaded', 'Balance', rows.some((r) => r.nv) ? 'Line or vessel' : 'Line', 'Loc', 'Last day'].map((h) => <th key={h} className="px-4 py-2.5 font-medium">{h}</th>)}
+                {['Sr no.', 'Customer', 'Booking', 'Offloaded', 'Balance', 'Line', 'Loc', 'Last day'].map((h) => <th key={h} className="px-4 py-2.5 font-medium">{h}</th>)}
               </tr>
             </thead>
             <tbody>
@@ -114,11 +111,10 @@ export function EmptyOffloadTable({ data, max }: { data: Offload; /** Home shows
                 <span className="mt-1 block text-[13px] tabular-nums text-text">{r.booked} booked · {r.offloaded} offloaded · <b>{r.balance} balance</b></span>
               </span>
               <span className="shrink-0 text-right text-[13px]"><LastDay r={r} />{r.due.length > 1 && <span className="block text-[12px] text-text-muted">{r.due.length} different days</span>}</span>
-            </button>{openId === r.ffId && <div className="px-4 pb-4"><StillOut r={r} onSaved={onSaved} /><Link to={to(r)} className="mt-3 inline-block text-[13px] font-semibold text-link">{r.nv ? 'Open the booking' : 'Open on MNR'}</Link></div>}</li>
+            </button>{openId === r.ffId && <div className="px-4 pb-4"><StillOut r={r} onSaved={onSaved} /><Link to={to(r)} className="mt-3 inline-block text-[13px] font-semibold text-link">Open on MNR</Link></div>}</li>
           ))}
         </ul>
       </>}
-      {!!max && allRows.length > max && <div className="px-4 pb-3"><MoreRows n={allRows.length} max={max} all={all} onToggle={() => setAll((v) => !v)} /></div>}
       {noDo > 0 && <p className="border-t border-border px-4 py-2.5 text-[12px] text-text-muted" data-testid="offload-no-do">{plural(noDo, 'booking')} not shown: the DO is not released yet.</p>}
       {noDates.length > 0 && <p className="border-t border-border px-4 py-2.5 text-[12px] text-text-muted" data-testid="offload-no-dates">
         {plural(noDates.length, 'booking')} past ETA with no dates on MNR yet, so not counted: {noDates.map((b, i) => <span key={b.ffId}>{i > 0 && ', '}<Link to={to(b)} className="text-link hover:underline">{b.ref}</Link></span>)}
@@ -128,10 +124,10 @@ export function EmptyOffloadTable({ data, max }: { data: Offload; /** Home shows
 }
 
 /** The table as a card: Home > Containers and the MNR page. */
-export function EmptyOffloadCard({ data, to, max }: { data: Offload | undefined; to?: string; max?: number }) {
+export function EmptyOffloadCard({ data, to }: { data: Offload | undefined; to?: string }) {
   return (
     <Card title="Empty offloading status" right={to ? <Link className="ops-link" to={to}>Report</Link> : undefined}>
-      {data ? <EmptyOffloadTable data={data} max={max} /> : <div className="p-4" aria-busy="true"><span className="shimmer block h-10 rounded-chip" /></div>}
+      {data ? <EmptyOffloadTable data={data} /> : <div className="p-4" aria-busy="true"><span className="shimmer block h-10 rounded-chip" /></div>}
     </Card>
   )
 }

@@ -2,7 +2,7 @@
 import { resolvePlace, titleCasePlace } from '../../src/components/kinetic/fleet/fleetPlaces.ts';
 import { buildFleetMap, whereIs, clusterPins, pinSize, pinRing, DEFAULT_MAP_GROUPS } from '../../src/components/kinetic/fleet/fleetMapData.ts';
 import { fitView, latToV, lngToU } from '../../src/components/kinetic/fleet/mapMath.ts';
-import { dndCharge, dndSlabBase, rateText, slabName, slabDays, DND_DEFAULT_FREE_DAYS } from '../../src/pages/kinetic/klDndCalc.ts';
+import { dndCharge, dndSlabBase, rateText, slabName, slabDays } from '../../src/pages/kinetic/klDndCalc.ts';
 
 const eq = (a, b, label) => { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${label}: expected ${JSON.stringify(b)}, got ${JSON.stringify(a)}`); };
 let n = 0; const ok = (label) => { n++; console.log('ok ', label); };
@@ -75,7 +75,6 @@ const slabs = [
   { fromDay: 1, toDay: 7, rate20: 30, rate40: 60 }, { fromDay: 8, toDay: 14, rate20: 40, rate40: 80 },
   { fromDay: 15, toDay: 21, rate20: 60, rate40: 120 }, { fromDay: 22, toDay: 28, rate20: 75, rate40: 150 }, { fromDay: 29, toDay: null, rate20: 90, rate40: 180 },
 ];
-eq(DND_DEFAULT_FREE_DAYS, { Export: 5, Import: 14 }, 'defaults'); ok('free days follow the booking defaults: 5 origin, 14 destination');
 let c = dndCharge({ slabs, freeDays: 14, daysUsed: 20, size: '20', direction: 'Import' });
 eq([c.chargeableDays, c.firstSlabDay, c.amount], [6, 1, 6 * 30], 'import 14 free'); ok('import, 14 free days, day 20: 6 days at the 1st week rate (USD 180)');
 c = dndCharge({ slabs, freeDays: 14, daysUsed: 20, size: '20', direction: 'Import', slabsFrom: 'tariff_free_days', tariffFreeDays: 7 });

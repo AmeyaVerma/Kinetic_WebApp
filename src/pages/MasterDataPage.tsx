@@ -14,6 +14,8 @@ interface MasterTile {
   key: string
   label: string
   description: string
+  /** RKS's own shorter wording (audit F184) */
+  plain?: string
   icon: typeof Contact
   live: boolean
   count?: number
@@ -98,6 +100,7 @@ export function MasterDataPage() {
       key: 'parties',
       label: 'Parties',
       description: 'Companies, individuals & BL control entries — shippers, consignees, customers. Agents have their own master.',
+      plain: 'Customers, shippers and consignees. Agents have their own list.',
       icon: Contact,
       live: true,
     },
@@ -106,6 +109,7 @@ export function MasterDataPage() {
       label: 'Agents',
       description:
         'Overseas and origin agents. Every agent picker, the BL Overseas Agent box and the Agent portal read this master and nothing else.',
+      plain: 'Overseas and origin agents, as picked on bookings and BLs.',
       icon: Globe2,
       live: true,
     },
@@ -113,6 +117,7 @@ export function MasterDataPage() {
       key: 'vendors',
       label: 'Vendors',
       description: 'A master per kind of vendor — CFS, empty container yards, surveyors. Shipping lines, repair shops and truckers to follow.',
+      plain: 'CFS, empty container yards and surveyors.',
       icon: Truck,
       live: true,
     },
@@ -120,6 +125,7 @@ export function MasterDataPage() {
       key: 'lifecycle-steps',
       label: 'Lifecycle steps',
       description: 'The dated checklist an Export and an Import booking follows. Rename, reorder, add or deactivate steps; a booking’s progress is ticked steps over active steps.',
+      plain: 'The steps an import and an export booking goes through.',
       icon: LayoutGrid,
       live: true,
     },
@@ -127,6 +133,7 @@ export function MasterDataPage() {
       key: 'lines',
       label: 'Lines',
       description: 'Shipping lines (MSC, Maersk, CMA CGM ...) and their short codes. One list per company; bookings pick the line from here.',
+      plain: 'Shipping lines, their short codes and usual free days.',
       icon: Ship,
       live: true,
     },
@@ -134,6 +141,7 @@ export function MasterDataPage() {
       key: 'vessels',
       label: 'Vessels',
       description: 'Vessel identity and voyage schedules — carrier, IMO, POL/POD, ETD/ETA.',
+      plain: 'Vessels and their voyages, with ports and dates.',
       icon: Ship,
       live: true,
     },
@@ -141,6 +149,7 @@ export function MasterDataPage() {
       key: 'containers',
       label: 'Containers',
       description: 'The physical container fleet and the empty depots it returns to.',
+      plain: 'Containers and the empty depots they go back to.',
       icon: Container,
       live: true,
     },
@@ -148,6 +157,7 @@ export function MasterDataPage() {
       key: 'invoicing',
       label: 'Invoicing',
       description: 'The Invoice Items master: every item an invoice line is picked from, with SAC/HSN, GST rate, UOM and review flags. Each company has its own list: RKS keeps its items, Kinetic gets its list from its own Zoho.',
+      plain: 'The charges an invoice line is picked from, with SAC code, GST rate and unit.',
       icon: ReceiptText,
       live: true,
     },
@@ -156,6 +166,7 @@ export function MasterDataPage() {
       label: 'HS codes',
       description:
         'The universal six-digit WCO nomenclature, plus each country’s own extension. A booking or BL can carry several codes.',
+      plain: 'HS codes for the goods on a booking or BL.',
       icon: Barcode,
       live: true,
     },
@@ -164,6 +175,7 @@ export function MasterDataPage() {
       label: 'Document fees',
       description:
         'What each document costs when a customer requests it. A document with no price yet cannot be invoiced.',
+      plain: 'What we charge a customer for each document.',
       icon: ReceiptText,
       live: true,
     },
@@ -243,7 +255,7 @@ export function MasterDataPage() {
       {(() => {
         // 138: at RKS the Company card is the one Company page (tax details, LUT, invoice details, artwork)
         const MISC_SPLIT: Record<string, string> = { uom: 'uom', 'package-types': 'package_types', currencies: 'currencies' }
-        const visibleTiles = tiles.map((t): MasterTile => ({ ...t, count: counts[t.key], ...(kind === 'rks' && t.key === 'parties' ? { label: 'Customers' } : {}), ...(rk && t.key === 'company' ? { label: 'Company', description: 'GSTIN, PAN, LUT number, invoice address, bank and terms, and the logo and stamps every document prints.' } : {}) }))
+        const visibleTiles = tiles.map((t): MasterTile => ({ ...t, ...(kind === 'rks' && t.plain ? { description: t.plain } : {}), count: counts[t.key], ...(kind === 'rks' && t.key === 'parties' ? { label: 'Customers' } : {}), ...(rk && t.key === 'company' ? { label: 'Company', description: 'GSTIN, PAN, LUT number, invoice address, bank and terms, and the logo and stamps every document prints.' } : {}) }))
           // Part E: at the RKS company Banks moves into the Company screen and Miscellaneous is split into Units, Package types and Currencies
           .filter((t) => rksFinal ? t.key !== 'banks' && t.key !== 'misc' : !MISC_SPLIT[t.key])
           // 20 Dec (page plan): at RKS Company and Lifecycle steps are Settings tabs, so they leave Master data

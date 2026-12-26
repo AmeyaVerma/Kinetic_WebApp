@@ -25,7 +25,7 @@ export function ZohoCollectionsReport() {
         <p className="text-sm font-semibold text-heading">Collections and ageing (from Zoho)</p>
         <p className="text-xs text-muted">Open invoices as Zoho shows them at the last Zoho check. Ageing counts days past the due date. All in INR.</p>
       </div>
-      {!rows.length ? <p className="text-sm text-muted">Nothing open, or the Zoho check has not run yet (Home page, Zoho check).</p> : (
+      {!rows.length ? <p className="text-sm text-muted">Nothing open, or Zoho has not been read yet (it is read every night).</p> : (
         <div className="overflow-x-auto">
           <table className="w-full text-xs">
             <thead><tr className="border-b border-line text-left text-muted">

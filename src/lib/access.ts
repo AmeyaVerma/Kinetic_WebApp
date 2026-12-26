@@ -113,6 +113,16 @@ export function bookingListOpen(module: string, role: string, a: MyAccess): bool
   if (role === 'admin') return true
   return module === 'freight' ? a.can('bookings.list.view') || a.can('kbookings.ff_list.view') : a.can('kbookings.nvocc_list.view')
 }
+/** RKS audit F73: New booking shows only to someone who may open the list it opens from and may make a booking. */
+export const mayBookFreight = (role: string, a: MyAccess): boolean => role === 'admin' || (bookingListOpen('freight', role, a) && (a.can('bookings.new.use') || a.can('kbookings.ff_new.use')))
+/** The same two answers for a screen: may this person open the Bookings list, and may they make a booking. */
+export function useFreightRights(): { list: boolean; book: boolean } {
+  const user = useCurrentUser()
+  const viewAs = useAuthStore((s) => s.viewAsRole)
+  const access = useAccess()
+  const role = String(viewAs ?? user?.role ?? '')
+  return { list: !!viewAs || bookingListOpen('freight', role, access), book: !!viewAs || mayBookFreight(role, access) }
+}
 export function moduleOpenByTicks(module: string, role: string, a: MyAccess): boolean {
   if (role === 'admin') return true
   if (role === 'customer' || role === 'agent') return false

@@ -23,7 +23,7 @@ export const KL_MAIL_KINDS: { kind: KlMailKind; label: string; who: string }[] =
 export const KL_MAIL_PLACEHOLDERS: [string, string][] = [
   ['{booking no}', 'the NVOCC booking number'],
   ['{HBL}', 'the house BL number'],
-  ['{MBL}', 'the master BL number'],
+  ['{line}', 'the shipping line'],
   ['{vessel}', 'vessel name'],
   ['{voyage}', 'voyage number'],
   ['{ETA}', 'arrival date'],
@@ -49,12 +49,12 @@ export const KL_MAIL_DEFAULTS: KlMailTemplates = {
   arrival: {
     to: '', cc: '',
     subject: 'Arrival notice // HBL {HBL} // {vessel} {voyage} // ETA {ETA}',
-    body: 'Dear Sir or Madam,\n\nPlease note the arrival details of your shipment.\n\nHBL no: {HBL}\nMBL no: {MBL}\nVessel / voyage: {vessel} / {voyage}\nETA: {ETA}\nPOL: {POL}\nPOD: {POD}\nContainers: {container count}\n{containers}\nFree days till: {free days till}\n\nPlease arrange the documents and clearance in time. Detention applies after the free days.\n\nRegards,\n{sender name}\nKinetic Line',
+    body: 'Dear Sir or Madam,\n\nPlease note the arrival details of your shipment.\n\nHBL no: {HBL}\nShipping line: {line}\nVessel / voyage: {vessel} / {voyage}\nETA: {ETA}\nPOL: {POL}\nPOD: {POD}\nContainers: {container count}\n{containers}\nFree days till: {free days till}\n\nPlease arrange the documents and clearance in time. Detention applies after the free days.\n\nRegards,\n{sender name}\nKinetic Line',
   },
   do: {
     to: '', cc: '',
     subject: 'Delivery order // HBL {HBL} // {vessel} {voyage}',
-    body: 'Dear Sir or Madam,\n\nPlease find the delivery order for the shipment below attached.\n\nHBL no: {HBL}\nMBL no: {MBL}\nVessel / voyage: {vessel} / {voyage}\nETA: {ETA}\nContainers: {container count}\n{containers}\nFree days till: {free days till}\nEmpty return depot: {depot}\n\nPlease return the empty containers to the depot within the free days.\n\nRegards,\n{sender name}\nKinetic Line',
+    body: 'Dear Sir or Madam,\n\nPlease find the delivery order for the shipment below attached.\n\nHBL no: {HBL}\nShipping line: {line}\nVessel / voyage: {vessel} / {voyage}\nETA: {ETA}\nContainers: {container count}\n{containers}\nFree days till: {free days till}\nEmpty return depot: {depot}\n\nPlease return the empty containers to the depot within the free days.\n\nRegards,\n{sender name}\nKinetic Line',
   },
 }
 
@@ -77,7 +77,7 @@ export function klMailTemplatesFrom(value: unknown): KlMailTemplates {
 export interface KlMailFacts {
   bookingNo: string
   hbl?: string | null
-  mbl?: string | null
+  line?: string | null
   vessel?: string | null
   voyage?: string | null
   eta?: string | null
@@ -126,7 +126,7 @@ export function fillKlMail(text: string, f: KlMailFacts): string {
   const values: Record<string, string> = {
     '{booking no}': f.bookingNo ?? '',
     '{HBL}': f.hbl ?? '',
-    '{MBL}': f.mbl ?? '',
+    '{line}': f.line ?? '',
     '{vessel}': f.vessel ?? '',
     '{voyage}': f.voyage ?? '',
     '{ETA}': f.eta ? dmy(f.eta) : '',
@@ -142,7 +142,8 @@ export function fillKlMail(text: string, f: KlMailFacts): string {
     '{shipper}': f.shipper ?? '',
     '{sender name}': f.senderName ?? '',
   }
-  let out = text
+  // customers see the shipping line, never the Master BL number (D14): a saved template that still asks for it loses that line
+  let out = text.split('\n').filter((l) => !/^[^{}]*\{MBL\}\s*$/.test(l)).join('\n').split('{MBL}').join('')
   for (const [k, v] of Object.entries(values)) out = out.split(k).join(v)
   return out
 }

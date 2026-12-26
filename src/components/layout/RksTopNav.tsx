@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
-import { ChevronDown, Download, LogOut } from 'lucide-react'
+import { ChevronDown, Download, LogOut, Search } from 'lucide-react'
 import { KL_NAV_GROUPS, klActivePath, type NavItem } from './nav'
 import { useRksNav, useKlNav, RKS_NAV_GROUPS, byNavRank } from './RksSidebar'
 import { RksGlassLogo } from './RksGlassLogo'
@@ -15,11 +15,14 @@ import { ThemeMoonButton } from './ThemeToggle'
 import { useAuthStore } from '../../store/useAuthStore'
 import { useDismiss } from '../../lib/useDismiss'
 import { canPromptInstall, isIos, isStandalone, promptInstall } from '../../lib/push'
-import { openReportProblem } from '../ui/ReportProblem'
+import { openReportProblem } from '../ui/reportStore'
 import { useExit } from '../ui/motionKit'
 import { inMenuLayer, useMenuSpot } from './useMenuSpot'
 import { APPROVALS_PATH, useInvoiceApprovalCount } from '../../lib/invoiceApprovals'
-import { useSimpleBookings, useSimpleView } from '../../lib/simpleView'
+import { useMdView, useSimpleBookings, useSimpleView } from '../../lib/simpleView'
+import { mdReportOf } from '../../lib/simplePages'
+import { slideTo, useMoreHint } from '../../lib/slideRow'
+import { WEEKLY_PATH, useWeeklyReader } from '../../lib/weeklyCheck'
 
 // Kinetic (21 Dec) wears this bar too, with its own menu names
 type BarItem = Pick<NavItem, 'path' | 'label' | 'icon'> & { labelFor?: NavItem['labelFor'] }
@@ -77,6 +80,7 @@ export function ProfileMenu({ fedrex = false }: { fedrex?: boolean } = {}) {
   const nav = useNavigate()
   const { pathname } = useLocation()
   const simple = useSimpleView() // no My page (tasks, quick booking) and no My requests (staff ask an Admin) for the MD
+  const weekly = useWeeklyReader() // the one person the weekly check is made for
   const [open, setOpen] = useState(false)
   const box = useRef<HTMLDivElement>(null)
   useDismiss(open, () => setOpen(false), box)
@@ -102,6 +106,7 @@ export function ProfileMenu({ fedrex = false }: { fedrex?: boolean } = {}) {
             </button>
           )}
           {!simple && <button role="menuitem" onClick={() => go('/me')} className={item}>My page</button>}
+          {weekly && <button role="menuitem" onClick={() => go(WEEKLY_PATH)} className={item} data-testid="menu-weekly-check">Weekly check</button>}
           <button role="menuitem" onClick={() => go('/my-settings')} className={item} data-testid="menu-my-settings">My settings</button>
           <button role="menuitem" onClick={() => go('/help')} className={item}>Help</button>
           <button role="menuitem" onClick={() => { setOpen(false); openReportProblem() }} className={item} data-testid="menu-report-problem">Report a problem</button>
@@ -158,34 +163,46 @@ export function RksTopNav() {
   // Enquiries are on it. Home, Sales, NVOCC and Freight forwarding show as links; Finance and Control open as menus, as at RKS.
   // the simple bookings list has its own search box, so a phone does not show two (22 Dec)
   const ownSearch = useSimpleBookings() && pathname === '/freight'
+  // F179: on a phone the bar took about 160 px of every page. Away from Home the search box waits behind an icon, and closes again on the next page.
+  const foldSearch = kind === 'rks' && pathname !== '/home'
+  const [searchOpen, setSearchOpen] = useState(false)
+  useEffect(() => setSearchOpen(false), [pathname])
   // the MD's bar has no warnings list and no to-do list: both are staff work (22 Dec)
   const simple = useSimpleView()
   const klOn = kind === 'kinetic' ? klActivePath(pathname) : null
   // the simple view keeps Invoicing (his approvals) on the main row, so its number shows there
   const toApprove = useInvoiceApprovalCount()
   const { nav: navRef, pill } = useNavPill(kind === 'kinetic', pathname)
+  // the MD view (F159): on a phone the menu row fades where more is hidden and the open item slides into view. Customer summary, Reports and
+  // Finance belong to Company report there, so it stays lit on them.
+  const md = useMdView()
+  const mdOn = md && mdReportOf(pathname) ? '/company' : null
   const groups: { key: string; title?: string; items: BarItem[]; inline?: boolean }[] = kind === 'kinetic'
     ? KL_NAV_GROUPS.map((g) => ({ key: g.key, title: g.title, inline: !['finance', 'control'].includes(g.key), items: klVisible.filter((i) => i.group === g.key) })).filter((g) => g.items.length)
     : RKS_NAV_GROUPS.map((g) => ({ ...g, items: visible.filter((i) => (i.group ?? 'control') === g.key).sort(byNavRank) })).filter((g) => g.items.length)
+  const navN = groups.reduce((n, g) => n + g.items.length, 0) // the items come in once the person's rights are read, so the row is placed again then
+  useMoreHint(navRef, `${pathname} ${navN}`, md)
+  useEffect(() => { if (md) return slideTo(navRef.current, '.is-active') }, [md, pathname, navN, navRef])
   return (
     <header className="rks-topnav" data-testid="rks-topnav">
       <div className="flex min-w-0 items-center gap-3 lg:gap-5">
         {kind === 'kinetic'
           ? <NavLink to="/home" aria-label="Kinetic Line, Home" className="relative shrink-0"><SeasonHat left="-5px" /><img src="/brand/kinetic-line-light.png" alt="Kinetic Line" draggable={false} className="kl-topnav-logo h-[20px] w-auto lg:h-[26px]" /></NavLink>
           : <NavLink to="/home" aria-label="RKS Global Logistics, Home" className="relative shrink-0"><SeasonHat left="34%" /><RksGlassLogo className="h-[19px] w-auto lg:h-6" /></NavLink>}
-        <div className="rks-topnav-tools shell-tools-left flex shrink-0 items-center"><CompanySwitcher /></div>
+        <div className={`rks-topnav-tools shell-tools-left flex shrink-0 items-center ${foldSearch ? 'max-md:[&_button>span]:hidden max-md:[&_button]:gap-1 max-md:[&_button]:px-2' : ''}`}><CompanySwitcher /></div>
         <span aria-hidden="true" className="shell-tools-sep hidden shrink-0 xl:block" />
       </div>
-      <nav ref={navRef} aria-label="Main" className="rks-mainnav" data-testid="rks-mainnav">
+      <nav ref={navRef} aria-label="Main" className={`rks-mainnav ${md ? 'md-slide' : ''}`} data-testid="rks-mainnav">
         {kind === 'kinetic' && <span ref={pill} aria-hidden="true" className="kl-nav-pill" />}
         {groups.map((g) => (g.inline || !g.title || g.items.length === 1)
-          ? g.items.map((i) => <NavLink key={i.path} to={i.path} className={({ isActive }) => `rks-nav-link shrink-0 ${(klOn ? klOn === i.path : isActive) ? 'is-active' : ''}`}>{label(i)}{i.path === APPROVALS_PATH && <WaitingChip n={toApprove} />}</NavLink>)
+          ? g.items.map((i) => <NavLink key={i.path} to={i.path} className={({ isActive }) => `rks-nav-link shrink-0 ${(klOn ? klOn === i.path : mdOn === i.path || isActive) ? 'is-active' : ''}`}>{label(i)}{i.path === APPROVALS_PATH && <WaitingChip n={toApprove} />}</NavLink>)
           : <NavGroup key={g.key} title={g.title ?? ''} items={g.items} />)}
       </nav>
       {/* one search box: a compact one in the bar from a tablet up, on its own row under the bar on a phone */}
-      <div className={`rks-search order-last flex ${ownSearch ? 'max-md:!hidden' : ''} w-full min-w-0 basis-full pb-2 md:order-none md:ml-auto md:w-auto md:max-w-[16rem] md:flex-1 md:basis-auto md:pb-0`}><div className="min-w-0 flex-1"><GlobalSearch /></div>{/* on a phone the icons above have no room for one more */}<span className="rks-topnav-tools ml-1 shrink-0 sm:hidden"><FxButton /></span></div>
+      <div className={`rks-search order-last flex ${ownSearch || (foldSearch && !searchOpen) ? 'max-md:!hidden' : ''} w-full min-w-0 basis-full pb-2 md:order-none md:ml-auto md:w-auto md:max-w-[16rem] md:flex-1 md:basis-auto md:pb-0`}><div className="min-w-0 flex-1"><GlobalSearch /></div>{/* on a phone the icons above have no room for one more */}<span className="rks-topnav-tools ml-1 shrink-0 sm:hidden"><FxButton /></span></div>
       {/* top-right corner (Siddharth, 20 Dec: "put these on the top right") */}
-      <div className="rks-topnav-tools flex shrink-0 items-center gap-1.5 sm:gap-2">
+      <div className={`rks-topnav-tools flex shrink-0 items-center sm:gap-2 ${foldSearch ? 'gap-0' : 'gap-1.5'}`}>
+        {foldSearch && !ownSearch && <button type="button" aria-label={searchOpen ? 'Hide search' : 'Search'} aria-expanded={searchOpen} onClick={() => setSearchOpen((v) => !v)} className="rounded-btn p-2 md:hidden" data-testid="phone-search"><Search size={18} /></button>}
         <FxButton className="hidden sm:block" />
         <span className="hidden sm:contents"><ThemeMoonButton /></span>
         {!simple && <RksWarnings />}

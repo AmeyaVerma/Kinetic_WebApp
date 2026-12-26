@@ -24,9 +24,11 @@ export function useAwaitingApprovals(on: boolean): ApprovalRequest[] | null | un
   useEffect(() => {
     if (!on) return
     let live = true
+    // F202: a login that may not see the approvals was refused every minute all day; one refusal is enough
+    let refused = false
     const read = () => {
-      if (document.visibilityState !== 'visible') return
-      void approvalList().then((r) => { if (live) setRows((was) => (r.error ? (/cannot open|does not exist|schema cache|could not find/i.test(r.error) ? null : was) : r.rows.filter((x) => (x.status === 'Waiting' || (staff && x.sent_by_me && toRedo(x))) && x.latest && !x.for_me))) }, () => undefined)
+      if (refused || document.visibilityState !== 'visible') return
+      void approvalList().then((r) => { if (r.error && /cannot open/i.test(r.error)) refused = true; if (live) setRows((was) => (r.error ? (/cannot open|does not exist|schema cache|could not find/i.test(r.error) ? null : was) : r.rows.filter((x) => (x.status === 'Waiting' || (staff && x.sent_by_me && toRedo(x))) && x.latest && !x.for_me))) }, () => undefined)
     }
     read()
     const t = setInterval(read, 60_000)

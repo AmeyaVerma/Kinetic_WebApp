@@ -1,3 +1,4 @@
+import { useCompanyKind } from '../../lib/company'
 import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { Check, ChevronDown } from 'lucide-react'
@@ -45,6 +46,7 @@ export function PhoneFold({ id, title, n, children }: { id: string; title: strin
 
 export function HomeSection({ id, title, note, parts }: { id: string; title: string; note?: string; parts: (HomePart | false | null | undefined)[] }) {
   const { open: shown, toggle } = useFold(id)
+  const rks = useCompanyKind() === 'rks' // F185: at RKS a card ends after its last row instead of stretching to its neighbour
   const all = parts.filter((p): p is HomePart => !!p)
   if (!all.length) return null
   const open = all.filter((p) => !p.done)
@@ -59,7 +61,7 @@ export function HomeSection({ id, title, note, parts }: { id: string; title: str
         {note && <span className="text-[12.5px] text-text-muted">{note}</span>}
       </div>
       <div id={`home-body-${id}`} className={shown ? 'max-md:pt-3' : 'max-md:hidden'}>
-      {open.length > 0 && <div className={`m-stagger grid gap-3 ${cols}`}>{open.map((p) => <div key={p.key} className={`flex min-w-0 flex-col gap-3 ${p.wide ? 'col-span-full' : ''}`}>{p.node}</div>)}</div>}
+      {open.length > 0 && <div className={`m-stagger grid gap-3 ${rks ? 'items-start' : ''} ${cols}`}>{open.map((p) => <div key={p.key} className={`flex min-w-0 flex-col gap-3 ${p.wide ? 'col-span-full' : ''}`}>{p.node}</div>)}</div>}
       {done.length > 0 && (
         <ul className={`flex flex-wrap gap-x-5 gap-y-1 px-1 text-[13px] text-text-muted ${open.length ? 'mt-2.5' : ''}`}>
           {done.map((p) => (

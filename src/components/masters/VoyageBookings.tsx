@@ -5,6 +5,9 @@ import { DateBox } from '../ui/DateInput'
 import { toast } from '../ui/Toast'
 import { supabase } from '../../lib/supabaseClient'
 import { fmtDate } from '../../lib/dates'
+import { bigMoves, dateProblem } from '../../lib/bookingDates'
+import { useCompanyKind } from '../../lib/company'
+import { useSailingDates } from '../rks-booking/SailingDates'
 
 /** The booking columns this panel reads, named (staff may not read whole booking rows). No money columns. */
 const COLS = 'id, ref, customer_name, booking_type, pol_eta, pol_etd, pod_eta, lc_closed, closed_at, workflow_status'
@@ -25,7 +28,7 @@ const fromNv = (r: NvRow): Bk => ({
 export interface VoyageDates { id: string; voyage: string | null; pol_eta: string | null; pol_etd: string | null; pod_eta: string | null; pending_by: string | null }
 
 /** The same rule the database uses when a voyage's dates change: closed and cancelled bookings keep their own dates. */
-const follows = (b: Bk) => !b.lc_closed && !['Cancelled', 'Closed'].includes(b.workflow_status ?? '')
+const follows = (b: Bk) => !b.lc_closed && !b.closed_at && !['Cancelled', 'Closed'].includes(b.workflow_status ?? '')
 const d10 = (v: string | null | undefined) => String(v ?? '').slice(0, 10)
 const dash = <span className="text-muted">—</span>
 
@@ -55,8 +58,21 @@ export function VoyageBookings({ voyage, canChange, onChanged }: { voyage: Voyag
   const kept = useMemo(() => (rows ?? []).filter((b) => !follows(b)), [rows])
   const changed = draft.pol_eta !== d10(voyage.pol_eta) || draft.pol_etd !== d10(voyage.pol_etd) || draft.pod_eta !== d10(voyage.pod_eta)
 
+  // F171: RKS changes a sailing's dates in one window everywhere, with the bookings that move and where the dates came from
+  const rks = useCompanyKind() === 'rks'
+  const sailing = useSailingDates()
+  const ask = async () => {
+    const moved = await sailing.askSailing({ voyageId: voyage.id, voyageName: voyage.voyage ?? '', now: { polEta: d10(voyage.pol_eta), polEtd: d10(voyage.pol_etd), podEta: d10(voyage.pod_eta) } })
+    if (moved === null) return
+    toast(`Dates changed on voyage ${voyage.voyage ?? ''} and ${moved} booking${moved === 1 ? '' : 's'}`)
+    onChanged(); void load()
+  }
   const start = () => { setDraft({ pol_eta: d10(voyage.pol_eta), pol_etd: d10(voyage.pol_etd), pod_eta: d10(voyage.pod_eta) }); setEditing(true); setConfirm(false); setErr('') }
   const save = async () => {
+    const before = { polEta: voyage.pol_eta, polEtd: voyage.pol_etd, podEta: voyage.pod_eta }, after = { polEta: draft.pol_eta, polEtd: draft.pol_etd, podEta: draft.pod_eta }
+    const wrong = dateProblem(before, after, new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })), moved = bigMoves(before, after)
+    if (wrong) { setErr(wrong); return }
+    if (moved.length && !window.confirm(`Are you sure? ${moved.join(', ')}.${open.length ? `\n\nThis changes ${open.length === 1 ? 'one booking' : `${open.length} bookings`}: ${open.map((b) => b.ref).join(', ')}.` : ''}`)) return
     setBusy(true); setErr('')
     const { error } = await supabase.rpc('set_voyage_dates', { p_voyage: voyage.id, p_pol_eta: draft.pol_eta || null, p_pol_etd: draft.pol_etd || null, p_pod_eta: draft.pod_eta || null })
     if (error) { setBusy(false); setErr(error.message); return }
@@ -95,11 +111,12 @@ export function VoyageBookings({ voyage, canChange, onChanged }: { voyage: Voyag
 
   return (
     <div className="space-y-3 bg-surface-2/60 p-3">
+      {sailing.node}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-xs font-semibold text-heading">
           Bookings on voyage {voyage.voyage ?? ''}{rows ? ` (${rows.length}: ${open.length} open${kept.length ? `, ${kept.length} closed or cancelled` : ''})` : ''}
         </p>
-        {canChange && !editing && rows && <Button size="sm" variant="secondary" onClick={start} disabled={!!voyage.pending_by} title={voyage.pending_by ? 'This voyage is waiting for Admin approval' : undefined}>Change dates for all</Button>}
+        {canChange && !editing && rows && <Button size="sm" variant="secondary" onClick={() => (rks ? void ask() : start())} disabled={!!voyage.pending_by} title={voyage.pending_by ? 'This voyage is waiting for Admin approval' : undefined}>Change dates for all</Button>}
       </div>
 
       {editing && (

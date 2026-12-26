@@ -129,3 +129,14 @@ html[data-tenant='rks'] .bkj-odex-note { margin: 6px 0 0; }
   html[data-tenant='rks'] .bkj-odex-on .bkj-route::before, html[data-tenant='rks'] .bkj-odex-on .bkj-route > li::after { display: none; }
   html[data-tenant='rks'] .bkj-odex-on .bkj-stop { min-height: 0; }
 }
+
+/* RKS audit F185: the counts on Bookings are one short strip on a computer (they took 220 px over the list). Same cards, same order, same presses. */
+@media (min-width: 768px) {
+  html[data-tenant='rks'] .bkj[data-testid='bookings-journey'] :is(.bkj-label, .bkj-stage) { display: none; }
+  html[data-tenant='rks'] .bkj[data-testid='bookings-journey'] .bkj-left { padding: 8px 14px; }
+  html[data-tenant='rks'] .bkj[data-testid='bookings-journey'] .bkj-right { padding: 10px 12px; }
+  html[data-tenant='rks'] .bkj[data-testid='bookings-journey'] .bkj-route { padding-bottom: 0; height: 100%; }
+  html[data-tenant='rks'] .bkj[data-testid='bookings-journey'] .bkj-route::before, html[data-tenant='rks'] .bkj[data-testid='bookings-journey'] .bkj-route > li::after { display: none; }
+  html[data-tenant='rks'] .bkj[data-testid='bookings-journey'] .bkj-stop { min-height: 0; padding: 8px 12px; }
+  html[data-tenant][data-tenant='rks'] .bkj[data-testid='bookings-journey'] .bkj-big { font-size: 24px; line-height: 28px; }
+}

@@ -47,7 +47,7 @@ const SECOND_ADMIN: string[] = ['agent_charges', 'soa_reopen', 'statement_reopen
 /** P9 (SQL 1010): Kinetic portal requests. Admin, or a person with the Portal requests tick (kl.portal_requests.use); waivers and statement disputes are Admin only, payment proofs need amounts. */
 const PORTAL_TYPES: string[] = ['portal_si', 'portal_vgm', 'portal_bl_approve', 'portal_bl_change', 'portal_waiver', 'portal_do_request', 'portal_payment_proof', 'portal_gate_event', 'portal_survey', 'portal_soa_dispute', 'portal_soa_confirm', 'portal_hbl_change']
 const PORTAL_ADMIN_ONLY: string[] = ['portal_waiver', 'portal_soa_dispute']
-const KINETIC_ONLY_TYPES: string[] = ['amendment_request', 'bl_edit', 'booking_field_edit', 'booking_request', 'credit_hold', 'credit_note', 'detention_waiver_early', 'dnd_waiver', 'document_request', 'ff_field_edit', 'invoice', 'repair_estimate', ...PORTAL_TYPES]
+const KINETIC_ONLY_TYPES: string[] = ['amendment_request', 'bl_draft_to_real', 'bl_edit', 'booking_field_edit', 'booking_request', 'credit_hold', 'credit_note', 'detention_waiver_early', 'dnd_waiver', 'document_request', 'ff_field_edit', 'invoice', 'repair_estimate', ...PORTAL_TYPES]
 
 const TYPE_LABEL: Record<ApprovalEntityType, string> = {
   bl_edit: 'BL edit',
@@ -640,7 +640,8 @@ function ApprovalRow({
               </div>
             )
           })()}
-          {a.payload && a.entityType !== 'booking_reuse' && a.entityType !== 'booking_change' && !isMasterChange(a.payload) && (
+          {a.entityType === 'bl_draft_to_real' && a.bookingId && <p className="mt-2 text-[13px]"><Link className="font-semibold text-link underline" to={`/nvocc/${encodeURIComponent(a.bookingId)}/bl/${a.entityId}`}>Open the BL</Link></p>}
+          {a.payload && a.entityType !== 'bl_draft_to_real' && a.entityType !== 'booking_reuse' && a.entityType !== 'booking_change' && !isMasterChange(a.payload) && (
             <div className="mt-2 rounded-btn border border-border bg-surface-head/50 p-2.5">
               <p className="mb-1 text-[11px] font-semibold text-muted">What would change</p>
               {Object.entries(a.payload as Record<string, unknown>)

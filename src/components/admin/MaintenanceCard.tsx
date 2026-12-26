@@ -4,6 +4,9 @@ import { Card } from '../ui/Card'
 import { TextInput } from '../ui/Field'
 import { supabase } from '../../lib/supabaseClient'
 
+/** F142: asked before anyone is locked out, on both cards that carry the switch. */
+export const LOCK_OUT = 'Are you sure? Every staff member is locked out until you turn this off. Admins keep working.'
+
 /** KP2: the maintenance-mode switch (same rules as RKS's, set_maintenance) for a company whose Settings page carries it. Admin only; the server checks. */
 export function MaintenanceCard() {
   const [maint, setMaint] = useState<{ on: boolean; message: string; ends: string } | null>(null)
@@ -16,6 +19,7 @@ export function MaintenanceCard() {
   useEffect(() => { void load() }, [load])
   if (!maint) return null
   const toggle = async () => {
+    if (!maint.on && !window.confirm(LOCK_OUT)) return
     const { error } = await supabase.rpc('set_maintenance', { p_on: !maint.on, p_message: maint.message, p_ends_at: maint.ends ? new Date(maint.ends).toISOString() : null })
     setMsg(error ? { ok: false, text: error.message } : { ok: true, text: maint.on ? 'Maintenance mode is off.' : 'Maintenance mode is on. Non-Admins see the upgrade page.' })
     await load()

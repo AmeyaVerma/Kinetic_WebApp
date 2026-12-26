@@ -5,6 +5,7 @@ import { Button } from '../ui/Button'
 import { supabase } from '../../lib/supabaseClient'
 import { useAccess } from '../../lib/access'
 import { useCompanyKind } from '../../lib/company'
+import { NO_ZOHO, NO_ZOHO_WHY, useNoZohoItem } from '../../lib/noZohoItem'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 
 export interface InvoiceItem {
@@ -154,7 +155,9 @@ const PendingNote = ({ name }: { name: string }) => <p className="mt-1 text-[11p
  * items are offered, and for a sales invoice those that apply to Sales. When nothing has the typed name, "Add to Master"
  * opens a small form (for those allowed to add items) and the new item goes straight onto the line.
  */
-export function ItemSearch({ side = 'Sales', onPick, label = '+ Add item (search the charge master)', hideGst = false }: { hideGst?: boolean; side?: Side; onPick: (i: InvoiceItem) => void; label?: string }) {
+export function ItemSearch({ side = 'Sales', onPick, label: given, hideGst = false }: { hideGst?: boolean; side?: Side; onPick: (i: InvoiceItem) => void; label?: string }) {
+  const kind = useCompanyKind()
+  const label = given ?? (kind === 'rks' ? '+ Add item (search the Invoice items list)' : '+ Add item (search the charge master)')
   const canAdd = useCanAddInvoiceItem()
   const [open, setOpen] = useState(false)
   const [q, setQ] = useState('')
@@ -162,6 +165,7 @@ export function ItemSearch({ side = 'Sales', onPick, label = '+ Add item (search
   const [busy, setBusy] = useState(false)
   const [adding, setAdding] = useState(false)
   const [pending, setPending] = useState('')
+  const noZoho = useNoZohoItem(open && side === 'Sales' ? rows.map((r) => ({ name: r.name, item: r.id })) : [])
   const seq = useRef(0)
 
   useEffect(() => {
@@ -218,6 +222,7 @@ export function ItemSearch({ side = 'Sales', onPick, label = '+ Add item (search
             <button key={r.id} type="button" onClick={() => pick(r)} className="block w-full px-3 py-2 text-left text-[12px] hover:bg-surface-2">
               <span className="font-medium text-heading">{r.name}</span>
               <span className="ml-2 text-muted">{r.item_code} · SAC {r.sac_hsn ?? '—'}{hideGst ? '' : ` · GST ${r.gst_rate}%`}</span>
+              {noZoho.has(r.name.trim()) && <span title={NO_ZOHO_WHY} className="ml-2 whitespace-nowrap font-semibold text-wa">{NO_ZOHO}</span>}
             </button>
           ))}
           {canAdd && !busy && <AddRow typed={q} rows={rows} onStart={() => setAdding(true)} />}

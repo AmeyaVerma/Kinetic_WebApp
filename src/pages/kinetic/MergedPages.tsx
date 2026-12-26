@@ -9,6 +9,7 @@ import { KL_MERGED } from './klMergedTabs'
  * Kinetic merged pages (audit rows 003b and 004, Ameya 17 Dec). Each is a thin page of tabs; every tab shows the page it replaces,
  * unchanged, under that page's own access check. The old addresses open the matching tab (see App.tsx).
  */
+const KlNvoccMnr = lazy(() => import('../../components/kinetic/KlNvoccMnr').then((m) => ({ default: m.KlNvoccMnr })))
 const DndPage = lazy(() => import('./DndPage').then((m) => ({ default: m.DndPage })))
 const MnrTrackingPage = lazy(() => import('../MnrTrackingPage').then((m) => ({ default: m.MnrTrackingPage })))
 const MnrPage = lazy(() => import('./MnrPage').then((m) => ({ default: m.MnrPage })))
@@ -50,7 +51,7 @@ function KlMnrTracking({ nvocc, freight }: { nvocc: boolean; freight: boolean })
           <button type="button" role="tab" aria-selected={which === 'freight'} className={`rounded-btn border px-3 py-1.5 text-[12px] font-semibold ${which === 'freight' ? 'border-primary bg-primary text-white' : 'border-line bg-surface text-body'}`} onClick={() => setWhich('freight')}>Freight jobs</button>
         </div>
       )}
-      {which === 'nvocc' && nvocc ? <Guard module="nvocc"><MnrTrackingPage key="nv" nv /></Guard> : <Guard module="freight"><MnrTrackingPage key="ff" /></Guard>}
+      {which === 'nvocc' && nvocc ? <Guard module="nvocc"><KlNvoccMnr /></Guard> : <Guard module="freight"><MnrTrackingPage /></Guard>}
     </div>
   )
 }

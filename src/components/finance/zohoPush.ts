@@ -3,8 +3,13 @@ import { supabase } from '../../lib/supabaseClient'
 /**
  * One send to Zoho. When a charge has no Zoho item in the ERP's copy of Zoho's list, the list is read again from Zoho (it may have been added there just
  * now, SQL 3230) and the invoice is sent once more. The refusal comes before anything reaches Zoho, so this can never make two invoices.
+ *
+ * SQL 3303 (F58): Zoho may already hold this invoice, made there by hand. It is then linked, not created again; if Zoho's copy differs, that is the answer.
  */
-export async function invokeZohoPush(id: string) {
+export async function invokeZohoPush(id: string): Promise<{ data: { message?: string } | null; error: Error | null }> {
+  const had = await supabase.rpc('zoho_link_existing', { p_id: id })
+  if (had.data) return { data: had.data as { message?: string }, error: null }
+  if (had.error && had.error.code !== 'PGRST202') return { data: null, error: new Error(had.error.message) } // PGRST202: 3303 is not on this database
   const push = () => supabase.functions.invoke('zoho-invoice', { body: { invoice_id: id, action: 'push' } })
   const first = await push()
   if (!first.error) return first

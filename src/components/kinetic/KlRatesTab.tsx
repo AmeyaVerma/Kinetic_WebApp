@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Trash2 } from 'lucide-react'
 import type { Booking } from '../../lib/types'
-import { supabase } from '../../lib/supabaseClient'
 import { useDataStore } from '../../store/useDataStore'
 import { useKlMoney } from '../../lib/klMoney'
 import { loadCostLines, type KlCostLine } from '../../pages/kinetic/klBookings'
@@ -14,6 +13,8 @@ import { isSlotLine, realMargin, slotBoxCounts } from '../../pages/kinetic/klSlo
 
 type Prefill = { lines: { name: string; chargeCodeId: string | null; amount: number; currency: string }[]; nonce: number }
 
+/** USD equivalent at the fixed planning rate the charge sheet has always used (84). Only for the totals line. */
+const usdEq = (n: number, cur: string) => (cur === 'INR' ? n / 84 : n)
 
 /**
  * Rates on a Kinetic NVOCC booking, laid out like the RKS Rates card (audit row 012). The costing is read from one place,
@@ -34,16 +35,6 @@ export function KlRatesTab({ booking, onPrefill }: { booking: Booking; onPrefill
     return () => { live = false }
   }, [booking.dbId, seesAmounts, tick])
 
-  // rupee lines in dollars at the latest saved rate (24 Dec: it was a fixed 84); with no saved rate they are left out and the page says so
-  const [fx, setFx] = useState<number | null | undefined>(undefined)
-  useEffect(() => {
-    let live = true
-    void Promise.resolve(supabase.from('fx_rates').select('rate_inr').eq('currency', 'USD').order('rate_date', { ascending: false }).limit(1).maybeSingle())
-      .then(({ data: d }) => { if (live) setFx(Number((d as { rate_inr: number | null } | null)?.rate_inr) || null) }, () => { if (live) setFx(null) })
-    return () => { live = false }
-  }, [])
-  const usdEq = useCallback((n: number, cur: string) => (cur === 'INR' ? (fx ? n / fx : 0) : n), [fx])
-
   const [adding, setAdding] = useState(false)
   const [item, setItem] = useState<{ id: string; name: string } | null>(null)
   const [amt, setAmt] = useState(0)
@@ -56,14 +47,14 @@ export function KlRatesTab({ booking, onPrefill }: { booking: Booking; onPrefill
     const sell = lines.filter((l) => l.type === 'sell').reduce((a, l) => a + usdEq(l.amount, l.currency), 0)
     const buy = lines.filter((l) => l.type === 'buy').reduce((a, l) => a + usdEq(l.amount, l.currency), 0)
     return { sell, buy, profit: sell - buy }
-  }, [lines, usdEq])
+  }, [lines])
   // 2510: the real margin splits the slot cost out of the buy side (Admin only)
   const boxes = useMemo(() => slotBoxCounts(booking).reduce((a, c) => a + c.boxes, 0), [booking])
-  const real = useMemo(() => realMargin(lines, usdEq, boxes), [lines, boxes, usdEq])
+  const real = useMemo(() => realMargin(lines, usdEq, boxes), [lines, boxes])
 
   if (!seesAmounts) return <BkCard><p className="text-[13px] text-text-2">Rates are open to Admins, and to staff an Admin has given the amounts tick. Ask an Admin if you need something from them.</p></BkCard>
   if (!booking.dbId) return <p className="text-[13px] text-text-muted">Save the booking first.</p>
-  if (!data || fx === undefined) return <p className="text-[13px] text-text-muted">Loading…</p>
+  if (!data) return <p className="text-[13px] text-text-muted">Loading…</p>
 
   return (
     <div className="space-y-4">
@@ -83,7 +74,6 @@ export function KlRatesTab({ booking, onPrefill }: { booking: Booking; onPrefill
           <BkCard><p className="text-[12px] text-text-muted">Sell (USD equivalent)</p><p className="mt-1 text-xl font-semibold text-text">{amount(Math.round(totals.sell), 'USD')}</p></BkCard>
         </div>
       )}
-      {lines.some((l) => l.currency === 'INR') && <p className="text-[12px] text-text-muted">{fx ? `Rupee lines at ₹${fx} to the dollar, the latest saved rate.` : 'Rupee lines are left out: no dollar rate is saved.'}</p>}
       {admin && !real.slotSaved && real.sell > 0 && <p className="bk-note bk-note-warn">No slot cost on this booking yet, so this margin is higher than the real one. Add it in Slot cost below.</p>}
       {admin && <KlSlotCostCard booking={booking} onSaved={reload} />}
       {data.fromTable && <p className="bk-note bk-note-warn">Read from the older charges table because the costing view could not be read. The figures are the same lines.</p>}

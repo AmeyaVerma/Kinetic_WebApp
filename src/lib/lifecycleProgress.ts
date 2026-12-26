@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { create } from 'zustand'
-import { supabase } from './supabaseClient'
+import { readStepsAndTicks } from './bookingSteps'
 import { ownSteps } from '../components/rks-booking/lifecycleSpec'
 import { stepProgress, stepCount } from './stepProgress'
 
@@ -53,14 +53,11 @@ export function useLifecycleProgress(dbId: string | undefined, type: string | nu
     if (!dbId || !type) { setP(EMPTY); return }
     let stale = false
     void (async () => {
-      const [{ data: st }, { data: tk }] = await Promise.all([
-        supabase.rpc('ff_steps_for', { p_ff: dbId }),
-        supabase.from('ff_lifecycle_ticks').select('step_id, step_name, direction, done_on, skipped, unticked_at, ticked_by_name').eq('ff_shipment_id', dbId),
-      ])
+      const { steps: st, ticks: tk } = await readStepsAndTicks(dbId, version)
       if (stale) return
       // T3: this booking's own list (an import never carries the stuffing or SI steps)
-      const steps = ownSteps(((st as StepRow[] | null) ?? []).filter((s) => s.active), type)
-      const live = new Map(((tk as TickRow[] | null) ?? []).filter((t) => !t.unticked_at && t.direction === type).map((t) => [t.step_id, t]))
+      const steps = ownSteps((st as StepRow[]).filter((s) => s.active), type)
+      const live = new Map((tk as TickRow[]).filter((t) => !t.unticked_at && t.direction === type).map((t) => [t.step_id, t]))
       // 59: the shared helper gives the count and the next action, the same as the header, the lists and the Tracker
       const c = stepProgress(steps, live)
       const last = steps.map((s) => live.get(s.id)).filter((t): t is TickRow => !!t && !t.skipped).sort((a, b) => a.done_on.localeCompare(b.done_on)).pop()

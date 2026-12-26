@@ -22,6 +22,18 @@ export function monthFigures(bookings: Pick<OpsBooking, 'id' | 'created' | 'teu'
   return { now: a.map((b) => b.id), f: { n: a.length, lastN: p.length, teu: sum(a), lastTeu: sum(p), lastMonth: new Intl.DateTimeFormat('en-GB', { month: 'short', timeZone: 'UTC' }).format(new Date(`${last}-01T00:00:00Z`)) } }
 }
 
+const readRequests = async (bookings: OpsBooking[]) => {
+  const { data, error } = await readAll((from, to) => supabase.from('ff_step_dates').select('ff_shipment_id, step_date')
+    .in('step_code', ['imp_request', 'exp_request']).not('step_date', 'is', null).order('id').range(from, to))
+  const rows = (data as { ff_shipment_id: string; step_date: string }[] | null) ?? []
+  return error || (bookings.length > 0 && !rows.length) ? null : new Map(rows.map((r) => [r.ff_shipment_id, r.step_date]))
+}
+/** F168: the bookings the two month figures count, for the list they open. Null when it cannot be read. */
+export async function loadMonthIds(bookings: OpsBooking[]): Promise<Set<string> | null> {
+  const req = await readRequests(bookings)
+  return req && new Set(monthFigures(bookings, req, todayIso()).now)
+}
+
 /** undefined while loading; null when the request dates cannot be read (the figures are then left out, never shown wrong). */
 export function useMonthFigures(bookings: OpsBooking[] | undefined): MonthFigures | null | undefined {
   const [out, setOut] = useState<MonthFigures | null | undefined>(undefined)
@@ -29,11 +41,9 @@ export function useMonthFigures(bookings: OpsBooking[] | undefined): MonthFigure
     if (!bookings) return
     let live = true
     void (async () => {
-      const { data, error } = await readAll((from, to) => supabase.from('ff_step_dates').select('ff_shipment_id, step_date')
-        .in('step_code', ['imp_request', 'exp_request']).not('step_date', 'is', null).order('id').range(from, to))
-      const rows = (data as { ff_shipment_id: string; step_date: string }[] | null) ?? []
-      if (error || (bookings.length > 0 && !rows.length)) { if (live) setOut(null); return }
-      const { now, f } = monthFigures(bookings, new Map(rows.map((r) => [r.ff_shipment_id, r.step_date])), todayIso())
+      const req = await readRequests(bookings)
+      if (!req) { if (live) setOut(null); return }
+      const { now, f } = monthFigures(bookings, req, todayIso())
       let split = ''
       if (now.length && now.length <= 300) {
         const v = await supabase.rpc('rks_booking_volumes', { p_ids: now })

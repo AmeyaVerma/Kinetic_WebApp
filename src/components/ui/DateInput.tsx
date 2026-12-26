@@ -9,7 +9,7 @@ import { fmtInputDate, parseInputDate } from './format'
  * so picking still works with a mouse or on a phone.
  * `className` sits on the outer box (width, margins); `inputClassName` styles the box itself.
  */
-export function DateInput({ value, onChange, id, name, disabled, required, readOnly, autoFocus, min, max, title, className = '', inputClassName, placeholder = 'DD/MM/YYYY', onBlurDone, 'aria-label': ariaLabel, ...rest }: {
+export function DateInput({ value, onChange, id, name, disabled, required, readOnly, autoFocus, min, max, title, className = '', inputClassName, placeholder = 'DD/MM/YYYY', onBlurDone, onBad, 'aria-describedby': describedBy, 'aria-label': ariaLabel, ...rest }: {
   value: string
   onChange: (v: string) => void
   id?: string
@@ -26,6 +26,9 @@ export function DateInput({ value, onChange, id, name, disabled, required, readO
   placeholder?: string
   /** Called after the typed text has been read on leaving the box, with the date it settled on. */
   onBlurDone?: (v: string) => void
+  /** Told when the typed text is not a date (true) and when it is right again (false), so the screen can say it in words beside the box. */
+  onBad?: (bad: boolean) => void
+  'aria-describedby'?: string
   'aria-label'?: string
   'data-testid'?: string
 }) {
@@ -35,10 +38,10 @@ export function DateInput({ value, onChange, id, name, disabled, required, readO
   useEffect(() => { setText(fmtInputDate(value)); setBad(false) }, [value])
 
   const commit = (): string => {
-    if (!text.trim()) { setBad(false); if (value) onChange(''); return '' }
+    if (!text.trim()) { setBad(false); onBad?.(false); if (value) onChange(''); return '' }
     const iso = parseInputDate(text)
-    if (!iso || (min && iso < min) || (max && iso > max)) { setBad(true); return value }
-    setBad(false)
+    if (!iso || (min && iso < min) || (max && iso > max)) { setBad(true); onBad?.(true); return value }
+    setBad(false); onBad?.(false)
     setText(fmtInputDate(iso))
     if (iso !== value) onChange(iso)
     return iso
@@ -60,6 +63,7 @@ export function DateInput({ value, onChange, id, name, disabled, required, readO
         autoFocus={autoFocus}
         placeholder={placeholder}
         aria-label={ariaLabel}
+        aria-describedby={describedBy}
         aria-invalid={bad || undefined}
         title={bad ? 'Type the date as DD/MM/YYYY, for example 08/12/2026' : title}
         onChange={(e) => setText(e.target.value)}

@@ -1,9 +1,10 @@
+import { useMdView } from '../../lib/simpleView'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ShieldAlert, ShieldOff } from 'lucide-react'
 import { useIsAdmin } from '../finance/shared'
 import { fmtDate } from '../../lib/dates'
-import { useFfKind } from '../../lib/company'
+import { useCompanyKind, useFfKind } from '../../lib/company'
 import { askOverride, blockReason, decideOverride, endOverride, grantOverride, setKycBlock, useFfGate, useKlBookingGate, useKycRequest, useKycRequestsWaiting, type KycRequestWaiting, useKycBlockSettings, useOverrides, usePartyGate, type FfGate } from '../../lib/kycBlock'
 
 /** Same place as the KYC badge's link: RKS customer page "Documents and KYC" tab, else the party master's Documents tab. */
@@ -18,6 +19,7 @@ function useChecklistLink(): (id: string) => string {
  */
 export function KycOverrideForm({ partyId, compact }: { partyId: string; compact?: boolean }) {
   const admin = useIsAdmin()
+  const least = useCompanyKind() === 'rks' ? 10 : 3 // the database asks the same (SQL 3317)
   const [open, setOpen] = useState(false)
   const [reason, setReason] = useState('')
   const [busy, setBusy] = useState(false)
@@ -40,7 +42,7 @@ export function KycOverrideForm({ partyId, compact }: { partyId: string; compact
         placeholder="Reason (required), e.g. papers promised by Monday"
         className="min-w-[16rem] flex-1 rounded-input border border-line bg-surface px-2.5 py-1.5 text-xs text-heading"
       />
-      <button type="button" data-testid="kyc-allow-save" disabled={busy || reason.trim().length < 3} className="rounded-btn bg-primary px-2.5 py-1.5 text-xs font-semibold text-white disabled:opacity-50" onClick={() => void save()}>{busy ? 'Saving' : 'Allow for 30 days'}</button>
+      <button type="button" data-testid="kyc-allow-save" disabled={busy || reason.trim().length < least} title={reason.trim().length < least ? `Write the reason in ${least} letters or more` : undefined} className="rounded-btn bg-primary px-2.5 py-1.5 text-xs font-semibold text-white disabled:opacity-50" onClick={() => void save()}>{busy ? 'Saving' : 'Allow for 30 days'}</button>
       <button type="button" className="text-xs text-muted hover:underline" onClick={() => { setOpen(false); setErr('') }}>Cancel</button>
       {err && <span role="alert" className="w-full text-xs text-er">{err}</span>}
     </span>
@@ -96,6 +98,7 @@ export function KycRequestsCard() {
   )
 }
 function KycRequestRow({ r, onSaid }: { r: KycRequestWaiting; onSaid: (s: { ok: boolean; text: string }) => void }) {
+  const md = useMdView() // the MD view has no customer pages, so the name is not a link there
   const partyLink = useChecklistLink()
   const [no, setNo] = useState(false)
   const [note, setNote] = useState('')
@@ -105,7 +108,7 @@ function KycRequestRow({ r, onSaid }: { r: KycRequestWaiting; onSaid: (s: { ok: 
   return (
     <li className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm">
       <span className="min-w-0 flex-1 basis-64">
-        <Link to={partyLink(r.party_id)} className="font-semibold text-link hover:underline">{r.party ?? 'Customer'}</Link>
+        {md ? <b className="font-semibold text-heading">{r.party ?? 'Customer'}</b> : <Link to={partyLink(r.party_id)} className="font-semibold text-link hover:underline">{r.party ?? 'Customer'}</Link>}
         <span className="block text-body">{r.reason}</span>
         <span className="block text-xs text-muted">Asked by {r.by}, {fmtDate(r.at)}{r.times > 1 ? ` · sent ${r.times} times` : ''} · KYC {r.status}, missing: {(r.missing ?? []).join(', ') || 'papers'}</span>
       </span>
@@ -157,7 +160,17 @@ export function KlKycBanner({ bookingDbId, className = '' }: { bookingDbId: stri
 
 function BookingKycBanner({ g, className }: { g: FfGate | null; className: string }) {
   const partyLink = useChecklistLink()
+  const rks = useCompanyKind() === 'rks'
   if (!g || !(g.banner || g.blocked)) return null
+  // RKS (25 Dec, booking page of mockup 5): a booking that carries on needs one line, not a red block; a press shows which papers
+  if (rks && !g.blocked) return (
+    <details data-testid="kyc-booking-banner" className={`${className} rounded-btn border border-red-300 bg-ers px-3 py-1.5 text-[13px] text-er`}>
+      <summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-2 gap-y-0.5 max-md:min-h-[40px]"><ShieldAlert size={14} aria-hidden="true" className="shrink-0" />
+        <span className="font-semibold">{g.missing.length ? `${g.missing.length} KYC paper${g.missing.length === 1 ? '' : 's'} missing` : `KYC ${g.status}`}{g.partyName ? ` for ${g.partyName}` : ''}</span>
+        <span className="underline">Show</span><Link to={partyLink(g.partyId)} target="_blank" rel="noreferrer" className="ml-auto font-semibold underline max-md:ml-0">Open the KYC checklist</Link></summary>
+      <p className="pb-1 pt-1.5">{g.missing.join(', ') || 'Papers'}. This booking carries on; new bookings for this customer are blocked until the papers are in.{g.overrideUntil ? ` Allowed by ${g.overrideBy ?? 'an Admin'} until ${fmtDate(g.overrideUntil)}: ${g.overrideReason}` : ''}</p>
+    </details>
+  )
   return (
     <div role="alert" data-testid="kyc-booking-banner" className={`${className} flex flex-wrap items-center gap-x-2 gap-y-1 rounded-btn border border-red-300 bg-ers px-3 py-2 text-sm font-medium text-er`}>
       <ShieldAlert size={15} aria-hidden="true" />

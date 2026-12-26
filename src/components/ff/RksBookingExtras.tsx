@@ -9,9 +9,11 @@ import { fmtDate } from '../../lib/dates'
 import type { FfShipment } from '../../lib/types'
 import { openInTab } from '../../lib/openFile'
 import { bookingLocked } from '../../lib/bookingLock'
-import { useFfKind } from '../../lib/company'
+import { markClosedHere } from '../../lib/scenes'
+import { useCompanyKind, useFfKind } from '../../lib/company'
 import { useAccess } from '../../lib/access'
 import { RksBookingWizard } from './RksBookingWizard'
+import { HOLD_REASONS, RETIRED_REASONS, holdLine, retiredMark } from '../../lib/holdReasons'
 
 /**
  * Spec v3 Phase 3 extras for an RKS booking, each backed by a server function that enforces the rule:
@@ -22,7 +24,19 @@ import { RksBookingWizard } from './RksBookingWizard'
  */
 
 // final decisions 14 Dec: Hold asks one short reason (typed, or one of these picked from the list); the reason shows on the booking
-const HOLD_REASONS = ['Customer asked', 'Documents missing', 'Payment pending', 'Line or vessel issue', 'Customs issue']
+// (lib/holdReasons). F191: two reasons say what became of the booking and show as its mark: Cancelled by customer, Number free to reuse.
+function HoldReasonPicks({ value, onPick }: { value: string; onPick: (r: string) => void }) {
+  const chip = (r: string) => (
+    <button key={r} type="button" aria-pressed={value === r} onClick={() => onPick(r)}
+      className={`min-h-10 rounded-full border px-3 text-xs font-medium sm:min-h-8 ${value === r ? 'border-accent bg-accent text-accent-ink' : 'border-border bg-surface text-text hover:bg-surface-head'}`}>{r}</button>
+  )
+  return (
+    <div className="w-full space-y-1.5">
+      <div className="flex flex-wrap gap-1.5" aria-label="Waiting for something">{HOLD_REASONS.map(chip)}</div>
+      <div className="flex flex-wrap items-center gap-1.5"><span className="text-xs text-text-muted">Not going ahead:</span>{RETIRED_REASONS.map(chip)}</div>
+    </div>
+  )
+}
 
 /**
  * Reuse booking (final decisions 14 Dec: it lives in the booking's More menu). `show` is true only with the access tick and while the
@@ -98,10 +112,10 @@ export function useHoldBooking(shipment: FfShipment): { hold: boolean; resume: b
   const node = <>
     {asking && (
       <div className="mt-2 flex w-full flex-wrap items-center gap-2" data-testid="hold-reason">
-        <TextInput className="max-w-xs" autoFocus maxLength={120} list="hold-reasons-more" aria-label="Reason for the hold"
-          placeholder="Short reason for the hold (required)" value={reason} onChange={(e) => setReason(e.target.value)}
+        <HoldReasonPicks value={reason} onPick={setReason} />
+        <TextInput className="max-w-xs" autoFocus maxLength={120} aria-label="Reason for the hold"
+          placeholder="Pick one above or type a short reason" value={reason} onChange={(e) => setReason(e.target.value)}
           onKeyDown={(e) => { if (e.key === 'Enter') void putOnHold(); if (e.key === 'Escape') setAsking(false) }} />
-        <datalist id="hold-reasons-more">{HOLD_REASONS.map((r) => <option key={r} value={r} />)}</datalist>
         <Button size="sm" disabled={!reason.trim() || busy} onClick={() => void putOnHold()}>{busy ? 'Saving…' : 'Put on hold'}</Button>
         <Button size="sm" variant="ghost" onClick={() => { setAsking(false); setReason('') }}>Back</Button>
       </div>
@@ -121,7 +135,7 @@ export function useHoldBooking(shipment: FfShipment): { hold: boolean; resume: b
  * The On hold / Cancelled flag, shown in the booking header. `withReuse` keeps the old Reuse button (the legacy page); the RKS booking page has it in More.
  * `holdButtons` false: the RKS booking page puts Hold and Resume in its More menu (useHoldBooking), so the bar shows only the flag.
  */
-export function RksFlagBar({ shipment, withReuse = false, holdButtons = true }: { shipment: FfShipment; withReuse?: boolean; holdButtons?: boolean }) {
+export function RksFlagBar({ shipment, withReuse = false, holdButtons = true, closeBar = true }: { shipment: FfShipment; withReuse?: boolean; holdButtons?: boolean; /** false: Close booking lives in More and opens this bar */ closeBar?: boolean }) {
   const role = String(useCurrentUser()?.role ?? '')
   const fetchFfShipments = useDataStore((s) => s.fetchFfShipments)
   const [asking, setAsking] = useState<'hold' | 'cancel' | null>(null)
@@ -149,20 +163,20 @@ export function RksFlagBar({ shipment, withReuse = false, holdButtons = true }: 
   }
   return (
     <div className="flex flex-wrap items-center gap-2">
-      {shipment.onHold && <span title={shipment.holdReason ?? ''} className="rounded-full bg-was px-2.5 py-[3px] text-[11.5px] font-semibold text-wa">On hold: {shipment.holdReason}</span>}
+      {shipment.onHold && shipment.holdReason !== retiredMark(shipment.holdReason) && <span title={shipment.holdReason ?? ''} className="rounded-full bg-was px-2.5 py-[3px] text-[11.5px] font-semibold text-wa">{holdLine(shipment.holdReason)}</span>}
       {cancelled && <span title={shipment.cancelledReason ?? ''} className="rounded-full bg-ers px-2.5 py-[3px] text-[11.5px] font-semibold text-er">Cancelled: {shipment.cancelledReason}</span>}
       {holdButtons && canHold && !cancelled && !shipment.onHold && <Button size="sm" variant="secondary" onClick={() => setAsking('hold')}>Hold</Button>}
       {/* M5 (Siddharth 184): RKS staff with Hold access resume directly (0837); requestResume stays for an older database */}
       {holdButtons && canHold && shipment.onHold && <Button size="sm" variant="secondary" onClick={() => void (isAdmin ? run('unhold', null) : requestResume())}>Resume</Button>}
       {withReuse && reuse.show && <Button size="sm" variant="secondary" onClick={reuse.start}>Reuse booking</Button>}
       {/* B13: no Cancel booking button for RKS; Hold with an Admin approval is the way */}
-      {!cancelled && <RksCloseBar shipment={shipment} />}
+      {!cancelled && closeBar && <RksCloseBar shipment={shipment} />}
       {asking && (
         <div className="flex w-full flex-wrap items-center gap-2">
           <TextInput className="max-w-xs" autoFocus maxLength={asking === 'hold' ? 120 : undefined} list={asking === 'hold' ? 'hold-reasons' : undefined}
             placeholder={asking === 'hold' ? 'Short reason for the hold (required)' : 'Reason (required)'} value={reason} onChange={(e) => setReason(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter' && reason.trim()) void run(asking, reason.trim()) }} />
-          {asking === 'hold' && <datalist id="hold-reasons">{HOLD_REASONS.map((r) => <option key={r} value={r} />)}</datalist>}
+          {asking === 'hold' && <datalist id="hold-reasons">{[...HOLD_REASONS, ...RETIRED_REASONS].map((r) => <option key={r} value={r} />)}</datalist>}
           <Button size="sm" disabled={!reason.trim()} onClick={() => void run(asking, reason.trim())}>{asking === 'hold' ? 'Hold' : 'Cancel the booking'}</Button>
           <Button size="sm" variant="ghost" onClick={() => { setAsking(null); setMsg('') }}>Back</Button>
         </div>
@@ -186,16 +200,19 @@ function RksCloseBar({ shipment }: { shipment: FfShipment }) {
   const [hours, setHours] = useState('')
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const [blockers, setBlockers] = useState<string[] | null>(null)
+  const rksOnly = useCompanyKind() === 'rks'
   const isAdmin = role === 'admin'
+  // F73: the button shows only to people who can use it; it used to end in "You do not have access"
+  const mayClose = useAccess().can('rb.close.use')
   // 1016 (Ameya, 14 Dec): on RKS staff close at once (no approval), and only an Admin changes a closed booking
   const rksCo = useFfKind() === 'rks' // 1020: Kinetic freight follows the RKS booking rules
   const locked = bookingLocked(shipment)
   const open = !!shipment.closedAt && !locked
 
   useEffect(() => {
-    if (shipment.closedAt || !shipment.dbId) { setBlockers(null); return }
+    if (shipment.closedAt || !shipment.dbId || !mayClose) { setBlockers(null); return }
     void supabase.rpc('booking_close_blockers', { p_ff: shipment.dbId }).then(({ data }) => setBlockers((data as string[] | null) ?? []))
-  }, [shipment.dbId, shipment.closedAt, shipment.lcClosed])
+  }, [shipment.dbId, shipment.closedAt, shipment.lcClosed, mayClose])
 
   const close = async () => {
     setMsg(null)
@@ -203,6 +220,7 @@ function RksCloseBar({ shipment }: { shipment: FfShipment }) {
     if (error) { setMsg({ ok: false, text: error.message }); return }
     setAsking(null); setNote('')
     setMsg({ ok: true, text: data === 'closed' ? 'Booking closed. It is read-only now.' : 'Close request sent to an Admin.' })
+    if (data === 'closed') markClosedHere(shipment.dbId)
     await fetchFfShipments()
   }
   const requestEdit = async () => {
@@ -217,18 +235,22 @@ function RksCloseBar({ shipment }: { shipment: FfShipment }) {
   const reclose = async () => {
     const { error } = await supabase.rpc('reclose_booking', { p_ff: shipment.dbId })
     setMsg(error ? { ok: false, text: error.message } : { ok: true, text: 'Closed again.' })
-    if (!error) await fetchFfShipments()
+    if (error) return
+    markClosedHere(shipment.dbId)
+    await fetchFfShipments()
   }
 
   return (
     <>
       {shipment.closedAt && <span data-testid="booking-closed" title={`Closed by ${shipment.closedBy ?? '—'} on ${fmtDate(shipment.closedAt)}`} className="rounded-full bg-surface-2 px-2.5 py-[3px] text-[11.5px] font-semibold text-heading">{locked ? (rksCo ? 'Closed · only an Admin can change it' : 'Closed · read-only') : `Closed · open for edit${shipment.reopenUntil && !shipment.reopenUntil.startsWith('infinity') && new Date(shipment.reopenUntil).getFullYear() < 9999 ? ' until ' + new Date(shipment.reopenUntil).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' }) : ''}`}</span>}
       {/* the hover sits on a wrapper too, since a disabled button shows no tooltip in some browsers */}
-      {!shipment.closedAt && <span className="inline-flex" title={blockers?.length ? `Close needs: ${blockers.join('; ')}.` : undefined} data-testid="close-needs">
+      {!shipment.closedAt && mayClose && <span className="inline-flex" title={blockers?.length ? `Close needs: ${blockers.join('; ')}.` : undefined} data-testid="close-needs">
         <Button size="sm" variant="secondary" disabled={!!blockers?.length} title={blockers?.length ? `Close needs: ${blockers.join('; ')}.` : undefined} onClick={() => setAsking('close')} data-testid="close-booking">Close booking</Button></span>}
       {locked && (!rksCo || isAdmin) && <Button size="sm" variant="secondary" onClick={() => setAsking('edit')}>{rksCo ? 'Open for staff to edit' : 'Open for editing'}</Button>}
       {open && <Button size="sm" variant="ghost" onClick={() => void reclose()}>Close again</Button>}
-      {/* final decisions 14 Dec: what closing still needs shows on hover over Close booking, so the header stays clean */}
+      {/* final decisions 14 Dec: what closing still needs shows on hover over Close booking, so the header stays clean. F179: at RKS it stands in words,
+          because a phone has no hover and the bar opens only when Close booking is pressed in More */}
+      {rksOnly && !shipment.closedAt && mayClose && !!blockers?.length && <p className="w-full text-[13px] text-body" data-testid="close-needs-words">It cannot close yet: {blockers.join('; ')}.</p>}
       {asking && (
         <div className="flex w-full flex-wrap items-center gap-2">
           <TextInput className="max-w-xs" placeholder={asking === 'close' ? 'Note (optional)' : 'Reason for editing (required)'} value={note} onChange={(e) => setNote(e.target.value)} />
@@ -340,10 +362,12 @@ function FileSlot({ shipment, column, label }: { shipment: FfShipment; column: '
 }
 
 /** Hazardous cargo (A9): UN number, IMO class and the MSDS. Raises an Admin approval when switched on. */
-export function RksHazardous({ shipment, editable = true }: { shipment: FfShipment; editable?: boolean }) {
+/** On the booking page these fields belong to Edit and Save like every other one (F145): the page passes its draft, and Cancel undoes them. */
+export interface DraftEdit { val: <K extends keyof FfShipment>(k: K) => FfShipment[K]; set: (p: Partial<FfShipment>) => void }
+export function RksHazardous({ shipment, editable = true, draft }: { shipment: FfShipment; editable?: boolean; draft?: DraftEdit }) {
   const access = useAccess()
   const fetchFfShipments = useDataStore((s) => s.fetchFfShipments)
-  const haz = shipment.hazmatStatus === 'Haz'
+  const haz = (draft ? draft.val('hazmatStatus') : shipment.hazmatStatus) === 'Haz'
   const [un, setUn] = useState(shipment.unNumber ?? '')
   const [imo, setImo] = useState(shipment.imoClass ?? '')
   const [msg, setMsg] = useState('')
@@ -360,14 +384,14 @@ export function RksHazardous({ shipment, editable = true }: { shipment: FfShipme
       <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">Hazardous cargo</p>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <label className="text-[11px] text-muted">Hazardous
-          <Select className="mt-1" disabled={!can} value={haz ? 'yes' : 'no'} onChange={(e) => void save({ hazmat_status: e.target.value === 'yes' ? 'Haz' : 'Non-Haz' })}>
+          <Select className="mt-1" disabled={!can} value={haz ? 'yes' : 'no'} onChange={(e) => { const s = e.target.value === 'yes' ? 'Haz' : 'Non-Haz'; if (draft) draft.set({ hazmatStatus: s }); else void save({ hazmat_status: s }) }}>
             <option value="no">Non-hazardous</option><option value="yes">Hazardous (needs MSDS)</option>
           </Select>
         </label>
         {haz && (
           <>
-            <label className="text-[11px] text-muted">UN number<TextInput className="mt-1" disabled={!can} value={un} maxLength={8} onChange={(e) => setUn(e.target.value.toUpperCase())} onBlur={() => { if (un.trim() !== (shipment.unNumber ?? '')) void save({ un_number: un.trim() || null }) }} /></label>
-            <label className="text-[11px] text-muted">IMO class<TextInput className="mt-1" disabled={!can} value={imo} maxLength={6} onChange={(e) => setImo(e.target.value)} onBlur={() => { if (imo.trim() !== (shipment.imoClass ?? '')) void save({ imo_class: imo.trim() || null }) }} /></label>
+            <label className="text-[11px] text-muted">UN number<TextInput className="mt-1" disabled={!can} value={draft ? String(draft.val('unNumber') ?? '') : un} maxLength={8} onChange={(e) => (draft ? draft.set({ unNumber: e.target.value.toUpperCase() }) : setUn(e.target.value.toUpperCase()))} onBlur={() => { if (!draft && un.trim() !== (shipment.unNumber ?? '')) void save({ un_number: un.trim() || null }) }} /></label>
+            <label className="text-[11px] text-muted">IMO class<TextInput className="mt-1" disabled={!can} value={draft ? String(draft.val('imoClass') ?? '') : imo} maxLength={6} onChange={(e) => (draft ? draft.set({ imoClass: e.target.value }) : setImo(e.target.value))} onBlur={() => { if (!draft && imo.trim() !== (shipment.imoClass ?? '')) void save({ imo_class: imo.trim() || null }) }} /></label>
             <FileSlot shipment={shipment} column="msds_path" label="MSDS" />
           </>
         )}
@@ -379,7 +403,7 @@ export function RksHazardous({ shipment, editable = true }: { shipment: FfShipme
 }
 
 /** Customs and checklist (I3): the shipping bill (Export) or bill of entry (Import), and the received ticks for the commercial invoice and packing list. */
-export function RksCustoms({ shipment, editable = true }: { shipment: FfShipment; editable?: boolean }) {
+export function RksCustoms({ shipment, editable = true, draft }: { shipment: FfShipment; editable?: boolean; draft?: DraftEdit }) {
   const access = useAccess()
   const fetchFfShipments = useDataStore((s) => s.fetchFfShipments)
   const can = access.can('rb.shipment.use') && editable
@@ -397,14 +421,14 @@ export function RksCustoms({ shipment, editable = true }: { shipment: FfShipment
     <div className="space-y-3">
       <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">Customs and checklist</p>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <label className="text-[11px] text-muted">{label} no.<TextInput className="mt-1" disabled={!can} value={no} onChange={(e) => setNo(e.target.value.toUpperCase())} onBlur={() => { if (no.trim() !== (shipment.customsDocNo ?? '')) void save({ customs_doc_no: no.trim() || null }) }} /></label>
-        <label className="text-[11px] text-muted">{label} date<TextInput type="date" className="mt-1" disabled={!can} value={dt.slice(0, 10)} onChange={(e) => setDt(e.target.value)} onBlur={() => { if (dt !== (shipment.customsDocDate ?? '')) void save({ customs_doc_date: dt || null }) }} /></label>
+        <label className="text-[11px] text-muted">{label} no.<TextInput className="mt-1" disabled={!can} value={draft ? String(draft.val('customsDocNo') ?? '') : no} onChange={(e) => (draft ? draft.set({ customsDocNo: e.target.value.toUpperCase() }) : setNo(e.target.value.toUpperCase()))} onBlur={() => { if (!draft && no.trim() !== (shipment.customsDocNo ?? '')) void save({ customs_doc_no: no.trim() || null }) }} /></label>
+        <label className="text-[11px] text-muted">{label} date<TextInput type="date" className="mt-1" disabled={!can} value={(draft ? String(draft.val('customsDocDate') ?? '') : dt).slice(0, 10)} onChange={(e) => (draft ? draft.set({ customsDocDate: e.target.value }) : setDt(e.target.value))} onBlur={() => { if (!draft && dt !== (shipment.customsDocDate ?? '')) void save({ customs_doc_date: dt || null }) }} /></label>
         <span />
         <FileSlot shipment={shipment} column="ci_path" label="Commercial invoice" />
-        <label className="flex items-center gap-2 text-xs text-heading"><input type="checkbox" className="accent-primary" disabled={!can} checked={!!shipment.ciReceived} onChange={(e) => void save({ ci_received: e.target.checked })} /> Commercial invoice received</label>
+        <label className="flex items-center gap-2 text-xs text-heading"><input type="checkbox" className="accent-primary" disabled={!can} checked={!!(draft ? draft.val('ciReceived') : shipment.ciReceived)} onChange={(e) => { if (draft) draft.set({ ciReceived: e.target.checked }); else void save({ ci_received: e.target.checked }) }} /> Commercial invoice received</label>
         <span />
         <FileSlot shipment={shipment} column="pl_path" label="Packing list" />
-        <label className="flex items-center gap-2 text-xs text-heading"><input type="checkbox" className="accent-primary" disabled={!can} checked={!!shipment.plReceived} onChange={(e) => void save({ pl_received: e.target.checked })} /> Packing list received</label>
+        <label className="flex items-center gap-2 text-xs text-heading"><input type="checkbox" className="accent-primary" disabled={!can} checked={!!(draft ? draft.val('plReceived') : shipment.plReceived)} onChange={(e) => { if (draft) draft.set({ plReceived: e.target.checked }); else void save({ pl_received: e.target.checked }) }} /> Packing list received</label>
       </div>
       {msg && <p className="text-xs text-accent-coral">{msg}</p>}
     </div>

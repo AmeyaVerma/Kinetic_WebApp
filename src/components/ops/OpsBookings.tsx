@@ -18,6 +18,7 @@ import { pushRecent } from './recent'
 import { OpsDsr } from './OpsDsr'
 import { OpsBlPending } from './OpsBlPending'
 import { OpsReleaseHold } from './OpsReleaseHold'
+import { FOCUS } from './bookingFocus'
 import { OpsExportBlRelease } from './OpsExportBlRelease'
 import { loadExportBlRelease } from '../../lib/exportBlRelease'
 import { loadReleaseHold, type ReleaseHoldRow } from '../../lib/releaseHold'
@@ -27,6 +28,12 @@ import { useOdexFiling } from './OdexFiling'
 import { ODEX_LEAD_DAYS, odexLateWords } from '../../lib/odexFiling'
 import { playBooked } from '../../lib/moments'
 import { DateRangePick, MultiPick, TypeToggle, type PickOption } from './OpsFilterBar'
+import { holdLine } from '../../lib/holdReasons'
+import { findsBooking } from '../../lib/simpleBookings'
+import { downloadXlsx, sheetBrand } from '../../lib/dsrDownload'
+import { bookingsSheet } from '../../lib/bookingsSheet'
+import { useAuthStore } from '../../store/useAuthStore'
+import { ArrowRight, FileSpreadsheet, Search } from 'lucide-react'
 import { bookingDraftFrom, loadEnquiry } from '../../lib/enquiries'
 import { entryGet, entrySet, isReturning, useBackState } from '../../lib/backState'
 
@@ -131,6 +138,7 @@ export function OpsBookings() {
   // K-F58 (Kinetic audit): Kinetic's list is named after its menu item; RKS keeps "Bookings"
   // Kinetic wording (18 Dec tidy-up): "Freight forwarding" for the area, "freight job" for one booking
   const klCo = useCompanyKind() === 'kinetic'
+  const rks = useCompanyKind() === 'rks' // F166, F179, F185: the search box, the Excel button, short phone cards and calmer rows are RKS only
   const rksCo = useCompanyKind() !== 'fedrex' // Kinetic's freight jobs list too (21 Dec, match RKS)
   const pageTitle = klCo ? 'Freight forwarding' : 'Bookings'
   const navigate = useNavigate()
@@ -162,7 +170,7 @@ export function OpsBookings() {
   // the person's saved view; with none, everyone starts on All (Ameya 14 Dec)
   const fromUrl = params.get('view') as View | Scope | 'docs' | 'mine' | null
   // what this history step last showed (Back, Forward or a reload): it wins over the link and the saved view
-  const [remembered] = useState<(SavedView & { docsOnly?: boolean }) | null>(() => (isReturning() ? entryGet<SavedView & { docsOnly?: boolean }>(SESSION_KEY) ?? null : null))
+  const [remembered] = useState<(SavedView & { docsOnly?: boolean; q?: string }) | null>(() => (isReturning() ? entryGet<SavedView & { docsOnly?: boolean; q?: string }>(SESSION_KEY) ?? null : null))
   const [view, setView] = useState<View>(remembered && isViewId(remembered.view, rksCo) ? remembered.view as View : fromUrl === 'arriving' || fromUrl === 'dsr' || ((fromUrl === 'bl' || fromUrl === 'release' || fromUrl === 'exprelease' || fromUrl === 'line' || fromUrl === 'odex' || fromUrl === 'sailing' || fromUrl === 'arriving30') && rksCo) ? fromUrl : 'all')
   // RKS change 11: the BL pending count on its tab (the list itself loads in OpsBlPending)
   // 20 Dec (Bookings count cards): the rows are kept, not just the count, so the hero's cards can say how many have arrived or are late
@@ -185,6 +193,7 @@ export function OpsBookings() {
   const [docsOnly, setDocsOnly] = useState(remembered ? !!remembered.docsOnly : fromUrl === 'docs')
   const [filters, setFilters] = useState<Filters>(() => (remembered ? normFilters(remembered.filters) : EMPTY))
   const [sort, setSort] = useState<Sort>(() => (remembered && isSort(remembered.sort) ? normSort(remembered.sort) : 'newest'))
+  const [q, setQ] = useState(remembered?.q ?? '')
   const [savedNote, setSavedNote] = useState('')
   useEffect(() => {
     // a page the person came back to already shows what it showed (above); the saved view is only for a fresh open
@@ -192,18 +201,19 @@ export function OpsBookings() {
     void Promise.resolve(supabase.from('saved_filters').select('config').eq('screen', SCREEN).eq('name', VIEW_NAME).maybeSingle()).then(({ data }) => {
       const v = data?.config as SavedView | undefined
       if (!v) return
-      if (!fromUrl) {
+      const counted = !klCo && (!!params.get('only') || fromUrl === 'docs') // F168: a list opened from a Home figure holds all it counts, never less because of a saved filter
+      if (!fromUrl && !counted) {
         const asScope = v.view === 'arriving' || v.view === 'arriving30' || v.view === 'sailing' || v.view === 'dsr' || v.view === 'bl' || v.view === 'release' || v.view === 'exprelease' || v.view === 'line' || v.view === 'odex' ? null : toScope(v.view)
         if (asScope && v.view !== 'all') { setView('all'); setScope(asScope) }
         else if (v.view && (!RKS_ONLY.includes(v.view as View) || rksCo)) { setView(v.view as View); const sc = toScope(v.scope); if (sc) setScope(sc) }
       }
-      if (v.filters && !remembered) setFilters(normFilters(v.filters))
+      if (v.filters && !remembered && !counted) setFilters(normFilters(v.filters))
       if (isSort(v.sort) && !remembered) setSort(normSort(v.sort))
     }, () => undefined)
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    entrySet(SESSION_KEY, { view, filters, sort, scope, docsOnly })
-  }, [view, filters, sort, scope, docsOnly])
+    entrySet(SESSION_KEY, { view, filters, sort, scope, docsOnly, q })
+  }, [view, filters, sort, scope, docsOnly, q])
   const saveView = async () => {
     const config: SavedView = { view, filters, sort, scope }
     const { error } = await supabase.from('saved_filters').upsert({ screen: SCREEN, name: VIEW_NAME, config }, { onConflict: 'user_id,tenant_id,screen,name' })
@@ -228,7 +238,10 @@ export function OpsBookings() {
   // Admin test 12 Dec: the key is rb.lifecycle.invoice_steps.view, the one ff_steps_for checks; the bare key matched nothing, so the list
   // left the 5 invoicing steps out for everyone and said "Step 1 of 22" where the booking said "Step 1 of 27".
   const access = useAccess()
+  const seesRisk = access.can('rb.at_risk.view') // audit F182: staff were offered At risk, which always came up empty for them
   const seeInvoiceSteps = access.can('rb.lifecycle.invoice_steps.view')
+  const mayNew = access.can(klCo ? 'kbookings.ff_new.use' : 'bookings.new.use')
+  const mayExport = access.can('bookings.export.use')
   const shownSteps = useMemo(() => visibleSteps(steps, seeInvoiceSteps), [steps, seeInvoiceSteps])
   useEffect(() => {
     let live = true
@@ -249,6 +262,17 @@ export function OpsBookings() {
   }, [docsOnly, rows, docs])
 
   const stageOnly = params.get('stage')
+  // F168: a Home figure opens only the bookings it counts, with its rule above the list
+  const focusKey = params.get('only') ?? '', focus = klCo || !rksCo ? undefined : FOCUS[focusKey]
+  const [focusIds, setFocusIds] = useState<Set<string> | null | undefined>(undefined)
+  useEffect(() => {
+    if (!focus?.ids || !rows) return
+    let live = true
+    setFocusIds(undefined)
+    void focus.ids(rows).then((s) => { if (live) setFocusIds(s) }, () => { if (live) setFocusIds(null) })
+    return () => { live = false }
+  }, [focus, rows])
+  const inFocus = (b: OpsBooking) => !focus || (focus.test ? focus.test(b) : !focusIds || focusIds.has(b.id))
 
   // Siddharth, 22 Dec: the Odex number opens its own list, the same bookings the number counts (lib/odexFiling.ts)
   const odexBy = useMemo(() => new Map((odexDue?.rows ?? []).map((r) => [r.id, r])), [odexDue])
@@ -278,6 +302,8 @@ export function OpsBookings() {
     const f = filters
     const out = (rows ?? []).filter((b) => inView(b, view === 'all' ? scope : view)
       && (!docsOnly || !docs || (docs.has(b.id) && isLive(b)))
+      && inFocus(b)
+      && (!rks || !q.trim() || findsBooking(b, q))
       && (!stageOnly || (isLive(b) && chipOf(b).kind === stageOnly)) // final decisions (Home): a Bookings by stage bar opens the list at that stage
       && (!f.type || b.type === f.type)
       // a party picked in a view saved before is a name, so it also matches the booking's party name
@@ -291,7 +317,7 @@ export function OpsBookings() {
       ref: byAddedDesc,
     }
     return out.sort(by[sort])
-  }, [rows, view, scope, filters, sort, risk, docsOnly, docs, stageOnly, odexBy]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [rows, view, scope, filters, sort, risk, docsOnly, docs, stageOnly, odexBy, focus, focusIds, q, rks]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // the choices each filter offers come from the bookings in this view (never a master list), with how many each
   const viewRows = useMemo(() => (rows ?? []).filter((b) => inView(b, view === 'all' ? scope : view)), [rows, view, scope, risk, odexBy]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -333,8 +359,9 @@ export function OpsBookings() {
   ]
   const clearAll = () => { setFilters(EMPTY); setScope(DEFAULT_SCOPE) }
   // the counts under the heading open the list with that filter
+  const leaveFocus = () => { if (params.has('only')) setParams((p) => { const n = new URLSearchParams(p); n.delete('only'); return n }, { replace: true }) }
   const openCount = (to: 'open' | 'arriving' | 'hold') => {
-    setDocsOnly(false)
+    setDocsOnly(false); leaveFocus()
     if (to === 'arriving') { setView('arriving'); return }
     setView('all'); setScope(to)
   }
@@ -343,9 +370,10 @@ export function OpsBookings() {
     : view === 'all' && (scope === 'open' || scope === 'hold') ? scope : null
   const openJourney = (k: JourneyKey) => {
     if (k === 'open' || k === 'arriving' || k === 'hold') { openCount(k); return }
-    setDocsOnly(false); setView(k)
+    setDocsOnly(false); leaveFocus(); setView(k)
   }
-  const open = (b: OpsBooking) => { pushRecent({ id: b.id, ref: b.ref, customer: b.customer }); navigate(`/freight/${b.id}${view === 'odex' ? '?tab=lifecycle' : ''}`) }
+  const hrefOf = (b: OpsBooking) => `/freight/${b.id}${view === 'odex' ? '?tab=lifecycle' : ''}`
+  const open = (b: OpsBooking) => { pushRecent({ id: b.id, ref: b.ref, customer: b.customer }); navigate(hrefOf(b)) }
 
   const columns: Column<OpsBooking>[] = [
     { key: 'booking', header: klCo ? 'Job no. and customer' : 'Booking no. and customer', render: (b) => <>
@@ -365,7 +393,7 @@ export function OpsBookings() {
     { key: 'containers', header: 'Containers', optional: true, align: 'n', mono: true,
       render: (b) => <span title={b.containerNos.join(', ') || undefined}>{b.sizeType || b.containers || '—'}</span> },
     { key: 'status', header: 'Status', optional: true, render: (b) => { const chip = chipOf(b); return <>
-      <Chip kind={chip.kind} title={b.onHold ? `On hold: ${b.holdReason || 'no reason given'}` : risk.get(b.id)?.join(', ')}>{chip.label}</Chip>
+      <Chip kind={chip.kind} title={b.onHold ? holdLine(b.holdReason) : risk.get(b.id)?.join(', ')}>{chip.label}</Chip>
       {risk.has(b.id) && !b.closed && <span className="ops-cap ops-danger block">At risk</span>}</> } },
     { key: 'next', header: 'Next step', optional: true, render: (b) => b.closed ? <span className="ops-cap">Closed {fmtDay(b.closedAt, true)}</span>
       : (() => { const pr = progressOf(b, shownSteps, ticks); return <>
@@ -378,6 +406,20 @@ export function OpsBookings() {
           <span className="ops-cap mono">{stepCount(pr.at, pr.of)}</span></span>}
         {notUpdated7(b) && <span className="ops-cap ops-warn block">{lateText(pr.nextName)}</span>}</> })() },
   ]
+  // F185: at RKS a row is two short lines at most: one line for the route, one for the containers, and the late step said once, as a mark beside its name
+  if (rks) {
+    const put = (key: string, c: Partial<Column<OpsBooking>>) => { const i = columns.findIndex((x) => x.key === key); columns[i] = { ...columns[i], ...c } }
+    put('booking', { render: (b) => <><span className="mono block whitespace-nowrap font-semibold">{b.ref}</span><span className="ops-cap block max-w-[13rem] truncate" title={b.customer}>{b.customer || 'No customer'}</span></> })
+    put('route', { render: (b) => <><span className="mono block whitespace-nowrap" title={`${b.pol || '—'} to ${b.pod || '—'}`}>{portCode(codes, b.polId, b.pol) || b.pol || '—'} → {portCode(codes, b.podId, b.pod) || b.pod || '—'}</span><span className="ops-cap block">{b.type}</span></> })
+    put('vessel', { render: (b) => <span className="line-clamp-2 min-w-[8.5rem] max-w-[13rem]" title={vesselVoyage(b.vessel, b.voyage)}>{vesselVoyage(b.vessel, b.voyage) || '—'}</span> })
+    put('containers', { render: (b) => <span className="whitespace-nowrap" title={b.containerNos.join(', ') || undefined}>{b.sizeType || b.containers || '—'}</span> })
+    put('next', { render: (b) => {
+      if (b.closed) return <span className="ops-cap">Closed {fmtDay(b.closedAt, true)}</span>
+      const pr = progressOf(b, shownSteps, ticks), late = notUpdated7(b)
+      return <span className="flex min-w-[11.5rem] max-w-[16rem] items-center gap-2" title={`${nextActionText(pr)}. ${stepCount(pr.at, pr.of)}${late ? '. Nothing ticked for 7 days or more' : ''}`}>
+        <span className="line-clamp-2 min-w-0">{nextActionText(pr)}</span>{late && <span className="shrink-0"><Chip kind="customs">Late</Chip></span>}</span>
+    } })
+  }
   // 21 Dec (Siddharth): Booking pending has its own columns. Every booking here has no line booking no. yet (that is the rule
   // of the list). 21 Dec later (Siddharth): no booking-number column beyond the first. Kept: booking no. and customer, route, containers.
   const odexColumns: Column<OpsBooking>[] = [
@@ -409,9 +451,9 @@ export function OpsBookings() {
       <select className="ops-input max-md:min-w-0 max-md:max-w-full max-md:text-ellipsis" data-testid="show-pick" value={showValue} onChange={(e) => {
         const v = e.target.value
         if (v === 'all' || SCOPES.includes(v as Scope)) { setView('all'); setScope(v as Scope) } else setView(v as View)
-        setDocsOnly(false)
+        setDocsOnly(false); leaveFocus()
       }}>
-        {(['all', ...SCOPES] as Scope[]).map((k) => <option key={k} value={k}>{SCOPE_LABEL[k]}</option>)}
+        {(['all', ...SCOPES] as Scope[]).filter((k) => k !== 'risk' || seesRisk).map((k) => <option key={k} value={k}>{SCOPE_LABEL[k]}</option>)}
         {/* Ameya's UI fixes (glass design, 20 Dec): one View picker at RKS; Arriving this week and DSR view moved here from the tab row */}
         {rksCo && <optgroup label="Lists">
           <option value="arriving">Arriving, next 15 days{rows ? ` (${counts.get('arriving') ?? 0})` : ''}</option>
@@ -428,6 +470,25 @@ export function OpsBookings() {
         </optgroup>}
       </select></label>
   )
+  // F179: one short card per booking on a phone, about half as tall as the ten labelled fields before it
+  const phoneCard = (b: OpsBooking) => {
+    const chip = chipOf(b), pr = b.closed ? null : progressOf(b, shownSteps, ticks)
+    return (
+      <button type="button" className="block w-full text-left" onClick={() => open(b)} aria-label={`Open ${b.ref}`}>
+        <span className="flex items-center gap-2"><span className="mono text-[14px] font-semibold text-text">{b.ref}</span><span className="ml-auto shrink-0"><Chip kind={chip.kind}>{chip.label}</Chip></span></span>
+        <span className="mt-0.5 block truncate text-[14px] font-medium text-text">{b.customer || 'No customer'}</span>
+        <span className="mt-1 flex items-center gap-1.5 text-[13px] text-text-muted"><span className="min-w-0 truncate">{b.pol || 'No POL'}</span><ArrowRight size={13} className="shrink-0" aria-hidden="true" /><span className="min-w-0 truncate">{b.pod || 'No POD'}</span>{b.sizeType && <span className="ml-auto shrink-0">{b.sizeType}</span>}</span>
+        <span className="mt-0.5 block text-[13px] tabular-nums text-text-muted">ETD {fmtDay(b.etd) || '—'} · ETA {fmtDay(b.eta) || '—'}</span>
+        {pr && <span className="mt-1 flex items-center gap-2 border-t border-border pt-1.5 text-[13px] text-text"><span className="min-w-0 truncate">Next: {nextActionText(pr)}</span>{notUpdated7(b) && <span className="ml-auto shrink-0"><Chip kind="customs">Late</Chip></span>}</span>}
+      </button>
+    )
+  }
+  const company = useAuthStore((x) => x.companies.find((c) => c.id === x.activeCompanyId))?.name ?? 'RKS Global Logistics'
+  const exportList = async () => {
+    const name = view === 'all' ? SCOPE_LABEL[scope] : view === 'line' ? 'Booking pending' : view === 'odex' ? 'To be filed on Odex' : view === 'sailing' ? 'Sailing, next 15 days' : `Arriving, next ${view === 'arriving30' ? 30 : AHEAD_DAYS} days`
+    const why = await downloadXlsx({ ...sheetBrand(company), ...bookingsSheet(list, { list: name, search: q.trim(), filters: chips.filter((c) => c.key !== 'scope').map((c) => c.label), status: (b) => chipOf(b).label, next: (b) => (b.closed ? '' : nextActionText(progressOf(b, shownSteps, ticks))), today: todayIso() }) }, `Bookings_${todayIso()}`)
+    if (why) window.alert(why)
+  }
   return (
     <OpsPage title={pageTitle}
       sub={rksCo ? undefined : rows ? <span className="inline-flex flex-wrap items-center gap-x-1.5" data-testid="heading-counts">
@@ -440,7 +501,8 @@ export function OpsBookings() {
       actions={<>
         {view !== 'dsr' && view !== 'bl' && view !== 'release' && view !== 'exprelease' && <button type="button" className="ops-btn" onClick={() => setShowFilters((v) => !v)} aria-expanded={showFilters}>Filters{nFilters ? ` (${nFilters})` : ''}</button>}
         {view !== 'dsr' && view !== 'bl' && view !== 'release' && view !== 'exprelease' && <button type="button" className="ops-btn" onClick={() => void saveView()} title="Opens the list with this tab, filters and sort next time">Save this view</button>}
-        <button type="button" className="ops-btn ops-btn-primary" onClick={() => setWizardOpen(true)}>{klCo ? 'New freight job' : 'New booking'}</button>
+        {/* F81 (25 Dec): Dhananjay has this list but does not make bookings, so the button follows its own box (the database refuses him too) */}
+        {mayNew && <button type="button" className="ops-btn ops-btn-primary" onClick={() => setWizardOpen(true)}>{klCo ? 'New freight job' : 'New booking'}</button>}
       </>}>
       {/* 20 Dec (page plan, Ameya "Build it"): on RKS the working lists BL pending, Release BL / on hold and Booking pending are choices
           in the Show menu, so the tab row is just All, Arriving this week and DSR view. Links like ?view=bl still open them. */}
@@ -454,6 +516,13 @@ export function OpsBookings() {
       {view === 'line' && <p className="ops-cap" data-testid="line-pending-rule">Open sea bookings with no line booking number yet. Closed and cancelled bookings are left out. A booking leaves this list once its Line booking no. is saved in Shipment details.</p>}
       {view === 'sailing' && <p className="ops-cap" data-testid="sailing-rule">Imports not yet arrived whose vessel leaves the origin port (POL ETD) within the next 15 days, from {fmtDay(weekOf().from)} (earlier ones not yet moved on stay) to {fmtDay(addDays(todayIso(), AHEAD_DAYS))}.</p>}
       {(view === 'arriving' || view === 'arriving30') && <p className="ops-cap" data-testid="arriving-rule">Imports not yet arrived whose POD ETA is within the next {view === 'arriving30' ? 30 : AHEAD_DAYS} days, from {fmtDay(weekOf().from)} (earlier ones not yet arrived stay) to {fmtDay(addDays(todayIso(), view === 'arriving30' ? 30 : AHEAD_DAYS))}.</p>}
+      {focus && (
+        <p className="ops-note flex flex-wrap items-center gap-x-2 gap-y-1" data-testid="booking-focus">
+          <b className="font-semibold">{focus.title}{rows && (focus.test || focusIds) ? ` (${list.length})` : ''}</b>
+          <span className="min-w-0 flex-1 basis-60">{focusIds === null && focus.ids ? 'This list could not be read just now, so every booking is shown.' : focus.rule}</span>
+          <button type="button" className="ops-link" onClick={leaveFocus}>Show all bookings</button>
+        </p>
+      )}
       {stageOnly && <p className="ops-cap" data-testid="stage-only">Showing live bookings at the stage {STATUS.find((x) => x.id === stageOnly)?.label ?? stageOnly}. <button type="button" className="ops-link" onClick={() => { const n = new URLSearchParams(params); n.delete('stage'); setParams(n, { replace: true }) }}>Show every stage</button></p>}
       {err && <p className="ops-err">{err}</p>}
 
@@ -462,7 +531,7 @@ export function OpsBookings() {
       {view === 'dsr' ? <OpsDsr /> : view === 'bl' ? <OpsBlPending onCount={onBlCount} /> : view === 'release' ? <OpsReleaseHold onCount={onReleaseCount} /> : view === 'exprelease' ? <OpsExportBlRelease onCount={onExpRelCount} /> : <>
         {docsOnly && (
           <p className="ops-note flex items-center gap-2">
-            Showing bookings whose document checklist is incomplete{docs ? ` (${list.length})` : ''}.
+            {klCo ? 'Showing bookings whose document checklist is incomplete' : 'Showing bookings where a document that should be in by now is missing: BL papers once sailed, DO and freight certificate once arrived'}{docs ? ` (${list.length})` : ''}.
             <button type="button" className="ops-link ml-auto" onClick={() => setDocsOnly(false)}>Show all</button></p>
         )}
         <DraftBookings reloadKey={draftKey} onOpen={(d) => { setDraft(d); setWizardOpen(true) }} />
@@ -477,17 +546,26 @@ export function OpsBookings() {
             ))}
           </div>
         )}
-        <Card>
+        {rks && (
+          <label className="relative block" data-testid="bookings-search">
+            <Search size={16} className="pointer-events-none absolute left-3.5 top-1/2 z-10 -translate-y-1/2 text-text-muted" aria-hidden="true" />
+            <input type="search" aria-label="Search this list" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find in this list: booking, container, BL, customer, shipper, consignee, vessel, port, reference"
+              className="h-11 w-full rounded-card border border-border bg-surface pl-10 pr-4 text-[14px] text-text shadow-card placeholder:text-text-muted focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent" style={{ paddingLeft: 40 }} />
+          </label>
+        )}
+        <Card className={rks ? 'rks-bookings' : ''}>
           <DataTable<OpsBooking>
             screen={view === 'line' ? 't2-bookings-pending' : view === 'odex' ? 't2-bookings-odex' : 't2-bookings'}
             columnsChooser
             phoneCards
+            phoneCard={rks ? phoneCard : undefined}
             loading={!rows || (view === 'odex' && odexDue === undefined)}
             rows={list}
             rowKey={(b) => b.id}
             onRowClick={open}
+            rowHref={hrefOf} rowLabel={(b) => `Open ${b.ref}`}
             columns={view === 'line' ? pendingColumns : view === 'odex' ? odexColumns : columns}
-            empty={{ art: 'ship', title: view === 'odex' ? 'Nothing to file on Odex' : klCo ? 'No freight jobs in this view' : 'No bookings in this view', hint: nFilters ? 'Clear the filters to see more.' : undefined }}
+            empty={{ art: 'ship', title: view === 'odex' ? 'Nothing to file on Odex' : klCo ? 'No freight jobs in this view' : 'No bookings in this view', hint: nFilters ? 'Clear the filters to see more.' : rks && q.trim() ? 'Nothing here matches what you typed. Check the number, or try part of a name.' : undefined }}
             pageSize={50}
             // final decisions 14 Dec: one row. Show, Sort and Import/Export on the left; Customer, Shipper, POL, POD, Line, Agent, Status and ETA in the
             // middle (the Filters button hides these); Columns and Clear all on the right.
@@ -505,7 +583,10 @@ export function OpsBookings() {
                 <DateRangePick label="ETA" from={filters.etaFrom} to={filters.etaTo} onChange={(etaFrom, etaTo) => setFilters({ ...filters, etaFrom, etaTo })} />
               </div>}
             </>}
-            toolbarEnd={nFilters > 0 ? <button type="button" className="ops-link text-[12px]" onClick={clearAll}>Clear all</button> : undefined}
+            toolbarEnd={nFilters > 0 || (rks && mayExport) ? <>
+              {nFilters > 0 && <button type="button" className="ops-link text-[12px]" onClick={clearAll}>Clear all</button>}
+              {rks && mayExport && <button type="button" className="ops-btn" disabled={!list.length} onClick={() => void exportList()} data-testid="bookings-excel"><FileSpreadsheet size={14} aria-hidden="true" />Excel</button>}
+            </> : undefined}
           />
         </Card>
       </>}

@@ -33,7 +33,7 @@ const PAGE = 50
 export function nextStep(b: KlBox, days: number | null): string {
   switch (b.fleetStatus) {
     case 'available': return b.bookingRef ? 'Allocated' : 'Ready to allocate'
-    case 'empty_out': case 'full_out': return days !== null && b.freeDays > 0 && days + 1 > b.freeDays ? `Past ${b.freeDays} free days` : 'With customer'
+    case 'empty_out': case 'full_out': return days !== null && b.freeDays > 0 && days > b.freeDays ? `Past ${b.freeDays} free days` : 'With customer'
     case 'full_in': return 'Waits to load'
     case 'on_vessel': case 'in_transshipment': return 'On the way'
     case 'discharged': return 'Waits for delivery'
@@ -161,7 +161,7 @@ export function FleetPage() {
             {data && rows.length === 0 && <tr><td colSpan={cols} className="px-4 py-6 text-center text-text-muted">{total === 0 ? 'No boxes in the fleet yet.' : 'No boxes match.'}</td></tr>}
             {rows.slice(0, shown).map((b) => {
               const d = daysInState(b, now)
-              const late = (b.fleetStatus === 'empty_out' || b.fleetStatus === 'full_out') && d !== null && b.freeDays > 0 && d + 1 > b.freeDays
+              const late = (b.fleetStatus === 'empty_out' || b.fleetStatus === 'full_out') && d !== null && b.freeDays > 0 && d > b.freeDays
               return (
                 <tr key={b.id} className="border-t border-border hover:bg-surface-head">
                   <td className="px-4 py-2.5"><Link to={`/fleet/${encodeURIComponent(b.containerNo)}`} className="font-medium text-text hover:text-accent">{displayContainerNo(b.containerNo)}</Link></td>

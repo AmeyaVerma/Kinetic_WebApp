@@ -6,7 +6,8 @@ import { monthShort } from '../../reports/ops/opsReportData'
 import { amountIn } from '../shared'
 import { bookingDocs, bookingProfitOne, bookingsByIds, sumSplit, type BillLite, type InvoiceLite, type Money } from './financeApi'
 import { useFinanceFilters, useFinanceNav } from './financeFilters'
-import { FeedView, FinTable, MoneyText, RuleNote, fmtInr, splitLabel, useFeed } from './ui'
+import { useCompanyKind } from '../../../lib/company'
+import { FeedView, FinTable, RKS_PROFIT_RULE, MoneyText, RuleNote, fmtInr, splitLabel, useFeed } from './ui'
 import { supabase } from '../../../lib/supabaseClient'
 import { useZohoBooksAccess } from '../../../lib/zohoBooks'
 import { ZohoBooksCard } from '../../rks-booking/ZohoBooksCard'
@@ -56,6 +57,7 @@ export function BookingMoney() {
   const { id = '' } = useParams()
   const docs = useFeed(() => bookingDocs(id), [id])
   const profit = useFeed(() => bookingProfitOne(id), [id])
+  const rks = useCompanyKind() === 'rks'
   return (
     <div className="space-y-4" data-testid="finance-booking">
       <FeedView feed={docs}>
@@ -68,19 +70,20 @@ export function BookingMoney() {
               </div>
               {booking?.ref && <Link to={`/freight/${encodeURIComponent(booking.ref)}?tab=invoicing`} className="ml-auto inline-flex items-center gap-1 rounded-btn border border-border px-3 py-1.5 text-[12px] text-accent hover:bg-surface-head">Open booking <ExternalLink size={12} /></Link>}
             </div>
-            <Panel title="Profit: estimated against actual" note="Revenue counts only issued Tax Invoices, Debit and Credit Notes. Cost counts bills matched in Zoho and the Zoho bills that name this booking in their Order Number.">
+            <Panel title="Profit: estimated against actual" note={rks ? RKS_PROFIT_RULE : 'Revenue counts only issued Tax Invoices, Debit and Credit Notes. Cost counts bills matched in Zoho and the Zoho bills that name this booking in their Order Number.'}>
               <FeedView feed={profit}>
                 {(p) => (!p ? <p className="px-1 py-2 text-[12px] text-text-muted">The profit engine has no line for this booking yet.</p> : (
                   <div className="space-y-2">
-                    <p className="text-[12px] text-text-muted">Profit month {monthShort(p.profitMonth)} · Customer {p.customer}{p.unmatchedBills ? ` · ${p.unmatchedBills} bill(s) not yet matched in Zoho, left out of cost` : ''}</p>
+                    <p className="text-[12px] text-text-muted">Profit month {monthShort(p.profitMonth)} · Customer {p.customer}{p.unmatchedBills ? ` · ${p.unmatchedBills} ${rks ? 'line invoice(s) whose amount is not known yet' : 'bill(s) not yet matched in Zoho, left out of cost'}` : ''}</p>
+                    {p.actual?.gp.missing && <p className="text-[12.5px] text-danger">Missing: {p.actual.gp.missing}</p>}
                     <div className="grid gap-2 sm:grid-cols-3">
                       <Figure label="Estimated revenue" m={p.estimated.revenue} color={VIZ[0]} />
                       <Figure label="Estimated cost (buy + incentive)" m={p.estimated.cost} color={VIZ[1]} />
                       <Figure label="Estimated GP" m={p.estimated.gp} color={VIZ[2]} profit />
-                      <Figure label="Actual revenue" m={p.actual?.revenue} color={VIZ[0]} />
-                      <Figure label="Actual cost" m={p.actual?.cost} color={VIZ[1]} />
-                      <Figure label="Actual GP" m={p.actual?.gp} color={VIZ[2]} profit />
-                      <Figure label="Billed on proforma" m={p.proformaBilled} color={VIZ[5]} />
+                      <Figure label={rks ? 'Sales' : 'Actual revenue'} m={p.actual?.revenue} color={VIZ[0]} />
+                      <Figure label={rks ? 'Line invoices' : 'Actual cost'} m={p.actual?.cost} color={VIZ[1]} />
+                      <Figure label={rks ? 'Profit' : 'Actual GP'} m={p.actual?.gp} color={VIZ[2]} profit />
+                      <Figure label={rks ? 'Of the sales, on proforma' : 'Billed on proforma'} m={p.proformaBilled} color={VIZ[5]} />
                       <Figure label="Rebate" m={p.rebate} color={VIZ[6]} />
                       <Figure label="Exchange gain/loss" m={p.fxGainLoss} color={VIZ[3]} />
                     </div>
@@ -88,7 +91,8 @@ export function BookingMoney() {
                 ))}
               </FeedView>
             </Panel>
-            <DocTables invoices={invoices} bills={bills} />
+            <DocTables invoices={invoices} bills={bills} rks={rks} />
+            {rks && <LineInvoicesOfBooking id={id} />}
             {/* card review (20 Dec): the Zoho sales and purchases card moved here from the booking page (Zoho only on Finance) */}
             <ZohoBooksOnFinance id={id} />
             <ZohoBillsOfBooking id={id} />
@@ -100,11 +104,11 @@ export function BookingMoney() {
   )
 }
 
-function DocTables({ invoices, bills }: { invoices: InvoiceLite[]; bills: BillLite[] }) {
+function DocTables({ invoices, bills, rks }: { invoices: InvoiceLite[]; bills: BillLite[]; rks: boolean }) {
   return (
     <div className="space-y-4">
-      <RuleNote>Proformas are listed but never count as revenue. Bills with no Zoho bill number are left out of cost until they are matched.</RuleNote>
-      <FinTable title="Invoices and notes" rows={invoices} initialSort={{ col: 'date', desc: true }} total={{ no: 'Total', amount: splitLabel(sumSplit(invoices.filter((i) => i.docKind !== 'Proforma'))) }}
+      {!rks && <RuleNote>Proformas are listed but never count as revenue. Bills with no Zoho bill number are left out of cost until they are matched.</RuleNote>}
+      <FinTable title="Invoices and notes" rows={invoices} initialSort={{ col: 'date', desc: true }} total={{ no: 'Total', amount: splitLabel(sumSplit(rks ? invoices : invoices.filter((i) => i.docKind !== 'Proforma'))) }}
         cols={[
           { key: 'no', label: 'Number', value: (r) => r.number },
           { key: 'kind', label: 'Kind', value: (r) => r.docKind },
@@ -116,7 +120,7 @@ function DocTables({ invoices, bills }: { invoices: InvoiceLite[]; bills: BillLi
           { key: 'status', label: 'Status', value: (r) => (r.paidAt ? 'Paid' : r.status) },
           { key: 'zoho', label: 'Zoho', value: (r) => r.zohoStatus },
         ]} />
-      <FinTable title="Vendor bills" rows={bills} initialSort={{ col: 'date', desc: true }} total={{ bill: 'Total', amount: splitLabel(sumSplit(bills)) }}
+      {!(rks && !bills.length) && <FinTable title="Vendor bills" rows={bills} initialSort={{ col: 'date', desc: true }} total={{ bill: 'Total', amount: splitLabel(sumSplit(bills)) }}
         cols={[
           { key: 'bill', label: 'Bill', value: (b) => b.billNo },
           { key: 'vendor', label: 'Vendor', value: (b) => b.vendor },
@@ -125,9 +129,23 @@ function DocTables({ invoices, bills }: { invoices: InvoiceLite[]; bills: BillLi
           { key: 'amount', label: 'Amount', num: true, value: (b) => b.amount, render: (b) => amountIn(b.currency, b.amount, 0) },
           { key: 'cur', label: 'Currency', value: (b) => b.currency },
           { key: 'zoho', label: 'Matched in Zoho', value: (b) => (b.zohoBillNo ? `${b.zohoBillNo} (${b.zohoStatus || 'no status'})` : 'Not yet') },
-        ]} />
+        ]} />}
     </div>
   )
+}
+
+/** F57: the line invoices the profit counts, each once: read from the upload, or from its Zoho bill once that is in (SQL 3362). */
+interface LineInv { id: string; no: string; vendor: string; day: string | null; net_inr: number; freight: boolean; known: boolean }
+function LineInvoicesOfBooking({ id }: { id: string }) {
+  const [rows, setRows] = useState<LineInv[] | null>(null)
+  useEffect(() => { let live = true; void supabase.rpc('rks_booking_line_invoices', { p_booking: id }).then(({ data, error }) => { if (live) setRows(error ? null : ((data as LineInv[] | null) ?? [])) }); return () => { live = false } }, [id])
+  if (!rows) return null
+  return <FinTable title="Line invoices" subtitle={['Without GST. What the profit above counts as cost.']} rows={rows} initialSort={{ col: 'date', desc: true }} empty="No line invoice is uploaded for this booking yet."
+    total={{ no: 'Total', inr: fmtInr(rows.reduce((a, r) => a + Number(r.net_inr), 0)) }}
+    cols={[
+      { key: 'no', label: 'Invoice', value: (r) => r.no }, { key: 'vendor', label: 'Line or vendor', value: (r) => r.vendor }, { key: 'kind', label: 'Type', value: (r) => (r.freight ? 'Freight' : 'Local') },
+      { key: 'date', label: 'Date', value: (r) => r.day ?? '' }, { key: 'inr', label: 'Without GST', num: true, value: (r) => (r.known ? Number(r.net_inr) : ''), render: (r) => (r.known ? fmtInr(Number(r.net_inr)) : <span className="text-danger">Amount not known</span>) },
+    ]} />
 }
 
 /**

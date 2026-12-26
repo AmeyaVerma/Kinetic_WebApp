@@ -1,11 +1,11 @@
 import { withWish } from '../../lib/season'
 import { InHero } from '../ui/heroSlot'
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { supabase } from '../../lib/supabaseClient'
 import { useCurrentUser } from '../../store/useAuthStore'
 import { useOpsRole } from './role'
-import { useAccess } from '../../lib/access'
+import { useAccess, useFreightRights } from '../../lib/access'
 import { Card, Chip, OpsPage, Skel, Stat as BaseStat, AdminOnly } from './ui'
 import { CountUp } from '../ui/motionKit'
 import { motionOn } from '../../lib/motionKit'
@@ -15,6 +15,8 @@ import { addDays, arrivalWords, fmtDay, fmtTime, inr, isoDay, plural, todayIso, 
 import { readRecent } from './recent'
 import { OPEN_WARNINGS, useWarningsCount } from '../layout/RksWarnings'
 import { firstName } from '../../lib/firstName'
+import { loadUnbilled } from '../../lib/unbilled'
+import { customersOwe, type CustomersOwe } from '../../lib/customersOwe'
 import { useCompanyKind, useRksLook } from '../../lib/company'
 import { loadBlPending } from '../../lib/blPending'
 import { loadReleaseHold, releaseHoldCounts, releaseHoldNote } from '../../lib/releaseHold'
@@ -22,10 +24,11 @@ import { exportBlReleaseCounts, exportBlReleaseNote, loadExportBlRelease } from 
 import { OPEN_BELL_APPROVALS } from '../layout/RksNotifications'
 import type { MyDayExtraRow } from '../../pages/kinetic/klHome'
 import { RksAdminHome, RksHeroStrip } from './RksAdminHome'
-import type { KlHomeParts } from '../home/klHomeParts'
 import { EmptyOffloadHome, useEmptyOffload } from './EmptyOffload'
 import { useHomeCards, type HomeCards } from './homeCards'
-import { useSimpleBookings } from '../../lib/simpleView'
+import { useMdView, useSimpleBookings } from '../../lib/simpleView'
+import { MdHome } from '../md/MdHome'
+import { StaffWorkHome } from './StaffWorkHome'
 
 /**
  * 03 Home (T2). Admin and staff get different layouts. The money row and the SOA card are built only for an Admin: for staff
@@ -98,7 +101,8 @@ export function OpsHome({ kl }: { kl?: KlHomeParts } = {}) {
   // (Chitra: all but Money; Sudarshan: Money, freight invoices, Zoho; Dhananjay: containers, the week, ICD pendency).
   if (admin) return <AdminHome cards={cards} />
   if (rksCo && !cards.loaded) return null
-  return rksCo && cards.any ? <AdminHome cards={cards} /> : <StaffHome />
+  // audit F167 (mockup 3): RKS staff open on one list of their own work; the card Home stays for Admins and the MD view
+  return rksCo && cards.any ? <StaffWorkHome cards={cards} /> : <StaffHome />
 }
 
 /* ── shared pieces ───────────────────────────────────────── */
@@ -283,7 +287,7 @@ export interface AdminMoney { overdueInr: number; overdueUsd: number; overdueN: 
 const NO_MONEY: AdminMoney = { overdueInr: 0, overdueUsd: 0, overdueN: 0, unbilled: 0, exposureUsd: 0, exposureN: 0, soaOpen: 0, soa: { draft: 0, reopened: 0, settled: 0 } }
 
 /** Admin, or a staff login holding the Money card (SQL 2430). Called from AdminHome, never from the staff layout. */
-export async function loadAdminMoney(bookings: OpsBooking[], free: FreeRow[]): Promise<AdminMoney> {
+export async function loadAdminMoney(bookings: OpsBooking[], free: FreeRow[], rks = false): Promise<AdminMoney> {
   const today = todayIso()
   const [od, inv, soa] = await Promise.all([
     readAll((from, to) => supabase.from('invoices').select('id, due_date, created_at, currency, grand_total, total_inr').eq('doc_kind', 'Tax Invoice').is('paid_at', null).is('deleted_at', null).eq('is_test', false)
@@ -297,7 +301,9 @@ export async function loadAdminMoney(bookings: OpsBooking[], free: FreeRow[]): P
   const overdueUsd = rows.filter((r) => r.currency === 'USD').reduce((a, r) => a + Number(r.grand_total ?? 0), 0)
   const billed = new Set(((inv.data as { ff_shipment_id: string }[] | null) ?? []).map((r) => r.ff_shipment_id))
   // unbilled: the shipment has moved (sailed, arrived, delivered or closed) and has no tax invoice yet
-  const unbilled = bookings.filter((b) => !b.cancelled && ['transit', 'arrived', 'customs', 'delivered'].includes(chipOf({ ...b, onHold: false }).kind) && !billed.has(b.id)).length
+  // F63: at RKS the one list Home, Invoicing and Finance share (rks_unbilled)
+  const shared = rks ? await loadUnbilled() : null
+  const unbilled = shared ? shared.length : bookings.filter((b) => !b.cancelled && ['transit', 'arrived', 'customs', 'delivered'].includes(chipOf({ ...b, onHold: false }).kind) && !billed.has(b.id)).length
   const over = free.filter((r) => !r.returned && r.over > 0)
   const exposureUsd = over.filter((r) => (r.currency ?? 'USD') === 'USD').reduce((a, r) => a + (r.exposure ?? 0), 0)
   const st = ((soa.data as { status: string }[] | null) ?? []).map((r) => r.status)
@@ -307,7 +313,12 @@ export async function loadAdminMoney(bookings: OpsBooking[], free: FreeRow[]): P
 
 /** RKS (Ameya 20 Dec): what customers still owe on drafts and Tax Invoices, the same figure as Finance > Invoice payments > Outstanding payments.
  *  Card review (20 Dec): also the proformas still open, for their own card. ShippingDesk data only (Ameya: no Zoho outside Finance). */
-export async function loadRksOutstanding(): Promise<{ inr: number; usd: number; n: number; customers: number; pf: { n: number; inr: number; usd: number } } | null> {
+export async function loadRksOutstanding(rks = false): Promise<{ inr: number; usd: number; n: number; customers: number; pf: { n: number; inr: number; usd: number }; parts?: CustomersOwe['parts'] } | null> {
+  // F62 (25 Dec): one figure for Home, Invoicing, Finance and the Company report, with its parts; the invoices that stand only in Zoho are a line of their own
+  if (rks) {
+    const o = await customersOwe()
+    return o && { inr: Number(o.inr), usd: 0, n: o.n, customers: o.customers, pf: { n: o.parts.proforma?.n ?? 0, inr: Number(o.parts.proforma?.inr ?? 0), usd: 0 }, parts: o.parts }
+  }
   const { data, error } = await supabase.rpc('rks_invoice_report', { p_include_test: false })
   if (error) return null
   const open = ((data as { balance: number; currency: string; party_id: string | null; party_name: string | null; doc: string | null }[] | null) ?? []).filter((r) => Number(r.balance) > 0.005)
@@ -340,12 +351,14 @@ export async function loadCollectedThisMonth(): Promise<{ inr: number; usd: numb
 }
 
 /** What Kinetic adds to the RKS Home (components/home/KlHomePage.tsx). */
+export type KlHomeParts = { hero: ReactNode; actions: ReactNode; lead: ReactNode }
 
 function AdminHome({ cards, kl }: { cards: HomeCards; kl?: KlHomeParts }) {
   const nav = useNavigate()
   const staff = !cards.admin
+  const freight = useFreightRights()
+  const md = useMdView() && !kl // 25 Dec: Capt. Khurana's and Seema's own Home at RKS
   const simple = useSimpleBookings() // 22 Dec: the MD's view has no New booking button
-  const access = useAccess()
   const moneyCard = cards.has('money')
   const rks = useRksLook() // KR1 (PM answer 2): Kinetic opens on the RKS Home too, with its NVOCC section below
   const user = useCurrentUser()
@@ -372,7 +385,7 @@ function AdminHome({ cards, kl }: { cards: HomeCards; kl?: KlHomeParts }) {
     if (!rksCo) return
     if (!moneyCard) { setOwed(null); setCollected(null); return }
     let live = true
-    void loadRksOutstanding().then((r) => { if (live) setOwed(r) })
+    void loadRksOutstanding(!kl).then((r) => { if (live) setOwed(r) })
     void loadCollectedThisMonth().then((r) => { if (live) setCollected(r) })
     return () => { live = false }
   }, [rksCo, moneyCard])
@@ -389,7 +402,7 @@ function AdminHome({ cards, kl }: { cards: HomeCards; kl?: KlHomeParts }) {
         ])
         if (!live) return
         // a staff login's money read may be refused by the database; the page still draws, with no money rows
-        const m: AdminMoney = staff && !moneyCard ? NO_MONEY : staff ? await loadAdminMoney(b.bookings, f.rows).catch(() => NO_MONEY) : await loadAdminMoney(b.bookings, f.rows)
+        const m: AdminMoney = staff && !moneyCard ? NO_MONEY : staff ? await loadAdminMoney(b.bookings, f.rows, rksCo && !kl).catch(() => NO_MONEY) : await loadAdminMoney(b.bookings, f.rows, rksCo && !kl)
         const liveB = b.bookings.filter(isLive)
         const [si, moved] = await Promise.all([noSiBeforeCutoff(liveB, b.steps), etaMoved(liveB)])
         if (!live) return
@@ -415,6 +428,7 @@ function AdminHome({ cards, kl }: { cards: HomeCards; kl?: KlHomeParts }) {
   // Final decisions (Home): containers still in the CFS after their free days ran out (the count, not the money)
   const underDetention = free ? free.filter((r) => !r.returned && r.over > 0).length : undefined
 
+  if (md) return <MdHome err={err} ready={ready} live={liveB} all={base?.bookings} free={free} owed={owed} collected={collected} />
   if (rks && rksCo) {
     // Home redesign (Ameya 21 Dec, "RKS fixes mockups"): no route card here; the hero holds plain figures and the page mixes card kinds:
     // a to-do list, the week's arrivals, a split bar of containers, money (Admin), invoices not in Zoho yet and what is missing on bookings.
@@ -424,7 +438,7 @@ function AdminHome({ cards, kl }: { cards: HomeCards; kl?: KlHomeParts }) {
       first={first} nav={nav} err={err} ready={ready} live={liveB} base={base} free={free} ending={ending} endingBookings={endingBookings}
       underDetention={underDetention} approvals={approvals} bl={bl} owed={owed} collected={collected} unbilled={money?.unbilled}
       attention={attention}
-      cards={cards} kl={kl} canBook={!simple && (!staff || access.any((k) => k === 'bookings.list.view' || k === 'kbookings.ff_list.view' || k === 'rb.shipment.view'))} />
+      cards={cards} kl={kl} canBook={!simple && freight.book} />
   }
 
   if (rks) return (
@@ -695,7 +709,7 @@ function StaffHome() {
   }, [mine])
   const recent = readRecent()
   const first = firstName(user?.name)
-  const canBookings = access.any((k) => k === 'bookings.list.view' || k === 'kbookings.ff_list.view' || k === 'rb.shipment.view')
+  const canBookings = useFreightRights().book
   const liveAll = (base?.bookings ?? []).filter(isLive)
 
   // Final decisions (Home, RKS): no "Staff view" on the date line, no Warnings tile (the top bar icon has the count), the rate tile with

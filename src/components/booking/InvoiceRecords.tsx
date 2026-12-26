@@ -65,12 +65,15 @@ const KIND_LABEL: Record<string, string> = {
 /** What the records attach to: a booking, or (ff) an RKS freight shipment (REQ-152). */
 type InvoiceOwner = Pick<Booking, 'dbId' | 'bookingPartyName'>
 
-import { useFfKind } from '../../lib/company'
+import { useCompanyKind, useFfKind, useTicksOn } from '../../lib/company'
+import { useAccess } from '../../lib/access'
 import { ReceiptsDialog, type ReceiptInvoice } from '../invoicing/ReceiptsDialog'
 import { MakeReceiptButton } from '../invoicing/MakeReceiptButton'
 import { money as fmtMoney } from '../../lib/invoiceCalc'
 
 export function InvoiceRecords({ booking, ff = false, hideAdd = false }: { booking: InvoiceOwner; ff?: boolean; hideAdd?: boolean }) {
+  const access = useAccess()
+  const mayPublish = !useTicksOn() || access.can('acc.invoice.publish.use') || access.can('acc.invoice.request_release.use') // SQL 3331 (F26) asks for the same
   const [rows, setRows] = useState<InvoiceRecord[]>([])
   const [pending, setPending] = useState<Set<string>>(new Set())
   const [loading, setLoading] = useState(true)
@@ -83,6 +86,9 @@ export function InvoiceRecords({ booking, ff = false, hideAdd = false }: { booki
   const [releaseWhy, setReleaseWhy] = useState('')
   // RKS: an ERP Tax Invoice is paid by receipts (E1.5), not by the older Mark-as-paid approval
   const rks = useFfKind() === 'rks' && ff // KP4: an NVOCC booking's invoices keep Kinetic's own rules
+  // F1 (SQL 3520): Kinetic too, NVOCC included. Paid comes from a recorded payment; "Mark as paid" by request is closed there
+  const kind = useCompanyKind()
+  const receipts = kind !== 'fedrex'
   const [bal, setBal] = useState<Map<string, number>>(new Map())
   const [receiptFor, setReceiptFor] = useState<ReceiptInvoice | null>(null)
 
@@ -108,10 +114,10 @@ export function InvoiceRecords({ booking, ff = false, hideAdd = false }: { booki
     ])
     // Invoices made in the ERP appear here once they are Tax Invoices (payment, receipt and portal); drafts and notes live in the Invoicing panel.
     // RKS (BUG-2): an issued Debit Note shows here too, so a receipt can be recorded on it (it blocks closing until paid).
-    const issuedDn = (r: InvoiceRecord) => rks && r.doc_kind === 'Debit Note' && !['Draft', 'Cancelled', 'Void'].includes(String(r.status ?? ''))
+    const issuedDn = (r: InvoiceRecord) => receipts && r.doc_kind === 'Debit Note' && !['Draft', 'Cancelled', 'Void'].includes(String(r.status ?? ''))
     const shownRows = ((inv.data as InvoiceRecord[]) ?? []).filter((r) => !r.made_in_erp || r.doc_kind === 'Tax Invoice' || issuedDn(r))
     setRows(shownRows)
-    const ids = rks ? shownRows.filter((r) => r.made_in_erp && (r.doc_kind === 'Tax Invoice' || issuedDn(r))).map((r) => r.id) : []
+    const ids = receipts ? shownRows.filter((r) => r.made_in_erp && (r.doc_kind === 'Tax Invoice' || issuedDn(r))).map((r) => r.id) : []
     if (ids.length) {
       const { data: b } = await supabase.rpc('invoice_balances', { p_ids: ids })
       setBal(new Map(((b as { invoice_id: string; balance: number }[]) ?? []).map((x) => [x.invoice_id, Number(x.balance)])))
@@ -125,7 +131,7 @@ export function InvoiceRecords({ booking, ff = false, hideAdd = false }: { booki
       setReported(repErr ? new Map() : new Map(((rep as CustomerReport[]) ?? []).map((x) => [x.id, x])))
     } else setReported(new Map())
     setLoading(false)
-  }, [dbId, !!ff, !!rks])
+  }, [dbId, !!ff, receipts])
 
   useEffect(() => {
     void load()
@@ -161,7 +167,7 @@ export function InvoiceRecords({ booking, ff = false, hideAdd = false }: { booki
           </h3>
           <p className="mt-1 max-w-2xl text-xs text-muted">
             {/* M5 (Siddharth 184): on RKS release and mark paid apply at once (0839) */}
-            {hideAdd ? `Mark an invoice paid${rks ? '' : ' (an Admin or Approver confirms)'}, attach the receipt and publish it to the customer portal. Created Tax Invoices and the older Zoho records appear here.` : 'The invoices for this booking. Each is raised in Zoho by hand; this holds its record and the Zoho PDF. Nothing here calculates GST or posts to Zoho.'}
+            {hideAdd ? `${kind === 'kinetic' ? 'Record a payment' : `Mark an invoice paid${rks ? '' : ' (an Admin or Approver confirms)'}`}, attach the receipt and publish it to the customer portal. Created Tax Invoices and the older Zoho records appear here.` : 'The invoices for this booking. Each is raised in Zoho by hand; this holds its record and the Zoho PDF. Nothing here calculates GST or posts to Zoho.'}
           </p>
         </div>
         {!hideAdd && (
@@ -252,6 +258,8 @@ export function InvoiceRecords({ booking, ff = false, hideAdd = false }: { booki
                         <Badge tone={INVOICE_TONE.Paid} label={`Paid · ${r.paid_method ?? ''}`} />
                       ) : waiting ? (
                         <Badge tone={INVOICE_TONE['Payment awaiting approval']} label="Payment awaiting approval" />
+                      ) : kind === 'kinetic' && !r.made_in_erp ? (
+                        <Badge tone="neutral" label="Old invoice, counts as paid" />
                       ) : (
                         <Badge tone={INVOICE_TONE.Unpaid} label="Unpaid" />
                       )}
@@ -267,7 +275,7 @@ export function InvoiceRecords({ booking, ff = false, hideAdd = false }: { booki
                   </td>
                   <td className="px-3 py-2.5">
                     <div className="flex flex-wrap gap-1.5">
-                      {!r.published_to_portal && (
+                      {!r.published_to_portal && mayPublish && (
                         <Button
                           size="sm"
                           variant="ghost"
@@ -293,11 +301,11 @@ export function InvoiceRecords({ booking, ff = false, hideAdd = false }: { booki
                       )}
                       {bal.has(r.id) && (
                         <Button size="sm" variant="secondary" onClick={() => setReceiptFor({ id: r.id, ref: r.invoice_no ?? r.id, currency: r.currency ?? 'INR', total: Number(r.grand_total ?? r.total_inr ?? 0), party: r.party_name })}>
-                          Receipts
+                          {kind === 'rks' ? 'Receipts' : (bal.get(r.id) as number) > 0.005 ? 'Record payment' : 'Payments'}
                         </Button>
                       )}
                       <MakeReceiptButton invoiceId={r.id} docKind={r.doc_kind} status={r.status} />
-                      {!r.paid_at && !waiting && !bal.has(r.id) && (
+                      {kind !== 'kinetic' && !r.paid_at && !waiting && !bal.has(r.id) && (
                         <Button size="sm" variant="ghost" onClick={() => setPayFor(payFor === r.id ? null : r.id)}>
                           Mark as paid
                         </Button>

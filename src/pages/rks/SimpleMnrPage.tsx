@@ -27,9 +27,9 @@ const STAGES: { key: TeuStage; tone: 'a' | 'b' | 'danger' | 'muted' | 'ok'; port
   { key: 'back', tone: 'muted', port: 'Empty returned', icd: 'Empty returned' },
 ]
 
-function TeuCard({ title, g, icd }: { title: string; g: TeuGroup | undefined; icd?: boolean }) {
+function TeuCard({ title, g, icd, words = {} }: { title: string; g: TeuGroup | undefined; icd?: boolean; words?: Partial<Record<TeuStage, string>> }) {
   const parts = g && STAGES.filter((s) => (icd ? s.icd : s.port) && (g.by[s.key] > 0 || s.key === 'atfinal' || s.key === 'podonly'))
-    .map((s) => ({ key: s.key, label: icd ? s.icd : s.port, value: g.by[s.key], tone: s.tone }))
+    .map((s) => ({ key: s.key, label: words[s.key] ?? (icd ? s.icd : s.port), value: g.by[s.key], tone: s.tone }))
   return (
     <section className="overflow-hidden rounded-card border border-border bg-surface shadow-card max-sm:[&_.rkc-legend]:!grid-cols-1" data-testid={icd ? 'teu-icd' : 'teu-port'}>
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-5 pt-4 max-sm:px-4">
@@ -66,11 +66,12 @@ export function SimpleMnrPage() {
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 xl:grid-cols-3">
           <TeuCard title="Nhava Sheva" g={teu?.nhava} />
           <TeuCard title="ICD" g={teu?.icd} icd />
-          <CustomerTeuCard className="lg:col-span-2 xl:col-span-1" />
+          {!!teu?.onward.containers && <TeuCard title={teu.onward.places.length === 1 ? teu.onward.places[0].name : 'Other final ports'} g={teu.onward} icd words={{ podonly: 'At port, not yet there', atfinal: 'There, not out' }} />}
+          <CustomerTeuCard className={teu?.onward.containers ? 'xl:col-span-3' : 'lg:col-span-2 xl:col-span-1'} />
         </div>
         <h2 className="pt-1 text-[16px] font-semibold text-text">Empty offloading status</h2>
         {boxes === null ? <MnrPanel><MnrLoading /></MnrPanel> : <EmptyOffloadReport boxes={boxes} today={today} companyName={companyName} logo={logo} />}
-        <h2 className="pt-1 text-[16px] font-semibold text-text">ICD pendency report</h2>
+        <h2 className="pt-1 text-[16px] font-semibold text-text">{teu?.onward.containers ? 'ICD and port pendency report' : 'ICD pendency report'}</h2>
         {boxes === null ? <MnrPanel><MnrLoading /></MnrPanel>
           : <MnrPendencyReport icdOnly boxes={boxes} today={today} companyName={companyName} logo={logo} fpodReady={!boxes.length || boxes.some((x) => 'fpod_in_on' in x)} />}
       </>}

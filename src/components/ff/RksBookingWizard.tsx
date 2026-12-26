@@ -179,7 +179,7 @@ function RksBookingWizardOld({ open, onClose, onCreated, initialAgentId, reuseOf
   const isAdminUser = isAdmin
   // 17 Dec (SQL 1275): the IEC / GSTIN first-booking check and its "add with a reason" waiver are gone; the GSTIN is checked when an invoice is made
   const [overdue, setOverdue] = useState<{ count: number; amount: number; invoices: string } | null>(null)
-  const [creditInfo, setCreditInfo] = useState<{ limit: number; days: number } | null>(null)
+  const [creditInfo, setCreditInfo] = useState<{ days: number } | null>(null)
 
   const isAir = mode === 'Air'
   const isSea = mode.startsWith('Sea') // G3: Road has no vessel
@@ -213,8 +213,8 @@ function RksBookingWizardOld({ open, onClose, onCreated, initialAgentId, reuseOf
   useEffect(() => {
     if (!customer.id) { setOverdue(null); return }
     void supabase.rpc('customer_overdue', { p_party: customer.id }).then(({ data }) => {
-      const d = data as { count?: number; amount?: number; invoices?: string; credit_limit?: number; credit_days?: number } | null
-      setCreditInfo(d && (d.credit_limit || d.credit_days) ? { limit: d.credit_limit ?? 0, days: d.credit_days ?? 0 } : null)
+      const d = data as { count?: number; amount?: number; invoices?: string; credit_days?: number } | null
+      setCreditInfo(d?.credit_days ? { days: d.credit_days } : null)
       if (d && (d.count ?? 0) > 0) void Promise.resolve(supabase.rpc('log_overdue_warning', { p_party: customer.id })).catch(() => undefined)
       setOverdue(d && (d.count ?? 0) > 0 ? { count: d.count ?? 0, amount: d.amount ?? 0, invoices: d.invoices ?? '' } : null)
     })
@@ -412,7 +412,7 @@ function RksBookingWizardOld({ open, onClose, onCreated, initialAgentId, reuseOf
 
         {overdue && (
           <p className="rounded-btn border border-[#FECACA] bg-ers px-4 py-3 text-sm font-medium text-er">
-            This customer has {overdue.count} overdue tax invoice{overdue.count === 1 ? '' : 's'} worth {overdue.amount.toLocaleString()}: {overdue.invoices}. You can still book; this is a warning and it is logged.{creditInfo && isAdmin ? ` Credit limit ${creditInfo.limit.toLocaleString()}, ${creditInfo.days} days.` : ''}
+            This customer has {overdue.count} overdue tax invoice{overdue.count === 1 ? '' : 's'} worth {overdue.amount.toLocaleString()}: {overdue.invoices}. You can still book; this is a warning and it is logged.{creditInfo && isAdmin ? ` Credit days: ${creditInfo.days}.` : ''}
           </p>
         )}
         <Section title="Parties" hint="From the Parties master.">

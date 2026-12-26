@@ -17,19 +17,19 @@ assert.deepEqual(KL_NAV_GROUPS.map((g) => g.key), ['main', 'sales', 'nvocc', 'ff
 assert.deepEqual(KL_NAV.map((i) => [i.group, i.path, i.label]), [
   ['main', '/home', 'Home'],
   ['sales', '/enquiries', 'Enquiries'],
-  ['nvocc', '/nvocc', 'NVOCC'],
+  ['nvocc', '/nvocc', 'NVOCC bookings'],
   ['nvocc', '/fleet', 'Fleet'],
-  ['nvocc', '/free-days', 'MNR'],
+  ['nvocc', '/free-days', 'Free days & M&R'],
   ['nvocc', '/documents', 'Documents'],
-  ['ff', '/freight', 'Freight'],
+  ['ff', '/freight', 'Freight forwarding'],
   ['finance', '/finance', 'Finance'],
   ['finance', '/accounts', 'Invoicing'],
   ['finance', '/invoice-approvals', 'Invoice approvals'],
+  ['finance', '/local-charges', 'Local charges'],
   ['finance', '/soa', 'SOA & settlement'],
   ['control', '/approvals', 'Approvals'],
-  ['control', '/company', 'Company report'],
-  ['control', '/mis', 'MIS'],
   ['control', '/reports', 'Reports'],
+  ['control', '/company', 'Company report'],
   ['control', '/master', 'Master data'],
   ['control', '/admin/users', 'People and Permissions'],
   ['control', '/settings', 'Settings'],
@@ -45,8 +45,8 @@ for (const gone of ['/tracker', '/agents', '/customers', '/admin/safety', '/admi
 ok('folded pages and RKS off-rail pages are not rail items')
 
 // ── Admin only (row 003c) ──
-assert.deepEqual(KL_NAV.filter((i) => i.adminOnly).map((i) => i.path), ['/enquiries', '/invoice-approvals', '/soa', '/company', '/mis', '/admin/users']); ok('Enquiries, the MD\'s reports, SOA & settlement and People and Permissions are Admin only on the rail')
-for (const p of ['/soa', '/admin/users', '/hr', '/agreements', '/people', '/enquiries']) assert.ok(KL_ADMIN_ONLY_PATHS.includes(p), p)
+assert.deepEqual(KL_NAV.filter((i) => i.adminOnly).map((i) => i.path), ['/enquiries', '/invoice-approvals', '/soa', '/company', '/admin/users']); ok('Enquiries, Invoice approvals, SOA & settlement, Company report and People and Permissions are Admin only on the rail')
+for (const p of ['/soa', '/admin/users', '/hr', '/agreements', '/people', '/enquiries', '/company']) assert.ok(KL_ADMIN_ONLY_PATHS.includes(p), p)
 ok('SOA, People and Permissions, HR, Agency agreements, person pages and Enquiries are guarded Admin only')
 
 // ── Which rail item owns an address ──
@@ -62,14 +62,13 @@ ok('each address highlights its rail item (old addresses included)')
 const RKS_HIDDEN = new Set(['/tracker', '/agents', '/customers', '/approvals', '/admin/safety', '/admin/database', '/help'])
 const rksRail = NAV_ITEMS.filter((i) => !RKS_HIDDEN.has(i.path) && navShownFor(i, 'rks')).map((i) => [i.group, i.path, i.labelFor?.rks ?? i.label, !!i.adminOnly])
 assert.deepEqual(rksRail, [
-  ['main', '/home', 'Home', false], ['main', '/freight', 'Bookings', false], ['main', '/mnr-tracking', 'MNR', false],
-  ['sales', '/enquiries', 'Enquiries', true],
-  ['finance', '/finance', 'Finance', true], ['finance', '/accounts', 'Invoicing', false], ['finance', '/soa', 'SOA', false],
-  ['control', '/company', 'Company report'],
-  ['control', '/mis', 'MIS'],
-  ['control', '/reports', 'Reports', false], ['control', '/master', 'Master data', false], ['control', '/hr', 'HR', false], ['control', '/admin/users', 'Permissions', false], ['control', '/settings', 'Settings', false],
-]); ok('RKS rail list (12 items in 4 groups, Enquiries under Sales since RKS change 6; HR below Master data and People and Permissions renamed Permissions, 19 Dec)')
-assert.equal(NAV_ITEMS.length, 19); ok('shared NAV_ITEMS list: 19 entries (Enquiries added by RKS change 6, HR for RKS 19 Dec) (the 10 Kinetic-only ones went 18 Dec; Kinetic uses KL_NAV)')
+  ['main', '/home', 'Home', false], ['main', '/enquiries', 'Enquiries', true], ['main', '/freight', 'Bookings', false], ['main', '/mnr-tracking', 'MNR', false],
+  ['main', '/delivery-orders', 'Delivery orders', false], ['main', '/inbox', 'Inbox', false],
+  ['finance', '/finance', 'Finance', true], ['finance', '/accounts', 'Invoicing', false], ['finance', '/invoice-approvals', 'Invoice approvals', true], ['finance', '/local-charges', 'Local charges', false], ['finance', '/soa', 'SOA', false],
+  ['control', '/reports', 'Reports', false], ['control', '/master', 'Master data', false], ['control', '/company', 'Company report', true], ['main', '/customer-summary', 'Customer summary', true],
+  ['control', '/hr', 'HR', false], ['control', '/admin/users', 'Permissions', false], ['control', '/settings', 'Settings', false],
+]); ok('RKS rail list (the release of 25 Dec, with Local charges of 26 Dec after Invoice approvals; Local charges shows only with its right)')
+assert.equal(NAV_ITEMS.length, 25); ok('shared NAV_ITEMS list: 25 entries (Kinetic uses KL_NAV)')
 assert.ok(!navShownFor(NAV_ITEMS.find((i) => i.path === '/hr'), 'kinetic')); ok('the RKS HR item never shows on the Kinetic or Fedrex rails')
 
 // ── Bell: only the open company's lines (row 005a) ──

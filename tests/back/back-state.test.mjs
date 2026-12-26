@@ -60,7 +60,7 @@ assert.ok(!/withoutFilters/.test(layout), 'Layout does not strip filters on Back
 assert.ok(/trackEntry\(/.test(layout) && /useBackScroll\(/.test(layout), 'Layout tracks the step and puts the scroll back')
 // the RKS Bookings list keeps its view (DSR included) per step
 const ops = fs.readFileSync('src/components/ops/OpsBookings.tsx', 'utf8')
-assert.ok(/entrySet\(SESSION_KEY, \{ view, filters, sort, scope, docsOnly \}\)/.test(ops), 'Bookings keeps view, filters, sort, Show and Docs per step')
+assert.ok(/entrySet\(SESSION_KEY, \{ view, filters, sort, scope, docsOnly, q \}\)/.test(ops), 'Bookings keeps view, filters, sort, Show, Docs and the search per step')
 // booking pages go back with history when they came from the list
 for (const f of ['src/components/rks-booking/BookingHeader.tsx', 'src/components/kinetic/KlBookingHeader.tsx', 'src/pages/cfs/CfsJobOrderPage.tsx']) {
   assert.ok(/<BackLink /.test(fs.readFileSync(f, 'utf8')), `${f}: the way back to the list uses BackLink`)

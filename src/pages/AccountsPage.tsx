@@ -31,13 +31,16 @@ import { ZohoBankMatching } from '../components/invoicing/ZohoBankMatching'
 import { FxRatesPage } from '../components/finance/FxRatesPage'
 import { ZohoSyncPage } from '../components/finance/ZohoSyncPage'
 import { InvoiceCounts, type CountTile } from '../components/finance/InvoiceCounts'
+import { customersOwe, overdueHere } from '../lib/customersOwe'
 import { useZohoLate, ZohoNotBookedCard } from '../components/finance/ZohoNotBooked'
 import { FreightNotRaisedCard, useFreightNotRaised } from '../components/finance/FreightNotRaised'
 import { SalesYetToMakeCard, useSalesYetToMake } from '../components/finance/SalesYetToMake'
+import { ToDoLine } from '../components/finance/ToDoLine'
 import { downloadXlsx, sheetBrand } from '../lib/dsrDownload'
 import { useCompanyBrand } from '../lib/useCompanyBrand'
 import { Tabs } from '../components/ui/Tabs'
 import { AgeingPage } from './AgeingPage'
+import { OwedNote } from '../components/ops/OwedNote'
 import { PayablesPage } from './PayablesPage'
 import { RksInvoiceReports } from '../components/invoicing/RksInvoiceReports'
 import { useSearchParams } from 'react-router-dom'
@@ -191,6 +194,8 @@ export function AccountsPage() {
   useEffect(() => { if (companyKind === 'rks') void Promise.resolve(supabase.rpc('list_deleted_invoices')).then(({ data }) => setDeletedCount(Array.isArray(data) ? data.length : null)) }, [companyKind, hubTab])
   // RKS: what is still owed on each Tax Invoice after receipts and TDS (E1.5)
   const [bal, setBal] = useState<Map<string, number>>(new Map())
+  // F62: the overdue ones by the rule every screen uses, unpaid proformas too; null at the other companies or when it cannot be read
+  const [late, setLate] = useState<Map<string, number> | null>(null)
   const [receiptFor, setReceiptFor] = useStepState<ReceiptInvoice>('receipt', () => false)
   const [dm, setDm] = useState<Map<string, DocsMissingRow>>(new Map())
   // 22 Dec (SQL 2660, RKS): invoices with the three approvers; the list calls them "Pending approval"
@@ -214,6 +219,8 @@ export function AccountsPage() {
     const { data } = await query
     const list = (data as InvoiceRow[]) ?? []
     setRows(list)
+    if (rksCoOnly) void customersOwe(true).then((o) => setLate(overdueHere(o, istToday())))
+    else setLate(null)
     if (companyKind === 'rks') {
       // BUG-2: issued Debit Notes take receipts too
       const ids = list.filter((r) => r.type === 'AR' && (r.doc_kind === 'Tax Invoice' || (r.doc_kind === 'Debit Note' && !['Draft', 'Cancelled', 'Void'].includes(String(r.status ?? ''))))).map((r) => r.id)
@@ -291,13 +298,13 @@ export function AccountsPage() {
       if (dTo && (r.invoice_date ?? '').slice(0, 10) > dTo) return false
       // a tile picked above the list (the same rules the tile counts by)
       if (tile === 'raised' && !(r.type === 'AR' && r.doc_kind === 'Tax Invoice' && r.status !== 'Draft' && !['Cancelled', 'Void'].includes(r.status) && r.invoice_date >= mFrom && r.invoice_date.slice(0, 10) <= mTo)) return false
-      if (tile === 'overdue' && !(r.type === 'AR' && !['Cancelled', 'Void', 'Paid', 'Draft'].includes(r.status) && (r.status === 'Overdue' || (!!r.due_date && r.due_date < today)))) return false
+      if (tile === 'overdue' && !(late ? late.has(r.id) : r.type === 'AR' && !['Cancelled', 'Void', 'Paid', 'Draft'].includes(r.status) && (r.status === 'Overdue' || (!!r.due_date && r.due_date < today)))) return false
       if (tile === 'waiting' && !(r.type === 'AR' && !['Cancelled', 'Void'].includes(r.status) && !r.zoho_invoice_id && !!r.locked_at)) return false
       if (!needle) return true
       const src = sourceOf(r)
       return [r.invoice_no, r.erp_ref, r.party_name, src?.ref].some((v) => (v ?? '').toLowerCase().includes(needle))
     })
-  }, [live, q, typeChip, status, zoho, sourceOf, statusOf, dFrom, dTo, tile, today])
+  }, [live, q, typeChip, status, zoho, sourceOf, statusOf, dFrom, dTo, tile, today, late])
   // Final decisions: a totals line under the list, the filtered totals per currency (never two currencies added), Admin only
   const totals = useMemo(() => {
     const o: Record<string, { total: number; owed: number }> = {}
@@ -378,6 +385,7 @@ export function AccountsPage() {
             Every invoice raised from a booking or shipment{company ? ` for ${company.name}` : ''}. Books are separate per
             company. The accounts themselves are kept in Zoho; the ERP only raises the documents and reads their status.
           </>} />
+        {kineticCo && canOpenHere && <Link to="/port-invoices" className="inline-flex items-center rounded-btn border border-border bg-surface px-4 py-2 text-sm font-medium text-text hover:bg-surface-head max-md:min-h-[40px]">Port invoices</Link>}
         {canOpenHere && <NewInvoiceButton onOpen={setOpened} onPurchase={() => { setHubTab('purchases'); setAddBuy(true) }} />}
         {companyKind !== 'rks' && (
           <Button variant="ghost" size="sm" onClick={() => void load()} disabled={loading}>
@@ -388,7 +396,7 @@ export function AccountsPage() {
 
       {companyKind === 'rks' && (
         <>
-          <InvoiceCounts route={rksInvoicing} invoices={live} ffShipments={ffShipments} nvoccBookings={kineticCo ? bookings : undefined} active={tile} onPick={(t) => { setTile(t); if (t && t !== 'unbilled') setHubTab('invoices') }} />
+          <InvoiceCounts late={late} route={rksInvoicing} invoices={live} ffShipments={ffShipments} nvoccBookings={kineticCo ? bookings : undefined} active={tile} onPick={(t) => { setTile(t); if (t && t !== 'unbilled') setHubTab('invoices') }} />
           <Tabs
             tabs={[
               { key: 'invoices', label: 'Invoices' },
@@ -407,7 +415,7 @@ export function AccountsPage() {
             onChange={setHubTab}
           />
           {hubTab === 'purchases' && canOpenHere && <PurchasesTab adding={addBuy} onAdding={setAddBuy} onSales={(id) => setOpened({ id, docType: 'sales' })} />}
-          {hubTab === 'ageing' && access.can('acc.ageing.view') && <AgeingPage embedded />}
+          {hubTab === 'ageing' && access.can('acc.ageing.view') && <div className="space-y-4"><OwedNote here="This page ages the tax invoices made here, and takes their payments." /><AgeingPage embedded /></div>}
           {/* Final decisions: the "Bank lines to match" card lives on the Receipts and ageing tab. Ameya (20 Dec): working Zoho tools stay where
               they are; only Zoho reports and cards are kept to Finance */}
           {hubTab === 'ageing' && access.can('acc.zoho.use') && <ZohoBankMatching />}
@@ -434,11 +442,16 @@ export function AccountsPage() {
       )}
 
       {hubTab === 'invoices' && <>
-      {!!toMake?.length && <SalesYetToMakeCard rows={toMake} />}
-      {rksInvoicing && <FreightNotRaisedCard data={freightDue} />}
-      {rksInvoicing && (
-            <ZohoNotBookedCard rows={zohoLate} />
-          )}
+      {rksInvoicing && !rksCoOnly && <>
+        {!!toMake?.length && <SalesYetToMakeCard rows={toMake} />}
+        <FreightNotRaisedCard data={freightDue} />
+        <ZohoNotBookedCard rows={zohoLate} />
+      </>}
+      {rksCoOnly && <ToDoLine items={[
+        toMake?.length ? { key: 'make', n: toMake.length, text: toMake.length === 1 ? 'sales invoice yet to be made' : 'sales invoices yet to be made', late: toMake.some((r) => r.days > 0), card: <SalesYetToMakeCard rows={toMake} /> } : null,
+        freightDue?.rows.length ? { key: 'freight', n: freightDue.rows.length, text: freightDue.rows.length === 1 ? 'freight invoice not raised' : 'freight invoices not raised', late: freightDue.rows.some((r) => r.late > 0), card: <FreightNotRaisedCard data={freightDue} /> } : null,
+        zohoLate?.length ? { key: 'zoho', n: zohoLate.length, text: 'not booked in Zoho yet', late: zohoLate.some((r) => r.state === 'late'), card: <ZohoNotBookedCard rows={zohoLate} /> } : null,
+      ]} />}
       <FilterChips options={TYPE_CHIPS} value={typeChip} onChange={setTypeChip} />
 
       <Card className="overflow-hidden">
@@ -566,7 +579,7 @@ export function AccountsPage() {
                           {bal.has(r.id) ? (
                             <span className="inline-flex items-center justify-end gap-2">
                               <button className="font-mono text-link hover:underline" title="Payments on this invoice" onClick={() => setReceiptFor({ id: r.id, ref: numberShown(r) || r.id, currency: r.currency, total: Number(r.grand_total ?? r.total_inr), party: r.party_name })}>{r.currency} {money(bal.get(r.id) as number)}</button>
-                              {(bal.get(r.id) as number) > 0.005 && <button className="rounded-btn border border-line px-2 py-0.5 font-sans text-[11px] font-semibold text-heading hover:bg-surface-2" data-testid="list-paid" onClick={() => setReceiptFor({ id: r.id, ref: numberShown(r) || r.id, currency: r.currency, total: Number(r.grand_total ?? r.total_inr), party: r.party_name })}>Paid</button>}
+                              {(bal.get(r.id) as number) > 0.005 && <button className="rounded-btn border border-line px-2 py-0.5 font-sans text-[11px] font-semibold text-heading hover:bg-surface-2" data-testid="list-paid" onClick={() => setReceiptFor({ id: r.id, ref: numberShown(r) || r.id, currency: r.currency, total: Number(r.grand_total ?? r.total_inr), party: r.party_name })}>{rksCoOnly ? 'Record payment' : 'Paid'}</button>}
                             </span>
                           ) : <span className="text-muted">—</span>}
                         </td>
