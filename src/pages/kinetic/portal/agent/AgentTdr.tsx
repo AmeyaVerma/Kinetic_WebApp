@@ -28,6 +28,11 @@ export function AgentTdr() {
   )
 }
 
+function Copy({ r, onError }: { r: NonNullable<Tdr['rows']>[number]; onError: (m: string) => void }) {
+  if (r.doc_id) return <DocButton id={r.doc_id} name={`BL ${r.bl_no ?? r.ref}`} label="BL copy" onError={onError} />
+  return r.follows ? <span className="whitespace-nowrap text-text-muted">BL copy follows</span> : null
+}
+
 function TdrCard({ t, open, onOpen, onError }: { t: Tdr; open: boolean; onOpen: (v: boolean) => void; onError: (m: string) => void }) {
   const name = [t.vessel, t.voyage].filter(Boolean).join(' ')
   const lines = t.rows ?? []
@@ -52,14 +57,14 @@ function TdrCard({ t, open, onOpen, onError }: { t: Tdr; open: boolean; onOpen: 
             <tbody>{lines.map((r) => (
               <tr key={`${r.ref}${r.bl_no}`} className="border-t border-row-line">
                 <td className={`${P_TD} font-mono`}>{r.bl_no || '-'}</td><td className={P_TD}><RefLink to={bookingPath(r.ref)}>{r.ref}</RefLink></td><td className={P_TD}><BoxCount n={r.boxes} text={r.box_text} /></td>
-                <td className={`${P_TD} text-right`}>{r.doc_id && <DocButton id={r.doc_id} name={`BL ${r.bl_no ?? r.ref}`} label="BL copy" onError={onError} />}</td>
+                <td className={`${P_TD} text-right`}><Copy r={r} onError={onError} /></td>
               </tr>))}
             </tbody>
           </table></div>
           <ul className="divide-y divide-row-line border-t border-row-line md:hidden">{lines.map((r) => (
             <li key={`${r.ref}${r.bl_no}`} className="flex items-center justify-between gap-3 px-5 py-3 text-[13px]">
               <div className="min-w-0"><p className="font-mono">{r.bl_no || '-'}</p><p><RefLink to={bookingPath(r.ref)}>{r.ref}</RefLink></p><p className="text-text-muted"><BoxCount n={r.boxes} text={r.box_text} /></p></div>
-              {r.doc_id && <DocButton id={r.doc_id} name={`BL ${r.bl_no ?? r.ref}`} label="BL copy" onError={onError} />}
+              <Copy r={r} onError={onError} />
             </li>))}
           </ul>
         </>

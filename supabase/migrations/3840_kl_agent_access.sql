@@ -5,6 +5,7 @@ set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; 
 -- The staff side waits for the switch 'agent_portal' (3850). There is no agent login yet, so what an agent login itself may do changes at once.
 -- For the files after this one:
 --   _kl_agent_now()            the agent of the signed-in login; null for anybody else, while a temporary password waits, and without an active agreement
+--   _kl_agent_writer()         the same, and for 60 days after the agreement ended: the SOA and the messages;  kl_agent_access() tells the page which of the two it is
 --   _kl_agent_mine()           ids of their NVOCC bookings;  _kl_agent_end(booking) = 'POL', 'POD', 'Both' or null
 --   _kl_agent_free(booking)    free days left per box;  _kl_agent_box_state(status), _kl_agent_move_name(event) = the words for agents
 --   _portal_note_agent(tenant, agent, user, action, ref) = one line in the activity record
@@ -33,9 +34,24 @@ create or replace function public.portal_agent_id() returns uuid language sql st
   select a.agent_id from public.portal_accounts a where a.id = public._portal_me() and not (a.user_id = auth.uid() and public._portal_must_change(a.user_id)) $$;
 create or replace function public._kl_agent_agreement(p_agent uuid) returns uuid language sql stable security definer set search_path to 'public' as $$
   select g.id from public.kl_agency_agreements g join public.agents a on a.id = g.agent_id and a.tenant_id = g.tenant_id
-   where g.agent_id = p_agent and g.status = 'active' and (now() at time zone 'Asia/Kolkata')::date between g.valid_from and coalesce(g.valid_to, 'infinity'::date) order by g.valid_from desc limit 1 $$;
+   where g.agent_id = p_agent and g.status in ('active', 'terminated') and (now() at time zone 'Asia/Kolkata')::date between g.valid_from and coalesce(g.valid_to, 'infinity'::date) order by (g.status = 'active') desc, g.valid_from desc limit 1 $$; -- ended for a later day: good until that day
+-- the last day of the 60 after the agreement ended; null while one is active, when there was none, and after that day
+create or replace function public._kl_agent_until(p_agent uuid) returns date language sql stable security definer set search_path to 'public' as $$
+  select x.d from (select max(g.valid_to) + 60 d from public.kl_agency_agreements g join public.agents a on a.id = g.agent_id and a.tenant_id = g.tenant_id where g.agent_id = p_agent and g.status in ('active', 'terminated') and g.valid_from <= (now() at time zone 'Asia/Kolkata')::date) x
+   where public._kl_agent_agreement(p_agent) is null and x.d >= (now() at time zone 'Asia/Kolkata')::date $$;
 create or replace function public._kl_agent_now() returns uuid language sql stable security definer set search_path to 'public' as $$
   select x.a from (select public.portal_me_agent() a) x where x.a is not null and public.kl_on() and public._kl_agent_agreement(x.a) is not null $$;
+-- who may send the SOA and write to us. Another company's agents are not asked for an agreement
+create or replace function public._kl_agent_writer() returns uuid language sql stable security definer set search_path to 'public' as $$
+  select x.a from (select public.portal_me_agent() a) x where x.a is not null and (not public.kl_on() or public._kl_agent_agreement(x.a) is not null or public._kl_agent_until(x.a) is not null) $$;
+create or replace function public.kl_agent_access() returns jsonb language sql stable security definer set search_path to 'public' as $$
+  select jsonb_build_object('state', case when public._kl_agent_agreement(x.a) is not null then 'on' when public._kl_agent_until(x.a) is not null then 'late' else 'closed' end, 'until', public._kl_agent_until(x.a))
+    from (select public.portal_me_agent() a) x where x.a is not null and public.kl_on() $$;
+create or replace function public._kl_agent_no() returns text language sql stable security definer set search_path to 'public' as $$
+  select 'Your agreement with us is not active. ' || coalesce('You can send your SOA and write to us until ' || public._day(public._kl_agent_until(public.portal_me_agent())) || '.', 'Write to us by mail.') $$;
+select pg_temp.swap(3840, 'public.portal_owns_thread(uuid,uuid,text)', 'p_agent = public.portal_me_agent()', 'p_agent = public._kl_agent_writer() /* 3840 */');
+select pg_temp.swap(3840, 'public.portal_new_thread(text,text,text,jsonb,uuid)', 'v_agent uuid := public.portal_me_agent()', 'v_agent uuid := public._kl_agent_writer() /* 3840 */');
+select pg_temp.swap(3840, 'public.portal_thread_folder_mine(text,boolean)', 'public.portal_me_agent() is not null', 'public._kl_agent_writer() is not null /* 3840 */');
 -- At Nhava Sheva and Mundra we are the agent ourselves, whoever stands on the booking there. A test booking is for a test login.
 create or replace function public._kl_agent_rows(p_booking uuid default null) returns table(booking_id uuid, at_pol boolean, at_pod boolean) language sql stable security definer set search_path to 'public' as $$
   with me as materialized (select public._kl_agent_now() a, public.auth_tenant_id() t, public.rks_portal_is_test_login() tst)
@@ -53,7 +69,7 @@ create or replace function public._kl_agent_end(p_booking uuid) returns text lan
 create or replace function public._kl_agent_ports(p_agent uuid) returns text[] language sql stable security definer set search_path to 'public' as $$
   select coalesce(array_agg(z.p order by z.p), '{}') from (select distinct on (lower(btrim(x.p))) btrim(x.p) p from (
       select a.tenant_id t, unnest(a.ports_covered) p from public.agents a where a.id = p_agent
-      union all select g.tenant_id, g.port from public.kl_agency_agreements g where g.agent_id = p_agent and g.status = 'active' and (now() at time zone 'Asia/Kolkata')::date between g.valid_from and coalesce(g.valid_to, 'infinity'::date)) x
+      union all select g.tenant_id, g.port from public.kl_agency_agreements g where g.agent_id = p_agent and g.status in ('active', 'terminated') and (now() at time zone 'Asia/Kolkata')::date between g.valid_from and coalesce(g.valid_to, 'infinity'::date)) x
     where coalesce(btrim(x.p), '') <> '' and not public._kl_we_are_agent_on(x.t, x.p, (now() at time zone 'Asia/Kolkata')::date) order by lower(btrim(x.p)), btrim(x.p)) z $$;
 create or replace function public._kl_agent_port_in(p_port text, p_ports text[]) returns boolean language sql immutable set search_path to 'public' as $$
   select coalesce(public._kl_port_key(regexp_replace(p_port, '\s*[,(].*$', '')) in (select public._kl_port_key(regexp_replace(x, '\s*[,(].*$', '')) from unnest(p_ports) x), false) $$;
@@ -156,7 +172,9 @@ create trigger agent_login_max before insert or update of portal_login_max on pu
 create or replace function public._agent_staff_can(p_user uuid, p_tenant uuid) returns boolean language sql stable security definer set search_path to 'public' as $$
   select public._agent_portal_on(p_tenant) and exists (select 1 from public.memberships m join public.profiles p on p.id = m.user_id where m.user_id = p_user and m.tenant_id = p_tenant and m.role = 'admin' and coalesce(p.status, 'Active') = 'Active') $$;
 create or replace function public._agent_login_missing(p_agent uuid) returns text[] language sql stable security definer set search_path to 'public' as $$
-  select array_remove(array[case when public._kl_agent_agreement(p_agent) is null then 'an active agreement' end, case when cardinality(public._kl_agent_ports(p_agent)) = 0 then 'a port' end], null) $$;
+  select array_remove(array[case when public._kl_agent_agreement(p_agent) is null then 'an active agreement'
+      -- a renewal whose file is not uploaded yet closes no login that is there; it only stops a new one
+      when not exists (select 1 from public.kl_agency_agreements g where g.agent_id = p_agent and g.status in ('active', 'terminated') and jsonb_array_length(g.signed_files) > 0 and (now() at time zone 'Asia/Kolkata')::date between g.valid_from and coalesce(g.valid_to, 'infinity'::date)) then 'the signed agreement file' end, case when cardinality(public._kl_agent_ports(p_agent)) = 0 then 'a port' end], null) $$;
 create or replace function public._agent_login_room(p_agent uuid) returns void language plpgsql stable security definer set search_path to 'public' as $$
 declare a record; n int; m text[] := public._agent_login_missing(p_agent);
 begin
@@ -324,10 +342,10 @@ create trigger zz_agent_request_to_staff after insert on public.approvals for ea
 
 do $g$ declare s text; begin
   foreach s in array array['agent_staff_login_precheck(uuid,text,text,text)', 'agent_staff_logins(uuid)', 'agent_staff_overview(uuid)', 'agent_login_limit_raise(uuid)', 'agent_staff_login_role(uuid,text)', 'agent_staff_login_remove(uuid)',
-                           'agent_staff_login_reset_check(uuid)', 'agent_staff_logins_close(uuid)', 'portal_staff_all_logins()'] loop
+                           'agent_staff_login_reset_check(uuid)', 'agent_staff_logins_close(uuid)', 'portal_staff_all_logins()', 'kl_agent_access()'] loop
     execute format('revoke all on function public.%s from public, anon', s); execute format('grant execute on function public.%s to authenticated, service_role', s);
   end loop;
-  foreach s in array array['_agent_portal_on(uuid)', '_kl_agent_agreement(uuid)', '_kl_agent_now()', '_kl_agent_rows(uuid)', '_kl_agent_mine()', '_kl_agent_end(uuid)', '_kl_agent_ports(uuid)', '_kl_agent_port_in(text,text[])', '_kl_agent_free(uuid)',
+  foreach s in array array['_agent_portal_on(uuid)', '_kl_agent_agreement(uuid)', '_kl_agent_now()', '_kl_agent_until(uuid)', '_kl_agent_writer()', '_kl_agent_no()', '_kl_agent_rows(uuid)', '_kl_agent_mine()', '_kl_agent_end(uuid)', '_kl_agent_ports(uuid)', '_kl_agent_port_in(text,text[])', '_kl_agent_free(uuid)',
                            '_kl_agent_box_state(text)', '_kl_agent_move_name(text)', '_portal_note_agent(uuid,uuid,uuid,text,text)', 'tg_agent_login_max()', '_agent_staff_can(uuid,uuid)', '_agent_login_missing(uuid)', '_agent_login_room(uuid)',
                            '_agent_role_ok(text)', 'agent_staff_login_finish(uuid,uuid,uuid,uuid,text,text,text,boolean)', 'tg_agent_request_to_staff()'] loop
     execute format('revoke all on function public.%s from public, anon, authenticated', s);

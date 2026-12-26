@@ -94,7 +94,7 @@ declare v_t uuid := public.auth_tenant_id(); v_agent uuid; v_no text := upper(re
 begin
   perform public.kl_portal_check('agent'); perform public.portal_role_require('gate');
   v_agent := public._kl_agent_now();
-  if v_agent is null then raise exception 'Your agreement with us is not active. Write us a message.' using errcode = 'insufficient_privilege'; end if;
+  if v_agent is null then raise exception '%', public._kl_agent_no() using errcode = 'insufficient_privilege'; end if;
   if p_id is null then raise exception 'Start the move again.' using errcode = 'check_violation'; end if;
   if coalesce(p_event, '') not in ('gate_out_depot', 'gate_in_port', 'discharge', 'gate_out_port', 'gate_in_depot', 'survey_sound', 'survey_damaged') then raise exception 'Pick the move.' using errcode = 'check_violation'; end if;
   if p_event_at is null then raise exception 'Give the date and time of the move.' using errcode = 'check_violation'; end if;
@@ -171,7 +171,7 @@ select pg_temp.swap(3841, 'public.tg_portal_request_decided()', $a$  v_page := c
 -- the door for the edge function portal-download (kind 'agent_doc'): asks _kl_agent_doc_file of 3844, which knows whose paper it is
 create or replace function public.kl_agent_doc_file(p_id uuid) returns table(tenant_id uuid, storage_path text, file_name text) language plpgsql stable security definer set search_path to 'public' as $$
 begin
-  if public._kl_agent_now() is null or to_regprocedure('public._kl_agent_doc_file(uuid)') is null then return; end if;
+  if public._kl_agent_writer() is null or to_regprocedure('public._kl_agent_doc_file(uuid)') is null then return; end if;
   return query select d.tenant_id, d.storage_path, d.file_name from public._kl_agent_doc_file(p_id) d where d.tenant_id = public.auth_tenant_id();
 end $$;
 

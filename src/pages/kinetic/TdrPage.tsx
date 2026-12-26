@@ -104,18 +104,20 @@ function OneCall({ call: c, onBack, onSent }: { call: TdrCall; onBack: () => voi
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, wants, tries])
   const issued = c.bls.filter(copyGoes), ready = issued.flatMap((b) => { const r = copies[b.bl_id!]; return r && 'blob' in r ? [{ bl_id: b.bl_id!, ...r }] : [] })
-  const making = issued.some((b) => !copies[b.bl_id!]), open = c.bls.filter((b) => b.bl_id && !isIssued(b)).length, none = c.bls.filter((b) => !b.bl_id).length, changing = c.bls.filter((b) => isIssued(b) && b.amending), failed = issued.some((b) => { const r = copies[b.bl_id!]; return !!r && 'why' in r }), mails = to.split(/[,;\s]+/).filter(Boolean), mailOk = mails.length > 0 && mails.every((x) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x))
+  const making = issued.some((b) => !copies[b.bl_id!]), open = c.bls.filter((b) => b.bl_id && !isIssued(b)).length, none = c.bls.filter((b) => !b.bl_id).length, changing = c.bls.filter((b) => isIssued(b) && b.amending), held = c.bls.filter((b) => b.held), failed = issued.some((b) => { const r = copies[b.bl_id!]; return !!r && 'why' in r }), mails = to.split(/[,;\s]+/).filter(Boolean), mailOk = mails.length > 0 && mails.every((x) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x))
   const why = !c.agent_id ? 'Choose the POD agent on the booking first' : !mailOk ? "Write the agent's email address" : making || !pdf ? 'The papers are being made' : failed ? 'A BL copy could not be made. The list below says why' : 'One moment'
   const send = async () => {
     if (!tenant || !pdf) return
     setBusy(true); setErr('')
     const r = await sendTdr(tenant, c, pdf, ready, to)
-    if ('error' in r) setErr(r.error); else { setAgain(false); await onSent() }
+    if ('error' in r) setErr(r.error); else setAgain(false)
+    await onSent() // also when it is refused: what the list says may have changed since
     setBusy(false)
   }
   const copyText = (b: TdrBl) => {
     if (!isIssued(b)) return <span className="text-warning">{b.bl_id ? 'Not issued yet, so no copy goes' : 'No BL yet, so no copy goes'}</span>
     if (b.amending) return <span className="text-warning">Being amended, so its copy does not go</span>
+    if (b.held) return <span className="text-warning">Waits for payment, so its copy does not go</span>
     if (!wants) return <span className="text-text-2">Issued</span>
     const r = copies[b.bl_id!]
     return !r ? <span className="text-text-2">Being made</span> : 'why' in r ? <span className="text-danger">No copy: {r.why}</span> : r.note ? <span className="text-warning">The copy goes without our signature: {r.note}</span> : <span className="text-text-2">The copy goes along</span>
@@ -131,7 +133,7 @@ function OneCall({ call: c, onBack, onSent }: { call: TdrCall; onBack: () => voi
             <CardHeader title="Send to the agent" />
             <div className="space-y-3 px-5 pb-5 text-fs-body text-text">
               <p>{c.agent ? <b className="font-semibold">{c.agent}</b> : <span className="text-danger">No POD agent is chosen on these bookings.</span>}</p>
-              {c.sent && <p className="text-text-2">Version {c.sent.version} sent {fmtDateTime(c.sent.sent_at)}{c.sent.by ? ` by ${c.sent.by}` : ''}.{state === 'changed' ? ' The BLs or containers changed after that. Send the new version.' : ''}</p>}
+              {c.sent && <p className="text-text-2">Version {c.sent.version} sent {fmtDateTime(c.sent.sent_at)}{c.sent.by ? ` by ${c.sent.by}` : ''}.{c.paid_since ? ` BL ${c.paid_since} no longer waits for payment. Send the new version with the copy.` : state === 'changed' ? ' The BLs or containers changed after that. Send the new version.' : ''}</p>}
               {c.sent && <p role="status" className={c.sent.mail === 'queued' ? 'text-text-2' : 'text-warning'}>{c.sent.mail === 'queued' ? "It is on the agent's portal, and the mail is handed over for sending." : "It is on the agent's portal. The mail did not go, because the ERP has no mail sender yet."}</p>}
               {c.sent?.mail === 'not sent' && <a className="inline-flex min-h-10 items-center gap-2 rounded-btn border border-border px-3 font-semibold text-link hover:bg-surface-head" href={tdrMailLink(c, to.trim(), PORTAL_SITES.kinetic.host, fmtDate)}><Mail size={15} /> Write the mail in your own mail program</a>}
               {!may ? <p className="text-text-2">The Documents tick is needed to send it.</p> : wants ? <>
@@ -139,6 +141,7 @@ function OneCall({ call: c, onBack, onSent }: { call: TdrCall; onBack: () => voi
                 {open > 0 && <p className="text-warning">{many(open, 'BL')} {open === 1 ? 'is' : 'are'} not issued yet, so {open === 1 ? 'its copy does' : 'their copies do'} not go. Send the new version once {open === 1 ? 'it is' : 'they are'} issued.</p>}
                 {none > 0 && <p className="text-warning">{many(none, 'booking')} {none === 1 ? 'has' : 'have'} no BL yet.</p>}
                 {changing.length > 0 && <p className="text-warning">BL {changing.map((b) => b.bl_no).join(', ')} {changing.length === 1 ? 'is being amended, so its copy does' : 'are being amended, so their copies do'} not go. Send the new version after the re-issue.</p>}
+                {held.length > 0 && <p className="text-warning">BL {held.map((b) => b.bl_no).join(', ')} {held.length === 1 ? 'waits' : 'wait'} for payment, so the copy does not go. The agent reads that it follows. Once it is paid, this vessel comes back under To send.</p>}
                 {failed && !making && <p className="text-danger">A BL copy could not be made. <button type="button" className="font-semibold underline" onClick={() => setTries((n) => n + 1)}>Try again</button></p>}
                 <Button className="disabled:opacity-50 max-md:min-h-10" disabled={busy || !c.agent_id || !mailOk || making || failed || !pdf} why={why} onClick={() => void send()}>{busy ? 'Sending…' : ready.length ? `Send TDR and ${ready.length === 1 ? '1 BL copy' : `${ready.length} BL copies`}` : 'Send TDR'}</Button>
               </> : <p><button type="button" className="font-semibold text-link hover:underline max-md:min-h-10" onClick={() => setAgain(true)}>Send a new version</button></p>}

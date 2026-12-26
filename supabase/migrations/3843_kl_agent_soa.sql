@@ -25,8 +25,11 @@ comment on table public.kl_agent_soa_files is '3843: the SOA files agents sent f
 create trigger kl_agent_soa_files_audit after insert or update or delete on public.kl_agent_soa_files for each row execute function public.audit_row_change();
 
 -- ---------- files: an agent's Admin or Accounts login may put a file in its own folder, and read none. Only our Admins open them and put ours there
+-- the SOA stays open for 60 days after the agreement ended
+create or replace function public._kl_agent_soa_need() returns uuid language sql stable security definer set search_path to 'public' as $$ select case when public.kl_on() and public._kl_agent_writer() is not null then public._kl_agent_writer() else public._kl_agent_need() end $$;
+revoke all on function public._kl_agent_soa_need() from public, anon, authenticated;
 create or replace function public.kl_agent_soa_path_mine(p_name text) returns boolean language sql stable security definer set search_path to 'public' as $$
-  select coalesce(public._kl_agent_now() is not null and public.portal_role_can('accounts') and p_name ~ ('^' || public.auth_tenant_id()::text || '/agent-soa/' || public._kl_agent_now()::text || '/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\.(pdf|jpg|jpeg|png)$'), false) $$;
+  select coalesce(public.kl_on() and public._kl_agent_writer() is not null and public.portal_role_can('accounts') and p_name ~ ('^' || public.auth_tenant_id()::text || '/agent-soa/' || public._kl_agent_writer()::text || '/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\.(pdf|jpg|jpeg|png)$'), false) $$;
 drop policy if exists "agent soa insert" on storage.objects;
 create policy "agent soa insert" on storage.objects for insert to authenticated with check (bucket_id = 'ff-doc-files' and (storage.foldername(name))[2] = 'agent-soa' and public.kl_agent_soa_path_mine(name));
 drop policy if exists "agent soa admin insert" on storage.objects;
@@ -50,7 +53,7 @@ end $$;
 
 -- ---------- agent
 create or replace function public.kl_agent_soas() returns jsonb language plpgsql stable security definer set search_path to 'public' as $$
-declare v_agent uuid := public._kl_agent_need();
+declare v_agent uuid := public._kl_agent_soa_need();
 begin
   if not public.portal_role_can('accounts') then raise exception 'The SOA is for the Admin and Accounts logins of your office.' using errcode = 'insufficient_privilege'; end if;
   return (select coalesce(jsonb_agg(jsonb_build_object('id', s.id, 'month', s.month, 'version', s.version, 'file_name', s.file_name, 'note', s.note, 'status', s.status, 'sent_at', s.sent_at, 'sent_by', s.sent_by_name, 'decided_at', s.decided_at,
@@ -59,7 +62,7 @@ begin
 end $$;
 
 create or replace function public.kl_agent_soa_send(p_id uuid, p_month date, p_path text, p_file_name text, p_note text default null) returns uuid language plpgsql security definer set search_path to 'public' as $$
-declare v_agent uuid := public._kl_agent_need(); v_t uuid := public.auth_tenant_id(); v_m date := date_trunc('month', p_month)::date; o record; v_me text; v_name text; v_word text := btrim(to_char(p_month, 'FMMonth YYYY'));
+declare v_agent uuid := public._kl_agent_soa_need(); v_t uuid := public.auth_tenant_id(); v_m date := date_trunc('month', p_month)::date; o record; v_me text; v_name text; v_word text := btrim(to_char(p_month, 'FMMonth YYYY'));
 begin
   if not public.portal_role_can('accounts') then raise exception 'The SOA is for the Admin and Accounts logins of your office.' using errcode = 'insufficient_privilege'; end if;
   if p_month is null then raise exception 'Choose the month.' using errcode = 'check_violation'; end if;

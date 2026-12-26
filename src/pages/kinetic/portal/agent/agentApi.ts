@@ -25,7 +25,7 @@ export interface AgentMove {
 }
 export interface AgentTdr {
   id: string; vessel: string | null; voyage: string | null; pol: string | null; pod: string | null; sailed_on: string | null; version: number; sent_at: string; bls: number; boxes: number; doc_id: string | null
-  rows: { ref: string; bl_no: string | null; boxes: number; box_text: string | null; doc_id: string | null }[] | null
+  rows: { ref: string; bl_no: string | null; boxes: number; box_text: string | null; doc_id: string | null; /** its copy comes later */ follows?: boolean }[] | null
 }
 export interface AgentSoa {
   id: string; month: string; version: number; file_name: string; note: string | null; status: 'Waiting' | 'Approved' | 'Changed'; sent_at: string; sent_by: string | null
@@ -42,6 +42,9 @@ async function rpc<T>(fn: string, args: Record<string, unknown> = {}): Promise<T
 }
 const list = async <T>(fn: string): Promise<T[]> => (await rpc<T[] | null>(fn)) ?? []
 
+/** on: everything. late: the agreement ended, the SOA and the messages stay open until that day. closed: nothing. null: the database does not say yet */
+export interface AgentAccess { state: 'on' | 'late' | 'closed'; until: string | null }
+export const loadAccess = () => rpc<AgentAccess | null>('kl_agent_access').catch((e: unknown) => { if (say(e, '') === NOT_ON) return null; throw e })
 export const loadBookings = () => list<AgentBooking>('kl_agent_bookings')
 export const loadBooking = (ref: string) => rpc<AgentBookingDetail | null>('kl_agent_booking', { p_ref: ref })
 export const loadBoxes = () => list<AgentBox>('kl_agent_boxes')

@@ -1,19 +1,19 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { Navigate, Route, Routes } from 'react-router-dom'
+import { Link, Navigate, Route, Routes } from 'react-router-dom'
 import { ArrowLeftRight, Bell, Boxes, ClipboardList, FileText, Home, Landmark, MessageSquare, Ship, UserCog } from 'lucide-react'
 import { useAuthStore, type AppUser } from '../../../store/useAuthStore'
 import { PortalTermsGate } from '../../../components/portal/PortalTermsGate'
 import { Loading } from '../../../components/ui/Loading'
-import { Banner, BTN, Empty, PageHead, PCard, PortalShell, type PortalMenuItem } from '../../../components/portalShell/PortalShell'
+import { Banner, BTN, BTN_MAIN, Empty, PageHead, PCard, PortalShell, type PortalMenuItem } from '../../../components/portalShell/PortalShell'
 import { NotificationsPage, RequestsPage } from '../../../components/portalShell/PortalRequests'
 import { ProfilePage } from '../../../components/portalShell/PortalProfile'
 import { loadPortalRole, loadPortalTenant, notePortal } from '../../../components/portalShell/portalApi'
 import { roleCan } from '../../../lib/portalRoles'
 import { viewingPortal } from '../../../lib/portalView'
 import type { PortalMe } from './klPortal'
-import { loadBookings, NOT_ON } from './agent/agentApi'
+import { loadAccess, loadBookings, NOT_ON, say, type AgentAccess } from './agent/agentApi'
 import { routeText } from './agent/agentWords'
-import { useList, useTab } from './agent/agentUtil'
+import { day, useList, useTab } from './agent/agentUtil'
 import { AgentHome } from './agent/AgentHome'
 import { AgentBookingPage, AgentBookings } from './agent/AgentBookings'
 import { AgentContainers } from './agent/AgentContainers'
@@ -31,9 +31,14 @@ export function KlPortal({ user, me, onLeave }: { user: AppUser; me: PortalMe; /
   const { signOut } = useAuthStore()
   const out = () => (onLeave ? onLeave() : void signOut())
   const [who, setWho] = useState<{ role: string; tenantId: string | null } | null>(null)
-  const { rows, err, reload } = useList(loadBookings)
+  const [access, setAccess] = useState<{ a: AgentAccess | null; err: string } | null>(null)
+  const state = access?.a?.state ?? 'on'
+  // after the agreement ended the bookings are not asked for
+  const { rows, err: listErr, reload } = useList(state === 'on' ? loadBookings : null)
+  const err = (state === 'on' && listErr) || access?.err || ''
   useEffect(() => {
     let live = true
+    void loadAccess().then((a) => { if (live) setAccess({ a, err: '' }) }, (e: unknown) => { if (live) setAccess({ a: null, err: say(e, 'Could not load this page.') }) })
     void Promise.all([loadPortalRole(), loadPortalTenant()]).then(([role, tenantId]) => { if (live) setWho({ role, tenantId }) })
     notePortal('Signed in')
     return () => { live = false }
@@ -41,9 +46,10 @@ export function KlPortal({ user, me, onLeave }: { user: AppUser; me: PortalMe; /
   const refs = useMemo(() => (rows ?? []).map((b) => ({ ref: b.ref, note: routeText(b.pol, b.pod) })), [rows])
   const role = who?.role ?? 'Viewer', looks = role === 'Viewer'
   const can = { send: roleCan(role, 'requests'), ask: roleCan(role, 'operations'), gate: roleCan(role, 'gate'), money: roleCan(role, 'accounts') }
-  const sees = { bookings: role !== 'Gate moves', gate: can.gate || looks, requests: can.ask || looks, soa: can.money, collect: can.send }
+  const on = state === 'on'
+  const sees = { bookings: on && role !== 'Gate moves', gate: on && (can.gate || looks), requests: on && (can.ask || looks), soa: can.money, collect: can.send }
   const notReady = err === NOT_ON
-  const menu: PortalMenuItem[] = !who || notReady ? [] : [
+  const menu: PortalMenuItem[] = !who || !access || notReady || state === 'closed' ? [] : [
     { to: '/agent', label: 'Home', icon: Home },
     ...(sees.bookings ? [{ to: '/agent/bookings', label: 'Bookings', icon: Ship }] : []),
     ...(sees.gate ? [{ to: '/agent/containers', label: 'Containers', icon: Boxes }, { to: '/agent/gate-moves', label: 'Gate moves', icon: ArrowLeftRight }] : []),
@@ -58,9 +64,10 @@ export function KlPortal({ user, me, onLeave }: { user: AppUser; me: PortalMe; /
     <PortalShell company="kinetic" portal="agent" partyName={me.agentName ?? ''} userName={user.name || user.email} menu={menu} onSignOut={out}>
       {!viewingPortal() && <PortalTermsGate agent />}
       {err && !notReady && <Banner tone="bad">{err}</Banner>}
-      {!rows || !who ? <Loading /> : notReady ? <NotReady name={me.agentName} onOut={out} /> : (
+      {!rows || !who || !access ? <Loading /> : notReady ? <Closed name={me.agentName} onOut={out}>The portal is not ready yet. Please write to us.</Closed>
+        : state === 'closed' ? <Closed name={me.agentName} onOut={out}>Your agreement with Kinetic Line has ended, and this portal is closed for you. Please write to us by mail.</Closed> : (
         <Routes>
-          <Route path="/agent" element={<AgentHome me={me} bookings={rows} sees={{ bookings: sees.bookings, gate: sees.gate, soa: sees.soa, collect: sees.collect, send: !looks, write: can.send }} />} />
+          <Route path="/agent" element={!on ? <Ended name={me.agentName} until={access.a?.until ?? null} soa={sees.soa} /> : <AgentHome me={me} bookings={rows} sees={{ bookings: sees.bookings, gate: sees.gate, soa: sees.soa, collect: sees.collect, send: !looks, write: can.send }} />} />
           {sees.bookings && <Route path="/agent/bookings" element={<AgentBookings rows={rows} seesCollect={sees.collect} />} />}
           <Route path="/agent/bookings/new" element={<Navigate to="/agent/requests/booking" replace />} />
           {sees.bookings && <Route path="/agent/bookings/:ref" element={<AgentBookingPage canSend={can.send} canAsk={can.ask} canCollect={can.send} seesCollect={sees.collect} onChanged={reload} />} />}
@@ -89,8 +96,24 @@ function Page({ name, children }: { name: string; children: ReactNode }) {
   return <>{children}</>
 }
 
-/** Before the agent files of the database are in (SQL 3840 to 3844). */
-function NotReady({ name, onOut }: { name: string | null; onOut: () => void }) {
+/** The 60 days after the agreement ended: only the SOA and the messages. */
+function Ended({ name, until, soa }: { name: string | null; until: string | null; soa: boolean }) {
   useTab('Home')
-  return <><PageHead title={`Welcome, ${name ?? 'agent'}`} /><PCard><div className="flex flex-wrap items-center justify-between gap-3 text-[14px]" data-testid="portal-not-ready">The portal is not ready yet. Please write to us.<button type="button" onClick={onOut} className={BTN}>Sign out</button></div></PCard></>
+  return (
+    <>
+      <PageHead title={`Welcome, ${name ?? 'agent'}`} />
+      <PCard>
+        <div className="space-y-3 text-[14px]" data-testid="agent-ended">
+          <p>Your agreement with Kinetic Line has ended. {soa ? 'You can still send your SOA and write to us' : 'You can still write to us'} until {day(until)}.</p>
+          <div className="flex flex-wrap gap-2">{soa && <Link to="/agent/soa" className={BTN_MAIN}>Open SOA</Link>}<Link to="/agent/messages" className={BTN}>Open messages</Link></div>
+        </div>
+      </PCard>
+    </>
+  )
+}
+
+/** Before the agent files of the database are in (SQL 3840 to 3844), or after the 60 days. */
+function Closed({ name, onOut, children }: { name: string | null; onOut: () => void; children: ReactNode }) {
+  useTab('Home')
+  return <><PageHead title={`Welcome, ${name ?? 'agent'}`} /><PCard><div className="flex flex-wrap items-center justify-between gap-3 text-[14px]" data-testid="portal-not-ready"><span>{children}</span><button type="button" onClick={onOut} className={BTN}>Sign out</button></div></PCard></>
 }

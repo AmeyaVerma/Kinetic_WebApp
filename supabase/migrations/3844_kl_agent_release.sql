@@ -90,7 +90,7 @@ end $$;
 create or replace function public._kl_agent_doc_file(p_id uuid) returns table(tenant_id uuid, storage_path text, file_name text) language sql stable security definer set search_path to 'public' as $$
   select d.tenant_id, d.storage_path, d.name from public._kl_agent_docs() d where d.id = p_id
   union all select s.tenant_id, case when s.id = p_id then s.storage_path else s.our_path end, case when s.id = p_id then s.file_name else s.our_file_name end from public.kl_agent_soa_files s
-   where p_id in (s.id, s.our_doc_id) and s.tenant_id = public.auth_tenant_id() and s.agent_id = public._kl_agent_now() and public.portal_role_can('accounts') and s.replaced_at is null $$;
+   where p_id in (s.id, s.our_doc_id) and s.tenant_id = public.auth_tenant_id() and s.agent_id = public._kl_agent_writer() and public.portal_role_can('accounts') and s.replaced_at is null $$;
 
 -- ---------- the agent collected the freight
 create or replace function public.kl_agent_collect(p_ref text, p_amount numeric, p_currency text, p_on date, p_note text default null) returns uuid language plpgsql security definer set search_path to 'public' as $$

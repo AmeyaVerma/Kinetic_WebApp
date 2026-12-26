@@ -1,6 +1,7 @@
 -- After 3843: every line should read ok. Catalog only, no customer data.
 select s k, case when to_regprocedure('public.' || s) is null then 'MISSING' when has_function_privilege('anon', to_regprocedure('public.' || s), 'execute') then 'OPEN' when has_function_privilege('authenticated', to_regprocedure('public.' || s), 'execute') then 'ok' else 'CLOSED' end v
   from (values ('kl_agent_soa_path_mine(text)'), ('kl_agent_soas()'), ('kl_agent_soa_send(uuid,date,text,text,text)'), ('kl_agent_soas_staff(text)'), ('kl_agent_soa_decide(uuid,boolean,text,text,text)')) x(s)
+union all select '_kl_agent_soa_need()', case when to_regprocedure('public._kl_agent_soa_need()') is null then 'MISSING' when has_function_privilege('authenticated', 'public._kl_agent_soa_need()', 'execute') then 'OPEN' else 'ok' end
 union all select '_kl_agent_file_need(text)', case when to_regprocedure('public._kl_agent_file_need(text)') is null then 'MISSING' when has_function_privilege('authenticated', 'public._kl_agent_file_need(text)', 'execute') then 'OPEN' else 'ok' end
 union all select 'kl_agent_soa_files closed', case when to_regclass('public.kl_agent_soa_files') is null then 'MISSING' when has_table_privilege('authenticated', 'public.kl_agent_soa_files', 'select') or not (select relrowsecurity from pg_class where oid = to_regclass('public.kl_agent_soa_files')) then 'OPEN' else 'ok' end
 union all select 'what was sent has a history', case when exists (select 1 from pg_trigger where tgname = 'kl_agent_soa_files_audit') then 'ok' else 'MISSING' end

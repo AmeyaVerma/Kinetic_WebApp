@@ -41,7 +41,7 @@ insert into access_grants (tenant_id, user_id, key) select distinct pg_temp.g('K
 insert into parties (id, tenant_id, code, legal_name, display_name, status) values (pg_temp.g('P'), pg_temp.g('K'), 'TPA', 'Alpha Test Co', 'Alpha Test Co', 'Active'), (pg_temp.g('P2'), pg_temp.g('K'), 'TPB', 'Sleeping Test Co', 'Sleeping Test Co', 'Inactive');
 insert into agents (id, tenant_id, name, status, ports_covered, email) values (pg_temp.g('A'), pg_temp.g('K'), 'Demo Agent One', 'Active', '{Jebel Ali}', 'office@one.example.test'), (pg_temp.g('B'), pg_temp.g('K'), 'Demo Agent Two', 'Active', '{Jebel Ali}', null),
   (pg_temp.g('O'), pg_temp.g('K'), 'Demo Agent Three', 'Active', '{Shanghai}', null), (pg_temp.g('X'), pg_temp.g('K'), 'Demo Agent Four', 'Active', '{Jebel Ali}', null);
-insert into kl_agency_agreements (tenant_id, ref, agent_id, port, status, valid_from, valid_to) select pg_temp.g('K'), 'ZT-AG-' || a, pg_temp.g(a), p, 'active', current_date - 100, current_date + u from (values ('A', 'Jebel Ali', 100), ('B', 'Jebel Ali', 100), ('O', 'Shanghai', 100), ('X', 'Jebel Ali', -10)) x(a, p, u);
+insert into kl_agency_agreements (tenant_id, ref, agent_id, port, status, valid_from, valid_to) select pg_temp.g('K'), 'ZT-AG-' || a, pg_temp.g(a), p, 'active', current_date - 100, current_date + u from (values ('A', 'Jebel Ali', 100), ('B', 'Jebel Ali', 100), ('O', 'Shanghai', 100), ('X', 'Jebel Ali', -70)) x(a, p, u);
 insert into portal_accounts (user_id, tenant_id, kind, party_id, agent_id, portal_role) select pg_temp.g(u), pg_temp.g('K'), 'agent', null, pg_temp.g(a), r from (values ('aadm', 'A', 'Admin'), ('aops', 'A', 'Operations'), ('aacc', 'A', 'Accounts'), ('agate', 'A', 'Gate moves'), ('aview', 'A', 'Viewer'), ('atemp', 'A', 'Admin'),
   ('badm', 'B', 'Admin'), ('oadm', 'O', 'Admin'), ('xadm', 'X', 'Admin')) x(u, a, r) union all select pg_temp.g('cust'), pg_temp.g('K'), 'customer', pg_temp.g('P'), null, 'Admin';
 insert into portal_temp_passwords (user_id, stamp) select id, md5(encrypted_password) from auth.users where id = pg_temp.g('atemp');
@@ -149,6 +149,7 @@ select pg_temp.t('aacc', 'an Accounts login marks it', pg_temp.col('ZG-A1', '99'
 select pg_temp.t('oadm', 'the load port agent marks an import', pg_temp.col('ZG-I1', '700', 'EUR'));
 
 \echo == rule 6: the TDR
+select pg_temp.raw(format('insert into release_overrides (tenant_id, booking_id, reason, approved_by, what, covers) values (%L, %L, %L, %L, %L, null)', pg_temp.g('K'), pg_temp.g('a2'), 'made up', 'test', 'BL')) \g /dev/null
 select pg_temp.t(w, 'the list', 'select kl_tdr_list(null)', 'do not have access') from unnest(array['plain', 'aadm', 'cust']) w;
 create function pg_temp.call(p_agent text) returns jsonb language sql security definer set search_path = public, pg_temp as $$ select jsonb_build_object('vessel', 'TEST SHIP', 'voyage', '001E', 'pol', 'MUNDRA', 'agent', pg_temp.g(p_agent)) $$;
 select pg_temp.v('docs', 'one line per ship, load port and POD agent; not ours, not cancelled, not a test, not before it sails', $q$select string_agg(concat_ws('/', x ->> 'vessel', x ->> 'pol', coalesce(x ->> 'agent', '-'), jsonb_array_length(x -> 'bls')), ' ' order by x ->> 'vessel', x ->> 'agent') from jsonb_array_elements(kl_tdr_list(null)) x where x -> 'bls' -> 0 ->> 'ref' like 'ZG-%'$q$,
@@ -171,6 +172,22 @@ select pg_temp.t('docs', n, q, x) from (values ('no TDR file', pg_temp.tdr('t0',
   ('a BL that is not issued', pg_temp.tdr('t0', 'A', '{l_a1,l_a2x,l_a2y}'), 'not issued yet'), ('the BL of another agent', pg_temp.tdr('t0', 'A', '{l_a1,l_a2x,l_b1}'), 'does not belong'), ('the MBL', pg_temp.tdr('t0', 'A', '{l_a1,l_a2x,l_mbl}'), 'does not belong'), ('a wrong address', pg_temp.tdr('t0', 'A', '{l_a1,l_a2x}', 'nobody'), 'not an email'),
   ('a booking without an agent', replace(pg_temp.tdr('t0', 'A', '{}'), pg_temp.call('A')::text, pg_temp.call('nobody')::text), 'POD agent')) x(n, q, x);
 select pg_temp.v('aadm', 'nothing on the portal before Send', 'select kl_agent_tdrs()::text', '[]');
+\echo == the copy of a BL waits for payment, the TDR does not
+savepoint h;
+select pg_temp.raw(format('delete from release_overrides where booking_id = %L', pg_temp.g('a2'))) \g /dev/null
+create function pg_temp.held() returns text language sql as $$ select string_agg(b ->> 'bl_no', ' ') from jsonb_array_elements(pg_temp.lst('A') -> 'bls') b where (b ->> 'held')::boolean $$;
+select pg_temp.v('docs', 'the list says which copy waits; freight the agent collects does not hold it, nor a BL that is not issued', 'select pg_temp.held()', 'KLZG0000002');
+select pg_temp.t('docs', 'with its copy', pg_temp.tdr('h1', 'A', '{l_a1,l_a2x}'), 'copy of KLZG0000002 waits for payment');
+select pg_temp.t('docs', 'without it', pg_temp.tdr('h1', 'A', '{l_a1}'));
+select pg_temp.v('aadm', 'the agent reads that it follows, not why', $q$select string_agg(concat_ws(' ', coalesce(r ->> 'bl_no', '-'), r ->> 'follows', r ->> 'doc_id' is not null), '; ' order by r ->> 'bl_no') || ' ' || (kl_agent_tdrs()::text ~* '(held|paid|payment|invoice)')::text from jsonb_array_elements(kl_agent_tdrs() -> 0 -> 'rows') r$q$, 'KLZG0000001 false t; KLZG0000002 true f; - false f false');
+select pg_temp.v('pg', 'the notice too', $q$select bool_and(body like '%with the BL copies. The BL copy of KLZG0000002 follows.')::text from notifications where title = 'TDR for TEST SHIP 001E'$q$, 'true');
+select pg_temp.v('docs', 'nothing changed yet', $q$select concat_ws('|', j ->> 'changed', j ->> 'paid_since') from (select pg_temp.lst('A') j) x$q$, 'false');
+select pg_temp.raw(format('insert into release_overrides (tenant_id, booking_id, reason, approved_by, what, covers) values (%L, %L, %L, %L, %L, null)', pg_temp.g('K'), pg_temp.g('a2'), 'made up', 'test', 'BL')) \g /dev/null
+select pg_temp.v('docs', 'free to go: back in the list, by its number', $q$select concat_ws('|', j ->> 'changed', j ->> 'paid_since', pg_temp.held()) from (select pg_temp.lst('A') j) x$q$, 'true|KLZG0000002');
+select pg_temp.t('docs', 'now the copy has to go', pg_temp.tdr('h2', 'A', '{l_a1}'), 'copy of KLZG0000002 is missing');
+select pg_temp.t('docs', 'the new version with it', pg_temp.tdr('h2', 'A', '{l_a1,l_a2x}'));
+select pg_temp.v('aadm', 'the agent has it', format('select count(*) from kl_agent_doc_file(%L)', (select id from kl_tdr_docs where tdr_id = pg_temp.g('h2') and bl_id = pg_temp.g('l_a2x'))), '1');
+rollback to h;
 select pg_temp.v('docs', 'Send', pg_temp.tdr('t1', 'A', '{l_a1,l_a2x}'), jsonb_build_object('id', pg_temp.g('t1'), 'version', 1, 'mail', 'not sent', 'mail_to', 'office@one.example.test')::text);
 select pg_temp.t('docs', 'the same again', pg_temp.tdr('t1', 'A', '{l_a1,l_a2x}'), 'sent already');
 select pg_temp.t('docs', 'the TDR of the other agent', pg_temp.tdr('t2', 'B', '{l_b1}'));
@@ -275,6 +292,20 @@ select pg_temp.t('admin', 'a second answer', pg_temp.dec('s5', true), 'decided a
 select pg_temp.t('aacc', 'the month before', pg_temp.soa('s6', (:m - interval '1 month')::date));
 select pg_temp.t('admin', 'approves that', pg_temp.dec('s6', true));
 select pg_temp.v('aacc', 'approved', $q$select string_agg(x ->> 'status', ' ' order by x ->> 'month' desc) from jsonb_array_elements(kl_agent_soas()) x$q$, 'Changed Approved');
+savepoint e;
+select pg_temp.pg() \g /dev/null
+update kl_agency_agreements set valid_to = current_date - 60 where agent_id = pg_temp.g('A');
+select pg_temp.v('aacc', '60 days after the agreement ended: still reads', 'select jsonb_array_length(kl_agent_soas())', '2');
+select pg_temp.v('aacc', 'opens the file', format('select count(*) from kl_agent_doc_file(%L)', pg_temp.g('s6')), '1');
+select pg_temp.t('aacc', 'puts a file', pg_temp.put(pg_temp.sp('s9')));
+select pg_temp.t('aacc', 'and sends', pg_temp.soa('s9', (:m - interval '2 months')::date));
+select pg_temp.t('aadm', 'but sees no booking', 'select kl_agent_bookings()', 'You can send your SOA and write to us until');
+select pg_temp.t('aadm', 'and no TDR', 'select kl_agent_tdrs()', 'not active');
+select pg_temp.pg() \g /dev/null
+update kl_agency_agreements set valid_to = current_date - 61 where agent_id = pg_temp.g('A');
+select pg_temp.t('aacc', 'day 61', 'select kl_agent_soas()', 'Write to us by mail');
+select pg_temp.v('aacc', 'day 61: no file', format('select count(*) from kl_agent_doc_file(%L)', pg_temp.g('s6')), '0');
+rollback to e;
 select pg_temp.t('aacc', 'another file after the approval', pg_temp.soa('s7', (:m - interval '1 month')::date), 'is final');
 select pg_temp.t('aadm', 'the old statement page: ' || f, 'select ' || f, 'on the SOA page') from unnest(array['kl_agent_statements()', 'kl_agent_statement_lines(null)', 'kl_agent_answer_line(null, true, null)', 'kl_agent_dispute_note(null, null)', 'kl_agent_confirm_statement(null)']) f;
 select pg_temp.t('aadm', 'a statement answer by the side door', $q$select kl_portal_request('soa_confirm', null, '{}')$q$, 'not open');

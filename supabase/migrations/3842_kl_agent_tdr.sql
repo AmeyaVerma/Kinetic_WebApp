@@ -26,7 +26,7 @@ create trigger kl_tdr_docs_audit after insert or update or delete on public.kl_t
 create or replace function public._kl_agent_need() returns uuid language plpgsql stable security definer set search_path to 'public' as $$
 declare v uuid := public._kl_agent_now();
 begin
-  if v is null and public.portal_me_agent() is not null and public._agent_portal_on(public.auth_tenant_id()) and public._kl_agent_agreement(public.portal_me_agent()) is null then raise exception 'Your agreement with us is not active. Write us a message.' using errcode = 'insufficient_privilege'; end if;
+  if v is null and public.portal_me_agent() is not null and public._agent_portal_on(public.auth_tenant_id()) and public._kl_agent_agreement(public.portal_me_agent()) is null then raise exception '%', public._kl_agent_no() using errcode = 'insufficient_privilege'; end if;
   if v is null then raise exception 'This is for the logins of an agent.' using errcode = 'insufficient_privilege'; end if;
   return v;
 end $$;
@@ -47,9 +47,13 @@ create or replace function public._kl_box_text(p_tenant uuid, p_booking uuid, p_
          case when exists (select 1 from q) or p_nos is not null then (select string_agg(q.n || 'X' || q.s, ', ' order by q.s) from q) when b.container_qty > 0 then b.container_qty || 'X' || upper(coalesce(nullif(btrim(b.container_type), ''), 'BOX')) end
     from public.bookings b where b.id = p_booking $$;
 
+-- the BL copy waits for our money: an invoice that is not made or not paid, unless an Admin passed it. Freight that this agent still has to collect does not hold it: they need the copy for that
+create or replace function public._kl_tdr_held(p_booking uuid) returns boolean language sql stable security definer set search_path to 'public' as $$
+  select exists (select 1 from public._kl_release_rows(p_booking) r where not r.ok and r.part = 'money' and r.for_bl and not r.pass_bl and r.key <> 'agent') $$;
+
 -- one line per House BL (or per booking that has none yet) of the ships that sailed. Containers per BL: by the split on the BL page, all of the booking where it has one BL and no split
 create or replace function public._kl_tdr_rows(p_tenant uuid, p_from date, p_key jsonb default null)
-returns table(call_key jsonb, booking_id uuid, ref text, vessel text, voyage text, pol text, pod text, sailed date, agent_id uuid, bl_id uuid, bl_no text, bl_status text, bl_rev int, amending boolean, boxes int, box_text text)
+returns table(call_key jsonb, booking_id uuid, ref text, vessel text, voyage text, pol text, pod text, sailed date, agent_id uuid, bl_id uuid, bl_no text, bl_status text, bl_rev int, amending boolean, held boolean, boxes int, box_text text)
 language sql stable security definer set search_path to 'public' as $$
   with b as materialized (
     select x.id, x.booking_ref, btrim(x.vessel_name) ves, nullif(btrim(x.voyage_no), '') voy, btrim(x.pol) pl, btrim(x.pod) pd, coalesce(x.shipped_on_board, public.kl_local_date(x.etd)) d, coalesce(x.pod_agent_id, public.try_uuid(x.destination_agent_id)) ag,
@@ -64,7 +68,7 @@ language sql stable security definer set search_path to 'public' as $$
                count(*) over (partition by g.id) n, bool_or(exists (select 1 from public.bl_containers c where c.bl_id = l.id)) over (partition by g.id) split,
                (select count(*)::int from public.bl_amendments a where a.bl_id = l.id and a.status = 'Reissued') rev, exists (select 1 from public.bl_amendments a where a.bl_id = l.id and a.status = 'Approved') amending
           from g join public.bls l on l.booking_id = g.id and l.role = 'House' and l.status <> 'Cancelled')
-  select g.key, g.id, g.booking_ref, g.ves, g.voy, g.pl, g.pd, g.d, g.ag, h.id, h.bl_number, h.status, coalesce(h.rev, 0), coalesce(h.amending, false), t.boxes, t.box_text
+  select g.key, g.id, g.booking_ref, g.ves, g.voy, g.pl, g.pd, g.d, g.ag, h.id, h.bl_number, h.status, coalesce(h.rev, 0), coalesce(h.amending, false), case when h.status in ('Issued', 'Released') then public._kl_tdr_held(g.id) else false end, t.boxes, t.box_text
     from g left join h on h.gid = g.id
    cross join lateral public._kl_box_text(p_tenant, g.id, case when h.id is null or h.n = 1 and not h.split then null else coalesce(h.nos, '{}') end) t
    where g.d >= g.last - 45 and g.last >= p_from $$;
@@ -75,7 +79,7 @@ create or replace function public._kl_tdr_stamp(p_rows jsonb, p_on date) returns
 create or replace function public._kl_tdr_calls(p_tenant uuid, p_from date, p_key jsonb default null)
 returns table(call_key jsonb, vessel text, voyage text, pol text, pod text, sailed_on date, agent_id uuid, rows jsonb, amending text) language sql stable security definer set search_path to 'public' as $$
   select r.call_key, min(r.vessel), min(r.voyage), min(r.pol), string_agg(distinct r.pod, ', '), min(r.sailed), min(r.agent_id::text)::uuid,
-         jsonb_agg(jsonb_build_object('booking_id', r.booking_id, 'ref', r.ref, 'bl_id', r.bl_id, 'bl_no', r.bl_no, 'bl_status', r.bl_status, 'bl_rev', r.bl_rev, 'boxes', r.boxes, 'box_text', r.box_text, 'amending', r.amending) order by r.ref, r.bl_no nulls last),
+         jsonb_agg(jsonb_build_object('booking_id', r.booking_id, 'ref', r.ref, 'bl_id', r.bl_id, 'bl_no', r.bl_no, 'bl_status', r.bl_status, 'bl_rev', r.bl_rev, 'boxes', r.boxes, 'box_text', r.box_text, 'amending', r.amending, 'held', r.held) order by r.ref, r.bl_no nulls last),
          string_agg(r.bl_no, ', ' order by r.bl_no) filter (where r.amending)
     from public._kl_tdr_rows(p_tenant, p_from, p_key) r group by r.call_key $$;
 
@@ -87,13 +91,15 @@ begin
   if not public._agent_portal_on(v_t) then raise exception 'The agent portal is not switched on yet.' using errcode = 'restrict_violation'; end if;
   return (select coalesce(jsonb_agg(jsonb_build_object('key', c.call_key, 'vessel', c.vessel, 'voyage', c.voyage, 'pol', c.pol, 'pod', c.pod, 'etd', c.sailed_on, 'sailed_on', c.sailed_on, 'agent_id', a.id, 'agent', a.name, 'email', nullif(btrim(a.email), ''), 'bls', c.rows,
         'sent', case when t.id is not null then jsonb_build_object('id', t.id, 'version', t.version, 'sent_at', t.sent_at, 'by', t.sent_by_name, 'mail', t.mail) end,
-        'changed', t.id is not null and public._kl_tdr_stamp(t.rows, t.sailed_on) <> public._kl_tdr_stamp(c.rows, c.sailed_on)) order by c.sailed_on desc, c.vessel, c.voyage, a.name), '[]')
+        'paid_since', f.nos, 'changed', t.id is not null and (f.nos is not null or public._kl_tdr_stamp(t.rows, t.sailed_on) <> public._kl_tdr_stamp(c.rows, c.sailed_on))) order by c.sailed_on desc, c.vessel, c.voyage, a.name), '[]')
     from public._kl_tdr_calls(v_t, coalesce(p_from, public.kl_local_date(now()) - 60)) c left join public.agents a on a.id = c.agent_id and a.tenant_id = v_t
-    left join public.kl_tdrs t on t.tenant_id = v_t and t.call_key = c.call_key and t.replaced_at is null);
+    left join public.kl_tdrs t on t.tenant_id = v_t and t.call_key = c.call_key and t.replaced_at is null
+    -- held back when it was sent, and free to go now
+    left join lateral (select string_agg(n ->> 'bl_no', ', ' order by n ->> 'bl_no') nos from jsonb_array_elements(t.rows) o join jsonb_array_elements(c.rows) n on n ->> 'bl_id' = o ->> 'bl_id' where (o ->> 'held')::boolean and not (n ->> 'held')::boolean) f on true);
 end $$;
 
 create or replace function public.kl_tdr_send(p_id uuid, p_key jsonb, p_docs jsonb, p_mail_to text default null) returns jsonb language plpgsql security definer set search_path to 'public' as $$
-declare v_t uuid := public.auth_tenant_id(); c record; a public.agents%rowtype; v_me text; v_ver int; d record; v_dir text; v text; v_to text[]; v_mail text := 'not sent'; s public.company_email_settings%rowtype; v_ship text; v_body text; v_out uuid; m text;
+declare v_t uuid := public.auth_tenant_id(); c record; a public.agents%rowtype; v_me text; v_ver int; d record; v_dir text; v text; v_to text[]; v_mail text := 'not sent'; s public.company_email_settings%rowtype; v_ship text; v_body text; v_out uuid; m text; v_held text; v_copies int;
 begin
   if not public.can_write_documents() or public._portal_fenced() then raise exception 'You do not have access to documents. Ask an Admin to tick Documents for you.' using errcode = 'insufficient_privilege'; end if;
   if not public._agent_portal_on(v_t) then raise exception 'The agent portal is not switched on yet.' using errcode = 'restrict_violation'; end if;
@@ -112,11 +118,12 @@ begin
       select r ->> 'bl_status' into v from jsonb_array_elements(c.rows) r where r ->> 'bl_id' = d.bl;
       if not found then raise exception 'A BL copy does not belong to this vessel. Load the list again.' using errcode = 'restrict_violation'; end if;
       if v not in ('Issued', 'Released') then raise exception 'A BL that is not issued yet does not go to the agent.' using errcode = 'restrict_violation'; end if;
+      if exists (select 1 from jsonb_array_elements(c.rows) r where r ->> 'bl_id' = d.bl and (r ->> 'held')::boolean) then raise exception 'The copy of % waits for payment. Send the TDR without it.', (select l.bl_number from public.bls l where l.id = d.bl::uuid) using errcode = 'restrict_violation'; end if;
       if exists (select 1 from public.bl_amendments x where x.bl_id = d.bl::uuid and x.status = 'Approved') then raise exception 'BL % is being amended. Re-issue it first, then send the TDR.', (select l.bl_number from public.bls l where l.id = d.bl::uuid) using errcode = 'restrict_violation'; end if;
     end if;
     if d.path is distinct from v_dir || coalesce(d.bl, 'tdr') || '.pdf' or not exists (select 1 from storage.objects o where o.bucket_id = 'ff-doc-files' and o.name = d.path) then raise exception 'A file did not finish uploading. Press Send again.' using errcode = 'no_data_found'; end if;
   end loop;
-  select string_agg(r ->> 'bl_no', ', ' order by r ->> 'bl_no') into v from jsonb_array_elements(c.rows) r where r ->> 'bl_status' in ('Issued', 'Released') and not exists (select 1 from jsonb_array_elements(p_docs) x where x ->> 'bl_id' = r ->> 'bl_id')
+  select string_agg(r ->> 'bl_no', ', ' order by r ->> 'bl_no') into v from jsonb_array_elements(c.rows) r where r ->> 'bl_status' in ('Issued', 'Released') and not (r ->> 'held')::boolean and not exists (select 1 from jsonb_array_elements(p_docs) x where x ->> 'bl_id' = r ->> 'bl_id')
      and not exists (select 1 from public.bl_amendments x where x.bl_id = (r ->> 'bl_id')::uuid and x.status = 'Approved');
   if v is not null then raise exception 'The copy of % is missing. The TDR goes together with the BL copies.', v using errcode = 'restrict_violation'; end if;
   select array_agg(distinct lower(btrim(x))) into v_to from unnest(regexp_split_to_array(coalesce(nullif(btrim(p_mail_to), ''), a.email, ''), '[,;\s]+')) x where btrim(x) <> '';
@@ -133,14 +140,15 @@ begin
   insert into public.kl_tdr_docs (tenant_id, tdr_id, bl_id, booking_id, storage_path, file_name)
   select v_t, p_id, y.bl, (select l.booking_id from public.bls l where l.id = y.bl), x ->> 'path', left(coalesce(nullif(btrim(x ->> 'file_name'), ''), 'file.pdf'), 200) from jsonb_array_elements(p_docs) x cross join lateral (select nullif(x ->> 'bl_id', '')::uuid bl) y;
 
-  v_ship := concat_ws(' ', c.vessel, c.voyage);
-  perform public.portal_notify_party(v_t, a.id, 'agent', 'tdr', case when v_ver > 1 then 'New TDR for ' else 'TDR for ' end || v_ship, 'The TDR of ' || v_ship || ' from ' || coalesce(c.pol, 'the load port') || ' is on your portal, with the BL copies.', '/agent/tdr');
+  v_ship := concat_ws(' ', c.vessel, c.voyage); v_copies := jsonb_array_length(p_docs) - 1;
+  select string_agg(r ->> 'bl_no', ', ' order by r ->> 'bl_no') into v_held from jsonb_array_elements(c.rows) r where (r ->> 'held')::boolean; -- the agent reads that the copy follows, not why
+  perform public.portal_notify_party(v_t, a.id, 'agent', 'tdr', case when v_ver > 1 then 'New TDR for ' else 'TDR for ' end || v_ship, 'The TDR of ' || v_ship || ' from ' || coalesce(c.pol, 'the load port') || ' is on your portal' || case when v_copies > 0 then ', with the BL copies.' else '.' end || coalesce(' The BL copy of ' || v_held || ' follows.', ''), '/agent/tdr');
   -- the mail: the ERP's queue carries no files, so the lines are in the text and the files are on the portal
   select * into s from public.company_email_settings where tenant_id = v_t;
   if cardinality(v_to) > 0 and s.from_address is not null and public._mail_sender_ready(v_t) then
     v_body := 'Dear ' || a.name || ',' || E'\n\n' || 'Vessel: ' || v_ship || E'\n' || 'Port of loading: ' || coalesce(c.pol, '') || E'\n' || 'Port of discharge: ' || coalesce(c.pod, '') || E'\n' || 'Sailed: ' || public._day(c.sailed_on) || E'\n\n'
       || (select string_agg(coalesce(case when r ->> 'bl_status' in ('Issued', 'Released') then r ->> 'bl_no' end, 'BL not issued yet') || ', booking ' || (r ->> 'ref') || ': ' || coalesce(r ->> 'box_text', r ->> 'boxes'), E'\n' order by r ->> 'ref', r ->> 'bl_no') from jsonb_array_elements(c.rows) r)
-      || E'\n\n' || 'Total containers: ' || (select sum((r ->> 'boxes')::int) from jsonb_array_elements(c.rows) r) || E'\n\n' || 'The TDR and the BL copies are on the portal' || coalesce(': ' || rtrim(s.portal_url, '/') || '/agent/tdr', '.') || E'\n\n' || coalesce(s.from_name, '');
+      || E'\n\n' || 'Total containers: ' || (select sum((r ->> 'boxes')::int) from jsonb_array_elements(c.rows) r) || E'\n\n' || case when v_copies > 0 then 'The TDR and the BL copies are' else 'The TDR is' end || ' on the portal' || coalesce(': ' || rtrim(s.portal_url, '/') || '/agent/tdr', '.') || coalesce(E'\n' || 'The BL copy of ' || v_held || ' follows.', '') || E'\n\n' || coalesce(s.from_name, '');
     foreach m in array v_to loop
       v_out := null;
       insert into public.notification_outbox (tenant_id, event_type, channel, recipient, subject, body, entity_type, entity_id, status, provider, from_address, from_name, reply_to, link)
@@ -170,7 +178,7 @@ begin
     select coalesce(jsonb_agg(jsonb_build_object('id', t.id, 'vessel', t.vessel, 'voyage', t.voyage, 'pol', t.pol, 'pod', t.pod, 'sailed_on', t.sailed_on, 'version', t.version, 'sent_at', t.sent_at, 'rows', x.rows, 'bls', x.bls, 'boxes', x.boxes,
         'doc_id', (select d.id from docs d where d.tdr_id = t.id and d.kind = 'TDR')) order by t.sailed_on desc, t.sent_at desc), '[]')
       from public.kl_tdrs t cross join mine
-      cross join lateral (select jsonb_agg(jsonb_build_object('ref', r ->> 'ref', 'bl_no', case when r ->> 'bl_status' in ('Issued', 'Released') then r ->> 'bl_no' end, 'boxes', (r ->> 'boxes')::int, 'box_text', r ->> 'box_text',
+      cross join lateral (select jsonb_agg(jsonb_build_object('ref', r ->> 'ref', 'bl_no', case when r ->> 'bl_status' in ('Issued', 'Released') then r ->> 'bl_no' end, 'boxes', (r ->> 'boxes')::int, 'box_text', r ->> 'box_text', 'follows', coalesce((r ->> 'held')::boolean, false),
             'doc_id', (select d.id from docs d where d.tdr_id = t.id and d.bl_id = (r ->> 'bl_id')::uuid)) order by n) rows, count(r ->> 'bl_id')::int bls, coalesce(sum((r ->> 'boxes')::int), 0)::int boxes
           from jsonb_array_elements(t.rows) with ordinality z(r, n) where (r ->> 'booking_id')::uuid = any (mine.ids)) x
      where t.agent_id = v_agent and t.tenant_id = public.auth_tenant_id() and t.replaced_at is null and x.rows is not null);
@@ -180,7 +188,7 @@ end $$;
 drop policy if exists "agent tdr read nvocc" on storage.objects;
 create policy "agent tdr read nvocc" on storage.objects for select to authenticated using (bucket_id = 'ff-doc-files' and (storage.foldername(name))[1] = (select public.auth_tenant_id())::text and (storage.foldername(name))[2] = 'agent-tdr' and (select public.is_staff()) and (select public.can_read_nvocc()));
 
-revoke all on function public._kl_agent_need(), public._kl_agent_gate_only(), public._kl_agent_tell_staff(text, text, text, boolean), public._kl_box_text(uuid, uuid, text[]), public._kl_tdr_rows(uuid, date, jsonb), public._kl_tdr_stamp(jsonb, date),
+revoke all on function public._kl_agent_need(), public._kl_tdr_held(uuid), public._kl_agent_gate_only(), public._kl_agent_tell_staff(text, text, text, boolean), public._kl_box_text(uuid, uuid, text[]), public._kl_tdr_rows(uuid, date, jsonb), public._kl_tdr_stamp(jsonb, date),
   public._kl_tdr_calls(uuid, date, jsonb), public._kl_agent_docs() from public, anon, authenticated;
 do $g$ declare s text; begin
   foreach s in array array['kl_tdr_list(date)', 'kl_tdr_send(uuid,jsonb,jsonb,text)', 'kl_agent_tdrs()'] loop

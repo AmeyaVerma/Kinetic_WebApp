@@ -2,6 +2,8 @@
 import assert from 'node:assert/strict';
 import { agentFileProblem, answerSign, boxNo, boxState, cleanNo,  freeText, moveLabel, moveProblem, movesToRedo, needsEir, openMonths, releaseSign, soaSign, storedName } from '../../src/pages/kinetic/portal/agent/agentWords.ts';
 
+import { callState, copyGoes, tdrMailLink } from '../../src/pages/kinetic/klTdr.ts';
+
 const now = new Date('2026-12-26T12:00:00').getTime();
 const move = { no: 'DEMU 100001 1', event: 'gate_out_port', date: '2026-12-26', time: '10:00', depot: '', condition: '', note: '' };
 // rule 4: the EIR with every gate move, photos with damage
@@ -30,4 +32,10 @@ const m = (no, status, sent_at) => ({ no, event: 'discharge', status, sent_at })
 assert.deepEqual(movesToRedo([m('A', 'Not accepted', '2026-12-20'), m('B', 'Not accepted', '2026-12-20'), m('B', 'Waiting', '2026-12-21'), m('C', 'Not accepted', '2026-10-01')], now).map((x) => x.no), ['A']);
 // the database takes only a plain name with the right ending
 assert.equal(storedName({ name: 'EIR (1) ü.PDF', type: 'application/pdf' }), 'EIR__1___.pdf'); assert.equal(storedName({ name: 'photo', type: 'image/jpeg' }), 'photo.jpg');
+// rule 6: the TDR goes, the copy of a BL that is not paid waits
+const bl = (bl_no, x = {}) => ({ booking_id: 'b', ref: 'DEMO/1', bl_id: bl_no, bl_no, bl_status: 'Issued', boxes: 1, box_text: '1X20GP', ...x });
+assert.equal(copyGoes(bl('B1')), true); assert.equal(copyGoes(bl('B1', { held: true })), false); assert.equal(copyGoes(bl('B1', { amending: true })), false); assert.equal(copyGoes(bl('B1', { bl_status: 'Draft' })), false);
+const mail = (bls) => decodeURIComponent(tdrMailLink({ vessel: 'DEMO STAR', bls }, 'a@example.com', 'portal.example.com', (d) => d));
+assert.match(mail([bl('B1'), bl('B2', { held: true })]), /The TDR and the BL copies are on the portal.*\s+The BL copy of B2 follows\./); assert.match(mail([bl('B2', { held: true })]), /The TDR is on the portal/); assert.doesNotMatch(mail([bl('B1')]), /follows/);
+assert.equal(callState({ sent: {}, changed: true }), 'changed');
 console.log('klAgent: all checks passed');

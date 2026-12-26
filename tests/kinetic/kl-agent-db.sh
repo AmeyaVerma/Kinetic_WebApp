@@ -26,6 +26,7 @@ race() {
   local d="${db}_race" id
   psql -qXc "create database $d template $db" postgres || return
   { sed '/^\\echo == which bookings, in which words/,$d' "$root/tests/kinetic/kl-agent-b-db.sql"; sed -n '/^create function pg_temp.sp(/p; /^create function pg_temp.soa(/p; /^create function pg_temp.call(/p; /^create function pg_temp.tdr(/,/ end \$\$;$/p' "$root/tests/kinetic/kl-agent-b-db.sql"
+    grep -F "'{local}', pg_temp.g('a1')" "$root/tests/kinetic/kl-agent-b-db.sql"; grep -m1 -F "pg_temp.g('a2'), 'made up'" "$root/tests/kinetic/kl-agent-b-db.sql"
     echo "select pg_temp.up(pg_temp.sp(x)) from unnest(array['s1', 's2']) x; select pg_temp.pg(), pg_temp.me('aacc'); select kl_agent_soa_send(pg_temp.g('s1'), current_date, pg_temp.sp('s1'), 'a.pdf', null); select pg_temp.pg();
       create table public.race as select * from t; create table public.race_q as select 'tdr1' k, pg_temp.tdr('t1', 'A', '{l_a1,l_a2x}') q union all select 'tdr2', pg_temp.tdr('t2', 'A', '{l_a1,l_a2x}') union all select 'soa', pg_temp.soa('s2', current_date) union all select 'yes', format('select kl_agent_soa_decide(%L, true)', pg_temp.g('s1'));
       insert into race select * from t where k not in (select k from race); commit;"; } | psql -X -d "$d" > "$w/race" 2>&1
@@ -55,9 +56,9 @@ done
 state > "$w/after"
 for n in $files; do again="$(psql -qX -v ON_ERROR_STOP=1 -1 -d "$db" -f "$(file "$n")" 2>&1)"; grep -q "$n has already been run" <<<"$again" || fail "a second run of $n does not stop"; done
 cmp -s "$w/after" <(state) && echo "PASS a second run of each file stops and changes nothing" || fail "a second run changes something"
-# replaced on purpose, all of them about agent logins: 3840 and 3841 who the agent is, View as, activity, old lists and the old move form; 3843 the statement pages. (release_blocked_reason: the script reads it wrongly when 3802 is there already; no file here changes it.)
+# replaced on purpose, all of them about agent logins: 3840 and 3841 who the agent is, View as, activity, old lists and the old move form; 3843 the statement pages; 3840 the messages of an agent whose agreement ended. (release_blocked_reason: the script reads it wrongly when 3802 is there already; no file here changes it.)
 mine='portal_agent_id|portal_can_see_booking|release_blocked_reason|portal_view_as_start|_portal_view_as|portal_log|portal_temp_password_mark|decide_login_request|tg_portal_booking_document|kl_agent_my_bookings|kl_agent_boxes_at_my_port|kl_agent_report_gate_move'
-mine="$mine|kl_agent_statements|kl_agent_statement_lines|kl_agent_answer_line|kl_agent_dispute_note|kl_agent_confirm_statement|kl_settlement_agent_answer|kl_settlement_balance|kl_portal_request_allowed"
+mine="$mine|kl_agent_statements|kl_agent_statement_lines|kl_agent_answer_line|kl_agent_dispute_note|kl_agent_confirm_statement|kl_settlement_agent_answer|kl_settlement_balance|kl_portal_request_allowed|portal_thread_folder_mine|portal_owns_thread|portal_new_thread"
 kept="$(node "$root/tests/portal/erp-code-kept.mjs" "$from" "$db" 2>&1 | grep -vE "^FAIL ($mine)\(")"
 grep -q 'changed functions keep the code' <<<"$kept" || fail "erp-code-kept.mjs did not finish"
 if grep -vE 'changed functions keep the code' <<<"$kept" | grep .; then bad=1; else echo "PASS no ERP code is lost beside the agent functions"; fi

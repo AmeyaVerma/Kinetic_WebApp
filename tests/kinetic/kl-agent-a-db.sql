@@ -37,7 +37,7 @@ insert into access_grants (tenant_id, user_id, key) select pg_temp.g('K'), pg_te
   union select pg_temp.g('K'), pg_temp.g('seema'), c.requires from access_catalogue c where c.key in ('cust.portal.view', 'kl.portal_requests.use', 'kl.equipment.use') and c.requires is not null;
 insert into parties (id, tenant_id, code, legal_name, display_name, status) values (pg_temp.g('P'), pg_temp.g('K'), 'TPA', 'Alpha Test Co', 'Alpha Test Co', 'Active');
 insert into agents (id, tenant_id, name, status, ports_covered) values (pg_temp.g('A'), pg_temp.g('K'), 'Demo Agent One', 'Active', '{}'), (pg_temp.g('B'), pg_temp.g('K'), 'Demo Agent Two', 'Active', '{Jebel Ali}'), (pg_temp.g('C'), pg_temp.g('K'), 'Demo Agent Three', 'Active', '{Jebel Ali}'), (pg_temp.g('D'), pg_temp.g('K'), 'Demo Agent Four', 'Active', '{Jebel Ali}');
-insert into kl_agency_agreements (tenant_id, ref, agent_id, port, status, valid_from, valid_to) select pg_temp.g('K'), 'ZT-AG-' || a, pg_temp.g(a), p, s, current_date - 100, current_date + u from (values ('A', 'Jebel Ali, AE', 'active', 100), ('B', 'Jebel Ali', 'active', 100), ('C', 'Jebel Ali', 'draft', 100), ('D', 'Jebel Ali', 'active', -5)) x(a, p, s, u);
+insert into kl_agency_agreements (tenant_id, ref, agent_id, port, status, valid_from, valid_to, signed_files) select pg_temp.g('K'), 'ZT-AG-' || a, pg_temp.g(a), p, s, current_date - 100, current_date + u, '[{"path": "x"}]' from (values ('A', 'Jebel Ali, AE', 'active', 100), ('B', 'Jebel Ali', 'active', 100), ('C', 'Jebel Ali', 'draft', 100), ('D', 'Jebel Ali', 'active', -5)) x(a, p, s, u);
 insert into portal_accounts (user_id, tenant_id, kind, party_id, agent_id, portal_role, is_test, created_at) select pg_temp.g(u), pg_temp.g('K'), 'agent', null, pg_temp.g(a), r, u = 'tadm', now() - interval '100 days' from (values ('aadm', 'A', 'Admin'), ('agate', 'A', 'Gate moves'), ('aview', 'A', 'Viewer'), ('badm', 'B', 'Admin'), ('cadm', 'C', 'Admin'), ('dadm', 'D', 'Admin'), ('tadm', 'A', 'Admin')) x(u, a, r)
   union all select pg_temp.g('cust'), pg_temp.g('K'), 'customer', pg_temp.g('P'), null, 'Admin', false, now();
 insert into empty_depots (id, tenant_id, name) values (pg_temp.g('DEP'), pg_temp.g('K'), 'Demo Depot');
@@ -222,6 +222,31 @@ select pg_temp.v('admin', 'it waits to be made', format($q$select r ->> 'approve
 select pg_temp.v('pg', 'they are told, with a link of theirs', format($q$select string_agg(link, ',') from notifications where user_id = %L and type = 'request_decided'$q$, pg_temp.g('aadm')), '/agent/profile');
 select pg_temp.t('pg', 'the login is made', $q$select pg_temp.make('coll', 'A')$q$);
 select pg_temp.v('admin', 'the request is done', format($q$select jsonb_array_length(agent_staff_overview(%L) -> 'requests')$q$, pg_temp.g('A')), '0');
+
+\echo == the signed agreement file
+savepoint f;
+update kl_agency_agreements set signed_files = '[]' where agent_id = pg_temp.g('A');
+select pg_temp.t('admin', 'a login without the signed file', pg_temp.pre('A'), 'Missing: the signed agreement file');
+select pg_temp.v('aadm', 'the logins that are there stay open', $q$select kl_agent_access() ->> 'state'$q$, 'on');
+rollback to f;
+
+\echo == messages after the agreement ended: 60 days
+savepoint f;
+create function pg_temp.ended(d int, s text default 'active') returns void language plpgsql as $$ begin perform pg_temp.pg(); update public.kl_agency_agreements set valid_to = current_date + d, status = s where agent_id = pg_temp.g('A'); end $$;
+select pg_temp.t('aadm', 'a message while it runs', $q$select portal_new_thread(null, 'Before the end', 'Hello')$q$);
+select pg_temp.ended(-60) \g /dev/null
+select pg_temp.v('aadm', 'day 60', $q$select concat_ws('|', a ->> 'state', (a ->> 'until')::date - current_date) from kl_agent_access() a$q$, 'late|0');
+select pg_temp.t('aadm', 'writes on day 60', $q$select portal_new_thread(null, 'After the end', 'Hello')$q$);
+select pg_temp.v('aadm', 'reads what was written', $q$select count(*) from portal_threads_list() where topic in ('Before the end', 'After the end')$q$, '2');
+select pg_temp.v('aadm', 'but no booking', 'select pg_temp.mine()', '-');
+select pg_temp.ended(-61) \g /dev/null
+select pg_temp.v('aadm', 'day 61', $q$select concat_ws('|', a ->> 'state', a ->> 'until') from kl_agent_access() a$q$, 'closed');
+select pg_temp.t('aadm', 'writes on day 61', $q$select portal_new_thread(null, 'Too late', 'Hello')$q$, 'Portal logins only');
+select pg_temp.v('aadm', 'reads on day 61', 'select count(*) from portal_threads_list()', '0');
+select pg_temp.ended(5, 'terminated') \g /dev/null
+select pg_temp.v('aadm', 'ended for a later day: open until then', $q$select concat_ws('|', a ->> 'state', a ->> 'until', pg_temp.mine() <> '-') from kl_agent_access() a$q$, 'on|t');
+select pg_temp.v('cust', 'a customer is not asked', 'select kl_agent_access()::text', null);
+rollback to f;
 
 \echo == messages and the activity record
 select pg_temp.t('aadm', 'a message on their booking', $q$select portal_new_thread('ZT-APOD', 'About the vessel', 'Hello')$q$);

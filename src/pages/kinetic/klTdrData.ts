@@ -16,7 +16,8 @@ export type BlCopy = { blob: Blob; name: string; note: string | null } | { why: 
 const AGAIN = 'The BL could not be read just now. Try again.'
 /**
  * The copy of one issued House BL for the agent at the POD. Of an Original the scan copy; the originals are paper. With our signature where that file is given;
- * an unpaid invoice holds back the signed file only, and the agent still needs the TDR, so then the kept copy goes and staff read that it is not signed.
+ * a BL whose invoice is not paid is not asked for here (copyGoes). Where the signed file is held for another reason,
+ * such as freight this agent still has to collect, the kept copy goes and staff read that it is not signed.
  */
 export async function blCopy(bookingId: string, blId: string): Promise<BlCopy> {
   try {
