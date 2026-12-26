@@ -1,4 +1,5 @@
 -- Undo 3802 (before undoing 3801 and 3800).
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 drop trigger if exists portal_since on public.portal_accounts;
 drop trigger if exists zzz_portal_tax_needs_send on public.invoices;
 drop trigger if exists zz_portal_doc_sent on public.ff_doc_files;

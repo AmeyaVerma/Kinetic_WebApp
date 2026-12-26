@@ -1,5 +1,6 @@
 -- A second run stops here and changes nothing; 3802_undo.sql opens it again. Run as one transaction.
 do $once$ begin if exists (select 1 from public._functions_before where migration = 3802 and signature = '(done)') then raise exception '3802 has already been run. Nothing was changed.'; end if; end $once$;
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 -- 3802 (docs/RKS_PORTAL_RULES.md, Siddharth 26 Dec 2026): what an RKS customer sees and does. After 3800 and 3801. Kinetic is not changed, but for the calls about our own work that no portal login needs (at the end).
 insert into public._functions_before (migration, signature, body)
 select 3802, p.oid::regprocedure::text, pg_get_functiondef(p.oid) from pg_proc p
@@ -30,7 +31,7 @@ create or replace function public._portal_hold_line(p_reason text) returns text 
     when 'Line or vessel issue' then 'Shipping line or vessel issue' when 'Customs issue' then 'Customs issue' when 'Cancelled by customer' then 'Cancelled at your request' end $$;
 
 -- Rule 21: no statement of account on the portal, for any login role. This function is the one place that says it: both statement calls ask it, staff and agents never.
--- Should customers get it after all, let it answer false: the roles of the ERP (Admin and Accounts only) then decide again.
+-- Should customers get it after all: let it answer false, and take the RKS condition out of account_statement that ERP 3735 put there (owner, 26 Dec: hidden for now, decided later).
 create or replace function public._portal_no_statement(p_tenant uuid) returns boolean language sql stable security definer set search_path to 'public' as $$ select public.is_rks_tenant(p_tenant) $$;
 
 -- Rule 16: a correction can be asked until the HBL itself is there.

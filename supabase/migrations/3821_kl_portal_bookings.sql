@@ -1,5 +1,6 @@
 -- A second run stops here and changes nothing; 3821_undo.sql opens it again. Run as one transaction.
 do $once$ begin if exists (select 1 from public._functions_before where migration = 3821 and signature = '(done)') then raise exception '3821 has already been run. Nothing was changed.'; end if; end $once$;
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 -- 3821 (docs/KINETIC_PORTAL_RULES.md, 26 Dec 2026): what a customer sees of a Kinetic NVOCC booking: the list, the booking, the boxes with their free days, and the customer sheet. After 3820.
 -- Only their own bookings as booking party. The list has bookings since the portal started plus older open ones; an older closed one opens by its number.
 -- Never returned: the MBL number, the line's booking number, the agent, any cost, rate or amount, the text of a hold, our own DO checks.

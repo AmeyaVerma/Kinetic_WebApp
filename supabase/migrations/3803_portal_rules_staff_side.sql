@@ -1,5 +1,6 @@
 -- A second run stops here and changes nothing; 3803_undo.sql opens it again. Run as one transaction.
 do $once$ begin if exists (select 1 from public._functions_before where migration = 3803 and signature = '(done)') then raise exception '3803 has already been run. Nothing was changed.'; end if; end $once$;
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 -- 3803 (docs/RKS_PORTAL_RULES.md, Siddharth 26 Dec 2026): logins, alerts, activity, papers and "view as customer" for the RKS portal. After 3802.
 insert into public._functions_before (migration, signature, body)
 select 3803, p.oid::regprocedure::text, pg_get_functiondef(p.oid) from pg_proc p

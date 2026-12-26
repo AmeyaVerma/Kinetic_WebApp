@@ -1,5 +1,6 @@
 -- A second run stops here and changes nothing; 3822_undo.sql opens it again. Run as one transaction.
 do $once$ begin if exists (select 1 from public._functions_before where migration = 3822 and signature = '(done)') then raise exception '3822 has already been run. Nothing was changed.'; end if; end $once$;
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 -- 3822 (docs/KINETIC_PORTAL_RULES.md, rule 4, 26 Dec 2026): papers from a Kinetic customer, NVOCC and freight. After 3821.
 -- The shipping instruction is a form. Staff check it, and every uploaded paper, before anything goes on the booking. RKS keeps its own way.
 create or replace function pg_temp.swap(p_mig int, p_fn text, p_old text, p_new text, p_times int default 1) returns void language plpgsql as $s$

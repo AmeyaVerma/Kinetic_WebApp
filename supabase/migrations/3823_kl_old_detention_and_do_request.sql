@@ -1,5 +1,6 @@
 -- A second run stops here and changes nothing; 3823_undo.sql opens it again. Run as one transaction.
 do $once$ begin if exists (select 1 from public._functions_before where migration = 3823 and signature = '(done)') then raise exception '3823 has already been run. Nothing was changed.'; end if; end $once$;
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 -- 3823 (docs/KINETIC_PORTAL_RULES.md, rules 5 and 6, 26 Dec 2026): an unpaid old detention invoice holds the customer's next DO, NVOCC and freight; the customer asks for the DO on the portal. After 3822.
 -- An Admin lets a DO out: NVOCC with "Pass" on the Release card and a reason; freight with the early DO release and its reason. A newer detention invoice is asked for again.
 -- Old = our own invoice, made before today, on another booking. Invoices from before the ERP count as paid, as in 3521.

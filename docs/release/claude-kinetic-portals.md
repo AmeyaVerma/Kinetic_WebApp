@@ -1,6 +1,6 @@
 # For Release & QA: Kinetic customer portal (branch `claude/kinetic-portals`, SQL 3810 to 3830)
 
-26 Dec 2026. Built and tested on local copies. Nothing of it is live. It waits for the owner's yes and for Release & QA. Rules: `docs/KINETIC_PORTAL_RULES.md`.
+26 Dec 2026. Built and tested on local copies. Nothing of it is live. It waits for the owner's yes and for Release & QA. Rules: `docs/KINETIC_PORTAL_RULES.md`. Tested on the ERP branch at `fec40080`.
 
 **It goes after two others**: the ERP branch (SQL 3500 to 3758, `claude-compassionate-darwin-roc6f3.md`), then the RKS portal (3800 to 3804, `claude-rks-portal-new-ui.md`). Both are in this branch.
 
@@ -30,7 +30,7 @@
 - `bash tests/portal/portal-answers-db.sh <same copy>`: no login reads a planted secret, RKS answers the same with and without the Kinetic files.
 - Types, lint, build, all 72 offline suites.
 - The ERP's suites on a copy (31 of `scripts/test-release.mjs --db`), once without and once with our files, with made-up bookings and staff. The local copy has no real rows, so 15 suites pass to the end and 16 stop or fail on missing rows, with and without our files alike. Run all of them on a copy with real rows.
-  - With the rules switched off: the same result, but for one. `access/open-doors-db` wants a statement for RKS customers, which rule 21 took away; the rest of that suite passes.
+  - With the rules switched off: the same result, but for one that needs real rows and could not be run again after the ERP took over rule 21 itself: `access/open-doors-db`.
   - With the rules on, these stop or differ because the owner's rules hold: `kl-bl-maker`, `bl-auto-sign`, `bl-ui`, `release-rule`, `whole-way` (the customer has not approved the draft), `kl-roles` and `release-rule/gaps` (old calls closed by 3824), `features` (a portal login also hears of `portal_rules`), `open-doors` (statement).
   - So for Release & QA: on the copy with 3830 run `psql -v ON_ERROR_STOP=1 -d <copy> -f tests/portal/rules-off.sql` first, then the ERP's command. Never on the live database.
   - `tests/release/fedrex-db.sh`: 4,068 Fedrex answers, all the same with and without our files (rules off, made-up rows).

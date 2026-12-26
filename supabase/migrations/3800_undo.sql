@@ -1,4 +1,5 @@
 -- Undo 3800. Mail ticks stay in ff_hbl_draft_reviews as approvals; only "by mail / ticked by" is dropped.
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 drop function if exists public.rks_hbl_draft_reviews(uuid);
 do $u$ declare r record; begin
   for r in select body from public._functions_before where migration = 3800 loop execute r.body; end loop;

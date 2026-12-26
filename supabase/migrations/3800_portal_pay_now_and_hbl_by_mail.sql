@@ -1,5 +1,6 @@
 -- A second run stops here and changes nothing; 3800_undo.sql opens it again. Run as one transaction.
 do $once$ begin if exists (select 1 from public._functions_before where migration = 3800 and signature = '(done)') then raise exception '3800 has already been run. Nothing was changed.'; end if; end $once$;
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 -- Our files are written on top of the ERP's 3500 to 3758. Without those they would run, and the ERP files would stop half way later.
 do $erp$ begin if not exists (select 1 from public._functions_before where migration = 3756 and signature = '(done)') then raise exception '3800: run the ERP files 3500 to 3758 first (docs/release/claude-rks-portal-new-ui.md). Nothing was changed.'; end if; end $erp$;
 -- 3800 (Siddharth, 26 Dec 2026): customer portal "Pay now" and the HBL draft answer by mail.

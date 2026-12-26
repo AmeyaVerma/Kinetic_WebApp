@@ -1,5 +1,6 @@
 -- A second run stops here and changes nothing; 3811_undo.sql opens it again. Run as one transaction.
 do $once$ begin if exists (select 1 from public._functions_before where migration = 3811 and signature = '(done)') then raise exception '3811 has already been run. Nothing was changed.'; end if; end $once$;
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 -- 3811 (docs/RKS_PORTAL_RULES.md, docs/KINETIC_PORTAL_RULES.md, 26 Dec 2026): what a Kinetic customer sees and does, by the RKS rules, freight and NVOCC in one list. After 3810.
 -- The "is this RKS" tests of 3800 to 3804 now ask _portal_rules_on(). RKS: the same answers. Kinetic: as before until 3830. NVOCC bookings come from the _kl_portal_* helpers.
 create or replace function pg_temp.swap(p_mig int, p_fn text, p_old text, p_new text, p_times int default 1) returns void language plpgsql as $s$

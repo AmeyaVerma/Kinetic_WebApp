@@ -1,4 +1,5 @@
 -- Undo 3803 (before undoing 3802). The activity record is dropped with it.
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 drop trigger if exists portal_login_room on public.portal_accounts;
 drop trigger if exists zz_portal_activity on public.ff_hbl_draft_reviews;
 drop trigger if exists zz_portal_activity on public.invoices;

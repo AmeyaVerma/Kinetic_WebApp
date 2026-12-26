@@ -1,4 +1,5 @@
 -- Undo 3801 (before undoing 3800). The saved PDFs stay in storage; the invoices stop pointing at them.
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 do $u$ declare r record; begin
   for r in select body from public._functions_before where migration = 3801 loop execute r.body; end loop;
 end $u$;

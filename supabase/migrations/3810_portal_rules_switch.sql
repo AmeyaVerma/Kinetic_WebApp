@@ -1,5 +1,6 @@
 -- A second run stops here and changes nothing; 3810_undo.sql opens it again. Run as one transaction.
 do $once$ begin if exists (select 1 from public._functions_before where migration = 3810 and signature = '(done)') then raise exception '3810 has already been run. Nothing was changed.'; end if; end $once$;
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 -- 3810 (docs/KINETIC_PORTAL_RULES.md, 26 Dec 2026): the switch and the storage for the Kinetic customer portal. After 3758 and 3800 to 3804. Nothing changes by this file alone.
 -- 1. _portal_rules_on(company): the customer portal rules hold here. RKS always; Kinetic while its kl_settings row 'portal_rules' is true (3830 turns it on); Fedrex no.
 -- 2. kl_portal_docs: what was sent to the customer on an NVOCC booking, with BL drafts and their answers. portal_doc_asks.form: a shipping instruction as the customer typed it.

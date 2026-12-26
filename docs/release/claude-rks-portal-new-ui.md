@@ -1,6 +1,6 @@
 # For Release & QA: RKS customer portal (branch `claude/kinetic-portals`, SQL 3800 to 3804)
 
-26 Dec 2026. Built and tested on local copies. Nothing of it is live. It waits for the owner's yes and for Release & QA. Rules: `docs/RKS_PORTAL_RULES.md`.
+26 Dec 2026. Built and tested on local copies. Nothing of it is live. It waits for the owner's yes and for Release & QA. Rules: `docs/RKS_PORTAL_RULES.md`. Tested on the ERP branch at `fec40080`.
 
 **It goes after the ERP branch** (`claude/compassionate-darwin-roc6f3`, SQL 3500 to 3758, already merged into this branch). 3800 stops by itself when the ERP files are not there.
 **3800 to 3804 can go without the rest.** 3810 to 3830 are the Kinetic portal and have their own note (`claude-kinetic-portals.md`). Without them nothing changes for Kinetic's customers.
@@ -13,7 +13,7 @@
 - HBL, arrival notice and DO reach the customer only on "Send to customer". The DO waits for payment. Only an Admin's early release passes it, and only for the invoices of that moment: a later one holds the DO again.
 - Booking party changed on a booking: papers, drafts and answers of the old customer are taken back. Send them again. The same happens to the bookings of two parties that are merged.
 - Logins: Admins only, full KYC, 5 per customer, temporary password, new password, close all, "View as" (read only). A merge that would move logins to a customer without full KYC, or over the limit, is refused.
-- No statement of account on the portal (rule 21). The ERP branch still gave it to Admin and Accounts logins of RKS; this ends with 3802.
+- No statement of account on the portal (rule 21). The ERP's 3735 hides it too (owner, 26 Dec: hidden for now, decided later). To give it back, change both: `_portal_no_statement` in 3802 and the RKS condition of 3735.
 - A portal login no longer gets answers from inner staff calls (what blocks closing, missing papers, open invoices of others).
 
 ## Order

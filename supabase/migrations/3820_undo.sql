@@ -1,4 +1,5 @@
 -- Undo 3820 (after undoing 3830 and 3824 to 3821): no sending of documents and BL drafts, and a House BL does not wait for the customer. What was sent stays recorded in kl_portal_docs until 3810 is undone; the files stay in storage.
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 drop trigger if exists kl_portal_docs_audit on public.kl_portal_docs;
 drop trigger if exists kl_do_void_portal on public.kl_delivery_orders;
 drop trigger if exists kl_bl_cancelled_portal on public.bls;

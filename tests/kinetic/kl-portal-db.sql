@@ -293,9 +293,9 @@ savepoint s; set local session_replication_role = replica;
 insert into invoices (id, tenant_id, booking_id, series, type, doc_kind, status, party_id, party_name, currency, invoice_date, invoice_no, made_in_erp, total_inr, grand_total, published_to_portal, locked_at) select pg_temp.id('i_st' || c), pg_temp.g(c), null, 'KLTX', 'AR', 'Tax Invoice', 'Sent', pg_temp.g(p), 'x', 'INR', current_date - 5, 'ZST/' || c, true, 700, 700, true, now() from (values ('K', 'A'), ('R', 'RP')) x(c, p); set local session_replication_role = origin;
 select pg_temp.v(w, 'statement', format($q$select (select count(*) from account_statement(%L)) || coalesce(rks_portal_statement(current_date - 90, current_date)::text, 'none')$q$, pg_temp.g(p)), '0none') from (values ('aadm', 'A'), ('aacc', 'A'), ('aview', 'A'), ('radm', 'RP'), ('badm', 'A'), ('agt', 'A')) x(w, p);
 select pg_temp.v('admin', 'an Admin of ours reads it', format('select count(*) from account_statement(%L)', pg_temp.g('A')), '1');
--- the one place to change if the owner decides otherwise: then the roles of the ERP decide again
+-- the one place to change if the owner decides otherwise: then the ERP decides again (its 3735 hides it from RKS customers too, so for RKS both change)
 create or replace function public._portal_no_statement(p_tenant uuid) returns boolean language sql stable security definer set search_path to 'public' as $$ select false $$;
-select pg_temp.v(w, 'if the rule is taken back', format('select count(*) from account_statement(%L)', pg_temp.g(p)), n) from (values ('aadm', 'A', '1'), ('aacc', 'A', '1'), ('aview', 'A', '0'), ('radm', 'RP', '1')) x(w, p, n); rollback to s;
+select pg_temp.v(w, 'if the rule is taken back', format('select count(*) from account_statement(%L)', pg_temp.g(p)), n) from (values ('aadm', 'A', '1'), ('aacc', 'A', '1'), ('aview', 'A', '0'), ('radm', 'RP', '0')) x(w, p, n); rollback to s;
 
 \echo == Request DO
 select pg_temp.v('aadm', 'may be asked on the import, not the export', $q$select concat_ws('|', rks_portal_shipment('ZT-IMP') ->> 'can_request_do', rks_portal_shipment('ZT-EXP') ->> 'can_request_do', rks_portal_shipment('ZT-OLDC') ->> 'can_request_do', rks_portal_shipment('ZTF-1') ->> 'can_request_do')$q$, 'true|false|false|true');

@@ -1,5 +1,6 @@
 -- A second run stops here and changes nothing; 3804_undo.sql opens it again. Run as one transaction.
 do $once$ begin if exists (select 1 from public._functions_before where migration = 3804 and signature = '(done)') then raise exception '3804 has already been run. Nothing was changed.'; end if; end $once$;
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 -- 3804 (Siddharth, 26 Dec 2026): the customer sheet on the home page of the RKS customer portal, open bookings only. After 3803.
 -- The same columns staff send in the Customer sheet (DSR). Only the customer's own bookings: the list comes from rks_portal_shipments().
 -- Steps are sent by their code for the few the sheet has words for (src/lib/latestUpdate.ts); invoices, payments, job orders and the MBL never leave.

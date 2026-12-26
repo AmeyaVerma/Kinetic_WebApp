@@ -1,5 +1,6 @@
 -- A second run stops here and changes nothing; 3820_undo.sql opens it again. Run as one transaction.
 do $once$ begin if exists (select 1 from public._functions_before where migration = 3820 and signature = '(done)') then raise exception '3820 has already been run. Nothing was changed.'; end if; end $once$;
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 -- 3820 (docs/KINETIC_PORTAL_RULES.md, 26 Dec 2026): documents and BL drafts of Kinetic NVOCC bookings for the customer. After 3812. Nothing changes for anybody until 3830 turns the rules on; RKS and Fedrex never.
 -- 1. BL copy, arrival notice, DO and BL drafts reach the customer only when staff press "Send to customer". A DO only when the DO rule lets it out.
 -- 2. The customer's answer on a BL draft counts at once. A correction is possible until the BL is issued and takes back the Admin's approval too, until a new draft is sent.

@@ -1,5 +1,6 @@
 -- A second run stops here and changes nothing; 3830_undo.sql opens it again. Run as one transaction.
 do $once$ begin if exists (select 1 from public._functions_before where migration = 3830 and signature = '(done)') then raise exception '3830 has already been run. Nothing was changed.'; end if; end $once$;
+set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
 -- 3830 (26 Dec 2026): the customer portal rules start at Kinetic. After 3824, and only once the new web app is live: from here a House BL needs the customer's approval or the tick "Customer confirmed on mail".
 -- It stops if the files before it have not all been run.
 do $x$
