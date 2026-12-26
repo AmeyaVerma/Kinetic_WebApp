@@ -88,6 +88,14 @@ Deno.serve(async (req) => {
       if (error) return fail(500, 'Your access could not be checked just now. Try again.')
       isAdmin = member?.role === 'admin'
     }
+    // From here on every question goes to the company established above, named in the call: the saved one can be moved by another
+    // window while this request runs, and the unpaid invoices would then be looked for in the wrong company.
+    let asOpen = asUser
+    if (open) {
+      const { data: company, error } = await admin.from('tenants').select('portal_code').eq('id', open).maybeSingle()
+      if (error || !company?.portal_code) return fail(500, 'Your access could not be checked just now. Try again.')
+      asOpen = createClient(SUPABASE_URL, ANON_KEY, { global: { headers: { Authorization: authHeader, 'x-sd-company': company.portal_code } } })
+    }
     // Who signs, and the company every audit line below goes to. The PIN belongs to the person, for all their companies.
     const profile = { role: 'admin', tenant_id: String(open), name: person?.name ?? null }
 
@@ -97,7 +105,7 @@ Deno.serve(async (req) => {
     const asked = actionOf(raw)
     if (asked?.action === 'signed_copy' || (isAdmin && asked?.action === 'sign_approved')) {
       if (raw.length > MAX_BODY_BYTES) return fail(413, 'The BL that was sent is too large.')
-      const deps = { asUser, admin, userId: user.id }
+      const deps = { asUser: asOpen, admin, userId: user.id }
       const a: Awaited<ReturnType<typeof signedCopy>> = asked.action === 'signed_copy' ? await signedCopy(deps, asked) : await signApproved(deps, asked)
       if (a.status !== 200) return fail(a.status, String(a.body.error))
       return ok(a.file ? { pdf: bytesToBase64(a.file) } : a.body)
@@ -233,7 +241,8 @@ Deno.serve(async (req) => {
       if (own.tenant !== profile.tenant_id) return fail(409, 'This booking is not in the company you have open. Open its own company, then sign the BL.')
       // A number that is a booking's own BL is never signed with a freight shipment: the rule of that BL (issued, paid) would not be asked.
       const number = String(body.blNumber ?? '').trim()
-      if (own.freight && number) {
+      if (own.freight) {
+        if (!number) return fail(409, 'This shipment has no House BL number yet. Enter it first, then sign the BL.')
         const { data: other, error } = await admin.from('bls').select('id').ilike('bl_number', number.replace(/[\\%_]/g, '\\$&')).limit(1)
         if (error) return fail(500, 'The BL could not be read just now. Try again.')
         if (other?.length) return fail(409, 'This BL belongs to another booking. Sign it from its own booking.')
@@ -242,10 +251,10 @@ Deno.serve(async (req) => {
       // tax invoice raised and paid. Before 2460 runs the function is missing, so main's rule is asked as before.
       // A freight shipment is asked about as one: bl_sign_problem looks among the bookings only and finds nothing unpaid on it.
       let { data: held, error: heldErr } = own.freight
-        ? await asUser.rpc('release_blocked_reason', { p_booking: null, p_ff: String(body.bookingId) })
-        : await asUser.rpc('bl_sign_problem', { p_booking: String(body.bookingId), p_bl_number: String(body.blNumber ?? '') })
+        ? await asOpen.rpc('release_blocked_reason', { p_booking: null, p_ff: String(body.bookingId) })
+        : await asOpen.rpc('bl_sign_problem', { p_booking: String(body.bookingId), p_bl_number: String(body.blNumber ?? '') })
       if (heldErr && (heldErr.code === 'PGRST202' || /could not find the function|does not exist/i.test(heldErr.message ?? ''))) {
-        ;({ data: held, error: heldErr } = await asUser.rpc('release_blocked_reason', { p_booking: String(body.bookingId), p_ff: null }))
+        ;({ data: held, error: heldErr } = await asOpen.rpc('release_blocked_reason', { p_booking: String(body.bookingId), p_ff: null }))
       }
       if (heldErr) return fail(500, 'Could not check the booking\'s invoices. Try again.')
       if (held) return fail(409, String(held))
@@ -323,6 +332,15 @@ Deno.serve(async (req) => {
         'The surrender stamp artwork is missing, and a Surrender BL must carry ' +
           'both the stamp and the signature. Upload it under Master Data -> ' +
           'Company settings first.',
+      )
+    }
+
+    // The signature is what fills the Authorised Signatory box. With only a stamp uploaded, the document would go out with that box empty.
+    if (!wanted.some((w) => w.place === 'signature')) {
+      return fail(
+        409,
+        `The picture of our signature${grey ? ' in grey, for the scan copy,' : ''} is not uploaded, so the BL would have an empty signatory box. ` +
+          'Upload it under Master Data -> Company settings first.',
       )
     }
 

@@ -1738,10 +1738,18 @@ function stopBooking(
 let chargesAsked = 0, chargesShown = 0
 // lines taken off here, by database id, with the newest read asked for by then: such a read may still hold the line and must not bring it back
 const chargesGone = new Map<string, number>()
+// lines on their way to the database, by the id they have here, and the database id each got (none when it was not saved)
+const chargeSaves = new Map<string, Promise<string | undefined>>()
 
 /** Saves charge lines the store shows already and gives each its database id, so a later read knows them again. A line that was not saved is taken
     off: it must not be put on an invoice. A read that ran meanwhile may have brought the saved line: then it stands there once, not twice. */
 async function saveCharges(bookingDbId: string, lines: ChargeLine[], label: string) {
+  const answer = insertCharges(bookingDbId, lines, label)
+  for (const c of lines) chargeSaves.set(c.id, answer.then((ids) => ids.get(c.id), () => undefined))
+  await answer
+}
+
+async function insertCharges(bookingDbId: string, lines: ChargeLine[], label: string) {
   const { data, error } = await supabase.from('booking_charges').insert(lines.map((c) => ({
     booking_id: bookingDbId,
     charge_code_id: c.chargeCodeId,
@@ -1758,6 +1766,7 @@ async function saveCharges(bookingDbId: string, lines: ChargeLine[], label: stri
     const held = new Set(s.charges.map((c) => c.id))
     return { charges: s.charges.flatMap((c) => { if (!ids.has(c.id)) return [c]; const dbId = ids.get(c.id); return dbId && !held.has(dbId) ? [{ ...c, dbId }] : [] }) }
   })
+  return ids
 }
 
 // simultaneous callers share one read of the shipments (ten effects on one page used to cause ten)
@@ -2355,7 +2364,9 @@ export const useDataStore = create<DataState>((set, get) => ({
       set((s) => ({
         bookings: s.bookings.map((x) => (x.id === id ? { ...x, dbId, freeDays: data.free_days ?? null, freeDaysOrigin: data.free_days_origin ?? x.freeDaysOrigin, freeDaysDest: data.free_days_dest ?? x.freeDaysDest } : x)),
       }))
-      if (applyChargesDirectly && chargeLines.length) await saveCharges(dbId, newLines, 'createBooking: failed to persist charges')
+      // a line that was removed again while the booking was being saved is not saved any more
+      const still = newLines.filter((l) => get().charges.some((c) => c.id === l.id))
+      if (applyChargesDirectly && still.length) await saveCharges(dbId, still, 'createBooking: failed to persist charges')
     })()
 
     return id
@@ -3163,15 +3174,20 @@ export const useDataStore = create<DataState>((set, get) => ({
   },
 
   removeCharge: async (chargeId, why) => {
-    const charge = get().charges.find((c) => c.id === chargeId)
+    const onScreen = get().charges.find((c) => c.id === chargeId)
     set((s) => ({ charges: s.charges.filter((c) => c.id !== chargeId) }))
-    if (!charge?.dbId) return null
-    chargesGone.set(charge.dbId, Infinity)
-    const bad = await takeOffCharge(charge.dbId, why) // nothing deleted is said too, like on the Rates tab
-    if (!bad) { chargesGone.set(charge.dbId, chargesAsked); return null }
-    chargesGone.delete(charge.dbId)
+    // Its own save may not have answered yet: the line still lands, so it is taken off in the database as soon as its id is known. A read may
+    // have brought the saved line in the meantime, under that id.
+    const dbId = onScreen?.dbId ?? (await chargeSaves.get(chargeId))
+    if (!dbId) return null
+    const charge = onScreen ?? get().charges.find((c) => c.dbId === dbId)
+    chargesGone.set(dbId, Infinity)
+    set((s) => ({ charges: s.charges.filter((c) => c.dbId !== dbId) }))
+    const bad = await takeOffCharge(dbId, why) // nothing deleted is said too, like on the Rates tab
+    if (!bad) { chargesGone.set(dbId, chargesAsked); return null }
+    chargesGone.delete(dbId)
     console.error('removeCharge: failed to persist', bad)
-    set((s) => ({ charges: s.charges.some((c) => c.id === chargeId) ? s.charges : [...s.charges, charge] })) // it is still there
+    if (charge) set((s) => ({ charges: s.charges.some((c) => c.id === chargeId || c.dbId === dbId) ? s.charges : [...s.charges, { ...charge, dbId }] })) // it is still there
     return bad
   },
 

@@ -14,6 +14,7 @@ try {
   writeFileSync(fake, `const db = globalThis.__db
 const q = (t) => { let kind = 'read', arg, id; const run = async () => {
   if (t === 'booking_charge_lines') { const seen = structuredClone(db.rows), g = db.gate; if (g) await g; return { data: seen, error: null } }
+  if (t === 'bookings' && kind === 'insert' && db.booking) await db.booking
   if (t === 'bookings' && kind === 'insert') return { data: { id: 'db-new' + ++db.bookings }, error: null }
   if (t !== 'booking_charges') return { data: [], error: null }
   if (db.refuse) return { data: null, error: { message: db.refuse } }
@@ -22,7 +23,7 @@ const q = (t) => { let kind = 'read', arg, id; const run = async () => {
   const had = db.rows.filter((r) => r.id === id); db.rows = db.rows.filter((r) => r.id !== id); return { data: had.map((r) => ({ id: r.id })), error: null }
 }
 const o = new Proxy({}, { get: (_, k) => (k === 'then' ? (a, b) => run().then(a, b) : (...x) => { if (k === 'insert') { kind = k; arg = [x[0]].flat() } if (k === 'delete') kind = k; if (k === 'eq' && x[0] === 'id') id = x[1]; return o }) }); return o }
-export const supabase = { from: q, rpc: async (f, p) => (f === 'allocate_booking_ref' ? { data: 'KLTEST' + (db.bookings + 1), error: null } : f === 'hide_record' ? (db.rows = db.rows.filter((r) => r.id !== p.p_id), { data: null, error: null }) : { data: null, error: null }),
+export const supabase = { from: q, rpc: async (f, p) => (f === 'allocate_booking_ref' ? { data: 'KLTEST' + (db.bookings + 1), error: null } : f === 'hide_record' ? (db.refuse ? { data: null, error: { message: db.refuse } } : (db.hidden = [p.p_id, p.p_reason], db.rows = db.rows.filter((r) => r.id !== p.p_id), { data: null, error: null })) : { data: null, error: null }),
   auth: { onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }), getSession: async () => ({ data: { session: null } }) }, channel: () => ({ on() { return this }, subscribe() { return this } }) }
 export const AUTH_STORAGE_KEY = 'x', SHARED_SESSION = false, supabaseUrl = '', supabaseConfigured = true
 export default supabase`)
@@ -70,6 +71,20 @@ export default supabase`)
   // refused: not shown as if it were there
   db.refuse = 'Not allowed.'; st().addCharge(line('B', 'refused')); await tick(); db.refuse = null
   eq('a line that was not saved is taken off', names('B'), [])
+  // removed before its own save has answered: the line lands all the same, and must be gone in the database too
+  const early = async (name, during = async () => {}, ...why) => { db.late = new Promise((r) => { land = r }); st().addCharge(line('A', name)); await tick(); const id = st().charges.find((c) => c.chargeName === name).id, off = st().removeCharge(id, ...why); await tick(); const shown = names('A').includes(name); await during(id); land(); db.late = null; const said = await off; await tick(); return [shown, said, names('A'), db.rows.length] }
+  eq('removed before its save answered: off the screen at once, and gone in the database', await early('too quick'), [false, null, [], 0])
+  await st().fetchCharges(); eq('and no later read brings it back', names('A'), [])
+  eq('a read brings it in between, under its database id: gone there too', await early('read between', () => st().fetchCharges()), [false, null, [], 0])
+  eq('where lines are kept with a reason: the reason that was typed goes with it', [await early('kept', undefined, 'typed by mistake'), db.hidden], [[false, null, [], 0], ['row' + db.n, 'typed by mistake']])
+  eq('the removal is refused: said, and the line is shown again', await early('refused later', async () => { db.refuse = 'Not allowed.' }), [false, 'Not allowed.', ['refused later'], 1]); db.refuse = null
+  await st().fetchCharges(); eq('once, as the database has it', names('A'), ['refused later'])
+  eq('and it can be removed then', [await st().removeCharge(st().charges.find((c) => c.bookingId === 'A').id), db.rows.length], [null, 0])
+  { db.late = new Promise((r) => { land = r }); st().addCharge(line('A', 'asked why')); await tick(); const id = st().charges.find((c) => c.chargeName === 'asked why').id; await st().fetchCharges(); land(); db.late = null; await tick()
+    eq('saved and read again while the reason was being typed: removed all the same', [names('A'), await st().removeCharge(id, 'typed by mistake'), names('A'), db.rows.length], [['asked why'], null, [], 0]) }
+  { db.refuse = 'Not allowed.'; st().addCharge(line('A', 'never saved')); const off = st().removeCharge(st().charges.at(-1).id); eq('removed, and its own save was refused: nothing is left to take off', [await off, names('A'), db.rows.length], [null, [], 0]); db.refuse = null }
+  { let made; db.booking = new Promise((r) => { made = r }); const ref = await st().createBooking({}, [{ ...line('', 'keep') }, { ...line('', 'drop') }], { isAdmin: true }); await st().removeCharge(st().charges.find((c) => c.chargeName === 'drop').id); made(); db.booking = null; await tick()
+    eq('a line of a new booking, removed before the booking itself was saved: never saved', [names(ref), db.rows.map((r) => r.charge_name)], [['keep'], ['keep']]); db.rows = []; await st().fetchCharges() }
   // a new booking with its first lines, and a costing an Admin approves: the lines get their ids, so the next read does not double them, and removing the last one works
   const ref = await st().createBooking({}, [{ ...line('', 'one') }, { ...line('', 'two') }], { isAdmin: true }); await tick()
   await st().fetchCharges(); eq('a new booking: its lines once', names(ref).sort(), ['one', 'two'])

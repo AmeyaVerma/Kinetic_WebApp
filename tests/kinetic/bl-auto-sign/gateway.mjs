@@ -32,7 +32,9 @@ const bodyOf = (req, raw) => {
 if (PORT) http.createServer((req, res) => {
   const H = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*', 'access-control-expose-headers': '*' }
   const say = (s, body, type = 'application/json') => { res.writeHead(s, { ...H, 'content-type': type }); res.end(Buffer.isBuffer(body) || typeof body === 'string' ? body : JSON.stringify(body)) }
-  if (req.method === 'OPTIONS') return say(204, '')
+  // the function answers its own preflight and names the headers it takes, as on the live server
+  const own = new URL(req.url, 'http://x').pathname.startsWith('/functions/v1/')
+  if (req.method === 'OPTIONS' && !own) return say(204, '')
   const chunks = []; req.on('data', (d) => chunks.push(d)); req.on('end', async () => {
     const raw = Buffer.concat(chunks), u = new URL(req.url, 'http://x'), c = claimsOf(req.headers.authorization)
     try {
@@ -42,7 +44,7 @@ if (PORT) http.createServer((req, res) => {
         if (!c) delete h.authorization
         else if (to.startsWith(FN)) h.authorization = req.headers.authorization
         const a = await fetch(to, { method: req.method, headers: h, body: ['GET', 'HEAD'].includes(req.method) ? undefined : raw }), t = Buffer.from(await a.arrayBuffer())
-        const out = { ...H }; for (const k of ['content-type', 'content-range']) if (a.headers.get(k)) out[k] = a.headers.get(k)
+        const out = own ? {} : { ...H }; for (const k of ['content-type', 'content-range', ...(own ? Object.keys(H) : [])]) if (a.headers.get(k)) out[k] = a.headers.get(k)
         res.writeHead(a.status, out); res.end(t)
       }
       if (u.pathname.startsWith('/rest/v1/')) return await pass(REST + u.pathname.slice(8) + u.search)
