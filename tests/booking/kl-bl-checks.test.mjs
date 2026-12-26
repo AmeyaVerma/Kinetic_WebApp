@@ -1,6 +1,6 @@
 // The Kinetic BL maker's own sums and its reading of rows pasted from Excel. Run: node tests/booking/kl-bl-checks.test.mjs
 import { boxProblems, boxTotals, mergeBoxes, numOf, packagesInText, parseBoxes, weightProblems, withPackages } from '../../src/lib/pdf/klBlChecks.ts'
-import { applyBlEdits, blEditDefaults, readBlEdits } from '../../src/lib/pdf/klBlEdits.ts'
+import { applyBlEdits, asDraft, blEditDefaults, readBlEdits } from '../../src/lib/pdf/klBlEdits.ts'
 import { klCargo } from '../../src/lib/pdf/klBlCargo.ts'
 
 let bad = 0, n = 0
@@ -50,6 +50,11 @@ eq(typed.containers.map((c) => [c.containerNo, c.size, c.type, c.grossRaw]), thr
 eq(typed.marksAndNumbers.split('\n').length, 3, 'so the BL counts as having containers')
 eq([typed.shippedOnBoardDate, typed.placeAndDateOfIssue], ['24-12-2026', 'SOHAR'], 'a draft prints the place alone')
 eq(applyBlEdits({ ...snap, placeAndDateOfIssue: 'SOHAR 25-12-2026' }, { shippedOnBoard: '2026-12-24' }).placeAndDateOfIssue, 'SOHAR 24-12-2026', 'issued: the date of issue is the on board date')
+const orig = { ...snap, blType: 'Original' }
+eq(applyBlEdits(orig, { shippedOnBoard: '2026-12-24' }).placeAndDateOfIssue, 'SOHAR 24-12-2026', 'not issued yet, not a Draft: the on board date typed here is the date of issue')
+eq(applyBlEdits({ ...orig, placeAndDateOfIssue: 'SOHAR 25-12-2026' }, { shippedOnBoard: '2026-12-24', portOfLoading: 'MUNDRA' }).placeAndDateOfIssue, 'MUNDRA 24-12-2026', 'the port typed here is the place')
+eq(applyBlEdits({ ...orig, placeAndDateOfIssue: 'SOHAR 25-12-2026' }, { shippedOnBoard: '' }).placeAndDateOfIssue, 'SOHAR', 'the date taken away: the place alone')
+eq([asDraft({ ...orig, placeAndDateOfIssue: 'SOHAR 25-12-2026' }).placeAndDateOfIssue, asDraft(orig).placeAndDateOfIssue], ['SOHAR', 'SOHAR'], 'printed as a Draft: the place alone')
 eq([applyBlEdits(snap, { vesselVoyage: 'MSC LUK / 012E' }).oceanVessel, applyBlEdits(snap, { vesselVoyage: 'MSC LUK / 012E' }).voyageNo], ['MSC LUK', '012E'], 'vessel and voyage')
 eq(typed.grossWeightKgs, '75,340.000', 'the weight as typed')
 eq(blEditDefaults(typed).shippedOnBoard, '2026-12-24', 'the date box reads it back')

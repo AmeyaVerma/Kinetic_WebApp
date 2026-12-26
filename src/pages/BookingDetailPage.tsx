@@ -1174,9 +1174,10 @@ function ProductInfoTab({ booking }: { booking: import('../lib/types').Booking }
 
 /** Cargo class (REQ-073) and the "Costing later" tick (REQ-065). The database
     refuses to issue a BL or CRO while a class's required details are blank, or
-    to issue a BL while costing is marked later. */
+    to issue a BL while costing is marked later (not on Kinetic, SQL 3604). */
 function CargoClassAndCosting({ binding }: { binding: ReturnType<typeof useFieldBinding> }) {
-  const oogNeedsApproval = useCompanyKind() !== 'kinetic' // 1020: no out-of-gauge approval on Kinetic
+  const kinetic = useCompanyKind() === 'kinetic'
+  const oogNeedsApproval = !kinetic // 1020: no out-of-gauge approval on Kinetic
   const cls = binding.value('cargoClass') || 'General'
   const num = (field: string, label: string, unit: string) => (
     <label className="block rounded-btn border border-line bg-surface-2/60 px-3 py-2 focus-within:border-primary">
@@ -1284,7 +1285,7 @@ function CargoClassAndCosting({ binding }: { binding: ReturnType<typeof useField
           </div>
         )}
       </div>
-      <div>{tick('costingLater', 'Costing later (blocks BL issue until cleared)')}</div>
+      <div>{tick('costingLater', kinetic ? 'Costing later' : 'Costing later (blocks BL issue until cleared)')}</div>
     </div>
   )
 }

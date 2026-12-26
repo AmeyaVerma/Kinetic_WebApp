@@ -84,10 +84,12 @@ select 'deleted not asked: '||pg_temp.p('ic','BL');
 \echo == exports: House BL doors
 select pg_temp.pg(); insert into bls(tenant_id,booking_id,role,bl_type,status) values('346b813c-572d-487a-ba55-e800f04753fd',pg_temp.g('ep'),'House','Draft','Draft') returning 'bl ok';
 insert into pg_temp.t select 'bl',id from bls where booking_id=pg_temp.g('ep') limit 1;
-select pg_temp.t('chi','issue an Original unpaid',format($q$update bls set bl_type='Original', status='Issued' where id=%L$q$,pg_temp.g('bl')),'charge line');
-select pg_temp.pg(); insert into booking_vgm(tenant_id,booking_id,container_no,weight_kg,method,declared_by) select b.tenant_id,b.id,e->>'containerNo',10000,'Method 1 (weighed)','x' from bookings b, jsonb_array_elements(b.container_details) e where b.id=pg_temp.g('ep'); insert into booking_charges(tenant_id,booking_id,amount,charge_name,type,currency) values('346b813c-572d-487a-ba55-e800f04753fd',pg_temp.g('ep'),1,'x','sell','USD');
+select pg_temp.t('chi','issue an Original unpaid',format($q$update bls set bl_type='Original', status='Issued' where id=%L$q$,pg_temp.g('bl')),'VGM is missing');
+select pg_temp.pg(); insert into booking_vgm(tenant_id,booking_id,container_no,weight_kg,method,declared_by) select b.tenant_id,b.id,e->>'containerNo',10000,'Method 1 (weighed)','x' from bookings b, jsonb_array_elements(b.container_details) e where b.id=pg_temp.g('ep'); update bookings set shipped_on_board=now()-interval '1 day' where id=pg_temp.g('ep');
 select pg_temp.t('chi','issue an Original with nothing billed',format($q$update bls set bl_type='Original', status='Issued' where id=%L$q$,pg_temp.g('bl')),'freight invoice is not made');
 select pg_temp.t('sid','passes it',format('select kl_release_pass(%L,%L,%L)',pg_temp.g('ep'),'agreed with the customer','BL'),'');
+select pg_temp.t('chi','issues the Original after the pass, not approved yet',format($q$update bls set bl_type='Original', status='Issued' where id=%L returning 'ok'$q$,pg_temp.g('bl')),'an Admin approves it before');
+select pg_temp.pg(); insert into kl_bl_signoffs(tenant_id,bl_id,stamp,bl_type,approved_by,approved_by_name) select l.tenant_id,l.id,_kl_bl_stamp(l.booking_id,'Original',l.current_fields),'Original','2aee237f-6dc4-4a4a-8fc6-4d77839cd579','Admin' from bls l where l.id=pg_temp.g('bl');
 select pg_temp.t('chi','issues the Original after the pass',format($q$update bls set bl_type='Original', status='Issued' where id=%L returning 'ok'$q$,pg_temp.g('bl')),'');
 select pg_temp.t('chi','releases it',format($q$select kl_release_bl(%L)$q$,pg_temp.g('bl')),'');
 select 'HBL released step ticked itself: '||count(*) from booking_milestones where booking_id=pg_temp.g('ep') and key='lc_hbl_released' and completed_at is not null;

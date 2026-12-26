@@ -108,6 +108,9 @@ function countLines(boxes: BlBox[]): string[] {
 }
 const typesOf = (boxes: BlBox[]) => boxes.map((b) => b.sizeType.trim().toUpperCase()).sort().join('|')
 
+/** The same BL as a Draft: marked so, and without a date of issue. */
+export const asDraft = (s: BlSnapshot): BlSnapshot => ({ ...s, blType: 'Draft', placeAndDateOfIssue: s.placeAndDateOfIssue.replace(/\s*\d{2}-\d{2}-\d{4}$/, '') })
+
 /** The snapshot with this BL's edits laid over it. */
 export function applyBlEdits(s: BlSnapshot, e: BlEdits | null | undefined): BlSnapshot {
   if (!e || !hasBlEdits(e)) return s
@@ -134,7 +137,9 @@ export function applyBlEdits(s: BlSnapshot, e: BlEdits | null | undefined): BlSn
   if (e.shippedOnBoard !== undefined || e.portOfLoading !== undefined) {
     const [, place, date] = /^(.*?)\s*(\d{2}-\d{2}-\d{4})?$/.exec(s.placeAndDateOfIssue) ?? ['', s.placeAndDateOfIssue, '']
     if (e.shippedOnBoard !== undefined) out.shippedOnBoardDate = fmtDate(e.shippedOnBoard)
-    out.placeAndDateOfIssue = [e.portOfLoading !== undefined ? placeOf(e.portOfLoading) || place : place, date ? (e.shippedOnBoard ? fmtDate(e.shippedOnBoard) : date) : ''].filter(Boolean).join(' ')
+    // a Draft has no date there; any other BL shows the date typed here, also before it is issued
+    const on = date || s.blType !== 'Draft' ? (e.shippedOnBoard === undefined ? date : fmtDate(e.shippedOnBoard)) : ''
+    out.placeAndDateOfIssue = [e.portOfLoading !== undefined ? placeOf(e.portOfLoading) || place : place, on].filter(Boolean).join(' ')
   }
   if (s.kl) {
     const kl: KlBlCargo = { ...s.kl }

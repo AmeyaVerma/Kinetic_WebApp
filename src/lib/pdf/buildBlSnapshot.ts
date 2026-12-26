@@ -162,8 +162,8 @@ export function buildBlSnapshot({
       shippedOnBoardDate: fmtDate(booking.shippedOnBoard),
       // Kinetic's BLs leave Mode / Means of Transport empty.
       modeOfTransport: '',
-      // The place prints from the draft on, as on Kinetic's draft BLs; the date joins it when the BL is issued.
-      placeAndDateOfIssue: [placeOf(booking.pol) || company.place_of_issue, issuedAt ? fmtDate(booking.shippedOnBoard || issuedAt) : '']
+      // The place prints from the draft on, as on Kinetic's draft BLs. The date of issue is the shipped on board date: any BL but a Draft shows it as soon as it is known.
+      placeAndDateOfIssue: [placeOf(booking.pol) || company.place_of_issue, issuedAt || blType !== 'Draft' ? fmtDate(booking.shippedOnBoard || issuedAt) : '']
         .filter(Boolean)
         .join(' '),
       kl: klCargo({

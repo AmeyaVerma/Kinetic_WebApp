@@ -17,7 +17,7 @@ import type { BlSnapshot } from '../../lib/pdf/blSnapshot'
 import type { BlType } from '../../lib/pdf/strings/bl'
 import { isTranshipped } from '../../lib/pdf/buildBlSnapshot'
 import { blNumberLaneProblem } from '../../lib/pdf/klBlNumber'
-import { applyBlEdits, blEditDefaults, readBlEdits, type BlTextKey } from '../../lib/pdf/klBlEdits'
+import { applyBlEdits, asDraft, blEditDefaults, readBlEdits, type BlTextKey } from '../../lib/pdf/klBlEdits'
 import { boxProblems, countText, emptyBoxes, numOf, weightProblems, weightText, withPackages } from '../../lib/pdf/klBlChecks'
 import { downloadPdf, storeDocVersion } from '../../lib/pdf/docVersions'
 import { addKlBl, useKlBl, type KlBlData, type KlBlRow } from '../../components/kinetic/bl/useKlBl'
@@ -76,7 +76,7 @@ const focusOn = (k: BlTextKey | 'containers') => {
 function OneBl({ booking, data, row, rows, back }: { booking: Booking; data: KlBlData; row: KlBlRow; rows: KlBlRow[]; back: string }) {
   const nav = useNavigate(), me = useCurrentUser(), access = useAccess(), admin = useIsAdminView()
   const company = useAuthStore((s) => s.companies.find((c) => c.id === s.activeCompanyId)?.name ?? 'this company')
-  const { build, checks, checksError, reload, refresh, ports, podInIndia } = data
+  const { build, checks, checksError, reload, refresh, ports, podInIndia, podIsOurs } = data
   const canWrite = admin || access.can('kb.documents.use')
   const locked = !canWrite || row.status !== 'Draft', isDraft = row.status === 'Draft'
   const gate = useKlBookingGate(booking.dbId), kyc = gate?.blocked ? `Blocked: ${blockReason(gate)}` : null
@@ -119,7 +119,7 @@ function OneBl({ booking, data, row, rows, back }: { booking: Booking; data: KlB
     { id: 'weights', title: 'Weights agree', ok: !wrong.length, text: !wrong.length ? `${val('grossWeight')} kg` : gross ? (gross.use && val('grossWeight') ? `${val('grossWeight')} on the BL, ${weightText(gross.use)} in the containers` : gross.text) : (net ? `Net weight: ${net.text.toLowerCase()}` : packs!.text),
       fix: { label: 'Fix', run: () => { if (gross?.use || packs?.use) { takeSum(); setSay('The sum of the containers is on the BL now.') } else focusOn(net && !gross ? 'netWeight' : 'grossWeight') } } },
     { id: 'boxes', title: 'Containers and seals', ok: box.count > 0 && box.complete === box.count, text: box.count ? `${box.complete} of ${box.count} complete${box.complete < box.count ? `. ${box.rows.find(Boolean)}` : ''}` : 'No containers yet', fix: { label: 'Fill', run: () => focusOn('containers') } },
-    ...(!booking.podAgentId && !podInIndia && !val('deliveryAgent').trim() ? [{ id: 'agent', title: 'POD agent', ok: false, text: 'Not chosen on the booking', to: { label: 'Choose', href: settings } }] : []),
+    ...(!booking.podAgentId && !podInIndia && !podIsOurs && !val('deliveryAgent').trim() ? [{ id: 'agent', title: 'POD agent', ok: false, text: 'Not chosen on the booking', to: { label: 'Choose', href: settings } }] : []),
     ...(!booking.freightTerms ? [{ id: 'terms', title: 'Freight terms', ok: false, text: 'Prepaid or Collect is not chosen on the booking', to: { label: 'Choose', href: settings } }] : []),
     ...(isTranshipped(booking) && !now.routeOrTransshipment.trim() ? [{ id: 'via', title: 'Place of transhipment', ok: false, text: 'The booking is transhipped, and the port is not filled', fix: { label: 'Fill', run: () => focusOn('transhipment') } }] : []),
     ...(lane ? [{ id: 'lane', title: 'BL number', ok: false, text: lane }] : []),
@@ -133,9 +133,9 @@ function OneBl({ booking, data, row, rows, back }: { booking: Booking; data: KlB
   const left = open || (approved || (admin && typeChosen) ? 0 : 1)
 
   /* what staff see before the approval is the draft, never something that looks like the final BL */
-  const shown: BlSnapshot | null = !isDraft ? kept ?? (reading ? null : now) : typeChosen && !approved && !admin ? { ...now, blType: 'Draft' } : now
+  const shown: BlSnapshot | null = !isDraft ? kept ?? (reading ? null : now) : typeChosen && !approved && !admin ? asDraft(now) : now
   const save = async (blob: Promise<Blob>, name: string) => { setErr(''); try { downloadPdf(await blob, name) } catch (e) { setErr(e instanceof Error && /backside/.test(e.message) ? e.message : 'The file could not be made just now. Try again.') } }
-  const print = (scan = false) => { if (shown) void save(blPdfBlob(isDraft ? { ...now, blType: 'Draft' } : { ...shown, printMode: scan ? 'Scan' : 'Original' }), `${row.bl_number}_${isDraft ? 'DRAFT' : row.bl_type.toUpperCase()}${scan ? '_SCAN' : ''}.pdf`) }
+  const print = (scan = false) => { if (shown) void save(blPdfBlob(isDraft ? asDraft(now) : { ...shown, printMode: scan ? 'Scan' : 'Original' }), `${row.bl_number}_${isDraft ? 'DRAFT' : row.bl_type.toUpperCase()}${scan ? '_SCAN' : ''}.pdf`) }
 
   const pickType = async (t: BlType) => {
     setErr('')
@@ -286,7 +286,7 @@ function OneBl({ booking, data, row, rows, back }: { booking: Booking; data: KlB
             <BlCheck booking={booking} row={row} own={own} checks={checks} checksError={checksError} kyc={kyc} admin={admin} canWrite={canWrite} me={me?.name ?? 'Admin'} open={open} onType={(t) => void pickType(t)} onDone={reload} beforeAsk={d.flush} />
           </StepCard>
 
-          <BlMore booking={booking} row={row} all={rows} snapshot={shown} versions={isDraft ? [] : mine} admin={admin} canWrite={canWrite} blocked={!!kyc} onChanged={reload} onReissue={reissue} onAddMaster={() => { setErr(''); setAdding('Master') }}
+          <BlMore booking={booking} row={row} all={rows} snapshot={shown} versions={isDraft ? [] : mine} admin={admin} canWrite={canWrite} blocked={!!kyc} podIsOurs={podIsOurs} onChanged={reload} onReissue={reissue} onAddMaster={() => { setErr(''); setAdding('Master') }}
             onBoxes={(nos) => d.set('boxes', boxesOf(boxes.length ? boxes : base.kl?.boxes ?? [], nos))} />
         </div>
         <aside className="blm-side blm-see" aria-label="What will print"><BlPreview snapshot={shown} label={isDraft ? 'Changes as you type' : 'As issued'} /></aside>

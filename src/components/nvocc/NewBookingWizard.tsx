@@ -263,7 +263,7 @@ export function NewBookingWizard({ open, onClose, onCreated, draft, fromEnquiry 
             {name === 'Basics' && <BasicsStep form={form} set={set} today={today} kycCheck={kinetic} />}
             {name === 'Route and vessel' && <RouteStep form={form} set={set} />}
             {name === 'Containers and cargo' && <ContainersStep free={free} form={form} set={set} msds={msds} setMsds={setMsds} />}
-            {name === 'Rates' && admin && <RatesStep form={form} set={set} />}
+            {name === 'Rates' && admin && <RatesStep form={form} set={set} kinetic={kinetic} />}
             {name === 'Review' && <Review free={free} form={form} admin={admin} msds={msds} />}
           </div>
           <aside className="space-y-4">
@@ -513,7 +513,7 @@ function ContainersStep({ form, set, free, msds, setMsds }: { form: NvForm; set:
   )
 }
 
-function RatesStep({ form, set }: { form: NvForm; set: SetFn }) {
+function RatesStep({ form, set, kinetic }: { form: NvForm; set: SetFn; kinetic: boolean }) {
   const lines = form.charges
   const upd = (i: number, patch: Partial<NvForm['charges'][number]>) => set('charges', lines.map((l, j) => (j === i ? { ...l, ...patch } : l)))
   const totals = lines.filter(pricedLine).reduce<Record<string, number>>((m, c) => ({ ...m, [c.currency]: (m[c.currency] ?? 0) + Number(c.amount) }), {})
@@ -538,7 +538,7 @@ function RatesStep({ form, set }: { form: NvForm; set: SetFn }) {
       )}
       <label className="mt-3 flex items-start gap-2 text-[12px]">
         <input type="checkbox" className="mt-0.5" checked={form.costingLater} onChange={(e) => set('costingLater', e.target.checked)} />
-        <span><b>Costing later.</b> Make the booking without a priced charge. A BL cannot be issued until charges are entered.</span>
+        <span><b>Costing later.</b> Make the booking without a priced charge. {kinetic ? 'The rates can be added later.' : 'A BL cannot be issued until charges are entered.'}</span>
       </label>
     </BkCard>
   )

@@ -21,8 +21,8 @@ type What = 'master' | 'split' | 'history' | 'amend' | 'sign'
 const NAME: Record<string, string> = { consignor: 'Shipper', consignee: 'Consignee', notifyAddress: 'Notify party', vesselVoyage: 'Vessel and voyage', portOfLoading: 'Port of loading', portOfDischarge: 'Port of discharge', portOfReceipt: 'Port of receipt', finalPort: 'Final port of delivery', preCarriage: 'Pre-carriage', transhipment: 'Transhipment', deliveryAgent: 'Delivery agent', shippedOnBoard: 'Shipped on board', description: 'Description of goods', boxes: 'Containers', grossWeight: 'Gross weight', netWeight: 'Net weight', measurement: 'Measurement' }
 
 /** Everything about a BL that is not needed every time. */
-export function BlMore({ booking, row, all, snapshot, versions, admin, canWrite, blocked, onChanged, onReissue, onAddMaster, onBoxes }: {
-  booking: Booking; row: KlBlRow; all: KlBlRow[]; snapshot: BlSnapshot | null; versions: BlVersion[]; admin: boolean; canWrite: boolean; blocked: boolean
+export function BlMore({ booking, row, all, snapshot, versions, admin, canWrite, blocked, podIsOurs, onChanged, onReissue, onAddMaster, onBoxes }: {
+  booking: Booking; row: KlBlRow; all: KlBlRow[]; snapshot: BlSnapshot | null; versions: BlVersion[]; admin: boolean; canWrite: boolean; blocked: boolean; /** we are the agent at the port of discharge ourselves */ podIsOurs: boolean
   onChanged: () => Promise<void>; onReissue: (id: string) => Promise<void>; onAddMaster: () => void; /** print only these containers on this BL */ onBoxes: (nos: string[]) => void
 }) {
   const [what, setWhat] = useState<What | null>(null), [err, setErr] = useState(''), [say, setSay] = useState(''), [scan, setScan] = useState(false)
@@ -79,7 +79,7 @@ export function BlMore({ booking, row, all, snapshot, versions, admin, canWrite,
         {err && <p role="alert" className="mt-3 text-[13.5px] text-danger">{err}</p>}
       </BlPop>
       <BlPop open={what === 'amend'} onClose={() => { setWhat(null); void onChanged() }} wide title="Amendments">
-        <BlAmendments key={row.id} blId={row.id} currentAgentId={booking.podAgentId} currentFreightTerms={booking.freightTerms} disabled={!canWrite || blocked} onReissue={onReissue} />
+        <BlAmendments key={row.id} blId={row.id} currentAgentId={booking.podAgentId} currentFreightTerms={booking.freightTerms} podIsOurs={podIsOurs} disabled={!canWrite || blocked} onReissue={onReissue} />
       </BlPop>
       <BlPop open={what === 'sign'} onClose={() => setWhat(null)} wide title="Signing">
         {row.bl_type === 'Original' && <label className="mb-3 flex min-h-[24px] items-center gap-2 text-[13.5px]"><input type="checkbox" checked={scan} onChange={(e) => setScan(e.target.checked)} />Scan copy, black and white</label>}
