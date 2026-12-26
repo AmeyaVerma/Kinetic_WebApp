@@ -1,5 +1,5 @@
 /**
- * "View as customer" (rule 24, SQL 3473): an Admin opens the RKS customer portal in its own tab as one login sees it. This tab names the login in a header
+ * "View as customer" (rule 24, SQL 3473): an Admin opens the customer portal in its own tab as one login sees it. This tab names the login in a header
  * on the portal's own calls; the database checks the Admin and makes the call read-only. No imports, so tests can run it in node.
  */
 export const VIEW_AS_HEADER = 'x-sd-view-as'
@@ -22,8 +22,8 @@ export function endView() { active = null; try { sessionStorage.removeItem(KEY) 
 export function setActiveView(id: string | null) { active = id }
 export const viewingPortal = () => active !== null
 
-const PORTAL_CALL = /\/rest\/v1\/rpc\/(rks_portal_|portal_|set_portal_)/
-const PORTAL_WRITE = /\/rpc\/(rks_portal_(decide|report|send)|portal_(new_thread|reply|invite|kyc_add|log|saved_party_(save|delete))|set_portal_)/
+const PORTAL_CALL = /\/rest\/v1\/rpc\/(rks_portal_|kl_portal_|portal_|set_portal_)/
+const PORTAL_WRITE = /\/rpc\/(rks_portal_(decide|report|send)|kl_portal_(send|request)|portal_(new_thread|reply|invite|kyc_add|log|saved_party_(save|delete))|set_portal_)/
 export function viewHeader(url: string, id: string | null = active): string | null {
   return id && PORTAL_CALL.test(url) && !url.includes('portal_view_as_start') ? id : null
 }

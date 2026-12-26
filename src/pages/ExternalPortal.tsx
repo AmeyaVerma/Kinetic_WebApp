@@ -55,14 +55,15 @@ const inr = (n: number) => new Intl.NumberFormat('en-IN', { maximumFractionDigit
  * the data was seeded. Both are now the database's job.
  */
 export function ExternalPortal({ user }: { user: AppUser }) {
-  // P9: a Kinetic portal account gets the Kinetic portal (SQL 1010). Before 1010 is applied, or for RKS and Fedrex
-  // portal accounts, kl_portal_me is missing or refuses, and the portal below shows exactly as before.
+  // A Kinetic agent gets the agent portal (SQL 1010); a Kinetic customer the same portal as RKS customers, in green (docs/KINETIC_PORTAL_RULES.md).
+  // For RKS and Fedrex accounts kl_portal_me refuses.
   const [kl, setKl] = useState<{ me: PortalMe | null; rks: RksHome | null } | null>(null)
   const [first, setFirst] = useState<boolean | null>(null) // signed in with the password we gave (SQL 3473)
   const [failed, setFailed] = useState(false)
+  const [tries, setTries] = useState(0)
   const ask = () => void supabase.rpc('portal_must_change_password').then(({ data, error }) => {
     if (error && error.code !== 'PGRST202' && error.code !== '42883') return setFailed(true) // not "no": the wrong page would open. A database without 3473 has no such call.
-    setFailed(false); setFirst(data === true)
+    setFailed(false); setFirst(data === true); setTries((n) => n + 1)
   })
   useEffect(ask, [])
   // Pack 2.1: the tab shows the company of the address and its icon ("Kinetic Line · Agent portal").
@@ -73,23 +74,27 @@ export function ExternalPortal({ user }: { user: AppUser }) {
     // Portal phase 3: an RKS customer login gets the new RKS portal once SQL 1201 is applied. Before that,
     // rks_portal_home is missing, loadRksHome answers null and the portal below shows exactly as before.
     void loadPortalMe().then(async (r) => {
-      const rks = r.me ? null : await loadRksHome()
-      if (!cancelled) setKl({ me: r.me, rks })
+      const me = r.me?.kind === 'agent' ? r.me : null
+      const rks = me ? null : await loadRksHome()
+      if (cancelled) return
+      if (r.me && !me && !rks) setFailed(true) // a Kinetic customer always has a home; no answer is a failed call, not another portal
+      else setKl({ me, rks })
     })
     return () => { cancelled = true }
-  }, [first])
+  }, [first, tries])
   if (failed) return <p className="p-8 text-center text-sm" role="alert">The portal did not open. Check your connection. <button type="button" className="font-medium text-link hover:underline" onClick={ask}>Try again</button></p>
   if (first) return <FirstPassword onDone={() => setFirst(false)} />
   if (!kl) return <Loading />
   if (kl.me) return <KlPortal user={user} me={kl.me} />
-  // Features 19 Dec, section 4: RKS customer logins work on rks.shippingdesk.in only.
-  if (kl.rks && kl.rks.companyCode === 'rks' && !portalHostAllowed('rks', window.location.hostname)) return <WrongAddress company="rks" />
+  // Features 19 Dec, section 4: a company's customer logins work on its own address only.
+  const code = kl.rks?.companyCode
+  if ((code === 'rks' || code === 'kinetic') && !portalHostAllowed(code, window.location.hostname)) return <WrongAddress company={code} />
   if (kl.rks) return <RksPortal user={user} home={kl.rks} />
   return <LegacyPortal user={user} />
 }
 
 /** A company's customer login opened on another address: point to the right one, show no data. */
-function WrongAddress({ company }: { company: 'rks' }) {
+function WrongAddress({ company }: { company: 'rks' | 'kinetic' }) {
   const { signOut } = useAuthStore()
   const site = PORTAL_SITES[company]
   const url = `https://${site.host}`
@@ -408,7 +413,7 @@ function LegacyPortal({ user }: { user: AppUser }) {
               </>
             )}
 
-            {tab === 'hbl' && identity?.kind === 'customer' && <HblDraftApprovals onCount={(waiting) => setHblDrafts((c) => ({ ...c, waiting }))} />}
+            {tab === 'hbl' && identity?.kind === 'customer' && <div className="mt-5"><HblDraftApprovals onCount={(waiting) => setHblDrafts((c) => ({ ...c, waiting }))} /></div>}
 
             {tab === 'uploads' && <CustomerUploads userId={user.id} bookings={bookings} />}
 

@@ -4,6 +4,9 @@ import { supabase } from '../../lib/supabaseClient'
 import { Button } from '../ui/Button'
 import { useDataStore } from '../../store/useDataStore'
 import { useBookingEdit } from './BookingEditContext'
+import { HOLD_REASONS } from '../../lib/holdReasons'
+import { useCompanyKind } from '../../lib/company'
+import { useFeature } from '../../lib/features'
 
 /**
  * K6: an NVOCC booking is never cancelled, voided or deleted. It is put on hold with a reason. Anyone with edit rights can hold;
@@ -31,6 +34,11 @@ export function useNvoccHold({ dbId, onHold, isAdmin }: { dbId: string | undefin
   const { canEdit } = useBookingEdit()
   const canResume = isAdmin || canEdit
   const [reason, setReason] = useState('')
+  // Rule 12: at Kinetic the reason is picked from the list the customer sees in their words; the note after the colon stays with us
+  const rules = useFeature('portal_rules'), kind = useCompanyKind()
+  const picks = rules && kind === 'kinetic'
+  const [pick, setPick] = useState('')
+  const said = picks ? pick && [pick, reason.trim()].filter(Boolean).join(': ') : reason
   const [open, setOpen] = useState(false)
   const [heldFor, setHeldFor] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -48,7 +56,7 @@ export function useNvoccHold({ dbId, onHold, isAdmin }: { dbId: string | undefin
     const { error } = await supabase.rpc(fn, args)
     setBusy(false)
     if (error) { setMsg({ ok: false, text: error.message }); return }
-    setMsg({ ok: true, text: done }); setOpen(false); setReason('')
+    setMsg({ ok: true, text: done }); setOpen(false); setReason(''); setPick('')
     await fetchBookings()
   }
 
@@ -62,9 +70,15 @@ export function useNvoccHold({ dbId, onHold, isAdmin }: { dbId: string | undefin
   ) : null
   const form = !onHold && open ? (
     <div className="flex flex-wrap items-center gap-2">
-      <input autoFocus className="h-9 w-72 rounded-btn border border-line bg-surface px-3 text-sm" placeholder="Reason (required)" aria-label="Reason for the hold" value={reason}
+      {picks && (
+        <select autoFocus className="h-9 rounded-btn border border-line bg-surface px-3 text-sm" aria-label="Reason for the hold" value={pick} onChange={(e) => setPick(e.target.value)}>
+          <option value="">Pick the reason</option>
+          {HOLD_REASONS.map((r) => <option key={r}>{r}</option>)}
+        </select>
+      )}
+      <input autoFocus={!picks} className="h-9 w-72 rounded-btn border border-line bg-surface px-3 text-sm" placeholder={picks ? 'Note for us, the customer does not see it' : 'Reason (required)'} aria-label={picks ? 'Note for us' : 'Reason for the hold'} value={reason}
         onChange={(e) => setReason(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') { setOpen(false); setReason('') } }} />
-      <Button size="sm" disabled={busy || !reason.trim()} onClick={() => void run('nvocc_set_hold', { p_id: dbId, p_reason: reason }, 'Booking put on hold.')}>Put on hold</Button>
+      <Button size="sm" disabled={busy || !said.trim()} onClick={() => void run('nvocc_set_hold', { p_id: dbId, p_reason: said }, 'Booking put on hold.')}>Put on hold</Button>
       <Button size="sm" variant="ghost" onClick={() => { setOpen(false); setReason('') }}>Cancel</Button>
     </div>
   ) : null

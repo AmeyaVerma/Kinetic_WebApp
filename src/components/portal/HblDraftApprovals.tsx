@@ -1,8 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { CheckCircle2, Eye, PencilLine } from 'lucide-react'
-import { Card } from '../ui/Card'
-import { Button } from '../ui/Button'
-import { Badge } from '../ui/Badge'
+import { Banner, BTN, BTN_MAIN, Empty, FIELD, LABEL, MONO, PCard, ROWS } from '../portalShell/PortalShell'
+import { Chip, type ChipVariant } from '../ui/Chip'
 import { Loading } from '../ui/Loading'
 import { decidePortalHblDraft, listPortalHblDrafts, portalHblDraftUrl, type PortalHblDraft } from '../../lib/hblDraftReview'
 import { fmtDateTime } from '../../lib/dates'
@@ -10,14 +8,14 @@ import { notePortal } from '../portalShell/portalApi'
 
 const when = (iso: string | null) => (iso ? fmtDateTime(iso) : '')
 
-const TONE: Record<string, 'warn' | 'success' | 'danger' | 'neutral'> = { Waiting: 'warn', Approved: 'success', Correction: 'danger' }
-const LABEL: Record<string, string> = { Waiting: 'Waiting for you', Approved: 'Approved', Correction: 'Correction sent' }
+const TONE: Record<string, ChipVariant> = { Waiting: 'customs', Approved: 'delivered', Correction: 'hold' }
+const STATUS: Record<string, string> = { Waiting: 'Waiting for you', Approved: 'Approved', Correction: 'Correction sent' }
 
 /**
  * W3: HBL drafts sent to this customer for approval (migration 0650). The server decides which drafts this login may see
- * (its own bookings only) and whether it may answer (Admin or Operations; Booker is the old name). Approve, or type what needs correcting.
+ * (its own bookings only) and whether it may answer. Approve, or type what needs correcting. `draft`: what this company calls it.
  */
-export function HblDraftApprovals({ onCount }: { onCount?: (waiting: number) => void }) {
+export function HblDraftApprovals({ onCount, draft = 'HBL draft' }: { onCount?: (waiting: number) => void; draft?: string }) {
   const [rows, setRows] = useState<PortalHblDraft[] | null | undefined>(undefined)
   const [open, setOpen] = useState<string | null>(null)
   const [text, setText] = useState('')
@@ -56,59 +54,53 @@ export function HblDraftApprovals({ onCount }: { onCount?: (waiting: number) => 
     await load()
   }
 
-  if (rows === undefined) return <Card className="mt-5 p-5"><Loading rows={2} /></Card>
-  if (rows === null || rows.length === 0) {
-    return <Card className="mt-5 p-8 text-center text-sm text-muted">No HBL drafts are waiting for you. When a draft is ready, it appears here for you to approve or correct.</Card>
-  }
+  if (rows === undefined) return <PCard><Loading rows={2} /></PCard>
+  if (rows === null || rows.length === 0) return <PCard pad={false}><Empty>No {draft}s yet. When one is ready, it appears here for you to approve or correct.</Empty></PCard>
 
+  const least = draft === 'BL draft' ? 5 : 3 // the database asks for as many letters (SQL 3710)
+  const correct = (d: PortalHblDraft) => { setOpen(d.id); setConfirm(null); setText(''); setMsg(null) }
   return (
-    <div className="mt-5 space-y-3">
-      <p className="text-xs text-muted">Check each draft house bill of lading. Approve it if everything is right, or tell us what to change.</p>
-      {rows.map((d) => (
-        <Card key={d.id} className="space-y-3 p-4">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="font-mono text-sm font-semibold text-link">{d.booking_ref}</span>
-            <span className="text-xs text-body">{d.pol || '—'} → {d.pod || '—'}</span>
-            <Badge tone={TONE[d.status] ?? 'neutral'} label={LABEL[d.status] ?? d.status} />
-            <span className="ml-auto text-[11px] text-muted">HBL draft version {d.version} · sent {when(d.sent_at)}</span>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            {d.can_open && <Button size="sm" variant="secondary" onClick={() => void view(d)}><Eye size={13} /> View draft</Button>}
-            {!d.can_open && <span className="text-[11px] text-muted">This draft has been replaced or taken back by the team.</span>}
-            {d.can_answer && d.can_open && confirm !== d.id && open !== d.id && (
-              <>
-                <Button size="sm" onClick={() => { setConfirm(d.id); setOpen(null); setMsg(null) }}><CheckCircle2 size={13} /> Approve</Button>
-                <Button size="sm" variant="ghost" onClick={() => { setOpen(d.id); setConfirm(null); setText(''); setMsg(null) }}><PencilLine size={13} /> Ask for a correction</Button>
-              </>
-            )}
-            {d.can_correct && open !== d.id && <Button size="sm" variant="ghost" onClick={() => { setOpen(d.id); setConfirm(null); setText(''); setMsg(null) }}><PencilLine size={13} /> Ask for a correction</Button>}
-            {d.status === 'Waiting' && !d.can_answer && <span className="text-[11px] text-muted">Your login is view-only. Your company Admin or an Operations login can approve it.</span>}
-          </div>
-          {confirm === d.id && (
-            <div className="flex flex-wrap items-center gap-2 rounded-btn border border-line bg-surface-2/60 p-3 text-xs">
-              <span className="text-body">Approve HBL draft version {d.version} for {d.booking_ref}? Your name and the time are recorded.</span>
-              <Button size="sm" disabled={busy === d.id} onClick={() => void decide(d, true)}>{busy === d.id ? 'Saving…' : 'Yes, approve'}</Button>
-              <Button size="sm" variant="ghost" onClick={() => setConfirm(null)}>Cancel</Button>
-            </div>
-          )}
-          {open === d.id && (
-            <div className="space-y-2">
-              {d.status === 'Approved' && <p className="text-xs text-body">This takes back the approval. We send you a new draft to approve.</p>}
-              <label className="block text-xs text-muted" htmlFor={`corr-${d.id}`}>What needs correcting</label>
-              <textarea id={`corr-${d.id}`} className="w-full rounded-input border border-line bg-surface px-3 py-2 text-sm" rows={4} maxLength={2000} value={text} onChange={(e) => setText(e.target.value)} placeholder="For example: consignee address should read …" />
-              <div className="flex flex-wrap gap-2">
-                <Button size="sm" disabled={busy === d.id || text.trim().length < 3} className="disabled:opacity-50" onClick={() => void decide(d, false)}>{busy === d.id ? 'Sending…' : 'Send correction'}</Button>
-                <Button size="sm" variant="ghost" onClick={() => setOpen(null)}>Cancel</Button>
+    <PCard pad={false}>
+      <ul className={ROWS}>
+        {rows.map((d) => (
+          <li key={d.id} className="px-5 py-4">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
+              <div className="min-w-0 flex-1 max-md:basis-full">
+                <p className="flex flex-wrap items-center gap-2 text-[14px] font-semibold"><span className={MONO}>{d.booking_ref}</span><Chip variant={TONE[d.status] ?? 'booked'}>{STATUS[d.status] ?? d.status}</Chip></p>
+                <p className="mt-1 text-[13px] text-text-muted">{d.pol || '—'} → {d.pod || '—'} · version {d.version} · sent {when(d.sent_at)}</p>
+                {d.decided_at && <p className="text-[13px] text-text-muted">{d.status === 'Approved' ? 'Approved' : 'Correction sent'} by {d.decided_by_name || 'your team'} on {when(d.decided_at)}</p>}
+                {!d.can_open && <p className="text-[13px] text-text-muted">This draft has been replaced or taken back.</p>}
+                {d.status === 'Waiting' && !d.can_answer && <p className="text-[13px] text-text-muted">Your login is view-only. Your company Admin or an Operations login can approve it.</p>}
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {d.can_open && <button type="button" className={BTN} onClick={() => void view(d)}>View draft</button>}
+                {open !== d.id && confirm !== d.id && ((d.can_answer && d.can_open) || d.can_correct) && <button type="button" className={BTN} onClick={() => correct(d)}>Ask for a correction</button>}
+                {d.can_answer && d.can_open && open !== d.id && confirm !== d.id && <button type="button" className={BTN_MAIN} onClick={() => { setConfirm(d.id); setOpen(null); setMsg(null) }}>Approve</button>}
               </div>
             </div>
-          )}
-          {d.decided_at && (
-            <p className="text-xs text-body">{d.status === 'Approved' ? 'Approved' : 'Correction sent'} by {d.decided_by_name || 'your team'} on {when(d.decided_at)}</p>
-          )}
-          {d.status === 'Correction' && d.correction && <p className="whitespace-pre-wrap rounded-btn bg-surface-2 px-3 py-2 text-xs text-body">{d.correction}</p>}
-          {msg?.id === d.id && <p className={`text-xs ${msg.bad ? 'text-red-600' : 'text-ok'}`} role="status">{msg.text}</p>}
-        </Card>
-      ))}
-    </div>
+            {confirm === d.id && (
+              <div className="mt-3 flex flex-wrap items-center gap-2 rounded-card border border-border p-3 text-[13px]">
+                <span className="min-w-0 flex-1 max-md:basis-full">Approve version {d.version} for {d.booking_ref}? Your name and the time are recorded.</span>
+                <button type="button" className={BTN} onClick={() => setConfirm(null)}>Cancel</button>
+                <button type="button" className={BTN_MAIN} disabled={busy === d.id} onClick={() => void decide(d, true)}>{busy === d.id ? 'Saving…' : 'Yes, approve'}</button>
+              </div>
+            )}
+            {open === d.id && (
+              <div className="mt-3 rounded-card border border-border p-3">
+                {d.status === 'Approved' && <p className="mb-2 text-[13px]">This takes back the approval. We send you a new draft to approve.</p>}
+                <label className={LABEL} htmlFor={`corr-${d.id}`}>What needs correcting</label>
+                <textarea id={`corr-${d.id}`} className={`mt-1 ${FIELD}`} rows={4} maxLength={2000} value={text} onChange={(e) => setText(e.target.value)} placeholder="For example: consignee address should read …" />
+                <div className="mt-2 flex flex-wrap justify-end gap-2">
+                  <button type="button" className={BTN} onClick={() => setOpen(null)}>Cancel</button>
+                  <button type="button" className={BTN_MAIN} disabled={busy === d.id || text.trim().length < least} onClick={() => void decide(d, false)}>{busy === d.id ? 'Sending…' : 'Send correction'}</button>
+                </div>
+              </div>
+            )}
+            {d.status === 'Correction' && d.correction && <p className="mt-2 whitespace-pre-wrap text-[13px]"><b className="font-medium">You asked:</b> {d.correction}</p>}
+            {msg?.id === d.id && <div className="mt-3 [&>*]:mb-0"><Banner tone={msg.bad ? 'bad' : 'ok'}>{msg.text}</Banner></div>}
+          </li>
+        ))}
+      </ul>
+    </PCard>
   )
 }

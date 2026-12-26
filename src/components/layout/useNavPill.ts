@@ -23,7 +23,8 @@ export function useNavPill(on: boolean, pathname: string) {
     place()
     const raf = requestAnimationFrame(place) // fonts and the group buttons' labels settle a frame later
     const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(place)
-    if (ro && nav.current) ro.observe(nav.current)
+    // the links too: on a phone the menu keeps its width while a count or the font changes a link's
+    if (ro && nav.current) for (const el of [nav.current, ...nav.current.children]) if (el !== pill.current) ro.observe(el)
     window.addEventListener('resize', place)
     return () => { cancelAnimationFrame(raf); ro?.disconnect(); window.removeEventListener('resize', place) }
   }, [on, pathname])

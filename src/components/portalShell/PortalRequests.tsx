@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { Bell, Paperclip, X } from 'lucide-react'
-import { PORTAL_SITES } from '../../lib/portalHost'
+import { shortName } from './names'
 import type { CompanyKind } from '../../lib/company'
 import { noticeGroup } from '../../lib/portalStatus'
 import { Loading } from '../ui/Loading'
@@ -23,7 +23,6 @@ const day = (iso: string) => {
   const d = new Date(iso)
   return Number.isNaN(d.getTime()) ? '—' : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
 }
-const shortName = (company: CompanyKind) => (company === 'rks' ? 'RKS' : company === 'kinetic' ? 'Kinetic' : PORTAL_SITES[company].name)
 
 export function RequestsPage({ company, tenantId, refs, canWrite, shipmentHref, title = 'Requests' }: {
   company: CompanyKind; tenantId: string | null; refs: RequestRef[]; canWrite: boolean; shipmentHref?: (ref: string) => string | null; title?: string

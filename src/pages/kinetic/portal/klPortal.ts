@@ -1,10 +1,9 @@
 import { klRpc } from '../klRelease'
 
 /**
- * Kinetic portals (P01 to P04, SQL 1010). Portal users read and ask only through these functions; nothing here writes a
+ * Kinetic agent portal (P03, P04, SQL 1010). Agents read and ask only through these functions; nothing here writes a
  * booking, a box or a BL. Every action is a request that staff accept on K21 Approvals > Portal.
- * Money: a customer sees only what they owe on their own invoices and the first detention rate printed on their CRO;
- * an agent sees only their own statement once Kinetic sent it. Nothing carries sell, buy, rebate or profit.
+ * Money: an agent sees only their own statement once Kinetic sent it. Nothing carries sell, buy, rebate or profit.
  */
 export interface PortalMe { kind: 'customer' | 'agent'; partyName: string | null; agentName: string | null; ports: string[]; agreementRef: string | null }
 
@@ -29,27 +28,6 @@ export async function call(fn: string, args: Record<string, unknown>): Promise<s
   if (r.missing) return 'This part of the portal is not switched on yet.'
   return r.error
 }
-
-// ── Customer ─────────────────────────────────────────────────────────────────────────────────────────────────────────
-export type NextStep = 'approve_hbl' | 'pay_for_do' | 'request_do' | null
-export interface CustBooking { booking_id: string; booking_ref: string; direction: string; pol: string | null; pod: string | null; etd: string | null; eta: string | null; status: string; boxes: string | null; box_count: number; next_step: NextStep; open_requests: number }
-export interface CustInvoice { invoice_id: string; booking_id: string; booking_ref: string; number: string | null; kind: string | null; invoice_date: string | null; due_date: string | null; total: number | null; currency: string; status: 'Paid' | 'Unpaid' | 'Replaced' | 'Cancelled' }
-export interface BoxClock { container_no: string; size_group: string | null; clock_start: string | null; clock_end: string | null; days_used: number; /** null until Kinetic has checked the free days (SQL 3561) */ free_days: number | null; free_left: number | null; first_charge_date: string | null; rate_from_first_charge: number | null; currency: string | null }
-export interface BoxWithMe { booking_id: string; booking_ref: string; container_no: string; size_group: string | null; clock_start: string | null; free_left: number | null; first_charge_date: string | null }
-export interface CustBookingDetail {
-  id: string; booking_ref: string; direction: string; pol: string | null; pod: string | null; /** the shipping line, when typed; never the Master BL number */ line?: string | null; vessel: string | null; voyage: string | null
-  etd: string | null; eta: string | null; status: string; boxes: string | null; return_depot: string | null
-  hbl: { id: string; number: string | null; lifecycle: string | null; status: string; type: string } | null
-  do: { number: string; deliver_to: string; valid_till: string; boxes: string[]; issued_at: string } | null
-  do_problem: string | null; do_requested: boolean; hbl_approve_pending: boolean
-}
-export async function loadCustomerBooking(id: string): Promise<{ b: CustBookingDetail | null; error: string | null }> {
-  const r = await klRpc('kl_customer_booking', { p_booking: id })
-  if (r.missing) return { b: null, error: 'This part of the portal is not switched on yet.' }
-  return { b: (r.data as CustBookingDetail) ?? null, error: r.error }
-}
-
-export const NEXT_STEP_LABEL: Record<Exclude<NextStep, null>, string> = { approve_hbl: 'Approve HBL draft', pay_for_do: 'Pay to get the DO', request_do: 'Request the DO' }
 
 // ── Agent ────────────────────────────────────────────────────────────────────────────────────────────────────────────
 export interface AgentBox { container_id: string; container_no: string; size_group: string | null; fleet_status: string | null; fleet_group: string | null; port: string | null; booking_id: string | null; booking_ref: string | null; consignee: string | null; last_event: string | null; last_event_at: string | null; free_left: number | null; move_pending: boolean; move_not_matched: boolean }
@@ -88,13 +66,12 @@ export function boxState(b: AgentBox): { label: string; tone: 'transit' | 'arriv
 }
 
 export const num = (v: number | null | undefined) => v == null ? '' : Number(v).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-export const inr = (cur: string, v: number | null | undefined) => v == null ? '' : `${cur === 'INR' ? '₹' : `${cur} `}${Number(v).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`
 /** Box number as the depot prints it: KLNU 200136 5 */
 export const boxNo = (n: string) => /^[A-Z]{4}\d{7}$/.test(n) ? `${n.slice(0, 4)} ${n.slice(4, 10)} ${n.slice(10)}` : n
 
 /** Portal request kinds in plain words (what kl_portal_my_requests returns as type). */
 export const REQUEST_LABEL: Record<string, string> = {
   booking: 'Booking request', si: 'Shipping instructions', vgm: 'VGM', bl_approve: 'HBL approval', bl_change: 'HBL change', hbl_change: 'HBL change',
-  waiver: 'Waiver request', do_request: 'DO request', payment_proof: 'Payment proof', gate_event: 'Gate move', survey: 'Survey',
+  gate_event: 'Gate move', survey: 'Survey',
   soa_dispute: 'Statement dispute', soa_confirm: 'Statement confirmed',
 }

@@ -2,17 +2,18 @@ import { Fragment } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { PCard, Empty, LINK } from '../../../components/portalShell/PortalShell'
 import { portalStatus } from '../../../lib/portalStatus'
+import type { CompanyKind } from '../../../lib/company'
 import { day, type RksInvoice, type RksShipmentRow } from './rksPortal'
 import { sheetSections, sheetPayment, sheetStatusText, vesselLine, type SheetRow } from './sheetRows'
 
 /**
- * The customer sheet on the RKS portal home page (Siddharth, 26 Dec 2026): the customer's open bookings in the same columns as the sheet staff send,
+ * The customer sheet on the portal home page (Siddharth, 26 Dec 2026): the customer's open bookings in the same columns as the sheet staff send,
  * one section per country. SQL 3474. A booking on hold stays on it with its reason, as everywhere in this portal.
  */
-export function CustomerSheet({ sheet, rows, invoices, today }: { sheet: SheetRow[]; rows: RksShipmentRow[]; /** null: this login sees no invoices */ invoices: RksInvoice[] | null; today: string }) {
+export function CustomerSheet({ company, sheet, rows, invoices, today }: { company: CompanyKind; sheet: SheetRow[]; rows: RksShipmentRow[]; /** null: this login sees no invoices */ invoices: RksInvoice[] | null; today: string }) {
   const navigate = useNavigate()
   const byRef = new Map(rows.map((r) => [r.ref, r]))
-  const status = (r: SheetRow) => { const s = byRef.get(r.ref); return sheetStatusText(r, s ? portalStatus(s, 'rks').label : 'Booked', today) }
+  const status = (r: SheetRow) => { const s = byRef.get(r.ref); return sheetStatusText(r, s ? portalStatus(s, company).label : 'Booked', today) }
   const to = (r: SheetRow) => `/shipments/${encodeURIComponent(r.ref)}`
   const sections = sheetSections(sheet)
   return (

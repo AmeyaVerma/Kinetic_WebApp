@@ -1,7 +1,7 @@
 import { toSheetRow, type SheetRow } from './sheetRows'
 import { supabase } from '../../../lib/supabaseClient'
 import type { CompanyKind } from '../../../lib/company'
-import { day, withBalance, type StatementLine, type RksBox } from './rksPortalCalc'
+import { day, paidState, withBalance, type SiForm, type StatementLine, type RksBox } from './rksPortalCalc'
 export { day, money, whole, withBalance, boxLine, type StatementLine, type RksBox } from './rksPortalCalc'
 
 /**
@@ -19,9 +19,15 @@ export interface RksHome {
   active: number
   waiting: number
   arrivingWeek: number
+  /** The rules of docs/RKS_PORTAL_RULES.md are on for this company (Kinetic: SQL 3720). RKS always follows them. */
+  portalRules: boolean
 }
 
 export interface RksShipmentRow {
+  /** 'nvocc': a Kinetic table booking; everything else is freight */
+  kind: 'ff' | 'nvocc'
+  /** the status word of a table booking, from its boxes */
+  statusText: string | null
   /** the hold in the customer's words */
   holdLine: string | null
   id: string
@@ -63,6 +69,10 @@ export interface RksShipmentDetail extends Omit<RksShipmentRow, 'createdAt' | 'c
   grossWeightKg: string | null
   freeDays: number
   freeUntil: string | null
+  canRequestDo: boolean
+  /** The BL is not issued and the booking is open (SQL 3713). */
+  canSendSi: boolean
+  doRequested: boolean
   containers: { containerNo: string; sizeType: string | null; sealNo: string | null }[]
   documents: RksDoc[]
 }
@@ -77,6 +87,8 @@ export interface RksInvoice {
   currency: string
   amount: number
   paidAt: string | null
+  /** Paid, and nobody knows when */
+  noPaidDate: boolean
   hasPdf: boolean
   /** Set while our Finance is still checking the payment the customer told us about. */
   reportedAt: string | null
@@ -97,7 +109,7 @@ function toShipment(r: Row): RksShipmentRow {
     origin: s(r.origin), portOfLoading: s(r.port_of_loading), destination: s(r.destination), fpod: s(r.fpod), etd: s(r.etd), eta: s(r.eta),
     workflowStatus: s(r.workflow_status), lcStage: s(r.lc_stage), lcClosed: b(r.lc_closed), onHold: b(r.on_hold), holdLine: s(r.hold_line), doIssued: b(r.do_issued),
     hblNo: s(r.hbl_no), containerType: s(r.container_type), numberOfContainers: s(r.number_of_containers), createdAt: String(r.created_at ?? ''),
-    hblDraftWaiting: b(r.hbl_draft_waiting),
+    hblDraftWaiting: b(r.hbl_draft_waiting), kind: r.kind === 'nvocc' ? 'nvocc' : 'ff', statusText: s(r.status_text),
   }
 }
 
@@ -111,6 +123,7 @@ export async function loadRksHome(): Promise<RksHome | null> {
   return {
     tenantId: String(r.tenant_id ?? ''), companyCode: code, companyName: String(r.company_name ?? ''), partyName: String(r.party_name ?? ''),
     portalRole: String(r.portal_role ?? 'Admin'), active: Number(r.active ?? 0), waiting: Number(r.waiting ?? 0), arrivingWeek: Number(r.arriving_week ?? 0),
+    portalRules: code === 'rks' || b(r.portal_rules),
   }
 }
 
@@ -139,9 +152,22 @@ export async function loadRksShipment(ref: string): Promise<RksShipmentDetail | 
     fpodEta: s(r.fpod_eta), lineName: s(r.line_name), vesselName: s(r.vessel_name), voyageNo: s(r.voyage_no), shipper: s(r.shipper), consignee: s(r.consignee),
     notifyParty: s(r.notify_party), commodity: s(r.commodity), packages: s(r.packages), packageType: s(r.package_type),
     grossWeightKg: s(r.gross_weight_kg), freeDays: Number(r.free_days ?? 0), freeUntil: s(r.free_until),
+    canRequestDo: b(r.can_request_do), canSendSi: b(r.can_send_si), doRequested: b(r.do_requested),
     containers: ((r.containers ?? []) as Row[]).map((c) => ({ containerNo: String(c.container_no), sizeType: s(c.size_type), sealNo: s(c.seal_no) })),
     documents: ((r.documents ?? []) as Row[]).map((d) => ({ id: String(d.id), slot: String(d.slot), version: Number(d.version ?? 1), fileName: String(d.file_name ?? ''), publishedAt: String(d.published_at ?? '') })),
   }
+}
+
+/** The customer wants the delivery order. Staff issue and send it; payment is checked then. */
+export async function requestDo(ref: string): Promise<void> {
+  const { error } = await supabase.rpc('kl_portal_request_do', { p_ref: ref })
+  if (error) throw new Error(notThere(error) ? 'This is not switched on yet. Please send us a message.' : error.message)
+}
+
+/** The shipping instructions as a form. Staff check them before anything goes on the booking. */
+export async function sendSi(ref: string, form: SiForm): Promise<void> {
+  const { error } = await supabase.rpc('kl_portal_send_si', { p_ref: ref, p_form: form, p_id: crypto.randomUUID() })
+  if (error) throw new Error(notThere(error) ? 'This is not switched on yet. Please send us a message.' : error.message)
 }
 
 export async function loadRksDocuments(): Promise<RksDoc[]> {
@@ -152,7 +178,7 @@ export async function loadRksDocuments(): Promise<RksDoc[]> {
 
 const notThere = (e: { code?: string; message?: string }) => e.code === 'PGRST202' || /could not find the function/i.test(e.message ?? '')
 
-export async function loadRksInvoices(): Promise<RksInvoice[]> {
+export async function loadRksInvoices(kinetic: boolean): Promise<RksInvoice[]> {
   const [{ data, error }, pay] = await Promise.all([supabase.rpc('rks_portal_invoices'), supabase.rpc('rks_portal_payable')])
   if (error) throw new Error(error.message)
   // before SQL 3470 the list still shows, without Pay now
@@ -162,7 +188,7 @@ export async function loadRksInvoices(): Promise<RksInvoice[]> {
     const p = left.get(String(i.id)), amount = Number(i.amount ?? 0)
     return {
       id: String(i.id), invoiceNo: s(i.invoice_no), docKind: String(i.doc_kind ?? ''), bookingRef: s(i.booking_ref), invoiceDate: String(i.invoice_date ?? ''),
-      dueDate: s(i.due_date), currency: String(i.currency ?? 'INR'), amount, paidAt: s(i.paid_at) ?? s(p?.settled_on), hasPdf: b(i.has_pdf),
+      dueDate: s(i.due_date), currency: String(i.currency ?? 'INR'), amount, ...paidState({ paidAt: s(i.paid_at), settledOn: s(p?.settled_on), balance: p ? Number(p.balance ?? 0) : null, docKind: String(i.doc_kind ?? ''), invoiceDate: String(i.invoice_date ?? '') }, kinetic), hasPdf: b(i.has_pdf),
       reportedAt: p && !b(p.report_open) ? null : s(i.reported_at), balance: p ? Number(p.balance ?? 0) : i.paid_at ? 0 : amount, payable: b(p?.payable),
       reported: p && b(p.report_open) ? { on: s(p.reported_on), amount: p.reported_amount == null ? null : Number(p.reported_amount), reference: s(p.reported_reference) } : null,
     }

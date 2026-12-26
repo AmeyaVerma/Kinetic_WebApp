@@ -26,6 +26,10 @@ import { BlField, BlPop, StepCard } from '../../components/kinetic/bl/parts'
 import { BlContainers } from '../../components/kinetic/bl/BlContainers'
 import { blPdfBlob } from '../../lib/pdf/blPdf'
 import { BlPreview } from '../../components/kinetic/bl/BlPreview'
+import { BlCustomer } from '../../components/kinetic/bl/BlCustomer'
+import { useSent } from '../../components/kinetic/SendToCustomer'
+import { draftConfirmed, newestSent } from '../../lib/klPortalDocs'
+import { useFeature } from '../../lib/features'
 import { BlCheck, serverLines, type Own } from '../../components/kinetic/bl/BlCheck'
 import { BlMore, boxesOf } from '../../components/kinetic/bl/BlMore'
 
@@ -80,6 +84,9 @@ function OneBl({ booking, data, row, rows, back }: { booking: Booking; data: KlB
   const canWrite = admin || access.can('kb.documents.use')
   const locked = !canWrite || row.status !== 'Draft', isDraft = row.status === 'Draft'
   const gate = useKlBookingGate(booking.dbId), kyc = gate?.blocked ? `Blocked: ${blockReason(gate)}` : null
+  // the customer's side of a House BL (SQL 3710)
+  const asksCustomer = useFeature('portal_rules') && row.role === 'House' && row.status !== 'Cancelled'
+  const sent = useSent(booking.dbId, asksCustomer, row.version)
   const d = useBlDraft(row.id, row.current_fields, row.version, locked, () => void reload())
   const [busy, setBusy] = useState(false), [err, setErr] = useState(''), [say, setSay] = useState(''), [see, setSee] = useState(false), [asking, setAsking] = useState(false), [adding, setAdding] = useState<'House' | 'Master' | null>(null)
 
@@ -127,7 +134,8 @@ function OneBl({ booking, data, row, rows, back }: { booking: Booking; data: KlB
     ...(conflicts ? [{ id: 'both', title: 'Changed by two people', ok: false, text: 'Choose which text stays', fix: { label: 'Look', run: () => focusOn((Object.keys(d.conflicts)[0] === 'boxes' ? 'containers' : Object.keys(d.conflicts)[0]) as BlTextKey) } }] : []),
   ]
   const s = serverLines(row, checks, kyc)
-  const open = own.filter((o) => !o.ok).length + (s.paid ? 0 : 1) + (s.mto ? 0 : 1) + s.booking.length
+  const waitsCustomer = asksCustomer && isDraft && !draftConfirmed(sent.rows ? newestSent(sent.rows, 'HBL_DRAFT', row.id) : null)
+  const open = own.filter((o) => !o.ok).length + (waitsCustomer ? 1 : 0) + (s.paid ? 0 : 1) + (s.mto ? 0 : 1) + s.booking.length
   const approved = s.sign?.state === 'approved', typeChosen = row.bl_type !== 'Draft'
   const ready = isDraft && canWrite && typeChosen && open === 0 && !!checks && (approved || (admin && s.sign?.state !== 'waiting') || (admin && s.sign?.state === 'waiting'))
   const left = open || (approved || (admin && typeChosen) ? 0 : 1)
@@ -136,6 +144,23 @@ function OneBl({ booking, data, row, rows, back }: { booking: Booking; data: KlB
   const shown: BlSnapshot | null = !isDraft ? kept ?? (reading ? null : now) : typeChosen && !approved && !admin ? { ...now, blType: 'Draft' } : now
   const save = async (blob: Promise<Blob>, name: string) => { setErr(''); try { downloadPdf(await blob, name) } catch (e) { setErr(e instanceof Error && /backside/.test(e.message) ? e.message : 'The file could not be made just now. Try again.') } }
   const print = (scan = false) => { if (shown) void save(blPdfBlob(isDraft ? asDraft(now) : { ...shown, printMode: scan ? 'Scan' : 'Original' }), `${row.bl_number}_${isDraft ? 'DRAFT' : row.bl_type.toUpperCase()}${scan ? '_SCAN' : ''}.pdf`) }
+
+  /** The draft the customer reads: from the BL as it is saved, never from text still being typed. */
+  const makeDraft = async () => {
+    if (!(await d.flush())) throw new Error('What you typed is not saved yet. Wait a moment and send it again.')
+    const read = async () => (await supabase.from('bls').select('*').eq('id', row.id).maybeSingle()).data as KlBlRow | null
+    const [r, source] = await Promise.all([read(), refresh()])
+    const snap = r && source && build(r, { edits: readBlEdits(r.current_fields), source })
+    if (!snap) throw new Error('The BL could not be read just now. Try again.')
+    const blob = await blPdfBlob(asDraft(snap))
+    if ((await read())?.version !== r.version) throw new Error('Somebody changed this BL just now. Look at it once more and send it again.')
+    return { blob, name: `${r.bl_number}_DRAFT.pdf` }
+  }
+  /** The issued BL. An Original goes as the scan copy: the three originals are paper. */
+  const makeIssued = async () => {
+    if (!kept) throw new Error('The issued copy is still being read. Try again in a moment.')
+    return { blob: await blPdfBlob(row.bl_type === 'Original' ? { ...kept, printMode: 'Scan' } : kept), name: `${row.bl_number}_${row.bl_type.toUpperCase()}.pdf` }
+  }
 
   const pickType = async (t: BlType) => {
     setErr('')
@@ -283,7 +308,9 @@ function OneBl({ booking, data, row, rows, back }: { booking: Booking; data: KlB
           </StepCard>
 
           <StepCard n={4} title="Check and issue" ok={!isDraft || ready}>
-            <BlCheck booking={booking} row={row} own={own} checks={checks} checksError={checksError} kyc={kyc} admin={admin} canWrite={canWrite} me={me?.name ?? 'Admin'} open={open} onType={(t) => void pickType(t)} onDone={reload} beforeAsk={d.flush} />
+            <BlCheck booking={booking} row={row} own={own} checks={checks} checksError={checksError} kyc={kyc} admin={admin} canWrite={canWrite} me={me?.name ?? 'Admin'} open={open}
+              customer={asksCustomer && <BlCustomer bookingId={booking.dbId!} blId={row.id} draft={isDraft} rows={sent.rows} canWrite={canWrite} makeDraft={makeDraft} makeIssued={makeIssued} issuedCopyAt={mine[0]?.generated_at ?? null} onDone={async () => { await Promise.all([sent.load(), reload()]) }} />}
+               onType={(t) => void pickType(t)} onDone={reload} beforeAsk={d.flush} />
           </StepCard>
 
           <BlMore booking={booking} row={row} all={rows} snapshot={shown} versions={isDraft ? [] : mine} admin={admin} canWrite={canWrite} blocked={!!kyc} podIsOurs={podIsOurs} onChanged={reload} onReissue={reissue} onAddMaster={() => { setErr(''); setAdding('Master') }}

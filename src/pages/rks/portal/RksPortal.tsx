@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, Navigate, Route, Routes, useNavigate, useParams } from 'react-router-dom'
-import { FileText, Home, Receipt, Ship, Stamp, Download, MessageSquare, Bell, Building2 } from 'lucide-react'
+import { Boxes, FileText, Home, Receipt, Ship, Stamp, Download, MessageSquare, Bell, Building2 } from 'lucide-react'
 import type { AppUser } from '../../../store/useAuthStore'
 import { useAuthStore } from '../../../store/useAuthStore'
 import { applyPortalTab, PORTAL_SITES } from '../../../lib/portalHost'
@@ -17,7 +17,7 @@ import {
 } from '../../../components/portalShell/PortalShell'
 import {
   loadRksShipments, loadRksSheet, loadRksShipment, loadRksDocuments, loadRksInvoices, day, money, whole, route, shipmentsCsv,
-  loadRksReceipts, loadRksStatement, loadRksDetention, boxLine, statementExcel, statementPdf,
+  loadRksReceipts, loadRksStatement, loadRksDetention, boxLine, requestDo, statementExcel, statementPdf,
   type RksHome, type RksShipmentRow, type RksShipmentDetail, type RksDoc, type RksInvoice, type RksReceipt, type RksBox,
 } from './rksPortal'
 import { InvoiceList } from './PayNow'
@@ -29,63 +29,93 @@ import { CustomerSheet } from './CustomerSheet'
 import type { SheetRow } from './sheetRows'
 import { AskBooking } from './AskBooking'
 import { SendPaper } from './SendPaper'
+import { SiPage } from './SiForm'
+import { FreeDaysPage } from './FreeDays'
+import { draftName, isSiPaper, shortName } from '../../../components/portalShell/names'
+import { PortalTermsGate } from '../../../components/portal/PortalTermsGate'
 import { viewingPortal } from '../../../lib/portalView'
 import { roleCan } from '../../../lib/portalRoles'
 
 /**
- * RKS customer portal (portal pack section 6, screens R02 to R07). Reads only through SQL 1201/1202.
+ * The customer portal of RKS and Kinetic (portal pack section 6, screens R02 to R07; docs/RKS_PORTAL_RULES.md, docs/KINETIC_PORTAL_RULES.md).
+ * Reads only through SQL 1201/1202. A Kinetic row is a freight shipment or a table booking (`kind`, SQL 3701 and 3711).
  * Requests, Notifications and Company profile are shared with the Kinetic portals (components/portalShell).
  */
 const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })
 /** A credit note is already taken off its invoice, so it is never counted. The figures count what is left to pay on an open invoice, and the full amount of a paid one. */
-const owing = (invs: RksInvoice[]) => invs.filter((i) => i.docKind !== 'Credit Note').map((i) => (i.paidAt ? i : { ...i, amount: i.balance }))
+const owing = (invs: RksInvoice[]) => invs.filter((i) => i.docKind !== 'Credit Note').map((i) => (i.paidAt && !i.noPaidDate ? i : { ...i, amount: i.balance }))
 
-export function RksPortal({ user, home, onLeave }: { user: AppUser; home: RksHome; /** "View as customer": Log out closes the view, not the Admin's own session */ onLeave?: () => void }) {
+interface PortalProps { user: AppUser; home: RksHome; /** "View as customer": Log out closes the view, not the Admin's own session */ onLeave?: () => void }
+export function RksPortal(props: PortalProps) {
+  return props.home.companyCode === 'kinetic' && !props.home.portalRules ? <NotReady {...props} /> : <Portal {...props} />
+}
+
+/** Kinetic before SQL 3720. */
+function NotReady({ user, home, onLeave }: PortalProps) {
+  const { signOut } = useAuthStore()
+  const out = () => (onLeave ? onLeave() : void signOut())
+  useTab(home.companyCode, 'Home')
+  return (
+    <PortalShell company={home.companyCode} portal="customer" partyName={home.partyName} userName={user.name || user.email} menu={[]} onSignOut={out}>
+      <PageHead title={`Welcome, ${home.partyName}`} />
+      <PCard><div className="flex flex-wrap items-center justify-between gap-3 text-[14px]" data-testid="portal-not-ready">The portal is not ready yet. Please write to us.<button type="button" onClick={out} className={BTN}>Sign out</button></div></PCard>
+    </PortalShell>
+  )
+}
+
+function Portal({ user, home, onLeave }: PortalProps) {
   const { signOut } = useAuthStore()
   const company = home.companyCode
+  const kinetic = company === 'kinetic'
+  const rules = home.portalRules
+  const canWrite = roleCan(home.portalRole, 'requests')
   const [rows, setRows] = useState<RksShipmentRow[] | null>(null)
   const [invoices, setInvoices] = useState<RksInvoice[] | null>(null)
   const [error, setError] = useState('')
 
   useEffect(() => {
     let cancelled = false
-    void Promise.all([loadRksShipments(), loadRksInvoices()])
+    void Promise.all([loadRksShipments(), loadRksInvoices(kinetic)])
       .then(([s, i]) => { if (!cancelled) { setRows(s); setInvoices(i) } })
       .catch((e: unknown) => { if (!cancelled) setError(e instanceof Error ? e.message : 'Could not load your shipments.') })
     return () => { cancelled = true }
-  }, [])
+  }, [kinetic])
 
-  useEffect(() => { if (company === 'rks') notePortal('Signed in') }, [company])
+  useEffect(() => { if (rules) notePortal('Signed in') }, [rules])
   // F27 (SQL 3332): an Operations or Viewer login sees no invoices and no amounts; the database sends it none
   const seesMoney = roleCan(home.portalRole, 'accounts')
   const toPay = (invoices ?? []).filter((i) => !i.paidAt && !i.reportedAt && i.docKind !== 'Credit Note').length
   const menu: PortalMenuItem[] = [
     { to: '/', label: 'Home', icon: Home },
     { to: '/shipments', label: 'Shipments', icon: Ship, count: home.active },
-    { to: '/hbl-drafts', label: 'HBL drafts', icon: Stamp, count: home.waiting },
+    { to: '/hbl-drafts', label: `${draftName(company)}s`, icon: Stamp, count: home.waiting },
     { to: '/documents', label: 'Documents', icon: FileText },
     ...(seesMoney ? [{ to: '/invoices', label: 'Invoices', icon: Receipt, count: toPay }] : []),
+    ...(kinetic ? [{ to: '/boxes', label: 'Free days', icon: Boxes }] : []),
     { to: '/requests', label: 'Requests', icon: MessageSquare },
     { to: '/notifications', label: 'Notifications', icon: Bell, place: 'bell' },
     { to: '/profile', label: 'Company profile', icon: Building2, place: 'profile' },
   ]
 
-  const reloadInvoices = () => void loadRksInvoices().then(setInvoices).catch(() => undefined)
+  const reloadInvoices = () => void loadRksInvoices(kinetic).then(setInvoices).catch(() => undefined)
 
   return (
     <PortalShell company={company} portal="customer" partyName={home.partyName} userName={user.name || user.email} menu={menu} onSignOut={() => (onLeave ? onLeave() : void signOut())}>
+      {kinetic && !viewingPortal() && <PortalTermsGate />}
       {error && <Banner tone="bad">{error}</Banner>}
-      {!rows || !invoices ? <Loading /> : (
+      {!rows || !invoices ? (error && kinetic ? null : <Loading />) : (
         <Routes>
           <Route path="/" element={<HomePage home={home} rows={rows} invoices={invoices} />} />
-          <Route path="/shipments" element={<ShipmentsPage company={company} rows={rows} />} />
-          <Route path="/shipments/:ref" element={<ShipmentPage company={company} tenantId={home.tenantId} canWrite={roleCan(home.portalRole, 'requests')} invoices={seesMoney ? invoices : null} onChanged={reloadInvoices} />} />
+          <Route path="/shipments" element={<ShipmentsPage company={company} rules={rules} canAsk={canWrite || !kinetic} rows={rows} />} />
+          <Route path="/shipments/:ref" element={<ShipmentPage company={company} rules={rules} tenantId={home.tenantId} canWrite={canWrite} invoices={seesMoney ? invoices : null} onChanged={reloadInvoices} />} />
+          {kinetic && <Route path="/shipments/:ref/si" element={<SiPage company={company} canWrite={canWrite} />} />}
+          {kinetic && <Route path="/boxes" element={<FreeDaysPage rows={rows} />} />}
           <Route path="/shipments/:ref/hbl-draft" element={<HblPage company={company} />} />
           <Route path="/hbl-drafts" element={<HblPage company={company} />} />
-          <Route path="/documents" element={<DocumentsPage company={company} tenantId={home.tenantId} refs={rows.map((r) => r.ref)} canWrite={roleCan(home.portalRole, 'requests')} />} />
-          {seesMoney && <Route path="/invoices" element={<InvoicesPage company={company} tenantId={home.tenantId} invoices={invoices} onChanged={reloadInvoices} />} />}
-          {home.companyCode === 'rks' && <Route path="/ask-booking" element={<AskBooking tenantId={home.tenantId} canWrite={roleCan(home.portalRole, 'requests')} />} />}
-          <Route path="/requests" element={<RksRequests company={company} tenantId={home.tenantId} rows={rows} canWrite={roleCan(home.portalRole, 'requests')} />} />
+          <Route path="/documents" element={<DocumentsPage company={company} rules={rules} tenantId={home.tenantId} refs={rows.map((r) => r.ref)} canWrite={canWrite} />} />
+          {seesMoney && <Route path="/invoices" element={<InvoicesPage company={company} rules={rules} tenantId={home.tenantId} invoices={invoices} onChanged={reloadInvoices} />} />}
+          {rules && <Route path="/ask-booking" element={<AskBooking company={company} tenantId={home.tenantId} canWrite={canWrite} />} />}
+          <Route path="/requests" element={<RksRequests company={company} tenantId={home.tenantId} rows={rows} canWrite={canWrite} />} />
           <Route path="/notifications" element={<RksNotifications company={company} />} />
           <Route path="/profile" element={<RksProfile company={company} tenantId={home.tenantId} />} />
           <Route path="*" element={<Navigate to="/" replace />} />
@@ -103,15 +133,15 @@ function useTab(company: RksHome['companyCode'], page: string) {
 function HomePage({ home, rows, invoices }: { home: RksHome; rows: RksShipmentRow[]; invoices: RksInvoice[] }) {
   const site = PORTAL_SITES[home.companyCode]
   useTab(home.companyCode, 'Home')
-  const isRks = home.companyCode === 'rks'
-  const [sheet, setSheet] = useState<SheetRow[] | null | undefined>(isRks ? undefined : null)
+  const rules = home.portalRules
+  const [sheet, setSheet] = useState<SheetRow[] | null | undefined>(rules ? undefined : null)
   const [sheetError, setSheetError] = useState('')
   useEffect(() => {
-    if (!isRks) return
+    if (!rules) return
     let live = true
     loadRksSheet().then((x) => { if (live) setSheet(x) }).catch((e: unknown) => { if (live) { setSheet(null); setSheetError(e instanceof Error ? e.message : 'Could not load your open bookings.') } })
     return () => { live = false }
-  }, [isRks])
+  }, [rules])
   const moving = rows.filter((r) => portalBucket(portalStatus(r, home.companyCode)) !== 'delivered' && portalStatus(r, home.companyCode).label !== 'Cancelled').slice(0, 6)
   const waiting = rows.filter((r) => r.hblDraftWaiting)
   const owed = totalsByCurrency(owing(invoices), today())
@@ -127,12 +157,12 @@ function HomePage({ home, rows, invoices }: { home: RksHome; rows: RksShipmentRo
         ]} />
       </InHero>
       {waiting[0] && (
-        <Banner action={<Link to={`/shipments/${encodeURIComponent(waiting[0].ref)}/hbl-draft`} className={BTN_MAIN}>Review HBL draft</Link>}>
-          The HBL draft for {waiting[0].ref} is waiting for your approval.
+        <Banner action={<Link to={`/shipments/${encodeURIComponent(waiting[0].ref)}/hbl-draft`} className={BTN_MAIN}>Review {draftName(home.companyCode)}</Link>}>
+          The {draftName(home.companyCode)} for {waiting[0].ref} is waiting for your approval.
         </Banner>
       )}
       {sheetError && <Banner tone="bad">{sheetError}</Banner>}
-      {sheet === undefined ? <Loading /> : sheet ? <CustomerSheet sheet={sheet} rows={rows} invoices={roleCan(home.portalRole, 'accounts') ? invoices : null} today={today()} /> : (
+      {sheet === undefined ? <Loading /> : sheet ? <CustomerSheet company={home.companyCode} sheet={sheet} rows={rows} invoices={roleCan(home.portalRole, 'accounts') ? invoices : null} today={today()} /> : (
         <PCard title="Shipments on the move" actions={<Link to="/shipments" className={LINK}>See all</Link>} pad={false}>
           {moving.length === 0 ? <Empty>Nothing is moving right now.</Empty> : <ShipmentTable company={home.companyCode} rows={moving} compact />}
         </PCard>
@@ -157,8 +187,9 @@ function overdueNote(t: Totals): { note?: string; tone?: 'danger' } {
 // R03 Shipments -------------------------------------------------------------------------------------------------------
 type ShipTab = 'all' | 'active' | 'arriving' | 'delivered'
 const MODE_FILTERS = ['Import', 'Export', 'Sea FCL', 'Sea LCL', 'Air'] as const
+const KL_FILTERS = ['Import', 'Export', 'NVOCC', 'Sea FCL', 'Sea LCL', 'Air'] as const
 
-function ShipmentsPage({ company, rows }: { company: RksHome['companyCode']; rows: RksShipmentRow[] }) {
+function ShipmentsPage({ company, rules, canAsk, rows }: { company: RksHome['companyCode']; rules: boolean; /** false: this login cannot send anything */ canAsk: boolean; rows: RksShipmentRow[] }) {
   useTab(company, 'Shipments')
   const [tab, setTab] = useState<ShipTab>('all')
   const [q, setQ] = useState('')
@@ -188,8 +219,8 @@ function ShipmentsPage({ company, rows }: { company: RksHome['companyCode']; row
     <>
       <PageHead title="Shipments" note="Every import and export booked with us, all modes."
         actions={<div className="flex items-center gap-2">
-          {/* rule 13: a form at RKS; it reaches staff as a request */}
-          <Link to={company === 'rks' ? '/ask-booking' : `/requests?topic=${encodeURIComponent('Booking request')}`} className={BTN_MAIN}>Ask for a booking</Link>
+          {/* rule 13: a form; it reaches staff as a request */}
+          {canAsk && <Link to={rules ? '/ask-booking' : `/requests?topic=${encodeURIComponent('Booking request')}`} className={BTN_MAIN}>Ask for a booking</Link>}
           <button type="button" onClick={exportCsv} className={BTN}>Export list</button>
         </div>} />
       <TabBar value={tab} onChange={(t) => { setTab(t); setPage(0) }}
@@ -197,7 +228,7 @@ function ShipmentsPage({ company, rows }: { company: RksHome['companyCode']; row
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <input value={q} onChange={(e) => { setQ(e.target.value); setPage(0) }} placeholder="Search booking, HBL or your reference"
           className="ops-input w-full max-w-[320px]" aria-label="Search shipments" />
-        {MODE_FILTERS.map((f) => {
+        {(company === 'kinetic' ? KL_FILTERS : MODE_FILTERS).map((f) => {
           const on = filters.includes(f)
           return (
             <button key={f} type="button" aria-pressed={on} onClick={() => { setFilters(on ? filters.filter((x) => x !== f) : [...filters, f]); setPage(0) }}
@@ -206,7 +237,7 @@ function ShipmentsPage({ company, rows }: { company: RksHome['companyCode']; row
         })}
       </div>
       <PCard pad={false}>
-        {shown.length === 0 ? <Empty>{company === 'rks' && q.trim().length >= 5 ? <OpenOld no={q.trim().toUpperCase()} /> : 'No shipments match.'}</Empty> : (
+        {shown.length === 0 ? <Empty>{rules && q.trim().length >= 5 ? <OpenOld no={q.trim().toUpperCase()} /> : 'No shipments match.'}</Empty> : (
           <>
             <ShipmentTable company={company} rows={shown.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE).map((x) => x.r)} />
             <Pager page={page} total={shown.length} onPage={setPage} />
@@ -258,24 +289,35 @@ function ShipmentTable({ company, rows, compact }: { company: RksHome['companyCo
 
 // R04 Shipment detail -------------------------------------------------------------------------------------------------
 /** invoices null: this login sees no money. */
-function ShipmentPage({ company, tenantId, canWrite, invoices, onChanged }: { company: RksHome['companyCode']; tenantId: string; canWrite: boolean; invoices: RksInvoice[] | null; onChanged: () => void }) {
+function ShipmentPage({ company, rules, tenantId, canWrite, invoices, onChanged }: { company: RksHome['companyCode']; rules: boolean; tenantId: string; canWrite: boolean; invoices: RksInvoice[] | null; onChanged: () => void }) {
   const { ref = '' } = useParams()
-  const site = PORTAL_SITES[company]
+  const kinetic = company === 'kinetic'
+  const draft = draftName(company)
   useTab(company, ref)
   const [d, setD] = useState<RksShipmentDetail | null | undefined>(undefined)
   const [err, setErr] = useState('')
   const [boxes, setBoxes] = useState<RksBox[]>([])
+  const [si, setSi] = useState<DocAsk | null>(null)
+  const [doState, setDoState] = useState<{ busy?: boolean; error?: string }>({})
   useEffect(() => {
     let cancelled = false
-    void loadRksShipment(ref).then((x) => { if (!cancelled) setD(x); if (x && company === 'rks') notePortal('Opened shipment', x.ref) }).catch((e: unknown) => { if (!cancelled) { setErr(e instanceof Error ? e.message : 'Could not load the shipment.'); setD(null) } })
+    void loadRksShipment(ref).then((x) => { if (!cancelled) setD(x); if (x && rules) notePortal('Opened shipment', x.ref) }).catch((e: unknown) => { if (!cancelled) { setErr(e instanceof Error ? e.message : 'Could not load the shipment.'); setD(null) } })
     // SQL 1620: detention running per box (import sea FCL). Missing before 1620 is applied: the boxes simply show no line.
     void loadRksDetention().then((all) => { if (!cancelled) setBoxes(all.filter((b) => b.ref === ref)) }).catch(() => undefined)
+    if (kinetic) void loadDocAsks().then((all) => { if (!cancelled) setSi(all.find((a) => a.ref === ref && isSiPaper(a.docType)) ?? null) }).catch(() => undefined)
     return () => { cancelled = true }
-  }, [ref, company])
+  }, [ref, rules, kinetic])
   if (d === undefined) return <Loading />
   if (!d) return <><PageHead title={ref} back={BACK} /><PCard><Empty>{err || 'That shipment was not found.'}</Empty></PCard></>
   const st = portalStatus(d, company)
   const mine = invoices?.filter((i) => i.bookingRef === d.ref)
+  const askDo = async () => {
+    setDoState({ busy: true })
+    try { await requestDo(d.ref); setD({ ...d, canRequestDo: false, doRequested: true }); setDoState({}) } catch (e) { setDoState({ error: e instanceof Error ? e.message : 'Could not send the request.' }) }
+  }
+  const siPath = `/shipments/${encodeURIComponent(d.ref)}/si`
+  // once the BL is issued a change is a message, as the database says too (SQL 3712)
+  const siOpen = kinetic && canWrite && d.canSendSi && portalBucket(st) !== 'delivered' && portalBucket(st) !== 'other'
   const import_ = (d.direction ?? '').toLowerCase() === 'import'
   const facts: [string, string | null][] = [
     ['Shipper', d.shipper], ['Consignee', d.consignee], ['Notify party', d.notifyParty],
@@ -283,26 +325,32 @@ function ShipmentPage({ company, tenantId, canWrite, invoices, onChanged }: { co
     ['Shipping line', d.lineName], ['Vessel and voyage', [d.vesselName, d.voyageNo].filter(Boolean).join(' / ') || null], ['HBL number', d.hblNo],
     ['Commodity', d.commodity], ['Packages', [d.packages, d.packageType].filter(Boolean).join(' ') || null],
     ['Gross weight (kg)', d.grossWeightKg], ['ETD', day(d.etd)], ['ETA', day(d.eta)],
-    ['Free days', d.freeDays ? String(d.freeDays) : null], ['Free until', d.freeUntil ? day(d.freeUntil) : null],
+    // a Kinetic table booking has them per container
+    ...(d.kind === 'nvocc' && !d.freeDays ? [] : [['Free days', d.freeDays ? String(d.freeDays) : null], ['Free until', d.freeUntil ? day(d.freeUntil) : null]] as [string, string | null][]),
   ]
   return (
     <>
       <PageHead title={d.ref} back={BACK} note={`${d.direction ? d.direction + ' · ' : ''}${d.mode} · ${route(d)}${d.customerReference ? ' · Your ref ' + d.customerReference : ''}`}
-        actions={<div className="flex items-center gap-2"><StatusChip status={st} />
-          <Link to={`/requests?ref=${encodeURIComponent(d.ref)}`} className={BTN}>Message {company === 'rks' ? 'RKS' : site.name}</Link></div>} />
+        actions={<div className="flex flex-wrap items-center gap-2"><StatusChip status={st} />
+          {d.canRequestDo && canWrite && <button type="button" disabled={doState.busy} onClick={() => void askDo()} className={BTN_MAIN}>{doState.busy ? 'Sending…' : 'Request DO'}</button>}
+          {siOpen && <Link to={siPath} className={BTN}>{si?.status === 'Sent' ? 'SI sent' : 'Send SI'}</Link>}
+          {(canWrite || !kinetic) && <Link to={`/requests?ref=${encodeURIComponent(d.ref)}`} className={BTN}>Message {shortName(company)}</Link>}</div>} />
+      {doState.error && <Banner tone="bad">{doState.error}</Banner>}
+      {d.doRequested && <Banner>DO requested. {shortName(company)} will send it here.</Banner>}
+      {siOpen && si?.status === 'Open' && si.form && <Banner tone="warn" action={<Link to={siPath} className={BTN_MAIN}>Open the SI</Link>}>Your SI needs a change.</Banner>}
       {d.hblDraftWaiting && (
-        <Banner action={<Link to={`/shipments/${encodeURIComponent(d.ref)}/hbl-draft`} className={BTN_MAIN}>Review HBL draft</Link>}>
-          The HBL draft is waiting for your approval.
+        <Banner action={<Link to={`/shipments/${encodeURIComponent(d.ref)}/hbl-draft`} className={BTN_MAIN}>Review {draft}</Link>}>
+          The {draft} is waiting for your approval.
         </Banner>
       )}
-      {(company === 'rks' ? d.documents.some((x) => x.slot === 'DO') : d.doIssued) && import_ && <Banner tone="ok">The delivery order is ready. Your CHA can collect it from us.</Banner>}
+      {(rules ? d.documents.some((x) => x.slot === 'DO') : d.doIssued) && import_ && <Banner tone="ok">The delivery order is ready. {kinetic ? 'Download it under Documents.' : 'Your CHA can collect it from us.'}</Banner>}
       <div className="grid gap-4 lg:grid-cols-3">
         <div className="flex flex-col gap-4 lg:col-span-2">
-        {mine && <PCard title="Invoices" pad={false}><InvoiceList invoices={mine} tenantId={tenantId} companyShort={company === 'rks' ? 'RKS' : site.name} onChanged={onChanged} empty="No invoices for this shipment yet." /></PCard>}
+        {mine && <PCard title="Invoices" pad={false}><InvoiceList invoices={mine} tenantId={tenantId} companyShort={shortName(company)} onChanged={onChanged} empty="No invoices for this shipment yet." /></PCard>}
         <PCard title="Shipment details">
           <dl className="grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2">
             {facts.map(([k, v]) => (
-              <div key={k}><dt className="text-fs-caption uppercase tracking-wide text-text-muted">{k}</dt><dd className="text-[13px]">{v || '—'}</dd></div>
+              <div key={k}><dt className="text-fs-caption uppercase tracking-wide text-text-muted">{k}</dt><dd className={`text-[13px] ${kinetic ? 'whitespace-pre-line' : ''}`}>{v || '—'}</dd></div>
             ))}
           </dl>
         </PCard>
@@ -313,7 +361,7 @@ function ShipmentPage({ company, tenantId, canWrite, invoices, onChanged }: { co
               <ul className={ROWS}>
                 {d.containers.map((c) => {
                   const box = boxes.find((b) => b.containerNo === c.containerNo)
-                  const line = box ? boxLine(box) : null
+                  const line = box ? boxLine(box, kinetic ? { export: !import_ } : undefined) : null
                   const tone = line?.tone === 'bad' ? 'text-danger' : line?.tone === 'warn' ? 'text-warning' : line?.tone === 'ok' ? 'text-success' : 'text-text-muted'
                   return (
                     <li key={c.containerNo} className="px-5 py-3">
@@ -327,7 +375,7 @@ function ShipmentPage({ company, tenantId, canWrite, invoices, onChanged }: { co
             )}
           </PCard>
           <PCard title="Documents" pad={false}><DocList docs={d.documents} at={d.ref} /></PCard>
-          {company === 'rks' && canWrite && <SendPaper key={d.ref} tenantId={tenantId} fixedRef={d.ref} onSent={() => undefined} />}
+          {rules && canWrite && <SendPaper company={company} key={d.ref} tenantId={tenantId} fixedRef={d.ref} onSent={() => undefined} />}
         </div>
       </div>
     </>
@@ -338,17 +386,18 @@ const BACK = { to: '/shipments', label: '← Shipments' }
 
 // R05 HBL drafts: the existing W3 approvals (rks_portal_hbl_drafts / rks_portal_decide_hbl_draft) inside the new frame.
 function HblPage({ company }: { company: RksHome['companyCode'] }) {
-  useTab(company, 'HBL drafts')
+  const draft = draftName(company)
+  useTab(company, `${draft}s`)
   return (
     <>
-      <PageHead title="HBL drafts" note="Approve the draft, or tell us what should change. Once the HBL is issued it cannot be changed here." />
-      <div className="-mt-5"><HblDraftApprovals /></div>
+      <PageHead title={`${draft}s`} note={`Approve the draft, or tell us what should change. Once the ${draft.replace(' draft', '')} is issued it cannot be changed here.`} />
+      <HblDraftApprovals draft={draft} />
     </>
   )
 }
 
 // R06 Documents -------------------------------------------------------------------------------------------------------
-function DocumentsPage({ company, tenantId, refs, canWrite }: { company: RksHome['companyCode']; tenantId: string; refs: string[]; canWrite: boolean }) {
+function DocumentsPage({ company, rules, tenantId, refs, canWrite }: { company: RksHome['companyCode']; rules: boolean; tenantId: string; refs: string[]; canWrite: boolean }) {
   useTab(company, 'Documents')
   const [docs, setDocs] = useState<RksDoc[] | null>(null)
   const [err, setErr] = useState('')
@@ -367,8 +416,8 @@ function DocumentsPage({ company, tenantId, refs, canWrite }: { company: RksHome
       <PageHead title="Documents" note="Everything we have published to you, and what we have asked you for." />
       {err && <Banner tone="bad">{err}</Banner>}
       <DocAsksBanner company={company} asks={asks} onShow={view === 'asked' ? undefined : () => setView('asked')} />
-      <TabBar value={view} onChange={setView} tabs={[{ key: 'published', label: 'Published', count: docs.length }, { key: 'asked', label: company === 'rks' ? 'From you' : 'Asked from you', count: openAsks(asks).length }]} />
-      {view === 'asked' ? <div className={company === 'rks' && canWrite ? 'grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_320px]' : ''}><DocAsksList asks={asks} threadPath="/requests" />{company === 'rks' && canWrite && <SendPaper tenantId={tenantId} refs={refs} onSent={loadAsks} />}</div> : <>
+      <TabBar value={view} onChange={setView} tabs={[{ key: 'published', label: 'Published', count: docs.length }, { key: 'asked', label: rules ? 'From you' : 'Asked from you', count: openAsks(asks).length }]} />
+      {view === 'asked' ? <div className={rules && canWrite ? 'grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_320px]' : ''}><DocAsksList asks={asks} threadPath="/requests" canWrite={canWrite || company !== 'kinetic'} siPath={company === 'kinetic' && canWrite ? (r) => `/shipments/${encodeURIComponent(r)}/si` : undefined} />{rules && canWrite && <SendPaper company={company} tenantId={tenantId} refs={refs} onSent={loadAsks} />}</div> : <>
       {types.length > 1 && (
         <select value={type} onChange={(e) => { setType(e.target.value); setPage(0) }} className="ops-input mb-3" aria-label="Document type">
           <option value="">All types</option>
@@ -426,8 +475,7 @@ function OpenOld({ no }: { no: string }) {
   </span>
 }
 
-function InvoicesPage({ company, tenantId, invoices, onChanged }: { company: RksHome['companyCode']; tenantId: string; invoices: RksInvoice[]; onChanged: () => void }) {
-  const site = PORTAL_SITES[company]
+function InvoicesPage({ company, rules, tenantId, invoices, onChanged }: { company: RksHome['companyCode']; rules: boolean; tenantId: string; invoices: RksInvoice[]; onChanged: () => void }) {
   useTab(company, 'Invoices')
   const t = today()
   const [tab, setTab] = useState<InvTab>('due')
@@ -467,11 +515,11 @@ function InvoicesPage({ company, tenantId, invoices, onChanged }: { company: Rks
         </PCard>
       ) : (
         <PCard pad={false}>
-          <InvoiceList key={tab} invoices={shown} tenantId={tenantId} companyShort={company === 'rks' ? 'RKS' : site.name} onChanged={onChanged} withBooking empty="No invoices here." />
+          <InvoiceList key={tab} invoices={shown} tenantId={tenantId} companyShort={shortName(company)} onChanged={onChanged} withBooking empty="No invoices here." />
         </PCard>
       )}
-      {company === 'rks'
-        ? <p className="mt-5 text-[13px] text-text-muted">Need a statement of account? <Link to={`/requests?topic=${encodeURIComponent('Statement of account')}`} className="font-medium text-link hover:underline">Ask RKS for it</Link></p>
+      {rules
+        ? <p className="mt-5 text-[13px] text-text-muted">Need a statement of account? <Link to={`/requests?topic=${encodeURIComponent('Statement of account')}`} className="font-medium text-link hover:underline">Ask {shortName(company)} for it</Link></p>
         : <StatementCard />}
     </>
   )
@@ -531,5 +579,5 @@ function RksNotifications({ company }: { company: RksHome['companyCode'] }) {
 // R09 Company profile and KYC (shared with the Kinetic portals) --------------------------------------------------------
 function RksProfile({ company, tenantId }: { company: RksHome['companyCode']; tenantId: string }) {
   useTab(company, 'Company profile')
-  return <ProfilePage company={company} tenantId={tenantId} />
+  return <ProfilePage company={company} tenantId={tenantId} savedParties={company === 'kinetic'} />
 }

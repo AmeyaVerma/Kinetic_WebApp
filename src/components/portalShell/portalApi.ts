@@ -91,7 +91,8 @@ export async function replyThread(tenantId: string, threadId: string, body: stri
 
 // ── Documents asked from the portal (1213) ───────────────────────────────────────────────────────────────────────────
 /** Open: nothing sent yet. Sent: the portal replied with a file and staff have not checked it. Done: staff marked it received. */
-export interface DocAsk { id: string; threadId: string; docType: string; ref: string | null; dueOn: string | null; status: 'Open' | 'Sent' | 'Done'; createdAt: string }
+export interface DocAsk { id: string; threadId: string; docType: string; ref: string | null; dueOn: string | null; status: 'Open' | 'Sent' | 'Done'; createdAt: string; /** an SI as the customer typed it (Kinetic) */ form: Record<string, unknown> | null }
+export const SI_PAPER = 'Shipping instructions (SI)'
 export const openAsks = (asks: DocAsk[]) => asks.filter((a) => a.status === 'Open')
 /** Before 1213 the call is missing; the page then simply shows no asks. */
 export async function loadDocAsks(): Promise<DocAsk[]> {
@@ -99,7 +100,7 @@ export async function loadDocAsks(): Promise<DocAsk[]> {
   if (error) { if (missingFn(error.message)) return []; throw new Error(error.message) }
   return ((data ?? []) as Row[]).map((a) => ({
     id: String(a.id), threadId: String(a.thread_id), docType: String(a.doc_type ?? ''), ref: s(a.ref), dueOn: s(a.due_on),
-    status: a.status === 'Done' ? 'Done' : a.status === 'Sent' ? 'Sent' : 'Open', createdAt: String(a.created_at ?? ''),
+    status: a.status === 'Done' ? 'Done' : a.status === 'Sent' ? 'Sent' : 'Open', createdAt: String(a.created_at ?? ''), form: (a.form ?? null) as DocAsk['form'],
   }))
 }
 

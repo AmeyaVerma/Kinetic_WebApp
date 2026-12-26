@@ -62,7 +62,7 @@ export function InvoiceList({ invoices, tenantId, companyShort, onChanged, withB
                 <p className="text-[13px] text-text-muted">
                   {withBooking && i.bookingRef ? <span className={MONO}>{i.bookingRef} · </span> : null}
                   {i.docKind && i.docKind !== 'Tax Invoice' ? `${i.docKind} · ` : ''}
-                  {i.docKind === 'Credit Note' ? `${day(i.invoiceDate)} · taken off your invoice` : st === 'paid' ? `Paid ${day(i.paidAt)}` : st === 'sent' ? `You sent UTR ${i.reported?.reference ?? ''}${i.reported?.on ? ` on ${day(i.reported.on)}` : ''}` : <>Due {day(i.dueDate)}{st === 'overdue' && <span className="font-medium text-danger"> · Overdue</span>}</>}
+                  {i.docKind === 'Credit Note' ? `${day(i.invoiceDate)} · taken off your invoice` : st === 'paid' ? i.noPaidDate ? 'Paid' : `Paid ${day(i.paidAt)}` : st === 'sent' ? `You sent UTR ${i.reported?.reference ?? ''}${i.reported?.on ? ` on ${day(i.reported.on)}` : ''}` : <>Due {day(i.dueDate)}{st === 'overdue' && <span className="font-medium text-danger"> · Overdue</span>}</>}
                 </p>
               </div>
               <p className="text-right text-[14px] font-semibold tabular-nums max-sm:mr-auto max-sm:text-left">

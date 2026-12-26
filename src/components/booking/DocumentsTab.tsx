@@ -10,6 +10,8 @@ import type { BlFields, Booking, BookingDocument, DocType, MilestoneDef, Milesto
 import { fmtDate } from '../../lib/dates'
 import { openInTab } from '../../lib/openFile'
 import { dateTimeAt } from '../../lib/klClock'
+import { useFeature } from '../../lib/features'
+import { useCompanyKind } from '../../lib/company'
 
 /* Doc §5 — the 12-document sequence, in display order */
 export const DOC_SEQUENCE: { type: DocType; trigger: string }[] = [
@@ -97,6 +99,8 @@ export function DocumentsTab({
   const viewAsRole = useAuthStore((s) => s.viewAsRole)
   const effectiveRole = viewAsRole ?? currentUser?.role
   const isAdmin = effectiveRole === 'admin'
+  const rules = useFeature('portal_rules'), kind = useCompanyKind()
+  const customerAnswers = rules && kind === 'kinetic' // the customer answers the sent draft (SQL 3710)
 
   useEffect(() => {
     fetchDocuments(booking.id)
@@ -260,7 +264,7 @@ export function DocumentsTab({
               >
                 Save — Agent (live, versioned)
               </Button>
-              <Button
+              {!customerAnswers && <Button
                 size="sm"
                 variant="secondary"
                 onClick={() => {
@@ -274,7 +278,7 @@ export function DocumentsTab({
                 }}
               >
                 Submit — Customer (approval-gated)
-              </Button>
+              </Button>}
               <Button size="sm" variant="ghost" onClick={() => setEditing(false)}>
                 Cancel
               </Button>

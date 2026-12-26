@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import type { Booking } from '../../../lib/types'
 import { supabase } from '../../../lib/supabaseClient'
@@ -27,9 +27,9 @@ export function serverLines(row: KlBlRow, c: BlChecks | null, kyc: string | null
 }
 
 /** Step 4: one list of everything that is needed before the BL goes out. */
-export function BlCheck({ booking, row, own, checks, checksError, kyc, admin, canWrite, me, open, onType, onDone, beforeAsk }: {
+export function BlCheck({ booking, row, own, checks, checksError, kyc, admin, canWrite, me, open, customer, onType, onDone, beforeAsk }: {
   booking: Booking; row: KlBlRow; own: Own[]; checks: BlChecks | null; checksError: boolean; kyc: string | null; admin: boolean; canWrite: boolean; me: string
-  /** how many lines are still open, the approval not counted */ open: number
+  /** how many lines are still open, the approval not counted */ open: number; /** the customer's approval of the draft (SQL 3710) */ customer?: ReactNode
   onType: (t: BlType) => void; onDone: () => Promise<void>; /** saves what is typed before the BL is sent or approved */ beforeAsk: () => Promise<boolean>
 }) {
   const [pop, setPop] = useState<Pop | null>(null), [err, setErr] = useState(''), [busy, setBusy] = useState(false)
@@ -70,6 +70,7 @@ export function BlCheck({ booking, row, own, checks, checksError, kyc, admin, ca
         {row.role === 'House' && <CheckRow id="mto" mark={!s.mto ? 'open' : noDate && !pass ? 'note' : 'ok'} fold title="MTO papers" text={mtoText} action={m?.problem && !pass && draft && admin ? btn('Pass with a reason', () => setPop('mto')) : undefined} />}
         {s.booking.map((t, i) => <CheckRow key={t} id={`booking-${i}`} mark="open" fold title="On the booking" text={t} action={draft && <Link className="blm-btn" to={`/nvocc/${encodeURIComponent(booking.id)}`}>Open the booking</Link>} />)}
         {draft && checks?.weight && own.some((o) => o.id === 'weights' && o.ok) && <CheckRow id="booking-weight" mark="note" title="Weights on the booking" text={checks.weight} action={<Link className="blm-btn" to={`/nvocc/${encodeURIComponent(booking.id)}`}>Open the booking</Link>} />}
+        {customer}
         {(draft || sign) && <CheckRow id="sign" mark={draft ? signMark : 'ok'} title="Admin approval" text={signText} action={!draft ? undefined
           : st === 'waiting' && admin ? <>{btn('Send back', () => setPop('reject'))}{btn('Approve', () => void run(async () => ((await beforeAsk()) ? decideRelease(sign!.approval_id!, true, me) : 'What you typed is not saved yet. Try again.')))}</>
             : !admin && canWrite && type !== 'Draft' && open === 0 && st !== 'waiting' && st !== 'approved' ? btn('Send for approval', () => setPop('send'), true) : undefined} />}

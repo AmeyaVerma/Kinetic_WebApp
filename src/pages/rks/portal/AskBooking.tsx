@@ -2,10 +2,12 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { BTN_MAIN, LABEL, PageHead, PCard } from '../../../components/portalShell/PortalShell'
 import { newThread } from '../../../components/portalShell/portalApi'
+import { shortName } from '../../../components/portalShell/names'
+import type { CompanyKind } from '../../../lib/company'
 import { SHIP_TODAY, bookingAskText, type BookingAsk } from './rksPortalCalc'
 
 /** Rule 13 (docs/RKS_PORTAL_RULES.md): ask for a booking or a rate. It reaches staff as a request; it never makes a booking by itself. */
-export function AskBooking({ tenantId, canWrite }: { tenantId: string; canWrite: boolean }) {
+export function AskBooking({ company, tenantId, canWrite }: { company: CompanyKind; tenantId: string; canWrite: boolean }) {
   const go = useNavigate()
   const [f, setF] = useState<BookingAsk>({ want: 'Booking', direction: 'Import', pol: '', pod: '', container: "20' GP", count: '1', cargo: '', ready: '', note: '' })
   const [busy, setBusy] = useState(false)
@@ -21,7 +23,7 @@ export function AskBooking({ tenantId, canWrite }: { tenantId: string; canWrite:
   const box = 'mt-1 block w-full ops-input'
   return (
     <>
-      <PageHead title="Ask for a booking or rate" back={{ to: '/shipments', label: '← Shipments' }} note="Tell us what you want to ship. RKS replies under Requests." />
+      <PageHead title="Ask for a booking or rate" back={{ to: '/shipments', label: '← Shipments' }} note={`Tell us what you want to ship. ${shortName(company)} replies under Requests.`} />
       <PCard>
         {!canWrite ? <p className="text-[13px] text-text-muted">Your login is view-only. Ask your company Admin.</p> : (
           <form className="max-w-[720px]" data-testid="ask-booking" onSubmit={(e) => { e.preventDefault(); if (!missing && !busy) void send() }}>
@@ -37,7 +39,7 @@ export function AskBooking({ tenantId, canWrite }: { tenantId: string; canWrite:
             </div>
             <label className={`mt-4 block ${LABEL}`}>Anything else (optional)<textarea className={box} rows={3} maxLength={2000} value={f.note} onChange={set('note')} /></label>
             {err && <p className="mt-3 text-[13px] text-danger" role="alert">{err}</p>}
-            <button type="submit" disabled={busy || missing} className={`mt-4 ${BTN_MAIN} disabled:opacity-50`}>{busy ? 'Sending…' : 'Send to RKS'}</button>
+            <button type="submit" disabled={busy || missing} className={`mt-4 ${BTN_MAIN} disabled:opacity-50`}>{busy ? 'Sending…' : `Send to ${shortName(company)}`}</button>
           </form>
         )}
       </PCard>

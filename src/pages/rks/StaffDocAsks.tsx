@@ -5,7 +5,11 @@ import { Button } from '../../components/ui/Button'
 import { Field, Select, TextInput, Textarea } from '../../components/ui/Field'
 import { DateInput } from '../../components/ui/DateInput'
 import { Loading } from '../../components/ui/Loading'
-import { missingFn } from '../../components/portalShell/portalApi'
+import { missingFn, SI_PAPER } from '../../components/portalShell/portalApi'
+import { useCompanyKind } from '../../lib/company'
+import { useFeature } from '../../lib/features'
+import { AcceptPaper } from './AcceptPaper'
+import type { PaperAsk } from './paperRules'
 
 /**
  * Staff side of "Document asked from you" (pack section 10, KC08, R06, KA08; SQL 1213). Staff pick a customer or agent
@@ -15,7 +19,7 @@ import { missingFn } from '../../components/portalShell/portalApi'
  */
 interface Owner { portal_kind: 'customer' | 'agent'; owner_id: string; name: string }
 interface OwnerRef { ref_id: string; ref: string }
-interface StaffAsk {
+interface StaffAsk extends Pick<PaperAsk, 'form' | 'kind' | 'record_id' | 'current'> {
   id: string; thread_id: string; portal_kind: 'customer' | 'agent'; owner_name: string | null; doc_type: string; ref: string | null
   due_on: string | null; status: 'Open' | 'Sent' | 'Done' | 'Cancelled'; asked_by_name: string | null; created_at: string; answered_at: string | null
 }
@@ -28,6 +32,10 @@ export function StaffDocAsks({ onOpenThread }: { onOpenThread: (threadId: string
   const [asks, setAsks] = useState<StaffAsk[] | null>(null)
   const [show, setShow] = useState<'open' | 'all'>('open')
   const [err, setErr] = useState('')
+  // Kinetic (SQL 3712): a paper is checked here and goes on the booking from here
+  const rules = useFeature('portal_rules'), kind = useCompanyKind()
+  const checks = rules && kind === 'kinetic'
+  const [open, setOpen] = useState<string | null>(null)
   const load = useCallback(async () => {
     const { data, error } = await supabase.rpc('staff_doc_asks')
     if (error) { setErr(missingFn(error.message) ? NOT_ON : error.message); setAsks([]); return }
@@ -47,7 +55,7 @@ export function StaffDocAsks({ onOpenThread }: { onOpenThread: (threadId: string
   const shown = (asks ?? []).filter((a) => show === 'all' || a.status === 'Open' || a.status === 'Sent')
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-      <AskForm onAsked={() => void load()} />
+      <AskForm si={checks} onAsked={() => void load()} />
       <Card className="overflow-hidden">
         <div className="flex items-center justify-between gap-2 p-4 pb-2">
           <CardHeader title="Documents asked and sent" />
@@ -65,16 +73,18 @@ export function StaffDocAsks({ onOpenThread }: { onOpenThread: (threadId: string
                   <div className="min-w-0">
                     <p className="text-fs-body font-semibold text-text">{a.doc_type}{a.ref ? <span className="font-mono font-normal text-text-muted"> · {a.ref}</span> : null}</p>
                     <p className="text-fs-caption text-text-muted">{a.owner_name ?? ''}{a.portal_kind === 'agent' ? ' (agent)' : ''} · {a.asked_by_name === 'Customer' ? `sent by the customer ${day(a.created_at)}` : `asked ${day(a.created_at)}${a.asked_by_name ? ` by ${a.asked_by_name}` : ''}`}{a.due_on ? ` · by ${day(a.due_on)}` : ''}</p>
-                    <p className={`text-fs-caption font-medium ${a.status === 'Sent' ? 'text-accent' : a.status === 'Open' ? 'text-chip-customs-fg' : 'text-text-muted'}`}>{STATUS_LABEL[a.status]}</p>
+                    <p className={`text-fs-caption font-medium ${a.status === 'Sent' ? 'text-accent' : a.status === 'Open' ? 'text-chip-customs-fg' : 'text-text-muted'}`}>{a.status === 'Sent' && a.form ? 'Form sent, check it' : STATUS_LABEL[a.status]}</p>
                   </div>
                   <div className="flex flex-wrap gap-1.5">
                     <Button size="sm" variant="secondary" onClick={() => onOpenThread(a.thread_id, a.status === 'Done' || a.status === 'Cancelled')}>Open request</Button>
-                    {(a.status === 'Open' || a.status === 'Sent') && <Button size="sm" onClick={() => void set(a.id, 'Done')}>{a.status === 'Sent' ? 'Accept' : 'Mark received'}</Button>}
+                    {checks && a.kind && a.status === 'Sent' && open !== a.id && <Button size="sm" onClick={() => setOpen(a.id)}>Check</Button>}
+                    {(a.status === 'Open' || a.status === 'Sent') && !(checks && a.kind && a.status === 'Sent') && <Button size="sm" onClick={() => void set(a.id, 'Done')}>{a.status === 'Sent' ? 'Accept' : 'Mark received'}</Button>}
                     {a.status === 'Sent' && <Button size="sm" variant="secondary" onClick={() => void reject(a)}>Reject</Button>}
                     {(a.status === 'Open' || a.status === 'Sent') && <Button size="sm" variant="secondary" onClick={() => void set(a.id, 'Cancelled')}>Cancel</Button>}
                     {(a.status === 'Done' || a.status === 'Cancelled') && <Button size="sm" variant="secondary" onClick={() => void set(a.id, 'Open')}>Reopen</Button>}
                   </div>
                 </div>
+                {checks && open === a.id && a.status === 'Sent' && <AcceptPaper ask={a} onDone={() => { setOpen(null); void load() }} onClose={() => setOpen(null)} />}
               </li>
             ))}
           </ul>
@@ -84,7 +94,7 @@ export function StaffDocAsks({ onOpenThread }: { onOpenThread: (threadId: string
   )
 }
 
-function AskForm({ onAsked }: { onAsked: () => void }) {
+function AskForm({ si, onAsked }: { /** Kinetic: the SI is a form on the portal */ si: boolean; onAsked: () => void }) {
   const [owners, setOwners] = useState<Owner[] | null>(null)
   const [owner, setOwner] = useState('')
   const [refs, setRefs] = useState<OwnerRef[]>([])
@@ -139,7 +149,7 @@ function AskForm({ onAsked }: { onAsked: () => void }) {
           </Field>
           <Field label="Document" required>
             <TextInput value={doc} maxLength={80} list="ask-doc-types" onChange={(e) => setDoc(e.target.value)} placeholder="For example: Packing list" />
-            <datalist id="ask-doc-types">{COMMON.map((c) => <option key={c} value={c} />)}</datalist>
+            <datalist id="ask-doc-types">{(si ? [SI_PAPER, ...COMMON] : COMMON).map((c) => <option key={c} value={c} />)}</datalist>
           </Field>
           <Field label="Send by"><DateInput value={due} onChange={setDue} aria-label="Send by" /></Field>
           <Field label="Note to them"><Textarea rows={3} maxLength={2000} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Leave empty for a standard message" /></Field>

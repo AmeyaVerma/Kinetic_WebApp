@@ -4,6 +4,8 @@ import { useAccess } from '../../lib/access'
 import { PortalRequestsPage } from './PortalRequestsPage'
 import { MailInboxPage } from '../MailInboxPage'
 import { PortalLoginsPage } from './PortalLoginsPage'
+import { useCompanyKind } from '../../lib/company'
+import { useFeature } from '../../lib/features'
 import { useCurrentUser } from '../../store/useAuthStore'
 
 /**
@@ -13,16 +15,19 @@ import { useCurrentUser } from '../../store/useAuthStore'
  */
 export function RksInboxPage() {
   const access = useAccess()
-  const mail = access.can('mail.inbox.view')
+  // Kinetic opens this page as Portal requests; its mailbox keeps its own page
+  const kinetic = useCompanyKind() === 'kinetic'
+  const rules = useFeature('portal_rules')
+  const mail = !kinetic && access.can('mail.inbox.view')
   const [params, setParams] = useSearchParams()
-  const admin = useCurrentUser()?.role === 'admin'
+  const admin = useCurrentUser()?.role === 'admin' && rules
   const asked = params.get('tab')
   const tab = asked === 'mail' && mail ? 'mail' : asked === 'logins' && admin ? 'logins' : 'portal'
   const setTab = (k: string) => setParams((p) => { const n = new URLSearchParams(p); if (k === 'portal') n.delete('tab'); else n.set('tab', k); return n }, { replace: true })
   return (
     <div className="space-y-5">
       {(mail || admin) && <Tabs tabs={[{ key: 'portal', label: 'Portal requests' }, ...(admin ? [{ key: 'logins', label: 'Portal logins' }] : []), ...(mail ? [{ key: 'mail', label: 'Mail and documents' }] : [])]} active={tab} onChange={setTab} />}
-      {tab === 'mail' ? <MailInboxPage /> : tab === 'logins' ? <PortalLoginsPage /> : <PortalRequestsPage title="Inbox" />}
+      {tab === 'mail' ? <MailInboxPage /> : tab === 'logins' ? <PortalLoginsPage /> : <PortalRequestsPage title={kinetic ? 'Portal requests' : 'Inbox'} />}
     </div>
   )
 }

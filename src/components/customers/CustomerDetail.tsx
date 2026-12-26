@@ -37,6 +37,7 @@ import type {
 import { dateTimeAt } from '../../lib/klClock'
 import { PartyKycCard } from '../kyc/PartyKycCard'
 import { PortalLoginsCard } from './PortalLoginsCard'
+import { useFeature } from '../../lib/features'
 import { useCurrentUser } from '../../store/useAuthStore'
 import { useUrlParam } from '../../lib/useUrlState'
 
@@ -67,6 +68,7 @@ const RKS_FINAL_TABS = [
 export function CustomerDetail({ customer: c }: { customer: CustomerRecord }) {
   const rks = useFfKind() === 'rks' // KP5: follows the RKS rules switch
   const rksOnly = useCompanyKind() === 'rks'
+  const portalRules = useFeature('portal_rules')
   const rksFinal = rks // KR4: final party tabs at RKS and Kinetic (same content, regrouped)
   // 1500: the KYC badge on a booking or an invoice links here with ?tab=compliance, so the checklist opens straight away
   // Ameya (19 Dec): the open tab stays in the address, so a reload keeps it
@@ -130,7 +132,7 @@ export function CustomerDetail({ customer: c }: { customer: CustomerRecord }) {
         {tab === 'portal' && rksFinal && (
           <div className="space-y-6">
             {/* Features 19 Dec, section 4: real portal logins (SQL 1620) for RKS; the switches below stay as they were */}
-            {rks && <PortalLoginsCard partyId={c.id} />}
+            {rks && portalRules && <PortalLoginsCard partyId={c.id} />}
             <section><h4 className="mb-2 text-sm font-semibold text-text">Access and portal</h4><PortalTab c={c} /></section>
             <section><h4 className="mb-2 text-sm font-semibold text-text">Notifications</h4><NotificationsTab c={c} /></section>
           </div>

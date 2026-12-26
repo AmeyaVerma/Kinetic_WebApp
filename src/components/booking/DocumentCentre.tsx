@@ -46,7 +46,7 @@ export function DocumentCentre({ bookingDbId }: { bookingDbId?: string }) {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       for (const r of (d.data as any[]) ?? []) {
         if (r.doc_type === 'TDS_LETTER' && !seesAmounts) continue
-        out.push({ key: 'd' + r.id, source: 'Document record', type: String(r.doc_type ?? 'Document'), version: String(r.status ?? ''), who: String(r.uploaded_by ?? ''), at: r.uploaded_at ?? null, path: r.file_path ?? r.storage_path ?? null, bucket: 'booking-documents' })
+        out.push({ key: 'd' + r.id, source: r.from_customer ? 'Customer upload' : 'Document record', type: String(r.doc_type ?? 'Document'), version: String(r.status ?? ''), who: String(r.uploaded_by ?? ''), at: r.uploaded_at ?? null, path: r.file_path ?? r.storage_path ?? null, bucket: 'booking-documents' })
       }
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       for (const r of (u.data as any[]) ?? []) {

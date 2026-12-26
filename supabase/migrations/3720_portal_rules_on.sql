@@ -1,0 +1,16 @@
+-- A second run stops here and changes nothing; 3720_undo.sql opens it again. Run as one transaction.
+do $once$ begin if exists (select 1 from public._functions_before where migration = 3720 and signature = '(done)') then raise exception '3720 has already been run. Nothing was changed.'; end if; end $once$;
+-- 3720 (26 Dec 2026): the customer portal rules start at Kinetic. After 3714, and only once the new web app is live: from here a House BL needs the customer's approval or the tick "Customer confirmed on mail".
+-- It stops if the files before it have not all been run.
+do $x$
+declare v text; n int;
+begin
+  select string_agg(p.proname, ', ' order by p.proname) into v from pg_proc p where p.pronamespace = 'public'::regnamespace and p.prosrc like '%-- stub 3700%';
+  if v is not null then raise exception '3720: run 3710 to 3714 first. Still empty: %', v; end if;
+  if (select count(*) from public._functions_before where migration in (3701, 3702) and signature = '(done)') <> 2 then raise exception '3720: run 3701 and 3702 first.'; end if;
+  update public.kl_settings s set value = 'true'::jsonb, updated_by = 'migration 3720' from public.tenants t where t.id = s.tenant_id and t.company_kind = 'kinetic' and s.key in ('portal_rules', 'portal_money_roles');
+  get diagnostics n = row_count;
+  if n <> 2 then raise exception '3720: expected 2 switches, found %', n; end if;
+end $x$;
+insert into public._functions_before (migration, signature, body) values (3720, '(done)', 'select 1');
+notify pgrst, 'reload schema';

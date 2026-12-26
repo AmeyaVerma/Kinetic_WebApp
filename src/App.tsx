@@ -342,8 +342,8 @@ export default function App() {
     }
   }
 
-  // Rule 24 (docs/RKS_PORTAL_RULES.md): an Admin looks at the RKS customer portal as one login sees it, in its own tab
-  const view = user.role === 'admin' && kind === 'rks' ? requestedView() : null
+  // Rule 24 (docs/RKS_PORTAL_RULES.md): an Admin looks at the customer portal as one login sees it, in its own tab
+  const view = user.role === 'admin' && (kind === 'rks' || kind === 'kinetic') ? requestedView() : null
   if (view) return (
     <MfaGate role={user.role} onSignOut={signOut}><OtpGate onSignOut={signOut}><DataUseGate onSignOut={signOut}>
       <BrowserRouter><Suspense fallback={<BootLoading />}><PortalViewAs user={user} account={view} /></Suspense></BrowserRouter>
@@ -439,7 +439,7 @@ export default function App() {
           <Route path="/accounts/ageing" element={rksLook ? <Navigate to="/accounts?tab=ageing" replace /> : <Guard module="accounts"><><AgeingPage /></></Guard>} />
           {/* 20 Dec (page plan): RKS has one Inbox on the main menu, Portal requests and Mail and documents as its tabs */}
           <Route path="/inbox" element={kind === 'rks' ? <RksInbox /> : <MailInboxPage />} />
-          <Route path="/portal-requests" element={kind === 'rks' ? <Navigate to="/inbox" replace /> : <Guard module="freight"><PortalRequestsPage /></Guard>} />
+          <Route path="/portal-requests" element={kind === 'rks' ? <Navigate to="/inbox" replace /> : <Guard module="freight">{kind === 'kinetic' ? <RksInboxPage /> : <PortalRequestsPage />}</Guard>} />
           <Route path="/detention" element={<Guard module="tracker"><DetentionOrMnr /></Guard>} />
           <Route path="/master" element={kind === 'kinetic' ? <KlMasterDataPage /> : <Guard module="master"><MasterDataPage /></Guard>} />
           <Route path="/master/parties" element={<Guard module="master"><PartiesMasterPage /></Guard>} />

@@ -49,6 +49,9 @@ import { BlMasterLink } from './BlMasterLink'
 import { BlAmendments } from './BlAmendments'
 import { useDataStore } from '../../store/useDataStore'
 import { BlContainerSplit } from './BlContainerSplit'
+import { useAccess } from '../../lib/access'
+import { useFeature } from '../../lib/features'
+import { SendToCustomer } from '../kinetic/SendToCustomer'
 
 /**
  * The Documents tab: every document this booking can produce, in one place.
@@ -139,6 +142,9 @@ export function DocumentMakerTab({ booking, onlyOwnDirection, croLine }: {
   const role = viewAsRole ?? user?.role
   const canWrite = role === 'admin' || role === 'ops' || role === 'staff'
   const dbId = booking.dbId
+  // Kinetic (SQL 3710): the arrival notice and the DO reach the customer only on this press
+  const access = useAccess()
+  const sends = useFeature('portal_rules') && kinetic && canWrite && booking.module === 'nvocc'
   // 1730 (change 5): on Kinetic, while the KYC block is on and this booking's customer is short (and the booking is not a running
   // one), a new BL, issuing a BL and every generated document are grey with the reason. The database refuses them the same way.
   const kyc = useKlBookingGate(kinetic ? dbId : null)
@@ -976,6 +982,10 @@ export function DocumentMakerTab({ booking, onlyOwnDirection, croLine }: {
             <Button onClick={handleGenerateOp} disabled={!canWrite || busy || kycBlocked || (doOpen && doHold !== '')} why={kycWhy ?? (doOpen && doHold ? 'Held: see the release card at the top of this tab' : undefined)}>
               {busy ? 'Generating…' : 'Generate & download'}
             </Button>
+            {sends && (open.type === 'can' || (open.type === 'do' && (role === 'admin' || access.can('kl.do_desk.use')))) && (
+              <SendToCustomer key={open.type} bookingId={dbId} slot={open.type === 'can' ? 'CAN' : 'DO'} disabled={kycBlocked || (doOpen && doHold !== '')} why={kycWhy ?? 'Held: see the release card at the top of this tab'}
+                make={async () => ({ blob: await klOpDocBlob(opSnapshot), name: `${booking.bookingRef}_${codeFor(opSnapshot)}.pdf` })} />
+            )}
           </div>
 
           <VersionHistory

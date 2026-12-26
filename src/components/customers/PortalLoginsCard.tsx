@@ -7,9 +7,13 @@ import { toastError, toastOk } from '../ui/Toast'
 import { Loading } from '../ui/Loading'
 import { fmtDateTime } from '../../lib/dates'
 import { VIEW_AS_PARAM } from '../../lib/portalView'
+import { PORTAL_SITES } from '../../lib/portalHost'
+import { useCompanyKind } from '../../lib/company'
+import { addressMovesOn, companyAddressUrl, switchAddressFor } from '../../lib/companyAddress'
+import { shortName } from '../portalShell/names'
 
 /**
- * Customer portal logins on the RKS party page, for Admins (docs/RKS_PORTAL_RULES.md rules 1 to 7 and 24 to 26; SQL 1620 and 3473, edge function
+ * Customer portal logins on the party page of RKS and Kinetic, for Admins (docs/RKS_PORTAL_RULES.md rules 1 to 7 and 24 to 26; SQL 1620 and 3473, edge function
  * portal-login-create). Nothing is mailed: the temporary password is shown once, here, for staff to pass on. The database decides everything.
  */
 interface LoginRow { id: string; name: string | null; email: string | null; portal_role: string; created_at: string; last_sign_in_at: string | null; is_test: boolean }
@@ -38,7 +42,11 @@ async function callFn(body: Record<string, unknown>): Promise<{ password: string
   return { password: null, error: text || error?.message || 'That did not work.' }
 }
 
-export function PortalLoginsCard({ partyId, portalHost = 'rks.shippingdesk.in' }: { partyId: string; portalHost?: string }) {
+export function PortalLoginsCard({ partyId }: { partyId: string }) {
+  const kinetic = useCompanyKind() === 'kinetic', company = kinetic ? 'kinetic' : 'rks'
+  const portalHost = PORTAL_SITES[company].host
+  // Kinetic's portal opens on Kinetic's own address when addresses are moved between
+  const viewAs = (id: string) => { const path = `/?${VIEW_AS_PARAM}=${id}`; window.open(kinetic && switchAddressFor(window.location.hostname, company, addressMovesOn()) ? companyAddressUrl(company, path) : path, '_blank') }
   const [rows, setRows] = useState<LoginRow[] | null>(null)
   const [ov, setOv] = useState<Overview | null>(null)
   const [state, setState] = useState<'ok' | 'missing' | 'hidden'>('ok')
@@ -104,7 +112,7 @@ export function PortalLoginsCard({ partyId, portalHost = 'rks.shippingdesk.in' }
             <p>Send this to <b>{pass.who}</b>. It shows only once, and they must change it when they sign in.</p>
             <p className="mt-2 font-mono">{portalHost}<br />{pass.email}<br /><b>{pass.password}</b></p>
             <div className="mt-2 flex gap-2">
-              <Button size="sm" onClick={() => void navigator.clipboard.writeText(`RKS customer portal\nOpen: https://${portalHost}\nEmail: ${pass.email}\nTemporary password: ${pass.password}\nYou will be asked to set your own password.`).then(() => toastOk('Copied.'), () => toastError('Copy did not work. Select the text and copy it.'))}>Copy to send</Button>
+              <Button size="sm" onClick={() => void navigator.clipboard.writeText(`${shortName(company)} customer portal\nOpen: https://${portalHost}\nEmail: ${pass.email}\nTemporary password: ${pass.password}\nYou will be asked to set your own password.`).then(() => toastOk('Copied.'), () => toastError('Copy did not work. Select the text and copy it.'))}>Copy to send</Button>
               <Button size="sm" variant="ghost" onClick={() => setPass(null)}>Done</Button>
             </div>
           </> : <p>{pass.who} already had a login with this email, so they use the same password as before.</p>}
@@ -122,7 +130,7 @@ export function PortalLoginsCard({ partyId, portalHost = 'rks.shippingdesk.in' }
                 {ROLES.map((o) => <option key={o.value} value={o.value}>{o.value}</option>)}
                 {!ROLES.some((o) => o.value === r.portal_role) && <option value={r.portal_role}>{r.portal_role}</option>}
               </Select>
-              <Button size="sm" variant="ghost" onClick={() => window.open(`/?${VIEW_AS_PARAM}=${r.id}`, '_blank')}>View as</Button>
+              <Button size="sm" variant="ghost" onClick={() => viewAs(r.id)}>View as</Button>
               <Button size="sm" variant="ghost" disabled={busy} onClick={() => void reset(r)}>New password</Button>
               <Button size="sm" variant="ghost" onClick={() => { if (window.confirm(`Take away ${r.name ?? r.email}'s portal access? It stops at once.`)) void run(supabase.rpc('portal_staff_login_remove', { p_account: r.id }), 'Portal access removed.') }}>Remove</Button>
             </span>
@@ -142,7 +150,7 @@ export function PortalLoginsCard({ partyId, portalHost = 'rks.shippingdesk.in' }
         <div className="mt-4 grid gap-3 sm:grid-cols-4">
           <Field label="Name"><TextInput value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder="Person's name" /></Field>
           <Field label="Work email"><TextInput type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} placeholder="name@company.com" /></Field>
-          <Field label="Role"><Select value={f.role} onChange={(e) => setF({ ...f, role: e.target.value })}>{ROLES.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</Select></Field>
+          <Field label="Role"><Select value={f.role} onChange={(e) => setF({ ...f, role: e.target.value })}>{ROLES.map((o) => <option key={o.value} value={o.value}>{kinetic ? o.label.replace('HBL', 'BL') : o.label}</option>)}</Select></Field>
           <div className="flex items-end"><Button size="sm" disabled={!ready || f.name.trim().length < 2 || !f.email.includes('@')} onClick={() => void add(f)}>{busy ? 'Adding…' : 'Add login'}</Button></div>
         </div>
       )}

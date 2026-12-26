@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { PORTAL_SITES } from '../../lib/portalHost'
+import { blWords, shortName } from './names'
 import type { CompanyKind } from '../../lib/company'
 import { roleCan, roleLabel, roleOptions } from '../../lib/portalRoles'
 import { expiryState, type PortalProfile } from '../../lib/portalProfile'
@@ -26,8 +26,7 @@ const day = (iso: string | null) => {
 }
 
 export function ProfilePage({ company, tenantId, savedParties = false }: { company: CompanyKind; tenantId: string | null; savedParties?: boolean }) {
-  const site = PORTAL_SITES[company]
-  const short = company === 'rks' ? 'RKS' : company === 'kinetic' ? 'Kinetic' : site.name
+  const short = shortName(company)
   const [p, setP] = useState<PortalProfile | null>(null)
   const [problem, setProblem] = useState('')
   const reload = () => void loadProfile().then((x) => { setP(x); setProblem('') }).catch((e: unknown) => setProblem(err(e, 'Could not load your profile.')))
@@ -41,11 +40,11 @@ export function ProfilePage({ company, tenantId, savedParties = false }: { compa
         note={agent ? `Your office as ${short} holds it, who can sign in, and your email settings.` : `What ${short} holds about your company, your KYC papers, who can sign in, and your email settings.`} />
       {problem && <Banner tone="bad">{problem}</Banner>}
       <div className="grid gap-4 lg:grid-cols-2">
-        <CompanyCard p={p} short={short} tenantId={tenantId} />
+        <CompanyCard company={company} p={p} short={short} tenantId={tenantId} />
         {!agent && <KycCard p={p} short={short} onChanged={reload} />}
         {!agent && savedParties && <SavedPartiesCard canEdit={roleCan(p.role, 'operations')} />}
-        <PeopleCard p={p} short={short} tenantId={tenantId} onChanged={reload} />
-        <EmailCard short={short} />
+        <PeopleCard p={p} company={company} short={short} tenantId={tenantId} onChanged={reload} />
+        <EmailCard company={company} short={short} />
       </div>
     </>
   )
@@ -64,7 +63,7 @@ function Facts({ rows }: { rows: [string, ReactNode][] }) {
   )
 }
 
-function CompanyCard({ p, short, tenantId }: { p: PortalProfile; short: string; tenantId: string | null }) {
+function CompanyCard({ company, p, short, tenantId }: { company: CompanyKind; p: PortalProfile; short: string; tenantId: string | null }) {
   const c = p.company
   const text = (k: string) => (typeof c[k] === 'string' || typeof c[k] === 'number' ? String(c[k]) : null)
   const [asking, setAsking] = useState(false)
@@ -80,7 +79,7 @@ function CompanyCard({ p, short, tenantId }: { p: PortalProfile; short: string; 
     ? [['Office', text('name')], ['Code', text('code')], ['Country', text('country')],
        ['Ports', Array.isArray(c.ports) ? c.ports.join(', ') : null], ['Contact', text('contact')], ['Phone', text('phone')], ['Email', text('email')]]
     : [['Legal name', text('legalName')], ['Address', text('address')], ['IEC', text('iec')], ['GSTIN', text('gstin')], ['PAN', text('pan')],
-       ['Email', text('email')], ['Phone', text('phone')], ['Credit terms', credit || null], ['Sales contact', text('salesContact')]]
+       ['Email', text('email')], ['Phone', text('phone')], ['Credit terms', credit || null], ...(company === 'kinetic' ? [] : [['Sales contact', text('salesContact')] as [string, ReactNode]])]
   const send = async () => {
     if (!tenantId) return
     setState({ busy: true })
@@ -216,7 +215,7 @@ function SavedPartiesCard({ canEdit }: { canEdit: boolean }) {
   return (
     <PCard title="Saved parties" pad={false}
       actions={canEdit && !form ? <button type="button" onClick={() => setForm({ ...BLANK })} className={LINK}>Add a party</button> : undefined}>
-      {!list ? <Loading /> : list.length === 0 ? <Empty>Save shippers, consignees and notify parties to fill booking requests faster.</Empty> : (
+      {!list ? <Loading /> : list.length === 0 ? <Empty>Save shippers, consignees and notify parties to fill the SI faster.</Empty> : (
         <ul className={ROWS}>
           {list.map((s) => (
             <li key={s.id} className="flex items-start justify-between gap-3 px-5 py-3 text-[13px]">
@@ -257,7 +256,7 @@ function SavedPartiesCard({ canEdit }: { canEdit: boolean }) {
   )
 }
 
-function PeopleCard({ p, short, tenantId, onChanged }: { p: PortalProfile; short: string; tenantId: string | null; onChanged: () => void }) {
+function PeopleCard({ p, company, short, tenantId, onChanged }: { p: PortalProfile; company: CompanyKind; short: string; tenantId: string | null; onChanged: () => void }) {
   const isAdmin = roleCan(p.role, 'admin') && p.role !== 'Viewer'
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
@@ -301,7 +300,7 @@ function PeopleCard({ p, short, tenantId, onChanged }: { p: PortalProfile; short
           <label className={LABEL}>Email<input type="email" className={INPUT} value={email} onChange={(e) => setEmail(e.target.value)} /></label>
           <label className={LABEL}>Role
             <select className={INPUT} value={role} onChange={(e) => setRole(e.target.value)}>
-              {roleOptions(p.kind).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+              {roleOptions(p.kind).map((o) => <option key={o.value} value={o.value}>{blWords(company, o.label)}</option>)}
             </select>
           </label>
           <div className="flex items-end">
@@ -316,7 +315,7 @@ function PeopleCard({ p, short, tenantId, onChanged }: { p: PortalProfile; short
   )
 }
 
-function EmailCard({ short }: { short: string }) {
+function EmailCard({ company, short }: { company: CompanyKind; short: string }) {
   const [prefs, setPrefs] = useState<EmailPref[] | null>(null)
   const [problem, setProblem] = useState('')
   useEffect(() => { void loadEmailPrefs().then(setPrefs).catch((e: unknown) => { setPrefs([]); setProblem(err(e, 'Could not load email settings.')) }) }, [])
@@ -337,7 +336,7 @@ function EmailCard({ short }: { short: string }) {
             <li key={t.type}>
               <label className="flex items-center gap-2 text-[13px]">
                 <input type="checkbox" checked={t.email} onChange={() => void flip(t)} className="accent-[var(--accent)]" />
-                {t.label}
+                {blWords(company, t.label)}
               </label>
             </li>
           ))}

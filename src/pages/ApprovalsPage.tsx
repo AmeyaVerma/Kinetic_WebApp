@@ -328,6 +328,13 @@ key={a.id}
         }
         decideApproval(a.id, d, { name: currentUser?.name ?? '', isAdmin: mayDecide(a.entityType), ownOk: (!ticks || KINETIC_ONLY_TYPES.includes(a.entityType)) && realAdmin && !SECOND_ADMIN.includes(a.entityType) }, reason)
         if (slides) window.setTimeout(() => setLeaving(({ [a.id]: _, ...rest }) => rest), 50)
+        // Kinetic: the login itself is made on the customer's page, where the temporary password shows
+        if (kl && d === 'Approved' && a.entityType === 'portal_account') {
+          const id = (a.payload as Record<string, unknown> | undefined)?.loginRequestId
+          const { data } = id ? await supabase.from('portal_login_requests').select('party_id').eq('id', id).maybeSingle() : { data: null }
+          const party = (data as { party_id: string | null } | null)?.party_id
+          if (party) navigate(`/customers/${party}?tab=portal`)
+        }
         // A reuse that was just approved: the booking now holds the new details, so go straight to its overview
         if (d === 'Approved' && a.entityType === 'booking_change') void fetchFfShipments()
         if (d === 'Approved' && a.entityType === 'booking_reuse' && a.entityId) {

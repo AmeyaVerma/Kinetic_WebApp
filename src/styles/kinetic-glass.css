@@ -209,12 +209,12 @@ html[data-tenant='kinetic'].dark .rks-hero .page-header > div:last-child :is(but
   background-origin: border-box;
 }
 html[data-tenant='kinetic'].dark .rks-hero .page-header > div:last-child :is(button, a):is(.bg-primary, .ops-btn-primary, .bk-btn-primary):not(:is([role='menu'], [role='listbox'], [role='dialog'], .absolute, .fixed) *):hover { filter: brightness(1.08); }
-html[data-tenant='kinetic'] .rks-hero .page-header > div:last-child :is(button, a):not(.bg-primary):not(.ops-btn-primary):not(.bk-btn-primary):not([role='menuitem']):not([role='option']):not(:is([role='menu'], [role='listbox'], [role='dialog'], .absolute, .fixed, .bg-surface, select) *) {
+html[data-tenant='kinetic'] .rks-hero .page-header > div:last-child:where(:not(:first-child)) :is(button, a):not(.bg-primary):not(.ops-btn-primary):not(.bk-btn-primary):not([role='menuitem']):not([role='option']):not(:is([role='menu'], [role='listbox'], [role='dialog'], .absolute, .fixed, .bg-surface, select) *) {
   background-color: rgba(255, 255, 255, 0.12); border-color: rgba(255, 255, 255, 0.26); color: #FFFFFF;
 }
-html[data-tenant='kinetic'] .rks-hero .page-header > div:last-child :is(button, a):not(.bg-primary):not(.ops-btn-primary):not(.bk-btn-primary):not([role='menuitem']):not([role='option']):not(:is([role='menu'], [role='listbox'], [role='dialog'], .absolute, .fixed, .bg-surface, select) *):hover { background-color: rgba(255, 255, 255, 0.20); }
+html[data-tenant='kinetic'] .rks-hero .page-header > div:last-child:where(:not(:first-child)) :is(button, a):not(.bg-primary):not(.ops-btn-primary):not(.bk-btn-primary):not([role='menuitem']):not([role='option']):not(:is([role='menu'], [role='listbox'], [role='dialog'], .absolute, .fixed, .bg-surface, select) *):hover { background-color: rgba(255, 255, 255, 0.20); }
 html[data-tenant='kinetic'] .rks-hero .page-header > div:last-child :is(button, a):not(.bg-primary):not(.ops-btn-primary):not(.bk-btn-primary):not(:is([role='menu'], [role='listbox'], [role='dialog'], .absolute, .fixed, .bg-surface) *) :is(svg, span):not([class*='bg-']) { color: inherit; }
-html[data-tenant='kinetic'].dark .rks-hero .page-header > div:last-child :is(button, a):not(.bg-primary):not(.ops-btn-primary):not(.bk-btn-primary):not([role='menuitem']):not([role='option']):not(:is([role='menu'], [role='listbox'], [role='dialog'], .absolute, .fixed, .bg-surface, select) *) {
+html[data-tenant='kinetic'].dark .rks-hero .page-header > div:last-child:where(:not(:first-child)) :is(button, a):not(.bg-primary):not(.ops-btn-primary):not(.bk-btn-primary):not([role='menuitem']):not([role='option']):not(:is([role='menu'], [role='listbox'], [role='dialog'], .absolute, .fixed, .bg-surface, select) *) {
   background-color: rgba(255, 255, 255, 0.06); border-color: rgba(255, 255, 255, 0.18);
 }
 /* test fix 20 Dec: a picked filter in the title row (Inbox: Open, Closed, Documents asked) is a choice, not the page's main button, so it

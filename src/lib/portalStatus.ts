@@ -23,20 +23,31 @@ export interface PortalStatusInput {
   doIssued?: boolean | null
   hblDraftWaiting?: boolean | null
   mode?: string | null
+  /** Kinetic table bookings: the booking's own status word from its boxes; null everywhere else */
+  statusText?: string | null
   /** True for a booking request the company has not confirmed yet (Kinetic customer and agent requests). */
   requested?: boolean | null
 }
 
 const SHORT: Record<CompanyKind, string> = { rks: 'RKS', kinetic: 'Kinetic', fedrex: 'Fedrex' }
 
+/** The status words of a Kinetic table booking and their colour. */
+const TEXT_TONE: Record<string, PortalChipTone> = {
+  Cancelled: 'grey', Closed: 'grey', Booked: 'grey', 'CRO issued': 'grey', 'Empty out': 'amber', 'Gated in': 'amber', 'BL approved': 'amber',
+  Sailed: 'blue', 'BL released': 'blue', Arrived: 'blue', Delivered: 'green', 'Empty returned': 'green',
+}
+
 export function portalStatus(s: PortalStatusInput, company: CompanyKind): PortalStatus {
   const wf = (s.workflowStatus ?? '').trim().toLowerCase()
   if (wf === 'cancelled') return { label: 'Cancelled', tone: 'grey' }
   if (s.onHold || wf === 'on hold' || wf === 'hold') return { label: 'On hold', tone: 'red', note: s.holdLine || `${SHORT[company]} will contact you` }
+  const word = (s.statusText ?? '').trim()
+  if (word === 'Hold') return { label: 'On hold', tone: 'red', note: s.holdLine || `${SHORT[company]} will contact you` }
+  if (word) return { label: word, tone: TEXT_TONE[word] ?? 'grey' }
   if (s.requested) return { label: 'Requested', tone: 'purple' }
   if (s.lcClosed || wf === 'completed' || wf === 'closed' || wf === 'returned') return { label: 'Delivered', tone: 'grey' }
   if (s.doIssued) return { label: 'DO ready', tone: 'green' }
-  if (s.hblDraftWaiting) return { label: 'HBL draft', tone: 'amber' }
+  if (s.hblDraftWaiting) return { label: company === 'kinetic' ? 'BL draft' : 'HBL draft', tone: 'amber' }
   const stage = (s.lcStage ?? '').toLowerCase()
   if (/deliver/.test(stage)) return { label: 'Delivered', tone: 'grey' }
   if (/arriv|discharg|\bpod\b/.test(stage)) return { label: 'Arrived', tone: 'blue' }
@@ -48,7 +59,7 @@ export function portalStatus(s: PortalStatusInput, company: CompanyKind): Portal
 /** Tab buckets on the shipment list (R03): All / Active / Arriving / Delivered. */
 export function portalBucket(st: PortalStatus): 'active' | 'arriving' | 'delivered' | 'other' {
   if (st.label === 'Cancelled') return 'other'
-  if (st.label === 'Delivered') return 'delivered'
+  if (st.label === 'Delivered' || st.label === 'Empty returned' || st.label === 'Closed') return 'delivered'
   if (st.label === 'Arrived' || st.label === 'DO ready') return 'arriving'
   return 'active'
 }
