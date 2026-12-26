@@ -14,6 +14,8 @@ import { DraftBookings, type BookingDraft } from '../components/ff/DraftBookings
 import { NewBookingWizard } from '../components/nvocc/NewBookingWizard'
 import { boxLinesOf, boxLinesText, boxTotal, profitView, type NvForm, type ProfitView } from '../components/nvocc/nvoccRules'
 import { nvFormFromEnquiry } from '../components/kinetic/klEnquiryForm'
+import { freightItem } from '../components/kinetic/klEnquiries'
+import { featureOn } from '../lib/features'
 import { loadEnquiry } from '../lib/enquiries'
 import { KlNvChip } from '../components/kinetic/KlNvChip'
 import { KlNvoccDsr } from '../components/kinetic/KlNvoccDsr'
@@ -114,9 +116,9 @@ export function NvoccPage() {
     else if (enq) {
       drop('fromEnquiry')
       if (!admin) return
-      void loadEnquiry(enq).then((e) => {
+      void Promise.all([loadEnquiry(enq), featureOn('enquiry_calls') ? freightItem() : undefined]).then(([e, item]) => {
         if (!e) return
-        setDraft(null); setFromEnquiry({ id: e.id, no: e.enquiry_no, form: nvFormFromEnquiry(e) }); setWizardOpen(true)
+        setDraft(null); setFromEnquiry({ id: e.id, no: e.enquiry_no, form: nvFormFromEnquiry(e, item) }); setWizardOpen(true)
       })
     }
   }, [params, setParams, admin])

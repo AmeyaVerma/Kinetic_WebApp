@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { OverlayDialog } from '../../components/ui/OverlayDialog'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { supabase } from '../../lib/supabaseClient'
 import { useAuthStore } from '../../store/useAuthStore'
@@ -24,7 +25,7 @@ const fromRow = (g: SoaGiveback): Form => ({ id: g.id, type: g.type, booking_ref
 const TEMPLATE = ['Type', 'Booking no.', 'Container no.', 'Containers', 'Agent rate', 'Line billed', 'Days', 'Rate per day', 'Reason', 'Line invoice no.']
 
 function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
-  return <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/40 p-4" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose() }}><div className="w-full max-w-5xl rounded-[16px] bg-surface p-6"><h3 className="mb-3 text-lg font-bold">{title}</h3>{children}</div></div>
+  return <OverlayDialog title={title} onClose={onClose} width="max-w-5xl">{children}</OverlayDialog>
 }
 
 /** The Give-backs sub-tab (G1 to G12, G15): what an agent owes RKS. Admin only; the database refuses everyone else. */

@@ -1,11 +1,11 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { ArrowDown, ArrowUp, FileDown, FileSpreadsheet, FileText } from 'lucide-react'
+import { RowOpen } from '../../ui/RowOpen'
 import { useAccess } from '../../../lib/access'
 import { useAuthStore } from '../../../store/useAuthStore'
 import { useCompanyBrand } from '../../../lib/useCompanyBrand'
 import { exportTable, type ExportKind, type ExportTable } from './exportReport'
 import { fmtNum, sortBy } from './opsReportData'
-import { rowKeys } from '../../../lib/tabArrows'
 
 export interface Col {
   key: string
@@ -94,10 +94,10 @@ export function ReportTable({ title, subtitle, cols, rows, total, sort: initial,
           </thead>
           <tbody>
             {shown.map((r, i) => (
-              <tr key={i} onClick={onRow ? () => onRow(r) : undefined} {...rowKeys(onRow ? () => onRow(r) : undefined)} className={`h-10 border-t border-border ${onRow ? 'cursor-pointer hover:bg-surface-head' : ''}`}>
+              <tr key={i} onClick={onRow ? () => onRow(r) : undefined} className={`h-10 border-t border-border ${onRow ? 'cursor-pointer hover:bg-surface-head' : ''}`}>
                 {cols.map((c) => (
                   <td key={c.key} className={`px-3 ${c.num ? 'text-right font-mono text-text' : 'text-text-2'} ${c.key === cols[0].key ? 'text-text' : ''}`}>
-                    {c.render ? c.render(r) : c.num ? fmtNum(Number(r[c.key] ?? 0)) : (r[c.key] || '—')}
+                    {((v: ReactNode) => (onRow && c.key === cols[0].key ? <RowOpen>{v}</RowOpen> : v))(c.render ? c.render(r) : c.num ? fmtNum(Number(r[c.key] ?? 0)) : (r[c.key] || '—'))}
                   </td>
                 ))}
               </tr>

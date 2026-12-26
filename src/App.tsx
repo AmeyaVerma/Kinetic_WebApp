@@ -150,6 +150,7 @@ const CompanySettingsPage = lazy(() => import('./pages/admin/CompanySettingsPage
 
 import { guardCompanyWall, useAuthStore, useCurrentUser } from './store/useAuthStore'
 import { useCompanyKind, useFfKind, useRksLook } from './lib/company'
+import { useFeature } from './lib/features'
 import { useSimpleView } from './lib/simpleView'
 import { simpleInvoicingPath } from './components/layout/nav'
 import { isExternal, LANDING } from './lib/rbac'
@@ -264,6 +265,7 @@ export default function App() {
   const continueAt = useAuthStore((s) => s.continueAt)
   const kind = useCompanyKind()
   const rksLook = useRksLook()
+  const soaSheet = useFeature('freight_soa')
 
   useEffect(() => {
     initAuth()
@@ -406,7 +408,7 @@ export default function App() {
           <Route path="/soa/party/:kind/:id" element={<Guard module="soa"><><PartyStatement /></></Guard>} />
           <Route path="/soa/statement/:id" element={<Guard module="soa"><><StatementPage /></></Guard>} />
           <Route path="/soa/statement/:id/booking/:shipId" element={<Guard module="soa"><><StatementBookingPage /></></Guard>} />
-          <Route path="/soa/:agentId/:month" element={<Guard module="soa"><>{kind === 'rks' ? <RksSoaPage /> : <SoaMonthPage />}</></Guard>} />
+          <Route path="/soa/:agentId/:month" element={<Guard module="soa"><>{soaSheet ? <RksSoaPage /> : <SoaMonthPage />}</></Guard>} />
           <Route path="/freight/new" element={<Navigate to="/freight" replace />} />
           {/* 18 Dec tidy-up: Kinetic has no quotations (removed with the RKS screens), so an old link opens Freight forwarding */}
           <Route path="/freight/quotations" element={kind === 'kinetic' ? <Navigate to="/freight" replace /> : <Guard module="freight"><QuotationsPage /></Guard>} />

@@ -28,4 +28,20 @@ assert.equal(f.need, f.weeks.reduce((a, y) => a + y.need, 0)); assert.equal(f.we
 // 3360: the profit the database gives is shown as it is
 { const g = fundsOf(buildReport({ ...data, profit: [{ ff: 'old', terms: 'Collect', sales: 10, cost: 4, margin: null, profit: 6, missing: [], line_fr: 3, should: 2 }, { ff: 'pre', terms: null, sales: 9, cost: 0, margin: null, profit: 9, missing: ['MBL freight terms'], line_fr: 0, should: null }] }, '2026-12-24'))
   assert.equal(g.profit, 6); assert.equal(g.done.length, 1); assert.equal(g.profits.length, 2); assert.equal(g.profits[0].diff, 1) }
+// Kinetic: our own containers have no line. Slot cost, then terminal, port and haulage; the freight rows keep today's sums and words
+{ const nv = (id, o = {}) => bk(id, { nv: true, line: null, line_no: null, mbl_t: null, hbl_t: null, rates: null, vessel: 'SAMPLE STAR', ...o })
+  const kd = { ...data, bookings: [...data.bookings, nv('X1', { type: 'Export', etd: '2026-12-29', eta: '2027-01-04', pod: 'Sohar' }), nv('M1', { eta: '2027-01-02' }), nv('Q', { eta: '2027-01-02' })], profit_kinds: ['ff', 'nv'],
+    profit: [{ ff: 'old', terms: 'Collect', sales: 10, cost: 4, margin: null, profit: 6, missing: [], line_fr: 3, should: 2 }, { ff: 'X1', nv: true, terms: 'Prepaid', sales: 90, cost: 40, margin: null, profit: 50, missing: [], line_fr: 0, should: null }],
+    profit_month: [{ what: 'Empty moves', month: '2026-12-01', inr: -20, open: false }, { what: 'Repairs', month: '2026-12-01', inr: -5, open: true }],
+    nv_funds: [{ ff: 'X1', day: '2026-12-29', terms: 'Prepaid', slot: 80000, other: 2400, coming: 5000, missing: [] }, { ff: 'M1', day: '2027-01-02', terms: 'Prepaid', slot: null, other: 0, coming: 0, missing: ['Slot cost'] }, { ff: 'Q', day: '2027-01-02', terms: 'Collect', slot: 0, other: 0, coming: 0, missing: [] }] }
+  const g = fundsOf(buildReport(kd, '2026-12-24')), y = Object.fromEntries(g.rows.map((q) => [q.ship.id, q]))
+  assert.equal(y.X1.freight, 80000); assert.equal(y.X1.locals, 2400); assert.equal(y.X1.when, '2026-12-29'); assert.equal(y.M1.freight, null); assert.equal(g.noSlot, 1); assert.ok(!y.Q) // nothing needed and nothing missing: not in the list
+  assert.ok(!g.rows.concat(g.profits).filter((q) => q.ship.nv).some((q) => /line/i.test(q.missing.join()))); assert.equal(y.c1.freight, x.c1.freight); assert.equal(y.c1.locals, x.c1.locals)
+  assert.equal(g.profit, 6 + 50 - 20); assert.equal(g.apart, -20)
+  const only = fundsOf(buildReport({ ...kd, profit_kinds: ['nv'], profit: kd.profit.slice(1) }, '2026-12-24')); assert.equal(only.profits.find((q) => q.ship.id === 'old').profit, 20000) // freight not given: worked out here as before
+}
+// Y19: Hazira is a port. The word ICD stands only while a booking goes to one
+{ const one = (o) => buildReport({ ...data, invoices: [], buys: [], bkbills: [], bookings: [bk('h', { eta: '2026-12-26', ...o }), bk('none', { eta: '2026-12-26' })] }, '2026-12-24')
+  const h = one({ inland: true, fpod: 'Hazira Port/Surat' }), t = one({ inland: true, fpod: 'ICD TUMB' })
+  assert.ok(!JSON.stringify([h.ships.map((s) => s.dest), h.urgent.map((u) => u.title)]).includes('ICD')); assert.ok(t.urgent.some((u) => u.title === 'CFS or ICD not entered')) }
 console.log('companyFunds: ok')

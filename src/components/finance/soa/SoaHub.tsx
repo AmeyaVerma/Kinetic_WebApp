@@ -6,6 +6,7 @@ import { Loading } from '../../ui/Loading'
 import { useAccess } from '../../../lib/access'
 import { monthTitle } from '../../../lib/soa'
 import { useCompanyKind } from '../../../lib/company'
+import { useFeature } from '../../../lib/features'
 import { freightKind, type FreightKind } from '../../../lib/agentRates'
 import { amountIn, AdminTag, LockPage, useIsAdmin } from '../shared'
 import { CustomerStatement } from './PartyStatement'
@@ -47,7 +48,7 @@ const pillLabel = (w: Where) => (w === 'Not started' ? 'To start' : w)
 
 export function SoaHub() {
   const kind = useCompanyKind()
-  const kinetic = kind === 'kinetic', rks = kind === 'rks'
+  const kinetic = kind === 'kinetic', rks = useFeature('freight_soa') // the RKS sheet; Kinetic freight too (SQL 3649)
   const admin = useIsAdmin()
   const access = useAccess()
   const allowed = admin || access.can('soa.page.view')

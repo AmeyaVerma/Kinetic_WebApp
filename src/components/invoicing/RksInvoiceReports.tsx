@@ -2,6 +2,7 @@ import { TDS_CUT, TDS_NONE } from './RksPaidSidebar'
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ChevronDown, ChevronRight } from 'lucide-react'
+import { RowOpen } from '../ui/RowOpen'
 import { Card } from '../ui/Card'
 import { Button } from '../ui/Button'
 import { Loading } from '../ui/Loading'
@@ -20,7 +21,6 @@ import { ReceiptsDialog, type ReceiptInvoice } from './ReceiptsDialog'
 import { useUrlParam } from '../../lib/useUrlState'
 import { useBackState } from '../../lib/backState'
 import { loadBookings } from '../ops/data'
-import { rowKeys } from '../../lib/tabArrows'
 
 /**
  * RKS invoice and payment reports (SQL 1610 + 1611, Ameya 19 Dec 2026). Shown in Invoicing > Reports and in Finance > Invoice payments.
@@ -387,9 +387,9 @@ export function RksInvoiceReports() {
                   const open = openCust.has(o.key)
                   return (
                     <Fragment key={o.key}>
-                      <tr data-testid="outstanding-customer" className={`cursor-pointer ${open ? 'bg-primary/5' : 'border-b border-border hover:bg-surface-head'}`} onClick={() => toggleCust(o.key)} {...rowKeys(() => toggleCust(o.key))}>
+                      <tr data-testid="outstanding-customer" className={`cursor-pointer ${open ? 'bg-primary/5' : 'border-b border-border hover:bg-surface-head'}`} onClick={() => toggleCust(o.key)}>
                         <td className={`${td} font-medium text-link`}>
-                          <span className="inline-flex items-center gap-1">{open ? <ChevronDown size={14} className="text-text-muted" /> : <ChevronRight size={14} className="text-text-muted" />}<span className={open ? 'font-semibold' : ''}>{o.party}</span></span>
+                          <span className="inline-flex items-center gap-1">{open ? <ChevronDown size={14} className="text-text-muted" /> : <ChevronRight size={14} className="text-text-muted" />}<RowOpen expanded={open}><span className={open ? 'font-semibold' : ''}>{o.party}</span></RowOpen></span>
                         </td>
                         <td className={td}>{o.currency}</td>
                         <td className={`${td} text-right font-mono`}>{o.docs}</td>
