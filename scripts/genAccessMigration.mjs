@@ -1,4 +1,4 @@
-// A1: writes supabase/migrations/0278_access_a1_catalogue_grants.sql from src/lib/accessCatalogue.ts and src/lib/rbac.ts, and the readable
+// A1: writes supabase/migrations_archive/0278_access_a1_catalogue_grants.sql from src/lib/accessCatalogue.ts and src/lib/rbac.ts, and the readable
 // ACCESS_CATALOGUE.md for Ameya. Run: node scripts/genAccessMigration.mjs <notes folder for the md>
 import { writeFileSync, readFileSync } from 'node:fs'
 import { CATALOGUE, ADMIN_ONLY_FIXED } from '../src/lib/accessCatalogue.ts'
@@ -214,7 +214,7 @@ select m.tenant_id, m.user_id, c.key, 'A1: copy of access as it was on 8 Dec 202
 
 commit;
 `
-writeFileSync(new URL('../supabase/migrations/0278_access_a1_catalogue_grants.sql', import.meta.url), sql)
+writeFileSync(new URL('../supabase/migrations_archive/0278_access_a1_catalogue_grants.sql', import.meta.url), sql)
 
 if (notes) {
   const byPage = new Map()
