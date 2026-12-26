@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# SQL 3470 (Pay now, HBL answer by mail) against a throwaway database on a local Postgres (PGHOST/PGPORT/PGUSER as usual). Run from the repo root.
+# SQL 3800 (Pay now, HBL answer by mail) against a throwaway database on a local Postgres (PGHOST/PGPORT/PGUSER as usual). Run from the repo root.
 set -euo pipefail
 db="portal_pay_test_$$"
 psql -qc "do \$\$ begin if not exists (select 1 from pg_roles where rolname = 'service_role') then create role service_role; end if; end \$\$" postgres # a new cluster has none

@@ -1,5 +1,5 @@
 /**
- * "View as customer" (rule 24, SQL 3473): an Admin opens the customer portal in its own tab as one login sees it. This tab names the login in a header
+ * "View as customer" (rule 24, SQL 3803): an Admin opens the customer portal in its own tab as one login sees it. This tab names the login in a header
  * on the portal's own calls; the database checks the Admin and makes the call read-only. No imports, so tests can run it in node.
  */
 export const VIEW_AS_HEADER = 'x-sd-view-as'

@@ -1,4 +1,4 @@
--- Added by kl-shared-db.sh after 3470 to 3474: the parts of 3520, 3560 and 3620 the portal functions lean on, more than one company, and what the checks need of them.
+-- Added by kl-shared-db.sh after 3800 to 3804: the parts of 3520, 3560 and 3620 the portal functions lean on, more than one company, and what the checks need of them.
 alter table public.tenants add company_kind text; update public.tenants set company_kind = 'rks';
 insert into public.tenants (id, portal_kinds, portal_code, name, company_kind) values (u(1100), '{customer,agent}', 'kinetic', 'Kinetic demo', 'kinetic'), (u(1200), '{}', 'fedrex', 'Fedrex demo', 'fedrex');
 create table public.kl_settings (tenant_id uuid, key text, value jsonb, note text, updated_by text, primary key (tenant_id, key));
@@ -13,14 +13,14 @@ create or replace function public.access_new(t uuid, usr uuid, r text, k text) r
   select r = 'admin' or (r = 'finance' and k like 'acc.%') or (r = 'documentation' and (k like 'rb.%' or k = 'cust.portal.view')) or (r = 'kdocs' and k = 'kb.documents.use') or (r = 'kfull' and k in ('cust.portal.use', 'cust.portal.view', 'rb.documents.share_portal.use')) $$;
 create or replace function public._detention_rows(t uuid, b boolean) returns table(ff_id uuid, ref text, container_no text, size_type text, discharged_on date, returned_on date, free_days int, free_ends_on date, days_used int, days_left int, over_days int,
   expected numeric, currency text, risk text, risk_rank int) language sql stable as $$ select f.id, f.ref, 'DEMU1234567', '20GP', current_date - 20, null::date, 14, current_date - 6, 20, -6, 6, 45000::numeric, 'INR', 'late', 1 from public.ff_shipments f where f.tenant_id = t and f.ref in ('DEMO1', 'KF1') $$;
--- NVOCC tables, as far as 3700 to 3702 read them
+-- NVOCC tables, as far as 3810 to 3812 read them
 alter table public.bookings add primary key (id), add tenant_id uuid, add module text default 'nvocc', add booking_party_id text;
 create table public.bls (id uuid primary key);
 create function public.portal_can_see_booking(b uuid) returns boolean language sql stable security definer as $$ select exists (select 1 from public.bookings x where x.id = b and x.tenant_id = public.auth_tenant_id() and public.portal_kind() = 'customer' and x.booking_party_id = public.portal_party_id()::text) $$;
 create function public.portal_agent_id() returns uuid language sql stable security definer as $$ select a.agent_id from public.portal_accounts a where a.user_id = auth.uid() $$;
 create or replace function public.portal_me_agent() returns uuid language sql stable as $$ select public.portal_agent_id() $$;
 create policy "portal-payment-proofs insert" on storage.objects for insert to authenticated with check (bucket_id = 'portal-payment-proofs' and split_part(name, '/', 3)::uuid in (select x.id from public.rks_portal_invoices() x where x.paid_at is null));
--- live bodies of 26 Dec 2026 not used by the RKS tests: the call with a file, and the two that 3701 and 3702 change
+-- live bodies of 26 Dec 2026 not used by the RKS tests: the call with a file, and the two that 3811 and 3812 change
 CREATE OR REPLACE FUNCTION public.rks_portal_documents()
  RETURNS TABLE(id uuid, booking_ref text, slot text, version integer, file_name text, published_at timestamp with time zone)
  LANGUAGE sql

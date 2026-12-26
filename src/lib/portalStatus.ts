@@ -16,7 +16,7 @@ export interface PortalStatus {
 export interface PortalStatusInput {
   workflowStatus?: string | null
   onHold?: boolean | null
-  /** The reason in the customer's words (SQL 3472); never the internal one. */
+  /** The reason in the customer's words (SQL 3802); never the internal one. */
   holdLine?: string | null
   lcClosed?: boolean | null
   lcStage?: string | null

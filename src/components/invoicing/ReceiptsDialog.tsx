@@ -30,7 +30,7 @@ import { RksPaidSidebar } from './RksPaidSidebar'
  */
 export interface ReceiptInvoice {
   id: string; ref: string; currency: string; total: number; party: string | null
-  /** What the customer reported with Pay now on the portal (SQL 3470): the UTR, date and payment advice are filled in from it, still to be checked. */
+  /** What the customer reported with Pay now on the portal (SQL 3800): the UTR, date and payment advice are filled in from it, still to be checked. */
   told?: { on: string | null; amount: number | null; reference: string | null; proof: string | null }
 }
 interface Receipt extends ReceiptLike {

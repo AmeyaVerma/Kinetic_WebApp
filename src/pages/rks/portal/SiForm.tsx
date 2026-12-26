@@ -11,7 +11,7 @@ import { loadRksShipment, sendSi } from './rksPortal'
 import { siProblem, siStart, type SiForm, type SiKey } from './rksPortalCalc'
 
 /**
- * Shipping instructions as a form (docs/KINETIC_PORTAL_RULES.md, rule 4; SQL 3712), for table bookings and freight. Staff check it before anything goes
+ * Shipping instructions as a form (docs/KINETIC_PORTAL_RULES.md, rule 4; SQL 3822), for table bookings and freight. Staff check it before anything goes
  * on the booking. One they did not accept opens again as it was sent, with the reason.
  */
 export function SiPage({ company, canWrite }: { company: CompanyKind; canWrite: boolean }) {

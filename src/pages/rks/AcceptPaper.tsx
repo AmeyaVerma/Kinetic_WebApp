@@ -10,7 +10,7 @@ import { uploadFiles } from '../../lib/ffDocs'
 import { useAccess } from '../../lib/access'
 import { formRows, siTick, slotOf, staysOnRequest, type PaperAsk } from './paperRules'
 
-/** Staff check a paper from a Kinetic customer before it goes on the booking (SQL 3712): an SI field by field, a file by its tick. */
+/** Staff check a paper from a Kinetic customer before it goes on the booking (SQL 3822): an SI field by field, a file by its tick. */
 export function AcceptPaper({ ask, onDone, onClose }: { ask: PaperAsk; onDone: () => void; onClose: () => void }) {
   const rows = useMemo(() => (ask.form ? formRows(ask.form, ask.current) : []), [ask])
   const [take, setTake] = useState<ReadonlySet<string>>(() => new Set(rows.filter((r) => r.can && !r.same).map((r) => r.key)))

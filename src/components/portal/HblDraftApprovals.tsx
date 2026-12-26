@@ -57,7 +57,7 @@ export function HblDraftApprovals({ onCount, draft = 'HBL draft' }: { onCount?: 
   if (rows === undefined) return <PCard><Loading rows={2} /></PCard>
   if (rows === null || rows.length === 0) return <PCard pad={false}><Empty>No {draft}s yet. When one is ready, it appears here for you to approve or correct.</Empty></PCard>
 
-  const least = draft === 'BL draft' ? 5 : 3 // the database asks for as many letters (SQL 3710)
+  const least = draft === 'BL draft' ? 5 : 3 // the database asks for as many letters (SQL 3820)
   const correct = (d: PortalHblDraft) => { setOpen(d.id); setConfirm(null); setText(''); setMsg(null) }
   return (
     <PCard pad={false}>

@@ -1,4 +1,4 @@
--- The live bodies (26 Dec 2026) of two more functions that 3472 changes, with a stand-in for the mail queue.
+-- The live bodies (26 Dec 2026) of two more functions that 3802 changes, with a stand-in for the mail queue.
 create table public.told (event text, usr uuid, subject text);
 create function public.enqueue_notification(t uuid, e text, usr uuid, s text, b text, k text, id text) returns void language sql as $$ insert into public.told values (e, usr, s) $$;
 create table if not exists public.bookings (id uuid, booking_ref text);

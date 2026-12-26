@@ -59,7 +59,7 @@ export function boxLine(box: RksBox, kl?: { export: boolean }): { text: string; 
 }
 
 
-/** The keys kl_portal_send_si keeps (SQL 3712). Everything is text. */
+/** The keys kl_portal_send_si keeps (SQL 3822). Everything is text. */
 export const SI_KEYS = ['shipper', 'consignee', 'notify_party', 'cargo_description', 'hs_code', 'packages', 'package_type', 'gross_weight_kg', 'net_weight_kg', 'measurement_m3', 'marks', 'note'] as const
 export type SiKey = (typeof SI_KEYS)[number]
 export type SiForm = Record<SiKey, string>

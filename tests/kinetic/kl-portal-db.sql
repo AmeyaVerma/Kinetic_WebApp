@@ -1,4 +1,4 @@
--- The Kinetic customer portal on NVOCC bookings (SQL 3710 to 3714) as the real roles, on a LOCAL copy. Run by kl-portal-db.sh. Made-up people and bookings; rolled back.
+-- The Kinetic customer portal on NVOCC bookings (SQL 3820 to 3824) as the real roles, on a LOCAL copy. Run by kl-portal-db.sh. Made-up people and bookings; rolled back.
 \set QUIET 1
 \set ON_ERROR_STOP 1
 \pset format unaligned

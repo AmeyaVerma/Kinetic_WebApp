@@ -9,7 +9,7 @@ import { day, loadRksBank, money, PROOF_TYPES, reportPayments, type RksBank, typ
 
 /**
  * Pay now (Siddharth, 26 Dec 2026): "they can pay through the erp but not really". There is no payment gateway: the customer sees our bank details,
- * pays by bank transfer, then gives the UTR for one or several invoices. Finance checks the bank and records the payment (SQL 3470).
+ * pays by bank transfer, then gives the UTR for one or several invoices. Finance checks the bank and records the payment (SQL 3800).
  */
 const todayIst = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })
 const nameOf = (i: RksInvoice) => i.invoiceNo ?? i.docKind

@@ -142,7 +142,7 @@ export function DocumentMakerTab({ booking, onlyOwnDirection, croLine }: {
   const role = viewAsRole ?? user?.role
   const canWrite = role === 'admin' || role === 'ops' || role === 'staff'
   const dbId = booking.dbId
-  // Kinetic (SQL 3710): the arrival notice and the DO reach the customer only on this press
+  // Kinetic (SQL 3820): the arrival notice and the DO reach the customer only on this press
   const access = useAccess()
   const sends = useFeature('portal_rules') && kinetic && canWrite && booking.module === 'nvocc'
   // 1730 (change 5): on Kinetic, while the KYC block is on and this booking's customer is short (and the booking is not a running

@@ -13,14 +13,14 @@ The Kinetic customer portal follows the RKS rules (`docs/KINETIC_PORTAL_RULES.md
 - Old unpaid detention is a line on the Release card. An Admin passes it with "Release before payment"; in freight with the early DO release. An unpaid detention proforma counts too.
 - Older Zoho invoices on table bookings show to the customer as Paid, as the release rule counts them. Freight ones still show as owed.
 
-**Database**, after 3620, each in one transaction with its proof: 3700, 3701, 3702, 3710, 3711, 3712, 3713, 3714. Then 3720, which turns it on.
+**Database**, after 3620, each in one transaction with its proof: 3810, 3811, 3812, 3820, 3821, 3822, 3823, 3824. Then 3830, which turns it on.
 
 **Order**
-1. 3470 to 3474, then 3500 to 3620, as in their notes. All files from 3470 to 3720 were run in this order on a copy with default database settings: none stops.
-2. 3700 to 3714. Nothing changes yet for Kinetic.
+1. 3800 to 3804, then 3500 to 3620, as in their notes. All files from 3800 to 3830 were run in this order on a copy with default database settings: none stops.
+2. 3810 to 3824. Nothing changes yet for Kinetic.
 3. Edge function `portal-login-create`. `portal-download` does not change.
 4. The web app.
-5. 3720 last. From then on every House BL needs the customer's approval or the mail tick, and that tick is only in the new web app.
+5. 3830 last. From then on every House BL needs the customer's approval or the mail tick, and that tick is only in the new web app.
 
 **Tested**
 - Types, production build, `oxlint` (no errors), `node tests/portal/run.mjs`, `node tests/kinetic/run.mjs`, `portalStaff` and `features` tests.
@@ -35,9 +35,9 @@ The Kinetic customer portal follows the RKS rules (`docs/KINETIC_PORTAL_RULES.md
 - The staff screens against the real database, and as a non-Admin.
 - A real login and password, real file downloads, "View as" on Kinetic's own address.
 - A freight paper going to the Documents tab, and the freight DO step after an early release.
-- `tests/kinetic/release-rule-db` has one line ("portal words" in `gaps.sql`) that fails once 3714 is in: it calls an old customer function that 3714 closes. With 3720 on, more of its lines stop, because the BL waits for the customer. The freight part of that folder already failed on made-up data before these files.
+- `tests/kinetic/release-rule-db` has one line ("portal words" in `gaps.sql`) that fails once 3824 is in: it calls an old customer function that 3824 closes. With 3830 on, more of its lines stop, because the BL waits for the customer. The freight part of that folder already failed on made-up data before these files.
 
-**Undo**: 3720_undo first (everything is off again), then the previous web app, then 3714 to 3700 in reverse. 3700_undo deletes the record of what was sent to customers. 3712_undo renames accepted customer papers to "Internal: ...", so agents still do not see them.
+**Undo**: 3830_undo first (everything is off again), then the previous web app, then 3824 to 3810 in reverse. 3810_undo deletes the record of what was sent to customers. 3822_undo renames accepted customer papers to "Internal: ...", so agents still do not see them.
 
 ## For the owner, before the first login
 - KYC: no matched Kinetic customer has complete KYC, so no login can be made until the papers are in.

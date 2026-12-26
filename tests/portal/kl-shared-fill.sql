@@ -1,4 +1,4 @@
--- Stand-ins for 3710 to 3713: one NVOCC booking 'NV1' of the customer u(1200 + 1), so the shared functions can be seen joining both trades.
+-- Stand-ins for 3820 to 3823: one NVOCC booking 'NV1' of the customer u(1200 + 1), so the shared functions can be seen joining both trades.
 create function public._t_kl_mine() returns boolean language sql stable security definer set search_path to 'public' as $$
   select public._portal_rules_on(public.auth_tenant_id()) and public.kl_tenant(public.auth_tenant_id()) and public.rks_portal_party() = '00000000-0000-0000-0000-000000001201'::uuid $$;
 create or replace function public._kl_portal_rows()

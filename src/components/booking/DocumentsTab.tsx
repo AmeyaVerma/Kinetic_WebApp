@@ -100,7 +100,7 @@ export function DocumentsTab({
   const effectiveRole = viewAsRole ?? currentUser?.role
   const isAdmin = effectiveRole === 'admin'
   const rules = useFeature('portal_rules'), kind = useCompanyKind()
-  const customerAnswers = rules && kind === 'kinetic' // the customer answers the sent draft (SQL 3710)
+  const customerAnswers = rules && kind === 'kinetic' // the customer answers the sent draft (SQL 3820)
 
   useEffect(() => {
     fetchDocuments(booking.id)

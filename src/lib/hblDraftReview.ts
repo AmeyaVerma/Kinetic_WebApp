@@ -24,7 +24,7 @@ export interface HblDraftReview {
   correction: string | null
   withdrawn_at: string | null
   withdrawn_by_name: string | null
-  /** SQL 3470: 'Mail' when staff ticked "Customer confirmed on mail"; recorded_by_name is who ticked. */
+  /** SQL 3800: 'Mail' when staff ticked "Customer confirmed on mail"; recorded_by_name is who ticked. */
   decided_via?: 'Portal' | 'Mail' | null
   recorded_by_name?: string | null
 }
@@ -43,7 +43,7 @@ export interface PortalHblDraft {
   correction: string | null
   can_open: boolean
   can_answer: boolean
-  /** Approved already, HBL not issued yet: a correction can still be asked (SQL 3472). */
+  /** Approved already, HBL not issued yet: a correction can still be asked (SQL 3802). */
   can_correct?: boolean
 }
 
@@ -65,7 +65,7 @@ export async function sendHblDraftToPortal(fileId: string): Promise<{ ok: boolea
   return { ok: false, message: error.message }
 }
 
-/** Staff: tick or untick "Customer confirmed on mail" (SQL 3470). Returns an error message, or null. */
+/** Staff: tick or untick "Customer confirmed on mail" (SQL 3800). Returns an error message, or null. */
 export async function tickHblDraftMail(fileId: string, confirmed: boolean): Promise<string | null> {
   const { error } = await supabase.rpc('rks_hbl_draft_mail_tick', { p_file: fileId, p_confirmed: confirmed })
   return !error ? null : missing(error) ? 'This tick is not switched on yet.' : error.message

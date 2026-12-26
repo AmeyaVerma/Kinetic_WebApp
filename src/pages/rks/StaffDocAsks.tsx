@@ -32,7 +32,7 @@ export function StaffDocAsks({ onOpenThread }: { onOpenThread: (threadId: string
   const [asks, setAsks] = useState<StaffAsk[] | null>(null)
   const [show, setShow] = useState<'open' | 'all'>('open')
   const [err, setErr] = useState('')
-  // Kinetic (SQL 3712): a paper is checked here and goes on the booking from here
+  // Kinetic (SQL 3822): a paper is checked here and goes on the booking from here
   const rules = useFeature('portal_rules'), kind = useCompanyKind()
   const checks = rules && kind === 'kinetic'
   const [open, setOpen] = useState<string | null>(null)
@@ -50,7 +50,7 @@ export function StaffDocAsks({ onOpenThread }: { onOpenThread: (threadId: string
     const why = window.prompt(`What is wrong with the ${a.doc_type}? ${a.owner_name ?? 'They'} will see this and send it again.`)?.trim()
     if (!why) return
     const { error } = await supabase.rpc('staff_doc_ask_reject', { p_ask: a.id, p_reason: why })
-    if (error) setErr(missingFn(error.message) ? 'Rejecting is not switched on yet (SQL 3473).' : error.message); else void load()
+    if (error) setErr(missingFn(error.message) ? 'Rejecting is not switched on yet (SQL 3803).' : error.message); else void load()
   }
   const shown = (asks ?? []).filter((a) => show === 'all' || a.status === 'Open' || a.status === 'Sent')
   return (

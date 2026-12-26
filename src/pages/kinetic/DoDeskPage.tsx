@@ -51,7 +51,7 @@ export function DoDeskPage() {
   const [issuing, setIssuing] = useState(false)
   const [msg, setMsg] = useState('')
 
-  // the customer pressed Request DO on the portal (SQL 3713); sending the DO closes it
+  // the customer pressed Request DO on the portal (SQL 3823); sending the DO closes it
   const rules = useFeature('portal_rules')
   const [asked, setAsked] = useState<ReadonlySet<string>>(new Set())
   const load = useCallback(async () => {

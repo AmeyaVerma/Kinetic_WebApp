@@ -13,7 +13,7 @@ import { addressMovesOn, companyAddressUrl, switchAddressFor } from '../../lib/c
 import { shortName } from '../portalShell/names'
 
 /**
- * Customer portal logins on the party page of RKS and Kinetic, for Admins (docs/RKS_PORTAL_RULES.md rules 1 to 7 and 24 to 26; SQL 1620 and 3473, edge function
+ * Customer portal logins on the party page of RKS and Kinetic, for Admins (docs/RKS_PORTAL_RULES.md rules 1 to 7 and 24 to 26; SQL 1620 and 3803, edge function
  * portal-login-create). Nothing is mailed: the temporary password is shown once, here, for staff to pass on. The database decides everything.
  */
 interface LoginRow { id: string; name: string | null; email: string | null; portal_role: string; created_at: string; last_sign_in_at: string | null; is_test: boolean }
@@ -60,7 +60,7 @@ export function PortalLoginsCard({ partyId }: { partyId: string }) {
     const [l, o] = await Promise.all([supabase.rpc('portal_staff_logins', { p_party: partyId }), supabase.rpc('portal_staff_overview', { p_party: partyId })])
     const e = l.error ?? o.error
     if (e) {
-      // before SQL 3473 is on a database the card stays away instead of offering buttons that fail
+      // before SQL 3803 is on a database the card stays away instead of offering buttons that fail
       if (e.code === 'PGRST202' || e.code === '42883') setState('missing'); else setErr(e.message)
       setRows([]); return
     }

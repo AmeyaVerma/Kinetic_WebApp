@@ -6,7 +6,7 @@ import { build } from 'rolldown'
 const sql = fs.readFileSync('supabase/migrations/3620_features.sql', 'utf8'), undo = fs.readFileSync('supabase/migrations/3620_undo.sql', 'utf8')
 const inSql = [...sql.split('cross join (values')[1].split(') v(key, note)')[0].matchAll(/^\s*\('([a-z_]+)',/gm)].map((m) => m[1])
 const inUndo = [...undo.split('where key in (')[1].matchAll(/'([a-z_]+)'/g)].map((m) => m[1]).filter((k) => k !== 'reload schema')
-const later = fs.readFileSync('supabase/migrations/3700_portal_rules_switch.sql', 'utf8') // the customer portal switch came later
+const later = fs.readFileSync('supabase/migrations/3810_portal_rules_switch.sql', 'utf8') // the customer portal switch came later
 assert.ok(/select t\.id, 'portal_rules', 'false'::jsonb/.test(later) && /company_kind = 'kinetic'/.test(later), 'portal_rules starts off, for Kinetic only')
 assert.ok(/select t\.id, v\.key, 'false'::jsonb/.test(sql), 'every new switch starts off')
 assert.ok(/where t\.company_kind = 'kinetic'/.test(sql), 'rows for Kinetic only')

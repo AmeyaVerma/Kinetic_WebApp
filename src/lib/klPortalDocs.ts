@@ -2,7 +2,7 @@ import { supabase } from './supabaseClient'
 import type { Booking } from './types'
 
 /**
- * What was sent to the customer on a Kinetic NVOCC booking (SQL 3710): our BL draft and its answer, the BL, the arrival notice and the DO.
+ * What was sent to the customer on a Kinetic NVOCC booking (SQL 3820): our BL draft and its answer, the BL, the arrival notice and the DO.
  * The PDF is made in the staff browser and saved apart, so the customer keeps exactly what was sent. The database decides what may go.
  */
 export type SentSlot = 'HBL_DRAFT' | 'HBL' | 'CAN' | 'DO'

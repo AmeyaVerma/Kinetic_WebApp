@@ -1,7 +1,7 @@
 import type { SlotKey } from '../../lib/ffDocs'
 import { isSiPaper } from '../../components/portalShell/names'
 
-/** Papers from a Kinetic customer, plain rules (SQL 3712). No Supabase, so tests can load them. */
+/** Papers from a Kinetic customer, plain rules (SQL 3822). No Supabase, so tests can load them. */
 export interface PaperAsk {
   id: string; thread_id: string; doc_type: string; ref: string | null
   /** the SI as typed */ form?: Record<string, unknown> | null; kind?: 'nvocc' | 'ff' | null; record_id?: string | null; /** the booking's values of the same fields now */ current?: Record<string, unknown> | null

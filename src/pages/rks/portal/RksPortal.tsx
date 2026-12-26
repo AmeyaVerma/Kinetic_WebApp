@@ -38,7 +38,7 @@ import { roleCan } from '../../../lib/portalRoles'
 
 /**
  * The customer portal of RKS and Kinetic (portal pack section 6, screens R02 to R07; docs/RKS_PORTAL_RULES.md, docs/KINETIC_PORTAL_RULES.md).
- * Reads only through SQL 1201/1202. A Kinetic row is a freight shipment or a table booking (`kind`, SQL 3701 and 3711).
+ * Reads only through SQL 1201/1202. A Kinetic row is a freight shipment or a table booking (`kind`, SQL 3811 and 3821).
  * Requests, Notifications and Company profile are shared with the Kinetic portals (components/portalShell).
  */
 const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })
@@ -50,7 +50,7 @@ export function RksPortal(props: PortalProps) {
   return props.home.companyCode === 'kinetic' && !props.home.portalRules ? <NotReady {...props} /> : <Portal {...props} />
 }
 
-/** Kinetic before SQL 3720. */
+/** Kinetic before SQL 3830. */
 function NotReady({ user, home, onLeave }: PortalProps) {
   const { signOut } = useAuthStore()
   const out = () => (onLeave ? onLeave() : void signOut())
@@ -316,7 +316,7 @@ function ShipmentPage({ company, rules, tenantId, canWrite, invoices, onChanged 
     try { await requestDo(d.ref); setD({ ...d, canRequestDo: false, doRequested: true }); setDoState({}) } catch (e) { setDoState({ error: e instanceof Error ? e.message : 'Could not send the request.' }) }
   }
   const siPath = `/shipments/${encodeURIComponent(d.ref)}/si`
-  // once the BL is issued a change is a message, as the database says too (SQL 3712)
+  // once the BL is issued a change is a message, as the database says too (SQL 3822)
   const siOpen = kinetic && canWrite && d.canSendSi && portalBucket(st) !== 'delivered' && portalBucket(st) !== 'other'
   const import_ = (d.direction ?? '').toLowerCase() === 'import'
   const facts: [string, string | null][] = [

@@ -30,7 +30,7 @@ import { useTdsLetter } from '../invoicing/TdsLetterStrip'
  */
 interface Inv { made_in_erp?: boolean | null; id: string; erp_ref: string | null; invoice_no: string | null; doc_kind: string; status: string; currency: string; grand_total: number | null; total_inr: number | null; invoice_date: string; due_date: string | null; locked_at: string | null; zoho_invoice_id: string | null; zoho_status: string | null; type: string; tax_treatment: string | null; party_name: string | null }
 interface Rec extends ReceiptLike { invoice_id: string; received_on: string; created_at: string }
-/** Customer portal (SQL 3470): is it on the portal, and what the customer told us they paid. */
+/** Customer portal (SQL 3800): is it on the portal, and what the customer told us they paid. */
 interface OnPortal { id: string; published_to_portal: boolean; reported_at: string | null; reported_paid_on: string | null; reported_amount: number | null; reported_reference: string | null; reported_proof_path: string | null }
 
 /** Paid / Part paid / Overdue / Pending for one issued Tax Invoice (same rule as rks_invoice_report in SQL 1610). */
@@ -46,7 +46,7 @@ function payWord(i: { status: string; zoho_status: string | null; due_date: stri
 const payTone = (w: string) => (w === 'Paid' ? 'bg-emerald-100 text-emerald-800' : w === 'Overdue' ? 'bg-red-100 text-red-800' : w === 'Part paid' ? 'bg-amber-100 text-amber-800' : 'bg-surface-head text-text-2')
 interface Line { id: string; invoice_id: string; line_no: number | null; particulars: string; qty: number; uom: string | null; rate: number; amount: number; gst_rate: number | null }
 
-type Props = { /** Kinetic NVOCC (3701): only the Payment table; the tab around it keeps its own invoice panels */ paymentOnly?: boolean; onHold?: boolean; booking?: { id: string; ref: string }; ff?: { id: string; ref: string }; partyId?: string | null; prefill?: { lines: PrefillCharge[]; nonce: number }; lane?: { mode?: string | null; origin?: string | null; destination?: string | null } }
+type Props = { /** Kinetic NVOCC (3811): only the Payment table; the tab around it keeps its own invoice panels */ paymentOnly?: boolean; onHold?: boolean; booking?: { id: string; ref: string }; ff?: { id: string; ref: string }; partyId?: string | null; prefill?: { lines: PrefillCharge[]; nonce: number }; lane?: { mode?: string | null; origin?: string | null; destination?: string | null } }
 
 const KINDS = [
   { cur: 'USD', title: 'Freight invoice', sub: 'USD, no GST' },
@@ -107,7 +107,7 @@ export function BookingInvoicingTab(props: Props) {
   }, [id, col, admin, rks, props.paymentOnly])
   useEffect(() => { void load() }, [load])
 
-  // the customer's PDF copy follows the invoice (SQL 3471): saved again when the one on the portal no longer matches
+  // the customer's PDF copy follows the invoice (SQL 3801): saved again when the one on the portal no longer matches
   const mayPublish = access.can('acc.invoice.publish.use') || (!!props.paymentOnly && access.can('acc.invoice.request_release.use'))
   const shown = [...portal.values()].filter((x) => x.published_to_portal).map((x) => x.id).sort().join(',')
   useEffect(() => {

@@ -1,4 +1,4 @@
--- SQL 3470 on a bare local Postgres with stand-ins for the tables and helpers it leans on.   bash tests/portal/pay-db.sh
+-- SQL 3800 on a bare local Postgres with stand-ins for the tables and helpers it leans on.   bash tests/portal/pay-db.sh
 \set ON_ERROR_STOP 1
 do $$ begin
   if not exists (select 1 from pg_roles where rolname = 'anon') then create role anon; end if;
@@ -243,8 +243,8 @@ update public.invoices set invoice_date = date '2020-01-15' where id = u(402);
 insert into public.closed_months values (u(100), date '2020-01-01');
 insert into public.ff_doc_files (id, tenant_id, ff_shipment_id, slot, version) values (u(500), u(100), u(300), 'HBL_DRAFT', 1), (u(501), u(100), u(300), 'HBL', 1), (u(502), u(100), u(301), 'HBL_DRAFT', 1);
 
-\ir ../../supabase/migrations/3470_portal_pay_now_and_hbl_by_mail.sql
-\ir ../../supabase/migrations/3470_proof.sql
+\ir ../../supabase/migrations/3800_portal_pay_now_and_hbl_by_mail.sql
+\ir ../../supabase/migrations/3800_proof.sql
 
 create function public.who(n int) returns void language sql as $$ select set_config('t.uid', public.u(n)::text, false) $$;
 create function public.ok(what text, yes boolean) returns void language plpgsql as $$ begin if yes is not true then raise exception 'FAIL %', what; end if; raise notice 'PASS %', what; end $$;
@@ -331,9 +331,9 @@ select refused('a corrected draft is not ticked again: a new one is uploaded', f
 insert into ff_hbl_draft_reviews (tenant_id, ff_shipment_id, doc_file_id, version, sent_at, status) values (u(100), u(300), u(500), 1, clock_timestamp(), 'Approved');
 select refused('a portal yes cannot be unticked', format('select rks_hbl_draft_mail_tick(%L, false)', u(500)), 'no mail tick');
 
--- 3471: the customer's PDF
-\ir ../../supabase/migrations/3471_portal_invoice_pdf.sql
-\ir ../../supabase/migrations/3471_proof.sql
+-- 3801: the customer's PDF
+\ir ../../supabase/migrations/3801_portal_invoice_pdf.sql
+\ir ../../supabase/migrations/3801_proof.sql
 insert into invoices (id, tenant_id, invoice_no, ff_shipment_id, party_id, grand_total, doc_kind, locked_at, invoice_date) values (u(410), u(100), 'PF1', u(301), u(200), 800, 'Proforma', null, date '2020-01-10');
 insert into approved values (u(410), 800);
 create function put(n text) returns void language plpgsql as $$ begin set local role authenticated; insert into storage.objects values ('booking-documents', n); reset role; end $$;
@@ -360,10 +360,10 @@ select who(2); select ok('as a Tax Invoice it needs its own copy', want(410) <> 
 update invoices set pdf_path = 'x/hand.pdf' where id = u(401); select ok('a PDF attached by hand is left alone', want(401) is null);
 select who(11); select ok('and still opens', (select pdf_path = 'x/hand.pdf' from portal_invoice_file(u(401)))); select who(3);
 \ir rules-db.sql
-\ir ../../supabase/migrations/3471_undo.sql
-select ok('3471 undone', to_regprocedure('public.rks_portal_pdf_wanted(uuid[])') is null and not exists (select 1 from invoices where pdf_path like '%portal-invoices%') and not exists (select 1 from _functions_before where migration = 3471));
+\ir ../../supabase/migrations/3801_undo.sql
+select ok('3801 undone', to_regprocedure('public.rks_portal_pdf_wanted(uuid[])') is null and not exists (select 1 from invoices where pdf_path like '%portal-invoices%') and not exists (select 1 from _functions_before where migration = 3801));
 
-\ir ../../supabase/migrations/3470_undo.sql
+\ir ../../supabase/migrations/3800_undo.sql
 do $$ begin perform approve_ff_doc_file(u(500), true); end $$;
 select ok('undo puts the old functions back', (select approved_at is not null from ff_doc_files where id = u(500)) and to_regprocedure('public.rks_portal_bank()') is null and not exists (select 1 from _functions_before));
 \echo pay-db ok

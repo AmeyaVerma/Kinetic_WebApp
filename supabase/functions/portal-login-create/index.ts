@@ -1,4 +1,4 @@
-// Staff add a customer portal login from the party page (features 19 Dec 2026, section 4; SQL 1620), and give a new password (SQL 3473).
+// Staff add a customer portal login from the party page (features 19 Dec 2026, section 4; SQL 1620), and give a new password (SQL 3803).
 // Nothing is mailed. The login gets a temporary password, shown once to the Admin who made it; the customer must set their own at the first
 // sign-in (rule 4 of docs/RKS_PORTAL_RULES.md): until then the database opens nothing for them.
 //

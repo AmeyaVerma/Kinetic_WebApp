@@ -84,7 +84,7 @@ function OneBl({ booking, data, row, rows, back }: { booking: Booking; data: KlB
   const canWrite = admin || access.can('kb.documents.use')
   const locked = !canWrite || row.status !== 'Draft', isDraft = row.status === 'Draft'
   const gate = useKlBookingGate(booking.dbId), kyc = gate?.blocked ? `Blocked: ${blockReason(gate)}` : null
-  // the customer's side of a House BL (SQL 3710)
+  // the customer's side of a House BL (SQL 3820)
   const asksCustomer = useFeature('portal_rules') && row.role === 'House' && row.status !== 'Cancelled'
   const sent = useSent(booking.dbId, asksCustomer, row.version)
   const d = useBlDraft(row.id, row.current_fields, row.version, locked, () => void reload())

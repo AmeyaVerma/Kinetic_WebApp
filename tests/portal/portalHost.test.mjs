@@ -148,7 +148,7 @@ t('RKS logins only on rks.shippingdesk.in (1620)', () => {
   assert.ok(!portalHostAllowed('rks', 'kinetic.shippingdesk.in')); assert.ok(!portalHostAllowed('rks', 'kinetic-web-app.vercel.app'));
   assert.ok(!portalHostAllowed('rks', 'rks-evil.example.com')); assert.ok(portalHostAllowed('rks', 'localhost'));
 });
-t('view as customer: only portal calls carry it, nothing is sent (3473)', () => {
+t('view as customer: only portal calls carry it, nothing is sent (3803)', () => {
   const id = '00000000-0000-0000-0000-000000000001', r = 'https://x/rest/v1/rpc/';
   assert.equal(viewHeader(r + 'rks_portal_home', id), id); assert.equal(viewHeader(r + 'rks_portal_home', null), null);
   for (const u of [r + 'portal_view_as_start', r + 'notify_user', 'https://x/rest/v1/profiles', 'https://x/functions/v1/portal-download']) assert.equal(viewHeader(u, id), null);

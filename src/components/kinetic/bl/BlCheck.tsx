@@ -29,7 +29,7 @@ export function serverLines(row: KlBlRow, c: BlChecks | null, kyc: string | null
 /** Step 4: one list of everything that is needed before the BL goes out. */
 export function BlCheck({ booking, row, own, checks, checksError, kyc, admin, canWrite, me, open, customer, onType, onDone, beforeAsk }: {
   booking: Booking; row: KlBlRow; own: Own[]; checks: BlChecks | null; checksError: boolean; kyc: string | null; admin: boolean; canWrite: boolean; me: string
-  /** how many lines are still open, the approval not counted */ open: number; /** the customer's approval of the draft (SQL 3710) */ customer?: ReactNode
+  /** how many lines are still open, the approval not counted */ open: number; /** the customer's approval of the draft (SQL 3820) */ customer?: ReactNode
   onType: (t: BlType) => void; onDone: () => Promise<void>; /** saves what is typed before the BL is sent or approved */ beforeAsk: () => Promise<boolean>
 }) {
   const [pop, setPop] = useState<Pop | null>(null), [err, setErr] = useState(''), [busy, setBusy] = useState(false)

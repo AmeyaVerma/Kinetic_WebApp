@@ -1,4 +1,4 @@
--- SQL 3700 to 3702 and 3720 at Kinetic, run by kl-shared-db.sh. docs/KINETIC_PORTAL_RULES.md and docs/RKS_PORTAL_RULES.md give the rule numbers.
+-- SQL 3810 to 3812 and 3830 at Kinetic, run by kl-shared-db.sh. docs/KINETIC_PORTAL_RULES.md and docs/RKS_PORTAL_RULES.md give the rule numbers.
 create function public.who(n int, t int default 100) returns void language sql as $$ select set_config('t.uid', public.u(n)::text, false), set_config('t.ten', public.u(t)::text, false) $$;
 create function public.ok(what text, yes boolean) returns void language plpgsql as $$ begin if yes is not true then raise exception 'FAIL %', what; end if; raise notice 'PASS %', what; end $$;
 create function public.refused(what text, q text, like_ text) returns void language plpgsql as $$ begin
@@ -47,16 +47,16 @@ insert into invoices (id, tenant_id, invoice_no, booking_id, party_id, grand_tot
 insert into invoices (id, tenant_id, invoice_no, booking_id, party_id, grand_total, published_to_portal) values (u(1414), u(1100), 'NVHELD', u(1500), u(1201), 900, false);
 insert into approved values (u(1413), 500);
 
-\i :mig/3700_portal_rules_switch.sql
-\i :mig/3700_proof.sql
-\i :mig/3701_portal_rules_customer_side.sql
-\i :mig/3701_proof.sql
-\i :mig/3702_portal_rules_staff_side.sql
-\i :mig/3702_proof.sql
-select ok('RKS: every answer is the same after 3702', rks_answers() = a) from _before;
+\i :mig/3810_portal_rules_switch.sql
+\i :mig/3810_proof.sql
+\i :mig/3811_portal_rules_customer_side.sql
+\i :mig/3811_proof.sql
+\i :mig/3812_portal_rules_staff_side.sql
+\i :mig/3812_proof.sql
+select ok('RKS: every answer is the same after 3812', rks_answers() = a) from _before;
 select who(11); select ok('RKS: two more columns, and the rules read as on', (select bool_and(kind = 'ff' and status_text is null) from rks_portal_shipments()) and (rks_portal_home() ->> 'portal_rules')::boolean and not rks_portal_shipment('DEMO1') ? 'kind');
 
--- ---------- before 3720 Kinetic is as it was
+-- ---------- before 3830 Kinetic is as it was
 select who(1011, 1100);
 select ok('off: Kinetic is told so', not (rks_portal_home() ->> 'portal_rules')::boolean and rks_portal_shipment('KF1') ->> 'hold_line' is null and not rks_portal_shipment('KF1') ? 'kind' and (rks_portal_shipment('KF1') ->> 'do_issued')::boolean);
 select ok('off: the older closed one is still listed, as before', (select count(*) = 2 from rks_portal_shipments()));
@@ -68,13 +68,13 @@ select who(1002, 1100); select ok('off: no portal PDF is asked for', not exists 
 select who(1001, 1100); select refused('off: view as stays closed', format('select portal_view_as_start(%L)', (select id from portal_accounts where user_id = u(1011))), 'Only an Admin');
 begin; select who(1001, 1100); do $$ begin perform rks_send_hbl_draft_to_portal(u(1510)); end $$; select ok('off: the draft mail as before', exists (select 1 from notification_outbox where event_type = 'hbl_draft_sent')); rollback;
 insert into portal_accounts (user_id, tenant_id, party_id, portal_role) values (u(1090), u(1100), u(1203), 'Viewer'); delete from portal_accounts where user_id = u(1090); select ok('off: no KYC stop yet', true);
-create table public._stubs as select pg_get_functiondef(p.oid) d from pg_proc p where p.pronamespace = 'public'::regnamespace and p.prosrc like '%-- stub 3700%';
+create table public._stubs as select pg_get_functiondef(p.oid) d from pg_proc p where p.pronamespace = 'public'::regnamespace and p.prosrc like '%-- stub 3810%';
 select ok('nine stubs', (select count(*) = 9 from _stubs));
 
 \i :here/kl-shared-fill.sql
-\i :mig/3720_portal_rules_on.sql
-\i :mig/3720_proof.sql
-select ok('RKS: every answer is the same after 3720', rks_answers() = a) from _before;
+\i :mig/3830_portal_rules_on.sql
+\i :mig/3830_proof.sql
+select ok('RKS: every answer is the same after 3830', rks_answers() = a) from _before;
 select who(1, 1200); select ok('Fedrex: off', not _portal_rules_on(u(1200)));
 
 -- ---------- one list, both trades
@@ -176,15 +176,15 @@ select who(1004, 1100); begin; select refused('24: staff cannot', format('select
 select who(1001, 1100); select ok('26: one press closes all', portal_staff_logins_close(u(1201)) = 5); select who(1011, 1100); select ok('6: it stops at once', rks_portal_home() is null and not exists (select 1 from rks_portal_shipments()));
 
 -- ---------- every undo, in reverse
-\i :mig/3720_undo.sql
-select ok('3720 undone', not _portal_rules_on(u(1100)) and _portal_rules_on(u(100)));
-do $$ declare r record; begin for r in select d from _stubs loop execute r.d; end loop; end $$; drop function _t_kl_mine(); -- as 3711_undo and its like do
-\i :mig/3702_undo.sql
-\i :mig/3701_undo.sql
-\i :mig/3700_undo.sql
+\i :mig/3830_undo.sql
+select ok('3830 undone', not _portal_rules_on(u(1100)) and _portal_rules_on(u(100)));
+do $$ declare r record; begin for r in select d from _stubs loop execute r.d; end loop; end $$; drop function _t_kl_mine(); -- as 3821_undo and its like do
+\i :mig/3812_undo.sql
+\i :mig/3811_undo.sql
+\i :mig/3810_undo.sql
 select ok('RKS: every answer is the same after the undos', rks_answers() = a) from _before;
 select ok('every function, and who may call it, is as it was', not exists (select 1 from _before b, jsonb_each_text(b.f) e left join pg_proc p on p.oid = to_regprocedure(e.key)
   where p.oid is null or md5(pg_get_functiondef(p.oid)) || coalesce(array_to_string(array(select x::text from unnest(p.proacl) x order by 1), ','), '-') <> e.value));
-select ok('nothing is left behind', to_regclass('public.kl_portal_docs') is null and to_regprocedure('public._kl_portal_rows()') is null and to_regprocedure('public._portal_rules_on(uuid)') is null and not exists (select 1 from _functions_before where migration >= 3700)
+select ok('nothing is left behind', to_regclass('public.kl_portal_docs') is null and to_regprocedure('public._kl_portal_rows()') is null and to_regprocedure('public._portal_rules_on(uuid)') is null and not exists (select 1 from _functions_before where migration >= 3810)
   and not exists (select 1 from kl_settings where key = 'portal_rules') and not exists (select 1 from information_schema.columns where table_name = 'portal_doc_asks' and column_name = 'form'));
 \echo kl-shared-db ok

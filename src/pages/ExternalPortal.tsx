@@ -58,11 +58,11 @@ export function ExternalPortal({ user }: { user: AppUser }) {
   // A Kinetic agent gets the agent portal (SQL 1010); a Kinetic customer the same portal as RKS customers, in green (docs/KINETIC_PORTAL_RULES.md).
   // For RKS and Fedrex accounts kl_portal_me refuses.
   const [kl, setKl] = useState<{ me: PortalMe | null; rks: RksHome | null } | null>(null)
-  const [first, setFirst] = useState<boolean | null>(null) // signed in with the password we gave (SQL 3473)
+  const [first, setFirst] = useState<boolean | null>(null) // signed in with the password we gave (SQL 3803)
   const [failed, setFailed] = useState(false)
   const [tries, setTries] = useState(0)
   const ask = () => void supabase.rpc('portal_must_change_password').then(({ data, error }) => {
-    if (error && error.code !== 'PGRST202' && error.code !== '42883') return setFailed(true) // not "no": the wrong page would open. A database without 3473 has no such call.
+    if (error && error.code !== 'PGRST202' && error.code !== '42883') return setFailed(true) // not "no": the wrong page would open. A database without 3803 has no such call.
     setFailed(false); setFirst(data === true); setTries((n) => n + 1)
   })
   useEffect(ask, [])
