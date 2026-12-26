@@ -34,8 +34,11 @@ import './styles/few-colours.css' // Fewer colours (Siddharth, 23 Dec): one page
 import './styles/quick-motion.css' // Quick and minimal sign-in, chooser and company-opening motion (Siddharth, 22 Dec); loaded last
 import './styles/typography.css' // One font, one size scale, sentence-case labels (Siddharth, 23 Dec); loaded last
 import './styles/phone-view.css' // Phone: short banner, folded Home, thumb-sized buttons; Bookings filter bar in fewer rows (Siddharth, 23 Dec); loaded last
+import './styles/readable-preview.css' // easier to read, preview only and off (26 Dec): see the file
+import './styles/keyboard.css' // the keyboard ring on dark ground, RKS and Kinetic (26 Dec)
 import './styles/screen-edges.css' // no white strips behind the phone's status and address bars (Siddharth, 25 Dec); loaded last
 import App from './App'
+import { installReadablePreview } from './lib/readablePreview'
 import './store/persistedSlices'
 import { supabase } from './lib/supabaseClient'
 import { installErrorTracking } from './lib/errorTracking'
@@ -52,6 +55,7 @@ import { companyKindOf } from './lib/company'
 import { startFeatures } from './lib/features'
 import { tabCompanyKind } from './lib/portalHost'
 
+installReadablePreview() // off unless the address asks for it
 installErrorTracking(supabase)
 // Off unless VITE_SENTRY_DSN is set (docs/SENTRY_SETUP.md).
 void initSentry()
