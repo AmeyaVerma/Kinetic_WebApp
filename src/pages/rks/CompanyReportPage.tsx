@@ -23,7 +23,7 @@ import { downloadXlsx, sheetBrand } from '../../lib/dsrDownload'
 import { NV_PROFIT_RULE } from '../../lib/profitWords'
 import { fundsOf, localPlace, type FundRow, type ProfitRow } from '../../lib/companyFunds'
 import { useNoZoho } from '../../lib/zohoState'
-import { boxesOf, inrShort, monthOf, routesOf, OWED_WORD, STAGE_WORD, sumInr, type BoxState, type OwedPart, type Report, type Ship, type Stage } from '../../lib/companyReport'
+import { boxesOf, emptiesBack, inrShort, monthOf, routesOf, OWED_WORD, STAGE_WORD, sumInr, type BoxState, type OwedPart, type Report, type Ship, type Stage } from '../../lib/companyReport'
 import { mdMargin, sailedIn } from '../../lib/mdHomeKl'
 
 /**
@@ -113,7 +113,7 @@ function RouteTable({ ships, onPick }: { ships: Ship[]; onPick?: (dest: string) 
 
 function Overview({ r, ym, urgent }: { r: Report; ym: string; /** the kind of urgent item a link from Home opened */ urgent: string | null }) {
   const f = useMemo(() => fundsOf(r), [r])
-  const m = monthOf(r, ym), nx = monthOf(r, ymAdd(ym, 1)), c = countStates(r), here = r.open.filter((s) => s.type === 'Import' && s.stage === 'arrived' && !s.toClose), noZoho = useNoZoho()
+  const m = monthOf(r, ym), nx = monthOf(r, ymAdd(ym, 1)), c = countStates(r), here = r.open.filter((s) => s.type === 'Import' && s.stage === 'arrived'), noZoho = useNoZoho()
   const pipe = r.open.filter((s) => s.stage === 'pipeline'), pre = pipe.filter((s) => !s.firm), gone = r.open.filter((s) => s.stage !== 'pipeline' && !s.firm).length, inAll = sumInr(r.receivable), out = sumInr(r.payable), go = (t: Tab) => `/company?tab=${t}`
   const more = (t: Tab) => <Link className="ops-link" to={go(t)}>Full report</Link>
   return (
@@ -148,11 +148,11 @@ function Overview({ r, ym, urgent }: { r: Report; ym: string; /** the kind of ur
       </Card>
       <Card title="BL and DO, arrived imports" right={more('bldo')}>
         <Lines rows={[
-          { k: 'b', label: 'Release BL not received', v: here.filter((s) => !s.blOk).length, tone: 'danger', to: go('bldo') },
+          { k: 'b', label: 'Release BL not received', v: here.filter((s) => !s.blOk && !emptiesBack(s)).length, tone: 'danger', to: go('bldo') },
           // Kinetic is the line on its NVOCC bookings, so there is no DO to receive: it is released or not
-          ...(r.kl ? [{ k: 'n', label: 'DO not released', v: here.filter((s) => !s.doOut).length, to: go('bldo') }] : [
-            { k: 'd', label: 'DO not received from the line', v: here.filter((s) => !s.doIn && !s.doOut).length, to: go('bldo') },
-            { k: 'o', label: 'DO received, not released to the customer', v: here.filter((s) => s.doIn && !s.doOut).length, to: go('bldo') }]),
+          ...(r.kl ? [{ k: 'n', label: 'DO not released', v: here.filter((s) => !s.doOut && !emptiesBack(s)).length, to: go('bldo') }] : [
+            { k: 'd', label: 'DO not received from the line', v: here.filter((s) => !s.doIn && !s.doOut && !emptiesBack(s)).length, to: go('bldo') },
+            { k: 'o', label: 'DO received, not released to the customer', v: here.filter((s) => s.doIn && !s.doOut && !emptiesBack(s)).length, to: go('bldo') }]),
           { k: 'x', label: 'DO released', v: here.filter((s) => s.doOut).length, tone: 'ok', to: go('bldo') },
         ]} />
       </Card>
@@ -321,14 +321,13 @@ function Profit({ r, save, loss, month, all }: { r: Report; save: Save; /** Kine
 }
 
 function BlDo({ r, sp, set, save }: { r: Report; sp: URLSearchParams; set: (k: Record<string, string | null>) => void; save: Save }) {
-  // NVOCC bookings whose empties are all back only wait to be closed: no BL and no DO is to be released on them any more
-  const all = r.ships.filter((s) => s.stage === 'arrived' && s.type === 'Import'), base = all.filter((s) => !s.toClose), left = all.length - base.length, exp = r.open.filter((s) => s.type === 'Export' && s.stage !== 'pipeline')
-  const lists = { bl: base.filter((s) => !s.blOk), do: base.filter((s) => !s.nv && !s.doIn && !s.doOut), out: base.filter((s) => (s.doIn || s.nv) && !s.doOut), done: base.filter((s) => s.doOut), all: base, exp }
+  const base = r.ships.filter((s) => s.stage === 'arrived' && s.type === 'Import'), left = base.filter((s) => emptiesBack(s) && (!s.blOk || !s.doOut)).length, exp = r.open.filter((s) => s.type === 'Export' && s.stage !== 'pipeline')
+  const lists = { bl: base.filter((s) => !s.blOk && !emptiesBack(s)), do: base.filter((s) => !s.nv && !s.doIn && !s.doOut && !emptiesBack(s)), out: base.filter((s) => (s.doIn || s.nv) && !s.doOut && !emptiesBack(s)), done: base.filter((s) => s.doOut), all: base, exp }
   const v = (sp.get('bl') ?? 'all') as keyof typeof lists, rows = [...(lists[v] ?? base)].sort((a, b) => (a.arrivedOn ?? '').localeCompare(b.arrivedOn ?? ''))
   const yes = (d: string | null, ok = false) => (d ? <><Pill tone="ok">Yes</Pill><span className={`block ${muted}`}>{day(d)}</span></> : ok ? <Pill tone="ok">Yes</Pill> : <Pill tone="danger">No</Pill>)
   const excel = () => save('BL and DO', ['Booking', 'Customer', 'Shipper', 'Containers', 'Arrived', 'Release BL', 'DO received', 'DO released', 'DO valid till', 'Pending payment'], rows.map((s) => [s.ref, s.customer, s.shipper, s.n, day(s.arrivedOn), s.bl ? day(s.bl) : s.blOk ? 'Yes' : 'No', day(s.doIn), day(s.doOut), day(s.do_valid), s.owed || '']))
   return <Card title="Release BL and DO, per shipment" right={<Button size="sm" variant="secondary" onClick={excel}><Download size={14} /> Excel</Button>}>
-    <div className="px-5 pb-2 pt-3"><Chips label="Show" value={v} onPick={(x) => set({ bl: x === 'all' ? null : x })} items={[{ v: 'all', label: 'Arrived imports', n: base.length }, { v: 'bl', label: 'Release BL pending', n: lists.bl.length }, { v: 'do', label: 'DO not received', n: lists.do.length }, { v: 'out', label: 'DO not released', n: lists.out.length }, { v: 'done', label: 'DO released', n: lists.done.length }, { v: 'exp', label: 'Exports', n: exp.length }]} />{left > 0 && <p className={`pt-2 ${muted}`}>{plural(left, 'more booking')} with every empty back, only to be closed, not counted here.</p>}</div>
+    <div className="px-5 pb-2 pt-3"><Chips label="Show" value={v} onPick={(x) => set({ bl: x === 'all' ? null : x })} items={[{ v: 'all', label: 'Arrived imports', n: base.length }, { v: 'bl', label: 'Release BL pending', n: lists.bl.length }, { v: 'do', label: 'DO not received', n: lists.do.length }, { v: 'out', label: 'DO not released', n: lists.out.length }, { v: 'done', label: 'DO released', n: lists.done.length }, { v: 'exp', label: 'Exports', n: exp.length }]} />{left > 0 && <p className={`pt-2 ${muted}`}>Not counted as pending: {plural(left, 'booking')} with every empty back, where the BL or the DO was never marked.</p>}</div>
     <List key={v} rows={rows} max={15} empty="No shipment here." cols={[
       { h: 'Booking', cell: (s) => <><Ref id={s.id} r={s.ref} /><span className={`block ${muted}`}>{plural(s.n, 'container')}</span></> }, { h: 'Customer', cell: (s) => <Party s={s} /> },
       { h: v === 'exp' ? 'ETA' : 'Arrived', cell: (s) => <span className="whitespace-nowrap">{day(v === 'exp' ? s.eta : s.arrivedOn)}{s.byDate && <span className="block text-[12px] text-danger">By {s.stage === 'arrived' ? 'ETA' : 'ETD'}, not entered</span>}</span> },

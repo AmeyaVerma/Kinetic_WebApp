@@ -1,6 +1,6 @@
 // Company report for the MD (Siddharth, 23 Dec): stages, routes, money and the 5-day urgent list.
 import assert from 'node:assert/strict'
-import { boxesOf, buildReport, inrShort, monthOf, routesOf, sumInr } from '../../src/lib/companyReport.ts'
+import { boxesOf, buildReport, inrShort, monthOf, routesOf, sumInr, emptiesBack } from '../../src/lib/companyReport.ts'
 import { chosenCustomer, customerKeyOf } from '../../src/lib/customerKey'
 const box = (o = {}) => ({ s: '20GP', dis: null, out: null, cin: null, fin: null, fout: null, drop: null, sail: null, ...o })
 const bk = (id, o = {}) => ({ id, ref: id, type: 'Import', customer: 'ACME LTD', shipper: null, consignee: null, line: 'MSC', line_no: 'L1', pol: 'Mersin', pod: 'Nhava Sheva', fpod: null, inland: false, cfs: null, cha: null, vessel: null, hbl: null, mbl: null,
@@ -73,4 +73,6 @@ assert.equal(inrShort(13084505), 'â‚¹1.31 Cr'); assert.equal(inrShort(7080), 'â‚
   const l = ['', 'ACME'].map((k) => ({ key: customerKeyOf(k) }))
   assert.equal(chosenCustomer(l, ''), undefined); assert.equal(chosenCustomer(l, customerKeyOf('')), l[0]); assert.equal(chosenCustomer(l, 'ACME'), l[1])
 }
+// BL and DO pending leave out what has every container back
+assert.deepEqual([{ toClose: true, states: [] }, { toClose: false, states: ['back', 'back'] }, { toClose: false, states: ['back', 'out'] }, { toClose: false, states: [] }].map(emptiesBack), [true, true, false, false])
 console.log('companyReport: ok')

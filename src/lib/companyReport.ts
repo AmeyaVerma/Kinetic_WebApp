@@ -48,6 +48,8 @@ export interface Ship extends CrBooking {
   firm: boolean; bl: D; blOk: boolean; doIn: D; doOut: D; agentHold: boolean; states: BoxState[]
   invoices: Receivable[]; owed: number; invoiced: boolean; /** Kinetic NVOCC: every empty is back, only closing is left */ toClose: boolean
 }
+/** Every container is back at the depot: no BL and no DO holds anything up on this booking any more, whatever was not marked. */
+export const emptiesBack = (s: Pick<Ship, 'toClose' | 'states'>): boolean => s.toClose || (s.states.length > 0 && s.states.every((x) => x === 'back'))
 export interface Receivable { id: string; no: string; kind: string; party: string; date: D; due: D; inr: number; ff: D; ref: string; days: number; where: 'erp' | 'zoho'; part: OwedPart }
 export interface Payable { id: string; no: string; party: string; date: D; due: D; inr: number | null; days: number; ff: D; ref: string; /** the booking is read from the bill number in an uploaded line invoice */ guess: boolean }
 
