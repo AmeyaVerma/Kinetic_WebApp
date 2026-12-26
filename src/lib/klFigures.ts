@@ -1,3 +1,5 @@
+import type { KlBoxRow } from './klBoxes'
+
 /**
  * The NVOCC figures of the Kinetic Home and the lists they open (E3, with C5 of the bookings package): /nvocc?show=<word> lists exactly the bookings the same function
  * here counts, so a figure and its list can never disagree. Pure; `today` is the date in India. Test bookings never reach these functions.
@@ -20,3 +22,11 @@ export const nvSailing15 = (b: NvFig, today: string) => before(b) && inWindow(da
 export const nvNoEta = (b: NvFig) => before(b) && !day(b.eta)
 export const nvNoHbl = (b: NvFig) => nvLive(b) && !(b.hbl ?? '').trim()
 export const nvThisMonth = (b: NvFig, today: string) => !b.cancelled && day(b.created).startsWith(today.slice(0, 7))
+
+/* ── our containers past their free days (E8): one count for Home, Fleet, Everything and Free days & M&R ── */
+/** Container number → days over, from MNR's own rows (kl_mnr_boxes, whose days come from the container clock), never from the old free days typed on the container. */
+export const lateBoxes = (rows: Pick<KlBoxRow, 'no' | 'back' | 'left'>[]): Map<string, number> => {
+  const m = new Map<string, number>()
+  for (const r of rows) if (r.no && !r.back && r.left !== null && r.left < 0) m.set(r.no, Math.max(m.get(r.no) ?? 0, -r.left))
+  return m
+}

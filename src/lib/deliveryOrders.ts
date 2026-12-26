@@ -83,3 +83,6 @@ export function doChips(rows: DoRow[], people: DoPeople, me: MyLanes, today: str
   return [{ key: 'all', label: 'All', n: rows.length, mine: false }, ...(mine ? [{ key: 'mine', label: 'Mine', n: mine, mine: true }] : []),
     ...order.filter((w) => count.get(w) && !isMine(w, me)).map((w) => ({ key: w, label: whoName(w, people), n: count.get(w)!, mine: false }))]
 }
+
+/** Arrived and not released: the figure of the MD Home and of Everything, and the list it opens. */
+export const doNotOut = (r: Pick<DoRow, 'arrived_on' | 'do_out_on'>) => !!r.arrived_on && !r.do_out_on

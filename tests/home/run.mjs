@@ -4,7 +4,7 @@
 import { execSync } from 'node:child_process'
 import { rmSync } from 'node:fs'
 import { build } from 'rolldown'
-for (const name of ['kpi', 'misReport', 'officeExpenses', 'klHome', 'icdPendency', 'monthFigures', 'emptyOffload', 'companyReport', 'companyFunds', 'lineInvoice', 'deliveryOrder', 'latestUpdate', 'bankSeveral', 'historyStep', 'sheetNumbers', 'docsDue', 'deliveryOrders', 'enquiries', 'bookingGlance', 'bookingWork', 'doneMotion', 'doRelease', 'klWork', 'klFigures']) {
+for (const name of ['kpi', 'misReport', 'officeExpenses', 'klHome', 'icdPendency', 'monthFigures', 'emptyOffload', 'companyReport', 'companyFunds', 'lineInvoice', 'deliveryOrder', 'latestUpdate', 'bankSeveral', 'historyStep', 'sheetNumbers', 'docsDue', 'deliveryOrders', 'enquiries', 'bookingGlance', 'bookingWork', 'doneMotion', 'doRelease', 'klWork', 'klFigures', 'mdHomeKl']) {
   const dir = 'tests/home/_out', out = `${dir}/_${name}.bundle.cjs`
   try {
     if (name === 'kpi') execSync(`npx rolldown tests/home/${name}.test.mjs --format cjs --platform node --file ${out}`, { stdio: 'pipe' })

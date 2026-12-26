@@ -27,6 +27,8 @@ import { arrivingNextDays, lineBookingPending, type FreeRow, type OpsBooking } f
 import { addDays, fmtDay, inr, isoDay, plural, todayIso, usd } from '../ops/format'
 import { MdGo, MdNote, MdRow, MdRows, MdWait } from './MdRow'
 import { GapPills } from './GapPills'
+import { MdFreightCard } from './MdGoingOn'
+import { useMdParts } from '../../lib/simpleView'
 
 /**
  * Home of the MD view (mockups 1 and 2, 25 Dec 2026), the same for Capt. Khurana and Seema. The first row is what needs a decision or a figure
@@ -43,7 +45,7 @@ function usePhone() {
   return p
 }
 /** Read once and again whenever the tab is shown. undefined while loading, null when it could not be read. */
-function useRead<T>(read: () => Promise<T | null>): T | null | undefined {
+export function useRead<T>(read: () => Promise<T | null>): T | null | undefined {
   const [v, setV] = useState<T | null | undefined>(undefined)
   useEffect(() => {
     let live = true
@@ -54,8 +56,8 @@ function useRead<T>(read: () => Promise<T | null>): T | null | undefined {
   }, [read])
   return v
 }
-const readAsks = async (): Promise<ApprovalRequest[] | null> => { const r = await approvalList(); return r.error ? null : r.rows.filter((x) => x.for_me || canPreApprove(x)) }
-const readOwed = async (): Promise<Outstanding | null> => { const { data, error } = await supabase.rpc('rks_invoice_report', { p_include_test: false }); return error ? null : outstandingByCustomer((data as OwedRow[] | null) ?? []) }
+export const readAsks = async (): Promise<ApprovalRequest[] | null> => { const r = await approvalList(); return r.error ? null : r.rows.filter((x) => x.for_me || canPreApprove(x)) }
+export const readOwed = async (): Promise<Outstanding | null> => { const { data, error } = await supabase.rpc('rks_invoice_report', { p_include_test: false }); return error ? null : outstandingByCustomer((data as OwedRow[] | null) ?? []) }
 const readSoa = async (): Promise<SoaAgent[] | null> => { const { data, error } = await supabase.rpc('rks_soa_home'); return error ? null : soaByAgent((data as SoaLine[] | null) ?? []) }
 /** Credit notes a DO waits for: an Admin says yes to them on Invoicing (SQL 3311). */
 const readNotes = async (): Promise<number | null> => { const { data, error } = await supabase.rpc('rks_credit_notes_for_do', {}); return error || !Array.isArray(data) ? null : data.length }
@@ -63,6 +65,7 @@ const readNotes = async (): Promise<number | null> => { const { data, error } = 
 export function MdHome({ err, ready, live, all, free, owed, collected }: { err: string; ready: boolean; live: OpsBooking[] | undefined; /** closed ones too, for the month's figures */ all: OpsBooking[] | undefined; free: FreeRow[] | undefined; owed: Owed; collected: { inr: number; usd: number; n: number } | null | undefined }) {
   const user = useCurrentUser()
   const phone = usePhone()
+  const extra = useMdParts()
   const today = todayIso()
   const report = useCompanyReport()
   const asks = useRead(readAsks), out = useRead(readOwed), soa = useRead(readSoa), notes = useRead(readNotes) ?? 0, kyc = useKycRequestsWaiting(true).length
@@ -145,6 +148,7 @@ export function MdHome({ err, ready, live, all, free, owed, collected }: { err: 
         </Card>}
       </div>
 
+      {extra.includes('freight') && <div className="m-stagger grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3"><MdFreightCard /></div>}
       {!!toMake?.length && <SalesYetToMakeCard rows={toMake} />}
       <HomeSection id="due" title="Due before arrival" parts={[
         freightDue !== null && { key: 'freight', n: freightDue?.rows.length, done: freightDue && !freightDue.rows.length ? { text: 'Freight invoices: all raised', note: freightDue.noEta ? `${plural(freightDue.noEta, 'booking')} with no ETA at POD not checked yet` : undefined } : null, node: <FreightNotRaisedCard data={freightDue} compact allTo="/freight?view=freightdue" /> },
@@ -168,16 +172,16 @@ export function MdHome({ err, ready, live, all, free, owed, collected }: { err: 
 }
 
 /** The first rows of a card, the rest behind one press; `more` = the page that lists them all, once they are many. */
-function Few<T>({ rows, draw, more, max = 3 }: { rows: T[]; draw: (r: T) => ReactNode; more?: string; max?: number }) {
+export function Few<T>({ rows, draw, more, max = 3 }: { rows: T[]; draw: (r: T) => ReactNode; more?: string; max?: number }) {
   const [all, setAll] = useState(false)
   const long = more && rows.length > 10
   return <><MdRows>{(all ? rows : rows.slice(0, max)).map(draw)}</MdRows>
     {rows.length > max && <div className="border-t border-border px-3 pb-2 max-md:px-2">{long ? <Link to={more} className="rkc-link mt-2 inline-flex min-h-8 items-center text-[13px]">All {rows.length}</Link> : <MoreRows n={rows.length} max={max} all={all} onToggle={() => setAll((v) => !v)} />}</div>}</>
 }
-const Counted = ({ n, children }: { n: number | undefined; children: ReactNode }) => <span className="inline-flex items-center gap-2"><span>{children}</span>{!!n && <span className="rkc-pill rkc-count">{n}</span>}</span>
+export const Counted = ({ n, children }: { n: number | undefined; children: ReactNode }) => <span className="inline-flex items-center gap-2"><span>{children}</span>{!!n && <span className="rkc-pill rkc-count">{n}</span>}</span>
 
 /** One proforma: how much, what else this customer owes, and how much changed since it was last sent. */
-function AskRow({ r, out }: { r: ApprovalRequest; out: Outstanding | null | undefined }) {
+export function AskRow({ r, out }: { r: ApprovalRequest; out: Outstanding | null | undefined }) {
   const [changed, setChanged] = useState<number | null>(null)
   useEffect(() => {
     if (!r.resent) return
@@ -203,5 +207,5 @@ const daysTo = (iso: string, today: string) => Math.round((Date.parse(`${iso}T00
 /** 28 Dec, with the year only when it is not this one or the next few months */
 const shortDay = (iso: string) => { const d = iso.slice(0, 10), t = todayIso(); return d < addDays(t, -300) || d > addDays(t, 300) ? fmtDay(d) : new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(`${d}T00:00:00Z`)) }
 const since = (at: string) => { const h = Math.floor((Date.now() - Date.parse(at)) / 3_600_000); return h < 1 ? 'less than an hour' : h < 48 ? plural(h, 'hour') : plural(Math.floor(h / 24), 'day') }
-const greeting = () => { const h = Number(new Intl.DateTimeFormat('en-GB', { hour: '2-digit', hour12: false, timeZone: 'Asia/Kolkata' }).format(new Date())); return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening' }
-const todayLong = () => withWish(new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' }).format(new Date()))
+export const greeting = () => { const h = Number(new Intl.DateTimeFormat('en-GB', { hour: '2-digit', hour12: false, timeZone: 'Asia/Kolkata' }).format(new Date())); return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening' }
+export const todayLong = () => withWish(new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' }).format(new Date()))

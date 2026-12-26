@@ -1,7 +1,7 @@
 // Simple view (SQL 2650): MNR TEU totals, the bookings search and the menu order.
 import assert from 'node:assert/strict'
 import { portTeu } from '../../src/lib/portTeu.ts'
-import { NAV_ITEMS, simpleInvoicingPath, simpleNav } from '../../src/components/layout/nav.ts'
+import { NAV_ITEMS, rowActive, simpleInvoicingPath, simpleNav } from '../../src/components/layout/nav.ts'
 import { simpleTodo } from '../../src/lib/simpleTodo.ts'
 import { simpleNote, simplePageOpen, simpleRedirect } from '../../src/lib/simplePages.ts'
 import { NO_FILTERS, bookingDate, countFilters, filterBookings, filterOptions, findsBooking, monthName, monthsOf, sortBookings, teuByCustomer } from '../../src/lib/simpleBookings.ts'
@@ -37,7 +37,11 @@ assert.equal(bookingDate('2026-12-01', '2026-12-03T00:00:00Z'), '2026-12-01'); a
 // the menu: Inbox out, Invoicing in, SOA on the main row, nothing added that was not there
 const plain = NAV_ITEMS.filter((i) => i.path !== '/invoice-approvals')
 const row = (items) => simpleNav(items).filter((i) => i.rank !== undefined).sort((a, z) => a.rank - z.rank).map((i) => `${i.label} ${i.path}`)
-assert.deepEqual(row(plain).map((x) => x.split(' ').pop()), ['/home', '/company', '/freight', '/mnr-tracking', '/accounts', '/local-charges', '/soa'])
+// (26 Dec, "What each person opens": Rates, Customers and Everything join, Company report closes the row)
+assert.deepEqual(row(plain).map((x) => x.split(' ').pop()), ['/home', '/freight', '/freight?view=rates', '/mnr-tracking', '/local-charges', '/customers', '/accounts', '/soa', '/everything', '/company'])
+assert.ok(row(plain).includes('Rates /freight?view=rates') && row(plain).includes('Bookings /freight') === false)
+for (const [p, q, on] of [['/freight', '?view=rates', '/freight?view=rates'], ['/freight', '', '/freight'], ['/freight/x', '?tab=a', '/freight'], ['/soa/a/2026-12', '', '/soa'], ['/hr', '', null]]) assert.equal(rowActive(row(plain).map((x) => x.split(' ').pop()), p, q), on, p + q)
+assert.ok(!simpleNav(plain.filter((i) => i.path !== '/freight')).some((i) => i.path.startsWith('/freight')), 'no Rates without the bookings')
 const withPage = [...plain, { ...plain.find((i) => i.path === '/accounts'), label: 'Invoice approvals', path: '/invoice-approvals' }]
 assert.ok(row(withPage).includes('Invoicing /invoice-approvals')); assert.equal(simpleInvoicingPath(withPage), '/invoice-approvals'); assert.equal(simpleInvoicingPath(plain), '/accounts')
 // mockup 1 (25 Dec): Finance, Reports and Customer summary sit inside Company report, so nothing stands beside the main row
@@ -56,7 +60,7 @@ const teuList = (m) => teuByCustomer(tl, m).customers.map((c) => [c.name, c.teu,
 assert.deepEqual(teuList(''), [['B', 5, 1], ['A', 3, 2], ['C', 0, 1]]); assert.deepEqual(teuList('2026-12'), [['B', 5, 1], ['A ', 1, 1]]); assert.deepEqual(teuList('2026-11'), [['A', 2, 1], ['C', 0, 1]])
 assert.deepEqual(monthsOf(tl), ['2026-12', '2026-11']); assert.equal(monthsOf(tl).reduce((n, m) => n + teuByCustomer(tl, m).teu, 0), teuByCustomer(tl).teu)
 assert.equal(teuByCustomer(tl).unsized, 1); assert.equal(teuByCustomer(tl, '2026-12').unsized, 0); assert.equal(monthName('2026-12'), 'Dec 2026'); assert.equal(monthName('x'), 'x')
-assert.deepEqual(row(plain.filter((i) => i.path !== '/soa')).length, 6, 'an item the person may not open is never added')
+assert.deepEqual(row(plain.filter((i) => i.path !== '/soa')).length, 9, 'an item the person may not open is never added')
 // Home: only invoices, and the freight row says how many are overdue
 assert.deepEqual(simpleTodo(0, []), [])
 assert.deepEqual(simpleTodo(2, []).map((r) => [r.key, r.count, r.to]), [['invapproval', 2, '/invoice-approvals']])

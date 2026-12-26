@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Link, Navigate } from 'react-router-dom'
+import { Link, Navigate, useSearchParams } from 'react-router-dom'
 import { useAccess } from '../../lib/access'
 import { useFeature, useFeaturesRead } from '../../lib/features'
 import { useCompanyKind } from '../../lib/company'
@@ -9,7 +9,7 @@ import { useCompanyBrand } from '../../lib/useCompanyBrand'
 import { supabase } from '../../lib/supabaseClient'
 import { useBackState } from '../../lib/backState'
 import { downloadXlsx, sheetBrand } from '../../lib/dsrDownload'
-import { doChips, doOrder, doTurn, freeDayTone, isMine, whoName, type DoRow, type DoTurn } from '../../lib/deliveryOrders'
+import { doChips, doNotOut, doOrder, doTurn, freeDayTone, isMine, whoName, type DoRow, type DoTurn } from '../../lib/deliveryOrders'
 import { shortDate } from '../../lib/myWork'
 import { clearLinePaid, markLinePaid, releaseDo } from '../../lib/quickSteps'
 import { LEAVE_MS, inHeldOrder, rksMotion } from '../../lib/doneMotion'
@@ -54,7 +54,9 @@ function List() {
   const kl = useCompanyKind() === 'kinetic', open = useModuleOpen()
   const lanes = useMyLanes()
   const { data, err, reload } = useDeliveryOrders()
-  const [pick, setPick] = useBackState<string>('rks-do.pick', 'all')
+  // Home and Everything open the arrived ones whose DO is not out (?show=notout); the chip stands only then
+  const [sp] = useSearchParams(), asks = sp.get('show') === 'notout'
+  const [pick, setPick] = useBackState<string>('rks-do.pick', asks ? 'notout' : 'all')
   const [msg, setMsg] = useState<{ text: string; bad?: boolean } | null>(null)
   const [asked, setAsked] = useState<Set<string>>(new Set())
   const company = useAuthStore((s) => s.companies.find((c) => c.id === s.activeCompanyId)?.name ?? '')
@@ -62,11 +64,11 @@ function List() {
   const today = todayIso()
   const people = data?.people ?? {}
   const rows = useMemo(() => [...(data?.rows ?? [])].sort(doOrder), [data])
-  const chips = useMemo(() => doChips(rows, data?.people ?? {}, lanes, today), [rows, data, lanes, today])
+  const chips = useMemo(() => { const l = doChips(rows, data?.people ?? {}, lanes, today); return asks ? [...l, { key: 'notout', label: 'Arrived, not released', n: rows.filter(doNotOut).length, mine: false }] : l }, [rows, data, lanes, today, asks])
   const on = chips.some((c) => c.key === pick) ? pick : 'all'
   // mine first, then by last free day and arrival
   const all = rows.map((r) => ({ r, t: doTurn(r, today) }))
-  const now = all.filter(({ t }) => on === 'all' || (on === 'mine' ? isMine(t.who, lanes) : t.who === on)).sort((a, b) => Number(isMine(b.t.who, lanes)) - Number(isMine(a.t.who, lanes)))
+  const now = all.filter(({ r, t }) => on === 'all' || on === 'notout' && doNotOut(r) || (on === 'mine' ? isMine(t.who, lanes) : t.who === on)).sort((a, b) => Number(isMine(b.t.who, lanes)) - Number(isMine(a.t.who, lanes)))
 
   /**
    * What the press on this screen did (25 Dec): the row stays where it is while its new tick draws itself, then slides to its new place, or out when it no

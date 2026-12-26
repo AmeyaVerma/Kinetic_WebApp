@@ -5,7 +5,7 @@ import { supabase } from './supabaseClient'
  * F125: open bookings where buy, sell or the MBL freight terms are not entered (SQL 3362, rks_rates_missing). A reminder, never a stop. The
  * database gives it to Admins only, so staff learn nothing about buy. A rate left at 0 counts as not entered.
  */
-export interface RatesMissing { booking_id: string; ref: string; customer: string | null; booking_type: string; eta: string | null; buy: boolean; sell: boolean; terms: boolean; missing: string[] }
+export interface RatesMissing { booking_id: string; ref: string; customer: string | null; booking_type: string; eta: string | null; buy: boolean; sell: boolean; terms: boolean; missing: string[]; /** Kinetic (SQL 3648) */ kind?: 'freight' | 'nvocc' | null }
 export async function loadRatesMissing(): Promise<RatesMissing[] | null> {
   const { data, error } = await supabase.rpc('rks_rates_missing')
   return error ? null : ((data as RatesMissing[] | null) ?? [])

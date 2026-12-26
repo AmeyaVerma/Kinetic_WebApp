@@ -21,6 +21,8 @@ import { useKlBlPending } from '../kinetic/KlBlPending'
 import { OpsHome } from '../ops/OpsHome'
 import { useHomeCards } from '../ops/homeCards'
 import { StaffWorkHome } from '../ops/StaffWorkHome'
+import { MdHomeKl } from '../md/MdHomeKl'
+import { useMdView } from '../../lib/simpleView'
 import { useMyLanes } from '../ops/useDeliveryOrders'
 import { useFeature, useFeaturesRead } from '../../lib/features'
 import { ActionList, HeroFigures } from '../ui/rksCards'
@@ -89,8 +91,9 @@ type FfHome = ReturnType<typeof useFfHome>
  */
 export function KlHomePage() {
   const { admin } = useOpsRole()
-  const cards = useHomeCards(), lanes = useMyLanes(), read = useFeaturesRead(), work = useFeature('my_work')
+  const cards = useHomeCards(), lanes = useMyLanes(), read = useFeaturesRead(), work = useFeature('my_work'), md = useMdView()
   if (!cards.loaded || !lanes.loaded || !read) return null
+  if (md) return <MdHomeKl />
   return !admin && work && (lanes.documents || lanes.containers || lanes.accounts) ? <StaffWorkHome cards={cards} kl={{ actions: <NewButtons /> }} /> : <KlCardHome />
 }
 
