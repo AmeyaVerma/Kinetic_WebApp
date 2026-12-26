@@ -4,6 +4,7 @@ import { motionOn } from '../../lib/motionKit'
 import { Pencil, Plus, Trash2 } from 'lucide-react'
 import { Button } from '../ui/Button'
 import { Select, TextInput } from '../ui/Field'
+import { askWhy, hideRecord, hidingOn, RemovedFold } from '../../lib/removed'
 import { supabase } from '../../lib/supabaseClient'
 import { useAuthStore } from '../../store/useAuthStore'
 import { useDataStore } from '../../store/useDataStore'
@@ -225,9 +226,12 @@ export function FfContainersEditor({ shipment, hideDates }: { shipment: FfShipme
   }
   // removing a container lowers the number of containers by one, so the two stay equal (the number never drops below 1)
   const remove = async (id: string) => {
+    const hide = hidingOn(), why = hide ? await askWhy(shownNo(rows.find((r) => r.id === id)?.container_no ?? null) || 'this container') : ''
+    if (why === null) return
     if (motionOn()) { setLeaving(id); await new Promise((r) => window.setTimeout(r, 200)) }
-    const { data: gone, error: delErr } = await supabase.from('ff_containers').delete().eq('id', id).select('id')
-    const error = delErr ?? (gone?.length ? null : { message: NOT_SAVED })
+    let error: { message: string } | null
+    if (hide) { const bad = await hideRecord('container', id, why); error = bad ? { message: bad } : null }
+    else { const { data: gone, error: delErr } = await supabase.from('ff_containers').delete().eq('id', id).select('id'); error = delErr ?? (gone?.length ? null : { message: NOT_SAVED }) }
     if (!error && shipment.dbId && rows.length - 1 >= 1 && limit === rows.length) {
       const r = await supabase.from('ff_shipments').update({ number_of_containers: String(rows.length - 1) }).eq('id', shipment.dbId)
       setMsg(r.error ? r.error.message : '')
@@ -341,7 +345,7 @@ export function FfContainersEditor({ shipment, hideDates }: { shipment: FfShipme
                   <label className="text-muted">Tare kg<TextInput className="mt-0.5" type="number" inputMode="decimal" value={draft.tare} onChange={(e) => setDraft((d) => ({ ...d, tare: e.target.value }))} /></label>
                   {netWarn && <p className="col-span-2 text-wa">{netWarn}</p>}
                   <div className="col-span-2 flex justify-end gap-2">
-                    {canRemove && <Button size="sm" variant="ghost" className="mr-auto" onClick={() => { if (window.confirm(`Remove ${shownNo(c.container_no) || `container ${i + 1}`} from this booking?`)) { setEditing(null); void remove(c.id) } }}><Trash2 size={13} /> Remove</Button>}
+                    {canRemove && <Button size="sm" variant="ghost" className="mr-auto" onClick={() => { if (hidingOn() || window.confirm(`Remove ${shownNo(c.container_no) || `container ${i + 1}`} from this booking?`)) { setEditing(null); void remove(c.id) } }}><Trash2 size={13} /> Remove</Button>}
                     <Button size="sm" variant="ghost" onClick={() => { setEditing(null); setMsg('') }}>Cancel</Button><Button size="sm" onClick={() => void save()}>Save</Button></div>
                 </div>
               ) : (
@@ -415,6 +419,7 @@ export function FfContainersEditor({ shipment, hideDates }: { shipment: FfShipme
       {totalWarn.length > 0 && <p className="text-xs text-wa" role="alert">The container totals don't match the booking: {totalWarn.join('; ')}.</p>}
       {note && <p className="text-xs text-wa">{note}</p>}
       {msg && <p className="text-xs text-accent-coral">{msg}</p>}
+      <RemovedFold kinds={['container']} parent={shipment.dbId} version={rows} onBack={() => { void load(); void fetchFfShipments() }} />
       {rows.length > 0 && !hideDates && <ContainerDateColumns shipment={shipment} canEdit={canDates} />}
       {rows.length > 0 && <ContainerExtras shipment={shipment} rows={rows} canEdit={canEdit} special={rks} />}
     </div>

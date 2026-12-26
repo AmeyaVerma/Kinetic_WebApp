@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { supabase } from '../../lib/supabaseClient'
+import { askWhy, hideRecord, hidingOn, RemovedFold } from '../../lib/removed'
 import { useAuthStore } from '../../store/useAuthStore'
 import { useDataStore } from '../../store/useDataStore'
 import { fmtDate } from '../../lib/dates'
@@ -130,6 +131,7 @@ export function RksSoaPage() {
           <CardHeader title="Credits the agent asked for" />
           <Entries list={s.sheet.credits} editable={editable} busy={busy} none="None. Add one only when the agent asks for it." onRemove={(e) => removeEntry(e)} onPaper={openPaper} />
           {s.sheet.charges.length > 0 && <><p className="border-t border-row-line px-5 pb-1 pt-4 text-[13px] font-semibold text-text">Other charges to the agent</p><Entries list={s.sheet.charges} editable={editable} busy={busy} none="" onRemove={(e) => removeEntry(e)} onPaper={openPaper} /></>}
+          <RemovedFold kinds={['soa_extra']} parent={agentId} version={busy} onBack={() => void load()} />
           {s.sheet.not_usd.length > 0 && <p className="border-t border-row-line px-5 py-3 text-[12px] text-warning">Not counted, because not in USD: {s.sheet.not_usd.map((e) => `${e.what} ${e.currency} ${amt(e.amount)}`).join(', ')}.</p>}
           {editable && <div className="border-t border-row-line px-5 py-4"><Button variant="secondary" className={tapBtn} disabled={busy} onClick={() => setAsk({ kind: 'credit' })}>+ Add a credit</Button></div>}
         </Card>
@@ -194,9 +196,10 @@ export function RksSoaPage() {
   )
 
   async function removeEntry(e: SoaEntry) {
-    if (!window.confirm(`Remove "${e.what}" (USD ${amt(e.amount)})?`)) return
+    const why = hidingOn() ? await askWhy(`"${e.what}" (USD ${amt(e.amount)})`) : window.confirm(`Remove "${e.what}" (USD ${amt(e.amount)})?`) ? '' : null
+    if (why === null) return
     setBusy(true); setMsg(null)
-    const { error } = await supabase.from('soa_agent_extras').delete().eq('id', e.id)
+    const error = hidingOn() ? await hideRecord('soa_extra', e.id, why).then((m) => (m ? { message: m } : null)) : (await supabase.from('soa_agent_extras').delete().eq('id', e.id)).error
     setBusy(false)
     setMsg(error ? { ok: false, text: error.message } : { ok: true, text: 'Removed.' })
     if (!error) await load()
