@@ -43,13 +43,13 @@ export function ResetPasswordPage() {
     <AuthShell title="Set a new password" subtitle="At least 10 characters. Use a mix of words and numbers.">
       <form onSubmit={submit} className="space-y-3.5">
         <div>
-          <label className={authLabel}>New password</label>
-          <input type="password" name="new-password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="••••••••" required minLength={MIN_PASSWORD} className={authInput} />
+          <label className={authLabel} htmlFor="new-password">New password</label>
+          <input id="new-password" type="password" name="new-password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="••••••••" required minLength={MIN_PASSWORD} className={authInput} />
           <PasswordMeter value={password} />
         </div>
         <div>
-          <label className={authLabel}>Confirm new password</label>
-          <input type="password" name="confirm-password" autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} placeholder="••••••••" required className={authInput} />
+          <label className={authLabel} htmlFor="confirm-password">Confirm new password</label>
+          <input id="confirm-password" type="password" name="confirm-password" autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} placeholder="••••••••" required className={authInput} />
         </div>
         {error && <p className="text-xs text-accent-coral" role="alert">{error}</p>}
         <button type="submit" disabled={busy} className={authButton}>{busy ? 'Saving…' : 'Save and sign in'}</button>

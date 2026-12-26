@@ -21,7 +21,7 @@ export function useSalesYetToMake(enabled = true): SalesToMake[] | null | undefi
   return enabled ? rows : null
 }
 
-const what = (r: SalesToMake) => [r.freight && '1 line freight', r.local && plural(r.local, 'line local'), r.other && plural(r.other, 'other purchase')].filter(Boolean).join(', ')
+const what = (r: SalesToMake) => [r.freight && '1 line freight', r.local && plural(r.local, 'line local'), r.other && plural(r.other, r.ff_id ? 'other purchase' : 'vendor invoice')].filter(Boolean).join(', ')
 
 export function SalesYetToMakeCard({ rows, className = '', max = 5 }: { rows: SalesToMake[] | null | undefined; className?: string; max?: number }) {
   const [all, setAll] = useState(false)

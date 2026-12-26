@@ -11,6 +11,7 @@ import { Layout } from './components/layout/Layout'
 import { Guard } from './components/layout/RouteGuard'
 const FreeDaysMrPage = lazy(() => import('./pages/kinetic/MergedPages').then((m) => ({ default: m.FreeDaysMrPage })))
 const DocumentsPage = lazy(() => import('./pages/kinetic/MergedPages').then((m) => ({ default: m.DocumentsPage })))
+const BlApprovalsPage = lazy(() => import('./pages/kinetic/BlApprovalsPage').then((m) => ({ default: m.BlApprovalsPage })))
 const KlApprovalsPage = lazy(() => import('./pages/kinetic/MergedPages').then((m) => ({ default: m.KlApprovalsPage })))
 const KlPeoplePage = lazy(() => import('./pages/kinetic/MergedPages').then((m) => ({ default: m.KlPeoplePage })))
 const KlMasterDataPage = lazy(() => import('./pages/kinetic/MergedPages').then((m) => ({ default: m.KlMasterDataPage })))
@@ -35,6 +36,7 @@ const PayablesPage = lazy(() => import('./pages/PayablesPage').then((m) => ({ de
 const AccountsPage = lazy(() => import('./pages/AccountsPage').then((m) => ({ default: m.AccountsPage })))
 const AgeingPage = lazy(() => import('./pages/AgeingPage').then((m) => ({ default: m.AgeingPage })))
 const MailInboxPage = lazy(() => import('./pages/MailInboxPage').then((m) => ({ default: m.MailInboxPage })))
+const EverythingPage = lazy(() => import('./pages/EverythingPage').then((m) => ({ default: m.EverythingPage })))
 const DeliveryOrdersPage = lazy(() => import('./pages/rks/DeliveryOrdersPage').then((m) => ({ default: m.DeliveryOrdersPage })))
 const RksInboxPage = lazy(() => import('./pages/rks/RksInboxPage').then((m) => ({ default: m.RksInboxPage })))
 const LocalChargesPage = lazy(() => import('./pages/LocalChargesPage').then((m) => ({ default: m.LocalChargesPage })))
@@ -111,6 +113,7 @@ import { LoginPage } from './pages/LoginPage'
 import { ResetPasswordPage } from './pages/ResetPasswordPage'
 import { CompanyPickerPage } from './pages/CompanyPickerPage'
 import { isRootHost, PORTAL_SITES, rootPickerOn } from './lib/portalHost'
+import { PRIVACY_PATH, privacyKinds } from './lib/privacyPage'
 import { ContinueAtScreen } from './components/auth/ContinueAtScreen'
 import { keptPath, movePath } from './lib/companyAddress'
 import { startHandoff, withHandoffParam } from './lib/companyHandoff'
@@ -135,6 +138,7 @@ const HomePage = lazy(() => import('./pages/HomePage').then((m) => ({ default: m
 const TrackerPage = lazy(() => import('./pages/TrackerPage').then((m) => ({ default: m.TrackerPage })))
 import { MfaGate } from './components/auth/MfaGate'
 const DevPreview = import.meta.env.DEV ? lazy(() => import('./pages/DevPreview').then((m) => ({ default: m.DevPreview }))) : null
+const PrivacyPage = lazy(() => import('./pages/PrivacyPage'))
 const loadChooser = () => import('./pages/CompanyChooserPage')
 const CompanyChooserPage = lazy(() => loadChooser().then((m) => ({ default: m.CompanyChooserPage })))
 const SettingsPage = lazy(() => import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage })))
@@ -148,6 +152,7 @@ const CompanySettingsPage = lazy(() => import('./pages/admin/CompanySettingsPage
 
 import { guardCompanyWall, useAuthStore, useCurrentUser } from './store/useAuthStore'
 import { useCompanyKind, useFfKind, useRksLook } from './lib/company'
+import { useFeature } from './lib/features'
 import { useSimpleView } from './lib/simpleView'
 import { simpleInvoicingPath } from './components/layout/nav'
 import { isExternal, LANDING } from './lib/rbac'
@@ -262,6 +267,7 @@ export default function App() {
   const continueAt = useAuthStore((s) => s.continueAt)
   const kind = useCompanyKind()
   const rksLook = useRksLook()
+  const soaSheet = useFeature('freight_soa')
 
   useEffect(() => {
     initAuth()
@@ -271,6 +277,10 @@ export default function App() {
 
   // Screens drawn with made-up data for screenshots (npm run dev only)
   if (DevPreview && window.location.pathname.startsWith('/__preview/')) return <Suspense fallback={null}><DevPreview /></Suspense>
+
+  // A11: the privacy page opens for anyone, signed in or not, and never at Fedrex (there the address is not a page, as before)
+  const privacy = window.location.pathname === PRIVACY_PATH ? privacyKinds(window.location.hostname, window.location.search) : null
+  if (privacy) return <Suspense fallback={null}><PrivacyPage kinds={privacy} /></Suspense>
 
   // Checking for a persisted Supabase session — avoid flashing the login
   // screen before we know whether the user is already signed in.
@@ -386,8 +396,8 @@ export default function App() {
           <Route path="/freight" element={<Guard module="freight" list><FreightPage /></Guard>} />
           {/* RKS change 6 (19 Dec): Enquiries, Admin only (EnquiriesPage sends anyone else home; SQL 1560 refuses them too) */}
           <Route path="/enquiries" element={<EnquiriesPage />} />
-          {/* audit F187: where each delivery order stands and whose turn it is (RKS) */}
-          <Route path="/delivery-orders" element={kind === 'rks' ? <Guard module="freight"><DeliveryOrdersPage /></Guard> : <Navigate to="/home" replace />} />
+          {/* audit F187: where each delivery order stands and whose turn it is (RKS; Kinetic freight by the switch delivery_orders, read on the page) */}
+          <Route path="/delivery-orders" element={kind === 'rks' || kind === 'kinetic' ? <Guard module="freight"><DeliveryOrdersPage /></Guard> : <Navigate to="/home" replace />} />
           <Route path="/work" element={<Guard module="home"><MyWorkPage /></Guard>} />
           <Route path="/agents" element={<Guard module="rks_agents"><RksAgentsPage /></Guard>} />
           <Route path="/agents/:id" element={<Guard module="rks_agents"><RksAgentPage /></Guard>} />
@@ -400,7 +410,7 @@ export default function App() {
           <Route path="/soa/party/:kind/:id" element={<Guard module="soa"><><PartyStatement /></></Guard>} />
           <Route path="/soa/statement/:id" element={<Guard module="soa"><><StatementPage /></></Guard>} />
           <Route path="/soa/statement/:id/booking/:shipId" element={<Guard module="soa"><><StatementBookingPage /></></Guard>} />
-          <Route path="/soa/:agentId/:month" element={<Guard module="soa"><>{kind === 'rks' ? <RksSoaPage /> : <SoaMonthPage />}</></Guard>} />
+          <Route path="/soa/:agentId/:month" element={<Guard module="soa"><>{soaSheet ? <RksSoaPage /> : <SoaMonthPage />}</></Guard>} />
           <Route path="/freight/new" element={<Navigate to="/freight" replace />} />
           {/* 18 Dec tidy-up: Kinetic has no quotations (removed with the RKS screens), so an old link opens Freight forwarding */}
           <Route path="/freight/quotations" element={kind === 'kinetic' ? <Navigate to="/freight" replace /> : <Guard module="freight"><QuotationsPage /></Guard>} />
@@ -424,6 +434,7 @@ export default function App() {
           <Route path="/local-charges" element={kind === 'rks' || kind === 'kinetic' ? <LocalChargesPage /> : <Navigate to="/home" replace />} />
           <Route path="/local-charges/customer/:party" element={kind === 'rks' || kind === 'kinetic' ? <LocalChargesPage /> : <Navigate to="/home" replace />} />
           <Route path="/invoice-approvals" element={kind === 'rks' || kind === 'kinetic' ? <Guard module="accounts"><InvoiceApprovalsPage /></Guard> : <Navigate to="/home" replace />} />
+          <Route path="/bl-approvals" element={kind === 'kinetic' ? <BlApprovalsPage /> : <Navigate to="/home" replace />} />
           {/* #101: on RKS these two are tabs of Invoicing; the old addresses open the tab */}
           <Route path="/payables" element={rksLook ? <Navigate to="/accounts?tab=payables" replace /> : <Guard module="accounts"><><PayablesPage /></></Guard>} />
           <Route path="/accounts/ageing" element={rksLook ? <Navigate to="/accounts?tab=ageing" replace /> : <Guard module="accounts"><><AgeingPage /></></Guard>} />
@@ -490,9 +501,11 @@ export default function App() {
           {/* Siddharth 35: the KYC form as a normal page, so staff upload without being locked out (RKS only) */}
           <Route path="/my-kyc" element={rksLook ? <KycScreen inApp /> : <Navigate to="/home" replace />} />
           <Route path="/my-requests" element={rksLook ? <Guard module="home"><MyRequestsPage /></Guard> : <Navigate to="/home" replace />} />
-          {/* W1: opens only for the one person the weekly check is made for (the database answers nobody else) */}
-          <Route path="/weekly-check" element={kind === 'rks' ? <WeeklyCheckPage /> : <Navigate to="/home" replace />} />
-          <Route path="/morning" element={kind === 'rks' ? <MorningPage /> : <Navigate to="/home" replace />} />
+          {/* W1: opens only for the one person the weekly check is made for (the database answers nobody else); at Kinetic the other admins get "To put right" there */}
+          <Route path="/weekly-check" element={kind === 'rks' || kind === 'kinetic' ? <WeeklyCheckPage /> : <Navigate to="/home" replace />} />
+          <Route path="/morning" element={kind === 'rks' || kind === 'kinetic' ? <MorningPage /> : <Navigate to="/home" replace />} />
+          {/* E6: every figure and report in one place; Admins only, RKS and Kinetic (the database refuses the rest too, SQL 3706) */}
+          <Route path="/everything" element={kind === 'rks' || kind === 'kinetic' ? <EverythingPage /> : <Navigate to="/home" replace />} />
           <Route path="/help" element={<HelpPage />} />
           <Route path="/help/:slug" element={<HelpTopicPage />} />
           <Route path="/people/:id" element={<Guard module="users"><><PersonalPage /></></Guard>} />

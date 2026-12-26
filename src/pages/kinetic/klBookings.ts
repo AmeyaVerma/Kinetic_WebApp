@@ -49,6 +49,13 @@ export async function loadBookingProfit(ids: string[]): Promise<Map<string, Reco
   return out
 }
 
+/** Admin only (SQL 3732): the profit Finance and the Company report show for each NVOCC booking; null profit = a cost is missing, and `missing` names it. null = could not be read. */
+export async function loadListProfit(): Promise<Map<string, { profit: number | null; missing: string[] }> | null> {
+  const { data, error } = await supabase.rpc('kl_booking_profits')
+  if (error || !Array.isArray(data)) return null
+  return new Map((data as { booking_id: string; profit: number | null; missing: string[] | null }[]).map((r) => [r.booking_id, { profit: r.profit === null ? null : Number(r.profit), missing: r.missing ?? [] }]))
+}
+
 export interface KlCostLine { id: string; name: string; type: 'buy' | 'sell'; amount: number; currency: string; vendorId: string | null }
 /**
  * One booking's costing lines, the one source for Overview, Rates and the list's profit (K-F22). `fromTable` is true
@@ -133,10 +140,10 @@ export function bookingSizeGroup(size: string | null | undefined, type: string |
  * What the team does next, from the worked-out status. Kept for the list page; the full answer (CRO expiry, surveyor,
  * release gate) is klNextStep in src/components/kinetic/klBookingRules.ts, which this calls.
  */
-export function nextStepFor(status: string, direction: string, s: KlBookingStatus | undefined, qty: number): string {
+export function nextStepFor(status: string, direction: string, s: KlBookingStatus | undefined, qty: number, more: { hasHbl?: boolean; doOut?: boolean; sailDue?: boolean } = {}): string {
   // sweep item 21: a closed booking has no next step
   if (!status || status === 'Cancelled' || status === 'Closed') return '—'
   if (status === 'Hold') return 'Admin: release the hold'
   return klNextStep({ status, direction, qty, allocated: s?.allocated, atPort: s?.atPort, hasSurveyor: true, hasEmptyYard: true,
-    cro: status === 'CRO issued' ? { state: 'Live', validUntil: null } : null }).label
+    cro: status === 'CRO issued' ? { state: 'Live', validUntil: null } : null, ...more }).label
 }

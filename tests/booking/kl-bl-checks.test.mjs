@@ -47,6 +47,11 @@ const snap = { blType: 'Draft', consignor: 'A', consignee: 'B', notifyAddress: '
 const typed = applyBlEdits(snap, { boxes: three, shippedOnBoard: '2026-12-24', grossWeight: '75,340.000', vesselVoyage: 'MSC A/B / 012E' })
 eq(typed.kl.header, ['3x40FT HC CONTAINER/S'], 'containers typed on the BL: the count line follows')
 eq(typed.containers.map((c) => [c.containerNo, c.size, c.type, c.grossRaw]), three.map((b) => [b.no, '40 FT', 'HC', Number(b.gross)]), 'and so does the attach sheet')
+{ // the fleet calls the boxes HD, the booking GP: one taken off, the count stays GP; a type typed here counts as typed
+  const nos = ['KLNU4100017', 'KLNU4100022', 'KLNU4100038'], own = klCargo({ containers: nos.map((no) => ({ containerNo: no, containerType: '20GP' })), fleetTypes: Object.fromEntries(nos.map((no) => [no, '20HD'])), goods: 'X' })
+  const b = { ...snap, kl: own, containers: nos.map((no) => ({ containerNo: no, size: '20 FT', type: 'GP', netWeight: '', netRaw: 0, soc: 'N' })) }
+  eq([own.header, applyBlEdits(b, { boxes: own.boxes.slice(0, 2) }).kl.header], [['3x20FT GP CONTAINER/S'], ['2x20FT GP CONTAINER/S']], 'one container off the BL: the count line keeps the type of the booking')
+  eq(applyBlEdits(b, { boxes: [own.boxes[0], { ...own.boxes[1], sizeType: '40HC' }] }).kl.header, ['1x20FT GP CONTAINER/S', '1x40FT HC CONTAINER/S'], 'a type changed here counts as it was typed') }
 eq(typed.marksAndNumbers.split('\n').length, 3, 'so the BL counts as having containers')
 eq([typed.shippedOnBoardDate, typed.placeAndDateOfIssue], ['24-12-2026', 'SOHAR'], 'a draft prints the place alone')
 eq(applyBlEdits({ ...snap, placeAndDateOfIssue: 'SOHAR 25-12-2026' }, { shippedOnBoard: '2026-12-24' }).placeAndDateOfIssue, 'SOHAR 24-12-2026', 'issued: the date of issue is the on board date')

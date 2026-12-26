@@ -48,12 +48,13 @@ create or replace function public._kl_count_days(p_start date, p_to date, p_held
 $function$;
 
 -- ---------- the date of a step on a box: typed by the team, else the recorded move
-create or replace function public._kl_box_date(p_booking uuid, p_container uuid, p_no text, p_key text) returns date language sql stable security definer set search_path to 'public' as $function$
+create or replace function public._kl_box_date(p_booking uuid, p_container uuid, p_no text, p_key text) returns date language plpgsql stable security definer set search_path to 'public' as $function$
+begin return ( -- plpgsql, so its plan is kept: the clock asks this for every container
   select coalesce(
     (select min(public.kl_local_date(m.completed_at)) from public.container_activity_marks m where m.booking_id = p_booking and m.key = p_key and m.completed_at is not null and upper(btrim(m.container_no)) = upper(btrim(p_no))),
     (select min(public.kl_local_date(e.event_at)) from public.container_events e where e.container_id = p_container and e.booking_id = p_booking and e.cancelled_at is null
-       and e.event = case p_key when 'gate_out' then 'gate_out_depot' when 'gate_in' then 'gate_in_port' when 'vessel_sailed' then 'load' when 'discharge' then 'discharge' when 'delivery' then 'gate_out_port' when 'empty_return' then 'gate_in_depot' end))
-$function$;
+       and e.event = case p_key when 'gate_out' then 'gate_out_depot' when 'gate_in' then 'gate_in_port' when 'vessel_sailed' then 'load' when 'discharge' then 'discharge' when 'delivery' then 'gate_out_port' when 'empty_return' then 'gate_in_depot' end)));
+end $function$;
 
 -- were the customer's free days of this booking looked at by a person, or agreed for this customer?
 create or replace function public._kl_free_days_checked(p_booking uuid) returns boolean language sql stable security definer set search_path to 'public' as $function$

@@ -3,6 +3,8 @@
 \set ON_ERROR_STOP 1
 set client_min_messages = notice;
 begin;
+-- the month's figures checked here are the ones of before 3641, which stay while the switch nv_profit is off; the new ones are in nv-profit-db.sql
+update public.kl_settings set value = 'false' where key = 'nv_profit';
 create or replace function pg_temp.become(u uuid) returns void language plpgsql as $$ begin
   perform set_config('role', 'postgres', true);
   update public.profiles set active_tenant_id = '346b813c-572d-487a-ba55-e800f04753fd' where id = u;

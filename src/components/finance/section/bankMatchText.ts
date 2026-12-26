@@ -1,14 +1,20 @@
 /** Words and shapes for bank matching (SQL 2010). Kept apart from the screens so tests/finance/bank-match.test.mjs can check them. */
 export interface BankLink {
   id: string; kind: 'receipt' | 'booking' | 'bill'; amount: number; booking_id: string | null; booking_ref: string | null
+  /** a number without a booking_id is an NVOCC booking (SQL 3663) */
   invoice_id: string | null; receipt_id: string | null; bill_source: 'erp' | 'zoho' | null; bill_ref: string | null
   doc_no: string | null; party: string | null; note: string | null; by: string | null; at: string
+  /** put on a payment that was recorded earlier (SQL 3666): taking it off leaves the payment */
+  paid_before?: boolean
 }
 export interface BankSuggestion {
   kind: 'invoice' | 'bill'; invoice_id: string | null; bill_source: 'erp' | 'zoho' | null; bill_ref: string | null; doc_no: string; party: string | null
   booking_id: string | null; booking_ref: string | null; open: number; amount: number; score: number; confidence: 'High' | 'Medium' | 'Low'; reasons: string
 }
 export interface LineMatch { left: number; links: BankLink[]; suggestions: BankSuggestion[] }
+
+/** Where a match's booking opens: a freight job by its number, an NVOCC booking (no freight id, SQL 3663) on its own page. */
+export const bookingPath = (l: { booking_id: string | null; booking_ref: string | null }) => (l.booking_ref ? `/${l.booking_id ? 'freight' : 'nvocc'}/${encodeURIComponent(l.booking_ref)}` : '')
 
 export const round2 = (v: number) => Math.round((Number(v) || 0) * 100) / 100
 

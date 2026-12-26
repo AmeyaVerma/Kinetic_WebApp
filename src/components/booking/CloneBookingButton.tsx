@@ -19,7 +19,7 @@ export function CloneBookingButton({ booking }: { booking: Booking }) {
   return (
     <span className="inline-flex items-center gap-2">
       <Button size="sm" variant="secondary" disabled={c.busy} className="disabled:opacity-50" onClick={() => void c.run()}>
-        <Copy size={13} /> {c.busy ? 'Cloning…' : 'Clone booking'}
+        <Copy size={13} /> {c.busy ? 'Copying…' : 'Copy booking'}
       </Button>
       {c.error && <span className="text-xs text-accent-coral">{c.error}</span>}
     </span>
@@ -37,7 +37,7 @@ export function useCloneBooking(booking: Booking): { can: boolean; run: () => Pr
   const canClone = (access.can('rb.copy.use') || access.can('kb.copy.use')) && !!booking.dbId
 
   const clone = async () => {
-    if (!window.confirm(`Create a new booking like ${booking.bookingRef}? Dates, vessel, containers and charges are not copied.`)) return
+    if (!window.confirm(`Copy ${booking.bookingRef} into a new booking with its own number? Dates, vessel, containers and charges are not copied.`)) return
     setBusy(true)
     setError('')
     const id = await createBooking(

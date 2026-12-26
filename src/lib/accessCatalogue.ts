@@ -49,6 +49,13 @@ export const RETIRED_KEYS: readonly string[] = [
   'master.invoice_items.export.use', 'master.hub.view', 'master.parties.history.use', 'master.cfs.mail.use',
   'settings.page.view', 'settings.restricted_lanes.view', 'search.global.view', 'comments.record.view',
   'comments.record.use', 'notifications.bell.view',
+  // SQL 3622, Kinetic
+  'kb.customer_uploads.use', 'kb.documents.bl_amend.use', 'kb.documents.bl_issue.use', 'kb.documents.letters.use',
+  'kb.documents.manifest.use', 'kb.documents.pdf.use', 'kb.documents.signing.use', 'kb.documents.vgm.use', 'kb.hold.use', 'kb.parties.use',
+  'kb.parties.view', 'kb.product.use', 'kb.product.view', 'kb.roll_cargo.use', 'kb.yard.use', 'kb.yard.view', 'kbookings.quotations.use',
+  'kbookings.rate_cards.use', 'kf.activities.use', 'kf.activities.view', 'kf.agents.use', 'kf.agents.view', 'kf.overview.use',
+  'kf.overview.view', 'kf.product.use', 'kf.product.view', 'kf.rates.use', 'kf.rates.view', 'kf.yard.use', 'kf.yard.view',
+  'mnr.alerts.use', 'mnr.cost.view', 'mnr.export.use', 'mnr.jobs.estimate.use', 'mnr.jobs.photos.use', 'mnr.position.view',
 ]
 
 const out: CatalogueKey[] = []

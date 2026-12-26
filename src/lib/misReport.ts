@@ -1,4 +1,5 @@
 import { boxesOf, daysBetween, inrShort, sumInr, type CrInvoice, type Report, type Ship } from './companyReport'
+import { mdMargin } from './mdHomeKl'
 import { portShown } from './portDisplay'
 
 /**
@@ -58,7 +59,7 @@ export const ageing = (l: { days: number; inr: number | null }[]) => BANDS.map((
 
 export interface MisMonth {
   ym: string; booked: Ship[]; sailed: Ship[]; arrived: Ship[]; closed: Ship[]; doOut: Ship[]; teu: number; boxes: number; empties: number
-  sales: number; salesN: number; oldN: number; buys: number; buysN: number; received: number; tds: number; margin: number | null
+  sales: number; salesN: number; /** how many of them are credit notes */ creditN: number; oldN: number; buys: number; buysN: number; received: number; tds: number; margin: number | null
   /** office expenses of the month; null when none is typed */ office: number | null; /** total salaries; null when not entered or not to be shown alone */ staff: number | null
   /** one person paid: office and staff as one figure */ both: number | null; /** one person paid, with or without a figure */ one: boolean
   /** what is left; null when costs or sales are not in */ left: number | null
@@ -83,7 +84,7 @@ export function misOf(r: Report, d: MisData) {
       ym, booked, teu: sum(booked, (x) => x.teu), boxes: boxesOf(booked),
       sailed: r.ships.filter((x) => x.stage !== 'pipeline' && inM(x.etd, ym)), arrived: r.ships.filter((x) => (x.type === 'Import' || x.nv) && (x.stage === 'arrived' || x.stage === 'closed') && inM(x.arrivedOn, ym)),
       closed: r.ships.filter((x) => x.stage === 'closed' && inM(x.closed_on, ym)), doOut: r.ships.filter((x) => inM(x.doOut, ym)), empties: sum(r.ships, (x) => x.boxes.filter((q) => inM(q.drop, ym)).length),
-      sales: s, salesN: sl.length, oldN: sl.filter((x) => x.old).length, buys: b, buysN: by.length, received: sum(rc, (x) => x.inr), tds: sum(rc, (x) => x.tds),
+      sales: s, salesN: sl.length, creditN: d.credits.filter((c) => inM(c.date, ym) && !isSister(c.party)).length, oldN: sl.filter((x) => x.old).length, buys: b, buysN: by.length, received: sum(rc, (x) => x.inr), tds: sum(rc, (x) => x.tds),
       // with no purchase in the month there is nothing to take off, so no margin is claimed
       margin, office, staff, both, one, left: margin === null ? null : margin - (both ?? (office ?? 0) + (staff ?? 0)),
     }
@@ -165,6 +166,12 @@ export function versus(a: MisMonth, b: MisMonth): { d: number; base: number; not
 }
 /** "Left after line, office and salary costs" */
 export const leftWord = (m: MisMonth) => { const l = ['line', ...(m.office !== null || m.both !== null ? ['office'] : []), ...(paidIn(m) ? ['salary'] : [])]; return `Left after ${l.length > 1 ? `${l.slice(0, -1).join(', ')} and ` : ''}${l[l.length - 1]} costs` }
+/** Kinetic: what is left is too high while the costs of most bookings are not in, so the headline says for how many they are. */
+const plainN = (n: number) => `${n} booking${n === 1 ? '' : 's'}`
+export function costsIn(r: Pick<Report, 'ships' | 'data'>, ym: string): string {
+  const m = mdMargin(r, ym)
+  return m.of > m.n ? `Every cost is in for only ${m.n} of the ${plainN(m.of)} that sailed in ${monthName(ym)}, so the real figure is lower.` : ''
+}
 export function headOf(r: Report, mis: Mis, ym: string): MisHead {
   const running = ym === r.today.slice(0, 7), a = mis.month(ym), b = mis.month(ymAdd(ym, -1)), last = monthName(ymAdd(ym, -1)), whole = running ? `all of ${last}` : last
   const late = over60(r), anyLate = sumInr(r.receivable.filter((x) => x.days > 0))
@@ -175,7 +182,7 @@ export function headOf(r: Report, mis: Mis, ym: string): MisHead {
     const d = a.sales - b.sales
     return out(running ? 'Sales so far' : 'Sales', inrWord(a.sales), b.salesN && a.salesN ? `${inrShort(Math.abs(d))} ${d >= 0 ? 'more' : 'less'}` : '', b.salesN && a.salesN ? `than ${whole}` : '', why, a.salesN ? moved(a, b, last, running) : '', weak)
   }
-  const label = `${leftWord(a)}${running ? ', so far' : ''}${paidIn(a) ? '' : ', before salaries'}`, tail = [a.office === null && a.both === null && !a.one ? `No office expense is typed for ${monthName(ym)}.` : '', a.both === null ? payNote(a) : ''].filter(Boolean).join(' ')
+  const label = `${leftWord(a)}${running ? ', so far' : ''}${paidIn(a) ? '' : ', before salaries'}`, tail = [r.kl ? costsIn(r, ym) : '', a.office === null && a.both === null && !a.one ? `No office expense is typed for ${monthName(ym)}.` : '', a.both === null ? payNote(a) : ''].filter(Boolean).join(' ')
   const v = versus(a, b)
   if (!v) return out(label, inrWord(a.left), '', `${last} has no full figure to compare with`, moved(a, b, last, running), tail, weak)
   const d = v.d, near = Math.abs(d) <= Math.max(1, Math.abs(v.base) * 0.05)

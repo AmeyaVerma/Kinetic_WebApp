@@ -1,6 +1,6 @@
 // Agent agreement rows, the agent SOA sheets and the surveyor's port invoice (26 Dec, SQL 3540 to 3543). Bundled by tests/kinetic/run.mjs.
 import { blankCharge, chargeProblem, cleanCharges, copyDirection, nextCell, pasteCharges, shareSum } from '../../src/pages/kinetic/klAgreementRules.ts'
-import { boxText, missingRates, owes, rowsOf, soaFiles, sums } from '../../src/pages/kinetic/klSoa.ts'
+import { boxText, missingRates, ourSoaFiles, owes, rowsOf, soaFiles, sums } from '../../src/pages/kinetic/klSoa.ts'
 import { ownPortAt, ownPortIn, portIs } from '../../src/lib/klOwnPorts.ts'
 import { agentAsked, emptyNvForm, nvNeed, withAskedAgents } from '../../src/components/nvocc/nvoccRules.ts'
 import { ourShare, pastePortRows, readPortInvoice, splitLump } from '../../src/lib/portInvoiceRead.ts'
@@ -54,6 +54,10 @@ eq(f[0].foot, [['Net for the month', 1024.5], ['Brought forward from September 2
 eq(f[0].foot.slice(0, 3).reduce((a, x) => a + x[1], 0), 500, 'net, brought and paid make the balance')
 eq(f[1].rows.length, 4, 'the detailed sheet leaves out what was taken off')
 if (/buy|profit|margin|slot/i.test(JSON.stringify(f))) throw new Error('a cost or profit word is in the agent file'); eq(true, true, 'no buy, slot cost or profit in the file')
+
+const o = ourSoaFiles(sheet, [{ booking_id: 'b1', sales: 1000, slot: 400, other_costs: 100, margin: 500, missing: [] }])
+eq([o[0].rows, o[0].total.slice(6, 10), JSON.stringify(o.slice(1)) === JSON.stringify(f)], [[['05/10/2026', 'K1', 'Export', 'A', 'B', '2X20 + 1X40', 1000, 400, 100, 500, '']], [1000, 400, 100, 500], true], 'our copy: a sheet of its own in front, the agent sheets unchanged')
+eq(ourSoaFiles(sheet, [{ booking_id: 'b1', sales: 1000, slot: null, other_costs: 0, margin: null, missing: ['Slot cost'] }])[0].rows[0].slice(6), [1000, null, 0, null, 'Slot cost'], 'no margin while the slot cost is missing')
 
 // ── port invoice ──
 const line = (y, ...cells) => ({ y, cells: cells.map(([x, text]) => ({ x, text })), text: cells.map((c) => c[1]).join(' ') })

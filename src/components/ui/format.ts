@@ -89,8 +89,8 @@ export function fmtDayTime(v: DateIn): string { const p = parts(v); return p ? `
 /** 08/12/2026, what date boxes show (never MM/DD/YYYY). */
 export function fmtInputDate(v: DateIn): string { return fmtDay(v) }
 
-/** "08/12/2026", "8/12/26", "08-12-2026" (day first), "08-Dec-2026", "8 dec 2026" or "2026-12-08" -> "2026-12-08"; anything else -> null. */
-export function parseInputDate(s: string): string | null {
+/** "08/12/2026", "8/12/26", "08-12-2026" (day first), "08-Dec-2026", "8 dec 2026" or "2026-12-08" -> "2026-12-08"; with `bare` also eight digits, day first: "08122026"; anything else -> null. */
+export function parseInputDate(s: string, bare = false): string | null {
   const t = s.trim()
   if (/^\d{4}-\d{2}-\d{2}$/.test(t)) return t
   let m = t.match(/^(\d{1,2})[\s\-/.]([A-Za-z]{3})[a-z]*[\s\-/.,]+(\d{4})$/)
@@ -99,7 +99,7 @@ export function parseInputDate(s: string): string | null {
     if (mi < 0) return null
     return valid(Number(m[3]), mi + 1, Number(m[1]))
   }
-  m = t.match(/^(\d{1,2})[\-/.](\d{1,2})[\-/.](\d{4}|\d{2})$/)
+  m = t.match(/^(\d{1,2})[\-/.](\d{1,2})[\-/.](\d{4}|\d{2})$/) ?? (bare ? t.match(/^(\d{2})(\d{2})(\d{4})$/) : null)
   if (m) return valid(m[3].length === 2 ? 2000 + Number(m[3]) : Number(m[3]), Number(m[2]), Number(m[1]))
   return null
 }

@@ -10,8 +10,10 @@ import { glanceOf, hasGap, marginOf, mdName, mixOfShip, owedBesides, owedText, r
 const inv = '/invoice-approvals'
 for (const p of ['/soa', '/soa/a1/2026-12', '/agents/a1', '/customer-summary', '/reports', '/finance', '/freight/x']) assert.equal(simpleRedirect(p, inv, true), null, p)
 for (const p of ['/soa', '/soa/a1/2026-12', '/agents/a1']) assert.equal(simpleRedirect(p, inv), '/home', `${p} stays off at Kinetic`)
-for (const p of ['/admin/users', '/hr', '/settings', '/master', '/enquiries', '/customers', '/soap', '/me']) assert.ok(!simplePageOpen(p, inv, true), p)
-assert.deepEqual(simpleNav(NAV_ITEMS).sort((a, b) => a.rank - b.rank).map((i) => i.labelFor?.rks ?? i.label), ['Home', 'Company report', 'Bookings', 'MNR', 'Invoicing', 'Local charges', 'SOA'])
+// the shorter menu of 26 Dec opens Customers and Everything, and Everything opens these
+for (const p of ['/customers', '/customers/c1', '/everything', '/fleet', '/fleet/balance', '/documents', '/delivery-orders', '/approvals']) assert.ok(simplePageOpen(p, inv, true) && !simplePageOpen(p, inv), p)
+for (const p of ['/admin/users', '/hr', '/settings', '/master', '/enquiries', '/soap', '/me']) assert.ok(!simplePageOpen(p, inv, true), p)
+assert.deepEqual(simpleNav(NAV_ITEMS).sort((a, b) => a.rank - b.rank).map((i) => i.labelFor?.rks ?? i.label), ['Home', 'Bookings', 'Rates', 'MNR', 'Local charges', 'Customers', 'Invoicing', 'SOA', 'Everything', 'Company report'])
 assert.deepEqual(['/reports', '/finance/bank', '/customer-summary', '/company', '/soa', '/home'].map(mdReportOf), ['/reports', '/finance', '/customer-summary', '/company', null, null])
 // the bell: a container past its last day and a KYC request reach the MD at RKS; Kinetic's simple bell and the live alerts stay out
 const n = (type, o = {}) => ({ type, body: null, ...o })

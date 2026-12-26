@@ -11,7 +11,7 @@ do $once$ begin if exists (select 1 from public._functions_before where migratio
    6. Remove = hidden with a reason, can be brought back. Renewing keeps the old record. Same bill twice in a month: a warning first.
    7. Files: private bucket office-bills, <company>/<year>/<file>, own company and the right only.
    8. The bell: a renewal rings 30, 7 and 1 day before, to admins and accounts, once each. A stage that was already past when the renewal was typed never rings.
-   No data is loaded. Undo: 3580_undo.sql. */
+   No data is loaded. Undo: 3580_undo.sql; what was typed stays in the tables. */
 
 insert into public.access_catalogue (key, company, page, label, kind, requires, sort) values
   ('fin.office.view', 'rks', 'Finance', 'Office expenses: monthly bills, TDS to deposit and yearly renewals: see', 'view', null, 3024),
@@ -39,12 +39,12 @@ select g.tenant_id, g.user_id, k.key, '3580: Accounts (no-dues box)'
  where g.key = 'fin.no_dues.use' and public._rks_pay_rules(g.tenant_id)
 on conflict (tenant_id, user_id, key) do nothing;
 
-create table public.office_expense_items (
+create table if not exists public.office_expense_items (
   id uuid primary key default gen_random_uuid(), tenant_id uuid not null references public.tenants(id), name text not null check (length(btrim(name)) between 2 and 120),
   gst_pct numeric(5,2) check (gst_pct between 0 and 40), gst_claimable boolean not null default true, tds_pct numeric(5,2) check (tds_pct between 0 and 30),
   first_month date not null check (first_month = date_trunc('month', first_month)::date), last_month date check (last_month = date_trunc('month', last_month)::date), stop_reason text,
   sort int not null default 0, created_by uuid default auth.uid(), created_at timestamptz not null default now(), updated_at timestamptz not null default now());
-create table public.office_expense_bills (
+create table if not exists public.office_expense_bills (
   id uuid primary key default gen_random_uuid(), tenant_id uuid not null references public.tenants(id), item_id uuid references public.office_expense_items(id),
   month date not null check (month = date_trunc('month', month)::date), name text not null check (length(btrim(name)) between 2 and 120),
   bill_date date, due_date date, paid_on date,
@@ -54,20 +54,21 @@ create table public.office_expense_bills (
   /* no bill this month: the item does not ask again */ skipped boolean not null default false,
   removed_at timestamptz, removed_by uuid, removed_reason text,
   created_by uuid default auth.uid(), created_at timestamptz not null default now(), updated_at timestamptz not null default now());
-create unique index office_expense_bills_once on public.office_expense_bills (item_id, month) where item_id is not null and removed_at is null;
-create index office_expense_bills_month on public.office_expense_bills (tenant_id, month);
-create index office_expense_items_tenant on public.office_expense_items (tenant_id);
-create table public.office_expense_renewals (
+create unique index if not exists office_expense_bills_once on public.office_expense_bills (item_id, month) where item_id is not null and removed_at is null;
+create index if not exists office_expense_bills_month on public.office_expense_bills (tenant_id, month);
+create index if not exists office_expense_items_tenant on public.office_expense_items (tenant_id);
+create table if not exists public.office_expense_renewals (
   id uuid primary key default gen_random_uuid(), tenant_id uuid not null references public.tenants(id), name text not null check (length(btrim(name)) between 2 and 120),
   last_renewed date, renew_by date not null, amount numeric(14,2) check (amount >= 0), gst_pct numeric(5,2) check (gst_pct between 0 and 40), gst_claimable boolean not null default true,
   note text, file_path text, file_name text, /* the record this one replaced */ replaces uuid references public.office_expense_renewals(id), /* set once it is renewed: kept as the old record */ renewed_at timestamptz,
   removed_at timestamptz, removed_by uuid, removed_reason text,
   created_by uuid default auth.uid(), created_at timestamptz not null default now(), updated_at timestamptz not null default now());
-create index office_expense_renewals_tenant on public.office_expense_renewals (tenant_id, renew_by);
+create index if not exists office_expense_renewals_tenant on public.office_expense_renewals (tenant_id, renew_by);
 do $$ declare t text; begin
   foreach t in array array['office_expense_items', 'office_expense_bills', 'office_expense_renewals'] loop
     execute format('alter table public.%I enable row level security', t);
     execute format('revoke all on public.%I from public, anon, authenticated', t);
+    execute format('drop trigger if exists %I on public.%I', t || '_audit', t); -- the tables stay when 3580 is undone, with what was typed
     execute format('create trigger %I after insert or update or delete on public.%I for each row execute function public.audit_row_change()', t || '_audit', t);
   end loop;
 end $$;

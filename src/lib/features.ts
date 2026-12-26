@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { create } from 'zustand'
 import { assertActiveCompany, useAuthStore } from '../store/useAuthStore'
 import { companyKindFrom } from './company'
@@ -25,6 +25,10 @@ export const FEATURE_KEYS = [
   'my_work', 'delivery_orders', 'one_home', 'md_view', 'menu_fit', 'everything', 'search_more',
   // off until the owner says yes, or until a connection exists
   'nv_freight_certificate', 'nv_icd_no_cfs', 'zoho_open_list',
+  // our signature on an approved House BL (SQL 3720)
+  'bl_auto_sign',
+  // BL approvals like the invoice approvals, and the customer's SI beside the BL (SQL 3740, 3741)
+  'bl_approval_screen', 'bl_si_compare',
 ] as const
 export type FeatureKey = (typeof FEATURE_KEYS)[number]
 export const isFeatureKey = (k: string): k is FeatureKey => (FEATURE_KEYS as readonly string[]).includes(k)
@@ -73,6 +77,14 @@ export function useFeature(key: FeatureKey): boolean {
   const known = useKnown((s) => s.known), who = useAuthStore(whoOf)
   useEffect(() => { void read(who) }, [who])
   return useAuthStore((s) => on(key, s, known))
+}
+/** Are the open company's switches read yet? A Home that looks quite different with a switch waits for this, at most 4 seconds, so nobody sees the old one flash by. */
+export function useFeaturesRead(): boolean {
+  const known = useKnown((s) => s.known), who = useAuthStore(whoOf)
+  const rks = useAuthStore((s) => companyKindFrom(s.companies.find((c) => c.id === s.activeCompanyId)) === 'rks')
+  const [late, setLate] = useState('')
+  useEffect(() => { const t = setTimeout(() => setLate(who), 4_000); return () => clearTimeout(t) }, [who])
+  return rks || (!!known && known.who === who) || late === who
 }
 /** The same question for plain functions. */
 export const featureOn = (key: FeatureKey): boolean => on(key, useAuthStore.getState(), useKnown.getState().known)

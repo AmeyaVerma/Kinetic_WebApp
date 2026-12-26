@@ -6,7 +6,7 @@ import { toast } from '../ui/Toast'
 import { supabase } from '../../lib/supabaseClient'
 import { fmtDate } from '../../lib/dates'
 import { bigMoves, dateProblem } from '../../lib/bookingDates'
-import { useCompanyKind } from '../../lib/company'
+import { useFeature } from '../../lib/features'
 import { useSailingDates } from '../rks-booking/SailingDates'
 
 /** The booking columns this panel reads, named (staff may not read whole booking rows). No money columns. */
@@ -59,7 +59,7 @@ export function VoyageBookings({ voyage, canChange, onChanged }: { voyage: Voyag
   const changed = draft.pol_eta !== d10(voyage.pol_eta) || draft.pol_etd !== d10(voyage.pol_etd) || draft.pod_eta !== d10(voyage.pod_eta)
 
   // F171: RKS changes a sailing's dates in one window everywhere, with the bookings that move and where the dates came from
-  const rks = useCompanyKind() === 'rks'
+  const rks = useFeature('sailing_dates') // RKS always, Kinetic by its switch (C6): its window lists the freight and the NVOCC bookings
   const sailing = useSailingDates()
   const ask = async () => {
     const moved = await sailing.askSailing({ voyageId: voyage.id, voyageName: voyage.voyage ?? '', now: { polEta: d10(voyage.pol_eta), polEtd: d10(voyage.pol_etd), podEta: d10(voyage.pod_eta) } })

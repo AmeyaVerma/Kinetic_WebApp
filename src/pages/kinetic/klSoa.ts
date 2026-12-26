@@ -3,7 +3,8 @@ import { amt, dmy, type FileSheet } from '../../lib/rksSoa.ts'
 /**
  * The Kinetic agent SOA for one agent and month (SQL 3541). Every figure is worked out in the database (kl_settlement_sheet); this file groups the lines
  * per booking for the summary sheet and lays out the two sheets for the screen, Excel and PDF. Pure, so the tests can load it.
- * The sheets hold what the agent collected and how it is shared, never a buy, a slot cost or a profit, so the same file can go to the agent.
+ * The agent's copy (soaFiles) holds what the agent collected and how it is shared, never a buy, a slot cost or a profit. Our copy (ourSoaFiles) adds a sheet
+ * with the slot cost and margin of each booking: it is a file of its own, for Admins.
  */
 export type SoaStatus = 'draft' | 'sent' | 'finalised' | 'settled'
 export interface KlSoaLine {
@@ -72,5 +73,17 @@ export function soaFiles(s: KlSoaSheet): FileSheet[] {
     rows: rows.flatMap((r) => r.lines.filter((l) => !l.removed).map((l) => [r.booking?.ref ?? '', l.side, l.what, l.collected, l.agent_share, l.port_share, l.ours, l.agent_due])),
     total: ['Total', '', '', t.collected, t.agentShare, t.portShare, t.ours, t.agentDue] },
   ]
+}
+/** One booking of our copy, in rupees without GST (SQL 3652). margin is null while something is missing. */
+export interface OurRow { booking_id: string; sales: number | null; slot: number | null; other_costs: number | null; margin: number | null; missing: string[] }
+export function ourSoaFiles(s: KlSoaSheet, ours: OurRow[]): FileSheet[] {
+  const by = new Map(ours.map((o) => [o.booking_id, o])), n = (v: number | null | undefined) => (v == null ? null : Number(v))
+  const rows = rowsOf(s).filter((r) => r.booking).map((r) => ({ b: r.booking!, o: by.get(r.booking!.id) }))
+  const sum = (k: 'sales' | 'slot' | 'other_costs' | 'margin') => r2(rows.reduce((a, r) => a + v0(r.o?.[k]), 0))
+  return [{ name: 'Slot cost and margin', cols: [
+      { label: 'Booking date', w: 11 }, { label: 'Booking no.', w: 18 }, { label: 'Job', w: 9 }, { label: 'POL', w: 15 }, { label: 'POD', w: 15 }, { label: 'Containers', w: 13 },
+      { label: 'Sales (INR)', num: true, w: 14 }, { label: 'Slot cost (INR)', num: true, w: 14 }, { label: 'Other costs (INR)', num: true, w: 14 }, { label: 'Margin (INR)', num: true, w: 14 }, { label: 'Not entered yet', w: 34 }],
+    rows: rows.map(({ b, o }) => [dmy(b.date), b.ref, b.side, b.pol ?? '', b.pod ?? '', boxText(b), n(o?.sales), n(o?.slot), n(o?.other_costs), n(o?.margin), (o?.missing ?? []).join(', ')]),
+    total: ['Total', '', '', '', '', '', sum('sales'), sum('slot'), sum('other_costs'), sum('margin'), rows.some((r) => r.o && r.o.margin == null) ? 'Bookings with something missing have no margin' : ''] }, ...soaFiles(s)]
 }
 export { amt, dmy }

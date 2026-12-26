@@ -8,6 +8,8 @@ import { openInTab } from '../../../lib/openFile'
 import { slideTo } from '../../../lib/slideRow'
 import { useUrlParam } from '../../../lib/useUrlState'
 import { useAuthStore } from '../../../store/useAuthStore'
+import { useCompanyKind } from '../../../lib/company'
+import { useFeature } from '../../../lib/features'
 import { useCompanyBrand } from '../../../lib/useCompanyBrand'
 import { downloadXlsx, sheetBrand } from '../../../lib/dsrDownload'
 import { billUrl, bringBack, readOffice, uploadBill } from '../../../lib/officeApi'
@@ -25,6 +27,7 @@ const none = (t = 'None') => <span className="oex-mut">{t}</span>
 const thisMonth = () => new Date(Date.now() + 5.5 * 3600_000).toISOString().slice(0, 7)
 
 export function OfficeExpenses() {
+  const salaryPage = useFeature('salary'), kinetic = useCompanyKind() === 'kinetic' && salaryPage
   const now = thisMonth(), [ym, setYm] = useUrlParam<string>('m', now, (v) => /^\d{4}-(0[1-9]|1[0-2])$/.test(v) && v <= now)
   const [d, setD] = useState<OfficeMonth | null>(null), [err, setErr] = useState(''), [open, setOpen] = useState<Open>(null), [busy, setBusy] = useState('')
   const company = useAuthStore((s) => s.companies.find((c) => c.id === s.activeCompanyId)?.name ?? ''), logo = useCompanyBrand().logoUrl
@@ -74,7 +77,7 @@ export function OfficeExpenses() {
 
       <Card className="px-[18px] py-4" id="bills" tabIndex={-1} style={{ outline: 'none', scrollMarginTop: 90 }}>
         <h2 className="text-[14.5px] font-semibold text-text">Monthly bills</h2>
-        <p className="mb-2 text-[13px] oex-mut">These come back by themselves every month. Only the date and amount are typed.</p>
+        <p className="mb-2 text-[13px] oex-mut">These come back by themselves every month. Only the date and amount are typed.{kinetic && ' Do not type salaries here: they have their own page.'}</p>
         {!shown || !t ? !err && <div className="space-y-3 py-2" aria-busy="true">{[0, 1, 2].map((i) => <span key={i} className="shimmer block h-9 rounded-chip" />)}</div>
           : !shown.bills.length ? <p className="py-5 text-[13px] oex-mut">Nothing is typed for {monthWord(ym)}.{can && ' Press Add expense to start.'}</p> : <>
             <div className="overflow-x-auto max-md:hidden">

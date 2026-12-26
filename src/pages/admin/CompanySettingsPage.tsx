@@ -8,14 +8,13 @@ import { DateInput } from '../../components/ui/DateInput'
 import { PdfPages } from '../../components/ui/PdfPages'
 import { BlPop } from '../../components/kinetic/bl/parts'
 import '../../components/kinetic/bl/blMaker.css'
-import type { KlBacksideFile } from '../../lib/pdf/blSnapshot'
-import { klBacksideBlob, sha256Of } from '../../lib/pdf/blPdf'
+import { klBacksideBlob } from '../../lib/pdf/blPdf'
 import { StagedInput, StagedTextarea } from '../../components/ui/Staged'
 import { StateSelect } from '../../components/ui/GeoPicker'
 import { COMPANY_PUBLIC_COLS } from '../../lib/identity'
 import { supabase } from '../../lib/supabaseClient'
 import { forgetBrand } from '../../lib/useCompanyBrand'
-import { useRksLook, useCompanyKind } from '../../lib/company'
+import { useRksLook, useCompanyKind, rksLook } from '../../lib/company'
 import { gstinProblem } from '../../lib/gstin'
 import { InvoiceIdentitySection } from '../../components/settings/InvoiceIdentitySection'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
@@ -316,13 +315,13 @@ export function CompanySettingsPage({ embedded = false }: { embedded?: boolean }
                     {!slot.readable && (
                       <span
                         className="inline-flex items-center gap-1 text-xs text-muted"
-                        title={kind === 'rks' ? 'You can replace this file, but nobody can open or download it from here' : 'Write-only: can be uploaded, never read back by any browser'}
+                        title={rksLook(kind) ? 'You can replace this file, but nobody can open or download it from here' : 'Write-only: can be uploaded, never read back by any browser'}
                       >
-                        <Lock size={12} /> {kind === 'rks' ? 'kept locked' : 'write-only'}
+                        <Lock size={12} /> {rksLook(kind) ? 'kept locked' : 'write-only'}
                       </span>
                     )}
                   </p>
-                  <p className="text-xs text-muted">{(kind === 'rks' && slot.plain) || slot.hint}</p>
+                  <p className="text-xs text-muted">{(rksLook(kind) && slot.plain) || slot.hint}</p>
                 </div>
 
                 <input
@@ -354,7 +353,7 @@ export function CompanySettingsPage({ embedded = false }: { embedded?: boolean }
         </div>
         <p className="text-xs text-muted">
           PNG or JPEG, up to 5 MB. A multi-page or vector original should be
-          exported to a single image first — {kind === 'rks' ? 'a PDF cannot be used here.' : 'documents embed images, not PDFs.'}
+          exported to a single image first — {rksLook(kind) ? 'a PDF cannot be used here.' : 'documents embed images, not PDFs.'}
         </p>
       </Card>
 
@@ -403,7 +402,7 @@ export function CompanySettingsPage({ embedded = false }: { embedded?: boolean }
         </div>
       </Card>
 
-      {kind === 'kinetic' && <KlBackside tenantId={String(settings.tenant_id)} disabled={!isAdmin} />}
+      {kind === 'kinetic' && <KlBackside />}
       {kind === 'kinetic' && <MtoDates tenantId={String(settings.tenant_id)} disabled={!isAdmin} />}
 
       {rks && (
@@ -428,61 +427,17 @@ export function CompanySettingsPage({ embedded = false }: { embedded?: boolean }
   )
 }
 
-/**
- * Kinetic: the page that prints on the back of every BL except a Draft (SQL 3503). The owner's own PDF is part of the ERP; another PDF can be put
- * in its place. The file is kept exactly as uploaded, with its fingerprint, and is copied into each BL unchanged (lib/pdf/blPdf).
- */
-function KlBackside({ tenantId, disabled }: { tenantId: string; disabled: boolean }) {
-  const [own, setOwn] = useState<KlBacksideFile | null | undefined>(undefined), [picked, setPicked] = useState<File | null>(null)
-  const [seen, setSeen] = useState<Blob | null>(null), [busy, setBusy] = useState(false), [err, setErr] = useState(''), [say, setSay] = useState('')
-  const input = useRef<HTMLInputElement>(null)
-  const load = useCallback(async () => {
-    const { data, error } = await supabase.from('company_settings').select('kl_bl_backside_path, kl_bl_backside_sha256').eq('tenant_id', tenantId).maybeSingle()
-    const d = data as { kl_bl_backside_path: string | null; kl_bl_backside_sha256: string | null } | null
-    if (!error) setOwn(d?.kl_bl_backside_path && d.kl_bl_backside_sha256 ? { path: d.kl_bl_backside_path, sha256: d.kl_bl_backside_sha256 } : null)
-  }, [tenantId])
-  useEffect(() => { void load() }, [load])
-  if (own === undefined) return null
-  const run = async (f: () => Promise<void>) => { setBusy(true); setErr(''); setSay(''); try { await f() } catch (e) { setErr(e instanceof Error ? e.message : 'That did not work. Try again.') } setBusy(false) }
-  const point = async (to: KlBacksideFile | null) => {
-    const { data, error } = await supabase.from('company_settings').update({ kl_bl_backside_path: to?.path ?? null, kl_bl_backside_sha256: to?.sha256 ?? null }).eq('tenant_id', tenantId).select('tenant_id')
-    if (error) throw new Error(error.message)
-    if (!data?.length) throw new Error('You do not have access to change this.')
-    await load()
-  }
-  const pick = (file: File) => run(async () => {
-    const { PDFDocument } = await import('pdf-lib')
-    const doc = await PDFDocument.load(await file.arrayBuffer()).catch(() => null)
-    if (!doc) throw new Error('This file is not a PDF that can be read. Choose a PDF without a password.')
-    if (doc.getPageCount() !== 1) throw new Error(`This PDF has ${doc.getPageCount()} pages. The backside is one page.`)
-    if (file.size > 5 * 1024 * 1024) throw new Error('This file is over 5 MB.')
-    setPicked(file)
-  })
-  const replace = () => run(async () => {
-    const bytes = await picked!.arrayBuffer(), path = `${tenantId}/bl-backside-kl-${Date.now()}.pdf`
-    const { error } = await supabase.storage.from('company-assets').upload(path, new Blob([bytes], { type: 'application/pdf' }), { contentType: 'application/pdf', upsert: false })
-    if (error) throw new Error(error.message)
-    await point({ path, sha256: await sha256Of(bytes) })
-    setPicked(null); setSay('Replaced. BLs issued from now on print this page.')
-  })
+/** Kinetic: the page that prints on the back of every BL except a Draft. It is the owner's own PDF, part of the ERP, and can only be looked at here (26 Dec: "use only the one i sent"; SQL 3636). */
+function KlBackside() {
+  const [seen, setSeen] = useState<Blob | null>(null), [err, setErr] = useState('')
+  const show = async () => { setErr(''); try { setSeen(await klBacksideBlob()) } catch (e) { setErr(e instanceof Error ? e.message : 'That did not work. Try again.') } }
   return (
     <Card className="space-y-3 p-4">
       <h2 className="font-display text-sm">BL backside</h2>
-      <p className="text-xs text-muted">The last page of every BL except a Draft, copied in exactly as the file is. {own ? 'A page uploaded here is in use.' : 'The page given on 26 Dec 2026 is in use.'} BLs already issued keep the page they were issued with.</p>
-      <div className="flex flex-wrap gap-2">
-        <Button size="sm" variant="ghost" onClick={() => void run(async () => setSeen(await klBacksideBlob(own ?? undefined)))}>View</Button>
-        <Button size="sm" variant="ghost" disabled={disabled} onClick={() => input.current?.click()}><Upload size={14} aria-hidden="true" /> Replace</Button>
-        {own && <Button size="sm" variant="ghost" disabled={disabled || busy} onClick={() => void run(async () => { await point(null); setSay('The page given on 26 Dec 2026 is back in use.') })}>Use the first page again</Button>}
-        <input ref={input} type="file" accept="application/pdf" className="hidden" aria-label="A one-page PDF for the BL backside" data-testid="kl-backside-file" onChange={(e) => { const f = e.target.files?.[0]; if (f) void pick(f); e.target.value = '' }} />
-      </div>
-      <p role="status" className="text-[13px] text-text-2 empty:hidden">{say}</p>
-      {err && !picked && <p role="alert" className="text-[13px] text-danger">{err}</p>}
+      <p className="text-xs text-muted">The last page of every BL except a Draft, copied in exactly as the file is. It is the page given on 26 Dec 2026 and it cannot be changed.</p>
+      <Button size="sm" variant="ghost" onClick={() => void show()}>View</Button>
+      {err && <p role="alert" className="text-[13px] text-danger">{err}</p>}
       <BlPop open={!!seen} onClose={() => setSeen(null)} wide title="BL backside"><PdfPages blob={seen} name="the BL backside" className="h-[70vh]" /></BlPop>
-      <BlPop open={!!picked} onClose={() => { if (!busy) setPicked(null) }} wide title="Replace the BL backside" subtitle="It prints on every BL issued from now on, except a Draft" footer={<>
-        <button type="button" className="blm-btn" disabled={busy} onClick={() => setPicked(null)}>Cancel</button><button type="button" className="blm-btn is-main" disabled={busy} onClick={() => void replace()}>{busy ? 'One moment…' : 'Use this page'}</button></>}>
-        <PdfPages blob={picked} name="the new backside" className="h-[60vh]" />
-        {err && <p role="alert" className="mt-3 text-[13.5px] text-danger">{err}</p>}
-      </BlPop>
     </Card>
   )
 }

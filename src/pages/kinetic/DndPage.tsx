@@ -1,3 +1,4 @@
+import { useFeature } from '../../lib/features'
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { Search } from 'lucide-react'
@@ -47,6 +48,7 @@ export function DndPage({ embedded = false }: { embedded?: boolean } = {}) {
   const [q, setQ] = useBackState('kl-dnd.q', '')
   const [picked, setPicked] = useState<Set<string>>(new Set())
   const [msg, setMsg] = useState<{ text: string; bookings?: string[]; bad?: boolean } | null>(null)
+  const nvTypes = useFeature('nv_bill_types') // SQL 3673
   const [busy, setBusy] = useState(false)
   const [asking, setAsking] = useState<DndRow | 'choose' | null>(null)
 
@@ -91,7 +93,7 @@ export function DndPage({ embedded = false }: { embedded?: boolean } = {}) {
     setBusy(false)
     setPicked(new Set())
     setMsg({
-      text: [boxes ? `D&D bills made for ${boxes} box${boxes === 1 ? '' : 'es'}. Put them on the invoice from the booking's Invoicing tab:` : '', ...errors].filter(Boolean).join(' '),
+      text: [boxes ? `D&D bills made for ${boxes} box${boxes === 1 ? '' : 'es'}. ${nvTypes ? "Make the Detention invoice from the booking's Invoicing tab:" : "Put them on the invoice from the booking's Invoicing tab:"}` : '', ...errors].filter(Boolean).join(' '),
       bookings: [...done], bad: errors.length > 0 && boxes === 0,
     })
     void load()

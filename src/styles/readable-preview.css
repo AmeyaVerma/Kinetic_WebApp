@@ -1,0 +1,39 @@
+/* Easier to read (A15): darker greys, reds and teals, clearer box edges, and no text under 12 px. A PREVIEW ONLY: it is off in the ERP.
+   Every rule stands under html[data-readable='on'], which nothing in the ERP sets by itself. To look at it: add ?readable=on to the address (this tab only;
+   ?readable=off takes it away again). RKS and Kinetic only. To put it live, set the attribute in Layout once the owner has said yes. */
+
+/* greys and colours of words: at least 4.5 to 1 on the page, on cards and on table heads */
+html[data-readable='on'][data-tenant='rks']:not(.dark) { --text-muted: #526075; --muted: #526075; --danger: #A71717; --er: #A71717; --warning: #8A4B00; --wa: #8A4B00; --accent-orange: #9A4A00; --accent-coral: #A71717; --ok: #0A6B4B; --success: #0A6B4B; }
+html[data-readable='on'][data-tenant='kinetic']:not(.dark) { --text-muted: #4C5B64; --muted: #4C5B64; --accent: #0B5F59; --primary: #0B5F59; --danger: #A71717; --er: #A71717; --warning: #8A4B00; --wa: #8A4B00; --accent-orange: #9A4A00; --accent-coral: #A71717; --ok: #0A6B4B; --success: #0A6B4B; }
+html[data-readable='on'][data-tenant='rks'].dark { --text-muted: #AEBBCD; --muted: #AEBBCD; --danger: #FF938B; --er: #FF938B; --accent-coral: #FF938B; }
+html[data-readable='on'][data-tenant='kinetic'].dark { --text-muted: #B4C6CB; --muted: #B4C6CB; --danger: #FF938B; --er: #FF938B; --accent-coral: #FF938B; --accent-ink: #04201D; --primary-ink: #04201D; }
+
+/* dark words on the light teal buttons of Kinetic's dark look */
+html[data-readable='on'][data-tenant='kinetic'].dark :is(button, a):is(.bg-primary, .bg-accent, .ops-btn-primary, .bk-btn-primary, .rkc-btn-primary) { color: #04201D !important; }
+
+/* placeholders and quiet greys typed as a colour */
+html[data-readable='on']:not(.dark):is([data-tenant='rks'], [data-tenant='kinetic']) :is(.text-\[\#64748B\], .text-\[\#94A3B8\]) { color: #526075; }
+html[data-readable='on']:is([data-tenant='rks'], [data-tenant='kinetic']) ::placeholder { color: var(--text-muted); opacity: 1; }
+
+/* counts beside the choices, and the week day in the calendar strips */
+html[data-readable='on']:is([data-tenant='rks'], [data-tenant='kinetic']) button > .opacity-70 { opacity: 1; }
+html[data-readable='on']:not(.dark):is([data-tenant='rks'], [data-tenant='kinetic']) .rkc-day-dow { color: #46546A; }
+
+/* the edges of boxes to type or tick in: 3 to 1 */
+html[data-readable='on']:not(.dark):is([data-tenant='rks'], [data-tenant='kinetic']) main :is(input, select, textarea):not([type='checkbox']):not([type='radio']):not([type='file']):not(.border-0) { border-color: #7C8AA0 !important; }
+html[data-readable='on'].dark:is([data-tenant='rks'], [data-tenant='kinetic']) main :is(input, select, textarea):not([type='checkbox']):not([type='radio']):not([type='file']):not(.border-0) { border-color: #74819A !important; }
+
+/* words on the title picture and the dark cards */
+html[data-readable='on']:is([data-tenant='rks'], [data-tenant='kinetic']) :is(.bkj-stage, .bkj-tag, .bkj-sub, .bkj-label) { color: rgba(255, 255, 255, 0.92); }
+html[data-readable='on']:is([data-tenant='rks'], [data-tenant='kinetic']) .rks-nav-link { color: rgba(255, 255, 255, 0.95); }
+
+/* the KYC strip and other amber notes: dark brown on pale amber */
+html[data-readable='on']:not(.dark):is([data-tenant='rks'], [data-tenant='kinetic']) :is([data-testid='kyc-banner'], .text-wa, .text-accent-orange) { color: #7A4100; }
+
+/* the dark look: the KYC strip, white counts on red, and the count chips */
+html[data-readable='on'].dark:is([data-tenant='rks'], [data-tenant='kinetic']) :is([data-testid='kyc-banner'], [data-testid='kyc-banner'] *) { color: #FFD3AE; }
+html[data-readable='on'].dark:is([data-tenant='rks'], [data-tenant='kinetic']) .bg-danger.text-white { background-color: #B3261E; }
+html[data-readable='on'][data-tenant='rks'].dark .bg-accent.text-white { color: #FFFFFF; }
+
+/* nothing under 12 px */
+html[data-readable='on']:is([data-tenant='rks'], [data-tenant='kinetic']) :is(.text-\[9px\], .text-\[10px\], .text-\[10\.5px\], .text-\[11px\], .text-\[11\.5px\], .text-fs-caption) { font-size: 12px !important; line-height: 16px; }

@@ -1,14 +1,19 @@
 import { klRpc } from './klRelease'
 import type { SplitMethod } from '../../lib/portInvoiceRead'
+import { NV_COST_WORD, isNvCostType, type NvCostType } from '../../lib/nvCostType'
 
 /** Surveyor's port invoices (SQL 3543): the database matches containers to our bookings, refuses a second copy and books only our share. */
 export interface PortMatch { container_no: string; booking_id: string; booking_ref: string; direction: string; pol: string | null; pod: string | null; day: string; size: string | null; away: number }
 export interface PortBooking { id: string; ref: string; boxes: number; amount: number }
 export interface PortInvoice {
   id: string; vendor: string; no: string; date: string; due: string | null; currency: string; taxable: number; gst: number; total: number; our_taxable: number; our_gst: number; our_total: number
+  /** What it is for (SQL 3661); port charges when the answer does not say. */ cost?: SplitCost
   split: SplitMethod; note: string | null; by: string | null; at: string; has_file: boolean; path: string | null; paid: boolean; may_remove: boolean; ours: number; others: number; bookings: PortBooking[]
   lines: { container_no: string | null; size: string | null; charge: string | null; amount: number; booking_id: string | null; ref: string | null }[] | null
 }
+/** What a split invoice is for (SQL 3661): the surveyor's port charges, or a bill over several bookings. */
+export type SplitCost = 'port' | NvCostType
+export const costWord = (c: string | null | undefined) => (isNvCostType(c) ? NV_COST_WORD[c] : 'Port charges')
 export const SPLIT_WORD: Record<SplitMethod, string> = { container: 'amount printed per container', teu: 'lump sum split by TEU', equal: 'lump sum split equally per container', typed: 'amounts typed by hand' }
 export async function loadPortInvoices(p: { id?: string; bookingId?: string } = {}): Promise<{ rows: PortInvoice[]; missing: boolean; error: string | null }> {
   const r = await klRpc('kl_port_invoice_list', { p_id: p.id ?? null, p_booking: p.bookingId ?? null })

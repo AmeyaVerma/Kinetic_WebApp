@@ -11,6 +11,7 @@ import { EmptyState } from '../../components/ui/EmptyState'
 import { Loading } from '../../components/ui/Loading'
 import { supabase } from '../../lib/supabaseClient'
 import { fmtDate } from '../../lib/dates'
+import { useCompanyKind } from '../../lib/company'
 import { useWeeklyReader } from '../../lib/weeklyCheck'
 import { DEPTS, clock, dayText, listMorningFine, notToday, refreshText, shortDay, useMorning, useMorningFresh, weekday, type MorningFine, type MorningRow } from '../../lib/morning'
 
@@ -71,7 +72,7 @@ function Summary() {
   if (status === 'idle' || (!report && busy)) return <Loading rows={8} />
   const failed = report?.status === 'failed'
   const late = report ? notToday(report.for_day) : ''
-  const approvalsClear = !!report && !rows.some((r) => r.rule === 'm_approve' && r.state !== 'fixed') && !/Proformas waiting/.test(report.health ?? '')
+  const approvalsClear = !!report && !rows.some((r) => /^(m_approve|mk_bl_yes|mk_pass|mk_customs)$/.test(r.rule) && r.state !== 'fixed') && !/Proformas waiting/.test(report.health ?? '')
   return (
     <div className="space-y-4">
       <PageHeader title="Morning summary" subtitle={
@@ -121,6 +122,7 @@ function Summary() {
 
 const ORDER = ['order-1', 'order-2', 'order-3', 'order-4', 'order-5']
 function Dept({ name, who, order, rows, forDay, onFine, clear }: { name: string; who: string; order: number; rows: MorningRow[]; forDay: string; onFine: (r: MorningRow) => Promise<void>; clear: boolean }) {
+  const kinetic = useCompanyKind() === 'kinetic'
   return (
     <Card id={deptId(name)} className={`scroll-mt-24 overflow-hidden ${ORDER[order]} lg:order-none`}>
       <div className="flex items-center gap-2.5 border-b border-border px-5 pb-3 pt-4">
@@ -143,7 +145,7 @@ function Dept({ name, who, order, rows, forDay, onFine, clear }: { name: string;
             )
           })}
           {clear && (
-            <li className="flex items-center gap-3 px-5 py-2.5"><span className="shrink-0 sm:w-[92px]"><Chip variant="delivered">Clear</Chip></span><span className="text-fs-body text-text">No proforma is waiting for a decision</span></li>
+            <li className="flex items-center gap-3 px-5 py-2.5"><span className="shrink-0 sm:w-[92px]"><Chip variant="delivered">Clear</Chip></span><span className="text-fs-body text-text">{kinetic ? 'No proforma, BL, release or Customs hold is waiting for a decision' : 'No proforma is waiting for a decision'}</span></li>
           )}
         </ul>
       )}

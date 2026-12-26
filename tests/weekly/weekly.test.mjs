@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { ageText, countsOf, groupRows, linesOf, shortRefs, weeksOpen } from '../../src/lib/weeklyCheck'
+import { ageText, countsOf, groupRows, linesOf, shortRefs, todoKind, weeksOpen } from '../../src/lib/weeklyCheck'
 
 const row = (o) => ({ id: Math.random().toString(), state: 'open', rule: 'rates', grp: 'missing', dept: 'Rates', who: 'x', title: 'Rates', fix: 'Enter', sort: 30, item_key: '', mark: '', ref: 'RKSF2627000001', what: 'Sell and buy are not entered', link: null, first_seen: '2027-01-08', ...o })
 const rep = { for_day: '2027-01-08', is_first: false }
@@ -27,4 +27,7 @@ assert.deepEqual(linesOf(g[1], rep), [{ refs: 'RKSF2627000001, 002', what: 'Sell
 // the figures leave out what was marked fine
 assert.deepEqual(countsOf(rows, rep), { correct: 1, missing: 3, fresh: 3, fixed: 1 })
 assert.equal(countsOf(rows, { ...rep, is_first: true }).fresh, null)
+// a to-do of the ERP opens only in its own company: Kinetic's title says so
+assert.equal(todoKind('Weekly check, 25 Dec: 3 to correct, 2 major things missing'), 'rks')
+assert.equal(todoKind('Kinetic weekly check, 25 Dec: 3 to correct'), 'kinetic')
 console.log('weekly check: all passed')

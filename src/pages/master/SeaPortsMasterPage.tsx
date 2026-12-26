@@ -10,6 +10,7 @@ import { Loading } from '../../components/ui/Loading'
 import { useFfKind } from '../../lib/company'
 import { MasterExcelButton } from '../../components/masters/MasterExcelButton'
 import { BackLink } from '../../components/ui/BackLink'
+import { rowKeys } from '../../lib/tabArrows'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function rowToSeaPort(row: any): SeaPortRecord {
@@ -114,7 +115,7 @@ export function SeaPortsMasterPage() {
               {filtered.map((p) => (
                 <tr
                   key={p.id}
-                  onClick={() => navigate(`/master/ports/sea-ports/${p.id}`)}
+                  onClick={() => navigate(`/master/ports/sea-ports/${p.id}`)} {...rowKeys(() => navigate(`/master/ports/sea-ports/${p.id}`))}
                   className="cursor-pointer border-b border-line last:border-0 hover:bg-surface-2/60"
                 >
                   <td className="px-5 py-3 text-xs font-medium text-link">

@@ -15,9 +15,13 @@
 // hash, verified here, rate-limited and locked out after repeated failures.
 // The hash never leaves this function and the signing_pins table has zero RLS
 // policies, so no client can read a hash to attack it offline.
+//
+// WITHOUT A PIN (Kinetic House BLs, 26 Dec 2026): an Admin's approval of a BL puts our signature on it; see approval.ts. The PIN
+// stays for every other company, for the surrender stamp, for an amended copy and for a BL issued before.
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { PDFDocument } from 'https://esm.sh/pdf-lib@1.17.1'
+import { finish, MAX_BODY_BYTES, type Mark, putMarks, signApproved, signedCopy } from './approval.ts'
 
 /** Copies the company subdomain's x-sd-company header (docs/PORTAL_PLAN.md, 1200) onto the caller's own client. */
 function companyHeaders(req: Request, base: Record<string, string>): Record<string, string> {
@@ -70,11 +74,26 @@ Deno.serve(async (req) => {
       .eq('id', user.id)
       .maybeSingle()
 
-    if (!profile || profile.status !== 'Active' || profile.role !== 'admin') {
+    const isAdmin = profile?.status === 'Active' && profile?.role === 'admin'
+
+    // Kinetic House BLs: signed by an Admin's approval, and handed out to the people who see the BL (approval.ts). The database
+    // decides who may, asked as the caller. Anybody but an admin only ever asks for a copy, so what they send is short.
+    const raw = isAdmin ? await req.text() : await readShort(req)
+    const asked = actionOf(raw)
+    if (asked?.action === 'signed_copy' || (isAdmin && asked?.action === 'sign_approved')) {
+      if (raw.length > MAX_BODY_BYTES) return fail(413, 'The BL that was sent is too large.')
+      const deps = { asUser, admin, userId: user.id }
+      const a: Awaited<ReturnType<typeof signedCopy>> = asked.action === 'signed_copy' ? await signedCopy(deps, asked) : await signApproved(deps, asked)
+      if (a.status !== 200) return fail(a.status, String(a.body.error))
+      return ok(a.file ? { pdf: bytesToBase64(a.file) } : a.body)
+    }
+
+    // Everything below is the PIN, and answers as it always did.
+    if (!profile || !isAdmin) {
       return fail(403, 'Signing is restricted to administrators')
     }
 
-    const body = await req.json()
+    const body = JSON.parse(raw)
     const action: Action = body.action
 
     if (action === 'set_pin') {
@@ -272,33 +291,17 @@ Deno.serve(async (req) => {
     }
 
     const pdf = await PDFDocument.load(pdfBytes)
-    const pages = pdf.getPages()
-    const placement = settings.asset_placement ?? {}
-
+    const marks: Mark[] = []
     for (const w of wanted) {
       const { data: file, error: dlErr } = await admin.storage
         .from('company-assets')
         .download(w.path!)
       if (dlErr || !file) return fail(500, 'Could not read artwork: ' + (dlErr?.message ?? w.place))
-
-      const bytes = new Uint8Array(await file.arrayBuffer())
-      // Embedded into the page content stream -- not an annotation and not a
-      // form field -- so the image cannot be selected and lifted out of the
-      // finished PDF (check 17 / section 10.6).
-      const img = await pdf.embedPng(bytes)
-      const p = placement[w.place] ?? { x: 0, y: 0, width: 100, height: 50 }
-
-      const limit = frontSheets > 0 ? Math.min(frontSheets, pages.length) : pages.length
-      for (let i = 0; i < limit; i++) {
-        pages[i].drawImage(img, { x: p.x, y: p.y, width: p.width, height: p.height })
-      }
+      marks.push({ place: w.place, bytes: new Uint8Array(await file.arrayBuffer()) })
     }
-
-    // Strip identifying metadata so the output carries no producer trail.
-    pdf.setProducer('')
-    pdf.setCreator('')
-
-    const out = await pdf.save({ useObjectStreams: false })
+    const pages = pdf.getPageCount()
+    await putMarks(pdf, marks, settings.asset_placement ?? {}, frontSheets > 0 ? Math.min(frontSheets, pages) : pages)
+    const out = await finish(pdf)
 
     // The signed document is NOT returned unless the signature was recorded.
     //
@@ -368,6 +371,33 @@ function timingSafeEqual(a: Uint8Array, b: Uint8Array): boolean {
   let diff = 0
   for (let i = 0; i < a.length; i++) diff |= a[i] ^ b[i]
   return diff === 0
+}
+
+/* ── approval requests ───────────────────────────────────────────────── */
+
+/** At most 4 KB of what was sent; longer reads as nothing. */
+async function readShort(req: Request): Promise<string> {
+  const reader = req.body?.getReader()
+  if (!reader) return ''
+  const bytes: number[] = []
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) return new TextDecoder().decode(new Uint8Array(bytes))
+    if (bytes.length + value.length > 4096) {
+      await reader.cancel()
+      return ''
+    }
+    bytes.push(...value)
+  }
+}
+
+function actionOf(raw: string): Record<string, unknown> | null {
+  try {
+    const v = JSON.parse(raw)
+    return v && typeof v === 'object' ? v : null
+  } catch {
+    return null
+  }
 }
 
 /* ── helpers ─────────────────────────────────────────────────────────── */

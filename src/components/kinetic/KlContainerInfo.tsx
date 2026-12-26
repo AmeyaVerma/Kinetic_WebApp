@@ -21,6 +21,7 @@ import { KlContainersCroTab, boxState } from './KlContainersCroTab'
 import { KlBoxWork, useKlBooking } from './KlBoxWork'
 import { useKlLc } from './KlLifecycle'
 import { boxSteps } from '../../lib/klBoxes'
+import { useFeature } from '../../lib/features'
 import { klBoxNos } from './klLifecycleSteps'
 import { useKlBookingFacts } from './useKlBookingFacts'
 import { isoContainerProblem } from './klBookingRules'
@@ -74,6 +75,7 @@ export function KlContainerInfo({ booking, allocated, onCount, locked }: { booki
   const details: ContainerLineItem[] = (draftEditing ? (valueOf('containerDetails' as never) as ContainerLineItem[] | undefined) : booking.containerDetails) ?? []
   const commitDetails = (next: ContainerLineItem[]) => (draftEditing ? setField('containerDetails' as never, next as never) : updateContainerDetails(booking.id, next, actor))
 
+  const cards = useFeature('booking_small') // C13: one card per container on a phone
   // one row per box: the typed rows first (as many as "Number of containers"), each allocated box on its own row
   const open = useMemo(() => facts.boxes.filter((b) => !b.releasedAt || b.releaseReason === 'returned'), [facts.boxes])
   const rows: Row[] = useMemo(() => {
@@ -147,7 +149,7 @@ export function KlContainerInfo({ booking, allocated, onCount, locked }: { booki
             <p className="bk-muted text-[13px]">No containers yet. {booking.direction === 'Import' ? 'Attach a box from the manifest' : 'Allocate boxes'} or set "Number of containers" to add a row per container.</p>
           ) : (
             <div className="overflow-x-auto">
-              <table className="bk-table min-w-[52rem]" data-testid="kl-containers">
+              <table className={`bk-table min-w-[52rem] ${cards ? 'kl-cards' : ''}`} data-testid="kl-containers">
                 <thead>
                   <tr>
                     <th>Container</th><th>Type</th><th>Seal</th><th>Custom seal</th><th>Packages</th><th>Net wt (kg)</th><th>Gross wt (kg)</th><th>Status</th>
@@ -160,7 +162,7 @@ export function KlContainerInfo({ booking, allocated, onCount, locked }: { booki
                     const bad = r.no ? isoContainerProblem(r.no) : null
                     return (
                       <tr key={`${r.idx}-${r.no}`}>
-                        <td className="whitespace-nowrap align-top">
+                        <td className="kl-head whitespace-nowrap align-top">
                           {r.box
                             ? <Link className="bk-link bk-mono" to={`/fleet/${encodeURIComponent(r.box.containerNo)}`}>{displayContainerNo(r.box.containerNo)}</Link>
                             : canType
@@ -168,26 +170,26 @@ export function KlContainerInfo({ booking, allocated, onCount, locked }: { booki
                               : <span className="bk-mono">{r.no || <span className="bk-muted">No number yet</span>}</span>}
                           {bad && <span className="block text-[11px] bk-warning">{bad}</span>}
                         </td>
-                        <td className="align-top">{canType
+                        <td data-label="Type" className="align-top">{canType
                           ? <div className="min-w-[96px]"><MasterPicker master="container_type" value={r.d.containerType} placeholder={r.box ? r.box.sizeGroup : '20GP, 40HC'}
                               onPick={(p) => setCell(r, 'containerType', p.name)} onClear={() => setCell(r, 'containerType', '')} /></div>
                           : text(r.d.containerType || r.box?.sizeGroup)}</td>
-                        <td className="align-top">{canType
+                        <td data-label="Seal" className="align-top">{canType
                           ? <input className={inCls} aria-label={`Seal, ${r.no || `row ${r.idx + 1}`}`} value={r.d.sealNo} placeholder={r.box?.sealNo ?? ''} onChange={(e) => setCell(r, 'sealNo', e.target.value)} />
                           : text(r.d.sealNo || r.box?.sealNo)}</td>
-                        <td className="align-top">{canType
+                        <td data-label="Custom seal" className="align-top">{canType
                           ? <input className={inCls} aria-label={`Custom seal, ${r.no || `row ${r.idx + 1}`}`} value={r.d.customSealNo} onChange={(e) => setCell(r, 'customSealNo', e.target.value)} />
                           : text(r.d.customSealNo)}</td>
-                        <td className="align-top">{canType
+                        <td data-label="Packages" className="align-top">{canType
                           ? <span className="flex gap-1">
                               <input className={`${inCls} min-w-[56px]`} inputMode="numeric" aria-label={`Packages, ${r.no || `row ${r.idx + 1}`}`} value={r.d.noOfPkgs} onChange={(e) => setCell(r, 'noOfPkgs', e.target.value)} />
                               <div className="min-w-[96px]"><MasterPicker master="package_type" value={r.d.pkgUnit} placeholder="Unit"
                                 onPick={(p) => setCell(r, 'pkgUnit', p.name)} onClear={() => setCell(r, 'pkgUnit', '')} /></div>
                             </span>
                           : text([r.d.noOfPkgs, r.d.pkgUnit].filter((x) => x && x.trim()).join(' '))}</td>
-                        <td className="align-top">{canType ? <WeightCell value={r.d.netWeight} onChange={(v) => setCell(r, 'netWeight', v)} /> : text(r.d.netWeight)}</td>
-                        <td className="align-top">{canType ? <WeightCell value={r.d.grossWeight} onChange={(v) => setCell(r, 'grossWeight', v)} /> : text(r.d.grossWeight)}</td>
-                        <td className="align-top">{st ? <Chip variant={st.tone}>{st.label}</Chip> : <span className="bk-muted text-[12px]">Not allocated</span>}</td>
+                        <td data-label="Net wt (kg)" className="align-top">{canType ? <WeightCell label={`Net weight in kg, ${r.no || `row ${r.idx + 1}`}`} value={r.d.netWeight} onChange={(v) => setCell(r, 'netWeight', v)} /> : text(r.d.netWeight)}</td>
+                        <td data-label="Gross wt (kg)" className="align-top">{canType ? <WeightCell label={`Gross weight in kg, ${r.no || `row ${r.idx + 1}`}`} value={r.d.grossWeight} onChange={(v) => setCell(r, 'grossWeight', v)} /> : text(r.d.grossWeight)}</td>
+                        <td data-label="Status" className="align-top">{st ? <Chip variant={st.tone}>{st.label}</Chip> : <span className="bk-muted text-[12px]">Not allocated</span>}</td>
                         {liveBoxes && <td className="text-right align-top">{r.box && !r.box.pickedAt && !r.box.releasedAt &&
                           <button type="button" className="bk-link text-[12px]" onClick={() => void takeOff(r.box!)}>Take off</button>}</td>}
                       </tr>

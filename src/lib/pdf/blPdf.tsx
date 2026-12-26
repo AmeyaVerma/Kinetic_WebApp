@@ -8,7 +8,7 @@ import klBacksideUrl from './kinetic/blform/kl-bl-backside.pdf?url'
 /**
  * The backside of the Kinetic BL is Siddharth's own PDF (26 Dec: "use only the one i sent pls do not change it at any cost").
  * It is never drawn again: its page is copied into the BL as it is, and only when the file is byte for byte the one he sent.
- * An Admin can put another page in its place in Company settings (SQL 3503); the same check then follows that file's own fingerprint.
+ * No other page can be put in its place (SQL 3636). A BL that was issued while that was possible keeps the page it was issued with, checked by that file's own fingerprint.
  */
 export const KL_BACKSIDE_SHA256 = '2017bb58f4cce844112f1ae88bf7045725f46515c31566616e3d0ff29f384bb5'
 

@@ -34,6 +34,12 @@ export function klDocItems(booking: Booking, facts: KlBookingFacts): KlDocItem[]
   const croAuto = facts.cro && facts.croState !== 'Void' ? `${facts.cro.croNo ?? 'CRO'}${facts.croState === 'Expired' ? ' (expired)' : ''}` : null
   const hblAuto = facts.bls.some((b) => b.role === 'House' && b.status !== 'Cancelled') ? 'Made' : null
   const sob = booking.shippedOnBoard ? `On board ${ddmmyyyy(booking.shippedOnBoard)}` : null
+  // D17: declared on the containers, or ticked on the Lifecycle: done, as the missing papers list in the database says too
+  const live = facts.boxes.filter((b) => !b.releasedAt), ticked = (k: string) => facts.made.ticked.includes(k)
+  const noVgm = live.filter((b) => !((b.vgmKg ?? 0) > 0)).length
+  // a tick without the weights is not the VGM: the containers without one are named, as the closing card and the Lifecycle do
+  const vgm = live.length > 0 && !noVgm ? 'Declared' : null, vgmHint = ticked('lc_vgm') && noVgm ? `Ticked, but ${noVgm} container${noVgm === 1 ? ' has' : 's have'} no weight yet` : 'Declared before the cut-off'
+  const deliveryOrder = facts.made.doNo ? `${facts.made.doNo} issued` : ticked('lc_do_released') ? 'Ticked on the Lifecycle' : null
   const cargo: KlDocItem[] = [
     { key: 'ci', label: 'Commercial invoice and packing list', docType: 'Commercial Invoice + Packing List', hint: 'From the shipper, for customs' },
     haz
@@ -43,17 +49,18 @@ export function klDocItems(booking: Booking, facts: KlBookingFacts): KlDocItem[]
   if (booking.direction === 'Import') {
     return [
       { key: 'hbl', label: 'House BL', docType: null, hint: 'Made here, on its own screen', auto: hblAuto },
-      { key: 'can', label: 'Cargo arrival notice', docType: 'CAN', hint: 'Sent to the consignee when the vessel arrives' },
-      { key: 'do', label: 'Delivery order', docType: 'DO', hint: 'Issued after the tax invoice is paid' },
+      { key: 'can', label: 'Cargo arrival notice', docType: 'CAN', hint: 'Sent to the consignee when the vessel arrives', auto: ticked('lc_can_sent') ? 'Ticked on the Lifecycle' : null },
+      { key: 'do', label: 'Delivery order', docType: 'DO', hint: 'Issued after the tax invoice is paid', auto: deliveryOrder },
       { key: 'offloading', label: 'Off loading letter', docType: 'Offloading Letter', hint: 'Only when the depot asks for one', optional: true },
       ...cargo,
     ]
   }
   return [
     { key: 'cro', label: 'CRO', docType: null, hint: 'Issued on Container info', auto: croAuto },
-    { key: 'vgm', label: 'VGM', docType: 'VGM', hint: 'Declared before the cut-off' },
+    { key: 'vgm', label: 'VGM', docType: 'VGM', hint: vgmHint, auto: vgm },
     { key: 'clp', label: 'Container load plan', docType: 'CLP', hint: 'At gate-in' },
-    { key: 'sb', label: 'Shipping bill', docType: 'Shipping Bill', hint: 'Filed with customs before sailing' },
+    // a cross trade does not touch India, so there is no Indian shipping bill
+    ...(booking.crossTrade ? [] : [{ key: 'sb', label: 'Shipping bill', docType: 'Shipping Bill' as DocType, hint: 'Filed with customs before sailing' }]),
     { key: 'hbl', label: 'House BL', docType: null, hint: 'Made here, on its own screen', auto: hblAuto },
     { key: 'sob', label: 'Onboard confirmation', docType: 'SOB', hint: 'When the vessel sails', auto: sob },
     ...cargo,
@@ -74,7 +81,9 @@ export function useKlDocCount(booking: Booking, facts: KlBookingFacts, enabled: 
 }
 
 export function KlDocChecklist({ booking, facts }: { booking: Booking; facts: KlBookingFacts }) {
-  const { documents, uploadDocumentFile, getDocumentUrl } = useDataStore()
+  const { documents, uploadDocumentFile, getDocumentUrl, fetchDocuments } = useDataStore()
+  // D17: nothing read the booking's files here, so every paper that was uploaded stood as Pending
+  useEffect(() => { if (booking.dbId) void fetchDocuments(booking.id) }, [booking.id, booking.dbId, fetchDocuments])
   const me = useCurrentUser()
   const docs = documents.filter((d) => d.bookingId === booking.id)
   const items = klDocItems(booking, facts)

@@ -2,22 +2,25 @@ import { useEffect, useState } from 'react'
 import { CalendarClock, Flag } from 'lucide-react'
 import { useAuthStore } from '../../store/useAuthStore'
 import { loadKlCutoffAlerts } from '../../pages/kinetic/klCutoffs'
+import { useBoxesChanged } from './klBoxesChanged'
+import { useLcVersionOf } from './klLcVersion'
 import { whenText, type KlCutoffAlert } from '../../pages/kinetic/klCutoffRules'
 
 /**
  * 21 Dec: the SI, VGM and gate cut-offs of one Kinetic NVOCC export booking that need someone: red once missed, amber within 3 days.
  * It replaces the old red flag here, which read RKS step keys and so could call the SI cut-off missed after the SI was ticked.
- * `version` reloads it after a save elsewhere on the page.
+ * `version` reloads it after a save elsewhere on the page; a saved container date or step does too.
  */
 export function KlCutoffStrip({ bookingId, version = 0 }: { bookingId: string | undefined; version?: string | number }) {
   const company = useAuthStore((s) => s.activeCompanyId)
   const [alerts, setAlerts] = useState<KlCutoffAlert[]>([])
+  const boxes = useBoxesChanged((x) => x.v), steps = useLcVersionOf(bookingId)
   useEffect(() => {
     if (!bookingId) { setAlerts([]); return }
     let live = true
     void loadKlCutoffAlerts(company ?? null, bookingId).then((r) => { if (live) setAlerts(r.alerts) }, () => undefined)
     return () => { live = false }
-  }, [bookingId, company, version])
+  }, [bookingId, company, version, boxes, steps])
   if (!alerts.length) return null
   const missed = alerts.filter((a) => a.stage === 'missed')
   const soon = alerts.filter((a) => a.stage !== 'missed')

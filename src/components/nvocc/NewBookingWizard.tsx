@@ -1,8 +1,10 @@
 import { cloneElement, isValidElement, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { toNewLine, useStepFocus } from '../ui/useStepFocus'
 import { Link } from 'react-router-dom'
 import { Check, Plus, Trash2 } from 'lucide-react'
 import { Modal } from '../ui/Modal'
 import { DateInput } from '../ui/DateInput'
+import { stopAtBadDate } from '../../lib/badDate'
 import { MasterPicker, type PickedMaster } from '../masters/MasterPicker'
 import { PartySearchField } from './PartySearchField'
 import { ItemPickField } from '../invoicing/ItemSearch'
@@ -14,6 +16,7 @@ import { isUuid } from '../../lib/uuid'
 import { useCompanyKind } from '../../lib/company'
 import { usePartyGate } from '../../lib/kycBlock'
 import { PartyKycBlockLine } from '../kyc/KycBlock'
+import { useFeature } from '../../lib/features'
 import { linkEnquiryToNvocc } from '../kinetic/klEnquiries'
 import type { Booking, ChargeLine, ContainerLineItem } from '../../lib/types'
 import {
@@ -53,6 +56,8 @@ export function NewBookingWizard({ open, onClose, onCreated, draft, fromEnquiry 
   const bookings = useDataStore((s) => s.bookings)
   const [form, setForm] = useState<NvForm>(() => emptyNvForm(todayIst()))
   const [step, setStep] = useState(0)
+  const stepList = useRef<HTMLOListElement>(null)
+  useStepFocus(stepList, step)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [msds, setMsds] = useState<File | null>(null)
@@ -112,6 +117,7 @@ export function NewBookingWizard({ open, onClose, onCreated, draft, fromEnquiry 
     onClose()
   }
 
+  const go = (n: number) => { if (!stopAtBadDate()) setStep(n) }
   const confirm = async () => {
     if (allNeeded.length || busy) return
     setBusy(true); setError('')
@@ -239,19 +245,19 @@ export function NewBookingWizard({ open, onClose, onCreated, draft, fromEnquiry 
           <div className="flex items-center gap-2">
             <button type="button" className="bk-btn bk-btn-ghost" disabled={busy} onClick={close}>Cancel</button>
             <button type="button" className="bk-btn bk-btn-ghost" disabled={busy} onClick={() => void saveDraft()}>Save draft</button>
-            {step > 0 && <button type="button" className="bk-btn" disabled={busy} onClick={() => setStep(step - 1)}>Back</button>}
+            {step > 0 && <button type="button" className="bk-btn" disabled={busy} onClick={() => go(step - 1)}>Back</button>}
             {step < steps.length - 1
-              ? <button type="button" className="bk-btn bk-btn-primary" disabled={stepNeeded.length > 0} onClick={() => setStep(step + 1)}>Next</button>
+              ? <button type="button" className="bk-btn bk-btn-primary" disabled={stepNeeded.length > 0} onClick={() => go(step + 1)}>Next</button>
               : <button type="button" className="bk-btn bk-btn-primary" disabled={allNeeded.length > 0 || busy} onClick={() => void confirm()}>{busy ? 'Saving' : 'Confirm booking'}</button>}
           </div>
         </div>
       }
     >
       <div className="bk space-y-4">
-        <ol className="flex flex-wrap gap-4" aria-label="Steps">
+        <ol ref={stepList} className="flex flex-wrap gap-4" aria-label="Steps">
           {steps.map((s, i) => (
             <li key={s} className={`bk-wizard-step ${i === step ? 'bk-wizard-on' : ''} ${i < step ? 'bk-wizard-done' : ''}`}>
-              <button type="button" className="flex items-center gap-2" disabled={i > step && steps.slice(0, i).some((x) => needOf(x).length > 0)} onClick={() => setStep(i)} aria-current={i === step ? 'step' : undefined}>
+              <button type="button" className="flex items-center gap-2" disabled={i > step && steps.slice(0, i).some((x) => needOf(x).length > 0)} onClick={() => go(i)} aria-current={i === step ? 'step' : undefined}>
                 <span className="bk-wizard-num">{i < step ? <Check size={12} aria-hidden="true" /> : i + 1}</span>{s}
               </button>
             </li>
@@ -301,6 +307,7 @@ function Tick({ checked, onChange, label }: { checked: boolean; onChange: (v: bo
 }
 
 function BasicsStep({ form, set, today, kycCheck }: { form: NvForm; set: SetFn; today: string; kycCheck: boolean }) {
+  const small = useFeature('booking_small')
   return (
     <>
       <BkCard title="Basics">
@@ -340,12 +347,14 @@ function BasicsStep({ form, set, today, kycCheck }: { form: NvForm; set: SetFn; 
           <Field label="Shipper">
             <PartySearchField value={form.shipper.name} roles={['Exporter']} tagAs={['Shipper']} placeholder="Search or add a shipper" allowAdd
               onSelect={(p) => set('shipper', { id: p.id, name: p.name })} onClear={() => set('shipper', NO_PICK)} />
+            {small && form.direction === 'Export' && form.customer.name && <Tick checked={form.shipper.name === form.customer.name} onChange={(v) => set('shipper', v ? { ...form.customer } : NO_PICK)} label={`${form.customer.name} is also the shipper. The name prints on our House BL.`} />}
           </Field>
           <Field label="Consignee">
             {form.consigneeToOrder
               ? <p className="bk-input bk-muted">To order</p>
               : <PartySearchField value={form.consignee.name} roles={['Importer']} tagAs={['Consignee']} placeholder="Search or add a consignee" allowAdd
                   onSelect={(p) => set('consignee', { id: p.id, name: p.name })} onClear={() => set('consignee', NO_PICK)} />}
+            {small && form.direction === 'Import' && form.customer.name && !form.consigneeToOrder && <Tick checked={form.consignee.name === form.customer.name} onChange={(v) => set('consignee', v ? { ...form.customer } : NO_PICK)} label={`${form.customer.name} is also the consignee. The name prints on our House BL.`} />}
             <Tick checked={form.consigneeToOrder} onChange={(v) => { set('consigneeToOrder', v); if (v) set('consignee', NO_PICK) }} label="To order" />
           </Field>
           <Field label="Notify party">
@@ -357,10 +366,10 @@ function BasicsStep({ form, set, today, kycCheck }: { form: NvForm; set: SetFn; 
           </Field>
           <div className="hidden sm:block" />
           {!agentAsked(form, 'origin') ? <Field label="Origin agent"><p className="bk-input bk-muted">{OURS}</p></Field> : <Field label="Origin agent *" pending={form.originAgent.pending}>
-            <MasterPicker master="agent" value={form.originAgent.name} onPick={(p) => set('originAgent', pick(p))} onClear={() => set('originAgent', NO_PICK)} placeholder="Search or add an agent" />
+            <MasterPicker master="agent" value={form.originAgent.name} onPick={(p) => set('originAgent', pick(p))} onClear={() => set('originAgent', NO_PICK)} label="Origin agent" placeholder="Search or add an agent" />
           </Field>}
           {!agentAsked(form, 'dest') ? <Field label="Destination agent"><p className="bk-input bk-muted">{OURS}</p></Field> : <Field label="Destination agent *" pending={form.destAgent.pending} note="Printed as the delivery agent on the BL.">
-            <MasterPicker master="agent" value={form.destAgent.name} onPick={(p) => set('destAgent', pick(p))} onClear={() => set('destAgent', NO_PICK)} placeholder="Search or add an agent" />
+            <MasterPicker master="agent" value={form.destAgent.name} onPick={(p) => set('destAgent', pick(p))} onClear={() => set('destAgent', NO_PICK)} label="Destination agent" placeholder="Search or add an agent" />
           </Field>}
         </div>
       </BkCard>
@@ -398,7 +407,7 @@ function RouteStep({ form, set }: { form: NvForm; set: SetFn }) {
         <Field label="Port of receipt" pending={form.receipt.pending}>
           <MasterPicker master="sea_port" value={form.receipt.name} onPick={(p) => set('receipt', pick(p))} onClear={() => set('receipt', NO_PICK)} placeholder="If not the POL" />
         </Field>
-        <Field label="POL *" pending={form.loading.pending} error={form.direction === 'Export' && lane ? 'An export loads at an Indian port.' : undefined}>
+        <Field label="POL *" pending={form.loading.pending} error={form.direction === 'Export' && lane ? (form.crossTrade ? 'A cross trade has both ports outside India.' : 'An export loads at an Indian port.') : undefined}>
           <MasterPicker master="sea_port" value={form.loading.name} onPick={(p) => set('loading', pick(p))} onClear={() => set('loading', NO_PICK)} placeholder="Port of loading" />
         </Field>
         <Field label="POD *" pending={form.destination.pending}
@@ -461,7 +470,7 @@ function ContainersStep({ form, set, free, msds, setMsds }: { form: NvForm; set:
             </div>
           ))}
           <div className="flex flex-wrap items-center gap-3">
-            <button type="button" className="bk-btn bk-btn-sm" onClick={() => set('boxes', [...lines, { type: '', count: '1' }])}>
+            <button type="button" className="bk-btn bk-btn-sm" onClick={(e) => { set('boxes', [...lines, { type: '', count: '1' }]); toNewLine(e, 'How many containers of this type') }}>
               <Plus size={12} aria-hidden="true" /> {lines.length ? 'Add another type' : 'Add containers'}
             </button>
             {lines.length > 0 && !problems.length && <span className="bk-caption">{total} container{total === 1 ? '' : 's'} in all. Box numbers are allocated after the booking is made.</span>}
@@ -471,10 +480,10 @@ function ContainersStep({ form, set, free, msds, setMsds }: { form: NvForm; set:
       <BkCard title="Free days, yard and surveyor">
         <FreeDaysFields form={form} free={free} onChange={(v) => set('freeTyped', v)} />
         <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <Field label="Empty container yard" pending={form.emptyYard.pending} note="Can be added later. Needed before the CRO goes out.">
+          <Field label="Empty container yard" pending={form.emptyYard.pending} note={form.direction === 'Import' ? 'Can be added later.' : 'Can be added later. Needed before the CRO goes out.'}>
             <MasterPicker master="empty_yard" value={form.emptyYard.name} onPick={(p) => set('emptyYard', pick(p))} onClear={() => set('emptyYard', NO_PICK)} placeholder="Search or add a yard" />
           </Field>
-          <Field label="Surveyor" pending={form.surveyor.pending} note="Can be added later. Needed before the CRO goes out.">
+          <Field label="Surveyor" pending={form.surveyor.pending} note={form.direction === 'Import' ? 'Can be added later.' : 'Can be added later. Needed before the CRO goes out.'}>
             <MasterPicker master="surveyor" value={form.surveyor.name} onPick={(p) => set('surveyor', pick(p))} onClear={() => set('surveyor', NO_PICK)} placeholder="Search or add a surveyor" />
           </Field>
         </div>
@@ -581,7 +590,7 @@ function Review({ form, admin, msds, free }: { form: NvForm; free: StandardFree;
         ))}
       </dl>
       {pend.length > 0 && <p className="bk-note bk-note-warn mt-3">Waiting for an Admin's approval in the masters: {pend.join(', ')}. They can be used now.</p>}
-      {(!form.emptyYard.name || !form.surveyor.name) && <p className="bk-caption mt-3">The empty container yard and the surveyor are needed before the CRO goes out.</p>}
+      {form.direction !== 'Import' && (!form.emptyYard.name || !form.surveyor.name) && <p className="bk-caption mt-3">The empty container yard and the surveyor are needed before the CRO goes out.</p>}
       {admin
         ? <p className="bk-caption mt-2">{priced ? `${priced} charge line${priced === 1 ? '' : 's'} saved with the booking (Admin only).` : 'Saved as Costing later: no charge lines yet.'}</p>
         : <p className="bk-caption mt-2">Saved as Costing later: an Admin adds the rates.</p>}

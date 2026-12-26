@@ -12,6 +12,7 @@ import type {
 } from './types'
 import { deriveStatus } from './milestones'
 import { docStatusOf } from './docStatus'
+import { worksHere } from './hr'
 
 /**
  * Every KPI, defined exactly once (spec M6).
@@ -180,7 +181,7 @@ export const ffInDocumentation = (parents: FfShipment[]): FfShipment[] => parent
 export const todayIst = (): string => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date())
 
 /** Everyone who has not exited. The Employees tab shows these rows by default. */
-export const headcount = (employees: Employee[]): Employee[] => employees.filter((e) => e.status !== 'Exited')
+export const headcount = (employees: Employee[]): Employee[] => employees.filter(worksHere)
 export const onProbation = (employees: Employee[]): Employee[] => employees.filter((e) => e.status === 'Probation')
 /** Approved leave that covers today (India date). */
 export const onLeaveToday = (leave: LeaveRequest[], today = todayIst()): LeaveRequest[] =>

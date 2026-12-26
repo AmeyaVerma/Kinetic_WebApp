@@ -26,6 +26,7 @@ import { Plus } from 'lucide-react'
 import { useAccess } from '../lib/access'
 import { AddCustomerAgentForm } from '../components/masters/AddCustomerAgentForm'
 import { useBackState } from '../lib/backState'
+import { rowKeys } from '../lib/tabArrows'
 
 /** 17 Dec (SQL 1275): what a party is missing (GSTIN, IEC, address, state, email); replaces the old "KYC" (IEC + GSTIN) mark. */
 const missingOf = (c: CustomerRecord) => missingDetails({ ...c, address: c.billingAddress })
@@ -370,7 +371,7 @@ export function CustomersPage({ fromMaster = false }: { fromMaster?: boolean } =
               {paging.pageRows.map((c) => (
                 <Fragment key={c.id}>
                 <tr
-                  onClick={() => rksFinal ? navigate(`/customers/${c.id}`) : setSelectedId(c.id === selectedId ? null : c.id)}
+                  onClick={() => rksFinal ? navigate(`/customers/${c.id}`) : setSelectedId(c.id === selectedId ? null : c.id)} {...rowKeys(() => rksFinal ? navigate(`/customers/${c.id}`) : setSelectedId(c.id === selectedId ? null : c.id))}
                   className={`cursor-pointer border-b border-border last:border-0 hover:bg-surface-head ${
                     selectedId === c.id ? 'bg-primary/5' : ''
                   }`}

@@ -5,12 +5,12 @@ import { Button } from './Button'
 import { Textarea, TextInput } from './Field'
 import { supabase } from '../../lib/supabaseClient'
 import { EMAIL_SENDER_READY, sendTemplate, splitContacts, whatsappLink, withCheckLine } from '../../lib/send'
-import { useCompanyKind } from '../../lib/company'
+import { useFeature } from '../../lib/features'
 import { systemCheckLine, type CheckLine } from '../../lib/systemCheck'
 
 /**
  * E1.7: a Send button for any document. Contacts are pre-filled, a template is filled in, the PDF is named as the attachment, and every use is logged.
- * A person always presses Send. Email is OFF until the sender is set: until then nothing about email shows at RKS (audit F74), and the other companies see the button switched off, as before. WhatsApp only opens WhatsApp with the message.
+ * A person always presses Send. Email is OFF until the sender is set: until then nothing about email shows at RKS and Kinetic (audit F74), and the other companies see the button switched off, as before. WhatsApp only opens WhatsApp with the message.
  */
 export function SendButton({ kind, refNo, company, customer, email, phone, recordTable, recordId, getPdf, systemCheck, menu }: {
   kind: string; refNo: string; company: string; customer?: string | null; email?: string | null; phone?: string | null
@@ -21,8 +21,8 @@ export function SendButton({ kind, refNo, company, customer, email, phone, recor
   menu?: { open: boolean; onClose: () => void }
 }) {
   const hasPdf = kind !== 'Booking'
-  const companyKind = useCompanyKind()
-  const showEmail = EMAIL_SENDER_READY || companyKind !== 'rks'
+  const needsSender = useFeature('mail_needs_sender')
+  const showEmail = EMAIL_SENDER_READY || !needsSender
   const t = sendTemplate(kind, refNo, company, customer, hasPdf)
   const [own, setOwn] = useState(false)
   const open = menu ? menu.open : own

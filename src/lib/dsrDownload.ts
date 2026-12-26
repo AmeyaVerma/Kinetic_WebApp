@@ -1,7 +1,6 @@
 import { exportMoneyDrop, logExport } from './exportLog'
 import { cellNumber, numberColumns } from './sheetNumbers'
-import { companyKindOf } from './companyKind'
-import { useAuthStore } from '../store/useAuthStore'
+import { featureOn } from './features'
 
 /**
  * DSR downloads (D2/D3). Same layout as the screen: a grouped header band over the column names, only the columns the person can see
@@ -212,10 +211,11 @@ async function cutMoney(spec: SheetSpec): Promise<SheetSpec> {
   return { ...spec, cols: spec.cols.filter((_, i) => !drop.has(i)), rows: spec.rows.map((r) => r.filter((_, i) => !drop.has(i))) }
 }
 
-const isRksNow = () => { const s = useAuthStore.getState(); return companyKindOf(s.companies.find((c) => c.id === s.activeCompanyId)?.name) === 'rks' }
+/** Amounts as real numbers, so a sheet can be summed (F85): RKS, and Kinetic by the switch money_screens. */
+const realNumbers = () => featureOn('money_screens')
 
 export async function downloadXlsx(spec0: SheetSpec, filename: string): Promise<string> {
-  const spec = { numbers: isRksNow(), ...(await cutMoney(spec0)) }
+  const spec = { numbers: realNumbers(), ...(await cutMoney(spec0)) }
   if (!spec.cols.length) return 'Every column in this sheet holds money, which you may not export.'
   save(buildXlsx(spec, await prepareLogo(spec.logoUrl)), filename.endsWith('.xlsx') ? filename : `${filename}.xlsx`)
   logExport('xlsx', filename, spec.rows.length)
@@ -295,7 +295,7 @@ export async function downloadXlsxZip(items0: { spec: SheetSpec; filename: strin
     let name = it.filename.endsWith('.xlsx') ? it.filename : `${it.filename}.xlsx`
     while (used.has(name)) name = name.replace(/\.xlsx$/, '_2.xlsx')
     used.add(name)
-    files.push({ name, data: new Uint8Array(await buildXlsx({ numbers: isRksNow(), ...it.spec }, logo).arrayBuffer()) })
+    files.push({ name, data: new Uint8Array(await buildXlsx({ numbers: realNumbers(), ...it.spec }, logo).arrayBuffer()) })
   }
   save(zip(files, 'application/zip'), zipName.endsWith('.zip') ? zipName : `${zipName}.zip`)
   logExport('xlsx', zipName, items.reduce((n, i) => n + i.spec.rows.length, 0))

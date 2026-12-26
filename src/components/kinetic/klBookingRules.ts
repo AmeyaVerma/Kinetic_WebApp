@@ -45,6 +45,10 @@ export function croState(c: CroLike, boxes: BoxLike[], today: string): CroState 
   return 'Live'
 }
 
+/** The version the next CRO of this container type gets: it counts every CRO of the type on the booking, voided ones too, as kl_issue_cro does (3737). */
+export const nextCroVersion = (cros: Pick<CroLike, 'sizeGroup' | 'version'>[], size: string): number =>
+  Math.max(0, ...cros.filter((c) => (c.sizeGroup ?? '').toUpperCase() === size.toUpperCase()).map((c) => c.version)) + 1
+
 /** The one CRO the booking shows: the newest version that is not void (Live, Used or Expired). */
 export function currentCro<T extends CroLike>(cros: T[]): T | null {
   const open = cros.filter((c) => !c.voidedAt && c.status !== 'Void' && c.status !== 'Cancelled')
@@ -187,8 +191,11 @@ export interface NextStepInput {
   hasEmptyYard?: boolean
   hasDepot?: boolean
   msdsMissing?: boolean
-  /** Release gate for the original BL / DO (export: after sailing; import: before the DO). */
+  /** Release gate for the original BL / DO (export: after sailing; import: before the DO). Left out where it was not read (the list): then the words do not say it is open. */
   releaseOpen?: boolean | null
+  /** false: no House BL was made yet */ hasHbl?: boolean
+  /** the DO went out */ doOut?: boolean
+  /** the sailing day has passed and no Sailed date is in */ sailDue?: boolean
 }
 export type NextTab = 'overview' | 'shipment' | 'container' | 'rates' | 'invoicing' | 'documents'
 export interface NextStep { label: string; tab: NextTab | null; tone: 'normal' | 'warn' | 'stop' }
@@ -203,6 +210,7 @@ export function klNextStep(i: NextStepInput): NextStep {
   if (i.cancelled || st === 'Cancelled') return { label: 'Nothing: the booking is cancelled', tab: null, tone: 'stop' }
   if (i.onHold || st === 'Hold') return { label: 'Resume the booking (it is on hold)', tab: null, tone: 'stop' }
   const qty = Math.max(0, Number(i.qty ?? 0))
+  if (i.sailDue && Number(i.allocated ?? 0) > 0 && ['Booked', 'CRO issued', 'Empty out', 'Gated in', 'BL approved'].includes(st)) return { label: 'Did it sail? Enter the date', tab: 'container', tone: 'warn' }
   switch (st) {
     case 'Booked':
     case 'CRO issued': {
@@ -218,19 +226,22 @@ export function klNextStep(i: NextStepInput): NextStep {
       return { label: 'Wait for empty pick-up', tab: 'container', tone: 'normal' }
     }
     case 'Empty out': return { label: qty > 0 ? `Chase gate-in (${Number(i.atPort ?? 0)} of ${qty} at port)` : 'Chase gate-in', tab: 'container', tone: 'normal' }
-    case 'Gated in': return { label: 'Approve the HBL draft', tab: 'documents', tone: 'normal' }
+    case 'Gated in': return { label: i.hasHbl === false ? 'Make the HBL draft' : 'Approve the HBL draft', tab: 'documents', tone: 'normal' }
     case 'BL approved': return { label: 'Load on vessel', tab: 'container', tone: 'normal' }
     case 'Sailed':
       if (imp) return { label: 'Send arrival notice', tab: 'documents', tone: 'normal' }
       if (i.releaseOpen === false) return { label: 'Raise the tax invoice and collect payment to release the BL', tab: 'invoicing', tone: 'normal' }
+      if (i.releaseOpen === undefined) return { label: 'Get the House BL released', tab: 'documents', tone: 'normal' }
       return { label: 'Release the BL and send the pre-alert to the agent', tab: 'documents', tone: 'normal' }
     case 'BL released': return { label: 'Wait for arrival', tab: null, tone: 'normal' }
     case 'Arrived':
       if (!imp) return { label: 'Agent delivers', tab: null, tone: 'normal' }
+      if (i.doOut) return { label: 'Enter the delivery dates', tab: 'container', tone: 'normal' }
+      if (i.releaseOpen === undefined) return { label: 'Get the DO ready and issue it', tab: 'documents', tone: 'normal' }
       if (i.releaseOpen === false) return { label: 'Raise the tax invoice and collect payment, then issue the DO', tab: 'invoicing', tone: 'normal' }
       return { label: 'Issue the DO', tab: 'documents', tone: 'normal' }
     case 'Delivered': return { label: 'Chase empty return', tab: 'container', tone: 'normal' }
-    case 'Empty returned': return { label: 'Invoice and close', tab: 'invoicing', tone: 'normal' }
+    case 'Empty returned': return { label: 'Finish what is left and close', tab: null, tone: 'normal' }
     case 'Closed': return { label: 'Nothing left', tab: null, tone: 'normal' }
     default: return { label: 'Check the booking', tab: null, tone: 'normal' }
   }

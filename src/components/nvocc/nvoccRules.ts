@@ -210,9 +210,9 @@ export const nvSteps = (admin: boolean): NvStep[] => NV_STEPS.filter((s) => s !=
 const samePlace = (a: NvPick, b: NvPick) => !!a.name.trim() && !!b.name.trim() && ((!!a.id && a.id === b.id) || a.name.trim().toLowerCase() === b.name.trim().toLowerCase())
 const isIndia = (c: string | null | undefined) => /^(in|ind|india|bharat)$/i.test((c ?? '').trim())
 
-/** The lane rule (Q13): an export loads at an Indian port, an import discharges at one. Only checked when the port's country is known. */
+/** The lane rule (Q13): an export loads at an Indian port, an import discharges at one, a cross trade touches none. Only checked when the port's country is known. */
 export function laneProblem(f: Pick<NvForm, 'direction' | 'loading' | 'destination'> & { crossTrade?: boolean }): string | null {
-  if (f.crossTrade) return null
+  if (f.crossTrade) return [f.loading, f.destination].some((p) => p.name && isIndia(p.country)) ? 'two ports outside India for a cross trade' : null
   if (f.direction === 'Export' && f.loading.name && f.loading.country && !isIndia(f.loading.country)) return 'an Indian port of loading for an export'
   if (f.direction === 'Import' && f.destination.name && f.destination.country && !isIndia(f.destination.country)) return 'an Indian port of discharge for an import'
   return null
