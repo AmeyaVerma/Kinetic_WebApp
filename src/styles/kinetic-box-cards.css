@@ -1,0 +1,15 @@
+/* C13: the container tables of an NVOCC booking as one card per container under 640 px. The same cells and boxes; each says its own column name. */
+@media (max-width: 639.98px) {
+  table.kl-cards { display: block; min-width: 0 !important; width: 100%; }
+  table.kl-cards thead { display: none; }
+  table.kl-cards tbody { display: grid; gap: 12px; border: 0; }
+  table.kl-cards tbody > tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; padding: 12px; border: 1px solid var(--border); border-radius: 12px; }
+  table.kl-cards tbody > tr > td { display: block; min-width: 0; padding: 0 !important; border: 0; white-space: normal; text-align: left; }
+  table.kl-cards tbody > tr > td[data-label]::before { content: attr(data-label); display: block; margin-bottom: 2px; font-size: 12px; line-height: 16px; color: var(--text-muted); font-family: inherit; }
+  table.kl-cards tbody > tr > td.kl-head { grid-column: 1 / -1; font-size: 14px; }
+  table.kl-cards tbody > tr:has(> .kl-pick) > td.kl-head { grid-column: 1; grid-row: 1; align-self: center; }
+  table.kl-cards tbody > tr > td.kl-pick { grid-column: 2; grid-row: 1; justify-self: end; display: flex; align-items: center; justify-content: center; min-width: 40px; min-height: 40px; }
+  table.kl-cards td.kl-pick input { width: 20px; height: 20px; }
+  table.kl-cards td :is(input:not([type='checkbox']), button, select) { min-height: 40px; }
+  table.kl-cards td input:not([type='checkbox']) { width: 100%; }
+}

@@ -340,10 +340,11 @@ function NvoccListPage() {
   if (like) {
     const put = (key: string, c: Partial<Column<NvItem>>) => { const i = columns.findIndex((x) => x.key === key); if (i >= 0) columns[i] = { ...columns[i], ...c } }
     put('booking', { render: (x) => <><span className="mono block whitespace-nowrap font-semibold">{x.ref}{x.isTest && <span className="ml-2 font-sans text-[12px] font-normal text-text-muted">test</span>}</span><span className="ops-cap block max-w-[13rem] truncate" title={x.customer}>{x.customer || 'No customer'}</span></> })
-    put('route', { render: (x) => <><span className="block max-w-[14rem] truncate" title={`${x.pol || 'Not set'} to ${x.pod || 'Not set'}${x.fpod && x.fpod !== x.pod ? `, final ${x.fpod}` : ''}`}>{x.pol || 'Not set'} → {x.pod || 'Not set'}</span><span className="ops-cap block">{x.typeLabel}</span></> })
+    put('hbl', { render: (x) => { const all = x.hbl.split(/,\s*/).filter(Boolean); return <span className="block whitespace-nowrap" title={x.hbl || undefined}>{all[0] ?? '—'}{all.length > 1 && <span className="ops-cap block font-sans">and {all.length - 1} more</span>}</span> } })
+    put('route', { render: (x) => <><span className="block max-w-[12rem] truncate" title={`${x.pol || 'Not set'} to ${x.pod || 'Not set'}${x.fpod && x.fpod !== x.pod ? `, final ${x.fpod}` : ''}`}>{x.pol || 'Not set'} → {x.pod || 'Not set'}</span><span className="ops-cap block">{x.typeLabel}</span></> })
     put('vessel', { render: (x) => <><span className="block max-w-[12rem] truncate" title={x.vessel || undefined}>{x.vessel || '—'}</span><span className="ops-cap block max-w-[12rem] truncate">{x.line}</span></> })
     put('containers', { render: (x) => <span className="block" title={x.boxNos.join(', ') || undefined}><span className="mono block whitespace-nowrap">{x.boxText || '—'}</span><span className="ops-cap block whitespace-nowrap">{x.boxSub}</span></span> })
-    put('next', { render: (x) => <span className="flex min-w-[10rem] max-w-[15rem] items-center gap-2"><span className="line-clamp-2 min-w-0">{x.next}</span>{isLate(x) && <span className="shrink-0"><Chip kind="customs">Late</Chip></span>}</span> })
+    put('next', { render: (x) => <span className="flex min-w-[8rem] max-w-[13rem] items-center gap-2"><span className="line-clamp-2 min-w-0">{x.next}</span>{isLate(x) && <span className="shrink-0"><Chip kind="customs">Late</Chip></span>}</span> })
   }
   const phoneCard = (x: NvItem) => (
     <button type="button" className="block w-full text-left" onClick={() => navigate(`/nvocc/${x.id}`)} aria-label={`Open ${x.ref}`}>

@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
+import { useFeature } from '../../lib/features'
+import { fpodDiffersFrom } from '../../lib/fpod'
 import type { Booking, Direction } from '../../lib/types'
 
 /**
@@ -109,9 +111,13 @@ const IMPORT_STEPS: KlLcStep[] = [
   op('close', 'Close booking', PAPERS, { admin: true, closing: true }),
 ]
 
-/** The steps for one booking, in the order they happen. Transhipment only shows when the booking has more than one vessel leg. */
-export function klLifecycleSteps(direction: Direction, legs = 1): KlLcStep[] {
-  return (direction === 'Import' ? IMPORT_STEPS : EXPORT_STEPS).filter((s) => !s.legsOnly || legs > 1)
+const CFS_STEPS = ['lc_cfs_nomination', 'cfs_in', 'cfs_out']
+/**
+ * The steps for one booking, in the order they happen. Transhipment only shows when the booking has more than one vessel leg. `noCfs`: the import goes on to a final place
+ * after its POD and the switch nv_icd_no_cfs is on (off until the owner answers), so no job order and no CFS dates are asked for.
+ */
+export function klLifecycleSteps(direction: Direction, legs = 1, noCfs = false): KlLcStep[] {
+  return (direction === 'Import' ? IMPORT_STEPS : EXPORT_STEPS).filter((s) => (!s.legsOnly || legs > 1) && !(noCfs && CFS_STEPS.includes(s.key)))
 }
 
 /** Box steps only, in order: the date columns of the Container info grid and MNR tracking. */
@@ -261,9 +267,11 @@ export function conflicts(marks: KlMark[], key: string, boxNos: string[], day: s
   return boxNos.filter((n) => { const d = boxDate(marks, key, n); return !!d && d !== day })
 }
 
-export const useStepsFor = (booking: Booking) =>
+export function useStepsFor(booking: Booking): KlLcStep[] {
+  const on = useFeature('nv_icd_no_cfs'), noCfs = on && booking.direction === 'Import' && fpodDiffersFrom(booking.finalPlaceOfDischarge, booking.pod)
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  useMemo(() => klLifecycleSteps(booking.direction, booking.vesselLegs?.length ?? 1), [booking.direction, booking.vesselLegs?.length])
+  return useMemo(() => klLifecycleSteps(booking.direction, booking.vesselLegs?.length ?? 1, noCfs), [booking.direction, booking.vesselLegs?.length, noCfs])
+}
 
 /** Container numbers of the boxes allocated to a booking (released boxes left out). Empty while loading or when nothing is allocated. */
 export function useAllocatedNos(dbId: string | undefined, version = 0): string[] {

@@ -8,6 +8,7 @@ import { LifecycleVesselLine } from '../ff/LifecycleVesselLine'
 import { deriveVesselStatus } from '../../lib/lifecycleVessel'
 import { stepCountText } from '../../lib/lifecycleProgress'
 import { InvoiceLine, InvoiceStepRow, OtherInvoice, useInvoiceSteps } from '../rks-booking/InvoiceSteps'
+import { focusNextStep } from '../../lib/nextStep'
 import { supabase } from '../../lib/supabaseClient'
 import { DateInput } from '../ui/DateInput'
 import { BkCard, Bk, bkDate, todayIst, useIsAdmin } from '../rks-booking/ui'
@@ -81,6 +82,7 @@ export function KlBoxDatesGrid({ booking, allocated, onlyStep, canEdit: asked = 
   const canEdit = useContainerRights().dates && asked // Chitra, Dhananjay and the admins, as on MNR
   const me = useCurrentUser()
   const all = useStepsFor(booking).filter((s) => s.group === 'Container')
+  const cards = useFeature('booking_small') // C13: one card per container on a phone
   const steps = onlyStep ? all.filter((s) => s.key === onlyStep) : all
   const boxNos = useMemo(() => klBoxNos(booking, allocated), [booking, allocated])
   const today = todayIst()
@@ -138,7 +140,7 @@ export function KlBoxDatesGrid({ booking, allocated, onlyStep, canEdit: asked = 
       )}
       {msg && <p className={`bk-note ${msg.bad ? 'bk-note-danger' : 'bk-note-ok'}`} role="status">{msg.text}</p>}
       <div className="overflow-x-auto">
-        <table className="w-full text-[12px]">
+        <table className={`w-full text-[12px] ${cards ? 'kl-cards' : ''}`}>
           <thead>
             <tr className="text-left bk-muted">
               {canEdit && <th className="px-2 py-1.5"><input type="checkbox" aria-label="Choose all boxes" checked={picked.size === boxNos.length} onChange={(e) => setPicked(e.target.checked ? new Set(boxNos) : new Set())} /></th>}
@@ -149,12 +151,12 @@ export function KlBoxDatesGrid({ booking, allocated, onlyStep, canEdit: asked = 
           <tbody className="bk-divide">
             {boxNos.map((no) => (
               <tr key={no}>
-                {canEdit && <td className="px-2 py-1.5"><input type="checkbox" aria-label={`Choose ${no}`} checked={picked.has(no)} onChange={(e) => setPicked((p) => { const n = new Set(p); if (e.target.checked) n.add(no); else n.delete(no); return n })} /></td>}
-                <td className="bk-mono whitespace-nowrap px-2 py-1.5 font-semibold">{no}</td>
+                {canEdit && <td className="kl-pick px-2 py-1.5"><input type="checkbox" aria-label={`Choose ${no}`} checked={picked.has(no)} onChange={(e) => setPicked((p) => { const n = new Set(p); if (e.target.checked) n.add(no); else n.delete(no); return n })} /></td>}
+                <td className="kl-head bk-mono whitespace-nowrap px-2 py-1.5 font-semibold">{no}</td>
                 {steps.map((s) => {
                   const d = boxDate(lc.marks, s.key, no)
                   return (
-                    <td key={s.key} className="px-1 py-1">
+                    <td key={s.key} data-label={s.short ?? s.name} className="px-1 py-1">
                       {canEdit
                         ? <DateInput aria-label={`${s.name} for ${no}`} value={d ?? ''} max={today} disabled={busy} inputClassName="min-w-[104px]"
                             onChange={(v) => { if ((v || null) !== d && (v === '' || /^\d{4}-\d{2}-\d{2}$/.test(v))) void run([no], s.key, v || null) }} />
@@ -226,6 +228,7 @@ export function KlLifecycleView({ booking, allocated }: { booking: Booking; allo
     setMsg({ text: day ? `${s.name}: done.` : `${s.name}: unticked.` })
     setDateFor(null)
     after()
+    if (day) focusNextStep(`kl-step-${s.key}`)
   }
   const plan = async (s: KlLcStep, day: string | null) => {
     setBusy(true); setMsg(null)
@@ -303,7 +306,7 @@ export function KlLifecycleView({ booking, allocated }: { booking: Booking; allo
                     else setDateFor(dateFor?.key === s.key ? null : { key: s.key, day: doneDay(s), plan: planOf(s) ?? '' })
                   }
                   return [(
-                    <li key={s.key} className={`px-4 py-3 ${isNext ? 'bk-row-next' : ''}`}>
+                    <li key={s.key} id={`kl-step-${s.key}`} className={`px-4 py-3 ${isNext ? 'bk-row-next' : ''}`}>
                       <div className="flex flex-wrap items-center gap-3">
                         {box
                           ? (done ? <span className="bk-step-done" title="Every box has its date"><Check size={12} aria-hidden="true" /></span> : <span className="bk-step-open" />)

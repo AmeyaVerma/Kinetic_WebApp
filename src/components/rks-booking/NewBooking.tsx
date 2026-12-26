@@ -23,7 +23,7 @@ import { PartyKycBlockLine } from '../kyc/KycBlock'
 import { cutoffToSave } from '../../lib/rksCutoff'
 import { cleanContainerNo, containerNoFormatProblem } from '../../lib/entryRules'
 import { bigMoves, dateProblem } from '../../lib/bookingDates'
-import { useCompanyKind } from '../../lib/company'
+import { useFeature } from '../../lib/features'
 import { useSailingDates } from './SailingDates'
 import { ContainerNoTick } from '../ui/ContainerNoTick'
 
@@ -171,7 +171,7 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
   const datesChanged = !!form.voyageId && !!(form.datesTyped?.polEtd || form.datesTyped?.podEta)
   // 1510 (change 5): a customer with Partial or No KYC cannot get a new booking while the company's KYC block is on
   const kycGate = usePartyGate(form.customer.id)
-  const rksCo = useCompanyKind() === 'rks'
+  const rksCo = useFeature('booking_small') // RKS always, Kinetic by its switch (C10)
 
   // The draft saves itself every few seconds while something changed (never the money: rates are kept out of a draft for staff)
   const saveDraft = useCallback(async () => {
@@ -197,7 +197,7 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
   }, [open, busy, saveDraft])
 
   const dateWrong = sea ? dateProblem({}, { polEtd: form.polEtd, podEta: form.podEta }, todayIst()) : null
-  const rks = useCompanyKind() === 'rks'
+  const rks = useFeature('sailing_dates') // RKS always, Kinetic by its switch (C6)
   const sailing = useSailingDates()
   // what each step still needs
   const need = (s: string): string[] => {
@@ -610,7 +610,7 @@ function RatesStep({ form, set }: { form: Form; set: <K extends keyof Form>(k: K
 }
 
 function Review({ form, admin }: { form: Form; admin: boolean }) {
-  const rksCo = useCompanyKind() === 'rks'
+  const rksCo = useFeature('booking_small') // RKS always, Kinetic by its switch (C10)
   const rows: [string, ReactNode][] = [
     ['Type and mode', `${form.bookingType ?? '—'} · ${form.mode}`],
     ['Customer', form.customer.name],

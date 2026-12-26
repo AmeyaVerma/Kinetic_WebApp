@@ -26,7 +26,7 @@ export function KlBookingsJourney({ n, blRed, active, onOpen }: { n: Partial<Rec
   ]
   return (
     <InHero fallback={false}>
-      <section className="bkj bkj-odex-on" aria-label="Booking counts" data-testid="nv-journey">
+      <section className="bkj bkj-odex-on bkj-four" aria-label="Booking counts" data-testid="nv-journey">
         <div className="bkj-left">
           <p className="bkj-label">Bookings</p>
           <div className="bkj-rows">{rows.map((r) => (

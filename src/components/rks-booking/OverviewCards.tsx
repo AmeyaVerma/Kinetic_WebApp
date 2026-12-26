@@ -1,4 +1,4 @@
-import { useCompanyKind } from '../../lib/company'
+import { useFeature } from '../../lib/features'
 import { CallLink } from '../ui/CallLink'
 import { fpodDiffersFrom } from '../../lib/fpod'
 import { useEffect, useState } from 'react'
@@ -99,7 +99,7 @@ function dueFor(steps: BookingSteps): string {
 
 function PartiesCard({ f }: { f: FfShipment }) {
   // F195: a call icon beside a party with a saved number (RKS)
-  const rks = useCompanyKind() === 'rks'
+  const rks = useFeature('booking_small')
   const [phones, setPhones] = useState<Map<string, string | null>>(new Map())
   const ids = [f.bookingPartyId, f.shipperPartyId, f.consigneePartyId, f.notifyPartyId].filter(Boolean).join(',')
   useEffect(() => {

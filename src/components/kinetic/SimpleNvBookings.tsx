@@ -85,7 +85,7 @@ export function SimpleNvBookings() {
     <OpsPage title="NVOCC bookings" actions={<Link className="ops-btn no-underline" to="/nvocc?full=1">Full list</Link>}>
       <div className="flex gap-2">
         <label className="relative block min-w-0 flex-1">
-          <Search size={17} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-text-muted" aria-hidden="true" />
+          <Search size={17} className="pointer-events-none absolute left-4 top-1/2 z-10 -translate-y-1/2 text-text-muted" aria-hidden="true" />
           <input type="search" aria-label="Search NVOCC bookings" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Booking, BL, customer, consignee, vessel or port"
             className="h-12 w-full rounded-card border border-border bg-surface pl-11 pr-4 text-[15px] text-text shadow-card placeholder:text-text-muted focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent" />
         </label>

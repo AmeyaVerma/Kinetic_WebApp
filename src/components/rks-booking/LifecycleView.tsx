@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { blankStandIns } from '../../lib/containerSlots'
 import { CalendarDays, Check } from 'lucide-react'
+import { focusNextStep } from '../../lib/nextStep'
 import { supabase } from '../../lib/supabaseClient'
 import { useAccess } from '../../lib/access'
 import { useContainerRights } from '../../lib/containerRights'
@@ -228,6 +229,7 @@ export function LifecycleView({ shipment: f, openPhase = null, onPhaseOpened }: 
     setForm(null)
     if (motionOn()) setJustDone(s.id)
     await after()
+    focusNextStep(`lc-step-${s.id}`)
     if (motionOn()) replay(document.getElementById(`lc-step-${s.id}`), 'm-done-flash', 1300)
     if (!s.is_closing) {
       useUndo.getState().offer(`${cleanStepName(s.name)} done.`, async () => {
