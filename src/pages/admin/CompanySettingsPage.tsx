@@ -470,8 +470,8 @@ function KlBackside({ tenantId, disabled }: { tenantId: string; disabled: boolea
       <h2 className="font-display text-sm">BL backside</h2>
       <p className="text-xs text-muted">The last page of every BL except a Draft, copied in exactly as the file is. {own ? 'A page uploaded here is in use.' : 'The page given on 26 Dec 2026 is in use.'} BLs already issued keep the page they were issued with.</p>
       <div className="flex flex-wrap gap-2">
-        <Button size="sm" variant="ghost" disabled={busy} onClick={() => void run(async () => setSeen(await klBacksideBlob(own ?? undefined)))}>View</Button>
-        <Button size="sm" variant="ghost" disabled={disabled || busy} onClick={() => input.current?.click()}><Upload size={14} aria-hidden="true" /> Replace</Button>
+        <Button size="sm" variant="ghost" onClick={() => void run(async () => setSeen(await klBacksideBlob(own ?? undefined)))}>View</Button>
+        <Button size="sm" variant="ghost" disabled={disabled} onClick={() => input.current?.click()}><Upload size={14} aria-hidden="true" /> Replace</Button>
         {own && <Button size="sm" variant="ghost" disabled={disabled || busy} onClick={() => void run(async () => { await point(null); setSay('The page given on 26 Dec 2026 is back in use.') })}>Use the first page again</Button>}
         <input ref={input} type="file" accept="application/pdf" className="hidden" aria-label="A one-page PDF for the BL backside" data-testid="kl-backside-file" onChange={(e) => { const f = e.target.files?.[0]; if (f) void pick(f); e.target.value = '' }} />
       </div>

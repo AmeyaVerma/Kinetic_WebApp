@@ -156,7 +156,7 @@ function OneBl({ booking, data, row, rows, back }: { booking: Booking; data: KlB
       if (JSON.stringify(readBlEdits(r.current_fields)) !== JSON.stringify(readBlEdits({ bl_edits: d.draft })) || r.bl_type !== row.bl_type) { await reload(); throw new Error('Somebody else changed this BL just now. Look at it once more, then press Issue again.') }
       const line = serverLines(r, chk, kyc)
       if (!line.paid || !line.mto || line.booking.length || line.mine?.sob_problem) { await reload(); throw new Error(line.mine?.sob_problem ?? (!line.paid ? chk.paid.problem : !line.mto ? chk.mto.problem : line.booking[0]) ?? 'Something is still left on this BL.') }
-      if (!admin && line.sign?.state !== 'approved') { await reload(); throw new Error('An Admin approves this BL first.') }
+      if (!admin && line.sign?.state !== 'approved') { await reload(); throw new Error(line.sign?.state === 'changed' ? 'The BL was changed after it was approved. Look at it once more and send it again.' : 'An Admin approves this BL first.') }
       // the booking, the parties and the agent once more: what goes out is what was looked at
       const source = await refresh()
       if (!source) throw new Error('The booking could not be read just now. Nothing was issued.')
@@ -171,7 +171,7 @@ function OneBl({ booking, data, row, rows, back }: { booking: Booking; data: KlB
       downloadPdf(blob, name)
       setAsking(false); setSay(`${r.bl_type} BL ${r.bl_number} is issued. The file is in your downloads.`)
       window.scrollTo({ top: 0 })
-    } catch (e) { setErr(e instanceof Error ? e.message : 'The BL could not be issued.') }
+    } catch (e) { const m = e instanceof Error ? e.message : ''; setErr(/duplicate|already exists/i.test(m) ? 'Somebody else is issuing this BL just now. Wait a moment and look again.' : m || 'The BL could not be issued.') }
     await reload(); setBusy(false)
   }
 
