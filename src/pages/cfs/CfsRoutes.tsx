@@ -19,7 +19,7 @@ const Invoices = lazy(() => import('./CfsBilling').then((m) => ({ default: m.Cfs
 const Invoice = lazy(() => import('./CfsBilling').then((m) => ({ default: m.CfsInvoicePage })))
 const Bills = lazy(() => import('./CfsBilling').then((m) => ({ default: m.CfsBillsPage })))
 const Approvals = lazy(() => import('./CfsF9').then((m) => ({ default: m.CfsApprovalsPage })))
-const Bank = lazy(() => import('./CfsF9').then((m) => ({ default: m.CfsBankPage })))
+const Bank = lazy(() => import('./CfsBank').then((m) => ({ default: m.CfsBankPage })))
 const MastersPage = lazy(() => import('./CfsMastersPage').then((m) => ({ default: m.CfsMastersPage })))
 const Dsr = lazy(() => import('./CfsDsrPage').then((m) => ({ default: m.CfsDsrPage })))
 const Vessels = lazy(() => import('./CfsVesselsPage').then((m) => ({ default: m.CfsVesselsPage })))

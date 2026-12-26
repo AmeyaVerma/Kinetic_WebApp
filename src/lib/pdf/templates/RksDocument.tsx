@@ -74,6 +74,8 @@ export interface RksDoc {
   box?: { title: string; rows: [string, string, string, string][] } | null
   /** Fedrex (21 Dec): a small table under the box (the containers with gate-in and storage days) */
   table?: { title: string; cols: { label: string; w: number; right?: boolean }[]; rows: string[][] } | null
+  /** Fedrex (26 Dec): a list too long for page 1 (many containers) goes on pages of its own after the last page */
+  annex?: RksDoc['table']
 }
 
 const C = { blue: '#0B45B5', ink: '#1E293B', muted: '#64748B', line: '#E2E8F0', box: '#D5DCE6', tint: '#EEF2F8', words: '#F1F5FB', chip: '#E0E8F6', terms: '#334155', faint: '#8A94A6' }
@@ -153,6 +155,9 @@ const CONT_FOOT = 34 // continuation footer and its gap
 const SAFETY = 14
 
 /** Fedrex container table: title, head row and one row per container (one line each) */
+/** rows of a list on a page of its own */
+export const ANNEX_ROWS = 46
+const annexPages = (d: RksDoc) => (d.annex ? Math.ceil(d.annex.rows.length / ANNEX_ROWS) : 0)
 const tableH = (t: NonNullable<RksDoc['table']>) => 7 + 10 + 13 + t.rows.length * (7.2 * LH + 3.6)
 function topH(d: RksDoc): number {
   const addr = d.company.addressLines.reduce((a, t) => a + nLines(t, CW, 7.55), 0)
@@ -240,7 +245,7 @@ export function RksDocument({ d, f, safety, tight = false }: { d: RksDoc; f: Fon
   const split = d.taxType === 'CGST_SGST'
   const cols = columns(d)
   const pages = paginate(d, safety, tight)
-  const N = pages.length
+  const N = pages.length + annexPages(d)
   const box = { borderWidth: 0.7, borderColor: P.box, borderRadius: 4, paddingTop: tight ? 4.5 : 6, paddingBottom: tight ? 4.5 : 6, paddingHorizontal: 8 }
   const gap = tight ? 5 : 7
   const lbl = (t: string) => <T style={{ ...w(700), fontSize: 6.6, letterSpacing: 1.3, color: P.muted, marginBottom: 2.5 }}>{t.toUpperCase()}</T>
@@ -364,6 +369,19 @@ export function RksDocument({ d, f, safety, tight = false }: { d: RksDoc; f: Fon
       <View style={{ height: 1.2, backgroundColor: P.blue, marginTop: 7, marginBottom: 8 }} />
     </View>
   )
+  const tableView = (t: NonNullable<RksDoc['table']>, title: string, rows = t.rows) => (
+    <View style={{ marginTop: gap }}>
+      {lbl(title)}
+      <View style={{ flexDirection: 'row', backgroundColor: P.tint, paddingVertical: 3.4 }}>
+        {t.cols.map((c, i) => <T key={i} style={{ width: c.w, flexGrow: c.w ? 0 : 1, paddingHorizontal: 3, ...w(700), fontSize: 6.8, color: P.ink, textAlign: c.right ? 'right' : 'left' }}>{c.label}</T>)}
+      </View>
+      {rows.map((r, j) => (
+        <View key={j} style={{ flexDirection: 'row', paddingVertical: 1.8, borderBottomWidth: 0.6, borderBottomColor: P.line }}>
+          {t.cols.map((c, i) => <T key={i} style={{ width: c.w, flexGrow: c.w ? 0 : 1, paddingHorizontal: 3, ...w(400), fontSize: 7.2, lineHeight: LH, textAlign: c.right ? 'right' : 'left' }}>{r[i] ?? ''}</T>)}
+        </View>
+      ))}
+    </View>
+  )
   const pw = (CW - 9) / 2
   const boxes = (
     <View>
@@ -403,19 +421,7 @@ export function RksDocument({ d, f, safety, tight = false }: { d: RksDoc; f: Fon
           </View>
         )
       })() : null}
-      {d.table ? (
-        <View style={{ marginTop: gap }}>
-          {lbl(d.table.title)}
-          <View style={{ flexDirection: 'row', backgroundColor: P.tint, paddingVertical: 3.4 }}>
-            {d.table.cols.map((c, i) => <T key={i} style={{ width: c.w, flexGrow: c.w ? 0 : 1, paddingHorizontal: 3, ...w(700), fontSize: 6.8, color: P.ink, textAlign: c.right ? 'right' : 'left' }}>{c.label}</T>)}
-          </View>
-          {d.table.rows.map((r, j) => (
-            <View key={j} style={{ flexDirection: 'row', paddingVertical: 1.8, borderBottomWidth: 0.6, borderBottomColor: P.line }}>
-              {d.table!.cols.map((c, i) => <T key={i} style={{ width: c.w, flexGrow: c.w ? 0 : 1, paddingHorizontal: 3, ...w(400), fontSize: 7.2, lineHeight: LH, textAlign: c.right ? 'right' : 'left' }}>{r[i] ?? ''}</T>)}
-            </View>
-          ))}
-        </View>
-      ) : null}
+      {d.table ? tableView(d.table, d.table.title) : null}
     </View>
   )
 
@@ -510,7 +516,7 @@ export function RksDocument({ d, f, safety, tight = false }: { d: RksDoc; f: Fon
     <Document title={`${d.title} ${d.docNo}`}>
       {pages.map(([start, count], i) => {
         const p = i + 1
-        const last = p === N
+        const last = p === pages.length
         return (
           <Page key={p} size="A4" style={{ ...w(400), color: P.ink, fontSize: 8.4, paddingTop: PAD_TOP, paddingHorizontal: PAD_X, paddingBottom: last ? 0 : 48, flexDirection: 'column' }}>
             {d.watermark ? (
@@ -534,6 +540,21 @@ export function RksDocument({ d, f, safety, tight = false }: { d: RksDoc; f: Fon
           </Page>
         )
       })}
+      {d.annex ? Array.from({ length: annexPages(d) }, (_, i) => {
+        const p = pages.length + i + 1
+        const from = i * ANNEX_ROWS
+        const rows = d.annex!.rows.slice(from, from + ANNEX_ROWS)
+        return (
+          <Page key={`a${i}`} size="A4" style={{ ...w(400), color: P.ink, fontSize: 8.4, paddingTop: PAD_TOP, paddingHorizontal: PAD_X, paddingBottom: 48, flexDirection: 'column' }}>
+            {strip(p)}
+            {tableView(d.annex!, `${d.annex!.title} ${from + 1} to ${from + rows.length} of ${d.annex!.rows.length}`, rows)}
+            <View fixed style={{ position: 'absolute', left: PAD_X, right: PAD_X, bottom: 15, borderTopWidth: 0.6, borderTopColor: P.line, paddingTop: 5, flexDirection: 'row', justifyContent: 'space-between' }}>
+              <T style={{ ...w(700), fontSize: 6.8, color: P.faint }}>{`${d.docLabel} ${d.docNo}`}</T>
+              <T style={{ ...w(700), fontSize: 6.8, color: P.faint }}>{`Page ${p} of ${N}`}</T>
+            </View>
+          </Page>
+        )
+      }) : null}
     </Document>
   )
 }
@@ -548,7 +569,7 @@ export { pdfPageCount }
  */
 export async function rksPdfBlob(d: RksDoc, f: Fonts): Promise<Blob> {
   const render = (safety: number, tight: boolean) => pdf(<RksDocument d={d} f={f} safety={safety} tight={tight} />).toBlob()
-  return firstExactPlan(pageCandidates(d).map((c) => ({ pages: c.pages, render: () => render(c.safety, c.tight) })), () => render(40, false))
+  return firstExactPlan(pageCandidates(d).map((c) => ({ pages: c.pages + annexPages(d), render: () => render(c.safety, c.tight) })), () => render(40, false))
 }
 
 /** Most renders tried before falling back to the roomiest plan. */

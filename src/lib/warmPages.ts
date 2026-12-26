@@ -26,9 +26,11 @@ const PAGES: [RegExp, () => Promise<unknown>][] = [
   [/^\/(free-days|documents)/, () => import('../pages/kinetic/MergedPages')],
   [/^\/cfs\/job-orders\/?$/, () => Promise.all([import('../pages/cfs/CfsRoutes'), import('../pages/cfs/CfsJobOrdersPage')])],
   [/^\/cfs\/job-orders\/./, () => Promise.all([import('../pages/cfs/CfsRoutes'), import('../pages/cfs/CfsJobOrderPage')])],
-  [/^\/cfs\/(pipeline|port|in-cfs|customs|out)/, () => Promise.all([import('../pages/cfs/CfsRoutes'), import('../pages/cfs/CfsYard')])],
+  [/^\/cfs\/(pipeline|port|in-cfs|customs)/, () => Promise.all([import('../pages/cfs/CfsRoutes'), import('../pages/cfs/CfsYard')])],
+  [/^\/cfs\/(out|empty)/, () => Promise.all([import('../pages/cfs/CfsRoutes'), import('../pages/cfs/CfsOut')])],
   [/^\/cfs\/dsr/, () => Promise.all([import('../pages/cfs/CfsRoutes'), import('../pages/cfs/CfsDsrPage')])],
-  [/^\/cfs\/(invoices|bills)/, () => Promise.all([import('../pages/cfs/CfsRoutes'), import('../pages/cfs/CfsBilling')])],
+  [/^\/cfs\/invoices/, () => Promise.all([import('../pages/cfs/CfsRoutes'), import('../pages/cfs/CfsBilling')])],
+  [/^\/cfs\/bills/, () => Promise.all([import('../pages/cfs/CfsRoutes'), import('../pages/cfs/CfsBills')])],
 ]
 const done = new Set<RegExp>()
 /** Fetches the code of the page at this address, once. A failure is forgotten: the page asks again when it opens. */

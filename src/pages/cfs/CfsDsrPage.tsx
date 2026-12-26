@@ -12,13 +12,16 @@ import { Chip, ErrorLine, Input, Note, Pills, Table, Td, Tr, useCan } from '../.
 import { useBackState } from '../../lib/backState'
 
 type Stage = 'all' | 'pipeline' | 'port' | 'incfs' | 'out'
-interface Inv { job_order_id: string; status: string; total: number; paid_amount: number }
+import { useCredits } from '../../lib/cfs/useCredits'
+import { invoiceDue, SMALL } from '../../lib/cfs/money'
+interface Inv { id: string; job_order_id: string; status: string; total: number; paid_amount: number }
 
 /** DSR (daily status report), the RKS DSR for a CFS: every box on a live job order, one row each. Closed and cancelled jobs drop off.
  *  Customer remark goes on the customer sheet; the internal note never leaves the office. Billing shows a status only, no amounts. */
 export function CfsDsrPage() {
   const y = useYard(); const can = useCan()
-  const inv = useRows<Inv>('cfs_invoices', { select: 'job_order_id, status, total, paid_amount', limit: 20000 })
+  const inv = useRows<Inv>('cfs_invoices', { select: 'id, job_order_id, status, total, paid_amount', limit: 20000 })
+  const { credits } = useCredits()
   const [stage, setStage] = useBackState<Stage>('cfs-dsr.stage', 'all')
   const [cust, setCust] = useBackState('cfs-dsr.cust', '')
   const [q, setQ] = useBackState('cfs-dsr.q', '')
@@ -30,11 +33,11 @@ export function CfsDsrPage() {
     const m = new Map<string, string>()
     for (const i of inv.rows.filter((x) => x.status === 'issued')) {
       const prev = m.get(i.job_order_id)
-      const paid = i.total - i.paid_amount < 0.5
+      const paid = invoiceDue(i, credits) < SMALL
       m.set(i.job_order_id, prev === 'Part paid' || (prev && prev !== (paid ? 'Paid' : 'Invoiced')) ? 'Part paid' : paid ? 'Paid' : 'Invoiced')
     }
     return m
-  }, [inv.rows])
+  }, [inv.rows, credits])
 
   const live = y.rows.filter((r) => !r.jo.closed && !(r.jo as typeof r.jo & { cancelled_at?: string | null }).cancelled_at)
   const where = (r: YardRow): Exclude<Stage, 'all'> => (r.c.cfs_out_date ? 'out' : r.c.cfs_in_date ? 'incfs' : r.c.port_in_date ? 'port' : 'pipeline')

@@ -6,8 +6,10 @@ import { Button } from '../../components/ui/Button'
 import { toast } from '../../components/ui/Toast'
 import { useAccess } from '../../lib/access'
 import { useCfsTenant, useConfig, usePartners, useRows, type Partner } from '../../lib/cfs/core'
-import { Card, Chip, ErrorLine, Input, Lab, Area, Note, NoAccess } from '../../components/cfs/ui'
-import { CfsZohoPanel } from './CfsF9'
+import { Card, Chip, ErrorLine, Input, Lab, Area, Note, NoAccess, Select } from '../../components/cfs/ui'
+import { CfsZohoPanel } from './CfsZoho'
+import { SERIES, seriesKey } from '../../lib/cfs/numbers'
+import { gstinProblem } from '../../lib/gstin'
 import { CfsReadinessPanel } from './CfsF9'
 import { useUrlParam } from '../../lib/useUrlState'
 import { useInTab } from '../../components/ui/inTab'
@@ -21,15 +23,19 @@ const COMPANY_FIELDS: { key: string; label: string; area?: boolean; secret?: boo
   { key: 'email_accounts', label: 'Accounts email' },
   { key: 'email_sales', label: 'Sales email' },
   { key: 'gstin', label: 'GSTIN' }, { key: 'pan', label: 'PAN' }, { key: 'tan', label: 'TAN' }, { key: 'udyam_no', label: 'Udyam number' },
-  { key: 'bank_name', label: 'Bank' }, { key: 'bank_ifsc', label: 'IFSC' }, { key: 'bank_account', label: 'Account number (typed here by Ameya; shown masked)', secret: true },
+  { key: 'bank_name', label: 'Bank' }, { key: 'bank_ifsc', label: 'IFSC' }, { key: 'bank_account', label: 'Account number (shown masked)', secret: true },
 ]
 const SWITCHES: { key: string; label: string; help: string }[] = [
   { key: 'port_pendency_red_days', label: 'Port pendency turns red after (days)', help: 'Cargo in port and not yet CFS IN' },
   { key: 'free_days_alert_days', label: 'Free days ending alert (days before)', help: 'Home tile and daily list' },
   { key: 'long_outstanding_days', label: 'Long outstanding after (days)', help: 'Home tile and CFS pendency summary' },
   { key: 'pipeline_days_ahead', label: 'Arriving-this-week window (days)', help: 'Pipeline count' },
+  { key: 'out_backdate_days', label: 'CFS OUT may be backdated by (days)', help: 'Staff; an Admin can go further with a reason' },
   { key: 'test_mail_to', label: 'Test mail address', help: 'While sending is off, a test send goes only here' },
 ]
+
+const YES: Record<string, [string, string]> = { out_payment_check: ['Stop CFS OUT until the invoice is paid', 'An Admin can let a box out with a reason'], out_credit_customers: ['Customers with credit days may go out unpaid', 'Uses the credit days on the customer'] }
+const SERIES_KEYS = ['MSWC', 'DRT'].flatMap((c) => SERIES.map((s) => ({ key: seriesKey(s.key, c), label: `${s.label}, ${c}`, tax: ['inv', 'cn', 'dn'].includes(s.key) })))
 
 function Company({ canEdit }: { canEdit: boolean }) {
   const tenant = useCfsTenant()
@@ -38,11 +44,15 @@ function Company({ canEdit }: { canEdit: boolean }) {
   const [err, setErr] = useState<string | null>(null)
   const priv = useRows<{ id: string; key: string; value: string | null }>('cfs_private')
   useEffect(() => { setV({ ...cfg.map, ...Object.fromEntries(priv.rows.map((x) => [x.key, x.value ?? ''])) }) }, [cfg.map, priv.rows])
+  const long = SERIES_KEYS.filter((s) => s.tax && (v[s.key] ?? '').length > 16)
   const save = async () => {
+    const g = (v.gstin ?? '').trim(); const bad = g ? gstinProblem(g, v.pan) : null; if (bad) { setErr(bad); return }
+    if ((v.bank_ifsc ?? '').trim() && !/^[A-Z]{4}0[A-Z0-9]{6}$/i.test(v.bank_ifsc.trim())) { setErr('An IFSC is 11 characters, the fifth is a zero.'); return }
+    const noNum = SERIES_KEYS.find((s) => (v[s.key] ?? '').trim() && !/\d$/.test(v[s.key].trim())); if (noNum) { setErr(`${noNum.label}: the number must end in digits, like 0001.`); return }
     const pk = ['bank_account']
     const prow = pk.filter((k) => (v[k] ?? '') !== (priv.rows.find((x) => x.key === k)?.value ?? '')).map((key) => ({ tenant_id: tenant, key, value: v[key] ?? '', updated_at: new Date().toISOString() }))
     if (prow.length) { const r = await supabase.from('cfs_private').upsert(prow, { onConflict: 'tenant_id,key' }); if (r.error) { setErr(r.error.message); return }; priv.reload() }
-    const rows = [...COMPANY_FIELDS.filter((f) => !pk.includes(f.key)).map((f) => f.key), ...SWITCHES.map((s) => s.key)].filter((k) => (v[k] ?? '') !== (cfg.map[k] ?? '')).map((key) => ({ tenant_id: tenant, key, value: v[key] ?? '', updated_at: new Date().toISOString() }))
+    const rows = [...COMPANY_FIELDS.filter((f) => !pk.includes(f.key)).map((f) => f.key), ...SWITCHES.map((s) => s.key), ...Object.keys(YES), ...SERIES_KEYS.map((s) => s.key)].filter((k) => (v[k] ?? '') !== (cfg.map[k] ?? '')).map((key) => ({ tenant_id: tenant, key, value: v[key] ?? '', updated_at: new Date().toISOString() }))
     if (!rows.length) { toast(prow.length ? 'Saved' : 'Nothing changed'); return }
     const { error } = await supabase.from('cfs_config').upsert(rows, { onConflict: 'tenant_id,key' })
     if (error) setErr(error.message); else { setErr(null); toast('Saved'); cfg.reload() }
@@ -63,7 +73,14 @@ function Company({ canEdit }: { canEdit: boolean }) {
           ))}
         </div>
       </Card>
-      <Card title="Alerts and test mail" className="mt-5">
+      <Card title="Document numbers" className="mt-5">
+        <p className="mb-4 text-[13px] text-mut">The first number of each series. The next one is filled in by itself, the year moves on 1 April and the count starts again at 1.</p>
+        {long.length > 0 && <Note tone="amber">GST allows 16 characters at most on a tax invoice, credit note or debit note. Too long: {long.map((s) => s.label).join('; ')}.</Note>}
+        <div className="grid gap-4 sm:grid-cols-2">{SERIES_KEYS.map((s) => <Lab key={s.key} label={s.label}><Input disabled={!canEdit} value={v[s.key] ?? ''} onChange={(e) => setV({ ...v, [s.key]: e.target.value })} /></Lab>)}</div>
+        <p className="mt-3 text-[12.5px] text-mut">MSWC and DRT may use the same invoice series: both are one GSTIN, so a number is never given twice.</p>
+      </Card>
+      <Card title="Gate, alerts and test mail" className="mt-5">
+        <div className="mb-4 grid gap-4 sm:grid-cols-2">{Object.entries(YES).map(([k, [l, h]]) => <Lab key={k} label={l}><Select disabled={!canEdit} value={v[k] ?? 'on'} onChange={(e) => setV({ ...v, [k]: e.target.value })}><option value="on">Yes</option><option value="off">No</option></Select><span className="mt-1 block text-[11.5px] text-mut">{h}</span></Lab>)}</div>
         <div className="grid gap-4 sm:grid-cols-2">
           {SWITCHES.map((s) => <Lab key={s.key} label={`${s.label}`}><Input disabled={!canEdit} value={v[s.key] ?? ''} onChange={(e) => setV({ ...v, [s.key]: e.target.value })} /><span className="mt-1 block text-[11.5px] text-mut">{s.help}</span></Lab>)}
         </div>

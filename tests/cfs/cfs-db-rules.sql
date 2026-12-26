@@ -78,6 +78,10 @@ begin
   update public.cfs_receipts set voided_at = now(), void_reason = 'Wrong invoice' where id = e;
   if (select count(*) from public.cfs_bank_free('in')) <> 1 or (select paid_amount from public.cfs_invoices where id = inv) <> 0 then raise exception 'FAIL: a voided payment frees the line'; end if;
   insert into public.cfs_receipts (tenant_id, invoice_id, received_on, mode, reference, amount, tds_amount, bank_txn_id, paid_how) values (t, inv, td, 'NEFT/RTGS', 'U1', 1160, 20, bk, 'tds');
+  -- the TDS letter may come later; it is put on the payment, never taken off
+  update public.cfs_receipts set tds_letter_path = 'x/letter.pdf' where invoice_id = inv and voided_at is null returning id into e;
+  if (select tds_letter_at from public.cfs_receipts where id = e) is null then raise exception 'FAIL: the day of the TDS letter'; end if;
+  perform pg_temp.no(format('update cfs_receipts set tds_letter_path = null where id = %L', e), 'letter');
   -- the second invoice cannot use the same line for more than it holds
   inv2 := public.cfs_save_invoice(jsonb_build_object('partner_code', 'MSWC', 'invoice_no', 'T/2', 'customer_id', cr, 'job_order_id', jo, 'lot_id', l2), '[{"description":"Handling","charge_code":"handling","qty":1,"rate":1000}]');
   perform pg_temp.no(format('insert into cfs_receipts (tenant_id, invoice_id, received_on, reference, amount, bank_txn_id) values (%L, %L, %L, %L, 100, %L)', t, inv2, td, 'U1', bk), 'does not cover');
@@ -125,6 +129,19 @@ begin
   perform pg_temp.no(format('update cfs_containers set empty_date = %L where id = %L', td - 5, d), 'before CFS IN');
   update public.cfs_invoices set needs_refresh = false where id = inv; perform public.cfs_issue_invoice(inv);
   insert into public.cfs_receipts (tenant_id, invoice_id, received_on, mode, reference, amount) values (t, inv2, td, 'Cash', 'R1', 1180); perform public.cfs_issue_invoice(inv2);
+  -- 3903: a proforma goes by its own number; the tax number comes when it is issued, once in the company
+  perform pg_temp.no(format('select cfs_save_invoice(%L, %L)', jsonb_build_object('partner_code', 'MSWC', 'customer_id', cr), '[{"description":"H","qty":1,"rate":10}]'), 'proforma number');
+  inv2 := public.cfs_save_invoice(jsonb_build_object('partner_code', 'DRT', 'proforma_no', 'PI/1', 'customer_id', cr), '[{"description":"H","qty":1,"rate":100}]');
+  if (select invoice_no from public.cfs_invoices where id = inv2) <> 'PI/1' then raise exception 'FAIL: a draft goes by its proforma number'; end if;
+  perform pg_temp.no(format('select cfs_save_invoice(%L, %L)', jsonb_build_object('partner_code', 'DRT', 'proforma_no', 'pi/1', 'invoice_no', 'Z/9', 'customer_id', cr), '[{"description":"H","qty":1,"rate":10}]'), 'already used');
+  perform pg_temp.no(format('select cfs_issue_invoice(%L, %L)', inv2, 'T/50'), 'paid in full');
+  insert into public.cfs_receipts (tenant_id, invoice_id, received_on, mode, reference, amount) values (t, inv2, td, 'Cash', 'R2', 118);
+  perform pg_temp.no(format('select cfs_issue_invoice(%L)', inv2), 'its own number');
+  perform pg_temp.no(format('select cfs_issue_invoice(%L, %L)', inv2, 't/1'), 'already used');
+  perform pg_temp.no(format('select cfs_issue_invoice(%L, %L)', inv2, 'FED/MSW26-27/0885'), '16 characters');
+  perform pg_temp.no(format('select cfs_issue_invoice(%L, %L, %L)', inv2, 'T/50', td + 1), 'future');
+  perform public.cfs_issue_invoice(inv2, 'T/50', td);
+  select * into r from public.cfs_invoices where id = inv2; if r.invoice_no <> 'T/50' or r.proforma_no <> 'PI/1' or r.status <> 'issued' then raise exception 'FAIL: number at issue'; end if;
   update public.cfs_job_orders set closed = true where id = jo;
   update public.cfs_containers set empty_date = td, empty_depot = 'Sample Depot', empty_ref = 'EIR1' where id = a;
   perform pg_temp.no(format('update cfs_containers set seal_no = %L where id = %L', 'x', a), 'closed');

@@ -1,4 +1,6 @@
 import { useMemo, useState } from 'react'
+import { useCredits } from '../../lib/cfs/useCredits'
+import { billDue, invoiceDue } from '../../lib/cfs/money'
 import { Link } from 'react-router-dom'
 import { ChevronRight } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
@@ -7,7 +9,12 @@ import { Modal } from '../../components/ui/Modal'
 import { toast } from '../../components/ui/Toast'
 import { askText } from '../../components/ui/askText'
 import { useIsAdminView } from '../../components/ui/AdminOnlyTag'
-import { gstinOffline } from '../../lib/gstinAutofill'
+import { gstinProblem } from '../../lib/gstin'
+import { Tabs } from '../../components/ui/Tabs'
+import { useUrlParam } from '../../lib/useUrlState'
+import { PartyBranches, PartyContacts, PartyDocs } from './CfsPartyTabs'
+import { MasterImport } from './CfsMasterTools'
+import { gstinOffline, lookupGstin } from '../../lib/gstinAutofill'
 import { useCfsTenant, useRows, fmtDate } from '../../lib/cfs/core'
 import { Area, Card, Chip, ErrorLine, ExportBar, Input, Lab, Note, Select, Table, Td, Tr } from '../../components/cfs/ui'
 import { useBackState } from '../../lib/backState'
@@ -54,7 +61,10 @@ export function MasterList({ table, canEdit }: { table: MasterTable; canEdit: bo
   const admin = useIsAdminView()
   const r = useRows<Row>(table, { order: 'name', asc: true, limit: 5000 })
   const [q, setQ] = useBackState(`cfs-master.${table}.q`, ''); const [page, setPage] = useBackState(`cfs-master.${table}.page`, 0); const [only, setOnly] = useBackState<'all' | 'review' | 'off'>(`cfs-master.${table}.only`, 'all')
-  const [open, setOpen] = useState<Row | null>(null); const [dupes, setDupes] = useState(false); const [err, setErr] = useState<string | null>(null)
+  // the open entry stays in the address: a reload or a shared link opens the same page
+  const [openId, setOpenId] = useUrlParam<string>('open', '', () => true); const [fresh, setFresh] = useState(false); const [load, setLoad] = useState(false)
+  const open = fresh ? ({} as Row) : r.rows.find((x) => x.id === openId) ?? null
+  const [dupes, setDupes] = useState(false); const [err, setErr] = useState<string | null>(null)
   const isOn = (x: Row) => (m.activeKey === 'status' ? x.status !== 'Inactive' : x.active !== false)
   const rows = useMemo(() => {
     const s = q.trim().toLowerCase()
@@ -72,11 +82,12 @@ export function MasterList({ table, canEdit }: { table: MasterTable; canEdit: bo
     <>
       <div className="mb-3 flex flex-wrap items-center gap-3">
         <div className="w-full max-w-sm"><Input placeholder={`Search ${m.title.toLowerCase()}`} value={q} onChange={(e) => { setQ(e.target.value); setPage(0) }} /></div>
-        <Select className="w-auto" value={only} onChange={(e) => { setOnly(e.target.value as 'all' | 'review' | 'off'); setPage(0) }}><option value="all">All</option><option value="review">Added, to review ({toReview})</option><option value="off">Switched off</option></Select>
+        <Select className="!w-auto" value={only} onChange={(e) => { setOnly(e.target.value as 'all' | 'review' | 'off'); setPage(0) }}><option value="all">All</option><option value="review">Added, to review ({toReview})</option><option value="off">Switched off</option></Select>
         <span className="text-[13px] text-mut">{rows.length} of {r.rows.length}</span>
         <span className="ml-auto flex items-center gap-2">
           {(table === 'cfs_customers' || table === 'cfs_vendors') && admin && <Button size="sm" variant="secondary" onClick={() => setDupes(true)}>Find duplicates</Button>}
-          {canEdit && <Button size="sm" onClick={() => setOpen({})}>+ New {m.noun}</Button>}
+          {canEdit && <Button size="sm" variant="secondary" onClick={() => setLoad(true)}>Load from Excel</Button>}
+          {canEdit && <Button size="sm" onClick={() => setFresh(true)}>+ New {m.noun}</Button>}
           <ExportBar name={`fedrex-${m.title.toLowerCase().replace(/[^a-z]+/g, '-')}`} headers={m.fields.map((f) => f.label)} rows={rows.map((x) => m.fields.map((f) => (typeof x[f.k] === 'boolean' ? (x[f.k] ? 'Yes' : 'No') : (x[f.k] as string | number | null))))} />
         </span>
       </div>
@@ -84,28 +95,31 @@ export function MasterList({ table, canEdit }: { table: MasterTable; canEdit: bo
       {toReview > 0 && admin && only !== 'review' && <Note tone="amber">{toReview} {m.title.toLowerCase()} were added by staff and are waiting for you to look at them. They can be used meanwhile.</Note>}
       <Table head={[...m.cols.map((c) => c.label), '']} loading={r.loading} empty="Nothing here yet.">
         {rows.slice(page * per, page * per + per).map((x) => (
-          <Tr key={String(x.id)} onClick={() => setOpen(x)}>
+          <Tr key={String(x.id)} onClick={() => setOpenId(String(x.id))}>
             {m.cols.map((c, i) => <Td key={c.k} right={c.right} bold={i === 0}>{c.k === 'status' ? <Chip tone={x.status === 'Inactive' ? 'gray' : 'green'}>{String(x.status ?? 'Active')}</Chip> : String(x[c.k] ?? '')}{i === 0 && x.review_status === 'review' ? <> <Chip tone="amber" dot={false}>To review</Chip></> : null}{i === 0 && m.activeKey === 'active' && x.active === false ? <> <Chip tone="gray" dot={false}>Off</Chip></> : null}{i === 0 && x.zoho_id && String(x.zoho_id).startsWith('ERP-') ? <span className="ml-1 text-[11.5px] text-mut">Added in ERP</span> : null}</Td>)}
             <Td>{admin && x.review_status === 'review' && <span className="flex gap-1" onClick={(e) => e.stopPropagation()}><Button size="sm" onClick={() => void review(x, 'approve')}>Approve</Button><Button size="sm" variant="secondary" onClick={() => void review(x, 'decline')}>Decline</Button></span>}</Td>
           </Tr>
         ))}
       </Table>
       {rows.length > per && <div className="mt-3 flex items-center justify-end gap-2 text-[13px]"><Button variant="secondary" size="sm" disabled={page === 0} onClick={() => setPage(page - 1)}>Previous</Button><span className="text-mut">Page {page + 1} of {Math.ceil(rows.length / per)}</span><Button variant="secondary" size="sm" disabled={(page + 1) * per >= rows.length} onClick={() => setPage(page + 1)}>Next</Button></div>}
-      {open && <MasterEditModal table={table} row={open} canEdit={canEdit} all={r.rows} onClose={() => setOpen(null)} onDone={() => { setOpen(null); r.reload() }} />}
+      {open && <MasterEditModal key={String(open.id ?? 'new')} table={table} row={open} canEdit={canEdit} all={r.rows} onClose={() => { setFresh(false); setOpenId('') }} onDone={(id) => { setFresh(false); setOpenId(fresh && id ? id : ''); r.reload() }} />}
+      {load && <MasterImport table={table} title={m.title} fields={m.fields} rows={r.rows as unknown as { id: string; name: string }[]} onClose={() => { setLoad(false); r.reload() }} onDone={() => { setLoad(false); r.reload() }} />}
       {dupes && <DupesModal table={table} rows={r.rows} onClose={() => setDupes(false)} onDone={() => r.reload()} />}
     </>
   )
 }
 
 /** Open, edit, remove one entry. Customers show their invoices and what they owe; vendors their bills. */
-export function MasterEditModal({ table, row, canEdit, all, onClose, onDone }: { table: MasterTable; row: Row; canEdit: boolean; all: Row[]; onClose: () => void; onDone: (id?: string) => void }) {
+export function MasterEditModal({ table, row, canEdit, all, onClose, onDone }: { table: MasterTable; row: Row; canEdit: boolean; all: Row[]; onClose: () => void; onDone: (id?: string, name?: string) => void }) {
   const m = MASTERS[table]
   const admin = useIsAdminView()
   const tenant = useCfsTenant()
   const isNew = !row.id
   const [f, setF] = useState<Row>(() => ({ ...(isNew ? (m.activeKey === 'status' ? { status: 'Active' } : { active: true }) : {}), ...(isNew && table === 'cfs_parties' ? { kind: 'cha' } : {}), ...row }))
   const [err, setErr] = useState<string | null>(null); const [busy, setBusy] = useState(false)
-  const [tab, setTab] = useState<'details' | 'money' | 'tariff'>('details')
+  const [page, setTab] = useUrlParam<string>('page', 'details'); const tab = isNew ? 'details' : page
+  const close = () => { setTab('details'); onClose() }
+  const [looking, setLooking] = useState(false)
   const access = useAccess()
   const ro = !canEdit
   const dup = useMemo(() => {
@@ -117,11 +131,19 @@ export function MasterEditModal({ table, row, canEdit, all, onClose, onDone }: {
     const o = g.length === 15 ? gstinOffline(g) : null
     setF((p) => ({ ...p, gstin: g, ...(o ? { pan: p.pan || o.pan, state: p.state || o.state } : {}) }))
   }
+  // the GST portal's own name and address, when the lookup is connected; otherwise the number itself gives state and PAN
+  const look = async () => {
+    setErr(null); const g = String(f.gstin ?? '').trim(); const bad = gstinProblem(g); if (!g || bad) { setErr(bad ?? 'Type the GSTIN first.'); return }
+    setLooking(true); const d = await lookupGstin(g); setLooking(false)
+    if (!d) { toast('The GST lookup is not connected. State and PAN were taken from the number.'); return }
+    setF((p) => ({ ...p, name: p.name || d.trade_name || d.legal_name, legal_name: p.legal_name || d.legal_name, address: p.address || d.address, city: p.city || d.city, state: p.state || d.state, pincode: p.pincode || d.postal_code })); toast('Filled from the GST number')
+  }
   const save = async () => {
     setErr(null)
     if (!String(f.name ?? '').trim()) { setErr('Type the name.'); return }
     const g = String(f.gstin ?? '').trim()
-    if (g && !/^[0-9]{2}[A-Z0-9]{13}$/.test(g)) { setErr('A GSTIN is 15 letters and numbers, starting with the 2-digit state code.'); return }
+    const gBad = g && (isNew || g !== row.gstin) ? gstinProblem(g, String(f.pan ?? '')) : null
+    if (gBad) { setErr(gBad); return }
     const out: Row = {}
     for (const fl of m.fields) {
       const v = f[fl.k]
@@ -136,7 +158,7 @@ export function MasterEditModal({ table, row, canEdit, all, onClose, onDone }: {
     } else res = await supabase.from(table).update(out).eq('id', row.id as string).select('id').single()
     setBusy(false)
     if (res.error) { setErr(/row-level security|permission denied/i.test(res.error.message) ? 'You have not been given permission to change this master. Ask an Admin.' : res.error.message.includes('duplicate') ? 'An entry with this name is already there.' : res.error.message); return }
-    toast(isNew ? `${m.noun[0].toUpperCase()}${m.noun.slice(1)} added` : 'Saved'); onDone((res.data as { id: string }).id)
+    toast(isNew ? `${m.noun[0].toUpperCase()}${m.noun.slice(1)} added` : 'Saved'); onDone((res.data as { id: string }).id, String(out.name))
   }
   const remove = async () => {
     const { data: uses } = await supabase.rpc('cfs_master_uses', { p_table: table, p_id: row.id })
@@ -152,14 +174,17 @@ export function MasterEditModal({ table, row, canEdit, all, onClose, onDone }: {
     const input = fl.kind === 'area' ? <Area rows={2} disabled={ro} value={String(v ?? '')} onChange={(e) => set(e.target.value)} />
       : fl.kind === 'select' ? <Select disabled={ro} value={String(v ?? '')} onChange={(e) => set(e.target.value)}><option value="">-</option>{fl.opts!.map((o) => <option key={o} value={o}>{o}</option>)}</Select>
       : <Input disabled={ro} inputMode={fl.kind === 'num' ? 'decimal' : undefined} value={String(v ?? '')} onChange={(e) => (fl.k === 'gstin' ? setGstin(e.target.value) : set(e.target.value))} />
-    return <Lab key={fl.k} label={fl.label} wide={fl.wide}>{input}</Lab>
+    return <Lab key={fl.k} label={fl.label} wide={fl.wide}>{input}{fl.k === 'gstin' && !ro && table !== 'cfs_parties' && <button type="button" className="mt-1 text-[12px] font-medium text-acc hover:underline" disabled={looking} onClick={() => void look()}>{looking ? 'Looking up…' : 'Fill from GSTIN'}</button>}</Lab>
   }
   const money = table === 'cfs_customers' || table === 'cfs_vendors'
   return (
-    <Modal open wide={tab === 'tariff'} onClose={onClose} title={isNew ? `New ${m.noun}` : String(row.name ?? '')} subtitle={isNew ? (admin ? 'Saved at once.' : 'Usable at once; an Admin looks at new entries afterwards.') : [row.added_by_name ? `Added by ${row.added_by_name}${row.added_at ? ` on ${fmtDate(String(row.added_at))}` : ''}` : null, row.zoho_id && String(row.zoho_id).startsWith('ERP-') ? 'Added in ERP' : row.zoho_id ? 'From Zoho' : null].filter(Boolean).join(' · ') || undefined}
-      footer={<div className="flex w-full items-center gap-2">{!isNew && admin && <Button variant="secondary" onClick={() => void remove()}>Remove</Button>}<span className="ml-auto" /><Button variant="secondary" onClick={onClose}>Close</Button>{canEdit && tab === 'details' && <Button onClick={() => void save()} disabled={busy}>{busy ? 'Saving…' : 'Save'}</Button>}</div>}>
-      {!isNew && money && <div className="mb-3 flex gap-2 text-[13px]"><button type="button" className={`rounded-full px-3 py-1 ${tab === 'details' ? 'bg-hov font-semibold' : 'text-mut'}`} onClick={() => setTab('details')}>Details</button><button type="button" className={`rounded-full px-3 py-1 ${tab === 'money' ? 'bg-hov font-semibold' : 'text-mut'}`} onClick={() => setTab('money')}>{table === 'cfs_customers' ? 'Invoices and statement' : 'Bills and payments'}</button>{table === 'cfs_customers' && access.can('cfs.tariffs.view') && <button type="button" className={`rounded-full px-3 py-1 ${tab === 'tariff' ? 'bg-hov font-semibold' : 'text-mut'}`} onClick={() => setTab('tariff')}>Tariff</button>}</div>}
+    <Modal open wide={!isNew} onClose={close} title={isNew ? `New ${m.noun}` : String(row.name ?? '')} subtitle={isNew ? (admin ? 'Saved at once.' : 'Usable at once; an Admin looks at new entries afterwards.') : [row.added_by_name ? `Added by ${row.added_by_name}${row.added_at ? ` on ${fmtDate(String(row.added_at))}` : ''}` : null, row.zoho_id && String(row.zoho_id).startsWith('ERP-') ? 'Added in ERP' : row.zoho_id ? 'From Zoho' : null].filter(Boolean).join(' · ') || undefined}
+      footer={<div className="flex w-full items-center gap-2">{!isNew && admin && <Button variant="secondary" onClick={() => void remove()}>Remove</Button>}<span className="ml-auto" /><Button variant="secondary" onClick={close}>Close</Button>{canEdit && tab === 'details' && <Button onClick={() => void save()} disabled={busy}>{busy ? 'Saving…' : 'Save'}</Button>}</div>}>
+      {!isNew && (money || table === 'cfs_parties') && <div className="mb-4"><Tabs active={tab} onChange={setTab} tabs={[{ key: 'details', label: 'Details' }, { key: 'branches', label: 'Branches' }, { key: 'contacts', label: 'Contacts' }, { key: 'documents', label: 'Documents' }, ...(money && access.can(table === 'cfs_customers' ? 'cfs.invoices.view' : 'cfs.bills.view') ? [{ key: 'money', label: table === 'cfs_customers' ? 'Invoices and statement' : 'Bills and payments' }] : []), ...(table === 'cfs_customers' && access.can('cfs.tariffs.view') ? [{ key: 'tariff', label: 'Tariff' }] : [])]} /></div>}
       <ErrorLine msg={err} />
+      {tab === 'branches' && !isNew && <PartyBranches table={table} id={String(row.id)} canEdit={canEdit} />}
+      {tab === 'contacts' && !isNew && <PartyContacts table={table} id={String(row.id)} canEdit={canEdit} />}
+      {tab === 'documents' && !isNew && <PartyDocs table={table} id={String(row.id)} canEdit={canEdit} />}
       {tab === 'details' && <>
         {dup && <Note tone="amber">This looks like {String(dup.name)}{dup.gstin ? ` (GSTIN ${dup.gstin})` : ''}, already in the list. Check before saving a second one.</Note>}
         <div className="grid gap-4 sm:grid-cols-2">{m.fields.map(field)}</div>
@@ -172,15 +197,16 @@ export function MasterEditModal({ table, row, canEdit, all, onClose, onDone }: {
 
 function PartyMoney({ table, id }: { table: MasterTable; id: string }) {
   const cust = table === 'cfs_customers'
-  const inv = useRows<{ id: string; invoice_no: string; invoice_date: string; status: string; total: number; paid_amount: number; deleted_at: string | null }>(cust ? 'cfs_invoices' : 'cfs_bills', {
-    select: cust ? 'id, invoice_no, invoice_date, status, total, paid_amount, deleted_at' : 'id, invoice_no:bill_no, invoice_date:bill_date, status, total:net_payable, paid_amount', build: (q) => q.eq(cust ? 'customer_id' : 'vendor_id', id), deps: [id], limit: 2000 })
+  const inv = useRows<{ id: string; invoice_no: string; invoice_date: string; status: string; total: number; net_payable?: number | null; paid_amount: number; deleted_at: string | null }>(cust ? 'cfs_invoices' : 'cfs_bills', {
+    select: cust ? 'id, invoice_no, invoice_date, status, total, paid_amount, deleted_at' : 'id, invoice_no:bill_no, invoice_date:bill_date, status, total, net_payable, paid_amount', build: (q) => q.eq(cust ? 'customer_id' : 'vendor_id', id), deps: [id], limit: 2000 })
+  const { credits } = useCredits(); const due = (i: (typeof inv.rows)[number]) => (cust ? invoiceDue(i, credits) : billDue(i))
   const live = inv.rows.filter((i) => !i.deleted_at && i.status !== 'cancelled' && i.status !== 'rejected' && (cust ? i.status === 'issued' : true))
-  const owed = live.reduce((s, i) => s + Math.max(0, Number(i.total) - Number(i.paid_amount)), 0)
+  const owed = live.reduce((s, i) => s + due(i), 0)
   return (
     <>
       <Card title={cust ? `Owes ₹ ${owed.toLocaleString('en-IN', { minimumFractionDigits: 2 })}` : `To pay ₹ ${owed.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`} right={`${live.length} ${cust ? 'tax invoices' : 'bills'}`} pad={false}>
         <Table head={[cust ? 'Invoice' : 'Bill', 'Date', 'Total', 'Paid', 'Due']} loading={inv.loading} empty="None yet.">
-          {inv.rows.filter((i) => !i.deleted_at).map((i) => <Tr key={i.id}><Td bold>{i.invoice_no}</Td><Td>{fmtDate(i.invoice_date)}</Td><Td right>{Number(i.total).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</Td><Td right>{Number(i.paid_amount).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</Td><Td right>{Math.max(0, Number(i.total) - Number(i.paid_amount)).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</Td></Tr>)}
+          {inv.rows.filter((i) => !i.deleted_at).map((i) => <Tr key={i.id}><Td bold>{i.invoice_no}</Td><Td>{fmtDate(i.invoice_date)}</Td><Td right>{Number(i.total).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</Td><Td right>{Number(i.paid_amount).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</Td><Td right>{due(i).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</Td></Tr>)}
         </Table>
       </Card>
     </>
@@ -221,7 +247,7 @@ function DupesModal({ table, rows, onClose, onDone }: { table: MasterTable; rows
 const NO_GSTIN = new Set<MasterTable>(['cfs_lines', 'cfs_vessels'])
 
 /** Masters hub (RKS masters page): a count per master, what waits for review and one search across them. */
-export function MastersHub({ onOpen }: { onOpen: (tab: string) => void }) {
+export function MastersHub({ onOpen }: { onOpen: (tab: string, id?: string) => void }) {
   const lists = (Object.keys(MASTERS) as MasterTable[]).map((t) => ({ t, r: useRows<Row>(t, { select: NO_GSTIN.has(t) ? 'id, name, review_status' : 'id, name, review_status, gstin', limit: 5000 }) })) // eslint-disable-line react-hooks/rules-of-hooks
   const charges = useRows<Row>('cfs_charges', { select: 'id, name, review_status', limit: 1000 })
   const [q, setQ] = useBackState('cfs-masters-hub.q', '')
@@ -239,8 +265,9 @@ export function MastersHub({ onOpen }: { onOpen: (tab: string) => void }) {
     if (l) return { key: k, title: MASTERS[l.t].title, n: l.r.rows.length, rev: l.r.rows.filter((x) => x.review_status === 'review').length, note: l.t === 'cfs_customers' ? `${new Set(tar.rows.filter((t) => t.status === 'active' && t.customer_id).map((t) => t.customer_id)).size} with a tariff · ${l.r.rows.filter((x) => !x.gstin).length} without GSTIN` : MASTERS[l.t].hint }
     if (k === 'charges') return { key: k, title: 'Charges', n: charges.rows.length, rev: charges.rows.filter((x) => x.review_status === 'review').length, note: 'Items on invoices, tariffs and bills, with GST' }
     if (k === 'tariffs') return { key: k, title: 'Tariffs', n: tar.rows.filter((t) => t.status === 'active').length, rev: 0, note: 'All customer tariffs in one list' }
+    if (k === 'missing') return { key: k, title: 'Missing rates', n: 0, rev: 0, note: 'Charges an invoice would find no price for' }
     if (k === 'voyages') return { key: k, title: 'Vessels and voyages', n: voy.rows.length, rev: 0, note: 'ETA, ETB and IGM per vessel-voyage', path: '/cfs/vessels' }
-    if (k === 'lists') return { key: k, title: 'Lists', n: look.rows.length, rev: 0, note: 'Container sizes, types, cargo and delivery types' }
+    if (k === 'lists') return { key: k, title: 'Lists', n: look.rows.length, rev: 0, note: 'Container sizes and types, cargo, delivery types, empty depots, terminals' }
     if (k === 'items') return { key: k, title: 'Zoho items', n: 0, rev: 0, note: 'Items read from Zoho' }
     if (k === 'sync') return { key: k, title: 'Sync log', n: 0, rev: 0, note: 'Zoho refreshes' }
     return null
@@ -248,7 +275,7 @@ export function MastersHub({ onOpen }: { onOpen: (tab: string) => void }) {
   return (
     <>
       <div className="mb-4 max-w-md"><Input placeholder="Search every master (name or GSTIN)" value={q} onChange={(e) => setQ(e.target.value)} /></div>
-      {hits.length > 0 && <Card className="mb-4" pad={false}><Table head={['Name', 'Master']}>{hits.map((h, i) => <Tr key={i} onClick={() => onOpen(h.tab)}><Td bold>{String(h.x.name)}</Td><Td>{h.what}</Td></Tr>)}</Table></Card>}
+      {hits.length > 0 && <Card className="mb-4" pad={false}><Table head={['Name', 'Master']}>{hits.map((h, i) => <Tr key={i} onClick={() => onOpen(h.tab, h.tab === 'charges' ? undefined : String(h.x.id))}><Td bold>{String(h.x.name)}</Td><Td>{h.what}</Td></Tr>)}</Table></Card>}
       {/* Change 7 (21 Dec): the RKS masters page: lists in folding groups, each list opens with its count; a customer opens with its tariff */}
       <div className="grid items-start gap-4 lg:grid-cols-2">
         {GROUPS.map((g) => <HubGroup key={g.label} label={g.label} items={g.items.map((k) => card(k)).filter((c): c is HubCard => !!c)} onOpen={onOpen} />)}
@@ -261,7 +288,7 @@ const GROUPS: { label: string; items: string[] }[] = [
   { label: 'Customers and vendors', items: ['customers', 'vendors'] },
   { label: 'CHA, shipper and consignee', items: ['parties'] },
   { label: 'Shipping', items: ['lines', 'vessels', 'voyages'] },
-  { label: 'Billing and tariffs', items: ['charges', 'tariffs', 'items'] },
+  { label: 'Billing and tariffs', items: ['charges', 'tariffs', 'missing', 'items'] },
   { label: 'Lists and sync', items: ['lists', 'sync'] },
 ]
 interface HubCard { key: string; title: string; n: number; rev: number; note?: string; path?: string }

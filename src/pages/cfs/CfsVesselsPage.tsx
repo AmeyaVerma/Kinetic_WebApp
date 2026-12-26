@@ -10,7 +10,6 @@ import { useYard } from '../../lib/cfs/yard'
 import { useCfsTenant, useRows, fmtDate } from '../../lib/cfs/core'
 import { AddVesselVoyageModal, vvLabel, type Voyage } from '../../components/cfs/Pickers'
 import { Chip, ErrorLine, Input, Lab, Note, Pills, Table, Td, Tr, useCan } from '../../components/cfs/ui'
-import { missingTable } from './jo/data'
 import { useBackState } from '../../lib/backState'
 
 interface Vessel { id: string; name: string; active: boolean }
@@ -87,9 +86,6 @@ function SyncModal({ v, vessel, tenant, me, rows, onClose, onDone }: { v: Voyage
       if (b.error) { setErr(`${j.jo_no}: ${b.error.message}`); setBusy(false); return }
       await supabase.from('cfs_jo_events').insert({ tenant_id: tenant, job_order_id: j.id, kind: 'voyage_sync', from_value: `ETA ${fmtDate(j.eta)}`, to_value: `ETA ${fmtDate(patch.eta)}`, detail: `${vessel} ${v.voyage} changed on Vessels and voyages`, by_name: me })
     }
-    // transhipment legs on this voyage follow too (skipped until the Fedrex database update is applied)
-    const l = await supabase.from('cfs_jo_legs').update({ eta: patch.eta }).eq('voyage_id', v.id)
-    if (l.error && !missingTable(l.error)) { setErr(l.error.message); setBusy(false); return }
     setBusy(false); toast(`Voyage saved; ${moves.length} job order(s) moved`); onDone()
   }
   return (

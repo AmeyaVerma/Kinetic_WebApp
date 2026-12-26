@@ -1,10 +1,11 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
+import { lazy, Suspense, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { ChevronDown, Plus, X } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
 import { Button } from '../ui/Button'
 import { Modal } from '../ui/Modal'
 import { toast } from '../ui/Toast'
+import { gstinOffline } from '../../lib/gstinAutofill'
 import { useCfsTenant, useRows } from '../../lib/cfs/core'
 import { ErrorLine, Input, Lab } from './ui'
 
@@ -305,25 +306,12 @@ const noRight = (m: string) => (/row-level security|permission denied/i.test(m) 
  * Add a customer (cfs_customers) or a vendor (cfs_vendors) from a picker. These masters come from Zoho; one added here is marked
  * "Added in ERP" (its Zoho ID starts ERP-) so it can be matched to the Zoho entry once Fedrex's Zoho is connected.
  */
-export function AddZohoPartyModal({ table, initial = '', onClose, onDone }: { table: 'cfs_customers' | 'cfs_vendors'; initial?: string; onClose: () => void; onDone: (id: string, name: string) => void }) {
-  const tenant = useCfsTenant()
-  const label = table === 'cfs_customers' ? 'customer' : 'vendor'
-  const [f, setF] = useState({ name: initial, gstin: '', city: '', state: '' })
-  const [err, setErr] = useState<string | null>(null)
-  const save = async () => {
-    if (!f.name.trim()) { setErr('Type the name.'); return }
-    const gstin = f.gstin.trim().toUpperCase()
-    if (gstin && !/^[0-9]{2}[A-Z0-9]{13}$/.test(gstin)) { setErr('A GSTIN is 15 letters and numbers, starting with the 2-digit state code.'); return }
-    const { data, error } = await supabase.from(table).insert({ tenant_id: tenant, zoho_id: `ERP-${Date.now().toString(36).toUpperCase()}`, name: f.name.trim(), gstin: gstin || null, city: f.city.trim() || null, state: f.state.trim() || null }).select('id, name').single()
-    if (error) { setErr(noRight(error.message)); return }
-    toast(`${label[0].toUpperCase()}${label.slice(1)} added`); onDone(data.id as string, data.name as string)
-  }
-  return (
-    <Modal open onClose={onClose} title={`Add ${label}`} subtitle={`Saved to the Fedrex ${label} master as "Added in ERP", to be matched with Zoho once Fedrex's Zoho is connected.`} footer={<div className="flex gap-2"><Button variant="secondary" onClick={onClose}>Cancel</Button><Button onClick={save}>Save</Button></div>}>
-      <ErrorLine msg={err} />
-      <div className="grid gap-4 sm:grid-cols-2"><Lab label="Name" wide><Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Lab><Lab label="GSTIN (optional)"><Input value={f.gstin} onChange={(e) => setF({ ...f, gstin: e.target.value.toUpperCase() })} /></Lab><Lab label="City"><Input value={f.city} onChange={(e) => setF({ ...f, city: e.target.value })} /></Lab><Lab label="State" wide><Input value={f.state} onChange={(e) => setF({ ...f, state: e.target.value })} /></Lab></div>
-    </Modal>
-  )
+const PartyForm = lazy(() => import('../../pages/cfs/CfsMasterEdit').then((m) => ({ default: m.MasterEditModal })))
+/** The master's own form (RKS way: the same form wherever a party is added), with the check for one that is already there. */
+export function AddZohoPartyModal({ table, initial = '', gstin = '', onClose, onDone }: { table: 'cfs_customers' | 'cfs_vendors'; initial?: string; /** read from a paper */ gstin?: string; onClose: () => void; onDone: (id: string, name: string) => void }) {
+  const r = useRows<Record<string, string | number | boolean | null>>(table, { select: 'id, name, gstin', limit: 5000 })
+  const from = gstin ? gstinOffline(gstin) : null
+  return <Suspense fallback={null}><PartyForm table={table} row={{ name: initial, ...(gstin ? { gstin, pan: from?.pan ?? null, state: from?.state ?? null } : {}) }} canEdit all={r.rows} onClose={onClose} onDone={(id, name) => { if (id) onDone(id, name ?? initial); else onClose() }} /></Suspense>
 }
 
 const LOOKUP_NOUN: Record<string, string> = { size: 'container size', cargo: 'cargo type', ctype: 'container type', delivery: 'delivery type', line: 'shipping line', cha: 'CHA', depot: 'empty depot', port: 'port or terminal' }

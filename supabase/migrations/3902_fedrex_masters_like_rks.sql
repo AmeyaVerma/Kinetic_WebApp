@@ -70,6 +70,11 @@ end $t$;
 alter table public.cfs_lookups drop constraint if exists cfs_lookups_kind_check;
 alter table public.cfs_lookups add constraint cfs_lookups_kind_check check (kind in ('line', 'size', 'ctype', 'cargo', 'delivery', 'cha', 'depot', 'port'));
 
+-- Fedrex handles Nhava Sheva only (Siddharth, 26 Dec): its container terminals, picked on the job order; more can be added in Masters > Lists
+insert into public.cfs_lookups (tenant_id, kind, name, sort)
+select t.id, 'port', v.n, v.s from public.tenants t cross join (values ('NSFT', 1), ('NSICT', 2), ('NSIGT', 3), ('GTI (APM Terminals)', 4), ('BMCT (PSA)', 5)) v(n, s)
+ where public.is_fedrex_tenant(t.id) and not exists (select 1 from public.cfs_lookups l where l.tenant_id = t.id and l.kind = 'port' and lower(l.name) = lower(v.n));
+
 -- 3. billed to a branch
 alter table public.cfs_invoices add column if not exists branch_id uuid references public.cfs_party_branches(id);
 do $f$

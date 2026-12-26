@@ -26,7 +26,7 @@ export function Card({ title, right, children, className = '', pad = true }: { t
   return (
     <section className={`fx-card m-rise rounded-[16px] border border-line bg-card shadow-card ${className}`}>
       {(title || right) && <div className="flex items-center justify-between gap-3 px-5 pt-4"><h2 className="text-[15px] font-bold text-ink">{title}</h2><div className="text-[12.5px] text-mut">{right}</div></div>}
-      <div className={pad ? 'p-5' : ''}>{children}</div>
+      <div className={pad ? 'p-5' : title || right ? 'pt-3' : ''}>{children}</div>
     </section>
   )
 }

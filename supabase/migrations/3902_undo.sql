@@ -15,6 +15,7 @@ do $c$ declare x text; n bigint; begin
     execute format('select count(*) from public.%I', x) into n;
     if n = 0 and not (x = 'cfs_party_branches' and exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'cfs_invoices' and column_name = 'branch_id')) then execute format('drop table public.%I', x); end if;
   end loop;
+  delete from public.cfs_lookups where kind = 'port' and name in ('NSFT', 'NSICT', 'NSIGT', 'GTI (APM Terminals)', 'BMCT (PSA)');
   if exists (select 1 from public.cfs_lookups where kind in ('depot', 'port')) then update public.cfs_lookups set active = false where kind in ('depot', 'port');
   else alter table public.cfs_lookups drop constraint if exists cfs_lookups_kind_check; alter table public.cfs_lookups add constraint cfs_lookups_kind_check check (kind in ('line', 'size', 'ctype', 'cargo', 'delivery', 'cha')); end if;
 end $c$;

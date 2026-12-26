@@ -36,7 +36,8 @@ create policy "cfs files read" on storage.objects for select to authenticated us
     else false end);
 
 -- 2 and 3. payments
-alter table public.cfs_receipts add column if not exists paid_how text check (paid_how in ('tds', 'full')), add column if not exists bank_txn_id uuid references public.cfs_bank_txns(id);
+alter table public.cfs_receipts add column if not exists paid_how text check (paid_how in ('tds', 'full')), add column if not exists bank_txn_id uuid references public.cfs_bank_txns(id),
+  add column if not exists tds_letter_path text, add column if not exists tds_letter_at timestamptz;
 alter table public.cfs_bill_payments add column if not exists advice_path text, add column if not exists bank_txn_id uuid references public.cfs_bank_txns(id);
 create index if not exists cfs_receipts_bank on public.cfs_receipts (bank_txn_id) where bank_txn_id is not null;
 create index if not exists cfs_billpay_bank on public.cfs_bill_payments (bank_txn_id) where bank_txn_id is not null;
@@ -45,8 +46,11 @@ create or replace function public.cfs_receipt_before() returns trigger language 
 declare i public.cfs_invoices; v_notes numeric; v_due numeric;
 begin
   if tg_op = 'UPDATE' then
-    if (to_jsonb(new) - array['voided_at', 'void_reason']) <> (to_jsonb(old) - array['voided_at', 'void_reason']) then raise exception 'A payment is never edited: void it with a reason and record it again.'; end if;
+    if (to_jsonb(new) - array['voided_at', 'void_reason', 'tds_letter_path', 'tds_letter_at']) <> (to_jsonb(old) - array['voided_at', 'void_reason', 'tds_letter_path', 'tds_letter_at']) then raise exception 'A payment is never edited: void it with a reason and record it again.'; end if;
     if old.voided_at is not null then raise exception 'This payment is voided already.'; end if;
+    -- the customer's TDS letter often comes weeks later: it is the one thing added to a payment afterwards, never taken off
+    if old.tds_letter_path is not null and new.tds_letter_path is null then raise exception 'The TDS letter stays on the payment.'; end if;
+    if new.tds_letter_path is distinct from old.tds_letter_path then new.tds_letter_at := now(); end if;
     if new.voided_at is not null and coalesce(btrim(new.void_reason), '') = '' then raise exception 'A reason is needed to void a payment.'; end if;
     return new;
   end if;

@@ -5,11 +5,14 @@ import { Tabs } from '../../components/ui/Tabs'
 import { useCurrentUser } from '../../store/useAuthStore'
 import { useCfsUi, useConfig, useRows, daysBetween, fmtDate, inr, todayIso } from '../../lib/cfs/core'
 import { Card, Chip, ErrorLine, ExportBar, Note, Table, Td, Tile, Tr, useCan } from '../../components/cfs/ui'
+import { useCredits } from '../../lib/cfs/useCredits'
+import { billCounts, billDue, invoiceDue, SMALL } from '../../lib/cfs/money'
 import { Stat } from '../../components/ops/ui'
 import { FxHeroFigures } from '../../components/cfs/FxCards'
 
-interface Inv { id: string; invoice_no: string; invoice_date: string; partner_code: string; customer_name: string; subtotal: number; cgst: number; sgst: number; igst: number; total: number; paid_amount: number; paid_on: string | null; status: string; job_order_id: string | null }
+interface Inv { id: string; invoice_no: string; invoice_date: string; partner_code: string; customer_name: string; subtotal: number; cgst: number; sgst: number; igst: number; gst_mode: string; total: number; paid_amount: number; paid_on: string | null; status: string; job_order_id: string | null }
 interface Bill { id: string; bill_no: string; bill_date: string; vendor_name: string; partner_code: string | null; subtotal: number; gst: number; total: number; paid_amount: number; due_date: string | null; job_order_id: string | null; zoho_ref: string | null }
+interface BillX { status: string | null; net_payable: number | null; tds_amount: number | null }
 interface Txn { id: string; txn_date: string; narration: string | null; debit: number; credit: number; match_status: string | null }
 
 const sum = (a: number[]) => a.reduce((s, x) => s + x, 0)
@@ -20,9 +23,10 @@ export function CfsFinancePage() {
   const can = useCan(); const cfg = useConfig(); const { cfs } = useCfsUi()
   const admin = useCurrentUser()?.role === 'admin'
   const [sp, setSp] = useSearchParams()
-  const inv = useRows<Inv>('cfs_invoices', { select: 'id, invoice_no, invoice_date, partner_code, customer_name, subtotal, cgst, sgst, igst, total, paid_amount, paid_on, status, job_order_id', order: 'invoice_date', limit: 20000 })
-  const bills = useRows<Bill>('cfs_bills', { select: 'id, bill_no, bill_date, vendor_name, partner_code, subtotal, gst, total, paid_amount, due_date, job_order_id, zoho_ref', order: 'bill_date', limit: 20000 })
+  const inv = useRows<Inv>('cfs_invoices', { select: 'id, invoice_no, invoice_date, partner_code, customer_name, subtotal, cgst, sgst, igst, gst_mode, total, paid_amount, paid_on, status, job_order_id', order: 'invoice_date', limit: 20000 })
+  const bills = useRows<Bill & BillX>('cfs_bills', { select: 'id, bill_no, bill_date, vendor_name, partner_code, subtotal, gst, total, paid_amount, due_date, job_order_id, zoho_ref, status, net_payable, tds_amount', order: 'bill_date', limit: 20000 })
   const bank = useRows<Txn>('cfs_bank_txns', { select: 'id, txn_date, narration, debit, credit, match_status', order: 'txn_date', limit: 2000 })
+  const { credits, rows: notes } = useCredits()
   const t = todayIso()
   const zohoOn = (cfg.map.zoho_switch ?? 'off') === 'on'
   const sec = sp.get('s') ?? 'home'
@@ -31,30 +35,33 @@ export function CfsFinancePage() {
   const d = useMemo(() => {
     const keep = (p: string | null) => cfs === 'all' || !p || p === cfs
     const issued = inv.rows.filter((i) => i.status === 'issued' && keep(i.partner_code))
-    const open = issued.filter((i) => i.total - i.paid_amount >= 0.5)
-    const due = (i: Inv) => i.total - i.paid_amount
+    const open = issued.filter((i) => invoiceDue(i, credits) >= SMALL)
+    const due = (i: Inv) => invoiceDue(i, credits)
+    // approved notes against a tax invoice change sales and GST in the month of the note: a credit note takes away, a debit note adds
+    const nt = notes.filter((n) => n.status === 'approved' && n.invoice_id && issued.some((i) => i.id === n.invoice_id)).map((n) => { const s = n.kind === 'credit' ? -1 : 1; const i = issued.find((x) => x.id === n.invoice_id)!; const g = Number(n.gst ?? 0); const old = !(n.cgst || n.sgst || n.igst); return { on: n.note_date, jo: i.job_order_id, sub: s * Number(n.amount ?? 0), gst: s * g, cgst: s * (old ? (i.gst_mode === 'intra' ? g / 2 : 0) : Number(n.cgst ?? 0)), sgst: s * (old ? (i.gst_mode === 'intra' ? g / 2 : 0) : Number(n.sgst ?? 0)), igst: s * (old ? (i.gst_mode === 'inter' ? g : 0) : Number(n.igst ?? 0)) } })
     const age = (i: Inv) => daysBetween(i.invoice_date, t) ?? 0
-    const bl = bills.rows.filter((b) => keep(b.partner_code))
-    const payable = bl.filter((b) => b.total - b.paid_amount >= 0.5)
+    const bl = bills.rows.filter((b) => keep(b.partner_code) && billCounts(b))
+    const payable = bl.filter((b) => billDue(b) >= SMALL)
     const month = t.slice(0, 7)
     const fyStart = Number(t.slice(5, 7)) >= 4 ? `${t.slice(0, 4)}-04-01` : `${Number(t.slice(0, 4)) - 1}-04-01`
     const fy = issued.filter((i) => i.invoice_date >= fyStart)
     const byJo = new Map<string, { billed: number; cost: number }>()
     fy.forEach((i) => { if (!i.job_order_id) return; const e = byJo.get(i.job_order_id) ?? { billed: 0, cost: 0 }; e.billed += i.subtotal; byJo.set(i.job_order_id, e) })
+    nt.filter((n) => n.on >= fyStart).forEach((n) => { if (!n.jo) return; const e = byJo.get(n.jo) ?? { billed: 0, cost: 0 }; e.billed += n.sub; byJo.set(n.jo, e) })
     bl.filter((b) => b.bill_date >= fyStart).forEach((b) => { if (!b.job_order_id) return; const e = byJo.get(b.job_order_id) ?? { billed: 0, cost: 0 }; e.cost += b.subtotal; byJo.set(b.job_order_id, e) })
     return {
-      issued, open, due, age, bl, payable, fy, byJo,
-      sales: sum(issued.filter((i) => i.invoice_date.startsWith(month)).map((i) => i.subtotal)),
-      salesFy: sum(fy.map((i) => i.subtotal)),
+      issued, open, due, age, bl, payable, fy, byJo, nt,
+      sales: sum(issued.filter((i) => i.invoice_date.startsWith(month)).map((i) => i.subtotal)) + sum(nt.filter((n) => n.on.startsWith(month)).map((n) => n.sub)),
+      salesFy: sum(fy.map((i) => i.subtotal)) + sum(nt.filter((n) => n.on >= fyStart).map((n) => n.sub)),
       recv: sum(open.map(due)), over30: sum(open.filter((i) => age(i) > 30).map(due)),
-      pay: sum(payable.map((b) => b.total - b.paid_amount)), payOver: sum(payable.filter((b) => (b.due_date ?? b.bill_date) < t).map((b) => b.total - b.paid_amount)),
-      gstOut: sum(issued.filter((i) => i.invoice_date.startsWith(month)).map((i) => i.cgst + i.sgst + i.igst)),
+      pay: sum(payable.map(billDue)), payOver: sum(payable.filter((b) => (b.due_date ?? b.bill_date) < t).map(billDue)),
+      gstOut: sum(issued.filter((i) => i.invoice_date.startsWith(month)).map((i) => i.cgst + i.sgst + i.igst)) + sum(nt.filter((n) => n.on.startsWith(month)).map((n) => n.gst)),
       gstIn: sum(bl.filter((b) => b.bill_date.startsWith(month)).map((b) => b.gst)),
       costFy: sum(bl.filter((b) => b.bill_date >= fyStart).map((b) => b.subtotal)),
-      unmatched: bank.rows.filter((x) => !x.match_status || x.match_status === 'pending').length,
+      unmatched: bank.rows.filter((x) => !x.match_status || x.match_status === 'none' || x.match_status === 'suggested').length,
       notInZoho: bl.filter((b) => !b.zoho_ref).length,
     }
-  }, [inv.rows, bills.rows, bank.rows, cfs, t])
+  }, [inv.rows, bills.rows, bank.rows, notes, credits, cfs, t])
 
   const tabs = [
     { key: 'home', label: 'Home' }, { key: 'sales', label: 'Sales' }, { key: 'receivables', label: 'Receivables', badge: d.open.length || undefined }, { key: 'payables', label: 'Payables', badge: d.payable.length || undefined },
@@ -100,8 +107,8 @@ export function CfsFinancePage() {
           </Table>
         </>)}
         {sec === 'payables' && (
-          <Table head={['Vendor', 'Bill', 'Bill date', 'Due date', 'Total', 'Paid', 'Balance']} empty="No unpaid purchase bill.">
-            {[...d.payable].sort((a, b) => (a.due_date ?? a.bill_date).localeCompare(b.due_date ?? b.bill_date)).map((b) => <Tr key={b.id} red={(b.due_date ?? b.bill_date) < t}><Td>{b.vendor_name}</Td><Td bold>{b.bill_no}</Td><Td>{fmtDate(b.bill_date)}</Td><Td>{fmtDate(b.due_date)}</Td><Td right>{inr(b.total)}</Td><Td right>{inr(b.paid_amount)}</Td><Td right bold>{inr(b.total - b.paid_amount)}</Td></Tr>)}
+          <Table head={['Vendor', 'Bill', 'Bill date', 'Due date', 'Total', 'TDS', 'Paid', 'Balance']} empty="No unpaid purchase bill.">
+            {[...d.payable].sort((a, b) => (a.due_date ?? a.bill_date).localeCompare(b.due_date ?? b.bill_date)).map((b) => <Tr key={b.id} red={(b.due_date ?? b.bill_date) < t}><Td>{b.vendor_name}</Td><Td bold>{b.bill_no}</Td><Td>{fmtDate(b.bill_date)}</Td><Td>{fmtDate(b.due_date)}</Td><Td right>{inr(b.total)}</Td><Td right>{b.tds_amount ? inr(b.tds_amount) : ''}</Td><Td right>{inr(b.paid_amount)}</Td><Td right bold>{inr(billDue(b))}</Td></Tr>)}
           </Table>
         )}
         {sec === 'purchases' && (
@@ -112,19 +119,19 @@ export function CfsFinancePage() {
         {sec === 'bank' && (<>
           <Note>Bank lines are matched on the Bank page. With Zoho connected the feed comes from Zoho Books.</Note>
           <Table head={['Date', 'Narration', 'Money in', 'Money out', 'Match']} empty="No bank lines yet.">
-            {[...bank.rows].reverse().slice(0, 200).map((x) => <Tr key={x.id}><Td>{fmtDate(x.txn_date)}</Td><Td className="max-w-[520px] truncate">{x.narration}</Td><Td right>{x.credit ? inr(x.credit) : ''}</Td><Td right>{x.debit ? inr(x.debit) : ''}</Td><Td><Chip tone={x.match_status === 'approved' ? 'green' : x.match_status === 'rejected' ? 'gray' : 'amber'}>{x.match_status ?? 'pending'}</Chip></Td></Tr>)}
+            {[...bank.rows].reverse().slice(0, 200).map((x) => <Tr key={x.id}><Td>{fmtDate(x.txn_date)}</Td><Td className="max-w-[520px] truncate">{x.narration}</Td><Td right>{x.credit ? inr(x.credit) : ''}</Td><Td right>{x.debit ? inr(x.debit) : ''}</Td><Td><Chip tone={x.match_status === 'approved' ? 'green' : x.match_status === 'rejected' ? 'gray' : 'amber'}>{x.match_status && x.match_status !== 'none' ? x.match_status : 'not matched'}</Chip></Td></Tr>)}
           </Table>
           <div><Link to="/cfs/bank" className="font-medium text-acc hover:underline">Open the Bank page</Link></div>
         </>)}
         {sec === 'taxes' && (() => {
           const months = [...new Set([...d.issued.map((i) => i.invoice_date.slice(0, 7)), ...d.bl.map((b) => b.bill_date.slice(0, 7))])].sort().reverse().slice(0, 12)
-          const rows = months.map((m) => { const s = d.issued.filter((i) => i.invoice_date.startsWith(m)); const b = d.bl.filter((x) => x.bill_date.startsWith(m)); return [m, sum(s.map((i) => i.cgst)), sum(s.map((i) => i.sgst)), sum(s.map((i) => i.igst)), sum(b.map((x) => x.gst))] })
+          const rows = months.map((m) => { const s = [...d.issued.filter((i) => i.invoice_date.startsWith(m)), ...d.nt.filter((n) => n.on.startsWith(m))]; const b = d.bl.filter((x) => x.bill_date.startsWith(m)); return [m, sum(s.map((i) => i.cgst)), sum(s.map((i) => i.sgst)), sum(s.map((i) => i.igst)), sum(b.map((x) => x.gst))] })
           return (<>
             <div className="flex justify-end gap-2"><ExportBar name="GST by month" headers={['Month', 'CGST', 'SGST', 'IGST', 'GST on bills', 'Net']} rows={rows.map((r) => [...r, (r[1] as number) + (r[2] as number) + (r[3] as number) - (r[4] as number)])} /></div>
             <Table head={['Month', 'CGST on sales', 'SGST on sales', 'IGST on sales', 'GST on bills (input)', 'Net payable']} empty="Nothing yet.">
               {rows.map((r) => <Tr key={r[0] as string}><Td bold>{r[0]}</Td><Td right>{inr(r[1] as number)}</Td><Td right>{inr(r[2] as number)}</Td><Td right>{inr(r[3] as number)}</Td><Td right>{inr(r[4] as number)}</Td><Td right bold>{inr((r[1] as number) + (r[2] as number) + (r[3] as number) - (r[4] as number))}</Td></Tr>)}
             </Table>
-            <Note>TDS on vendor payments is worked out in Zoho Books once connected.</Note>
+            <Note>Approved credit and debit notes are counted in the month of the note. TDS to deposit on this year’s bills: ₹ {inr(sum(d.bl.filter((b) => b.bill_date >= (Number(t.slice(5, 7)) >= 4 ? `${t.slice(0, 4)}-04-01` : `${Number(t.slice(0, 4)) - 1}-04-01`)).map((b) => b.tds_amount ?? 0)))}.</Note>
           </>)
         })()}
         {sec === 'profit' && admin && (<>

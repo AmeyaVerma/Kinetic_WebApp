@@ -123,6 +123,15 @@ function contTable(conts: FxCont[]): RksDoc['table'] {
   }
 }
 
+/** up to this many containers print under the job order box; more get pages of their own at the end, and the box says how many of each size */
+export const CONTS_ON_PAGE_1 = 10
+function withConts(box: { title: string; rows: [string, string, string, string][] }, conts: FxCont[]): Pick<RksDoc, 'box' | 'table' | 'annex'> {
+  const t = contTable(conts)
+  if (conts.length <= CONTS_ON_PAGE_1) return { box, table: t }
+  const m = new Map<string, number>(); conts.forEach((c) => m.set(c.size || 'no size', (m.get(c.size || 'no size') ?? 0) + 1))
+  return { box: { ...box, rows: [...box.rows, ['Containers', [...m].map(([s, n]) => `${n} × ${s}`).join(', '), 'Container list', 'On the last page' + (conts.length > 46 ? 's' : '')]] }, table: null, annex: t }
+}
+
 function companyBlock(c: FedrexCompany): RksDoc['company'] {
   return { legalName: c.legalName.toUpperCase(), addressLines: [c.headOffice, c.regOffice], gstin: c.gstin, pan: c.pan, cin: null, logoUrl: c.logoUrl }
 }
@@ -137,7 +146,7 @@ export function fedrexInvoiceDoc(inv: FxInvoice, lines: FxLine[], conts: FxCont[
   const no = pro ? (inv.proforma_no || inv.invoice_no) : inv.invoice_no
   const details: [string, string][] = [
     [pro ? 'Proforma no.' : 'Invoice no.', no], ['Date', dmy(inv.invoice_date)], ['Place of supply', [pos, taxNote].filter(Boolean).join(' · ')],
-    ...(pro ? [['Tax invoice no.', inv.invoice_no] as [string, string]] : [['Reverse charge', inv.rcm || 'No'] as [string, string]]),
+    ...(pro ? [] : [['Reverse charge', inv.rcm || 'No'] as [string, string], ['Proforma no.', inv.proforma_no ?? ''] as [string, string]]),
     ['Due date', dmy(inv.due_date)], ['IRN', pro ? '' : (inv.irn ?? '')],
   ]
   const ro = Number(inv.round_off ?? 0)
@@ -149,7 +158,7 @@ export function fedrexInvoiceDoc(inv: FxInvoice, lines: FxLine[], conts: FxCont[
     detailsLabel: pro ? 'Proforma details' : 'Invoice details', details: details.filter(([, v]) => v),
     docLabel: pro ? 'Proforma no.' : 'Invoice no.', docNo: no,
     note: inv.status === 'cancelled' ? 'This invoice is cancelled.' : null,
-    ship: null, box: cfsBox(inv, partner), table: contTable(conts),
+    ship: null, ...withConts(cfsBox(inv, partner), conts),
     taxType: taxOf(inv.gst_mode), currency: 'INR', lines: ls, remarks,
     summary: fxSummary(ls),
     totals: { taxable: Number(inv.subtotal), cgst: Number(inv.cgst), sgst: Number(inv.sgst), igst: Number(inv.igst), roundOff: ro, grand: Number(inv.total) },
