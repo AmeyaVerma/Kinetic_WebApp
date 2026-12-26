@@ -8,6 +8,7 @@ import { decideRelease, klRpc } from '../../../pages/kinetic/klRelease'
 import type { BlType } from '../../../lib/pdf/strings/bl'
 import type { BlChecks, KlBlRow } from './useKlBl'
 import { CheckRow, ReasonPop, type Mark } from './parts'
+import { LineMblCheck } from './LineMblCheck'
 
 export const BL_KINDS: BlType[] = ['Draft', 'Original', 'Surrender', 'Seaway', 'Express']
 
@@ -70,6 +71,7 @@ export function BlCheck({ booking, row, own, checks, checksError, kyc, admin, ca
         {row.role === 'House' && <CheckRow id="mto" mark={!s.mto ? 'open' : noDate && !pass ? 'note' : 'ok'} fold title="MTO papers" text={mtoText} action={m?.problem && !pass && draft && admin ? btn('Pass with a reason', () => setPop('mto')) : undefined} />}
         {s.booking.map((t, i) => <CheckRow key={t} id={`booking-${i}`} mark="open" fold title="On the booking" text={t} action={draft && <Link className="blm-btn" to={`/nvocc/${encodeURIComponent(booking.id)}`}>Open the booking</Link>} />)}
         {draft && checks?.weight && own.some((o) => o.id === 'weights' && o.ok) && <CheckRow id="booking-weight" mark="note" title="Weights on the booking" text={checks.weight} action={<Link className="blm-btn" to={`/nvocc/${encodeURIComponent(booking.id)}`}>Open the booking</Link>} />}
+        <LineMblCheck booking={booking} canWrite={canWrite} />
         {(draft || sign) && <CheckRow id="sign" mark={draft ? signMark : 'ok'} title="Admin approval" text={signText} action={!draft ? undefined
           : st === 'waiting' && admin ? <>{btn('Send back', () => setPop('reject'))}{btn('Approve', () => void run(async () => ((await beforeAsk()) ? decideRelease(sign!.approval_id!, true, me) : 'What you typed is not saved yet. Try again.')))}</>
             : !admin && canWrite && type !== 'Draft' && open === 0 && st !== 'waiting' && st !== 'approved' ? btn('Send for approval', () => setPop('send'), true) : undefined} />}

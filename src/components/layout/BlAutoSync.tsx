@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { useAccess } from '../../lib/access'
 import { useCompanyKind } from '../../lib/company'
+import { useFeature } from '../../lib/features'
 import { useCurrentUser } from '../../store/useAuthStore'
 
 /**
@@ -11,11 +12,11 @@ import { useCurrentUser } from '../../store/useAuthStore'
  * bl-auto-check, SQL 1640/1641). It reads digital PDFs only, so this browser run stays for BLs that need OCR (scans, photos).
  */
 export function BlAutoSync() {
-  const kind = useCompanyKind()
+  const rks = useCompanyKind() === 'rks', on = useFeature('bl_check') // SQL 3677: Kinetic freight too
   const user = useCurrentUser()
   const access = useAccess()
   const admin = String(user?.role) === 'admin'
-  const allowed = kind === 'rks' && admin && access.loaded && access.can('rb.documents.check_bl.use')
+  const allowed = on && admin && access.loaded && access.can('rb.documents.check_bl.use')
   useEffect(() => {
     if (!allowed || !user?.id) return
     let gone = false
@@ -25,10 +26,10 @@ export function BlAutoSync() {
         if (gone) return
         const key = `bl.autoSync.session.${user.id}.${READER_VERSION}`
         try { if (sessionStorage.getItem(key)) return; sessionStorage.setItem(key, new Date().toISOString()) } catch { /* private mode */ }
-        return autoSyncStale(true)
+        return autoSyncStale(rks)
       }).catch(() => undefined)
     }, 20000)
     return () => { gone = true; window.clearTimeout(t) }
-  }, [allowed, user?.id])
+  }, [allowed, rks, user?.id])
   return null
 }
