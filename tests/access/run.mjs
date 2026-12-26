@@ -17,7 +17,7 @@ const code = files.filter((f) => !f.endsWith('accessCatalogue.ts')).map((f) => f
 
 // F189: a retired box is read by nothing, and the list on the screen side is the list in the database
 const { RETIRED_KEYS, CATALOGUE } = await load('src/lib/accessCatalogue.ts')
-const retiredSql = names(sql('3333_permission_boxes.sql').split('set retired = true where key in (')[1].split(');')[0])
+const retiredSql = ['3333_permission_boxes.sql', '3622_kl_access_sets.sql'].flatMap((f) => names(sql(f).split('set retired = true where key in (')[1].split(');')[0]))
 assert.deepEqual([...RETIRED_KEYS].sort(), retiredSql.sort())
 for (const k of RETIRED_KEYS) {
   assert.ok(CATALOGUE.some((c) => c.key === k), `${k} is not a permission`)
