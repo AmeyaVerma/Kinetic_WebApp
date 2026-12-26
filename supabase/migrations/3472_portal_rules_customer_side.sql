@@ -112,8 +112,9 @@ language sql stable security definer set search_path to 'public' as $$
 
 -- Changes inside existing functions; each stops the whole update if its line is not there exactly once.
 do $x$
-declare c record; d text; n int;
+declare c record; d text; n int; chk text := current_setting('check_function_bodies');
 begin
+  perform set_config('check_function_bodies', 'off', true); -- some functions change in several steps and are only whole after the last one
   for c in select * from (values
     ('rks_portal_shipments', $a$     and not f.is_consol_parent$a$, $b$     and not f.is_consol_parent
      and (not public.is_rks_tenant(f.tenant_id) or (coalesce(f.hold_reason, '') not like 'Number free to reuse%' -- 3472
@@ -161,6 +162,9 @@ begin
     if n <> 1 or length(d) - length(replace(d, c.a, '')) <> length(c.a) then raise exception '3472: % is not as expected (%)', c.fn, left(c.a, 60); end if;
     execute replace(d, c.a, c.b);
   end loop;
+  perform set_config('check_function_bodies', 'on', true);
+  execute pg_get_functiondef('public.rks_portal_invoices()'::regprocedure); -- the finished one must be valid
+  perform set_config('check_function_bodies', chk, true);
 end $x$;
 
 -- The list also gives the hold reason in our words, and "DO ready" only once the DO was sent. One more column, so the function is made again.
