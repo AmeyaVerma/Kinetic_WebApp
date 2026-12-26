@@ -2,6 +2,18 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 27 Dec 2026: agent portal of Kinetic
+
+Built by the agent portal session, finished in Kin/Rks Dev (`claude/merged-agent-portal`, commit `5e1af798`).
+
+- Overseas agents see their own bookings, containers, papers and SOA, and nothing of our buy or of other agents.
+- They report gate moves, send booking requests and freight collected, and get the TDR. Staff accept or refuse; an accepted gate move moves the container in Fleet.
+- The bank record on an agent's papers is for Admins only.
+
+**Live steps:** SQL 3840 to 3844; functions portal-login-create and portal-download; website; 3850, the switch.
+
+**Roll back:** close the agent logins on the agent's page, then `3850_undo.sql`. Everything: 3850, 3844 down to 3840 (`_undo.sql`) with the website of before, then both functions from `57070699`.
+
 ## 27 Dec 2026: customer portals of RKS and Kinetic
 
 Built by the portal sessions (`claude/rks-portal-new-ui` and Kinetic's), finished in Kin/Rks Dev (`claude/merged-portals`, commit `57070699`).

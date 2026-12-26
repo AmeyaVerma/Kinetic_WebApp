@@ -110,6 +110,9 @@ export function addDays(isoDay: string, n: number): string {
 export type NoticeGroup = 'shipments' | 'documents' | 'invoices' | 'other'
 export function noticeGroup(n: { type: string; link?: string | null }): NoticeGroup {
   const k = `${n.type} ${n.link ?? ''}`.toLowerCase()
+  // the agent portal: its links say which page a notice belongs to
+  if (/\/agent\/(tdr|soa)/.test(k)) return 'documents'
+  if (/\/agent\/(gate-moves|requests|containers|boxes|bookings)/.test(k)) return 'shipments'
   if (/invoice|payment|receipt/.test(k)) return 'invoices'
   if (/doc|hbl|bl_|draft|do_/.test(k)) return 'documents'
   if (/ship|booking|eta|etd|arriv|sail|vessel/.test(k)) return 'shipments'

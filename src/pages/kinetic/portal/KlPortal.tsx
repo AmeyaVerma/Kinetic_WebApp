@@ -1,88 +1,119 @@
-import { useEffect, useMemo, useState } from 'react'
-import { Navigate, useLocation, useNavigate } from 'react-router-dom'
-import { Home, FileText, Boxes, ArrowLeftRight, ClipboardList, FilePen, Landmark, MessageSquare, Bell, UserCog } from 'lucide-react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { Link, Navigate, Route, Routes } from 'react-router-dom'
+import { ArrowLeftRight, Bell, Boxes, ClipboardList, FileText, Home, Landmark, MessageSquare, Ship, UserCog } from 'lucide-react'
 import { useAuthStore, type AppUser } from '../../../store/useAuthStore'
 import { PortalTermsGate } from '../../../components/portal/PortalTermsGate'
-import { rows, type AgentBooking, type PortalMe } from './klPortal'
-import { AgentPortal } from './AgentPortal'
-import { AgentDocuments } from './AgentDocuments'
-import { PortalShell, type PortalMenuItem } from '../../../components/portalShell/PortalShell'
-import { RequestsPage, NotificationsPage, type RequestRef } from '../../../components/portalShell/PortalRequests'
-import { ProfilePage } from '../../../components/portalShell/PortalProfile'
-import { loadPortalRole, loadPortalTenant } from '../../../components/portalShell/portalApi'
-import { applyPortalTab } from '../../../lib/portalHost'
-import { roleCan, type PortalArea } from '../../../lib/portalRoles'
-import { useFeature, useFeaturesRead } from '../../../lib/features'
 import { Loading } from '../../../components/ui/Loading'
+import { Banner, BTN, BTN_MAIN, Empty, PageHead, PCard, PortalShell, type PortalMenuItem } from '../../../components/portalShell/PortalShell'
+import { NotificationsPage, RequestsPage } from '../../../components/portalShell/PortalRequests'
+import { ProfilePage } from '../../../components/portalShell/PortalProfile'
+import { loadPortalRole, loadPortalTenant, notePortal } from '../../../components/portalShell/portalApi'
+import { roleCan } from '../../../lib/portalRoles'
+import { viewingPortal } from '../../../lib/portalView'
+import type { PortalMe } from './klPortal'
+import { loadAccess, loadBookings, NOT_ON, say, type AgentAccess } from './agent/agentApi'
+import { routeText } from './agent/agentWords'
+import { day, useList, useTab } from './agent/agentUtil'
+import { AgentHome } from './agent/AgentHome'
+import { AgentBookingPage, AgentBookings } from './agent/AgentBookings'
+import { AgentContainers } from './agent/AgentContainers'
+import { AgentMoveForm, AgentMoves } from './agent/AgentMoves'
+import { AgentTdr } from './agent/AgentTdr'
+import { AgentSoa } from './agent/AgentSoa'
+import { AgentAskBooking, AgentBlChange, AgentRequests } from './agent/AgentRequests'
 
 /**
- * Portal phase 7: a Kinetic agent gets the portal frame in Kinetic colours. Each menu item is an address, so the back
- * button and a shared link work. Agents live under /agent (pack KA01 to KA12). A page shows only when the login's role can use it (pack section 4, SQL 1204);
- * the database checks the role again on every write.
+ * The Kinetic agent portal (docs/KINETIC_PORTAL_RULES.md, Agent portal), in the same frame as the customer portal. Agents live under /agent.
+ * A page shows only when the login's role can use it; the database checks the role again on every call.
+ * Kinetic customers use the shared customer portal, pages/rks/portal/RksPortal.
  */
-interface KlPage { tab: string; path: string; label: string; page: string; icon: PortalMenuItem['icon']; place?: PortalMenuItem['place']; needs?: PortalArea; /** Shows invoices, statements or amounts. */ money?: boolean }
-
-/** Statements wait on open decision Q2; the page is kept as built. */
-const AGENT_PAGES: KlPage[] = [
-  { tab: 'home', path: '/agent', label: 'Home', page: 'Home', icon: Home },
-  { tab: 'boxes', path: '/agent/boxes', label: 'Boxes at my port', page: 'Boxes at my port', icon: Boxes, needs: 'gate' },
-  { tab: 'moves', path: '/agent/gate-moves', label: 'Gate moves', page: 'Gate moves', icon: ArrowLeftRight, needs: 'gate' },
-  { tab: 'booking', path: '/agent/bookings/new', label: 'Booking requests', page: 'Booking requests', icon: ClipboardList, needs: 'operations' },
-  { tab: 'hbl', path: '/agent/bl-requests', label: 'BL requests', page: 'BL requests', icon: FilePen, needs: 'operations' },
-  { tab: 'documents', path: '/agent/documents', label: 'Documents', page: 'Documents', icon: FileText },
-  { tab: 'statements', path: '/agent/statements', label: 'Statements', page: 'Statements', icon: Landmark, needs: 'accounts', money: true },
-  { tab: 'messages', path: '/agent/messages', label: 'Messages', page: 'Messages', icon: MessageSquare },
-  { tab: 'notifications', path: '/agent/notifications', label: 'Notifications', page: 'Notifications', icon: Bell, place: 'bell' },
-  { tab: 'profile', path: '/agent/profile', label: 'Profile and users', page: 'Profile and users', icon: UserCog, place: 'profile' },
-]
-
-/** Pages the role may open. Viewer sees every page without money but cannot send. Money pages are for Admin and Accounts (switch portal_money_roles, SQL 3624). */
-function pagesFor(list: KlPage[], role: string, moneyRoles: boolean): KlPage[] {
-  return list.filter((p) => (moneyRoles && p.money ? roleCan(role, 'accounts') : role === 'Viewer' || !p.needs || roleCan(role, p.needs)))
-}
-
-function usePortalBasics() {
-  const [role, setRole] = useState<string | null>(null)
-  const [tenantId, setTenantId] = useState<string | null>(null)
-  useEffect(() => {
-    let off = false
-    void Promise.all([loadPortalRole(), loadPortalTenant()]).then(([r, t]) => { if (!off) { setRole(r); setTenantId(t) } })
-    return () => { off = true }
-  }, [])
-  return { role, tenantId }
-}
-
-function useRefs(): RequestRef[] {
-  const [refs, setRefs] = useState<RequestRef[]>([])
-  useEffect(() => {
-    void rows<AgentBooking>('kl_agent_my_bookings').then((r) => setRefs(r.rows.map((b) => ({ ref: b.booking_ref, note: `${b.pol ?? ''} to ${b.pod ?? ''}` }))))
-  }, [])
-  return refs
-}
-
-/** The Kinetic agent portal (P03, P04). Kinetic customers use the shared customer portal, pages/rks/portal/RksPortal. */
-export function KlPortal({ user, me }: { user: AppUser; me: PortalMe }) {
+export function KlPortal({ user, me, onLeave }: { user: AppUser; me: PortalMe; /** View as: Log out closes the view, not the Admin's own session */ onLeave?: () => void }) {
   const { signOut } = useAuthStore()
-  const { pathname } = useLocation()
-  const navigate = useNavigate()
-  const { role, tenantId } = usePortalBasics()
-  const moneyRoles = useFeature('portal_money_roles'), known = useFeaturesRead()
-  const pages = useMemo(() => pagesFor(AGENT_PAGES, role ?? 'Admin', moneyRoles), [role, moneyRoles])
-  const current = pages.find((p) => p.path === pathname) ?? pages[0]
-  const refs = useRefs()
-  useEffect(() => { applyPortalTab('kinetic', 'agent', current.page) }, [current.page])
-  // Agents live under /agent (pack KA01); an old address or /agent/login after signing in lands on Home.
-  if (!pages.some((p) => p.path === pathname)) return <Navigate to={current.path} replace />
-  if (!known || role === null) return <Loading /> // which pages this login has depends on both, so nobody sees "To pay 0" flash by
-  const menu: PortalMenuItem[] = pages.map((p) => ({ to: p.path, label: p.label, icon: p.icon, place: p.place }))
+  const out = () => (onLeave ? onLeave() : void signOut())
+  const [who, setWho] = useState<{ role: string; tenantId: string | null } | null>(null)
+  const [access, setAccess] = useState<{ a: AgentAccess | null; err: string } | null>(null)
+  const state = access?.a?.state ?? 'on'
+  // after the agreement ended the bookings are not asked for
+  const { rows, err: listErr, reload } = useList(state === 'on' ? loadBookings : null)
+  const err = (state === 'on' && listErr) || access?.err || ''
+  useEffect(() => {
+    let live = true
+    void loadAccess().then((a) => { if (live) setAccess({ a, err: '' }) }, (e: unknown) => { if (live) setAccess({ a: null, err: say(e, 'Could not load this page.') }) })
+    void Promise.all([loadPortalRole(), loadPortalTenant()]).then(([role, tenantId]) => { if (live) setWho({ role, tenantId }) })
+    notePortal('Signed in')
+    return () => { live = false }
+  }, [])
+  const refs = useMemo(() => (rows ?? []).map((b) => ({ ref: b.ref, note: routeText(b.pol, b.pod) })), [rows])
+  const role = who?.role ?? 'Viewer', looks = role === 'Viewer'
+  const can = { send: roleCan(role, 'requests'), ask: roleCan(role, 'operations'), gate: roleCan(role, 'gate'), money: roleCan(role, 'accounts') }
+  const on = state === 'on'
+  const sees = { bookings: on && role !== 'Gate moves', gate: on && (can.gate || looks), requests: on && (can.ask || looks), soa: can.money, collect: can.send }
+  const notReady = err === NOT_ON
+  const menu: PortalMenuItem[] = !who || !access || notReady || state === 'closed' ? [] : [
+    { to: '/agent', label: 'Home', icon: Home },
+    ...(sees.bookings ? [{ to: '/agent/bookings', label: 'Bookings', icon: Ship }] : []),
+    ...(sees.gate ? [{ to: '/agent/containers', label: 'Containers', icon: Boxes }, { to: '/agent/gate-moves', label: 'Gate moves', icon: ArrowLeftRight }] : []),
+    ...(sees.bookings ? [{ to: '/agent/tdr', label: 'TDR', icon: FileText }] : []),
+    ...(sees.soa ? [{ to: '/agent/soa', label: 'SOA', icon: Landmark }] : []),
+    ...(sees.requests ? [{ to: '/agent/requests', label: 'Requests', icon: ClipboardList }] : []),
+    { to: '/agent/messages', label: 'Messages', icon: MessageSquare },
+    { to: '/agent/notifications', label: 'Notifications', icon: Bell, place: 'bell' },
+    { to: '/agent/profile', label: 'Profile and users', icon: UserCog, place: 'profile' },
+  ]
   return (
-    <PortalShell company="kinetic" portal="agent" partyName={me.agentName ?? (me.ports.length ? `Ports: ${me.ports.join(', ')}` : '')} userName={user.name || user.email} menu={menu} onSignOut={() => void signOut()}>
-      <PortalTermsGate company="kinetic" />
-      {current.tab === 'messages' ? <RequestsPage company="kinetic" title="Messages" tenantId={tenantId} refs={refs} canWrite={roleCan(role, 'requests')} />
-        : current.tab === 'notifications' ? <NotificationsPage note="Updates about bookings and boxes at your port." />
-        : current.tab === 'profile' ? <ProfilePage company="kinetic" tenantId={tenantId} />
-        : current.tab === 'documents' ? <AgentDocuments userId={user.id} canUpload={roleCan(role, 'operations')} />
-        : <AgentPortal me={me} tab={current.tab} onTab={(k) => navigate(pages.find((p) => p.tab === k)?.path ?? '/agent')} />}
+    <PortalShell company="kinetic" portal="agent" partyName={me.agentName ?? ''} userName={user.name || user.email} menu={menu} onSignOut={out}>
+      {!viewingPortal() && <PortalTermsGate company="kinetic" agent />}
+      {err && !notReady && <Banner tone="bad">{err}</Banner>}
+      {!rows || !who || !access ? <Loading /> : notReady ? <Closed name={me.agentName} onOut={out}>The portal is not ready yet. Please write to us.</Closed>
+        : state === 'closed' ? <Closed name={me.agentName} onOut={out}>Your agreement with Kinetic Line has ended, and this portal is closed for you. Please write to us by mail.</Closed> : (
+        <Routes>
+          <Route path="/agent" element={!on ? <Ended name={me.agentName} until={access.a?.until ?? null} soa={sees.soa} /> : <AgentHome me={me} bookings={rows} sees={{ bookings: sees.bookings, gate: sees.gate, soa: sees.soa, collect: sees.collect, send: !looks, write: can.send }} />} />
+          {sees.bookings && <Route path="/agent/bookings" element={<AgentBookings rows={rows} seesCollect={sees.collect} />} />}
+          <Route path="/agent/bookings/new" element={<Navigate to="/agent/requests/booking" replace />} />
+          {sees.bookings && <Route path="/agent/bookings/:ref" element={<AgentBookingPage canSend={can.send} canAsk={can.ask} canCollect={can.send} seesCollect={sees.collect} onChanged={reload} />} />}
+          {sees.gate && <Route path="/agent/containers" element={<AgentContainers canSend={can.gate} />} />}
+          {sees.gate && <Route path="/agent/gate-moves" element={<AgentMoves canSend={can.gate} />} />}
+          {sees.gate && <Route path="/agent/gate-moves/new" element={<AgentMoveForm tenantId={who.tenantId} canSend={can.gate} />} />}
+          {sees.bookings && <Route path="/agent/tdr" element={<AgentTdr />} />}
+          {sees.soa && <Route path="/agent/soa" element={<AgentSoa tenantId={who.tenantId} canSend={can.money} />} />}
+          {sees.requests && <Route path="/agent/requests" element={<AgentRequests canAsk={can.ask} />} />}
+          {sees.requests && <Route path="/agent/requests/booking" element={<AgentAskBooking ports={me.ports} bookings={rows} canAsk={can.ask} />} />}
+          {sees.requests && <Route path="/agent/requests/bl-change" element={<AgentBlChange bookings={rows} canAsk={can.ask} />} />}
+          <Route path="/agent/messages" element={<Page name="Messages"><RequestsPage company="kinetic" agent title="Messages" tenantId={who.tenantId} refs={refs} canWrite={can.send} shipmentHref={sees.bookings ? (r) => `/agent/bookings/${encodeURIComponent(r)}` : undefined} /></Page>} />
+          <Route path="/agent/notifications" element={<Page name="Notifications">{viewingPortal() ? <><PageHead title="Notifications" /><PCard><Empty>The agent's own notifications are not shown in this view.</Empty></PCard></> : <NotificationsPage agent note="Updates about your bookings, containers and SOA." />}</Page>} />
+          <Route path="/agent/profile" element={<Page name="Profile and users"><ProfilePage company="kinetic" tenantId={who.tenantId} /></Page>} />
+          {/* the addresses of the first agent pages, kept for links in older notices */}
+          {[['boxes', 'containers'], ['statements', 'soa'], ['documents', 'messages'], ['bl-requests', 'requests']].map(([a, b]) => <Route key={a} path={`/agent/${a}`} element={<Navigate to={`/agent/${b}`} replace />} />)}
+          <Route path="*" element={<Navigate to="/agent" replace />} />
+        </Routes>
+      )}
     </PortalShell>
   )
+}
+
+function Page({ name, children }: { name: string; children: ReactNode }) {
+  useTab(name)
+  return <>{children}</>
+}
+
+/** The 60 days after the agreement ended: only the SOA and the messages. */
+function Ended({ name, until, soa }: { name: string | null; until: string | null; soa: boolean }) {
+  useTab('Home')
+  return (
+    <>
+      <PageHead title={`Welcome, ${name ?? 'agent'}`} />
+      <PCard>
+        <div className="space-y-3 text-[14px]" data-testid="agent-ended">
+          <p>Your agreement with Kinetic Line has ended. {soa ? 'You can still send your SOA and write to us' : 'You can still write to us'} until {day(until)}.</p>
+          <div className="flex flex-wrap gap-2">{soa && <Link to="/agent/soa" className={BTN_MAIN}>Open SOA</Link>}<Link to="/agent/messages" className={BTN}>Open messages</Link></div>
+        </div>
+      </PCard>
+    </>
+  )
+}
+
+/** Before the agent files of the database are in (SQL 3840 to 3844), or after the 60 days. */
+function Closed({ name, onOut, children }: { name: string | null; onOut: () => void; children: ReactNode }) {
+  useTab('Home')
+  return <><PageHead title={`Welcome, ${name ?? 'agent'}`} /><PCard><div className="flex flex-wrap items-center justify-between gap-3 text-[14px]" data-testid="portal-not-ready"><span>{children}</span><button type="button" onClick={onOut} className={BTN}>Sign out</button></div></PCard></>
 }

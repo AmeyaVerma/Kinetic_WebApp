@@ -40,6 +40,10 @@ const GONE = {
   'rks_portal_report_payment(uuid,date,numeric,text,text)': '*',
   'release_blocked_reason(uuid,uuid)': 'unpaid_release_invoices', // now _unpaid_release_full: the open one gives a portal login nothing
   'rks_portal_decide_hbl_draft(uuid,boolean,text)': "'Only the customer can answer an HBL draft.'", 'tg_portal_hbl_draft_sent()': "'/documents' 'HBL draft ready for '", 'tg_portal_doc_sent()': "'HBL'", // the drafts page has the buttons; Kinetic says BL
+  // 3802 on 3760: a portal login gets nothing at all here (_portal_fenced), 3760 gave it its own bookings only (_portal_not_mine)
+  'unpaid_release_invoices(uuid,uuid)': '_portal_not_mine p_booking , p_ff',
+  // 3844 on 3761: staff choose the customer on the approval, so they are not sent to Parties to correct a name
+  'approve_booking_request(uuid,text)': `'The agent asks for the shipper "%", and there is not exactly one party with that name. Add it in Parties, or correct the name there, and approve again.' , coalesce ( nullif ( trim ( v_p - >> 'customerName' ) , '' ) , 'not given' )`,
   // 3824: the rate per day is not told to anybody through this old customer call
   'kl_customer_box_clock(uuid)': `(select case when k.size_group like '40%' or k.size_group like '45%' then s.rate_40 else s.rate_20 end from public.dnd_tariff_slabs s where z.ok and public._kl_portal_money() and s.tariff_id = k.tariff_id
     and s.from_day <= greatest(1, k.free_days - k.slab_base_days + 1) and (s.to_day is null or s.to_day >= greatest(1, k.free_days - k.slab_base_days + 1)) order by s.from_day desc limit 1), (select t.currency from public.dnd_tariffs t where t.id = k.tariff_id)`,

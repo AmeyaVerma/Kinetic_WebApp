@@ -1,11 +1,12 @@
-// Staff add a customer portal login from the party page (features 19 Dec 2026, section 4; SQL 1620), and give a new password (SQL 3803).
-// Nothing is mailed. The login gets a temporary password, shown once to the Admin who made it; the customer must set their own at the first
+// Staff add a customer portal login from the party page (features 19 Dec 2026, section 4; SQL 1620), or an agent login from the
+// agent's record (agent_id instead of party_id; SQL 3840), and give a new password (SQL 3803; reset_account, with kind 'agent' for an agent login).
+// Nothing is mailed. The login gets a temporary password, shown once to the Admin who made it; the person must set their own at the first
 // sign-in (rule 4 of docs/RKS_PORTAL_RULES.md): until then the database opens nothing for them.
 //
-//   1. portal_staff_login_precheck / portal_staff_login_reset_check run AS THE CALLER: who may, KYC, the limit, the email and role checks
-//      are the database's;
+//   1. portal_staff_login_precheck / portal_staff_login_reset_check (agents: agent_staff_login_*) run AS THE CALLER: who may, KYC or the
+//      agreement, the limit, the email and role checks are the database's;
 //   2. createUser / updateUserById (service role), marked sd_portal_login so it does not count toward the staff account cap;
-//   3. portal_temp_password_mark and portal_staff_login_finish (service role only).
+//   3. portal_temp_password_mark and portal_staff_login_finish / agent_staff_login_finish (service role only).
 // verify_jwt stays on: the caller must be signed in. The password is never logged or stored.
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4'
 
@@ -31,7 +32,7 @@ Deno.serve(async (req) => {
   if (req.method !== 'POST') return json({ error: 'POST only' }, 405)
   const auth = req.headers.get('Authorization')
   if (!auth) return json({ error: 'Sign in first.' }, 401)
-  let body: { party_id?: string; name?: string; email?: string; role?: string; reset_account?: string }
+  let body: { party_id?: string; agent_id?: string; kind?: string; name?: string; email?: string; role?: string; reset_account?: string }
   try { body = await req.json() } catch { return json({ error: 'Bad request.' }, 400) }
 
   const url = Deno.env.get('SUPABASE_URL')!
@@ -40,7 +41,8 @@ Deno.serve(async (req) => {
 
   if (body.reset_account !== undefined) {
     if (!UUID.test(String(body.reset_account))) return json({ error: 'Bad request.' }, 400)
-    const chk = await asCaller.rpc('portal_staff_login_reset_check', { p_account: body.reset_account })
+    // the kind only picks the check: each one answers for its own kind of login and refuses the other
+    const chk = await asCaller.rpc(body.kind === 'agent' ? 'agent_staff_login_reset_check' : 'portal_staff_login_reset_check', { p_account: body.reset_account })
     if (chk.error || !chk.data) return json({ error: chk.error?.message ?? 'Login not found.' }, 400)
     const who = await asCaller.auth.getUser(auth.replace(/^Bearer\s+/i, ''))
     const password = tempPassword()
@@ -51,9 +53,12 @@ Deno.serve(async (req) => {
     return json({ ok: true, password })
   }
 
+  const agent = body.agent_id === undefined ? null : String(body.agent_id)
   const party = String(body.party_id ?? ''), name = String(body.name ?? '').trim(), email = String(body.email ?? '').trim().toLowerCase(), role = String(body.role ?? '')
-  if (!UUID.test(party)) return json({ error: 'Open a party first.' }, 400)
-  const pre = await asCaller.rpc('portal_staff_login_precheck', { p_party: party, p_email: email, p_name: name, p_role: role })
+  if (agent !== null ? !UUID.test(agent) || body.party_id !== undefined : !UUID.test(party)) return json({ error: agent !== null ? 'Open an agent first.' : 'Open a party first.' }, 400)
+  const pre = agent !== null
+    ? await asCaller.rpc('agent_staff_login_precheck', { p_agent: agent, p_email: email, p_name: name, p_role: role })
+    : await asCaller.rpc('portal_staff_login_precheck', { p_party: party, p_email: email, p_name: name, p_role: role })
   if (pre.error) return json({ error: pre.error.message }, 400)
   const { tenant_id, actor, existing_user, user_id } = pre.data as { tenant_id: string; actor: string; existing_user: boolean; user_id: string | null }
 
@@ -67,7 +72,10 @@ Deno.serve(async (req) => {
   }
   const made = !existing_user
   const mark = made ? await svc.rpc('portal_temp_password_mark', { p_user: uid, p_actor: actor }) : null
-  const fin = mark?.error ? mark : await svc.rpc('portal_staff_login_finish', { p_actor: actor, p_tenant: tenant_id, p_user: uid, p_party: party, p_name: name, p_email: email, p_role: role, p_new_user: made })
+  const common = { p_actor: actor, p_tenant: tenant_id, p_user: uid, p_name: name, p_email: email, p_role: role, p_new_user: made }
+  const fin = mark?.error ? mark
+    : agent !== null ? await svc.rpc('agent_staff_login_finish', { ...common, p_agent: agent })
+    : await svc.rpc('portal_staff_login_finish', { ...common, p_party: party })
   if (fin.error) {
     if (made && uid) await svc.auth.admin.deleteUser(uid) // nothing half-made is left behind
     return json({ error: fin.error.message }, 400)

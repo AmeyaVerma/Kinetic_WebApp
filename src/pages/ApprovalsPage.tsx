@@ -31,6 +31,8 @@ import { useBackState } from '../lib/backState'
 import { blApprovalAt, useBlApprovalsOn } from '../lib/blApprovals'
 import { useFeature } from '../lib/features'
 import { approveBl } from '../lib/blApproval'
+import { useAgentPortalOn } from '../lib/klAgentPortal'
+import { AgentBookingAsk, MoveAsk } from '../components/agents/AgentAskParts'
 
 
 /** F5 (K16): the RKS tabs show only the types RKS uses. Booking deletes and Quotation margins are gone. */
@@ -247,6 +249,7 @@ export function ApprovalsPage() {
   const forOthers = kList.filter((a) => !raisedByMe.includes(a))
   const [decideError, setDecideError] = useState('')
   const blScreen = useBlApprovalsOn(), isBl = (a: Approval) => a.entityType === 'bl_draft_to_real' // a BL is decided on BL approvals, and counted there
+  const agentPortal = useAgentPortalOn()
   const autoSign = useFeature('bl_auto_sign') && kl, [signing, setSigning] = useState('')
   // RKS motion 74: a request just approved slides out to the right, a rejected one to the left (250 ms), then the list drops it
   const [leaving, setLeaving] = useState<Record<string, 'Approved' | 'Rejected'>>({})
@@ -339,9 +342,10 @@ key={a.id}
         // Kinetic: the login itself is made on the customer's page, where the temporary password shows
         if (kl && d === 'Approved' && a.entityType === 'portal_account') {
           const id = (a.payload as Record<string, unknown> | undefined)?.loginRequestId
-          const { data } = id ? await supabase.from('portal_login_requests').select('party_id').eq('id', id).maybeSingle() : { data: null }
-          const party = (data as { party_id: string | null } | null)?.party_id
-          if (party) navigate(`/customers/${party}?tab=portal`)
+          const { data } = id ? await supabase.from('portal_login_requests').select('party_id, agent_id').eq('id', id).maybeSingle() : { data: null }
+          const of = data as { party_id: string | null; agent_id?: string | null } | null
+          if (of?.party_id) navigate(`/customers/${of.party_id}?tab=portal`)
+          else if (of?.agent_id && agentPortal) navigate(`/agents/${of.agent_id}?tab=portal`)
         }
         // A reuse that was just approved: the booking now holds the new details, so go straight to its overview
         if (d === 'Approved' && a.entityType === 'booking_change') void fetchFfShipments()
@@ -549,6 +553,11 @@ function ApprovalRow({
   const shown = (v: unknown): string => (typeof v === 'string' && UUID.test(v) ? (jobs.find((j) => j.dbId === v)?.ref ?? entityRef ?? 'Another record') : showValue(v))
   const [rejecting, setRejecting] = useState(false), signs = useFeature('bl_auto_sign')
   const [approving, setApproving] = useState(false)
+  // the agent portal (SQL 3841, 3844): the files of a gate move, and the customer of a booking an agent asked for
+  const agentPortal = useAgentPortalOn(), pl = (a.payload ?? {}) as Record<string, unknown>
+  const agentMove = agentPortal && a.entityType === 'portal_gate_event' && 'send_id' in pl
+  const agentAsk = agentPortal && a.entityType === 'booking_request' && pl.portal_kind === 'agent' && typeof pl.bookingRequestId === 'string' ? pl.bookingRequestId : null
+  const [customerSet, setCustomerSet] = useState(false), needsCustomer = !!agentAsk && !customerSet
   const [reason, setReason] = useState('')
   const [merging, setMerging] = useState(false)
   const [mergeErr, setMergeErr] = useState('')
@@ -664,7 +673,9 @@ function ApprovalRow({
             )
           })()}
           {a.entityType === 'bl_draft_to_real' && a.bookingId && <p className="mt-2 text-[13px]"><Link className="font-semibold text-link underline" to={`/nvocc/${encodeURIComponent(a.bookingId)}/bl/${a.entityId}`}>Open the BL</Link>{signs && a.status === 'Pending' && <span className="text-text-2"> · Approving a House BL puts our signature on it.</span>}</p>}
-          {a.payload && a.entityType !== 'bl_draft_to_real' && a.entityType !== 'booking_reuse' && a.entityType !== 'booking_change' && !isMasterChange(a.payload) && (
+          {agentMove && <MoveAsk payload={pl} />}
+          {agentAsk && <AgentBookingAsk requestId={agentAsk} agent={String(pl.agent ?? '')} canPick={a.status === 'Pending' && realAdmin} onReady={setCustomerSet} />}
+          {a.payload && !agentAsk && !agentMove && a.entityType !== 'bl_draft_to_real' && a.entityType !== 'booking_reuse' && a.entityType !== 'booking_change' && !isMasterChange(a.payload) && (
             <div className="mt-2 rounded-btn border border-border bg-surface-head/50 p-2.5">
               <p className="mb-1 text-[11px] font-semibold text-muted">What would change</p>
               {Object.entries(a.payload as Record<string, unknown>)
@@ -698,7 +709,7 @@ function ApprovalRow({
             </span>
           ) : (
             <div className="flex shrink-0 gap-2">
-              <Button size="sm" onClick={() => (needsApproveReason(a) ? setApproving(true) : onDecide('Approved'))}>
+              <Button size="sm" className={needsCustomer ? 'opacity-50' : undefined} disabled={needsCustomer} why={needsCustomer ? 'Choose the customer first' : undefined} onClick={() => (needsApproveReason(a) ? setApproving(true) : onDecide('Approved'))}>
                 <Check size={14} /> Approve
               </Button>
               {mergeKey && <Button size="sm" variant="secondary" onClick={() => { setEditing(true); setMergeErr(''); setEditName(String((a.payload as Record<string, unknown> | undefined)?.name ?? '')); setEditCode('') }}>Edit then approve</Button>}

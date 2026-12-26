@@ -21,7 +21,7 @@ interface Status {
  * shows is displayed. The acceptance is stored with the user, the version
  * (a hash of the text) and the time, so changing the terms asks again.
  */
-export function PortalTermsGate({ company }: { /** the portal it stands on: a portal login has no open company to ask */ company?: CompanyKind } = {}) {
+export function PortalTermsGate({ company, agent = false }: { /** the portal it stands on: a portal login has no open company to ask */ company?: CompanyKind; agent?: boolean } = {}) {
   const [status, setStatus] = useState<Status | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -61,7 +61,7 @@ export function PortalTermsGate({ company }: { /** the portal it stands on: a po
           <ShieldCheck size={20} className="text-primary" /> Terms and privacy
         </h2>
         <p className="text-sm text-body">
-          This portal shows you only the shipments, invoices, documents and messages that belong to your own account.
+          {agent ? 'This portal shows you only the bookings, containers, documents and messages of your own office.' : 'This portal shows you only the shipments, invoices, documents and messages that belong to your own account.'}{' '}
           Everything you do here is recorded.
         </p>
         {status.text ? (
