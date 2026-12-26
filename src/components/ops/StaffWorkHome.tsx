@@ -122,11 +122,11 @@ export function StaffWorkHome({ cards, kl }: { cards: HomeCards; kl?: { actions:
   }, [docs, box, money]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const facts = useMemo<WorkFacts>(() => ({
-    today, me: lanes, people: dos.data?.people ?? {}, dos: dos.data?.rows ?? [], odex: odex?.rows ?? [], jobs: jobs?.rows ?? [], releaseBl: release ?? [], freight: freight?.rows ?? [], toMake: toMake ?? [],
+    today, me: lanes, people: dos.data?.people ?? {}, dos: (dos.data?.rows ?? []).filter((r) => !kl || !!r.arrived_on || r.started || !!r.eta && r.eta <= addDays(today, 10)), odex: odex?.rows ?? [], jobs: jobs?.rows ?? [], releaseBl: release ?? [], freight: freight?.rows ?? [], toMake: toMake ?? [],
     sentBack: (awaiting ?? []).filter((r) => r.status === 'Rejected' || r.status === 'Changed'),
     boxes: free ?? [], usual, passes: passes.rows ?? [],
     counts: [...(counts ?? []), ...(zoho ? [{ key: 'zoho', title: 'Not booked in Zoho yet', n: zoho.length, one: 'document', to: '/finance', urgent: zoho.some((z) => z.state === 'late') }] : [])],
-  }), [today, lanes, dos.data, odex, jobs, release, freight, toMake, awaiting, free, usual, passes.rows, counts, zoho])
+  }), [kl, today, lanes, dos.data, odex, jobs, release, freight, toMake, awaiting, free, usual, passes.rows, counts, zoho])
   // everything arrives together, then draws once: a list that grows under the finger is pressed wrong
   const whole = [dos.data, passes.rows, odex, jobs, freight, toMake, awaiting, zoho, free, release, counts].every((x) => x !== undefined) && (!kl || !!nv.data && (!docs || !!nvBl.count || !!nvBl.error))
   const ready = lanes.loaded && (whole || waited)

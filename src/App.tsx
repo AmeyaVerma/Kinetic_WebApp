@@ -386,8 +386,8 @@ export default function App() {
           <Route path="/freight" element={<Guard module="freight" list><FreightPage /></Guard>} />
           {/* RKS change 6 (19 Dec): Enquiries, Admin only (EnquiriesPage sends anyone else home; SQL 1560 refuses them too) */}
           <Route path="/enquiries" element={<EnquiriesPage />} />
-          {/* audit F187: where each delivery order stands and whose turn it is (RKS) */}
-          <Route path="/delivery-orders" element={kind === 'rks' ? <Guard module="freight"><DeliveryOrdersPage /></Guard> : <Navigate to="/home" replace />} />
+          {/* audit F187: where each delivery order stands and whose turn it is (RKS; Kinetic freight by the switch delivery_orders, read on the page) */}
+          <Route path="/delivery-orders" element={kind === 'rks' || kind === 'kinetic' ? <Guard module="freight"><DeliveryOrdersPage /></Guard> : <Navigate to="/home" replace />} />
           <Route path="/work" element={<Guard module="home"><MyWorkPage /></Guard>} />
           <Route path="/agents" element={<Guard module="rks_agents"><RksAgentsPage /></Guard>} />
           <Route path="/agents/:id" element={<Guard module="rks_agents"><RksAgentPage /></Guard>} />

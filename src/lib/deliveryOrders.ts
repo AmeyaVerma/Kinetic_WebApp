@@ -21,6 +21,8 @@ export interface DoRow {
   do_in_on: string | null; do_out_on: string | null
   last_free_day: string | null; started: boolean; n: number; back: number
   on_hold: boolean; hold_reason: string | null
+  /** Kinetic only (SQL 3702): the agent collects this freight and has not confirmed yet; Prepaid or Collect is not chosen on the House BL */
+  agent_wait?: boolean; no_terms?: boolean
 }
 export interface DoList { people: DoPeople; rows: DoRow[]; may_mark_paid: boolean; may_release: boolean }
 
@@ -40,11 +42,13 @@ export function doTurn(r: DoRow, today: string): DoTurn {
     const near = !!r.arrived_on || (!!r.eta && daysTo(today, r.eta) <= ASK_LINE_DAYS)
     return near ? { who: 'documents', text: 'ask line for invoice', act: 'upload' } : { who: 'line', text: 'invoice', act: 'open' }
   }
+  if (r.no_terms) return { who: 'documents', text: 'choose Prepaid or Collect', act: 'open' }
   if (r.missing.length) return { who: 'accounts', text: r.missing.length > 1 ? 'make our invoices' : `make our ${r.missing[0]} invoice`, act: 'invoice' }
   if (r.approval) return { who: 'approval', text: 'proforma', act: 'open' }
   if (r.unsent) return { who: 'accounts', text: 'send the proforma', act: 'invoice' }
   if (!r.paid) return { who: 'customer', text: 'payment', act: 'open' }
   if (r.credit_wait) return { who: 'admin', text: 'yes to the credit note', act: 'open' }
+  if (r.agent_wait) return { who: 'agent', text: 'confirm the collection', act: 'open' }
   if (!r.do_in_on) return r.line_paid_on ? { who: 'documents', text: 'get the DO from the line', act: 'upload' } : { who: 'accounts', text: 'pay the line', act: 'line_paid' }
   if (r.prepaid) return { who: 'admin', text: 'release, freight is Prepaid', act: 'open' }
   return { who: 'documents', text: 'release', act: 'release' }

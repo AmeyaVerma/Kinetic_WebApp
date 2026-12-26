@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, Navigate } from 'react-router-dom'
 import { useAccess } from '../../lib/access'
+import { useFeature, useFeaturesRead } from '../../lib/features'
+import { useCompanyKind } from '../../lib/company'
+import { useModuleOpen } from '../../components/layout/routeAccess'
 import { useAuthStore } from '../../store/useAuthStore'
 import { useCompanyBrand } from '../../lib/useCompanyBrand'
 import { supabase } from '../../lib/supabaseClient'
@@ -23,7 +26,9 @@ import { fmtDay, plural, todayIso } from '../../components/ops/format'
 export function DeliveryOrdersPage() {
   const access = useAccess()
   const lanes = useMyLanes()
-  if (!lanes.loaded) return null
+  const on = useFeature('delivery_orders'), read = useFeaturesRead()
+  if (!lanes.loaded || !read) return null
+  if (!on) return <Navigate to="/home" replace />
   if (!lanes.admin && !access.can('rb.lifecycle.view')) return <Navigate to="/home" replace />
   return <List />
 }
@@ -45,6 +50,8 @@ function steps(r: DoRow, t: DoTurn) {
 const about = (r: DoRow) => [r.customer, r.boxes, r.do_out_on ? `${r.back} of ${r.n} empty back` : r.arrived_on ? `arrived ${shortDate(r.arrived_on)}` : r.eta ? `ETA ${shortDate(r.eta)}` : 'no ETA'].filter(Boolean).join(' · ')
 
 function List() {
+  // Kinetic: these are its freight imports; an NVOCC import gets our own numbered DO on the DO desk
+  const kl = useCompanyKind() === 'kinetic', open = useModuleOpen()
   const lanes = useMyLanes()
   const { data, err, reload } = useDeliveryOrders()
   const [pick, setPick] = useBackState<string>('rks-do.pick', 'all')
@@ -137,7 +144,7 @@ function List() {
   }, `Delivery orders ${today}.xlsx`), bad: true })
 
   return (
-    <OpsPage title="Delivery orders" sub="Imports from 10 days before arrival until every container is back"
+    <OpsPage title="Delivery orders" sub={kl ? 'Freight imports, until every container is back' : 'Imports from 10 days before arrival until every container is back'}
       actions={<button type="button" className="ops-btn min-h-10" disabled={!shown.length} onClick={() => void excel()}>Excel</button>}>
       {msg?.text && <p role={msg.bad ? 'alert' : 'status'} className={`rounded-card border border-border bg-surface px-4 py-3 text-[13.5px] font-medium ${msg.bad ? 'text-er' : 'text-ok'}`} data-testid="do-message">{msg.text}</p>}
       <Card>
@@ -184,6 +191,7 @@ function List() {
             </ul>
           </div>}
       </Card>
+      {kl && open('do_desk') && <p className="px-1 text-[13px] text-text-muted">NVOCC delivery orders, which we issue ourselves, are on the <Link className="font-semibold text-link hover:underline" to="/documents?tab=do">DO desk</Link>.</p>}
       <p className="px-1 text-[12.5px] text-text-muted">A DO can be released once every invoice on the booking is paid. An Admin can release it earlier, with a reason, on the booking's Lifecycle.</p>
     </OpsPage>
   )

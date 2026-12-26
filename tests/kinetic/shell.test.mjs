@@ -22,6 +22,7 @@ assert.deepEqual(KL_NAV.map((i) => [i.group, i.path, i.label]), [
   ['nvocc', '/free-days', 'Free days & M&R'],
   ['nvocc', '/documents', 'Documents'],
   ['ff', '/freight', 'Freight forwarding'],
+  ['ff', '/delivery-orders', 'Delivery orders'],
   ['finance', '/finance', 'Finance'],
   ['finance', '/accounts', 'Invoicing'],
   ['finance', '/invoice-approvals', 'Invoice approvals'],
@@ -37,7 +38,9 @@ assert.deepEqual(KL_NAV.map((i) => [i.group, i.path, i.label]), [
 // grouped items are contiguous, in group order, so the rail reads top to bottom as listed
 const order = KL_NAV_GROUPS.map((g) => g.key)
 assert.ok(KL_NAV.every((it, i) => i === 0 || order.indexOf(KL_NAV[i - 1].group) <= order.indexOf(it.group)), 'groups out of order'); ok('items sit in group order')
-assert.ok(KL_NAV.length <= 18, 'too many rail items'); ok(`rail has ${KL_NAV.length} items (no scrolling at 992 px)`)
+const always = KL_NAV.filter((i) => !i.feature)
+assert.ok(always.length <= 18, 'too many rail items'); ok(`rail has ${always.length} items without a switch`)
+assert.deepEqual(KL_NAV.filter((i) => i.feature).map((i) => [i.path, i.feature]), [['/delivery-orders', 'delivery_orders']]); ok('items of round two show only while their switch is on')
 assert.equal(new Set(KL_NAV.map((i) => i.path)).size, KL_NAV.length); ok('no duplicate paths')
 assert.equal(KL_NAV_GROUPS.find((g) => g.key === 'ff').title, undefined); ok('one-item Freight forwarding group has no heading repeating its item')
 for (const gone of ['/tracker', '/agents', '/customers', '/admin/safety', '/admin/database', '/help', '/requests', '/hr', '/agreements', '/portal/agent', '/dnd', '/mnr', '/mnr-tracking', '/bl', '/do'])

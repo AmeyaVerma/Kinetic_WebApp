@@ -26,6 +26,7 @@ import {
 } from 'lucide-react'
 import type { ModuleKey } from '../../lib/rbac'
 import type { CompanyKind } from '../../lib/company'
+import type { FeatureKey } from '../../lib/features'
 
 export interface NavItem {
   label: string
@@ -132,6 +133,8 @@ export interface KlNavItem {
   /** Admin only (row 003c): no staff login sees it, whatever its ticks; the route is guarded too. */
   adminOnly?: boolean
   badgeKey?: 'approvals'
+  /** Shown only while this switch is on (lib/features.ts) */
+  feature?: FeatureKey
   /** Other addresses that belong to this item (old addresses and detail pages), so it stays highlighted there. */
   also?: string[]
 }
@@ -156,6 +159,8 @@ export const KL_NAV: KlNavItem[] = [
   { label: 'Free days & M&R', path: '/free-days', icon: Clock, modules: ['dnd', 'freight', 'mnr', 'nvocc'], group: 'nvocc', also: ['/dnd', '/mnr-tracking', '/mnr', '/detention', '/fleet/moves'] },
   { label: 'Documents', path: '/documents', icon: FileText, modules: ['bl_manifest', 'do_desk'], group: 'nvocc', also: ['/bl', '/do'] },
   { label: 'Freight forwarding', path: '/freight', icon: Boxes, modules: ['freight'], group: 'ff' },
+  // E2: the freight DOs the line gives; our own NVOCC DOs stay on the DO desk inside Documents
+  { label: 'Delivery orders', path: '/delivery-orders', icon: ClipboardCheck, modules: ['freight'], group: 'ff', feature: 'delivery_orders' },
   { label: 'Finance', path: '/finance', icon: Landmark, modules: ['accounts'], group: 'finance' },
   { label: 'Invoicing', path: '/accounts', icon: Wallet, modules: ['accounts'], group: 'finance', also: ['/payables', '/port-invoices'] },
   // SQL 2807 (22 Dec): Kinetic invoices go through the same three approvals as RKS

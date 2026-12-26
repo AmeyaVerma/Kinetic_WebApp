@@ -76,3 +76,6 @@ try {
   execSync(`npx rolldown tests/kinetic/agree.test.mjs --format cjs --platform node --file ${agrOut}`, { stdio: 'pipe' })
   execSync(`node ${agrOut}`, { stdio: 'inherit' })
 } finally { rmSync(agrOut, { force: true }) }
+
+// The Kinetic menu and shell (its own runner, now part of this suite).
+execSync('node tests/kinetic/shell.run.mjs', { stdio: 'inherit' })

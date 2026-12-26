@@ -69,3 +69,9 @@ const wait = waitingOnOthers(facts(DOCS, { passes: [{ ...facts(DOCS).passes[0], 
 assert.deepEqual(wait.map((x) => x.who), ['Asha', 'Ravi', 'Customer'])
 assert.deepEqual(waitingOnOthers(facts(BOX, { passes: [] })), []) // the containers list does not carry other people's DOs
 console.log('delivery orders and my work: ok')
+
+// E2, Kinetic freight (SQL 3702): Prepaid or Collect is chosen first, and an agent who collects has to confirm; without these two facts (RKS) nothing changes
+assert.deepEqual(turn({ no_terms: true, missing: ['freight', 'local'], paid: false, may_release: false }), ['documents', 'open'])
+assert.deepEqual(turn({ agent_wait: true, may_release: false }), ['agent', 'open'])
+assert.deepEqual(turn({ agent_wait: true, paid: false, may_release: false }), ['customer', 'open'])
+assert.deepEqual(turn({ agent_wait: false, no_terms: false }), turn({}))

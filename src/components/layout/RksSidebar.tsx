@@ -16,6 +16,7 @@ import { useExit } from '../ui/motionKit'
 import { useSimpleView } from '../../lib/simpleView'
 import { useInboxLive } from '../../lib/inboxLive'
 import { simplePageOpen } from '../../lib/simplePages'
+import { useFeature, type FeatureKey } from '../../lib/features'
 
 /** Order inside each RKS group (the brief's order); anything not listed keeps its place after these. */
 const ORDER = ['/home', '/nvocc', '/enquiries', '/freight', '/mnr-tracking', '/delivery-orders', '/inbox', '/dnd', '/tracker', '/fleet', '/mnr', '/bl', '/do', '/finance', '/accounts', '/invoice-approvals', '/local-charges', '/soa', '/agents', '/agreements', '/customers', '/portal/agent', '/approvals', '/requests', '/reports', '/master', '/hr', '/admin/users', '/settings', '/admin/safety', '/admin/database', '/help']
@@ -112,6 +113,8 @@ export function useKlNav() {
   // Kinetic rail (audit rows 003/004): its own list and groups (KL_NAV). Each item opens by the same rules as above, for any of its modules;
   // Admin-only items (SOA & settlement, People and Permissions) never show to staff. RKS keeps the list above, unchanged.
   const isKl = kind === 'kinetic'
+  const doOn = useFeature('delivery_orders')
+  const features = new Set<FeatureKey>([...(doOn ? ['delivery_orders' as const] : [])])
   const adminNow = role === 'admin' && !previewAs
   const klOpenOne = (path: string, module: NavItem['module']): boolean => {
     if (path === '/finance') return financeOpen
@@ -123,7 +126,7 @@ export function useKlNav() {
     if (!viewAsRole && (path === '/freight' || path === '/nvocc')) return bookingListOpen(module, role, access)
     return viewAsRole ? effectiveAccess(role, overrides, module) !== 'none' : moduleOpenByTicks(module, role, access)
   }
-  const klVisible: KlNavItem[] = isKl ? KL_NAV.filter((i) => (!i.adminOnly || adminNow) && i.modules.some((m) => klOpenOne(i.path, m)) && (role === 'admin' || i.group !== 'control' || ['/settings', '/reports', '/master', '/approvals'].includes(i.path))) : []
+  const klVisible: KlNavItem[] = isKl ? KL_NAV.filter((i) => (!i.feature || features.has(i.feature)) && (i.path !== '/delivery-orders' || adminNow || access.can('rb.lifecycle.view')) && (!i.adminOnly || adminNow) && i.modules.some((m) => klOpenOne(i.path, m)) && (role === 'admin' || i.group !== 'control' || ['/settings', '/reports', '/master', '/approvals'].includes(i.path))) : []
   // Access plan (22 Dec): Kinetic simple view (Capt. Khurana): data pages only, as at RKS (lib/simplePages.ts)
   const simple = useSimpleView()
   const klShown = simple ? klVisible.filter((i) => simplePageOpen(i.path, '/invoice-approvals')) : klVisible
