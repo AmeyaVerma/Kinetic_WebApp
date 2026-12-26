@@ -4,7 +4,8 @@
 import crypto from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { PDFDocument } from 'pdf-lib'
+import { deflateSync } from 'node:zlib'
+import { PDFDocument, PDFName } from 'pdf-lib'
 import { token } from './gateway.mjs'
 
 const { GW, DB, FILES } = process.env
@@ -133,6 +134,56 @@ ok((await pin('482913')).s === 429, 'locked: the right PIN is refused too')
 sql(`update signing_pins set locked_until = now() - interval '1 minute' where user_id = '${ID.siddharth}'`)
 { const w = await pin('0000'), r = await pin('482913'); ok(w.s === 401 && r.s !== 401 && r.s !== 429, `after the 15 minutes it counts from one again, and the right PIN goes through (${r.s})`)
   ok(sql(`select failed_attempts || ' ' || coalesce(locked_until::text, 'open') from signing_pins where user_id = '${ID.siddharth}'`) === '0 open', 'and sets the count back') }
+// ---------- a person at home in one company with another one open: the signature, the rule and the audit line are those of the BL's own company
+const png = (w, h) => { // a plain picture of its own width for each company, so the signed page tells whose artwork is on it
+  const table = Array.from({ length: 256 }, (_, i) => { let c = i; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0 }), crc = (b) => { let c = ~0; for (const x of b) c = table[(c ^ x) & 255] ^ (c >>> 8); return ~c >>> 0 }
+  const part = (t, d) => { const b = Buffer.concat([Buffer.from(t), d]), o = Buffer.alloc(b.length + 8); o.writeUInt32BE(d.length, 0); b.copy(o, 4); o.writeUInt32BE(crc(b), b.length + 4); return o }, head = Buffer.alloc(13); head.writeUInt32BE(w, 0); head.writeUInt32BE(h, 4); head[8] = 8; head[9] = 2
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), part('IHDR', head), part('IDAT', deflateSync(Buffer.alloc((w * 3 + 1) * h, 90))), part('IEND', Buffer.alloc(0))])
+}
+const COS = { kinetic: KIN, rks: RKS, fedrex: FDX }, WIDTH = { kinetic: 21, rks: 31, fedrex: 41 }, SIDD = ID.siddharth
+for (const [c, t] of Object.entries(COS)) for (const [f, add] of [['sig', 0], ['sig_grey', 1], ['sur', 2], ['sur_grey', 3]]) writeFileSync(`${FILES}/company-assets/${t}/${f}.png`, png(WIDTH[c] + add, 9))
+const widths = async (b64) => { const d = await PDFDocument.load(Buffer.from(b64, 'base64')); return d.context.enumerateIndirectObjects().map(([, o]) => o.dict).filter((x) => x && String(x.get(PDFName.of('Subtype'))) === '/Image' && !/Gray/.test(String(x.get(PDFName.of('ColorSpace'))))).map((x) => +String(x.get(PDFName.of('Width')))).sort().join(' ') }
+const at = (who, home, open) => sql(`set session_replication_role = replica; update profiles set tenant_id = '${COS[home]}', active_tenant_id = '${COS[open]}' where id = '${ID[who]}'`)
+const role = (who, company, r) => sql(`set session_replication_role = replica; insert into memberships (user_id, tenant_id, role) values ('${ID[who]}', '${COS[company]}', '${r}') on conflict (user_id, tenant_id) do update set role = excluded.role`)
+const signedIn = () => sql(`select coalesce(string_agg(t || ' ' || n, ', ' order by t), '') from (select (select portal_code from tenants where id = tenant_id) t, count(*) n from audit_log where action = 'BL_SIGNED' group by 1) x`)
+const company = async (who, body, x) => { const r = await fetch(`${GW}/functions/v1/sign-document`, { method: 'POST', headers: { ...head(who), ...(x ? { 'x-sd-company': x } : {}) }, body: JSON.stringify(body) }); return { s: r.status, d: await r.json() } }
+sql(`insert into bookings (tenant_id, booking_ref, module, direction) select id, 'HOMETEST' || portal_code, 'nvocc', 'Export' from tenants where id <> '${KIN}'`)
+sql(`insert into bls (tenant_id, booking_id, role, bl_type, bl_number, status, lifecycle, current_fields) select tenant_id, booking_id, 'House', 'Draft', 'KLSOHJEA00000' || n, 'Draft', 'Draft', '{}' from bls, generate_series(7, 9) n where bl_number = 'KLSOHJEA000000' and not exists (select 1 from bls x where x.bl_number = 'KLSOHJEA00000' || n)`)
+const BOOK = { kinetic: BK, rks: sql(`select id from bookings where booking_ref = 'HOMETESTrks'`), fedrex: sql(`select id from bookings where booking_ref = 'HOMETESTfedrex'`) }
+const by = async (who, co, o = {}, x) => company(who, { action: 'sign', option: 'signed', pin: '482913', pdf: PDF3, frontSheets: 2, blNumber: 'KLSOHJEA000000', bookingId: BOOK[co], ...o }, x), PDF3 = await pdf(3)
+for (const home of Object.keys(COS)) for (const open of Object.keys(COS)) for (const co of Object.keys(COS)) {
+  at('siddharth', home, open); const before = signedIn(), r = await by('siddharth', co)
+  if (open !== co) ok(r.s === 409 && !r.d.pdf && signedIn() === before, `at home in ${home}, ${open} open, BL of ${co}: refused. ${r.d.error}`)
+  else { const w = r.d.pdf && await widths(r.d.pdf), l = sql(`select tenant_id from audit_log where action = 'BL_SIGNED' order by changed_at desc limit 1`); ok(r.s === 200 && w === `${WIDTH[co]}` && l === COS[co], `at home in ${home}, ${open} open: a BL of ${co} gets the signature and the audit line of ${co} (${r.s} ${w})`) }
+}
+for (const co of Object.keys(COS)) { at('siddharth', co === 'kinetic' ? 'rks' : 'kinetic', co)
+  if (co === 'kinetic') { await make(bl(8), 'Surrender'); await issue('siddharth', bl(8)) }
+  const n = co === 'kinetic' ? { blNumber: 'KLSOHJEA000008' } : {}, w = WIDTH[co], g = await by('siddharth', co, { ...n, scan: true }), u = await by('siddharth', co, { ...n, option: 'surrender' }), ug = await by('siddharth', co, { ...n, option: 'surrender', scan: true })
+  ok(await widths(g.d.pdf) === `${w + 1}` && await widths(u.d.pdf) === `${w} ${w + 2}` && await widths(ug.d.pdf) === `${w + 1} ${w + 3}`, `${co}, at home elsewhere: the scan copy, the surrender stamp and its scan copy are ${co}'s`) }
+{ at('siddharth', 'kinetic', 'kinetic'); const a = await by('siddharth', 'rks', {}, 'rks'), b = await by('siddharth', 'kinetic', {}, 'rks'); ok(a.s === 200 && await widths(a.d.pdf) === '31' && b.s === 409, 'the address of RKS (x-sd-company) counts as the open company, whatever is saved') }
+const FF = { rks: sql(`select id from ff_shipments where tenant_id = '${RKS}' and booking_type = 'Export' limit 1`), kinetic: sql(`select id from ff_shipments where tenant_id = '${KIN}' limit 1`) }
+{ at('siddharth', 'kinetic', 'rks'); const a = await by('siddharth', 'rks', { bookingId: FF.rks }), b = await by('siddharth', 'rks', { bookingId: FF.kinetic }); ok(a.s === 200 && await widths(a.d.pdf) === '31' && b.s === 409, 'a freight shipment: by its own company too') }
+{ const c = [await by('siddharth', 'rks', { bookingId: null }), await by('siddharth', 'rks', { bookingId: crypto.randomUUID() }), await by('siddharth', 'rks', { bookingId: 'x' }), await by('siddharth', 'rks', { bookingId: { id: BOOK.rks } }), await by('siddharth', 'rks', { bookingId: BOOK.kinetic, tenant: RKS, tenant_id: RKS })]; ok(c.map((r) => r.s).join(' ') === '400 409 409 409 409' && c.every((r) => !r.d.pdf), 'no booking, one that does not exist, and a company named in what is sent: refused') }
+{ sql(`update company_settings set signature_path = null, stamp_path = null where tenant_id = '${RKS}'`); const r = await by('siddharth', 'rks'); ok(r.s === 409 && /No artwork uploaded/.test(r.d.error), `RKS has no artwork: refused, Kinetic's is not taken. ${r.d.error}`); sql(`update company_settings set signature_path = tenant_id || '/sig.png' where tenant_id = '${RKS}'`) }
+// Admin by membership only, and Admin only elsewhere
+at('sudarshan', 'kinetic', 'rks'); role('sudarshan', 'rks', 'admin'); role('sudarshan', 'kinetic', 'staff')
+ok(sql(`select role from profiles where id = '${ID.sudarshan}'`) === 'staff' && (await company('sudarshan', { action: 'set_pin', pin: '482913' })).s === 200, 'Admin of RKS by membership, staff at home: sets a PIN')
+{ const a = await by('sudarshan', 'rks'); ok(a.s === 200 && await widths(a.d.pdf) === '31', 'and signs a BL of RKS'); at('sudarshan', 'kinetic', 'kinetic'); const b = await by('sudarshan', 'kinetic'), c = await company('sudarshan', { action: 'pin_status' }); ok(b.s === 403 && c.s === 403, 'but none of Kinetic, where he is staff') }
+at('capt', 'kinetic', 'rks'); role('capt', 'rks', 'staff'); await company('capt', { action: 'set_pin', pin: '482913' })
+{ const a = await by('capt', 'rks'), b = await company('capt', { action: 'set_pin', pin: '482913' }), c = await company('capt', { action: 'pin_status' }); ok([a, b, c].every((r) => r.s === 403), 'Admin at home, staff of RKS: neither signs nor sets a PIN with RKS open') }
+ok((await by('fedrexAdmin', 'kinetic')).s === 401 || (await by('fedrexAdmin', 'kinetic')).s >= 400, 'an Admin of Fedrex alone: nothing of Kinetic')
+// the same by approval (approval.ts)
+at('capt', 'rks', 'kinetic'); await make(U, 'Seaway'); await issue('capt', U)
+{ const s = (await start('capt', U)).signoff; sql(`update profiles set active_tenant_id = '${RKS}' where id = '${ID.capt}'`); const no = await sign('capt', U, s); sql(`update profiles set active_tenant_id = '${KIN}' where id = '${ID.capt}'`); const yes = await sign('capt', U, s), c = await copy('capt', U)
+  ok(no.s >= 400 && yes.s === 200 && await widths(c.d.pdf) === '21' && sql(`select tenant_id from audit_log where action = 'BL_SIGNED' and new_data ->> 'bl_id' = '${U}'`) === KIN, `by approval, at home in RKS: signed with Kinetic open and Kinetic's signature, refused with RKS open (${no.s})`) }
+role('sudarshan', 'kinetic', 'admin'); at('sudarshan', 'rks', 'kinetic'); await make(bl(7), 'Express'); await issue('sudarshan', bl(7))
+{ const s = (await start('sudarshan', bl(7))).signoff, r = await sign('sudarshan', bl(7), s), c = await copy('sudarshan', bl(7)); ok(r.s === 200 && await widths(c.d.pdf) === '21', 'by approval, Admin of Kinetic by membership only: signed') }
+await make(bl(9), 'Seaway'); await issue('sudarshan', bl(9)); { const s = (await start('sudarshan', bl(9))).signoff; role('sudarshan', 'kinetic', 'staff'); role('sudarshan', 'rks', 'admin'); const r = await sign('sudarshan', bl(9), s); ok(r.s === 403, `by approval, Admin only at RKS by then: refused (${r.s})`) }
+// ---------- a PIN that cannot be read is not "no PIN yet"
+at('siddharth', 'kinetic', 'kinetic'); sql(`update signing_pins set failed_attempts = 0, locked_until = null`)
+{ const was = sql(`select pin_hash from signing_pins where user_id = '${SIDD}'`); sql('revoke select on signing_pins from service_role')
+  const r = [await company('siddharth', { action: 'set_pin', pin: '1111' }), await by('siddharth', 'kinetic'), await company('siddharth', { action: 'pin_status' })]; sql('grant select on signing_pins to service_role')
+  ok(r.every((x) => x.s === 500 && /could not be checked/.test(x.d.error)) && sql(`select pin_hash from signing_pins where user_id = '${SIDD}'`) === was, `the PIN cannot be read: no new one is set, nothing is signed. ${r[0].d.error}`) }
 if (sql(`select count(*) from audit_log where action = 'BL_SIGNED' and not (new_data ? 'sha256_in' and new_data ? 'sha256_out')`) !== '0') ok(false, 'every signature has both fingerprints')
 
 console.log(`${n - bad} of ${n} passed`); process.exit(bad ? 1 : 0)
