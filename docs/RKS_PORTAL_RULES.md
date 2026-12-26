@@ -19,7 +19,7 @@ Siddharth's answers to 28 questions, 26 Dec 2026. Where another document says so
 12. On hold shows with a reason that staff pick from a fixed list for customers. The internal reason is never shown.
 
 ## What customers do
-13. Ask for a booking or rate with a form (ports, container type, cargo, ready date). Staff turn it into an enquiry or booking.
+13. Ask for a booking or rate with a form (ports, container type, cargo, hazardous or not, ready date). Staff turn it into an enquiry or booking.
 14. Upload shipment papers, KYC papers, payment advice and TDS papers.
 15. Any login of the customer can approve an HBL draft.
 16. Until the HBL is issued they can still ask for a correction. That cancels both approvals until a new draft is approved.

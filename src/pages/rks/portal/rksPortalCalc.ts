@@ -86,7 +86,7 @@ export function paidState(i: { paidAt: string | null; settledOn: string | null; 
   return { paidAt: i.invoiceDate, noPaidDate: true }
 }
 
-export interface BookingAsk { want: string; direction: string; pol: string; pod: string; container: string; count: string; cargo: string; ready: string; note: string }
+export interface BookingAsk { want: string; direction: string; pol: string; pod: string; container: string; count: string; cargo: string; hazardous: boolean; ready: string; note: string }
 export const SHIP_TODAY = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })
 /** The booking or rate form, written out as the request staff read. */
 export function bookingAskText(f: BookingAsk): { topic: string; body: string } {
@@ -94,6 +94,6 @@ export function bookingAskText(f: BookingAsk): { topic: string; body: string } {
   return {
     topic: `${f.want} request: ${t(f.pol)} to ${t(f.pod)}`.slice(0, 120),
     body: [`${f.want} request, ${f.direction.toLowerCase()}`, `Port of loading: ${t(f.pol)}`, `Port of discharge: ${t(f.pod)}`, `Container: ${f.count} x ${f.container}`,
-      `Cargo: ${t(f.cargo)}`, `Ready on: ${day(f.ready)}`, ...(t(f.note) ? [`Note: ${t(f.note)}`] : [])].join('\n'),
+      `Cargo: ${t(f.cargo)}`, `Hazardous cargo: ${f.hazardous ? 'Yes' : 'No'}`, `Ready on: ${day(f.ready)}`, ...(t(f.note) ? [`Note: ${t(f.note)}`] : [])].join('\n'),
   }
 }

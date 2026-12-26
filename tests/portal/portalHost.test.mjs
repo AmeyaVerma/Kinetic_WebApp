@@ -158,8 +158,9 @@ t('view as customer: only portal calls carry it, nothing is sent (3803)', () => 
   for (const u of ['rks_portal_home', 'rks_portal_shipments', 'portal_threads_list', 'portal_profile']) assert.ok(!viewBlocks(r + u, 'POST', id), u);
 });
 t('booking form reads as a request, hold shows the customer line', () => {
-  const { topic, body } = bookingAskText({ want: 'Rate', direction: 'Import', pol: ' Shanghai ', pod: 'Nhava Sheva', container: "40' HC", count: '2', cargo: 'Tiles', ready: '2027-01-05', note: ' ' });
-  assert.equal(topic, 'Rate request: Shanghai to Nhava Sheva'); assert.ok(body.includes("Container: 2 x 40' HC") && body.includes('5 Jan 2027') && !body.includes('Note'));
+  const { topic, body } = bookingAskText({ want: 'Rate', direction: 'Import', pol: ' Shanghai ', pod: 'Nhava Sheva', container: "40' HC", count: '2', cargo: 'Tiles', hazardous: false, ready: '2027-01-05', note: ' ' });
+  assert.equal(topic, 'Rate request: Shanghai to Nhava Sheva'); assert.ok(body.includes("Container: 2 x 40' HC") && body.includes('5 Jan 2027') && !body.includes('Note') && body.includes('Hazardous cargo: No'));
+  assert.ok(bookingAskText({ want: 'Booking', direction: 'Export', pol: 'A', pod: 'B', container: 'LCL', count: '1', cargo: 'Paint', hazardous: true, ready: '2027-01-05', note: '' }).body.includes('Hazardous cargo: Yes'));
   assert.equal(portalStatus({ onHold: true, holdLine: 'Payment is pending' }, 'rks').note, 'Payment is pending');
 });
 t('statement running balance (1620)', () => {
