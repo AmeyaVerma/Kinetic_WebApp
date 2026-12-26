@@ -19,7 +19,7 @@ begin
   if v_gone and (p_boxes or p_cro or p_bl) then
     perform public.kl_booking_for_boxes(p_booking); -- the right to work on its containers, and not on hold already
     if p_boxes then for r in select id, picked_at from public.booking_containers where booking_id = p_booking and tenant_id = v_t and released_at is null loop
-      if r.picked_at is null then perform public.kl_unallocate_box(r.id); update public.booking_containers set release_reason = 'Cancelled by customer' where id = r.id; n_box := n_box + 1; else left_box := left_box + 1; end if; end loop; end if;
+      if r.picked_at is null then perform public.kl_unallocate_box(r.id); n_box := n_box + 1; else left_box := left_box + 1; end if; end loop; end if;
     if p_cro then for r in select c.id, exists (select 1 from public.booking_containers x where x.cro_id = c.id and x.picked_at is not null and x.released_at is null) used from public.cro_documents c where c.booking_id = p_booking and c.tenant_id = v_t and c.voided_at is null loop
       if r.used then left_cro := left_cro + 1; else perform public.kl_void_cro(r.id, 'Cancelled by customer'); n_cro := n_cro + 1; end if; end loop; end if;
     if p_bl then
@@ -27,6 +27,11 @@ begin
       select count(*) into left_bl from public.bls l where l.booking_id = p_booking and l.tenant_id = v_t and l.role = 'House' and l.status not in ('Draft', 'Cancelled');
       update public.bls set status = 'Cancelled', cancelled_at = now(), cancel_reason = 'Cancelled by customer' where booking_id = p_booking and tenant_id = v_t and role = 'House' and status = 'Draft' and issued_at is null;
       get diagnostics n_bl = row_count;
+      -- a cancelled draft no longer waits for an Admin's yes
+      perform set_config('app.kl_bl_gone', '1', true);
+      update public.approvals a set status = 'Rejected', reject_reason = 'Not needed: the customer cancelled the booking.', decided_by = (select p.name from public.profiles p where p.id = auth.uid()), decided_at = now()
+        from public.bls l where a.entity_type = 'bl_draft_to_real' and a.status = 'Pending' and a.tenant_id = v_t and l.id = public.try_uuid(a.entity_id) and l.booking_id = p_booking and l.status = 'Cancelled';
+      perform set_config('app.kl_bl_gone', '', true);
     end if;
   end if;
   perform public.nvocc_set_hold(p_booking, v_why);
@@ -34,6 +39,7 @@ begin
 end $function$;
 revoke all on function public.kl_hold_booking(uuid, text, text, boolean, boolean, boolean) from public, anon; grant execute on function public.kl_hold_booking(uuid, text, text, boolean, boolean, boolean) to authenticated;
 
+select pg_temp.swap('public.guard_approval_decision()', $a$    if auth.uid() is null then return new; end if;$a$, $b$    if auth.uid() is null or new.entity_type = 'bl_draft_to_real' and new.status = 'Rejected' and coalesce(current_setting('app.kl_bl_gone', true), '') = '1' then return new; end if; -- 3696: set only inside kl_hold_booking$b$);
 select pg_temp.swap('public.bk_k6_rules()', $a$        if public.kl_tenant(new.tenant_id) and public.can_write_nvocc() then$a$, $b$        if old.hold_reason ilike 'Cancelled by customer%' and public.kl_tenant(new.tenant_id) and public.feature_on(new.tenant_id, 'hold_reasons') then -- 3696
           raise exception 'The customer cancelled this booking. Only an Admin can take it off hold.' using errcode = 'insufficient_privilege';
         elsif public.kl_tenant(new.tenant_id) and public.can_write_nvocc() then$b$);

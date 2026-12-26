@@ -176,11 +176,31 @@ select pg_temp.t('sid', 'a rate line', $$select hide_record('rate_line', '000000
 select pg_temp.me('sid'); select pg_temp.is('an Admin sees its amount', (select amount from removed_records_list(array['rate_line'], pg_temp.g('fimp'))), 'USD 4321 x 2');
 select pg_temp.me('chi'); select pg_temp.is('staff never do', (select (string_agg(l::text, '') ~ '4321')::text from removed_records_list(array['rate_line', 'slot_rate', 'charge', 'soa_extra'], pg_temp.g('fimp')) l), case when exists (select 1 from removed_records_list(array['rate_line'], pg_temp.g('fimp'))) then 'false' end);
 select pg_temp.t('chi', 'staff read the table itself', 'select count(*) from removed_records', 'permission denied');
+-- a rate line comes back with the buy that hung on it, also when staff put it back (RKS, where Chitra has the rates right)
+select pg_temp.t('sid', 'and it comes back', format('select put_back_record(id) from removed_records_list(array[''rate_line''], %L)', pg_temp.g('fimp')), '');
+select pg_temp.pg(); select pg_temp.is('with its sell and amount', (select sell_rate::int || ' ' || amount::int from ff_rate_lines where id = '00000000-0000-4000-8000-0000000c8001'), '4321 8642');
+set local session_replication_role = replica;
+insert into ff_shipments (id, tenant_id, ref, booking_type, mode, customer_name) values ('00000000-0000-4000-8000-0000000c8010', :R, 'TR-RATE', 'Import', 'Sea FCL', 'TEST ONE');
+insert into ff_rate_lines (id, tenant_id, ff_shipment_id, item_name, quantity, unit, currency, sell_rate) values ('00000000-0000-4000-8000-0000000c8011', :R, '00000000-0000-4000-8000-0000000c8010', 'TEST Ocean freight', 2, '20GP', 'USD', 4321);
+insert into ff_rate_costs (rate_line_id, tenant_id, buy_rate, rebate_rate) values ('00000000-0000-4000-8000-0000000c8011', :R, 3210, 12);
+set local session_replication_role = origin;
+create or replace function pg_temp.co(who uuid, ten uuid) returns void language plpgsql as $$ begin perform set_config('role', 'postgres', true), set_config('request.jwt.claims', '', true); update public.profiles set active_tenant_id = ten where id = who; perform set_config('app.auth_tenant_c', '', true), set_config('request.jwt.claims', json_build_object('sub', who, 'role', 'authenticated')::text, true), set_config('role', 'authenticated', true); perform public.auth_tenant_id(); end $$;
+select pg_temp.co(pg_temp.g('uchi'), :R);
+select pg_temp.is('RKS, Chitra removes a rate line with a buy on it', (hide_record('rate_line', '00000000-0000-4000-8000-0000000c8011', 'typed twice by mistake') is not null)::text, 'true');
+select pg_temp.is('she sees neither sell nor buy of it', (select (string_agg(l::text, '') ~ '(4321|3210)')::text from removed_records_list(array['rate_line'], '00000000-0000-4000-8000-0000000c8010') l), 'false');
+select put_back_record(id) from removed_records_list(array['rate_line'], '00000000-0000-4000-8000-0000000c8010');
+select pg_temp.pg(); select pg_temp.is('put back with its buy and rebate', (select buy_rate::int || ' ' || rebate_rate::int from ff_rate_costs where rate_line_id = '00000000-0000-4000-8000-0000000c8011'), '3210 12');
+select set_config('request.jwt.claims', '', true) \gset x_
+update profiles set active_tenant_id = :K where id = pg_temp.g('uchi');
 select pg_temp.t('sid', 'an SOA extra', $$select hide_record('soa_extra', '00000000-0000-4000-8000-0000000c8004', 'agent did not agree') is not null$$, '');
+select pg_temp.t('sid', 'and back', 'select put_back_record(l.id) from (select agent_id from soa_agent_extras where id = ''00000000-0000-4000-8000-0000000c8005'') a cross join lateral removed_records_list(array[''soa_extra''], a.agent_id) l', '');
+select pg_temp.pg(); select pg_temp.is('the extra stands again', (select amount::int::text from soa_agent_extras where id = '00000000-0000-4000-8000-0000000c8004'), '99');
 select pg_temp.t('sid', 'a line of an approved SOA', $$select hide_record('soa_extra', '00000000-0000-4000-8000-0000000c8005', 'agent did not agree')$$, 'Reopen it');
 select pg_temp.t('sid', 'a slot rate', $$select hide_record('slot_rate', '00000000-0000-4000-8000-0000000c8003', 'an old rate of last year') is not null$$, ''); select pg_temp.t('sid', 'and back', $$select put_back_record(id) from removed_records_list(array['slot_rate'])$$, '');
 select pg_temp.t('chi', 'staff and slot rates', $$select hide_record('slot_rate', '00000000-0000-4000-8000-0000000c8003', 'an old rate of last year')$$, 'permission');
 select pg_temp.t('sid', 'an NVOCC charge line', format($$select hide_record('charge', (select id from booking_charges where booking_id = %L limit 1), 'typed on the wrong booking') is not null$$, pg_temp.g('n9')), '');
+select pg_temp.t('sid', 'and back', format('select put_back_record(id) from removed_records_list(array[''charge''], %L)', pg_temp.g('n9')), '');
+select pg_temp.pg(); select pg_temp.is('the charge stands again', (select amount::int::text from booking_charges where booking_id = pg_temp.g('n9')), '98765');
 select pg_temp.pg(); select pg_temp.sw('hide_records', false); select pg_temp.t('sid', 'switched off: deletes as before', $$with d as (delete from kl_slot_rates where id = '00000000-0000-4000-8000-0000000c8003' returning 1) select count(*) from d$$, ''); select pg_temp.pg(); select pg_temp.sw('hide_records', true);
 
 \echo == C9, C10, C11 two people, job order, hold
@@ -196,6 +216,7 @@ set local session_replication_role = replica;
 update booking_containers set picked_at = null, released_at = null where booking_id = pg_temp.g('n0');
 insert into cro_documents (id, tenant_id, booking_id, status, cro_no, qty, valid_until) values ('00000000-0000-4000-8000-0000000cb001', :K, pg_temp.g('n0'), 'Issued', 'CRO/T/1', 1, current_date + 3);
 insert into bls (id, tenant_id, booking_id, role, bl_type, bl_number, status) values ('00000000-0000-4000-8000-0000000cb002', :K, pg_temp.g('n0'), 'House', 'Original', 'TSTHBL0D', 'Draft'), ('00000000-0000-4000-8000-0000000cb003', :K, pg_temp.g('n0'), 'House', 'Original', 'TSTHBL0I', 'Issued');
+insert into approvals (tenant_id, entity_type, entity_id, entity_ref, summary, requested_by, status, payload) values (:K, 'bl_draft_to_real', '00000000-0000-4000-8000-0000000cb002', 'TN-0', 'TEST', 'Somebody', 'Pending', '{}');
 set local session_replication_role = origin;
 select pg_temp.me('chi');
 select pg_temp.is('Chitra holds it as cancelled by the customer, yes to all three', (select kl_hold_booking(pg_temp.g('n0'), 'Cancelled by customer', 'order lost', true, true, true))::text, '{"bl": 1, "cro": 1, "boxes": 1, "cro_used": 0, "bl_issued": 1, "boxes_out": 0}');
@@ -204,6 +225,9 @@ select pg_temp.t('chi', 'changes the reason first', format('with u as (update bo
 select pg_temp.t('chi', 'asks an Admin instead', format('select nvocc_request_resume(%L, null)', pg_temp.g('n0')), '');
 select pg_temp.pg();
 select pg_temp.is('the container is free, the CRO void, the draft cancelled, the issued one untouched', (select (released_at is not null)::text from booking_containers where booking_id = pg_temp.g('n0')) || (select (voided_at is not null)::text from cro_documents where id = '00000000-0000-4000-8000-0000000cb001') || (select string_agg(status, ' ' order by bl_number) from bls where booking_id = pg_temp.g('n0')), 'truetrueCancelled Issued');
+select pg_temp.is('no Admin is asked to approve the cancelled draft any more', (select status || ': ' || reject_reason from approvals where entity_id = '00000000-0000-4000-8000-0000000cb002'), 'Rejected: Not needed: the customer cancelled the booking.');
+select pg_temp.is('and the container counts nowhere on this booking any more', (select count(*)::text from _kl_boxes(:K, array[pg_temp.g('n0')])), '0');
+select pg_temp.me('chi'); select pg_temp.is('the history says it in plain words', (select after from kl_booking_history(pg_temp.g('n0')) where what like '%taken off'), 'before it was picked up'); select pg_temp.pg();
 select pg_temp.is('it still waits on hold', (select workflow_status from bookings where id = pg_temp.g('n0')), 'Hold');
 select pg_temp.t('sid', 'an Admin takes it off hold', format('select nvocc_resume(%L)', pg_temp.g('n0')), '');
 select pg_temp.me('chi'); select pg_temp.t('chi', 'another reason: held and resumed as before', format('select kl_hold_booking(%L, ''Payment pending'')', pg_temp.g('n1')), ''); select pg_temp.t('chi', 'and resumed', format('select nvocc_resume(%L)', pg_temp.g('n1')), '');

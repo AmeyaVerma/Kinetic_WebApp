@@ -51,27 +51,35 @@ begin
   return v_id;
 end $function$;
 
+-- one or more kept rows back into their table, every column but the ones the database works out itself (ff_rate_lines.amount)
+create or replace function public._put_rows(p_table regclass, p_rows jsonb, p_skip_known boolean default false) returns void language plpgsql security definer set search_path to 'public' as $function$
+declare v_cols text := (select string_agg(quote_ident(a.attname), ', ' order by a.attnum) from pg_attribute a where a.attrelid = p_table and a.attnum > 0 and not a.attisdropped and a.attgenerated = '');
+begin
+  execute format('insert into %s (%s) select %s from jsonb_populate_recordset(null::%s, $1)%s', p_table, v_cols, v_cols, p_table, case when p_skip_known then ' on conflict do nothing' else '' end) using p_rows;
+end $function$;
 create or replace function public.put_back_record(p_id uuid) returns void language plpgsql security definer set search_path to 'public' as $function$
 declare v_t uuid := public.auth_tenant_id(); x public.removed_records%rowtype; n int; v_no int;
 begin
   select * into x from public.removed_records where id = p_id and tenant_id = v_t for update;
   if not found or not public._hide_may(x.kind, v_t) then raise exception 'You have not been given permission to put this back.' using errcode = 'insufficient_privilege'; end if;
   if x.put_back_at is not null then raise exception 'It is already back.' using errcode = 'restrict_violation'; end if;
-  if x.kind = 'rate_line' then insert into public.ff_rate_lines select (jsonb_populate_record(null::public.ff_rate_lines, x.record)).*; insert into public.ff_rate_costs select (jsonb_populate_recordset(null::public.ff_rate_costs, x.kids -> 'costs')).*;
+  if x.kind = 'rate_line' then perform public._put_rows('public.ff_rate_lines', jsonb_build_array(x.record));
+    -- the buy that went out with the line comes back with it, also when staff put it back: they neither see it nor type it
+    perform set_config('app.unlock_fn', '1', true); perform public._put_rows('public.ff_rate_costs', x.kids -> 'costs'); perform set_config('app.unlock_fn', '', true);
   elsif x.kind = 'container' then
     -- the number on the booking went down with it; a container that was right for the booking then is not judged again
     select count(*) + 1 into n from public.ff_containers where ff_shipment_id = x.parent_id; select left(nullif(regexp_replace(coalesce(s.number_of_containers, ''), '[^0-9]', '', 'g'), ''), 4)::int into v_no from public.ff_shipments s where s.id = x.parent_id;
     if v_no is not null and n > v_no then update public.ff_shipments set number_of_containers = n::text where id = x.parent_id; end if;
     perform set_config('app.put_back', '1', true);
-    insert into public.ff_containers select (jsonb_populate_record(null::public.ff_containers, x.record)).*;
-    insert into public.ff_container_activity_marks select (jsonb_populate_recordset(null::public.ff_container_activity_marks, x.kids -> 'marks')).* on conflict do nothing;
-    insert into public.ff_container_repairs select (jsonb_populate_recordset(null::public.ff_container_repairs, x.kids -> 'repairs')).*;
+    perform public._put_rows('public.ff_containers', jsonb_build_array(x.record));
+    perform public._put_rows('public.ff_container_activity_marks', x.kids -> 'marks', true);
+    perform public._put_rows('public.ff_container_repairs', x.kids -> 'repairs');
     insert into public.soa_dd select d.* from jsonb_populate_recordset(null::public.soa_dd, x.kids -> 'dd') d where exists (select 1 from public.soa_months m where m.id = d.month_id and m.status not in ('Finalised', 'Completed')) on conflict do nothing;
     perform set_config('app.put_back', '', true);
     if v_no is not null and n > v_no then update public.ff_shipments set number_of_containers = n::text where id = x.parent_id; end if; -- the number on the booking went down with it
-  elsif x.kind = 'soa_extra' then insert into public.soa_agent_extras select (jsonb_populate_record(null::public.soa_agent_extras, x.record)).*;
-  elsif x.kind = 'slot_rate' then insert into public.kl_slot_rates select (jsonb_populate_record(null::public.kl_slot_rates, x.record)).*; update public.kl_booking_slot_costs set rate_id = x.record_id where rate_id is null and tenant_id = v_t and to_jsonb(id) <@ (x.kids -> 'used');
-  else insert into public.booking_charges select (jsonb_populate_record(null::public.booking_charges, x.record)).*; update public.kl_booking_slot_costs set charge_id = x.record_id where charge_id is null and tenant_id = v_t and to_jsonb(id) <@ (x.kids -> 'used'); end if;
+  elsif x.kind = 'soa_extra' then perform public._put_rows('public.soa_agent_extras', jsonb_build_array(x.record));
+  elsif x.kind = 'slot_rate' then perform public._put_rows('public.kl_slot_rates', jsonb_build_array(x.record)); update public.kl_booking_slot_costs set rate_id = x.record_id where rate_id is null and tenant_id = v_t and to_jsonb(id) <@ (x.kids -> 'used');
+  else perform public._put_rows('public.booking_charges', jsonb_build_array(x.record)); update public.kl_booking_slot_costs set charge_id = x.record_id where charge_id is null and tenant_id = v_t and to_jsonb(id) <@ (x.kids -> 'used'); end if;
   update public.removed_records set put_back_at = now(), put_back_by = auth.uid(), put_back_by_name = (select p.name from public.profiles p where p.id = auth.uid()) where id = p_id;
 end $function$;
 
@@ -85,7 +93,7 @@ begin
     from public.removed_records x where x.tenant_id = v_t and x.kind = any (p_kinds) and x.parent_id is not distinct from p_parent and x.put_back_at is null
      and (public._hide_may(x.kind, v_t) or x.kind = 'container' and public.can('rb.container.view') or x.kind = 'rate_line' and public.can('rb.rates.view')) order by x.removed_at desc limit 200;
 end $function$;
-revoke all on function public._hide_may(text, uuid) from public, anon, authenticated;
+revoke all on function public._hide_may(text, uuid), public._put_rows(regclass, jsonb, boolean) from public, anon, authenticated;
 revoke all on function public.hide_record(text, uuid, text), public.put_back_record(uuid), public.removed_records_list(text[], uuid) from public, anon;
 grant execute on function public.hide_record(text, uuid, text), public.put_back_record(uuid), public.removed_records_list(text[], uuid) to authenticated;
 select pg_temp.swap('public.guard_container_iso()', $a$  if coalesce(trim(new.container_no), '') = '' then return new; end if;$a$, $b$  if coalesce(trim(new.container_no), '') = '' or coalesce(current_setting('app.put_back', true), '') = '1' then return new; end if;$b$);
