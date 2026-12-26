@@ -25,7 +25,7 @@ function pathOut(): HTMLElement[] {
 function goBack(path: HTMLElement[]) {
   for (const e of path) {
     if (!e.isConnected || !e.getClientRects().length || e.closest('[aria-hidden="true"]')) continue
-    const to = e === path[0] && !e.matches(':disabled') ? e : reach(e)[0]
+    const to = e.matches(CAN) || (e === path[0] && !e.matches(':disabled')) ? e : reach(e)[0]
     if (to) { to.focus({ preventScroll: true }); return }
   }
 }
