@@ -5,7 +5,7 @@ import { docsMissingChanged } from './docsMissing'
 import { useAuthStore } from '../store/useAuthStore'
 import { fmtDate, fmtDateTime } from './dates'
 import { amountInWords, money } from './invoiceCalc'
-import { isRksCompany } from './company'
+import { companyKindFrom, isRksCompany } from './company'
 import { freightFromSell, type CertLine, type SellRow } from './docFiling'
 import { certificateWords, containersHeading, fmt3, num, totalsOf } from './ffDocMath'
 import { ROLE_LABELS } from './rbac'
@@ -196,6 +196,7 @@ export async function loadCompany(): Promise<{ block: CompanyBlock; logoUrl: str
     registeredOffice: r.registered_office ?? r.corporate_address ?? '',
     bankName: r.bank_name ?? '', bankAccount: r.bank_account ?? '', bankIfsc: r.bank_ifsc ?? '',
     tagline: r.tagline ?? 'Your Cargo. Our Commitment.',
+    ...(companyKindFrom(useAuthStore.getState().companies.find((c) => c.id === tenantId())) === 'kinetic' ? { nameGap: 3.5 } : {}),
   }
   const path = r.doc_logo_path || r.logo_path
   let logoUrl: string | null = null

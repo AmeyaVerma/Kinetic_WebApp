@@ -45,6 +45,8 @@ export interface CompanyBlock {
   tagline: string
   /** Our Dubai company on papers to agents (SQL 3542): its own tax line in place of GSTIN, PAN and CIN, no tagline, its name when there is no logo. */
   taxLine?: string
+  /** Room under the company name, in points. Kinetic's name touched its address line (26 Dec); RKS has none, so its papers stay as they are. */
+  nameGap?: number
 }
 
 export type W = (weight: 400 | 600 | 700) => { fontFamily: string; fontWeight?: 400 | 700 }
@@ -64,7 +66,7 @@ export function Letterhead({ c, logo, w }: { c: CompanyBlock; logo: string | nul
         </Text>}
       </View>
       <View style={{ flex: 1, alignItems: 'flex-end' }}>
-        <FitText bw={bw} style={{ ...w(700), fontSize: sz(11), color: C.navy, textAlign: 'right', ...(c.taxLine !== undefined ? { marginBottom: 4 } : {}) }}>{c.legalName}</FitText>
+        <FitText bw={bw} style={{ ...w(700), fontSize: sz(11), color: C.navy, textAlign: 'right', ...(c.taxLine !== undefined ? { marginBottom: 4 } : c.nameGap ? { marginBottom: c.nameGap } : {}) }}>{c.legalName}</FitText>
         <FitText bw={bw} style={{ ...w(400), fontSize: sz(7.6), color: C.muted, textAlign: 'right' }}>{c.addressLine}</FitText>
         <FitText bw={bw} style={{ ...w(400), fontSize: sz(7.6), color: C.muted, textAlign: 'right' }}>{[c.tel, c.email, c.website].filter(Boolean).join(' · ')}</FitText>
         <FitText bw={bw} style={{ ...w(400), fontSize: sz(7.6), color: C.muted, textAlign: 'right' }}>{c.taxLine ?? [`GSTIN ${c.gstin}`, `PAN ${c.pan}`, `CIN ${c.cin}`].join(' · ')}</FitText>
