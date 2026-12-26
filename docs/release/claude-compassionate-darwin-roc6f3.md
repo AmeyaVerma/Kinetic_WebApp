@@ -2,7 +2,7 @@
 
 ## 26 Dec 2026: rounds one and two together
 
-**State: built and tested on local copies. One last check of the newest fixes (3752 to 3758) is still running; this line goes when it is done. After that it waits for two things: the owner's yes, and Release & QA. Until then: do not merge, do not run the database files, do not deploy.**
+**State: built and tested on local copies. It waits for two things: the owner's yes, and Release & QA. Until then: do not merge, do not run the database files, do not deploy.**
 
 This entry replaces the earlier ones. Nothing in it is live, except the Kinetic BL backside of commit `6ac4c3c4`, which was live before the release rule (undo: revert that commit).
 
@@ -16,11 +16,12 @@ Kinetic
 - Finance reads NVOCC bookings: one figure of what customers owe, one list of what is still to invoice, profit per booking (Admins only), rates missing, line invoices, bill types, credit and debit notes, payment checks, history of money and containers, the issued copy of each invoice kept.
 - Home, My work, booking at a glance, booking lists, enquiries, free days, Delivery orders, Documents, Customer summary, the MD view and the page Everything, by person.
 - Rights of the staff by set, portal roles, salaries, weekly check, morning summary, phone alerts by job.
-- Records are hidden with a reason instead of deleted, and can be put back.
 - A cross trade asks for no local invoice in India: not on the lists, not for the BL and DO, not in the BL maker or the BL approval.
 
 RKS and Kinetic
 - Office expenses, MIS tab in the Company report, local charges with rate warnings, cash limit, list of payments without a bank line, customs hold, privacy page.
+- Rate lines, containers of a booking and extras of an agent SOA are taken off with a reason instead of deleted, and can be put back (3692, 3693). A direct delete is refused with "Reload the page".
+- Vendor bills, their lines, purchase payments, bank matches and rebate notes keep a full history: who, when, before and after (3668). Admins read it.
 - A date typed without slashes is taken: 05012027 is 05/01/2027. What is not a date is said in words under the box, and a new booking does not go on until it is put right.
 - Lists, pickers and pop-ups by keyboard, names for screen readers, a visible focus ring. No design change.
 
@@ -29,22 +30,24 @@ RKS and Fedrex
   - staff no longer read the totals of old quotes and quotations, the full copy kept of a reused booking, or the quoted sell of a booking. The card "Sell price against the quote" is therefore for Admins only. No booking has a quoted sell today, so nobody loses a figure now.
   - a portal login of a customer with the role Viewer or Operations gets no account statement; Admin and Accounts do.
   - two functions can no longer be called directly (no screen calls them).
-- 3752 closes a door at all three companies: a signed-in person could write a request into the approvals that was "Approved" already, with any name as the one who decided. A request now starts as waiting, a decided one is not turned round, and the real name goes on the decision. The pages work as before.
-- 3755, all three companies: the check before approval says it when a local invoice bills ocean freight, or when the ocean freight of the booking is on another invoice already. It points out, it stops nothing.
-- On screen at RKS too: a new invoice starts as Local, without the freight line, when the freight is billed already, and choosing Local takes the prefilled freight line out; My work says "Freight invoice is made: tick it once it is sent" when only the tick is missing; the Company report no longer counts a BL or DO as pending when every container of the booking is back.
+- RKS: an Admin can delete a Tax Invoice only on the day it was made and only if it was never sent: by mail or WhatsApp, to the portal, to Zoho, or ticked as given to the customer (3667). After that it needs a Credit Note. Before, any Tax Invoice that was not in Zoho could be deleted.
+- 3752 closes a door at all three companies: a signed-in person could write a request into the approvals that was "Approved" already, with any name as the one who decided. A request now starts as waiting, nothing of a decided one changes any more, who asked stays, and the real name goes on the decision. The pages work as before.
+- 3755, all three companies: the check before approval says it when a local invoice bills ocean freight, or when the ocean freight of the booking is on another invoice already. At RKS and Kinetic the proforma then goes for approval only with a written reason, like everything else this check finds; the page shows the box for it. So a second invoice with ocean freight on one RKS booking needs a reason from now on.
+- 3756, RKS and Kinetic: the remarks about local charges ("last time this customer paid less") hold nothing back. Only a rate under the agreed one asks for its reason.
+- On screen at RKS too: a new invoice starts as Local, without the freight line, when the freight is billed already, and choosing Local takes the prefilled freight line out unless somebody typed on it (choosing Freight brings it back); My work says "Freight invoice is made: tick it once it is sent" when only the tick is missing; the Company report no longer counts a BL or DO as pending when every container of the booking is back.
 
-Corrected while testing (3734 to 3739, 3750 to 3755 and some earlier files in place)
+Corrected while testing (3734 to 3739, 3750 to 3756 and some earlier files in place)
 - Doors that stood open to a signed-in person or an outside login are closed (3735).
 - The long lists are quick with ten times the bookings, and the container clock is a quarter quicker (3736, 3561, 3571).
 - Containers: a declared VGM counts, a container stands where its trip ended, a CRO issued again has its own number (3737). Messages say where a container is in plain words (3750).
 - Home, the list, My work and the booking page ask for the same next step, and a booking that cannot close says what is missing (3738). A Kinetic booking closed without its invoice says so on its own page, as the list of Accounts does (3751).
 - Company report, MIS and MD Home have an NVOCC booking at the same stage as every other page (3739).
-- The agent's account charges a per BL charge and a per BL commission for every House BL, as the local invoice does. A booking does not close while an agent still owes us for it (3753). An export with two House BLs is "BL released" only when both are out. A cross trade needs no Indian shipping bill for its Tax Invoice (3754).
+- The agent's account charges a per BL charge and a per BL commission for every House BL, as the local invoice does; once one is issued, a draft that is left over is not charged. A booking does not close while an agent still owes us for it; an agent with nothing to settle holds it only while the month runs. Only an Admin ticks "Agent SOA for the month" (3753). An export with two House BLs is "BL released" only when both are out. A cross trade needs no Indian shipping bill for its Tax Invoice (3754).
 - One answer on every page: VGM, CRO, sent back BLs, what a proforma waits for, "Zoho is not connected" instead of "All in Zoho", sailed and arrived in the right tense, old sailed bookings stay on the Home list (3754 and the screens).
 
 ### Database
 
-- Files: `supabase/migrations/3500` to `3758`, 132 files, each with its own undo file. None has run on the live project.
+- Files: `supabase/migrations/3500` to `3758`, 133 files, each with its own undo file. None has run on the live project.
 - Order: the file number. Each file is one transaction. A second run of a file stops by itself and changes nothing.
 - Who runs them: the usual role. **3521, 3580, 3675 and 3720 change rules on the file storage (`storage.objects`), so they need the role that owns the storage tables.** The SI files use the storage rules of the booking documents and need nothing new. Check this before starting; if that role is not at hand, stop.
 - Before starting: a fresh backup, and pause the frequent jobs `bl-auto-check`, `push-run` and `ops-alerts`; switch them on again after. On 25 Dec they locked against the release (two failed runs, no harm).
@@ -96,11 +99,12 @@ Rows of Kinetic in `kl_settings`. Each can be turned off alone, by its undo file
 
 ### Tested, on local copies only
 
-- All 132 files on a fresh copy of the live structure and data, once in number order and once in the order of the release: the same database. Each refuses a second run. All undone in reverse: 3,207 functions with their rights, policies, triggers and views as before. Only the new tables, columns and indexes stay, with ten history triggers, two read rules, and the rule that keeps the store of signed BLs closed. Then all run again: the same as the first time.
+- All 133 files on a fresh copy of the live structure and data, once in number order and once in the order of the release: the same database. Each refuses a second run. All undone in reverse: 3,207 functions with their rights, policies, triggers and views as before. Only the new tables, columns and indexes stay, with ten history triggers, two read rules, and the rule that keeps the store of signed BLs closed. Then all run again: the same as the first time.
 - `node scripts/test-release.mjs --db <copy> --old <copy before round two>`: GREEN, all 120 passed (types, lint, build, offline suites, database suites, Fedrex the same).
-- RKS, before the last check: about 18,200 answers of the database before and after. The differences are new fields and settings of this work, and two functions that can no longer be called directly. The last check adds 3752 and 3755 there, named above.
+- RKS and Fedrex, everything a person can call before and after, as full text (made with 3500 to 3755 and 3758, before the last corrections): RKS 19,796 answers, of which 19,496 the same; 196 belong to the two functions that can no longer be called directly, and 104 have new fields, rows or settings of this work. No figure changed. Fedrex 9,207 answers, 9,169 the same, the others new fields and settings. A second run compared what about 11,600 calls write.
+- After that comparison 3752, 3753, 3755 (a comment only) and 3602 (cancelled BLs of NVOCC) were corrected and 3756 was added. At RKS that touches only sending a proforma and changing a request; both were tested by themselves, and Fedrex was compared again in the one command.
 - One NVOCC export and one NVOCC import from booking to close by the people who do the work, with the BL approved, signed and released (in the one command; the payments and the agent's account were put in by the test). The same on screen before the last join, with the closing of one freight import.
-- The faults that two testers found in the last check, each repeated and then tested as put right: `tests/kinetic/last-check-db.sql` and the suites of the pages. On screen again: two House BLs with one sent back, a cross trade, VGM ticked without weights, Close booking pressed twice, the RKS invoice changed to Local and back, the counts of RKS and Kinetic on Everything and in the Company report.
+- The faults that two testers found in the last check, each repeated and then tested as put right: `tests/kinetic/last-check-db.sql` and the suites of the pages. On screen again: two House BLs with one sent back, a cross trade, VGM ticked without weights, Close booking pressed twice, the RKS invoice changed to Local and back (also with a narration typed and a local line added), a proforma sent with a remark about local charges only, a paid Kinetic proforma in the list, a portal request approved without a false entry in the error log, the counts of RKS and Kinetic on Everything and in the Company report.
 - Signature: 120 checks on the real function with a sample signature. Staff, portal and other companies are refused; the signed file is not given out before the issue or after a change; the PIN works as before.
 - BL approvals and SI on screen: 31 of 31 steps, from putting up the SI to the signed BL, as Documents, two Admins, Accounts and Containers staff; phone, 1280, 1440 and dark; also with the keyboard alone.
 - The three corrections of the last join on screen: Kinetic freight, Kinetic NVOCC, and the date also in the RKS booking form on a phone.
@@ -129,6 +133,7 @@ Rows of Kinetic in `kl_settings`. Each can be turned off alone, by its undo file
 
 ### Waits for a person
 
+- A House BL draft that is not needed has no button to take it away. While it stands, the booking says "Sailed" instead of "BL released" until it arrives, and an Admin closes the booking with a note. The owner: shall there be such a button?
 - The owner: does an amended BL need a new approval? Now it is signed with the PIN, as before.
 - The owner: white on the light green main button is hard to read in dark mode at Kinetic, Approve included. Older than this work; it is part of the preview with easier colours.
 - Connect Kinetic's own Zoho and bank.

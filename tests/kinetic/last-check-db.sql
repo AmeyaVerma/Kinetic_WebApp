@@ -1,4 +1,4 @@
--- 3752 to 3755 and 3758: decisions are not forged; the agent's account holds every House BL and every booking; one stage, one list of papers; the CRO takes its depot along.
+-- 3752 to 3756 and 3758: decisions are not forged; the agent's account holds every House BL and every booking; one stage, one list of papers; the CRO takes its depot along.
 -- LOCAL copy with every migration; rolled back.   psql -h /var/run/postgresql -d <copy> -X -v ON_ERROR_STOP=1 -f tests/kinetic/last-check-db.sql
 \set QUIET 1
 begin;
@@ -9,7 +9,7 @@ create function pg_temp.be(u uuid, t uuid default '346b813c-572d-487a-ba55-e800f
 create function pg_temp.said(q text) returns text language plpgsql as $$ begin execute q; return 'done'; exception when others then return sqlerrm; end $$;
 create function pg_temp.has(what text, got text, part text) returns void language plpgsql as $$ begin if coalesce(got, '') !~* part then raise exception '%: got %, wanted something with %', what, coalesce(got, 'nothing'), part; end if; end $$;
 do $$ declare
-  k uuid := '346b813c-572d-487a-ba55-e800f04753fd'; rks uuid := '1aca8f16-a17c-4a99-96a9-a67302d0a430'; sid uuid := '594349ec-eea9-40e1-82c9-3cf75ec36ac2'; chi uuid := '0137b53c-1264-43df-82ca-938a564fc977'; dha uuid := '8b16fab2-7df4-442e-adf7-4275c75bc2cd';
+  k uuid := '346b813c-572d-487a-ba55-e800f04753fd'; rks uuid := '1aca8f16-a17c-4a99-96a9-a67302d0a430'; sid uuid := '594349ec-eea9-40e1-82c9-3cf75ec36ac2'; chi uuid := '0137b53c-1264-43df-82ca-938a564fc977'; dha uuid := '8b16fab2-7df4-442e-adf7-4275c75bc2cd'; sud uuid := 'be7d3715-3883-4584-82d2-323e96d64cc8';
   x1 uuid := gen_random_uuid(); x2 uuid := gen_random_uuid(); x3 uuid := gen_random_uuid(); x4 uuid := gen_random_uuid(); ag uuid := gen_random_uuid(); ag2 uuid := gen_random_uuid(); dep uuid := gen_random_uuid();
   l1 uuid := gen_random_uuid(); l2 uuid := gen_random_uuid(); b1 uuid := gen_random_uuid(); b2 uuid := gen_random_uuid(); m date := (date_trunc('month', (now() at time zone 'Asia/Kolkata')) - interval '2 months')::date;
   t uuid; r text; j jsonb; a uuid; s uuid; s2 uuid; i uuid; me text;
@@ -27,6 +27,24 @@ begin
   perform pg_temp.has('a name on it', pg_temp.said(format($q$update approvals set decided_by = 'Somebody Else' where id = %L$q$, i)), 'Only the decision');
   perform pg_temp.eq('taking it back', pg_temp.said(format($q$update approvals set status = 'Rejected', reject_reason = 'not needed', decided_by = %L where id = %L$q$, me, i)), 'done');
   perform pg_temp.has('turned round', pg_temp.said(format($q$update approvals set status = 'Approved', decided_by = 'Somebody Else' where id = %L$q$, i)), 'decided already');
+  -- what was asked cannot be exchanged under a decision; who asked stays; the page that writes the same decision once more is not refused and changes nothing. At every company
+  foreach t in array array[k, rks] loop
+    i := gen_random_uuid(); perform pg_temp.be(chi, t);
+    perform pg_temp.eq('asked', pg_temp.said(format($q$insert into approvals (id, entity_type, entity_id, summary, requested_by) values (%L, 'master_addition', gen_random_uuid(), 'x', %L)$q$, i, me)), 'done');
+    perform pg_temp.has('another name as the one who asked', pg_temp.said(format($q$update approvals set requested_by = 'Somebody Else' where id = %L$q$, i)), 'Who asked');
+    perform pg_temp.be(sid, t);
+    perform pg_temp.has('decided and exchanged in one', pg_temp.said(format($q$update approvals set status = 'Approved', entity_type = 'sanctions_check' where id = %L$q$, i)), 'does not change what was asked');
+    perform pg_temp.eq('approved', pg_temp.said(format($q$update approvals set status = 'Approved' where id = %L$q$, i)), 'done');
+    select to_jsonb(p)::text into r from approvals p where p.id = i;
+    perform pg_temp.eq('the page says it once more', pg_temp.said(format($q$update approvals set status = 'Approved', decided_by = (select name from profiles where id = %L), reject_reason = null, decided_at = now() + interval '1 minute' where id = %L$q$, sid, i)), 'done');
+    perform pg_temp.has('another name on it', pg_temp.said(format($q$update approvals set decided_by = 'Somebody Else' where id = %L$q$, i)), 'decided already');
+    perform pg_temp.be(chi, t);
+    foreach me in array array['entity_type = ''sanctions_check''', 'entity_id = gen_random_uuid()::text', 'summary = ''y''', 'payload = ''{"a":1}''', 'requested_by = ''Somebody Else''', 'entity_ref = ''X-1'''] loop
+      perform pg_temp.has('exchanged after: ' || me, pg_temp.said(format('update approvals set %s where id = %L', me, i)), 'decided already'); end loop;
+    select name into me from profiles where id = chi;
+    reset role; perform pg_temp.eq('it stands as it was decided', (select to_jsonb(p)::text from approvals p where p.id = i), r);
+  end loop;
+  perform pg_temp.be(chi);
   perform pg_temp.has('a BL past its own page', pg_temp.said($q$insert into approvals (entity_type, entity_id, summary, requested_by) values ('bl_draft_to_real', 'x', 'x', 'x')$q$), 'from the BL itself');
   reset role;
 
@@ -57,6 +75,16 @@ begin
   perform pg_temp.eq('DO fee for two BLs', (select agent_collected::float || ' / ' || kinetic_due::float || ' ' || what from kl_settlement_lines where settlement_id = s and booking_id = x1 and kind = 'local_charge'), '180 / 90 DO fee, 2 BLs');
   perform pg_temp.eq('commission for two BLs', (select agent_due::float::text from kl_settlement_lines where settlement_id = s and booking_id = x1 and kind = 'commission'), '20');
 
+  -- a draft that is left over beside issued ones, and a BL that is cancelled without a date, are not charged; while none is issued the drafts count
+  reset role; set local session_replication_role = replica;
+  insert into bls (tenant_id, booking_id, role, bl_number, bl_type, status, current_fields) values (k, x1, 'House', 'TCHKBL3', 'Draft', 'Draft', '{}'), (k, x1, 'House', 'TCHKBL4', 'Original', 'Cancelled', '{}');
+  perform pg_temp.eq('two are issued, one is a draft, one is cancelled', _kl_soa_bls(x1)::text, '2');
+  update bls set status = 'Draft' where id in (l1, l2); perform pg_temp.eq('all three are drafts still', _kl_soa_bls(x1)::text, '3'); update bls set status = 'Issued' where id in (l1, l2);
+  set local session_replication_role = origin; perform pg_temp.be(sid);
+  perform kl_settlement_build(s);
+  perform pg_temp.eq('the statement stays at two BLs', (select what from kl_settlement_lines where settlement_id = s and booking_id = x1 and kind = 'local_charge'), 'DO fee, 2 BLs');
+  reset role; set local session_replication_role = replica; delete from bls where bl_number in ('TCHKBL3', 'TCHKBL4'); set local session_replication_role = origin; perform pg_temp.be(sid);
+
   -- 3. the month is settled; a booking that came later is not "settled" with it, and the next statement takes it along
   perform kl_settlement_send(s); perform kl_settlement_finalise(s); perform kl_settlement_record_payment(s, 70, current_date, 'TT TEST'); reset role;
   perform pg_temp.eq('it is settled', (select status from kl_settlements where id = s), 'settled');
@@ -64,16 +92,22 @@ begin
   perform pg_temp.eq('the booking on the statement does not wait for the agent', (select (array_to_string(blockers, '|') ~ 'agent')::text from _kl_close_state(x1)), 'false');
   perform pg_temp.has('the late one does', (select array_to_string(blockers, '|') from _kl_close_state(x3)), 'was settled without this booking');
   perform pg_temp.has('the agent who holds our freight too', (select array_to_string(blockers, '|') from _kl_close_state(x2)), 'was settled without this booking');
-  -- the other agent of the cross trade has nothing to settle, and his month was never made: only once his month is closed is that known
-  perform pg_temp.has('his month is still open', (select array_to_string(blockers, '|') from _kl_close_state(x2)), 'is not settled');
-  insert into kl_settlements (tenant_id, agent_id, month, ref, currency, status, settled_at) values (k, ag2, m, 'TSOX', 'USD', 'settled', now());
+  -- the other agent of the cross trade has nothing to settle. His statement would have no lines and could never be sent, so he holds the booking only while its month runs
   perform pg_temp.eq('nothing with him', (select count(*)::text from _kl_close_state(x2) z, unnest(z.blockers) q where q ~ 'agent'), '1');
+  set local session_replication_role = replica; update bookings set booking_date = kl_local_date(now()) where id = x2; set local session_replication_role = origin;
+  perform pg_temp.has('while the month runs he does', (select array_to_string(blockers, '|') from _kl_close_state(x2)), 'is not settled');
+  set local session_replication_role = replica; update bookings set booking_date = m + 4 where id = x2; set local session_replication_role = origin;
   perform pg_temp.be(sid); s2 := kl_settlement_open(ag, (m + interval '1 month')::date); perform kl_settlement_build(s2); reset role;
   perform pg_temp.eq('both are on the next statement, the first is not again', (select string_agg(distinct b.booking_ref, ' ' order by b.booking_ref) from kl_settlement_lines l join bookings b on b.id = l.booking_id where l.settlement_id = s2 and b.booking_ref like 'TCHK%'), 'TCHK-2 TCHK-3');
   perform pg_temp.eq('with the freight he holds', (select kinetic_due::float::text from kl_settlement_lines where settlement_id = s2 and booking_id = x2 and kind = 'freight_collect'), '600');
   update kl_settlements set status = 'settled', settled_at = now() where id = s2;
   perform pg_temp.eq('then it may close', (select (array_to_string(blockers, '|') ~ 'agent')::text from _kl_close_state(x2)), 'false');
-  insert into booking_milestones (tenant_id, booking_id, key, completed_at) values (k, x3, 'lc_agent_soa', now());
+  perform pg_temp.be(chi);
+  perform pg_temp.has('the tick by the staff', pg_temp.said(format($q$insert into booking_milestones (tenant_id, booking_id, key, completed_at) values (%L, %L, 'lc_agent_soa', now())$q$, k, x3)), 'Only an Admin');
+  perform pg_temp.eq('another step by the staff', pg_temp.said(format($q$insert into booking_milestones (tenant_id, booking_id, key, completed_at) values (%L, %L, 'lc_carrier_confirmed', now())$q$, k, x3)), 'done');
+  perform pg_temp.has('turned into it', pg_temp.said(format($q$update booking_milestones set key = 'lc_agent_soa' where booking_id = %L and key = 'lc_carrier_confirmed'$q$, x3)), 'Only an Admin');
+  perform pg_temp.be(sid); perform pg_temp.eq('by an Admin', pg_temp.said(format($q$insert into booking_milestones (tenant_id, booking_id, key, completed_at) values (%L, %L, 'lc_agent_soa', now())$q$, k, x3)), 'done');
+  perform pg_temp.be(chi); perform pg_temp.has('taken off by the staff', pg_temp.said(format($q$delete from booking_milestones where booking_id = %L and key = 'lc_agent_soa'$q$, x3)), 'Only an Admin'); reset role;
   perform pg_temp.eq('an Admin''s tick passes', (select (array_to_string(blockers, '|') ~ 'agent')::text from _kl_close_state(x3)), 'false');
 
   -- 4. the stage: both House BLs, or none
@@ -123,6 +157,20 @@ begin
     perform pg_temp.eq('another customer', (invoice_check(a) ->> 'faults' ~ 'billed already')::text, (t = rks)::text);
     reset role; set local session_replication_role = replica; update invoices set status = 'Cancelled', cancelled_at = now() where id = i; set local session_replication_role = origin; perform pg_temp.be(sid, t);
     perform pg_temp.eq('the other is cancelled', (invoice_check(a) ->> 'faults' ~ 'billed already')::text, 'false'); reset role;
+  end loop;
+
+  -- 10. sending a proforma: a remark about local charges does not hold it, a rate under the agreed one without its reason does, and so does ocean freight that is billed already (3755)
+  foreach t in array array[rks, k] loop
+    foreach r in array array['Local charges|THC: last time this customer paid less: 100 on LF/1, 01/12/2026.|done', 'Local charges|THC: less than the standard local charges: 90, agreed 100. Reason: agreed by phone (Sample)|done',
+      'Local charges|THC: less than the standard local charges: 90, agreed 100. No reason is written.|Write why it is right', 'Ocean freight|Ocean freight of this booking is billed already on LF/1.|Write why it is right', 'Zoho|Not in Zoho.|done'] loop
+      execute format('create or replace function public.invoice_check(p_invoice uuid) returns jsonb language sql stable security definer set search_path to ''public'' as %L',
+        format('select %L::jsonb', jsonb_build_object('faults', jsonb_build_array(jsonb_build_object('level', 'check', 'topic', split_part(r, '|', 1), 'text', split_part(r, '|', 2))), 'ok', '[]'::jsonb, 'skipped', '[]'::jsonb)));
+      select v.id into a from invoices v where v.tenant_id = t and v.erp_ref = 'TCHK/3';
+      delete from rks_invoice_approvals where invoice_id = a; perform pg_temp.be(sud, t);
+      perform pg_temp.has('sent with: ' || r, pg_temp.said(format('select rks_invoice_approval_send(%L)', a)), split_part(r, '|', 3)); reset role;
+    end loop;
+    delete from rks_invoice_approvals where invoice_id = a; perform pg_temp.be(sud, t);
+    perform pg_temp.eq('and with a reason', pg_temp.said(format('select rks_invoice_approval_send(%L, null, ''Agreed with the customer'')', a)), 'done'); reset role;
   end loop;
 
   -- 8. the switches of payments and papers are on, from their own file

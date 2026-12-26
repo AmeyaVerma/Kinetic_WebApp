@@ -1,4 +1,4 @@
--- Undo 3753: the three functions as they were.
+-- Undo 3753: the four functions as they were.
 do $u$ declare r record; begin
   for r in select body from public._functions_before where migration = 3753 and signature <> '(done)' loop execute r.body; end loop;
 end $u$;

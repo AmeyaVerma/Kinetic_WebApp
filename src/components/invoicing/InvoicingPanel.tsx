@@ -277,18 +277,18 @@ export function InvoicingPanel({
   // K16: our own ERP number shows at once; a linked Zoho number is only a second reference
   const numberOf = (i: InvoiceRow) => i.erp_ref ?? i.invoice_no ?? i.zoho_invoice_number ?? '—'
   // "INV-2026-0412", "Draft · ERP-0098", "BILL-7781 (vendor)", "CN-2026-0031 for INV-2026-0412" (a note that is not created yet is a draft too)
+  // a Kinetic proforma says where its money and its approval stand, not "Draft"
+  const klState = (i: InvoiceRow) => (klCo ? proformaState(i, bal.get(i.id) ?? pfBal.get(i.id), appr.get(i.id)?.request?.status) : null)
   const reference = (i: InvoiceRow) => {
-    const draft = !i.locked_at && i.made_in_erp
+    const draft = !i.locked_at && i.made_in_erp && !klState(i)
     const base = draft ? `Draft · ${i.erp_ref ?? i.invoice_no}` : i.type === 'AP' || i.doc_kind === 'Vendor Bill' ? `${i.invoice_no ?? i.erp_ref ?? '—'} (vendor)` : numberOf(i)
     const against = i.against_invoice_id ? byId.get(i.against_invoice_id) : null
     return against ? `${base} for ${numberOf(against)}` : base
   }
   const status = (i: InvoiceRow): [string, string] => {
     if (i.status === 'Cancelled') return ['Cancelled', 'text-muted']
-    if (klCo) { // a Kinetic proforma says where its money and its approval stand, not "Draft"
-      const p = proformaState(i, bal.get(i.id) ?? pfBal.get(i.id), appr.get(i.id)?.request?.status)
-      if (p) return [p, p === 'Paid' ? 'text-ok' : p === 'Unpaid' ? 'text-heading' : 'text-wa']
-    }
+    const p = klState(i)
+    if (p) return [p, p === 'Paid' ? 'text-ok' : p === 'Unpaid' ? 'text-heading' : 'text-wa']
     if (i.zoho_invoice_id) return [i.zoho_status === 'Paid' ? 'Paid' : 'Linked to Zoho', 'text-ok']
     if (i.status === 'Paid') return ['Paid', 'text-ok']
     if (i.made_in_erp && !i.locked_at) return ['Draft', 'text-wa']

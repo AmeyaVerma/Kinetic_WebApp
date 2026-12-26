@@ -17,10 +17,14 @@ export function startType(names: string[], nvTypes: boolean): BillType {
   return lines.some(isFreightLine) ? 'freight' : 'local'
 }
 
+type StartLine = Pick<EditorLine, 'key' | 'name' | 'qty' | 'rate' | 'currency'> & Partial<Pick<EditorLine, 'narration' | 'discount' | 'discountPct'>>
 /** The lines a new invoice started with (ocean freight at the sell rate) and nobody changed: a Local invoice does not bill them. */
-export function startLeft(now: Pick<EditorLine, 'key' | 'name' | 'qty' | 'rate' | 'currency'>[], start: EditorLine[]): string[] {
-  return start.filter((s) => isFreightLine(s.name)).filter((s) => now.some((l) => l.key === s.key && l.name === s.name && l.qty === s.qty && l.rate === s.rate && l.currency === s.currency)).map((s) => s.key)
+export function startLeft(now: StartLine[], start: StartLine[]): string[] {
+  return start.filter((s) => isFreightLine(s.name)).filter((s) => now.some((l) => l.key === s.key && l.name === s.name && l.qty === s.qty && l.rate === s.rate && l.currency === s.currency
+    && (l.narration ?? '').trim() === (s.narration ?? '').trim() && (l.discount || 0) === (s.discount || 0) && (l.discountPct || 0) === (s.discountPct || 0))).map((s) => s.key)
 }
+/** Freight is chosen again: the freight lines that Local took out stand first, before what was added meanwhile. Not when freight was typed in by hand since. */
+export const freightBack = <T extends { name: string }>(now: T[], tookOut: T[]): T[] => (now.some((l) => isFreightLine(l.name)) ? now : [...tookOut, ...now])
 
 /** Is the ocean freight of a booking on a sales invoice already? Then a new one starts as a local invoice. */
 export const billsFreight = (rows: { bill_type?: string | null; doc_kind?: string | null; status?: string | null; deleted_at?: string | null; invoice_lines?: { particulars: string | null }[] | null }[]): boolean =>
