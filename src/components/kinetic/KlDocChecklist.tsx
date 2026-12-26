@@ -34,6 +34,10 @@ export function klDocItems(booking: Booking, facts: KlBookingFacts): KlDocItem[]
   const croAuto = facts.cro && facts.croState !== 'Void' ? `${facts.cro.croNo ?? 'CRO'}${facts.croState === 'Expired' ? ' (expired)' : ''}` : null
   const hblAuto = facts.bls.some((b) => b.role === 'House' && b.status !== 'Cancelled') ? 'Made' : null
   const sob = booking.shippedOnBoard ? `On board ${ddmmyyyy(booking.shippedOnBoard)}` : null
+  // D17: declared on the containers, or ticked on the Lifecycle: done, as the missing papers list in the database says too
+  const live = facts.boxes.filter((b) => !b.releasedAt), ticked = (k: string) => facts.made.ticked.includes(k)
+  const vgm = live.length > 0 && live.every((b) => (b.vgmKg ?? 0) > 0) ? 'Declared' : ticked('lc_vgm') ? 'Ticked on the Lifecycle' : null
+  const deliveryOrder = facts.made.doNo ? `${facts.made.doNo} issued` : ticked('lc_do_released') ? 'Ticked on the Lifecycle' : null
   const cargo: KlDocItem[] = [
     { key: 'ci', label: 'Commercial invoice and packing list', docType: 'Commercial Invoice + Packing List', hint: 'From the shipper, for customs' },
     haz
@@ -43,15 +47,15 @@ export function klDocItems(booking: Booking, facts: KlBookingFacts): KlDocItem[]
   if (booking.direction === 'Import') {
     return [
       { key: 'hbl', label: 'House BL', docType: null, hint: 'Made here, on its own screen', auto: hblAuto },
-      { key: 'can', label: 'Cargo arrival notice', docType: 'CAN', hint: 'Sent to the consignee when the vessel arrives' },
-      { key: 'do', label: 'Delivery order', docType: 'DO', hint: 'Issued after the tax invoice is paid' },
+      { key: 'can', label: 'Cargo arrival notice', docType: 'CAN', hint: 'Sent to the consignee when the vessel arrives', auto: ticked('lc_can_sent') ? 'Ticked on the Lifecycle' : null },
+      { key: 'do', label: 'Delivery order', docType: 'DO', hint: 'Issued after the tax invoice is paid', auto: deliveryOrder },
       { key: 'offloading', label: 'Off loading letter', docType: 'Offloading Letter', hint: 'Only when the depot asks for one', optional: true },
       ...cargo,
     ]
   }
   return [
     { key: 'cro', label: 'CRO', docType: null, hint: 'Issued on Container info', auto: croAuto },
-    { key: 'vgm', label: 'VGM', docType: 'VGM', hint: 'Declared before the cut-off' },
+    { key: 'vgm', label: 'VGM', docType: 'VGM', hint: 'Declared before the cut-off', auto: vgm },
     { key: 'clp', label: 'Container load plan', docType: 'CLP', hint: 'At gate-in' },
     { key: 'sb', label: 'Shipping bill', docType: 'Shipping Bill', hint: 'Filed with customs before sailing' },
     { key: 'hbl', label: 'House BL', docType: null, hint: 'Made here, on its own screen', auto: hblAuto },

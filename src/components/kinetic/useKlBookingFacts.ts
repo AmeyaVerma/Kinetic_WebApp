@@ -38,6 +38,8 @@ export interface KlBookingFacts {
   invoices: { docKind: string | null; status: string | null; paid: boolean; number: string | null }[] | null
   /** May the House BL (export) or the DO (import) go? The database's answer (SQL 3521); null while it is not known. */
   release: { open: boolean; reason: string | null } | null
+  /** Papers made in the ERP itself: the live Delivery order's number and the steps ticked on the Lifecycle (D17: they stood as Pending). */
+  made: { doNo: string | null; ticked: string[] }
   latest: { text: string; at: string } | null
   next: NextStep
   reload: () => void
@@ -53,6 +55,7 @@ export function useKlBookingFacts(booking: Booking, enabled: boolean): KlBooking
   const [bls, setBls] = useState<KlBookingFacts['bls']>([])
   const [invoices, setInvoices] = useState<KlBookingFacts['invoices']>(null)
   const [release, setRelease] = useState<KlBookingFacts['release']>(null)
+  const [made, setMade] = useState<KlBookingFacts['made']>({ doNo: null, ticked: [] })
   const [latest, setLatest] = useState<KlBookingFacts['latest']>(null)
   const [done, setDone] = useState(false)
 
@@ -66,7 +69,9 @@ export function useKlBookingFacts(booking: Booking, enabled: boolean): KlBooking
       supabase.rpc('kl_invoice_status', { p_booking: dbId }),
       loadReleaseState(dbId),
       loadLatestChange(dbId),
-    ]).then(([b, r, l, inv, o, last]) => {
+      supabase.from('kl_delivery_orders').select('do_no').eq('booking_id', dbId).is('voided_at', null).order('version', { ascending: false }).limit(1),
+      supabase.from('booking_milestones').select('key').eq('booking_id', dbId).in('key', ['lc_vgm', 'lc_do_released', 'lc_can_sent']).not('completed_at', 'is', null),
+    ]).then(([b, r, l, inv, o, last, dord, ticks]) => {
       if (!live) return
       setBox({ boxes: b.boxes, cros: b.cros, missing: b.missing })
       setRow((r.data as typeof row) ?? null)
@@ -77,6 +82,7 @@ export function useKlBookingFacts(booking: Booking, enabled: boolean): KlBooking
       const why = o.state && (o.state.direction === 'Import' ? o.state.do_problem : o.state.bl_problem)
       setRelease(o.state ? { open: !why, reason: why } : null)
       setLatest(last)
+      setMade({ doNo: ((dord.data ?? []) as { do_no: string | null }[])[0]?.do_no ?? null, ticked: ((ticks.data ?? []) as { key: string }[]).map((x) => x.key) })
       setDone(true)
     }, () => { if (live) setDone(true) })
     return () => { live = false }
@@ -103,7 +109,7 @@ export function useKlBookingFacts(booking: Booking, enabled: boolean): KlBooking
       cro, croState: cs, allocated, qty, boxLine: boxLine(qty, booking.containerType, booking.sizeOfContainer),
       msdsPath: row?.msds_path ?? null, msdsMissing: missing, surveyorId: row?.surveyor_ref_id ?? row?.surveyor_id ?? null,
       emptyYardId: row?.empty_yard_id ?? row?.depot_id ?? null, shippingLine: row?.shipping_line ?? null, holdReason: row?.hold_reason ?? null,
-      hbl: hblNumber(bls, booking.hblNo), bls, invoices, release, latest, next, reload,
+      hbl: hblNumber(bls, booking.hblNo), bls, invoices, release, made, latest, next, reload,
     }
-  }, [box, row, bls, invoices, release, latest, done, st.status, st.loaded, st.missing, enabled, booking, reload])
+  }, [box, row, bls, invoices, release, made, latest, done, st.status, st.loaded, st.missing, enabled, booking, reload])
 }
