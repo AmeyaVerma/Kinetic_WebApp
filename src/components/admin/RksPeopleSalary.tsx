@@ -306,7 +306,10 @@ export function SalaryRunsTab() {
 
   // only the newest read is shown: without this, changing month quickly could leave the old month's lines under the new month
   const seq = useRef(0)
+  const monthNow = useRef(month)
+  monthNow.current = month
   const load = useCallback(async () => {
+    if (month !== monthNow.current) return // a save that finished after the month was changed: its month is no longer on the screen
     const n = ++seq.current
     const r = await supabase.from('rks_salary_runs').select('id').eq('month', month).maybeSingle()
     if (n !== seq.current) return

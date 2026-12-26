@@ -32,7 +32,7 @@ export function SafetyPage({ embedded = false }: { embedded?: boolean } = {}) {
   const user = useCurrentUser()
   // Ameya (19 Dec): the open tab stays in the address, so a reload keeps it (?sub= when shown inside a merged page's own ?tab=)
   const inTab = useInTab()
-  const [tab, setTab] = useUrlParam(embedded || inTab ? 'sub' : 'tab', 'readiness') // Settings shows this page embedded and owns ?tab= itself
+  const [tab, setTab] = useUrlParam(embedded || inTab ? 'sub' : 'tab', embedded ? 'bin' : 'readiness') // Settings shows this page embedded, owns ?tab= itself and opens it on the Bin
   const isRks = useRksLook() // P0: Kinetic shares the RKS Bin and year close
   const kind = useCompanyKind() // KR1: readiness_checks is RKS's own list; Kinetic keeps its own checks plus its own go-live tools (code KL)
   const ticks = useTicksOn()

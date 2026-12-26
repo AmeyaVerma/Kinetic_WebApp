@@ -147,17 +147,19 @@ export function BookingAuditLog({ dbId, pageSize }: { dbId: string | undefined; 
         .order('changed_at', { ascending: false })
         .limit(200),
       supabase.from('profiles').select('id, name'),
+      supabase.rpc('access_people'), // an Admin's own list: also colleagues whose home company is another one
       // bug 18: parties has no name column (display_name), so it is read as name: display_name
       Promise.all(['parties', 'agents', 'vessels', 'surveyors', 'empty_depots'].map((t) => supabase.from(t).select(t === 'parties' ? 'id, name:display_name' : 'id, name').limit(5000))),
-    ]).then(([audit, profiles, masters]) => {
+    ]).then(([audit, own, team, masters]) => {
       if (cancelled) return
+      const profiles = { data: [...((own.data as { id: string; name: string }[]) ?? []), ...((team.data as { user_id: string; name: string }[] | null) ?? []).map((p) => ({ id: p.user_id, name: p.name }))] }
       NAMES = {}
       for (const m of masters) for (const x of (m.data as { id: string; name: string }[]) ?? []) NAMES[String(x.id)] = x.name
-      for (const x of (profiles.data as { id: string; name: string }[]) ?? []) NAMES[String(x.id)] = x.name
+      for (const x of profiles.data) NAMES[String(x.id)] = x.name
       setRows((audit.data as Row[]) ?? [])
       setPeople(
         Object.fromEntries(
-          ((profiles.data as { id: string; name: string }[]) ?? []).map((p) => [p.id, p.name]),
+          profiles.data.map((p) => [p.id, p.name]),
         ),
       )
       setLoading(false)

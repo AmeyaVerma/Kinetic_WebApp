@@ -217,9 +217,12 @@ function DupesModal({ table, rows, onClose, onDone }: { table: MasterTable; rows
   )
 }
 
+/** Shipping lines and vessels hold no GSTIN; asking for one made both lists fail and show 0 here. */
+const NO_GSTIN = new Set<MasterTable>(['cfs_lines', 'cfs_vessels'])
+
 /** Masters hub (RKS masters page): a count per master, what waits for review and one search across them. */
 export function MastersHub({ onOpen }: { onOpen: (tab: string) => void }) {
-  const lists = (Object.keys(MASTERS) as MasterTable[]).map((t) => ({ t, r: useRows<Row>(t, { select: 'id, name, review_status, gstin', limit: 5000 }) })) // eslint-disable-line react-hooks/rules-of-hooks
+  const lists = (Object.keys(MASTERS) as MasterTable[]).map((t) => ({ t, r: useRows<Row>(t, { select: NO_GSTIN.has(t) ? 'id, name, review_status' : 'id, name, review_status, gstin', limit: 5000 }) })) // eslint-disable-line react-hooks/rules-of-hooks
   const charges = useRows<Row>('cfs_charges', { select: 'id, name, review_status', limit: 1000 })
   const [q, setQ] = useBackState('cfs-masters-hub.q', '')
   const tabOf: Record<MasterTable, string> = { cfs_customers: 'customers', cfs_vendors: 'vendors', cfs_parties: 'parties', cfs_lines: 'lines', cfs_vessels: 'vessels' }

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Trash2 } from 'lucide-react'
 import type { Booking } from '../../lib/types'
+import { useDataStore } from '../../store/useDataStore'
 import { supabase } from '../../lib/supabaseClient'
 import { toastError } from '../ui/Toast'
 import { useKlMoney } from '../../lib/klMoney'
@@ -47,9 +48,12 @@ export function KlRatesTab({ booking, onPrefill }: { booking: Booking; onPrefill
   const add = async () => {
     if (!item || !amt || !booking.dbId || busy) return
     setBusy(true)
-    const { error } = await supabase.from('booking_charges').insert({ booking_id: booking.dbId, charge_code_id: item.id, item_id: item.id, charge_name: item.name, type: side, amount: amt, currency: cur, vendor_id: null })
+    const { data: made, error } = await supabase.from('booking_charges').insert({ booking_id: booking.dbId, charge_code_id: item.id, item_id: item.id, charge_name: item.name, type: side, amount: amt, currency: cur, vendor_id: null }).select('id').single()
     setBusy(false)
     if (error) { toastError(`The charge was not saved. ${error.message}`); return }
+    // Overview, Invoicing and the Profit report read the shared list
+    const line = { id: made.id as string, dbId: made.id as string, bookingId: booking.id, chargeCodeId: item.id, chargeName: item.name, type: side, amount: amt, currency: cur, vendorId: null }
+    useDataStore.setState((s) => ({ charges: [...s.charges, line] }))
     setItem(null); setAmt(0); setAdding(false); reload()
   }
   const remove = async (id: string) => {
@@ -58,6 +62,7 @@ export function KlRatesTab({ booking, onPrefill }: { booking: Booking; onPrefill
     const { data: gone, error } = await supabase.from('booking_charges').delete().eq('id', id).select('id')
     setBusy(false)
     if (error || !gone?.length) { toastError(`The charge was not removed. ${error?.message ?? 'Reload and try again.'}`); return }
+    useDataStore.setState((s) => ({ charges: s.charges.filter((c) => c.id !== id && c.dbId !== id) }))
     reload()
   }
 
