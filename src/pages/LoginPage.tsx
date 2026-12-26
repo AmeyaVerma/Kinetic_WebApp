@@ -7,6 +7,7 @@ import { hostCompanyKind } from '../lib/hostCompany'
 import { brandedLoginKind } from '../lib/companyAddress'
 import { isAgentLoginPath, isNotRecognised, pickerUrl } from '../lib/portalHost'
 import { loginKind } from '../lib/loginBrand'
+import { privacyLink } from '../lib/privacyPage'
 import { reducedMotion } from '../components/ui/motion'
 
 /**
@@ -98,6 +99,7 @@ export function LoginPage() {
   const forgot = mode === 'forgot'
   // Every address says "Sign in", staff and customers alike (Siddharth, 22 Dec: "we will obviously use the company login, not the customer login").
   const own = brandedLoginKind()
+  const privacy = privacyLink(hostCompanyKind())
   return (
     <AuthShell
       title={forgot ? 'Reset your password' : agentPage ? 'Agent sign in' : 'Sign in'}
@@ -175,6 +177,7 @@ export function LoginPage() {
           Booking with another company? <a href={pickerUrl(window.location.hostname)} className="font-semibold text-accent hover:underline">Choose company</a>
         </p>
       )}
+      {privacy && <p className="mt-5 text-center text-xs"><a href={privacy} target="_blank" rel="noopener" className="font-semibold text-accent hover:underline" data-testid="privacy-link">Privacy</a></p>}
     </AuthShell>
   )
 }

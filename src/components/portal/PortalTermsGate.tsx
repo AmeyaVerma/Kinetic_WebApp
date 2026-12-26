@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react'
 import { ShieldCheck } from 'lucide-react'
 import { Button } from '../ui/Button'
 import { supabase } from '../../lib/supabaseClient'
+import { useCompanyKind } from '../../lib/company'
+import { privacyLink } from '../../lib/privacyPage'
 
 interface Status {
   required: boolean
@@ -19,6 +21,7 @@ interface Status {
  * (a hash of the text) and the time, so changing the terms asks again.
  */
 export function PortalTermsGate() {
+  const privacy = privacyLink(useCompanyKind())
   const [status, setStatus] = useState<Status | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -64,6 +67,7 @@ export function PortalTermsGate() {
         ) : (
           <p className="text-xs text-muted">No further terms have been published yet.</p>
         )}
+        {privacy && <p className="text-sm"><a href={privacy} target="_blank" rel="noopener" className="font-semibold text-link hover:underline">How we keep your details</a></p>}
         {error && <p className="text-sm text-red-600">{error}</p>}
         <Button disabled={busy} onClick={() => void accept()}>
           {busy ? 'Saving…' : 'I accept'}
