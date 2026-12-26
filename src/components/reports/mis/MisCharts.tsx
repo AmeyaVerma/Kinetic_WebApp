@@ -43,12 +43,14 @@ export function Fall({ steps, label }: { steps: Step[]; label: string }) {
     const bars = steps.map((s) => { const from = s.cost ? run : 0, to = s.cost ? run + s.v : s.v; run = to; return { ...s, hi: Math.max(from, to), lo: Math.min(from, to), end: to } })
     const max = Math.max(1, ...bars.map((b) => b.hi)), min = Math.min(0, ...bars.map((b) => b.lo)), k = (bottom - top) / (max - min), Y = (v: number) => top + (max - v) * k
     const st = W / steps.length, bw = Math.min(44, st * 0.62)
+    // on a phone two amounts side by side would run into each other: the second one stands a line higher
+    const at = bars.reduce<number[]>((l, b, i) => { const y = Y(b.hi) - 8; return [...l, i > 0 && st < 66 && Math.abs(y - l[i - 1]) < 13 ? l[i - 1] - 13 : y] }, [])
     return <>
       {bars.map((b, i) => { const x = i * st + st / 2 - bw / 2, y = Y(b.hi), h = Math.max(1.5, (b.hi - b.lo) * k), word = b.name.split(' '), narrow = st < 78
         return <Hit key={b.name} x={i * st + 1} y={top - 22} w={st - 2} h={bottom - top + 60} name={`${b.name} ${signed(b.v)}`} tip={tip} at={{ x: i * st + st / 2, y: y - 14, body: <><b>{signed(b.v)}</b><br />{b.name}</> }}>
           {b.cost || b.v < 0 ? <rect x={x} y={y} width={bw} height={h} rx={3} fill={b.cost ? 'var(--mis-cost)' : 'var(--mis-a2)'} /> : <path d={up(x, y, bw, h)} fill="var(--mis-sales)" />}
           {i < bars.length - 1 && <line x1={x + bw + 2} x2={x + st - 2} y1={Y(b.end)} y2={Y(b.end)} stroke="var(--mis-join)" />}
-          <text className="v" x={i * st + st / 2} y={y - 8} textAnchor="middle">{signed(b.v)}</text>
+          <text className="v" x={i * st + st / 2} y={at[i]} textAnchor="middle">{signed(b.v)}</text>
           {narrow && word.length > 1 ? word.map((t, j) => <text key={t} x={i * st + st / 2} y={bottom + 19 + j * 15} textAnchor="middle">{t}</text>) : <text x={i * st + st / 2} y={bottom + 19} textAnchor="middle">{b.name}</text>}
         </Hit> })}
       <line x1={0} x2={W} y1={Y(0)} y2={Y(0)} stroke="var(--mis-base)" />

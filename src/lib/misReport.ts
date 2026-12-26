@@ -124,7 +124,7 @@ export function misOf(r: Report, d: MisData) {
   /** a month's office expenses, one line per name, biggest first */
   const office = (ym: string) => { const m = new Map<string, { name: string; inr: number }>(); for (const x of d.office ?? []) if (x.m === ym) { const k = key(x.name), g = m.get(k) ?? { name: x.name, inr: 0 }; g.inr += Number(x.inr); m.set(k, g) } return { rows: [...m.values()].sort((a, b) => b.inr - a.inr), waiting: d.office_wait?.[ym] ?? 0 } }
   /** where the containers of new bookings come from (imports) or go to (exports), biggest first, the rest as Others */
-  const lanes = (ym: string, max = 5) => { const l = group(month(ym).booked, (s) => (s.type === 'Import' ? port(s.pol) || 'POL not set' : `${port(s.pod)} (export)`)); return l.length <= max ? l : [...l.slice(0, max - 1), l.slice(max - 1).reduce((a, x) => ({ ...a, n: a.n + x.n, boxes: a.boxes + x.boxes, teu: a.teu + x.teu }), { name: 'Others', n: 0, boxes: 0, teu: 0 })] }
+  const lanes = (ym: string, max = 5) => { const l = group(month(ym).booked, (s) => (s.type === 'Import' ? port(s.pol) || 'POL not set' : `${port(s.pod) || 'POD not set'} (export)`)); return l.length <= max ? l : [...l.slice(0, max - 1), l.slice(max - 1).reduce((a, x) => ({ ...a, n: a.n + x.n, boxes: a.boxes + x.boxes, teu: a.teu + x.teu }), { name: 'Others', n: 0, boxes: 0, teu: 0 })] }
   return { month, group, lanes, office, customers, vendors, pace, noReceipts: !receipts.length, renewals: d.renewals ?? [], trend: from < 0 ? all.slice(-1) : all.slice(from), owedAge: ageing(r.receivable), payAge: ageing(r.payable) }
 }
 export type Mis = ReturnType<typeof misOf>

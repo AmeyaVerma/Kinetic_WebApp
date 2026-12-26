@@ -201,7 +201,7 @@ export function monthOf(r: Report, ym: string) {
   return {
     imps, here, toCome, weeks, owed: imps.reduce((a, s) => a + s.owed, 0), owedShips: imps.filter((s) => s.owed > 0), notInvoiced: imps.filter((s) => !s.invoiced && s.stage !== 'closed'), bills,
     received: r.invoices.filter((i) => inM(i.got_on)).reduce((a, i) => a + (i.total ? (Number(i.got) / Number(i.total)) * Number(i.inr ?? i.total) : 0), 0),
-    billedOut: r.invoices.filter((i) => i.kind === 'Tax Invoice' && inM(i.date)), created: r.ships.filter((s) => inM(s.created)),
+    billedOut: [...r.invoices, ...r.old].filter((i) => i.kind === 'Tax Invoice' && inM(i.date)), created: r.ships.filter((s) => inM(s.created)),
     sailed: r.ships.filter((s) => s.stage !== 'pipeline' && inM(s.etd)), doOut: r.ships.filter((s) => inM(s.doOut)),
     emptiesBack: r.ships.reduce((a, s) => a + s.boxes.filter((b) => inM(b.drop)).length, 0), closed: r.ships.filter((s) => s.stage === 'closed' && inM(s.closed_on)),
   }

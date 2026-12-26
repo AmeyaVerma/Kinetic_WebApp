@@ -37,3 +37,6 @@
 .mis-card :is(.mis-table, .mis-rank).keep { display: table !important; overflow: visible !important; }
 .mis-card :is(.mis-table, .mis-rank).keep :is(th, td) { position: static !important; background: transparent !important; box-shadow: none !important; white-space: normal; }
 .mis-card :is(.mis-table, .mis-rank).keep tbody th { font-weight: 400 !important; text-transform: none; } .mis-card .mis-table.keep td { white-space: nowrap; }
+/* five columns on a phone: words may break, an amount never */
+.mis-card .mis-table.keep.many :is(td, thead th:not(:first-child)) { padding-left: 8px; white-space: normal; }
+@media (max-width: 480px) { .mis-card .mis-table.keep.many :is(td, tbody th) { font-size: 12px; } }

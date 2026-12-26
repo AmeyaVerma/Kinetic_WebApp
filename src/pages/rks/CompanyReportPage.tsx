@@ -212,7 +212,7 @@ function Money({ r, sp, set, save }: { r: Report; sp: URLSearchParams; set: (k: 
       <Lines rows={[
         { k: 'in', label: 'To receive', sub: 'The same figure as Home, Invoicing and Finance', v: inrShort(inAll) },
         { k: 'out', label: 'To pay', sub: `${inrShort(sumInr(r.payable.filter((x) => x.days > 0)))} is past its due date`, v: inrShort(out), tone: 'danger' },
-        { k: 'net', label: inAll >= out ? 'Left over after all bills' : 'Short, if every bill is paid', v: inrShort(Math.abs(inAll - out)), tone: inAll >= out ? 'ok' : 'danger' },
+        { k: 'net', label: inAll >= out ? 'Left over after all bills' : 'Short, if every bill is paid', v: r.noBills ? 'Not known' : inrShort(Math.abs(inAll - out)), tone: r.noBills ? undefined : inAll >= out ? 'ok' : 'danger' },
       ]} />
     </Card>
     <Card title="What customers owe, by its parts"><Lines rows={(['tax', 'proforma', 'zoho', 'group'] as OwedPart[]).flatMap((k) => {
@@ -259,9 +259,9 @@ function Funds({ r, save }: { r: Report; save: Save }) {
   return <div className="space-y-3">
     <Card title="Next 30 days">
       <Lines rows={[
-        { k: 'n', label: 'Money needed', sub: 'Open bills, freight to lines on Collect shipments, and line locals', v: r.noBills ? 'Not known' : inrShort(f.next30.need), tone: 'danger' },
+        { k: 'n', label: 'Money needed', sub: 'Open bills, freight to lines on Collect shipments, and line locals', v: r.noBills ? 'Not known' : inrShort(f.next30.need), tone: r.noBills ? undefined : 'danger' },
         { k: 'c', label: 'Money coming', sub: 'Unpaid customer invoices, and what is still to be invoiced', v: inrShort(f.next30.come) },
-        { k: 's', label: short > 0 ? 'Short by' : 'Left over', sub: 'Bank balance is not counted', v: inrShort(Math.abs(short)), tone: short > 0 ? 'danger' : 'ok' },
+        { k: 's', label: short > 0 ? 'Short by' : 'Left over', sub: 'Bank balance is not counted', v: r.noBills ? 'Not known' : inrShort(Math.abs(short)), tone: r.noBills ? undefined : short > 0 ? 'danger' : 'ok' },
       ]} />
       {left > 0 && (
         <div className="border-t border-border bg-ers px-5 py-3" data-testid="funds-not-counted">
@@ -294,7 +294,7 @@ function Profit({ r, save, loss, all }: { r: Report; save: Save; /** only the bo
   const excel = () => save('Profit', ['Booking', 'Customer', 'Type', 'MBL terms', 'Sales without GST', 'Line invoices without GST', 'Prepaid freight, sell less buy', 'Profit', 'Missing'], f.profits.map((p) => [p.ship.ref, p.ship.customer, p.ship.type, p.terms.mbl, Math.round(p.sales), Math.round(p.cost), p.frMargin === null ? '' : Math.round(p.frMargin), p.missing.length ? '' : Math.round(p.profit), p.missing.join(', ')]))
   return <div className="space-y-3">
     <Card title="Profit so far"><Lines rows={[
-      { k: 'p', label: 'Profit', sub: `${f.done.length} of ${plural(f.profits.length, 'booking')} have every invoice in, without GST`, v: inrShort(f.profit), tone: f.profit < 0 ? 'danger' : 'ok' },
+      { k: 'p', label: 'Profit', sub: `${f.done.length} of ${plural(f.profits.length, 'booking')} have every invoice in, without GST`, v: r.noBills && !f.done.length ? 'Not known' : inrShort(f.profit), tone: r.noBills && !f.done.length ? undefined : f.profit < 0 ? 'danger' : 'ok' },
       { k: 's', label: 'On sales of', v: inrShort(f.sales) },
     ]} /><p className="border-t border-border px-5 py-2.5 text-[12.5px] text-text-muted">Collect: all sales invoices less all line invoices. Prepaid: ocean freight sell less buy, plus locals. Agent rebates are settled in the SOA and are not in here.</p></Card>
     <Card title="Each booking" right={<Button size="sm" variant="secondary" onClick={excel}><Download size={14} /> Excel</Button>}>{loss && <p className={`px-5 pb-2 ${muted}`}>Only bookings that made a loss <button type="button" className={link} onClick={all}>Show all</button></p>}<List<ProfitRow & { id: string }> rows={rows} max={15} empty={loss ? 'No booking with every invoice in made a loss.' : 'No booking has an invoice yet.'} cols={[
@@ -339,8 +339,8 @@ function Month({ r, ym, set }: { r: Report; ym: string; set: (k: Record<string, 
         <Lines rows={[
           { k: 'o', label: 'Customers still owe on these arrivals', sub: plural(m.owedShips.length, 'booking'), v: inrShort(m.owed), tone: m.owed ? 'danger' : 'ok' },
           { k: 'n', label: 'Arrivals with no invoice made yet', sub: `${plural(boxesOf(m.notInvoiced), 'container')}, amount not known until invoiced`, v: m.notInvoiced.length },
-          { k: 'b', label: 'Line and vendor bills due this month', sub: `${plural(m.bills.length, 'bill')} open in Zoho`, v: inrShort(sumInr(m.bills)), tone: m.bills.length ? 'danger' : undefined },
-          { k: 'old', label: 'Bills still open from earlier', v: inrShort(sumInr(r.payable.filter((p) => !!p.due && p.due.slice(0, 7) < ym))), tone: 'danger' },
+          { k: 'b', label: 'Line and vendor bills due this month', sub: r.noBills ? 'No bill is in the ERP' : `${plural(m.bills.length, 'bill')} open in Zoho`, v: r.noBills ? 'Not entered' : inrShort(sumInr(m.bills)), tone: m.bills.length ? 'danger' : undefined },
+          { k: 'old', label: 'Bills still open from earlier', v: r.noBills ? 'Not entered' : inrShort(sumInr(r.payable.filter((p) => !!p.due && p.due.slice(0, 7) < ym))), tone: r.noBills ? undefined : 'danger' },
           { k: 'r', label: 'Received this month, with TDS', v: inrShort(m.received), tone: 'ok' },
           { k: 't', label: 'Tax invoices raised', sub: plural(m.billedOut.length, 'invoice'), v: inrShort(m.billedOut.reduce((a, i) => a + Number(i.inr ?? i.total), 0)) },
         ]} />
