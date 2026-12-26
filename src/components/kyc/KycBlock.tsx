@@ -164,12 +164,16 @@ function BookingKycBanner({ g, className }: { g: FfGate | null; className: strin
   if (!g || !(g.banner || g.blocked)) return null
   // RKS (25 Dec, booking page of mockup 5): a booking that carries on needs one line, not a red block; a press shows which papers
   if (rks && !g.blocked) return (
-    <details data-testid="kyc-booking-banner" className={`${className} rounded-btn border border-red-300 bg-ers px-3 py-1.5 text-[13px] text-er`}>
+    <div data-testid="kyc-booking-banner" className={`${className} flex flex-wrap items-start gap-x-2 rounded-btn border border-red-300 bg-ers px-3 py-1.5 text-[13px] text-er`}>
+      {/* A14: the link stands beside the fold button, not inside it */}
+      <details className="min-w-0 flex-1 max-md:basis-full">
       <summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-2 gap-y-0.5 max-md:min-h-[40px]"><ShieldAlert size={14} aria-hidden="true" className="shrink-0" />
         <span className="font-semibold">{g.missing.length ? `${g.missing.length} KYC paper${g.missing.length === 1 ? '' : 's'} missing` : `KYC ${g.status}`}{g.partyName ? ` for ${g.partyName}` : ''}</span>
-        <span className="underline">Show</span><Link to={partyLink(g.partyId)} target="_blank" rel="noreferrer" className="ml-auto font-semibold underline max-md:ml-0">Open the KYC checklist</Link></summary>
+        <span className="underline">Show</span></summary>
       <p className="pb-1 pt-1.5">{g.missing.join(', ') || 'Papers'}. This booking carries on; new bookings for this customer are blocked until the papers are in.{g.overrideUntil ? ` Allowed by ${g.overrideBy ?? 'an Admin'} until ${fmtDate(g.overrideUntil)}: ${g.overrideReason}` : ''}</p>
-    </details>
+      </details>
+      <Link to={partyLink(g.partyId)} target="_blank" rel="noreferrer" className="font-semibold underline max-md:flex max-md:min-h-[40px] max-md:items-center">Open the KYC checklist</Link>
+    </div>
   )
   return (
     <div role="alert" data-testid="kyc-booking-banner" className={`${className} flex flex-wrap items-center gap-x-2 gap-y-1 rounded-btn border border-red-300 bg-ers px-3 py-2 text-sm font-medium text-er`}>

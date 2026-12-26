@@ -1,3 +1,4 @@
+import { RowOpen } from '../../../components/ui/RowOpen'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Card } from '../../../components/ui/Card'
@@ -133,7 +134,7 @@ function MyBookings({ me, money, bookings, invoices, unpaid, boxes, waiting, act
                 <tbody>
                   {list.map((b) => (
                     <tr key={b.booking_id} className="cursor-pointer border-b border-border last:border-0 hover:bg-accent-tint" onClick={() => onOpen(b.booking_id)}>
-                      <td className={TD}><span className="font-mono font-medium">{b.booking_ref}</span>
+                      <td className={TD}><span className="font-mono font-medium"><RowOpen onOpen={() => onOpen(b.booking_id)}>{b.booking_ref}</RowOpen></span>
                         <span className="block text-fs-caption text-text-muted">{b.direction} · {b.direction === 'Import' && b.eta ? `arrives ${fmtDate(b.eta)}` : b.etd ? `ETD ${fmtDate(b.etd)}` : 'no date yet'}</span></td>
                       <td className={TD}>{b.pol ?? '?'} → {b.pod ?? '?'}</td>
                       <td className={`${TD} whitespace-nowrap`}>{b.boxes ?? ''}</td>
@@ -360,7 +361,7 @@ function InvoicesTab({ invoices, onOpen }: { invoices: CustInvoice[]; onOpen: (i
           <tbody>
             {invoices.map((i) => (
               <tr key={i.invoice_id} className="cursor-pointer border-b border-border last:border-0 hover:bg-accent-tint" onClick={() => onOpen(i.booking_id)}>
-                <td className={TD}><span className="font-mono">{i.number}</span><span className="block text-fs-caption text-text-muted">{i.kind}</span></td>
+                <td className={TD}><span className="font-mono"><RowOpen onOpen={() => onOpen(i.booking_id)} label={`${i.number}, booking ${i.booking_ref}`}>{i.number}</RowOpen></span><span className="block text-fs-caption text-text-muted">{i.kind}</span></td>
                 <td className={`${TD} font-mono`}>{i.booking_ref}</td>
                 <td className={`${TD} font-mono`}>{fmtDate(i.invoice_date)}</td>
                 <td className={`${TD} font-mono`}>{fmtDate(i.due_date)}</td>
@@ -477,7 +478,7 @@ function BoxesTab({ boxes, onOpen }: { boxes: BoxWithMe[]; onOpen: (id: string) 
                 const st = stage(b)
                 return (
                   <tr key={b.container_no} className="cursor-pointer border-b border-border last:border-0 hover:bg-accent-tint" onClick={() => onOpen(b.booking_id)}>
-                    <td className={`${TD} font-mono`}>{boxNo(b.container_no)}</td>
+                    <td className={`${TD} font-mono`}><RowOpen onOpen={() => onOpen(b.booking_id)}>{boxNo(b.container_no)}</RowOpen></td>
                     <td className={TD}>{b.size_group ?? ''}</td>
                     <td className={`${TD} font-mono`}>{b.booking_ref}</td>
                     <td className={`${TD} font-mono`}>{fmtDate(b.clock_start)}</td>

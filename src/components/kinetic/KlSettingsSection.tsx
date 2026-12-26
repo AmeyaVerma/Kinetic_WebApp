@@ -34,6 +34,7 @@ const CHOICES: Record<string, { label: string; options: { v: unknown; l: string 
   hbl_equals_booking_no: { label: 'House BL number', options: [{ v: false, l: 'Own KLMTD series' }, { v: true, l: 'Same as the booking number' }] },
   csc_missing_blocks: { label: 'Box with no CSC date', options: [{ v: false, l: 'Can be picked up' }, { v: true, l: 'Cannot be picked up' }] },
   charges_from_list: { label: 'Charges only from the Invoice items list', options: [{ v: false, l: 'No, any charge can be typed' }, { v: true, l: 'Yes, once the list is filled' }] },
+  mailbox_connected: { label: 'Mailbox for sending mail', options: [{ v: false, l: 'Not connected, no mail is queued' }, { v: true, l: 'Connected' }] },
   release_before_payment: { label: 'BL or DO released before payment', options: [{ v: 'admin_approval', l: 'Needs an Admin approval' }] },
 }
 

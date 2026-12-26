@@ -1,3 +1,4 @@
+import { RowOpen } from '../ui/RowOpen'
 import { useCallback, useEffect, useState } from 'react'
 import { ArrowLeft, KeyRound } from 'lucide-react'
 import { Card } from '../ui/Card'
@@ -95,7 +96,7 @@ export function RksEmployees({ hr = false }: { hr?: boolean } = {}) {
         <tbody>
           {shown.map((p) => (
             <tr key={p.user_id} className="cursor-pointer border-b border-line last:border-0 hover:bg-surface-2" onClick={() => setOpen(p.user_id)}>
-              <td className="px-5 py-3"><p className="text-[13px] font-medium text-link">{p.name}</p><p className="text-[11px] text-muted">{p.email}</p></td>
+              <td className="px-5 py-3"><p className="text-[13px] font-medium text-link"><RowOpen onOpen={() => setOpen(p.user_id)}>{p.name}</RowOpen></p><p className="text-[11px] text-muted">{p.email}</p></td>
               <td className="px-3 py-3 text-xs">{roleName(p.role)}{!hasEmp(p) && <span className="ml-1.5 rounded-full bg-was px-2 py-[2px] text-[11px] font-semibold text-wa">No employee record</span>}</td>
               <td className="px-3 py-3 text-xs font-semibold">{p.status}{p.kyc_status === 'Rejected' ? ' · KYC rejected' : p.kyc_status === 'Submitted' ? ' · KYC waiting' : ''}{changes.some((c) => c.user_id === p.user_id) ? ' · KYC change waiting' : ''}</td>
               <td className="px-3 py-3 text-xs text-muted">{p.last_sign_in ? fmtDateTime(p.last_sign_in) : <span className="rounded-full bg-was px-2 py-[2px] text-[11px] font-semibold text-wa">Never signed in</span>}</td>
@@ -104,7 +105,7 @@ export function RksEmployees({ hr = false }: { hr?: boolean } = {}) {
           ))}
           {shownEmp.map((e) => (
             <tr key={e.id} className="cursor-pointer border-b border-line last:border-0 hover:bg-surface-2" onClick={() => setOpenEmp(e.id)} data-testid="no-login-row">
-              <td className="px-5 py-3"><p className="text-[13px] font-medium text-link">{e.name}</p><p className="text-[11px] text-muted">{e.code ?? ''}</p></td>
+              <td className="px-5 py-3"><p className="text-[13px] font-medium text-link"><RowOpen onOpen={() => setOpenEmp(e.id)}>{e.name}</RowOpen></p><p className="text-[11px] text-muted">{e.code ?? ''}</p></td>
               <td className="px-3 py-3 text-xs">{designationOf(e) || 'Employee'}<LicenceBadge e={e} /></td>
               <td className="px-3 py-3 text-xs font-semibold">{(e.status ?? 'Active') === 'Inactive' ? 'Left' : e.status ?? 'Active'}</td>
               <td className="px-3 py-3 text-xs text-muted">No ERP login</td>

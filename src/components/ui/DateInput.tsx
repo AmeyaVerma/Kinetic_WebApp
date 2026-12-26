@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ChangeEvent, type FocusEvent, type InputHTMLAttributes } from 'react'
 import { CalendarDays } from 'lucide-react'
+import { newKeys } from '../../lib/tabArrows'
 import { fmtInputDate, parseInputDate } from './format'
 
 /**
@@ -78,7 +79,8 @@ export function DateInput({ value, onChange, id, name, disabled, required, readO
           disabled={disabled}
           aria-label="Pick a date"
           onClick={() => { const el = picker.current; if (!el) return; try { el.showPicker() } catch { el.focus() } }}
-          className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-chip p-0.5 text-text-muted hover:text-text disabled:opacity-50"
+          // the press area is 24 px; the drawing stands where it was
+          className={`absolute top-1/2 -translate-y-1/2 rounded-chip text-text-muted hover:text-text disabled:opacity-50 ${newKeys() ? 'right-[3.5px] flex h-6 w-6 items-center justify-center' : 'right-1.5 p-0.5'}`}
         >
           <CalendarDays size={15} />
         </button>

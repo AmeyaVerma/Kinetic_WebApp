@@ -1,3 +1,4 @@
+import { RowOpen } from '../../../components/ui/RowOpen'
 import { klRpc } from '../klRelease'
 import type { KlSoaBalance } from '../klSoa'
 import { useCallback, useEffect, useMemo, useState } from 'react'
@@ -314,7 +315,7 @@ function Statements({ me, list, onChange }: { me: PortalMe; list: AgentStatement
               const net = Number(x.kinetic_due) - Number(x.agent_due)
               return (
                 <tr key={x.id} className="cursor-pointer border-b border-border last:border-0 hover:bg-accent-tint" onClick={() => setOpen(x.id)}>
-                  <td className={`${TD} font-mono`}>{x.ref}</td>
+                  <td className={`${TD} font-mono`}><RowOpen onOpen={() => setOpen(x.id)}>{x.ref}</RowOpen></td>
                   <td className={TD}>{monthText(x.month)}</td>
                   <td className={`${TD} text-right font-mono`}>{x.lines}{x.disputed ? <span className="block text-fs-caption text-chip-customs-fg">{x.disputed} disputed</span> : null}</td>
                   <td className={`${TD} text-right font-mono`}>{x.currency} {num(Math.abs(net))}<span className="block font-sans text-fs-caption text-text-muted">{net >= 0 ? 'you pay Kinetic' : 'Kinetic pays you'}</span></td>

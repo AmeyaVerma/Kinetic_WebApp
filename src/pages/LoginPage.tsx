@@ -107,9 +107,10 @@ export function LoginPage() {
     >
       <form onSubmit={submit}>
         <div>
-          <label className={authLabel}>{forgot ? 'Work email' : 'Username or email'}</label>
+          <label className={authLabel} htmlFor="login-who">{forgot ? 'Work email' : 'Username or email'}</label>
           <div className="relative">
             <input
+              id="login-who"
               type="text"
               name="username"
               autoComplete="username"
@@ -124,9 +125,10 @@ export function LoginPage() {
         </div>
         {!forgot && (
           <div>
-            <label className={authLabel}>Password</label>
+            <label className={authLabel} htmlFor="login-password">Password</label>
             <div className="relative">
               <input
+                id="login-password"
                 type={showPw ? 'text' : 'password'}
                 name="password"
                 autoComplete="current-password"
