@@ -196,7 +196,7 @@ export function InvoiceEditor({
   const [confirming, setConfirming] = useState(false)
   // F2: a credit or debit note needs a reason, and an Admin's approval before it is issued (server: migration 0216)
   const NOTE_REASONS = ['Rate correction', 'Waived charge', 'Wrong quantity', 'Detention', 'Port shifting', 'Extra charge', 'Other']
-  const isNote = isRks && (docType === 'credit_note' || docType === 'debit_note')
+  const isNote = (isRks || (klNvocc && notesFree)) && (docType === 'credit_note' || docType === 'debit_note')
   const [noteReason, setNoteReason] = useState('')
   const [noteNote, setNoteNote] = useState('')
   const isAdminUser = String(viewAs ?? user?.role) === 'admin'
