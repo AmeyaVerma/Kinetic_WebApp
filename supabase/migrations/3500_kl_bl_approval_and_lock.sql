@@ -14,6 +14,8 @@ alter table public.kl_bl_signoffs enable row level security;
 revoke all on public.kl_bl_signoffs from public, anon, authenticated;
 
 create or replace function public._kl_bl_needs_sign(p_type text) returns boolean language sql immutable set search_path to 'public' as $$ select coalesce(p_type, 'Draft') <> 'Draft' $$;
+revoke all on function public._kl_bl_needs_sign(text) from public, anon;
+grant execute on function public._kl_bl_needs_sign(text) to authenticated;
 
 /* a fingerprint of everything that prints on the BL: its type, what was typed on it, and what it takes from the booking and the parties */
 create or replace function public._kl_bl_stamp(p_booking uuid, p_type text, p_fields jsonb) returns text language sql stable security definer set search_path to 'public' as $$

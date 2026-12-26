@@ -22,13 +22,13 @@ assert.ok(shownSteps('Import', 1, [{ cfs_in: '2026-12-01' }]).some((s) => s.key 
 
 // the pasted gate list, with Kinetic's own check
 const step = imp.find((s) => s.key === 'empty_return')
-const boxes = [{ no: 'BEAU2108012', size: '20GP', d: { discharge: '2026-12-10' } }, { no: 'CMAU1239294', size: '20GP', d: { discharge: '2026-12-10', empty_return: '2026-12-20' } }]
+const boxes = [{ no: 'TSTU1000019', size: '20GP', d: { discharge: '2026-12-10' } }, { no: 'TSTU2239292', size: '20GP', d: { discharge: '2026-12-10', empty_return: '2026-12-20' } }]
 const read = (t, yes = {}) => readGateList(t, asGateBoxes(boxes), imp.map(asGateCol), asGateCol(step), T, null, yes, (x, _c, c, d) => klDateProblem(x, imp, c.field, d, T))
-assert.deepEqual(read('BEAU2108012 24-12-2026').map((l) => [l.state, l.id, l.date]), [['ready', 'BEAU2108012', '2026-12-24']])
-assert.equal(read('BEAU2108012 27-12-2026')[0].state, 'fix', 'a future date')
-assert.equal(read('BEAU2108012 01-12-2026')[0].state, 'fix', 'before the discharge')
-assert.equal(read('CMAU1239294 21-12-2026')[0].state, 'replace')
-assert.equal(read('BEAU2108021 24-12-2026')[0].meant, 'BEAU2108012', 'two figures swapped')
+assert.deepEqual(read('TSTU1000019 24-12-2026').map((l) => [l.state, l.id, l.date]), [['ready', 'TSTU1000019', '2026-12-24']])
+assert.equal(read('TSTU1000019 27-12-2026')[0].state, 'fix', 'a future date')
+assert.equal(read('TSTU1000019 01-12-2026')[0].state, 'fix', 'before the discharge')
+assert.equal(read('TSTU2239292 21-12-2026')[0].state, 'replace')
+assert.equal(read('TSTU1000091 24-12-2026')[0].meant, 'TSTU1000019', 'two figures swapped')
 
 // one entry per booking, most urgent first
 const row = (o) => ({ booking_id: o.ref, ref: 'A', closed: false, direction: 'Import', customer: 'C', vessel: null, line: null, pol: 'X', pod: 'Y', final: null, hbl_no: 'KLMTD1', mbl_no: null, etd: null, eta: null, legs: 1, cutoff: null, booked: 1, type: '20GP', stage_no: 5, stage: 'Arrived', held: false,
