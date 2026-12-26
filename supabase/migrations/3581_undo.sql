@@ -10,4 +10,5 @@ do $m$ begin
   perform pg_temp.swap('public.fin_staff_ar(text, date, date)', $a$if p_mode = 'open' and public._rks_pay_rules(v_t) then$a$, $a$if p_mode = 'open' and public.is_rks_tenant(v_t) then$a$);
 end $m$;
 drop function public.mis_report_data();
+drop function public._mis_salaries(uuid, date);
 drop function public._nv_report_bookings(uuid);

@@ -8,8 +8,10 @@ import { portShown } from './portDisplay'
  *  New bookings   by the day the booking request came in; the day it was added when that is not entered (the rule of Reports and Home).
  *  Sales          tax invoices and debit notes of the month less credit notes, without GST. The ERP's invoice and its Zoho copy count once.
  *  Costs          Zoho bills of the month, and uploaded line invoices whose bill is not in Zoho yet, without GST.
- *  Office         the month's office expenses (SQL 3580) before GST that is claimed back. Salaries are not in there.
- *  Left over      sales less costs less office. With no bill in the month it is not known, and the report says so instead of showing the sales as profit.
+ *  Office         the month's office expenses (SQL 3580) before GST that is claimed back.
+ *  Staff          the month's total salaries, for Admins only, by the month they are for (SQL 3581). With one person paid the database gives office and staff together and no
+ *                 separate figure. A month with none entered says so and is called "before salaries"; it is never compared as if it were better.
+ *  Left over      sales less costs less office less salaries. With no bill in the month it is not known, and the report says so instead of showing the sales as profit.
  *  Received       customer payments by the day they came in, with the TDS they cut.
  *  What customers owe and what we owe are as on today: what stood open on an older month's last day is not kept anywhere, so it is never shown as if it were.
  *  Sister companies are left out, as on the Company report.
@@ -19,7 +21,7 @@ export interface MisData {
   booked: Record<string, string>; zdocs: MisDoc[]
   credits: { id: string; no: string; party: string | null; date: string | null; net: number | null }[]
   receipts: { on: string; inr: number; tds: number; party: string | null; no: string }[]
-  office?: { m: string; name: string; inr: number }[]; /** monthly items with nothing typed, per month */ office_wait?: Record<string, number>; renewals?: { name: string; by: string }[]
+  office?: { m: string; name: string; inr: number }[]; /** monthly items with nothing typed, per month */ office_wait?: Record<string, number>; /** total salaries per month; one: a single person was paid, so inr is office and staff together (null when no office expense is typed) */ salaries?: { m: string; inr: number | null; one?: boolean }[]; renewals?: { name: string; by: string }[]
 }
 const isSister = (p: string | null | undefined) => /^(kinetic|rks|fedrex)\b/i.test((p ?? '').trim())
 const key = (s: string | null | undefined) => (s ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '')
@@ -57,8 +59,16 @@ export const ageing = (l: { days: number; inr: number | null }[]) => BANDS.map((
 export interface MisMonth {
   ym: string; booked: Ship[]; sailed: Ship[]; arrived: Ship[]; closed: Ship[]; doOut: Ship[]; teu: number; boxes: number; empties: number
   sales: number; salesN: number; oldN: number; buys: number; buysN: number; received: number; tds: number; margin: number | null
-  /** office expenses of the month; null when none is typed */ office: number | null; /** what is left; null when costs or sales are not in */ left: number | null
+  /** office expenses of the month; null when none is typed */ office: number | null; /** total salaries; null when not entered or not to be shown alone */ staff: number | null
+  /** one person paid: office and staff as one figure */ both: number | null; /** one person paid, with or without a figure */ one: boolean
+  /** what is left; null when costs or sales are not in */ left: number | null
 }
+/** the month's salaries are counted */
+export const paidIn = (m: MisMonth) => m.staff !== null || m.both !== null
+/** what is left before salaries; null when it is not known, or would give one person's pay away */
+export const beforePay = (m: MisMonth) => (m.margin === null || m.both !== null ? null : m.margin - (m.office ?? 0))
+/** The salaries of the month in one short sentence, for the places that do not show them as a line. */
+export const payNote = (m: MisMonth): string => (m.both !== null ? 'Staff salaries are included in office and staff costs.' : m.one ? 'Salaries are not counted yet: they are shown only together with office expenses, and none is typed.' : m.staff === null ? 'Salaries not entered for this month.' : '')
 
 export function misOf(r: Report, d: MisData) {
   const { sales, buys } = ledger(r, d)
@@ -68,13 +78,14 @@ export function misOf(r: Report, d: MisData) {
   const month = (ym: string): MisMonth => {
     const booked = r.ships.filter((s) => inM(bookedOn(s), ym)), sl = sales.filter((x) => inM(x.date, ym)), by = buys.filter((x) => inM(x.date, ym)), rc = receipts.filter((x) => inM(x.on, ym))
     const s = sum(sl, (x) => x.net), b = sum(by, (x) => x.net), of = (d.office ?? []).filter((x) => x.m === ym), office = of.length ? sum(of, (x) => Number(x.inr)) : null, margin = by.length && sl.length ? s - b : null
+    const pay = (d.salaries ?? []).find((x) => x.m === ym), one = !!pay?.one, both = one && pay!.inr !== null ? Number(pay!.inr) : null, staff = pay && !one && pay.inr !== null ? Number(pay.inr) : null
     return {
       ym, booked, teu: sum(booked, (x) => x.teu), boxes: boxesOf(booked),
       sailed: r.ships.filter((x) => x.stage !== 'pipeline' && inM(x.etd, ym)), arrived: r.ships.filter((x) => (x.type === 'Import' || x.nv) && (x.stage === 'arrived' || x.stage === 'closed') && inM(x.arrivedOn, ym)),
       closed: r.ships.filter((x) => x.stage === 'closed' && inM(x.closed_on, ym)), doOut: r.ships.filter((x) => inM(x.doOut, ym)), empties: sum(r.ships, (x) => x.boxes.filter((q) => inM(q.drop, ym)).length),
       sales: s, salesN: sl.length, oldN: sl.filter((x) => x.old).length, buys: b, buysN: by.length, received: sum(rc, (x) => x.inr), tds: sum(rc, (x) => x.tds),
       // with no purchase in the month there is nothing to take off, so no margin is claimed
-      margin, office, left: margin === null ? null : margin - (office ?? 0),
+      margin, office, staff, both, one, left: margin === null ? null : margin - (both ?? (office ?? 0) + (staff ?? 0)),
     }
   }
   /** who and where, for one month's new bookings */
@@ -143,6 +154,17 @@ function moved(a: MisMonth, b: MisMonth, last: string, running: boolean): string
   if (s !== 0 && up === cUp) return up && c < s ? `${sales} and line costs only ${c}%.` : up ? `${sales}, but line costs rose ${c}%.` : `${sales} and line costs ${c}%.`
   return `${sales} while line costs ${cUp ? 'rose' : 'fell'} ${c}%.`
 }
+/** One month against another, like with like: a cost that only one of them holds is left out of both, and the words say so. */
+export function versus(a: MisMonth, b: MisMonth): { d: number; base: number; note: string } | null {
+  if (a.left === null || b.left === null) return null
+  const has = (m: MisMonth) => m.office !== null || m.both !== null, solo = a.both !== null || b.both !== null, out = (w: string) => `, both before ${w}`
+  if (paidIn(a) === paidIn(b) && has(a) === has(b)) return { d: a.left - b.left, base: b.left, note: '' }
+  if (solo || (paidIn(a) !== paidIn(b) && has(a) !== has(b))) return { d: a.margin! - b.margin!, base: b.margin!, note: out('office and salary costs') }
+  if (paidIn(a) !== paidIn(b)) return { d: beforePay(a)! - beforePay(b)!, base: beforePay(b)!, note: out('salaries') }
+  return { d: a.margin! - (a.staff ?? 0) - b.margin! + (b.staff ?? 0), base: b.margin! - (b.staff ?? 0), note: out('office expenses') }
+}
+/** "Left after line, office and salary costs" */
+export const leftWord = (m: MisMonth) => { const l = ['line', ...(m.office !== null || m.both !== null ? ['office'] : []), ...(paidIn(m) ? ['salary'] : [])]; return `Left after ${l.length > 1 ? `${l.slice(0, -1).join(', ')} and ` : ''}${l[l.length - 1]} costs` }
 export function headOf(r: Report, mis: Mis, ym: string): MisHead {
   const running = ym === r.today.slice(0, 7), a = mis.month(ym), b = mis.month(ymAdd(ym, -1)), last = monthName(ymAdd(ym, -1)), whole = running ? `all of ${last}` : last
   const late = over60(r), anyLate = sumInr(r.receivable.filter((x) => x.days > 0))
@@ -153,11 +175,12 @@ export function headOf(r: Report, mis: Mis, ym: string): MisHead {
     const d = a.sales - b.sales
     return out(running ? 'Sales so far' : 'Sales', inrWord(a.sales), b.salesN && a.salesN ? `${inrShort(Math.abs(d))} ${d >= 0 ? 'more' : 'less'}` : '', b.salesN && a.salesN ? `than ${whole}` : '', why, a.salesN ? moved(a, b, last, running) : '', weak)
   }
-  const label = `Left after line${a.office === null ? '' : ' and office'} costs${running ? ', so far' : ''}`, tail = a.office === null ? `No office expense is typed for ${monthName(ym)}.` : ''
-  if (b.left === null) return out(label, inrWord(a.left), '', `${last} has no full figure to compare with`, moved(a, b, last, running), tail, weak)
-  const d = a.left - b.left, near = Math.abs(d) <= Math.max(1, Math.abs(b.left) * 0.05)
+  const label = `${leftWord(a)}${running ? ', so far' : ''}${paidIn(a) ? '' : ', before salaries'}`, tail = [a.office === null && a.both === null && !a.one ? `No office expense is typed for ${monthName(ym)}.` : '', a.both === null ? payNote(a) : ''].filter(Boolean).join(' ')
+  const v = versus(a, b)
+  if (!v) return out(label, inrWord(a.left), '', `${last} has no full figure to compare with`, moved(a, b, last, running), tail, weak)
+  const d = v.d, near = Math.abs(d) <= Math.max(1, Math.abs(v.base) * 0.05)
   const lead = running ? (d > 0 && !near ? `Already better than ${last}.` : `${monthName(ym)} is still running.`) : near ? `Much the same as ${last}.` : d > 0 ? 'A better month.' : 'A weaker month.'
-  return out(label, inrWord(a.left), near ? 'About the same' : `${inrShort(Math.abs(d))} ${d > 0 ? 'more' : 'less'}`, near ? `as ${whole}` : `than ${whole}`, lead, moved(a, b, last, running), tail, weak)
+  return out(label, inrWord(a.left), near ? 'About the same' : `${inrShort(Math.abs(d))} ${d > 0 ? 'more' : 'less'}`, `${near ? 'as' : 'than'} ${whole}${v.note}`, lead, moved(a, b, last, running), tail, weak)
 }
 
 /* ── what to look at: as on today, each line opens its list ── */
@@ -172,6 +195,8 @@ export function lookAt(r: Report, mis: Mis, losses: { profit: number }[], ym: st
   else { const n = noBill(r).length; if (n) out.push({ key: 'nobill', bold: many(n, 'sailed booking'), text: `${n === 1 ? 'has' : 'have'} no line invoice yet, so ${n === 1 ? 'its' : 'their'} profit may still fall.`, to: '/company?tab=ships&bill=none' }) }
   const wait = mis.office(ym).waiting
   if (wait) out.push({ key: 'office', bold: many(wait, 'office bill'), text: `${wait === 1 ? 'is' : 'are'} not typed for ${monthName(ym)}.`, to: `/finance/office-expenses${ym === now ? '' : `?m=${ym}`}` })
+  // at Kinetic there is no place to enter them yet, so nobody is sent looking for one
+  if (ym < now && !r.kl && !paidIn(mis.month(ym)) && !mis.month(ym).one) out.push({ key: 'pay', bold: 'Salaries', text: `are not entered for ${monthName(ym)}, so what is left is too high.`, to: '/hr' })
   if (mis.renewals.length) { const past = mis.renewals.filter((x) => x.by < r.today).length; out.push({ key: 'renew', bold: many(mis.renewals.length, 'renewal'), text: `${mis.renewals.length === 1 ? 'is' : 'are'} due in the next 30 days${past ? `, ${past} already late` : ''}.`, to: '/finance/office-expenses#renewals' }) }
   return out
 }

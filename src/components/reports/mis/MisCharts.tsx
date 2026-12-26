@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { inrShort } from '../../../lib/companyReport'
-import { ymWord, type Mis, type MisMonth } from '../../../lib/misReport'
+import { paidIn, ymWord, type Mis, type MisMonth } from '../../../lib/misReport'
 
 /**
  * Charts of the MIS tab, drawn at the size they stand in so the words never shrink on a phone. Every bar tells its figure on hover and with the keyboard;
@@ -32,7 +32,8 @@ export interface Step { name: string; v: number; /** a cost: hangs from the step
 /** Sales, what it cost, what is left. */
 export function stepsOf(m: MisMonth): Step[] {
   if (m.margin === null) return m.salesN ? [{ name: 'Sales', v: m.sales }] : []
-  return [{ name: 'Sales', v: m.sales }, { name: 'Lines, vendors', v: -m.buys, cost: true }, { name: 'Margin', v: m.margin }, ...(m.office === null ? [] : [{ name: 'Office', v: -m.office, cost: true }, { name: 'Left over', v: m.left! }])]
+  return [{ name: 'Sales', v: m.sales }, { name: 'Lines, vendors', v: -m.buys, cost: true }, { name: 'Margin', v: m.margin }, ...(m.both !== null ? [{ name: 'Office, staff', v: -m.both, cost: true }] : [...(m.office === null ? [] : [{ name: 'Office', v: -m.office, cost: true }]), ...(m.staff === null ? [] : [{ name: 'Staff salaries', v: -m.staff, cost: true }])]),
+    ...(m.office === null && !paidIn(m) ? [] : [{ name: paidIn(m) ? 'Left over' : 'Before salaries', v: m.left! }])]
 }
 export const signed = (v: number) => (v < 0 ? `-${inrShort(-v)}` : inrShort(v))
 export function Fall({ steps, label }: { steps: Step[]; label: string }) {
@@ -43,12 +44,12 @@ export function Fall({ steps, label }: { steps: Step[]; label: string }) {
     const max = Math.max(1, ...bars.map((b) => b.hi)), min = Math.min(0, ...bars.map((b) => b.lo)), k = (bottom - top) / (max - min), Y = (v: number) => top + (max - v) * k
     const st = W / steps.length, bw = Math.min(44, st * 0.62)
     return <>
-      {bars.map((b, i) => { const x = i * st + st / 2 - bw / 2, y = Y(b.hi), h = Math.max(1.5, (b.hi - b.lo) * k), word = b.name.split(', '), narrow = st < 78
+      {bars.map((b, i) => { const x = i * st + st / 2 - bw / 2, y = Y(b.hi), h = Math.max(1.5, (b.hi - b.lo) * k), word = b.name.split(' '), narrow = st < 78
         return <Hit key={b.name} x={i * st + 1} y={top - 22} w={st - 2} h={bottom - top + 60} name={`${b.name} ${signed(b.v)}`} tip={tip} at={{ x: i * st + st / 2, y: y - 14, body: <><b>{signed(b.v)}</b><br />{b.name}</> }}>
           {b.cost || b.v < 0 ? <rect x={x} y={y} width={bw} height={h} rx={3} fill={b.cost ? 'var(--mis-cost)' : 'var(--mis-a2)'} /> : <path d={up(x, y, bw, h)} fill="var(--mis-sales)" />}
           {i < bars.length - 1 && <line x1={x + bw + 2} x2={x + st - 2} y1={Y(b.end)} y2={Y(b.end)} stroke="var(--mis-join)" />}
           <text className="v" x={i * st + st / 2} y={y - 8} textAnchor="middle">{signed(b.v)}</text>
-          {narrow && word.length > 1 ? word.map((t, j) => <text key={t} x={i * st + st / 2} y={bottom + 19 + j * 15} textAnchor="middle">{t}{j === 0 ? ',' : ''}</text>) : <text x={i * st + st / 2} y={bottom + 19} textAnchor="middle">{b.name}</text>}
+          {narrow && word.length > 1 ? word.map((t, j) => <text key={t} x={i * st + st / 2} y={bottom + 19 + j * 15} textAnchor="middle">{t}</text>) : <text x={i * st + st / 2} y={bottom + 19} textAnchor="middle">{b.name}</text>}
         </Hit> })}
       <line x1={0} x2={W} y1={Y(0)} y2={Y(0)} stroke="var(--mis-base)" />
     </>

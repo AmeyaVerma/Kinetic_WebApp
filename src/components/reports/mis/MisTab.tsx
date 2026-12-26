@@ -8,7 +8,7 @@ import { useCompanyBrand } from '../../../lib/useCompanyBrand'
 import { useAuthStore } from '../../../store/useAuthStore'
 import { inrShort, sumInr, type Report } from '../../../lib/companyReport'
 import { fundsOf } from '../../../lib/companyFunds'
-import { change, headOf, inrWord, lookAt, monthName, ymAdd, ymWord, type Mis } from '../../../lib/misReport'
+import { change, headOf, inrWord, lookAt, monthName, payNote, ymAdd, ymWord, type Mis } from '../../../lib/misReport'
 import { misPdf, misSheet } from '../../../lib/misFiles'
 import { downloadXlsx } from '../../../lib/dsrDownload'
 import { dmy } from '../../../lib/officeExpenses'
@@ -18,8 +18,8 @@ import '../../finance/section/office.css'
 import './mis.css'
 
 /**
- * MIS report: a tab of the Company report, RKS and Kinetic (the owner's approved design, 26 Dec 2026). One month at a time: what is left after line and
- * office costs, where the money went, six months side by side, who owes, and what to look at. Rules in lib/misReport.ts; PDF and Excel in lib/misFiles.ts.
+ * MIS report: a tab of the Company report, RKS and Kinetic (the owner's approved design, 26 Dec 2026). One month at a time: what is left after line, office and
+ * salary costs (only the month's total salaries, for Admins), where the money went, six months side by side, who owes, and what to look at. Rules in lib/misReport.ts; PDF and Excel in lib/misFiles.ts.
  * Admins only, in the database too (SQL 3581).
  */
 const Box = ({ title, sub, right, children }: { title: ReactNode; sub?: ReactNode; right?: ReactNode; children: ReactNode }) => <Card className="mis-card"><div className="flex items-start justify-between gap-3"><h2>{title}</h2>{right}</div>{sub && <p className="mis-mut">{sub}</p>}{children}</Card>
@@ -68,7 +68,7 @@ export function MisTab({ r, sp, set }: { r: Report; sp: URLSearchParams; set: (k
   const hero = <InHero>
     <div className="page-header flex flex-wrap items-end justify-between gap-3"><div className="min-w-0"><p>Company report, MIS{head?.running ? `, up to ${dmy(r.today)}` : ''}</p><h1>{ymWord(ym)}{head?.running ? ', so far' : ''}</h1></div>
       <div className="flex flex-wrap items-center gap-2"><button type="button" className="ops-btn" disabled={!mis || !!busy} onClick={() => void get('excel')}><Download size={15} aria-hidden="true" /> {busy === 'excel' ? 'Making it' : 'Excel'}</button><button type="button" className="ops-btn ops-btn-primary" disabled={!mis || !!busy} onClick={() => void get('pdf')}><FileText size={15} aria-hidden="true" /> {busy === 'pdf' ? 'Making it' : 'PDF'}</button></div></div>
-    <div className="mis-hero" data-testid="mis-head"><div><p className="mis-soft">{head?.label ?? 'Left after line and office costs'}</p><p className="mis-big">{head?.big ?? '–'}</p>{head && (head.bold || head.rest) && <p className="mt-1.5 text-[13.5px]"><b>{head.bold}</b> {head.rest}</p>}</div><p className="mis-say">{head?.say}</p></div>
+    <div className="mis-hero" data-testid="mis-head"><div><p className="mis-soft">{head?.label ?? 'Left after costs'}</p><p className="mis-big">{head?.big ?? '–'}</p>{head && (head.bold || head.rest) && <p className="mt-1.5 text-[13.5px]"><b>{head.bold}</b> {head.rest}</p>}</div><p className="mis-say">{head?.say}</p></div>
   </InHero>
   if (!mis) return <>{hero}<Card className="mis-card">{mis === null ? <p role="alert">The MIS report could not be read just now. Reload to try again.</p> : <div className="space-y-3" aria-busy="true">{[0, 1, 2].map((i) => <span key={i} className="shimmer block h-10 rounded-chip" />)}</div>}</Card></>
 
@@ -85,10 +85,10 @@ export function MisTab({ r, sp, set }: { r: Report; sp: URLSearchParams; set: (k
       <Tile label="Arrival to DO" value={pa ? `${pa.days} days` : 'None yet'} now={pa?.days ?? null} last={pb?.days ?? null} was={() => last} running={run} less />
     </div>
     <div className="mis-g2">
-      <Both title="Where the money went" name="Where the money went" sub={`${monthName(ym)}${run ? ' so far' : ''}, without GST`} chart={steps.length ? <><Fall steps={steps} label="Sales, what it cost and what is left" />{a.margin === null && <p className="mis-mut">{r.noBills ? 'No line or vendor bill is in the ERP, so costs are not known.' : 'No line or vendor bill of this month is in yet.'}</p>}{a.margin !== null && a.office === null && <p className="mis-mut">No office expense is typed for this month.</p>}</> : <p className="mis-mut py-8">No invoice is made in this month.</p>}
+      <Both title="Where the money went" name="Where the money went" sub={`${monthName(ym)}${run ? ' so far' : ''}, without GST`} chart={steps.length ? <><Fall steps={steps} label="Sales, what it cost and what is left" />{a.margin === null && <p className="mis-mut">{r.noBills ? 'No line or vendor bill is in the ERP, so costs are not known.' : 'No line or vendor bill of this month is in yet.'}</p>}{a.margin !== null && a.office === null && !a.one && <p className="mis-mut">No office expense is typed for this month.</p>}{a.margin === null && a.staff !== null ? <p className="mis-mut">Staff salaries: {inrWord(a.staff)}</p> : payNote(a) && <p className="mis-mut">{payNote(a)}</p>}</> : <p className="mis-mut py-8">No invoice is made in this month.</p>}
         table={<Table heads={['Figure', 'Amount']} rows={steps.map((s) => [s.name, <b key="v">{signed(s.v)}</b>])} />} />
       <Both title="Sales and costs" name="Sales and costs" chart={<><p className="-mt-2 mb-2 flex flex-wrap gap-x-3.5 gap-y-1"><span><span className="mis-key" style={{ background: 'var(--mis-sales)' }} aria-hidden="true" />Sales</span><span><span className="mis-key" style={{ background: 'var(--mis-cost)' }} aria-hidden="true" />Lines and vendors</span><span className="mis-mut">{u.word}, last {mis.trend.length} month{mis.trend.length === 1 ? '' : 's'}</span></p><Pairs months={mis.trend} at={ym} label="Sales and costs by month" /></>}
-        table={<Table heads={['Month', 'Sales', 'Lines and vendors', 'Office']} rows={mis.trend.map((m) => [ymWord(m.ym, false), m.salesN ? inrWord(m.sales) : 'None', m.buysN ? inrWord(m.buys) : 'Not entered', m.office === null ? 'Not typed' : inrWord(m.office)])} />} />
+        table={<Table heads={['Month', 'Sales', 'Lines and vendors', 'Office', 'Staff salaries']} rows={mis.trend.map((m) => [ymWord(m.ym, false), m.salesN ? inrWord(m.sales) : 'None', m.buysN ? inrWord(m.buys) : 'Not entered', m.both !== null ? inrWord(m.both) : m.office === null ? 'Not typed' : inrWord(m.office), m.both !== null ? 'In office' : m.staff === null ? 'Not entered' : inrWord(m.staff)])} />} />
     </div>
     <div className="mis-g2">
       <Ages title="Customers owe us" rows={mis.owedAge} to="/company?tab=money" today={r.today} />
@@ -99,11 +99,11 @@ export function MisTab({ r, sp, set }: { r: Report; sp: URLSearchParams; set: (k
       <Box title="Busiest lanes, TEU"><Rank name="Busiest lanes, TEU" rows={lanes.map((l) => ({ name: l.name, v: l.teu }))} show={String} empty="No new booking in this month." /></Box>
     </div>
     <div className="mis-g2">
-      <Box title={office.rows.length ? `Office expenses ${inrWord(offSum)}` : 'Office expenses'} right={<Link to={`/finance/office-expenses${ym === now ? '' : `?m=${ym}`}`} className="mis-flip -my-1 max-md:-my-2.5 inline-flex shrink-0 items-center no-underline" aria-label="List: office expenses">List</Link>}>
-        <Rank name="Office expenses" rows={offRows.map((x) => ({ name: x.name, v: x.inr }))} show={(v) => `₹${Math.round(v).toLocaleString('en-IN')}`} empty={`No office expense is typed for ${monthName(ym)}.`} />
-        <p className="mis-mut mt-3 text-[12px]">Before GST that is claimed back. Salaries are not included.</p></Box>
+      <Box title={a.both !== null ? `Office and staff costs ${inrWord(a.both)}` : office.rows.length ? `Office expenses ${inrWord(offSum)}` : 'Office expenses'} right={<Link to={`/finance/office-expenses${ym === now ? '' : `?m=${ym}`}`} className="mis-flip -my-1 max-md:-my-2.5 inline-flex shrink-0 items-center no-underline" aria-label="List: office expenses">List</Link>}>
+        <Rank name="Office expenses" rows={offRows.map((x) => ({ name: x.name, v: x.inr }))} show={(v) => `₹${Math.round(v).toLocaleString('en-IN')}`} empty={a.both !== null ? 'Staff salaries are included, so the single lines are not listed here.' : `No office expense is typed for ${monthName(ym)}.`} />
+        <p className="mis-mut mt-3 text-[12px]">Before GST that is claimed back.</p></Box>
       <Box title="What to look at" sub={`As on ${dmy(r.today)}`}>{look.length ? <ul className="mis-look">{look.map((l) => <li key={l.key}><Link to={l.to}><span><b className="font-semibold">{l.bold}</b> {l.text}</span></Link></li>)}</ul> : <p className="mis-mut mt-2">Nothing needs a look.</p>}</Box>
     </div>
-    <p className="px-1 text-[12px]" style={{ color: 'var(--text-2)' }}>Sales and costs count in the month of their invoice or bill date, without GST. {sumInr(r.group) ? 'What group companies owe is left out. ' : ''}Salaries are not in this report.</p>
+    <p className="px-1 text-[12px]" style={{ color: 'var(--text-2)' }}>Sales and costs count in the month of their invoice or bill date, without GST. {sumInr(r.group) ? 'What group companies owe is left out. ' : ''}Salaries count in the month they are for, as one total that only Admins see.</p>
   </>
 }
