@@ -103,6 +103,8 @@ export interface RksInvoice {
 
 type Row = Record<string, unknown>
 const s = (v: unknown) => (v == null ? null : String(v))
+/** a container that has no number yet */
+const NO_NUMBER = 'No number yet'
 const b = (v: unknown) => v === true
 
 function toShipment(r: Row): RksShipmentRow {
@@ -156,7 +158,7 @@ export async function loadRksShipment(ref: string): Promise<RksShipmentDetail | 
     notifyParty: s(r.notify_party), commodity: s(r.commodity), packages: s(r.packages), packageType: s(r.package_type),
     grossWeightKg: s(r.gross_weight_kg), freeDays: Number(r.free_days ?? 0), freeUntil: s(r.free_until),
     canRequestDo: b(r.can_request_do), canSendSi: b(r.can_send_si), doRequested: b(r.do_requested),
-    containers: ((r.containers ?? []) as Row[]).map((c) => ({ containerNo: String(c.container_no), sizeType: s(c.size_type), sealNo: s(c.seal_no) })),
+    containers: ((r.containers ?? []) as Row[]).map((c) => ({ containerNo: s(c.container_no) ?? NO_NUMBER, sizeType: s(c.size_type), sealNo: s(c.seal_no) })),
     documents: ((r.documents ?? []) as Row[]).map((d) => ({ id: String(d.id), slot: String(d.slot), version: Number(d.version ?? 1), fileName: String(d.file_name ?? ''), publishedAt: String(d.published_at ?? '') })),
   }
 }
@@ -295,7 +297,7 @@ export async function loadRksDetention(): Promise<RksBox[]> {
   if (error) throw new Error(error.message)
   const n = (v: unknown) => (v == null ? null : Number(v))
   return ((data ?? []) as Row[]).map((r) => ({
-    ref: String(r.ref), containerNo: String(r.container_no), sizeType: s(r.size_type), dischargedOn: s(r.discharged_on), returnedOn: s(r.returned_on),
+    ref: String(r.ref), containerNo: s(r.container_no) ?? NO_NUMBER, sizeType: s(r.size_type), dischargedOn: s(r.discharged_on), returnedOn: s(r.returned_on),
     freeDays: n(r.free_days), freeEndsOn: s(r.free_ends_on), daysUsed: n(r.days_used), daysLeft: n(r.days_left), overDays: Number(r.over_days ?? 0),
     amount: n(r.amount), currency: s(r.currency), risk: String(r.risk ?? ''),
   }))

@@ -363,12 +363,12 @@ function ShipmentPage({ company, rules, tenantId, canWrite, invoices, onChanged 
           <PCard title="Containers" pad={false}>
             {d.containers.length === 0 ? <Empty>No containers listed yet.</Empty> : (
               <ul className={ROWS}>
-                {d.containers.map((c) => {
+                {d.containers.map((c, i) => {
                   const box = boxes.find((b) => b.containerNo === c.containerNo)
                   const line = box ? boxLine(box, kinetic ? { export: !import_ } : undefined) : null
                   const tone = line?.tone === 'bad' ? 'text-danger' : line?.tone === 'warn' ? 'text-warning' : line?.tone === 'ok' ? 'text-success' : 'text-text-muted'
                   return (
-                    <li key={c.containerNo} className="px-5 py-3">
+                    <li key={`${c.containerNo}-${i}`} className="px-5 py-3">
                       <p className={`${MONO} font-semibold`}>{c.containerNo}</p>
                       <p className="text-[13px] text-text-muted">{[c.sizeType, c.sealNo ? `Seal ${c.sealNo}` : null].filter(Boolean).join(' · ') || '—'}</p>
                       {line && <p className={`mt-0.5 text-[13px] font-medium ${tone}`}>{line.text}</p>}
