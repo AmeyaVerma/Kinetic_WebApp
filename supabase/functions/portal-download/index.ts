@@ -99,6 +99,18 @@ Deno.serve(async (req) => {
       return await sign(userData.user.id, d.tenant_id, 'ff_doc_files', fileId, d.storage_path, d.file_name, 'ff-doc-files')
     }
 
+    // A paper for an agent: a TDR, a BL copy with it, or an SOA (SQL 3844), opened with { kind: 'agent_doc', id }.
+    // Asked with the caller's own token: kl_agent_doc_file answers only for the agent the paper was sent to.
+    if (body.kind === 'agent_doc') {
+      const docId = String(body.id ?? '')
+      if (!/^[0-9a-f-]{36}$/i.test(docId)) return fail(400, 'A document id is needed')
+      const { data: rows, error: rowErr } = await asUser.rpc('kl_agent_doc_file', { p_id: docId })
+      if (rowErr) return missingFn(rowErr) ? fail(404, 'That document is not on your portal.') : fail(500, rowErr.message)
+      const d = (rows as { tenant_id: string; storage_path: string; file_name: string }[] | null)?.[0]
+      if (!d) return fail(404, 'That document is not on your portal.')
+      return await sign(userData.user.id, d.tenant_id, 'agent_doc', docId, d.storage_path, d.file_name, 'ff-doc-files')
+    }
+
     // A booking document Kinetic attached (CRO, HBL, arrival notice, DO and the like), for a customer or an agent on
     // that booking. The row is read with the caller's own token, so the policy "portal reads its booking documents"
     // (portal_can_see_booking) decides; the file sits in the private booking-documents bucket. Invoices never go out

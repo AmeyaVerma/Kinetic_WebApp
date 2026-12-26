@@ -155,6 +155,8 @@ t('view as customer: only portal calls carry it, nothing is sent (3803)', () => 
   for (const u of [r + 'portal_view_as_start', r + 'notify_user', 'https://x/rest/v1/profiles', 'https://x/functions/v1/portal-download']) assert.equal(viewHeader(u, id), null);
   for (const u of ['rks_portal_decide_hbl_draft', 'rks_portal_report_payments', 'rks_portal_send_paper', 'portal_new_thread', 'portal_reply', 'portal_invite', 'portal_kyc_add', 'portal_saved_party_save', 'set_portal_email_pref']) { assert.ok(viewBlocks(r + u, 'POST', id), u); assert.ok(!viewBlocks(r + u, 'POST', null)); }
   assert.ok(viewBlocks('https://x/storage/v1/object/portal-request-files/a', 'POST', id) && !viewBlocks('https://x/storage/v1/object/sign/b/a', 'POST', id));
+  for (const u of ['kl_agent_collect', 'kl_agent_move_send', 'kl_agent_soa_send', 'kl_portal_request_booking']) assert.ok(viewBlocks(r + u, 'POST', id), u);
+  for (const u of ['kl_agent_bookings', 'kl_agent_moves', 'kl_agent_soas']) { assert.equal(viewHeader(r + u, id), id); assert.ok(!viewBlocks(r + u, 'POST', id), u); }
   for (const u of ['rks_portal_home', 'rks_portal_shipments', 'portal_threads_list', 'portal_profile']) assert.ok(!viewBlocks(r + u, 'POST', id), u);
 });
 t('booking form reads as a request, hold shows the customer line', () => {
@@ -205,17 +207,17 @@ t('no home: a customer of RKS or Kinetic never gets the old page with the statem
     assert.equal(pageWithoutHome(failed, 'customer', null, at), said);
     assert.equal(pageWithoutHome(failed, null, 'customer', at), said);
     assert.equal(pageWithoutHome(failed, 'agent', 'customer', at), said);
+    assert.equal(pageWithoutHome(failed, null, 'agent', at), said);
     assert.equal(pageWithoutHome(failed, 'unavailable', null, at), 'retry');
     assert.equal(pageWithoutHome(failed, null, 'unavailable', at), 'retry');
   }
   assert.equal(pageWithoutHome(false, null, null, 'rks'), 'closed'); // every login closed, still signed in
   assert.equal(pageWithoutHome(true, null, null, 'kinetic'), 'retry');
 });
-t('no home: Fedrex and agents keep the page they have', () => {
+t('no home: Fedrex keeps the page it has', () => {
   for (const failed of [true, false]) {
     assert.equal(pageWithoutHome(failed, null, null, 'fedrex'), 'old');
     assert.equal(pageWithoutHome(failed, null, null, null), 'old');
-    assert.equal(pageWithoutHome(failed, null, 'agent', null), 'old');
   }
 });
 t('the pages ask that rule: a failed home call is not read as "no home", and nothing else opens the old page', () => {

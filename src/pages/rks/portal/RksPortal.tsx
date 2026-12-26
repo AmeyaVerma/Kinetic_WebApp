@@ -101,7 +101,7 @@ function Portal({ user, home, onLeave }: PortalProps) {
 
   return (
     <PortalShell company={company} portal="customer" partyName={home.partyName} userName={user.name || user.email} menu={menu} onSignOut={() => (onLeave ? onLeave() : void signOut())}>
-      {kinetic && !viewingPortal() && <PortalTermsGate />}
+      {kinetic && !viewingPortal() && <PortalTermsGate company="kinetic" />}
       {error && <Banner tone="bad">{error}</Banner>}
       {!rows || !invoices ? (error && kinetic ? null : <Loading />) : (
         <Routes>

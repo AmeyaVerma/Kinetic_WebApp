@@ -1,0 +1,8 @@
+-- After 3842: every line should read ok. Catalog only, no customer data.
+select s k, case when to_regprocedure('public.' || s) is null then 'MISSING' when has_function_privilege('authenticated', to_regprocedure('public.' || s), 'execute') or has_function_privilege('anon', to_regprocedure('public.' || s), 'execute') then 'OPEN' else 'ok' end v
+  from (values ('_kl_agent_need()'), ('_kl_tdr_held(uuid)'), ('_kl_agent_tell_staff(text,text,text,boolean)'), ('_kl_box_text(uuid,uuid,text[])'), ('_kl_tdr_rows(uuid,date,jsonb)'), ('_kl_tdr_stamp(jsonb,date)'), ('_kl_tdr_calls(uuid,date,jsonb)'), ('_kl_agent_docs()')) x(s)
+union all select s, case when to_regprocedure('public.' || s) is null then 'MISSING' when has_function_privilege('anon', to_regprocedure('public.' || s), 'execute') then 'OPEN' when has_function_privilege('authenticated', to_regprocedure('public.' || s), 'execute') then 'ok' else 'CLOSED' end
+  from (values ('kl_tdr_list(date)'), ('kl_tdr_send(uuid,jsonb,jsonb,text)'), ('kl_agent_tdrs()')) x(s)
+union all select t || ' closed', case when to_regclass('public.' || t) is null then 'MISSING' when has_table_privilege('authenticated', 'public.' || t, 'select') or has_table_privilege('anon', 'public.' || t, 'select') or not (select relrowsecurity from pg_class where oid = to_regclass('public.' || t)) then 'OPEN' else 'ok' end from (values ('kl_tdrs'), ('kl_tdr_docs')) x(t)
+union all select 'what was sent has a history', case when (select count(*) from pg_trigger where tgname in ('kl_tdrs_audit', 'kl_tdr_docs_audit')) = 2 then 'ok' else 'MISSING' end
+union all select 'file rule for agent-tdr', case when exists (select 1 from pg_policies where schemaname = 'storage' and policyname = 'agent tdr read nvocc') then 'ok' else 'MISSING' end;
