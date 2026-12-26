@@ -153,6 +153,9 @@ assert.equal(blockOf('portal_waiver'), 'money'); assert.ok(isMoneyType('portal_s
     ['2026-11', 'INR', 8, 6250, 1250], ['2026-11', 'USD', 8, 1500, 375], ['2026-12', 'USD', 0, null, null],
   ]);
   ok('Reports: earnings per box per month, each currency on its own; no per-box figure without boxes');
+  const kept = earningsPerBox([{ month: '2026-11', currency: 'INR', line: 'Sell', amount: 9000 }, { month: '2026-11', currency: 'INR', line: 'Profit', amount: 3000 }, { month: '2026-11', currency: null, line: 'Containers in the profit', amount: 3 }], new Map([['2026-11', 8]]));
+  assert.deepEqual([kept[0].boxes, kept[0].profitPerBox], [3, 1000]);
+  ok('Reports: earnings per box: only the containers whose bookings are in the profit');
 }
 
 console.log(`\n${n} checks passed`);

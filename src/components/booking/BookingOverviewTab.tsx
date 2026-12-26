@@ -1,3 +1,4 @@
+import { freeForCustomer } from '../../lib/klFreeDays'
 import { useEffect, useMemo, useState } from 'react'
 import { FileText, Ship, Boxes, Users, Receipt } from 'lucide-react'
 import { FieldPill } from '../ui/Field'
@@ -39,7 +40,7 @@ interface InvoiceLine {
  * deliberately left out: the page header already carries them, above the
  * tabs, on every tab.
  */
-export function BookingOverviewTab({ booking }: { booking: Booking }) {
+export function BookingOverviewTab({ booking, noMilestone = false }: { booking: Booking; /** the page says what is next at its top (Kinetic NVOCC): the older milestone list is not asked */ noMilestone?: boolean }) {
   const { blStates, charges, milestones } = useDataStore()
   // sweep 26: the cost (buy) side is Admin only, for every company; on Kinetic the Money block needs the invoices tick too
   const user = useCurrentUser()
@@ -122,8 +123,9 @@ export function BookingOverviewTab({ booking }: { booking: Booking }) {
       <Section icon={<Boxes size={15} />} title="Equipment">
         <FieldPill label="Container type" value={booking.containerType} />
         <FieldPill label="Containers" value={String(booking.containerQty ?? 0)} />
-        <FieldPill label="Free days (origin)" value={String(booking.freeDaysOrigin ?? 0)} />
-        <FieldPill label="Free days (destination)" value={String(booking.freeDaysDest ?? 0)} />
+        {booking.freeDays && booking.direction === 'Export' && <FieldPill label="Free days to gate-in" value={freeForCustomer(booking, 'p')} />}
+        <FieldPill label="Free days (origin)" value={booking.freeDays ? freeForCustomer(booking, 'o') : String(booking.freeDaysOrigin ?? 0)} />
+        <FieldPill label="Free days (destination)" value={booking.freeDays ? freeForCustomer(booking, 't') : String(booking.freeDaysDest ?? 0)} />
         <FieldPill label="Commodity" value={booking.commodity} />
         <FieldPill label="Gross weight" value={booking.grossWeightKg ? `${booking.grossWeightKg} kg` : ''} />
       </Section>
@@ -139,7 +141,7 @@ export function BookingOverviewTab({ booking }: { booking: Booking }) {
           </div>
         </div>
         <FieldPill label="MBL number" value={booking.mblNo ?? ''} />
-        <FieldPill label="Next milestone" value={nextStep ? nextStep.label : 'All marked'} />
+        {!noMilestone && <FieldPill label="Next milestone" value={nextStep ? nextStep.label : 'All marked'} />}
       </Section>
 
       {showMoney && <Section icon={<Receipt size={15} />} title="Money">
@@ -163,7 +165,7 @@ export function BookingOverviewTab({ booking }: { booking: Booking }) {
         <div className="rounded-btn border border-line bg-surface-2/60 px-3 py-2">
           <p className="font-mono text-[10px] uppercase tracking-wide text-muted">Invoices</p>
           {invoices.length === 0 ? (
-            <p className="mt-0.5 text-[13px] text-heading">None raised</p>
+            <p className="mt-0.5 text-[13px] text-heading">{kinetic && !isAdmin ? 'None you can open here' : 'None raised'}</p>
           ) : (
             <ul className="mt-1 space-y-1">
               {invoices.map((i) => (
@@ -178,7 +180,8 @@ export function BookingOverviewTab({ booking }: { booking: Booking }) {
         </div>
       </Section>}
 
-      {showMoney && money.lines === 0 && (
+      {/* a Kinetic booking is invoiced without charge lines (SQL 3604) */}
+      {showMoney && !kinetic && money.lines === 0 && (
         <p className="text-xs text-muted">
           No costing has been entered on this booking, so there is nothing to invoice yet.
         </p>

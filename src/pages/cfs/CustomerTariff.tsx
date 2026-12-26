@@ -6,7 +6,7 @@ import { toast } from '../../components/ui/Toast'
 import { useCfsTenant, useRows, fmtDate, inr, todayIso } from '../../lib/cfs/core'
 import { Pick } from '../../components/cfs/Pickers'
 import { ErrorLine, Input, Lab, Note, Table, Td, Tr } from '../../components/cfs/ui'
-import { NewVersion, type TAddon, type TLine, type Tariff } from './CfsTariffs'
+import { NewVersion, dropTariff, type TAddon, type TLine, type Tariff } from './CfsTariffs'
 
 /**
  * Change 7 (Siddharth 21 Dec): the customer's own tariff inside its master. One tariff per CFS (MSWC, DRT), with versions.
@@ -32,7 +32,8 @@ export function CustomerTariff({ customer, canEdit }: { customer: { id: string; 
     setErr(null)
     const { data, error } = await supabase.from('cfs_tariffs').insert({ tenant_id: tenant, customer_id: customer.id, customer_name: customer.name, partner_code: code, name: `${customer.name} · ${code}`, free_days: null, storage_rate: null, source: 'Created in the customer master' }).select('*').single()
     if (error) { setErr(error.message); return }
-    await supabase.from('cfs_tariff_lines').insert(['Factory destuff', 'Dock destuff'].flatMap((d) => ['DPD', 'Non-DPD'].flatMap((jo) => ['20', '40'].map((size) => ({ tenant_id: tenant, tariff_id: data.id, cargo_type: 'General', delivery: d, jo_type: jo, size, rate: null })))))
+    const l = await supabase.from('cfs_tariff_lines').insert(['Factory destuff', 'Dock destuff'].flatMap((d) => ['DPD', 'Non-DPD'].flatMap((jo) => ['20', '40'].map((size) => ({ tenant_id: tenant, tariff_id: data.id, cargo_type: 'General', delivery: d, jo_type: jo, size, rate: null })))))
+    if (l.error) { const kept = await dropTariff(data.id); setErr(`The tariff was not created: ${l.error.message}${kept}`); return }
     toast(`Tariff for ${code} made: enter the rates`); reload(); setCfs(code); setEditing(data as Tariff)
   }
 
@@ -86,8 +87,11 @@ function CopyTariff({ to, all, lines, addons, mine, onClose, onDone }: { to: { i
     const a = await supabase.from('cfs_tariff_lines').insert(lines.filter((l) => l.tariff_id === s.id).map((l) => ({ tenant_id: tenant, tariff_id: data.id, cargo_type: l.cargo_type, delivery: l.delivery, jo_type: l.jo_type, size: l.size, item_name: l.item_name, rate: l.rate, free_days: l.free_days })))
     const ad = addons.filter((x) => x.tariff_id === s.id)
     const b = ad.length ? await supabase.from('cfs_tariff_addons').insert(ad.map((x) => ({ tenant_id: tenant, tariff_id: data.id, code: x.code, label: x.label, size: x.size, unit: x.unit, rate: x.rate, multiplier: x.multiplier }))) : { error: null }
-    if (a.error || b.error) { setErr((a.error ?? b.error)!.message); setBusy(false); return }
-    if (prev) await supabase.from('cfs_tariffs').update({ status: 'old' }).eq('id', prev.id)
+    if (a.error || b.error) { const kept = await dropTariff(data.id); setErr(`Nothing was changed: ${(a.error ?? b.error)!.message}${kept}`); setBusy(false); return }
+    if (prev) {
+      const o = await supabase.from('cfs_tariffs').update({ status: 'old' }).eq('id', prev.id)
+      if (o.error) { const kept = await dropTariff(data.id); setErr(`Nothing was changed: ${o.error.message}${kept}`); setBusy(false); return }
+    }
     setBusy(false); toast(`${to.name} now uses ${s.customer_name}’s ${s.partner_code} rates`); onDone(s.partner_code)
   }
   return (

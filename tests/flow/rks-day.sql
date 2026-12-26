@@ -190,7 +190,9 @@ do $x$ declare u uuid := gen_random_uuid(); begin
   update public.invoices set published_to_portal = true where party_id = flow.val('party1')::uuid and locked_at is not null;
 end $x$;
 select flow.does('Customer', 'sees every invoice as paid', $$select concat_ws(' ', count(*), count(paid_at)) from public.rks_portal_invoices() where doc_kind = 'Tax Invoice'$$, null, '3 3');
-select flow.does('Customer', 'has a statement that ends at zero', $$select round(sum((r ->> 'debit')::numeric - (r ->> 'credit')::numeric), 2) from jsonb_array_elements(public.rks_portal_statement(null, null) -> 'rows') r$$, null, '0.00');
+-- 26 Dec, the owner: no RKS customer gets the statement for now (3735). That the account ends at zero is read from our own ledger instead.
+select flow.does('Customer', 'gets no statement', $$select coalesce(public.rks_portal_statement(null, null)::text, 'none') || ' ' || (select count(*) from public.account_statement('{party1}'))$$, null, 'none 0');
+select flow.does('Siddharth', 'the customer''s account ends at zero', $$select round(sum(case when r ->> 'kind' in ('Sales invoice', 'Debit note') then 1 else -1 end * (r ->> 'amount_inr')::numeric), 2) from jsonb_array_elements(public.party_ledger('{party1}') -> 'docs') r where r ->> 'kind' in ('Sales invoice', 'Debit note', 'Credit note', 'Receipt')$$, null, '0.00');
 select flow.refused('Customer', 'say yes to a credit note', $$select public.rks_credit_note_say_yes('{cn}')$$, 'Only an Admin%');
 \echo -- a debit note is owed until it is paid, and only once; a credit note that is deleted opens its invoice again
 select flow.does('Sudarshan', 'makes a debit note of 1,180', format('select public.save_invoice(%L::jsonb)', jsonb_build_object('doc_type', 'debit_note', 'against_invoice_id', flow.val('lo'), 'ff_shipment_id', flow.val('imp'), 'party_id', flow.val('party1'), 'currency', 'INR', 'invoice_date', flow.val('today'), 'lines', jsonb_build_array(flow.line('local_item', 'IMPORT LOCAL CHARGES', 1, 1000, 18)))), 'dn');
@@ -217,7 +219,7 @@ select flow.does('Chitra', 'types line booking no., HBL and MBL', $$update publi
 select flow.does('Dhananjay', 'types Port in of both', flow.boxes('icd', 'discharged_on', flow.val('d5')), null, '2');
 select flow.does('Dhananjay', 'reads no last day yet: nothing is at the ICD', $$select coalesce(public.ff_free_days('{icd}') ->> 'ends_on', 'none')$$, null, 'none');
 select flow.does('Dhananjay', 'types Port out', flow.boxes('icd', 'port_out_on', flow.val('d5')));
-select flow.refused('Dhananjay', 'type an ICD arrival before Port out', $$select public.set_ff_container_dates('{icd}', 'fpod_in_on', '[{"id":"{i1}","d":"{d6}"}]')$$, 'In at the ICD on %, before Port out%');
+select flow.refused('Dhananjay', 'type an ICD arrival before Port out', $$select public.set_ff_container_dates('{icd}', 'fpod_in_on', '[{"id":"{i1}","d":"{d6}"}]')$$, 'In at ICD TUMB on %, before Port out%');
 select flow.does('Dhananjay', 'types each container''s own arrival at the ICD', $$select public.set_ff_container_dates('{icd}', 'fpod_in_on', '[{"id":"{i1}","d":"{d3}"},{"id":"{i2}","d":"{d1}"}]')$$, null, '2');
 select flow.look('Each has its own last day', $$select string_agg(last_day::text, ' ' order by last_day) from public._container_days('{tenant}', false, '{icd}')$$, '{n10} {n12}');
 select flow.does('Dhananjay', 'reads the earliest on the booking', $$select public.ff_free_days('{icd}') ->> 'ends_on'$$, null, '{n10}');

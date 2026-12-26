@@ -21,6 +21,7 @@ import { ROLE_LABELS } from '../lib/rbac'
 import {
   loadPortalIdentity,
   loadPortalData,
+  offersStatement,
   type PortalIdentity,
   type PortalBooking,
   type PortalMilestone,
@@ -228,7 +229,8 @@ function LegacyPortal({ user }: { user: AppUser }) {
                   { key: 'uploads', label: 'Uploads' },
                   { key: 'messages', label: 'Messages' },
                   ...(identity?.portalRole === 'Admin' ? [{ key: 'users', label: 'Users' }] : []),
-                  ...(identity?.kind === 'customer'
+                  // this older page stands in when the portal's own page cannot be read; RKS customers see no statement (owner, 26 Dec)
+                  ...(offersStatement(identity)
                     ? [{ key: 'soa', label: 'Statement of account', badge: invoices.length }]
                     : []),
                 ]}

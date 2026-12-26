@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabaseClient'
-import { useCompanyKind } from '../../lib/company'
+import { useFeature } from '../../lib/features'
 import { Card } from '../ui/Card'
 import { CsvButton } from '../ui/CsvButton'
 import { Button } from '../ui/Button'
@@ -29,8 +29,8 @@ export function ActualProfit() {
   const [by, setBy] = useState<By>('customer')
   const [month, setMonth] = useState(currentMonth())
   const [msg, setMsg] = useState('')
-  // F57, F170: at RKS these are the Company report's figures, for the bookings with every invoice in
-  const rks = useCompanyKind() === 'rks'
+  // F57, F170: at RKS, and at a company with this switch (SQL 3642), these are the Company report's figures, for the bookings with every invoice in
+  const rks = useFeature('freight_profit')
   const [open, setOpen] = useState<number | null>(null)
   useEffect(() => { if (rks) void Promise.resolve(supabase.rpc('rks_booking_profit')).then(({ data, error }) => { if (!error) setOpen(((data as { complete: boolean }[] | null) ?? []).filter((r) => !r.complete).length) }) }, [rks])
   useEffect(() => { void Promise.resolve(supabase.rpc('profit_actual', { p_from: null, p_to: null })).then(({ data, error }) => { if (error) setErr(error.message); else setRows((data as Row[]) ?? []) }) }, [])

@@ -13,6 +13,8 @@ export interface SailingAsk {
   voyageId: string | null; voyageName: string
   ff?: { id: string; ref: string } | null
   now: { polEta: string; polEtd: string; podEta: string }
+  /** an NVOCC booking keeps no POL ETA of its own (C6) */
+  noPolEta?: boolean
   /** dates typed before the question was asked (Save on the booking, the vessel master) */
   typed?: VoyDates
 }
@@ -78,7 +80,7 @@ export function SailingDates({ ask, onClose, onSaved }: { ask: SailingAsk | null
         </div>
       }>
       <div className="bk space-y-4" data-testid="sailing-dates">
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">{field('polEta', 'POL ETA')}{field('polEtd', 'POL ETD')}{field('podEta', 'POD ETA')}</div>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">{!ask.noPolEta && field('polEta', 'POL ETA')}{field('polEtd', 'POL ETD')}{field('podEta', 'POD ETA')}</div>
         {wrong && <p className="bk-note bk-note-danger">{wrong}</p>}
         {!wrong && big.length > 0 && <p className="bk-note bk-note-warn">Please check: {big.join(', ')}. That is more than three weeks.</p>}
         <div>
@@ -97,7 +99,7 @@ export function SailingDates({ ask, onClose, onSaved }: { ask: SailingAsk | null
                   <li key={r.id} className="flex flex-wrap items-center gap-x-3 gap-y-0.5 border-b border-line px-3 py-2 text-[13px] last:border-0">
                     <span className="bk-mono font-semibold">{r.ref}</span>
                     {r.id === ask.ff?.id && <Chip kind="transit">This booking</Chip>}
-                    <span className="bk-text-2 min-w-0 flex-1 basis-40">{[r.customer_name, [r.pol, r.pod].filter(Boolean).join(' → '), r.boxes ? `${r.boxes} container${r.boxes === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · ')}</span>
+                    <span className="bk-text-2 min-w-0 flex-1 basis-40">{[r.customer_name, r.booking_type?.startsWith('NVOCC') ? r.booking_type : '', [r.pol, r.pod].filter(Boolean).join(' → '), r.boxes ? `${r.boxes} container${r.boxes === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · ')}</span>
                     {!r.follows && <span className="bk-caption">{r.why}: keeps its own dates</span>}
                   </li>
                 ))}
@@ -108,6 +110,13 @@ export function SailingDates({ ask, onClose, onSaved }: { ask: SailingAsk | null
       </div>
     </Modal>
   )
+}
+
+/** The dates of a voyage as they are now, for the window. */
+export async function voyageNow(voyageId: string): Promise<SailingAsk['now'] | null> {
+  const { data } = await supabase.from('vessel_voyages').select('pol_eta, pol_etd, pod_eta').eq('id', voyageId).maybeSingle()
+  const v = data as { pol_eta: string | null; pol_etd: string | null; pod_eta: string | null } | null
+  return v ? { polEta: day(v.pol_eta), polEtd: day(v.pol_etd), podEta: day(v.pod_eta) } : null
 }
 
 /** Asks for the change and waits: the number of bookings moved, or null when the person cancels. Used by Save on the booking, the vessel master and the button on the page. */

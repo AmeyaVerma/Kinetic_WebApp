@@ -1,10 +1,12 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { NavLink } from 'react-router-dom'
 import { LogOut, Menu, X } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import type { CompanyKind } from '../../lib/company'
 import { loginBrand } from '../../lib/loginBrand'
 import { PORTAL_SITES, type PortalKind } from '../../lib/portalHost'
+import { useTabArrows } from '../../lib/tabArrows'
+import { useDialogKeys } from '../ui/useDialogKeys'
 import { CHIP_STYLE, type PortalStatus } from '../../lib/portalStatus'
 
 /**
@@ -35,6 +37,16 @@ export function PortalShell({ company, portal, partyName, userName, menu, onSign
 }) {
   const site = PORTAL_SITES[company]
   const [moreOpen, setMoreOpen] = useState(false)
+  // A13: keyboard. Fedrex keeps its portal as it was.
+  const keys = company !== 'fedrex', more = useRef<HTMLDivElement>(null)
+  useTabArrows(keys)
+  useDialogKeys(more, moreOpen && keys)
+  useEffect(() => {
+    if (!moreOpen || !keys) return
+    const k = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented) { e.preventDefault(); setMoreOpen(false) } }
+    document.addEventListener('keydown', k)
+    return () => document.removeEventListener('keydown', k)
+  }, [moreOpen, keys])
   // The pack's portals are light only. Drop the staff dark theme while a portal is on screen, without changing the
   // saved preference, and put it back when the portal closes.
   useEffect(() => {
@@ -47,6 +59,7 @@ export function PortalShell({ company, portal, partyName, userName, menu, onSign
   const primary = menu.filter((m) => m.primary).slice(0, 4)
   return (
     <div className="min-h-screen font-sans text-[#0F1B2D]" style={{ background: PAGE }} data-testid={`portal-shell-${company}`}>
+      {keys && <a href="#page" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[60] focus:rounded-[6px] focus:bg-white focus:px-4 focus:py-2 focus:text-[14px] focus:font-semibold focus:text-[#0F1B2D] focus:shadow-card">Skip to content</a>}
       {/* Desktop rail */}
       <aside className="fixed inset-y-0 left-0 hidden w-[232px] flex-col text-white md:flex" style={{ background: NAVY }}>
         <RailHead company={company} portalName={portalName} />
@@ -74,7 +87,7 @@ export function PortalShell({ company, portal, partyName, userName, menu, onSign
         </span>
       </header>
 
-      <main className="px-4 pb-24 pt-5 md:ml-[232px] md:px-8 md:pb-10">{children}</main>
+      <main id="page" tabIndex={-1} style={{ outline: 'none' }} className="px-4 pb-24 pt-5 md:ml-[232px] md:px-8 md:pb-10">{children}</main>
 
       {/* Phone bottom bar */}
       <nav className="fixed inset-x-0 bottom-0 z-20 flex border-t border-[#E2E8F0] bg-white md:hidden" aria-label="Main">
@@ -90,7 +103,7 @@ export function PortalShell({ company, portal, partyName, userName, menu, onSign
       </nav>
 
       {moreOpen && (
-        <div className="fixed inset-0 z-30 md:hidden" role="dialog" aria-modal="true" aria-label="Menu">
+        <div ref={more} className="fixed inset-0 z-30 md:hidden" role="dialog" aria-modal="true" aria-label="Menu">
           <button type="button" className="absolute inset-0 bg-black/40" onClick={() => setMoreOpen(false)} aria-label="Close menu" />
           <div className="absolute inset-y-0 left-0 flex w-[260px] flex-col text-white" style={{ background: NAVY }}>
             <div className="flex items-start justify-between pr-2">

@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useState } from 'react'
 import { supabase } from './supabaseClient'
 import { useCompanyKind } from './company'
-import { approvalStates, type ApprovalKind, type ApprovalRequest, type ApprovalState } from './invoiceApprovalStates'
+import { approvalStates, type ApprovalBase, type ApprovalKind, type ApprovalRequest, type ApprovalState } from './invoiceApprovalStates'
 
 export { approvalStates } from './invoiceApprovalStates'
-export type { ApprovalKind, ApprovalPerson, ApprovalRequest, ApprovalState } from './invoiceApprovalStates'
+export type { ApprovalBase, ApprovalKind, ApprovalPerson, ApprovalRequest, ApprovalState } from './invoiceApprovalStates'
 
 /**
  * RKS invoice approvals (Siddharth, 22 Dec 2026, SQL 2660): only a proforma needs them (SQL 2840). Sudarshan makes it,
@@ -31,7 +31,7 @@ export const turnOf = (r: ApprovalRequest) => {
 /** "waiting for Seema and Siddharth"; staff, who see no names, read "waiting for Checker 1 and Checker 2". */
 export const waitingLine = (r: ApprovalRequest): string => `waiting for ${turnOf(r).map((p) => shortName(p.name)).join(' and ') || 'the approver'}`
 /** Staff see roles in place of names; the person who sent it is then the Maker. */
-export const staffView = (r: ApprovalRequest): boolean => r.people.some((p) => isStepLabel(p.name))
+export const staffView = (r: ApprovalBase): boolean => r.people.some((p) => isStepLabel(p.name))
 
 /** The total as the invoice PDF prints it: 3,09,938.00 in rupees, 309,938.00 in any other currency. */
 export const requestTotal = (r: Pick<ApprovalRequest, 'total' | 'currency'>): string =>

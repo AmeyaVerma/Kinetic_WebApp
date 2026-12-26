@@ -1,6 +1,6 @@
 import { fmtDateTime } from '../lib/dates'
-import { useCallback, useEffect, useState, lazy, Suspense } from 'react'
-import { useParams, Link, useSearchParams } from 'react-router-dom'
+import { useCallback, useEffect, useMemo, useRef, useState, lazy, Suspense } from 'react'
+import { useParams, Link, useSearchParams, useNavigate } from 'react-router-dom'
 import { useTabStep } from '../lib/historyStep'
 import { ArrowLeft, Check, Container as ContainerIcon } from 'lucide-react'
 import { Card } from '../components/ui/Card'
@@ -11,6 +11,7 @@ import { Tabs } from '../components/ui/Tabs'
 import { FieldPill, TextInput, Select } from '../components/ui/Field'
 import { DocumentsTab } from '../components/booking/DocumentsTab'
 import { CutoffFlag } from '../components/booking/CutoffFlag'
+import { KlStageLine } from '../components/kinetic/KlStageLine'
 import { KlCutoffStrip } from '../components/kinetic/KlCutoffStrip'
 import { VgmPanel } from '../components/booking/VgmPanel'
 import { RollCargoPanel } from '../components/booking/RollCargoPanel'
@@ -20,6 +21,7 @@ import { DocumentFieldsSection } from '../components/booking/DocumentFieldsSecti
 import { BookingEditProvider, useBookingEdit, useFieldBinding } from '../components/booking/BookingEditContext'
 import { BookingEditBar } from '../components/booking/BookingEditBar'
 import { BookingAuditLog } from '../components/booking/BookingAuditLog'
+import { KlBookingHistory } from '../components/kinetic/KlBookingHistory'
 import { BookingOverviewTab } from '../components/booking/BookingOverviewTab'
 import { DepotPicker } from '../components/booking/DepotPicker'
 import { PodAgentPicker } from '../components/booking/PodAgentPicker'
@@ -35,6 +37,7 @@ import { MasterPicker } from '../components/masters/MasterPicker'
 const DocumentMakerTab = lazy(() =>
   import('../components/booking/DocumentMakerTab').then((m) => ({ default: m.DocumentMakerTab })),
 )
+const KlBookingGlance = lazy(() => import('../components/md/KlBookingGlance').then((m) => ({ default: m.KlBookingGlance })))
 import { ErrorBoundary } from '../components/ui/ErrorBoundary'
 import { KlContainersCroTab } from '../components/kinetic/KlContainersCroTab'
 import { KlReleaseGate } from '../components/kinetic/KlReleaseGate'
@@ -44,6 +47,13 @@ import { useKlBookingStatus } from '../components/kinetic/KlBookingStatus'
 import { Bk, BkCard, Skel } from '../components/rks-booking/ui'
 import { CommentsView } from '../components/rks-booking/CommentsView'
 import { KlBookingHeader } from '../components/kinetic/KlBookingHeader'
+import { KlBookingTopWired, KlEditButtons, KlLeftCard } from '../components/kinetic/KlBookingTop'
+import { KlPapersCard } from '../components/kinetic/KlPapersCard'
+import { useKlGlance, useKlMay } from '../components/kinetic/useKlGlance'
+import type { KlBill, KlGlance, KlMay } from '../lib/klGlance'
+import { useFeature } from '../lib/features'
+import { useNvGlance } from '../lib/klMd'
+import { reducedMotion } from '../components/ui/motion'
 import { KlRolloverCard } from '../components/kinetic/KlRollover'
 import { KlContainerInfo } from '../components/kinetic/KlContainerInfo'
 import { KlHeaderShip, KlLifecycleView } from '../components/kinetic/KlLifecycle'
@@ -135,7 +145,14 @@ const TABS = [
     Container info tab; Parties and Product info sit on Shipment; Rates is Admin only; the activity log is History. */
 const KL_TAB_ALIAS: Record<string, string> = { agents: 'shipment', product: 'shipment', boxes: 'container', containers: 'container', yard: 'container', activities: 'container', rates: 'rates', comment: 'comments' }
 
+/** On the MD view a Kinetic NVOCC booking opens as "Booking at a glance"; "Open full booking" and links to a tab open the page below. */
 export function BookingDetailPage() {
+  const { id = '' } = useParams<{ id: string }>(), [sp] = useSearchParams(), glance = useNvGlance()
+  if (glance && !sp.has('full') && !sp.has('tab')) return <Suspense fallback={<Skel h={320} />}><KlBookingGlance of={decodeURIComponent(id)} /></Suspense>
+  return <BookingDetailPageFull />
+}
+
+function BookingDetailPageFull() {
   const { id } = useParams<{ id: string }>()
   // Kinetic K13 "Raise selected" links here with ?tab=invoicing so Accounts lands on the bills to put on a KLINV
   // Ameya (19 Dec): the open tab stays in the address, so a reload keeps it
@@ -160,17 +177,17 @@ export function BookingDetailPage() {
   } = useDataStore()
 
   useEffect(() => {
-    fetchBookings()
-    fetchContainerActivities()
-    fetchContainerActivityMarks()
-    fetchBlStates()
+    // these three are matched to bookings, so bookings come first
+    void fetchBookings().then(() => { void fetchContainerActivities(); void fetchContainerActivityMarks(); void fetchBlStates() })
   }, [fetchBookings, fetchContainerActivities, fetchContainerActivityMarks, fetchBlStates])
 
   const isAdmin = (viewAsRole ?? currentUser?.role) === 'admin'
   // sweep items 1, 2 and 25: a link may carry the booking number or the database id; until the first read comes back the page says so
   const booking = bookings.find((b) => b.id === id) ?? bookings.find((b) => !!b.dbId && b.dbId === id)
   const bookingsLoaded = useDataStore((s) => s.bookingsLoaded)
-  const kl = useKlBookingStatus(booking?.dbId, kinetic && booking?.module === 'nvocc')
+  // the status is asked again when a step or a container date was saved here, so the chip never lags behind the ship
+  const stepsDone = milestones.reduce((n, m) => n + (booking && m.bookingId === booking.id && m.completedAt ? 1 : 0), 0)
+  const kl = useKlBookingStatus(booking?.dbId, kinetic && booking?.module === 'nvocc', stepsDone)
   const klOn = kinetic && !!kl.status
   // bug 19 and 22: a Kinetic NVOCC booking waits for its box-based status instead of showing the old status and roadmap first
   const klWait = kinetic && booking?.module === 'nvocc' && !!booking?.dbId && !kl.loaded
@@ -407,7 +424,7 @@ export function BookingDetailPage() {
         {tab === 'documents' && (
           <div className="space-y-6">
             {/* Kinetic NVOCC (1006): the release gate for the Original BL and the DO, K06 */}
-            {kinetic && booking.module === 'nvocc' && booking.dbId && <KlReleaseGate bookingId={booking.dbId} bookingRef={booking.id} isImport={booking.direction === 'Import'} />}
+            {kinetic && booking.module === 'nvocc' && booking.dbId && <KlReleaseGate bookingId={booking.dbId} bookingRef={booking.id} />}
             {kinetic && booking.module === 'nvocc' && booking.dbId && <KlDocChecklistWired booking={booking} />}
             {/* Documents this booking can produce, from the booking's own
                 data. The BL is created here too — there is no separate BL
@@ -447,7 +464,7 @@ export function BookingDetailPage() {
 
 /**
  * Part 3 (18 Dec): the Kinetic NVOCC booking page in the RKS pattern. The header (KlBookingHeader) holds the number, status, Edit and the
- * More menu (Print, Copy booking no., Hold or Resume, Reuse booking, Copy link) with the small lifecycle ship under it; the tab is kept
+ * More menu (Print, Copy booking no., Hold or Resume, Copy booking, Copy link) with the small lifecycle ship under it; the tab is kept
  * in the address (?tab=...) like RKS, so a copied link opens the same tab.
  */
 function KlNvoccBody({ booking, klStatus, klWait, isAdmin, allocated, boxCount, setBoxCount, entries, activitiesCount }: {
@@ -457,14 +474,53 @@ function KlNvoccBody({ booking, klStatus, klWait, isAdmin, allocated, boxCount, 
   const [params] = useSearchParams()
   const tab = params.get('tab') || 'overview'
   const goTab = useTabStep() // Back leaves the tab first, then the booking (24 Dec)
-  const setTab = useCallback((k: string) => {
+  const setTab = useCallback((k: string, make?: KlBill) => {
     const next = new URLSearchParams(params)
     if (k === 'overview') next.delete('tab'); else next.set('tab', k)
     next.delete('invoice')
+    if (make) { next.set('new', 'sales'); next.set('bill', make) } // Make freight invoice opens the new invoice itself, of that type
     goTab(next)
   }, [params, goTab])
   const workflowStatus = workflowStatusOf(booking)
   const onHold = klStatus === 'Hold' || workflowStatus === 'Hold'
+  // S12 (SQL 3682): the short top with the ship over the eight stages; without the switch the header from before
+  const topOn = useFeature('nv_booking_top')
+  const { tabs, commentCount, setCommentCount } = useKlTabs(booking, isAdmin, boxCount)
+  const keys = useMemo(() => new Set(tabs.map((t) => t.key)), [tabs])
+  const glance = useKlGlance(booking.dbId, topOn, [tab, entries.length, allocated.length, booking.etd, booking.eta, booking.freightTerms, booking.containerQty, booking.workflowStatus].join('|'))
+  const may = useKlMay(keys)
+  const tabRow = useRef<HTMLDivElement>(null), navigate = useNavigate(), { dirtyCount } = useBookingEdit()
+  /** the tab row comes to the top of the screen, so the content of the tab that was pressed is in sight; nothing moves when it is there already */
+  const openTab = useCallback((k: string, make?: KlBill) => {
+    if (k === 'do_desk' || k === 'dnd') { // the DO itself is issued on the DO desk, under Documents; detention is charged on its own page
+      if (dirtyCount === 0 || window.confirm(`You have ${dirtyCount} unsaved change${dirtyCount === 1 ? '' : 's'} on this booking. Leave and discard them?`)) navigate(k === 'dnd' ? '/free-days?tab=dnd' : `/documents?tab=do&sub=${encodeURIComponent('Ready to issue')}&open=${encodeURIComponent(booking.bookingRef)}`)
+      return
+    }
+    setTab(k, make)
+    if (!topOn) return
+    const el = tabRow.current, y = el ? el.getBoundingClientRect().top + window.scrollY : 0
+    if (window.scrollY > y - 8 || window.innerWidth < 768) window.scrollTo({ top: Math.max(0, y - 4), behavior: reducedMotion() ? 'auto' : 'smooth' })
+  }, [setTab, topOn, dirtyCount, navigate, booking.bookingRef])
+  const notes = (
+    <>
+      {booking.demo && <p className="bk-note bk-note-warn mt-2"><strong>Demo row.</strong> This booking was imported from the historical spreadsheet and never saved to the database, so it cannot be edited or have documents generated, and it is left out of every KPI.</p>}
+      {/* 21 Dec: SI, VGM and gate cut-offs, missed or within 3 days, read with Kinetic's own step ticks; reread when the tab changes */}
+      <KlCutoffStrip bookingId={booking.dbId} version={`${tab}:${entries.length}:${allocated.length}`} />
+    </>
+  )
+  const tabsPart = <KlNvoccTabs booking={booking} tab={tab} setTab={openTab} isAdmin={isAdmin} allocated={allocated} setBoxCount={setBoxCount} tabs={tabs} commentCount={commentCount} setCommentCount={setCommentCount}
+    entries={entries} activitiesCount={activitiesCount} top={topOn ? { glance, may, onHold, rowRef: tabRow } : undefined}
+    locked={!!booking.cancelled || klStatus === 'Closed' || klStatus === 'Cancelled'} />
+  if (topOn) {
+    return (
+      <Bk className="space-y-4 pb-10">
+        <KlBookingTopWired booking={booking} glance={glance} status={klStatus ?? workflowStatus} statusWaiting={klWait} onHold={onHold} isAdmin={isAdmin} may={may} go={openTab} tab={tab} tabs={keys} notes={notes} />
+        {!booking.demo && <KlSendMenu booking={booking} />}
+        {booking.dbId && booking.hazmatStatus === 'Haz' && <KlHazGate bookingId={booking.dbId} />}
+        {tabsPart}
+      </Bk>
+    )
+  }
   return (
     <Bk className="space-y-4 pb-10">
       <KlBookingHeader
@@ -474,31 +530,17 @@ function KlNvoccBody({ booking, klStatus, klWait, isAdmin, allocated, boxCount, 
         onHold={onHold}
         isAdmin={isAdmin}
         ship={<KlHeaderShip booking={booking} allocated={allocated} onHold={onHold} />}
-        notes={<>
-          {booking.demo && <p className="bk-note bk-note-warn mt-2"><strong>Demo row.</strong> This booking was imported from the historical spreadsheet and never saved to the database, so it cannot be edited or have documents generated, and it is left out of every KPI.</p>}
-          {/* 21 Dec: SI, VGM and gate cut-offs, missed or within 3 days, read with Kinetic's own step ticks; reread when the tab changes */}
-          <KlCutoffStrip bookingId={booking.dbId} version={`${tab}:${entries.length}:${allocated.length}`} />
-        </>}
+        notes={notes}
       />
       {!booking.demo && <KlSendMenu booking={booking} />}
       {booking.dbId && booking.hazmatStatus === 'Haz' && <KlHazGate bookingId={booking.dbId} />}
-      <KlNvoccTabs booking={booking} tab={tab} setTab={setTab} isAdmin={isAdmin} allocated={allocated} boxCount={boxCount} setBoxCount={setBoxCount}
-        entries={entries} activitiesCount={activitiesCount}
-        locked={!!booking.cancelled || klStatus === 'Closed' || klStatus === 'Cancelled'} />
+      {tabsPart}
     </Bk>
   )
 }
 
-/**
- * Kinetic NVOCC booking tabs in the RKS order (Siddharth 18 Dec): Overview, Shipment, Container info, Documents, Lifecycle,
- * Rates (Admin), Invoicing, Comments, History. Old tab names in links (?tab=boxes, containers, agents, product, yard) open the tab that holds them now.
- */
-function KlNvoccTabs({ booking, tab: raw, setTab, isAdmin, allocated, boxCount, setBoxCount, entries, activitiesCount, locked = false }: {
-  booking: import('../lib/types').Booking; tab: string; setTab: (t: string) => void; isAdmin: boolean; allocated: string[]; locked?: boolean
-  boxCount: number | undefined; setBoxCount: (n: number) => void; entries: import('../lib/types').MilestoneEntry[]; activitiesCount: number
-}) {
-  const { markMilestone, updateShipmentPorts, updateVesselLegs, updateMilestoneDate } = useDataStore()
-  const currentUser = useCurrentUser()
+/** The tabs of a Kinetic NVOCC booking this person has. */
+function useKlTabs(booking: import('../lib/types').Booking, isAdmin: boolean, boxCount: number | undefined) {
   // Part 3: "Comments 2" only when there are comments, as on RKS
   const [commentCount, setCommentCount] = useState(0)
   useEffect(() => {
@@ -511,8 +553,11 @@ function KlNvoccTabs({ booking, tab: raw, setTab, isAdmin, allocated, boxCount, 
   // Access plan (Siddharth, 22 Dec): staff without the NVOCC bookings list (Dhananjay, Sudarshan) get a slim booking, as on RKS: the
   // Overview, then only their own tabs (Container info for those who work the containers, Invoicing for Accounts, Documents, Lifecycle).
   const access = useAccess()
+  const currentUser = useCurrentUser()
+  const tick = useFeature('invoicing_tab_tick')
   const viewAs = useAuthStore((s) => s.viewAsRole)
-  const slim = !isAdmin && access.loaded && !bookingListOpen('nvocc', String(viewAs ?? currentUser?.role ?? ''), access)
+  // A2 (26 Dec): Dhananjay has the list now; his booking stays the slim one, as at RKS (F81): the full page is for people who make bookings.
+  const slim = !isAdmin && access.loaded && (!bookingListOpen('nvocc', String(viewAs ?? currentUser?.role ?? ''), access) || !access.can('kbookings.nvocc_new.use'))
   const all = [
     { key: 'overview', label: 'Overview' },
     { key: 'shipment', label: 'Shipment' },
@@ -524,16 +569,45 @@ function KlNvoccTabs({ booking, tab: raw, setTab, isAdmin, allocated, boxCount, 
     { key: 'comments', label: commentCount ? `Comments ${commentCount}` : 'Comments' },
     { key: 'history', label: 'History' },
   ]
-  const tabs = all.filter((t) => !slim || (t.key === 'container' ? access.can('kb.container.use') : t.key === 'invoicing' ? access.can('kb.invoicing.view') : !['shipment', 'comments', 'history'].includes(t.key)))
+  // F82 (the switch invoicing_tab_tick): the Invoicing tab follows its own tick for everyone, not only on the slim page. A link with ?tab=invoicing opens the Overview then
+  const tabs = all.filter((t) => !(tick && t.key === 'invoicing' && !isAdmin && access.loaded && !access.can('kb.invoicing.view'))).filter((t) => !slim || (t.key === 'container' ? access.can('kb.container.use') : t.key === 'invoicing' ? access.can('kb.invoicing.view') : !['shipment', 'comments', 'history'].includes(t.key)))
+  return { tabs, commentCount, setCommentCount }
+}
+
+/**
+ * Kinetic NVOCC booking tabs in the RKS order (Siddharth 18 Dec): Overview, Shipment, Container info, Documents, Lifecycle,
+ * Rates (Admin), Invoicing, Comments, History. Old tab names in links (?tab=boxes, containers, agents, product, yard) open the tab that holds them now.
+ */
+function KlNvoccTabs({ booking, tab: raw, setTab, isAdmin, allocated, setBoxCount, entries, activitiesCount, locked = false, tabs, setCommentCount, top }: {
+  booking: import('../lib/types').Booking; tab: string; setTab: (t: string, make?: KlBill) => void; isAdmin: boolean; allocated: string[]; locked?: boolean
+  setBoxCount: (n: number) => void; entries: import('../lib/types').MilestoneEntry[]; activitiesCount: number
+  tabs: { key: string; label: string; badge?: number }[]; commentCount: number; setCommentCount: (n: number) => void
+  /** the new top is on: What is left and the papers come first on the Overview, and the stages stand at the top of the page only */
+  top?: { glance: KlGlance | null | undefined; may: KlMay; onHold: boolean; rowRef: React.RefObject<HTMLDivElement | null> }
+}) {
+  const { markMilestone, updateShipmentPorts, updateVesselLegs, updateMilestoneDate } = useDataStore()
+  const currentUser = useCurrentUser()
+  const { editing } = useBookingEdit()
   const aliased = KL_TAB_ALIAS[raw] ?? raw
+  const histOn = useFeature('nv_history')
   const tab = tabs.some((t) => t.key === aliased) ? aliased : 'overview'
   return (
     <>
-      <Tabs tabs={tabs} active={tab} onChange={setTab} />
+      <div ref={top?.rowRef} className={top ? 'bkt-tabs' : undefined}>
+        <Tabs tabs={tabs} active={tab} onChange={setTab} />
+        {/* the top is out of sight while somebody types further down on a phone */}
+        {top && editing && <div className="flex items-center justify-end gap-2 border-b py-1.5 md:hidden" style={{ borderColor: 'var(--bk-row)' }}><KlEditButtons /></div>}
+      </div>
       <ErrorBoundary where={`Booking tab: ${tab}`} resetKey={`${booking.id}:${tab}`}>
         {tab === 'overview' && (
           <div className="space-y-4">
-            <Card className="p-5"><BookingOverviewTab booking={booking} /></Card>
+            {top ? (
+              <div className="grid items-start gap-4 lg:grid-cols-2">
+                <KlLeftCard g={top.glance} may={top.may} go={setTab} onHold={top.onHold} />
+                <KlPapersCard g={top.glance} hblNo={booking.hblNo} onOpen={tabs.some((t) => t.key === 'documents') ? () => setTab('documents') : undefined} />
+              </div>
+            ) : booking.dbId && <KlStageLine bookingId={booking.dbId} version={entries.length} />}
+            <Card className="p-5"><BookingOverviewTab booking={booking} noMilestone={!!top} /></Card>
             <KlAgentsDepotCard booking={booking} onEdit={() => setTab('shipment')} />
           </div>
         )}
@@ -567,7 +641,7 @@ function KlNvoccTabs({ booking, tab: raw, setTab, isAdmin, allocated, boxCount, 
         {tab === 'documents' && (
           <Card className="p-5">
             <div className="space-y-6">
-              {booking.dbId && <KlReleaseGate bookingId={booking.dbId} bookingRef={booking.id} isImport={booking.direction === 'Import'} />}
+              {booking.dbId && <KlReleaseGate bookingId={booking.dbId} bookingRef={booking.id} />}
               {booking.dbId && <KlDocChecklistWired booking={booking} />}
               {/* sweep 24: one checklist (the one above; the old 13-row list is gone here) and only this booking's direction's cards */}
               <Suspense fallback={<p className="p-4 text-sm text-muted">Loading document engine…</p>}>
@@ -603,7 +677,7 @@ function KlNvoccTabs({ booking, tab: raw, setTab, isAdmin, allocated, boxCount, 
         {tab === 'comments' && (booking.dbId
           ? <CommentsView record={{ table: 'bookings', id: booking.dbId }} onCount={setCommentCount} />
           : <BkCard><p className="bk-muted text-[13px]">Save the booking first.</p></BkCard>)}
-        {tab === 'history' && (
+        {tab === 'history' && (histOn ? <KlBookingHistory bookingId={booking.dbId} version={activitiesCount} /> :
           <BkCard title="History">
             <p className="bk-caption mb-2">Every save on this booking, with the old and new value and who made it.</p>
             <BookingAuditLog dbId={booking.dbId} key={booking.dbId + String(activitiesCount)} />
@@ -906,10 +980,10 @@ function ContainerInfoTab({ booking }: { booking: import('../lib/types').Booking
                         />
                       </td>
                       <td className="border-b border-line px-2 py-1.5">
-                        <WeightCell value={row.netWeight} onChange={setRowField(i, 'netWeight')} disabled={!binding.canType} />
+                        <WeightCell label={`Net weight in kg, row ${i + 1}`} value={row.netWeight} onChange={setRowField(i, 'netWeight')} disabled={!binding.canType} />
                       </td>
                       <td className="border-b border-line px-2 py-1.5">
-                        <WeightCell value={row.grossWeight} onChange={setRowField(i, 'grossWeight')} disabled={!binding.canType} />
+                        <WeightCell label={`Gross weight in kg, row ${i + 1}`} value={row.grossWeight} onChange={setRowField(i, 'grossWeight')} disabled={!binding.canType} />
                       </td>
                       <td className="border-b border-line px-2 py-1.5">
                         <WeightCell
@@ -923,7 +997,7 @@ function ContainerInfoTab({ booking }: { booking: import('../lib/types').Booking
                         />
                       </td>
                       <td className="border-b border-line px-2 py-1.5">
-                        <WeightCell value={row.cargoWeight} onChange={setRowField(i, 'cargoWeight')} disabled={!binding.canType} />
+                        <WeightCell label={`Cargo weight in kg, row ${i + 1}`} value={row.cargoWeight} onChange={setRowField(i, 'cargoWeight')} disabled={!binding.canType} />
                       </td>
                       <td className="border-b border-line px-2 py-1.5">
                         <input
@@ -1036,6 +1110,7 @@ function ProductInfoTab({ booking }: { booking: import('../lib/types').Booking }
             <input
               type="text"
               inputMode="numeric"
+              aria-label="Number of packages"
               defaultValue={binding.value('packages')}
               disabled={!!pendingFor('packages') || !binding.canType}
               key={`${editing}-${binding.value('packages')}`}
@@ -1172,9 +1247,10 @@ function ProductInfoTab({ booking }: { booking: import('../lib/types').Booking }
 
 /** Cargo class (REQ-073) and the "Costing later" tick (REQ-065). The database
     refuses to issue a BL or CRO while a class's required details are blank, or
-    to issue a BL while costing is marked later. */
+    to issue a BL while costing is marked later (not on Kinetic, SQL 3604). */
 function CargoClassAndCosting({ binding }: { binding: ReturnType<typeof useFieldBinding> }) {
-  const oogNeedsApproval = useCompanyKind() !== 'kinetic' // 1020: no out-of-gauge approval on Kinetic
+  const kinetic = useCompanyKind() === 'kinetic'
+  const oogNeedsApproval = !kinetic // 1020: no out-of-gauge approval on Kinetic
   const cls = binding.value('cargoClass') || 'General'
   const num = (field: string, label: string, unit: string) => (
     <label className="block rounded-btn border border-line bg-surface-2/60 px-3 py-2 focus-within:border-primary">
@@ -1282,7 +1358,7 @@ function CargoClassAndCosting({ binding }: { binding: ReturnType<typeof useField
           </div>
         )}
       </div>
-      <div>{tick('costingLater', 'Costing later (blocks BL issue until cleared)')}</div>
+      <div>{tick('costingLater', kinetic ? 'Costing later' : 'Costing later (blocks BL issue until cleared)')}</div>
     </div>
   )
 }

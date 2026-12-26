@@ -18,7 +18,8 @@ import { pushRecent } from './recent'
 import { OpsDsr } from './OpsDsr'
 import { OpsBlPending } from './OpsBlPending'
 import { OpsReleaseHold } from './OpsReleaseHold'
-import { FOCUS } from './bookingFocus'
+import { FOCUS, KL_FOCUS } from './bookingFocus'
+import { useFeature } from '../../lib/features'
 import { OpsExportBlRelease } from './OpsExportBlRelease'
 import { loadExportBlRelease } from '../../lib/exportBlRelease'
 import { loadReleaseHold, type ReleaseHoldRow } from '../../lib/releaseHold'
@@ -138,7 +139,7 @@ export function OpsBookings() {
   // K-F58 (Kinetic audit): Kinetic's list is named after its menu item; RKS keeps "Bookings"
   // Kinetic wording (18 Dec tidy-up): "Freight forwarding" for the area, "freight job" for one booking
   const klCo = useCompanyKind() === 'kinetic'
-  const rks = useCompanyKind() === 'rks' // F166, F179, F185: the search box, the Excel button, short phone cards and calmer rows are RKS only
+  const rks = useFeature('booking_lists') // F166, F179, F185: the search box, the Excel button, short phone cards and calmer rows: RKS, and Kinetic by its switch (C5)
   const rksCo = useCompanyKind() !== 'fedrex' // Kinetic's freight jobs list too (21 Dec, match RKS)
   const pageTitle = klCo ? 'Freight forwarding' : 'Bookings'
   const navigate = useNavigate()
@@ -201,7 +202,7 @@ export function OpsBookings() {
     void Promise.resolve(supabase.from('saved_filters').select('config').eq('screen', SCREEN).eq('name', VIEW_NAME).maybeSingle()).then(({ data }) => {
       const v = data?.config as SavedView | undefined
       if (!v) return
-      const counted = !klCo && (!!params.get('only') || fromUrl === 'docs') // F168: a list opened from a Home figure holds all it counts, never less because of a saved filter
+      const counted = (!klCo && (!!params.get('only') || fromUrl === 'docs')) || !!focus // F168: a list opened from a Home figure holds all it counts, never less because of a saved filter
       if (!fromUrl && !counted) {
         const asScope = v.view === 'arriving' || v.view === 'arriving30' || v.view === 'sailing' || v.view === 'dsr' || v.view === 'bl' || v.view === 'release' || v.view === 'exprelease' || v.view === 'line' || v.view === 'odex' ? null : toScope(v.view)
         if (asScope && v.view !== 'all') { setView('all'); setScope(asScope) }
@@ -241,7 +242,7 @@ export function OpsBookings() {
   const seesRisk = access.can('rb.at_risk.view') // audit F182: staff were offered At risk, which always came up empty for them
   const seeInvoiceSteps = access.can('rb.lifecycle.invoice_steps.view')
   const mayNew = access.can(klCo ? 'kbookings.ff_new.use' : 'bookings.new.use')
-  const mayExport = access.can('bookings.export.use')
+  const mayExport = access.can(klCo ? 'kbookings.ff_export.use' : 'bookings.export.use')
   const shownSteps = useMemo(() => visibleSteps(steps, seeInvoiceSteps), [steps, seeInvoiceSteps])
   useEffect(() => {
     let live = true
@@ -263,7 +264,8 @@ export function OpsBookings() {
 
   const stageOnly = params.get('stage')
   // F168: a Home figure opens only the bookings it counts, with its rule above the list
-  const focusKey = params.get('only') ?? '', focus = klCo || !rksCo ? undefined : FOCUS[focusKey]
+  // Kinetic has the same words in ?view= (C5, SQL 3688)
+  const focusKey = params.get('only') ?? (klCo ? params.get('view') ?? '' : ''), focus = !rksCo || (klCo && !rks) ? undefined : klCo ? KL_FOCUS[focusKey] : FOCUS[focusKey]
   const [focusIds, setFocusIds] = useState<Set<string> | null | undefined>(undefined)
   useEffect(() => {
     if (!focus?.ids || !rows) return
@@ -359,7 +361,7 @@ export function OpsBookings() {
   ]
   const clearAll = () => { setFilters(EMPTY); setScope(DEFAULT_SCOPE) }
   // the counts under the heading open the list with that filter
-  const leaveFocus = () => { if (params.has('only')) setParams((p) => { const n = new URLSearchParams(p); n.delete('only'); return n }, { replace: true }) }
+  const leaveFocus = () => { if (params.has('only') || (klCo && focus)) setParams((p) => { const n = new URLSearchParams(p); n.delete('only'); if (klCo) n.delete('view'); return n }, { replace: true }) }
   const openCount = (to: 'open' | 'arriving' | 'hold') => {
     setDocsOnly(false); leaveFocus()
     if (to === 'arriving') { setView('arriving'); return }
@@ -372,7 +374,8 @@ export function OpsBookings() {
     if (k === 'open' || k === 'arriving' || k === 'hold') { openCount(k); return }
     setDocsOnly(false); leaveFocus(); setView(k)
   }
-  const open = (b: OpsBooking) => { pushRecent({ id: b.id, ref: b.ref, customer: b.customer }); navigate(`/freight/${b.id}${view === 'odex' ? '?tab=lifecycle' : ''}`) }
+  const hrefOf = (b: OpsBooking) => `/freight/${b.id}${view === 'odex' ? '?tab=lifecycle' : ''}`
+  const open = (b: OpsBooking) => { pushRecent({ id: b.id, ref: b.ref, customer: b.customer }); navigate(hrefOf(b)) }
 
   const columns: Column<OpsBooking>[] = [
     { key: 'booking', header: klCo ? 'Job no. and customer' : 'Booking no. and customer', render: (b) => <>
@@ -562,6 +565,7 @@ export function OpsBookings() {
             rows={list}
             rowKey={(b) => b.id}
             onRowClick={open}
+            rowHref={hrefOf} rowLabel={(b) => `Open ${b.ref}`}
             columns={view === 'line' ? pendingColumns : view === 'odex' ? odexColumns : columns}
             empty={{ art: 'ship', title: view === 'odex' ? 'Nothing to file on Odex' : klCo ? 'No freight jobs in this view' : 'No bookings in this view', hint: nFilters ? 'Clear the filters to see more.' : rks && q.trim() ? 'Nothing here matches what you typed. Check the number, or try part of a name.' : undefined }}
             pageSize={50}

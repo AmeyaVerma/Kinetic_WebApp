@@ -3,6 +3,9 @@ import { daysBetween, type CrBill, type Report, type Ship } from './companyRepor
 /**
  * Funds and profit for the MD (Siddharth, 24 Dec).
  *
+ *  Kinetic's own containers (NVOCC): there is no line. Needed is slot cost, then terminal, port and haulage; coming is what is typed for the customer
+ *  and not billed yet. Both come worked out from the database (SQL 3646), and so does the profit (SQL 3640).
+ *
  * Buy and sell are ocean freight only, never locals. Buy, rebate and payable to line serve the agent's SOA; here they only say what the line's
  * freight invoice should be on a Collect shipment, until that invoice comes and takes over. On a Prepaid MBL RKS does not pay the freight.
  *
@@ -40,7 +43,7 @@ function freightInr(s: Ship, fx: number | null, pick: (r: NonNullable<Ship['rate
 }
 
 export interface Avg { line: string; place: string; perBox: number; from: string[] }
-export interface FundRow { ship: Ship; when: string | null; terms: Terms; freight: number | null; locals: number | null; coming: number | null; missing: string[] }
+export interface FundRow { ship: Ship; when: string | null; terms: Terms; /** freight to the line; for an NVOCC booking the slot cost */ freight: number | null; /** line locals; for an NVOCC booking terminal, port and haulage */ locals: number | null; coming: number | null; missing: string[] }
 export interface FundWeek { key: string; label: string; bills: number; freight: number; locals: number; need: number; owed: number; toBill: number; come: number; gap: number; run: number }
 
 export function fundsOf(r: Report) {
@@ -54,14 +57,16 @@ export function fundsOf(r: Report) {
   /* what each line charges, and what we charge, per container to that place */
   const learn = (amount: (s: Ship) => number): Map<string, Avg> => {
     const by = new Map<string, { s: Ship; v: number }[]>()
-    for (const s of r.ships) if (s.type === 'Import' && s.n > 0) { const v = amount(s) / s.n; if (v >= FULL_LOCAL && v <= MAX_LOCAL) by.set(lineKey(s), [...(by.get(lineKey(s)) ?? []), { s, v }]) }
+    for (const s of r.ships) if (s.type === 'Import' && !s.nv && s.n > 0) { const v = amount(s) / s.n; if (v >= FULL_LOCAL && v <= MAX_LOCAL) by.set(lineKey(s), [...(by.get(lineKey(s)) ?? []), { s, v }]) }
     return new Map([...by].map(([k, l]) => [k, { line: l[0].s.line ?? '', place: localPlace(l[0].s), perBox: Math.round(l.reduce((a, x) => a + x.v * x.s.n, 0) / l.reduce((a, x) => a + x.s.n, 0)), from: l.map((x) => x.s.ref) }]))
   }
   const lineLocal = learn((s) => { const l = billsOf.get(s.id) ?? []; return l.some(isBoth) ? 0 : l.filter((b) => !isFreightBill(b)).reduce((a, b) => a + b.inr, 0) })
   const ourLocal = learn((s) => invOf(s.id).reduce((a, i) => a + Number(i.inr ?? i.total) - Number(i.frg ?? 0), 0))
 
   /* imports not arrived yet: their bills are still to come. Arrived ones are in the bills already open in Zoho. */
-  const rows: FundRow[] = r.open.filter((s) => s.type === 'Import' && s.stage !== 'arrived' && !s.hold).map((s) => {
+  const nvOf = new Map((d.nv_funds ?? []).map((x) => [x.ff, x]))
+  const rows: FundRow[] = r.open.filter((s) => (s.nv ? nvOf.has(s.id) || s.stage !== 'arrived' : s.type === 'Import' && s.stage !== 'arrived') && !s.hold).map((s): FundRow => {
+    if (s.nv) { const x = nvOf.get(s.id); return { ship: s, when: x?.day ?? s.eta, terms: { mbl: x?.terms ?? null, hbl: null }, freight: x?.slot ?? null, locals: x ? Number(x.other) : null, coming: x ? Number(x.coming) : null, missing: x?.missing ?? ['Slot cost'] } }
     const terms: Terms = { mbl: term(s.mbl_t), hbl: term(s.hbl_t) }, mine = billsOf.get(s.id) ?? [], missing: string[] = []
     const own = invOf(s.id), billedFr = own.some((i) => Number(i.fr ?? 0) > 1000), billedLo = own.reduce((a, i) => a + Number(i.inr ?? i.total) - Number(i.frg ?? 0), 0) / Math.max(1, s.n) >= FULL_LOCAL
     let freight: number | null = 0
@@ -78,7 +83,7 @@ export function fundsOf(r: Report) {
     else if (coming === null && !billedLo && o) coming = o.perBox * s.n
     if (!s.eta) missing.push('ETA')
     return { ship: s, when: s.eta, terms, freight, locals, coming, missing }
-  }).sort((a, b) => (a.when ?? '9999').localeCompare(b.when ?? '9999'))
+  }).filter((x) => !x.ship.nv || x.missing.length > 0 || !!(x.freight || x.locals || x.coming)).sort((a, b) => (a.when ?? '9999').localeCompare(b.when ?? '9999'))
 
   /* by week, Monday to Sunday; everything already due stands first */
   const monday = (iso: string) => { const x = new Date(`${iso.slice(0, 10)}T00:00:00Z`); x.setUTCDate(x.getUTCDate() - ((x.getUTCDay() + 6) % 7)); return x.toISOString().slice(0, 10) }
@@ -87,7 +92,7 @@ export function fundsOf(r: Report) {
   at(today)
   for (const p of r.payable) at(p.due ?? today).bills += p.inr ?? 0
   // customers pay by the DO: an invoice of a ship still coming is expected by its ETA
-  for (const x of r.receivable) { const s = x.ff ? r.open.find((y) => y.id === x.ff) : undefined; at(s && s.stage !== 'arrived' ? s.eta : x.due && x.due > today ? x.due : today).owed += x.inr }
+  for (const x of r.receivable) { const s = x.ff ? r.open.find((y) => y.id === x.ff) : undefined; at(s && s.stage !== 'arrived' ? (s.nv && s.type === 'Export' ? s.etd : s.eta) : x.due && x.due > today ? x.due : today).owed += x.inr }
   for (const x of rows) { const w = at(x.when); w.freight += x.freight ?? 0; w.locals += x.locals ?? 0; w.toBill += x.coming ?? 0 }
   let run = 0
   const weeks = [...wk.values()].sort((a, b) => a.key.localeCompare(b.key)).map((w) => { const need = w.bills + w.freight + w.locals, come = w.owed + w.toBill; run += come - need; return { ...w, label: w.key === '00' ? 'Already due' : w.key === 'zz' ? 'No ETA yet' : w.key, need, come, gap: come - need, run } })
@@ -101,7 +106,8 @@ export function fundsOf(r: Report) {
     const s = shipOf.get(p.ff), should = p.should === null ? null : Number(p.should), lineFr = Number(p.line_fr)
     return s ? [{ ship: s, terms: { mbl: p.terms, hbl: term(s.hbl_t) }, sales: Number(p.sales), cost: Number(p.cost), frMargin: p.margin === null ? null : Number(p.margin), profit: Number(p.profit), missing: p.missing, lineFr, should, diff: lineFr && should ? lineFr - should : null }] : []
   })
-  const worked = () => r.ships.filter((s) => invOf(s.id).length > 0 || (billsOf.get(s.id) ?? []).length > 0).map((s): ProfitRow => {
+  const covers = d.profit_kinds, isGiven = (s: Ship) => !covers || covers.includes(s.nv ? 'nv' : 'ff')
+  const worked = (which: (s: Ship) => boolean = () => true) => r.ships.filter((s) => !s.nv && which(s)).filter((s) => invOf(s.id).length > 0 || (billsOf.get(s.id) ?? []).length > 0).map((s): ProfitRow => {
     const terms: Terms = { mbl: term(s.mbl_t), hbl: term(s.hbl_t) }, bills = billsOf.get(s.id) ?? [], own = invOf(s.id), missing: string[] = []
     const sales = own.reduce((a, i) => a + Number(i.net ?? 0), 0), fr = own.reduce((a, i) => a + Number(i.fr ?? 0), 0), cost = bills.reduce((a, b) => a + Number(b.net ?? 0), 0)
     if (!terms.mbl) missing.push('MBL freight terms')
@@ -122,10 +128,10 @@ export function fundsOf(r: Report) {
     const lineFr = bills.filter((b) => isFreightBill(b) && !isBoth(b)).reduce((a, b) => a + Number(b.net ?? 0), 0), should = terms.mbl === 'Collect' ? freightInr(s, fx, (x) => x.line ?? x.buy) : null
     return { ship: s, terms, sales, cost, frMargin, profit, missing, lineFr, should, diff: lineFr && should ? lineFr - should : null }
   })
-  const profits = (given ?? worked()).sort((a, b) => a.missing.length - b.missing.length || b.ship.ref.localeCompare(a.ship.ref))
-  const done = profits.filter((p) => !p.missing.length)
-  return { rows, weeks, need, come, next30: { need: next30.reduce((a, w) => a + w.need, 0), come: next30.reduce((a, w) => a + w.come, 0) }, lineLocal: [...lineLocal.values()], ourLocal: [...ourLocal.values()], profits, done, profit: done.reduce((a, p) => a + p.profit, 0), sales: done.reduce((a, p) => a + p.sales, 0), fx,
-    noBuy: rows.filter((x) => x.missing.includes('Buy')).length, noTerms: rows.filter((x) => x.missing.includes('MBL freight terms')).length, noLocal: [...new Set(rows.flatMap((x) => x.missing.filter((m) => / locals to /.test(m))))] }
+  const profits = (given ? (covers ? [...given, ...worked((s) => !isGiven(s))] : given) : worked()).sort((a, b) => a.missing.length - b.missing.length || b.ship.ref.localeCompare(a.ship.ref))
+  const done = profits.filter((p) => !p.missing.length), noBooking = d.profit_month ?? [], apart = noBooking.filter((x) => !x.open).reduce((a, x) => a + Number(x.inr), 0)
+  return { rows, weeks, need, come, next30: { need: next30.reduce((a, w) => a + w.need, 0), come: next30.reduce((a, w) => a + w.come, 0) }, lineLocal: [...lineLocal.values()], ourLocal: [...ourLocal.values()], profits, done, profit: done.reduce((a, p) => a + p.profit, 0) + apart, /** costs of the months that belong to no booking (empty moves), already in the profit */ noBooking, apart, sales: done.reduce((a, p) => a + p.sales, 0), fx,
+    noBuy: rows.filter((x) => x.missing.includes('Buy')).length, noSlot: rows.filter((x) => x.missing.includes('Slot cost')).length, noNvTerms: rows.filter((x) => x.missing.includes('Prepaid or Collect')).length, noTerms: rows.filter((x) => x.missing.includes('MBL freight terms')).length, noLocal: [...new Set(rows.flatMap((x) => x.missing.filter((m) => / locals to /.test(m))))] }
 }
 export interface ProfitRow { ship: Ship; terms: Terms; sales: number; cost: number; /** Prepaid: sell less buy */ frMargin: number | null; profit: number; missing: string[]; lineFr: number; should: number | null; diff: number | null }
 export type Funds = ReturnType<typeof fundsOf>

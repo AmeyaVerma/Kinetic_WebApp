@@ -1,15 +1,20 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowLeft, Check, Lock, Upload } from 'lucide-react'
 import { Card } from '../../components/ui/Card'
 import { Button } from '../../components/ui/Button'
 import { SaveScope, useStaged } from '../../components/ui/SaveScope'
+import { DateInput } from '../../components/ui/DateInput'
+import { PdfPages } from '../../components/ui/PdfPages'
+import { BlPop } from '../../components/kinetic/bl/parts'
+import '../../components/kinetic/bl/blMaker.css'
+import { klBacksideBlob } from '../../lib/pdf/blPdf'
 import { StagedInput, StagedTextarea } from '../../components/ui/Staged'
 import { StateSelect } from '../../components/ui/GeoPicker'
 import { COMPANY_PUBLIC_COLS } from '../../lib/identity'
 import { supabase } from '../../lib/supabaseClient'
 import { forgetBrand } from '../../lib/useCompanyBrand'
-import { useRksLook, useCompanyKind } from '../../lib/company'
+import { useRksLook, useCompanyKind, rksLook } from '../../lib/company'
 import { gstinProblem } from '../../lib/gstin'
 import { InvoiceIdentitySection } from '../../components/settings/InvoiceIdentitySection'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
@@ -290,7 +295,7 @@ export function CompanySettingsPage({ embedded = false }: { embedded?: boolean }
       <Card className="space-y-4 p-4">
         <h2 className="font-display text-sm">Document artwork</h2>
         <div className="space-y-3">
-          {ASSETS.filter((slot) => kind !== 'rks' || slot.key !== 'brand_mark_path').map((slot) => { // RKS has no side menu since 21 Dec
+          {ASSETS.filter((slot) => (kind !== 'rks' || slot.key !== 'brand_mark_path') && (kind !== 'kinetic' || slot.key !== 'bl_backside_path')).map((slot) => { // RKS has no side menu since 21 Dec
             const current = settings[slot.key]
             return (
               <div
@@ -310,13 +315,13 @@ export function CompanySettingsPage({ embedded = false }: { embedded?: boolean }
                     {!slot.readable && (
                       <span
                         className="inline-flex items-center gap-1 text-xs text-muted"
-                        title={kind === 'rks' ? 'You can replace this file, but nobody can open or download it from here' : 'Write-only: can be uploaded, never read back by any browser'}
+                        title={rksLook(kind) ? 'You can replace this file, but nobody can open or download it from here' : 'Write-only: can be uploaded, never read back by any browser'}
                       >
-                        <Lock size={12} /> {kind === 'rks' ? 'kept locked' : 'write-only'}
+                        <Lock size={12} /> {rksLook(kind) ? 'kept locked' : 'write-only'}
                       </span>
                     )}
                   </p>
-                  <p className="text-xs text-muted">{(kind === 'rks' && slot.plain) || slot.hint}</p>
+                  <p className="text-xs text-muted">{(rksLook(kind) && slot.plain) || slot.hint}</p>
                 </div>
 
                 <input
@@ -348,7 +353,7 @@ export function CompanySettingsPage({ embedded = false }: { embedded?: boolean }
         </div>
         <p className="text-xs text-muted">
           PNG or JPEG, up to 5 MB. A multi-page or vector original should be
-          exported to a single image first — {kind === 'rks' ? 'a PDF cannot be used here.' : 'documents embed images, not PDFs.'}
+          exported to a single image first — {rksLook(kind) ? 'a PDF cannot be used here.' : 'documents embed images, not PDFs.'}
         </p>
       </Card>
 
@@ -397,6 +402,9 @@ export function CompanySettingsPage({ embedded = false }: { embedded?: boolean }
         </div>
       </Card>
 
+      {kind === 'kinetic' && <KlBackside />}
+      {kind === 'kinetic' && <MtoDates tenantId={String(settings.tenant_id)} disabled={!isAdmin} />}
+
       {rks && (
         <Card className="space-y-4 p-4">
           <h2 className="font-display text-sm">Tax and registration</h2>
@@ -416,6 +424,55 @@ export function CompanySettingsPage({ embedded = false }: { embedded?: boolean }
       {/* 138: the LUT number, invoice address, bank and terms, on the same page at RKS (Admin saves; others ask for approval as before) */}
       {rks && isAdmin && <InvoiceIdentitySection />}
     </SaveScope>
+  )
+}
+
+/** Kinetic: the page that prints on the back of every BL except a Draft. It is the owner's own PDF, part of the ERP, and can only be looked at here (26 Dec: "use only the one i sent"; SQL 3636). */
+function KlBackside() {
+  const [seen, setSeen] = useState<Blob | null>(null), [err, setErr] = useState('')
+  const show = async () => { setErr(''); try { setSeen(await klBacksideBlob()) } catch (e) { setErr(e instanceof Error ? e.message : 'That did not work. Try again.') } }
+  return (
+    <Card className="space-y-3 p-4">
+      <h2 className="font-display text-sm">BL backside</h2>
+      <p className="text-xs text-muted">The last page of every BL except a Draft, copied in exactly as the file is. It is the page given on 26 Dec 2026 and it cannot be changed.</p>
+      <Button size="sm" variant="ghost" onClick={() => void show()}>View</Button>
+      {err && <p role="alert" className="text-[13px] text-danger">{err}</p>}
+      <BlPop open={!!seen} onClose={() => setSeen(null)} wide title="BL backside"><PdfPages blob={seen} name="the BL backside" className="h-[70vh]" /></BlPop>
+    </Card>
+  )
+}
+
+/** Kinetic: until when the MTO certificate and its insurance are valid (SQL 3501). Admins are reminded 90 and 30 days before; after the date no House BL is issued. */
+function MtoDates({ tenantId, disabled }: { tenantId: string; disabled: boolean }) {
+  const [v, setV] = useState<{ mto_valid_till: string | null; mto_insurance_till: string | null } | null>(null)
+  const load = useCallback(async () => { const { data } = await supabase.from('company_settings').select('mto_valid_till, mto_insurance_till').eq('tenant_id', tenantId).maybeSingle(); setV(data as typeof v) }, [tenantId])
+  useEffect(() => { void load() }, [load])
+  if (!v) return null
+  const save = async (key: 'mto_valid_till' | 'mto_insurance_till', d: string) => {
+    const { data, error } = await supabase.from('company_settings').update({ [key]: d || null }).eq('tenant_id', tenantId).select('tenant_id')
+    if (error) throw new Error(error.message)
+    if (!data?.length) throw new Error('you do not have access to change this.')
+    await load()
+  }
+  return (
+    <Card className="space-y-4 p-4">
+      <h2 className="font-display text-sm">MTO papers</h2>
+      <p className="text-xs text-muted">Admins are reminded 90 and 30 days before each date. After it, no House BL is issued until the new date is saved here; an Admin can pass one BL with a reason. An empty date only brings a reminder once a month.</p>
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <StagedDate label="MTO certificate valid till" value={v.mto_valid_till ?? ''} disabled={disabled} onSave={(d) => save('mto_valid_till', d)} />
+        <StagedDate label="MTO insurance valid till" value={v.mto_insurance_till ?? ''} disabled={disabled} onSave={(d) => save('mto_insurance_till', d)} />
+      </div>
+    </Card>
+  )
+}
+function StagedDate({ label, value, disabled, onSave }: { label: string; value: string; disabled: boolean; onSave: (v: string) => unknown }) {
+  const { draft, setDraft, dirty, scoped } = useStaged({ value, label, onSave, disabled }), id = useId(), [bad, setBad] = useState(false)
+  return (
+    <div>
+      <label htmlFor={id} className="mb-1 block text-[13px] text-text-2">{label}</label>
+      <DateInput id={id} value={draft} disabled={disabled} onChange={(d) => { setDraft(d); if (!scoped) void onSave(d) }} onBad={setBad} aria-describedby={`${id}-n`} className={scoped && dirty ? 'rounded-btn ring-1 ring-accent-orange' : ''} inputClassName="rounded-btn border border-line bg-surface px-3.5 py-2.5 text-sm text-heading" />
+      <p id={`${id}-n`} className={`mt-1 text-[12px] ${bad ? 'text-danger' : 'text-muted'}`}>{bad ? 'Type the date as DD/MM/YYYY' : value ? '' : 'Not saved yet'}</p>
+    </div>
   )
 }
 

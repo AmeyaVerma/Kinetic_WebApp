@@ -15,7 +15,7 @@ async function open(blob: Blob): Promise<Doc> {
   const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs')
   const worker = await import('pdfjs-dist/legacy/build/pdf.worker.min.mjs?url')
   pdfjs.GlobalWorkerOptions.workerSrc = worker.default
-  return (await pdfjs.getDocument({ data: await blob.arrayBuffer() }).promise) as unknown as Doc
+  return (await pdfjs.getDocument({ data: await blob.arrayBuffer(), isEvalSupported: false }).promise) as unknown as Doc
 }
 
 const STEPS = [1, 1.5, 2, 3]
@@ -63,7 +63,7 @@ export function PdfPages({ blob, name, className = '', lead }: { blob: Blob | nu
           {url && <a href={url} target="_blank" rel="noreferrer" aria-label={`Open ${name} in the PDF viewer`} title="Open in the PDF viewer" className={tool}><ExternalLink size={16} /></a>}
         </div>
       </div>
-      <div ref={box} data-testid="pdf-pages" className="min-h-0 flex-1 overflow-auto overscroll-contain bg-surface-head px-2 py-2 [-webkit-overflow-scrolling:touch]">
+      <div ref={box} tabIndex={0} role="region" aria-label={`Pages of ${name}`} data-testid="pdf-pages" className="min-h-0 flex-1 overflow-auto overscroll-contain bg-surface-head px-2 py-2 [-webkit-overflow-scrolling:touch]">
         {failed ? <p className="px-4 py-10 text-center text-fs-body text-text-muted">The pages could not be drawn here. Use the open button above to see the PDF.</p>
           : !doc || !width ? <div className="py-16"><Loading /></div>
             : Array.from({ length: doc.numPages }, (_, i) => <PdfPage key={i} doc={doc} n={i + 1} width={w} name={name} />)}

@@ -130,7 +130,8 @@ export function klBlpFinished(b: Pick<KlBlpBooking, 'cancelled' | 'status' | 'ti
 
 /** Every pending row of one booking (none, one or two), with its red flag for today (yyyy-mm-dd, India). */
 export function klBlPendingOf(b: KlBlpBooking, today: string): KlBlpRow[] {
-  if (klBlpFinished(b) || b.boxesDone) return []
+  // every empty is back (the stage says so): the BL holds nothing up any more
+  if (klBlpFinished(b) || b.boxesDone || b.status === 'Empty returned') return []
   const out: KlBlpRow[] = []
   const etaPod = klEtaPod(b)
   const house = b.bls.filter((x) => x.role === 'House' && live(x))

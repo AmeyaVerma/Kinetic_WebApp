@@ -38,17 +38,25 @@ export function fieldSaved(el: Element | null | undefined) {
 
 const TICK_SVG = '<svg class="m-tick" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" style="vertical-align:-2px;margin-right:4px"><path d="M3 8.5l3.2 3L13 4.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>'
 
-/** 15: after a save the button shows a tick for a moment, then its own label again. Width is kept so nothing jumps. */
+/**
+ * 15: after a save the button shows a tick for a moment, then its own label again. The tick is laid over the label and the label is
+ * hidden by CSS (button[data-m-saved]). The button's own content belongs to React and is never replaced: replacing it left React
+ * holding nodes that were no longer on the page, and the next change to the button then broke the whole tab ("removeChild").
+ */
 export function buttonSaved(btn: HTMLElement | null | undefined) {
-  if (!btn || !motionOn() || !btn.isConnected) return
-  if (btn.dataset.mSaved) return
-  const w = btn.getBoundingClientRect().width
-  const html = btn.innerHTML
+  if (!btn || !motionOn() || !btn.isConnected || btn.dataset.mSaved) return
+  const now = getComputedStyle(btn), moved = now.position === 'static'
+  const cover = document.createElement('span')
+  cover.className = 'm-btn-saved'
+  cover.setAttribute('aria-hidden', 'true')
+  cover.style.color = now.color
+  cover.innerHTML = btn.getBoundingClientRect().width >= 70 ? `${TICK_SVG}Saved` : TICK_SVG
+  if (moved) btn.style.position = 'relative'
   btn.dataset.mSaved = '1'
-  btn.style.minWidth = `${w}px`
-  btn.innerHTML = `${TICK_SVG}Saved`
+  btn.appendChild(cover)
   window.setTimeout(() => {
-    if (btn.isConnected && btn.dataset.mSaved) { btn.innerHTML = html; btn.style.minWidth = '' }
+    cover.remove()
+    if (moved) btn.style.position = ''
     delete btn.dataset.mSaved
   }, 650)
 }
@@ -57,7 +65,7 @@ export function buttonSaved(btn: HTMLElement | null | undefined) {
 export function onSaved(btn: HTMLElement) {
   if (!motionOn()) return
   flashRow(btn)
-  // React may re-render the button's text: only swap it when the button holds plain content
+  // only on a button with plain content, where a tick over the label reads well
   if (btn.matches('button') && btn.children.length <= 2) buttonSaved(btn)
 }
 

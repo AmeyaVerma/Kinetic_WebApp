@@ -4,6 +4,8 @@ import { supabase } from '../../lib/supabaseClient'
 import { isUuid } from '../../lib/uuid'
 import { BkCard, Fact } from '../rks-booking/ui'
 import { useAgentNames } from './KlPartiesCard'
+import { useOwnEnds } from './useOwnPorts'
+import { WE_ARE_AGENT } from '../../lib/klOwnPorts'
 
 /**
  * Siddharth 18 Dec: origin agent, destination agent, depot and surveyor shown on the booking's Overview (read only).
@@ -11,6 +13,7 @@ import { useAgentNames } from './KlPartiesCard'
  */
 export function KlAgentsDepotCard({ booking, onEdit }: { booking: Booking; onEdit?: () => void }) {
   const agents = useAgentNames()
+  const own = useOwnEnds(booking) // 26 Dec: at Nhava Sheva and Mundra we are the agent ourselves
   const [names, setNames] = useState<{ depot: string | null; ret: string | null; surveyor: string | null }>({ depot: null, ret: null, surveyor: null })
   const depotId = booking.depotId || booking.emptyYardId || null
   useEffect(() => {
@@ -33,8 +36,8 @@ export function KlAgentsDepotCard({ booking, onEdit }: { booking: Booking; onEdi
     <BkCard title="Agents, depot and surveyor"
       action={onEdit ? <button type="button" className="bk-link text-[12px] font-semibold" onClick={onEdit}>Change on Shipment</button> : undefined}>
       <div className="grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-4">
-        <Fact label="Origin agent" value={agent(booking.originAgentId)} />
-        <Fact label="Destination agent" value={agent(booking.podAgentId)} />
+        <Fact label="Origin agent" value={own.pol ? WE_ARE_AGENT : agent(booking.originAgentId)} />
+        <Fact label="Destination agent" value={own.pod ? WE_ARE_AGENT : agent(booking.podAgentId)} />
         <Fact label={booking.direction === 'Import' ? 'Empty return depot' : 'Empty pick-up depot'} value={(booking.direction === 'Import' ? names.ret : names.depot) ?? 'Not set'} />
         <Fact label="Surveyor" value={names.surveyor ?? 'Not set'} />
       </div>

@@ -58,7 +58,8 @@ Deno.serve(async (req) => {
   ])
   // A private screenshot: a link that works for 7 days.
   let shot = ''
-  if (rep.screenshot_path) {
+  // only a screenshot in the reporter's own folder is linked
+  if (rep.screenshot_path?.startsWith(`${rep.tenant_id}/${rep.user_id}/`) && !rep.screenshot_path.includes('..')) {
     const { data: s } = await svc.storage.from('problem-reports').createSignedUrl(rep.screenshot_path, 7 * 24 * 3600)
     shot = s?.signedUrl ?? ''
   }

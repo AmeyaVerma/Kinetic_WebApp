@@ -14,6 +14,7 @@ import { ContainerPanel } from './ContainerPanel'
 import { OneDocFlagFor } from './OneDocFlag'
 import { samePlace } from '../../lib/rksPendency'
 import { useCompanyKind } from '../../lib/company'
+import { useFeature } from '../../lib/features'
 import { CLOSED_DATES_NOTE, bookingLockedFor } from '../../lib/bookingLock'
 import { useClosedDateGrant } from '../../lib/closedDateGrant'
 import { checkCutoff, cutoffWarning } from '../../lib/rksCutoff'
@@ -85,6 +86,7 @@ function ContainerDates({ shipment: f }: { shipment: FfShipment }) {
   // SQL 1612 (Ameya 19 Dec): a booking whose FPOD is not its POD (Nhava Sheva, then ICD TUMB) records "<FPOD> in" and "<FPOD> out"
   // in place of CFS in and out. Before 1612 is run the containers have no FPOD columns and the CFS columns stay.
   const isRks = useCompanyKind() === 'rks' // Kinetic's screens stay as they were
+  const cards = useFeature('booking_small') // one card per container on a phone: RKS always, Kinetic by its switch (C13)
   const onward = isRks && f.bookingType === 'Import' && !!rows?.length && 'fpod_in_on' in rows[0] && !samePlace(f.destination, f.fpod, f.destinationPortId, f.fpodPortId)
   const fpodName = (f.fpod ?? '').trim()
   const cols = useMemo(() => (f.bookingType === 'Import'
@@ -139,8 +141,8 @@ function ContainerDates({ shipment: f }: { shipment: FfShipment }) {
         : !rows.length ? <p className="bk-muted text-[13px]">Add the containers first, then their dates appear here.</p>
         : (
           <>
-            {isRks && <DateCards rows={rows} cols={cols} canEdit={canEdit} busy={busy} save={save} open={setPanel} />}
-            <div className={`overflow-x-auto ${isRks ? 'max-md:hidden' : ''}`}>
+            {cards && <DateCards rows={rows} cols={cols} canEdit={canEdit} busy={busy} save={save} open={setPanel} />}
+            <div className={`overflow-x-auto ${cards ? 'max-md:hidden' : ''}`}>
               <table className="bk-table min-w-[44rem]">
                 <thead>
                   <tr>
@@ -182,7 +184,7 @@ function ContainerDates({ shipment: f }: { shipment: FfShipment }) {
                 </tbody>
               </table>
             </div>
-            <p className="bk-caption mt-2">{canEdit ? <><span className={isRks ? 'max-md:hidden' : ''}>A date in Apply to all</span>{isRks && <span className="md:hidden">A date under Every container</span>} fills the containers that have none; it asks before it replaces a date. Each container can be changed on its own. A future date is a plan: the step ticks only once every container date has come.</> : locked ? CLOSED_DATES_NOTE : 'You can see the dates here. MNR or an Admin changes them.'}</p>
+            <p className="bk-caption mt-2">{canEdit ? <><span className={cards ? 'max-md:hidden' : ''}>A date in Apply to all</span>{cards && <span className="md:hidden">A date under Every container</span>} fills the containers that have none; it asks before it replaces a date. Each container can be changed on its own. A future date is a plan: the step ticks only once every container date has come.</> : locked ? CLOSED_DATES_NOTE : 'You can see the dates here. MNR or an Admin changes them.'}</p>
             {warnings.map((w) => <p key={w} className="bk-note bk-note-warn mt-2">Check: {w}</p>)}
           </>
         )}

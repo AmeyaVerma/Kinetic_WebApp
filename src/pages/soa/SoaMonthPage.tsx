@@ -1,5 +1,6 @@
 import { logExport } from '../../lib/exportLog'
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { OverlayDialog } from '../../components/ui/OverlayDialog'
 import { Link, Navigate, useParams } from 'react-router-dom'
 import { supabase } from '../../lib/supabaseClient'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
@@ -346,11 +347,7 @@ export function ReceiptDialog({ tenantKey, monthId, onClose, onDone }: { tenantK
 }
 
 function Modal({ title, onClose, children, wide }: { title: string; onClose: () => void; children: React.ReactNode; wide?: boolean }) {
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/40 p-4" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose() }}>
-      <div className={`w-full ${wide ? 'max-w-4xl' : 'max-w-md'} rounded-[16px] bg-surface p-6`}><h3 className="mb-3 text-lg font-bold">{title}</h3>{children}</div>
-    </div>
-  )
+  return <OverlayDialog title={title} onClose={onClose} width={wide ? 'max-w-4xl' : 'max-w-md'}>{children}</OverlayDialog>
 }
 
 function OpeningInput({ m, onSave }: { m: SoaMonth; onSave: (v: number) => void }) {

@@ -3,6 +3,7 @@ import { Card, CardHeader } from '../../../components/ui/Card'
 import { CsvButton } from '../../../components/ui/CsvButton'
 import { AdminOnlyTag, useIsAdminView } from '../../../components/ui/AdminOnlyTag'
 import { useAccess } from '../../../lib/access'
+import { useFeature } from '../../../lib/features'
 import { useKlMoney } from '../../../lib/klMoney'
 import { displayContainerNo } from '../../../lib/klDomain'
 import { useDataStore } from '../../../store/useDataStore'
@@ -198,7 +199,7 @@ function FreeDays({ seesAmounts }: { seesAmounts: boolean }) {
   const rows = (load?.rows ?? []).filter((r) => !r.clockEnd)
   const csv = rows.map((r) => ({
     Container: displayContainerNo(r.containerNo), Booking: r.bookingRef, Customer: r.customer ?? '', Direction: r.direction,
-    'Days used': r.daysUsed, 'Free days': r.freeDays, 'Days over': r.over, ...(seesAmounts ? { 'Not billed': r.unbilled ?? '', Currency: r.currency ?? '' } : {}),
+    'Days used': r.daysUsed, 'Free days': r.freeDays ?? 'Not set', 'Days over': r.over, ...(seesAmounts ? { 'Not billed': r.unbilled ?? '', Currency: r.currency ?? '' } : {}),
   }))
   return (
     <Card>
@@ -207,7 +208,7 @@ function FreeDays({ seesAmounts }: { seesAmounts: boolean }) {
       <State load={load} what="Free days" file="1005" />
       {load && !load.missing && !load.error && (
         <Table head={['Container', 'Booking', 'Customer', 'Days used', 'Free', 'Over', ...(seesAmounts ? ['Not billed'] : [])]}
-          rows={rows.map((r) => [displayContainerNo(r.containerNo), r.bookingRef, r.customer ?? '', r.daysUsed, r.freeDays, r.over, ...(seesAmounts ? [fmtMoney(r.currency, r.unbilled)] : [])])}
+          rows={rows.map((r) => [displayContainerNo(r.containerNo), r.bookingRef, r.customer ?? '', r.daysUsed, r.freeDays ?? 'Not set', r.over, ...(seesAmounts ? [fmtMoney(r.currency, r.unbilled)] : [])])}
           right={[3, 4, 5, 6]} />
       )}
     </Card>
@@ -228,6 +229,7 @@ function Mnr() {
 }
 
 function Money() {
+  const one = useFeature('nv_profit')
   const [month, setMonth] = useState(() => new Date().toISOString().slice(0, 7))
   const load = useRpc<MoneyRow[]>('kl_home_money', { p_month: `${month}-01` }, (d) => (d as MoneyRow[]).map((x) => ({ ...x, amount: x.amount == null ? null : Number(x.amount) })), [month])
   const rows = load?.rows ?? []
@@ -238,7 +240,7 @@ function Money() {
       <div className="flex flex-wrap items-center gap-2 px-5 pb-3">
         <input type="month" aria-label="Month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)}
           className="rounded-input border border-border bg-surface px-2 py-1.5 text-fs-caption text-text" />
-        <span className="text-fs-caption text-text-muted">Each currency on its own (there is no exchange-rate table)</span>
+        <span className="text-fs-caption text-text-muted">{one ? 'In rupees, before GST, by month of sailing. Only bookings with nothing missing are in the profit' : 'Each currency on its own (there is no exchange-rate table)'}</span>
       </div>
       <State load={load} what="Money this month" file="1012" />
       {load && !load.missing && !load.error && (
@@ -342,6 +344,7 @@ const lastMonths = (n: number): string[] => {
  * figures as "Money this month" (NVOCC bookings sailing that month, each currency on its own); boxes are the boxes on those bookings.
  */
 function Earnings() {
+  const one = useFeature('nv_profit')
   const bookings = useDataStore((s) => s.bookings)
   const loaded = useDataStore((s) => s.bookingsLoaded)
   const fetchBookings = useDataStore((s) => s.fetchBookings)
@@ -381,7 +384,7 @@ function Earnings() {
         <select aria-label="Months" value={n} onChange={(e) => setN(Number(e.target.value))} className={sel}>
           <option value={6}>Last 6 months</option><option value={12}>Last 12 months</option>
         </select>
-        <span className="text-fs-caption text-text-muted">NVOCC bookings by the month they sail · boxes on those bookings · each currency on its own, not converted · profit as on Money this month (after rebate and agency commission; D&amp;D, M&amp;R and lease income not included)</span>
+        <span className="text-fs-caption text-text-muted">{one ? 'NVOCC bookings by the month they sail, in rupees before GST. Only bookings with nothing missing, and their containers, are counted' : <>NVOCC bookings by the month they sail · boxes on those bookings · each currency on its own, not converted · profit as on Money this month (after rebate and agency commission; D&amp;D, M&amp;R and lease income not included)</>}</span>
       </div>
       {!money || !loaded ? <p className="px-5 pb-5 text-fs-body text-text-muted">Reading…</p>
         : money.missing ? <div className="px-5 pb-5"><NotSwitchedOn what="Earnings per box" file="1012" /></div>

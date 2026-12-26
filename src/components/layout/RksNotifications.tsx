@@ -10,6 +10,9 @@ import { fmtDateTime } from '../../lib/dates'
 import { fmtDayTime } from '../ui/format'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { approvalSummary } from '../../lib/approvalText'
+import { approveBl } from '../../lib/blApproval'
+import { featureOn } from '../../lib/features'
+import { blApprovalAt, useBlApprovalsOn } from '../../lib/blApprovals'
 import { useDataStore } from '../../store/useDataStore'
 import { PhoneNotifications } from '../settings/PhoneNotifications'
 import { useDismiss } from '../../lib/useDismiss'
@@ -37,16 +40,16 @@ const RKS_ADMIN_LABEL: Record<string, string> = { page_error: 'A page error keep
 const ADMIN_TYPES: [string, string][] = [['approval_waiting', 'An approval is waiting'], ['member_joined', 'A member joined'], ['member_suspended', 'A member was suspended'], ['record_deleted', 'An invoice or booking was deleted'], ['soa_reopened', 'An SOA month was reopened'], ['payment_paid', 'A payment was marked paid'], ['page_error', 'A page error happened'], ['invoice_unpaid', 'An invoice is unpaid (due, +7, +15, +30 days)'], ['zoho_failed', 'A Zoho push failed']]
 // 1520 (change 2): Form 16A from a customer not received 15 days after the quarter's TDS return date (Finance and Admin, weekly)
 // 1550 (change 3): no-dues certificate asked on mail 15+ days ago and not received (Admin and the No-dues do box, weekly)
-const FINANCE_TYPES: [string, string][] = [['tds_form16a', 'Form 16A not received from a customer'], ['no_dues_chase', 'No-dues certificate not received 15 days after asking']]
+const FINANCE_TYPES: [string, string][] = [['tds_form16a', 'Form 16A not received from a customer'], ['no_dues_chase', 'No-dues certificate not received 15 days after asking'], ['renewal_due', 'Office expenses: a yearly renewal is due (30, 7 and 1 day before)']]
 const MONEY_TYPES = ['tds_form16a', 'invoice_unpaid', 'payment_paid', 'payment_received', 'payment_confirmed', 'soa_reopened', 'soa_disputed', 'zoho_failed', 'credit_hold', 'credit_note', 'collection', 'vendor_bill_pending']
 /** Audit F167: who may get in. Unread ones stand on top of an RKS Admin's list until they are read. */
 const SECURITY_TYPES = ['member_joined', 'member_suspended', 'password_reset']
 const APPROVAL_TYPES = ['invoice_approval', 'credit_note_do', 'approval_waiting', 'approval_overdue', 'request_decided']
 const CRITICAL = ['approval_waiting', 'page_error', 'invoice_unpaid', 'zoho_failed']
-const ICON: Record<string, string> = { next_move: '👉', work_done: '✅', mention: '💬', step_confirm: '❓', work_assigned: '📌', request_decided: '✅', work_due_soon: '⏰', work_overdue: '🔴', approval_waiting: '🔔', invoice_approval: '🧾', member_joined: '👤', member_suspended: '⛔', record_deleted: '🗑️', soa_reopened: '🔓', payment_paid: '💳', cutoff_near: '🚢', free_days_ending: '⏳', detention_started: '⏱️', eta_changed: '🛳️', lifecycle_stale: '💤', invoice_unpaid: '💰', document_missing: '📄', zoho_failed: '❌', quote_expiring: '📝', page_error: '⚠️', tds_form16a: '🧾', no_dues_chase: '📨' }
+const ICON: Record<string, string> = { renewal_due: '📅', next_move: '👉', work_done: '✅', mention: '💬', step_confirm: '❓', work_assigned: '📌', request_decided: '✅', work_due_soon: '⏰', work_overdue: '🔴', approval_waiting: '🔔', invoice_approval: '🧾', member_joined: '👤', member_suspended: '⛔', record_deleted: '🗑️', soa_reopened: '🔓', payment_paid: '💳', cutoff_near: '🚢', free_days_ending: '⏳', detention_started: '⏱️', eta_changed: '🛳️', lifecycle_stale: '💤', invoice_unpaid: '💰', document_missing: '📄', zoho_failed: '❌', quote_expiring: '📝', page_error: '⚠️', tds_form16a: '🧾', no_dues_chase: '📨' }
 
 /** Row 005c (Kinetic audit): Kinetic shows plain line icons in the bell, no emoji. RKS keeps ICON above. */
-const KL_ICON: Record<string, LucideIcon> = { mention: MessageSquare, step_confirm: HelpCircle, work_assigned: Pin, request_decided: CheckCircle2, work_due_soon: Clock, work_overdue: AlertCircle, approval_waiting: Bell, member_joined: UserPlus, member_suspended: UserX, record_deleted: Trash2, soa_reopened: Unlock, payment_paid: CreditCard, cutoff_near: CalendarClock, free_days_ending: Hourglass, detention_started: Timer, eta_changed: Ship, lifecycle_stale: Moon, invoice_unpaid: Wallet, document_missing: FileWarning, zoho_failed: RefreshCw, quote_expiring: FileClock, page_error: AlertTriangle, tds_form16a: FileWarning, no_dues_chase: Mail }
+const KL_ICON: Record<string, LucideIcon> = { renewal_due: CalendarClock, mention: MessageSquare, step_confirm: HelpCircle, work_assigned: Pin, request_decided: CheckCircle2, work_due_soon: Clock, work_overdue: AlertCircle, approval_waiting: Bell, member_joined: UserPlus, member_suspended: UserX, record_deleted: Trash2, soa_reopened: Unlock, payment_paid: CreditCard, cutoff_near: CalendarClock, free_days_ending: Hourglass, detention_started: Timer, eta_changed: Ship, lifecycle_stale: Moon, invoice_unpaid: Wallet, document_missing: FileWarning, zoho_failed: RefreshCw, quote_expiring: FileClock, page_error: AlertTriangle, tds_form16a: FileWarning, no_dues_chase: Mail, mto_validity: FileClock }
 function NoteIcon({ n, kl, size = 16 }: { n: Pick<Note, 'type' | 'title' | 'body'>; kl: boolean; size?: number }) {
   if (!kl) return <span className="text-base leading-5" aria-hidden="true">{iconOf(n)}</span>
   const Icon = isRejected(n) ? XCircle : KL_ICON[n.type] ?? Circle
@@ -164,13 +167,22 @@ export function RksNotifications() {
   const unreadMentions = mentions.filter((n) => !n.read_at).length
   const needsCount = pendingApprovals.length + myNeeds.length + unreadMentions
   const approvalsCount = pendingApprovals.length + approvalNotes.filter((n) => !n.read_at).length
-  const approveNow = (id: string) => { if (user) decideApproval(id, 'Approved', { name: user.name, isAdmin }); }
+  const [blSay, setBlSay] = useState('')
+  const blScreen = useBlApprovalsOn() // a BL is decided where it can be read: here it only opens
+  const approveNow = async (id: string) => {
+    if (!user) return
+    const a = pendingApprovals.find((x) => x.id === id)
+    if (a?.entityType === 'bl_draft_to_real' && kl && featureOn('bl_auto_sign') && !(await approveBl(id, a.entityId, user.name, setBlSay))) return // a Kinetic BL: our signature goes on with the approval
+    decideApproval(id, 'Approved', { name: user.name, isAdmin })
+  }
   // final decisions: approve or reject from the bell row; a reason is asked only to reject
   const [rejecting, setRejecting] = useState<string | null>(null)
   const [rejectWhy, setRejectWhy] = useState('')
   const rejectNow = (id: string) => { if (user && rejectWhy.trim()) { decideApproval(id, 'Rejected', { name: user.name, isAdmin }, rejectWhy.trim()); setRejecting(null); setRejectWhy('') } }
   // final decisions: the Approvals page is gone on RKS; Open goes to the booking (past decisions are on its History tab)
-  const approvalLink = (a: { entityType: string; entityId: string; bookingId: string | null }) => {
+  const approvalLink = (a: { id: string; entityType: string; entityId: string; bookingId: string | null }) => {
+    if (a.entityType === 'bl_draft_to_real' && blScreen) return blApprovalAt(a.id)
+    if (a.entityType === 'bl_draft_to_real' && a.bookingId) return `/nvocc/${encodeURIComponent(a.bookingId)}/bl/${a.entityId}`
     const ffId = a.entityType === 'booking_close' || a.entityType === 'booking_reuse' || a.entityType === 'booking_hold' ? a.entityId : a.bookingId
     if (!ffId) return '/'
     const ff = ffShipments.find((f) => f.id === ffId || f.dbId === ffId)
@@ -283,6 +295,7 @@ export function RksNotifications() {
                 ))}
               </div>
             )}
+            {!settings && tab === 'approvals' && <p role="status" className="border-b border-border px-4 py-3 text-fs-table text-text empty:hidden">{blSay}</p>}
             {!settings && tab === 'approvals' && (
               <ul className="max-h-[70vh] divide-y divide-[color:var(--row-line)] overflow-y-auto">
                 {pendingApprovals.map((a) => (
@@ -296,8 +309,8 @@ export function RksNotifications() {
                         </span>
                       )}
                     </span>
-                    <button className="rounded-btn bg-accent px-3 py-1 text-fs-table font-semibold text-accent-ink hover:bg-accent-hover" onClick={() => approveNow(a.id)}>Approve</button>
-                    <button className="rounded-btn border border-border px-3 py-1 text-fs-table font-semibold text-text hover:bg-accent-tint" onClick={() => { setRejecting(rejecting === a.id ? null : a.id); setRejectWhy('') }}>Reject</button>
+                    {!(blScreen && a.entityType === 'bl_draft_to_real') && <><button className="rounded-btn bg-accent px-3 py-1 text-fs-table font-semibold text-accent-ink hover:bg-accent-hover" onClick={() => void approveNow(a.id)}>Approve</button>
+                    <button className="rounded-btn border border-border px-3 py-1 text-fs-table font-semibold text-text hover:bg-accent-tint" onClick={() => { setRejecting(rejecting === a.id ? null : a.id); setRejectWhy('') }}>Reject</button></>}
                     <button className="rounded-btn px-2 py-1 text-fs-table font-semibold text-accent hover:bg-accent-tint" onClick={() => { setOpen(false); navigate(approvalLink(a)) }}>Open</button>
                   </li>
                 ))}

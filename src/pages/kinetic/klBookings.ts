@@ -49,6 +49,13 @@ export async function loadBookingProfit(ids: string[]): Promise<Map<string, Reco
   return out
 }
 
+/** Admin only (SQL 3732): the profit Finance and the Company report show for each NVOCC booking; null profit = a cost is missing, and `missing` names it. null = could not be read. */
+export async function loadListProfit(): Promise<Map<string, { profit: number | null; missing: string[] }> | null> {
+  const { data, error } = await supabase.rpc('kl_booking_profits')
+  if (error || !Array.isArray(data)) return null
+  return new Map((data as { booking_id: string; profit: number | null; missing: string[] | null }[]).map((r) => [r.booking_id, { profit: r.profit === null ? null : Number(r.profit), missing: r.missing ?? [] }]))
+}
+
 export interface KlCostLine { id: string; name: string; type: 'buy' | 'sell'; amount: number; currency: string; vendorId: string | null }
 /**
  * One booking's costing lines, the one source for Overview, Rates and the list's profit (K-F22). `fromTable` is true
@@ -67,7 +74,8 @@ export async function loadCostLines(bookingId: string): Promise<{ lines: KlCostL
 }
 
 export interface KlCro {
-  id: string; croNo: string | null; sizeGroup: string | null; qty: number; depotId: string | null; depotName: string | null
+  id: string; croNo: string | null; sizeGroup: string | null; qty: number; depotId: string | null
+  /** where the depot of the CRO is now: a CRO can stay at a depot that was merged into another (3737) */ depotNow: string | null; depotName: string | null
   validUntil: string | null; releasedTo: string | null; freeDays: number | null; version: number; status: string
   issuedAt: string | null; voidedAt: string | null; voidReason: string | null
 }
@@ -93,13 +101,21 @@ export async function loadBookingBoxes(bookingId: string): Promise<{ boxes: KlBo
   const crows = (c.data ?? []) as any[]
   const cIds = [...new Set(rows.map((r) => r.container_id))]
   const dIds = [...new Set(crows.map((r) => r.depot_id).filter(Boolean))]
-  const [cs, ds] = await Promise.all([
+  const dMap = new Map<string, { id: string; name: string; merged_into: string | null }>()
+  const readDepots = async (ids: string[]) => { // with the depots they were merged into
+    for (let need = ids; need.length; need = [...new Set([...dMap.values()].map((d) => d.merged_into))].filter((x): x is string => !!x && !dMap.has(x))) {
+      const { data } = await supabase.from('empty_depots').select('id, name, merged_into').in('id', need)
+      if (!data?.length) return
+      for (const d of data as { id: string; name: string; merged_into: string | null }[]) dMap.set(d.id, d)
+    }
+  }
+  const [cs] = await Promise.all([
     cIds.length ? supabase.from('containers').select('id, container_no, size, container_type, fleet_status').in('id', cIds) : Promise.resolve({ data: [] }),
-    dIds.length ? supabase.from('empty_depots').select('id, name').in('id', dIds) : Promise.resolve({ data: [] }),
+    readDepots(dIds),
   ])
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const cMap = new Map(((cs.data ?? []) as any[]).map((r) => [r.id, r]))
-  const dMap = new Map(((ds.data ?? []) as { id: string; name: string }[]).map((r) => [r.id, r.name]))
+  const depotNow = (id: string | null) => { for (let n = 0; id && n < 20; n++) { const to = dMap.get(id)?.merged_into; if (!to || !dMap.has(to)) break; id = to } return id }
   return {
     missing: false, error: err,
     boxes: rows.map((r) => {
@@ -109,9 +125,9 @@ export async function loadBookingBoxes(bookingId: string): Promise<{ boxes: KlBo
         vgmBy: r.vgm_by, allocatedAt: r.allocated_at, pickedAt: r.picked_at, releasedAt: r.released_at, releaseReason: r.release_reason }
     }),
     // Bug 46: keep CROs issued before 1004 too (no size group). The server's status counts them, so the tab must list them.
-    cros: crows.map((r) => ({ id: r.id, croNo: r.cro_no, sizeGroup: r.size_group, qty: Number(r.qty ?? 1), depotId: r.depot_id,
-      depotName: r.depot_id ? dMap.get(r.depot_id) ?? null : null, validUntil: r.valid_until, releasedTo: r.released_to, freeDays: r.free_days,
-      version: Number(r.version ?? 1), status: r.status, issuedAt: r.issued_at, voidedAt: r.voided_at, voidReason: r.void_reason })),
+    cros: crows.map((r) => { const at: string | null = r.voided_at ? r.depot_id : depotNow(r.depot_id); return { id: r.id, croNo: r.cro_no, sizeGroup: r.size_group, qty: Number(r.qty ?? 1), depotId: r.depot_id,
+      depotNow: at, depotName: at ? dMap.get(at)?.name ?? null : null, validUntil: r.valid_until, releasedTo: r.released_to, freeDays: r.free_days,
+      version: Number(r.version ?? 1), status: r.status, issuedAt: r.issued_at, voidedAt: r.voided_at, voidReason: r.void_reason } }),
   }
 }
 
@@ -133,10 +149,10 @@ export function bookingSizeGroup(size: string | null | undefined, type: string |
  * What the team does next, from the worked-out status. Kept for the list page; the full answer (CRO expiry, surveyor,
  * release gate) is klNextStep in src/components/kinetic/klBookingRules.ts, which this calls.
  */
-export function nextStepFor(status: string, direction: string, s: KlBookingStatus | undefined, qty: number): string {
+export function nextStepFor(status: string, direction: string, s: KlBookingStatus | undefined, qty: number, more: { hasHbl?: boolean; doOut?: boolean; sailDue?: boolean } = {}): string {
   // sweep item 21: a closed booking has no next step
   if (!status || status === 'Cancelled' || status === 'Closed') return '—'
   if (status === 'Hold') return 'Admin: release the hold'
   return klNextStep({ status, direction, qty, allocated: s?.allocated, atPort: s?.atPort, hasSurveyor: true, hasEmptyYard: true,
-    cro: status === 'CRO issued' ? { state: 'Live', validUntil: null } : null }).label
+    cro: status === 'CRO issued' ? { state: 'Live', validUntil: null } : null, ...more }).label
 }

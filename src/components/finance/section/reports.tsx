@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { ChevronRight } from 'lucide-react'
 import { Bars, Panel, RankBars, VIZ } from '../../reports/ops/Charts'
@@ -10,8 +10,9 @@ import {
 } from './financeApi'
 import { useFinanceFilters, useFinanceNav } from './financeFilters'
 import { FinStemScope, reportStem, useFinanceAccess } from './financeAccess'
-import { UNBILLED_RULE } from '../../../lib/unbilled'
-import { ageColors, FeedView, FinTable, RKS_PROFIT_RULE, OpenInZoho, MoneyText, RuleNote, SplitText, moneyRaw, splitLabel, useFeed, type FinCol } from './ui'
+import { KL_UNBILLED_RULE, loadUnbilled, missingWord, UNBILLED_RULE } from '../../../lib/unbilled'
+import { useFeature } from '../../../lib/features'
+import { ageColors, FeedView, FinTable, useProfitRule, OpenInZoho, MoneyText, RuleNote, SplitText, moneyRaw, splitLabel, useFeed, type FinCol } from './ui'
 import { profitTone } from '../../../lib/profitTone'
 import { useCompanyKind } from '../../../lib/company'
 import { STAFF_REPORT_BODY } from './StaffFinance'
@@ -172,7 +173,7 @@ function FxReport() {
     <div className="space-y-3">
       <RuleNote>The rate is that day's rate. A line with no rate for its day shows "no rate" and is left out of the total.</RuleNote>
       <FeedView feed={rows}>
-        {(data) => <FinTable title="Exchange gain/loss" subtitle={[f.label]} rows={data} onRow={go.drill ? (r) => go.booking(r.bookingId) : undefined}
+        {(data) => <FinTable title="Exchange gain/loss" subtitle={[f.label]} rows={data} onRow={go.drill ? (r) => go.booking(r.bookingId) : undefined} href={(r) => go.href(r.bookingId)}
           cols={[
             { key: 'ref', label: 'Booking', value: (r) => r.ref },
             { key: 'customer', label: 'Customer', value: (r) => r.customer },
@@ -198,7 +199,7 @@ function LeakageReport() {
         return (
           <div className="space-y-3">
             <Panel title="Leakage by kind"><RankBars items={[...kinds].sort((a, b) => b[1] - a[1]).map(([label, value]) => ({ label, value }))} unit={f.showIn} color={VIZ[7]} /></Panel>
-            <FinTable title="Leakage" subtitle={[f.label]} rows={data} onRow={go.drill ? (r) => go.booking(r.bookingId) : undefined}
+            <FinTable title="Leakage" subtitle={[f.label]} rows={data} onRow={go.drill ? (r) => go.booking(r.bookingId) : undefined} href={(r) => go.href(r.bookingId)}
               cols={[
                 { key: 'ref', label: 'Booking', value: (r) => r.ref },
                 { key: 'customer', label: 'Customer', value: (r) => r.customer },
@@ -244,7 +245,7 @@ function MarginAlertsReport() {
   const rows = useFeed(() => marginAlerts(f.query), [f.query.company, f.query.from, f.query.to])
   return (
     <FeedView feed={rows}>
-      {(data) => <FinTable title="Margin alerts" subtitle={[f.label]} rows={data} onRow={go.drill ? (r) => go.booking(r.bookingId) : undefined}
+      {(data) => <FinTable title="Margin alerts" subtitle={[f.label]} rows={data} onRow={go.drill ? (r) => go.booking(r.bookingId) : undefined} href={(r) => go.href(r.bookingId)}
         cols={[
           { key: 'ref', label: 'Booking', value: (r) => r.ref },
           { key: 'customer', label: 'Customer', value: (r) => r.customer },
@@ -283,13 +284,13 @@ function AgentScorecardReport() {
 }
 
 function CustomerProfitReport() {
-  const rks = useCompanyKind() === 'rks'
+  const { rule: rks, note } = useProfitRule()
   const f = useFinanceFilters()
   const go = useFinanceNav()
   const rows = useFeed(() => customerProfit(f.query), [f.query.company, f.query.from, f.query.to])
   return (
     <div className="space-y-3">
-      <RuleNote>Customer profit follows the invoice party, not the booking party.{rks && ` ${RKS_PROFIT_RULE}`}</RuleNote>
+      <RuleNote>Customer profit follows the invoice party, not the booking party.{rks && ` ${note}`}</RuleNote>
       <FeedView feed={rows}>
         {(data) => (
           <div className="space-y-3">
@@ -321,15 +322,19 @@ function TdsReport() {
 /* ── Live reports (on file today) ────────────────────────────────────────────── */
 
 function UnbilledJobsReport() {
-  const rks = useCompanyKind() === 'rks'
+  const rks = useCompanyKind() === 'rks', one = useFeature('unbilled_one_list') && !rks
+  const [part, setPart] = useState<Map<string, string>>(new Map())
+  useEffect(() => { if (!one) return; let live = true; void loadUnbilled().then((r) => { if (live) setPart(new Map((r ?? []).map((u) => [u.booking_id, missingWord(u) || 'Freight and local invoice to make']))) }); return () => { live = false } }, [one])
   const f = useFinanceFilters()
   const go = useFinanceNav()
+  // at Kinetic a booking with no rate typed has no estimate: it reads as empty, not as a profit of 0
+  const gpOf = (r: UnbilledJob) => (one && !r.estimatedGp?.inr ? null : r.estimatedGp)
   const rows = useFeed(() => unbilledJobs(f.query, f.today), [f.query.company, f.query.from, f.query.to, f.today])
   return (
     <div className="space-y-3">
-      <RuleNote>{rks ? `Bookings created in the period. ${UNBILLED_RULE}` : 'Bookings created in the period that have sailed (or have no sailing date) and have no issued Tax Invoice. A proforma alone still counts as unbilled.'}</RuleNote>
+      <RuleNote>{rks ? `Bookings created in the period. ${UNBILLED_RULE}` : one ? `All open now, whatever the period. ${KL_UNBILLED_RULE}` : 'Bookings created in the period that have sailed (or have no sailing date) and have no issued Tax Invoice. A proforma alone still counts as unbilled.'}</RuleNote>
       <FeedView feed={rows}>
-        {(data) => <FinTable title="Unbilled jobs" subtitle={[f.label]} rows={data} initialSort={{ col: 'days', desc: true }} onRow={go.drill ? (r) => go.booking(r.id) : undefined}
+        {(data) => <FinTable title="Unbilled jobs" subtitle={one ? ['Open now'] : [f.label]} rows={data} initialSort={{ col: 'days', desc: true }} onRow={go.drill ? (r) => go.booking(r.id) : undefined} href={(r) => go.href(r.id)}
           cols={[
             { key: 'ref', label: 'Booking', value: (r) => r.ref },
             { key: 'customer', label: 'Customer', value: (r) => r.customer },
@@ -338,7 +343,8 @@ function UnbilledJobsReport() {
             { key: 'etd', label: 'Sailed', value: (r) => r.etd },
             { key: 'days', label: 'Days since sailing', num: true, value: (r) => r.daysSinceSailing ?? '' },
             { key: 'pf', label: 'Proforma', value: (r) => (r.hasProforma ? 'Billed on proforma' : '') },
-            ...(data.some((r) => r.estimatedGp) ? [profitCol<UnbilledJob>('egp', 'Est. GP waiting', (r) => r.estimatedGp, f.showIn)] : []),
+            ...(one ? [{ key: 'part', label: 'To make', value: (r: UnbilledJob) => (r.mode === 'NVOCC' ? part.get(r.id) ?? '' : 'Tax invoice') }] : []),
+            ...(data.some((r) => gpOf(r)) ? [profitCol<UnbilledJob>('egp', 'Est. GP waiting', gpOf, f.showIn)] : []),
             { key: 'status', label: 'Status', value: (r) => r.status },
           ]} />}
       </FeedView>
@@ -352,7 +358,7 @@ const ageOf = (d: number) => (d <= 30 ? AGE[0] : d <= 60 ? AGE[1] : d <= 90 ? AG
 
 /** The old overdue-invoices view, now inside Finance: issued Tax Invoices past their due date and not paid. */
 function CashCollectionsReport() {
-  const kind = useCompanyKind(), ages4 = kind === 'rks' ? ageColors(kind).slice(1) : []
+  const one = useFeature('owed_one_figure'), kind = useCompanyKind(), warm = useFeature('money_screens'), ages4 = warm ? ageColors(kind).slice(1) : []
   const f = useFinanceFilters()
   const go = useFinanceNav()
   const nav = useNavigate()
@@ -362,7 +368,7 @@ function CashCollectionsReport() {
   const setParty = (p: string) => { const next = new URLSearchParams(params); if (p) next.set('party', p); else next.delete('party'); nav({ search: next.toString() }, { replace: true }) }
   return (
     <div className="space-y-3">
-      <RuleNote>{kind === 'rks' ? 'Tax invoices, unpaid proformas and older invoices in Zoho only, past their due date, as of today, whatever the period. The amount is what is still to come. Kinetic and Fedrex are left out.' : "Issued Tax Invoices and Debit Notes past their due date and not yet paid, as of today, whatever the period. Amounts stay in each invoice's own currency."}</RuleNote>
+      <RuleNote>{one ? 'Tax invoices, unpaid proformas and older invoices in Zoho only, past their due date, as of today, whatever the period. The amount is what is still to come. ' + (kind === 'rks' ? 'Kinetic and Fedrex' : 'RKS and Fedrex') + ' are left out.' : "Issued Tax Invoices and Debit Notes past their due date and not yet paid, as of today, whatever the period. Amounts stay in each invoice's own currency."}</RuleNote>
       <FeedView feed={rows}>
         {(all) => {
           const data = party ? all.filter((r) => r.party === party) : all
@@ -392,7 +398,7 @@ function CashCollectionsReport() {
                 </Panel>
               </div>
               <FinTable title="Cash and collections: overdue invoices" subtitle={[`As of ${f.today}`, ...(party ? [party] : [])]} rows={data} cols={cols} initialSort={{ col: 'late', desc: true }}
-                total={{ no: 'Total', amount: splitLabel(sumSplit(data)) }} onRow={go.drill ? (r) => r.bookingId && go.booking(r.bookingId) : undefined} />
+                total={{ no: 'Total', amount: splitLabel(sumSplit(data)) }} onRow={go.drill ? (r) => r.bookingId && go.booking(r.bookingId) : undefined} href={(r) => go.href(r.bookingId)} />
             </div>
           )
         }}

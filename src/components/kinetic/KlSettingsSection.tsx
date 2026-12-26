@@ -5,6 +5,8 @@ import { AdminOnlyTag } from '../ui/AdminOnlyTag'
 import { supabase } from '../../lib/supabaseClient'
 import { useCurrentUser } from '../../store/useAuthStore'
 import { fyCode } from '../../lib/klDomain'
+import { fmtDate } from '../../lib/dates'
+import { isFeatureKey } from '../../lib/features'
 import { KL_MAIL_SETTING_KEY } from '../../lib/klMailTemplates'
 import { NotSwitchedOn, isMissing } from '../../pages/kinetic/KlState'
 import { KlSlotRatesCard } from './KlSlotRatesCard'
@@ -32,8 +34,20 @@ const CHOICES: Record<string, { label: string; options: { v: unknown; l: string 
   fx_mode: { label: 'Exchange rate', options: [{ v: 'per_invoice', l: 'Typed on each invoice' }, { v: 'daily', l: 'One rate a day' }] },
   hbl_equals_booking_no: { label: 'House BL number', options: [{ v: false, l: 'Own KLMTD series' }, { v: true, l: 'Same as the booking number' }] },
   csc_missing_blocks: { label: 'Box with no CSC date', options: [{ v: false, l: 'Can be picked up' }, { v: true, l: 'Cannot be picked up' }] },
+  charges_from_list: { label: 'Charges only from the Invoice items list', options: [{ v: false, l: 'No, any charge can be typed' }, { v: true, l: 'Yes, once the list is filled' }] },
+  mailbox_connected: { label: 'Mailbox for sending mail', options: [{ v: false, l: 'Not connected, no mail is queued' }, { v: true, l: 'Connected' }] },
   release_before_payment: { label: 'BL or DO released before payment', options: [{ v: 'admin_approval', l: 'Needs an Admin approval' }] },
 }
+
+/** Rules that are set when a release goes live and are only shown here: a plain name in place of the key they are saved under. */
+const RULE_NAMES: Record<string, string> = {
+  auto_close_on: 'Finished bookings close by themselves', box_days: 'One last day per container', box_notices: 'Free-day notices per container', box_notices_from: 'Free-day notices start on',
+  box_rights: 'Who may enter container dates', close_when_done: 'Closing checks on freight jobs', customers_no_mbl: 'Master BL number hidden from customers', date_order: 'Dates in the wrong order are refused',
+  icd_days_from_port: 'Free days of an ICD import', invoice_warnings: 'Invoice warnings', sail_by_date: 'Sailed by date', weights: 'Booking weight from the containers',
+}
+/** A rule nobody has named yet: its key in words. */
+const ruleName = (k: string) => { const t = k.replace(/_/g, ' '); return t[0].toUpperCase() + t.slice(1) }
+const ruleValue = (v: unknown) => v === true ? 'On' : v === false ? 'Off' : typeof v === 'string' ? (/^\d{4}-\d{2}-\d{2}$/.test(v) ? fmtDate(v) : v) : JSON.stringify(v)
 
 export function KlSettingsSection() {
   const user = useCurrentUser()
@@ -44,8 +58,9 @@ export function KlSettingsSection() {
   const load = useCallback(async () => {
     const { data, error } = await supabase.from('kl_settings').select('key, value, note, pending_decision').order('key')
     if (isMissing(error)) { setMissing(true); setRows([]); return }
-    // Part 7: the mail templates share this table but are edited on Settings > Email templates, not listed as a rule
-    setRows(((data as Row[] | null) ?? []).filter((r) => r.key !== KL_MAIL_SETTING_KEY))
+    // Part 7: the mail templates share this table but are edited on Settings > Email templates, not listed as a rule.
+    // Nor are the switches of new screens (SQL 3620): they are set when a screen is released, they are not rules to choose.
+    setRows(((data as Row[] | null) ?? []).filter((r) => r.key !== KL_MAIL_SETTING_KEY && !isFeatureKey(r.key)))
   }, [])
   useEffect(() => { void load() }, [load])
 
@@ -72,7 +87,7 @@ export function KlSettingsSection() {
                 return (
                   <li key={r.key} className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between">
                     <div className="min-w-0">
-                      <p className="text-fs-body font-medium text-text">{c?.label ?? r.key}{r.pending_decision && <span className="ml-2 rounded-chip bg-surface-head px-1.5 py-0.5 text-fs-caption text-text-muted">waiting for a decision</span>}</p>
+                      <p className="text-fs-body font-medium text-text">{c?.label ?? RULE_NAMES[r.key] ?? ruleName(r.key)}{r.pending_decision && <span className="ml-2 rounded-chip bg-surface-head px-1.5 py-0.5 text-fs-caption text-text-muted">waiting for a decision</span>}</p>
                       {r.note && plainNote(r.note) && <p className="text-fs-caption text-text-muted">{plainNote(r.note)}</p>}
                     </div>
                     {c ? (
@@ -81,7 +96,7 @@ export function KlSettingsSection() {
                         {!c.options.some((o) => JSON.stringify(o.v) === cur) && <option value={cur}>{String(r.value)}</option>}
                         {c.options.map((o) => <option key={JSON.stringify(o.v)} value={JSON.stringify(o.v)}>{o.l}</option>)}
                       </select>
-                    ) : <span className="font-mono text-fs-body text-text">{cur}</span>}
+                    ) : <span className="text-fs-body text-text">{ruleValue(r.value)}</span>}
                   </li>
                 )
               })}

@@ -9,7 +9,7 @@ import { MnrContainerDates } from '../../components/rks-booking/MnrContainerDate
 import { DoChip, useMnrDo } from '../../components/rks-booking/mnrDo'
 import { samePlace } from '../../lib/rksPendency'
 import { MnrRepairs } from '../../components/rks-booking/MnrRepairs'
-import { useCompanyKind } from '../../lib/company'
+import { useRksLook } from '../../lib/company'
 import type { MnrListState } from '../MnrTrackingPage'
 import { useChangeClass } from '../../components/ui/motionKit'
 import { BackLink } from '../../components/ui/BackLink'
@@ -42,7 +42,7 @@ export function MnrBookingPage() {
   const today = todayIst()
   const [boxes, setBoxes] = useState<MnrBox[] | null>(null)
   const [err, setErr] = useState('')
-  const isRks = useCompanyKind() === 'rks'
+  const isRks = useRksLook() // Kinetic freight too since 26 Dec
 
   const load = useCallback(async () => {
     const { data, error } = await supabase.rpc('rks_mnr_boxes')

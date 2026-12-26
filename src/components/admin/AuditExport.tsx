@@ -44,7 +44,10 @@ export function AuditExport() {
   useEffect(() => {
     void (async () => {
       const { data } = await supabase.from('profiles').select('id, name, email').order('name')
-      setPeople((data as P[]) ?? [])
+      const { data: team } = await supabase.rpc('access_people') // also people whose home company is another one
+      const all = new Map(((data as P[]) ?? []).map((p) => [p.id, p]))
+      for (const p of (team as { user_id: string; name: string | null; email: string | null }[] | null) ?? []) all.set(p.user_id, { id: p.user_id, name: p.name, email: p.email } as P)
+      setPeople([...all.values()].sort((a, b) => (a.name ?? '').localeCompare(b.name ?? '')))
       const { data: t } = await supabase.from('tenants').select('id, name')
       setCompanies(new Map(((t as { id: string; name: string }[]) ?? []).map((x) => [x.id, x.name])))
     })()

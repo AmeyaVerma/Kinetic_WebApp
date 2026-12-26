@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ArrowLeft, Download, Landmark, Plus } from 'lucide-react'
 import { Card } from '../ui/Card'
 import { Button } from '../ui/Button'
@@ -10,6 +10,7 @@ import { askText } from '../ui/askText'
 import { companyKindOf } from '../../lib/companyKind'
 import { fmtDateTime } from '../../lib/dates'
 import { downloadPayslip, monthLabel } from './payslipPdf'
+import { useCompanyKind } from '../../lib/company'
 
 /**
  * RKS final A (People and salary, decisions 253-268), Admin only:
@@ -57,6 +58,23 @@ export function LicenceBadge({ e }: { e: EmpRow }) {
   return <span className="ml-1.5 rounded-full bg-ers px-2 py-[2px] text-[11px] font-semibold text-er" data-testid="licence-warning">{d < 0 ? 'Licence expired' : d === 0 ? 'Licence ends today' : `Licence ends in ${d} ${d === 1 ? 'day' : 'days'}`}</span>
 }
 
+/** One employee row in the open company. `login`: this person signs in to the ERP; otherwise they have no login. */
+export async function addEmployee(f: { name: string; email?: string; role: string; phone: string; joined: string; licence: string; login?: boolean }): Promise<{ id: string; error: string | null }> {
+  const tenantId = useAuthStore.getState().activeCompanyId
+  const id = 'emp-' + crypto.randomUUID()
+  if (!tenantId) return { id, error: 'Open a company first.' }
+  const { data: codes } = await supabase.from('employees').select('code').like('code', 'EMP-%')
+  const max = ((codes as { code: string | null }[] | null) ?? []).reduce((m, r) => Math.max(m, Number((r.code ?? '').replace(/^EMP-/, '')) || 0), 0)
+  const code = 'EMP-' + String(max + 1).padStart(4, '0')
+  const data = {
+    id, code, name: f.name.trim(), designation: f.role.trim(), department: /driver/i.test(f.role) ? 'Transport' : '',
+    email: f.email?.trim() ?? '', phone: f.phone.trim(), dateOfJoining: f.joined || null, licenceExpiry: f.licence || null,
+    platformRole: f.login ? 'staff' : 'none', status: 'Active', createdAt: new Date().toISOString(), createdBy: f.login ? 'HR > Employee record' : 'People > Add person',
+  }
+  const { error } = await supabase.from('employees').insert({ id, tenant_id: tenantId, code, name: data.name, email: f.email?.trim() || null, status: 'Active', data })
+  return { id, error: error?.message ?? null }
+}
+
 /* ── Add person ─────────────────────────────────────── */
 export function AddPersonButton({ onAdded }: { onAdded: (id: string) => void }) {
   const tenantId = useAuthStore((s) => s.activeCompanyId)
@@ -70,18 +88,9 @@ export function AddPersonButton({ onAdded }: { onAdded: (id: string) => void }) 
     if (!f.role.trim()) { setErr('Enter the role, for example Driver.'); return }
     if (!tenantId) return
     setBusy(true); setErr('')
-    const { data: codes } = await supabase.from('employees').select('code').like('code', 'EMP-%')
-    const max = ((codes as { code: string | null }[] | null) ?? []).reduce((m, r) => Math.max(m, Number((r.code ?? '').replace(/^EMP-/, '')) || 0), 0)
-    const code = 'EMP-' + String(max + 1).padStart(4, '0')
-    const id = 'emp-' + crypto.randomUUID()
-    const data = {
-      id, code, name: f.name.trim(), designation: f.role.trim(), department: /driver/i.test(f.role) ? 'Transport' : '',
-      email: '', phone: f.phone.trim(), dateOfJoining: f.joined || null, licenceExpiry: f.licence || null,
-      platformRole: 'none', status: 'Active', createdAt: new Date().toISOString(), createdBy: 'People > Add person',
-    }
-    const { error } = await supabase.from('employees').insert({ id, tenant_id: tenantId, code, name: data.name, email: null, status: 'Active', data })
+    const { id, error } = await addEmployee(f)
     setBusy(false)
-    if (error) { setErr(error.message); return }
+    if (error) { setErr(error); return }
     close(); onAdded(id)
   }
   return (
@@ -288,6 +297,7 @@ interface SalaryLink { id: string; line_id: string; amount: number; date: string
 export function SalaryRunsTab() {
   const tenantId = useAuthStore((s) => s.activeCompanyId)
   const company = useAuthStore((s) => s.companies.find((c) => c.id === s.activeCompanyId)?.name ?? 'RKS Global Logistics')
+  const kind = useCompanyKind()
   const me = useAuthStore((s) => s.session?.user.id ?? null)
   const [month, setMonth] = useState(thisMonth())
   const [run, setRun] = useState<{ id: string } | null | undefined>(undefined)
@@ -302,14 +312,23 @@ export function SalaryRunsTab() {
   const user = useCurrentUser()
   const previewAs = useAuthStore((s) => s.previewAs)
   const access = useAccess()
-  const canBank = (user?.role === 'admin' && !previewAs) || access.can('fin.bank.view')
+  // A company without a bank feed (Kinetic today) has nothing to match, so the button waits for its first bank line
+  const [feed, setFeed] = useState(kind === 'rks')
+  useEffect(() => { if (kind !== 'rks' && tenantId) void supabase.from('zoho_bank_txns').select('txn_id').eq('tenant_id', tenantId).limit(1).then(({ data }) => setFeed(!!data?.length)) }, [kind, tenantId])
+  const canBank = feed && ((user?.role === 'admin' && !previewAs) || access.can('fin.bank.view'))
 
+  // only the newest read is shown: without this, changing month quickly could leave the old month's lines under the new month
+  const seq = useRef(0), shownMonth = useRef(month)
   const load = useCallback(async () => {
-    setMsg('')
-    const r = await supabase.from('rks_salary_runs').select('id').eq('month', month).maybeSingle()
+    if (month !== shownMonth.current) return // an action started in the month before reloads that month: another one is open now
+    const n = ++seq.current
+    if (!tenantId) return
+    const r = await supabase.from('rks_salary_runs').select('id').eq('tenant_id', tenantId).eq('month', month).maybeSingle()
+    if (n !== seq.current) return
     if (r.error) { setMissing(missingTable(r.error.message)); setRun(null); return }
     setRun((r.data as { id: string } | null) ?? null)
-    const [e, p] = await Promise.all([loadEmployees(), supabase.from('rks_people_pay').select('employee_id, bank_name, account_no')])
+    const [e, p] = await Promise.all([loadEmployees(), supabase.from('rks_people_pay').select('employee_id, bank_name, account_no').eq('tenant_id', tenantId)])
+    if (n !== seq.current) return
     setEmps(e ?? [])
     setBanks(Object.fromEntries(((p.data as { employee_id: string; bank_name: string | null; account_no: string | null }[] | null) ?? []).filter((x) => x.bank_name || x.account_no).map((x) => [x.employee_id, `${x.bank_name ?? 'Bank'}${x.account_no ? ' account ending ' + x.account_no.slice(-4) : ''}`])))
     if (r.data) {
@@ -318,13 +337,16 @@ export function SalaryRunsTab() {
         supabase.from('rks_salary_lines').select('*').eq('run_id', runId),
         supabase.rpc('rks_salary_bank_links', { p_run: runId }),
       ])
+      if (n !== seq.current) return
       setLines((data as Line[] | null) ?? [])
       setLinks(lk.error ? [] : ((lk.data as SalaryLink[] | null) ?? []))
     } else { setLines([]); setLinks([]) }
-  }, [month])
-  useEffect(() => { void load() }, [load])
+  }, [month, tenantId])
+  // the message is cleared here and not in load(): every action reloads, which wiped its own error before anyone could read it
+  useEffect(() => { shownMonth.current = month; setMsg(''); void load() }, [load, month])
 
   const refresh = async (runId: string) => {
+    setMsg('')
     const { error } = await supabase.rpc('rks_salary_refresh', { p_run: runId })
     if (error) setMsg(error.message)
     await load()
@@ -337,12 +359,15 @@ export function SalaryRunsTab() {
   }
   const setLeave = async (l: Line, days: number) => {
     if (!run) return
-    await supabase.from('rks_salary_lines').update({ leave_days: Math.max(0, days) }).eq('id', l.id)
+    setMsg('')
+    const { error } = await supabase.from('rks_salary_lines').update({ leave_days: Math.max(0, days) }).eq('id', l.id)
+    if (error) { setMsg(error.message); await load(); return }
     await refresh(run.id)
   }
   const markPaid = async (l: Line, paid: boolean) => {
     if (!paid && l.paid_via === 'bank') { setMsg('This salary is paid through a bank match. Remove the bank match to take "paid" off.'); return }
     if (paid && links.some((k) => k.line_id === l.id)) { setMsg('Part of this salary is matched to the bank. Match the rest, or remove the match, instead of marking it paid by hand.'); return }
+    setMsg('')
     const patch: Record<string, unknown> = { paid_at: paid ? new Date().toISOString() : null, paid_by: paid ? me : null, updated_at: new Date().toISOString() }
     if ('paid_via' in l) patch.paid_via = paid ? 'hand' : null
     const { error } = await supabase.from('rks_salary_lines').update(patch).eq('id', l.id)
@@ -352,6 +377,7 @@ export function SalaryRunsTab() {
   const unmatch = async (k: SalaryLink) => {
     const why = await askText('Reason for removing the bank match', { label: 'The bank line is free again and the salary is no longer paid via bank.' })
     if (!why) return
+    setMsg('')
     const { error } = await supabase.rpc('bank_unlink', { p_link: k.id, p_reason: why })
     if (error) setMsg(error.message)
     await load()
@@ -364,7 +390,7 @@ export function SalaryRunsTab() {
   return (
     <Card className="overflow-x-auto" data-testid="salary-runs">
       <div className="flex flex-wrap items-center gap-3 border-b border-line px-5 py-3">
-        <div className="min-w-0 flex-1"><p className="text-sm font-semibold text-heading">Salary run</p><p className="text-xs text-muted">Everyone with a monthly salary on record. Unpaid days come from the Attendance calendar (absent = a day's pay, half day = half); someone with no marks this month keeps the days typed here. Open advances come out. A salary is paid once a money-out bank line is matched to it, or by hand with "Mark paid"; no money moves from the ERP.</p></div>
+        <div className={`min-w-0 flex-1 ${kind === 'kinetic' ? 'max-sm:basis-full' : ''}`}><p className="text-sm font-semibold text-heading">Salary run</p><p className="text-xs text-muted">Everyone with a monthly salary on record. Unpaid days come from the Attendance calendar (absent = a day's pay, half day = half); someone with no marks this month keeps the days typed here. Open advances come out. {feed ? 'A salary is paid once a money-out bank line is matched to it, or by hand with "Mark paid"; no money moves from the ERP.' : 'A salary is marked paid by hand with "Mark paid"; no money moves from the ERP.'}{kind === 'kinetic' && ' Salaries are typed here only: do not type them as an Office expense too, or the month counts them twice.'}</p></div>
         <input type="month" value={month} onChange={(e) => setMonth(e.target.value || thisMonth())} className="rounded-input border border-line bg-surface px-2 py-1 text-sm" />
         {run && <Button size="sm" variant="secondary" onClick={() => void refresh(run.id)}>Recalculate</Button>}
       </div>
@@ -403,7 +429,7 @@ export function SalaryRunsTab() {
                     ))}
                     {!l.paid_at && canBank && Number(l.net_inr) > 0 && <button type="button" className="mt-1 flex items-center gap-1 text-link hover:underline" onClick={() => setMatching(l)} data-testid="match-bank"><Landmark size={12} /> Match bank line</button>}
                   </td>
-                  <td className="px-3 py-2.5"><button type="button" className="flex items-center gap-1 text-xs text-link hover:underline" onClick={() => void downloadPayslip({ company, month, name: e?.name ?? 'Unknown', code: e?.code ?? null, role: e ? designationOf(e) : '', gross: Number(l.gross_inr), leaveDays: Number(l.leave_days), leaveDeduct: Number(l.leave_deduct_inr), advanceDeduct: Number(l.advance_deduct_inr), net: Number(l.net_inr), paidAt: l.paid_at, bank: banks[l.employee_id] ?? null })}><Download size={12} /> PDF</button></td>
+                  <td className="px-3 py-2.5"><button type="button" className="flex items-center gap-1 text-xs text-link hover:underline" onClick={() => void downloadPayslip({ company, accent: kind === 'kinetic' ? '#0f766e' : undefined, month, name: e?.name ?? 'Unknown', code: e?.code ?? null, role: e ? designationOf(e) : '', gross: Number(l.gross_inr), leaveDays: Number(l.leave_days), leaveDeduct: Number(l.leave_deduct_inr), advanceDeduct: Number(l.advance_deduct_inr), net: Number(l.net_inr), paidAt: l.paid_at, bank: banks[l.employee_id] ?? null })}><Download size={12} /> PDF</button></td>
                 </tr>
               )
             })}

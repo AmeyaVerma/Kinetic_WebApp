@@ -21,6 +21,7 @@ export interface SoaTotals {
   rebate: number; charges: number; credits: number; to_invoice: number; net: number; no_terms: number; no_rates: number; waiting_rebate: number; other_cur: number
 }
 export interface RebateInvoice {
+  /** the company it was raised for when that is not this one (SQL 3542); currency: Kinetic's notes only, else USD */ issuer?: import('./agentPapers').AgentPapers | null; currency?: string
   id: string; invoice_no: string; invoice_date: string; bill_to_name: string; bill_to_address: string | null; bill_to_country: string; lut_number: string
   amount: number; fx_rate: number; amount_inr: number; amount_in_words: string | null; created_by_name: string | null
   lines: { what: string; ref: string | null; bl?: string | null; mix?: string | null; amount: number }[]
