@@ -23,7 +23,7 @@ Siddharth's answers to 28 questions, 26 Dec 2026. Where another document says so
 14. Upload shipment papers, KYC papers, payment advice and TDS papers.
 15. Any login of the customer can approve an HBL draft.
 16. Until the HBL is issued they can still ask for a correction. That cancels both approvals until a new draft is approved.
-30. A draft is compulsory: no HBL goes to the customer before its draft was sent and approved, on the portal or by the mail tick. RKS and Kinetic freight. (Siddharth, 26 Dec 2026)
+30. A draft is compulsory: no HBL goes to the customer before its draft was sent and approved, on the portal or by the mail tick. The newest draft counts: a newer one needs its own yes. RKS and Kinetic freight. (Siddharth, 26 Dec 2026)
 31. The papers of a cancelled booking stay visible to its customer. A cancelled BL does not.
 
 ## Home page

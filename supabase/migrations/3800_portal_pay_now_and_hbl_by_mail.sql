@@ -167,6 +167,8 @@ begin
   if not found then raise exception 'That document does not exist.' using errcode = 'no_data_found'; end if;
   if f.slot <> 'HBL_DRAFT' then raise exception 'Only an HBL draft is confirmed by the customer.' using errcode = 'restrict_violation'; end if;
   if f.status = 'Superseded' then raise exception 'There is a newer HBL draft. Tick that one.' using errcode = 'restrict_violation'; end if;
+  if coalesce(p_confirmed, false) and exists (select 1 from public.ff_doc_files d where d.ff_shipment_id = f.ff_shipment_id and d.slot = 'HBL_DRAFT' and d.version > f.version and d.deleted_at is null and coalesce(d.status, '') <> 'Superseded') then
+    raise exception 'There is a newer HBL draft. Tick that one.' using errcode = 'restrict_violation'; end if;
   if public.ff_booking_locked(f.ff_shipment_id) and public.auth_role() <> 'admin' then raise exception 'This booking is closed. Only an Admin can change it.' using errcode = 'restrict_violation'; end if;
   select coalesce(p.name, p.email, 'Staff') into v_me from public.profiles p where p.id = auth.uid();
   select * into r from public.ff_hbl_draft_reviews x where x.doc_file_id = f.id and x.tenant_id = v_t and x.status <> 'Withdrawn' order by x.sent_at desc limit 1 for update;
@@ -181,6 +183,8 @@ begin
     select coalesce(p.display_name, p.legal_name) into v_party from public.ff_shipments s join public.parties p on p.id = coalesce(s.booking_party_id, public.try_uuid(s.customer_id)) where s.id = f.ff_shipment_id;
     update public.ff_hbl_draft_reviews set status = 'Approved', decided_at = now(), decided_by = auth.uid(), decided_by_name = coalesce(v_party, 'Customer'), decided_by_party = v_party,
            correction = null, decided_via = 'Mail', recorded_by_name = v_me where id = v_id;
+    -- an older draft that still waits on the portal is not asked any more
+    update public.ff_hbl_draft_reviews set status = 'Withdrawn', withdrawn_at = now(), withdrawn_by_name = v_me where ff_shipment_id = f.ff_shipment_id and tenant_id = v_t and id <> v_id and status = 'Waiting';
   else
     -- only a tick is taken off; an answer the customer gave on the portal stays theirs
     if r.status is distinct from 'Approved' or r.decided_via is distinct from 'Mail' then raise exception 'There is no mail tick to take off.' using errcode = 'restrict_violation'; end if;

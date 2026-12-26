@@ -9,8 +9,9 @@
 - New look of the customer and agent portals (RKS and Kinetic). Customer sheet on the home page (3804).
 - Pay now for one or several invoices: bank details, then the UTR. No gateway, nothing is marked paid by it. The old single call follows the same rules, so it can stay.
 - Staff, Invoicing tab: "Send to customer", "Customer says paid", "Not in our bank". A proforma shows only once approved, and leaves the portal when it is changed afterwards. A Tax Invoice needs its own press.
-- HBL draft: the customer approves on the portal, or staff tick "Customer confirmed on mail". Only then do we approve it. A draft with a correction waiting is replaced first. The HBL itself is not released while a draft waits for an answer or a correction. Once the HBL is issued, no draft is answered any more.
-  - This also holds for RKS customers without a login: tick the mail. The HBL counts for the Tax Invoice, so a draft without an answer can hold the Tax Invoice too. Tell staff.
+- HBL draft: the customer approves on the portal, or staff tick "Customer confirmed on mail". Only then do we approve it. A draft with a correction waiting is replaced first. The HBL is not sent on the portal before the newest draft of the booking is approved: a newer draft that was only uploaded holds it too. The step "BL released" itself is not refused. Once the HBL is issued, no draft is answered any more.
+  - This also holds for RKS customers without a login: tick the mail. Tell staff. The Tax Invoice at RKS does not wait for it.
+  - The tick needs "Share a document with the customer portal". Who has it is the owner's decision; without it the box is grey and says why.
 - HBL, arrival notice and DO reach the customer only on "Send to customer". The DO waits for payment. Only an Admin's early release passes it, and only for the invoices of that moment: a later one holds the DO again.
 - A HBL or DO that the old button already showed to an RKS customer is checked again by 3802. One that does not pass is taken back, without a notice, and kept in `portal_docs_taken_back`. Staff send it again. On 26 Dec none was visible on live.
 - An invoice as a file (freight, local) goes out only when every invoice of that kind on the booking is approved. If one is not, or is changed later, the file is hidden until it is, and the Documents tab tells staff so with the reason. Detention and repair invoices count as local.
@@ -30,13 +31,15 @@
 1. Everything of the ERP branch, its note to the end: function `sign-document`, database, website, its switches, 3693, `analyze`.
 2. 3800, 3801, 3802, 3803, 3804. Each in one transaction. After each its proof in `supabase/proofs/`: every line ends with `ok`. **3801 changes a rule on the file storage, so it needs the role that owns the storage tables**, as for the ERP files.
 3. Edge function `portal-login-create`. It has to be there before the web app.
-4. The web app.
+   No logins are added between this function and the web app: the page of before never shows the temporary password.
+4. The web app. While Kinetic's rules are off (no 3830), Kinetic Admins do not see the "Customer portal logins" card.
 Try first with one login, then mark it as a test login: add, sign in with the temporary password, change it, View as, answer a draft, send a paper, open a PDF, close.
 
 If the ERP and this go in one evening, the website is built once from this branch: ERP database files, 3800 to 3804, both functions, the website, then the ERP's switch files and 3693. This order was not rehearsed; the plain one above was.
 
 ## Tested
-- `bash tests/kinetic/kl-portal-db.sh <local copy up to 3758>`: 3800 to 3804 alone with default settings: proofs, a second run stops, undo in reverse gives the same database back. 105 cases as customer and staff. The ERP's code is still in all 43 functions we change.
+- `bash tests/kinetic/kl-portal-db.sh <local copy up to 3758>`: 3800 to 3804 alone with default settings: proofs, a second run stops, undo in reverse gives the same database back. 116 cases as customer and staff. The ERP's code is still in all 43 functions we change.
+- `tests/flow/hbl-draft.sql` (part of `tests/flow/rks-day.sh`): the HBL draft from upload to HBL as the documents desk, RKS and Kinetic, 13 steps each, on made-up staff. The rest of `rks-day.sh` needs a copy with the real staff.
 - `bash tests/portal/pay-db.sh`: 194 checks. `node tests/portal/run.mjs`. Types, lint, build and all 88 suites that need no copy of the database (74 without a local Postgres) of `scripts/test-release.mjs --quick`.
 - `bash tests/portal/portal-answers-db.sh <same copy>`: no login reads a planted secret (MBL, agent, vendor, our notes). RKS staff read the same as before, but for the calls that are meant to differ.
 - The ERP's own suites on a copy: see the Kinetic note.

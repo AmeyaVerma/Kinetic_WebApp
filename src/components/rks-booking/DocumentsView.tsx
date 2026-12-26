@@ -329,6 +329,7 @@ function HblDraftConfirm({ draft, reviews, current, sending, canSend, onSend, on
               <input type="checkbox" className="h-4 w-4" checked={tick ?? onMail} disabled={busy || !canSend} onChange={(e) => { const on = e.target.checked; setTick(on); void run(() => tickHblDraftMail(draft.id, on)) }} />
               Customer confirmed on mail
               {onMail && <span className="bk-muted">· {current.recorded_by_name || 'staff'}, {bkDateTime(current.decided_at)}</span>}
+              {!canSend && !onMail && <span className="bk-muted">· You cannot tick this. Ask an Admin for "Share a document with the customer portal".</span>}
             </label>
           )}
           {draft.approved_at

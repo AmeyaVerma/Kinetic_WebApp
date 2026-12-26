@@ -77,13 +77,20 @@ create or replace function public._portal_do_wait(p_ff uuid) returns text langua
         where i.created_at > r.at and i.ff_shipment_id = p_ff and i.type = 'AR' and i.doc_kind in ('Proforma', 'Tax Invoice', 'Debit Note') and i.deleted_at is null and i.paid_at is null
           and coalesce(i.status, '') not in ('Draft', 'Cancelled', 'Void', 'Paid') and public._invoice_balance(i.id) > 0.005)), '') from (select public._portal_do_released(p_ff) at) r $$;
 
--- Rules 16 and 30: no HBL goes to the customer before its newest draft was approved, on the portal or by the mail tick. Null when it may go. A draft that waited and was removed counts as not sent.
+-- The draft that decides: the newest file of this use of the booking. Removed and superseded ones do not count, but one with a correction does until a newer draft is there. Files of an earlier use (Reuse, 0811) never count.
+create or replace function public._portal_newest_draft(p_ff uuid) returns table(doc_id uuid, version int, status text) language sql stable security definer set search_path to 'public' as $$
+  select d.id, d.version, r.status from public.ff_doc_files d
+    left join lateral (select x.status from public.ff_hbl_draft_reviews x where x.doc_file_id = d.id and x.status <> 'Withdrawn' and x.withdrawn_at is null order by x.sent_at desc limit 1) r on true
+   where d.ff_shipment_id = p_ff and d.slot = 'HBL_DRAFT' and d.prev_use_id is null and (r.status is not distinct from 'Correction' or d.deleted_at is null and coalesce(d.status, '') <> 'Superseded')
+   order by d.version desc, d.uploaded_at desc limit 1 $$;
+-- Rules 16 and 30: no HBL goes to the customer before its newest draft was approved, on the portal or by the mail tick. Null when it may go.
 create or replace function public._portal_hbl_wait(p_ff uuid) returns text language sql stable security definer set search_path to 'public' as $$
-  select case x.status when 'Approved' then null when 'Waiting' then 'The customer has not approved the HBL draft yet. If they did on mail, tick "Customer confirmed on mail" first.'
-                       when 'Correction' then 'The customer asked for a correction. Send the corrected draft first; the HBL goes after they approve it.'
-                       else 'Send the HBL draft first. The HBL goes to the customer after they approve the draft, on the portal or on mail.' end
-    from (select 1) one left join lateral (select r.status from public.ff_hbl_draft_reviews r join public.ff_doc_files d on d.id = r.doc_file_id
-           where r.ff_shipment_id = p_ff and r.status <> 'Withdrawn' and (r.status in ('Correction', 'Approved') or d.deleted_at is null) order by r.sent_at desc, r.version desc limit 1) x on true $$;
+  select case when x.doc_id is null then 'Send the HBL draft first. The HBL goes to the customer after they approve the draft, on the portal or on mail.'
+              when x.status = 'Approved' then null
+              when x.status = 'Waiting' then 'The customer has not approved the HBL draft yet. If they did on mail, tick "Customer confirmed on mail" first.'
+              when x.status = 'Correction' then 'The customer asked for a correction. Send the corrected draft first; the HBL goes after they approve it.'
+              else 'The newest HBL draft (version ' || x.version || ') has not gone to the customer yet. Send it, or tick "Customer confirmed on mail". The HBL goes after they approve it.' end
+    from (select 1) one left join lateral public._portal_newest_draft(p_ff) x on true $$;
 -- Until when the customer answers a draft: until the HBL is there and its draft is approved. An HBL that staff uploaded early does not go out without that answer, so the draft stays open.
 create or replace function public._portal_draft_locked(p_ff uuid) returns boolean language sql stable security definer set search_path to 'public' as $$
   select public._portal_hbl_issued(p_ff) and (public._portal_hbl_wait(p_ff) is null
@@ -121,7 +128,7 @@ begin
     select d.id, p_mig, d.slot, coalesce(f.booking_party_id, public.try_uuid(f.customer_id::text)) from public.ff_doc_files d join public.ff_shipments f on f.id = d.ff_shipment_id
      where d.tenant_id = p_tenant and d.visible_to_portal and d.slot in ('HBL', 'DO') and d.deleted_at is null and coalesce(d.status, '') <> 'Superseded' and (case d.slot when 'DO' then public._portal_do_wait(d.ff_shipment_id) else public._portal_hbl_wait(d.ff_shipment_id) end) is not null
        -- an HBL that customers had before rule 30 and that never had a draft stays with them
-       and (d.slot = 'DO' or exists (select 1 from public.ff_hbl_draft_reviews r join public.ff_doc_files x on x.id = r.doc_file_id where r.ff_shipment_id = d.ff_shipment_id and r.status <> 'Withdrawn' and (r.status in ('Correction', 'Approved') or x.deleted_at is null)))
+       and (d.slot = 'DO' or exists (select 1 from public.ff_hbl_draft_reviews r join public.ff_doc_files x on x.id = r.doc_file_id where r.ff_shipment_id = d.ff_shipment_id and r.status <> 'Withdrawn' and x.prev_use_id is null and (r.status in ('Correction', 'Approved') or x.deleted_at is null)))
     on conflict (doc_file_id) do nothing returning doc_file_id)
   update public.ff_doc_files d set visible_to_portal = false from old where d.id = old.doc_file_id;
   get diagnostics n = row_count;
@@ -352,7 +359,7 @@ begin
 end $x$;
 revoke all on function public.rks_portal_shipments() from public, anon;
 grant execute on function public.rks_portal_shipments() to authenticated, service_role;
-revoke all on function public._portal_hold_line(text), public._portal_no_statement(uuid), public._portal_draft_open(uuid, timestamptz), public._portal_hbl_issued(uuid), public._portal_proforma_kept(uuid), public._portal_do_wait(uuid), public._portal_do_released(uuid), public._portal_hbl_wait(uuid), public._portal_draft_locked(uuid), public.tg_portal_party_changed(), public._portal_do_sent(uuid), public.tg_portal_since(), public.tg_portal_tax_needs_send(), public.tg_portal_doc_sent(), public._portal_paper_wait(uuid, text), public._portal_paper_ok(uuid, uuid, text), public._portal_stage(text), public._portal_take_back_old(int, uuid), public._portal_put_back_old(int) from public, anon, authenticated;
+revoke all on function public._portal_hold_line(text), public._portal_no_statement(uuid), public._portal_draft_open(uuid, timestamptz), public._portal_hbl_issued(uuid), public._portal_proforma_kept(uuid), public._portal_do_wait(uuid), public._portal_do_released(uuid), public._portal_newest_draft(uuid), public._portal_hbl_wait(uuid), public._portal_draft_locked(uuid), public.tg_portal_party_changed(), public._portal_do_sent(uuid), public.tg_portal_since(), public.tg_portal_tax_needs_send(), public.tg_portal_doc_sent(), public._portal_paper_wait(uuid, text), public._portal_paper_ok(uuid, uuid, text), public._portal_stage(text), public._portal_take_back_old(int, uuid), public._portal_put_back_old(int) from public, anon, authenticated;
 select public._portal_take_back_old(3802, t.id) from public.tenants t where public.is_rks_tenant(t.id);
 insert into public._functions_before (migration, signature, body) values (3802, '(done)', 'select 1');
 notify pgrst, 'reload schema';

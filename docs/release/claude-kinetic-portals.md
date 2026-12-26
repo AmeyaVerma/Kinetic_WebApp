@@ -23,6 +23,7 @@
 3. 3810, 3811, 3812, 3820, 3821, 3822, 3823, 3824. Each in one transaction, then its proof in `supabase/proofs/`. Nothing changes yet for Kinetic, but 3824 closes four old customer calls that no page of this branch uses. **3801, 3811 and 3820 change rules on the file storage: use the role that owns the storage tables.**
 4. Edge function `portal-login-create`, once, before the web app. `portal-download` does not change.
 5. The web app.
+   **Before 3830: issue the House BLs that wait for or have the Admin's approval that day.** After it they need a customer draft first, and sending one takes the approval off.
 6. 3830, last, once the web app is live: from then on a House BL needs the customer's answer or the mail tick, and only the new page has that tick. It stops and names them if any of 3800 to 3804, 3810 to 3812 or 3820 to 3824 is missing.
 
 **Between 5 and 6** Kinetic staff keep their screens, but for these:
