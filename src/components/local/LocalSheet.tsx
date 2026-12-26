@@ -25,7 +25,7 @@ export function LocalSheet({ port, dir, setDir, party, ports, onSaved, right, af
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0"><h2 className="text-[18px] font-semibold text-text">{portName(here.port.name)}{party ? `, ${dir.toLowerCase()}` : ''}</h2>
-          <p className="text-[14px] text-text-muted">{party ? (own.length ? <>Blue = agreed with this customer{ends ? `, until ${fmtDate(ends)}` : ''}. The rest follow the standard rates by themselves.</> : 'No own rates here. Invoices use the standard ones.')
+          <p className="text-[14px] text-text-muted">{party ? (own.length ? <>Coloured = agreed with this customer{ends ? `, until ${fmtDate(ends)}` : ''}. The rest follow the standard rates by themselves.</> : 'No own rates here. Invoices use the standard ones.')
             : here.from ? `From ${fmtDate(here.from)}. Older rates stay for older bookings.` : 'No rates yet.'}{here.next ? ` The next change starts on ${fmtDate(here.next)}.` : ''}</p></div>
         <div className="flex flex-wrap items-center gap-2 max-md:w-full">{right}<DirSeg dir={dir} onChange={(d) => { if (!edit || window.confirm('Leave without saving the rates you typed?')) setDir(d) }} /></div>
       </div>
