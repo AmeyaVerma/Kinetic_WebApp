@@ -10,6 +10,7 @@ set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; 
 --     staff read it as before; Kinetic keeps its rule by role (3624).
 --  5. The quoted sell of a booking: not for portal logins; at RKS and Kinetic for Admins only. Asking for a discount works as before.
 --  6. Portal logins: no VGM list, no reasons why a booking cannot be used again, no rate context, no numbers of our series, and none of three internal BL tables.
+--     A login that was closed is held too (_portal_fenced, 2820): its portal account is gone, so portal_kind() is null, but the person is still a customer or an agent.
 --  7. The path of an issued invoice copy only for the people who may issue; the box summary only from inside; the old salary tables at Kinetic only for Admins.
 --  8. "Someone else changed this" was raised with a code on which the server tries the save again and again without answering. Now it is answered at once.
 -- several changes of one function at once: old, new, old, new, ... Each old text must stand there exactly once.
@@ -36,7 +37,7 @@ language sql stable security definer set search_path to 'public' as $f$
   select h.id, h.reason, h.approved_by_name, h.requested_by_name, h.approved_at, h.applied_directly,
          jsonb_build_object('shipment', (select jsonb_object_agg(k, h.old_values -> 'shipment' -> k) from unnest(array['customer_name', 'port_of_loading', 'destination', 'mode', 'booking_type', 'commodity']) k))
     from public.ff_reuse_history h
-   where h.ff_shipment_id = p_ff and h.tenant_id = public.auth_tenant_id() and public.portal_kind() is null and public.acc_gate('rb.overview.view', public.can_read_ff())
+   where h.ff_shipment_id = p_ff and h.tenant_id = public.auth_tenant_id() and not public._portal_fenced() and public.acc_gate('rb.overview.view', public.can_read_ff())
    order by h.approved_at desc $f$;
 revoke all on function public.rks_previous_uses(uuid) from public, anon;
 grant execute on function public.rks_previous_uses(uuid) to authenticated;
@@ -59,18 +60,18 @@ revoke all on function public._ff_discount_reference(uuid) from public, anon, au
 select pg_temp.swaps(3735, 'public.request_discount(uuid,numeric,text)', 'v_ref := public.ff_discount_reference(p_ff);', 'v_ref := public._ff_discount_reference(p_ff);');
 insert into public._functions_before (migration, signature, body) values (3735, 'public.ff_discount_reference(uuid)', pg_get_functiondef('public.ff_discount_reference(uuid)'::regprocedure));
 create or replace function public.ff_discount_reference(p_ff uuid) returns numeric language sql stable security definer set search_path to 'public' as $f$
-  select public._ff_discount_reference(p_ff) where public.portal_kind() is null and (not public.ff_rules_tenant(public.auth_tenant_id()) or public.money_visible(public.auth_tenant_id())) $f$;
+  select public._ff_discount_reference(p_ff) where not public._portal_fenced() and (not public.ff_rules_tenant(public.auth_tenant_id()) or public.money_visible(public.auth_tenant_id())) $f$;
 
 -- 6
-select pg_temp.swaps(3735, 'public.booking_vgm_missing(uuid)', E'begin\n', E'begin\n  if public.portal_kind() is not null then raise exception ''Only company staff can see this.'' using errcode = ''insufficient_privilege''; end if;\n');
-select pg_temp.swaps(3735, 'public.booking_reuse_blockers(uuid)', E'begin\n', E'begin\n  if public.portal_kind() is not null then raise exception ''Only company staff can see this.'' using errcode = ''insufficient_privilege''; end if;\n');
-select pg_temp.swaps(3735, 'public.agent_rates_context(uuid)', E'begin\n', E'begin\n  if public.portal_kind() is not null then raise exception ''Only company staff can see this.'' using errcode = ''insufficient_privilege''; end if;\n');
-select pg_temp.swaps(3735, 'public.allocate_booking_ref()', E'begin\n', E'begin\n  if public.portal_kind() is not null then raise exception ''Only company staff can take a booking number.'' using errcode = ''insufficient_privilege''; end if;\n');
-select pg_temp.swaps(3735, 'public.kl_next_no(text)', E'begin\n', E'begin\n  if public.portal_kind() is not null then raise exception ''Only company staff can take a number.'' using errcode = ''insufficient_privilege''; end if;\n');
+select pg_temp.swaps(3735, 'public.booking_vgm_missing(uuid)', E'begin\n', E'begin\n  if public._portal_fenced() then raise exception ''Only company staff can see this.'' using errcode = ''insufficient_privilege''; end if;\n');
+select pg_temp.swaps(3735, 'public.booking_reuse_blockers(uuid)', E'begin\n', E'begin\n  if public._portal_fenced() then raise exception ''Only company staff can see this.'' using errcode = ''insufficient_privilege''; end if;\n');
+select pg_temp.swaps(3735, 'public.agent_rates_context(uuid)', E'begin\n', E'begin\n  if public._portal_fenced() then raise exception ''Only company staff can see this.'' using errcode = ''insufficient_privilege''; end if;\n');
+select pg_temp.swaps(3735, 'public.allocate_booking_ref()', E'begin\n', E'begin\n  if public._portal_fenced() then raise exception ''Only company staff can take a booking number.'' using errcode = ''insufficient_privilege''; end if;\n');
+select pg_temp.swaps(3735, 'public.kl_next_no(text)', E'begin\n', E'begin\n  if public._portal_fenced() then raise exception ''Only company staff can take a number.'' using errcode = ''insufficient_privilege''; end if;\n');
 revoke execute on function public.rks_close_blockers(uuid) from authenticated;
 do $p$ declare t text; begin
   foreach t in array array['doc_system_checks', 'bl_learned_blocked', 'bl_layout_hints'] loop
-    execute format('create policy "not for portal logins" on public.%I as restrictive for select to authenticated using ((select public.portal_kind()) is null)', t);
+    execute format('create policy "not for portal logins" on public.%I as restrictive for select to authenticated using (not (select public._portal_fenced()))', t);
   end loop;
 end $p$;
 

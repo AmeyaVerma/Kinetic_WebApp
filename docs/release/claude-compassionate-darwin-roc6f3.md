@@ -39,7 +39,7 @@ RKS and Fedrex
 - On screen at RKS too: a new invoice starts as Local, without the freight line, when the freight is billed already, and choosing Local takes the prefilled freight line out unless somebody typed on it (choosing Freight brings it back); My work says "Freight invoice is made: tick it once it is sent" when only the tick is missing; the Company report no longer counts a BL or DO as pending when every container of the booking is back.
 
 Corrected while testing (3734 to 3739, 3750 to 3756 and some earlier files in place)
-- Doors that stood open to a signed-in person or an outside login are closed (3735).
+- Doors that stood open to a signed-in person or an outside login are closed (3735). That holds for a customer login that was closed as well: its portal account is gone, but the person is still a customer (`_portal_fenced`).
 - The long lists are quick with ten times the bookings, and the container clock is a quarter quicker (3736, 3561, 3571).
 - Containers: a declared VGM counts, a container stands where its trip ended, a CRO issued again has its own number (3737). Messages say where a container is in plain words (3750).
 - Home, the list, My work and the booking page ask for the same next step, and a booking that cannot close says what is missing (3738). A Kinetic booking closed without its invoice says so on its own page, as the list of Accounts does (3751).
