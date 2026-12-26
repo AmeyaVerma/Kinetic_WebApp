@@ -97,8 +97,6 @@ export function KlContainerInfo({ booking, allocated, onCount, locked }: { booki
     binding.commit('numberOfContainers', 'Number of containers', v.trim() === '' ? '' : String(n))
     commitDetails(Array.from({ length: n }, (_, i) => details[i] ?? EMPTY))
   }
-  const setFreeDays = (field: 'freeDaysOrigin' | 'freeDaysDest', label: string) => (v: string) =>
-    binding.commit(field, label, String(Math.max(0, Math.min(999, parseInt(v || '0', 10) || 0))))
   const addPasted = (numbers: string[]) => {
     const next = [...details]
     for (const no of numbers) {
@@ -137,13 +135,11 @@ export function KlContainerInfo({ booking, allocated, onCount, locked }: { booki
           <fieldset disabled={locked} className="min-w-0">
             <KlContainersCroTab booking={booking} hideBoxTable editing={editing} facts={{ surveyorId: facts.surveyorId, emptyYardId: facts.emptyYardId }} onChanged={facts.reload} />
           </fieldset>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3">
             <EditableSelectPill label="Container type" value={binding.value('containerType')} options={masters.containerTypes}
               disabled={!!pendingType || !canType} hint={pendingType ? `Pending Admin approval: ${pendingType.fieldChange!.value}` : undefined}
               onChange={(v) => binding.commit('containerType', 'Container type', v)} />
             <EditableTextPill label="Number of containers" value={binding.value('numberOfContainers')} disabled={!canType} onChange={setCount} />
-            <EditableTextPill label="Free days (origin)" value={binding.value('freeDaysOrigin')} disabled={!canType} onChange={setFreeDays('freeDaysOrigin', 'Free days (origin)')} />
-            <EditableTextPill label="Free days (destination)" value={binding.value('freeDaysDest')} disabled={!canType} onChange={setFreeDays('freeDaysDest', 'Free days (destination)')} />
           </div>
           {canType && <PasteContainers existing={details.map((r) => r.containerNo ?? '').filter(Boolean)} disabled={!canType} onAdd={addPasted} />}
 

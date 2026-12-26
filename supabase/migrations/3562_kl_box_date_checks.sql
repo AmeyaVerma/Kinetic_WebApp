@@ -82,8 +82,9 @@ begin
     if r.seen and v_was is distinct from r.old then v_err := v_err || (r.no || ': somebody has just changed this date to ' || coalesce(public._day(v_was), 'blank')); continue; end if;
     begin
       insert into public.container_activity_marks (tenant_id, booking_id, key, container_no, completed_at, marked_by, source) values (b.tenant_id, p_booking, p_key, upper(btrim(v_no)), public._kl_noon_ist(r.d), v_me, nullif(left(btrim(coalesce(p_source, '')), 40), ''))
-      on conflict (booking_id, key, container_no) do update set completed_at = excluded.completed_at, marked_by = excluded.marked_by, source = excluded.source;
-      n := n + 1;
+      on conflict (booking_id, key, container_no) do update set completed_at = excluded.completed_at, marked_by = excluded.marked_by, source = excluded.source
+        where public.kl_local_date(container_activity_marks.completed_at) is not distinct from v_was;
+      if found then n := n + 1; else v_err := v_err || (r.no || ': somebody has just changed this date'); end if;  -- two people in the same second
     exception when check_violation then v_err := v_err || rtrim(sqlerrm, '.'); end;
   end loop;
   if cardinality(v_err) > 0 then raise exception '%', array_to_string(v_err[1:3], '; ') || case when cardinality(v_err) > 3 then format('; and %s more', cardinality(v_err) - 3) else '' end || '. Nothing was saved.' using errcode = 'check_violation'; end if;

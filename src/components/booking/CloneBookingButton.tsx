@@ -52,7 +52,7 @@ export function useCloneBooking(booking: Booking): { can: boolean; run: () => Pr
         notifyParty: booking.notifyParty,
         originAgentId: booking.originAgentId ?? null,
         destinationAgentId: booking.destinationAgentId ?? null,
-        freeDaysOrigin: booking.freeDaysOrigin,
+        freeDaysOrigin: booking.freeDaysOrigin, // Kinetic: the database puts today's standards in (SQL 3571)
         freeDaysDest: booking.freeDaysDest,
         transitTime: booking.transitTime,
         vesselId: '',

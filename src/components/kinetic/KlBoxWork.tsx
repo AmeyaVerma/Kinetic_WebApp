@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Upload } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
 import { useAccess } from '../../lib/access'
@@ -13,29 +13,33 @@ import { useIsAdminView } from '../ui/AdminOnlyTag'
 import { Button } from '../ui/Button'
 import { DateInput } from '../ui/DateInput'
 import { bkDate, todayIst } from '../rks-booking/ui'
+import { KlFreeDaysPanel } from './KlFreeDaysPanel'
+import { KlPill } from './KlPill'
 import { useBoxesChanged } from './klBoxesChanged'
 
 /**
  * Kinetic NVOCC containers of one booking, worked like the RKS MNR page (Siddharth, 26 Dec): tick containers and set one date on all of them, or paste the
- * gate list, with Undo; the customer's free days with the "checked" mark and the line's own free days beside it; and "Held by Customs" per container. The same
+ * gate list, with Undo; the three free days by container type and the line's own free days beside them; and "Held by Customs" per container. The same
  * panel stands on MNR and on the booking's Container info. The dates are the booking's own (container_activity_marks); the database checks order, future dates and rights.
  */
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`
-const PILL: Record<Tone, string> = { red: 'bg-chip-hold-bg text-chip-hold-fg', amber: 'bg-chip-customs-bg text-chip-customs-fg', green: 'bg-chip-delivered-bg text-chip-delivered-fg', grey: 'bg-surface-head text-text-2' }
-export const KlPill = ({ tone, children }: { tone: Tone; children: ReactNode }) => <span className={`inline-flex min-h-6 items-center whitespace-nowrap rounded-full px-2.5 text-[12px] font-semibold ${PILL[tone]}`}>{children}</span>
 const TICK = '!h-6 !w-6 shrink-0 cursor-pointer accent-primary max-md:!h-7 max-md:!w-7'
 const LINK = 'min-h-6 text-left text-[13px] font-semibold text-link hover:underline max-md:min-h-10'
 /** Who gave the date: our own containers, and these dates decide detention. */
 const GIVERS = ['Depot', 'Agent', 'CFS', 'Port or terminal', 'Shipping line', 'Customer', 'CHA', 'Surveyor']
 
-/** The customer's last day, and under it the line's own when the container is on the line's clock. */
+/** The clock that runs now with its last day (an export has three, see lib/klFreeDays), what is owed from before gate-in, and the line's own last day. */
+const BY = { p: 'Gate in by', o: 'Load by', t: 'Empty back by' } as const
 function LastDays({ r }: { r: KlBoxRow }) {
   if (r.back) return <KlPill tone="green">Back</KlPill>
-  if (!r.start) return <span className="text-text-muted" title="Counted once the start date is in">—</span>
+  const owed = r.owed ? <span className="block text-[12px] font-medium text-warning">{plural(r.owed, 'day')} over before gate-in</span> : null
+  if (!r.clock || !r.start) return owed ?? <span className="text-text-muted" title="Nothing is counting now">—</span>
   return (
     <span className="block space-y-1">
-      <span className="block">{r.last_day ? <><KlPill tone={klTone(r.left)}>{bkDate(r.last_day)}</KlPill><span className="mt-0.5 block text-[12px] text-text-muted">{klLeftText(r.left)}{r.free_checked ? '' : ', not checked'}</span></> : <KlPill tone="red">Free days not set</KlPill>}</span>
+      {r.direction === 'Export' && <span className="block text-[12px] text-text-muted">{BY[r.clock]}</span>}
+      <span className="block">{r.last_day ? <><KlPill tone={klTone(r.left)}>{bkDate(r.last_day)}</KlPill><span className="mt-0.5 block text-[12px] text-text-muted">{klLeftText(r.left)}{r.free_src === 'form' ? ', not checked' : ''}</span></> : <KlPill tone="red">Free days not set</KlPill>}</span>
       {r.line_last_day && <span className={`block text-[12px] ${(r.line_left ?? 0) < 0 ? 'font-semibold text-danger' : 'text-text-muted'}`}>Line: {bkDate(r.line_last_day, true)}, {klLeftText(r.line_left).toLowerCase()}</span>}
+      {owed}
     </span>
   )
 }
@@ -111,7 +115,7 @@ export function KlBoxWork({ b, extra = [], locked = false, headed = true }: { b:
             {canEdit && picked.length > 0 && <p className="text-[13px] font-semibold text-accent">{picked.length} ticked</p>}
           </div>
         )}
-        <FreeDays b={b} canEdit={canEdit && (admin || access.can('kb.container.use'))} onSaved={() => changed(b.id)} />
+        <KlFreeDaysPanel b={b} canEdit={canEdit && (admin || access.can('kb.container.use'))} onSaved={() => changed(b.id)} />
 
         {!n ? <p className="border-t border-border px-5 py-6 text-[13px] text-text-muted">No container is on this booking yet{b.sizes ? ` (${b.sizes})` : ''}. Add them on the booking’s Container info first.</p> : <>
           {canEdit && (
@@ -147,7 +151,7 @@ export function KlBoxWork({ b, extra = [], locked = false, headed = true }: { b:
               <thead><tr>
                 <th scope="col" className="cd-first"><span className="flex items-center gap-3">{canEdit && <input type="checkbox" className={TICK} aria-label="Tick every container that is not back" checked={open.length > 0 && open.every((x) => ticked.has(x.no))}
                   onChange={(e) => { setAsk(false); setTicked(e.target.checked ? new Set(open.map((x) => x.no)) : new Set()) }} />}Container</span></th>
-                <th scope="col">{b.imp ? 'Last free day' : 'Gate in by'}</th>
+                <th scope="col">Last free day</th>
                 {cols.map((c) => { const done = boxes.filter((x) => x.d[c.key]).length; return <th scope="col" key={c.key}>{c.label}<span className={`mt-0.5 block text-[12px] font-normal normal-case tracking-normal tabular-nums ${done === n ? 'text-success' : 'text-text-muted'}`}>{done} of {n}</span></th> })}
               </tr></thead>
               <tbody>{boxes.map((x) => {
@@ -179,53 +183,12 @@ export function KlBoxWork({ b, extra = [], locked = false, headed = true }: { b:
           {boxes.filter((x) => customs === x.no && x.row).map((x) => <CustomsHold key={x.no} b={b} r={x.row as KlBoxRow} canEdit={canEdit} admin={admin} onClose={() => { setCustoms(null); document.getElementById(`customs-btn-${x.no}`)?.focus() }} onSaved={() => changed(b.id)} />)}
 
           <div className="cd-foot flex flex-wrap items-center justify-between gap-x-6 gap-y-1 border-t border-border px-5 py-3 text-[12px] text-text-muted">
-            <span>{canEdit ? `The Lifecycle shows the same dates. Free days are counted from ${b.imp ? 'the discharge at the port, that day included, until the empty is back' : 'the day the empty was picked up until it is gated in'}.` : b.head.closed || locked ? 'This booking is closed. Only an Admin changes its dates.' : 'You can see the dates here. Chitra, Dhananjay or an Admin changes them.'}</span>
+            <span>{canEdit ? `The Lifecycle shows the same dates. Free days are counted ${b.imp ? 'from the discharge at the port until the empty is back' : 'from the empty pick-up to gate-in, then at the port until it is loaded, then abroad from the discharge until the empty is back'}, the first day included.` : b.head.closed || locked ? 'This booking is closed. Only an Admin changes its dates.' : 'You can see the dates here. Chitra, Dhananjay or an Admin changes them.'}</span>
             <button type="button" className={LINK} aria-pressed={all} onClick={() => setAll(!all)}>{all ? 'Show fewer dates' : 'Show every date'}</button>
           </div>
         </>}
       </section>
       {canEdit && n > 0 && <GateList boxes={boxes} steps={steps} step={step} day={day} busy={busy} today={today} save={save} />}
-    </div>
-  )
-}
-
-/** The customer's free days with the "checked" mark, and the line's own free days to us. Two different numbers. */
-function FreeDays({ b, canEdit, onSaved }: { b: KlBooking; canEdit: boolean; onSaved: () => void }) {
-  const h = b.head
-  const [edit, setEdit] = useState(false)
-  const [cust, setCust] = useState(''), [line, setLine] = useState('')
-  const [err, setErr] = useState(''), [busy, setBusy] = useState(false)
-  const btn = useRef<HTMLButtonElement>(null)
-  const start = () => { setCust(h.free_days ? String(h.free_days) : ''); setLine(h.line_free_days === null ? '' : String(h.line_free_days)); setErr(''); setEdit(true) }
-  const close = () => { setEdit(false); window.setTimeout(() => btn.current?.focus(), 0) }
-  const save = async () => {
-    if (!/^\d{1,3}$/.test(cust.trim()) || +cust > 120) { setErr('Type the customer’s free days, from 0 to 120.'); return }
-    if (line.trim() && (!/^\d{1,3}$/.test(line.trim()) || +line > 120)) { setErr('The line’s free days are from 0 to 120, or leave it blank.'); return }
-    setBusy(true); setErr('')
-    const { error } = await supabase.rpc('kl_check_free_days', { p_booking: b.id, p_customer: +cust, p_line: line.trim() ? +line : null })
-    setBusy(false)
-    if (error) { setErr(error.message); return }
-    onSaved(); close()
-  }
-  const num = 'bk-input !h-10 !w-24'
-  return (
-    <div className="border-t border-border px-5 py-3 text-[13px]" data-testid="kl-free-days">
-      <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
-        <span className="text-text">{b.imp ? 'Customer’s free days' : 'Free days at loading'}: <b className="font-semibold">{h.free_days ? h.free_days : 'not set'}</b>{' '}
-          {h.free_checked ? <span className="text-text-muted">checked{h.free_checked_by ? ` by ${h.free_checked_by}` : ' (customer’s agreement)'}</span> : <KlPill tone="amber">Not checked</KlPill>}</span>
-        {b.imp && <span className="text-text">Line’s free days to us: <b className="font-semibold">{h.line_free_days ?? 'none'}</b></span>}
-        {canEdit && !edit && <button ref={btn} type="button" className={LINK} onClick={start} data-testid="kl-free-edit">{h.free_checked ? 'Change' : 'Check them'}</button>}
-      </div>
-      {!h.free_checked && !edit && <p className="mt-1 text-[12px] text-text-muted">The New booking form fills in 5 and 14 by itself. Until somebody checks the number, no detention is billed and the customer is not told a last day.</p>}
-      {edit && (
-        <form className="mt-3 flex flex-wrap items-end gap-3" onSubmit={(e) => { e.preventDefault(); void save() }} onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); close() } }}>
-          <label className="text-[12px] font-medium text-text-2">{b.imp ? 'Free days we give the customer' : 'Free days we give the shipper'}<input autoFocus inputMode="numeric" className={`${num} mt-1 block`} value={cust} onChange={(e) => setCust(e.target.value)} aria-invalid={!!err || undefined} aria-describedby={err ? 'kl-free-err' : undefined} /></label>
-          {b.imp && <label className="text-[12px] font-medium text-text-2">Free days the line gives us (blank for our own container)<input inputMode="numeric" className={`${num} mt-1 block`} value={line} onChange={(e) => setLine(e.target.value)} /></label>}
-          <Button type="submit" disabled={busy} className="max-md:min-h-10">{busy ? 'Saving…' : 'These are right'}</Button>
-          <Button type="button" variant="ghost" className="max-md:min-h-10" onClick={close}>Cancel</Button>
-          {err && <p id="kl-free-err" role="alert" className="w-full text-[13px] font-medium text-danger">{err}</p>}
-        </form>
-      )}
     </div>
   )
 }
@@ -258,7 +221,7 @@ function CustomsHold({ b, r, canEdit, admin, onClose, onSaved }: { b: KlBooking;
   return (
     <section ref={box} tabIndex={-1} id={`customs-${r.no}`} aria-label={`Customs hold of ${r.no}`} className="border-t border-border bg-surface-head/40 px-5 py-4 text-[13px] outline-none" onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); onClose() } }} data-testid="kl-customs">
       <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0"><h3 className="text-[14px] font-semibold text-text">Held by Customs · {r.no}</h3><p className="mt-0.5 text-[12.5px] text-text-muted">The held days are left out of the detention once an Admin has approved them, at most 60 days. The release day and the Customs certificate are needed for that.</p></div>
+        <div className="min-w-0"><h3 className="text-[14px] font-semibold text-text">Held by Customs · {r.no}</h3><p className="mt-0.5 text-[12.5px] text-text-muted">The held days are left out of the detention once an Admin has approved them, at most 60 days. The release day and the Customs certificate are needed for that. If some of those days were invoiced already, Accounts raises a credit note.</p></div>
         <Button size="sm" variant="ghost" className="max-md:min-h-10" onClick={onClose}>Close</Button>
       </div>
       {refused && <p className="mt-2 text-danger">Refused by {refused.decided_by}: {refused.decision_note}. Correct it and send it again.</p>}

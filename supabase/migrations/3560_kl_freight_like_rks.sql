@@ -75,7 +75,11 @@ select pg_temp.swap(3560, 'public.guard_ff_dates()', 'public.is_rks_tenant(new.t
 select pg_temp.swap(3560, 'public.guard_voyage_dates()', 'public.is_rks_tenant(new.tenant_id)', 'public.date_order_rule(new.tenant_id)');
 select pg_temp.swap(3560, 'public.guard_ff_tick_date()', 'public.is_rks_tenant(new.tenant_id)', 'public.date_order_rule(new.tenant_id)');
 select pg_temp.swap(3560, 'public.guard_ff_container_dates()', 'public.is_rks_tenant(new.tenant_id)', 'public.date_order_rule(new.tenant_id)');
-select pg_temp.swap(3560, 'public.guard_rks_booking_values()', 'public.is_rks_tenant(new.tenant_id)', 'public.date_order_rule(new.tenant_id)');
+do $x$ begin -- the release package (3523) opens this one for Kinetic too; whichever comes first is enough
+  if position('_small_check_rules(' in pg_get_functiondef('public.guard_rks_booking_values()'::regprocedure)) = 0 then
+    perform pg_temp.swap(3560, 'public.guard_rks_booking_values()', 'public.is_rks_tenant(new.tenant_id)', 'public.date_order_rule(new.tenant_id)');
+  end if;
+end $x$;
 select pg_temp.swap(3560, 'public.ff_container_totals()', 'public.is_rks_tenant(s.tenant_id)', 'public.weight_rule(s.tenant_id)');
 select pg_temp.swap(3560, 'public.guard_ff_net_gross()', 'public.is_rks_tenant(new.tenant_id)', 'public.weight_rule(new.tenant_id)');
 

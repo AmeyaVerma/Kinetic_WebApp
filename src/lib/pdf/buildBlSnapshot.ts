@@ -5,6 +5,7 @@ import type { BlType } from './strings/bl'
 import { fmtDate, fmtWeight } from './format'
 import { consigneeBox, notifyBox, placeOf, vesselAndRoute } from './blRoute'
 import { klCargo, partyBlock } from './klBlCargo'
+import { mixedDays } from '../klFreeDays'
 import { applyBlEdits, type BlEdits } from './klBlEdits'
 export { consigneeBox, notifyBox, placeOf, vesselAndRoute, isTranshipped } from './blRoute'
 
@@ -175,6 +176,7 @@ export function buildBlSnapshot({
         goods: (booking.cargoDescription || booking.commodity || '').trim(),
         hsCodes: (hsLines ?? []).map((h) => h.code),
         freeDaysDest: booking.freeDaysDest,
+        freeDaysMixed: mixedDays(booking, 't'),
         pod: booking.pod,
       }),
     } satisfies Partial<BlSnapshot>)

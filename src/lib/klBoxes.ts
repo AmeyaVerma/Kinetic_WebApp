@@ -12,10 +12,13 @@ export interface KlBoxRow {
   booking_id: string; ref: string; closed: boolean; direction: 'Import' | 'Export'; customer: string | null; vessel: string | null; line: string | null; pol: string | null; pod: string | null; final: string | null
   hbl_no: string | null; mbl_no: string | null; etd: string | null; eta: string | null; legs: number; cutoff: string | null; booked: number; type: string | null
   stage_no: number; stage: string; held: boolean; ask: string | null; do_on: string | null
-  free_days: number | null; free_checked: boolean; free_checked_by: string | null; line_free_days: number | null
+  free_days: number | null; line_free_days: number | null
   container_id: string | null; no: string | null; size: string | null; seal: string | null; d: Record<string, string>; back: boolean; back_on: string | null; old_erp: boolean
   start: string | null; stop: string | null; used: number | null; box_free: number | null; waived: number | null; last_day: string | null; left: number | null; over: number | null
   line_last_day: string | null; line_left: number | null; customs: KlHold | null; slip: boolean
+  /** the clock running now (lib/klFreeDays): last_day, left, used and box_free are its own */ clock: 'p' | 'o' | 't' | null; free_src: string | null
+  /** false only while the clock we bill runs on a number nobody has given or checked */ free_checked: boolean
+  /** export: days over before gate-in, after that clock has stopped */ owed: number | null
 }
 
 /** A container's steps in the order it moves; the same list and order as the database check (_kl_box_steps, SQL 3562). Equal numbers may come in either order. */
@@ -60,7 +63,7 @@ export const asGateCol = (s: BoxStep): DateCol => ({ key: s.key as keyof MnrBox,
 export interface KlBooking {
   id: string; ref: string; head: KlBoxRow; boxes: KlBoxRow[]; imp: boolean; route: string; sizes: string; back: number; allBack: boolean
   /** running, not back, fewest days left */ worst: KlBoxRow | null; tone: Tone
-  /** the customer's days are blank, or only filled in by the form, and a container is running */ notChecked: boolean
+  /** a container is running on free days that are not set, or that nobody has checked */ notChecked: boolean
   lineWorst: KlBoxRow | null; missing: string[]; noSlip: string[]; holds: KlBoxRow[]
 }
 const TONE_RANK: Record<Tone, number> = { red: 0, amber: 1, green: 2, grey: 3 }
@@ -85,7 +88,7 @@ export function klBookings(rows: KlBoxRow[]): KlBooking[] {
     return {
       id: head.booking_id, ref: head.ref, head, boxes, imp, back: boxes.length - out2.length, allBack: boxes.length > 0 && !out2.length,
       route: `${place(head.pol) || '?'} to ${place(head.final) || place(head.pod) || '?'}`, sizes: boxes.length ? [...sizes].map(([t, n]) => `${n} × ${t}`).join(', ') : head.booked ? `${head.booked} × ${head.type ?? 'container'}, as booked` : '',
-      worst, tone: klTone(worst?.left), notChecked: !head.free_checked && out2.some((b) => b.start), lineWorst: least((b) => b.line_left), missing,
+      worst, tone: klTone(worst?.left), notChecked: out2.some((b) => b.start && !b.free_checked), lineWorst: least((b) => b.line_left), missing,
       // our own containers: the gate slip proves the container's condition when it came back (imports) or went out (exports)
       noSlip: boxes.filter((b) => !b.old_erp && !b.slip && (imp ? b.d.empty_return : b.d.gate_out)).map((b) => b.no as string), holds: boxes.filter((b) => b.customs && b.customs.status !== 'approved'),
     }
@@ -98,7 +101,7 @@ export const KL_FILTERS: KlFilter[] = [
   { id: 'all', label: 'All', test: () => true },
   { id: 'over', label: 'Past the free days', urgent: true, test: (b) => b.tone === 'red' },
   { id: 'soon', label: 'Last day within 3 days', urgent: true, test: (b) => b.tone === 'amber' },
-  { id: 'check', label: 'Free days not checked', urgent: true, test: (b) => b.notChecked },
+  { id: 'check', label: 'Free days not set or checked', urgent: true, test: (b) => b.notChecked },
   { id: 'ask', label: 'Dates to enter', urgent: true, test: (b) => !!b.head.ask || b.missing.length > 0 },
   { id: 'line', label: 'Past the line’s days', test: (b) => (b.lineWorst?.line_left ?? 0) < 0 },
   { id: 'customs', label: 'Held by Customs', test: (b) => b.holds.length > 0 },

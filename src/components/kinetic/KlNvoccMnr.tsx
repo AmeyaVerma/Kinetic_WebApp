@@ -11,7 +11,7 @@ import { useAuthStore } from '../../store/useAuthStore'
 import { useIsAdminView } from '../ui/AdminOnlyTag'
 import { Bk, bkDate, todayIst } from '../rks-booking/ui'
 import { MnrButton, MnrChip, MnrEmpty, MnrLegend, MnrLoading, MnrPanel, MnrSearch, MnrSelect, MnrTable } from '../rks-booking/mnrUi'
-import { KlPill } from './KlBoxWork'
+import { KlPill } from './KlPill'
 import { UrgentCounts } from './UrgentCounts'
 import { KlCloseList } from './KlCloseList'
 import { useBoxesChanged } from './klBoxesChanged'
@@ -23,6 +23,7 @@ import { useBoxesChanged } from './klBoxesChanged'
  */
 const DOT: Record<Tone, string> = { red: 'bg-red-500', amber: 'bg-amber-400', green: 'bg-emerald-500', grey: 'bg-slate-400' }
 type Dir = 'All' | 'Import' | 'Export'
+const CLOCK = { p: 'Before gate-in', o: 'At the port after gate-in', t: 'At destination' } as const
 
 export function KlNvoccMnr() {
   const navigate = useNavigate()
@@ -56,9 +57,9 @@ export function KlNvoccMnr() {
   const excel = async () => {
     const d = (x: string | null | undefined) => (x ? bkDate(x, true) : '')
     const list = shown.flatMap((b) => (b.boxes.length ? b.boxes : [b.head]).map((r) => [b.head.direction, b.ref, b.route, b.head.customer ?? '', b.head.vessel ?? '', r.no ?? 'No containers added', r.size ?? '', b.head.stage, d(r.d.gate_out), d(r.d.gate_in), d(r.d.vessel_sailed),
-      d(r.d.discharge ?? r.d.port_in), d(r.d.delivery), d(r.d.empty_return), r.last_day ? d(r.last_day) : '', r.back ? 'Back' : klLeftText(r.left), r.free_checked ? 'Yes' : 'No', d(r.line_last_day)]))
+      d(r.d.discharge ?? r.d.port_in), d(r.d.delivery), d(r.d.empty_return), r.last_day ? d(r.last_day) : '', r.back ? 'Back' : klLeftText(r.left), r.clock ? CLOCK[r.clock] : '', r.clock ? (r.box_free === null ? 'Not set' : String(r.box_free)) : '', r.free_src === 'form' ? 'No' : r.clock ? 'Yes' : '', d(r.line_last_day)]))
     setMsg(await downloadXlsx({ title: 'NVOCC containers', ...sheetBrand(companyName, logo), heading: ['NVOCC containers', `Date: ${bkDate(todayIst())}`], noGroups: true,
-      cols: ['Type', 'Booking', 'Route', 'Customer', 'Vessel', 'Container', 'Size', 'Stage', 'Empty picked up', 'Gated in', 'Sailed', 'Discharged', 'Delivered', 'Empty back', 'Last free day', 'Left', 'Free days checked', 'Line’s last day'].map((label) => ({ label, group: 'MNR' })), rows: list }, `NVOCC_containers_${todayIst()}.xlsx`))
+      cols: ['Type', 'Booking', 'Route', 'Customer', 'Vessel', 'Container', 'Size', 'Stage', 'Empty picked up', 'Gated in', 'Sailed', 'Discharged', 'Delivered', 'Empty back', 'Last free day', 'Left', 'What is counting', 'Free days', 'Free days checked', 'Line’s last day'].map((label) => ({ label, group: 'MNR' })), rows: list }, `NVOCC_containers_${todayIst()}.xlsx`))
   }
 
   if (err) return <p className="bk-note bk-note-danger" role="alert">{err}</p>
@@ -114,12 +115,12 @@ function Row({ b, onOpen }: { b: KlBooking; onOpen: () => void }) {
           <span className="ml-2 rounded-full bg-surface-head px-2 py-px text-[12px] font-medium text-text-2">{h.direction}</span>{h.held && <span className="ml-1.5 text-[12px] font-semibold text-warning">On hold</span>}
           <span className="block text-[12px] text-text-muted">{b.route}</span>
           {/* a phone shows this column first: what is urgent stands in it */}
-          <span className="block space-y-1 md:hidden"><span className="block text-[12px] text-text">{h.customer}</span>{w && <KlPill tone={b.tone}>{klLeftText(w.left)}</KlPill>} {b.notChecked && <KlPill tone="amber">Free days {h.free_days ? 'not checked' : 'not set'}</KlPill>}{notes[0] && <span className="block text-[12px] text-warning">{notes[0]}</span>}</span></div></div></td>
+          <span className="block space-y-1 md:hidden"><span className="block text-[12px] text-text">{h.customer}</span>{w && <KlPill tone={b.tone}>{klLeftText(w.left)}</KlPill>} {b.notChecked && <KlPill tone="amber">Check the free days</KlPill>}{notes[0] && <span className="block text-[12px] text-warning">{notes[0]}</span>}</span></div></div></td>
       <td><span className="block font-medium text-text">{h.customer || '—'}</span><span className="block text-[12px] text-text-muted">{h.vessel ?? 'No vessel'}</span></td>
       <td>{b.sizes || <span className="text-text-muted">None yet</span>}{b.back > 0 && <span className="block text-[12px] text-text-muted">{b.back} of {b.boxes.length} back</span>}</td>
       <td><span className="block text-text">{h.stage}</span>{notes.slice(0, 2).map((t) => <span key={t} className="block max-w-[17rem] text-[12px] text-warning">{t}</span>)}</td>
-      <td>{w?.last_day ? <><span className="block">{bkDate(w.last_day)}</span><span className="block text-[12px] text-text-muted">{w.no}</span></> : <span className="text-text-muted">—</span>}
-        {b.notChecked && <KlPill tone="amber">{h.free_days ? 'Not checked' : 'Not set'}</KlPill>}
+      <td>{w?.last_day ? <><span className="block">{bkDate(w.last_day)}</span><span className="block text-[12px] text-text-muted">{[w.no, w.clock && !b.imp ? CLOCK[w.clock] : ''].filter(Boolean).join(' · ')}</span></> : <span className="text-text-muted">—</span>}
+        {b.notChecked && <KlPill tone="amber">Check the free days</KlPill>}
         {b.lineWorst && (b.lineWorst.line_left ?? 99) <= 3 && <span className="block text-[12px] text-text-muted">Line: {bkDate(b.lineWorst.line_last_day, true)}</span>}</td>
       <td>{w ? <KlPill tone={b.tone}>{klLeftText(w.left)}</KlPill> : <span className="text-text-muted">—</span>}</td>
     </tr>

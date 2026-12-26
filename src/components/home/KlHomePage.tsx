@@ -197,7 +197,7 @@ function KlNvoccLead({ nv, ff }: { nv: KlNvoccHome; ff: FfHome }) {
   const dndOn = nv.dndOk && !!nv.dnd && !nv.dnd.missing
   const rowsAll = !read || (bl.count === undefined && !bl.error) || (nv.dndOk && !nv.dnd) || invDue === undefined || cont === undefined ? undefined : [
     ...(holds ? [{ key: 'customs', title: 'Customs holds to approve', sub: 'Days to leave out of the detention', count: holds, tone: 'accent' as const, to: '/free-days?tab=tracking&nf=customs', button: 'Decide' }] : []),
-    ...(unchecked ? [{ key: 'check', title: 'NVOCC free days not checked', sub: 'A container is running on the number the form filled in', count: unchecked, tone: 'danger' as const, to: '/free-days?tab=tracking&nf=check', button: 'Check' }] : []),
+    ...(unchecked ? [{ key: 'check', title: 'NVOCC free days to check', sub: 'A container is running on free days that are not set or not checked', count: unchecked, tone: 'danger' as const, to: '/free-days?tab=tracking&nf=check', button: 'Check' }] : []),
     ...(toEnter ? [{ key: 'dates', title: 'NVOCC dates to enter', sub: 'The planned day has passed, or a date is missing', count: toEnter, tone: 'warn' as const, to: '/free-days?tab=tracking&nf=ask', button: 'Enter' }] : []),
     ...(cutoffN ? [{ key: 'cutoff', title: 'Cut-offs and VGM', sub: 'Documents, VGM or cut-off due', count: cutoffN, tone: 'warn' as const, to: '/nvocc', button: 'Open' }] : []),
     ...(invDue && invDue.notRaised ? [{ key: 'invraise', title: 'NVOCC invoices not raised', sub: 'Sailed with no invoice issued', count: invDue.notRaised, tone: 'warn' as const, to: '/accounts', button: 'Open' }] : []),

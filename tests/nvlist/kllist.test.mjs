@@ -39,10 +39,13 @@ assert.deepEqual(normNvFilters({ keys: { agent: ['A'], bogus: ['x'] }, type: 'Ba
 assert.ok(nvSearchHit(['TGHU1234567'], 'tghu-123') && nvSearchHit(['KLMTD0001'], 'klmtd 0001') && !nvSearchHit(['X'], 'y') && nvSearchHit([], '  ')); ok('search ignores spaces, dashes and case');
 assert.equal(addDays('2026-12-30', 3), '2027-01-02'); ok('add days over a year end');
 const box = (o) => ({ containerNo: 'A', clockStart: null, clockEnd: null, firstChargeDate: null, dischargeMark: null, emptyReturnMark: null, ...o });
-assert.equal(nvFreeTill([box({ clockStart: '2026-12-10', firstChargeDate: '2026-12-24' })], 14), '2026-12-23'); ok('free days till = day before the first charge day');
-assert.equal(nvFreeTill([box({ dischargeMark: '2026-12-10' })], 14), '2026-12-23'); ok('lifecycle discharge counts 14 days, start day counted');
-assert.equal(nvFreeTill([box({ clockStart: '2026-12-10', firstChargeDate: '2026-12-24' }), box({ containerNo: 'B', clockStart: '2026-12-08', firstChargeDate: '2026-12-22' })], 14), '2026-12-21'); ok('earliest box wins');
-assert.equal(nvFreeTill([box({ clockStart: '2026-12-08', firstChargeDate: '2026-12-22', clockEnd: '2026-12-15' }), box({ containerNo: 'B' })], 14), null); ok('returned boxes and undischarged boxes give no date');
+const D14 = { freeDaysDest: 14, freeDaysCheckedAt: '2026-12-01' };
+assert.equal(nvFreeTill([box({ clockStart: '2026-12-10', firstChargeDate: '2026-12-24' })], { freeDaysDest: 14 }), null); ok('free days nobody has checked are not told to a customer');
+assert.equal(nvFreeTill([box({ dischargeMark: '2026-12-10' })], { freeDays: { '20 dry': { label: '', o_: 1, t: { d: 14, s: 'standard' } }, '40 reefer': { label: '', o_: 2, t: { d: 5, s: 'standard' } } } }), null); ok('two types with different days: no guess for a container that is not on the list');
+assert.equal(nvFreeTill([box({ clockStart: '2026-12-10', firstChargeDate: '2026-12-24' })], D14), '2026-12-23'); ok('free days till = day before the first charge day');
+assert.equal(nvFreeTill([box({ dischargeMark: '2026-12-10' })], D14), '2026-12-23'); ok('lifecycle discharge counts 14 days, start day counted');
+assert.equal(nvFreeTill([box({ clockStart: '2026-12-10', firstChargeDate: '2026-12-24' }), box({ containerNo: 'B', clockStart: '2026-12-08', firstChargeDate: '2026-12-22' })], D14), '2026-12-21'); ok('earliest box wins');
+assert.equal(nvFreeTill([box({ clockStart: '2026-12-08', firstChargeDate: '2026-12-22', clockEnd: '2026-12-15' }), box({ containerNo: 'B' })], D14), null); ok('returned boxes and undischarged boxes give no date');
 assert.ok(nvSheetKeeps('Arrived', false, [box({ clockStart: '2026-12-10' })])); ok('sheet keeps an import with a box still out');
 assert.ok(!nvSheetKeeps('Arrived', false, [box({ clockEnd: '2026-12-15' }), box({ containerNo: 'B', emptyReturnMark: '2026-12-16' })])); ok('sheet drops it once every box is returned empty');
 assert.ok(!nvSheetKeeps('Empty returned', false, []) && !nvSheetKeeps('Hold', false, []) && !nvSheetKeeps('Booked', true, [])); ok('empty returned, on hold and cancelled stay off the sheet');

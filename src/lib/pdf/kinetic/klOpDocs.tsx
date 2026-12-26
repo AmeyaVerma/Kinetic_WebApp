@@ -113,7 +113,7 @@ export function KlCroDocument({ snapshot: s, f = HELV, dn = 0, lay, watermark }:
       <KlSection title="Vessel and routing">
         <KlGrid cols={4} cells={[
           { k: 'Vessel / voyage', v: join(s.vessel, s.voyage), span: 2 }, { k: 'Principal', v: s.principal, span: 2 },
-          { k: 'Terminal', v: s.terminal }, { k: 'ETD', v: ddmmyyyy(s.etd) }, { k: 'ETA', v: ddmmyyyy(s.eta) }, { k: 'Free days at origin', v: s.freeDays, hl: true },
+          { k: 'Terminal', v: s.terminal }, { k: 'ETD', v: ddmmyyyy(s.etd) }, { k: 'ETA', v: ddmmyyyy(s.eta) }, { k: 'Free days to gate-in', v: s.freeDays, hl: true },
           { k: 'Gate open', v: ddmmyyyy(s.gateOpen) }, { k: 'Gate cut-off', v: ddmmyyyy(s.gateCutOff), hl: true }, { k: 'Port of receipt', v: s.portOfReceipt }, { k: 'Port of loading', v: s.pol },
           { k: 'Port of discharge', v: s.pod }, { k: 'Final destination', v: s.finalDestination }, { k: 'Commodity', v: s.commodity, span: 2 },
         ]} />
@@ -128,7 +128,7 @@ export function KlCroDocument({ snapshot: s, f = HELV, dn = 0, lay, watermark }:
       </View>
       <View wrap={false}>
         <KlSection title={KL_CRO.tariffHeading}>
-          <Para top={0}>{`${KL_CRO.freeDaysNote(s.freeDays)} ${KL_CRO.specialNote}`}</Para>
+          <Para top={0}>{`${KL_CRO.freeDaysNote(s.freeDays, s.freeDaysPort, s.pol)} ${KL_CRO.specialNote}`}</Para>
           <View style={{ marginTop: 2.5 }}>
             <KlTable id="tariff"
               cols={KL_CRO.tariffCols.map((label, i) => ({ label, w: 0.2, right: i > 0 }))}
@@ -161,7 +161,7 @@ export function KlOnboardDocument({ snapshot: s, f = HELV, dn = 0, lay, watermar
         <KlGrid cols={4} cells={[
           { k: 'Vessel / voyage', v: join(s.vessel, s.voyage), span: 2 }, { k: 'Shipped on board', v: ddmmyyyy(s.sob), hl: true, big: true }, { k: 'Customer reference', v: s.customerReference },
           { k: 'Port of loading', v: s.pol }, { k: 'Port of discharge', v: s.pod }, { k: 'ETA at port of discharge', v: ddmmyyyy(s.eta) }, { k: 'Free days', v: s.freeDays },
-          { k: 'HBL no. / date', v: join(s.hblNo, ddmmyyyy(s.hblDate)) }, { k: 'MBL no. / date', v: join(s.mblNo, ddmmyyyy(s.mblDate)) }, { k: 'Shipping bill no. / date', v: join(s.sbNumber, ddmmyyyy(s.sbDate)) }, { k: 'CFS', v: s.cfs },
+          { k: 'HBL no. / date', v: join(s.hblNo, ddmmyyyy(s.hblDate)) }, { k: 'Shipping line', v: s.shippingLine }, { k: 'Shipping bill no. / date', v: join(s.sbNumber, ddmmyyyy(s.sbDate)) }, { k: 'CFS', v: s.cfs },
           { k: 'Shipment terms', v: s.shipmentTerms }, { k: 'Packages', v: packageLine(s.packages, s.packageType) }, { k: 'Net wt (kg)', v: s.netWeightKgs }, { k: 'Gross wt (kg)', v: s.grossWeightKgs },
           { k: 'Product description', v: s.commodity, span: 4 },
         ]} />

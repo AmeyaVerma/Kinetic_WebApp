@@ -32,7 +32,7 @@ assert.equal(read('BEAU2108021 24-12-2026')[0].meant, 'BEAU2108012', 'two figure
 
 // one entry per booking, most urgent first
 const row = (o) => ({ booking_id: o.ref, ref: 'A', closed: false, direction: 'Import', customer: 'C', vessel: null, line: null, pol: 'X', pod: 'Y', final: null, hbl_no: 'KLMTD1', mbl_no: null, etd: null, eta: null, legs: 1, cutoff: null, booked: 1, type: '20GP', stage_no: 5, stage: 'Arrived', held: false,
-  ask: null, do_on: null, free_days: 14, free_checked: true, free_checked_by: null, line_free_days: null, container_id: 'x', no: 'N1', size: '20GP', seal: null, d: { discharge: '2026-12-10' }, back: false, back_on: null, old_erp: false, start: '2026-12-10', stop: null, used: 17, box_free: 14, waived: 0,
+  ask: null, do_on: null, free_days: 14, free_checked: true, clock: 't', free_src: 'standard', owed: null, line_free_days: null, container_id: 'x', no: 'N1', size: '20GP', seal: null, d: { discharge: '2026-12-10' }, back: false, back_on: null, old_erp: false, start: '2026-12-10', stop: null, used: 17, box_free: 14, waived: 0,
   last_day: '2026-12-23', left: 5, over: 0, line_last_day: null, line_left: null, customs: null, slip: true, ...o })
 const list = klBookings([row({ ref: 'B1' }), row({ ref: 'B2', left: -3 }), row({ ref: 'B3', left: 2 }), row({ ref: 'B4', back: true, left: null }), row({ ref: 'B5', no: null, start: null, left: null, d: {} }), row({ ref: 'B6', free_checked: false, left: 9 })])
 assert.deepEqual(list.map((b) => b.ref), ['B2', 'B3', 'B6', 'B1', 'B4', 'B5'])
@@ -55,3 +55,27 @@ assert.deepEqual([teu.icd.teu, teu.onward.teu, teu.nhava.teu], [1, 1, 1])
 // Kinetic freight keeps the gate slip filter, RKS does not
 assert.ok(kineticFilters('Import').some((x) => x.id === 'eir') && !rksFilters('Import').some((x) => x.id === 'eir') && kineticFilters('Import').some((x) => x.id === 'notset'))
 console.log('klBoxes: ok')
+
+// the three free days, by container type (SQL 3571)
+import { freeForCustomer, freeRows, freeSrcText, groupOfType, mixedDays } from '../../src/lib/klFreeDays.ts'
+import { klCargo } from '../../src/lib/pdf/klBlCargo.ts'
+const st = (d) => ({ d, s: d === null ? 'none' : 'standard' })
+const fd = { '40 reefer': { label: "40' reefer", o_: 2, p: st(5), o: st(2), t: st(5) }, '20 dry': { label: "20' dry", o_: 1, p: st(5), o: st(5), t: st(14) } }
+assert.deepEqual(freeRows(fd).map((r) => r.key), ['20 dry', '40 reefer'], 'in the order of the booking')
+assert.deepEqual(['20GP', '20HD', '40RF', '40REF', '40RH', '40HC', '20RF', '40HC OT'].map(groupOfType), ['20 dry', '20 dry', '40 reefer', '40 reefer', '40 reefer', '40 dry', '20 reefer', '40 open top'])
+assert.equal(freeForCustomer({ freeDays: fd }, 't'), "20' dry 14, 40' reefer 5")
+assert.equal(freeForCustomer({ freeDays: fd }, 'p'), '5', 'one number when they are the same')
+assert.equal(freeForCustomer({ freeDays: fd }, 'o', '40RF'), '2', 'a CRO says its own type')
+assert.equal(freeForCustomer({ freeDays: { '40 dry': { label: "40' dry", t: st(null) } } }, 't'), 'To be confirmed')
+assert.equal(freeForCustomer({ freeDaysDest: 14 }, 't'), 'To be confirmed', 'an old booking nobody has checked')
+assert.equal(freeForCustomer({ freeDaysDest: 14, freeDaysCheckedAt: 'x' }, 't'), '14')
+assert.equal(freeSrcText(st(null), "40' dry", 'SOHAR'), "Not set for 40' dry at SOHAR")
+// the BL clause: word for word as before for one number, each type with its own when they differ
+const bl = (x) => klCargo({ containers: [], pod: 'NHAVA SHEVA', freeDaysDest: 14, ...x }).clauses.join(' ')
+assert.equal(bl({ freeDaysMixed: mixedDays({ freeDays: { '20 dry': fd['20 dry'] } }, 't') }), bl({}))
+assert.match(bl({}), /^14 FREE DAYS TO DISCHARGE AT NHAVA SHEVA & THEREAFTER/)
+assert.match(bl({ freeDaysMixed: mixedDays({ freeDays: fd }, 't') }), /^14 FREE DAYS FOR 20' DRY AND 5 FREE DAYS FOR 40' REEFER TO DISCHARGE AT NHAVA SHEVA/)
+// the running clock of an export: a typed number that is checked, or a port clock, is not "to check"; a number not set on the clock we bill is
+const ex = (o) => klBookings([row({ ref: 'E', direction: 'Export', d: { gate_out: '2026-12-10' }, ...o })])[0]
+assert.ok(ex({ clock: 'p', free_checked: false, box_free: null, last_day: null, left: null }).notChecked && !ex({ clock: 'o', free_src: 'form', free_checked: true }).notChecked)
+console.log('klFreeDays: ok')

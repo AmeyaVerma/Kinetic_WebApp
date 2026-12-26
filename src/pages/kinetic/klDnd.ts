@@ -3,7 +3,7 @@ import { displayContainerNo } from '../../lib/klDomain'
 import { fmtDate } from '../../lib/dates'
 import { isMissing } from './KlState'
 
-export { dndCharge, dndSlabBase, slabName, slabDays, rateText, DND_DEFAULT_FREE_DAYS, type DndCharge, type DndSlab, type SlabsFrom } from './klDndCalc'
+export { dndCharge, dndSlabBase, slabName, slabDays, rateText, type DndCharge, type DndSlab, type SlabsFrom } from './klDndCalc'
 
 /**
  * P4 data for Free days and D&D (K13) and the booking's Invoicing tab. Everything comes from 1005.
@@ -22,7 +22,7 @@ export interface DndRow {
   clockStart: string | null
   clockEnd: string | null
   daysUsed: number
-  freeDays: number
+  /** null = not set for this container type */ freeDays: number | null
   waivedDays: number
   freeLeft: number
   over: number
@@ -38,7 +38,7 @@ export interface DndRow {
 type Raw = {
   booking_id: string; booking_ref: string; customer: string | null; direction: string; container_id: string; container_no: string
   size_group: string | null; equipment_class: string | null; clock_start: string | null; clock_end: string | null; days_used: number
-  free_days: number; waived_days: number; free_left: number; chargeable_days: number; first_charge_date: string | null
+  free_days: number | null; waived_days: number; free_left: number; chargeable_days: number; first_charge_date: string | null
   billed_to: string | null; unbilled_days: number; waiver_pending: boolean; accrued: number | null; unbilled: number | null; currency: string | null
 }
 
@@ -49,7 +49,7 @@ export async function loadDndBoard(includeClosed = false): Promise<{ rows: DndRo
   const rows = ((data ?? []) as Raw[]).map((r) => ({
     bookingId: r.booking_id, bookingRef: r.booking_ref, customer: r.customer, direction: r.direction, containerId: r.container_id,
     containerNo: r.container_no, sizeGroup: r.size_group, equipmentClass: r.equipment_class, clockStart: r.clock_start, clockEnd: r.clock_end,
-    daysUsed: Number(r.days_used ?? 0), freeDays: Number(r.free_days ?? 0), waivedDays: Number(r.waived_days ?? 0), freeLeft: Number(r.free_left ?? 0),
+    daysUsed: Number(r.days_used ?? 0), freeDays: r.free_days === null ? null : Number(r.free_days), waivedDays: Number(r.waived_days ?? 0), freeLeft: Number(r.free_left ?? 0),
     over: Number(r.chargeable_days ?? 0), firstChargeDate: r.first_charge_date, billedTo: r.billed_to, unbilledDays: Number(r.unbilled_days ?? 0),
     waiverPending: !!r.waiver_pending, accrued: r.accrued === null ? null : Number(r.accrued), unbilled: r.unbilled === null ? null : Number(r.unbilled),
     currency: r.currency,
@@ -72,7 +72,7 @@ export function dndStateLabel(r: DndRow): string {
     case 'billed': return 'Billed'
     case 'stopped': return r.over > 0 ? 'Stopped, to bill' : 'Stopped in free days'
     case 'running': return 'Running'
-    default: return `Day ${Math.max(1, r.daysUsed)} of ${r.freeDays}`
+    default: return r.freeDays === null ? 'Free days not set' : `Day ${Math.max(1, r.daysUsed)} of ${r.freeDays}`
   }
 }
 
@@ -97,13 +97,6 @@ export async function loadTariffs(): Promise<{ tariffs: DndTariff[]; missing: bo
       slabs: (t.dnd_tariff_slabs ?? []).map((s) => ({ id: s.id, fromDay: s.from_day, toDay: s.to_day, rate20: num(s.rate_20), rate40: num(s.rate_40) })).sort((a, b) => a.fromDay - b.fromDay),
     })),
   }
-}
-
-/** Staff: free days and the number of slabs, no rates. */
-export async function loadFreeDays(): Promise<{ rows: { direction: string; equipmentClass: string; freeDays: number; slabs: number }[]; missing: boolean }> {
-  const { data, error } = await supabase.rpc('kl_dnd_free_days')
-  if (isMissing(error)) return { rows: [], missing: true }
-  return { missing: false, rows: ((data ?? []) as { direction: string; equipment_class: string; free_days: number; slabs: number }[]).map((r) => ({ direction: r.direction, equipmentClass: r.equipment_class, freeDays: r.free_days, slabs: r.slabs })) }
 }
 
 export interface DndWaiver { id: string; ref: string | null; summary: string; status: string; requestedBy: string; requestedAt: string; decidedBy: string | null; days: number | null; reason: string | null; bookingId: string | null }

@@ -17,7 +17,9 @@ import { bookingSizeGroup, klRpc, loadBookingBoxes, type KlBookingBox, type KlCr
 import type { Booking } from '../../lib/types'
 import { blockReason, useKlBookingGate } from '../../lib/kycBlock'
 import { KycBlockedLine } from '../kyc/KycBlock'
-import { boxCountOf, boxPickerFilter, croIssueProblem, croState, currentCro, freeDaysOf, isoContainerProblem, sizeGroupOf, todayIstDay, type CroState } from './klBookingRules'
+import { groupOfType } from '../../lib/klFreeDays'
+import { useKlFreeDays } from './KlFreeDaysPanel'
+import { boxCountOf, boxPickerFilter, croIssueProblem, croState, currentCro, isoContainerProblem, sizeGroupOf, todayIstDay, type CroState } from './klBookingRules'
 import { useBackState } from '../../lib/backState'
 
 /**
@@ -185,7 +187,7 @@ function CroBlock({ c }: { c: KlCro }) {
       <div className="flex gap-3"><dt className="w-28 text-text-muted">CRO number</dt><dd className="text-text">{c.croNo ?? '—'}{c.version > 1 ? ` (version ${c.version})` : ''}</dd></div>
       <div className="flex gap-3"><dt className="w-28 text-text-muted">Valid till</dt><dd className="text-text">{c.validUntil ? fmtDate(c.validUntil) : '—'}</dd></div>
       <div className="flex gap-3"><dt className="w-28 text-text-muted">Depot</dt><dd className="text-text">{c.depotName ?? '—'}</dd></div>
-      <div className="flex gap-3"><dt className="w-28 text-text-muted">Free days</dt><dd className="text-text">{c.freeDays ?? '—'}</dd></div>
+      <div className="flex gap-3"><dt className="w-28 text-text-muted">Free days to gate-in</dt><dd className="text-text">{c.freeDays ?? '—'}</dd></div>
       <div className="flex gap-3"><dt className="w-28 text-text-muted">Released to</dt><dd className="text-text">{c.releasedTo ?? '—'}</dd></div>
       <div className="flex gap-3"><dt className="w-28 text-text-muted">Boxes</dt><dd className="text-text">{c.sizeGroup ? `${c.qty} x ${c.sizeGroup}` : `${c.qty} · size not recorded on this older CRO`}</dd></div>
     </dl>
@@ -204,13 +206,18 @@ function CroForm({ booking, existing, facts, onDone }: { booking: Booking; exist
   // No made-up default date: the gate close or cut-off when the vessel has one, otherwise staff type it
   const [valid, setValid] = useState(existing?.validUntil ?? (booking.plannedGateClose || booking.plannedCyCutoff || '').slice(0, 10))
   const [to, setTo] = useState(existing?.releasedTo ?? '')
-  const [free, setFree] = useState(String(existing?.freeDays ?? freeDaysOf(booking.freeDaysOrigin, booking.freeDaysDest).origin))
+  // the booking's own number for this container type (standard or typed), empty pick-up to gate-in. Another number typed here becomes the booking's
+  const { f: own } = useKlFreeDays(booking.dbId)
+  const mine = own?.rows.find((r) => r.key === groupOfType(size)) ?? (own?.rows.length === 1 ? own.rows[0] : undefined)
+  const [freeTyped, setFree] = useState<string | null>(null)
+  const free = freeTyped ?? (mine?.p?.d === null || mine?.p?.d === undefined ? '' : String(mine.p.d))
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const problem = croIssueProblem({ depotId: depot || null, validUntil: valid || null, qty: Number(qty), surveyorId: facts.surveyorId, emptyYardId: facts.emptyYardId ?? (depot || null), today: todayIstDay() })
   const preview = `${booking.bookingRef}_CRO_${Number(qty) || 'n'}X${(size.match(/\d+/)?.[0]) ?? ''}_V${existing ? existing.version + 1 : 1}`
   const go = async () => {
     if (problem) { setErr(problem); return }
+    if (free.trim() && (!/^\d{1,3}$/.test(free.trim()) || Number(free) > 120)) { setErr('Free days are a whole number from 0 to 120.'); return }
     setBusy(true); setErr(null)
     // The server voids the old version when size and depot stay the same (1330 widens that to any depot).
     // Before 1330, a new depot voids the old version here first, so there is still only one CRO.
@@ -219,7 +226,7 @@ function CroForm({ booking, existing, facts, onDone }: { booking: Booking; exist
       if (v) { setBusy(false); setErr(v); return }
     }
     const e = await klRpc('kl_issue_cro', { p_booking: booking.dbId, p_size_group: size.toUpperCase(), p_qty: Number(qty), p_depot: depot || null,
-      p_valid_until: valid || null, p_released_to: to || null, p_free_days: free ? Number(free) : null })
+      p_valid_until: valid || null, p_released_to: to || null, p_free_days: /^\d{1,3}$/.test(free.trim()) ? Number(free) : null })
     setBusy(false)
     if (e) { setErr(e); return }
     onDone(null)
@@ -237,7 +244,7 @@ function CroForm({ booking, existing, facts, onDone }: { booking: Booking; exist
           onClear={() => setDepot('')} onAdded={() => setDepotsTick((n) => n + 1)} /></div>
       <div className="grid grid-cols-2 gap-3">
         <label className="block"><span className="mb-1 block text-fs-caption text-text-2">Valid till *</span><DateInput value={valid} onChange={setValid} aria-label="Valid till" /></label>
-        <label className="block"><span className="mb-1 block text-fs-caption text-text-2">Free days printed</span><input className={cls} value={free} inputMode="numeric" onChange={(e) => setFree(e.target.value)} aria-label="Free days" /></label>
+        <label className="block"><span className="mb-1 block text-fs-caption text-text-2">Free days, empty pick-up to gate-in</span><input className={cls} value={free} inputMode="numeric" onChange={(e) => setFree(e.target.value)} aria-label="Free days, empty pick-up to gate-in" /></label>
       </div>
       <label className="block"><span className="mb-1 block text-fs-caption text-text-2">Released to (transporter)</span><input className={cls} value={to} onChange={(e) => setTo(e.target.value)} aria-label="Released to" /></label>
       <p className="text-fs-caption text-text-muted">CRO number: {preview} (made from the booking number when it is issued).</p>

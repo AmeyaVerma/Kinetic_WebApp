@@ -390,6 +390,8 @@ function rowToBooking(row: any): Booking {
     emptyContainerYardDestination: row.empty_container_yard_destination ?? undefined,
     freeDaysOrigin: row.free_days_origin,
     freeDaysDest: row.free_days_dest,
+    freeDays: row.free_days ?? null,
+    freeDaysCheckedAt: row.free_days_checked_at ?? null,
     transitTime: row.transit_time,
     vesselId: row.vessel_id,
     vesselName: row.vessel_name,
@@ -2306,7 +2308,7 @@ export const useDataStore = create<DataState>((set, get) => ({
       }
       const dbId = data.id as string
       set((s) => ({
-        bookings: s.bookings.map((x) => (x.id === id ? { ...x, dbId } : x)),
+        bookings: s.bookings.map((x) => (x.id === id ? { ...x, dbId, freeDays: data.free_days ?? null, freeDaysOrigin: data.free_days_origin ?? x.freeDaysOrigin, freeDaysDest: data.free_days_dest ?? x.freeDaysDest } : x)),
       }))
       if (applyChargesDirectly && chargeLines.length) {
         const rows = chargeLines.map((c) => ({
