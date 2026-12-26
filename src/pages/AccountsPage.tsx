@@ -178,6 +178,8 @@ export function AccountsPage() {
   const rksCoOnly = useCompanyKind() === 'rks'
   // F165: one line of to-dos in place of the large cards, at Kinetic too (switch money_screens)
   const lineOn = useFeature('money_screens')
+  // B4: invoices of the old ERP count as paid at Kinetic
+  const oldPaid = useFeature('owed_one_figure') && kineticCo
   // Siddharth, 21 Dec ("make Kinetic match RKS in full"): the freight-not-raised card, Zoho not booked and the counts
   // route show at Kinetic too. Deleted invoices stay where they are at Kinetic (the RKS Bin restore is RKS-only in the database).
   const rksInvoicing = useCompanyKind() !== 'fedrex'
@@ -227,7 +229,8 @@ export function AccountsPage() {
     else setLate(null)
     if (companyKind === 'rks') {
       // BUG-2: issued Debit Notes take receipts too
-      const ids = list.filter((r) => r.type === 'AR' && (r.doc_kind === 'Tax Invoice' || (r.doc_kind === 'Debit Note' && !['Draft', 'Cancelled', 'Void'].includes(String(r.status ?? ''))))).map((r) => r.id)
+      // an old paid one carries no balance and is not in "owed" under the list
+      const ids = list.filter((r) => r.type === 'AR' && !(oldPaid && r.made_in_erp === false) && (r.doc_kind === 'Tax Invoice' || (r.doc_kind === 'Debit Note' && !['Draft', 'Cancelled', 'Void'].includes(String(r.status ?? ''))))).map((r) => r.id)
       if (ids.length) {
         const { data: b } = await supabase.rpc('invoice_balances', { p_ids: ids })
         setBal(new Map(((b as { invoice_id: string; balance: number }[]) ?? []).map((x) => [x.invoice_id, Number(x.balance)])))
@@ -240,7 +243,7 @@ export function AccountsPage() {
       setAppr(rksCoOnly || kineticCo ? await approvalStates(list.filter((r) => r.type === 'AR' && !r.locked_at && (!r.booking_id || !!r.ff_shipment_id || kineticCo)).map((r) => r.id)) : new Map())
     }
     setLoading(false)
-  }, [activeCompanyId, companyKind, kineticCo, rksCoOnly])
+  }, [activeCompanyId, companyKind, kineticCo, rksCoOnly, oldPaid])
 
   useEffect(() => {
     void load()
@@ -343,9 +346,9 @@ export function AccountsPage() {
       unsynced: kpi.notInZoho(live).length,
       // RKS (D4.1): totals per currency, Tax Invoices only; a proforma is not billed yet
       billedBy: byCurrency(sales.filter((r) => r.doc_kind === 'Tax Invoice' && r.status !== 'Cancelled' && r.status !== 'Void')),
-      outstandingBy: byCurrency(kpi.openSalesInvoices(sales).filter((r) => r.doc_kind === 'Tax Invoice').map((r) => ({ currency: r.currency, grand_total: bal.has(r.id) ? bal.get(r.id) as number : r.grand_total }))),
+      outstandingBy: byCurrency(kpi.openSalesInvoices(sales).filter((r) => r.doc_kind === 'Tax Invoice' && !(oldPaid && r.made_in_erp === false)).map((r) => ({ currency: r.currency, grand_total: bal.has(r.id) ? bal.get(r.id) as number : r.grand_total }))),
     }),
-    [sales, live, bal],
+    [sales, live, bal, oldPaid],
   )
 
   const csv = shown.map((r) => ({

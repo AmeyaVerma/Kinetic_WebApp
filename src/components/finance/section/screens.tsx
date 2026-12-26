@@ -43,7 +43,7 @@ function ZohoReportBody({ kind }: { kind: ZohoReportKind }) {
   return (
     <FeedView feed={feed}>
       {(d) => {
-        const secs: ZohoReportSection[] = d.sections.filter((x) => x.name)
+        const secs: ZohoReportSection[] = (d.sections ?? []).filter((x) => x.name)
         if (!secs.length) return <p className="text-[12px] text-text-muted">Zoho has nothing to show for this period.</p>
         const inr = (v: number | null) => (v == null ? '' : '₹' + Math.round(v).toLocaleString('en-IN'))
         return (

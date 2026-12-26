@@ -327,6 +327,8 @@ function UnbilledJobsReport() {
   useEffect(() => { if (!one) return; let live = true; void loadUnbilled().then((r) => { if (live) setPart(new Map((r ?? []).map((u) => [u.booking_id, missingWord(u) || 'Freight and local invoice to make']))) }); return () => { live = false } }, [one])
   const f = useFinanceFilters()
   const go = useFinanceNav()
+  // at Kinetic a booking with no rate typed has no estimate: it reads as empty, not as a profit of 0
+  const gpOf = (r: UnbilledJob) => (one && !r.estimatedGp?.inr ? null : r.estimatedGp)
   const rows = useFeed(() => unbilledJobs(f.query, f.today), [f.query.company, f.query.from, f.query.to, f.today])
   return (
     <div className="space-y-3">
@@ -342,7 +344,7 @@ function UnbilledJobsReport() {
             { key: 'days', label: 'Days since sailing', num: true, value: (r) => r.daysSinceSailing ?? '' },
             { key: 'pf', label: 'Proforma', value: (r) => (r.hasProforma ? 'Billed on proforma' : '') },
             ...(one ? [{ key: 'part', label: 'To make', value: (r: UnbilledJob) => (r.mode === 'NVOCC' ? part.get(r.id) ?? '' : 'Tax invoice') }] : []),
-            ...(data.some((r) => r.estimatedGp) ? [profitCol<UnbilledJob>('egp', 'Est. GP waiting', (r) => r.estimatedGp, f.showIn)] : []),
+            ...(data.some((r) => gpOf(r)) ? [profitCol<UnbilledJob>('egp', 'Est. GP waiting', gpOf, f.showIn)] : []),
             { key: 'status', label: 'Status', value: (r) => r.status },
           ]} />}
       </FeedView>
