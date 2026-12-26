@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useLcVersion } from './klLcVersion'
+import { useCloseAsked, useLcVersion } from './klLcVersion'
 import { CalendarDays, Check } from 'lucide-react'
 import type { Booking } from '../../lib/types'
 import { useCurrentUser } from '../../store/useAuthStore'
@@ -209,6 +209,14 @@ export function KlLifecycleView({ booking, allocated }: { booking: Booking; allo
   // Siddharth, 23 Dec (SQL 2970): the billing steps as on freight bookings: each sales invoice stands here by itself, + Others adds the rest
   const inv = useInvoiceSteps(booking.dbId, true, true)
   const [refused, setRefused] = useState<{ key: string; text: string } | null>(null)
+  const closeAsked = useCloseAsked((s) => s.id === booking.dbId && !!booking.dbId)
+  useEffect(() => {
+    if (!closeAsked || !lc.ready) return
+    useCloseAsked.getState().ask(null); setClosing(true)
+    // Papers and money stands open while the closing card does
+    setOpenGroups((o) => new Set(o).add('Papers and money'))
+    setTimeout(() => document.getElementById('kl-step-lc_close')?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 60)
+  }, [closeAsked, lc.ready])
   const invChanged = (text: string) => { setMsg({ text }); void inv.reload(); after() }
 
   if (!booking.dbId) return <BkCard><p className="bk-muted text-[13px]">Save the booking first.</p></BkCard>
@@ -241,7 +249,8 @@ export function KlLifecycleView({ booking, allocated }: { booking: Booking; allo
     if (dateFor?.key === s.key) setDateFor({ ...dateFor, plan: day ?? '' })
     after()
   }
-  const next = nextOpen(states.filter((s) => s.step.group !== 'Container'), stageNo)
+  // what only an Admin can tick is not the next step of anybody else
+  const next = nextOpen(states.filter((s) => s.step.group !== 'Container' && (admin || !s.step.admin)), stageNo)
   const sections = byStage
     ? [...KL_STAGES, 'Papers and money'].map((title, i) => ({ key: title, title, list: states.filter((s) => s.step.stage === i), stage: i }))
     : KL_LC_GROUPS.map((g) => ({ key: g as string, title: g === 'Container' ? 'Container (per box)' : g as string, list: states.filter((s) => s.step.group === g), stage: -1 }))
@@ -329,6 +338,7 @@ export function KlLifecycleView({ booking, allocated }: { booking: Booking; allo
                           {bill === 'freight' && mine.map((r) => <InvoiceLine key={r.id} r={r} />)}
                           {bill === 'freight' && mine.length > 0 && !done && !mine[0].ready && <p className="bk-muted text-[11px]">Can be marked sent once it is approved.</p>}
                           {bill === 'local' && inv.data && !done && !s.why && <p className="bk-muted text-[11px]">{mine.length ? 'Done once every local invoice below is marked sent.' : 'Each local invoice made in Invoicing shows below as its own step.'}</p>}
+                          {s.key === 'lc_vgm' && done && !byItself && auto && !('lc_vgm' in auto) && <p className="bk-warning text-[12px]">Ticked, but a container has no VGM weight yet. Enter it on Container info.</p>}
                           {refused?.key === s.key && !done && <p role="alert" className="bk-danger text-[12px] font-medium">{refused.text}</p>}
                           {box && boxNos.length > 0 && !done && <p className="bk-caption">{boxesDone} of {boxNos.length} boxes</p>}
                           {s.optional && !done && <p className="bk-caption">{s.why ?? 'Also on Bookings, BL pending. Not needed to close the booking.'}</p>}

@@ -10,7 +10,7 @@ export interface NvNeed { key: string; part: 'money' | 'paper'; bl: boolean; do:
 export interface NvBl { id: string; no: string | null; type: string; status: string; life: string | null; /** the Admin's yes to an Original, Surrender, Seaway or Express BL */ sign: 'none' | 'waiting' | 'approved' | 'rejected' | 'changed' | null }
 export interface NvJob {
   id: string; ref: string; dir: string; customer: string | null; pol: string | null; pod: string | null; etd: string | null; eta: string | null; gate_open: string | null
-  /** 0 Booked .. 6 Delivered (klStages) */ stage: number; held: boolean; /** the date the database asks for, in words */ ask: string | null
+  /** 0 Booked .. 6 Delivered (klStages) */ stage: number; held: boolean; /** the date the database asks for, in words */ ask: string | null; /** the day it sailed, once every container has (SQL 3754) */ sailed?: string | null
   boxes: number; qty: number; /** a House BL number from the old ERP */ old_hbl: boolean; cro: boolean; /** Lifecycle steps done, lc_... */ ticks: string[]
   arrived: string | null; /** the IGM no. is on the booking */ igm: boolean; /** the arrival notice went out */ can?: boolean; do_no: string | null; bls: NvBl[]; /** what a BL or a DO release still waits for */ needs: NvNeed[]
 }
@@ -80,7 +80,7 @@ export function klWork(f: KlFacts): WorkRow[] {
     const imp = j.dir === 'Import', route = [j.pol, j.pod].filter(Boolean).join(' to '), left = imp ? openNeeds(j.needs, 'DO') : openNeeds(j.needs, 'BL')
     const comes = until(j.arrived ?? j.eta), near = !!j.arrived || comes !== null && comes <= PAPER_DAYS
     const when = j.arrived ? `arrived ${shortDate(j.arrived)}` : j.eta ? `${comes! < 0 ? 'arrival was due' : 'arrives'} ${shortDate(j.eta)}` : 'no arrival date'
-    const sails = j.etd ? `${until(j.etd)! < 0 ? 'was due to sail' : 'sails'} ${shortDate(j.etd)}` : 'no sailing date'
+    const sails = j.stage >= 3 ? (j.sailed || j.etd ? `sailed ${shortDate((j.sailed ?? j.etd)!)}` : 'sailed') : j.etd ? `${until(j.etd)! < 0 ? 'was due to sail' : 'sails'} ${shortDate(j.etd)}` : 'no sailing date'
     const facts = line(j.ref, j.customer, imp ? when : sails)
 
     if (me.documents) {
@@ -107,7 +107,9 @@ export function klWork(f: KlFacts): WorkRow[] {
       }
     }
     if (me.containers) {
-      if (j.ask) go(`ask:${j.id}`, Math.min(-1, until(j.stage < 3 ? j.etd : j.stage === 5 ? j.arrived ?? j.eta : j.eta) ?? -1), j.stage < 3 ? 'Did it sail? Enter the date' : j.stage === 5 ? 'Enter the discharged date' : 'Has it arrived? Enter the date', line(j.ref, j.customer, route), 'Enter date', at(j.ref, 'container'))
+      // no container on it yet: there is nothing to date, so the containers are asked for first
+      if (j.ask && !j.boxes) go(`alloc:${j.id}`, Math.min(-1, until(j.etd) ?? -1), imp ? 'Attach the containers, then enter the dates' : 'Allocate the containers, then enter the dates', line(j.ref, j.customer, route), imp ? 'Attach' : 'Allocate', at(j.ref, 'container'))
+      else if (j.ask) go(`ask:${j.id}`, Math.min(-1, until(j.stage < 3 ? j.etd : j.stage === 5 ? j.arrived ?? j.eta : j.eta) ?? -1), j.stage < 3 ? 'Did it sail? Enter the date' : j.stage === 5 ? 'Enter the discharged date' : 'Has it arrived? Enter the date', line(j.ref, j.customer, route), 'Enter date', at(j.ref, 'container'))
       const short = j.qty - j.boxes
       if (!imp && j.stage === 0 && !j.ask && short > 0) go(`alloc:${j.id}`, until(j.gate_open ?? j.etd), `Allocate ${plural(short, 'container')}`, line(j.ref, j.customer, route), 'Allocate', at(j.ref, 'container'))
     }
@@ -142,7 +144,9 @@ export function klWork(f: KlFacts): WorkRow[] {
   }
   for (const c of f.cuts) if (c.kind === 'gate' ? me.containers : me.documents)
     go(`cut:${c.kind}:${c.ref}`, gap(today, istDay(c.due)), c.kind === 'si' ? 'SI due' : c.kind === 'vgm' ? 'VGM due' : 'Gate cut-off', line(c.ref, c.party, c.missing), 'Open', at(c.ref, c.kind === 'gate' ? 'container' : 'documents'))
-  if (me.documents) for (const s of f.surrenders) if (s.state === 'Send to agent') go(`sur:${s.ref}:${s.bl}`, s.eta ? gap(today, istDay(s.eta)) : 0, 'Tell the agent the BL is surrendered', line(s.bl, s.ref, s.eta && `arrives ${shortDate(istDay(s.eta))}`), 'Open', '/documents?tab=bl&sub=surrendered')
+  // only for a booking that is still open: once it is closed there is nobody left to tell
+  const open = new Set(f.jobs.map((j) => j.ref))
+  if (me.documents) for (const s of f.surrenders) if (s.state === 'Send to agent' && open.has(s.ref)) go(`sur:${s.ref}:${s.bl}`, s.eta ? gap(today, istDay(s.eta)) : 0, 'Tell the agent the BL is surrendered', line(s.bl, s.ref, s.eta && `${gap(today, istDay(s.eta)) < 0 ? 'arrival was due' : 'arrives'} ${shortDate(istDay(s.eta))}`), 'Open', '/documents?tab=bl&sub=surrendered')
   return out
 }
 
@@ -162,6 +166,6 @@ export function klWaiting(f: Pick<KlFacts, 'today' | 'me' | 'people' | 'jobs' | 
     if (mine(t.who) || t.who === 'agent' && f.me.documents) continue
     out.push({ key: `nvdo:${j.id}`, title: `${j.ref} · DO`, sub: t.who === 'customer' ? 'Our invoice is unpaid' : t.text.charAt(0).toUpperCase() + t.text.slice(1), who: whoName(t.who, f.people), to: at(j.ref, 'documents') })
   }
-  if (f.me.documents) for (const s of f.surrenders) if (s.state === 'Waiting for agent') out.push({ key: `nvs:${s.ref}:${s.bl}`, title: `${s.bl ?? s.ref} · Surrender`, sub: 'The agent has not confirmed yet', who: 'Agent', to: '/documents?tab=bl&sub=surrendered' })
+  if (f.me.documents) for (const s of f.surrenders) if (s.state === 'Waiting for agent' && f.jobs.some((j) => j.ref === s.ref)) out.push({ key: `nvs:${s.ref}:${s.bl}`, title: `${s.bl ?? s.ref} · Surrender`, sub: 'The agent has not confirmed yet', who: 'Agent', to: '/documents?tab=bl&sub=surrendered' })
   return out
 }

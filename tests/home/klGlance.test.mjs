@@ -1,6 +1,6 @@
 // The top of a Kinetic NVOCC booking: the ship over the eight stages, the one next thing, what is left (src/lib/klGlance.ts), and which lifecycle step is "next" (C16)
 import assert from 'node:assert/strict'
-import { hblStep, klAlertLine, klMainAction, klWhatIsLeft, shipAt, stageWords } from '../../src/lib/klGlance.ts'
+import { hblStep, klAlertLine, klKind, klMainAction, klWhatIsLeft, mblWords, shipAt, stageWords } from '../../src/lib/klGlance.ts'
 import { klLifecycleSteps, klProgress, klStepStates, nextOpen, PAPERS } from '../../src/components/kinetic/klLifecycleSteps.ts'
 const all = new Set(['shipment', 'container', 'documents', 'do_desk', 'lifecycle', 'invoicing', 'hbl', 'dnd'])
 const base = { import: false, today: '2026-12-26', stage_no: 0, stage: 'Booked', status: 'Open', steps: [], boxes: 5, ask: null, closed: false, held: false, cancelled: false, qty: 5, on_it: 5, etd: '2027-01-04', eta: '2027-01-20', arrival: null,
@@ -55,6 +55,21 @@ assert.deepEqual(left({ cancelled: true, to_invoice: { part: 'both', proforma: f
 assert.equal(main({ ask: 'The ship was to sail on 20 Dec. Enter the date.' }), 'Enter dates'); assert.match(klAlertLine({ ...base, ask: 'Enter the date.' }), /Enter the date/)
 // a button only for what the person may do
 assert.equal(main({ stage_no: 3, hbl: [hbl({ status: 'Issued' })] }, new Set(['container'])), null)
+
+// last check: a BL that is with the Admin, approved or sent back is past "draft not sent", also when the customer's step was never ticked
+{ const st = (h, x = {}) => hblStep({ ...base, stage_no: 3, hbl: h, ...x }), A = { no: 'A1' }, B = { no: 'B1' }
+  assert.equal(st([hbl()]).title, 'House BL draft not sent'); assert.equal(st([hbl({ approved: true })]).title, 'House BL not issued')
+  assert.equal(st([hbl({ waiting: true })]).title, "House BL waits for an Admin's approval"); assert.equal(st([hbl({ refused: true })]).title, 'House BL was sent back')
+  // two House BLs: the one that needs a hand, by its number
+  assert.equal(st([hbl({ ...A, status: 'Released' }), hbl({ ...B, approved: true })]).title, 'House BL B1 not issued'); assert.equal(st([hbl({ ...A, waiting: true }), hbl({ ...B, refused: true })]).key, 'hbl_back')
+  assert.equal(st([hbl({ ...A, approved: true }), hbl({ ...B, approved: true })]).title, 'House BLs not issued'); assert.equal(st([hbl({ status: 'Released' })]), null) }
+// what it is called, and the line's MBL that was ticked without a number
+assert.deepEqual([{ import: false, cross: true }, { import: true }, { import: false }].map(klKind), ['cross trade', 'import', 'export'])
+assert.deepEqual([{ mbl: 'M1', mbl_in: null }, { mbl: null, mbl_in: '2026-12-20' }, { mbl: null, mbl_in: null }].map((x) => mblWords({ ...x, today: base.today })), ['M1', 'Received 20 Dec, no number typed', null])
+// a cross trade has no Indian shipping bill; the CRO that went out for every container is done, on whichever container it was typed
+{ const sb = (cross) => klLifecycleSteps('Export', 1, false, cross).find((x) => x.key === 'lc_sb_leo'); assert.ok(sb(true).optional && /no Indian shipping bill/.test(sb(true).why)); assert.ok(!sb(false).optional)
+  const cro = (auto) => klStepStates(klLifecycleSteps('Export'), new Map(), [], ['TESU1', 'TESU2'], auto).find((x) => x.step.key === 'cro_issued')
+  assert.deepEqual([cro({}).done, cro({ cro_issued: '2026-12-20' }).done, cro({ cro_issued: '2026-12-20' }).date], [false, true, '2026-12-20']) }
 
 // C16: the lifecycle's next step
 { const all = (cross) => klStepStates(klLifecycleSteps('Export', 1, false, cross), new Map(), [], []).map((s) => (s.step.key === 'lc_local_invoice' ? s : { ...s, done: true })) // everything but the local invoice is done

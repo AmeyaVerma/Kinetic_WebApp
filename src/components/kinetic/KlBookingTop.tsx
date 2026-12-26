@@ -23,6 +23,7 @@ import { retiredMark } from '../../lib/holdReasons'
 import { useCloneBooking } from '../booking/CloneBookingButton'
 import { BackLink } from '../ui/BackLink'
 import { KL_STATUS_CHIP } from './klStatusChip'
+import { useCloseAsked } from './klLcVersion'
 
 /**
  * The top of a Kinetic NVOCC booking (S12, D10), in the shape of the freight one: who, where and which vessel in one line, the ship over the eight stages, and one main
@@ -66,7 +67,7 @@ export function KlBookingTop({ booking: b, glance: g, status, statusWaiting, onH
             <>
               <MoreMenu items={more.filter((m) => m.show !== false)} plain />
               {edit.canEdit && edit.editable && editOn && <button type="button" className="bk-btn" onClick={() => { edit.begin(); go(editOn) }} data-testid="booking-edit">Edit</button>}
-              {action && <button type="button" className="bk-btn bk-btn-primary max-sm:flex-1 max-sm:justify-center" onClick={() => go(action.tab, action.make)} data-testid="booking-main-action">{action.label}</button>}
+              {action && <button type="button" className="bk-btn bk-btn-primary max-sm:flex-1 max-sm:justify-center" onClick={() => { if (action.label === 'Close booking' && b.dbId) useCloseAsked.getState().ask(b.dbId); go(action.tab, action.make) }} data-testid="booking-main-action">{action.label}</button>}
             </>
           )}
         </div>

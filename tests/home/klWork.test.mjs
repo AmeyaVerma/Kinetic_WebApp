@@ -91,7 +91,17 @@ assert.equal(myWork({ ...base, toMake: [{ ff_id: null, booking_ref: 'KLSAMPLE1',
 assert.equal(myWork({ ...base, toMake: [{ ff_id: null, ref: 'none', customer: 'A', days: 1, freight: 1, local: 0, other: 0 }] }).length, 0)
 
 // what waits on somebody else
-const w = klWaiting(f(DOC, { people: { accounts: { id: 'a', name: 'Sample Person' } }, jobs: [job({ ref: 'K1', eta: T, needs: [need('local')] }), job({ ref: 'K2', arrived: T, needs: [need('inv:1')] }), job({ ref: 'K3', bls: [bl({ sign: 'waiting' })] })], surrenders: [{ ref: 'K4', bl: 'B4', state: 'Waiting for agent', eta: null }] }))
+const w = klWaiting(f(DOC, { people: { accounts: { id: 'a', name: 'Sample Person' } }, jobs: [job({ ref: 'K1', eta: T, needs: [need('local')] }), job({ ref: 'K2', arrived: T, needs: [need('inv:1')] }), job({ ref: 'K3', bls: [bl({ sign: 'waiting' })] }), job({ ref: 'K4' })], surrenders: [{ ref: 'K4', bl: 'B4', state: 'Waiting for agent', eta: null }] }))
 assert.deepEqual(w.map((x) => x.who), ['Sample', 'Customer', 'Approval', 'Agent'])
 assert.deepEqual(klWaiting(f(BOX, { jobs: [job({ eta: T, needs: [need('local')] })] })), [])
+// last check: no container on the booking, so there is no date to ask for: the containers come first
+assert.deepEqual(titles(BOX, { jobs: [job({ dir: 'Export', stage: 0, boxes: 0, qty: 2, ask: 'Did it sail?', etd: '2026-12-20' })] }), ['Allocate the containers, then enter the dates'])
+assert.deepEqual(titles(BOX, { jobs: [job({ dir: 'Export', stage: 0, boxes: 2, qty: 2, ask: 'Did it sail?', etd: '2026-12-20' })] }), ['Did it sail? Enter the date'])
+// it sailed: said so, with its own day; an arrival that is past is not "arrives"; a surrender of a closed booking is nobody's work
+{ const sub = (o, x = {}) => klWork(f(DOC, { jobs: [job(o)], ...x })).map((r) => r.sub).join(), ex = { dir: 'Export', old_hbl: false, etd: '2026-12-20' }
+  assert.match(sub({ ...ex, stage: 3, sailed: '2026-12-22' }), /sailed 22 Dec/); assert.match(sub({ ...ex, stage: 2 }), /was due to sail 20 Dec/)
+  const s = [{ ref: 'KLSAMPLE1', bl: 'B1', state: 'Send to agent', eta: '2026-12-09T06:00:00Z' }], end = { ticks: ['lc_can_sent', 'lc_igm_filed'], stage: 4, eta: null }
+  assert.match(sub(end, { surrenders: s }), /arrival was due 9 Dec|arrival was due 09 Dec/); assert.deepEqual(titles(DOC, { jobs: [], surrenders: s }), [])
+  assert.deepEqual(klWaiting(f(DOC, { surrenders: [{ ...s[0], state: 'Waiting for agent' }] })), []) }
+
 console.log('klWork ok')

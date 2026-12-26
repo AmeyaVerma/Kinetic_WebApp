@@ -113,6 +113,7 @@ const IMPORT_STEPS: KlLcStep[] = [
   op('close', 'Close booking', PAPERS, { admin: true, closing: true }),
 ]
 
+const CROSS_WHY: Record<string, string> = { lc_local_invoice: 'Not needed: we raise no local invoice on a cross trade.', lc_sb_leo: 'Not needed: a cross trade has no Indian shipping bill.' }
 const CFS_STEPS = ['lc_cfs_nomination', 'cfs_in', 'cfs_out']
 /**
  * The steps for one booking, in the order they happen. Transhipment only shows when the booking has more than one vessel leg. `noCfs`: the import goes on to a final place
@@ -121,7 +122,7 @@ const CFS_STEPS = ['lc_cfs_nomination', 'cfs_in', 'cfs_out']
  */
 export function klLifecycleSteps(direction: Direction, legs = 1, noCfs = false, crossTrade = false): KlLcStep[] {
   return (direction === 'Import' ? IMPORT_STEPS : EXPORT_STEPS).filter((s) => (!s.legsOnly || legs > 1) && !(noCfs && CFS_STEPS.includes(s.key)))
-    .map((s) => (crossTrade && s.key === 'lc_local_invoice' ? { ...s, optional: true, why: 'Not needed: we raise no local invoice on a cross trade.' } : s))
+    .map((s) => (crossTrade && CROSS_WHY[s.key] ? { ...s, optional: true, why: CROSS_WHY[s.key] } : s))
 }
 
 /** Box steps only, in order: the date columns of the Container info grid and MNR tracking. */
@@ -207,6 +208,8 @@ export function klStepStates(steps: KlLcStep[], ticks: Map<string, KlTick>, mark
     const dates = boxNos.map((n) => boxDate(marks, step.key, n))
     const have = dates.filter((d): d is string => !!d)
     const done = boxNos.length > 0 && have.length === boxNos.length
+    // the CRO went out for every container: done, whichever container it was typed on
+    if (!done && step.key in auto) return { step, done: true, date: auto[step.key], boxesDone: boxNos.length, auto: true }
     return { step, done, date: done ? have.sort().at(-1)! : null, boxesDone: have.length }
   })
 }
