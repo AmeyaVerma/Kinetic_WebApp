@@ -15,7 +15,7 @@ async function open(blob: Blob): Promise<Doc> {
   const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs')
   const worker = await import('pdfjs-dist/legacy/build/pdf.worker.min.mjs?url')
   pdfjs.GlobalWorkerOptions.workerSrc = worker.default
-  return (await pdfjs.getDocument({ data: await blob.arrayBuffer() }).promise) as unknown as Doc
+  return (await pdfjs.getDocument({ data: await blob.arrayBuffer(), isEvalSupported: false }).promise) as unknown as Doc
 }
 
 const STEPS = [1, 1.5, 2, 3]

@@ -7,6 +7,7 @@ import { Tabs } from '../../components/ui/Tabs'
 import { LockPage } from '../../components/finance/shared'
 import { useAccess } from '../../lib/access'
 import { supabase } from '../../lib/supabaseClient'
+import { readAll } from '../../lib/readAll'
 import { useCurrentUser } from '../../store/useAuthStore'
 import { logExport } from '../../lib/exportLog'
 import { ReadinessTab } from '../../components/admin/ReadinessTab'
@@ -30,7 +31,8 @@ const fyLabel = (start: string) => { const y = Number(start.slice(0, 4)); return
 export function SafetyPage({ embedded = false }: { embedded?: boolean } = {}) {
   const user = useCurrentUser()
   // Ameya (19 Dec): the open tab stays in the address, so a reload keeps it (?sub= when shown inside a merged page's own ?tab=)
-  const [tab, setTab] = useUrlParam(useInTab() ? 'sub' : 'tab', 'readiness')
+  const inTab = useInTab()
+  const [tab, setTab] = useUrlParam(embedded || inTab ? 'sub' : 'tab', embedded ? 'bin' : 'readiness') // Settings shows this page embedded, owns ?tab= itself and opens it on the Bin
   const isRks = useRksLook() // P0: Kinetic shares the RKS Bin and year close
   const kind = useCompanyKind() // KR1: readiness_checks is RKS's own list; Kinetic keeps its own checks plus its own go-live tools (code KL)
   const ticks = useTicksOn()
@@ -233,11 +235,11 @@ function ExportTab() {
     if (!month) return
     setBusy(true); setMsg('')
     try {
-      const start = `${month}-01`; const next = new Date(new Date(start).getFullYear(), new Date(start).getMonth() + 1, 1).toISOString().slice(0, 10)
+      const start = `${month}-01`; const [y, m] = month.split('-').map(Number); const next = new Date(Date.UTC(y, m, 1)).toISOString().slice(0, 10) // UTC, or in India the last day of the month was left out
       const [b, i, s] = await Promise.all([
         supabase.rpc('ff_shipments_read').gte('created_at', start).lt('created_at', next).is('deleted_at', null)
           .then((r) => (r.error ? supabase.from('ff_shipments').select('*').gte('created_at', start).lt('created_at', next).is('deleted_at', null) : r)), // fallback until 0831 is applied
-        supabase.from('invoices').select('*').gte('invoice_date', start).lt('invoice_date', next).is('deleted_at', null),
+        readAll((from, to) => supabase.from('invoices').select('*').gte('invoice_date', start).lt('invoice_date', next).is('deleted_at', null).order('id').range(from, to)),
         supabase.from('soa_months').select('*').eq('month', start),
       ])
       const err = b.error ?? i.error ?? s.error

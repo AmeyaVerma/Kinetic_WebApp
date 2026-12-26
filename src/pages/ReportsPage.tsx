@@ -104,8 +104,7 @@ function LegacyReportsPage() {
   }, [])
 
   const reload = useCallback(() => {
-    void fetchBookings()
-    void fetchCharges()
+    void fetchBookings().then(() => fetchCharges()) // charges are matched to bookings, so bookings come first
     void fetchFfShipments()
     void loadInvoices()
   }, [fetchBookings, fetchCharges, fetchFfShipments, loadInvoices])

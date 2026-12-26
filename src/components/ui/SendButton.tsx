@@ -21,7 +21,8 @@ export function SendButton({ kind, refNo, company, customer, email, phone, recor
   menu?: { open: boolean; onClose: () => void }
 }) {
   const hasPdf = kind !== 'Booking'
-  const showEmail = EMAIL_SENDER_READY || useCompanyKind() !== 'rks'
+  const companyKind = useCompanyKind()
+  const showEmail = EMAIL_SENDER_READY || companyKind !== 'rks'
   const t = sendTemplate(kind, refNo, company, customer, hasPdf)
   const [own, setOwn] = useState(false)
   const open = menu ? menu.open : own
