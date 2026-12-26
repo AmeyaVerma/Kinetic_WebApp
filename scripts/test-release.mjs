@@ -5,14 +5,14 @@
 //   npm run test:release -- --db <copy>        also the suites that need a LOCAL copy of the database with all new files run (never the live one)
 //   npm run test:release -- --db <copy> --old <copy before the new files>    also: Fedrex must get the same answers from both
 // It never deploys, holds no secret and reaches no live address. A new suite is added here, in one place. Suites named *.test.mjs that nothing runs are an error.
-// Left out on purpose: tests/smoke and tests/roles. They sign in on a running site with real logins; Release & QA runs them after a release.
+// Left out on purpose: tests/smoke, tests/roles and tests/booking/readback.mjs. They sign in on a running site with real logins; Release & QA runs them after a release.
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 
 const args = process.argv.slice(2), opt = (n) => { const i = args.indexOf(`--${n}`); return i < 0 ? null : args[i + 1] }
 const only = opt('only'), db = opt('db'), old = opt('old'), quick = args.includes('--quick') || !!only
-const LEFT_OUT = { 'tests/smoke/run.mjs': 'needs live logins', 'tests/roles/run.mjs': 'needs live logins', 'tests/zoho/idle.mjs': 'a helper, not a suite' }
+const LEFT_OUT = { 'tests/smoke/run.mjs': 'needs live logins', 'tests/roles/run.mjs': 'needs live logins', 'tests/booking/readback.mjs': 'needs a live login and saves a booking', 'tests/zoho/idle.mjs': 'a helper, not a suite' }
 
 const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]))
 const files = walk('tests').map((f) => f.split(path.sep).join('/')).sort()
@@ -26,7 +26,7 @@ for (const r of runs) {
     if (all || new RegExp(`(?<![\\w-])${stem}(?![\\w-])`).test(text)) taken.add(f)
   }
 }
-const offline = [...runs, ...files.filter((f) => f.endsWith('.test.mjs') && !taken.has(f)), 'tests/booking/readback.mjs'].filter((f) => !LEFT_OUT[f])
+const offline = [...runs, ...files.filter((f) => f.endsWith('.test.mjs') && !taken.has(f))].filter((f) => !LEFT_OUT[f])
 
 // database suites that make their own throwaway database
 const OWN_DB = files.filter((f) => f.endsWith('-db.sh') && !/\$\{1/.test(fs.readFileSync(f, 'utf8'))).concat('tests/release/sql-syntax.sh')
