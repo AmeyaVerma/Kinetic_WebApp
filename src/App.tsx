@@ -490,8 +490,8 @@ export default function App() {
           {/* Siddharth 35: the KYC form as a normal page, so staff upload without being locked out (RKS only) */}
           <Route path="/my-kyc" element={rksLook ? <KycScreen inApp /> : <Navigate to="/home" replace />} />
           <Route path="/my-requests" element={rksLook ? <Guard module="home"><MyRequestsPage /></Guard> : <Navigate to="/home" replace />} />
-          {/* W1: opens only for the one person the weekly check is made for (the database answers nobody else) */}
-          <Route path="/weekly-check" element={kind === 'rks' ? <WeeklyCheckPage /> : <Navigate to="/home" replace />} />
+          {/* W1: opens only for the one person the weekly check is made for (the database answers nobody else); at Kinetic the other admins get "To put right" there */}
+          <Route path="/weekly-check" element={kind === 'rks' || kind === 'kinetic' ? <WeeklyCheckPage /> : <Navigate to="/home" replace />} />
           <Route path="/morning" element={kind === 'rks' ? <MorningPage /> : <Navigate to="/home" replace />} />
           <Route path="/help" element={<HelpPage />} />
           <Route path="/help/:slug" element={<HelpTopicPage />} />

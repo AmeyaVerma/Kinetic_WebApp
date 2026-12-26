@@ -4,8 +4,8 @@ import { C, Footer, LH, MM, PAGE_PAD, px, sz, weightOf, type W } from './docKit'
 import { countsOf, groupRows, linesOf, type CheckGroup, type CheckReport, type CheckRow } from '../../weeklyCheck'
 import { fmtDate } from '../../dates'
 
-/** The weekly RKS check on one or two A4 pages: what to correct, what is missing, what was corrected, and one line on the system. */
-export function WeeklyCheckDocument({ rep, rows, f, logo }: { rep: CheckReport; rows: CheckRow[]; f: Fonts; logo: string | null }) {
+/** The weekly check on one or two A4 pages: what to correct, what is missing, what was corrected, and one line on the system. */
+export function WeeklyCheckDocument({ rep, rows, f, logo, short = 'RKS', author = 'RKS Global Logistics' }: { rep: CheckReport; rows: CheckRow[]; f: Fonts; logo: string | null; short?: string; author?: string }) {
   const w = weightOf(f)
   const say = (s: string) => s.replace(/₹\s?/g, 'Rs ') // the rupee sign runs into the figures in the PDF font
   const open = rows.filter((r) => r.state === 'open')
@@ -15,10 +15,10 @@ export function WeeklyCheckDocument({ rep, rows, f, logo }: { rep: CheckReport; 
   const n = countsOf(rows, rep)
   const figures: [string, string, string][] = [[String(n.correct), 'To correct', C.orange], [String(n.missing), 'Major things missing', C.blue], ...(n.fresh === null ? [] : [[String(n.fresh), 'New this week', C.navy], [String(n.fixed), 'Corrected or closed', '#15803d']] as [string, string, string][])]
   return (
-    <Document title={`RKS weekly check ${fmtDate(rep.for_day)}`} author="RKS Global Logistics">
+    <Document title={`${short} weekly check ${fmtDate(rep.for_day)}`} author={author}>
       <Page size="A4" style={{ ...PAGE_PAD, ...w(400), fontSize: sz(8), color: C.ink, lineHeight: LH }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', borderBottomWidth: px(2.2), borderBottomColor: C.blue, borderBottomStyle: 'solid', paddingBottom: px(7), marginBottom: px(8) }}>
-          {logo ? <Image src={logo} style={{ height: px(32), width: px(32) * (535 / 184), marginRight: px(14) }} /> : <Text style={{ ...w(700), fontSize: sz(18), color: C.blue, marginRight: px(14) }}>RKS</Text>}
+          {logo ? <Image src={logo} style={{ height: px(32), ...(short === 'RKS' ? { width: px(32) * (535 / 184) } : {}), marginRight: px(14) }} /> : <Text style={{ ...w(700), fontSize: sz(18), color: C.blue, marginRight: px(14) }}>{short}</Text>}
           <View style={{ flex: 1 }}>
             <Text style={{ ...w(700), fontSize: sz(14), color: C.navy, lineHeight: 1.25 }}>Weekly check</Text>
             <Text style={{ fontSize: sz(8), color: C.muted }}>{fmtDate(rep.for_day)} · Private</Text>
@@ -41,7 +41,7 @@ export function WeeklyCheckDocument({ rep, rows, f, logo }: { rep: CheckReport; 
           </View>
         )}
         {rep.health && <View wrap={false} style={{ marginTop: px(9), backgroundColor: C.soft, borderRadius: 3, paddingVertical: px(5), paddingHorizontal: px(8) }}><Text style={{ fontSize: sz(7.6) }}><Text style={w(700)}>System: </Text>{rep.health}</Text></View>}
-        <Footer w={w} left={`RKS weekly check · ${fmtDate(rep.for_day)}`} right="Private" />
+        <Footer w={w} left={`${short} weekly check · ${fmtDate(rep.for_day)}`} right="Private" />
       </Page>
     </Document>
   )

@@ -1,11 +1,12 @@
 /**
- * The weekly RKS check (W1, SQL 3420 and 3421). Every Friday night the database keeps one report for one reader. The tables answer nobody else,
+ * The weekly check of RKS (W1, SQL 3420 and 3421) and of Kinetic (3626). Every Friday night the database keeps one report per company for one reader. The tables answer nobody else,
  * so nothing here checks who is asking: for everyone but the reader every read comes back empty.
  */
 import { useEffect, useState } from 'react'
 import { supabase } from './supabaseClient'
 import { useAuthStore } from '../store/useAuthStore'
-import { useCompanyKind } from './company'
+import { useAdminNow } from '../components/layout/routeAccess'
+import { COMPANY_SHORT, companyKindFrom, useCompanyKind, type CompanyKind } from './company'
 
 export const WEEKLY_PATH = '/weekly-check'
 
@@ -98,11 +99,11 @@ export async function listFine(): Promise<FineRow[]> {
 export function useWeeklyReader(): boolean | null {
   const me = useAuthStore((s) => s.session?.user.id ?? null)
   const preview = useAuthStore((s) => !!s.previewAs || !!s.viewAsRole)
-  const rks = useCompanyKind() === 'rks'
+  const kind = useCompanyKind(), has = kind === 'rks' || kind === 'kinetic'
   const [is, setIs] = useState<boolean | null>(null)
   useEffect(() => {
     setIs(null)
-    if (!me || !rks) { setIs(false); return }
+    if (!me || !has) { setIs(false); return }
     let live = true
     let again: number | undefined
     // a read that failed (no signal) is asked again, and is never taken for a no
@@ -113,17 +114,20 @@ export function useWeeklyReader(): boolean | null {
     })
     ask()
     return () => { live = false; window.clearTimeout(again) }
-  }, [me, rks])
+  }, [me, kind, has])
   return preview ? false : is
 }
 
-const fileName = (day: string) => `RKS weekly check ${day}.pdf`
+const openKind = (): CompanyKind => { const s = useAuthStore.getState(); return companyKindFrom(s.companies.find((c) => c.id === s.activeCompanyId)) }
+const fileName = (day: string) => `${COMPANY_SHORT[openKind()]} weekly check ${day}.pdf`
+/** Which company a to-do of the ERP belongs to: Kinetic's says so in its title, RKS's has no name in it. */
+export const todoKind = (title: string): CompanyKind => (/^kinetic\b/i.test(title) ? 'kinetic' : 'rks')
 async function buildPdf(rep: CheckReport, rows: CheckRow[]): Promise<Blob> {
   const [{ pdf }, { createElement }, { WeeklyCheckDocument }, { loadInvoiceFonts }, { loadCompany }] = await Promise.all([
     import('@react-pdf/renderer'), import('react'), import('./pdf/templates/WeeklyCheckDocument'), import('./pdf/templates/InvoiceDocument'), import('./ffDocs'),
   ])
   const [f, co] = await Promise.all([loadInvoiceFonts(), loadCompany()])
-  return pdf(createElement(WeeklyCheckDocument, { rep, rows, f, logo: co.logoUrl }) as never).toBlob()
+  return pdf(createElement(WeeklyCheckDocument, { rep, rows, f, logo: co.logoUrl, ...(openKind() === 'kinetic' ? { short: COMPANY_SHORT.kinetic, author: co.block.legalName } : {}) }) as never).toBlob()
 }
 export async function downloadWeekly(rep: CheckReport, rows: CheckRow[]): Promise<void> {
   const href = URL.createObjectURL(await buildPdf(rep, rows))
@@ -143,4 +147,18 @@ export async function openWeeklyPdf(id: string): Promise<void> {
     const href = URL.createObjectURL(await buildPdf(rep, await reportRows(id)))
     if (tab) tab.location.href = href; else window.open(href, '_blank')
   } catch (e) { tab?.close(); throw e }
+}
+
+/** "To put right": the same rules, asked now, for the Kinetic admins the report is not made for (3626). A corrected value is gone the next time it is opened. */
+export interface PutRightRow { rule: string; item_key: string; grp: 'correct' | 'missing'; dept: string; who: string; title: string; fix: string; sort: number; ref: string | null; what: string; link: string | null }
+export async function listPutRight(): Promise<CheckRow[]> {
+  const { data, error } = await supabase.rpc('to_put_right')
+  if (error) throw new Error(error.message)
+  return ((data as PutRightRow[] | null) ?? []).map((r) => ({ ...r, id: r.item_key, state: 'open', mark: '', first_seen: '' }))
+}
+/** May this person open "To put right"? Admins at Kinetic; the reader has the same lines in the report. */
+export function useMayPutRight(): boolean {
+  const kind = useCompanyKind(), reader = useWeeklyReader()
+  const admin = useAdminNow(), preview = useAuthStore((s) => !!s.previewAs || !!s.viewAsRole)
+  return kind === 'kinetic' && admin && !preview && reader === false
 }

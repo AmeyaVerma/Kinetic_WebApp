@@ -11,7 +11,7 @@ import { EmptyState } from '../../components/ui/EmptyState'
 import { Loading } from '../../components/ui/Loading'
 import { supabase } from '../../lib/supabaseClient'
 import { fmtDate } from '../../lib/dates'
-import { ageText, countsOf, downloadWeekly, groupRows, listFine, listReports, reportRows, useWeeklyReader, type CheckGroup, type CheckReport, type CheckRow, type FineRow } from '../../lib/weeklyCheck'
+import { ageText, countsOf, downloadWeekly, groupRows, listFine, listPutRight, listReports, reportRows, useMayPutRight, useWeeklyReader, type CheckGroup, type CheckReport, type CheckRow, type FineRow } from '../../lib/weeklyCheck'
 
 const SHOW = 4
 
@@ -20,9 +20,33 @@ const SHOW = 4
  * types the address goes Home, and the database gives them nothing anyway.
  */
 export function WeeklyCheckPage() {
-  const reader = useWeeklyReader()
+  const reader = useWeeklyReader(), putRight = useMayPutRight()
   if (reader === null) return <Loading rows={6} />
-  return reader ? <Report /> : <Navigate to="/home" replace />
+  return reader ? <Report /> : putRight ? <PutRight /> : <Navigate to="/home" replace />
+}
+
+/** Kinetic, for the admins the report is not made for: wrong and missing values, asked now by the same rules. */
+function PutRight() {
+  const [rows, setRows] = useState<CheckRow[] | null>(null)
+  const [dept, setDept] = useState('All')
+  const [msg, setMsg] = useState('')
+  useEffect(() => {
+    let live = true
+    listPutRight().then((r) => { if (live) setRows(r) }, () => { if (live) { setRows([]); setMsg('The list could not be read. Please try again.') } })
+    return () => { live = false }
+  }, [])
+  if (rows === null) return <Loading rows={6} />
+  const depts = ['All', ...new Set(groupRows(rows).map((g) => g.dept))], on = depts.includes(dept) ? dept : 'All'
+  const pick = (grp: CheckRow['grp']) => groupRows(rows.filter((r) => r.grp === grp && (on === 'All' || r.dept === on)))
+  return (
+    <div className="space-y-4">
+      <PageHeader title="To put right" subtitle="Wrong or missing values, for Admins. Press a number to open the place to correct it. A corrected line is gone the next time you open this page." />
+      {msg && <p role="alert" className="rounded-card bg-surface-head px-3 py-2 text-fs-body text-danger">{msg}</p>}
+      {depts.length > 2 && <FilterChips options={depts} value={on} onChange={setDept} counts={Object.fromEntries(depts.map((d) => [d, d === 'All' ? rows.length : rows.filter((r) => r.dept === d).length]))} className="max-sm:[&_button]:min-h-[40px]" />}
+      {!msg && <Section title="Wrong" tone="danger" groups={pick('correct')} empty="Nothing is wrong." />}
+      {!msg && <Section title="Missing" tone="warn" groups={pick('missing')} empty="Nothing is missing." />}
+    </div>
+  )
 }
 
 function Report() {
@@ -112,7 +136,7 @@ function Report() {
   )
 }
 
-function Section({ title, tone, groups, rep, empty, onFine }: { title: string; tone: 'danger' | 'warn'; groups: CheckGroup[]; rep: CheckReport; empty: string; onFine: (r: CheckRow) => Promise<void> }) {
+function Section({ title, tone, groups, rep, empty, onFine }: { title: string; tone: 'danger' | 'warn'; groups: CheckGroup[]; rep?: CheckReport; empty: string; onFine?: (r: CheckRow) => Promise<void> }) {
   const n = groups.reduce((a, g) => a + g.rows.length, 0)
   return (
     <Card className="overflow-hidden">
@@ -125,7 +149,7 @@ function Section({ title, tone, groups, rep, empty, onFine }: { title: string; t
   )
 }
 
-function Rule({ g, rep, onFine }: { g: CheckGroup; rep: CheckReport; onFine: (r: CheckRow) => Promise<void> }) {
+function Rule({ g, rep, onFine }: { g: CheckGroup; rep?: CheckReport; onFine?: (r: CheckRow) => Promise<void> }) {
   const [all, setAll] = useState(false)
   return (
     <section className="px-5 py-3.5 lg:grid lg:grid-cols-[300px_minmax(0,1fr)] lg:gap-6">
@@ -137,7 +161,7 @@ function Rule({ g, rep, onFine }: { g: CheckGroup; rep: CheckReport; onFine: (r:
       <div className="min-w-0">
         <ul className="divide-y divide-row-line">
           {(all ? g.rows : g.rows.slice(0, SHOW)).map((r) => {
-            const age = ageText(r, rep)
+            const age = rep ? ageText(r, rep) : ''
             return (
               <li key={r.id} className="keep-grid grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 py-1.5">
                 <div className="min-w-0 text-fs-body text-text-2">
@@ -145,7 +169,7 @@ function Rule({ g, rep, onFine }: { g: CheckGroup; rep: CheckReport; onFine: (r:
                   <span className="break-words">{r.what}</span>
                   {age && <span className={`ml-2 whitespace-nowrap text-fs-caption font-semibold ${age === 'New' ? 'text-accent' : 'text-text-muted'}`}>{age === 'New' ? 'New' : `Open ${age}`}</span>}
                 </div>
-                <Button size="sm" variant="ghost" className="shrink-0 whitespace-nowrap max-sm:min-h-[40px]" title="Take it off the list. It comes back only if the value changes." onClick={() => onFine(r)}>This is fine</Button>
+                {onFine && <Button size="sm" variant="ghost" className="shrink-0 whitespace-nowrap max-sm:min-h-[40px]" title="Take it off the list. It comes back only if the value changes." onClick={() => onFine(r)}>This is fine</Button>}
               </li>
             )
           })}
