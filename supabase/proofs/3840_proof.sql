@@ -1,0 +1,15 @@
+-- After 3840: every line should read ok. Catalog only.
+select s k, case when to_regprocedure('public.' || s) is null then 'MISSING' when not has_function_privilege('authenticated', to_regprocedure('public.' || s), 'execute') then 'NOT GRANTED'
+                 when has_function_privilege('anon', to_regprocedure('public.' || s), 'execute') then 'OPEN TO VISITORS' else 'ok' end v
+  from (values ('agent_staff_login_precheck(uuid,text,text,text)'), ('agent_staff_logins(uuid)'), ('agent_staff_overview(uuid)'), ('agent_login_limit_raise(uuid)'), ('agent_staff_login_role(uuid,text)'), ('agent_staff_login_remove(uuid)'),
+               ('agent_staff_login_reset_check(uuid)'), ('agent_staff_logins_close(uuid)'), ('portal_staff_all_logins()')) f(s)
+union all select s || ' is internal', case when to_regprocedure('public.' || s) is null then 'MISSING' when has_function_privilege('authenticated', to_regprocedure('public.' || s), 'execute') or has_function_privilege('anon', to_regprocedure('public.' || s), 'execute') then 'OPEN' else 'ok' end
+  from (values ('_agent_portal_on(uuid)'), ('_kl_agent_now()'), ('_kl_agent_rows(uuid)'), ('_kl_agent_mine()'), ('_kl_agent_end(uuid)'), ('_kl_agent_ports(uuid)'), ('_kl_agent_free(uuid)'), ('_portal_note_agent(uuid,uuid,uuid,text,text)'), ('_agent_staff_can(uuid,uuid)'),
+               ('_agent_login_room(uuid)'), ('agent_staff_login_finish(uuid,uuid,uuid,uuid,text,text,text,boolean)')) f(s)
+union all select f || ' changed', case when exists (select 1 from pg_proc where pronamespace = 'public'::regnamespace and proname = f and prosrc like '%' || t || '%') then 'ok' else 'MISSING' end
+  from (values ('portal_agent_id', '_portal_must_change'), ('portal_can_see_booking', '_kl_agent_rows'), ('kl_agent_my_bookings', '_kl_agent_mine'), ('portal_my_documents', '3840'), ('portal_booking_document_file', '3840'), ('tg_portal_booking_document', '3840'),
+               ('portal_role_require', '3840'), ('portal_log', '_portal_note_agent'), ('tg_portal_activity', '_portal_note_agent'), ('_portal_view_as', '_agent_portal_on'), ('portal_view_as_start', '_agent_portal_on'), ('view_as_portal', 'v_acc.kind = ''agent'' or'),
+               ('tg_portal_login_room', '_agent_login_room'), ('portal_temp_password_mark', '3840'), ('decide_login_request', '_agent_portal_on'), ('tg_portal_message_to_staff', '_agent_portal_on')) x(f, t)
+union all select 'agents do not read ' || t, case when exists (select 1 from pg_policies where tablename = t and policyname = 'agents read by function only' and permissive = 'RESTRICTIVE') then 'ok' else 'OPEN' end from (values ('booking_amendments'), ('booking_messages'), ('container_activities')) x(t)
+union all select t, case when exists (select 1 from pg_trigger where tgname = t) then 'ok' else 'MISSING' end from (values ('agent_login_max'), ('portal_login_room'), ('zz_agent_request_to_staff')) x(t)
+union all select 'the switch is there', case when exists (select 1 from public.kl_settings where key = 'agent_portal') then 'ok' else 'MISSING' end;

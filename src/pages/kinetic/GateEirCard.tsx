@@ -140,7 +140,7 @@ export function GateEirCard({ box, mayWrite, onChanged }: {
 /** Photo thumbnails and the EIR scan of one gate EIR. Tap a photo to see it full size. */
 export function FileStrip({ photos, eir }: { photos: StoredFile[]; eir: StoredFile | null }) {
   const [urls, setUrls] = useState<Record<string, string>>({})
-  const [big, setBig] = useState<string | null>(null)
+  const [big, setBig] = useState<string | null>(null), [noLink, setNoLink] = useState(false)
   useEffect(() => {
     let alive = true
     void Promise.all(photos.map(async (p) => [p.path, await fileUrl(p.path)] as const)).then((xs) => {
@@ -149,7 +149,7 @@ export function FileStrip({ photos, eir }: { photos: StoredFile[]; eir: StoredFi
     return () => { alive = false }
   }, [photos])
   if (!photos.length && !eir) return null
-  const openScan = async () => { if (!eir) return; const u = await fileUrl(eir.path); if (u) window.open(u, '_blank', 'noopener') }
+  const openScan = async () => { if (!eir) return; const u = await fileUrl(eir.path); if (u) window.open(u, '_blank', 'noopener'); setNoLink(!u) }
   return (
     <div className="mt-2 flex flex-wrap items-center gap-2">
       {photos.map((p) => (
@@ -158,6 +158,7 @@ export function FileStrip({ photos, eir }: { photos: StoredFile[]; eir: StoredFi
         </button>
       ))}
       {eir && <button type="button" onClick={() => void openScan()} className="inline-flex items-center gap-1 rounded-btn border border-border px-2 py-1 text-fs-caption text-text-2 hover:bg-surface-head"><FileText size={13} /> EIR scan</button>}
+      {noLink && <span role="alert" className="text-fs-caption text-danger">The file could not be opened just now. Try again.</span>}
       {big && (
         <div role="dialog" aria-label="Photo" className="fixed inset-0 z-[80] flex items-center justify-center bg-black/80 p-4" onClick={() => setBig(null)}>
           <img src={big} alt="Gate photo" className="max-h-full max-w-full rounded-card" />

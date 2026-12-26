@@ -10,6 +10,8 @@ import { Loading } from '../../components/ui/Loading'
 import { DateInput } from '../../components/ui/DateInput'
 import { AdminOnlyTag, useIsAdminView } from '../../components/ui/AdminOnlyTag'
 import { DialogFocus } from '../../components/kinetic/DialogFocus'
+import { AgentSoaInbox } from './AgentSoaInbox'
+import { useAgentPortalOn } from '../../lib/klAgentPortal'
 import { AgentDueNote } from '../../components/kinetic/AgentDueNote'
 import { AgentNoteCard } from '../../components/kinetic/AgentNoteCard'
 import { field, fieldBox, fieldLabel } from '../../components/agents/AgreementEditor'
@@ -41,7 +43,7 @@ function AdminsOnly({ title }: { title: string }) { return <div className="space
 
 /* ── the list ───────────────────────────────────────────────────────────────────────────────────────────────────────────── */
 export function SettlementListPage() {
-  const admin = useIsAdminView()
+  const admin = useIsAdminView(), portal = useAgentPortalOn()
   const nav = useNavigate()
   const [params, setParams] = useSearchParams()
   const [rows, setRows] = useState<SettlementRow[] | null>(null)
@@ -76,6 +78,7 @@ export function SettlementListPage() {
         actions={!missing && <><Button variant="secondary" className={tap} disabled={!list.length} why="There is nothing in the list" onClick={() => void listExcel(list)}>Excel</Button>
           <Button className={tap} onClick={() => setStart(true)}>Start a month</Button></>} />
       <AgentDueNote />
+      {portal && rows && <AgentSoaInbox statements={rows} />}
       {missing ? <NotSwitchedOn what="Agent SOA" /> : (
         <Card>
           <div className="flex flex-wrap items-center gap-2 px-5 py-3" role="group" aria-label="Which statements">

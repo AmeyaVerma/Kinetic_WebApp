@@ -1,0 +1,6 @@
+-- After 3850: every line should read ok. Switches and catalog only.
+select 'the agent portal is on at Kinetic' k, case when (select count(*) from public.kl_settings s join public.tenants t on t.id = s.tenant_id where t.company_kind = 'kinetic' and s.key = 'agent_portal' and s.value = 'true'::jsonb) = 1 then 'ok' else 'OFF' end v
+union all select 'and nowhere else', case when exists (select 1 from public.tenants t where t.company_kind <> 'kinetic' and public._agent_portal_on(t.id)) then 'ON' else 'ok' end
+union all select 'Kinetic offers agent logins', case when (select bool_and('agent' = any (t.portal_kinds)) from public.tenants t where t.company_kind = 'kinetic') then 'ok' else 'NO' end
+union all select 'the mails of a TDR: ' || case when (select bool_and(public._mail_sender_ready(t.id) and exists (select 1 from public.company_email_settings c where c.tenant_id = t.id and c.from_address is not null)) from public.tenants t where t.company_kind = 'kinetic') then 'queued' else 'not sent, no sender yet' end, 'ok'
+union all select 'tables closed', case when has_table_privilege('authenticated', 'public.kl_tdrs', 'select') or has_table_privilege('authenticated', 'public.kl_tdr_docs', 'select') or has_table_privilege('authenticated', 'public.kl_agent_soa_files', 'select') then 'OPEN' else 'ok' end;

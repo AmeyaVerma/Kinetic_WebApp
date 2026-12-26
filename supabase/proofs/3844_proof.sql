@@ -1,0 +1,9 @@
+-- After 3844: every line should read ok. Catalog only, no customer data.
+select s k, case when to_regprocedure('public.' || s) is null then 'MISSING' when has_function_privilege('authenticated', to_regprocedure('public.' || s), 'execute') or has_function_privilege('anon', to_regprocedure('public.' || s), 'execute') then 'OPEN' else 'ok' end v
+  from (values ('_kl_agent_release(uuid)'), ('_kl_collect_end(uuid)'), ('_kl_agent_booking_rows(text)'), ('_kl_agent_doc_file(uuid)'), ('tg_kl_agent_booking_request()')) x(s)
+union all select s, case when to_regprocedure('public.' || s) is null then 'MISSING' when has_function_privilege('anon', to_regprocedure('public.' || s), 'execute') then 'OPEN' when has_function_privilege('authenticated', to_regprocedure('public.' || s), 'execute') then 'ok' else 'CLOSED' end
+  from (values ('kl_agent_bookings()'), ('kl_agent_booking(text)'), ('kl_agent_collect(text,numeric,text,date,text)'), ('kl_agent_request_set_party(uuid,uuid)'), ('kl_agent_requests()')) x(s)
+union all select f || ' changed', case when (select prosrc from pg_proc where oid = to_regprocedure('public.' || f)) like '%3844%' then 'ok' else 'MISSING' end
+  from (values ('kl_agent_collection_list(uuid,uuid)'), ('kl_portal_request_booking(jsonb)'), ('notify_new_booking_request()'), ('approve_booking_request(uuid,text)'), ('kl_portal_request(text,uuid,jsonb,text)'), ('tg_portal_request_decided()'), ('enqueue_notification(uuid,text,uuid,text,text,text,text)')) x(f)
+union all select 'amount on a collection', case when (select count(*) from information_schema.columns where table_schema = 'public' and table_name = 'kl_agent_collections' and column_name in ('amount', 'currency', 'by_agent')) = 3 then 'ok' else 'MISSING' end
+union all select 'a request carries its own office', case when exists (select 1 from pg_trigger where tgname = 'ab_kl_agent_booking_request') then 'ok' else 'MISSING' end;

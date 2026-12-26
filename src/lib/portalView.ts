@@ -1,5 +1,5 @@
 /**
- * "View as customer" (rule 24, SQL 3803): an Admin opens the customer portal in its own tab as one login sees it. This tab names the login in a header
+ * "View as" (rule 24, SQL 3803; agents SQL 3840): an Admin opens the customer or agent portal in its own tab as one login sees it. This tab names the login in a header
  * on the portal's own calls; the database checks the Admin and makes the call read-only. No imports, so tests can run it in node.
  */
 export const VIEW_AS_HEADER = 'x-sd-view-as'
@@ -22,8 +22,8 @@ export function endView() { active = null; try { sessionStorage.removeItem(KEY) 
 export function setActiveView(id: string | null) { active = id }
 export const viewingPortal = () => active !== null
 
-const PORTAL_CALL = /\/rest\/v1\/rpc\/(rks_portal_|kl_portal_|portal_|set_portal_)/
-const PORTAL_WRITE = /\/rpc\/(rks_portal_(decide|report|send)|kl_portal_(send|request)|portal_(new_thread|reply|invite|kyc_add|log|saved_party_(save|delete))|set_portal_)/
+const PORTAL_CALL = /\/rest\/v1\/rpc\/(rks_portal_|kl_portal_|kl_agent_|portal_|set_portal_)/
+const PORTAL_WRITE = /\/rpc\/(rks_portal_(decide|report|send)|kl_portal_(send|request)|kl_agent_(collect|move_send|soa_send)\b|portal_(new_thread|reply|invite|kyc_add|log|saved_party_(save|delete))|set_portal_)/
 export function viewHeader(url: string, id: string | null = active): string | null {
   return id && PORTAL_CALL.test(url) && !url.includes('portal_view_as_start') ? id : null
 }
@@ -34,4 +34,4 @@ export function viewBlocks(url: string, method: string, id: string | null = acti
   if (url.includes('/functions/v1/')) return true
   return url.includes('/storage/v1/object/') && !url.includes('/object/sign/') && !['GET', 'HEAD'].includes(method.toUpperCase())
 }
-export const VIEW_MESSAGE = 'You are viewing as the customer, so nothing can be sent, changed or downloaded here.'
+export const VIEW_MESSAGE = 'You are only viewing this portal, so nothing can be sent, changed or downloaded here.'

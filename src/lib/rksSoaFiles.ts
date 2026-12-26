@@ -51,12 +51,17 @@ export async function saveSoaExcel(file: string, title: string, under: string[],
   downloadBlob(blob, `${file.replace(/[\\/:*?"<>|]+/g, ' ')}.xlsx`)
 }
 
-/** The same tables as a PDF, opened in a new tab. */
-export async function openSoaPdf(file: string, doc: { title: string; sub: string; refs: [string, string][]; sheets: FileSheet[]; draft: boolean; foot: string; currency?: string }) {
+type SoaPaper = { title: string; sub: string; refs: [string, string][]; sheets: FileSheet[]; draft: boolean; foot: string; currency?: string }
+/** The same tables as a PDF. */
+export async function soaPdfBlob(doc: SoaPaper): Promise<Blob> {
   const [{ pdf: render }, { createElement }, { RksSoaDocument }, { loadInvoiceFonts }, { paperCompany }] = await Promise.all([
     import('@react-pdf/renderer'), import('react'), import('./pdf/templates/RksSoaDocument'), import('./pdf/templates/InvoiceDocument'), import('./agentPapers')])
   const [f, co] = await Promise.all([loadInvoiceFonts(), paperCompany()])
-  const blob = await render(createElement(RksSoaDocument, { f, logo: co.logoUrl, company: co.block, ...doc }) as never).toBlob()
+  return render(createElement(RksSoaDocument, { f, logo: co.logoUrl, company: co.block, ...doc }) as never).toBlob()
+}
+/** And opened in a new tab. */
+export async function openSoaPdf(file: string, doc: SoaPaper) {
+  const blob = await soaPdfBlob(doc)
   logExport('pdf', file)
   window.open(URL.createObjectURL(blob), '_blank')
 }

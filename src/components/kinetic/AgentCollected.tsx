@@ -13,11 +13,12 @@ import { useAuthStore } from '../../store/useAuthStore'
  * the day, a note, a file if there is one. Who marked it is kept, and a confirmation taken back stays in the list with its reason.
  * On an NVOCC booking (bookingId) and on a freight booking (ffId). The database checks everything again.
  */
-export interface AgentConfirmation { id: string; agent: string | null; on: string; note: string | null; path: string | null; file: string | null; by: string; at: string; undone_at: string | null; undone_by: string | null; undo_reason: string | null; may_undo: boolean }
+export interface AgentConfirmation { id: string; agent: string | null; on: string; note: string | null; path: string | null; file: string | null; by: string; at: string; undone_at: string | null; undone_by: string | null; undo_reason: string | null; may_undo: boolean; /** what the agent typed on the portal (SQL 3844) */ amount?: number | null; currency?: string | null; by_agent?: boolean }
 
 /** White on Kinetic's light teal is too pale in dark mode (2.5 to 1); dark ink on it is 6 to 1 or more */
 export const DARK_INK = 'dark:!text-[#04211d]'
 const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })
+const sum = (x: AgentConfirmation) => (x.amount == null ? '' : `: ${x.currency ?? ''} ${Number(x.amount).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`)
 const link = 'min-h-6 font-semibold text-link underline-offset-2 hover:underline max-md:min-h-10'
 
 export function AgentCollected({ bookingId, ffId, bookingRef, list, mayConfirm, onChanged }: {
@@ -64,14 +65,14 @@ export function AgentCollected({ bookingId, ffId, bookingRef, list, mayConfirm, 
     <div className="text-[13px]" data-testid="agent-collected">
       {live
         ? <p className="text-text">
-            <b className="font-semibold">{live.agent ?? 'The agent'}</b> confirmed on {fmtDate(live.on)} that the freight is collected. Marked by {live.by}.{live.note ? ` ${live.note}` : ''}
+            <b className="font-semibold">{live.agent ?? 'The agent'}</b> confirmed on {fmtDate(live.on)} that the freight is collected{sum(live)}. {live.by_agent ? `Sent on the portal by ${live.by}.` : `Marked by ${live.by}.`}{live.note ? ` ${live.note}` : ''}
             {live.path && <> <button type="button" className={link} onClick={() => show(live.path!)}>Open {live.file ?? 'the file'}</button></>}
             {live.may_undo && <> <button type="button" className={link} data-testid="agent-undo" onClick={() => start('undo')}>Take back</button></>}
           </p>
         : mayConfirm
           ? <Button size="sm" className={`min-h-9 max-md:min-h-10 ${DARK_INK}`} data-testid="agent-mark" onClick={() => start('mark')}>Agent has collected</Button>
           : <p className="text-text-muted">Documents, Accounts or an Admin marks it.</p>}
-      {old.map((x) => <p key={x.id} className="mt-1 text-[12px] text-text-muted">Marked by {x.by} for {fmtDate(x.on)}, taken back by {x.undone_by} on {fmtDate(x.undone_at)}: {x.undo_reason}</p>)}
+      {old.map((x) => <p key={x.id} className="mt-1 text-[12px] text-text-muted">{x.by_agent ? 'Sent on the portal' : 'Marked'} by {x.by} for {fmtDate(x.on)}{sum(x)}, taken back by {x.undone_by} on {fmtDate(x.undone_at)}: {x.undo_reason}</p>)}
       <Modal open={!!open} onClose={() => setOpen(null)} title={open === 'undo' ? 'Take back the confirmation' : 'Agent has collected'} subtitle={open === 'undo' ? `${bookingRef}: the release waits again` : `${bookingRef}: the agent told us the freight is collected`}
         footer={<><Button variant="secondary" onClick={() => setOpen(null)}>Cancel</Button><Button className={DARK_INK} disabled={busy} data-testid="agent-save" onClick={() => void save()}>{open === 'undo' ? 'Take back' : 'Mark collected'}</Button></>}>
         <DialogFocus />

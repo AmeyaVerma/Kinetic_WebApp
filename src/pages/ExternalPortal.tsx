@@ -89,8 +89,8 @@ export function ExternalPortal({ user }: { user: AppUser }) {
   if (closed) return <NoPortal onRetry={ask}>This login does not open a portal here at the moment. Please write to us.</NoPortal>
   if (first) return <FirstPassword onDone={() => setFirst(false)} />
   if (!kl) return <Loading />
-  if (kl.me) return <KlPortal user={user} me={kl.me} />
-  // Features 19 Dec, section 4: a company's customer logins work on its own address only.
+  // Features 19 Dec, section 4: a company's customer and agent logins work on its own address only.
+  if (kl.me) return portalHostAllowed('kinetic', window.location.hostname) ? <KlPortal user={user} me={kl.me} /> : <WrongAddress company="kinetic" agent />
   const code = kl.rks?.companyCode
   if ((code === 'rks' || code === 'kinetic') && !portalHostAllowed(code, window.location.hostname)) return <WrongAddress company={code} />
   if (kl.rks) return <RksPortal user={user} home={kl.rks} />
@@ -117,16 +117,16 @@ function NoPortal({ onRetry, children }: { onRetry: () => void; children: string
   )
 }
 
-/** A company's customer login opened on another address: point to the right one, show no data. */
-function WrongAddress({ company }: { company: 'rks' | 'kinetic' }) {
+/** A company's customer or agent login opened on another address: point to the right one, show no data. */
+function WrongAddress({ company, agent = false }: { company: 'rks' | 'kinetic'; agent?: boolean }) {
   const { signOut } = useAuthStore()
   const site = PORTAL_SITES[company]
-  const url = `https://${site.host}`
+  const url = `https://${site.host}${agent ? '/agent/login' : ''}`
   return (
     <div className="flex min-h-screen items-center justify-center bg-[#F3F5F9] px-4">
       <div className="w-full max-w-[420px] rounded-[12px] bg-white p-6 text-center shadow-sm">
         <h1 className="text-[18px] font-semibold text-[#0F1B2D]">Your {site.name} portal has its own address</h1>
-        <p className="mt-2 text-[13px] text-[#475569]">Sign in at <span className="font-mono">{site.host}</span> to see your shipments and invoices.</p>
+        <p className="mt-2 text-[13px] text-[#475569]">Sign in at <span className="font-mono">{site.host}</span> to see your {agent ? 'bookings' : 'shipments and invoices'}.</p>
         <div className="mt-5 flex flex-col gap-2">
           <a href={url} className="rounded-[6px] px-4 py-2 text-[13px] font-semibold text-white" style={{ background: site.colour }}>Open {site.host}</a>
           <button type="button" onClick={() => void signOut()} className="rounded-[6px] border border-[#E2E8F0] px-4 py-2 text-[13px]">Sign out here</button>

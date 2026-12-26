@@ -31,6 +31,8 @@ export const FEATURE_KEYS = [
   'bl_approval_screen', 'bl_si_compare',
   // SQL 3810, turned on by 3830
   'portal_rules',
+  // the agent portal, turned on by 3850
+  'agent_portal',
 ] as const
 export type FeatureKey = (typeof FEATURE_KEYS)[number]
 export const isFeatureKey = (k: string): k is FeatureKey => (FEATURE_KEYS as readonly string[]).includes(k)
