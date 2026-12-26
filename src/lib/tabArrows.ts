@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, type KeyboardEvent as RowKey } from 'react'
 
 /** Fedrex keeps its keyboard behaviour as it was; every other company, and the portals, have the newer rules. */
 export const newKeys = (): boolean => typeof document === 'undefined' || document.documentElement.getAttribute('data-tenant') !== 'fedrex'
@@ -25,4 +25,13 @@ export function useTabArrows(on = true) {
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
   }, [on])
+}
+
+/**
+ * A14: a table row that opens on a click, for a table whose cells are drawn from a list (no fixed first cell to put RowOpen in). Tab stops on the row,
+ * Enter or Space opens it; keys pressed inside a link or button of the row stay theirs. Fedrex keeps its rows as they are.
+ */
+export function rowKeys(open: (() => void) | undefined): { tabIndex?: number; onKeyDown?: (e: RowKey<HTMLElement>) => void } {
+  if (!open || !newKeys()) return {}
+  return { tabIndex: 0, onKeyDown: (e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); open() } } }
 }

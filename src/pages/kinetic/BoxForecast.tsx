@@ -5,6 +5,7 @@ import { fmtDate } from '../../lib/dates'
 import { NotSwitchedOn } from './KlState'
 import { klRpc } from './klRelease'
 import { sizeWord } from './klBalance'
+import { rowKeys } from '../../lib/tabArrows'
 import '../../styles/kinetic-forecast.css'
 
 /**
@@ -116,7 +117,7 @@ export function BoxForecast() {
               {rows === null && <tr><td colSpan={8} className="px-5 py-8 text-center text-fs-body text-text-muted">Loading…</td></tr>}
               {view.map((r) => (
                 <Fragment key={r.port}>
-                  <tr onClick={() => setOpen(open === r.port ? null : r.port)} aria-expanded={open === r.port}
+                  <tr onClick={() => setOpen(open === r.port ? null : r.port)} {...rowKeys(() => setOpen(open === r.port ? null : r.port))} aria-expanded={open === r.port}
                     className={`cursor-pointer border-b border-border last:border-0 hover:bg-accent-tint ${open === r.port ? 'bg-accent-tint' : ''}`}>
                     <td className={TD}><span className="mr-1.5 inline-block w-3 text-text-muted">{open === r.port ? '▾' : '▸'}</span>{r.port}</td>
                     <td className={`${TD} text-right font-mono`}>{r.available}</td>

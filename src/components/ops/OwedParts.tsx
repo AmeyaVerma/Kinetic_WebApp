@@ -8,12 +8,12 @@ export function OwedParts({ parts, links = {}, group = false }: { parts: Custome
   const rows = owedParts({ parts }, group)
   if (!rows.length) return null
   return (
-    <dl className="mt-3 divide-y divide-border border-t border-border" data-testid="owed-parts">
+    <ul className="mt-3 divide-y divide-border border-t border-border" data-testid="owed-parts">
       {rows.map((r) => {
-        const body = <><dt className="min-w-0 text-[13px] text-text">{r.label}<span className="ml-1.5 text-[12px] text-text-muted">{plural(r.n, 'invoice')}</span></dt><dd className="shrink-0 text-[13px] font-semibold tabular-nums text-text">{inr(r.inr)}</dd></>
+        const body = <><span className="min-w-0 text-[13px] text-text">{r.label}<span className="ml-1.5 text-[12px] text-text-muted">{plural(r.n, 'invoice')}</span></span><span className="shrink-0 text-[13px] font-semibold tabular-nums text-text">{inr(r.inr)}</span></>
         const cls = `flex min-h-10 items-center justify-between gap-3 py-1.5 ${r.part === 'group' ? 'opacity-70' : ''}`, to = links[r.part]
-        return to ? <Link key={r.part} to={to} className={`${cls} hover:text-accent hover:underline`}>{body}</Link> : <div key={r.part} className={cls}>{body}</div>
+        return <li key={r.part}>{to ? <Link to={to} className={`${cls} hover:text-accent hover:underline`}>{body}</Link> : <div className={cls}>{body}</div>}</li>
       })}
-    </dl>
+    </ul>
   )
 }

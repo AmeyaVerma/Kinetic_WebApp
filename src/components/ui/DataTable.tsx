@@ -8,6 +8,7 @@ import { Pager, usePaging } from '../list/Pager'
 import { ColumnChooser } from '../list/ColumnChooser'
 import { useSavedColumns } from '../list/useSavedColumns'
 import { openCellEditor, CELL_OPEN_CLASS } from '../../lib/cellOpen'
+import { rowKeys } from '../../lib/tabArrows'
 
 export interface Column<R> {
   key: string
@@ -175,7 +176,7 @@ export function DataTable<R>({ columns, rows: inRows, rowKey, onRowClick, rowHre
           {shown.map((r, i) => (
             <tr
               key={rowKey(r)}
-              onClick={onRowClick ? () => onRowClick(r) : undefined}
+              onClick={onRowClick ? () => onRowClick(r) : undefined} {...rowKeys(onRowClick ? () => onRowClick(r) : undefined)}
               style={{ animationDelay: `${Math.min(i, 14) * 30}ms` }}
               className={`row-in transition-colors hover:bg-surface-head ${onRowClick ? 'cursor-pointer' : ''}`}
             >

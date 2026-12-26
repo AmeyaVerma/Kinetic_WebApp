@@ -28,7 +28,7 @@ export function NoAccessNote() {
         <div className="mx-auto mb-3 flex h-10 w-10 items-center justify-center rounded-full bg-surface-head text-text-muted">
           <Lock size={18} aria-hidden="true" />
         </div>
-        <p className="text-fs-section font-semibold text-text">You don't have access to this — ask an Admin.</p>
+        <h1 className="font-sans text-fs-section font-semibold text-text">You don't have access to this — ask an Admin.</h1>
         <Link to="/home" className="mt-4 inline-block rounded-btn border border-border px-3 py-1.5 text-fs-body font-medium text-accent hover:bg-surface-head">Back to Home</Link>
       </div>
     </div>

@@ -24,6 +24,7 @@ import { RksEmployees } from '../components/admin/RksEmployees'
 import { SalaryRunsTab } from '../components/admin/RksPeopleSalary'
 import { AttendanceTab, AgreementsPanel } from '../components/admin/RksHr'
 import { useCurrentUser } from '../store/useAuthStore'
+import { rowKeys } from '../lib/tabArrows'
 
 /** A4 (26 Dec): Kinetic's HR is the RKS one (People, Attendance, Salary, Agreements) with its own Leave and Holidays; Admins only, and the database refuses the rest. */
 const SALARY_TABS = [{ key: 'people', label: 'People' }, { key: 'attendance', label: 'Attendance' }, { key: 'salary', label: 'Salary' }, { key: 'agreements', label: 'Agreements' }]
@@ -150,7 +151,7 @@ export function HrPage() {
                   {listed.map((e) => (
                     <tr
                       key={e.id}
-                      onClick={() => setSelectedId(e.id === selectedId ? null : e.id)}
+                      onClick={() => setSelectedId(e.id === selectedId ? null : e.id)} {...rowKeys(() => setSelectedId(e.id === selectedId ? null : e.id))}
                       className={`cursor-pointer border-b border-line last:border-0 hover:bg-surface-2/60 ${
                         selectedId === e.id ? 'bg-primary/5' : ''
                       }`}

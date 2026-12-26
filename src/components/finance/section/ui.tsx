@@ -11,6 +11,7 @@ import { useFinStem, useFinanceAccess } from './financeAccess'
 import { COMPANY_LABEL, type Feed, type Money, type ShowIn, type Split } from './financeApi'
 import { profitTone } from '../../../lib/profitTone'
 import { CountUp } from '../../ui/motionKit'
+import { rowKeys } from '../../../lib/tabArrows'
 
 /* ── Loading a feed ──────────────────────────────────────────────────────────── */
 
@@ -259,7 +260,7 @@ export function FinTable<R>({ title, subtitle, cols, rows, total, empty = 'Nothi
           </thead>
           <tbody>
             {shown.map((r, i) => (
-              <tr key={i} onClick={onRow ? () => onRow(r) : undefined} className={`h-10 border-t border-border ${onRow ? 'cursor-pointer hover:bg-surface-head' : ''}`}>
+              <tr key={i} onClick={onRow ? () => onRow(r) : undefined} {...rowKeys(onRow ? () => onRow(r) : undefined)} className={`h-10 border-t border-border ${onRow ? 'cursor-pointer hover:bg-surface-head' : ''}`}>
                 {cols.map((c, ci) => (
                   <td key={c.key} className={`px-3 ${c.num ? 'text-right font-mono text-text' : 'text-text-2'} ${ci === 0 ? 'text-text' : ''}`}>
                     {c.render ? c.render(r) : (() => { const v = c.value(r); return typeof v === 'number' ? v.toLocaleString('en-IN') : v || '—' })()}

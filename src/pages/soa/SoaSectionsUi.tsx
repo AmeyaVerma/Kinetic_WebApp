@@ -7,6 +7,7 @@ import { fmtDate } from '../../lib/dates'
 import { containerNoProblem } from '../../lib/containerNo'
 import type { SoaDdRow, SoaLine, SoaSection } from '../../lib/soa'
 import { SECTION_SPECS, checkLabel, sectionRows } from '../../lib/soaSections'
+import { rowKeys } from '../../lib/tabArrows'
 
 const card = 'rounded-[18px] border border-line bg-surface'
 const btn = 'h-[40px] rounded-[10px] border border-line bg-surface px-5 text-[14px] font-medium text-heading disabled:opacity-50'
@@ -97,7 +98,7 @@ export function SectionTab({ section, lines, editable, refs, dups, busy, onAddRo
               const l0 = r.lines[0]
               return (
                 <>
-                  <tr key={r.key} className="cursor-pointer border-b border-line hover:bg-surface-2" onClick={() => setOpen(open === r.key ? null : r.key)}>
+                  <tr key={r.key} className="cursor-pointer border-b border-line hover:bg-surface-2" onClick={() => setOpen(open === r.key ? null : r.key)} {...rowKeys(() => setOpen(open === r.key ? null : r.key))}>
                     <td className="py-2 pr-2 font-mono text-xs">{refs.get(l0.ff_shipment_id ?? '') ?? '—'}</td>
                     {spec.info.map((c) => <td key={c.key} className="py-2 pr-3 whitespace-nowrap">{r.info[c.key] || '—'}</td>)}
                     {section === 'E' && <td className="py-2 pr-3 text-right font-mono">{money(r.total)}</td>}
