@@ -61,8 +61,8 @@ export function MarkIcon({ mark }: { mark: Mark }) {
 }
 /** A long answer of the server: its first sentence, and the rest behind Details. */
 const firstOf = (t: string): [string, string] => { const m = /^(.{12,}?[.!?])\s+(?=[A-Z])/.exec(t); return m ? [m[1], t.slice(m[0].length)] : [t, ''] }
-export function CheckRow({ mark, title, text, action, id, after }: { mark: Mark; title: string; text: string; action?: ReactNode; id?: string; /** said after the short line */ after?: string }) {
-  const [short, rest] = mark === 'open' || mark === 'note' ? firstOf(text) : [text, '']
+export function CheckRow({ mark, title, text, action, id, after, fold }: { mark: Mark; title: string; text: string; action?: ReactNode; id?: string; /** said after the short line */ after?: string; /** a long answer: one line, the rest behind Details */ fold?: boolean }) {
+  const [short, rest] = fold && (mark === 'open' || mark === 'note') ? firstOf(text) : [text, '']
   return (
     <li className="blm-check" data-check={id} data-mark={mark}><MarkIcon mark={mark} />
       <div><p className="font-semibold text-text">{title}</p><p>{short}{after && ` ${after}`}</p>{rest && <details><summary className="blm-link w-fit cursor-pointer text-[13px]">Details<span className="sr-only"> of {title}</span></summary><p>{rest}</p></details>}</div>

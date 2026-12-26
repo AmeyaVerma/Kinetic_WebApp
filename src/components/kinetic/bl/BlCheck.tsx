@@ -41,8 +41,7 @@ export function BlCheck({ booking, row, own, checks, checksError, kyc, admin, ca
 
   const p = checks?.paid, asked = p?.asked ?? null
   const paidText = !checks ? (checksError ? 'Could not be checked just now. Reload to try again.' : 'Checking…')
-    : p!.passed ? `Passed by ${said(p!.passed)}` : !p!.problem ? (p!.paid_on ? `Paid ${bkDate(p!.paid_on)}` : 'Nothing is unpaid')
-      : p!.problem
+    : p!.problem ? p!.problem : p!.passed ? `Passed by ${said(p!.passed)}` : p!.paid_on ? `Paid ${bkDate(p!.paid_on)}` : 'Nothing is unpaid'
   const m = checks?.mto, pass = s.mine?.mto_pass
   const noDate = [!m?.certificate && 'certificate', !m?.insurance && 'insurance'].filter(Boolean).join(' and ')
   const mtoText = !checks ? 'Checking…' : m!.problem ? (pass ? `Passed by ${said(pass)}` : m!.problem) : noDate ? `No valid-till date saved for the ${noDate}. ${admin ? 'Type it in Company settings.' : 'An Admin types it in Company settings.'}` : `Valid till ${bkDate([m!.certificate!, m!.insurance!].sort()[0])}`
@@ -65,11 +64,11 @@ export function BlCheck({ booking, row, own, checks, checksError, kyc, admin, ca
       <ul>
         {own.map((o) => <CheckRow key={o.id} id={o.id} mark={o.ok ? 'ok' : 'open'} title={o.title} text={o.text}
           action={!o.ok && draft && (o.fix && canWrite ? <button type="button" className="blm-btn" aria-label={`${o.fix.label}: ${o.title}`} onClick={o.fix.run}>{o.fix.label}</button> : o.to ? <Link className="blm-btn" to={o.to.href}>{o.to.label}</Link> : undefined)} />)}
-        {row.role === 'House' && <CheckRow id="paid" mark={s.paid ? 'ok' : 'open'} title="Charges paid" text={paidText} after={asked && p?.problem ? `Asked by ${said(asked)}` : undefined} action={p?.problem && draft && (admin
+        {row.role === 'House' && <CheckRow id="paid" mark={s.paid ? 'ok' : 'open'} fold title="Charges paid" text={paidText} after={asked && p?.problem ? `Asked by ${said(asked)}` : undefined} action={p?.problem && draft && (admin
           ? asked ? <>{btn('Decline', () => setPop('decline'))}{btn('Allow', () => void run(() => decideRelease(asked.id, true, me)))}</> : btn('Pass with a reason', () => setPop('pass'))
           : asked ? undefined : canWrite ? btn('Ask Admin', () => setPop('ask')) : undefined)} />}
-        {row.role === 'House' && <CheckRow id="mto" mark={!s.mto ? 'open' : noDate && !pass ? 'note' : 'ok'} title="MTO papers" text={mtoText} action={m?.problem && !pass && draft && admin ? btn('Pass with a reason', () => setPop('mto')) : undefined} />}
-        {s.booking.map((t, i) => <CheckRow key={t} id={`booking-${i}`} mark="open" title="On the booking" text={t} action={draft && <Link className="blm-btn" to={`/nvocc/${encodeURIComponent(booking.id)}`}>Open the booking</Link>} />)}
+        {row.role === 'House' && <CheckRow id="mto" mark={!s.mto ? 'open' : noDate && !pass ? 'note' : 'ok'} fold title="MTO papers" text={mtoText} action={m?.problem && !pass && draft && admin ? btn('Pass with a reason', () => setPop('mto')) : undefined} />}
+        {s.booking.map((t, i) => <CheckRow key={t} id={`booking-${i}`} mark="open" fold title="On the booking" text={t} action={draft && <Link className="blm-btn" to={`/nvocc/${encodeURIComponent(booking.id)}`}>Open the booking</Link>} />)}
         {(draft || sign) && <CheckRow id="sign" mark={draft ? signMark : 'ok'} title="Admin approval" text={signText} action={!draft ? undefined
           : st === 'waiting' && admin ? <>{btn('Send back', () => setPop('reject'))}{btn('Approve', () => void run(async () => ((await beforeAsk()) ? decideRelease(sign!.approval_id!, true, me) : 'What you typed is not saved yet. Try again.')))}</>
             : !admin && canWrite && type !== 'Draft' && open === 0 && st !== 'waiting' && st !== 'approved' ? btn('Send for approval', () => setPop('send'), true) : undefined} />}
