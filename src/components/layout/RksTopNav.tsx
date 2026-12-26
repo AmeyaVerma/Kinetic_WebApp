@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { ChevronDown, Download, LogOut, Search } from 'lucide-react'
 import { KL_NAV_GROUPS, klActivePath, type NavItem } from './nav'
@@ -18,6 +18,7 @@ import { canPromptInstall, isIos, isStandalone, promptInstall } from '../../lib/
 import { openReportProblem } from '../ui/reportStore'
 import { useExit } from '../ui/motionKit'
 import { inMenuLayer, useMenuSpot } from './useMenuSpot'
+import { useNavPill } from './useNavPill'
 import { APPROVALS_PATH, useInvoiceApprovalCount } from '../../lib/invoiceApprovals'
 import { useMdView, useSimpleBookings, useSimpleView } from '../../lib/simpleView'
 import { mdReportOf } from '../../lib/simplePages'
@@ -120,36 +121,6 @@ export function ProfileMenu({ fedrex = false }: { fedrex?: boolean } = {}) {
   )
 }
 
-
-/** Kinetic UI v2 (22 Dec): one glass pill that slides to the menu item you are on (kinetic-v2.css draws it). Kinetic only. */
-function useNavPill(on: boolean, pathname: string) {
-  const nav = useRef<HTMLElement>(null)
-  const pill = useRef<HTMLSpanElement>(null)
-  useLayoutEffect(() => {
-    if (!on) return
-    const place = () => {
-      const n = nav.current, p = pill.current
-      if (!n || !p) return
-      const a = n.querySelector<HTMLElement>(':scope > .rks-nav-link.is-active, :scope > div > .rks-nav-link.is-active')
-      if (!a) { p.style.opacity = '0'; return }
-      // offsets, not screen boxes, so the menu's own fade-in movement never throws the pill off
-      let x = 0, y = 0, el: HTMLElement | null = a
-      while (el && el !== n) { x += el.offsetLeft; y += el.offsetTop; el = el.offsetParent as HTMLElement | null }
-      p.style.transform = `translateX(${x}px)`
-      p.style.width = `${a.offsetWidth}px`
-      p.style.height = `${a.offsetHeight}px`
-      p.style.top = `${y}px`
-      p.style.opacity = '1'
-    }
-    place()
-    const raf = requestAnimationFrame(place) // fonts and the group buttons' labels settle a frame later
-    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(place)
-    if (ro && nav.current) ro.observe(nav.current)
-    window.addEventListener('resize', place)
-    return () => { cancelAnimationFrame(raf); ro?.disconnect(); window.removeEventListener('resize', place) }
-  }, [on, pathname])
-  return { nav, pill }
-}
 
 /** RKS top bar (Ameya's glass design, 20 Dec), full width (Siddharth, 20 Dec):
  *  logo and company switcher in the top-left corner, then the main menu (Finance and Control as dropdowns),

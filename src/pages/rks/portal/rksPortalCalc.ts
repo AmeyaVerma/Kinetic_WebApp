@@ -14,6 +14,12 @@ export function money(n: number, currency = 'INR'): string {
   catch { return `${currency} ${n.toFixed(2)}` }
 }
 
+/** For the big figures in the banner: no paise. */
+export function whole(n: number, currency = 'INR'): string {
+  try { return new Intl.NumberFormat('en-IN', { style: 'currency', currency, maximumFractionDigits: 0 }).format(n) }
+  catch { return `${currency} ${Math.round(n)}` }
+}
+
 export interface StatementLine { date: string; kind: string; ref: string; booking: string | null; currency: string; amount: number; debit: number; credit: number; balance: number }
 /** Running balance in INR: debit adds (you owe), credit takes off. Rounded to paise at every step. */
 export function withBalance(opening: number, rows: Omit<StatementLine, 'balance'>[]): { lines: StatementLine[]; totalDebit: number; totalCredit: number; closing: number } {

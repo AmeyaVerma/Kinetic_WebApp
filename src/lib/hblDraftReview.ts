@@ -24,6 +24,9 @@ export interface HblDraftReview {
   correction: string | null
   withdrawn_at: string | null
   withdrawn_by_name: string | null
+  /** SQL 3470: 'Mail' when staff ticked "Customer confirmed on mail"; recorded_by_name is who ticked. */
+  decided_via?: 'Portal' | 'Mail' | null
+  recorded_by_name?: string | null
 }
 
 export interface PortalHblDraft {
@@ -52,12 +55,18 @@ const missing = (e: { code?: string; message?: string } | null) =>
 /** Send the HBL draft to the customer portal and open a review. Returns a message for the page. */
 export async function sendHblDraftToPortal(fileId: string): Promise<{ ok: boolean; message: string }> {
   const { error } = await supabase.rpc('rks_send_hbl_draft_to_portal', { p_file: fileId })
-  if (!error) return { ok: true, message: "Sent to the customer portal. The customer can now approve it or ask for a correction. The ERP sends no email, so tell the customer yourself." }
+  if (!error) return { ok: true, message: 'Sent to the customer portal. The customer can now approve it or ask for a correction. The ERP sends no email, so tell the customer yourself.' }
   if (missing(error)) {
     const err = await setPortalVisible(fileId, true)
     return err ? { ok: false, message: err } : { ok: true, message: `HBL draft is now on the customer portal. ${NEEDS_0650}` }
   }
   return { ok: false, message: error.message }
+}
+
+/** Staff: tick or untick "Customer confirmed on mail" (SQL 3470). Returns an error message, or null. */
+export async function tickHblDraftMail(fileId: string, confirmed: boolean): Promise<string | null> {
+  const { error } = await supabase.rpc('rks_hbl_draft_mail_tick', { p_file: fileId, p_confirmed: confirmed })
+  return !error ? null : missing(error) ? 'This tick is not switched on yet.' : error.message
 }
 
 /** Take the HBL draft off the portal; a review still waiting on it is withdrawn. */

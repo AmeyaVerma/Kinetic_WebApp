@@ -1,7 +1,7 @@
 import { supabase } from '../../../lib/supabaseClient'
 import type { CompanyKind } from '../../../lib/company'
 import { day, withBalance, type StatementLine, type RksBox } from './rksPortalCalc'
-export { day, money, withBalance, boxLine, type StatementLine, type RksBox } from './rksPortalCalc'
+export { day, money, whole, withBalance, boxLine, type StatementLine, type RksBox } from './rksPortalCalc'
 
 /**
  * RKS customer portal reads (pack R02 to R07). Everything comes through the SQL 1201/1202 functions, which name their
@@ -75,7 +75,13 @@ export interface RksInvoice {
   amount: number
   paidAt: string | null
   hasPdf: boolean
+  /** Set while our Finance is still checking the payment the customer told us about. */
   reportedAt: string | null
+  /** What is left to pay: part payments, TDS and credit notes taken off (SQL 3470). */
+  balance: number
+  /** Can go in a Pay now. */
+  payable: boolean
+  reported: { on: string | null; amount: number | null; reference: string | null } | null
 }
 
 type Row = Record<string, unknown>
@@ -133,34 +139,56 @@ export async function loadRksDocuments(): Promise<RksDoc[]> {
   return ((data ?? []) as Row[]).map((d) => ({ id: String(d.id), bookingRef: String(d.booking_ref ?? ''), slot: String(d.slot), version: Number(d.version ?? 1), fileName: String(d.file_name ?? ''), publishedAt: String(d.published_at ?? '') }))
 }
 
+const notThere = (e: { code?: string; message?: string }) => e.code === 'PGRST202' || /could not find the function/i.test(e.message ?? '')
+
 export async function loadRksInvoices(): Promise<RksInvoice[]> {
-  const { data, error } = await supabase.rpc('rks_portal_invoices')
+  const [{ data, error }, pay] = await Promise.all([supabase.rpc('rks_portal_invoices'), supabase.rpc('rks_portal_payable')])
   if (error) throw new Error(error.message)
-  return ((data ?? []) as Row[]).map((i) => ({
-    id: String(i.id), invoiceNo: s(i.invoice_no), docKind: String(i.doc_kind ?? ''), bookingRef: s(i.booking_ref), invoiceDate: String(i.invoice_date ?? ''),
-    dueDate: s(i.due_date), currency: String(i.currency ?? 'INR'), amount: Number(i.amount ?? 0), paidAt: s(i.paid_at), hasPdf: b(i.has_pdf),
-    reportedAt: s(i.reported_at),
-  }))
+  // before SQL 3470 the list still shows, without Pay now
+  if (pay.error && !notThere(pay.error)) throw new Error(pay.error.message)
+  const left = new Map(((pay.data ?? []) as Row[]).map((p) => [String(p.id), p]))
+  return ((data ?? []) as Row[]).map((i) => {
+    const p = left.get(String(i.id)), amount = Number(i.amount ?? 0)
+    return {
+      id: String(i.id), invoiceNo: s(i.invoice_no), docKind: String(i.doc_kind ?? ''), bookingRef: s(i.booking_ref), invoiceDate: String(i.invoice_date ?? ''),
+      dueDate: s(i.due_date), currency: String(i.currency ?? 'INR'), amount, paidAt: s(i.paid_at) ?? s(p?.settled_on), hasPdf: b(i.has_pdf),
+      reportedAt: p && !b(p.report_open) ? null : s(i.reported_at), balance: p ? Number(p.balance ?? 0) : i.paid_at ? 0 : amount, payable: b(p?.payable),
+      reported: p && b(p.report_open) ? { on: s(p.reported_on), amount: p.reported_amount == null ? null : Number(p.reported_amount), reference: s(p.reported_reference) } : null,
+    }
+  })
+}
+
+/** Our bank details as saved in Settings, the same ones printed on the invoice (SQL 3470). Never written in this code. */
+export interface RksBank { beneficiary: string; bank: string; account: string; code: string | null; codeLabel: 'IFSC' | 'SWIFT' }
+export async function loadRksBank(currency: string): Promise<RksBank | null> {
+  const { data, error } = await supabase.rpc('rks_portal_bank')
+  if (error) throw new Error(error.message)
+  const r = (data ?? {}) as Row
+  const usd = currency === 'USD'
+  const k = (usd ? r.usd : currency === 'INR' ? r.inr : null) as Row | null
+  if (!k?.account) return null
+  return { beneficiary: String(r.beneficiary ?? ''), bank: String(k.bank ?? ''), account: String(k.account), code: s(usd ? k.swift : k.ifsc), codeLabel: usd ? 'SWIFT' : 'IFSC' }
 }
 
 /** Proof files go to the private bucket from SQL 1208, under the path rks_portal_report_payment checks. */
-export const PROOF_TYPES = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp']
+export const PROOF_TYPES = ['application/pdf', 'image/jpeg', 'image/png']
 export const PROOF_MAX_BYTES = 10 * 1024 * 1024
 export function proofPath(tenantId: string, invoiceId: string, fileName: string, now = Date.now()): string {
   const safe = fileName.replace(/[^a-zA-Z0-9._-]/g, '_').slice(-80) || 'proof'
   return `${tenantId}/payment-proofs/${invoiceId}/${now}_${safe}`
 }
 
-export async function reportPayment(invoiceId: string, paidOn: string, amount: number, reference: string, proof?: { file: File; tenantId: string }): Promise<void> {
+/** One transfer with one UTR for one or several invoices. It only tells our Finance; nothing is marked paid. */
+export async function reportPayments(items: { invoice: string; amount: number }[], paidOn: string, reference: string, proof?: { file: File; tenantId: string }): Promise<void> {
   let path: string | null = null
   if (proof) {
-    if (!PROOF_TYPES.includes(proof.file.type)) throw new Error('The proof must be a PDF or a photo (JPG, PNG or WebP).')
+    if (!PROOF_TYPES.includes(proof.file.type)) throw new Error('The proof must be a PDF or a photo (JPG or PNG).')
     if (proof.file.size > PROOF_MAX_BYTES) throw new Error('The proof file is over 10 MB.')
-    path = proofPath(proof.tenantId, invoiceId, proof.file.name)
+    path = proofPath(proof.tenantId, items[0].invoice, proof.file.name)
     const up = await supabase.storage.from('portal-payment-proofs').upload(path, proof.file, { contentType: proof.file.type })
     if (up.error) throw new Error(`Could not upload the proof: ${up.error.message}`)
   }
-  const { error } = await supabase.rpc('rks_portal_report_payment', { p_invoice: invoiceId, p_paid_on: paidOn, p_amount: amount, p_reference: reference, p_proof_path: path })
+  const { error } = await supabase.rpc('rks_portal_report_payments', { p_items: items, p_paid_on: paidOn, p_reference: reference, p_proof_path: path })
   if (error) throw new Error(error.message)
 }
 

@@ -104,11 +104,19 @@ export async function loadNotices(): Promise<PortalNotice[]> {
   if (error) throw new Error(error.message)
   return ((data ?? []) as Row[]).map((n) => ({ id: String(n.id), type: String(n.type ?? ''), title: String(n.title ?? ''), body: s(n.body), link: s(n.link), readAt: s(n.read_at), createdAt: String(n.created_at ?? '') }))
 }
+/** How many are unread, for the bell. 0 when it cannot be read: a missing count must never block the page. */
+export async function countUnreadNotices(): Promise<number> {
+  const { count, error } = await supabase.from('notifications').select('id', { count: 'exact', head: true }).is('read_at', null)
+  return error ? 0 : count ?? 0
+}
+/** Sent after notices are marked read, so the bell counts again. */
+export const NOTICES_READ = 'portal-notices-read'
 /** Marks only the given notices, so notices from another company the same person uses stay unread. */
 export async function markNoticesRead(ids: string[]): Promise<void> {
   if (ids.length === 0) return
   const { error } = await supabase.rpc('notifications_mark_read', { p_ids: ids })
   if (error) throw new Error(error.message)
+  window.dispatchEvent(new Event(NOTICES_READ))
 }
 
 // ── Company profile, KYC, people, email settings and saved parties (1207, 1209) ────────────────────────────────────────

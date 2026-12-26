@@ -28,7 +28,11 @@ import { RksPaidSidebar } from './RksPaidSidebar'
  * payment advice (a screenshot can be pasted with Ctrl+V), and a UTR already used on another receipt is shown (fine when one transfer paid
  * several invoices). Kinetic and Fedrex keep the screen as it was.
  */
-export interface ReceiptInvoice { id: string; ref: string; currency: string; total: number; party: string | null }
+export interface ReceiptInvoice {
+  id: string; ref: string; currency: string; total: number; party: string | null
+  /** What the customer reported with Pay now on the portal (SQL 3470): the UTR, date and payment advice are filled in from it, still to be checked. */
+  told?: { on: string | null; amount: number | null; reference: string | null; proof: string | null }
+}
 interface Receipt extends ReceiptLike {
   id: string; received_on: string; currency: string; mode: string; reference: string | null; tds_cert_ref: string | null
   proof_path: string | null; proof_name: string | null; note: string | null; created_by_name: string | null; void_reason: string | null; voided_by_name: string | null

@@ -2,8 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties }
 import { Lock } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
 import { useAccess } from '../../lib/access'
-import { listFiles, type DocFile, type SlotKey } from '../../lib/ffDocs'
-import { hideHblDraftFromPortal, listHblDraftReviews, sendHblDraftToPortal, NEEDS_0650, type HblDraftReview } from '../../lib/hblDraftReview'
+import { approveFile, listFiles, type DocFile, type SlotKey } from '../../lib/ffDocs'
+import { hideHblDraftFromPortal, listHblDraftReviews, sendHblDraftToPortal, tickHblDraftMail, NEEDS_0650, type HblDraftReview } from '../../lib/hblDraftReview'
 import { COMPARE_FIELDS, compareValueOf, readCompare, sameValue, teachCompare, type CompareField, type CompareValues } from '../../lib/docCompare'
 import { BlShowWhere } from '../ff/BlShowWhere'
 import { replay } from '../../lib/motionKit'
@@ -206,15 +206,10 @@ function SiHblCheck({ shipment: f, files, onChanged }: { shipment: FfShipment; f
   }
 
   return (
+    <>
     <BkCard
       title={`${label} against HBL draft`}
       tag={!si || !draft ? undefined : !vals ? <span className="bk-caption">Checking</span> : vals.unread ? <Chip kind="customs">Check by eye</Chip> : diffs.length ? <Chip kind="hold">{diffs.length} mismatch{diffs.length === 1 ? '' : 'es'}</Chip> : <Chip kind="delivered">Matches</Chip>}
-      action={draft && canPortal ? (
-        <div className="flex flex-wrap gap-2">
-          {(!draft.visible_to_portal || (reviews && !current)) && <button type="button" className="bk-btn bk-btn-primary bk-btn-sm" disabled={sending} onClick={() => void portal(true)}>{draft.visible_to_portal ? 'Ask customer to approve' : 'Send to customer portal'}</button>}
-          {draft.visible_to_portal && <button type="button" className="bk-btn bk-btn-sm" disabled={sending} onClick={() => void portal(false)}>{current?.status === 'Waiting' ? 'Take back from portal' : 'Hide from customer portal'}</button>}
-        </div>
-      ) : undefined}
     >
       {!si || !draft ? (
         <p className="bk-muted text-[13px]">The check runs when both are uploaded. {!si ? `${label} not uploaded yet. ` : ''}{!draft ? 'HBL draft not uploaded yet.' : ''}</p>
@@ -244,7 +239,7 @@ function SiHblCheck({ shipment: f, files, onChanged }: { shipment: FfShipment; f
             : <p className="bk-note bk-note-warn mt-2">No Approved by system line on the mail to the customer: {vals.unread ? 'one file could not be read, so the system could not check it' : `${diffs.length} mismatch${diffs.length === 1 ? '' : 'es'} with the ${label} (${diffs.join(', ')})`}.</p>)}
           <div className="mt-3 flex flex-wrap items-center gap-2">
             {diffs.length > 0 && <button type="button" className="bk-btn bk-btn-sm" onClick={() => setAsk((v) => !v)}>Ask agent to correct</button>}
-            <span className="bk-caption">Approving the HBL draft is done on its row in the checklist below, after "I have checked the differences".</span>
+            <span className="bk-caption">The customer's confirmation and our approval are in the card below.</span>
           </div>
           {ask && (
             <div className="mt-3 space-y-2">
@@ -259,7 +254,6 @@ function SiHblCheck({ shipment: f, files, onChanged }: { shipment: FfShipment; f
           )}
         </>
       )}
-      {draft && <CustomerApproval draftVersion={draft.version} onPortal={draft.visible_to_portal} current={current} reviews={reviews} />}
       {msg && <p className="bk-caption mt-2" role="status">{msg}</p>}
       {teach && si && draft && f.dbId && (() => {
         const file = teach.side === 'a' ? si : draft
@@ -282,6 +276,8 @@ function SiHblCheck({ shipment: f, files, onChanged }: { shipment: FfShipment; f
         )
       })()}
     </BkCard>
+    {draft && <HblDraftConfirm draft={draft} reviews={reviews} current={current} sending={sending} canSend={canPortal} onSend={(x) => void portal(x)} onChanged={() => { void loadReviews(); onChanged() }} />}
+    </>
   )
 }
 
@@ -292,28 +288,56 @@ const STATUS_CHIP: Record<string, { kind: 'booked' | 'delivered' | 'hold' | 'out
   Withdrawn: { kind: 'outline', label: 'Taken back' },
 }
 
-/** W3: where the newest HBL draft stands with the customer, then earlier rounds (who sent, who answered, when, what they asked). */
-function CustomerApproval({ draftVersion, onPortal, current, reviews }: { draftVersion: number; onPortal: boolean; current?: HblDraftReview; reviews: HblDraftReview[] | null | undefined }) {
+/**
+ * HBL draft: the customer confirms it before we approve it (Siddharth, 26 Dec, SQL 3470). For now they confirm on mail and staff tick it, nothing more.
+ * The customer's answer, with their corrections, shows here only when they give it on the portal.
+ */
+function HblDraftConfirm({ draft, reviews, current, sending, canSend, onSend, onChanged }: {
+  draft: DocFile; reviews: HblDraftReview[] | null | undefined; current?: HblDraftReview; sending: boolean; canSend: boolean; onSend: (send: boolean) => void; onChanged: () => void
+}) {
+  const access = useAccess()
+  const canApprove = access.can('rb.documents.approve_file.use')
   const [all, setAll] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  const [tick, setTick] = useState<boolean | null>(null) // shown at once, until the saved answer is read back
+  useEffect(() => setTick(null), [reviews])
   if (reviews === undefined) return null
-  const earlier = (reviews ?? []).filter((r) => r !== current)
+  if (reviews === null) return <BkCard title="HBL draft: customer confirmation"><p className="bk-caption">{NEEDS_0650}</p></BkCard>
+  const onMail = current?.status === 'Approved' && current.decided_via === 'Mail'
+  const yes = current?.status === 'Approved'
+  const portal = current && !onMail // sent to or answered on the portal
+  const earlier = reviews.filter((r) => r !== current && r.decided_at && r.status !== 'Withdrawn')
+  const run = async (job: () => Promise<string | null>) => {
+    setBusy(true); setErr('')
+    const e = await job()
+    setBusy(false)
+    if (e) { setErr(e); setTick(null) } else onChanged()
+  }
   return (
-    <div className="mt-4 border-t border-border pt-3">
-      <p className="bk-label">Customer approval</p>
-      {reviews === null ? (
-        <p className="bk-caption mt-1">{onPortal ? 'This draft is on the customer portal. ' : ''}{NEEDS_0650}</p>
-      ) : !current ? (
-        <p className="bk-muted mt-1 text-[13px]">{onPortal ? `HBL draft version ${draftVersion} is on the portal, but the customer has not been asked to approve it. Press Ask customer to approve.` : `HBL draft version ${draftVersion} has not been sent to the customer yet.`}</p>
-      ) : (
-        <ReviewRow r={current} />
-      )}
-      {earlier.length > 0 && (
-        <div className="mt-2">
-          <button type="button" className="bk-caption underline" onClick={() => setAll((v) => !v)}>{all ? 'Hide earlier rounds' : `Earlier rounds (${earlier.length})`}</button>
-          {all && <ul className="mt-2 space-y-2">{earlier.map((r) => <li key={r.id}><ReviewRow r={r} /></li>)}</ul>}
+    <BkCard title="HBL draft: customer confirmation" tag={<Chip kind="outline">Version {draft.version}</Chip>}
+      action={canSend ? (!current ? <button type="button" className="bk-btn bk-btn-sm" disabled={sending} onClick={() => onSend(true)}>Send to customer portal</button>
+        : current.status === 'Waiting' ? <button type="button" className="bk-btn bk-btn-sm" disabled={sending} onClick={() => onSend(false)}>Take back from portal</button> : undefined) : undefined}>
+      <div className="space-y-2" data-testid="hbl-confirm">
+        {portal && <ReviewRow r={current} />}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          {portal && yes ? <span /> : (
+            <label className="inline-flex items-center gap-2 text-[13px]">
+              <input type="checkbox" className="h-4 w-4" checked={tick ?? onMail} disabled={busy || !canSend} onChange={(e) => { const on = e.target.checked; setTick(on); void run(() => tickHblDraftMail(draft.id, on)) }} />
+              Customer confirmed on mail
+              {onMail && <span className="bk-muted">· {current.recorded_by_name || 'staff'}, {bkDateTime(current.decided_at)}</span>}
+            </label>
+          )}
+          {draft.approved_at
+            ? <span className="inline-flex flex-wrap items-center gap-2 text-[13px]"><Chip kind="delivered">Approved by us</Chip><span className="bk-muted">{draft.approved_by_name || 'staff'}, {bkDateTime(draft.approved_at)}</span>
+                {canApprove && <button type="button" className="bk-caption underline" disabled={busy} onClick={() => void run(() => approveFile(draft.id, false))}>Undo</button>}</span>
+            : canApprove && <button type="button" className={`bk-btn bk-btn-sm ${yes ? 'bk-btn-primary' : ''}`} disabled={busy || !yes} title={yes ? undefined : 'The customer confirms first'} onClick={() => void run(() => approveFile(draft.id, true))}>Approve HBL draft</button>}
         </div>
-      )}
-    </div>
+        {err && <p className="bk-note bk-note-warn" role="alert">{err}</p>}
+        {earlier.length > 0 && <button type="button" className="bk-caption underline" onClick={() => setAll((v) => !v)}>{all ? 'Hide earlier answers' : `Earlier answers (${earlier.length})`}</button>}
+        {all && <ul className="space-y-2">{earlier.map((r) => <li key={r.id}><ReviewRow r={r} /></li>)}</ul>}
+      </div>
+    </BkCard>
   )
 }
 
@@ -326,7 +350,7 @@ function ReviewRow({ r }: { r: HblDraftReview }) {
         <span className="bk-muted">Version {r.version} · sent {bkDateTime(r.sent_at)} by {r.sent_by_name || 'staff'}</span>
       </div>
       {r.decided_at && (
-        <p>{r.status === 'Approved' ? 'Approved' : 'Correction asked'} by <span className="font-medium">{r.decided_by_name || 'customer'}</span>{r.decided_by_party ? ` (${r.decided_by_party})` : ''} on {bkDateTime(r.decided_at)}</p>
+        <p>{r.status === 'Approved' ? 'Approved' : 'Correction asked'} by <span className="font-medium">{r.decided_by_name || 'customer'}</span>{r.decided_by_party ? ` (${r.decided_by_party})` : ''} on {bkDateTime(r.decided_at)}{r.decided_via === 'Mail' ? `, on mail (ticked by ${r.recorded_by_name || 'staff'})` : ''}</p>
       )}
       {r.status === 'Correction' && r.correction && <p className="bk-note bk-note-warn whitespace-pre-wrap">{r.correction}</p>}
       {r.withdrawn_at && <p className="bk-caption">Taken back {bkDateTime(r.withdrawn_at)} by {r.withdrawn_by_name || 'staff'}{r.status === 'Withdrawn' ? ' before the customer answered' : ''}.</p>}

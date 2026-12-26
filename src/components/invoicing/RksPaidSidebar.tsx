@@ -104,9 +104,9 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
   const [rate, setRate] = useState('2')
   const [amount, setAmount] = useState('')
   const [amountTouched, setAmountTouched] = useState(false)
-  const [on, setOn] = useState(todayIst())
+  const [on, setOn] = useState(invoice.told?.on ?? todayIst())
   const [mode, setMode] = useState('Bank transfer')
-  const [utr, setUtr] = useState('')
+  const [utr, setUtr] = useState(invoice.told?.reference ?? '')
   const [file, setFile] = useState<File | null>(null)
   const [confirmedBy, setConfirmedBy] = useState<'' | 'hand' | string>('')
   const [lines, setLines] = useState<BankLine[]>([])
@@ -139,6 +139,17 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
   }, [invoice.id, rks])
   useEffect(() => { void load() }, [load])
   useEffect(() => { let on = true; void approvalStates([invoice.id]).then((m) => { if (on) setAppr(m.get(invoice.id) ?? null) }); return () => { on = false } }, [invoice.id])
+
+  // Pay now on the portal: the customer's payment advice comes in with their UTR; Finance still ticks that the money is in
+  const proof = invoice.told?.proof
+  useEffect(() => {
+    if (!proof) return
+    let live = true
+    void supabase.storage.from('portal-payment-proofs').download(proof).then(({ data }) => {
+      if (live && data) setFile((f) => f ?? new File([data], proof.split('/').pop() ?? 'payment-advice', { type: data.type }))
+    })
+    return () => { live = false }
+  }, [proof])
 
   // Escape closes the sidebar
   useEffect(() => {
@@ -183,7 +194,7 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
   const pendingSaves = canRecord && !!how && cash > 0 && hasUtr && hasAdvice && confirmed
   // 24 Dec: Pending used to close the panel and lose what was typed when a step was not done. Now it says which step; it closes only when nothing was entered.
   const stepsLeft = [cash > 0 ? '' : 'the amount received', hasUtr ? '' : mode === 'Cash' ? 'the cash receipt no.' : 'the UTR / reference no.', hasAdvice ? '' : 'the payment advice (or pick the bank line)', confirmed ? '' : 'the tick that the payment came in'].filter(Boolean)
-  const touched = hasUtr || !!file || confirmed || amountTouched
+  const touched = (hasUtr && utr !== (invoice.told?.reference ?? '')) || (!!file && !proof) || confirmed || amountTouched
   const savePending = () => {
     if (pendingSaves) { void save(); return }
     if (!touched) { onClose(); return }

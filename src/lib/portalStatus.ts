@@ -51,16 +51,6 @@ export function portalBucket(st: PortalStatus): 'active' | 'arriving' | 'deliver
   return 'active'
 }
 
-/** Chip colours: text and background, light tints so they read on white cards. */
-export const CHIP_STYLE: Record<PortalChipTone, { fg: string; bg: string }> = {
-  purple: { fg: '#6D28D9', bg: '#EDE9FE' },
-  grey: { fg: '#475569', bg: '#F1F5F9' },
-  amber: { fg: '#B45309', bg: '#FEF3C7' },
-  blue: { fg: '#1D4ED8', bg: '#DBEAFE' },
-  green: { fg: '#047857', bg: '#D1FAE5' },
-  red: { fg: '#B91C1C', bg: '#FEE2E2' },
-}
-
 /** Pretty names for the document slots a customer can see. */
 export const DOC_SLOT_LABEL: Record<string, string> = {
   HBL: 'House BL', HBL_DRAFT: 'HBL draft', DO: 'Delivery order', CAN: 'Arrival notice', AWB: 'Air waybill', VGM: 'VGM',
@@ -76,7 +66,7 @@ export function invoiceState(inv: { paidAt?: string | null; reportedAt?: string 
   return 'due'
 }
 
-/** "To pay" and the other R07 counters, in the invoice's own currency only when all share one; INR otherwise. */
+/** "To pay" and the other R07 counters over invoices of one currency (totalsByCurrency splits them). */
 export function invoiceCounters(invs: { amount: number; paidAt?: string | null; reportedAt?: string | null; dueDate?: string | null }[], today: string) {
   const weekAhead = addDays(today, 7)
   const monthStart = today.slice(0, 8) + '01'
@@ -89,6 +79,12 @@ export function invoiceCounters(invs: { amount: number; paidAt?: string | null; 
     else if (i.dueDate && i.dueDate <= weekAhead) dueWeek += i.amount
   }
   return { outstanding, dueWeek, overdue, paidMonth }
+}
+
+/** The counters per currency, rupees first. Freight is billed in USD and local charges in INR, so one sum over both would be wrong. */
+export function totalsByCurrency(invs: { currency: string; amount: number; paidAt?: string | null; reportedAt?: string | null; dueDate?: string | null }[], today: string) {
+  const all = [...new Set(invs.map((i) => i.currency || 'INR'))].sort((a, b) => (a === 'INR' ? -1 : b === 'INR' ? 1 : a.localeCompare(b)))
+  return all.map((currency) => ({ currency, c: invoiceCounters(invs.filter((i) => (i.currency || 'INR') === currency), today) }))
 }
 
 export function addDays(isoDay: string, n: number): string {
