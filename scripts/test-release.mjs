@@ -68,6 +68,7 @@ if (db && pg) {
 } else notes.push('suites on a copy of the database: left out, give --db <local copy>')
 
 const failed = results.filter((r) => !r.ok)
+if (only && !results.length) { console.log(`RED: no suite has "${only}" in its name`); process.exit(1) }
 const lines = [failed.length ? `RED: ${failed.length} of ${results.length} failed: ${failed.map((r) => r.name).join(', ')}` : `GREEN: all ${results.length} passed`, ...notes.map((n) => `note: ${n}`)]
 console.log(`\n${lines.join('\n')}`)
 if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### ${lines[0]}\n\n${lines.slice(1).map((l) => `- ${l}`).join('\n')}\n`)
