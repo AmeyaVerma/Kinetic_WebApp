@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
 import { useCurrentUser } from '../../store/useAuthStore'
+import { useCompanyKind } from '../../lib/company'
 import { finishPass } from '../../lib/quickSteps'
 import type { Pass } from '../../lib/myWork'
 import { Button } from '../ui/Button'
@@ -13,21 +14,23 @@ import { fmtDay, todayIso } from '../ops/format'
  * "Pass to a colleague" on a booking (RKS audit F190): who, what, by when. It lands in their "My work today" with a notice, and the sender is told when it is
  * done (SQL 3380). Kept to one small form on purpose.
  */
-export function PassToDialog({ ffId, refNo, open, onClose }: { ffId: string; refNo: string; open: boolean; onClose: () => void }) {
+export function PassToDialog({ ffId, bookingId, refNo, open, onClose }: { ffId?: string; /** an NVOCC booking (SQL 3684) */ bookingId?: string; refNo: string; open: boolean; onClose: () => void }) {
   const me = useCurrentUser()
+  const rks = useCompanyKind() === 'rks'
   const [people, setPeople] = useState<{ user_id: string; name: string }[] | null>(null)
   const [who, setWho] = useState(''), [what, setWhat] = useState(''), [by, setBy] = useState('')
   const [err, setErr] = useState(''), [busy, setBusy] = useState(false)
   useEffect(() => {
     if (!open) return
     setWho(''); setWhat(''); setBy(''); setErr('')
-    void supabase.rpc('work_members').then(({ data, error }) => { if (error) setErr(error.message); setPeople((data as { user_id: string; name: string }[] | null) ?? []) })
-  }, [open])
+    // Kinetic: only colleagues who may open this booking
+    void (rks ? supabase.rpc('work_members') : supabase.rpc('pass_members', bookingId ? { p_booking: bookingId } : { p_ff: ffId })).then(({ data, error }) => { if (error) setErr(error.message); setPeople((data as { user_id: string; name: string }[] | null) ?? []) })
+  }, [open, rks, bookingId, ffId])
   const today = todayIso()
   const late = !!by && by < today
   const send = async () => {
     setBusy(true); setErr('')
-    const { error } = await supabase.rpc('work_assign', { p: { ff_shipment_id: ffId, assignee: who, what: what.trim(), due_at: by ? `${by}T18:00:00+05:30` : null, ref_kind: 'booking' } })
+    const { error } = await supabase.rpc('work_assign', { p: { ...(bookingId ? { booking_id: bookingId } : { ff_shipment_id: ffId }), assignee: who, what: what.trim(), due_at: by ? `${by}T18:00:00+05:30` : null, ref_kind: 'booking' } })
     setBusy(false)
     if (error) { setErr(error.message); return }
     window.dispatchEvent(new Event('rks-passes-changed'))
@@ -59,9 +62,9 @@ export function PassToDialog({ ffId, refNo, open, onClose }: { ffId: string; ref
 }
 
 /** The open jobs on this booking that were passed to me or by me, under the booking's header. */
-export function PassedHere({ ffId }: { ffId: string }) {
+export function PassedHere({ ffId, bookingId }: { ffId?: string; bookingId?: string }) {
   const { rows } = usePasses()
-  const mine = (rows ?? []).filter((p) => p.ff_id === ffId && p.status === 'Open')
+  const mine = (rows ?? []).filter((p) => (bookingId ? p.booking_id === bookingId : p.ff_id === ffId) && p.status === 'Open')
   if (!mine.length) return null
   return <div className="mt-2 space-y-1.5" data-testid="passed-here">{mine.map((p) => <PassLine key={p.id} p={p} />)}</div>
 }

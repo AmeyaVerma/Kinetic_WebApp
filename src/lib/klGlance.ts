@@ -1,0 +1,153 @@
+import { SOON, daysChip, daysTo, shortDay } from './bookingGlance'
+
+/**
+ * The top of a Kinetic NVOCC booking (S12, D10): the ship over the eight stages, the one next thing to do, and what is left. The facts come from kl_booking_glance
+ * (SQL 3682): the stages of kl_stages, the release rule of the House BL and the DO, the papers. Words and dates only, never an amount.
+ * We issue the House BL ourselves, so it is never "to receive"; the MBL and the line's DO are. A date that is only planned never moves the ship: when it has passed the ERP asks.
+ */
+export interface KlStageFact { name: string; done: boolean | null; on: string | null; n: number | null; of: number | null; blank: boolean }
+export interface KlHbl { no: string | null; type: string; status: string; sign: boolean; waiting: boolean; approved: boolean; back: boolean }
+export interface KlWait { key: string; part: 'money' | 'paper'; detail: string; bl: boolean; do: boolean }
+export interface KlGlance {
+  import: boolean; today: string
+  stage_no: number; stage: string; status: string; steps: KlStageFact[]; boxes: number; ask: string | null; closed: boolean; held: boolean; cancelled: boolean
+  qty: number; on_it: number; etd: string | null; eta: string | null; arrival: string | null
+  cro: { no: string | null; till: string | null; used: boolean } | null
+  hbl: KlHbl[]; hbl_sent: string | null; hbl_ok: string | null; hbl_out: string | null; mbl_in: string | null; mbl: string | null; line: string | null
+  terms: string | null; agent_collects: boolean
+  waits: KlWait[]; passes: { what: string; by: string; reason: string; on: string }[]
+  line_do: { on: string | null; none: boolean } | null
+  do: { no: string; on: string; till: string | null } | null; do_marked: string | null
+  empties: { back: number; last_day: string | null; late: number }
+  stops: string[]; open: string[]; admin: boolean
+}
+/** do_desk: the DO desk under Documents, where the DO itself is issued; the others are tabs of the booking */
+export type KlTab = 'shipment' | 'container' | 'documents' | 'lifecycle' | 'invoicing' | 'do_desk'
+export type KlMay = ReadonlySet<KlTab>
+export interface KlTodo { key: string; title: string; sub: string; chip?: { text: string; tone: 'red' | 'amber' | 'grey' }; go?: { label: string; tab: KlTab } }
+
+/** The tab where a stage's date is typed, or its paper made. */
+export const STAGE_TAB: KlTab[] = ['shipment', 'container', 'container', 'container', 'documents', 'container', 'container', 'container']
+export const STAGE_SHORT = ['Book', 'Out', 'Gate', 'Sail', 'BL', 'Arr.', 'Dlvd', 'Back']
+const LAST = 7
+
+/** Where the ship stands, 0 to 1: over the stage reached; at the far port once the booking is closed. */
+export const shipAt = (g: Pick<KlGlance, 'stage_no' | 'closed'>): number => (g.closed ? 1 : Math.min(LAST, Math.max(0, g.stage_no)) / (LAST + 1) + 0.5 / (LAST + 1))
+
+/** What stands under a stage: its date, "2 of 5", or that no date was entered. */
+export function stageWords(s: KlStageFact, today: string): string {
+  const some = s.of && s.n !== null && s.n > 0 && s.n < s.of ? `${s.n} of ${s.of}` : ''
+  return s.on ? [shortDay(s.on, today), some].filter(Boolean).join(' · ') : s.blank ? 'No date' : some
+}
+
+const n = (k: number, one: string, many = `${one}s`) => `${k} ${k === 1 ? one : many}`
+const issued = (h: KlHbl) => h.status === 'Issued' || h.status === 'Released'
+/** The House BL is with the customer: released, or issued in a form that needs no paper. */
+const isOut = (h: KlHbl) => h.status === 'Released' || (h.status === 'Issued' && ['Surrender', 'Seaway', 'Express', 'RFS'].includes(h.type))
+export const hblOut = (g: KlGlance): boolean => !!g.hbl_out || (g.hbl.length > 0 && g.hbl.every(isOut))
+const doneDo = (g: KlGlance) => !!g.do || !!g.do_marked
+const money = (g: KlGlance, door: 'bl' | 'do') => g.waits.filter((w) => w.part === 'money' && w[door])
+const waits = (g: KlGlance, key: string) => g.waits.some((w) => w.key === key && (w.bl || w.do))
+
+export interface HblStep { key: string; title: string; button: string; sub: string; tab: KlTab; mine: boolean }
+/** The next thing the House BL needs. `mine`: somebody here has to do it; false: we wait for somebody else. */
+export function hblStep(g: KlGlance): HblStep | null {
+  if (hblOut(g)) return null
+  const no = g.hbl.length > 1 ? 'House BLs' : 'House BL', s = (key: string, title: string, button: string, sub: string, tab: KlTab = 'documents', mine = true): HblStep => ({ key, title, button, sub, tab, mine })
+  if (!g.hbl.length && g.stage_no >= 5) return s('hbl_mark', 'House BL not marked released', 'Tick House BL released', 'It was not made in the ERP', 'lifecycle')
+  if (!g.hbl.length) return s('hbl_make', 'House BL draft not made', 'Make HBL draft', 'We issue it ourselves')
+  const open = g.hbl.filter((h) => !issued(h)), left = open[0]
+  if (open.length) {
+    if (!g.hbl_sent && !g.hbl_ok) return s('hbl_send', `${no} draft not sent`, 'Send HBL draft', 'Send it to the customer, then tick it on the Lifecycle')
+    if (!g.hbl_ok) return s('hbl_ok', `Customer has not approved the ${no} draft`, 'Tick HBL draft approved', `Sent on ${shortDay(g.hbl_sent, g.today)}`, 'lifecycle', false)
+    if (left.type === 'Draft' || (left.sign && !left.approved && !left.waiting)) return s('hbl_sign', `${no} needs an Admin's approval`, 'Get approval', left.type === 'Draft' ? 'Choose Original, Surrender, Seaway or Express first' : 'Before it is issued')
+    if (left.waiting) return s('hbl_wait', `${no} waits for an Admin's approval`, 'Approve House BL', 'Asked, not answered yet', 'documents', g.admin)
+    return s('hbl_issue', `${no} not issued`, 'Issue House BL', 'Approved, ready to issue')
+  }
+  return money(g, 'bl').length ? null : s('hbl_release', `${no} not released`, 'Release House BL', 'Everything it waited for is here')
+}
+
+/** The one main button: the most pressing thing this person can do here, or null when there is nothing for them. */
+export function klMainAction(g: KlGlance, may: KlMay): { label: string; tab: KlTab } | null {
+  if (g.closed || g.cancelled || g.held) return null
+  const h = hblStep(g), no = g.stage_no, sailed = no >= 3, arrived = no >= 5, imp = g.import, short = g.on_it < g.qty
+  const due = !!g.empties.last_day && daysTo(g.empties.last_day, g.today) <= SOON
+  const door = imp ? 'do' : 'bl' as const, dueMoney = imp ? arrived && !doneDo(g) : sailed && !hblOut(g)
+  const bill = (key: string) => dueMoney && g.waits.some((w) => w.key === key && w[door])
+  const expired = !!g.cro && !g.cro.used && !!g.cro.till && daysTo(g.cro.till, g.today) < 0
+  const want: [boolean, string, KlTab][] = [
+    // free days run out in money, so an empty that is due comes first, but only once the containers are out of our hands
+    [imp && no >= 6 && due && g.empties.back < g.boxes, 'Enter empty returns', 'container'],
+    [!imp && no === 0 && !g.cro && !g.boxes, 'Issue CRO', 'container'],
+    [!imp && no === 0 && expired, 'Issue CRO again', 'container'],
+    [no === 0 && short, imp ? 'Attach containers' : 'Allocate containers', 'container'],
+    [waits(g, 'terms'), 'Enter Prepaid or Collect', 'shipment'],
+    [!!g.ask && g.boxes > 0, 'Enter dates', 'container'],
+    [bill('freight'), 'Make freight invoice', 'invoicing'],
+    [bill('local'), 'Make local invoice', 'invoicing'],
+    [bill('agent'), 'Mark agent collected', 'documents'],
+    [g.waits.some((w) => w.key.startsWith('inv:') && w[door]) && dueMoney, 'Record payment', 'invoicing'],
+    [imp && arrived && no < LAST && !doneDo(g) && waits(g, 'line_do'), "Mark line's DO", 'documents'],
+    [imp && arrived && no < LAST && !doneDo(g) && waits(g, 'hbl'), 'Mark House BL back', 'documents'],
+    [imp && arrived && no < LAST && !doneDo(g) && !g.waits.some((w) => w.do), 'Issue DO', 'do_desk'],
+    [!!h && h.mine && (no >= 1 || imp), h?.button ?? '', h?.tab ?? 'documents'],
+    [no === 0 && g.boxes > 0 && !imp, 'Enter empty pickups', 'container'],
+    [no === 1, 'Enter gate-in dates', 'container'],
+    [no === 2, 'Enter sailing date', 'container'],
+    [no >= 5 && no < 7, no === 5 ? 'Enter delivery dates' : 'Enter empty returns', 'container'],
+    [no >= 7 && g.admin && !g.stops.length, 'Close booking', 'lifecycle'],
+  ]
+  for (const [on, label, tab] of want) if (on && may.has(tab)) return { label, tab }
+  return null
+}
+
+/** "What is left", the most pressing first. */
+export function klWhatIsLeft(g: KlGlance, may: KlMay): KlTodo[] {
+  if (g.closed || g.cancelled) return []
+  const out: (KlTodo & { rank: number })[] = [], t = g.today, no = g.stage_no, imp = g.import
+  const go = (label: string, tab: KlTab) => (may.has(tab) ? { label, tab } : undefined)
+  const add = (rank: number, x: KlTodo) => out.push({ ...x, rank })
+  const rest = g.boxes - g.empties.back, doOut = doneDo(g), blOut = hblOut(g)
+  if (g.boxes > 0 && rest > 0 && no >= (imp ? 5 : 6)) {
+    const chip = g.empties.last_day ? daysChip(g.empties.last_day, t) : undefined
+    add(chip?.tone === 'red' ? 0 : chip?.tone === 'amber' ? 1 : 5, { key: 'empties', title: `${n(rest, 'empty', 'empties')} to return`, sub: g.empties.last_day ? `Last day ${shortDay(g.empties.last_day, t)}` : 'No last day yet', chip, ...(chip ? {} : { go: go('Open', 'container') }) })
+  }
+  if (g.ask) add(1.5, { key: 'ask', title: 'A date is missing', sub: g.ask, go: g.boxes ? go('Enter', 'container') : undefined })
+  if (no === 0 && !imp) {
+    if (!g.cro && !g.boxes) add(1.2, { key: 'cro', title: 'Pickup order (CRO) not issued', sub: 'The depot needs it for the empties', go: go('Issue', 'container') })
+    else if (g.cro && !g.cro.used && g.cro.till && daysTo(g.cro.till, t) < 0) add(1, { key: 'cro', title: 'Pickup order (CRO) has expired', sub: `Valid till ${shortDay(g.cro.till, t)}, no container picked up`, go: go('Issue again', 'container') })
+  }
+  if (g.on_it < g.qty && no === 0) add(2, { key: 'alloc', title: `${n(g.qty - g.on_it, 'container')} to ${imp ? 'attach' : 'allocate'}`, sub: `${g.on_it} of ${g.qty} on the booking`, go: go('Open', 'container') })
+  // what the House BL (export) or the DO (import) waits for. Once it is out these are only needed before closing
+  const gone = imp ? doOut : blOut, soon = imp ? no >= 5 : no >= 3, what = imp ? 'the DO goes out' : 'the House BL is released'
+  if (!gone) {
+    // every empty is back: the DO itself has done its work, only the money is still asked for
+    const over = no >= LAST, list = g.waits.filter((w) => (imp ? w.do : w.bl) && !(over && w.part === 'paper')), r = soon ? 2 : 6, sub = over ? 'Needed before closing' : `Needed before ${what}`
+    for (const w of list) {
+      if (w.key === 'terms') add(2, { key: w.key, title: 'Prepaid or Collect not set', sub: 'It decides who collects the freight', go: go('Enter', 'shipment') })
+      else if (w.key === 'freight') add(r, { key: w.key, title: 'Freight invoice not made', sub, go: go('Make', 'invoicing') })
+      else if (w.key === 'local') add(r, { key: w.key, title: 'Local invoice not made', sub, go: go('Make', 'invoicing') })
+      else if (w.key === 'agent') add(r, { key: w.key, title: "Agent's confirmation not marked", sub: `The agent collects this freight. ${sub}`, go: go('Mark', 'documents') })
+      else if (w.key === 'hbl') add(r + 0.2, { key: w.key, title: 'Original House BL not back', sub: `Or surrendered, seaway or express. ${sub}`, go: go('Mark', 'documents') })
+      else if (w.key === 'line_do') add(r + 0.1, { key: w.key, title: "Line's DO not received", sub, go: go('Mark', 'documents') })
+      else if (w.key.startsWith('note:')) add(r, { key: w.key, title: 'A credit note waits for an Admin', sub: w.detail, go: go('Open', 'invoicing') })
+    }
+    const bills = list.filter((w) => w.key.startsWith('inv:'))
+    if (bills.length) add(r, { key: 'pay', title: bills.length === 1 ? 'Customer has not paid' : `${bills.length} invoices not paid`, sub: bills.length === 1 ? bills[0].detail : sub, go: go('Open', 'invoicing') })
+    if (imp && no >= 5 && !over && !list.length) add(1.8, { key: 'do', title: 'DO not issued', sub: 'Everything it waited for is here', go: go('Issue', 'do_desk') })
+  }
+  const h = hblStep(g)
+  if (h && (no >= 1 || imp)) add(no >= 3 ? 3 : 4, { key: h.key, title: h.title, sub: h.sub, ...(h.mine ? { go: go(h.key === 'hbl_make' ? 'Make' : 'Open', h.tab) } : {}) })
+  if (!imp && no >= 3 && !g.mbl_in && !g.mbl) add(4, { key: 'mbl', title: 'MBL not received from the line', sub: 'The ship has sailed', go: go('Open', 'lifecycle') })
+  if (no >= 7) {
+    g.stops.slice(0, 3).forEach((x, i) => add(6 + i / 10, { key: `stop${i}`, title: `${x[0].toUpperCase()}${x.slice(1)}`, sub: 'Needed before closing', go: go('Open', /invoice|billed|repair/.test(x) ? 'invoicing' : /free days|container|Customs/.test(x) ? 'container' : 'lifecycle') }))
+    if (!g.stops.length) add(6, { key: 'close', title: 'Ready to close', sub: g.open.length ? `Still open: ${g.open.join('; ')}` : 'Everything is back, paid and settled', go: g.admin ? go('Close', 'lifecycle') : undefined })
+  }
+  return out.sort((a, b) => a.rank - b.rank).map(({ rank: _r, ...x }) => x)
+}
+/** What needs somebody now, in one short line under the stages. Empty when nothing does. */
+export function klAlertLine(g: KlGlance): string {
+  if (g.closed || g.cancelled) return ''
+  const late = g.empties.late > 0 ? `${n(g.empties.late, 'container')} past the last free day` : ''
+  return [g.held ? '' : g.ask ?? '', late].filter(Boolean).join(' ')
+}

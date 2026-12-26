@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { featureOn } from './features'
 import { motionOn } from './motionKit'
 import type { ApprovalRequest } from './invoiceApprovalStates'
 
@@ -6,7 +7,8 @@ import type { ApprovalRequest } from './invoiceApprovalStates'
  * RKS "it is done" motions (25 Dec): the Paid stamp, the approval circles, a finished line leaving a list, a row sliding to its new place. The plain rules,
  * without the drawing (components/ui/doneMotion.tsx). They play only for what the person has just done on this screen, and nothing waits for them.
  */
-export const onRks = (): boolean => typeof document !== 'undefined' && document.documentElement.getAttribute('data-tenant') === 'rks'
+/** RKS, and Kinetic by its switch done_motion (C14); never Fedrex. */
+export const onRks = (): boolean => typeof document !== 'undefined' && (document.documentElement.getAttribute('data-tenant') === 'rks' || (document.documentElement.getAttribute('data-tenant') === 'kinetic' && featureOn('done_motion')))
 export const rksMotion = (): boolean => onRks() && motionOn()
 
 /** How long a finished line takes to slide out, and one row to reach its new place. */

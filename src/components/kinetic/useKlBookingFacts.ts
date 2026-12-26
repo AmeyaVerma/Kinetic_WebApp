@@ -4,6 +4,8 @@ import type { Booking } from '../../lib/types'
 import { loadBookingBoxes, type KlBookingBox, type KlCro } from '../../pages/kinetic/klBookings'
 import { loadReleaseState } from '../../pages/kinetic/klRelease'
 import { loadLatestChange } from '../booking/BookingAuditLog'
+import { klLatestChange } from './KlBookingHistory'
+import { useFeature } from '../../lib/features'
 import { useKlBookingStatus } from './KlBookingStatus'
 import {
   boxCountOf, boxLine, croState, currentCro, hblNumber, klNextStep, msdsMissing, todayIstDay,
@@ -46,7 +48,7 @@ export interface KlBookingFacts {
 }
 
 export function useKlBookingFacts(booking: Booking, enabled: boolean): KlBookingFacts {
-  const dbId = booking.dbId
+  const dbId = booking.dbId, histOn = useFeature('nv_history')
   const [tick, setTick] = useState(0)
   const st = useKlBookingStatus(dbId, enabled, tick)
   const reload = useCallback(() => setTick((n) => n + 1), [])
@@ -68,7 +70,7 @@ export function useKlBookingFacts(booking: Booking, enabled: boolean): KlBooking
       supabase.from('bls').select('id, role, status, bl_number, created_at').eq('booking_id', dbId),
       supabase.rpc('kl_invoice_status', { p_booking: dbId }),
       loadReleaseState(dbId),
-      loadLatestChange(dbId),
+      histOn ? klLatestChange(dbId) : loadLatestChange(dbId),
       supabase.from('kl_delivery_orders').select('do_no').eq('booking_id', dbId).is('voided_at', null).order('version', { ascending: false }).limit(1),
       supabase.from('booking_milestones').select('key').eq('booking_id', dbId).in('key', ['lc_vgm', 'lc_do_released', 'lc_can_sent']).not('completed_at', 'is', null),
     ]).then(([b, r, l, inv, o, last, dord, ticks]) => {
@@ -86,7 +88,7 @@ export function useKlBookingFacts(booking: Booking, enabled: boolean): KlBooking
       setDone(true)
     }, () => { if (live) setDone(true) })
     return () => { live = false }
-  }, [dbId, enabled, tick])
+  }, [dbId, enabled, tick, histOn])
 
   return useMemo<KlBookingFacts>(() => {
     const today = todayIstDay()

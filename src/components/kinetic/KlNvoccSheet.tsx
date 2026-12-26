@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { ArrowDown, ArrowUp } from 'lucide-react'
 import { useAuthStore } from '../../store/useAuthStore'
 import { useCompanyBrand } from '../../lib/useCompanyBrand'
@@ -10,7 +10,6 @@ import { fmtDay, plural, todayIso } from '../ops/format'
 import { loadNvClocks, type NvClockRow, type NvItem } from '../../pages/kinetic/klNvData'
 import { nvFreeTill, nvSheetKeeps, nvSheetStatus, nvSearchHit } from '../../pages/kinetic/klNvList'
 import { entryGet, entrySet, isReturning } from '../../lib/backState'
-import { rowKeys } from '../../lib/tabArrows'
 
 /**
  * NVOCC arrival sheet (plan part 2, 18 Dec), laid out like RKS's customer sheet (ops/OpsCustomerSheet): the open NVOCC imports, one
@@ -213,8 +212,8 @@ export function KlNvoccSheet({ items, canDownload }: { items: NvItem[] | undefin
                   </thead>
                   <tbody>
                     {s.rows.map((r) => (
-                      <tr key={r.b.id} className="ops-click" title={`Booking ${r.b.ref}${r.b.customer ? ` · ${r.b.customer}` : ''}`} onClick={() => navigate(`/nvocc/${r.b.id}`)} {...rowKeys(() => navigate(`/nvocc/${r.b.id}`))}>
-                        {COLS.map((c) => <td key={c.key} className={`${c.mono ? 'mono' : ''} ${c.center ? 'text-center' : ''} ${c.key === 'boxNos' ? 'whitespace-normal' : ''}`}>{c.text(r)}</td>)}
+                      <tr key={r.b.id} className="ops-click" title={`Booking ${r.b.ref}${r.b.customer ? ` · ${r.b.customer}` : ''}`} onClick={() => navigate(`/nvocc/${r.b.id}`)}>
+                        {COLS.map((c) => <td key={c.key} className={`${c.mono ? 'mono' : ''} ${c.center ? 'text-center' : ''} ${c.key === 'boxNos' ? 'whitespace-normal' : ''}`}>{c.key === COLS[0].key ? <Link className="text-inherit no-underline" to={`/nvocc/${r.b.id}`} aria-label={`Open ${r.b.ref}`} onClick={(e) => e.stopPropagation()}>{c.text(r) || r.b.ref}</Link> : c.text(r)}</td>)}
                       </tr>
                     ))}
                   </tbody>

@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { blankStandIns } from '../../lib/containerSlots'
 import { CalendarDays, Check } from 'lucide-react'
+import { focusNextStep, focusStepAgain } from '../../lib/nextStep'
 import { supabase } from '../../lib/supabaseClient'
 import { useAccess } from '../../lib/access'
 import { useContainerRights } from '../../lib/containerRights'
@@ -188,7 +189,7 @@ export function LifecycleView({ shipment: f, openPhase = null, onPhaseOpened }: 
   }
   const tick = async (s: BkStep, on: string, note: string | null) => {
     setBusy(true); setMsg(null); setRefused(null)
-    const refuse = (text: string) => { setMsg({ text, bad: true }); setRefused({ id: s.id, text }) }
+    const refuse = (text: string) => { setMsg({ text, bad: true }); setRefused({ id: s.id, text }); focusStepAgain(`lc-step-${s.id}`) }
     // 2160 (Ameya 20 Dec, "DO payment check"): on RKS the DO goes to the CHA only once the booking is paid. Staff are stopped with the
     // invoice numbers still open; an Admin can release anyway with a reason (kept in the tick's note). The database checks it again.
     if (s.code === 'imp_do_release_cha') {
@@ -228,6 +229,7 @@ export function LifecycleView({ shipment: f, openPhase = null, onPhaseOpened }: 
     setForm(null)
     if (motionOn()) setJustDone(s.id)
     await after()
+    focusNextStep(`lc-step-${s.id}`)
     if (motionOn()) replay(document.getElementById(`lc-step-${s.id}`), 'm-done-flash', 1300)
     if (!s.is_closing) {
       useUndo.getState().offer(`${cleanStepName(s.name)} done.`, async () => {

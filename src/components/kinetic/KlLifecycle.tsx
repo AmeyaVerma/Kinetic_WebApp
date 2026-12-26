@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { create } from 'zustand'
+import { useLcVersion } from './klLcVersion'
 import { CalendarDays, Check } from 'lucide-react'
 import type { Booking } from '../../lib/types'
 import { useCurrentUser } from '../../store/useAuthStore'
@@ -8,25 +8,25 @@ import { LifecycleVesselLine } from '../ff/LifecycleVesselLine'
 import { deriveVesselStatus } from '../../lib/lifecycleVessel'
 import { stepCountText } from '../../lib/lifecycleProgress'
 import { InvoiceLine, InvoiceStepRow, OtherInvoice, useInvoiceSteps } from '../rks-booking/InvoiceSteps'
+import { focusNextStep, focusStepAgain } from '../../lib/nextStep'
 import { supabase } from '../../lib/supabaseClient'
 import { DateInput } from '../ui/DateInput'
 import { BkCard, Bk, bkDate, todayIst, useIsAdmin } from '../rks-booking/ui'
 import {
-  KL_LC_GROUPS, boxDate, conflicts, klBoxNos, klProgress, klStepStates, saveBoxDates, savePlan, saveTick, useKlLifecycle, useStepsFor,
+  KL_LC_GROUPS, KL_STAGES, boxDate, conflicts, klBoxNos, klProgress, nextOpen, klStepStates, saveBoxDates, savePlan, saveTick, useKlLifecycle, useStepsFor,
   type KlLcStep, type KlLifecycleState,
 } from './klLifecycleSteps'
 import { bookingTypeLabel } from '../../lib/bookingType'
 import { KlRollOverButton, RollLine, useRollovers } from './KlRollover'
 import { useBoxesChanged } from './klBoxesChanged'
+import { useKlStages } from './KlStageLine'
+import { markClosedHere, playEmpties } from '../../lib/scenes'
+import { useFeature } from '../../lib/features'
 import { useContainerRights } from '../../lib/containerRights'
 
 const INV_KIND: Record<string, 'freight' | 'local' | undefined> = { lc_freight_invoice: 'freight', lc_local_invoice: 'local' }
 
-/** One counter per booking: a save on any tab (Lifecycle, Container info, header) reloads the others, so they always agree. */
-const useLcVersion = create<{ v: Record<string, number>; bump: (id: string) => void }>((set) => ({
-  v: {},
-  bump: (id) => set((s) => ({ v: { ...s.v, [id]: (s.v[id] ?? 0) + 1 } })),
-}))
+
 export function useKlLc(dbId: string | undefined): KlLifecycleState & { bump: () => void } {
   const version = useLcVersion((s) => (dbId ? s.v[dbId] ?? 0 : 0))
   const bumpFn = useLcVersion((s) => s.bump)
@@ -50,10 +50,11 @@ function useAfterSave(dbId: string | undefined) {
  */
 export function KlHeaderShip({ booking, allocated, onHold }: { booking: Booking; allocated: string[]; onHold: boolean }) {
   const lc = useKlLc(booking.dbId)
+  const stages = useKlStages(booking.dbId), byStage = useFeature('nv_booking_top')
   const steps = useStepsFor(booking)
   const boxNos = useMemo(() => klBoxNos(booking, allocated), [booking, allocated])
   if (!lc.ready) return <div className="h-[84px]" aria-hidden="true" />
-  const p = klProgress(klStepStates(steps, lc.ticks, lc.marks, boxNos))
+  const p = klProgress(klStepStates(steps, lc.ticks, lc.marks, boxNos), byStage ? stages?.stage_no : -1)
   const { status, overdueDays } = deriveVesselStatus({
     workflowStatus: booking.cancelled ? 'Cancelled' : booking.workflowStatus, onHold,
     lcClosed: p.closed, lcLastDate: p.lastDate, createdAt: booking.createdAt,
@@ -81,6 +82,7 @@ export function KlBoxDatesGrid({ booking, allocated, onlyStep, canEdit: asked = 
   const canEdit = useContainerRights().dates && asked // Chitra, Dhananjay and the admins, as on MNR
   const me = useCurrentUser()
   const all = useStepsFor(booking).filter((s) => s.group === 'Container')
+  const cards = useFeature('booking_small') // C13: one card per container on a phone
   const steps = onlyStep ? all.filter((s) => s.key === onlyStep) : all
   const boxNos = useMemo(() => klBoxNos(booking, allocated), [booking, allocated])
   const today = todayIst()
@@ -103,6 +105,7 @@ export function KlBoxDatesGrid({ booking, allocated, onlyStep, canEdit: asked = 
     setBusy(false)
     if (err) { setMsg({ text: err, bad: true }); return }
     setMsg({ text: d ? `${stepName(key)}: ${bkDate(d)} saved on ${nos.length} box${nos.length === 1 ? '' : 'es'}.` : `${stepName(key)}: date removed.` })
+    if (key === 'empty_return') playEmpties(boxNos.map((n) => ({ id: n, back: boxDate(lc.marks, key, n) })), nos.map((n) => ({ id: n, d, old: boxDate(lc.marks, key, n) })), today)
     after()
   }
   const bulk = () => {
@@ -137,7 +140,7 @@ export function KlBoxDatesGrid({ booking, allocated, onlyStep, canEdit: asked = 
       )}
       {msg && <p className={`bk-note ${msg.bad ? 'bk-note-danger' : 'bk-note-ok'}`} role="status">{msg.text}</p>}
       <div className="overflow-x-auto">
-        <table className="w-full text-[12px]">
+        <table className={`w-full text-[12px] ${cards ? 'kl-cards' : ''}`}>
           <thead>
             <tr className="text-left bk-muted">
               {canEdit && <th className="px-2 py-1.5"><input type="checkbox" aria-label="Choose all boxes" checked={picked.size === boxNos.length} onChange={(e) => setPicked(e.target.checked ? new Set(boxNos) : new Set())} /></th>}
@@ -148,12 +151,12 @@ export function KlBoxDatesGrid({ booking, allocated, onlyStep, canEdit: asked = 
           <tbody className="bk-divide">
             {boxNos.map((no) => (
               <tr key={no}>
-                {canEdit && <td className="px-2 py-1.5"><input type="checkbox" aria-label={`Choose ${no}`} checked={picked.has(no)} onChange={(e) => setPicked((p) => { const n = new Set(p); if (e.target.checked) n.add(no); else n.delete(no); return n })} /></td>}
-                <td className="bk-mono whitespace-nowrap px-2 py-1.5 font-semibold">{no}</td>
+                {canEdit && <td className="kl-pick px-2 py-1.5"><input type="checkbox" aria-label={`Choose ${no}`} checked={picked.has(no)} onChange={(e) => setPicked((p) => { const n = new Set(p); if (e.target.checked) n.add(no); else n.delete(no); return n })} /></td>}
+                <td className="kl-head bk-mono whitespace-nowrap px-2 py-1.5 font-semibold">{no}</td>
                 {steps.map((s) => {
                   const d = boxDate(lc.marks, s.key, no)
                   return (
-                    <td key={s.key} className="px-1 py-1">
+                    <td key={s.key} data-label={s.short ?? s.name} className="px-1 py-1">
                       {canEdit
                         ? <DateInput aria-label={`${s.name} for ${no}`} value={d ?? ''} max={today} disabled={busy} inputClassName="min-w-[104px]"
                             onChange={(v) => { if ((v || null) !== d && (v === '' || /^\d{4}-\d{2}-\d{2}$/.test(v))) void run([no], s.key, v || null) }} />
@@ -186,7 +189,11 @@ export function KlLifecycleView({ booking, allocated }: { booking: Booking; allo
   const steps = useStepsFor(booking)
   const boxNos = useMemo(() => klBoxNos(booking, allocated), [booking, allocated])
   const states = useMemo(() => klStepStates(steps, lc.ticks, lc.marks, boxNos), [steps, lc.ticks, lc.marks, boxNos])
-  const p = klProgress(states)
+  // S12: with the new top the steps stand under the eight stages, papers and money after them; without it in the three groups from before
+  const byStage = useFeature('nv_booking_top')
+  const where = useKlStages(booking.dbId, states.filter((s) => s.done).length)
+  const stageNo = byStage ? where?.stage_no ?? 0 : -1 // -1: the old rule, the first open step
+  const p = klProgress(states, stageNo)
   const today = todayIst()
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<{ text: string; bad?: boolean } | null>(null)
@@ -216,11 +223,12 @@ export function KlLifecycleView({ booking, allocated }: { booking: Booking; allo
     const bill = INV_KIND[s.key]
     const err = bill && inv.data ? (await supabase.rpc('kl_invoice_step_tick', { p_booking: booking.dbId, p_kind: bill, p_on: day })).error?.message ?? null : await saveTick(booking.dbId!, s.key, day, me?.name ?? null)
     setBusy(false)
-    if (err) { setMsg({ text: err, bad: true }); setRefused({ key: s.key, text: err }); return }
+    if (err) { setMsg({ text: err, bad: true }); setRefused({ key: s.key, text: err }); focusStepAgain(`kl-step-${s.key}`); return }
     if (bill) void inv.reload()
     setMsg({ text: day ? `${s.name}: done.` : `${s.name}: unticked.` })
     setDateFor(null)
     after()
+    if (day) focusNextStep(`kl-step-${s.key}`)
   }
   const plan = async (s: KlLcStep, day: string | null) => {
     setBusy(true); setMsg(null)
@@ -231,7 +239,10 @@ export function KlLifecycleView({ booking, allocated }: { booking: Booking; allo
     if (dateFor?.key === s.key) setDateFor({ ...dateFor, plan: day ?? '' })
     after()
   }
-  const next = states.find((s) => !s.done && s.step.group !== 'Container') ?? null
+  const next = nextOpen(states.filter((s) => s.step.group !== 'Container'), stageNo)
+  const sections = byStage
+    ? [...KL_STAGES, 'Papers and money'].map((title, i) => ({ key: title, title, list: states.filter((s) => s.step.stage === i), stage: i }))
+    : KL_LC_GROUPS.map((g) => ({ key: g as string, title: g === 'Container' ? 'Container (per box)' : g as string, list: states.filter((s) => s.step.group === g), stage: -1 }))
   const mayTick = (s: KlLcStep) => !s.admin || admin
   const nextDay = next ? doneDay(next.step) : today
 
@@ -260,23 +271,24 @@ export function KlLifecycleView({ booking, allocated }: { booking: Booking; allo
           {msg && <p className={`bk-note mt-3 ${msg.bad ? 'bk-note-danger' : 'bk-note-ok'}`} role="status">{msg.text}</p>}
         </BkCard>
 
-        {KL_LC_GROUPS.map((g) => {
-          const list = states.filter((s) => s.step.group === g)
+        {sections.map(({ key: g, title, list, stage }) => {
           if (!list.length) return null
-          const gDone = list.filter((s) => s.done).length
-          const title = g === 'Container' ? 'Container (per box)' : g
-          if (gDone === list.length && !openGroups.has(g)) {
+          const gDone = list.filter((s) => s.done).length, whole = gDone === list.length
+          // a stage further on folds too: open are the stage the booking is in, the next one, and one with the next step
+          const later = stage >= 0 && stage <= 7 && (stage > stageNo + 1 || stage < stageNo) && !list.some((s) => s.step.key === next?.step.key)
+          if ((whole || later) && !openGroups.has(g)) {
             return (
-              <button key={g} type="button" className="bk-card flex w-full items-center gap-3 rounded-card border border-line bg-surface px-4 py-3 text-left"
+              <button key={g} type="button" aria-expanded={false} className="bk-card flex w-full items-center gap-3 rounded-card border border-line bg-surface px-4 py-3 text-left"
                 onClick={() => setOpenGroups((o) => new Set(o).add(g))}>
-                <span className="bk-step-done"><Check size={12} aria-hidden="true" /></span>
+                <span className={whole ? 'bk-step-done' : 'bk-step-open'}>{whole && <Check size={12} aria-hidden="true" />}</span>
                 <span className="bk-section flex-1 text-[13px]">{title}</span>
                 <span className="bk-caption">{gDone} of {list.length}</span>
               </button>
             )
           }
           return (
-            <BkCard key={g} title={title} tag={<span className="bk-caption">{gDone} of {list.length}</span>} bodyClass="p-0">
+            <BkCard key={g} title={title} tag={<span className="bk-caption">{gDone} of {list.length}</span>} bodyClass="p-0"
+              action={byStage && (whole || later) ? <button type="button" className="bk-link text-[13px] font-semibold" onClick={() => setOpenGroups((o) => { const n = new Set(o); n.delete(g); return n })}>Fold</button> : undefined}>
               <ol className="bk-divide">
                 {list.flatMap(({ step: s, done, date, boxesDone }) => {
                   const bill = INV_KIND[s.key]
@@ -294,7 +306,7 @@ export function KlLifecycleView({ booking, allocated }: { booking: Booking; allo
                     else setDateFor(dateFor?.key === s.key ? null : { key: s.key, day: doneDay(s), plan: planOf(s) ?? '' })
                   }
                   return [(
-                    <li key={s.key} className={`px-4 py-3 ${isNext ? 'bk-row-next' : ''}`}>
+                    <li key={s.key} id={`kl-step-${s.key}`} className={`px-4 py-3 ${isNext ? 'bk-row-next' : ''}`}>
                       <div className="flex flex-wrap items-center gap-3">
                         {box
                           ? (done ? <span className="bk-step-done" title="Every box has its date"><Check size={12} aria-hidden="true" /></span> : <span className="bk-step-open" />)
@@ -336,7 +348,7 @@ export function KlLifecycleView({ booking, allocated }: { booking: Booking; allo
                           )}
                         </div>
                       </div>
-                      {s.closing && closing && !done && <CloseBooking bookingId={booking.dbId!} by={me?.name ?? null} onDone={(t) => { setClosing(false); setMsg({ text: t }); after() }} onCancel={() => setClosing(false)} />}
+                      {s.closing && closing && !done && <CloseBooking bookingId={booking.dbId!} by={me?.name ?? null} onDone={(t) => { setClosing(false); setMsg({ text: t }); markClosedHere(booking.dbId); after() }} onCancel={() => setClosing(false)} />}
                       {(s.key === 'vessel_load' || s.key === 'tranship') && rolls && !rolls.missing && (() => {
                         const at: 'POL' | 'Transhipment' = s.key === 'vessel_load' ? 'POL' : 'Transhipment'
                         const mine = rolls.rows.filter((r) => r.atKind === at)

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabaseClient'
+import { askWhy, hideRecord, hidingOn, RemovedFold } from '../../lib/removed'
 import { money } from '../../lib/invoiceCalc'
 import { todayIst } from '../../lib/kpi'
 import { fmtDate } from '../../lib/dates'
@@ -240,9 +241,10 @@ function AgentStatement({ agentId, agentName, monthStart, month, editable, open,
   }, [dnId])
 
   const removeLine = async (id: string) => {
-    if (!window.confirm('Remove this line from the statement?')) return
+    const why = hidingOn() ? await askWhy('this line') : window.confirm('Remove this line from the statement?') ? '' : null
+    if (why === null) return
     setBusy(true); setMsg(null)
-    const { error } = await supabase.from('soa_agent_extras').delete().eq('id', id)
+    const error = hidingOn() ? await hideRecord('soa_extra', id, why).then((m) => (m ? { message: m } : null)) : (await supabase.from('soa_agent_extras').delete().eq('id', id)).error
     setBusy(false)
     setMsg(error ? { ok: false, text: error.message } : { ok: true, text: 'Line removed.' })
     if (!error) refresh()
@@ -341,6 +343,7 @@ function AgentStatement({ agentId, agentName, monthStart, month, editable, open,
           )}
         </table>
       </div>
+      <RemovedFold kinds={['soa_extra']} parent={agentId || undefined} version={busy} onBack={refresh} />
 
       <div className="grid gap-3 md:grid-cols-[1fr_auto]">
         <div className="rounded-[18px] border border-line bg-surface px-4 py-3 text-sm">

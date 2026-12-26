@@ -1,4 +1,5 @@
 import { supabase } from '../../lib/supabaseClient'
+import { hideRecord, hidingOn } from '../../lib/removed'
 import { isMissing } from './KlState'
 import type { KlSlotRow } from './klSlotRules'
 
@@ -25,7 +26,8 @@ export async function saveSlotRate(r: Omit<KlSlotRate, 'id'> & { id?: string }):
   return error ? error.message : null
 }
 
-export async function deleteSlotRate(id: string): Promise<string | null> {
+export async function deleteSlotRate(id: string, why = ''): Promise<string | null> {
+  if (hidingOn()) return hideRecord('slot_rate', id, why) // C8
   const { error } = await supabase.from('kl_slot_rates').delete().eq('id', id)
   return error ? error.message : null
 }

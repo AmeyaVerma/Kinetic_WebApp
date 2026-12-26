@@ -9,7 +9,7 @@ export type WorkTone = 'danger' | 'warn' | 'muted'
 export type WorkAct = { kind: 'go'; to: string } | { kind: 'release' | 'filed' | 'line_paid'; id: string } | { kind: 'free_days'; id: string; days: number } | { kind: 'done'; passId: string }
 export interface WorkRow { key: string; /** days left (minus = late); null = no day of its own */ days: number | null; title: string; sub: string; button: string; act: WorkAct; /** also opens the booking when the line itself is pressed */ to?: string }
 
-export interface Pass { id: string; ff_id: string; ref: string; what: string; note: string | null; due_at: string | null; to_me: boolean; from_name: string | null; to_name: string | null; status: string; created_at: string; done_at: string | null }
+export interface Pass { id: string; /** empty on an NVOCC booking, which has booking_id */ ff_id: string; booking_id?: string | null; ref: string; what: string; note: string | null; due_at: string | null; to_me: boolean; from_name: string | null; to_name: string | null; status: string; created_at: string; done_at: string | null }
 export interface FreeBox { ffId: string; ref: string; customer: string; line: string; discharged: string | null; returned: string | null; left: number | null }
 interface DueShip { id: string; ref: string; customer: string; eta: string }
 export interface CountLine { key: string; title: string; n: number; one: string; to: string; urgent?: boolean }

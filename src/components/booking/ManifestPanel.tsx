@@ -31,11 +31,11 @@ export function ManifestPanel({ booking, canEdit, actor }: { booking: Booking; c
       {rows.map((r) => (
         <div key={r.id} className="flex flex-wrap items-center gap-2 text-sm">
           <span className="w-44 font-mono text-xs">{r.role} BL {r.bl_number ?? '(no number yet)'}</span>
-          <input disabled={!canEdit} className="h-8 w-40 rounded-btn border border-line bg-surface px-2 text-sm" placeholder={`${kind} reference`} defaultValue={r.manifest_ref ?? ''}
+          <input disabled={!canEdit} aria-label={`${kind} reference`} className="h-8 w-40 rounded-btn border border-line bg-surface px-2 text-sm" placeholder={`${kind} reference`} defaultValue={r.manifest_ref ?? ''}
             onBlur={(e) => { if (e.target.value !== (r.manifest_ref ?? '')) void patch(r.id, { manifest_ref: e.target.value || null }) }} />
-          <input disabled={!canEdit} type="date" className="h-8 rounded-btn border border-line bg-surface px-2 text-sm" defaultValue={r.manifest_date ?? ''}
+          <input disabled={!canEdit} type="date" aria-label="Manifest date" className="h-8 rounded-btn border border-line bg-surface px-2 text-sm" defaultValue={r.manifest_date ?? ''}
             onChange={(e) => void patch(r.id, { manifest_date: e.target.value || null })} />
-          <select disabled={!canEdit} className="h-8 rounded-btn border border-line bg-surface px-2 text-sm" value={r.manifest_status ?? 'Not filed'}
+          <select disabled={!canEdit} aria-label="Manifest status" className="h-8 rounded-btn border border-line bg-surface px-2 text-sm" value={r.manifest_status ?? 'Not filed'}
             onChange={(e) => void patch(r.id, { manifest_status: e.target.value })}>
             {STATUSES.map((s) => <option key={s}>{s}</option>)}
           </select>

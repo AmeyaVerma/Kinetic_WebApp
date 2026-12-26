@@ -14,6 +14,7 @@ import { isUuid } from '../../lib/uuid'
 import { useCompanyKind } from '../../lib/company'
 import { usePartyGate } from '../../lib/kycBlock'
 import { PartyKycBlockLine } from '../kyc/KycBlock'
+import { useFeature } from '../../lib/features'
 import { linkEnquiryToNvocc } from '../kinetic/klEnquiries'
 import type { Booking, ChargeLine, ContainerLineItem } from '../../lib/types'
 import {
@@ -301,6 +302,7 @@ function Tick({ checked, onChange, label }: { checked: boolean; onChange: (v: bo
 }
 
 function BasicsStep({ form, set, today, kycCheck }: { form: NvForm; set: SetFn; today: string; kycCheck: boolean }) {
+  const small = useFeature('booking_small')
   return (
     <>
       <BkCard title="Basics">
@@ -340,12 +342,14 @@ function BasicsStep({ form, set, today, kycCheck }: { form: NvForm; set: SetFn; 
           <Field label="Shipper">
             <PartySearchField value={form.shipper.name} roles={['Exporter']} tagAs={['Shipper']} placeholder="Search or add a shipper" allowAdd
               onSelect={(p) => set('shipper', { id: p.id, name: p.name })} onClear={() => set('shipper', NO_PICK)} />
+            {small && form.direction === 'Export' && form.customer.name && <Tick checked={form.shipper.name === form.customer.name} onChange={(v) => set('shipper', v ? { ...form.customer } : NO_PICK)} label={`${form.customer.name} is also the shipper. The name prints on our House BL.`} />}
           </Field>
           <Field label="Consignee">
             {form.consigneeToOrder
               ? <p className="bk-input bk-muted">To order</p>
               : <PartySearchField value={form.consignee.name} roles={['Importer']} tagAs={['Consignee']} placeholder="Search or add a consignee" allowAdd
                   onSelect={(p) => set('consignee', { id: p.id, name: p.name })} onClear={() => set('consignee', NO_PICK)} />}
+            {small && form.direction === 'Import' && form.customer.name && !form.consigneeToOrder && <Tick checked={form.consignee.name === form.customer.name} onChange={(v) => set('consignee', v ? { ...form.customer } : NO_PICK)} label={`${form.customer.name} is also the consignee. The name prints on our House BL.`} />}
             <Tick checked={form.consigneeToOrder} onChange={(v) => { set('consigneeToOrder', v); if (v) set('consignee', NO_PICK) }} label="To order" />
           </Field>
           <Field label="Notify party">

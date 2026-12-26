@@ -5,6 +5,7 @@ import { AdminOnlyTag } from '../ui/AdminOnlyTag'
 import { Button } from '../ui/Button'
 import { Select, TextInput } from '../ui/Field'
 import { amount } from '../rks-booking/ui'
+import { askWhy, hidingOn, RemovedFold } from '../../lib/removed'
 import { deleteSlotRate, loadSlotRates, saveSlotRate, type KlSlotRate } from '../../pages/kinetic/klSlot'
 
 const blank: Omit<KlSlotRate, 'id'> = { slotPartner: '', pol: '', pod: '', boxType: '20GP', rate: 0, currency: 'USD', validFrom: '', validTo: '', note: '', active: true }
@@ -32,6 +33,12 @@ export function KlSlotRatesCard() {
     if (!err) { setForm(null); void load() }
   }
 
+  const drop = async (r: KlSlotRate) => {
+    const why = hidingOn() ? await askWhy(`the ${r.slotPartner} rate`) : window.confirm(`Delete the ${r.slotPartner} rate? Bookings keep the slot cost already saved.`) ? '' : null
+    if (why === null) return
+    const e = await deleteSlotRate(r.id, why)
+    setMsg(e ? `Could not remove: ${e}` : hidingOn() ? 'Removed. Bookings keep the slot cost already saved.' : 'Deleted.'); void load()
+  }
   return (
     <Card>
       <CardHeader tag={<AdminOnlyTag />} title={<span className="flex items-center gap-2"><Ship size={16} className="text-accent" />Slot rates</span>}
@@ -68,7 +75,7 @@ export function KlSlotRatesCard() {
                       <td className="py-1.5 pr-3 text-text-2">{r.validFrom || r.validTo ? `${r.validFrom || '…'} to ${r.validTo || '…'}` : 'Always'}</td>
                       <td className="py-1.5 text-right">
                         <button type="button" className="mr-3 text-fs-caption text-accent" onClick={() => setForm({ ...r })}>Edit</button>
-                        <button type="button" className="text-fs-caption text-text-muted hover:text-chip-hold-fg" onClick={() => { if (window.confirm(`Delete the ${r.slotPartner} rate? Bookings keep the slot cost already saved.`)) void deleteSlotRate(r.id).then((e) => { setMsg(e ? `Could not delete: ${e}` : 'Deleted.'); void load() }) }}>Delete</button>
+                        <button type="button" className="text-fs-caption text-text-muted hover:text-chip-hold-fg" onClick={() => void drop(r)}>{hidingOn() ? 'Remove' : 'Delete'}</button>
                       </td>
                     </tr>
                   ))}
@@ -76,6 +83,7 @@ export function KlSlotRatesCard() {
                 </tbody>
               </table>
             </div>
+            <RemovedFold kinds={['slot_rate']} parent={null} version={rates} onBack={() => void load()} />
           </>
         )}
         {msg && <p className="mt-2 text-fs-caption text-text-muted" role="status">{msg}</p>}

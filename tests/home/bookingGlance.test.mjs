@@ -49,6 +49,16 @@ assert.deepEqual([daysChip('2026-12-25', '2026-12-25').text, daysChip('2026-12-2
 // many documents do not push everything else off the card
 assert.equal(whatIsLeft(base, null, ['a', 'b', 'c', 'd', 'e'], all).filter((x) => /missing/.test(x.title)).length, 3)
 
+// Kinetic (SQL 3680): on a Prepaid House BL the agent collects the freight, so the DO waits for the agent's confirmation and nothing calls it ready before that
+const agent = { ...base, do_on: null, last_day: '2027-01-20', agent_collects: true, agent_on: null, terms_missing: false, credit_waiting: false }
+assert.equal(mainAction(agent, null, all, free).label, 'Mark agent collected')
+assert.equal(alertLine(agent), '')
+assert.ok(whatIsLeft(agent, null, [], all).some((x) => x.key === 'agent' && x.go.tab === 'lifecycle'))
+assert.equal(mainAction({ ...agent, agent_on: '2026-12-24' }, null, all, free).label, 'Release the DO')
+assert.equal(whatIsLeft({ ...agent, agent_on: '2026-12-24' }, null, [], all).some((x) => x.key === 'agent'), false)
+assert.notEqual(mainAction({ ...agent, agent_collects: false, credit_waiting: true }, null, all, free)?.label, 'Release the DO')
+assert.deepEqual(whatIsLeft({ ...agent, agent_collects: false, terms_missing: true, credit_waiting: true }, null, [], all).map((x) => x.key).filter((k) => ['terms', 'credit', 'agent'].includes(k)), ['terms', 'credit'])
+
 // the one line under the phases: only what is red, in words
 assert.equal(alertLine({ ...base, boxes: 13, back: 10, last_day: '2026-12-25' }), 'Empties back: 10 of 13, by 25 Dec')
 assert.equal(alertLine({ ...base, pay: 'Pending', paid_on: null, do_on: null, last_day: '2027-01-20' }), 'Paid: not paid yet')
