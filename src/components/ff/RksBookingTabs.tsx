@@ -299,12 +299,12 @@ Save these changes?`)
       setBusy(true)
     }
     if (Object.keys(patch).filter((k) => k !== 'edit_reason').length) {
-      let res = await supabase.from('ff_shipments').update(patch).eq('id', shipment.dbId)
+      let res = await supabase.from('ff_shipments').update(patch).eq('id', shipment.dbId).select('id')
       if (res.error && /has an invoice.*reason/i.test(res.error.message)) {
         const why = await askText('This booking has an invoice.', { label: 'Reason for changing a key field', okLabel: 'Save' })
-        if (why) res = await supabase.from('ff_shipments').update({ ...patch, edit_reason: why }).eq('id', shipment.dbId)
+        if (why) res = await supabase.from('ff_shipments').update({ ...patch, edit_reason: why }).eq('id', shipment.dbId).select('id')
       }
-      error = res.error
+      error = res.error ?? (res.data?.length ? null : { message: 'You may not have access to change this booking.' }) // no row written is not a save
     }
     if (error) { setBusy(false); setMsg(`Nothing was saved. ${error.message}`); return }
     // The voyage dates go straight after the booking's change, so the save confirmation counts both writes as one Save.
