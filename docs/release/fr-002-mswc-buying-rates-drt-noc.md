@@ -16,7 +16,7 @@ Kinetic and RKS: no shared file or function changed.
 3. Website (merge to main). No server function.
 
 ## Tested
-Rate sums (`tests/cfs/buy-rates.test.mjs`, made-up rates), database rules and undo (`tests/cfs/cfs-db.sh`), full `npm run test:release`. Clicked through on a local copy: rates page, new version, bill filled, a rate raised by 1,000 and flagged, DRT NOC saved and its PDF read, phone width.
+Rate sums (`tests/cfs/buy-rates.test.mjs`, made-up rates), database rules and undo (`tests/cfs/cfs-db.sh`), full `npm run test:release` (102 of 103 at first; the record of Fedrex's own files, `tests/release/fedrex.json`, was renewed for the 11 files changed here and then passed). Clicked through on a local copy: rates page, new version, bill filled, a rate raised by 1,000 and flagged, DRT NOC saved and its PDF read, phone width.
 
 ## Not tested
 A real login on the live site. Reading a real MSWC bill from a PDF against these rates.
