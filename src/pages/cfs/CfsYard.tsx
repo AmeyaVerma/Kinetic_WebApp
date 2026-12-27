@@ -1,3 +1,4 @@
+import { stopAtBadDate } from '../../lib/badDate'
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { PageHeader } from '../../components/ui/PageHeader'
@@ -34,10 +35,11 @@ export function CfsPipelinePage() {
   const t = useTicks(rows.map((r) => r.c.id)); const [bulk, setBulk] = useState(todayIso()); const [res, setRes] = useState<BulkResult | null>(null)
   const save = (r: YardRow, d: string) => step(r, { port_in_date: d }, 'port_in', `port in ${fmtDate(d)}`)
   const mark = async (r: YardRow) => {
+    if (stopAtBadDate(document)) return
     const e = await save(r, dates[r.c.id] || todayIso())
     if (e) setErr(e); else { setErr(null); toast('Port in recorded'); y.reload() }
   }
-  const markAll = async () => { setErr(null); setRes(await runMany(rows.filter((r) => t.has(r.c.id)), 'at the port', (r) => save(r, bulk || todayIso()))); y.reload() }
+  const markAll = async () => { if (stopAtBadDate(document)) return; setErr(null); setRes(await runMany(rows.filter((r) => t.has(r.c.id)), 'at the port', (r) => save(r, bulk || todayIso()))); y.reload() }
   return (
     <>
       <PageHeader title="Pipeline" subtitle="Boxes expected, by ETA." actions={<ExportBar name="pipeline" headers={[...cols, 'ETA']} rows={rows.map((r) => [r.c.container_no, r.jo.jo_no, r.jo.customer_name, r.jo.line, r.jo.partner_code, r.jo.jo_type, r.jo.eta])} />} />
@@ -72,7 +74,7 @@ export function CfsPortPage() {
     if (free != null && (!Number.isInteger(free) || free < 0 || free > 365)) return 'Free days must be a whole number, or blank for the tariff.'
     return step(r, { cfs_in_date: d, ...(free != null ? { free_days: free } : {}) }, 'cfs_in', `CFS IN ${fmtDate(d)}${free != null ? `, ${free} free days` : ''}`)
   }
-  const allIn = async () => { setErr(null); setRes(await runMany(y.port.filter((r) => t.has(r.c.id)), 'in the CFS', (r) => save(r, bulk || todayIso(), bulkFree))); y.reload() }
+  const allIn = async () => { if (stopAtBadDate(document)) return; setErr(null); setRes(await runMany(y.port.filter((r) => t.has(r.c.id)), 'in the CFS', (r) => save(r, bulk || todayIso(), bulkFree))); y.reload() }
   return (
     <>
       <PageHeader title="Port pendency" subtitle={`Boxes at the port, not yet in the CFS. Red after ${y.redDays} days.`} actions={<ExportBar name="port-pendency" headers={[...cols, 'Port in', 'Days at port']} rows={y.port.map((r) => [r.c.container_no, r.jo.jo_no, r.jo.customer_name, r.jo.line, r.jo.partner_code, r.jo.jo_type, r.c.port_in_date, age(r)])} />} />

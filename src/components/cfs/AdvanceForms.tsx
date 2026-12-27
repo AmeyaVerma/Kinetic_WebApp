@@ -1,3 +1,4 @@
+import { stopAtBadDate } from '../../lib/badDate'
 import { useEffect, useMemo, useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
 import { useAuthStore } from '../../store/useAuthStore'
@@ -39,6 +40,7 @@ export function AdvanceForm({ of, left = 0, bankLine, onClose, onDone }: { of?: 
   const what = of ? 'refund' : KIND[f.kind].toLowerCase(); const cash = f.mode === 'Cash'
 
   const save = async () => {
+    if (stopAtBadDate()) return
     setErr(null); const amount = Number(f.amount)
     const need = [f.customer ? '' : 'the customer', amount > 0 ? '' : 'the amount', f.on ? '' : 'the date', f.ref.trim() ? '' : cash ? 'the cash receipt number' : 'the UTR or reference number', of || line || file || cash ? '' : 'the bank line or the payment advice'].filter(Boolean)
     if (need.length) { setErr(`Still needed: ${need.join(', ')}.`); return }
