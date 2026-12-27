@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Link } from 'react-router-dom'
-import { FileUp, Minus } from 'lucide-react'
+import { Minus } from 'lucide-react'
 import { fileOn, findBookings, judge, readDropped, undoFiled, useDocDrop, type Dropped, type Filed, type Verdict } from '../../lib/docDrop'
 import { RULES, sortBooking, typeLabel, type DropType, type Place } from '../../lib/dropSort'
 import { usePageActions } from '../../lib/pageActions'
 import type { Spot } from '../../lib/dropText'
 
-/** Doc Drop on Home (kr/004; a small square in the page's title row that opens a panel under it, Siddharth 27 Dec, kr/007). Files are read and filed one after the other, so two copies of one paper can never race each other. */
+/** Doc Drop on Home (kr/004; a small button in the page's title row that opens a panel under it, Siddharth 27 Dec, kr/007). Files are read and filed one after the other, so two copies of one paper can never race each other. */
 export function DocDropCard() { return useDocDrop() ? <Drop /> : null }
 
 type Step = { s: 'wait' } | { s: 'work'; text: string } | { s: 'ask'; d: Dropped; v: Verdict } | { s: 'lost'; d: Dropped; v: Verdict | null } | { s: 'done'; filed: Filed[]; auto: boolean; undone?: string } | { s: 'bad'; text: string } | { s: 'skipped' }
@@ -57,8 +57,8 @@ function Drop() {
   return <>
     {row && createPortal(
       <button ref={square} type="button" data-testid="doc-drop-open" aria-expanded={open} title="Drop documents here, or click to open" aria-label={`Doc Drop${waiting ? `, ${waiting} waiting for your answer` : ''}`} onClick={() => setOpen(!open)} {...onto}
-        className={`relative flex h-16 w-16 shrink-0 flex-col items-center justify-center gap-1 rounded-btn border border-border text-[11px] font-semibold text-text ${over ? 'bg-accent-soft' : 'bg-surface'}`}>
-        <FileUp size={20} aria-hidden="true" />{idle ? 'Doc Drop' : 'Reading…'}
+        className="ops-btn relative min-h-10 shrink-0 !px-2.5">
+        {idle ? 'Doc Drop' : 'Reading…'}
         {waiting > 0 && <span className="absolute -right-1.5 -top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-danger px-1 text-[11px] font-bold text-white" aria-hidden="true">{waiting}</span>}
       </button>, row)}
     <input ref={input} type="file" multiple hidden accept=".pdf,.jpg,.jpeg,.png,.docx,.xlsx" data-testid="doc-drop-input" onChange={(e) => { take(e.target.files); e.target.value = '' }} />
