@@ -13,6 +13,8 @@ import { Act, Say } from '../components/local/bits'
 import { LocalSheet } from '../components/local/LocalSheet'
 import { SendLocal } from '../components/local/SendLocal'
 import { ExcelLocal } from '../components/local/ExcelLocal'
+import { ReeferLocals } from '../components/invoicing/ReeferLocals'
+import { useCompanyKind } from '../lib/company'
 import { AddPort } from '../components/local/AddPort'
 import { CustomerLocal } from '../components/local/CustomerLocal'
 import { addUsedPorts, loadCustomer, loadPorts, portName, setPort, type Dir, type LcPort } from '../lib/localCharges'
@@ -33,7 +35,7 @@ function OneCustomer({ id }: { id: string }) {
 }
 
 function Standard() {
-  const admin = useIsAdmin(); const nav = useNavigate(); const [sp, setSp] = useSearchParams()
+  const admin = useIsAdmin(); const kinetic = useCompanyKind() === 'kinetic'; const nav = useNavigate(); const [sp, setSp] = useSearchParams()
   const [ports, setPorts] = useState<LcPort[] | null>(null); const [bad, setBad] = useState(''); const [say, setSay] = useState('')
   const [box, setBox] = useState<null | 'send' | 'excel' | 'port' | 'customer' | 'off'>(null)
   const load = useCallback(async () => { try { setPorts(await loadPorts()); setBad('') } catch (e) { setBad((e as Error).message) } }, [])
@@ -46,6 +48,7 @@ function Standard() {
     <div className="lc">
       <PageHeader title="Local charges" subtitle="Standard rates for all customers" actions={ports && ports.length > 0 ? <>{admin && <Act id="lc-excel" onClick={() => setBox('excel')}>Excel</Act>}<Act onClick={() => setBox('customer')}>One customer</Act><Act main id="lc-send" onClick={() => setBox('send')}>Send to customer</Act></> : undefined} />
       {bad && <Say bad>{bad}</Say>}{say && <div className="mb-3"><Say>{say}</Say></div>}
+      {kinetic && ports && <div className="mb-3.5"><ReeferLocals opened={!ports.length} /></div>}
       {ports && !ports.length && <Card className="p-6 text-center"><h2 className="text-[18px] font-semibold text-text">No ports yet</h2><p className="mx-auto my-2 max-w-md text-[14px] text-text-muted">Start with the ports of our own bookings, or pick them one by one from the sea port master.</p>
         {admin && <div className="mt-4 flex flex-wrap justify-center gap-2"><Act main id="lc-used" onClick={used}>Add ports used by our bookings</Act><Act onClick={() => setBox('port')}>+ Add port</Act></div>}</Card>}
       {ports && port && (
