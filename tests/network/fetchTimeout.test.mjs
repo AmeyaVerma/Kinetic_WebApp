@@ -22,5 +22,7 @@ const U = 'https://x.supabase.co'
 { const b = mk(0); const r = await withTimeout(b, ms)(`${U}/rest/v1/x`); ok((await r.text()).length > 0, 'the answer is still whole') }
 { const b = (u, init) => new Promise((res, rej) => { const t = setTimeout(() => res(new Response('ok')), 120); init.signal.addEventListener('abort', () => { clearTimeout(t); rej(new Error('aborted')) }) })
   const r = await withTimeout(b, { ...ms, slow: 300 })(`${U}/functions/v1/report-mail`, { method: 'POST' }); ok(r.ok, 'a server function has the longer limit') }
+{ const empty = new Response(null, { status: 204 }); Object.defineProperty(empty, 'body', { value: new ReadableStream({ start(c) { c.close() } }) }) // Chrome gives a stream here
+  let e = null, r = null; try { r = await withTimeout(() => Promise.resolve(empty), ms)(`${U}/rest/v1/rpc/save_x`, { method: 'POST' }) } catch (x) { e = x } ok(!e && r?.status === 204, 'a save that answers without content goes through') }
 if (fails) process.exit(1)
-console.log('fetchTimeout: 10 ok')
+console.log('fetchTimeout: 11 ok')

@@ -34,7 +34,7 @@ function once(base: typeof fetch, input: RequestInfo | URL, init: RequestInit | 
   let timedOut = false
   const t = setTimeout(() => { timedOut = true; ctl.abort() }, ms)
   return base(input, { ...init, signal: ctl.signal }).then(async (r) => {
-    if (!whole || !r.body) return r
+    if (!whole || !r.body || [204, 205, 304].includes(r.status)) return r // an answer without content (most saves) may not be given a body, not even an empty one
     const body = await r.arrayBuffer() // the whole answer within the limit: a line that goes quiet halfway no longer hangs the screen
     return new Response(body, { status: r.status, statusText: r.statusText, headers: r.headers })
   }).then(
