@@ -15,7 +15,7 @@ The running balance uses the RKS ledger maths (`src/lib/partyLedger.ts`), not ch
 Website only (merge to main).
 
 ## Tested
-`npm run test:release`: RESULT. GitHub tests: see the commit. `tests/cfs/customer-ledger.test.mjs`: the lines add up to the figures on top in every case. Clicked through on a local copy, also at phone width: advance, proforma paid from it, refund, ledger, statement PDF, merged customer, vendor bills tab.
+`npm run test:release`: 105 of 105. GitHub tests: passed. `tests/cfs/customer-ledger.test.mjs`: the lines add up to the figures on top in every case. Clicked through on a local copy, also at phone width: advance, proforma paid from it, refund, ledger, statement PDF, merged customer, vendor bills tab.
 
 ## Not tested
 A real login on the live site. A ledger with an issued tax invoice was checked by the test file, not on screen.
