@@ -1,7 +1,7 @@
 -- 4008 (kr/023): "Correct or delete my data". A portal user asks, an Admin answers within 30 days, and the record of it stays.
 -- Nothing is deleted by this file or by an answer: the Admin does what was agreed by hand and says so in the reply.
 set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
-do $once$ begin if exists (select 1 from public._functions_before where migration = 4008) then raise exception '4008 ran already. Nothing was changed.'; end if; end $once$;
+do $once$ begin if exists (select 1 from public._functions_before where migration = 4008) then raise exception '4008 has already been run. Nothing was changed.'; end if; end $once$;
 
 create table public.data_requests (
   id uuid primary key default gen_random_uuid(), tenant_id uuid not null references public.tenants(id), no int not null,
