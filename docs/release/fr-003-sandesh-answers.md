@@ -1,6 +1,6 @@
 # fr/003-sandesh-answers (Fedrex Terminals only)
 
-Status: ready, waiting for Siddharth's approval. Built from the answers of Sandesh sir (27 Dec 2026).
+Status: LIVE, 27 Dec 2026, approved by Siddharth. SQL 3907 and the standard rates ran first, then the website. Built from the answers of Sandesh sir (27 Dec 2026).
 
 ## What changed
 1. **Tariffs**: free days, then one storage rate per day or rates by day slab, 20 ft and 40 ft apart. "Edit rates" corrects a tariff, "New version" starts new rates on a day. A size with no rate is no longer priced with the other size's rate.

@@ -2,6 +2,17 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 27 Dec 2026: Fedrex, the answers of Sandesh sir
+
+Built in Fedrex Dev (`fr/003`). Fedrex only.
+
+- **Tariffs**: storage by day slabs, 20 and 40 ft apart, "Edit rates" and "New version". Standard rates for examination, scanning and weighment when the tariff has none. No charge is mandatory.
+- **Proforma**: storage up to the expected delivery date, approved before it goes to the customer. A later delivery gets a second invoice for the extra days, and CFS OUT waits for it.
+- **CFS IN** with port out date, trailer number and condition. Notices at 30, 60 and 90 days to the importer and the line.
+- **DSR** with the line and a sheet per line. Job steps in the office's order. Own number series per CFS.
+
+**Live steps:** SQL 3907, the standard rates, website.
+
 ## 27 Dec 2026: Fedrex, MSWC purchase rates and the NOC to DRT
 
 Built in Fedrex Dev (`fr/002`). Fedrex only.
