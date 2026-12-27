@@ -2,6 +2,16 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 27 Dec 2026: what the lines charge RKS, per POL and POD
+
+Built in Kin/Rks Dev (`kr/011`). RKS only.
+
+- **011** Local charges in RKS opens on what each shipping line charges per POL and POD, read from the line invoices uploaded on the bookings. The totals add only what came on every booking; on-carriage, toll, storage and the like stand apart. Routes without a line invoice are listed. The rates to customers are under "What we charge".
+
+**Live steps:** SQL 4004, then the website.
+
+**Roll back:** the website of before (Kin/Rks 010), then `4004_undo.sql`. Nothing is saved by it.
+
 ## 27 Dec 2026: a search that says what is going on
 
 Built in Kin/Rks Dev (`kr/010`). RKS and Kinetic.
