@@ -1,6 +1,6 @@
 # fr/004-customer-advances (Fedrex Terminals only)
 
-Status: waiting for Siddharth's approval. SQL 3908.
+Status: LIVE, 27 Dec 2026, approved by Siddharth. SQL 3908 ran first, then the website.
 
 ## What changed
 1. **Advances and deposits**: new tab in Sales invoices, also under "+ New". Money a customer pays before there is an invoice gets its own number (FAD/26-27/0001) and a receipt PDF. It is tied to its bank line, or a payment advice is attached (cash: the receipt number).
@@ -20,7 +20,7 @@ Kinetic and RKS: no shared page or function changed. `package.json` only runs on
 2. Website (merge to main). No server function.
 
 ## Tested
-`npm run test:release` with main (Kin/Rks 010) in the branch: 165 of 165. GitHub tests: passed on 57a97d3e.
+`npm run test:release` with main (Kin/Rks 011) in the branch: 104 of 104. GitHub tests: passed on edebe739.
 Database rules forward, back and forward (`tests/cfs/cfs-db.sh`): numbers, same customer only, never more than what is left, bank line never over its amount, void, refund, merge of two customers, rights. Sums and the customer guess: `tests/cfs/advances.test.mjs`. Clicked through on a local copy: advance from a bank line, form with gaps, deposit with a payment advice, proforma paid from the advance, receipt PDF, refund and its voucher, void, bank page, Finance; the list and the form also at phone width.
 
 ## Not tested

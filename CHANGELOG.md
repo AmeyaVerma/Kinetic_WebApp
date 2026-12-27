@@ -2,6 +2,16 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 27 Dec 2026: Fedrex, customer advances and deposits
+
+Built in Fedrex Dev (`fr/004`). Fedrex Terminals only.
+
+- **004** Money a customer pays before there is an invoice is recorded as an advance or deposit, from its bank line or with a payment advice, with its own number and receipt. It pays that customer's invoices from the Paid panel, and what is not used can be given back with a voucher.
+
+**Live steps:** SQL 3908, then the website.
+
+**Roll back:** the website of before (Kin/Rks 011), then `3908_undo.sql`, which stops while an advance is recorded.
+
 ## 27 Dec 2026: what the lines charge RKS, per POL and POD
 
 Built in Kin/Rks Dev (`kr/011`). RKS only.

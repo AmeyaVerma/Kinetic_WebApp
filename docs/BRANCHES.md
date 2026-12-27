@@ -13,7 +13,7 @@ Nothing goes into `main` before Siddharth has said yes to that branch. Fedrex De
 | 001 | `claude/fedrex-dev` (old name kept) | The CFS app like RKS, customer's tariff on invoices, Zoho bank lines, boxes and documents from uploads | Fedrex Dev | 3900 to 3905 | merged and live, 27 Dec | 99 of 99 on main `914475f5`, 27 Dec | `7584aa59` |
 | 002 | `fr/002-mswc-buying-rates-drt-noc` | What MSWC charges Fedrex, checked on every purchase invoice; the NOC to DRT as the CONCOR letter | Fedrex Dev | 3906 | merged and live, 27 Dec | 103 of 103 (one record of Fedrex files renewed, then passed), click-through passed | "Release: ... (Fedrex 002)" |
 | 003 | `fr/003-sandesh-answers` | Sandesh sir's answers of 27 Dec: storage by day slabs, tariff editing, proforma approval, second invoice for extra days, trailer and condition at CFS IN, 30/60/90 day notices, DSR with the line, new step order | Fedrex Dev | 3907 | merged and live, 27 Dec | full GitHub Tests run passed on the branch, click-through passed on computer and phone size | "Release: ... (Fedrex 003)" |
-| 004 | `fr/004-customer-advances` | Customer advances and deposits: from the bank line, used on invoices, given back, receipt PDF | Fedrex Dev | 3908 | waiting for approval | 165 of 165, GitHub tests passed, click-through passed on computer and phone size | |
+| 004 | `fr/004-customer-advances` | Customer advances and deposits: from the bank line, used on invoices, given back, receipt PDF | Fedrex Dev | 3908 | merged and live, 27 Dec | 104 of 104, GitHub tests passed, click-through passed on computer and phone size | "Release: ... (Fedrex 004)" |
 
 ## Kin/Rks (kr)
 
