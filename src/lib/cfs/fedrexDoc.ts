@@ -3,6 +3,7 @@ import type { RksReceipt } from '../pdf/templates/RksReceiptDocument'
 import type { FxPaper } from '../pdf/templates/FxPaperDocument'
 import type { FxLetter } from '../pdf/templates/FxLetterDocument'
 import { inWords } from './charges'
+import type { Advance } from './advances'
 
 /**
  * Fedrex documents in the RKS design (Siddharth 21 Dec 2026: "format make something like rks's and put it in invoicing. sandesh sir liked the rks thing").
@@ -349,5 +350,20 @@ export function fedrexNoticeDoc(n: { stage: number; date: string; to: { label: s
       'Under section 48 of the Customs Act, 1962, goods that are not cleared within 30 days of unloading may be sold after notice to the importer and with the permission of the proper officer.',
       ...(n.stage === 90 ? ['This is our final notice. If we do not hear from you, the case goes to Customs for disposal of the cargo, and the charges stay payable.'] : [])],
     sign: [`For ${c.legalName}${n.by ? ` (prepared by ${n.by})` : ''}`], terms: ['If the cargo has been cleared in the meantime, please send us the papers and ignore this notice.'], palette: FEDREX_PALETTE, logoSize: FEDREX_LOGO_SIZE,
+  }
+}
+
+const money2 = (n: number) => n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+/** Receipt for an advance or deposit, or the voucher for money given back. It is no tax invoice and says so. */
+export function fedrexAdvanceDoc(a: Advance, of: string | null, cust: { gstin: string | null; address: string | null } | null, c: FedrexCompany): FxPaper {
+  const back = a.kind === 'refund'; const amount = Number(a.amount)
+  return {
+    title: back ? 'REFUND VOUCHER' : a.kind === 'deposit' ? 'DEPOSIT RECEIPT' : 'ADVANCE RECEIPT', sub: 'Original for customer', watermark: a.voided_at ? 'VOID' : null, company: companyBlock(c), docNo: a.adv_no,
+    left: { label: back ? 'Paid to' : 'Received from', name: a.customer_name, lines: [cust?.address ?? '', cust?.gstin ? `GSTIN ${cust.gstin}` : ''].filter(Boolean) },
+    right: { label: 'Details', rows: [['Number', a.adv_no], ['Date', dmy(a.received_on)], ...(of ? [['Given back from', of] as [string, string]] : [])] },
+    box: { title: 'Payment', rows: [['Mode', a.mode, 'UTR / reference', a.reference], ...(a.note ? [['Note', a.note, '', ''] as [string, string, string, string]] : [])] },
+    table: { title: 'Amount', cols: [{ label: 'Description', w: 70 }, { label: 'Amount (INR)', w: 30, right: true }], rows: [[back ? `Refund of ${of ?? 'advance'}` : a.kind === 'deposit' ? 'Deposit for CFS services' : 'Advance for CFS services', money2(amount)]], total: ['Total', money2(amount)] },
+    text: [words(amount), back ? 'The amount above was paid back from the advance or deposit named here.' : 'The amount above is kept for this customer and will be set against its invoices. What is not used is given back on request.'],
+    sign: [`For ${c.legalName}${a.created_by_name ? ` (prepared by ${a.created_by_name})` : ''}`], terms: ['This is not a tax invoice.', ...(back ? [] : ['Valid only once the payment is credited to our bank account.']), 'Subject to Mumbai jurisdiction.'], palette: FEDREX_PALETTE, logoSize: FEDREX_LOGO_SIZE,
   }
 }

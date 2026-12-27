@@ -26,6 +26,7 @@ import { ageBucket, billCounts, billDue, creditByInvoice, invoiceDue, noteTotal,
 import { nextNumber, seriesKey } from '../../lib/cfs/numbers'
 import { FxPaidSidebar, PAID_GREEN } from '../../components/cfs/FxPaidSidebar'
 import type { Bill } from './CfsBills'
+import { AdvancesTab } from './CfsAdvances'
 
 export interface Inv { id: string; partner_code: string; invoice_no: string; invoice_date: string; job_order_id: string | null; lot_id: string | null; customer_id: string | null; customer_name: string; customer_gstin: string | null; customer_address: string | null; place_of_supply: string | null; bl_no: string | null; sac: string; gst_mode: 'intra' | 'inter' | 'none'; subtotal: number; cgst: number; sgst: number; igst: number; total: number; irn: string | null; status: 'draft' | 'issued' | 'cancelled'; cancel_reason: string | null; remarks: string | null; paid_amount: number; paid_on: string | null; needs_refresh?: boolean; created_at: string; zoho_ref?: string | null; proforma_no?: string | null; approved_at?: string | null; approve_note?: string | null; round_off?: number | null; due_date?: string | null; deleted_at?: string | null; delete_reason?: string | null; deleted_invoice_no?: string | null }
 export interface Note_ { id: string; kind: 'credit' | 'debit'; note_no: string; note_date: string; invoice_id: string | null; bill_id: string | null; partner_code: string | null; amount: number; gst: number; total?: number | null; reason: string; reason_code?: string | null; status: 'pending' | 'approved' | 'rejected'; decided_by_name: string | null; created_by_name: string | null; gst_mode?: 'intra' | 'inter' | 'none'; cgst?: number; sgst?: number; igst?: number; party_name?: string | null; party_gstin?: string | null; party_address?: string | null; party_state?: string | null; place_of_supply?: string | null; remarks?: string | null }
@@ -43,12 +44,12 @@ export function CfsInvoicesPage() {
   const notes = useRows<Note_>('cfs_notes', { order: 'created_at', limit: 5000 })
   const bills = useRows<Bill>('cfs_bills', { limit: 5000 })
   // Ameya (19 Dec): the open tab stays in the address, so a reload keeps it (?sub= when shown inside a merged page's own ?tab=)
-  const [tab, setTab] = useUrlParam<'inv' | 'notes' | 'reports' | 'age' | 'margin' | 'deleted'>(useInTab() ? 'sub' : 'tab', 'inv', (v) => ['notes', 'reports', 'age', 'margin', 'deleted'].includes(v))
+  const [tab, setTab] = useUrlParam<'inv' | 'advances' | 'notes' | 'reports' | 'age' | 'margin' | 'deleted'>(useInTab() ? 'sub' : 'tab', 'inv', (v) => ['advances', 'notes', 'reports', 'age', 'margin', 'deleted'].includes(v))
   const [err, setErr] = useState<string | null>(null)
   const [noteOpen, setNoteOpen] = useState<'' | 'credit' | 'debit'>('')
   const credits = useMemo(() => creditByInvoice(notes.rows), [notes.rows])
   const due = (i: Inv) => invoiceDue(i, credits)
-  const [pay, setPay] = useState<Inv | null>(null)
+  const [pay, setPay] = useState<Inv | null>(null); const [adding, setAdding] = useState(false)
   const live = invs.rows.filter((i) => i.status === 'issued')
   const showMargin = can('cfs.margin.view')
   const admin = useIsAdminView()
@@ -106,7 +107,7 @@ export function CfsInvoicesPage() {
   )
   return (
     <>
-      <PageHeader title="Sales invoices" subtitle="Proforma first, tax invoice once it is paid. Rates come from the customer’s tariff." actions={<><NewMenu items={[...(can('cfs.invoices.use') ? [['Proforma', 'Charges from the customer’s tariff; the tax invoice follows once it is paid', () => nav('/cfs/invoices/new')]] : []), ...(can('cfs.bills.use') ? [['Purchase', 'Upload the vendor’s invoice', () => nav('/cfs/bills')]] : []), ...(can('cfs.notes.use') ? [['Debit note', 'Further charges against a tax invoice', () => setNoteOpen('debit')], ['Credit note', 'Reduce or cancel a tax invoice', () => setNoteOpen('credit')]] : [])] as [string, string, () => void][]} /></>} />
+      <PageHeader title="Sales invoices" subtitle="Proforma first, tax invoice once it is paid. Rates come from the customer’s tariff." actions={<><NewMenu items={[...(can('cfs.invoices.use') ? [['Proforma', 'Charges from the customer’s tariff; the tax invoice follows once it is paid', () => nav('/cfs/invoices/new')], ['Advance or deposit', 'Money a customer pays before there is an invoice', () => { setTab('advances'); setAdding(true) }]] : []), ...(can('cfs.bills.use') ? [['Purchase', 'Upload the vendor’s invoice', () => nav('/cfs/bills')]] : []), ...(can('cfs.notes.use') ? [['Debit note', 'Further charges against a tax invoice', () => setNoteOpen('debit')], ['Credit note', 'Reduce or cancel a tax invoice', () => setNoteOpen('credit')]] : [])] as [string, string, () => void][]} /></>} />
       {!inTab && <FxHeroFigures>{[
         <Stat key="m" label="Issued this month" value={invs.loading ? undefined : thisMonth.length} note={admin && !invs.loading ? `₹ ${inr(thisMonth.reduce((s2, i) => s2 + i.total, 0))}` : 'Tax invoices'} onClick={() => { setOnlyNoZoho(false); setTab('inv') }} />,
         <Stat key="u" label="Waiting for payment" value={invs.loading ? undefined : unpaid.length} tone={unpaid.length ? 'warn' : undefined} note={admin && !invs.loading ? `₹ ${inr(unpaid.reduce((s2, i) => s2 + due(i), 0))} due` : 'Issued, not fully paid'} onClick={() => setTab('age')} />,
@@ -115,7 +116,7 @@ export function CfsInvoicesPage() {
       ]}</FxHeroFigures>}
       <ErrorLine msg={err ?? invs.error} />
       {noZoho.length > 0 && !inTab && <div className="mb-4 max-w-[720px]"><NotInZohoCard limit={3} onShowAll={() => { setOnlyNoZoho(true); setTab('inv') }} /></div>}
-      <Pills value={tab} onChange={setTab} items={[{ key: 'inv', label: 'Invoices', n: invs.rows.length }, { key: 'notes', label: 'Credit and debit notes', n: notes.rows.length }, { key: 'reports', label: 'Reports' }, { key: 'age', label: 'Outstanding and payable' }, ...(showMargin ? [{ key: 'margin' as const, label: 'Margin (Admin)' }] : []), ...(admin && deleted.length ? [{ key: 'deleted' as const, label: 'Deleted drafts', n: deleted.length }] : [])]} />
+      <Pills value={tab} onChange={setTab} items={[{ key: 'inv', label: 'Invoices', n: invs.rows.length }, { key: 'advances', label: 'Advances and deposits' }, { key: 'notes', label: 'Credit and debit notes', n: notes.rows.length }, { key: 'reports', label: 'Reports' }, { key: 'age', label: 'Outstanding and payable' }, ...(showMargin ? [{ key: 'margin' as const, label: 'Margin (Admin)' }] : []), ...(admin && deleted.length ? [{ key: 'deleted' as const, label: 'Deleted drafts', n: deleted.length }] : [])]} />
       {tab === 'inv' && (
         <>
           <div className="pill-row mb-4 flex flex-wrap items-center justify-between gap-2 text-[13px] text-mut"><div className="flex flex-wrap items-center gap-3"><Pills value={st} onChange={setSt} items={[{ key: 'all', label: 'All', n: invs.rows.length }, ...(cfg.map.proforma_approval !== 'off' ? [{ key: 'approve' as const, label: 'To approve', n: invs.rows.filter(waits).length }] : []), ...(['proforma', 'due', 'paid', 'cancelled'] as const).map((k) => ({ key: k, label: { proforma: 'Proforma', due: 'To receive', paid: 'Paid', cancelled: 'Cancelled' }[k], n: invs.rows.filter((i) => stateOf(i) === k).length }))]} /><Input className="max-w-[260px]" placeholder="Number, customer, BL or job order" value={q} onChange={(e) => setQ(e.target.value)} /></div>
@@ -126,6 +127,7 @@ export function CfsInvoicesPage() {
           </Table>
         </>
       )}
+      {tab === 'advances' && <AdvancesTab invs={allInvs.rows} adding={adding} onAdded={() => setAdding(false)} />}
       {tab === 'notes' && (
         <Table head={['Note', 'Date', 'Against', 'Total', 'Reason', 'Status', '', '']} empty="No notes.">
           {notes.rows.map((n) => <Tr key={n.id}><Td bold>{n.kind === 'credit' ? 'CN' : 'DN'} {n.note_no}</Td><Td>{fmtDate(n.note_date)}</Td><Td>{invs.rows.find((i) => i.id === n.invoice_id)?.invoice_no ?? bills.rows.find((b) => b.id === n.bill_id)?.bill_no ?? ''}</Td><Td right>{inr(noteTotal(n))}</Td><Td>{n.reason}</Td>

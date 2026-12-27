@@ -5,6 +5,7 @@ import { supabase } from '../../lib/supabaseClient'
 import { useAuthStore } from '../../store/useAuthStore'
 import { fmtDate, inr, todayIso, useCfsTenant } from '../../lib/cfs/core'
 import { billDue, billNet, SMALL, tdsOf, toReceive } from '../../lib/cfs/money'
+import { KIND, type AdvLeft } from '../../lib/cfs/advances'
 import { uploadProblem } from '../../lib/uploadRules'
 import { openInTab } from '../../lib/openFile'
 import { isTopDialog, useDialogKeys } from '../ui/useDialogKeys'
@@ -23,7 +24,7 @@ export interface PaidInvoice { id: string; invoice_no: string; proforma_no?: str
 export interface PaidBill { id: string; bill_no: string; vendor_name: string; subtotal: number; total: number; paid_amount: number; net_payable?: number | null; tds_amount?: number | null; status?: string | null; job_order_id: string | null }
 /** One panel for both sides: money in on a sales invoice, money out on a purchase bill. */
 export type PaidFor = { side: 'in'; inv: PaidInvoice; /** approved credit less debit notes */ credit: number } | { side: 'out'; bill: PaidBill }
-interface Pay { id: string; on: string; mode: string; reference: string | null; amount: number; tds: number; advice_path: string | null; tds_letter_path: string | null; bank_txn_id: string | null; voided_at: string | null; void_reason: string | null; created_by_name: string | null }
+interface Pay { id: string; on: string; mode: string; reference: string | null; amount: number; tds: number; advice_path: string | null; tds_letter_path: string | null; bank_txn_id: string | null; advance_id?: string | null; voided_at: string | null; void_reason: string | null; created_by_name: string | null }
 interface Line { id: string; txn_date: string; narration: string | null; ref: string | null; amount: number; free: number }
 
 /**
@@ -37,7 +38,7 @@ export function FxPaidSidebar({ what, bankLine, onClose, onChanged }: { what: Pa
   const use = can(isIn ? 'cfs.invoices.use' : 'cfs.bills.use')
   const no = isIn ? (what.inv.status === 'draft' ? what.inv.proforma_no || what.inv.invoice_no : what.inv.invoice_no) : what.bill.bill_no
   const taxable = Number(isIn ? what.inv.subtotal : what.bill.subtotal)
-  const [rows, setRows] = useState<Pay[] | null>(null); const [lines, setLines] = useState<Line[]>([])
+  const [rows, setRows] = useState<Pay[] | null>(null); const [lines, setLines] = useState<Line[]>([]); const [advs, setAdvs] = useState<AdvLeft[]>([])
   const [how, setHow] = useState<'tds' | 'full' | null>(isIn ? null : 'full')
   const [rate, setRate] = useState('2'); const [amount, setAmount] = useState(''); const [typed, setTyped] = useState(false)
   const [on, setOn] = useState(todayIso()); const [mode, setMode] = useState('NEFT/RTGS'); const [utr, setUtr] = useState(''); const [file, setFile] = useState<File | null>(null)
@@ -50,7 +51,7 @@ export function FxPaidSidebar({ what, bankLine, onClose, onChanged }: { what: Pa
     if (error) setMsg({ ok: false, text: error.message })
     setRows(((data as Record<string, unknown>[] | null) ?? []).map((r) => ({ ...(r as unknown as Pay), on: String(r.received_on ?? r.paid_on ?? ''), tds: Number(r.tds_amount ?? 0), tds_letter_path: (r.tds_letter_path as string | null) ?? null })))
   }, [id, isIn])
-  const loadLines = useCallback(async () => { if (!use) return; const { data } = await supabase.rpc('cfs_bank_free', { p_side: isIn ? 'in' : 'out' }); setLines((data as Line[] | null) ?? []) }, [isIn, use])
+  const loadLines = useCallback(async () => { if (!use) return; const { data } = await supabase.rpc('cfs_bank_free', { p_side: isIn ? 'in' : 'out' }); setLines((data as Line[] | null) ?? []); if (isIn) { const a = await supabase.rpc('cfs_advances_left', { p_invoice: id }); setAdvs((a.data as AdvLeft[] | null) ?? []) } }, [isIn, use, id])
   useEffect(() => { void load(); void loadLines() }, [load, loadLines])
   const panel = useRef<HTMLElement>(null)
   useDialogKeys(panel, true, 'window')
@@ -71,8 +72,9 @@ export function FxPaidSidebar({ what, bankLine, onClose, onChanged }: { what: Pa
   // the customer cuts TDS in whole rupees: up to a rupee of difference goes into the TDS, so the invoice closes
   const off = r2(balance - tdsNow - cash); const tdsSave = tdsNow > 0 && cash > 0 && Math.abs(off) <= 1 && tdsNow + off > 0 ? r2(tdsNow + off) : tdsNow
   const left = r2(balance - tdsSave - cash); const full = cash > 0 && Math.abs(left) < SMALL; const over = left <= -SMALL
-  const fromBank = sure !== '' && sure !== 'hand'; const isCash = mode === 'Cash'
-  const need = [!how ? 'how the customer paid' : '', cash > 0 ? '' : 'the amount', utr.trim() ? '' : isCash ? 'the cash receipt no.' : 'the UTR / reference no.', file || fromBank || isCash || !isIn ? '' : 'the payment advice (or pick the bank line)', sure ? '' : isIn ? 'the tick that the money came in' : 'the tick that the money went out'].filter(Boolean)
+  // money the customer already keeps with us: its UTR, advice and bank line stand on the advance
+  const adv = advs.find((a) => sure === `adv:${a.id}`); const fromBank = sure !== '' && sure !== 'hand' && !adv; const isCash = mode === 'Cash'
+  const need = [!how ? 'how the customer paid' : '', cash > 0 ? '' : 'the amount', utr.trim() || adv ? '' : isCash ? 'the cash receipt no.' : 'the UTR / reference no.', file || fromBank || adv || isCash || !isIn ? '' : 'the payment advice (or pick the bank line)', sure ? '' : isIn ? 'the tick that the money came in' : 'the tick that the money went out'].filter(Boolean)
   const words = `${no} ${isIn ? what.inv.invoice_no : ''}`.toLowerCase().split(/\s+/).filter((w) => w.length > 3)
   const party = isIn ? what.inv.customer_name : what.bill.vendor_name; const partyWord = party.toLowerCase().split(/[^a-z0-9]+/).find((w) => w.length > 3)
   const score = (l: Line) => { const t = `${l.narration ?? ''} ${l.ref ?? ''}`.toLowerCase(); return (Math.abs(l.free - toGet) <= 1 ? 4 : 0) + (words.some((w) => t.includes(w)) ? 3 : 0) + (partyWord && t.includes(partyWord) ? 2 : 0) }
@@ -80,6 +82,7 @@ export function FxPaidSidebar({ what, bankLine, onClose, onChanged }: { what: Pa
   const shown = all || q ? hit : hit.slice(0, 5)
 
   const pickLine = (l: Line) => { setSure(l.id); setOn(l.txn_date > todayIso() ? todayIso() : l.txn_date); setAmount(String(r2(Math.min(l.free, Math.abs(l.free - toGet) <= 1 ? l.free : toGet)))); setTyped(true); if (!utr.trim() && l.ref) setUtr(l.ref.slice(0, 60).toUpperCase()) }
+  const takeAdv = (a: AdvLeft) => { setSure(`adv:${a.id}`); setOn(todayIso()); setAmount(String(r2(Math.min(Number(a.left_amount), toGet)))); setTyped(true); setFile(null) }
   const given = useRef(false)
   useEffect(() => { const l = lines.find((x) => x.id === bankLine); if (l && how && !given.current) { given.current = true; pickLine(l) } }, [lines, how, bankLine]) // eslint-disable-line react-hooks/exhaustive-deps
   const onPaste = (e: ClipboardEvent) => {
@@ -101,13 +104,13 @@ export function FxPaidSidebar({ what, bankLine, onClose, onChanged }: { what: Pa
     setBusy(true)
     const path = file ? await put(file) : null
     if (file && !path) { setBusy(false); return }
-    const base = { tenant_id: tenant, mode, reference: utr.trim(), amount: cash, advice_path: path, bank_txn_id: fromBank ? sure : null, created_by_name: me }
+    const base = { tenant_id: tenant, mode, reference: utr.trim(), amount: cash, advice_path: path, bank_txn_id: fromBank ? sure : null, created_by_name: me, ...(adv ? { mode: 'Advance', reference: adv.adv_no, advance_id: adv.id } : {}) }
     const { error } = isIn
-      ? await supabase.from('cfs_receipts').insert({ ...base, invoice_id: id, received_on: on, tds_amount: tdsSave, paid_how: how, note: `${how === 'tds' ? TDS_CUT : TDS_NONE}. ${fromBank ? 'Matched to the bank line.' : 'Confirmed by hand.'}` })
+      ? await supabase.from('cfs_receipts').insert({ ...base, invoice_id: id, received_on: on, tds_amount: tdsSave, paid_how: how, note: `${how === 'tds' ? TDS_CUT : TDS_NONE}. ${adv ? `From ${adv.kind} ${adv.adv_no}.` : fromBank ? 'Matched to the bank line.' : 'Confirmed by hand.'}` })
       : await supabase.from('cfs_bill_payments').insert({ ...base, bill_id: id, paid_on: on, note: fromBank ? 'Matched to the bank line.' : 'Confirmed by hand.' })
     if (error) { setBusy(false); setMsg({ ok: false, text: error.message }); return }
     const jo = isIn ? what.inv.job_order_id : what.bill.job_order_id
-    if (jo && isIn) await supabase.from('cfs_jo_events').insert({ tenant_id: tenant, job_order_id: jo, kind: 'payment', detail: `₹ ${inr(cash)}${tdsSave ? ` + TDS ₹ ${inr(tdsSave)}` : ''} against ${no} by ${mode} ${utr.trim()}`, by_name: me })
+    if (jo && isIn) await supabase.from('cfs_jo_events').insert({ tenant_id: tenant, job_order_id: jo, kind: 'payment', detail: `₹ ${inr(cash)}${tdsSave ? ` + TDS ₹ ${inr(tdsSave)}` : ''} against ${no} ${adv ? `from ${adv.kind} ${adv.adv_no}` : `by ${mode} ${utr.trim()}`}`, by_name: me })
     setUtr(''); setFile(null); setSure(''); setTyped(false); setBusy(false)
     await Promise.all([load(), loadLines()]); onChanged()
     setMsg({ ok: true, text: full ? (isIn ? `Paid.${what.inv.status === 'draft' ? ' The tax invoice can be issued now.' : ' The receipt can be made now.'}${tdsSave ? ' Upload the TDS declaration here when it comes.' : ''}` : 'Paid.') : `Saved. ₹ ${inr(left)} is still due.` })
@@ -142,7 +145,11 @@ export function FxPaidSidebar({ what, bankLine, onClose, onChanged }: { what: Pa
               {how === 'tds' && <div className="flex items-center justify-between gap-2"><span>TDS at <select aria-label="TDS rate" value={rate} onChange={(e) => { setRate(e.target.value); setTyped(false) }} className="h-8 rounded border border-line bg-card px-1.5 font-mono">{['0.1', '1', '2', '10'].map((x) => <option key={x} value={x}>{x}%</option>)}</select> of taxable ₹ {inr(taxable)}{tdsBefore > 0 ? ` (₹ ${inr(tdsBefore)} already recorded)` : ''}</span><b className="font-mono">₹ {inr(tdsSave)}</b></div>}
               <div className={`flex items-center justify-between ${how === 'tds' ? 'mt-2 border-t border-line pt-2' : ''}`}><span className="font-semibold">Amount to be received</span><b className="font-mono">₹ {inr(toGet)}</b></div></div>}
           </div>}
-          {open && how && <>
+          {open && how && isIn && advs.length > 0 && <div className="rounded-[10px] border border-line px-4 py-3.5 text-[13px]"><p className="mb-2 font-semibold">This customer has money with us</p><div className="space-y-1.5">{advs.map((a) => { const on_ = sure === `adv:${a.id}`; return (
+            <div key={a.id} className={`flex items-center justify-between gap-2 rounded-[10px] border px-3 py-2 ${on_ ? 'border-acc bg-accs' : 'border-line'}`}><span>{KIND[a.kind]} {a.adv_no} · {fmtDate(a.received_on)} · <b className="font-mono">₹ {inr(Number(a.left_amount))}</b> left</span>{on_ ? <button type="button" className="shrink-0 font-semibold text-acc" onClick={() => { setSure(''); setTyped(false) }}>Picked, undo</button> : <Button size="sm" variant="secondary" onClick={() => takeAdv(a)}>Use</Button>}</div>) })}</div>
+            {adv && <div className="mt-3 grid gap-x-4 gap-y-3 sm:grid-cols-2"><Lab label="Amount to take from it (₹)"><Input inputMode="decimal" value={amount} onChange={(e) => { setAmount(e.target.value.replace(/[^\d.]/g, '')); setTyped(true) }} /></Lab><Lab label="Date used"><Input type="date" max={todayIso()} value={on} onChange={(e) => setOn(e.target.value)} /></Lab></div>}
+            {adv && cash > 0 && !full && !over && <p className="mt-2 text-[12px] text-mut">₹ {inr(left)} will still be due. Save this with Pending, then record the rest.</p>}{adv && over && <p className="mt-2 text-[12px] font-medium text-er">₹ {inr(-left)} more than is due.</p>}</div>}
+          {open && how && !adv && <>
             <div>{step(n0, !need.some((x) => /UTR|receipt no|advice|amount/.test(x)), isIn ? 'Payment advice and UTR' : 'Payment and UTR')}
               <div className="grid gap-x-4 gap-y-3 sm:grid-cols-2">
                 <Lab label={isIn ? 'Amount received (₹)' : 'Amount paid (₹)'}><Input inputMode="decimal" value={amount} onChange={(e) => { setAmount(e.target.value.replace(/[^\d.]/g, '')); setTyped(true) }} /></Lab>
@@ -159,13 +166,14 @@ export function FxPaidSidebar({ what, bankLine, onClose, onChanged }: { what: Pa
                 {shown.map(({ l, s }) => <div key={l.id} className={`flex items-center justify-between gap-2 rounded-[10px] border px-3 py-2 text-[12.5px] ${sure === l.id ? 'border-acc bg-accs' : 'border-line'}`}><span className="min-w-0"><span className="block truncate">{fmtDate(l.txn_date)} · <b className="font-mono">{inr(l.amount)}</b>{l.free < l.amount - 0.01 ? ` (${inr(l.free)} free)` : ''} · {l.narration || l.ref}</span>{s >= 4 && <span className="block text-[11.5px] text-ok">{s >= 6 ? 'Amount and name or number match' : 'Amount matches'}</span>}</span>
                   {sure === l.id ? <button type="button" className="shrink-0 font-semibold text-acc" onClick={() => setSure('')}>Picked, undo</button> : <Button size="sm" variant="secondary" onClick={() => pickLine(l)}>Pick</Button>}</div>)}
                 {!q && hit.length > 5 && <button type="button" className="text-[12px] text-acc hover:underline" onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show all ${hit.length} lines`}</button>}{!shown.length && <p className="text-[12.5px] text-mut">No line matches the search.</p>}</div>}
+              {isIn && fromBank && (lines.find((l) => l.id === sure)?.free ?? 0) - cash >= 1 && <p className="mb-2 text-[12px] text-mut">₹ {inr(lines.find((l) => l.id === sure)!.free - cash)} of this bank line stays open. It can be kept as an advance: Bank, button Advance.</p>}
               <label className="flex items-center gap-2 text-[13px]"><input type="checkbox" className="accent-[var(--acc)]" checked={sure === 'hand'} onChange={(e) => setSure(e.target.checked ? 'hand' : '')} />{lines.length ? 'Not in the list: ' : ''}I checked the money {isIn ? 'is in' : 'left'} the bank account</label></div>
           </>}
           {done && <p className="rounded-[10px] bg-oks px-4 py-3 text-[13px] font-medium text-ok">{isIn ? 'Paid in full.' : 'This bill is paid in full.'}</p>}
           {!use && !done && <p className="text-[13px] text-mut">You can see the payments but not record one.</p>}
           {!!rows?.length && <div><p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-mut">Payments recorded</p><div className="space-y-2">{rows.map((r) => (
             <div key={r.id} className={`rounded-[10px] border border-line px-3 py-2.5 text-[12.5px] ${r.voided_at ? 'text-mut' : ''}`}><div className={`flex items-center justify-between gap-2 ${r.voided_at ? 'line-through' : ''}`}><span>{fmtDate(r.on)} · {r.mode} · <span className="font-mono">{r.reference ?? ''}</span></span><span className="font-mono">{inr(r.amount)}{r.tds ? ` + TDS ${inr(r.tds)}` : ''}</span></div>
-              <div className="mt-1 flex flex-wrap items-center justify-between gap-2 text-mut"><span className="flex flex-wrap items-center gap-2">{r.advice_path ? <button type="button" className="text-acc hover:underline" onClick={() => void openCfsFile(r.advice_path!)}>Payment advice</button> : r.bank_txn_id ? 'Bank line matched' : 'No payment advice'}{r.created_by_name ? ` · ${r.created_by_name}` : ''}
+              <div className="mt-1 flex flex-wrap items-center justify-between gap-2 text-mut"><span className="flex flex-wrap items-center gap-2">{r.advice_path ? <button type="button" className="text-acc hover:underline" onClick={() => void openCfsFile(r.advice_path!)}>Payment advice</button> : r.advance_id ? 'From the customer’s advance' : r.bank_txn_id ? 'Bank line matched' : 'No payment advice'}{r.created_by_name ? ` · ${r.created_by_name}` : ''}
                 {isIn && r.tds > 0 && !r.voided_at && (r.tds_letter_path ? <button type="button" className="text-acc hover:underline" onClick={() => void openCfsFile(r.tds_letter_path!)}>TDS declaration</button> : <><span className="text-wa">TDS declaration not received</span>{use && <UploadButton variant="secondary" busy={busy} onFile={(f) => void letter(r, f)}>Upload</UploadButton>}</>)}</span>
                 {r.voided_at ? <span>Voided: {r.void_reason}</span> : use && (voiding === r.id ? <span className="flex items-center gap-1"><Input aria-label="Reason for voiding" placeholder="Reason" value={why} onChange={(e) => setWhy(e.target.value)} /><Button size="sm" onClick={() => voidIt(r)}>Void</Button></span> : <button type="button" className="hover:underline" onClick={() => { setVoiding(r.id); setWhy('') }}>Void</button>)}</div></div>))}</div></div>}
           {msg && !open && <p role="status" className={msg.ok ? 'text-ok' : 'text-er'}>{msg.text}</p>}
