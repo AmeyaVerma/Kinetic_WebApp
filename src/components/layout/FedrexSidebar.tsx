@@ -54,7 +54,7 @@ export function FedrexSidebarContent() {
     <div className="flex h-full flex-col bg-side px-3 py-4 text-sidei">
       {/* RKS rule (FINAL_A): the header is the logo alone, on a white tile */}
       <div className="flex items-center px-2 pb-[18px] pt-1.5">
-        <div className="fx-logo-tile inline-flex items-center rounded-[8px] bg-white px-2.5 py-1.5"><img src="/brand/fedrex-mark.webp" width={600} height={124} alt="Fedrex Terminals" className="h-[20px] w-auto object-contain" /></div>
+        <div className="fx-logo-tile inline-flex items-center rounded-[8px] bg-white px-2.5 py-1.5"><img src="/brand/fedrex-mark.png" alt="Fedrex Terminals" className="h-[20px] w-auto object-contain" /></div>
       </div>
       <nav className="-mx-3 flex-1 overflow-y-auto px-3" aria-label="Main">
         {GROUPS.map((g, gi) => {

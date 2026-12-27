@@ -89,7 +89,7 @@ export function FedrexTopNav() {
   return (
     <header className="rks-topnav" data-testid="fedrex-topnav">
       <div className="flex min-w-0 items-center gap-3 lg:gap-5">
-        <NavLink to="/home" aria-label="Fedrex Terminals, Home" className="fx-logo-tile relative shrink-0"><SeasonHat left="-5px" /><img src="/brand/fedrex-mark-white.webp" width={600} height={124} alt="Fedrex Terminals" className="h-[16px] w-auto lg:h-[19px]" /></NavLink>
+        <NavLink to="/home" aria-label="Fedrex Terminals, Home" className="fx-logo-tile relative shrink-0"><SeasonHat left="-5px" /><img src="/brand/fedrex-mark-white.png" alt="Fedrex Terminals" className="h-[16px] w-auto lg:h-[19px]" /></NavLink>
         <div className="rks-topnav-tools shell-tools-left flex shrink-0 items-center gap-1.5 sm:gap-2"><CompanySwitcher /><span className="hidden sm:contents"><CfsSelector /></span></div>
         <span aria-hidden="true" className="shell-tools-sep hidden shrink-0 xl:block" />
       </div>

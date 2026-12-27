@@ -34,7 +34,7 @@ export function CompanyVeil({ kind, leaving = false, waiting = false, onClick }:
           ? <RksGlassLogo className="sd-veil-logo sd-veil-logo-rks" />
           : kind === 'kinetic'
             ? <img src="/brand/kinetic-line-light.webp" width={800} height={105} alt="Kinetic Line" className="sd-veil-logo sd-veil-logo-kl" draggable={false} />
-            : <img src="/brand/fedrex-mark-white.webp" width={600} height={124} alt="Fedrex Terminals" className="sd-veil-logo sd-veil-logo-fx" draggable={false} />}
+            : <img src="/brand/fedrex-mark-white.png" alt="Fedrex Terminals" className="sd-veil-logo sd-veil-logo-fx" draggable={false} />}
         <p className="sd-veil-name">{`Opening ${NAME[kind]}`}</p>
       </div>
     </div>

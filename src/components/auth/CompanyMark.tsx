@@ -7,7 +7,7 @@ import { RksGlassLogo } from '../layout/RksGlassLogo'
  *  the page with no white box (Siddharth, 22 Dec: "change the logos as in the erp"). RKS is drawn (RksGlassLogo). */
 const BAR_LOGO: Partial<Record<CompanyKind, { src: string; height: number }>> = {
   kinetic: { src: '/brand/kinetic-line-light.webp', height: 26 },
-  fedrex: { src: '/brand/fedrex-mark-white.webp', height: 22 },
+  fedrex: { src: '/brand/fedrex-mark-white.png', height: 22 },
 }
 
 /**
