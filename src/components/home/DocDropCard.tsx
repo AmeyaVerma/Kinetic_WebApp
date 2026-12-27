@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Link } from 'react-router-dom'
-import { FileUp } from 'lucide-react'
+import { Minus } from 'lucide-react'
 import { fileOn, findBookings, judge, readDropped, undoFiled, useDocDrop, type Dropped, type Filed, type Verdict } from '../../lib/docDrop'
 import { RULES, sortBooking, typeLabel, type DropType, type Place } from '../../lib/dropSort'
+import { usePageActions } from '../../lib/pageActions'
 import type { Spot } from '../../lib/dropText'
 
-/** Doc Drop on Home (kr/004). Files are read and filed one after the other, so two copies of one paper can never race each other. */
+/** Doc Drop on Home (kr/004; a small button in the page's title row that opens a panel under it, Siddharth 27 Dec, kr/007). Files are read and filed one after the other, so two copies of one paper can never race each other. */
 export function DocDropCard() { return useDocDrop() ? <Drop /> : null }
 
 type Step = { s: 'wait' } | { s: 'work'; text: string } | { s: 'ask'; d: Dropped; v: Verdict } | { s: 'lost'; d: Dropped; v: Verdict | null } | { s: 'done'; filed: Filed[]; auto: boolean; undone?: string } | { s: 'bad'; text: string } | { s: 'skipped' }
@@ -16,7 +17,7 @@ const said = (e: unknown) => (e instanceof Error && e.message ? e.message : 'It 
 let nextKey = 1
 
 function Drop() {
-  const [items, setItems] = useState<Item[]>([]), [over, setOver] = useState(false), [note, setNote] = useState('')
+  const [items, setItems] = useState<Item[]>([]), [over, setOver] = useState(false), [note, setNote] = useState(''), [open, setOpen] = useState(false)
   const input = useRef<HTMLInputElement>(null), line = useRef<Promise<void>>(Promise.resolve())
   const set = useCallback((key: number, step: Step) => setItems((l) => l.map((x) => (x.key === key ? { ...x, step } : x))), [])
 
@@ -39,6 +40,7 @@ function Drop() {
   const take = (list: FileList | File[] | null) => {
     const all = [...(list ?? [])]
     if (!all.length) return
+    setOpen(true)
     setNote(all.length > MOST ? `Only the first ${MOST} files were taken. Drop the rest after these.` : '')
     const add = all.slice(0, MOST).map((file): Item => ({ key: nextKey++, file, step: { s: 'wait' } }))
     setItems((l) => [...add, ...l])
@@ -47,26 +49,33 @@ function Drop() {
   const drop = (key: number) => setItems((l) => l.filter((x) => x.key !== key))
   const idle = items.every((x) => x.step.s !== 'wait' && x.step.s !== 'work'), asking = items.some((x) => x.step.s === 'ask' || x.step.s === 'lost')
 
-  return (
-    <section className="ops-card overflow-hidden !p-0" aria-label="Doc Drop" data-testid="doc-drop">
-      <div onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setOver(true) } }} onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(false) }}
-        onDrop={(e) => { e.preventDefault(); setOver(false); take(e.dataTransfer.files) }}
-        className={`flex flex-wrap items-center gap-x-4 gap-y-3 px-5 py-4 ${over ? 'bg-accent-soft' : ''}`} style={over ? { outline: '2px dashed var(--accent, var(--acc))', outlineOffset: -6 } : undefined}>
-        <FileUp size={20} className="shrink-0 text-text-muted" aria-hidden="true" />
-        <div className="min-w-0 flex-1 basis-56">
-          <h2 className="text-[14px] font-semibold text-text">Doc Drop</h2>
-          <p className="text-[13px] text-text-muted"><span className="max-sm:hidden">Drop documents here. </span>Each one is filed on its booking by itself; you are asked only when it is not clear.</p>
-        </div>
-        <button type="button" className="ops-btn min-h-10" onClick={() => input.current?.click()}>Choose files</button>
-        <input ref={input} type="file" multiple hidden accept=".pdf,.jpg,.jpeg,.png,.docx,.xlsx" data-testid="doc-drop-input" onChange={(e) => { take(e.target.files); e.target.value = '' }} />
+  const waiting = items.filter((x) => x.step.s === 'ask' || x.step.s === 'lost').length, square = useRef<HTMLButtonElement>(null), row = usePageActions()
+  const small = () => { setOpen(false); square.current?.focus() }
+  const onto = {
+    onDragOver: (e: React.DragEvent) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setOver(true) } }, onDragLeave: (e: React.DragEvent) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(false) },
+    onDrop: (e: React.DragEvent) => { e.preventDefault(); setOver(false); take(e.dataTransfer.files) }, style: over ? { outline: '2px dashed var(--accent, var(--acc))', outlineOffset: -6 } : undefined }
+  return <>
+    {row && createPortal(
+      <button ref={square} type="button" data-testid="doc-drop-open" aria-expanded={open} title="Drop documents here, or click to open" aria-label={`Doc Drop${waiting ? `, ${waiting} waiting for your answer` : ''}`} onClick={() => setOpen(!open)} {...onto}
+        className="ops-btn relative !h-auto min-h-[30px] shrink-0 self-stretch !px-2.5">
+        {idle ? 'Doc Drop' : 'Reading…'}
+        {waiting > 0 && <span className="absolute -right-1.5 -top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-danger px-1 text-[11px] font-bold text-white" aria-hidden="true">{waiting}</span>}
+      </button>, row)}
+    <input ref={input} type="file" multiple hidden accept=".pdf,.jpg,.jpeg,.png,.docx,.xlsx" data-testid="doc-drop-input" onChange={(e) => { take(e.target.files); e.target.value = '' }} />
+    {open && <section className={`ops-card overflow-hidden !p-0 ${over ? 'bg-accent-soft' : ''}`} aria-label="Doc Drop" data-testid="doc-drop-panel" {...onto}>
+      <div className="flex items-center gap-3 px-5 py-3">
+        <div className="min-w-0 flex-1"><h2 className="text-[14px] font-semibold text-text">Doc Drop</h2>
+          <p className="text-[13px] text-text-muted"><span className="max-sm:hidden">Drop documents here. </span>Each one is filed on its booking by itself; you are asked only when it is not clear.</p></div>
+        <button type="button" className="ops-btn min-h-9 shrink-0" onClick={() => input.current?.click()}>Choose files</button>
+        <button type="button" aria-label="Make it small" title="Make it small" data-testid="doc-drop-small" onClick={small} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-btn text-text-muted hover:bg-surface-2"><Minus size={16} /></button>
       </div>
       {note && <p className="border-t border-border px-5 py-2 text-[13px] text-text-muted" role="status">{note}</p>}
       {items.length > 0 && <ul className="divide-y divide-border border-t border-border" aria-live="polite">
         {items.map((it) => <li key={it.key} className="px-5 py-3" data-testid="doc-drop-row"><Row it={it} set={set} close={() => drop(it.key)} /></li>)}
       </ul>}
       {items.length > 1 && idle && !asking && <div className="border-t border-border px-5 py-2 text-right"><button type="button" className="ops-link min-h-8 text-[13px]" onClick={() => setItems([])}>Clear the list</button></div>}
-    </section>
-  )
+    </section>}
+  </>
 }
 
 function Row({ it, set, close }: { it: Item; set: (key: number, s: Step) => void; close: () => void }) {

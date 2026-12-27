@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { useInTab } from './inTab'
 import { InHero } from './heroSlot'
 import { SaveView } from '../list/SaveView'
+import { setPageActions } from '../../lib/pageActions'
 
 /** Page title (20 / 600), a quiet subtitle, optional tag next to the title (e.g. <AdminOnlyTag />), and the actions on the right.
  *  Give at most one primary button in `actions`. */
@@ -29,7 +30,7 @@ export function PageHeader({ title, subtitle, actions, tag }: { title: string; s
         </div>
         {subtitle && <p className="mt-1 text-fs-body text-text-muted">{subtitle}</p>}
       </div>
-      <div className="m-rise flex flex-wrap items-center gap-2 empty:hidden" style={{ animationDelay: '60ms' }}><SaveView />{actions}</div>
+      <div ref={setPageActions} className="m-rise flex flex-wrap items-center gap-2 empty:hidden" style={{ animationDelay: '60ms' }}><SaveView />{actions}</div>
     </div>
     </InHero>
   )

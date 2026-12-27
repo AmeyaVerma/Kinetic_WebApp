@@ -2,6 +2,17 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 27 Dec 2026: Doc Drop as a small button
+
+Built in Kin/Rks Dev (`kr/007`). RKS and Kinetic.
+
+- **007** Doc Drop on Home is a small button beside New booking, in place of the wide card. Click it or drop files on it and the panel opens in the page; "-" makes it small again and keeps the list. A red number shows how many files wait for an answer. How files are read and filed is unchanged.
+- **006** went before it: the server's copy of the BL rules made the same as the website's. No change in behaviour.
+
+**Live steps:** website only.
+
+**Roll back:** the website of before (`1b51ecce`). No database part.
+
 ## 27 Dec 2026: Ctrl+K actions, filters that stay, My Views, Doc Drop, reefer locals
 
 Built in Kin/Rks Dev, five branches merged one by one (`kr/001` to `kr/005`, notes in `docs/release`). RKS and Kinetic; the reefer locals are Kinetic only.
