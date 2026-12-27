@@ -1,3 +1,4 @@
+import { DocDropCard } from '../home/DocDropCard'
 import { LinkSuggestionsCard, useLinkSuggestions } from '../finance/LinkSuggestions'
 import { Siren } from 'lucide-react'
 import { boxesOf, type Report } from '../../lib/companyReport'
@@ -220,6 +221,7 @@ export function RksAdminHome(p: {
       <InHero>
         {p.kl ? p.kl.hero : <RksHeroStrip ongoing={simple ? report : null} all={p.base?.bookings} live={live} ready={ready} underDetention={p.underDetention} below={{ arriving: show('week'), freeDays: show('containers') }} />}
       </InHero>
+      <DocDropCard />
       {!!passes.rows?.some((x) => x.status === 'Open') && <Card title="Passed between colleagues"><div className="space-y-2 px-5 pb-4" data-testid="home-passes">{passes.rows.filter((x) => x.status === 'Open').map((x) => <PassLine key={x.id} p={x} withRef />)}</div></Card>}
       {/* at Kinetic too with the one Home: it is silent while Kinetic has no Zoho connection */}
       {!simple && (!p.kl || !!one) && <ZohoLateNote />}

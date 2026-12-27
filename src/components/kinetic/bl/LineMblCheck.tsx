@@ -4,6 +4,7 @@ import { useFeature } from '../../../lib/features'
 import { READER_VERSION } from '../../../lib/blParse'
 import type { Booking } from '../../../lib/types'
 import type { BlRead, BlResult } from '../../../lib/blReader'
+import { toastOk } from '../../ui/Toast'
 import { CheckRow } from './parts'
 
 /**
@@ -36,6 +37,11 @@ export function LineMblCheck({ booking, canWrite }: { booking: Booking; canWrite
         const got = await readBlFile({ slot: 'MBL', storage_path: file.storage_path, file_name: file.storage_path, content_type: null }, { lineName: undefined, carrierName: booking.shippingLine ?? '', hblNo: undefined, mblNo: booking.mblNo ?? undefined, bookingType: booking.direction === 'Import' ? 'Import' : 'Export' }, undefined, link.signedUrl)
         if ('error' in got) throw new Error(got.error)
         read = got.read; method = got.method
+      }
+      if (method === 'text') { // SQL 4001: the booking's empty fields are filled from it, noted before and after
+        const { fillFromRead } = await import('../../../lib/nvBlFill')
+        const got = await fillFromRead(file.id, read).catch(() => null)
+        if (got) toastOk(got)
       }
       const { error } = await supabase.rpc('save_nv_bl_check', { p_doc: file.id, p_read: read, p_method: method })
       if (error) throw new Error(error.message)

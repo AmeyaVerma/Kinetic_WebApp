@@ -1,3 +1,4 @@
+import { DocDropCard } from '../home/DocDropCard'
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { supabase } from '../../lib/supabaseClient'
@@ -184,6 +185,7 @@ export function StaffWorkHome({ cards, kl }: { cards: HomeCards; kl?: { actions:
     <OpsPage title={`${greeting()}${name ? `, ${name}` : ''}`} sub={`${dayLong()}${!ready ? '' : staying.length ? ` · ${plural(staying.length, 'thing')} today${urgent ? `, ${urgent} urgent` : ''}` : whole ? ' · nothing waits for you' : ''}`}
       actions={kl ? kl.actions : rights.book ? <button type="button" className="ops-btn ops-btn-primary min-h-10" onClick={() => nav('/freight?new=1')}>New booking</button> : undefined}>
       {(err || dos.err || nv.err) && <p className="ops-err" role="alert">{err || dos.err || nv.err}</p>}
+      <DocDropCard />
       {ready && !whole && <p className="px-1 text-[13px] text-text-muted" role="status">Some of the work could not be read yet, so this list may be short. Reload to try again.</p>}
       <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
         <Card title={<span className="inline-flex items-center gap-2.5">My work today, most urgent first{ready && <span className="rkc-pill rkc-count">{staying.length}</span>}</span>}>

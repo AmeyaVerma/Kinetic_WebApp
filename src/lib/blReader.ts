@@ -242,13 +242,13 @@ async function imageCanvas(src: BlSource): Promise<HTMLCanvasElement> {
 }
 
 /** One page as a picture about `width` px wide (a photo is one page). */
-export async function pageCanvas(src: BlSource, page: number, width: number): Promise<{ canvas: HTMLCanvasElement; pages: number }> {
+export async function pageCanvas(src: BlSource, page: number, width: number): Promise<{ canvas: HTMLCanvasElement; pages: number; /** the page's own width, in the units its text is placed in */ wide: number }> {
   if (!src.isPdf) {
     const img = await imageCanvas(src)
     const k = width / img.width
     const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k)
     const ctx = c.getContext('2d'); if (ctx) { ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height); ctx.drawImage(img, 0, 0, c.width, c.height) }
-    return { canvas: c, pages: 1 }
+    return { canvas: c, pages: 1, wide: 595 }
   }
   const doc = await openPdf(src.buf)
   const p = await doc.getPage(Math.min(Math.max(1, page), doc.numPages))
@@ -257,7 +257,7 @@ export async function pageCanvas(src: BlSource, page: number, width: number): Pr
   const c = document.createElement('canvas'); c.width = Math.round(viewport.width); c.height = Math.round(viewport.height)
   const ctx = c.getContext('2d')
   if (ctx) { ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height); await p.render({ canvasContext: ctx, viewport, canvas: c }).promise }
-  return { canvas: c, pages: doc.numPages }
+  return { canvas: c, pages: doc.numPages, wide: base.width }
 }
 
 /** The PDF's own text inside a box on a page, as printed lines. */
