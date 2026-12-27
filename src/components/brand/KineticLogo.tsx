@@ -11,10 +11,10 @@ export function KineticLogo({ play = false, tone = 'auto', width, className = ''
   return (
     <span className={`kl-logo kl-logo-${tone} ${play ? 'kl-logo-play' : ''} ${className}`} style={width ? ({ '--kl-logo-w': `${width}px` } as CSSProperties) : undefined}
       role="img" aria-label="Kinetic Line">
-      <img className="kl-logo-a1" src="/brand/kinetic-line-arrow-1.png" alt="" draggable={false} />
-      <img className="kl-logo-a2" src="/brand/kinetic-line-arrow-2.png" alt="" draggable={false} />
-      <img className="kl-logo-a3" src="/brand/kinetic-line-arrow-3.png" alt="" draggable={false} />
-      <img className="kl-logo-word" src="/brand/kinetic-line-word.png" alt="" draggable={false} />
+      <img className="kl-logo-a1" src="/brand/kinetic-line-arrow-1.webp" width={1600} height={236} alt="" draggable={false} />
+      <img className="kl-logo-a2" src="/brand/kinetic-line-arrow-2.webp" width={1600} height={236} alt="" draggable={false} />
+      <img className="kl-logo-a3" src="/brand/kinetic-line-arrow-3.webp" width={1600} height={236} alt="" draggable={false} />
+      <img className="kl-logo-word" src="/brand/kinetic-line-word.webp" width={1600} height={236} alt="" draggable={false} />
     </span>
   )
 }
