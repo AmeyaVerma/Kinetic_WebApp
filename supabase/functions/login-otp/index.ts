@@ -45,7 +45,9 @@ Deno.serve(async (req) => {
   const { data: u, error: ue } = await asCaller.auth.getUser()
   if (ue || !u.user?.email) return json({ error: 'Sign in first.' }, 401)
 
-  const { data: needed } = await asCaller.rpc('login_otp_needed')
+  const { data: needed, error: ne } = await asCaller.rpc('login_otp_needed')
+  // not known is never taken as "no code needed"
+  if (ne || !needed) return json({ error: 'Sign-in could not be checked. Try again.' }, 503)
   const sender = senderConnected()
   if (body.action === 'status') return json({ enabled: !!needed && needed !== 'none', needed, sender })
   if (body.action !== 'send') return json({ error: 'Unknown action.' }, 400)
