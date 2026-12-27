@@ -1,6 +1,6 @@
 import { PortalTermsEditor } from './PortalTermsEditor'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Link2, Trash2, AlertTriangle } from 'lucide-react'
+import { Link2, AlertTriangle } from 'lucide-react'
 import { Card } from '../ui/Card'
 import { Button } from '../ui/Button'
 import { Badge } from '../ui/Badge'
@@ -11,6 +11,8 @@ import { supabase } from '../../lib/supabaseClient'
 import { roleLabel, roleOptions, type PortalRoleName } from '../../lib/portalRoles'
 import { Loading } from '../ui/Loading'
 import { useCompanyKind } from '../../lib/company'
+import { DeleteButton } from '../ui/DeleteButton'
+import { removeRow } from '../../lib/removeRow'
 
 interface PortalAccountRow {
   id: string
@@ -127,11 +129,7 @@ export function PortalAccountsTab() {
     void load()
   }
 
-  const unlink = async (id: string) => {
-    const { error: err } = await supabase.from('portal_accounts').delete().eq('id', id)
-    if (err) setError(err.message)
-    void load()
-  }
+  const unlink = async (id: string) => { const bad = await removeRow('portal_accounts', id); if (!bad) void load(); return bad }
 
   return (
     <div className="space-y-5">
@@ -246,9 +244,7 @@ export function PortalAccountsTab() {
                   <td className={TD}>{nameOfParty(r)}</td>
                   <td className={`${TD} text-muted`}>{r.created_by ?? '—'}</td>
                   <td className={`${TD} whitespace-nowrap`}>
-                    <Button variant="ghost" size="sm" onClick={() => void unlink(r.id)}>
-                      <Trash2 size={13} /> Unlink
-                    </Button>
+                    <DeleteButton verb="Unlink" what={`${nameOfUser(r.user_id)} from ${nameOfParty(r)}`} onConfirm={() => unlink(r.id)}>Unlink</DeleteButton>
                   </td>
                 </tr>
               ))}

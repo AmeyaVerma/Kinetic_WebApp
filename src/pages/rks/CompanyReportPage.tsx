@@ -76,7 +76,7 @@ const Paid = ({ s }: { s: Ship }) => (s.owed > 0 ? <span className="font-semibol
 
 function Chips<T extends string>({ value, items, onPick, label }: { value: T; items: { v: T; label: string; n?: number }[]; onPick: (v: T) => void; label: string }) {
   return <div role="group" aria-label={label} className="flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none]">{items.map((i) => (
-    <button key={i.v} type="button" aria-pressed={value === i.v} onClick={() => onPick(i.v)} className={`min-h-9 shrink-0 rounded-full border px-3 text-[13px] font-semibold ${value === i.v ? 'border-accent bg-accent text-white' : 'border-border bg-surface text-text hover:bg-accent-tint'}`}>{i.label}{i.n !== undefined && <span className="ml-1.5 tabular-nums opacity-80">{i.n}</span>}</button>
+    <button key={i.v} type="button" aria-pressed={value === i.v} onClick={() => onPick(i.v)} className={`min-h-9 shrink-0 rounded-full border px-3 text-[13px] font-semibold ${value === i.v ? 'border-accent bg-accent text-accent-ink' : 'border-border bg-surface text-text hover:bg-accent-tint'}`}>{i.label}{i.n !== undefined && <span className="ml-1.5 tabular-nums opacity-80">{i.n}</span>}</button>
   ))}</div>
 }
 

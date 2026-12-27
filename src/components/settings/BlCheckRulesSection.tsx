@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { FileCheck2, Trash2 } from 'lucide-react'
+import { FileCheck2 } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
 import { defaultRulesFor, type BlRule, type RuleKind } from '../../lib/blCompare'
 import { useCompanyKind } from '../../lib/company'
 import { NEEDS_1140 } from '../../lib/blRules'
 import { Card, CardHeader } from '../ui/Card'
 import { Button } from '../ui/Button'
+import { DeleteButton } from '../ui/DeleteButton'
+import { removeRow } from '../../lib/removeRow'
 
 /**
  * Final decisions (15 Dec): Settings > Documents > BL check rules. The short list of rules the BL reader holds every HBL and MBL to
@@ -78,7 +80,7 @@ export function BlCheckRulesSection() {
               <label className="flex items-center gap-1 text-muted">
                 <input type="checkbox" checked={r.active} disabled={!stored || !r.id} onChange={(e) => r.id && void run(supabase.from('bl_check_rules').update({ active: e.target.checked, updated_at: new Date().toISOString() }).eq('id', r.id))} /> In use
               </label>
-              {stored && r.id && <button type="button" className="text-muted hover:text-accent-coral" title="Delete this rule" onClick={() => void run(supabase.from('bl_check_rules').delete().eq('id', r.id!))}><Trash2 size={13} /></button>}
+              {stored && r.id && <DeleteButton what={r.label} onConfirm={async () => { const bad = await removeRow('bl_check_rules', r.id!); if (!bad) await load(); return bad }} />}
             </div>
           ))}
           {rows && rows.length === 0 && (

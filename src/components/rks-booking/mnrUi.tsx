@@ -17,7 +17,7 @@ export function MnrChip({ on, onClick, label, count, tint, toneText }: { on: boo
       className={`inline-flex h-8 items-center gap-2 whitespace-nowrap rounded-full border px-3 text-[12.5px] transition-colors ${on ? onCls : off}`}>
       <span>{label}</span>
       {count !== undefined && (
-        <span className={`min-w-[1.25rem] rounded-full px-1.5 text-center text-[11px] font-semibold tabular-nums leading-[18px] ${on && !tint ? 'bg-accent text-white dark:text-[#06201d]' : count ? 'bg-black/[0.06] dark:bg-white/10' : 'bg-black/[0.04] opacity-60 dark:bg-white/5'}`}>{count}</span>
+        <span className={`min-w-[1.25rem] rounded-full px-1.5 text-center text-[11px] font-semibold tabular-nums leading-[18px] ${on && !tint ? 'bg-accent text-accent-ink dark:!text-accent-ink' : count ? 'bg-black/[0.06] dark:bg-white/10' : 'bg-black/[0.04] opacity-60 dark:bg-white/5'}`}>{count}</span>
       )}
     </button>
   )

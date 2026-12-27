@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react'
-import { Plus, Star, Trash2 } from 'lucide-react'
+import { Plus, Star } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
 import { Button } from '../ui/Button'
 import { Select, TextInput } from '../ui/Field'
+import { DeleteButton } from '../ui/DeleteButton'
+import { removeRow } from '../../lib/removeRow'
 
 interface Ct { id: string; name: string; designation: string | null; email: string | null; contact_number: string | null; department?: string | null; is_primary?: boolean }
 const DEPTS = ['Commercial', 'Operations', 'Finance', 'Documentation']
@@ -46,11 +48,7 @@ export function RksContactsTab({ partyId, canEdit }: { partyId: string; canEdit:
     const { error } = await supabase.rpc('set_primary_contact', { p_contact: id })
     if (error) setErr(error.message); else void load()
   }
-  const remove = async (id: string) => {
-    setErr('')
-    const { error } = await supabase.from('party_authorized_persons').delete().eq('id', id)
-    if (error) setErr(error.message); else void load()
-  }
+  const remove = async (id: string) => { const bad = await removeRow('party_authorized_persons', id); if (!bad) void load(); return bad }
 
   if (rows === null) return <p className="text-xs text-text-muted">Loading…</p>
   return (
@@ -75,7 +73,7 @@ export function RksContactsTab({ partyId, canEdit }: { partyId: string; canEdit:
               {ct.email && <a className="text-link hover:underline" href={`mailto:${ct.email}`}>{ct.email}</a>}
               {ct.contact_number && <a className="text-link hover:underline" href={`tel:${ct.contact_number.replace(/\s/g, '')}`}>{ct.contact_number}</a>}
             </span>
-            {canEdit && <button type="button" aria-label="Remove contact" className="p-1 text-text-muted hover:text-danger" onClick={() => void remove(ct.id)}><Trash2 size={13} /></button>}
+            {canEdit && <DeleteButton verb="Remove" what={ct.name || 'this contact'} onConfirm={() => remove(ct.id)} />}
           </div>
         ))}
       </div>

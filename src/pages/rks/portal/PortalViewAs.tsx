@@ -29,7 +29,7 @@ export function PortalViewAs({ user, account }: { user: AppUser; account: string
   }, [account])
   const close = () => { endView(); window.close(); window.location.assign('/') } // a tab the browser will not close goes back to the ERP
   const bar = (
-    <div className="sticky top-0 z-[60] flex flex-wrap items-center justify-center gap-3 bg-warning px-4 py-1.5 text-[13px] font-semibold text-white" role="status" data-testid="view-as-bar">
+    <div className="sticky top-0 z-[60] flex flex-wrap items-center justify-center gap-3 bg-warning px-4 py-1.5 text-[13px] font-semibold text-white dark:text-slate-900" role="status" data-testid="view-as-bar">
       <span>{got ? `Viewing as ${got.who} (${got.home?.partyName ?? got.agent?.agentName ?? 'agent'}). View only.` : 'Opening the portal…'}</span>
       <button type="button" className="rounded-btn border border-white/70 px-2 py-0.5" onClick={close}>Close</button>
     </div>

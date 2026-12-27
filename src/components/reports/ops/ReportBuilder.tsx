@@ -1,6 +1,6 @@
 import { useBackState } from '../../../lib/backState'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ChevronLeft, Plus, Save, Search, Trash2, X } from 'lucide-react'
+import { ChevronLeft, Plus, Save, Search, X } from 'lucide-react'
 import { useAuthStore } from '../../../store/useAuthStore'
 import {
   applyFilters, currentFyStart, DATE_BASIS, EMPTY_SETUP, FIELD, FIELDS, fmtNum, nBookings, fyLabel, fyRange, groupRows, lastMonths, MEASURES, monthLabel, totalsOf, valuesOf,
@@ -9,6 +9,7 @@ import {
 import { Panel, RankBars, VIZ } from './Charts'
 import { ReportTable, type Col } from './ReportTable'
 import { deleteSetup, listSetups, saveSetup, type SavedSetup, type SetupStore } from './savedSetups'
+import { DeleteButton } from '../../ui/DeleteButton'
 
 /**
  * Master report builder (change 28): filter on any field, choose the date the period applies to, group by up to two fields or list
@@ -173,7 +174,7 @@ export function ReportBuilder({ rows }: { rows: OpsRow[] }) {
         {(saved?.list ?? []).map((s) => (
           <span key={s.id} className="inline-flex items-center rounded-full border border-border bg-accent-tint text-[12px]">
             <button type="button" onClick={() => setSetup({ ...EMPTY_SETUP, ...s.setup }, true)} className="py-1 pl-3 pr-1 text-accent hover:underline" title={s.shared ? 'Shared with your company' : 'Only you see this'}>{s.name}{s.shared ? ' · shared' : ''}</button>
-            {s.mine && <button type="button" aria-label={`Remove ${s.name}`} onClick={() => void doDelete(s)} className="px-1.5 py-1 text-text-muted hover:text-danger"><Trash2 size={12} /></button>}
+            {s.mine && <DeleteButton what={s.name} onConfirm={() => doDelete(s)} />}
           </span>
         ))}
       </div>

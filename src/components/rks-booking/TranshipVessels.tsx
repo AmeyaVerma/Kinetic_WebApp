@@ -1,10 +1,11 @@
 import { useState, type ReactNode } from 'react'
-import { Plus, Trash2 } from 'lucide-react'
+import { Plus } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
 import type { FfShipment } from '../../lib/types'
 import { DateInput } from '../ui/DateInput'
 import { bkDate } from './ui'
 import type { TranshipData, TranshipRow } from './useTranshipVessels'
+import { DeleteButton } from '../ui/DeleteButton'
 
 type Draft = { vessel_name: string; voyage: string; port_name: string; eta: string; etd: string; pod_eta: string; fpod_eta: string }
 const EMPTY: Draft = { vessel_name: '', voyage: '', port_name: '', eta: '', etd: '', pod_eta: '', fpod_eta: '' }
@@ -58,7 +59,6 @@ export function VesselOrder({ shipment: f, canEdit, data, main, roll }: {
     await reload()
   }
   const remove = async (r: TranshipRow) => {
-    if (!window.confirm(`Remove transhipment vessel ${r.vessel_name}?`)) return
     setBusy(true); setMsg(null)
     const { error } = await supabase.from('ff_tranship_vessels').delete().eq('id', r.id)
     setBusy(false)
@@ -115,7 +115,7 @@ export function VesselOrder({ shipment: f, canEdit, data, main, roll }: {
                   {canEdit && (
                     <td className="py-1.5 text-right whitespace-nowrap">
                       <button type="button" className="bk-link text-[12px]" disabled={busy} onClick={() => { setEditId(r.id); setDraft({ vessel_name: r.vessel_name, voyage: r.voyage ?? '', port_name: r.port_name ?? '', eta: r.eta ?? '', etd: r.etd ?? '', pod_eta: r.pod_eta ?? '', fpod_eta: r.fpod_eta ?? '' }); setMsg(null) }}>Edit</button>
-                      <button type="button" className="bk-muted ml-2 align-middle" disabled={busy} aria-label={`Remove ${r.vessel_name}`} onClick={() => void remove(r)}><Trash2 size={13} aria-hidden="true" /></button>
+                      <DeleteButton className="ml-1 align-middle" verb="Remove" what={r.vessel_name} disabled={busy} onConfirm={() => remove(r)} />
                     </td>
                   )}
                 </tr>

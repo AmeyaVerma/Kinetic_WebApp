@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Plus, Trash2 } from 'lucide-react'
-import { Button } from '../ui/Button'
+import { Plus } from 'lucide-react'
 import { TextInput } from '../ui/Field'
 import { supabase } from '../../lib/supabaseClient'
+import { DeleteButton } from '../ui/DeleteButton'
+import { removeRow } from '../../lib/removeRow'
 
 export interface HsLine {
   id: string
@@ -104,16 +105,7 @@ export function HsLines({ bookingDbId, disabled }: { bookingDbId: string | undef
     else if (!count) setError('That change was not saved. You may not have permission.')
   }
 
-  const remove = async (id: string) => {
-    setError(null)
-    const { error: err, count } = await supabase
-      .from('booking_hs_lines')
-      .delete({ count: 'exact' })
-      .eq('id', id)
-    if (err) setError(err.message)
-    else if (!count) setError('That line was not removed. You may not have permission.')
-    else await load()
-  }
+  const remove = async (id: string) => { const bad = await removeRow('booking_hs_lines', id); if (!bad) await load(); return bad }
 
   if (!bookingDbId) return null
 
@@ -151,9 +143,7 @@ export function HsLines({ bookingDbId, disabled }: { bookingDbId: string | undef
               onBlur={(e) => void patch(l.id, { gross_weight_kg: e.target.value ? Number(e.target.value) : null })}
             />
             {!disabled && (
-              <Button size="sm" variant="ghost" aria-label="Remove HS line" onClick={() => void remove(l.id)}>
-                <Trash2 size={13} />
-              </Button>
+              <DeleteButton verb="Remove" what={l.hs_code ? `HS line ${l.hs_code}` : 'this HS line'} onConfirm={() => remove(l.id)} />
             )}
           </li>
         ))}

@@ -219,7 +219,7 @@ function Pins({ view, pins, pick, onPick, colourBy }: { view: MapView; pins: Pla
                 {c.count.toLocaleString('en-IN')}
               </span>
               {way > 0 && !onlyWater && (
-                <span className="absolute -right-2 -top-2 inline-flex items-center gap-0.5 rounded-chip bg-accent px-1 py-px text-[10px] font-semibold text-white shadow-card">
+                <span className="absolute -right-2 -top-2 inline-flex items-center gap-0.5 rounded-chip bg-accent px-1 py-px text-[10px] font-semibold text-accent-ink shadow-card">
                   <Ship size={10} aria-hidden="true" />{way}
                 </span>
               )}

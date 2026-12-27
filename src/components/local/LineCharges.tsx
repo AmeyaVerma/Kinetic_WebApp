@@ -48,7 +48,7 @@ function OneRoute({ r, today }: { r: Route; today: string }) {
       {always.length > 0 && <dl className="mt-3 flex flex-wrap gap-x-8 gap-y-2 rounded-btn bg-surface-2 px-3 py-2.5">
         {sizes.map((z) => <div key={z ?? ''}><dt className="text-[12px] text-text-muted">Per container{z ? `, ${z}` : ''}</dt><dd className="text-[16px] font-semibold tabular-nums text-text">{sum(box.filter((c) => c.size === z))}</dd></div>)}
         {bl.length > 0 && <div><dt className="text-[12px] text-text-muted">Per BL</dt><dd className="text-[16px] font-semibold tabular-nums text-text">{sum(bl)}</dd></div>}
-        <div className="self-end text-[12px] text-text-muted">+ GST</div>
+        <div className="self-end text-[12px] text-text-muted"><dt className="sr-only">Tax</dt><dd>+ GST</dd></div>
       </dl>}
       <Lines title="Per container" list={box} today={today} /><Lines title="Per BL" list={bl} today={today} /><Lines title="Only when it applies" list={r.charges.filter((c) => !every(c)).sort((a, b) => Number(a.rare) - Number(b.rare))} today={today} />
     </Card>

@@ -15,7 +15,7 @@ html[data-tenant='rks'] {
   --accent-tint: #E8EEFA;
   --text: #0F172A;
   --text-2: #1E293B;
-  --text-muted: #64748B;
+  --text-muted: #5B6A80; /* kr/020: 4.7:1 on the blue tint, was 4.1 */
   --accent: #083FB4;
   --accent-hover: #06318C;
   --accent-ink: #FFFFFF;
@@ -58,7 +58,7 @@ html[data-tenant='rks'].dark {
   --accent-ink: #FFFFFF;
   --info: #7BA8FF;
   --danger: #E4675F;
-  --warning: #E4675F;
+  --warning: #F0908A;
   --success: #6CE9A6;
   --rks-blue: #3B6FE0;
   --rks-red: #C22D24;
@@ -101,7 +101,7 @@ html[data-tenant='rks'].dark main :is(.bk-card, .ops-card, .metric-card, .rounde
 }
 html[data-tenant='rks'].dark main .metric-card:not(:is([role='dialog'], .fixed, .absolute) *) { border-color: var(--glass-edge-strong); }
 /* ── Buttons: primary blue; in dark the main page button is the blue to red gradient ── */
-html[data-tenant='rks'] .ops-btn-primary, html[data-tenant='rks'] .bk-btn-primary { color: #FFFFFF; }
+html[data-tenant='rks'] .ops-btn-primary, html[data-tenant='rks'] .bk-btn-primary { color: var(--accent-ink, #fff); }
 html[data-tenant='rks'].dark .ops-btn { background: rgba(255, 255, 255, 0.06); border-color: rgba(255, 255, 255, 0.16); }
 html[data-tenant='rks'].dark .ops-btn:hover { background: rgba(255, 255, 255, 0.12); }
 html[data-tenant='rks'].dark .ops-btn.ops-btn-primary { background: var(--accent); border-color: var(--accent); }

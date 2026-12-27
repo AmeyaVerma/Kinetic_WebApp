@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { ShieldCheck, ShieldAlert, Trash2 } from 'lucide-react'
+import { ShieldCheck, ShieldAlert } from 'lucide-react'
 import { Card } from '../ui/Card'
 import { Button } from '../ui/Button'
 import { TextInput } from '../ui/Field'
@@ -8,6 +8,7 @@ import { useCurrentUser } from '../../store/useAuthStore'
 import { MFA_REQUIRED_ROLES, roleRequiresMfa } from '../../lib/mfa'
 import { ROLE_LABELS } from '../../lib/rbac'
 import { useRksLook } from '../../lib/company'
+import { DeleteButton } from '../ui/DeleteButton'
 
 /**
  * Two-factor authentication, for real.
@@ -218,15 +219,7 @@ export function TwoFactorSection() {
             >
               <ShieldCheck size={14} className="text-primary" />
               <span className="text-[13px] text-heading">{f.friendlyName || 'Authenticator app'}</span>
-              <Button
-                size="sm"
-                variant="ghost"
-                className="ml-auto text-accent-coral"
-                disabled={busy}
-                onClick={() => remove(f.id)}
-              >
-                <Trash2 size={13} /> Remove
-              </Button>
+              <DeleteButton className="ml-auto" verb="Remove" what={f.friendlyName || 'this authenticator app'} disabled={busy} onConfirm={() => remove(f.id)}>Remove</DeleteButton>
             </div>
           ))}
           <Button size="sm" variant="secondary" onClick={startEnrolment} disabled={busy}>

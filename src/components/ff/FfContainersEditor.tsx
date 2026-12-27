@@ -17,6 +17,7 @@ import { clearContainerNo, insertBlankContainers, NOT_SAVED, saveContainer, show
 import { useContainerRights } from '../../lib/containerRights'
 import { useCompanyKind } from '../../lib/company'
 import { ContainerExtras } from './ContainerExtras'
+import { DeleteButton } from '../ui/DeleteButton'
 
 type Draft = { container_no: string; type: string; seal: string; custom: string; packages: string; net: string; gross: string; vgm: string; tare: string }
 const EMPTY: Draft = { container_no: '', type: '', seal: '', custom: '', packages: '', net: '', gross: '', vgm: '', tare: '' }
@@ -399,7 +400,7 @@ export function FfContainersEditor({ shipment, hideDates }: { shipment: FfShipme
                   {canEdit && editing === null && (
                     <>
                       <button type="button" onClick={() => startEdit(c)} className="-m-1.5 mr-0.5 p-1.5 text-muted hover:text-heading" title="Edit" aria-label="Edit container"><Pencil size={13} /></button>
-                      {canRemove && <button type="button" onClick={() => void remove(c.id)} className="-m-1.5 p-1.5 text-muted hover:text-accent-coral" title="Remove" aria-label="Remove container"><Trash2 size={13} /></button>}
+                      {canRemove && <DeleteButton asks={!hidingOn()} className="-m-1.5" verb="Remove" what={shownNo(c.container_no) || 'this container'} onConfirm={() => remove(c.id)} />}
                     </>
                   )}
                 </td>

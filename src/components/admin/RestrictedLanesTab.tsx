@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState } from 'react'
 import { Card } from '../ui/Card'
 import { Button } from '../ui/Button'
 import { supabase } from '../../lib/supabaseClient'
+import { DeleteButton } from '../ui/DeleteButton'
+import { removeRow } from '../../lib/removeRow'
 
 interface Lane { id: string; country: string; note: string | null }
 
@@ -31,7 +33,7 @@ export function RestrictedLanesTab() {
     if (error) { setMsg(error.message); return }
     setCountry(''); setNote(''); await load()
   }
-  const remove = async (id: string) => { const { error } = await supabase.from('restricted_lanes').delete().eq('id', id); setMsg(error ? error.message : ''); await load() }
+  const remove = async (id: string) => { const bad = await removeRow('restricted_lanes', id); if (!bad) await load(); return bad }
   return (
     <Card className="space-y-3 p-4">
       <p className="text-sm text-body">Countries listed here need an Admin's sanctions approval before a booking to or from them can be confirmed. The list shows each country as the Sea Ports master spells it, because the check matches that spelling.</p>
@@ -45,7 +47,7 @@ export function RestrictedLanesTab() {
       </div>
       {msg && <p className="text-xs text-red-600">{msg}</p>}
       {rows.length === 0 ? <p className="text-xs text-muted">No restricted lanes.</p> : rows.map((r) => (
-        <div key={r.id} className="flex items-center gap-3 text-sm"><span className="w-48 font-medium">{r.country}</span><span className="text-muted">{r.note}</span><Button size="sm" variant="ghost" onClick={() => void remove(r.id)}>Remove</Button></div>
+        <div key={r.id} className="flex items-center gap-3 text-sm"><span className="w-48 font-medium">{r.country}</span><span className="text-muted">{r.note}</span><DeleteButton verb="Remove" what={r.country} onConfirm={() => remove(r.id)}>Remove</DeleteButton></div>
       ))}
     </Card>
   )

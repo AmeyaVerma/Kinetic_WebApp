@@ -1,7 +1,7 @@
 import { useBackState } from '../../lib/backState'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowLeft, Plus, Trash2 } from 'lucide-react'
+import { ArrowLeft, Plus } from 'lucide-react'
 import { Card } from '../../components/ui/Card'
 import { Button } from '../../components/ui/Button'
 import { TextInput } from '../../components/ui/Field'
@@ -9,6 +9,8 @@ import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { supabase } from '../../lib/supabaseClient'
 import { Loading } from '../../components/ui/Loading'
 import { MasterTableExcel } from '../../components/masters/MasterTableExcel'
+import { DeleteButton } from '../../components/ui/DeleteButton'
+import { removeRow } from '../../lib/removeRow'
 
 /**
  * Shared master screen for Surveyors and CHAs.
@@ -99,13 +101,9 @@ export function ContactMasterPage({
   }
 
   const handleDelete = async (id: string) => {
-    setError(null)
-    const { error: err } = await supabase.from(table).delete().eq('id', id)
-    if (err) {
-      setError(err.message)
-      return
-    }
-    setRows((r) => r.filter((x) => x.id !== id))
+    const bad = await removeRow(table, id)
+    if (!bad) setRows((r) => r.filter((x) => x.id !== id))
+    return bad
   }
 
   const q = query.trim().toLowerCase()
@@ -217,13 +215,7 @@ export function ContactMasterPage({
               )}
             </div>
             {isAdmin && (
-              <button
-                onClick={() => handleDelete(r.id)}
-                className="text-muted hover:text-red-600"
-                aria-label={`Delete ${r.name}`}
-              >
-                <Trash2 size={15} />
-              </button>
+              <DeleteButton what={String(r.name)} onConfirm={() => handleDelete(r.id)} />
             )}
           </div>
         ))}

@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useState } from 'react'
-import { MapPin, Trash2 } from 'lucide-react'
+import { MapPin } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
 import { TEACH_LABEL } from '../../lib/blTeach'
 import { fmtDateTime } from '../../lib/dates'
 import { Card, CardHeader } from '../ui/Card'
-import { Button } from '../ui/Button'
+import { DeleteButton } from '../ui/DeleteButton'
 
 /**
  * 19 Dec (Siddharth: "an option to solve it by showing the system where it exists ... so the system gets smarter at matching things").
@@ -53,7 +53,7 @@ export function BlLayoutHintsSection() {
                     {r.sample && <p className="mt-0.5 whitespace-pre-line font-mono text-[11px] text-muted">{r.sample.length > 160 ? `${r.sample.slice(0, 160)}…` : r.sample}</p>}
                     <p className="mt-0.5 text-[11px] text-muted">Shown by {r.created_by_name ?? 'someone'}{r.ref ? ` on ${r.ref}` : ''}, {fmtDateTime(r.created_at)} · used {r.uses} time{r.uses === 1 ? '' : 's'} since</p>
                   </div>
-                  <Button size="sm" variant="ghost" disabled={!!busy} onClick={() => void remove(r)} data-testid="bl-layout-hint-remove"><Trash2 size={13} /> {busy === r.id ? 'Removing…' : 'Remove'}</Button>
+                  <span data-testid="bl-layout-hint-remove"><DeleteButton verb="Remove" what={`the ${fieldName(r.field)} place`} disabled={!!busy} onConfirm={() => remove(r)}>Remove</DeleteButton></span>
                 </div>
               ))}
             </div>

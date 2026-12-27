@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Plus, Trash2 } from 'lucide-react'
+import { Plus } from 'lucide-react'
 import { RecordHistory } from '../components/admin/RecordHistory'
 import { Card } from '../components/ui/Card'
 import { Button } from '../components/ui/Button'
@@ -18,6 +18,8 @@ import { fmtDate } from '../lib/dates'
 import { useIsAdminView } from '../components/ui/AdminOnlyTag'
 import { profitTone } from '../lib/profitTone'
 import { rowKeys } from '../lib/tabArrows'
+import { DeleteButton } from '../components/ui/DeleteButton'
+import { removeRow } from '../lib/removeRow'
 
 /**
  * RKS quotations (REQ-153): a quote with sell lines, cost lines and vendor
@@ -378,7 +380,7 @@ function QuoteEditor({ quote: q, onChanged, onConverted, onError }: { quote: Quo
           <div key={l.id} className="flex items-center justify-between gap-2 border-b border-line py-1.5 text-xs last:border-0">
             <span><span className="font-medium text-heading">{l.kind === 'sell' ? 'Sell' : 'Cost'}</span> · {l.description}{l.vendor_name ? ` · ${l.vendor_name} (${l.vendor_role})` : ''}</span>
             <span className={`flex items-center gap-2 font-mono ${l.kind === 'sell' ? 'amt-sell' : 'amt-buy'}`}>{l.currency} {n(l.amount).toLocaleString()}
-              {draft && <button onClick={() => void act(() => supabase.from('quotation_lines').delete().eq('id', l.id))} className="text-muted hover:text-accent-coral"><Trash2 size={12} /></button>}
+              {draft && <DeleteButton what={l.description || 'this line'} onConfirm={async () => { const bad = await removeRow('quotation_lines', l.id); if (!bad) { await onChanged(); await load() } return bad }} />}
             </span>
           </div>
         ))}
@@ -424,7 +426,7 @@ function QuoteEditor({ quote: q, onChanged, onConverted, onError }: { quote: Quo
           <div key={v.id} className="flex items-center justify-between border-b border-line py-1.5 text-xs last:border-0">
             <span>{v.vendor_name}{v.valid_until ? ` · valid ${v.valid_until}` : ''}</span>
             <span className="flex items-center gap-2 font-mono">{v.currency} {n(v.amount).toLocaleString()}
-              {draft && <button onClick={() => void act(() => supabase.from('quotation_vendor_quotes').delete().eq('id', v.id))} className="text-muted hover:text-accent-coral"><Trash2 size={12} /></button>}
+              {draft && <DeleteButton what={`the quote of ${v.vendor_name}`} onConfirm={async () => { const bad = await removeRow('quotation_vendor_quotes', v.id); if (!bad) { await onChanged(); await load() } return bad }} />}
             </span>
           </div>
         ))}
