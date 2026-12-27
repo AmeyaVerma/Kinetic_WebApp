@@ -5,6 +5,7 @@ import { PageHeader } from '../../components/ui/PageHeader'
 import { Button } from '../../components/ui/Button'
 import { toast } from '../../components/ui/Toast'
 import { FxPaidSidebar, type PaidFor } from '../../components/cfs/FxPaidSidebar'
+import { AdvanceForm } from '../../components/cfs/AdvanceForms'
 import { Chip, ErrorLine, ExportBar, Input, Note, Pills, Table, Td, Tr, useCan } from '../../components/cfs/ui'
 import { useConfig, useRows, fmtDate, fmtDT, inr } from '../../lib/cfs/core'
 import { billCounts, billDue, SMALL, toReceive } from '../../lib/cfs/money'
@@ -23,21 +24,21 @@ export function CfsBankPage() {
   const tx = useRows<Txn>('cfs_bank_txns', { order: 'txn_date', limit: 10000 }); const pv = useRows<{ key: string; value: string | null }>('cfs_private')
   const inv = useRows<Inv>('cfs_invoices', { select: 'id, invoice_no, proforma_no, status, subtotal, total, paid_amount, customer_name, job_order_id, deleted_at', limit: 20000 })
   const bills = useRows<Bill>('cfs_bills', { select: 'id, bill_no, vendor_name, subtotal, total, paid_amount, net_payable, tds_amount, status, job_order_id', limit: 20000 }); const { credits } = useCredits()
-  const rc = useRows<{ bank_txn_id: string; amount: number }>('cfs_receipts', { select: 'bank_txn_id, amount', build: (q) => q.not('bank_txn_id', 'is', null).is('voided_at', null), limit: 20000 }); const bp = useRows<{ bank_txn_id: string; amount: number }>('cfs_bill_payments', { select: 'bank_txn_id, amount', build: (q) => q.not('bank_txn_id', 'is', null).is('voided_at', null), limit: 20000 })
+  const rc = useRows<{ bank_txn_id: string; amount: number }>('cfs_receipts', { select: 'bank_txn_id, amount', build: (q) => q.not('bank_txn_id', 'is', null).is('voided_at', null), limit: 20000 }); const bp = useRows<{ bank_txn_id: string; amount: number }>('cfs_bill_payments', { select: 'bank_txn_id, amount', build: (q) => q.not('bank_txn_id', 'is', null).is('voided_at', null), limit: 20000 }); const av = useRows<{ bank_txn_id: string; amount: number }>('cfs_advances', { select: 'bank_txn_id, amount', build: (q) => q.not('bank_txn_id', 'is', null).is('voided_at', null), limit: 20000 })
   const [st, setSt] = useBackState<'open' | 'done' | 'off' | 'all'>('cfs-bank.st', 'open'); const [q, setQ] = useBackState('cfs-bank.q', ''); const [page, setPage] = useState(0)
   const [feed, setFeed] = useState<{ connected: boolean; last_ok_at: string | null; error: string | null } | null>(null); const [err, setErr] = useState<string | null>(null); const [busy, setBusy] = useState(false)
-  const [pay, setPay] = useState<{ what: PaidFor; line: string } | null>(null)
+  const [pay, setPay] = useState<{ what: PaidFor; line: string } | null>(null); const [adv, setAdv] = useState<string | null>(null)
   const acNo = pv.rows.find((x) => x.key === 'bank_account')?.value ?? ''; const admin = useAuthStore((s) => s.profile?.role) === 'admin'
 
   const items = useMemo((): OpenItem[] => [
     ...inv.rows.filter((i) => !i.deleted_at && i.status !== 'cancelled').map((i): OpenItem => ({ id: i.id, side: 'in', no: i.invoice_no, no2: i.proforma_no, party: i.customer_name, due: toReceive(i, credits), subtotal: Number(i.subtotal) })),
     ...bills.rows.filter((b) => b.status === 'approved' && billCounts(b)).map((b): OpenItem => ({ id: b.id, side: 'out', no: b.bill_no, party: b.vendor_name, due: billDue(b), subtotal: Number(b.subtotal) }))].filter((i) => i.due >= SMALL), [inv.rows, bills.rows, credits])
-  const used = useMemo(() => { const m = new Map<string, number>(); [...rc.rows, ...bp.rows].forEach((r) => m.set(r.bank_txn_id, (m.get(r.bank_txn_id) ?? 0) + Number(r.amount))); return m }, [rc.rows, bp.rows])
+  const used = useMemo(() => { const m = new Map<string, number>(); [...rc.rows, ...bp.rows, ...av.rows].forEach((r) => m.set(r.bank_txn_id, (m.get(r.bank_txn_id) ?? 0) + Number(r.amount))); return m }, [rc.rows, bp.rows, av.rows])
   const free = (t: Txn) => Math.max(0, Number(t.credit || t.debit) - (used.get(t.id) ?? 0))
   const state = (t: Txn) => (free(t) < 1 ? 'done' : t.match_status === 'rejected' ? 'off' : 'open')
   const shown = tx.rows.filter((t) => (st === 'all' || state(t) === st) && (!q || `${t.narration ?? ''} ${t.ref ?? ''} ${t.credit || t.debit} ${fmtDate(t.txn_date)}`.toLowerCase().includes(q.toLowerCase())))
   const per = 100; const rows = shown.slice(page * per, page * per + per)
-  const reload = () => { tx.reload(); inv.reload(); bills.reload(); rc.reload(); bp.reload() }
+  const reload = () => { tx.reload(); inv.reload(); bills.reload(); rc.reload(); bp.reload(); av.reload() }
 
   const readFeed = useCallback(async () => { const { data, error } = await supabase.rpc('cfs_bank_feed_info'); if (error) setErr(error.message); else setFeed(data as typeof feed) }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const lines = tx.reload
@@ -66,10 +67,11 @@ export function CfsBankPage() {
         {rows.map((t) => { const s = state(t); const m = s === 'open' ? matchLine({ ...t, credit: Number(t.credit), debit: Number(t.debit), free: free(t) }, items) : null; const may = m && can(m.item.side === 'in' ? 'cfs.invoices.use' : 'cfs.bills.use'); return (
           <Tr key={t.id}><Td>{fmtDate(t.txn_date)}</Td><Td className="max-w-[340px] whitespace-normal [overflow-wrap:anywhere]">{t.narration}</Td><Td>{t.ref}</Td><Td right>{t.debit ? inr(t.debit) : ''}</Td><Td right>{t.credit ? inr(t.credit) : ''}</Td>
             <Td>{s === 'done' ? <Chip tone="green">Recorded</Chip> : s === 'off' ? <Chip tone="gray">Not for an invoice</Chip> : m ? <span><b className="block text-ink">{m.item.no} · {m.item.party}</b><span className="text-[12px] text-mut">₹ {inr(m.item.due)} due, same {m.why}</span></span> : <span className="text-mut">No match</span>}</Td>
-            <Td><span className="flex gap-1">{may && <Button size="sm" onClick={() => record(t, m.item)}>Record</Button>}{use && s === 'open' && <Button size="sm" variant="secondary" onClick={() => void mark(t, 'rejected')}>Not for an invoice</Button>}{use && s === 'off' && <Button size="sm" variant="secondary" onClick={() => void mark(t, 'none')}>Put back</Button>}</span></Td></Tr>) })}
+            <Td><span className="flex gap-1">{may && <Button size="sm" onClick={() => record(t, m.item)}>Record</Button>}{s === 'open' && Number(t.credit) > 0 && can('cfs.invoices.use') && <Button size="sm" variant="secondary" title="Keep it as an advance or deposit of a customer" onClick={() => setAdv(t.id)}>Advance</Button>}{use && s === 'open' && <Button size="sm" variant="secondary" onClick={() => void mark(t, 'rejected')}>Not for an invoice</Button>}{use && s === 'off' && <Button size="sm" variant="secondary" onClick={() => void mark(t, 'none')}>Put back</Button>}</span></Td></Tr>) })}
       </Table>
       {shown.length > per && <div className="mt-3 flex items-center justify-end gap-2 text-[13px]"><Button variant="secondary" size="sm" disabled={page === 0} onClick={() => setPage(page - 1)}>Previous</Button><span className="text-mut">Page {page + 1} of {Math.ceil(shown.length / per)}</span><Button variant="secondary" size="sm" disabled={(page + 1) * per >= shown.length} onClick={() => setPage(page + 1)}>Next</Button></div>}
       {pay && <FxPaidSidebar what={pay.what} bankLine={pay.line} onClose={() => setPay(null)} onChanged={reload} />}
+      {adv && <AdvanceForm bankLine={adv} onClose={() => setAdv(null)} onDone={() => { setAdv(null); reload() }} />}
     </>
   )
 }

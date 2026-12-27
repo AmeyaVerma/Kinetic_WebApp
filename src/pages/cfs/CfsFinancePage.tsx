@@ -1,4 +1,5 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { supabase } from '../../lib/supabaseClient'
 import { Link, useSearchParams } from 'react-router-dom'
 import { PageHeader } from '../../components/ui/PageHeader'
 import { Tabs } from '../../components/ui/Tabs'
@@ -27,6 +28,8 @@ export function CfsFinancePage() {
   const bills = useRows<Bill & BillX>('cfs_bills', { select: 'id, bill_no, bill_date, vendor_name, partner_code, subtotal, gst, total, paid_amount, due_date, job_order_id, zoho_ref, status, net_payable, tds_amount', order: 'bill_date', limit: 20000 })
   const bank = useRows<Txn>('cfs_bank_txns', { select: 'id, txn_date, narration, debit, credit, match_status', order: 'txn_date', limit: 2000 })
   const { credits, rows: notes } = useCredits()
+  const [held, setHeld] = useState<number | null>(null)
+  useEffect(() => { void supabase.rpc('cfs_advances_left').then(({ data }) => { if (data) setHeld((data as { left_amount: number }[]).reduce((s, x) => s + Number(x.left_amount), 0)) }) }, [])
   const t = todayIso()
   const zohoOn = (cfg.map.zoho_switch ?? 'off') === 'on'
   const sec = sp.get('s') ?? 'home'
@@ -87,6 +90,7 @@ export function CfsFinancePage() {
                 <li className="flex justify-between gap-3"><span>Bank lines not matched yet</span><Link to="/cfs/bank" className="font-semibold text-acc hover:underline">{d.unmatched}</Link></li>
                 <li className="flex justify-between gap-3"><span>Purchase bills not linked to Zoho</span><Link to="/cfs/bills" className="font-semibold text-acc hover:underline">{d.notInZoho}</Link></li>
                 <li className="flex justify-between gap-3"><span>Invoices unpaid over 30 days</span><button type="button" className="font-semibold text-acc hover:underline" onClick={() => go('receivables')}>{d.open.filter((i) => d.age(i) > 30).length}</button></li>
+                {held !== null && can('cfs.invoices.view') && <li className="flex justify-between gap-3"><span>Customer advances and deposits in hand</span><Link to="/cfs/invoices?tab=advances" className="font-semibold text-acc hover:underline">₹ {inr(held)}</Link></li>}
               </ul>
             </Card>
             <Card title="Latest payments received">
