@@ -23,6 +23,7 @@ const mails = (v: unknown): string[] | null => (Array.isArray(v) && v.length <= 
 
 async function sendMail(to: string[], cc: string[], subject: string, text: string, attachments: { filename: string; content: string }[]): Promise<string | null> {
   const r = await fetch('https://api.resend.com/emails', {
+    signal: AbortSignal.timeout(20_000), // kr/025
     method: 'POST', headers: { Authorization: `Bearer ${Deno.env.get('RESEND_API_KEY')}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({ from: Deno.env.get('CFS_MAIL_FROM'), to, ...(cc.length ? { cc } : {}), subject, text, attachments }),
   })

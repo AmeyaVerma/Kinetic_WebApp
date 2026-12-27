@@ -43,7 +43,7 @@ Deno.serve(async (req) => {
   if (!cs?.gstin_lookup_on || !url) return json({ on: false })
 
   const key = Deno.env.get('GSTIN_LOOKUP_KEY')
-  const r = await fetch(`${url.replace(/\/+$/, '')}/${gstin}`, { headers: key ? { Authorization: `Bearer ${key}`, 'x-api-key': key, Accept: 'application/json' } : { Accept: 'application/json' } })
+  const r = await fetch(`${url.replace(/\/+$/, '')}/${gstin}`, { signal: AbortSignal.timeout(20_000), headers: key ? { Authorization: `Bearer ${key}`, 'x-api-key': key, Accept: 'application/json' } : { Accept: 'application/json' } })
   if (!r.ok) return json({ on: true, found: false, error: `The GSTIN service answered ${r.status}.` })
   // deno-lint-ignore no-explicit-any
   let d: any

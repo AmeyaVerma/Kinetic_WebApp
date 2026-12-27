@@ -53,7 +53,7 @@ Deno.serve(async (req) => {
     let ok = 0; let lastErr = ''
     for (const s of mine) {
       try {
-        await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload, { TTL: 3600, urgency: 'high' })
+        await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload, { TTL: 3600, urgency: 'high', timeout: 10_000 })
         ok++
         await db.from('push_subscriptions').update({ last_used_at: new Date().toISOString() }).eq('id', s.id)
       } catch (e) {

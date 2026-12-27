@@ -891,6 +891,7 @@ async function connect(svc: Svc, asUser: Svc, tenantId: string, co: Co, body: Re
   for (const dc of tryDcs) {
     if (!HOSTS[dc]) continue
     const r = await fetch(`${HOSTS[dc].accounts}/oauth/v2/token`, {
+      signal: AbortSignal.timeout(25_000),
       method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({ grant_type: 'authorization_code', code, client_id: clientId, client_secret: clientSecret }),
     })

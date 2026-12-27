@@ -25,7 +25,7 @@ async function token(svc: SupabaseClient, c: Cfg, force: boolean): Promise<strin
     const { data } = await svc.from('zoho_token_cache').select('access_token, expires_at').eq('co', 'RKS').maybeSingle()
     if (data?.access_token && Date.parse(data.expires_at) > Date.now() + 5 * 60_000) return data.access_token as string
   }
-  const r = await fetch(`${HOSTS[c.dc].accounts}/oauth/v2/token`, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+  const r = await fetch(`${HOSTS[c.dc].accounts}/oauth/v2/token`, { signal: AbortSignal.timeout(25_000), method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({ refresh_token: c.refreshToken, client_id: c.clientId, client_secret: c.clientSecret, grant_type: 'refresh_token' }) })
   const b = await r.json().catch(() => ({})) as Z
   if (!r.ok || !b.access_token) throw new Error(`Zoho refused the refresh token (${String(b.error ?? r.status)}).`)
@@ -62,7 +62,7 @@ Deno.serve(async (req) => {
     const rows: Z[] = []
     let retried = false
     for (let page = 1; page < 50; page++) {
-      const r = await fetch(`${HOSTS[c.dc].api}/books/v3/items?${new URLSearchParams({ organization_id: c.orgId, page: String(page), per_page: '200' })}`, { headers: { Authorization: `Zoho-oauthtoken ${tok}` } })
+      const r = await fetch(`${HOSTS[c.dc].api}/books/v3/items?${new URLSearchParams({ organization_id: c.orgId, page: String(page), per_page: '200' })}`, { signal: AbortSignal.timeout(25_000), headers: { Authorization: `Zoho-oauthtoken ${tok}` } })
       const b = await r.json().catch(() => ({})) as Z
       if (!retried && (r.status === 401 || b.code === 57 || b.code === 14)) { retried = true; tok = await token(svc, c, true); page--; continue }
       if (!r.ok || (typeof b.code === 'number' && b.code !== 0)) throw new Error(`Zoho: ${String(b.message ?? r.status)}`)

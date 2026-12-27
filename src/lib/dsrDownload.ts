@@ -69,7 +69,7 @@ export interface PreparedLogo { bytes: Uint8Array; dataUrl: string; w: number; h
 export async function prepareLogo(url: string | null | undefined): Promise<PreparedLogo | null> {
   if (!url) return null
   try {
-    const blob = await (await fetch(url)).blob()
+    const blob = await (await fetch(url, { signal: AbortSignal.timeout(60_000) })).blob()
     const bmp = await createImageBitmap(blob)
     const H = 96, pad = 8, w0 = Math.round((bmp.width / bmp.height) * H)
     const W = Math.min(w0, 420)

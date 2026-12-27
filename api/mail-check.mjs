@@ -21,7 +21,7 @@ export default async function handler(req, res) {
     if (prof?.status !== 'Active' || !(await userMayUse(admin, u.user.id, env.MAIL_TENANT_ID))) return res.status(403).json({ message: 'Not allowed' })
     const { ImapFlow } = await import('imapflow')
     const { simpleParser } = await import('mailparser')
-    const client = new ImapFlow({ host: env.MAIL_IMAP_HOST, port: 993, secure: true, auth: { user: env.MAIL_IMAP_USER, pass: env.MAIL_IMAP_PASS }, logger: false })
+    const client = new ImapFlow({ host: env.MAIL_IMAP_HOST, port: 993, secure: true, auth: { user: env.MAIL_IMAP_USER, pass: env.MAIL_IMAP_PASS }, logger: false, connectionTimeout: 20_000, greetingTimeout: 20_000, socketTimeout: 40_000 })
     await client.connect()
     let read = 0
     const lock = await client.getMailboxLock('INBOX')

@@ -1,6 +1,8 @@
 import { createClient } from '@supabase/supabase-js'
 import { trackedFetch } from './errorTracking'
 import { withTimeout } from './fetchTimeout'
+import { isActionCall } from './actionCalls'
+import { actionLost, tookTooLong } from './connectionNote'
 import { previewBlocks, PREVIEW_MESSAGE } from './previewGuard'
 import { withCompanyHeader } from './portalHost'
 import { VIEW_AS_HEADER, VIEW_MESSAGE, viewBlocks, viewHeader } from './portalView'
@@ -26,7 +28,9 @@ export const SHARED_SESSION = sharedSessionOn()
 if (SHARED_SESSION) moveLocalSessionToCookie(AUTH_STORAGE_KEY)
 
 /** Every request through the tracked fetch, with a time limit so a quiet connection cannot hang a screen (fetchTimeout.ts). */
-const timedFetch = withTimeout(trackedFetch)
+const timedFetch = withTimeout(trackedFetch, undefined, (url, method, read) => {
+  if (read) { if (method === 'GET' && url.includes('/rest/v1/') && !/\/(notifications|client_errors)\b/.test(url)) tookTooLong() } else if (isActionCall(url, method)) actionLost(false)
+})
 
 /** Single Supabase client. Session persistence + refresh is handled
     automatically (localStorage, or the shared cookie above), which is what keeps a user signed in

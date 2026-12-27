@@ -113,7 +113,9 @@ export function ConnectionBanner() {
   lostNow.current = lost
   const hide = useRef<ReturnType<typeof setTimeout> | null>(null)
   const isBack = () => {
-    setOffline(false); setBack(true)
+    setOffline(false)
+    if (lostNow.current?.slow) return
+    setBack(true)
     if (hide.current) clearTimeout(hide.current)
     if (!lostNow.current) hide.current = setTimeout(() => setBack(false), 2000)
   }
@@ -129,6 +131,9 @@ export function ConnectionBanner() {
   useEffect(() => { if (lost) { if (hide.current) clearTimeout(hide.current); setBack(false) } }, [lost])
   const tryAgain = async () => { setTrying(true); const ok = !offlineNow() && (await serverReachable()); setTrying(false); if (ok) isBack() }
   const close = () => { clearLost(); setBack(false) }
+  const slow = !!lost?.slow && !offline
+  const path = useLocation().pathname
+  useEffect(() => { if (lostNow.current?.slow) clearLost() }, [path]) // another page loads by itself
   const want = offline || back || !!lost
   const bar = useExit(want, 200)
   const words = connectionWords(offline, lost, back)
@@ -143,7 +148,8 @@ export function ConnectionBanner() {
       className={`${bar.closing ? 'm-x-topbanner' : 'm-topbanner-in'} pointer-events-auto flex max-w-full items-center gap-3 rounded-card px-4 py-2 text-fs-body font-semibold text-white shadow-[var(--sh)] ${green ? 'bg-ok' : 'bg-danger'}`}>
       {green && <MTick size={15} />}
       <span className="min-w-0">{last.current.words}</span>
-      {!green && <button type="button" className={btn} disabled={trying} onClick={() => void tryAgain()}>{trying ? 'Trying…' : 'Try again'}</button>}
+      {!green && <button type="button" className={btn} disabled={trying} onClick={() => (slow ? window.location.reload() : void tryAgain())}>{slow ? 'Retry' : trying ? 'Trying…' : 'Try again'}</button>}
+      {slow && <button type="button" className={btn} onClick={close}>Close</button>}
       {green && lost && <button type="button" className={btn} onClick={close}>OK</button>}
     </div>
   )

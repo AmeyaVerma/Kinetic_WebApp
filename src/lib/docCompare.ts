@@ -48,7 +48,7 @@ export async function readCompare(file: DocFile, opts?: { hints?: boolean }): Pr
   const isPdf = (file.content_type ?? '').includes('pdf') || /\.pdf$/i.test(file.file_name)
   const url = await signedUrl(file.storage_path)
   if (!isPdf || !url) return { values: empty, scanned: true }
-  const buf = await (await fetch(url)).arrayBuffer()
+  const buf = await (await fetch(url, { signal: AbortSignal.timeout(60_000) })).arrayBuffer()
   const src: BlSource = { buf, isPdf: true, type: file.content_type || 'application/pdf' }
   const lines = await pdfLines(buf)
   const text = lines.map((l) => l.text)
