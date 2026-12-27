@@ -367,3 +367,17 @@ export function fedrexAdvanceDoc(a: Advance, of: string | null, cust: { gstin: s
     sign: [`For ${c.legalName}${a.created_by_name ? ` (prepared by ${a.created_by_name})` : ''}`], terms: ['This is not a tax invoice.', ...(back ? [] : ['Valid only once the payment is credited to our bank account.']), 'Subject to Mumbai jurisdiction.'], palette: FEDREX_PALETTE, logoSize: FEDREX_LOGO_SIZE,
   }
 }
+
+/** Statement of account from a customer's ledger, written for the customer. */
+export function fedrexLedgerDoc(l: { name: string; gstin: string | null; from: string; to: string; opening: string; rows: string[][]; debit: string; credit: string; closing: string; meaning: string }, c: FedrexCompany): FxPaper {
+  return {
+    title: 'STATEMENT OF ACCOUNT', sub: `${dmy(l.from)} to ${dmy(l.to)}`, watermark: null, company: companyBlock(c), docNo: l.name,
+    left: { label: 'Customer', name: l.name, lines: l.gstin ? [`GSTIN ${l.gstin}`] : [] },
+    right: { label: 'Period', rows: [['From', dmy(l.from)], ['To', dmy(l.to)], ['Closing balance', l.closing]] },
+    box: { title: 'Balance', rows: [['Opening', l.opening, 'Closing', l.closing]] },
+    table: { title: 'Amounts in INR', cols: [{ label: 'Date', w: 11 }, { label: 'Type', w: 13 }, { label: 'Reference', w: 20 }, { label: 'Details', w: 20 }, { label: 'Debit', w: 11, right: true }, { label: 'Credit', w: 11, right: true }, { label: 'Balance', w: 14, right: true }],
+      rows: [['', '', 'Opening balance', '', '', '', l.opening], ...l.rows], total: ['', '', 'Closing balance', '', l.debit, l.credit, l.closing] },
+    text: [l.meaning, 'Dr: amount payable to us. Cr: money we hold for the customer.'],
+    sign: [`For ${c.legalName}`], terms: ['Please tell us within 7 days if anything here differs from your books.', 'Subject to Mumbai jurisdiction.'], palette: FEDREX_PALETTE, logoSize: FEDREX_LOGO_SIZE,
+  }
+}
