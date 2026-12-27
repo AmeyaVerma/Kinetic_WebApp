@@ -5,6 +5,8 @@ import { Button } from '../ui/Button'
 import { Select, TextInput } from '../ui/Field'
 import { InvoiceRecords } from './InvoiceRecords'
 import { PortCostsCard } from '../kinetic/port/PortCostsCard'
+import { ReeferLocals } from '../invoicing/ReeferLocals'
+import { reeferBoxes } from '../../lib/reeferLocals'
 import { BookingInvoicingTab } from '../finance/BookingInvoicingTab'
 import { useFeature } from '../../lib/features'
 import { InvoicingPanel } from '../invoicing/InvoicingPanel'
@@ -94,6 +96,8 @@ export function InvoicingTab({
   const [listN, setListN] = useState(0), [paidN, setPaidN] = useState(0)
   const toggle = (id: string) => setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]))
 
+  const reefers = kineticNvocc ? reeferBoxes({ pol: booking.pol, importing: booking.direction === 'Import', type: booking.containerType, size: booking.sizeOfContainer, count: booking.containerQty }) : 0
+
   return (
     <div className="space-y-6">
       {/* Kinetic K07: chain stepper, Zoho sync and rules; a status-only list for those who may not see amounts */}
@@ -103,6 +107,9 @@ export function InvoicingTab({
       {kineticNvocc && booking.dbId && !sees && <KlTdsLetterNoAmounts bookingId={booking.dbId} />}
 
       {booking.dbId && sees && <InvoicingPanel again={listN} onChanged={() => setPaidN((n) => n + 1)} onHold={booking.workflowStatus === 'Hold'} booking={{ id: booking.dbId, ref: booking.bookingRef }} partyId={booking.bookingPartyId || null} prefill={prefill} lane={{ mode: 'Sea FCL', origin: booking.pol, destination: booking.pod }} />}
+
+      {/* 27 Dec: local charges of a 40' reefer export from Nhava Sheva, standard or changed for this booking */}
+      {reefers > 0 && booking.dbId && sees && <ReeferLocals on={{ booking: booking.dbId, ref: booking.bookingRef, boxes: reefers }} />}
 
       {/* 26 Dec (D9): our share of the surveyor's port invoices on this booking */}
       {kineticNvocc && booking.dbId && sees && <PortCostsCard bookingId={booking.dbId} />}

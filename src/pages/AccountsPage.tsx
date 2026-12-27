@@ -2,6 +2,7 @@ import { useViewCount } from '../components/list/SaveView'
 import { Pager, usePaging } from '../components/list/Pager'
 import { ColumnChooser } from '../components/list/ColumnChooser'
 import { PageHeader } from '../components/ui/PageHeader'
+import { ReeferLocals } from '../components/invoicing/ReeferLocals'
 import { ZohoLastRun } from '../components/invoicing/ZohoLastRun'
 import { useSavedColumns } from '../components/list/useSavedColumns'
 import { useCallback, useEffect, useMemo, useState } from 'react'
@@ -625,6 +626,7 @@ export function AccountsPage() {
         )}
       </Card>
       </>}
+      {kineticCo && hubTab === 'invoices' && <ReeferLocals />}
       {xlsMsg && <p className="text-xs text-danger">{xlsMsg}</p>}
       {receiptFor && <ReceiptsDialog invoice={receiptFor} onClose={() => setReceiptFor(null)} onChanged={() => void load()} />}
     </div>

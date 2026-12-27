@@ -2,6 +2,20 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 27 Dec 2026: Ctrl+K actions, filters that stay, My Views, Doc Drop, reefer locals
+
+Built in Kin/Rks Dev, five branches merged one by one (`kr/001` to `kr/005`, notes in `docs/release`). RKS and Kinetic; the reefer locals are Kinetic only.
+
+- **001** Ctrl+K opens any page and starts a booking, an invoice or a DSR.
+- **002** Filters, tab and search stay on a list after opening a record and going Back.
+- **003** My Views: a person's own saved filters with counts. Seen by its maker only.
+- **004** Doc Drop on Home: a dropped file is read, matched to its booking and filed, or asks when it is not sure. It makes no invoice. Undo for 2 minutes.
+- **005** Local charges of a 40' reefer export from Nhava Sheva in Invoicing: standard, or changed for one booking, always with "Are you sure?". They fill no invoice.
+
+**Live steps:** website 001 and 002; SQL 4000, website 003; SQL 4001, website 004; SQL 4002, website 005.
+
+**Roll back:** newest first: the website of before that item, then its undo file (`4002_undo.sql`, `4001_undo.sql`, `4000_undo.sql`). The rows are kept in tables ending `_kept_4002`, `_kept_4001` and `_kept_4000`. 001 and 002 have no database part.
+
 ## 27 Dec 2026: agent portal of Kinetic
 
 Built by the agent portal session, finished in Kin/Rks Dev (`claude/merged-agent-portal`, commit `5e1af798`).
