@@ -20,11 +20,11 @@ Kinetic and RKS: no shared page or function changed. `package.json` only runs on
 2. Website (merge to main). No server function.
 
 ## Tested
-RELEASE_RESULT
-Database rules forward, back and forward (`tests/cfs/cfs-db.sh`): numbers, same customer only, never more than what is left, bank line never over its amount, void, refund, merge of two customers, rights. Sums and the customer guess: `tests/cfs/advances.test.mjs`. Clicked through on a local copy: advance from a bank line, form with gaps, proforma paid from the advance, receipt PDF, refund, void, bank page, Finance; the list and the form also at phone width.
+`npm run test:release` with main (Kin/Rks 010) in the branch: 165 of 165. GitHub tests: passed on 57a97d3e.
+Database rules forward, back and forward (`tests/cfs/cfs-db.sh`): numbers, same customer only, never more than what is left, bank line never over its amount, void, refund, merge of two customers, rights. Sums and the customer guess: `tests/cfs/advances.test.mjs`. Clicked through on a local copy: advance from a bank line, form with gaps, deposit with a payment advice, proforma paid from the advance, receipt PDF, refund and its voucher, void, bank page, Finance; the list and the form also at phone width.
 
 ## Not tested
-A real login on the live site. The payment advice upload on this form. The refund voucher PDF by eye.
+A real login on the live site.
 
 ## Open points
 - May a deposit kept by a CHA pay invoices billed to its importers? (Sandesh)
