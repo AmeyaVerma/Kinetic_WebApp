@@ -2,6 +2,16 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 27 Dec 2026: 40' reefer charges on the Local charges page
+
+Built in Kin/Rks Dev (`kr/009`). Kinetic only.
+
+- **009** The 40' reefer export charges (Nhava Sheva) are also on Local charges. They are the same rates as in Invoicing: a change in one place shows in the other, and it still asks "Are you sure?".
+
+**Live steps:** website only.
+
+**Roll back:** the website of before (`50e61184`). No database part.
+
 ## 27 Dec 2026: Fedrex, the answers of Sandesh sir
 
 Built in Fedrex Dev (`fr/003`). Fedrex only.
