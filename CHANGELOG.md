@@ -2,6 +2,15 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 27 Dec 2026: Fedrex, MSWC purchase rates and the NOC to DRT
+
+Built in Fedrex Dev (`fr/002`). Fedrex only.
+
+- **CFS purchase rates** in Masters: what MSWC charges Fedrex, with versions. Every MSWC purchase invoice is checked against them, and can be filled from them.
+- **NOC to DRT** is the letter to CONCOR the office uses, with NOC validity and gate pass date.
+
+**Live steps:** SQL 3906, the MSWC rates, website.
+
 ## 27 Dec 2026: why a file cannot be removed
 
 Built in Kin/Rks Dev (`kr/008`). RKS, and Kinetic freight.

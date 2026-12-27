@@ -1,6 +1,6 @@
 # fr/002-mswc-buying-rates-drt-noc (Fedrex Terminals only)
 
-Status: ready for approval. Nothing of it is live.
+Status: LIVE, 27 Dec 2026, approved by Siddharth. SQL 3906 and the MSWC rates (version 1) ran first, then the website.
 
 ## What changed
 1. **CFS purchase rates** (Masters, tab "CFS purchase rates"): what MSWC or DRT charges Fedrex, with versions, free days, ground rent by day slabs, double rent for special and HAZ boxes. The bill's own date picks the version.
