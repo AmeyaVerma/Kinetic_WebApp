@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { PageHeader } from '../components/ui/PageHeader'
 import { Card } from '../components/ui/Card'
@@ -15,6 +15,7 @@ import { SendLocal } from '../components/local/SendLocal'
 import { ExcelLocal } from '../components/local/ExcelLocal'
 import { ReeferLocals } from '../components/invoicing/ReeferLocals'
 import { useCompanyKind } from '../lib/company'
+import { LineCharges } from '../components/local/LineCharges'
 import { AddPort } from '../components/local/AddPort'
 import { CustomerLocal } from '../components/local/CustomerLocal'
 import { addUsedPorts, loadCustomer, loadPorts, portName, setPort, type Dir, type LcPort } from '../lib/localCharges'
@@ -24,7 +25,16 @@ export function LocalChargesPage() {
   const { open, loaded } = useLocalChargesOpen(); const { party } = useParams()
   if (!loaded) return null
   if (!open) return <NoAccessNote />
-  return party ? <OneCustomer id={party} /> : <Standard />
+  return party ? <OneCustomer id={party} /> : <Page />
+}
+
+/** RKS opens on what the lines charge us per POL and POD (kr/011); our own rates to customers are one press away. Kinetic is the line itself and has its own rates only. */
+function Page() {
+  const rks = useCompanyKind() === 'rks'; const [sp, setSp] = useSearchParams()
+  const ours = !rks || sp.get('show') === 'ours' || sp.has('port')
+  const show = (o: boolean) => setSp(o ? { show: 'ours' } : {}, { replace: true })
+  const seg = rks ? <div className="lc-seg mb-3.5" role="group" aria-label="Whose charges"><button type="button" aria-pressed={!ours} onClick={() => show(false)}>What lines charge us</button><button type="button" aria-pressed={ours} onClick={() => show(true)}>What we charge</button></div> : null
+  return ours ? <Standard top={seg} /> : <div className="lc"><PageHeader title="Local charges" subtitle="Shipping lines, per POL and POD" />{seg}<LineCharges /></div>
 }
 
 function OneCustomer({ id }: { id: string }) {
@@ -34,7 +44,7 @@ function OneCustomer({ id }: { id: string }) {
   return <div><PageHeader title={name || 'Customer'} subtitle="Local charges of one customer" actions={<BackLink to="/local-charges" className="text-[14px] font-semibold text-link hover:underline">Back to Local charges</BackLink>} /><Card className="p-4 md:p-5"><CustomerLocal key={id} partyId={id} port={sp.get('port')} dir={d === 'Export' || d === 'Import' ? d : null} /></Card></div>
 }
 
-function Standard() {
+function Standard({ top }: { top: ReactNode }) {
   const admin = useIsAdmin(); const kinetic = useCompanyKind() === 'kinetic'; const nav = useNavigate(); const [sp, setSp] = useSearchParams()
   const [ports, setPorts] = useState<LcPort[] | null>(null); const [bad, setBad] = useState(''); const [say, setSay] = useState('')
   const [box, setBox] = useState<null | 'send' | 'excel' | 'port' | 'customer' | 'off'>(null)
@@ -47,7 +57,7 @@ function Standard() {
   return (
     <div className="lc">
       <PageHeader title="Local charges" subtitle="Standard rates for all customers" actions={ports && ports.length > 0 ? <>{admin && <Act id="lc-excel" onClick={() => setBox('excel')}>Excel</Act>}<Act onClick={() => setBox('customer')}>One customer</Act><Act main id="lc-send" onClick={() => setBox('send')}>Send to customer</Act></> : undefined} />
-      {bad && <Say bad>{bad}</Say>}{say && <div className="mb-3"><Say>{say}</Say></div>}
+      {top}{bad && <Say bad>{bad}</Say>}{say && <div className="mb-3"><Say>{say}</Say></div>}
       {kinetic && ports && <div className="mb-3.5"><ReeferLocals opened={!ports.length} /></div>}
       {ports && !ports.length && <Card className="p-6 text-center"><h2 className="text-[18px] font-semibold text-text">No ports yet</h2><p className="mx-auto my-2 max-w-md text-[14px] text-text-muted">Start with the ports of our own bookings, or pick them one by one from the sea port master.</p>
         {admin && <div className="mt-4 flex flex-wrap justify-center gap-2"><Act main id="lc-used" onClick={used}>Add ports used by our bookings</Act><Act onClick={() => setBox('port')}>+ Add port</Act></div>}</Card>}
