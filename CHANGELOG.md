@@ -2,6 +2,16 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 28 Dec 2026: what a customer owes and the credit they have
+
+Built in Kin/Rks Dev (`kr/012`). RKS and Kinetic.
+
+- **012** On top of a customer's ledger: what they owe us, the credit free to use (advances not used yet, money paid extra), and the net. Drafts and proformas are not counted. For a party linked to Zoho, Zoho's own figures.
+
+**Live steps:** website only.
+
+**Roll back:** the website of before (`5db09eee`). No database part.
+
 ## 27 Dec 2026: Fedrex, customer ledger
 
 Built in Fedrex Dev (`fr/005`). Fedrex Terminals only.

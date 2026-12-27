@@ -1,6 +1,6 @@
 // 17 Dec: party ledger (running balance, opening balance) and GST treatment rules
 import assert from 'node:assert/strict'
-import { buildLedger, compareLedgers, drCr, erpEntries, zohoListedTotal, zohoOwnBalance } from '../../src/lib/partyLedger.ts'
+import { buildLedger, compareLedgers, customerStanding, drCr, erpEntries, zohoListedTotal, zohoOwnBalance, zohoStanding } from '../../src/lib/partyLedger.ts'
 import { GST_TREATMENTS, gstTreatmentProblem, suggestGstTreatment } from '../../src/lib/gstTreatment.ts'
 
 let n = 0
@@ -103,5 +103,23 @@ t('Zoho own balance and listed total', () => {
   assert.equal(zohoOwnBalance({ outstanding_receivable: 1000, unused_credits_receivable: 200, outstanding_payable: 300, unused_credits_payable: 50 }), 550)
   assert.equal(zohoOwnBalance({}), null)
   assert.equal(zohoListedTotal([{ kind: 'Sales invoice', amount_inr: 100 }, { kind: 'Receipt', amount_inr: 40 }]), 60)
+})
+const INV = (o = {}) => ({ kind: 'Sales invoice', date: '2026-06-01', ref: 'I1', currency: 'INR', amount: 1000, amount_inr: 1000, open_amount: 1000, ...o })
+const same3 = (docs, owes, free, op = null) => { const s = customerStanding(docs, op); assert.deepEqual([s.owes, s.free, s.net], [owes, free, Math.round((owes - free) * 100) / 100]); assert.equal(s.net, buildLedger(erpEntries(docs.filter((d) => !/^Vendor|paid|made/.test(d.kind))), op, '2000-01-01', '2099-12-31').closing) }
+t('standing: unpaid, part paid, paid', () => { same3([INV()], 1000, 0); same3([INV({ open_amount: 400 }), { kind: 'Receipt', date: '2026-06-05', ref: 'R', amount_inr: 600 }], 400, 0); same3([INV({ open_amount: 0 }), { kind: 'Receipt', date: '2026-06-05', ref: 'R', amount_inr: 1000 }], 0, 0); same3([], 0, 0) })
+t('standing: an advance counts once, before and after it is used', () => {
+  const adv = (left) => ({ kind: 'Advance received', date: '2026-05-01', ref: 'A', amount_inr: 700, unapplied_inr: left })
+  same3([adv(700)], 0, 700); same3([INV(), adv(700)], 1000, 700); same3([INV({ open_amount: 700 }), adv(400)], 700, 400); same3([INV({ open_amount: 300 }), adv(0)], 300, 0)
+})
+t('standing: paid too much, also in dollars; a credit note; an opening balance', () => {
+  same3([INV({ open_amount: -200 }), { kind: 'Receipt', date: '2026-06-05', ref: 'R', amount_inr: 1200 }], 0, 200)
+  same3([INV({ currency: 'USD', amount: 100, amount_inr: 8500, open_amount: -10 }), { kind: 'Receipt', date: '2026-06-05', ref: 'R', amount_inr: 9350 }, INV({ ref: 'I2' })], 1000, 850)
+  same3([INV({ open_amount: 750 }), { kind: 'Credit note', date: '2026-06-09', ref: 'C', amount_inr: 250 }], 750, 0)
+  same3([INV({ open_amount: 0 }), { kind: 'Receipt', date: '2026-06-05', ref: 'R', amount_inr: 1000 }, { kind: 'Credit note', date: '2026-06-09', ref: 'C', amount_inr: 250 }], 0, 250)
+  same3([INV()], 1500, 0, { amount: 500, date: '2026-04-01' }); same3([], 0, 500, { amount: -500, date: '2026-04-01' }); same3([INV()], 500, 0, { amount: 500, date: '2026-06-30' })
+})
+t('standing: bills of the customer to us are left out; Zoho gives its own', () => {
+  same3([INV(), { kind: 'Vendor bill', date: '2026-06-01', ref: 'V', amount_inr: 9000, open_amount: 9000 }, { kind: 'Advance paid', date: '2026-06-01', ref: 'P', amount_inr: 50, unapplied_inr: 50 }], 1000, 0)
+  assert.deepEqual(zohoStanding({ outstanding_receivable: 1000, unused_credits_receivable: 1200 }), { owes: 1000, free: 1200, net: -200, advances: 0 }); assert.equal(zohoStanding({}), null)
 })
 console.log(`ledger: ${n} checks passed`)
