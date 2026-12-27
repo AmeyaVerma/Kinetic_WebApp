@@ -3,11 +3,12 @@ import { blWords, shortName } from './names'
 import { privacyLink } from '../../lib/privacyPage'
 import type { CompanyKind } from '../../lib/company'
 import { roleCan, roleLabel, roleOptions } from '../../lib/portalRoles'
+import type { DataRequest } from '../../lib/dataRequests'
 import { expiryState, type PortalProfile } from '../../lib/portalProfile'
 import { Loading } from '../ui/Loading'
 import { PageHead, PCard, Banner, Empty, P_TH, P_TD, ROWS, BTN, BTN_MAIN, LINK, FIELD, FILE, LABEL } from './PortalShell'
 import {
-  loadProfile, addKycPaper, openKycPaper, invitePerson, loadEmailPrefs, setEmailPref, newThread,
+  loadProfile, addKycPaper, openKycPaper, invitePerson, loadEmailPrefs, setEmailPref, newThread, loadDataRequests, askDataRequest,
   loadSavedParties, saveSavedParty, deleteSavedParty, SAVED_PARTY_ROLES, REQUEST_FILE_TYPES,
   type EmailPref, type SavedParty,
 } from './portalApi'
@@ -47,6 +48,7 @@ export function ProfilePage({ company, tenantId, savedParties = false }: { compa
         {!agent && savedParties && <SavedPartiesCard canEdit={roleCan(p.role, 'operations')} />}
         <PeopleCard p={p} company={company} short={short} tenantId={tenantId} onChanged={reload} />
         <EmailCard company={company} short={short} />
+        {privacy && <DataCard short={short} />}
       </div>
       {privacy && <p className="mt-4 text-[13px]"><a href={privacy} target="_blank" rel="noopener" className={LINK}>Privacy: how {short} keeps your details</a></p>}
     </>
@@ -314,6 +316,52 @@ function PeopleCard({ p, company, short, tenantId, onChanged }: { p: PortalProfi
           {state.error && <p className="text-[13px] text-danger sm:col-span-2">{state.error}</p>}
         </div>
       ) : <p className="border-t border-row-line px-5 py-3 text-[13px] text-text-muted">Only your company Admin can invite people. {short} approves every new login.</p>}
+    </PCard>
+  )
+}
+
+/** kr/023: what a person may ask about their own details. Answered by an Admin within 30 days. */
+const DATA_ASKS: [DataRequest['kind'], string, string][] = [
+  ['See', 'See what you keep about me', 'Which details do you want to see?'], ['Correct', 'Correct my details', 'What is wrong, and what is right?'], ['Delete', 'Delete my details', 'Which details should be deleted?'],
+]
+function DataCard({ short }: { short: string }) {
+  const [rows, setRows] = useState<DataRequest[] | null>(null)
+  const [kind, setKind] = useState<DataRequest['kind']>('Correct')
+  const [body, setBody] = useState('')
+  const [asking, setAsking] = useState(false)
+  const [state, setState] = useState<{ busy?: boolean; done?: string; error?: string }>({})
+  const load = () => void loadDataRequests().then(setRows)
+  useEffect(load, [])
+  if (!rows) return null
+  const send = async () => {
+    setState({ busy: true })
+    try { const r = await askDataRequest(kind, body); setState({ done: `Sent as request ${r.no}. ${short} answers by ${day(r.due_on)}.` }); setAsking(false); setBody(''); load() } catch (e) { setState({ error: err(e, 'Could not send the request.') }) }
+  }
+  return (
+    <PCard title="Your personal data" actions={asking ? undefined : <button type="button" onClick={() => { setAsking(true); setState({}) }} className={LINK}>Correct or delete my data</button>}>
+      <p className="text-[13px] text-text-muted">Ask {short} to show, correct or delete what it keeps about you. You get an answer within 30 days. Invoices and shipment papers are kept as long as the law asks.</p>
+      {asking && (
+        <div className="mt-3 space-y-2 rounded-btn border border-border p-3">
+          <label className={LABEL}>I want to
+            <select className={INPUT} value={kind} onChange={(e) => setKind(e.target.value as DataRequest['kind'])}>{DATA_ASKS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+          </label>
+          <label className={LABEL}>{DATA_ASKS.find(([k]) => k === kind)?.[2]}
+            <textarea className={INPUT} rows={3} maxLength={2000} value={body} onChange={(e) => setBody(e.target.value)} />
+          </label>
+          <div className="flex gap-2">
+            <button type="button" className={BTN_MAIN} disabled={state.busy || body.trim().length < 3} onClick={() => void send()}>{state.busy ? 'Sending…' : 'Send'}</button>
+            <button type="button" className={BTN} onClick={() => setAsking(false)}>Cancel</button>
+          </div>
+        </div>
+      )}
+      {state.done && <p role="status" className="mt-2 text-[13px] font-medium">{state.done}</p>}
+      {state.error && <p role="alert" className="mt-2 text-[13px] text-danger">{state.error}</p>}
+      {rows.length > 0 && (
+        <ul className="mt-3 space-y-2 border-t border-border pt-3 text-[13px]">{rows.map((r) => (
+          <li key={r.id}><p><b>{r.no}. {DATA_ASKS.find(([k]) => k === r.kind)?.[1]}</b> · {r.status === 'Open' ? `answer by ${day(r.due_on)}` : r.status === 'Done' ? 'answered' : 'refused'}</p>
+            <p className="break-words text-text-muted">{r.body}</p>{r.reply && <p className="mt-1 whitespace-pre-wrap break-words">{r.reply}</p>}</li>
+        ))}</ul>
+      )}
     </PCard>
   )
 }

@@ -1,4 +1,5 @@
 import { PortalTermsEditor } from './PortalTermsEditor'
+import { DataRequests } from './DataRequests'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link2, AlertTriangle } from 'lucide-react'
 import { Card } from '../ui/Card'
@@ -11,6 +12,7 @@ import { supabase } from '../../lib/supabaseClient'
 import { roleLabel, roleOptions, type PortalRoleName } from '../../lib/portalRoles'
 import { Loading } from '../ui/Loading'
 import { useCompanyKind } from '../../lib/company'
+import { privacyLink } from '../../lib/privacyPage'
 import { DeleteButton } from '../ui/DeleteButton'
 import { removeRow } from '../../lib/removeRow'
 
@@ -54,7 +56,8 @@ export function PortalAccountsTab() {
   const [agents, setAgents] = useState<{ id: string; name: string; code: string | null }[]>([])
   const [kind, setKind] = useState<'customer' | 'agent'>('customer')
   const [portalRole, setPortalRole] = useState<PortalRoleName>('Admin')
-  const isRks = useCompanyKind() === 'rks'
+  const companyKind = useCompanyKind()
+  const isRks = companyKind === 'rks'
   useEffect(() => { if (isRks) setKind('agent') }, [isRks])
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
@@ -133,6 +136,7 @@ export function PortalAccountsTab() {
 
   return (
     <div className="space-y-5">
+      {privacyLink(companyKind) && <DataRequests />}
       <PortalTermsEditor />
       <div className="flex items-start gap-2 rounded-card border border-line bg-surface-2 px-4 py-3 text-xs text-muted">
         <AlertTriangle size={14} className="mt-0.5 shrink-0" />
