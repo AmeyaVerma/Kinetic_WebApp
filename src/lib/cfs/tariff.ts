@@ -2,7 +2,7 @@
  * Changes 7-9 (Siddharth 21 Dec): every customer has its own tariff (per CFS, with versions). Invoices take their rates from the tariff
  * of the CUSTOMER on the job order, never the billing party's (Sandesh, 27 Dec): a charge picked on an invoice comes with its tariff rate (still editable), and "Add tariff" puts the tariff's charges on at once.
  */
-export interface TTariff { id: string; customer_id: string | null; customer_name: string; partner_code: string; version: number; start_date: string; status: string; storage_rate: number | null; free_days: number | null; source?: string | null }
+export interface TTariff { id: string; customer_id: string | null; customer_name: string; partner_code: string; version: number; start_date: string; status: string; storage_rate: number | null; free_days: number | null; source?: string | null; storage_from?: 'after_free' | 'day_one'; edited_at?: string | null; edited_by_name?: string | null }
 /** The mark on a tariff whose saving stopped half way. Tariffs are never deleted (a database rule), so it stays in the table; no list shows it and no invoice reads it. */
 export const NOT_SAVED = 'Not saved'
 export const isSaved = (t: { source?: string | null }) => t.source !== NOT_SAVED
@@ -36,7 +36,8 @@ export function tariffRate(tid: string | null | undefined, code: string, ctx: { 
   }
   if (code === 'storage_per_day' && ctx.storageRate != null) return ctx.storageRate
   const ad = ctx.addons.filter((a) => a.tariff_id === tid && a.code === code)
-  const a = ad.find((x) => ctx.size && x.size && sz(x.size) === sz(ctx.size)) ?? ad.find((x) => !x.size) ?? ad[0]
+  // a size without its own rate has no rate: the other size's is never taken for it
+  const a = ad.find((x) => ctx.size && x.size && sz(x.size) === sz(ctx.size)) ?? ad.find((x) => !x.size) ?? (ctx.size ? undefined : ad[0])
   return a?.rate != null ? a.rate * (a.multiplier ?? 1) : null
 }
 
@@ -51,7 +52,7 @@ export function tariffCharges(tid: string, ctx: { lines: TTLine[]; addons: TTAdd
   const codes = [...new Set(ctx.addons.filter((a) => a.tariff_id === tid && !a.multiplier && a.code !== 'size45_pct').map((a) => a.code))]
   for (const code of codes) {
     const sized = ctx.addons.some((a) => a.tariff_id === tid && a.code === code && a.size)
-    if (sized) for (const [s, n] of bySize) out.push({ key: `${code}|${s}`, code, label: `${ctx.names(code)}${bySize.size > 1 ? ` (${s} ft)` : ''}`, rate: tariffRate(tid, code, { ...ctx, size: s }), qty: code === 'storage_per_day' ? 1 : n, size: s })
+    if (sized || (bySize.size > 1 && code !== 'storage_per_day')) for (const [s, n] of bySize) out.push({ key: `${code}|${s}`, code, label: `${ctx.names(code)}${bySize.size > 1 ? ` (${s} ft)` : ''}`, rate: tariffRate(tid, code, { ...ctx, size: s }), qty: code === 'storage_per_day' ? 1 : n, size: s })
     else out.push({ key: code, code, label: ctx.names(code), rate: tariffRate(tid, code, ctx), qty: code === 'storage_per_day' ? 1 : Math.max(1, ctx.boxes.length), size: null })
   }
   return out

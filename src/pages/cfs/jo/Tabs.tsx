@@ -36,19 +36,19 @@ export function OverviewTab({ jo, cs, steps, invoices, bills, files, admin, go }
         <Card title="Next step">
           {nx ? (<>
             <div className="flex flex-wrap items-start justify-between gap-3">
-              <div><p className="text-[16px] font-semibold text-ink">{nx.n}. {nx.name}</p><p className="mt-1 text-[13px] text-mut">{nx.role} · {nx.hint}</p></div>
+              <div><p className="text-[16px] font-semibold text-ink">{nx.no}. {nx.name}</p><p className="mt-1 text-[13px] text-mut">{nx.role} · {nx.hint}</p></div>
               {nx.planned ? <Chip tone={nx.late ? 'red' : 'amber'}>{nx.late ? `Late since ${fmtDate(nx.planned)}` : `Due ${fmtDate(nx.planned)}`}</Chip> : <Chip tone="gray">No date set</Chip>}
             </div>
-            <div className="mt-4 flex flex-wrap gap-2"><Button size="sm" onClick={() => go('lifecycle')}>Open lifecycle</Button>{nx.n >= 12 && nx.n <= 14 && <Button size="sm" variant="secondary" onClick={() => go('invoicing')}>Open invoicing</Button>}</div>
+            <div className="mt-4 flex flex-wrap gap-2"><Button size="sm" onClick={() => go('lifecycle')}>Open lifecycle</Button>{[12, 13, 14, 18, 20].includes(nx.n) && <Button size="sm" variant="secondary" onClick={() => go('invoicing')}>Open invoicing</Button>}</div>
           </>) : <p className="text-[13.5px] text-ok">Every step is done.</p>}
         </Card>
         <Card title="Containers and free days" right={`${cs.length} box(es)`} pad={false}>
           <Table head={['Container', 'Size', 'CFS IN', 'Free days end', 'Customs', 'Delivery']} empty="No containers yet.">
             {cs.map((c) => {
-              const fd = freeDays(c.cfs_in_date, c.free_days ?? 0, today)
+              const fd = c.free_days == null ? null : freeDays(c.cfs_in_date, c.free_days, today)
               return (
                 <Tr key={c.id}><Td mono>{c.container_no}</Td><Td>{c.size}</Td><Td>{fmtDate(c.cfs_in_date)}</Td>
-                  <Td>{fd ? <span className="inline-flex items-center gap-2">{fmtDate(fd.lastFree)} {c.cfs_out_date ? <Chip tone="gray">Out</Chip> : fd.left >= 0 ? <Chip tone={fd.left <= 2 ? 'amber' : 'green'}>{fd.left} left</Chip> : <Chip tone="red">{-fd.left} over</Chip>}</span> : <span className="text-mut">from CFS IN</span>}</Td>
+                  <Td>{fd ? <span className="inline-flex items-center gap-2">{fmtDate(fd.lastFree)} {c.cfs_out_date ? <Chip tone="gray">Out</Chip> : fd.left >= 0 ? <Chip tone={fd.left <= 2 ? 'amber' : 'green'}>{fd.left} left</Chip> : <Chip tone="red">{-fd.left} over</Chip>}</span> : <span className="text-mut">{c.cfs_in_date ? 'not set' : 'from CFS IN'}</span>}</Td>
                   <Td>{c.rms ? <Chip tone="green">RMS</Chip> : c.below25 ? <Chip tone="amber">Exam up to 25%</Chip> : c.above25 ? <Chip tone="amber">Exam above 25%</Chip> : c.customs_status ? <Chip tone="gray">{c.customs_status}</Chip> : ''}{c.scan_type && c.scan_type !== 'NA' ? <> <Chip tone="blue">Scan {c.scan_type}</Chip></> : null}</Td>
                   <Td>{(c.delivery_type ?? jo.delivery_type) === 'destuff' ? 'Destuff' : (c.delivery_type ?? jo.delivery_type) === 'loaded' ? 'Loaded' : ''}</Td></Tr>
               )

@@ -24,6 +24,7 @@ export function CfsDsrPage() {
   const { credits } = useCredits()
   const [stage, setStage] = useBackState<Stage>('cfs-dsr.stage', 'all')
   const [cust, setCust] = useBackState('cfs-dsr.cust', '')
+  const [ln, setLn] = useBackState('cfs-dsr.line', '')
   const [q, setQ] = useBackState('cfs-dsr.q', '')
   const [edit, setEdit] = useState<Record<string, { dsr_remark?: string; dsr_internal?: string }>>({})
   const [err, setErr] = useState<string | null>(null)
@@ -42,8 +43,9 @@ export function CfsDsrPage() {
   const live = y.rows.filter((r) => !r.jo.closed && !(r.jo as typeof r.jo & { cancelled_at?: string | null }).cancelled_at)
   const where = (r: YardRow): Exclude<Stage, 'all'> => (r.c.cfs_out_date ? 'out' : r.c.cfs_in_date ? 'incfs' : r.c.port_in_date ? 'port' : 'pipeline')
   const customers = [...new Set(live.map((r) => r.jo.customer_name).filter(Boolean) as string[])].sort()
+  const lineNames = [...new Set(live.map((r) => r.jo.line).filter(Boolean) as string[])].sort()
   const rows = live
-    .filter((r) => (stage === 'all' || where(r) === stage) && (!cust || r.jo.customer_name === cust))
+    .filter((r) => (stage === 'all' || where(r) === stage) && (!cust || r.jo.customer_name === cust) && (!ln || r.jo.line === ln))
     .filter((r) => !q || `${r.c.container_no} ${r.jo.jo_no} ${r.jo.bl_no ?? ''} ${r.jo.vessel ?? ''}`.toLowerCase().includes(q.toLowerCase()))
     .sort((a, b) => (a.jo.eta ?? '').localeCompare(b.jo.eta ?? '') || a.c.container_no.localeCompare(b.c.container_no))
 
@@ -63,28 +65,35 @@ export function CfsDsrPage() {
     toast('Remark saved'); y.reload()
   }
 
-  const head = ['Job order', 'Customer', 'BL', 'Container', 'Size', 'Vessel / voyage', 'ETA', 'Port in', 'CFS IN', 'Status', 'Days in CFS', 'Free days', 'Billing', 'Remark']
+  const head = ['Job order', 'Customer', 'BL', 'Container', 'Size', 'Line', 'Vessel / voyage', 'ETA', 'Port in', 'Port out', 'CFS IN', 'CFS OUT', 'Status', 'Days in CFS', 'Free days', 'Billing', 'Remark']
   const line = (r: YardRow) => {
     const fd = y.fd(r)
-    return [r.jo.jo_no, r.jo.customer_name, r.jo.bl_no ?? r.jo.edi_ref, r.c.container_no, r.c.size, [r.jo.vessel, r.jo.voyage].filter(Boolean).join(' / '), fmtDate(r.jo.eta), fmtDate(r.c.port_in_date), fmtDate(r.c.cfs_in_date), status(r), inDays(r), fd ? (fd.left >= 0 ? `${fd.left} left` : `${-fd.left} over`) : '', bill.get(r.jo.id) ?? 'Not billed', remark(r, 'dsr_remark')]
+    return [r.jo.jo_no, r.jo.customer_name, r.jo.bl_no ?? r.jo.edi_ref, r.c.container_no, r.c.size, r.jo.line, [r.jo.vessel, r.jo.voyage].filter(Boolean).join(' / '), fmtDate(r.jo.eta), fmtDate(r.c.port_in_date), fmtDate(r.c.port_out_date), fmtDate(r.c.cfs_in_date), fmtDate(r.c.cfs_out_date), status(r), inDays(r), fd ? (fd.left >= 0 ? `${fd.left} left` : `${-fd.left} over`) : '', bill.get(r.jo.id) ?? 'Not billed', remark(r, 'dsr_remark')]
   }
   const customerSheet = () => {
     if (!cust) { toast('Pick a customer first; the customer sheet holds only that customer’s boxes'); return }
     void exportExcel(`DSR ${cust} ${y.today}`, head, rows.map(line))
   }
+  // the line sees its own boxes, without whom they are billed to or whether they are paid
+  const lineSheet = () => {
+    if (!ln) { toast('Pick a shipping line first; the line sheet holds only that line’s boxes'); return }
+    const keep = head.map((h, i) => (['Customer', 'Free days', 'Billing', 'Remark'].includes(h) ? -1 : i)).filter((i) => i >= 0)
+    void exportExcel(`DSR ${ln} ${y.today}`, keep.map((i) => head[i]), rows.map((r) => { const l = line(r); return keep.map((i) => l[i]) }))
+  }
   const office = () => void exportExcel(`DSR ${y.today}`, [...head, 'Internal note'], rows.map((r) => [...line(r), remark(r, 'dsr_internal')]))
 
-  const n = (s: Stage) => live.filter((r) => s === 'all' || where(r) === s).filter((r) => !cust || r.jo.customer_name === cust).length
+  const n = (s: Stage) => live.filter((r) => s === 'all' || where(r) === s).filter((r) => (!cust || r.jo.customer_name === cust) && (!ln || r.jo.line === ln)).length
   return (
     <>
       <PageHeader title="DSR" subtitle="Every box on a live job order."
-        actions={<><Button variant="secondary" size="sm" onClick={office}>Excel (office)</Button><Button variant="secondary" size="sm" onClick={customerSheet}>Customer sheet</Button><Button variant="secondary" size="sm" onClick={() => window.print()}>PDF</Button></>} />
+        actions={<><Button variant="secondary" size="sm" onClick={office}>Excel (office)</Button><Button variant="secondary" size="sm" onClick={customerSheet}>Customer sheet</Button><Button variant="secondary" size="sm" onClick={lineSheet}>Line sheet</Button><Button variant="secondary" size="sm" onClick={() => window.print()}>PDF</Button></>} />
       <ErrorLine msg={err ?? y.error} />
       {noCols && <Note tone="amber">DSR remarks need the Fedrex database update (SQL 2240). The rest of the DSR works now.</Note>}
       <div className="mb-3 flex flex-wrap items-center gap-3">
         <Pick className="w-full max-w-[300px]" noun="customer" none="Every customer" value={cust} onChange={setCust} opts={customers.map((c) => ({ id: c, name: c }))} />
+        <Pick className="w-full max-w-[260px]" noun="line" none="Every line" value={ln} onChange={setLn} opts={lineNames.map((c) => ({ id: c, name: c }))} />
         <Input className="max-w-[260px]" placeholder="Container, job order, BL or vessel" value={q} onChange={(e) => setQ(e.target.value)} />
-        <span className="text-[12.5px] text-mut">The customer sheet leaves out the internal note and every amount.</span>
+        <span className="text-[12.5px] text-mut">The customer and line sheets leave out the internal note and every amount; the line sheet also leaves out the customer.</span>
       </div>
       <Pills value={stage} onChange={setStage} items={[{ key: 'all', label: 'All', n: n('all') }, { key: 'pipeline', label: 'Expected', n: n('pipeline') }, { key: 'port', label: 'At port', n: n('port') }, { key: 'incfs', label: 'In CFS', n: n('incfs') }, { key: 'out', label: 'Out, job open', n: n('out') }]} />
       <Table head={[...head, 'Internal note']} loading={y.loading} empty="No live boxes for this filter.">
@@ -93,7 +102,7 @@ export function CfsDsrPage() {
           return (
             <Tr key={r.c.id} red={!!fd && fd.left < 0 && !r.c.cfs_out_date}>
               <Td bold><Link to={`/cfs/job-orders/${r.jo.id}`} className="text-acc hover:underline">{r.jo.jo_no}</Link></Td><Td>{r.jo.customer_name}</Td><Td>{r.jo.bl_no ?? r.jo.edi_ref}</Td>
-              <Td mono>{r.c.container_no}</Td><Td>{r.c.size}</Td><Td>{[r.jo.vessel, r.jo.voyage].filter(Boolean).join(' / ')}</Td><Td>{fmtDate(r.jo.eta)}</Td><Td>{fmtDate(r.c.port_in_date)}</Td><Td>{fmtDate(r.c.cfs_in_date)}</Td>
+              <Td mono>{r.c.container_no}</Td><Td>{r.c.size}</Td><Td>{r.jo.line}</Td><Td>{[r.jo.vessel, r.jo.voyage].filter(Boolean).join(' / ')}</Td><Td>{fmtDate(r.jo.eta)}</Td><Td>{fmtDate(r.c.port_in_date)}</Td><Td>{fmtDate(r.c.port_out_date)}</Td><Td>{fmtDate(r.c.cfs_in_date)}</Td><Td>{fmtDate(r.c.cfs_out_date)}</Td>
               <Td>{status(r)}</Td><Td right>{inDays(r)}</Td>
               <Td>{fd && !r.c.cfs_out_date ? (fd.left >= 0 ? <Chip tone={fd.left <= y.alertDays ? 'amber' : 'green'}>{fd.left} left</Chip> : <Chip tone="red">{-fd.left} over</Chip>) : ''}</Td>
               <Td><Chip tone={b === 'Paid' ? 'green' : b === 'Not billed' ? (r.c.cfs_out_date ? 'red' : 'gray') : 'amber'}>{b}</Chip></Td>
