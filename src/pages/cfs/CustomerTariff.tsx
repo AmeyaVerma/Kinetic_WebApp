@@ -7,7 +7,9 @@ import { useCfsTenant, useRows, fmtDate, inr, todayIso } from '../../lib/cfs/cor
 import { Pick } from '../../components/cfs/Pickers'
 import { ErrorLine, Input, Lab, Note, Table, Td, Tr } from '../../components/cfs/ui'
 import { isSaved } from '../../lib/cfs/tariff'
-import { NewVersion, dropTariff, type TAddon, type TLine, type Tariff } from './CfsTariffs'
+import type { Slab } from '../../lib/cfs/charges'
+import { SlabTable, TariffForm, storageWords } from './TariffForm'
+import { dropTariff, type TAddon, type TLine, type Tariff } from './CfsTariffs'
 
 /**
  * Change 7 (Siddharth 21 Dec): the customer's own tariff inside its master. One tariff per CFS (MSWC, DRT), with versions.
@@ -18,16 +20,17 @@ export function CustomerTariff({ customer, canEdit }: { customer: { id: string; 
   const all = useRows<Tariff>('cfs_tariffs', { order: 'customer_name', asc: true, limit: 3000 })
   const lines = useRows<TLine>('cfs_tariff_lines', { limit: 10000 })
   const addons = useRows<TAddon>('cfs_tariff_addons', { limit: 10000 })
+  const slabs = useRows<Slab>('cfs_tariff_slabs', { limit: 5000 })
   const [cfs, setCfs] = useState<string>('')
   const [copy, setCopy] = useState(false)
-  const [editing, setEditing] = useState<Tariff | null>(null)
+  const [editing, setEditing] = useState<{ t: Tariff; asNew: boolean } | null>(null)
   const [err, setErr] = useState<string | null>(null)
   const mine = useMemo(() => all.rows.filter((t) => isSaved(t) && (t.customer_id === customer.id || (!t.customer_id && t.customer_name === customer.name))), [all.rows, customer])
   const cfsList = [...new Set(mine.map((t) => t.partner_code))].sort()
   const sel = cfs || cfsList[0] || ''
   const cur = mine.filter((t) => t.partner_code === sel).sort((a, b) => b.version - a.version)
   const active = cur.find((t) => t.status === 'active') ?? cur[0] ?? null
-  const reload = () => { all.reload(); lines.reload(); addons.reload() }
+  const reload = () => { all.reload(); lines.reload(); addons.reload(); slabs.reload() }
 
   const create = async (code: string) => {
     setErr(null)
@@ -35,7 +38,7 @@ export function CustomerTariff({ customer, canEdit }: { customer: { id: string; 
     if (error) { setErr(error.message); return }
     const l = await supabase.from('cfs_tariff_lines').insert(['Factory destuff', 'Dock destuff'].flatMap((d) => ['DPD', 'Non-DPD'].flatMap((jo) => ['20', '40'].map((size) => ({ tenant_id: tenant, tariff_id: data.id, cargo_type: 'General', delivery: d, jo_type: jo, size, rate: null })))))
     if (l.error) { const kept = await dropTariff(data.id); setErr(`The tariff was not created: ${l.error.message}${kept}`); return }
-    toast(`Tariff for ${code} made: enter the rates`); reload(); setCfs(code); setEditing(data as Tariff)
+    toast(`Tariff for ${code} made: enter the rates`); reload(); setCfs(code); setEditing({ t: data as Tariff, asNew: false })
   }
 
   return (
@@ -50,27 +53,28 @@ export function CustomerTariff({ customer, canEdit }: { customer: { id: string; 
       </div>
       {!active ? <Note>{customer.name} has no tariff yet. Make one for a CFS, or copy another customer’s with “Use tariff from”.</Note> : (
         <>
-          <p className="mb-2 text-[12.5px] text-mut">{active.partner_code} · version {active.version} from {fmtDate(active.start_date)} · free days {active.free_days ?? '-'} · storage per day {active.storage_rate != null ? inr(active.storage_rate) : 'typed on the invoice'}{active.source ? ` · ${active.source}` : ''}</p>
+          <p className="mb-2 text-[12.5px] text-mut">{active.partner_code} · version {active.version} from {fmtDate(active.start_date)} · free days {active.free_days ?? '-'} · {storageWords(active, slabs.rows)}{active.edited_at ? ` · edited ${fmtDate(active.edited_at)}${active.edited_by_name ? ` by ${active.edited_by_name}` : ''}` : ''}{active.source ? ` · ${active.source}` : ''}</p>
           <div className="grid gap-4">
             <Table head={['Handling', 'Type', 'Size', 'Rate']}>
               {lines.rows.filter((l) => l.tariff_id === active.id).sort((a, b) => (a.delivery + a.jo_type + a.size).localeCompare(b.delivery + b.jo_type + b.size)).map((l) => <Tr key={l.id}><Td>{l.delivery}</Td><Td>{l.jo_type}</Td><Td>{l.size} ft</Td><Td right>{l.rate == null ? <span className="text-mut">not set</span> : inr(l.rate)}</Td></Tr>)}
             </Table>
+            <SlabTable t={active} slabs={slabs.rows} />
             <Table head={['Charge', 'Size', 'Rate']} empty="No other charges yet.">
               {addons.rows.filter((a) => a.tariff_id === active.id).map((a) => <Tr key={a.id}><Td>{a.label}</Td><Td>{a.size ? `${a.size} ft` : ''}</Td><Td right>{a.multiplier ? `${a.multiplier}×` : a.rate == null ? <span className="text-mut">not set</span> : a.code === 'size45_pct' ? `${a.rate}%` : inr(a.rate)}</Td></Tr>)}
             </Table>
           </div>
-          {canEdit && <div className="mt-3"><Button size="sm" onClick={() => setEditing(active)}>Change rates (new version)</Button></div>}
+          {canEdit && active.status === 'active' && <div className="mt-3 flex gap-2"><Button size="sm" onClick={() => setEditing({ t: active, asNew: false })}>Edit rates</Button><Button size="sm" variant="secondary" onClick={() => setEditing({ t: active, asNew: true })}>New version</Button></div>}
           {cur.length > 1 && <p className="mt-2 text-[12px] text-mut">Older versions: {cur.filter((t) => t.id !== active.id).map((t) => `v${t.version} from ${fmtDate(t.start_date)}`).join(', ')}. Invoices already made keep their rates.</p>}
         </>
       )}
-      {editing && <NewVersion t={editing} lines={lines.rows.filter((l) => l.tariff_id === editing.id)} addons={addons.rows.filter((a) => a.tariff_id === editing.id)} tenant={tenant!} onClose={() => setEditing(null)} onDone={() => { setEditing(null); reload() }} />}
-      {copy && <CopyTariff to={customer} all={all.rows} lines={lines.rows} addons={addons.rows} mine={mine} onClose={() => setCopy(false)} onDone={(code) => { setCopy(false); reload(); setCfs(code) }} />}
+      {editing && <TariffForm t={editing.t} asNew={editing.asNew} lines={lines.rows.filter((l) => l.tariff_id === editing.t.id)} addons={addons.rows.filter((a) => a.tariff_id === editing.t.id)} slabs={slabs.rows} onClose={() => setEditing(null)} onDone={() => { setEditing(null); reload() }} />}
+      {copy && <CopyTariff to={customer} all={all.rows} lines={lines.rows} addons={addons.rows} slabs={slabs.rows} mine={mine} onClose={() => setCopy(false)} onDone={(code) => { setCopy(false); reload(); setCfs(code) }} />}
     </>
   )
 }
 
 /** "Use tariff from": pick the customer to copy from and which CFS; this customer gets the same rates as a tariff of its own (a new version if it already has one). */
-function CopyTariff({ to, all, lines, addons, mine, onClose, onDone }: { to: { id: string; name: string }; all: Tariff[]; lines: TLine[]; addons: TAddon[]; mine: Tariff[]; onClose: () => void; onDone: (cfs: string) => void }) {
+function CopyTariff({ to, all, lines, addons, slabs, mine, onClose, onDone }: { to: { id: string; name: string }; all: Tariff[]; lines: TLine[]; addons: TAddon[]; slabs: Slab[]; mine: Tariff[]; onClose: () => void; onDone: (cfs: string) => void }) {
   const tenant = useCfsTenant()
   const sources = useMemo(() => all.filter((t) => t.status === 'active' && t.customer_id !== to.id), [all, to.id])
   const [src, setSrc] = useState('')
@@ -83,12 +87,14 @@ function CopyTariff({ to, all, lines, addons, mine, onClose, onDone }: { to: { i
     if (!s) { setErr('Pick the tariff to copy.'); return }
     if (prev && start <= prev.start_date) { setErr(`${to.name} already has a ${s.partner_code} tariff from ${fmtDate(prev.start_date)}. The copy must start after that.`); return }
     setBusy(true); setErr(null)
-    const { data, error } = await supabase.from('cfs_tariffs').insert({ tenant_id: tenant, customer_id: to.id, customer_name: to.name, partner_code: s.partner_code, name: `${to.name} · ${s.partner_code}`, version: (prev?.version ?? 0) + 1, start_date: start, free_days: s.free_days, storage_rate: s.storage_rate, source: `Copied from ${s.customer_name} v${s.version}`, notes: s.notes }).select('id').single()
+    const { data, error } = await supabase.from('cfs_tariffs').insert({ tenant_id: tenant, customer_id: to.id, customer_name: to.name, partner_code: s.partner_code, name: `${to.name} · ${s.partner_code}`, version: (prev?.version ?? 0) + 1, start_date: start, free_days: s.free_days, storage_rate: s.storage_rate, storage_from: s.storage_from, source: `Copied from ${s.customer_name} v${s.version}`, notes: s.notes }).select('id').single()
     if (error) { setErr(error.message); setBusy(false); return }
     const a = await supabase.from('cfs_tariff_lines').insert(lines.filter((l) => l.tariff_id === s.id).map((l) => ({ tenant_id: tenant, tariff_id: data.id, cargo_type: l.cargo_type, delivery: l.delivery, jo_type: l.jo_type, size: l.size, item_name: l.item_name, rate: l.rate, free_days: l.free_days })))
     const ad = addons.filter((x) => x.tariff_id === s.id)
     const b = ad.length ? await supabase.from('cfs_tariff_addons').insert(ad.map((x) => ({ tenant_id: tenant, tariff_id: data.id, code: x.code, label: x.label, size: x.size, unit: x.unit, rate: x.rate, multiplier: x.multiplier }))) : { error: null }
-    if (a.error || b.error) { const kept = await dropTariff(data.id); setErr(`Nothing was changed: ${(a.error ?? b.error)!.message}${kept}`); setBusy(false); return }
+    const sl = slabs.filter((x) => x.tariff_id === s.id)
+    const c = sl.length ? await supabase.from('cfs_tariff_slabs').insert(sl.map((x) => ({ tenant_id: tenant, tariff_id: data.id, day_from: x.day_from, day_to: x.day_to, rate20: x.rate20, rate40: x.rate40 }))) : { error: null }
+    if (a.error || b.error || c.error) { const kept = await dropTariff(data.id); setErr(`Nothing was changed: ${(a.error ?? b.error ?? c.error)!.message}${kept}`); setBusy(false); return }
     if (prev) {
       const o = await supabase.from('cfs_tariffs').update({ status: 'old' }).eq('id', prev.id)
       if (o.error) { const kept = await dropTariff(data.id); setErr(`Nothing was changed: ${o.error.message}${kept}`); setBusy(false); return }

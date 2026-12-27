@@ -4,7 +4,7 @@ import type { Inv } from './CfsBilling'
 
 export interface InvLineV { id: string; sr: number; description: string; sac: string | null; qty: number; rate: number; amount: number; charge_code: string | null }
 export interface InvContV { id: string; sr: number; container_no: string; size: string | null; cargo: string | null; scan_type: string | null; examine: string | null; weight: number | null; gate_in: string | null; storage_from: string | null; storage_to: string | null; total_days: number | null; storage_charges: number }
-export type InvFull = Inv & { customer_pan: string | null; customer_state: string | null; cha_name: string | null; consignee_name: string | null; rcm: string; payment_mode: string; igm_no: string | null; igm_date: string | null; item_no: string | null; boe_no: string | null; boe_date: string | null; vessel: string | null; line_name: string | null; item_desc: string | null }
+export type InvFull = Inv & { customer_pan: string | null; customer_state: string | null; cha_name: string | null; consignee_name: string | null; rcm: string; payment_mode: string; igm_no: string | null; igm_date: string | null; item_no: string | null; boe_no: string | null; boe_date: string | null; vessel: string | null; line_name: string | null; item_desc: string | null; delivery_date?: string | null; approved_at?: string | null; approved_by_name?: string | null; approve_note?: string | null }
 
 /** FJ7: the Fedrex Tax Invoice (their own format, 18 Dec): header, billing party block, shipment block, container table, charges grouped by service, words and total, remarks and terms, bank details.
  *  Company numbers, addresses and bank details come from Fedrex Settings (cfg, priv); none is written here. */

@@ -21,26 +21,26 @@ export function LifecycleTab({ steps, ready, joId, tenant, me, canEdit, onChange
   }
   const tick = async (s: LcStep) => {
     if (s.done) {
-      const why = await askText(`Reason for unticking step ${s.n}, ${s.name} (kept in History)`)
+      const why = await askText(`Reason for unticking step ${s.no}, ${s.name} (kept in History)`)
       if (!why) return
-      if (await save(s.n, { done: false, untick_reason: why, done_at: null, done_by_name: me }, `Unticked ${s.n}. ${s.name}: ${why}`)) toast('Step unticked')
+      if (await save(s.n, { done: false, untick_reason: why, done_at: null, done_by_name: me }, `Unticked ${s.no}. ${s.name}: ${why}`)) toast('Step unticked')
     } else {
-      if (await save(s.n, { done: true, done_at: new Date().toISOString(), done_by_name: me, untick_reason: null }, `Ticked ${s.n}. ${s.name}`)) { toast(`Step ${s.n} done`); if (s.n === 17) playMoment('emptied', 'Container emptied', s.name) }
+      if (await save(s.n, { done: true, done_at: new Date().toISOString(), done_by_name: me, untick_reason: null }, `Ticked ${s.no}. ${s.name}`)) { toast(`Step ${s.no} done`); if (s.n === 17) playMoment('emptied', 'Container emptied', s.name) }
     }
   }
-  const plan = async (s: LcStep, v: string) => { if ((v || null) !== (s.row?.planned_date ?? null) && v !== s.planned) await save(s.n, { planned_date: v || null, done: s.row?.done ?? null }, `Planned date of ${s.n}. ${s.name}: ${v ? fmtDate(v) : 'cleared'}`) }
+  const plan = async (s: LcStep, v: string) => { if ((v || null) !== (s.row?.planned_date ?? null) && v !== s.planned) await save(s.n, { planned_date: v || null, done: s.row?.done ?? null }, `Planned date of ${s.no}. ${s.name}: ${v ? fmtDate(v) : 'cleared'}`) }
   return (
     <div className="grid items-start gap-5 xl:grid-cols-[1fr_320px]">
       <div className="space-y-4">
         {!ready && <Note tone="amber">Planned dates and hand ticks need the Fedrex database update (SQL 2240). Until then every step ticks from the job order’s own data and nothing here can be changed.</Note>}
         {PHASES.map((p) => {
           const list = steps.filter((s) => s.phase === p.key)
-          const counted = list.filter((s) => !s.na)
+          const counted = list.filter((s) => !s.na && !s.skip)
           const done = counted.filter((s) => s.done).length
           const folded = done === counted.length && !open[p.key]
           const nextN = sum.phaseNext[p.key]?.n
           return (
-            <Card key={p.key} title={`${p.key}. ${p.title} (steps ${list[0].n} to ${list.at(-1)!.n})`} right={<span>{done} of {counted.length} done</span>}>
+            <Card key={p.key} title={`${p.key}. ${p.title} (steps ${list[0].no} to ${list.at(-1)!.no})`} right={<span>{done} of {counted.length} done</span>}>
               {folded ? (
                 <p className="text-[13px] text-mut">All done. <button type="button" className="font-medium text-acc hover:underline" onClick={() => setOpen({ ...open, [p.key]: true })}>Show steps</button></p>
               ) : (
@@ -49,13 +49,13 @@ export function LifecycleTab({ steps, ready, joId, tenant, me, canEdit, onChange
                     const now = s.n === nextN
                     return (
                       <li key={s.n} className="grid items-center gap-x-3 gap-y-2 py-3 sm:grid-cols-[28px_minmax(0,1fr)_130px_150px_170px]">
-                        <button type="button" disabled={!ready || !canEdit || (s.auto && s.done) || s.na} onClick={() => void tick(s)} aria-label={s.done ? `Untick step ${s.n}` : `Tick step ${s.n}`}
+                        <button type="button" disabled={!ready || !canEdit || (s.auto && s.done) || s.na} onClick={() => void tick(s)} aria-label={s.done ? `Untick step ${s.no}` : `Tick step ${s.no}`}
                           title={s.auto && s.done ? 'Ticked from the job order’s data' : s.na ? 'Not needed for this job order' : undefined}
                           className={`flex h-[22px] w-[22px] items-center justify-center rounded-full border-2 transition-colors ${s.done ? 'border-acc bg-acc text-accink' : now ? 'border-acc ring-4 ring-accs' : 'border-line'} disabled:cursor-default`}>
                           {s.done && <Check size={13} strokeWidth={3} />}
                         </button>
                         <div className="min-w-0">
-                          <b className={`text-[13.5px] ${now ? 'font-semibold text-ink' : s.na ? 'font-normal text-mut' : 'font-medium text-ink'}`}>{s.n}. {s.name}</b>{s.optional && <span className="ml-1.5 text-[12px] text-mut">(optional)</span>}
+                          <b className={`text-[13.5px] ${now ? 'font-semibold text-ink' : s.na ? 'font-normal text-mut' : 'font-medium text-ink'}`}>{s.no}. {s.name}</b>{s.optional && <span className="ml-1.5 text-[12px] text-mut">(optional)</span>}
                           <p className="text-[12px] text-mut">{s.na ? 'Not needed: no dock destuff box on this job order' : s.row?.done === false ? `Unticked by ${s.row.done_by_name ?? 'someone'}: ${s.row.untick_reason}` : s.auto && s.done ? `${s.hint} · ticked from the data` : s.hint}</p>
                         </div>
                         <span><Chip tone="gray" dot={false}>{s.role}</Chip></span>
@@ -74,7 +74,7 @@ export function LifecycleTab({ steps, ready, joId, tenant, me, canEdit, onChange
       </div>
       <Card title="How this tab works">
         <ul className="list-disc space-y-2 pl-4 text-[13px] leading-relaxed text-ink">
-          <li>The same 19 steps as the agreed process flow, in the same order, in five phases.</li>
+          <li>The steps of the agreed process flow, in the same order, in five phases.</li>
           <li>Each step has its own planned date (future allowed) and a separate tick. A late step turns red and shows in the bell.</li>
           <li>Steps tick themselves from the job order: mail to the CFS, port-in, CFS IN and CFS OUT dates, invoice, payment and NOC.</li>
           <li>Unticking asks for a reason and is kept in History.</li>

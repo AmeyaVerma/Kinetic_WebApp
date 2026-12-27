@@ -34,7 +34,7 @@ const SWITCHES: { key: string; label: string; help: string }[] = [
   { key: 'test_mail_to', label: 'Test mail address', help: 'While sending is off, a test send goes only here' },
 ]
 
-const YES: Record<string, [string, string]> = { out_payment_check: ['Stop CFS OUT until the invoice is paid', 'An Admin can let a box out with a reason'], out_credit_customers: ['Customers with credit days may go out unpaid', 'Off: payment first for everybody. On: uses the credit days on the customer'] }
+const YES: Record<string, [string, string]> = { proforma_approval: ['A proforma is approved before it goes to the customer', 'By anyone holding the approvals tick. Off: it can be sent at once'], out_payment_check: ['Stop CFS OUT until the invoice is paid', 'An Admin can let a box out with a reason'], out_credit_customers: ['Customers with credit days may go out unpaid', 'Off: payment first for everybody. On: uses the credit days on the customer'] }
 const SERIES_KEYS = ['MSWC', 'DRT'].flatMap((c) => SERIES.map((s) => ({ key: seriesKey(s.key, c), label: `${s.label}, ${c}`, tax: ['inv', 'cn', 'dn'].includes(s.key) })))
 
 function Company({ canEdit }: { canEdit: boolean }) {
@@ -77,7 +77,7 @@ function Company({ canEdit }: { canEdit: boolean }) {
         <p className="mb-4 text-[13px] text-mut">The first number of each series. The next one is filled in by itself, the year moves on 1 April and the count starts again at 1.</p>
         {long.length > 0 && <Note tone="amber">GST allows 16 characters at most on a tax invoice, credit note or debit note. Too long: {long.map((s) => s.label).join('; ')}.</Note>}
         <div className="grid gap-4 sm:grid-cols-2">{SERIES_KEYS.map((s) => <Lab key={s.key} label={s.label}><Input disabled={!canEdit} value={v[s.key] ?? ''} onChange={(e) => setV({ ...v, [s.key]: e.target.value })} /></Lab>)}</div>
-        <p className="mt-3 text-[12.5px] text-mut">MSWC and DRT may use the same invoice series: both are one GSTIN, so a number is never given twice.</p>
+        <p className="mt-3 text-[12.5px] text-mut">Each CFS has its own tax invoice series; credit notes and debit notes have one series each. Both CFS are one GSTIN, so a number is never given twice even if two series are typed the same.</p>
       </Card>
       <Card title="Gate, alerts and test mail" className="mt-5">
         <div className="mb-4 grid gap-4 sm:grid-cols-2">{Object.entries(YES).map(([k, [l, h]]) => <Lab key={k} label={l}><Select disabled={!canEdit} value={v[k] ?? 'on'} onChange={(e) => setV({ ...v, [k]: e.target.value })}><option value="on">Yes</option><option value="off">No</option></Select><span className="mt-1 block text-[11.5px] text-mut">{h}</span></Lab>)}</div>
