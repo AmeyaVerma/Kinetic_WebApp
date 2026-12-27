@@ -2,6 +2,16 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 28 Dec 2026: the payment advice of an advance is uploaded once
+
+Built in Kin/Rks Dev (`kr/013`). RKS and Kinetic.
+
+- **013** A customer's advance is recorded with its payment advice, and that advice goes along to every invoice the advance is used on. Before, using an advance on an invoice was always refused. A payment kept as credit when its invoice is deleted keeps its advice or bank line. No payment without an advice or a bank line, as before.
+
+**Live steps:** SQL 4005 first, then the website.
+
+**Roll back:** the website of before (`03d6305a`), then `4005_undo.sql` (the new columns and the uploaded advices stay).
+
 ## 28 Dec 2026: what a customer owes and the credit they have
 
 Built in Kin/Rks Dev (`kr/012`). RKS and Kinetic.

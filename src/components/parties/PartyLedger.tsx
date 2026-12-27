@@ -4,6 +4,10 @@ import { Link } from 'react-router-dom'
 import { AlertTriangle, BookOpen, Plus } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
 import { fmtDate } from '../../lib/dates'
+import { uploadProblem } from '../../lib/uploadRules'
+import { openInTab } from '../../lib/openFile'
+import { signedUrl } from '../../lib/ffDocs'
+import { useAuthStore } from '../../store/useAuthStore'
 import { amt, balanceMeaning, buildLedger, compareLedgers, customerStanding, drCr, erpEntries, zohoListedTotal, zohoOwnBalance, zohoStanding, type CompareStatus, type ErpLedgerDoc } from '../../lib/partyLedger'
 import { gstTreatmentLabel } from '../../lib/gstTreatment'
 import { downloadBlob, writeWorkbook } from '../../lib/xlsxBook'
@@ -58,6 +62,9 @@ export function PartyLedger({ partyId }: { partyId: string }) {
   const [zoho, setZoho] = useState<ZohoRead | null>(null)
   const [zohoErr, setZohoErr] = useState('')
   const [busy, setBusy] = useState(false)
+  /** kr/013: the payment advice of the advance being recorded, and the advices on file by advance */
+  const [advice, setAdvice] = useState<File | null>(null)
+  const [advices, setAdvices] = useState<Record<string, string>>({})
 
   const readZoho = useCallback(async () => {
     setBusy(true); setZohoErr('')
@@ -81,6 +88,10 @@ export function PartyLedger({ partyId }: { partyId: string }) {
       if (error) { setErr(/function .*party_ledger|does not exist|schema cache/i.test(error.message) ? 'The ledger appears once SQL 1268 is run.' : error.message); setInfo(null); return }
       const v = data as { party: PartyInfo; docs: ErpLedgerDoc[] }
       setInfo(v)
+      if (v.docs.some((d) => d.kind === 'Advance received' || d.kind === 'Advance paid')) {
+        const { data: files } = await supabase.from('party_advances').select('id, proof_path').eq('party_id', partyId).not('proof_path', 'is', null)
+        if (live) setAdvices(Object.fromEntries(((files ?? []) as { id: string; proof_path: string }[]).map((x) => [x.id, x.proof_path])))
+      }
       if (reload === 0 && v.party.zoho_contact_id) { setSource('compare'); void readZoho() }
     })()
     return () => { live = false }
@@ -117,16 +128,27 @@ export function PartyLedger({ partyId }: { partyId: string }) {
 
   // ── advances (1540) ──
   const canAdv = !!(p.can_receive || p.can_pay)
-  const openAdvForm = () => setAdvForm({ direction: p.can_receive ? 'Received' : 'Paid', on: today, currency: 'INR', fx: '1', amount: '', mode: 'Bank transfer', reference: '', note: '' })
+  const openAdvForm = () => { setAdvice(null); setAdvForm({ direction: p.can_receive ? 'Received' : 'Paid', on: today, currency: 'INR', fx: '1', amount: '', mode: 'Bank transfer', reference: '', note: '' }) }
   const saveAdvance = async () => {
     if (!advForm) return
+    // asked once, here: every invoice this advance is used on carries the same advice
+    if (advForm.direction === 'Received' && !advice) { toastError('Attach the payment advice (pick a file, or paste a screenshot with Ctrl+V).'); return }
+    const bad = advice ? uploadProblem(advice) : null
+    if (bad) { toastError(bad); return }
     setBusy(true)
+    let path: string | null = null
+    if (advice) {
+      path = `${useAuthStore.getState().activeCompanyId}/receipts/advances/${Date.now()}-${advice.name.replace(/[^A-Za-z0-9._-]+/g, '_').slice(-80)}`
+      const up = await supabase.storage.from('ff-doc-files').upload(path, advice, { upsert: false })
+      if (up.error) { setBusy(false); toastError(up.error.message); return }
+    }
     const { error } = await supabase.rpc('party_advance_add', { p_party: partyId, p_direction: advForm.direction, p_on: advForm.on, p_currency: advForm.currency, p_amount: Number(advForm.amount),
-      p_fx: Number(advForm.fx), p_mode: advForm.mode, p_reference: advForm.reference, p_note: advForm.note })
+      p_fx: Number(advForm.fx), p_mode: advForm.mode, p_reference: advForm.reference, p_note: advForm.note,
+      p_proof_path: path, p_proof_name: advice?.name ?? null })
     setBusy(false)
     if (error) { toastError(errText(error)); return }
     toastOk(`Advance ${advForm.direction === 'Received' ? 'received' : 'paid'} recorded.`)
-    setAdvForm(null); setReload((n) => n + 1)
+    setAdvForm(null); setAdvice(null); setReload((n) => n + 1)
   }
   const targetsFor = (adv: ErpLedgerDoc) => info.docs.filter((d) => Number(d.open_amount) > 0.005 && d.id &&
     (adv.kind === 'Advance received' ? d.kind === 'Sales invoice' || d.kind === 'Debit note' : d.kind === 'Vendor bill'))
@@ -228,7 +250,8 @@ export function PartyLedger({ partyId }: { partyId: string }) {
       {zohoT && p.gst_treatment && zohoT !== p.gst_treatment && <p className="flex items-center gap-1.5 text-xs text-accent-orange"><AlertTriangle size={12} /> GST treatment differs: ERP {gstTreatmentLabel(p.gst_treatment)}, Zoho {gstTreatmentLabel(zohoT)}.</p>}
 
       {advForm && source === 'erp' && (
-        <div className="space-y-2 rounded-btn border border-line bg-surface-2/50 p-3" data-testid="advance-form">
+        <div className="space-y-2 rounded-btn border border-line bg-surface-2/50 p-3" data-testid="advance-form"
+          onPaste={(e) => { const f = [...e.clipboardData.files][0]; if (f) { e.preventDefault(); setAdvice(f) } }}>
           <p className="text-xs font-semibold text-heading">Record an advance: money {advForm.direction === 'Received' ? 'received from' : 'paid to'} {p.name} before there is an {advForm.direction === 'Received' ? 'invoice' : 'bill'}</p>
           <div className="flex flex-wrap items-end gap-2">
             <label className="text-[11px] font-semibold text-muted">Advance<Select className="mt-0.5" value={advForm.direction} onChange={(e) => setAdvForm({ ...advForm, direction: e.target.value as 'Received' | 'Paid' })}>
@@ -240,6 +263,12 @@ export function PartyLedger({ partyId }: { partyId: string }) {
             <label className="text-[11px] font-semibold text-muted">How<Select className="mt-0.5" value={advForm.mode} onChange={(e) => setAdvForm({ ...advForm, mode: e.target.value })}>{MODES.map((m) => <option key={m}>{m}</option>)}</Select></label>
             <label className="text-[11px] font-semibold text-muted">UTR / cheque no.<TextInput className="mt-0.5" value={advForm.reference} onChange={(e) => setAdvForm({ ...advForm, reference: e.target.value })} /></label>
             <label className="text-[11px] font-semibold text-muted">Note<TextInput className="mt-0.5" value={advForm.note} onChange={(e) => setAdvForm({ ...advForm, note: e.target.value })} /></label>
+          </div>
+          <div className="rounded-btn border border-dashed border-line p-3 text-xs">
+            <input type="file" aria-label="Payment advice" accept=".pdf,.jpg,.jpeg,.png" onChange={(e) => setAdvice(e.target.files?.[0] ?? null)} className="block w-full text-xs" />
+            <span className="mt-1 block text-muted">{advice ? <span className="text-primary">Payment advice attached: {advice.name}</span>
+              : advForm.direction === 'Received' ? 'Payment advice: pick a file, or paste a screenshot with Ctrl+V. It is asked only here, not again when the advance is used on an invoice.'
+              : 'Payment advice, if you have it: pick a file, or paste a screenshot with Ctrl+V.'}</span>
           </div>
           <div className="flex gap-2">
             <Button size="sm" disabled={busy || !(Number(advForm.amount) > 0)} className="disabled:opacity-50" onClick={() => void saveAdvance()}>Save advance</Button>
@@ -328,6 +357,8 @@ export function PartyLedger({ partyId }: { partyId: string }) {
                     <td>{typeLabel(r.kind)}</td>
                     <td className="font-mono">{r.ref}</td>
                     <td className="text-muted">{r.note && /^Booking /.test(r.note) && source === 'erp' ? <><Link className="text-link hover:underline" to={`/freight/${r.note.slice(8).split(' · ')[0]}`}>{r.note.split(' · ')[0]}</Link>{r.note.includes(' · ') ? ` · ${r.note.split(' · ').slice(1).join(' · ')}` : ''}</> : r.note}
+                      {source === 'erp' && r.doc?.id && advices[r.doc.id] && <button type="button" className="ml-2 whitespace-nowrap text-link hover:underline"
+                        onClick={async () => { const at = advices[r.doc?.id ?? '']; if (!(await openInTab(() => signedUrl(at)))) toastError('The advice could not be opened.') }}>Payment advice</button>}
                       {source === 'erp' && mayUse(r.doc) && r.doc?.id && (
                         <span className="ml-2 inline-flex gap-2 whitespace-nowrap">
                           {Number(r.doc.unapplied_inr) > 0.005 && <button type="button" disabled={busy} className="text-link hover:underline disabled:opacity-50" onClick={() => r.doc && startApply(r.doc)}>Apply</button>}
