@@ -55,7 +55,7 @@ begin
 
   -- payment: the invoice of its own lot counts
   perform set_config('t.uid', acc::text, true), set_config('t.keys', k_acc, true);
-  inv := public.cfs_save_invoice(jsonb_build_object('partner_code', 'MSWC', 'invoice_no', 'T/1', 'customer_id', cu, 'job_order_id', jo, 'lot_id', l1), '[{"description":"Handling","charge_code":"handling","qty":1,"rate":1000}]', jsonb_build_array(jsonb_build_object('container_id', a, 'container_no', 'ABCD1234567')));
+  inv := public.cfs_save_invoice(jsonb_build_object('partner_code', 'MSWC', 'invoice_no', 'T/1', 'customer_id', cu, 'job_order_id', jo, 'lot_id', l1), '[{"description":"Handling","charge_code":"handling","qty":1,"rate":1000}]', jsonb_build_array(jsonb_build_object('container_id', a, 'container_no', 'ABCD1234567', 'storage_to', td)));
   if (select count(*) from public.cfs_invoice_containers where invoice_id = inv) <> 1 then raise exception 'FAIL: the containers of the invoice were not saved'; end if;
   if pg_temp.miss(a) <> 'payment (1 invoice not paid in full)' or pg_temp.miss(b) <> 'an invoice' then raise exception 'FAIL: payment per lot: % / %', pg_temp.miss(a), pg_temp.miss(b); end if;
   -- receipts

@@ -55,19 +55,17 @@ $b$],
     array['public._cfs_out_missing(public.cfs_containers, date)', $a$' not paid in full)'); end if;
 $a$, $b$' not paid in full)'); end if;
     -- 3907: storage is billed up to the expected delivery date; a box that leaves later owes the days after it
-    select max(ic.storage_to) into v_to from public.cfs_invoice_containers ic join public.cfs_invoices i on i.id = ic.invoice_id where ic.container_id = c.id and i.status <> 'cancelled' and i.deleted_at is null;
+    select coalesce(max(ic.storage_to), c.cfs_in_date - 1) into v_to from public.cfs_invoice_containers ic join public.cfs_invoices i on i.id = ic.invoice_id where ic.container_id = c.id and i.status <> 'cancelled' and i.deleted_at is null having count(*) > 0;
     v_more := greatest(0, p_out - c.cfs_in_date + 1 - v_free) - greatest(0, v_to - c.cfs_in_date + 1 - v_free);
     if v_to is not null and v_more > 0 then miss := array_append(miss, 'an invoice for ' || v_more || ' more ' || case when v_more = 1 then 'day' else 'days' end || ' of storage'); end if;
 $b$],
     array['public.cfs_container_before()', $a$  if new.rms then$a$, $b$  new.trailer_no := nullif(upper(regexp_replace(coalesce(new.trailer_no, ''), '[^A-Za-z0-9]', '', 'g')), ''); new.condition_remark := nullif(btrim(new.condition_remark), '');
-  if tg_op = 'UPDATE' and old.cfs_in_date is null and new.cfs_in_date is not null then
-    new.port_out_date := coalesce(new.port_out_date, new.cfs_in_date);
-    -- blank free days: those of the customer's tariff on the day of CFS IN
-    if new.free_days is null then
+  if tg_op = 'UPDATE' and old.cfs_in_date is null and new.cfs_in_date is not null then new.port_out_date := coalesce(new.port_out_date, new.cfs_in_date); end if;
+  -- blank free days: those of the customer's tariff on the day of CFS IN
+  if new.cfs_in_date is not null and new.cfs_out_date is null and new.free_days is null then
       select f.free_days into new.free_days from public.cfs_job_orders j join public.cfs_tariffs f on f.tenant_id = j.tenant_id and f.partner_code = j.partner_code and coalesce(f.source, '') <> 'Not saved'
          and (f.customer_id = j.customer_id or (f.customer_id is null and f.customer_name = j.customer_name)) where j.id = new.job_order_id
        order by (f.start_date <= new.cfs_in_date) desc, case when f.start_date <= new.cfs_in_date then f.start_date end desc, (f.status = 'active') desc, f.version desc limit 1;
-    end if;
   end if;
   if new.rms then$b$],
     array['public.cfs_box_guard()', $a$  if new.lot_id is distinct$a$, $b$  if new.port_out_date is distinct from old.port_out_date and new.port_out_date is not null then
@@ -163,6 +161,11 @@ do $d$ declare r record; begin
   for r in select id from public.cfs_partners where code = 'DRT' and nullif(btrim(edi_code), '') is null and public.is_fedrex_tenant(tenant_id) loop
     insert into public._functions_before (migration, signature, body) values (3907, '(customs code ' || r.id || ')', format('update public.cfs_partners set edi_code = null where id = %L and edi_code = %L', r.id, 'INNSA1CON1'));
     update public.cfs_partners set edi_code = 'INNSA1CON1' where id = r.id;
+  end loop;
+  -- boxes in the CFS whose free days were left blank counted none; they take those of the tariff now
+  for r in select id from public.cfs_containers where cfs_in_date is not null and cfs_out_date is null and free_days is null loop
+    update public.cfs_containers set free_days = null where id = r.id; -- the trigger fills them
+    insert into public._functions_before (migration, signature, body) select 3907, '(free days ' || r.id || ')', format('update public.cfs_containers set free_days = null where id = %L and cfs_out_date is null and free_days = %s', r.id, free_days) from public.cfs_containers where id = r.id and free_days is not null;
   end loop;
   insert into public.cfs_lookups (tenant_id, kind, name, sort) select distinct tenant_id, 'port', 'NSDT', 60 from public.cfs_partners where public.is_fedrex_tenant(tenant_id) on conflict (tenant_id, kind, name) do update set active = true;
 end $d$;

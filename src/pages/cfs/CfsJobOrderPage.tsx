@@ -368,7 +368,7 @@ export function CfsJobOrderPage() {
         </div>
         {jo && (
           <div className="mt-4">
-            <LifecycleVesselLine stepsDone={sum.done} totalSteps={sum.total} optionalSteps={steps.filter((x) => x.optional).length} mode="sea"
+            <LifecycleVesselLine stepsDone={sum.done} totalSteps={sum.total} optionalSteps={steps.filter((x) => x.optional && !x.skip).length} mode="sea"
               status={cancelled ? 'cancelled' : jo.hold ? 'hold' : lateDays ? 'overdue' : 'normal'} originLabel={jo.port_of_loading ?? 'Port of loading'} destinationLabel={f.partner_code ? `${f.partner_code} CFS` : 'CFS'}
               currentStepName={sum.current?.name ?? null} nextStepName={sum.next?.name ?? null} holdReason={jo.hold_reason} cancelledReason={(jo as JobOrder & { cancel_reason?: string | null }).cancel_reason ?? null}
               overdueDays={lateDays} onOverdueClick={() => go('lifecycle')} nameLateStep compact vehicle="truck" />
@@ -433,7 +433,7 @@ export function CfsJobOrderPage() {
                 <tbody>
                   {rows.map((r, i) => {
                     const c = cs.find((x) => x.id === r.id)
-                    const fd = c && jo ? freeDays(c.cfs_in_date, c.free_days ?? 0) : null
+                    const fd = c && jo && c.free_days != null ? freeDays(c.cfs_in_date, c.free_days) : null
                     const upd = (k: keyof CRow, v: string) => setRows((p) => p.map((x, j) => (j === i ? { ...x, [k]: v, err: undefined } : x)))
                     const iso = r.err ? null : isoCheck(r.container_no)
                     const heavy = Number(r.weight) > MAX_BOX_KG
@@ -461,7 +461,7 @@ export function CfsJobOrderPage() {
           {jo && cs.length > 0 && (
             <Card title="Journey per container" right="Received · Port in · CFS IN · CFS OUT">
               <div className="space-y-4">{cs.map((c) => {
-                const pts = [['Received', jo.created_at.slice(0, 10)], ['Port in', c.port_in_date], ['CFS IN', c.cfs_in_date], ['CFS OUT', c.cfs_out_date]] as [string, string | null][]
+                const pts = [['Received', jo.created_at.slice(0, 10)], ['Port in', c.port_in_date], ['Port out', c.port_out_date ?? null], ['CFS IN', c.cfs_in_date], ['CFS OUT', c.cfs_out_date]] as [string, string | null][]
                 const last = pts.reduce((a, p, i) => (p[1] ? i : a), 0)
                 const d = c.cfs_in_date ? (daysBetween(c.cfs_in_date, c.cfs_out_date ?? todayIso()) ?? 0) + 1 : null
                 return (

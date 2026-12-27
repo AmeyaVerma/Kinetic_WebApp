@@ -1,6 +1,6 @@
 // Fedrex: which tariff an invoice reads. A version whose saving stopped half way is never used (health check, 26 Dec 2026).   node tests/cfs/tariff.test.mjs
 import assert from 'node:assert/strict'
-import { containerServices } from '../../src/lib/cfs/charges.ts'
+import { containerServices, groupServices, storageParts } from '../../src/lib/cfs/charges.ts'
 import { NOT_SAVED, customerTariff, jobTariff } from '../../src/lib/cfs/tariff.ts'
 const t = (id, version, start_date, status, source = null) => ({ id, customer_id: 'c', customer_name: 'C', partner_code: 'MSWC', version, start_date, status, storage_rate: null, free_days: null, source })
 const all = [t('v1', 1, '2026-01-01', 'old'), t('v2', 2, '2026-12-01', 'active'), t('v3', 3, '2026-12-27', 'old', NOT_SAVED)]
@@ -14,5 +14,35 @@ assert.deepEqual([jo('c', 'C'), jo('k', 'K'), jo('k', 'K', 'b1'), jo('c', 'C', '
 // a customer without a tariff is no dead end: the services come without a rate, never as zero
 const box = { id: 'x', container_no: 'TEST1234567', size: '20GP', cargo: 'General', delivery_type: null, rms: false, below25: false, above25: false, scan_type: 'NA', cfs_in_date: null, cfs_out_date: null, free_days: 0 }
 const got = containerServices(box, { tariff_id: null, jo_type: 'DPD', delivery_type: 'loaded' }, { lines: [], addons: [], defs: [], storageRate: null, today: '2026-12-26' })
-assert.ok(got.rows.length >= 4 && got.rows.every((r) => r.rate === null)); assert.match(got.notes.join(' '), /no tariff/)
+assert.ok(got.rows.length === 1 && got.rows.every((r) => r.rate === null)); assert.match(got.notes.join(' '), /no tariff/)
+// 27 Dec 2026, Sandesh's answers (rates here are made up)
+const { chargeCells, chargeRows, slabProblem } = await import('../../src/lib/cfs/tariffForm.ts')
+// lifecycle.ts takes only addDays from core.ts, which needs a browser: that one is given here
+const { registerHooks } = await import('node:module')
+registerHooks({ resolve: (n, c, next) => (n === './core' ? { url: 'data:text/javascript,' + encodeURIComponent('export const addDays = (d, n) => new Date(Date.parse(d) + n * 864e5).toISOString().slice(0, 10)'), format: 'module', shortCircuit: true } : next(/^\.\/\w+$/.test(n) ? `${n}.ts` : n, c)) })
+const { STEPS, lifecycle, summary } = await import('../../src/lib/cfs/lifecycle.ts')
+// storage by day slab: after the free days, or from the day of CFS IN with the free days free; only the days after those already billed
+const slabs = [{ tariff_id: 'T', day_from: 8, day_to: null, rate20: 30, rate40: 60 }, { tariff_id: 'T', day_from: 1, day_to: 7, rate20: 10, rate40: 20 }]
+const parts = (o) => storageParts({ slabs, from: 'after_free', free: 5, total: 14, size: '20GP', flat: null, ...o }).map((p) => [p.days, p.rate, p.text])
+assert.deepEqual(parts({}), [[7, 10, 'DAY 1 TO 7 AFTER FREE DAYS'], [2, 30, 'DAY 8 ONWARDS AFTER FREE DAYS']])
+assert.deepEqual(parts({ from: 'day_one', size: '40HC' }), [[2, 20, 'DAY 1 TO 7'], [7, 60, 'DAY 8 ONWARDS']])
+assert.deepEqual([parts({ total: 5 }), parts({ done: 13 }), parts({ done: 14 }), parts({ slabs: [], flat: 9 })], [[], [[1, 30, 'DAY 8 ONWARDS AFTER FREE DAYS']], [], [[9, 9, '']]])
+// a mixed job order: a line per size, the tariff's own rate first, then the standard rate; nothing is mandatory, a flagged charge comes by itself
+const b2 = (id, size, o = {}) => ({ ...box, id, size, container_no: id, cfs_in_date: '2026-12-01', free_days: null, scan_type: 'D', ...o })
+const ctx = { lines: ['20', '40'].map((size) => ({ tariff_id: 'T', cargo_type: 'General', delivery: 'Factory destuff', jo_type: 'DPD', size, item_name: 'H', rate: +size * 10, free_days: null })), addons: [{ tariff_id: 'T', code: 'scan', label: 'Scan', size: '20', rate: 111, multiplier: null }],
+  defs: [{ code: 'scan', name: 'SCAN', active: true, mandatory: false, default_rate: 500, default_rate40: 600 }, { code: 'weighment', name: 'WEIGH', active: true, mandatory: false, default_rate: 50 }, { code: 'docs', name: 'DOCS', active: true, mandatory: true, default_rate: 70 }], storageRate: null, slabs, storageFrom: 'after_free', freeDays: 5, today: '2026-12-14' }
+const jo2 = { tariff_id: 'T', jo_type: 'DPD', delivery_type: 'loaded' }; const run = (boxes, c = ctx) => groupServices(boxes.flatMap((b) => containerServices(b, jo2, c).rows)).map((l) => `${l.description} ${l.qty} x ${l.rate}`)
+assert.deepEqual(run([b2('A', '20GP'), b2('B', '40HC'), b2('C', '40HC')]), ['IMPORT HANDLING & TRANSPORTATION (20 ft) 1 x 200', 'IMPORT HANDLING & TRANSPORTATION (40 ft) 2 x 400', 'SCAN (20 ft) 1 x 111', 'SCAN (40 ft) 2 x 600', 'STORAGE CHARGES, DAY 1 TO 7 AFTER FREE DAYS (20 ft) 7 x 10', 'STORAGE CHARGES, DAY 8 ONWARDS AFTER FREE DAYS (20 ft) 2 x 30', 'STORAGE CHARGES, DAY 1 TO 7 AFTER FREE DAYS (40 ft) 14 x 20', 'STORAGE CHARGES, DAY 8 ONWARDS AFTER FREE DAYS (40 ft) 4 x 60', 'DOCS (20 ft) 1 x 70', 'DOCS (40 ft) 2 x 70'])
+// the second invoice of a box: the extra days and what was done since, nothing twice
+const was = (o) => ({ ...ctx, billed: new Map([['A', { storage_to: '2026-12-12', scanned: true, below25: false, above25: false, ...o }]]) })
+assert.deepEqual([run([b2('A', '20GP')], was({})), run([b2('A', '20GP', { below25: true })], was({ scanned: false, storage_to: '2026-12-14' })), run([b2('A', '20GP', { below25: true })], was({ below25: true, storage_to: '2026-12-14' }))],
+  [['STORAGE CHARGES, DAY 8 ONWARDS AFTER FREE DAYS 2 x 30'], ['CONTAINER EXAMINE CHARGES (UP TO 25%) 1 x null', 'SCAN 1 x 111'], []])
+// the tariff form: one row for both sizes until the rates differ; the 45 ft percentage and a row per size stay as they are
+const ad = (code, size, rate) => ({ code, label: code, size, unit: 'u', rate, multiplier: null }); const rows = [ad('w', null, 5), ad('s', '20', 1), ad('s', '40', 2), ad('size45_pct', '45', 10)]
+assert.deepEqual(chargeRows(chargeCells(rows)), rows); assert.deepEqual(chargeRows(chargeCells([rows[0]]).map((c) => ({ ...c, r40: '7' }))), [ad('w', '20', 5), ad('w', '40', 7)])
+assert.ok(slabProblem([{ day_from: 1, day_to: null, rate20: 1, rate40: 1 }, { day_from: 1, day_to: null, rate20: 1, rate40: 1 }])); assert.equal(slabProblem([{ day_from: 1, day_to: 3, rate20: 1, rate40: 1 }, { day_from: 4, day_to: null, rate20: 1, rate40: null }]), null)
+// his order of the flow; the saved keys stay; the optional billing step never blocks
+assert.equal(STEPS.slice(11).map((s) => s.n).join(' '), '12 14 15 16 13 17 20 18 19'); assert.ok(STEPS.every((s, i) => s.no === i + 1))
+const lc = lifecycle({ jo: { created_at: '2026-12-01', status: 'ready', jo_type: 'DPD', mailed_at: null, eta: null, invoiced: false, closed: false, closed_at: null }, cs: [], files: [], invoices: [], bills: [], nocs: [] }, [], '2026-12-27')
+assert.ok(lc.find((s) => s.n === 20).skip && !lc.find((s) => s.n === 20).late && summary(lc).total === 19)
 console.log('cfs tariff: ok')

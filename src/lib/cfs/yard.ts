@@ -23,7 +23,7 @@ export function useYard() {
     const pipeline = open.filter((r) => !r.c.port_in_date && !r.c.cfs_in_date).sort((a, b) => (a.jo.eta ?? '9').localeCompare(b.jo.eta ?? '9'))
     const port = open.filter((r) => r.c.port_in_date && !r.c.cfs_in_date).sort((a, b) => (a.c.port_in_date ?? '').localeCompare(b.c.port_in_date ?? ''))
     const inCfs = open.filter((r) => r.c.cfs_in_date)
-    const fd = (r: YardRow) => freeDays(r.c.cfs_in_date, r.c.free_days ?? 0, t)
+    const fd = (r: YardRow) => (r.c.free_days == null ? null : freeDays(r.c.cfs_in_date, r.c.free_days, t)) // blank is "not set", never "over"
     const freeEnding = inCfs.filter((r) => { const f = fd(r); return f && f.left >= 0 && f.left <= alertDays })
     const longOut = inCfs.filter((r) => (daysBetween(r.c.cfs_in_date, t) ?? 0) + 1 > longDays)
     const customsPending = inCfs.filter((r) => r.c.customs_status && r.c.customs_status !== 'Cleared')
