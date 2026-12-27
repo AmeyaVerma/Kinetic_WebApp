@@ -16,7 +16,7 @@ export function vendorOnBill(text: string, vendors: VendorLite[], ownGstin = '')
   return hit.length && (hit.length === 1 || hit[0].n > hit[1].n) ? hit[0].v : byNo[0] ?? null
 }
 
-export interface ChargeLite { id: string; code: string; name: string; sac: string; gst_rate: number; active: boolean }
+export interface ChargeLite { id: string; code: string; name: string; sac: string; gst_rate: number; active: boolean; applies_to?: 'sales' | 'purchase' | 'both' | null }
 export interface BillLine { charge_id: string; charge_code: string; description: string; container_id: string; qty: string; rate: string; gst_rate: string; sac: string }
 export const blankBillLine = (): BillLine => ({ charge_id: '', charge_code: '', description: '', container_id: '', qty: '1', rate: '', gst_rate: '18', sac: '996711' })
 const STOP = new Set(['CHARGE', 'CHARGES', 'FEE', 'FEES', 'PER', 'FOR', 'AND', 'OF'])
@@ -25,7 +25,7 @@ const words = (s: string) => plain(s).split(' ').filter((w) => w.length > 1 && !
 /** the charge of the master that this printed line most likely is; nothing when it is not clear */
 export function chargeOf(name: string, defs: ChargeLite[]): ChargeLite | null {
   const w = words(name); if (!w.length) return null
-  const all = defs.filter((d) => d.active).map((d) => { const x = words(d.name); const same = x.filter((k) => w.includes(k)).length; return { d, s: x.length ? (2 * same) / (x.length + w.length) : 0 } }).sort((a, b) => b.s - a.s)
+  const all = defs.filter((d) => d.active && d.applies_to !== 'sales').map((d) => { const x = words(d.name); const same = x.filter((k) => w.includes(k)).length; return { d, s: x.length ? (2 * same) / (x.length + w.length) : 0 } }).sort((a, b) => b.s - a.s)
   return all[0]?.s >= 0.6 && (all.length === 1 || all[0].s > all[1].s) ? all[0].d : null
 }
 

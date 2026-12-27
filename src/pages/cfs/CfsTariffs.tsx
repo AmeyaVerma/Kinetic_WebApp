@@ -83,7 +83,7 @@ export function NewVersion({ t, lines, addons, tenant, onClose, onDone }: { t: T
   const [extra, setExtra] = useState<{ code: string; label: string; rate: string }[]>([])
   const [pick, setPick] = useState('')
   const [addChg, setAddChg] = useState<string | null>(null)
-  const free_ = defs.rows.filter((d) => d.active && !addons.some((a) => a.code === d.code) && d.code !== 'handling' && !extra.some((e) => e.code === d.code))
+  const free_ = defs.rows.filter((d) => d.active && d.applies_to !== 'purchase' && !addons.some((a) => a.code === d.code) && d.code !== 'handling' && !extra.some((e) => e.code === d.code))
   const [start, setStart] = useState(todayIso())
   const [free, setFree] = useState(String(t.free_days ?? ''))
   const [stor, setStor] = useState(t.storage_rate == null ? '' : String(t.storage_rate))

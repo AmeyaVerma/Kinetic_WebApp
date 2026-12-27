@@ -7,8 +7,9 @@ import { fedrexCompany, type FedrexCompany, type FxPartner } from '../../lib/cfs
 import type { RksDoc } from '../../lib/pdf/templates/RksDocument'
 import type { RksReceipt } from '../../lib/pdf/templates/RksReceiptDocument'
 import type { FxPaper } from '../../lib/pdf/templates/FxPaperDocument'
+import type { FxLetter } from '../../lib/pdf/templates/FxLetterDocument'
 
-export type FxAnyDoc = RksDoc | { receipt: RksReceipt } | { paper: FxPaper }
+export type FxAnyDoc = RksDoc | { receipt: RksReceipt } | { paper: FxPaper } | { letter: FxLetter }
 
 /** Company details for Fedrex documents: Settings (cfs_config, cfs_private) and the Fedrex logo from the app's own files. */
 export function useFedrexCompany(): { co: FedrexCompany; partner: (code: string | null | undefined) => FxPartner | undefined; loading: boolean; missing: string[] } {
@@ -36,6 +37,7 @@ export async function fedrexPdf(d: FxAnyDoc): Promise<Blob> {
   const fonts = await loadInvoiceFonts()
   if ('receipt' in d) return (await import('../../lib/pdf/templates/RksReceiptDocument')).rksReceiptBlob(d.receipt, fonts)
   if ('paper' in d) return (await import('../../lib/pdf/templates/FxPaperDocument')).fxPaperBlob(d.paper, fonts)
+  if ('letter' in d) return (await import('../../lib/pdf/templates/FxLetterDocument')).fxLetterBlob(d.letter, fonts)
   return (await import('../../lib/pdf/templates/RksDocument')).rksPdfBlob(d, fonts)
 }
 

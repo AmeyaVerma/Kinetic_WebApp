@@ -201,5 +201,28 @@ begin
   if (select count(*) from storage.objects) <> 1 then raise exception 'FAIL: the yard reads money papers'; end if;
   if (select count(*) from public.cfs_party_docs) + (select count(*) from public.cfs_bill_files) + (select count(*) from public.cfs_bank_txns) > 0 then raise exception 'FAIL: the yard reads money tables'; end if;
   reset role;
+  -- 3906: buying rates are saved whole, in order, by the right person; the yard does not read them; a stale form is refused
+  perform set_config('t.admin', '1', true);
+  declare v uuid; a uuid; h jsonb; ok jsonb := '[{"kind":"charge","charge_code":"scan","label":"Scan","rate20":10,"rate40":20},{"kind":"ground","label":"Rent","unit":"day","day_from":1,"day_to":3,"rate20":1,"rate40":2},{"kind":"ground","label":"Rent","unit":"day","day_from":4,"rate20":3,"rate40":4}]'; x jsonb;
+  begin
+    insert into public.cfs_vendors (tenant_id, zoho_id, name) values (t, 'V-buy', 'Sample CFS') returning id into v;
+    h := jsonb_build_object('partner_code', 'MSWC', 'vendor_id', v, 'start_date', '2026-12-01', 'free_days', 14);
+    set local role authenticated;
+    foreach x in array array[jsonb_build_array(ok->0, ok->2), jsonb_build_array(ok->0, ok->1), '[]'::jsonb] loop
+      begin perform public.cfs_save_buy_tariff(h, x); raise exception 'FAIL: wrong slabs saved'; exception when others then if sqlerrm like 'FAIL%' then raise; end if; end;
+    end loop;
+    a := public.cfs_save_buy_tariff(h, ok);
+    begin perform public.cfs_save_buy_tariff(h || '{"start_date":"2026-12-20"}', ok); raise exception 'FAIL: a stale form was saved'; exception when others then if sqlerrm like 'FAIL%' then raise; end if; end;
+    begin perform public.cfs_save_buy_tariff(h || '{"from_version":1}', ok); raise exception 'FAIL: two versions on one day'; exception when others then if sqlerrm like 'FAIL%' then raise; end if; end;
+    perform public.cfs_save_buy_tariff(h || '{"start_date":"2026-12-20","from_version":1}', ok);
+    if (select string_agg(version || status, ',' order by version) from public.cfs_buy_tariffs) is distinct from '1old,2active' then raise exception 'FAIL: versions'; end if;
+    begin update public.cfs_buy_rates set rate20 = 99; raise exception 'FAIL: a used rate was changed'; exception when insufficient_privilege then null; end;
+    reset role;
+    perform set_config('t.admin', '', true), set_config('t.uid', ops::text, true), set_config('t.keys', k_ops, true);
+    set local role authenticated;
+    if (select count(*) from public.cfs_buy_tariffs) + (select count(*) from public.cfs_buy_rates) > 0 then raise exception 'FAIL: the yard reads the buying rates'; end if;
+    begin perform public.cfs_save_buy_tariff(h || '{"start_date":"2026-12-28","from_version":2}', ok); raise exception 'FAIL: the yard saved rates'; exception when others then if sqlerrm like 'FAIL%' then raise; end if; end;
+    reset role;
+  end;
 end $$;
 rollback;

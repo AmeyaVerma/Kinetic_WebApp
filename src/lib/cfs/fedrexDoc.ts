@@ -1,6 +1,7 @@
 import type { RksDoc, RksLine, RksTax } from '../pdf/templates/RksDocument'
 import type { RksReceipt } from '../pdf/templates/RksReceiptDocument'
 import type { FxPaper } from '../pdf/templates/FxPaperDocument'
+import type { FxLetter } from '../pdf/templates/FxLetterDocument'
 import { inWords } from './charges'
 
 /**
@@ -258,7 +259,7 @@ export function fedrexReceiptDoc(receiptNo: string, receiptDate: string, inv: Fx
 export interface FxNoc {
   noc_no: string | null; noc_at: string | null; cancelled_at?: string | null; igm_no: string | null; item_no: string | null; vessel: string | null; consignee: string | null; do_no: string | null; do_date: string | null; do_validity: string | null
   line: string | null; cha: string | null; cargo_desc: string | null; ooc_no: string | null; ooc_date: string | null; bl_no: string | null; boe_no: string | null; boe_date: string | null; bl_weight: number | null; bl_packages: number | null
-  remarks: string | null; prepared_by: string | null
+  remarks: string | null; prepared_by: string | null; valid_to?: string | null
 }
 export interface FxNocRow { container_no: string; size: string | null; ctype: string | null; vehicle_no: string | null; packages: number | null; gross_weight: number | null; cfs_in_at: string | null }
 const on = (no: string | null | undefined, d: string | null | undefined) => [no, d ? `dated ${dmy(d)}` : ''].filter(Boolean).join(' ')
@@ -284,6 +285,26 @@ export function fedrexNocDoc(n: FxNoc, rows: FxNocRow[], o: { jo_no: string; jo_
     sign: [`For ${c.legalName}${n.prepared_by ? ` (prepared by ${n.prepared_by})` : ''}`, 'CFS executive', 'Customs officer', 'Received by (CHA or driver), name and date'],
     terms: ['Valid only up to the DO date above, for the containers and cargo named here.', 'The gate pass is given by the CFS after it has checked the papers in original.'],
     palette: FEDREX_PALETTE, logoSize: FEDREX_LOGO_SIZE,
+  }
+}
+
+/** Whom the DRT letter goes to, as on every one of Fedrex's own letters. */
+const CONCOR = ['CONTAINER CORPORATION OF INDIA LIMITED,', 'CONTAINER FREIGHT STATION, DRONAGIRI RAIL', 'TERMINALS, SECTOR-2, PLOT NO. 33,34,35', 'NAVI MUMBAI - 400707']
+/** "01x20 & 02x40" */
+export const boxCount = (rows: { size: string | null }[]) => { const big = rows.filter((r) => /^4/.test(r.size ?? '')).length; return [[rows.length - big, 20], [big, 40]].filter(([n]) => n).map(([n, s]) => `${String(n).padStart(2, '0')}x${s}`).join(' & ') }
+/** NOC to DRT: the letter to CONCOR in Fedrex's own words (Sandesh, 27 Dec 2026). A TYPE column comes only when a box is not a plain one, as in the file. */
+export function fedrexDrtNoc(n: FxNoc, rows: (FxNocRow & { cargo?: string | null })[], o: { jo_type: string; destuff: boolean; lot_no?: number | null; lot_packages?: number | null }, c: FedrexCompany): FxLetter {
+  const kind = (r: FxNocRow & { cargo?: string | null }) => (r.cargo && !/^general$/i.test(r.cargo) ? r.cargo.toUpperCase() : (/(RF|OT|FR|TK)$/i.exec(r.size ?? '')?.[1] ?? '').toUpperCase())
+  const typed = rows.some(kind); const day = dmy(n.valid_to)
+  return {
+    title: 'NOC', docNo: n.noc_no ?? '', watermark: n.cancelled_at ? 'CANCELLED' : null,
+    company: { legalName: 'Fedrex Terminals', lines: [c.headOffice, c.regOffice, `E-Mail: ${c.email}`, [c.pan ? `PAN No: ${c.pan}` : '', c.gstin ? `GSTIN NO: ${c.gstin}` : ''].filter(Boolean).join('   ')].filter(Boolean), logoUrl: c.logoUrl },
+    date: dmy(n.noc_at), to: CONCOR, subject: { bl: n.bl_no ?? '', boxes: boxCount(rows), how: o.destuff ? 'Destuff' : 'Loaded' },
+    customer: o.jo_type === 'DPD' ? 'DPD CUSTOMER' : o.jo_type === 'Non-DPD' ? 'NON DPD CUSTOMER' : null,
+    facts: [['Consignee', n.consignee ?? ''], ['CHA', n.cha ?? ''], ['BOE NO', [n.boe_no, n.boe_date ? `Date: ${dmy(n.boe_date)}` : ''].filter(Boolean).join('     ')], ...(o.lot_no ? [['Lot', `${o.lot_no}${o.lot_packages != null ? `, ${o.lot_packages} packages` : ''}`] as [string, string]] : [])],
+    body: ['With reference to the above subject, we request you to please release above shipment to CHA or Consignee', 'Please Release the below container number against subject BL'],
+    validTo: day, time: '23.55hrs', ask: 'Please allow gate pass till',
+    cols: ['SR NO', 'CONTAINER NO', 'CONT SIZE', ...(typed ? ['TYPE'] : [])], rows: rows.map((r, i) => [String(i + 1), r.container_no, (r.size ?? '').match(/^\d+/)?.[0] ?? '', ...(typed ? [kind(r) || 'GEN'] : [])]), prepared: n.prepared_by,
   }
 }
 

@@ -11,6 +11,7 @@ Nothing goes into `main` before Siddharth has said yes to that branch. Fedrex De
 | No. | Branch | What it is | Built by | SQL | Status | Tests | Merge commit |
 |---|---|---|---|---|---|---|---|
 | 001 | `claude/fedrex-dev` (old name kept) | The CFS app like RKS, customer's tariff on invoices, Zoho bank lines, boxes and documents from uploads | Fedrex Dev | 3900 to 3905 | merged and live, 27 Dec | 99 of 99 on main `914475f5`, 27 Dec | `7584aa59` |
+| 002 | `fr/002-mswc-buying-rates-drt-noc` | What MSWC charges Fedrex, checked on every purchase invoice; the NOC to DRT as the CONCOR letter | Fedrex Dev | 3906 | merged and live, 27 Dec | 103 of 103 (one record of Fedrex files renewed, then passed), click-through passed | "Release: ... (Fedrex 002)" |
 
 ## Kin/Rks (kr)
 
