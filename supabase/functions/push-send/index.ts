@@ -9,6 +9,7 @@
 // A subscription the push service says is gone (404 / 410) is deleted. Every send is logged in notification_outbox (channel push).
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import webpush from 'npm:web-push@3.6.7'
+import { logged } from '../_shared/runLog.ts'
 
 const PUBLIC_KEY = 'BL_qArs_8kT1T00kvexXEzGYvUy9q-c3NQtRnMHwrrHRGADGC633VDAI1wjo10itQlxRhtFFGPKhVnML8dDVO0U'
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
@@ -24,7 +25,7 @@ function same(a: string, b: string): boolean {
   return d === 0
 }
 
-Deno.serve(async (req) => {
+Deno.serve(logged('push-send', async (req) => {
   if (req.method !== 'POST') return json({ error: 'POST only' }, 405)
   const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } })
   const { data: k } = await db.from('push_config').select('value').eq('key', 'cron_key').maybeSingle()
@@ -74,4 +75,4 @@ Deno.serve(async (req) => {
     }
   }
   return json({ sent, failed, skipped })
-})
+}))

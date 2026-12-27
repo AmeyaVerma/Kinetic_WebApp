@@ -18,11 +18,12 @@
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import { runFeed } from './feed.ts'
 import type { RunKind } from './work.ts'
+import { logged } from '../_shared/runLog.ts'
 
 const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-sd-company, x-feed-key' }
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...cors, 'Content-Type': 'application/json' } })
 
-Deno.serve(async (req) => {
+Deno.serve(logged('zoho-bank-feed', async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors })
   if (req.method !== 'POST') return json({ error: 'POST only' }, 405)
   const url = Deno.env.get('SUPABASE_URL')!
@@ -60,7 +61,7 @@ Deno.serve(async (req) => {
     await svc.rpc('zoho_bank_run_finish', { p_run: start.run_id, p_calls: calls.n, p_error: msg, p_summary: null })
     return json({ error: msg }, 500)
   }
-})
+}))
 
 function same(a: string, b: string): boolean {
   if (!a || !b || a.length !== b.length) return false

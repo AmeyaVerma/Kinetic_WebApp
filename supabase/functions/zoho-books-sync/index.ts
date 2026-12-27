@@ -16,6 +16,7 @@
 // Admin or listed viewer pressing "Sync now" (checked by zoho_books_manual_start as that user). verify_jwt is OFF for that reason.
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import { runSync, type Start } from './sync.ts'
+import { logged } from '../_shared/runLog.ts'
 // 2280: the text of a line invoice (PDF) attached to a Zoho bill, to see which charges are in USD. Loaded only when a PDF is read, so a
 // problem with the PDF reader can never stop the sync itself (that bill is saved as "could not be opened" and split from its lines).
 const pdfText = async (bytes: Uint8Array): Promise<string> => {
@@ -28,7 +29,7 @@ const pdfText = async (bytes: Uint8Array): Promise<string> => {
 const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-sd-company, x-sync-key' }
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...cors, 'Content-Type': 'application/json' } })
 
-Deno.serve(async (req) => {
+Deno.serve(logged('zoho-books-sync', async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors })
   if (req.method !== 'POST') return json({ error: 'POST only' }, 405)
   const url = Deno.env.get('SUPABASE_URL')!
@@ -65,7 +66,7 @@ Deno.serve(async (req) => {
     await svc.rpc('zoho_books_run_finish', { p_run: start.run_id, p_calls: calls.n, p_error: msg, p_summary: null })
     return json({ error: msg }, 500)
   }
-})
+}))
 
 function same(a: string, b: string): boolean {
   if (!a || !b || a.length !== b.length) return false

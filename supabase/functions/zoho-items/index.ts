@@ -4,6 +4,7 @@
 // (the ERP calls it by itself when a charge has no Zoho item, then sends again). verify_jwt is OFF for that reason; both are checked here.
 // The access token is the bank feed's kept one (zoho_token_cache).
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2'
+import { logged } from '../_shared/runLog.ts'
 
 const HOSTS: Record<string, { accounts: string; api: string }> = {
   com: { accounts: 'https://accounts.zoho.com', api: 'https://www.zohoapis.com' },
@@ -34,7 +35,7 @@ async function token(svc: SupabaseClient, c: Cfg, force: boolean): Promise<strin
   return b.access_token as string
 }
 
-Deno.serve(async (req) => {
+Deno.serve(logged('zoho-items', async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors })
   if (req.method !== 'POST') return json({ error: 'POST only' }, 405)
   const url = Deno.env.get('SUPABASE_URL')!
@@ -78,4 +79,4 @@ Deno.serve(async (req) => {
   } catch (e) {
     return json({ error: e instanceof Error ? e.message : 'The Zoho item list could not be read.' }, 502)
   }
-})
+}))
