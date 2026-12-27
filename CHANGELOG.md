@@ -2,6 +2,16 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 27 Dec 2026: Fedrex, customer ledger
+
+Built in Fedrex Dev (`fr/005`). Fedrex Terminals only.
+
+- **005** The customer master has a Ledger: what the customer owes, the credit free to use, the net, and every invoice, note, payment, advance and refund with a running balance. Excel, PDF and a statement of account.
+
+**Live steps:** website only.
+
+**Roll back:** revert the merge commit.
+
 ## 27 Dec 2026: Fedrex, customer advances and deposits
 
 Built in Fedrex Dev (`fr/004`). Fedrex Terminals only.

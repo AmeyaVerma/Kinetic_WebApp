@@ -1,6 +1,5 @@
 import { useMemo, useState } from 'react'
-import { useCredits } from '../../lib/cfs/useCredits'
-import { billDue, invoiceDue } from '../../lib/cfs/money'
+import { billDue } from '../../lib/cfs/money'
 import { Link } from 'react-router-dom'
 import { ChevronRight } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
@@ -19,6 +18,7 @@ import { useCfsTenant, useRows, fmtDate } from '../../lib/cfs/core'
 import { Area, Card, Chip, ErrorLine, ExportBar, Input, Lab, Note, Select, Table, Td, Tr } from '../../components/cfs/ui'
 import { useBackState } from '../../lib/backState'
 import { CustomerTariff } from './CustomerTariff'
+import { CustomerLedger } from './CfsCustomerLedger'
 import { useAccess } from '../../lib/access'
 
 /**
@@ -180,7 +180,7 @@ export function MasterEditModal({ table, row, canEdit, all, onClose, onDone }: {
   return (
     <Modal open wide={!isNew} onClose={close} title={isNew ? `New ${m.noun}` : String(row.name ?? '')} subtitle={isNew ? (admin ? 'Saved at once.' : 'Usable at once; an Admin looks at new entries afterwards.') : [row.added_by_name ? `Added by ${row.added_by_name}${row.added_at ? ` on ${fmtDate(String(row.added_at))}` : ''}` : null, row.zoho_id && String(row.zoho_id).startsWith('ERP-') ? 'Added in ERP' : row.zoho_id ? 'From Zoho' : null].filter(Boolean).join(' · ') || undefined}
       footer={<div className="flex w-full items-center gap-2">{!isNew && admin && <Button variant="secondary" onClick={() => void remove()}>Remove</Button>}<span className="ml-auto" /><Button variant="secondary" onClick={close}>Close</Button>{canEdit && tab === 'details' && <Button onClick={() => void save()} disabled={busy}>{busy ? 'Saving…' : 'Save'}</Button>}</div>}>
-      {!isNew && (money || table === 'cfs_parties') && <div className="mb-4"><Tabs active={tab} onChange={setTab} tabs={[{ key: 'details', label: 'Details' }, { key: 'branches', label: 'Branches' }, { key: 'contacts', label: 'Contacts' }, { key: 'documents', label: 'Documents' }, ...(money && access.can(table === 'cfs_customers' ? 'cfs.invoices.view' : 'cfs.bills.view') ? [{ key: 'money', label: table === 'cfs_customers' ? 'Invoices and statement' : 'Bills and payments' }] : []), ...(table === 'cfs_customers' && access.can('cfs.tariffs.view') ? [{ key: 'tariff', label: 'Tariff' }] : [])]} /></div>}
+      {!isNew && (money || table === 'cfs_parties') && <div className="mb-4"><Tabs active={tab} onChange={setTab} tabs={[{ key: 'details', label: 'Details' }, { key: 'branches', label: 'Branches' }, { key: 'contacts', label: 'Contacts' }, { key: 'documents', label: 'Documents' }, ...(money && access.can(table === 'cfs_customers' ? 'cfs.invoices.view' : 'cfs.bills.view') ? [{ key: 'money', label: table === 'cfs_customers' ? 'Ledger' : 'Bills and payments' }] : []), ...(table === 'cfs_customers' && access.can('cfs.tariffs.view') ? [{ key: 'tariff', label: 'Tariff' }] : [])]} /></div>}
       <ErrorLine msg={err} />
       {tab === 'branches' && !isNew && <PartyBranches table={table} id={String(row.id)} canEdit={canEdit} />}
       {tab === 'contacts' && !isNew && <PartyContacts table={table} id={String(row.id)} canEdit={canEdit} />}
@@ -189,27 +189,24 @@ export function MasterEditModal({ table, row, canEdit, all, onClose, onDone }: {
         {dup && <Note tone="amber">This looks like {String(dup.name)}{dup.gstin ? ` (GSTIN ${dup.gstin})` : ''}, already in the list. Check before saving a second one.</Note>}
         <div className="grid gap-4 sm:grid-cols-2">{m.fields.map(field)}</div>
       </>}
-      {tab === 'money' && !isNew && <PartyMoney table={table} id={String(row.id)} />}
+      {tab === 'money' && !isNew && (table === 'cfs_customers' ? <CustomerLedger id={String(row.id)} name={String(row.name ?? '')} gstin={(row.gstin as string | null) ?? null} /> : <VendorMoney id={String(row.id)} />)}
       {tab === 'tariff' && !isNew && <CustomerTariff customer={{ id: String(row.id), name: String(row.name ?? '') }} canEdit={access.can('cfs.tariffs.use')} />}
     </Modal>
   )
 }
 
-function PartyMoney({ table, id }: { table: MasterTable; id: string }) {
-  const cust = table === 'cfs_customers'
-  const inv = useRows<{ id: string; invoice_no: string; invoice_date: string; status: string; total: number; net_payable?: number | null; paid_amount: number; deleted_at: string | null }>(cust ? 'cfs_invoices' : 'cfs_bills', {
-    select: cust ? 'id, invoice_no, invoice_date, status, total, paid_amount, deleted_at' : 'id, invoice_no:bill_no, invoice_date:bill_date, status, total, net_payable, paid_amount', build: (q) => q.eq(cust ? 'customer_id' : 'vendor_id', id), deps: [id], limit: 2000 })
-  const { credits } = useCredits(); const due = (i: (typeof inv.rows)[number]) => (cust ? invoiceDue(i, credits) : billDue(i))
-  const live = inv.rows.filter((i) => !i.deleted_at && i.status !== 'cancelled' && i.status !== 'rejected' && (cust ? i.status === 'issued' : true))
-  const owed = live.reduce((s, i) => s + due(i), 0)
+function VendorMoney({ id }: { id: string }) {
+  const bills = useRows<{ id: string; bill_no: string; bill_date: string; status: string; total: number; net_payable?: number | null; paid_amount: number }>('cfs_bills', {
+    select: 'id, bill_no, bill_date, status, total, net_payable, paid_amount', build: (q) => q.eq('vendor_id', id), deps: [id], limit: 2000 })
+  const m = (n: number) => Number(n).toLocaleString('en-IN', { minimumFractionDigits: 2 })
+  const live = bills.rows.filter((i) => i.status !== 'cancelled' && i.status !== 'rejected')
+  if (bills.error) return <ErrorLine msg={bills.error} />
   return (
-    <>
-      <Card title={cust ? `Owes ₹ ${owed.toLocaleString('en-IN', { minimumFractionDigits: 2 })}` : `To pay ₹ ${owed.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`} right={`${live.length} ${cust ? 'tax invoices' : 'bills'}`} pad={false}>
-        <Table head={[cust ? 'Invoice' : 'Bill', 'Date', 'Total', 'Paid', 'Due']} loading={inv.loading} empty="None yet.">
-          {inv.rows.filter((i) => !i.deleted_at).map((i) => <Tr key={i.id}><Td bold>{i.invoice_no}</Td><Td>{fmtDate(i.invoice_date)}</Td><Td right>{Number(i.total).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</Td><Td right>{Number(i.paid_amount).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</Td><Td right>{due(i).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</Td></Tr>)}
-        </Table>
-      </Card>
-    </>
+    <Card title={`To pay ₹ ${m(live.reduce((s, i) => s + billDue(i), 0))}`} right={`${live.length} bills`} pad={false}>
+      <Table head={['Bill', 'Date', 'Total', 'Paid', 'Due']} loading={bills.loading} empty="None yet.">
+        {bills.rows.map((i) => <Tr key={i.id}><Td bold>{i.bill_no}</Td><Td>{fmtDate(i.bill_date)}</Td><Td right>{m(i.total)}</Td><Td right>{m(i.paid_amount)}</Td><Td right>{m(billDue(i))}</Td></Tr>)}
+      </Table>
+    </Card>
   )
 }
 
