@@ -3,7 +3,7 @@
    mirroring the actions the Supabase layer will expose later.
    State resets on refresh (same contract as the v5 prototype).  */
 
-import { coalesce } from '../lib/coalesce'
+import { coalesce, counted, refreshOne, type Reads } from '../lib/coalesce'
 import { isStandInNo } from '../lib/containerSlots'
 import { plainStepName } from '../lib/stepProgress'
 import { loadContainerTypes, loadRequestDates, sortNewestFirst } from '../lib/bookingOrder'
@@ -1268,6 +1268,8 @@ interface DataState {
       afternoon, and no second person ever saw it. */
   fetchApprovals: () => Promise<void>
   fetchBookings: () => Promise<void>
+  /** kr/017: reads one booking again after a save on it; the whole list when there is no id. */
+  refreshBooking: (dbId: string | null | undefined) => Promise<void>
   /** Pulls real container_activities rows (keyed by dbId) and merges them
       into containerActivities, keyed back to the local booking id — same
       additive-merge shape as fetchBookings. Booking rows with no dbId (mock
@@ -1560,6 +1562,8 @@ interface DataState {
   /** Pulls real FF shipments from Supabase and merges them into local
       state — additive, same pattern as fetchBookings. */
   fetchFfShipments: () => Promise<void>
+  /** kr/017: reads one shipment again after a save on it; the whole list when there is no id. */
+  refreshFfShipment: (dbId: string | null | undefined) => Promise<void>
   /** The real read; fetchFfShipments shares one read between simultaneous callers (lib/coalesce). */
   fetchFfShipmentsImpl: () => Promise<void>
   createFfShipment: (
@@ -1774,7 +1778,9 @@ async function insertCharges(bookingDbId: string, lines: ChargeLine[], label: st
 }
 
 // simultaneous callers share one read of the shipments (ten effects on one page used to cause ten)
-const fetchFfShipmentsOnce: () => Promise<void> = coalesce<void>(() => useDataStore.getState().fetchFfShipmentsImpl())
+const ffReads: Reads = { begun: 0, open: 0 }, bookingReads: Reads = { begun: 0, open: 0 }
+const fetchFfShipmentsOnce: () => Promise<void> = coalesce<void>(() => counted(ffReads, () => useDataStore.getState().fetchFfShipmentsImpl()))
+
 
 export const useDataStore = create<DataState>((set, get) => ({
   /* Sweep item 6: the live site never starts from the demo seed. Its booking numbers (KLNVO2627000001-024) are real
@@ -1838,7 +1844,13 @@ export const useDataStore = create<DataState>((set, get) => ({
     return ''
   },
 
-  fetchBookings: async () => {
+  refreshBooking: (dbId) => !dbId ? get().fetchBookings() : refreshOne(`b:${dbId}`, bookingReads, async () => {
+    const { data, error } = await forCompany(supabase.from('bookings').select('*')).eq('id', dbId)
+    if (error || data?.length !== 1 || !get().bookings.some((b) => b.dbId === dbId)) return null
+    const row = rowToBooking(data[0])
+    return () => set((s) => ({ bookings: s.bookings.map((b) => (b.dbId === dbId ? row : b)) }))
+  }, () => get().fetchBookings()),
+  fetchBookings: () => counted(bookingReads, async () => {
     const { data, error } = await readAll((from, to) => forCompany(supabase
       .from('bookings')
       .select('*'))
@@ -1853,7 +1865,7 @@ export const useDataStore = create<DataState>((set, get) => ({
       const pending = s.bookings.filter((b) => !fetchedRefs.has(b.bookingRef) && !b.demo && !b.dbId)
       return { bookings: [...pending, ...fetched], bookingsLoaded: true }
     })
-  },
+  }),
 
   fetchParties: async () => {
     const { data, error } = await readAll((from, to) => forCompany(supabase
@@ -3720,6 +3732,16 @@ export const useDataStore = create<DataState>((set, get) => ({
   ffShipments: [],
 
   fetchFfShipments: () => fetchFfShipmentsOnce(),
+  refreshFfShipment: (dbId) => !dbId ? get().fetchFfShipments() : refreshOne(`f:${dbId}`, ffReads, async () => {
+    await assertActiveCompany({ throttleMs: 15000 })
+    const [{ data, error }, reqDates, contTypes] = await Promise.all([forCompany(supabase.rpc('ff_shipments_read')).eq('id', dbId), loadRequestDates([dbId]), loadContainerTypes(dbId)])
+    if (error || data?.length !== 1 || !get().ffShipments.some((f) => f.dbId === dbId)) return null
+    const row = { ...rowToFfShipment(data[0]), requestDate: reqDates.get(dbId) ?? null, containerTypes: contTypes.get(dbId) }
+    return () => set((s) => {
+      const held = s.ffShipments.filter((f) => f.dbId)
+      return { ffShipments: [...s.ffShipments.filter((f) => !f.dbId), ...sortNewestFirst(held.map((f) => (f.dbId === dbId ? row : f)))] }
+    })
+  }, () => get().fetchFfShipments()),
   // (the body lives in fetchFfShipmentsImpl below so that simultaneous callers share one read)
   fetchFfShipmentsImpl: async () => {
     // The saved active company is one value per login: if another tab or test run moved it, this read would come back with the OTHER company's rows

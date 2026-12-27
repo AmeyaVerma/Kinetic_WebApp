@@ -54,7 +54,7 @@ export function LifecycleTab({ shipment }: { shipment: FfShipment }) {
   // 1212: container dates need no tick, only a staff login
   const canDates = useContainerRights().dates && !shipment.lcClosed
   const canUntick = access.can('rb.lifecycle.untick.use')
-  const fetchFfShipments = useDataStore((s) => s.fetchFfShipments)
+  const refreshFfShipment = useDataStore((s) => s.refreshFfShipment)
   const [steps, setSteps] = useState<Step[]>([])
   const [ticks, setTicks] = useState<Tick[]>([])
   const [loading, setLoading] = useState(true)
@@ -146,7 +146,7 @@ export function LifecycleTab({ shipment }: { shipment: FfShipment }) {
     setMsg(ok)
     await load()
     bumpLifecycle(shipment.dbId ?? "")
-    await fetchFfShipments()
+    await refreshFfShipment(shipment.dbId)
     return true
   }
   const tick = async (s: Step, on?: string) => {
@@ -157,7 +157,7 @@ export function LifecycleTab({ shipment }: { shipment: FfShipment }) {
       if (!s.is_closing) {
         useUndo.getState().offer(`${s.name} ticked.`, async () => {
           const r = await supabase.rpc('undo_ff_tick', { p_ff: shipment.dbId, p_step: s.id })
-          if (!r.error) { await load(); bumpLifecycle(shipment.dbId ?? ""); await fetchFfShipments() }
+          if (!r.error) { await load(); bumpLifecycle(shipment.dbId ?? ""); await refreshFfShipment(shipment.dbId) }
           return r.error ? r.error.message : null
         })
       }
@@ -263,7 +263,7 @@ export function LifecycleTab({ shipment }: { shipment: FfShipment }) {
                   ))}
                   {!s.invoicing && s.doc_slots && s.doc_slots.length > 0 && shipment.dbId && (
                     <LifecycleStepFiles ffId={shipment.dbId} bookingType={shipment.bookingType ?? null} slots={s.doc_slots} files={files} canUpload={canTick}
-                      onChanged={() => { void load(); bumpLifecycle(shipment.dbId ?? ''); void fetchFfShipments() }} />
+                      onChanged={() => { void load(); bumpLifecycle(shipment.dbId ?? ''); void refreshFfShipment(shipment.dbId) }} />
                   )}
                   {!t && plannedOf(s) && (
                     <p className="text-[11px] text-muted">Planned {fmtDate(plannedOf(s)!)}{s.code && dates.get(s.code)?.note ? ` · ${dates.get(s.code)!.note}` : ''}. This does not move the progress; press Done when it has happened.</p>
@@ -279,7 +279,7 @@ export function LifecycleTab({ shipment }: { shipment: FfShipment }) {
                   {s.container_field && <p className="text-[11px] text-muted">{conts.filter((c) => c[s.container_field!]).length} of {conts.length} containers dated</p>}
                   {s.code === 'imp_job_order' && canTick && shipment.dbId && (
                     <div className="mt-1">
-                      <SendJobOrderButton shipment={shipment} onSent={() => { setMailTick((n) => n + 1); void load(); bumpLifecycle(shipment.dbId ?? ''); void fetchFfShipments() }} />
+                      <SendJobOrderButton shipment={shipment} onSent={() => { setMailTick((n) => n + 1); void load(); bumpLifecycle(shipment.dbId ?? ''); void refreshFfShipment(shipment.dbId) }} />
                       <MailsSent mails={mails} />
                     </div>
                   )}
@@ -314,11 +314,11 @@ export function LifecycleTab({ shipment }: { shipment: FfShipment }) {
 
               {editDate === s.code && s.code && shipment.dbId && (
                 <StepDateEditor ffId={shipment.dbId} code={s.code} current={dates.get(s.code)} choices={s.code === 'exp_bl_released' || s.code === 'imp_obl_received' ? ['Original', 'Telex', 'SWB'] : undefined} parties={s.code === 'imp_cha' ? chas : undefined}
-                  onCancel={() => setEditDate(null)} onSaved={() => { setEditDate(null); setMsg('Date saved.'); void load(); bumpLifecycle(shipment.dbId ?? ''); void fetchFfShipments() }} />
+                  onCancel={() => setEditDate(null)} onSaved={() => { setEditDate(null); setMsg('Date saved.'); void load(); bumpLifecycle(shipment.dbId ?? ''); void refreshFfShipment(shipment.dbId) }} />
               )}
               {openGrid === s.id && s.container_field && shipment.dbId && (
                 <ContainerDateGrid ffId={shipment.dbId} field={s.container_field} containers={conts} canEdit={canDates}
-                  onSaved={() => { setMsg('Container dates saved.'); void load(); bumpLifecycle(shipment.dbId ?? ''); void fetchFfShipments() }} />
+                  onSaved={() => { setMsg('Container dates saved.'); void load(); bumpLifecycle(shipment.dbId ?? ''); void refreshFfShipment(shipment.dbId) }} />
               )}
               {ticking === s.id && (
                 <div className="mt-3 space-y-2 rounded-btn border border-line bg-surface-2/50 p-3">

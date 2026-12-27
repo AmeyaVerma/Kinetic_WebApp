@@ -25,7 +25,7 @@ const clocksOf = (f: FreeDays): FreeClock[] => FREE_CLOCKS.map((c) => c.key).fil
 /** The three free days of each container type on the booking, each typed over on its own, and beside them the line's free days to us. */
 export function KlFreeDaysPanel({ b, canEdit, onSaved }: { b: KlBooking; canEdit: boolean; onSaved: () => void }) {
   const { f, error, load } = useKlFreeDays(b.id)
-  const fetchBookings = useDataStore((s) => s.fetchBookings)
+  const refreshBooking = useDataStore((s) => s.refreshBooking)
   const [typed, setTyped] = useState<Record<string, string> | null>(null)
   const [line, setLine] = useState('')
   const [err, setErr] = useState(''), [busy, setBusy] = useState(false)
@@ -57,7 +57,7 @@ export function KlFreeDaysPanel({ b, canEdit, onSaved }: { b: KlBooking; canEdit
     const { error: e } = await supabase.rpc('kl_free_days_set', { p_booking: b.id, p_rows: rows, p_line: newLine, p_set_line: newLine !== f.line })
     setBusy(false)
     if (e) { setErr(e.message); return }
-    await load(); void fetchBookings(); onSaved(); close()
+    await load(); void refreshBooking(b.id); onSaved(); close()
   }
   const input = 'bk-input !h-10 !w-24'
   return (

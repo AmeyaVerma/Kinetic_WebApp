@@ -87,7 +87,7 @@ export function LifecycleView({ shipment: f, openPhase = null, onPhaseOpened }: 
   // KR2: the same at Kinetic (RKS rules company), with files on each step (SQL 1264).
   const rks = useFfKind() === 'rks'
   // 17 Dec: the several-documents list on Invoicing and close steps is RKS's own (Kinetic keeps its steps as they were)
-  const fetchFfShipments = useDataStore((s) => s.fetchFfShipments)
+  const refreshFfShipment = useDataStore((s) => s.refreshFfShipment)
   const version = useLifecycleVersion(f.dbId)
   const type = f.bookingType ?? null
   const today = todayIst()
@@ -185,7 +185,7 @@ export function LifecycleView({ shipment: f, openPhase = null, onPhaseOpened }: 
   if (!type) return <BkCard><p className="bk-muted text-[13px]">Choose Import or Export on Shipment details to start this booking's lifecycle.</p></BkCard>
   if (!ready) return <BkCard><div className="space-y-3" aria-busy="true"><Skel h={84} /><Skel h={44} /><Skel h={44} /><Skel h={44} /></div></BkCard>
 
-  const after = async () => { await load(); void inv.reload(); bumpLifecycle(f.dbId ?? ''); await fetchFfShipments() }
+  const after = async () => { await load(); void inv.reload(); bumpLifecycle(f.dbId ?? ''); await refreshFfShipment(f.dbId) }
   const plannedOf = (s: BkStep): string | null => {
     // a container step with no container date yet shows the planned date from the booking (POD ETA for Discharged at POD, SQL 1122)
     if (s.container_field) { const ds = conts.map((c) => c[s.container_field!]).filter(Boolean).sort() as string[]; return ds[0] ?? (s.code ? dates.get(s.code)?.step_date ?? null : null) }

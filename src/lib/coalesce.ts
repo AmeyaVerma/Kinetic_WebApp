@@ -15,3 +15,20 @@ export function coalesce<T>(fn: () => Promise<T>): () => Promise<T> {
     return queued
   }
 }
+
+/** How often the whole list was read, and how many of those reads are still under way. */
+export interface Reads { begun: number; open: number }
+export const counted = async (n: Reads, read: () => Promise<void>): Promise<void> => { n.begun++; n.open++; try { await read() } finally { n.open-- } }
+
+/** kr/017: after a save only the booking that was saved is read again, not the whole list. Whenever that could put an older answer over a newer one
+    (a read of the whole list is under way, or began meanwhile), or the one booking cannot be read, the whole list is read as before. */
+const oneAtATime = new Map<string, () => Promise<void>>()
+export const refreshOne = (key: string, n: Reads, one: () => Promise<(() => void) | null>, whole: () => Promise<void>): Promise<void> => {
+  if (!oneAtATime.has(key)) oneAtATime.set(key, coalesce<void>(async () => {
+    if (n.open) return whole()
+    const begun = n.begun, put = await one().catch(() => null)
+    if (!put || n.begun !== begun) return whole()
+    put()
+  }))
+  return oneAtATime.get(key)!()
+}

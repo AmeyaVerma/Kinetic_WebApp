@@ -54,7 +54,7 @@ export function FfContainersEditor({ shipment, hideDates }: { shipment: FfShipme
   const { edit: canEdit, remove: canRemove, dates: canDates } = useContainerRights()
   const rks = useCompanyKind() === 'rks'
   const [allCards, setAllCards] = useState(false)
-  const fetchFfShipments = useDataStore((s) => s.fetchFfShipments)
+  const refreshFfShipment = useDataStore((s) => s.refreshFfShipment)
   const [rows, setRows] = useState<ContainerRow[]>([])
   const [editing, setEditing] = useState<string | null>(null)
   const [draft, setDraft] = useState<Draft>(EMPTY)
@@ -114,7 +114,7 @@ export function FfContainersEditor({ shipment, hideDates }: { shipment: FfShipme
     } finally {
       setBusy(false)
       await load()
-      await fetchFfShipments()
+      await refreshFfShipment(shipment.dbId)
     }
   }
   /** The booked number is above the rows on the booking (older bookings): add the missing blank rows. */
@@ -125,7 +125,7 @@ export function FfContainersEditor({ shipment, hideDates }: { shipment: FfShipme
     setBusy(false)
     setMsg(err ?? '')
     await load()
-    await fetchFfShipments()
+    await refreshFfShipment(shipment.dbId)
   }
 
   /**
@@ -160,7 +160,7 @@ export function FfContainersEditor({ shipment, hideDates }: { shipment: FfShipme
       setMsg(problems.length ? problems.join(' ') : '')
       setNote(saved ? `${saved} container number${saved === 1 ? '' : 's'} pasted.` : '')
       await load()
-      await fetchFfShipments()
+      await refreshFfShipment(shipment.dbId)
     }
   }
   const onPasteCell = (id: string) => (e: React.ClipboardEvent) => {
@@ -175,7 +175,7 @@ export function FfContainersEditor({ shipment, hideDates }: { shipment: FfShipme
   const setType = async (c: ContainerRow, type: string) => {
     setMsg(await saveContainer(c.id, { size_type: type || null }) ?? '')
     await load()
-    await fetchFfShipments()
+    await refreshFfShipment(shipment.dbId)
   }
 
   const startEdit = (c: ContainerRow) => { setDraft(toDraft(c)); setEditing(c.id); setMsg(''); setNote('') }
@@ -222,7 +222,7 @@ export function FfContainersEditor({ shipment, hideDates }: { shipment: FfShipme
     setEditing(null)
     setMsg('')
     await load()
-    await fetchFfShipments()
+    await refreshFfShipment(shipment.dbId)
   }
   // removing a container lowers the number of containers by one, so the two stay equal (the number never drops below 1)
   const remove = async (id: string) => {
@@ -238,7 +238,7 @@ export function FfContainersEditor({ shipment, hideDates }: { shipment: FfShipme
     } else setMsg(error ? error.message : '')
     setLeaving(null)
     await load()
-    await fetchFfShipments()
+    await refreshFfShipment(shipment.dbId)
   }
 
   const totalPk = rows.reduce((a, c) => a + (parseFloat((c.packages ?? '').replace(/,/g, '')) || 0), 0)
@@ -419,7 +419,7 @@ export function FfContainersEditor({ shipment, hideDates }: { shipment: FfShipme
       {totalWarn.length > 0 && <p className="text-xs text-wa" role="alert">The container totals don't match the booking: {totalWarn.join('; ')}.</p>}
       {note && <p className="text-xs text-wa">{note}</p>}
       {msg && <p className="text-xs text-accent-coral">{msg}</p>}
-      <RemovedFold kinds={['container']} parent={shipment.dbId} version={rows} onBack={() => { void load(); void fetchFfShipments() }} />
+      <RemovedFold kinds={['container']} parent={shipment.dbId} version={rows} onBack={() => { void load(); void refreshFfShipment(shipment.dbId) }} />
       {rows.length > 0 && !hideDates && <ContainerDateColumns shipment={shipment} canEdit={canDates} />}
       {rows.length > 0 && <ContainerExtras shipment={shipment} rows={rows} canEdit={canEdit} special={rks} />}
     </div>

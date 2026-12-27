@@ -29,7 +29,7 @@ export function HoldControl({ dbId, onHold, isAdmin }: { dbId: string | undefine
  * resumes or sends the resume request; `banner` is the on-hold line with its reason; `message` the last answer.
  */
 export function useNvoccHold({ dbId, onHold, isAdmin }: { dbId: string | undefined; onHold: boolean; isAdmin: boolean }) {
-  const fetchBookings = useDataStore((s) => s.fetchBookings)
+  const refreshBooking = useDataStore((s) => s.refreshBooking)
   const { canEdit } = useBookingEdit()
   // C11: the pick list of reasons; a booking the customer cancelled is taken off hold by an Admin only (SQL 3696)
   const picks = useFeature('hold_reasons')
@@ -55,7 +55,7 @@ export function useNvoccHold({ dbId, onHold, isAdmin }: { dbId: string | undefin
     setBusy(false)
     if (error) { setMsg({ ok: false, text: error.message }); return }
     setMsg({ ok: true, text: done }); setOpen(false); setReason('')
-    await fetchBookings()
+    await refreshBooking(dbId)
   }
 
   const [note, setNote] = useState(''), [also, setAlso] = useState({ boxes: false, cro: false, bl: false })
@@ -69,7 +69,7 @@ export function useNvoccHold({ dbId, onHold, isAdmin }: { dbId: string | undefin
     const said = gone ? [also.boxes && `${n(d.boxes, 'container')} released${d.boxes_out ? `, ${d.boxes_out} already out stay on the booking` : ''}`, also.cro && `${n(d.cro, 'pickup order')} voided${d.cro_used ? `, ${d.cro_used} in use kept` : ''}`,
       also.bl && `${n(d.bl, 'draft House BL')} cancelled${d.bl_issued ? `, ${d.bl_issued} issued kept` : ''}`].filter(Boolean) : []
     setMsg({ ok: true, text: ['Booking put on hold.', said.length ? `${said.join('; ')}.` : ''].filter(Boolean).join(' ') }); setOpen(false); setReason(''); setNote('')
-    await fetchBookings()
+    await refreshBooking(dbId)
   }
   const pickForm = !onHold && open && picks ? (
     <div className="w-full space-y-2.5 rounded-card border border-line bg-surface p-3" data-testid="nv-hold" onKeyDown={(e) => { if (e.key === 'Escape') { setOpen(false); setReason('') } }}>

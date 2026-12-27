@@ -77,7 +77,7 @@ export function useReuseBooking(shipment: FfShipment): { show: boolean; start: (
  */
 export function useHoldBooking(shipment: FfShipment): { hold: boolean; resume: boolean; startHold: () => void; startResume: () => void; node: ReactNode } {
   const role = String(useCurrentUser()?.role ?? '')
-  const fetchFfShipments = useDataStore((s) => s.fetchFfShipments)
+  const refreshFfShipment = useDataStore((s) => s.refreshFfShipment)
   const access = useAccess()
   const [asking, setAsking] = useState(false)
   const [reason, setReason] = useState('')
@@ -96,7 +96,7 @@ export function useHoldBooking(shipment: FfShipment): { hold: boolean; resume: b
     if (error) { setMsg({ ok: false, text: error.message }); return }
     setAsking(false); setReason('')
     setMsg({ ok: true, text: `${shipment.ref} is on hold. Use More, Resume booking to put it back to work, or Reuse booking to use the number again.` })
-    await fetchFfShipments()
+    await refreshFfShipment(shipment.dbId)
   }
   const resume = async () => {
     if (busy) return
@@ -108,7 +108,7 @@ export function useHoldBooking(shipment: FfShipment): { hold: boolean; resume: b
     setBusy(false)
     if (error) { setMsg({ ok: false, text: error.message }); return }
     setMsg({ ok: true, text: `${shipment.ref} is back to work.` })
-    await fetchFfShipments()
+    await refreshFfShipment(shipment.dbId)
   }
 
   const node = <>
@@ -139,7 +139,7 @@ export function useHoldBooking(shipment: FfShipment): { hold: boolean; resume: b
  */
 export function RksFlagBar({ shipment, withReuse = false, holdButtons = true, closeBar = true }: { shipment: FfShipment; withReuse?: boolean; holdButtons?: boolean; /** false: Close booking lives in More and opens this bar */ closeBar?: boolean }) {
   const role = String(useCurrentUser()?.role ?? '')
-  const fetchFfShipments = useDataStore((s) => s.fetchFfShipments)
+  const refreshFfShipment = useDataStore((s) => s.refreshFfShipment)
   const [asking, setAsking] = useState<'hold' | 'cancel' | null>(null)
   const access = useAccess()
   const reuse = useReuseBooking(shipment)
@@ -154,14 +154,14 @@ export function RksFlagBar({ shipment, withReuse = false, holdButtons = true, cl
     const { error } = await supabase.rpc('set_ff_flag', { p_id: shipment.dbId, p_flag: flag, p_reason: why })
     if (error) { setMsg(error.message); return }
     setAsking(null); setReason('')
-    await fetchFfShipments()
+    await refreshFfShipment(shipment.dbId)
   }
   const requestResume = async () => {
     setMsg('')
     const { error } = await supabase.rpc('request_booking_resume', { p_id: shipment.dbId, p_note: reason || null })
     if (error) { setMsg(error.message); return }
     setReason(''); setMsg('Booking resumed.')
-    await fetchFfShipments()
+    await refreshFfShipment(shipment.dbId)
   }
   return (
     <div className="flex flex-wrap items-center gap-2">
@@ -196,7 +196,7 @@ export function RksFlagBar({ shipment, withReuse = false, holdButtons = true, cl
  */
 function RksCloseBar({ shipment }: { shipment: FfShipment }) {
   const role = String(useCurrentUser()?.role ?? '')
-  const fetchFfShipments = useDataStore((s) => s.fetchFfShipments)
+  const refreshFfShipment = useDataStore((s) => s.refreshFfShipment)
   const [asking, setAsking] = useState<'close' | 'edit' | null>(null)
   const [note, setNote] = useState('')
   const [hours, setHours] = useState('')
@@ -223,7 +223,7 @@ function RksCloseBar({ shipment }: { shipment: FfShipment }) {
     setAsking(null); setNote('')
     setMsg({ ok: true, text: data === 'closed' ? 'Booking closed. It is read-only now.' : 'Close request sent to an Admin.' })
     if (data === 'closed') markClosedHere(shipment.dbId)
-    await fetchFfShipments()
+    await refreshFfShipment(shipment.dbId)
   }
   const requestEdit = async () => {
     setMsg(null)
@@ -232,14 +232,14 @@ function RksCloseBar({ shipment }: { shipment: FfShipment }) {
     if (error) { setMsg({ ok: false, text: error.message }); return }
     setAsking(null); setNote(''); setHours('')
     setMsg({ ok: true, text: data === 'reopened' ? 'Open for editing.' : 'Edit request sent to an Admin.' })
-    await fetchFfShipments()
+    await refreshFfShipment(shipment.dbId)
   }
   const reclose = async () => {
     const { error } = await supabase.rpc('reclose_booking', { p_ff: shipment.dbId })
     setMsg(error ? { ok: false, text: error.message } : { ok: true, text: 'Closed again.' })
     if (error) return
     markClosedHere(shipment.dbId)
-    await fetchFfShipments()
+    await refreshFfShipment(shipment.dbId)
   }
 
   return (
@@ -274,7 +274,7 @@ const todayIst = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/
 
 export function RksExceptions({ shipment }: { shipment: FfShipment }) {
   const access = useAccess()
-  const fetchFfShipments = useDataStore((s) => s.fetchFfShipments)
+  const refreshFfShipment = useDataStore((s) => s.refreshFfShipment)
   const can = access.can('rb.exceptions.use')
   const [rows, setRows] = useState<Exc[]>([])
   const [open, setOpen] = useState(false)
@@ -299,7 +299,7 @@ export function RksExceptions({ shipment }: { shipment: FfShipment }) {
     const { error } = await supabase.rpc('raise_ff_exception', { p_ff: shipment.dbId, p_kind: kind, p_reason: reason, p_date: date, p_new: needsNew ? newDate || null : null })
     if (error) { setMsg(error.message); return }
     setOpen(false); setReason(''); setNewDate('')
-    await load(); await fetchFfShipments()
+    await load(); await refreshFfShipment(shipment.dbId)
   }
   const close = async (id: string) => {
     setMsg('')
@@ -368,7 +368,7 @@ function FileSlot({ shipment, column, label }: { shipment: FfShipment; column: '
 export interface DraftEdit { val: <K extends keyof FfShipment>(k: K) => FfShipment[K]; set: (p: Partial<FfShipment>) => void }
 export function RksHazardous({ shipment, editable = true, draft }: { shipment: FfShipment; editable?: boolean; draft?: DraftEdit }) {
   const access = useAccess()
-  const fetchFfShipments = useDataStore((s) => s.fetchFfShipments)
+  const refreshFfShipment = useDataStore((s) => s.refreshFfShipment)
   const haz = (draft ? draft.val('hazmatStatus') : shipment.hazmatStatus) === 'Haz'
   const [un, setUn] = useState(shipment.unNumber ?? '')
   const [imo, setImo] = useState(shipment.imoClass ?? '')
@@ -379,7 +379,7 @@ export function RksHazardous({ shipment, editable = true, draft }: { shipment: F
     setMsg('')
     const { error } = await supabase.from('ff_shipments').update(patch).eq('id', shipment.dbId)
     if (error) { setMsg(error.message); return }
-    await fetchFfShipments()
+    await refreshFfShipment(shipment.dbId)
   }
   return (
     <div className="space-y-3">
@@ -407,7 +407,7 @@ export function RksHazardous({ shipment, editable = true, draft }: { shipment: F
 /** Customs and checklist (I3): the shipping bill (Export) or bill of entry (Import), and the received ticks for the commercial invoice and packing list. */
 export function RksCustoms({ shipment, editable = true, draft }: { shipment: FfShipment; editable?: boolean; draft?: DraftEdit }) {
   const access = useAccess()
-  const fetchFfShipments = useDataStore((s) => s.fetchFfShipments)
+  const refreshFfShipment = useDataStore((s) => s.refreshFfShipment)
   const can = access.can('rb.shipment.use') && editable
   const label = shipment.bookingType === 'Import' ? 'Bill of entry' : 'Shipping bill'
   const [no, setNo] = useState(shipment.customsDocNo ?? '')
@@ -417,7 +417,7 @@ export function RksCustoms({ shipment, editable = true, draft }: { shipment: FfS
     setMsg('')
     const { error } = await supabase.from('ff_shipments').update(patch).eq('id', shipment.dbId)
     if (error) { setMsg(error.message); return }
-    await fetchFfShipments()
+    await refreshFfShipment(shipment.dbId)
   }
   return (
     <div className="space-y-3">

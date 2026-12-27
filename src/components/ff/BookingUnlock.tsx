@@ -12,7 +12,7 @@ import { useCurrentUser } from '../../store/useAuthStore'
  */
 export function BookingUnlock({ shipmentDbId, closed }: { shipmentDbId?: string; closed: boolean }) {
   const isAdmin = String(useCurrentUser()?.role) === 'admin'
-  const fetchFfShipments = useDataStore((s) => s.fetchFfShipments)
+  const refreshFfShipment = useDataStore((s) => s.refreshFfShipment)
   const [unlock, setUnlock] = useState<{ at: string | null; by: string | null; reason: string | null } | null>(null)
   const [asking, setAsking] = useState(false)
   const [reason, setReason] = useState('')
@@ -30,7 +30,7 @@ export function BookingUnlock({ shipmentDbId, closed }: { shipmentDbId?: string;
     setMsg('')
     const { error } = fn === 'unlock_booking' ? await supabase.rpc(fn, { p_id: shipmentDbId, p_reason: reason }) : await supabase.rpc(fn, { p_id: shipmentDbId })
     if (error) return setMsg(error.message)
-    setAsking(false); setReason(''); await load(); await fetchFfShipments()
+    setAsking(false); setReason(''); await load(); await refreshFfShipment(shipmentDbId)
   }
   return (
     <div className="flex flex-wrap items-center gap-2 rounded-btn border border-line bg-surface-2 px-3 py-2 text-xs" data-testid="booking-unlock">
