@@ -3,7 +3,7 @@
 --  * zoho_health: after 3 failed calls in a row a company's Zoho calls pause for 5 minutes, then 10, 20 and 30 at most, until one works again.
 --  * zoho_push_queue: a push asked for while Zoho is down is kept and sent when Zoho is back, as the person who asked, with all rules checked again.
 set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
-do $once$ begin if exists (select 1 from public._functions_before where migration = 4007) then raise exception '4007 ran already. Nothing was changed.'; end if; end $once$;
+do $once$ begin if exists (select 1 from public._functions_before where migration = 4007) then raise exception '4007 has already been run. Nothing was changed.'; end if; end $once$;
 insert into public._functions_before (migration, signature, body)
 select 4007, p.oid::regprocedure::text, pg_get_functiondef(p.oid) from pg_proc p
  where p.oid in ('public.zoho_begin_push(uuid)'::regprocedure, 'public.zoho_begin_bill(uuid,text,text)'::regprocedure, 'public.record_zoho_push(uuid,text,text,text,text)'::regprocedure);
