@@ -3726,12 +3726,13 @@ export const useDataStore = create<DataState>((set, get) => ({
     // and replace the list ("Booking not found" on a row that was just clicked). Put it back first.
     await assertActiveCompany({ throttleMs: 15000 })
     // Read through ff_shipments_read (0831): the same rows, with sell / quoted sell / sales owner blank unless the reader is Admin
-    let { data, error } = await forCompany(supabase
+    // kr/014: page by page. One request hands back at most 1000 rows, so the oldest bookings would have dropped off the list without a word.
+    let { data, error }: { data: Record<string, unknown>[]; error: { message: string; code?: string } | null } = await readAll((from, to) => forCompany(supabase
       .rpc('ff_shipments_read'))
-      .order('created_at', { ascending: false })
+      .order('created_at', { ascending: false }).order('id').range(from, to))
     // until 0831 is applied the function does not exist yet: fall back to the plain table read. Only for a missing function
     // (stability check 20 Dec): a timeout or any other error no longer swaps to the unmasked table read.
-    if (error && (error.code === 'PGRST202' || error.code === '42883')) ({ data, error } = await forCompany(supabase.from('ff_shipments').select('*')).order('created_at', { ascending: false }))
+    if (error && (error.code === 'PGRST202' || error.code === '42883')) ({ data, error } = await readAll((from, to) => forCompany(supabase.from('ff_shipments').select('*')).order('created_at', { ascending: false }).order('id').range(from, to)))
     if (error || !data) return
     // the two side reads run together instead of one after the other
     const [reqDates, contTypes] = await Promise.all([loadRequestDates(), loadContainerTypes()])
@@ -4370,13 +4371,12 @@ export const useDataStore = create<DataState>((set, get) => ({
   customers: [],
 
   fetchCustomers: async (opts) => {
-    const base = forCompany(supabase.from('parties').select('*'))
+    const page = (from: number, to: number) => { const q = forCompany(supabase.from('parties').select('*')).order('legal_name', { ascending: true }).order('id').range(from, to); return opts?.allParties ? q.is('merged_into', null).neq('party_type', 'Control') : q.contains('roles', ['Customer']) } // kr/014: page by page
     const [parties, accounts] = await Promise.all([
-      (opts?.allParties ? base.is('merged_into', null).neq('party_type', 'Control') : base.contains('roles', ['Customer']))
-        .order('legal_name', { ascending: true }),
-      supabase.from('customer_accounts').select('*'),
+      readAll(page),
+      readAll((from, to) => supabase.from('customer_accounts').select('*').order('party_id').range(from, to)),
     ])
-    if (parties.error || !parties.data) return
+    if (parties.error) return
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const byParty = new Map<string, any>()
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
