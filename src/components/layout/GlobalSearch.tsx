@@ -11,6 +11,7 @@ import { useModuleOpen } from './routeAccess'
 import { useFeature } from '../../lib/features'
 import { useSimpleView } from '../../lib/simpleView'
 import { matchActions, newBookingFor, newInvoiceOn, parseAsk } from '../../lib/searchActions'
+import { useMyViews, viewLink } from '../../lib/myViews'
 import { useSearchActions } from './useSearchActions'
 
 /**
@@ -25,7 +26,7 @@ import { useSearchActions } from './useSearchActions'
 
 type Hit = {
   id: string
-  group: 'Actions' | 'Matching bookings' | 'Bookings' | 'Containers' | 'Bills of Lading' | 'Invoices' | 'Parties' | 'Agents'
+  state?: unknown; group: 'My Views' | 'Actions' | 'Matching bookings' | 'Bookings' | 'Containers' | 'Bills of Lading' | 'Invoices' | 'Parties' | 'Agents'
   title: string
   subtitle: string
   to: string
@@ -344,7 +345,13 @@ export function GlobalSearch({ wide = false }: { /** the big box of the Everythi
     const seen = new Set<string>()
     return found.filter((h) => (h.group === 'Bookings' || h.group === 'Matching bookings') && !seen.has(h.to) && seen.add(h.to)).slice(0, 5).map((h) => act(`inv:${h.to}`, `New invoice on ${h.title}`, h.subtitle, newInvoiceOn(h.to)))
   }, [ask, typed, can, parties, found])
-  const hits = useMemo(() => [...doHits, ...found], [doHits, found])
+  const views = useMyViews((s) => s.views), live = useMyViews((s) => s.live), noViews = useCompanyKind() === 'fedrex'
+  const viewHits = useMemo<Hit[]>(() => {
+    const words = typed.trim().toLowerCase().split(/\s+/).filter(Boolean)
+    if (noViews || words.join('').length < 2) return []
+    return views.filter((v) => words.every((w) => `my views ${v.name}`.toLowerCase().includes(w))).slice(0, 6).map((v) => { const n = live[v.id] ?? v.last_count, l = viewLink(v); return { id: `view:${v.id}`, group: 'My Views' as const, title: `${v.name}${n === null ? '' : ` (${n})`}`, subtitle: 'Your saved view', to: l.to, state: l.state } })
+  }, [typed, views, live, noViews])
+  const hits = useMemo(() => [...viewHits, ...doHits, ...found], [viewHits, doHits, found])
 
   useEffect(() => setCursor(0), [typed])
   useEffect(() => setSeeAll(false), [q])
@@ -363,7 +370,7 @@ export function GlobalSearch({ wide = false }: { /** the big box of the Everythi
   const go = (hit: Hit) => {
     setOpen(false)
     setQ('')
-    navigate(hit.to)
+    navigate(hit.to, hit.state ? { state: hit.state } : undefined)
   }
 
   let lastGroup = ''
@@ -469,7 +476,7 @@ export function GlobalSearch({ wide = false }: { /** the big box of the Everythi
                     data-hit
                     className={`block w-full px-3 py-2 text-left ${i === cursor ? 'bg-accent-tint' : ''}`}
                   >
-                    <span className={`block text-fs-table font-medium text-text ${hit.group === 'Actions' ? '' : 'font-mono'}`}>{hit.title}</span>
+                    <span className={`block text-fs-table font-medium text-text ${hit.group === 'Actions' || hit.group === 'My Views' ? '' : 'font-mono'}`}>{hit.title}</span>
                     <span className="block truncate text-fs-caption text-text-muted">{hit.subtitle}</span>
                   </button>
                 </div>

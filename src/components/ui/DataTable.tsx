@@ -1,5 +1,6 @@
 import { useMemo, type MouseEvent, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { SaveView, useViewCount } from '../list/SaveView'
 import { useBackState } from '../../lib/backState'
 import { EmptyState } from './EmptyState'
 import type { EmptyArtKind } from './Moments'
@@ -106,10 +107,13 @@ export function DataTable<R>({ columns, rows: inRows, rowKey, onRowClick, rowHre
   const [visible, setVisible] = useSavedColumns(columnsChooser && screen ? `cols.${screen}` : '', allKeys, defaults)
   const shownCols = columnsChooser && screen ? columns.filter((c) => !c.optional || visible.includes(c.key)) : columns
   const showBar = !!toolbar || !!toolbarEnd || (columnsChooser && screen)
+  // My Views: the list's own bar carries the star, and says how many rows it holds
+  const starred = !!screen && !!toolbar
+  useViewCount(loading ? null : inRows.length, starred)
   const bar = showBar && (
     <div className="dt-bar flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-2.5">
       {/* phone (Siddharth, 22 Dec: the View box ran past the card): a labelled box shrinks to the card instead of keeping its longest option's width */}
-      <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2 max-md:[&>label]:min-w-0 max-md:[&>label]:max-w-full max-md:[&_select]:min-w-0 max-md:[&_select]:max-w-full max-md:[&_select]:text-ellipsis max-md:[&>[role=tablist]]:max-w-full max-md:[&>[role=tablist]]:flex-wrap">{toolbar}</div>
+      <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2 max-md:[&>label]:min-w-0 max-md:[&>label]:max-w-full max-md:[&_select]:min-w-0 max-md:[&_select]:max-w-full max-md:[&_select]:text-ellipsis max-md:[&>[role=tablist]]:max-w-full max-md:[&>[role=tablist]]:flex-wrap">{toolbar}{starred && <SaveView bar />}</div>
       {(toolbarEnd || (columnsChooser && screen)) && <div className="ml-auto flex shrink-0 items-center gap-3">
         {columnsChooser && screen && (
           <span className={phoneCard ? 'max-md:hidden' : 'contents'}><ColumnChooser columns={columns.filter((c) => c.optional).map((c) => ({ key: c.key, label: c.header }))} visible={visible} onChange={setVisible}

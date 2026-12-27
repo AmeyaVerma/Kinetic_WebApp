@@ -12,6 +12,7 @@ import { staffLabel, effectiveAccess } from '../../lib/rbac'
 import { useCompanyBrand } from '../../lib/useCompanyBrand'
 import { useCompanyKind, rksLook as rksLookOf } from '../../lib/company'
 import { openReportProblem } from '../ui/reportStore'
+import { MyViewsRail } from './MyViews'
 import { useExit } from '../ui/motionKit'
 import { useMdParts, useMdView, useSimpleView } from '../../lib/simpleView'
 import { useInboxLive } from '../../lib/inboxLive'
@@ -154,6 +155,7 @@ export function RksSidebarContent({ collapsed = false, onToggleCollapsed }: { co
     <div className={`flex h-full flex-col bg-rail py-4 font-sans text-rail-text ${collapsed ? 'px-2' : 'px-3'}`}>
       <Brand collapsed={collapsed} />
       <nav className="-mx-3 flex-1 overflow-y-auto px-3" aria-label="Main">
+        {!collapsed && <MyViewsRail onOpen={() => useUiStore.getState().closeSidebar()} />}
         {isKl && KL_NAV_GROUPS.map((g) => {
           const items = klVisible.filter((i) => i.group === g.key)
           if (!items.length) return null

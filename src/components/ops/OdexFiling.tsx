@@ -18,7 +18,7 @@ export type OdexDue = { rows: OdexDueRow[]; noEta: number; noEtaShips?: { id: st
 
 const s = (v: unknown): string => (v == null ? '' : String(v).trim())
 
-async function loadOdexDue(): Promise<OdexDue | null> {
+export async function loadOdexDue(): Promise<OdexDue | null> {
   const ships = await readAll((from, to) => supabase.from('ff_shipments')
     .select('id, ref, booking_type, mode, customer_name, vessel_name, voyage_no, destination, pod_eta, eta, on_hold, workflow_status, lc_closed, closed_at')
     .eq('is_test', false).is('deleted_at', null).is('parent_id', null).is('closed_at', null).eq('booking_type', 'Import')

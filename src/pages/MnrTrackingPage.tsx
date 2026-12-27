@@ -1,3 +1,4 @@
+import { SaveView } from '../components/list/SaveView'
 import { InHero } from '../components/ui/heroSlot'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
@@ -230,6 +231,7 @@ export function MnrTrackingPage() {
               top={<>
                 <div className="flex items-center gap-2">
                   <MnrSearch className="min-w-0 flex-1 md:max-w-md" placeholder="Booking, container, HBL or MBL no." value={q} onChange={setQ} />
+                  <SaveView />
                   <button type="button" className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-md border border-border bg-surface px-3 text-[13px] font-medium text-text md:hidden" aria-expanded={moreFilters} onClick={() => setMoreFilters(!moreFilters)}><SlidersHorizontal size={15} aria-hidden="true" />Filters{where || cust || line ? ' ·' : ''}</button>
                 </div>
                 <div className="flex gap-2 max-md:-mx-5 max-md:overflow-x-auto max-md:px-5 max-md:[scrollbar-width:none] md:flex-wrap" role="group" aria-label="Quick filters">

@@ -1,3 +1,4 @@
+import { useViewCount } from '../../components/list/SaveView'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { Search, X } from 'lucide-react'
@@ -50,6 +51,25 @@ export function nextStep(b: Pick<KlBox, 'fleetStatus' | 'bookingRef'>, over = 0)
   }
 }
 
+interface FleetPick { tab: string; q: string; port: string; type: string; minDays: string; place: { ids: Set<string> } | null; health: HealthFilter | null; late: Map<string, number> | null }
+function fleetRows(boxes: KlBox[], f: FleetPick, now: number): KlBox[] {
+  const s = f.q.trim().toUpperCase().replace(/\s+/g, '')
+  const md = f.minDays ? Number(f.minDays) : null
+  return boxes.filter((b) => (!f.place || f.place.ids.has(b.id)) && (f.tab === 'all' || b.group === f.tab)
+    && (!s || b.containerNo.toUpperCase().includes(s) || (b.bookingRef ?? '').toUpperCase().includes(s))
+    && (!f.port || b.port === f.port) && (!f.type || b.sizeGroup === f.type)
+    && (md === null || (daysInState(b, now) ?? -1) >= md) && matchesHealth(b, f.health, now) && (!f.late || f.late.has(b.containerNo)))
+}
+
+/** My Views: how many containers a saved view of the fleet list holds now. */
+export async function countFleetView({ search, kept }: { search: string; kept: Record<string, unknown> }): Promise<number | null> {
+  const p = new URLSearchParams(search), str = (k: string) => String(kept[k] ?? ''), lateOnly = kept['fleet-page.late'] === true, place = kept['fleet-page.place'] as { ids: string[] } | null | undefined
+  const [d, late] = await Promise.all([loadFleet(), lateOnly ? readKlBoxes() : null])
+  if (d.error || (late && !late.rows)) return null
+  return fleetRows(d.boxes, { tab: p.get('tab') ?? 'all', q: str('kl-fleet.q'), port: str('kl-fleet.port'), type: str('kl-fleet.type'), minDays: str('kl-fleet.minDays'),
+    place: place ? { ids: new Set(place.ids) } : null, health: (kept['fleet-page.health'] as HealthFilter | null | undefined) ?? null, late: late?.rows ? lateBoxes(late.rows) : null }, Date.now()).length
+}
+
 export function FleetPage() {
   const admin = useIsAdminView()
   const [data, setData] = useState<{ boxes: KlBox[]; live: boolean; error: string | null } | null>(null)
@@ -91,14 +111,8 @@ export function FleetPage() {
   const ports = useMemo(() => [...new Set(boxes.map((b) => b.port).filter(Boolean) as string[])].sort(), [boxes])
   const types = useMemo(() => [...new Set(boxes.map((b) => b.sizeGroup))].sort(), [boxes])
   const now = useMemo(() => Date.now(), [])
-  const rows = useMemo(() => {
-    const s = q.trim().toUpperCase().replace(/\s+/g, '')
-    const md = minDays ? Number(minDays) : null
-    return boxes.filter((b) => (!place || place.ids.has(b.id)) && (tab === 'all' || b.group === tab)
-      && (!s || b.containerNo.toUpperCase().includes(s) || (b.bookingRef ?? '').toUpperCase().includes(s))
-      && (!port || b.port === port) && (!type || b.sizeGroup === type)
-      && (md === null || (daysInState(b, now) ?? -1) >= md) && matchesHealth(b, health, now) && (!lateOnly || !!late?.has(b.containerNo)))
-  }, [boxes, tab, q, port, type, minDays, now, place, health, lateOnly, late])
+  const rows = useMemo(() => fleetRows(boxes, { tab, q, port, type, minDays, place, health, late: lateOnly ? late ?? new Map() : null }, now), [boxes, tab, q, port, type, minDays, now, place, health, lateOnly, late])
+  useViewCount(data ? rows.length : null)
   // a changed filter starts the list at its first rows; the first run is the page coming back (Back keeps how far it was opened)
   const firstFilter = useRef(true)
   useEffect(() => { if (firstFilter.current) { firstFilter.current = false; return } setShown(PAGE) }, [tab, q, port, type, minDays, place, health, lateOnly]) // eslint-disable-line react-hooks/exhaustive-deps

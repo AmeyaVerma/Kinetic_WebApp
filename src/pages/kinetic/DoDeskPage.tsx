@@ -1,3 +1,4 @@
+import { useViewCount } from '../../components/list/SaveView'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
 import { blockReason, useKlBookingGate } from '../../lib/kycBlock'
@@ -82,6 +83,7 @@ export function DoDeskPage() {
     return c
   }, [rows])
   const shown = useMemo(() => rows.filter((r) => r.state === tab), [rows, tab])
+  useViewCount(board ? shown.length : null)
   const row = rows.find((r) => r.bookingId === sel) ?? shown[0] ?? null
 
   const invoiceText = (r: DoRow) => (r.invoiceState === 'Unpaid' && r.unpaidTotal !== null ? `Unpaid ${r.unpaidCurrency ?? ''} ${r.unpaidTotal.toLocaleString('en-IN')}` : r.invoiceState === 'Proforma' ? 'Proforma sent' : r.invoiceState)

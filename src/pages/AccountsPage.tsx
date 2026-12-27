@@ -1,3 +1,4 @@
+import { useViewCount } from '../components/list/SaveView'
 import { Pager, usePaging } from '../components/list/Pager'
 import { ColumnChooser } from '../components/list/ColumnChooser'
 import { PageHeader } from '../components/ui/PageHeader'
@@ -317,6 +318,7 @@ export function AccountsPage() {
       return [r.invoice_no, r.erp_ref, r.party_name, src?.ref].some((v) => (v ?? '').toLowerCase().includes(needle))
     })
   }, [live, q, typeChip, status, zoho, sourceOf, statusOf, dFrom, dTo, tile, today, late])
+  useViewCount(loading ? null : shown.length)
   // Final decisions: a totals line under the list, the filtered totals per currency (never two currencies added), Admin only
   const totals = useMemo(() => {
     const o: Record<string, { total: number; owed: number }> = {}

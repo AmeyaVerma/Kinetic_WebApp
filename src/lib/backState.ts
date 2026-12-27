@@ -167,6 +167,37 @@ export function entrySet(name: string, value: unknown, scope = current, s: Store
   } catch { /* full or private mode: not kept */ }
 }
 
+/** Everything a screen keeps for an entry, by name: what a saved view (lib/myViews.ts) remembers. */
+export function entryAll(scope = current, s: Store | null = store()): Record<string, unknown> {
+  const out: Record<string, unknown> = {}
+  if (!scope || !s?.key || typeof s.length !== 'number') return out
+  const head = VAL + scope + '|'
+  for (let n = 0; n < s.length; n++) {
+    const key = s.key(n)
+    if (key?.startsWith(head)) { try { out[key.slice(head.length)] = JSON.parse(s.getItem(key) ?? 'null') } catch { /* broken: left out */ } }
+  }
+  return out
+}
+
+/** A saved view opened on a new entry: its values are put there before the screen renders, so the screen opens as if the person came back to it. */
+export function seedEntry(values: Record<string, unknown>, scope = current, s: Store | null = store()): boolean {
+  if (returning || !scope) return false // a reload or Back shows what was left, never the saved view again
+  for (const [k, v] of Object.entries(values)) entrySet(k, v, scope, s)
+  returning = true
+  return true
+}
+
+/** The page of a scope is made afresh when a saved view opens over the same page, and when Back leaves it. */
+const pageKeys = new Map<string, string>()
+let lastKey = { scope: '', path: '', key: '' }
+export function pageKey(scope: string, pathname: string, seeded: boolean): string {
+  if (scope === lastKey.scope && !seeded) return lastKey.key
+  const key = seeded ? scope : pageKeys.get(scope) ?? (lastKey.path === pathname ? lastKey.key : pathname)
+  pageKeys.set(scope, key)
+  lastKey = { scope, path: pathname, key }
+  return key
+}
+
 /**
  * useState that comes back on Back, Forward and reload. Use it for what a person picked on a list screen (tab, chip, filter,
  * search, sort, page). An empty name makes it a plain useState.
@@ -192,5 +223,6 @@ export function useCameBack(): boolean {
 
 /** For tests: forget everything held in memory. */
 export function _resetForTest() {
+  pageKeys.clear(); lastKey = { scope: '', path: '', key: '' }
   book = null; current = ''; currentIdx = 0; lastScope = ''; returning = false; firstOfLoad = true; seenIdx.clear()
 }
