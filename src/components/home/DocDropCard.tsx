@@ -57,7 +57,7 @@ function Drop() {
   return <>
     {row && createPortal(
       <button ref={square} type="button" data-testid="doc-drop-open" aria-expanded={open} title="Drop documents here, or click to open" aria-label={`Doc Drop${waiting ? `, ${waiting} waiting for your answer` : ''}`} onClick={() => setOpen(!open)} {...onto}
-        className="ops-btn relative min-h-10 shrink-0 !px-2.5">
+        className="ops-btn relative !h-auto min-h-[30px] shrink-0 self-stretch !px-2.5">
         {idle ? 'Doc Drop' : 'Reading…'}
         {waiting > 0 && <span className="absolute -right-1.5 -top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-danger px-1 text-[11px] font-bold text-white" aria-hidden="true">{waiting}</span>}
       </button>, row)}
