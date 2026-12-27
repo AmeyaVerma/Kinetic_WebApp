@@ -10,7 +10,7 @@ import { askText } from '../../components/ui/askText'
 import { useYard, type YardRow } from '../../lib/cfs/yard'
 import { addDays, daysBetween, fmtDate, todayIso, useCfsTenant, useConfig, useRows } from '../../lib/cfs/core'
 import { nextNumber, seriesKey } from '../../lib/cfs/numbers'
-import { fedrexNocDoc, type FxNoc, type FxNocRow } from '../../lib/cfs/fedrexDoc'
+import { fedrexDrtNoc, fedrexNocDoc, type FxNoc, type FxNocRow } from '../../lib/cfs/fedrexDoc'
 import { Card, Chip, ErrorLine, ExportBar, Input, Lab, Note, Pills, Select, Table, Td, Tr, useCan } from '../../components/cfs/ui'
 import { AddLookupModal, Pick, useLookupOpts } from '../../components/cfs/Pickers'
 import { BulkBar, BulkNote, runMany, useStep, useTicks, type BulkResult } from '../../components/cfs/Bulk'
@@ -107,6 +107,7 @@ export function CfsOutPage() {
   }
   const nocDoc = (n: Noc) => {
     const rows = nocRows.rows.filter((r) => r.noc_id === n.id); const l = myLots.find((x) => x.id === n.lot_id)
+    if (jo!.partner_code === 'DRT') return { letter: fedrexDrtNoc(n, rows.map((r) => ({ ...r, cargo: cs.find((x) => x.c.container_no === r.container_no)?.c.cargo })), { jo_type: jo!.jo_type, destuff: rows.length > 0 && rows.every((r) => (cs.find((x) => x.c.container_no === r.container_no)?.c.delivery_type ?? jo!.delivery_type) === 'destuff'), lot_no: l?.lot_no, lot_packages: l?.packages }, fx.co) }
     return { paper: fedrexNocDoc(n, rows, { jo_no: jo!.jo_no, jo_type: jo!.jo_type, lot_no: l?.lot_no, lot_packages: l?.packages, loose: rows.length > 0 && rows.every((r) => !r.container_id) }, fx.co, fx.partner(jo!.partner_code)) }
   }
   const lotPk = (l: Lot) => { const b = cs.filter((r) => r.c.lot_id === l.id); return b.length ? b.every((r) => r.c.cfs_out_date) : cs.length > 0 && cs.filter(isLoose).every((r) => r.c.cfs_out_date) && live.some((n) => n.lot_id === l.id) }
@@ -173,7 +174,7 @@ export function CfsOutPage() {
                 {nocUse && <div className="py-3"><Button size="sm" variant="secondary" onClick={addLot}>+ Add lot</Button></div>}
               </>}
               {myNocs.length > 0 && <ul className="mb-3 space-y-2">{myNocs.map((n) => { const rows = nocRows.rows.filter((r) => r.noc_id === n.id); const l = myLots.find((x) => x.id === n.lot_id); return (
-                <li key={n.id} className="flex flex-wrap items-center gap-3 text-[13.5px]"><Chip tone={n.cancelled_at ? 'gray' : 'green'}>NOC {n.noc_no}</Chip><span className={n.cancelled_at ? 'text-mut line-through' : 'text-mut'}>{fmtDate(n.noc_at)}{l ? ` · lot ${l.lot_no}` : ''} · {rows.length} box{rows.length === 1 ? '' : 'es'}</span>
+                <li key={n.id} className="flex flex-wrap items-center gap-3 text-[13.5px]"><Chip tone={n.cancelled_at ? 'gray' : 'green'}>NOC {n.noc_no}</Chip><span className={n.cancelled_at ? 'text-mut line-through' : 'text-mut'}>{fmtDate(n.noc_at)}{l ? ` · lot ${l.lot_no}` : ''} · {rows.length} box{rows.length === 1 ? '' : 'es'}{n.valid_to ? ` · valid till ${fmtDate(n.valid_to)}` : ''}</span>{n.valid_to && !n.cancelled_at && n.valid_to < todayIso() && cs.some((r) => !r.c.cfs_out_date && rows.some((x) => x.container_id === r.c.id)) ? <Chip tone="red">Expired</Chip> : null}
                   {n.cancelled_at ? <span className="text-[12.5px] text-mut">Cancelled: {n.cancel_reason}</span> : null}
                   <FxPdfButtons compact name={`NOC-${n.noc_no}`} label="PDF" make={() => nocDoc(n)} />
                   {!n.cancelled_at && nocUse && <button type="button" className="text-[12.5px] text-mut hover:underline" onClick={() => void cancelNoc(n)}>Cancel NOC</button>}</li>) })}</ul>}
@@ -210,6 +211,9 @@ function NocModal({ jo, spec, missing, first, used, me, tenant, onClose, onDone 
   const [on, setOn] = useState<Record<string, boolean>>(() => Object.fromEntries(rows.map((r) => [r.c.id, true])))
   const [veh, setVeh] = useState<Record<string, string>>(() => Object.fromEntries(rows.map((r) => [r.c.id, r.c.vehicle_no ?? ''])))
   const [err, setErr] = useState<string | null>(null)
+  const drt = jo.partner_code === 'DRT'
+  // the letter to DRT names the last day of the NOC and gate pass: the DO's own last day, else tomorrow
+  const [till, setTill] = useState(() => (jo.do_validity && jo.do_validity >= todayIso() ? jo.do_validity : addDays(todayIso(), 1)))
   const pick = rows.filter((r) => on[r.c.id])
   const pk = pick.reduce((s, r) => s + (r.c.packages ?? 0), 0); const wt = pick.reduce((s, r) => s + (r.c.weight ?? 0), 0)
   const whole = !lot && pick.length === rows.length
@@ -219,7 +223,8 @@ function NocModal({ jo, spec, missing, first, used, me, tenant, onClose, onDone 
     if (!no.trim()) { setErr('Type the NOC number.'); return }
     if (used.some((u) => (u ?? '').trim().toLowerCase() === no.trim().toLowerCase())) { setErr(`NOC number ${no.trim()} is already used.`); return }
     if (!pick.length) { setErr('Tick at least one box.'); return }
-    const { data, error } = await supabase.from('cfs_noc').insert({ tenant_id: tenant, job_order_id: jo.id, lot_id: lot?.id ?? null, noc_no: no.trim(), noc_at: new Date().toISOString(), igm_no: jo.igm_no, item_no: jo.item_no, vessel: [jo.vessel, jo.voyage].filter(Boolean).join(' ') || null, consignee: jo.consignee, do_no: jo.do_no, do_date: jo.do_date, do_validity: jo.do_validity, line: jo.line, cha: jo.cha, cargo_desc: jo.cargo_desc, ooc_no: jo.ooc_no, ooc_date: jo.ooc_date, bl_no: jo.bl_no, boe_no: jo.boe_no, boe_date: jo.boe_date, bl_weight: jo.weight, bl_packages: jo.packages, remarks: remarks.trim() || null, prepared_by: me }).select('id').single()
+    if (drt && (!till || till < todayIso())) { setErr('The NOC must be valid till today or later.'); return }
+    const { data, error } = await supabase.from('cfs_noc').insert({ tenant_id: tenant, job_order_id: jo.id, lot_id: lot?.id ?? null, noc_no: no.trim(), noc_at: new Date().toISOString(), igm_no: jo.igm_no, item_no: jo.item_no, vessel: [jo.vessel, jo.voyage].filter(Boolean).join(' ') || null, consignee: jo.consignee, do_no: jo.do_no, do_date: jo.do_date, do_validity: jo.do_validity, line: jo.line, cha: jo.cha, cargo_desc: jo.cargo_desc, ooc_no: jo.ooc_no, ooc_date: jo.ooc_date, bl_no: jo.bl_no, boe_no: jo.boe_no, boe_date: jo.boe_date, bl_weight: jo.weight, bl_packages: jo.packages, remarks: drt ? null : remarks.trim() || null, prepared_by: me, ...(drt ? { valid_to: till } : {}) }).select('id').single()
     if (error) { setErr(error.message.includes('duplicate') ? `NOC number ${no.trim()} is already used.` : error.message); return }
     // loose cargo: the boxes are written by number only, so the NOC counts for the lot and not for one box
     const { error: e2 } = await supabase.from('cfs_noc_rows').insert(pick.map((r, i) => ({ tenant_id: tenant, noc_id: data.id, container_id: loose ? null : r.c.id, sr: i + 1, container_no: r.c.container_no, size: r.c.size, ctype: r.c.ctype, vehicle_no: loose ? null : veh[r.c.id]?.trim() || null, packages: r.c.packages, gross_weight: r.c.weight, cfs_in_at: r.c.cfs_in_date })))
@@ -233,7 +238,8 @@ function NocModal({ jo, spec, missing, first, used, me, tenant, onClose, onDone 
       <ErrorLine msg={err} />
       {missing.length > 0 && <Note tone="amber">Still open on this job order: {missing.join(', ')}. The NOC can be made now, but the gate stays shut until these are done.</Note>}
       {differs && <Note tone="amber">The boxes add up to {pk} packages and {wt.toLocaleString('en-IN')} kg; the BL says {jo.packages ?? '?'} packages and {jo.weight?.toLocaleString('en-IN') ?? '?'} kg. Check before saving.</Note>}
-      <div className="grid gap-4 sm:grid-cols-2"><Lab label="NOC number (next in the series)"><Input value={no} onChange={(e) => setNo(e.target.value)} placeholder="NOC/MSW26-27/0001" /></Lab><Lab label="Remarks (print on the NOC)"><Input value={remarks} onChange={(e) => setRemarks(e.target.value)} /></Lab></div>
+      <div className="grid gap-4 sm:grid-cols-2"><Lab label="NOC number (next in the series)"><Input value={no} onChange={(e) => setNo(e.target.value)} placeholder="NOC/MSW26-27/0001" /></Lab>{drt ? <Lab label="NOC and gate pass valid till"><Input type="date" min={todayIso()} value={till} onChange={(e) => setTill(e.target.value)} /></Lab> : <Lab label="Remarks (print on the NOC)"><Input value={remarks} onChange={(e) => setRemarks(e.target.value)} /></Lab>}</div>
+      {drt && jo.do_validity && till > jo.do_validity && <Note tone="amber">The Delivery Order is valid only to {fmtDate(jo.do_validity)}.</Note>}
       <div className="mt-4"><Table head={['', 'Container', 'Size', 'Packages', 'Weight (kg)', loose ? 'Cargo' : 'Vehicle no.']}>
         {rows.map((r) => <Tr key={r.c.id}><Td><input type="checkbox" aria-label={`Put ${r.c.container_no} on the NOC`} className="accent-[var(--acc)]" checked={!!on[r.c.id]} onChange={(e) => setOn({ ...on, [r.c.id]: e.target.checked })} /></Td><Td bold mono>{r.c.container_no}</Td><Td>{r.c.size}</Td><Td right>{r.c.packages}</Td><Td right>{r.c.weight?.toLocaleString('en-IN')}</Td>
           <Td>{loose ? 'Destuffed in the CFS' : <Input className="w-[150px]" placeholder="MH46AB1234" value={veh[r.c.id] ?? ''} onChange={(e) => setVeh({ ...veh, [r.c.id]: e.target.value.toUpperCase() })} />}</Td></Tr>)}

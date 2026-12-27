@@ -9,9 +9,10 @@ import { renderToFile, Font } from '@react-pdf/renderer'
 import { createElement } from 'react'
 import { writeFileSync } from 'node:fs'
 import { rksPdfBlob, paginate } from '../src/lib/pdf/templates/RksDocument'
+import { FxLetterDocument } from '../src/lib/pdf/templates/FxLetterDocument'
 import { FxPaperDocument } from '../src/lib/pdf/templates/FxPaperDocument'
 import { RksReceiptDocument } from '../src/lib/pdf/templates/RksReceiptDocument'
-import { fedrexBillDoc, fedrexCompany, fedrexInvoiceDoc, fedrexJobOrderDoc, fedrexNocDoc, fedrexNoteDoc, fedrexReceiptDoc, type FxCont, type FxInvoice, type FxLine } from '../src/lib/cfs/fedrexDoc'
+import { fedrexBillDoc, fedrexCompany, fedrexDrtNoc, fedrexInvoiceDoc, fedrexJobOrderDoc, fedrexNocDoc, fedrexNoteDoc, fedrexReceiptDoc, type FxCont, type FxInvoice, type FxLine } from '../src/lib/cfs/fedrexDoc'
 
 const dir = process.argv[2] ?? '.'
 const fontDir = process.cwd().replace(/\\/g, '/') + '/public/fonts/'
@@ -82,4 +83,6 @@ void (async () => {
   const jo = { jo_no: 'FTM-JO-0912', jo_type: 'Enbloc', source: 'EDI', created_at: '2026-12-08', bl_no: 'EXBL001', edi_ref: null, igm_no: '1221457', igm_date: '2026-12-02', item_no: '41', line: 'Sample Line', vessel: 'SAMPLE STAR', voyage: '612W', eta: '2026-12-09', customer_name: 'Sample Line', consignee: 'Sample Industries Pvt Ltd', cha: 'Sample Clearing Agency', port_of_loading: 'Jebel Ali', port_of_discharge: 'BMCT', cargo_desc: 'Auto parts', packages: 81, weight: 36010, delivery_type: 'loaded', delivery: 'full' }
   await renderToFile(createElement(FxPaperDocument, { d: fedrexNocDoc(noc, b(2), { jo_no: jo.jo_no, jo_type: 'Enbloc' }, co, mswc), f: fonts }) as never, `${dir}/7 Fedrex NOC SAMPLE.pdf`)
   await renderToFile(createElement(FxPaperDocument, { d: fedrexJobOrderDoc(jo, b(45), co, mswc, 'Sample Person'), f: fonts }) as never, `${dir}/8 Fedrex Job Order SAMPLE.pdf`)
+  for (const [name, n, type] of [['9 Fedrex NOC to DRT SAMPLE', 3, 'DPD'], ['9b Fedrex NOC to DRT long SAMPLE', 60, 'Non-DPD']] as const)
+    await renderToFile(createElement(FxLetterDocument, { d: fedrexDrtNoc({ ...noc, noc_no: 'NOC/DRT26-27/0001', valid_to: '2026-12-28' }, b(n).map((r, i) => (n > 3 && i === 4 ? { ...r, cargo: 'HAZ' } : r)), { jo_type: type, destuff: false }, co), f: fonts }) as never, `${dir}/${name}.pdf`)
 })()

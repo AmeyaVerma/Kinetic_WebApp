@@ -66,7 +66,7 @@ export function draftFromCounts(n: CuCounts, size: string | null, tariffId: stri
 // =====================================================================================================================
 export interface TLineD { tariff_id: string; cargo_type: string; delivery: string; jo_type: string; size: string; item_name: string; rate: number | null; free_days: number | null }
 export interface TAddonD { tariff_id: string; code: string; label: string; size: string | null; rate: number | null; multiplier: number | null }
-export interface ChargeDef { id: string; code: string; name: string; sac: string; gst_rate: number; mandatory: boolean; active: boolean; sort: number }
+export interface ChargeDef { id: string; code: string; name: string; sac: string; gst_rate: number; mandatory: boolean; active: boolean; sort: number; applies_to?: 'sales' | 'purchase' | 'both' | null }
 export interface SvcBox { id: string; container_no: string; size: string | null; cargo: string | null; rms: boolean; below25: boolean; above25: boolean; scan_type: 'NA' | 'D' | 'M'; delivery_type: 'loaded' | 'destuff' | null; cfs_in_date: string | null; cfs_out_date: string | null; free_days: number | null }
 export interface SvcRow { code: string; label: string; rate: number | null; qty: number; container_id: string | null; container_no: string | null; mandatory: boolean; note: string }
 

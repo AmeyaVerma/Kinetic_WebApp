@@ -8,6 +8,7 @@ import { useAccess } from '../../lib/access'
 import { useCfsTenant, useRows, fmtDT } from '../../lib/cfs/core'
 import { useAuthStore } from '../../store/useAuthStore'
 import {  Chip, ErrorLine, Input,  NoAccess,  Table, Td, Tr } from '../../components/cfs/ui'
+import { CfsBuyRates } from './CfsBuyRates'
 import { CfsChargeMaster, CfsTariffs } from './CfsTariffs'
 import { useUrlParam } from '../../lib/useUrlState'
 import { useInTab } from '../../components/ui/inTab'
@@ -60,7 +61,7 @@ export function CfsMastersPage() {
   const [tab, setTab] = useUrlParam(useInTab() ? 'sub' : 'tab', 'hub')
   const [, setOpen] = useUrlParam<string>('open', '', () => true)
   const m = a.can('cfs.masters.view')
-  const tabs = [...(m ? [{ key: 'hub', label: 'All masters' }, { key: 'customers', label: 'Customers' }, { key: 'vendors', label: 'Vendors' }, { key: 'items', label: 'Items' }, { key: 'parties', label: 'CHA, shipper, consignee' }, { key: 'lines', label: 'Shipping lines' }, { key: 'vessels', label: 'Vessels' }, { key: 'lists', label: 'Lists' }] : []), ...(a.can('cfs.tariffs.view') ? [{ key: 'tariffs', label: 'Tariffs' }, { key: 'missing', label: 'Missing rates' }, { key: 'charges', label: 'Charges' }] : []), ...(m ? [{ key: 'sync', label: 'Sync log' }] : [])]
+  const tabs = [...(m ? [{ key: 'hub', label: 'All masters' }, { key: 'customers', label: 'Customers' }, { key: 'vendors', label: 'Vendors' }, { key: 'items', label: 'Items' }, { key: 'parties', label: 'CHA, shipper, consignee' }, { key: 'lines', label: 'Shipping lines' }, { key: 'vessels', label: 'Vessels' }, { key: 'lists', label: 'Lists' }] : []), ...(a.can('cfs.tariffs.view') ? [{ key: 'tariffs', label: 'Tariffs' }, { key: 'buying', label: 'CFS purchase rates' }, { key: 'missing', label: 'Missing rates' }, { key: 'charges', label: 'Charges' }] : []), ...(m ? [{ key: 'sync', label: 'Sync log' }] : [])]
   const active = tabs.some((t) => t.key === tab) ? tab : tabs[0]?.key
   if (!tabs.length) return <NoAccess what="masters" />
   return (
@@ -76,6 +77,7 @@ export function CfsMastersPage() {
       {active === 'vessels' && <MasterList table="cfs_vessels" canEdit={a.can('cfs.masters.use') || a.can('cfs.jo.use')} />}
       {active === 'lists' && <CfsLists canEdit={a.can('cfs.masters.use')} />}
       {active === 'tariffs' && <CfsTariffs canEdit={a.can('cfs.tariffs.use')} />}
+      {active === 'buying' && <CfsBuyRates canEdit={a.can('cfs.tariffs.use')} />}
       {active === 'missing' && <MissingRates />}
       {active === 'charges' && <CfsChargeMaster canEdit={a.can('cfs.tariffs.use')} />}
       {active === 'sync' && <SyncLog canEdit={a.can('cfs.masters.use')} />}

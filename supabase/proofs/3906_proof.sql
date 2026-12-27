@@ -1,0 +1,7 @@
+-- Read only. Every row must say true.
+select 'the two tables have row rules' what, count(*) = 2 ok from pg_tables where schemaname = 'public' and tablename in ('cfs_buy_tariffs', 'cfs_buy_rates') and rowsecurity
+union all select 'nobody outside reads them, and nobody writes them past the function', not exists (select 1 from unnest(array['cfs_buy_tariffs', 'cfs_buy_rates']) x where has_table_privilege('anon', 'public.' || x, 'select') or has_table_privilege('authenticated', 'public.' || x, 'insert') or has_table_privilege('authenticated', 'public.' || x, 'update') or has_table_privilege('authenticated', 'public.' || x, 'delete'))
+union all select 'the function is for logins only', has_function_privilege('authenticated', 'public.cfs_save_buy_tariff(jsonb, jsonb)', 'execute') and not has_function_privilege('anon', 'public.cfs_save_buy_tariff(jsonb, jsonb)', 'execute')
+union all select 'seven purchase charges', count(*) = 7 and bool_and(applies_to = 'purchase' and active) from public.cfs_charges c where code like 'buy\_%' and public.is_fedrex_tenant(tenant_id)
+union all select 'a NOC has its last day', count(*) = 1 from information_schema.columns where table_schema = 'public' and table_name = 'cfs_noc' and column_name = 'valid_to'
+union all select 'one version in use per CFS at most', not exists (select 1 from public.cfs_buy_tariffs where status = 'active' group by tenant_id, partner_code having count(*) > 1);
