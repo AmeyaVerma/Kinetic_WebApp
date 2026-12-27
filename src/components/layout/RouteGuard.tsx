@@ -6,6 +6,7 @@ import { masterPlace } from '../../lib/masterAccess'
 import { KINETIC_ONLY_EXACT, KINETIC_ONLY_PATHS, useCompanyKind, useRksLook, useTicksOn } from '../../lib/company'
 import { effectiveAccess, LANDING, type ModuleKey } from '../../lib/rbac'
 import { NoAccessNote } from '../ui/LockPage'
+import { PageLoading } from '../ui/Loading'
 import { KL_ADMIN_ONLY_PATHS } from './nav'
 
 /** Route guards (moved out of App.tsx on 17 Dec so the merged Kinetic pages can guard each tab the same way). */
@@ -39,13 +40,13 @@ export function Guard({ module, children, list = false }: { module: ModuleKey; c
   if (kind === 'kinetic' && !(role === 'admin' && !previewAs) && KL_ADMIN_ONLY_PATHS.some((p) => location.pathname === p || location.pathname.startsWith(p + '/'))) return deny()
   // A8: at RKS the Approvals queue and the Bin/year-close page open by their keys.
   if (ticks && role !== 'admin' && (location.pathname === '/approvals' || location.pathname.startsWith('/admin/safety'))) {
-    if (!access.loaded) return null
+    if (!access.loaded) return <PageLoading />
     const ok = location.pathname === '/approvals' ? access.can('appr.page.view') : access.any((k) => k.startsWith('settings.safety_') && k.endsWith('.view'))
     return ok ? <>{children}</> : deny()
   }
   // A7: at RKS each Master Data page opens by its own View key; a person with View but not Use sees it read-only.
   if (ticks && module === 'master' && role !== 'admin') {
-    if (!access.loaded) return null
+    if (!access.loaded) return <PageLoading />
     const place = masterPlace(location.pathname)
     // Siddharth 182: Import from Excel is never open to staff on RKS, even by typing its address.
     if (rksLook && location.pathname.startsWith('/master/import')) return deny()
@@ -55,13 +56,13 @@ export function Guard({ module, children, list = false }: { module: ModuleKey; c
   }
   // A6: at RKS Reports opens when the person holds any report view key.
   if (ticks && module === 'reports' && role !== 'admin') {
-    if (!access.loaded) return null
+    if (!access.loaded) return <PageLoading />
     return ['rep.bookings.view', 'rep.gp.view', 'rep.receivables.view', 'rep.shipments.view', 'rep.overdue.view', 'rep.exceptions.view'].some((k) => access.can(k)) ? <>{children}</> : deny()
   }
   // A4: at RKS the Invoicing area (invoices, ageing, payables) opens by its own ticks, not by role.
   if (ticks && (module === 'accounts' || module === 'soa' || module === 'rks_agents') && role !== 'admin') {
     const key = module === 'soa' ? 'soa.page.view' : module === 'rks_agents' ? 'agents.list.view' : location.pathname.startsWith('/payables') ? 'acc.payables.view' : location.pathname.startsWith('/accounts/ageing') ? 'acc.ageing.view' : 'acc.invoices.view'
-    if (!access.loaded) return null
+    if (!access.loaded) return <PageLoading />
     return access.can(key) ? <>{children}</> : deny()
   }
   // KP7 step 2: ticks open the module (the old role matrix is kept only for the Admin "view as role" preview)
