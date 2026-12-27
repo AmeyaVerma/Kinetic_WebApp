@@ -21,7 +21,7 @@ import { money, type EditorLine } from '../../lib/invoiceCalc'
 import type { InvoiceItem } from './ItemSearch'
 import { EmptyState } from '../ui/EmptyState'
 import { ZohoLastRun } from './ZohoLastRun'
-import { pushInvoiceToZoho } from '../finance/zohoPush'
+import { pushInvoiceToZoho, readZohoQueue } from '../finance/zohoPush'
 import { ReceiptsDialog, type ReceiptInvoice } from './ReceiptsDialog'
 import { MakeReceiptButton } from './MakeReceiptButton'
 import { AdminDeleteInvoiceDialog } from './AdminDeleteInvoiceDialog'
@@ -163,10 +163,12 @@ export function InvoicingPanel({
   const mayPush = isRksKind && access.can('acc.zoho.use')
   const [pushing, setPushing] = useState('')
   const [msgZ, setMsgZ] = useState('')
-  const zohoState = (i: InvoiceRow): { word: 'Pushed' | 'Failed' | 'Waiting'; why?: string } | null => {
+  const [zohoWait, setZohoWait] = useState<Set<string>>(new Set()) // kr/022: Zoho does not answer, the push waits
+  const zohoState = (i: InvoiceRow): { word: 'Pushed' | 'Failed' | 'Waiting' | 'Queued'; why?: string } | null => {
     if (!isRksKind || !i.made_in_erp || !i.locked_at || i.status === 'Cancelled') return null
     const err = (i as { zoho_last_error?: string | null }).zoho_last_error
     if (err) return { word: 'Failed', why: err }
+    if (!i.zoho_invoice_id && zohoWait.has(i.id)) return { word: 'Queued', why: 'goes by itself when Zoho is back' }
     // 21 Dec (Sudarshan Sir via Siddharth): on RKS the Zoho controls are Admin-only (SQL 0833), so staff are told who links it
     return i.zoho_invoice_id ? { word: 'Pushed' } : { word: 'Waiting', why: mayPush ? undefined : 'an Admin links it to Zoho' }
   }
@@ -213,6 +215,7 @@ export function InvoicingPanel({
     const { data } = await supabase.from('invoices').select('*').eq(col, id).order('created_at', { ascending: false })
     const list = (data as InvoiceRow[]) ?? []
     setRows(list)
+    if (mayPush) void readZohoQueue(null).then((q) => setZohoWait(q.waiting))
     const ids = isRksPanel
       ? list.filter((r) => r.type === 'AR' && (((r.doc_kind === 'Tax Invoice' || r.doc_kind === 'Debit Note') && !['Draft', 'Cancelled', 'Void'].includes(String(r.status ?? '')) && !!r.locked_at)
           // 1520 (change 2): customers pay against the proforma, so a saved Proforma takes receipts too
@@ -230,7 +233,7 @@ export function InvoicingPanel({
     setAppr(isRksPanel || klPanel ? await approvalStates(list.filter((r) => r.type === 'AR' && !!r.made_in_erp && !r.locked_at).map((r) => r.id)) : new Map())
     void reloadTds()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [booking?.id, ff?.id, isRksPanel, klPanel])
+  }, [booking?.id, ff?.id, isRksPanel, klPanel, mayPush])
   useEffect(() => { void load() }, [load, again])
   const docsCol = isRksPanel || (klPanel && dm.size > 0)
   // Final decisions (14 Dec): the Invoicing page's invoice number opens this tab with `invoice=<id>`; open that invoice (its editor has

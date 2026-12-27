@@ -39,8 +39,41 @@ const HOSTS: Record<string, { accounts: string; api: string }> = {
   jp: { accounts: 'https://accounts.zoho.jp', api: 'https://www.zohoapis.jp' },
 }
 
-interface Cfg { clientId: string; clientSecret: string; refreshToken: string; orgId: string; dc: string }
+interface Cfg { clientId: string; clientSecret: string; refreshToken: string; orgId: string; dc: string; health?: Health }
 type Svc = ReturnType<typeof createClient>
+
+/** kr/022: Zoho itself does not answer (no connection, no answer in time, its own error, or too many calls). Nothing is wrong with what was sent. */
+class ZohoDown extends Error {}
+/** kr/022: Zoho made it, the ERP could not save its number. */
+class NotKept extends Error {}
+/** The company's record of failed Zoho calls (zoho_health, SQL 4007). Written once per request at most. */
+interface Health { svc: Svc; tenant: string; fails: number; told: boolean }
+const note = (h: Health | undefined, error: string | null) => {
+  if (!h || (error ? h.told : h.fails === 0)) return Promise.resolve()
+  if (error) h.told = true; else h.fails = 0
+  return Promise.resolve(h.svc.rpc('zoho_health_note', { p_tenant: h.tenant, p_error: error })).then(() => undefined, () => undefined)
+}
+/** Starts the record for this request. Says why when Zoho is paused for this company, so no call is made. */
+async function watch(svc: Svc, c: Cfg, tenant: string): Promise<string | null> {
+  const { data } = await svc.from('zoho_health').select('fail_count, paused_until').eq('tenant_id', tenant).maybeSingle()
+  const d = data as { fail_count?: number; paused_until?: string | null } | null
+  c.health = { svc, tenant, fails: d?.fail_count ?? 0, told: false }
+  if (!d?.paused_until || Date.parse(d.paused_until) <= Date.now()) return null
+  const at = new Date(d.paused_until).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Kolkata' })
+  return `Zoho is not answering. It is tried again at ${at}.`
+}
+/** One call to Zoho with a time limit. A dead line, no answer in time, a 5xx or 429 (too many calls) is ZohoDown; anything else is Zoho's own answer. */
+async function reach(c: Cfg, url: string, init: RequestInit): Promise<{ r: Response; b: Record<string, any> }> {
+  let why = ''
+  try {
+    const r = await fetch(url, { ...init, signal: AbortSignal.timeout(25_000) })
+    const b = await r.json().catch(() => ({}))
+    if (r.status < 500 && r.status !== 429) return { r, b }
+    why = r.status === 429 ? 'too many calls' : `error ${r.status}`
+  } catch (e) { why = (e as Error)?.name === 'TimeoutError' ? 'no answer in 25 seconds' : 'no connection' }
+  await note(c.health, why)
+  throw new ZohoDown(`Zoho is not answering (${why}).`)
+}
 const VAULT = (co: Co, n: string) => `zoho_${co.toLowerCase()}_${n}`
 
 /** The company's credentials: Vault first, then the ZOHO_<CO>_* edge secrets. Null when not all are there. */
@@ -59,12 +92,12 @@ async function loadCfg(svc: Svc, co: Co): Promise<Cfg | null> {
 interface Tok { value: string; renew: () => Promise<void> }
 
 async function freshToken(c: Cfg): Promise<{ token: string; life: number }> {
-  const r = await fetch(`${HOSTS[c.dc].accounts}/oauth/v2/token`, {
+  const { r, b } = await reach(c, `${HOSTS[c.dc].accounts}/oauth/v2/token`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({ refresh_token: c.refreshToken, client_id: c.clientId, client_secret: c.clientSecret, grant_type: 'refresh_token' }),
   })
-  const b = await r.json().catch(() => ({}))
+  if (/access.?denied/i.test(String(b.error ?? b.error_description ?? ''))) { await note(c.health, 'too many logins'); throw new ZohoDown('Zoho is not answering (too many logins).') }
   if (!r.ok || !b.access_token) throw new Error(`Zoho refused the refresh token (${b.error ?? r.status}).`)
   const life = Number(b.expires_in ?? 3600)
   return { token: b.access_token as string, life: Number.isFinite(life) ? life : 3600 }
@@ -110,14 +143,14 @@ async function oneOffToken(c: Cfg): Promise<Tok> {
 async function zoho(c: Cfg, tok: Tok, method: 'GET' | 'POST' | 'PUT', path: string, params: Record<string, string> = {}, body?: unknown) {
   const q = new URLSearchParams({ ...(c.orgId ? { organization_id: c.orgId } : {}), ...params })
   for (let attempt = 0; ; attempt++) {
-    const r = await fetch(`${HOSTS[c.dc].api}/books/v3${path}?${q}`, {
+    const { r, b } = await reach(c, `${HOSTS[c.dc].api}/books/v3${path}?${q}`, {
       method,
       headers: { Authorization: `Zoho-oauthtoken ${tok.value}`, 'Content-Type': 'application/json' },
       body: body ? JSON.stringify(body) : undefined,
     })
-    const b = await r.json().catch(() => ({}))
     if (attempt === 0 && (r.status === 401 || b.code === 57 || b.code === 14)) { await tok.renew(); continue }
     if (!r.ok || (typeof b.code === 'number' && b.code !== 0)) throw new Error(`Zoho: ${b.message ?? r.status}`)
+    await note(c.health, null)
     return b
   }
 }
@@ -152,21 +185,55 @@ Deno.serve(async (req) => {
     if (action === 'status_sweep') {
       if (!(await cronAllowed(svc, auth))) return fail(401, 'Not allowed.')
       let read = 0
+      const problems: string[] = []
       const { data: conns } = await svc.from('zoho_connections').select('tenant_id').eq('connected', true)
       for (const cn of conns ?? []) {
-        const co = await companyOf(svc, cn.tenant_id)
-        const c = await loadCfg(svc, co)
-        if (!c) continue
-        const tok = await keptToken(svc, co, c)
-        const { data: invs } = await svc.from('invoices').select('id, zoho_invoice_id').eq('tenant_id', cn.tenant_id).eq('made_in_erp', true).not('zoho_invoice_id', 'is', null).not('zoho_status', 'in', '("Paid","Void")')
-        for (const i of invs ?? []) {
-          const z = await zoho(c, tok, 'GET', `/invoices/${i.zoho_invoice_id}`)
-          await svc.rpc('record_zoho_status', { p_id: i.id, p_status: STATUS[String(z.invoice?.status)] ?? 'Draft' })
-          read++
-        }
-        await svc.from('zoho_connections').update({ last_status_read_at: new Date().toISOString() }).eq('tenant_id', cn.tenant_id)
+        // kr/022: one company or one invoice that fails never stops the others
+        try {
+          const co = await companyOf(svc, cn.tenant_id)
+          const c = await loadCfg(svc, co)
+          if (!c || (await watch(svc, c, cn.tenant_id))) continue
+          const tok = await keptToken(svc, co, c)
+          const { data: invs } = await svc.from('invoices').select('id, zoho_invoice_id').eq('tenant_id', cn.tenant_id).eq('made_in_erp', true).not('zoho_invoice_id', 'is', null).not('zoho_status', 'in', '("Paid","Void")')
+          for (const i of invs ?? []) {
+            try {
+              const z = await zoho(c, tok, 'GET', `/invoices/${i.zoho_invoice_id}`)
+              await svc.rpc('record_zoho_status', { p_id: i.id, p_status: STATUS[String(z.invoice?.status)] ?? 'Draft' })
+              read++
+            } catch (e) { if (e instanceof ZohoDown) throw e; problems.push(`${i.zoho_invoice_id}: ${e instanceof Error ? e.message : 'error'}`) }
+          }
+          await svc.from('zoho_connections').update({ last_status_read_at: new Date().toISOString() }).eq('tenant_id', cn.tenant_id)
+        } catch (e) { problems.push(e instanceof Error ? e.message : 'error') }
       }
-      return json({ message: `Read ${read} invoice status(es).` })
+      if (problems.length) console.error('zoho status_sweep:', problems.slice(0, 10).join(' | '))
+      return json({ message: `Read ${read} invoice status(es).${problems.length ? ` ${problems.length} could not be read.` : ''}` })
+    }
+
+    // kr/022: what waited while Zoho was down. Each one goes through the same rules again, as the person who asked for it (SQL 4007).
+    if (action === 'queue_run') {
+      if (!(await cronAllowed(svc, auth))) return fail(401, 'Not allowed.')
+      let sent = 0
+      const { data: rows } = await svc.from('zoho_push_queue').select('ref_id, tenant_id, kind').order('asked_at').limit(200)
+      const started = Date.now()
+      for (const tenant of [...new Set((rows ?? []).map((q) => String(q.tenant_id)))]) {
+        try {
+          const co = await companyOf(svc, tenant)
+          const c = await loadCfg(svc, co)
+          if (!c || (await watch(svc, c, tenant))) continue
+          const tok = await keptToken(svc, co, c)
+          for (const q of (rows ?? []).filter((x) => x.tenant_id === tenant)) {
+            if (Date.now() - started > 60_000) break // the rest goes with the next run, in 5 minutes
+            const { data: ctx, error } = await svc.rpc('zoho_queue_begin', { p_id: q.ref_id })
+            if (error) throw new Error(error.message)
+            const x = ctx as Ctx & { refused?: string; busy?: boolean } | null
+            if (!x || x.busy) continue
+            if (x.refused) { await svc.rpc('zoho_queue_refused', { p_id: q.ref_id, p_error: x.refused }); continue }
+            const r = await locked(svc, String(q.ref_id), x, () => (q.kind === 'bill' ? sendBill : sendInvoice)({ svc, c, tok, co, tenantId: tenant, id: String(q.ref_id), ctx: x, by: async () => x.by ?? null }))
+            if (r.ok) { await svc.rpc('zoho_queue_done', { p_id: q.ref_id }); sent++ } else await svc.rpc('zoho_queue_refused', { p_id: q.ref_id, p_error: String((await r.json())?.error ?? 'Zoho refused it.') })
+          }
+        } catch (e) { console.error('zoho queue_run:', e instanceof Error ? e.message : e) } // Zoho is still down: they keep waiting
+      }
+      return json({ message: `Sent ${sent} waiting.` })
     }
 
     // Z4 (UNTESTED LIVE): the nightly money check, same authorisation as the hourly sweep. Read-only on Zoho.
@@ -175,10 +242,12 @@ Deno.serve(async (req) => {
       const out: string[] = []
       const { data: conns } = await svc.from('zoho_connections').select('tenant_id').eq('connected', true)
       for (const cn of conns ?? []) {
-        const co = await companyOf(svc, cn.tenant_id)
-        const c = await loadCfg(svc, co)
-        if (!c) continue
-        out.push(await runMoneyCheck(svc, c, await keptToken(svc, co, c), cn.tenant_id, 'nightly', 'nightly check'))
+        try {
+          const co = await companyOf(svc, cn.tenant_id)
+          const c = await loadCfg(svc, co)
+          if (!c || (await watch(svc, c, cn.tenant_id))) continue
+          out.push(await runMoneyCheck(svc, c, await keptToken(svc, co, c), cn.tenant_id, 'nightly', 'nightly check'))
+        } catch (e) { console.error('zoho money_check:', e instanceof Error ? e.message : e); out.push('One company could not be checked.') }
       }
       return json({ message: out.join(' ') || 'No company connected.' })
     }
@@ -228,7 +297,34 @@ Deno.serve(async (req) => {
       }
     }
     if (!c) return fail(503, 'Zoho is not connected for this company yet. Nothing was sent.')
-    const tok = await keptToken(svc, co, c)
+    let down = await watch(svc, c, tenantId as string)
+    let kept: Tok | null = null
+    if (!down) try { kept = await keptToken(svc, co, c) } catch (e) { if (e instanceof ZohoDown) down = e.message; else throw e }
+
+    if (action === 'push' || action === 'bill') {
+      const bill = action === 'bill'
+      const id = String((bill ? body.bill_id : body.invoice_id) ?? '')
+      // The database decides whether this may happen at all, as the signed-in user (hard rule, role, contact link, one at a time, once only).
+      const { data, error } = bill ? await asUser.rpc('zoho_begin_bill', { p_bill: id, p_contact: body.contact_id ?? null }) : await asUser.rpc('zoho_begin_push', { p_id: id })
+      if (error) return fail(409, error.message)
+      const ctx = data as Ctx
+      const uid = async () => (await asUser.auth.getUser()).data.user?.id ?? ''
+      try {
+        if (!kept) throw new ZohoDown(down ?? 'Zoho is not answering.')
+        const tk = kept
+        const r = await locked(svc, id, ctx, () => (bill ? sendBill : sendInvoice)({ svc, c, tok: tk, co, tenantId: tenantId as string, id, ctx, by: async () => (await asUser.from('profiles').select('name').eq('id', await uid()).maybeSingle()).data?.name ?? null }))
+        if (r.ok) await svc.rpc('zoho_queue_done', { p_id: id })
+        return r
+      } catch (e) {
+        if (!(e instanceof ZohoDown)) throw e
+        if (!kept && ctx.lock) await svc.rpc('zoho_push_release', { p_id: id, p_token: ctx.lock })
+        const { error: qe } = await svc.rpc('zoho_queue_add', { p_tenant: tenantId, p_kind: bill ? 'bill' : 'invoice', p_id: id, p_again: ctx.mode === 'update', p_contact: body.contact_id ?? null, p_user: await uid(), p_error: e.message })
+        if (qe) { console.error('zoho_queue_add:', qe.message); return fail(503, `${e.message} Try again later.`) }
+        return json({ queued: true, message: `Zoho is not answering. This ${bill ? 'bill' : 'invoice'} waits and goes by itself when Zoho is back.` })
+      }
+    }
+    if (!kept) return fail(503, down ?? 'Zoho is not answering.')
+    const tok = kept
 
     if (action === 'sync') return json(await loadEverything(svc, c, tok, tenantId as string, co))
 
@@ -520,154 +616,176 @@ Deno.serve(async (req) => {
       return json({ message: `Zoho status: ${st}.` })
     }
 
-    if (action === 'push') {
-      // The database decides whether this may happen at all, as the signed-in user (hard rule, role, contact link, once only).
-      const { data: ctx, error } = await asUser.rpc('zoho_begin_push', { p_id: body.invoice_id })
-      if (error) return fail(409, error.message)
-      const inv = (ctx as { invoice: Record<string, unknown> }).invoice
-      const lines = (ctx as { lines: Record<string, unknown>[] }).lines
-      const erpRef = String(inv.erp_ref)
-
-      // Z3 (UNTESTED LIVE). mode "update" = "Push again": the ERP invoice is already in Zoho as a draft. Zoho itself is asked first; only a draft is ever updated.
-      const mode = String((ctx as { mode?: string }).mode ?? 'create')
-      const zInvId = (ctx as { zoho_invoice_id?: string }).zoho_invoice_id
-      const ship = ((ctx as { ship?: Record<string, unknown> }).ship ?? {}) as Record<string, unknown>
-      let z: Record<string, string> | undefined
-      if (mode === 'update') {
-        const cur = (await zoho(c, tok, 'GET', `/invoices/${zInvId}`)).invoice as Record<string, string> | undefined
-        if (String(cur?.status ?? '').toLowerCase() !== 'draft') return fail(409, `Zoho shows this invoice as "${cur?.status ?? 'unknown'}". Only a draft is updated from here; use a credit note instead.`)
-      } else {
-        const found = await zoho(c, tok, 'GET', '/invoices', { reference_number: erpRef })
-        z = (found.invoices ?? [])[0] as Record<string, string> | undefined
-        // F58: an invoice made in Zoho by hand has no reference; one with our own number is the same invoice when customer and amount agree, else nothing is sent
-        if (!z) {
-          const byNo = await zoho(c, tok, 'GET', '/invoices', { invoice_number: erpRef })
-          const same = ((byNo.invoices ?? []) as Record<string, unknown>[]).find((x) => String(x.invoice_number ?? '').trim().toUpperCase() === erpRef.trim().toUpperCase() && String(x.status) !== 'void')
-          if (same) {
-            const want = Number(inv.ff_shipment_id ? inv.total_inr ?? inv.grand_total : inv.grand_total)
-            if (String(same.customer_id) !== String((ctx as { zoho_contact_id: string }).zoho_contact_id) || Math.abs(Number(same.total) - want) > 1) {
-              return fail(409, `Zoho already has ${erpRef}, for ${same.customer_name ?? 'another customer'} and ${same.total}. Correct it in Zoho first. Nothing was sent.`)
-            }
-            z = same as unknown as Record<string, string>
-          }
-        }
-      }
-      if (!z) {
-        const { data: maps } = await svc.from('zoho_mappings').select('kind, key, zoho_id').eq('tenant_id', tenantId)
-        const m = (k: string, key: string) => maps?.find((x) => x.kind === k && x.key === key)?.zoho_id
-        const col = co === 'RKS' ? 'zoho_item_id_rks' : 'zoho_item_id_kinetic'
-        const ids = lines.map((l) => l.item_id).filter(Boolean)
-        const { data: items } = await svc.from('invoice_items').select(`id, name, ${col}`).in('id', ids as string[])
-        const rksInr = !!inv.ff_shipment_id // RKS invoices are pushed in INR (C8)
-        // 17 Dec: the bill-to party's GST treatment (Parties master, SQL 1268) goes to Zoho with the invoice; blank = Zoho keeps the contact's own
-        const { data: pt } = await svc.from('parties').select('gst_treatment').eq('id', String(inv.party_id ?? '')).maybeSingle()
-        const gstTreat = (pt as { gst_treatment?: string | null } | null)?.gst_treatment ?? null
-        const sez = gstTreat === 'business_sez' || gstTreat === 'sez_developer'
-        const lineItems = []
-        for (const l of lines) {
-          const it = items?.find((x) => x.id === l.item_id) as Record<string, string> | undefined
-          const zid = it?.[col]
-          if (!zid) return fail(409, `The item "${it?.name ?? l.particulars}" has no Zoho item id for ${co}. Run Reload (Settings > Zoho).`)
-          const treat = String(inv.tax_treatment)
-          const gst = Number(l.gst_rate)
-          // an SEZ line at 0% is a zero-rated supply under LUT: no Zoho tax on the line
-          const noTax = treat === 'ZERO_RATED_LUT' || (sez && gst === 0)
-          const taxId = noTax ? undefined : m('tax', treat === 'IGST' ? `IGST${gst}` : `GST${gst}`)
-          if (!noTax && !taxId) return fail(409, `No Zoho tax is mapped for ${treat === 'IGST' ? 'IGST' : 'GST'} ${gst}%. Run Reload.`)
-          const qty = Number(l.qty)
-          // 17 Dec: a name changed on this invoice only goes to Zoho as the line's name; the Zoho item and the ERP item master keep theirs
-          const nm = String(l.particulars ?? '').trim()
-          const ownName = nm && nm !== String(it?.name ?? '').trim() ? { name: nm } : {}
-          if (rksInr) {
-            // RKS (C8): a Zoho invoice has ONE currency, so it goes in as an INR invoice. Each line is converted at its own rate; the original currency and rate stay in the line description.
-            const inrAmt = l.inr_amount != null ? Number(l.inr_amount) : Math.round(Number(l.amount) * (inv.currency === 'INR' ? 1 : Number(inv.fx_rate)) * 100) / 100
-            const pct = Number(l.discount_pct) || 0
-            const orig = String(l.currency) !== 'INR' ? `${l.currency} ${Number(l.rate).toFixed(2)} x ${qty} @ ${Number(l.ex_rate)} INR` : ''
-            const desc = [l.narration, orig].filter(Boolean).join(' | ')
-            lineItems.push({ item_id: zid, ...ownName, description: desc || undefined, quantity: qty, rate: qty ? Math.round((inrAmt / qty) * 10000) / 10000 : 0, discount: Math.round(inrAmt * pct) / 100, ...(taxId ? { tax_id: taxId } : {}), unit: l.uom })
-          } else {
-            lineItems.push({ item_id: zid, ...ownName, description: l.narration ?? undefined, quantity: qty, rate: qty ? Number(l.amount) / qty : 0, discount: Number(l.discount) || 0, ...(taxId ? { tax_id: taxId } : {}), unit: l.uom })
-          }
-        }
-        const curId = rksInr ? undefined : m('currency', String(inv.currency))
-        const payload: Record<string, unknown> = {
-          customer_id: (ctx as { zoho_contact_id: string }).zoho_contact_id, date: inv.invoice_date, due_date: inv.due_date ?? inv.invoice_date, reference_number: erpRef,
-          line_items: lineItems, notes: [ship.booking_ref ? `Booking ${ship.booking_ref}` : '', inv.notes ?? ''].filter(Boolean).join('\n') || undefined, ...(curId ? { currency_id: curId } : {}), ...(!rksInr && inv.currency !== 'INR' ? { exchange_rate: Number(inv.fx_rate) } : {}),
-        }
-        // Custom fields only where an Admin stored the Zoho field id (Settings); a field with no mapping is not sent. Payment terms are on hold and not sent.
-        if (gstTreat) {
-          payload.gst_treatment = gstTreat
-          if (gstTreat !== 'overseas' && gstTreat !== 'consumer' && gstTreat !== 'business_none' && inv.party_gstin) payload.gst_no = String(inv.party_gstin)
-        }
-        const cf = (key: string, value: unknown) => { const id = m('custom_field', key); return id && value != null && String(value) !== '' ? [{ customfield_id: id, value: String(value) }] : [] }
-        const fields = [...cf('booking_number', ship.booking_ref), ...cf('direction', ship.booking_type ?? ship.mode), ...cf('containers', ship.containers), ...cf('pol', ship.pol ?? ship.origin), ...cf('pod', ship.fpod ?? ship.destination)]
-        if (fields.length) payload.custom_fields = fields
-        // POST creates a DRAFT; PUT (only after Zoho was just seen showing Draft) updates that same draft. Nothing here sends, issues or deletes anything.
-        // 17 Dec: an RKS tax invoice keeps its ERP number in Zoho too (RKS2627056 ...), so Zoho's own auto number is not used for it
-        const ownNo = /^RKS\d{7,}$/.test(erpRef)
-        if (ownNo) payload.invoice_number = erpRef
-        const q: Record<string, string> = ownNo ? { ignore_auto_number_generation: 'true' } : {}
-        z = mode === 'update' ? (await zoho(c, tok, 'PUT', `/invoices/${zInvId}`, q, payload)).invoice : (await zoho(c, tok, 'POST', '/invoices', q, payload)).invoice
-      }
-      const { data: me } = await asUser.from('profiles').select('name').eq('id', (await asUser.auth.getUser()).data.user?.id ?? '').maybeSingle()
-      await svc.rpc('record_zoho_push', { p_id: body.invoice_id, p_zoho_id: z!.invoice_id, p_zoho_number: z!.invoice_number, p_status: STATUS[String(z!.status)] ?? 'Draft', p_by: me?.name ?? null })
-      return json({ message: mode === 'update' ? `Zoho draft ${z!.invoice_number} updated.` : `${STATUS[String(z!.status)] === 'Draft' || !z!.status ? 'Saved as a draft in' : 'Linked to the invoice already in'} Zoho (${z!.invoice_number}).` })
-    }
-
-    // Z3 (UNTESTED LIVE): a DRAFT BILL for an approved vendor / line / CFS bill, only on the user's click. Reference = the booking number. One draft per bill.
-    if (action === 'bill') {
-      const { data: bctx, error: berr } = await asUser.rpc('zoho_begin_bill', { p_bill: body.bill_id, p_contact: body.contact_id ?? null })
-      if (berr) return fail(409, berr.message)
-      const x = bctx as { bill: Record<string, unknown>; lines: Record<string, unknown>[]; zoho_contact_id: string; ship: Record<string, unknown> }
-      const bill = x.bill
-      const bno = String(bill.vendor_invoice_no ?? bill.bill_no)
-      const found = await zoho(c, tok, 'GET', '/bills', { bill_number: bno })
-      let zb = ((found.bills ?? []) as Record<string, string>[]).find((b) => String(b.vendor_id) === x.zoho_contact_id)
-      let attach = ''
-      if (!zb) {
-        const { data: maps } = await svc.from('zoho_mappings').select('kind, key, zoho_id').eq('tenant_id', tenantId).eq('kind', 'custom_field')
-        const col = co === 'RKS' ? 'zoho_item_id_rks' : 'zoho_item_id_kinetic'
-        const ids = x.lines.map((l) => l.item_id).filter(Boolean)
-        const { data: items } = ids.length ? await svc.from('invoice_items').select(`id, name, ${col}`).in('id', ids as string[]) : { data: [] }
-        const { data: costs } = await svc.from('zoho_item_cost_accounts').select('zoho_item_id, account_id').eq('tenant_id', tenantId).eq('status', 'Approved')
-        const fx = Number(bill.fx_rate) || 1
-        const lineItems: Record<string, unknown>[] = []
-        for (const l of x.lines) {
-          const it = (items ?? []).find((i: Record<string, string>) => i.id === l.item_id) as Record<string, string> | undefined
-          const zid = it?.[col]
-          const acc = (costs ?? []).find((k) => k.zoho_item_id === zid)?.account_id
-          if (!acc) return fail(409, `The cost account for "${l.item_name}" is not approved yet. An Admin approves it under Settings > Zoho > links and clean-up.`)
-          lineItems.push({ account_id: acc, description: [l.item_name, l.narration].filter(Boolean).join(' - '), rate: Math.round(Number(l.amount) * (String(l.currency) === 'USD' ? fx : 1) * 100) / 100, quantity: 1 })
-        }
-        if (!lineItems.length) return fail(409, 'This bill has no priced lines to send.')
-        const cfm = (key: string) => maps?.find((q) => q.key === key)?.zoho_id
-        const fields = [['booking_number', x.ship.booking_ref], ['direction', x.ship.booking_type ?? x.ship.mode], ['containers', x.ship.containers], ['pol', x.ship.pol ?? x.ship.origin], ['pod', x.ship.fpod ?? x.ship.destination]]
-          .filter(([k, v]) => cfm(String(k)) && v != null && String(v) !== '').map(([k, v]) => ({ customfield_id: cfm(String(k)), value: String(v) }))
-        const payload: Record<string, unknown> = { vendor_id: x.zoho_contact_id, bill_number: bno, date: bill.bill_date, due_date: bill.due_date ?? bill.bill_date, reference_number: x.ship.booking_ref, line_items: lineItems, notes: `Booking ${x.ship.booking_ref}`, ...(fields.length ? { custom_fields: fields } : {}) }
-        // POST /bills creates a DRAFT; nothing here approves, issues or pays it.
-        zb = (await zoho(c, tok, 'POST', '/bills', {}, payload)).bill as Record<string, string>
-        // The vendor's invoice file, when there is one. A failure here does not undo the draft; it is reported.
-        if (bill.upload_path) {
-          try {
-            const dl = await svc.storage.from('ff-doc-files').download(String(bill.upload_path))
-            if (dl.error || !dl.data) throw new Error(dl.error?.message ?? 'file not found')
-            const fd = new FormData()
-            fd.append('attachment', dl.data, String(bill.upload_path).split('/').pop() ?? 'vendor-invoice')
-            const q = new URLSearchParams({ ...(c.orgId ? { organization_id: c.orgId } : {}) })
-            const ar = await fetch(`${HOSTS[c.dc].api}/books/v3/bills/${zb.bill_id}/attachment?${q}`, { method: 'POST', headers: { Authorization: `Zoho-oauthtoken ${tok.value}` }, body: fd })
-            attach = ar.ok ? 'File attached.' : `The file could not be attached (${ar.status}).`
-          } catch (e) { attach = `The file could not be attached (${e instanceof Error ? e.message : 'error'}).` }
-        }
-      }
-      const { data: me2 } = await asUser.from('profiles').select('name').eq('id', (await asUser.auth.getUser()).data.user?.id ?? '').maybeSingle()
-      await svc.rpc('record_zoho_bill', { p_bill: body.bill_id, p_zoho_id: zb!.bill_id, p_number: zb!.bill_number, p_status: BILL_STATUS[String(zb!.status)] ?? 'Draft', p_by: me2?.name ?? null, p_attachment_note: attach || null })
-      return json({ message: `Saved as a draft bill in Zoho (${zb!.bill_number}). ${attach}`.trim() })
-    }
     return fail(400, 'Unknown action.')
   } catch (e) {
-    return fail(500, e instanceof Error ? e.message : 'Zoho call failed')
+    return fail(e instanceof ZohoDown ? 503 : 500, e instanceof Error ? e.message : 'Zoho call failed')
   }
 })
+
+/** What the database gave for one push (zoho_begin_push, zoho_begin_bill): the rules are checked and this push holds the lock. */
+interface Ctx { lock?: string; invoice?: Record<string, unknown>; bill?: Record<string, unknown>; lines: Record<string, unknown>[]; zoho_contact_id: string; ship: Record<string, unknown>; mode?: string; zoho_invoice_id?: string; by?: string | null }
+interface Send { svc: Svc; c: Cfg; tok: Tok; co: Co; tenantId: string; id: string; ctx: Ctx; by: () => Promise<string | null> }
+
+/** Runs one push and gives the lock back. When Zoho may hold the draft while the ERP does not know it, the lock stays its 3 minutes: the next push then finds the draft in Zoho by its number and links it. */
+async function locked(svc: Svc, id: string, ctx: Ctx, run: () => Promise<Response>): Promise<Response> {
+  let keep = false
+  try { return await run() } catch (e) { keep = !!ctx.lock && making.has(ctx.lock) && (e instanceof ZohoDown || e instanceof NotKept); throw e } finally {
+    if (ctx.lock) { making.delete(ctx.lock); if (!keep) await svc.rpc('zoho_push_release', { p_id: id, p_token: ctx.lock }) }
+  }
+}
+/** The locks of pushes that have started to write in Zoho. */
+const making = new Set<string>()
+/** Right before writing in Zoho: only the push that still holds the lock goes on. */
+async function hold(svc: Svc, id: string, ctx: Ctx) {
+  if (!ctx.lock) return
+  const { data, error } = await svc.rpc('zoho_push_hold', { p_id: id, p_token: ctx.lock })
+  if (error || data !== true) throw new Error('Another push of this one is running. Nothing was sent.')
+  making.add(ctx.lock)
+}
+/** Zoho's number goes on the ERP record before anything is answered; tried twice, and never lost without a word. */
+async function record(svc: Svc, fn: string, args: Record<string, unknown>, no: string) {
+  for (let i = 0; i < 2; i++) { if (!(await svc.rpc(fn, args)).error) return }
+  throw new NotKept(`Zoho has it as ${no}, but the ERP could not save that number. Press again in a few minutes: it is linked, not made twice.`)
+}
+
+async function sendInvoice({ svc, c, tok, co, tenantId, id, ctx, by }: Send): Promise<Response> {
+  const inv = ctx.invoice!
+  const lines = ctx.lines
+  const erpRef = String(inv.erp_ref)
+
+  // Z3 (UNTESTED LIVE). mode "update" = "Push again": the ERP invoice is already in Zoho as a draft. Zoho itself is asked first; only a draft is ever updated.
+  const mode = String((ctx as { mode?: string }).mode ?? 'create')
+  const zInvId = (ctx as { zoho_invoice_id?: string }).zoho_invoice_id
+  const ship = ((ctx as { ship?: Record<string, unknown> }).ship ?? {}) as Record<string, unknown>
+  let z: Record<string, string> | undefined
+  if (mode === 'update') {
+    const cur = (await zoho(c, tok, 'GET', `/invoices/${zInvId}`)).invoice as Record<string, string> | undefined
+    if (String(cur?.status ?? '').toLowerCase() !== 'draft') return fail(409, `Zoho shows this invoice as "${cur?.status ?? 'unknown'}". Only a draft is updated from here; use a credit note instead.`)
+  } else {
+    const found = await zoho(c, tok, 'GET', '/invoices', { reference_number: erpRef })
+    z = (found.invoices ?? [])[0] as Record<string, string> | undefined
+    // F58: an invoice made in Zoho by hand has no reference; one with our own number is the same invoice when customer and amount agree, else nothing is sent
+    if (!z) {
+      const byNo = await zoho(c, tok, 'GET', '/invoices', { invoice_number: erpRef })
+      const same = ((byNo.invoices ?? []) as Record<string, unknown>[]).find((x) => String(x.invoice_number ?? '').trim().toUpperCase() === erpRef.trim().toUpperCase() && String(x.status) !== 'void')
+      if (same) {
+        const want = Number(inv.ff_shipment_id ? inv.total_inr ?? inv.grand_total : inv.grand_total)
+        if (String(same.customer_id) !== String((ctx as { zoho_contact_id: string }).zoho_contact_id) || Math.abs(Number(same.total) - want) > 1) {
+          return fail(409, `Zoho already has ${erpRef}, for ${same.customer_name ?? 'another customer'} and ${same.total}. Correct it in Zoho first. Nothing was sent.`)
+        }
+        z = same as unknown as Record<string, string>
+      }
+    }
+  }
+  if (!z) {
+    const { data: maps } = await svc.from('zoho_mappings').select('kind, key, zoho_id').eq('tenant_id', tenantId)
+    const m = (k: string, key: string) => maps?.find((x) => x.kind === k && x.key === key)?.zoho_id
+    const col = co === 'RKS' ? 'zoho_item_id_rks' : 'zoho_item_id_kinetic'
+    const ids = lines.map((l) => l.item_id).filter(Boolean)
+    const { data: items } = await svc.from('invoice_items').select(`id, name, ${col}`).in('id', ids as string[])
+    const rksInr = !!inv.ff_shipment_id // RKS invoices are pushed in INR (C8)
+    // 17 Dec: the bill-to party's GST treatment (Parties master, SQL 1268) goes to Zoho with the invoice; blank = Zoho keeps the contact's own
+    const { data: pt } = await svc.from('parties').select('gst_treatment').eq('id', String(inv.party_id ?? '')).maybeSingle()
+    const gstTreat = (pt as { gst_treatment?: string | null } | null)?.gst_treatment ?? null
+    const sez = gstTreat === 'business_sez' || gstTreat === 'sez_developer'
+    const lineItems = []
+    for (const l of lines) {
+      const it = items?.find((x) => x.id === l.item_id) as Record<string, string> | undefined
+      const zid = it?.[col]
+      if (!zid) return fail(409, `The item "${it?.name ?? l.particulars}" has no Zoho item id for ${co}. Run Reload (Settings > Zoho).`)
+      const treat = String(inv.tax_treatment)
+      const gst = Number(l.gst_rate)
+      // an SEZ line at 0% is a zero-rated supply under LUT: no Zoho tax on the line
+      const noTax = treat === 'ZERO_RATED_LUT' || (sez && gst === 0)
+      const taxId = noTax ? undefined : m('tax', treat === 'IGST' ? `IGST${gst}` : `GST${gst}`)
+      if (!noTax && !taxId) return fail(409, `No Zoho tax is mapped for ${treat === 'IGST' ? 'IGST' : 'GST'} ${gst}%. Run Reload.`)
+      const qty = Number(l.qty)
+      // 17 Dec: a name changed on this invoice only goes to Zoho as the line's name; the Zoho item and the ERP item master keep theirs
+      const nm = String(l.particulars ?? '').trim()
+      const ownName = nm && nm !== String(it?.name ?? '').trim() ? { name: nm } : {}
+      if (rksInr) {
+        // RKS (C8): a Zoho invoice has ONE currency, so it goes in as an INR invoice. Each line is converted at its own rate; the original currency and rate stay in the line description.
+        const inrAmt = l.inr_amount != null ? Number(l.inr_amount) : Math.round(Number(l.amount) * (inv.currency === 'INR' ? 1 : Number(inv.fx_rate)) * 100) / 100
+        const pct = Number(l.discount_pct) || 0
+        const orig = String(l.currency) !== 'INR' ? `${l.currency} ${Number(l.rate).toFixed(2)} x ${qty} @ ${Number(l.ex_rate)} INR` : ''
+        const desc = [l.narration, orig].filter(Boolean).join(' | ')
+        lineItems.push({ item_id: zid, ...ownName, description: desc || undefined, quantity: qty, rate: qty ? Math.round((inrAmt / qty) * 10000) / 10000 : 0, discount: Math.round(inrAmt * pct) / 100, ...(taxId ? { tax_id: taxId } : {}), unit: l.uom })
+      } else {
+        lineItems.push({ item_id: zid, ...ownName, description: l.narration ?? undefined, quantity: qty, rate: qty ? Number(l.amount) / qty : 0, discount: Number(l.discount) || 0, ...(taxId ? { tax_id: taxId } : {}), unit: l.uom })
+      }
+    }
+    const curId = rksInr ? undefined : m('currency', String(inv.currency))
+    const payload: Record<string, unknown> = {
+      customer_id: (ctx as { zoho_contact_id: string }).zoho_contact_id, date: inv.invoice_date, due_date: inv.due_date ?? inv.invoice_date, reference_number: erpRef,
+      line_items: lineItems, notes: [ship.booking_ref ? `Booking ${ship.booking_ref}` : '', inv.notes ?? ''].filter(Boolean).join('\n') || undefined, ...(curId ? { currency_id: curId } : {}), ...(!rksInr && inv.currency !== 'INR' ? { exchange_rate: Number(inv.fx_rate) } : {}),
+    }
+    // Custom fields only where an Admin stored the Zoho field id (Settings); a field with no mapping is not sent. Payment terms are on hold and not sent.
+    if (gstTreat) {
+      payload.gst_treatment = gstTreat
+      if (gstTreat !== 'overseas' && gstTreat !== 'consumer' && gstTreat !== 'business_none' && inv.party_gstin) payload.gst_no = String(inv.party_gstin)
+    }
+    const cf = (key: string, value: unknown) => { const id = m('custom_field', key); return id && value != null && String(value) !== '' ? [{ customfield_id: id, value: String(value) }] : [] }
+    const fields = [...cf('booking_number', ship.booking_ref), ...cf('direction', ship.booking_type ?? ship.mode), ...cf('containers', ship.containers), ...cf('pol', ship.pol ?? ship.origin), ...cf('pod', ship.fpod ?? ship.destination)]
+    if (fields.length) payload.custom_fields = fields
+    // POST creates a DRAFT; PUT (only after Zoho was just seen showing Draft) updates that same draft. Nothing here sends, issues or deletes anything.
+    // 17 Dec: an RKS tax invoice keeps its ERP number in Zoho too (RKS2627056 ...), so Zoho's own auto number is not used for it
+    const ownNo = /^RKS\d{7,}$/.test(erpRef)
+    if (ownNo) payload.invoice_number = erpRef
+    const q: Record<string, string> = ownNo ? { ignore_auto_number_generation: 'true' } : {}
+    await hold(svc, id, ctx)
+    z = mode === 'update' ? (await zoho(c, tok, 'PUT', `/invoices/${zInvId}`, q, payload)).invoice : (await zoho(c, tok, 'POST', '/invoices', q, payload)).invoice
+  }
+  await record(svc, 'record_zoho_push', { p_id: id, p_zoho_id: z!.invoice_id, p_zoho_number: z!.invoice_number, p_status: STATUS[String(z!.status)] ?? 'Draft', p_by: await by() }, z!.invoice_number)
+  return json({ message: mode === 'update' ? `Zoho draft ${z!.invoice_number} updated.` : `${STATUS[String(z!.status)] === 'Draft' || !z!.status ? 'Saved as a draft in' : 'Linked to the invoice already in'} Zoho (${z!.invoice_number}).` })
+}
+
+// Z3 (UNTESTED LIVE): a DRAFT BILL for an approved vendor / line / CFS bill, only on the user's click. Reference = the booking number. One draft per bill.
+async function sendBill({ svc, c, tok, co, tenantId, id, ctx, by }: Send): Promise<Response> {
+  const x = ctx
+  const bill = x.bill!
+  const bno = String(bill.vendor_invoice_no ?? bill.bill_no)
+  const found = await zoho(c, tok, 'GET', '/bills', { bill_number: bno })
+  let zb = ((found.bills ?? []) as Record<string, string>[]).find((b) => String(b.vendor_id) === x.zoho_contact_id)
+  let attach = ''
+  if (!zb) {
+    const { data: maps } = await svc.from('zoho_mappings').select('kind, key, zoho_id').eq('tenant_id', tenantId).eq('kind', 'custom_field')
+    const col = co === 'RKS' ? 'zoho_item_id_rks' : 'zoho_item_id_kinetic'
+    const ids = x.lines.map((l) => l.item_id).filter(Boolean)
+    const { data: items } = ids.length ? await svc.from('invoice_items').select(`id, name, ${col}`).in('id', ids as string[]) : { data: [] }
+    const { data: costs } = await svc.from('zoho_item_cost_accounts').select('zoho_item_id, account_id').eq('tenant_id', tenantId).eq('status', 'Approved')
+    const fx = Number(bill.fx_rate) || 1
+    const lineItems: Record<string, unknown>[] = []
+    for (const l of x.lines) {
+      const it = (items ?? []).find((i: Record<string, string>) => i.id === l.item_id) as Record<string, string> | undefined
+      const zid = it?.[col]
+      const acc = (costs ?? []).find((k) => k.zoho_item_id === zid)?.account_id
+      if (!acc) return fail(409, `The cost account for "${l.item_name}" is not approved yet. An Admin approves it under Settings > Zoho > links and clean-up.`)
+      lineItems.push({ account_id: acc, description: [l.item_name, l.narration].filter(Boolean).join(' - '), rate: Math.round(Number(l.amount) * (String(l.currency) === 'USD' ? fx : 1) * 100) / 100, quantity: 1 })
+    }
+    if (!lineItems.length) return fail(409, 'This bill has no priced lines to send.')
+    const cfm = (key: string) => maps?.find((q) => q.key === key)?.zoho_id
+    const fields = [['booking_number', x.ship.booking_ref], ['direction', x.ship.booking_type ?? x.ship.mode], ['containers', x.ship.containers], ['pol', x.ship.pol ?? x.ship.origin], ['pod', x.ship.fpod ?? x.ship.destination]]
+      .filter(([k, v]) => cfm(String(k)) && v != null && String(v) !== '').map(([k, v]) => ({ customfield_id: cfm(String(k)), value: String(v) }))
+    const payload: Record<string, unknown> = { vendor_id: x.zoho_contact_id, bill_number: bno, date: bill.bill_date, due_date: bill.due_date ?? bill.bill_date, reference_number: x.ship.booking_ref, line_items: lineItems, notes: `Booking ${x.ship.booking_ref}`, ...(fields.length ? { custom_fields: fields } : {}) }
+    // POST /bills creates a DRAFT; nothing here approves, issues or pays it.
+    await hold(svc, id, ctx)
+    zb = (await zoho(c, tok, 'POST', '/bills', {}, payload)).bill as Record<string, string>
+    // The vendor's invoice file, when there is one. A failure here does not undo the draft; it is reported.
+    if (bill.upload_path) {
+      try {
+        const dl = await svc.storage.from('ff-doc-files').download(String(bill.upload_path))
+        if (dl.error || !dl.data) throw new Error(dl.error?.message ?? 'file not found')
+        const fd = new FormData()
+        fd.append('attachment', dl.data, String(bill.upload_path).split('/').pop() ?? 'vendor-invoice')
+        const q = new URLSearchParams({ ...(c.orgId ? { organization_id: c.orgId } : {}) })
+        const ar = await fetch(`${HOSTS[c.dc].api}/books/v3/bills/${zb.bill_id}/attachment?${q}`, { method: 'POST', headers: { Authorization: `Zoho-oauthtoken ${tok.value}` }, body: fd, signal: AbortSignal.timeout(30_000) })
+        attach = ar.ok ? 'File attached.' : `The file could not be attached (${ar.status}).`
+      } catch (e) { attach = `The file could not be attached (${e instanceof Error ? e.message : 'error'}).` }
+    }
+  }
+  await record(svc, 'record_zoho_bill', { p_bill: id, p_zoho_id: zb!.bill_id, p_number: zb!.bill_number, p_status: BILL_STATUS[String(zb!.status)] ?? 'Draft', p_by: await by(), p_attachment_note: attach || null }, zb!.bill_number)
+  return json({ message: `Saved as a draft bill in Zoho (${zb!.bill_number}). ${attach}`.trim() })
+}
 
 /**
  * The scheduled jobs (hourly status sweep, nightly money check) are allowed with the service key, the ZOHO_CRON_KEY edge secret,
