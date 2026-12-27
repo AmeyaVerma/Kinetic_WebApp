@@ -49,7 +49,7 @@ begin
   -- 3. an invoice deleted with its payment kept as credit
   d := pg_get_functiondef('public.rks_admin_delete_invoice(uuid,text,text,boolean)'::regprocedure);
   n := replace(d, $a$where u.receipt_id = x.id) as from_adv$a$, $b$where u.receipt_id = x.id) as from_adv,
-           (select l.txn_id from public.bank_txn_links l where l.receipt_id = x.id limit 1) as bank_line$b$);
+           (select l.txn_id from public.bank_txn_links l where l.receipt_id = x.id and l.removed_at is null limit 1) as bank_line$b$);
   if n = d then raise exception '4005: rks_admin_delete_invoice is not as expected (receipts).'; end if; d := n;
   n := replace(d, 'mode, reference, note, created_by_name)', 'mode, reference, note, created_by_name, proof_path, proof_name, bank_line)');
   if n = d then raise exception '4005: rks_admin_delete_invoice is not as expected (insert).'; end if; d := n;
