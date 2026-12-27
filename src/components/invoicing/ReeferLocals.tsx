@@ -15,13 +15,13 @@ const typed = (rows: SheetRow[]): Typed[] => rows.map((r) => ({ ...r, text: r.am
 const clean = (rows: Typed[]): SheetRow[] => rows.map(({ text, ...r }) => ({ ...r, name: r.name.trim(), amount: typedAmount(text) ?? null }))
 
 /**
- * One closed line in Invoicing that opens to Kinetic's 40' reefer export local charges (SQL 4002). On the Invoicing page: the standard rates, changed by an Admin.
+ * One line that opens to Kinetic's 40' reefer export local charges (SQL 4002). On the Invoicing page and on Local charges (kr/009): the same standard rates, changed by an Admin.
  * On a booking (`on`): the same rates with what is different for this booking only. Every save asks "Are you sure?" with old and new side by side.
  */
-export function ReeferLocals({ on }: { on?: SheetFor }) {
+export function ReeferLocals({ on, opened = false }: { on?: SheetFor; opened?: boolean }) {
   const access = useAccess(), admin = useIsAdminView()
   const may = admin || access.can('acc.invoice.create.use') || access.can('local_charges.page.view')
-  const [s, setS] = useState<LocalSheet | null>(null), [open, setOpen] = useState(false), [rows, setRows] = useState<Typed[] | null>(null), [remarks, setRemarks] = useState('')
+  const [s, setS] = useState<LocalSheet | null>(null), [open, setOpen] = useState(opened), [rows, setRows] = useState<Typed[] | null>(null), [remarks, setRemarks] = useState('')
   const [ask, setAsk] = useState(false), [bad, setBad] = useState(''), extra = useRef(0)
   const booking = on?.booking, ff = on?.ff
   const load = useCallback(() => loadLocals(booking || ff ? { booking, ff, ref: '', boxes: 1 } : undefined), [booking, ff])
