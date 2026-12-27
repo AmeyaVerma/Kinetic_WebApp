@@ -7,7 +7,7 @@ Status: ready, waiting for Siddharth's yes. No SQL, no server function.
 2. **Wrong dates.** A mistyped date says so under the box, and Save, Port in, CFS IN, CFS OUT and empty return stop there. Before, the old date stayed (in the yard lists: today's date was saved). 8 digits without slashes are read as a date. After such a stop the button shows no tick.
 3. **Blocked page.** "You don't have access to this" in place of a jump to Home.
 4. **Contrast.** The small white words on the red band (search, menu, title buttons, stage cards, initials) were 2.4 to 4.4 to 1 over the amber end. They now stand on a darker glass: every measured text is at least 4.5 to 1 (3 to 1 when large), light and dark. An overdue bill in Finance also says "Overdue"; before it was only red.
-5. **Privacy page** for Fedrex (`/privacy?company=fedrex`), linked from the Fedrex sign-in. It says "Draft" on top. Contact, date and years to keep records: to be filled.
+5. **Privacy page** for Fedrex (`/privacy?company=fedrex`), linked from the Fedrex sign-in. It says "Draft" on top. Contact: Sandesh Dapolkar (Siddharth, 27 Dec). Mail, phone, address, date and years to keep records: to be filled.
 
 Shared files: `tabArrows.ts`, `badDate.ts`, `Modal`, `DateInput`, `Layout`, `RouteGuard`, `PortalShell` and `PortalTermsGate` lose their Fedrex exception; `Button` gets one line for Fedrex only. Kinetic and RKS: the same as before, but for one thing: the common address www.shippingdesk.in/privacy (no company chosen) lists Fedrex as a third company.
 
@@ -21,7 +21,7 @@ Website only (merge to main).
 A real login on the live site; a screen reader; wrong dates in the CFS IN, CFS OUT and empty return lists on screen (the copy had no such box ready; the test file checks the stop is there); contrast inside windows and further down long pages.
 
 ## Later
-The shared delete button and "Correct or delete my data", once they are on main.
+The shared delete button, "Correct or delete my data" and the staff login terms (approved by Siddharth, 27 Dec), once their shared parts are on main.
 
 ## Undo
 Revert the merge commit.

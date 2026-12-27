@@ -4,7 +4,7 @@ import type { PrivacyText } from './types'
 export const FEDREX_PRIVACY: PrivacyText = {
   draft: true,
   date: '',
-  contact: { name: '', email: '', phone: '', address: '' },
+  contact: { name: 'Sandesh Dapolkar', email: '', phone: '', address: '' },
   intro: 'This page says in plain words what Fedrex Terminals keeps about the people and companies it works with, why, and who can see it.',
   sections: [
     { title: 'What we keep', points: [
