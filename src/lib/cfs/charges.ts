@@ -62,20 +62,23 @@ export function draftFromCounts(n: CuCounts, size: string | null, tariffId: stri
 // =====================================================================================================================
 // FJ3 / FJ4 / FJ5 (Fedrex job order update, 18 Dec): services per container, grouped per service on the invoice.
 // Delivery type is on the job order (99%), a container can override it. Loaded takes the "Factory destuff" tariff line, Destuff takes "Destuff at CFS" (Dock destuff in the tariff).
-// There is no Loading charge. Weighment, Fuel and congestion surcharge and Risk recovery are mandatory on every invoice.
+// There is no Loading charge. No charge is mandatory (Sandesh, 27 Dec 2026): weighment, fuel and congestion and risk recovery come when the tariff has a rate for them, or when the charge master says "comes on every proforma", and may be taken off.
 // =====================================================================================================================
 export interface TLineD { tariff_id: string; cargo_type: string; delivery: string; jo_type: string; size: string; item_name: string; rate: number | null; free_days: number | null }
 export interface TAddonD { tariff_id: string; code: string; label: string; size: string | null; rate: number | null; multiplier: number | null }
-export interface ChargeDef { id: string; code: string; name: string; sac: string; gst_rate: number; mandatory: boolean; active: boolean; sort: number; applies_to?: 'sales' | 'purchase' | 'both' | null }
+export interface ChargeDef { id: string; code: string; name: string; sac: string; gst_rate: number; mandatory: boolean; active: boolean; sort: number; default_rate?: number | null; default_rate40?: number | null; applies_to?: 'sales' | 'purchase' | 'both' | null }
 export interface SvcBox { id: string; container_no: string; size: string | null; cargo: string | null; rms: boolean; below25: boolean; above25: boolean; scan_type: 'NA' | 'D' | 'M'; delivery_type: 'loaded' | 'destuff' | null; cfs_in_date: string | null; cfs_out_date: string | null; free_days: number | null }
-export interface SvcRow { code: string; label: string; rate: number | null; qty: number; container_id: string | null; container_no: string | null; mandatory: boolean; note: string }
+export interface SvcRow { code: string; label: string; rate: number | null; qty: number; container_id: string | null; container_no: string | null; size: string; note: string }
 
 /** Names used when the charge master has not been loaded (they match the master's seed). */
 export const FALLBACK_CHARGES: Record<string, string> = {
   handling: 'IMPORT HANDLING & TRANSPORTATION', weighment: 'CONTAINER WEIGHMENT CHARGES', risk_recovery: 'RISK RECOVERY CHARGES', fuel_congestion: 'FUEL & CONGESTION SURCHARGE CHARGES',
   exam_below25: 'CONTAINER EXAMINE CHARGES (UP TO 25%)', exam_above25: 'CONTAINER EXAMINE CHARGES (ABOVE 25%)', scan: 'CONTAINER SCANNING CHARGES', storage_per_day: 'STORAGE CHARGES',
 }
-export const MANDATORY_CODES = ['weighment', 'fuel_congestion', 'risk_recovery']
+/** come by themselves when the tariff has a rate for them */
+export const USUAL_CODES = ['weighment', 'fuel_congestion', 'risk_recovery']
+/** come only when they were done, or by the days */
+const BY_EVENT = ['handling', 'exam_below25', 'exam_above25', 'scan', 'storage_per_day']
 export const DELIVERY_TARIFF: Record<'loaded' | 'destuff', string> = { loaded: 'Factory destuff', destuff: 'Dock destuff' }
 export const DELIVERY_LABEL: Record<'loaded' | 'destuff', string> = { loaded: 'Loaded (factory destuff)', destuff: 'Destuff at CFS' }
 export const deliveryOf = (c: { delivery_type: 'loaded' | 'destuff' | null }, jo: { delivery_type: 'loaded' | 'destuff' | null }) => c.delivery_type ?? jo.delivery_type ?? null
@@ -89,46 +92,75 @@ export function storageDays(c: { cfs_in_date: string | null; cfs_out_date: strin
   return { from: c.cfs_in_date.slice(0, 10), to, total, over: Math.max(0, total - (c.free_days ?? 0)) }
 }
 
-export function containerServices(c: SvcBox, jo: { tariff_id: string | null; jo_type: string; delivery_type: 'loaded' | 'destuff' | null }, ctx: { lines: TLineD[]; addons: TAddonD[]; defs: ChargeDef[]; storageRate: number | null; today: string }): { rows: SvcRow[]; notes: string[] } {
+export interface Slab { tariff_id: string; day_from: number; day_to: number | null; rate20: number | null; rate40: number | null }
+export const slabText = (s: Pick<Slab, 'day_from' | 'day_to'>, afterFree: boolean) => `${s.day_to == null ? `DAY ${s.day_from} ONWARDS` : s.day_to === s.day_from ? `DAY ${s.day_from}` : `DAY ${s.day_from} TO ${s.day_to}`}${afterFree ? ' AFTER FREE DAYS' : ''}`
+/** Storage of the days after `done` (days already billed, or the free days if more) up to `total`, slab by slab. Without slabs: one rate per day. A tariff counts its slabs from the first day after the free days, or from the day of CFS IN. */
+export function storageParts(o: { slabs: Slab[]; from: 'after_free' | 'day_one'; free: number; total: number; done?: number; size: string | null; flat: number | null }): { days: number; rate: number | null; text: string }[] {
+  const start = Math.max(o.free, o.done ?? 0)
+  if (o.total <= start) return []
+  if (!o.slabs.length) return [{ days: o.total - start, rate: o.flat, text: '' }]
+  const shift = o.from === 'after_free' ? o.free : 0
+  return [...o.slabs].sort((a, b) => a.day_from - b.day_from).flatMap((s) => {
+    const n = Math.min(o.total, (s.day_to ?? Infinity) + shift) - Math.max(start, s.day_from - 1 + shift)
+    return n > 0 ? [{ days: n, rate: sz(o.size) === '40' ? s.rate40 : s.rate20, text: slabText(s, shift > 0) }] : []
+  })
+}
+/** The charge master's standard rate; one rate typed counts for both sizes. */
+export const standardRate = (d: Pick<ChargeDef, 'default_rate' | 'default_rate40'> | undefined, size: string | null | undefined): number | null => (sz(size) === '40' ? d?.default_rate40 ?? d?.default_rate : d?.default_rate) ?? null
+export const STANDARD_NOTE = 'standard rate, not in the tariff'
+
+/** What earlier invoices of this job order already hold for one box. */
+export interface Billed { storage_to: string | null; scanned: boolean; below25: boolean; above25: boolean }
+export interface SvcCtx { lines: TLineD[]; addons: TAddonD[]; defs: ChargeDef[]; storageRate: number | null; slabs?: Slab[]; storageFrom?: 'after_free' | 'day_one'; freeDays?: number | null; today: string; billed?: Map<string, Billed> }
+/** Services of one box, storage up to `ctx.today` (on an invoice: the expected delivery date). A box that is on an earlier invoice gets only what came after it: more storage days, a scan or an examination. */
+export function containerServices(c: SvcBox, jo: { tariff_id: string | null; jo_type: string; delivery_type: 'loaded' | 'destuff' | null }, ctx: SvcCtx): { rows: SvcRow[]; notes: string[] } {
   const tid = jo.tariff_id
-  const name = (code: string, fb?: string) => ctx.defs.find((d) => d.code === code)?.name ?? FALLBACK_CHARGES[code] ?? fb ?? code
-  const notes: string[] = []
+  const def = (code: string) => ctx.defs.find((d) => d.code === code)
+  const name = (code: string) => def(code)?.name ?? FALLBACK_CHARGES[code] ?? code
+  const notes: string[] = []; const before = ctx.billed?.get(c.id)
   // no tariff: the services still come, each without a rate, so the rates can be typed
   if (!tid) notes.push('The customer on the job order has no tariff for this CFS: type the rates, or add the tariff first.')
   const rows: SvcRow[] = []
-  const push = (code: string, rate: number | null, qty: number, mandatory: boolean, note = '') => rows.push({ code, label: name(code), rate, qty, container_id: c.id, container_no: c.container_no, mandatory, note })
-  // handling by delivery type
-  const dv = deliveryOf(c, jo)
-  if (!dv && tid) notes.push(`${c.container_no}: delivery type is not set on the job order; the Factory destuff handling rate is used.`)
-  const want = DELIVERY_TARIFF[dv ?? 'loaded']
-  const cand = ctx.lines.filter((l) => l.tariff_id === tid && sz(l.size) === sz(c.size))
-  const score = (l: TLineD) => (l.delivery === want ? 4 : 0) + (l.cargo_type === (c.cargo ?? 'General') ? 2 : 0) + (l.jo_type === jo.jo_type ? 1 : l.jo_type === 'Any' ? 0.5 : 0)
-  const h = [...cand].sort((a, b) => score(b) - score(a))[0]
-  if (h && h.delivery !== want) notes.push(`${c.container_no}: the tariff has no "${want}" handling line for this size; "${h.delivery}" was used.`)
-  push('handling', h?.rate ?? null, 1, false, h ? (h.rate == null ? 'no price in tariff' : '') : tid ? 'no handling line for this size in the tariff' : 'no tariff: type the rate')
+  const push = (code: string, rate: number | null, qty: number, note = '', label = name(code)) => rows.push({ code, label, rate, qty, container_id: c.id, container_no: c.container_no, size: sz(c.size), note })
   const ad = ctx.addons.filter((a) => a.tariff_id === tid)
-  const addon = (code: string) => ad.find((a) => a.code === code && sz(a.size) === sz(c.size)) ?? ad.find((a) => a.code === code && !a.size) ?? ad.find((a) => a.code === code)
-  const price = (code: string) => { const a = addon(code); return a?.rate != null ? a.rate * (a.multiplier ?? 1) : null }
-  // mandatory on every invoice, from the tariff (a missing rate is a warning, never a silent zero)
-  for (const code of MANDATORY_CODES) { const r = price(code); push(code, r, 1, true, r == null ? 'no price in tariff: type it' : ''); }
-  if (!c.rms && c.below25) { const r = price('exam_below25'); push('exam_below25', r, 1, false, r == null ? 'no price in tariff: type it' : '') }
-  if (!c.rms && c.above25) { const r = price('exam_above25'); push('exam_above25', r, 1, false, r == null ? 'no price in tariff: type it' : '') }
-  if (c.scan_type !== 'NA') { const r = price('scan'); push('scan', r, 1, false, r == null ? 'no price in tariff: type it' : '') }
-  const st = storageDays(c, ctx.today)
-  if (st.over > 0) { const r = ctx.storageRate ?? price('storage_per_day'); push('storage_per_day', r, st.over, false, r == null ? 'no storage rate: type it' : '') }
+  const price = (code: string) => { const mine = ad.filter((a) => a.code === code); const a = mine.find((x) => x.size && sz(x.size) === sz(c.size)) ?? mine.find((x) => !x.size); return a?.rate != null ? a.rate * (a.multiplier ?? 1) : null }
+  const done = (code: string, extra = '') => { const r = price(code); const s = r ?? standardRate(def(code), c.size); push(code, s, 1, [r != null ? '' : s != null ? STANDARD_NOTE : 'no price in tariff: type it', extra].filter(Boolean).join('; ')) }
+  if (!before) {
+    // handling by delivery type
+    const dv = deliveryOf(c, jo)
+    if (!dv && tid) notes.push(`${c.container_no}: delivery type is not set on the job order; the Factory destuff handling rate is used.`)
+    const want = DELIVERY_TARIFF[dv ?? 'loaded']
+    const cand = ctx.lines.filter((l) => l.tariff_id === tid && sz(l.size) === sz(c.size))
+    const score = (l: TLineD) => (l.delivery === want ? 4 : 0) + (l.cargo_type === (c.cargo ?? 'General') ? 2 : 0) + (l.jo_type === jo.jo_type ? 1 : l.jo_type === 'Any' ? 0.5 : 0)
+    const h = [...cand].sort((a, b) => score(b) - score(a))[0]
+    if (h && h.delivery !== want) notes.push(`${c.container_no}: the tariff has no "${want}" handling line for this size; "${h.delivery}" was used.`)
+    push('handling', h?.rate ?? null, 1, h ? (h.rate == null ? 'no price in tariff' : '') : tid ? 'no handling line for this size in the tariff' : 'no tariff: type the rate')
+    const always = ctx.defs.filter((d) => d.mandatory && d.active && d.applies_to !== 'purchase' && !BY_EVENT.includes(d.code)).map((d) => d.code)
+    for (const code of new Set([...USUAL_CODES.filter((x) => price(x) != null), ...always])) done(code)
+  }
+  if (!c.rms && c.below25 && !before?.below25 && !before?.above25) done('exam_below25')
+  if (!c.rms && c.above25 && !before?.above25) done('exam_above25', before?.below25 ? 'the examination up to 25% is on an earlier invoice' : '')
+  if (c.scan_type !== 'NA' && !before?.scanned) done('scan')
+  const st = storageDays({ ...c, free_days: c.free_days ?? ctx.freeDays ?? 0 }, ctx.today)
+  if (st.from) {
+    const paid = before?.storage_to ? dayN(st.from, before.storage_to.slice(0, 10)) + 1 : 0
+    storageParts({ slabs: (ctx.slabs ?? []).filter((s) => s.tariff_id === tid), from: ctx.storageFrom ?? 'after_free', free: c.free_days ?? ctx.freeDays ?? 0, total: st.total, done: paid, size: c.size, flat: ctx.storageRate ?? price('storage_per_day') })
+      .forEach((p) => push('storage_per_day', p.rate, p.days, p.rate == null ? 'no storage rate: type it' : '', `${name('storage_per_day')}${p.text ? `, ${p.text}` : ''}`))
+  }
   return { rows, notes }
 }
 
-export interface SvcLine { code: string; description: string; qty: number; rate: number | null; container_ids: string[]; mandatory: boolean; note: string }
-/** One invoice line per service (and per rate): quantity = number of containers (days for storage). */
+export interface SvcLine { code: string; description: string; qty: number; rate: number | null; container_ids: string[]; note: string }
+/** One invoice line per service, size and rate: quantity = number of containers (days for storage). With 20 and 40 ft boxes together each size has its own line (Sandesh, 27 Dec 2026). */
 export function groupServices(rows: SvcRow[]): SvcLine[] {
+  const mixed = new Set(rows.map((r) => r.size).filter(Boolean)).size > 1
   const out = new Map<string, SvcLine>()
-  rows.forEach((r) => {
-    const k = `${r.code}|${r.rate ?? 'x'}`
+  ;[...rows].sort((a, b) => a.size.localeCompare(b.size)).forEach((r) => {
+    const k = `${r.code}|${r.label}|${mixed ? r.size : ''}|${r.rate ?? 'x'}`
     const g = out.get(k)
     if (g) { g.qty += r.qty; if (r.container_id) g.container_ids.push(r.container_id); if (r.note && !g.note) g.note = r.note }
-    else out.set(k, { code: r.code, description: r.label, qty: r.qty, rate: r.rate, container_ids: r.container_id ? [r.container_id] : [], mandatory: r.mandatory, note: r.note })
+    else out.set(k, { code: r.code, description: `${r.label}${mixed && r.size ? ` (${r.size} ft)` : ''}`, qty: r.qty, rate: r.rate, container_ids: r.container_id ? [r.container_id] : [], note: r.note })
   })
-  const order = (c: string) => { const i = ['handling', 'weighment', 'risk_recovery', 'exam_below25', 'exam_above25', 'scan', 'fuel_congestion', 'storage_per_day'].indexOf(c); return i < 0 ? 99 : i }
+  const order = (c: string) => { const i = ['handling', 'weighment', 'risk_recovery', 'exam_below25', 'exam_above25', 'scan', 'fuel_congestion', 'storage_per_day'].indexOf(c); return i < 0 ? 7.5 : i }
   return [...out.values()].sort((a, b) => order(a.code) - order(b.code))
 }

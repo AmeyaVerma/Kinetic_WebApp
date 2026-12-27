@@ -7,7 +7,7 @@ import { Button } from '../../components/ui/Button'
 import { Modal } from '../../components/ui/Modal'
 import { toast } from '../../components/ui/Toast'
 import { useYard } from '../../lib/cfs/yard'
-import { useCfsTenant, useRows, daysBetween, fmtDate, inr, todayIso } from '../../lib/cfs/core'
+import { useCfsTenant, useConfig, useRows, daysBetween, fmtDate, inr, todayIso } from '../../lib/cfs/core'
 import { Area, Card, Chip, ErrorLine, ExportBar, Input, Lab, Note, Pills, Select, Table, Td, Tr, useCan } from '../../components/cfs/ui'
 import { Pick } from '../../components/cfs/Pickers'
 import { profitTone } from '../../lib/profitTone'
@@ -27,7 +27,7 @@ import { nextNumber, seriesKey } from '../../lib/cfs/numbers'
 import { FxPaidSidebar, PAID_GREEN } from '../../components/cfs/FxPaidSidebar'
 import type { Bill } from './CfsBills'
 
-export interface Inv { id: string; partner_code: string; invoice_no: string; invoice_date: string; job_order_id: string | null; lot_id: string | null; customer_id: string | null; customer_name: string; customer_gstin: string | null; customer_address: string | null; place_of_supply: string | null; bl_no: string | null; sac: string; gst_mode: 'intra' | 'inter' | 'none'; subtotal: number; cgst: number; sgst: number; igst: number; total: number; irn: string | null; status: 'draft' | 'issued' | 'cancelled'; cancel_reason: string | null; remarks: string | null; paid_amount: number; paid_on: string | null; needs_refresh?: boolean; created_at: string; zoho_ref?: string | null; proforma_no?: string | null; round_off?: number | null; due_date?: string | null; deleted_at?: string | null; delete_reason?: string | null; deleted_invoice_no?: string | null }
+export interface Inv { id: string; partner_code: string; invoice_no: string; invoice_date: string; job_order_id: string | null; lot_id: string | null; customer_id: string | null; customer_name: string; customer_gstin: string | null; customer_address: string | null; place_of_supply: string | null; bl_no: string | null; sac: string; gst_mode: 'intra' | 'inter' | 'none'; subtotal: number; cgst: number; sgst: number; igst: number; total: number; irn: string | null; status: 'draft' | 'issued' | 'cancelled'; cancel_reason: string | null; remarks: string | null; paid_amount: number; paid_on: string | null; needs_refresh?: boolean; created_at: string; zoho_ref?: string | null; proforma_no?: string | null; approved_at?: string | null; approve_note?: string | null; round_off?: number | null; due_date?: string | null; deleted_at?: string | null; delete_reason?: string | null; deleted_invoice_no?: string | null }
 export interface Note_ { id: string; kind: 'credit' | 'debit'; note_no: string; note_date: string; invoice_id: string | null; bill_id: string | null; partner_code: string | null; amount: number; gst: number; total?: number | null; reason: string; reason_code?: string | null; status: 'pending' | 'approved' | 'rejected'; decided_by_name: string | null; created_by_name: string | null; gst_mode?: 'intra' | 'inter' | 'none'; cgst?: number; sgst?: number; igst?: number; party_name?: string | null; party_gstin?: string | null; party_address?: string | null; party_state?: string | null; place_of_supply?: string | null; remarks?: string | null }
 
 const BUCKETS = ['0-30', '31-60', '61-90', '90+']
@@ -35,7 +35,7 @@ const BUCKETS = ['0-30', '31-60', '61-90', '90+']
 // =============================================================== list page: invoices, notes, ageing, margin
 export function CfsInvoicesPage() {
   const nav = useNavigate(); const can = useCan(); const tenant = useCfsTenant(); const me = useAuthStore((s) => s.profile?.name ?? null)
-  const y = useYard()
+  const y = useYard(); const cfg = useConfig()
   const allInvs = useRows<Inv>('cfs_invoices', { order: 'invoice_date', limit: 5000 })
   // 2440: a draft an Admin deleted stays in the table, hidden here; Admin sees it under Deleted drafts
   const invs = { ...allInvs, rows: allInvs.rows.filter((i) => !i.deleted_at) }
@@ -57,10 +57,11 @@ export function CfsInvoicesPage() {
   const noZoho = live.filter((i) => !i.zoho_ref)
   const unpaid = live.filter((i) => due(i) > 0.5)
   const thisMonth = live.filter((i) => i.invoice_date.slice(0, 7) === todayIso().slice(0, 7))
-  const [q, setQ] = useBackState('cfs-billing.q', ''); const [st, setSt] = useBackState<'all' | 'proforma' | 'due' | 'paid' | 'cancelled'>('cfs-billing.st', 'all')
+  const [q, setQ] = useBackState('cfs-billing.q', ''); const [st, setSt] = useBackState<'all' | 'approve' | 'proforma' | 'due' | 'paid' | 'cancelled'>('cfs-billing.st', 'all')
+  const waits = (i: Inv) => i.status === 'draft' && !i.approved_at && cfg.map.proforma_approval !== 'off'
   const stateOf = (i: Inv) => (i.status === 'cancelled' ? 'cancelled' : i.status === 'draft' ? 'proforma' : due(i) < SMALL ? 'paid' : 'due')
   const noOf = (i: Inv) => (i.status === 'draft' ? i.proforma_no || i.invoice_no : i.invoice_no)
-  const shown = (onlyNoZoho ? noZoho : invs.rows).filter((i) => (st === 'all' || stateOf(i) === st) && (!q || `${i.invoice_no} ${i.proforma_no ?? ''} ${i.customer_name} ${i.bl_no ?? ''} ${y.list.find((j) => j.id === i.job_order_id)?.jo_no ?? ''}`.toLowerCase().includes(q.toLowerCase())))
+  const shown = (onlyNoZoho ? noZoho : invs.rows).filter((i) => (st === 'all' || (st === 'approve' ? waits(i) : stateOf(i) === st)) && (!q || `${i.invoice_no} ${i.proforma_no ?? ''} ${i.customer_name} ${i.bl_no ?? ''} ${y.list.find((j) => j.id === i.job_order_id)?.jo_no ?? ''}`.toLowerCase().includes(q.toLowerCase())))
 
   const ageing = useMemo(() => {
     const m = new Map<string, number[]>()
@@ -117,11 +118,11 @@ export function CfsInvoicesPage() {
       <Pills value={tab} onChange={setTab} items={[{ key: 'inv', label: 'Invoices', n: invs.rows.length }, { key: 'notes', label: 'Credit and debit notes', n: notes.rows.length }, { key: 'reports', label: 'Reports' }, { key: 'age', label: 'Outstanding and payable' }, ...(showMargin ? [{ key: 'margin' as const, label: 'Margin (Admin)' }] : []), ...(admin && deleted.length ? [{ key: 'deleted' as const, label: 'Deleted drafts', n: deleted.length }] : [])]} />
       {tab === 'inv' && (
         <>
-          <div className="pill-row mb-4 flex flex-wrap items-center justify-between gap-2 text-[13px] text-mut"><div className="flex flex-wrap items-center gap-3"><Pills value={st} onChange={setSt} items={[{ key: 'all', label: 'All', n: invs.rows.length }, ...(['proforma', 'due', 'paid', 'cancelled'] as const).map((k) => ({ key: k, label: { proforma: 'Proforma', due: 'To receive', paid: 'Paid', cancelled: 'Cancelled' }[k], n: invs.rows.filter((i) => stateOf(i) === k).length }))]} /><Input className="max-w-[260px]" placeholder="Number, customer, BL or job order" value={q} onChange={(e) => setQ(e.target.value)} /></div>
+          <div className="pill-row mb-4 flex flex-wrap items-center justify-between gap-2 text-[13px] text-mut"><div className="flex flex-wrap items-center gap-3"><Pills value={st} onChange={setSt} items={[{ key: 'all', label: 'All', n: invs.rows.length }, ...(cfg.map.proforma_approval !== 'off' ? [{ key: 'approve' as const, label: 'To approve', n: invs.rows.filter(waits).length }] : []), ...(['proforma', 'due', 'paid', 'cancelled'] as const).map((k) => ({ key: k, label: { proforma: 'Proforma', due: 'To receive', paid: 'Paid', cancelled: 'Cancelled' }[k], n: invs.rows.filter((i) => stateOf(i) === k).length }))]} /><Input className="max-w-[260px]" placeholder="Number, customer, BL or job order" value={q} onChange={(e) => setQ(e.target.value)} /></div>
             <span className="flex gap-2"><ExportBar name="sales-invoices" headers={['Invoice', 'Date', 'CFS', 'Customer', 'Taxable', 'GST', 'Total', 'Paid', 'Due', 'Status']} rows={shown.map((i) => [noOf(i), i.invoice_date, i.partner_code, i.customer_name, i.subtotal, i.cgst + i.sgst + i.igst, i.total, i.paid_amount, due(i), i.status])} /></span></div>
           {onlyNoZoho && <div className="mb-3 flex flex-wrap items-center gap-2 text-[13px] text-mut">Showing the {noZoho.length} issued invoices not in Zoho yet.<button type="button" className="font-semibold text-accent hover:underline" onClick={() => setOnlyNoZoho(false)}>Show all</button></div>}
           <Table head={['Invoice', 'Date', 'CFS', 'Customer', 'Total', 'Due', 'Status', '']} loading={invs.loading} empty={onlyNoZoho ? 'Every issued invoice is in Zoho.' : q || st !== 'all' ? 'No invoice matches.' : 'No invoices yet.'}>
-            {shown.map((i) => <Tr key={i.id} onClick={() => nav(`/cfs/invoices/${i.id}`)}><Td bold>{noOf(i)}</Td><Td>{fmtDate(i.invoice_date)}</Td><Td>{i.partner_code}</Td><Td>{i.customer_name}</Td><Td right>{inr(i.total)}</Td><Td right>{inr(toReceive(i, credits))}</Td><Td><Chip tone={i.status === 'cancelled' ? 'red' : i.status === 'draft' ? 'gray' : due(i) <= 0.5 ? 'green' : 'amber'}>{i.status === 'cancelled' ? 'Cancelled' : i.status === 'draft' ? (toReceive(i, credits) < SMALL ? 'Proforma paid' : i.paid_amount > 0 ? 'Proforma part paid' : 'Proforma') : due(i) <= 0.5 ? 'Paid' : i.paid_amount > 0 ? 'Part paid' : 'Due'}</Chip></Td><Td>{i.status !== 'cancelled' && can('cfs.invoices.use') && toReceive(i, credits) >= SMALL && <span onClick={(e) => e.stopPropagation()}><Button size="sm" className={PAID_GREEN} onClick={() => setPay(i)}>Paid</Button></span>}</Td></Tr>)}
+            {shown.map((i) => <Tr key={i.id} onClick={() => nav(`/cfs/invoices/${i.id}`)}><Td bold>{noOf(i)}</Td><Td>{fmtDate(i.invoice_date)}</Td><Td>{i.partner_code}</Td><Td>{i.customer_name}</Td><Td right>{inr(i.total)}</Td><Td right>{inr(toReceive(i, credits))}</Td><Td><Chip tone={i.status === 'cancelled' ? 'red' : waits(i) ? 'amber' : i.status === 'draft' ? 'gray' : due(i) <= 0.5 ? 'green' : 'amber'}>{i.status === 'cancelled' ? 'Cancelled' : waits(i) ? (i.approve_note ? 'Sent back' : 'To approve') : i.status === 'draft' ? (toReceive(i, credits) < SMALL ? 'Proforma paid' : i.paid_amount > 0 ? 'Proforma part paid' : 'Proforma') : due(i) <= 0.5 ? 'Paid' : i.paid_amount > 0 ? 'Part paid' : 'Due'}</Chip></Td><Td>{i.status !== 'cancelled' && can('cfs.invoices.use') && toReceive(i, credits) >= SMALL && <span onClick={(e) => e.stopPropagation()}><Button size="sm" className={PAID_GREEN} onClick={() => setPay(i)}>Paid</Button></span>}</Td></Tr>)}
           </Table>
         </>
       )}
