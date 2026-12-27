@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { useAccess } from '../../lib/access'
 import { loadRequestDates, sortNewestFirst } from '../../lib/bookingOrder'
 import { useNavigate } from 'react-router-dom'
-import { Search, X } from 'lucide-react'
+import { ChevronDown, Search, X } from 'lucide-react'
+import { SearchBrief } from './SearchBrief'
 import { useDataStore } from '../../store/useDataStore'
 import { supabase } from '../../lib/supabaseClient'
 import { useAuthStore } from '../../store/useAuthStore'
@@ -13,6 +14,7 @@ import { useSimpleView } from '../../lib/simpleView'
 import { matchActions, newBookingFor, newInvoiceOn, parseAsk } from '../../lib/searchActions'
 import { useMyViews, viewLink } from '../../lib/myViews'
 import { useSearchActions } from './useSearchActions'
+import { shortDay } from '../../lib/bookingGlance'
 
 /**
  * The top-bar search, which until now was an input with nothing behind it.
@@ -26,10 +28,12 @@ import { useSearchActions } from './useSearchActions'
 
 type Hit = {
   id: string
-  state?: unknown; group: 'My Views' | 'Actions' | 'Matching bookings' | 'Bookings' | 'Containers' | 'Bills of Lading' | 'Invoices' | 'Parties' | 'Agents'
+  state?: unknown; group: 'My Views' | 'Actions' | 'Matching bookings' | 'Closest bookings' | 'Bookings' | 'Containers' | 'Bills of Lading' | 'Invoices' | 'Parties' | 'Agents'
   title: string
   subtitle: string
   to: string
+  /** a booking found by search_bookings (SQL 4003): where it stands, and its brief */
+  booking?: { kind: 'ff' | 'nv'; status: string | null; facts: string }
 }
 
 const MAX_PER_GROUP = 5
@@ -87,8 +91,12 @@ export function GlobalSearch({ wide = false }: { /** the big box of the Everythi
   const [pending, setPending] = useState(0)
   const [cursor, setCursor] = useState(0)
   // A21: two or more words are read as filters (customer, shipper, port, vessel, agent, line, commodity, ETD month) and shown as chips that can be removed.
-  type Smart = { chips: { token: string; field: string; label: string }[]; unmatched?: string[]; bookings: { id: string; ref: string; booking_type: string | null; customer_name: string | null; shipper?: string | null; pol: string | null; pod: string | null; vessel_name: string | null; etd: string | null }[] }
+  // 27 Dec (SQL 4003): one word is enough, any field counts, each booking says where it stands.
+  type Row = { kind: 'ff' | 'nv'; id: string; ref: string; type: string; customer: string | null; pol: string | null; pod: string | null; line: string | null; vessel: string | null; etd: string | null; eta: string | null; status: string | null; boxes: string | null; how: { label: string; value: string }[] | null }
+  type Smart = { words: { typed: string; word: string; label: string | null }[]; total: number; near: boolean; rows: Row[] }
   const [smart, setSmart] = useState<Smart | null>(null)
+  const [reading, setReading] = useState(false)
+  const [brief, setBrief] = useState<string | null | undefined>(undefined) // undefined: the first booking's is open
   const [skip, setSkip] = useState<string[]>([])
   const boxRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
@@ -104,12 +112,17 @@ export function GlobalSearch({ wide = false }: { /** the big box of the Everythi
 
   const needle = q.trim().toUpperCase()
   useEffect(() => setSkip([]), [q])
+  useEffect(() => setBrief(undefined), [q])
   useEffect(() => {
-    if (!rks || q.trim().split(/\s+/).filter((w) => w.length >= 2).length < 2) { setSmart(null); return }
+    if (!rks || q.trim().length < 2) { setSmart(null); setReading(false); return }
     let live = true
-    const t = setTimeout(() => { void (async () => { const { data } = await supabase.rpc('rks_smart_search', { p_q: q, p_skip: skip }); if (live) setSmart((data as Smart) ?? null) })() }, 200)
+    setReading(true)
+    const t = setTimeout(() => { void (async () => {
+      const { data } = await supabase.rpc('search_bookings', { p_q: q, p_skip: skip, p_limit: cap })
+      if (live) { setSmart((data as Smart) ?? null); setReading(false) }
+    })().catch(() => { if (live) setReading(false) }) }, 200)
     return () => { live = false; clearTimeout(t) }
-  }, [q, skip, rks])
+  }, [q, skip, rks, cap])
 
   // Parties live in Postgres, not the store, so they are searched there.
   useEffect(() => {
@@ -332,8 +345,16 @@ export function GlobalSearch({ wide = false }: { /** the big box of the Everythi
         to: b.module === 'nvocc' ? `/nvocc/${b.id}` : `/freight/${b.id}`,
       }))
 
-    const smartHits: Hit[] = smart && smart.chips.length > 0 ? smart.bookings.map((b) => ({ id: b.id, group: 'Matching bookings' as const, title: b.ref, subtitle: [b.booking_type, smart.chips.some((c) => c.field === 'shipper') && b.shipper ? `Shipper ${b.shipper}` : '', b.customer_name, `${b.pol || '—'} → ${b.pod || '—'}`, b.vessel_name, b.etd ? `ETD ${b.etd}` : ''].filter(Boolean).join(' · '), to: `/freight/${b.ref}` })) : []
-    return [...smartHits, ...bookingHits, ...dbHits, ...parties]
+    const today = new Date().toISOString().slice(0, 10), day = (d: string | null) => shortDay(d, today)
+    const smartHits: Hit[] = (smart?.rows ?? []).map((b) => ({
+      id: b.id, group: smart?.near ? 'Closest bookings' as const : 'Matching bookings' as const, title: b.ref,
+      subtitle: [b.customer, `${b.pol || '—'} → ${b.pod || '—'}`, ...(b.how ?? []).slice(0, 2).map((h) => `${h.label} ${h.value}`)].filter(Boolean).join(' · '),
+      to: b.kind === 'nv' ? `/nvocc/${b.ref}` : `/freight/${b.ref}`,
+      booking: { kind: b.kind, status: b.status, facts: [b.type, b.boxes, b.line, b.vessel && !(b.how ?? []).some((h) => h.label === 'Vessel') ? b.vessel : '', b.etd ? `ETD ${day(b.etd)}` : '', b.eta ? `ETA ${day(b.eta)}` : ''].filter(Boolean).join(' · ') },
+    }))
+    // a booking is said once: with its stage, not again as a bare line
+    const said = new Set(smartHits.map((h) => h.id))
+    return [...smartHits, ...bookingHits, ...dbHits.filter((h) => h.group !== 'Bookings' || !said.has(h.id)), ...parties]
   }, [needle, bookings, dbHits, parties, rks, smart, cap])
 
   // what the person can do with the words typed, above what was found
@@ -372,6 +393,8 @@ export function GlobalSearch({ wide = false }: { /** the big box of the Everythi
     setQ('')
     navigate(hit.to, hit.state ? { state: hit.state } : undefined)
   }
+
+  const briefOf = brief === undefined ? found.find((h) => h.booking && h.group === 'Matching bookings')?.id ?? null : brief
 
   let lastGroup = ''
   // "See all results" shows when any group was cut at 5.
@@ -435,18 +458,17 @@ export function GlobalSearch({ wide = false }: { /** the big box of the Everythi
 
       <span className="sr-only" role="status">{!open || needle.length < 2 ? '' : hits.length ? `${hits.length} ${hits.length === 1 ? 'result' : 'results'}, use the arrow keys` : pending > 0 ? 'Searching' : 'Nothing found'}</span>
       {open && needle.length >= 2 && (
-        <div className="m-grow absolute left-0 right-0 z-30 mt-1.5 max-h-[70vh] origin-top max-sm:fixed max-sm:inset-x-2 max-sm:top-[4.25rem] max-sm:mt-0 overflow-y-auto rounded-btn border border-border bg-surface py-1 shadow-card">
-          {smart && smart.chips.length > 0 && (
+        <div className={`m-grow absolute left-0 right-0 ${wide ? '' : 'sm:left-auto sm:w-[500px]'} z-30 mt-1.5 max-h-[70vh] origin-top max-sm:fixed max-sm:inset-x-2 max-sm:top-[4.25rem] max-sm:mt-0 overflow-y-auto rounded-btn border border-border bg-surface py-1 shadow-card`}>
+          {smart && smart.words.length > 0 && (smart.words.length > 1 || smart.words.some((w) => w.word !== w.typed)) && (
             <div className="flex flex-wrap items-center gap-1.5 border-b border-border px-3 py-2" data-testid="smart-chips">
-              <span className="text-[10px] font-semibold uppercase tracking-wide text-text-muted">Understood</span>
-              {smart.chips.map((c) => (
-                <span key={c.token} className="inline-flex items-center gap-1 rounded-full bg-accent-tint px-2 py-0.5 text-fs-caption font-medium text-accent">{c.label}
-                  <button type="button" aria-label={`Remove ${c.label}`} onClick={() => setSkip((x) => [...x, c.token])} className="hover:text-text"><X size={11} /></button></span>
+              {smart.words.map((c) => (
+                <button key={c.typed} type="button" aria-label={`Search without ${c.typed}`} onClick={() => setSkip((x) => [...x, c.typed])}
+                  className={`gs-chip inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-fs-caption font-medium ${c.label ? 'bg-accent-tint text-accent' : 'border border-border text-text-muted'}`}>
+                  {c.label ? `${c.label === 'Month' ? 'ETD or ETA' : c.label}: ${c.word}` : `${c.typed}: not found`}<X size={12} aria-hidden /></button>
               ))}
-              {(smart.unmatched ?? []).map((u) => <span key={u} className="rounded-full bg-accent-tint px-2 py-0.5 text-[11px] text-text-muted" title="Not found in any booking">{u}?</span>)}
             </div>
           )}
-          {hits.length === 0 && pending > 0 ? (
+          {hits.length === 0 && (pending > 0 || reading) ? (
             <p className="px-3 py-4 text-center text-fs-caption text-text-muted" role="status">Searching…</p>
           ) : hits.length === 0 ? (
             <p className="px-3 py-4 text-center text-fs-caption text-text-muted">
@@ -461,7 +483,7 @@ export function GlobalSearch({ wide = false }: { /** the big box of the Everythi
                 <div key={`${hit.group}-${hit.id}-${hit.title}`} role="presentation">
                   {header && (
                     <p role="presentation" className="px-3 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-wide text-text-muted">
-                      {header}
+                      {header}{header === 'Closest bookings' && smart ? ' · none has all the words' : ''}
                     </p>
                   )}
                   <button
@@ -476,9 +498,14 @@ export function GlobalSearch({ wide = false }: { /** the big box of the Everythi
                     data-hit
                     className={`block w-full px-3 py-2 text-left ${i === cursor ? 'bg-accent-tint' : ''}`}
                   >
-                    <span className={`block text-fs-table font-medium text-text ${hit.group === 'Actions' || hit.group === 'My Views' ? '' : 'font-mono'}`}>{hit.title}</span>
-                    <span className="block truncate text-fs-caption text-text-muted">{hit.subtitle}</span>
+                    <span className="flex items-baseline justify-between gap-3"><span className={`text-fs-table font-medium text-text ${hit.group === 'Actions' || hit.group === 'My Views' ? '' : 'font-mono'}`}>{hit.title}</span>
+                      {hit.booking?.status && <span className="shrink-0 text-fs-caption font-semibold text-accent">{hit.booking.status}</span>}</span>
+                    <span className={`block text-fs-caption text-text-muted ${hit.booking ? '' : 'truncate'}`}>{hit.subtitle}</span>
+                    {hit.booking && <span className="block text-fs-caption text-text-muted">{hit.booking.facts}</span>}
                   </button>
+                  {hit.booking && (briefOf === hit.id ? <SearchBrief kind={hit.booking.kind} id={hit.id} /> : (
+                    <button type="button" tabIndex={-1} className="gs-more mb-1 ml-3 inline-flex items-center gap-1 text-fs-caption font-semibold text-accent hover:underline" onClick={() => setBrief(hit.id)}>What is going on<ChevronDown size={13} aria-hidden /></button>
+                  ))}
                 </div>
               )
             })}
