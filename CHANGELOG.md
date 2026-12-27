@@ -2,6 +2,16 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 27 Dec 2026: a search that says what is going on
+
+Built in Kin/Rks Dev (`kr/010`). RKS and Kinetic.
+
+- **010** The search finds a booking by any words in any order, small typing mistakes too. When no booking has all the words, the closest ones are shown and it says so. The first match opens with its stage and what is left to do. Each company finds only its own bookings.
+
+**Live steps:** SQL 4003, then the website.
+
+**Roll back:** the website of before (Kin/Rks 009), then `4003_undo.sql`. Nothing is saved by it.
+
 ## 27 Dec 2026: 40' reefer charges on the Local charges page
 
 Built in Kin/Rks Dev (`kr/009`). Kinetic only.
