@@ -220,3 +220,28 @@ export function zohoOwnBalance(c: { outstanding_receivable?: number | null; outs
 }
 /** All Zoho documents listed, added up to today (Dr positive), to set beside Zoho's own balance. */
 export const zohoListedTotal = (docs: ErpLedgerDoc[]) => r2(docs.reduce((s, d) => s + signed(d), 0))
+
+/* ── What a customer owes and what credit is free, today (kr/012) ── */
+export interface Standing { /** still to pay on issued invoices and debit notes */ owes: number; /** advances not used yet, plus money paid too much */ free: number; /** owes less free: positive = still to pay, negative = in credit */ net: number; advances: number }
+const SALES = new Set<LedgerKind>(['Sales invoice', 'Debit note', 'Credit note', 'Receipt', 'Advance received'])
+/**
+ * The customer side only; purchase bills are not in it. Net is the ledger's own balance of these lines, so the figures and the ledger cannot disagree.
+ * An advance counts once: its ledger line is the money coming in, "unapplied" is what is still free of it. Whatever the period on screen, this is today's standing.
+ */
+export function customerStanding(docs: ErpLedgerDoc[], opening: LedgerOpening | null): Standing {
+  const cut = opening?.date ?? null
+  const live = docs.filter((d) => SALES.has(d.kind) && (!cut || String(d.date).slice(0, 10) > cut))
+  const net = r2(Number(opening?.amount || 0) + live.reduce((s, d) => s + signed(d), 0))
+  const advances = r2(docs.reduce((s, d) => s + (d.kind === 'Advance received' ? Math.max(0, Number(d.unapplied_inr) || 0) : 0), 0))
+  // paid more than the invoice: what is due on it is below zero, in the invoice's own currency
+  const over = live.reduce((s, d) => s + ((d.kind === 'Sales invoice' || d.kind === 'Debit note') && Number(d.open_amount) < -0.005 ? -Number(d.open_amount) * (Number(d.amount) ? Number(d.amount_inr) / Number(d.amount) : 1) : 0), 0)
+  let free = r2(advances + over), owes = r2(net + free)
+  if (owes < 0) { free = r2(free - owes); owes = 0 } // a credit note with nothing left to set it against
+  return { owes, free, net, advances }
+}
+/** The same three from Zoho Books, for a party linked there; null when Zoho gave no figure. */
+export function zohoStanding(c: { outstanding_receivable?: number | null; unused_credits_receivable?: number | null } | null | undefined): Standing | null {
+  if (c?.outstanding_receivable == null) return null
+  const owes = r2(Number(c.outstanding_receivable)), free = r2(Number(c.unused_credits_receivable ?? 0))
+  return { owes, free, net: r2(owes - free), advances: 0 }
+}

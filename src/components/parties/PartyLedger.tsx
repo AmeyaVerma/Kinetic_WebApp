@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom'
 import { AlertTriangle, BookOpen, Plus } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
 import { fmtDate } from '../../lib/dates'
-import { amt, balanceMeaning, buildLedger, compareLedgers, drCr, erpEntries, zohoListedTotal, zohoOwnBalance, type CompareStatus, type ErpLedgerDoc } from '../../lib/partyLedger'
+import { amt, balanceMeaning, buildLedger, compareLedgers, customerStanding, drCr, erpEntries, zohoListedTotal, zohoOwnBalance, zohoStanding, type CompareStatus, type ErpLedgerDoc } from '../../lib/partyLedger'
 import { gstTreatmentLabel } from '../../lib/gstTreatment'
 import { downloadBlob, writeWorkbook } from '../../lib/xlsxBook'
 import { logExport } from '../../lib/exportLog'
@@ -13,6 +13,7 @@ import { Select, TextInput } from '../ui/Field'
 import { askText } from '../ui/askText'
 import { toastError, toastOk } from '../ui/Toast'
 import { Loading } from '../ui/Loading'
+import { PartyStanding } from './PartyStanding'
 
 interface PartyInfo {
   id: string; name: string; legal_name: string; gstin: string | null; customer_type: string | null; gst_treatment: string | null
@@ -108,6 +109,12 @@ export function PartyLedger({ partyId }: { partyId: string }) {
   const listed = zoho ? zohoListedTotal(zoho.docs) : null
   const gap = own != null && listed != null ? Math.round((own - listed) * 100) / 100 : null
 
+  // kr/012: where the customer stands today; Zoho's own figures when the ledger on screen is read from Zoho
+  const vendorSide = info.docs.some((d) => d.kind === 'Vendor bill' || d.kind === 'Advance paid'), salesSide = info.docs.some((d) => d.kind === 'Sales invoice' || d.kind === 'Advance received')
+  const books = source === 'erp' ? null : zohoStanding(zoho?.contact)
+  const standing = source !== 'erp' && !zoho ? null : books ?? customerStanding(info.docs, opening)
+  const showStanding = standing && (salesSide || !vendorSide || standing.owes > 0 || standing.free > 0)
+
   // ── advances (1540) ──
   const canAdv = !!(p.can_receive || p.can_pay)
   const openAdvForm = () => setAdvForm({ direction: p.can_receive ? 'Received' : 'Paid', on: today, currency: 'INR', fx: '1', amount: '', mode: 'Bank transfer', reference: '', note: '' })
@@ -202,6 +209,7 @@ export function PartyLedger({ partyId }: { partyId: string }) {
   )
   return (
     <div className="space-y-3" data-testid="party-ledger">
+      {showStanding && <PartyStanding s={standing} from={books ? 'Zoho Books' : 'the ERP'} vendor={vendorSide} />}
       <div className="flex flex-wrap items-end gap-3">
         <div>
           <p className="mb-0.5 text-[11px] font-semibold text-muted">Source</p>
