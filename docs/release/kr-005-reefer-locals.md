@@ -7,4 +7,4 @@
 - Database: `4002_reefer_locals.sql`, before the website, after 4001.
 - Check: `node tests/invoice/reefer.test.mjs`, `tests/invoice/reefer-db.sh <local copy>`.
 - Roll back: the website of before, then `4002_undo.sql` (the rates stay in `lc_sheets_kept_4002` and `lc_sheet_bookings_kept_4002`).
-- NOT approved for live yet: previews first.
+- Approved for live by Siddharth after the previews, 27 Dec.
