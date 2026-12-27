@@ -147,13 +147,14 @@ begin
   -- empties, also on a closed job order; nothing else of it moves
   perform pg_temp.no(format('update cfs_containers set empty_date = %L where id = %L', td - 2, a), 'before CFS OUT');
   perform pg_temp.no(format('update cfs_containers set empty_date = %L where id = %L', td - 5, d), 'before CFS IN');
-  update public.cfs_invoices set needs_refresh = false where id = inv; perform public.cfs_issue_invoice(inv);
-  insert into public.cfs_receipts (tenant_id, invoice_id, received_on, mode, reference, amount) values (t, inv2, td, 'Cash', 'R1', 1180); perform public.cfs_issue_invoice(inv2);
+  update public.cfs_invoices set needs_refresh = false where id = inv; perform pg_temp.no(format('select cfs_issue_invoice(%L)', inv), 'not approved yet'); perform public.cfs_decide_proforma(inv, true); perform public.cfs_issue_invoice(inv);
+  insert into public.cfs_receipts (tenant_id, invoice_id, received_on, mode, reference, amount) values (t, inv2, td, 'Cash', 'R1', 1180); perform public.cfs_decide_proforma(inv2, true); perform public.cfs_issue_invoice(inv2);
   -- 3903: a proforma goes by its own number; the tax number comes when it is issued, once in the company
   perform pg_temp.no(format('select cfs_save_invoice(%L, %L)', jsonb_build_object('partner_code', 'MSWC', 'customer_id', cr), '[{"description":"H","qty":1,"rate":10}]'), 'proforma number');
   inv2 := public.cfs_save_invoice(jsonb_build_object('partner_code', 'DRT', 'proforma_no', 'PI/1', 'customer_id', cr), '[{"description":"H","qty":1,"rate":100}]');
   if (select invoice_no from public.cfs_invoices where id = inv2) <> 'PI/1' then raise exception 'FAIL: a draft goes by its proforma number'; end if;
   perform pg_temp.no(format('select cfs_save_invoice(%L, %L)', jsonb_build_object('partner_code', 'DRT', 'proforma_no', 'pi/1', 'invoice_no', 'Z/9', 'customer_id', cr), '[{"description":"H","qty":1,"rate":10}]'), 'already used');
+  perform public.cfs_decide_proforma(inv2, true);
   perform pg_temp.no(format('select cfs_issue_invoice(%L, %L)', inv2, 'T/50'), 'paid in full');
   insert into public.cfs_receipts (tenant_id, invoice_id, received_on, mode, reference, amount) values (t, inv2, td, 'Cash', 'R2', 118);
   perform pg_temp.no(format('select cfs_issue_invoice(%L)', inv2), 'its own number');
@@ -222,6 +223,55 @@ begin
     set local role authenticated;
     if (select count(*) from public.cfs_buy_tariffs) + (select count(*) from public.cfs_buy_rates) > 0 then raise exception 'FAIL: the yard reads the buying rates'; end if;
     begin perform public.cfs_save_buy_tariff(h || '{"start_date":"2026-12-28","from_version":2}', ok); raise exception 'FAIL: the yard saved rates'; exception when others then if sqlerrm like 'FAIL%' then raise; end if; end;
+    reset role;
+  end;
+  -- 3907: a tariff is edited in place or as a next version, whole, by the right person; blank free days come from it; extra storage days stop the gate; a proforma needs its approval; notices once per stage
+  perform set_config('t.uid', adm::text, true), set_config('t.admin', '1', true);
+  declare c3 uuid; f uuid; f2 uuid; j uuid; b1 uuid; i1 uuid; ln jsonb := '[{"cargo_type":"General","delivery":"Factory destuff","jo_type":"DPD","size":"20","item_name":"Handling","rate":100}]'; ad jsonb := '[{"code":"scan","label":"Scan","size":"20","rate":10},{"code":"scan","label":"Scan","size":"40","rate":20}]';
+    sl jsonb := '[{"day_from":1,"day_to":3,"rate20":1,"rate40":2},{"day_from":4,"rate20":3,"rate40":4}]'; ea timestamptz; x jsonb; il jsonb := '[{"description":"Handling","charge_code":"handling","qty":1,"rate":100}]';
+  begin
+    insert into public.cfs_customers (tenant_id, zoho_id, name) values (t, 'T-3907', 'Sample Slab Importer') returning id into c3;
+    insert into public.cfs_tariffs (tenant_id, customer_id, customer_name, partner_code, name, start_date) values (t, c3, 'Sample Slab Importer', 'MSWC', 'S', td - 30) returning id into f;
+    set local role authenticated;
+    foreach x in array array[jsonb_build_array(sl->0), jsonb_build_array(sl->1), jsonb_build_array(sl->0, sl->1 || '{"day_from":5}'), jsonb_build_array(sl->1 || '{"day_from":1}', sl->1)] loop
+      begin perform public.cfs_save_tariff(f, false, '{}', ln, ad, x); raise exception 'FAIL: wrong slabs saved: %', x; exception when others then if sqlerrm like 'FAIL%' then raise; end if; end;
+    end loop;
+    begin perform public.cfs_save_tariff(f, false, '{}', ln, ad || (ad->0), sl); raise exception 'FAIL: a charge twice'; exception when others then if sqlerrm not like '%twice%' then raise; end if; end;
+    perform public.cfs_save_tariff(f, false, '{"free_days":"5"}', ln, ad, sl);
+    select edited_at into ea from public.cfs_tariffs where id = f;
+    begin perform public.cfs_save_tariff(f, false, '{"free_days":"6"}', ln, ad, sl); raise exception 'FAIL: a stale tariff form was saved'; exception when others then if sqlerrm not like '%someone else%' then raise; end if; end;
+    perform public.cfs_save_tariff(f, false, jsonb_build_object('free_days', '5', 'edited_at', ea), jsonb_build_array(ln->0 || '{"rate":120}'), jsonb_build_array(ad->0), sl);
+    if (select rate from public.cfs_tariff_lines where tariff_id = f) <> 120 or (select count(*) from public.cfs_tariff_addons where tariff_id = f) <> 1 or (select count(*) from public.cfs_tariff_slabs where tariff_id = f) <> 2 then raise exception 'FAIL: the tariff was not edited in place'; end if;
+    select edited_at into ea from public.cfs_tariffs where id = f;
+    begin perform public.cfs_save_tariff(f, true, jsonb_build_object('start_date', td - 30, 'edited_at', ea), ln, ad, sl); raise exception 'FAIL: two versions on one day'; exception when others then if sqlerrm not like '%must start after%' then raise; end if; end;
+    f2 := public.cfs_save_tariff(f, true, jsonb_build_object('start_date', td - 1, 'free_days', '7', 'edited_at', ea), ln, ad, sl);
+    if (select status from public.cfs_tariffs where id = f) <> 'old' or (select version from public.cfs_tariffs where id = f2) <> 2 or (select rate from public.cfs_tariff_lines where tariff_id = f) <> 120 then raise exception 'FAIL: the next version'; end if;
+    begin perform public.cfs_save_tariff(f, false, '{}', ln, ad, sl); raise exception 'FAIL: an old version was edited'; exception when others then if sqlerrm not like '%running version%' then raise; end if; end;
+    reset role;
+    insert into public.cfs_job_orders (tenant_id, partner_code, customer_id, customer_name, mbl_no, eta, status, delivery_type) values (t, 'MSWC', c3, 'Sample Slab Importer', 'BL-3907', td, 'ready', 'loaded') returning id into j;
+    insert into public.cfs_containers (tenant_id, job_order_id, container_no, size, port_in_date) values (t, j, 'ABCD3907001', '20GP', td - 12) returning id into b1;
+    perform pg_temp.no(format('update cfs_containers set cfs_in_date = %L, port_out_date = %L where id = %L', td - 9, td - 13, b1), 'before port in');
+    perform pg_temp.no(format('update cfs_containers set cfs_in_date = %L, port_out_date = %L where id = %L', td - 9, td - 8, b1), 'after CFS IN');
+    update public.cfs_containers set cfs_in_date = td - 9, trailer_no = 'mh 04 ab 1234', condition_remark = ' dent on left side ' where id = b1;
+    if (select concat_ws('|', free_days, port_out_date - td, trailer_no, condition_remark) from public.cfs_containers where id = b1) <> '5|-9|MH04AB1234|dent on left side' then raise exception 'FAIL: CFS IN: %', (select concat_ws('|', free_days, port_out_date - td, trailer_no, condition_remark) from public.cfs_containers where id = b1); end if;
+    i1 := public.cfs_save_invoice(jsonb_build_object('partner_code', 'MSWC', 'proforma_no', 'P-3907', 'customer_id', c3, 'job_order_id', j, 'delivery_date', td - 2), il, jsonb_build_array(jsonb_build_object('container_id', b1, 'container_no', 'ABCD3907001', 'storage_to', td - 2)));
+    if (select delivery_date from public.cfs_invoices where id = i1) <> td - 2 then raise exception 'FAIL: the delivery date'; end if;
+    if pg_temp.miss(b1, td) not like '%an invoice for 2 more days of storage' or pg_temp.miss(b1, td - 2) like '%of storage%' then raise exception 'FAIL: extra days: %', pg_temp.miss(b1, td); end if;
+    perform public.cfs_save_invoice(jsonb_build_object('partner_code', 'MSWC', 'proforma_no', 'P-3907B', 'customer_id', c3, 'job_order_id', j), il, jsonb_build_array(jsonb_build_object('container_id', b1, 'container_no', 'ABCD3907001', 'storage_to', td)));
+    if pg_temp.miss(b1, td) like '%of storage%' then raise exception 'FAIL: the extra days are billed'; end if;
+    perform pg_temp.no(format('update cfs_invoices set approved_at = now() where id = %L', i1), 'Approve step');
+    perform pg_temp.no(format('select cfs_decide_proforma(%L, false)', i1), 'reason');
+    perform public.cfs_decide_proforma(i1, false, 'Rate is wrong'); perform public.cfs_decide_proforma(i1, true);
+    if (select approve_note from public.cfs_invoices where id = i1) is not null then raise exception 'FAIL: the note stays after the approval'; end if;
+    perform public.cfs_save_invoice(jsonb_build_object('id', i1, 'partner_code', 'MSWC', 'proforma_no', 'P-3907', 'customer_id', c3, 'job_order_id', j), il);
+    if (select approved_at from public.cfs_invoices where id = i1) is not null then raise exception 'FAIL: a changed proforma is still approved'; end if;
+    insert into public.cfs_notices (tenant_id, container_id, job_order_id, stage, sent_on, sent_to) values (t, b1, j, 30, td, 'Importer');
+    perform pg_temp.no(format('insert into cfs_notices (tenant_id, container_id, job_order_id, stage, sent_on, sent_to) values (%L, %L, %L, 30, %L, %L)', t, b1, j, td, 'Line'), 'duplicate');
+    perform set_config('t.admin', '', true), set_config('t.uid', ops::text, true), set_config('t.keys', k_ops, true);
+    perform pg_temp.no(format('select cfs_decide_proforma(%L, true)', i1), 'approvals tick'); perform pg_temp.no(format('select cfs_save_tariff(%L, false, %L, %L, %L, %L)', f2, '{}', ln, ad, sl), 'Not allowed');
+    set local role authenticated;
+    if (select count(*) from public.cfs_tariff_slabs) > 0 then raise exception 'FAIL: the yard reads the slabs'; end if;
+    if (select count(*) from public.cfs_notices) <> 1 then raise exception 'FAIL: the yard does not see the notices'; end if;
     reset role;
   end;
 end $$;
