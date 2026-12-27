@@ -26,4 +26,4 @@ A real login on the live site. Reading a real MSWC bill from a PDF against these
 - The empty box rate from day 11 (partly hidden in the photo).
 
 ## Undo
-Website: revert the merge commit. SQL: `3906_undo.sql`; it refuses while buying rates exist, so delete those first (`delete from public.cfs_buy_tariffs`), only if they are kept elsewhere.
+Website: revert the merge commit. SQL: `3906_undo.sql`; it refuses while buying rates exist, so delete those first (`delete from public.cfs_buy_rates; delete from public.cfs_buy_tariffs;`), only if they are kept elsewhere.
