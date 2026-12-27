@@ -5,12 +5,13 @@ import { Button } from '../../components/ui/Button'
 import { toast } from '../../components/ui/Toast'
 import { useYard, type YardRow } from '../../lib/cfs/yard'
 import { useRows, daysBetween, fmtDate, inr, todayIso } from '../../lib/cfs/core'
-import { containerServices, type SvcBox, type TAddonD, type TLineD } from '../../lib/cfs/charges'
+import { containerServices, groupServices, type ChargeDef, type Slab, type SvcBox, type TAddonD, type TLineD } from '../../lib/cfs/charges'
 import { Card, Chip, ErrorLine, ExportBar, Input, Note, Pills, Table, Td, Tr, useCan } from '../../components/cfs/ui'
 import { BulkBar, BulkNote, runMany, useStep, useTicks, type BulkResult } from '../../components/cfs/Bulk'
 import { Stat } from '../../components/ops/ui'
 import { FxHeroFigures } from '../../components/cfs/FxCards'
-import { playMoment } from '../../lib/moments'
+import { CfsInModal, NoticeModal, noticeDue, type Notice } from '../../components/cfs/YardModals'
+import { jobTariff, type TTariff } from '../../lib/cfs/tariff'
 import { FreeDaysBar } from '../../components/ui/Moments'
 import { useBackState } from '../../lib/backState'
 
@@ -62,8 +63,7 @@ export function CfsPipelinePage() {
 export function CfsPortPage() {
   const y = useYard(); const can = useCan(); const step = useStep()
   const [err, setErr] = useState<string | null>(null)
-  const [dates, setDates] = useState<Record<string, string>>({})
-  const [fd, setFd] = useState<Record<string, string>>({})
+  const [open, setOpen] = useState<YardRow | null>(null)
   const age = (r: YardRow) => daysBetween(r.c.port_in_date, y.today) ?? 0
   const use = can('cfs.incfs.use')
   const t = useTicks(y.port.map((r) => r.c.id)); const [bulk, setBulk] = useState(todayIso()); const [bulkFree, setBulkFree] = useState(''); const [res, setRes] = useState<BulkResult | null>(null)
@@ -71,11 +71,6 @@ export function CfsPortPage() {
     const free = freeText.trim() === '' ? null : Number(freeText)
     if (free != null && (!Number.isInteger(free) || free < 0 || free > 365)) return 'Free days must be a whole number, or blank for the tariff.'
     return step(r, { cfs_in_date: d, ...(free != null ? { free_days: free } : {}) }, 'cfs_in', `CFS IN ${fmtDate(d)}${free != null ? `, ${free} free days` : ''}`)
-  }
-  const cfsIn = async (r: YardRow) => {
-    const d = dates[r.c.id] || todayIso()
-    const e = await save(r, d, fd[r.c.id] ?? '')
-    if (e) setErr(e); else { setErr(null); toast(`CFS IN recorded. ${fmtDate(d)} is day 1 of the free days.`); playMoment('gatein', 'In the CFS', r.c.container_no); y.reload() }
   }
   const allIn = async () => { setErr(null); setRes(await runMany(y.port.filter((r) => t.has(r.c.id)), 'in the CFS', (r) => save(r, bulk || todayIso(), bulkFree))); y.reload() }
   return (
@@ -89,25 +84,30 @@ export function CfsPortPage() {
       <ErrorLine msg={err ?? y.error} />
       <BulkNote r={res} onClose={() => setRes(null)} />
       <BulkBar n={t.n} onClear={t.clear}><span>CFS IN date</span><Input type="date" className="w-[150px]" value={bulk} onChange={(e) => setBulk(e.target.value)} /><span>Free days</span><Input className="w-[100px]" inputMode="numeric" placeholder="per tariff" value={bulkFree} onChange={(e) => setBulkFree(e.target.value)} /><Button size="sm" onClick={allIn}>CFS IN for {t.n}</Button></BulkBar>
-      <Table head={[...(use ? [t.head] : []), ...cols, 'Port in', 'At port', 'CFS IN date', 'Free days', '']} loading={y.loading} art="yard" empty="No container is waiting at the port.">
+      <Table head={[...(use ? [t.head] : []), ...cols, 'Port in', 'At port', '']} loading={y.loading} art="yard" empty="No container is waiting at the port.">
         {y.port.map((r) => (
           <Tr key={r.c.id} red={age(r) > y.redDays}>{use && <Td>{t.box(r.c.id, r.c.container_no)}</Td>}{base(r)}<Td>{fmtDate(r.c.port_in_date)}</Td><Td><Chip tone={age(r) > y.redDays ? 'red' : 'gray'}>{age(r)} days</Chip></Td>
-            {use ? <><Td><Input type="date" className="w-[150px]" value={dates[r.c.id] ?? ''} onChange={(e) => setDates({ ...dates, [r.c.id]: e.target.value })} /></Td><Td><Input className="w-[80px]" inputMode="numeric" placeholder="per tariff" value={fd[r.c.id] ?? ''} onChange={(e) => setFd({ ...fd, [r.c.id]: e.target.value })} /></Td><Td><Button size="sm" onClick={() => cfsIn(r)}>CFS IN</Button></Td></> : <><Td /><Td /><Td /></>}</Tr>
+            <Td>{use && <Button size="sm" onClick={() => setOpen(r)}>CFS IN</Button>}</Td></Tr>
         ))}
       </Table>
+      {open && <CfsInModal r={open} onClose={() => setOpen(null)} onDone={() => { setOpen(null); y.reload() }} />}
     </>
   )
 }
 
 // ------------------------------------------------------------------ in CFS
 export function CfsInCfsPage() {
-  const y = useYard(); const nav = useNavigate()
-  const [f, setF] = useBackState<'all' | 'ending' | 'long' | 'over'>('cfs-incfs.f', 'all')
-  const rows = y.inCfs.filter((r) => f === 'all' || (f === 'ending' && y.freeEnding.includes(r)) || (f === 'long' && y.longOut.includes(r)) || (f === 'over' && (y.fd(r)?.left ?? 0) < 0))
+  const y = useYard(); const nav = useNavigate(); const can = useCan()
+  const sent = useRows<Notice>('cfs_notices', { limit: 20000 })
+  const [open, setOpen] = useState<YardRow | null>(null); const [notice, setNotice] = useState<{ stage: number; rows: YardRow[] } | null>(null)
+  const due = (r: YardRow) => (sent.loading ? null : noticeDue(r.c.cfs_in_date, y.today, sent.rows, r.c.id))
+  const lastSent = (r: YardRow) => sent.rows.filter((n) => n.container_id === r.c.id).sort((a, b) => b.stage - a.stage)[0]
+  const [f, setF] = useBackState<'all' | 'ending' | 'long' | 'over' | 'notice'>('cfs-incfs.f', 'all')
+  const rows = y.inCfs.filter((r) => f === 'all' || (f === 'ending' && y.freeEnding.includes(r)) || (f === 'long' && y.longOut.includes(r)) || (f === 'over' && (y.fd(r)?.left ?? 0) < 0) || (f === 'notice' && !!due(r)))
   const dayNo = (r: YardRow) => (daysBetween(r.c.cfs_in_date, y.today) ?? 0) + 1
   return (
     <>
-      <PageHeader title="In CFS" subtitle="The CFS IN date is day 1 of the free days." actions={<ExportBar name="in-cfs" headers={[...cols, 'CFS IN', 'Day', 'Free days left']} rows={rows.map((r) => [r.c.container_no, r.jo.jo_no, r.jo.customer_name, r.jo.line, r.jo.partner_code, r.jo.jo_type, r.c.cfs_in_date, dayNo(r), y.fd(r)?.left ?? ''])} />} />
+      <PageHeader title="In CFS" subtitle="The CFS IN date is day 1 of the free days." actions={<ExportBar name="in-cfs" headers={[...cols, 'Port out', 'CFS IN', 'Day', 'Free days left', 'Trailer', 'Condition', 'Notice due']} rows={rows.map((r) => [r.c.container_no, r.jo.jo_no, r.jo.customer_name, r.jo.line, r.jo.partner_code, r.jo.jo_type, r.c.port_out_date, r.c.cfs_in_date, dayNo(r), y.fd(r)?.left ?? '', r.c.trailer_no, r.c.condition_remark, due(r) ?? ''])} />} />
       <ErrorLine msg={y.error} />
       <FxHeroFigures>{[
         <Stat key="a" label="In CFS now" value={y.loading ? undefined : y.inCfs.length} note={`${y.teu} TEU`} onClick={() => setF('all')} />,
@@ -115,12 +115,15 @@ export function CfsInCfsPage() {
         <Stat key="o" label="Past free days" value={y.loading ? undefined : y.inCfs.filter((r) => (y.fd(r)?.left ?? 0) < 0).length} tone={y.inCfs.some((r) => (y.fd(r)?.left ?? 0) < 0) ? 'danger' : undefined} note="Ground rent running" onClick={() => setF('over')} />,
         <Stat key="l" label="Long outstanding" value={y.loading ? undefined : y.longOut.length} tone={y.longOut.length ? 'danger' : undefined} note={`Over ${y.longDays} days`} onClick={() => setF('long')} />,
       ]}</FxHeroFigures>
-      <Pills value={f} onChange={setF} items={[{ key: 'all', label: 'All', n: y.inCfs.length }, { key: 'ending', label: 'Free days ending', n: y.freeEnding.length }, { key: 'over', label: 'Free days over', n: y.inCfs.filter((r) => (y.fd(r)?.left ?? 0) < 0).length }, { key: 'long', label: 'Long outstanding', n: y.longOut.length }]} />
-      <Table head={[...cols, 'CFS IN', 'Day', 'Free days', 'Customs']} loading={y.loading} art="yard" empty="Nothing in the CFS.">
+      <Pills value={f} onChange={setF} items={[{ key: 'all', label: 'All', n: y.inCfs.length }, { key: 'ending', label: 'Free days ending', n: y.freeEnding.length }, { key: 'over', label: 'Free days over', n: y.inCfs.filter((r) => (y.fd(r)?.left ?? 0) < 0).length }, { key: 'long', label: 'Long outstanding', n: y.longOut.length }, { key: 'notice', label: 'Notice due', n: y.inCfs.filter((r) => !!due(r)).length }]} />
+      <Table head={[...cols, 'CFS IN', 'Trailer', 'Day', 'Free days', 'Customs', '']} loading={y.loading} art="yard" empty="Nothing in the CFS.">
         {rows.map((r) => { const d = y.fd(r); return (
-          <Tr key={r.c.id} onClick={() => nav(`/cfs/job-orders/${r.jo.id}`)}>{base(r)}<Td>{fmtDate(r.c.cfs_in_date)}</Td><Td right>{dayNo(r)}</Td>
-            <Td>{d ? (d.left >= 0 ? <Chip tone={d.left <= y.alertDays ? 'amber' : 'green'}>{d.left} left</Chip> : <Chip tone="red">{-d.left} over</Chip>) : <span className="text-mut">not set</span>}{d && !!r.c.free_days && <FreeDaysBar left={d.left} total={r.c.free_days} warn={y.alertDays} />}</Td><Td>{r.c.customs_status ?? <span className="text-mut">none</span>}</Td></Tr>) })}
+          <Tr key={r.c.id} onClick={() => nav(`/cfs/job-orders/${r.jo.id}`)}>{base(r)}<Td>{fmtDate(r.c.cfs_in_date)}</Td><Td>{r.c.trailer_no ?? <span className="text-mut">not set</span>}{r.c.condition_remark && <span className="block max-w-[200px] text-[12px] text-mut">{r.c.condition_remark}</span>}</Td><Td right>{dayNo(r)}</Td>
+            <Td>{d ? (d.left >= 0 ? <Chip tone={d.left <= y.alertDays ? 'amber' : 'green'}>{d.left} left</Chip> : <Chip tone="red">{-d.left} over</Chip>) : <span className="text-mut">not set</span>}{d && !!r.c.free_days && <FreeDaysBar left={d.left} total={r.c.free_days} warn={y.alertDays} />}</Td><Td>{r.c.customs_status ?? <span className="text-mut">none</span>}</Td>
+            <Td><span className="flex flex-col items-start gap-1.5" onClick={(e) => e.stopPropagation()}>{can('cfs.incfs.use') && <Button size="sm" variant="secondary" onClick={() => setOpen(r)}>Details</Button>}{due(r) ? can('cfs.docs.use') ? <Button size="sm" onClick={() => { const st = due(r)!; setNotice({ stage: st, rows: y.inCfs.filter((x) => x.jo.id === r.jo.id && due(x) === st) }) }}><span title={`${due(r)} day notice to the importer and the line`}>Notice {due(r)}</span></Button> : <Chip tone="amber">{due(r)} day notice due</Chip> : lastSent(r) ? <span className="whitespace-nowrap text-[12px] text-mut">{lastSent(r)!.stage} day notice sent {fmtDate(lastSent(r)!.sent_on)}</span> : null}</span></Td></Tr>) })}
       </Table>
+      {open && <CfsInModal r={open} onClose={() => setOpen(null)} onDone={() => { setOpen(null); y.reload() }} />}
+      {notice && <NoticeModal {...notice} onClose={() => setNotice(null)} onDone={() => { setNotice(null); sent.reload() }} />}
     </>
   )
 }
@@ -132,7 +135,8 @@ export function CfsCustomsPage() {
   const y = useYard(); const can = useCan(); const step = useStep()
   const lines = useRows<TLineD>('cfs_tariff_lines', { limit: 5000 })
   const addons = useRows<TAddonD>('cfs_tariff_addons', { limit: 5000 })
-  const tariffs = useRows<{ id: string; storage_rate: number | null }>('cfs_tariffs', { select: 'id, storage_rate', limit: 2000 })
+  const tariffs = useRows<TTariff>('cfs_tariffs', { select: 'id, customer_id, customer_name, partner_code, version, start_date, status, storage_rate, free_days, source, storage_from', limit: 3000 })
+  const slabs = useRows<Slab>('cfs_tariff_slabs', { limit: 5000 }); const defs = useRows<ChargeDef>('cfs_charges')
   const [err, setErr] = useState<string | null>(null)
   const [f, setF] = useBackState<'todo' | 'all'>('cfs-customs.f', 'todo')
   const money = can('cfs.tariffs.view') || can('cfs.invoices.view')
@@ -149,7 +153,8 @@ export function CfsCustomsPage() {
   const lockAll = !can('cfs.customs.use')
   const t = useTicks(rows.map((r) => r.c.id)); const [res, setRes] = useState<BulkResult | null>(null)
   const setMany = async (p: Pat, what: string, done: string) => { setErr(null); setRes(await runMany(rows.filter((r) => t.has(r.c.id)), done, (r) => step(r, p as Record<string, unknown>, 'customs', what))); t.clear(); y.reload() }
-  const services = (r: YardRow) => containerServices(r.c as unknown as SvcBox, r.jo, { lines: lines.rows, addons: addons.rows, defs: [], storageRate: tariffs.rows.find((t) => t.id === r.jo.tariff_id)?.storage_rate ?? null, today: y.today })
+  // the same tariff and rules as the invoice: the customer on the job order
+  const services = (r: YardRow) => { const tf = jobTariff(tariffs.rows, r.jo, r.jo.partner_code, y.today); const s = containerServices(r.c as unknown as SvcBox, { ...r.jo, tariff_id: tf?.id ?? null }, { lines: lines.rows, addons: addons.rows, defs: defs.rows, storageRate: tf?.storage_rate ?? null, slabs: slabs.rows, storageFrom: tf?.storage_from, freeDays: tf?.free_days, today: y.today }); return { rows: groupServices(s.rows), notes: s.notes } }
   const exam = (c: YardRow['c']) => (c.below25 ? 'below' : c.above25 ? 'above' : 'none')
 
   return (
@@ -182,10 +187,11 @@ export function CfsCustomsPage() {
                     <select className={sel} disabled={lock} value={r.c.scan_type} onChange={(e) => patch(r, { scan_type: e.target.value as 'NA' | 'D' | 'M' }, `scan ${e.target.value}`)}><option value="NA">NA</option><option value="D">D scan</option><option value="M">M scan</option></select></label>
                   <label className="flex items-center gap-2 text-[13.5px]">Status
                     <select className={sel} disabled={lock} value={r.c.customs_status ?? ''} onChange={(e) => patch(r, { customs_status: e.target.value || null }, `customs ${e.target.value || 'status cleared'}`)}><option value="">Not started</option><option>Pending</option><option>Examined</option><option>Cleared</option></select></label>
+                  {r.c.scan_type !== 'NA' && !r.c.scan_done && <p className={`text-[12.5px] sm:col-span-2 ${r.c.trailer_no ? 'text-mut' : 'text-wa'}`}>{r.c.trailer_no ? `Scan: move it on the same trailer, ${r.c.trailer_no}.` : 'Scan: it must move on the trailer it came on, and that number is not recorded. Add it in In CFS, Details.'}</p>}
                 </div>
                 {money ? (
                   <div className="text-[13px]"><b className="mb-1 block text-[12px] uppercase tracking-[0.06em] text-mut">Draft invoice lines</b>
-                    {sv.rows.map((x, i) => <div key={i} className="flex justify-between border-b border-line py-1"><span>{x.label}{x.qty > 1 ? ` x ${x.qty}` : ''}</span><span className={x.rate == null ? 'text-wa' : ''}>{x.rate == null ? 'no price' : inr(x.rate * x.qty)}</span></div>)}
+                    {sv.rows.map((x, i) => <div key={i} className="flex justify-between border-b border-line py-1"><span>{x.description}{x.qty > 1 ? ` x ${x.qty}` : ''}</span><span className={x.rate == null ? 'text-wa' : ''}>{x.rate == null ? 'no price' : inr(x.rate * x.qty)}</span></div>)}
                     <div className="flex justify-between pt-1.5 font-semibold"><span>Total before GST</span><span>{inr(total)}</span></div>
                     {(noPrice || sv.notes.length > 0) && <p className="mt-1 text-[12px] text-wa">{sv.notes.join(' ') || 'A line has no price in the tariff and counts as zero until it is set.'}</p>}
                   </div>

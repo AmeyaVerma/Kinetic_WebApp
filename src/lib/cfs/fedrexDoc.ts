@@ -333,3 +333,21 @@ export function fedrexJobOrderDoc(j: FxJob, boxes: FxJobBox[], c: FedrexCompany,
     sign: [`For ${c.legalName}${preparedBy ? ` (prepared by ${preparedBy})` : ''}`, `For ${partner?.code ?? 'the'} CFS, received by, name and date`], terms: [], palette: FEDREX_PALETTE, logoSize: FEDREX_LOGO_SIZE,
   }
 }
+
+/** The 30, 60 and 90 day notice for a box that stays in the CFS (Sandesh, 27 Dec 2026: "notices to importer and line at 30/60/90 days"). */
+export function fedrexNoticeDoc(n: { stage: number; date: string; to: { label: string; name: string; lines: string[] }; by: string | null }, j: Pick<FxJob, 'jo_no' | 'bl_no' | 'edi_ref' | 'igm_no' | 'igm_date' | 'item_no' | 'vessel' | 'voyage' | 'consignee' | 'cha' | 'line' | 'cargo_desc'>, rows: { container_no: string; size: string | null; cfs_in_date: string | null; day: number; packages: number | null; weight: number | null }[], c: FedrexCompany, partner: FxPartner | undefined): FxPaper {
+  const one = rows.length === 1; const nth = n.stage === 30 ? 'First' : n.stage === 60 ? 'Second' : 'Final'
+  return {
+    title: 'NOTICE: CARGO NOT CLEARED', sub: `${nth} notice, ${n.stage} days in the CFS`, watermark: null, company: companyBlock(c), docNo: `${j.jo_no}/N${n.stage}`,
+    left: { label: n.to.label, name: n.to.name, lines: n.to.lines },
+    right: { label: 'Notice details', rows: [['Notice no.', `${j.jo_no}/N${n.stage}`], ['Date', dmy(n.date)], ['CFS', partner ? `${partner.code} CFS` : ''], ['Boxes', String(rows.length)]] },
+    box: { title: 'Shipment', rows: [['BL no.', j.bl_no || j.edi_ref || '', 'IGM / item', [on(j.igm_no, j.igm_date), j.item_no].filter(Boolean).join(' / ')], ['Consignee', j.consignee ?? '', 'CHA', j.cha ?? ''], ['Shipping line', j.line ?? '', 'Vessel / voyage', [j.vessel, j.voyage].filter(Boolean).join(' / ')], ['Cargo', j.cargo_desc ?? '', '', '']] },
+    table: { title: 'Containers', cols: [{ label: '#', w: 4 }, { label: 'Container', w: 22 }, { label: 'Size', w: 10 }, { label: 'CFS IN', w: 16 }, { label: 'Day of stay', w: 14, right: true }, { label: 'Packages', w: 14, right: true }, { label: 'Weight (kg)', w: 16, right: true }],
+      rows: rows.map((r, i) => [String(i + 1), r.container_no, r.size ?? '', dmy(r.cfs_in_date), String(r.day), r.packages != null ? String(r.packages) : '', kg(r.weight)]), total: null },
+    text: [`The container${one ? '' : 's'} above ${one ? 'is' : 'are'} lying in the CFS and ${one ? 'has' : 'have'} not been cleared and taken delivery of. Please file the Bill of Entry if it is not filed, pay the duty and the CFS charges, and take delivery within 7 days of this notice.`,
+      'Storage and other charges go on until the day of delivery.',
+      'Under section 48 of the Customs Act, 1962, goods that are not cleared within 30 days of unloading may be sold after notice to the importer and with the permission of the proper officer.',
+      ...(n.stage === 90 ? ['This is our final notice. If we do not hear from you, the case goes to Customs for disposal of the cargo, and the charges stay payable.'] : [])],
+    sign: [`For ${c.legalName}${n.by ? ` (prepared by ${n.by})` : ''}`], terms: ['If the cargo has been cleared in the meantime, please send us the papers and ignore this notice.'], palette: FEDREX_PALETTE, logoSize: FEDREX_LOGO_SIZE,
+  }
+}
