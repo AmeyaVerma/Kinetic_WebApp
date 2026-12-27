@@ -1,6 +1,6 @@
 # fr/005-customer-ledger (Fedrex Terminals only)
 
-Status: waiting for Siddharth's approval. No SQL, no server function.
+Status: LIVE, 27 Dec 2026, approved by Siddharth. No SQL, no server function.
 
 ## What changed
 1. **Ledger** in the customer master (Masters, Customers, open a customer, Ledger; in place of "Invoices and statement"): what the customer owes, the credit free to use, and the net.
