@@ -27,6 +27,7 @@ import type { Issue } from '../../lib/blSyncPlan'
 import { useCompanyKind } from '../../lib/company'
 import { BlShowWhere } from './BlShowWhere'
 import { useFilingAsk } from './FilingAsk'
+import { bookingLockedFor } from '../../lib/bookingLock'
 import { RemovedFiles } from './RemovedFiles'
 import { moveFile, neverMoved, type Chosen } from '../../lib/docFiles'
 import { draftSlotOf, mayTakeOff, nameSaysDraft, printsDraft } from '../../lib/docFiling'
@@ -75,6 +76,7 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
   const [deleting, setDeleting] = useState<string | null>(null)
   const [reason, setReason] = useState('')
   const [msg, setMsg] = useState('')
+  const [rowErr, setRowErr] = useState<{ id: string; text: string } | null>(null) // said beside the file: the line at the top is off the screen when the row is far down (kr/008)
   const [busy, setBusy] = useState('')
   const inputs = useRef<Record<string, HTMLInputElement | null>>({})
   const [cmp, setCmp] = useState<string | null>(null)
@@ -157,7 +159,8 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
   const move = async (f: DocFile, to: SlotDef['key']) => {
     setMoving(null); setMsg('')
     const err = await moveFile(f.id, to, 'Moved on the Documents tab')
-    setMsg(err ?? `${fileTitle(f)} is now under ${slotLabel(to, shipment.bookingType)}.`)
+    setRowErr(err ? { id: f.id, text: err } : null)
+    if (!err) setMsg(`${fileTitle(f)} is now under ${slotLabel(to, shipment.bookingType)}.`)
     await changed()
   }
   /** Files going to one row each, after any question about where they belong. */
@@ -198,11 +201,14 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
     { const ext = (f.file_name.split('.').pop() ?? '').toLowerCase(); if (ext === 'pdf') logExport('pdf', f.file_name); else if (ext === 'xlsx' || ext === 'xls') logExport('xlsx', f.file_name); else if (ext === 'docx') logExport('docx', f.file_name); else if (ext === 'csv') logExport('csv', f.file_name) }
     if (download) { const a = document.createElement('a'); a.href = url; a.download = f.file_name; a.click() } else if (tab) { tab.opener = null; tab.location.href = url } else window.open(url, '_blank')
   }
+  // A closed booking is changed by an Admin only (SQL 1016). Said at once, not after the reason is typed.
+  const shut = bookingLockedFor(shipment, realAdmin)
+  const askRemove = (id: string) => { setReason(''); if (shut) { setDeleting(null); setRowErr({ id, text: 'This booking is closed, so only an Admin can remove a file.' }) } else { setRowErr(null); setDeleting(id) } }
   const remove = async (f: DocFile) => {
     if (filing && reason.trim().length < 3) { setMsg('Write why this file is removed.'); return }
     const err = await deleteFile(f.id, reason.trim() || 'Removed from the Documents tab')
-    setMsg(err ?? `${f.file_name} removed.`)
-    if (!err) { setDeleting(null); setReason(''); setRemovedV((n) => n + 1) }
+    setRowErr(err ? { id: f.id, text: err } : null)
+    if (!err) { setMsg(`${f.file_name} removed.`); setDeleting(null); setReason(''); setRemovedV((n) => n + 1) }
     await changed()
   }
   const portal = async (f: DocFile) => {
@@ -405,7 +411,7 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
                     </>
                   )}
                   {latest && canUpload && (slot.key === 'HBL' || slot.key === 'MBL') && <Button size="sm" variant="ghost" disabled={busy === `check-${slot.key}`} onClick={() => void checkBl(latest)} title="Read this BL again and compare it with the booking (results in the BL check card)">{busy === `check-${slot.key}` ? 'Reading…' : 'Read BL'}</Button>}
-                  {latest && !many && canRemove(latest) && deleting !== latest.id && <Button size="sm" variant="ghost" onClick={() => { setOpen((o) => ({ ...o, [slot.key]: true })); setDeleting(latest.id); setReason('') }} title="Remove this file"><Trash2 size={13} /> Remove</Button>}
+                  {latest && !many && canRemove(latest) && deleting !== latest.id && <Button size="sm" variant="ghost" onClick={() => { setOpen((o) => ({ ...o, [slot.key]: true })); askRemove(latest.id) }} title="Remove this file"><Trash2 size={13} /> Remove</Button>}
                   {slot.generate && slot.generate !== 'HBL_DRAFT' && canGenerate && !isOld && <Button size="sm" disabled={!!kyc?.blocked || (!issued && !draftAt && !!generateHint(slot.generate))} title={kyc?.blocked ? `Blocked: ${blockReason(kyc)}` : !issued && !draftAt ? generateHint(slot.generate) ?? undefined : undefined} onClick={() => setIssuing(slot.generate as DocKind)}>{issued ? 'Re-issue' : draftAt ? 'Open draft' : 'Generate'}</Button>}
                 </div>
               </div>
@@ -456,14 +462,15 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
                           <Button size="sm" variant="ghost" onClick={() => setMoving(null)}>Cancel</Button>
                         </span>
                       )}
-                      {canRemove(v) && deleting !== v.id && <button type="button" onClick={() => { setDeleting(v.id); setReason('') }} className="text-muted hover:text-accent-coral" title="Remove this file"><Trash2 size={13} /></button>}
+                      {canRemove(v) && deleting !== v.id && <button type="button" onClick={() => askRemove(v.id)} className="text-muted hover:text-accent-coral" title="Remove this file"><Trash2 size={13} /></button>}
                       {deleting === v.id && (
                         <span className="flex w-full items-center gap-2">
                           <TextInput className="!py-1 text-[12px]" placeholder={filing ? 'Why is it removed?' : 'Reason (optional)'} aria-label="Reason for removing" value={reason} onChange={(e) => setReason(e.target.value)} />
                           <Button size="sm" disabled={filing && reason.trim().length < 3} onClick={() => void remove(v)}>Remove</Button>
-                          <Button size="sm" variant="ghost" onClick={() => setDeleting(null)}>Cancel</Button>
+                          <Button size="sm" variant="ghost" onClick={() => { setDeleting(null); setRowErr(null) }}>Cancel</Button>
                         </span>
                       )}
+                      {rowErr?.id === v.id && <p className="w-full font-medium text-er" role="alert" data-testid="doc-row-error">{rowErr.text}</p>}
                       {cmp === v.id && compareSource(slot.key) && <div className="w-full"><SiBlCompare source={compareSource(slot.key)!.file} sourceLabel={compareSource(slot.key)!.label} draft={v} draftLabel={slot.label} onClose={() => setCmp(null)} /></div>}
                     </div>
                   ))}

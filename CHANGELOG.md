@@ -2,6 +2,16 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 27 Dec 2026: why a file cannot be removed
+
+Built in Kin/Rks Dev (`kr/008`). RKS, and Kinetic freight.
+
+- **008** Documents tab: when a file cannot be removed or moved, the reason stands in red beside the file. On a closed booking it is said at once. The rule is unchanged: only an Admin changes a closed booking.
+
+**Live steps:** website only.
+
+**Roll back:** the website of before (`08790ac6`). No database part.
+
 ## 27 Dec 2026: Doc Drop as a small button
 
 Built in Kin/Rks Dev (`kr/007`). RKS and Kinetic.
