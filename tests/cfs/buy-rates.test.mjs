@@ -4,7 +4,7 @@ import { buyTariffOn, checkBill, expectedLines, groundRent } from '../../src/lib
 const t = { id: 't', partner_code: 'MSWC', vendor_id: 'v', version: 1, start_date: '2026-12-01', status: 'active', free_days: 14, free_days_special: 5, special_multiplier: 2, slab_from: 'after_free', notes: null }
 const c = (charge_code, rate20, rate40, unit = 'container') => ({ kind: 'charge', charge_code, label: charge_code, unit, day_from: null, day_to: null, rate20, rate40 })
 const g = (day_from, day_to, rate20, rate40) => ({ kind: 'ground', charge_code: null, label: 'g', unit: 'day', day_from, day_to, rate20, rate40 })
-const rates = [c('handling', 1000, 1500), c('exam_below25', 100, 200), c('scan', 50, 50), c('buy_destuffing', 10, 10, 'ton'), g(1, 3, 10, 20), g(4, 15, 30, 60), g(16, null, 100, 200)]
+const rates = [{ ...c('handling', 1000, 1500), label: 'Transport, weighment' }, c('exam_below25', 100, 200), c('scan', 50, 50), c('buy_destuffing', 10, 10, 'ton'), g(1, 3, 10, 20), g(4, 15, 30, 60), g(16, null, 100, 200)]
 const box = (o = {}) => ({ id: 'b1', container_no: 'TEST1', size: '20GP', cargo: 'General', rms: false, below25: false, above25: false, scan_type: 'NA', weight: 20000, delivery_type: 'loaded', cfs_in_date: '2026-12-01', cfs_out_date: null, ...o })
 const rent = (o, upto, tt = t) => { const r = groundRent(tt, rates, box(o), upto); return [r.days, r.total] }
 // day 14 is the last free day; day 15 is day 1 of the slabs
@@ -39,4 +39,22 @@ for (const boxes of [both, [box({ below25: true, scan_type: 'D', delivery_type: 
   assert.ok(lines.length && checkBill(t, rates, lines.map((l) => ({ ...l, description: l.label })), boxes, '2026-12-31').every((r) => r.tariff !== null && r.over === 0 && Math.abs(r.billed - r.tariff) < 0.01))
 }
 assert.match(expectedLines(t, rates, [box({ cargo: 'HAZ' })], { delivery_type: null }, '2026-12-05').notes[0], /printed tariff/)
+// DRT, 28 Dec 2026: handling by kind of job order, rail freight by weight; no ground rent, weighment is not inside; made-up rates
+const { blankRates, rateName, otherSize } = await import('../../src/lib/cfs/buyRates.ts')
+const rail = (ton_from, ton_to, rate20, rate40 = null) => ({ ...c('buy_rail_in', rate20, rate40), ton_from, ton_to })
+const drt = [{ ...c('handling', 10, 20), jo_type: 'DPD' }, { ...c('handling', 13, 23), jo_type: 'Non-DPD' }, rail(null, 10, 100), rail(10, 20, 200), rail(20, null, 300), rail(null, 20, null, 400), rail(20, null, null, 500), c('buy_port_tpt', null, null), c('buy_scan_rail_d1', 7, 8)]
+const dk = (ls, boxes) => checkBill(t, drt, ls, boxes, '2026-12-10').map((r) => [r.tariff, r.over, r.note]); const n2 = (x) => x.map((r) => r.slice(0, 2))
+const dp = box({ jo_type: 'DPD' }), nd = box({ jo_type: 'Non-DPD' })
+assert.deepEqual([n2(dk([L('handling', 1, 13, 'b1')], [dp])), n2(dk([L('handling', 1, 13, 'b1')], [nd])), n2(dk([L('handling', 1, 13)], null))], [[[10, 3]], [[13, 0]], [[13, 0]]])
+assert.match(dk([L('handling', 1, 13)], [box({ jo_type: 'Enbloc' })])[0][2], /none for an En-Block/)
+// the edge of a slab belongs to the lower one: 10 t is up to 10, 10.001 t is above
+const rw = (weight, rate, size = '20GP') => dk([L('buy_rail_in', 1, rate, 'b1')], [box({ weight, size, jo_type: 'DPD' })])[0]
+assert.deepEqual(n2([rw(10000, 100), rw(10001, 200), rw(20000, 300), rw(20001, 300), rw(20000, 400, '40HC'), rw(21000, 500, '40HC')]), [[100, 0], [200, 0], [200, 100], [300, 0], [400, 0], [500, 0]])
+assert.match(rw(20000, 300)[2], /20 t of cargo/); assert.deepEqual(rw(null, 100), [null, 0, 'No weight on the box, so its weight slab is not known.'])
+const mix = [box({ weight: 9000, jo_type: 'DPD' }), box({ id: 'b2', size: '40HC', weight: 25000, jo_type: 'DPD' })]
+assert.deepEqual([n2(dk([L('buy_rail_in', 1, 600)], mix)), n2(dk([L('buy_rail_in', 1, 100, 'b1'), L('buy_rail_in', 1, 500, 'b2')], mix)), n2(dk([L('buy_rail_in', 1, 650)], mix))], [[[600, 0]], [[600, 0]], [[600, 50]]])
+assert.deepEqual([L('weighment', 1, 5), L('storage_per_day', 1, 5), L('buy_port_tpt', 1, 5)].map((l) => dk([l], [dp])[0][0]), [null, null, null])
+const ex = expectedLines(t, drt, [nd, box({ id: 'b3', jo_type: 'Enbloc', scan_type: 'D' })], { delivery_type: null }, '2026-12-31')
+assert.deepEqual(ex.lines.map((l) => [l.charge_code, l.rate]), [['handling', 13]]); assert.equal(ex.notes.length, 4)
+const bl = blankRates('DRT'); assert.equal(new Set(bl.map(rateName)).size, bl.length); assert.equal(bl.length, 23); assert.ok(rateName(bl[5]).endsWith('20 ft, above 10 to 20 t')); assert.ok(otherSize(drt[2], '40') && !otherSize(drt[7], '40')); assert.ok(blankRates().some((r) => r.kind === 'ground'))
 console.log('cfs buying rates: ok')

@@ -216,7 +216,12 @@ begin
     begin perform public.cfs_save_buy_tariff(h || '{"start_date":"2026-12-20"}', ok); raise exception 'FAIL: a stale form was saved'; exception when others then if sqlerrm like 'FAIL%' then raise; end if; end;
     begin perform public.cfs_save_buy_tariff(h || '{"from_version":1}', ok); raise exception 'FAIL: two versions on one day'; exception when others then if sqlerrm like 'FAIL%' then raise; end if; end;
     perform public.cfs_save_buy_tariff(h || '{"start_date":"2026-12-20","from_version":1}', ok);
-    if (select string_agg(version || status, ',' order by version) from public.cfs_buy_tariffs) is distinct from '1old,2active' then raise exception 'FAIL: versions'; end if;
+    if (select string_agg(version || status, ',' order by version) from public.cfs_buy_tariffs where partner_code = 'MSWC') is distinct from '1old,2active' then raise exception 'FAIL: versions'; end if;
+    -- 3912: a rate for one kind of job order and for a weight slab
+    perform public.cfs_save_buy_tariff(h || '{"partner_code":"DRT"}', '[{"kind":"charge","charge_code":"handling","label":"H","jo_type":"DPD","rate20":1},{"kind":"charge","charge_code":"buy_rail_in","label":"R","ton_from":10,"ton_to":20,"rate20":2},{"kind":"charge","charge_code":"buy_rail_in","label":"R","ton_from":20,"rate20":3}]');
+    if (select string_agg(concat_ws('/', q.jo_type, q.ton_from, q.ton_to, q.rate20), ',' order by q.sort) from public.cfs_buy_rates q join public.cfs_buy_tariffs b on b.id = q.tariff_id where b.partner_code = 'DRT') is distinct from 'DPD/1,10/20/2,20/3' then raise exception 'FAIL: job type and weight slab'; end if;
+    perform pg_temp.no(format('select cfs_save_buy_tariff(%L, %L)', h || '{"partner_code":"DRT","start_date":"2026-12-20","from_version":1}', '[{"kind":"charge","charge_code":"x","label":"R","ton_from":20,"ton_to":10,"rate20":2}]'), 'ton_check');
+    perform pg_temp.no(format('select cfs_save_buy_tariff(%L, %L)', h || '{"partner_code":"DRT","start_date":"2026-12-20","from_version":1}', '[{"kind":"charge","charge_code":"x","label":"R","jo_type":"Other","rate20":2}]'), 'jo_type_check');
     begin update public.cfs_buy_rates set rate20 = 99; raise exception 'FAIL: a used rate was changed'; exception when insufficient_privilege then null; end;
     reset role;
     perform set_config('t.admin', '', true), set_config('t.uid', ops::text, true), set_config('t.keys', k_ops, true);
