@@ -49,7 +49,7 @@ export function ReleaseDo({ open, onClose, ship, onDone }: { open: boolean; onCl
         {block === undefined ? <span className="shimmer block h-12 rounded-chip" />
           : block === null ? <p className={BAD} role="alert">The invoices could not be checked just now, so the DO cannot be released yet. <button type="button" className="min-h-9 font-semibold underline" onClick={() => { setBlock(undefined); void check() }}>Try again</button></p>
             : block ? <p className={BAD} role="alert" data-testid="release-do-why">{block}</p>
-              : <p className={GOOD} data-testid="release-do-paid">Every invoice of this booking is paid.</p>}
+              : <p className={GOOD} data-testid="release-do-paid">The freight and local invoices of this booking are paid.</p>}
         {ready && <>
           <label className="block text-xs text-muted">Date of release{ship.doIn ? ` (DO received ${fmtDay(ship.doIn)})` : ''}
             <span className="mt-1 block"><TextInput type="date" value={date} min={ship.doIn?.slice(0, 10)} max={today} onChange={(e) => setDate(e.target.value)} /></span>
