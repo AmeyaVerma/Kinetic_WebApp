@@ -710,7 +710,8 @@ function CustomerMissingNote({ partyId }: { partyId?: string | null }) {
 
 /** Admin only: outstanding, overdue and KYC for the customer. No credit limit (left out on purpose). */
 function CustomerCheck({ customer }: { customer: Pick }) {
-  const [d, setD] = useState<{ count: number; amount: number; outstanding?: number | null; kyc?: string | null } | null>(null)
+  const gate = usePartyGate(customer.id) // the same rule as the red KYC box (28 Dec: it said Complete for a blocked customer)
+  const [d, setD] = useState<{ count: number; amount: number; outstanding?: number | null } | null>(null)
   useEffect(() => {
     setD(null)
     if (!customer.id) return
@@ -722,8 +723,8 @@ function CustomerCheck({ customer }: { customer: Pick }) {
       ])
       if (!live) return
       const o = (od.data as { count?: number; amount?: number } | null) ?? {}
-      const c = (cc.data as { outstanding?: number; kyc?: string } | null) ?? null
-      setD({ count: o.count ?? 0, amount: o.amount ?? 0, outstanding: c?.outstanding ?? null, kyc: c?.kyc ?? null })
+      const c = (cc.data as { outstanding?: number } | null) ?? null
+      setD({ count: o.count ?? 0, amount: o.amount ?? 0, outstanding: c?.outstanding ?? null })
     })()
     return () => { live = false }
   }, [customer.id])
@@ -733,7 +734,7 @@ function CustomerCheck({ customer }: { customer: Pick }) {
         <dl className="space-y-1.5 text-[12px]">
           <div className="flex justify-between"><dt className="bk-muted">Outstanding</dt><dd className="bk-mono">{d.outstanding === null || d.outstanding === undefined ? <span className="bk-caption">Not available yet</span> : inr(d.outstanding)}</dd></div>
           <div className="flex justify-between"><dt className="bk-muted">Overdue</dt><dd className={`bk-mono ${d.count ? 'bk-danger font-semibold' : ''}`}>{d.count ? `${inr(d.amount)} (${d.count})` : 'None'}</dd></div>
-          <div className="flex justify-between"><dt className="bk-muted">KYC</dt><dd>{d.kyc ?? <span className="bk-caption">Not available yet</span>}</dd></div>
+          <div className="flex justify-between"><dt className="bk-muted">KYC</dt><dd className={gate?.blocked ? 'bk-danger font-semibold' : ''}>{!gate ? <span className="bk-caption">Not available yet</span> : gate.status === 'Full' ? 'Complete' : gate.status === 'None' ? 'Not done' : gate.status}</dd></div>
         </dl>
       )}
     </BkCard>
