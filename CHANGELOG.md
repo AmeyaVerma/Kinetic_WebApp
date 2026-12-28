@@ -2,6 +2,16 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 28 Dec 2026: more room in the RKS top menu
+
+Built in Kin/Rks Dev (`kr/059`). RKS.
+
+- **059** The tabs of the top menu have the same room between them as at Kinetic, a little less on a middle screen. Below 1400 wide it stays as it was.
+
+**Live steps:** website only.
+
+**Roll back:** revert the merge commit of `kr/059`. No database part.
+
 ## 28 Dec 2026: Tariff and purchase rate pages in the RKS and Kinetic look
 
 Built in Fedrex Dev (`fr/012`). Fedrex.

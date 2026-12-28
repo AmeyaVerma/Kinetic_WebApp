@@ -47,6 +47,14 @@
     html[data-tenant='kinetic'][data-tenant] .rks-topnav .rks-mainnav .rks-nav-link { padding-left: 9px !important; padding-right: 9px !important; }
     html[data-tenant='kinetic'][data-tenant] .rks-topnav .rks-mainnav .rks-nav-link:has(> svg) { padding-right: 6px !important; }
   }
+  /* RKS menu (Siddharth, 28 Dec: "the same spacing" as Kinetic): Kinetic's room where the eight tabs have it, a little less on a middle screen. Below 1400 the row is full and stays as it was. */
+  @media (min-width: 1400px) {
+    html[data-tenant='rks'][data-tenant] .rks-topnav .rks-mainnav { gap: 6px !important; }
+    html[data-tenant='rks'][data-tenant] .rks-topnav .rks-mainnav .rks-nav-link { padding-left: 9px !important; padding-right: 9px !important; }
+  }
+  @media (min-width: 1680px) {
+    html[data-tenant='rks'][data-tenant] .rks-topnav .rks-mainnav .rks-nav-link { padding-left: 12px !important; padding-right: 12px !important; }
+  }
   html[data-tenant] input::placeholder { text-overflow: ellipsis; }
   html[data-tenant] input:placeholder-shown { text-overflow: ellipsis; }
 
