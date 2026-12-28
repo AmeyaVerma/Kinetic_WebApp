@@ -6,6 +6,7 @@ import { DialogFocus } from '../ui/DialogFocus'
 import { Modal } from '../ui/Modal'
 import { AgentCollected, DARK_INK } from './AgentCollected'
 import { useAccess } from '../../lib/access'
+import { supabase } from '../../lib/supabaseClient'
 import { fmtDateTime } from '../../lib/dates'
 import { useCurrentUser } from '../../store/useAuthStore'
 import { NotSwitchedOn } from '../../pages/kinetic/KlState'
@@ -20,7 +21,7 @@ import {
  * the DO, and only what is missing then. A paper cannot be passed: it is marked here when it is in.
  * The BLs themselves, with Mark released and Originals back, are on their own screen (BlMakerPage).
  */
-type Ask = { kind: 'ask' | 'pass' | 'decline' | 'no_line_do'; what: ReleaseDoor | '' }
+type Ask = { kind: 'ask' | 'pass' | 'decline' | 'no_line_do' | 'hbl_back'; what: ReleaseDoor | ''; /** hbl_back: what the BLs in the ERP say against it */ note?: string }
 const NAME: Record<ReleaseDoor, string> = { BL: 'House BL', DO: 'DO' }
 const chip12 = '!text-[12px]'
 const link = 'min-h-6 text-left text-[13px] font-semibold text-link underline-offset-2 hover:underline max-md:min-h-10'
@@ -69,8 +70,24 @@ export function KlReleaseGate({ bookingId, bookingRef, onChanged, folds }: { boo
   }
   const start = (kind: Ask['kind']) => { setAsk({ kind, what: moneyOpen.length === 1 ? moneyOpen[0] : '' }); setReason(''); setErr('') }
 
+  /** The BLs of the booking are looked at first: with none issued here, or with originals still out, it is asked before the mark opens the DO. */
+  const markBack = async () => {
+    setSaid(null); setBusy(true)
+    const [{ data: b, error }, { data: r, error: e2 }] = await Promise.all([
+      supabase.from('bls').select('id, bl_number, bl_type, status').eq('booking_id', bookingId).eq('role', 'House').in('status', ['Issued', 'Released']),
+      supabase.from('kl_bl_surrenders').select('bl_id').eq('booking_id', bookingId).not('obl_returned_at', 'is', null)])
+    setBusy(false)
+    if (error || e2) { setSaid({ ok: false, text: 'The BLs of this booking could not be read just now. Nothing was marked. Try again.' }); return }
+    const list = (b ?? []) as { id: string; bl_number: string | null; bl_type: string }[], back = new Set(((r ?? []) as { bl_id: string }[]).map((x) => x.bl_id))
+    const still = list.filter((x) => x.bl_type === 'Original' && !back.has(x.id)).map((x) => x.bl_number ?? 'one BL')
+    const note = !list.length ? 'No House BL of this booking is issued in the ERP. Mark it only if the BL was issued outside the ERP and you hold all 3 originals, or it was surrendered.'
+      : still.length ? `The originals of ${still.join(' and ')} are not marked as back. This mark covers every House BL of the booking, so all of them have to be here.` : ''
+    if (note) { setAsk({ kind: 'hbl_back', what: '', note }); setErr('') } else await markHbl(true)
+  }
+  const markHbl = (on: boolean) => run('kl_set_do_check', { p_booking: bookingId, p_check: 'hbl_surrendered', p_done: on }, on ? 'Marked: the House BL is back or surrendered.' : 'The mark is taken away.')
   const act = async () => {
     if (!ask) return
+    if (ask.kind === 'hbl_back') { setAsk(null); await markHbl(true); return }
     if (reason.trim().length < (ask.kind === 'decline' ? 3 : 10)) { setErr(ask.kind === 'decline' ? 'Write the reason.' : 'Write the reason in 10 letters or more.'); return }
     setBusy(true); setErr('')
     const what = ask.what || null
@@ -100,7 +117,7 @@ export function KlReleaseGate({ bookingId, bookingRef, onChanged, folds }: { boo
   const act1 = (r: ReleaseRow) => {
     if (r.part === 'paper' && r.ok && s.do_out && !s.may_pass) return null
     if (r.key === 'agent') return <AgentCollected bookingId={bookingId} bookingRef={bookingRef} list={s.confirmations} mayConfirm={s.may_confirm} onChanged={changed} />
-    if (r.key === 'hbl' && desk) return <button type="button" className={link} disabled={busy} data-testid="mark-hbl" onClick={() => void run('kl_set_do_check', { p_booking: bookingId, p_check: 'hbl_surrendered', p_done: !r.ok }, r.ok ? 'The mark is taken away.' : 'Marked: the House BL is back or surrendered.')}>{r.ok ? 'Take the mark away' : 'It is back or surrendered'}</button>
+    if (r.key === 'hbl' && desk) return <button type="button" className={link} disabled={busy} data-testid="mark-hbl" onClick={() => void (r.ok ? markHbl(false) : markBack())}>{r.ok ? 'Take the mark away' : 'It is back or surrendered'}</button>
     if (r.key === 'line_do' && desk) {
       const none = r.ok && r.detail.startsWith('Not needed')
       return <span className="flex flex-wrap gap-x-4">
@@ -112,7 +129,7 @@ export function KlReleaseGate({ bookingId, bookingRef, onChanged, folds }: { boo
     return null
   }
   const clear = !!folds && !pending && doors.every((d) => !missingFor(s, d).length), closed = clear && !shown
-  const title = !ask ? '' : ask.kind === 'ask' ? `Ask Admin to release ${bookingRef}` : ask.kind === 'decline' ? 'Decline the release' : ask.kind === 'no_line_do' ? `${bookingRef}: no DO from the line` : `Release ${bookingRef} before payment`
+  const title = !ask ? '' : ask.kind === 'hbl_back' ? `${bookingRef}: is the House BL back?` : ask.kind === 'ask' ? `Ask Admin to release ${bookingRef}` : ask.kind === 'decline' ? 'Decline the release' : ask.kind === 'no_line_do' ? `${bookingRef}: no DO from the line` : `Release ${bookingRef} before payment`
 
   return (
     <section ref={card} tabIndex={-1} aria-label="Release of the House BL and the DO" className="rounded-card border border-border bg-surface" data-testid="kl-release-gate">
@@ -167,7 +184,7 @@ export function KlReleaseGate({ bookingId, bookingRef, onChanged, folds }: { boo
       </>}
 
       <Modal open={!!ask} onClose={() => setAsk(null)} title={title} subtitle={ask?.kind === 'ask' ? 'An Admin decides. Your reason goes with the request; no amount does.' : undefined}
-        footer={<><Button variant="secondary" onClick={() => setAsk(null)}>Cancel</Button><Button className={DARK_INK} disabled={busy} data-testid="release-yes" onClick={() => void act()}>{ask?.kind === 'ask' ? 'Send to an Admin' : ask?.kind === 'decline' ? 'Decline' : ask?.kind === 'no_line_do' ? 'Not needed' : 'Release'}</Button></>}>
+        footer={<><Button variant="secondary" onClick={() => setAsk(null)}>Cancel</Button><Button className={DARK_INK} disabled={busy} data-testid="release-yes" onClick={() => void act()}>{ask?.kind === 'hbl_back' ? 'Yes, it is back' : ask?.kind === 'ask' ? 'Send to an Admin' : ask?.kind === 'decline' ? 'Decline' : ask?.kind === 'no_line_do' ? 'Not needed' : 'Release'}</Button></>}>
         <DialogFocus />
         <div className="space-y-4 text-[13px] text-text">
           {(ask?.kind === 'ask' || ask?.kind === 'pass') && <>
@@ -179,10 +196,10 @@ export function KlReleaseGate({ bookingId, bookingRef, onChanged, folds }: { boo
               <ul className="mt-1 list-disc space-y-0.5 pl-5 text-text-2">{s.rows.filter((r) => r.part === 'money' && (ask.what ? [ask.what] : moneyOpen).some((d) => missingFor(s, d as ReleaseDoor).includes(r))).map((r) => <li key={r.key}>{r.detail}</li>)}</ul>
               <p className="mt-1.5 text-[12px] text-text-muted">Another invoice made later is asked for again.</p></div></>}
           {ask?.kind === 'no_line_do' && <p className="text-text-2">Only where the box and the slot need no DO from the line. The DO then goes without it.</p>}
-          <label className="block font-medium">Reason{ask?.kind === 'decline' ? '' : ' (10 letters or more)'}
+          {ask?.kind === 'hbl_back' ? <p className="text-[14px]">{ask.note}</p> : <label className="block font-medium">Reason{ask?.kind === 'decline' ? '' : ' (10 letters or more)'}
             <textarea value={reason} onChange={(e) => setReason(e.target.value)} rows={3} maxLength={500} aria-invalid={!!err} aria-describedby={err ? 'release-err' : undefined} data-testid="release-reason"
               placeholder={ask?.kind === 'decline' ? 'Tell them why' : ask?.kind === 'no_line_do' ? 'For example: our own box and slot' : 'For example: regular customer, pays every Friday'}
-              className="mt-1 w-full rounded-input border border-border bg-surface px-3 py-2 text-[16px] font-normal text-text md:text-[14px]" /></label>
+              className="mt-1 w-full rounded-input border border-border bg-surface px-3 py-2 text-[16px] font-normal text-text md:text-[14px]" /></label>}
           {err && <p id="release-err" role="alert" className="font-medium text-danger">{err}</p>}
         </div>
       </Modal>

@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom'
 import type { Booking } from '../../../lib/types'
 import { supabase } from '../../../lib/supabaseClient'
 import { fmtDateTime } from '../../../lib/dates'
+import { bkDate as fmtDay, todayIst } from '../../rks-booking/ui'
 import type { BlSnapshot } from '../../../lib/pdf/blSnapshot'
 import { ContainerAttachSheet } from '../../../lib/pdf/templates/ContainerAttachSheet'
 import { klBacksideBlob } from '../../../lib/pdf/blPdf'
@@ -13,7 +14,7 @@ import { BlMasterLink } from '../../booking/BlMasterLink'
 import { BlContainerSplit } from '../../booking/BlContainerSplit'
 import { BlAmendments } from '../../booking/BlAmendments'
 import { setSurrenderStep } from '../../../pages/kinetic/klRelease'
-import type { BlVersion, KlBlRow } from './useKlBl'
+import type { BlChecks, BlVersion, KlBlRow } from './useKlBl'
 import { openInTab } from '../../../lib/openFile'
 import { signedBl } from './blSignature'
 import type { OurSignature } from './OurSignature'
@@ -24,8 +25,8 @@ type What = 'master' | 'split' | 'history' | 'amend' | 'sign'
 const NAME: Record<string, string> = { consignor: 'Shipper', consignee: 'Consignee', notifyAddress: 'Notify party', vesselVoyage: 'Vessel and voyage', portOfLoading: 'Port of loading', portOfDischarge: 'Port of discharge', portOfReceipt: 'Port of receipt', finalPort: 'Final port of delivery', preCarriage: 'Pre-carriage', transhipment: 'Transhipment', deliveryAgent: 'Delivery agent', shippedOnBoard: 'Shipped on board', description: 'Description of goods', boxes: 'Containers', grossWeight: 'Gross weight', netWeight: 'Net weight', measurement: 'Measurement' }
 
 /** Everything about a BL that is not needed every time. */
-export function BlMore({ booking, row, all, snapshot, versions, admin, canWrite, blocked, podIsOurs, onChanged, onReissue, onAddMaster, onBoxes, ours, onSend }: {
-  booking: Booking; row: KlBlRow; all: KlBlRow[]; snapshot: BlSnapshot | null; versions: BlVersion[]; admin: boolean; canWrite: boolean; blocked: boolean; /** we are the agent at the port of discharge ourselves */ podIsOurs: boolean
+export function BlMore({ booking, row, all, snapshot, versions, admin, canWrite, blocked, checks, podIsOurs, onChanged, onReissue, onAddMaster, onBoxes, ours, onSend }: {
+  booking: Booking; row: KlBlRow; all: KlBlRow[]; snapshot: BlSnapshot | null; versions: BlVersion[]; admin: boolean; canWrite: boolean; blocked: boolean; checks: BlChecks | null; /** we are the agent at the port of discharge ourselves */ podIsOurs: boolean
   onChanged: () => Promise<void>; onReissue: (id: string) => Promise<void>; onAddMaster: () => void; /** print only these containers on this BL */ onBoxes: (nos: string[]) => void; /** our signature goes on with the approval; null: with the PIN, as before */ ours: OurSignature | null; /** a copy signed here goes to the customer (SQL 3820) */ onSend?: (blob: Blob, name: string) => Promise<string | null>
 }) {
   const [what, setWhat] = useState<What | null>(null), [err, setErr] = useState(''), [say, setSay] = useState(''), [scan, setScan] = useState(false)
@@ -62,7 +63,7 @@ export function BlMore({ booking, row, all, snapshot, versions, admin, canWrite,
         {admin && row.bl_type !== 'Draft' && b('Signing', () => setWhat('sign'), !issued, ours ? 'Opens once the BL is issued' : 'The BL is signed once it is issued')}
         {b(`History (${versions.length})`, () => setWhat('history'))}
       </div>
-      {issued && row.role === 'House' && <AfterIssue row={row} canWrite={canWrite} onChanged={onChanged} />}
+      {issued && row.role === 'House' && <AfterIssue row={row} booking={booking} checks={checks} canWrite={canWrite} onChanged={onChanged} />}
       <p role="status" className="text-[13.5px] text-text-2">{say && <span className="mt-3 block">{say}</span>}</p>
       {err && !what && <p role="alert" className="mt-3 text-[13.5px] text-danger">{err}</p>}
 
@@ -99,23 +100,47 @@ export function BlMore({ booking, row, all, snapshot, versions, admin, canWrite,
   )
 }
 
-/** After the issue: released, the originals back, and where a surrender stands (as on the release gate before). */
-function AfterIssue({ row, canWrite, onChanged }: { row: KlBlRow; canWrite: boolean; onChanged: () => Promise<void> }) {
+/** After the issue: released, the originals back, and where a surrender stands (as on the release gate before). Both marks are asked once: a released BL has no way back here, and the originals open the DO. */
+function AfterIssue({ row, booking, checks, canWrite, onChanged }: { row: KlBlRow; booking: Booking; checks: BlChecks | null; canWrite: boolean; onChanged: () => Promise<void> }) {
   const [s, setS] = useState<{ obl_returned_at: string | null; sent_at: string | null; confirmed_at: string | null } | null>(null), [msg, setMsg] = useState(''), [tick, setTick] = useState(0)
+  const [ask, setAsk] = useState<'release' | 'back' | 'notback' | null>(null), [busy, setBusy] = useState(false), [err, setErr] = useState('')
   useEffect(() => {
     let live = true
     void supabase.from('kl_bl_surrenders').select('obl_returned_at, sent_at, confirmed_at').eq('bl_id', row.id).maybeSingle().then(({ data }) => { if (live) setS(data as typeof s) })
     return () => { live = false }
   }, [row.id, tick])
-  const done = async (e: string | null | undefined, ok: string) => { setMsg(e || ok); setTick((n) => n + 1); await onChanged() }
+  const open = (k: typeof ask) => { setMsg(''); setErr(''); setAsk(k) }
+  const act = async () => {
+    setBusy(true); setErr('')
+    const e = ask === 'release' ? (await supabase.rpc('kl_release_bl', { p_bl: row.id })).error?.message : await setSurrenderStep(row.id, 'obl_returned', ask === 'back')
+    setBusy(false)
+    if (e) { setErr(e); return }
+    setMsg(ask === 'release' ? 'Marked as released.' : ask === 'back' ? 'Originals back. The BL is on the Surrendered list.' : 'The mark is taken away: the originals are not back.')
+    setAsk(null); setTick((n) => n + 1); window.dispatchEvent(new Event('kl-release-changed')); await onChanged()
+  }
   const surrendered = row.bl_type === 'Surrender' || (row.bl_type === 'Original' && !!s?.obl_returned_at)
+  const p = checks?.paid, money = !p ? 'Payment could not be checked just now.' : p.problem ? p.problem : p.passed ? `Not paid: passed by ${p.passed.by ?? 'an Admin'}${p.passed.reason ? `, ${p.passed.reason}` : ''}.` : p.paid_on ? `Charges paid ${fmtDay(p.paid_on)}.` : 'Nothing is unpaid.'
+  const etd = booking.etd?.slice(0, 10), early = !!etd && etd > todayIst()
+  const yes = ask === 'release' ? 'Mark released' : ask === 'back' ? 'All 3 are back' : 'Take the mark away'
   return (
     <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-border pt-4 text-[13.5px]">
       <p className="text-text-2">{row.status === 'Released' ? 'Released.' : 'Issued, not marked as released yet.'}{surrendered && ` ${s?.confirmed_at ? `Surrender confirmed by the agent ${fmtDateTime(s.confirmed_at)}.` : s?.sent_at ? `Surrender sent to the agent ${fmtDateTime(s.sent_at)}.` : 'Surrendered, not sent to the agent yet.'}`}</p>
-      {canWrite && row.status === 'Issued' && <button type="button" className="blm-btn" onClick={async () => { const { error } = await supabase.rpc('kl_release_bl', { p_bl: row.id }); await done(error?.message, 'Marked as released.') }}>Mark released</button>}
-      {canWrite && row.bl_type === 'Original' && !s?.obl_returned_at && <button type="button" className="blm-btn" onClick={async () => done(await setSurrenderStep(row.id, 'obl_returned', true), 'Originals back. The BL is on the Surrendered list.')}>Originals back 3/3</button>}
+      {canWrite && row.status === 'Issued' && <button type="button" className="blm-btn" onClick={() => open('release')}>Mark released</button>}
+      {canWrite && row.bl_type === 'Original' && !s?.obl_returned_at && <button type="button" className="blm-btn" onClick={() => open('back')}>Originals back 3/3</button>}
+      {canWrite && row.bl_type === 'Original' && s?.obl_returned_at && !s.sent_at && <button type="button" className="blm-link" onClick={() => open('notback')}>Not back after all</button>}
       {surrendered && <Link className="blm-link" to="/documents?tab=bl&sub=surrendered">Surrendered list</Link>}
       <p role="status" className="basis-full empty:hidden">{msg}</p>
+      <BlPop open={!!ask} onClose={() => { if (!busy) setAsk(null) }} title={ask === 'release' ? `Mark ${row.bl_number} as released?` : ask === 'back' ? `Are all 3 originals of ${row.bl_number} back?` : `${row.bl_number}: the originals are not back?`} footer={<>
+        <button type="button" className="blm-btn" disabled={busy} onClick={() => setAsk(null)}>Cancel</button><button type="button" className="blm-btn is-main" disabled={busy} data-first onClick={() => void act()}>{busy ? 'One moment…' : yes}</button></>}>
+        <div className="space-y-2 text-[14px] text-text-2" data-testid="after-issue">
+          {ask === 'release' && <><p>{row.bl_type} BL for <b className="text-text">{booking.bookingPartyName || 'the customer'}</b>, {booking.id}. It means the BL has been handed over.</p><p>{money}</p>
+            {early && <p className="blm-warn">The ship has not sailed yet: ETD {fmtDay(etd)}.</p>}
+            <p>A released BL cannot be set back here.</p></>}
+          {ask === 'back' && <><p>Count the paper originals first: 3 of 3, for <b className="text-text">{booking.bookingPartyName || 'the customer'}</b>, {booking.id}.</p><p>{booking.direction === 'Import' ? 'With this mark the DO may go out.' : 'With this mark the surrender may be sent to the agent.'}</p></>}
+          {ask === 'notback' && <p>The mark goes away, and the DO waits for the originals again.</p>}
+        </div>
+        {err && <p role="alert" className="mt-3 text-[13.5px] text-danger">{err}</p>}
+      </BlPop>
     </div>
   )
 }
