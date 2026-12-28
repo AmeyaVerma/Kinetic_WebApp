@@ -80,7 +80,7 @@ export function CfsBillsPage() {
           <Tr key={b.id} onClick={() => setOpen(b.id)}><Td bold>{b.bill_no}</Td><Td>{fmtDate(b.bill_date)}</Td><Td>{b.vendor_name}</Td><Td>{joNo(b.job_order_id)}</Td><Td right>{inr(b.total)}</Td><Td right>{b.tds_amount ? inr(b.tds_amount) : ''}</Td><Td right>{st === 'Rejected' ? '' : inr(billDue(b))}</Td>
             <Td>{late ? <Chip tone="red">{fmtDate(b.due_date)}</Chip> : fmtDate(b.due_date)}</Td><Td>{paper(b.id) ? <Chip tone="green">Attached</Chip> : <Chip tone="gray">None</Chip>}</Td><Td><Chip tone={tone(st)}>{st}</Chip></Td></Tr>) })}
       </Table>
-      {one && !form && <BillView b={one} files={files.rows.filter((x) => x.bill_id === one.id)} joNo={joNo(one.job_order_id)} jo={y.list.find((j) => j.id === one.job_order_id) ?? null} boxes={one.job_order_id ? y.rows.filter((r) => r.jo.id === one.job_order_id).map((r) => r.c) : null} onEdit={() => setForm({ bill: one })} onClose={() => setOpen('')} onChanged={() => { bills.reload(); files.reload() }} />}
+      {one && !form && <BillView b={one} files={files.rows.filter((x) => x.bill_id === one.id)} joNo={joNo(one.job_order_id)} jo={y.list.find((j) => j.id === one.job_order_id) ?? null} boxes={one.job_order_id ? y.rows.filter((r) => r.jo.id === one.job_order_id).map((r) => ({ ...r.c, jo_type: r.jo.jo_type })) : null} onEdit={() => setForm({ bill: one })} onClose={() => setOpen('')} onChanged={() => { bills.reload(); files.reload() }} />}
       {form && <BillForm key={form.bill?.id ?? `${queue[0]?.name ?? 'typed'}-${queue.length}`} edit={form.bill} paper={queue[0] ?? null} more={Math.max(0, queue.length - 1)} all={bills.rows} y={y} onClose={() => { setQueue([]); setForm(null) }} onDone={next} />}
     </>
   )
@@ -146,7 +146,7 @@ function BillForm({ edit, paper, more, all, y, onClose, onDone }: { edit: Bill |
   const [addV, setAddV] = useState<string | null>(null); const [addC, setAddC] = useState<{ row: number; text: string } | null>(null); const [gstinOn, setGstinOn] = useState('')
   const ready = !vendors.loading && !defs.loading
   const v = vendors.rows.find((x) => x.id === f.vendor)
-  const boxes = y.rows.filter((r) => r.jo.id === f.jo).map((r) => r.c)
+  const boxes = y.rows.filter((r) => r.jo.id === f.jo).map((r) => ({ ...r.c, jo_type: r.jo.jo_type }))
 
   useEffect(() => { if (edit) void supabase.from('cfs_bill_lines').select('*').eq('bill_id', edit.id).order('sr').then(({ data }) => { if (data?.length) setLs((data as Record<string, unknown>[]).map((l) => ({ charge_id: String(l.charge_id ?? ''), charge_code: String(l.charge_code ?? ''), description: String(l.description ?? ''), container_id: String(l.container_id ?? ''), qty: String(l.qty ?? 1), rate: String(l.rate ?? ''), gst_rate: String(l.gst_rate ?? 18), sac: String(l.sac ?? '996711') }))) }) }, [edit])
   const takeVendor = useCallback((x: Vendor, date: string) => setF((p) => ({ ...p, vendor: x.id, tds_rate: x.tds_pct != null ? String(x.tds_pct) : '', tds_section: x.tds_section ?? '', gst_mode: x.gstin ? (x.gstin.startsWith('27') ? 'intra' : 'inter') : p.gst_mode, due_date: p.due_date || (x.payment_terms ? new Date(Date.parse(date) + x.payment_terms * 86400000).toISOString().slice(0, 10) : '') })), [])

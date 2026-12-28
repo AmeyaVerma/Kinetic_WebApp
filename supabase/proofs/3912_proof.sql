@@ -1,0 +1,7 @@
+-- Read only. Every row must say true.
+select 'the three columns are there' what, count(*) = 3 ok from information_schema.columns where table_schema = 'public' and table_name = 'cfs_buy_rates' and column_name in ('jo_type', 'ton_from', 'ton_to')
+union all select 'the save step keeps them', prosrc like '%sort, jo_type, ton_from, ton_to)%' and prosrc like '%''ton_to'')::numeric%' from pg_proc where oid = 'public.cfs_save_buy_tariff(jsonb, jsonb)'::regprocedure
+union all select 'nine charges per Fedrex company, purchase only', count(*) = 9 * (select count(*) from public.tenants t where public.is_fedrex_tenant(t.id)) and bool_and(applies_to = 'purchase' and active) from public.cfs_charges where code in ('buy_port_tpt', 'buy_port_tpt_scan', 'buy_rail_in', 'buy_rail_out', 'buy_scan_rail_d1', 'buy_scan_rail_d2', 'buy_seal_cut', 'buy_rework_below50', 'buy_rework_above50')
+union all select 'no "Ceiling" left', not exists (select 1 from public.cfs_charges where code = 'buy_ceiling' and name ilike 'ceiling%') and not exists (select 1 from public.cfs_buy_rates where label ilike 'ceiling%')
+union all select 'saving is for logins only', has_function_privilege('authenticated', 'public.cfs_save_buy_tariff(jsonb, jsonb)', 'execute') and not has_function_privilege('anon', 'public.cfs_save_buy_tariff(jsonb, jsonb)', 'execute')
+union all select 'no login writes the table itself', not has_table_privilege('authenticated', 'public.cfs_buy_rates', 'insert, update, delete');

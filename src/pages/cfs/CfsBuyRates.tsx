@@ -5,7 +5,7 @@ import { Button } from '../../components/ui/Button'
 import { Modal } from '../../components/ui/Modal'
 import { toast } from '../../components/ui/Toast'
 import { addDays, fmtDate, inr, todayIso, usePartners, useRows } from '../../lib/cfs/core'
-import { blankRates, checkBill, slabName, type BuyBox, type BuyRate, type BuyTariff, type CheckLine } from '../../lib/cfs/buyRates'
+import { blankRates, checkBill, otherSize, rateName, slabName, type BuyBox, type BuyRate, type BuyTariff, type CheckLine } from '../../lib/cfs/buyRates'
 import { Pick } from '../../components/cfs/Pickers'
 import { Card, Chip, ErrorLine, ExportBar, Input, Lab, Note, Pills, Select, Table, Td, Tr } from '../../components/cfs/ui'
 
@@ -29,22 +29,22 @@ export function CfsBuyRates({ canEdit }: { canEdit: boolean }) {
       <ErrorLine msg={b.error} />
       <div className="mb-4 flex flex-wrap items-center gap-3"><Pills value={cfs} onChange={(k) => { setCfs(k); setVer('') }} items={partners.rows.map((p) => ({ key: p.code, label: p.code }))} />
         {mine.length > 1 && <Select aria-label="Version" className="w-[200px]" value={t?.id} onChange={(e) => setVer(e.target.value)}>{mine.map((x) => <option key={x.id} value={x.id}>Version {x.version}, from {fmtDate(x.start_date)}</option>)}</Select>}
-        <span className="ml-auto flex gap-2">{t && <ExportBar name={`${cfs}-purchase-rates`} headers={['Charge', 'Unit', 'Rate 20 ft', 'Rate 40 ft']} rows={rates.map((r) => [r.kind === 'charge' ? r.label : `${r.label}, ${slabName(r)}`, unit[r.unit], r.rate20, r.rate40])} />}
+        <span className="ml-auto flex gap-2">{t && <ExportBar name={`${cfs}-purchase-rates`} headers={['Charge', 'Unit', 'Rate 20 ft', 'Rate 40 ft']} rows={rates.map((r) => [rateName(r), unit[r.unit], r.rate20, r.rate40])} />}
           {canEdit && !b.loading && <Button size="sm" onClick={() => setEdit(true)}>{t ? 'Change rates (new version)' : `+ Rates of ${cfs}`}</Button>}</span></div>
       {!t ? !b.loading && <Note>No purchase rates for {cfs} yet. Its bills are entered without a check.</Note> : (
         <>
           <p className="mb-3 text-[13px]"><Chip tone={t.status === 'active' ? 'green' : 'gray'}>{t.status === 'active' ? `Version ${t.version}, in use` : `Version ${t.version}, old`}</Chip> <span className="text-mut">from {fmtDate(t.start_date)} · bills from {vendors.rows.find((v) => v.id === t.vendor_id)?.name ?? '…'}</span></p>
           <div className="grid gap-5 lg:grid-cols-2">
-            <Card title="Charges" pad={false}><Table head={['Charge', 'Unit', <R>20 ft</R>, <R>40 ft</R>]}>{rates.filter((r) => r.kind === 'charge').map((r) => <Tr key={r.id}><Td className="whitespace-normal">{r.label}</Td><Td>{unit[r.unit]}</Td><Td right>{money(r.rate20)}</Td><Td right>{money(r.rate40)}</Td></Tr>)}</Table></Card>
+            <Card title="Charges" pad={false}><Table head={['Charge', 'Unit', <R>20 ft</R>, <R>40 ft</R>]}>{rates.filter((r) => r.kind === 'charge').map((r) => <Tr key={r.id}><Td className="whitespace-normal">{rateName(r)}</Td><Td>{unit[r.unit]}</Td><Td right>{otherSize(r, '20') ? '' : money(r.rate20)}</Td><Td right>{otherSize(r, '40') ? '' : money(r.rate40)}</Td></Tr>)}</Table></Card>
             <div className="grid content-start gap-5">
               <Card title="Ground rent per day, loaded box" pad={false}><Table head={['Slab', <R>20 ft</R>, <R>40 ft</R>]} empty="No ground rent.">{rates.filter((r) => r.kind === 'ground').map((r) => <Tr key={r.id}><Td>{slabName(r)}</Td><Td right>{money(r.rate20)}</Td><Td right>{money(r.rate40)}</Td></Tr>)}</Table>
-                <p className="p-4 text-[12.5px] text-mut">Free: {t.free_days} days; reefer, ODC, open top and flat rack {t.free_days_special} days. {t.slab_from === 'after_free' ? 'Day 1 of the slabs is the first day after the free days.' : 'The slabs count from the day of CFS IN; the free days are not charged.'} Reefer, ODC, open top, flat rack and hazardous boxes pay {Number(t.special_multiplier)} times.</p></Card>
+                <p className="p-4 text-[12.5px] text-mut">{!rates.some((r) => r.kind === 'ground') ? 'No ground rent in these rates, so ground rent on a bill is not checked.' : <>Free: {t.free_days} days; reefer, ODC, open top and flat rack {t.free_days_special} days. {t.slab_from === 'after_free' ? 'Day 1 of the slabs is the first day after the free days.' : 'The slabs count from the day of CFS IN; the free days are not charged.'} Reefer, ODC, open top, flat rack and hazardous boxes pay {Number(t.special_multiplier)} times.</>}</p></Card>
               <Card title="Ground rent per day, empty after destuffing" pad={false}><Table head={['Slab', <R>20 ft</R>, <R>40 ft</R>]} empty="No rate for empty boxes.">{rates.filter((r) => r.kind === 'empty').map((r) => <Tr key={r.id}><Td>{slabName(r)}</Td><Td right>{money(r.rate20)}</Td><Td right>{money(r.rate40)}</Td></Tr>)}</Table></Card>
             </div>
           </div>
           {t.notes && <div className="mt-4"><Note>{t.notes}</Note></div>}
         </>)}
-      {edit && <EditRates cfs={cfs} t={mine[0] ?? null} rates={mine[0] ? b.of(mine[0].id) : blankRates()} vendors={vendors.rows} onClose={() => setEdit(false)} onDone={() => { setEdit(false); setVer(''); b.reload() }} />}
+      {edit && <EditRates cfs={cfs} t={mine[0] ?? null} rates={mine[0] ? b.of(mine[0].id) : blankRates(cfs)} vendors={vendors.rows} onClose={() => setEdit(false)} onDone={() => { setEdit(false); setVer(''); b.reload() }} />}
     </>
   )
 }
@@ -61,7 +61,7 @@ function EditRates({ cfs, t, rates, vendors, onClose, onDone }: { cfs: string; t
     if (rows.every((x) => !x.a.trim() && !x.b.trim())) { setErr('Type at least one rate.'); return }
     setBusy(true)
     const n = (x: string) => (x.trim() === '' ? null : Number(x))
-    const { error } = await supabase.rpc('cfs_save_buy_tariff', { p_head: { partner_code: cfs, from_version: t?.version ?? null, vendor_id: h.vendor, start_date: h.start, free_days: n(h.free) ?? 0, free_days_special: n(h.freeS) ?? 0, special_multiplier: n(h.times) ?? 1, slab_from: h.from, notes: h.notes }, p_rates: rows.map(({ r, a, b }) => ({ kind: r.kind, charge_code: r.charge_code, label: r.label, unit: r.unit, day_from: r.day_from, day_to: r.day_to, rate20: n(a), rate40: n(b) })) })
+    const { error } = await supabase.rpc('cfs_save_buy_tariff', { p_head: { partner_code: cfs, from_version: t?.version ?? null, vendor_id: h.vendor, start_date: h.start, free_days: n(h.free) ?? 0, free_days_special: n(h.freeS) ?? 0, special_multiplier: n(h.times) ?? 1, slab_from: h.from, notes: h.notes }, p_rates: rows.map(({ r, a, b }) => ({ kind: r.kind, charge_code: r.charge_code, label: r.label, unit: r.unit, day_from: r.day_from, day_to: r.day_to, rate20: n(a), rate40: n(b), jo_type: r.jo_type ?? null, ton_from: r.ton_from ?? null, ton_to: r.ton_to ?? null })) })
     setBusy(false)
     if (error) setErr(error.message); else { toast(`${cfs} rates saved`); onDone() }
   }
@@ -76,7 +76,7 @@ function EditRates({ cfs, t, rates, vendors, onClose, onDone }: { cfs: string; t
         <Lab label="Ground rent times, special and HAZ"><Input inputMode="decimal" value={h.times} onChange={(e) => setH({ ...h, times: e.target.value })} /></Lab>
         <Lab label="Day slabs count from" wide><Select value={h.from} onChange={(e) => setH({ ...h, from: e.target.value as 'after_free' })}><option value="after_free">The first day after the free days</option><option value="day_one">The day of CFS IN (free days not charged)</option></Select></Lab>
       </div>
-      <div className="mt-5"><Table head={['Charge', 'Unit', '20 ft', '40 ft']}>{rows.map((x, i) => { const name = x.r.kind === 'charge' ? x.r.label : `${x.r.label}, ${slabName(x.r)}`; const up = (k: 'a' | 'b', v: string) => setRows(rows.map((o, j) => (j === i ? { ...o, [k]: v } : o))); return (
+      <div className="mt-5"><Table head={['Charge', 'Unit', '20 ft', '40 ft']}>{rows.map((x, i) => { const name = rateName(x.r); const up = (k: 'a' | 'b', v: string) => setRows(rows.map((o, j) => (j === i ? { ...o, [k]: v } : o))); return (
         <Tr key={i}><Td className="whitespace-normal">{name}</Td><Td>{unit[x.r.unit]}</Td><Td><Input aria-label={`${name}, 20 ft`} className="w-[96px]" inputMode="decimal" value={x.a} onChange={(e) => up('a', e.target.value)} /></Td><Td><Input aria-label={`${name}, 40 ft`} className="w-[96px]" inputMode="decimal" value={x.b} onChange={(e) => up('b', e.target.value)} /></Td></Tr>) })}</Table></div>
       <div className="mt-4"><Lab label="Note"><Input value={h.notes} onChange={(e) => setH({ ...h, notes: e.target.value })} /></Lab></div>
     </Modal>
