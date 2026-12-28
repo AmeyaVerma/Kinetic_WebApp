@@ -2,6 +2,16 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 28 Dec 2026: the logo sits above the ship on the opening screen
+
+Built in Kin/Rks Dev (`kr/039`). RKS, Kinetic and Fedrex.
+
+- **039** The logo pane no longer covers the ship (or the Fedrex truck) on the opening screen, on any window size. Three dots run while it opens.
+
+**Live steps:** Website only.
+
+**Roll back:** revert the merge commit of `kr/039`. No database part.
+
 ## 28 Dec 2026: Chitra and Dhananjay can remove a container
 
 Built in Kin/Rks Dev (`kr/038`). RKS and Kinetic.
