@@ -2,6 +2,16 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 28 Dec 2026: even spacing in the top menu
+
+Built in Kin/Rks Dev (`kr/053`). Kinetic.
+
+- **053** The gap between the six tabs of the top menu is the same everywhere.
+
+**Live steps:** website only.
+
+**Roll back:** revert the merge commit of `kr/053`. No database part.
+
 ## 28 Dec 2026: Bill to always shows the booking party
 
 Built in Kin/Rks Dev (`kr/052`). RKS and Kinetic.
