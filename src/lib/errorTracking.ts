@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { isCfsEdiUpload, uploadBodyProblem } from './uploadRules'
+import { fakeBodyProblem, isCfsEdiUpload, uploadBodyProblem } from './uploadRules'
 import { isChunkError } from './appVersion'
 import { isActionCall } from './actionCalls'
 import { isAskingUnsaved, writeEnded, writeStarted } from './busyPage'
@@ -157,7 +157,8 @@ async function tracked(input: RequestInfo | URL, init: RequestInit | undefined, 
   // File rules (10 MB; PDF, JPG, PNG, XLSX) for every storage upload (REQ-037).
   if (url.includes('/storage/v1/object/') && (init?.method === 'POST' || init?.method === 'PUT')) {
     // The Admin-only monthly-exports bucket holds CSV files; every other bucket keeps the document-type rule. The size limit applies everywhere.
-    const problem = uploadBodyProblem(init.body, url.includes('/object/monthly-exports/') || isCfsEdiUpload(url))
+    const any = url.includes('/object/monthly-exports/') || isCfsEdiUpload(url)
+    const problem = uploadBodyProblem(init.body, any) ?? (any ? null : await fakeBodyProblem(init.body).catch(() => null))
     if (problem) {
       return new Response(JSON.stringify({ statusCode: '413', error: 'Payload too large', message: problem }), {
         status: 413,

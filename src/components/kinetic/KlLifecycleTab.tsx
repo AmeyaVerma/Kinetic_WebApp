@@ -12,7 +12,7 @@ import { Bk, todayIst } from '../rks-booking/ui'
 import { DocumentRow } from '../booking/DocumentsTab'
 import { DocumentCentre } from '../booking/DocumentCentre'
 import { MsdsSlot } from '../booking/MsdsSlot'
-import { BlRow, klDocItems, type KlDocItem } from './KlDocChecklist'
+import { BlRow, klDocItems, lookAtPaper, type KlDocItem } from './KlDocChecklist'
 import { KlReleaseGate } from './KlReleaseGate'
 import { KlLifecycleView } from './KlLifecycle'
 import { NvFreightCert } from './NvFreightCert'
@@ -73,7 +73,7 @@ export function KlLifecycleTab({ booking, allocated, toPapers }: { booking: Book
     else if (it?.docType) row = (
       <DocumentRow index={0} slim made={!!v} docType={it.docType} label={p.label || it.label} trigger={madeLine ?? `${it.hint}${it.optional ? ' (only if needed)' : ''}`} actions={mk}
         files={docs.filter((d) => d.docType === it.docType)} status={it.auto || undefined} canUpload={!!booking.dbId}
-        onUpload={async (file) => { const r = await uploadDocumentFile(booking.id, it.docType!, me?.name ?? 'Ops', file); if (!r.error) void proves(p, 'uploaded'); return r }} onView={getDocumentUrl} />
+        onUpload={async (file) => { const r = await uploadDocumentFile(booking.id, it.docType!, me?.name ?? 'Ops', file); if (r.error) return r; void proves(p, 'uploaded'); return { ...r, note: await lookAtPaper(file, it.docType!, booking, facts) } }} onView={getDocumentUrl} />
     )
     else row = (
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-btn border border-line bg-surface-2/40 px-3 py-2">
