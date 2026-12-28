@@ -35,6 +35,25 @@ export function formProblem(f: InvoiceForm): string {
   if ([a, b, c].some((n) => n !== null && (!Number.isFinite(n) || n < 0))) return 'The amounts must be numbers.'
   return ''
 }
+/** Today in India, as 2026-12-29. */
+export const todayIndia = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })
+const day = (d: string) => d.split('-').reverse().join('/'), lakh = (n: number) => n.toLocaleString('en-IN', { maximumFractionDigits: 2 })
+const tight = (t: string) => t.toUpperCase().replace(/[^A-Z0-9]/g, '')
+/** What is odd about the typed details: a figure that differs from what was read from the paper, a sum or a date that cannot be. Only told, a scan can be misread. */
+export function formNotes(f: InvoiceForm, read?: LineInvoice | null, today = todayIndia()): string[] {
+  const out: string[] = [], says = (typed: string, paper: string) => out.push(`You typed ${typed}; the invoice says ${paper}.`)
+  if (read) {
+    if (read.no && f.no.trim() && tight(f.no) !== tight(read.no)) says(f.no.trim(), read.no)
+    if (read.date && f.date && f.date !== read.date) says(`invoice date ${day(f.date)}`, day(read.date))
+    if (read.due && f.due && f.due !== read.due) says(`due date ${day(f.due)}`, day(read.due))
+    if (read.currency && f.currency !== read.currency) says(f.currency, read.currency)
+    for (const [k, word] of [['taxable', 'taxable'], ['gst', 'GST'], ['total', 'total']] as const) { const n = amount(f[k]), p = read[k]; if (n !== null && p !== null && Number.isFinite(n) && Math.abs(n - p) > 1) says(`${word} ${lakh(n)}`, lakh(p)) }
+  }
+  if (f.date && f.date > today) out.push(`The invoice date ${day(f.date)} is in the future.`)
+  if (f.date && f.due && f.due < f.date) out.push(`The due date ${day(f.due)} is before the invoice date.`)
+  if (!formProblem(f) && formDoesNotAddUp(f)) { const [a, b, c] = [f.taxable, f.gst, f.total].map(amount) as number[]; out.push(`${lakh(a)} and GST ${lakh(b)} make ${lakh(a + b)}, not ${lakh(c)}. Check them against the invoice.`) }
+  return out
+}
 export function formDoesNotAddUp(f: InvoiceForm): boolean {
   const [a, b, c] = [f.taxable, f.gst, f.total].map(amount)
   return a !== null && b !== null && c !== null && Math.abs(a + b - c) > 1

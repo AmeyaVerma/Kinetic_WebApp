@@ -64,6 +64,17 @@ function List() {
   const today = todayIso()
   const people = data?.people ?? {}
   const rows = useMemo(() => [...(data?.rows ?? [])].sort(doOrder), [data])
+  // the paper itself: a DO ready to be released with no DO file on the booking is told beside its button, it does not stop the release
+  const toRelease = useMemo(() => rows.filter((r) => doTurn(r, today).act === 'release').map((r) => r.id), [rows, today])
+  const [withFile, setWithFile] = useState<Set<string> | null>(null)
+  useEffect(() => {
+    let live = true
+    if (!toRelease.length) return
+    void supabase.from('ff_doc_files').select('ff_shipment_id').eq('slot', 'DO').in('ff_shipment_id', toRelease).then(({ data: d, error }) => { if (live) setWithFile(error ? null : new Set(((d as { ff_shipment_id: string }[]) ?? []).map((x) => x.ff_shipment_id))) })
+    return () => { live = false }
+  }, [toRelease])
+  const noFile = (r: DoRow, t: DoTurn) => t.act === 'release' && withFile && !withFile.has(r.id)
+    ? <span className="mt-1 block text-[12.5px] text-wa" data-testid="no-do-file">No DO file on this booking</span> : null
   const chips = useMemo(() => { const l = doChips(rows, data?.people ?? {}, lanes, today); return asks ? [...l, { key: 'notout', label: 'Arrived, not released', n: rows.filter(doNotOut).length, mine: false }] : l }, [rows, data, lanes, today, asks])
   const on = chips.some((c) => c.key === pick) ? pick : 'all'
   // mine first, then by last free day and arrival
@@ -171,7 +182,7 @@ function List() {
                     {steps(r, t).map((s, i) => <td key={i} className="px-2 py-3"><StepDot {...s} fresh={fresh(r, i)} />{i === 3 && <div>{takeBack(r)}</div>}</td>)}
                     <td className="whitespace-nowrap px-2 py-3">{free(r)}</td>
                     <td className="px-2 py-3">{turnPill(t)}</td>
-                    <td key={t.act} className="py-3 pl-2 pr-6 text-right">{button(r, t)}</td>
+                    <td key={t.act} className="py-3 pl-2 pr-6 text-right">{button(r, t)}{noFile(r, t)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -181,7 +192,7 @@ function List() {
                 <li key={r.id} data-slide={`c${r.id}`} className={`space-y-3 px-4 py-4 ${held?.out?.includes(r.id) ? 'dm-leave' : ''}`}>
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0"><Link to={`/freight/${r.id}?tab=lifecycle`} className="inline-block py-0.5 text-[15px] font-semibold text-text">{r.ref}</Link><span className="block text-[13px] text-text-muted">{about(r)}</span>{r.extra_open && <span className="block text-[13px] text-text-muted">Additional still to be paid: {r.extra_open}</span>}</div>
-                    <div key={t.act} className="shrink-0">{button(r, t)}</div>
+                    <div key={t.act} className="shrink-0 text-right">{button(r, t)}{noFile(r, t)}</div>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">{turnPill(t)}</div>
                   <ol className="flex gap-1 text-center text-[11.5px] leading-tight text-text-muted">
