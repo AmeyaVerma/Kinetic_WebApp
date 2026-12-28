@@ -27,6 +27,7 @@ import { docsMissingTarget, docsTabHref, missingText, useDocsMissing } from '../
 import { buildInvoicePdf, InvoicePdfButton } from './InvoicePdfButton'
 import { featureOn, useFeature } from '../../lib/features'
 import { billsLocal, BILL_NAME, freightBack, isLocalBill, startLeft, startType, type BillType } from '../../lib/billType'
+import { isFreightLine } from '../../lib/freightDue'
 import { asksReason } from '../../lib/invoiceReason'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { BRAND, useCompanyKind, useFfKind } from '../../lib/company'
@@ -427,7 +428,7 @@ export function InvoiceEditor({
   const rksEx = (cur: string, ls: EditorLine[]) => (cur === 'INR' ? 1 : ls.find((x) => x.currency === cur && x.exRate > 0)?.exRate ?? 0)
 
   // Siddharth, 23 Dec (SQL 2960): Freight (one per booking) or Local (many); the invoice then stands on that Lifecycle step by itself
-  const [billPick, setBillPick] = useState<BillType | null>(startBill ?? null)
+  const [billPick, setBillPick] = useState<BillType | null>(startBill === 'local' ? null : startBill ?? null) // the panel's 'local' is where it starts, not somebody's choice
   // the ocean freight a new invoice starts with is not for a Local invoice: it goes when Local is chosen, unless somebody changed it, and is back with Freight
   const started = useRef<EditorLine[]>(prefillLines ?? []), [tookOut, setTookOut] = useState<EditorLine[] | null>(null)
   const pickBill = (t: BillType) => {
@@ -450,7 +451,7 @@ export function InvoiceEditor({
     return () => { live = false }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [untyped, onFf, onBk, row?.id])
-  const billType = billPick ?? row?.bill_type ?? startType(lines.map((l) => l.name), nvTypes, !!hasLocal)
+  const billType = billPick ?? row?.bill_type ?? startType(lines.map((l) => l.name).filter((n) => startBill !== 'local' || !isFreightLine(n)), nvTypes, !!hasLocal)
   // 26 Dec (SQL 3602): a Local invoice is filled from the local charges, and each local line is checked against them and against last time
   const lc = useLocalOnInvoice({
     on: typed && !locked && canEdit && !isNoteDoc(row?.doc_kind), ffId: ff?.id ?? row?.ff_shipment_id ?? null, bookingId: booking?.id ?? row?.booking_id ?? null, partyId: party?.id ?? null, date, currency, invoiceId: row?.id ?? invoiceId ?? null,
