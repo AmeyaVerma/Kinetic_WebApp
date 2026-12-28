@@ -8,7 +8,7 @@ import { gstinProblem } from '../../lib/gstin'
 import { gstinOffline } from '../../lib/gstinAutofill'
 import { gstStateCodeFromName } from '../../lib/invoiceCalc'
 import { TextInput } from '../ui/Field'
-import { StateSelect } from '../ui/GeoPicker'
+import { CountrySelect, StateSelect } from '../ui/GeoPicker'
 import { Button } from '../ui/Button'
 
 /**
@@ -79,6 +79,35 @@ export function BillToAddForm({ initialName, onAdded, onCancel }: { initialName:
         <Button size="sm" disabled={busy || !name.trim() || !g || !!problem} className="disabled:opacity-50" onClick={() => void save()}>{busy ? 'Saving…' : 'Save to master'}</Button>
         <Button size="sm" variant="ghost" onClick={onCancel}>Cancel</Button>
       </div>
+    </div>
+  )
+}
+
+/**
+ * 28 Dec (Siddharth): Bill to starts with the booking party. This is for a booking party that is typed text and not in the parties list:
+ * its name stands in the box, and here it is put in the list in one go. A company in India needs its GSTIN, one abroad only its country.
+ */
+export function BillToBooked({ name, many, canAdd, onAdded }: { name: string; many: boolean; canAdd: boolean; onAdded: (id: string) => void }) {
+  const [country, setCountry] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState('')
+  if (many) return <p className="mt-1 text-[12px] text-muted" data-testid="bill-to-not-listed">The parties list holds more than one {name}. Pick the right one in the box.</p>
+  if (!canAdd) return <p className="mt-1 text-[12px] text-muted" data-testid="bill-to-not-listed">{name} is not in the parties list yet, so the invoice cannot be saved on it. Ask an Admin to add it, or pick another customer in the box.</p>
+  const india = country.trim().toLowerCase() === 'india'
+  const save = async () => {
+    setBusy(true); setMsg('')
+    const { data, error } = await supabase.rpc('rks_master_add', { p_table: 'parties', p_values: { name, country: country.trim() } })
+    setBusy(false)
+    if (error) return setMsg(/duplicate|already exists/i.test(error.message) ? 'That party is already in the list. Pick it in the box.' : error.message)
+    onAdded((data as { id: string }).id)
+  }
+  return (
+    <div className={`${box} mt-2 space-y-2`} data-testid="bill-to-not-listed">
+      <p className="text-[12px] text-body"><span className="font-semibold text-heading">{name}</span> is not in the parties list yet. Choose its country to add it, or pick another customer in the box.</p>
+      <CountrySelect className="w-full" value={country} onChange={setCountry} ariaLabel={`Country of ${name}`} />
+      {msg && <p className="text-[11px] text-accent-coral">{msg}</p>}
+      {india ? <BillToAddForm initialName={name} onAdded={onAdded} onCancel={() => setCountry('')} />
+        : <Button size="sm" disabled={busy || !country.trim()} className="disabled:opacity-50" onClick={() => void save()}>{busy ? 'Adding…' : 'Add and bill to it'}</Button>}
     </div>
   )
 }
