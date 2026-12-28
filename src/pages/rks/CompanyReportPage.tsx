@@ -3,6 +3,7 @@ import { Link, Navigate, useSearchParams } from 'react-router-dom'
 import { ChevronRight, Download, Siren } from 'lucide-react'
 import { Button } from '../../components/ui/Button'
 import { HeroFigures, MoreRows, SplitBar } from '../../components/ui/rksCards'
+import { ErrorBoundary } from '../../components/ui/ErrorBoundary'
 import { InHero } from '../../components/ui/heroSlot'
 import { Card, OpsPage, Tabs } from '../../components/ops/ui'
 import { EmptyOffloadCard, useEmptyOffload } from '../../components/ops/EmptyOffload'
@@ -420,9 +421,11 @@ export function CompanyReportPage() {
   const st = (s: Stage) => r?.ships.filter((x) => x.stage === s) ?? []
   const fig = (s: Stage, note: string) => ({ label: STAGE_WORD[s], value: r ? st(s).length : undefined, note: r ? `${note} · ${plural(boxesOf(st(s)), 'container')}` : undefined, to: `/company?tab=ships&stage=${s}` })
   const ym = /^\d{4}-\d{2}$/.test(sp.get('m') ?? '') ? sp.get('m')! : r?.today.slice(0, 7) ?? ''
+  // a tab that fails must not take the tab row with it, so the others stay one press away
+  const safe = (body: ReactNode) => <ErrorBoundary where={`Company report: ${tab}`} resetKey={`${tab}:${sp.get('m') ?? ''}`}>{body}</ErrorBoundary>
   const tabRowEl = <div ref={tabRow}><Tabs tabs={TABS} value={tab} onChange={pick} /></div>
   // the MIS has a hero of its own (the month and what is left), so the page's title and figures give way to it
-  if (tab === 'mis' && r) return <div className="ops space-y-3.5" data-testid="mis-tab">{tabRowEl}<Suspense fallback={<Card><div className="p-5" aria-busy="true"><span className="shimmer block h-10 rounded-chip" /></div></Card>}><MisTab r={r} sp={sp} set={set} /></Suspense></div>
+  if (tab === 'mis' && r) return <div className="ops space-y-3.5" data-testid="mis-tab">{tabRowEl}{safe(<Suspense fallback={<Card><div className="p-5" aria-busy="true"><span className="shimmer block h-10 rounded-chip" /></div></Card>}><MisTab r={r} sp={sp} set={set} /></Suspense>)}</div>
   return (
     <OpsPage title="Company report" sub={r ? `As on ${fmtDay(r.today)}` : undefined}>
       {/* F162 (the MD view): the four boxes stand on Overview; the other tabs have them as one thin line, still links, so what was opened starts at the top */}
@@ -432,8 +435,8 @@ export function CompanyReportPage() {
       {msg && <p role="alert" className="text-[13px] text-danger">{msg}</p>}
       {r === null ? <Card><p className="px-5 py-6 text-[13px] text-text">The report could not be read just now. Reload to try again.</p></Card>
         : r === undefined ? <Card><div className="space-y-3 p-5" aria-busy="true">{[0, 1, 2].map((i) => <span key={i} className="shimmer block h-10 rounded-chip" />)}</div></Card>
-          : tab === 'ships' ? <Shipments r={r} sp={sp} set={set} save={save} /> : tab === 'money' ? <Money r={r} sp={sp} set={set} save={save} /> : tab === 'funds' ? <Funds r={r} save={save} /> : tab === 'profit' ? <Profit r={r} save={save} loss={sp.get('loss') === '1'} month={r.kl && /^\d{4}-\d{2}$/.test(sp.get('m') ?? '') ? sp.get('m')! : undefined} all={() => set({ loss: null, m: null })} /> : tab === 'bldo' ? <BlDo r={r} sp={sp} set={set} save={save} />
-            : tab === 'month' ? <Month r={r} ym={ym} set={set} /> : tab === 'boxes' ? <Containers r={r} /> : <Overview r={r} ym={r.today.slice(0, 7)} urgent={sp.get('urgent')} />}
+          : safe(tab === 'ships' ? <Shipments r={r} sp={sp} set={set} save={save} /> : tab === 'money' ? <Money r={r} sp={sp} set={set} save={save} /> : tab === 'funds' ? <Funds r={r} save={save} /> : tab === 'profit' ? <Profit r={r} save={save} loss={sp.get('loss') === '1'} month={r.kl && /^\d{4}-\d{2}$/.test(sp.get('m') ?? '') ? sp.get('m')! : undefined} all={() => set({ loss: null, m: null })} /> : tab === 'bldo' ? <BlDo r={r} sp={sp} set={set} save={save} />
+            : tab === 'month' ? <Month r={r} ym={ym} set={set} /> : tab === 'boxes' ? <Containers r={r} /> : <Overview r={r} ym={r.today.slice(0, 7)} urgent={sp.get('urgent')} />)}
     </OpsPage>
   )
 }
