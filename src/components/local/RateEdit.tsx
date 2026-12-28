@@ -8,6 +8,7 @@ import { toastOk } from '../ui/Toast'
 import { Act, NoItem, Say, usePhone } from './bits'
 import { CopyPort } from './CopyPort'
 import { stopAtBadDate } from '../../lib/badDate'
+import { useLeaveGuard } from '../../lib/leaveGuard'
 import { useAuthStore } from '../../store/useAuthStore'
 import { amt, editingMark, loadSheet, onThatDay, PER, readAmount, sameTyped, saveRates, todayIst, type LcPort, type LcSheet, type LcType, type LcWho, type Per } from '../../lib/localCharges'
 
@@ -139,6 +140,7 @@ export function RateEdit({ s, party, start, ports, onClose, onSaved }: { s: LcSh
   const curBox = (r: Row) => (party && r.charge_id ? <span>{r.currency}</span> : <select className="lc-input" aria-label={`Currency, ${r.name || 'new charge'}`} value={r.currency} onChange={(ev) => patch(r.key, { currency: ev.target.value })}>{currencies.map((c) => <option key={c}>{c}</option>)}</select>)
   const gstBox = (r: Row) => (r.item || r.charge_id || itemOf(r.name) ? <span>{Number(r.gst)}%</span> : <input className="lc-input w-[64px] text-right" inputMode="decimal" aria-label={`GST %, ${r.name || 'new charge'}`} value={r.gst} onChange={(ev) => patch(r.key, { gst: ev.target.value })} />)
   const cut = (r: Row) => (party && r.charge_id ? null : <button type="button" aria-label={`Remove ${r.name || 'this row'}`} title={r.charge_id ? 'Remove from the date below. Older bookings keep it.' : 'Remove this row'} onClick={() => setRows((l) => (r.charge_id ? l.map((x) => (x.key === r.key ? { ...x, removed: true } : x)) : l.filter((x) => x.key !== r.key)))} className="flex h-10 w-10 items-center justify-center rounded-btn text-text-muted hover:text-danger max-md:h-11 max-md:w-11"><X size={16} /></button>)
+  useLeaveGuard(() => dirty.current, 'Leave without saving the rates you typed?', 'all')
   const close = () => { if (!dirty.current || window.confirm('Leave without saving the rates you typed?')) onClose() }
 
   return (

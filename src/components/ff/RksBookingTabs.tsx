@@ -11,6 +11,7 @@ import { supabase } from '../../lib/supabaseClient'
 import { useCurrentUser } from '../../store/useAuthStore'
 import { useDataStore } from '../../store/useDataStore'
 import { fmtDate } from '../../lib/dates'
+import { useLeaveGuard } from '../../lib/leaveGuard'
 import { bookingLocked, bookingLockedFor } from '../../lib/bookingLock'
 import { useCompanyKind, useFfKind } from '../../lib/company'
 import { clashes } from '../../lib/bookingClash'
@@ -141,6 +142,10 @@ export function RksEditProvider({ shipment, children }: { shipment: FfShipment; 
 
   const val = <K extends keyof FfShipment>(k: K): FfShipment[K] => (editing && k in draft ? (draft[k] as FfShipment[K]) : shipment[k])
   const set = (patch: Partial<FfShipment>) => setDraft((d) => ({ ...d, ...patch }))
+
+  // a menu item, a link or Back asks before what was typed goes (lib/leaveGuard); a value typed back to what it was is no change
+  const same = (a: unknown, b: unknown) => (a ?? '') === (b ?? '')
+  useLeaveGuard(editing && (!!voyageDates || Object.entries(draft).some(([k, v]) => !same(typeof v === 'string' ? v.trim() : v, (shipment as unknown as Record<string, unknown>)[k]))), 'You have unsaved changes on this booking. Leave and discard them?')
 
   const save = async () => {
     if (!shipment.dbId) return

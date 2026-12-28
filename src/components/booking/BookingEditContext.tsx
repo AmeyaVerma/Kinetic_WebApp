@@ -15,6 +15,7 @@ import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import type { Booking } from '../../lib/types'
 import { useCompanyKind } from '../../lib/company'
 import { useAccess } from '../../lib/access'
+import { useLeaveGuard } from '../../lib/leaveGuard'
 
 /**
  * Edit / Save for a saved booking.
@@ -174,15 +175,8 @@ export function BookingEditProvider({
 
   const dirtyCount = Object.keys(draft).length
 
-  /* Unsaved changes must not disappear silently. Reloading, closing the tab
-     or following a link away from the booking all discard the draft, so the
-     browser asks first while anything is uncommitted. */
-  useEffect(() => {
-    if (dirtyCount === 0) return
-    const warn = (e: BeforeUnloadEvent) => e.preventDefault()
-    window.addEventListener('beforeunload', warn)
-    return () => window.removeEventListener('beforeunload', warn)
-  }, [dirtyCount])
+  /* Unsaved changes must not disappear silently: a reload, a menu item, a link or Back asks first (lib/leaveGuard). */
+  useLeaveGuard(dirtyCount > 0, `You have ${dirtyCount} unsaved change${dirtyCount === 1 ? '' : 's'} on this booking. Leave and discard them?`)
 
   const setUnsavedChanges = useUiStore((s) => s.setUnsavedChanges)
   useEffect(() => {

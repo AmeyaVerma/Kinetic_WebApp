@@ -495,18 +495,18 @@ function KlNvoccBody({ booking, klStatus, klWait, isAdmin, allocated, boxCount, 
   const keys = useMemo(() => new Set(tabs.map((t) => t.key)), [tabs])
   const glance = useKlGlance(booking.dbId, topOn, [tab, entries.length, allocated.length, booking.etd, booking.eta, booking.freightTerms, booking.containerQty, booking.workflowStatus].join('|'))
   const may = useKlMay(keys)
-  const tabRow = useRef<HTMLDivElement>(null), navigate = useNavigate(), { dirtyCount } = useBookingEdit()
+  const tabRow = useRef<HTMLDivElement>(null), navigate = useNavigate()
   /** the tab row comes to the top of the screen, so the content of the tab that was pressed is in sight; nothing moves when it is there already */
   const openTab = useCallback((k: string, make?: KlBill) => {
     if (k === 'do_desk' || k === 'dnd') { // the DO itself is issued on the DO desk, under Documents; detention is charged on its own page
-      if (dirtyCount === 0 || window.confirm(`You have ${dirtyCount} unsaved change${dirtyCount === 1 ? '' : 's'} on this booking. Leave and discard them?`)) navigate(k === 'dnd' ? '/free-days?tab=dnd' : `/documents?tab=do&sub=${encodeURIComponent('Ready to issue')}&open=${encodeURIComponent(booking.bookingRef)}`)
+      navigate(k === 'dnd' ? '/free-days?tab=dnd' : `/documents?tab=do&sub=${encodeURIComponent('Ready to issue')}&open=${encodeURIComponent(booking.bookingRef)}`)
       return
     }
     setTab(k, make)
     if (!topOn) return
     const el = tabRow.current, y = el ? el.getBoundingClientRect().top + window.scrollY : 0
     if (window.scrollY > y - 8 || window.innerWidth < 768) window.scrollTo({ top: Math.max(0, y - 4), behavior: reducedMotion() ? 'auto' : 'smooth' })
-  }, [setTab, topOn, dirtyCount, navigate, booking.bookingRef])
+  }, [setTab, topOn, navigate, booking.bookingRef])
   const notes = (
     <>
       {booking.demo && <p className="bk-note bk-note-warn mt-2"><strong>Demo row.</strong> This booking was imported from the historical spreadsheet and never saved to the database, so it cannot be edited or have documents generated, and it is left out of every KPI.</p>}
@@ -694,9 +694,6 @@ function PortPill({
   )
 }
 
-/** Back to the list, but not at the cost of an unfinished edit. Leaving the
-    page throws the draft away, and the browser's own beforeunload prompt
-    never fires for an in-app link, so this one asks. */
 /** Kinetic Boxes & CRO tab: reads the shared booking facts and the page's Edit state (K-F20, K-F38) */
 function KlBoxesTabWired({ booking, onCount }: { booking: import('../lib/types').Booking; onCount: (n: number) => void }) {
   const { editing } = useBookingEdit()
@@ -710,20 +707,10 @@ function KlDocChecklistWired({ booking }: { booking: import('../lib/types').Book
   return <KlDocChecklist booking={booking} facts={facts} />
 }
 
+/** Back to the list; an unfinished edit is asked about by the page's guard (lib/leaveGuard). */
 function BackToListLink() {
-  const { dirtyCount } = useBookingEdit()
   return (
-    <BackLink
-      to="/nvocc"
-      onClick={(e) => {
-        if (dirtyCount > 0 && !window.confirm(
-          `You have ${dirtyCount} unsaved change${dirtyCount === 1 ? '' : 's'} on this booking. Leave and discard them?`,
-        )) {
-          e.preventDefault()
-        }
-      }}
-      className="mb-2 inline-flex items-center gap-1 text-xs text-muted hover:text-heading"
-    >
+    <BackLink to="/nvocc" className="mb-2 inline-flex items-center gap-1 text-xs text-muted hover:text-heading">
       <ArrowLeft size={13} /> NVOCC bookings
     </BackLink>
   )

@@ -53,9 +53,7 @@ export function KlBookingTop({ booking: b, glance: g, status, statusWaiting, onH
     <header className="bk-card bkt" data-testid="booking-top">
       <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
         <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1.5">
-          <BackLink to="/nvocc" className="bkt-back bk-muted inline-flex items-center gap-0.5 text-[13px] hover:underline" onClick={(e) => {
-            if (edit.dirtyCount > 0 && !window.confirm(`You have ${edit.dirtyCount} unsaved change${edit.dirtyCount === 1 ? '' : 's'} on this booking. Leave and discard them?`)) e.preventDefault()
-          }}><ChevronLeft size={14} aria-hidden="true" />NVOCC bookings</BackLink>
+          <BackLink to="/nvocc" className="bkt-back bk-muted inline-flex items-center gap-0.5 text-[13px] hover:underline"><ChevronLeft size={14} aria-hidden="true" />NVOCC bookings</BackLink>
           <CopyRef value={b.bookingRef} className="bkt-title" />
           <Chip kind={b.direction === 'Import' ? 'transit' : 'arrived'}>{bookingTypeLabel(b) || b.direction}</Chip>
           {boxes && <Chip kind="booked">{boxes}</Chip>}
