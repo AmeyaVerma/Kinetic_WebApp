@@ -1,5 +1,5 @@
 import { askWhy, hidingOn } from '../../lib/removed'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Plus } from 'lucide-react'
 import { Button } from '../ui/Button'
 import { Select, TextInput } from '../ui/Field'
@@ -21,7 +21,6 @@ import { KlInvoiceChain } from '../kinetic/KlInvoiceChain'
 import { TdsLetterStrip, useTdsLetter } from '../invoicing/TdsLetterStrip'
 import { KlMnrToInvoice } from '../kinetic/KlMnrToInvoice'
 import { useKlMoney } from '../../lib/klMoney'
-import { supabase } from '../../lib/supabaseClient'
 import { DeleteButton } from '../ui/DeleteButton'
 
 /**
@@ -77,22 +76,6 @@ export function InvoicingTab({
   const [prefill, setPrefill] = useState<{ lines: { name: string; chargeCodeId: string | null; amount: number; currency: string }[]; nonce: number } | undefined>(prefillIn)
   useEffect(() => { if (prefillIn) setPrefill(prefillIn) }, [prefillIn])
 
-  // sweep item 10: rupee lines turn into dollars at the latest saved USD rate (Finance > FX rates), not a fixed 84
-  const [usdRate, setUsdRate] = useState<number | null>(null)
-  useEffect(() => {
-    if (!showSheet) return
-    let live = true
-    void Promise.resolve(supabase.from('fx_rates').select('rate_inr, rate_date').eq('currency', 'USD').order('rate_date', { ascending: false }).limit(1).maybeSingle())
-      .then(({ data }) => { const r = data as { rate_inr: number | null } | null; if (live && r && Number(r.rate_inr) > 0) setUsdRate(Number(r.rate_inr)) }, () => undefined)
-    return () => { live = false }
-  }, [showSheet])
-  const totals = useMemo(() => {
-    const inrLeft = !usdRate && bookingCharges.some((c) => c.currency === 'INR')
-    const fx = (amount: number, cur: string) => (cur === 'INR' ? (usdRate ? amount / usdRate : 0) : amount)
-    const rate = bookingCharges.reduce((a, c) => a + fx(c.amount, c.currency), 0)
-    return { rate, inrLeft }
-  }, [bookingCharges, usdRate])
-
   // the invoice list and the payments below it show the same invoices: a change in one is read again by the other
   const [listN, setListN] = useState(0), [paidN, setPaidN] = useState(0)
   const toggle = (id: string) => setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]))
@@ -125,15 +108,6 @@ export function InvoicingTab({
       {(!kineticNvocc || sees) && <InvoiceRecords booking={booking} hideAdd oldOnly={sends} again={paidN} onChanged={() => setListN((n) => n + 1)} />}
 
       {showSheet && (<>
-      {/* KPI row */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <div className="rounded-card border border-line bg-surface p-4 shadow-card">
-          <p className="text-xs text-muted">Rate total (USD eq.)</p>
-          <p className="mt-1 font-mono text-xl font-bold text-[#10B981]">${Math.round(totals.rate).toLocaleString()}</p>
-          <p className="mt-1 text-[11px] text-muted">{totals.inrLeft ? 'Rupee lines left out: no USD rate saved in FX rates' : usdRate ? `Rupee lines at ₹${usdRate} to the dollar (latest saved rate)` : ''}</p>
-        </div>
-      </div>
-
       {/* The old "Invoice shared / Payment received / Tax invoice sent" milestones are gone: the Invoicing panel above
           (Proforma, Tax Invoice, Zoho status, paid) is the one record of an invoice's progress. */}
 
