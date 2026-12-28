@@ -2,6 +2,26 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 28 Dec 2026: a morning summary for each person, no warning triangle
+
+Built in Kin/Rks Dev (`kr/034`). RKS and Kinetic.
+
+- **034** The red triangle is gone from the top bar. What it listed is in the morning summary, and each person gets their own: containers and sailing and arriving for Dhananjay, documents for Chitra, accounts for Sudarshan, everything for Siddharth and Ameya.
+
+**Live steps:** SQL 4015 first, then the website.
+
+**Roll back:** revert the merge commit of `kr/034`, then `4015_undo.sql` if the database part has to go too (it stops when data was already typed).
+
+## 28 Dec 2026: Everything is part of the Company report
+
+Built in Kin/Rks Dev (`kr/033`). RKS and Kinetic.
+
+- **033** The separate "Everything" page is out of the menu; its links stand at the end of the Company report's Overview. The old address opens the Company report.
+
+**Live steps:** website only.
+
+**Roll back:** revert the merge commit of `kr/033`. No database part.
+
 ## 28 Dec 2026: TDS declaration on our format, and a scanner
 
 Built in Kin/Rks Dev (`kr/032`). RKS and Kinetic.

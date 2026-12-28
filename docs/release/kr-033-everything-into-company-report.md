@@ -1,6 +1,6 @@
 # kr/033: "Everything" goes into the Company report
 
-Asked on 28 Dec 2026: two pages did nearly the same job. Not approved to go live yet.
+Asked on 28 Dec 2026: two pages did nearly the same job.
 
 ## What changed
 - "Everything" is out of the menu for all Admins at RKS and Kinetic, the short menu included, and off Kinetic's Home.

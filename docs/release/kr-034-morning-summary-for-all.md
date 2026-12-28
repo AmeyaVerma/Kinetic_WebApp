@@ -1,6 +1,6 @@
 # kr/034: a morning summary for each person, no warning triangle
 
-Asked on 28 Dec 2026. RKS and Kinetic; Fedrex has no morning summary and is not touched. Not approved to go live yet.
+Asked on 28 Dec 2026. RKS and Kinetic; Fedrex has no morning summary and is not touched.
 
 ## What changed
 - The red triangle with the count is gone from the top bar.
