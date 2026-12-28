@@ -37,6 +37,8 @@ import { ErrorBoundary } from '../ui/ErrorBoundary'
 import { useCompanyKind, rksLook as rksLookOf } from '../../lib/company'
 import { useFeature } from '../../lib/features'
 import { OPEN_COMPANY_KEY } from '../../lib/loadingBrand'
+import { StaffTermsScreen } from '../auth/StaffTermsScreen'
+import { useStaffTerms } from '../../lib/staffTerms'
 import { KycBanner } from './KycBanner'
 import { BlAutoSync } from './BlAutoSync'
 import { NoDuesBanner } from './NoDuesBanner'
@@ -177,9 +179,11 @@ export function Layout() {
   const previewAs = useAuthStore((s) => s.previewAs)
   const setPreviewAs = useAuthStore((s) => s.setPreviewAs)
   const maint = useMaintenance(true)
+  const [terms, termsDone] = useStaffTerms(userId && kind ? `${userId} ${kind}` : null, kind === 'rks' || kind === 'kinetic') // kr/028
   const isAdmin = String(user?.role) === 'admin'
   // RKS maintenance mode: everyone except Admins sees the planned-upgrade page; Admins keep working with a banner
   if (maint.on && !isAdmin) return <PlannedDownPage message={maint.message} endsAt={maint.endsAt} />
+  if (terms) return <StaffTermsScreen ask={terms} onDone={termsDone} />
   return (
     <div className={`flex min-h-screen bg-bg font-sans text-text ${glass ? 'rks-app' : ''}`}>
       {(kind === 'kinetic' || kind === 'rks') && <a href="#page" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[60] focus:rounded-btn focus:bg-surface focus:px-4 focus:py-2 focus:text-[14px] focus:font-semibold focus:text-text focus:shadow-card">Skip to content</a>}
