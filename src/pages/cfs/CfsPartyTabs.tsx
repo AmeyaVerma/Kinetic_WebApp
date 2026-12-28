@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
 import { useAuthStore } from '../../store/useAuthStore'
 import { Button } from '../../components/ui/Button'
+import { DeleteButton } from '../../components/ui/DeleteButton'
 import { UploadButton } from '../../components/ui/UploadButton'
 import { toast } from '../../components/ui/Toast'
 import { askText } from '../../components/ui/askText'
@@ -80,12 +81,13 @@ export function PartyDocs(p: P) {
   const remove = async (id: string, name: string) => {
     if (!(await askText(`Reason for removing ${name}`))) return
     const { error } = await supabase.from('cfs_party_docs').update({ removed_at: new Date().toISOString(), removed_by_name: me }).eq('id', id)
-    if (error) setErr(error.message); else r.reload()
+    if (error) return error.message
+    r.reload()
   }
   return (<>
     <ErrorLine msg={err ?? r.error} />
     <Table head={['Document', 'File', 'Added', '']} loading={r.loading} empty="No documents yet.">
-      {r.rows.filter((d) => !d.removed_at).map((d) => <Tr key={d.id}><Td bold>{d.kind}</Td><Td><button type="button" className="text-acc hover:underline" onClick={() => void openCfsFile(d.storage_path)}>{d.file_name}</button></Td><Td>{fmtDate(d.at)}{d.by_name ? ` by ${d.by_name}` : ''}</Td><Td>{p.canEdit && <button type="button" className="text-[12.5px] text-mut hover:underline" onClick={() => void remove(d.id, d.file_name)}>Remove</button>}</Td></Tr>)}
+      {r.rows.filter((d) => !d.removed_at).map((d) => <Tr key={d.id}><Td bold>{d.kind}</Td><Td><button type="button" className="text-acc hover:underline" onClick={() => void openCfsFile(d.storage_path)}>{d.file_name}</button></Td><Td>{fmtDate(d.at)}{d.by_name ? ` by ${d.by_name}` : ''}</Td><Td>{p.canEdit && <DeleteButton asks={false} verb="Remove" what={d.file_name} onConfirm={() => remove(d.id, d.file_name)} />}</Td></Tr>)}
     </Table>
     {p.canEdit && <div className="mt-3 flex flex-wrap items-center gap-2"><Select aria-label="Kind of document" className="!w-auto" value={kind} onChange={(e) => setKind(e.target.value)}>{DOC_KINDS.map((k) => <option key={k}>{k}</option>)}</Select><UploadButton variant="secondary" busy={busy} onFile={(f: File) => void add(f)}>Add file</UploadButton></div>}
   </>)

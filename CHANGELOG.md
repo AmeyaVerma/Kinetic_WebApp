@@ -2,6 +2,16 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 28 Dec 2026: Fedrex staff terms and data requests
+
+Built in Fedrex Dev (`fr/008`). Fedrex only; Kinetic and RKS unchanged.
+
+- **008** Staff and Admins tick the terms at their next sign-in, each tick is kept; Settings has the list of who accepted and the requests to see, correct or delete personal data, with a reminder; papers are taken off with the shared delete button; privacy page (draft) with cookies and requests.
+
+**Live steps:** SQL 3910, then the website.
+
+**Roll back:** revert the merge commit of `fr/008`. `3910_undo.sql` only while nobody has accepted.
+
 ## 28 Dec 2026: Kinetic freight the same as RKS
 
 Built in Kin/Rks Dev (`kr/031`). Kinetic freight only; NVOCC, RKS and Fedrex unchanged.

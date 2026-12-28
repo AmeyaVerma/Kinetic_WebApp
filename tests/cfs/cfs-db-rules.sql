@@ -356,5 +356,35 @@ begin
     update public.profiles set status = 'Active' where id = s2; perform public.cfs_set_login(s2, 'Suspended', 'Leave'); perform public.cfs_set_login(s2, 'Active', 'Back');
     set local role authenticated; perform pg_temp.no('select * from cfs_login_log', 'permission denied'); reset role;
   end;
+  -- 3910: Fedrex staff accept the terms at a new sign-in, once for each text; the Admin sees who has; the record stays
+  declare p1 uuid := gen_random_uuid(); s_old uuid := gen_random_uuid(); s_new uuid := gen_random_uuid(); j jsonb; v_id uuid; n0 int;
+  begin
+    insert into public.profiles (id, name) values (p1, 'Terms person'); insert into public.memberships (user_id, tenant_id, role) values (p1, t, 'operations');
+    insert into auth.sessions values (s_old, p1, now() - interval '1 day'), (s_new, p1, now() + interval '1 minute');
+    perform set_config('t.uid', p1::text, true), set_config('t.admin', '', true), set_config('t.jwt', jsonb_build_object('session_id', s_old)::text, true);
+    if (public.staff_terms_status() ->> 'ask')::boolean then raise exception 'FAIL: someone at work is interrupted by the terms'; end if;
+    perform set_config('t.jwt', jsonb_build_object('session_id', s_new)::text, true); j := public.staff_terms_status(); v_id := (j ->> 'id')::uuid;
+    if not (j ->> 'ask')::boolean or (j ->> 'changed')::boolean or j ->> 'body' not like '%only for Fedrex Terminals'' work%' then raise exception 'FAIL: the terms are not asked at the next sign-in: %', j; end if;
+    perform pg_temp.no('select staff_terms_overview()', 'Only an Admin'); perform pg_temp.no('select set_staff_terms(''Another text, long enough to save.'')', 'Only an Admin');
+    perform public.accept_staff_terms(v_id); perform public.accept_staff_terms(v_id);
+    if (public.staff_terms_status() ->> 'ask')::boolean or (select count(*) from public.staff_terms_acceptances where user_id = p1) <> 1 then raise exception 'FAIL: one tick, kept once'; end if;
+    perform pg_temp.no('delete from staff_terms_acceptances', 'only added to'); perform pg_temp.no('update staff_terms set body = body || ''x''', 'only added to');
+    perform set_config('t.uid', adm::text, true), set_config('t.admin', '1', true);
+    j := public.staff_terms_overview(); if j #>> '{log,0,name}' <> 'Terms person' or not exists (select 1 from jsonb_array_elements(j -> 'people') pp where pp.value ->> 'accepted_at' is null) then raise exception 'FAIL: the list of who has and has not: %', j; end if;
+    perform public.set_staff_terms('A second text of the terms, long enough to save.');
+    perform set_config('t.uid', p1::text, true), set_config('t.admin', '', true); update auth.sessions set created_at = now() + interval '1 hour' where id = s_new;
+    j := public.staff_terms_status(); if not (j ->> 'ask')::boolean or not (j ->> 'changed')::boolean then raise exception 'FAIL: a new text is asked again'; end if;
+    perform pg_temp.no(format('select accept_staff_terms(%L)', v_id), 'have changed');
+    -- a data request that came by mail: only an Admin writes it down, and the Fedrex Admins are told when it is due soon or late
+    perform pg_temp.no('select data_request_log(''Delete'', ''My phone number'', ''Sample Person'', null, null, ''Mail'', null)', 'Only an Admin');
+    perform set_config('t.uid', adm::text, true), set_config('t.admin', '1', true);
+    perform public.data_request_log('Delete', 'My phone number', 'Sample Person', null, null, 'Mail', null);
+    if public.cfs_data_requests_remind() <> 0 then raise exception 'FAIL: reminded 30 days before'; end if;
+    perform public.data_request_log('Correct', 'My name', 'Sample Person', null, null, 'Phone', (now() at time zone 'Asia/Kolkata')::date - 31);
+    n0 := public.cfs_data_requests_remind();
+    if n0 = 0 or not exists (select 1 from public.notifications where user_id = adm and title = '1 data request to answer, 1 late' and link = '/cfs/settings?tab=requests') then raise exception 'FAIL: the reminder'; end if;
+    if exists (select 1 from public.notifications where user_id = p1) then raise exception 'FAIL: staff are told of a data request'; end if;
+    set local role authenticated; perform pg_temp.no('select cfs_data_requests_remind()', 'permission denied'); reset role;
+  end;
 end $$;
 rollback;

@@ -1,0 +1,5 @@
+-- Read only. Every row must say true.
+select 'Fedrex has its terms, with its own name and nothing left to fill in' what, count(*) = 1 and bool_and(body like '%only for Fedrex Terminals'' work%' and body like '%Follow Fedrex Terminals'' privacy policy%' and body !~ '\[|RKS|Kinetic') ok from public.staff_terms s join public.tenants t on t.id = s.tenant_id where t.portal_code = 'fedrex' and s.no = 1
+union all select 'the text code fits the text', bool_and(s.hash = encode(sha256(convert_to(s.body, 'UTF8')), 'hex')) from public.staff_terms s join public.tenants t on t.id = s.tenant_id where t.portal_code = 'fedrex'
+union all select 'terms can still only be added to', count(*) = 2 and bool_and(tgenabled = 'O') from pg_trigger where tgrelid = 'public.staff_terms'::regclass and tgname in ('staff_terms_kept', 'staff_terms_kept_all')
+union all select 'no login runs the reminder', not has_function_privilege('authenticated', 'public.cfs_data_requests_remind()', 'execute') and not has_function_privilege('anon', 'public.cfs_data_requests_remind()', 'execute');
