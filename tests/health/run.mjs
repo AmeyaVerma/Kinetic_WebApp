@@ -24,7 +24,7 @@ const U = 'https://x.supabase.co'
 const rpc = (f) => isActionCall(`${U}/rest/v1/rpc/${f}`, 'POST')
 
 await check("a person's actions are told from readings and from the app's own calls", () => {
-  for (const f of ['tick_ff_step', 'save_invoice', 'rks_invoice_approval_decide', 'rks_invoice_approval_take_back', 'rks_invoice_approval_comment', 'pay_with_reason', 'decide_bank_match', 'rks_new_booking', 'set_grant', 'work_set_status', 'undo_ff_tick', 'purchase_doc_pay', 'void_receipt', 'rks_do_credit_yes', 'set_ff_container_dates', 'bl_learned_place_off', 'mfa_make_backup_codes', 'change_sailing_dates'])
+  for (const f of ['tick_ff_step', 'save_invoice', 'rks_invoice_approval_decide', 'rks_invoice_approval_take_back', 'rks_invoice_approval_comment', 'pay_with_reason', 'decide_bank_match', 'rks_new_booking', 'rks_new_booking_once', 'save_invoice_once', 'set_grant', 'work_set_status', 'undo_ff_tick', 'purchase_doc_pay', 'void_receipt', 'rks_do_credit_yes', 'set_ff_container_dates', 'bl_learned_place_off', 'mfa_make_backup_codes', 'change_sailing_dates'])
     assert.ok(rpc(f), f)
   for (const f of ['ff_steps_for', 'rks_do_release_block', 'rks_release_hold', 'rks_alerts', 'record_history', 'rks_invoice_approval_list', 'rks_invoice_approval_count', 'link_suggestions', 'unpaid_release_invoices', 'maintenance_status', 'claim_invoice_edit', 'release_invoice_edit', 'notifications_mark_read', 'record_login', 'invoice_check'])
     assert.ok(!rpc(f), f)

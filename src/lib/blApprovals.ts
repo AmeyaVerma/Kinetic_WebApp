@@ -3,6 +3,7 @@ import { create } from 'zustand'
 import { supabase } from './supabaseClient'
 import { useAuthStore } from '../store/useAuthStore'
 import { useCompanyKind } from './company'
+import { onceAWhile } from './coalesce'
 import { featureOn, useFeature } from './features'
 import { shortName, type ApprovalBase } from './invoiceApprovals'
 
@@ -70,11 +71,13 @@ export function findBl(rows: BlRequest[], id: string): BlRequest | null {
 /** How many BLs wait for this Admin: one number, read once for the menu, Home and the MD view together. */
 const useCount = create<{ of: string; n: number | null }>(() => ({ of: '', n: null }))
 let watching = 0, stop: (() => void) | null = null
-const read = () => {
-  const of = useAuthStore.getState().activeCompanyId ?? ''
-  if (document.visibilityState !== 'visible') return
-  void Promise.resolve(supabase.rpc('kl_bl_approval_count')).then(({ data, error }) => { if (!error) useCount.setState({ of, n: Number(data ?? 0) }) }, () => undefined)
-}
+const once = onceAWhile(async (of) => {
+  const { data, error } = await supabase.rpc('kl_bl_approval_count')
+  if (!error) useCount.setState({ of, n: Number(data ?? 0) })
+  return !error
+})
+const ask = (again: boolean) => { if (document.visibilityState === 'visible') once(useAuthStore.getState().activeCompanyId ?? '', again) }
+const read = () => ask(true)
 /** undefined until it is read, and wherever the screen is off. */
 export function useBlApprovalCount(): number | undefined {
   const on = useBlApprovalsOn(), company = useAuthStore((s) => s.activeCompanyId)
@@ -85,7 +88,7 @@ export function useBlApprovalCount(): number | undefined {
       window.addEventListener(CHANGED, read); document.addEventListener('visibilitychange', read)
       stop = () => { window.clearInterval(t); window.removeEventListener(CHANGED, read); document.removeEventListener('visibilitychange', read) }
     }
-    read()
+    ask(false)
     return () => { if (!--watching) { stop?.(); stop = null } }
   }, [on, company])
   const c = useCount()
