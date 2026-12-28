@@ -2,6 +2,16 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 28 Dec 2026: An Admin allows 10 days past the KYC block
+
+Built in Kin/Rks Dev (`kr/048`). RKS and Kinetic.
+
+- **048** An Admin lets a customer without full KYC through for 10 days (it was 30) with a short reason; Fedrex keeps 30.
+
+**Live steps:** 4022 first, then the website.
+
+**Roll back:** revert the merge commit of `kr/048`, then `4022_undo.sql` if the database part has to go too (it stops when data was already typed).
+
 ## 28 Dec 2026: Terminal is taken out
 
 Built in Kin/Rks Dev (`kr/047`). RKS and Kinetic.
