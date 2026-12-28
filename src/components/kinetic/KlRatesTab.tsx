@@ -1,5 +1,5 @@
 import { useBackState } from '../../lib/backState'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Booking } from '../../lib/types'
 import { askWhy, hidingOn, RemovedFold } from '../../lib/removed'
 import { takeOffCharge } from './klTakeOffCharge'
@@ -22,12 +22,12 @@ type Prefill = { lines: { name: string; chargeCodeId: string | null; amount: num
 const usdEq = (n: number, cur: string) => (cur === 'INR' ? n / 84 : n)
 
 /**
- * Rates on a Kinetic NVOCC booking, laid out like the RKS Rates card (audit row 012). The costing is read from one place,
+ * Costing on a Kinetic NVOCC booking: since 28 Dec (Siddharth) a part of the Invoicing tab, under the invoices, and no tab of its own (audit row 012). The costing is read from one place,
  * the booking_charge_lines view, the same source the Overview and the NVOCC list's profit read (K-F22). Who sees what,
- * as on RKS: Admin sees buy, sell and profit and edits the sheet; people with the amounts tick see the sell side only;
- * everyone else sees the tab locked.
+ * by the database too (SQL 4025): Admin sees slot cost, buy, sell and margin and edits the sheet; people with the amounts tick see the sell
+ * lines only; everyone else sees nothing here.
  */
-export function KlRatesTab({ booking, onPrefill }: { booking: Booking; onPrefill?: (p: Prefill) => void }) {
+export function KlRatesTab({ booking, onPrefill, toIt }: { booking: Booking; onPrefill?: (p: Prefill) => void; /** opened by an old link to the Rates tab: scroll down to it once it is there */ toIt?: boolean }) {
   const { seesProfit: admin, seesAmounts } = useKlMoney()
   const fetchCharges = useDataStore((s) => s.fetchCharges)
   const [busy, setBusy] = useState(false)
@@ -80,13 +80,16 @@ export function KlRatesTab({ booking, onPrefill }: { booking: Booking; onPrefill
   const boxes = useMemo(() => slotBoxCounts(booking).reduce((a, c) => a + c.boxes, 0), [booking])
   const real = useMemo(() => realMargin(lines, usdEq, boxes), [lines, boxes])
 
-  if (!seesAmounts) return <BkCard><p className="text-[13px] text-text-2">Rates are open to Admins, and to staff an Admin has given the amounts tick. Ask an Admin if you need something from them.</p></BkCard>
+  const box = useRef<HTMLDivElement>(null), went = useRef(false)
+  useEffect(() => { if (toIt && data && !went.current) { went.current = true; setTimeout(() => box.current?.scrollIntoView({ block: 'start' }), 400) } }, [toIt, data])
+
+  if (!seesAmounts) return null
   if (!booking.dbId) return <p className="text-[13px] text-text-muted">Save the booking first.</p>
   if (!data) return <p className="text-[13px] text-text-muted">Loading…</p>
 
   return (
-    <div className="space-y-4">
-      {admin ? (
+    <div className="space-y-4" id="costing" ref={box} style={{ scrollMarginTop: 120 }} data-testid="kl-costing">
+      {admin && (
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
           <BkCard><p className="text-[12px] text-text-muted">Sell (USD equivalent)</p><p className="mt-1 text-xl font-semibold text-text">{amount(Math.round(real.sell), 'USD')}</p></BkCard>
           <BkCard><p className="text-[12px] text-text-muted">Slot cost (USD equivalent)</p><p className="mt-1 text-xl font-semibold text-text">{real.slotSaved ? amount(Math.round(real.slot), 'USD') : 'Not set'}</p></BkCard>
@@ -96,10 +99,6 @@ export function KlRatesTab({ booking, onPrefill }: { booking: Booking; onPrefill
             <p className={`mt-1 text-xl font-semibold ${real.margin < 0 ? 'text-chip-hold-fg' : 'text-text'}`}>{amount(Math.round(real.margin), 'USD')}</p>
             <p className="text-[11px] text-text-muted">{[real.perBox != null ? `${amount(Math.round(real.perBox), 'USD')} a box` : null, real.pct != null ? `${real.pct.toFixed(1)}% of sell` : null].filter(Boolean).join(' · ')}</p>
           </BkCard>
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 gap-4">
-          <BkCard><p className="text-[12px] text-text-muted">Sell (USD equivalent)</p><p className="mt-1 text-xl font-semibold text-text">{amount(Math.round(totals.sell), 'USD')}</p></BkCard>
         </div>
       )}
       {admin && !real.slotSaved && real.sell > 0 && <p className="bk-note bk-note-warn">No slot cost on this booking yet, so this margin is higher than the real one. Add it in Slot cost below.</p>}
@@ -141,6 +140,7 @@ export function KlRatesTab({ booking, onPrefill }: { booking: Booking; onPrefill
                   {admin && <td className="py-2 text-right">{isSlotLine(l.name) ? <span className="text-[11px] text-text-muted">change in Slot cost</span> : <DeleteButton asks={!hidingOn()} verb="Remove" what={l.name} disabled={busy} onConfirm={() => remove(l)} />}</td>}
                 </tr>
               ))}
+              {!admin && lines.length > 1 && <tr className="border-t border-border font-semibold">{onPrefill && <td />}<td className="py-2 pr-3 text-text">Total, USD equivalent</td><td className="py-2 pr-3 text-right text-text">{Math.round(totals.sell).toLocaleString('en-US')}</td><td className="py-2 pr-3 text-text-2">USD</td></tr>}
               {!lines.length && <tr><td colSpan={6} className="py-6 text-center text-text-muted">No charges on this booking yet.</td></tr>}
             </tbody>
           </table>
@@ -154,7 +154,7 @@ export function KlRatesTab({ booking, onPrefill }: { booking: Booking; onPrefill
               onPrefill({ lines: chosen.map((l) => ({ name: l.name, chargeCodeId: null, amount: l.amount, currency: l.currency })), nonce: Date.now() })
               setPicked([])
             }}>Make an invoice from the picked lines</Button>
-            <span className="text-[12px] text-text-muted">Opens the invoice editor on Invoicing. Nothing is saved until you save the draft there.</span>
+            <span className="text-[12px] text-text-muted">Opens the invoice editor above. Nothing is saved until you save the draft there.</span>
           </div>
         )}
       </BkCard>
