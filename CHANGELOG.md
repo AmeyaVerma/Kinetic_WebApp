@@ -2,6 +2,16 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 28 Dec 2026: privacy page, still a draft
+
+Built in Kin/Rks Dev (`kr/024`). RKS and Kinetic.
+
+- **024** Cookies, the robot check and how to ask about data are added to the privacy pages. They stay marked Draft until the date, addresses, years kept and contact are filled in.
+
+**Live steps:** website only.
+
+**Roll back:** revert the merge commit of `kr/024`. No database part.
+
 ## 28 Dec 2026: ask to correct or delete my data
 
 Built in Kin/Rks Dev (`kr/023`). RKS and Kinetic.
