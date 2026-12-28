@@ -1,7 +1,7 @@
 import { DocDropCard } from './DocDropCard'
 import { withWish } from '../../lib/season'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 import { useAccess } from '../../lib/access'
 import { firstName } from '../../lib/firstName'
 import { useApprovalsForMe } from '../../lib/useApprovalCount'
@@ -144,7 +144,6 @@ function KlCardHome() {
   const first = firstName(user?.name)
   const actions = (nv.canNew || ff.ffNew) ? (
     <div className="flex flex-wrap gap-2">
-      {admin && <Link to="/company" className="ops-btn">Company report</Link>}
       {nv.canNew && <button type="button" className="ops-btn ops-btn-primary" onClick={() => nav('/nvocc?new=1')}>New NVOCC booking</button>}
       {ff.ffNew && <button type="button" className={`ops-btn ${nv.canNew ? '' : 'ops-btn-primary'}`} onClick={() => nav('/freight?new=1')}>New freight booking</button>}
     </div>
