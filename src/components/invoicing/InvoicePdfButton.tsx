@@ -65,15 +65,20 @@ export async function buildInvoicePdf(id: string, purchase = false, asTax = fals
   return { blob, name: `${fileStem(snap.details.number || snap.title)}.pdf` }
 }
 
+/** W4b: at RKS the invoice PDF is money, so it goes only to Admin and people with the invoices tick (Accounts); staff do not get the button. */
+export function useMayInvoicePdf(): boolean {
+  const access = useAccess(), rks = useRksLook(), adminView = useIsAdminView()
+  return !rks || adminView || access.can('acc.invoices.view')
+}
+
 /**
  * PDF for one invoice: View opens it in a new tab, Download saves the file. `compact` is the list version (a "PDF" link
  * and a small download arrow); the default is two buttons for the open invoice.
  */
 export function InvoicePdfButton({ invoiceId, label = 'PDF', compact = false, unsaved = false, purchase = false }: { invoiceId: string; label?: string; compact?: boolean; /** invoiceId is a purchase invoice (vendor bill) id: shown to Admin and people with the payables tick */ purchase?: boolean; /** The open invoice has edits that are not saved yet: the PDF shows the saved one, so ask to save first. */ unsaved?: boolean }) {
   const [busy, setBusy] = useState<'view' | 'download' | null>(null)
-  // W4b: at RKS the invoice PDF is money, so it goes only to Admin and people with the invoices tick (Accounts); staff do not get the button
-  const access = useAccess(); const rks = useRksLook(); const adminView = useIsAdminView()
-  const allowed = purchase ? adminView || access.can('acc.payables.view') : !rks || adminView || access.can('acc.invoices.view')
+  const access = useAccess(), adminView = useIsAdminView(), may = useMayInvoicePdf()
+  const allowed = purchase ? adminView || access.can('acc.payables.view') : may
   const [err, setErr] = useState('')
   const run = async (mode: 'view' | 'download') => {
     if (unsaved) { setErr('You have unsaved changes. Save the invoice first, then open the PDF.'); return }
