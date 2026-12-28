@@ -25,7 +25,8 @@ const NAME: Record<ReleaseDoor, string> = { BL: 'House BL', DO: 'DO' }
 const chip12 = '!text-[12px]'
 const link = 'min-h-6 text-left text-[13px] font-semibold text-link underline-offset-2 hover:underline max-md:min-h-10'
 
-export function KlReleaseGate({ bookingId, bookingRef, onChanged }: { bookingId: string; bookingRef: string; onChanged?: () => void }) {
+export function KlReleaseGate({ bookingId, bookingRef, onChanged, folds }: { bookingId: string; bookingRef: string; onChanged?: () => void; /** one line while nothing holds the BL or the DO (the Lifecycle tab) */ folds?: boolean }) {
+  const [shown, setShown] = useState(false)
   const { can } = useAccess()
   const me = useCurrentUser()
   const [s, setS] = useState<ReleaseState | null>(null)
@@ -110,6 +111,7 @@ export function KlReleaseGate({ bookingId, bookingRef, onChanged }: { bookingId:
     }
     return null
   }
+  const clear = !!folds && !pending && doors.every((d) => !missingFor(s, d).length), closed = clear && !shown
   const title = !ask ? '' : ask.kind === 'ask' ? `Ask Admin to release ${bookingRef}` : ask.kind === 'decline' ? 'Decline the release' : ask.kind === 'no_line_do' ? `${bookingRef}: no DO from the line` : `Release ${bookingRef} before payment`
 
   return (
@@ -121,9 +123,11 @@ export function KlReleaseGate({ bookingId, bookingRef, onChanged }: { bookingId:
         </div>
         <div className="flex flex-wrap gap-2">
           {doors.map((d) => { const open = !missingFor(s, d).length; return <Chip key={d} className={chip12} variant={open ? 'delivered' : 'hold'}>{NAME[d]}: {open ? 'can go' : 'waits'}</Chip> })}
+          {clear && <button type="button" className={link} aria-expanded={!closed} onClick={() => setShown((x) => !x)}>{closed ? 'Show' : 'Fold'}</button>}
         </div>
       </header>
 
+      {!closed && <>
       <ul className="divide-y divide-[color:var(--row-line)]">
         {s.rows.map((r) => {
           const st = stateOf(r)
@@ -159,6 +163,8 @@ export function KlReleaseGate({ bookingId, bookingRef, onChanged }: { bookingId:
         <p className="min-w-0 flex-1 basis-64 text-[12px] text-text-muted">{moneyOpen.length > 0 ? s.may_pass ? 'You can pass unpaid or missing invoices and the agent’s confirmation, with a reason.' : 'Ask Admin: an Admin can pass unpaid or missing invoices and the agent’s confirmation, with a reason.' : 'Nothing here needs an Admin.'}{imp ? ' The original House BL back and the line’s DO are papers: nobody can pass them.' : ''}</p>
         {said && <p role={said.ok ? 'status' : 'alert'} data-testid="release-said" className={`w-full text-[13px] font-medium ${said.ok ? 'text-ok' : 'text-danger'}`}>{said.text}</p>}
       </footer>
+
+      </>}
 
       <Modal open={!!ask} onClose={() => setAsk(null)} title={title} subtitle={ask?.kind === 'ask' ? 'An Admin decides. Your reason goes with the request; no amount does.' : undefined}
         footer={<><Button variant="secondary" onClick={() => setAsk(null)}>Cancel</Button><Button className={DARK_INK} disabled={busy} data-testid="release-yes" onClick={() => void act()}>{ask?.kind === 'ask' ? 'Send to an Admin' : ask?.kind === 'decline' ? 'Decline' : ask?.kind === 'no_line_do' ? 'Not needed' : 'Release'}</Button></>}>

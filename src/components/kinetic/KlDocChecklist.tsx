@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { FileText } from 'lucide-react'
 import { Link, useNavigate } from 'react-router-dom'
 import type { Booking, DocType } from '../../lib/types'
 import { useDataStore } from '../../store/useDataStore'
@@ -129,7 +130,7 @@ export function KlDocChecklist({ booking, facts }: { booking: Booking; facts: Kl
 }
 
 /** The booking's BLs, each once: its number, where it stands, and one Open button to its own screen. The first made on top, a Master BL last. */
-function BlRow({ n, booking, facts, hint }: { n: number; booking: Booking; facts: KlBookingFacts; hint: string }) {
+export function BlRow({ n = 0, slim, booking, facts, hint }: { n?: number; /** on a step of the Lifecycle */ slim?: boolean; booking: Booking; facts: KlBookingFacts; hint: string }) {
   const nav = useNavigate(), me = useCurrentUser(), access = useAccess(), admin = useIsAdminView()
   const canWrite = admin || access.can('kb.documents.use')
   const gate = useKlBookingGate(booking.dbId)
@@ -144,9 +145,9 @@ function BlRow({ n, booking, facts, hint }: { n: number; booking: Booking; facts
     if ('error' in r) setErr(r.error); else nav(`${at}/${r.id}`)
   }
   return (
-    <div className="rounded-btn border border-border bg-surface px-4 py-2.5" data-testid="kl-hbl-list">
+    <div className={slim ? 'rounded-btn border border-line bg-surface-2/40 px-3 py-2' : 'rounded-btn border border-border bg-surface px-4 py-2.5'} data-testid="kl-hbl-list">
       <div className="flex flex-wrap items-center gap-3">
-        <span className="w-6 text-[12px] text-text-muted">{String(n).padStart(2, '0')}</span>
+        {slim ? <FileText size={15} aria-hidden="true" className="shrink-0 text-text-muted" /> : <span className="w-6 text-[12px] text-text-muted">{String(n).padStart(2, '0')}</span>}
         <div className="min-w-0 flex-1"><p className="text-[13px] font-medium text-text">Bill of Lading</p><p className="text-[12px] text-text-muted">{hint}</p></div>
         {canWrite && booking.dbId && <Button size="sm" variant={bls.length ? 'secondary' : 'primary'} className="max-md:min-h-[40px]" disabled={busy || !!gate?.blocked} why={gate?.blocked ? `Blocked: ${blockReason(gate)}` : undefined} onClick={() => void add()}>{busy ? 'One moment…' : bls.length ? '+ BL' : 'Make the BL'}</Button>}
         {!bls.length && !canWrite && <Chip kind="outline">Not yet</Chip>}

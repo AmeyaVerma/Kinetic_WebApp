@@ -2,6 +2,16 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 28 Dec 2026: one Lifecycle tab
+
+Built in Kin/Rks Dev (`kr/058`). Kinetic.
+
+- **058** NVOCC bookings: Documents and Lifecycle are one tab, Lifecycle, with each paper on its own step. Old links still open it.
+
+**Live steps:** website only.
+
+**Roll back:** revert the merge commit of `kr/058`. No database part.
+
 ## 28 Dec 2026: Rates stand inside Invoicing
 
 Built in Kin/Rks Dev (`kr/057`). Kinetic.
