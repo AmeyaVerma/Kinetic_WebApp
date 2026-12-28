@@ -2,6 +2,16 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 28 Dec 2026: staff terms
+
+Built in Kin/Rks Dev (`kr/028`). RKS and Kinetic.
+
+- **028** Everyone ticks the staff terms at the next sign-in, and again after a change. Each tick is kept. Settings, Staff terms (Admin): who has and who has not.
+
+**Live steps:** SQL 4010 first, then the website.
+
+**Roll back:** revert the merge commit of `kr/028`, then `4010_undo.sql` if the database part has to go too (it stops when data was already typed).
+
 ## 28 Dec 2026: the website is checked after every release
 
 Built in Kin/Rks Dev (`kr/027`). All companies.
