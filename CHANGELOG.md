@@ -2,6 +2,16 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 28 Dec 2026: Kinetic freight the same as RKS
+
+Built in Kin/Rks Dev (`kr/031`). Kinetic freight only; NVOCC, RKS and Fedrex unchanged.
+
+- **031** MNR in the Freight menu with dates, last days and repairs; the RKS lifecycle steps; finished bookings close by themselves; Tax Invoice asks only for the payment, the advice and the UTR; an Admin can delete an invoice; BLs are checked by themselves; MNR, roll-over and transit time reports; What lines charge us; the same freight access for staff. The KYC block stays off.
+
+**Live steps:** SQL 4013, server function bl-auto-check, then the website.
+
+**Roll back:** revert the merge commit of `kr/031`, redeploy bl-auto-check from the commit before, then `4013_undo.sql`.
+
 ## 28 Dec 2026: seals per depot
 
 Built in Kin/Rks Dev (`kr/030`). Kinetic only.

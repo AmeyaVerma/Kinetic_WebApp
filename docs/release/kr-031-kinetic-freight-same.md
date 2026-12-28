@@ -1,6 +1,6 @@
 # kr/031: Kinetic freight the same as RKS
 
-Not live. Waits for siddharth's yes after the previews.
+Approved on 28 Dec 2026 after the previews.
 
 ## What changed
 - Every screen and rule of an RKS freight booking now also works on Kinetic freight: MNR page in the Freight menu, repairs, invoices an Admin deletes, closing by itself, reading of BLs, DSR and arrival sheets, MNR, Roll-overs and Transit time reports, What lines charge us, the same lifecycle steps.
