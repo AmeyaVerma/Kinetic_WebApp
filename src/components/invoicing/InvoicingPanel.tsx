@@ -131,7 +131,7 @@ export interface PrefillCharge { name: string; chargeCodeId: string | null; amou
  * Admin overrides it with a reason.
  */
 export function InvoicingPanel({
-  booking, ff, partyId, prefill, lane, onHold, again = 0, onChanged,
+  booking, ff, partyId, partyName, prefill, lane, onHold, again = 0, onChanged,
 }: {
   /** goes up when the payments beside this list changed something: it is read again */
   again?: number
@@ -142,6 +142,8 @@ export function InvoicingPanel({
   booking?: { id: string; ref: string }
   ff?: { id: string; ref: string }
   partyId?: string | null
+  /** The booking party as written on the booking, when it is not linked to a party. */
+  partyName?: string | null
   prefill?: { lines: PrefillCharge[]; nonce: number }
   lane?: { mode?: string | null; origin?: string | null; destination?: string | null }
 }) {
@@ -276,7 +278,7 @@ export function InvoicingPanel({
   if (editor) {
     return (
       <InvoiceEditor
-        invoiceId={editor.id} docType={editor.docType} booking={booking} ff={ff} prefillLines={editor.lines} prefillParty={partyId ? { id: partyId, name: '' } : null}
+        invoiceId={editor.id} docType={editor.docType} booking={booking} ff={ff} prefillLines={editor.lines} prefillParty={partyId || partyName ? { id: partyId ?? null, name: partyName ?? '' } : null}
         against={editor.against} startBill={editor.bill} lane={lane} onClose={() => { closeEditor(); void load(); onChanged?.() }}
         key={`${editor.docType}:${editor.id ?? editor.against?.id ?? 'new'}`} onCreditNote={canNote && editor.id && byId.get(editor.id) ? () => setEditor({ id: null, docType: 'credit_note', against: byId.get(editor.id ?? '') }) : undefined}
       />
