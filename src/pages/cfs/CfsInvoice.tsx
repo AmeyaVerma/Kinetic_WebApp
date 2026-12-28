@@ -174,7 +174,7 @@ export function CfsInvoicePage() {
       p_invoice: { id: editing ? inv?.id : undefined, proforma_no: piNo.trim() || null, branch_id: f.branch || null, partner_code: f.partner_code, invoice_no: oldTaxNo, invoice_date: f.invoice_date, delivery_date: f.delivery, job_order_id: jo.id, lot_id: f.lot || null, customer_id: party.id, place_of_supply: f.place, bl_no: jo.bl_no, sac: '996711', gst_mode: f.gst_mode, irn: f.irn || null, remarks: f.remarks || null, rcm: f.rcm, payment_mode: f.payment_mode, created_by_name: me,
         cha_name: s ? s.cha_name : jo.cha, consignee_name: s ? s.consignee_name : jo.consignee, vessel: s ? s.vessel : jo.vessel, line_name: s ? s.line_name : jo.line, igm_no: s ? s.igm_no : jo.igm_no, igm_date: s ? s.igm_date : jo.igm_date, item_no: s ? s.item_no : jo.item_no, boe_no: s ? s.boe_no : jo.boe_no, boe_date: s ? s.boe_date : jo.boe_date, item_desc: s ? s.item_desc : jo.cargo_desc },
       p_lines: lines_.map((l) => ({ description: l.description, uom: uomOf(l.charge_code), charge_code: l.charge_code || null, container_id: l.container_id, qty: Number(l.qty || 1), rate: Number(l.rate || 0), note: l.note })),
-      p_containers: conts.map((c) => ({ container_id: c.id, container_no: c.container_no, size: c.size, cargo: c.cargo, scan_type: c.scan_type, examine: c.examine, weight: c.weight, gate_in: c.gate_in, storage_from: c.storage_from, storage_to: c.storage_to, total_days: c.total_days, storage_charges: c.storage_charges })),
+      p_containers: conts.map((c) => ({ container_id: c.id || null, container_no: c.container_no, size: c.size, cargo: c.cargo, scan_type: c.scan_type, examine: c.examine, weight: c.weight, gate_in: c.gate_in, storage_from: c.storage_from, storage_to: c.storage_to, total_days: c.total_days, storage_charges: c.storage_charges })),
     })
     if (error) { setErr(error.message.includes('duplicate') ? `Proforma number ${piNo} is already used.` : error.message); return }
     toast('Proforma saved'); if (editing) { setEditing(false); setRev((x) => x + 1); return }
@@ -211,9 +211,11 @@ export function CfsInvoicePage() {
   }
   const startEdit = () => {
     if (!inv) return
+    const boxOfNo = new Map(y.rows.filter((r) => r.jo.id === inv.job_order_id).map((r) => [r.c.container_no, r.c.id]))
     setF({ branch: (inv as InvFull & { branch_id?: string | null }).branch_id ?? '', proforma_no: (inv as InvFull & { proforma_no?: string | null }).proforma_no ?? '', partner_code: inv.partner_code, invoice_no: inv.invoice_no, invoice_date: inv.invoice_date, delivery: inv.delivery_date ?? savedC.map((c) => c.storage_to ?? '').sort().pop() ?? todayIso(), jo: inv.job_order_id ?? '', lot: inv.lot_id ?? '', party: inv.customer_id ?? '', gst_mode: inv.gst_mode, place: inv.place_of_supply ?? '', irn: inv.irn ?? '', remarks: inv.remarks ?? '', rcm: inv.rcm ?? 'No', payment_mode: inv.payment_mode ?? 'NEFT/RTGS' })
     setLines(saved.map((l) => ({ description: l.description, charge_code: l.charge_code ?? '', qty: String(l.qty), rate: String(l.rate), note: '', container_id: null })))
-    setConts(savedC); setNotes([]); setEditing(true)
+    // here a row's id is the container's own id; a saved row has an id of its own beside it
+    setConts(savedC.map((c) => ({ ...c, id: c.container_id ?? boxOfNo.get(c.container_no) ?? '' }))); setNotes([]); setEditing(true)
   }
   const fx = useFedrexCompany()
   const doc = useMemo(() => {
@@ -258,7 +260,7 @@ export function CfsInvoicePage() {
   }
 
   const partnerList = partners.rows.filter((x) => x.active)
-  const candidates = y.list.filter((j) => (!f.partner_code || j.partner_code === f.partner_code) && !j.closed)
+  const candidates = y.list.filter((j) => (!f.partner_code || j.partner_code === f.partner_code) && !j.closed && !j.cancelled_at)
   const poor = (l: DLine) => l.rate === '' || l.note
   return (
     <>
@@ -301,7 +303,7 @@ export function CfsInvoicePage() {
       {conts.length > 0 && (
         <Card className="mt-5" title="Container details (printed on the invoice)" pad={false}>
           <div className="overflow-x-auto"><table className="w-full min-w-[820px] text-[13px]"><thead><tr className="border-b border-line text-left text-[11.5px] uppercase text-mut"><th className="px-4 py-2">Container</th><th>Size</th><th>Cargo</th><th>Scan</th><th>Examine</th><th>Weight</th><th>Gate in</th><th>Storage from</th><th>Storage to</th><th>Days</th><th className="text-right">Storage</th></tr></thead>
-            <tbody>{conts.map((c) => <tr key={c.id} className="border-b border-line"><td className="px-4 py-2 font-mono">{c.container_no}</td><td>{c.size}</td><td>{c.cargo}</td><td>{c.scan_type}</td><td>{c.examine}</td><td>{c.weight}</td><td>{fmtDate(c.gate_in)}</td><td>{fmtDate(c.storage_from)}</td><td>{fmtDate(c.storage_to)}</td><td>{c.total_days}</td><td className="text-right">{inr(c.storage_charges)}</td></tr>)}</tbody></table></div>
+            <tbody>{conts.map((c) => <tr key={c.id || c.container_no} className="border-b border-line"><td className="px-4 py-2 font-mono">{c.container_no}</td><td>{c.size}</td><td>{c.cargo}</td><td>{c.scan_type}</td><td>{c.examine}</td><td>{c.weight}</td><td>{fmtDate(c.gate_in)}</td><td>{fmtDate(c.storage_from)}</td><td>{fmtDate(c.storage_to)}</td><td>{c.total_days}</td><td className="text-right">{inr(c.storage_charges)}</td></tr>)}</tbody></table></div>
         </Card>
       )}
       {addCust !== null && <AddZohoPartyModal table="cfs_customers" initial={addCust} onClose={() => setAddCust(null)} onDone={(id) => { setF((p) => ({ ...p, party: id })); customers.reload(); setAddCust(null) }} />}
