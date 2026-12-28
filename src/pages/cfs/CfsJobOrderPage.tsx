@@ -1,3 +1,4 @@
+import { stopAtBadDate } from '../../lib/badDate'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Paperclip, Mail } from 'lucide-react'
@@ -145,6 +146,7 @@ export function CfsJobOrderPage() {
   }, [f.edi_count, f.packages, f.weight, filled])
 
   const save = async (keep: string[] = []) => {
+    if (stopAtBadDate(document)) return
     setErr(null); setMsg(keep)
     if (!tenant) return
     if (!f.partner_code) { setErr('Choose the CFS first (MSWC or DRT).'); return }

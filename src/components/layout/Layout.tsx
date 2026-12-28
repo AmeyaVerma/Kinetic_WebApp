@@ -166,7 +166,7 @@ export function Layout() {
     return () => window.removeEventListener('scroll', on)
   }, [glass])
 
-  useTabArrows(kind !== 'fedrex')
+  useTabArrows()
 
   // Motion 65 (RKS): sticky table headers get a soft shadow once their box is scrolled
   useStickyHeadShadow()
