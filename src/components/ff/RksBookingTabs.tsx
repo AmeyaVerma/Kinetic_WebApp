@@ -97,7 +97,7 @@ export function RksEditProvider({ shipment, children }: { shipment: FfShipment; 
   // 7 Dec (Phase 35): a closed booking is read-only for everyone until an Admin opens it (the server refuses too).
   // 1016 (Ameya, 14 Dec): on RKS an Admin can change a closed booking without opening it; staff cannot.
   const rksCo = useFfKind() === 'rks' // 1020: Kinetic freight follows the RKS booking rules
-  const rks1 = useCompanyKind() === 'rks'
+  const rks1 = useFfKind() === 'rks'
   // F145: what the booking and its voyage said when Edit was pressed, so a change somebody else saved meanwhile is noticed
   const opened = useRef<{ version: number | null; seen: FfShipment; voyage: { id: string; dates: Record<string, string | null> } | null } | null>(null)
   const noteOpened = async () => {
@@ -449,7 +449,7 @@ export function SelectF({ label, k, options, blank, noBlank }: { label: string; 
  *  added to master from here opens that pop-up next. Bookings on the same voyage share its dates ("match the dates for eta and etds"). */
 export function VesselVoyageF() {
   const c = useRksEdit()
-  const rksOnly = useCompanyKind() === 'rks'
+  const rksOnly = useFfKind() === 'rks'
   const vesselId = (c.val('vesselId') ?? null) as string | null
   const voyageId = (c.val('voyageId') ?? null) as string | null
   const vesselName = String(c.val('vesselName') ?? '')

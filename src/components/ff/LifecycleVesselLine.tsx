@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { AlertTriangle, Ban, CheckCircle2, Flag } from 'lucide-react'
 import { fmtDate } from '../../lib/dates'
 import { useUiStore } from '../../store/useUiStore'
-import { useCompanyKind } from '../../lib/company'
+import { useFfKind } from '../../lib/company'
 import { stepCountText } from '../../lib/lifecycleProgress'
 import { lateText } from '../../lib/stepProgress'
 import type { LifecycleVesselStatus } from '../../lib/lifecycleVessel'
@@ -101,7 +101,7 @@ export function LifecycleVesselLine({
   const dark = theme === 'dark'
   // RKS glass design (Ameya, 20 Dec: "make sure the colours match each ui mode too for this, love this boat"): the same boat, cranes and waves,
   // in the glass colours: navy hull and RKS blue containers in light, a pale hull and bright blue in dark, keel red at 76%, the sailed sea blue to red.
-  const glass = useCompanyKind() === 'rks'
+  const glass = useFfKind() === 'rks'
 
   const targetOf = (done: number, total: number) => (total > 0 ? Math.min(1, Math.max(0, done / total)) : 0)
   const target = targetOf(stepsDone, totalSteps)
@@ -497,7 +497,7 @@ export function LifecycleListBar({
 }) {
   const pct = totalSteps > 0 ? Math.min(100, Math.max(0, Math.round((stepsDone / totalSteps) * 100))) : 0
   const cancelled = status === 'cancelled'
-  const glass = useCompanyKind() === 'rks'
+  const glass = useFfKind() === 'rks'
   const fillColor = cancelled ? 'var(--muted)' : status === 'hold' ? 'var(--er)' : 'var(--primary)'
 
   return (

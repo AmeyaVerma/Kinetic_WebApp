@@ -8,7 +8,7 @@ import { supabase } from '../lib/supabaseClient'
 import { useAuthStore } from '../store/useAuthStore'
 import { useCompanyBrand } from '../lib/useCompanyBrand'
 import { downloadPdf, downloadXlsx, sheetBrand } from '../lib/dsrDownload'
-import { ALL_FILTERS, allBack, kineticFilters, rksFilters, boxStage as boxStageOf, dailyList, EXPORT_FILTERS, IMPORT_FILTERS, IMPORT_STAGES, daysBetween, groupBookings, leftText, mnrMatches, notYetText, stillOnPage, type MnrBooking, type MnrBox, type MnrDo, type Tone } from '../lib/rksMnr'
+import { ALL_FILTERS, allBack, rksFilters, boxStage as boxStageOf, dailyList, EXPORT_FILTERS, IMPORT_FILTERS, IMPORT_STAGES, daysBetween, groupBookings, leftText, mnrMatches, notYetText, stillOnPage, type MnrBooking, type MnrBox, type MnrDo, type Tone } from '../lib/rksMnr'
 import { Bk, BkCard, bkDate, todayIst } from '../components/rks-booking/ui'
 import { MnrButton, MnrChip, MnrEmpty, MnrFilterBar, MnrLegend, MnrLoading, MnrPanel, MnrSearch, MnrSelect, MnrTable } from '../components/rks-booking/mnrUi'
 import { DoCell, useMnrDo } from '../components/rks-booking/mnrDo'
@@ -20,7 +20,7 @@ import { EmptyOffloadHome, useDoReleased } from '../components/ops/EmptyOffload'
 import { emptyOffload } from '../lib/emptyOffload'
 import { MnrPendencyReport } from '../components/rks-booking/MnrPendencyReport'
 import { MnrRepairReports } from '../components/rks-booking/MnrRepairReports'
-import { useCompanyKind, useRksLook } from '../lib/company'
+import { useCompanyKind, useRksLook, useFfKind } from '../lib/company'
 import { samePlace } from '../lib/rksPendency'
 import { placeWord } from '../lib/finalPlace'
 import { useChangeClass } from '../components/ui/motionKit'
@@ -63,9 +63,10 @@ export function MnrTrackingPage() {
   // Ameya (19 Dec): coming back from a booking keeps the report tab (Pendency / Repairs) but every filter starts at All
   const backFull = (location.state as { mnr?: MnrListState } | null)?.mnr
   const back = backFull && (backFull.tab === 'Pendency' || backFull.tab === 'Repairs') ? { tab: backFull.tab } as Partial<MnrListState> : undefined
-  const isRks = useCompanyKind() === 'rks'
-  const like = useRksLook() // Kinetic freight has the RKS screen since 26 Dec; its reports tab, job orders and gate slips stay its own
-  const filtersFor = isRks ? rksFilters : kineticFilters
+  const isRks = useFfKind() === 'rks'
+  const like = useRksLook() // RKS, and Kinetic freight (all of it since 4013: reports, job orders, no gate slips)
+  const ownCo = useCompanyKind() === 'kinetic' // its ICD imports count free days from the port (25 Dec)
+  const filtersFor = rksFilters
   // Ameya (21 Dec): job orders to be sent for CFS imports, from 11 days before ETA at POD until ticked in Lifecycle (RKS only)
   const jobOrders = useJobOrders(isRks)
   const doReleased = useDoReleased()
@@ -261,7 +262,7 @@ export function MnrTrackingPage() {
                     ? <tr><th>Booking · route</th><th>Customer · line</th><th>Containers</th><th>Where they are</th><th>DO to customer</th><th>Free days end</th><th>Left</th></tr>
                     : <tr><th>Booking · route</th><th>Shipper · line</th><th>Containers</th><th>Empty picked up</th><th>Stuffed</th><th>Gated in at POL</th><th>Loaded</th><th>Gate-in cut-off</th><th>POL free days</th></tr>}</thead>
                   <tbody>
-                    {rows.map((b) => <BookingRow key={b.ff_id} b={b} dos={dos} mixed={tab === 'All'} onOpen={() => openBooking(b.ff_id)} today={today} q={q} arrow={false} fromPort={!isRks} />)}
+                    {rows.map((b) => <BookingRow key={b.ff_id} b={b} dos={dos} mixed={tab === 'All'} onOpen={() => openBooking(b.ff_id)} today={today} q={q} arrow={false} fromPort={ownCo} />)}
                   </tbody>
                 </MnrTable>
               )}

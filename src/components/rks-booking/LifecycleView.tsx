@@ -75,7 +75,7 @@ export function LifecycleView({ shipment: f, openPhase = null, onPhaseOpened }: 
   const access = useAccess()
   const admin = useIsAdmin()
   const canTick = access.can('rb.lifecycle.use')
-  const rksOnlyCo = useCompanyKind() === 'rks'
+  const rksOnlyCo = useFfKind() === 'rks'
   const kineticCo = useCompanyKind() === 'kinetic'
   const canUntick = access.can('rb.lifecycle.untick.use')
   // container dates: who may set them is in lib/containerRights (the step itself still ticks by itself once every container has its date)

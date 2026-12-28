@@ -7,7 +7,7 @@ import { Loading } from '../ui/Loading'
 import { supabase } from '../../lib/supabaseClient'
 import { money } from '../../lib/invoiceCalc'
 import { AMT } from '../../lib/amountTone'
-import { useCompanyKind } from '../../lib/company'
+import { useFfKind } from '../../lib/company'
 import { useDataStore } from '../../store/useDataStore'
 import { useAccess } from '../../lib/access'
 import { useIsAdminView } from '../ui/AdminOnlyTag'
@@ -63,7 +63,7 @@ export function AgentRatesSection({ shipmentDbId, agentId, direction, onNoteCrea
   const [prepaid, setPrepaid] = useState(false)
   // F126 (25 Dec): with no MBL freight terms, whether the rebate counts is not known, so the screen says so and asks for them (a reminder, never a block)
   const [noTerms, setNoTerms] = useState(false)
-  const rks = useCompanyKind() === 'rks'
+  const rks = useFfKind() === 'rks'
   // 1975: one rebate direction and party for the booking (null party on From = the agent)
   const [reb, setReb] = useState<{ dir: RebateDir; partyId: string | null; partyName: string }>({ dir: 'from', partyId: null, partyName: '' })
   const [rebBase, setRebBase] = useState('')

@@ -1,12 +1,15 @@
 import { supabase } from './supabaseClient'
 import { signedUrl, type DocFile } from './ffDocs'
 import type { FfShipment } from './types'
-import { isRksCompany } from './company'
-import { RKS_DETAILS, fixOcrOwn } from './blOwnDetails'
+import { fixOcrOwn } from './blOwnDetails'
+import { ownBlDetails } from './blOwn'
 import { linesFromItems, parseBl, layoutKeyOf, type BlField, type BlRead, type Line, type TextItem } from './blParse'
 import { applyShown, sameLayout, type Box, type LayoutHint, type TeachField } from './blTeach'
 
 export type { BlField, BlRead } from './blParse'
+
+/** A line read by OCR, with the open company's own GST and PAN put right. */
+const ownFix = (line: string): string => { const own = ownBlDetails(); return own ? fixOcrOwn(line, own) : line }
 
 type Annot = { fieldValue?: unknown; contentsObj?: { str?: string }; rect?: number[]; subtype?: string }
 type PdfDoc = { numPages: number; getPage: (n: number) => Promise<{ getTextContent: () => Promise<{ items: unknown[] }>; getAnnotations?: () => Promise<Annot[]>; getViewport: (o: { scale: number }) => { width: number; height: number; convertToViewportPoint?: (x: number, y: number) => number[] }; render: (o: { canvasContext: CanvasRenderingContext2D; viewport: { width: number; height: number }; canvas?: HTMLCanvasElement }) => { promise: Promise<void> } }> }
@@ -174,7 +177,7 @@ export async function readBlFile(file: Pick<DocFile, 'slot' | 'storage_path' | '
   } catch (e) {
     return { error: `Could not read this file${e instanceof Error && e.message ? ` (${e.message})` : ''}.` }
   }
-  if (method === 'ocr') lines = lines.map((l) => ({ ...l, text: fixOcrOwn(l.text), cells: l.cells.map((c) => ({ ...c, text: fixOcrOwn(c.text) })) }))
+  if (method === 'ocr') lines = lines.map((l) => ({ ...l, text: ownFix(l.text), cells: l.cells.map((c) => ({ ...c, text: ownFix(c.text) })) }))
   if (lines.map((l) => l.text).join('').replace(/\s/g, '').length < 40) read._scanned = true
   else {
     let extra: Partial<Record<BlField, string[]>> = {}
@@ -187,21 +190,21 @@ export async function readBlFile(file: Pick<DocFile, 'slot' | 'storage_path' | '
     // (a stamp, a pasted picture or a drawn box). Read pages 1 and 2 as pictures too and keep the lines that carry our details, so the
     // check finds them anywhere on the BL.
     const t = (read._text ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '')
-    const ours = t.includes(RKS_DETAILS.nameKey) && t.includes(RKS_DETAILS.gst) && t.includes(RKS_DETAILS.pan)
-    if (isPdf && buf && !ours && shipment.bookingType !== 'Export' && isRksCompany()) {
+    const own = ownBlDetails(), ours = !own || t.includes(own.nameKey) && t.includes(own.gst) && t.includes(own.pan)
+    if (isPdf && buf && !ours && shipment.bookingType !== 'Export') {
       try {
         // every page (up to 6), read twice: page layout, then sparse text for small print in boxes
         const pics = await pdfPages(buf, 6)
         const ourLine = (x: string) => {
           const k = x.toUpperCase().replace(/[^A-Z0-9]/g, '')
-          return k.includes(RKS_DETAILS.gst) || k.includes(RKS_DETAILS.pan) || k.includes(RKS_DETAILS.nameKey) || k.includes('CRESCENTBUS') || k.includes('KHERANI') || k.includes(RKS_DETAILS.mobile) || x.toLowerCase().includes(RKS_DETAILS.mail)
+          return k.includes(own.gst) || k.includes(own.pan) || k.includes(own.nameKey) || own.address.some((a) => a.keys.some((v) => v.length > 6 && k.includes(v))) || !!own.mobile && k.includes(own.mobile) || !!own.mail && x.toLowerCase().includes(own.mail)
         }
         const keep: string[] = []
         for (const psm of [undefined, '11']) {
           const seen = await ocrLines(pics, onProgress, psm)
-          keep.push(...seen.map((l) => fixOcrOwn(l.text)).filter(ourLine))
+          keep.push(...seen.map((l) => ownFix(l.text)).filter(ourLine))
           const k = keep.join(' ').toUpperCase().replace(/[^A-Z0-9]/g, '')
-          if (k.includes(RKS_DETAILS.gst) && k.includes(RKS_DETAILS.pan)) break
+          if (k.includes(own.gst) && k.includes(own.pan)) break
         }
         if (keep.length) read._text = `${read._text ?? ''}\n${keep.join('\n')}`.slice(0, 48000)
       } catch { /* keep the text read */ }
@@ -290,7 +293,7 @@ async function ocrBox(src: BlSource, page: number, box: Box, onProgress?: (m: st
   const ctx = c.getContext('2d'); if (!ctx) return ''
   ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height); ctx.drawImage(canvas, x, y, w, h, pad, pad, w, h)
   const lines = await ocrLines([c], onProgress, '6')
-  return lines.map((l) => fixOcrOwn(l.text)).join('\n').trim()
+  return lines.map((l) => ownFix(l.text)).join('\n').trim()
 }
 
 /** What is printed inside a box: the PDF's own text, else OCR of that part of the page. */

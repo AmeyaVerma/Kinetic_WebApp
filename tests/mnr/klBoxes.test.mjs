@@ -4,7 +4,7 @@ import { asGateBoxes, asGateCol, boxSteps, klBookings, klDateProblem, klLeftText
 import { readGateList } from '../../src/lib/containerDates.ts'
 import { isIcd, placeWord } from '../../src/lib/finalPlace.ts'
 import { portTeu } from '../../src/lib/portTeu.ts'
-import { kineticFilters, rksFilters } from '../../src/lib/rksMnr.ts'
+import { rksFilters } from '../../src/lib/rksMnr.ts'
 
 const T = '2026-12-26'
 const imp = boxSteps('Import'), exp = boxSteps('Export', 2)
@@ -52,8 +52,8 @@ assert.deepEqual([placeWord(['ICD TUMB', null]), placeWord(['ICD TUMB', 'Hazira 
 const mb = (id, fpod) => ({ ff_id: id, booking_type: 'Import', container_id: id, container_no: id, size_type: '20GP', pod: 'Nhava Sheva', fpod, booking_containers: '1' })
 const teu = portTeu([mb('1', 'ICD TUMB'), mb('2', 'Hazira Port/Surat'), mb('3', null)], T)
 assert.deepEqual([teu.icd.teu, teu.onward.teu, teu.nhava.teu], [1, 1, 1])
-// Kinetic freight keeps the gate slip filter, RKS does not
-assert.ok(kineticFilters('Import').some((x) => x.id === 'eir') && !rksFilters('Import').some((x) => x.id === 'eir') && kineticFilters('Import').some((x) => x.id === 'notset'))
+// no gate slip filter on freight (RKS, and Kinetic since 4013)
+assert.ok(!rksFilters('Import').some((x) => x.id === 'eir') && rksFilters('Import').some((x) => x.id === 'notset'))
 console.log('klBoxes: ok')
 
 // the three free days, by container type (SQL 3571)

@@ -303,7 +303,7 @@ export function InvoiceRecords({ booking, ff = false, hideAdd = false, oldOnly =
                       )}
                       {bal.has(r.id) && (
                         <Button size="sm" variant="secondary" onClick={() => setReceiptFor({ id: r.id, ref: r.invoice_no ?? r.id, currency: r.currency ?? 'INR', total: Number(r.grand_total ?? r.total_inr ?? 0), party: r.party_name })}>
-                          {kind === 'rks' ? 'Receipts' : (bal.get(r.id) as number) > 0.005 ? 'Record payment' : 'Payments'}
+                          {kind === 'rks' || (ff && rules) ? 'Receipts' : (bal.get(r.id) as number) > 0.005 ? 'Record payment' : 'Payments'}
                         </Button>
                       )}
                       <MakeReceiptButton invoiceId={r.id} docKind={r.doc_kind} status={r.status} />

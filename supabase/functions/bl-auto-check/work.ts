@@ -1,7 +1,7 @@
 // 19 Dec: what the server's automatic check does with one booking, decided from its reads and what the booking holds now. Pure, so it runs
 // in tests (tests/booking/bl-auto-server.test.mjs). The edge function (index.ts) carries it out.
 import { READER_VERSION, type BlRead } from '../_shared/bl/blParse.ts'
-import { RKS_DETAILS } from '../_shared/bl/blOwnDetails.ts'
+import { RKS_DETAILS, type OwnDetails } from '../_shared/bl/blOwnDetails.ts'
 import type { BookingFacts } from '../_shared/bl/blCompare.ts'
 import { planBlSync, planHblSi, type BookingNow, type SyncPlan } from '../_shared/bl/blSyncPlan.ts'
 import { containerFillOps, containersOnBoth, DOC_NAME, oneDocOnly, oneDocPlan, oneDocText, type BoxOp, type BoxRow, type DocSlot } from '../_shared/bl/blPair.ts'
@@ -39,11 +39,10 @@ export interface Decision {
 }
 
 /** One booking: the HBL against the MBL (or the SI when there is no MBL), the fill when clean, and containers printed on both always. */
-export function decide(hbl: BlRead, second: BlRead, secondSlot: 'MBL' | 'SI', ship: ShipRow, rows: BoxRow[]): Decision {
+export function decide(hbl: BlRead, second: BlRead, secondSlot: 'MBL' | 'SI', ship: ShipRow, rows: BoxRow[], own: OwnDetails | null = RKS_DETAILS): Decision {
   if (hbl._scanned || second._scanned) return { plan: null, patch: {}, ops: [], issues: null, status: 'not confirmed', detail: [`the ${hbl._scanned ? 'HBL' : secondSlot} is a scan: it is read by OCR when the booking is opened`] }
   const now = Object.fromEntries(Object.entries(ship)) as BookingNow
   const facts = factsOf(ship, rows)
-  const own = RKS_DETAILS
   const plan = secondSlot === 'SI' ? planHblSi(hbl, second, facts, now, own) : planBlSync(hbl, second, facts, now, own)
   const on = containersOnBoth(hbl, second)
   const ops = containerFillOps(rows, on.both)
@@ -64,11 +63,11 @@ export function decide(hbl: BlRead, second: BlRead, secondSlot: 'MBL' | 'SI', sh
 }
 
 /** A file read by the server: whether our details must still be found by OCR (an import's HBL or MBL whose text lacks our GST or PAN). */
-export function needsOurOcr(read: BlRead, slot: 'HBL' | 'MBL' | 'SI' | 'HBL_DRAFT' | 'MBL_DRAFT', bookingType: string | null): boolean {
+export function needsOurOcr(read: BlRead, slot: 'HBL' | 'MBL' | 'SI' | 'HBL_DRAFT' | 'MBL_DRAFT', bookingType: string | null, own: OwnDetails | null = RKS_DETAILS): boolean {
   // an SI or a draft only gives containers here, so our details are not needed from it
-  if (slot === 'SI' || slot === 'HBL_DRAFT' || slot === 'MBL_DRAFT' || bookingType === 'Export') return false
+  if (slot === 'SI' || slot === 'HBL_DRAFT' || slot === 'MBL_DRAFT' || bookingType === 'Export' || !own) return false
   const t = String(read._text ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '')
-  return !(t.includes(RKS_DETAILS.nameKey) && t.includes(RKS_DETAILS.gst) && t.includes(RKS_DETAILS.pan))
+  return !(t.includes(own.nameKey) && t.includes(own.gst) && t.includes(own.pan))
 }
 
 export interface OneDocDecision {

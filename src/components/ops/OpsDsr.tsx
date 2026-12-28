@@ -14,7 +14,7 @@ import { fmtDay, plural } from './format'
 import { pushRecent } from './recent'
 import { OpsCustomerSheet } from './OpsCustomerSheet'
 import { useBookingPayStatus, payChipCls } from './payStatus'
-import { useCompanyKind } from '../../lib/company'
+import { useFfKind } from '../../lib/company'
 import { useBackState } from '../../lib/backState'
 
 /**
@@ -100,7 +100,7 @@ export function OpsDsr() {
   const [err, setErr] = useState('')
   const [customer, setCustomer] = useBackState('t2-dsr.customer', '')
   const [msg, setMsg] = useState('')
-  const rksCo = useCompanyKind() === 'rks'
+  const rksCo = useFfKind() === 'rks'
   const keys = rksCo ? KEYS : KEYS_NO_PAY
   const [visible, setVisible] = useSavedColumns('t2-dsr', keys, keys)
   // Siddharth 12 Dec: the DSR has two views, the status report and the Customer sheet (his customer format); the choice is kept for this tab

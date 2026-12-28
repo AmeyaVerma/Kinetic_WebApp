@@ -12,7 +12,7 @@ import { fillContainersFromBls, type FillResult } from './blRules'
 import type { DocFile } from './ffDocs'
 import { runBlCheck, type BlCheck } from './blReader'
 import { planBlSync, SYNC_FIELDS, SYNC_LABEL, type BookingNow, type Issue, type SyncPlan, type UseBl } from './blSyncPlan'
-import { RKS_DETAILS } from './blOwnDetails'
+import { ownBlDetails } from './blOwn'
 import type { BookingFacts } from './blCompare'
 import type { BlRead } from './blParse'
 import { shownNo } from './containerSlots'
@@ -120,7 +120,7 @@ export interface BackfillRow { id: string; ref: string; status: 'synced' | 'noth
  * Check and sync all (Settings > Documents > BL check rules, Admin): every booking with a current HBL and MBL is read again (quietly: no
  * mail or bell), checked, and filled when clean. Bookings that disagree are listed with what differs; nothing is written to them.
  */
-export async function backfillAll(rks: boolean, onRow: (r: BackfillRow, i: number, n: number) => void, onProgress?: (m: string) => void, opts?: { staleOnly?: boolean; source?: 'auto' | 'backfill' }): Promise<BackfillRow[]> {
+export async function backfillAll(onRow: (r: BackfillRow, i: number, n: number) => void, onProgress?: (m: string) => void, opts?: { staleOnly?: boolean; source?: 'auto' | 'backfill' }): Promise<BackfillRow[]> {
   const { data: files } = await supabase.from('ff_doc_files').select('id, ff_shipment_id, slot, version').in('slot', ['HBL', 'MBL']).is('deleted_at', null).neq('status', 'Superseded')
   const rowsF = (files as { id: string; ff_shipment_id: string; slot: string; version: number }[] | null) ?? []
   const by = new Map<string, Set<string>>()
@@ -140,13 +140,13 @@ export async function backfillAll(rks: boolean, onRow: (r: BackfillRow, i: numbe
   const out: BackfillRow[] = []
   for (const [i, s] of list.entries()) {
     const ref = s.ref ?? s.id
-    const row = await oneBooking(s, rks, (m) => onProgress?.(`${ref}: ${m}`), opts?.source ?? 'backfill').catch((e: unknown): BackfillRow => ({ id: s.id, ref, status: 'error', detail: [e instanceof Error ? e.message : String(e)] }))
+    const row = await oneBooking(s, (m) => onProgress?.(`${ref}: ${m}`), opts?.source ?? 'backfill').catch((e: unknown): BackfillRow => ({ id: s.id, ref, status: 'error', detail: [e instanceof Error ? e.message : String(e)] }))
     out.push(row); onRow(row, i, list.length)
   }
   return out
 }
 
-async function oneBooking(s: ShipRow, rks: boolean, onProgress: (m: string) => void, source: 'auto' | 'backfill' = 'backfill'): Promise<BackfillRow> {
+async function oneBooking(s: ShipRow, onProgress: (m: string) => void, source: 'auto' | 'backfill' = 'backfill'): Promise<BackfillRow> {
   const ref = s.ref ?? s.id
   const { data: fd } = await supabase.from('ff_doc_files')
     .select('id, slot, version, kind, status, visible_to_portal, approved_at, approved_by_name, file_name, content_type, size_bytes, storage_path, doc_number, revision, locked, payload, uploaded_by_name, uploaded_at')
@@ -165,7 +165,7 @@ async function oneBooking(s: ShipRow, rks: boolean, onProgress: (m: string) => v
   }
   const h = reads.HBL!; const m = reads.MBL!
   const rows = await boxes(s.id)
-  const plan = planBlSync(h.read, m.read, factsOf(s, rows), await bookingNow(s.id), rks ? RKS_DETAILS : null)
+  const plan = planBlSync(h.read, m.read, factsOf(s, rows), await bookingNow(s.id), ownBlDetails())
   // 19 Dec: containers printed on both BLs go into Container info even when something else disagrees
   const boxesOnly = async (): Promise<string[]> => {
     if (!(await containersToAdd(s.id, h.read, m.read))) return []
@@ -208,13 +208,13 @@ export async function takeBlValue(ffId: string, use: UseBl, checkId: string | nu
 export const AUTO_KEY = 'bl.autoSync.last'
 export interface AutoRun { at: string; rows: BackfillRow[]; done: boolean }
 let autoRunning = false
-export async function autoSyncStale(rks: boolean): Promise<AutoRun | null> {
+export async function autoSyncStale(): Promise<AutoRun | null> {
   if (autoRunning) return null
   autoRunning = true
   const run: AutoRun = { at: new Date().toISOString(), rows: [], done: false }
   const save = () => { try { localStorage.setItem(AUTO_KEY, JSON.stringify(run)) } catch { /* private mode */ } }
   try {
-    await backfillAll(rks, (r) => { run.rows.push(r); save() }, undefined, { staleOnly: true, source: 'auto' })
+    await backfillAll((r) => { run.rows.push(r); save() }, undefined, { staleOnly: true, source: 'auto' })
     run.done = true
     if (run.rows.length) save()
     try { localStorage.setItem(`${AUTO_KEY}.checked`, run.at) } catch { /* private mode */ }

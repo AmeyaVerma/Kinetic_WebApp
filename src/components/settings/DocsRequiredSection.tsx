@@ -49,7 +49,7 @@ export function DocsRequiredSection() {
       <CardHeader title={<span className="flex items-center gap-2"><FileCheck2 size={16} className="text-primary" /> Papers needed before a Tax Invoice</span>} />
       <div className="space-y-4 px-5 pb-5" data-testid="docs-required">
         <p className="text-xs text-muted">A proforma can always be made. The Tax Invoice stays locked, with "Missing: ..." on the button, until every paper ticked here is on the booking. The customer's KYC (when the KYC block is on) always counts too. The TDS declaration is optional.</p>
-        {kinetic && klLive && <p className="text-xs text-muted" data-testid="docs-required-kl">At Kinetic one list covers NVOCC bookings and freight jobs. On an NVOCC booking a paper also counts when its lifecycle step is ticked, the BL is issued on the BL desk, or the IGM, SB or (on an import) MBL number is on the booking.</p>}
+        {kinetic && klLive && <p className="text-xs text-muted" data-testid="docs-required-kl">At Kinetic one list covers NVOCC bookings and freight jobs. On an NVOCC booking a paper also counts when its lifecycle step is ticked, the BL is issued on the BL desk, or the IGM, SB or (on an import) MBL number is on the booking. A freight job needs no papers until you save a list here, as at RKS.</p>}
         <div className="grid gap-4 md:grid-cols-2">
           {TYPES.map(([type, k]) => (
             <div key={type} className="rounded-btn border border-line p-3">
