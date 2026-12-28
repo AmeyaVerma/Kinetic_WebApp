@@ -12,3 +12,7 @@ export const retiredMark = (reason: string | null | undefined): (typeof RETIRED_
 export const holdWord = (reason: string | null | undefined): string => retiredMark(reason) ?? 'On hold'
 /** "On hold: Payment pending", "Cancelled by customer", "Number free to reuse: Wrong booking". */
 export const holdLine = (reason: string | null | undefined): string => (retiredMark(reason) ? String(reason).trim() : `On hold: ${reason?.trim() || 'no reason given'}`)
+
+/** A booking emptied by "Clear booking for reuse" (SQL 4023): the number waits on hold and the booking has no customer. */
+export const isCleared = (f: { onHold?: boolean | null; holdReason?: string | null; customerName?: string | null }): boolean =>
+  !!f.onHold && retiredMark(f.holdReason) === 'Number free to reuse' && !f.customerName

@@ -17,7 +17,7 @@ import { LegsPanel } from '../ff/LegsPanel'
 import { ContainerInfoView } from './ContainerInfoView'
 import { useDocCount } from '../ff/RksDocumentsTab'
 import { DocumentsView } from './DocumentsView'
-import { PreviousUse, useHoldBooking, useReuseBooking } from '../ff/RksBookingExtras'
+import { PreviousUse, useHoldBooking, useClearBooking, useReuseBooking } from '../ff/RksBookingExtras'
 import { RksEditProvider, useRksEdit } from '../ff/RksBookingTabs'
 import { ShipmentView } from './ShipmentView'
 import { CommentsView } from './CommentsView'
@@ -210,6 +210,7 @@ function BookingBody({ shipment: f }: { shipment: FfShipment }) {
   const have = (slot: 'MBL' | 'HBL') => !!docCount.files && stateOf(slot, docCount.files) !== 'Missing'
   const blWords = !rks || !docCount.files || !f.bookingType ? '' : have('MBL') && have('HBL') ? 'MBL and HBL received' : have('MBL') ? 'MBL received, HBL not yet' : have('HBL') ? 'HBL received, MBL not yet' : ''
   const reuse = useReuseBooking(f)
+  const clear = useClearBooking(f, reuse.show && rksCo)
   const hold = useHoldBooking(f)
   // Siddharth 86/87: Documents, Comments and History are tabs already, so More keeps only what has no other place.
   const more = [
@@ -223,6 +224,7 @@ function BookingBody({ shipment: f }: { shipment: FfShipment }) {
     { label: 'Hold booking', run: hold.startHold, show: hold.hold },
     { label: 'Resume booking', run: hold.startResume, show: hold.resume },
     { label: 'Reuse booking', run: reuse.start, show: reuse.show },
+    { label: 'Clear booking for reuse', run: clear.start, show: clear.show },
     { label: 'Copy link to this booking', run: () => void navigator.clipboard?.writeText(`${window.location.origin}/freight/${f.dbId ?? f.id}`) },
     // Bug list 13 Dec #4: a booking is never deleted; an Admin marks a test booking as TEST data instead (SQL 0943)
     { label: f.isTest ? 'Remove the test mark' : 'Mark as test booking', run: () => setMarkTest(true), show: admin && !!f.dbId },
@@ -249,7 +251,7 @@ function BookingBody({ shipment: f }: { shipment: FfShipment }) {
         <BookingTop
           shipment={f} steps={steps} glance={glance} risk={f.dbId ? atRisk.get(f.dbId) : undefined} more={more} noEdit={slim} blWords={blWords} may={may} go={setTab}
           onPhase={tabs.some((t) => t.key === 'lifecycle') ? (n) => { setOpenPhase(n); setTab('lifecycle') } : undefined}
-          below={<>{hold.node}{reuse.node}</>}
+          below={<>{hold.node}{reuse.node}{clear.node}</>}
           extra={<BookingUnlock shipmentDbId={f.dbId} closed={!!f.lcClosed} />}
           notes={notes}
         />
@@ -259,7 +261,7 @@ function BookingBody({ shipment: f }: { shipment: FfShipment }) {
         risk={f.dbId ? atRisk.get(f.dbId) : undefined}
         more={more}
         noEdit={slim}
-        below={<>{hold.node}{reuse.node}</>}
+        below={<>{hold.node}{reuse.node}{clear.node}</>}
         onOpenLifecycle={tabs.some((t) => t.key === 'lifecycle') ? () => setTab('lifecycle') : undefined}
         // 21 Dec (Ameya): the ship sails across the 8 phases
         ship={<PhaseVoyage shipment={f} steps={steps} fallback={<HeaderShip shipment={f} />} />}
