@@ -29,6 +29,7 @@ import { addDays, daysBetween, inr, isoDay, plural, todayIso, usd } from './form
 import type { HomeCards } from './homeCards'
 import { HomeSection } from './HomeSections'
 import { IcdPendencyCard, useIcdPendency } from './IcdPendency'
+import { BlNotInCard, blLeftOut, useBlNotIn } from './BlNotIn'
 import { useJobOrders } from './JobOrders'
 import { useOdexFiling } from './OdexFiling'
 import { loadRksOutstanding } from './OpsHome'
@@ -70,6 +71,7 @@ export function StaffWorkHome({ cards, kl }: { cards: HomeCards; kl?: { actions:
   const offload = useEmptyOffload(true)
 
   const [books, setBooks] = useState<OpsBooking[] | undefined>(undefined)
+  const noBl = useBlNotIn(books, docs) // Siddharth, 28 Dec: for whoever does the documents
   const [free, setFree] = useState<FreeRow[] | undefined>(undefined)
   const [usual, setUsual] = useState<Map<string, number>>(new Map())
   const [release, setRelease] = useState<ReleaseHoldRow[] | undefined>(undefined)
@@ -248,6 +250,9 @@ export function StaffWorkHome({ cards, kl }: { cards: HomeCards; kl?: { actions:
       </div>
 
       {!!links.rows?.length && <LinkSuggestionsCard rows={links.rows} reload={links.load} />}
+      <HomeSection id="sailing" title="Due before sailing" parts={[
+        noBl !== null && { key: 'nobl', n: noBl?.rows.length, done: noBl && !noBl.rows.length ? { text: 'HBL and MBL: all received', note: blLeftOut(noBl) || undefined } : null, node: <BlNotInCard data={noBl} /> },
+      ]} />
       <HomeSection id="boxes" title="Containers" parts={[
         offload !== null && (docs || box) && { key: 'offload', wide: true, n: offload?.rows.length, done: offload && !offload.rows.length && !offload.noDates.length ? { text: 'Empty offloading: none waiting' } : null, node: <EmptyOffloadCard data={offload} to="/reports?view=mnr&r=empty" /> },
         cards.has('pendency') && pendency !== null && { key: 'pendency', done: pendency && !pendency.atPort && !pendency.routes.length ? { text: 'ICD and port pendency: none', to: '/reports?view=mnr' } : null, node: <IcdPendencyCard data={pendency} /> },

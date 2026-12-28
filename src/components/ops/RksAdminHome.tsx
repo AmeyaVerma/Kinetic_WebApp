@@ -25,6 +25,7 @@ import { useMonthFigures } from './monthFigures'
 import { HomeSection } from './HomeSections'
 import { FreightNotRaisedCard, useFreightNotRaised } from '../finance/FreightNotRaised'
 import { OdexFilingCard, useOdexFiling } from './OdexFiling'
+import { BlNotInCard, blLeftOut, useBlNotIn } from './BlNotIn'
 import { JobOrdersCard, useJobOrders } from './JobOrders'
 import { SalesYetToMakeCard, useSalesYetToMake } from '../finance/SalesYetToMake'
 import { EmptyOffloadCard, useEmptyOffload } from './EmptyOffload'
@@ -132,6 +133,7 @@ export function RksAdminHome(p: {
   const invoiceTodo = freightDue === undefined || toApprove === undefined ? undefined : simpleTodo(toApprove ?? 0, []) // late freight invoices stand in their own card below
   const odexDue = useOdexFiling(show('odex'))
   const jobOrders = useJobOrders(show('joborders'))
+  const noBl = useBlNotIn(p.base?.bookings, !simple) // Siddharth, 28 Dec
   const pendency = useIcdPendency(show('pendency'))
   // Siddharth, 23 Dec: on everyone's RKS Home, Capt. Khurana's too, so no card tick
   const offload = useEmptyOffload(!p.kl)
@@ -302,6 +304,9 @@ export function RksAdminHome(p: {
       {/* Siddharth, 22 Dec ("the cards are very messed up", for everyone): the cards sit by job under a heading, the same order on every login.
           What a login may not see drops out, an empty block is not drawn, and a card with nothing pending becomes one line (HomeSections). */}
       {one?.cards}
+      <HomeSection id="sailing" title="Due before sailing" parts={[
+        noBl !== null && { key: 'nobl', n: noBl?.rows.length, done: noBl && !noBl.rows.length ? { text: 'HBL and MBL: all received', note: blLeftOut(noBl) || undefined } : null, node: <BlNotInCard data={noBl} /> },
+      ]} />
       <HomeSection id="due" title="Due before arrival" parts={[
         show('freight') && !freightTop && freightDue !== null && { key: 'freight', n: pendingOf(freightDue), done: allDone(freightDue, 'Freight invoices: all raised', 'booking'), node: freightCard },
         show('odex') && odexDue !== null && { key: 'odex', n: pendingOf(odexDue), done: allDone(odexDue, 'Odex filing: all filed', 'sea import'), node: <OdexFilingCard data={odexDue} /> },

@@ -73,8 +73,7 @@ select flow.refused('Sudarshan', 'enter rates', $$select public.save_agent_rates
 \echo -- the freight proforma
 select flow.does('Sudarshan', 'makes the freight proforma', flow.invoice('imp', 'party1', 'freight', jsonb_build_array(flow.line('freight_item', 'OCEAN FREIGHT', 2, 90000, 5))), 'fr');
 select flow.refused('Sudarshan', 'use a charge that is not in the list', flow.invoice('imp', 'party1', 'local', '[{"particulars":"SOMETHING NEW","qty":1,"rate":10,"currency":"INR","ex_rate":1,"gst_rate":18}]'), '%not in the Invoice items list%');
-select flow.refused('Sudarshan', 'send a proforma that does not match the booking without saying why', $$select public.rks_invoice_approval_send('{fr}', 'Proforma', null)$$, '%Write why it is right%');
-select flow.does('Sudarshan', 'sends it for approval with the reason', $$select public.rks_invoice_approval_send('{fr}', 'Proforma', 'Rate agreed in rupees by phone')$$);
+select flow.does('Sudarshan', 'sends it for approval though it differs from the booking, without a reason (4020)', $$select public.rks_invoice_approval_send('{fr}', 'Proforma', null)$$);
 select flow.refused('Sudarshan', 'change it while it is with the approvers', flow.invoice('imp', 'party1', 'freight', jsonb_build_array(flow.line('freight_item', 'OCEAN FREIGHT', 2, 91000, 5)), jsonb_build_object('id', flow.val('fr'))), '%Take back first%');
 select flow.refused('Capt', 'give the final yes before the two checkers', flow.approve('fr'), '%have approved%');
 select flow.does('Siddharth', 'approves', flow.approve('fr'), null, '%"result": "next"%');

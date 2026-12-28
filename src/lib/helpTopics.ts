@@ -63,7 +63,7 @@ export const HELP_TOPICS: HelpTopic[] = [
     ] },
   { slug: 'free-days', group: 'NVOCC (Kinetic)', only: ['kinetic'], title: 'Free days and detention', summary: 'How free days run out and detention is charged.',
     steps: [
-      { title: 'Where to look', body: 'Open Free days & M&R and choose the Free days & D&D tab. Each box shows its free days left or the days it is over.' },
+      { title: 'Where to look', body: 'Open MNR in the menu and choose Free days. Each box shows its free days left or the days it is over.' },
       { title: 'How the days are counted', body: 'Days come from the box moves recorded on the booking, never typed. With 14 free days, the first detention slab starts on day 15.' },
       { title: 'Charge or waive', body: 'Detention is billed from the booking. A waiver needs an Admin yes in Approvals.' },
     ] },

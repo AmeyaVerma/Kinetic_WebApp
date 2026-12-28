@@ -21,7 +21,7 @@ export const saveSeals = (depot: string, kind: 'count' | 'add', qty: number, on:
 /** What the CRO form says about the depot picked; `stop` = the CRO cannot be issued on it. */
 export function sealLine(d: SealDepot | undefined, boxes: number): { text: string; stop: boolean; warn: boolean } | null {
   if (!d) return null
-  if (d.seals === null) return { text: 'The seals at this depot are not counted yet. M&R types them in Free days & M&R, Seals.', stop: false, warn: true }
+  if (d.seals === null) return { text: 'The seals at this depot are not counted yet. M&R types them in MNR, Seals.', stop: false, warn: true }
   if (d.seals <= 0) return { text: `No seals of ours at ${d.name}. No CRO can be issued on this depot until M&R adds seals, or choose another depot.`, stop: true, warn: true }
   const left = `${d.seals} seal${d.seals === 1 ? '' : 's'} left at this depot.`
   if (boxes > d.seals) return { text: `${left} This CRO is for ${boxes} boxes. Send more seals.`, stop: false, warn: true }

@@ -1,30 +1,4 @@
-import {
-  Boxes,
-  Container,
-  Wallet,
-  Database,
-  ClipboardCheck,
-  Users,
-  UserCog,
-  FileBarChart2,
-  ShieldCheck,
-  Route,
-  House,
-  Settings,
-  Trash2,
-  LifeBuoy,
-  Landmark,
-  Clock,
-  Ship,
-  FileText,
-  Scale,
-  Handshake,
-  Briefcase,
-  BadgeIndianRupee,
-  Inbox,
-  Anchor,
-  type LucideIcon,
-} from 'lucide-react'
+import { Boxes, Container, Wallet, Database, ClipboardCheck, Users, UserCog, FileBarChart2, ShieldCheck, Route, House, Settings, Trash2, LifeBuoy, Landmark, Clock, Ship, FileText, Scale, Handshake, Briefcase, BadgeIndianRupee, Inbox, Anchor, type LucideIcon, Wrench, MapPin, Tag } from 'lucide-react'
 import type { ModuleKey } from '../../lib/rbac'
 import type { CompanyKind } from '../../lib/company'
 import type { FeatureKey } from '../../lib/features'
@@ -131,16 +105,18 @@ export const navShownFor = (item: Pick<NavItem, 'only'>, kind: CompanyKind): boo
   !item.only || (Array.isArray(item.only) ? item.only.includes(kind) : item.only === kind)
 
 /**
- * Kinetic side rail (audit rows 003/004, Ameya 17 Dec 18:02-18:04): Home, then the NVOCC group, then Freight forwarding,
- * then Finance and Control. About 15 items, so nothing scrolls at 992 px height. RKS keeps NAV_ITEMS above, unchanged.
+ * Kinetic menu (audit rows 003/004, Ameya 17 Dec 18:02-18:04; Siddharth, 28 Dec): Home, then the
+ * NVOCC, Freight forwarding, MNR, Finance and Control menus. About 15 items, so nothing scrolls at 992 px height. RKS keeps NAV_ITEMS above, unchanged.
  * Pages folded in (as RKS does): Free days & D&D, MNR tracking and M&R are one page; BL & manifest and DO desk are "Documents";
  * Requests is a tab of Approvals; HR a tab of People and Permissions; Agency agreements and Agent logins tabs of Master data.
  * Tracker, Agents, Customers, Help, Bin and year close and the Workbook library stay where RKS puts them (off the rail:
  * Help in the profile menu, Bin and Workbook library as Settings tabs, Agents and Customers inside Master data).
  */
-export type KlNavGroup = 'main' | 'sales' | 'nvocc' | 'ff' | 'finance' | 'control'
+export type KlNavGroup = 'main' | 'nvocc' | 'ff' | 'mnr' | 'finance' | 'control'
 export interface KlNavItem {
   label: string
+  /** The name on the bar when it is the only item of its menu the person has. */
+  alone?: string
   path: string
   icon: LucideIcon
   /** Shown when any of these modules opens for the person (a merged page opens with any of its tabs). */
@@ -157,35 +133,39 @@ export interface KlNavItem {
 
 export const KL_NAV_GROUPS: { key: KlNavGroup; title?: string; divider?: boolean }[] = [
   { key: 'main' },
-  // 19 Dec (change 6 at Kinetic): Sales, Admin only, as on the RKS rail
-  { key: 'sales', title: 'Sales' },
   { key: 'nvocc', title: 'NVOCC' },
-  // one item only, so no heading (it would repeat the item's name); a thin line sets it apart from the NVOCC group
-  { key: 'ff', divider: true },
+  { key: 'ff', title: 'Freight forwarding' },
+  { key: 'mnr', title: 'MNR' },
   { key: 'finance', title: 'Finance' },
   { key: 'control', title: 'Control' },
 ]
 
 export const KL_NAV: KlNavItem[] = [
   { label: 'Home', path: '/home', icon: House, modules: ['home'], group: 'main' },
-  // Change 6 at Kinetic (19 Dec, owner: "Admin only"): the same Enquiries page and tables as RKS (SQL 1560, company-scoped, Admin only)
-  { label: 'Enquiries', path: '/enquiries', icon: Handshake, modules: ['nvocc', 'freight'], group: 'sales', adminOnly: true },
+  // Siddharth, 28 Dec: bookings, documents, BL approvals, local charges and enquiries stand in one NVOCC menu
   { label: 'NVOCC bookings', path: '/nvocc', icon: Ship, modules: ['nvocc'], group: 'nvocc', also: ['/bookings'] },
-  { label: 'Fleet', path: '/fleet', icon: Container, modules: ['fleet'], group: 'nvocc', also: ['/master/containers'] },
-  { label: 'Free days & M&R', path: '/free-days', icon: Clock, modules: ['dnd', 'freight', 'mnr', 'nvocc'], group: 'nvocc', also: ['/dnd', '/mnr-tracking/nvocc', '/mnr', '/detention', '/fleet/moves'] },
   { label: 'Documents', path: '/documents', icon: FileText, modules: ['bl_manifest', 'do_desk'], group: 'nvocc', also: ['/bl', '/do'] },
-  { label: 'Freight forwarding', path: '/freight', icon: Boxes, modules: ['freight'], group: 'ff' },
-  // 4013: the MNR page of RKS for the freight jobs; NVOCC containers stay on Free days & M&R
-  { label: 'MNR', path: '/mnr-tracking', icon: Container, modules: ['freight'], group: 'ff' },
+  // 26 Dec (SQL 3740): the same screen for BLs; staff follow their own there (RksSidebar says who has it)
+  { label: 'BL approvals', path: '/bl-approvals', icon: ClipboardCheck, modules: ['bl_manifest'], group: 'nvocc', feature: 'bl_approval_screen' },
+  { label: 'Local charges', path: '/local-charges', icon: Anchor, modules: ['accounts'], group: 'nvocc' },
+  // Change 6 at Kinetic (19 Dec, owner: "Admin only"): the same Enquiries page and tables as RKS (SQL 1560, company-scoped, Admin only)
+  { label: 'Enquiries', path: '/enquiries', icon: Handshake, modules: ['nvocc', 'freight'], group: 'nvocc', adminOnly: true },
+  // Siddharth, 28 Dec: the freight jobs' own menu; `alone` is the name where it stands without the menu's heading
+  { label: 'Bookings', alone: 'Freight forwarding', path: '/freight', icon: Boxes, modules: ['freight'], group: 'ff' },
+  // 4013: the MNR page of RKS for the freight jobs
+  { label: 'MNR', alone: 'Freight MNR', path: '/mnr-tracking', icon: Container, modules: ['freight'], group: 'ff' },
   // E2: the freight DOs the line gives; our own NVOCC DOs stay on the DO desk inside Documents
   { label: 'Delivery orders', path: '/delivery-orders', icon: ClipboardCheck, modules: ['freight'], group: 'ff', feature: 'delivery_orders' },
+  // Siddharth, 28 Dec: the parts of the old "Free days & M&R" page each have their own line here, so the page has no row of tabs. Tracking holds the NVOCC containers and the freight jobs (the MNR page of RKS)
+  { label: 'Repairs', path: '/free-days?tab=repairs', icon: Wrench, modules: ['mnr'], group: 'mnr', also: ['/mnr'] },
+  { label: 'Tracking', path: '/free-days?tab=tracking', icon: MapPin, modules: ['nvocc', 'freight'], group: 'mnr', also: ['/free-days', '/mnr-tracking/nvocc', '/fleet/moves'] },
+  { label: 'Seals', path: '/free-days?tab=seals', icon: Tag, modules: ['mnr', 'nvocc'], group: 'mnr' },
+  { label: 'Free days', path: '/free-days?tab=dnd', icon: Clock, modules: ['dnd'], group: 'mnr', also: ['/dnd', '/detention'] },
+  { label: 'Fleet', path: '/fleet', icon: Container, modules: ['fleet'], group: 'mnr', also: ['/master/containers'] },
   { label: 'Finance', path: '/finance', icon: Landmark, modules: ['accounts'], group: 'finance' },
   { label: 'Invoicing', path: '/accounts', icon: Wallet, modules: ['accounts'], group: 'finance', also: ['/payables', '/port-invoices'] },
   // SQL 2807 (22 Dec): Kinetic invoices go through the same three approvals as RKS
   { label: 'Invoice approvals', path: '/invoice-approvals', icon: ClipboardCheck, modules: ['accounts'], group: 'finance', adminOnly: true },
-  // 26 Dec (SQL 3740): the same screen for BLs; staff follow their own there (RksSidebar says who has it)
-  { label: 'BL approvals', path: '/bl-approvals', icon: ClipboardCheck, modules: ['bl_manifest'], group: 'finance', feature: 'bl_approval_screen' },
-  { label: 'Local charges', path: '/local-charges', icon: Anchor, modules: ['accounts'], group: 'finance' },
   { label: 'SOA & settlement', path: '/soa', icon: Scale, modules: ['soa'], group: 'finance', adminOnly: true },
   { label: 'Approvals', path: '/approvals', icon: ClipboardCheck, modules: ['approvals'], group: 'control', badgeKey: 'approvals', also: ['/requests'] },
   { label: 'Reports', path: '/reports', icon: FileBarChart2, modules: ['reports'], group: 'control' },
@@ -209,7 +189,10 @@ export function klMdNav(items: KlNavItem[], agents: boolean): KlNavItem[] {
 }
 
 /** The Kinetic rail item that owns an address: the longest path (or `also` address) it starts with. */
-export function klActivePath(pathname: string): string | null {
+export function klActivePath(pathname: string, search = ''): string | null {
+  // the lines of the MNR menu that are one page: its ?tab= says which
+  const asked = `${pathname}?tab=${new URLSearchParams(search).get('tab') ?? ''}`
+  if (KL_NAV.some((i) => i.path === asked)) return asked
   let best: string | null = null
   let len = -1
   for (const it of KL_NAV) {

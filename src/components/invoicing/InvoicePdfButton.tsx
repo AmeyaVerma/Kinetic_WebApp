@@ -19,7 +19,7 @@ const fileStem = (t: string) => t.replace(/[^A-Za-z0-9._-]+/g, '-')
  * more pages when the lines do not fit on one; Kinetic documents keep their own layouts. `purchase`: an RKS purchase invoice
  * (a vendor bill), on the same RKS format.
  */
-export async function buildInvoicePdf(id: string, purchase = false, asTax = false): Promise<{ blob: Blob; name: string }> {
+export async function buildInvoicePdf(id: string, purchase = false, asTax = false, draft = false): Promise<{ blob: Blob; name: string }> {
   const [{ pdf }, { createElement }, { loadInvoiceFonts }] = await Promise.all([
     import('@react-pdf/renderer'),
     import('react'),
@@ -35,21 +35,22 @@ export async function buildInvoicePdf(id: string, purchase = false, asTax = fals
   const { loadInvoiceSnapshot } = await import('../../lib/pdf/invoiceSnapshot')
   const keeps = featureOn('issued_copy') // RKS, and Kinetic since SQL 3670
   // F136: an issued document is the file kept when it was first opened, not a new one built from today's address and booking
-  const copy = keeps && !asTax ? await issuedCopy(id) : null
+  const copy = keeps && !asTax && !draft ? await issuedCopy(id) : null
   if (copy?.path) {
     const kept = await issuedFile(copy.path)
     if (kept) return { blob: kept, name: `${fileStem(copy.snap.details?.number || copy.snap.title || 'invoice')}.pdf` }
   }
-  const snap = frozenSnapshot(await loadInvoiceSnapshot(id, { asTax }), copy?.snap)
+  const snap = frozenSnapshot(await loadInvoiceSnapshot(id, { asTax, draft }), copy?.snap)
   const isNote = snap.title === 'CREDIT NOTE' || snap.title === 'DEBIT NOTE'
   if (snap.rks) {
     const [{ rksDocFromInvoice }, { rksPdfBlob }] = await Promise.all([import('../../lib/pdf/rksDoc'), import('../../lib/pdf/templates/RksDocument')])
     const note = isNote ? await (await import('../../lib/pdf/noteSnapshot')).loadNoteSnapshot(id) : null
     const blob = await rksPdfBlob(rksDocFromInvoice(snap, note), fonts)
-    if (keeps && !asTax && snap.issued && !copy?.path) void keepIssued(id, useAuthStore.getState().activeCompanyId, blob, snap)
+    if (keeps && !asTax && !draft && snap.issued && !copy?.path) void keepIssued(id, useAuthStore.getState().activeCompanyId, blob, snap)
     // a draft shown as the Tax Invoice it will become has no number yet, so the file is named after the booking
     return { blob, name: `${fileStem(asTax ? `Tax-Invoice-${snap.details.booking || 'draft'}-for-approval` : snap.details.number || snap.title)}.pdf` }
   }
+  if (draft) throw new Error('This layout has no NOT APPROVED mark, so its PDF is not shown before the approval.')
   // F2: a credit or debit note has its own layout (two copies); the invoice PDF below is unchanged
   if (isNote) {
     const [{ loadNoteSnapshot }, { NoteDocument }] = await Promise.all([import('../../lib/pdf/noteSnapshot'), import('../../lib/pdf/templates/NoteDocument')])
@@ -65,15 +66,20 @@ export async function buildInvoicePdf(id: string, purchase = false, asTax = fals
   return { blob, name: `${fileStem(snap.details.number || snap.title)}.pdf` }
 }
 
+/** W4b: at RKS the invoice PDF is money, so it goes only to Admin and people with the invoices tick (Accounts); staff do not get the button. */
+export function useMayInvoicePdf(): boolean {
+  const access = useAccess(), rks = useRksLook(), adminView = useIsAdminView()
+  return !rks || adminView || access.can('acc.invoices.view')
+}
+
 /**
  * PDF for one invoice: View opens it in a new tab, Download saves the file. `compact` is the list version (a "PDF" link
  * and a small download arrow); the default is two buttons for the open invoice.
  */
 export function InvoicePdfButton({ invoiceId, label = 'PDF', compact = false, unsaved = false, purchase = false }: { invoiceId: string; label?: string; compact?: boolean; /** invoiceId is a purchase invoice (vendor bill) id: shown to Admin and people with the payables tick */ purchase?: boolean; /** The open invoice has edits that are not saved yet: the PDF shows the saved one, so ask to save first. */ unsaved?: boolean }) {
   const [busy, setBusy] = useState<'view' | 'download' | null>(null)
-  // W4b: at RKS the invoice PDF is money, so it goes only to Admin and people with the invoices tick (Accounts); staff do not get the button
-  const access = useAccess(); const rks = useRksLook(); const adminView = useIsAdminView()
-  const allowed = purchase ? adminView || access.can('acc.payables.view') : !rks || adminView || access.can('acc.invoices.view')
+  const access = useAccess(), adminView = useIsAdminView(), may = useMayInvoicePdf()
+  const allowed = purchase ? adminView || access.can('acc.payables.view') : may
   const [err, setErr] = useState('')
   const run = async (mode: 'view' | 'download') => {
     if (unsaved) { setErr('You have unsaved changes. Save the invoice first, then open the PDF.'); return }
