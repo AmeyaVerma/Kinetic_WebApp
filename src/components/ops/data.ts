@@ -10,6 +10,7 @@ import { ownSteps } from '../rks-booking/lifecycleSpec'
 import { plainStepName, stepProgress, type ProgTick } from '../../lib/stepProgress'
 import { onBoard } from '../../lib/onBoard'
 import { holdWord } from '../../lib/holdReasons'
+import { needsJobOrder } from '../../lib/jobOrders'
 import { fpodDiffersFrom } from '../../lib/fpod'
 import { teuOfBooking } from '../reports/ops/teu'
 
@@ -297,8 +298,8 @@ export const visibleSteps = (steps: Step[], seeInvoiceSteps: boolean) => (seeInv
  * the booking said "Step 3 of 28" and "Next: Booking request received". The same rule is used here when the flag is known. */
 export function stepsFor(b: Pick<OpsBooking, 'type' | 'mode'> & { lcV3?: boolean | null; fpod?: string; pod?: string; fpodId?: string | null; podId?: string | null }, steps: Step[]): Step[] {
   // final decisions 14 Dec (SQL 1122): "Arrived at FPOD" belongs only to a booking whose FPOD differs from its POD, as on the booking page (ff_steps_raw)
-  // 25 Dec (SQL 3430, F76; Kinetic freight SQL 3695): a booking that goes on to an ICD has no "Job order sent to CFS"; the same test decides both
-  const onward = fpodDiffersFrom(b.fpod, b.pod, b.fpodId, b.podId), noJobOrder = onward && featureOn('booking_small')
+  // 25 Dec (SQL 3430, F76; Kinetic freight SQL 3695): a booking that goes on to an ICD has no "Job order sent to CFS". 28 Dec (SQL 4017): only one whose final place is Nhava Sheva has it
+  const onward = fpodDiffersFrom(b.fpod, b.pod, b.fpodId, b.podId), noJobOrder = featureOn('booking_small') && !needsJobOrder(b.fpod, b.pod)
   const mine = ownSteps(steps.filter((x) => x.direction === b.type && (x.code !== 'imp_fpod_arrived' || onward) && !(noJobOrder && x.code === 'imp_job_order')), b.type)
   if (b.lcV3 != null) {
     const want = b.lcV3 ? (b.mode || null) : null

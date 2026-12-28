@@ -86,10 +86,10 @@ export function JobOrdersCard({ data, className = '' }: { data: JobOrdersDue | n
             ))}
           </ul>
         )}
-        <p className="rkc-note" data-testid="job-orders-icd">CFS bookings only. A booking going on to an ICD or to another port needs no job order.</p>
+        <p className="rkc-note" data-testid="job-orders-icd">Only bookings with FPOD Nhava Sheva. Hazira, Mundra and ICD bookings need no job order.</p>
         {(more > 0 || (data && data.noEta > 0)) && (
           <p className="rkc-note">
-            <NoEtaNote ships={data?.noEtaShips} one="CFS import" />{' '}
+            <NoEtaNote ships={data?.noEtaShips} one="Nhava Sheva import" />{' '}
             {more > 0 && <Link to="/mnr-tracking" className="rkc-link !ml-0">All {rows!.length} on MNR</Link>}
           </p>
         )}
@@ -110,7 +110,7 @@ export function JobOrdersHero({ data }: { data: JobOrdersDue | null | undefined 
         <span className="bkj-big">{rows ? rows.length : '–'}</span>
         <span className={`bkj-sub${overdue ? ' bkj-sub-warn' : ''}`}>
           {!rows ? '' : !rows.length ? 'Nothing due' : overdue ? `${overdue} overdue` : 'Due today'}
-          <br />Due {JOB_ORDER_LEAD_DAYS} days before ETA · none for bookings going on
+          <br />Due {JOB_ORDER_LEAD_DAYS} days before ETA · FPOD Nhava Sheva only
         </span>
       </div>
       {rows && rows.length > 0 && (

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
 import { useFeature } from '../../lib/features'
 import { fpodDiffersFrom } from '../../lib/fpod'
+import { needsJobOrder } from '../../lib/jobOrders'
 import type { Booking, Direction } from '../../lib/types'
 
 /**
@@ -120,8 +121,8 @@ const CFS_STEPS = ['lc_cfs_nomination', 'cfs_in', 'cfs_out']
  * after its POD and the switch nv_icd_no_cfs is on (off until the owner answers), so no job order and no CFS dates are asked for. A cross trade gets no
  * local invoice from us (the owner, 26 Dec; SQL 3734): the step stays, so an invoice made anyway can be ticked, but nothing asks for it.
  */
-export function klLifecycleSteps(direction: Direction, legs = 1, noCfs = false, crossTrade = false): KlLcStep[] {
-  return (direction === 'Import' ? IMPORT_STEPS : EXPORT_STEPS).filter((s) => (!s.legsOnly || legs > 1) && !(noCfs && CFS_STEPS.includes(s.key)))
+export function klLifecycleSteps(direction: Direction, legs = 1, noCfs = false, crossTrade = false, noJobOrder = false): KlLcStep[] {
+  return (direction === 'Import' ? IMPORT_STEPS : EXPORT_STEPS).filter((s) => (!s.legsOnly || legs > 1) && !(noCfs && CFS_STEPS.includes(s.key)) && !(noJobOrder && s.key === 'lc_cfs_nomination'))
     .map((s) => (crossTrade && CROSS_WHY[s.key] ? { ...s, optional: true, why: CROSS_WHY[s.key] } : s))
 }
 
@@ -279,8 +280,9 @@ export function conflicts(marks: KlMark[], key: string, boxNos: string[], day: s
 
 export function useStepsFor(booking: Booking): KlLcStep[] {
   const on = useFeature('nv_icd_no_cfs'), noCfs = on && booking.direction === 'Import' && fpodDiffersFrom(booking.finalPlaceOfDischarge, booking.pod)
+  const noJob = !needsJobOrder(booking.finalPlaceOfDischarge, booking.pod) // 28 Dec: a job order only for Nhava Sheva
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  return useMemo(() => klLifecycleSteps(booking.direction, booking.vesselLegs?.length ?? 1, noCfs, !!booking.crossTrade), [booking.direction, booking.vesselLegs?.length, noCfs, booking.crossTrade])
+  return useMemo(() => klLifecycleSteps(booking.direction, booking.vesselLegs?.length ?? 1, noCfs, !!booking.crossTrade, noJob), [booking.direction, booking.vesselLegs?.length, noCfs, booking.crossTrade, noJob])
 }
 
 /** Container numbers of the boxes allocated to a booking (released boxes left out). Empty while loading or when nothing is allocated. */

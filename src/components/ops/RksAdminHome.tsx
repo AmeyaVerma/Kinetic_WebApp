@@ -305,7 +305,7 @@ export function RksAdminHome(p: {
       <HomeSection id="due" title="Due before arrival" parts={[
         show('freight') && !freightTop && freightDue !== null && { key: 'freight', n: pendingOf(freightDue), done: allDone(freightDue, 'Freight invoices: all raised', 'booking'), node: freightCard },
         show('odex') && odexDue !== null && { key: 'odex', n: pendingOf(odexDue), done: allDone(odexDue, 'Odex filing: all filed', 'sea import'), node: <OdexFilingCard data={odexDue} /> },
-        show('joborders') && jobOrders !== null && { key: 'jo', n: pendingOf(jobOrders), done: allDone(jobOrders, 'Job orders: all sent', 'CFS import'), node: <JobOrdersCard data={jobOrders} /> },
+        show('joborders') && jobOrders !== null && { key: 'jo', n: pendingOf(jobOrders), done: allDone(jobOrders, 'Job orders: all sent', 'Nhava Sheva import'), node: <JobOrdersCard data={jobOrders} /> },
       ]} />
       <HomeSection id="boxes" title="Containers" parts={[
         offload !== null && { key: 'offload', wide: true, n: offload?.rows.length, done: offload && !offload.rows.length && !offload.noDates.length ? { text: 'Empty offloading: none waiting' } : null,
