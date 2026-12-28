@@ -2,6 +2,16 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 28 Dec 2026: TDS declaration on our format, and a scanner
+
+Built in Kin/Rks Dev (`kr/032`). RKS and Kinetic.
+
+- **032** The TDS declaration has our own format: a Word file with the invoice already on it, for staff and in the customer portal. An upload is read first and taken only on that format, filled in, on the customer's letterhead, signed and stamped, or when it is Form 16A. Anything else is refused with the reason. An Admin can let one file through with a reason, which is kept.
+
+**Live steps:** the website first, then SQL 4014 straight after.
+
+**Roll back:** revert the merge commit of `kr/032`, then `4014_undo.sql` if the database part has to go too (it stops when data was already typed).
+
 ## 28 Dec 2026: Fedrex staff terms and data requests
 
 Built in Fedrex Dev (`fr/008`). Fedrex only; Kinetic and RKS unchanged.
