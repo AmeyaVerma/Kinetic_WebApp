@@ -11,6 +11,8 @@ export interface OffloadRow {
   booked: string; offloaded: string; balance: string; nBooked: number; nOffloaded: number; nBalance: number
   /** the DO is released; null when that could not be read */
   doOut: boolean | null
+  /** a container is out, but nobody ticked "DO release to CHA": said in those words here and on MNR */
+  unticked?: boolean
   lastDay: string | null
   /** days from today to the last day (negative = over), null without one */
   left: number | null
@@ -36,7 +38,8 @@ const hasDate = (b: MnrBox) => !!(b.port_in_on || b.port_out_on || b.fpod_in_on 
  * ticked, or a container has already left the CFS or the ICD or come back empty, which cannot happen without a DO (the step is often ticked late).
  * `released`: the ticked bookings; null when they could not be read.
  */
-const outWithDo = (b: MnrBox) => !!(b.cfs_out_on || b.fpod_out_on || b.empty_return_on)
+export const OUT_UNTICKED = 'Out, release not ticked'
+export const outWithDo = (b: MnrBox) => !!(b.cfs_out_on || b.fpod_out_on || b.empty_return_on)
 export function emptyOffload(boxes: MnrBox[], today: string, released: Set<string> | null = null): Offload {
   const by = new Map<string, MnrBox[]>()
   for (const b of boxes) if (b.booking_type === 'Import' && b.container_id) by.set(b.ff_id, [...(by.get(b.ff_id) ?? []), b])
@@ -55,7 +58,7 @@ export function emptyOffload(boxes: MnrBox[], today: string, released: Set<strin
       ffId: f.ff_id, ref: f.ref, customer: f.customer ?? '', line: f.line_name ?? '',
       loc: samePlace(f.pod, f.fpod, f.pod_port_id, f.fpod_port_id) ? place(f.pod) : place(f.fpod),
       booked: countText(list), offloaded: back.length ? countText(back) : '0', balance: countText(out), nBooked: list.length, nOffloaded: back.length, nBalance: out.length,
-      doOut: list.some(outWithDo) || (released ? released.has(f.ff_id) : null),
+      doOut: list.some(outWithDo) || (released ? released.has(f.ff_id) : null), unticked: !!released && !released.has(f.ff_id) && list.some(outWithDo),
       lastDay, left: lastDay ? dayNum(lastDay) - dayNum(today) : null,
       due: days.map((day) => { const l = out.filter((b) => (b.free_ends_on?.slice(0, 10) ?? null) === day); return { day, left: day ? dayNum(day) - dayNum(today) : null, nos: l.map((b) => b.container_no ?? 'No number').sort(), size: countText(l) } }),
     })

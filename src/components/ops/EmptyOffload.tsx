@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { ChevronDown, Download } from 'lucide-react'
 import { readMnrBoxes } from '../../lib/mnrBoxes'
 import type { MnrBox } from '../../lib/rksMnr'
-import { emptyOffload, leftWords, type Offload, type OffloadRow } from '../../lib/emptyOffload'
+import { OUT_UNTICKED, emptyOffload, leftWords, type Offload, type OffloadRow } from '../../lib/emptyOffload'
 import { downloadXlsx, sheetBrand } from '../../lib/dsrDownload'
 import { supabase } from '../../lib/supabaseClient'
 import { useContainerRights } from '../../lib/containerRights'
@@ -71,8 +71,8 @@ function StillOut({ r, onSaved }: { r: OffloadRow; onSaved: () => void }) {
 const toneOf = (r: { left: number | null }) => (r.left === null ? 'text-text-muted' : r.left < 0 ? 'text-danger' : r.left <= 3 ? 'text-warning' : 'text-text-muted')
 const LastDay = ({ r }: { r: OffloadRow }) => <><span className="whitespace-nowrap font-semibold tabular-nums text-text">{r.lastDay ? fmtDay(r.lastDay) : '—'}</span><span className={`block text-[12px] font-medium ${toneOf(r)}`}>{leftWords(r.left)}</span></>
 
-const doWord = (r: OffloadRow) => (r.doOut === null ? 'Could not be read' : r.doOut ? 'Released' : 'Not released')
-const DoStatus = ({ r }: { r: OffloadRow }) => (r.doOut === null ? <span className="text-text-muted">{doWord(r)}</span> : <span className="whitespace-nowrap" data-testid="offload-do"><Chip kind={r.doOut ? 'delivered' : 'customs'}>{doWord(r)}</Chip></span>)
+const doWord = (r: OffloadRow) => (r.doOut === null ? 'Could not be read' : r.unticked ? OUT_UNTICKED : r.doOut ? 'Released' : 'Not released')
+const DoStatus = ({ r }: { r: OffloadRow }) => (r.doOut === null ? <span className="text-text-muted">{doWord(r)}</span> : <span className="whitespace-nowrap" data-testid="offload-do"><Chip kind={r.doOut && !r.unticked ? 'delivered' : 'customs'}>{doWord(r)}</Chip></span>)
 
 export function EmptyOffloadTable({ data }: { data: Offload }) {
   const { rows, noDates } = data

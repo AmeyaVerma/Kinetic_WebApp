@@ -17,7 +17,7 @@ import { shownNo } from '../lib/containerSlots'
 import { UrgentCounts } from '../components/kinetic/UrgentCounts'
 import { useInTab } from '../components/ui/inTab'
 import { EmptyOffloadHome, useDoReleased } from '../components/ops/EmptyOffload'
-import { emptyOffload } from '../lib/emptyOffload'
+import { emptyOffload, outWithDo } from '../lib/emptyOffload'
 import { MnrPendencyReport } from '../components/rks-booking/MnrPendencyReport'
 import { MnrRepairReports } from '../components/rks-booking/MnrRepairReports'
 import { useCompanyKind, useRksLook, useFfKind } from '../lib/company'
@@ -417,7 +417,7 @@ function BookingRow({ b, dos, mixed, onOpen, today, q, arrow, fromPort = false }
           <td>{b.noBoxes ? noBox : <><div className={b.notStarted ? 'font-semibold' : ''}>{b.stageText}</div>
             {b.datesMissing.length > 0 && <div className={`bk-caption text-amber-700${rks ? ' dark:text-amber-300' : ''}`}>⚠ {b.datesMissing.length} date{b.datesMissing.length > 1 ? 's' : ''} missing</div>}
             {b.notStarted && <div className="bk-caption">{b.stage === 'Sailed' ? `sailed ${D(b.head.sailed_on)}` : `ETD ${D(b.head.etd)}`}</div>}</>}</td>
-          <td><DoCell d={dos?.get(b.ff_id)} failed={dos === null} /></td>
+          <td><DoCell d={dos?.get(b.ff_id)} failed={dos === null} out={b.boxes.some(outWithDo)} /></td>
           <td>{w ? <><div>{D(w.free_ends_on)}</div><div className="bk-caption">from {rks ? (fromPort || samePlace(b.head.pod, b.head.fpod, b.head.pod_port_id, b.head.fpod_port_id) ? 'port in' : `${(b.head.fpod ?? '').trim()} in`) : 'port in'} {D(w.clock_from)}</div></> : rks && b.nNotSet ? <span className="font-semibold text-red-700 dark:text-red-300">Free days not set<span className="bk-caption block font-normal">here since {D(b.boxes.find((x) => x.clock_from)?.clock_from ?? null)}</span></span> : <span className="bk-muted">{b.notStarted ? <>Starts at port in<div className="bk-caption">ETA {D(b.head.eta)}</div></> : '–'}</span>}</td>
           <td className={`font-semibold ${TONES[b.tone]}`}>{w ? left(leftText(w)) : '–'}</td>
         </>) : mixed ? (<>
