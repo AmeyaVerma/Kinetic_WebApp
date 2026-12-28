@@ -2,6 +2,16 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 28 Dec 2026: delete asks first
+
+Built in Kin/Rks Dev (`kr/020`). RKS and Kinetic.
+
+- **020** Every button that deletes saved data asks first and says when nothing was deleted. Weak text colours are fixed, light and dark.
+
+**Live steps:** website only.
+
+**Roll back:** revert the merge commit of `kr/020`. No database part.
+
 ## 28 Dec 2026: a refused save says so
 
 Built in Kin/Rks Dev (`kr/019`). RKS and Kinetic.
