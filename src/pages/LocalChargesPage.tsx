@@ -16,17 +16,18 @@ import { SendLocal } from '../components/local/SendLocal'
 import { ExcelLocal } from '../components/local/ExcelLocal'
 import { ReeferLocals } from '../components/invoicing/ReeferLocals'
 import { useCompanyKind } from '../lib/company'
+import { supabase } from '../lib/supabaseClient'
 import { LineCharges } from '../components/local/LineCharges'
 import { AddPort } from '../components/local/AddPort'
-import { CustomerLocal } from '../components/local/CustomerLocal'
-import { addUsedPorts, loadCustomer, loadPorts, portName, setPort, type Dir, type LcPort } from '../lib/localCharges'
+import { AgentLocal, CustomerLocal } from '../components/local/CustomerLocal'
+import { addUsedPorts, loadAgent, loadCustomer, loadPorts, portName, setPort, type Dir, type LcPort } from '../lib/localCharges'
 
 /** Local charges (owner, 26 Dec; mockups Local_charges_ports and Local_charges_customer), RKS and Kinetic. */
 export function LocalChargesPage() {
-  const { open, loaded } = useLocalChargesOpen(); const { party } = useParams()
+  const { open, loaded } = useLocalChargesOpen(); const { party, agent } = useParams()
   if (!loaded) return <PageLoading />
   if (!open) return <NoAccessNote />
-  return party ? <OneCustomer id={party} /> : <Page />
+  return agent ? <OneAgent id={agent} /> : party ? <OneCustomer id={party} /> : <Page />
 }
 
 /** RKS opens on what the lines charge us per POL and POD (kr/011); our own rates to customers are one press away. Kinetic is the line itself and has its own rates only. */
@@ -45,10 +46,28 @@ function OneCustomer({ id }: { id: string }) {
   return <div><PageHeader title={name || 'Customer'} subtitle="Local charges of one customer" actions={<BackLink to="/local-charges" className="text-[14px] font-semibold text-link hover:underline">Back to Local charges</BackLink>} /><Card className="p-4 md:p-5"><CustomerLocal key={id} partyId={id} port={sp.get('port')} dir={d === 'Export' || d === 'Import' ? d : null} /></Card></div>
 }
 
+function OneAgent({ id }: { id: string }) {
+  const [sp] = useSearchParams(); const [name, setName] = useState('')
+  useEffect(() => { let live = true; void loadAgent(id).then((a) => { if (live) setName(a.name) }, () => undefined); return () => { live = false } }, [id])
+  const d = sp.get('dir')
+  return <div><PageHeader title={name || 'Agent'} subtitle="Local charges of one agent" actions={<BackLink to="/local-charges" className="text-[14px] font-semibold text-link hover:underline">Back to Local charges</BackLink>} /><Card className="p-4 md:p-5"><AgentLocal key={id} agentId={id} port={sp.get('port')} dir={d === 'Export' || d === 'Import' ? d : null} /></Card></div>
+}
+
+/** Every agent of the company, active ones first; a press opens his rates. */
+function PickAgent({ onPick }: { onPick: (id: string) => void }) {
+  const [list, setList] = useState<{ id: string; name: string; country: string | null; status: string }[] | null>(null); const [q, setQ] = useState(''); const [bad, setBad] = useState('')
+  useEffect(() => { void supabase.from('agents').select('id, name, country, status').order('status').order('name').then(({ data, error }) => { if (error) setBad(error.message); setList((data as never) ?? []) }) }, [])
+  const hit = (list ?? []).filter((a) => `${a.name} ${a.country ?? ''}`.toLowerCase().includes(q.trim().toLowerCase()))
+  return <div className="lc-dialog min-h-[240px] space-y-3"><DialogFocus /><input className="lc-input w-full" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search agent..." aria-label="Search agent" />
+    {bad && <Say bad>{bad}</Say>}{!list && <p className="text-[14px] text-text-muted" role="status">Loading…</p>}
+    <ul className="max-h-[320px] divide-y divide-border overflow-y-auto">{hit.map((a) => <li key={a.id}><button type="button" className="flex min-h-11 w-full items-center justify-between gap-3 px-1 py-2 text-left text-[14px] font-semibold text-link hover:underline" onClick={() => onPick(a.id)}><span>{a.name}</span><span className="shrink-0 font-normal text-text-muted">{[a.country, a.status === 'Active' ? '' : a.status].filter(Boolean).join(', ')}</span></button></li>)}</ul>
+    {list && !hit.length && <p className="text-[14px] text-text">No agent found.</p>}</div>
+}
+
 function Standard({ top }: { top: ReactNode }) {
   const admin = useIsAdmin(); const kinetic = useCompanyKind() === 'kinetic'; const nav = useNavigate(); const [sp, setSp] = useSearchParams()
   const [ports, setPorts] = useState<LcPort[] | null>(null); const [bad, setBad] = useState(''); const [say, setSay] = useState('')
-  const [box, setBox] = useState<null | 'send' | 'excel' | 'port' | 'customer' | 'off'>(null)
+  const [box, setBox] = useState<null | 'send' | 'excel' | 'port' | 'customer' | 'agent' | 'off'>(null)
   const load = useCallback(async () => { try { setPorts(await loadPorts()); setBad('') } catch (e) { setBad((e as Error).message) } }, [])
   useEffect(() => { void load() }, [load])
   const port = ports?.find((p) => p.id === sp.get('port')) ?? ports?.find((p) => p.export || p.import) ?? ports?.[0] ?? null
@@ -57,7 +76,7 @@ function Standard({ top }: { top: ReactNode }) {
   const used = async () => { setSay(''); try { const r = await addUsedPorts(); await load(); setSay([r.added.length ? `Added: ${r.added.map(portName).join(', ')}.` : 'Every port of our bookings is here already.', r.unknown.length ? `Not in the sea port master, so not added: ${r.unknown.join(', ')}. Add ${r.unknown.length === 1 ? 'it' : 'them'} under Master data, Ports first.` : ''].filter(Boolean).join(' ')) } catch (e) { setBad((e as Error).message) } }
   return (
     <div className="lc">
-      <PageHeader title="Local charges" subtitle="Standard rates for all customers" actions={ports && ports.length > 0 ? <>{admin && <Act id="lc-excel" onClick={() => setBox('excel')}>Excel</Act>}<Act onClick={() => setBox('customer')}>One customer</Act><Act main id="lc-send" onClick={() => setBox('send')}>Send to customer</Act></> : undefined} />
+      <PageHeader title="Local charges" subtitle="Standard rates for all customers" actions={ports && ports.length > 0 ? <>{admin && <Act id="lc-excel" onClick={() => setBox('excel')}>Excel</Act>}<Act onClick={() => setBox('customer')}>One customer</Act>{kinetic && <Act id="lc-one-agent" onClick={() => setBox('agent')}>One agent</Act>}<Act main id="lc-send" onClick={() => setBox('send')}>Send to customer</Act></> : undefined} />
       {top}{bad && <Say bad>{bad}</Say>}{say && <div className="mb-3"><Say>{say}</Say></div>}
       {kinetic && ports && <div className="mb-3.5"><ReeferLocals opened={!ports.length} /></div>}
       {ports && !ports.length && <Card className="p-6 text-center"><h2 className="text-[18px] font-semibold text-text">No ports yet</h2><p className="mx-auto my-2 max-w-md text-[14px] text-text-muted">Start with the ports of our own bookings, or pick them one by one from the sea port master.</p>
@@ -75,6 +94,7 @@ function Standard({ top }: { top: ReactNode }) {
       {box === 'send' && ports && port && <SendLocal ports={ports} first={{ id: port.id, dir }} party={null} onClose={() => setBox(null)} />}
       {box === 'excel' && ports && <ExcelLocal ports={ports} onClose={() => setBox(null)} onSaved={() => { setBox(null); setPorts(null); void load() }} />}
       {box === 'off' && port && <Modal open onClose={() => setBox(null)} title={`Take ${portName(port.name)} off the list`} footer={<><Act onClick={() => setBox(null)}>Cancel</Act><Act main onClick={async () => { try { await setPort(port.id, false); setBox(null); await load() } catch (e) { setBad((e as Error).message); setBox(null) } }}>Take it off</Act></>}><DialogFocus /><p className="text-[14px] text-text">Its rates are kept, and invoices of bookings there are still filled from them. Add the port again to see or change them.</p></Modal>}
+      {box === 'agent' && <Modal open onClose={() => setBox(null)} title="Local charges of one agent" subtitle="Own rates per container type, over the standard ones" footer={<Act onClick={() => setBox(null)}>Close</Act>}><PickAgent onPick={(id) => nav(`/local-charges/agent/${id}${port ? `?port=${port.id}&dir=${dir}` : ''}`)} /></Modal>}
       {box === 'customer' && <Modal open onClose={() => setBox(null)} title="Local charges of one customer" subtitle="His own rates over the standard ones" footer={<Act onClick={() => setBox(null)}>Close</Act>}><div className="lc-dialog min-h-[240px]"><DialogFocus /><PartySearchField value="" roles={['Importer', 'Exporter']} placeholder="Search customer..." onSelect={(p) => nav(`/local-charges/customer/${p.id}${port ? `?port=${port.id}&dir=${dir}` : ''}`)} /></div></Modal>}
     </div>
   )

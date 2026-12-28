@@ -8,3 +8,5 @@
 85be8319d1dff359f49da059894b17f7 4009_undo.sql
 5c913dc57a534fbec5ecc153b648fddb 4010_staff_terms.sql
 550bd3a6f88814fceab3a554bdfc222e 4010_undo.sql
+56ae2813d08aeefec6735f679d67373b 4011_lc_agent_rates.sql
+616c7de491a3beeaa451cfedfc5806f4 4011_undo.sql
