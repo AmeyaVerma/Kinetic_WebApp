@@ -376,12 +376,15 @@ export function DocumentRow({
   onView,
   label,
   slim,
+  made,
   actions,
 }: {
   index: number
   docType: DocType
   /** On a step of the Lifecycle: no number, a lighter row */
   slim?: boolean
+  /** made in the ERP; a signed copy can still be uploaded */
+  made?: boolean
   /** Another button before Upload, e.g. Make */
   actions?: React.ReactNode
   /** Plain name shown instead of the document type code (Kinetic NVOCC checklist) */
@@ -432,7 +435,7 @@ export function DocumentRow({
         </div>
         {files.length > 0 || status ? (
           <span className="flex items-center gap-1.5 text-xs text-primary"><CheckCircle2 size={14} />{files.length > 1 ? `${files.length} files` : files[0]?.status ?? status}</span>
-        ) : <StatusChip status="Pending" />}
+        ) : made ? <span className="flex items-center gap-1.5 text-xs text-primary"><CheckCircle2 size={14} />Made</span> : <StatusChip status="Pending" />}
         {actions}
         {/* a document done in the ERP itself takes no upload until a file is there */}
         {(files.length > 0 || !status) && <>

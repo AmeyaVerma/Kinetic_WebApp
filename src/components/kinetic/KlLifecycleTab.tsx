@@ -71,7 +71,7 @@ export function KlLifecycleTab({ booking, allocated, toPapers }: { booking: Book
     if (it?.key === 'hbl') row = <BlRow slim booking={booking} facts={facts} hint={it.hint} />
     else if (it?.key === 'msds') row = <MsdsSlot bookingDbId={booking.dbId} onChanged={facts.reload} missingText="Not attached yet. Reminders go out until it is; the CRO is not held back." />
     else if (it?.docType) row = (
-      <DocumentRow index={0} slim docType={it.docType} label={p.label || it.label} trigger={madeLine ?? `${it.hint}${it.optional ? ' (only if needed)' : ''}`} actions={mk}
+      <DocumentRow index={0} slim made={!!v} docType={it.docType} label={p.label || it.label} trigger={madeLine ?? `${it.hint}${it.optional ? ' (only if needed)' : ''}`} actions={mk}
         files={docs.filter((d) => d.docType === it.docType)} status={it.auto || undefined} canUpload={!!booking.dbId}
         onUpload={async (file) => { const r = await uploadDocumentFile(booking.id, it.docType!, me?.name ?? 'Ops', file); if (!r.error) void proves(p, 'uploaded'); return r }} onView={getDocumentUrl} />
     )

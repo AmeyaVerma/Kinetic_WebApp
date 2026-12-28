@@ -282,7 +282,7 @@ export function KlLifecycleView({ booking, allocated, papersIn, papersOf, hasPap
       <div className="space-y-4">
         <BkCard
           title={`${bookingTypeLabel(booking)} lifecycle`}
-          tag={<span className="bk-caption bk-mono">{stepCountText(p.done, p.total, 0)}{papersIn ? `, ${papersIn}` : ''}</span>}
+          tag={<span className="bk-caption bk-mono">{stepCountText(p.done, p.total, 0)}</span>}
           action={next && !booking.cancelled && !p.closed && (mayTick(next.step)
             ? <button type="button" className="bk-btn bk-btn-primary bk-btn-sm" disabled={busy || confirmNext} onClick={() => { setMsg(null); setConfirmNext(true) }}
                 title={`Ticks "${next.step.name}" with ${nextDay === today ? "today's date" : 'its planned date'}`}>
@@ -290,6 +290,7 @@ export function KlLifecycleView({ booking, allocated, papersIn, papersOf, hasPap
               </button>
             : <span className="bk-caption">Next is {next.step.name}: Admin only</span>)}
         >
+          {papersIn && <p className="bk-muted text-[12px]">{papersIn}</p>}
           {lc.error && <p className="bk-note bk-note-danger mt-2">{lc.error}</p>}
           {confirmNext && next && (
             <div className="bk-note mt-3 flex flex-wrap items-center gap-2" role="alertdialog" aria-label="Confirm next step">
