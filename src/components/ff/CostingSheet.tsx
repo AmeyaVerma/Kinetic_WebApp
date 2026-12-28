@@ -18,7 +18,7 @@ interface Review { reviewed_by_name: string | null; reviewed_at: string; note: s
 
 const f = (v: number) => v.toLocaleString('en-IN', { maximumFractionDigits: 2 })
 
-interface LineBill { id: string; vendor: string | null; vendor_invoice_no: string | null; file_name: string; kind: string | null; inv_currency: string | null; inv_taxable: number | string | null }
+interface LineBill { id: string; vendor: string | null; vendor_invoice_no: string | null; file_name: string; kind: string | null; same_as?: string | null; inv?: { currency: string | null; taxable: number | null } | null }
 
 export function CostingSheet({ shipmentDbId, lastStepDone }: { shipmentDbId?: string; lastStepDone: boolean }) {
   const role = useCurrentUser()?.role
@@ -41,10 +41,11 @@ export function CostingSheet({ shipmentDbId, lastStepDone }: { shipmentDbId?: st
       supabase.from('vendor_bills').select('id, bill_no, amount_inr, status, vendor_line_id, vendor_name').eq('ff_shipment_id', shipmentDbId).order('created_at'),
       supabase.from('ff_vendor_lines').select('id, vendor_name, role').eq('ff_shipment_id', shipmentDbId),
       supabase.from('costing_reviews').select('reviewed_by_name, reviewed_at, note').eq('ff_shipment_id', shipmentDbId).maybeSingle(),
-      // kr/066: the line and vendor invoices uploaded on Invoicing; RKS keeps its costs there, not as vendor bills
-      supabase.from('sales_purchase_docs').select('id, vendor, vendor_invoice_no, file_name, kind, inv_currency, inv_taxable').eq('ff_shipment_id', shipmentDbId).is('removed_at', null).order('created_at'),
+      // kr/066: the line and vendor invoices uploaded on Invoicing; RKS keeps its costs there, not as vendor bills. Nobody reads the table itself: the
+      // list function hands out what this person may open
+      supabase.rpc('purchase_docs_list', { p_ff: shipmentDbId, p_booking: null, p_invoice: null, p_all: false }),
     ])
-    setDocs(d.error ? [] : ((d.data as LineBill[] | null) ?? []))
+    setDocs(d.error ? [] : ((d.data as { docs?: LineBill[] } | null)?.docs ?? []).filter((x) => !x.same_as)) // a second copy of an invoice is never counted
     const vm = new Map(((v.data as { id: string; vendor_name: string | null; role: string }[]) ?? []).map((x) => [x.id, x.vendor_name || x.role]))
     setSell(((s.data as Sell[]) ?? []).map((x) => ({ ...x, quantity: Number(x.quantity), sell_rate: Number(x.sell_rate) })))
     setCosts(((b.data as { id: string; bill_no: string; amount_inr: number; status: string; vendor_line_id: string | null; vendor_name: string | null }[]) ?? []).map((x) => ({ id: x.id, bill_no: x.bill_no, vendor: (x.vendor_line_id ? vm.get(x.vendor_line_id) : null) ?? x.vendor_name ?? '—', amount_inr: Number(x.amount_inr), status: x.status })))
@@ -73,7 +74,7 @@ export function CostingSheet({ shipmentDbId, lastStepDone }: { shipmentDbId?: st
           <p className="mb-2 text-sm font-semibold text-heading">Cost (line and vendor invoices, before GST)</p>
           <table className="w-full text-xs"><tbody>
             {costs.map((c) => <tr key={c.id} className="border-b border-line last:border-0"><td className="py-1.5">{c.vendor} <span className="text-muted">· {c.bill_no}</span></td><td className="text-muted">{c.status}</td><td className="text-right font-mono amt-buy">INR {f(c.status === 'Rejected' ? 0 : c.amount_inr)}</td></tr>)}
-            {docs.map((d) => <tr key={d.id} className="border-b border-line last:border-0" data-testid="costing-line-bill"><td className="py-1.5">{d.vendor || 'Line or vendor'} <span className="break-all text-muted">· {d.vendor_invoice_no || d.file_name}</span></td><td className="text-muted">{d.kind === 'freight' ? 'Freight' : d.kind === 'local' ? 'Local' : 'Uploaded'}</td><td className="text-right font-mono amt-buy">{d.inv_taxable == null ? <span className="font-sans text-muted">Amount not read yet</span> : `${d.inv_currency ?? 'INR'} ${f(Number(d.inv_taxable))}`}</td></tr>)}
+            {docs.map((d) => <tr key={d.id} className="border-b border-line last:border-0" data-testid="costing-line-bill"><td className="py-1.5">{d.vendor || 'Line or vendor'} <span className="break-all text-muted">· {d.vendor_invoice_no || d.file_name}</span></td><td className="text-muted">{d.kind === 'freight' ? 'Freight' : d.kind === 'local' ? 'Local' : 'Uploaded'}</td><td className="text-right font-mono amt-buy">{d.inv?.taxable == null ? <span className="font-sans text-muted">Amount not read yet</span> : `${d.inv.currency ?? 'INR'} ${f(Number(d.inv.taxable))}`}</td></tr>)}
             {costs.length + docs.length === 0 && <tr><td className="py-2 text-muted">No line or vendor invoice yet, so no cost.</td></tr>}
           </tbody></table>
         </Card>

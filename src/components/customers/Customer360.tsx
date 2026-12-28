@@ -223,10 +223,10 @@ function Outstanding({ v, loaded, docs, kl, pf }: { v: View; loaded: boolean; do
       <h4 className="mb-2 text-sm font-semibold text-text">Invoices outstanding</h4>
       {!v.invoices ? <p className="text-sm text-muted">Invoice amounts are shown to Admin, and to Accounts when ticked.{loaded ? ' You see the overdue count and average clearance above.' : ''}</p>
         : rows.length === 0 ? <p className="text-sm text-muted">{pf?.n ? 'Nothing outstanding on tax invoices.' : 'Nothing outstanding.'}</p> : (
-        <table className="w-full text-left text-sm"><thead><tr className="border-b border-border text-[11px] uppercase text-muted"><th className="py-1.5">Invoice</th><th>Date</th><th>Due</th><th className="text-right">Still to pay</th><th>Zoho</th></tr></thead>
+        <table className="w-full text-left text-sm"><thead><tr className="border-b border-border text-[11px] uppercase text-muted"><th className="py-1.5">Invoice</th><th>Date</th><th>Due</th><th className="text-right">Still to pay</th><th className="pl-4">Zoho</th></tr></thead>
           <tbody>{rows.map((i) => (
             <tr key={i.id} className="border-b border-border last:border-0"><td className="py-1.5 font-mono text-xs">{i.no}</td><td className="text-xs">{i.date ? fmtDate(i.date) : '—'}</td><td className="text-xs">{i.due ? fmtDate(i.due) : '—'}</td>
-              <td className="text-right font-mono text-xs">{amt(i.currency, i.amount)}</td><td className="text-xs">{i.zoho ?? 'Not pushed'}</td></tr>))}</tbody></table>
+              <td className="text-right font-mono text-xs">{amt(i.currency, i.amount)}</td><td className="pl-4 text-xs">{i.zoho ?? 'Not pushed'}</td></tr>))}</tbody></table>
       )}
       {v.invoices && credit.map((c) => <p key={c.currency} className="mt-2 text-[13px] text-text-2">Less credit notes {amt(c.currency, c.credit)}: {c.left < -0.005 ? 'in credit' : 'outstanding'} <b className="font-semibold">{amt(c.currency, Math.abs(c.left))}</b>.</p>)}
       {v.invoices && !!pf?.n && <p className="mt-2 text-[13px] text-text" data-testid="overview-proformas">Unpaid proformas <b className="font-semibold">{amt('INR', pf.inr)}</b> ({pf.n}), still to be paid. No tax invoice is made on them yet.</p>}
