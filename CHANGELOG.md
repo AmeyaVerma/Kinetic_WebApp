@@ -2,6 +2,16 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 28 Dec 2026: Zoho pushes one at a time, and wait when Zoho is down
+
+Built in Kin/Rks Dev (`kr/022`). RKS and Kinetic.
+
+- **022** A double click never makes two invoices in Zoho. When Zoho does not answer, pushes wait and go by themselves later.
+
+**Live steps:** SQL 4007 first, then the website, then the server function `zoho-invoice`.
+
+**Roll back:** revert the merge commit of `kr/022`, then `4007_undo.sql` if the database part has to go too (it stops when data was already typed).
+
 ## 28 Dec 2026: sign-in limit
 
 Built in Kin/Rks Dev (`kr/021`). All companies.
