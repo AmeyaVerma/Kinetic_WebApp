@@ -901,7 +901,7 @@ export function InvoiceEditor({
           <div className="flex justify-between gap-4 border-b border-line py-1"><span className="text-body">Round-off</span><span className="whitespace-nowrap font-mono font-semibold">{money(totals.roundOff)}</span></div>
           <div className="flex justify-between gap-4 py-1.5 text-lg"><span className="font-bold text-heading">Grand total</span><span className="whitespace-nowrap font-mono font-bold text-heading">{currency === 'INR' ? '₹' : `${currency} `}{money(totals.grand)}</span></div>
           <p className="text-right text-xs text-muted">{amountInWords(totals.grand, currency)}</p>
-          {tells && lines.length > 0 && !(totals.grand > 0) && <p role="status" data-testid="zero-total" className="text-right text-[13px] font-medium text-amber-700 dark:text-amber-300">The total is 0. Type a rate, or check the discount.</p>}
+          {tells && lines.length > 0 && !needsSay && !(totals.grand > 0) && <p role="status" data-testid="zero-total" className="text-right text-[13px] font-medium text-amber-700 dark:text-amber-300">The total is 0. Type a rate, or check the discount.</p>}
           {isRks && perCurrency.length > 1 && (
             <div className="mt-3 space-y-1 border-t border-line pt-2">
               <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">Lines by currency</p>
@@ -974,7 +974,7 @@ export function InvoiceEditor({
           <dt className="text-muted">Invoice date</dt><dd className="font-semibold text-heading">{fmtDate(date)}{dateSays && <FieldNote testId="create-date-hint">{dateSays}</FieldNote>}</dd>
           <dt className="text-muted">Total</dt><dd className="font-semibold tabular-nums text-heading">{currency === 'INR' ? '₹' : `${currency} `}{money(sentLock ? Number(row?.grand_total ?? totals.grand) : totals.grand)}</dd>
         </dl>
-        <p className="text-sm text-body">Every figure, the customer, the date and the currency lock now, {docType === 'sales' ? 'and the title changes to TAX INVOICE. ' : notesFree ? '' : 'and it needs an approved request. '}A mistake after this is corrected with a credit note, not by editing.</p>
+        <p className="text-sm text-body">Every figure, the customer, the date and the currency lock now{docType === 'sales' ? ', and the title changes to TAX INVOICE' : notesFree ? '' : ', and it needs an approved request'}. A mistake after this is corrected with a credit note, not by editing.</p>
       </Modal>
       <Modal
         open={sending}
