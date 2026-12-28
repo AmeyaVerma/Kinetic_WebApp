@@ -165,10 +165,10 @@ begin
     perform pg_temp.eq('the other is cancelled', (invoice_check(a) ->> 'faults' ~ 'billed already')::text, 'false'); reset role;
   end loop;
 
-  -- 10. sending a proforma: a remark about local charges does not hold it, a rate under the agreed one without its reason does, and so does ocean freight that is billed already (3755)
+  -- 10. sending a proforma: a remark about local charges or anything else that differs does not hold it (4020), a rate under the agreed one without its reason does (3755)
   foreach t in array array[rks, k] loop
     foreach r in array array['Local charges|THC: last time this customer paid less: 100 on LF/1, 01/12/2026.|done', 'Local charges|THC: less than the standard local charges: 90, agreed 100. Reason: agreed by phone (Sample)|done',
-      'Local charges|THC: less than the standard local charges: 90, agreed 100. No reason is written.|Write why it is right', 'Ocean freight|Ocean freight of this booking is billed already on LF/1.|Write why it is right', 'Zoho|Not in Zoho.|done'] loop
+      'Local charges|THC: less than the standard local charges: 90, agreed 100. No reason is written.|Write why in the Local charges box', 'Ocean freight|Ocean freight of this booking is billed already on LF/1.|done', 'Zoho|Not in Zoho.|done'] loop
       execute format('create or replace function public.invoice_check(p_invoice uuid) returns jsonb language sql stable security definer set search_path to ''public'' as %L',
         format('select %L::jsonb', jsonb_build_object('faults', jsonb_build_array(jsonb_build_object('level', 'check', 'topic', split_part(r, '|', 1), 'text', split_part(r, '|', 2))), 'ok', '[]'::jsonb, 'skipped', '[]'::jsonb)));
       select v.id into a from invoices v where v.tenant_id = t and v.erp_ref = 'TCHK/3';

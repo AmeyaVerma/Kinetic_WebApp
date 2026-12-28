@@ -28,7 +28,6 @@ import { buildInvoicePdf, InvoicePdfButton } from './InvoicePdfButton'
 import { featureOn, useFeature } from '../../lib/features'
 import { billsLocal, BILL_NAME, freightBack, isLocalBill, startLeft, startType, type BillType } from '../../lib/billType'
 import { isFreightLine } from '../../lib/freightDue'
-import { asksReason } from '../../lib/invoiceReason'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { BRAND, useCompanyKind, useFfKind } from '../../lib/company'
 import { useAccess } from '../../lib/access'
@@ -268,8 +267,6 @@ export function InvoiceEditor({
   const [sendNote, setSendNote] = useState('')
   // 24 Dec: what does not match the booking, shown before it goes for approval
   const [faults, setFaults] = useState<InvoiceCheck | null>(null)
-  const [why, setWhy] = useState('') // F145: sent although something does not match
-  const needWhy = coKind !== 'fedrex' && !!faults?.faults.some(asksReason)
   const purchasePending = useRef<((invoiceId: string) => Promise<boolean>) | null>(null)
   // 1510 (change 5): while the company's KYC block is on, a bill-to with Partial or No KYC cannot get a new proforma or a tax invoice,
   // unless the booking is a running one (made before the block or under an override). Credit and debit notes are never blocked.
@@ -527,13 +524,14 @@ export function InvoiceEditor({
     setBusy(true)
     // a purchase invoice chosen but not uploaded yet goes with it, so the approvers can compare
     if (purchasePending.current && !(await purchasePending.current(id))) { setBusy(false); return setMsg({ ok: false, text: 'Not sent: the purchase invoice could not be uploaded. Try again, or cancel the file and send without it.' }) }
-    const found = anyway ? null : await checkInvoice(id)
+    // Siddharth, 28 Dec: no pop-up of what differs from the booking before sending at RKS and Kinetic; the approvers see it on the approval
+    const found = anyway || coKind !== 'fedrex' ? null : await checkInvoice(id)
     if (found?.faults.length) { setBusy(false); setFaults(found); return }
-    const e = await sendForApproval(id, apprKind, [sendNote.trim(), anyway && why.trim() ? `Sent although it does not match: ${why.trim()}` : ''].filter(Boolean).join('\n'))
+    const e = await sendForApproval(id, apprKind, sendNote.trim())
     setBusy(false)
     await reloadAppr()
     if (e) return setMsg({ ok: false, text: e })
-    setSendNote(''); setWhy('')
+    setSendNote('')
     setMsg({ ok: true, text: `Sent. It needs all ${setup?.people.length ?? 3} approvals.` })
   }
 
@@ -922,11 +920,9 @@ export function InvoiceEditor({
         </label>
       </Modal>
       <Modal open={!!faults} onClose={() => setFaults(null)} title={`Check before you send: ${faults?.faults.length ?? 0} thing${faults?.faults.length === 1 ? '' : 's'}`} subtitle="Saved, not sent yet"
-        footer={<div className="flex flex-wrap justify-end gap-2"><Button variant="secondary" data-testid="send-anyway" disabled={needWhy && why.trim().length < 10} why="Write why it is right first" onClick={() => void sendIt(true)}>Send anyway</Button><Button onClick={() => setFaults(null)} data-testid="send-fix">Go back and fix</Button></div>}>
+        footer={<div className="flex flex-wrap justify-end gap-2"><Button variant="secondary" data-testid="send-anyway" onClick={() => void sendIt(true)}>Send anyway</Button><Button onClick={() => setFaults(null)} data-testid="send-fix">Go back and fix</Button></div>}>
         {faults && <div className="space-y-3"><FaultList faults={faults.faults} /><CheckedRest c={faults} />
-          {needWhy && <label className="block text-[13px] font-medium text-text">Why it is right as it is (needed to send it anyway)
-            <textarea value={why} onChange={(e) => setWhy(e.target.value)} rows={2} maxLength={600} data-testid="send-why" className="mt-1 w-full rounded-input border border-line bg-surface px-3 py-2 text-[16px] text-heading md:text-sm" /></label>}
-          <p className="text-[13px] text-text-muted">The approvers see these{needWhy ? ' and your reason' : ''} too.</p></div>}
+          <p className="text-[13px] text-text-muted">The approvers see these too.</p></div>}
       </Modal>
       {adminDeleting && row && <AdminDeleteInvoiceDialog invoiceId={row.id} onClose={() => setAdminDeleting(false)} onDeleted={() => { setAdminDeleting(false); onClose() }} onCreditNote={onCreditNote && (() => { setAdminDeleting(false); onCreditNote() })} />}
       <Modal
