@@ -9,7 +9,7 @@ import { useAuthStore } from '../../store/useAuthStore'
 
 /** Pages that are lists with something to filter. A page of one record (/freight/<id>) is not one, so it carries no star. */
 const LISTS = ['/freight', '/nvocc', '/fleet', '/free-days', '/dnd', '/mnr', '/mnr-tracking', '/documents', '/bl', '/do', '/delivery-orders', '/accounts', '/payables', '/port-invoices', '/invoice-approvals', '/bl-approvals', '/approvals',
-  '/enquiries', '/finance', '/soa', '/agents', '/customers', '/tracker', '/reports', '/local-charges', '/agreements', '/everything', '/ageing', '/company', '/inbox', '/portal-requests', '/hr', '/tdr', '/detention', '/admin/users', '/bookings', '/requests']
+  '/enquiries', '/finance', '/soa', '/agents', '/customers', '/tracker', '/reports', '/local-charges', '/agreements', '/ageing', '/company', '/inbox', '/portal-requests', '/hr', '/tdr', '/detention', '/admin/users', '/bookings', '/requests']
 export const isListPage = (path: string) => LISTS.includes(path) || /^\/finance\/reports\/[a-z-]+$/.test(path) || /^\/(master|finance|reports|soa)\/[a-z][a-z-]*$/.test(path)
 
 /** One star per page: the filter bar of the list has it when there is one, else the page's title row. */

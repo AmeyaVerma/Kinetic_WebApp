@@ -2,6 +2,16 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 28 Dec 2026: Everything is part of the Company report
+
+Built in Kin/Rks Dev (`kr/033`). RKS and Kinetic.
+
+- **033** The separate "Everything" page is out of the menu; its links stand at the end of the Company report's Overview. The old address opens the Company report.
+
+**Live steps:** website only.
+
+**Roll back:** revert the merge commit of `kr/033`. No database part.
+
 ## 28 Dec 2026: TDS declaration on our format, and a scanner
 
 Built in Kin/Rks Dev (`kr/032`). RKS and Kinetic.

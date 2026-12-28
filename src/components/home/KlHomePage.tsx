@@ -141,10 +141,9 @@ function KlCardHome() {
   const cards = useHomeCards()
   const ff = useFfHome(admin)
   const first = firstName(user?.name)
-  const everything = useFeature('everything') // E6: every report is two presses from an Admin's Home
   const actions = (nv.canNew || ff.ffNew) ? (
     <div className="flex flex-wrap gap-2">
-      {admin && everything && <Link to="/everything" className="ops-btn">Everything</Link>}
+      {admin && <Link to="/company" className="ops-btn">Company report</Link>}
       {nv.canNew && <button type="button" className="ops-btn ops-btn-primary" onClick={() => nav('/nvocc?new=1')}>New NVOCC booking</button>}
       {ff.ffNew && <button type="button" className={`ops-btn ${nv.canNew ? '' : 'ops-btn-primary'}`} onClick={() => nav('/freight?new=1')}>New freight booking</button>}
     </div>
