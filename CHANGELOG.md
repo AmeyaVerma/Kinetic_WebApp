@@ -2,6 +2,16 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 28 Dec 2026: a refused save says so
+
+Built in Kin/Rks Dev (`kr/019`). RKS and Kinetic.
+
+- **019** A background save that is refused goes back on screen and names the field and the reason. A colleague's change to the same field is not written over.
+
+**Live steps:** website only.
+
+**Roll back:** revert the merge commit of `kr/019`. No database part.
+
 ## 28 Dec 2026: loading rows instead of an empty page
 
 Built in Kin/Rks Dev (`kr/018`). RKS and Kinetic.

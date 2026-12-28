@@ -95,6 +95,7 @@ import { CREDIT_LIMIT_USD, buyTotal, overTolerance } from '../lib/ff'
 import { readAll } from '../lib/readAll'
 import { balanceFor, daysBetween } from '../lib/hr'
 import { toastError } from '../components/ui/Toast'
+import { fieldsOf, reasonOf, saveRow, stillShown } from '../lib/rowSave'
 import {
   mockAgents,
   mockCustomers,
@@ -617,18 +618,56 @@ function saveFailed(label: string, error: unknown) {
   console.error(label, error)
   toastError('Your last change was not saved. Reload the page to see what is saved, then try again.')
 }
+/** kr/019: the same, once the screen shows the saved value again. `what` is the field or step in plain words; empty when the text names it. */
+function putBackAndSay(label: string, what: string, text: string) {
+  console.error(label, text)
+  toastError(`Not saved: ${what ? `${what}. ` : ''}${text.replace(/^./, (c) => c.toUpperCase())}${what ? ' The screen shows the saved value again.' : ''}`)
+}
+const camel = (column: string) => column.replace(/_([a-z0-9])/g, (_, x: string) => x.toUpperCase())
+const inWords = (key: string) => key.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase())
+type Loose = Record<string, unknown>
+
+/** Runs a save; when it is refused, `back` puts the screen as it was. */
+function saveOrPutBack(label: string, what: string, save: () => PromiseLike<{ error: { message?: string; code?: string } | null }>, back: () => void) {
+  void (async () => {
+    const { error } = await Promise.resolve(save()).catch((e: Error) => ({ error: { message: e.message } }))
+    if (!error) return
+    back()
+    putBackAndSay(label, what, reasonOf(error))
+  })()
+}
+/** The rows of one list that belong to this booking, as they are now; the returned function puts them back. */
+function keep<K extends 'milestones' | 'cros' | 'blStates' | 'documents'>(list: K, mine: (row: DataState[K][number]) => boolean): () => void {
+  const rows = useDataStore.getState()[list] as DataState[K][number][], was = rows.filter(mine)
+  return () => useDataStore.setState((s) => ({ [list]: [...(s[list] as DataState[K][number][]).filter((x) => !mine(x)), ...was] }) as unknown as Partial<DataState>)
+}
+const refOf = (dbId: string) => useDataStore.getState().bookings.find((b) => b.dbId === dbId)?.id ?? ''
 
 function findDbId(bookings: Booking[], bookingId: string): string | undefined {
   return bookings.find((b) => b.id === bookingId)?.dbId
 }
 
-function persistBookingUpdate(dbId: string | undefined, patch: Record<string, unknown>, label: string) {
+function persistBookingUpdate(dbId: string | undefined, patch: Record<string, unknown>, label: string, check = true) {
   if (!dbId) return
-  ;(async () => {
-    const { error } = await supabase.from('bookings').update(patch).eq('id', dbId)
-    if (error) saveFailed(`${label}: failed to persist`, error)
-  })()
+  const was = useDataStore.getState().bookings.find((b) => b.dbId === dbId) as unknown as Loose | undefined
+  void saveRow({
+    row: `bookings:${dbId}`, patch, check: check && !!was, was: (c) => was?.[camel(c)],
+    read: async () => {
+      const { data, error } = await supabase.from('bookings').select('*').eq('id', dbId).maybeSingle()
+      const b = data ? rowToBooking(data) as unknown as Loose : null
+      return { error, now: b && { version: Number(data.version), seen: (c) => b[camel(c)] } }
+    },
+    write: async (version) => {
+      const { data, error } = await supabase.from('bookings').update(patch).eq('id', dbId).eq('version', version).select('version')
+      return { error, version: data?.[0]?.version ?? null }
+    },
+  }).then((r) => {
+    if (!r.ok && was) useDataStore.setState((s) => ({ bookings: s.bookings.map((b) => (b.dbId === dbId ? { ...b, ...oldValues(was, patch, b) } : b)) }))
+    if (r.readAgain) void useDataStore.getState().refreshBooking(dbId)
+    if (!r.ok) putBackAndSay(label, r.clash ? '' : fieldsOf(patch), r.text)
+  })
 }
+const oldValues = (was: Loose, patch: Loose, now: object) => Object.fromEntries(stillShown(patch, (c) => (now as Loose)[camel(c)]).map(camel).filter((k) => k in was).map((k) => [k, was[k]]))
 
 function persistMilestoneUpsert(
   dbId: string | undefined,
@@ -637,24 +676,21 @@ function persistMilestoneUpsert(
   completedBy: string | null,
 ) {
   if (!dbId) return
-  ;(async () => {
-    const { error } = await supabase
+  saveOrPutBack('markMilestone', inWords(key), () => supabase
       .from('booking_milestones')
-      .upsert({ booking_id: dbId, key, completed_at: completedAt, completed_by: completedBy }, { onConflict: 'booking_id,key' })
-    if (error) saveFailed('markMilestone: failed to persist', error)
-  })()
+      .upsert({ booking_id: dbId, key, completed_at: completedAt, completed_by: completedBy }, { onConflict: 'booking_id,key' }), keep('milestones', (m) => m.key === key && m.bookingId === refOf(dbId)))
 }
 
 function persistContainerActivityUpsert(dbId: string | undefined, key: string, completedAt: string | null) {
   if (!dbId) return
   const def = CONTAINER_ACTIVITY_DEFS.find((d) => d.key === key)
-  ;(async () => {
-    const { error } = await supabase.from('container_activities').upsert(
+  saveOrPutBack('markContainerActivity', def?.label ?? inWords(key), () => supabase.from('container_activities').upsert(
       { booking_id: dbId, key, completed_at: completedAt, label: def?.label ?? null, section: def?.section ?? null },
       { onConflict: 'booking_id,key' },
-    )
-    if (error) saveFailed('markContainerActivity: failed to persist', error)
-  })()
+    ), (() => {
+    const ref = refOf(dbId), was = useDataStore.getState().containerActivities[ref]?.find((a) => a.key === key)?.completedAt ?? null
+    return () => useDataStore.setState((s) => ({ containerActivities: { ...s.containerActivities, [ref]: (s.containerActivities[ref] ?? []).map((a) => (a.key === key ? { ...a, completedAt: was } : a)) } }))
+  })())
 }
 
 function persistContainerActivityMarkUpsert(
@@ -665,13 +701,14 @@ function persistContainerActivityMarkUpsert(
   markedBy?: string,
 ) {
   if (!dbId) return
-  ;(async () => {
-    const { error } = await supabase.from('container_activity_marks').upsert(
+  saveOrPutBack('markContainerActivityForContainer', `${inWords(key)}, ${containerNo}`, () => supabase.from('container_activity_marks').upsert(
       { booking_id: dbId, key, container_no: containerNo, completed_at: completedAt, marked_by: markedBy ?? null },
       { onConflict: 'booking_id,key,container_no' },
-    )
-    if (error) saveFailed('markContainerActivityForContainer: failed to persist', error)
-  })()
+    ), (() => {
+    const ref = refOf(dbId), mine = (m: ContainerActivityMark) => m.key === key && m.containerNo === containerNo
+    const was = (useDataStore.getState().containerActivityMarks[ref] ?? []).filter(mine)
+    return () => useDataStore.setState((s) => ({ containerActivityMarks: { ...s.containerActivityMarks, [ref]: [...(s.containerActivityMarks[ref] ?? []).filter((m) => !mine(m)), ...was] } }))
+  })())
 }
 
 function persistBlVersionInsert(dbId: string | undefined, version: BlVersion) {
@@ -721,14 +758,11 @@ function persistBlStateUpsert(
 
 function persistBlStatePatch(dbId: string | undefined, patch: Record<string, unknown>, label: string) {
   if (!dbId) return
-  ;(async () => {
-    const { error } = await supabase
+  saveOrPutBack(label, 'BL status', () => supabase
       .from('bls')
       .update(patch)
       .eq('booking_id', dbId)
-      .eq('role', 'House')
-    if (error) saveFailed(`${label}: failed to persist the house BL`, error)
-  })()
+      .eq('role', 'House'), keep('blStates', (b) => b.bookingId === refOf(dbId)))
 }
 
 function persistCroInsert(dbId: string | undefined, validUntil: string | null) {
@@ -747,34 +781,25 @@ function persistCroInsert(dbId: string | undefined, validUntil: string | null) {
 
 function persistCroUpdate(dbId: string | undefined, status: string, containerNo: string | null) {
   if (!dbId) return
-  ;(async () => {
-    const { error } = await supabase
+  saveOrPutBack('croPickup', 'Pickup order', () => supabase
       .from('cro_documents')
       .update({ status, container_no: containerNo })
-      .eq('booking_id', dbId)
-    if (error) saveFailed('croPickup: failed to persist', error)
-  })()
+      .eq('booking_id', dbId), keep('cros', (c) => c.bookingId === refOf(dbId)))
 }
 
 function persistCroValidity(dbId: string | undefined, validUntil: string | null) {
   if (!dbId) return
-  ;(async () => {
-    const { error } = await supabase
+  saveOrPutBack('updateCroValidity', 'Pickup order validity', () => supabase
       .from('cro_documents')
       .update({ valid_until: validUntil })
-      .eq('booking_id', dbId)
-    if (error) saveFailed('updateCroValidity: failed to persist', error)
-  })()
+      .eq('booking_id', dbId), keep('cros', (c) => c.bookingId === refOf(dbId)))
 }
 
 function persistDocumentInsert(dbId: string | undefined, docType: string, uploadedBy: string) {
   if (!dbId) return
-  ;(async () => {
-    const { error } = await supabase
+  saveOrPutBack('uploadDocument', docType, () => supabase
       .from('booking_documents')
-      .insert({ booking_id: dbId, doc_type: docType, status: 'uploaded', uploaded_by: uploadedBy, uploaded_at: now() })
-    if (error) saveFailed('uploadDocument: failed to persist', error)
-  })()
+      .insert({ booking_id: dbId, doc_type: docType, status: 'uploaded', uploaded_by: uploadedBy, uploaded_at: now() }), keep('documents', (d) => d.bookingId === refOf(dbId)))
 }
 
 /* ── FF (Freight Forwarding) Supabase mapping — see supabase/migrations/0008.
@@ -1064,20 +1089,34 @@ function findFfDbId(ffShipments: FfShipment[], shipmentId: string): string | und
   return ffShipments.find((f) => f.id === shipmentId)?.dbId
 }
 
-function persistFfUpdate(dbId: string | undefined, patch: Record<string, unknown>, label: string) {
+function persistFfUpdate(dbId: string | undefined, patch: Record<string, unknown>, label: string, check = true) {
   if (!dbId) return
-  ;(async () => {
-    const { error } = await supabase.from('ff_shipments').update(patch).eq('id', dbId)
-    if (error) saveFailed(`${label}: failed to persist`, error)
-  })()
+  const was = useDataStore.getState().ffShipments.find((f) => f.dbId === dbId) as unknown as Loose | undefined
+  void saveRow({
+    row: `ff_shipments:${dbId}`, patch, check: check && !!was, was: (c) => was?.[camel(c)],
+    read: async () => {
+      // through the read that hides the sell from those who may not see it, the same one the screen was filled from
+      const { data, error } = await supabase.rpc('ff_shipments_read').eq('id', dbId)
+      const f = data?.[0] ? rowToFfShipment(data[0]) as unknown as Loose : null
+      return { error, now: f && { version: Number(data[0].version), seen: (c) => f[camel(c)] } }
+    },
+    write: async (version) => {
+      const { data, error } = await supabase.from('ff_shipments').update(patch).eq('id', dbId).eq('version', version).select('version')
+      return { error, version: data?.[0]?.version ?? null }
+    },
+  }).then((r) => {
+    if (!r.ok && was) useDataStore.setState((s) => ({ ffShipments: s.ffShipments.map((f) => (f.dbId === dbId ? { ...f, ...oldValues(was, patch, f) } : f)) }))
+    if (r.readAgain) void useDataStore.getState().refreshFfShipment(dbId)
+    if (!r.ok) putBackAndSay(label, r.clash ? '' : fieldsOf(patch), r.text)
+  })
 }
 
 function persistFfVendorLineUpdate(dbId: string | undefined, patch: Record<string, unknown>, label: string) {
   if (!dbId) return
-  ;(async () => {
-    const { error } = await supabase.from('ff_vendor_lines').update(patch).eq('id', dbId)
-    if (error) saveFailed(`${label}: failed to persist`, error)
-  })()
+  saveOrPutBack(label, 'Vendor bill', () => supabase.from('ff_vendor_lines').update(patch).eq('id', dbId), (() => {
+    const was = useDataStore.getState().ffShipments.flatMap((f) => f.vendorLines).find((v) => v.dbId === dbId)
+    return () => { if (was) useDataStore.setState((s) => ({ ffShipments: s.ffShipments.map((f) => ({ ...f, vendorLines: f.vendorLines.map((v) => (v.dbId === dbId ? was : v)) })) })) }
+  })())
 }
 
 export type FfInsertOutcome = { ok: true; id: string; dbId: string } | { ok: false; message: string }
@@ -4439,11 +4478,14 @@ export const useDataStore = create<DataState>((set, get) => ({
          written with the rest. */
       const columns = customerPatchToColumns(flipped ? { ...patch, status: 'Active' } : patch)
       if (Object.keys(columns).length > 0) {
+        const was = { ...s.customers.find((c) => c.id === id) } as Loose
         ;(async () => {
           const { error } = await supabase
             .from('customer_accounts')
             .upsert({ party_id: id, ...columns }, { onConflict: 'tenant_id,party_id' })
-          if (error) saveFailed('updateCustomer: failed to persist', error)
+          if (!error) return
+          useDataStore.setState((now) => ({ customers: now.customers.map((c) => (c.id === id ? { ...c, ...Object.fromEntries([...Object.keys(patch), 'status'].map((k) => [k, was[k]])) } : c)) }))
+          putBackAndSay('updateCustomer', 'the customer', reasonOf(error))
         })()
       }
       return { customers: next, activities: acts }
@@ -5020,7 +5062,7 @@ export const useDataStore = create<DataState>((set, get) => ({
           const target = s.bookings.find((b) => b.id === ap.bookingId)
           const column = field.replace(/([A-Z])/g, '_$1').toLowerCase()
           const applied: string | number = NUMERIC_BOOKING_FIELDS.has(field) ? Number(value) || 0 : value
-          persistBookingUpdate(target?.dbId, { [column]: applied }, 'decideApproval:booking_field_edit')
+          persistBookingUpdate(target?.dbId, { [column]: applied }, 'decideApproval:booking_field_edit', false)
           patch = {
             bookings: s.bookings.map((b) => (b.id === ap.bookingId ? { ...b, [field]: applied } : b)),
           }
@@ -5028,7 +5070,7 @@ export const useDataStore = create<DataState>((set, get) => ({
           const { field, value } = ap.fieldChange
           const target = s.ffShipments.find((f) => f.id === ap.entityId)
           const column = field.replace(/([A-Z])/g, '_$1').toLowerCase()
-          persistFfUpdate(target?.dbId, { [column]: value }, 'decideApproval:ff_field_edit')
+          persistFfUpdate(target?.dbId, { [column]: value }, 'decideApproval:ff_field_edit', false)
           patch = {
             ffShipments: s.ffShipments.map((f) => (f.id === ap.entityId ? { ...f, [field]: value } : f)),
           }

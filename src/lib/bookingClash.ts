@@ -1,15 +1,18 @@
 /** Two people on one booking (audit F145): which of the fields being saved now hold something else than this person saw when they pressed Edit. */
 export interface Clash { label: string; now: string; mine: string }
-const flat = (v: unknown): string => {
+const inOrder = (v: unknown): unknown => Array.isArray(v) ? v.map(inOrder) : v && typeof v === 'object'
+  ? Object.fromEntries(Object.entries(v).filter(([, x]) => x != null && x !== '' && x !== false).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, x]) => [k, inOrder(x)])) : v
+export const flat = (v: unknown): string => {
   if (v == null || v === '' || v === false) return ''
-  if (typeof v === 'object') return JSON.stringify(v)
+  // the database hands an object back with its fields in its own order, and an empty one says nothing
+  if (typeof v === 'object') { const j = JSON.stringify(inOrder(v)); return j === '[]' || j === '{}' ? '' : j }
   const s = String(v).trim()
   if (/^\d{4}-\d\d-\d\d([T ]|$)/.test(s)) return s.slice(0, 10)
   return /^-?\d+(\.\d+)?$/.test(s) ? String(Number(s)) : s
 }
 const show = (v: unknown): string => { const s = flat(v); return /^\d{4}-\d\d-\d\d$/.test(s) ? s.split('-').reverse().join('/') : s === 'true' ? 'yes' : s || 'empty' }
 const LABEL: Record<string, string> = { destination: 'POD', port_of_loading: 'POL', fpod: 'FPOD', origin: 'Port of receipt', customer_name: 'Booking party', mbl_no: 'MBL no.', hbl_no: 'HBL no.', pol_etd: 'ETD', pod_eta: 'ETA', free_days: 'Free days', hs_code: 'HS codes', volume_m3: 'Volume', do_valid_upto: 'DO valid upto', un_number: 'UN number', imo_class: 'IMO class', hazmat_status: 'Hazardous' }
-const labelOf = (k: string) => LABEL[k] ?? k.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase())
+export const labelOf = (k: string) => LABEL[k] ?? k.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase())
 
 /** keys: the columns being saved. A column that only holds an id is not named when its own name field is there too. */
 export function clashes(keys: string[], seen: (column: string) => unknown, now: Record<string, unknown>, mine: Record<string, unknown>): Clash[] {
