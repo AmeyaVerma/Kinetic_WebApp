@@ -1,7 +1,7 @@
 import { DocDropCard } from './DocDropCard'
 import { withWish } from '../../lib/season'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 import { useAccess } from '../../lib/access'
 import { firstName } from '../../lib/firstName'
 import { useApprovalsForMe } from '../../lib/useApprovalCount'
@@ -30,6 +30,7 @@ import { useMyLanes } from '../ops/useDeliveryOrders'
 import { useFeature, useFeaturesRead } from '../../lib/features'
 import { ActionList, HeroFigures } from '../ui/rksCards'
 import { PhoneFold } from '../ops/HomeSections'
+import { igmPart, useIgmDue } from '../ops/IgmToFile'
 import { supabase } from '../../lib/supabaseClient'
 import { loadNvBookings } from '../../pages/kinetic/klHomeData'
 import { klBookings, type KlBooking } from '../../lib/klBoxes'
@@ -115,7 +116,7 @@ const weekLine = (b: HomeNvBooking): KlWeekLine => ({ id: b.id, ref: b.ref, cust
 
 /** The one Kinetic Home of an Admin: the RKS Home with the NVOCC lines in its own cards, each figure opening exactly what it counts (lib/klFigures.ts). */
 function KlOneHome({ nv, ff, actions }: { nv: KlNvoccHome; ff: FfHome; actions: ReactNode }) {
-  const t = useKlTodo(nv, LANES_ALL, true)
+  const t = useKlTodo(nv, LANES_ALL, true), igm = useIgmDue('read', true)
   const [bills, setBills] = useState<Unbilled[] | null | undefined>(undefined)
   useEffect(() => { let live = true; void loadUnbilled().then((r) => { if (live) setBills(r) }, () => { if (live) setBills(null) }); return () => { live = false } }, [])
   const lists = useNvLists(), rows = lists && nv.bookings?.rows, today = nv.today, cut = !!nv.cutoffs?.alerts.length || !!nv.cutoffs?.error
@@ -126,7 +127,7 @@ function KlOneHome({ nv, ff, actions }: { nv: KlNvoccHome; ff: FfHome; actions: 
     note: t.noEta.length ? <NoEtaNote ships={t.noEta} one="NVOCC booking" to={(s) => `/nvocc/${encodeURIComponent(s.ref)}?tab=shipment`} /> : null,
     arriving: rows && nvPick(rows, lists.arriving15, (b) => nvArriving15(b, today)).map(weekLine), sailing: rows && nvPick(rows, lists.sailing15, (b) => nvSailing15(b, today)).map(weekLine),
     noHbl: rows ? { n: nvPick(rows, lists.nohbl, nvNoHbl).length, of: rows.filter(nvOpen).length } : undefined,
-    unbilled,
+    unbilled, igm: igmPart(igm),
     cards: <PhoneFold id="nvocc" title="NVOCC steps, fleet and cut-offs"><div className={`m-stagger sd-home-grid grid grid-cols-1 gap-3 md:grid-cols-2 ${cut ? 'xl:grid-cols-3' : ''}`}><NvStepsCard h={nv} /><FleetByPortCard h={nv} />{cut && <CutoffsCard h={nv} />}</div></PhoneFold>,
   }
   return <OpsHome kl={{ hero: <KlHeroFigures nv={nv} ff={ff} open={nv.bookings ? nv.bookings.rows.filter(nvOpen).length : undefined} />, actions, lead: <><AgentDueNote compact />{nv.bookings?.error && <p className="ops-err" role="alert">Could not read the NVOCC bookings: {nv.bookings.error}</p>}</>, one }} />
@@ -143,7 +144,6 @@ function KlCardHome() {
   const first = firstName(user?.name)
   const actions = (nv.canNew || ff.ffNew) ? (
     <div className="flex flex-wrap gap-2">
-      {admin && <Link to="/company" className="ops-btn">Company report</Link>}
       {nv.canNew && <button type="button" className="ops-btn ops-btn-primary" onClick={() => nav('/nvocc?new=1')}>New NVOCC booking</button>}
       {ff.ffNew && <button type="button" className={`ops-btn ${nv.canNew ? '' : 'ops-btn-primary'}`} onClick={() => nav('/freight?new=1')}>New freight booking</button>}
     </div>

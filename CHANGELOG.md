@@ -2,6 +2,46 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 28 Dec 2026: local charges: our tariff, terminal tariff, lines
+
+Built in Kin/Rks Dev (`kr/056`). Kinetic.
+
+- **056** NVOCC > Local charges opens with two cards: Our tariff (by POL, POD and agent) and Terminal tariff (Admins and Accounts only). Freight forwarding has its own Local charges: what the lines charge us.
+
+**Live steps:** 4024 first, then the website. The tariff figures are loaded separately, not from this repository.
+
+**Roll back:** revert the merge commit of `kr/056`, then `4024_undo.sql` if the database part has to go too (it stops when data was already typed).
+
+## 28 Dec 2026: IGM to be filed
+
+Built in Kin/Rks Dev (`kr/055`). Kinetic.
+
+- **055** Home has a card with the NVOCC imports that arrive in 4 days or less, or have arrived, and have no IGM number. Typing the IGM number ticks the lifecycle step and takes the booking off the card.
+
+**Live steps:** website only.
+
+**Roll back:** revert the merge commit of `kr/055`. No database part.
+
+## 28 Dec 2026: no Company report button on Home
+
+Built in Kin/Rks Dev (`kr/054`). Kinetic.
+
+- **054** The Company report button is gone from Home. The page stands under Control.
+
+**Live steps:** website only.
+
+**Roll back:** revert the merge commit of `kr/054`. No database part.
+
+## 28 Dec 2026: even spacing in the top menu
+
+Built in Kin/Rks Dev (`kr/053`). Kinetic.
+
+- **053** The gap between the six tabs of the top menu is the same everywhere.
+
+**Live steps:** website only.
+
+**Roll back:** revert the merge commit of `kr/053`. No database part.
+
 ## 28 Dec 2026: Bill to always shows the booking party
 
 Built in Kin/Rks Dev (`kr/052`). RKS and Kinetic.

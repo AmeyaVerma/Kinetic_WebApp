@@ -119,7 +119,7 @@ export function useKlNav() {
   const adminNow = role === 'admin' && !previewAs
   const klOpenOne = (path: string, module: NavItem['module']): boolean => {
     if (path === '/finance') return financeOpen
-    if (path === '/local-charges') return adminNow || access.can('local_charges.page.view')
+    if (path === '/local-charges' || path === '/local-charges/lines') return adminNow || access.can('local_charges.page.view') || (path === '/local-charges' && access.can('acc.receipts.use')) // SQL 4024: Accounts for the terminal tariff
     if (path === '/bl-approvals') return adminNow || access.can('kb.documents.use')
     if (path === '/settings' && !staffSettings) return false
     if ((module === 'accounts' || module === 'soa' || module === 'reports' || module === 'master' || (module === 'approvals' && path === '/approvals')) && role !== 'admin') {
