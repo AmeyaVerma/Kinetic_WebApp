@@ -1,3 +1,4 @@
+import { stopAtBadDate } from '../../lib/badDate'
 import { useEffect, useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
 import { useAuthStore } from '../../store/useAuthStore'
@@ -18,6 +19,7 @@ export function CfsInModal({ r, onClose, onDone }: { r: YardRow; onClose: () => 
   const [f, setF] = useState({ out: c.port_out_date ?? '', day: c.cfs_in_date ?? todayIso(), free: c.free_days == null ? '' : String(c.free_days), trailer: c.trailer_no ?? '', cond: c.condition_remark ?? '' })
   const [err, setErr] = useState<string | null>(null); const [busy, setBusy] = useState(false)
   const save = async () => {
+    if (stopAtBadDate()) return
     const free = f.free.trim() === '' ? null : Number(f.free)
     if (free != null && (!Number.isInteger(free) || free < 0 || free > 365)) { setErr('Free days must be a whole number, or blank for the tariff.'); return }
     setBusy(true)
@@ -62,6 +64,7 @@ export function NoticeModal({ stage, rows, onClose, onDone }: { stage: number; r
   useEffect(() => { if (jo.customer_id) void supabase.from('cfs_customers').select('name, address').eq('id', jo.customer_id).maybeSingle().then(({ data }) => { const d = data as { name: string; address: string | null } | null; if (d && (!jo.consignee || jo.consignee.trim().toLowerCase() === d.name.trim().toLowerCase())) setAddr(d.address ?? '') }) }, [jo.customer_id, jo.consignee])
   const make = (to: 'importer' | 'line') => ({ paper: fedrexNoticeDoc({ stage, date: f.on, to: to === 'line' ? { label: 'To the shipping line', name: jo.line ?? '', lines: [] } : { label: 'To the importer', name: importer, lines: addr ? [addr] : [] }, by: me }, jo, rows.map((r) => ({ container_no: r.c.container_no, size: r.c.size, cfs_in_date: r.c.cfs_in_date, day: (daysBetween(r.c.cfs_in_date, f.on) ?? 0) + 1, packages: r.c.packages, weight: r.c.weight })), fx.co, fx.partner(jo.partner_code)) })
   const sent = async () => {
+    if (stopAtBadDate()) return
     if (!f.on || f.on > todayIso()) { setErr('The day it was sent cannot be in the future.'); return }
     if (!f.to.trim()) { setErr('Say whom it was sent to.'); return }
     setBusy(true)

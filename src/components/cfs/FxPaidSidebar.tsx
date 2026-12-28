@@ -1,3 +1,4 @@
+import { stopAtBadDate } from '../../lib/badDate'
 import { useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
@@ -98,6 +99,7 @@ export function FxPaidSidebar({ what, bankLine, onClose, onChanged }: { what: Pa
     return path
   }
   const save = async () => {
+    if (stopAtBadDate()) return
     setMsg(null)
     if (need.length) { setMsg({ ok: false, text: `Not saved yet. Still needed: ${need.join(', ')}.` }); return }
     if (over) { setMsg({ ok: false, text: `That is ₹ ${inr(-left)} more than is due.` }); return }

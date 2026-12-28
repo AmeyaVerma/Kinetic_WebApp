@@ -338,5 +338,23 @@ begin
     if (select count(*) from public.cfs_advances) > 0 then raise exception 'FAIL: the yard reads the advances'; end if;
     reset role;
   end;
+  -- 3909: a login is suspended and opened again, with a reason, by a Fedrex Admin only
+  declare s1 uuid := gen_random_uuid(); s2 uuid := gen_random_uuid(); s3 uuid := gen_random_uuid(); ad uuid := gen_random_uuid(); q text := 'select cfs_set_login(%L, %L, %L)';
+  begin
+    insert into public.tenants (id, name) values (gen_random_uuid(), 'Other sample company') returning id into other;
+    insert into public.profiles (id, name) values (s1, 'Staff one'), (s2, 'Staff in two'), (s3, 'Admin elsewhere'), (ad, 'Second admin');
+    insert into public.memberships (user_id, tenant_id, role) values (s1, t, 'operations'), (s2, t, 'operations'), (s2, other, 'operations'), (s3, t, 'operations'), (s3, other, 'admin'), (ad, t, 'admin'), (adm, t, 'admin');
+    perform pg_temp.no(format(q, s1, 'Suspended', 'x'), 'Only a Fedrex Admin'); perform pg_temp.no('select * from cfs_people_logins()', 'Only a Fedrex Admin');
+    perform set_config('t.uid', adm::text, true), set_config('t.admin', '1', true);
+    perform pg_temp.no(format(q, s1, 'Suspended', ' '), 'reason'); perform pg_temp.no(format(q, s1, 'Gone', 'x'), 'Choose'); perform pg_temp.no(format(q, adm, 'Suspended', 'x'), 'yourself');
+    perform pg_temp.no(format(q, ad, 'Suspended', 'x'), 'An Admin is not'); perform pg_temp.no(format(q, s3, 'Suspended', 'x'), 'Admin of another company'); perform pg_temp.no(format(q, gen_random_uuid(), 'Suspended', 'x'), 'not in Fedrex');
+    perform public.cfs_set_login(s1, 'Suspended', 'Left the company'); perform pg_temp.no(format(q, s1, 'Suspended', 'x'), 'already');
+    if (select status || last_status || last_reason || last_by || elsewhere from public.cfs_people_logins() where user_id = s1) <> 'SuspendedSuspendedLeft the companyAdmin personfalse' then raise exception 'FAIL: the list after a suspension'; end if;
+    perform public.cfs_set_login(s1, 'Active', 'Back'); if (select status from public.profiles where id = s1) <> 'Active' or (select count(*) from public.cfs_login_log where user_id = s1) <> 2 then raise exception 'FAIL: opened again'; end if;
+    -- someone of two companies: opened again here only when Fedrex suspended them
+    update public.profiles set status = 'Suspended' where id = s2; perform pg_temp.no(format(q, s2, 'Active', 'x'), 'Another company suspended');
+    update public.profiles set status = 'Active' where id = s2; perform public.cfs_set_login(s2, 'Suspended', 'Leave'); perform public.cfs_set_login(s2, 'Active', 'Back');
+    set local role authenticated; perform pg_temp.no('select * from cfs_login_log', 'permission denied'); reset role;
+  end;
 end $$;
 rollback;
