@@ -9,13 +9,15 @@ import { samePlace } from './rksPendency'
 export interface OffloadRow {
   ffId: string; ref: string; customer: string; line: string; loc: string
   booked: string; offloaded: string; balance: string; nBooked: number; nOffloaded: number; nBalance: number
+  /** the DO is released; null when that could not be read */
+  doOut: boolean | null
   lastDay: string | null
   /** days from today to the last day (negative = over), null without one */
   left: number | null
   /** the containers still out by their last day (24 Dec: MSC prints one per container), the earliest first; those without one last */
   due: { day: string | null; left: number | null; nos: string[]; size: string }[]
 }
-export interface Offload { rows: OffloadRow[]; /** arrived by ETA, no date entered on MNR yet, so they cannot be judged */ noDates: { ffId: string; ref: string }[]; /** bookings with containers here whose DO is not released yet: not on the list */ noDo: number }
+export interface Offload { rows: OffloadRow[]; /** arrived by ETA, no date entered on MNR yet, so they cannot be judged */ noDates: { ffId: string; ref: string }[] }
 
 const dayNum = (iso: string) => Date.parse(iso.slice(0, 10) + 'T00:00:00Z') / 86_400_000
 /** "20" of 20GP, "40" of 40HC. */
@@ -30,18 +32,17 @@ const place = (v: string | null | undefined) => { const s = (v ?? '').trim(); re
 const hasDate = (b: MnrBox) => !!(b.port_in_on || b.port_out_on || b.fpod_in_on || b.fpod_out_on || b.cfs_in_on || b.cfs_out_on || b.empty_return_on)
 
 /**
- * Siddharth, 24 Dec: only bookings whose DO is released. Released = "DO release to CHA" is ticked, or a container has already left the CFS or the ICD or come
- * back empty, which cannot happen without a DO (the step is often ticked late). `released`: the ticked bookings; null when they could not be read, then nothing is left out.
+ * Siddharth, 28 Dec: every booking is on the list and says whether its DO is released (from 24 Dec only the released ones were). Released = "DO release to CHA" is
+ * ticked, or a container has already left the CFS or the ICD or come back empty, which cannot happen without a DO (the step is often ticked late).
+ * `released`: the ticked bookings; null when they could not be read.
  */
 const outWithDo = (b: MnrBox) => !!(b.cfs_out_on || b.fpod_out_on || b.empty_return_on)
 export function emptyOffload(boxes: MnrBox[], today: string, released: Set<string> | null = null): Offload {
   const by = new Map<string, MnrBox[]>()
   for (const b of boxes) if (b.booking_type === 'Import' && b.container_id) by.set(b.ff_id, [...(by.get(b.ff_id) ?? []), b])
   const rows: OffloadRow[] = [], noDates: Offload['noDates'] = []
-  let noDo = 0
   for (const list of by.values()) {
     const f = list[0]
-    if (released && !released.has(f.ff_id) && !list.some(outWithDo)) { if (list.some(hasDate)) noDo++; continue }
     if (!list.some(hasDate)) {
       if (f.eta && f.eta.slice(0, 10) < today) noDates.push({ ffId: f.ff_id, ref: f.ref })
       continue
@@ -54,12 +55,13 @@ export function emptyOffload(boxes: MnrBox[], today: string, released: Set<strin
       ffId: f.ff_id, ref: f.ref, customer: f.customer ?? '', line: f.line_name ?? '',
       loc: samePlace(f.pod, f.fpod, f.pod_port_id, f.fpod_port_id) ? place(f.pod) : place(f.fpod),
       booked: countText(list), offloaded: back.length ? countText(back) : '0', balance: countText(out), nBooked: list.length, nOffloaded: back.length, nBalance: out.length,
+      doOut: list.some(outWithDo) || (released ? released.has(f.ff_id) : null),
       lastDay, left: lastDay ? dayNum(lastDay) - dayNum(today) : null,
       due: days.map((day) => { const l = out.filter((b) => (b.free_ends_on?.slice(0, 10) ?? null) === day); return { day, left: day ? dayNum(day) - dayNum(today) : null, nos: l.map((b) => b.container_no ?? 'No number').sort(), size: countText(l) } }),
     })
   }
   rows.sort((a, b) => (a.lastDay ?? '9999').localeCompare(b.lastDay ?? '9999') || a.ref.localeCompare(b.ref))
-  return { rows, noDates: noDates.sort((a, b) => a.ref.localeCompare(b.ref)), noDo }
+  return { rows, noDates: noDates.sort((a, b) => a.ref.localeCompare(b.ref)) }
 }
 export const leftWords = (left: number | null): string =>
   left === null ? 'Free days not set' : left < 0 ? `${-left} day${left === -1 ? '' : 's'} over` : left === 0 ? 'Today' : `${left} day${left === 1 ? '' : 's'} left`

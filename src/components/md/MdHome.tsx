@@ -145,7 +145,7 @@ export function MdHome({ err, ready, live, all, free, owed, collected }: { err: 
         </Card>
         {offload !== null && <Card className="md:max-xl:col-span-2" title="Empty offloading status" right={<Link className="ops-link" to="/mnr-tracking">MNR</Link>}>
           {!offload ? <MdWait /> : !offload.rows.length ? <MdNote>No empty is waiting to be offloaded.</MdNote>
-            : <Few rows={[...offload.rows].sort((a, b) => (a.left ?? 9999) - (b.left ?? 9999))} more="/mnr-tracking" draw={(r) => <MdRow key={r.ffId} to={`/freight/${r.ffId}`} title={`${r.ref} · ${r.balance} still out`} sub={!r.lastDay ? 'Last day not known' : r.left === 0 ? 'Last day today' : `Last day ${shortDay(r.lastDay)}`}
+            : <Few rows={[...offload.rows].sort((a, b) => (a.left ?? 9999) - (b.left ?? 9999))} more="/mnr-tracking" draw={(r) => <MdRow key={r.ffId} to={`/freight/${r.ffId}`} title={`${r.ref} · ${r.balance} still out`} sub={(!r.lastDay ? 'Last day not known' : r.left === 0 ? 'Last day today' : `Last day ${shortDay(r.lastDay)}`) + (r.doOut === false ? ' · DO not released' : '')}
               end={<Pill tone={r.left === null ? 'muted' : r.left <= 0 ? 'danger' : r.left <= 5 ? 'warn' : 'muted'}>{r.left === null ? 'No date' : r.left < 0 ? `${plural(-r.left, 'day')} late` : r.left === 0 ? 'Today' : plural(r.left, 'day')}</Pill>} />} />}
         </Card>}
       </div>

@@ -2,6 +2,16 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 28 Dec 2026: Empty offloading status shows every booking
+
+Built in Kin/Rks Dev (`kr/035`). RKS and Kinetic.
+
+- **035** The list no longer leaves out bookings whose DO is not released. A new column, DO status, says Released or Not released; also in the Excel.
+
+**Live steps:** website only.
+
+**Roll back:** revert the merge commit of `kr/035`. No database part.
+
 ## 28 Dec 2026: a morning summary for each person, no warning triangle
 
 Built in Kin/Rks Dev (`kr/034`). RKS and Kinetic.
