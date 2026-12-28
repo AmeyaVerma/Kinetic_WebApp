@@ -2,6 +2,106 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 28 Dec 2026: sign-in limit
+
+Built in Kin/Rks Dev (`kr/021`). All companies.
+
+- **021** Ready: a password sign-in works only through our login page, where five wrong tries lock it, and a robot check. Both are off until they are switched on by hand (`docs/LOGIN_PROTECTION.md`).
+
+**Live steps:** SQL 4006 first, then the website.
+
+**Roll back:** switch the hook off first if it is on, revert the merge commit of `kr/021`, then `4006_undo.sql`.
+
+## 28 Dec 2026: delete asks first
+
+Built in Kin/Rks Dev (`kr/020`). RKS and Kinetic.
+
+- **020** Every button that deletes saved data asks first and says when nothing was deleted. Weak text colours are fixed, light and dark.
+
+**Live steps:** website only.
+
+**Roll back:** revert the merge commit of `kr/020`. No database part.
+
+## 28 Dec 2026: a refused save says so
+
+Built in Kin/Rks Dev (`kr/019`). RKS and Kinetic.
+
+- **019** A background save that is refused goes back on screen and names the field and the reason. A colleague's change to the same field is not written over.
+
+**Live steps:** website only.
+
+**Roll back:** revert the merge commit of `kr/019`. No database part.
+
+## 28 Dec 2026: loading rows instead of an empty page
+
+Built in Kin/Rks Dev (`kr/018`). RKS and Kinetic.
+
+- **018** Pages show loading rows while access is read, and "Could not load your access, Retry" instead of a false "no access".
+
+**Live steps:** website only.
+
+**Roll back:** revert the merge commit of `kr/018`. No database part.
+
+## 28 Dec 2026: faster after a save
+
+Built in Kin/Rks Dev (`kr/017`). RKS and Kinetic.
+
+- **017** After a save on a booking only that booking is read again, not the whole list.
+
+**Live steps:** website only.
+
+**Roll back:** revert the merge commit of `kr/017`. No database part.
+
+## 28 Dec 2026: lighter logos
+
+Built in Kin/Rks Dev (`kr/016`). Kinetic.
+
+- **016** The logos on screen load faster; the picture is the same. PDFs and Excel keep theirs.
+
+**Live steps:** website only.
+
+**Roll back:** revert the merge commit of `kr/016`. No database part.
+
+## 28 Dec 2026: licences of what we use
+
+Built in Kin/Rks Dev (`kr/015`). All companies.
+
+- **015** Every package's licence is checked before a release, and the licence texts are on the website as `/third-party-licenses.txt`.
+
+**Live steps:** website only.
+
+**Roll back:** revert the merge commit of `kr/015`. No database part.
+
+## 28 Dec 2026: lists read past 1,000 rows
+
+Built in Kin/Rks Dev (`kr/014`). RKS and Kinetic.
+
+- **014** The shared bookings list, the customer list, the Safety export and Kinetic's agent names are read page by page, so nothing past the first 1,000 rows is missing.
+
+**Live steps:** website only.
+
+**Roll back:** revert the merge commit of `kr/014`. No database part.
+
+## 28 Dec 2026: suspend a staff login at Fedrex
+
+Built in Fedrex Dev (`fr/007`). Fedrex only.
+
+- **007** On Users and roles an Admin suspends a staff login, or opens it again, with a reason. Who, when and why are kept.
+
+**Live steps:** SQL 3909 first, then the website.
+
+**Roll back:** the website of before (`f80e76b0`), then `3909_undo.sql` (logins and the record stay).
+
+## 28 Dec 2026: wrong dates, keyboard and readable colours at Fedrex
+
+Built in Fedrex Dev (`fr/006`). Fedrex only.
+
+- **006** A mistyped date says so and stops the save. Windows, tabs and table rows work by keyboard. A blocked page says "You don't have access to this". Small words on the red band are readable. A privacy page for Fedrex, marked "Draft".
+
+**Live steps:** website only.
+
+**Roll back:** the website of before (`98ded681`).
+
 ## 28 Dec 2026: the payment advice of an advance is uploaded once
 
 Built in Kin/Rks Dev (`kr/013`). RKS and Kinetic.
