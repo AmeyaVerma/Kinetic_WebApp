@@ -238,8 +238,8 @@ function ExportTab() {
     try {
       const start = `${month}-01`; const [y, m] = month.split('-').map(Number); const next = new Date(Date.UTC(y, m, 1)).toISOString().slice(0, 10) // UTC, or in India the last day of the month was left out
       const [b, i, s] = await Promise.all([
-        supabase.rpc('ff_shipments_read').gte('created_at', start).lt('created_at', next).is('deleted_at', null)
-          .then((r) => (r.error ? supabase.from('ff_shipments').select('*').gte('created_at', start).lt('created_at', next).is('deleted_at', null) : r)), // fallback until 0831 is applied
+        readAll((from, to) => supabase.rpc('ff_shipments_read').gte('created_at', start).lt('created_at', next).is('deleted_at', null).order('created_at').order('id').range(from, to))
+          .then((r) => (r.error ? readAll((from, to) => supabase.from('ff_shipments').select('*').gte('created_at', start).lt('created_at', next).is('deleted_at', null).order('created_at').order('id').range(from, to)) : r)), // fallback until 0831 is applied
         readAll((from, to) => supabase.from('invoices').select('*').gte('invoice_date', start).lt('invoice_date', next).is('deleted_at', null).order('id').range(from, to)),
         supabase.from('soa_months').select('*').eq('month', start),
       ])

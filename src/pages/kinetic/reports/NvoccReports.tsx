@@ -17,6 +17,7 @@ import { boxLinesOf, boxTotal } from '../../../components/nvocc/nvoccRules'
 import { volumeBy, stageCounts, stageWord, monthKey, turnTimeBy, idleByPort, earningsPerBox, type VolInput, type EarnRow } from './klReports'
 import { loadBoxMoves, type BoxMovesLoad } from './klBoxMoves'
 import { loadAllRollovers, rollupBy, vesselChange, type Rollover } from '../klRollover'
+import { readAll } from '../../../lib/readAll'
 import { supabase } from '../../../lib/supabaseClient'
 
 /**
@@ -413,7 +414,7 @@ function Rollovers() {
     // agents are read from the Agents master, with the parties list as a fallback for older bookings
     void Promise.all([
       Promise.resolve(supabase.from('agents').select('id, name')).then((r) => (r.data ?? []) as { id: string; name: string }[], () => []),
-      Promise.resolve(supabase.from('parties').select('id, display_name, legal_name')).then((r) => (r.data ?? []) as { id: string; display_name: string | null; legal_name: string | null }[], () => []),
+      readAll((from, to) => supabase.from('parties').select('id, display_name, legal_name').order('id').range(from, to)).then((r) => (r.data ?? []) as { id: string; display_name: string | null; legal_name: string | null }[], () => []),
     ]).then(([a, p]) => {
       if (!live) return
       const m = new Map<string, string>()

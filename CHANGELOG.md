@@ -2,6 +2,16 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 28 Dec 2026: lists read past 1,000 rows
+
+Built in Kin/Rks Dev (`kr/014`). RKS and Kinetic.
+
+- **014** The shared bookings list, the customer list, the Safety export and Kinetic's agent names are read page by page, so nothing past the first 1,000 rows is missing.
+
+**Live steps:** website only.
+
+**Roll back:** revert the merge commit of `kr/014`. No database part.
+
 ## 28 Dec 2026: suspend a staff login at Fedrex
 
 Built in Fedrex Dev (`fr/007`). Fedrex only.
