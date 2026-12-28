@@ -106,7 +106,7 @@ const place = (ff: string | null | undefined) => (ff === null && featureOn('fina
 function useOpenDoc() {
   const nav = useNavigate()
   return (d: { src?: 'erp' | 'zoho'; kind: 'invoice' | 'bill'; doc_id: string; booking_ref: string | null; ff_shipment_id?: string | null }) => {
-    if (d.booking_ref) nav(`/${place(d.ff_shipment_id)}/${encodeURIComponent(d.booking_ref)}${d.src === 'erp' ? '?tab=invoicing' : ''}`)
+    if (d.booking_ref) nav(`/${place(d.ff_shipment_id)}/${encodeURIComponent(d.booking_ref.split(', ')[0]!)}${d.src === 'erp' ? '?tab=invoicing' : ''}`)
     else if (d.src !== 'erp') window.open(zohoDocUrl(d.kind, d.doc_id), '_blank', 'noopener')
   }
 }
@@ -225,7 +225,7 @@ export function FinanceOverview() {
           {seeAr && <BandFigure big label="Customers owe us" value={ar ? inrShort(sum(ar.map((r) => r.balance_inr))) : dots}
             sub={ar ? `${ar.length} open invoices · ${debtors?.length ?? 0} customers${rks && ar.some((r) => r.doc_kind === 'Proforma') ? ', unpaid proformas included' : ''}` : undefined} onOpen={() => go('/finance/receivables')} />}
           {seeAp && <BandFigure big label="We owe vendors" value={noZoho && ap && !ap.length ? 'Not known' : ap ? inrShort(sum(ap.map((r) => r.balance_inr))) : dots}
-            sub={noZoho ? 'Bills come from Zoho, which is not connected. Uploaded vendor invoices are in the Company report' : ap ? `${ap.length} open bills · ${creditors?.length ?? 0} vendors` : undefined} onOpen={() => go('/finance/payables')} />}
+            sub={noZoho && !ap?.length ? 'Nothing open on the invoices entered here. Zoho bills are not connected' : noZoho ? `${ap!.length} vendor and port invoices entered here. Zoho bills are not connected` : ap ? `${ap.length} open bills · ${creditors?.length ?? 0} vendors` : undefined} onOpen={() => go('/finance/payables')} />}
           {seeAr && <BandFigure label={`Collected, ${periodWord}`} value={collectedText}
             sub={periodReceipts ? `${periodReceipts.length} payments recorded` : undefined} onOpen={() => go('/finance/reports/payments-received')} />}
           {seeAr && <BandFigure label="Days to collect" value={avgDays == null ? 'None yet' : `${avgDays} days`} sub="Average, this financial year" onOpen={() => go('/finance/reports/collection-speed')} />}
@@ -439,7 +439,7 @@ function ArTable({ title, rows, today, onRow, withTotal, subtitle }: { title: st
 
 function ApTable({ title, rows, today, onRow, total, subtitle, balance = true, links }: { title: string; rows: ApDoc[]; today?: string; onRow: (r: ApDoc) => void; total?: Record<string, string | number>; subtitle?: string[]; balance?: boolean; links?: BillLinks }) {
   const lk = links
-  const linkCell = lk?.can ? (r: ApDoc) => <BillBookingCell row={r} links={lk} /> : null
+  const linkCell = lk?.can ? (r: ApDoc) => (r.src === 'erp' ? <>{r.booking_ref ?? '—'}</> : <BillBookingCell row={r} links={lk} />) : null
   const cols: FinCol<ApDoc>[] = [
     { key: 'no', label: 'Bill', value: (r) => r.number, render: (r) => <span className="font-medium text-text">{r.number}</span> },
     { key: 'vendor', label: 'Vendor', value: (r) => r.vendor },
@@ -464,7 +464,7 @@ export function StaffPayables() {
   const [q, setQ] = useBackState('staff-finance.q2', '')
   const feed = useFeed(() => staffAp('open', ALL_FROM, ALL_TO), [])
   const links = useBillLinks()
-  const view = lp.view === 'bill' ? 'bill' : 'vendor'
+  const view = lp.view === 'bill' ? 'bill' : 'vendor', kin = useCompanyKind() === 'kinetic'
   return (
     <div className="space-y-4" data-testid="finance-staff-payables">
       <FeedView feed={feed}>
@@ -490,10 +490,10 @@ export function StaffPayables() {
                 {lp.age && <Chip onClear={() => lp.set('age', null)}>{lp.age === 'overdue' ? 'Overdue' : lp.age}</Chip>}
               </div>
               {view === 'vendor'
-                ? <FinTable title="Creditors" subtitle={['Open now, in ₹', 'Zoho bills']} rows={parties} initialSort={{ col: 'total', desc: true }} empty="Nothing is owed for this choice."
+                ? <FinTable title="Creditors" subtitle={['Open now, in ₹', kin ? 'Vendor and port invoices entered here, and Zoho bills' : 'Zoho bills']} rows={parties} initialSort={{ col: 'total', desc: true }} empty="Nothing is owed for this choice."
                     total={{ party: 'Total', n: parties.reduce((s, p) => s + p.count, 0), total: inr(total), ...Object.fromEntries(AGE_BUCKETS.map((_, i) => [`b${i}`, inr(parties.reduce((s, p) => s + p.byBucket[i], 0))])) }}
                     onRow={(p) => { lp.set('party', p.party); lp.set('view', 'bill') }} cols={partyCols('Vendor', (p) => lp.set('party', p))} />
-                : <ApTable title="Open bills" rows={list} today={f.today} links={links} onRow={(r) => open({ kind: 'bill', doc_id: r.doc_id, booking_ref: r.booking_ref })} total={{ no: 'Total', balinr: inr(total) }} />}
+                : <ApTable title="Open bills" rows={list} today={f.today} links={links} onRow={(r) => open({ src: r.src, kind: 'bill', doc_id: r.doc_id, booking_ref: r.booking_ref, ff_shipment_id: r.ff_shipment_id })} total={{ no: 'Total', balinr: inr(total) }} />}
             </>
           )
         }}

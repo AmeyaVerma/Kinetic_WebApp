@@ -147,7 +147,7 @@ export function PurchasesTab({ adding, onAdding, onSales }: { adding: boolean; o
   const waiting = lists.docs.length - all.length
   const toLink = all.filter((d) => !d.paid).length
   const n = q.trim().toLowerCase()
-  const shown = all.filter((d) => (!only || !d.paid) && (!n || [d.vendor, d.vendor_invoice_no, d.file_name, ...(d.sales ?? []).map((x) => x.ref), d.booking_ref].some((v) => (v ?? '').toLowerCase().includes(n))))
+  const shown = all.filter((d) => (!only || !d.paid) && (!n || [d.vendor, d.vendor_invoice_no, d.file_name, ...(d.sales ?? []).map((x) => x.ref), d.booking_ref, d.port_refs].some((v) => (v ?? '').toLowerCase().includes(n))))
   return (
     <div className="space-y-4">
       {adding && lists.may_add && (
