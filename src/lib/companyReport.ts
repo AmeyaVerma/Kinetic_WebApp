@@ -200,13 +200,16 @@ export function routesOf(ships: Ship[]): { pod: string; routes: Route[] }[] {
   return pods.map((pod) => ({ pod, routes: [...by.values()].filter((r) => r.pod === pod).sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind) || boxesOf(b.ships) - boxesOf(a.ships)) }))
 }
 
+/** The day a booking counts by in a month: its arrival, else its ETA. A closed NVOCC booking may never have had an arrival entered. */
+const dayIn = (s: Ship): D => (s.stage === 'arrived' || s.stage === 'closed' ? s.arrivedOn : null) ?? s.eta
+
 /** One month: containers due in (by ETA at POD), arrived, still to come, and the money around them. */
 export function monthOf(r: Report, ym: string) {
   const inM = (x: D) => !!x && x.slice(0, 7) === ym
-  const imps = r.ships.filter((s) => (s.type === 'Import' || s.nv) && inM(s.arrivedOn && s.stage !== 'ongoing' && s.stage !== 'pipeline' ? s.arrivedOn : s.eta))
+  const imps = r.ships.filter((s) => (s.type === 'Import' || s.nv) && inM(dayIn(s)))
   const here = imps.filter((s) => s.stage === 'arrived' || s.stage === 'closed'), toCome = imps.filter((s) => !here.includes(s))
   const weeks = [[1, 7], [8, 14], [15, 21], [22, 31]].map(([a, b]) => {
-    const l = imps.filter((s) => { const dd = Number((here.includes(s) ? s.arrivedOn! : s.eta!).slice(8, 10)); return dd >= a && dd <= b })
+    const l = imps.filter((s) => { const dd = Number((dayIn(s) ?? '').slice(8, 10)); return dd >= a && dd <= b })
     return { label: `${a} to ${Math.min(b, new Date(Date.UTC(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)), 0)).getUTCDate())}`, all: boxesOf(l), here: boxesOf(l.filter((s) => here.includes(s))) }
   })
   const bills = r.payable.filter((p) => inM(p.due))

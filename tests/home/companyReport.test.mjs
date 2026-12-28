@@ -68,6 +68,14 @@ assert.equal(inrShort(13084505), 'â‚¹1.31 Cr'); assert.equal(inrShort(7080), 'â‚
   assert.deepEqual(at(nv('n6', 7, { etd: '2026-12-01', eta: '2026-12-10', closed: true })), ['closed', null, false, false])
   assert.deepEqual(at(nv('n7', undefined, { etd: '2026-12-01', eta: '2026-12-30' })), ['ongoing', null, true, false]) // an answer without the stage: as before
 }
+// kr/060: an NVOCC booking closed before anyone entered its arrival counts by its ETA, and one with neither date is in no month. Both used to stop the page
+{
+  const nv = (id, st, o) => bk(id, { nv: true, st, n: 1, closed: true, ...o })
+  const a = buildReport({ ...data, invoices: [], buys: [], bookings: [nv('c1', 4, { eta: '2026-12-27' }), nv('c2', 4, { eta: null }), nv('c3', 5, { eta: '2026-12-30', t: { imp_discharged: '2026-12-02' } })] }, '2026-12-28')
+  assert.equal(a.ships[0].arrivedOn, null); assert.equal(a.ships[0].stage, 'closed')
+  const d = monthOf(a, '2026-12'); assert.deepEqual(d.imps.map((x) => x.id), ['c1', 'c3']); assert.deepEqual(d.here.map((x) => x.id), ['c1', 'c3']); assert.deepEqual(d.weeks.map((w) => w.all), [1, 0, 0, 1])
+  assert.equal(monthOf(a, '2027-01').imps.length, 0)
+}
 // the Customer summary: no customer is one of the customers, an empty choice is all of them
 {
   const l = ['', 'ACME'].map((k) => ({ key: customerKeyOf(k) }))
