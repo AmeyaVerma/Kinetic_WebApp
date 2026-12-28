@@ -1,3 +1,4 @@
+import { stopAtBadDate } from '../../lib/badDate'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { supabase } from '../../lib/supabaseClient'
@@ -189,6 +190,7 @@ function BillForm({ edit, paper, more, all, y, onClose, onDone }: { edit: Bill |
   const pickCharge = (i: number, id: string) => { const d = defs.rows.find((x) => x.id === id); setLs(ls.map((l, j) => (j === i ? (d ? { ...l, charge_id: d.id, charge_code: d.code, description: d.name, gst_rate: String(d.gst_rate), sac: d.sac } : { ...l, charge_id: '', charge_code: '' }) : l))) }
   const saved = useRef<string | null>(null)
   const save = async () => {
+    if (stopAtBadDate(document)) return
     setErr(null)
     if (!v) { setErr('Pick the vendor.'); return }
     if (!f.bill_no.trim()) { setErr('Type the vendor’s bill number.'); return }
