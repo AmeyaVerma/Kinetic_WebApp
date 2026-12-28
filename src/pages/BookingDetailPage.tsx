@@ -50,7 +50,7 @@ import { KlBookingHeader } from '../components/kinetic/KlBookingHeader'
 import { KlBookingTopWired, KlEditButtons, KlLeftCard } from '../components/kinetic/KlBookingTop'
 import { KlPapersCard } from '../components/kinetic/KlPapersCard'
 import { useKlGlance, useKlMay } from '../components/kinetic/useKlGlance'
-import type { KlBill, KlGlance, KlMay } from '../lib/klGlance'
+import { isKlForm, type KlGlance, type KlMake, type KlMay } from '../lib/klGlance'
 import { useFeature } from '../lib/features'
 import { useNvGlance } from '../lib/klMd'
 import { reducedMotion } from '../components/ui/motion'
@@ -480,11 +480,13 @@ function KlNvoccBody({ booking, klStatus, klWait, isAdmin, allocated, boxCount, 
   const [params] = useSearchParams()
   const tab = params.get('tab') || 'overview'
   const goTab = useTabStep() // Back leaves the tab first, then the booking (24 Dec)
-  const setTab = useCallback((k: string, make?: KlBill) => {
+  const setTab = useCallback((k: string, make?: KlMake) => {
     const next = new URLSearchParams(params)
     if (k === 'overview') next.delete('tab'); else next.set('tab', k)
     next.delete('invoice')
-    if (make) { next.set('new', 'sales'); next.set('bill', make) } // Make freight invoice opens the new invoice itself, of that type
+    next.delete('do')
+    if (isKlForm(make)) next.set('do', make) // Issue CRO, Allocate and Attach open their own form
+    else if (make) { next.set('new', 'sales'); next.set('bill', make) } // Make freight invoice opens the new invoice itself, of that type
     goTab(next)
   }, [params, goTab])
   const workflowStatus = workflowStatusOf(booking)
@@ -497,7 +499,7 @@ function KlNvoccBody({ booking, klStatus, klWait, isAdmin, allocated, boxCount, 
   const may = useKlMay(keys)
   const tabRow = useRef<HTMLDivElement>(null), navigate = useNavigate(), { dirtyCount } = useBookingEdit()
   /** the tab row comes to the top of the screen, so the content of the tab that was pressed is in sight; nothing moves when it is there already */
-  const openTab = useCallback((k: string, make?: KlBill) => {
+  const openTab = useCallback((k: string, make?: KlMake) => {
     if (k === 'do_desk' || k === 'dnd') { // the DO itself is issued on the DO desk, under Documents; detention is charged on its own page
       if (dirtyCount === 0 || window.confirm(`You have ${dirtyCount} unsaved change${dirtyCount === 1 ? '' : 's'} on this booking. Leave and discard them?`)) navigate(k === 'dnd' ? '/free-days?tab=dnd' : `/documents?tab=do&sub=${encodeURIComponent('Ready to issue')}&open=${encodeURIComponent(booking.bookingRef)}`)
       return
@@ -583,7 +585,7 @@ function useKlTabs(booking: import('../lib/types').Booking, isAdmin: boolean, bo
  * Invoicing (with the costing), Comments, History. Old tab names in links (?tab=boxes, containers, agents, product, yard, documents, rates) open the tab that holds them now.
  */
 function KlNvoccTabs({ booking, tab: raw, setTab, allocated, setBoxCount, entries, activitiesCount, locked = false, tabs, setCommentCount, top }: {
-  booking: import('../lib/types').Booking; tab: string; setTab: (t: string, make?: KlBill) => void; allocated: string[]; locked?: boolean
+  booking: import('../lib/types').Booking; tab: string; setTab: (t: string, make?: KlMake) => void; allocated: string[]; locked?: boolean
   setBoxCount: (n: number) => void; entries: import('../lib/types').MilestoneEntry[]; activitiesCount: number
   tabs: { key: string; label: string; badge?: number }[]; commentCount: number; setCommentCount: (n: number) => void
   /** the new top is on: What is left and the papers come first on the Overview, and the stages stand at the top of the page only */

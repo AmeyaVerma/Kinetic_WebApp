@@ -4,12 +4,18 @@ import { Button } from '../ui/Button'
 import { fmtDateTime } from '../../lib/dates'
 import { useDataStore } from '../../store/useDataStore'
 import type { Booking } from '../../lib/types'
+import { useBookingEdit } from './BookingEditContext'
+import { useRollovers, useRollVersion } from '../kinetic/KlRollover'
 
 interface RollRow { id: string; reason: string; old_etd: string | null; new_etd: string | null; old_eta: string | null; new_eta: string | null; rolled_by: string; rolled_at: string }
 
-/** K9: rolled cargo. A roll shifts ETD and ETA with a reason and keeps the history. */
+/**
+ * K9: rolled cargo. A roll shifts ETD and ETA with a reason and keeps the history.
+ * On Kinetic there is one way to roll (Roll-overs, SQL 1710): "Record a roll" opens that form, and what was written here before is listed in that card.
+ */
 export function RollCargoPanel({ booking, canRoll }: { booking: Booking; canRoll: boolean }) {
   const fetchBookings = useDataStore((s) => s.fetchBookings)
+  const rolls = useRollovers(booking.dbId), oneWay = !!rolls && !rolls.missing, askForm = useRollVersion((s) => s.setAsk)
   const [rows, setRows] = useState<RollRow[]>([])
   const [open, setOpen] = useState(false)
   const [reason, setReason] = useState('')
@@ -33,6 +39,16 @@ export function RollCargoPanel({ booking, canRoll }: { booking: Booking; canRoll
     await Promise.all([load(), fetchBookings()])
   }
 
+  const { canEdit } = useBookingEdit()
+  if (rolls === null && booking.dbId) return null
+  if (oneWay) {
+    return !canRoll || !canEdit || booking.cancelled ? null : (
+      <div className="flex items-center gap-3">
+        <p className="text-xs font-semibold uppercase tracking-wide text-muted">Rolled cargo</p>
+        <Button size="sm" variant="ghost" onClick={() => askForm(booking.dbId!)}>Record a roll</Button>
+      </div>
+    )
+  }
   return (
     <div className="space-y-2">
       <div className="flex items-center gap-3">

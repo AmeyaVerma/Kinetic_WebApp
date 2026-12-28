@@ -366,6 +366,8 @@ function rowToContainer(row: any): ContainerRecord {
     offHireDate: row.off_hire_date ?? null,
     perDiem: row.per_diem === null || row.per_diem === undefined ? null : Number(row.per_diem),
     perDiemCurrency: row.per_diem_currency ?? null,
+    fleetStatus: row.fleet_status ?? null,
+    fleetPort: row.current_port ?? row.port ?? null,
   }
 }
 

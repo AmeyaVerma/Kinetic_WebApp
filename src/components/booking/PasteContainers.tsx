@@ -9,9 +9,11 @@ import { Button } from '../ui/Button'
  * the good ones are added. The database checks them again when the booking is
  * saved (fleet, availability, not on another booking).
  */
-export function PasteContainers({ existing, disabled, onAdd }: { existing: string[]; disabled?: boolean; onAdd: (numbers: string[]) => void }) {
+export function PasteContainers({ existing, disabled, onAdd, startOpen, fleet }: { existing: string[]; disabled?: boolean; onAdd: (numbers: string[]) => void
+  /** opened by a button elsewhere */ startOpen?: boolean
+  /** the company's own fleet, when only a box of it can be saved: a number that is not in it is said at once */ fleet?: ReadonlySet<string> }) {
   const [text, setText] = useState('')
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState(!!startOpen)
 
   const have = new Set(existing.map((x) => x.toUpperCase()))
   const seen = new Set<string>()
@@ -23,6 +25,7 @@ export function PasteContainers({ existing, disabled, onAdd }: { existing: strin
       let problem = containerNoProblem(no)
       if (!problem && have.has(no)) problem = 'Already on this booking.'
       if (!problem && seen.has(no)) problem = 'Listed twice.'
+      if (!problem && fleet && !fleet.has(no)) problem = 'Not in the fleet. Ask an Admin to add it to the fleet.'
       seen.add(no)
       return { no, problem }
     })
@@ -38,6 +41,8 @@ export function PasteContainers({ existing, disabled, onAdd }: { existing: strin
   return (
     <div className="space-y-2 rounded-btn border border-line bg-surface-2/40 p-3">
       <textarea
+        autoFocus={startOpen}
+        aria-label="Container numbers"
         value={text}
         onChange={(e) => setText(e.target.value)}
         rows={4}
@@ -48,7 +53,7 @@ export function PasteContainers({ existing, disabled, onAdd }: { existing: strin
         <div className="max-h-40 overflow-y-auto text-xs">
           {checked.map((c, i) => (
             <p key={c.no + i} className={c.problem ? 'text-accent-coral' : 'text-body'}>
-              <span className="font-mono">{c.no}</span> {c.problem ? `— ${c.problem}` : '— ok'}
+              <span className="font-mono">{c.no}</span> {c.problem ? `: ${c.problem}` : ': ok'}
             </p>
           ))}
         </div>
