@@ -82,6 +82,7 @@ export function FfContainersEditor({ shipment, hideDates }: { shipment: FfShipme
     setRows(next)
   }, [shipment.dbId])
   useEffect(() => { void load() }, [load])
+  useEffect(() => { setMsg('') }, [draft]) // a "Not saved" of before the correction does not stay
 
   const limit = containerCount(shipment.numberOfContainers)
   const typedNo = cleanContainerNo(draft.container_no)
@@ -270,7 +271,7 @@ export function FfContainersEditor({ shipment, hideDates }: { shipment: FfShipme
   const sealBoxes = rows.map((r, i) => ({ id: r.id, name: shownNo(r.container_no) ?? `row ${i + 1}`, seal: r.seal_no, custom: r.custom_seal_no }))
   const draftDoubts = editing && !draftProblems.length ? [sealElsewhere(sealBoxes, editing, 'seal', draft.seal), sealElsewhere(sealBoxes, editing, 'custom', draft.custom),
     ...weightDoubts({ type: draft.type, gross: draft.gross, vgm: draftTare == null ? draft.vgm : null })].filter((p): p is string => !!p) : []
-  const checks = [...draftProblems.map((t) => <span key={t} className="block text-accent-coral" role="alert">{t}</span>), ...draftDoubts.map((t) => <span key={t} className="block text-wa" role="note">{t}</span>)]
+  const checks = [...draftProblems.map((t) => <span key={t} className="block text-accent-coral" role="alert">{t}</span>), ...draftDoubts.map((t) => <span key={t} className="block text-amber-700 dark:text-amber-300" role="note">{t}</span>)]
   const rowDoubts = rows.flatMap((r, i) => [sealElsewhere(sealBoxes.slice(0, i), r.id, 'seal', r.seal_no), sealElsewhere(sealBoxes.slice(0, i), r.id, 'custom', r.custom_seal_no), ...weightDoubts({ type: r.size_type, gross: r.gross_weight_kg, vgm: tareFor(r.size_type ?? '') == null ? r.vgm_kg : null })]
     .filter((t): t is string => !!t).map((t) => `${shownNo(r.container_no) ?? `Row ${i + 1}`}: ${t}`))
   const netWarn = draft.net ? netWeightWarning(Number(draft.net)) : null
@@ -447,7 +448,7 @@ export function FfContainersEditor({ shipment, hideDates }: { shipment: FfShipme
         </table>
       </div>
       {totalWarn.length > 0 && <p className="text-xs text-wa" role="alert">The container totals don't match the booking: {totalWarn.join('; ')}.</p>}
-      {rowDoubts.length > 0 && editing === null && <div className="text-xs text-wa" role="note" data-testid="row-doubts">{rowDoubts.slice(0, 4).map((t) => <p key={t}>{t}</p>)}{rowDoubts.length > 4 && <p>And {rowDoubts.length - 4} more to check.</p>}</div>}
+      {rowDoubts.length > 0 && editing === null && <div className="text-xs text-amber-700 dark:text-amber-300" role="note" data-testid="row-doubts">{rowDoubts.slice(0, 4).map((t) => <p key={t}>{t}</p>)}{rowDoubts.length > 4 && <p>And {rowDoubts.length - 4} more to check.</p>}</div>}
       {note && <p className="text-xs text-wa">{note}</p>}
       {msg && <p className="text-xs text-accent-coral">{msg}</p>}
       <RemovedFold kinds={['container']} parent={shipment.dbId} version={rows} onBack={() => { void load(); void refreshFfShipment(shipment.dbId) }} />

@@ -1,8 +1,9 @@
--- 4035 (28 Dec 2026, package 069): container list and dates. Three functions, one small change in each; no record is changed.
+-- 4035 (28 Dec 2026, package 069): container list and dates. Three functions, one small change in each, and one default; no record is changed.
 -- 1. rks_mnr_boxes: containers added in one go share the same moment, so their order was left to chance and changed after a save. Their own id now settles it.
 -- 2. ff_container_steps_sync: when a container step is no longer done because a date was taken off (or Undo was pressed), the date the containers had put on that step goes too.
 --    "Discharged" goes back to the POD ETA and "Sailed" to the POL ETD, the planned dates the booking itself puts there.
 -- 3. guard_kl_box_date: Kinetic NVOCC. A step after the sailing (arrived, discharged, port, CFS, delivered, empty back) cannot be before the Shipped on board date of the booking.
+-- 4. ff_containers.created_at: from now on every container of a list gets its own moment, so a new list stays in the order it was typed or pasted.
 -- Undo: 4035_undo.sql
 set local lock_timeout = '5s';
 do $g$ begin if exists (select 1 from public._functions_before where migration = 4035) then raise exception '4035 has already been run. Nothing was changed.'; end if; end $g$;
@@ -44,5 +45,6 @@ end'],
     execute replace(d, f[2], f[3]);
   end loop;
 end $x$;
+alter table public.ff_containers alter column created_at set default clock_timestamp();
 insert into public._functions_before (migration, signature, body) values (4035, '(done)', 'select 1');
 notify pgrst, 'reload schema';

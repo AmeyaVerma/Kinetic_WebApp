@@ -204,7 +204,7 @@ export function KlBoxWork({ b, extra = [], locked = false, headed = true }: { b:
               })}</tbody>
             </table>
           </div>
-          {doubts.length > 0 && <div className="space-y-1 border-t border-border px-5 py-2.5 text-[13px] font-medium text-warning" role="note" data-testid="kl-date-doubts">{doubts.map((w) => <p key={w}>{w}</p>)}</div>}
+          {doubts.length > 0 && <div className="space-y-1 border-t border-border px-5 py-2.5 text-[13px] font-medium text-amber-700 dark:text-amber-300" role="note" data-testid="kl-date-doubts">{doubts.map((w) => <p key={w}>{w}</p>)}</div>}
           {boxes.filter((x) => customs === x.no && x.row).map((x) => <CustomsHold key={x.no} b={b} r={x.row as KlBoxRow} canEdit={canEdit} admin={admin} onClose={() => { setCustoms(null); document.getElementById(`customs-btn-${x.no}`)?.focus() }} onSaved={() => changed(b.id)} />)}
 
           <div className="cd-foot flex flex-wrap items-center justify-between gap-x-6 gap-y-1 border-t border-border px-5 py-3 text-[12px] text-text-muted">

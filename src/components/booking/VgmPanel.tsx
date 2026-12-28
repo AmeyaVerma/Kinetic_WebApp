@@ -71,7 +71,7 @@ export function VgmPanel({ booking, canEdit, actor }: { booking: Booking; canEdi
                 <Button size="sm" onClick={() => void save(no)}>Declare VGM</Button>
               </>
             ) : <span className="text-xs text-red-600">VGM missing</span>}
-            {(d?.w ? (vgmProblem(d.w) ? [] : doubts(no, d.w)) : have ? doubts(no, have.weight_kg) : []).map((t) => <span key={t} role="note" className="w-full text-xs text-wa">{t}</span>)}
+            {(d?.w ? (vgmProblem(d.w) ? [] : doubts(no, d.w)) : have ? doubts(no, have.weight_kg) : []).map((t) => <span key={t} role="note" className="w-full text-xs text-amber-700 dark:text-amber-300">{t}</span>)}
           </div>
         )
       })}

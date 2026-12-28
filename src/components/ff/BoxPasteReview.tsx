@@ -42,8 +42,8 @@ export function BoxPasteReview({ list, rows, from, types, booked, busy, onSave, 
           </tbody>
         </table>
       </div>
-      {gone.length > 0 && <p className="mt-2 text-wa" role="note">{gone.length} number{gone.length === 1 ? '' : 's'} that {gone.length === 1 ? 'is' : 'are'} on the booking now will be replaced (crossed out above). The dates, seal and weights of {gone.length === 1 ? 'that row' : 'those rows'} stay, unless the list has its own.</p>}
-      {fresh > 0 && <p className="mt-2 text-wa" role="note">{fresh} container{fresh === 1 ? ' has' : 's have'} no free row, so {fresh === 1 ? 'a new row is' : 'new rows are'} added{rows.length + fresh > booked ? `: the booked number of containers goes from ${booked} to ${rows.length + fresh}` : ''}.</p>}
+      {gone.length > 0 && <p className="mt-2 text-amber-700 dark:text-amber-300" role="note">{gone.length} number{gone.length === 1 ? '' : 's'} that {gone.length === 1 ? 'is' : 'are'} on the booking now will be replaced (crossed out above). The dates, seal and weights of {gone.length === 1 ? 'that row' : 'those rows'} stay, unless the list has its own.</p>}
+      {fresh > 0 && <p className="mt-2 text-amber-700 dark:text-amber-300" role="note">{fresh} container{fresh === 1 ? ' has' : 's have'} no free row, so {fresh === 1 ? 'a new row is' : 'new rows are'} added{rows.length + fresh > booked ? `: the booked number of containers goes from ${booked} to ${rows.length + fresh}` : ''}.</p>}
       <div className="mt-3 flex flex-wrap gap-2">
         <Button size="sm" disabled={busy || !plan.length} onClick={() => onSave(plan)} data-testid="paste-save">{busy ? 'Saving…' : `Save ${plan.length} container${plan.length === 1 ? '' : 's'}`}</Button>
         <Button size="sm" variant="ghost" disabled={busy} onClick={onClose}>Leave as it was</Button>

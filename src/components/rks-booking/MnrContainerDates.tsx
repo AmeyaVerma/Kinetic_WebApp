@@ -39,7 +39,7 @@ const Pill = ({ tone, children }: { tone: PillTone; children: React.ReactNode })
 /** The last day to give the empty back, coloured like the MNR list: over is red, 3 or fewer days left is amber. */
 function LastDay({ x }: { x: MnrBox }) {
   if (isBack(x)) return <Pill tone="green">Back</Pill>
-  const plan = plannedBack(x), planned = plan ? <span className="mt-0.5 block text-[11.5px] text-warning">Return planned {bkDate(plan)}, not back yet</span> : null
+  const plan = plannedBack(x), planned = plan ? <span className="mt-0.5 block text-[11.5px] text-amber-700 dark:text-amber-300">Return planned {bkDate(plan)}, not back yet</span> : null
   if (daysNotSet(x)) return <span className="inline-block"><Pill tone="red">Free days not set</Pill>{planned}</span>
   if (!x.free_ends_on) return planned ?? <span className="text-text-muted" title="Counted once the container has arrived, or the DO is in">—</span>
   const left = x.days_left ?? 0

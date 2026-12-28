@@ -48,7 +48,7 @@ export function readBoxList(text: string): PastedBox[] {
       return { line, no, type: '', seal: '', custom: '', packages: '', net: '', gross: '', problem }
     }
     if (nos.length > 1) { for (const no of nos) out.push(box(no)); return } // numbers alone, several on a line
-    const b = box(nos[0])
+    const b = box(nos[0] ?? '')
     const put = (f: Field, v: string) => { if (f !== 'skip' && f !== 'no' && v && !/^[-–—]$/.test(v)) b[f] = f === 'packages' || f === 'net' || f === 'gross' ? digits(v) : f === 'type' ? v : v.toUpperCase() }
     if (cols && /\t|[;|,]/.test(joined)) parts.forEach((v, i) => put(cols![i] ?? 'skip', v))
     else {

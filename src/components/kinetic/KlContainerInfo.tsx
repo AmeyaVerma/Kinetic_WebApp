@@ -171,7 +171,7 @@ export function KlContainerInfo({ booking, allocated, onCount, locked }: { booki
                               ? <ContainerNoCell value={r.d.containerNo} placeholder={`Container ${r.idx + 1}`} containers={containers} onChange={(v) => setCell(r, 'containerNo', v)} />
                               : <span className="bk-mono">{r.no || <span className="bk-muted">No number yet</span>}</span>}
                           {bad && <span className="block text-[11px] bk-warning">{bad}</span>}
-                          {doubts(r).map((t) => <span key={t} role="note" className="mt-0.5 block max-w-[15rem] whitespace-normal text-[11px] leading-tight bk-warning">{t}</span>)}
+                          {doubts(r).map((t) => <span key={t} role="note" className="mt-0.5 block max-w-[15rem] whitespace-normal text-[11px] leading-tight text-amber-700 dark:text-amber-300">{t}</span>)}
                         </td>
                         <td data-label="Type" className="align-top">{canType
                           ? <div className="min-w-[96px]"><MasterPicker master="container_type" value={r.d.containerType} placeholder={r.box ? r.box.sizeGroup : '20GP, 40HC'}

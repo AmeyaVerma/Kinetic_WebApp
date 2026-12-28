@@ -25,6 +25,8 @@ import { useCloneBooking } from '../booking/CloneBookingButton'
 import { BackLink } from '../ui/BackLink'
 import { KL_STATUS_CHIP } from './klStatusChip'
 import { useCloseAsked } from './klLcVersion'
+import { useDatesAsked } from './klBoxesChanged'
+import { askedStep } from '../../lib/klBoxes'
 
 /**
  * The top of a Kinetic NVOCC booking (S12, D10), in the shape of the freight one: who, where and which vessel in one line, the ship over the eight stages, and one main

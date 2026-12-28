@@ -479,7 +479,7 @@ function ContainersStep({ form, set, free, msds, setMsds }: { form: NvForm; set:
             </button>
             {lines.length > 0 && !problems.length && <span className="bk-caption">{total} container{total === 1 ? '' : 's'} in all. Box numbers are allocated after the booking is made.</span>}
           </div>
-          {total > MANY && <p className="text-[12px] font-medium text-warning" role="note">{total} containers on one booking. Is that right?</p>}
+          {total > MANY && <p className="text-[12px] font-medium text-amber-700 dark:text-amber-300" role="note">{total} containers on one booking. Is that right?</p>}
         </div>
       </BkCard>
       <BkCard title="Free days, yard and surveyor">
@@ -504,7 +504,7 @@ function ContainersStep({ form, set, free, msds, setMsds }: { form: NvForm; set:
             <MasterPicker master="package_type" value={form.packageType} onPick={(p) => set('packageType', p.name)} onClear={() => set('packageType', '')} placeholder="Bundles, cartons, pallets" />
           </Field>
           <Field label="Gross weight (kg)"><input className="bk-input" inputMode="decimal" value={form.grossWeight} onChange={(e) => set('grossWeight', e.target.value.replace(/[^0-9.]/g, ''))} /></Field>
-          {heavy && <p className="text-[12px] font-medium text-warning sm:col-span-3" role="note">{heavy}</p>}
+          {heavy && <p className="text-[12px] font-medium text-amber-700 dark:text-amber-300 sm:col-span-3" role="note">{heavy}</p>}
           <Field label="Hazardous cargo" wide>
             <Tick checked={form.hazardous} onChange={(v) => set('hazardous', v)} label="This cargo is hazardous" />
           </Field>

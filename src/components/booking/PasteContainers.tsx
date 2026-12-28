@@ -51,7 +51,7 @@ export function PasteContainers({ existing, disabled, onAdd, fleet, rows, types 
           ))}
         </div>
       )}
-      {total > rows && rows > 0 && <p className="text-xs text-wa" role="note">The booking has {rows} container{rows === 1 ? '' : 's'}. With this list the number goes to {total}.</p>}
+      {total > rows && rows > 0 && <p className="text-xs text-amber-700 dark:text-amber-300" role="note">The booking has {rows} container{rows === 1 ? '' : 's'}. With this list the number goes to {total}.</p>}
       <div className="flex items-center gap-2">
         <Button
           size="sm"
