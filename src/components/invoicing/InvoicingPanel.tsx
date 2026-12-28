@@ -1,3 +1,4 @@
+import { ConnectBilled } from './ConnectBilled'
 import { useBackState } from '../../lib/backState'
 import { useCompanyKind, useFfKind, useRksLook } from '../../lib/company'
 import { useAccess } from '../../lib/access'
@@ -399,6 +400,7 @@ export function InvoicingPanel({
       </div>}
 
       {toLink > 0 && <p className="text-[13px] font-semibold text-er" data-testid="purchase-to-link">{toLink} purchase payment{toLink === 1 ? '' : 's'} to link</p>}
+      {buys?.may_add && <ConnectBilled ffId={ff?.id} bookingRef={ff ? undefined : booking?.ref} docs={buys.docs} land={sp.get('connect') === '1'} />}
       {buySaid && <p role={buySaid.ok ? 'status' : 'alert'} className={`text-[13px] ${buySaid.ok ? 'text-ok' : 'text-er'}`}>{buySaid.text}</p>}
       <div className="overflow-x-auto">
         {receiptFor && <ReceiptsDialog invoice={receiptFor} onClose={() => setReceiptFor(null)} onChanged={() => { void load(); onChanged?.() }} />}
