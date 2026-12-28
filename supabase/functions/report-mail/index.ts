@@ -12,6 +12,7 @@
 // verify_jwt stays on. The caller must be the person who filed the report, and only within 10 minutes of filing it,
 // so nobody can use this to mail old reports again or to mail reports of other people.
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4'
+import { logged } from '../_shared/runLog.ts'
 
 const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-sd-company' }
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...cors, 'Content-Type': 'application/json' } })
@@ -30,7 +31,7 @@ async function sendMail(to: string[], cc: string[], subject: string, text: strin
   return r.ok ? null : `The mail service refused it (${r.status}).`
 }
 
-Deno.serve(async (req) => {
+Deno.serve(logged('report-mail', async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors })
   if (req.method !== 'POST') return json({ error: 'POST only' }, 405)
   const auth = req.headers.get('Authorization')
@@ -76,4 +77,4 @@ Deno.serve(async (req) => {
 
   const err = await sendMail(list(Deno.env.get('REPORT_MAIL_TO')), list(Deno.env.get('REPORT_MAIL_CC')), subject, text, html)
   return err ? json({ sent: false, error: err }, 502) : json({ sent: true })
-})
+}))

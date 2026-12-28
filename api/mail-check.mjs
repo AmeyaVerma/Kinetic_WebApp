@@ -10,6 +10,8 @@ export default async function handler(req, res) {
   const need = ['MAIL_IMAP_HOST', 'MAIL_IMAP_USER', 'MAIL_IMAP_PASS', 'MAIL_TENANT_ID', 'SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY']
   if (need.some((k) => !env[k])) return res.status(200).json({ configured: false })
   if (req.method !== 'POST') return res.status(405).json({ message: 'POST only' })
+  const started = Date.now()
+  let log = async () => {}
   try {
     const { createClient } = await import('@supabase/supabase-js')
     const token = String(req.headers.authorization || '').replace(/^Bearer /i, '')
@@ -19,6 +21,8 @@ export default async function handler(req, res) {
     const { data: prof } = await admin.from('profiles').select('status').eq('id', u.user.id).maybeSingle()
     // the person must be active and belong to the company whose mailbox this is; being Admin of a sister company is not enough
     if (prof?.status !== 'Active' || !(await userMayUse(admin, u.user.id, env.MAIL_TENANT_ID))) return res.status(403).json({ message: 'Not allowed' })
+    // one row for each check, for Settings, System health
+    log = async (ok) => { await admin.from('job_log').insert({ name: 'mail-check', tenant_id: env.MAIL_TENANT_ID, started_at: new Date(started).toISOString(), ms: Date.now() - started, ok, error: ok ? null : 'The mailbox could not be read.' }).then(() => {}, () => {}) }
     const { ImapFlow } = await import('imapflow')
     const { simpleParser } = await import('mailparser')
     const client = new ImapFlow({ host: env.MAIL_IMAP_HOST, port: 993, secure: true, auth: { user: env.MAIL_IMAP_USER, pass: env.MAIL_IMAP_PASS }, logger: false, connectionTimeout: 20_000, greetingTimeout: 20_000, socketTimeout: 40_000 })
@@ -34,9 +38,11 @@ export default async function handler(req, res) {
       }
     } finally { lock.release() }
     await client.logout()
+    await log(true)
     return res.status(200).json({ configured: true, read })
   } catch (e) {
     console.error('mail-check', e)
+    await log(false)
     return res.status(500).json({ configured: true, message: 'Mail check failed. Try again in a few minutes.' })
   }
 }

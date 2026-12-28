@@ -16,6 +16,7 @@
 // Actions: connect, disconnect, test, sync, contacts, ledger, push, refresh, status_sweep.
 // UNTESTED against a live Zoho organisation: the request shapes follow the Zoho Books v3 API and must be checked on connect day.
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4'
+import { logged } from '../_shared/runLog.ts'
 
 /** Plan 18 Dec S4: copies the company address's x-sd-company header (SQL 1200) onto the caller's own client, so on
     rks.shippingdesk.in the caller's reads and auth_tenant_id() are RKS's, whatever company another tab has saved. */
@@ -172,7 +173,7 @@ async function wrote(p: PromiseLike<{ error: { message: string } | null }>, what
 const BILL_STATUS: Record<string, string> = { draft: 'Draft', open: 'Open', overdue: 'Overdue', partially_paid: 'Part paid', paid: 'Paid', void: 'Void' }
 const STATUS: Record<string, string> = { draft: 'Draft', sent: 'Sent', viewed: 'Sent', partially_paid: 'Sent', paid: 'Paid', overdue: 'Overdue', void: 'Void' }
 
-Deno.serve(async (req) => {
+Deno.serve(logged('zoho-invoice', async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors })
   try {
     const url = Deno.env.get('SUPABASE_URL')!
@@ -620,7 +621,7 @@ Deno.serve(async (req) => {
   } catch (e) {
     return fail(e instanceof ZohoDown ? 503 : 500, e instanceof Error ? e.message : 'Zoho call failed')
   }
-})
+}))
 
 /** What the database gave for one push (zoho_begin_push, zoho_begin_bill): the rules are checked and this push holds the lock. */
 interface Ctx { lock?: string; invoice?: Record<string, unknown>; bill?: Record<string, unknown>; lines: Record<string, unknown>[]; zoho_contact_id: string; ship: Record<string, unknown>; mode?: string; zoho_invoice_id?: string; by?: string | null }

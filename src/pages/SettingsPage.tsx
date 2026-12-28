@@ -1,5 +1,6 @@
 import { LoginCodeSection } from '../components/settings/LoginCodeSection'
 import { passwordProblem } from '../lib/password'
+import { SystemHealthTab } from '../components/admin/SystemHealthTab'
 import { ErrorLogTab } from '../components/admin/ErrorLogTab'
 import { ExportLogTab } from '../components/admin/ExportLogTab'
 import { DevicesSection } from '../components/settings/DevicesSection'
@@ -54,7 +55,7 @@ import { KycBlockSwitch } from '../components/kyc/KycBlock'
 const inputCls =
   'w-full rounded-input border border-border bg-surface px-3 py-2 text-fs-body text-text placeholder:text-text-muted focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent'
 
-type TabKey = 'company' | 'zoho' | 'documents' | 'nvocc' | 'numbers' | 'lifecycle' | 'email' | 'integrations' | 'logs' | 'bin' | 'workbooks' | 'problems' | 'notifications' | 'appearance' | 'profile' | 'security'
+type TabKey = 'company' | 'zoho' | 'documents' | 'nvocc' | 'numbers' | 'lifecycle' | 'email' | 'integrations' | 'logs' | 'bin' | 'workbooks' | 'problems' | 'health' | 'notifications' | 'appearance' | 'profile' | 'security'
 /** RKS final (241): these four are personal and live on My settings at RKS. */
 const PERSONAL: TabKey[] = ['profile', 'appearance', 'security', 'notifications']
 const SAFETY_KEYS = ['settings.safety_readiness.view', 'settings.safety_bin.view', 'settings.safety_close.view', 'settings.safety_export.view', 'settings.safety_email.view']
@@ -64,7 +65,7 @@ const SETTINGS_SECTIONS: { title: string; keys: TabKey[] }[] = [
   { title: 'Lifecycle', keys: ['lifecycle'] },
   { title: 'Connections', keys: ['integrations', 'zoho'] },
   { title: 'Data and safety', keys: ['bin', 'workbooks'] },
-  { title: 'Logs and support', keys: ['logs', 'problems'] },
+  { title: 'Logs and support', keys: ['health', 'logs', 'problems'] },
 ]
 
 const ALL_TABS: { key: TabKey; label: string; admin: boolean; rksOnly?: boolean; kineticOnly?: boolean; rksFinal?: boolean }[] = [
@@ -87,6 +88,7 @@ const ALL_TABS: { key: TabKey; label: string; admin: boolean; rksOnly?: boolean;
   { key: 'bin', label: 'Bin and year close', admin: true, rksFinal: true },
   { key: 'workbooks', label: 'Workbook library', admin: true, rksFinal: true },
   { key: 'problems', label: 'Problem reports', admin: true, rksFinal: true },
+  { key: 'health', label: 'System health', admin: true, rksFinal: true },
   { key: 'notifications', label: 'Notifications', admin: false },
   { key: 'appearance', label: 'Appearance', admin: false },
   { key: 'profile', label: 'Profile', admin: false },
@@ -230,6 +232,7 @@ export function SettingsPage() {
         {/* F142 (25 Dec): RKS's maintenance switch sits with the safety settings, away from the Save buttons of the Company tab */}
         {tab === 'bin' && rksCo && isAdmin && <MaintenanceCard />}
         {tab === 'workbooks' && isRks && isAdmin && <AdminDatabasePage embedded />}
+        {tab === 'health' && isRks && isAdmin && <SystemHealthTab />}
         {tab === 'problems' && isRks && isAdmin && <ProblemReportsTab />}
         {tab === 'notifications' && (
           <SectionCard icon={Bell} title="Notifications">
