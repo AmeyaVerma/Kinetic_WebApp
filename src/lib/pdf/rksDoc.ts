@@ -26,6 +26,7 @@ export function rksDocFromInvoice(s: InvoiceSnapshot, note?: NoteSnapshot | null
   const lines: RksLine[] = s.lines.map((l) => ({
     n: l.n, name: l.name, sub: [l.narration].filter((x): x is string => !!x), sac: l.sac, qty: l.qty, uom: l.uom || 'NOS',
     rate: l.rate, cur: l.cur && l.cur !== s.currency ? l.cur : null, fcRate: l.fcRate, fx: l.fx,
+    ...(l.discount > 0 ? { discount: l.discount, discountPct: l.discountPct } : {}),
     taxable: l.taxable, gstRate: s.taxType === 'ZERO_RATED_LUT' ? 0 : l.gstRate, cgst: l.cgst, sgst: l.sgst, igst: l.igst, amount: l.amount,
   }))
   const remarks: string[] = []
