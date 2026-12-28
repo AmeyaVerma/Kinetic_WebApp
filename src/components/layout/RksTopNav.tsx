@@ -148,7 +148,7 @@ export function RksTopNav() {
   // E5 (switch menu_fit): Kinetic's long menu fits, or shows that there is more
   const fit = useFeature('menu_fit') && kind === 'kinetic'
   // Kinetic (21 Dec): the bar is drawn from Kinetic's own menu (KL_NAV), so NVOCC bookings and Enquiries are on it.
-  // Home, Freight forwarding and Delivery orders show as links; NVOCC, MNR (28 Dec), Finance and Control open as menus.
+  // Home shows as a link; NVOCC, Freight forwarding, MNR (28 Dec), Finance and Control open as menus.
   // the simple bookings list has its own search box, so a phone does not show two (22 Dec)
   const ownSearch = useSimpleBookings() && pathname === '/freight'
   // F179: on a phone the bar took about 160 px of every page. Away from Home the search box waits behind an icon, and closes again on the next page.
@@ -165,7 +165,7 @@ export function RksTopNav() {
   // Finance belong to Company report there, so it stays lit on them.
   const md = useMdView()
   const groups: { key: string; title?: string; items: BarItem[]; inline?: boolean }[] = kind === 'kinetic'
-    ? KL_NAV_GROUPS.map((g) => ({ key: g.key, title: g.title, inline: md || !['nvocc', 'mnr', 'finance', 'control'].includes(g.key), items: klVisible.filter((i) => i.group === g.key) })).filter((g) => g.items.length)
+    ? KL_NAV_GROUPS.map((g) => ({ key: g.key, title: g.title, inline: md || !['nvocc', 'ff', 'mnr', 'finance', 'control'].includes(g.key), items: klVisible.filter((i) => i.group === g.key) })).filter((g) => g.items.length)
       .map((g) => (g.items.length === 1 && g.items[0].alone ? { ...g, items: [{ ...g.items[0], label: g.items[0].alone }] } : g))
     : RKS_NAV_GROUPS.map((g) => ({ ...g, items: visible.filter((i) => (i.group ?? 'control') === g.key).sort(byNavRank) })).filter((g) => g.items.length)
   // the MD's row holds two addresses of the bookings page (Bookings and Rates), and at Kinetic his approvals and agents belong to Invoicing and SOA

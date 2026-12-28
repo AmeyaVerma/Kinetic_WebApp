@@ -105,8 +105,8 @@ export const navShownFor = (item: Pick<NavItem, 'only'>, kind: CompanyKind): boo
   !item.only || (Array.isArray(item.only) ? item.only.includes(kind) : item.only === kind)
 
 /**
- * Kinetic menu (audit rows 003/004, Ameya 17 Dec 18:02-18:04; Siddharth, 28 Dec): Home, the NVOCC menu, Freight
- * forwarding, Delivery orders, then the MNR, Finance and Control menus. About 15 items, so nothing scrolls at 992 px height. RKS keeps NAV_ITEMS above, unchanged.
+ * Kinetic menu (audit rows 003/004, Ameya 17 Dec 18:02-18:04; Siddharth, 28 Dec): Home, then the
+ * NVOCC, Freight forwarding, MNR, Finance and Control menus. About 15 items, so nothing scrolls at 992 px height. RKS keeps NAV_ITEMS above, unchanged.
  * Pages folded in (as RKS does): Free days & D&D, MNR tracking and M&R are one page; BL & manifest and DO desk are "Documents";
  * Requests is a tab of Approvals; HR a tab of People and Permissions; Agency agreements and Agent logins tabs of Master data.
  * Tracker, Agents, Customers, Help, Bin and year close and the Workbook library stay where RKS puts them (off the rail:
@@ -134,8 +134,7 @@ export interface KlNavItem {
 export const KL_NAV_GROUPS: { key: KlNavGroup; title?: string; divider?: boolean }[] = [
   { key: 'main' },
   { key: 'nvocc', title: 'NVOCC' },
-  // no heading (it would repeat the item's name); a thin line sets it apart
-  { key: 'ff', divider: true },
+  { key: 'ff', title: 'Freight forwarding' },
   { key: 'mnr', title: 'MNR' },
   { key: 'finance', title: 'Finance' },
   { key: 'control', title: 'Control' },
@@ -151,12 +150,15 @@ export const KL_NAV: KlNavItem[] = [
   { label: 'Local charges', path: '/local-charges', icon: Anchor, modules: ['accounts'], group: 'nvocc' },
   // Change 6 at Kinetic (19 Dec, owner: "Admin only"): the same Enquiries page and tables as RKS (SQL 1560, company-scoped, Admin only)
   { label: 'Enquiries', path: '/enquiries', icon: Handshake, modules: ['nvocc', 'freight'], group: 'nvocc', adminOnly: true },
-  { label: 'Freight forwarding', path: '/freight', icon: Boxes, modules: ['freight'], group: 'ff' },
+  // Siddharth, 28 Dec: the freight jobs' own menu; `alone` is the name where it stands without the menu's heading
+  { label: 'Bookings', alone: 'Freight forwarding', path: '/freight', icon: Boxes, modules: ['freight'], group: 'ff' },
+  // 4013: the MNR page of RKS for the freight jobs
+  { label: 'MNR', alone: 'Freight MNR', path: '/mnr-tracking', icon: Container, modules: ['freight'], group: 'ff' },
   // E2: the freight DOs the line gives; our own NVOCC DOs stay on the DO desk inside Documents
   { label: 'Delivery orders', path: '/delivery-orders', icon: ClipboardCheck, modules: ['freight'], group: 'ff', feature: 'delivery_orders' },
   // Siddharth, 28 Dec: the parts of the old "Free days & M&R" page each have their own line here, so the page has no row of tabs. Tracking holds the NVOCC containers and the freight jobs (the MNR page of RKS)
   { label: 'Repairs', path: '/free-days?tab=repairs', icon: Wrench, modules: ['mnr'], group: 'mnr', also: ['/mnr'] },
-  { label: 'Tracking', path: '/free-days?tab=tracking', icon: MapPin, modules: ['nvocc', 'freight'], group: 'mnr', also: ['/free-days', '/mnr-tracking', '/fleet/moves'] },
+  { label: 'Tracking', path: '/free-days?tab=tracking', icon: MapPin, modules: ['nvocc', 'freight'], group: 'mnr', also: ['/free-days', '/mnr-tracking/nvocc', '/fleet/moves'] },
   { label: 'Seals', path: '/free-days?tab=seals', icon: Tag, modules: ['mnr', 'nvocc'], group: 'mnr' },
   { label: 'Free days', path: '/free-days?tab=dnd', icon: Clock, modules: ['dnd'], group: 'mnr', also: ['/dnd', '/detention'] },
   { label: 'Fleet', path: '/fleet', icon: Container, modules: ['fleet'], group: 'mnr', also: ['/master/containers'] },

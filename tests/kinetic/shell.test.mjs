@@ -22,7 +22,8 @@ assert.deepEqual(KL_NAV.map((i) => [i.group, i.path, i.label]), [
   ['nvocc', '/bl-approvals', 'BL approvals'],
   ['nvocc', '/local-charges', 'Local charges'],
   ['nvocc', '/enquiries', 'Enquiries'],
-  ['ff', '/freight', 'Freight forwarding'],
+  ['ff', '/freight', 'Bookings'],
+  ['ff', '/mnr-tracking', 'MNR'],
   ['ff', '/delivery-orders', 'Delivery orders'],
   ['mnr', '/free-days?tab=repairs', 'Repairs'],
   ['mnr', '/free-days?tab=tracking', 'Tracking'],
@@ -44,10 +45,10 @@ assert.deepEqual(KL_NAV.map((i) => [i.group, i.path, i.label]), [
 const order = KL_NAV_GROUPS.map((g) => g.key)
 assert.ok(KL_NAV.every((it, i) => i === 0 || order.indexOf(KL_NAV[i - 1].group) <= order.indexOf(it.group)), 'groups out of order'); ok('items sit in group order')
 const always = KL_NAV.filter((i) => !i.feature)
-assert.ok(always.length <= 21, 'too many rail items'); ok(`rail has ${always.length} items without a switch`)
+assert.ok(always.length <= 22, 'too many rail items'); ok(`rail has ${always.length} items without a switch`)
 assert.deepEqual(KL_NAV.filter((i) => i.feature).map((i) => [i.path, i.feature]), [['/bl-approvals', 'bl_approval_screen'], ['/delivery-orders', 'delivery_orders']]); ok('items of round two show only while their switch is on')
 assert.equal(new Set(KL_NAV.map((i) => i.path)).size, KL_NAV.length); ok('no duplicate paths')
-assert.equal(KL_NAV_GROUPS.find((g) => g.key === 'ff').title, undefined); ok('one-item Freight forwarding group has no heading repeating its item')
+assert.deepEqual(KL_NAV.filter((i) => i.alone).map((i) => i.alone), ['Freight forwarding', 'Freight MNR']); ok('the freight lines have their full name outside their menu')
 for (const gone of ['/tracker', '/agents', '/customers', '/admin/safety', '/admin/database', '/help', '/requests', '/hr', '/agreements', '/portal/agent', '/dnd', '/mnr', '/bl', '/do'])
   assert.ok(!KL_NAV.some((i) => i.path === gone), `${gone} should not be on the rail`)
 ok('folded pages and RKS off-rail pages are not rail items')
@@ -68,7 +69,7 @@ ok('MD menu: short, Agents and SOA only for that part, and every item opens')
 // ── Which rail item owns an address ──
 const owns = { '/home': '/home', '/nvocc/abc': '/nvocc', '/fleet': '/fleet', '/fleet/ABCU1234567': '/fleet', '/fleet/moves': '/free-days?tab=tracking', '/fleet/balance': '/fleet',
   '/free-days': '/free-days?tab=tracking', '/free-days?tab=Import': '/free-days?tab=tracking', '/free-days?tab=repairs': '/free-days?tab=repairs', '/free-days?tab=seals': '/free-days?tab=seals', '/free-days?tab=dnd': '/free-days?tab=dnd',
-  '/dnd': '/free-days?tab=dnd', '/mnr': '/free-days?tab=repairs', '/mnr/container-report': '/free-days?tab=repairs', '/mnr-tracking': '/free-days?tab=tracking', '/mnr-tracking/nvocc': '/free-days?tab=tracking',
+  '/dnd': '/free-days?tab=dnd', '/mnr': '/free-days?tab=repairs', '/mnr/container-report': '/free-days?tab=repairs', '/mnr-tracking': '/mnr-tracking', '/mnr-tracking/KLF1': '/mnr-tracking', '/mnr-tracking/nvocc': '/free-days?tab=tracking',
   '/documents': '/documents', '/bl': '/documents', '/do': '/documents', '/freight': '/freight', '/freight/KLF2627000001': '/freight',
   '/soa/nvocc/1': '/soa', '/approvals': '/approvals', '/requests': '/approvals', '/master/parties': '/master', '/agreements': '/master', '/portal/agent': '/master',
   '/hr': '/admin/users', '/people/9': '/admin/users', '/enquiries': '/enquiries', '/admin/safety': '/settings', '/me': null, '/freightx': null }

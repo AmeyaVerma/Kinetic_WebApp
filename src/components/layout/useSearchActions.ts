@@ -8,7 +8,7 @@ export function useSearchActions(): { actions: SearchAction[]; book: { page: '/f
   const { visible, klVisible, kind, isKl, access } = useKlNav()
   const simple = useSimpleView() // the MD reads, and creates nothing
   return useMemo(() => {
-    const menu: { path: string; label: string; labelFor?: Partial<Record<string, string>> }[] = isKl ? klVisible : visible
+    const menu: { path: string; label: string; alone?: string; labelFor?: Partial<Record<string, string>> }[] = isKl ? klVisible : visible
     const on = (p: string) => menu.some((i) => i.path === p)
     const book: { page: '/freight' | '/nvocc'; label: string }[] = []
     if (!simple && isKl && on('/nvocc')) book.push({ page: '/nvocc', label: 'New NVOCC booking' })
@@ -16,7 +16,7 @@ export function useSearchActions(): { actions: SearchAction[]; book: { page: '/f
     const invoice = !simple && (access.can('acc.invoice.create.use') || access.can(isKl ? 'kb.invoicing.use' : 'rb.invoicing.use'))
     const actions: SearchAction[] = book.map((b) => ({ id: `new:${b.page}`, title: b.label, subtitle: 'Type a customer after it to fill the customer in', to: `${b.page}?new=1`, also: 'create add booking shipment job ff' }))
     if (!simple && on('/enquiries')) actions.push({ id: 'new:enquiry', title: 'New enquiry', subtitle: 'Opens the enquiry form', to: '/enquiries?new=1', also: 'create add quote' })
-    for (const i of menu) actions.push({ id: `open:${i.path}`, title: `Open ${i.labelFor?.[kind] ?? i.label}`, subtitle: 'Page', to: i.path, also: ALSO[i.path] })
+    for (const i of menu) actions.push({ id: `open:${i.path}`, title: `Open ${i.alone ?? i.labelFor?.[kind] ?? i.label}`, subtitle: 'Page', to: i.path, also: ALSO[i.path] })
     if (!simple && !isKl && on('/freight') && ['dsr.import.view', 'dsr.export.view', 'dsr.sheets.view'].some((k) => access.can(k))) actions.push({ id: 'open:dsr', title: 'Open DSR', subtitle: 'Bookings, DSR view', to: '/freight?view=dsr', also: 'daily status report arrival sheet' })
     if (!simple && isKl && on('/nvocc')) actions.push({ id: 'open:nv-dsr', title: 'Open DSR', subtitle: 'NVOCC bookings, DSR view', to: '/nvocc?view=dsr', also: 'daily status report' })
     actions.push({ id: 'open:mine', title: 'Open My settings', subtitle: 'Profile, appearance, password, notifications', to: '/my-settings', also: 'dark mode theme password pin' })

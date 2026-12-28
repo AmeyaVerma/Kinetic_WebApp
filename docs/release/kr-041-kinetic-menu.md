@@ -6,8 +6,7 @@ Asked on 28 Dec 2026: Fleet and Free days inside an MNR dropdown only; Delivery 
 - First version (MNR and Documents menus) was held by Siddharth on 28 Dec; it was on the live site for about two minutes and taken back. This is the second version, from his messages the same day.
 - NVOCC is a menu: NVOCC bookings, Documents, BL approvals, Local charges, Enquiries (Admin only, as before).
 - MNR is a menu: Repairs, Tracking, Seals, Free days, Fleet. The page "Free days & M&R" has no row of tabs any more; each line of the menu opens its part. The old addresses still open the right part.
-- "Freight MNR" is no line of its own: Tracking has the same list under "Freight jobs".
-- Freight forwarding and Delivery orders are plain links. Finance no longer holds Local charges.
+- Freight forwarding is a menu: Bookings, MNR (the freight jobs), Delivery orders. Finance no longer holds Local charges.
 - Everyone sees only what their rights open, as before.
 
 ## What did not change
