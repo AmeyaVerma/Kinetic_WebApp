@@ -50,7 +50,8 @@ import { registerServiceWorker } from './lib/push'
 import { installVersionWatch } from './lib/appVersion'
 import { installSaveFeedback } from './lib/saveFeedback'
 import { installMotion } from './lib/motionKit'
-import { Toaster, toastError } from './components/ui/Toast'
+import { Toaster, toastNote } from './components/ui/Toast'
+import './lib/backGuard' // before the router
 import { installNumberBoxes } from './lib/numberBoxes'
 import { useAuthStore } from './store/useAuthStore'
 import { companyKindOf } from './lib/company'
@@ -68,7 +69,7 @@ void supabase.auth.getSession().then(({ data }) => { if (data.session) void warm
 installVersionWatch()
 // Every Save / Update / Submit press shows Saved, or why it was not saved (Ameya, Dec 17). RKS only: the open RKS company, or the RKS portal tab.
 installMotion()
-installNumberBoxes(toastError) // the wheel never changes a number; several Excel cells never become one
+installNumberBoxes(toastNote) // the wheel never changes a number; several Excel cells never become one
 startFeatures() // the open company's switches (SQL 3620)
 installSaveFeedback(() => {
   const s = useAuthStore.getState()

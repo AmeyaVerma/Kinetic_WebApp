@@ -6,19 +6,21 @@ import { MTick } from './motionKit'
 import { reportThisError, useReport } from './reportStore'
 
 type Tone = 'plain' | 'ok' | 'error'
-interface ToastItem { id: number; text: string; tone: Tone }
-const useToasts = create<{ items: ToastItem[]; pushed: number; push: (t: string, tone?: Tone) => void; drop: (id: number) => void }>((set) => ({
+interface ToastItem { id: number; text: string; tone: Tone; stays?: boolean }
+const useToasts = create<{ items: ToastItem[]; pushed: number; push: (t: string, tone?: Tone, stays?: boolean) => void; drop: (id: number) => void }>((set) => ({
   items: [],
   pushed: 0,
-  push: (text, tone = 'plain') => {
+  push: (text, tone = 'plain', stays) => {
     const id = Date.now() + Math.random()
-    set((s) => ({ items: [...s.items, { id, text, tone }].slice(-3), pushed: s.pushed + 1 }))
+    set((s) => ({ items: [...s.items, { id, text, tone, stays }].slice(-3), pushed: s.pushed + 1 }))
   },
   drop: (id) => set((s) => ({ items: s.items.filter((x) => x.id !== id) })),
 }))
 
 /** Small confirmation, bottom right, gone after about 2.2 s. The undo bar (UndoBar) is separate and keeps working. */
 export function toast(text: string) { useToasts.getState().push(text) }
+/** The same, but it stays 8 s: a sentence to read, which is not an error. */
+export function toastNote(text: string) { useToasts.getState().push(text, 'plain', true) }
 /** A green "Saved" style confirmation with a tick. */
 export function toastOk(text: string) { useToasts.getState().push(text, 'ok') }
 /** A red message that stays 8 s (or until closed), for a save that did not go through. */
@@ -35,7 +37,7 @@ const LOOK: Record<Tone, string> = {
 function One({ item }: { item: ToastItem }) {
   const drop = useToasts((s) => s.drop)
   const canReport = useReport((s) => s.ready)
-  const life = item.tone === 'error' ? 8000 : 2200
+  const life = item.tone === 'error' || item.stays ? 8000 : 2200
   useEffect(() => { const t = setTimeout(() => drop(item.id), life); return () => clearTimeout(t) }, [item.id, life, drop])
   // Motion 12 (RKS): the ok tick draws itself, and a thin line along the bottom runs out over the toast's life
   const [moving] = useState(motionOn)

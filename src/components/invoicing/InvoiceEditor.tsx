@@ -651,7 +651,8 @@ export function InvoiceEditor({
   // calculated cells: a clearly darker grey than the white cells you can type in; they are plain text, so they cannot be focused or typed in
   const calc = 'bg-hov tabular-nums text-ink'
   // 28 Dec: Total and the last buttons stay in sight at the right when the table is wider than its card
-  const stay = 'sticky shadow-[inset_1px_0_0_var(--border)]'
+  const stay = 'sticky z-[1] shadow-[inset_1px_0_0_var(--border)]'
+  const solid = { backgroundColor: 'var(--surface)' }, solidCalc = { ...solid, backgroundImage: 'linear-gradient(var(--hov, var(--surface-2)), var(--hov, var(--surface-2)))' } // nothing shines through from the columns under them
   // the green button says what it makes: a Tax Invoice, a Credit Note or a Debit Note
   const createLabel = docType === 'credit_note' ? 'Create Credit Note' : docType === 'debit_note' ? 'Create Debit Note' : 'Create Tax Invoice'
   const isIgst = taxType === 'IGST'
@@ -849,7 +850,7 @@ export function InvoiceEditor({
               <th className={`px-2 py-2 text-right ${calc}`}>Amount{lineFx ? ` (${currency})` : ''}</th><th className="px-2 py-2 text-right"><span title={isRks ? 'A percentage of the line' : `An amount in ${currency}, not a percentage`}>{isRks ? 'Discount %' : `Discount (${currency})`}</span></th><th className={`px-2 py-2 text-right ${calc}`}>Taxable</th>
               {isIgst && <><th className="px-2 py-2 text-right">IGST %</th><th className={`px-2 py-2 text-right ${calc}`}>IGST amt</th></>}
               {isSplit && <><th className="px-2 py-2 text-right" title="CGST and SGST are always the same rate: changing one changes the other">CGST %</th><th className={`px-2 py-2 text-right ${calc}`}>CGST amt</th><th className="px-2 py-2 text-right" title="CGST and SGST are always the same rate: changing one changes the other">SGST %</th><th className={`px-2 py-2 text-right ${calc}`}>SGST amt</th></>}
-              <th className={`px-2 py-2 text-right ${calc} ${stay} ${locked ? 'right-0' : 'right-[56px]'}`}>Total</th><th className={locked ? 'w-0' : `w-[56px] min-w-[56px] bg-surface ${stay} right-0`} />
+              <th className={`px-2 py-2 text-right ${calc} ${stay} ${locked ? 'right-0' : 'right-[56px]'}`} style={solidCalc}>Total</th><th className={locked ? 'w-0' : `w-[56px] min-w-[56px] ${stay} right-0`} style={solid} />
             </tr>
           </thead>
           <tbody>
@@ -878,8 +879,8 @@ export function InvoiceEditor({
                   <td className={`px-2 py-2 whitespace-nowrap text-right font-mono tabular-nums text-[13px] ${calc}`}>{money(c.taxable)}</td>
                   {isIgst && <><td className={`px-2 py-2 text-right ${locked ? calc : ''}`}>{gstCell(l, 1)}</td><td className={`px-2 py-2 whitespace-nowrap text-right font-mono tabular-nums text-[13px] ${calc}`}>{money(c.igst)}</td></>}
                   {isSplit && <><td className={`px-2 py-2 text-right ${locked ? calc : ''}`}>{gstCell(l, 2, 'CGST')}</td><td className={`px-2 py-2 whitespace-nowrap text-right font-mono tabular-nums text-[13px] ${calc}`}>{money(c.cgst)}</td><td className={`px-2 py-2 text-right ${locked ? calc : ''}`}>{gstCell(l, 2, 'SGST')}</td><td className={`px-2 py-2 whitespace-nowrap text-right font-mono tabular-nums text-[13px] ${calc}`}>{money(c.sgst)}</td></>}
-                  <td className={`px-2 py-2 whitespace-nowrap text-right font-mono tabular-nums text-[13px] ${calc} ${stay} ${locked ? 'right-0' : 'right-[56px]'}`}>{money(c.total)}</td>
-                  <td className={locked ? 'w-0 p-0' : `w-[56px] min-w-[56px] bg-surface px-1 py-2 ${stay} right-0 has-[[aria-expanded=true]]:z-20`}>{!locked && <span className="flex items-center">{lineMenu(l, i)}<button type="button" aria-label={`Remove ${l.name}`} onClick={() => setLines((ls) => ls.filter((x) => x.key !== l.key))} className="p-1 text-muted hover:text-accent-coral"><X size={14} /></button></span>}</td>
+                  <td className={`px-2 py-2 whitespace-nowrap text-right font-mono tabular-nums text-[13px] ${calc} ${stay} ${locked ? 'right-0' : 'right-[56px]'}`} style={solidCalc}>{money(c.total)}</td>
+                  <td className={locked ? 'w-0 p-0' : `w-[56px] min-w-[56px] px-1 py-2 ${stay} right-0 has-[[aria-expanded=true]]:z-20`} style={solid}>{!locked && <span className="flex items-center">{lineMenu(l, i)}<button type="button" aria-label={`Remove ${l.name}`} onClick={() => setLines((ls) => ls.filter((x) => x.key !== l.key))} className="p-1 text-muted hover:text-accent-coral"><X size={14} /></button></span>}</td>
                 </tr>
               )
             })}

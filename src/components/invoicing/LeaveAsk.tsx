@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useContext, useEffect, useRef, useState } from 'react'
+import { UNSAFE_NavigationContext, type To } from 'react-router-dom'
+import { holdBack } from '../../lib/backGuard'
 import { isAskingUnsaved } from '../../lib/busyPage'
 import { Button } from '../ui/Button'
 import { Modal } from '../ui/Modal'
@@ -12,6 +14,7 @@ export function useLeaveAsk(dirty: () => boolean): { ask: (go: () => void) => vo
   const off = useRef(false)
   const box = useRef<HTMLDivElement>(null)
   const [asking, setAsking] = useState<(() => void) | null>(null)
+  const { navigator } = useContext(UNSAFE_NavigationContext)
   const ask = useCallback((go: () => void) => { if (off.current || !now.current()) { off.current = true; go(); off.current = false } else setAsking(() => go) }, [])
   useEffect(() => {
     let at = Number((window.history.state as { idx?: number } | null)?.idx ?? 0), back = false
@@ -36,9 +39,17 @@ export function useLeaveAsk(dirty: () => boolean): { ask: (go: () => void) => vo
       e.stopImmediatePropagation(); back = true; window.history.go(-by)
       setAsking(() => () => window.history.go(by))
     }
-    window.addEventListener('beforeunload', unload); document.addEventListener('click', click, true); window.addEventListener('popstate', pop, true)
-    return () => { window.removeEventListener('beforeunload', unload); document.removeEventListener('click', click, true); window.removeEventListener('popstate', pop, true) }
+    window.addEventListener('beforeunload', unload); document.addEventListener('click', click, true); const free = holdBack(pop)
+    return () => { window.removeEventListener('beforeunload', unload); document.removeEventListener('click', click, true); free() }
   }, [ask])
+  // the menus, the search and other buttons that open another page: every one goes through the app's own push or replace
+  useEffect(() => {
+    const { push, replace } = navigator
+    const other = (to: To) => { const path = typeof to === 'string' ? to.split(/[?#]/)[0] : to.pathname; return !!path && path !== window.location.pathname }
+    navigator.push = (to, ...rest) => { if (!off.current && other(to) && now.current()) ask(() => push.call(navigator, to, ...rest)); else push.call(navigator, to, ...rest) }
+    navigator.replace = (to, ...rest) => { if (!off.current && other(to) && now.current()) ask(() => replace.call(navigator, to, ...rest)); else replace.call(navigator, to, ...rest) }
+    return () => { navigator.push = push; navigator.replace = replace }
+  }, [navigator, ask])
   const stay = useCallback(() => setAsking(null), [])
   // stays off after leaving: the step back through the history comes a moment later. A link that did not leave turns it on again.
   const leave = useCallback(() => { const go = asking; setAsking(null); off.current = true; go?.(); setTimeout(() => { off.current = false }, 1500) }, [asking])
