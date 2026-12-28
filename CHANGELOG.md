@@ -2,6 +2,16 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 28 Dec 2026: no pop-up before sending for approval
+
+Built in Kin/Rks Dev (`kr/044`). RKS and Kinetic.
+
+- **044** "Check before you send" and its written reason are gone. The approvers still see what differs from the booking.
+
+**Live steps:** SQL 4020, then the website.
+
+**Roll back:** revert the merge commit of `kr/044`, then `4020_undo.sql` if the database part has to go too (it stops when data was already typed).
+
 ## 28 Dec 2026: Kinetic invoice items
 
 Built in Kin/Rks Dev (`kr/043`). Kinetic.
