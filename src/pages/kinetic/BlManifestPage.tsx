@@ -307,9 +307,9 @@ function NewDraftDialog({ open, onClose, withHbl }: { open: boolean; onClose: ()
     .sort((a, b) => Number(a.closed) - Number(b.closed) || Number(a.has) - Number(b.has) || b.ref.localeCompare(a.ref)), [bookings, withHbl, closed])
   const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean)
   const hits = words.length ? all.filter((b) => { const t = [b.ref, b.party, b.route, b.ship].join(' ').toLowerCase(); return words.every((w) => t.includes(w)) }) : all.filter((b) => !b.has && !b.closed)
-  const shown = hits.slice(0, 8), go = (ref: string) => { onClose(); navigate(`/nvocc/${encodeURIComponent(ref)}?tab=lifecycle`) }
+  const shown = hits.slice(0, 8), go = (ref: string) => { onClose(); navigate(`/nvocc/${encodeURIComponent(ref)}?tab=documents`) }
   return (
-    <Modal open={open} onClose={onClose} title="New HBL draft" subtitle="Pick the booking. It opens at Lifecycle, where you press Make the BL."
+    <Modal open={open} onClose={onClose} title="New HBL draft" subtitle="Pick the booking. It opens at Lifecycle: press Make the BL under BL released."
       footer={<div className="flex justify-end gap-2"><Button variant="secondary" onClick={onClose}>Cancel</Button></div>}>
       <label className="flex items-center gap-2 rounded-input border border-border bg-surface px-3 py-2">
         <Search size={15} className="text-text-muted" aria-hidden="true" />
