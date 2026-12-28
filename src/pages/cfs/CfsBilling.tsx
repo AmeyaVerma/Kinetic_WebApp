@@ -1,3 +1,4 @@
+import { stopAtBadDate } from '../../lib/badDate'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { supabase } from '../../lib/supabaseClient'
@@ -196,6 +197,7 @@ function NoteModal({ kind0, invs, bills, onClose, onDone }: { kind0: 'credit' | 
   const credited = i ? prior.rows.filter((n) => n.invoice_id === i.id && n.kind === 'credit' && n.status !== 'rejected').reduce((t, n) => t + noteTotal(n), 0) : 0
   const room = i ? i.total - credited : null
   const save = async () => {
+    if (stopAtBadDate()) return
     setErr(null)
     if (against === 'invoice' && !i) { setErr('Pick the invoice.'); return }
     if (against === 'bill' && !b) { setErr('Pick the purchase bill.'); return }

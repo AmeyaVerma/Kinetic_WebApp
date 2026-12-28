@@ -42,7 +42,10 @@ export function Button({
     const r = onClick?.(e) as unknown
     if (r && typeof (r as Promise<unknown>).then === 'function') {
       setState('busy')
-      void (r as Promise<unknown>).then(() => { setState('done'); setTimeout(() => setState('idle'), 2000) }, () => setState('idle'))
+      void (r as Promise<unknown>).then(() => {
+        // Fedrex: a save that stopped at a wrong date (lib/badDate puts the keyboard in that box) saved nothing, so no tick
+        if (document.documentElement.getAttribute('data-tenant') === 'fedrex' && document.activeElement?.hasAttribute('data-bad-date')) { setState('idle'); return }
+        setState('done'); setTimeout(() => setState('idle'), 2000) }, () => setState('idle'))
     }
   }
   return (
