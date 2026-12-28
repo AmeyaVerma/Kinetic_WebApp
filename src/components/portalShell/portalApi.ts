@@ -1,4 +1,5 @@
 import { viewingPortal } from '../../lib/portalView'
+import type { DataRequest } from '../../lib/dataRequests'
 import { supabase } from '../../lib/supabaseClient'
 import { REQUEST_FILES_PER_MESSAGE, requestFileProblem, requestFilePath, parseFiles, type PortalFile } from '../../lib/portalFiles'
 import { parseProfile, kycFilePath, type PortalProfile } from '../../lib/portalProfile'
@@ -170,6 +171,17 @@ export async function loadEmailPrefs(): Promise<EmailPref[]> {
 export async function setEmailPref(type: string, email: boolean): Promise<void> {
   const { error } = await supabase.rpc('set_portal_email_pref', { p_type: type, p_email: email })
   if (error) throw new Error(error.message)
+}
+
+/** kr/023: requests to see, correct or delete what the company keeps about this person (SQL 4008). Null: not on this database yet. */
+export async function loadDataRequests(): Promise<DataRequest[] | null> {
+  const { data, error } = await supabase.from('data_requests').select('*').order('no', { ascending: false })
+  return error ? null : ((data ?? []) as DataRequest[])
+}
+export async function askDataRequest(kind: DataRequest['kind'], body: string): Promise<{ no: number; due_on: string }> {
+  const { data, error } = await supabase.rpc('portal_data_request', { p_kind: kind, p_body: body })
+  if (error) throw new Error(error.message)
+  return data as { no: number; due_on: string }
 }
 
 export interface SavedParty { id: string; role: string; name: string; address: string | null; contact: string | null; email: string | null; phone: string | null; taxId: string | null }

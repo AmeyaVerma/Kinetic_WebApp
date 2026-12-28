@@ -2,6 +2,16 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 28 Dec 2026: ask to correct or delete my data
+
+Built in Kin/Rks Dev (`kr/023`). RKS and Kinetic.
+
+- **023** Customers and agents can ask on their portal profile to correct or delete their data. Admins see it in Portal logins with 30 days to answer. Nothing is deleted by itself.
+
+**Live steps:** SQL 4008 first, then the website.
+
+**Roll back:** revert the merge commit of `kr/023`, then `4008_undo.sql` if the database part has to go too (it stops when data was already typed).
+
 ## 28 Dec 2026: Zoho pushes one at a time, and wait when Zoho is down
 
 Built in Kin/Rks Dev (`kr/022`). RKS and Kinetic.
