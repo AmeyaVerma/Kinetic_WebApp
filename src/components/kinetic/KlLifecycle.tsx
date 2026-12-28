@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useCloseAsked, useLcVersion } from './klLcVersion'
 import { CalendarDays, Check } from 'lucide-react'
 import type { Booking } from '../../lib/types'
@@ -182,7 +182,12 @@ export function KlBoxDatesGrid({ booking, allocated, onlyStep, canEdit: asked = 
  * Part 4 (18 Dec): like RKS, every step can carry a planned date (future allowed, SQL 1430). An open step whose planned date has passed
  * shows its date in red with "late"; the bell reminds every day before the planned date and every day from it until the step is done.
  */
-export function KlLifecycleView({ booking, allocated }: { booking: Booking; allocated: string[] }) {
+export function KlLifecycleView({ booking, allocated, papersIn, papersOf, hasPaperOpen, loose, looseOpen, toPapers }: {
+  booking: Booking; allocated: string[]
+  /** 28 Dec: the papers of a step stand under it (KlLifecycleTab); the ones without a step under Papers and money */
+  papersIn?: string; papersOf?: (step: string) => ReactNode; hasPaperOpen?: (step: string) => boolean; loose?: ReactNode; looseOpen?: boolean
+  /** a link to the old Documents tab: the first paper still to come is scrolled into sight */ toPapers?: boolean
+}) {
   const lc = useKlLc(booking.dbId)
   const after = useAfterSave(booking.dbId)
   const admin = useIsAdmin()
@@ -217,6 +222,21 @@ export function KlLifecycleView({ booking, allocated }: { booking: Booking; allo
     setOpenGroups((o) => new Set(o).add('Papers and money'))
     setTimeout(() => document.getElementById('kl-step-lc_close')?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 60)
   }, [closeAsked, lc.ready])
+  // the papers' step to land on: an open one of the stage the booking is in or later, else the first with a paper
+  const landed = useRef(false), ready = lc.ready && (!byStage || !!where)
+  useEffect(() => {
+    if (!toPapers || !papersOf || !ready || landed.current) return
+    const t = window.setTimeout(() => {
+      landed.current = true
+      const w = states.filter((s) => papersOf(s.step.key)), open = w.filter((s) => !s.done || hasPaperOpen?.(s.step.key))
+      const s = open.find((x) => x.step.stage >= Math.max(0, stageNo)) ?? open[0] ?? w[0]
+      if (!s) return
+      setOpenGroups((o) => new Set(o).add(byStage ? [...KL_STAGES, 'Papers and money'][s.step.stage] : s.step.group))
+      window.setTimeout(() => document.getElementById(`kl-step-${s.step.key}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 80)
+    }, 500)
+    return () => window.clearTimeout(t)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [toPapers, ready, states])
   const invChanged = (text: string) => { setMsg({ text }); void inv.reload(); after() }
 
   if (!booking.dbId) return <BkCard><p className="bk-muted text-[13px]">Save the booking first.</p></BkCard>
@@ -262,7 +282,7 @@ export function KlLifecycleView({ booking, allocated }: { booking: Booking; allo
       <div className="space-y-4">
         <BkCard
           title={`${bookingTypeLabel(booking)} lifecycle`}
-          tag={<span className="bk-caption bk-mono">{stepCountText(p.done, p.total, 0)}</span>}
+          tag={<span className="bk-caption bk-mono">{stepCountText(p.done, p.total, 0)}{papersIn ? `, ${papersIn}` : ''}</span>}
           action={next && !booking.cancelled && !p.closed && (mayTick(next.step)
             ? <button type="button" className="bk-btn bk-btn-primary bk-btn-sm" disabled={busy || confirmNext} onClick={() => { setMsg(null); setConfirmNext(true) }}
                 title={`Ticks "${next.step.name}" with ${nextDay === today ? "today's date" : 'its planned date'}`}>
@@ -284,7 +304,7 @@ export function KlLifecycleView({ booking, allocated }: { booking: Booking; allo
 
         {sections.map(({ key: g, title, list, stage }) => {
           if (!list.length) return null
-          const gDone = list.filter((s) => s.done).length, whole = gDone === list.length
+          const gDone = list.filter((s) => s.done).length, last = byStage ? stage === KL_STAGES.length : g === KL_LC_GROUPS[KL_LC_GROUPS.length - 1], whole = gDone === list.length && !(last && looseOpen)
           // a stage further on folds too: open are the stage the booking is in, the next one, and one with the next step
           const later = stage >= 0 && stage <= 7 && (stage > stageNo + 1 || stage < stageNo) && !list.some((s) => s.step.key === next?.step.key)
           if ((whole || later) && !openGroups.has(g)) {
@@ -360,6 +380,7 @@ export function KlLifecycleView({ booking, allocated }: { booking: Booking; allo
                           )}
                         </div>
                       </div>
+                      {papersOf?.(s.key) && <div className="mt-2 space-y-2 md:pl-8">{papersOf(s.key)}</div>}
                       {s.closing && closing && !done && <CloseBooking bookingId={booking.dbId!} by={me?.name ?? null} onDone={(t) => { setClosing(false); setMsg({ text: t }); markClosedHere(booking.dbId); after() }} onCancel={() => setClosing(false)} />}
                       {(s.key === 'vessel_load' || s.key === 'tranship') && rolls && !rolls.missing && (() => {
                         const at: 'POL' | 'Transhipment' = s.key === 'vessel_load' ? 'POL' : 'Transhipment'
@@ -398,6 +419,7 @@ export function KlLifecycleView({ booking, allocated }: { booking: Booking; allo
                   ), ...(bill === 'local' && inv.data ? [...mine, ...inv.data.rows.filter((r) => r.kind === 'other')].map((r) => <InvoiceStepRow key={r.id} r={r} may={inv.data!.may} onChanged={invChanged} />) : []),
                   ...(bill === 'local' && inv.data ? [<OtherInvoice key="others" scope={{ bookingId: booking.dbId!, bookingRef: booking.bookingRef }} data={inv.data} onChanged={invChanged} />] : [])]
                 })}
+                {last && loose && <li className="px-4 py-3" data-testid="loose-papers"><p className="mb-2 text-[13px] font-medium">Other papers</p>{loose}</li>}
               </ol>
             </BkCard>
           )

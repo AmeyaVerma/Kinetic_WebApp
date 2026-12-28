@@ -36,7 +36,7 @@ export function useKlMay(tabs: ReadonlySet<string>): KlMay {
     if (admin || can('home.card.missing.view') || !can('rb.container.repairs.use')) may.add('hbl')
     if (can('kl.dnd.view')) may.add('dnd')
     if (tabs.has('container') && (dates || can('kb.container.use'))) may.add('container')
-    if (tabs.has('documents') && (can('kb.documents.use') || can('kl.do_desk.use'))) may.add('documents')
+    if (tabs.has('lifecycle') && (can('kb.documents.use') || can('kl.do_desk.use'))) may.add('documents')
     if (can('kl.do_desk.use')) may.add('do_desk')
     if (tabs.has('invoicing') && (can('kb.invoicing.use') || can('acc.invoice.create.use'))) may.add('invoicing')
     if (canEdit) { may.add('lifecycle'); if (tabs.has('shipment')) may.add('shipment') }

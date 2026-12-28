@@ -375,9 +375,15 @@ export function DocumentRow({
   onUpload,
   onView,
   label,
+  slim,
+  actions,
 }: {
   index: number
   docType: DocType
+  /** On a step of the Lifecycle: no number, a lighter row */
+  slim?: boolean
+  /** Another button before Upload, e.g. Make */
+  actions?: React.ReactNode
   /** Plain name shown instead of the document type code (Kinetic NVOCC checklist) */
   label?: string
   trigger: string
@@ -417,16 +423,17 @@ export function DocumentRow({
   }
 
   return (
-    <div className="rounded-btn border border-line bg-surface px-4 py-2.5">
-      <div className="flex items-center gap-3">
-        <span className="w-6 font-mono text-[11px] text-muted">{String(index + 1).padStart(2, '0')}</span>
-        <div className="flex-1 min-w-0">
+    <div className={slim ? 'rounded-btn border border-line bg-surface-2/40 px-3 py-2' : 'rounded-btn border border-line bg-surface px-4 py-2.5'}>
+      <div className={slim ? 'flex flex-wrap items-center gap-x-3 gap-y-1' : 'flex items-center gap-3'}>
+        {slim ? <FileText size={15} aria-hidden="true" className="shrink-0 text-muted" /> : <span className="w-6 font-mono text-[11px] text-muted">{String(index + 1).padStart(2, '0')}</span>}
+        <div className={slim ? 'min-w-0 flex-1 max-md:basis-[70%]' : 'flex-1 min-w-0'}>
           <p className="text-[13px] font-medium text-heading">{label ?? docType}</p>
-          <p className="truncate text-[11px] text-muted">{trigger}</p>
+          <p className={slim ? 'text-[12px] text-muted' : 'truncate text-[11px] text-muted'}>{trigger}</p>
         </div>
         {files.length > 0 || status ? (
           <span className="flex items-center gap-1.5 text-xs text-primary"><CheckCircle2 size={14} />{files.length > 1 ? `${files.length} files` : files[0]?.status ?? status}</span>
         ) : <StatusChip status="Pending" />}
+        {actions}
         {/* a document done in the ERP itself takes no upload until a file is there */}
         {(files.length > 0 || !status) && <>
           <input ref={fileInputRef} type="file" multiple hidden onChange={handleFileChange} />
