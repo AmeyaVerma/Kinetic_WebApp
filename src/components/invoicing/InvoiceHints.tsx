@@ -5,15 +5,15 @@ import type { BankRate, Hint } from '../../lib/invoiceHints'
 
 /** Short lines beside a field of the invoice (package 063): they say what looks wrong while it is typed. No pop-up, nothing is stopped. */
 export function FieldNote({ children, testId, right }: { children: ReactNode; testId?: string; right?: boolean }) {
-  return <span role="status" data-testid={testId} className={`mt-1 block text-[12px] font-medium leading-snug text-warning ${right ? 'ml-auto max-w-[120px] whitespace-normal text-right max-md:max-w-none' : ''}`}>{children}</span>
+  return <span role="status" data-testid={testId} className={`mt-1 block text-[12px] font-medium leading-snug text-amber-700 dark:text-amber-300 ${right ? 'ml-auto max-w-[120px] whitespace-normal text-right max-md:max-w-none' : ''}`}>{children}</span>
 }
 export function RateNote({ hint }: { hint: Hint | null }) {
   if (!hint) return null
   return hint.warn ? <FieldNote right testId="ex-rate-hint">{hint.text}</FieldNote>
     : <span data-testid="ex-rate-hint" className="ml-auto mt-1 block max-w-[120px] whitespace-normal text-right text-[12px] leading-snug text-muted max-md:max-w-none">{hint.text}</span>
 }
-/** The amber edge of a box that has such a line. */
-export const NOTED = '!border-warning'
+/** The amber edge of a box that has such a line (a ring: the company themes set the border themselves). */
+export const NOTED = 'ring-1 ring-amber-500'
 
 export const todayIndia = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })
 

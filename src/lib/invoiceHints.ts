@@ -31,7 +31,7 @@ export function rateHint(ex: number, bank: BankRate | null | undefined, date: st
   // a bank rate more than a week older than the invoice has moved: only a clearly wrong figure is marked
   const slack = Math.round((day(date) - day(bank.on)) / DAY) > 7 ? 0.1 : 0
   if (ex > 0 && ex < bank.rate * (1 - slack) - 0.005) return { text: `Below the ${say}`, warn: true }
-  if (ex > bank.rate * (1.05 + slack)) return { text: `${plain((ex / bank.rate - 1) * 100)}% above the ${say}`, warn: true }
+  if (ex > bank.rate * (1.05 + slack)) return { text: ex > bank.rate * 1.5 ? `Far above the ${say}` : `${plain((ex / bank.rate - 1) * 100)}% above the ${say}`, warn: true }
   return { text: say.replace(/^b/, 'B'), warn: false }
 }
 

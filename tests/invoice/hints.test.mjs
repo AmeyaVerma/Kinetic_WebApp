@@ -14,7 +14,7 @@ assert.equal(dateHint('2026-12-19', today, inv), 'This is before TEST-1, dated 2
 // exchange rate: at the bank rate and up to 5% over it is usual; below it, or far over it, is marked
 const bank = { rate: 90, on: '2026-12-24' }
 for (const [ex, warn] of [[0, false], [90, false], [92.5, false], [94.5, false], [95, true], [89.9, true], [8.5, true], [1.05, true], [850, true]]) assert.equal(rateHint(ex, bank, today).warn, warn, String(ex))
-assert.equal(rateHint(0, bank, today).text, 'Bank rate 90 of 24 Dec'); assert.equal(rateHint(8.5, bank, today).text, 'Below the bank rate 90 of 24 Dec'); assert.equal(rateHint(99, bank, today).text, '10% above the bank rate 90 of 24 Dec')
+assert.equal(rateHint(0, bank, today).text, 'Bank rate 90 of 24 Dec'); assert.equal(rateHint(8.5, bank, today).text, 'Below the bank rate 90 of 24 Dec'); assert.equal(rateHint(99, bank, today).text, '10% above the bank rate 90 of 24 Dec'); assert.equal(rateHint(850, bank, today).text, 'Far above the bank rate 90 of 24 Dec')
 assert.equal(rateHint(88, bank, '2027-01-20').warn, false, 'an old bank rate has moved'); assert.equal(rateHint(8.8, bank, '2027-01-20').warn, true); assert.equal(rateHint(90, null, today), null)
 // GST: freight 5, the rest 18; nothing said on an export or an SEZ customer
 const g = (name, gstRate, t = 'IGST', sez = false) => gstHint({ name, gstRate }, t, sez)
