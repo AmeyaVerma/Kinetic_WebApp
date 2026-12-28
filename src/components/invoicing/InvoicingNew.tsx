@@ -85,7 +85,7 @@ function AgainstPicker({ kind, onClose, onPick }: { kind: 'debit_note' | 'credit
 /** The ordinary invoice editor, opened from Invoicing. The booking is a choice here; a note takes the booking of its invoice. */
 export function InvoiceFromInvoicing({ open, onClose }: { open: OpenInvoice; onClose: () => void }) {
   const [ff, setFf] = useState<PickedBooking | null>(null)
-  const [nvocc, setNvocc] = useState<{ id: string; ref: string } | null>(null)
+  const [nvocc, setNvocc] = useState<{ id: string; ref: string; party: { id: string | null; name: string } | null } | null>(null)
   const [docType, setDocType] = useState(open.docType)
   const [ready, setReady] = useState(false)
   const [missing, setMissing] = useState(false)
@@ -101,9 +101,9 @@ export function InvoiceFromInvoicing({ open, onClose }: { open: OpenInvoice; onC
         if (live) setDocType(src.doc_kind === 'Credit Note' ? 'credit_note' : src.doc_kind === 'Debit Note' ? 'debit_note' : 'sales')
       }
       const b = src?.ff_shipment_id ? await bookingById(src.ff_shipment_id) : null
-      const n = src?.booking_id ? (await supabase.from('bookings').select('id, booking_ref').eq('id', src.booking_id).maybeSingle()).data as { id: string; booking_ref: string } | null : null
+      const n = src?.booking_id ? (await supabase.from('bookings').select('id, booking_ref, booking_party_id, booking_party_name').eq('id', src.booking_id).maybeSingle()).data as { id: string; booking_ref: string; booking_party_id: string | null; booking_party_name: string | null } | null : null
       if (!live) return
-      setFf(b); setNvocc(n ? { id: n.id, ref: n.booking_ref } : null); setReady(true)
+      setFf(b); setNvocc(n ? { id: n.id, ref: n.booking_ref, party: n.booking_party_id || n.booking_party_name ? { id: n.booking_party_id, name: n.booking_party_name ?? '' } : null } : null); setReady(true)
     })()
     return () => { live = false }
   }, [open])
@@ -121,7 +121,7 @@ export function InvoiceFromInvoicing({ open, onClose }: { open: OpenInvoice; onC
   return (
     <Card className="space-y-4 p-5">
       <InvoiceEditor invoiceId={open.id} docType={docType} against={open.against} onClose={onClose} booking={nvocc ?? undefined} ff={ff ? { id: ff.id, ref: ff.ref } : undefined}
-        lane={ff ?? undefined} prefillParty={ff?.partyId ? { id: ff.partyId, name: ff.customer ?? '' } : null} pickBooking={docType === 'sales' && !nvocc ? choose : undefined} />
+        lane={ff ?? undefined} prefillParty={ff?.partyId ? { id: ff.partyId, name: ff.customer ?? '' } : nvocc?.party ?? null} pickBooking={docType === 'sales' && !nvocc ? choose : undefined} />
     </Card>
   )
 }
