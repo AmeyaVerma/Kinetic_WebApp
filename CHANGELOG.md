@@ -16,7 +16,7 @@ Built in Kin/Rks Dev (`kr/046`). RKS and Kinetic.
 
 Built in Kin/Rks Dev (`kr/045`). RKS and Kinetic.
 
-- **045** A proforma can be opened as a PDF before it is approved, marked DRAFT, NOT APPROVED on every page. The clean PDF still comes after approval.
+- **045** A proforma can be opened as a PDF before it is approved, marked NOT APPROVED on every page. The clean PDF still comes after approval.
 
 **Live steps:** website only.
 

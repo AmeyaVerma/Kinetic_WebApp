@@ -79,7 +79,7 @@ export function fullAddress(saved: string | null | undefined, p?: Record<string,
 export class TdsLetterBlock extends Error { constructor(msg: string) { super(msg); this.name = 'TdsLetterBlock' } }
 
 /** `asTax`: a draft shown to the approvers as the Tax Invoice it will become (its number is given on the last approval). */
-export async function loadInvoiceSnapshot(invoiceId: string, { asTax = false }: { asTax?: boolean } = {}): Promise<InvoiceSnapshot> {
+export async function loadInvoiceSnapshot(invoiceId: string, { asTax = false, draft = false }: { asTax?: boolean; /** opened before the approval (28 Dec): always printed as not approved */ draft?: boolean } = {}): Promise<InvoiceSnapshot> {
   const { data: inv, error } = await supabase.from('invoices').select('*').eq('id', invoiceId).maybeSingle()
   if (error || !inv) throw new Error(error?.message ?? 'Invoice not found')
   // 1520 (change 2, 19 Dec 2026): the customer cut TDS on this job and their TDS letter is not on the booking yet, so the Tax Invoice
@@ -166,7 +166,7 @@ export async function loadInvoiceSnapshot(invoiceId: string, { asTax = false }: 
   for (const l of rows) perCur.set(String(l.currency), Math.round(((perCur.get(String(l.currency)) ?? 0) + Number(l.qty) * Number(l.rate) * (1 - Number(l.discount_pct ?? 0) / 100)) * 100) / 100)
   const byCurrency = perLine && perCur.size > 1 ? [...perCur.entries()].map(([c, a]) => `${c} ${fmt2(a)}`).join(' + ') : null
   // 22 Dec (SQL 2660): an unapproved RKS invoice or note prints as not approved
-  const hold = !inv.locked_at && inv.type === 'AR' && (!!inv.ff_shipment_id || noJob) && (asTax || !!(await approvalStates([invoiceId])).get(invoiceId)?.hold)
+  const hold = draft || !inv.locked_at && inv.type === 'AR' && (!!inv.ff_shipment_id || noJob) && (asTax || !!(await approvalStates([invoiceId])).get(invoiceId)?.hold)
   const preview = asTax && inv.doc_kind === 'Proforma'
   const proforma = inv.doc_kind === 'Proforma' && !preview
   const title = inv.doc_kind === 'Credit Note' ? 'CREDIT NOTE' : inv.doc_kind === 'Debit Note' ? 'DEBIT NOTE' : proforma ? 'PROFORMA INVOICE' : 'TAX INVOICE'
