@@ -1,6 +1,7 @@
 // D11 (SQL 3673): the type a new sales invoice starts with. Run: node tests/payments/bill-type.test.mjs
 import assert from 'node:assert/strict'
 import { billsFreight, billsLocal, freightBack, isLocalBill, startLeft, startType } from '../../src/lib/billType.ts'
+import { onlyParty, sameName } from '../../src/lib/partyByName.ts'
 import { proformaState } from '../../src/lib/proformaState.ts'
 assert.equal(startType(['Detention TEMU1234567 01/12 to 05/12'], true), 'detention')
 assert.equal(startType(['M&R MR-0012 Floor board'], true), 'repair')
@@ -29,4 +30,6 @@ assert.deepEqual([startType(['PORT STORAGE'], false, true), startType([''], true
   assert.deepEqual([L(), L({ bill_type: 'local', invoice_lines: null }), L({ doc_kind: 'Proforma', status: 'Draft' }), L({ bill_type: 'additional_local' }), L({ bill_type: 'freight' }), L({ status: 'Cancelled' }), L({ deleted_at: 'x' }), L({ doc_kind: 'Credit Note' }),
     L({ invoice_lines: [{ particulars: 'Ocean freight' }] }), L({ invoice_lines: [{ particulars: 'Detention X' }] }), L({ document_request_id: 'd' }), []].map((r) => billsLocal(r)), [true, true, true, ...Array(9).fill(false)])
   assert.deepEqual([billsLocal(L(), { id: 'a' }), ...[L(), L({ invoice_lines: [{ particulars: 'TOLL' }] })].flatMap((r) => ['2026-12-02T10:00:00Z', '2026-11-30T10:00:00Z'].map((created_at) => billsLocal(r, { id: 'b', created_at })))], [false, true, true, true, false]) }
+{ const P = (id, legal_name, display_name = null) => ({ id, legal_name, display_name }), l = [P('1', 'LITCO SAMPLE SDN. BHD.'), P('2', 'Star Sample Ltd.'), P('3', 'Twin'), P('4', 'TWIN')]
+  assert.deepEqual([onlyParty(l, 'Litco Sample Sdn Bhd')?.id, onlyParty(l, 'star sample ltd')?.id, onlyParty(l, 'Twin'), onlyParty(l, 'Star'), onlyParty(l, ' ')], ['1', '2', null, null, null]); assert.equal(sameName('', null), false) }
 console.log('bill types ok')

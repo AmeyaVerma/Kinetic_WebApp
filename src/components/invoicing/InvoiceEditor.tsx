@@ -26,6 +26,7 @@ import { DocsMissingNote } from './DocsMissing'
 import { docsMissingTarget, docsTabHref, missingText, useDocsMissing } from '../../lib/docsMissing'
 import { buildInvoicePdf, InvoicePdfButton } from './InvoicePdfButton'
 import { DraftPdfButton } from './DraftPdfButton'
+import { onlyParty } from '../../lib/partyByName'
 import { featureOn, useFeature } from '../../lib/features'
 import { billsLocal, BILL_NAME, freightBack, isLocalBill, startLeft, startType, type BillType } from '../../lib/billType'
 import { isFreightLine } from '../../lib/freightDue'
@@ -138,7 +139,8 @@ export function InvoiceEditor({
   booking?: { id: string; ref: string }
   ff?: { id: string; ref: string }
   prefillLines?: EditorLine[]
-  prefillParty?: { id: string; name: string } | null
+  /** The booking party. Without an id (typed as text on the booking) it is looked up by its name. */
+  prefillParty?: { id: string | null; name: string } | null
   against?: InvoiceRow | null
   /** The type a new invoice starts with, when the button that opened it named one. */
   startBill?: BillType
@@ -309,6 +311,18 @@ export function InvoiceEditor({
     ])
     if (data) setParty({ id: data.id, name: data.legal_name || data.display_name, gstin: data.gstin, state: data.state, country: data.country, gstTreatment: (gt as { gst_treatment?: string | null } | null)?.gst_treatment ?? null })
   }
+  // Siddharth, 28 Dec: Bill to starts with the booking party. Half of Kinetic's NVOCC bookings hold that party as typed text, so it is found by its name.
+  const [notListed, setNotListed] = useState('')
+  const loadPartyNamed = async (name: string) => {
+    const first = name.trim().split(/[\s.,()-]+/).find(Boolean)?.replace(/[%_\\]/g, '') ?? ''
+    if (!first) return
+    const tenant = useAuthStore.getState().activeCompanyId ?? ''
+    const [a, b] = await Promise.all((['legal_name', 'display_name'] as const).map((c) => supabase.from('parties').select('id, legal_name, display_name').eq('tenant_id', tenant).is('merged_into', null).ilike(c, `${first}%`).limit(500)))
+    if (a.error || b.error) return
+    const rows = [...new Map([...(a.data ?? []), ...(b.data ?? [])].map((p) => [p.id as string, p as { id: string; legal_name: string | null; display_name: string | null }])).values()]
+    const hit = onlyParty(rows, name)
+    if (hit) void loadParty(hit.id); else setNotListed(name.trim())
+  }
   // #107: the customer's credit days set the due date (invoice date + days). Shown as a date; the number of days only to an Admin.
   const seesTerms = useIsAdmin()
   const [creditDays, setCreditDays] = useState<number | null>(null)
@@ -378,6 +392,7 @@ export function InvoiceEditor({
         )
       } else if (prefillParty?.id) void loadParty(prefillParty.id)
       else if (against?.party_id) void loadParty(against.party_id)
+      else if (prefillParty?.name && docType === 'sales') void loadPartyNamed(prefillParty.name)
     })()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [invoiceId])
@@ -678,6 +693,7 @@ export function InvoiceEditor({
           {locked || against ? <div className={fieldBox}>{party?.name ?? row?.party_name ?? '—'}</div> : (
             <>
               <PartySearchField value={party?.name ?? ''} roles={['Importer', 'Exporter']} commercialRole={docType === 'debit_note' ? undefined : 'Customer'} placeholder="Search customer..." onSelect={(p) => { setAddingParty(null); void loadParty(p.id) }} onClear={() => setParty(null)} onAddNew={canAddBillTo ? (t) => setAddingParty(t) : undefined} />
+              {notListed && !party && addingParty === null && <p className="mt-1 text-[12px] text-muted" data-testid="bill-to-not-listed">The booking party, {notListed}, is not in the parties list. Choose a customer, or add it in Master data first.</p>}
               {addingParty !== null && <BillToAddForm initialName={addingParty} onCancel={() => setAddingParty(null)} onAdded={(id) => { setAddingParty(null); void loadParty(id) }} />}
             </>
           )}

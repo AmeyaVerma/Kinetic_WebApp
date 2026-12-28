@@ -2,6 +2,16 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 28 Dec 2026: Bill to is filled in
+
+Built in Kin/Rks Dev (`kr/046`). RKS and Kinetic.
+
+- **046** A new sales invoice on a booking starts with the booking party as Bill to; it can be changed.
+
+**Live steps:** website only.
+
+**Roll back:** revert the merge commit of `kr/046`. No database part.
+
 ## 28 Dec 2026: see the PDF before sending for approval
 
 Built in Kin/Rks Dev (`kr/045`). RKS and Kinetic.
