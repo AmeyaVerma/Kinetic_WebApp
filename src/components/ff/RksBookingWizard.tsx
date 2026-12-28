@@ -1,4 +1,3 @@
-import { PodTerminalPicker } from './PodTerminalPicker'
 import { NewBooking } from '../rks-booking/NewBooking'
 import { uploadFiles } from '../../lib/ffDocs'
 import { stopAtBadDate } from '../../lib/badDate'
@@ -74,7 +73,6 @@ function RksBookingWizardOld({ open, onClose, onCreated, initialAgentId, reuseOf
 
   const [receipt, setReceipt] = useState<Pick>(NONE)
   const [loading, setLoading] = useState<Pick>(NONE)
-  const [terminal, setTerminal] = useState('') // follows the Port of Destination
   const [destination, setDestination] = useState<Pick>(NONE)
   const [fpod, setFpod] = useState<Pick>(NONE) // Final Destination (optional), the same field as the DSR's FPOD
 
@@ -250,7 +248,7 @@ function RksBookingWizardOld({ open, onClose, onCreated, initialAgentId, reuseOf
         mode, booking_type: bookingType, customer_id: customer.id, customer_name: isConsol ? 'Consolidation (multiple shippers)' : customer.name,
         booking_party_id: customer.id,
         shipper: shipper.name, shipper_party_id: shipper.id, consignee: consignee.name, consignee_party_id: consignee.id, notify_party: notify.name, notify_party_id: notify.id,
-        origin: receipt.name || loading.name, origin_port_id: receipt.id ?? loading.id, port_of_loading: loading.name, port_of_loading_id: loading.id, terminal: isSea ? terminal || null : null,
+        origin: receipt.name || loading.name, origin_port_id: receipt.id ?? loading.id, port_of_loading: loading.name, port_of_loading_id: loading.id,
         destination: destination.name, destination_port_id: destination.id, fpod: fpod.name || null, fpod_port_id: fpod.id, incoterm: incoterm || null,
         sell_amount: isConsol ? 0 : Math.round(rateTotalUsd(rates) * 100) / 100, is_consol_parent: isConsol, special_handling: special || null, days_of_credit: daysOfCredit,
         commodity: commodity.trim(), hs_code: hsCode, packages: packages.trim(), package_type: packageType.trim(), net_weight_kg: grossWeight.trim() && Number.isFinite(Number(grossWeight)) ? Number(grossWeight) : null,
@@ -439,9 +437,8 @@ function RksBookingWizardOld({ open, onClose, onCreated, initialAgentId, reuseOf
               <MasterPicker master={portMaster} value={loading.name} onPick={(p) => setLoading({ id: p.id, name: p.name })} onClear={() => setLoading(NONE)} />
             </Field>
             <Field label="Port of Destination" required>
-              <MasterPicker master={portMaster} value={destination.name} onPick={(p) => { if (p.id !== destination.id) setTerminal(''); setDestination({ id: p.id, name: p.name }) }} onClear={() => { setTerminal(''); setDestination(NONE) }} />
+              <MasterPicker master={portMaster} value={destination.name} onPick={(p) => setDestination({ id: p.id, name: p.name })} onClear={() => setDestination(NONE)} />
             </Field>
-            {isSea && <Field label="Terminal (Port of destination)"><PodTerminalPicker portId={destination.id} value={terminal} onChange={setTerminal} /></Field>}
             <Field label="Final Destination">
               <MasterPicker master={fpodMaster} value={fpod.name} onPick={(p) => setFpod({ id: p.id, name: p.name })} onClear={() => setFpod(NONE)} />
             </Field>

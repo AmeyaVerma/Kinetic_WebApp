@@ -4,8 +4,8 @@ import { Link } from 'react-router-dom'
 import { ShieldAlert, ShieldOff } from 'lucide-react'
 import { useIsAdmin } from '../finance/shared'
 import { fmtDate } from '../../lib/dates'
-import { useCompanyKind, useFfKind } from '../../lib/company'
-import { askOverride, blockReason, decideOverride, endOverride, grantOverride, setKycBlock, useFfGate, useKlBookingGate, useKycRequest, useKycRequestsWaiting, type KycRequestWaiting, useKycBlockSettings, useOverrides, usePartyGate, type FfGate } from '../../lib/kycBlock'
+import { useFfKind } from '../../lib/company'
+import { kycAllowDays, askOverride, blockReason, decideOverride, endOverride, grantOverride, setKycBlock, useFfGate, useKlBookingGate, useKycRequest, useKycRequestsWaiting, type KycRequestWaiting, useKycBlockSettings, useOverrides, usePartyGate, type FfGate } from '../../lib/kycBlock'
 
 /** Same place as the KYC badge's link: RKS customer page "Documents and KYC" tab, else the party master's Documents tab. */
 function useChecklistLink(): (id: string) => string {
@@ -14,18 +14,18 @@ function useChecklistLink(): (id: string) => string {
 }
 
 /**
- * 1510 (change 5): an Admin allows one party past the KYC block for 30 days, with a reason. Shown beside every block and on
+ * 1510 (change 5): an Admin allows one party past the KYC block for 10 days (Fedrex 30), with a reason. Shown beside every block and on
  * the party's KYC card. Staff get "Ask an Admin" in its place (SQL 2890).
  */
 export function KycOverrideForm({ partyId, compact }: { partyId: string; compact?: boolean }) {
   const admin = useIsAdmin()
-  const least = useCompanyKind() === 'fedrex' ? 3 : 10 // the database asks the same (SQL 3317)
+  const days = kycAllowDays()
   const [open, setOpen] = useState(false)
   const [reason, setReason] = useState('')
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   if (!admin) return <KycAsk partyId={partyId} compact={compact} />
-  if (!open) return <button type="button" data-testid="kyc-allow-open" className={`font-semibold underline ${compact ? 'text-xs' : 'text-sm'}`} onClick={() => setOpen(true)}>Allow 30 days</button>
+  if (!open) return <button type="button" data-testid="kyc-allow-open" className={`font-semibold underline ${compact ? 'text-xs' : 'text-sm'}`} onClick={() => setOpen(true)}>Allow {days} days</button>
   const save = async () => {
     setBusy(true); setErr('')
     const e = await grantOverride(partyId, reason)
@@ -35,14 +35,14 @@ export function KycOverrideForm({ partyId, compact }: { partyId: string; compact
   return (
     <span className="mt-1 flex w-full flex-wrap items-center gap-2">
       <input
-        aria-label="Reason for allowing this party for 30 days"
+        aria-label={`Reason for allowing this party for ${days} days`}
         data-testid="kyc-allow-reason"
         value={reason}
         onChange={(e) => setReason(e.target.value)}
         placeholder="Reason (required), e.g. papers promised by Monday"
         className="min-w-[16rem] flex-1 rounded-input border border-line bg-surface px-2.5 py-1.5 text-xs text-heading"
       />
-      <button type="button" data-testid="kyc-allow-save" disabled={busy || reason.trim().length < least} title={reason.trim().length < least ? `Write the reason in ${least} letters or more` : undefined} className="rounded-btn bg-primary px-2.5 py-1.5 text-xs font-semibold text-white disabled:opacity-50" onClick={() => void save()}>{busy ? 'Saving' : 'Allow for 30 days'}</button>
+      <button type="button" data-testid="kyc-allow-save" disabled={busy || reason.trim().length < 3} title={reason.trim().length < 3 ? 'Write a reason first' : undefined} className="rounded-btn bg-primary px-2.5 py-1.5 text-xs font-semibold text-white disabled:opacity-50" onClick={() => void save()}>{busy ? 'Saving' : `Allow for ${days} days`}</button>
       <button type="button" className="text-xs text-muted hover:underline" onClick={() => { setOpen(false); setErr('') }}>Cancel</button>
       {err && <span role="alert" className="w-full text-xs text-er">{err}</span>}
     </span>
@@ -83,7 +83,7 @@ function KycAsk({ partyId, compact }: { partyId: string; compact?: boolean }) {
   )
 }
 
-/** Invoice approvals: customers staff asked to let past the KYC block. Any Admin decides; approving lasts 30 days. */
+/** Invoice approvals: customers staff asked to let past the KYC block. Any Admin decides; approving lasts 10 days (Fedrex 30). */
 export function KycRequestsCard() {
   const rows = useKycRequestsWaiting(useIsAdmin())
   const [said, setSaid] = useState<{ ok: boolean; text: string } | null>(null)
@@ -91,7 +91,7 @@ export function KycRequestsCard() {
   return (
     <section data-testid="kyc-requests" className="rounded-card border border-line bg-surface p-4 shadow-card">
       <h3 className="text-sm font-semibold text-heading">KYC approvals{rows.length ? ` (${rows.length})` : ''}</h3>
-      <p className="text-xs text-muted">Customers without full KYC. Approving lets them through for 30 days.</p>
+      <p className="text-xs text-muted">Customers without full KYC. Approving lets them through for {kycAllowDays()} days.</p>
       <ul className="mt-1 divide-y divide-line">{rows.map((r) => <KycRequestRow key={r.id} r={r} onSaid={setSaid} />)}</ul>
       {said && <p role={said.ok ? 'status' : 'alert'} className={`mt-1 text-[13px] ${said.ok ? 'text-ok' : 'text-er'}`}>{said.text}</p>}
     </section>
@@ -117,14 +117,14 @@ function KycRequestRow({ r, onSaid }: { r: KycRequestWaiting; onSaid: (s: { ok: 
         <button type="button" disabled={busy} className={`${b} bg-er text-white`} onClick={() => void decide(false)}>Reject</button>
         <button type="button" className="text-xs text-muted hover:underline" onClick={() => setNo(false)}>Back</button>
       </span> : <span className="flex gap-2">
-        <button type="button" disabled={busy} className={`${b} bg-primary text-white`} data-testid="kyc-request-approve" onClick={() => void decide(true)}>Approve 30 days</button>
+        <button type="button" disabled={busy} className={`${b} bg-primary text-white`} data-testid="kyc-request-approve" onClick={() => void decide(true)}>Approve {kycAllowDays()} days</button>
         <button type="button" disabled={busy} className={`${b} border border-line text-heading`} onClick={() => setNo(true)}>Reject</button>
       </span>}
     </li>
   )
 }
 
-/** The red line beside a greyed button: why it is grey, a link to the checklist, and (Admin) Allow 30 days. */
+/** The red line beside a greyed button: why it is grey, a link to the checklist, and (Admin) Allow. */
 export function KycBlockedLine({ partyId, partyName, status, missing, what }: { partyId: string; partyName?: string | null; status: string; missing: string[]; what: string }) {
   const partyLink = useChecklistLink()
   return (
@@ -240,9 +240,9 @@ export function KycOverridesCard() {
     <section data-testid="kyc-overrides" className="rounded-card border border-line bg-surface p-4 shadow-card">
       <div className="mb-2 flex items-center justify-between gap-2">
         <h3 className="text-sm font-semibold text-heading">KYC overrides</h3>
-        <span className="text-xs text-muted">{live.length} live · each lasts 30 days</span>
+        <span className="text-xs text-muted">{live.length} live · each lasts {kycAllowDays()} days</span>
       </div>
-      {live.length === 0 && <p className="text-xs text-muted">No party is allowed past the KYC block right now. Use Allow 30 days on a blocked booking, invoice or the party's KYC card.</p>}
+      {live.length === 0 && <p className="text-xs text-muted">No party is allowed past the KYC block right now. Use Allow {kycAllowDays()} days on a blocked booking, invoice or the party's KYC card.</p>}
       <ul className="divide-y divide-line">
         {live.map((r) => (
           <li key={r.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
@@ -259,7 +259,7 @@ export function KycOverridesCard() {
         <details className="mt-2 text-xs">
           <summary className="cursor-pointer text-muted">Ended in the last 30 days ({past.length})</summary>
           <ul className="mt-1 space-y-1">
-            {past.map((r) => <li key={r.id} className="text-body">{r.partyName}: ended {r.endedAt ? fmtDate(r.endedAt) : ''}{r.endedBy ? ` by ${r.endedBy}` : ' (30 days up)'} · {r.reason}</li>)}
+            {past.map((r) => <li key={r.id} className="text-body">{r.partyName}: ended {r.endedAt ? fmtDate(r.endedAt) : ''}{r.endedBy ? ` by ${r.endedBy}` : ' (time up)'} · {r.reason}</li>)}
           </ul>
         </details>
       )}
@@ -268,7 +268,7 @@ export function KycOverridesCard() {
   )
 }
 
-/** The party's KYC card: any live override, and (Admin) Allow 30 days while the block is on and the party is short. */
+/** The party's KYC card: any live override, and (Admin) Allow while the block is on and the party is short. */
 export function PartyKycOverrideLine({ partyId }: { partyId: string }) {
   const g = usePartyGate(partyId)
   const { rows } = useOverrides(useIsAdmin())

@@ -25,10 +25,11 @@ import { TdsLetterStrip, useTdsLetter } from './TdsLetterStrip'
 import { DocsMissingNote } from './DocsMissing'
 import { docsMissingTarget, docsTabHref, missingText, useDocsMissing } from '../../lib/docsMissing'
 import { buildInvoicePdf, InvoicePdfButton } from './InvoicePdfButton'
+import { DraftPdfButton } from './DraftPdfButton'
+import { onlyParty } from '../../lib/partyByName'
 import { featureOn, useFeature } from '../../lib/features'
 import { billsLocal, BILL_NAME, freightBack, isLocalBill, startLeft, startType, type BillType } from '../../lib/billType'
 import { isFreightLine } from '../../lib/freightDue'
-import { asksReason } from '../../lib/invoiceReason'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { BRAND, useCompanyKind, useFfKind } from '../../lib/company'
 import { useAccess } from '../../lib/access'
@@ -138,7 +139,8 @@ export function InvoiceEditor({
   booking?: { id: string; ref: string }
   ff?: { id: string; ref: string }
   prefillLines?: EditorLine[]
-  prefillParty?: { id: string; name: string } | null
+  /** The booking party. Without an id (typed as text on the booking) it is looked up by its name. */
+  prefillParty?: { id: string | null; name: string } | null
   against?: InvoiceRow | null
   /** The type a new invoice starts with, when the button that opened it named one. */
   startBill?: BillType
@@ -268,8 +270,6 @@ export function InvoiceEditor({
   const [sendNote, setSendNote] = useState('')
   // 24 Dec: what does not match the booking, shown before it goes for approval
   const [faults, setFaults] = useState<InvoiceCheck | null>(null)
-  const [why, setWhy] = useState('') // F145: sent although something does not match
-  const needWhy = coKind !== 'fedrex' && !!faults?.faults.some(asksReason)
   const purchasePending = useRef<((invoiceId: string) => Promise<boolean>) | null>(null)
   // 1510 (change 5): while the company's KYC block is on, a bill-to with Partial or No KYC cannot get a new proforma or a tax invoice,
   // unless the booking is a running one (made before the block or under an override). Credit and debit notes are never blocked.
@@ -310,6 +310,18 @@ export function InvoiceEditor({
       supabase.from('parties').select('gst_treatment').eq('id', id).maybeSingle(),
     ])
     if (data) setParty({ id: data.id, name: data.legal_name || data.display_name, gstin: data.gstin, state: data.state, country: data.country, gstTreatment: (gt as { gst_treatment?: string | null } | null)?.gst_treatment ?? null })
+  }
+  // Siddharth, 28 Dec: Bill to starts with the booking party. Half of Kinetic's NVOCC bookings hold that party as typed text, so it is found by its name.
+  const [notListed, setNotListed] = useState('')
+  const loadPartyNamed = async (name: string) => {
+    const first = name.trim().split(/[\s.,()-]+/).find(Boolean)?.replace(/[%_\\]/g, '') ?? ''
+    if (!first) return
+    const tenant = useAuthStore.getState().activeCompanyId ?? ''
+    const [a, b] = await Promise.all((['legal_name', 'display_name'] as const).map((c) => supabase.from('parties').select('id, legal_name, display_name').eq('tenant_id', tenant).is('merged_into', null).ilike(c, `${first}%`).limit(500)))
+    if (a.error || b.error) return
+    const rows = [...new Map([...(a.data ?? []), ...(b.data ?? [])].map((p) => [p.id as string, p as { id: string; legal_name: string | null; display_name: string | null }])).values()]
+    const hit = onlyParty(rows, name)
+    if (hit) void loadParty(hit.id); else setNotListed(name.trim())
   }
   // #107: the customer's credit days set the due date (invoice date + days). Shown as a date; the number of days only to an Admin.
   const seesTerms = useIsAdmin()
@@ -380,6 +392,7 @@ export function InvoiceEditor({
         )
       } else if (prefillParty?.id) void loadParty(prefillParty.id)
       else if (against?.party_id) void loadParty(against.party_id)
+      else if (prefillParty?.name && docType === 'sales') void loadPartyNamed(prefillParty.name)
     })()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [invoiceId])
@@ -527,13 +540,14 @@ export function InvoiceEditor({
     setBusy(true)
     // a purchase invoice chosen but not uploaded yet goes with it, so the approvers can compare
     if (purchasePending.current && !(await purchasePending.current(id))) { setBusy(false); return setMsg({ ok: false, text: 'Not sent: the purchase invoice could not be uploaded. Try again, or cancel the file and send without it.' }) }
-    const found = anyway ? null : await checkInvoice(id)
+    // Siddharth, 28 Dec: no pop-up of what differs from the booking before sending at RKS and Kinetic; the approvers see it on the approval
+    const found = anyway || coKind !== 'fedrex' ? null : await checkInvoice(id)
     if (found?.faults.length) { setBusy(false); setFaults(found); return }
-    const e = await sendForApproval(id, apprKind, [sendNote.trim(), anyway && why.trim() ? `Sent although it does not match: ${why.trim()}` : ''].filter(Boolean).join('\n'))
+    const e = await sendForApproval(id, apprKind, sendNote.trim())
     setBusy(false)
     await reloadAppr()
     if (e) return setMsg({ ok: false, text: e })
-    setSendNote(''); setWhy('')
+    setSendNote('')
     setMsg({ ok: true, text: `Sent. It needs all ${setup?.people.length ?? 3} approvals.` })
   }
 
@@ -642,9 +656,10 @@ export function InvoiceEditor({
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {/* Access plan (Siddharth, 22 Dec): "only after approval from an admin can he go forward with the proforma download". At RKS a
-              proforma held for approval (appr.hold) has no PDF for staff until the third approval; Admins (the approvers) still open it. */}
+              proforma held for approval (appr.hold) has no clean PDF for staff until the third approval; Admins (the approvers) still open it.
+              Siddharth, 28 Dec: they read it before sending, with NOT APPROVED on it. */}
           {row && !(appr?.hold && !isAdminUser) && <InvoicePdfButton invoiceId={row.id} unsaved={dirty} />}
-          {row && appr?.hold && !isAdminUser && <span className="text-[12px] text-muted" data-testid="pdf-after-approval">PDF after approval</span>}
+          {row && appr?.hold && !isAdminUser && <DraftPdfButton invoiceId={row.id} before={dirty ? async () => !!(await save()) : undefined} />}
           {row && <MakeReceiptButton invoiceId={row.id} docKind={row.doc_kind} status={row.status} />}
           {row && !locked && canDelete && !apprWaiting && <button className="px-2 text-[13px] font-semibold text-red-600 hover:underline" onClick={() => setDeleting(true)}>Delete</button>}
           {row && !!row.locked_at && isRks && isAdminUser && row.type === 'AR' && <button data-testid="admin-delete-invoice" className="px-2 text-[13px] font-semibold text-red-600 hover:underline" onClick={() => setAdminDeleting(true)}>Delete</button>}
@@ -678,6 +693,7 @@ export function InvoiceEditor({
           {locked || against ? <div className={fieldBox}>{party?.name ?? row?.party_name ?? '—'}</div> : (
             <>
               <PartySearchField value={party?.name ?? ''} roles={['Importer', 'Exporter']} commercialRole={docType === 'debit_note' ? undefined : 'Customer'} placeholder="Search customer..." onSelect={(p) => { setAddingParty(null); void loadParty(p.id) }} onClear={() => setParty(null)} onAddNew={canAddBillTo ? (t) => setAddingParty(t) : undefined} />
+              {notListed && !party && addingParty === null && <p className="mt-1 text-[12px] text-muted" data-testid="bill-to-not-listed">The booking party, {notListed}, is not in the parties list. Choose a customer, or add it in Master data first.</p>}
               {addingParty !== null && <BillToAddForm initialName={addingParty} onCancel={() => setAddingParty(null)} onAdded={(id) => { setAddingParty(null); void loadParty(id) }} />}
             </>
           )}
@@ -922,11 +938,9 @@ export function InvoiceEditor({
         </label>
       </Modal>
       <Modal open={!!faults} onClose={() => setFaults(null)} title={`Check before you send: ${faults?.faults.length ?? 0} thing${faults?.faults.length === 1 ? '' : 's'}`} subtitle="Saved, not sent yet"
-        footer={<div className="flex flex-wrap justify-end gap-2"><Button variant="secondary" data-testid="send-anyway" disabled={needWhy && why.trim().length < 10} why="Write why it is right first" onClick={() => void sendIt(true)}>Send anyway</Button><Button onClick={() => setFaults(null)} data-testid="send-fix">Go back and fix</Button></div>}>
+        footer={<div className="flex flex-wrap justify-end gap-2"><Button variant="secondary" data-testid="send-anyway" onClick={() => void sendIt(true)}>Send anyway</Button><Button onClick={() => setFaults(null)} data-testid="send-fix">Go back and fix</Button></div>}>
         {faults && <div className="space-y-3"><FaultList faults={faults.faults} /><CheckedRest c={faults} />
-          {needWhy && <label className="block text-[13px] font-medium text-text">Why it is right as it is (needed to send it anyway)
-            <textarea value={why} onChange={(e) => setWhy(e.target.value)} rows={2} maxLength={600} data-testid="send-why" className="mt-1 w-full rounded-input border border-line bg-surface px-3 py-2 text-[16px] text-heading md:text-sm" /></label>}
-          <p className="text-[13px] text-text-muted">The approvers see these{needWhy ? ' and your reason' : ''} too.</p></div>}
+          <p className="text-[13px] text-text-muted">The approvers see these too.</p></div>}
       </Modal>
       {adminDeleting && row && <AdminDeleteInvoiceDialog invoiceId={row.id} onClose={() => setAdminDeleting(false)} onDeleted={() => { setAdminDeleting(false); onClose() }} onCreditNote={onCreditNote && (() => { setAdminDeleting(false); onCreditNote() })} />}
       <Modal

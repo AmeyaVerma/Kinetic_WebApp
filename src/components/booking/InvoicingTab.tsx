@@ -90,7 +90,7 @@ export function InvoicingTab({
           tick, can upload it; no amounts (the Invoicing panel below carries the full strip for those who see amounts) */}
       {kineticNvocc && booking.dbId && !sees && <KlTdsLetterNoAmounts bookingId={booking.dbId} />}
 
-      {booking.dbId && sees && <InvoicingPanel again={listN} onChanged={() => setPaidN((n) => n + 1)} onHold={booking.workflowStatus === 'Hold'} booking={{ id: booking.dbId, ref: booking.bookingRef }} partyId={booking.bookingPartyId || null} prefill={prefill} lane={{ mode: 'Sea FCL', origin: booking.pol, destination: booking.pod }} />}
+      {booking.dbId && sees && <InvoicingPanel again={listN} onChanged={() => setPaidN((n) => n + 1)} onHold={booking.workflowStatus === 'Hold'} booking={{ id: booking.dbId, ref: booking.bookingRef }} partyId={booking.bookingPartyId || null} partyName={booking.bookingPartyName} prefill={prefill} lane={{ mode: 'Sea FCL', origin: booking.pol, destination: booking.pod }} />}
 
       {/* 27 Dec: local charges of a 40' reefer export from Nhava Sheva, standard or changed for this booking */}
       {reefers > 0 && booking.dbId && sees && <ReeferLocals on={{ booking: booking.dbId, ref: booking.bookingRef, boxes: reefers }} />}

@@ -2,6 +2,56 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 28 Dec 2026: An Admin allows 10 days past the KYC block
+
+Built in Kin/Rks Dev (`kr/048`). RKS and Kinetic.
+
+- **048** An Admin lets a customer without full KYC through for 10 days (it was 30) with a short reason; Fedrex keeps 30.
+
+**Live steps:** 4022 first, then the website.
+
+**Roll back:** revert the merge commit of `kr/048`, then `4022_undo.sql` if the database part has to go too (it stops when data was already typed).
+
+## 28 Dec 2026: Terminal is taken out
+
+Built in Kin/Rks Dev (`kr/047`). RKS and Kinetic.
+
+- **047** No Terminal box on bookings and voyages any more, and Reuse booking works again (it refused fields of its own form).
+
+**Live steps:** 4021 first, then the website.
+
+**Roll back:** revert the merge commit of `kr/047`, then `4021_undo.sql` if the database part has to go too (it stops when data was already typed).
+
+## 28 Dec 2026: Bill to is filled in
+
+Built in Kin/Rks Dev (`kr/046`). RKS and Kinetic.
+
+- **046** A new sales invoice on a booking starts with the booking party as Bill to; it can be changed.
+
+**Live steps:** website only.
+
+**Roll back:** revert the merge commit of `kr/046`. No database part.
+
+## 28 Dec 2026: see the PDF before sending for approval
+
+Built in Kin/Rks Dev (`kr/045`). RKS and Kinetic.
+
+- **045** A proforma can be opened as a PDF before it is approved, marked NOT APPROVED on every page. The clean PDF still comes after approval.
+
+**Live steps:** website only.
+
+**Roll back:** revert the merge commit of `kr/045`. No database part.
+
+## 28 Dec 2026: no pop-up before sending for approval
+
+Built in Kin/Rks Dev (`kr/044`). RKS and Kinetic.
+
+- **044** "Check before you send" and its written reason are gone. The approvers still see what differs from the booking.
+
+**Live steps:** SQL 4020, then the website.
+
+**Roll back:** revert the merge commit of `kr/044`, then `4020_undo.sql` if the database part has to go too (it stops when data was already typed).
+
 ## 28 Dec 2026: Kinetic invoice items
 
 Built in Kin/Rks Dev (`kr/043`). Kinetic.
