@@ -9,6 +9,14 @@ import { slotLabel, type SlotKey } from './ffDocs'
 export interface RemovedFile { id: string; slot: SlotKey; file_name: string; storage_path: string; uploaded_by_name: string | null; uploaded_at: string; removed_at: string; removed_by: string | null; reason: string | null; can_restore: boolean }
 
 export async function moveFile(id: string, slot: SlotKey, reason: string): Promise<string | null> {
+  if (slot === 'TDS_LETTER') { // 28 Dec (SQL 4014): moved under TDS only when it is a TDS letter
+    const { checkStoredTds, tdsScanOn } = await import('./tdsLetter')
+    if (tdsScanOn()) {
+      const { data } = await supabase.from('ff_doc_files').select('ff_shipment_id').eq('id', id).maybeSingle()
+      const a = await checkStoredTds(id, (data?.ff_shipment_id as string | undefined) ?? '').catch((e: Error) => ({ ok: false, why: e.message }))
+      if (!a.ok) return a.why
+    }
+  }
   const { error } = await supabase.rpc('move_ff_doc_file', { p_id: id, p_slot: slot, p_reason: reason })
   if (!error) docsMissingChanged()
   return error?.message ?? null

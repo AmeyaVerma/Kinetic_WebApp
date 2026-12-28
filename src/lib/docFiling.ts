@@ -11,12 +11,6 @@ export const printsDraft = (text: string | null | undefined): boolean => /\bDRAF
 export const nameSaysDraft = (name: string): boolean => /\bDRAFTS?\b|\bDFT\b/.test(words(name))
 /** The draft row of a final BL row. */
 export const draftSlotOf = (slot: string): 'HBL_DRAFT' | 'MBL_DRAFT' | null => (slot === 'HBL' ? 'HBL_DRAFT' : slot === 'MBL' ? 'MBL_DRAFT' : null)
-/** The name is a bank's payment advice ("83649586_ADVICE_PAYMENT_SUCCESS.pdf"), not a TDS certificate. */
-export const looksLikePaymentAdvice = (name: string): boolean => {
-  const w = words(name)
-  return !/ TDS | FORM ?16A? | 16A /.test(w) && (/ ADVICE | REMITTANCE | NEFT | RTGS | IMPS | UTR /.test(w) || / PAYMENT /.test(w) && / SUCCESS| RECEIPT | SLIP | PROOF | CONFIRMATION /.test(w))
-}
-
 /** RKS (the same rule as SQL 3400): who may take a file off its row. Your own upload always; the papers of Accounts only Accounts; anything else the Remove right. */
 export function mayTakeOff(f: { kind: string; slot: string; uploaded_by?: string | null }, who: { id?: string; admin: boolean; accounts: boolean; remove: boolean }): boolean {
   if (who.admin || (f.kind === 'upload' && !!who.id && f.uploaded_by === who.id)) return true

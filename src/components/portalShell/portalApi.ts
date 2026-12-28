@@ -35,13 +35,17 @@ export interface PortalThreadMessage { id: string; fromPortal: boolean; authorNa
 
 export const REQUESTS_NOT_ON = 'Requests are not switched on yet.'
 export const REQUEST_FILE_BUCKET = 'portal-request-files'
-export async function uploadRequestFiles(tenantId: string, threadId: string, files: File[], internal = false): Promise<PortalFile[]> {
+export async function uploadRequestFiles(tenantId: string, threadId: string, files: File[], internal = false, tds = false): Promise<PortalFile[]> {
   if (files.length > REQUEST_FILES_PER_MESSAGE) throw new Error(`Attach up to ${REQUEST_FILES_PER_MESSAGE} files to one message.`)
   const out: PortalFile[] = []
   for (const [i, f] of files.entries()) {
     const problem = requestFileProblem(f)
     if (problem) throw new Error(problem)
     const path = requestFilePath(tenantId, threadId, f.name, internal, Date.now() + i)
+    if (tds) { // 28 Dec (SQL 4014): only a TDS letter is sent as one
+      const a = await (await import('../../lib/tdsLetter')).checkTdsLetter(f, path, {})
+      if (!a.ok) throw new Error(`${f.name} was not sent. ${a.why ?? 'This is not the TDS declaration.'}`)
+    }
     const up = await supabase.storage.from(REQUEST_FILE_BUCKET).upload(path, f, { contentType: f.type })
     if (up.error) throw new Error(`Could not upload ${f.name}: ${up.error.message}`)
     out.push({ path, name: f.name, type: f.type, size: f.size })
@@ -85,7 +89,9 @@ export async function newThread(tenantId: string, ref: string, topic: string, bo
   return String(data)
 }
 export async function replyThread(tenantId: string, threadId: string, body: string, files: File[] = []): Promise<void> {
-  const uploaded = files.length ? await uploadRequestFiles(tenantId, threadId, files) : []
+  // an answer to our asking for the TDS declaration: only that is taken
+  const tds = files.length > 0 && /^TDS (declaration|certificate|letter)/i.test((await loadDocAsks().catch(() => [])).find((a) => a.threadId === threadId && a.status === 'Open')?.docType ?? '')
+  const uploaded = files.length ? await uploadRequestFiles(tenantId, threadId, files, false, tds) : []
   const { error } = await supabase.rpc('portal_reply', { p_thread: threadId, p_body: body, p_files: uploaded })
   if (error) throw new Error(error.message)
 }

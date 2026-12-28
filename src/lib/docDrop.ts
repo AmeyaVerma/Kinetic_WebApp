@@ -109,6 +109,10 @@ export async function fileOn(d: Dropped, type: DropType, p: Place, how: 'auto' |
     place = 'nv'
     const doc = ruleOf(type).nv
     path = `${p.id}/${folder(doc)}/${Date.now()}_${safe(file.name)}`
+    if (doc === 'TDS_LETTER') { // 28 Dec (SQL 4014): only a TDS letter goes under it
+      const a = await (await import('./tdsLetter')).checkTdsLetter(file, path, { booking: p.id }, { say })
+      if (!a.ok) throw new Error(a.why ?? 'This is not the TDS declaration.')
+    }
     const up = await supabase.storage.from('booking-documents').upload(path, file, { contentType: d.mime, upsert: false })
     if (up.error) throw new Error(up.error.message)
     const { data, error } = await supabase.from('booking_documents').insert({ booking_id: p.id, doc_type: doc, status: 'uploaded', storage_path: path, uploaded_by: useAuthStore.getState().profile?.name ?? 'Staff', uploaded_at: new Date().toISOString() }).select('id').single()
