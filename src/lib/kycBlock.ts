@@ -1,12 +1,17 @@
 import { useEffect, useState } from 'react'
 import { supabase } from './supabaseClient'
+import { useAuthStore } from '../store/useAuthStore'
+import { companyKindFrom } from './company'
+
+/** How long an Admin's go-ahead lasts: 10 days at RKS and Kinetic (Siddharth, 28 Dec), 30 at Fedrex. The database says the same (SQL 4022). */
+export const kycAllowDays = (): number => { const s = useAuthStore.getState(); return companyKindFrom(s.companies.find((c) => c.id === s.activeCompanyId)) === 'fedrex' ? 30 : 10 }
 
 /**
  * 1510 (19 Dec, Siddharth change 5): the block on Partial or No KYC. The database decides (triggers on bookings, proformas,
  * tax invoices and issued documents); this file only reads it so screens can grey the button and say why before anyone
  * presses it. The block is per company and stays off until an Admin turns it on in Settings > Company.
  *  - A booking made before the block was turned on, or made under an override, keeps running: red banner, nothing stopped.
- *  - An Admin can allow one party for 30 days, with a reason. It ends by itself. The live list is on the Admin home.
+ *  - An Admin can allow one party for 10 days (Fedrex 30), with a reason. It ends by itself. The live list is on the Admin home.
  */
 export interface KycBlockSettings { on: boolean; since: string | null; by: string | null }
 export interface PartyGate { partyId: string; status: string; missing: string[]; enforced: boolean; blocked: boolean; overrideUntil: string | null; overrideReason: string | null; overrideBy: string | null }
@@ -101,7 +106,7 @@ export function useKlBookingGate(bookingDbId: string | null | undefined): FfGate
 /** The reason on a greyed button: "KYC None for Royale Impex. Missing: Company PAN, GST certificate." */
 export function blockReason(g: { status: string; missing: string[]; partyName?: string | null }, name?: string | null): string {
   const who = g.partyName ?? name
-  return `KYC ${g.status}${who ? ` for ${who}` : ''}. Missing: ${g.missing.length ? g.missing.join(', ') : 'papers'}. Upload the papers on the party's KYC checklist, or ask an Admin to allow 30 days.`
+  return `KYC ${g.status}${who ? ` for ${who}` : ''}. Missing: ${g.missing.length ? g.missing.join(', ') : 'papers'}. Upload the papers on the party's KYC checklist, or ask an Admin to allow ${kycAllowDays()} days.`
 }
 
 export async function setKycBlock(on: boolean): Promise<{ settings?: KycBlockSettings; error?: string }> {
