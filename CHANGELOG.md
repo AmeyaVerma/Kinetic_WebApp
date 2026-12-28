@@ -2,6 +2,26 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 28 Dec 2026: job orders only for Nhava Sheva
+
+Built in Kin/Rks Dev (`kr/037`). RKS and Kinetic.
+
+- **037** A job order is asked for only where the FPOD is Nhava Sheva (the POD when no FPOD is filled). Hazira, Mundra and ICD bookings do not have the step.
+
+**Live steps:** SQL 4017 first, then the website.
+
+**Roll back:** revert the merge commit of `kr/037`, then `4017_undo.sql` if the database part has to go too (it stops when data was already typed).
+
+## 28 Dec 2026: the DO goes once the main freight and local invoices are paid
+
+Built in Kin/Rks Dev (`kr/036`). RKS and Kinetic.
+
+- **036** An unpaid additional local invoice no longer holds the DO. It stays owed and Delivery orders names it. A second local invoice on a booking starts as Additional local.
+
+**Live steps:** SQL 4016 first, then the website.
+
+**Roll back:** revert the merge commit of `kr/036`, then `4016_undo.sql` if the database part has to go too (it stops when data was already typed).
+
 ## 28 Dec 2026: Empty offloading status shows every booking
 
 Built in Kin/Rks Dev (`kr/035`). RKS and Kinetic.
