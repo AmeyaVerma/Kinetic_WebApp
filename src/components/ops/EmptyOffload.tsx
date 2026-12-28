@@ -14,6 +14,7 @@ import { fmtDay, plural, todayIso } from './format'
 import { MnrButton, MnrEmpty, MnrPanel, MnrToolbar } from '../rks-booking/mnrUi'
 import { PhoneFold } from './HomeSections'
 import { useMnrDo } from '../rks-booking/mnrDo'
+import { Chip } from '../rks-booking/ui'
 
 /** The bookings whose "DO release to CHA" is ticked. undefined while it is read, null when it could not be. */
 export function useDoReleased(): Set<string> | null | undefined {
@@ -70,19 +71,22 @@ function StillOut({ r, onSaved }: { r: OffloadRow; onSaved: () => void }) {
 const toneOf = (r: { left: number | null }) => (r.left === null ? 'text-text-muted' : r.left < 0 ? 'text-danger' : r.left <= 3 ? 'text-warning' : 'text-text-muted')
 const LastDay = ({ r }: { r: OffloadRow }) => <><span className="whitespace-nowrap font-semibold tabular-nums text-text">{r.lastDay ? fmtDay(r.lastDay) : '—'}</span><span className={`block text-[12px] font-medium ${toneOf(r)}`}>{leftWords(r.left)}</span></>
 
+const doWord = (r: OffloadRow) => (r.doOut === null ? 'Could not be read' : r.doOut ? 'Released' : 'Not released')
+const DoStatus = ({ r }: { r: OffloadRow }) => (r.doOut === null ? <span className="text-text-muted">{doWord(r)}</span> : <span className="whitespace-nowrap" data-testid="offload-do"><Chip kind={r.doOut ? 'delivered' : 'customs'}>{doWord(r)}</Chip></span>)
+
 export function EmptyOffloadTable({ data }: { data: Offload }) {
-  const { rows, noDates, noDo } = data
+  const { rows, noDates } = data
   const [openId, setOpenId] = useState('')
   const onSaved = () => window.dispatchEvent(new Event(CHANGED))
   const to = (r: { ffId: string }) => `/mnr-tracking/${r.ffId}`
   return (
     <div data-testid="empty-offload">
-      {!rows.length ? <p className="px-5 py-6 text-[13px] text-text-muted">No empty is waiting to be offloaded on a booking whose DO is released.</p> : <>
+      {!rows.length ? <p className="px-5 py-6 text-[13px] text-text-muted">No empty is waiting to be offloaded.</p> : <>
         <div className="overflow-x-auto max-md:hidden">
           <table className="w-full text-left text-[13px]">
             <thead>
               <tr className="border-b border-border text-[12px] text-text-muted">
-                {['Sr no.', 'Customer', 'Booking', 'Offloaded', 'Balance', 'Line', 'Loc', 'Last day'].map((h) => <th key={h} className="px-4 py-2.5 font-medium">{h}</th>)}
+                {['Sr no.', 'Customer', 'Booking', 'DO status', 'Offloaded', 'Balance', 'Line', 'Loc', 'Last day'].map((h) => <th key={h} className="px-4 py-2.5 font-medium">{h}</th>)}
               </tr>
             </thead>
             <tbody>
@@ -91,13 +95,14 @@ export function EmptyOffloadTable({ data }: { data: Offload }) {
                   <td className="px-4 py-2.5 tabular-nums text-text-muted">{i + 1}</td>
                   <td className="px-4 py-2.5 font-medium text-text">{r.customer || '—'}</td>
                   <td className="px-4 py-2.5"><span className="font-semibold tabular-nums text-text">{r.booked}</span><Link to={to(r)} className="block text-[12px] text-link hover:underline">{r.ref}</Link></td>
+                  <td className="px-4 py-2.5"><DoStatus r={r} /></td>
                   <td className="px-4 py-2.5 tabular-nums text-text">{r.offloaded}</td>
                   <td className="px-4 py-2.5 font-semibold tabular-nums text-text">{r.balance}</td>
                   <td className="px-4 py-2.5 text-text">{r.line || '—'}</td>
                   <td className="px-4 py-2.5 text-text">{r.loc || '—'}</td>
                   <td className="px-4 py-2.5"><button type="button" className="flex items-start gap-1.5 text-left" aria-expanded={openId === r.ffId} aria-label={`Containers still out on ${r.ref}`} onClick={() => setOpenId(openId === r.ffId ? '' : r.ffId)} data-testid="offload-open"><span><LastDay r={r} />{r.due.length > 1 && <span className="block text-[12px] text-text-muted">{r.due.length} different days</span>}</span><ChevronDown size={15} aria-hidden="true" className={`mt-0.5 shrink-0 text-text-muted transition-transform ${openId === r.ffId ? 'rotate-180' : ''}`} /></button></td>
                 </tr>
-                {openId === r.ffId && <tr className="border-b border-border"><td colSpan={8} className="px-4 pb-4"><StillOut r={r} onSaved={onSaved} /></td></tr>}</Fragment>
+                {openId === r.ffId && <tr className="border-b border-border"><td colSpan={9} className="px-4 pb-4"><StillOut r={r} onSaved={onSaved} /></td></tr>}</Fragment>
               ))}
             </tbody>
           </table>
@@ -109,13 +114,13 @@ export function EmptyOffloadTable({ data }: { data: Offload }) {
                 <span className="block text-[14px] font-semibold text-text">{r.customer || '—'}</span>
                 <span className="block text-[12.5px] text-text-muted">{[r.ref, r.line, r.loc].filter(Boolean).join(' · ')}</span>
                 <span className="mt-1 block text-[13px] tabular-nums text-text">{r.booked} booked · {r.offloaded} offloaded · <b>{r.balance} balance</b></span>
+                <span className="mt-1.5 flex items-center gap-1.5 text-[12.5px] text-text-muted">DO <DoStatus r={r} /></span>
               </span>
               <span className="shrink-0 text-right text-[13px]"><LastDay r={r} />{r.due.length > 1 && <span className="block text-[12px] text-text-muted">{r.due.length} different days</span>}</span>
             </button>{openId === r.ffId && <div className="px-4 pb-4"><StillOut r={r} onSaved={onSaved} /><Link to={to(r)} className="mt-3 inline-block text-[13px] font-semibold text-link">Open on MNR</Link></div>}</li>
           ))}
         </ul>
       </>}
-      {noDo > 0 && <p className="border-t border-border px-4 py-2.5 text-[12px] text-text-muted" data-testid="offload-no-do">{plural(noDo, 'booking')} not shown: the DO is not released yet.</p>}
       {noDates.length > 0 && <p className="border-t border-border px-4 py-2.5 text-[12px] text-text-muted" data-testid="offload-no-dates">
         {plural(noDates.length, 'booking')} past ETA with no dates on MNR yet, so not counted: {noDates.map((b, i) => <span key={b.ffId}>{i > 0 && ', '}<Link to={to(b)} className="text-link hover:underline">{b.ref}</Link></span>)}
       </p>}
@@ -149,13 +154,13 @@ export function EmptyOffloadReport({ boxes, today, companyName, logo, picker }: 
   const data = useMemo(() => emptyOffload(boxes, today, released ?? null), [boxes, today, released])
   const excel = async () => setMsg(await downloadXlsx({
     title: 'Empty offloading', ...sheetBrand(companyName, logo), heading: ['Empty offloading status', `As on ${fmtDay(today)}`], noGroups: true,
-    cols: ['Sr no', 'Customer', 'Booking', 'Booking no.', 'Offloaded', 'Balance', 'Line', 'Loc', 'Last day'].map((label) => ({ label, group: 'MNR' })),
-    rows: data.rows.map((r, i) => [String(i + 1), r.customer, r.booked, r.ref, r.offloaded, r.balance, r.line, r.loc, r.lastDay ? fmtDay(r.lastDay) : '']),
+    cols: ['Sr no', 'Customer', 'Booking', 'Booking no.', 'DO status', 'Offloaded', 'Balance', 'Line', 'Loc', 'Last day'].map((label) => ({ label, group: 'MNR' })),
+    rows: data.rows.map((r, i) => [String(i + 1), r.customer, r.booked, r.ref, doWord(r), r.offloaded, r.balance, r.line, r.loc, r.lastDay ? fmtDay(r.lastDay) : '']),
   }, `Empty_offloading_status_${today}.xlsx`))
   return (
     <div className="space-y-4">
       <MnrToolbar left={picker} right={<MnrButton onClick={() => void excel()} disabled={!data.rows.length}><Download size={15} aria-hidden="true" /> Excel</MnrButton>} />
-      <MnrPanel footer={<p className="text-[11.5px] text-text-muted" role="status">{msg ? `${msg} · ` : ''}Only bookings whose DO is released. Offloaded: the container has an Empty return date. Last day: the last free day of the containers still out. A booking leaves the list when every empty is back.</p>}>
+      <MnrPanel footer={<p className="text-[11.5px] text-text-muted" role="status">{msg ? `${msg} · ` : ''}DO status: Released once "DO release to CHA" is ticked or a container is already out. Offloaded: the container has an Empty return date. Last day: the last free day of the containers still out. A booking leaves the list when every empty is back.</p>}>
         {data.rows.length || data.noDates.length ? <EmptyOffloadTable data={data} /> : <MnrEmpty title="No empty is waiting to be offloaded" />}
       </MnrPanel>
     </div>
