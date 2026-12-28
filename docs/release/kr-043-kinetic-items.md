@@ -15,7 +15,7 @@ RKS's list and Fedrex. Nothing in Zoho itself: Kinetic's Zoho is not connected. 
 SQL 4019 only. No website part.
 
 ## Tested
-- Loaded twice (the second is refused), undo gives the same database.
+- The file reads the 448 items shared with RKS from its list and stops unless the result is the approved one (md5). Loaded twice (the second is refused), undo gives the same database.
 - `tests/kinetic/invoice-items-db.sql`: no name twice, the sync leaves the left-out items off, a new Zoho item comes in, RKS's rows are the same.
 - Opened on a local copy: the accounts person picks items on a Kinetic sales invoice.
 
