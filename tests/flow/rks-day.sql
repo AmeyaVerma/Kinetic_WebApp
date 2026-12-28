@@ -164,9 +164,9 @@ select flow.does('Dhananjay', 'changes the seal and the weight', $$update public
 select flow.does('Dhananjay', 'marks damage', $$select public.set_ff_container_mnr('{imp}', '{box}', '{"damage": true}')$$);
 select flow.refused('Dhananjay', 'settle a repair without its invoice', $$select public.set_ff_container_repair('{imp}', '{box}', '{"status":"settled"}')$$, 'Enter the repair invoice number and the cost first%');
 select flow.does('Dhananjay', 'settles the repair', $$select public.set_ff_container_repair('{imp}', '{box}', '{"status":"settled","damage_cost":2500,"invoice_no":"FLOWREP1","charge_to":"customer"}')$$);
-select flow.refused('Dhananjay', 'remove a container', $$delete from public.ff_containers where id = '{box}' returning id$$, 'Only an Admin can remove a container%');
+select flow.refused('Dhananjay', 'delete a container without a reason', $$delete from public.ff_containers where id = '{box}' returning id$$, 'This is removed with a reason%');
 select flow.refused('Dhananjay', 'move a container to another booking', $$update public.ff_containers set ff_shipment_id = (select id from public.ff_shipments where tenant_id = '{tenant}' and id <> '{imp}' and closed_at is null and deleted_at is null limit 1) where id = '{box}' returning id$$, 'Only an Admin can%');
-select flow.refused('Chitra', 'remove a container', $$delete from public.ff_containers where id = '{box}' returning id$$, 'Only an Admin can remove a container%');
+select flow.refused('Chitra', 'delete a container without a reason', $$delete from public.ff_containers where id = '{box}' returning id$$, 'This is removed with a reason%');
 select flow.look('Nothing closes while the empties are out', $$select public.rks_booking_upkeep() is not null and closed_at is null from public.ff_shipments where id = '{imp}'$$, 'true');
 select flow.does('Dhananjay', 'types the empties back', flow.boxes('imp', 'empty_dropoff_on', flow.val('d1')), null, '2');
 
@@ -211,7 +211,7 @@ select flow.book('Chitra', 'New booking, import to an ICD, numbers not known yet
   'line_id', flow.val('line'), 'line_name', 'FLOW DAY LINE', 'agent_ref', flow.val('agent'), 'agent_name', 'FLOW DAY AGENT', 'hbl_freight_terms', 'Prepaid', 'free_days', 14),
   jsonb_build_object('containers', '[{"type":"20GP"},{"type":"20GP"}]'::jsonb, 'received_on', flow.val('d26')));
 select flow.keep('i1', (select id::text from public.ff_containers where ff_shipment_id = flow.val('icd')::uuid order by id limit 1)), flow.keep('i2', (select id::text from public.ff_containers where ff_shipment_id = flow.val('icd')::uuid order by id desc limit 1))\g /dev/null
-select flow.refused('Dhananjay', 'move a container with no number to another booking', $$update public.ff_containers set ff_shipment_id = '{imp}' where id = '{i1}' returning id$$, 'Only an Admin can remove a container%');
+select flow.refused('Dhananjay', 'move a container with no number to another booking', $$update public.ff_containers set ff_shipment_id = '{imp}' where id = '{i1}' returning id$$, 'Only an Admin can move a container%');
 select flow.does('Chitra', 'types the container numbers', $$with u as (update public.ff_containers set container_no = case id when '{i1}' then '{c3}' else '{c4}' end where id in ('{i1}', '{i2}') returning 1) select count(*) from u$$, null, '2');
 select flow.look('Its Lifecycle has no job order; the import to a CFS has it', $$select string_agg(b.k || ' ' || (select count(*) from public.ff_steps_raw(b.id) x where x.code = 'imp_job_order'), ', ' order by b.k) from (values ('cfs', '{imp}'::uuid), ('icd', '{icd}'::uuid)) b(k, id)$$, 'cfs 1, icd 0');
 select flow.refused('Chitra', 'tick the job order on it', flow.tick('icd', 'imp_job_order', flow.val('today')), 'That step is not on this booking''s list.');
