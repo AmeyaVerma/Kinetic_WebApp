@@ -20,7 +20,7 @@ Nothing goes into `main` before Siddharth has said yes to that branch. Fedrex De
 | 008 | `fr/008-staff-terms-delete-button` | Staff terms at the next sign-in, data requests in Settings, the shared delete button | Fedrex Dev | 3910 | merged and live, 28 Dec | database rules, 109 of 109, GitHub tests passed, click-through on computer and phone size | "Release: ... (Fedrex 008)" |
 | 009 | `fr/009-privacy-test` | Test only: the privacy page test knows that Fedrex has no portal; three access tests that every release check left out run again | Fedrex Dev | none | merged, 28 Dec, no website change | 112 of 112 | "Release: ... (Fedrex 009)" |
 | 010 | `fr/010-storage-by-job-type` | Storage tables for a kind of job order (DPD, Non-DPD, En-Block), and storage multiples for ODC, reefer and HAZ boxes | Fedrex Dev | 3911 | merged and live, 28 Dec | database rules, tariff tests, click-through on a local copy, 112 of 112 | "Release: ... (Fedrex 010)" |
-| 011 | `fr/011-drt-purchase-rates` | Purchase rates of DRT: handling by kind of job order, rail freight by weight, rail scanning, reworking, seal cutting; "Ceiling" is now "Sling" | Fedrex Dev | 3912 | waiting for approval | database rules, purchase rate tests, click-through on a local copy, 112 of 112 | |
+| 011 | `fr/011-drt-purchase-rates` | Purchase rates of DRT: handling by kind of job order, rail freight by weight, rail scanning, reworking, seal cutting; "Ceiling" is now "Sling" | Fedrex Dev | 3912 | merged and live, 28 Dec | database rules, purchase rate tests, click-through on a local copy, 112 of 112 | "Release: ... (Fedrex 011)" |
 
 ## Kin/Rks (kr)
 

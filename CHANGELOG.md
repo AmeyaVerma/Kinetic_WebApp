@@ -2,6 +2,14 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 28 Dec 2026: Purchase rates of DRT
+
+Built in Fedrex Dev (`fr/011`). Fedrex.
+
+- **011** DRT has its own purchase rate sheet: handling by kind of job order, rail freight by weight, rail scanning, seal cutting and reworking. Its bills are checked against it. "Ceiling charges" is now "Sling charges".
+
+**Live steps:** SQL 3912, then the website, then DRT's rates.
+
 ## 28 Dec 2026: one Lifecycle tab
 
 Built in Kin/Rks Dev (`kr/058`). Kinetic.
