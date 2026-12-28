@@ -1,10 +1,11 @@
 import { useEffect } from 'react'
 import { loginBrand } from '../lib/loginBrand'
 import { PRIVACY_PATH, type PrivacyKind } from '../lib/privacyPage'
+import { FEDREX_PRIVACY } from '../content/privacy/fedrex'
 import { KINETIC_PRIVACY } from '../content/privacy/kinetic'
 import { RKS_PRIVACY } from '../content/privacy/rks'
 
-const TEXTS = { rks: RKS_PRIVACY, kinetic: KINETIC_PRIVACY }
+const TEXTS = { rks: RKS_PRIVACY, kinetic: KINETIC_PRIVACY, fedrex: FEDREX_PRIVACY }
 const fill = (v: string) => v || <em className="text-text-muted">to be filled</em>
 
 /** A11: the short privacy page, open without a sign-in. The words are in src/content/privacy, one file per company. */
@@ -48,7 +49,7 @@ export default function PrivacyPage({ kinds }: { kinds: PrivacyKind[] }) {
             <p className="mt-6 text-sm text-text-2">Date of this text: {fill(t.date)}</p>
           </>
         )}
-        <p className="mt-8 text-sm"><a href="/" className="font-semibold text-link hover:underline">Back to sign in</a></p>
+        <p className="mt-8 text-sm"><a href="/" className={kind === 'fedrex' ? 'font-semibold text-text underline' : 'font-semibold text-link hover:underline'}>Back to sign in</a></p>
       </main>
     </div>
   )

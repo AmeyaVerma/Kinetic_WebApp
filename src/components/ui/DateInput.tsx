@@ -6,7 +6,7 @@ import { fmtInputDate, parseInputDate } from './format'
 /**
  * The one date box of the app (Siddharth 49, 58, 68): it shows and accepts DD/MM/YYYY ("08/12/2026"), never the browser's
  * US order. `value` and `onChange` use YYYY-MM-DD (or '' for empty), the same as <input type="date">, so what is saved does not change.
- * Typing also takes 8/12/26, 08-12-2026, 08-Dec-2026, 2026-12-08 and 08122026. What is not a date is said in words under the box (Fedrex: as before). The calendar button opens the browser's own picker underneath,
+ * Typing also takes 8/12/26, 08-12-2026, 08-Dec-2026, 2026-12-08 and 08122026. What is not a date is said in words under the box. The calendar button opens the browser's own picker underneath,
  * so picking still works with a mouse or on a phone.
  * `className` sits on the outer box (width, margins); `inputClassName` styles the box itself.
  */

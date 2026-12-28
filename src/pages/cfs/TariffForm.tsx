@@ -1,3 +1,4 @@
+import { stopAtBadDate } from '../../lib/badDate'
 import { useMemo, useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
 import { Button } from '../../components/ui/Button'
@@ -51,6 +52,7 @@ export function TariffForm({ t, asNew, lines, addons, slabs, onClose, onDone }: 
   const slabRows = by === 'slabs' ? sl.map((s, i) => ({ day_from: i === 0 ? 1 : (n(sl[i - 1].to) ?? 0) + 1, day_to: n(s.to), rate20: n(s.r20), rate40: n(s.r40) })) : []
 
   const save = async () => {
+    if (stopAtBadDate()) return
     const all = [free, stor, ...hand.flatMap((h) => Object.values(h.cells)), ...ch.flatMap((c) => [c.r20, c.r40]), ...sl.flatMap((s) => [s.to, s.r20, s.r40])]
     if (all.some(bad)) { setErr('A rate is not a number.'); return }
     if (free.trim() && !Number.isInteger(Number(free))) { setErr('Free days must be a whole number.'); return }

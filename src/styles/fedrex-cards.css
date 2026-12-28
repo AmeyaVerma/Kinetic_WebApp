@@ -13,7 +13,7 @@ html[data-tenant='fedrex'] .fxc-road {
 html[data-tenant='fedrex'].dark .fxc-road { background: rgba(255, 255, 255, 0.04); border-color: rgba(255, 255, 255, 0.15); }
 html[data-tenant='fedrex'] .fxc-road-left { padding: 14px 18px; border-right: 1px solid rgba(255, 255, 255, 0.14); }
 html[data-tenant='fedrex'] .fxc-road-right { padding: 14px 18px 12px; min-width: 0; }
-html[data-tenant='fedrex'] .fxc-label { margin: 0 0 8px; font-size: 12px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: rgba(255, 255, 255, 0.74); }
+html[data-tenant='fedrex'] .fxc-label { margin: 0 0 8px; font-size: 12px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: rgba(255, 255, 255, 0.90); }
 html[data-tenant='fedrex'] .fxc-road :is(.fxc-road-row, .fxc-stop) { font: inherit; color: #FFFFFF; cursor: pointer; text-align: left; }
 html[data-tenant='fedrex'] .fxc-road :is(.fxc-road-row, .fxc-stop):focus-visible { outline: 2px solid #FFFFFF; outline-offset: 2px; }
 html[data-tenant='fedrex'] .fxc-chev { flex: none; opacity: 0.6; }
@@ -37,11 +37,11 @@ html[data-tenant='fedrex'].dark .fxc-stop { background: rgba(255, 255, 255, 0.07
 html[data-tenant='fedrex'] .fxc-stop:hover { background: rgba(255, 255, 255, 0.22); border-color: rgba(255, 255, 255, 0.40); }
 html[data-tenant='fedrex'].dark .fxc-stop:hover { background: rgba(255, 255, 255, 0.12); }
 html[data-tenant='fedrex'] .fxc-stop[aria-pressed='true'] { border-color: rgba(255, 255, 255, 0.78); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.45); }
-html[data-tenant='fedrex'] .fxc-stage { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 12px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: rgba(255, 255, 255, 0.74); }
+html[data-tenant='fedrex'] .fxc-stage { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 12px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: rgba(255, 255, 255, 0.90); }
 html[data-tenant='fedrex'] .fxc-main { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
 html[data-tenant='fedrex'] .fxc-big { font-size: 26px; line-height: 1.05; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
 html[data-tenant='fedrex'] .fxc-name { font-size: 13px; font-weight: 600; }
-html[data-tenant='fedrex'] .fxc-sub { font-size: 12px; line-height: 1.35; color: rgba(255, 255, 255, 0.78); }
+html[data-tenant='fedrex'] .fxc-sub { font-size: 12px; line-height: 1.35; color: rgba(255, 255, 255, 0.92); }
 html[data-tenant='fedrex'] .fxc-stop.is-warn .fxc-sub { color: #FFD58A; }
 
 /* the road under the stops: asphalt, a dashed centre line, a post under each stop, the truck driving from stop to stop */
@@ -181,3 +181,17 @@ html[data-tenant='fedrex'] .fxc-figure span { font-size: 13px; color: var(--text
 /* UI review fix 1 (Ameya, 21 Dec): the floating Report a problem button covered cards and the last table rows. On Fedrex it is in the
    profile menu, so the floating one is hidden here. */
 html[data-tenant='fedrex'] [data-testid='report-problem-fab'] { display: none; }
+
+/* Contrast (fr/006): small white words on the band hold 4.5:1 over its amber end too, so what they stand on is glass with a dark red tint, not plain white glass.
+   Measured on the screens, light and dark. */
+html[data-tenant='fedrex']:not(.dark) .fxc-stop { background: rgba(42, 14, 12, 0.34); }
+html[data-tenant='fedrex']:not(.dark) .fxc-stop:hover { background: rgba(42, 14, 12, 0.44); }
+html[data-tenant='fedrex'].dark .fxc-stop { background: rgba(20, 11, 10, 0.34); }
+html[data-tenant='fedrex'].dark .fxc-stop:hover { background: rgba(20, 11, 10, 0.46); }
+html[data-tenant='fedrex'] .rks-topnav .fx-nav-pill { background: rgba(42, 14, 12, 0.34); }
+html[data-tenant='fedrex'] .rks-topnav .rks-search > div > input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']),
+html[data-tenant='fedrex'] .rks-topnav .rks-search > div > input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']):focus { background-color: rgba(42, 14, 12, 0.30) !important; }
+html[data-tenant='fedrex']:not(.dark) .rks-hero .page-header > div:last-child :is(button, a):not(.bg-primary):not(.ops-btn-primary):not(.bk-btn-primary):not([role='menuitem']):not([role='option']):not(:is([role='menu'], [role='listbox'], [role='dialog'], .absolute, .fixed, .bg-surface, select) *) { background-color: rgba(42, 14, 12, 0.28); }
+html[data-tenant='fedrex']:not(.dark) .rks-hero .page-header > div:last-child :is(button, a):not(.bg-primary):not(.ops-btn-primary):not(.bk-btn-primary):not([role='menuitem']):not([role='option']):not(:is([role='menu'], [role='listbox'], [role='dialog'], .absolute, .fixed, .bg-surface, select) *):hover { background-color: rgba(42, 14, 12, 0.40); }
+html[data-tenant='fedrex']:not(.dark) .rks-hero-slot .metric-card { background: linear-gradient(rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.08)), rgba(42, 14, 12, 0.32); }
+html[data-tenant='fedrex'] .rks-topnav .rks-avatar, html[data-tenant='fedrex'].dark .rks-topnav .rks-avatar { background: rgba(42, 14, 12, 0.38); }
