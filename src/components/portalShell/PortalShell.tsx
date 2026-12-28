@@ -98,7 +98,7 @@ export function PortalShell({ company, portal, partyName, userName, menu, onSign
             <div className="flex min-w-0 items-center gap-3">
               <NavLink to={items[0]?.to ?? '/'} aria-label={`${site.name}, ${items[0]?.label ?? 'Home'}`} className="shrink-0">
                 {company === 'rks' ? <RksGlassLogo className="h-[22px] w-auto lg:h-6" />
-                  : company === 'kinetic' ? <img src="/brand/kinetic-line-light.png" alt={site.name} draggable={false} className="kl-topnav-logo h-[20px] w-auto lg:h-[26px]" />
+                  : company === 'kinetic' ? <img src="/brand/kinetic-line-light.webp" width={800} height={105} alt={site.name} draggable={false} className="kl-topnav-logo h-[20px] w-auto lg:h-[26px]" />
                   : <span className="text-[14px] font-bold">{site.name}</span>}
               </NavLink>
               <span className={`whitespace-nowrap border-l border-white/25 pl-3 text-[13px] font-medium text-white/80 ${company === 'kinetic' ? 'max-sm:hidden' : ''}`}>{portalName}</span>

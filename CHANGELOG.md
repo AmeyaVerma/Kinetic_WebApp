@@ -2,6 +2,16 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 28 Dec 2026: lighter logos
+
+Built in Kin/Rks Dev (`kr/016`). Kinetic.
+
+- **016** The logos on screen load faster; the picture is the same. PDFs and Excel keep theirs.
+
+**Live steps:** website only.
+
+**Roll back:** revert the merge commit of `kr/016`. No database part.
+
 ## 28 Dec 2026: licences of what we use
 
 Built in Kin/Rks Dev (`kr/015`). All companies.

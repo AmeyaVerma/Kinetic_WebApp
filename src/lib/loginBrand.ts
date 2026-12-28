@@ -25,7 +25,7 @@ export interface LoginBrand {
 
 export function loginBrand(kind: CompanyKind = loginKind()): LoginBrand {
   if (kind === 'kinetic') return {
-    kind, name: 'Kinetic Line', logo: '/brand/kinetic-line.png', globeHue: 0,
+    kind, name: 'Kinetic Line', logo: '/brand/kinetic-line.webp', globeHue: 0,
     panel: { bg: '#0b2b2b', image: 'radial-gradient(circle at 82% 18%, rgba(20, 184, 166, 0.16), transparent 46%), linear-gradient(145deg, #07191b 0%, #0b2b2b 48%, #0f3d3a 100%)' },
     button: 'bg-[#0f766e] hover:bg-[#0d6b64] dark:bg-[#14b8a6] dark:text-[#04201d] dark:hover:bg-[#2dc7b6]',
   }
