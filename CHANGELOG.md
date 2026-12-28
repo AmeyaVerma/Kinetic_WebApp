@@ -2,6 +2,16 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 28 Dec 2026: suspend a staff login at Fedrex
+
+Built in Fedrex Dev (`fr/007`). Fedrex only.
+
+- **007** On Users and roles an Admin suspends a staff login, or opens it again, with a reason. Who, when and why are kept.
+
+**Live steps:** SQL 3909 first, then the website.
+
+**Roll back:** the website of before (`f80e76b0`), then `3909_undo.sql` (logins and the record stay).
+
 ## 28 Dec 2026: wrong dates, keyboard and readable colours at Fedrex
 
 Built in Fedrex Dev (`fr/006`). Fedrex only.

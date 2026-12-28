@@ -14,7 +14,7 @@ alter table storage.objects enable row level security; grant select, insert on s
 create function storage.foldername(n text) returns text[] language sql immutable as $$ select (string_to_array(n, '/'))[1:array_length(string_to_array(n, '/'), 1) - 1] $$;
 create table public.tenants (id uuid primary key default gen_random_uuid(), name text, ticks_on boolean, company_kind text);
 create table public.company_settings (tenant_id uuid, legal_name text, corporate_address text, gst_address text, state text, state_code text, invoice_series text);
-create table public.profiles (id uuid primary key, name text, email text);
+create table public.profiles (id uuid primary key, name text, email text, status text not null default 'Active');
 create table public.memberships (user_id uuid, tenant_id uuid, role text, status text);
 create table public.access_catalogue (key text primary key, company text, page text, label text, kind text, requires text, sort int);
 create table public.access_legacy_rules (key text primary key, rks text, kin text);
@@ -26,6 +26,7 @@ create function public.is_admin() returns boolean language sql stable as $$ sele
 create function public.auth_role() returns text language sql stable as $$ select case when public.is_admin() then 'admin' else 'staff' end $$;
 create function public.can(k text) returns boolean language sql stable as $$ select public.is_admin() or k = any (string_to_array(coalesce(current_setting('t.keys', true), ''), ',')) $$;
 create function public.access_admin_check(p uuid) returns void language sql as $$ select $$;
+create function public.set_person_status(p_user uuid, p_status text) returns void language sql as $$ update public.profiles set status = p_status where id = p_user $$;
 create function public.audit_row_change() returns trigger language plpgsql as $$ begin return null; end $$;
 
 -- the Zoho bank feed (1890), as 3904 needs it

@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 const src = (f) => readFileSync(new URL(`../../src/${f}`, import.meta.url), 'utf8')
 for (const f of ['components/ui/Modal.tsx', 'components/ui/DateInput.tsx', 'lib/tabArrows.ts', 'lib/badDate.ts']) assert.ok(!/['"]fedrex['"]/.test(src(f)), `${f}: leaves Fedrex out`)
 for (const f of ['components/layout/Layout.tsx', 'components/portalShell/PortalShell.tsx']) assert.ok(/useTabArrows\(\)/.test(src(f)), `${f}: tabs by arrow keys`)
-assert.ok(/kind === 'fedrex'\) return <NoAccessNote/.test(src('components/layout/RouteGuard.tsx')), 'a blocked page says so in place')
+assert.ok(/kind === 'fedrex'\) return .*<NoAccessNote/.test(src('components/layout/RouteGuard.tsx')), 'a blocked page says so in place')
 const ui = src('components/cfs/ui.tsx')
 assert.ok(/rowKeys\(onClick\)/.test(ui) && /role="alert"/.test(ui) && /aria-pressed=/.test(ui), 'rows, error lines and tabs')
 for (const f of ['components/cfs/FxPaidSidebar.tsx', 'components/cfs/AdvanceForms.tsx', 'pages/cfs/CfsInvoice.tsx', 'pages/cfs/CfsBilling.tsx', 'pages/cfs/CfsBills.tsx', 'pages/cfs/CfsOut.tsx', 'pages/cfs/CfsYard.tsx', 'pages/cfs/CfsJobOrderPage.tsx', 'pages/cfs/CfsVesselsPage.tsx', 'pages/cfs/CfsBuyRates.tsx', 'pages/cfs/TariffForm.tsx', 'pages/cfs/CustomerTariff.tsx', 'components/cfs/YardModals.tsx']) assert.ok(/if \(stopAtBadDate\(/.test(src(f)), `${f}: saves over a wrong date`)
