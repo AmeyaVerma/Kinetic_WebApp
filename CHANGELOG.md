@@ -2,6 +2,16 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 28 Dec 2026: loading rows instead of an empty page
+
+Built in Kin/Rks Dev (`kr/018`). RKS and Kinetic.
+
+- **018** Pages show loading rows while access is read, and "Could not load your access, Retry" instead of a false "no access".
+
+**Live steps:** website only.
+
+**Roll back:** revert the merge commit of `kr/018`. No database part.
+
 ## 28 Dec 2026: faster after a save
 
 Built in Kin/Rks Dev (`kr/017`). RKS and Kinetic.
