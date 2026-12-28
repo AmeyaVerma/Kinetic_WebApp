@@ -24,7 +24,6 @@ import { blState, fillIfClean, latestBl, readStale, type BlState } from '../../l
 import { outcomeText, takeBlValue } from '../../lib/blSync'
 import { teachFieldOf, type TeachField } from '../../lib/blTeach'
 import type { Issue } from '../../lib/blSyncPlan'
-import { useCompanyKind } from '../../lib/company'
 import { BlShowWhere } from './BlShowWhere'
 import { useFilingAsk } from './FilingAsk'
 import { bookingLockedFor } from '../../lib/bookingLock'
@@ -86,7 +85,6 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
   // 19 Dec (Siddharth: "the sync should be automatic, and discrepancies should be available on the documents page beside the document"):
   // the HBL and MBL are read (again, when the reader has improved) and the booking is filled by itself; each BL's discrepancies show on
   // its own row, each with "Show where" to point the reader at the right place on the page (blAuto.ts, blTeach.ts, BlShowWhere)
-  const rks = useCompanyKind() === 'rks'
   const certRule = useFeature('freight_certificate') // SQL 3674: Kinetic freight too
   // F137 (SQL 3400), RKS: your own uploads, or the Remove right. The database checks it again. Elsewhere (1141): an upload, anyone with the upload tick; an issued document, the Remove right
   const filing = useFeature('file_rules') // SQL 3676: Kinetic freight too
@@ -126,17 +124,17 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
   const refreshBl = useCallback(async () => {
     if (!shipment.dbId || !files.some((x) => x.slot === 'HBL' || x.slot === 'MBL')) { setBl(null); return }
     const run = ++blRun.current
-    let st = await blState(shipment, files, rks)
+    let st = await blState(shipment, files)
     if (run !== blRun.current) return
     setBl(st)
     if (await readStale(shipment, files, st, (slot, m) => setBlBusy((b) => ({ ...b, [slot]: m })))) {
-      st = await blState(shipment, files, rks)
+      st = await blState(shipment, files)
       if (run !== blRun.current) return
       setBl(st); onChanged?.()
     }
     const o = await fillIfClean(shipment, st)
-    if (o && run === blRun.current) { setMsg(`Booking filled from the HBL and ${st.second === 'SI' ? 'SI' : 'MBL'} by itself: ${outcomeText(o)}.`); setBl(await blState(shipment, files, rks)); onChanged?.() }
-  }, [shipment, files, rks]) // eslint-disable-line react-hooks/exhaustive-deps
+    if (o && run === blRun.current) { setMsg(`Booking filled from the HBL and ${st.second === 'SI' ? 'SI' : 'MBL'} by itself: ${outcomeText(o)}.`); setBl(await blState(shipment, files)); onChanged?.() }
+  }, [shipment, files]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { void refreshBl() }, [refreshBl])
 
   // RKS motion 40: a file that arrives after the first load (an upload, a new version) pops in; nothing pops on first load

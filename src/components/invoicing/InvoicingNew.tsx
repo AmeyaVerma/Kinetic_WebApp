@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
 import { useAccess } from '../../lib/access'
-import { useCompanyKind } from '../../lib/company'
+import { useFfKind } from '../../lib/company'
 import { fmtDate } from '../../lib/dates'
 import { Button } from '../ui/Button'
 import { Card } from '../ui/Card'
@@ -18,7 +18,7 @@ export interface OpenInvoice { id: string | null; docType: DocType; against?: In
 /** Invoicing > + New (Siddharth, 23 Dec): a sales invoice, purchase, debit or credit note, with a booking or without one. */
 export function NewInvoiceButton({ onOpen, onPurchase }: { onOpen: (o: OpenInvoice) => void; onPurchase: () => void }) {
   const access = useAccess()
-  const rks = useCompanyKind() === 'rks'
+  const rks = useFfKind() === 'rks'
   const [menu, setMenu] = useState(false)
   const [note, setNote] = useState<'debit_note' | 'credit_note' | null>(null)
   const wrap = useRef<HTMLDivElement>(null)

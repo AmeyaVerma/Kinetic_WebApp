@@ -14,7 +14,7 @@ import { unusedHints } from './blTeach'
 import { READER_VERSION, type BlRead } from './blParse'
 import { planBlSync, planHblSi, type SyncPlan } from './blSyncPlan'
 import { applyBlSync, bookingNow, containersToAdd, hasSomethingToSync, type SecondDoc, type SyncOutcome } from './blSync'
-import { RKS_DETAILS } from './blOwnDetails'
+import { ownBlDetails } from './blOwn'
 import { shownNo } from './containerSlots'
 import type { BookingFacts } from './blCompare'
 import type { DocFile } from './ffDocs'
@@ -64,7 +64,7 @@ export function siReadOf(file: DocFile, f: FfShipment): Promise<BlRead | null> {
 }
 
 /** The last read of each BL (of the file now uploaded), and the plan (discrepancies, unconfirmed, the fill). */
-export async function blState(f: FfShipment, files: DocFile[], rks: boolean): Promise<BlState> {
+export async function blState(f: FfShipment, files: DocFile[]): Promise<BlState> {
   if (!f.dbId) return { checks: [], last: { HBL: null, MBL: null }, si: null, second: null, plan: null }
   const [checks, boxes, now] = await Promise.all([listBlChecks(f.dbId), boxesOf(f.dbId), bookingNow(f.dbId)])
   const lastOf = (slot: 'HBL' | 'MBL') => {
@@ -73,7 +73,7 @@ export async function blState(f: FfShipment, files: DocFile[], rks: boolean): Pr
   }
   const last = { HBL: lastOf('HBL'), MBL: lastOf('MBL') }
   const h = last.HBL?.read
-  const own = rks ? RKS_DETAILS : null
+  const own = ownBlDetails()
   const siFile = latestBl(files, 'MBL') ? undefined : latestBl(files, 'SI')
   if (siFile) {
     const read = h && !h._scanned ? await siReadOf(siFile, f) : null

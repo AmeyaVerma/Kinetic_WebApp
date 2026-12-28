@@ -157,7 +157,7 @@ const PendingNote = ({ name }: { name: string }) => <p className="mt-1 text-[11p
  */
 export function ItemSearch({ side = 'Sales', onPick, label: given, hideGst = false }: { hideGst?: boolean; side?: Side; onPick: (i: InvoiceItem) => void; label?: string }) {
   const kind = useCompanyKind()
-  const label = given ?? (kind === 'rks' ? '+ Add item (search the Invoice items list)' : '+ Add item (search the charge master)')
+  const label = given ?? (kind !== 'fedrex' ? '+ Add item (search the Invoice items list)' : '+ Add item (search the charge master)')
   const canAdd = useCanAddInvoiceItem()
   const [open, setOpen] = useState(false)
   const [q, setQ] = useState('')

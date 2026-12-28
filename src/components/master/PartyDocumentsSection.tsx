@@ -11,7 +11,7 @@ import { PartyKycCard } from '../kyc/PartyKycCard'
 import { RemovedPapers } from './RemovedPapers'
 import { askText } from '../ui/askText'
 import { useAccess } from '../../lib/access'
-import { useCompanyKind } from '../../lib/company'
+import { useFfKind } from '../../lib/company'
 import { useCurrentUser } from '../../store/useAuthStore'
 import { kycChanged } from '../../lib/partyKyc'
 
@@ -54,7 +54,7 @@ export function PartyDocumentsSection({ party, actor, canEdit = true }: { party:
   }
 
   // F137 (SQL 3400), RKS: a paper comes off with a reason and can be put back. Your own, or with the Remove right; the database checks again
-  const rks = useCompanyKind() === 'rks', access = useAccess(), me = useCurrentUser()
+  const rks = useFfKind() === 'rks', access = useAccess(), me = useCurrentUser()
   const [version, setVersion] = useState(0)
   const mayRemove = (by: string | null | undefined) => rks && canEdit && (String(me?.role) === 'admin' || access.can('rb.documents.remove.use') || (!!by && by === me?.name))
   const papersChanged = async () => { setVersion((n) => n + 1); kycChanged(party.id); await fetchPartyChildren(party.id) }

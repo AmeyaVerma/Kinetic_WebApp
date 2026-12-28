@@ -5,7 +5,7 @@ import { docsMissingChanged } from './docsMissing'
 import { useAuthStore } from '../store/useAuthStore'
 import { fmtDate, fmtDateTime } from './dates'
 import { amountInWords, money } from './invoiceCalc'
-import { companyKindFrom, isRksCompany } from './company'
+import { companyKindFrom, ffRulesOn } from './company'
 import { featureOn } from './features'
 import { freightFromSell, type CertLine, type SellRow } from './docFiling'
 import { certificateWords, containersHeading, fmt3, num, totalsOf } from './ffDocMath'
@@ -130,7 +130,7 @@ const safeName = (n: string) => n.replace(/[^A-Za-z0-9._-]+/g, '_').slice(-80)
 /** Uploads one or more files into a slot: each becomes a new version, none overwrites another. Returns an error text or null.
  *  F61: a line invoice is read as it comes in, as Invoicing does; what the reader noticed goes to onNotes. RKS only. */
 export async function uploadFiles(shipmentDbId: string, slot: SlotKey, files: File[], onNotes?: (notes: string[]) => void): Promise<string | null> {
-  const line = isRksCompany() && (slot === 'LINE_FREIGHT_INV' || slot === 'LINE_LOCAL_INV')
+  const line = ffRulesOn() && (slot === 'LINE_FREIGHT_INV' || slot === 'LINE_LOCAL_INV')
   for (const file of files) {
     if (!typeOf(file)) return `${file.name}: only PDF, JPG, PNG, DOCX or XLSX files can be uploaded.`
     if (file.size > MAX_BYTES) return `${file.name}: a file can be at most 15 MB.`

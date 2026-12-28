@@ -19,6 +19,7 @@ import { linesFromItems, parseBl, type BlField, type BlRead } from '../_shared/b
 import { applyShown, sameLayout, type TeachField } from '../_shared/bl/blTeach.ts'
 import type { BoxRow } from '../_shared/bl/blPair.ts'
 import { isScan, pdfLines, textInBox, type PdfDoc } from './reader.ts'
+import { ownDetailsOf, type OwnDetails } from '../_shared/bl/blOwnDetails.ts'
 import { decide, decideOneDoc, needsOurOcr, READER_VERSION, SHIP_COLS, type ShipRow } from './work.ts'
 import type { DocSlot } from '../_shared/bl/blPair.ts'
 
@@ -130,7 +131,7 @@ async function readOne(db: SupabaseClient, f: FileTodo): Promise<{ outcome: stri
     extra = ((data as { labels?: Partial<Record<BlField, string[]>> } | null)?.labels) ?? {}
   }
   let { read } = parseBl(lines, extra, { blNo: f.slot === 'HBL' ? s.hbl_no : f.slot === 'MBL' ? s.mbl_no : null })
-  if (needsOurOcr(read, f.slot, s.booking_type ?? null)) { await record('needs_ocr', { detail: 'our details are not in the PDF text: read by OCR when the booking is opened' }); return { outcome: 'needs_ocr' } }
+  if (needsOurOcr(read, f.slot, s.booking_type ?? null, await ownOf(db, f.tenant_id))) { await record('needs_ocr', { detail: 'our details are not in the PDF text: read by OCR when the booking is opened' }); return { outcome: 'needs_ocr' } }
 
   // places a person showed on an earlier BL of the same layout (SQL 1498), read from the PDF's text; a place with no text needs OCR
   if ((f.slot === 'HBL' || f.slot === 'MBL') && read._layout_key) {
@@ -149,6 +150,17 @@ async function readOne(db: SupabaseClient, f: FileTodo): Promise<{ outcome: stri
   if (se) { await record('error', { detail: se.message }); return { outcome: 'error', detail: se.message } }
   await record('read', { method: 'text', check_id: (saved as { id: string }).id, detail: null })
   return { outcome: 'read' }
+}
+
+/** Whose details an import's BLs must carry: RKS's on an RKS booking, Kinetic's on a Kinetic freight job (SQL 4013). */
+const owners = new Map<string, OwnDetails | null>()
+async function ownOf(db: SupabaseClient, tenant: string): Promise<OwnDetails | null> {
+  if (!owners.has(tenant)) {
+    const { data, error } = await db.from('tenants').select('portal_code').eq('id', tenant).maybeSingle()
+    if (error) throw new Error(`company of the booking: ${error.message}`)
+    owners.set(tenant, ownDetailsOf((data as { portal_code: string | null } | null)?.portal_code))
+  }
+  return owners.get(tenant) ?? null
 }
 
 /** Checks one booking and fills what may be filled. */
@@ -174,7 +186,7 @@ async function checkOne(db: SupabaseClient, b: BookingTodo): Promise<{ status: s
   const hbl = (hc as { read: BlRead } | null)?.read; const other = (second.data as { read: BlRead } | null)?.read
   if (!s || s.deleted_at || s.lc_closed || !hbl || !other) { await state('not confirmed', ['the booking or a read is no longer there'], null); return { status: 'skipped', wrote: false, ref } }
   const rows = (boxes as BoxRow[] | null) ?? []
-  const d = decide(hbl, other, b.second_slot, s, rows)
+  const d = decide(hbl, other, b.second_slot, s, rows, await ownOf(db, b.tenant_id))
   if (!Object.keys(d.patch).length && !d.ops.length) { await state(d.status, d.detail, null); return { status: d.status, wrote: false, ref } }
 
   const { data: res, error } = await db.rpc('bl_auto_sync_apply', { p_ff: b.ff_shipment_id, p_patch: d.patch, p_hbl_check: b.hbl_check_id, p_mbl_check: b.mbl_check_id, p_containers_before: rows, p_issues: d.issues })

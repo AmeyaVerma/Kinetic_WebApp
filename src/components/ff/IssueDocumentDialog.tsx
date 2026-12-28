@@ -19,7 +19,7 @@ import type { CanContainer, CanPayload, FcPayload } from '../../lib/pdf/template
 import type { CompanyBlock } from '../../lib/pdf/templates/docKit'
 import type { FfShipment } from '../../lib/types'
 import { blockReason, useFfGate } from '../../lib/kycBlock'
-import { useCompanyKind } from '../../lib/company'
+import { useFfKind } from '../../lib/company'
 import { KycBlockedLine } from '../kyc/KycBlock'
 
 type CanBody = Omit<CanPayload, 'number' | 'issue_date' | 'issued_by' | 'issued_at' | 'revision' | 'revision_label' | 'company'>
@@ -53,7 +53,7 @@ export function IssueDocumentDialog({ kind, shipment, onClose, onIssued }: { kin
   const [note, setNote] = useState('')
   const [otherCur, setOtherCur] = useState<string | null>(null) // F59: the sell is in a currency a certificate cannot carry
   const blobRef = useRef<Blob | null>(null)
-  const rks = useCompanyKind() === 'rks'
+  const rks = useFfKind() === 'rks'
   const certRule = useFeature('freight_certificate') // SQL 3674: RKS, and Kinetic freight
   const isGen = kind !== 'CAN' && kind !== 'FREIGHT_CERT'
   const [previewUrl, setPreviewUrl] = useState<string | null>(null)

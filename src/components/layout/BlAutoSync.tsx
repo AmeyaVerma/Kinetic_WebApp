@@ -12,7 +12,7 @@ import { useCurrentUser } from '../../store/useAuthStore'
  * bl-auto-check, SQL 1640/1641). It reads digital PDFs only, so this browser run stays for BLs that need OCR (scans, photos).
  */
 export function BlAutoSync() {
-  const rks = useCompanyKind() === 'rks', on = useFeature('bl_check') // SQL 3677: Kinetic freight too
+  const company = useCompanyKind(), on = useFeature('bl_check') // SQL 3677: Kinetic freight too
   const user = useCurrentUser()
   const access = useAccess()
   const admin = String(user?.role) === 'admin'
@@ -26,10 +26,10 @@ export function BlAutoSync() {
         if (gone) return
         const key = `bl.autoSync.session.${user.id}.${READER_VERSION}`
         try { if (sessionStorage.getItem(key)) return; sessionStorage.setItem(key, new Date().toISOString()) } catch { /* private mode */ }
-        return autoSyncStale(rks)
+        return autoSyncStale()
       }).catch(() => undefined)
     }, 20000)
     return () => { gone = true; window.clearTimeout(t) }
-  }, [allowed, rks, user?.id])
+  }, [allowed, company, user?.id])
   return null
 }

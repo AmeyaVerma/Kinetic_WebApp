@@ -1,6 +1,5 @@
 import { supabase } from './supabaseClient'
 import { useAccess } from './access'
-import { isRksCompany } from './company'
 import { useMdParts, useSimpleView } from './simpleView'
 import { tenantKindIs } from './docDropGate'
 import { useAuthStore } from '../store/useAuthStore'
@@ -102,7 +101,7 @@ export async function fileOn(d: Dropped, type: DropType, p: Place, how: 'auto' |
       const [{ runBlCheck }, { blState, fillIfClean }, { outcomeText }] = await Promise.all([import('./blReader'), import('./blAuto'), import('./blSync')])
       const got = await runBlCheck(mine, ship, say)
       if (got.error) { notes.push('It could not be checked against the booking by itself.'); return }
-      const st = await blState(ship, files, isRksCompany()), o = await fillIfClean(ship, st)
+      const st = await blState(ship, files), o = await fillIfClean(ship, st)
       if (o) notes.push(outcomeText(o))
       if (st.plan?.issues.length) notes.push(`${st.plan.issues.length} thing${st.plan.issues.length === 1 ? '' : 's'} differ${st.plan.issues.length === 1 ? 's' : ''} from the booking. Look on its Documents tab.`)
     }
