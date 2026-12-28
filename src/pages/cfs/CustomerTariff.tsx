@@ -1,3 +1,4 @@
+import { stopAtBadDate } from '../../lib/badDate'
 import { useMemo, useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
 import { Button } from '../../components/ui/Button'
@@ -84,6 +85,7 @@ function CopyTariff({ to, all, lines, addons, slabs, mine, onClose, onDone }: { 
   const s = sources.find((t) => t.id === src)
   const prev = s ? mine.filter((t) => t.partner_code === s.partner_code).sort((a, b) => b.version - a.version)[0] : undefined
   const go = async () => {
+    if (stopAtBadDate()) return
     if (!s) { setErr('Pick the tariff to copy.'); return }
     if (prev && start <= prev.start_date) { setErr(`${to.name} already has a ${s.partner_code} tariff from ${fmtDate(prev.start_date)}. The copy must start after that.`); return }
     setBusy(true); setErr(null)
