@@ -17,3 +17,11 @@ const seen = new Map()
 for (const f of files) { const n = f.match(/^\d{4}/)?.[0]; if (n && Number(n) >= FROM_ONCE) { if (seen.has(n)) bad.push(`${f}: the number is used twice, also by ${seen.get(n)}`); seen.set(n, f) } }
 if (bad.length) { console.log(bad.map((b) => `FAIL ${b}`).join('\n')); process.exit(1) }
 console.log(`migrations: ${files.length} files, each from ${FROM_UNDO} on has its undo`)
+// from 4006 on every file is written down with its md5, so the release script (scripts/release-sql.mjs) runs only what was tested
+{
+  const { createHash } = await import('node:crypto'), fs = await import('node:fs')
+  const list = new Map(fs.readFileSync('docs/release/sql-md5.txt', 'utf8').trim().split('\n').map((l) => l.split(' ').reverse()))
+  const wrong = [...list].filter(([f, m]) => !fs.existsSync(`supabase/migrations/${f}`) || createHash('md5').update(fs.readFileSync(`supabase/migrations/${f}`)).digest('hex') !== m).map(([f]) => f)
+  if (wrong.length) { console.error(`docs/release/sql-md5.txt is not right for: ${wrong.join(', ')}. After the last test of a file: cd supabase/migrations && md5sum <file>`); process.exit(1) }
+  console.log(`migrations: ${list.size} md5 marks fit`)
+}
