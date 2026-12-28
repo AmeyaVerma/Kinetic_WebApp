@@ -1,3 +1,4 @@
+import { stopAtBadDate } from '../../lib/badDate'
 import { useEffect, useRef, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { supabase } from '../../lib/supabaseClient'
@@ -155,6 +156,7 @@ export function CfsInvoicePage() {
   const merged = lines.length !== mergeSameItems(lines).length
 
   const save = async () => {
+    if (stopAtBadDate(document)) return
     setErr(null)
     if (!tenant || !jo) { setErr('Choose a CFS and a job order.'); return }
     if (!piNo.trim() && !oldTaxNo) { setErr('Type the proforma number.'); return }
