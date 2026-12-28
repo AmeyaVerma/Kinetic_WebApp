@@ -1,7 +1,7 @@
 // Fedrex: which tariff an invoice reads. A version whose saving stopped half way is never used (health check, 26 Dec 2026).   node tests/cfs/tariff.test.mjs
 import assert from 'node:assert/strict'
 import { containerServices, groupServices, storageParts } from '../../src/lib/cfs/charges.ts'
-import { NOT_SAVED, customerTariff, jobTariff } from '../../src/lib/cfs/tariff.ts'
+import { NOT_SAVED, customerTariff, jobTariff, storageFor } from '../../src/lib/cfs/tariff.ts'
 const t = (id, version, start_date, status, source = null) => ({ id, customer_id: 'c', customer_name: 'C', partner_code: 'MSWC', version, start_date, status, storage_rate: null, free_days: null, source })
 const all = [t('v1', 1, '2026-01-01', 'old'), t('v2', 2, '2026-12-01', 'active'), t('v3', 3, '2026-12-27', 'old', NOT_SAVED)]
 const on = (d, list = all) => customerTariff(list, 'c', 'MSWC', d)?.id ?? null
@@ -45,4 +45,16 @@ assert.ok(slabProblem([{ day_from: 1, day_to: null, rate20: 1, rate40: 1 }, { da
 assert.equal(STEPS.slice(11).map((s) => s.n).join(' '), '12 14 15 16 13 17 20 18 19'); assert.ok(STEPS.every((s, i) => s.no === i + 1))
 const lc = lifecycle({ jo: { created_at: '2026-12-01', status: 'ready', jo_type: 'DPD', mailed_at: null, eta: null, invoiced: false, closed: false, closed_at: null }, cs: [], files: [], invoices: [], bills: [], nocs: [] }, [], '2026-12-27')
 assert.ok(lc.find((s) => s.n === 20).skip && !lc.find((s) => s.n === 20).late && summary(lc).total === 19)
+// 28 Dec 2026, Siddharth: a storage table for a kind of job order, used only when the customer has no storage rate; made-up rates
+const S = { ...t('S', 1, '2026-12-28', 'active'), customer_id: null, customer_name: 'Every customer, DPD', standard_for: 'DPD', free_days: 6, storage_from: 'day_one' }; const own = { ...t('T', 1, '2026-12-01', 'active'), free_days: 9 }
+const from = (o, kind, x = {}) => { const r = storageFor(o, kind, 'MSWC', '2026-12-29', { tariffs: [own, S], slabs: [{ tariff_id: 'S' }], addons: [], lines: [{ tariff_id: 'T', jo_type: 'DPD' }], ...x }); return [r.tariff?.id ?? null, r.free] }
+assert.deepEqual([from(own, 'DPD'), from({ ...own, free_days: 3 }, 'DPD'), from(own, 'DPD', { lines: [{ tariff_id: 'T', jo_type: 'Non-DPD' }] }), from(null, 'DPD'), from(own, 'Enbloc'), from(null, 'Enbloc')], [['S', 9], ['S', 6], ['S', 6], ['S', 6], ['T', 9], [null, null]])
+assert.deepEqual([from(own, 'DPD', { slabs: [{ tariff_id: 'S' }, { tariff_id: 'T' }] }), from({ ...own, storage_rate: 0 }, 'DPD'), from(own, 'DPD', { addons: [{ tariff_id: 'T', code: 'storage_per_day', rate: 5 }] }), from(own, 'DPD', { addons: [{ tariff_id: 'T', code: 'storage_per_day', rate: null }] })].map((x) => x[0]), ['T', 'T', 'T', 'S'])
+assert.equal(jobTariff([S], { customer_id: null, customer_name: S.customer_name, tariff_id: 'S' }, 'MSWC', '2026-12-29'), null) // never a customer's tariff
+// days at rate 0 are no line; the multiple is on the 20 ft rate for a 40 ft box too, and never below its ordinary rate
+const sS = [{ tariff_id: 'S', day_from: 1, day_to: 6, rate20: 0, rate40: 0 }, { tariff_id: 'S', day_from: 7, day_to: null, rate20: 10, rate40: 20 }]
+const sx = (boxes, addons = [{ tariff_id: 'S', code: 'storage_mult_3x', label: '', size: null, rate: null, multiplier: 3 }]) => { const r = boxes.map((b) => containerServices(b, { ...jo2, tariff_id: null }, { ...ctx, addons, slabs: sS, storageFrom: 'day_one', freeDays: 0, storageTid: 'S', storageName: 'Every customer, DPD', today: '2026-12-08' })); return [r.flatMap((x) => x.rows).filter((x) => x.code === 'storage_per_day').map((x) => [x.qty, x.rate]), r.flatMap((x) => x.notes).join(' ')] }
+assert.deepEqual(sx([b2('A', '20GP'), b2('B', '40HC'), b2('C', '20GP', { cargo: 'ODC' }), b2('D', '40HC', { cargo: 'ODC' }), b2('E', '40FR'), b2('F', '20OT')])[0], [[2, 10], [2, 20], [2, 30], [2, 30], [2, 30], [2, 30]])
+const hz = sx([b2('A', '40HC', { cargo: 'HAZ' })]); assert.deepEqual(hz[0], [[2, 20]]); assert.match(hz[1], /no storage multiple.*Check it/); assert.match(hz[1], /Every customer, DPD/)
+assert.deepEqual(sx([b2('A', '20RF'), b2('B', '40HC', { cargo: 'Reefer' }), b2('C', '20TK')], [{ tariff_id: 'S', code: 'storage_mult_2x', label: '', size: null, rate: null, multiplier: 2 }])[0], [[2, 20], [2, 20], [2, 20]])
 console.log('cfs tariff: ok')
