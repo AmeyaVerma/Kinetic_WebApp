@@ -107,12 +107,13 @@ export async function loadInvoiceSnapshot(invoiceId: string, { asTax = false, dr
   let bookingRef = ''
   let rks: RksShipment | null = null
   if (inv.booking_id) {
-    const { data: b } = await supabase.from('bookings').select('booking_ref, direction, shipment_type, pol, pod, number_of_containers, size_of_container, hbl_no, mbl_no, vessel_name, voyage_no, shipper, consignee, container_details').eq('id', inv.booking_id).maybeSingle()
+    const { data: b } = await supabase.from('bookings').select('booking_ref, direction, shipment_type, pol, pod, number_of_containers, size_of_container, container_qty, container_type, hbl_no, mbl_no, vessel_name, voyage_no, shipper, consignee, container_details').eq('id', inv.booking_id).maybeSingle()
     if (b) {
       bookingRef = b.booking_ref
+      // 28 Dec: the new booking form fills only container_qty and container_type (KLNVO2627000063 printed "-")
       shipment = {
         mode: [b.shipment_type || 'Sea FCL', b.direction].filter(Boolean).join(' · '), origin: b.pol ?? '', destination: b.pod ?? '',
-        containers: invContainers({ count: b.number_of_containers, size: b.size_of_container }), blAwb: b.hbl_no || b.mbl_no || '',
+        containers: invContainers({ count: b.number_of_containers || b.container_qty, size: b.size_of_container, type: b.container_type }), blAwb: b.hbl_no || b.mbl_no || '',
         vesselVoyage: [b.vessel_name, b.voyage_no].filter(Boolean).join(' / '),
       }
       // Kinetic NVOCC (17 Dec build): its invoices and notes print on the RKS formats too, with the booking's shipment block
