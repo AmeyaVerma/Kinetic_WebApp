@@ -14,6 +14,7 @@ is('approved, not due yet', proformaState(pf(), 100, 'Approved', today), 'Unpaid
 is('approved, past its date', proformaState(pf({ due_date: '2026-12-27' }), 100, 'Approved', today), 'Overdue')
 is('due today is not late', proformaState(pf({ due_date: today }), 100, 'Approved', today), 'Unpaid')
 is('approved, part paid', proformaState(pf(), 40, 'Approved', today), 'Part paid')
+is('part paid but never approved: the approval word, as in the reports', [proformaState(pf(), 40, null, today), proformaState(pf(), 40, 'Rejected', today), proformaState(pf(), 40, undefined, today)], ['Not sent for approval', 'Rejected', 'Part paid'])
 is('paid in full', proformaState(pf({ due_date: '2026-12-01' }), 0, 'Approved', today), 'Paid')
 is('waiting', proformaState(pf({ due_date: '2026-12-01' }), 100, 'Waiting', today), 'Pending approval')
 is('rejected', proformaState(pf(), 100, 'Rejected', today), 'Rejected')

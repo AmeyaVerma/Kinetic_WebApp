@@ -3,6 +3,9 @@
 create or replace function pg_temp.owe() returns jsonb language sql as $$ select rks_customers_owe(true) $$;
 create or replace function pg_temp.rows() returns text language sql as $$ select string_agg(concat_ws(' ', r ->> 'no', r ->> 'ref', round((r ->> 'inr')::numeric)), ', ' order by r ->> 'no') from jsonb_array_elements(pg_temp.owe() -> 'rows') r where r ->> 'no' like 'TM/%' $$;
 select pg_temp.sw('nv_profit', true), pg_temp.sw('finance_nvocc', true), pg_temp.sw('owed_one_figure', false);
+-- 4032: a proforma is owed once it is approved, so TM/L1 is approved here
+select pg_temp.pg();
+insert into rks_invoice_approvals (tenant_id, invoice_id, doc_kind, status, fingerprint, sent_at) select tenant_id, id, 'Proforma', 'Approved', _rks_appr_fingerprint(id), now() from invoices where erp_ref = 'TM/L1' or invoice_no = 'TM/L1';
 \echo == off
 select pg_temp.me('sid'); select pg_temp.is('Home gets nothing, as before', pg_temp.owe()::text, null);
 select pg_temp.is('a debit note on its own is not in the old list', (select count(*)::text from fin_staff_ar('open', null, null) where number = 'TM/D1'), '0');
@@ -19,5 +22,5 @@ select pg_temp.is('the agent statement on its own line only', (select concat_ws(
 select pg_temp.is('old imported drafts are not owed', (select count(*)::text from jsonb_array_elements(pg_temp.owe() -> 'rows') r join invoices i on i.id::text = r ->> 'id' where not i.made_in_erp and i.status = 'Draft'), '0');
 select pg_temp.me('sud'); select pg_temp.is('staff get the customers, not the agents', concat_ws(' ', pg_temp.owe() ? 'agents', (pg_temp.owe() ->> 'n')::int > 0), 'f t');
 select pg_temp.t('sud', 'the figure behind it', 'select doc_id from _rks_owed(auth_tenant_id()) limit 1', 'permission denied');
-select pg_temp.rks('sid'); select pg_temp.is('RKS has no new keys', (select string_agg(k, ',' order by k) from jsonb_object_keys(rks_customers_owe(false)) k), 'customers,inr,late_inr,late_n,n,parts');
+select pg_temp.rks('sid'); select pg_temp.is('RKS has no Kinetic keys', (select string_agg(k, ',' order by k) from jsonb_object_keys(rks_customers_owe(false)) k), 'customers,held,inr,late_inr,late_n,n,parts');
 rollback;

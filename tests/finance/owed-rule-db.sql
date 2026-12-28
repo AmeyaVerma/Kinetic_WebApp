@@ -10,13 +10,13 @@ select pg_temp.admin();
 insert into was select (o ->> 'inr')::numeric, (o ->> 'n')::int, (o #>> '{held,n}')::int, (o #>> '{held,inr}')::numeric from rks_customers_owe(false) o;
 select pg_temp.pg();
 set local session_replication_role = replica;
-create or replace function pg_temp.cp(src text, no text, kind text, amount numeric, o jsonb default '{}') returns uuid language plpgsql as $$ declare p uuid := gen_random_uuid(); begin
-  insert into invoices select (jsonb_populate_record(i, jsonb_build_object('id', p, 'invoice_no', no, 'erp_ref', no, 'seq', null, 'zoho_invoice_id', null, 'zoho_status', null, 'zoho_invoice_number', null, 'doc_kind', kind, 'party_id', (select id from tp), 'party_name', 'TEST-OWED LTD',
-    'currency', 'INR', 'grand_total', amount, 'total_inr', amount, 'subtotal', amount, 'tax_total', 0, 'paid_at', null, 'paid_amount', null, 'status', case kind when 'Proforma' then 'Draft' else 'Approved' end, 'locked_at', case when kind <> 'Proforma' then now() end, 'due_date', current_date - 2) || o)).*
+create or replace function pg_temp.cp(src text, no text, k text, amount numeric, o jsonb default '{}') returns uuid language plpgsql as $$ declare p uuid := gen_random_uuid(); begin
+  insert into invoices select (jsonb_populate_record(i, jsonb_build_object('id', p, 'invoice_no', no, 'erp_ref', no, 'seq', null, 'zoho_invoice_id', null, 'zoho_status', null, 'zoho_invoice_number', null, 'doc_kind', k, 'party_id', (select id from tp), 'party_name', 'TEST-OWED LTD',
+    'currency', 'INR', 'grand_total', amount, 'total_inr', amount, 'subtotal', amount, 'tax_total', 0, 'paid_at', null, 'paid_amount', null, 'status', case k when 'Proforma' then 'Draft' else 'Approved' end, 'locked_at', case when k <> 'Proforma' then now() end, 'due_date', (now() at time zone 'Asia/Kolkata')::date - 2) || o)).*
     from invoices i where i.invoice_no = src and i.deleted_at is null limit 1;
   return p; end $$;
 create or replace function pg_temp.ap(p uuid, st text, at timestamptz default now()) returns void language sql as $$ insert into rks_invoice_approvals (tenant_id, invoice_id, doc_kind, status, fingerprint, sent_at) select tenant_id, id, 'Proforma', st, _rks_appr_fingerprint(id), at from invoices where id = p $$;
-create temp table tp (id uuid);
+create temp table tp (id uuid); grant all on tp to public;
 insert into tp select id from parties where tenant_id = '1aca8f16-a17c-4a99-96a9-a67302d0a430' and not exists (select 1 from invoices i where i.party_id = parties.id) limit 1;
 do $$ declare x uuid; begin
   x := pg_temp.cp('PF2627-0027', 'TW/WAIT', 'Proforma', 1000); perform pg_temp.ap(x, 'Waiting');
