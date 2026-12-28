@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ChevronLeft } from 'lucide-react'
 import type { FfShipment } from '../../lib/types'
 import { bookingStatus, containersLabel } from '../../lib/rksBookingStatus'
-import { holdLine, retiredMark } from '../../lib/holdReasons'
+import { holdLine, isCleared, retiredMark } from '../../lib/holdReasons'
 import { alertLine, mainAction, type Glance, type May, type TabName } from '../../lib/bookingGlance'
 import { useAccess, useFreightRights } from '../../lib/access'
 import { bookingLocked } from '../../lib/bookingLock'
@@ -87,7 +87,8 @@ export function BookingTop({ shipment: f, steps, glance: g, risk, more, below, n
       {below}
       {extra}
       {notes}
-      {!f.bookingType && <p className="bk-note bk-note-warn mt-3">Choose Import or Export first (Edit, then Shipment). The steps start after that.</p>}
+      {isCleared(f) ? <p className="bk-note mt-3" data-testid="cleared">This booking is cleared and its number is free. Press More, then Reuse booking, to put a new shipment on it.</p>
+        : !f.bookingType && <p className="bk-note bk-note-warn mt-3">Choose Import or Export first (Edit, then Shipment). The steps start after that.</p>}
       {f.bookingType && <Voyage f={f} steps={steps} glance={g} onPhase={onPhase} />}
     </header>
   )

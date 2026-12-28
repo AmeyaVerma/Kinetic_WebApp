@@ -1,4 +1,5 @@
 import './top.css'
+import { isCleared } from '../../lib/holdReasons'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowUpRight, Check } from 'lucide-react'
@@ -48,7 +49,7 @@ function LeftCard({ list, f, go, closed, failed }: { list: Todo[] | null; f: FfS
   return (
     <BkCard title="What is left" bodyClass="pb-2">
       <div data-testid="what-is-left">
-        {!f.bookingType ? <p className="bk-muted px-5 pb-2 text-[13px]">Choose Import or Export first.</p>
+        {!f.bookingType ? <p className="bk-muted px-5 pb-2 text-[13px]">{isCleared(f) ? 'Nothing. The number waits for a new shipment.' : 'Choose Import or Export first.'}</p>
           : f.workflowStatus === 'Cancelled' ? <p className="bk-muted px-5 pb-2 text-[13px]">Nothing. This booking is cancelled.</p>
           : failed ? <p className="bk-danger px-5 pb-2 text-[13px]">What is left could not be read. Reload the page.</p>
           : f.onHold && !list?.length ? <p className="bk-muted px-5 pb-2 text-[13px]">This booking is on hold. What is left shows again once it is resumed.</p>
