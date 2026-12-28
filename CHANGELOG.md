@@ -2,6 +2,16 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 28 Dec 2026: Bill to always shows the booking party
+
+Built in Kin/Rks Dev (`kr/052`). RKS and Kinetic.
+
+- **052** A new sales invoice shows the booking party as Bill to also when that name is not in the parties list; a small form under the box adds it. It can be changed.
+
+**Live steps:** website only.
+
+**Roll back:** revert the merge commit of `kr/052`. No database part.
+
 ## 28 Dec 2026: Customer check shows the right KYC word
 
 Built in Kin/Rks Dev (`kr/051`). RKS and Kinetic.
