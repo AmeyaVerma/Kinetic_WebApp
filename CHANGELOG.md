@@ -2,6 +2,16 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 28 Dec 2026: see the PDF before sending for approval
+
+Built in Kin/Rks Dev (`kr/045`). RKS and Kinetic.
+
+- **045** A proforma can be opened as a PDF before it is approved, marked DRAFT, NOT APPROVED on every page. The clean PDF still comes after approval.
+
+**Live steps:** website only.
+
+**Roll back:** revert the merge commit of `kr/045`. No database part.
+
 ## 28 Dec 2026: no pop-up before sending for approval
 
 Built in Kin/Rks Dev (`kr/044`). RKS and Kinetic.
