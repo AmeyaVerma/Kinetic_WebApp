@@ -2,6 +2,16 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 28 Dec 2026: Kinetic invoice items
+
+Built in Kin/Rks Dev (`kr/043`). Kinetic.
+
+- **043** The Invoice items list is filled from Kinetic's Zoho export: 337 items on, 31 duplicates and 105 office items off.
+
+**Live steps:** SQL 4019 only.
+
+**Roll back:** revert the merge commit of `kr/043`, then `4019_undo.sql` if the database part has to go too (it stops when data was already typed).
+
 ## 28 Dec 2026: rate total box removed
 
 Built in Kin/Rks Dev (`kr/042`). Kinetic.
