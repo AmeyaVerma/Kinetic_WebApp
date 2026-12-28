@@ -69,12 +69,13 @@ end $$;
 do $$ declare k uuid := (select id from tenants where company_kind = 'kinetic'); r uuid := (select id from tenants where company_kind = 'rks'); sid uuid := (select recipient from rks_check_settings s join tenants t on t.id = s.tenant_id and t.company_kind = 'kinetic'); p uuid; id1 uuid; w record; n int; t0 timestamptz;
 begin
   t0 := clock_timestamp(); perform rks_morning_summary(); if clock_timestamp() - t0 > interval '30 seconds' then raise exception 'the summaries of everybody took %', clock_timestamp() - t0; end if;
-  select id into id1 from rks_check_reports where tenant_id = k and kind = 'morning' and for_day = (now() at time zone 'Asia/Kolkata')::date and status = 'done'; if id1 is null then raise exception 'the job made none for Kinetic'; end if;
+  select id into id1 from rks_check_reports where tenant_id = k and for_user = sid and kind = 'morning' and for_day = (now() at time zone 'Asia/Kolkata')::date and status = 'done'; if id1 is null then raise exception 'the job made none for Kinetic'; end if;
   perform pg_temp.be(sid, k); perform rks_morning_refresh();
   select * into w from rks_check_rows where report_id = id1 and state = 'open' and rule = 'mk_ask' limit 1; if w.id is null then raise exception 'no line to try'; end if;
   perform rks_check_say_fine(w.id); perform rks_morning_refresh();
   if (select state from rks_check_rows where id = w.id) <> 'fine' then raise exception '"This is fine" did not stay'; end if;
   foreach p in array array['2aee237f-6dc4-4a4a-8fc6-4d77839cd579', '75e73303-a118-4169-a636-e74549d5e03e', '03fa248f-d9df-4be8-b43b-8e43d22c40e2', '0137b53c-1264-43df-82ca-938a564fc977', 'be7d3715-3883-4584-82d2-323e96d64cc8', '8b16fab2-7df4-442e-adf7-4275c75bc2cd']::uuid[] loop
+    perform set_config('role', 'postgres', true); continue when to_regclass('public.rks_morning_readers') is not null and _rks_morning_depts(k, p) is not null; -- 4015: they have their own, see all-readers-db.sql
     perform pg_temp.be(p, k); if pg_temp.err('select rks_morning_refresh()') is null then raise exception 'somebody else refreshed it'; end if;
     select count(*) into n from rks_check_rows; if n > 0 then raise exception 'somebody else reads it'; end if;
   end loop;
