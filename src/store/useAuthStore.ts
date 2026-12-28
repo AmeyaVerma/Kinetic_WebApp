@@ -24,6 +24,7 @@ import { startGateReads } from '../lib/gateReads'
 import { create } from 'zustand'
 import type { Session } from '@supabase/supabase-js'
 import { AUTH_STORAGE_KEY, SHARED_SESSION, supabase } from '../lib/supabaseClient'
+import { captchaToken } from '../lib/captcha'
 import type { Role } from '../lib/types'
 import type { Access, ModuleKey, Override } from '../lib/rbac'
 
@@ -698,12 +699,14 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     // SQL 3330 (F36): the database tries the password itself. Only a real wrong password counts towards the lock, and a username's email comes back
     // only with the right password, so a stranger can neither lock a login by calling the page's own functions nor learn an email from a username.
     const who = identifier.trim()
-    const chk = await supabase.rpc('login_check', { p_identifier: who, p_password: password })
     const fail = (msg: string) => { set({ authError: msg }); return { error: msg } }
+    let captcha: string | undefined // first, so a slow tick does not outlive the pass login_check gives (SQL 4006)
+    try { captcha = await captchaToken() } catch (e) { return fail((e as Error).message) }
+    const chk = await supabase.rpc('login_check', { p_identifier: who, p_password: password })
     if (!chk.error) {
       const d = (chk.data ?? {}) as LockState & { ok?: boolean; email?: string }
       if (!d.ok || !d.email) return fail(lockMessage(d) ?? signInErrorFor(window.location.hostname, 'Invalid login credentials'))
-      const { error } = await supabase.auth.signInWithPassword({ email: d.email, password })
+      const { error } = await supabase.auth.signInWithPassword({ email: d.email, password, options: { captchaToken: captcha } })
       return error ? fail(/banned/i.test(error.message) ? 'This login is suspended. Ask an Admin.' : signInErrorFor(window.location.hostname, error.message)) : { error: null }
     }
     if (!/could not find the function|schema cache/i.test(chk.error.message)) return fail('Sign-in could not be checked. Look at your connection and try again.')
@@ -714,7 +717,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       set({ authError: pre })
       return { error: pre }
     }
-    const { error } = await supabase.auth.signInWithPassword({ email, password })
+    const { error } = await supabase.auth.signInWithPassword({ email, password, options: { captchaToken: captcha } })
     if (error) {
       const locked = await reportFailure(email, error.message)
       const msg = locked ?? signInErrorFor(window.location.hostname, error.message)
@@ -735,10 +738,12 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
   signUp: async (email, password, name) => {
     set({ authError: null })
+    let captcha: string | undefined
+    try { captcha = await captchaToken() } catch (e) { set({ authError: (e as Error).message }); return { error: (e as Error).message } }
     const { error } = await supabase.auth.signUp({
       email,
       password,
-      options: { data: { name } },
+      options: { data: { name }, captchaToken: captcha },
     })
     if (error) {
       // The 10-account cap is enforced in the `handle_new_user` DB trigger
@@ -770,8 +775,11 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   // deployed origin). Clicking the link returns here and fires
   // PASSWORD_RECOVERY, which flips `recoveryMode` on.
   sendPasswordReset: async (email) => {
+    let captcha: string | undefined
+    try { captcha = await captchaToken() } catch (e) { return { error: (e as Error).message } }
     const { error } = await supabase.auth.resetPasswordForEmail(email, {
       redirectTo: resetRedirectUrl(),
+      captchaToken: captcha,
     })
     return { error: error ? error.message : null }
   },
