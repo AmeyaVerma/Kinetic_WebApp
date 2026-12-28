@@ -4,6 +4,7 @@ import { DoCheckPrompt } from '../ff/DoCheckPrompt'
 import { Suspense, useEffect, useLayoutEffect, useState } from 'react'
 import { useAccess, moduleOpenByTicks } from '../../lib/access'
 import { PageLoading } from '../ui/Loading'
+import { AccessFailed } from '../ui/LockPage'
 import { TopProgress } from '../ui/TopProgress'
 import { StartScreen } from '../ui/StartScreen'
 import { CompanyIntro } from '../ui/CompanyIntro'
@@ -223,7 +224,7 @@ export function Layout() {
             )}
             {md && <MdReportsRow />}
             <div key={pageAs} className="page-in">
-              <Suspense fallback={<PageLoading />}>{elsewhere ? <Navigate to={elsewhere} replace /> : <Outlet />}</Suspense>
+              <Suspense fallback={<PageLoading />}>{access.failed && kind !== 'fedrex' ? <AccessFailed /> : elsewhere ? <Navigate to={elsewhere} replace /> : <Outlet />}</Suspense>
             </div>
             <UndoBar />
             <AskTextHost />

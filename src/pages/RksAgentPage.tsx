@@ -6,7 +6,7 @@ import { AGENT_COLUMNS, type AgentRow } from '../lib/agents'
 import { useAccess } from '../lib/access'
 import { useFfKind } from '../lib/company'
 import { RksAgentDetail } from '../components/agents/RksAgentDetail'
-import { Loading } from '../components/ui/Loading'
+import { Loading, PageLoading } from '../components/ui/Loading'
 import { EmptyState } from '../components/ui/EmptyState'
 import { BackLink } from '../components/ui/BackLink'
 
@@ -29,7 +29,7 @@ export function RksAgentPage() {
     setAgent((r.data as AgentRow | null) ?? null)
   }, [id])
   useEffect(() => { void load() }, [load])
-  if (!access.loaded) return null // E7: the ticks load a moment later; without this a staff member was sent Home from every agent's page
+  if (!access.loaded) return <PageLoading /> // E7: the ticks load a moment later; without this a staff member was sent Home from every agent's page
   if (!allowed) return <Navigate to="/home" replace />
   return (
     <div className="space-y-4">

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from './supabaseClient'
 import { useAuthStore, useCurrentUser } from '../store/useAuthStore'
 import { isProfitKey } from './profitKeys'
@@ -8,7 +8,7 @@ import { isProfitKey } from './profitKeys'
  * the database refuses the data and the action regardless. While "Preview as user" is on, the previewed person's keys are used instead (person_grants, Admin only).
  * An Admin holds every key. Until migration 0280 is applied the keys are the A1 copy of today's access, so the screens look the same.
  */
-export interface MyAccess { can: (key: string) => boolean; /** true if the person holds any key for which the test is true */ any: (test: (key: string) => boolean) => boolean; loaded: boolean }
+export interface MyAccess { can: (key: string) => boolean; /** true if the person holds any key for which the test is true */ any: (test: (key: string) => boolean) => boolean; loaded: boolean; /** kr/018: the keys could not be read, so nobody knows what is open; the page says so instead of "no access" */ failed: boolean }
 
 /**
  * Every screen that calls useAccess() used to fire its own my_access() request, so one page load sent dozens at once. One request per person and
@@ -18,13 +18,18 @@ export interface MyAccess { can: (key: string) => boolean; /** true if the perso
 const ACCESS_TTL_MS = 60_000
 /** Forget the cached keys (call after changing someone's access so the next read is fresh). */
 export const forgetAccessCache = () => sharedAccess.clear()
+/** kr/018: every screen that uses the keys asks for them again (the Retry button when they could not be read). */
+const askers = new Set<() => void>()
+export const retryAccess = () => { forgetAccessCache(); askers.forEach((again) => again()) }
 const sharedAccess = new Map<string, { at: number; p: PromiseLike<{ data: unknown; error: unknown }> }>()
 function myAccessShared(id: string) {
   const hit = sharedAccess.get(id)
   if (hit && Date.now() - hit.at < ACCESS_TTL_MS) return hit.p
   // One real promise. The query object itself asks the server again each time it is awaited, so sharing it shared nothing: every screen that
   // reads the keys sent its own request (about 14 a page; Siddharth, 23 Dec, speed).
-  const p: Promise<{ data: unknown; error: unknown }> = supabase.rpc('my_access').then(({ data, error }) => ({ data: data as unknown, error: error as unknown })) as Promise<{ data: unknown; error: unknown }>
+  const ask = async () => { const { data, error } = await supabase.rpc('my_access'); return { data: data as unknown, error: error as unknown } }
+  // a short break in the line is common on the phone: asked once more before anyone is told
+  const p = ask().then((r) => (r.error ? new Promise<void>((go) => setTimeout(go, 1200)).then(ask) : r))
   sharedAccess.set(id, { at: Date.now(), p })
   void Promise.resolve(p).then((r) => { if (r.error) sharedAccess.delete(id) }, () => sharedAccess.delete(id))
   return p
@@ -37,10 +42,14 @@ export function useAccess(skip = false): MyAccess {
   const preview = useAuthStore((s) => s.previewAs)
   const [keys, setKeys] = useState<Set<string> | null>(null)
   const [tick, setTick] = useState(0)
+  const [failed, setFailed] = useState(false)
+  const heldFor = useRef('') // whose keys are in `keys`: a person and company
   useEffect(() => {
     const onVisible = () => { if (document.visibilityState === 'visible') setTick((n) => n + 1) }
+    const again = () => { if (!heldFor.current) { setKeys(null); setFailed(false) } setTick((n) => n + 1) }
     document.addEventListener('visibilitychange', onVisible)
-    return () => document.removeEventListener('visibilitychange', onVisible)
+    askers.add(again)
+    return () => { document.removeEventListener('visibilitychange', onVisible); askers.delete(again) }
   }, [])
   useEffect(() => {
     if (skip) return
@@ -48,6 +57,8 @@ export function useAccess(skip = false): MyAccess {
     let live = true
     void (async () => {
       if (preview) {
+        heldFor.current = ''
+        setFailed(false)
         const { data, error } = await supabase.rpc('person_grants', { p_user: preview.userId })
         if (!live) return
         const rows = (data as { key: string; granted: boolean; requires: string | null }[] | null) ?? []
@@ -57,7 +68,15 @@ export function useAccess(skip = false): MyAccess {
       }
       const { data, error } = await myAccessShared(`${user.id}:${company ?? ''}`)
       if (!live) return
-      if (error) { setKeys(user.role === 'admin' ? null : new Set()); return }
+      const mine = `${user.id}:${company ?? ''}`
+      if (error) {
+        if (user.role === 'admin') { setKeys(null); return }
+        // the same person in the same company keeps the keys already read; the database refuses anything that is no longer allowed
+        if (heldFor.current !== mine) { heldFor.current = ''; setKeys(new Set()); setFailed(true) }
+        return
+      }
+      heldFor.current = mine
+      setFailed(false)
       const next = new Set(((data as { key: string }[] | null) ?? []).map((r) => r.key))
       // Same keys as before (the tab was shown again): keep the same set, so screens that depend on access do not reload.
       setKeys((cur) => (cur && cur.size === next.size && [...next].every((k) => cur.has(k)) ? cur : next))
@@ -73,11 +92,12 @@ export function useAccess(skip = false): MyAccess {
     const ok = (key: string) => seesProfit || !isProfitKey(key)
     return {
       loaded: keys !== null || admin,
+      failed: failed && !admin,
       // Admin sees everything even before the list arrives; others see nothing until it does.
       can: (key) => ok(key) && ((admin && keys === null) || (keys?.has(key) ?? false)),
       any: (test) => (admin && keys === null && seesProfit) || (keys ? [...keys].some((k) => ok(k) && test(k)) : false),
     }
-  }, [keys, admin, seesProfit])
+  }, [keys, admin, seesProfit, failed])
 }
 
 /**

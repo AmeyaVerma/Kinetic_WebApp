@@ -92,6 +92,7 @@ import { HAZMAT_FIELD_LABELS } from '../lib/types'
 import type { BookingWorkflowStatus, HazmatDetails, HazmatStatus } from '../lib/types'
 import { useUrlParam } from '../lib/useUrlState'
 import { BackLink } from '../components/ui/BackLink'
+import { Skeleton } from '../components/ui/Skeleton'
 
 /** Which operational tab each milestone-sequence key is marked from —
     the Ops mapping of "which section marks which field". Import direction
@@ -195,7 +196,11 @@ function BookingDetailPageFull() {
   // box numbers allocated to the booking: the Lifecycle, the box dates and the header ship count these with the typed ones
   const allocated = useAllocatedNos(klNvocc ? booking?.dbId : undefined, boxCount ?? 0)
   if (!booking && !bookingsLoaded) {
-    return <div className="py-16 text-center text-sm text-muted">Loading booking…</div>
+    return (
+      <div className="space-y-4 py-6" role="status" aria-busy="true" aria-label="Loading booking">
+        <Skeleton className="h-[140px]" /><Skeleton className="h-11" /><Skeleton className="h-[260px]" />
+      </div>
+    )
   }
   if (!booking) {
     return (

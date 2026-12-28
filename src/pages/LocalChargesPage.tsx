@@ -6,6 +6,7 @@ import { BackLink } from '../components/ui/BackLink'
 import { Modal } from '../components/ui/Modal'
 import { DialogFocus } from '../components/ui/DialogFocus'
 import { NoAccessNote } from '../components/ui/LockPage'
+import { PageLoading } from '../components/ui/Loading'
 import { PartySearchField } from '../components/nvocc/PartySearchField'
 import { useIsAdmin } from '../components/finance/shared'
 import { useLocalChargesOpen } from '../lib/localChargesOpen'
@@ -23,7 +24,7 @@ import { addUsedPorts, loadCustomer, loadPorts, portName, setPort, type Dir, typ
 /** Local charges (owner, 26 Dec; mockups Local_charges_ports and Local_charges_customer), RKS and Kinetic. */
 export function LocalChargesPage() {
   const { open, loaded } = useLocalChargesOpen(); const { party } = useParams()
-  if (!loaded) return null
+  if (!loaded) return <PageLoading />
   if (!open) return <NoAccessNote />
   return party ? <OneCustomer id={party} /> : <Page />
 }

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { NoAccessNote } from '../components/ui/LockPage'
 import { PageHeader } from '../components/ui/PageHeader'
-import { Loading } from '../components/ui/Loading'
+import { Loading, PageLoading } from '../components/ui/Loading'
 import { useAccess } from '../lib/access'
 import { Card } from '../components/ui/Card'
 import { Badge, type BadgeTone } from '../components/ui/Badge'
@@ -111,7 +111,7 @@ export function RksAgentsPage({ fromMaster = false }: { fromMaster?: boolean } =
   const [visible, setVisible] = useSavedColumns(klo ? 'kl-agents' : rks ? 'rks-agents-final' : 'rks-agents', COLS.map((c) => c.key),
     COLS.map((c) => c.key).filter((k) => klo ? !['code', 'last', 'soa', 'contact', 'kyc', 'fy', 'soabal'].includes(k) : rks ? !['code', 'soa', 'open'].includes(k) : k !== 'code' && k !== 'last' && k !== 'soa'))
   const show = (k: string) => visible.includes(k)
-  if (!access.loaded) return null // no 'no access' flash while the ticks load
+  if (!access.loaded) return <PageLoading /> // no 'no access' flash while the ticks load
   if (!allowed) return <NoAccessNote />
   const csv = shown.map((a) => ({ Agent: a.name, Country: a.country ?? '', Code: a.code ?? '', Status: agentStatus(a), 'Bookings this FY': perAgent.get(a.id)?.fy ?? 0, 'Last booking': perAgent.get(a.id)?.last?.slice(0, 10) ?? '',
     ...(klo ? { Role: ROLE_LABEL[roleOf(a.id)], Ports: (klo.get(a.id)?.ports ?? []).join(', '), Agreement: klo.get(a.id)?.agreementRef ?? '', 'Portal users': klo.get(a.id)?.portalUsers ?? 0, 'Boxes at port': klo.get(a.id)?.boxesAtPort ?? 0,
