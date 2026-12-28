@@ -41,6 +41,7 @@ assert.deepEqual(klWork(f(DOC, { jobs: [job({ arrived: '2026-12-24', stage: 5, d
 assert.deepEqual(titles(DOC, { jobs: [job({ eta: '2027-01-20', stage: 3, old_hbl: false })] }), ['Make the House BL'])
 { const paid = { toTax: [{ id: 'i1', ref: 'KLSAMPLE1', customer: 'Sample Imports', no: 'PF1' }], unbilled: [{ booking_id: 'b1', ref: 'KLSAMPLE1', customer: 'Sample Imports', sailed: '2026-12-20', days: 6, proforma: true, kind: 'nvocc' }] }
   assert.deepEqual(klWork(f(ACC, paid)).map((r) => [r.title, r.to]), [['Proforma is paid: make the Tax Invoice', '/nvocc/KLSAMPLE1?tab=invoicing&invoice=i1']]); assert.deepEqual(titles(DOC, paid), [])
+  assert.deepEqual(klWork(f(ACC, { ...paid, toTax: [{ ...paid.toTax[0], missing: ['HBL', 'Arrival notice'] }] })).map((r) => [r.title, r.to]), [['Proforma is paid. The Tax Invoice waits for: HBL, Arrival notice', '/nvocc/KLSAMPLE1?tab=documents']], 'kr/062: not "make it" while papers are missing')
   assert.match(klWork(f(ACC, { unbilled: [{ ...paid.unbilled[0], proforma: false }] }))[0].sub, /since 20 Dec/, 'an import did not sail that day') }
 assert.deepEqual(klWork(f(ACC, { detention: [{ ref: 'A', customer: null, n: 1, raised: false }, { ref: 'B', customer: null, n: 2, raised: true }] })).map((r) => r.act.to), ['/free-days?tab=dnd', '/nvocc/B?tab=invoicing&put=detention'], 'charged on the detention page first, then the invoice')
 

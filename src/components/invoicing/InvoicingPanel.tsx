@@ -30,7 +30,7 @@ import { TdsLetterStrip, useTdsLetter } from './TdsLetterStrip'
 import { BILL_NAME, billsFreight, type BillType } from '../../lib/billType'
 import { proformaState } from '../../lib/proformaState'
 import { DocsMissingCell } from './DocsMissing'
-import { docsMissingFor, type DocsMissingRow } from '../../lib/docsMissing'
+import { docsMissingFor, docsMissingTarget, docsTabHref, type DocsMissingRow } from '../../lib/docsMissing'
 import { approvalStates, stateLine, toRedo, type ApprovalState } from '../../lib/invoiceApprovals'
 
 type Tab = 'all' | 'sales' | 'purchase' | 'debit_note' | 'credit_note'
@@ -438,7 +438,7 @@ export function InvoicingPanel({
                         {mayPush && z.word !== 'Pushed' && <button type="button" disabled={pushing === i.id} className="ml-2 font-semibold text-link hover:underline disabled:opacity-50" onClick={async () => { setPushing(i.id); const why = await pushInvoiceToZoho(i.id); setPushing(''); setMsgZ(why ? `Not sent: ${why}` : 'Sent to Zoho.'); void load() }}>{pushing === i.id ? 'Sending…' : z.word === 'Failed' ? 'Retry' : 'Push now'}</button>}
                       </span>) : null })()}
                   </td>
-                  {docsCol && <td className="px-3 py-2.5">{i.doc_kind === 'Proforma' && !i.locked_at ? <DocsMissingCell row={dm.get(i.id)} /> : <span className="text-muted">—</span>}</td>}
+                  {docsCol && <td className="px-3 py-2.5">{i.doc_kind === 'Proforma' && !i.locked_at ? <DocsMissingCell row={dm.get(i.id)} to={docsTabHref(docsMissingTarget({ ffId: ff?.id, bookingId: booking?.id, kinetic: klPanel }))} /> : <span className="text-muted">—</span>}</td>}
                   <td className="px-3 py-2.5 text-[13px]">
                     {i.made_in_erp ? (
                       <span className="inline-flex flex-wrap items-center gap-2">
