@@ -2,6 +2,16 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 28 Dec 2026: rate total box removed
+
+Built in Kin/Rks Dev (`kr/042`). Kinetic.
+
+- **042** The box "Rate total (USD eq.)" is gone from the Invoicing tab of an NVOCC booking.
+
+**Live steps:** Website only.
+
+**Roll back:** revert the merge commit of `kr/042`. No database part.
+
 ## 28 Dec 2026: Kinetic menu
 
 Built in Kin/Rks Dev (`kr/041`). Kinetic.
