@@ -9,6 +9,7 @@ import { Button } from '../ui/Button'
 import { Card } from '../ui/Card'
 import { InvoiceEditor, lineFromItem, newKey, type DocType, type InvoiceRow } from './InvoiceEditor'
 import { InvoicePdfButton } from './InvoicePdfButton'
+import { DraftPdfButton } from './DraftPdfButton'
 import { useIsAdminView } from '../ui/AdminOnlyTag'
 import { VendorBillsPanel } from '../ff/VendorBillsPanel'
 import { BookingBankLines } from './BookingBankLines'
@@ -440,8 +441,8 @@ export function InvoicingPanel({
                     {i.made_in_erp ? (
                       <span className="inline-flex flex-wrap items-center gap-2">
                         <button className="text-heading hover:underline" onClick={() => setEditor({ id: i.id, docType: k === 'all' || k === 'purchase' ? 'sales' : k })}>Open</button>
-                        {/* access plan 22 Dec: a proforma held for approval has no PDF for staff (see InvoiceEditor) */}
-                        {appr.get(i.id)?.hold && !adminView ? <span className="text-[12px] text-muted">PDF after approval</span> : <InvoicePdfButton invoiceId={i.id} label="PDF" compact />}
+                        {/* access plan 22 Dec: a proforma held for approval has only the draft PDF for staff (see InvoiceEditor) */}
+                        {appr.get(i.id)?.hold && !adminView ? <DraftPdfButton invoiceId={i.id} compact /> : <InvoicePdfButton invoiceId={i.id} label="PDF" compact />}
                         {(i as { customer_po_number?: string | null }).customer_po_number && <span className="rounded-badge bg-surface-2 px-1.5 py-px text-[10px] text-muted" title="Customer PO">PO {(i as { customer_po_number?: string | null }).customer_po_number}{(i as { customer_po_path?: string | null }).customer_po_path ? ' + file' : ''}</span>}
                         {bal.has(i.id) && mayReceipt && (
                           <button className="font-semibold text-link hover:underline" data-testid="invoice-receipts" title="Record or see receipts on this invoice" onClick={() => setReceiptFor({ id: i.id, ref: numberOf(i), currency: i.currency ?? 'INR', total: Number(i.grand_total ?? i.total_inr ?? 0), party: i.party_name })}>
