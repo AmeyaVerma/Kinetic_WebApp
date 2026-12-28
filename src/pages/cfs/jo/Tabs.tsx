@@ -8,7 +8,7 @@ import { Button } from '../../../components/ui/Button'
 import { fmtDate, fmtDT, freeDays, inr, todayIso, type Container, type JobOrder } from '../../../lib/cfs/core'
 import { summary, type LcStep } from '../../../lib/cfs/lifecycle'
 import { Area, Card, Chip,  Input,  Note, Select, Table, Td, Tr } from '../../../components/cfs/ui'
-import { billCounts, billDue, billNet, SMALL, toReceive } from '../../../lib/cfs/money'
+import { billCounts, billDue, billLeft, billNet, billStands, SMALL, toReceive } from '../../../lib/cfs/money'
 import { FxPaidSidebar, PAID_GREEN } from '../../../components/cfs/FxPaidSidebar'
 import type { JoBill, JoInvoice, Receipt } from './data'
 
@@ -139,7 +139,7 @@ export function InvoicingTab({ jo, invoices, bills, receipts, receiptsReady, can
       {canBills && (
         <Card title="Purchase bills on this job" right={<Link to="/cfs/bills" className="font-medium text-acc hover:underline">Open purchase bills</Link>} pad={false}>
           <Table head={['Bill', 'Date', 'Vendor', 'Taxable', 'Total', 'TDS', 'Balance', 'Status', '']} empty="No purchase bill linked yet.">
-            {bills.map((b) => <Tr key={b.id}><Td bold><Link to={`/cfs/bills?bill=${b.id}`} className="text-acc hover:underline">{b.bill_no}</Link></Td><Td>{fmtDate(b.bill_date)}</Td><Td>{b.vendor_name}</Td><Td right>{inr(b.subtotal)}</Td><Td right>{inr(b.total)}</Td><Td right>{b.tds_amount ? inr(b.tds_amount) : ''}</Td><Td right>{billCounts(b) ? inr(billDue(b)) : ''}</Td><Td><Chip tone={b.status === 'rejected' ? 'red' : b.status === 'entered' ? 'amber' : billDue(b) < SMALL ? 'green' : 'blue'}>{b.status === 'rejected' ? 'Rejected' : b.status === 'entered' ? 'To approve' : billDue(b) < SMALL ? 'Paid' : b.paid_amount > 0 ? `Part paid of ${inr(billNet(b))}` : 'To pay'}</Chip></Td><Td>{b.status === 'approved' && canBills && billDue(b) >= SMALL && <button type="button" className={`rounded-btn border px-2.5 py-1 text-[12.5px] ${PAID_GREEN}`} onClick={() => setPayBill(b)}>Paid</button>}</Td></Tr>)}
+            {bills.map((b) => <Tr key={b.id}><Td bold><Link to={`/cfs/bills?bill=${b.id}`} className="text-acc hover:underline">{b.bill_no}</Link></Td><Td>{fmtDate(b.bill_date)}</Td><Td>{b.vendor_name}</Td><Td right>{inr(b.subtotal)}</Td><Td right>{inr(b.total)}</Td><Td right>{b.tds_amount ? inr(b.tds_amount) : ''}</Td><Td right>{billStands(b) ? inr(billLeft(b)) : ''}</Td><Td><Chip tone={b.status === 'rejected' ? 'red' : b.status === 'entered' ? 'amber' : billDue(b) < SMALL ? 'green' : 'blue'}>{b.status === 'rejected' ? 'Rejected' : b.status === 'entered' ? 'To approve' : billDue(b) < SMALL ? 'Paid' : b.paid_amount > 0 ? `Part paid of ${inr(billNet(b))}` : 'To pay'}</Chip></Td><Td>{b.status === 'approved' && canBills && billDue(b) >= SMALL && <button type="button" className={`rounded-btn border px-2.5 py-1 text-[12.5px] ${PAID_GREEN}`} onClick={() => setPayBill(b)}>Paid</button>}</Td></Tr>)}
           </Table>
         </Card>
       )}

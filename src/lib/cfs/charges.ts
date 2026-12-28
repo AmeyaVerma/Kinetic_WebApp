@@ -142,6 +142,7 @@ export function containerServices(c: SvcBox, jo: { tariff_id: string | null; jo_
     const score = (l: TLineD) => (l.delivery === want ? 4 : 0) + (l.cargo_type === (c.cargo ?? 'General') ? 2 : 0) + (l.jo_type === jo.jo_type ? 1 : l.jo_type === 'Any' ? 0.5 : 0)
     const h = [...cand].sort((a, b) => score(b) - score(a))[0]
     if (h && h.delivery !== want) notes.push(`${c.container_no}: the tariff has no "${want}" handling line for this size; "${h.delivery}" was used.`)
+    if (h && c.cargo && !/^(general|dry)$/i.test(c.cargo) && h.cargo_type !== c.cargo) notes.push(`${c.container_no} is ${c.cargo}: the tariff has no handling rate for ${c.cargo}, so the ${h.cargo_type} rate is used. Check it.`)
     push('handling', h?.rate ?? null, 1, h ? (h.rate == null ? 'no price in tariff' : '') : tid ? 'no handling line for this size in the tariff' : 'no tariff: type the rate')
     const always = ctx.defs.filter((d) => d.mandatory && d.active && d.applies_to !== 'purchase' && !BY_EVENT.includes(d.code)).map((d) => d.code)
     for (const code of new Set([...USUAL_CODES.filter((x) => price(x) != null), ...always])) done(code)

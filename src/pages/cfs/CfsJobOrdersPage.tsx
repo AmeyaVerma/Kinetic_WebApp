@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { PageHeader } from '../../components/ui/PageHeader'
 import { Button } from '../../components/ui/Button'
 import { useYard } from '../../lib/cfs/yard'
-import { stageOf, stageTone, daysBetween, todayIso, fmtDate, type Container, type JobOrder } from '../../lib/cfs/core'
+import { stageOf, stageTone, daysBetween, todayIso, istDay, fmtDate, type Container, type JobOrder } from '../../lib/cfs/core'
 import { Chip, ExportBar, Pills, Table, Tag, Td, Tr, useCan, ErrorLine } from '../../components/cfs/ui'
 import { FxYardRoad, type RoadStop } from '../../components/cfs/FxCards'
 import { useBackState } from '../../lib/backState'
@@ -37,10 +37,10 @@ export function CfsJobOrdersPage() {
   const cancelled = (j: JobOrder) => !!j.cancelled_at
   const isLive = (j: JobOrder) => !j.closed && !cancelled(j)
   const stopById = useMemo(() => new Map(y.list.map((j) => [j.id, stopOf(j, (byJo.get(j.id) ?? []).map((r) => r.c))])), [y.list, byJo])
-  const match = (j: (typeof y.list)[number]) => f === 'all' || f === j.jo_type || f === j.partner_code || (f === 'notmailed' && isLive(j) && !j.mailed_at && !j.hold) || (f === 'pending' && isLive(j) && ['Draft', 'Received', 'Mailed'].includes(stage(j.id))) || (f === 'month' && j.created_at.slice(0, 7) === month) || (f === 'hold' && isLive(j) && j.hold)
+  const match = (j: (typeof y.list)[number]) => f === 'all' || f === j.jo_type || f === j.partner_code || (f === 'notmailed' && isLive(j) && !j.mailed_at && !j.hold) || (f === 'pending' && isLive(j) && ['Draft', 'Received', 'Mailed'].includes(stage(j.id))) || (f === 'month' && istDay(j.created_at).slice(0, 7) === month) || (f === 'hold' && isLive(j) && j.hold)
     || (f === 'live' && isLive(j)) || (f.startsWith('st-') && isLive(j) && stopById.get(j.id) === f.slice(3))
   const rows = y.list.filter(match)
-  const n = (k: F) => y.list.filter((j) => (k === 'all' ? true : k === 'Enbloc' || k === 'DPD' || k === 'Non-DPD' ? j.jo_type === k : k === 'MSWC' || k === 'DRT' ? j.partner_code === k : k === 'notmailed' ? isLive(j) && !j.mailed_at && !j.hold : k === 'pending' ? isLive(j) && ['Draft', 'Received', 'Mailed'].includes(stage(j.id)) : k === 'hold' ? isLive(j) && j.hold : j.created_at.slice(0, 7) === month)).length
+  const n = (k: F) => y.list.filter((j) => (k === 'all' ? true : k === 'Enbloc' || k === 'DPD' || k === 'Non-DPD' ? j.jo_type === k : k === 'MSWC' || k === 'DRT' ? j.partner_code === k : k === 'notmailed' ? isLive(j) && !j.mailed_at && !j.hold : k === 'pending' ? isLive(j) && ['Draft', 'Received', 'Mailed'].includes(stage(j.id)) : k === 'hold' ? isLive(j) && j.hold : istDay(j.created_at).slice(0, 7) === month)).length
   const pill = (k: F, label: string) => ({ key: k, label, n: n(k) })
   const exportRows = rows.map((j) => [j.jo_no, j.bl_no || j.edi_ref, j.customer_name, j.source, j.jo_type, j.partner_code, byJo.get(j.id)?.length ?? 0, cancelled(j) ? 'Cancelled' : stage(j.id)])
 

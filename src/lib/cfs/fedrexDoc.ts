@@ -274,7 +274,7 @@ export function fedrexNocDoc(n: FxNoc, rows: FxNocRow[], o: { jo_no: string; jo_
     title: 'NOC FOR GATE PASS', sub: o.lot_no ? `Partial delivery · lot ${o.lot_no}` : 'Full delivery', watermark: n.cancelled_at ? 'CANCELLED' : null,
     company: companyBlock(c), docNo: n.noc_no ?? '',
     left: { label: 'To the CFS', name: partner ? `${partner.code} CFS` : '', lines: [partner?.operator ?? '', partner?.address ?? ''] },
-    right: { label: 'NOC details', rows: [['NOC no.', n.noc_no ?? ''], ['Date', dmy(n.noc_at ? new Date(Date.parse(n.noc_at) + 5.5 * 3600e3).toISOString() : null)], ['Job order', [o.jo_no, o.jo_type].filter(Boolean).join(' · ')], ...(o.lot_no ? [['Lot', `${o.lot_no}${o.lot_packages != null ? ` · ${o.lot_packages} packages` : ''}`] as [string, string]] : [])] },
+    right: { label: 'NOC details', rows: [['NOC no.', n.noc_no ?? ''], ['Date', dmy(n.noc_at)], ['Job order', [o.jo_no, o.jo_type].filter(Boolean).join(' · ')], ...(o.lot_no ? [['Lot', `${o.lot_no}${o.lot_packages != null ? ` · ${o.lot_packages} packages` : ''}`] as [string, string]] : [])] },
     box: { title: 'Cargo and customs', rows: [
       ['IGM / item', [n.igm_no, n.item_no].filter(Boolean).join(' / '), 'BL no.', n.bl_no ?? ''], ['Bill of Entry', on(n.boe_no, n.boe_date), 'Out of Charge', on(n.ooc_no, n.ooc_date)],
       ['Delivery Order', on(n.do_no, n.do_date), 'DO valid to', dmy(n.do_validity)], ['Consignee', n.consignee ?? '', 'CHA', n.cha ?? ''], ['Shipping line', n.line ?? '', 'Vessel', n.vessel ?? ''],

@@ -12,7 +12,8 @@ import { toast } from '../../components/ui/Toast'
 import { askText } from '../../components/ui/askText'
 import { useYard } from '../../lib/cfs/yard'
 import { fmtDate, inr, todayIso, useCfsTenant, useConfig, useRows } from '../../lib/cfs/core'
-import { billCounts, billDue, billNet, SMALL, tdsOf } from '../../lib/cfs/money'
+import { billDue, billLeft, billNet, billStands, SMALL, tdsOf } from '../../lib/cfs/money'
+import { noKey } from '../../lib/cfs/numbers'
 import { billLines, blankBillLine, paperDiffers, vendorOnBill, type BillLine, type ChargeLite } from '../../lib/cfs/billRead'
 import { linesOfFile } from '../../lib/lineInvoiceRead'
 import { readLineInvoice, type LineInvoice } from '../../lib/lineInvoice'
@@ -64,20 +65,20 @@ export function CfsBillsPage() {
   return (
     <>
       <PageHeader title="Purchase invoices" subtitle="Vendor bills: read from the paper, approved, then paid." actions={<>
-        <ExportBar name="purchase-invoices" headers={['Bill', 'Date', 'Vendor', 'Job order', 'CFS', 'Taxable', 'GST', 'Total', 'TDS', 'Net payable', 'Paid', 'Balance', 'Due date', 'Status']} rows={rows.map((b) => [b.bill_no, fmtDate(b.bill_date), b.vendor_name, joNo(b.job_order_id), b.partner_code, b.subtotal, b.gst, b.total, b.tds_amount ?? 0, billNet(b), b.paid_amount, billDue(b), fmtDate(b.due_date), billState(b)])} />
+        <ExportBar name="purchase-invoices" headers={['Bill', 'Date', 'Vendor', 'Job order', 'CFS', 'Taxable', 'GST', 'Total', 'TDS', 'Net payable', 'Paid', 'Balance', 'Due date', 'Status']} rows={rows.map((b) => [b.bill_no, fmtDate(b.bill_date), b.vendor_name, joNo(b.job_order_id), b.partner_code, b.subtotal, b.gst, b.total, b.tds_amount ?? 0, billNet(b), b.paid_amount, billLeft(b), fmtDate(b.due_date), billState(b)])} />
         {use && <><Button variant="secondary" onClick={() => { setQueue([]); setForm({ bill: null }) }}>+ Type a bill</Button><Button onClick={() => pick.current?.click()}>+ Upload purchase invoice</Button>
           <input ref={pick} type="file" multiple accept={TYPES} className="hidden" aria-label="Purchase invoice files" onChange={(e) => { const l = Array.from(e.target.files ?? []); e.target.value = ''; if (l.length) choose(l) }} /></>}</>} />
       <FxHeroFigures>{[
         <Stat key="a" label="To approve" value={bills.loading ? undefined : sets.entered.length} tone={sets.entered.length ? 'warn' : undefined} note="Entered, not decided" onClick={() => setF('entered')} />,
         <Stat key="p" label="To pay" value={bills.loading ? undefined : `₹ ${inr(sets.due.reduce((s, b) => s + billDue(b), 0))}`} note={`${sets.due.length} approved bill${sets.due.length === 1 ? '' : 's'}, after TDS`} onClick={() => setF('due')} />,
         <Stat key="o" label="Past the due date" value={bills.loading ? undefined : over.length} tone={over.length ? 'danger' : undefined} note={`₹ ${inr(over.reduce((s, b) => s + billDue(b), 0))}`} onClick={() => setF('due')} />,
-        <Stat key="n" label="No paper attached" value={files.loading ? undefined : bills.rows.filter((b) => billCounts(b) && !paper(b.id)).length} note="Vendor invoice not uploaded" onClick={() => setF('all')} />,
+        <Stat key="n" label="No paper attached" value={files.loading ? undefined : bills.rows.filter((b) => billStands(b) && !paper(b.id)).length} note="Vendor invoice not uploaded" onClick={() => setF('all')} />,
       ]}</FxHeroFigures>
       <ErrorLine msg={err ?? bills.error} />
       <div className="pill-row mb-4 flex flex-wrap items-center gap-3"><Pills value={f} onChange={setF} items={[{ key: 'all', label: 'All', n: sets.all.length }, { key: 'entered', label: 'To approve', n: sets.entered.length }, { key: 'due', label: 'To pay', n: sets.due.length }, { key: 'paid', label: 'Paid', n: sets.paid.length }, { key: 'rejected', label: 'Rejected', n: sets.rejected.length }]} /><Input className="max-w-[260px]" placeholder="Bill, vendor or job order" value={q} onChange={(e) => setQ(e.target.value)} /></div>
       <Table head={['Bill', 'Date', 'Vendor', 'Job order', 'Total', 'TDS', 'Balance', 'Due date', 'Paper', 'Status']} loading={bills.loading} empty={q || f !== 'all' ? 'No bill here.' : 'No purchase invoice yet. Upload the vendor’s bill and the form fills itself.'}>
         {rows.map((b) => { const st = billState(b); const late = st !== 'Paid' && (b.status ?? 'approved') === 'approved' && (b.due_date ?? '9') < todayIso(); return (
-          <Tr key={b.id} onClick={() => setOpen(b.id)}><Td bold>{b.bill_no}</Td><Td>{fmtDate(b.bill_date)}</Td><Td>{b.vendor_name}</Td><Td>{joNo(b.job_order_id)}</Td><Td right>{inr(b.total)}</Td><Td right>{b.tds_amount ? inr(b.tds_amount) : ''}</Td><Td right>{st === 'Rejected' ? '' : inr(billDue(b))}</Td>
+          <Tr key={b.id} onClick={() => setOpen(b.id)}><Td bold>{b.bill_no}</Td><Td>{fmtDate(b.bill_date)}</Td><Td>{b.vendor_name}</Td><Td>{joNo(b.job_order_id)}</Td><Td right>{inr(b.total)}</Td><Td right>{b.tds_amount ? inr(b.tds_amount) : ''}</Td><Td right>{st === 'Rejected' ? '' : inr(billLeft(b))}</Td>
             <Td>{late ? <Chip tone="red">{fmtDate(b.due_date)}</Chip> : fmtDate(b.due_date)}</Td><Td>{paper(b.id) ? <Chip tone="green">Attached</Chip> : <Chip tone="gray">None</Chip>}</Td><Td><Chip tone={tone(st)}>{st}</Chip></Td></Tr>) })}
       </Table>
       {one && !form && <BillView b={one} files={files.rows.filter((x) => x.bill_id === one.id)} joNo={joNo(one.job_order_id)} jo={y.list.find((j) => j.id === one.job_order_id) ?? null} boxes={one.job_order_id ? y.rows.filter((r) => r.jo.id === one.job_order_id).map((r) => ({ ...r.c, jo_type: r.jo.jo_type })) : null} onEdit={() => setForm({ bill: one })} onClose={() => setOpen('')} onChanged={() => { bills.reload(); files.reload() }} />}
@@ -116,7 +117,7 @@ function BillView({ b, files, joNo, jo, boxes, onEdit, onClose, onChanged }: { b
       <ErrorLine msg={err} />
       {b.status === 'rejected' && <Note tone="red">Rejected by {b.decided_by_name}: {b.reject_reason}</Note>}
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-4"><Fact l="Status" v={<Chip tone={tone(st)}>{st}</Chip>} /><Fact l="Bill date" v={fmtDate(b.bill_date)} /><Fact l="Due date" v={fmtDate(b.due_date)} /><Fact l="Job order" v={joNo && <button type="button" className="text-acc hover:underline" onClick={() => nav(`/cfs/job-orders/${b.job_order_id}`)}>{joNo}</button>} />
-        <Fact l="Total" v={`₹ ${inr(b.total)}`} /><Fact l={`TDS ${b.tds_section ?? ''} ${b.tds_rate ? `${b.tds_rate}%` : ''}`} v={`₹ ${inr(b.tds_amount ?? 0)}`} /><Fact l="Net payable" v={`₹ ${inr(billNet(b))}`} /><Fact l="Balance" v={`₹ ${inr(billDue(b))}`} /></div>
+        <Fact l="Total" v={`₹ ${inr(b.total)}`} /><Fact l={`TDS ${b.tds_section ?? ''} ${b.tds_rate ? `${b.tds_rate}%` : ''}`} v={`₹ ${inr(b.tds_amount ?? 0)}`} /><Fact l="Net payable" v={`₹ ${inr(billNet(b))}`} /><Fact l="Balance" v={`₹ ${inr(billLeft(b))}`} /></div>
       <div className="mt-5"><Table head={['Charge', 'Container', 'Qty', 'Rate', 'Amount', 'GST']}>{lines.map((l) => <Tr key={l.id}><Td>{l.description}</Td><Td mono>{l.container_no}</Td><Td right>{l.qty}</Td><Td right>{inr(l.rate)}</Td><Td right>{inr(l.amount)}</Td><Td right>{inr(l.gst_amount)}</Td></Tr>)}</Table></div>
       {bt && !buy.loading && lines.length > 0 && <BillCheck t={bt} rates={buy.of(bt.id)} lines={lines.map((l) => ({ ...l, qty: Number(l.qty), rate: Number(l.rate) }))} boxes={boxes} date={b.bill_date} />}
       <div className="mt-5 flex items-center justify-between"><b className="text-[13px]">Papers</b>{use && <UploadButton variant="secondary" busy={busy} onFile={(x) => void add(x)}>+ Add file</UploadButton>}</div>
@@ -185,7 +186,7 @@ function BillForm({ edit, paper, more, all, y, onClose, onDone }: { edit: Bill |
     setErr(null); setLs(got.lines.map((l) => { const d = defs.rows.find((x) => x.code === l.charge_code); return { ...blankBillLine(), charge_id: d?.id ?? '', charge_code: l.charge_code, description: d?.name ?? l.label, container_id: l.container_id, qty: String(l.qty), rate: String(l.rate), gst_rate: String(d?.gst_rate ?? 18), sac: d?.sac ?? '996711' } }))
   }
   const sub = ls.reduce((t, l) => t + n(l.qty) * n(l.rate), 0); const gst = f.gst_mode === 'none' ? 0 : ls.reduce((t, l) => t + Math.round(n(l.qty) * n(l.rate) * n(l.gst_rate)) / 100, 0); const tds = tdsOf(sub, n(f.tds_rate))
-  const same = all.find((b) => b.id !== edit?.id && b.bill_no.trim().toLowerCase() === f.bill_no.trim().toLowerCase() && !!f.bill_no.trim() && (b.vendor_id ? b.vendor_id === f.vendor : b.vendor_name === v?.name))
+  const same = all.find((b) => b.id !== edit?.id && !!f.bill_no.trim() && noKey(b.bill_no) === noKey(f.bill_no) && (b.vendor_id ? b.vendor_id === f.vendor : b.vendor_name === v?.name))
   const away = read ? read.boxes.filter((b) => !y.rows.some((r) => cleanContainer(r.c.container_no) === cleanContainer(b))) : []
   const warn = [...(read ? paperDiffers(read, sub, gst) : []), ...(same ? [`${v?.name} already has bill ${same.bill_no} of ${fmtDate(same.bill_date)}, ₹ ${inr(same.total)}.`] : []), ...(away.length ? [`On the paper but not in this app: ${away.join(', ')}.`] : []), ...(state === 'done' && !f.vendor ? [`The vendor was not recognised${gstinOn ? ` (GSTIN ${gstinOn})` : ''}. Pick it, or add it to the master.`] : [])]
   const pickCharge = (i: number, id: string) => { const d = defs.rows.find((x) => x.id === id); setLs(ls.map((l, j) => (j === i ? (d ? { ...l, charge_id: d.id, charge_code: d.code, description: d.name, gst_rate: String(d.gst_rate), sac: d.sac } : { ...l, charge_id: '', charge_code: '' }) : l))) }
@@ -196,7 +197,9 @@ function BillForm({ edit, paper, more, all, y, onClose, onDone }: { edit: Bill |
     if (!v) { setErr('Pick the vendor.'); return }
     if (!f.bill_no.trim()) { setErr('Type the vendor’s bill number.'); return }
     if (!f.bill_date || f.bill_date > todayIso()) { setErr('The bill date cannot be in the future.'); return }
-    if (same) { setErr('This bill is already entered.'); return }
+    if (f.due_date && f.due_date < f.bill_date) { setErr('The due date cannot be before the bill date.'); return }
+    if (same) { setErr(`This bill is already entered: ${v.name} has bill ${same.bill_no} of ${fmtDate(same.bill_date)}.`); return }
+    if (f.gst_mode !== 'none' && ls.some((l) => !(n(l.gst_rate) >= 0 && n(l.gst_rate) <= 40))) { setErr('GST must be between 0 and 40%.'); return }
     if (ls.some((l) => !l.description.trim() || !(n(l.rate) > 0) || !(n(l.qty) > 0))) { setErr('Every line needs a charge, a quantity and a rate.'); return }
     if (!saved.current) {
       const { data, error } = await supabase.rpc('cfs_save_bill', {
@@ -221,7 +224,7 @@ function BillForm({ edit, paper, more, all, y, onClose, onDone }: { edit: Bill |
         <Lab label="Bill date"><Input type="date" max={todayIso()} value={f.bill_date} onChange={(e) => setF({ ...f, bill_date: e.target.value })} /></Lab>
         <Lab label="Job order"><Pick noun="job order" none="Not linked" value={f.jo} onChange={(x) => { setF({ ...f, jo: x }); setLs(ls.map((l) => ({ ...l, container_id: '' }))) }} opts={y.list.map((j) => ({ id: j.id, name: j.jo_no, sub: j.customer_name }))} /></Lab>
         <Lab label="GST"><Select value={f.gst_mode} onChange={(e) => setF({ ...f, gst_mode: e.target.value as 'intra' })}><option value="intra">CGST + SGST</option><option value="inter">IGST</option><option value="none">No GST</option></Select></Lab>
-        <Lab label="Due date"><Input type="date" value={f.due_date} onChange={(e) => setF({ ...f, due_date: e.target.value })} /></Lab>
+        <Lab label="Due date"><Input type="date" min={f.bill_date || undefined} value={f.due_date} onChange={(e) => setF({ ...f, due_date: e.target.value })} /></Lab>
         <Lab label="TDS section"><Input value={f.tds_section} onChange={(e) => setF({ ...f, tds_section: e.target.value.toUpperCase() })} placeholder="194C" /></Lab>
         <Lab label="TDS % (from the vendor)"><Input inputMode="decimal" value={f.tds_rate} onChange={(e) => setF({ ...f, tds_rate: e.target.value })} placeholder="0" /></Lab>
         <Lab label="Note"><Input value={f.desc} onChange={(e) => setF({ ...f, desc: e.target.value })} /></Lab>

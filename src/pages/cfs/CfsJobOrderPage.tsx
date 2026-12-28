@@ -19,7 +19,7 @@ import { toast } from '../../components/ui/Toast'
 import { askText } from '../../components/ui/askText'
 import { playMoment } from '../../lib/moments'
 import { FreeDaysBar } from '../../components/ui/Moments'
-import { useCfsTenant, useConfig, usePartners, useRows, stageOf, stageTone, validContainer, cleanContainer, fmtDate, fmtDT, freeDays, daysBetween, todayIso, type Container, type JobOrder, type Partner } from '../../lib/cfs/core'
+import { useCfsTenant, useConfig, usePartners, useRows, stageOf, stageTone, validContainer, cleanContainer, fmtDate, fmtDT, istDay, freeDays, daysBetween, todayIso, type Container, type JobOrder, type Partner } from '../../lib/cfs/core'
 import { buildMail, mailKindOf, REQUIRED_FILES, FILE_KINDS, isBlFile, isEdiFile, type MailKind } from '../../lib/cfs/mail'
 import { AddLookupModal, AddNameModal, AddPartyModal, AddVesselVoyageModal, AddZohoPartyModal, MasterPick, Pick, TerminalPick, usePartyOpts, vvLabel, type Voyage } from '../../components/cfs/Pickers'
 import { Area, Card, Chip, ErrorLine, Input, Lab, Note, Select, useCan } from '../../components/cfs/ui'
@@ -463,7 +463,7 @@ export function CfsJobOrderPage() {
           {jo && cs.length > 0 && (
             <Card title="Journey per container" right="Received · Port in · CFS IN · CFS OUT">
               <div className="space-y-4">{cs.map((c) => {
-                const pts = [['Received', jo.created_at.slice(0, 10)], ['Port in', c.port_in_date], ['Port out', c.port_out_date ?? null], ['CFS IN', c.cfs_in_date], ['CFS OUT', c.cfs_out_date]] as [string, string | null][]
+                const pts = [['Received', istDay(jo.created_at)], ['Port in', c.port_in_date], ['Port out', c.port_out_date ?? null], ['CFS IN', c.cfs_in_date], ['CFS OUT', c.cfs_out_date]] as [string, string | null][]
                 const last = pts.reduce((a, p, i) => (p[1] ? i : a), 0)
                 const d = c.cfs_in_date ? (daysBetween(c.cfs_in_date, c.cfs_out_date ?? todayIso()) ?? 0) + 1 : null
                 return (

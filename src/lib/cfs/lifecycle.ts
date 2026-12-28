@@ -1,6 +1,6 @@
-import { addDays, type Container, type JobOrder } from './core'
+import { addDays, istDay, type Container, type JobOrder } from './core'
 import { isBlFile, isEdiFile } from './mail'
-import { billCounts, billDue, SMALL, toReceive } from './money'
+import { billCounts, billDue, billStands, SMALL, toReceive } from './money'
 
 /**
  * Fedrex job order lifecycle (Siddharth 20 Dec, "make a proper lifecycle for a job order"): his process flow, in the order Sandesh
@@ -54,7 +54,7 @@ export interface LcFacts {
 }
 export interface LcStep extends StepDef { auto: boolean; done: boolean; doneOn: string | null; planned: string | null; late: boolean; byHand: boolean; row?: StepRow; na: boolean; /** optional and not done: not counted and never the next step, but it can be ticked */ skip: boolean }
 
-const d10 = (s: string | null | undefined) => (s ? s.slice(0, 10) : null)
+const d10 = (s: string | null | undefined) => (s ? istDay(s) : null)
 const maxD = (xs: (string | null | undefined)[]) => { const v = xs.map(d10).filter(Boolean) as string[]; return v.length ? v.sort().at(-1)! : null }
 const minD = (xs: (string | null | undefined)[]) => { const v = xs.map(d10).filter(Boolean) as string[]; return v.length ? v.sort()[0] : null }
 
@@ -64,8 +64,8 @@ export function autoDone(f: LcFacts): Record<number, string | null | false> {
   const all = (k: keyof LcFacts['cs'][number]) => cs.length > 0 && cs.every((c) => !!c[k])
   const issued = f.invoices.filter((i) => i.status === 'issued')
   const paid = issued.length > 0 && issued.every((i) => toReceive({ id: 'x', ...i }, new Map([['x', i.credit ?? 0]])) < SMALL)
-  const bills = f.bills.filter(billCounts)
-  const billsPaid = bills.every((b) => billDue(b) < SMALL)
+  const bills = f.bills.filter(billStands)
+  const billsPaid = bills.every((b) => billCounts(b) && billDue(b) < SMALL)
   const nocs = f.nocs.filter((n) => !n.cancelled_at)
   const cleared = cs.length > 0 && cs.every((c) => c.customs_status === 'Cleared' || (!c.customs_status && (c.rms || c.scan_done)))
   const dock = cs.filter((c) => (c.delivery_type ?? jo.delivery_type) === 'destuff')
@@ -86,7 +86,7 @@ export function autoDone(f: LcFacts): Record<number, string | null | false> {
     12: jo.invoiced || issued.length ? minD(issued.map((i) => i.invoice_date)) : false,
     13: bills.length ? minD(bills.map((b) => b.bill_date)) : false,
     14: paid ? maxD(issued.map((i) => i.paid_on)) : false,
-    15: nocs.length ? minD(nocs.map((n) => n.noc_at)) : false,
+    15: nocs.length ? minD(nocs.map((n) => d10(n.noc_at))) : false,
     16: all('cfs_out_date') ? maxD(cs.map((c) => c.cfs_out_date)) : false,
     17: dock.length === 0 ? null : dock.every((c) => c.empty_date) ? maxD(dock.map((c) => c.empty_date)) : false,
     18: bills.length > 0 && billsPaid ? null : false,

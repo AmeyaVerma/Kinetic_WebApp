@@ -1,6 +1,6 @@
 // Fedrex: what is owed, the next number of a series, the bank's file and a line's container list.   node tests/cfs/money.test.mjs
 import assert from 'node:assert/strict'
-import { billDue, billNet, creditByInvoice, invoiceDue, overpaid, toReceive, tdsOf } from '../../src/lib/cfs/money.ts'
+import { billCounts, billDue, billLeft, billNet, billStands, creditByInvoice, invoiceDue, overpaid, toReceive, tdsOf } from '../../src/lib/cfs/money.ts'
 import { nextNumber, seriesOn } from '../../src/lib/cfs/numbers.ts'
 import { fromEdi } from '../../src/lib/cfs/joRead.ts'
 import { isCfsEdiUpload, uploadBodyProblem } from '../../src/lib/uploadRules.ts'
@@ -23,7 +23,9 @@ assert.equal(overpaid(inv({ paid_amount: 1180 }), cr(note())), 118)
 assert.equal(billNet({ total: 118, paid_amount: 0, net_payable: 116 }), 116)
 assert.equal(billDue({ total: 118, paid_amount: 116, net_payable: 116, status: 'approved' }), 0)
 assert.equal(billDue({ total: 118, paid_amount: 0, status: 'rejected' }), 0)
-assert.equal(billDue({ total: 118, paid_amount: 18, net_payable: 0, status: 'entered' }), 100)
+assert.equal(billDue({ total: 118, paid_amount: 18, net_payable: 0, status: 'entered' }), 0) // not owed before it is approved
+assert.equal(billLeft({ total: 118, paid_amount: 18, net_payable: 0, status: 'entered' }), 100); assert.equal(billLeft({ total: 118, paid_amount: 0, status: 'rejected' }), 0)
+assert.deepEqual(['entered', 'approved', 'rejected', null].map((status) => [billCounts({ status }), billStands({ status })]), [[false, true], [true, true], [false, false], [true, true]])
 assert.equal(tdsOf(15250, 2), 305)
 
 // ---- numbers

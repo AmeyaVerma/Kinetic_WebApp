@@ -14,7 +14,7 @@ import type { Charge, TAddon, TLine, Tariff } from './CfsTariffs'
 const n = (s: string) => (s.trim() === '' ? null : Number(s.replace(/,/g, '')))
 const bad = (s: string) => s.trim() !== '' && !(Number(s.replace(/,/g, '')) >= 0)
 const str = (v: number | null | undefined) => (v == null ? '' : String(v))
-interface HRow { cargo_type: string; delivery: string; jo_type: string; item_name: string; free_days: number | null; cells: Record<string, string>; had: string[] }
+interface HRow { cargo_type: string; delivery: string; jo_type: string; item_name: string; free: string; cells: Record<string, string>; had: string[] }
 interface SRow { to: string; r20: string; r40: string }
 
 /**
@@ -30,7 +30,7 @@ export function TariffForm({ t, asNew, lines, addons, slabs, onClose, onDone }: 
   const sizes = useMemo(() => [...new Set(['20', '40', ...lines.map((l) => l.size)])], [lines])
   const [hand, setHand] = useState<HRow[]>(() => {
     const m = new Map<string, HRow>()
-    lines.forEach((l) => { const k = `${l.cargo_type}|${l.delivery}|${l.jo_type}`; const h = m.get(k) ?? { cargo_type: l.cargo_type, delivery: l.delivery, jo_type: l.jo_type, item_name: l.item_name, free_days: l.free_days, cells: {}, had: [] }; h.cells[l.size] = str(l.rate); h.had.push(l.size); m.set(k, h) })
+    lines.forEach((l) => { const k = `${l.cargo_type}|${l.delivery}|${l.jo_type}`; const h = m.get(k) ?? { cargo_type: l.cargo_type, delivery: l.delivery, jo_type: l.jo_type, item_name: l.item_name, free: l.free_days === t.free_days ? '' : str(l.free_days), cells: {}, had: [] }; h.cells[l.size] = str(l.rate); h.had.push(l.size); m.set(k, h) })
     return [...m.values()].sort((a, b) => (b.delivery + a.jo_type).localeCompare(a.delivery + b.jo_type))
   })
   const [ch, setCh] = useState<ChargeCells[]>(() => chargeCells(addons)); const fixed = addons.filter((a) => a.multiplier && !STORAGE_TIMES.some((x) => x.code === a.code))
@@ -45,13 +45,13 @@ export function TariffForm({ t, asNew, lines, addons, slabs, onClose, onDone }: 
     if (stopAtBadDate()) return
     const all = [free, stor, ...hand.flatMap((h) => Object.values(h.cells)), ...ch.flatMap((c) => [c.r20, c.r40]), ...sl.flatMap((s) => [s.to, s.r20, s.r40])]
     if (all.some(bad)) { setErr('A rate is not a number.'); return }
-    if (free.trim() && !Number.isInteger(Number(free))) { setErr('Free days must be a whole number.'); return }
+    if ([free, ...hand.map((h) => h.free)].some((x) => x.trim() && (!Number.isInteger(Number(x)) || Number(x) < 0 || Number(x) > 365))) { setErr('Free days must be a whole number, 0 to 365.'); return }
     if (Object.values(times).some((v) => v.trim() && !(Number(v) >= 1))) { setErr('A storage multiple must be 1 or more, or blank.'); return }
     const sp = slabProblem(slabRows); if (sp) { setErr(sp); return }
     setBusy(true); setErr(null)
     const { error } = await supabase.rpc('cfs_save_tariff', {
       p_from: t.id, p_new: asNew, p_head: { start_date: start, free_days: free.trim() || null, storage_rate: by === 'flat' ? n(stor) : null, storage_from: from, edited_at: t.edited_at ?? null },
-      p_lines: hand.flatMap((h) => sizes.filter((s) => h.had.includes(s) || (h.cells[s] ?? '').trim()).map((s) => ({ cargo_type: h.cargo_type, delivery: h.delivery, jo_type: h.jo_type, size: s, item_name: h.item_name, rate: n(h.cells[s] ?? ''), free_days: h.free_days }))),
+      p_lines: hand.flatMap((h) => sizes.filter((s) => h.had.includes(s) || (h.cells[s] ?? '').trim()).map((s) => ({ cargo_type: h.cargo_type, delivery: h.delivery, jo_type: h.jo_type, size: s, item_name: h.item_name, rate: n(h.cells[s] ?? ''), free_days: h.free.trim() === '' ? null : Number(h.free) }))),
       p_addons: [...chargeRows(ch), ...fixed.map((a) => ({ code: a.code, label: a.label, size: a.size, unit: a.unit, rate: a.rate, multiplier: a.multiplier })),
         ...STORAGE_TIMES.filter((x) => times[x.code].trim()).map((x) => { const had = addons.find((a) => a.code === x.code); return { code: x.code, label: had?.label ?? x.label, size: had?.size ?? null, unit: had?.unit ?? null, rate: null, multiplier: Number(times[x.code]) } })], p_slabs: slabRows,
     })
@@ -80,9 +80,10 @@ export function TariffForm({ t, asNew, lines, addons, slabs, onClose, onDone }: 
         <div className="grid gap-4 sm:grid-cols-3">{STORAGE_TIMES.map((x) => <Lab key={x.code} label={`${x.label}, times`}><Input inputMode="decimal" placeholder="none" value={times[x.code]} onChange={(e) => setTimes((p) => ({ ...p, [x.code]: e.target.value }))} /></Lab>)}</div>
         <Note>Times the 20 ft rate, for a 40 ft container too. With 3, a 40 ft ODC pays 3 times the 20 ft rate.</Note></div>
       {!std && <><div className="mb-6 overflow-x-auto"><b className="mb-1 block text-[13px]">Handling</b>
-        <table className="w-full min-w-[330px] sm:min-w-[460px] text-[13.5px]"><thead><tr><th className={th}>Delivery</th><th className={th}>Type</th>{sizes.map((s) => <th key={s} className={th}>{s} ft</th>)}</tr></thead>
-          <tbody>{hand.map((h, i) => <tr key={`${h.cargo_type}|${h.delivery}|${h.jo_type}`}><td className="px-2 py-1">{h.delivery}{h.cargo_type !== 'General' ? ` · ${h.cargo_type}` : ''}</td><td className="px-2 py-1">{h.jo_type}</td>{sizes.map((s) => <td key={s} className="px-2 py-1"><Input aria-label={`${h.delivery} ${h.jo_type} ${s} ft`} className={cell} inputMode="decimal" value={h.cells[s] ?? ''} onChange={(e) => setHand(hand.map((x, j) => (j === i ? { ...x, cells: { ...x.cells, [s]: e.target.value } } : x)))} /></td>)}</tr>)}</tbody></table>
-        {missingH.length > 0 && <div className="mt-2 flex max-w-[420px] gap-2"><Select aria-label="Add a handling line" value={pickH} onChange={(e) => setPickH(e.target.value)}><option value="">+ Add a handling line…</option>{missingH.map((x) => <option key={x.d + x.j} value={`${x.d}|${x.j}`}>{x.d} · {x.j}</option>)}</Select><Button size="sm" variant="secondary" disabled={!pickH} onClick={() => { const [d, j] = pickH.split('|'); setHand([...hand, { cargo_type: 'General', delivery: d, jo_type: j, item_name: first?.item_name ?? 'Import handling and transportation', free_days: null, cells: {}, had: [] }]); setPickH('') }}>Add</Button></div>}</div>
+        <table className="w-full min-w-[330px] sm:min-w-[460px] text-[13.5px]"><thead><tr><th className={th}>Delivery</th><th className={th}>Type</th>{sizes.map((s) => <th key={s} className={th}>{s} ft</th>)}<th className={th}>Free days</th></tr></thead>
+          <tbody>{hand.map((h, i) => <tr key={`${h.cargo_type}|${h.delivery}|${h.jo_type}`}><td className="px-2 py-1">{h.delivery}{h.cargo_type !== 'General' ? ` · ${h.cargo_type}` : ''}</td><td className="px-2 py-1">{h.jo_type}</td>{sizes.map((s) => <td key={s} className="px-2 py-1"><Input aria-label={`${h.delivery} ${h.jo_type} ${s} ft`} className={cell} inputMode="decimal" value={h.cells[s] ?? ''} onChange={(e) => setHand(hand.map((x, j) => (j === i ? { ...x, cells: { ...x.cells, [s]: e.target.value } } : x)))} /></td>)}<td className="px-2 py-1"><Input aria-label={`${h.delivery} ${h.jo_type} free days`} className="w-[64px]" inputMode="numeric" placeholder={free.trim() || '-'} value={h.free} onChange={(e) => setHand(hand.map((x, j) => (j === i ? { ...x, free: e.target.value } : x)))} /></td></tr>)}</tbody></table>
+        <p className="mt-1 text-[12px] text-mut">Free days left blank are those of the tariff, above.</p>
+        {missingH.length > 0 && <div className="mt-2 flex max-w-[420px] gap-2"><Select aria-label="Add a handling line" value={pickH} onChange={(e) => setPickH(e.target.value)}><option value="">+ Add a handling line…</option>{missingH.map((x) => <option key={x.d + x.j} value={`${x.d}|${x.j}`}>{x.d} · {x.j}</option>)}</Select><Button size="sm" variant="secondary" disabled={!pickH} onClick={() => { const [d, j] = pickH.split('|'); setHand([...hand, { cargo_type: 'General', delivery: d, jo_type: j, item_name: first?.item_name ?? 'Import handling and transportation', free: '', cells: {}, had: [] }]); setPickH('') }}>Add</Button></div>}</div>
       <div className="overflow-x-auto"><b className="mb-1 block text-[13px]">Other charges</b>
         <table className="w-full min-w-[330px] sm:min-w-[460px] text-[13.5px]"><thead><tr><th className={th}>Charge</th><th className={th}>20 ft</th><th className={th}>40 ft</th><th /></tr></thead>
           <tbody>{ch.map((c, i) => { const up = (p: Partial<ChargeCells>) => setCh(ch.map((x, j) => (j === i ? { ...x, ...p } : x)))

@@ -2,7 +2,7 @@ import { useMemo } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { PageHeader } from '../../components/ui/PageHeader'
 import { useYard, type YardRow } from '../../lib/cfs/yard'
-import { useRows, daysBetween, fmtDate, teu, inr } from '../../lib/cfs/core'
+import { useRows, daysBetween, fmtDate, istDay, teu, inr } from '../../lib/cfs/core'
 import { Pick } from '../../components/cfs/Pickers'
 import { Card, ErrorLine, ExportBar, Input, Lab, Note, Pills, Select, useCan } from '../../components/cfs/ui'
 import { useBackState } from '../../lib/backState'
@@ -27,7 +27,7 @@ type Key = (typeof KEYS)[number][0]
 /** UI review fix 7 (Ameya, 21 Dec): the 16 reports grouped in the picker, so the yard, customer and money reports are easy to find. */
 const GROUPS = [['Yard and boxes', ['r01', 'r02', 'r03', 'r04', 'r05', 'r06', 'r07', 'r08', 'r09', 'r10']], ['Customers', ['r11', 'r15']], ['Billing and money', ['r12', 'r13', 'r14', 'r16']]] as const
 const sz = (s: string | null) => (s ? Number(s.slice(0, 2)) || s : '')
-const inRange = (d: string | null | undefined, a: string, b: string) => !!d && (!a || d.slice(0, 10) >= a) && (!b || d.slice(0, 10) <= b)
+const inRange = (d: string | null | undefined, a: string, b: string) => !!d && (!a || istDay(d) >= a) && (!b || istDay(d) <= b)
 const sum = (a: Cell[]) => a.reduce<number>((s, x) => s + (typeof x === 'number' ? x : 0), 0)
 const col = (rows: Cell[][], i: number) => sum(rows.map((r) => r[i]))
 const bucket = (days: number) => (days <= 30 ? 0 : days <= 60 ? 1 : days <= 90 ? 2 : 3)
@@ -38,7 +38,7 @@ export function CfsReportsPage() {
   const y = useYard(); const can = useCan()
   const money = can('cfs.invoices.view') && (can('cfs.notes.view') || can('cfs.approvals.view') || can('cfs.bills.view'))
   const { rows: notes, credits } = useCredits()
-  const inv = useRows<Inv>('cfs_invoices', { select: 'id, invoice_no, invoice_date, partner_code, job_order_id, customer_name, place_of_supply, subtotal, cgst, sgst, igst, total, paid_amount, paid_on, status', limit: 20000 })
+  const inv = useRows<Inv>('cfs_invoices', { select: 'id, invoice_no, invoice_date, partner_code, job_order_id, customer_name, place_of_supply, subtotal, cgst, sgst, igst, total, paid_amount, paid_on, status', build: (q) => q.is('deleted_at', null), limit: 20000 })
   const bills = useRows<Bill>('cfs_bills', { select: 'id, vendor_name, partner_code, total, paid_amount, due_date, bill_date, status, net_payable', limit: 20000 })
   const nocs = useRows<Noc>('cfs_noc', { select: '*', limit: 20000 })
   const [sp, setSp] = useSearchParams()
@@ -174,7 +174,7 @@ export function CfsReportsPage() {
           chips: [{ key: 'all', label: 'All', n: all }, { key: 'week', label: 'Due this week', n: [...m.values()].filter((e) => week(e.old)).length }, { key: 'over', label: 'Overdue', n: [...m.values()].filter((e) => e.old < asOn).length }] }
       }
       case 'r15': {
-        const per = (d: string | null | undefined) => { if (!d) return ''; const yy = d.slice(0, 4); const mm = Number(d.slice(5, 7)); if (view === 'year') return mm >= 4 ? `FY ${yy}-${String(Number(yy) + 1).slice(2)}` : `FY ${Number(yy) - 1}-${yy.slice(2)}`; if (view === 'quarter') { const fq = Math.floor(((mm + 8) % 12) / 3) + 1; const fy = mm >= 4 ? Number(yy) : Number(yy) - 1; return `Q${fq} FY ${fy}-${String(fy + 1).slice(2)}` } return d.slice(0, 7) }
+        const per = (at: string | null | undefined) => { if (!at) return ''; const d = istDay(at); const yy = d.slice(0, 4); const mm = Number(d.slice(5, 7)); if (view === 'year') return mm >= 4 ? `FY ${yy}-${String(Number(yy) + 1).slice(2)}` : `FY ${Number(yy) - 1}-${yy.slice(2)}`; if (view === 'quarter') { const fq = Math.floor(((mm + 8) % 12) / 3) + 1; const fy = mm >= 4 ? Number(yy) : Number(yy) - 1; return `Q${fq} FY ${fy}-${String(fy + 1).slice(2)}` } return d.slice(0, 7) }
         const m = new Map<string, { jos: Set<string>; n: number; teu: number; c20: number; c40: number; kg: number; inN: number; outN: number; billed: number; rec: number; due: number }>()
         const get = (c: string, p: string) => { const key = `${c}|${p}`; const e = m.get(key) ?? { jos: new Set<string>(), n: 0, teu: 0, c20: 0, c40: 0, kg: 0, inN: 0, outN: 0, billed: 0, rec: 0, due: 0 }; m.set(key, e); return e }
         rows.forEach((r) => { const p = per(r.jo.created_at); const e = get(r.jo.customer_name ?? '', p); e.jos.add(r.jo.id); e.n++; e.teu += teu(r.c.size); if (sz(r.c.size) === 20) e.c20++; else e.c40++; e.kg += r.c.weight ?? 0
@@ -191,12 +191,12 @@ export function CfsReportsPage() {
         const joNo = (id: string | null) => y.list.find((j) => j.id === id)?.jo_no ?? ''
         const out = src.map((i) => [i.invoice_no, fmtDate(i.invoice_date), i.partner_code, i.customer_name, i.place_of_supply, joNo(i.job_order_id), i.subtotal, i.cgst, i.sgst, i.igst, i.total, i.status === 'issued' ? 'Issued' : i.status === 'cancelled' ? 'Cancelled' : 'Draft'] as Cell[])
         // approved credit notes take away, debit notes add, on the day of the note
-        if (chip === 'all' || chip === 'notes') notes.filter((n) => n.status === 'approved' && n.invoice_id && inRange(n.note_date, from, to)).forEach((n) => { const i = inv.rows.find((x) => x.id === n.invoice_id); if (!i || !cfsOk(i.partner_code) || (cust && i.customer_name !== cust)) return
+        if (chip === 'all' || chip === 'notes') notes.filter((n) => n.status === 'approved' && n.invoice_id && inRange(n.note_date, from, to)).forEach((n) => { const i = inv.rows.find((x) => x.id === n.invoice_id); if (!i || i.status !== 'issued' || !cfsOk(i.partner_code) || (cust && i.customer_name !== cust)) return
           const s = n.kind === 'credit' ? -1 : 1; const g = Number(n.gst ?? 0); const old = !(n.cgst || n.sgst || n.igst); const c = old ? (i.igst ? 0 : g / 2) : Number(n.cgst ?? 0); const sg = old ? (i.igst ? 0 : g / 2) : Number(n.sgst ?? 0); const ig = old ? (i.igst ? g : 0) : Number(n.igst ?? 0)
           out.push([n.note_no, fmtDate(n.note_date), i.partner_code, i.customer_name, i.place_of_supply, `against ${i.invoice_no}`, s * Number(n.amount ?? 0), s * c, s * sg, s * ig, s * noteTotal(n), n.kind === 'credit' ? 'Credit note' : 'Debit note']) })
-        const live = out.filter((r) => r[11] !== 'Cancelled')
+        const live = out.filter((r) => r[11] !== 'Cancelled' && (r[11] !== 'Draft' || chip === 'draft')) // a proforma is no sale yet
         return { headers: ['Invoice no.', 'Date', 'CFS', 'Bill to', 'State', 'Job order', 'Taxable', 'CGST', 'SGST', 'IGST', 'Total', 'Status'], rows: out.map((r) => r.map((c, i) => (i >= 6 && i <= 10 ? inr(c as number) : c))),
-          tones: out.map((r) => (r[11] === 'Cancelled' ? 'amber' : undefined)), totals: ['Total (cancelled left out)', '', '', '', '', '', ...[6, 7, 8, 9, 10].map((i) => inr(col(live, i))), ''],
+          tones: out.map((r) => (r[11] === 'Cancelled' ? 'amber' : undefined)), totals: [chip === 'draft' ? 'Total of the proformas' : 'Total (proformas and cancelled left out)', '', '', '', '', '', ...[6, 7, 8, 9, 10].map((i) => inr(col(live, i))), ''],
           chips: [{ key: 'all', label: 'All', n: inv.rows.length }, { key: 'issued', label: 'Issued', n: inv.rows.filter((i) => i.status === 'issued').length }, { key: 'draft', label: 'Draft', n: inv.rows.filter((i) => i.status === 'draft').length }, { key: 'cancelled', label: 'Cancelled', n: inv.rows.filter((i) => i.status === 'cancelled').length }, { key: 'notes', label: 'Credit and debit notes', n: notes.filter((n) => n.status === 'approved' && n.invoice_id).length }] }
       }
     }

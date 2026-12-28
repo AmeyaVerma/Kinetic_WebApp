@@ -11,7 +11,7 @@ import { Card, Chip, ErrorLine, ExportBar, Input, Note, Pills, Table, Td, Tr, us
 import { BulkBar, BulkNote, runMany, useStep, useTicks, type BulkResult } from '../../components/cfs/Bulk'
 import { Stat } from '../../components/ops/ui'
 import { FxHeroFigures } from '../../components/cfs/FxCards'
-import { CfsInModal, NoticeModal, noticeDue, type Notice } from '../../components/cfs/YardModals'
+import { CfsInModal, NoticeModal, PortInModal, noticeDue, type Notice } from '../../components/cfs/YardModals'
 import { jobTariff, storageFor, type TTariff } from '../../lib/cfs/tariff'
 import { FreeDaysBar } from '../../components/ui/Moments'
 import { useBackState } from '../../lib/backState'
@@ -35,8 +35,10 @@ export function CfsPipelinePage() {
   const t = useTicks(rows.map((r) => r.c.id)); const [bulk, setBulk] = useState(todayIso()); const [res, setRes] = useState<BulkResult | null>(null)
   const save = (r: YardRow, d: string) => step(r, { port_in_date: d }, 'port_in', `port in ${fmtDate(d)}`)
   const mark = async (r: YardRow) => {
+    // two steps: the first click fills today's date, the second saves it
+    if (!dates[r.c.id]) { setDates({ ...dates, [r.c.id]: todayIso() }); return }
     if (stopAtBadDate(document)) return
-    const e = await save(r, dates[r.c.id] || todayIso())
+    const e = await save(r, dates[r.c.id])
     if (e) setErr(e); else { setErr(null); toast('Port in recorded'); y.reload() }
   }
   const markAll = async () => { if (stopAtBadDate(document)) return; setErr(null); setRes(await runMany(rows.filter((r) => t.has(r.c.id)), 'at the port', (r) => save(r, bulk || todayIso()))); y.reload() }
@@ -55,7 +57,7 @@ export function CfsPipelinePage() {
       <Table head={[...(use ? [t.head] : []), ...cols, 'ETA', 'In', '']} loading={y.loading} art="gate" empty="Nothing in the pipeline.">
         {rows.map((r) => { const d = days(r); return (
           <Tr key={r.c.id}>{use && <Td>{t.box(r.c.id, r.c.container_no)}</Td>}{base(r)}<Td>{fmtDate(r.jo.eta)}</Td><Td>{d == null ? '' : d < 0 ? <Chip tone="red">{-d} days late</Chip> : <Chip tone={d <= y.ahead ? 'amber' : 'gray'}>{d} days</Chip>}</Td>
-            <Td>{use && <div className="flex gap-2"><Input type="date" className="w-[150px]" value={dates[r.c.id] ?? ''} onChange={(e) => setDates({ ...dates, [r.c.id]: e.target.value })} /><Button size="sm" onClick={() => mark(r)}>Port in</Button></div>}</Td></Tr>) })}
+            <Td>{use && <div className="flex gap-2"><Input type="date" className="w-[150px]" value={dates[r.c.id] ?? ''} onChange={(e) => setDates({ ...dates, [r.c.id]: e.target.value })} /><Button size="sm" variant={dates[r.c.id] ? 'primary' : 'secondary'} onClick={() => { void mark(r) }}>{dates[r.c.id] ? 'Save' : 'Port in'}</Button></div>}</Td></Tr>) })}
       </Table>
     </>
   )
@@ -65,7 +67,7 @@ export function CfsPipelinePage() {
 export function CfsPortPage() {
   const y = useYard(); const can = useCan(); const step = useStep()
   const [err, setErr] = useState<string | null>(null)
-  const [open, setOpen] = useState<YardRow | null>(null)
+  const [open, setOpen] = useState<YardRow | null>(null); const [fix, setFix] = useState<YardRow | null>(null)
   const age = (r: YardRow) => daysBetween(r.c.port_in_date, y.today) ?? 0
   const use = can('cfs.incfs.use')
   const t = useTicks(y.port.map((r) => r.c.id)); const [bulk, setBulk] = useState(todayIso()); const [bulkFree, setBulkFree] = useState(''); const [res, setRes] = useState<BulkResult | null>(null)
@@ -89,10 +91,11 @@ export function CfsPortPage() {
       <Table head={[...(use ? [t.head] : []), ...cols, 'Port in', 'At port', '']} loading={y.loading} art="yard" empty="No container is waiting at the port.">
         {y.port.map((r) => (
           <Tr key={r.c.id} red={age(r) > y.redDays}>{use && <Td>{t.box(r.c.id, r.c.container_no)}</Td>}{base(r)}<Td>{fmtDate(r.c.port_in_date)}</Td><Td><Chip tone={age(r) > y.redDays ? 'red' : 'gray'}>{age(r)} days</Chip></Td>
-            <Td>{use && <Button size="sm" onClick={() => setOpen(r)}>CFS IN</Button>}</Td></Tr>
+            <Td><div className="flex items-center gap-3">{use && <Button size="sm" onClick={() => setOpen(r)}>CFS IN</Button>}{can('cfs.port.use') && <button type="button" className="whitespace-nowrap text-[12px] text-mut hover:underline" onClick={() => setFix(r)}>Correct port in</button>}</div></Td></Tr>
         ))}
       </Table>
       {open && <CfsInModal r={open} onClose={() => setOpen(null)} onDone={() => { setOpen(null); y.reload() }} />}
+      {fix && <PortInModal r={fix} onClose={() => setFix(null)} onDone={() => { setFix(null); y.reload() }} />}
     </>
   )
 }
@@ -156,7 +159,7 @@ export function CfsCustomsPage() {
   const t = useTicks(rows.map((r) => r.c.id)); const [res, setRes] = useState<BulkResult | null>(null)
   const setMany = async (p: Pat, what: string, done: string) => { setErr(null); setRes(await runMany(rows.filter((r) => t.has(r.c.id)), done, (r) => step(r, p as Record<string, unknown>, 'customs', what))); t.clear(); y.reload() }
   // the same tariff and rules as the invoice: the customer on the job order
-  const services = (r: YardRow) => { const tf = jobTariff(tariffs.rows, r.jo, r.jo.partner_code, y.today); const st = storageFor(tf, r.jo.jo_type, r.jo.partner_code, y.today, { tariffs: tariffs.rows, slabs: slabs.rows, addons: addons.rows, lines: lines.rows }); const s = containerServices(r.c as unknown as SvcBox, { ...r.jo, tariff_id: tf?.id ?? null }, { lines: lines.rows, addons: addons.rows, defs: defs.rows, storageRate: st.tariff?.storage_rate ?? null, slabs: slabs.rows, storageFrom: st.tariff?.storage_from, freeDays: st.free, storageTid: st.tariff?.id, storageName: st.tariff?.customer_name, today: y.today }); return { rows: groupServices(s.rows), notes: s.notes } }
+  const services = (r: YardRow) => { const tf = jobTariff(tariffs.rows, r.jo, r.jo.partner_code, y.today); const st = storageFor(tf, r.jo.jo_type, r.jo.partner_code, y.today, { tariffs: tariffs.rows, slabs: slabs.rows, addons: addons.rows, lines: lines.rows }, { size: r.c.size, delivery: r.c.delivery_type ?? r.jo.delivery_type }); const s = containerServices(r.c as unknown as SvcBox, { ...r.jo, tariff_id: tf?.id ?? null }, { lines: lines.rows, addons: addons.rows, defs: defs.rows, storageRate: st.tariff?.storage_rate ?? null, slabs: slabs.rows, storageFrom: st.tariff?.storage_from, freeDays: st.free, storageTid: st.tariff?.id, storageName: st.tariff?.customer_name, today: y.today }); return { rows: groupServices(s.rows), notes: s.notes } }
   const exam = (c: YardRow['c']) => (c.below25 ? 'below' : c.above25 ? 'above' : 'none')
 
   return (

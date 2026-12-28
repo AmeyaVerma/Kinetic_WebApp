@@ -44,3 +44,6 @@ export const seriesKey = (s: Series, cfs: string) => `${s}_pattern_${cfs.toLower
 export const SERIES: { key: Series; label: string }[] = [
   { key: 'inv', label: 'Tax invoice' }, { key: 'pi', label: 'Proforma' }, { key: 'cn', label: 'Credit note' }, { key: 'dn', label: 'Debit note' }, { key: 'noc', label: 'NOC for gate pass' },
 ]
+
+/** A bill number without its punctuation, capitals and leading zeros: INV-001, inv/1 and INV001 are one number; 1/11 and 11/1 are two. The database compares the same way (_cfs_no_key). */
+export const noKey = (s: string) => (s.toLowerCase().match(/\d+|[a-z]+/g) ?? [s.trim().toLowerCase()]).map((x) => (/^\d/.test(x) ? x.replace(/^0+(?=\d)/, '') : x)).join('-')
