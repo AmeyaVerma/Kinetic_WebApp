@@ -15,6 +15,8 @@ Nothing goes into `main` before Siddharth has said yes to that branch. Fedrex De
 | 003 | `fr/003-sandesh-answers` | Sandesh sir's answers of 27 Dec: storage by day slabs, tariff editing, proforma approval, second invoice for extra days, trailer and condition at CFS IN, 30/60/90 day notices, DSR with the line, new step order | Fedrex Dev | 3907 | merged and live, 27 Dec | full GitHub Tests run passed on the branch, click-through passed on computer and phone size | "Release: ... (Fedrex 003)" |
 | 004 | `fr/004-customer-advances` | Customer advances and deposits: from the bank line, used on invoices, given back, receipt PDF | Fedrex Dev | 3908 | merged and live, 27 Dec | 104 of 104, GitHub tests passed, click-through passed on computer and phone size | "Release: ... (Fedrex 004)" |
 | 005 | `fr/005-customer-ledger` | Customer ledger in the customer master: owed, credit free to use, running balance, statement PDF | Fedrex Dev | none | merged and live, 27 Dec | 105 of 105, GitHub tests passed, click-through passed on computer and phone size | "Release: ... (Fedrex 005)" |
+| 006 | `fr/006-keyboard-contrast-privacy` | Keyboard use, wrong dates stop the save, no-access note, readable colours, draft privacy page | Fedrex Dev | none | merged and live, 28 Dec | 103 of 103, types, lint, build, GitHub tests passed, click-through on computer and phone size | "Release: ... (Fedrex 006)" |
+| 007 | `fr/007-suspend-login` | Suspend or reactivate a staff login on Users and roles, with a reason | Fedrex Dev | 3909 | merged and live, 28 Dec | database rules, 103 of 103, GitHub tests passed, click-through on computer and phone size | "Release: ... (Fedrex 007)" |
 
 ## Kin/Rks (kr)
 

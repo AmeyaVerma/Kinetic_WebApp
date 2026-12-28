@@ -1,3 +1,4 @@
+import { stopAtBadDate } from '../../lib/badDate'
 import { useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
 import { Button } from '../../components/ui/Button'
@@ -54,6 +55,7 @@ function EditRates({ cfs, t, rates, vendors, onClose, onDone }: { cfs: string; t
   const [rows, setRows] = useState(() => rates.map((r) => ({ r, a: s(r.rate20), b: s(r.rate40) }))); const [err, setErr] = useState<string | null>(null); const [busy, setBusy] = useState(false)
   const bad = (x: string) => x.trim() !== '' && !(Number(x) >= 0)
   const save = async () => {
+    if (stopAtBadDate()) return
     if (!h.vendor) { setErr('Pick the vendor who sends the bills of this CFS.'); return }
     if ([...rows.flatMap((x) => [x.a, x.b]), h.free, h.freeS, h.times].some(bad)) { setErr('A rate or a number of days is not a number.'); return }
     if (rows.every((x) => !x.a.trim() && !x.b.trim())) { setErr('Type at least one rate.'); return }

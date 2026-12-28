@@ -1,3 +1,4 @@
+import { stopAtBadDate } from '../../lib/badDate'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabaseClient'
@@ -114,6 +115,7 @@ export function CfsOutPage() {
   const gone = myLots.filter(lotPk).reduce((s, l) => s + (l.packages ?? 0), 0)
 
   const go = async (rows: YardRow[]) => {
+    if (stopAtBadDate(document)) return
     setErr(null); setRes(null)
     if (!day) { setErr('Set the CFS OUT date.'); return }
     const held = rows.filter((r) => (missOf(r) ?? []).length)
@@ -219,6 +221,7 @@ function NocModal({ jo, spec, missing, first, used, me, tenant, onClose, onDone 
   const whole = !lot && pick.length === rows.length
   const differs = whole && ((jo.packages != null && pk > 0 && pk !== jo.packages) || (jo.weight != null && wt > 0 && Math.abs(wt - jo.weight) > 1))
   const save = async () => {
+    if (stopAtBadDate()) return
     setErr(null)
     if (!no.trim()) { setErr('Type the NOC number.'); return }
     if (used.some((u) => (u ?? '').trim().toLowerCase() === no.trim().toLowerCase())) { setErr(`NOC number ${no.trim()} is already used.`); return }
@@ -252,6 +255,7 @@ function NocModal({ jo, spec, missing, first, used, me, tenant, onClose, onDone 
 function FixOutModal({ r, onClose, onDone }: { r: YardRow; onClose: () => void; onDone: () => void }) {
   const [d, setD] = useState(r.c.cfs_out_date ?? ''); const [back, setBack] = useState(false); const [why, setWhy] = useState(''); const [err, setErr] = useState<string | null>(null)
   const save = async () => {
+    if (stopAtBadDate()) return
     if (!why.trim()) { setErr('Type the reason.'); return }
     if (!back && !d) { setErr('Set the right date.'); return }
     // the database wants a new reason each time, so the day is kept with it
@@ -285,8 +289,8 @@ export function CfsEmptyPage() {
   const left = (r: YardRow) => (r.jo.do_validity ? daysBetween(y.today, r.jo.do_validity) : null)
   const late = sets.dock.filter((r) => (left(r) ?? 99) < 0).length; const soon = sets.dock.filter((r) => { const d = left(r) ?? 99; return d >= 0 && d <= 2 }).length
   const save = (r: YardRow, date: string, depot: string, ref: string) => !depot.trim() ? Promise.resolve('Pick the depot.') : step(r, { empty_date: date, empty_depot: depot.trim(), empty_ref: ref.trim() || null }, 'empty', `empty back at ${depot.trim()} on ${fmtDate(date)}${ref.trim() ? `, EIR ${ref.trim()}` : ''}`)
-  const one = async (r: YardRow) => { const x = v[r.c.id] ?? {}; const e = await save(r, x.date || todayIso(), x.depot ?? '', x.ref ?? ''); if (e) setErr(`${r.c.container_no}: ${e}`); else { setErr(null); toast('Empty return recorded'); y.reload() } }
-  const many = async () => { setErr(null); if (!all.depot) { setErr('Pick the depot for the ticked boxes.'); return } setRes(await runMany(rows.filter((r) => t.has(r.c.id)), 'back at the depot', (r) => save(r, all.date || todayIso(), all.depot, v[r.c.id]?.ref ?? ''))); y.reload() }
+  const one = async (r: YardRow) => { if (stopAtBadDate(document)) return; const x = v[r.c.id] ?? {}; const e = await save(r, x.date || todayIso(), x.depot ?? '', x.ref ?? ''); if (e) setErr(`${r.c.container_no}: ${e}`); else { setErr(null); toast('Empty return recorded'); y.reload() } }
+  const many = async () => { if (stopAtBadDate(document)) return; setErr(null); if (!all.depot) { setErr('Pick the depot for the ticked boxes.'); return } setRes(await runMany(rows.filter((r) => t.has(r.c.id)), 'back at the depot', (r) => save(r, all.date || todayIso(), all.depot, v[r.c.id]?.ref ?? ''))); y.reload() }
   const undo = async (r: YardRow) => { const why = await askText(`Reason for taking back the empty return of ${r.c.container_no}`); if (!why) return; const e = await step(r, { empty_date: null, empty_depot: null, empty_ref: null }, 'empty', `empty return of ${fmtDate(r.c.empty_date)} taken back`, why); if (e) setErr(e); else y.reload() }
   const up = (id: string, p: { date?: string; depot?: string; ref?: string }) => setV((s) => ({ ...s, [id]: { ...s[id], ...p } }))
   return (

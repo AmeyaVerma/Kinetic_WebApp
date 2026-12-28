@@ -112,7 +112,7 @@ export function CfsFinancePage() {
         </>)}
         {sec === 'payables' && (
           <Table head={['Vendor', 'Bill', 'Bill date', 'Due date', 'Total', 'TDS', 'Paid', 'Balance']} empty="No unpaid purchase bill.">
-            {[...d.payable].sort((a, b) => (a.due_date ?? a.bill_date).localeCompare(b.due_date ?? b.bill_date)).map((b) => <Tr key={b.id} red={(b.due_date ?? b.bill_date) < t}><Td>{b.vendor_name}</Td><Td bold>{b.bill_no}</Td><Td>{fmtDate(b.bill_date)}</Td><Td>{fmtDate(b.due_date)}</Td><Td right>{inr(b.total)}</Td><Td right>{b.tds_amount ? inr(b.tds_amount) : ''}</Td><Td right>{inr(b.paid_amount)}</Td><Td right bold>{inr(billDue(b))}</Td></Tr>)}
+            {[...d.payable].sort((a, b) => (a.due_date ?? a.bill_date).localeCompare(b.due_date ?? b.bill_date)).map((b) => <Tr key={b.id} red={(b.due_date ?? b.bill_date) < t}><Td>{b.vendor_name}</Td><Td bold>{b.bill_no}</Td><Td>{fmtDate(b.bill_date)}</Td><Td>{fmtDate(b.due_date)}{(b.due_date ?? b.bill_date) < t && <> <Chip tone="red">Overdue</Chip></>}</Td><Td right>{inr(b.total)}</Td><Td right>{b.tds_amount ? inr(b.tds_amount) : ''}</Td><Td right>{inr(b.paid_amount)}</Td><Td right bold>{inr(billDue(b))}</Td></Tr>)}
           </Table>
         )}
         {sec === 'purchases' && (
