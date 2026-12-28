@@ -10,13 +10,16 @@ import { useIsAdminView } from '../../components/ui/AdminOnlyTag'
 import { askText } from '../../components/ui/askText'
 import { NOT_SAVED, isSaved } from '../../lib/cfs/tariff'
 import type { Slab } from '../../lib/cfs/charges'
-import { SlabTable, TariffForm, storageWords } from './TariffForm'
+import { useUrlParam } from '../../lib/useUrlState'
+import { TariffForm } from './TariffForm'
+import { SheetHead, TariffHistory, TariffSheet, kindName, savedBy, sheetExport } from './TariffSheet'
 
 export interface Tariff { id: string; customer_id: string | null; customer_name: string; partner_code: string; name: string; version: number; start_date: string; free_days: number | null; storage_rate: number | null; status: string; source: string | null; notes: string | null; storage_from?: 'after_free' | 'day_one'; standard_for?: string | null; edited_at?: string | null; edited_by_name?: string | null }
 export interface TLine { id: string; tariff_id: string; cargo_type: string; delivery: string; jo_type: string; size: string; item_name: string; rate: number | null; free_days: number | null }
 export interface Charge { id: string; code: string; name: string; sac: string; gst_rate: number; mandatory: boolean; active: boolean; sort: number; group_name?: string | null; uom?: string | null; default_rate?: number | null; default_rate40?: number | null; applies_to?: 'sales' | 'purchase' | 'both' | null; review_status?: string | null; added_by_name?: string | null }
 export interface TAddon { id: string; tariff_id: string; code: string; label: string; size: string | null; unit: string | null; rate: number | null; multiplier: number | null }
 
+const groupOf = (t: Tariff) => `${t.standard_for ?? t.customer_id ?? t.customer_name}|${t.partner_code}`
 /** Tariffs (money screen: Admin and the Accounts preset). "Edit rates" corrects the running version, "New version" starts new rates on a day (Sandesh, 27 Dec); a saved invoice keeps its own rates either way. */
 export function CfsTariffs({ canEdit }: { canEdit: boolean }) {
   const tenant = useCfsTenant()
@@ -26,51 +29,39 @@ export function CfsTariffs({ canEdit }: { canEdit: boolean }) {
   const addons = useRows<TAddon>('cfs_tariff_addons', { limit: 5000 })
   const slabs = useRows<Slab>('cfs_tariff_slabs', { limit: 5000 })
   const customers = useRows<{ id: string; name: string }>('cfs_customers', { select: 'id, name', order: 'name', asc: true })
-  const [open, setOpen] = useState<string | null>(null)
+  const [open, setOpen] = useUrlParam<string>('open', '', () => true); const [q, setQ] = useState(''); const [hist, setHist] = useState(false)
   const [editing, setEditing] = useState<{ t: Tariff; asNew: boolean } | null>(null)
   const [adding, setAdding] = useState(false)
-  const list = useMemo(() => tariffs.rows.filter((t) => isSaved(t) && (cfs === 'all' || t.partner_code === cfs)), [tariffs.rows, cfs])
-  const sel = tariffs.rows.find((t) => t.id === open) ?? null
+  const saved = useMemo(() => tariffs.rows.filter((t) => isSaved(t) && (cfs === 'all' || t.partner_code === cfs)), [tariffs.rows, cfs])
+  // one line per customer and CFS: the version in use, or the last one
+  const list = useMemo(() => { const m = new Map<string, Tariff>(); for (const t of saved) { const k = groupOf(t); const o = m.get(k); if (!o || (t.status === 'active' && o.status !== 'active') || (t.status === o.status && t.version > o.version)) m.set(k, t) } return [...m.values()].sort((x, y) => x.customer_name.localeCompare(y.customer_name)) }, [saved])
+  const asked = tariffs.rows.find((t) => t.id === open)
+  const sel = (asked && list.find((t) => groupOf(t) === groupOf(asked))) ?? list.find((t) => !t.standard_for) ?? list[0] ?? null
+  const versions = sel ? saved.filter((t) => groupOf(t) === groupOf(sel)).sort((x, y) => y.version - x.version) : []
   const reload = () => { tariffs.reload(); lines.reload(); addons.reload(); slabs.reload() }
+  const hit = list.filter((t) => t.customer_name.toLowerCase().includes(q.trim().toLowerCase()))
+  const part = (title: string, l: Tariff[]) => l.length > 0 && <><h2 className="px-3 pb-1 pt-2 text-[13px] font-semibold text-mut">{title}</h2>{l.map((t) => (
+    <button key={t.id} type="button" className={`lc-port ${t.id === sel?.id ? '!text-acc' : ''}`} aria-current={t.id === sel?.id ? 'true' : undefined} onClick={() => setOpen(t.id)}><span className="min-w-0 break-words">{t.standard_for ? `Storage, ${kindName(t.standard_for)}` : t.customer_name}{!t.standard_for && !t.customer_id && <span className="block text-[12px] font-semibold text-wa">Not linked to a customer</span>}</span><span className="shrink-0 text-[12px] font-normal text-mut">{t.partner_code}</span></button>))}</>
   return (
     <>
-      <div className="mb-4 flex items-center justify-between"><p className="text-[13px] text-mut">One tariff per customer per CFS, with versions and a start date. Storage is one rate per day or rates by day slab; when empty it comes from the storage table for that kind of job order, if there is one.</p>{canEdit && <Button onClick={() => setAdding(true)}>New tariff</Button>}</div>
       <ErrorLine msg={tariffs.error} />
-      <Table head={['Customer', 'CFS', 'Version', 'Start', 'Free days', 'Storage/day', 'Lines', 'Status']} loading={tariffs.loading} empty="No tariffs yet.">
-        {list.map((t) => (
-          <Tr key={t.id} onClick={() => setOpen(t.id === open ? null : t.id)}>
-            <Td bold>{t.customer_name}</Td><Td>{t.partner_code}</Td><Td>v{t.version}</Td><Td>{fmtDate(t.start_date)}</Td><Td>{t.free_days ?? ''}</Td><Td>{slabs.rows.some((s) => s.tariff_id === t.id) ? 'By slab' : t.storage_rate ?? (tariffs.rows.some((x) => x.standard_for && x.status === 'active' && x.partner_code === t.partner_code) ? 'By job type' : '')}</Td>
-            <Td>{lines.rows.filter((l) => l.tariff_id === t.id).length}</Td><Td><Chip tone={t.status === 'active' ? 'green' : 'gray'}>{t.status === 'active' ? 'Active' : 'Old version'}</Chip></Td>
-          </Tr>
-        ))}
-      </Table>
-      {sel && (
-        <Card className="mt-5" title={`${sel.name} · v${sel.version}`} right={sel.source ?? ''}>
-          {sel.notes && <Note tone="amber">{sel.notes}</Note>}
-          <p className="mb-3 text-[12.5px] text-mut">Free days {sel.free_days ?? '-'} · {storageWords(sel, slabs.rows)}{sel.edited_at ? ` · edited ${fmtDate(sel.edited_at)}${sel.edited_by_name ? ` by ${sel.edited_by_name}` : ''}` : ''}</p>
-          <div className="grid gap-5 lg:grid-cols-2">
-            <div>
-              <h3 className="mb-2 text-[13px] font-semibold text-mut">{sel.standard_for ? 'Who it is for' : 'Handling and delivery'}</h3>
-              {sel.standard_for ? <Note>Storage on every {sel.standard_for === 'Enbloc' ? 'En-Block' : sel.standard_for} job order at {sel.partner_code} whose customer has no storage rate of their own. Handling and the other charges still come from the customer’s tariff.</Note> :
-              <Table head={['Cargo', 'Delivery', 'Type', 'Size', 'Rate', 'Free days']}>
-                {lines.rows.filter((l) => l.tariff_id === sel.id).sort((a, b) => (a.delivery + a.jo_type + a.size).localeCompare(b.delivery + b.jo_type + b.size)).map((l) => (
-                  <Tr key={l.id}><Td>{l.cargo_type}</Td><Td>{l.delivery}</Td><Td>{l.jo_type}</Td><Td>{l.size} ft</Td><Td right>{l.rate == null ? '' : inr(l.rate)}</Td><Td>{l.free_days ?? ''}</Td></Tr>
-                ))}
-              </Table>}
-            </div>
-            <div>
-              <div className="mb-4"><SlabTable t={sel} slabs={slabs.rows} /></div>
-              <h3 className="mb-2 text-[13px] font-semibold text-mut">Add-ons and rules</h3>
-              <Table head={['Charge', 'Size', 'Unit', 'Rate']}>
-                {addons.rows.filter((a) => a.tariff_id === sel.id).map((a) => (
-                  <Tr key={a.id}><Td>{a.label}</Td><Td>{a.size ? `${a.size} ft` : ''}</Td><Td>{a.unit}</Td><Td right>{a.multiplier ? `${a.multiplier}×` : a.rate == null ? <span className="text-mut">to be set</span> : a.code === 'size45_pct' ? `${a.rate}%` : inr(a.rate)}</Td></Tr>
-                ))}
-              </Table>
-            </div>
-          </div>
-          {canEdit && sel.status === 'active' && <div className="mt-4 flex gap-2"><Button onClick={() => setEditing({ t: sel, asNew: false })}>Edit rates</Button><Button variant="secondary" onClick={() => setEditing({ t: sel, asNew: true })}>New version</Button></div>}
-        </Card>
-      )}
+      {tariffs.loading && !list.length ? <p className="py-6 text-[14px] text-mut" role="status">Loading…</p> : (
+        <div className="grid items-start gap-3.5 md:grid-cols-[270px_minmax(0,1fr)]">
+          <Card className="max-md:hidden" pad={false}><nav aria-label="Tariffs" className="p-2.5"><Input aria-label="Search customer" placeholder="Search customer" value={q} onChange={(e) => setQ(e.target.value)} />
+            {part('Every customer', hit.filter((t) => t.standard_for))}{part('Customers', hit.filter((t) => !t.standard_for))}{!hit.length && <p className="px-3 py-3 text-[14px] text-mut">{q ? 'No customer found.' : 'No tariffs yet.'}</p>}
+            {canEdit && <button type="button" className="lc-port !text-acc" onClick={() => setAdding(true)}>+ New tariff</button>}</nav></Card>
+          <div className="space-y-2 md:hidden"><Lab label="Tariff"><Select value={sel?.id ?? ''} onChange={(e) => setOpen(e.target.value)}>{list.map((t) => <option key={t.id} value={t.id}>{t.customer_name}, {t.partner_code}</option>)}</Select></Lab>{canEdit && <Button size="sm" variant="secondary" onClick={() => setAdding(true)}>+ New tariff</Button>}</div>
+          {sel ? <Card className="min-w-0">
+            <SheetHead title={sel.standard_for ? `Storage, every ${kindName(sel.standard_for)} job order` : sel.customer_name} sub={`${sel.partner_code}. Version ${sel.version}, from ${fmtDate(sel.start_date)}. ${sel.free_days ?? 'No'} free days.`} pills={sel.status === 'active' ? null : <Chip>Not in use</Chip>}>
+              <ExportBar name={`${sel.customer_name}-${sel.partner_code}-tariff`} headers={['Part', 'Charge', 'Rate 20 ft', 'Rate 40 ft']} rows={sheetExport(sel, lines.rows, addons.rows, slabs.rows)} />
+              <Button size="sm" variant="secondary" onClick={() => setHist(true)}>History</Button>
+              {canEdit && sel.status === 'active' && <><Button size="sm" variant="secondary" onClick={() => setEditing({ t: sel, asNew: true })}>New version</Button><Button size="sm" onClick={() => setEditing({ t: sel, asNew: false })}>Edit rates</Button></>}</SheetHead>
+            {sel.notes && <Note tone="amber">{sel.notes}</Note>}
+            <TariffSheet t={sel} lines={lines.rows} addons={addons.rows} slabs={slabs.rows} />
+            <p className="mt-3 text-[13px] text-mut">{savedBy(sel)}</p>
+          </Card> : <Note>No tariffs yet.</Note>}
+        </div>)}
+      {hist && sel && <TariffHistory all={versions} lines={lines.rows} addons={addons.rows} slabs={slabs.rows} onClose={() => setHist(false)} />}
       {editing && <TariffForm t={editing.t} asNew={editing.asNew} lines={lines.rows.filter((l) => l.tariff_id === editing.t.id)} addons={addons.rows.filter((a) => a.tariff_id === editing.t.id)} slabs={slabs.rows} onClose={() => setEditing(null)} onDone={() => { setEditing(null); reload() }} />}
       {adding && <NewTariff tenant={tenant!} customers={customers.rows} onClose={() => setAdding(false)} onDone={(id) => { setAdding(false); reload(); setOpen(id) }} />}
     </>

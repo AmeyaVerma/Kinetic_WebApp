@@ -4,11 +4,11 @@ import { supabase } from '../../lib/supabaseClient'
 import { Button } from '../../components/ui/Button'
 import { Modal } from '../../components/ui/Modal'
 import { toast } from '../../components/ui/Toast'
-import { addDays, fmtDate, inr, todayIso, useRows } from '../../lib/cfs/core'
-import { STORAGE_TIMES, slabText, type Slab } from '../../lib/cfs/charges'
+import { addDays, fmtDate, todayIso, useRows } from '../../lib/cfs/core'
+import { STORAGE_TIMES, type Slab } from '../../lib/cfs/charges'
 import { chargeCells, chargeRows, slabProblem, type ChargeCells } from '../../lib/cfs/tariffForm'
 import { AddChargeModal, Pick } from '../../components/cfs/Pickers'
-import { ErrorLine, Input, Lab, Note, Select, Table, Td, Tr } from '../../components/cfs/ui'
+import { ErrorLine, Input, Lab, Note, Select } from '../../components/cfs/ui'
 import type { Charge, TAddon, TLine, Tariff } from './CfsTariffs'
 
 const n = (s: string) => (s.trim() === '' ? null : Number(s.replace(/,/g, '')))
@@ -16,17 +16,6 @@ const bad = (s: string) => s.trim() !== '' && !(Number(s.replace(/,/g, '')) >= 0
 const str = (v: number | null | undefined) => (v == null ? '' : String(v))
 interface HRow { cargo_type: string; delivery: string; jo_type: string; item_name: string; free_days: number | null; cells: Record<string, string>; had: string[] }
 interface SRow { to: string; r20: string; r40: string }
-
-/** The storage of a tariff in words, for the line above its rates. */
-export function storageWords(t: Tariff, slabs: Slab[]) {
-  const mine = slabs.filter((s) => s.tariff_id === t.id)
-  return mine.length ? `storage in ${mine.length} day slab${mine.length === 1 ? '' : 's'}, counted ${t.storage_from === 'day_one' ? 'from the day of CFS IN' : 'after the free days'}` : `storage per day ${t.storage_rate != null ? inr(t.storage_rate) : 'typed on the invoice'}`
-}
-export function SlabTable({ t, slabs }: { t: Tariff; slabs: Slab[] }) {
-  const mine = slabs.filter((s) => s.tariff_id === t.id).sort((a, b) => a.day_from - b.day_from)
-  if (!mine.length) return null
-  return <Table head={['Storage per day', '20 ft', '40 ft']}>{mine.map((s) => <Tr key={s.day_from}><Td>{slabText(s, t.storage_from !== 'day_one').toLowerCase().replace(/^d/, 'D')}</Td><Td right>{s.rate20 == null ? <span className="text-mut">not set</span> : inr(s.rate20)}</Td><Td right>{s.rate40 == null ? <span className="text-mut">not set</span> : inr(s.rate40)}</Td></Tr>)}</Table>
-}
 
 /**
  * Sandesh, 27 Dec 2026: "edit option on tariffs, to add or change rates, in new versions also". One form for both: "Edit rates" corrects the running version (invoices already saved keep their
