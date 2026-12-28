@@ -11,6 +11,7 @@ import { endView } from '../lib/portalView'
 import { setPreviewGuard } from '../lib/previewGuard'
 import { holdDataCalls, setCompanyRealigner } from '../lib/errorTracking'
 import { forgetThisDevice } from '../lib/device'
+import { SIGNED_OUT, keepPage, signedOutByItself, signingOut } from '../lib/signedOut'
 import { logoutScope } from '../lib/signInLimit'
 import { hostCompanyKind } from '../lib/hostCompany'
 import { forgetOpenCompany } from '../lib/loadingBrand'
@@ -361,6 +362,7 @@ function reportLogin(session: Session) {
 
 /** Two logouts (spec A1): plain Logout keeps the remembered device; Logout and forget this device deletes its record. Both are logged. */
 async function endSession(forget: boolean) {
+  signingOut()
   try { sessionStorage.removeItem('kinetic.pickedCompany') } catch { /* nothing to clear */ }
   endView() // a tab left on "View as customer" does not open there for the next sign-in
   forgetOpenCompany() // shippingdesk.in: the next sign-in shows the plain loader until a company is picked
@@ -455,6 +457,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         }
         return
       }
+      const byItself = !session && signedOutByItself() && !!st.session
+      if (byItself) { keepPage(st.session!.user.id, st.activeCompanyId); set({ authError: st.authError ?? SIGNED_OUT }) }
       set({ session, authLoading: false })
       if (session) {
         // A different person just signed in: hold the neutral loader until their profile AND companies are read, so
@@ -728,6 +732,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   signOutEverywhere: async () => {
+    signingOut()
     await disablePush() // this browser's phone subscription; the server removes every other device in revoke_all_devices
     // revoke_all_devices records the event (once) while the token is still live, then every session for the user ends.
     await Promise.resolve(supabase.rpc('release_my_invoice_edits')).catch(() => undefined)

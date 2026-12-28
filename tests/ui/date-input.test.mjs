@@ -7,6 +7,8 @@ for (const t of ['05/01/2027', '5/1/27', '05-01-2027', '5 Jan 2027', '2027-01-05
 // without slashes: day first, eight digits, a real day
 assert.equal(parseInputDate('05012027', true), '2027-01-05'); assert.equal(parseInputDate(' 29022028 ', true), '2028-02-29')
 for (const t of ['31022026', '32132026', '20270105', '050127', '5 1 27', 'tomorrow', '']) assert.equal(parseInputDate(t, true), null, t)
+// the other way round is checked too: no month 13, no 30 February
+for (const t of ['2026-13-45', '2026-02-30', '2026-00-10', '0000-00-00']) for (const bare of [true, false]) assert.equal(parseInputDate(t, bare), null, t)
 // Fedrex: as before
 assert.equal(parseInputDate('05012027'), null)
 console.log('date box: passed')
