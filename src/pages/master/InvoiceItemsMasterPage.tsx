@@ -107,7 +107,7 @@ export function InvoiceItemsMasterPage() {
   }
 
   const tab = (k: Flag, label: string) => (
-    <button key={k} onClick={() => setFlag(k)} className={`rounded-full px-3 py-1.5 text-xs font-medium ${flag === k ? 'bg-heading text-white' : 'bg-surface-2 text-body hover:bg-line'}`}>
+    <button key={k} onClick={() => setFlag(k)} className={`rounded-full px-3 py-1.5 text-xs font-medium ${flag === k ? 'bg-heading text-white dark:text-slate-900' : 'bg-surface-2 text-body hover:bg-line'}`}>
       {label} ({counts[k]})
     </button>
   )

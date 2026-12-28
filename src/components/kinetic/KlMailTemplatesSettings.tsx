@@ -60,7 +60,7 @@ export function KlMailTemplatesSettings() {
         <div className="mt-4 flex flex-wrap gap-2" role="tablist" aria-label="Template">
           {KL_MAIL_KINDS.map((k) => (
             <button key={k.kind} type="button" role="tab" aria-selected={kind === k.kind} onClick={() => setKind(k.kind)}
-              className={`rounded-full px-3 py-1.5 text-xs font-medium ${kind === k.kind ? 'bg-heading text-white' : 'bg-surface-2 text-body hover:bg-line'}`}>{k.label}</button>
+              className={`rounded-full px-3 py-1.5 text-xs font-medium ${kind === k.kind ? 'bg-heading text-white dark:text-slate-900' : 'bg-surface-2 text-body hover:bg-line'}`}>{k.label}</button>
           ))}
         </div>
         {!all ? <p className="mt-3 text-fs-body text-text-muted">Loading…</p> : (

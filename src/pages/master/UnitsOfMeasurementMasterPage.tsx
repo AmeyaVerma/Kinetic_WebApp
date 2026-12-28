@@ -1,6 +1,6 @@
 import { useBackState } from '../../lib/backState'
 import { useEffect, useState } from 'react'
-import { ArrowLeft, Plus, Trash2 } from 'lucide-react'
+import { ArrowLeft, Plus } from 'lucide-react'
 import { Card } from '../../components/ui/Card'
 import { Button } from '../../components/ui/Button'
 import { Field, Select, TextInput } from '../../components/ui/Field'
@@ -11,6 +11,8 @@ import type { UnitOfMeasurementRecord } from '../../lib/types'
 import { Loading } from '../../components/ui/Loading'
 import { MasterTableExcel } from '../../components/masters/MasterTableExcel'
 import { BackLink } from '../../components/ui/BackLink'
+import { DeleteButton } from '../../components/ui/DeleteButton'
+import { removeRow } from '../../lib/removeRow'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function rowToUom(row: any): UnitOfMeasurementRecord {
@@ -77,13 +79,9 @@ export function UnitsOfMeasurementMasterPage() {
   }
 
   const handleDelete = async (id: string) => {
-    setError(null)
-    const { error: err } = await supabase.from('units_of_measurement').delete().eq('id', id)
-    if (err) {
-      setError(err.message)
-      return
-    }
-    setUnits((u) => u.filter((x) => x.id !== id))
+    const bad = await removeRow('units_of_measurement', id)
+    if (!bad) setUnits((u) => u.filter((x) => x.id !== id))
+    return bad
   }
 
   const q = query.trim().toLowerCase()
@@ -183,14 +181,7 @@ export function UnitsOfMeasurementMasterPage() {
                   <td className="px-3 py-3 text-xs text-body">{u.category || <span className="text-muted">—</span>}</td>
                   {isAdmin && (
                     <td className="px-5 py-3 text-right">
-                      <button
-                        type="button"
-                        onClick={() => handleDelete(u.id)}
-                        title="Remove"
-                        className="text-muted hover:text-accent-coral"
-                      >
-                        <Trash2 size={13} />
-                      </button>
+                      <DeleteButton what={u.name} onConfirm={() => handleDelete(u.id)} />
                     </td>
                   )}
                 </tr>

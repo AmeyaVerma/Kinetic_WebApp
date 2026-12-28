@@ -1,6 +1,6 @@
 import { useBackState } from '../../lib/backState'
 import { useEffect, useState } from 'react'
-import { ArrowLeft, Plus, Trash2 } from 'lucide-react'
+import { ArrowLeft, Plus } from 'lucide-react'
 import { Card } from '../../components/ui/Card'
 import { Button } from '../../components/ui/Button'
 import { Field, Select, TextInput } from '../../components/ui/Field'
@@ -12,6 +12,8 @@ import { SaveScope, savedRows } from '../../components/ui/SaveScope'
 import { StagedCheckbox } from '../../components/ui/Staged'
 import { MasterTableExcel } from '../../components/masters/MasterTableExcel'
 import { BackLink } from '../../components/ui/BackLink'
+import { DeleteButton } from '../../components/ui/DeleteButton'
+import { removeRow } from '../../lib/removeRow'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function rowToCurrency(row: any): CurrencyRecord {
@@ -99,13 +101,9 @@ export function CurrenciesMasterPage() {
   }
 
   const handleDelete = async (id: string) => {
-    setError(null)
-    const { error: err } = await supabase.from('currencies').delete().eq('id', id)
-    if (err) {
-      setError(err.message)
-      return
-    }
-    setCurrencies((c) => c.filter((x) => x.id !== id))
+    const bad = await removeRow('currencies', id)
+    if (!bad) setCurrencies((c) => c.filter((x) => x.id !== id))
+    return bad
   }
 
   const q = query.trim().toLowerCase()
@@ -218,14 +216,7 @@ export function CurrenciesMasterPage() {
                   <td className="px-3 py-3 text-xs">{isAdmin ? <StagedCheckbox checked={c.active} label={`Active, ${c.code}`} onSave={(v) => setActive(c, v)} title="Offered on invoices while active" /> : c.active ? 'Yes' : 'No'}</td>
                   {isAdmin && (
                     <td className="px-5 py-3 text-right">
-                      <button
-                        type="button"
-                        onClick={() => handleDelete(c.id)}
-                        title="Remove"
-                        className="text-muted hover:text-accent-coral"
-                      >
-                        <Trash2 size={13} />
-                      </button>
+                      <DeleteButton what={c.code} onConfirm={() => handleDelete(c.id)} />
                     </td>
                   )}
                 </tr>

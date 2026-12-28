@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { blankStandIns } from '../lib/containerSlots'
 import { Link, useSearchParams } from 'react-router-dom'
-import { ArrowLeft, RefreshCw, Plus, Trash2 } from 'lucide-react'
+import { ArrowLeft, RefreshCw, Plus } from 'lucide-react'
 import { Card } from '../components/ui/Card'
 import { Button } from '../components/ui/Button'
 import { Badge, type BadgeTone } from '../components/ui/Badge'
@@ -16,6 +16,8 @@ import { OpsFreeDays } from '../components/ops/OpsFreeDays'
 import { money } from '../lib/invoiceCalc'
 import { BackLink } from '../components/ui/BackLink'
 import { useBackState } from '../lib/backState'
+import { DeleteButton } from '../components/ui/DeleteButton'
+import { removeRow } from '../lib/removeRow'
 
 /**
  * Free-day and detention tracker (E1.8): every import container, sorted by risk. The clock is the booking's: it starts when the lifecycle
@@ -158,7 +160,7 @@ function SlabRates({ isAdmin, onChanged }: { isAdmin: boolean; onChanged: () => 
     setLine(''); setRate(''); setTo('')
     await load(); onChanged()
   }
-  const del = async (id: string) => { const { error } = await supabase.from('line_detention_slabs').delete().eq('id', id); if (error) return setMsg(error.message); await load(); onChanged() }
+  const del = async (id: string) => { const bad = await removeRow('line_detention_slabs', id); if (!bad) { await load(); onChanged() } return bad }
   return (
     <Card className="p-4">
       <button className="text-sm font-semibold text-heading" onClick={() => setOpen((v) => !v)}>Shipping line slab rates ({rows.length}) {open ? '▲' : '▼'}</button>
@@ -167,7 +169,7 @@ function SlabRates({ isAdmin, onChanged }: { isAdmin: boolean; onChanged: () => 
           <p className="text-xs text-muted">Detention per day once free time is over. Day 1 is the first day after the free days. A line with no rates shows "no rates" in the list.</p>
           {rows.length > 0 && (
             <table className="w-full text-left text-xs"><thead><tr className="border-b border-line text-[11px] uppercase text-muted"><th className="py-1.5">Line</th><th>Size</th><th>From day</th><th>To day</th><th className="text-right">Rate / day</th><th /></tr></thead>
-              <tbody>{rows.map((s) => <tr key={s.id} className="border-b border-line last:border-0"><td className="py-1.5">{s.line_name}</td><td>{s.size}</td><td>{s.from_day}</td><td>{s.to_day ?? 'onwards'}</td><td className="text-right font-mono">{s.currency} {money(Number(s.rate))}</td><td className="text-right">{isAdmin && <button onClick={() => void del(s.id)} className="text-muted hover:text-accent-coral" aria-label="Delete rate"><Trash2 size={12} /></button>}</td></tr>)}</tbody></table>
+              <tbody>{rows.map((s) => <tr key={s.id} className="border-b border-line last:border-0"><td className="py-1.5">{s.line_name}</td><td>{s.size}</td><td>{s.from_day}</td><td>{s.to_day ?? 'onwards'}</td><td className="text-right font-mono">{s.currency} {money(Number(s.rate))}</td><td className="text-right">{isAdmin && <DeleteButton what={`the ${s.line_name} ${s.size} rate from day ${s.from_day}`} onConfirm={() => del(s.id)} />}</td></tr>)}</tbody></table>
           )}
           {isAdmin ? (
             <div className="flex flex-wrap items-end gap-2">

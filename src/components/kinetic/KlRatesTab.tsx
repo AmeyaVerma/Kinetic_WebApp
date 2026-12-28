@@ -1,6 +1,5 @@
 import { useBackState } from '../../lib/backState'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Trash2 } from 'lucide-react'
 import type { Booking } from '../../lib/types'
 import { askWhy, hidingOn, RemovedFold } from '../../lib/removed'
 import { takeOffCharge } from './klTakeOffCharge'
@@ -15,6 +14,7 @@ import { Select, TextInput } from '../ui/Field'
 import { ItemPickField } from '../invoicing/ItemSearch'
 import { KlSlotCostCard } from './KlSlotCostCard'
 import { isSlotLine, realMargin, slotBoxCounts } from '../../pages/kinetic/klSlotRules'
+import { DeleteButton } from '../ui/DeleteButton'
 
 type Prefill = { lines: { name: string; chargeCodeId: string | null; amount: number; currency: string }[]; nonce: number }
 
@@ -138,7 +138,7 @@ export function KlRatesTab({ booking, onPrefill }: { booking: Booking; onPrefill
                   {admin && <td className="py-2 pr-3 text-text-2">{l.type === 'buy' ? 'Buy' : 'Sell'}</td>}
                   <td className="py-2 pr-3 text-right text-text">{l.amount.toLocaleString('en-IN')}</td>
                   <td className="py-2 pr-3 text-text-2">{l.currency}</td>
-                  {admin && <td className="py-2 text-right">{isSlotLine(l.name) ? <span className="text-[11px] text-text-muted">change in Slot cost</span> : <button type="button" aria-label={`Remove ${l.name}`} className="text-text-muted hover:text-chip-hold-fg" disabled={busy} onClick={() => void remove(l)}><Trash2 size={14} /></button>}</td>}
+                  {admin && <td className="py-2 text-right">{isSlotLine(l.name) ? <span className="text-[11px] text-text-muted">change in Slot cost</span> : <DeleteButton asks={!hidingOn()} verb="Remove" what={l.name} disabled={busy} onConfirm={() => remove(l)} />}</td>}
                 </tr>
               ))}
               {!lines.length && <tr><td colSpan={6} className="py-6 text-center text-text-muted">No charges on this booking yet.</td></tr>}

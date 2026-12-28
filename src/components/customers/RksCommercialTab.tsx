@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Plus, Trash2 } from 'lucide-react'
+import { Plus } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
 import { useDataStore } from '../../store/useDataStore'
 import { useAuthStore } from '../../store/useAuthStore'
@@ -13,6 +13,8 @@ import { Field, Select, TextInput } from '../ui/Field'
 import { DateBox } from '../ui/DateInput'
 import { PortSearchField } from '../nvocc/PortSearchField'
 import type { CustomerRecord } from '../../lib/types'
+import { DeleteButton } from '../ui/DeleteButton'
+import { removeRow } from '../../lib/removeRow'
 
 interface Term { name: string; days: number }
 interface Lane { id: string; origin: string; destination: string; container_type: string; line_name: string | null; currency: string; rate: number; valid_until: string | null }
@@ -150,7 +152,7 @@ function LaneRates({ partyId }: { partyId: string }) {
     setF((x) => ({ ...x, origin: '', destination: '', rate: '', valid_until: '' }))
     void load()
   }
-  const remove = async (id: string) => { const { error } = await supabase.from('customer_lane_rates').delete().eq('id', id); if (error) setErr(error.message); else void load() }
+  const remove = async (id: string) => { const bad = await removeRow('customer_lane_rates', id); if (!bad) void load(); return bad }
   const ready = f.origin && f.destination && f.container_type && Number(f.rate) > 0
 
   return (
@@ -164,7 +166,7 @@ function LaneRates({ partyId }: { partyId: string }) {
             <tr key={r.id} className="border-b border-border last:border-0">
               <td className="py-1.5 text-text">{r.origin} → {r.destination}</td><td>{r.container_type}</td><td>{r.line_name ?? 'Any line'}</td>
               <td className="text-right font-mono">{r.currency} {Number(r.rate).toLocaleString('en-IN')}</td><td>{r.valid_until ? fmtDate(r.valid_until) : '—'}</td>
-              <td className="text-right"><button aria-label="Remove lane rate" className="p-1 text-text-muted hover:text-danger" onClick={() => void remove(r.id)}><Trash2 size={13} /></button></td>
+              <td className="text-right"><DeleteButton verb="Remove" what={`the rate ${r.origin} to ${r.destination}`} onConfirm={() => remove(r.id)} /></td>
             </tr>))}</tbody></table></div>
       )}
       <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-4 lg:grid-cols-7">

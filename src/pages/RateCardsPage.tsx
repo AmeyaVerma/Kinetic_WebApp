@@ -1,12 +1,13 @@
 import { useBackState } from '../lib/backState'
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Trash2 } from 'lucide-react'
 import { Card } from '../components/ui/Card'
 import { Button } from '../components/ui/Button'
 import { Field, Select, TextInput } from '../components/ui/Field'
 import { supabase } from '../lib/supabaseClient'
 import { useCompanyKind, rksLook } from '../lib/company'
+import { DeleteButton } from '../components/ui/DeleteButton'
+import { removeRow } from '../lib/removeRow'
 
 interface RateCard {
   id: string
@@ -113,7 +114,7 @@ export function RateCardsPage() {
                 <td className={`px-3 py-2 font-mono text-xs ${r.side === 'buy' ? 'amt-buy' : 'amt-sell'}`}>{r.currency} {Number(r.rate).toLocaleString()}</td>
                 <td className="px-3 py-2 text-xs">{r.valid_from}{r.valid_to ? ` to ${r.valid_to}` : ''}</td>
                 <td className="px-3 py-2">
-                  <button title="Delete" className="text-muted hover:text-accent-coral" onClick={() => void supabase.from('rate_cards').delete().eq('id', r.id).then(load)}><Trash2 size={13} /></button>
+                  <DeleteButton what={`the rate ${r.currency} ${Number(r.rate).toLocaleString()} from ${r.valid_from}`} onConfirm={async () => { const bad = await removeRow('rate_cards', r.id); if (!bad) void load(); return bad }} />
                 </td>
               </tr>
             ))}

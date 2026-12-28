@@ -229,9 +229,10 @@ function VesselLegCard({
             type="button"
             onClick={onRemove}
             title="Remove vessel"
-            className="text-muted hover:text-accent-red"
+            aria-label={`Remove vessel ${index + 1}`}
+            className="inline-flex min-h-8 min-w-8 items-center justify-center rounded-btn text-muted hover:text-accent-red"
           >
-            <Trash2 size={14} />
+            <Trash2 size={15} aria-hidden="true" />
           </button>
         )}
       </div>

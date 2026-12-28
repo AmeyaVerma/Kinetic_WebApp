@@ -18,7 +18,7 @@ export function MdReportsRow() {
     <nav ref={row} aria-label="Reports" data-testid="md-reports" className="md-slide mb-4 flex gap-2 overflow-x-auto">
       {MD_REPORTS.map((r) => (
         <NavLink key={r.path} to={r.path} aria-current={on === r.path ? 'page' : undefined}
-          className={`flex min-h-10 shrink-0 items-center rounded-full border px-4 text-[13px] font-semibold no-underline ${on === r.path ? 'border-accent bg-accent text-white' : 'border-border bg-surface text-text hover:bg-accent-tint'}`}>{r.label}</NavLink>
+          className={`flex min-h-10 shrink-0 items-center rounded-full border px-4 text-[13px] font-semibold no-underline ${on === r.path ? 'border-accent bg-accent text-accent-ink' : 'border-border bg-surface text-text hover:bg-accent-tint'}`}>{r.label}</NavLink>
       ))}
     </nav>
   )

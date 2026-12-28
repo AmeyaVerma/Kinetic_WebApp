@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Bookmark, Trash2 } from 'lucide-react'
+import { Bookmark } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
 import { Button } from '../ui/Button'
 import { PopoverPanel } from '../ui/PopoverPanel'
 import { COLUMNS_NAME } from './useSavedColumns'
+import { DeleteButton } from '../ui/DeleteButton'
+import { removeRow } from '../../lib/removeRow'
 
 interface SavedRow {
   id: string
@@ -57,10 +59,7 @@ export function SavedFilters<T>({ screen, current, onApply }: { screen: string; 
     await load()
   }
 
-  const remove = async (id: string) => {
-    await supabase.from('saved_filters').delete().eq('id', id)
-    await load()
-  }
+  const remove = async (id: string) => { const bad = await removeRow('saved_filters', id); if (!bad) await load(); return bad }
 
   return (
     <div className="relative">
@@ -82,9 +81,7 @@ export function SavedFilters<T>({ screen, current, onApply }: { screen: string; 
                 >
                   {r.name}
                 </button>
-                <button onClick={() => void remove(r.id)} className="text-muted hover:text-accent-coral" title="Delete">
-                  <Trash2 size={12} />
-                </button>
+                <DeleteButton what={r.name} onConfirm={() => remove(r.id)} />
               </div>
             ))}
             <div className="mt-2 flex gap-2 border-t border-line pt-2">

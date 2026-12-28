@@ -14,7 +14,7 @@ export const MdRows = ({ children }: { children: ReactNode }) => <ul className="
 export const MdNote = ({ children, bad }: { children: ReactNode; bad?: boolean }) => <p className={`border-t border-border px-5 py-5 text-[13px] ${bad ? 'text-danger' : 'text-text-muted'}`}>{children}</p>
 export const MdWait = () => <div className="space-y-2 border-t border-border p-5" aria-busy="true"><span className="shimmer block h-9 rounded-chip" /><span className="shimmer block h-9 rounded-chip" /></div>
 /** The word that looks like a button at the end of a row that opens as a whole. */
-export const MdGo = ({ children }: { children: ReactNode }) => <span className="inline-flex min-h-9 items-center rounded-btn bg-accent px-3.5 text-[13px] font-semibold text-white max-md:min-h-10">{children}</span>
+export const MdGo = ({ children }: { children: ReactNode }) => <span className="inline-flex min-h-9 items-center rounded-btn bg-accent px-3.5 text-[13px] font-semibold text-accent-ink max-md:min-h-10">{children}</span>
 /** One line of a "Booking at a glance" card: the name, and the answer at the right. */
 export const MdFact = ({ k, children }: { k: ReactNode; children: ReactNode }) => (
   <div className="flex min-h-[44px] items-center justify-between gap-4 px-5 py-2 max-md:px-4"><dt className="shrink-0 text-[12.5px] text-text-muted">{k}</dt><dd className="flex min-w-0 flex-wrap items-center justify-end gap-x-2 gap-y-1 break-words text-right text-[13.5px] text-text">{children}</dd></div>

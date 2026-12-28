@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useAccess } from '../../lib/access'
-import { Trash2 } from 'lucide-react'
 import { Card } from '../ui/Card'
 import { Button } from '../ui/Button'
 import { supabase } from '../../lib/supabaseClient'
 import { fmtDate } from '../../lib/dates'
 import { DateBox } from '../ui/DateInput'
+import { DeleteButton } from '../ui/DeleteButton'
+import { removeRow } from '../../lib/removeRow'
 
 interface H {
   id: string
@@ -57,7 +58,7 @@ export function HolidaysTab() {
               <span className="font-mono font-medium text-heading">{fmtDate(h.holiday_date)}</span>
               <span className="text-body">{h.name}</span>
               <span className="ml-auto text-muted">{new Date(`${h.holiday_date}T00:00:00`).toLocaleDateString('en-GB', { weekday: 'long' })}</span>
-              {canEdit && <button title="Delete" className="text-muted hover:text-accent-coral" onClick={() => void supabase.from('holidays').delete().eq('id', h.id).then(load)}><Trash2 size={12} /></button>}
+              {canEdit && <DeleteButton what={h.name} onConfirm={async () => { const bad = await removeRow('holidays', h.id); if (!bad) void load(); return bad }} />}
             </div>
           ))}
           {rows.length === 0 && <p className="text-xs text-muted">No holidays entered yet.</p>}

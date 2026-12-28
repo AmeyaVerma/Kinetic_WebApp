@@ -30,6 +30,8 @@ import { useAgentPortalOn } from '../../lib/klAgentPortal'
 import { useIsAdminView } from '../ui/AdminOnlyTag'
 import { useUrlParam } from '../../lib/useUrlState'
 import { useBackState } from '../../lib/backState'
+import { DeleteButton } from '../ui/DeleteButton'
+import { removeRow } from '../../lib/removeRow'
 
 // Kinetic only (Siddharth 18 Dec, Q7): the NVOCC agency agreement is a tab on the agent's page; the separate page goes
 const AgentPortalLogins = lazy(() => import('./AgentPortalLogins').then((m) => ({ default: m.AgentPortalLogins })))
@@ -377,7 +379,7 @@ function ContactsTab({ agentId, canEdit, tags }: { agentId: string; canEdit: boo
     if (error) { setMsg(error.message); return }
     setEdit(null); await load()
   }
-  const remove = async (id: string) => { const { error } = await supabase.from('agent_contacts').delete().eq('id', id); setMsg(error?.message ?? ''); await load() }
+  const remove = async (id: string) => { const bad = await removeRow('agent_contacts', id); if (!bad) await load(); return bad }
   if (!rows) return <Loading />
   return (
     <div className="space-y-3">
@@ -394,7 +396,7 @@ function ContactsTab({ agentId, canEdit, tags }: { agentId: string; canEdit: boo
                 <td className="px-4 py-2.5 text-[13px] font-medium text-text">{c.name}</td><td className="px-3 py-2.5 text-xs">{c.role ?? '—'}</td>
                 <td className="px-3 py-2.5 text-xs">{c.email ?? '—'}</td><td className="px-3 py-2.5 text-xs">{c.phone ?? '—'}</td>
                 <td className="px-3 py-2.5 text-xs">{c.is_primary ? 'Yes' : ''}</td>
-                <td className="px-3 py-2.5 text-right whitespace-nowrap">{canEdit && edit === null && <><button className="mr-2 text-muted hover:text-text" title="Edit" onClick={() => open(c)}><Pencil size={13} /></button><button className="text-muted hover:text-accent-coral" title="Remove" onClick={() => void remove(c.id)}><Trash2 size={13} /></button></>}</td>
+                <td className="px-3 py-2.5 text-right whitespace-nowrap">{canEdit && edit === null && <><button className="mr-2 text-muted hover:text-text" title="Edit" onClick={() => open(c)}><Pencil size={13} /></button><DeleteButton verb="Remove" what={c.name || 'this contact'} onConfirm={() => remove(c.id)} /></>}</td>
               </tr>
             ))}
             {rows.length === 0 && <tr><td colSpan={6} className="px-4 py-8 text-center text-sm text-muted">No contacts yet.</td></tr>}

@@ -148,7 +148,7 @@ export function RksAgentsPage({ fromMaster = false }: { fromMaster?: boolean } =
       <Card className="overflow-hidden">
         <div className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-3">
           {PILLS.map((p) => (
-            <button key={p} onClick={() => setPill(p)} className={`rounded-full px-3.5 py-1.5 text-[13px] font-semibold ${pill === p ? 'bg-heading text-white' : 'bg-surface-head text-text-2 hover:bg-line'}`}>{p} ({agents === null ? '…' : counts[p]})</button>
+            <button key={p} onClick={() => setPill(p)} className={`rounded-full px-3.5 py-1.5 text-[13px] font-semibold ${pill === p ? 'bg-heading text-white dark:text-slate-900' : 'bg-surface-head text-text-2 hover:bg-line'}`}>{p} ({agents === null ? '…' : counts[p]})</button>
           ))}
           {/* bug 37: search, country, columns and export sit in one wrapping row, so the Columns button never covers the dropdown */}
           <div className="flex w-full flex-wrap items-center gap-2 sm:ml-auto sm:w-auto">

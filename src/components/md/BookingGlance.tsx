@@ -118,7 +118,7 @@ function Shipment({ s, g, today, reading, onRelease }: { s: Ship; g: ReturnType<
       {s.type === 'Import' ? <>
         <MdFact k="Release BL">{s.bl ? `Received ${fmtDay(s.bl)}` : s.blOk ? 'Received' : s.agentHold ? <Pill tone="danger">On hold by agent</Pill> : 'Not received'}</MdFact>
         <MdFact k="DO">{s.doOut ? `Released ${fmtDay(s.doOut)}` : s.doIn ? `Received ${fmtDay(s.doIn)}, not released` : 'Not received'}
-          {onRelease && <button type="button" className="inline-flex min-h-9 items-center rounded-btn bg-accent px-3.5 text-[13px] font-semibold text-white max-md:min-h-10" onClick={onRelease}>Release DO</button>}</MdFact>
+          {onRelease && <button type="button" className="inline-flex min-h-9 items-center rounded-btn bg-accent px-3.5 text-[13px] font-semibold text-accent-ink max-md:min-h-10" onClick={onRelease}>Release DO</button>}</MdFact>
         {arrived && <MdFact k="Containers">{g.back} of {s.n} empty returned</MdFact>}
         {arrived && g.out > 0 && <MdFact k="Last free day">{reading ? <span className="shimmer block h-4 w-24 rounded-chip" /> : g.lastDay && left !== null ? <Pill tone={left < 0 ? 'danger' : left <= 5 ? 'warn' : 'muted'}>{fmtDay(g.lastDay)}, {left < 0 ? `${plural(-left, 'day')} late` : left === 0 ? 'today' : plural(left, 'day')}</Pill> : <span className="text-text-muted">Not known</span>}</MdFact>}
       </> : <MdFact k="BL released to the customer">{s.bl ? fmtDay(s.bl) : 'Not yet'}</MdFact>}
