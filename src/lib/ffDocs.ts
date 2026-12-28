@@ -139,6 +139,10 @@ export async function uploadFiles(shipmentDbId: string, slot: SlotKey, files: Fi
     const path = `${tenantId()}/${shipmentDbId}/${slot}/${Date.now()}-${safeName(file.name)}`
     const read = line ? await import('./lineInvoiceRead').then((m) => m.readAtUpload(shipmentDbId, file)).catch(() => null) : null // reading never stops an upload
     if (read?.stop) return read.stop
+    if (slot === 'TDS_LETTER') { // 28 Dec (SQL 4014): only a TDS letter goes under it
+      const { checkTdsLetter, tdsScanOn } = await import('./tdsLetter')
+      try { const a = tdsScanOn() ? await checkTdsLetter(file, path, { ff: shipmentDbId }) : null; if (a && !a.ok) return `${file.name}: ${a.why}` } catch (e) { return e instanceof Error ? e.message : 'The file could not be checked. Try again.' }
+    }
     const up = await supabase.storage.from('ff-doc-files').upload(path, file, { contentType: typeOf(file), upsert: false })
     if (up.error) return up.error.message
     const { error } = await supabase.rpc('add_ff_doc_file', { p_ff: shipmentDbId, p_slot: slot, p_path: path, p_name: file.name, p_size: file.size, p_type: typeOf(file) })

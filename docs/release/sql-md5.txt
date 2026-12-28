@@ -14,3 +14,5 @@ e0a4874a99e82ad1e5594b9c642fb7bb 4012_kl_seals.sql
 a760ebd05c5db7f3ff49252028014abf 4012_undo.sql
 7d7e03ebb5ec7db2f764ebed0bf796f6 4013_kl_freight_same.sql
 a788ec2f475274d2a4e4552b5a7e0b1a 4013_undo.sql
+34170e8fe958cbae51a43319353dbc9e 4014_tds_letter_only.sql
+cd6f5755439b0f689672a2ba824f3d33 4014_undo.sql

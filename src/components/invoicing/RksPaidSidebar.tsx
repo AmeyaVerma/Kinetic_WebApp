@@ -16,8 +16,8 @@ import { Button } from '../ui/Button'
 import { UploadButton } from '../ui/UploadButton'
 import { Field, Select, TextInput } from '../ui/Field'
 import { Loading } from '../ui/Loading'
-import { PaymentAdviceAsk } from './PaymentAdviceAsk'
-import { looksLikePaymentAdvice } from '../../lib/docFiling'
+import { TdsRefused } from './TdsRefused'
+import { checkTdsLetter, type TdsAnswer } from '../../lib/tdsLetter'
 import { TdsLetterStrip, useTdsLetter } from './TdsLetterStrip'
 import type { ReceiptInvoice } from './ReceiptsDialog'
 import { noTdsRoundOff, roundOffTds } from '../finance/section/bankSeveral'
@@ -123,7 +123,7 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
   const [ask, setAsk] = useState<'' | 'anyone' | 'admin'>('') // SQL 3302: the payment was stopped, a reason passes it
   const [busy, setBusy] = useState(false)
   const [letterBusy, setLetterBusy] = useState(false)
-  const [advice, setAdvice] = useState<File | null>(null) // F105: a payment advice picked as the TDS declaration
+  const [notTds, setNotTds] = useState<{ file: File; answer: TdsAnswer } | null>(null) // 28 Dec (SQL 4014): the file picked as the TDS declaration is not one
   const [many, setMany] = useState<BankLine | null>(null) // one bank payment for several invoices (24 Dec)
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const [voiding, setVoiding] = useState<string | null>(null)
@@ -258,15 +258,19 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
     if (!utr.trim() && l.reference) setUtr(l.reference.slice(0, 60))
   }
 
-  const uploadLetter = async (f: File | null, sure = false) => {
+  const uploadLetter = async (f: File | null, reason = '') => {
     if (!f || !inv) return
-    setMsg(null); setAdvice(null)
-    if (rks && !sure && looksLikePaymentAdvice(f.name)) { setAdvice(f); return }
+    setMsg(null); setNotTds(null)
     const p = uploadProblem(f); if (p) { setMsg({ ok: false, text: p }); return }
     if (!['application/pdf', 'image/jpeg', 'image/png'].includes(f.type)) { setMsg({ ok: false, text: 'Only PDF, JPG or PNG files can be uploaded.' }); return }
     setLetterBusy(true)
     const tenant = useAuthStore.getState().activeCompanyId
     const path = `${tenant}/receipts/tds-letters/${inv.ff_shipment_id ?? inv.id}/${Date.now()}-${safeName(f.name)}`
+    try {
+      const a = await checkTdsLetter(f, path, { ff: inv.ff_shipment_id, invoice: inv.id }, { say: (text) => setMsg({ ok: true, text }), reason: reason || undefined })
+      setMsg(null)
+      if (!a.ok) { setLetterBusy(false); setNotTds({ file: f, answer: a }); return }
+    } catch (e) { setLetterBusy(false); setMsg({ ok: false, text: e instanceof Error ? e.message : 'The file could not be checked. Try again.' }); return }
     const up = await supabase.storage.from('ff-doc-files').upload(path, f, { contentType: f.type, upsert: false })
     if (up.error) { setLetterBusy(false); setMsg({ ok: false, text: up.error.message }); return }
     // a freight booking keeps it on the booking; a Kinetic NVOCC invoice and one with no booking on the invoice (SQL 2910)
@@ -385,7 +389,7 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
             )}
             {balance <= 0.005 && letter?.pending && inv.ff_shipment_id && <TdsLetterStrip ff={{ id: inv.ff_shipment_id }} state={letter} onChanged={() => { void load(); void reloadLetter(); void reloadCheck(); onChanged() }} />}
 
-            {advice && <PaymentAdviceAsk file={advice} busy={letterBusy} onAdvice={balance > 0.005 ? () => { setFile(advice); setAdvice(null) } : undefined} onTds={() => void uploadLetter(advice, true)} onCancel={() => setAdvice(null)} />}
+            {notTds && <TdsRefused file={notTds.file} kind={notTds.answer.kind} why={notTds.answer.why ?? 'This is not a TDS letter.'} busy={letterBusy} isAdmin={isAdmin} onAdvice={balance > 0.005 ? () => { setFile(notTds.file); setNotTds(null) } : undefined} onAnyway={(r) => void uploadLetter(notTds.file, r)} onCancel={() => setNotTds(null)} />}
 
             {isDraft && appr?.hold && balance > 0.005 && (
               <p className="rounded-btn border border-amber-300 bg-amber-50 px-4 py-3 text-[13px] text-amber-900 dark:bg-surface-2 dark:text-amber-200" data-testid="paid-not-approved">

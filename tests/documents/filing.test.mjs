@@ -10,7 +10,6 @@ const m = await import('data:text/javascript,' + encodeURIComponent(js))
 for (const [t, want] of [['DRAFT - NON NEGOTIABLE', true], ['B/L Draft\nCopy', true], ['as per draft survey report', false], ['COPY - NON NEGOTIABLE', false], ['DRAUGHT 12M', false], ['', false], [null, false]]) assert.equal(m.printsDraft(t), want, String(t))
 for (const [t, want] of [['H701583231_Draft.pdf', true], ['BL-DRAFT-EBKG1.pdf', true], ['BL_Draft_Attach_List-EBKG1-NSPC_1_.pdf', true], ['H701595900_Copy.pdf', false], ['Draftsman.pdf', false], ['x.draft', false]]) assert.equal(m.nameSaysDraft(t), want, t)
 assert.deepEqual(['HBL', 'MBL', 'DO'].map(m.draftSlotOf), ['HBL_DRAFT', 'MBL_DRAFT', null])
-for (const [t, want] of [['83649586_ADVICE_PAYMENT_SUCCESS.pdf', true], ['Payment advice 12.pdf', true], ['NEFT_123.jpg', true], ['Payment receipt.pdf', true], ['Form 16A Q3.pdf', false], ['TDS payment advice.pdf', false], ['TDS certificate.pdf', false], ['declaration.pdf', false], ['payment.pdf', false]]) assert.equal(m.looksLikePaymentAdvice(t), want, t)
 
 // one line for each container type, USD only, zero left out, amount = rate x containers
 const lines = m.freightFromSell([{ container_type: "20GP'", quantity: 10, currency: 'USD', sell_rate: 1075 }, { container_type: '40HC', quantity: 2, currency: 'USD', sell_rate: '1500.5' }, { container_type: '20GP', quantity: 1, currency: 'EUR', sell_rate: 9 }, { container_type: '20GP', quantity: 1, currency: 'USD', sell_rate: 0 }], 'Izmir to Nhava Sheva')

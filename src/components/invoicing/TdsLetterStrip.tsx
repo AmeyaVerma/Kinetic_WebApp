@@ -4,8 +4,8 @@ import { useAccess } from '../../lib/access'
 import { useAuthStore } from '../../store/useAuthStore'
 import { uploadProblem } from '../../lib/uploadRules'
 import { signedUrl, uploadFiles } from '../../lib/ffDocs'
-import { looksLikePaymentAdvice } from '../../lib/docFiling'
-import { PaymentAdviceAsk } from './PaymentAdviceAsk'
+import { checkTdsLetter, type TdsAnswer } from '../../lib/tdsLetter'
+import { TdsRefused } from './TdsRefused'
 import { openInTab } from '../../lib/openFile'
 import { money } from '../../lib/invoiceCalc'
 import { fmtDate } from '../../lib/dates'
@@ -61,17 +61,30 @@ export function TdsLetterStrip({ ff, booking, state, onChanged, noView }: {
   const nvDocs = access.can('kb.documents.use') && (access.can('kb.shipment.use') || access.can('kbookings.nvocc_new.use') || access.can('kb.overview.use'))
   const kind = useCompanyKind()
   const optional = kind !== 'fedrex'
-  // F105, RKS: the payment advice has its own upload beside this one (the booking's Payment proof), and one picked here by mistake is asked about
+  const isAdmin = useAuthStore((s) => String(s.profile?.role ?? '')) === 'admin'
+  // F105, RKS: the payment advice has its own upload beside this one (the booking's Payment proof), and one picked here by mistake is offered there
   const adviceHere = kind !== 'fedrex' && !!ff?.id && access.can('rb.lifecycle.invoice_steps.use')
-  const [ask, setAsk] = useState<File | null>(null)
+  // 28 Dec (SQL 4014): the file is read first, and only a TDS letter goes up
+  const [no, setNo] = useState<{ file: File; answer: TdsAnswer } | null>(null)
   const doc = optional ? 'TDS declaration' : 'TDS letter'
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState('')
   if (!state || !state.cut) return null
 
-  const uploadNv = async (file: File, bookingId: string) => {
+  /** True when the file may go up to this place. Fedrex's letters are not read. */
+  const passes = async (file: File, path: string, at: { ff?: string; booking?: string }, reason: string): Promise<boolean> => {
+    if (!optional) return true
+    try {
+      const a = await checkTdsLetter(file, path, at, { say: setMsg, reason: reason || undefined })
+      setMsg('')
+      if (!a.ok) setNo({ file, answer: a })
+      return a.ok
+    } catch (e) { setMsg(e instanceof Error ? e.message : 'The file could not be checked. Try again.'); return false }
+  }
+  const uploadNv = async (file: File, bookingId: string, reason: string) => {
     setBusy(true)
     const path = `${bookingId}/TDS_LETTER/${Date.now()}_${safeName(file.name)}`
+    if (!(await passes(file, path, { booking: bookingId }, reason))) { setBusy(false); return }
     const up = await supabase.storage.from('booking-documents').upload(path, file, { contentType: file.type, upsert: false })
     if (up.error) { setBusy(false); setMsg(up.error.message); return }
     const me = useAuthStore.getState().profile?.name ?? null
@@ -83,7 +96,7 @@ export function TdsLetterStrip({ ff, booking, state, onChanged, noView }: {
   }
 
   const uploadAdvice = async (file: File | null) => {
-    setAsk(null)
+    setNo(null)
     if (!file || !ff?.id) return
     setMsg(''); setBusy(true)
     const e = await uploadFiles(ff.id, 'PAYMENT_PROOF', [file])
@@ -91,18 +104,18 @@ export function TdsLetterStrip({ ff, booking, state, onChanged, noView }: {
     setMsg(e ?? 'Payment advice uploaded. It is on the booking, under Payment received.')
     if (!e) onChanged()
   }
-  const upload = async (file: File | null, sure = false) => {
+  const upload = async (file: File | null, reason = '') => {
     if (!file || (!ff?.id && !nvBooking)) return
-    setMsg(''); setAsk(null)
-    if (adviceHere && !sure && looksLikePaymentAdvice(file.name)) { setAsk(file); return }
+    setMsg(''); setNo(null)
     const p = uploadProblem(file); if (p) { setMsg(p); return }
     if (!['application/pdf', 'image/jpeg', 'image/png'].includes(file.type)) { setMsg('Only PDF, JPG or PNG files can be uploaded.'); return }
-    if (nvBooking) { await uploadNv(file, nvBooking); return }
+    if (nvBooking) { await uploadNv(file, nvBooking, reason); return }
     if (!ff?.id) return
     setBusy(true)
     const tenant = useAuthStore.getState().activeCompanyId
     // Finance keeps it with the receipts; anyone else who uploads booking documents keeps it in the booking's folder (the database checks which)
     const path = finance ? `${tenant}/receipts/tds-letters/${ff.id}/${Date.now()}-${safeName(file.name)}` : `${tenant}/${ff.id}/TDS_LETTER/${Date.now()}-${safeName(file.name)}`
+    if (!(await passes(file, path, { ff: ff.id }, reason))) { setBusy(false); return }
     const up = await supabase.storage.from('ff-doc-files').upload(path, file, { contentType: file.type, upsert: false })
     if (up.error) { setBusy(false); setMsg(up.error.message); return }
     const { error } = await supabase.rpc('add_tds_letter', { p_ff: ff.id, p_path: path, p_name: file.name, p_size: file.size, p_type: file.type })
@@ -140,13 +153,13 @@ export function TdsLetterStrip({ ff, booking, state, onChanged, noView }: {
         <div className="flex flex-wrap items-center gap-2">
           <UploadButton busy={busy} onFile={(f) => void upload(f)} testId="tds-letter-file">Upload {doc}</UploadButton>
           {adviceHere && <UploadButton variant="secondary" busy={busy} onFile={(f) => void uploadAdvice(f)} testId="payment-advice-file">Upload payment advice</UploadButton>}
-          <span className="text-muted">PDF, JPG or PNG, up to 15 MB</span>
+          <span className="text-muted">{optional ? 'Only the TDS declaration or Form 16A. ' : ''}PDF, JPG or PNG, up to 15 MB</span>
         </div>
       ) : (
         <p className="text-muted">{nvBooking ? 'Ask an Admin or someone who uploads this booking\'s documents to upload it here.' : booking?.id ? 'Upload it in Documents as "TDS_LETTER".' : 'Ask Finance or someone who uploads booking documents to upload it.'}</p>
       )}
-      {ask && <PaymentAdviceAsk file={ask} busy={busy} onAdvice={() => void uploadAdvice(ask)} onTds={() => void upload(ask, true)} onCancel={() => setAsk(null)} />}
-      {msg && <p className={/uploaded\./.test(msg) ? 'text-primary' : 'text-red-600'}>{msg}</p>}
+      {no && <TdsRefused file={no.file} kind={no.answer.kind} why={no.answer.why ?? 'This is not a TDS letter.'} busy={busy} isAdmin={isAdmin} onAdvice={adviceHere ? () => void uploadAdvice(no.file) : undefined} onAnyway={(r) => void upload(no.file, r)} onCancel={() => setNo(null)} />}
+      {msg && <p role="status" className={/uploaded\./.test(msg) ? 'text-primary' : busy ? 'text-muted' : 'text-red-600'}>{msg}</p>}
     </div>
   )
 }
