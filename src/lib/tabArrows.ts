@@ -1,7 +1,7 @@
 import { useEffect, type KeyboardEvent as RowKey } from 'react'
 
-/** Fedrex keeps its keyboard behaviour as it was; every other company, and the portals, have the newer rules. */
-export const newKeys = (): boolean => typeof document === 'undefined' || document.documentElement.getAttribute('data-tenant') !== 'fedrex'
+/** The newer keyboard rules (A13, A14): at every company, Fedrex too since fr/006. */
+export const newKeys = (): boolean => true
 
 /** A13: in a row of tabs the left and right arrows go to the next tab, Home and End to the first and last. Enter or Space opens it, as before. */
 function onKey(e: KeyboardEvent) {
@@ -29,7 +29,7 @@ export function useTabArrows(on = true) {
 
 /**
  * A14: a table row that opens on a click, for a table whose cells are drawn from a list (no fixed first cell to put RowOpen in). Tab stops on the row,
- * Enter or Space opens it; keys pressed inside a link or button of the row stay theirs. Fedrex keeps its rows as they are.
+ * Enter or Space opens it; keys pressed inside a link or button of the row stay theirs.
  */
 export function rowKeys(open: (() => void) | undefined): { tabIndex?: number; onKeyDown?: (e: RowKey<HTMLElement>) => void } {
   if (!open || !newKeys()) return {}

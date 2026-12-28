@@ -1,3 +1,4 @@
+import { stopAtBadDate } from '../../lib/badDate'
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabaseClient'
@@ -77,6 +78,7 @@ function SyncModal({ v, vessel, tenant, me, rows, onClose, onDone }: { v: Voyage
   const kept = jos.filter((j) => !moves.includes(j))
   const changed = f.eta !== (v.eta ?? '') || f.etb !== (v.etb ?? '') || f.terminal !== (v.terminal ?? '') || f.igm_no !== (v.igm_no ?? '') || f.igm_date !== (v.igm_date ?? '')
   const apply = async () => {
+    if (stopAtBadDate()) return
     setBusy(true); setErr(null)
     const patch = { eta: f.eta || null, etb: f.etb || null, igm_no: f.igm_no.trim() || null, igm_date: f.igm_date || null }
     const a = await supabase.from('cfs_voyages').update({ ...patch, terminal: f.terminal || null }).eq('id', v.id)
