@@ -576,7 +576,7 @@ export function InvoiceEditor({
     if (!rksCo && featureOn('issued_copy')) void buildInvoicePdf(id).catch(() => undefined) // SQL 3670: kept now, not when somebody first opens it
     setMsg(editsLost.current
       ? { ok: true, text: 'Tax Invoice created with the names and GST % the database saved (the Invoice Items master), not the changed ones. Per-line changes are kept once Ameya runs SQL 1271. Its figures are now locked.' }
-      : { ok: true, text: `${row.doc_kind && row.doc_kind !== 'Proforma' ? row.doc_kind : 'Tax Invoice'} created. Its figures are now locked.` })
+      : { ok: true, text: `${row?.doc_kind && row.doc_kind !== 'Proforma' ? row.doc_kind : 'Tax Invoice'} created. Its figures are now locked.` })
   }
 
   const remove = async () => {
