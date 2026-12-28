@@ -179,7 +179,7 @@ export function Layout() {
   const previewAs = useAuthStore((s) => s.previewAs)
   const setPreviewAs = useAuthStore((s) => s.setPreviewAs)
   const maint = useMaintenance(true)
-  const [terms, termsDone] = useStaffTerms(userId && kind ? `${userId} ${kind}` : null, kind === 'rks' || kind === 'kinetic') // kr/028
+  const [terms, termsDone] = useStaffTerms(userId && kind ? `${userId} ${kind}` : null, kind === 'rks' || kind === 'kinetic' || kind === 'fedrex') // kr/028, fr/008
   const isAdmin = String(user?.role) === 'admin'
   // RKS maintenance mode: everyone except Admins sees the planned-upgrade page; Admins keep working with a banner
   if (maint.on && !isAdmin) return <PlannedDownPage message={maint.message} endsAt={maint.endsAt} />

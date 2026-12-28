@@ -17,6 +17,7 @@ Nothing goes into `main` before Siddharth has said yes to that branch. Fedrex De
 | 005 | `fr/005-customer-ledger` | Customer ledger in the customer master: owed, credit free to use, running balance, statement PDF | Fedrex Dev | none | merged and live, 27 Dec | 105 of 105, GitHub tests passed, click-through passed on computer and phone size | "Release: ... (Fedrex 005)" |
 | 006 | `fr/006-keyboard-contrast-privacy` | Keyboard use, wrong dates stop the save, no-access note, readable colours, draft privacy page | Fedrex Dev | none | merged and live, 28 Dec | 103 of 103, types, lint, build, GitHub tests passed, click-through on computer and phone size | "Release: ... (Fedrex 006)" |
 | 007 | `fr/007-suspend-login` | Suspend or reactivate a staff login on Users and roles, with a reason | Fedrex Dev | 3909 | merged and live, 28 Dec | database rules, 103 of 103, GitHub tests passed, click-through on computer and phone size | "Release: ... (Fedrex 007)" |
+| 008 | `fr/008-staff-terms-delete-button` | Staff terms at the next sign-in, data requests in Settings, the shared delete button | Fedrex Dev | 3910 | ready for QA | database rules, 109 of 109, click-through on computer and phone size | |
 
 ## Kin/Rks (kr)
 
