@@ -642,7 +642,7 @@ export function InvoiceEditor({
         <div className="flex flex-wrap items-center gap-2">
           {/* Access plan (Siddharth, 22 Dec): "only after approval from an admin can he go forward with the proforma download". At RKS a
               proforma held for approval (appr.hold) has no clean PDF for staff until the third approval; Admins (the approvers) still open it.
-              Siddharth, 28 Dec: they read it before sending, with DRAFT, NOT APPROVED on it. */}
+              Siddharth, 28 Dec: they read it before sending, with NOT APPROVED on it. */}
           {row && !(appr?.hold && !isAdminUser) && <InvoicePdfButton invoiceId={row.id} unsaved={dirty} />}
           {row && appr?.hold && !isAdminUser && <DraftPdfButton invoiceId={row.id} before={dirty ? async () => !!(await save()) : undefined} />}
           {row && <MakeReceiptButton invoiceId={row.id} docKind={row.doc_kind} status={row.status} />}
