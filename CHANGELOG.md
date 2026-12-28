@@ -2,6 +2,16 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 28 Dec 2026: the website is checked after every release
+
+Built in Kin/Rks Dev (`kr/027`). All companies.
+
+- **027** After every push to main the live website is checked. With the Vercel settings in GitHub (`docs/GOING_BACK.md`) it goes back by itself to the last good release; without them it only looks.
+
+**Live steps:** website only.
+
+**Roll back:** revert the merge commit of `kr/027`. No database part.
+
 ## 28 Dec 2026: System health
 
 Built in Kin/Rks Dev (`kr/026`). RKS and Kinetic.
