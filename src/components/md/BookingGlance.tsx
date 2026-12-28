@@ -14,6 +14,7 @@ import { canReleaseDo } from '../../lib/doRelease'
 import { useCompanyReport } from '../ops/useCompanyReport'
 import { loadBookings, loadFreeDays, type FreeRow, type OpsBooking } from '../ops/data'
 import { fmtDay, inr, plural } from '../ops/format'
+import { retiredMark } from '../../lib/holdReasons'
 import { DocPdf, type DocToOpen } from './DocPdf'
 import { MdFact, MdFacts, MdNote, MdWait } from './MdRow'
 import { ReleaseDo } from './ReleaseDo'
@@ -59,11 +60,13 @@ export function BookingGlance() {
     setRates(false); setDirty(false); setAgain((n) => n + 1)
   }, [dirty])
   const closeRelease = useCallback(() => setRelease(false), []), readAgain = useCallback(() => setAgain((n) => n + 1), [])
-  const actions = <button type="button" className="ops-btn" onClick={back}><ArrowLeft size={15} aria-hidden="true" />Back</button>
+  const full = (ref: string) => <Link className="ops-btn no-underline" to={`/freight/${encodeURIComponent(ref)}?full=1`} data-testid="open-full">Open full booking</Link>
+  const back1 = <button type="button" className="ops-btn" onClick={back}><ArrowLeft size={15} aria-hidden="true" />Back</button>
+  const actions = <>{back1}{ship ? full(ship.ref) : other && !retiredMark(other.holdReason) ? full(other.ref) : null}</>
 
   if (!ship) return (
     <OpsPage title={other?.ref ?? 'Booking'} sub={other ? [other.customer, `${other.pol || 'POL'} → ${other.pod || 'POD'}`].filter(Boolean).join(' · ') : undefined} actions={actions}>
-      <Card>{!lost || (report && other === undefined) ? <MdWait /> : <MdNote>{report === null ? 'The booking could not be read just now. Reload to try again.' : other?.cancelled ? 'This booking is cancelled.' : other ? 'This booking is not in the Company report, so there is nothing more to show here.' : 'This booking was not found.'} <Link to="/freight" className="font-semibold text-link hover:underline">All bookings</Link></MdNote>}</Card>
+      <Card>{!lost || (report && other === undefined) ? <MdWait /> : <MdNote>{report === null ? 'The booking could not be read just now. Reload to try again.' : other?.cancelled ? 'This booking is cancelled.' : other?.onHold && retiredMark(other.holdReason) === 'Number free to reuse' ? 'Number free to reuse. The booking on it was given up, so there is nothing to do here until the number is used again.' : other ? 'This booking is not in the Company report, so there is nothing more to show here.' : 'This booking was not found.'} <Link to="/freight" className="font-semibold text-link hover:underline">All bookings</Link></MdNote>}</Card>
     </OpsPage>
   )
   const s = ship, g = glanceOf(report!, s, free ?? [])
@@ -116,8 +119,8 @@ function Shipment({ s, g, today, reading, onRelease }: { s: Ship; g: ReturnType<
       <MdFact k="HBL">{s.hbl || <span className="text-text-muted">Not yet</span>}</MdFact>
       <MdFact k="MBL">{s.mbl || <span className="text-text-muted">Not yet</span>}</MdFact>
       {s.type === 'Import' ? <>
-        <MdFact k="Release BL">{s.bl ? `Received ${fmtDay(s.bl)}` : s.blOk ? 'Received' : s.agentHold ? <Pill tone="danger">On hold by agent</Pill> : 'Not received'}</MdFact>
-        <MdFact k="DO">{s.doOut ? `Released ${fmtDay(s.doOut)}` : s.doIn ? `Received ${fmtDay(s.doIn)}, not released` : 'Not received'}
+        <MdFact k="Release BL">{s.bl ? `Received ${fmtDay(s.bl)}` : s.doIn ? 'Received' : s.doOut ? 'Not marked received' : s.agentHold ? <Pill tone="danger">On hold by agent</Pill> : 'Not received'}</MdFact>
+        <MdFact k="DO">{s.doOut ? `Released ${fmtDay(s.doOut)}` : s.doIn ? `Received ${fmtDay(s.doIn)}, not released` : 'Not received'}{s.doOut && !s.doIn && <span className="block text-[12px] text-danger">Not marked received from the line</span>}
           {onRelease && <button type="button" className="inline-flex min-h-9 items-center rounded-btn bg-accent px-3.5 text-[13px] font-semibold text-accent-ink max-md:min-h-10" onClick={onRelease}>Release DO</button>}</MdFact>
         {arrived && <MdFact k="Containers">{g.back} of {s.n} empty returned</MdFact>}
         {arrived && g.out > 0 && <MdFact k="Last free day">{reading ? <span className="shimmer block h-4 w-24 rounded-chip" /> : g.lastDay && left !== null ? <Pill tone={left < 0 ? 'danger' : left <= 5 ? 'warn' : 'muted'}>{fmtDay(g.lastDay)}, {left < 0 ? `${plural(-left, 'day')} late` : left === 0 ? 'today' : plural(left, 'day')}</Pill> : <span className="text-text-muted">Not known</span>}</MdFact>}

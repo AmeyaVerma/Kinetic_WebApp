@@ -8,7 +8,7 @@ import { CostingSheet } from '../components/ff/CostingSheet'
 import { BookingUnlock } from '../components/ff/BookingUnlock'
 import { SendButton } from '../components/ui/SendButton'
 import { useEffect, useState } from 'react'
-import { Navigate, useParams, Link } from 'react-router-dom'
+import { Navigate, useParams, useSearchParams, Link } from 'react-router-dom'
 import { ErrorBoundary } from '../components/ui/ErrorBoundary'
 import { useFfKind } from '../lib/company'
 import { FfOverviewTab } from '../components/ff/FfOverviewTab'
@@ -103,9 +103,10 @@ export function FfDetailPage() {
   const { id } = useParams<{ id: string }>()
   // Simple view (22 Dec): there is no booking page. A link to one (search, Reports, a notification) opens the bookings list on that booking.
   // MD view (F161, 25 Dec): it opens "Booking at a glance", for reading (RKS, and Kinetic with the switch md_view); the simple view alone keeps the list.
-  const simple = useSimpleBookings(), md = useKlMdView()
-  if (md) return <BookingGlance />
-  if (simple) return <Navigate to={`/freight?booking=${encodeURIComponent(id ?? '')}`} replace />
+  const simple = useSimpleBookings(), md = useKlMdView(), [sp] = useSearchParams()
+  // "Open full booking" and links to a tab (make the invoice, enter the CFS) open the page where that is done, as on a Kinetic NVOCC booking
+  if (md && !sp.has('full') && !sp.has('tab')) return <BookingGlance />
+  if (simple && !md) return <Navigate to={`/freight?booking=${encodeURIComponent(id ?? '')}`} replace />
   return kind === 'rks' ? <RksBookingPage /> : <FfDetailPageClassic />
 }
 
