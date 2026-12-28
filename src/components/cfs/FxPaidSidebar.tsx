@@ -47,8 +47,9 @@ export function FxPaidSidebar({ what, bankLine, onClose, onChanged }: { what: Pa
   const [busy, setBusy] = useState(false); const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const [voiding, setVoiding] = useState<string | null>(null); const [why, setWhy] = useState('')
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (quiet?: boolean) => {
     const { data, error } = isIn ? await supabase.from('cfs_receipts').select('*').eq('invoice_id', id).order('received_on').order('created_at') : await supabase.from('cfs_bill_payments').select('*').eq('bill_id', id).order('paid_on').order('created_at')
+    if (error && quiet) return // what was on screen stays
     if (error) setMsg({ ok: false, text: error.message })
     setRows(((data as Record<string, unknown>[] | null) ?? []).map((r) => ({ ...(r as unknown as Pay), on: String(r.received_on ?? r.paid_on ?? ''), tds: Number(r.tds_amount ?? 0), tds_letter_path: (r.tds_letter_path as string | null) ?? null })))
   }, [id, isIn])
@@ -110,7 +111,9 @@ export function FxPaidSidebar({ what, bankLine, onClose, onChanged }: { what: Pa
     const { error } = isIn
       ? await supabase.from('cfs_receipts').insert({ ...base, invoice_id: id, received_on: on, tds_amount: tdsSave, paid_how: how, note: `${how === 'tds' ? TDS_CUT : TDS_NONE}. ${adv ? `From ${adv.kind} ${adv.adv_no}.` : fromBank ? 'Matched to the bank line.' : 'Confirmed by hand.'}` })
       : await supabase.from('cfs_bill_payments').insert({ ...base, bill_id: id, paid_on: on, note: fromBank ? 'Matched to the bank line.' : 'Confirmed by hand.' })
-    if (error) { setBusy(false); setMsg({ ok: false, text: error.message }); return }
+    if (error) { // no answer is not "not saved": the payments above are read again (kr/062)
+      setBusy(false); void load(true); setMsg({ ok: false, text: /fetch|network|load failed|timed? ?out|abort/i.test(error.message) ? 'No answer from the server. Look at the payments recorded above before you press again.' : error.message }); return
+    }
     const jo = isIn ? what.inv.job_order_id : what.bill.job_order_id
     if (jo && isIn) await supabase.from('cfs_jo_events').insert({ tenant_id: tenant, job_order_id: jo, kind: 'payment', detail: `₹ ${inr(cash)}${tdsSave ? ` + TDS ₹ ${inr(tdsSave)}` : ''} against ${no} ${adv ? `from ${adv.kind} ${adv.adv_no}` : `by ${mode} ${utr.trim()}`}`, by_name: me })
     setUtr(''); setFile(null); setSure(''); setTyped(false); setBusy(false)

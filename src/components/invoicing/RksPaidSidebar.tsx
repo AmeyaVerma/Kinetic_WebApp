@@ -322,8 +322,8 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
       ? await payRpc('bank_record_receipt', { ...args, p_txn: line.txn_id }, reason)
       : await payRpc('record_receipt', { ...args, p_tds_cert: '' }, reason)
     setBusy(false)
-    // the list below is read again: a payment that did go in before the line dropped is then seen
-    if (error) { setMsg({ ok: false, text: error }); setAsk(who); void load(); return }
+    // no answer is not "not saved": the payments above are read again, and the same payment sent twice is refused (SQL 4028)
+    if (error) { setMsg({ ok: false, text: /fetch|network|load failed|timed? ?out|abort/i.test(error) ? 'No answer from the server. Look at the payments recorded above before you press again.' : error }); setAsk(who); void load(); return }
     void stampPaid([invoice.id])
     setUtr(''); setFile(null); setConfirmedBy(''); setAmountTouched(false); setSame(null)
     await Promise.all([load(), reloadCheck(), reloadLetter(), loadLines()])

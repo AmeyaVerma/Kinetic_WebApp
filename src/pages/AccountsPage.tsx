@@ -604,7 +604,7 @@ export function AccountsPage() {
                           ) : <span className="text-muted">—</span>}
                         </td>
                       )}
-                      {showDocs && <td className="px-3 py-3">{r.doc_kind === 'Proforma' && r.type === 'AR' && !r.locked_at ? <DocsMissingCell row={dm.get(r.id)} to={docsTabHref(docsMissingTarget({ ffId: r.ff_shipment_id, bookingId: r.booking_id, kinetic: companyKind === 'kinetic' }))} /> : <span className="text-xs text-muted">—</span>}</td>}
+                      {showDocs && <td className="px-3 py-3">{r.doc_kind === 'Proforma' && r.type === 'AR' && !r.locked_at ? <DocsMissingCell row={dm.get(r.id)} to={docsTabHref(docsMissingTarget({ ffId: r.ff_shipment_id, bookingId: r.booking_id, kinetic: false }))} /> : <span className="text-xs text-muted">—</span>}</td>}
                       {show('zoho') && <td className="px-5 py-3 text-xs">
                         {r.zoho_invoice_id ? <Badge tone={STATUS_TONE[r.zoho_status ?? ''] ?? 'info'} label={zohoWord(r)} /> : <span className="text-muted">Not in Zoho</span>}
                       </td>}

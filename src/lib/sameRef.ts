@@ -10,8 +10,8 @@ export interface SameRef { count: number; rows: { invoiceId: string; no: string;
 
 export async function loadSameRef(ref: string): Promise<SameRef | null> {
   // case does not matter, as in the database; the wildcards of a search are taken as they are typed
-  const q = supabase.from('invoice_receipts').select('invoice_id, amount, received_on, invoices(erp_ref, invoice_no, party_name)', { count: 'exact' }).is('voided_at', null)
-  const { data, count, error } = await (/[*%_\\]/.test(ref) ? q.eq('reference', ref) : q.ilike('reference', ref)).order('created_at', { ascending: false }).limit(3)
+  const { data, count, error } = await supabase.from('invoice_receipts').select('invoice_id, amount, received_on, invoices(erp_ref, invoice_no, party_name)', { count: 'exact' })
+    .is('voided_at', null).filter('reference', /[*%_\\]/.test(ref) ? 'eq' : 'ilike', ref).order('created_at', { ascending: false }).limit(3)
   if (error) return null
   type Row = { invoice_id: string; amount: number; received_on: string; invoices: { erp_ref: string | null; invoice_no: string | null; party_name: string | null } | null }
   return { count: count ?? 0, rows: ((data ?? []) as unknown as Row[]).map((r) => ({ invoiceId: r.invoice_id, no: r.invoices?.erp_ref ?? r.invoices?.invoice_no ?? 'another invoice', party: r.invoices?.party_name ?? '', amount: Number(r.amount), on: r.received_on })) }
