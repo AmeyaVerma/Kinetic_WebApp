@@ -2,6 +2,14 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 28 Dec 2026: Tariff and purchase rate pages in the RKS and Kinetic look
+
+Built in Fedrex Dev (`fr/012`). Fedrex.
+
+- **012** One tab, "Tariffs and rates", with a card each for Our tariff, CFS rates, Missing rates and Charge list. A customer list beside one sheet, 20' and 40' side by side, old versions behind History.
+
+**Live steps:** website only.
+
 ## 28 Dec 2026: Purchase rates of DRT
 
 Built in Fedrex Dev (`fr/011`). Fedrex.

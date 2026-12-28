@@ -260,8 +260,9 @@ export function MastersHub({ onOpen }: { onOpen: (tab: string, id?: string) => v
   const card = (k: string): HubCard | null => {
     const l = lists.find((x) => tabOf[x.t] === k)
     if (l) return { key: k, title: MASTERS[l.t].title, n: l.r.rows.length, rev: l.r.rows.filter((x) => x.review_status === 'review').length, note: l.t === 'cfs_customers' ? `${new Set(tar.rows.filter((t) => t.status === 'active' && t.customer_id).map((t) => t.customer_id)).size} with a tariff · ${l.r.rows.filter((x) => !x.gstin).length} without GSTIN` : MASTERS[l.t].hint }
-    if (k === 'charges') return { key: k, title: 'Charges', n: charges.rows.length, rev: charges.rows.filter((x) => x.review_status === 'review').length, note: 'Items on invoices, tariffs and bills, with GST' }
-    if (k === 'tariffs') return { key: k, title: 'Tariffs', n: tar.rows.filter((t) => t.status === 'active').length, rev: 0, note: 'All customer tariffs in one list' }
+    if (k === 'charges') return { key: k, title: 'Charge list', n: charges.rows.length, rev: charges.rows.filter((x) => x.review_status === 'review').length, note: 'Items on invoices, tariffs and bills, with GST' }
+    if (k === 'tariffs') return { key: k, title: 'Our tariff', n: tar.rows.filter((t) => t.status === 'active').length, rev: 0, note: 'What we charge each customer' }
+    if (k === 'buying') return { key: k, title: 'CFS rates', n: 0, rev: 0, note: 'What MSWC and DRT charge us' }
     if (k === 'missing') return { key: k, title: 'Missing rates', n: 0, rev: 0, note: 'Charges an invoice would find no price for' }
     if (k === 'voyages') return { key: k, title: 'Vessels and voyages', n: voy.rows.length, rev: 0, note: 'ETA, ETB and IGM per vessel-voyage', path: '/cfs/vessels' }
     if (k === 'lists') return { key: k, title: 'Lists', n: look.rows.length, rev: 0, note: 'Container sizes and types, cargo, delivery types, empty depots, terminals' }
@@ -285,7 +286,7 @@ const GROUPS: { label: string; items: string[] }[] = [
   { label: 'Customers and vendors', items: ['customers', 'vendors'] },
   { label: 'CHA, shipper and consignee', items: ['parties'] },
   { label: 'Shipping', items: ['lines', 'vessels', 'voyages'] },
-  { label: 'Billing and tariffs', items: ['charges', 'tariffs', 'missing', 'items'] },
+  { label: 'Billing and tariffs', items: ['tariffs', 'buying', 'missing', 'charges', 'items'] },
   { label: 'Lists and sync', items: ['lists', 'sync'] },
 ]
 interface HubCard { key: string; title: string; n: number; rev: number; note?: string; path?: string }

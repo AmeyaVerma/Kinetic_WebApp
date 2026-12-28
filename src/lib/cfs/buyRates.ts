@@ -3,7 +3,7 @@
  * Ground rent: free days by the kind of box, then day slabs; reefer, ODC, open top, flat rack and hazardous boxes pay a multiple. No customs examination charge on an RMS box. Weighment is inside
  * the transport rate. Transport of anything but a general dry box goes by the CFS's own printed tariff, so it is not checked here.
  */
-export interface BuyTariff { id: string; partner_code: string; vendor_id: string | null; version: number; start_date: string; status: 'active' | 'old'; free_days: number; free_days_special: number; special_multiplier: number; slab_from: 'after_free' | 'day_one'; notes: string | null; created_by_name?: string | null }
+export interface BuyTariff { id: string; partner_code: string; vendor_id: string | null; version: number; start_date: string; status: 'active' | 'old'; free_days: number; free_days_special: number; special_multiplier: number; slab_from: 'after_free' | 'day_one'; notes: string | null; created_by_name?: string | null; created_at?: string }
 export interface BuyRate { id?: string; tariff_id?: string; kind: 'charge' | 'ground' | 'empty'; charge_code: string | null; label: string; unit: 'container' | 'ton' | 'day'; day_from: number | null; day_to: number | null; rate20: number | null; rate40: number | null; sort?: number
   /** only for this kind of job order, or only for a weight slab: above ton_from, up to and with ton_to (DRT, 28 Dec 2026) */
   jo_type?: string | null; ton_from?: number | null; ton_to?: number | null }
@@ -125,8 +125,8 @@ export const slabName = (r: Pick<BuyRate, 'day_from' | 'day_to'>) => (r.day_to =
 
 /** A rate's name with the kind of job order, the weight slab or the days it is for. */
 export const rateName = (r: BuyRate) => (r.kind !== 'charge' ? `${r.label}, ${slabName(r)}` : [r.label, r.jo_type === 'Enbloc' ? 'En-Block' : r.jo_type, banded(r) ? (r.ton_to == null ? `above ${r.ton_from} t` : r.ton_from ? `above ${r.ton_from} to ${r.ton_to} t` : `up to ${r.ton_to} t`) : ''].filter(Boolean).join(', '))
-/** Rail slabs are per size: the other size has no rate there, and that is not a gap. */
-export const otherSize = (r: BuyRate, ft: '20' | '40') => banded(r) && rateOf(r, ft) == null && rateOf(r, ft === '20' ? '40' : '20') != null
+/** Rail slabs are per size: the one a slab is for, or null when a rate is for both. */
+export const sizeOf = (r: BuyRate): '20' | '40' | null => (!banded(r) ? null : (/, (20|40) ft$/.exec(r.label)?.[1] as '20' | '40' | undefined) ?? (r.rate20 != null && r.rate40 == null ? '20' : r.rate40 != null && r.rate20 == null ? '40' : null))
 
 /** An empty sheet for a CFS that has no rates yet, in the order of its own paper. DRT: handling by kind of job order, rail freight by weight; its sheet has no ground rent. */
 export const blankRates = (cfs = 'MSWC'): BuyRate[] => {
