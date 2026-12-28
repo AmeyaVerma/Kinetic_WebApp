@@ -8,7 +8,7 @@ RKS and Kinetic, invoice page:
 - Item search: THC, DO, OF, BL, IGM find the full names; brackets and commas do no harm; the most likely item is first. Enter takes an item by itself only for the exact name or when one is left.
 - A small menu on every line: Change the item (quantity, rate and currency stay), Copy this line, Add a line below, Move up, Move down. A name typed over another item says which item and SAC are still billed.
 - Total, the menu and the X stay in sight at the right of the line table. Booking profit: narrower Missing column.
-- A discount has its own column on the proforma and invoice PDF. Without a discount the PDF is as before. An invoice made earlier shows it too when its PDF is opened again.
+- A discount has its own column on the proforma and invoice PDF. Without a discount the PDF is as before.
 - "Make freight invoice" and "Make local invoice" on a booking open the new invoice of that type. Freight: filled from the sell rate on the booking, for Admins and for the person who holds the tick for it.
 - "Start from approved rates" (Admins) reads the sell rate typed on the booking.
 - The list of invoices shows a placeholder while it loads. An approved proforma says APPROVED PROFORMA, a waiting one WAITING FOR APPROVAL. Take back is not offered on a tax invoice, and a refusal stays readable.
@@ -33,7 +33,7 @@ None.
 Type check. Rule tests: number boxes, item search, sell lines into an invoice, booking buttons, invoice sums, list keys. On a local copy in the browser as Admin and as the invoice maker, RKS and Kinetic, laptop; Kinetic also at phone width. A 48 line PDF over three pages with a discount. SQL: applied, second run refused, undone, applied again.
 
 ## Not tested
-Take back on a tax invoice right after it was made from an approved proforma. Zoho. Dark mode.
+The PDF of invoices issued before this change (they may be printed from the kept copy). Take back on a tax invoice right after it was made from an approved proforma. Zoho. Dark mode.
 
 ## Undo
 Revert the merge commit; run `4030_undo.sql`. Both on their own do no harm.
