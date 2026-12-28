@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import type { Refused } from '../ui/DateInput'
 import { supabase } from '../../lib/supabaseClient'
 import { useCurrentUser } from '../../store/useAuthStore'
 import { useContainerRights } from '../../lib/containerRights'
@@ -64,16 +65,18 @@ export function useMnrDates(b: MnrBooking, onSaved: () => Promise<void>) {
   const onward = isRks && imp && b.boxes.length > 0 && 'fpod_in_on' in b.boxes[0] && !samePlace(h.pod, h.fpod, h.pod_port_id, h.fpod_port_id)
   const cols = imp ? (onward ? importColsFor((h.fpod ?? '').trim()) : IMPORT) : EXPORT
   const [busy, setBusy] = useState(false)
-  const [msg, setMsg] = useState('')
+  const [msg, setMsgNow] = useState(''), said = useRef('')
+  const setMsg = (t: string) => { said.current = t; setMsgNow(t) }
   // what the last save replaced, so one press puts it back (many containers are set at once now)
   const [last, setLast] = useState<{ c: Col; changes: { id: string; d: string | null; old: string | null }[] } | null>(null)
   const [nos, setNos] = useState<Record<string, string>>({})
+  const [lastNo, setLastNo] = useState<{ id: string; was: string; now: string | null } | null>(null) // a number that was there and was replaced or cleared
 
   /** One date per container; RKS stops a date out of order or years away before it is sent. True when it was saved. */
   const saveDates = async (c: Col, changes: { id: string; d: string | null; old: string | null }[], undoing = false): Promise<boolean> => {
     if (!changes.length) { if (isRks) setMsg('Nothing to change: the date is there already.'); return false }
     const box = new Map(b.boxes.map((x) => [x.container_id as string, x]))
-    setLast(null)
+    setLast(null); setLastNo(null)
     if (isRks && !undoing) {
       const bad = changes.flatMap((h) => { const x = box.get(h.id), p = x && h.d ? dateProblem(x, cols, c, h.d, todayIst()) : null; return p ? [`${shownNo(x!.container_no) ?? 'A container'}: ${p}`] : [] })
       if (bad.length) { setMsg(`Not saved. ${bad.slice(0, 3).join('; ')}${bad.length > 3 ? `; and ${bad.length - 3} more` : ''}.`); return false }
@@ -93,7 +96,16 @@ export function useMnrDates(b: MnrBooking, onSaved: () => Promise<void>) {
     setBusy(false)
     return !error
   }
-  const undo = last && (() => saveDates(last.c, last.changes, true))
+  /** For the date box of one container (or of all): why it was not saved, so that the box goes back to the saved date and says so. */
+  const saveCell = async (c: Col, changes: { id: string; d: string | null; old: string | null }[]): Promise<Refused | void> => { if (!(await saveDates(c, changes))) return { refused: changes.length ? said.current.replace(/^Not saved\.\s*/, '') : '' } }
+  const undoNo = lastNo && (async () => {
+    setBusy(true); setMsg('')
+    const err = await saveContainer(lastNo.id, { container_no: lastNo.was })
+    setLastNo(null); setMsg(err ? `Not saved. ${err}` : `${lastNo.was} is back on its container.`)
+    await onSaved(); bumpLifecycle(b.ff_id); setBusy(false)
+    return !err
+  })
+  const undo = undoNo ?? (last && (() => saveDates(last.c, last.changes, true)))
 
   const saveNo = async (x: MnrBox) => {
     const id = x.container_id as string
@@ -101,14 +113,18 @@ export function useMnrDates(b: MnrBooking, onSaved: () => Promise<void>) {
     const before = shownNo(x.container_no)
     if ((typed || null) === before) { setNos(({ [id]: _, ...rest }) => rest); return }
     if (typed) {
-      const p = containerNoFormatProblem(typed); if (p) { setMsg(p); return }
-      if (b.boxes.some((o) => o.container_id !== id && o.container_no === typed)) { setMsg(`${typed} is already on ${b.ref}.`); return }
+      const p = containerNoFormatProblem(typed); if (p) { setMsg(`Not saved. ${p}`); return }
+      if (b.boxes.some((o) => o.container_id !== id && o.container_no === typed)) { setMsg(`Not saved. ${typed} is already on ${b.ref}.`); return }
     }
-    setBusy(true); setMsg('')
+    setBusy(true); setMsg(''); setLast(null); setLastNo(null)
     // the server refuses a number already on another ongoing booking, and checks the Container info tab tick
     const err = typed ? await saveContainer(id, { container_no: typed }) : await clearContainerNo(id)
-    if (err) setMsg(err)
-    else setNos(({ [id]: _, ...rest }) => rest)
+    if (err) setMsg(`Not saved. ${err}`)
+    else {
+      setNos(({ [id]: _, ...rest }) => rest)
+      // a number that was there is gone: say so, and offer it back
+      if (before) { setLastNo({ id, was: before, now: typed || null }); setMsg(typed ? `${before} was replaced by ${typed}. Its dates, seal and weights stayed.` : `The number ${before} was taken off. The container, its dates, seal and weights stayed.`) }
+    }
     await onSaved()
     bumpLifecycle(b.ff_id)
     setBusy(false)
@@ -123,5 +139,5 @@ export function useMnrDates(b: MnrBooking, onSaved: () => Promise<void>) {
     const last = cols.reduce((m, c, i) => (val(x, c) ? i : m), -1)
     for (let i = 0; i < last; i++) if (!val(x, cols[i]) && !cols[i].field.startsWith('cfs_')) warnings.push(`${cols[i].label} is blank on ${name}.`)
   }
-  return { canEdit, canEditNo, locked, imp, onward, cols, busy, msg, nos, setNos, saveDates, undo, saveNo, warnings }
+  return { canEdit, canEditNo, locked, imp, onward, cols, busy, msg, nos, setNos, saveDates, saveCell, undo, saveNo, warnings }
 }

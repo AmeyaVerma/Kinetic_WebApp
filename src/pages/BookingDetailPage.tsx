@@ -77,6 +77,8 @@ import { DocumentCentre } from '../components/booking/DocumentCentre'
 import { MsdsSlot } from '../components/booking/MsdsSlot'
 import { SalesOwnerPicker } from '../components/booking/SalesOwnerPicker'
 import { PasteContainers } from '../components/booking/PasteContainers'
+import { pasteIntoDetails, type PastedBox } from '../lib/containerPaste'
+import { weightProblem } from '../lib/boxChecks'
 import { bookingIssueProblem } from '../lib/issueGate'
 import { cyclePct, deriveStatus, milestoneDefs, statusSequence } from '../lib/milestones'
 import { StageStepper } from '../components/ui/StageStepper'
@@ -809,13 +811,8 @@ function ContainerInfoTab({ booking }: { booking: import('../lib/types').Booking
   }
 
   // Numbers pasted from a list go into the first empty rows, then new rows.
-  const addPasted = (numbers: string[]) => {
-    const next = [...details]
-    for (const no of numbers) {
-      const i = next.findIndex((r) => !(r.containerNo ?? '').trim())
-      if (i >= 0) next[i] = { ...next[i], containerNo: no }
-      else next.push({ ...EMPTY_CONTAINER_ROW, containerNo: no })
-    }
+  const addPasted = (boxes: PastedBox[]) => {
+    const next = pasteIntoDetails(details, boxes, EMPTY_CONTAINER_ROW)
     binding.commit('numberOfContainers', 'Number of containers', String(next.length))
     commitDetails(next)
   }
@@ -836,7 +833,7 @@ function ContainerInfoTab({ booking }: { booking: import('../lib/types').Booking
 
   return (
     <div className="space-y-4">
-      <PasteContainers existing={details.map((r) => r.containerNo ?? '').filter(Boolean)} disabled={!binding.canType} onAdd={addPasted} />
+      <PasteContainers existing={details.map((r) => r.containerNo ?? '').filter(Boolean)} disabled={!binding.canType} onAdd={addPasted} fleet={containers} rows={Math.max(count, details.length)} types={masters.containerTypes} />
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         <EditableSelectPill
           label="Container type"
@@ -938,7 +935,7 @@ function ContainerInfoTab({ booking }: { booking: import('../lib/types').Booking
                           type="text"
                           inputMode="numeric"
                           value={row.noOfPkgs}
-                          onChange={(e) => setRowField(i, 'noOfPkgs')(e.target.value)}
+                          onChange={(e) => setRowField(i, 'noOfPkgs')(e.target.value.replace(/[^0-9,]/g, ''))}
                           disabled={!binding.canType}
                           className={cellInputCls}
                         />
@@ -953,10 +950,10 @@ function ContainerInfoTab({ booking }: { booking: import('../lib/types').Booking
                         />
                       </td>
                       <td className="border-b border-line px-2 py-1.5">
-                        <WeightCell label={`Net weight in kg, row ${i + 1}`} value={row.netWeight} onChange={setRowField(i, 'netWeight')} disabled={!binding.canType} />
+                        <WeightCell problem={weightProblem} label={`Net weight in kg, row ${i + 1}`} value={row.netWeight} onChange={setRowField(i, 'netWeight')} disabled={!binding.canType} />
                       </td>
                       <td className="border-b border-line px-2 py-1.5">
-                        <WeightCell label={`Gross weight in kg, row ${i + 1}`} value={row.grossWeight} onChange={setRowField(i, 'grossWeight')} disabled={!binding.canType} />
+                        <WeightCell problem={weightProblem} label={`Gross weight in kg, row ${i + 1}`} value={row.grossWeight} onChange={setRowField(i, 'grossWeight')} disabled={!binding.canType} />
                       </td>
                       <td className="border-b border-line px-2 py-1.5">
                         <WeightCell

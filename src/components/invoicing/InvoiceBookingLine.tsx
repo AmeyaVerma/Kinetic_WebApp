@@ -11,7 +11,7 @@ export function InvoiceBookingLine({ ffId }: { ffId: string }) {
     setT(null)
     void Promise.all([
       supabase.from('ff_shipments').select('ref, customer_name, booking_type, hbl_no, mbl_no, number_of_containers, size_of_container, container_type').eq('id', ffId).maybeSingle(),
-      supabase.from('ff_containers').select('container_no, size_type').eq('ff_shipment_id', ffId).order('created_at'),
+      supabase.from('ff_containers').select('container_no, size_type').eq('ff_shipment_id', ffId).order('created_at').order('id'),
     ]).then(([{ data: s }, { data: c }]) => {
       if (!live || !s) return
       const rows = (c ?? []) as { container_no: string | null; size_type: string | null }[]

@@ -25,6 +25,8 @@ import { useFeature } from '../../lib/features'
 import { klBoxNos } from './klLifecycleSteps'
 import { useKlBookingFacts } from './useKlBookingFacts'
 import { isoContainerProblem } from './klBookingRules'
+import { pasteIntoDetails, type PastedBox } from '../../lib/containerPaste'
+import { packagesProblem, sealElsewhere, weightDoubts, weightProblem } from '../../lib/boxChecks'
 
 const EMPTY: ContainerLineItem = {
   containerNo: '', containerType: '', emptyLaden: 'Laden', noOfPkgs: '', pkgUnit: '', grossWeight: '', netWeight: '', cargoWeight: '',
@@ -99,13 +101,8 @@ export function KlContainerInfo({ booking, allocated, onCount, locked }: { booki
     binding.commit('numberOfContainers', 'Number of containers', v.trim() === '' ? '' : String(n))
     commitDetails(Array.from({ length: n }, (_, i) => details[i] ?? EMPTY))
   }
-  const addPasted = (numbers: string[]) => {
-    const next = [...details]
-    for (const no of numbers) {
-      const i = next.findIndex((r) => !(r.containerNo ?? '').trim())
-      if (i >= 0) next[i] = { ...next[i], containerNo: no }
-      else next.push({ ...EMPTY, containerNo: no })
-    }
+  const addPasted = (boxes: PastedBox[]) => {
+    const next = pasteIntoDetails(details, boxes, EMPTY)
     binding.commit('numberOfContainers', 'Number of containers', String(next.length))
     commitDetails(next)
   }
@@ -118,6 +115,11 @@ export function KlContainerInfo({ booking, allocated, onCount, locked }: { booki
     if (next.length > count) binding.commit('numberOfContainers', 'Number of containers', String(next.length))
     commitDetails(next)
   }
+  // what is usually a slip, said under the container's number; nothing is stopped
+  const seals = rows.map((r) => ({ id: String(r.idx), name: r.no || `row ${r.idx + 1}`, seal: r.d.sealNo || r.box?.sealNo, custom: r.d.customSealNo }))
+  const plates = useMemo(() => new Map(containers.map((c) => [norm(c.containerNo), c.maxGrossWt])), [containers])
+  const doubts = (r: Row): string[] => [sealElsewhere(seals, String(r.idx), 'seal', r.d.sealNo || r.box?.sealNo), sealElsewhere(seals, String(r.idx), 'custom', r.d.customSealNo),
+    packagesProblem(r.d.noOfPkgs), ...weightDoubts({ type: r.d.containerType || r.box?.sizeGroup, gross: r.d.grossWeight, plate: plates.get(r.no) })].filter((t): t is string => !!t)
   const takeOff = async (b: KlBookingBox) => { const e = await klRpc('kl_unallocate_box', { p_booking_container: b.id }); if (e) window.alert(e); facts.reload() }
 
   // the furthest date the team typed says where the container is; the Fleet page's own state only when nothing is typed
@@ -143,7 +145,7 @@ export function KlContainerInfo({ booking, allocated, onCount, locked }: { booki
               onChange={(v) => binding.commit('containerType', 'Container type', v)} />
             <EditableTextPill label="Number of containers" value={binding.value('numberOfContainers')} disabled={!canType} onChange={setCount} />
           </div>
-          {canType && <PasteContainers existing={details.map((r) => r.containerNo ?? '').filter(Boolean)} disabled={!canType} onAdd={addPasted} />}
+          {canType && <PasteContainers existing={details.map((r) => r.containerNo ?? '').filter(Boolean)} disabled={!canType} onAdd={addPasted} fleet={containers} rows={Math.max(count, details.length)} types={masters.containerTypes} />}
 
           {rows.length === 0 ? (
             <p className="bk-muted text-[13px]">No containers yet. {booking.direction === 'Import' ? 'Attach a box from the manifest' : 'Allocate boxes'} or set "Number of containers" to add a row per container.</p>
@@ -169,6 +171,7 @@ export function KlContainerInfo({ booking, allocated, onCount, locked }: { booki
                               ? <ContainerNoCell value={r.d.containerNo} placeholder={`Container ${r.idx + 1}`} containers={containers} onChange={(v) => setCell(r, 'containerNo', v)} />
                               : <span className="bk-mono">{r.no || <span className="bk-muted">No number yet</span>}</span>}
                           {bad && <span className="block text-[11px] bk-warning">{bad}</span>}
+                          {doubts(r).map((t) => <span key={t} role="note" className="mt-0.5 block max-w-[15rem] whitespace-normal text-[11px] leading-tight bk-warning">{t}</span>)}
                         </td>
                         <td data-label="Type" className="align-top">{canType
                           ? <div className="min-w-[96px]"><MasterPicker master="container_type" value={r.d.containerType} placeholder={r.box ? r.box.sizeGroup : '20GP, 40HC'}
@@ -182,13 +185,13 @@ export function KlContainerInfo({ booking, allocated, onCount, locked }: { booki
                           : text(r.d.customSealNo)}</td>
                         <td data-label="Packages" className="align-top">{canType
                           ? <span className="flex gap-1">
-                              <input className={`${inCls} min-w-[56px]`} inputMode="numeric" aria-label={`Packages, ${r.no || `row ${r.idx + 1}`}`} value={r.d.noOfPkgs} onChange={(e) => setCell(r, 'noOfPkgs', e.target.value)} />
+                              <input className={`${inCls} min-w-[56px]`} inputMode="numeric" aria-label={`Packages, ${r.no || `row ${r.idx + 1}`}`} value={r.d.noOfPkgs} onChange={(e) => setCell(r, 'noOfPkgs', e.target.value.replace(/[^0-9,]/g, ''))} />
                               <div className="min-w-[96px]"><MasterPicker master="package_type" value={r.d.pkgUnit} placeholder="Unit"
                                 onPick={(p) => setCell(r, 'pkgUnit', p.name)} onClear={() => setCell(r, 'pkgUnit', '')} /></div>
                             </span>
                           : text([r.d.noOfPkgs, r.d.pkgUnit].filter((x) => x && x.trim()).join(' '))}</td>
-                        <td data-label="Net wt (kg)" className="align-top">{canType ? <WeightCell label={`Net weight in kg, ${r.no || `row ${r.idx + 1}`}`} value={r.d.netWeight} onChange={(v) => setCell(r, 'netWeight', v)} /> : text(r.d.netWeight)}</td>
-                        <td data-label="Gross wt (kg)" className="align-top">{canType ? <WeightCell label={`Gross weight in kg, ${r.no || `row ${r.idx + 1}`}`} value={r.d.grossWeight} onChange={(v) => setCell(r, 'grossWeight', v)} /> : text(r.d.grossWeight)}</td>
+                        <td data-label="Net wt (kg)" className="align-top">{canType ? <WeightCell problem={weightProblem} label={`Net weight in kg, ${r.no || `row ${r.idx + 1}`}`} value={r.d.netWeight} onChange={(v) => setCell(r, 'netWeight', v)} /> : text(r.d.netWeight)}</td>
+                        <td data-label="Gross wt (kg)" className="align-top">{canType ? <WeightCell problem={weightProblem} label={`Gross weight in kg, ${r.no || `row ${r.idx + 1}`}`} value={r.d.grossWeight} onChange={(v) => setCell(r, 'grossWeight', v)} /> : text(r.d.grossWeight)}</td>
                         <td data-label="Status" className="align-top">{st ? <Chip variant={st.tone}>{st.label}</Chip> : <span className="bk-muted text-[12px]">Not allocated</span>}</td>
                         {liveBoxes && <td className="text-right align-top">{r.box && !r.box.pickedAt && !r.box.releasedAt &&
                           <button type="button" className="bk-link text-[12px]" onClick={() => void takeOff(r.box!)}>Take off</button>}</td>}

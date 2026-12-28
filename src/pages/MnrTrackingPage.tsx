@@ -8,7 +8,7 @@ import { supabase } from '../lib/supabaseClient'
 import { useAuthStore } from '../store/useAuthStore'
 import { useCompanyBrand } from '../lib/useCompanyBrand'
 import { downloadPdf, downloadXlsx, sheetBrand } from '../lib/dsrDownload'
-import { ALL_FILTERS, allBack, rksFilters, boxStage as boxStageOf, dailyList, EXPORT_FILTERS, IMPORT_FILTERS, IMPORT_STAGES, daysBetween, groupBookings, leftText, mnrMatches, notYetText, stillOnPage, type MnrBooking, type MnrBox, type MnrDo, type Tone } from '../lib/rksMnr'
+import { ALL_FILTERS, allBack, isBack, rksFilters, boxStage as boxStageOf, dailyList, EXPORT_FILTERS, IMPORT_FILTERS, IMPORT_STAGES, daysBetween, groupBookings, leftText, mnrMatches, notYetText, stillOnPage, type MnrBooking, type MnrBox, type MnrDo, type Tone } from '../lib/rksMnr'
 import { Bk, BkCard, bkDate, todayIst } from '../components/rks-booking/ui'
 import { MnrButton, MnrChip, MnrEmpty, MnrFilterBar, MnrLegend, MnrLoading, MnrPanel, MnrSearch, MnrSelect, MnrTable } from '../components/rks-booking/mnrUi'
 import { DoCell, useMnrDo } from '../components/rks-booking/mnrDo'
@@ -167,7 +167,7 @@ export function MnrTrackingPage() {
       const lead = (x: MnrBox | null) => [...(both ? [b.type] : []), b.ref, b.route, b.customer, b.line, x ? shownNo(x.container_no) ?? '' : 'No containers added', x ? x.size_type ?? '' : b.sizes]
       if (b.noBoxes) { list.push([...lead(null), ...side(['No containers added', ...impCols.slice(1).map(() => '')], [...expCols.slice(0, 4).map(() => ''), d(b.head.cutoff_on), ''])]); continue }
       for (const x of b.boxes) list.push([...lead(x),
-        ...side([boxStageOf(x), d(x.port_in_on), d(x.port_out_on), ...midOf(b, x), d(x.empty_return_on), d(x.free_ends_on), x.empty_return_on ? '' : leftText(x)],
+        ...side([boxStageOf(x), d(x.port_in_on), d(x.port_out_on), ...midOf(b, x), d(x.empty_return_on), d(x.free_ends_on), isBack(x) ? '' : leftText(x)],
           [d(x.empty_pickup_on), d(x.stuffed_on), d(x.gate_in_on), d(x.loaded_on), d(x.cutoff_on), pol])])
     }
     const m = await downloadXlsx({ title: `MNR ${tab}`, ...sheetBrand(companyName, logo), heading: [`MNR ${tab}`, `Date: ${bkDate(today)}`], cols: cols.map((label) => ({ label, group: 'MNR' })), rows: list, noGroups: true }, `MNR_${tab}_${today}.xlsx`)

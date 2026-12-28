@@ -36,31 +36,40 @@ export function mnrMatches(b: Pick<MnrBooking, 'ref' | 'boxes' | 'head'>, query:
   return [b.ref, b.head.hbl_no, b.head.mbl_no, ...b.boxes.map((x) => x.container_no)].some((v) => norm(v).includes(s))
 }
 
+/** Today in India, for the callers that do not hand a day in. */
+const nowDay = () => new Date(Date.now() + 19_800_000).toISOString().slice(0, 10)
+/** The day has come. A later date on a container is a plan (it may be typed ahead), so it does not move the container yet. */
+export const came = (d: string | null | undefined, today = nowDay()): boolean => !!d && d.slice(0, 10) <= today
+/** The empty is really back. One planned for a later day still counts as out: its free days run on. */
+export const isBack = (b: Pick<MnrBox, 'empty_return_on'>, today = nowDay()): boolean => came(b.empty_return_on, today)
+/** An empty return typed for a day still to come. */
+export const plannedBack = (b: Pick<MnrBox, 'empty_return_on'>, today = nowDay()): string | null => (b.empty_return_on && !came(b.empty_return_on, today) ? b.empty_return_on.slice(0, 10) : null)
+
 export const IMPORT_STAGES = ['At POL', 'Sailed', 'In port', 'At FPOD', 'Out of port', 'At CFS', 'Out of CFS', 'Empty back'] as const
 export type Stage = (typeof IMPORT_STAGES)[number]
 
 /** A box's stage: its latest date; before Port in, At POL until the booking has sailed, then Sailed. */
-export function boxStage(b: MnrBox): Stage {
-  if (b.empty_return_on) return 'Empty back'
-  if (b.cfs_out_on) return 'Out of CFS'
-  if (b.cfs_in_on) return 'At CFS'
-  if (b.fpod_in_on || b.fpod_out_on) return 'At FPOD' // 1612: the container reached a final place that is not the POD (an ICD)
-  if (b.port_out_on) return 'Out of port'
+export function boxStage(b: MnrBox, today = nowDay()): Stage {
+  if (isBack(b, today)) return 'Empty back'
+  if (came(b.cfs_out_on, today)) return 'Out of CFS'
+  if (came(b.cfs_in_on, today)) return 'At CFS'
+  if (came(b.fpod_in_on, today) || came(b.fpod_out_on, today)) return 'At FPOD' // 1612: the container reached a final place that is not the POD (an ICD)
+  if (came(b.port_out_on, today)) return 'Out of port'
   if (b.arrived_fpod_on) return 'At FPOD'
-  if (b.port_in_on) return 'In port'
+  if (came(b.port_in_on, today)) return 'In port'
   return b.sailed_on ? 'Sailed' : 'At POL'
 }
 const started = (s: Stage) => s !== 'At POL' && s !== 'Sailed'
 
 /** F121: here, still out, and no last day can be counted: neither a DO date nor free days on the booking. */
-export const daysNotSet = (b: MnrBox): boolean => b.booking_type === 'Import' && !!b.container_id && !!b.clock_from && !b.free_ends_on && !b.empty_return_on
+export const daysNotSet = (b: MnrBox, today = nowDay()): boolean => b.booking_type === 'Import' && !!b.container_id && !!b.clock_from && !b.free_ends_on && !isBack(b, today)
 /** Every empty is back: nothing left for MNR to do, the booking only waits to be closed. */
-export const allBack = (b: MnrBooking): boolean => b.type === 'Import' && b.boxes.length > 0 && b.boxes.every((x) => x.empty_return_on)
+export const allBack = (b: MnrBooking, today = nowDay()): boolean => b.type === 'Import' && b.boxes.length > 0 && b.boxes.every((x) => isBack(x, today))
 
 export type Tone = 'red' | 'amber' | 'green' | 'grey'
 /** Red: over. Amber: 3 days or fewer. Green: more. Grey: not started or done. */
-export function leftTone(b: Pick<MnrBox, 'days_left' | 'free_ends_on' | 'empty_return_on'>): Tone {
-  if (b.empty_return_on || b.days_left === null || b.days_left === undefined) return 'grey'
+export function leftTone(b: Pick<MnrBox, 'days_left' | 'free_ends_on' | 'empty_return_on'>, today = nowDay()): Tone {
+  if (isBack(b, today) || b.days_left === null || b.days_left === undefined) return 'grey'
   return b.days_left < 0 ? 'red' : b.days_left <= 3 ? 'amber' : 'green'
 }
 export const leftText = (b: Pick<MnrBox, 'days_left' | 'over_days'>) =>
@@ -115,21 +124,21 @@ export function groupBookings(boxes: MnrBox[], today: string): MnrBooking[] {
     const sizes = noBoxes ? containerBreakdown({ count: f.booking_containers, size: f.booking_size, type: f.booking_ctype }) : sizesText(list)
     const base = { ff_id: f.ff_id, ref: f.ref, customer: (f.booking_type === 'Export' ? f.shipper : f.customer) ?? f.customer ?? '', line: f.line_name ?? '', type: f.booking_type, head: f, boxes: list, noBoxes, sizes,
       route: `${f.pol ?? '?'} → ${f.pod ?? '?'}`, etaText: f.eta ?? '', etdText: f.etd ?? '' }
-    const nPickup = list.filter((b) => b.empty_pickup_on).length, nStuffed = list.filter((b) => b.stuffed_on).length
-    const nGated = list.filter((b) => b.gate_in_on).length, nLoaded = list.filter((b) => b.loaded_on).length
+    const nPickup = list.filter((b) => came(b.empty_pickup_on, today)).length, nStuffed = list.filter((b) => came(b.stuffed_on, today)).length
+    const nGated = list.filter((b) => came(b.gate_in_on, today)).length, nLoaded = list.filter((b) => came(b.loaded_on, today)).length
     // stage text: "Out of CFS · 2 of 2" when every box agrees, otherwise the mix by count
-    const stages = noBoxes ? [boxStage(f)] : list.map(boxStage)
+    const stages = noBoxes ? [boxStage(f, today)] : list.map((b) => boxStage(b, today))
     const counts = new Map<Stage, number>(); for (const s of stages) counts.set(s, (counts.get(s) ?? 0) + 1)
     const lead = IMPORT_STAGES.filter((s) => counts.has(s)).sort((a, b) => (counts.get(b)! - counts.get(a)!) || (IMPORT_STAGES.indexOf(a) - IMPORT_STAGES.indexOf(b)))[0]
     const stageText = noBoxes ? 'No containers added' : counts.size === 1 ? `${lead} · ${list.length} of ${list.length}` : [...counts].sort((a, b) => IMPORT_STAGES.indexOf(a[0]) - IMPORT_STAGES.indexOf(b[0])).map(([s, n]) => `${s} ${n}`).join(' · ')
     // worst box: fewest days left among boxes whose clock is running (not returned); all returned -> the last one
-    const running = list.filter((b) => !b.empty_return_on && b.days_left !== null)
+    const running = list.filter((b) => !isBack(b, today) && b.days_left !== null)
     const worst = running.length ? running.reduce((m, b) => (b.days_left! < m.days_left! ? b : m)) : null
     // export POL clock: empty pickup to gate-in, using the line's export free days at POL (blank = no clock)
     let polLeft: number | null = null, polStopped = false
     if (f.booking_type === 'Export' && f.export_free_days_pol !== null) {
-      const open = list.filter((b) => b.empty_pickup_on && !b.gate_in_on)
-      polStopped = list.length > 0 && list.every((b) => b.gate_in_on)
+      const open = list.filter((b) => came(b.empty_pickup_on, today) && !came(b.gate_in_on, today))
+      polStopped = list.length > 0 && list.every((b) => came(b.gate_in_on, today))
       for (const b of open) { const left = f.export_free_days_pol - daysBetween(b.empty_pickup_on!, today); polLeft = polLeft === null ? left : Math.min(polLeft, left) }
     }
     const n = list.length
@@ -138,8 +147,8 @@ export function groupBookings(boxes: MnrBox[], today: string): MnrBooking[] {
       : nStuffed ? `Stuffed · ${nStuffed} of ${n}` : nPickup ? `Empty picked up · ${nPickup} of ${n}` : `Empty not picked up · 0 of ${n}`
     const urgency = f.booking_type === 'Export' ? (polStopped ? null : polLeft) : worst?.days_left ?? null
     out.push({ ...base, stage: lead, stageText, exportText, urgency, notStarted: f.booking_type === 'Export' ? nPickup === 0 : stages.every((s) => !started(s)), worst,
-      tone: f.booking_type === 'Export' ? (polStopped || polLeft === null ? 'grey' : polLeft < 0 ? 'red' : polLeft <= 3 ? 'amber' : 'green') : worst ? leftTone(worst) : 'grey',
-      datesMissing: f.booking_type === 'Import' ? list.flatMap(missingDates) : [], eirMissing: list.some((b) => b.empty_return_on && !b.has_eir), nNotSet: list.filter(daysNotSet).length,
+      tone: f.booking_type === 'Export' ? (polStopped || polLeft === null ? 'grey' : polLeft < 0 ? 'red' : polLeft <= 3 ? 'amber' : 'green') : worst ? leftTone(worst, today) : 'grey',
+      datesMissing: f.booking_type === 'Import' ? list.flatMap(missingDates) : [], eirMissing: list.some((b) => isBack(b, today) && !b.has_eir), nNotSet: list.filter((b) => daysNotSet(b, today)).length,
       nPickup, nStuffed, nGated, nLoaded, polLeft, polStopped })
   }
   // worst first (red, amber, green, then grey); bookings still at POL or sailed come last, those with no containers added after them
@@ -154,8 +163,8 @@ export const IMPORT_FILTERS: FilterDef[] = [
   { id: 'all', label: 'All', test: () => true },
   { id: 'over', label: 'Over free days', test: (b) => b.tone === 'red' },
   { id: 'soon', label: 'Ending in 3 days', test: (b) => b.tone === 'amber' },
-  { id: 'notout', label: 'Not out of port', test: (b) => b.boxes.some((x) => x.port_in_on && !x.port_out_on) },
-  { id: 'cfsempty', label: 'Out of CFS, empty not back', test: (b) => b.boxes.some((x) => x.cfs_out_on && !x.empty_return_on) },
+  { id: 'notout', label: 'Not out of port', test: (b, t) => b.boxes.some((x) => x.port_in_on && !came(x.port_out_on, t)) },
+  { id: 'cfsempty', label: 'Out of CFS, empty not back', test: (b, t) => b.boxes.some((x) => came(x.cfs_out_on, t) && !isBack(x, t)) },
   { id: 'missing', label: 'Dates missing', test: (b) => b.datesMissing.length > 0 },
   { id: 'eir', label: 'EIR missing', test: (b) => b.eirMissing },
   { id: 'nobox', label: 'No containers added', test: (b) => b.noBoxes },
@@ -211,7 +220,7 @@ export function dailyList(bookings: MnrBooking[], today: string, eir = true): Da
       if (b.tone === 'red' && b.worst) add('Over free days', b, `${leftText(b.worst)} (${b.worst.container_no ?? 'a box'}, free days ended ${b.worst.free_ends_on ?? ''})`)
       else if (b.tone === 'amber' && b.worst) add('Ending in 3 days', b, `${leftText(b.worst)}, ends ${b.worst.free_ends_on ?? ''}`)
       if (b.nNotSet) add('Free days not set', b, `${b.nNotSet} container${b.nNotSet > 1 ? 's' : ''} here, last day not known: type the free days on the booking or upload the DO`)
-      const notOut = b.boxes.filter((x) => x.port_in_on && !x.port_out_on).length
+      const notOut = b.boxes.filter((x) => x.port_in_on && !came(x.port_out_on, today)).length
       if (notOut) add('Port in but not out of port', b, `${notOut} of ${b.boxes.length} box${b.boxes.length > 1 ? 'es' : ''}`)
       for (const m of b.datesMissing) add('Dates missing', b, m)
       if (eir && b.eirMissing) add('EIR missing', b, 'Empty is back, no EIR copy yet')

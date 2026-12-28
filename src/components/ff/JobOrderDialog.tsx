@@ -57,7 +57,7 @@ export function JobOrderDialog({ shipment, open, onClose, onSent }: { shipment: 
     void (async () => {
       const [{ data: c }, { data: ct }, st, fl] = await Promise.all([
         shipment.cfsId ? supabase.from('cfs').select('id, name, code, mail_to, mail_cc, contact_names, mail_body').eq('id', shipment.cfsId).maybeSingle() : Promise.resolve({ data: null }),
-        supabase.from('ff_containers').select('id, size_type').eq('ff_shipment_id', shipment.dbId as string).order('created_at'),
+        supabase.from('ff_containers').select('id, size_type').eq('ff_shipment_id', shipment.dbId as string).order('created_at').order('id'),
         supabase.rpc('job_order_status', { p_ff: shipment.dbId as string }),
         listFiles(shipment.dbId as string),
       ])

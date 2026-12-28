@@ -1,9 +1,9 @@
-import type { MnrBox } from './rksMnr'
+import { came, isBack, type MnrBox } from './rksMnr'
 import { samePlace } from './rksPendency'
 
 /**
  * "Empty offloading status" (Siddharth, 23 Dec, from his sheet): one line per import booking whose containers are here and not all handed back
- * empty. Everything comes from the dates the MNR team enters: Offloaded = the Empty return date is in; Last day = the last free day of the
+ * empty. Everything comes from the dates the MNR team enters: Offloaded = the Empty return date has come (a later one is a plan); Last day = the last free day of the
  * containers still out (the earliest, when they differ). A booking leaves the list once every empty is back.
  */
 export interface OffloadRow {
@@ -36,7 +36,7 @@ const hasDate = (b: MnrBox) => !!(b.port_in_on || b.port_out_on || b.fpod_in_on 
  * ticked, or a container has already left the CFS or the ICD or come back empty, which cannot happen without a DO (the step is often ticked late).
  * `released`: the ticked bookings; null when they could not be read.
  */
-const outWithDo = (b: MnrBox) => !!(b.cfs_out_on || b.fpod_out_on || b.empty_return_on)
+const outWithDo = (b: MnrBox, today: string) => came(b.cfs_out_on, today) || came(b.fpod_out_on, today) || isBack(b, today)
 export function emptyOffload(boxes: MnrBox[], today: string, released: Set<string> | null = null): Offload {
   const by = new Map<string, MnrBox[]>()
   for (const b of boxes) if (b.booking_type === 'Import' && b.container_id) by.set(b.ff_id, [...(by.get(b.ff_id) ?? []), b])
@@ -47,7 +47,7 @@ export function emptyOffload(boxes: MnrBox[], today: string, released: Set<strin
       if (f.eta && f.eta.slice(0, 10) < today) noDates.push({ ffId: f.ff_id, ref: f.ref })
       continue
     }
-    const back = list.filter((b) => b.empty_return_on), out = list.filter((b) => !b.empty_return_on)
+    const back = list.filter((b) => isBack(b, today)), out = list.filter((b) => !isBack(b, today)) // an empty return typed for a later day is a plan, the container is still out
     if (!out.length) continue
     const lastDay = out.map((b) => b.free_ends_on?.slice(0, 10)).filter((d): d is string => !!d).sort()[0] ?? null
     const days = [...new Set(out.map((b) => b.free_ends_on?.slice(0, 10) ?? null))].sort((a, b) => (a ?? '9999').localeCompare(b ?? '9999'))
@@ -55,7 +55,7 @@ export function emptyOffload(boxes: MnrBox[], today: string, released: Set<strin
       ffId: f.ff_id, ref: f.ref, customer: f.customer ?? '', line: f.line_name ?? '',
       loc: samePlace(f.pod, f.fpod, f.pod_port_id, f.fpod_port_id) ? place(f.pod) : place(f.fpod),
       booked: countText(list), offloaded: back.length ? countText(back) : '0', balance: countText(out), nBooked: list.length, nOffloaded: back.length, nBalance: out.length,
-      doOut: list.some(outWithDo) || (released ? released.has(f.ff_id) : null),
+      doOut: list.some((b) => outWithDo(b, today)) || (released ? released.has(f.ff_id) : null),
       lastDay, left: lastDay ? dayNum(lastDay) - dayNum(today) : null,
       due: days.map((day) => { const l = out.filter((b) => (b.free_ends_on?.slice(0, 10) ?? null) === day); return { day, left: day ? dayNum(day) - dayNum(today) : null, nos: l.map((b) => b.container_no ?? 'No number').sort(), size: countText(l) } }),
     })

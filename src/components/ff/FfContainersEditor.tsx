@@ -17,6 +17,9 @@ import { clearContainerNo, insertBlankContainers, NOT_SAVED, saveContainer, show
 import { useContainerRights } from '../../lib/containerRights'
 import { useFfKind } from '../../lib/company'
 import { ContainerExtras } from './ContainerExtras'
+import { BoxPasteReview } from './BoxPasteReview'
+import { numbersOnly, planPaste, readBoxList, type PastedBox, type PastePlan } from '../../lib/containerPaste'
+import { packagesProblem, sealElsewhere, vgmProblem, weightDoubts, weightProblem } from '../../lib/boxChecks'
 import { DeleteButton } from '../ui/DeleteButton'
 
 type Draft = { container_no: string; type: string; seal: string; custom: string; packages: string; net: string; gross: string; vgm: string; tare: string }
@@ -88,8 +91,9 @@ export function FfContainersEditor({ shipment, hideDates }: { shipment: FfShipme
   const defaultType = (() => {
     const last = [...rows].reverse().find((r) => (r.size_type ?? '').trim())?.size_type?.trim()
     if (last) return last
-    const own = (shipment.containerType ?? '').trim()
-    return own && (!types.length || types.some((t) => t.name === own)) ? own : null
+    // the booking keeps its type in one of two fields, depending on how it was made (package 069: "Size of container" was not read)
+    const fits = (own: string) => !!own && (!types.length || types.some((t) => t.name === own))
+    return [shipment.containerType, shipment.sizeOfContainer].map((v) => (v ?? '').trim()).find(fits) ?? null
   })()
 
   /**
@@ -122,7 +126,7 @@ export function FfContainersEditor({ shipment, hideDates }: { shipment: FfShipme
   const addMissing = async (): Promise<void> => {
     if (!shipment.dbId || missing < 1) return
     setBusy(true)
-    const err = await insertBlankContainers(shipment.dbId, Array.from({ length: missing }, () => defaultType))
+    const err = await insertBlankContainers(shipment.dbId, Array.from({ length: missing }, () => addType || defaultType))
     setBusy(false)
     setMsg(err ?? '')
     await load()
@@ -130,47 +134,55 @@ export function FfContainersEditor({ shipment, hideDates }: { shipment: FfShipme
   }
 
   /**
-   * Final decisions (15 Dec): paste a column of container numbers (from Excel or a mail) into a Container no. cell and the numbers
-   * fill the rows in order from that row. Numbers that fail the format or the ISO 6346 check digit are not saved and are listed as a warning.
+   * Final decisions (15 Dec): paste a column of container numbers (from Excel or a mail) into a Container no. cell and the numbers fill the rows in order from
+   * that row. 28 Dec (package 069): the seal, type, packages and weights beside the numbers come along, and before a number that is there is replaced, a row is
+   * added or a line is left out, the list is shown first. Numbers that fail the format or the ISO 6346 check digit are never saved.
    */
-  const pasteNumbers = async (fromId: string, text: string): Promise<void> => {
-    const list = text.split(/[\s,;]+/).map(cleanContainerNo).filter(Boolean)
-    const at = rows.findIndex((r) => r.id === fromId)
-    if (at < 0 || !list.length) return
+  const [review, setReview] = useState<{ list: PastedBox[]; from: number } | null>(null)
+  const savePlan = async (plan: PastePlan[]): Promise<void> => {
+    if (!shipment.dbId) return
     setBusy(true); setMsg(''); setNote('')
-    const problems: string[] = []
+    const problems: string[] = [], failed = new Set<string>()
     let saved = 0
-    const seen = new Set(rows.filter((r, i) => i < at && shownNo(r.container_no)).map((r) => r.container_no as string))
+    const patch = (b: PastedBox) => ({ container_no: b.no, ...(b.type ? { size_type: b.type } : {}), ...(b.seal ? { seal_no: b.seal } : {}), ...(b.custom ? { custom_seal_no: b.custom } : {}),
+      ...(b.packages ? { packages: b.packages } : {}), ...(b.net ? { net_weight_kg: Number(b.net) } : {}), ...(b.gross ? { gross_weight_kg: Number(b.gross) } : {}) })
     try {
-      for (let k = 0; k < list.length; k++) {
-        const row = rows[at + k]
-        const no = list[k]
-        if (!row) { problems.push(`${list.length - k} number${list.length - k === 1 ? '' : 's'} did not fit: add more containers first (${list.slice(k).join(', ')}).`); break }
-        const p = containerNoFormatProblem(no)
-        if (p) { problems.push(p); continue }
-        if (seen.has(no)) { problems.push(`${no} is pasted twice.`); continue }
-        seen.add(no)
-        if (row.container_no === no) continue
-        const bad = await saveContainer(row.id, { container_no: no })
-        if (bad) problems.push(`${no}: ${bad}`)
-        else saved++
+      const fresh = plan.filter((p) => !p.id), total = rows.length + fresh.length
+      if (fresh.length && total > limit) {
+        const { error } = await supabase.from('ff_shipments').update({ number_of_containers: String(total) }).eq('id', shipment.dbId)
+        if (error) { setMsg(error.message); return }
+      }
+      for (const p of plan) {
+        const bad = p.id ? await saveContainer(p.id, patch(p.box)) : (await supabase.from('ff_containers').insert({ ff_shipment_id: shipment.dbId, ...(defaultType ? { size_type: defaultType } : {}), ...patch(p.box) })).error?.message
+        if (bad) { problems.push(`${p.box.no}: ${bad}`); failed.add(p.box.no) } else saved++
       }
     } finally {
       setBusy(false)
       setEditing(null)
-      setMsg(problems.length ? problems.join(' ') : '')
-      setNote(saved ? `${saved} container number${saved === 1 ? '' : 's'} pasted.` : '')
+      setMsg(problems.length ? `Not saved: ${problems.join(' ')}` : '')
+      setNote(saved ? `${saved} container${saved === 1 ? '' : 's'} saved from the list.` : '')
+      setReview((r) => (r && failed.size ? { ...r, list: r.list.filter((b) => failed.has(b.no)) } : null))
       await load()
       await refreshFfShipment(shipment.dbId)
     }
   }
+  const pasteList = (fromId: string, text: string): void => {
+    const list = readBoxList(text), from = Math.max(0, rows.findIndex((r) => r.id === fromId))
+    if (!list.length) { setMsg('No container number was found in what you pasted.'); return }
+    const plan = planPaste(list, rows.map((r) => ({ id: r.id, no: shownNo(r.container_no), type: r.size_type })), from)
+    // numbers alone that simply fill the rows below, as before: saved straight away
+    const plain = numbersOnly(list) && list.every((b) => !b.problem) && plan.every((p, k) => p.id !== null && p.id === rows[from + k]?.id)
+    setMsg(''); setNote('')
+    if (plain) void savePlan(plan)
+    else { setEditing(null); setReview({ list, from }) }
+  }
   const onPasteCell = (id: string) => (e: React.ClipboardEvent) => {
     if (!canEdit || busy) return
     const text = e.clipboardData.getData('text')
-    // one number pasted into the edit box is ordinary typing; two or more fill the rows below
+    // one number pasted into the edit box is ordinary typing; more than that is a list
     if (text.split(/[\s,;]+/).filter(Boolean).length < 2 && editing === id) return
     e.preventDefault()
-    void pasteNumbers(id, text)
+    pasteList(id, text)
   }
 
   const setType = async (c: ContainerRow, type: string) => {
@@ -202,6 +214,7 @@ export function FfContainersEditor({ shipment, hideDates }: { shipment: FfShipme
         .find((r) => !r.ff_shipments.lc_closed && !r.ff_shipments.closed_at && !r.ff_shipments.deleted_at && !r.ff_shipments.is_test && !['Closed', 'Cancelled'].includes(r.ff_shipments.workflow_status ?? ''))
       if (hit) { setMsg(`${typedNo} is already on the ongoing booking ${hit.ff_shipments.ref}. A container can be on one ongoing booking at a time.`); return }
     }
+    const wrong = draftProblems[0]; if (wrong) { setMsg(`Not saved. ${wrong}`); return }
     const net = draft.net.trim() ? Number(draft.net) : null
     if (net != null) { const p = netWeightProblem(net); if (p) { setMsg(p); return } }
     const gross = draft.gross.trim() ? Number(draft.gross) : null
@@ -249,9 +262,22 @@ export function FfContainersEditor({ shipment, hideDates }: { shipment: FfShipme
   const draftTare = tareFor(draft.type)
   const missing = limit > rows.length ? limit - rows.length : 0
 
+  const cur = rows.find((r) => r.id === editing)
+  const changed = (now: unknown, typed: string) => typed.trim() !== '' && String(now ?? '') !== typed.trim()
+  // what cannot be true is not saved (only what is typed now: an older figure does not stop another field); the rest is an amber line
+  const draftProblems = [changed(cur?.packages, draft.packages) ? packagesProblem(draft.packages) : null, weightProblem(draft.net, 'A net weight'), weightProblem(draft.gross, 'A gross weight'),
+    draftTare == null && changed(cur?.vgm_kg, draft.vgm) ? vgmProblem(draft.vgm) : null, changed(cur?.tare_kg, draft.tare) ? weightProblem(draft.tare, 'A tare weight') : null].filter((p): p is string => !!p)
+  const sealBoxes = rows.map((r, i) => ({ id: r.id, name: shownNo(r.container_no) ?? `row ${i + 1}`, seal: r.seal_no, custom: r.custom_seal_no }))
+  const draftDoubts = editing && !draftProblems.length ? [sealElsewhere(sealBoxes, editing, 'seal', draft.seal), sealElsewhere(sealBoxes, editing, 'custom', draft.custom),
+    ...weightDoubts({ type: draft.type, gross: draft.gross, vgm: draftTare == null ? draft.vgm : null })].filter((p): p is string => !!p) : []
+  const checks = [...draftProblems.map((t) => <span key={t} className="block text-accent-coral" role="alert">{t}</span>), ...draftDoubts.map((t) => <span key={t} className="block text-wa" role="note">{t}</span>)]
+  const rowDoubts = rows.flatMap((r, i) => [sealElsewhere(sealBoxes.slice(0, i), r.id, 'seal', r.seal_no), sealElsewhere(sealBoxes.slice(0, i), r.id, 'custom', r.custom_seal_no), ...weightDoubts({ type: r.size_type, gross: r.gross_weight_kg, vgm: tareFor(r.size_type ?? '') == null ? r.vgm_kg : null })]
+    .filter((t): t is string => !!t).map((t) => `${shownNo(r.container_no) ?? `Row ${i + 1}`}: ${t}`))
   const netWarn = draft.net ? netWeightWarning(Number(draft.net)) : null
 
+  const cols = imp ? 7 : 9
   const form = (
+    <>
     <tr className="bg-surface-2/40">
       <td className="px-2 py-2">
         <div className="relative">
@@ -287,6 +313,8 @@ export function FfContainersEditor({ shipment, hideDates }: { shipment: FfShipme
         <Button size="sm" variant="ghost" onClick={() => { setEditing(null); setMsg('') }}>Cancel</Button>
       </td>
     </tr>
+    {checks.length > 0 && <tr className="bg-surface-2/40"><td colSpan={cols} className="px-3 pb-2 text-[12px]" data-testid="box-checks">{checks}</td></tr>}
+    </>
   )
 
   // totals against the booking's own figures (Shipment tab): packages and gross kg
@@ -298,7 +326,6 @@ export function FfContainersEditor({ shipment, hideDates }: { shipment: FfShipme
   if (rows.length && bookedPk && totalPk && Math.abs(totalPk - bookedPk) > 0.001) totalWarn.push(`packages ${totalPk.toLocaleString()} against ${bookedPk.toLocaleString()} on the booking`)
   if (rows.length && bookedNet && totalNet && Math.abs(totalNet - bookedNet) > 0.5) totalWarn.push(`net ${totalNet.toLocaleString()} kg against ${bookedNet.toLocaleString()} kg on the booking`)
   if (rows.length && bookedGross && totalGross && Math.abs(totalGross - bookedGross) > 0.5) totalWarn.push(`gross ${totalGross.toLocaleString()} kg against ${bookedGross.toLocaleString()} kg on the booking`)
-  const cols = imp ? 7 : 9
 
   return (
     <div className="space-y-2">
@@ -329,7 +356,8 @@ export function FfContainersEditor({ shipment, hideDates }: { shipment: FfShipme
           </div>
         )}
       </div>
-      {canEdit && <p className="text-[11px] text-muted">Add containers as quantity × type{canRemove ? ' and remove one with its bin' : ''}.<span className={rks ? 'max-md:hidden' : ''}> To fill the numbers in one go, click the first Container no. cell and paste a column copied from Excel or a mail.</span></p>}
+      {canEdit && <p className="text-[11px] text-muted">Add containers as quantity × type{canRemove ? ' and remove one with its bin' : ''}.<span className={rks ? 'max-md:hidden' : ''}> To fill the numbers in one go, click the first Container no. cell and paste a column copied from Excel or a mail. Type, seal, packages and weights beside the numbers come along.</span></p>}
+      {review && <BoxPasteReview key={review.list.map((b) => b.no).join()} list={review.list} from={review.from} rows={rows} types={types.map((t) => t.name)} booked={limit} busy={busy} onSave={(p) => void savePlan(p)} onClose={() => { setReview(null); setMsg('') }} />}
       {rks && rows.length > 0 && (
         <ul className="space-y-2 md:hidden" data-testid="container-cards">
           {rows.map((c, i) => (!allCards && i >= 4 && editing !== c.id ? null :
@@ -345,6 +373,7 @@ export function FfContainersEditor({ shipment, hideDates }: { shipment: FfShipme
                   <label className="text-muted">Gross kg<TextInput className="mt-0.5" type="number" inputMode="decimal" value={draft.gross} onChange={(e) => setDraft((d) => ({ ...d, gross: e.target.value }))} /></label>
                   <label className="text-muted">Tare kg<TextInput className="mt-0.5" type="number" inputMode="decimal" value={draft.tare} onChange={(e) => setDraft((d) => ({ ...d, tare: e.target.value }))} /></label>
                   {netWarn && <p className="col-span-2 text-wa">{netWarn}</p>}
+                  {checks.length > 0 && <div className="col-span-2">{checks}</div>}
                   <div className="col-span-2 flex justify-end gap-2">
                     {canRemove && <Button size="sm" variant="ghost" className="mr-auto" onClick={() => { if (hidingOn() || window.confirm(`Remove ${shownNo(c.container_no) || `container ${i + 1}`} from this booking?`)) { setEditing(null); void remove(c.id) } }}><Trash2 size={13} /> Remove</Button>}
                     <Button size="sm" variant="ghost" onClick={() => { setEditing(null); setMsg('') }}>Cancel</Button><Button size="sm" onClick={() => void save()}>Save</Button></div>
@@ -373,7 +402,7 @@ export function FfContainersEditor({ shipment, hideDates }: { shipment: FfShipme
           <tbody>
             {rows.map((c) => editing === c.id ? <FormRow key={c.id}>{form}</FormRow> : (
               <tr key={c.id} className={`border-b border-line last:border-0 ${leaving === c.id ? 'm-out-l' : fresh.has(c.id) ? 'm-slide-r' : ''}`}>
-                <td className="px-3 py-2 font-mono text-xs" tabIndex={canEdit ? 0 : undefined} onPaste={onPasteCell(c.id)} title={canEdit ? 'Paste a column of container numbers here to fill this row and the rows below' : undefined}>
+                <td className="px-3 py-2 font-mono text-xs" tabIndex={canEdit ? 0 : undefined} onPaste={onPasteCell(c.id)} title={canEdit ? 'Paste container numbers here, alone or with their type, seal, packages and weights' : undefined}>
                   {shownNo(c.container_no) || (canEdit && editing === null
                     ? <button type="button" onClick={() => startEdit(c)} className="font-sans text-muted underline decoration-dotted hover:text-heading" title="Type the container number">No number yet</button>
                     : <span className="font-sans text-muted">No number yet</span>)}
@@ -418,6 +447,7 @@ export function FfContainersEditor({ shipment, hideDates }: { shipment: FfShipme
         </table>
       </div>
       {totalWarn.length > 0 && <p className="text-xs text-wa" role="alert">The container totals don't match the booking: {totalWarn.join('; ')}.</p>}
+      {rowDoubts.length > 0 && editing === null && <div className="text-xs text-wa" role="note" data-testid="row-doubts">{rowDoubts.slice(0, 4).map((t) => <p key={t}>{t}</p>)}{rowDoubts.length > 4 && <p>And {rowDoubts.length - 4} more to check.</p>}</div>}
       {note && <p className="text-xs text-wa">{note}</p>}
       {msg && <p className="text-xs text-accent-coral">{msg}</p>}
       <RemovedFold kinds={['container']} parent={shipment.dbId} version={rows} onBack={() => { void load(); void refreshFfShipment(shipment.dbId) }} />

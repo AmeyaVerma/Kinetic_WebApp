@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { blankStandIns } from '../../lib/containerSlots'
 import { useContainerRights } from '../../lib/containerRights'
 import { TextInput } from '../ui/Field'
-import { DateBox } from '../ui/DateInput'
+import { DateBox, type Refused } from '../ui/DateInput'
 import { Button } from '../ui/Button'
 import { supabase } from '../../lib/supabaseClient'
 import { bumpLifecycle } from '../../lib/lifecycleProgress'
@@ -34,18 +34,19 @@ export function ContainerDateColumns({ shipment, canEdit: roleOk }: { shipment: 
   const [all, setAll] = useState<Record<string, string>>({})
   const load = useCallback(async () => {
     if (!shipment.dbId) return
-    const { data } = await supabase.from('ff_containers').select('*').eq('ff_shipment_id', shipment.dbId).order('created_at')
+    const { data } = await supabase.from('ff_containers').select('*').eq('ff_shipment_id', shipment.dbId).order('created_at').order('id')
     setRows(blankStandIns((data as Row[]) ?? []))
   }, [shipment.dbId])
   useEffect(() => { void load() }, [load])
 
-  const save = async (field: string, changes: { id: string; d: string | null; old: string | null }[]) => {
+  const save = async (field: string, changes: { id: string; d: string | null; old: string | null }[]): Promise<Refused | void> => {
     if (!shipment.dbId || changes.length === 0) return
     setMsg('')
     const { error } = await supabase.rpc('set_ff_container_dates', { p_ff: shipment.dbId, p_field: field, p_rows: changes })
-    if (error) setMsg(error.message)
+    if (error && changes.length > 1) setMsg(error.message)
     await load()
     bumpLifecycle(shipment.dbId)
+    if (error) return { refused: error.message }
   }
 
   // order warnings: within one container, a later column dated before an earlier one
@@ -89,7 +90,7 @@ export function ContainerDateColumns({ shipment, canEdit: roleOk }: { shipment: 
                 {cols.map((c) => (
                   <td key={c.field} className="px-2 py-1.5">
                     <DateBox disabled={!canEdit} aria-label={`${c.label ?? c.field} for ${r.container_no ?? 'container'}`} className="w-32 rounded-btn border border-line bg-card px-1.5 py-1 text-xs"
-                      value={r[c.field] ?? ''} onChange={(e) => void save(c.field, [{ id: r.id, d: e.target.value || null, old: r[c.field] ?? null }])} />
+                      value={r[c.field] ?? ''} onChange={(e) => save(c.field, [{ id: r.id, d: e.target.value || null, old: r[c.field] ?? null }])} />
                   </td>
                 ))}
               </tr>

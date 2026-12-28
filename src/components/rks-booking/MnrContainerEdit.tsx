@@ -1,7 +1,7 @@
 import { shownNo } from '../../lib/containerSlots'
 import { cleanContainerNo } from '../../lib/entryRules'
 import { ContainerNoTick } from '../ui/ContainerNoTick'
-import { leftText, leftTone, type MnrBooking, type MnrBox, type Tone } from '../../lib/rksMnr'
+import { isBack, leftText, leftTone, type MnrBooking, type MnrBox, type Tone } from '../../lib/rksMnr'
 import { DateInput } from '../ui/DateInput'
 import { bkDate } from './ui'
 import { useMnrDates, val } from './useMnrDates'
@@ -16,12 +16,12 @@ function infoLine(x: MnrBox, imp: boolean): string {
     x.seal_no ? `Seal ${x.seal_no}` : '', x.custom_seal_no ? `Custom seal ${x.custom_seal_no}` : '',
     x.packages ? `${x.packages} pkgs` : '', kg !== null && Number.isFinite(kg) ? `${kg.toLocaleString('en-IN')} kg` : '',
     x.return_depot ? `${imp ? 'Return depot' : 'Depot'} ${x.return_depot}` : '', x.transporter ? `Transporter ${x.transporter}` : '',
-    imp && x.empty_return_on ? (x.has_eir ? 'EIR in' : 'EIR missing') : '',
+    imp && isBack(x) ? (x.has_eir ? 'EIR in' : 'EIR missing') : '',
   ].filter(Boolean).join(' · ')
 }
 
 export function MnrContainerEdit({ b, onSaved, info = false }: { b: MnrBooking; onSaved: () => Promise<void>; info?: boolean }) {
-  const { canEdit, locked, imp, cols, busy, msg, nos, setNos, saveDates, saveNo, warnings } = useMnrDates(b, onSaved)
+  const { canEdit, locked, imp, cols, busy, msg, nos, setNos, saveCell, undo, saveNo, warnings } = useMnrDates(b, onSaved)
 
   return (
     <div data-testid="mnr-edit">
@@ -35,7 +35,7 @@ export function MnrContainerEdit({ b, onSaved, info = false }: { b: MnrBooking; 
               {cols.map((c) => {
                 const same = b.boxes.every((x) => val(x, c) && val(x, c) === val(b.boxes[0], c)) ? (val(b.boxes[0], c) ?? '') : ''
                 return <td key={c.field} className="py-1.5"><DateInput aria-label={`${c.label} for every container`} value={same} className="w-32" disabled={busy}
-                  onChange={(v) => { if (v) void saveDates(c, b.boxes.filter((x) => val(x, c) !== v).map((x) => ({ id: x.container_id as string, d: v, old: val(x, c) }))) }} /></td>
+                  onChange={(v) => (v ? saveCell(c, b.boxes.filter((x) => val(x, c) !== v).map((x) => ({ id: x.container_id as string, d: v, old: val(x, c) }))) : { refused: '' })} /></td>
               })}
               {imp && <td />}
             </tr>
@@ -60,17 +60,17 @@ export function MnrContainerEdit({ b, onSaved, info = false }: { b: MnrBooking; 
                     </span>
                   ) : <span className="bk-mono">{shown ?? 'No number yet'} <span className="bk-caption">{x.size_type}</span></span>}
                   {x.damage ? <span className="ml-2 text-[11px] font-semibold text-red-700">Damage</span> : null}
-                  {info && infoLine(x, imp) && <div className={`bk-caption mt-0.5 max-w-[22rem] whitespace-normal ${imp && x.empty_return_on && !x.has_eir ? 'text-amber-700' : ''}`}>{infoLine(x, imp)}</div>}
+                  {info && infoLine(x, imp) && <div className={`bk-caption mt-0.5 max-w-[22rem] whitespace-normal ${imp && isBack(x) && !x.has_eir ? 'text-amber-700' : ''}`}>{infoLine(x, imp)}</div>}
                 </td>
                 {cols.map((c) => (
                   <td key={c.field} className="py-1.5">
                     {canEdit
                       ? <DateInput aria-label={`${c.label}, ${shown ?? 'container'}`} value={val(x, c) ?? ''} className="w-32" disabled={busy}
-                          onChange={(v) => void saveDates(c, [{ id, d: v || null, old: val(x, c) }])} />
+                          onChange={(v) => saveCell(c, [{ id, d: v || null, old: val(x, c) }])} />
                       : <span className="bk-mono">{bkDate(val(x, c), true) || '–'}</span>}
                   </td>
                 ))}
-                {imp && <td className={TONE[leftTone(x)]}>{x.empty_return_on ? '' : leftText(x)}</td>}
+                {imp && <td className={TONE[leftTone(x)]}>{isBack(x) ? '' : leftText(x)}</td>}
               </tr>
             )
           })}
@@ -78,7 +78,7 @@ export function MnrContainerEdit({ b, onSaved, info = false }: { b: MnrBooking; 
       </table>
       </div>
       {warnings.map((w) => <p key={w} className="bk-note bk-note-warn mt-2">Check: {w} It does not stop the save.</p>)}
-      {msg && <p className="bk-caption mt-2" role="status">{msg}</p>}
+      {msg && <p className="bk-caption mt-2" role="status">{msg}{undo && <button type="button" disabled={busy} className="bk-link ml-3" onClick={() => void undo()}>Undo</button>}</p>}
       <p className="bk-caption mt-1">{canEdit ? 'Dates and numbers saved here are the booking\'s own: the Container info tab and the Lifecycle steps show the same. A future date is a plan; the step ticks once every container date has come.' : locked ? CLOSED_DATES_NOTE : 'Company staff change container dates.'}</p>
     </div>
   )

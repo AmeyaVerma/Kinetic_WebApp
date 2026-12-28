@@ -25,6 +25,7 @@ import { PartyKycBlockLine } from '../kyc/KycBlock'
 import { cutoffToSave } from '../../lib/rksCutoff'
 import { cleanContainerNo, containerNoFormatProblem } from '../../lib/entryRules'
 import { bigMoves, dateProblem } from '../../lib/bookingDates'
+import { MANY, averageDoubt } from '../../lib/boxChecks'
 import { useFeature } from '../../lib/features'
 import { useSailingDates } from './SailingDates'
 import { ContainerNoTick } from '../ui/ContainerNoTick'
@@ -145,6 +146,7 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
 
   const sea = form.mode.startsWith('Sea')
   const fcl = form.mode === 'Sea FCL'
+  const heavy = averageDoubt(form.grossWeight, form.cons.length, new Set(form.cons.map((x) => x.type.trim())).size === 1 ? form.cons[0].type : null)
   const portMaster = form.mode === 'Air' ? 'air_port' : 'sea_port'
   const podIsPol = same(form.loading, form.destination)
   // Ameya 20 Dec: the voyage comes from the vessel's voyages in master data, or is added in a pop-up; its dates fill ETD and ETA
@@ -453,6 +455,7 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
                   <Field label="Packages"><input className="bk-input" value={form.packages} onChange={(e) => set('packages', e.target.value)} /></Field>
                   <Field label="Gross weight (kg)"><input className="bk-input bk-mono" inputMode="decimal" value={form.grossWeight} onChange={(e) => set('grossWeight', e.target.value.replace(/[^0-9.]/g, ''))} /></Field>
                 </div>
+                {fcl && heavy && <p className="mt-2 text-[12px] font-medium text-warning" role="note">{heavy}</p>}
                 {fcl && (
                   <div className="mt-4">
                     {/* Final decisions (15 Dec): containers are booked as quantity × type (10 × 20GP, 3 × 40HC). Blank rows of those types follow; numbers can wait. */}
@@ -497,6 +500,7 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
                     <div className="mt-2 flex gap-2">
                       <span className="bk-caption self-center">{form.cons.length ? 'Container numbers can stay blank and be typed later on the booking.' : 'Add the containers as quantity × type: one row is made for each.'}</span>
                     </div>
+                    {form.cons.length > MANY && <p className="mt-1 text-[12px] font-medium text-warning" role="note">{form.cons.length} containers on one booking. Is that right?</p>}
                   </div>
                 )}
               </BkCard>

@@ -13,6 +13,7 @@ export function WeightCell({
   disabled,
   bare,
   label,
+  problem,
 }: {
   value: string
   onChange: (v: string) => void
@@ -22,22 +23,28 @@ export function WeightCell({
   bare?: boolean
   /** what it is, for a screen reader: a cell in a table has no label of its own */
   label?: string
+  /** why what is typed cannot be a weight, or null: it is then not taken and the last good weight comes back */
+  problem?: (v: string) => string | null
 }) {
   const [draft, setDraft] = useState(value)
   useEffect(() => setDraft(value), [value])
+  const [no, setNo] = useState('')
 
   const commit = () => {
+    const why = draft.trim() !== value.trim() ? problem?.(draft) : null
+    setNo(why ? `Not taken. ${why}` : ''); if (why) { setDraft(value); return }
     if (draft.trim() === '') {
       if (value !== '') onChange('')
       return
     }
-    const n = parseFloat(draft)
+    const n = parseFloat(draft.replace(/[,\s]/g, ''))
     const formatted = Number.isFinite(n) ? n.toFixed(2) : draft
     setDraft(formatted)
     if (formatted !== value) onChange(formatted)
   }
 
   return (
+    <div>
     <div className="relative">
       <input
         type="text"
@@ -56,6 +63,8 @@ export function WeightCell({
       <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[10px] text-muted">
         kg
       </span>
+    </div>
+    {no && <p role="alert" className="mt-0.5 max-w-[12rem] whitespace-normal text-[11px] leading-tight text-danger">{no}</p>}
     </div>
   )
 }

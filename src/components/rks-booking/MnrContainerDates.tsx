@@ -4,7 +4,7 @@ import { cleanContainerNo } from '../../lib/entryRules'
 import { LAST_DAY, readGateList, type GateLine, type GateState } from '../../lib/containerDates'
 import { readDoAgain } from '../../lib/ffDocs'
 import { ContainerNoTick } from '../ui/ContainerNoTick'
-import { daysNotSet, type MnrBooking, type MnrBox } from '../../lib/rksMnr'
+import { daysNotSet, isBack, plannedBack, type MnrBooking, type MnrBox } from '../../lib/rksMnr'
 import { Button } from '../ui/Button'
 import { DateInput } from '../ui/DateInput'
 import { useMnrDates, val } from './useMnrDates'
@@ -38,20 +38,21 @@ const Pill = ({ tone, children }: { tone: PillTone; children: React.ReactNode })
 
 /** The last day to give the empty back, coloured like the MNR list: over is red, 3 or fewer days left is amber. */
 function LastDay({ x }: { x: MnrBox }) {
-  if (x.empty_return_on) return <Pill tone="green">Back</Pill>
-  if (daysNotSet(x)) return <Pill tone="red">Free days not set</Pill>
-  if (!x.free_ends_on) return <span className="text-text-muted" title="Counted once the container has arrived, or the DO is in">—</span>
+  if (isBack(x)) return <Pill tone="green">Back</Pill>
+  const plan = plannedBack(x), planned = plan ? <span className="mt-0.5 block text-[11.5px] text-warning">Return planned {bkDate(plan)}, not back yet</span> : null
+  if (daysNotSet(x)) return <span className="inline-block"><Pill tone="red">Free days not set</Pill>{planned}</span>
+  if (!x.free_ends_on) return planned ?? <span className="text-text-muted" title="Counted once the container has arrived, or the DO is in">—</span>
   const left = x.days_left ?? 0
   return (
     <span className="inline-block"><Pill tone={left < 0 ? 'red' : left <= 3 ? 'amber' : 'green'}>{bkDate(x.free_ends_on)}</Pill>
-      <span className="mt-0.5 block text-[11.5px] text-text-muted">{left < 0 ? `${plural(-left, 'day')} over` : left === 0 ? 'Today' : `${plural(left, 'day')} left`}</span></span>
+      <span className="mt-0.5 block text-[11.5px] text-text-muted">{left < 0 ? `${plural(-left, 'day')} over` : left === 0 ? 'Today' : `${plural(left, 'day')} left`}</span>{planned}</span>
   )
 }
 
 const ALL_TICK = 'h-[18px] w-[18px] shrink-0 cursor-pointer accent-primary'
 
 export function MnrContainerDates({ b, onSaved }: { b: MnrBooking; onSaved: () => Promise<void> }) {
-  const { canEdit, canEditNo, locked, imp, onward, cols, busy, msg, nos, setNos, saveDates, undo, saveNo, warnings } = useMnrDates(b, onSaved)
+  const { canEdit, canEditNo, locked, imp, onward, cols, busy, msg, nos, setNos, saveDates, saveCell, undo, saveNo, warnings } = useMnrDates(b, onSaved)
   const [allWarnings, setAllWarnings] = useState(false)
   const [ticked, setTicked] = useState<Set<string>>(new Set())
   // what the ticked containers and the pasted list are about; the empty return is what is entered most
@@ -119,8 +120,8 @@ export function MnrContainerDates({ b, onSaved }: { b: MnrBooking; onSaved: () =
             <thead>
               <tr>
                 <th className="cd-first"><span className="flex items-center gap-3">{canEdit && <input type="checkbox" aria-label="Tick every container that is not back" className={ALL_TICK}
-                  checked={picked.length > 0 && b.boxes.every((x) => ticked.has(x.container_id as string) || (imp && !!x.empty_return_on))}
-                  onChange={(e) => { setAsk(false); setTicked(e.target.checked ? new Set(b.boxes.filter((x) => !imp || !x.empty_return_on).map((x) => x.container_id as string)) : new Set()) }} />}Container</span></th>
+                  checked={picked.length > 0 && b.boxes.every((x) => ticked.has(x.container_id as string) || (imp && isBack(x)))}
+                  onChange={(e) => { setAsk(false); setTicked(e.target.checked ? new Set(b.boxes.filter((x) => !imp || !isBack(x)).map((x) => x.container_id as string)) : new Set()) }} />}Container</span></th>
                 {cols.map((c) => { const done = b.boxes.filter((x) => val(x, c)).length; return <th key={c.field}>{c.label}<span className={`mt-0.5 block text-[11px] font-normal normal-case tracking-normal tabular-nums ${done === n ? 'text-success' : 'text-text-muted'}`}>{done} of {n}</span></th> })}
                 {imp && <th className="max-md:hidden">Last day</th>}
               </tr>
@@ -156,7 +157,7 @@ export function MnrContainerDates({ b, onSaved }: { b: MnrBooking; onSaved: () =
                     {cols.map((c) => (
                       <td key={c.field}>
                         {canEdit
-                          ? <DateInput aria-label={`${c.label}, ${shown ?? 'container'}`} value={val(x, c) ?? ''} disabled={busy} className="cd-date-wrap" inputClassName="cd-date cd-quiet" placeholder="—" onChange={(v) => void saveDates(c, [{ id, d: v || null, old: val(x, c) }])} />
+                          ? <DateInput aria-label={`${c.label}, ${shown ?? 'container'}`} value={val(x, c) ?? ''} disabled={busy} className="cd-date-wrap" inputClassName="cd-date cd-quiet" placeholder="—" onChange={(v) => saveCell(c, [{ id, d: v || null, old: val(x, c) }])} />
                           : <span className={`tabular-nums ${val(x, c) ? 'text-text' : 'text-text-muted'}`}>{bkDate(val(x, c), true) || '—'}</span>}
                       </td>
                     ))}

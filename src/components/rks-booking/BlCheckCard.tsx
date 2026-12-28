@@ -69,7 +69,7 @@ export function BlCheckCard({ shipment: f, files, onChanged }: { shipment: FfShi
 
   const loadBoxes = useCallback(async () => {
     if (!f.dbId) return
-    const { data } = await supabase.from('ff_containers').select('container_no, size_type, seal_no, packages, net_weight_kg, gross_weight_kg').eq('ff_shipment_id', f.dbId).order('created_at')
+    const { data } = await supabase.from('ff_containers').select('container_no, size_type, seal_no, packages, net_weight_kg, gross_weight_kg').eq('ff_shipment_id', f.dbId).order('created_at').order('id')
     setBoxes(((data as { container_no: string | null; size_type: string | null; seal_no: string | null; packages: string | null; net_weight_kg: number | null; gross_weight_kg: number | null }[] | null) ?? [])
       .map((c) => ({ no: shownNo(c.container_no), seal: c.seal_no, packages: c.packages, gross_kg: c.gross_weight_kg, net_kg: c.net_weight_kg, type: c.size_type })))
   }, [f.dbId])

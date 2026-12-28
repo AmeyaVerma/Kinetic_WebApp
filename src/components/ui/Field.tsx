@@ -1,5 +1,6 @@
-import type { InputHTMLAttributes, ReactNode, SelectHTMLAttributes, TextareaHTMLAttributes } from 'react'
+import type { ChangeEvent, InputHTMLAttributes, ReactNode, SelectHTMLAttributes, TextareaHTMLAttributes } from 'react'
 import { DateBox } from './DateInput'
+import { DateTimeInput } from './DateTimeInput'
 
 const inputCls =
   'w-full rounded-btn border border-line bg-surface px-3.5 py-2.5 text-sm text-heading placeholder:text-muted focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary'
@@ -31,6 +32,9 @@ export function TextInput({ className, ...rest }: InputHTMLAttributes<HTMLInputE
   const step = rest.type === 'number' && rest.step === undefined ? 'any' : rest.step
   // Siddharth 49/58/68: every date box is the shared DD/MM/YYYY box, never the browser's own (US order on many computers)
   if (rest.type === 'date') { const { value, defaultValue, ...dateRest } = rest; return <DateBox {...dateRest} value={value as string | undefined} defaultValue={defaultValue as string | undefined} className={className ? `${inputCls} ${className}` : inputCls} /> }
+  // package 069: the same for a date with a time
+  if (rest.type === 'datetime-local' && rest.value !== undefined) return <DateTimeInput value={String(rest.value ?? '').slice(0, 16)} disabled={rest.disabled} aria-label={rest['aria-label']} className={className} boxClassName={inputCls}
+    onChange={(v) => rest.onChange?.({ target: { value: v, name: rest.name ?? '' }, currentTarget: { value: v, name: rest.name ?? '' } } as unknown as ChangeEvent<HTMLInputElement>)} />
   return <input className={className ? `${inputCls} ${className}` : inputCls} {...rest} step={step} />
 }
 

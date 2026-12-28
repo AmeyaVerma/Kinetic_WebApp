@@ -24,6 +24,7 @@ import {
   partyTexts, podIsPol, pricedLine, sailedBeforeBooking, transitDays, wholeNumber,
   agentAsked, withAskedAgents, type NvForm, type NvPick, type NvStep,
 } from './nvoccRules'
+import { MANY, averageDoubt } from '../../lib/boxChecks'
 import { FreeDaysFields, freeSummary, typedRows, useStandardFree, type StandardFree } from './FreeDaysFields'
 
 interface Props {
@@ -452,6 +453,7 @@ function ContainersStep({ form, set, free, msds, setMsds }: { form: NvForm; set:
   const upd = (i: number, patch: Partial<{ type: string; count: string }>) => set('boxes', lines.map((l, j) => (j === i ? { ...l, ...patch } : l)))
   const problems = boxLineProblems(lines)
   const total = lines.reduce((s, l) => s + (wholeNumber(l.count) ?? 0), 0)
+  const heavy = averageDoubt(form.grossWeight, total, new Set(lines.map((l) => l.type.trim())).size === 1 ? lines[0].type : null)
   const dupe = (i: number) => !!lines[i].type.trim() && lines.findIndex((l) => l.type.trim() === lines[i].type.trim()) !== i
   return (
     <>
@@ -477,6 +479,7 @@ function ContainersStep({ form, set, free, msds, setMsds }: { form: NvForm; set:
             </button>
             {lines.length > 0 && !problems.length && <span className="bk-caption">{total} container{total === 1 ? '' : 's'} in all. Box numbers are allocated after the booking is made.</span>}
           </div>
+          {total > MANY && <p className="text-[12px] font-medium text-warning" role="note">{total} containers on one booking. Is that right?</p>}
         </div>
       </BkCard>
       <BkCard title="Free days, yard and surveyor">
@@ -501,6 +504,7 @@ function ContainersStep({ form, set, free, msds, setMsds }: { form: NvForm; set:
             <MasterPicker master="package_type" value={form.packageType} onPick={(p) => set('packageType', p.name)} onClear={() => set('packageType', '')} placeholder="Bundles, cartons, pallets" />
           </Field>
           <Field label="Gross weight (kg)"><input className="bk-input" inputMode="decimal" value={form.grossWeight} onChange={(e) => set('grossWeight', e.target.value.replace(/[^0-9.]/g, ''))} /></Field>
+          {heavy && <p className="text-[12px] font-medium text-warning sm:col-span-3" role="note">{heavy}</p>}
           <Field label="Hazardous cargo" wide>
             <Tick checked={form.hazardous} onChange={(v) => set('hazardous', v)} label="This cargo is hazardous" />
           </Field>

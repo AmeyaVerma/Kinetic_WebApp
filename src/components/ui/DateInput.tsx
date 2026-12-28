@@ -3,6 +3,10 @@ import { CalendarDays } from 'lucide-react'
 import { newKeys } from '../../lib/tabArrows'
 import { fmtInputDate, parseInputDate } from './format'
 
+/** What a save that did not go through hands back: the date box puts the saved date back and says why under itself. An empty reason puts it back quietly. */
+export interface Refused { refused: string }
+const refusal = (x: unknown): string | null => (x && typeof x === 'object' && 'refused' in x ? String((x as Refused).refused) : null)
+
 /**
  * The one date box of the app (Siddharth 49, 58, 68): it shows and accepts DD/MM/YYYY ("08/12/2026"), never the browser's
  * US order. `value` and `onChange` use YYYY-MM-DD (or '' for empty), the same as <input type="date">, so what is saved does not change.
@@ -10,9 +14,10 @@ import { fmtInputDate, parseInputDate } from './format'
  * so picking still works with a mouse or on a phone.
  * `className` sits on the outer box (width, margins); `inputClassName` styles the box itself.
  */
-export function DateInput({ value, onChange, id, name, disabled, required, readOnly, autoFocus, min, max, title, className = '', inputClassName, placeholder = 'DD/MM/YYYY', onBlurDone, onBad, 'aria-describedby': describedBy, 'aria-label': ariaLabel, ...rest }: {
+export function DateInput({ value, onChange: onSave, id, name, disabled, required, readOnly, autoFocus, min, max, title, className = '', inputClassName, placeholder = 'DD/MM/YYYY', onBlurDone, onBad, 'aria-describedby': describedBy, 'aria-label': ariaLabel, ...rest }: {
   value: string
-  onChange: (v: string) => void
+  /** A save may answer with { refused } (or a promise of it): the date that is really saved then comes back, with the reason under the box. */
+  onChange: (v: string) => unknown
   id?: string
   name?: string
   disabled?: boolean
@@ -37,6 +42,18 @@ export function DateInput({ value, onChange, id, name, disabled, required, readO
   const [bad, setBad] = useState(false)
   const [why, setWhy] = useState(''), noteId = useId(), box = useRef<HTMLInputElement>(null)
   const picker = useRef<HTMLInputElement>(null)
+  const [notSaved, setNotSaved] = useState(''), saved = useRef(value), turn = useRef(0)
+  saved.current = value
+  useEffect(() => setNotSaved(''), [value])
+  const onChange = (v: string) => {
+    const mine = ++turn.current; setNotSaved('')
+    // one step later, so that a date read back from the server is already in `value`
+    void Promise.resolve(onSave(v)).then((x) => setTimeout(() => {
+      const no = refusal(x); if (no === null || mine !== turn.current) return
+      setText(fmtInputDate(saved.current))
+      if (no) setNotSaved(`${v ? fmtInputDate(v) : 'The empty date is'} not saved. ${no.replace(/^Not saved\.?:?\s*/, '')}`)
+    }, 0), () => undefined)
+  }
   useEffect(() => { setText(fmtInputDate(value)); setBad(false) }, [value])
 
   const commit = (): string => {
@@ -52,7 +69,7 @@ export function DateInput({ value, onChange, id, name, disabled, required, readO
     return iso
   }
   /** the screens that give onBad say it themselves */
-  const note = bad && !onBad && newKeys() ? why : ''
+  const note = bad && !onBad && newKeys() ? why : bad ? '' : notSaved
 
   return (
     <div className={`relative ${className}`}>
@@ -148,7 +165,7 @@ export function DateBox({ value, defaultValue, onChange, onBlur, className = '',
       value={current}
       className={`${wrap} ${outer.join(' ')}`}
       inputClassName={inner.length ? inner.join(' ') : undefined}
-      onChange={(v) => { if (!controlled) setOwn(v); onChange?.(fake(v) as unknown as ChangeEvent<HTMLInputElement>) }}
+      onChange={(v) => { if (!controlled) setOwn(v); return onChange?.(fake(v) as unknown as ChangeEvent<HTMLInputElement>) }}
       onBlurDone={onBlur ? (v) => { setTimeout(() => blurRef.current?.(fake(v) as unknown as FocusEvent<HTMLInputElement>), 0) } : undefined}
     />
   )

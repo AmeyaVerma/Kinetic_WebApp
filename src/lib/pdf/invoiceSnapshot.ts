@@ -222,7 +222,7 @@ export async function loadInvoiceSnapshot(invoiceId: string, { asTax = false, dr
 export async function loadRksShipment(ffId: string, base?: InvoiceSnapshot['shipment'], withDates = false): Promise<RksShipment> {
   const [{ data: x }, { data: cn }, { data: cs }] = await Promise.all([
     supabase.from('ff_shipments').select('mode, booking_type, hbl_no, shipper, consignee, port_of_loading, origin, destination, fpod, vessel_name, voyage_no, number_of_containers, size_of_container, container_type, pol_etd, pod_eta').eq('id', ffId).maybeSingle(),
-    supabase.from('ff_containers').select('container_no, size_type').eq('ff_shipment_id', ffId).order('created_at'),
+    supabase.from('ff_containers').select('container_no, size_type').eq('ff_shipment_id', ffId).order('created_at').order('id'),
     supabase.from('company_settings').select('cin').maybeSingle(),
   ])
   const r = (x ?? {}) as Record<string, string | null>
