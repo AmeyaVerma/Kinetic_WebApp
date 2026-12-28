@@ -1,6 +1,6 @@
 # fr/006-keyboard-contrast-privacy (Fedrex Terminals)
 
-Status: ready, waiting for Siddharth's yes. No SQL, no server function.
+Status: LIVE, 28 Dec 2026, approved by Siddharth. No SQL, no server function.
 
 ## What changed
 1. **Keyboard.** The rules Kinetic and RKS already have now hold at Fedrex: Tab stays inside an open window and goes back to the button after it closes, arrow keys move between tabs, a table row that opens on a click also opens with Enter.
