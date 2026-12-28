@@ -30,6 +30,11 @@ export const RKS_DETAILS: OwnDetails = {
   pan: 'AAOCR7670N',
 }
 
+/** Kinetic's freight imports: name, GST and PAN as on its invoices. No address, mobile or mail is given for BLs yet, so an empty part is not looked for. */
+export const KINETIC_DETAILS: OwnDetails = { name: 'Kinetic International Logistics Pvt Ltd', nameKey: 'KINETICINTERNATIONALLOGISTICS', address: [], mobile: '', mail: '', gst: '27AAJCK5409R1ZT', pan: 'AAJCK5409R' }
+/** The details of a company by its portal code; null for one whose BLs are not checked. */
+export const ownDetailsOf = (code: string | null | undefined): OwnDetails | null => (code === 'rks' ? RKS_DETAILS : code === 'kinetic' ? KINETIC_DETAILS : null)
+
 export interface DetailIssue { part: string; problem: 'missing' | 'wrong'; found?: string }
 
 const tight = (v: string) => v.toUpperCase().replace(/[^A-Z0-9]/g, '')
@@ -53,9 +58,9 @@ export function ownDetailIssues(block: string | null | undefined, d: OwnDetails 
   if (lostParts.length) out.push({ part: `Address (${lostParts.join(', ')})`, problem: 'missing' })
   // mobile: any 10-digit Indian mobile number (with or without +91, spaces or dashes)
   const mobilesIn = (v: string) => [...v.replace(/(?<=\d)[\s-](?=\d)/g, '').matchAll(/(?:\+?91)?([6-9]\d{9})(?!\d)/g)].map((m) => m[1])
-  { const m = mobilesIn(text); if (!m.includes(d.mobile) && (m.length || !mobilesIn(all).includes(d.mobile))) out.push({ part: 'Mobile', problem: m.length ? 'wrong' : 'missing', found: m[0] }) }
+  if (d.mobile) { const m = mobilesIn(text); if (!m.includes(d.mobile) && (m.length || !mobilesIn(all).includes(d.mobile))) out.push({ part: 'Mobile', problem: m.length ? 'wrong' : 'missing', found: m[0] }) }
   const mailsIn = (v: string) => [...v.matchAll(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi)].map((m) => m[0].toLowerCase())
-  { const m = mailsIn(text); if (!m.includes(d.mail.toLowerCase()) && (m.length || !mailsIn(all).includes(d.mail.toLowerCase()))) out.push({ part: 'Mail', problem: m.length ? 'wrong' : 'missing', found: m[0] }) }
+  if (d.mail) { const m = mailsIn(text); if (!m.includes(d.mail.toLowerCase()) && (m.length || !mailsIn(all).includes(d.mail.toLowerCase()))) out.push({ part: 'Mail', problem: m.length ? 'wrong' : 'missing', found: m[0] }) }
   // GST and PAN also when the box ran them together with the label or the next word ("GSTNO:27AAOCR7670N1ZE", "PANAAOCR7670N")
   const gstsIn = (v: string) => [...v.toUpperCase().matchAll(/\d{2}[A-Z]{5}\d{4}[A-Z][0-9A-Z]Z[0-9A-Z]/g)].map((m) => m[0])
   // 18 Dec: our GST split by spaces or line breaks ("27AAOCR 7670N1ZE") is still our GST

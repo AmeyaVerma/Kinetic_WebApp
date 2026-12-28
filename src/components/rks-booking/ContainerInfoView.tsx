@@ -13,7 +13,7 @@ import { BkCard, bkDate } from './ui'
 import { ContainerPanel } from './ContainerPanel'
 import { OneDocFlagFor } from './OneDocFlag'
 import { samePlace } from '../../lib/rksPendency'
-import { useCompanyKind } from '../../lib/company'
+import { useFfKind } from '../../lib/company'
 import { useFeature } from '../../lib/features'
 import { CLOSED_DATES_NOTE, bookingLockedFor } from '../../lib/bookingLock'
 import { useClosedDateGrant } from '../../lib/closedDateGrant'
@@ -42,7 +42,7 @@ const EXPORT: Col[] = [
  * The dates are the same ones the Lifecycle container steps use (set_ff_container_dates).
  */
 export function ContainerInfoView({ shipment: f }: { shipment: FfShipment }) {
-  const isRks = useCompanyKind() === 'rks' // the BL checker is RKS only; Kinetic's screen stays as it was
+  const isRks = useFfKind() === 'rks'
   // F176: once the vessel has sailed the dates are what people come here for, so they stand first
   const datesFirst = isRks && !!f.polEtd && f.polEtd.slice(0, 10) <= todayIst()
   return (
@@ -85,7 +85,7 @@ function ContainerDates({ shipment: f }: { shipment: FfShipment }) {
   const [rows, setRows] = useState<Row[] | null>(null)
   // SQL 1612 (Ameya 19 Dec): a booking whose FPOD is not its POD (Nhava Sheva, then ICD TUMB) records "<FPOD> in" and "<FPOD> out"
   // in place of CFS in and out. Before 1612 is run the containers have no FPOD columns and the CFS columns stay.
-  const isRks = useCompanyKind() === 'rks' // Kinetic's screens stay as they were
+  const isRks = useFfKind() === 'rks'
   const cards = useFeature('booking_small') // one card per container on a phone: RKS always, Kinetic by its switch (C13)
   const onward = isRks && f.bookingType === 'Import' && !!rows?.length && 'fpod_in_on' in rows[0] && !samePlace(f.destination, f.fpod, f.destinationPortId, f.fpodPortId)
   const fpodName = (f.fpod ?? '').trim()

@@ -10,7 +10,7 @@ import type { FfShipment } from '../../lib/types'
 import { openInTab } from '../../lib/openFile'
 import { bookingLocked } from '../../lib/bookingLock'
 import { markClosedHere } from '../../lib/scenes'
-import { useCompanyKind, useFfKind } from '../../lib/company'
+import { useFfKind } from '../../lib/company'
 import { useAccess } from '../../lib/access'
 import { RksBookingWizard } from './RksBookingWizard'
 import { HOLD_REASONS, RETIRED_REASONS, holdLine, retiredMark } from '../../lib/holdReasons'
@@ -26,7 +26,7 @@ import { HOLD_REASONS, RETIRED_REASONS, holdLine, retiredMark } from '../../lib/
 // final decisions 14 Dec: Hold asks one short reason (typed, or one of these picked from the list); the reason shows on the booking
 // (lib/holdReasons). F191: two reasons say what became of the booking and show as its mark: Cancelled by customer, Number free to reuse.
 function HoldReasonPicks({ value, onPick }: { value: string; onPick: (r: string) => void }) {
-  const portal = useCompanyKind() === 'rks' // docs/RKS_PORTAL_RULES.md rule 12
+  const portal = useFfKind() === 'rks' // docs/RKS_PORTAL_RULES.md rule 12
   const chip = (r: string) => (
     <button key={r} type="button" aria-pressed={value === r} onClick={() => onPick(r)}
       className={`min-h-10 rounded-full border px-3 text-xs font-medium sm:min-h-8 ${value === r ? 'border-accent bg-accent text-accent-ink' : 'border-border bg-surface text-text hover:bg-surface-head'}`}>{r}</button>
@@ -202,7 +202,7 @@ function RksCloseBar({ shipment }: { shipment: FfShipment }) {
   const [hours, setHours] = useState('')
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const [blockers, setBlockers] = useState<string[] | null>(null)
-  const rksOnly = useCompanyKind() === 'rks'
+  const rksOnly = useFfKind() === 'rks'
   const isAdmin = role === 'admin'
   // F73: the button shows only to people who can use it; it used to end in "You do not have access"
   const mayClose = useAccess().can('rb.close.use')

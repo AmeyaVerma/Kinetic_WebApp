@@ -8,7 +8,7 @@ import { useAccess } from '../../lib/access'
 import { useIsAdmin } from '../finance/shared'
 import { fmtDate } from '../../lib/dates'
 import { Check, X, AlertTriangle, Plus, ShieldAlert, Table2 } from 'lucide-react'
-import { useCompanyKind, useFfKind, useRksLook } from '../../lib/company'
+import { useFfKind, useRksLook } from '../../lib/company'
 import { MissingBadges } from '../../pages/CustomersPage'
 import { missingDetails } from '../../lib/partyMissing'
 import { PartyIdClashHint } from '../masters/PartyIdClashHint'
@@ -67,7 +67,7 @@ const RKS_FINAL_TABS = [
 
 export function CustomerDetail({ customer: c }: { customer: CustomerRecord }) {
   const rks = useFfKind() === 'rks' // KP5: follows the RKS rules switch
-  const rksOnly = useCompanyKind() === 'rks'
+  const rksOnly = useFfKind() === 'rks'
   const portalRules = useFeature('portal_rules')
   const rksFinal = rks // KR4: final party tabs at RKS and Kinetic (same content, regrouped)
   // 1500: the KYC badge on a booking or an invoice links here with ?tab=compliance, so the checklist opens straight away

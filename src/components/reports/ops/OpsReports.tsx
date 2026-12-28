@@ -12,7 +12,7 @@ import { ReportBuilder } from './ReportBuilder'
 import { ArrivalsReport, ByFieldReport, OwnerView, StatusReport, type Scope } from './ReadyReports'
 import { GroupVolumes } from './GroupVolumes'
 import { VIZ } from './Charts'
-import { useCompanyKind } from '../../../lib/company'
+import { useCompanyKind, useFfKind } from '../../../lib/company'
 import { useSimpleView } from '../../../lib/simpleView'
 import { NvoccReports } from '../../../pages/kinetic/reports/NvoccReports'
 import { EnquiryReports } from '../../enquiries/EnquiryReports'
@@ -49,7 +49,7 @@ export function OpsReports() {
   const [err, setErr] = useState('')
   const [scope, setScope] = useBackState<Scope>('ops-reports.scope', { fy: currentFyStart(), direction: '', customer: '', agent: '', line: '', pol: '', pod: '', fromMonth: '', toMonth: '' })
   const kineticCo = useCompanyKind() === 'kinetic'
-  const rksOnly = useCompanyKind() === 'rks' // P11: Kinetic adds its NVOCC operations reports; RKS is unchanged
+  const freightRules = useFfKind() === 'rks'
 
   const canSee = !access.loaded || access.can('rep.bookings.view') || access.can('rep.shipments.view') || admin
   const load = useCallback(async () => {
@@ -68,11 +68,11 @@ export function OpsReports() {
     { key: 'arrivals', label: 'Arrivals & sailings' },
     { key: 'status', label: 'Handling & lifecycle' },
     // RKS change 7 (19 Dec): roll-overs by agent, line, port and reason, with days added; RKS only
-    ...(!kineticCo ? [{ key: 'rollovers' as View, label: 'Roll-overs' }] : []),
+    ...(!kineticCo || freightRules ? [{ key: 'rollovers' as View, label: 'Roll-overs' }] : []),
     // RKS 19 Dec: transit time per shipping line, POL ETD to POD ETA, actual dates where filled in; RKS only
-    ...(!kineticCo ? [{ key: 'transit' as View, label: 'Transit time' }] : []),
+    ...(!kineticCo || freightRules ? [{ key: 'transit' as View, label: 'Transit time' }] : []),
     // 20 Dec (page plan, Ameya "Build it"): MNR Pendency and Repairs reports moved here from the MNR page; RKS only
-    ...(rksOnly ? [{ key: 'mnr' as View, label: 'MNR' }] : []),
+    ...(freightRules ? [{ key: 'mnr' as View, label: 'MNR' }] : []),
     { key: 'builder', label: 'Report builder' },
     // RKS change 6 (19 Dec): win rate, loss reasons, agent lag and lane strength from the enquiries; Admin only (Kinetic too since 19 Dec)
     ...(admin ? [{ key: 'enquiries' as View, label: 'Enquiries', admin: true }] : []),
@@ -181,11 +181,11 @@ export function OpsReports() {
       <div key={view} className="m-fade space-y-4">
       {view === 'nvocc' && kineticCo && <NvoccReports />}
       {view === 'group' && admin && !simple && <GroupVolumes fy={scope.fy} />}
-      {view === 'mnr' && rksOnly && <MnrReportsTab />}
+      {view === 'mnr' && freightRules && <MnrReportsTab />}
       {!['group', 'nvocc', 'mnr'].includes(view) && !data && !err && <p className="py-10 text-center text-[12px] text-text-muted">Reading the bookings…</p>}
       {data && (
         <>
-          {view === 'overview' && <OwnerView rows={data.rows} scope={scope} onCustomer={pickCustomer} onLanes={() => go('lanes')} byMonthPick={rksOnly}
+          {view === 'overview' && <OwnerView rows={data.rows} scope={scope} onCustomer={pickCustomer} onLanes={() => go('lanes')} byMonthPick={freightRules}
             onSeeAllCustomers={(m) => { setScope((s) => toMonth(s, m)); go('customers') }} />}
           {view === 'lanes' && <ByFieldReport rows={data.rows} scope={scope} field="lane" title="Lane" color={VIZ[2]} mom={mom} onMom={setMom} />}
           {view === 'customers' && <ByFieldReport rows={data.rows} scope={scope} field="customer" title="Customer" color={VIZ[0]} onCustomer={pickCustomer} mom={mom} onMom={setMom} />}

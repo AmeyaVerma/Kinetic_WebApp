@@ -15,7 +15,7 @@ import type { FfShipment } from '../../lib/types'
 import { ContainerDateColumns } from './ContainerDateColumns'
 import { clearContainerNo, insertBlankContainers, NOT_SAVED, saveContainer, shownNo } from '../../lib/containerSlots'
 import { useContainerRights } from '../../lib/containerRights'
-import { useCompanyKind } from '../../lib/company'
+import { useFfKind } from '../../lib/company'
 import { ContainerExtras } from './ContainerExtras'
 import { DeleteButton } from '../ui/DeleteButton'
 
@@ -53,7 +53,7 @@ export function FfContainersEditor({ shipment, hideDates }: { shipment: FfShipme
     return size === 20 ? 2500 : size === 40 ? 4000 : null
   }
   const { edit: canEdit, remove: canRemove, dates: canDates } = useContainerRights()
-  const rks = useCompanyKind() === 'rks'
+  const rks = useFfKind() === 'rks'
   const [allCards, setAllCards] = useState(false)
   const refreshFfShipment = useDataStore((s) => s.refreshFfShipment)
   const [rows, setRows] = useState<ContainerRow[]>([])

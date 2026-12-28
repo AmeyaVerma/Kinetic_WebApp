@@ -9,7 +9,7 @@ import { Loading } from '../ui/Loading'
 import { Select, TextInput } from '../ui/Field'
 import { supabase } from '../../lib/supabaseClient'
 import { useAccess } from '../../lib/access'
-import { useCompanyKind } from '../../lib/company'
+import { useFfKind } from '../../lib/company'
 import { useIsAdmin } from '../finance/shared'
 import { money } from '../../lib/invoiceCalc'
 import { fmtDate } from '../../lib/dates'
@@ -72,7 +72,7 @@ const sumByCur = (items: { currency: string; v: number }[]) => {
 
 export function RksInvoiceReports() {
   const access = useAccess()
-  const rksOnly = useCompanyKind() === 'rks'
+  const rksOnly = useFfKind() === 'rks'
   const isAdmin = useIsAdmin()
   const mayPay = access.can('acc.receipts.use')
   const mayExport = isAdmin || access.can('acc.export.use')

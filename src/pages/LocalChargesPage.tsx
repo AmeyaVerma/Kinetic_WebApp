@@ -15,7 +15,7 @@ import { LocalSheet } from '../components/local/LocalSheet'
 import { SendLocal } from '../components/local/SendLocal'
 import { ExcelLocal } from '../components/local/ExcelLocal'
 import { ReeferLocals } from '../components/invoicing/ReeferLocals'
-import { useCompanyKind } from '../lib/company'
+import { useCompanyKind, useFfKind } from '../lib/company'
 import { supabase } from '../lib/supabaseClient'
 import { LineCharges } from '../components/local/LineCharges'
 import { AddPort } from '../components/local/AddPort'
@@ -30,11 +30,12 @@ export function LocalChargesPage() {
   return agent ? <OneAgent id={agent} /> : party ? <OneCustomer id={party} /> : <Page />
 }
 
-/** RKS opens on what the lines charge us per POL and POD (kr/011); our own rates to customers are one press away. Kinetic is the line itself and has its own rates only. */
+/** RKS opens on what the lines charge us per POL and POD (kr/011); our own rates to customers are one press away. Kinetic has both for its freight jobs (4013). */
 function Page() {
-  const rks = useCompanyKind() === 'rks'; const [sp, setSp] = useSearchParams()
-  const ours = !rks || sp.get('show') === 'ours' || sp.has('port')
-  const show = (o: boolean) => setSp(o ? { show: 'ours' } : {}, { replace: true })
+  const rks = useFfKind() === 'rks'; const [sp, setSp] = useSearchParams()
+  const own = useCompanyKind() === 'kinetic' // opens on its own rates, which NVOCC uses too
+  const ours = !rks || sp.has('port') || (own ? sp.get('show') !== 'lines' : sp.get('show') === 'ours')
+  const show = (o: boolean) => setSp(o === own ? {} : { show: o ? 'ours' : 'lines' }, { replace: true })
   const seg = rks ? <div className="lc-seg mb-3.5" role="group" aria-label="Whose charges"><button type="button" aria-pressed={!ours} onClick={() => show(false)}>What lines charge us</button><button type="button" aria-pressed={ours} onClick={() => show(true)}>What we charge</button></div> : null
   return ours ? <Standard top={seg} /> : <div className="lc"><PageHeader title="Local charges" subtitle="Shipping lines, per POL and POD" />{seg}<LineCharges /></div>
 }

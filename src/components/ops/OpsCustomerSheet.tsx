@@ -13,7 +13,7 @@ import { pushRecent } from './recent'
 import { latestText, latestUpdate, type UpdateBox, type UpdateTick } from '../../lib/latestUpdate'
 import { readAll } from '../../lib/readAll'
 import { openCellEditor, CELL_OPEN_CLASS } from '../../lib/cellOpen'
-import { useCompanyKind } from '../../lib/company'
+import { useCompanyKind, useFfKind } from '../../lib/company'
 import { entryGet, entrySet, isReturning } from '../../lib/backState'
 import { rowKeys } from '../../lib/tabArrows'
 
@@ -159,7 +159,7 @@ export function OpsCustomerSheet({ rows, kind, onKind }: { rows: OpsBooking[] | 
   // before it is applied the read falls back to the line number alone and remarks are kept in this browser)
   const [extra, setExtra] = useState<ExtraMap | undefined>(undefined)
   const [remarkDb, setRemarkDb] = useState(true)
-  const rksCo = useCompanyKind() === 'rks'
+  const rksCo = useFfKind() === 'rks'
   const freightCo = useCompanyKind() !== 'fedrex' // RKS, and Kinetic's freight forwarding (Siddharth, 24 Dec), which run on the same steps
   const seesSteps = access.can('rb.lifecycle.view')
   const rowsRef = useRef(rows); rowsRef.current = rows

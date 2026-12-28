@@ -16,14 +16,14 @@ interface ServerRun { started_at: string; finished_at: string | null; files_read
 const TONE: Record<BackfillRow['status'], string> = {
   synced: 'text-ok', 'nothing new': 'text-muted', discrepancies: 'text-accent-coral', 'not confirmed': 'text-wa', 'could not read': 'text-wa', error: 'text-accent-coral',
 }
-export function BlSyncAllSection({ rks }: { rks: boolean }) {
+export function BlSyncAllSection() {
   const [rows, setRows] = useState<BackfillRow[]>([])
   const [busy, setBusy] = useState(false)
   const [progress, setProgress] = useState('')
   const [done, setDone] = useState<number | null>(null)
   const go = async () => {
     setBusy(true); setRows([]); setDone(null); setProgress('Finding bookings with an HBL and MBL…')
-    const all = await backfillAll(rks, (r, i, n) => { setRows((x) => [...x, r]); setProgress(`${i + 1} of ${n} checked`) }, setProgress)
+    const all = await backfillAll((r, i, n) => { setRows((x) => [...x, r]); setProgress(`${i + 1} of ${n} checked`) }, setProgress)
     setBusy(false); setProgress(''); setDone(all.length)
   }
   const count = (s: BackfillRow['status']) => rows.filter((r) => r.status === s).length

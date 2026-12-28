@@ -9,8 +9,8 @@ import { planBlSync, planHblSi, SYNC_LABEL, type SyncField } from '../../lib/blS
 import { applyBlSync, bookingNow, hasSomethingToSync, lastSync, outcomeText, type SecondDoc, type SyncOutcome } from '../../lib/blSync'
 import { siReadOf } from '../../lib/blAuto'
 import { cleanRead, READER_VERSION } from '../../lib/blParse'
-import { RKS_DETAILS } from '../../lib/blOwnDetails'
-import { useCompanyKind } from '../../lib/company'
+import { useOwnBlDetails } from '../../lib/blOwn'
+import { useFfKind } from '../../lib/company'
 import type { BookingNow } from '../../lib/blSyncPlan'
 import type { FillResult } from '../../lib/blRules'
 import { shownNo } from '../../lib/containerSlots'
@@ -62,7 +62,7 @@ export function BlCheckCard({ shipment: f, files, onChanged }: { shipment: FfShi
   const [synced, setSynced] = useState<Awaited<ReturnType<typeof lastSync>>>(null)
   const [syncing, setSyncing] = useState(false)
   const filledFor = useRef('')
-  const rks = useCompanyKind() === 'rks'
+  const rks = useFfKind() === 'rks', own = useOwnBlDetails()
   const canTeach = useAccess().can('rb.documents.check_bl.use')
   // the fields being shown one after the other, and which one is open
   const [teach, setTeach] = useState<{ list: Unread[]; i: number } | null>(null)
@@ -102,8 +102,8 @@ export function BlCheckCard({ shipment: f, files, onChanged }: { shipment: FfShi
   const plan = useMemo(() => {
     const h = last.HBL?.read; const m = second?.read
     if (!h || !m || h._scanned || m._scanned || !now) return null
-    return secondName === 'SI' ? planHblSi(h, m, facts, now, rks ? RKS_DETAILS : null) : planBlSync(h, m, facts, now, rks ? RKS_DETAILS : null)
-  }, [last, second, secondName, facts, now, rks])
+    return secondName === 'SI' ? planHblSi(h, m, facts, now, own) : planBlSync(h, m, facts, now, own)
+  }, [last, second, secondName, facts, now, own])
   // 19 Dec (Ameya): a container on one BL only is never added to Container info; it is flagged here
   const oneDoc = useMemo(() => {
     const h = last.HBL?.read; const m = second?.read

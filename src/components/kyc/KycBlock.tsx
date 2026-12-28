@@ -19,7 +19,7 @@ function useChecklistLink(): (id: string) => string {
  */
 export function KycOverrideForm({ partyId, compact }: { partyId: string; compact?: boolean }) {
   const admin = useIsAdmin()
-  const least = useCompanyKind() === 'rks' ? 10 : 3 // the database asks the same (SQL 3317)
+  const least = useCompanyKind() === 'fedrex' ? 3 : 10 // the database asks the same (SQL 3317)
   const [open, setOpen] = useState(false)
   const [reason, setReason] = useState('')
   const [busy, setBusy] = useState(false)
@@ -160,7 +160,7 @@ export function KlKycBanner({ bookingDbId, className = '' }: { bookingDbId: stri
 
 function BookingKycBanner({ g, className }: { g: FfGate | null; className: string }) {
   const partyLink = useChecklistLink()
-  const rks = useCompanyKind() === 'rks'
+  const rks = useFfKind() === 'rks'
   if (!g || !(g.banner || g.blocked)) return null
   // RKS (25 Dec, booking page of mockup 5): a booking that carries on needs one line, not a red block; a press shows which papers
   if (rks && !g.blocked) return (

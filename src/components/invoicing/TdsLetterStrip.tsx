@@ -62,7 +62,7 @@ export function TdsLetterStrip({ ff, booking, state, onChanged, noView }: {
   const kind = useCompanyKind()
   const optional = kind !== 'fedrex'
   // F105, RKS: the payment advice has its own upload beside this one (the booking's Payment proof), and one picked here by mistake is asked about
-  const adviceHere = kind === 'rks' && !!ff?.id && access.can('rb.lifecycle.invoice_steps.use')
+  const adviceHere = kind !== 'fedrex' && !!ff?.id && access.can('rb.lifecycle.invoice_steps.use')
   const [ask, setAsk] = useState<File | null>(null)
   const doc = optional ? 'TDS declaration' : 'TDS letter'
   const [busy, setBusy] = useState(false)

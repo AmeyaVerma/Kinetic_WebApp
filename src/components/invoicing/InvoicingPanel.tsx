@@ -80,7 +80,7 @@ export function ReleaseStrip({ ff, booking }: { ff?: { id: string }; booking?: {
   const access = useAccess()
   const rksStrip = useRksLook()
   const rksCoStrip = useCompanyKind() !== 'fedrex' // Kinetic too (21 Dec)
-  const rksOnlyStrip = useCompanyKind() === 'rks'
+  const rksOnlyStrip = useFfKind() === 'rks'
   const [blocked, setBlocked] = useState<string | null>(null)
   const [reason, setReason] = useState('')
   const [msg, setMsg] = useState('')
@@ -145,7 +145,7 @@ export function InvoicingPanel({
   lane?: { mode?: string | null; origin?: string | null; destination?: string | null }
 }) {
   const isRksKind = useFfKind() === 'rks'
-  const rksOnly = useCompanyKind() === 'rks'
+  const rksOnly = useFfKind() === 'rks' && !!ff
   const payWords = useCompanyKind() !== 'fedrex' // F164: "Record payment", on Kinetic too
   const isRksPanel = isRksKind && !booking
   // 1750 (change 10): on a Kinetic NVOCC booking the proforma rows get the same Docs missing column. It shows only once the database
