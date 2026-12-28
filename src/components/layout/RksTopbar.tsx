@@ -3,7 +3,6 @@ import { GlobalSearch } from './GlobalSearch'
 import { RksNotifications } from './RksNotifications'
 import { MyTodos } from './MyTodos'
 import { MyViews } from './MyViews'
-import { RksWarnings } from './RksWarnings'
 import { CompanySwitcher } from './CompanySwitcher'
 import { ThemeMoonButton } from './ThemeToggle'
 import { useUiStore } from '../../store/useUiStore'
@@ -50,7 +49,6 @@ export function RksTopbar({ user }: { user: AppUser }) {
         <CompanySwitcher />
         {/* mobile pass 20 Dec: on a phone the theme switch lives in My settings > Appearance, so search keeps its room */}
         <span className="hidden sm:contents"><ThemeMoonButton /></span>
-        <RksWarnings />
         <MyViews />
         <MyTodos />
         <RksNotifications />

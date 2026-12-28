@@ -1,4 +1,3 @@
-import { alertLine, sevOf, type KlCutoffAlert } from './klCutoffRules'
 import type { FleetGroup, FleetStatus } from '../../lib/klDomain'
 
 /**
@@ -210,20 +209,6 @@ export function fleetByPort(boxes: HomeBox[], need: { port: string; need: number
 /** One box row of the free days board (klDnd.loadDndBoard), only the parts Home needs. Days only, never amounts. */
 export interface HomeDndRow { containerNo: string; clockEnd: string | null; /** null: no free days set, so nothing ends */ freeLeft: number | null; over: number }
 
-/**
- * 007b "Boxes out too long": a box still with the customer past its free days. Read from the free days board when its clock runs, and
- * from the Fleet page's own "past free days" rule (out with customer, days since the last move over the box's free days) for a box the
- * board does not have yet. Each box once.
- */
-export function boxesOutTooLong(boxes: HomeBox[], dnd: HomeDndRow[]): string[] {
-  const out = new Set<string>()
-  for (const r of dnd) if (!r.clockEnd && r.over > 0) out.add(r.containerNo)
-  for (const b of boxes) {
-    if ((b.fleetStatus === 'empty_out' || b.fleetStatus === 'full_out') && b.daysInState !== null && b.freeDays > 0 && b.daysInState > b.freeDays) out.add(b.containerNo)
-  }
-  return [...out].sort()
-}
-
 /** 007b "Free days ending soon": clock running, not over yet, free days run out within `days` days (today counts). */
 export function freeDaysEndingSoon(dnd: HomeDndRow[], days = 3): string[] {
   return [...new Set(dnd.filter((r) => !r.clockEnd && r.over === 0 && r.freeLeft !== null && r.freeLeft >= 0 && r.freeLeft <= days).map((r) => r.containerNo))].sort()
@@ -299,123 +284,9 @@ export function arrivingCard(arriving: number, etaMissing: number): { value: num
   return { value: arriving, note: etaMissing > 0 ? `Port ETA within 7 days · ${none}` : 'Port ETA within 7 days' }
 }
 
-/** 007b: hazardous NVOCC bookings with no MSDS attached (Ameya: not blocked, reminded until it is attached). */
-export const hazNoMsds = (rows: HomeNvBooking[]): HomeNvBooking[] => rows.filter((b) => nvIsOpen(b) && b.haz && !b.hasMsds)
-
-export interface HomeCro { id: string; bookingId: string; status: string; validUntil: string | null; voided: boolean }
-
-/** 007b: CROs past their valid-till date with no box picked up on them; one line per booking. */
-export function expiredCros(cros: HomeCro[], pickedCroIds: Set<string>, openBookingIds: Set<string>, today: string): string[] {
-  const out = new Set<string>()
-  for (const c of cros) {
-    if (c.voided || c.status !== 'Issued' || !c.validUntil || day(c.validUntil) >= today) continue
-    if (pickedCroIds.has(c.id) || !openBookingIds.has(c.bookingId)) continue
-    out.add(c.bookingId)
-  }
-  return [...out]
-}
-
-/** "KLNVO...026, KLNVO...028 and 3 more" */
-export function refList(refs: string[], max = 3): string {
-  const shown = refs.slice(0, max).join(', ')
-  return refs.length > max ? `${shown} and ${refs.length - max} more` : shown
-}
-
 export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 
-/* ── 18 Dec (RKS-style Home): the NVOCC warnings move from the Home card "Needs you today" into the warnings bell. ── */
-
-/** A box past its free days and how many days over: the free days board's own count, or the Fleet page's rule for a box the board lacks. */
-export function boxesOutTooLongDays(boxes: HomeBox[], dnd: HomeDndRow[]): { containerNo: string; over: number }[] {
-  const over = new Map<string, number>()
-  for (const r of dnd) if (!r.clockEnd && r.over > 0) over.set(r.containerNo, Math.max(over.get(r.containerNo) ?? 0, r.over))
-  for (const b of boxes) {
-    if ((b.fleetStatus === 'empty_out' || b.fleetStatus === 'full_out') && b.daysInState !== null && b.freeDays > 0 && b.daysInState > b.freeDays && !over.has(b.containerNo)) {
-      over.set(b.containerNo, b.daysInState - b.freeDays)
-    }
-  }
-  return [...over.entries()].map(([containerNo, n]) => ({ containerNo, over: n })).sort((a, b) => b.over - a.over || a.containerNo.localeCompare(b.containerNo))
-}
-
-/** One line of the warnings bell. `sev` 0 = urgent (red count), 1 = today, 2 = this week, the bell's own bands. */
-export interface NvWarn { key: string; type: string; sev: 0 | 1 | 2; ref: string; message: string; link: string }
-
-/** The bell's group titles for the NVOCC lines (Kinetic only). */
-export const NV_WARN_TITLE: Record<string, string> = {
-  kl_box_out: 'NVOCC: boxes out too long',
-  kl_free_ending: 'NVOCC: free days ending',
-  kl_cro_expired: 'NVOCC: CRO expired, no box picked up',
-  kl_msds: 'NVOCC: hazardous cargo without MSDS',
-  kl_mnr_waiting: 'NVOCC: M&R estimates waiting',
-  kl_port_short: 'NVOCC: port short of boxes',
-  kl_agreement: 'Agency agreement ending',
-  kl_cutoff: 'NVOCC: SI, VGM and gate cut-offs',
-}
-
-export interface NvWarnInput {
-  /** undefined = not read for this person (no tick), so no line of that kind */
-  bookings?: HomeNvBooking[]
-  expiredCroRefs?: string[]
-  boxes?: HomeBox[]
-  dnd?: (HomeDndRow & { bookingRef?: string | null })[]
-  mnrWaiting?: { jobNo: string; containerNo: string }[]
-  ports?: FleetPortRow[]
-  agreements?: { id: string; agentId?: string; agentName: string; port: string; active: boolean; daysLeft: number | null }[]
-  /** 21 Dec: SI, VGM and gate cut-offs within 3 days or missed, with their step not done (klCutoffRules.ts) */
-  cutoffs?: KlCutoffAlert[]
-  /** which pages the person may open, for the links */
-  may: { dnd: boolean; fleet: boolean; admin: boolean }
-}
-
 const enc = encodeURIComponent
-
-/**
- * The lines the Home card "Needs you today" used to hold, one per box, booking, port or agreement, each opening the page and tab
- * where it is fixed. Days and counts only; no amount passes through here.
- */
-export function nvoccWarnItems(x: NvWarnInput): NvWarn[] {
-  const out: NvWarn[] = []
-  const now = Date.now()
-  for (const c of x.cutoffs ?? []) {
-    out.push({ key: c.key, type: 'kl_cutoff', sev: sevOf(c.stage), ref: c.ref, link: `/nvocc/${enc(c.ref || c.bookingId)}?tab=container`, message: alertLine(c, now) })
-  }
-  const dndLink = '/free-days?tab=dnd'
-  const boxLink = (no: string) => (x.may.dnd ? dndLink : `/fleet/${enc(no)}`)
-  for (const b of boxesOutTooLongDays(x.boxes ?? [], x.dnd ?? [])) {
-    out.push({ key: `kl:out:${b.containerNo}`, type: 'kl_box_out', sev: 0, ref: b.containerNo, link: boxLink(b.containerNo),
-      message: `Still with the customer ${plural(b.over, 'day')} after free days ran out` })
-  }
-  const ending = new Map<string, HomeDndRow & { freeLeft: number; bookingRef?: string | null }>()
-  for (const r of x.dnd ?? []) {
-    if (r.clockEnd || r.over > 0 || r.freeLeft === null || r.freeLeft < 0 || r.freeLeft > 3) continue
-    const cur = ending.get(r.containerNo)
-    if (!cur || r.freeLeft < cur.freeLeft) ending.set(r.containerNo, { ...r, freeLeft: r.freeLeft })
-  }
-  for (const r of [...ending.values()].sort((a, b) => a.freeLeft - b.freeLeft || a.containerNo.localeCompare(b.containerNo))) {
-    out.push({ key: `kl:end:${r.containerNo}`, type: 'kl_free_ending', sev: r.freeLeft <= 1 ? 0 : 1, ref: r.containerNo, link: dndLink,
-      message: `${r.freeLeft === 0 ? 'Free days end today' : `Free days end in ${plural(r.freeLeft, 'day')}`}${r.bookingRef ? ` · ${r.bookingRef}` : ''}` })
-  }
-  for (const ref of x.expiredCroRefs ?? []) {
-    out.push({ key: `kl:cro:${ref}`, type: 'kl_cro_expired', sev: 0, ref, link: `/nvocc/${enc(ref)}?tab=container`,
-      message: 'CRO past its valid-till date and no box picked up. Re-issue the CRO or cancel the booking.' })
-  }
-  for (const b of hazNoMsds(x.bookings ?? [])) {
-    out.push({ key: `kl:msds:${b.id}`, type: 'kl_msds', sev: 0, ref: b.ref, link: `/nvocc/${enc(b.ref || b.id)}?tab=documents`, message: 'Hazardous cargo with no MSDS attached' })
-  }
-  for (const j of x.mnrWaiting ?? []) {
-    out.push({ key: `kl:mnr:${j.jobNo}`, type: 'kl_mnr_waiting', sev: 1, ref: j.containerNo, link: '/free-days?tab=repairs', message: `Estimate ${j.jobNo} to check or approve` })
-  }
-  for (const s of shortPorts(x.ports ?? [])) {
-    out.push({ key: `kl:short:${s.port}`, type: 'kl_port_short', sev: 1, ref: s.port, link: x.may.admin ? '/fleet/balance' : '/fleet',
-      message: `Short of ${plural(s.short, 'box', 'boxes')} for export bookings in the next 14 days` })
-  }
-  for (const a of x.agreements ?? []) {
-    if (!a.active || a.daysLeft === null || a.daysLeft < 0 || a.daysLeft > 30) continue
-    out.push({ key: `kl:agr:${a.id}`, type: 'kl_agreement', sev: a.daysLeft <= 7 ? 1 : 2, ref: a.agentName || 'Agent', link: a.agentId ? `/agents/${a.agentId}?tab=agreement` : '/agents',
-      message: `Agreement for ${a.port || 'all ports'} ends ${a.daysLeft === 0 ? 'today' : `in ${plural(a.daysLeft, 'day')}`}` })
-  }
-  return out
-}
 
 /* ── 18 Dec: the one "My day" list for Kinetic staff. NVOCC steps join the RKS My day items. ── */
 

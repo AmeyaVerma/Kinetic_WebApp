@@ -20,7 +20,7 @@ const SLOT_NAME: Record<string, string> = { ID_PROOF: 'ID proof', OFFER_LETTER: 
 export function AccessTab({ noMaintenance = false }: { noMaintenance?: boolean } = {}) {
   // sweep 29: the company you are in, not always RKS
   const companyName = useAuthStore((st) => st.companies.find((c) => c.id === st.activeCompanyId)?.name) ?? 'RKS Global Logistics'
-  const kycPending = useKycPendingStaff() // Siddharth 35: who has not uploaded yet (they keep working; the warning icon reminds them daily)
+  const kycPending = useKycPendingStaff() // Siddharth 35: who has not uploaded yet (they keep working; a banner reminds them daily)
   const [loaded, setLoaded] = useState(false)
   const [waiting, setWaiting] = useState<Waiting[]>([])
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
@@ -101,7 +101,7 @@ export function AccessTab({ noMaintenance = false }: { noMaintenance?: boolean }
       )}
 
       <Card className="overflow-hidden">
-        <div className="border-b border-line px-5 py-3"><p className="text-sm font-semibold text-heading">KYC not uploaded yet ({kycPending.length})</p><p className="text-xs text-muted">Staff who still have to upload their KYC. They can keep working; a banner and a daily reminder in their warning icon ask them until it is uploaded.</p></div>
+        <div className="border-b border-line px-5 py-3"><p className="text-sm font-semibold text-heading">KYC not uploaded yet ({kycPending.length})</p><p className="text-xs text-muted">Staff who still have to upload their KYC. They can keep working; a banner asks them every day until it is uploaded.</p></div>
         {kycPending.length === 0 ? <p className="px-5 py-4 text-sm text-muted">Everyone has uploaded.</p> : (
           <ul className="divide-y divide-line">{kycPending.map((p) => <li key={p.user_id} className="flex items-center justify-between gap-3 px-5 py-2 text-sm"><span className="text-heading">{p.name}</span><span className={p.status === 'Rejected' ? 'text-danger' : 'text-muted'}>{p.status === 'Rejected' ? 'Returned, waiting for new documents' : 'Not uploaded'}</span></li>)}</ul>
         )}
