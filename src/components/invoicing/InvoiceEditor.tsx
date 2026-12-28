@@ -14,7 +14,7 @@ import { supabase } from '../../lib/supabaseClient'
 import { Button } from '../ui/Button'
 import { Modal } from '../ui/Modal'
 import { PartySearchField } from '../nvocc/PartySearchField'
-import { BillToAddForm, BillToFillTax, useCanAddBillTo, useCanFillBillTo } from './BillToMaster'
+import { BillToAddForm, BillToBooked, BillToFillTax, useCanAddBillTo, useCanFillBillTo } from './BillToMaster'
 import { ItemSearch, type InvoiceItem } from './ItemSearch'
 import { UomSelect } from './UomSelect'
 import { InvoicePayments } from './ZohoPayPicker'
@@ -26,7 +26,7 @@ import { DocsMissingNote } from './DocsMissing'
 import { docsMissingTarget, docsTabHref, missingText, useDocsMissing } from '../../lib/docsMissing'
 import { buildInvoicePdf, InvoicePdfButton } from './InvoicePdfButton'
 import { DraftPdfButton } from './DraftPdfButton'
-import { onlyParty } from '../../lib/partyByName'
+import { partiesNamed } from '../../lib/partyByName'
 import { featureOn, useFeature } from '../../lib/features'
 import { billsLocal, BILL_NAME, freightBack, isLocalBill, startLeft, startType, type BillType } from '../../lib/billType'
 import { isFreightLine } from '../../lib/freightDue'
@@ -301,6 +301,7 @@ export function InvoiceEditor({
   // 17 Dec (Ameya): Bill to "Add to Master" (GSTIN needed) and filling a missing GSTIN / state, both saved in the Parties master (SQL 1267)
   const canAddBillTo = useCanAddBillTo()
   const canFillBillTo = useCanFillBillTo(canEdit)
+  const noBookingParty = !invoiceId && !row && !against && docType === 'sales' && !pickBooking && !!(booking || ff) && !prefillParty?.id && !prefillParty?.name
   const [addingParty, setAddingParty] = useState<string | null>(null)
 
   const loadParty = async (id: string) => {
@@ -312,7 +313,8 @@ export function InvoiceEditor({
     if (data) setParty({ id: data.id, name: data.legal_name || data.display_name, gstin: data.gstin, state: data.state, country: data.country, gstTreatment: (gt as { gst_treatment?: string | null } | null)?.gst_treatment ?? null })
   }
   // Siddharth, 28 Dec: Bill to starts with the booking party. Half of Kinetic's NVOCC bookings hold that party as typed text, so it is found by its name.
-  const [notListed, setNotListed] = useState('')
+  // A name that is not in the parties list stays in the box, with a form under it to put it there: an invoice needs a party of the list.
+  const [booked, setBooked] = useState<{ name: string; many: boolean } | null>(null)
   const loadPartyNamed = async (name: string) => {
     const first = name.trim().split(/[\s.,()-]+/).find(Boolean)?.replace(/[%_\\]/g, '') ?? ''
     if (!first) return
@@ -320,8 +322,8 @@ export function InvoiceEditor({
     const [a, b] = await Promise.all((['legal_name', 'display_name'] as const).map((c) => supabase.from('parties').select('id, legal_name, display_name').eq('tenant_id', tenant).is('merged_into', null).ilike(c, `${first}%`).limit(500)))
     if (a.error || b.error) return
     const rows = [...new Map([...(a.data ?? []), ...(b.data ?? [])].map((p) => [p.id as string, p as { id: string; legal_name: string | null; display_name: string | null }])).values()]
-    const hit = onlyParty(rows, name)
-    if (hit) void loadParty(hit.id); else setNotListed(name.trim())
+    const hit = partiesNamed(rows, name)
+    if (hit.length === 1) void loadParty(hit[0].id); else setBooked({ name: name.trim(), many: hit.length > 1 })
   }
   // #107: the customer's credit days set the due date (invoice date + days). Shown as a date; the number of days only to an Admin.
   const seesTerms = useIsAdmin()
@@ -692,8 +694,9 @@ export function InvoiceEditor({
           <span className={label}>{isRks ? 'Bill to (Customers)' : 'Bill to (Parties master)'}</span>
           {locked || against ? <div className={fieldBox}>{party?.name ?? row?.party_name ?? '—'}</div> : (
             <>
-              <PartySearchField value={party?.name ?? ''} roles={['Importer', 'Exporter']} commercialRole={docType === 'debit_note' ? undefined : 'Customer'} placeholder="Search customer..." onSelect={(p) => { setAddingParty(null); void loadParty(p.id) }} onClear={() => setParty(null)} onAddNew={canAddBillTo ? (t) => setAddingParty(t) : undefined} />
-              {notListed && !party && addingParty === null && <p className="mt-1 text-[12px] text-muted" data-testid="bill-to-not-listed">The booking party, {notListed}, is not in the parties list. Choose a customer, or add it in Master data first.</p>}
+              <PartySearchField value={party?.name ?? booked?.name ?? ''} roles={['Importer', 'Exporter']} commercialRole={docType === 'debit_note' ? undefined : 'Customer'} placeholder="Search customer..." onSelect={(p) => { setAddingParty(null); setBooked(null); void loadParty(p.id) }} onClear={() => { setParty(null); setBooked(null) }} onAddNew={canAddBillTo ? (t) => setAddingParty(t) : undefined} />
+              {booked && !party && addingParty === null && <BillToBooked name={booked.name} many={booked.many} canAdd={canAddBillTo} onAdded={(id) => { setBooked(null); void loadParty(id) }} />}
+              {!booked && !party && addingParty === null && noBookingParty && <p className="mt-1 text-[12px] text-muted" data-testid="bill-to-no-party">No booking party is filled in on this booking. Choose who to bill, or set the booking party on the booking and it comes here by itself.</p>}
               {addingParty !== null && <BillToAddForm initialName={addingParty} onCancel={() => setAddingParty(null)} onAdded={(id) => { setAddingParty(null); void loadParty(id) }} />}
             </>
           )}
@@ -717,7 +720,7 @@ export function InvoiceEditor({
         </div>
         {isRks && <div><span className={label}>Due date</span><div className={fieldBox} title={seesTerms && creditDays != null ? `${creditDays} credit days from the customer's terms` : undefined}>{dueDate ? fmtDate(dueDate) : '—'}{seesTerms && <span className="ml-1.5 text-[11px] text-muted">{creditDays != null ? `(${creditDays} credit days)` : '(no credit days on the customer)'}</span>}</div></div>}
         <div><span className={label}>Booking{pickBooking && !locked ? ' (optional)' : ''}</span>{pickBooking && !locked ? <BookingPick value={ff ?? null} className={`${fieldBox} bg-surface`} onChange={(b) => {
-          if (b?.partyId && !party) void loadParty(b.partyId)
+          if (b?.partyId && (!party || party.id === prefillParty?.id)) void loadParty(b.partyId) // a customer picked by hand stays
           void pickBooking(b).then((start) => { if (start?.length) { started.current = start; setLines((ls) => (ls.length ? ls : start)) } })
         }} /> : <div className={fieldBox}>{booking?.ref ?? ff?.ref ?? (pickBooking ? 'No booking' : '—')}</div>}</div>
         {typed && <div><span className={label}>Invoice type</span>{locked ? <div className={fieldBox}>{BILL_NAME[billType]}</div>
