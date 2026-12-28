@@ -941,7 +941,7 @@ export function InvoiceEditor({
         footer={<><Button variant="ghost" onClick={() => setConfirming(false)}>Cancel</Button><Button onClick={() => void createTax()}>{createLabel}</Button></>}
       >
         {isNote && <p data-testid="note-confirm" className="mb-3 rounded-btn border border-line bg-surface-2/50 px-3 py-2 text-sm text-heading"><b>{row?.erp_ref ? `${TITLE[docType]} ${row.erp_ref}` : TITLE[docType]}: {currency} {money(totals.grand)}</b><br />To {party?.name ?? row?.party_name ?? 'the customer'}{agn ? `, against invoice ${agn.erp_ref ?? agn.invoice_no}` : ''}</p>}
-        <p className="text-sm text-body">Every figure, the customer, the date and the currency lock now{docType === 'sales' ? ', and the title changes to TAX INVOICE' : notesFree ? '' : ', and it needs an approved request'}. A mistake after this is corrected with a credit note, not by editing.</p>
+        <p className="text-sm text-body">Every figure, the customer, the date and the currency lock now{docType === 'sales' ? ', and the title changes to TAX INVOICE' : notesFree ? '' : ', and it needs an approved request'}. {isNote ? 'Check them first: after this the note cannot be changed.' : 'A mistake after this is corrected with a credit note, not by editing.'}</p>
       </Modal>
       <Modal
         open={sending}

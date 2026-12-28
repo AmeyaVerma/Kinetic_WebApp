@@ -52,7 +52,7 @@ export function NoteFromInvoice({ src, failed, credit, note, total, currency, on
           <p className="text-[13px] font-semibold text-heading">Lines of {ref}{credit && <span className="ml-3 font-normal text-body" data-testid="note-left">Left to credit: <b className="text-heading">{src.inv.currency} {money(src.left)}</b> with tax</span>}</p>
           {src.lines.length > 0 && <button type="button" data-testid="note-add-all" className="min-h-9 text-[13px] font-semibold text-link hover:underline max-md:min-h-11" onClick={() => onAdd(src.lines.map(start))}>Bring in all lines</button>}
         </div>
-        <ul className="max-h-56 divide-y divide-[color:var(--row-line)] overflow-y-auto border-t border-line">
+        <ul className="max-h-60 divide-y divide-[color:var(--row-line)] overflow-y-auto border-t border-line">
           {src.lines.map((l, i) => (
             <li key={i} className="flex flex-wrap items-center justify-between gap-x-4 px-3 py-1.5 text-[13px]">
               <span className="min-w-0 flex-1 basis-40 break-words text-heading">{l.name}</span>
