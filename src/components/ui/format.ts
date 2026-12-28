@@ -104,6 +104,15 @@ export function parseInputDate(s: string, bare = false): string | null {
   return null
 }
 
+/** Why a date box refuses what was typed (`iso` is what parseInputDate read), in words; '' when it is right. `now` is the date that stands there already: its year is not questioned. */
+export function inputDateProblem(iso: string | null, { min, max, now }: { min?: string; max?: string; now?: string } = {}): string {
+  if (!iso) return 'Not a date. Type it as DD/MM/YYYY'
+  if (min && iso < min) return `Not before ${fmtInputDate(min)}`
+  if (max && iso > max) return `Not after ${fmtInputDate(max)}`
+  const y = Number(iso.slice(0, 4))
+  return iso !== now && (y < 1900 || y > new Date().getFullYear() + 30) ? `Check the year: ${y}` : ''
+}
+
 function valid(y: number, mo: number, d: number): string | null {
   const dt = new Date(Date.UTC(y, mo - 1, d))
   if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== mo - 1 || dt.getUTCDate() !== d) return null
