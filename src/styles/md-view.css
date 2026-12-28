@@ -21,7 +21,4 @@
 .rks-nav-more > button { display: none; }
 .rks-mainnav[data-more='right'] + .rks-nav-more > button, .rks-mainnav[data-more='both'] + .rks-nav-more > button { display: inline-flex; }
 /* E6: the big search box of the Everything page stands on the dark band, so its magnifier keeps the colour it has on white */
-html[data-tenant] .ev-search > div > svg { z-index: 1; color: #475569 !important; }
-html.dark[data-tenant] .ev-search > div > svg { color: rgba(255, 255, 255, 0.75) !important; }
-.ev-search input { min-height: 46px; }
 .rks-topnav.menu-fit .rks-mainnav[data-more='right'], .rks-topnav.menu-fit .rks-mainnav[data-more='both'] { --fade: 72px; }

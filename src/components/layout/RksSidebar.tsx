@@ -20,7 +20,7 @@ import { simplePageOpen } from '../../lib/simplePages'
 import { useFeature, type FeatureKey } from '../../lib/features'
 
 /** Order inside each RKS group (the brief's order); anything not listed keeps its place after these. */
-const ORDER = ['/home', '/nvocc', '/enquiries', '/freight', '/mnr-tracking', '/delivery-orders', '/inbox', '/everything', '/dnd', '/tracker', '/fleet', '/mnr', '/bl', '/do', '/finance', '/accounts', '/invoice-approvals', '/local-charges', '/soa', '/agents', '/agreements', '/customers', '/portal/agent', '/approvals', '/requests', '/reports', '/master', '/hr', '/admin/users', '/settings', '/admin/safety', '/admin/database', '/help']
+const ORDER = ['/home', '/nvocc', '/enquiries', '/freight', '/mnr-tracking', '/delivery-orders', '/inbox', '/dnd', '/tracker', '/fleet', '/mnr', '/bl', '/do', '/finance', '/accounts', '/invoice-approvals', '/local-charges', '/soa', '/agents', '/agreements', '/customers', '/portal/agent', '/approvals', '/requests', '/reports', '/master', '/hr', '/admin/users', '/settings', '/admin/safety', '/admin/database', '/help']
 export const rksNavRank = (p: string) => { const i = ORDER.indexOf(p); return i < 0 ? 99 : i }
 
 export const RKS_NAV_GROUPS: { key: NonNullable<NavItem['group']>; title?: string }[] = [
@@ -114,8 +114,8 @@ export function useKlNav() {
   // Kinetic rail (audit rows 003/004): its own list and groups (KL_NAV). Each item opens by the same rules as above, for any of its modules;
   // Admin-only items (SOA & settlement, People and Permissions) never show to staff. RKS keeps the list above, unchanged.
   const isKl = kind === 'kinetic'
-  const doOn = useFeature('delivery_orders'), allOn = useFeature('everything'), blOn = useFeature('bl_approval_screen'), md = useMdView(), mdParts = useMdParts()
-  const features = new Set<FeatureKey>([...(doOn ? ['delivery_orders' as const] : []), ...(allOn ? ['everything' as const] : []), ...(blOn ? ['bl_approval_screen' as const] : [])])
+  const doOn = useFeature('delivery_orders'), blOn = useFeature('bl_approval_screen'), md = useMdView(), mdParts = useMdParts()
+  const features = new Set<FeatureKey>([...(doOn ? ['delivery_orders' as const] : []), ...(blOn ? ['bl_approval_screen' as const] : [])])
   const adminNow = role === 'admin' && !previewAs
   const klOpenOne = (path: string, module: NavItem['module']): boolean => {
     if (path === '/finance') return financeOpen

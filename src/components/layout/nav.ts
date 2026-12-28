@@ -21,7 +21,6 @@ import {
   Handshake,
   Briefcase,
   BadgeIndianRupee,
-  LayoutGrid,
   Inbox,
   Anchor,
   type LucideIcon,
@@ -77,8 +76,6 @@ export const NAV_ITEMS: NavItem[] = [
   { label: 'Agents', path: '/agents', icon: UserCog, module: 'rks_agents', group: 'network' },
   { label: 'Customers', path: '/customers', icon: Users, module: 'customers', group: 'network' },
   { label: 'Approvals', path: '/approvals', icon: ClipboardCheck, module: 'approvals', badgeKey: 'approvals', group: 'control' },
-  // E6: every report and figure of the company behind one page; Admins only (the page and its reads check it too)
-  { label: 'Everything', path: '/everything', icon: LayoutGrid, module: 'home', group: 'main', only: 'rks', adminOnly: true },
   { label: 'Reports', path: '/reports', icon: FileBarChart2, module: 'reports', group: 'control' },
   { label: 'Master data', path: '/master', icon: Database, module: 'master', group: 'control' },
   // Access plan (Siddharth, 22 Dec): Capt. Khurana's Customer summary, off his Home onto its own page. RKS simple view only (RksSidebar).
@@ -111,7 +108,7 @@ const APPROVALS = '/invoice-approvals'
 export const simpleInvoicingPath = (items: Pick<NavItem, 'path'>[] = NAV_ITEMS): string => (items.some((i) => i.path === APPROVALS) ? APPROVALS : '/accounts')
 export function simpleNav(items: NavItem[]): NavItem[] {
   const invoicing = simpleInvoicingPath(items)
-  const main = ['/home', '/freight', FF_RATES, '/mnr-tracking', '/local-charges', '/customers', invoicing, '/soa', '/everything', '/company']
+  const main = ['/home', '/freight', FF_RATES, '/mnr-tracking', '/local-charges', '/customers', invoicing, '/soa', '/company']
   const freight = items.find((i) => i.path === '/freight')
   const more: NavItem[] = [...(freight ? [{ ...freight, label: 'Rates', path: FF_RATES, icon: BadgeIndianRupee, labelFor: undefined }] : []), { label: 'Customers', path: '/customers', icon: Users, module: 'customers' }]
   return [...items, ...more].filter((i) => main.includes(i.path)).map((i) => ({ ...i, label: i.path === invoicing ? 'Invoicing' : i.label, group: 'main' as const, rank: main.indexOf(i.path) }))
@@ -190,7 +187,6 @@ export const KL_NAV: KlNavItem[] = [
   { label: 'BL approvals', path: '/bl-approvals', icon: ClipboardCheck, modules: ['bl_manifest'], group: 'finance', feature: 'bl_approval_screen' },
   { label: 'Local charges', path: '/local-charges', icon: Anchor, modules: ['accounts'], group: 'finance' },
   { label: 'SOA & settlement', path: '/soa', icon: Scale, modules: ['soa'], group: 'finance', adminOnly: true },
-  { label: 'Everything', path: '/everything', icon: LayoutGrid, modules: ['home'], group: 'control', adminOnly: true, feature: 'everything' },
   { label: 'Approvals', path: '/approvals', icon: ClipboardCheck, modules: ['approvals'], group: 'control', badgeKey: 'approvals', also: ['/requests'] },
   { label: 'Reports', path: '/reports', icon: FileBarChart2, modules: ['reports'], group: 'control' },
   // 3581: Company report with the MIS as its tab, as at RKS; Admins only
@@ -202,13 +198,13 @@ export const KL_NAV: KlNavItem[] = [
 
 /**
  * The MD view's menu at Kinetic (switch md_view): Home, both booking lists, Rates, Local charges, Customers, Agents and SOA for whoever has that part, Invoicing,
- * Everything, Company report; all in one row. From the items the person already has, so none is added that they may not open.
+ * Company report; all in one row. From the items the person already has, so none is added that they may not open.
  */
 export function klMdNav(items: KlNavItem[], agents: boolean): KlNavItem[] {
   const has = (p: string) => items.find((i) => i.path === p), nv = has('/nvocc')
   const l: (KlNavItem | false | undefined)[] = [has('/home'), nv && { ...nv, label: 'NVOCC' }, has('/freight') && { ...has('/freight')!, label: 'Freight' }, nv && { ...nv, label: 'Rates', path: NV_RATES, icon: BadgeIndianRupee, also: undefined }, has('/local-charges'),
     { label: 'Customers', path: '/customers', icon: Users, modules: ['customers'], group: 'main' }, agents && has('/soa') && { ...has('/soa')!, label: 'Agents and SOA', also: ['/agents'] },
-    has('/invoice-approvals') && { ...has('/invoice-approvals')!, label: 'Invoicing', also: ['/approvals', '/bl-approvals'] }, has('/everything'), has('/company')]
+    has('/invoice-approvals') && { ...has('/invoice-approvals')!, label: 'Invoicing', also: ['/approvals', '/bl-approvals'] }, has('/company')]
   return l.filter((i): i is KlNavItem => !!i).map((i) => ({ ...i, group: 'main' as const }))
 }
 
