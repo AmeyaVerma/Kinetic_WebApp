@@ -131,18 +131,16 @@ export const navShownFor = (item: Pick<NavItem, 'only'>, kind: CompanyKind): boo
   !item.only || (Array.isArray(item.only) ? item.only.includes(kind) : item.only === kind)
 
 /**
- * Kinetic menu (audit rows 003/004, Ameya 17 Dec 18:02-18:04; Siddharth, 28 Dec): Home, NVOCC bookings, Freight forwarding, then the
- * MNR, Documents, Finance and Control menus. About 15 items, so nothing scrolls at 992 px height. RKS keeps NAV_ITEMS above, unchanged.
+ * Kinetic side rail (audit rows 003/004, Ameya 17 Dec 18:02-18:04): Home, then the NVOCC group, then Freight forwarding,
+ * then Finance and Control. About 15 items, so nothing scrolls at 992 px height. RKS keeps NAV_ITEMS above, unchanged.
  * Pages folded in (as RKS does): Free days & D&D, MNR tracking and M&R are one page; BL & manifest and DO desk are "Documents";
  * Requests is a tab of Approvals; HR a tab of People and Permissions; Agency agreements and Agent logins tabs of Master data.
  * Tracker, Agents, Customers, Help, Bin and year close and the Workbook library stay where RKS puts them (off the rail:
  * Help in the profile menu, Bin and Workbook library as Settings tabs, Agents and Customers inside Master data).
  */
-export type KlNavGroup = 'main' | 'sales' | 'nvocc' | 'ff' | 'mnr' | 'docs' | 'finance' | 'control'
+export type KlNavGroup = 'main' | 'sales' | 'nvocc' | 'ff' | 'finance' | 'control'
 export interface KlNavItem {
   label: string
-  /** The name on the bar when it is the only item of its menu the person has. */
-  alone?: string
   path: string
   icon: LucideIcon
   /** Shown when any of these modules opens for the person (a merged page opens with any of its tabs). */
@@ -161,11 +159,9 @@ export const KL_NAV_GROUPS: { key: KlNavGroup; title?: string; divider?: boolean
   { key: 'main' },
   // 19 Dec (change 6 at Kinetic): Sales, Admin only, as on the RKS rail
   { key: 'sales', title: 'Sales' },
-  // one item each, so no heading (it would repeat the item's name); a thin line sets them apart
-  { key: 'nvocc', divider: true },
-  { key: 'ff' },
-  { key: 'mnr', title: 'MNR' },
-  { key: 'docs', title: 'Documents' },
+  { key: 'nvocc', title: 'NVOCC' },
+  // one item only, so no heading (it would repeat the item's name); a thin line sets it apart from the NVOCC group
+  { key: 'ff', divider: true },
   { key: 'finance', title: 'Finance' },
   { key: 'control', title: 'Control' },
 ]
@@ -175,21 +171,20 @@ export const KL_NAV: KlNavItem[] = [
   // Change 6 at Kinetic (19 Dec, owner: "Admin only"): the same Enquiries page and tables as RKS (SQL 1560, company-scoped, Admin only)
   { label: 'Enquiries', path: '/enquiries', icon: Handshake, modules: ['nvocc', 'freight'], group: 'sales', adminOnly: true },
   { label: 'NVOCC bookings', path: '/nvocc', icon: Ship, modules: ['nvocc'], group: 'nvocc', also: ['/bookings'] },
+  { label: 'Fleet', path: '/fleet', icon: Container, modules: ['fleet'], group: 'nvocc', also: ['/master/containers'] },
+  { label: 'Free days & M&R', path: '/free-days', icon: Clock, modules: ['dnd', 'freight', 'mnr', 'nvocc'], group: 'nvocc', also: ['/dnd', '/mnr-tracking/nvocc', '/mnr', '/detention', '/fleet/moves'] },
+  { label: 'Documents', path: '/documents', icon: FileText, modules: ['bl_manifest', 'do_desk'], group: 'nvocc', also: ['/bl', '/do'] },
   { label: 'Freight forwarding', path: '/freight', icon: Boxes, modules: ['freight'], group: 'ff' },
-  // Siddharth, 28 Dec: Fleet and Free days stand in an MNR menu, delivery orders and BL approvals in a Documents menu; `alone` is the name when the person has no other item of it
-  { label: 'Fleet', path: '/fleet', icon: Container, modules: ['fleet'], group: 'mnr', also: ['/master/containers'] },
-  { label: 'Free days & M&R', path: '/free-days', icon: Clock, modules: ['dnd', 'freight', 'mnr', 'nvocc'], group: 'mnr', also: ['/dnd', '/mnr-tracking/nvocc', '/mnr', '/detention', '/fleet/moves'] },
   // 4013: the MNR page of RKS for the freight jobs; NVOCC containers stay on Free days & M&R
-  { label: 'Freight MNR', alone: 'MNR', path: '/mnr-tracking', icon: Container, modules: ['freight'], group: 'mnr' },
-  { label: 'BL, manifest and DO desk', alone: 'Documents', path: '/documents', icon: FileText, modules: ['bl_manifest', 'do_desk'], group: 'docs', also: ['/bl', '/do'] },
+  { label: 'MNR', path: '/mnr-tracking', icon: Container, modules: ['freight'], group: 'ff' },
   // E2: the freight DOs the line gives; our own NVOCC DOs stay on the DO desk inside Documents
-  { label: 'Delivery orders', path: '/delivery-orders', icon: ClipboardCheck, modules: ['freight'], group: 'docs', feature: 'delivery_orders' },
-  // 26 Dec (SQL 3740): the same screen for BLs; staff follow their own there (RksSidebar says who has it)
-  { label: 'BL approvals', path: '/bl-approvals', icon: ClipboardCheck, modules: ['bl_manifest'], group: 'docs', feature: 'bl_approval_screen' },
+  { label: 'Delivery orders', path: '/delivery-orders', icon: ClipboardCheck, modules: ['freight'], group: 'ff', feature: 'delivery_orders' },
   { label: 'Finance', path: '/finance', icon: Landmark, modules: ['accounts'], group: 'finance' },
   { label: 'Invoicing', path: '/accounts', icon: Wallet, modules: ['accounts'], group: 'finance', also: ['/payables', '/port-invoices'] },
   // SQL 2807 (22 Dec): Kinetic invoices go through the same three approvals as RKS
   { label: 'Invoice approvals', path: '/invoice-approvals', icon: ClipboardCheck, modules: ['accounts'], group: 'finance', adminOnly: true },
+  // 26 Dec (SQL 3740): the same screen for BLs; staff follow their own there (RksSidebar says who has it)
+  { label: 'BL approvals', path: '/bl-approvals', icon: ClipboardCheck, modules: ['bl_manifest'], group: 'finance', feature: 'bl_approval_screen' },
   { label: 'Local charges', path: '/local-charges', icon: Anchor, modules: ['accounts'], group: 'finance' },
   { label: 'SOA & settlement', path: '/soa', icon: Scale, modules: ['soa'], group: 'finance', adminOnly: true },
   { label: 'Approvals', path: '/approvals', icon: ClipboardCheck, modules: ['approvals'], group: 'control', badgeKey: 'approvals', also: ['/requests'] },

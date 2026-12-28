@@ -14,21 +14,21 @@ import { loadingKind } from '../../src/lib/loadingBrand.ts'
 let n = 0; const ok = (label) => { n++; console.log('ok ', label) }
 
 // ── Kinetic rail: order, groups, labels (rows 003/004) ──
-assert.deepEqual(KL_NAV_GROUPS.map((g) => g.key), ['main', 'sales', 'nvocc', 'ff', 'mnr', 'docs', 'finance', 'control']); ok('groups: Home, Sales, NVOCC, Freight forwarding, MNR, Documents, Finance, Control')
+assert.deepEqual(KL_NAV_GROUPS.map((g) => g.key), ['main', 'sales', 'nvocc', 'ff', 'finance', 'control']); ok('groups: Home, Sales, NVOCC, Freight forwarding, Finance, Control')
 assert.deepEqual(KL_NAV.map((i) => [i.group, i.path, i.label]), [
   ['main', '/home', 'Home'],
   ['sales', '/enquiries', 'Enquiries'],
   ['nvocc', '/nvocc', 'NVOCC bookings'],
+  ['nvocc', '/fleet', 'Fleet'],
+  ['nvocc', '/free-days', 'Free days & M&R'],
+  ['nvocc', '/documents', 'Documents'],
   ['ff', '/freight', 'Freight forwarding'],
-  ['mnr', '/fleet', 'Fleet'],
-  ['mnr', '/free-days', 'Free days & M&R'],
-  ['mnr', '/mnr-tracking', 'Freight MNR'],
-  ['docs', '/documents', 'BL, manifest and DO desk'],
-  ['docs', '/delivery-orders', 'Delivery orders'],
-  ['docs', '/bl-approvals', 'BL approvals'],
+  ['ff', '/mnr-tracking', 'MNR'],
+  ['ff', '/delivery-orders', 'Delivery orders'],
   ['finance', '/finance', 'Finance'],
   ['finance', '/accounts', 'Invoicing'],
   ['finance', '/invoice-approvals', 'Invoice approvals'],
+  ['finance', '/bl-approvals', 'BL approvals'],
   ['finance', '/local-charges', 'Local charges'],
   ['finance', '/soa', 'SOA & settlement'],
   ['control', '/approvals', 'Approvals'],
