@@ -1,6 +1,6 @@
 # fr/011: purchase rates of DRT
 
-**Status: waiting for Siddharth's yes.** Fedrex only. No shared file is changed.
+**Status: LIVE, 28 Dec 2026, approved by Siddharth ("put everything live").** Fedrex only. No shared file is changed.
 
 ## What changed
 - Masters, CFS purchase rates: DRT has its own sheet. Handling is separate for DPD and Non-DPD; rail freight goes by weight slab in both directions (JNPT to D Node, D Node to JNPT); also port transport with and without scanning, scanning for boxes that came by rail (D1, D2), seal cutting, reworking below and above 50%.

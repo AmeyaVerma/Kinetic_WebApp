@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Act, Say } from './bits'
 import { LocalSheet } from './LocalSheet'
 import { SendLocal } from './SendLocal'
-import { amt, curOf, loadAgent, loadCustomer, loadPorts, portName, withCur, type Dir, type LcCustomer, type LcPort, type LcSheet, type LcWho } from '../../lib/localCharges'
+import { sometimes, amt, curOf, loadAgent, loadCustomer, loadPorts, portName, withCur, type Dir, type LcCustomer, type LcPort, type LcSheet, type LcWho } from '../../lib/localCharges'
 
 /** A customer's own local charges over the standard ones (his tab, and the page opened from Local charges). Opens on a port where he has own rates, else the one he uses most. */
 export function CustomerLocal({ partyId, port: p0, dir: d0 }: { partyId: string; port?: string | null; dir?: Dir | null }) {
@@ -62,7 +62,7 @@ export function AgentLocal({ agentId, port: p0, dir: d0 }: { agentId: string; po
 /** What a local invoice of two containers and one BL would be filled with (the example of the mockup). */
 function Example({ s }: { s: LcSheet }) {
   const t = s.types[0]; if (!t) return null
-  const lines = s.rows.map((r) => ({ r, n: r.per === 'container' ? 2 : 1, v: r.per === 'container' ? r.amounts[t.id] : r.amount, cur: r.per === 'container' ? curOf(r, t.id) : r.currency })).filter((x) => x.v != null && Number(x.v) > 0)
+  const lines = s.rows.map((r) => ({ r, n: r.per === 'container' ? 2 : 1, v: r.per === 'container' ? r.amounts[t.id] : r.amount, cur: r.per === 'container' ? curOf(r, t.id) : r.currency })).filter((x) => x.v != null && Number(x.v) > 0 && !sometimes(x.r.name))
   const total: Record<string, number> = {}; for (const l of lines) total[l.cur] = (total[l.cur] ?? 0) + l.n * Number(l.v)
   return (
     <section className="rounded-card border border-border p-4" data-testid="lc-example"><h3 className="text-[16px] font-semibold text-text">On a local invoice</h3><p className="text-[14px] text-text-muted">Example: a booking with 2 x {t.name}, 1 BL</p>

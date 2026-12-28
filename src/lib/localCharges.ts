@@ -40,6 +40,9 @@ const owner = (who?: LcWho | null) => (who?.agent ? { p_party: null, p_agent: wh
 export const loadSheet = (port: string, dir: Dir, who?: LcWho | null, date?: string) => call<LcSheet>('lc_sheet', { p_port: port, p_dir: dir, p_date: date ?? null, ...owner(who) })
 export const saveRates = (p: LcSave) => call<{ saved: number; next: string | null }>('lc_save', { p })
 export const saveMany = (p: LcSave[]) => call<number>('lc_save_many', { p })
+/** Kinetic's "Our tariff" (SQL 4024): each port with its standard charges for POL and POD and the agents with rates of their own there. */
+export interface LcTariffPort extends LcPort { agents: { id: string; name: string; dir: Dir; charges: number }[] }
+export const loadTariffPorts = () => call<LcTariffPort[]>('kl_tariff_ports')
 export const setPort = (id: string, on: boolean) => call<null>('lc_port_set', { p_port: id, p_on: on })
 export const addUsedPorts = () => call<{ added: string[]; unknown: string[] }>('lc_ports_add_used')
 export const editingMark = (port: string, dir: Dir, party: string | null, done = false) => call<string | null>('lc_editing_mark', { p_port: port, p_dir: dir, p_party: party, p_done: done })
@@ -58,10 +61,14 @@ export const withCur = (cur: string, n: number) => (cur === 'INR' ? `₹${amt(n)
 
 export const curOf = (r: LcRow, typeId: string) => r.type_cur?.[typeId] ?? r.currency
 
+/** A charge named "… (only when it applies)" stands in the list but not in the sum of a normal booking (Siddharth's Khor al Fakkan sheet, 28 Dec: bonded movement). */
+export const sometimes = (name: string) => /only when (it|this) applies/i.test(name)
+
 /** One container of each type with one BL, per currency: {INR: 15750, USD: 10}. A type with no rate on any container charge gives nothing. */
 export function oneBox(rows: LcRow[], typeId: string): Record<string, number> {
   const out: Record<string, number> = {}
   for (const r of rows) {
+    if (sometimes(r.name)) continue
     const v = r.per === 'container' ? r.amounts[typeId] : r.amount
     const cur = r.per === 'container' ? curOf(r, typeId) : r.currency
     if (v != null) out[cur] = Math.round(((out[cur] ?? 0) + Number(v)) * 100) / 100
