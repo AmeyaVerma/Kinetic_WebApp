@@ -2,6 +2,16 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 28 Dec 2026: Customer check shows the right KYC word
+
+Built in Kin/Rks Dev (`kr/051`). RKS and Kinetic.
+
+- **051** On New booking the Customer check panel reads KYC by the same rule as the KYC block; it could say Complete for a blocked customer.
+
+**Live steps:** website only.
+
+**Roll back:** revert the merge commit of `kr/051`. No database part.
+
 ## 28 Dec 2026: containers on the invoice PDF
 
 Built in Kin/Rks Dev (`kr/050`). Kinetic.
