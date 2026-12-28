@@ -27,7 +27,11 @@ import { ReceiptsDialog, type ReceiptInvoice } from './ReceiptsDialog'
 import { MakeReceiptButton } from './MakeReceiptButton'
 import { AdminDeleteInvoiceDialog } from './AdminDeleteInvoiceDialog'
 import { TdsLetterStrip, useTdsLetter } from './TdsLetterStrip'
-import { BILL_NAME, billsFreight, type BillType } from '../../lib/billType'
+import { loadCostLines } from '../../pages/kinetic/klBookings'
+import { isSlotLine } from '../../pages/kinetic/klSlotRules'
+import { isFreightLine } from '../../lib/freightDue'
+import { Skel } from '../rks-booking/ui'
+import { BILL_NAME, billsFreight, billsLocal, sellToBill, type BillType } from '../../lib/billType'
 import { proformaState } from '../../lib/proformaState'
 import { DocsMissingCell } from './DocsMissing'
 import { docsMissingFor, type DocsMissingRow } from '../../lib/docsMissing'
@@ -50,6 +54,14 @@ export const freightBilled = async (ffId: string): Promise<boolean> => {
   return billsFreight((data ?? []) as Parameters<typeof billsFreight>[0])
 }
 
+/** Kinetic NVOCC (28 Dec): the sell lines of the booking's Costing a new invoice starts with, and its type. What is billed already is left out. Sell only: buy never comes here. */
+const nvSell = async (bookingId: string, bill?: BillType): Promise<{ bill?: BillType; lines: PrefillCharge[] }> => {
+  const [cost, { data }] = await Promise.all([loadCostLines(bookingId), supabase.from('invoices').select('id, created_at, bill_type, doc_kind, status, made_in_erp, document_request_id, deleted_at, invoice_lines(particulars)').eq('booking_id', bookingId).eq('type', 'AR')])
+  const made = (data ?? []) as Parameters<typeof billsLocal>[0]
+  return sellToBill(cost.lines.filter((l) => l.type === 'sell' && l.amount > 0 && !isSlotLine(l.name)).map((l) => ({ name: l.name, chargeCodeId: null, amount: l.amount, currency: l.currency })),
+    { freight: made.some((r) => billsFreight([r as Parameters<typeof billsFreight>[0][number]])), local: billsLocal(made) }, isFreightLine, bill)
+}
+
 /** Charges as editor lines, matched to the Invoice Items master. */
 export const linesOf = async (charges: PrefillCharge[]): Promise<EditorLine[]> => {
     const lines: EditorLine[] = []
@@ -60,7 +72,7 @@ export const linesOf = async (charges: PrefillCharge[]): Promise<EditorLine[]> =
         item = data as InvoiceItem | null
       }
       if (!item) {
-        const { data } = await supabase.from('invoice_items').select('id, item_code, name, sac_hsn, gst_rate, default_uom, default_currency, default_rate, applies_to').ilike('name', c.name).limit(1)
+        const { data } = await supabase.from('invoice_items').select('id, item_code, name, sac_hsn, gst_rate, default_uom, default_currency, default_rate, applies_to').ilike('name', c.name).order('active', { ascending: false }).limit(1)
         item = ((data as InvoiceItem[]) ?? [])[0] ?? null
       }
       if (item) lines.push({ ...lineFromItem(item, c.currency, 'booking'), currency: c.currency, exRate: c.currency === 'INR' ? 1 : 0, rate: c.amount, qty: c.qty ?? 1, ...(c.unit ? { uom: c.unit } : {}) })
@@ -176,6 +188,7 @@ export function InvoicingPanel({
     return i.zoho_invoice_id ? { word: 'Pushed' } : { word: 'Waiting', why: mayPush ? undefined : 'an Admin links it to Zoho' }
   }
   const [rows, setRows] = useState<InvoiceRow[]>([])
+  const [ready, setReady] = useState(false) // read once: before that the list is not empty, it is not known
   // Siddharth, 23 Dec: purchase invoices are rows of this list, each under the sales invoice it came with; Purchase shows them alone. A file on a
   // proforma that is not approved yet is only named on that sales row (SQL 2870)
   const buys = usePurchaseDocs({ ffId: ff?.id, bookingId: booking?.id })
@@ -217,7 +230,7 @@ export function InvoicingPanel({
     if (!id) return
     const { data } = await supabase.from('invoices').select('*').eq(col, id).order('created_at', { ascending: false })
     const list = (data as InvoiceRow[]) ?? []
-    setRows(list)
+    setRows(list); setReady(true)
     if (mayPush) void readZohoQueue(null).then((q) => setZohoWait(q.waiting))
     const ids = isRksPanel
       ? list.filter((r) => r.type === 'AR' && (((r.doc_kind === 'Tax Invoice' || r.doc_kind === 'Debit Note') && !['Draft', 'Cancelled', 'Void'].includes(String(r.status ?? '')) && !!r.locked_at)
@@ -248,7 +261,7 @@ export function InvoicingPanel({
     if (!startNew) return
     const bill = sp.get('bill') as BillType | null // the type the button named (Kinetic NVOCC); it can still be changed on the invoice
     const next = new URLSearchParams(sp); next.delete('new'); next.delete('bill'); setSp(next, { replace: true })
-    if (bill && bill in BILL_NAME && booking) setEditor({ id: null, docType: 'sales', bill }); else add('sales')
+    add('sales', bill && bill in BILL_NAME ? bill : undefined)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [startNew])
   const wanted = sp.get('invoice')
@@ -306,7 +319,7 @@ export function InvoicingPanel({
     return [i.doc_kind === 'Proforma' ? 'Draft' : i.doc_kind, 'text-heading']
   }
 
-  const add = (k: DocType | 'purchase') => {
+  const add = (k: DocType | 'purchase', bill?: BillType) => {
     setChoosing(false)
     if (k === 'purchase') return setShowPurchase(true)
     // a debit note, like a credit note, is raised against a created Tax Invoice (spec B1)
@@ -318,17 +331,27 @@ export function InvoicingPanel({
       void (async () => {
         // the freight is on an invoice already: this one starts empty, as a local invoice
         if (await freightBilled(ffId)) return setEditor({ id: null, docType: k, bill: 'local' })
-        const { data, error } = await supabase.rpc('rks_freight_from_sell', { p_ff: ffId })
+        if (bill === 'local') return setEditor({ id: null, docType: k, bill })
+        // an Admin who pressed Make freight invoice: the sell rates typed on the booking (SQL 4030)
+        const { data, error } = sellAdmin ? bill === 'freight' ? await approvedSell(ffId) : { data: [], error: null } : await supabase.rpc('rks_freight_from_sell', { p_ff: ffId })
         const rows = error ? [] : ((data as { container_type: string; quantity: number; currency: string; sell_rate: number }[]) ?? [])
-        if (!rows.length) return setEditor({ id: null, docType: k })
+        if (!rows.length) return setEditor({ id: null, docType: k, bill })
         const lines = await linesOf(rows.map((r) => ({ name: 'OCEAN FREIGHT', chargeCodeId: null, amount: Number(r.sell_rate), currency: r.currency, qty: Number(r.quantity) || 1, unit: r.container_type })))
-        setEditor({ id: null, docType: k, lines })
+        setEditor({ id: null, docType: k, lines, bill })
       })()
       return
     }
-    setEditor({ id: null, docType: k })
+    if (k === 'sales' && klPanel && (!bill || bill === 'freight' || bill === 'local')) {
+      void nvSell(booking!.id, bill).then(async (s) => setEditor({ id: null, docType: k, bill: s.bill, ...(s.lines.length ? { lines: await linesOf(s.lines) } : {}) }), () => setEditor({ id: null, docType: k, bill }))
+      return
+    }
+    setEditor({ id: null, docType: k, bill })
   }
 
+  const approvedSell = async (id: string) => {
+    const r = await supabase.rpc('rks_approved_sell_lines', { p_ff: id })
+    return { error: r.error, data: ((r.data ?? []) as { unit: string; quantity: number; currency: string; sell_rate: number }[]).map((x) => ({ container_type: x.unit, quantity: x.quantity, currency: x.currency, sell_rate: x.sell_rate })) }
+  }
   const onSale = (d: PurchaseDoc, id: string) => (d.sales ? d.sales.some((x) => x.id === id) : d.invoice_id === id)
   // a purchase on several sales invoices is one row, under the first of them; the others name it
   const firstSale = (d: PurchaseDoc) => shown.find((r) => onSale(d, r.id))?.id
@@ -347,7 +370,7 @@ export function InvoicingPanel({
           const { data, error } = await supabase.rpc('rks_approved_sell_lines', { p_ff: ff.id })
           if (error) return setFromRatesMsg(error.message)
           const rows = (data as { item_name: string; quantity: number; unit: string; currency: string; sell_rate: number }[]) ?? []
-          if (!rows.length) return setFromRatesMsg('No sell lines are set on this booking.')
+          if (!rows.length) return setFromRatesMsg('No sell rate is typed on this booking yet. Type it under Rates on the Overview.')
           setOwn({ nonce: Date.now(), lines: rows.map((r) => ({ name: r.item_name, currency: r.currency, amount: Number(r.sell_rate), qty: Number(r.quantity), unit: r.unit }) as PrefillCharge) })
         }}>Start from approved rates</Button>}
         {mayAdd && <span title={onHold ? 'On hold. Resume the booking to raise an invoice.' : undefined}><Button size="sm" disabled={!!onHold} onClick={() => setChoosing((v) => !v)}>+ Add ▾</Button></span>}
@@ -467,7 +490,8 @@ export function InvoicingPanel({
               )
             })}
             {(tab === 'all' || tab === 'purchase') && purchases.filter((d) => tab === 'purchase' || !firstSale(d)).map((d) => buyRow(d, false))}
-            {shown.length === 0 && !(purchaseDocs > 0 && (tab === 'all' || tab === 'purchase')) && <tr><td colSpan={docsCol ? 10 : 9}><EmptyState title="No invoices or bills here yet" hint="Use + Add above to raise an invoice or record a vendor bill for this booking." /></td></tr>}
+            {!ready && [0, 1].map((n) => <tr key={n} data-testid="invoices-loading"><td colSpan={docsCol ? 10 : 9} className="px-3 py-2.5"><Skel h={18} /></td></tr>)}
+            {ready && shown.length === 0 && !(purchaseDocs > 0 && (tab === 'all' || tab === 'purchase')) && <tr><td colSpan={docsCol ? 10 : 9}><EmptyState title="No invoices or bills here yet" hint="Use + Add above to raise an invoice or record a vendor bill for this booking." /></td></tr>}
           </tbody>
         </table>
       </div>

@@ -20,7 +20,7 @@ export interface ToInvoice { part: 'freight' | 'local' | 'both'; proforma: boole
 export type StopState = 'done' | 'alert' | 'now' | 'todo'
 export interface Stop { key: string; label: string; sub: string; state: StopState }
 export type TabName = 'shipment' | 'container' | 'documents' | 'lifecycle' | 'invoicing'
-export interface Todo { key: string; title: string; sub: string; chip?: { text: string; tone: 'red' | 'amber' | 'grey' }; go?: { label: string; tab: TabName } }
+export interface Todo { key: string; title: string; sub: string; chip?: { text: string; tone: 'red' | 'amber' | 'grey' }; go?: { label: string; tab: TabName; /** opens the new invoice itself, of this type */ make?: 'freight' | 'local' } }
 
 export const SOON = 5
 const ms = (d: string) => Date.parse(`${d.slice(0, 10)}T00:00:00Z`)
@@ -96,8 +96,11 @@ export interface NextStep { code: string | null; name: string | null; planned: s
 /** The tabs this person can work on. A button never leads to a place where they can change nothing. */
 export type May = ReadonlySet<TabName>
 
+/** "Make freight invoice" and "Make local invoice" open the new invoice itself, of that type. */
+const makes = (label: string): { make?: 'freight' | 'local' } => (label === 'Make freight invoice' ? { make: 'freight' } : label === 'Make local invoice' ? { make: 'local' } : {})
+
 /** The one main button: the most pressing thing this person can do here, or null when there is nothing for them. */
-export function mainAction(g: Glance, next: NextStep | null, may: May, state: { hold: boolean; cancelled: boolean; locked: boolean }): { label: string; tab: TabName } | null {
+export function mainAction(g: Glance, next: NextStep | null, may: May, state: { hold: boolean; cancelled: boolean; locked: boolean }): { label: string; tab: TabName; make?: 'freight' | 'local' } | null {
   if (state.hold || state.cancelled || state.locked || g.closed_on) return null
   const want: [boolean, string, TabName][] = [
     // free days run out in money, so an empty that is due comes first, but only once the containers are out of our hands
@@ -107,9 +110,9 @@ export function mainAction(g: Glance, next: NextStep | null, may: May, state: { 
     [g.import && g.arrived && !!g.agent_collects && !g.agent_on && !g.do_on && !g.do_skipped, 'Mark agent collected', 'lifecycle'],
     [g.import && fullyPaid(g) && doClear(g) && g.do_in && !g.do_on && !g.do_skipped, 'Release the DO', 'lifecycle'],
   ]
-  for (const [on, label, tab] of want) if (on && may.has(tab)) return { label, tab }
+  for (const [on, label, tab] of want) if (on && may.has(tab)) return { label, tab, ...makes(label) }
   const step = next?.code ? STEP_BUTTON[next.code] : undefined
-  if (step && may.has(step[1])) return { label: step[0], tab: step[1] }
+  if (step && may.has(step[1])) return { label: step[0], tab: step[1], ...makes(step[0]) }
   if (g.import && g.arrived && g.boxes > g.back && may.has('container')) return { label: 'Enter empty returns', tab: 'container' }
   return next?.name && may.has('lifecycle') ? { label: 'Open next step', tab: 'lifecycle' } : null
 }
@@ -126,6 +129,7 @@ export function whatIsLeft(g: Glance, next: NextStep | null, docs: string[], may
   if (g.closed_on) return leftAfterClosing(g.to_invoice).map((x) => ({ ...x, ...(may.has('invoicing') ? { go: { label: 'Open', tab: 'invoicing' as const } } : {}) }))
   const out: (Todo & { rank: number })[] = [], t = g.today
   const go = (label: string, tab: TabName) => (may.has(tab) ? { label, tab } : undefined)
+  const make = (bill: 'freight' | 'local') => (may.has('invoicing') ? { label: 'Make', tab: 'invoicing' as const, make: bill } : undefined)
   const add = (rank: number, x: Todo) => out.push({ ...x, rank })
   const rest = g.boxes - g.back
   if (g.import && g.arrived && rest > 0) {
@@ -135,8 +139,8 @@ export function whatIsLeft(g: Glance, next: NextStep | null, docs: string[], may
   if (!g.sailed && !g.arrived && g.sailed_on && daysTo(g.sailed_on, t) < 0) add(2, { key: 'sail', title: 'ETD has passed', sub: `ETD was ${shortDay(g.sailed_on, t)}. Has it sailed?`, go: go('Check', 'lifecycle') })
   if (g.sailed && !g.arrived && !g.eta) add(2, { key: 'eta', title: 'ETA missing', sub: 'The booking has sailed', go: go('Enter', 'shipment') })
   if (!g.import && !g.sailed && g.cutoff && g.gated < g.boxes) add(1, { key: 'gate', title: `${n(g.boxes - g.gated, 'container')} to gate in`, sub: `Cut-off ${shortDay(g.cutoff, t)}`, chip: daysChip(g.cutoff, t) })
-  if (g.freight_missing) add(g.sailed ? 2 : 7, { key: 'freight', title: 'Freight invoice not made', sub: g.import ? 'Needed before the DO is released' : 'Needed before closing', go: go('Make', 'invoicing') })
-  if (g.local_missing) add(g.arrived ? 2 : 7, { key: 'local', title: 'Local invoice not made', sub: g.import ? 'Needed before the DO is released' : 'Needed before closing', go: go('Make', 'invoicing') })
+  if (g.freight_missing) add(g.sailed ? 2 : 7, { key: 'freight', title: 'Freight invoice not made', sub: g.import ? 'Needed before the DO is released' : 'Needed before closing', go: make('freight') })
+  if (g.local_missing) add(g.arrived ? 2 : 7, { key: 'local', title: 'Local invoice not made', sub: g.import ? 'Needed before the DO is released' : 'Needed before closing', go: make('local') })
   if (g.pay === 'Pending') add(g.arrived ? 2 : 6, { key: 'pay', title: 'Customer has not paid everything', sub: g.import ? 'The DO goes out once the freight and local invoices are paid' : 'Needed before closing', go: go('Open', 'invoicing') })
   if (g.import && !g.do_on && !g.do_skipped) {
     if (g.terms_missing) add(g.arrived ? 2 : 6, { key: 'terms', title: 'House BL not marked Prepaid or Collect', sub: 'It decides who collects the freight. Needed before the DO is released', go: go('Enter', 'shipment') })

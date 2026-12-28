@@ -132,7 +132,7 @@ export function KlContainerInfo({ booking, allocated, onCount, locked }: { booki
   return (
     <div className="space-y-4">
       {locked && <p className="bk-note">This booking is closed or cancelled, so its boxes are read only.</p>}
-      <BkCard title="Containers" tag={<span className="bk-caption">{open.length} of {qty || '—'} on the booking</span>}>
+      <BkCard title="Containers" tag={<span className="bk-caption">{facts.loaded ? `${open.length} of ${qty || '—'} on the booking` : 'Loading…'}</span>}>
         <div className="space-y-4">
           <fieldset disabled={locked} className="min-w-0">
             <KlContainersCroTab booking={booking} hideBoxTable editing={editing} facts={{ surveyorId: facts.surveyorId, emptyYardId: facts.emptyYardId }} onChanged={facts.reload} />

@@ -132,7 +132,7 @@ export function BookingProfit() {
     moneyCol('arev', rks ? 'Sales' : 'Actual revenue', (r) => r.actual?.revenue, f.showIn),
     moneyCol('acost', rks ? cost : 'Actual cost', (r) => r.actual?.cost, f.showIn),
     profitCol('agp', rks ? 'Profit' : 'Actual GP', (r) => r.actual?.gp, f.showIn),
-    ...(rks ? [{ key: 'miss', label: 'Missing', value: (r: BookingProfitRow) => r.actual?.gp.missing ?? '', render: (r: BookingProfitRow) => <span className="block min-w-[180px] text-[12px] text-danger">{r.actual?.gp.missing}</span> }] : []),
+    ...(rks ? [{ key: 'miss', label: 'Missing', value: (r: BookingProfitRow) => r.actual?.gp.missing ?? '', render: (r: BookingProfitRow) => <span className="block min-w-[110px] text-[12px] text-danger">{r.actual?.gp.missing}</span> }] : []),
     moneyCol('pf', rks ? 'Of the sales, on proforma' : 'Billed on proforma', (r) => r.proformaBilled, f.showIn),
     ...(rks ? [] : [{ key: 'unm', label: 'Bills not matched', num: true, value: (r: BookingProfitRow) => r.unmatchedBills }]),
     ...(rks ? est : []),
