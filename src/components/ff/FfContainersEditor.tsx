@@ -329,7 +329,7 @@ export function FfContainersEditor({ shipment, hideDates }: { shipment: FfShipme
           </div>
         )}
       </div>
-      {canEdit && <p className="text-[11px] text-muted">Add containers as quantity × type{canRemove ? ' and remove one with its bin' : '; an Admin removes one'}.<span className={rks ? 'max-md:hidden' : ''}> To fill the numbers in one go, click the first Container no. cell and paste a column copied from Excel or a mail.</span></p>}
+      {canEdit && <p className="text-[11px] text-muted">Add containers as quantity × type{canRemove ? ' and remove one with its bin' : ''}.<span className={rks ? 'max-md:hidden' : ''}> To fill the numbers in one go, click the first Container no. cell and paste a column copied from Excel or a mail.</span></p>}
       {rks && rows.length > 0 && (
         <ul className="space-y-2 md:hidden" data-testid="container-cards">
           {rows.map((c, i) => (!allCards && i >= 4 && editing !== c.id ? null :

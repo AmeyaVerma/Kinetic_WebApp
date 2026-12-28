@@ -33,7 +33,7 @@ export const RKS_ACCESS_SETS: Record<RksAccessSet, { about: string; keys: string
   'bookings.list.view bookings.new.use bookings.quotations.use bookings.rate_cards.use cust.list.view cust.profile.view cust.shipments.view ' +
   'cust.statement.view detention.page.view dsr.download_pdf.use dsr.download_xlsx.use dsr.export.view dsr.import.view dsr.sheets.view ' +
   'home.doc_drop.use home.card.containers.view home.card.joborders.view home.card.missing.view home.card.odex.view home.card.pendency.view home.card.todo.view ' +
-  'home.card.week.view home.fx_rate.view hr.rks.use hr.rks.view mail.inbox.use mail.inbox.view rb.comments.use rb.comments.view rb.container.use ' +
+  'home.card.week.view home.fx_rate.view hr.rks.use hr.rks.view mail.inbox.use mail.inbox.view rb.comments.use rb.comments.view rb.container.remove.use rb.container.use ' +
   'rb.container.view rb.documents.approve_file.use rb.documents.check_bl.use rb.documents.generate.use rb.documents.issue.use ' +
   'rb.documents.print_identity.use rb.documents.remove.use rb.documents.share_portal.use rb.documents.upload.use rb.documents.use rb.documents.view ' +
   'rb.history.view rb.invoicing.view rb.job_order.mails.view rb.job_order.send.use rb.lifecycle.container_dates.use rb.lifecycle.invoice_steps.use ' +
@@ -42,7 +42,7 @@ export const RKS_ACCESS_SETS: Record<RksAccessSet, { about: string; keys: string
   'rep.bookings.view rep.exceptions.view rep.shipments.view topbar.fx.view tracker.page.view '), ...MASTERS] },
   MNR: { about: 'Containers, their dates and repairs, documents and lifecycle. No rates and no invoices.', keys: words(
   'bookings.list.view detention.page.view dsr.download_pdf.use dsr.download_xlsx.use dsr.export.view dsr.import.view dsr.sheets.view ' +
-  'home.doc_drop.use home.card.containers.view home.card.joborders.view home.card.pendency.view home.card.todo.view rb.container.repairs.use rb.container.use ' +
+  'home.doc_drop.use home.card.containers.view home.card.joborders.view home.card.pendency.view home.card.todo.view rb.container.repairs.use rb.container.remove.use rb.container.use ' +
   'rb.container.view rb.documents.approve_file.use rb.documents.check_bl.use rb.documents.generate.use rb.documents.issue.use ' +
   'rb.documents.print_identity.use rb.documents.remove.use rb.documents.upload.use rb.documents.use rb.documents.view rb.job_order.mails.view ' +
   'rb.job_order.send.use rb.lifecycle.container_dates.use rb.lifecycle.step_files.use rb.lifecycle.untick.use rb.lifecycle.use rb.lifecycle.view ' +
@@ -72,7 +72,7 @@ export const KL_ACCESS_SETS: Record<KlAccessSet, { about: string; keys: string[]
   'master.invoice_items.view master.lifecycle_steps.view master.lines.view master.package_types.use master.package_types.view master.parties.add_branch_person.use ' +
   'master.parties.export.use master.parties.identity_change_request.use master.parties.use master.parties.view master.payment_terms.use master.payment_terms.view ' +
   'master.sea_ports.use master.sea_ports.view master.surveyors.use master.surveyors.view master.uom.use master.uom.view master.vendors.use master.vendors.view ' +
-  'master.vessels.use master.vessels.view rb.comments.use rb.comments.view rb.container.use rb.container.view rb.documents.approve_file.use rb.documents.check_bl.use ' +
+  'master.vessels.use master.vessels.view rb.comments.use rb.comments.view rb.container.remove.use rb.container.use rb.container.view rb.documents.approve_file.use rb.documents.check_bl.use ' +
   'rb.documents.generate.use rb.documents.issue.use rb.documents.print_identity.use rb.documents.remove.use rb.documents.share_portal.use rb.documents.upload.use ' +
   'rb.documents.use rb.documents.view rb.history.view rb.invoicing.view rb.job_order.mails.view rb.job_order.send.use rb.lifecycle.container_dates.use ' +
   'rb.lifecycle.invoice_steps.use rb.lifecycle.invoice_steps.view rb.lifecycle.skip.use rb.lifecycle.step_files.use rb.lifecycle.untick.use rb.lifecycle.use ' +
@@ -104,7 +104,7 @@ export const KL_ACCESS_SETS: Record<KlAccessSet, { about: string; keys: string[]
   'home.card.pendency.view home.card.todo.view kb.audit.view kb.container.use kb.container.view kb.documents.use kb.documents.view kb.overview.use kb.overview.view ' +
   'kb.shipment.use kb.shipment.view kbookings.ff_list.view kbookings.nvocc_list.view kf.container.use kf.container.view kf.documents.use kf.documents.view ' +
   'kf.shipment.use kf.shipment.view kl.bl_manifest.view kl.dnd.view kl.do_desk.use kl.equipment.use kl.fleet.view mnr.alerts.view mnr.fleet.use mnr.fleet.view ' +
-  'mnr.jobs.use mnr.jobs.view rb.container.repairs.use rb.container.use rb.container.view rb.documents.approve_file.use rb.documents.check_bl.use ' +
+  'mnr.jobs.use mnr.jobs.view rb.container.repairs.use rb.container.remove.use rb.container.use rb.container.view rb.documents.approve_file.use rb.documents.check_bl.use ' +
   'rb.documents.generate.use rb.documents.issue.use rb.documents.print_identity.use rb.documents.remove.use rb.documents.upload.use rb.documents.use rb.documents.view ' +
   'rb.job_order.mails.view rb.job_order.send.use rb.lifecycle.container_dates.use rb.lifecycle.step_files.use rb.lifecycle.untick.use rb.lifecycle.use rb.lifecycle.view ' +
   'rb.overview.view rb.shipment.add_master.use rb.shipment.use rb.shipment.view rep.bookings.export.use rep.bookings.view rep.freedays_k.view rep.shipments.view ' +

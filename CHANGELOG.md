@@ -2,6 +2,16 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 28 Dec 2026: Chitra and Dhananjay can remove a container
+
+Built in Kin/Rks Dev (`kr/038`). RKS and Kinetic.
+
+- **038** Chitra and Dhananjay can remove a container from a freight booking with a reason, and put it back, as Admins do. It is a new tick; others cannot.
+
+**Live steps:** SQL 4018 first, then the website.
+
+**Roll back:** revert the merge commit of `kr/038`, then `4018_undo.sql` if the database part has to go too (it stops when data was already typed).
+
 ## 28 Dec 2026: job orders only for Nhava Sheva
 
 Built in Kin/Rks Dev (`kr/037`). RKS and Kinetic.
