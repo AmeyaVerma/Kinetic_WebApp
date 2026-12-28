@@ -51,3 +51,5 @@ ok('valid until', [m.validUntil([{ ...sheet, until: '2027-01-31', rows: [row('x'
 const t = m.sendText('Kinetic Line', 'Sample Exports', [sheet], '2027-03-31', (d) => d)
 ok('message', [t.body.includes('Nhava Sheva, export'), t.body.includes('Valid until 2027-03-31'), t.body.includes('GST extra')], [true, true, true])
 console.log(`local charges: ${n} checks passed`)
+
+await import('./terminal.mjs')

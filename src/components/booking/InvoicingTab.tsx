@@ -19,6 +19,7 @@ import { useCompanyKind } from '../../lib/company'
 import { KlDetentionToInvoice } from '../kinetic/KlDetentionToInvoice'
 import { KlInvoiceChain } from '../kinetic/KlInvoiceChain'
 import { TdsLetterStrip, useTdsLetter } from '../invoicing/TdsLetterStrip'
+import { KlRatesTab } from '../kinetic/KlRatesTab'
 import { KlMnrToInvoice } from '../kinetic/KlMnrToInvoice'
 import { useKlMoney } from '../../lib/klMoney'
 import { DeleteButton } from '../ui/DeleteButton'
@@ -32,11 +33,17 @@ export function InvoicingTab({
   booking,
   hideSheet,
   prefillIn,
+  locked = false,
+  toCosting = false,
 }: {
   booking: Booking
-  /** Kinetic NVOCC (17 Dec): the charge sheet lives on the Rates tab, like RKS, so Invoicing shows invoices only */
+  /** no charge sheet under the invoices */
   hideSheet?: boolean
-  /** Lines picked on the Rates tab, opened in the invoice editor here */
+  /** the booking is closed: the costing is read only */
+  locked?: boolean
+  /** an old link to the Rates tab: go down to the costing */
+  toCosting?: boolean
+  /** Lines picked elsewhere, opened in the invoice editor here */
   prefillIn?: { lines: { name: string; chargeCodeId: string | null; amount: number; currency: string }[]; nonce: number }
   /** Kept so existing callers still compile; the old invoice milestones are no longer shown here. */
   milestones?: { defs: MilestoneDef[]; entries: MilestoneEntry[]; onMark: (key: string, completedAt: string) => void; onEditDate: (key: string, completedAt: string) => void }
@@ -61,8 +68,8 @@ export function InvoicingTab({
   // Kinetic NVOCC (P6, 1007): invoice amounts need Admin or the amounts tick as well; everyone else sees status only.
   const { seesAmounts } = useKlMoney()
   const sees = kineticNvocc ? seesRks && seesAmounts : seesRks
-  // Kinetic NVOCC: the charge sheet is sell rates, so it is Admin only (staff never see sell).
-  const showSheet = !hideSheet && (!kineticNvocc || isAdmin)
+  // Kinetic NVOCC has one list of charges only: the Costing of the old Rates tab, under the invoices (Siddharth, 28 Dec)
+  const showSheet = !hideSheet && !kineticNvocc
   const bookingCharges = charges.filter((c) => c.bookingId === booking.id && c.type === 'sell')
   const pendingCosting = approvals.filter(
     (a) => a.bookingId === booking.id && a.entityType === 'booking_costing' && a.status === 'Pending',
@@ -106,6 +113,8 @@ export function InvoicingTab({
       {/* Payment, receipts and the portal, for invoices already created */}
       {sends && sees && booking.dbId && <BookingInvoicingTab paymentOnly again={paidN} onChanged={() => setListN((n) => n + 1)} booking={{ id: booking.dbId, ref: booking.bookingRef }} partyId={booking.bookingPartyId || null} />}
       {(!kineticNvocc || sees) && <InvoiceRecords booking={booking} hideAdd oldOnly={sends} again={paidN} onChanged={() => setListN((n) => n + 1)} />}
+
+      {kineticNvocc && booking.dbId && <fieldset disabled={locked} className="min-w-0 space-y-3">{locked && seesAmounts && <p className="rounded-card border border-line bg-surface-2/60 px-3 py-2 text-sm text-muted">This booking is closed or cancelled, so its costing is read only.</p>}<KlRatesTab booking={booking} toIt={toCosting} onPrefill={isAdmin || access.can('acc.invoice.create.use') ? (p) => { setPrefill(p); window.scrollTo({ top: 0, behavior: 'smooth' }) } : undefined} /></fieldset>}
 
       {showSheet && (<>
       {/* The old "Invoice shared / Payment received / Tax invoice sent" milestones are gone: the Invoicing panel above

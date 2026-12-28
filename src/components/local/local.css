@@ -9,6 +9,10 @@
 .lc-seg button + button { border-left: 1px solid var(--border); }
 .lc-seg button[aria-pressed='true'] { background: var(--primary); color: var(--primary-ink); }
 .lc-port { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 8px; min-height: 42px; padding: 8px 12px; border-radius: 9px; text-align: left; font-size: 14px; font-weight: 500; color: var(--text); }
+.lc-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 12px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface); font-size: 14px; font-weight: 500; color: var(--text); }
+.lc-chip:hover { background: var(--hov, var(--surface-2)); }
+.lc-chip:is([aria-current='true'], [aria-pressed='true']) { border-color: var(--accent); background: var(--accent-tint); color: var(--accent); font-weight: 600; }
+.lc-table.tt tbody th { padding: 7px 10px 7px 0; font-size: 14px; font-weight: 400; color: var(--text); white-space: normal; } .lc-table.tt thead th:first-child { padding-left: 0; } .lc-table.tt thead th.r { padding-right: 0; } .lc-table.tt td { padding: 7px 0 7px 10px; white-space: nowrap; }
 .lc-port:hover { background: var(--hov, var(--surface-2)); }
 .lc-port[aria-current='true'] { background: var(--accent-tint); color: var(--accent); font-weight: 600; }
 /* a customer's own rate is blue in both companies (Kinetic's information colour is teal, like everything else there) */
@@ -25,7 +29,7 @@ html.dark:not([data-tenant='kinetic']) :is(.lc, .lc-dialog) .bg-was.text-wa { co
 .lc-seg button:focus-visible { outline-offset: -3px; }
 .lc-seg button[aria-pressed='true']:focus-visible { outline-color: var(--primary-ink); }
 @media (max-width: 767px) {
-  .lc-input, .lc-seg button, .lc .lc-btn { min-height: 44px; }
+  .lc-input, .lc-seg button, .lc-chip, .lc .lc-btn { min-height: 44px; }
   .lc-input { font-size: 16px; }
   .lc-seg { display: flex; width: 100%; } .lc-seg button { flex: 1; }
 }

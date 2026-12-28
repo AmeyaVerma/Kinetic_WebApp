@@ -77,7 +77,6 @@ html:is([data-tenant='rks'], [data-tenant='kinetic'], [data-tenant='fedrex']) ma
 html[data-tenant='kinetic'] .rks-topnav .rks-mainnav { min-width: 0; flex: 1 1 auto; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
 html[data-tenant='kinetic'] .rks-topnav .rks-mainnav::-webkit-scrollbar { display: none; }
 html[data-tenant='kinetic'] .rks-topnav .rks-mainnav > * { flex-shrink: 0; }
-html[data-tenant='kinetic'] .rks-topnav .rks-mainnav .rks-nav-link { padding-left: 9px; padding-right: 9px; }
 
 /* 5. Dark mode: brighter dates, captions, table heads and helper text (Siddharth, 22 Dec: "make the dates more bright in dark mode,
    any other text that should be brighter"). Muted text goes from a dim slate to a light grey (about 9:1 on the dark glass), second
@@ -125,8 +124,6 @@ html.dark:is([data-tenant='rks'], [data-tenant='kinetic'], [data-tenant='fedrex'
 html.dark:is([data-tenant='rks'], [data-tenant='kinetic'], [data-tenant='fedrex']) main :is(.font-mono, .tabular-nums, time) { color: inherit; }
 /* Kinetic top bar: the logo and company button never shrink under the menu (the menu scrolls sideways instead) */
 html:is([data-tenant='kinetic'], [data-tenant='rks'], [data-tenant='fedrex']) .rks-topnav > :first-child { flex-shrink: 0; }
-html[data-tenant='kinetic'] .rks-topnav .rks-mainnav { gap: 0 !important; }
-html[data-tenant='kinetic'] .rks-topnav .rks-mainnav .rks-nav-link { padding-left: 8px !important; padding-right: 8px !important; font-size: 12.5px; }
 
 /* 7. Light mode banner (22 Dec): tried a light banner with dark text, then brighter and deeper versions; Siddharth: "its still just as
    bad, revert it to white and make the colours as they were before". The light-banner rules are removed, so the top bar and banner are

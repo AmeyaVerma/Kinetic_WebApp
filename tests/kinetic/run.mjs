@@ -79,3 +79,6 @@ try {
 
 // The Kinetic menu and shell (its own runner, now part of this suite).
 execSync('node tests/kinetic/shell.run.mjs', { stdio: 'inherit' })
+
+// Documents and Lifecycle in one tab: where each paper stands (28 Dec).
+execSync('node tests/kinetic/step-papers.mjs', { stdio: 'inherit' })

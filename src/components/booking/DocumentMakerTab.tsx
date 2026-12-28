@@ -130,12 +130,17 @@ type BlRow = {
 }
 
 const BL_TYPES: BlType[] = ['Draft', 'Original', 'Surrender', 'Seaway', 'RFS']
-export function DocumentMakerTab({ booking, onlyOwnDirection, croLine }: {
+export function DocumentMakerTab({ booking, onlyOwnDirection, croLine, only, onClose, onMade }: {
   booking: Booking
   /** Kinetic NVOCC (audit row 013): an export booking does not show the import-only cards (CAN, DO, Off loading letter), and the other way round */
   onlyOwnDirection?: boolean
   /** The one CRO record's line (number, version, state), so the CRO card says the same as Container info (K-F30) */
   croLine?: string | null
+  /** On a step of the Lifecycle: this one document stands open, without the cards */
+  only?: OpDocType
+  onClose?: () => void
+  /** it was made and kept, or sent to the customer */
+  onMade?: () => void
 }) {
   const kinetic = useCompanyKind() === 'kinetic'
   const user = useCurrentUser()
@@ -229,7 +234,7 @@ export function DocumentMakerTab({ booking, onlyOwnDirection, croLine }: {
       cancelled = true
     }
   }, [podAgentId])
-  const [open, setOpen] = useState<{ type: CardKey; group: string } | null>(null)
+  const [open, setOpen] = useState<{ type: CardKey; group: string } | null>(only ? { type: only, group: only === 'cro' ? equipmentGroups(booking)[0]?.code ?? '' : '' } : null)
   // SQL 3180, 3521: the DO is not generated until the one release rule says it can go: invoices, the agent's confirmation, the House BL back and the line's DO, as on the DO desk.
   // undefined while it is being asked, '' when nothing holds it.
   const [doHold, setDoHold] = useState<string | undefined>(undefined)
@@ -525,6 +530,7 @@ export function DocumentMakerTab({ booking, onlyOwnDirection, croLine }: {
       await storeVersion(opSnapshot.docType, open.group, opSnapshot, fileName, blob)
       download(blob, fileName)
       await load()
+      onMade?.()
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not generate')
     }
@@ -664,7 +670,7 @@ export function DocumentMakerTab({ booking, onlyOwnDirection, croLine }: {
 
   return (
     <div className="space-y-4">
-      <div>
+      {!only && <><div>
         {/* Kinetic: the page above is already called Documents, and its BLs have their own screen (BlMakerPage) */}
         {kinetic ? <h3 className="text-[15px] font-semibold text-text">Make a document</h3> : <h2 className="font-display text-lg">Documents</h2>}
         <p className="text-sm text-muted">
@@ -787,7 +793,7 @@ export function DocumentMakerTab({ booking, onlyOwnDirection, croLine }: {
           })
         })}
         {kinetic && <NvFreightCert booking={booking} canMake={canWrite && !kycBlocked} why={kycWhy} />}
-      </div>
+      </div></>}
 
       {error && <p className="text-sm text-red-600">{error}</p>}
 
@@ -969,7 +975,8 @@ export function DocumentMakerTab({ booking, onlyOwnDirection, croLine }: {
               {CARDS.find((c) => c.key === open.type)?.label}
               {open.group ? ' · ' + open.group : ''}
             </h3>
-            <Button size="sm" variant="ghost" className="ml-auto" onClick={() => setOpen(null)}>
+            {only === 'cro' && groups.length > 1 && groups.map((g) => <Button key={g.code} size="sm" variant={g.code === open.group ? 'secondary' : 'ghost'} aria-pressed={g.code === open.group} onClick={() => setOpen({ type: 'cro', group: g.code })}>{g.code}</Button>)}
+            <Button size="sm" variant="ghost" className="ml-auto" onClick={() => (only ? onClose?.() : setOpen(null))}>
               Close
             </Button>
           </div>
@@ -985,7 +992,7 @@ export function DocumentMakerTab({ booking, onlyOwnDirection, croLine }: {
               {busy ? 'Generating…' : 'Generate & download'}
             </Button>
             {sends && (open.type === 'can' || (open.type === 'do' && (role === 'admin' || access.can('kl.do_desk.use')))) && (
-              <SendToCustomer key={open.type} bookingId={dbId} slot={open.type === 'can' ? 'CAN' : 'DO'} disabled={kycBlocked || (doOpen && doHold !== '')} why={kycWhy ?? 'Held: see the release card at the top of this tab'}
+              <SendToCustomer key={open.type} bookingId={dbId} slot={open.type === 'can' ? 'CAN' : 'DO'} onSent={onMade} disabled={kycBlocked || (doOpen && doHold !== '')} why={kycWhy ?? 'Held: see the release card at the top of this tab'}
                 make={async () => ({ blob: await klOpDocBlob(opSnapshot), name: `${booking.bookingRef}_${codeFor(opSnapshot)}.pdf` })} />
             )}
           </div>
