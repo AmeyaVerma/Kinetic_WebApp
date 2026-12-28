@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { ArrowRight, Search } from 'lucide-react'
+import { TryAgain } from '../ui/ReadFailed'
 import { supabase } from '../../lib/supabaseClient'
 import { KL_SHOW, isKlShow, loadKlList, type KlShow } from '../../lib/klLists'
 import { useBackState } from '../../lib/backState'
@@ -24,7 +25,7 @@ const day = (v: string | null | undefined) => (v ?? '').slice(0, 10)
 
 export function SimpleNvBookings() {
   const [params, setParams] = useSearchParams()
-  const { bookings, fetchBookings } = useDataStore()
+  const { bookings, fetchBookings, bookingsFailed } = useDataStore()
   const [loaded, setLoaded] = useState(false), [st, setSt] = useState<Map<string, string>>(new Map())
   const [q, setQ] = useBackState('simple-nv.q', ''), [sort, setSort] = useBackState<'newest' | 'etd' | 'eta'>('simple-nv.sort', 'newest')
   const [gaps, setGaps] = useState<Map<string, string[]>>(new Map())
@@ -92,10 +93,10 @@ export function SimpleNvBookings() {
         <select aria-label="Sort" className="ops-input !h-12 shrink-0" value={sort} onChange={(e) => setSort(e.target.value as 'newest' | 'etd' | 'eta')}><option value="newest">Newest first</option><option value="etd">ETD, soonest</option><option value="eta">ETA, soonest</option></select>
       </div>
       {title && <p className="ops-note flex flex-wrap items-center gap-x-3 gap-y-1" data-testid="simple-scope">{ids === null && show ? 'This list could not be read just now.' : `Showing: ${title} (${rows.length})`}<button type="button" className="ops-link ml-auto min-h-6" onClick={() => setParams({}, { replace: true })}>Show all bookings</button></p>}
-      {!title && loaded && <p className="ops-cap px-1">{plural(rows.length, 'booking')}</p>}
+      {!title && loaded && !(!all.length && bookingsFailed) && <p className="ops-cap px-1">{plural(rows.length, 'booking')}</p>}
       <Card className="max-md:!overflow-visible max-md:!rounded-none max-md:!border-0 max-md:!bg-transparent max-md:!shadow-none max-md:before:hidden max-md:after:hidden max-md:![backdrop-filter:none]">
         <DataTable<Row> screen="simple-nv-bookings" pageSize={50} phoneCards phoneCard={phoneCard} loading={!loaded || (!!show && ids === undefined)} rows={rows} rowKey={(r) => r.id} columns={columns}
-          empty={{ title: q.trim() ? 'No booking matches' : 'No bookings here', hint: q.trim() ? 'Check the number, or try part of a name.' : undefined }} />
+          empty={!all.length && bookingsFailed ? { title: 'The bookings could not be read just now.', hint: 'This page tries again by itself.', action: <TryAgain again={fetchBookings} /> } : { title: q.trim() ? 'No booking matches' : 'No bookings here', hint: q.trim() ? 'Check the number, or try part of a name.' : undefined }} />
       </Card>
     </OpsPage>
   )

@@ -7,10 +7,11 @@ import { Button } from '../ui/Button'
 import { Card } from '../ui/Card'
 import { Modal } from '../ui/Modal'
 import { Loading } from '../ui/Loading'
+import { ReadFailed } from '../ui/ReadFailed'
 import { InvoiceEditor, type DocType, type InvoiceRow } from './InvoiceEditor'
 import { freightBilled, linesOf } from './InvoicingPanel'
 import { BookingPick, bookingById, type PickedBooking } from './BookingPick'
-import { PurchaseDocs, PurchaseRow, usePurchaseDocs, usePurchaseRun } from './PurchaseDocs'
+import { PurchaseDocs, PurchaseRow, usePurchaseRead, usePurchaseRun } from './PurchaseDocs'
 
 /** What is open on the Invoicing page: an invoice by id, or a new one. */
 export interface OpenInvoice { id: string | null; docType: DocType; against?: InvoiceRow | null }
@@ -128,7 +129,7 @@ export function InvoiceFromInvoicing({ open, onClose }: { open: OpenInvoice; onC
 
 /** Invoicing > Purchases: every purchase invoice of the company, on a booking or not, with its sales invoice and its Zoho payment. */
 export function PurchasesTab({ adding, onAdding, onSales }: { adding: boolean; onAdding: (v: boolean) => void; onSales: (id: string) => void }) {
-  const lists = usePurchaseDocs({ all: true })
+  const { lists, failed, again } = usePurchaseRead({ all: true })
   const { said, setSaid, run } = usePurchaseRun()
   const [q, setQ] = useState('')
   const [only, setOnly] = useState(false)
@@ -142,7 +143,7 @@ export function PurchasesTab({ adding, onAdding, onSales }: { adding: boolean; o
     void s.order('created_at', { ascending: false }).limit(50).then(({ data }) => { if (live) setSales(((data ?? []) as { id: string; erp_ref: string | null; invoice_no: string | null; party_name: string | null }[]).map((i) => ({ id: i.id, label: `${i.erp_ref ?? i.invoice_no}${i.party_name ? `, ${i.party_name}` : ''}` }))) })
     return () => { live = false }
   }, [adding, ff])
-  if (!lists) return <Loading />
+  if (!lists) return failed ? <Card><ReadFailed what="The purchases" again={again} /></Card> : <Loading />
   const all = lists.docs.filter((d) => d.confirmed)
   const waiting = lists.docs.length - all.length
   const toLink = all.filter((d) => !d.paid).length
@@ -162,6 +163,7 @@ export function PurchasesTab({ adding, onAdding, onSales }: { adding: boolean; o
           <label className="flex items-center gap-1.5 text-xs text-muted"><input type="checkbox" checked={only} onChange={(e) => setOnly(e.target.checked)} className="accent-acc" />Payment to be linked ({toLink})</label>
           {lists.may_add && !adding && <Button size="sm" variant="secondary" onClick={() => onAdding(true)}>+ Purchase</Button>}
         </div>
+        {failed && <div className="px-4 pt-3"><ReadFailed old what="The purchases" again={again} /></div>}
         {said && <p role={said.ok ? 'status' : 'alert'} className={`px-4 pt-3 text-[13px] ${said.ok ? 'text-ok' : 'text-er'}`}>{said.text}</p>}
         {!shown.length ? <p className="px-5 py-10 text-center text-sm text-muted">{all.length ? 'No purchase matches.' : 'No purchase invoices yet.'}</p> : (
           <div className="overflow-x-auto"><table className="w-full min-w-[900px] text-left">

@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
+import { TryAgain } from '../ui/ReadFailed'
 import { supabase } from '../../lib/supabaseClient'
 import type { FfShipment } from '../../lib/types'
 import { InvoicingPanel } from '../invoicing/InvoicingPanel'
@@ -45,7 +46,7 @@ export function InvoicingSlot({ shipment: f, admin, prefill, rates }: { shipment
  * Notes, in INR), cost from bills (vendor bills that are not rejected, INR) and profit. GST is left out of both sides.
  */
 export function BookingMoneyLine({ ffId }: { ffId: string }) {
-  const [m, setM] = useState<{ inv: number; cost: number } | null>(null)
+  const [m, setM] = useState<{ inv: number; cost: number } | 'failed' | null>(null), [turn, setTurn] = useState(0)
   useEffect(() => {
     let live = true
     void (async () => {
@@ -53,6 +54,7 @@ export function BookingMoneyLine({ ffId }: { ffId: string }) {
         supabase.from('invoices').select('type, doc_kind, status, locked_at, subtotal, currency, fx_rate').eq('ff_shipment_id', ffId),
         supabase.from('vendor_bills').select('amount_inr, status').eq('ff_shipment_id', ffId),
       ])
+      if (i.error || b.error) { if (live) setM((o) => o ?? 'failed'); return }
       const rows = (i.data as { type: string | null; doc_kind: string | null; status: string | null; locked_at: string | null; subtotal: number | null; currency: string | null; fx_rate: number | null }[] | null) ?? []
       const inr = (r: (typeof rows)[number]) => Number(r.subtotal ?? 0) * (!r.currency || r.currency === 'INR' ? 1 : Number(r.fx_rate || 0))
       const inv = rows.filter((r) => r.type === 'AR' && r.locked_at && !['Cancelled', 'Void', 'Draft'].includes(String(r.status ?? '')))
@@ -61,8 +63,9 @@ export function BookingMoneyLine({ ffId }: { ffId: string }) {
       if (live) setM({ inv, cost })
     })()
     return () => { live = false }
-  }, [ffId])
+  }, [ffId, turn])
   if (!m) return null
+  if (m === 'failed') return <p className="flex flex-wrap items-center gap-3 text-[13px] text-text" role="alert">Invoiced, cost and profit could not be read just now. <TryAgain again={() => setTurn((n) => n + 1)} /></p>
   const f = (n: number) => `₹${Math.round(n).toLocaleString('en-IN')}`
   const profit = m.inv - m.cost
   return (

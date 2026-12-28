@@ -38,21 +38,24 @@ const box = 'rounded-input border border-line bg-surface px-2.5 py-1.5 text-[16p
 const amount = (b: ZohoBill) => (b.total == null ? '' : `${b.currency ?? 'INR'} ${Number(b.total).toLocaleString(b.currency === 'USD' ? 'en-US' : 'en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`)
 
 /** Purchase files of a booking, of one sales invoice, or of the whole company (all); with none of them, only what this person may do. Null while loading. */
-export function usePurchaseDocs(where: { ffId?: string | null; bookingId?: string | null; invoiceId?: string | null; all?: boolean }) {
-  const { ffId, bookingId, invoiceId, all } = where
-  const [lists, setLists] = useState<Lists | null>(null)
+type Where = { ffId?: string | null; bookingId?: string | null; invoiceId?: string | null; all?: boolean }
+export const usePurchaseDocs = (where: Where): Lists | null => usePurchaseRead(where).lists
+/** `failed`: the last read did not work; what was read before for the same booking stays. */
+export function usePurchaseRead(where: Where): { lists: Lists | null; failed: boolean; again: () => Promise<void> } {
+  const { ffId, bookingId, invoiceId, all } = where, of = `${ffId}|${bookingId}|${invoiceId}|${all}`
+  const [got, setGot] = useState<{ of: string; lists: Lists | null; failed: boolean }>({ of, lists: null, failed: false })
   const load = useCallback(async () => {
     const { data, error } = await supabase.rpc('purchase_docs_list', { p_ff: ffId ?? null, p_booking: ffId ? null : bookingId ?? null, p_invoice: invoiceId ?? null, p_all: !!all })
-    setLists(error ? null : (data as Lists))
+    setGot((o) => ({ of, lists: error ? (o.of === of ? o.lists : null) : (data as Lists), failed: !!error }))
     if (!error) void readMissing((data as Lists).docs, () => window.dispatchEvent(new Event(CHANGED)))
-  }, [ffId, bookingId, invoiceId, all])
+  }, [ffId, bookingId, invoiceId, all, of])
   useEffect(() => {
     void load()
     const again = () => void load()
     window.addEventListener(CHANGED, again)
     return () => window.removeEventListener(CHANGED, again)
   }, [load])
-  return lists
+  return { lists: got.of === of ? got.lists : null, failed: got.of === of && got.failed, again: load }
 }
 
 type Run = (p: PromiseLike<{ data?: unknown; error: { message: string } | null }>, ok: string) => Promise<boolean>

@@ -5,6 +5,7 @@ import { Search } from 'lucide-react'
 import { PageHeader } from '../../components/ui/PageHeader'
 import { Tabs } from '../../components/ui/Tabs'
 import { Card, CardHeader } from '../../components/ui/Card'
+import { ReadFailed } from '../../components/ui/ReadFailed'
 import { Chip, type ChipVariant } from '../../components/ui/Chip'
 import { Button } from '../../components/ui/Button'
 import { Modal } from '../../components/ui/Modal'
@@ -52,7 +53,9 @@ export function BlManifestPage() {
 
   const load = useCallback(async () => {
     const [b, c] = await Promise.all([loadKlBls(), loadPendingChanges()])
-    setBls(b.bls); setError(b.error); setChanges(c)
+    setError(b.error)
+    if (b.error) { setBls((o) => (o?.length ? o : null)); return } // not read: what was read before stays, and nothing is called empty
+    setBls(b.bls); setChanges(c)
     // The Release column: ask the server once per booking with an approved HBL
     const ids = [...new Set(b.bls.filter((x) => x.role === 'House' && x.status === 'Issued').map((x) => x.bookingId))]
     const out: Record<string, string | null> = {}
@@ -108,7 +111,7 @@ export function BlManifestPage() {
         actions={mayEdit ? <Button onClick={() => setDraftOpen(true)}>New HBL draft</Button> : undefined} />
       <NewDraftDialog open={draftOpen} onClose={() => setDraftOpen(false)} withHbl={withHbl} />
       <Tabs tabs={TABS.map((t) => ({ key: t, label: t === 'manifests' ? 'Manifests' : t === 'surrendered' ? 'Surrendered' : BL_STAGE_LABEL[t], badge: t === 'manifests' ? manifests.length : t === 'surrendered' ? surrenderedCount : counts[t] ?? 0 }))} active={tab} onChange={(k) => setTab(k as Tab)} />
-      {error && <p className="text-fs-body text-chip-hold-fg">{error}</p>}
+      {error && bls && <ReadFailed old what="The BLs" again={load} />}
 
       {tab === 'surrendered' && <KlSurrenderTracker />}
 
@@ -126,7 +129,7 @@ export function BlManifestPage() {
               <tr>{['HBL no.', 'Customer', 'Vessel', 'Version', 'Print', 'Status', 'Release'].map((h) => <th key={h} className="px-4 py-2.5 font-medium">{h}</th>)}</tr>
             </thead>
             <tbody>
-              {bls === null && <tr><td colSpan={7} className="px-4 py-6 text-center text-text-muted">Loading…</td></tr>}
+              {bls === null && <tr><td colSpan={7} className="px-4 py-6 text-center text-text-muted">{error ? <ReadFailed what="The BLs" again={load} /> : 'Loading…'}</td></tr>}
               {bls && shown.length === 0 && <tr><td colSpan={7} className="px-4 py-6 text-center text-text-muted">No HBL here.</td></tr>}
               {shown.map(({ b, stage }) => {
                 const rel = release(b, stage)

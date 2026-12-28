@@ -3,6 +3,7 @@ import { playBooked } from '../lib/moments'
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { ArrowRight, FileSpreadsheet, Search } from 'lucide-react'
+import { TryAgain } from '../components/ui/ReadFailed'
 import { CsvButton } from '../components/ui/CsvButton'
 import { useIsAdminView } from '../components/ui/AdminOnlyTag'
 import { DataTable, type Column } from '../components/ui/DataTable'
@@ -259,7 +260,7 @@ function NvoccListPage() {
   }
 
   // data: the bookings, their box-based status, the BL / CRO / DO numbers, boxes and depots; profit only for an Admin
-  const { bookings, milestones, fetchBookings } = useDataStore()
+  const { bookings, milestones, fetchBookings, bookingsFailed } = useDataStore()
   const [listLoaded, setListLoaded] = useState(false)
   useEffect(() => { void fetchBookings().finally(() => setListLoaded(true)) }, [fetchBookings])
   const [showTest, setShowTest] = useBackState('nvocc-page.showTest', false)
@@ -483,7 +484,7 @@ function NvoccListPage() {
             onRowClick={(x) => navigate(`/nvocc/${x.id}`)}
             rowHref={(x) => `/nvocc/${x.id}`} rowLabel={(x) => `Open ${x.ref}`}
             columns={columns}
-            empty={{ art: 'ship', title: items.length ? 'No bookings in this view' : 'No NVOCC bookings yet', hint: nFilters || find.trim() ? 'Clear the filters or the search to see more.' : undefined }}
+            empty={!items.length && bookingsFailed ? { title: 'The bookings could not be read just now.', hint: 'This page tries again by itself.', action: <TryAgain again={fetchBookings} /> } : { art: 'ship', title: items.length ? 'No bookings in this view' : 'No NVOCC bookings yet', hint: nFilters || find.trim() ? 'Clear the filters or the search to see more.' : undefined }}
             pageSize={50}
             toolbar={<>
               <label className="relative min-w-[200px]">
