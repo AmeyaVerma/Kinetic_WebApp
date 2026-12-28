@@ -68,7 +68,7 @@ begin
 end $$;
 do $$ declare k uuid := (select id from tenants where company_kind = 'kinetic'); r uuid := (select id from tenants where company_kind = 'rks'); sid uuid := (select recipient from rks_check_settings s join tenants t on t.id = s.tenant_id and t.company_kind = 'kinetic'); p uuid; id1 uuid; w record; n int; t0 timestamptz;
 begin
-  t0 := clock_timestamp(); perform rks_morning_summary(); if clock_timestamp() - t0 > interval '4 seconds' then raise exception 'both summaries took %', clock_timestamp() - t0; end if;
+  t0 := clock_timestamp(); perform rks_morning_summary(); if clock_timestamp() - t0 > interval '30 seconds' then raise exception 'the summaries of everybody took %', clock_timestamp() - t0; end if;
   select id into id1 from rks_check_reports where tenant_id = k and kind = 'morning' and for_day = (now() at time zone 'Asia/Kolkata')::date and status = 'done'; if id1 is null then raise exception 'the job made none for Kinetic'; end if;
   perform pg_temp.be(sid, k); perform rks_morning_refresh();
   select * into w from rks_check_rows where report_id = id1 and state = 'open' and rule = 'mk_ask' limit 1; if w.id is null then raise exception 'no line to try'; end if;

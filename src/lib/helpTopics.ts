@@ -18,7 +18,7 @@ export const HELP_TOPICS: HelpTopic[] = [
     steps: [
       { title: 'The side menu', body: 'The menu on the left lists the parts of the app you can use: Home, Bookings, Tracker, Customers, Invoicing and the rest.\nYou only see the parts an Admin has given you. On a phone, open the menu with the button at the top left.' },
       { title: 'Search for anything', body: 'Type a booking number, container number, BL number or a customer name in the search box at the top.\nPick a result to open it.' },
-      { title: 'Morning summary', body: 'Open My to-do at the top right and press Morning summary. It lists what needs you today, by department, made at 8:00 AM Monday to Saturday.\nPress a line to open the exact place. A line goes when the work is done; Refresh checks again. This is fine takes a line off your list only.' },
+      { title: 'Warnings and to-do', body: 'The triangle at the top right lists what needs fixing, grouped by type, with the most urgent first.\nA warning goes away only when the problem is fixed. To-do items can be put off to tomorrow or marked done. Fix opens the exact place to change.' },
       { title: 'Notifications', body: 'The bell at the top right shows approvals waiting for you, reminders and notifications.\nOpen one to go to the booking or record it is about.' },
     ] },
   { slug: 'my-page', group: 'Getting started', title: 'Use My page', summary: 'Your tasks, saved views, notes and mail lists in one place.',
@@ -145,6 +145,10 @@ export const HELP_TOPICS: HelpTopic[] = [
 ]
 
 /** The topics a company sees (a topic with `only` shows only at those companies). */
+/** RKS and Kinetic have no warning triangle (4015): the morning summary took its place. Fedrex keeps the step as written. */
+const MORNING_STEP: HelpStep = { title: 'Morning summary', body: 'Open My to-do at the top right and press Morning summary. It lists what needs you today, by department, made at 8:00 AM Monday to Saturday.\nPress a line to open the exact place. A line goes when the work is done; Refresh checks again. This is fine takes a line off your list only.' }
+const noTriangle = (t: HelpTopic): HelpTopic => ({ ...t, summary: t.summary.replace('warnings', 'the morning summary'), steps: t.steps.map((s) => (s.title === 'Warnings and to-do' ? MORNING_STEP : s)) })
 export const helpTopicsFor = (kind: string | null | undefined): HelpTopic[] => HELP_TOPICS.filter((t) => !t.only || (!!kind && t.only.includes(kind)))
+  .map((t) => (t.slug === 'find-your-way' && (kind === 'rks' || kind === 'kinetic') ? noTriangle(t) : t))
 export const helpTopic = (slug: string | undefined, kind?: string | null) => helpTopicsFor(kind).find((t) => t.slug === slug) ?? null
 export const isWritten = (t: HelpTopic) => t.steps.some((s) => !!s.body)
