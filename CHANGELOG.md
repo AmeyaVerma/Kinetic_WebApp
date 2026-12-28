@@ -2,6 +2,16 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 28 Dec 2026: System health
+
+Built in Kin/Rks Dev (`kr/026`). RKS and Kinetic.
+
+- **026** Settings, System health (Admin): every timed job and server function, what fails and the failures of the last 24 hours. Mail about trouble goes once the mail settings are in (`docs/DOWN_ALERT.md`).
+
+**Live steps:** SQL 4009 first, then the website, then the server functions.
+
+**Roll back:** revert the merge commit of `kr/026`, then `4009_undo.sql` if the database part has to go too (it stops when data was already typed).
+
 ## 28 Dec 2026: time limits
 
 Built in Kin/Rks Dev (`kr/025`). All companies.
