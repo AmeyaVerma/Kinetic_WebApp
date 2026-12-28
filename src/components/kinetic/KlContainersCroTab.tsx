@@ -1,3 +1,4 @@
+import { loadSeals, sealLine, type SealDepot } from '../../lib/klSeals'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Card, CardHeader } from '../ui/Card'
@@ -213,9 +214,13 @@ function CroForm({ booking, existing, made, facts, onDone }: { booking: Booking;
   const mine = own?.rows.find((r) => r.key === groupOfType(size)) ?? (own?.rows.length === 1 ? own.rows[0] : undefined)
   const [freeTyped, setFree] = useState<string | null>(null)
   const free = freeTyped ?? (mine?.p?.d === null || mine?.p?.d === undefined ? '' : String(mine.p.d))
+  // 28 Dec: no seals of ours at the depot, no CRO on it (the database refuses it too)
+  const [seals, setSeals] = useState<SealDepot[]>([])
+  useEffect(() => { loadSeals().then((s) => setSeals(s.depots), () => {}) }, [])
+  const seal = sealLine(seals.find((d) => d.id === depot), Number(qty) || 0)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
-  const problem = croIssueProblem({ depotId: depot || null, validUntil: valid || null, qty: Number(qty), surveyorId: facts.surveyorId, emptyYardId: facts.emptyYardId ?? (depot || null), today: todayIstDay() })
+  const problem = (seal?.stop ? seal.text : null) ?? croIssueProblem({ depotId: depot || null, validUntil: valid || null, qty: Number(qty), surveyorId: facts.surveyorId, emptyYardId: facts.emptyYardId ?? (depot || null), today: todayIstDay() })
   const ver = nextCroVersion(made, size)
   const preview = `${booking.bookingRef}_CRO_${Number(qty) || 'n'}X${(size.match(/\d+/)?.[0]) ?? ''}${ver > 1 ? `_V${ver}` : ''}`
   const go = async () => {
@@ -244,7 +249,8 @@ function CroForm({ booking, existing, made, facts, onDone }: { booking: Booking;
       <div className="block"><span className="mb-1 block text-fs-caption text-text-2">Depot *</span>
         <MasterPicker master="empty_yard" value={depots.find((d) => d.id === depot)?.name ?? ''} placeholder="Search or add a depot"
           onPick={(p) => { if (p.id) { setErr(null); setDepot(p.id) } else setErr(`${p.name} waits for an Admin's approval in the master. Pick it once it is approved.`) }}
-          onClear={() => setDepot('')} onAdded={() => setDepotsTick((n) => n + 1)} /></div>
+          onClear={() => setDepot('')} onAdded={() => setDepotsTick((n) => n + 1)} />
+        {seal && !seal.stop && <p className={`mt-1 text-fs-caption ${seal.warn ? 'text-chip-hold-fg' : 'text-text-muted'}`}>{seal.text}</p>}</div>
       <div className="grid grid-cols-2 gap-3">
         <label className="block"><span className="mb-1 block text-fs-caption text-text-2">Valid till *</span><DateInput value={valid} onChange={setValid} aria-label="Valid till" /></label>
         <label className="block"><span className="mb-1 block text-fs-caption text-text-2">Free days, empty pick-up to gate-in</span><input className={cls} value={free} inputMode="numeric" onChange={(e) => setFree(e.target.value)} aria-label="Free days, empty pick-up to gate-in" /></label>

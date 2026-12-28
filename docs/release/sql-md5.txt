@@ -10,3 +10,5 @@
 550bd3a6f88814fceab3a554bdfc222e 4010_undo.sql
 56ae2813d08aeefec6735f679d67373b 4011_lc_agent_rates.sql
 616c7de491a3beeaa451cfedfc5806f4 4011_undo.sql
+e0a4874a99e82ad1e5594b9c642fb7bb 4012_kl_seals.sql
+a760ebd05c5db7f3ff49252028014abf 4012_undo.sql
