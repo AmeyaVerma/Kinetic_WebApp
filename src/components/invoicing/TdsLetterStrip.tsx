@@ -6,6 +6,7 @@ import { uploadProblem } from '../../lib/uploadRules'
 import { signedUrl, uploadFiles } from '../../lib/ffDocs'
 import { checkTdsLetter, type TdsAnswer } from '../../lib/tdsLetter'
 import { TdsRefused } from './TdsRefused'
+import { TdsFormatButton } from './TdsFormatButton'
 import { openInTab } from '../../lib/openFile'
 import { money } from '../../lib/invoiceCalc'
 import { fmtDate } from '../../lib/dates'
@@ -152,13 +153,14 @@ export function TdsLetterStrip({ ff, booking, state, onChanged, noView }: {
       {(ff?.id && (finance || docs)) || (nvBooking && nvDocs) ? (
         <div className="flex flex-wrap items-center gap-2">
           <UploadButton busy={busy} onFile={(f) => void upload(f)} testId="tds-letter-file">Upload {doc}</UploadButton>
+          {optional && <TdsFormatButton ff={ff?.id} booking={nvBooking} />}
           {adviceHere && <UploadButton variant="secondary" busy={busy} onFile={(f) => void uploadAdvice(f)} testId="payment-advice-file">Upload payment advice</UploadButton>}
-          <span className="text-muted">{optional ? 'Only the TDS declaration or Form 16A. ' : ''}PDF, JPG or PNG, up to 15 MB</span>
+          <span className="text-muted">{optional ? 'Our format on the customer\'s letterhead, filled in, signed and stamped; or Form 16A. ' : ''}PDF, JPG or PNG, up to 15 MB</span>
         </div>
       ) : (
         <p className="text-muted">{nvBooking ? 'Ask an Admin or someone who uploads this booking\'s documents to upload it here.' : booking?.id ? 'Upload it in Documents as "TDS_LETTER".' : 'Ask Finance or someone who uploads booking documents to upload it.'}</p>
       )}
-      {no && <TdsRefused file={no.file} kind={no.answer.kind} why={no.answer.why ?? 'This is not a TDS letter.'} busy={busy} isAdmin={isAdmin} onAdvice={adviceHere ? () => void uploadAdvice(no.file) : undefined} onAnyway={(r) => void upload(no.file, r)} onCancel={() => setNo(null)} />}
+      {no && <TdsRefused file={no.file} kind={no.answer.kind} why={no.answer.why ?? 'This is not the TDS declaration.'} busy={busy} isAdmin={isAdmin} onAdvice={adviceHere ? () => void uploadAdvice(no.file) : undefined} onAnyway={(r) => void upload(no.file, r)} onCancel={() => setNo(null)} />}
       {msg && <p role="status" className={/uploaded\./.test(msg) ? 'text-primary' : busy ? 'text-muted' : 'text-red-600'}>{msg}</p>}
     </div>
   )

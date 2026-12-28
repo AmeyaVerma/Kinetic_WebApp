@@ -17,6 +17,7 @@ import { UploadButton } from '../ui/UploadButton'
 import { Field, Select, TextInput } from '../ui/Field'
 import { Loading } from '../ui/Loading'
 import { TdsRefused } from './TdsRefused'
+import { TdsFormatButton } from './TdsFormatButton'
 import { checkTdsLetter, type TdsAnswer } from '../../lib/tdsLetter'
 import { TdsLetterStrip, useTdsLetter } from './TdsLetterStrip'
 import type { ReceiptInvoice } from './ReceiptsDialog'
@@ -385,11 +386,12 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
               <div className="flex flex-wrap items-center gap-2 rounded-btn border border-amber-300 bg-amber-50 px-3 py-2.5 text-xs text-amber-900 dark:bg-surface-2 dark:text-amber-200" data-testid="paid-tds-note">
                 <b className="text-[13px] font-semibold">TDS declaration not received</b>
                 {canRecord && <UploadButton variant="secondary" busy={letterBusy} onFile={(f) => void uploadLetter(f)} testId="paid-tds-letter-after">Upload TDS declaration</UploadButton>}
+                <TdsFormatButton invoice={inv.id} />
               </div>
             )}
             {balance <= 0.005 && letter?.pending && inv.ff_shipment_id && <TdsLetterStrip ff={{ id: inv.ff_shipment_id }} state={letter} onChanged={() => { void load(); void reloadLetter(); void reloadCheck(); onChanged() }} />}
 
-            {notTds && <TdsRefused file={notTds.file} kind={notTds.answer.kind} why={notTds.answer.why ?? 'This is not a TDS letter.'} busy={letterBusy} isAdmin={isAdmin} onAdvice={balance > 0.005 ? () => { setFile(notTds.file); setNotTds(null) } : undefined} onAnyway={(r) => void uploadLetter(notTds.file, r)} onCancel={() => setNotTds(null)} />}
+            {notTds && <TdsRefused file={notTds.file} kind={notTds.answer.kind} why={notTds.answer.why ?? 'This is not the TDS declaration.'} busy={letterBusy} isAdmin={isAdmin} onAdvice={balance > 0.005 ? () => { setFile(notTds.file); setNotTds(null) } : undefined} onAnyway={(r) => void uploadLetter(notTds.file, r)} onCancel={() => setNotTds(null)} />}
 
             {isDraft && appr?.hold && balance > 0.005 && (
               <p className="rounded-btn border border-amber-300 bg-amber-50 px-4 py-3 text-[13px] text-amber-900 dark:bg-surface-2 dark:text-amber-200" data-testid="paid-not-approved">
@@ -438,7 +440,8 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
                     ) : (
                       <div className="flex flex-wrap items-center gap-2 text-xs">
                         <UploadButton variant="secondary" busy={letterBusy} onFile={(f) => void uploadLetter(f)} testId="paid-tds-letter">Upload TDS declaration</UploadButton>
-                        <span className="text-muted">Form 16A or TDS certificate: PDF, JPG or PNG. Without it the invoice is still Paid, with the note "TDS declaration not received".</span>
+                        <TdsFormatButton invoice={inv.id} />
+                        <span className="text-muted">Our format, filled in, signed and stamped, or Form 16A: PDF, JPG or PNG. Without it the invoice is still Paid, with the note "TDS declaration not received".</span>
                       </div>
                     )}
                   </div>

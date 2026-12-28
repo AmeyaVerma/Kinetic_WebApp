@@ -7,80 +7,87 @@ create function pg_temp.as_(u uuid, t uuid) returns void language plpgsql as $f$
   update public.profiles set active_tenant_id = t where id = u;
   perform set_config('request.jwt.claims', json_build_object('sub', u, 'role', 'authenticated')::text, true), set_config('app.auth_tenant_c', '', true);
 end $f$;
+-- the format as it comes back from a scan, and pieces changed in it
+create function pg_temp.fm(us text, cust text, inv text, old text default 'zzz', new text default '') returns text language sql as $f$ select replace(format(E'ACME Letterhead\nDate: 26/12/2026\nTo,\n%s\nShop 1, Mumbai 400080\nSubject: Tax deducted at source (TDS) deducted on invoice No. %3$s\nCompany Name: %2$s\nCompany PAN No.: AAAAA1111A\nCompany TAN No.: MUMA12345B\nDear Sir,\nThis is to inform you that we have deducted TDS 2 %% against invoice No. %3$s Date 23/12/2026.\nNet Amount: INR 1,000.00\nTDS Amount: INR 20.00\nTotal Amount: INR 1,180.00\nPaid Amount: INR 1,160.00\nWe hereby confirm that TDS certificate due to you will be issued within the due date.\nFollowing are the contact details of the person for getting TDS Certificates.\nName of the account person: Rahul Sample\nTelephone No.: 98200 00000\nEmail Id: a@acme.example\nAdditional contact person for collecting TDS certificate, if any:\nThanking you,\nFor %2$s\n(Signature / Stamp)\nNote: in case of non-receipt of TDS credit in 26AS, we are free to lodge an official complaint to the TDS officials.', us, cust, inv), old, new) $f$;
 -- 1. what counts (made-up papers)
-create temp table c(want text, m text[], t text);
-insert into c values
-('declaration',array['ACMETILES'],'ACME TILES LTD. Date 24/12/2026 To RKS Global Logistics Pvt Ltd. Sub: TDS Declaration. Dear Sir, we hereby declare that we have deducted TDS @2% u/s 194C amounting Rs 7,126 on your invoice RKS2627061 and will deposit the same with the Government. For Acme Tiles Ltd Authorised Signatory'),
-('declaration',array['ACMETILES'],'To whomsoever it may concern. This is to certify that M/s Acme Tiles Limited has deducted tax at source of INR 5000 on payment made to you by RTGS UTR RATN123 and the tax so deducted will be deposited. Beneficiary bank ICICI'),
-('declaration',array['RKS2627061'],'Undertaking. We undertake that TDS of Rs 500 deducted from tax invoice no RKS2627061 has been deposited vide challan no 123 BSR code 0510308. We shall issue Form in due course'),
-('certificate',array['ACMETILES'],'FORM NO. 16A See rule 31(1)(b) Certificate under section 203 of the Income-tax Act, 1961 for tax deducted at source. Name and address of the deductor ACME TILES LIMITED TAN MUMA12345B challan BSR code'),
-('certificate',array['ACMETILES'],'FORM No. 131 Certificate under section 395 of the Income-tax Act, 2025 for tax deducted at source on payments other than salary. Deductor ACME TILES LIMITED'),
-('advice',array['ACMETILES'],'Payment Advice. Dear Sir, we have remitted Rs 413340 to your account. Beneficiary name RKS GLOBAL. Gross 420467 TDS deducted 7126 Net 413340 UTR RATN52026 Acme Tiles Ltd'),
-('invoice',array['ACMETILES'],'TAX INVOICE RKS Global Logistics. Bill to Acme Tiles Ltd. SAC 996521 IGST 18% Total 420467. We hereby declare that this invoice shows the actual price. TDS to be deducted under section 194C'),
-('bl',array['ACMETILES'],'BILL OF LADING Shipper Acme Tiles Ltd Consignee to order Notify party same Vessel MSC ANNA Port of loading Mersin Port of discharge Nhava Sheva'),
-('challan',array['ACMETILES'],'Income Tax Department Challan Receipt ITNS 281 Name ACME TILES LTD TAN MUMA12345B BSR code 0510308 Challan No 02134 Amount 7126 TDS payable by taxpayer nature of payment 194C'),
-('statement',array['ACMETILES'],'Statement of account Acme Tiles Ltd Opening balance 1000 debit credit closing balance 5000 TDS 200 period April to December'),
-('other',array['ACMETILES'],'Acme Tiles Ltd packing list 600 cartons of ceramic tiles net weight 26000 kgs gross weight 26100 kgs container MSCU1234566'),
-('other',array['ACMETILES'],'Acme Tiles vendor sheet gross amount deduction net amount TDS rate two percent on services list of vendors for the month'),
-('no-tds',array['ACMETILES'],'Declaration under section 194C(6) for non deduction of TDS. We Acme Tiles Ltd hereby declare that we own less than ten goods carriages. Kindly do not deduct TDS on payment to us'),
-('not-theirs',array['ACMETILES','RKS2627061'],'Bright Stone Pvt Ltd TDS Declaration. Dear Sir we hereby declare that we have deducted TDS of Rs 300 on your invoice RKS2627099 and shall deposit it'),
-('unreadable',array['ACMETILES'],'12 34 x y'),
-('other',array['ACMETILES'],'Tender conditions. Acme Tiles Ltd. The bidder shall quote rates inclusive of all duties. Drawings and samples will be sent on request by the office.'),
-('advice',array['ACMETILES'],'Payment Advice Acme Tiles Ltd. Dear Sir, paid by RTGS against your bills after TDS deducted. We hereby confirm the payment. TDS certificate in Form 16A will be issued. TAN MUMA12345B'),
-('advice',array['ACMETILES'],'Dear Sir, Acme Tiles Ltd has remitted Rs 5000 by NEFT UTR 12345 to your account after TDS deducted of Rs 100 against your bill'),
-('invoice',array['ACMETILES'],'TAX INVOICE Bill to Acme Tiles Ltd SAC 996521 CGST SGST. TDS if deducted, please send certificate Form 16A. We hereby declare the particulars are true'),
-('declaration',array['ACMETILES'],'T0S DECLARATI0N Acme Tiles Ltd We hereby confirm that TDS has been deducted on your bill. Payment advice attached. Form 16A will follow');
-do $$ declare r record; begin for r in select *, public._tds_letter_verdict(t, m) v from c loop
-  assert r.v ->> 'kind' = r.want and (r.v ->> 'ok')::boolean = (r.want in ('declaration', 'certificate')), format('%s, not %s: %s', r.want, r.v ->> 'kind', left(r.t, 70)); end loop; end $$;
+create temp table c(want text, t text, page text default '{"head":200,"sign":170,"stamp":170}');
+do $$ declare rk text := 'RKS GLOBAL LOGISTICS PRIVATE LIMITED'; a text := 'ACME TILES LTD'; n text := 'RKS2627061'; begin
+  insert into c(want, t) values ('declaration', pg_temp.fm(rk, a, n)), ('declaration', pg_temp.fm(rk, a, 'RK52627O61')), ('not-us', pg_temp.fm('KINETIC INTERNATIONAL LOGISTICS PVT LTD', a, n)), ('not-theirs', pg_temp.fm(rk, 'BRIGHT STONE', n)), ('not-theirs', pg_temp.fm(rk, a, 'RKS2627099')), ('not-theirs', pg_temp.fm(rk, 'BRIGHT STONE', n, 'a@acme.example', 'accounts@acmetiles.example')),
+    ('not-filled', pg_temp.fm(rk, a, n, 'MUMA12345B')), ('not-filled', pg_temp.fm(rk, a, n, 'Rahul Sample')), ('not-filled', pg_temp.fm(rk, a, n, 'INR 20.00')), ('not-filled', pg_temp.fm(rk, a, n, 'Date: 26/12/2026', 'Date:')), ('not-filled', pg_temp.fm(rk, a, n, 'TDS 2 %', 'TDS %')), ('not-filled', pg_temp.fm(rk, a, n, '98200 00000')),
+    ('certificate', 'FORM NO. 16A Certificate under section 203 of the Income-tax Act, 1961 for tax deducted at source. Deductor ACME TILES LIMITED TAN MUMA12345B'), ('certificate', 'FORM No. 131 Certificate under section 395 of the Income-tax Act, 2025 for tax deducted at source. Deductor ACME TILES LIMITED'),
+    ('not-theirs', 'FORM NO. 16A Certificate under section 203 of the Income-tax Act, 1961 for tax deducted at source. Deductor BRIGHT STONE LIMITED'),
+    ('not-format', 'ACME TILES LTD TDS Declaration. Dear Sir, we hereby declare that we have deducted TDS on your invoice RKS2627061 and will deposit the same with the Government'),
+    ('advice', 'Payment Advice. Dear Sir, we have remitted Rs 413340 to your account. TDS deducted 7126. UTR RATN52026 Acme Tiles Ltd. TDS certificate in Form 16A will be issued'), ('advice', 'Dear Sir, Acme Tiles Ltd has remitted Rs 5000 by NEFT UTR 12345 to your account after TDS deducted of Rs 100'),
+    ('invoice', 'TAX INVOICE RKS Global Logistics. Bill to Acme Tiles Ltd. SAC 996521 IGST 18% Total 420467. TDS to be deducted under section 194C'), ('bl', 'BILL OF LADING Shipper Acme Tiles Ltd Consignee to order Notify party same Vessel MSC ANNA Port of loading Mersin'),
+    ('challan', 'Income Tax Department Challan Receipt ITNS 281 Name ACME TILES LTD TAN MUMA12345B BSR code 0510308 Challan No 02134 TDS payable'), ('statement', 'Statement of account Acme Tiles Ltd Opening balance 1000 debit credit closing balance 5000 TDS 200 period April to December'),
+    ('other', 'Acme Tiles Ltd packing list 600 cartons of ceramic tiles net weight 26000 kgs gross weight 26100 kgs'), ('unreadable', '12 34 x y');
+  insert into c values ('no-letterhead', pg_temp.fm(rk, a, n), '{"head":3,"sign":170,"stamp":170}'), ('not-signed', pg_temp.fm(rk, a, n), '{"head":200,"sign":2,"stamp":0}'), ('not-stamped', pg_temp.fm(rk, a, n), '{"head":200,"sign":62,"stamp":0}'), ('no-letterhead', pg_temp.fm(rk, a, n), null);
+end $$;
+do $$ declare r record; begin for r in select *, public._tds_letter_verdict(t, '{"names":["ACMETILES"],"nums":["RKS2627061"],"us":["RKSGLOBAL"]}', page::jsonb) v from c loop
+  assert r.v ->> 'kind' = r.want and (r.v ->> 'ok')::boolean = (r.want in ('declaration', 'certificate')), format('%s, not %s: %s', r.want, r.v, left(r.t, 700)); end loop; end $$;
 do $$
 declare rks uuid := (select id from tenants where portal_code = 'rks'); kl uuid := (select id from tenants where portal_code = 'kinetic'); fx uuid := (select id from tenants where portal_code = 'fedrex');
-  sid uuid; ch uuid; su uuid; s record; b record; i record; p text; j jsonb; good text; bad text := 'Payment Advice. We have remitted Rs 413340 to your account. Beneficiary name RKS GLOBAL. Net 413340 UTR RATN52026 paid against your bills'; n int;
+  sid uuid; ch uuid; su uuid; cu uuid; i record; k record; p text; j jsonb; good text; ink jsonb := '{"head":200,"sign":170,"stamp":170}'; bad text := 'Payment Advice. We have remitted Rs 413340 to your account. Beneficiary name RKS GLOBAL. Net 413340 UTR RATN52026 paid against your bills';
 begin
   select id into sid from profiles where name = 'Siddharth Singh'; select id into ch from profiles where name = 'Chitra Lad'; select id into su from profiles where name = 'Sudarshan Birwedkar';
-  select f.* into s from ff_shipments f where f.tenant_id = rks and f.deleted_at is null and f.closed_at is null and not coalesce(f.lc_closed, false) and f.customer_name is not null order by created_at desc limit 1;
-  good := s.customer_name || ' TDS Declaration. Dear Sir, we hereby declare that we have deducted TDS on your invoice and shall deposit the same with the Government';
-  p := rks || '/receipts/tds-letters/' || s.id || '/1-t.pdf';
+  select n.*, f.id ff into i from invoices n join ff_shipments f on f.id = n.ff_shipment_id where n.tenant_id = rks and n.type = 'AR' and n.doc_kind = 'Tax Invoice' and n.deleted_at is null and n.cancelled_at is null and n.party_name is not null and not coalesce(f.lc_closed, false) and f.closed_at is null order by n.created_at desc limit 1;
+  set local session_replication_role = replica; update invoices set party_name = 'ACME TILES LTD' where id = i.id; set local session_replication_role = origin; i.party_name := 'ACME TILES LTD'; -- a made-up name, the copy's own are scrambled
+  good := pg_temp.fm('RKS GLOBAL LOGISTICS PRIVATE LIMITED', i.party_name, i.invoice_no); p := rks || '/receipts/tds-letters/' || i.ff || '/1-t.pdf';
   insert into storage.objects (bucket_id, name) values ('ff-doc-files', p), ('ff-doc-files', p || '2');
-  -- 2. a freight booking: nothing goes in unread, a refused file does not either, a letter does
+  -- 2. a freight booking: nothing goes in unread, nor after a no, nor unsigned, nor with another file's yes
   perform pg_temp.as_(su, rks); set local role authenticated;
-  begin perform add_tds_letter(s.id, p, 't.pdf', 10, 'application/pdf'); raise exception 'taken unread' using errcode = 'XX001'; exception when check_violation then null; end;
-  j := tds_letter_check(p, bad, 'text', 't.pdf', s.id); assert not (j ->> 'ok')::boolean and j ->> 'kind' = 'advice', 'an advice is refused';
-  begin perform add_tds_letter(s.id, p, 't.pdf', 10, 'application/pdf'); raise exception 'taken after a no' using errcode = 'XX001'; exception when check_violation then null; end;
-  begin perform tds_letter_check(p, bad, 'text', 't.pdf', s.id, null, null, 'I say it is one'); raise exception 'staff let it through' using errcode = 'XX001'; exception when insufficient_privilege then null; end;
+  begin perform add_tds_letter(i.ff, p, 't.pdf', 10, 'application/pdf'); raise exception 'taken unread' using errcode = 'XX001'; exception when check_violation then null; end;
+  j := tds_letter_check(p, bad, 'text', 't.pdf', i.ff); assert not (j ->> 'ok')::boolean and j ->> 'kind' = 'advice', 'an advice is refused';
+  j := tds_letter_check(p, good, 'ocr', 't.pdf', i.ff); assert j ->> 'kind' = 'no-letterhead', 'nothing measured on the page: ' || j::text;
+  begin perform add_tds_letter(i.ff, p, 't.pdf', 10, 'application/pdf'); raise exception 'taken after a no' using errcode = 'XX001'; exception when check_violation then null; end;
+  begin perform tds_letter_check(p, bad, 'text', 't.pdf', i.ff, null, null, 'I say it is one'); raise exception 'staff let it through' using errcode = 'XX001'; exception when insufficient_privilege then null; end;
   begin insert into tds_letter_checks (tenant_id, path, how, ok, kind, checked_by) values (rks, p, 'text', true, 'x', su); raise exception 'written straight' using errcode = 'XX001'; exception when insufficient_privilege then null; end;
   assert (select count(*) from tds_letter_checks) = 0, 'staff do not read the list';
-  j := tds_letter_check(p, good, 'text', 't.pdf', s.id); assert (j ->> 'ok')::boolean, 'a letter passes: ' || j::text;
-  begin perform add_tds_letter(s.id, p || '2', 't.pdf', 10, 'application/pdf'); raise exception 'the yes was used for another file' using errcode = 'XX001'; exception when check_violation then null; end;
-  perform add_tds_letter(s.id, p, 't.pdf', 10, 'application/pdf'); reset role;
-  assert _tds_letter_in(rks, s.id, null), 'the letter is in';
+  j := tds_letter_check(p, good, 'ocr', 't.pdf', i.ff, p_page => ink); assert (j ->> 'ok')::boolean, 'a declaration passes: ' || j::text;
+  begin perform add_tds_letter(i.ff, p || '2', 't.pdf', 10, 'application/pdf'); raise exception 'the yes was used for another file' using errcode = 'XX001'; exception when check_violation then null; end;
+  perform add_tds_letter(i.ff, p, 't.pdf', 10, 'application/pdf');
+  -- the format: our name, the invoice and its amounts
+  j := tds_format(i.ff); assert j -> 'us' ->> 'name' ilike 'RKS GLOBAL%' and length(j -> 'us' ->> 'address') > 5, 'to RKS'; assert exists (select 1 from jsonb_array_elements(j -> 'invoices') x where x ->> 'no' = coalesce(i.zoho_invoice_number, i.erp_ref, i.invoice_no) and (x ->> 'total')::numeric > 0), 'the invoice is on it';
+  reset role; assert _tds_letter_in(rks, i.ff, null), 'the declaration is in';
   -- 3. an Admin, with a reason; kept with the reason
   perform pg_temp.as_(sid, rks); set local role authenticated;
-  begin perform tds_letter_check(p || '2', bad, 'ocr', 't2.pdf', s.id, null, null, 'x'); raise exception 'no real reason' using errcode = 'XX001'; exception when check_violation then null; end;
-  j := tds_letter_check(p || '2', bad, 'ocr', 't2.pdf', s.id, null, null, 'Handwritten letter, seen by me'); assert (j ->> 'ok')::boolean and j ->> 'kind' = 'admin', 'Admin lets it through';
-  perform add_tds_letter(s.id, p || '2', 't.pdf', 10, 'application/pdf');
-  assert (select admin_reason = 'Handwritten letter, seen by me' and checked_by_name = 'Siddharth Singh' from tds_letter_checks where kind = 'admin'), 'who and why';
-  assert (select count(*) from tds_letter_checks) = 3, 'every answer is kept'; reset role;
-  -- 4. the Documents tab's own door, another document of the same booking is not held up
+  begin perform tds_letter_check(p || '2', bad, 'ocr', 't2.pdf', i.ff, null, null, 'x'); raise exception 'no real reason' using errcode = 'XX001'; exception when check_violation then null; end;
+  j := tds_letter_check(p || '2', bad, 'ocr', 't2.pdf', i.ff, null, null, 'Handwritten, seen by me'); assert (j ->> 'ok')::boolean and j ->> 'kind' = 'admin', 'Admin lets it through';
+  perform add_tds_letter(i.ff, p || '2', 't.pdf', 10, 'application/pdf');
+  assert (select admin_reason = 'Handwritten, seen by me' and checked_by_name = 'Siddharth Singh' from tds_letter_checks where kind = 'admin'), 'who and why'; assert (select count(*) from tds_letter_checks) = 4, 'every answer is kept'; reset role;
+  -- 4. the Documents tab's own door; another document of the same booking is not held up; amounts only to those who read invoices
   perform pg_temp.as_(ch, rks); set local role authenticated;
-  begin perform add_ff_doc_file(s.id, 'TDS_LETTER', rks || '/' || s.id || '/TDS_LETTER/1-x.pdf', 'x.pdf', 10, 'application/pdf'); raise exception 'another door' using errcode = 'XX001'; exception when check_violation then null; end;
-  perform add_ff_doc_file(s.id, 'VGM', rks || '/' || s.id || '/VGM/1-x.pdf', 'x.pdf', 10, 'application/pdf'); reset role;
+  begin perform add_ff_doc_file(i.ff, 'TDS_LETTER', rks || '/' || i.ff || '/TDS_LETTER/1-x.pdf', 'x.pdf', 10, 'application/pdf'); raise exception 'another door' using errcode = 'XX001'; exception when check_violation then null; end;
+  perform add_ff_doc_file(i.ff, 'VGM', rks || '/' || i.ff || '/VGM/1-x.pdf', 'x.pdf', 10, 'application/pdf');
+  j := tds_format(i.ff); assert can_read_invoices() or not exists (select 1 from jsonb_array_elements(j -> 'invoices') x where x ->> 'total' is not null), 'amounts shown'; reset role;
   -- 5. moved from the payment advice
-  perform pg_temp.as_(sid, rks); insert into ff_doc_files (tenant_id, ff_shipment_id, slot, version, kind, status, file_name, storage_path) values (rks, s.id, 'PAYMENT_PROOF', 99, 'upload', 'Uploaded', 'a', 'pp/1');
+  perform pg_temp.as_(sid, rks); insert into ff_doc_files (tenant_id, ff_shipment_id, slot, version, kind, status, file_name, storage_path) values (rks, i.ff, 'PAYMENT_PROOF', 99, 'upload', 'Uploaded', 'a', 'pp/1');
   begin perform move_ff_doc_file((select id from ff_doc_files where storage_path = 'pp/1'), 'TDS_LETTER'); raise exception 'moved unread' using errcode = 'XX001'; exception when check_violation then null; end;
-  -- 6. Kinetic NVOCC and an invoice
-  select k.id, coalesce(q.legal_name, q.display_name) cust into b from bookings k join parties q on q.id::text = k.booking_party_id where k.tenant_id = kl limit 1;
+  -- 6. Kinetic NVOCC and an invoice: to Kinetic, not to RKS
+  select b.id, n.id inv, coalesce(n.erp_ref, n.invoice_no, n.proforma_no) no, coalesce(n.party_name, q.legal_name) cust into k from invoices n join bookings b on b.id = n.booking_id left join parties q on q.id = n.party_id where n.tenant_id = kl and n.type = 'AR' and n.deleted_at is null and n.cancelled_at is null and coalesce(n.doc_kind, '') !~* 'credit' and coalesce(n.party_name, q.legal_name) is not null limit 1;
+  set local session_replication_role = replica; update invoices set erp_ref = coalesce(erp_ref, 'KLTEST0001'), party_name = 'ACME TILES LTD' where id = k.inv returning erp_ref, party_name into k.no, k.cust; set local session_replication_role = origin;
   perform pg_temp.as_(sid, kl); set local role authenticated;
-  begin insert into booking_documents (booking_id, doc_type, status, storage_path) values (b.id, 'TDS_LETTER', 'uploaded', b.id || '/TDS_LETTER/1'); raise exception 'nvocc unread' using errcode = 'XX001'; exception when check_violation then null; end;
-  j := tds_letter_check(b.id || '/TDS_LETTER/1', b.cust || ' TDS Declaration. We hereby declare that we have deducted TDS on your invoice and shall deposit it', 'ocr', 'n.jpg', null, b.id); assert (j ->> 'ok')::boolean, 'nvocc letter: ' || j::text || b.cust;
-  insert into booking_documents (booking_id, doc_type, status, storage_path) values (b.id, 'TDS_LETTER', 'uploaded', b.id || '/TDS_LETTER/1');
-  j := tds_letter_check(b.id || '/TDS_LETTER/2', 'Zzyx Traders TDS Declaration. We hereby declare that we have deducted TDS on your invoice and shall deposit it', 'ocr', 'n.jpg', null, b.id); assert j ->> 'kind' = 'not-theirs', 'another customer''s letter';
-  begin perform tds_letter_check('x/other', good, 'text', 't.pdf', s.id); raise exception 'a booking of the other company' using errcode = 'XX001'; exception when no_data_found then null; end; reset role;
-  select * into i from invoices where tenant_id = kl and type = 'AR' and deleted_at is null and tds_letter is null limit 1;
-  begin update invoices set tds_letter = jsonb_build_object('path', 'x/1') where id = i.id; raise exception 'invoice unread' using errcode = 'XX001'; exception when check_violation then null; end;
-  -- 7. Fedrex: as before
+  begin insert into booking_documents (booking_id, doc_type, status, storage_path) values (k.id, 'TDS_LETTER', 'uploaded', k.id || '/TDS_LETTER/1'); raise exception 'nvocc unread' using errcode = 'XX001'; exception when check_violation then null; end;
+  j := tds_format(null, k.id); assert j -> 'us' ->> 'name' ilike 'KINETIC INTERNATIONAL%' and jsonb_array_length(j -> 'invoices') > 0, 'to Kinetic';
+  j := tds_letter_check(k.id || '/TDS_LETTER/1', pg_temp.fm('RKS GLOBAL LOGISTICS PRIVATE LIMITED', k.cust, k.no), 'ocr', 'n.jpg', null, k.id, p_page => ink); assert j ->> 'kind' = 'not-us', 'addressed to RKS: ' || j::text;
+  j := tds_letter_check(k.id || '/TDS_LETTER/1', pg_temp.fm('KINETIC INTERNATIONAL LOGISTICS PVT. LTD.', k.cust, k.no), 'ocr', 'n.jpg', null, k.id, p_page => ink); assert (j ->> 'ok')::boolean, 'nvocc declaration: ' || j::text;
+  insert into booking_documents (booking_id, doc_type, status, storage_path) values (k.id, 'TDS_LETTER', 'uploaded', k.id || '/TDS_LETTER/1');
+  begin perform tds_letter_check('x/other', good, 'text', 't.pdf', i.ff); raise exception 'a booking of the other company' using errcode = 'XX001'; exception when no_data_found then null; end;
+  assert jsonb_array_length(coalesce(tds_format(i.ff) -> 'invoices', '[]')) = 0, 'an RKS invoice seen from Kinetic'; reset role;
+  begin update invoices set tds_letter = jsonb_build_object('path', 'x/1') where id = k.inv; raise exception 'invoice unread' using errcode = 'XX001'; exception when check_violation then null; end;
+  -- 7. a customer's own login: its own invoices only, and no format of another's
+  select a.user_id into cu from portal_accounts a join profiles pr on pr.id = a.user_id where a.tenant_id = rks and pr.role = 'customer' and a.party_id is not null limit 1;
+  delete from portal_temp_passwords where user_id = cu; -- has set its own password
+  set local session_replication_role = replica; update profiles set tenant_id = rks where id = cu; set local session_replication_role = origin;
+  if cu is not null then perform pg_temp.as_(cu, rks); set local role authenticated; j := tds_format(null, null, null, null);
+    assert length(j -> 'customer' ->> 'name') > 2, 'the customer''s own name on a blank format';
+    assert not exists (select 1 from jsonb_array_elements(coalesce(j -> 'invoices', '[]')) x where not exists (select 1 from rks_portal_invoices() v where v.id::text = x ->> 'id')), 'an invoice not published to the customer';
+    begin perform tds_letter_check(p, bad, 'text', 't.pdf', null, null, null, 'let me in please'); raise exception 'a customer let it through' using errcode = 'XX001'; exception when insufficient_privilege then null; end; reset role; end if;
+  -- 8. Fedrex: as before
   assert not _tds_scan_on(fx) and _tds_scan_on(rks) and _tds_scan_on(kl), 'RKS and Kinetic only';
-  assert not has_function_privilege('anon', 'public.tds_letter_check(text,text,text,text,uuid,uuid,uuid,text)', 'execute') and not has_function_privilege('authenticated', 'public._tds_letter_verdict(text,text[])', 'execute'), 'rights';
+  assert not has_function_privilege('anon', 'public.tds_letter_check(text,text,text,text,uuid,uuid,uuid,text,jsonb)', 'execute') and not has_function_privilege('anon', 'public.tds_format(uuid,uuid,uuid,text)', 'execute') and not has_function_privilege('authenticated', 'public._tds_letter_verdict(text,jsonb,jsonb)', 'execute')
+     and not has_function_privilege('authenticated', 'public._tds_letter_invoices(uuid,uuid,uuid,uuid,uuid)', 'execute'), 'rights';
 end $$;
 rollback;
 SQL
-echo "TDS letter check: ok"
+echo "TDS declaration check: ok"

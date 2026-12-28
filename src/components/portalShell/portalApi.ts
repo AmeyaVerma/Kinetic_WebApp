@@ -44,7 +44,7 @@ export async function uploadRequestFiles(tenantId: string, threadId: string, fil
     const path = requestFilePath(tenantId, threadId, f.name, internal, Date.now() + i)
     if (tds) { // 28 Dec (SQL 4014): only a TDS letter is sent as one
       const a = await (await import('../../lib/tdsLetter')).checkTdsLetter(f, path, {})
-      if (!a.ok) throw new Error(`${f.name} was not sent. ${a.why ?? 'This is not a TDS letter.'}`)
+      if (!a.ok) throw new Error(`${f.name} was not sent. ${a.why ?? 'This is not the TDS declaration.'}`)
     }
     const up = await supabase.storage.from(REQUEST_FILE_BUCKET).upload(path, f, { contentType: f.type })
     if (up.error) throw new Error(`Could not upload ${f.name}: ${up.error.message}`)

@@ -7,8 +7,9 @@ import { noticeGroup } from '../../lib/portalStatus'
 import { Loading } from '../ui/Loading'
 import { Chip } from '../ui/Chip'
 import { PageHead, PCard, Banner, TabBar, Empty, Pager, PAGE_SIZE, MONO, ROWS, BTN, BTN_MAIN, FIELD, LABEL } from './PortalShell'
+import { TdsFormatBox } from './TdsFormatBox'
 import {
-  loadThreads, loadThreadMessages, newThread, replyThread, openRequestFile, loadNotices, markNoticesRead,
+  loadThreads, loadThreadMessages, loadDocAsks, newThread, replyThread, openRequestFile, loadNotices, markNoticesRead,
   REQUEST_FILES_PER_MESSAGE, REQUEST_FILE_TYPES, requestFileProblem,
   type PortalThread, type PortalThreadMessage, type PortalFile, type PortalNotice,
 } from './portalApi'
@@ -183,6 +184,9 @@ function ThreadView({ thread, tenantId, canWrite, shipmentHref, onSent }: {
     setBusy(true); setErr('')
     try { await replyThread(tenantId, thread.id, body, files); setBody(''); setFiles([]); load(); onSent() } catch (e) { setErr(e instanceof Error ? e.message : 'Could not send.') } finally { setBusy(false) }
   }
+  // 28 Dec: asked for the TDS declaration: the format is here, ready with their invoice
+  const [tds, setTds] = useState(false)
+  useEffect(() => { if (/TDS/i.test(thread.topic)) void loadDocAsks().then((a) => setTds(a.some((x) => x.threadId === thread.id && x.status === 'Open' && /^TDS (declaration|letter)/i.test(x.docType)))).catch(() => undefined) }, [thread.id, thread.topic])
   const href = thread.bookingRef && shipmentHref ? shipmentHref(thread.bookingRef) : null
   return (
     <PCard title={thread.topic} actions={thread.bookingRef ? (href ? <Link to={href} className={`${MONO} text-[13px]`}>{thread.bookingRef}</Link> : <span className={`${MONO} text-[13px]`}>{thread.bookingRef}</span>) : undefined}>
@@ -199,6 +203,7 @@ function ThreadView({ thread, tenantId, canWrite, shipmentHref, onSent }: {
       )}
       {canWrite && tenantId && (
         <div className="mt-4 border-t border-row-line pt-3">
+          {tds && <div className="mb-3"><TdsFormatBox shipment={thread.bookingRef} /></div>}
           <textarea value={body} maxLength={4000} rows={3} onChange={(e) => setBody(e.target.value)} aria-label="Your reply" placeholder="Write a reply"
             className={FIELD} />
           <AttachFiles files={files} onChange={setFiles} />
