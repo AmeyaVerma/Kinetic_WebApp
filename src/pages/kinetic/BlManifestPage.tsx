@@ -222,8 +222,10 @@ function ManifestCard({ m, mayEdit, onDone }: { m: { key: string; vessel: string
   const first = m.bls[0]
   const filed = m.bls.every((b) => b.manifestStatus === 'Filed' || b.manifestStatus === 'Accepted')
   const [open, setOpen] = useState(false)
-  const [igm, setIgm] = useState(first.manifestRef ?? '')
-  const [date, setDate] = useState(first.manifestDate ?? '')
+  // typed on the booking already: offered here instead of typing it twice
+  const bookingIgm = m.bls.find((b) => b.igmNo)
+  const [igm, setIgm] = useState(first.manifestRef || bookingIgm?.igmNo || '')
+  const [date, setDate] = useState(first.manifestDate || bookingIgm?.igmDate || '')
   const [msg, setMsg] = useState('')
   const markFiled = async () => {
     const { error } = await supabase.from('bls').update({ manifest_kind: 'IGM', manifest_ref: igm.trim() || null, manifest_date: date || null, manifest_status: 'Filed', manifest_filed_by: me?.name ?? 'Staff' })
@@ -238,7 +240,7 @@ function ManifestCard({ m, mayEdit, onDone }: { m: { key: string; vessel: string
       <div className="px-5 pb-5 text-fs-body">
         <p className="-mt-2 mb-3 text-fs-caption text-text-muted">{m.vessel}{m.eta ? ` · ETA ${m.pod || ''} ${fmtDate(m.eta)}` : ''}</p>
         {row('House BLs', <span className="font-mono">{m.bls.length} · {m.bls.map((b) => b.blNumber ?? b.bookingRef).join(', ')}</span>)}
-        {row('Line IGM no.', <span className="font-mono">{first.manifestRef ? `${first.manifestRef}${first.manifestDate ? ` · ${fmtDate(first.manifestDate)}` : ''}` : 'Not typed yet'}</span>)}
+        {row('Line IGM no.', <span className="font-mono">{first.manifestRef ? `${first.manifestRef}${first.manifestDate ? ` · ${fmtDate(first.manifestDate)}` : ''}` : bookingIgm ? `${bookingIgm.igmNo}${bookingIgm.igmDate ? ` · ${fmtDate(bookingIgm.igmDate)}` : ''} (from the booking)` : 'Not typed yet'}</span>)}
         {row('File', 'Built from the HBLs · ICEGATE format (placeholder layout)')}
         {row('Status', <Chip variant={filed ? 'delivered' : 'hold'}>{filed ? `Filed${first.manifestFiledBy ? ` · ${first.manifestFiledBy}` : ''}` : 'Built, not filed'}</Chip>)}
         <p className="mt-3 font-medium text-text">Who files the house IGM{m.pod ? ` at ${m.pod}` : ''}</p>

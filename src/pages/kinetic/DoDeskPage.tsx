@@ -242,6 +242,8 @@ function AlsoHere({ row, mayUse, onDone }: { row: DoRow; mayUse: boolean; onDone
   )
 }
 
+type Has = { return_depot_id: string | null; igm_no: string | null; hbl_date: string | null; hbl_no: string | null; cha_id: string | null }
+const TERMINAL = 'terminal or CFS'
 function IssueModal({ row, onClose, onDone }: { row: DoRow | null; onClose: () => void; onDone: (msg: string) => void }) {
   const [deliverTo, setDeliverTo] = useState('')
   const [terminal, setTerminal] = useState('')
@@ -251,13 +253,13 @@ function IssueModal({ row, onClose, onDone }: { row: DoRow | null; onClose: () =
   // 1730 (change 5): while Kinetic's KYC block is on and the customer is short, Issue DO is grey with the reason (running bookings carry on)
   const kyc = useKlBookingGate(row?.bookingId ?? null)
   const kycBlocked = !!kyc?.blocked
-  // the DO names the booking's return depot; without one it goes out silent about the empty, so that is said here first
-  const [depot, setDepot] = useState<boolean | null>(null)
+  // what the DO will print blank is said here first: without a return depot it is silent about the empty
+  const [has, setHas] = useState<Has | null>(null), depot = has ? !!has.return_depot_id : null
   useEffect(() => {
     if (!row) return
     let live = true
-    setDepot(null)
-    void Promise.resolve(supabase.from('bookings').select('return_depot_id').eq('id', row.bookingId).maybeSingle()).then(({ data, error }) => { if (live && !error) setDepot(!!(data as { return_depot_id: string | null } | null)?.return_depot_id) }, () => undefined)
+    setHas(null)
+    void Promise.resolve(supabase.from('bookings').select('return_depot_id, igm_no, hbl_date, hbl_no, cha_id').eq('id', row.bookingId).maybeSingle()).then(({ data, error }) => { if (live && !error) setHas((data as Has | null) ?? null) }, () => undefined)
     return () => { live = false }
   }, [row])
   useEffect(() => {
@@ -274,6 +276,7 @@ function IssueModal({ row, onClose, onDone }: { row: DoRow | null; onClose: () =
     if (r.error) setErr(r.error)
     else onDone(`${String(r.data)} issued. Print it from the booking's Documents tab.`)
   }
+  const blanks = has ? ([[terminal.trim(), TERMINAL], [has.hbl_no, 'B/L number'], [has.hbl_date, 'B/L date'], [has.igm_no, 'IGM number'], [has.cha_id, 'CHA']] as [string | null, string][]).filter(([v]) => !v?.trim()).map(([, t]) => t) : []
   return (
     <Modal open={!!row} onClose={onClose} title={`Issue DO · ${row?.bookingRef ?? ''}`} subtitle={depot === false ? undefined : "The empty goes back to the booking's return depot."}
       footer={<div className="flex justify-end gap-2"><Button variant="secondary" onClick={onClose}>Cancel</Button><Button disabled={busy || !deliverTo.trim() || !valid || kycBlocked} why={kycBlocked && kyc ? `Blocked: ${blockReason(kyc)}` : undefined} className="disabled:opacity-50" onClick={() => void issue()}>Issue DO</Button></div>}>
@@ -282,6 +285,7 @@ function IssueModal({ row, onClose, onDone }: { row: DoRow | null; onClose: () =
         <label className="block"><span className="text-fs-caption text-text-muted">To (terminal or CFS)</span><input value={terminal} onChange={(e) => setTerminal(e.target.value)} className="mt-1 w-full rounded-input border border-border bg-surface px-3 py-2 text-text" placeholder="For example: DP World Nhava Sheva (NSICT)" /></label>
         <label className="block"><span className="text-fs-caption text-text-muted">Deliver to</span><input value={deliverTo} onChange={(e) => setDeliverTo(e.target.value)} className="mt-1 w-full rounded-input border border-border bg-surface px-3 py-2 text-text" /></label>
         <label className="block"><span className="text-fs-caption text-text-muted">Valid till</span><DateInput value={valid} onChange={setValid} className="mt-1 w-48" aria-label="Valid till" /></label>
+        {blanks.length > 0 && row && <p role="status" data-testid="do-blanks" className="text-chip-hold-fg">Will print blank: {blanks.join(', ')}.{blanks.some((b) => b !== TERMINAL) && <> <Link className="font-semibold underline" to={`/nvocc/${encodeURIComponent(row.bookingRef)}?tab=shipment`}>Fill in the booking first</Link></>}</p>}
         {depot === false && row && <p role="status" className="text-chip-hold-fg">No return depot is set on this booking, so the DO will not say where the empty goes. <Link className="font-semibold underline" to={`/nvocc/${encodeURIComponent(row.bookingRef)}?tab=shipment`}>Set it on the booking first</Link></p>}
         {kycBlocked && kyc && <KycBlockedLine partyId={kyc.partyId} partyName={kyc.partyName} status={kyc.status} missing={kyc.missing} what="Issuing the DO is" />}
         {err && <p role="alert" className="text-chip-hold-fg">{err}</p>}

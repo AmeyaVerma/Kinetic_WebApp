@@ -41,22 +41,16 @@ export const mailTick = async (id: string, on: boolean) => say((await supabase.r
 
 /** The arrival notice or DO as the Documents tab makes it, for a screen that does not have that tab open (the DO desk). */
 export async function klDocPdf(booking: Booking, docType: 'can' | 'do', printedBy: string): Promise<Blob> {
-  const [{ COMPANY_PUBLIC_COLS }, { buildOpDocSnapshot }, { klOpDocBlob }] = await Promise.all([import('./identity'), import('./pdf/opDocSnapshot'), import('./pdf/kinetic/klOpDocs')])
-  const one = async (table: string, id?: string | null) => {
-    if (!id) return null
-    const { data, error } = await supabase.from(table).select('*').eq('id', id).maybeSingle()
-    if (error) throw new Error('The booking could not be read just now. Try again.')
-    return data as never
-  }
-  const [{ data: cs, error }, depot, returnDepot, surveyor, cha] = await Promise.all([
+  const [{ COMPANY_PUBLIC_COLS }, { buildOpDocSnapshot }, { klOpDocBlob }, { loadOpMasters }] = await Promise.all([import('./identity'), import('./pdf/opDocSnapshot'), import('./pdf/kinetic/klOpDocs'), import('./klOpMasters')])
+  const [{ data: cs, error }, masters] = await Promise.all([
     supabase.from('company_settings').select(COMPANY_PUBLIC_COLS).limit(1).maybeSingle(),
-    one('empty_depots', booking.depotId), one('empty_depots', booking.returnDepotId), one('surveyors', booking.surveyorRefId), one('chas', booking.chaId),
+    loadOpMasters(booking),
   ])
   const c = cs as unknown as Record<string, string | null> | null
   if (error || !c) throw new Error('The company details could not be read just now. Try again.')
   const logo = c.logo_path ? (await supabase.storage.from('company-assets').createSignedUrl(c.logo_path, 600)).data?.signedUrl : undefined
   return klOpDocBlob(buildOpDocSnapshot({
-    docType, booking, printedBy, masters: { depot, returnDepot, surveyor, cha },
+    docType, booking, printedBy, masters,
     company: { logoSrc: logo, legalName: c.legal_name ?? '', principalName: c.principal_name ?? '', corporateAddress: c.corporate_address ?? '', gstAddress: c.gst_address ?? '', tel: c.tel ?? '', email: c.email ?? '', website: c.website ?? '', gstin: c.gstin, pan: c.pan, cin: c.cin },
   }))
 }

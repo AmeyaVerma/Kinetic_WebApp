@@ -5,6 +5,7 @@ import { supabase } from '../../lib/supabaseClient'
 import { useDataStore } from '../../store/useDataStore'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { fmtDate } from '../../lib/dates'
+import { loadSent, newestSent } from '../../lib/klPortalDocs'
 import { useKlBookingGate } from '../../lib/kycBlock'
 import { KycBlockedLine } from '../kyc/KycBlock'
 import { Button } from '../ui/Button'
@@ -44,6 +45,15 @@ export function KlLifecycleTab({ booking, allocated, toPapers }: { booking: Book
     void supabase.from('document_versions').select('doc_type, version, generated_at').eq('booking_id', booking.dbId).order('version', { ascending: false }).then(({ data }) => { if (live) setMade((data as Made[] | null) ?? []) })
     return () => { live = false }
   }, [booking.dbId, again])
+
+  // an arrival notice given to the customer in the portal counts as sent too
+  const [canSent, setCanSent] = useState(false)
+  useEffect(() => {
+    if (!booking.dbId || booking.direction !== 'Import') return
+    let live = true
+    void loadSent(booking.dbId).then((rows) => { if (live && rows) setCanSent(!!newestSent(rows, 'CAN')) }, () => undefined)
+    return () => { live = false }
+  }, [booking.dbId, booking.direction, again])
 
   const items = useMemo(() => klDocItems(booking, facts), [booking, facts])
   const placed = useMemo(() => placePapers(booking.direction, steps.map((s) => s.key), items.map((i) => i.key)), [booking.direction, steps, items])
@@ -103,6 +113,8 @@ export function KlLifecycleTab({ booking, allocated, toPapers }: { booking: Book
       {err && <p role="alert" className="text-[13px] font-medium text-danger">{err}</p>}
       <KlLifecycleView booking={booking} allocated={allocated} papersIn={`${inNow} of ${needed.length} papers in`} toPapers={toPapers}
         papersOf={(key) => placed.at.has(key) ? placed.at.get(key)!.map(paper) : null} hasPaperOpen={(key) => (placed.at.get(key) ?? []).some((p) => { const i = itemOf(p); return !!i && !i.optional && !isIn(i) })}
+        noPaperYet={(key) => key === 'lc_can_sent' && !canSent && !made.some((m) => m.doc_type === 'can') && !docs.some((d) => d.docType === 'CAN')}
+        onMakePaper={() => { setOpen('can'); window.setTimeout(() => document.querySelector('[data-testid="paper-can"]')?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 80) }}
         loose={<div className="space-y-2">{placed.loose.map(paper)}<NvFreightCert booking={booking} canMake={canWrite && !kyc?.blocked} why={kyc?.blocked ? 'Blocked: this customer’s KYC is not complete' : undefined} /></div>}
         looseOpen={placed.loose.some((p) => { const i = itemOf(p); return !!i && !i.optional && !isIn(i) })} />
       <Bk>

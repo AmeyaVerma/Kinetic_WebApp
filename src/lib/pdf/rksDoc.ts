@@ -25,25 +25,26 @@ export function rksDocFromInvoice(s: InvoiceSnapshot, note?: NoteSnapshot | null
   const dn = s.title === 'DEBIT NOTE'
   const lines: RksLine[] = s.lines.map((l) => ({
     n: l.n, name: l.name, sub: [l.narration].filter((x): x is string => !!x), sac: l.sac, qty: l.qty, uom: l.uom || 'NOS',
-    rate: l.rate, cur: l.cur && l.cur !== s.currency ? l.cur : null, fcRate: l.fcRate, fx: l.fx,
+    rate: l.rate, cur: l.cur && l.cur !== s.currency ? l.cur : null, fcRate: l.fcRate, fx: l.cur === 'INR' && s.invoiceRate ? s.invoiceRate : l.fx,
     taxable: l.taxable, gstRate: s.taxType === 'ZERO_RATED_LUT' ? 0 : l.gstRate, cgst: l.cgst, sgst: l.sgst, igst: l.igst, amount: l.amount,
   }))
   const remarks: string[] = []
   if (s.currency !== 'INR' && s.exchangeRate) remarks.push(`Exchange rate: 1 ${s.currency} = ${s.exchangeRate} INR`)
   if (s.taxType === 'ZERO_RATED_LUT') remarks.push(`Zero-rated supply under LUT ${s.lut ?? ''}`.trim())
+  const pf = s.title === 'PROFORMA INVOICE'
   const against = s.details.against ? [s.details.against, note?.againstDate].filter(Boolean).join(' · ') : ''
   const details: [string, string][] = cn || dn
     ? [[cn ? 'Credit note no.' : 'Debit note no.', s.details.number], ['Date', s.details.date], ...(against ? [['Against invoice', against] as [string, string]] : []), ['Place of supply', s.details.placeOfSupply], ['Booking', s.details.booking]]
-    : [['Invoice no.', s.details.number], ['Date', s.details.date], ['Place of supply', s.details.placeOfSupply], ...(s.proforma ? [] : [['Reverse charge', 'No'] as [string, string]]), ...(s.details.customerPo ? [['Customer PO', s.details.customerPo] as [string, string]] : []), ['Booking', s.details.booking]]
+    : [[pf ? 'Proforma no.' : 'Invoice no.', s.details.number], ['Date', s.details.date], ['Place of supply', s.details.placeOfSupply], ...(s.proforma ? [] : [['Reverse charge', 'No'] as [string, string]]), ...(s.details.customerPo ? [['Customer PO', s.details.customerPo] as [string, string]] : []), ['Booking', s.details.booking]]
   return {
-    title: s.title, sub: s.hold ? 'Waiting for approval, not valid as an invoice' : 'Original for recipient',
+    title: s.title, sub: s.hold ? 'Waiting for approval, not valid as an invoice' : pf ? 'Proforma, not a tax invoice' : 'Original for recipient',
     watermark: s.hold ? 'NOT APPROVED' : s.proforma ? 'PROFORMA' : null, hold: !!s.hold,
     company: { legalName: s.company.legalName, addressLines: s.company.addressLines, gstin: s.company.gstin, pan: s.company.pan, cin: s.rks?.cin || cinFromTerms(s.company.terms), logoUrl: s.company.logoUrl },
     partyLabel: cn ? 'Credit to' : dn ? 'Debit to' : 'Bill to',
     party: s.billTo,
-    detailsLabel: cn ? 'Credit note details' : dn ? 'Debit note details' : 'Invoice details',
+    detailsLabel: cn ? 'Credit note details' : dn ? 'Debit note details' : pf ? 'Proforma details' : 'Invoice details',
     details: details.filter(([, v]) => v),
-    docLabel: cn ? 'Credit note no.' : dn ? 'Debit note no.' : 'Invoice no.', docNo: s.details.number,
+    docLabel: cn ? 'Credit note no.' : dn ? 'Debit note no.' : pf ? 'Proforma no.' : 'Invoice no.', docNo: s.details.number,
     note: note?.reason || null,
     // POL ETD / POD ETA print on RKS's own documents only (21 Dec); Kinetic's stay as they were
     ship: !s.details.booking ? null : s.rks && !/^rks/i.test(s.company.legalName) ? { ...s.rks, polEtd: undefined, podEta: undefined } : s.rks,
@@ -53,7 +54,8 @@ export function rksDocFromInvoice(s: InvoiceSnapshot, note?: NoteSnapshot | null
     totalLabel: cn ? `Total credit (${s.currency})` : dn ? `Total debit (${s.currency})` : `Total (${s.currency})`,
     chip: cn ? 'Credit note: reduces the amount the customer owes us' : dn ? 'Debit note: adds to the amount the customer owes us' : null,
     words: s.words,
-    bankTitle: 'Bank details for remittance', bank: s.company.bank.account ? bankRows(s.company.bank) : 'Bank details print for Accounts and Admin.',
+    // nobody pays us on a credit note
+    bankTitle: cn ? 'Our bank details' : 'Bank details for remittance', bank: s.company.bank.account ? bankRows(s.company.bank) : 'Bank details print for Accounts and Admin.',
     terms: rksTerms(s.company.terms),
     footLeft: null,
     // Kinetic Line prints on the same format with its wide logo (1600 x 236)

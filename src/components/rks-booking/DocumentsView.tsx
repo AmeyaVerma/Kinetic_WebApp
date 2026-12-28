@@ -113,10 +113,10 @@ function ArrivalNoticeGate({ shipment: f, files, onIssued }: { shipment: FfShipm
   return (
     <BkCard
       title="Arrival notice"
-      tag={sent ? <Chip kind="delivered">Sent {bkDate(sent.uploaded_at, true)}</Chip> : missing.length ? <Chip kind="hold">Locked</Chip> : <Chip kind="booked">Ready</Chip>}
+      tag={sent ? <Chip kind="delivered">{sent.kind === 'upload' ? 'In' : 'Issued'} {bkDate(sent.uploaded_at, true)}</Chip> : missing.length ? <Chip kind="hold">Locked</Chip> : <Chip kind="booked">Ready</Chip>}
       action={canGenerate ? (
         <button type="button" className="bk-btn bk-btn-primary bk-btn-sm" disabled={missing.length > 0 || !!kyc?.blocked} onClick={() => setOpen(true)} title={kyc?.blocked ? `Blocked: ${blockReason(kyc)}` : missing.length ? `Missing: ${missing.join(', ')}` : undefined}>
-          {(missing.length > 0 || !!kyc?.blocked) && <Lock size={12} aria-hidden="true" />}{sent ? 'Send again' : 'Send arrival notice'}
+          {(missing.length > 0 || !!kyc?.blocked) && <Lock size={12} aria-hidden="true" />}{sent ? 'Issue again' : 'Make arrival notice'}
         </button>
       ) : undefined}
     >

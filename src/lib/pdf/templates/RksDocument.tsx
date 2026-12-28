@@ -85,7 +85,7 @@ const PAD_X = 36.8
 const PAD_TOP = 21
 const CW = PAGE_W - PAD_X * 2 // 521.68
 
-const inr = (n: number) => (Number.isFinite(n) ? n : 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+const rupees = (n: number) => (Number.isFinite(n) ? n : 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const intl = (n: number) => (Number.isFinite(n) ? n : 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const pct = (n: number) => `${Number(n.toFixed(2))}%`
 
@@ -136,7 +136,7 @@ function shipRows(s: NonNullable<RksDoc['ship']>): [string, string, string, stri
   return [
     ['Mode', s.mode, 'HBL No.', s.hbl], ['Shipper', s.shipper, 'Vessel / voyage', s.vesselVoyage], ['Consignee', s.consignee, 'Containers', s.containers],
     ['POL', withDate(s.pol, 'ETD', s.polEtd), 'POD', rksEta ? s.pod : withDate(s.pod, 'ETA', s.podEta)],
-    rksEta ? ['POD ETA', s.podEta || '', 'Container nos.', s.containerNos] : ['FPOD', s.fpod, 'Container nos.', s.containerNos],
+    rksEta ? ['POD ETA', s.podEta || '', 'Container nos.', s.containerNos] : [s.fpod ? 'FPOD' : '', s.fpod, 'Container nos.', s.containerNos],
   ]
 }
 
@@ -200,7 +200,7 @@ function termsSplit(d: RksDoc): [number, number] {
   return [k, Math.max(acc, total - acc)]
 }
 // heading 8.5 + 3, the terms, the line above the footer (6 + 5), the footer text 8.2 and the 15 pt bottom margin
-const termsH = (d: RksDoc) => 11.5 + termsSplit(d)[1] + 11.6 + 8.2 + 15
+const termsH = (d: RksDoc) => (d.terms.length ? 11.5 : 0) + termsSplit(d)[1] + 11.6 + 8.2 + 15
 
 /** Room kept spare on each page, from far less than the estimate says is needed to more: `rksPdfBlob` plans with these. */
 export const SAFETY_STEPS = [-240, -120, -60, -30, -15, -4, 2, SAFETY, 40]
@@ -230,6 +230,8 @@ export function paginate(d: RksDoc, safety = SAFETY, tight = false): [number, nu
 }
 
 export function RksDocument({ d, f, safety, tight = false }: { d: RksDoc; f: Fonts; safety?: number; tight?: boolean }) {
+  // dollars are grouped the way the amount in words says them (28 Dec)
+  const inr = d.currency === 'INR' ? rupees : intl
   // Fedrex (21 Dec): the same layout in another company's colours; RKS passes no palette and keeps its blue
   const P = { ...C, ...(d.palette ?? {}) }
   const w = (weight: 400 | 700 | 800) => (f.inter ? { fontFamily: 'Inter', fontWeight: weight } : { fontFamily: weight === 400 ? f.reg : f.bold })
@@ -413,7 +415,7 @@ export function RksDocument({ d, f, safety, tight = false }: { d: RksDoc; f: Fon
             {rows.map(([a, b, c2, e]) => (
               <View key={a} style={{ flexDirection: 'row', marginBottom: 0.6 }}>
                 <T style={{ width: lw, ...w(400), fontSize: 8.4, lineHeight: LH, color: P.muted }}>{a}</T>
-                <T bw={vw} style={{ width: vw, marginRight: 4, ...w(400), fontSize: 8.4, lineHeight: LH }}>{b || '-'}</T>
+                <T bw={vw} style={{ width: vw, marginRight: 4, ...w(400), fontSize: 8.4, lineHeight: LH }}>{b || (a ? '-' : '')}</T>
                 <T style={{ width: 66, marginLeft: 4, ...w(400), fontSize: 8.4, lineHeight: LH, color: P.muted }}>{c2}</T>
                 <T bw={vw} style={{ flex: 1, ...w(400), fontSize: 8.4, lineHeight: LH }}>{e || '-'}</T>
               </View>
@@ -500,7 +502,7 @@ export function RksDocument({ d, f, safety, tight = false }: { d: RksDoc; f: Fon
   )
   const foot = (
     <View wrap={false} style={{ paddingBottom: 15 }}>
-      <T style={{ ...w(700), fontSize: 7, color: P.muted, marginBottom: 3 }}>Terms and conditions</T>
+      {d.terms.length > 0 && <T style={{ ...w(700), fontSize: 7, color: P.muted, marginBottom: 3 }}>Terms and conditions</T>}
       <View style={{ flexDirection: 'row' }}>
         <View style={{ width: (CW - 18) / 2 }}>{d.terms.slice(0, tk).map((t, i) => termItem(t, i))}</View>
         <View style={{ width: (CW - 18) / 2, marginLeft: 18 }}>{d.terms.slice(tk).map((t, i) => termItem(t, i + tk))}</View>

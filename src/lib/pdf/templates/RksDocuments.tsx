@@ -26,6 +26,8 @@ export interface CanPayload extends DocCommon {
   hbl_no: string; mbl_line: string; shipment_type: string; hbl_terms: string
   /** The number the form edits; the text above and the end date are worked out from it and the discharge date. */
   free_days_n?: string
+  /** what the free days run from, when that is not the discharge */
+  free_from?: string
   discharge_iso?: string
   containers: CanContainer[]
   totals: { count: string; packages: string; gross: string; net: string }

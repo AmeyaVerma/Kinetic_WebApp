@@ -230,8 +230,14 @@ export async function loadContainers(shipmentDbId: string): Promise<ContainerRow
   return blankStandIns((data as ContainerRow[]) ?? [])
 }
 
+/** How the booking itself counts the free days: the last day, and whether from the discharge port or the final port. */
+async function freeClock(shipmentDbId: string): Promise<{ started?: boolean; ends_on?: string; from?: 'POD' | 'FPOD' } | null> {
+  const { data } = await supabase.rpc('ff_free_days', { p_ff: shipmentDbId })
+  return (data as { started?: boolean; ends_on?: string; from?: 'POD' | 'FPOD' } | null) ?? null
+}
+
 /** The date a lifecycle step shows (earliest container date, else the booking date), read by step code from the step dates. */
-async function stepDate(shipmentDbId: string, code: 'imp_discharged' | 'exp_sailed'): Promise<string | null> {
+async function stepDate(shipmentDbId: string, code: 'imp_discharged' | 'exp_sailed' | 'imp_on_board'): Promise<string | null> {
   const { data } = await supabase.rpc('ff_step_eff', { p_ff: shipmentDbId })
   return ((data as { step_code: string; eff: string | null }[] | null) ?? []).find((r) => r.step_code === code)?.eff ?? null
 }
@@ -249,40 +255,45 @@ const datePart = (v: string | null | undefined) => {
 
 /** The days text and the end of free time follow the number of days and the discharge date, so editing the days on the form updates both. */
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
-/** "27-Nov-2026" (as typed on the form) or "2026-11-27" to an ISO day; '' when it is neither. */
+/** "27/11/2026", "27-Nov-2026" or "2026-11-27" to an ISO day; '' when it is none of them, or no day of the calendar (45/13/2026). */
 export function isoFromTyped(v: string | null | undefined): string {
   const s = (v ?? '').trim()
-  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s
-  const m = s.match(/^(\d{1,2})[-/ ]([A-Za-z]{3})[A-Za-z]*[-/ ,]*(\d{4})$/)
-  const mi = m ? MONTHS.indexOf(m[2].toLowerCase()) : -1
-  return m && mi >= 0 ? `${m[3]}-${String(mi + 1).padStart(2, '0')}-${m[1].padStart(2, '0')}` : ''
+  const w = s.match(/^(\d{1,2})[-/ ]([A-Za-z]{3})[A-Za-z]*[-/ ,]*(\d{4})$/), d = s.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/)
+  const mi = w ? MONTHS.indexOf(w[2].toLowerCase()) + 1 : d ? Number(d[2]) : 0, p = w ?? d
+  const iso = /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : p && mi ? `${p[3]}-${String(mi).padStart(2, '0')}-${p[1].padStart(2, '0')}` : ''
+  const t = iso ? new Date(iso + 'T00:00:00Z') : null
+  return t && !Number.isNaN(t.getTime()) && t.toISOString().slice(0, 10) === iso ? iso : ''
 }
 
-export function deriveFreeTime<T extends { free_days_n?: string; discharge_iso?: string; eta_pod?: string; free_time_est?: boolean; free_days: string; free_time_ends: string }>(p: T): T {
+/** What the free days are counted from: the discharge, or the arrival at the final port. */
+const fromText = (p: { free_from?: string }) => p.free_from || 'discharge'
+export function deriveFreeTime<T extends { free_from?: string; free_days_n?: string; discharge_iso?: string; eta_pod?: string; free_time_est?: boolean; free_days: string; free_time_ends: string }>(p: T): T {
   const n = p.free_days_n !== undefined && p.free_days_n.trim() !== '' ? Number(p.free_days_n) : NaN
   if (!Number.isFinite(n) || n < 0) return { ...p, free_days: 'To be advised', free_time_ends: '' }
   // Until a discharge is recorded the POD ETA typed on the form stands in for it, so typing the ETA alone is enough.
-  const base = p.free_time_est && isoFromTyped(p.eta_pod) ? isoFromTyped(p.eta_pod) : p.discharge_iso
+  const base = p.free_time_est && !(p.free_from && p.discharge_iso) && isoFromTyped(p.eta_pod) ? isoFromTyped(p.eta_pod) : p.discharge_iso
   const ends = base ? addDays(base, n - 1) : ''
-  return { ...p, free_days: `${n} days from discharge`, free_time_ends: ends ? fmtDate(ends) : '' }
+  return { ...p, free_days: `${n} days from ${fromText(p)}`, free_time_ends: ends ? fmtDate(ends) : '' }
 }
 
 function userBlock() {
   const s = useAuthStore.getState()
   const me = s.profile
   const co = s.companies.find((c) => c.id === s.activeCompanyId)
-  return `${ROLE_LABELS[(me?.role ?? 'documentation') as keyof typeof ROLE_LABELS] ?? me?.role ?? ''}, ${co?.name ?? 'RKS Global Logistics'}`
+  return `${me?.name?.trim() || ROLE_LABELS[(me?.role ?? 'documentation') as keyof typeof ROLE_LABELS] || me?.role || ''}, ${co?.name ?? 'RKS Global Logistics'}`
 }
 
 export const shipmentTypeOf = (mode: string) => (mode === 'Sea FCL' ? 'FCL/FCL · Port to port' : mode === 'Sea LCL' ? 'LCL/LCL · Port to port' : mode)
 
 /** The CAN issue form's starting values: everything comes from the booking and can be corrected before issue. */
 export async function buildCanPayload(f: FfShipment): Promise<Omit<CanPayload, 'number' | 'issue_date' | 'issued_by' | 'issued_at' | 'revision' | 'revision_label' | 'company'>> {
-  const [consignee, containers, discharged] = await Promise.all([loadParty(f.consigneePartyId ?? f.bookingPartyId), f.dbId ? loadContainers(f.dbId) : Promise.resolve([]), f.dbId ? stepDate(f.dbId, 'imp_discharged') : Promise.resolve(null)])
+  const [consignee, containers, stepped, clock] = await Promise.all([loadParty(f.consigneePartyId ?? f.bookingPartyId), f.dbId ? loadContainers(f.dbId) : Promise.resolve([]), f.dbId ? stepDate(f.dbId, 'imp_discharged') : Promise.resolve(null), f.dbId ? freeClock(f.dbId) : Promise.resolve(null)])
+  // once the booking counts the free days, the notice says the same last day as the booking
+  const discharged = f.freeDays && clock?.started && clock.ends_on ? addDays(clock.ends_on, 1 - f.freeDays) : clock?.from === 'FPOD' ? null : stepped, toFinal = clock?.from === 'FPOD' && !!f.fpod
   const cname = nameOf(consignee, f.consignee || f.customerName)
   const days = f.freeDays ?? null
   // Free time ends = discharge date + free days - 1. Until a discharge is recorded the POD ETA stands in for it, marked (est.).
-  const base = discharged ?? datePart(f.podEta)
+  const base = discharged ?? datePart((toFinal && f.fpodEta) || f.podEta)
   const est = !discharged
   const ends = base && days !== null ? addDays(base, days - 1) : ''
   const cs: CanContainer[] = containers.map((c) => ({
@@ -297,22 +308,23 @@ export async function buildCanPayload(f: FfShipment): Promise<Omit<CanPayload, '
     consignee_ids: [consignee?.iec && `IEC ${consignee.iec}`, consignee?.gstin && `GSTIN ${consignee.gstin}`].filter(Boolean).join(' · '),
     notify: !f.notifyParty || f.notifyParty === f.consignee || f.notifyParty === cname ? 'SAME AS CONSIGNEE' : f.notifyParty,
     shipper: f.shipper ?? '',
-    cha: '',
+    cha: f.chaName ?? '',
     eta_pod: f.podEta ? fmtDate(f.podEta) : '',
     vessel_voyage: [f.vesselName, f.voyageNo].filter(Boolean).join(' / '),
     igm: f.igmNo ? `${f.igmNo}${f.igmDate ? ` / ${fmtDate(f.igmDate)}` : ''}` : 'To be advised',
     igm_item: f.igmItemNo || 'To be advised',
     free_days_n: days !== null ? String(days) : '',
-    discharge_iso: base,
-    free_days: days !== null ? `${days} days from discharge` : 'To be advised',
+    discharge_iso: toFinal && est && !f.fpodEta ? '' : base, // without a date for the final port the ETA on the form stands in
+    free_from: toFinal ? `arrival at ${f.fpod}` : undefined,
+    free_days: days !== null ? `${days} days from ${toFinal ? `arrival at ${f.fpod}` : 'discharge'}` : 'To be advised',
     free_time_ends: ends ? fmtDate(ends) : '',
     free_time_est: est,
-    cfs: f.terminal || 'To be advised',
+    cfs: f.cfsName || f.terminal || 'To be advised',
     empty_yard: f.emptyContainerYardOrigin || 'As per DO',
     pol: f.portOfLoading || f.origin || '',
     etd_pol: f.polEtd ? fmtDate(f.polEtd) : '',
     pod: f.destination || '',
-    place_of_delivery: f.destination || '',
+    place_of_delivery: f.fpod || f.destination || '',
     hbl_no: f.hblNo || '',
     mbl_line: `${f.mblNo || '—'} / ${f.lineName || '—'}`,
     shipment_type: shipmentTypeOf(f.mode),
@@ -335,7 +347,7 @@ export async function buildFcPayload(f: FfShipment): Promise<Omit<FcPayload, 'nu
   const [shipper, consignee, containers, onBoard, rates] = await Promise.all([
     loadParty(f.shipperPartyId), loadParty(f.consigneePartyId ?? f.bookingPartyId),
     f.dbId ? loadContainers(f.dbId) : Promise.resolve([]),
-    f.dbId ? stepDate(f.dbId, 'exp_sailed') : Promise.resolve(null),
+    f.dbId ? stepDate(f.dbId, f.bookingType === 'Import' ? 'imp_on_board' : 'exp_sailed') : Promise.resolve(null),
     f.dbId ? supabase.from('ff_rate_lines').select('item_name, quantity, unit, currency, sell_rate, amount').eq('ff_shipment_id', f.dbId).ilike('item_name', '%ocean freight%') : Promise.resolve({ data: [] }),
   ])
   const cs = containers.map((c) => ({ no: c.container_no ?? '', size: c.size_type ?? '' }))

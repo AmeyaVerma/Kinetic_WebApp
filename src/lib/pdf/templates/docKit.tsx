@@ -170,7 +170,7 @@ export async function withRepeatedHeadings<T>(render: (lay: TableLayout) => Prom
  * longest word (a booking number, a container number, an amount) is wider than that grows, by up to half its width, and
  * takes the room from columns that have more than their own longest word needs. When everything fits, nothing moves.
  */
-export function fitColumns(cols: Col[], rows: string[][], total: string[] | undefined, cw: number, font: FontKind): number[] {
+export function fitColumns(cols: Col[], rows: string[][], total: string[] | undefined, cw: number, font: FontKind, grow = 1.5): number[] {
   const pad = px(12) + 1
   const words = (v: string) => (v ?? '').split(/\s+/).filter(Boolean)
   const longest = (v: string, size: number, bold: boolean, ls = 0) => Math.max(0, ...words(v).map((x) => measure(x, size, ls, bold, font)))
@@ -180,7 +180,7 @@ export function fitColumns(cols: Col[], rows: string[][], total: string[] | unde
     ...rows.map((r) => longest(r[i] ?? '', 8.6, false)),
     total && (total[i] ?? '') && i > 0 ? longest(total[i], 8.6, true) : 0,
   ))
-  const want = base.map((b, i) => Math.max(0, Math.min(need[i], b * 1.5) - b))
+  const want = base.map((b, i) => Math.max(0, Math.min(need[i], b * grow) - b))
   const spare = base.map((b, i) => Math.max(0, b - need[i]))
   const W = want.reduce((a, x) => a + x, 0)
   const S = spare.reduce((a, x) => a + x, 0)
@@ -190,10 +190,10 @@ export function fitColumns(cols: Col[], rows: string[][], total: string[] | unde
   return base.map((b, i) => b + want[i] * k - spare[i] * give)
 }
 
-export function Table({ cols, rows, total, w, lay }: { cols: Col[]; rows: string[][]; total?: string[]; w: W; lay?: TableLayout }) {
+export function Table({ cols, rows, total, w, lay, grow }: { cols: Col[]; rows: string[][]; total?: string[]; w: W; lay?: TableLayout; /** how many times its share a column may grow to keep its longest word whole */ grow?: number }) {
   const cw = useContext(ContentW) - 1.5
   const font: FontKind = w(400).fontFamily === 'Inter' ? 'inter' : 'helv'
-  const widths = fitColumns(cols, rows, total, cw, font)
+  const widths = fitColumns(cols, rows, total, cw, font, grow)
   cols = cols.map((c, i) => ({ ...c, w: `${(widths[i] / cw) * 100}%` }))
   // a figure column (right-aligned) keeps its value on one line, shrinking it a little when it is long; any other cell wraps
   const cell = (c: Col, v: string, i: number, bold = false, head = false) => (

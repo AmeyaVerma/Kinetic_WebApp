@@ -30,7 +30,7 @@ function TdrPaper({ c, co, f, lay }: { c: TdrCall; co: KlCompany; f: Fonts; lay:
   )
 }
 
-async function company(): Promise<KlCompany> {
+export async function company(): Promise<KlCompany> {
   const { COMPANY_PUBLIC_COLS } = await import('../../identity')
   const { data, error } = await supabase.from('company_settings').select(COMPANY_PUBLIC_COLS).limit(1).maybeSingle()
   const c = data as unknown as Record<string, string | null> | null

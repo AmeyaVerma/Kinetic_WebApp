@@ -20,6 +20,7 @@ export interface InvoiceSnapshot {
   taxType: TaxType
   currency: string
   exchangeRate: number | null
+  /** the rate this invoice in another currency turned its rupee lines at (28 Dec) */ invoiceRate?: number | null
   /** RKS (C8): money per line currency, e.g. "USD 1,200.00 + INR 8,500.00"; null when every line is in the invoice currency or the invoice is a Kinetic one. */
   byCurrency: string | null
   lut: string | null
@@ -193,7 +194,7 @@ export async function loadInvoiceSnapshot(invoiceId: string, { asTax = false, dr
       date: fmtDate(inv.invoice_date), booking: bookingRef, against, customerPo: (inv as { customer_po_number?: string | null }).customer_po_number ?? null,
       placeOfSupply: inv.tax_treatment === 'ZERO_RATED_LUT' ? 'Outside India · zero-rated' : `${inv.place_of_supply ?? ''} (${inv.place_of_supply_code ?? ''}) · ${inv.tax_treatment === 'IGST' ? 'IGST applies' : 'CGST + SGST apply'}`,
     },
-    shipment, taxType, currency: inv.currency, exchangeRate: inv.currency !== 'INR' && !perLine ? Number(inv.fx_rate) : null, byCurrency,
+    shipment, taxType, currency: inv.currency, exchangeRate: inv.currency !== 'INR' && !perLine ? Number(inv.fx_rate) : null, invoiceRate: inv.currency !== 'INR' ? Number(inv.fx_rate) || null : null, byCurrency,
     lut: inv.tax_treatment === 'ZERO_RATED_LUT' ? inv.lut_number ?? pid.lut_number : null,
     lines: rows.map((l, i) => {
       const cur = String(l.currency)

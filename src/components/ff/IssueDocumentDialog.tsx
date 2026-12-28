@@ -1,6 +1,7 @@
 import { useFeature } from '../../lib/features'
 import { MTick } from '../ui/motionKit'
-import { fmtDateTime } from '../../lib/dates'
+import { fmtDate, fmtDateTime, istDay } from '../../lib/dates'
+import { DateInput } from '../ui/DateInput'
 import { logExport } from '../../lib/exportLog'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -10,7 +11,7 @@ import { TextInput } from '../ui/Field'
 import { isTopDialog, useDialogKeys } from '../ui/useDialogKeys'
 import { newKeys } from '../../lib/tabArrows'
 import {
-  buildCanPayload, buildFcPayload, commonFields, deriveFreeTime, discardDraft, issueDocument, lastIssuedBody, loadCompany, loadDraft, numberState, certFreight, refreshFc, renderPdf, saveDraft, totalsOf, revisionLabel,
+  buildCanPayload, buildFcPayload, commonFields, deriveFreeTime, discardDraft, isoFromTyped, issueDocument, lastIssuedBody, loadCompany, loadDraft, numberState, certFreight, refreshFc, renderPdf, saveDraft, totalsOf, revisionLabel,
   type NumberState,
 } from '../../lib/ffDocs'
 import { supabase } from '../../lib/supabaseClient'
@@ -25,14 +26,36 @@ import { KycBlockedLine } from '../kyc/KycBlock'
 type CanBody = Omit<CanPayload, 'number' | 'issue_date' | 'issued_by' | 'issued_at' | 'revision' | 'revision_label' | 'company'>
 type FcBody = Omit<FcPayload, 'number' | 'issue_date' | 'issued_by' | 'issued_at' | 'revision' | 'revision_label' | 'company'>
 
-const Field = ({ label, value, onChange, wide, hint, base }: { label: string; value: string; onChange: (v: string) => void; wide?: boolean; hint?: string; base?: string }) => (
-  <label className={`block text-[11px] text-muted ${wide ? 'col-span-2' : ''}`}>
-    {label}
-    {base !== undefined && value.trim() !== base.trim() && <span className="ml-1.5 rounded-badge bg-was px-1.5 py-px text-[9px] font-semibold text-wa" title={base ? `The booking says: ${base}` : 'The booking has nothing here'}>changed from booking</span>}
-    <TextInput className="mt-0.5 !py-1.5 text-[13px]" value={value} onChange={(e) => onChange(e.target.value)} />
-    {hint && <span className="mt-0.5 block text-[10px] text-muted">{hint}</span>}
-  </label>
+/** The booking's own value under a box that holds another one, with one press to take it. */
+const FromBooking = ({ value, base, show = base, onUse, name }: { value: string; base?: string; /** the base as it prints */ show?: string; onUse: (v: string) => void; name: string }) => base === undefined || value.trim() === base.trim() ? null : base.trim()
+  ? <p className="mt-0.5 text-[11px] text-wa">The booking says {show}. <button type="button" className="font-semibold underline" aria-label={`Use the booking's value for ${name}`} onClick={() => onUse(show ?? base)}>Use it</button></p>
+  : <p className="mt-0.5 text-[11px] text-muted">The booking has nothing here.</p>
+const plain = (label: string) => label.replace(/\s*\*$/, '')
+type FieldProps = { label: string; value: string; onChange: (v: string) => void; wide?: boolean; hint?: string; base?: string }
+const Field = ({ label, value, onChange, wide, hint, base }: FieldProps) => (
+  <div className={wide ? 'col-span-2' : ''}>
+    <label className="block text-[11px] text-muted">
+      {label}
+      <TextInput className="mt-0.5 !py-1.5 text-[13px]" value={value} onChange={(e) => onChange(e.target.value)} />
+      {hint && <span className="mt-0.5 block text-[10px] text-muted">{hint}</span>}
+    </label>
+    <FromBooking value={value} base={base} onUse={onChange} name={plain(label)} />
+  </div>
 )
+/** A date of the paper, typed in the date box of the app; it stands on the paper as DD/MM/YYYY. What is no date is said there and never reaches the paper. */
+const DayField = ({ label, value, onChange, base, onBad }: FieldProps & { onBad: (bad: boolean) => void }) => {
+  const [bad, setBad] = useState(false)
+  return (
+    <div>
+      <div className="block text-[11px] text-muted">
+        {label}
+        <DateInput aria-label={plain(label)} className="mt-0.5" value={isoFromTyped(value)} onChange={(v) => onChange(v ? fmtDate(v) : '')} onBad={(b) => { setBad(b); onBad(b) }} />
+      </div>
+      {bad && <p role="status" className="mt-0.5 text-[11px] text-wa">This is not a date. Type it as DD/MM/YYYY.</p>}
+      <FromBooking value={isoFromTyped(value) || value} base={base && (isoFromTyped(base) || base)} show={base} onUse={onChange} name={plain(label)} />
+    </div>
+  )
+}
 
 /**
  * Issue (or revise) a Cargo Arrival Notice or a Freight Certificate. The form starts from the booking and every value can be
@@ -60,6 +83,7 @@ export function IssueDocumentDialog({ kind, shipment, onClose, onIssued }: { kin
   const [building, setBuilding] = useState(false)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
+  const [badDays, setBadDays] = useState<Set<string>>(new Set()), badDay = (k: string) => (bad: boolean) => setBadDays((s) => { const n = new Set(s); if (bad) n.add(k); else n.delete(k); return n })
   const urlRef = useRef<string | null>(null)
 
   useEffect(() => {
@@ -138,6 +162,23 @@ export function IssueDocumentDialog({ kind, shipment, onClose, onIssued }: { kin
     if (!can.eta_pod.trim()) missing.push('ETA at port of discharge')
     if (!can.pod.trim()) missing.push('Port of discharge')
     if (can.containers.length === 0) missing.push('At least one container')
+    if (badDays.size) missing.push(`a real date for ${[...badDays].join(' and ')}`)
+    if ((can.free_days_n ?? '').trim() && !/^\d{1,3}$/.test((can.free_days_n ?? '').trim())) missing.push('Free days as a number')
+  }
+  // said beside Issue, never a stop: what goes out blank or looks odd
+  const notes: string[] = []
+  if (kind === 'CAN' && can) {
+    const none = (get: (c: CanContainer) => string) => can.containers.filter((c) => !get(c).trim() || Number(get(c).replace(/,/g, '')) === 0).length, n = can.containers.length
+    const blank = [!can.hbl_no.trim() && 'HBL no.', /^[\s\u2014-]*(\/|$)/.test(can.mbl_line) && 'MBL no.', n > 0 && none((c) => c.no) > 0 && `container no.${none((c) => c.no) < n ? ` (${none((c) => c.no)} of ${n})` : ''}`, n > 0 && none((c) => c.gross) > 0 && `gross weight${none((c) => c.gross) < n ? ` (${none((c) => c.gross)} of ${n})` : ''}`, !(can.free_days_n ?? '').trim() && 'free days'].filter(Boolean)
+    if (blank.length) notes.push(`Will print blank: ${blank.join(', ')}.`)
+    const etd = isoFromTyped(can.etd_pol), eta = isoFromTyped(can.eta_pod)
+    if (etd && etd > istDay(new Date())) notes.push(`The ship has not sailed yet: it leaves on ${fmtDate(etd)}.`)
+    if (etd && eta && eta < etd) notes.push('The ETA is before the sailing date.')
+    if (ns?.existing && cb && cb.eta_pod && isoFromTyped(can.eta_pod) !== isoFromTyped(cb.eta_pod)) notes.push(`The ETA here is ${can.eta_pod || 'blank'}, the booking says ${cb.eta_pod}.`)
+  }
+  if (kind === 'FREIGHT_CERT' && fc) {
+    if (badDays.size) missing.push(`a real date for ${[...badDays].join(' and ')}`)
+    if (!fc.bl_date.trim()) notes.push('Will print blank: B/L date (shipped on board).')
   }
   if (kind === 'FREIGHT_CERT' && fc) {
     if (!fc.bl_no.trim()) missing.push('Bill of lading no.')
@@ -250,16 +291,16 @@ export function IssueDocumentDialog({ kind, shipment, onClose, onIssued }: { kin
                   <Field label="Notify party" value={can.notify} base={cb?.notify} onChange={setC('notify')} />
                   <Field label="Shipper" value={can.shipper} base={cb?.shipper} onChange={setC('shipper')} />
                   <Field label="Customs broker (CHA)" value={can.cha} base={cb?.cha} onChange={setC('cha')} />
-                  <Field label="ETA at port of discharge *" value={can.eta_pod} base={cb?.eta_pod} onChange={setC('eta_pod')} hint="DD-MMM-YYYY" />
+                  <DayField label="ETA at port of discharge *" value={can.eta_pod} base={cb?.eta_pod} onChange={setC('eta_pod')} onBad={badDay('the ETA')} />
                   <Field label="Vessel / voyage" value={can.vessel_voyage} base={cb?.vessel_voyage} onChange={setC('vessel_voyage')} />
                   <Field label="IGM no. / date" value={can.igm} base={cb?.igm} onChange={setC('igm')} />
                   <Field label="IGM item no." value={can.igm_item} base={cb?.igm_item} onChange={setC('igm_item')} />
-                  <Field label="Free days (a number)" value={can.free_days_n ?? ''} onChange={setC('free_days_n')} hint="Counted from the discharge date" />
-                  <div className="text-[11px] text-muted">{can.free_time_est ? 'Free time ends (est.)' : 'Free time ends'}<p className="mt-0.5 rounded-input border border-line bg-surface-2/50 px-3 py-1.5 text-[13px] text-heading">{deriveFreeTime(can).free_time_ends || '—'}</p><span className="mt-0.5 block text-[10px]">{can.free_time_est ? 'Estimated from the POD ETA until the discharge date (Arrived at POD) is ticked' : 'From the discharge date'}; discharge + free days − 1</span></div>
+                  <Field label="Free days (a number)" value={can.free_days_n ?? ''} base={cb?.free_days_n ?? ''} onChange={(v) => setC('free_days_n')(v.replace(/[^0-9]/g, '').slice(0, 3))} hint={can.free_from ? `Counted from the ${can.free_from}` : 'Counted from the discharge date'} />
+                  <div className="text-[11px] text-muted">{can.free_time_est ? 'Free time ends (est.)' : 'Free time ends'}<p className="mt-0.5 rounded-input border border-line bg-surface-2/50 px-3 py-1.5 text-[13px] text-heading">{deriveFreeTime(can).free_time_ends || '—'}</p><span className="mt-0.5 block text-[10px]">{can.free_time_est ? 'Estimated from the POD ETA until the discharge date (Arrived at POD) is ticked' : can.free_from ? 'As the booking counts it' : 'From the discharge date'}; the first day counts</span></div>
                   <Field label="CFS / terminal" value={can.cfs} base={cb?.cfs} onChange={setC('cfs')} />
                   <Field label="Empty return yard" value={can.empty_yard} base={cb?.empty_yard} onChange={setC('empty_yard')} />
                   <Field label="Port of loading" value={can.pol} base={cb?.pol} onChange={setC('pol')} />
-                  <Field label="ETD port of loading" value={can.etd_pol} base={cb?.etd_pol} onChange={setC('etd_pol')} />
+                  <DayField label="ETD port of loading" value={can.etd_pol} base={cb?.etd_pol} onChange={setC('etd_pol')} onBad={badDay('the ETD')} />
                   <Field label="Port of discharge *" value={can.pod} base={cb?.pod} onChange={setC('pod')} />
                   <Field label="Place of delivery" value={can.place_of_delivery} base={cb?.place_of_delivery} onChange={setC('place_of_delivery')} />
                   <Field label="HBL no." value={can.hbl_no} base={cb?.hbl_no} onChange={setC('hbl_no')} />
@@ -278,7 +319,7 @@ export function IssueDocumentDialog({ kind, shipment, onClose, onIssued }: { kin
                   <Field label="Consignee" value={fc.consignee_name} base={fb?.consignee_name} onChange={setF('consignee_name')} />
                   <Field label="Consignee address" value={fc.consignee_address} base={fb?.consignee_address} onChange={setF('consignee_address')} />
                   <Field label="Bill of lading no. *" value={fc.bl_no} base={fb?.bl_no} onChange={setF('bl_no')} />
-                  <Field label="B/L date (shipped on board)" value={fc.bl_date} base={fb?.bl_date} onChange={setF('bl_date')} hint="DD-MMM-YYYY" />
+                  <DayField label="B/L date (shipped on board)" value={fc.bl_date} base={fb?.bl_date} onChange={setF('bl_date')} onBad={badDay('the B/L date')} />
                   <Field label="Vessel / voyage" value={fc.vessel_voyage} base={fb?.vessel_voyage} onChange={setF('vessel_voyage')} />
                   <Field label="Description of goods" value={fc.goods} base={fb?.goods} onChange={setF('goods')} />
                   <Field label="Port of loading" value={fc.pol} base={fb?.pol} onChange={setF('pol')} />
@@ -319,6 +360,7 @@ export function IssueDocumentDialog({ kind, shipment, onClose, onIssued }: { kin
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line px-5 py-3">
           <div className="min-w-0 text-xs">
             {kyc?.blocked && <div className="mb-1.5"><KycBlockedLine partyId={kyc.partyId} partyName={kyc.partyName} status={kyc.status} missing={kyc.missing} what="Issuing documents on this booking is" /></div>}
+            {notes.length > 0 && <p role="status" data-testid="doc-notes" className="mb-1 text-wa">{notes.join(' ')}</p>}
             {missing.length > 0 ? <p className="text-accent-coral">Cannot issue yet. Missing: {missing.join(', ')}.</p> : <p className="text-muted">Issuing locks this version in the slot. Neither document is signed; both say so.</p>}
             {err && <p className="mt-1 text-accent-coral">{err}</p>}
             {note && !err && <p key={note} className="m-fade mt-1 text-muted">{note === 'Text copied to the clipboard.' && <MTick className="mr-1 inline text-success" />}{note}</p>}
