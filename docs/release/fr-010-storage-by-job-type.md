@@ -1,6 +1,6 @@
 # fr/010: storage tables by kind of job order, and storage multiples
 
-**Status: ready, waits for Siddharth's yes.** Fedrex only. No shared file is changed.
+**Status: LIVE, 28 Dec 2026, approved by Siddharth ("yes, take fedrex 010 live").** Fedrex only. No shared file is changed.
 
 ## What changed
 - A storage table can be made for every DPD, Non-DPD or En-Block job order (Masters and tariffs, Tariffs, New tariff, "For"). It is used when the customer's own tariff has no storage rate. Handling and the other charges still come from the customer's tariff.
