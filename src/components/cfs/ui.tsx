@@ -7,6 +7,7 @@ import { useAccess } from '../../lib/access'
 import { exportExcel, type Tone } from '../../lib/cfs/core'
 import { Button } from '../ui/Button'
 import { CountUp, useChangeClass } from '../ui/motionKit'
+import { rowKeys } from '../../lib/tabArrows'
 
 /** Fedrex screens use the RKS tokens only (bg-card, border-line, text-mut, bg-acc ...). These are thin wrappers so the screens stay short and identical. */
 
@@ -47,7 +48,7 @@ export function Table({ head, children, empty, loading, art }: { head: ReactNode
   return (
     <div className="fx-card overflow-x-auto rounded-[16px] border border-line bg-card shadow-card">
       <table className="cfs-table w-full min-w-[640px] text-left text-[13.5px]">
-        <thead><tr className="border-b border-line">{head.map((h, i) => <th key={i} className="whitespace-nowrap px-4 py-3 text-[11.5px] font-semibold uppercase tracking-[0.06em] text-mut">{h}</th>)}</tr></thead>
+        <thead><tr className="border-b border-line">{head.map((h, i) => <th key={i} scope="col" className="whitespace-nowrap px-4 py-3 text-[11.5px] font-semibold uppercase tracking-[0.06em] text-mut">{h}</th>)}</tr></thead>
         <tbody>{children}</tbody>
       </table>
       {loading && <p className="px-4 py-6 text-center text-sm text-mut">Loading…</p>}
@@ -56,7 +57,7 @@ export function Table({ head, children, empty, loading, art }: { head: ReactNode
   )
 }
 export const Tr = ({ children, onClick, red }: { children: ReactNode; onClick?: () => void; red?: boolean }) => (
-  <tr onClick={onClick} className={`border-b border-line last:border-0 ${onClick ? 'cursor-pointer hover:bg-hov' : ''} ${red ? 'bg-ers/40' : ''}`}>{children}</tr>
+  <tr onClick={onClick} {...rowKeys(onClick)} className={`border-b border-line last:border-0 ${onClick ? 'cursor-pointer hover:bg-hov focus-visible:bg-hov focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-acc' : ''} ${red ? 'bg-ers/40' : ''}`}>{children}</tr>
 )
 export const Td = ({ children, bold, right, mono, className = '' }: { children?: ReactNode; bold?: boolean; right?: boolean; mono?: boolean; className?: string }) => (
   <td className={`${className.includes('whitespace-normal') ? '' : 'whitespace-nowrap'} px-4 py-3 ${bold ? 'font-bold text-ink' : 'text-ink'} ${right ? 'text-right tabular-nums' : ''} ${mono ? 'font-mono text-[12.5px]' : ''} ${className}`}>{children}</td>
@@ -77,7 +78,7 @@ export function Pills<T extends string>({ items, value, onChange }: { items: { k
   return (
     <div className="mb-4 flex flex-wrap gap-2 [.pill-row_&]:mb-0">
       {items.map((i) => (
-        <button key={i.key} type="button" onClick={() => onChange(i.key)} className={`m-press rounded-full border px-3.5 py-1.5 text-[13px] font-medium transition-colors ${value === i.key ? 'border-acc bg-acc text-accink' : 'border-line bg-card text-ink hover:bg-hov'}`}>
+        <button key={i.key} type="button" aria-pressed={value === i.key} onClick={() => onChange(i.key)} className={`m-press rounded-full border px-3.5 py-1.5 text-[13px] font-medium transition-colors ${value === i.key ? 'border-acc bg-acc text-accink' : 'border-line bg-card text-ink hover:bg-hov'}`}>
           {i.label}{i.n !== undefined ? ` ${i.n}` : ''}
         </button>
       ))}
@@ -102,5 +103,5 @@ export function Note({ children, tone = 'gray' }: { children: ReactNode; tone?: 
   return <div className={`mb-4 rounded-[10px] px-4 py-2.5 text-[13px] ${TONES[tone]}`}>{children}</div>
 }
 export function ErrorLine({ msg }: { msg: string | null }) {
-  return msg ? <p className="mb-3 rounded-[8px] bg-ers px-3 py-2 text-[13px] text-er">{msg}</p> : null
+  return msg ? <p role="alert" className="mb-3 rounded-[8px] bg-ers px-3 py-2 text-[13px] text-er">{msg}</p> : null
 }

@@ -52,7 +52,7 @@ export function PortalShell({ company, portal, partyName, userName, menu, onSign
   const site = PORTAL_SITES[company]
   const { pathname } = useLocation()
   const userId = useCurrentUser()?.id
-  useTabArrows(company !== 'fedrex')
+  useTabArrows()
   const portalName = portal === 'agent' ? 'Agent portal' : 'Customer portal'
 
   // The company's look, set before the browser paints (same attributes as the staff Layout)
