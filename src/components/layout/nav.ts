@@ -147,7 +147,7 @@ export const KL_NAV: KlNavItem[] = [
   { label: 'Documents', path: '/documents', icon: FileText, modules: ['bl_manifest', 'do_desk'], group: 'nvocc', also: ['/bl', '/do'] },
   // 26 Dec (SQL 3740): the same screen for BLs; staff follow their own there (RksSidebar says who has it)
   { label: 'BL approvals', path: '/bl-approvals', icon: ClipboardCheck, modules: ['bl_manifest'], group: 'nvocc', feature: 'bl_approval_screen' },
-  { label: 'Local charges', path: '/local-charges', icon: Anchor, modules: ['accounts'], group: 'nvocc' },
+  { label: 'Local charges', path: '/local-charges', icon: Anchor, modules: ['accounts'], group: 'nvocc', also: ['/local-charges/agent', '/local-charges/customer'] },
   // Change 6 at Kinetic (19 Dec, owner: "Admin only"): the same Enquiries page and tables as RKS (SQL 1560, company-scoped, Admin only)
   { label: 'Enquiries', path: '/enquiries', icon: Handshake, modules: ['nvocc', 'freight'], group: 'nvocc', adminOnly: true },
   // Siddharth, 28 Dec: the freight jobs' own menu; `alone` is the name where it stands without the menu's heading
@@ -156,6 +156,8 @@ export const KL_NAV: KlNavItem[] = [
   { label: 'MNR', alone: 'Freight MNR', path: '/mnr-tracking', icon: Container, modules: ['freight'], group: 'ff' },
   // E2: the freight DOs the line gives; our own NVOCC DOs stay on the DO desk inside Documents
   { label: 'Delivery orders', path: '/delivery-orders', icon: ClipboardCheck, modules: ['freight'], group: 'ff', feature: 'delivery_orders' },
+  // Siddharth, 28 Dec: what the lines charge us on the freight jobs; the NVOCC one above holds our tariff and the terminals' tariff
+  { label: 'Local charges', alone: 'Freight local charges', path: '/local-charges/lines', icon: Anchor, modules: ['accounts'], group: 'ff' },
   // Siddharth, 28 Dec: the parts of the old "Free days & M&R" page each have their own line here, so the page has no row of tabs. Tracking holds the NVOCC containers and the freight jobs (the MNR page of RKS)
   { label: 'Repairs', path: '/free-days?tab=repairs', icon: Wrench, modules: ['mnr'], group: 'mnr', also: ['/mnr'] },
   { label: 'Tracking', path: '/free-days?tab=tracking', icon: MapPin, modules: ['nvocc', 'freight'], group: 'mnr', also: ['/free-days', '/mnr-tracking/nvocc', '/fleet/moves'] },

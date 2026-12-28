@@ -39,6 +39,7 @@ const AgeingPage = lazy(() => import('./pages/AgeingPage').then((m) => ({ defaul
 const MailInboxPage = lazy(() => import('./pages/MailInboxPage').then((m) => ({ default: m.MailInboxPage })))
 const DeliveryOrdersPage = lazy(() => import('./pages/rks/DeliveryOrdersPage').then((m) => ({ default: m.DeliveryOrdersPage })))
 const RksInboxPage = lazy(() => import('./pages/rks/RksInboxPage').then((m) => ({ default: m.RksInboxPage })))
+const LineLocalChargesPage = lazy(() => import('./pages/LocalChargesPage').then((m) => ({ default: m.LineLocalChargesPage })))
 const LocalChargesPage = lazy(() => import('./pages/LocalChargesPage').then((m) => ({ default: m.LocalChargesPage })))
 const InvoiceApprovalsPage = lazy(() => import('./pages/rks/SimpleInvoicingPage').then((m) => ({ default: m.RksInvoiceApprovals }))) // the MD's own Invoicing on the simple view, else the approvals page
 const PortalRequestsPage = lazy(() => import('./pages/rks/PortalRequestsPage').then((m) => ({ default: m.PortalRequestsPage })))
@@ -441,6 +442,7 @@ export default function App() {
           <Route path="/accounts" element={<Guard module="accounts"><><AccountsPage /></></Guard>} />
           {/* 22 Dec (Siddharth): RKS invoices are final only after Seema, Siddharth and Capt. Khurana approve them here */}
           <Route path="/local-charges" element={kind === 'rks' || kind === 'kinetic' ? <LocalChargesPage /> : <Navigate to="/home" replace />} />
+          <Route path="/local-charges/lines" element={kind === 'kinetic' ? <LineLocalChargesPage /> : <Navigate to="/local-charges" replace />} />
           <Route path="/local-charges/agent/:agent" element={kind === 'kinetic' ? <LocalChargesPage /> : <Navigate to="/home" replace />} />
           <Route path="/local-charges/customer/:party" element={kind === 'rks' || kind === 'kinetic' ? <LocalChargesPage /> : <Navigate to="/home" replace />} />
           <Route path="/invoice-approvals" element={kind === 'rks' || kind === 'kinetic' ? <Guard module="accounts"><InvoiceApprovalsPage /></Guard> : <Navigate to="/home" replace />} />

@@ -34,3 +34,5 @@ b0c1e1b17d97621fdecde7c25cd3c3d6 4021_reuse_booking_fields.sql
 8cbf7a8e03f272d23b46565c3084ae23 4022_undo.sql
 ff78e1732d3458fa82227fbca1e26e29 4023_clear_for_reuse.sql
 571194c4528b661a8db1ae8ef32486e3 4023_undo.sql
+0bba644f6cea9b7d417a2c48ace482bd 4024_kl_terminal_tariff.sql
+1e1c7529b151127ed607c67e3f821ce1 4024_undo.sql
