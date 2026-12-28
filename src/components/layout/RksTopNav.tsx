@@ -11,7 +11,6 @@ import { GlobalSearch } from './GlobalSearch'
 import { RksNotifications } from './RksNotifications'
 import { MyTodos } from './MyTodos'
 import { MyViews } from './MyViews'
-import { RksWarnings } from './RksWarnings'
 import { CompanySwitcher } from './CompanySwitcher'
 import { FxButton } from './FxButton'
 import { ThemeMoonButton } from './ThemeToggle'
@@ -156,7 +155,7 @@ export function RksTopNav() {
   const foldSearch = (kind === 'rks' || fit) && pathname !== '/home'
   const [searchOpen, setSearchOpen] = useState(false)
   useEffect(() => setSearchOpen(false), [pathname])
-  // the MD's bar has no warnings list and no to-do list: both are staff work (22 Dec)
+  // the MD's bar has no to-do list: it is staff work (22 Dec)
   const simple = useSimpleView()
   const klOn = kind === 'kinetic' ? klActivePath(pathname) : null
   // the simple view keeps Invoicing (his approvals) on the main row, so its number shows there
@@ -198,7 +197,6 @@ export function RksTopNav() {
         {foldSearch && !ownSearch && <button type="button" aria-label={searchOpen ? 'Hide search' : 'Search'} aria-expanded={searchOpen} onClick={() => setSearchOpen((v) => !v)} className="rounded-btn p-2 md:hidden" data-testid="phone-search"><Search size={18} /></button>}
         <FxButton className="hidden sm:block" />
         <span className="hidden sm:contents"><ThemeMoonButton /></span>
-        {!simple && <RksWarnings />}
         {!simple && <MyViews />}
         {!simple && <MyTodos />}
         <RksNotifications />

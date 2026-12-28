@@ -3,21 +3,20 @@ import { Link } from 'react-router-dom'
 import { ChevronRight, Sun } from 'lucide-react'
 import { useAuthStore } from '../../store/useAuthStore'
 import { useCompanyKind } from '../../lib/company'
-import { useWeeklyReader } from '../../lib/weeklyCheck'
-import { MORNING_PATH, stateLine, useMorning, useMorningFresh } from '../../lib/morning'
+import { MORNING_PATH, stateLine, useMorning, useMorningDepts, useMorningFresh } from '../../lib/morning'
 
-// the reader, once the database has said so: from then on the button is there at once, also without signal. Only a hint for drawing; the database decides what is read.
+// a reader, once the database has said so: from then on the button is there at once, also without signal. Only a hint for drawing; the database decides what is read.
 const KEY = 'rks.morning.reader'
 const hint = (v?: string | null): string | null => { try { if (v !== undefined) { if (v) localStorage.setItem(KEY, v); else localStorage.removeItem(KEY) } return localStorage.getItem(KEY) } catch { return null } }
 
 /**
- * "Morning summary" at the top of the reader's own to-do box and My page (M1). Always there, never ticked off: it opens today's list.
- * The red dot stays until he has opened that day's summary. Nobody else gets the button, and the database gives them nothing.
+ * "Morning summary" at the top of a person's own to-do box and My page (M1; since 4015 for everyone who has departments). Always there, never ticked off: it opens today's list.
+ * The red dot stays until they have opened that day's summary. Nobody else gets the button, and the database gives them nothing.
  */
 export function MorningButton({ card = false, onOpen }: { card?: boolean; onOpen?: () => void }) {
   const me = useAuthStore((s) => s.session?.user.id ?? null)
   const kind = useCompanyKind(), has = kind === 'rks' || kind === 'kinetic' // 3629: one summary per company
-  const reader = useWeeklyReader()
+  const depts = useMorningDepts(), reader = depts && depts.length > 0
   const { report, rows, status } = useMorning()
   useEffect(() => { if (reader && me) hint(me); else if (reader === false && has && me && hint() === me && !useAuthStore.getState().previewAs && !useAuthStore.getState().viewAsRole) hint(null) }, [reader, me, has])
   const show = has && !!me && (reader || (reader === null && hint() === me))

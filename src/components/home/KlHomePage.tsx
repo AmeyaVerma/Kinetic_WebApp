@@ -42,7 +42,7 @@ import { useAuthStore } from '../../store/useAuthStore'
  * ByStage, MyDay, the money loader) and laid out like it: one row of tiles for the bookings, one for the boxes, the
  * Admin-only money row, then a few cards. Tiles cover NVOCC and freight forwarding together; each opens its own list.
  * The NVOCC warnings (boxes out too long, free days ending, expired CROs, MSDS, M&R estimates, short ports, agreements ending) are
- * in the warnings bell in the top bar. Staff get one "My day" list (the RKS My day items and the NVOCC steps) and never a money
+ * in the morning summary. Staff get one "My day" list (the RKS My day items and the NVOCC steps) and never a money
  * tile. Every number waits behind a grey placeholder, never a "0" flash.
  */
 const greeting = () => {

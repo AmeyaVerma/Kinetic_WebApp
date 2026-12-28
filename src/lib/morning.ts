@@ -1,12 +1,13 @@
 /**
- * The morning summary of RKS (M1, SQL 3440 and 3441) and of Kinetic (3629), one per company. The database makes it Monday to Saturday just before 8:00 AM, for one reader; the same person
- * and the same tables as the weekly check. For everyone else every read comes back empty and Refresh is refused by the database.
+ * The morning summary of RKS (M1, SQL 3440 and 3441) and of Kinetic (3629). The database makes it Monday to Saturday just before 8:00 AM, since 4015 one for each person who gets it, with that person's
+ * departments; the old warning triangle's list is part of it. Everybody reads only their own: for anyone else every read comes back empty and Refresh is refused by the database.
  */
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { create } from 'zustand'
 import { supabase } from './supabaseClient'
 import { istDay } from './dates'
 import { useAuthStore } from '../store/useAuthStore'
+import { useCompanyKind } from './company'
 
 export const MORNING_PATH = '/morning'
 
@@ -20,12 +21,41 @@ export interface MorningFine { id: string; item_key: string; title: string; ref:
 
 /** The departments in the order a phone shows them, with the column each takes on a computer. */
 export const DEPTS = [
-  { name: 'Containers', who: 'Dhananjay', col: 0 }, { name: 'Documents and delivery orders', who: 'Chitra', col: 1 }, { name: 'Sailing and arriving', who: 'Chitra', col: 0 },
+  { name: 'Containers', who: 'Dhananjay', col: 0 }, { name: 'Documents and delivery orders', who: 'Chitra', col: 1 }, { name: 'Sailing and arriving', who: 'Dhananjay', col: 0 },
   { name: 'Accounts', who: 'Sudarshan', col: 1 }, { name: 'Rates and approvals', who: 'You', col: 0 },
 ] as const
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
+
+/** The departments of the signed-in person's summary, [] when there is none, null while it is being asked. */
+export function useMorningDepts(): string[] | null {
+  const me = useAuthStore((s) => s.session?.user.id ?? null), company = useAuthStore((s) => s.activeCompanyId)
+  const preview = useAuthStore((s) => !!s.previewAs || !!s.viewAsRole)
+  const kind = useCompanyKind(), has = kind === 'rks' || kind === 'kinetic'
+  const [got, setGot] = useState<{ key: string; depts: string[] } | null>(null)
+  const key = `${me}:${company}`
+  useEffect(() => {
+    if (!me || !has) return
+    let live = true
+    let again: number | undefined
+    // a read that failed (no signal) is asked again, and is never taken for a no
+    const ask = () => void supabase.rpc('rks_morning_mine').then(({ data, error }) => {
+      if (!live) return
+      if (error) again = window.setTimeout(ask, 5000)
+      else setGot({ key, depts: (data as string[] | null) ?? [] })
+    })
+    ask()
+    return () => { live = false; window.clearTimeout(again) }
+  }, [me, has, key])
+  if (preview || !has || !me) return NONE
+  return got?.key === key ? got.depts : null
+}
+const NONE: string[] = []
+
+/** The list is checked again by itself when it is opened and the last check is half an hour old. */
+export const isOld = (rep: Pick<MorningReport, 'made_at' | 'checked_at' | 'status'>, now = Date.now()) => rep.status === 'done' && now - Date.parse(rep.checked_at ?? rep.made_at) > 1800000
+
 /** "25 Dec" */
 export const shortDay = (iso: string) => `${Number(iso.slice(8, 10))} ${MONTHS[Number(iso.slice(5, 7)) - 1]}`
 export const weekday = (iso: string) => DAYS[new Date(`${iso}T00:00:00Z`).getUTCDay()]

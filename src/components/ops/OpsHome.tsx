@@ -15,7 +15,7 @@ import { KycOverridesCard } from '../kyc/KycBlock'
 import { readAll, loadDocsIncomplete, arrivingThisWeek, chipOf, isLive, isMine, loadBookings, loadFreeDays, loadSteps, loadTicks, type ChipKind, type FreeRow, type OpsBooking, type Step, vesselVoyage } from './data'
 import { addDays, arrivalWords, fmtDay, fmtTime, inr, isoDay, plural, todayIso, usd } from './format'
 import { readRecent } from './recent'
-import { OPEN_WARNINGS, useWarningsCount } from '../layout/RksWarnings'
+import { MORNING_PATH, useMorning, useMorningDepts, useMorningFresh } from '../../lib/morning'
 import { firstName } from '../../lib/firstName'
 import { loadUnbilled } from '../../lib/unbilled'
 import { customersOwe, type CustomersOwe } from '../../lib/customersOwe'
@@ -145,20 +145,15 @@ export async function loadBase(): Promise<Base> {
   return { bookings, steps, docsIncomplete, teu: { teu: n20 + 2 * n40, n20, n40 } }
 }
 
-/** 176: the Warnings tile opens the Warnings list from the top bar, the same list it counts from. */
-function WarningsTile({ n }: { n: number | undefined }) {
-  return (
-    <button type="button" className="block w-full text-left" onClick={() => window.dispatchEvent(new Event(OPEN_WARNINGS))} aria-label="Open the warnings list">
-      <Stat label="Warnings" value={n} note="Things to fix. Opens the warnings list" tone={n ? 'warn' : undefined} />
-    </button>
-  )
+/** The person's own morning summary (4015; the Warnings tile before). Nothing for someone who has none. */
+function MorningTile() {
+  const has = !!useMorningDepts()?.length
+  const { report, rows } = useMorning()
+  useMorningFresh(has)
+  if (!has) return null
+  const n = rows.filter((r) => r.state === 'open').length
+  return <Stat label="Morning summary" value={report ? n : undefined} note="Things that need you today" tone={n ? 'warn' : undefined} to={MORNING_PATH} />
 }
-
-/** 176 + staff sweep 12 Dec: the same count as the Warnings icon (the whole list it opens), published by RksWarnings. */
-function useWarnings(): number | undefined {
-  return useWarningsCount()
-}
-
 
 export function TeuRing({ teu, one }: { teu: Base['teu'] | undefined; one?: boolean }) {
   // Final decisions (Home): TEU this month stays one figure for RKS, with no split line
@@ -371,7 +366,6 @@ function AdminHome({ cards, kl }: { cards: HomeCards; kl?: KlHomeParts }) {
   const [money, setMoney] = useState<AdminMoney | undefined>(undefined)
   const [attention, setAttention] = useState<AttentionRow[] | undefined>(undefined)
   const [err, setErr] = useState('')
-  const warnings = useWarnings()
   // RKS change 11 (19 Dec, SQL 1590): BL pending count card, RKS only (Kinetic builds its own)
   const rksCo = useCompanyKind() === 'rks' || !!kl // Kinetic (21 Dec): the same BL, money and collected loaders; a refused read hides its card
   const [bl, setBl] = useState<{ n: number; red: number } | null | undefined>(undefined)
@@ -540,7 +534,7 @@ function AdminHome({ cards, kl }: { cards: HomeCards; kl?: KlHomeParts }) {
 
       <div className="m-stagger grid grid-cols-2 gap-3 xl:grid-cols-4" style={STAGGER}>
         <Stat label="Documents pending" value={ready ? base!.docsIncomplete.size : undefined} note="Checklist incomplete" tone={ready && base!.docsIncomplete.size ? 'warn' : undefined} to={'/freight?view=docs'} />
-        <WarningsTile n={ready ? warnings : undefined} />
+        <MorningTile />
         <TeuRing teu={ready ? base!.teu : undefined} />
       </div>
     </OpsPage>
@@ -554,7 +548,7 @@ type TodayItem = { item_key: string; band: 'overdue' | 'today' | 'week'; title: 
 function actionOf(key: string): string {
   const k = key.split(':')[0]
   // staff sweep 12 Dec: a warning (ETD passed, "warnings to fix", today's exchange rate) only goes away when it is fixed, so My day opens it
-  // instead of offering Mark done, which hid it for the day while the warnings list still showed it
+  // instead of offering Mark done, which hid it for the day while it was still true
   if (k === 'etd_passed' || k === 'warnings' || k === 'fx_today') return 'Open'
   if (/notice|mail|send|pre_alert|digest/.test(k)) return 'Send'
   if (/doc|upload|bl|si/.test(k)) return 'Upload'
@@ -669,7 +663,6 @@ function StaffHome() {
   const [free, setFree] = useState<FreeRow[] | null | undefined>(undefined)
   const [requests, setRequests] = useState<number | undefined>(undefined)
   const [err, setErr] = useState('')
-  const warnings = useWarnings()
   // card review (20 Dec): BL pending on the staff Home too (no money); hidden when the list cannot be read
   const [bl, setBl] = useState<{ n: number; red: number } | null | undefined>(undefined)
   useEffect(() => {
@@ -795,7 +788,7 @@ function StaffHome() {
 
       <div className="m-stagger grid grid-cols-2 gap-3 xl:grid-cols-4" style={STAGGER}>
         <Stat label="Documents pending" value={ready ? mine.filter((b) => base!.docsIncomplete.has(b.id)).length : undefined} note="Your bookings, checklist incomplete" to={'/freight?view=docs&mine=1'} />
-        <WarningsTile n={ready ? warnings : undefined} />
+        <MorningTile />
         <TeuRing teu={ready ? base!.teu : undefined} />
       </div>
     </OpsPage>

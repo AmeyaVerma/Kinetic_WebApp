@@ -20,7 +20,7 @@ import { whenText } from './klCutoffRules'
  * Kinetic Home, NVOCC data (18 Dec, RKS-style Home). The page itself is components/home/KlHomePage.tsx; this hook reads the NVOCC
  * half once for it: bookings (never test bookings), each box's state from its last move (the Fleet page's own loader), the free
  * days board (days only; amounts reach the page only for people with the amounts tick) and each open booking's next step.
- * The warnings that used to sit in the card "Needs you today" are in the warnings bell now (klHomeData.loadNvoccWarnings).
+ * The warnings that used to sit in the card "Needs you today" are in the morning summary now.
  */
 export function useKlNvoccHome() {
   const admin = useIsAdminView()
@@ -160,7 +160,7 @@ export function CutoffsCard({ h }: { h: KlNvoccHome }) {
                   </Link>
                 </li>
               ))}
-              {rows.length > 8 && <li className="px-4 py-2 text-[12px] text-text-muted">{rows.length - 8} more in the warnings bell</li>}
+              {rows.length > 8 && <li className="px-4 py-2 text-[12px] text-text-muted">{rows.length - 8} more</li>}
             </ul>
           )}
       {c?.error && <p className="ops-err px-4 pb-3">Could not read the cut-offs: {c.error}</p>}

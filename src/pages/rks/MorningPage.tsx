@@ -12,20 +12,20 @@ import { Loading } from '../../components/ui/Loading'
 import { supabase } from '../../lib/supabaseClient'
 import { fmtDate } from '../../lib/dates'
 import { useCompanyKind } from '../../lib/company'
-import { useWeeklyReader } from '../../lib/weeklyCheck'
-import { DEPTS, clock, dayText, listMorningFine, notToday, refreshText, shortDay, useMorning, useMorningFresh, weekday, type MorningFine, type MorningRow } from '../../lib/morning'
+import { DEPTS, clock, dayText, isOld, listMorningFine, notToday, refreshText, shortDay, useMorning, useMorningDepts, useMorningFresh, weekday, type MorningFine, type MorningRow } from '../../lib/morning'
 
 const TONE: Record<string, ChipVariant> = { red: 'hold', amber: 'customs', blue: 'transit', green: 'delivered', grey: 'booked' }
 const deptId = (name: string) => `morning-${name.split(' ')[0].toLowerCase()}`
 
-/** Morning summary (M1): what needs a look today, by department. For one person; anyone else who types the address goes Home, and the database gives them nothing anyway. */
+/** Morning summary (M1): what needs a look today, by department. Each person has their own, with their own departments; anyone without one who types the address goes Home, and the database gives them nothing anyway. */
 export function MorningPage() {
-  const reader = useWeeklyReader()
-  if (reader === null) return <Loading rows={6} />
-  return reader ? <Summary /> : <Navigate to="/home" replace />
+  const depts = useMorningDepts()
+  if (depts === null) return <Loading rows={6} />
+  return depts.length ? <Summary mine={depts} /> : <Navigate to="/home" replace />
 }
 
-function Summary() {
+function Summary({ mine }: { mine: string[] }) {
+  const depts = DEPTS.filter((d) => mine.includes(d.name)), all = depts.length === DEPTS.length
   const { report, rows, status, load, opened } = useMorning()
   const [fine, setFine] = useState<MorningFine[]>([])
   const [msg, setMsg] = useState<{ text: string; bad?: boolean } | null>(null)
@@ -55,6 +55,9 @@ function Summary() {
   // the very first time there is nothing to show yet: make it now instead of an empty page
   const first = useRef(false)
   useEffect(() => { if (status === 'ready' && !report && !first.current) { first.current = true; void refresh() } })
+  // opened later in the day it is checked again by itself, so nobody works from the list of 8:00 AM
+  const again = useRef(false)
+  useEffect(() => { if (status === 'ready' && report && !busy && !again.current) { again.current = true; if (isOld(report)) void refresh() } })
   const sayFine = async (r: MorningRow) => {
     setMsg(null)
     const { error } = await supabase.rpc('rks_check_say_fine', { p_row: r.id })
@@ -80,7 +83,7 @@ function Summary() {
           <span className="inline-flex items-center gap-1.5"><Lock size={12} /> Only you can see this page</span></>}
         actions={<Button disabled={busy} className="max-sm:min-h-[40px]" onClick={() => void refresh()} title="Checks everything again now"><span className="inline-flex items-center gap-1.5"><RefreshCw size={14} aria-hidden="true" /> {busy ? 'Checking…' : 'Refresh'}</span></Button>} />
       {report && !failed && (
-        <InHero><HeroFigures testId="morning-figures" items={DEPTS.map((d) => ({ label: d.name, value: open.filter((r) => r.dept === d.name).length, note: d.who,
+        <InHero><HeroFigures testId="morning-figures" items={depts.map((d) => ({ label: d.name, value: open.filter((r) => r.dept === d.name).length, note: all ? d.who : undefined,
           onClick: () => document.getElementById(deptId(d.name))?.scrollIntoView({ block: 'start' }) }))} /></InHero>
       )}
       <div aria-live="polite">{msg && <p role={msg.bad ? 'alert' : undefined} className={`rounded-card bg-surface-head px-3 py-2 text-fs-body ${msg.bad ? 'text-danger' : 'text-text'}`}>{msg.text}</p>}</div>
@@ -90,13 +93,13 @@ function Summary() {
         : failed ? <Card><EmptyState title={`The summary of ${shortDay(report.for_day)} could not be made`} hint="Press Refresh to try again." /></Card> : (
           <>
             {report.health && <p role="alert" className="rounded-card bg-surface-head px-3 py-2 text-fs-body text-danger">{report.health}</p>}
-            {open.length === 0 && !report.health && <Card><EmptyState title="Nothing urgent today" hint="Every department is clear." /></Card>}
+            {open.length === 0 && !report.health && <Card><EmptyState title="Nothing urgent today" hint={all ? 'Every department is clear.' : 'Your list is clear.'} /></Card>}
             {open.length > 0 && (
-              <div className="flex flex-col gap-4 lg:grid lg:grid-cols-2 lg:items-start">
-                {[0, 1].map((col) => (
+              <div className={'flex flex-col gap-4 lg:grid lg:items-start ' + (depts.length > 1 ? 'lg:grid-cols-2' : '')}>
+                {(depts.length > 1 ? [0, 1] : [0]).map((col) => (
                   <div key={col} className="contents min-w-0 flex-col gap-4 lg:flex">
-                    {DEPTS.map((d, i) => d.col === col && (
-                      <Dept key={d.name} name={d.name} who={d.who} order={i} rows={open.filter((r) => r.dept === d.name)} forDay={report.for_day} onFine={sayFine} clear={d.name === 'Rates and approvals' && approvalsClear} />
+                    {depts.map((d, i) => (all ? d.col : i) === col && (
+                      <Dept key={d.name} name={d.name} who={all ? d.who : ''} order={i} rows={open.filter((r) => r.dept === d.name)} forDay={report.for_day} onFine={sayFine} clear={d.name === 'Rates and approvals' && approvalsClear} />
                     ))}
                   </div>
                 ))}

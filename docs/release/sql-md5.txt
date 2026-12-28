@@ -16,3 +16,5 @@ a760ebd05c5db7f3ff49252028014abf 4012_undo.sql
 a788ec2f475274d2a4e4552b5a7e0b1a 4013_undo.sql
 e34211d47ffcdf0304efa3668f515c27 4014_tds_letter_only.sql
 6cb14a848a3de888ba1d585ef843b3f8 4014_undo.sql
+98cf20519b04556d1d9536b1ef92a065 4015_morning_summary_for_all.sql
+0ff62da6789a7711b6816dd3b06b0fef 4015_undo.sql
