@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { Button } from '../ui/Button'
 import { Select, TextInput } from '../ui/Field'
+import { Modal } from '../ui/Modal'
 import { supabase } from '../../lib/supabaseClient'
 import { useCurrentUser } from '../../store/useAuthStore'
 import { useDataStore } from '../../store/useDataStore'
@@ -68,6 +69,48 @@ export function useReuseBooking(shipment: FfShipment): { show: boolean; start: (
     )}
   </>
   return { show: canReuse && blockers !== null && blockers.length === 0, start: () => { setMsg(''); setOpen(true) }, node }
+}
+
+/** A booking emptied by "Clear booking for reuse": the number waits on hold and the booking has no party any more. */
+export const isCleared = (f: FfShipment): boolean => retiredMark(f.holdReason) === 'Number free to reuse' && !!f.onHold && !f.customerName
+
+/**
+ * Clear booking for reuse (Siddharth, 28 Dec): empties the booking now and keeps the number for a later shipment; Reuse booking fills it.
+ * Same tick and same checks as Reuse booking (booking_clear_for_reuse, SQL 4023). RKS only: a Kinetic number is never used again.
+ */
+export function useClearBooking(shipment: FfShipment, mayReuse: boolean): { show: boolean; start: () => void; node: ReactNode } {
+  const refreshFfShipment = useDataStore((s) => s.refreshFfShipment)
+  const [open, setOpen] = useState(false)
+  const [reason, setReason] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  const [done, setDone] = useState('')
+  const ready = reason.trim().length >= 3 && !busy
+  const clear = async () => {
+    if (!ready) return
+    setBusy(true); setErr('')
+    const { error } = await supabase.rpc('booking_clear_for_reuse', { p_id: shipment.dbId, p_reason: reason.trim() })
+    setBusy(false)
+    if (error) { setErr(error.message); return }
+    setOpen(false); setReason('')
+    setDone(`${shipment.ref} is cleared and free to reuse. Use More, Reuse booking to put a new shipment on it.`)
+    await refreshFfShipment(shipment.dbId)
+  }
+  const close = () => { if (!busy) setOpen(false) }
+  const node = <>
+    {done && <p className="mt-2 text-xs text-primary" role="status">{done}</p>}
+    <Modal open={open} onClose={close} title={`Clear ${shipment.ref} for reuse?`}
+      footer={<div className="flex justify-end gap-2"><Button variant="ghost" onClick={close}>Back</Button><Button disabled={!ready} onClick={() => void clear()}>{busy ? 'Clearing…' : 'Yes, clear it'}</Button></div>}>
+      <div className="space-y-3 text-sm text-body">
+        <p>The booking is emptied now: customer, route, dates, containers, rates and documents. The number stays and waits for a new shipment.</p>
+        <p>The old details are kept under Previous use on this booking. They do not come back into the booking.</p>
+        <TextInput autoFocus maxLength={200} aria-label="Why is it cleared" placeholder="Why is it cleared? For example: Customer cancelled" value={reason}
+          onChange={(e) => setReason(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') void clear() }} />
+        {err && <p className="text-xs text-accent-coral" role="alert">{err}</p>}
+      </div>
+    </Modal>
+  </>
+  return { show: mayReuse && !isCleared(shipment), start: () => { setErr(''); setDone(''); setOpen(true) }, node }
 }
 
 /**
