@@ -2,6 +2,26 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 28 Dec 2026: containers on the invoice PDF
+
+Built in Kin/Rks Dev (`kr/050`). Kinetic.
+
+- **050** The invoice PDF of an NVOCC booking prints the containers with their type (13 × 20HD); the line was blank on the newest bookings.
+
+**Live steps:** website only.
+
+**Roll back:** revert the merge commit of `kr/050`. No database part.
+
+## 28 Dec 2026: Clear booking for reuse
+
+Built in Kin/Rks Dev (`kr/049`). RKS.
+
+- **049** A new choice in the booking's More menu: it empties a booking that is not going ahead, keeps the number free for a later shipment, and keeps the old details under Previous use.
+
+**Live steps:** 4023 first, then the website.
+
+**Roll back:** revert the merge commit of `kr/049`, then `4023_undo.sql` if the database part has to go too (it stops when data was already typed).
+
 ## 28 Dec 2026: New Kinetic menu
 
 Built in Kin/Rks Dev (`kr/041`). Kinetic.
