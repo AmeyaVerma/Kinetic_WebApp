@@ -169,17 +169,21 @@ export function FileStrip({ photos, eir }: { photos: StoredFile[]; eir: StoredFi
   )
 }
 
+/** Fleet states in which a box is not ready to go out */
+const REPAIR = new Set(['damaged', 'empty_returned'])
+
 function EirForm({ box, initial, bookings, depots, onClose, onSaved }: {
-  box: { id: string; containerNo: string; depotId: string | null; bookingId: string | null }
+  box: { id: string; containerNo: string; depotId: string | null; bookingId: string | null; fleetStatus: string | null }
   initial: GateEir | null; bookings: BookingOpt[]; depots: Map<string, string>
   onClose: () => void; onSaved: (msg: string, saved: GateEir | null) => void
 }) {
   const tenantId = useAuthStore((s) => s.activeCompanyId)
   const start = initial ? istParts(initial.gateAt) : { day: todayIst(), time: nowIstTime() }
-  const [d, setD] = useState<EirDraft>({
-    direction: initial?.direction ?? (box.bookingId ? 'in' : 'out'), gateOn: start.day, gateTime: start.time,
+  // nothing is chosen on a new EIR: a gate or a condition nobody looked at must not be saved
+  const [d, setD] = useState<Omit<EirDraft, 'direction' | 'condition'> & { direction: EirDraft['direction'] | null; condition: EirDraft['condition'] | null }>({
+    direction: initial?.direction ?? null, gateOn: start.day, gateTime: start.time,
     depotId: initial ? initial.depotId : box.depotId, bookingId: initial ? initial.bookingId : box.bookingId,
-    eirNo: initial?.eirNo ?? '', condition: initial?.condition ?? 'sound', sealNo: initial?.sealNo ?? '', remark: initial?.remark ?? '',
+    eirNo: initial?.eirNo ?? '', condition: initial?.condition ?? null, sealNo: initial?.sealNo ?? '', remark: initial?.remark ?? '',
     photos: initial?.photos ?? [], eirFile: initial?.eirFile ?? null,
   })
   const [depotName, setDepotName] = useState(d.depotId ? depots.get(d.depotId) ?? '' : '')
@@ -190,7 +194,7 @@ function EirForm({ box, initial, bookings, depots, onClose, onSaved }: {
   const fresh = useRef<StoredFile[]>([])
   const photoIn = useRef<HTMLInputElement>(null)
   const scanIn = useRef<HTMLInputElement>(null)
-  const set = (p: Partial<EirDraft>) => setD((x) => ({ ...x, ...p }))
+  const set = (p: Partial<typeof d>) => setD((x) => ({ ...x, ...p }))
   const booking = bookings.find((b) => b.id === d.bookingId)
   const fillsKey = booking ? (d.direction === 'out' && booking.direction !== 'Import' ? 'Empty picked up from depot'
     : d.direction === 'in' && booking.direction === 'Import' ? 'Empty returned at destination depot' : null) : null
@@ -210,9 +214,11 @@ function EirForm({ box, initial, bookings, depots, onClose, onSaved }: {
   }
   const close = () => { void dropUnsaved(fresh.current); onClose() }
   const save = async () => {
+    const { direction, condition } = d
+    if (!direction || !condition) { setErr(!direction && !condition ? 'Choose Gate in or Gate out, and Sound or Damaged.' : !direction ? 'Choose Gate in or Gate out.' : 'Choose Sound or Damaged.'); return }
     if (d.condition === 'damaged' && !d.photos.length) { setErr('Add at least one photo of the damage.'); return }
     setBusy(true); setErr('')
-    const r = await saveEir(initial?.id ?? null, box.id, d)
+    const r = await saveEir(initial?.id ?? null, box.id, { ...d, direction, condition })
     setBusy(false)
     if (r.error || !r.id) { setErr(r.error ?? 'Not saved.'); return }
     // files dropped from the form after upload are no longer needed
@@ -221,11 +227,11 @@ function EirForm({ box, initial, bookings, depots, onClose, onSaved }: {
     void dropUnsaved(gone)
     fresh.current = []
     const saved: GateEir = {
-      id: r.id, containerId: box.id, direction: d.direction, gateAt: new Date().toISOString(), depotId: d.depotId, bookingId: d.bookingId,
-      eirNo: d.eirNo || null, condition: d.condition, sealNo: d.sealNo || null, remark: d.remark || null, eirFile: d.eirFile, photos: d.photos,
+      id: r.id, containerId: box.id, direction, gateAt: new Date().toISOString(), depotId: d.depotId, bookingId: d.bookingId,
+      eirNo: d.eirNo || null, condition, sealNo: d.sealNo || null, remark: d.remark || null, eirFile: d.eirFile, photos: d.photos,
       estimateId: initial?.estimateId ?? null, createdByName: null, createdAt: new Date().toISOString(), cancelledAt: null, cancelReason: null,
     }
-    onSaved(`${GATE_LABEL[d.direction]} EIR ${initial ? 'changed' : 'saved'} for ${displayContainerNo(box.containerNo)}${fillsKey ? `. ${booking?.ref}: "${fillsKey}" filled if it was blank.` : '.'}`, saved)
+    onSaved(`${GATE_LABEL[direction]} EIR ${initial ? 'changed' : 'saved'} for ${displayContainerNo(box.containerNo)}${fillsKey ? `. ${booking?.ref}: "${fillsKey}" filled if it was blank.` : '.'}`, saved)
   }
 
   const input = 'w-full rounded-input border border-border bg-surface px-3 py-2 text-fs-body text-text'
@@ -238,22 +244,23 @@ function EirForm({ box, initial, bookings, depots, onClose, onSaved }: {
         <Button disabled={busy || uploading > 0} className="disabled:opacity-50" onClick={() => void save()}>{d.condition === 'damaged' && d.direction === 'in' && !initial ? 'Save and open estimate' : 'Save EIR'}</Button>
       </div>}>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <div className={label}>Gate
+        <div className={label}>Gate *
           <div className="mt-1 flex gap-2">
             {(['in', 'out'] as const).map((k) => (
-              <button key={k} type="button" onClick={() => set({ direction: k })}
+              <button key={k} type="button" aria-pressed={d.direction === k} onClick={() => set({ direction: k })}
                 className={`flex-1 rounded-btn border px-3 py-2 text-fs-body ${d.direction === k ? 'border-primary bg-primary text-white' : 'border-border text-text-2 hover:bg-surface-head'}`}>{GATE_LABEL[k]}</button>
             ))}
           </div>
         </div>
-        <div className={label}>Condition
+        <div className={label}>Condition *
           <div className="mt-1 flex gap-2">
             {(['sound', 'damaged'] as const).map((k) => (
-              <button key={k} type="button" onClick={() => set({ condition: k })} disabled={!!initial?.estimateId && k === 'sound'}
+              <button key={k} type="button" aria-pressed={d.condition === k} onClick={() => set({ condition: k })} disabled={!!initial?.estimateId && k === 'sound'}
                 className={`flex-1 rounded-btn border px-3 py-2 text-fs-body disabled:opacity-40 ${d.condition === k ? (k === 'damaged' ? 'border-chip-hold-fg bg-chip-hold-bg text-chip-hold-fg' : 'border-primary bg-primary text-white') : 'border-border text-text-2 hover:bg-surface-head'}`}>{k === 'sound' ? 'Sound' : 'Damaged'}</button>
             ))}
           </div>
         </div>
+        {d.direction === 'out' && REPAIR.has(box.fleetStatus ?? '') && <p role="status" className="text-fs-caption text-warning sm:col-span-2">Fleet has this box {box.fleetStatus === 'damaged' ? 'in repair' : 'back empty, not surveyed yet'}. Check before it goes out.</p>}
         <label className={label}>Gate date<DateInput value={d.gateOn} onChange={(v) => set({ gateOn: v })} className="mt-1" aria-label="Gate date" /></label>
         <label className={label}>Time (IST)<input type="time" className={`${input} mt-1`} value={d.gateTime} onChange={(e) => set({ gateTime: e.target.value })} /></label>
         <label className={label}>Depot

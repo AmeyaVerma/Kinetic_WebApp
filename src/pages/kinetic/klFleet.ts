@@ -2,6 +2,7 @@ import { supabase } from '../../lib/supabaseClient'
 import { isMissing } from './KlState'
 import { fleetGroup, sizeGroup, type FleetGroup, type FleetStatus, FLEET_STATUSES } from '../../lib/klDomain'
 import type { ChipVariant } from '../../components/ui/Chip'
+import { depotDisagrees } from '../../components/kinetic/fleet/fleetPlaces'
 import { asGrade, type Grade } from './klFleetHealth'
 
 /**
@@ -12,7 +13,7 @@ import { asGrade, type Grade } from './klFleetHealth'
 export interface KlBox {
   id: string; containerNo: string; size: string | null; type: string | null; sizeGroup: string
   oldStatus: string | null; hireStatus: string | null; fleetStatus: FleetStatus | null; group: FleetGroup | 'Unknown'
-  port: string | null; depot: string | null; depotId: string | null; bookingId: string | null; bookingRef: string | null
+  port: string | null; depot: string | null; depotId: string | null; /** the town of the depot, from the depot list */ depotCity?: string | null; bookingId: string | null; bookingRef: string | null
   lastEventAt: string | null; lastActivity: string | null; owner: string | null; tare: number | null; maxGross: number | null
   built: number | null; cscExpiry: string | null; freeDays: number
   /** 1400: grade A/B/C, build month (1-12) and a condition note such as Floor (plank) repair. Null until 1400 is applied. */
@@ -53,7 +54,7 @@ export const GROUPS: FleetGroup[] = ['Available', 'Out with customer', 'Laden at
 const asStatus = (v: unknown): FleetStatus | null => (FLEET_STATUSES as readonly string[]).includes(String(v)) ? (v as FleetStatus) : null
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-function toBox(r: any, live: boolean, refs: Map<string, BookingBits>, depots: Map<string, string>): KlBox {
+function toBox(r: any, live: boolean, refs: Map<string, BookingBits>, depots: Map<string, string>, cities: Map<string, string | null>): KlBox {
   // Before 1002, or for a box with no move recorded yet (fleet_status blank), the state is read from the old status text.
   const recorded = live ? asStatus(r.fleet_status) : null
   const fs = recorded ?? legacyFleetStatus(r.status, r.hire_status)
@@ -62,7 +63,7 @@ function toBox(r: any, live: boolean, refs: Map<string, BookingBits>, depots: Ma
   return {
     id: r.id, containerNo: r.container_no, size: r.size, type: r.container_type, sizeGroup: sizeGroup(r.size, r.container_type),
     oldStatus: r.status, hireStatus: r.hire_status, fleetStatus: fs, group: fleetGroup(fs),
-    port: (live ? r.current_port : null) || r.port || null, depot: (depotId && depots.get(depotId)) || r.depot || null, depotId,
+    port: (live ? r.current_port : null) || r.port || null, depot: (depotId && depots.get(depotId)) || r.depot || null, depotId, depotCity: depotId ? cities.get(depotId) ?? null : null,
     bookingId: live ? r.current_booking_id ?? null : null, bookingRef: bk?.ref ?? null,
     lastEventAt: live ? r.last_event_at ?? null : null, lastActivity: r.last_activity_date ?? null, owner: r.owner ?? null,
     tare: r.tare_weight == null ? null : Number(r.tare_weight), maxGross: r.max_gross_wt == null ? null : Number(r.max_gross_wt),
@@ -76,6 +77,9 @@ function toBox(r: any, live: boolean, refs: Map<string, BookingBits>, depots: Ma
 interface BookingBits { ref: string; vessel: string | null; voyage: string | null; pod: string | null }
 
 export interface FleetLoad { boxes: KlBox[]; live: boolean; error: string | null }
+
+/** An empty box whose depot stands at another port than the one written on it. Which of the two is right only the depot can say. */
+export const portAndDepotDiffer = (b: KlBox): boolean => ['Available', 'M&R', 'On hold'].includes(b.group) && depotDisagrees(b.port, b.depot, b.depotCity)
 
 /** All boxes of the open company. `live` = 1002 is applied (states come from events). */
 export async function loadFleet(only?: { containerNo?: string }): Promise<FleetLoad> {
@@ -96,7 +100,7 @@ export async function loadFleet(only?: { containerNo?: string }): Promise<FleetL
   const ids = [...new Set(rows.map((r) => r.current_booking_id).filter(Boolean))] as string[]
   const dIds = [...new Set(rows.map((r) => r.current_depot_id).filter(Boolean))] as string[]
   const refs = new Map<string, BookingBits>()
-  const depots = new Map<string, string>()
+  const depots = new Map<string, string>(), cities = new Map<string, string | null>()
   if (ids.length) {
     type B = { id: string; booking_ref: string; vessel_name?: string | null; voyage_no?: string | null; pod?: string | null }
     const full = await supabase.from('bookings').select('id, booking_ref, vessel_name, voyage_no, pod').in('id', ids)
@@ -104,10 +108,10 @@ export async function loadFleet(only?: { containerNo?: string }): Promise<FleetL
     for (const b of rows ?? []) refs.set(b.id, { ref: b.booking_ref, vessel: b.vessel_name ?? null, voyage: b.voyage_no ?? null, pod: b.pod ?? null })
   }
   if (dIds.length) {
-    const { data } = await supabase.from('empty_depots').select('id, name').in('id', dIds)
-    for (const d of (data ?? []) as { id: string; name: string }[]) depots.set(d.id, d.name)
+    const { data } = await supabase.from('empty_depots').select('id, name, city').in('id', dIds)
+    for (const d of (data ?? []) as { id: string; name: string; city: string | null }[]) { depots.set(d.id, d.name); cities.set(d.id, d.city) }
   }
-  return { boxes: rows.map((r) => toBox(r, live, refs, depots)), live, error: null }
+  return { boxes: rows.map((r) => toBox(r, live, refs, depots, cities)), live, error: null }
 }
 
 export interface KlEvent {

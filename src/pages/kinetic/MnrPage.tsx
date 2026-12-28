@@ -20,9 +20,11 @@ import { fmtDate, fmtDateTime } from '../../lib/dates'
 import { NotSwitchedOn } from './KlState'
 import { klRpc } from './klRelease'
 import {
-  STAGE_LABEL, linesPayload, loadDepots, loadMnrBoard, loadMnrLines, loadRepairableBoxes,
+  STAGE_LABEL, hoursProblem, linesPayload, loadDepots, loadMnrBoard, loadMnrLines, loadRepairableBoxes,
   type ChargeTo, type LineDraft, type MnrJob, type MnrLine, type MnrStage,
 } from './klMnr'
+import { todayIst } from '../../lib/kpi'
+import { stopAtBadDate } from '../../lib/badDate'
 import { useUrlParam } from '../../lib/useUrlState'
 import { useInTab } from '../../components/ui/inTab'
 import { useChangeClass } from '../../components/ui/motionKit'
@@ -129,7 +131,7 @@ export function MnrPage() {
         </div>
       )}
 
-      {opening && <OpenModal onClose={() => setOpening(false)} onDone={(t) => { setOpening(false); setMsg(t); setTab('open'); void load() }} />}
+      {opening && <OpenModal onClose={() => setOpening(false)} onDone={(t, id) => { setOpening(false); setMsg(t); setTab('open'); if (id) setSel(id); void load() }} />}
     </div>
   )
 }
@@ -293,6 +295,7 @@ function LinesEditor({ initial, onSave, onCancel }: { initial: LineDraft[]; onSa
   const [rows, setRows] = useState<LineDraft[]>(initial.length ? initial : [blank])
   const set = (i: number, p: Partial<LineDraft>) => setRows((r) => r.map((x, k) => (k === i ? { ...x, ...p } : x)))
   const input = 'rounded-input border border-border bg-surface px-2 py-1.5 text-fs-body text-text'
+  const wrong = hoursProblem(rows)
   return (
     <div className="space-y-2">
       {rows.map((r, i) => (
@@ -306,16 +309,17 @@ function LinesEditor({ initial, onSave, onCancel }: { initial: LineDraft[]; onSa
           <button className="text-fs-caption text-text-muted hover:text-chip-hold-fg" onClick={() => setRows((x) => x.filter((_, k) => k !== i))} disabled={rows.length === 1}>Remove</button>
         </div>
       ))}
+      {wrong && <p role="status" className="text-fs-caption text-warning">{wrong}</p>}
       <div className="flex flex-wrap gap-2 pt-1">
         <Button size="sm" variant="secondary" onClick={() => setRows((x) => [...x, blank])}>Add line</Button>
-        <Button size="sm" disabled={!rows.some((r) => r.repair.trim())} className="disabled:opacity-50" onClick={() => onSave(rows)}>Save lines</Button>
+        <Button size="sm" disabled={!rows.some((r) => r.repair.trim()) || !!wrong} why={wrong ?? undefined} className="disabled:opacity-50" onClick={() => onSave(rows)}>Save lines</Button>
         <Button size="sm" variant="ghost" onClick={onCancel}>Cancel</Button>
       </div>
     </div>
   )
 }
 
-function OpenModal({ onClose, onDone }: { onClose: () => void; onDone: (msg: string) => void }) {
+function OpenModal({ onClose, onDone }: { onClose: () => void; onDone: (msg: string, job?: string) => void }) {
   const [boxes, setBoxes] = useState<{ id: string; containerNo: string; status: string; depotId: string | null }[]>([])
   const [depots, setDepots] = useState<{ id: string; name: string }[]>([])
   const [box, setBox] = useState('')
@@ -335,6 +339,8 @@ function OpenModal({ onClose, onDone }: { onClose: () => void; onDone: (msg: str
   const label = 'block text-fs-caption text-text-muted'
 
   const save = async () => {
+    const wrong = hoursProblem(lines) ?? (gateIn > todayIst() ? 'The gate-in date is after today.' : null) ?? (stopAtBadDate() ? 'Correct the gate-in date first.' : null)
+    if (wrong) { setErr(wrong); return }
     setBusy(true); setErr('')
     const o = await klRpc('kl_mnr_open', {
       p_container: box, p_damage: damage, p_depot: depot || null, p_estimate_ref: estRef || null, p_eir: eir || null,
@@ -344,10 +350,10 @@ function OpenModal({ onClose, onDone }: { onClose: () => void; onDone: (msg: str
     const payload = linesPayload(lines)
     if (payload.length) {
       const l = await klRpc('kl_mnr_set_lines', { p_estimate: o.data as string, p_lines: payload })
-      if (l.error) { setBusy(false); setErr(`Job opened, but the lines were not saved: ${l.error}`); return }
+      if (l.error) { setBusy(false); onDone(`The job is open, but its repair lines were not saved: ${l.error} Add them on the job below.`, o.data as string); return }
     }
     setBusy(false)
-    onDone('M&R job opened. Check the lines, then send it to Admin.')
+    onDone('M&R job opened. Check the lines, then send it to Admin.', o.data as string)
   }
 
   return (
@@ -368,7 +374,7 @@ function OpenModal({ onClose, onDone }: { onClose: () => void; onDone: (msg: str
         <label className={`${label} sm:col-span-2`}>Damage<input className={`${input} mt-1`} value={damage} onChange={(e) => setDamage(e.target.value)} placeholder="Side panel dent, door seal" /></label>
         <label className={label}>Depot's estimate no.<input className={`${input} mt-1`} value={estRef} onChange={(e) => setEstRef(e.target.value)} /></label>
         <label className={label}>EIR no.<input className={`${input} mt-1`} value={eir} onChange={(e) => setEir(e.target.value)} /></label>
-        <label className={label}>Gate in empty<DateInput value={gateIn} onChange={setGateIn} className="mt-1" aria-label="Gate in empty" /></label>
+        <label className={label}>Gate in empty<DateInput value={gateIn} onChange={setGateIn} max={todayIst()} className="mt-1" aria-label="Gate in empty" /></label>
         <label className={label}>Charge to
           <select className={`${input} mt-1`} value={chargeTo} onChange={(e) => setChargeTo(e.target.value as ChargeTo)}>
             <option value="customer">Customer of the last booking</option><option value="agent">Agent</option><option value="kinetic">Kinetic (wear and tear)</option>
@@ -391,7 +397,8 @@ function OpenModal({ onClose, onDone }: { onClose: () => void; onDone: (msg: str
         ))}
         <Button size="sm" variant="secondary" onClick={() => setLines((x) => [...x, { repair: '', code: '', hours: '', responsibility: 'user' }])}>Add line</Button>
       </div>
-      {err && <p className="mt-3 text-fs-body text-chip-hold-fg">{err}</p>}
+      {hoursProblem(lines) && <p role="status" className="mt-2 text-fs-caption text-warning">{hoursProblem(lines)}</p>}
+      {err && err !== hoursProblem(lines) && <p role="alert" className="mt-3 text-fs-body text-chip-hold-fg">{err}</p>}
     </Modal>
   )
 }
