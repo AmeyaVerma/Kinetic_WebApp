@@ -26,7 +26,7 @@ export function useSearchActions(): { actions: SearchAction[]; book: { page: '/f
 
 /** Other words people use for a page. */
 const ALSO: Record<string, string> = {
-  '/fleet': 'containers boxes', '/free-days': 'detention demurrage repairs mnr', '/accounts': 'invoices receipts payables', '/invoice-approvals': 'approve proforma',
+  '/fleet': 'mnr containers boxes', '/free-days?tab=repairs': 'mnr m&r damage estimate', '/free-days?tab=tracking': 'mnr freight empty return', '/free-days?tab=seals': 'mnr depot', '/free-days?tab=dnd': 'mnr detention demurrage d&d', '/accounts': 'invoices receipts payables', '/invoice-approvals': 'approve proforma',
   '/bl-approvals': 'approve bill of lading', '/documents': 'documents bl bill lading do manifest tdr', '/delivery-orders': 'do', '/soa': 'statement agents settlement', '/mnr-tracking': 'repair empty return',
   '/reports': 'excel export', '/finance': 'bank profit payments zoho', '/master': 'customers parties ports vessels agents vendors', '/admin/users': 'staff roles access people', '/local-charges': 'thc locals rates', '/company': 'mis', '/hr': 'salary attendance',
 }

@@ -14,22 +14,24 @@ import { loadingKind } from '../../src/lib/loadingBrand.ts'
 let n = 0; const ok = (label) => { n++; console.log('ok ', label) }
 
 // ── Kinetic rail: order, groups, labels (rows 003/004) ──
-assert.deepEqual(KL_NAV_GROUPS.map((g) => g.key), ['main', 'sales', 'nvocc', 'ff', 'mnr', 'docs', 'finance', 'control']); ok('groups: Home, Sales, NVOCC, Freight forwarding, MNR, Documents, Finance, Control')
+assert.deepEqual(KL_NAV_GROUPS.map((g) => g.key), ['main', 'nvocc', 'ff', 'mnr', 'finance', 'control']); ok('groups: Home, NVOCC, Freight forwarding, MNR, Finance, Control')
 assert.deepEqual(KL_NAV.map((i) => [i.group, i.path, i.label]), [
   ['main', '/home', 'Home'],
-  ['sales', '/enquiries', 'Enquiries'],
   ['nvocc', '/nvocc', 'NVOCC bookings'],
+  ['nvocc', '/documents', 'Documents'],
+  ['nvocc', '/bl-approvals', 'BL approvals'],
+  ['nvocc', '/local-charges', 'Local charges'],
+  ['nvocc', '/enquiries', 'Enquiries'],
   ['ff', '/freight', 'Freight forwarding'],
+  ['ff', '/delivery-orders', 'Delivery orders'],
+  ['mnr', '/free-days?tab=repairs', 'Repairs'],
+  ['mnr', '/free-days?tab=tracking', 'Tracking'],
+  ['mnr', '/free-days?tab=seals', 'Seals'],
+  ['mnr', '/free-days?tab=dnd', 'Free days'],
   ['mnr', '/fleet', 'Fleet'],
-  ['mnr', '/free-days', 'Free days & M&R'],
-  ['mnr', '/mnr-tracking', 'Freight MNR'],
-  ['docs', '/documents', 'BL, manifest and DO desk'],
-  ['docs', '/delivery-orders', 'Delivery orders'],
-  ['docs', '/bl-approvals', 'BL approvals'],
   ['finance', '/finance', 'Finance'],
   ['finance', '/accounts', 'Invoicing'],
   ['finance', '/invoice-approvals', 'Invoice approvals'],
-  ['finance', '/local-charges', 'Local charges'],
   ['finance', '/soa', 'SOA & settlement'],
   ['control', '/approvals', 'Approvals'],
   ['control', '/reports', 'Reports'],
@@ -42,8 +44,8 @@ assert.deepEqual(KL_NAV.map((i) => [i.group, i.path, i.label]), [
 const order = KL_NAV_GROUPS.map((g) => g.key)
 assert.ok(KL_NAV.every((it, i) => i === 0 || order.indexOf(KL_NAV[i - 1].group) <= order.indexOf(it.group)), 'groups out of order'); ok('items sit in group order')
 const always = KL_NAV.filter((i) => !i.feature)
-assert.ok(always.length <= 19, 'too many rail items'); ok(`rail has ${always.length} items without a switch`)
-assert.deepEqual(KL_NAV.filter((i) => i.feature).map((i) => [i.path, i.feature]), [['/delivery-orders', 'delivery_orders'], ['/bl-approvals', 'bl_approval_screen']]); ok('items of round two show only while their switch is on')
+assert.ok(always.length <= 21, 'too many rail items'); ok(`rail has ${always.length} items without a switch`)
+assert.deepEqual(KL_NAV.filter((i) => i.feature).map((i) => [i.path, i.feature]), [['/bl-approvals', 'bl_approval_screen'], ['/delivery-orders', 'delivery_orders']]); ok('items of round two show only while their switch is on')
 assert.equal(new Set(KL_NAV.map((i) => i.path)).size, KL_NAV.length); ok('no duplicate paths')
 assert.equal(KL_NAV_GROUPS.find((g) => g.key === 'ff').title, undefined); ok('one-item Freight forwarding group has no heading repeating its item')
 for (const gone of ['/tracker', '/agents', '/customers', '/admin/safety', '/admin/database', '/help', '/requests', '/hr', '/agreements', '/portal/agent', '/dnd', '/mnr', '/bl', '/do'])
@@ -64,12 +66,13 @@ assert.ok(!klMdNav(KL_NAV.filter((i) => i.path !== '/nvocc'), true).some((i) => 
 ok('MD menu: short, Agents and SOA only for that part, and every item opens')
 
 // ── Which rail item owns an address ──
-const owns = { '/home': '/home', '/nvocc/abc': '/nvocc', '/fleet': '/fleet', '/fleet/ABCU1234567': '/fleet', '/fleet/moves': '/free-days', '/fleet/balance': '/fleet',
-  '/free-days': '/free-days', '/dnd': '/free-days', '/mnr': '/free-days', '/mnr/container-report': '/free-days', '/mnr-tracking': '/mnr-tracking', '/mnr-tracking/nvocc': '/free-days',
+const owns = { '/home': '/home', '/nvocc/abc': '/nvocc', '/fleet': '/fleet', '/fleet/ABCU1234567': '/fleet', '/fleet/moves': '/free-days?tab=tracking', '/fleet/balance': '/fleet',
+  '/free-days': '/free-days?tab=tracking', '/free-days?tab=Import': '/free-days?tab=tracking', '/free-days?tab=repairs': '/free-days?tab=repairs', '/free-days?tab=seals': '/free-days?tab=seals', '/free-days?tab=dnd': '/free-days?tab=dnd',
+  '/dnd': '/free-days?tab=dnd', '/mnr': '/free-days?tab=repairs', '/mnr/container-report': '/free-days?tab=repairs', '/mnr-tracking': '/free-days?tab=tracking', '/mnr-tracking/nvocc': '/free-days?tab=tracking',
   '/documents': '/documents', '/bl': '/documents', '/do': '/documents', '/freight': '/freight', '/freight/KLF2627000001': '/freight',
   '/soa/nvocc/1': '/soa', '/approvals': '/approvals', '/requests': '/approvals', '/master/parties': '/master', '/agreements': '/master', '/portal/agent': '/master',
   '/hr': '/admin/users', '/people/9': '/admin/users', '/enquiries': '/enquiries', '/admin/safety': '/settings', '/me': null, '/freightx': null }
-for (const [p, want] of Object.entries(owns)) assert.equal(klActivePath(p), want)
+for (const [p, want] of Object.entries(owns)) assert.equal(klActivePath(...p.split('?')), want)
 ok('each address highlights its rail item (old addresses included)')
 
 // ── RKS rail unchanged ──

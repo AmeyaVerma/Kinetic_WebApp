@@ -114,7 +114,7 @@ export function Layout() {
     // #102: Invoicing's tabs name themselves in the browser tab (Invoicing · Payables), so each sub-page has its own title
     const tab = rksLook && pathname === '/accounts' ? INVOICING_TAB[new URLSearchParams(search).get('tab') ?? ''] : ''
     // Kinetic names its pages by its own rail (merged pages and their old addresses included)
-    const klHit = kind === 'kinetic' ? KL_NAV.find((n) => n.path === klActivePath(pathname)) : undefined
+    const klHit = kind === 'kinetic' ? KL_NAV.find((n) => n.path === klActivePath(pathname, search)) : undefined
     const label = kind === 'kinetic' ? klHit?.alone ?? klHit?.label : hit ? hit.labelFor?.[kind] ?? hit.label : undefined
     const name = label ?? (kind !== 'fedrex' ? Object.entries(OTHER_TITLES).find(([p]) => pathname === p || pathname.startsWith(p + '/'))?.[1] : undefined)
     document.title = name ? `${companyName ? companyName + ': ' : ''}${name}${tab ? ` · ${tab}` : ''}` : companyName || 'ShippingDesk'
