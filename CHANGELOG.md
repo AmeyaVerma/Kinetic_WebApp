@@ -2,6 +2,16 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 28 Dec 2026: local charges: our tariff, terminal tariff, lines
+
+Built in Kin/Rks Dev (`kr/056`). Kinetic.
+
+- **056** NVOCC > Local charges opens with two cards: Our tariff (by POL, POD and agent) and Terminal tariff (Admins and Accounts only). Freight forwarding has its own Local charges: what the lines charge us.
+
+**Live steps:** 4024 first, then the website. The tariff figures are loaded separately, not from this repository.
+
+**Roll back:** revert the merge commit of `kr/056`, then `4024_undo.sql` if the database part has to go too (it stops when data was already typed).
+
 ## 28 Dec 2026: IGM to be filed
 
 Built in Kin/Rks Dev (`kr/055`). Kinetic.
