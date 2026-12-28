@@ -40,8 +40,23 @@
 @keyframes ss-road { to { transform: translateX(-80px) } }
 
 /* on a company's own colour screen: white hull, the company's light tones on the boxes; the logo pane sits above the ship */
-.sd-veil { align-items: flex-start; }
-.sd-veil .sd-veil-core { margin-top: clamp(36px, 15vh, 170px); }
+.sd-veil { align-items: flex-start; --veil-top: clamp(14px, 9vh, 130px); --veil-pane: 152px; }
+.sd-veil .sd-veil-core { margin-top: var(--veil-top); }
+/* the ship never reaches the logo pane (Siddharth, 28 Dec): the sea is lower and the ship is only as wide as the room under the pane allows.
+   The ship stands 0.346 of its width above the sea, the truck 0.297 above its lane. */
+.sd-veil .ss { --ss-foot: clamp(40px, 20vh, 280px); --ss-room: calc(100vh - var(--veil-top) - var(--veil-pane) - 22px - var(--ss-foot)); --ss-w: max(0px, min(560px, 84vw, var(--ss-room) / 0.36)); }
+.sd-veil .ss-port-far { height: min(90px, var(--ss-room)); -webkit-mask-size: auto 100%; mask-size: auto 100%; }
+@media (max-width: 639px) { .sd-veil { --veil-pane: 128px; } }
+@media (max-height: 560px) {
+  .sd-veil { --veil-pane: 104px; }
+  .sd-veil .sd-veil-core { padding: 18px 30px 16px; gap: 8px; border-radius: 16px; }
+  .sd-veil .sd-veil-logo-kl { width: 210px; } .sd-veil .sd-veil-logo-rks { width: 170px; } .sd-veil .sd-veil-logo-fx { width: 180px; }
+}
+/* while it opens, three dots run after the words; the words stay where they are */
+.sd-veil-wait .sd-veil-name::after { content: '...'; display: inline-block; width: 1.1em; margin-right: -1.1em; text-align: left; animation: sd-veil-dots 1.4s steps(4, jump-none) infinite; }
+@keyframes sd-veil-dots { from { clip-path: inset(0 100% 0 0) } to { clip-path: inset(0 0 0 0) } }
+@media (prefers-reduced-motion: reduce) { .sd-veil-wait .sd-veil-name::after { animation: none; } }
+html.reduce-motion .sd-veil-wait .sd-veil-name::after { animation: none; }
 .sd-veil .sd-veil-glow-c { top: 24%; opacity: 0.8; }
 .sd-veil .ss { --ss-hull: #FFFFFF; --ss-window: #14307F; --ss-0: #7BA8FF; --ss-1: #FF6B57; --ss-2: #C9D8FF; --ss-sea-1: rgba(6, 20, 66, 0.42); --ss-sea-2: rgba(120, 165, 255, 0.34); --ss-far: rgba(255, 255, 255, 0.10); --ss-line: rgba(255, 255, 255, 0.55); }
 .sd-veil-kinetic .ss { --ss-0: #6ECBB9; --ss-1: #F58A7E; --ss-2: #B3B9E6; --ss-window: #0B4A47; --ss-sea-1: rgba(3, 40, 42, 0.45); --ss-sea-2: rgba(120, 220, 204, 0.32); }
