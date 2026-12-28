@@ -64,6 +64,7 @@ export function GlobalSearch({ wide = false }: { /** the big box of the Everythi
   const moduleOpen = useModuleOpen()
   const seesAgents = more && moduleOpen('rks_agents') // only to a person whose menu opens an agent's page; the row rules decide again
   const canSeeInvoices = access.can('acc.invoices.view')
+  const mayBill = canSeeInvoices || access.can('kb.invoicing.use') || access.can('kb.invoicing.view') // the Invoicing tab is his: the invoice itself opens
   const [typed, setQ] = useState('')
   // "new booking for X": the records are searched for X, and what was found is offered as the action
   const ask = useMemo(() => parseAsk(typed), [typed])
@@ -261,7 +262,7 @@ export function GlobalSearch({ wide = false }: { /** the big box of the Everythi
           group: 'Invoices' as const,
           title: r.invoice_no ?? r.erp_ref,
           subtitle: [r.type, r.status, r.bookings?.booking_ref ?? r.ff_shipments?.ref, r.customer_po_number ? `PO ${r.customer_po_number}` : ''].filter(Boolean).join(' · '),
-          to: r.ff_shipment_id ? `/freight/${r.ff_shipments?.ref ?? r.ff_shipment_id}?tab=invoicing` : r.bookings?.booking_ref ? `/nvocc/${r.bookings.booking_ref}` : '/accounts',
+          to: r.ff_shipment_id ? `/freight/${r.ff_shipments?.ref ?? r.ff_shipment_id}${mayBill ? `?tab=invoicing&invoice=${r.id}` : ''}` : r.bookings?.booking_ref ? `/nvocc/${r.bookings.booking_ref}${mayBill ? `?tab=invoicing&invoice=${r.id}` : ''}` : '/accounts',
         }))
 
         const conHits: Hit[] = rks
