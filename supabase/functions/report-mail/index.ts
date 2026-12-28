@@ -22,6 +22,7 @@ const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 
 async function sendMail(to: string[], cc: string[], subject: string, text: string, html: string): Promise<string | null> {
   const r = await fetch('https://api.resend.com/emails', {
+    signal: AbortSignal.timeout(20_000), // kr/025
     method: 'POST',
     headers: { Authorization: `Bearer ${Deno.env.get('RESEND_API_KEY')}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({ from: Deno.env.get('REPORT_MAIL_FROM'), to, ...(cc.length ? { cc } : {}), subject, text, html }),

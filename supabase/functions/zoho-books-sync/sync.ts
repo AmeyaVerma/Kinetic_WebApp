@@ -28,7 +28,7 @@ export async function runSync(svc: SupabaseClient, s: Start, calls: { n: number 
       if (calls.n >= s.budget) throw new OutOfCalls()
       const q = new URLSearchParams({ organization_id: c.orgId, ...params })
       calls.n++
-      const r = await fetch(`${HOSTS[c.dc].api}/books/v3${path}?${q}`, { headers: { Authorization: `Zoho-oauthtoken ${tok}` } })
+      const r = await fetch(`${HOSTS[c.dc].api}/books/v3${path}?${q}`, { signal: AbortSignal.timeout(25_000), headers: { Authorization: `Zoho-oauthtoken ${tok}` } })
       const b = await r.json().catch(() => ({})) as Z
       if (attempt === 0 && isTokenProblem(r.status, b)) { tok = await cachedToken(svc, co, c, true); continue }
       if (!r.ok || (typeof b.code === 'number' && b.code !== 0)) throw new Error(`Zoho: ${String(b.message ?? r.status)}`)
@@ -41,7 +41,7 @@ export async function runSync(svc: SupabaseClient, s: Start, calls: { n: number 
     for (let attempt = 0; attempt < 2; attempt++) {
       if (calls.n >= s.budget) throw new OutOfCalls()
       calls.n++
-      const r = await fetch(`${HOSTS[c.dc].api}/books/v3${path}?${new URLSearchParams({ organization_id: c.orgId })}`, { headers: { Authorization: `Zoho-oauthtoken ${tok}` } })
+      const r = await fetch(`${HOSTS[c.dc].api}/books/v3${path}?${new URLSearchParams({ organization_id: c.orgId })}`, { signal: AbortSignal.timeout(25_000), headers: { Authorization: `Zoho-oauthtoken ${tok}` } })
       if (/json/i.test(r.headers.get('content-type') ?? '')) {
         const b = await r.json().catch(() => ({})) as Z
         if (attempt === 0 && isTokenProblem(r.status, b)) { tok = await cachedToken(svc, co, c, true); continue }
@@ -151,7 +151,7 @@ async function cachedToken(svc: SupabaseClient, co: string, c: Cfg, force: boole
     const { data } = await svc.from('zoho_token_cache').select('access_token, expires_at').eq('co', co).maybeSingle()
     if (data?.access_token && Date.parse(data.expires_at) > Date.now() + 5 * 60_000) return data.access_token as string
   }
-  const r = await fetch(`${HOSTS[c.dc].accounts}/oauth/v2/token`, {
+  const r = await fetch(`${HOSTS[c.dc].accounts}/oauth/v2/token`, { signal: AbortSignal.timeout(25_000),
     method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({ refresh_token: c.refreshToken, client_id: c.clientId, client_secret: c.clientSecret, grant_type: 'refresh_token' }),
   })

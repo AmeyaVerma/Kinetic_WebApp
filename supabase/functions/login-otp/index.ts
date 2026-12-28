@@ -21,6 +21,7 @@ const senderConnected = () => Deno.env.get('LOGIN_OTP_SEND') === 'on' && !!Deno.
 
 async function sendMail(to: string, code: string): Promise<string | null> {
   const r = await fetch('https://api.resend.com/emails', {
+    signal: AbortSignal.timeout(20_000), // kr/025
     method: 'POST',
     headers: { Authorization: `Bearer ${Deno.env.get('RESEND_API_KEY')}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({

@@ -152,7 +152,7 @@ export function SigningPanel({
   const send = async () => {
     if (!signed || !onSend) return
     setBusy(true); setError(null); setNote(null)
-    const e = await fetch(signed.url).then((r) => r.blob()).then((b) => onSend(b, signed.fileName)).catch(() => 'It could not be sent just now. Try again.')
+    const e = await fetch(signed.url, { signal: AbortSignal.timeout(60_000) }).then((r) => r.blob()).then((b) => onSend(b, signed.fileName)).catch(() => 'It could not be sent just now. Try again.')
     if (e) setError(e); else setNote('Sent. The customer sees this copy on the portal now.')
     setBusy(false)
   }

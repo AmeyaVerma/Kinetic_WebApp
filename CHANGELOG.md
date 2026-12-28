@@ -2,6 +2,16 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 28 Dec 2026: time limits
+
+Built in Kin/Rks Dev (`kr/025`). All companies.
+
+- **025** A list that does not come says "This is taking too long" with Retry; a save says to look before trying again. Calls to Zoho and the mail service have limits too.
+
+**Live steps:** the website, then the server functions that are in use.
+
+**Roll back:** revert the merge commit of `kr/025`. No database part.
+
 ## 28 Dec 2026: privacy page, still a draft
 
 Built in Kin/Rks Dev (`kr/024`). RKS and Kinetic.

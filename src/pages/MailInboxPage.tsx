@@ -53,7 +53,7 @@ function Mails({ canUse }: { canUse: boolean }) {
     setMsg('')
     const { data: s } = await supabase.auth.getSession()
     try {
-      const r = await fetch('/api/mail-check', { method: 'POST', headers: { Authorization: `Bearer ${s.session?.access_token ?? ''}` } })
+      const r = await fetch('/api/mail-check', { method: 'POST', signal: AbortSignal.timeout(60_000), headers: { Authorization: `Bearer ${s.session?.access_token ?? ''}` } })
       const j = (await r.json().catch(() => ({}))) as { configured?: boolean; read?: number; message?: string }
       setMsg(r.status === 404 || j.configured === false ? 'Waiting for Ameya: the mailbox login has not been entered yet, so no mail is read.' : j.message ?? `Checked: ${j.read ?? 0} new mail(s).`)
     } catch { setMsg('Waiting for Ameya: the mailbox job is not switched on yet.') }

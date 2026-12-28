@@ -22,10 +22,13 @@ const MAX_BYTES = 20 * 1024 * 1024
 const mails = (v: unknown): string[] | null => (Array.isArray(v) && v.length <= 30 && v.every((x) => typeof x === 'string' && MAIL.test(x)) ? (v as string[]) : null)
 
 async function sendMail(to: string[], cc: string[], subject: string, text: string, attachments: { filename: string; content: string }[]): Promise<string | null> {
-  const r = await fetch('https://api.resend.com/emails', {
+  // kr/025: a call without an answer says so; the mail may have gone, so nobody sends it twice without looking
+  let r: Response
+  try { r = await fetch('https://api.resend.com/emails', {
+    signal: AbortSignal.timeout(20_000), // kr/025
     method: 'POST', headers: { Authorization: `Bearer ${Deno.env.get('RESEND_API_KEY')}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({ from: Deno.env.get('CFS_MAIL_FROM'), to, ...(cc.length ? { cc } : {}), subject, text, attachments }),
-  })
+  }) } catch { return 'The mail service did not answer. The mail may have gone out: check with the CFS before you send it again.' }
   return r.ok ? null : `The mail service refused it (${r.status}). Nothing was sent.`
 }
 

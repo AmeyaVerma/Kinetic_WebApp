@@ -164,7 +164,7 @@ export async function readBlFile(file: Pick<DocFile, 'slot' | 'storage_path' | '
   let method: 'text' | 'ocr' = 'text'
   let buf: ArrayBuffer | null = null
   try {
-    buf = await (await fetch(url)).arrayBuffer()
+    buf = await (await fetch(url, { signal: AbortSignal.timeout(60_000) })).arrayBuffer()
     if (isPdf) {
       lines = await pdfLines(buf)
       // a scan has (almost) no text layer: draw the pages and read them with OCR
@@ -230,7 +230,7 @@ export interface BlSource { buf: ArrayBuffer; isPdf: boolean; type: string }
 export async function loadBlSource(file: DocFile): Promise<BlSource | null> {
   const url = await signedUrl(file.storage_path)
   if (!url) return null
-  const buf = await (await fetch(url)).arrayBuffer()
+  const buf = await (await fetch(url, { signal: AbortSignal.timeout(60_000) })).arrayBuffer()
   return { buf, isPdf: (file.content_type ?? '').includes('pdf') || /\.pdf$/i.test(file.file_name), type: file.content_type || (/\.png$/i.test(file.file_name) ? 'image/png' : 'image/jpeg') }
 }
 
