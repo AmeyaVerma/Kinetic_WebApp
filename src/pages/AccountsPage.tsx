@@ -124,19 +124,22 @@ const ALL_STATUSES = ['Draft', 'Pending approval', 'Approved', 'Zoho synced', 'E
  * (for issued sales documents) the balance still owed after receipts. "Payment awaiting approval" is no longer a step (no approvals for
  * any invoicing step), so such invoices fall in Unpaid or Part paid by their balance.
  */
-const RKS_STATUSES = ['Draft', 'Pending approval', 'Unpaid', 'Part paid', 'Overdue', 'Paid', 'Cancelled'] as const
+const RKS_STATUSES = ['Draft', 'Pending approval', 'Unpaid', 'Part paid', 'Overdue', 'Paid', 'Credit note', 'Cancelled'] as const
 type RksStatus = (typeof RKS_STATUSES)[number]
-const RKS_TONE: Record<RksStatus, string> = { Draft: 'Draft', 'Pending approval': 'Pending approval', Unpaid: 'Unpaid', 'Part paid': 'Partially paid', Overdue: 'Overdue', Paid: 'Paid', Cancelled: 'Cancelled' }
+const RKS_TONE: Record<RksStatus, string> = { Draft: 'Draft', 'Pending approval': 'Pending approval', Unpaid: 'Unpaid', 'Part paid': 'Partially paid', Overdue: 'Overdue', Paid: 'Paid', 'Credit note': 'Credit note', Cancelled: 'Cancelled' }
 function rksStatus(r: InvoiceRow, balance: number | undefined, today: string): RksStatus {
   if (r.status === 'Cancelled' || r.status === 'Void') return 'Cancelled'
   if (r.status === 'Draft') return 'Draft'
   if (r.status === 'Pending approval') return 'Pending approval'
+  if (r.type === 'AR' && r.doc_kind === 'Credit Note') return 'Credit note' // the customer does not owe it: never Unpaid or Overdue
   const total = Number(r.grand_total ?? r.total_inr ?? 0)
   if (r.status === 'Paid' || (balance !== undefined && balance <= 0.005)) return 'Paid'
   if (r.status === 'Overdue' || (r.due_date && r.due_date < today)) return 'Overdue'
   if (r.status === 'Partially paid' || (balance !== undefined && balance < total - 0.005)) return 'Part paid'
   return 'Unpaid'
 }
+/** A credit note takes away, in the Excel and in the totals. */
+const signOf = (r: InvoiceRow) => (r.type === 'AR' && r.doc_kind === 'Credit Note' ? -1 : 1)
 const istToday = () => new Date(Date.now() + 5.5 * 3600000).toISOString().slice(0, 10)
 /** Final decisions: the date filter (This month, Last month, a custom range), on the invoice date. */
 type DateRange = 'any' | 'this' | 'last' | 'custom'
@@ -312,7 +315,7 @@ export function AccountsPage() {
       if (dTo && (r.invoice_date ?? '').slice(0, 10) > dTo) return false
       // a tile picked above the list (the same rules the tile counts by)
       if (tile === 'raised' && !(r.type === 'AR' && r.doc_kind === 'Tax Invoice' && r.status !== 'Draft' && !['Cancelled', 'Void'].includes(r.status) && r.invoice_date >= mFrom && r.invoice_date.slice(0, 10) <= mTo)) return false
-      if (tile === 'overdue' && !(late ? late.has(r.id) : r.type === 'AR' && !['Cancelled', 'Void', 'Paid', 'Draft'].includes(r.status) && (r.status === 'Overdue' || (!!r.due_date && r.due_date < today)))) return false
+      if (tile === 'overdue' && !(late ? late.has(r.id) : r.type === 'AR' && r.doc_kind !== 'Credit Note' && !['Cancelled', 'Void', 'Paid', 'Draft'].includes(r.status) && (r.status === 'Overdue' || (!!r.due_date && r.due_date < today)))) return false
       if (tile === 'waiting' && !(r.type === 'AR' && !['Cancelled', 'Void'].includes(r.status) && !r.zoho_invoice_id && !!r.locked_at)) return false
       if (!needle) return true
       const src = sourceOf(r)
@@ -326,7 +329,7 @@ export function AccountsPage() {
     for (const r of shown) {
       if (r.status === 'Cancelled' || r.status === 'Void') continue
       const t = (o[r.currency] ??= { total: 0, owed: 0 })
-      t.total += Number(r.grand_total ?? r.total_inr ?? 0)
+      t.total += signOf(r) * Number(r.grand_total ?? r.total_inr ?? 0)
       if (bal.has(r.id)) t.owed += bal.get(r.id) as number
     }
     return Object.entries(o).sort(([a], [b]) => a.localeCompare(b))
@@ -368,8 +371,8 @@ export function AccountsPage() {
     Kind: kindOf(r),
     Tax: TREATMENT_LABEL[r.tax_treatment] ?? r.tax_treatment,
     Currency: r.currency,
-    Total: r.grand_total ?? '',
-    'Total (INR)': r.total_inr,
+    Total: r.grand_total == null ? '' : signOf(r) * r.grand_total,
+    'Total (INR)': r.total_inr == null ? '' : signOf(r) * r.total_inr,
     Status: statusOf(r),
     Zoho: zohoWord(r),
   }))

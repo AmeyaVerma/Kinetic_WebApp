@@ -48,6 +48,7 @@ import { PaidStamp, usePaidStamp } from '../ui/doneMotion'
 import { MakeReceiptButton } from './MakeReceiptButton'
 import { ApprovalStrip } from './ApprovalStrip'
 import { CreditNoteDoLine } from './CreditNoteYes'
+import { NoteFromInvoice, useNoteSource } from './NoteFromInvoice'
 import { InvoiceBookingLine } from './InvoiceBookingLine'
 import { NO_ZOHO, NO_ZOHO_WHY, useNoZohoItem } from '../../lib/noZohoItem'
 import { PurchaseDocs } from './PurchaseDocs'
@@ -392,8 +393,8 @@ export function InvoiceEditor({
             rate: Number(l.rate), discount: Number(l.discount), discountPct: l.discount_pct != null ? Number(l.discount_pct) : (isRks ? (Number(l.amount) > 0 ? Math.round((Number(l.discount) / Number(l.amount)) * 10000) / 100 : 0) : undefined), gstRate: Number(l.gst_rate), source: ((l.rate_source as EditorLine['source']) ?? 'typed'), validTo: (l.rate_valid_to as string) ?? null,
           })),
         )
-      } else if (prefillParty?.id) void loadParty(prefillParty.id)
-      else if (against?.party_id) void loadParty(against.party_id)
+      } else if (against?.party_id) void loadParty(against.party_id) // a note goes to the customer of its invoice, who need not be the booking's customer
+      else if (prefillParty?.id) void loadParty(prefillParty.id)
       else if (prefillParty?.name && docType === 'sales') void loadPartyNamed(prefillParty.name)
     })()
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -420,6 +421,17 @@ export function InvoiceEditor({
   const usdOnly = lineFx && currency === 'USD'
   const rks = lineFx ? { rate: rksRate } : undefined
   const totals = useMemo(() => calcTotals(lines, currency, taxType, rks), [lines, currency, taxType, rksRate]) // eslint-disable-line react-hooks/exhaustive-deps
+  // a credit or debit note: the invoice it is raised against, also when a saved note is opened again
+  const isCredit = docType === 'credit_note' || row?.doc_kind === 'Credit Note'
+  const { src: noteSrc, failed: noteSrcFailed } = useNoteSource(docType !== 'sales' || isNoteDoc(row?.doc_kind) ? against?.id ?? row?.against_invoice_id ?? null : null, row?.id ?? invoiceId ?? null, { fx: lineFx, pct: isRks })
+  const agn = against ?? noteSrc?.inv ?? null
+  const noteWrongParty = !!row?.locked_at && isNoteDoc(row.doc_kind) && !!agn?.party_id && !!row.party_id && agn.party_id !== row.party_id
+  // a draft that was saved for somebody else takes the customer of its invoice (the database does the same when it is saved)
+  useEffect(() => {
+    if (row && !row.locked_at && isNoteDoc(row.doc_kind) && agn?.party_id && party && party.id !== agn.party_id) void loadParty(agn.party_id)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [row?.id, agn?.party_id, party?.id])
+  const noteLines = useMemo(() => lines.map((l) => ({ name: l.name, taxable: calcLine(l, currency, taxType, rks).taxable })), [lines, currency, taxType, rksRate]) // eslint-disable-line react-hooks/exhaustive-deps
   const sources = [...new Set(lines.map((l) => l.source))]
   const rateSource = sources.length === 0 ? '—' : sources.map((s, i) => (s === 'booking' ? 'Booking rates' : s === 'rate_card' ? 'Rate cards' : s === 'local' ? 'Local charges' : i === 0 ? 'Invoice-time rates' : 'invoice-time rates')).join(' + ')
 
@@ -642,7 +654,7 @@ export function InvoiceEditor({
             {paidStamp && <PaidStamp className="-my-2 ml-1" />}
           </h2>
           {isRks && (ff?.id ?? row?.ff_shipment_id) && <InvoiceBookingLine ffId={(ff?.id ?? row?.ff_shipment_id) as string} />}
-          {against && <p className="text-xs text-muted">Against invoice {against.erp_ref ?? against.invoice_no}{against.zoho_invoice_number ? ` · Zoho ${against.zoho_invoice_number}` : ''}</p>}
+          {agn && <p className="text-xs text-muted">Against invoice {agn.erp_ref ?? agn.invoice_no}{agn.zoho_invoice_number ? ` · Zoho ${agn.zoho_invoice_number}` : ''}</p>}
           {row && row.zoho_invoice_number && row.doc_kind !== 'Proforma' && <p className="text-xs text-muted">Zoho reference {row.zoho_invoice_number}</p>}
           {isNote && !locked && (
             <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -692,7 +704,7 @@ export function InvoiceEditor({
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <div>
           <span className={label}>{isRks ? 'Bill to (Customers)' : 'Bill to (Parties master)'}</span>
-          {locked || against ? <div className={fieldBox}>{party?.name ?? row?.party_name ?? '—'}</div> : (
+          {locked || agn ? <div className={fieldBox}>{party?.name ?? row?.party_name ?? '—'}</div> : (
             <>
               <PartySearchField value={party?.name ?? booked?.name ?? ''} roles={['Importer', 'Exporter']} commercialRole={docType === 'debit_note' ? undefined : 'Customer'} placeholder="Search customer..." onSelect={(p) => { setAddingParty(null); setBooked(null); void loadParty(p.id) }} onClear={() => { setParty(null); setBooked(null) }} onAddNew={canAddBillTo ? (t) => setAddingParty(t) : undefined} />
               {booked && !party && addingParty === null && <BillToBooked name={booked.name} many={booked.many} canAdd={canAddBillTo} onAdded={(id) => { setBooked(null); void loadParty(id) }} />}
@@ -710,7 +722,7 @@ export function InvoiceEditor({
         <div><span className={label}>Invoice date</span>{locked ? <div className={fieldBox}>{fmtDate(date)}</div> : <DateBox aria-label="Invoice date" value={date} onChange={(e) => setDate(e.target.value)} className={`${fieldBox} w-full bg-surface`} />}</div>
         <div>
           <span className={label}>{isRks ? 'Invoice currency' : 'Currency'}{isRks && <span title="The currency the invoice total is stated in. Every line still has its own currency and its own exchange rate (INR per unit)." className="ml-1.5 cursor-help text-muted">(?)</span>}</span>
-          {locked || !!against ? <div className={fieldBox}>{currency}</div> : (
+          {locked || !!agn ? <div className={fieldBox}>{currency}</div> : (
             <select aria-label={isRks ? 'Invoice currency' : 'Currency'} value={currency} onChange={(e) => {
               const nc = e.target.value
               if (lineFx) { setCurrency(nc); return } // the lines keep their own currency and rate
@@ -733,6 +745,8 @@ export function InvoiceEditor({
         <BillToFillTax party={party} needed={!!ctx && !ctx.ok} onSaved={() => void loadParty(party.id)} />
       )}
 
+      {noteWrongParty && <p role="status" data-testid="note-wrong-party" className="rounded-btn border border-border bg-chip-customs-bg px-3 py-2 text-sm font-medium text-warning">This {row?.doc_kind.toLowerCase()} is made out to {row?.party_name ?? 'one customer'}, but invoice {agn?.erp_ref ?? agn?.invoice_no} is billed to {agn?.party_name ?? 'another'}. Check which one is right.</p>}
+      {!locked && canEdit && (against || agn) && <NoteFromInvoice src={noteSrc} failed={noteSrcFailed} credit={isCredit} note={noteLines} total={totals.grand} currency={currency} onAdd={(ls) => setLines((old) => [...old, ...ls.map((l) => ({ ...l, key: newKey() }))])} />}
       {lc.strip}
       {/* Mobile pass (Ameya, 20 Dec: "Rework it"): on a phone each line is a card with the same fields, the same inputs and the same sums as the
           laptop table below (which a phone no longer shows). Nothing about how a line is worked out changes. */}
@@ -926,7 +940,8 @@ export function InvoiceEditor({
         subtitle="This cannot be undone"
         footer={<><Button variant="ghost" onClick={() => setConfirming(false)}>Cancel</Button><Button onClick={() => void createTax()}>{createLabel}</Button></>}
       >
-        <p className="text-sm text-body">Every figure, the customer, the date and the currency lock now, {docType === 'sales' ? 'and the title changes to TAX INVOICE. ' : notesFree ? '' : 'and it needs an approved request. '}A mistake after this is corrected with a credit note, not by editing.</p>
+        {isNote && <p data-testid="note-confirm" className="mb-3 rounded-btn border border-line bg-surface-2/50 px-3 py-2 text-sm text-heading"><b>{row?.erp_ref ? `${TITLE[docType]} ${row.erp_ref}` : TITLE[docType]}: {currency} {money(totals.grand)}</b><br />To {party?.name ?? row?.party_name ?? 'the customer'}{agn ? `, against invoice ${agn.erp_ref ?? agn.invoice_no}` : ''}</p>}
+        <p className="text-sm text-body">Every figure, the customer, the date and the currency lock now{docType === 'sales' ? ', and the title changes to TAX INVOICE' : notesFree ? '' : ', and it needs an approved request'}. A mistake after this is corrected with a credit note, not by editing.</p>
       </Modal>
       <Modal
         open={sending}

@@ -310,7 +310,10 @@ export function InvoicingPanel({
     setChoosing(false)
     if (k === 'purchase') return setShowPurchase(true)
     // a debit note, like a credit note, is raised against a created Tax Invoice (spec B1)
-    if (k === 'credit_note' || k === 'debit_note') { setNoteKind(k); return setPickingCredit(true) }
+    if (k === 'credit_note' || k === 'debit_note') {
+      if (canNote && taxInvoices.length === 1) return setEditor({ id: null, docType: k, against: taxInvoices[0] }) // only one to choose from: its number stands in the head of the note
+      setNoteKind(k); return setPickingCredit(true)
+    }
     // 22 Dec (Siddharth, SQL 2750, 2760): for Sudarshan sir only (tick rb.invoicing.freight_sell.view), a new RKS sales invoice starts with Ocean Freight at the sell rate an Admin set per
     // container type (Rates tab), quantity = the boxes of that type. Prefilled only: the person raising it can still change or remove it.
     if (k === 'sales' && isRksPanel && ff?.id) {
