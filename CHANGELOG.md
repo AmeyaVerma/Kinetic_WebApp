@@ -2,6 +2,16 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 28 Dec 2026: Kinetic menu
+
+Built in Kin/Rks Dev (`kr/041`). Kinetic.
+
+- **041** Fleet, Free days and Freight MNR are in one MNR menu; the BL desk, Delivery orders and BL approvals are in one Documents menu.
+
+**Live steps:** Website only.
+
+**Roll back:** revert the merge commit of `kr/041`. No database part.
+
 ## 28 Dec 2026: HBL or MBL not received
 
 Built in Kin/Rks Dev (`kr/040`). RKS and Kinetic.
