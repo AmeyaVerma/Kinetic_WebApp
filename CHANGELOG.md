@@ -2,6 +2,16 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 28 Dec 2026: HBL or MBL not received
+
+Built in Kin/Rks Dev (`kr/040`). RKS and Kinetic.
+
+- **040** Home has a card, and Bookings has a list under View, of the sea bookings that sail in 3 days or less or have sailed and whose HBL or MBL has not been received. Freight bookings only.
+
+**Live steps:** Website only.
+
+**Roll back:** revert the merge commit of `kr/040`. No database part.
+
 ## 28 Dec 2026: the logo sits above the ship on the opening screen
 
 Built in Kin/Rks Dev (`kr/039`). RKS, Kinetic and Fedrex.
