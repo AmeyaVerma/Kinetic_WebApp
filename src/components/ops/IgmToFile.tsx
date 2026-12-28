@@ -34,9 +34,9 @@ export function useIgmDue(jobs: NvJob[] | undefined | 'read', on: boolean): IgmD
     void (async () => {
       const got = new Map<string, Extra>()
       for (let i = 0; i < ids.length; i += 150) {
-        const { data, error } = await supabase.from('bookings').select('id, igm_no, cross_trade, vessel_name, voyage').in('id', ids.slice(i, i + 150))
+        const { data, error } = await supabase.from('bookings').select('id, igm_no, cross_trade, vessel_name, voyage_no').in('id', ids.slice(i, i + 150))
         if (error) { if (live) setExtra(null); return }
-        for (const b of data as { id: string; igm_no: string | null; cross_trade: boolean | null; vessel_name: string | null; voyage: string | null }[]) got.set(b.id, { igm: b.igm_no, cross: !!b.cross_trade, vessel: b.vessel_name, voyage: b.voyage })
+        for (const b of data as { id: string; igm_no: string | null; cross_trade: boolean | null; vessel_name: string | null; voyage_no: string | null }[]) got.set(b.id, { igm: b.igm_no, cross: !!b.cross_trade, vessel: b.vessel_name, voyage: b.voyage_no })
       }
       if (live) setExtra(got)
     })().catch(() => { if (live) setExtra(null) })
