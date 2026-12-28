@@ -8,7 +8,7 @@ import { HsCodesField } from '../ff/HsCodesField'
 import { FieldPill } from '../ui/Field'
 import { RksCustoms, RksExceptions, RksHazardous } from '../ff/RksBookingExtras'
 import {
-  IncotermF, JobOrderRow, MasterF, PartyF, SectorPill, SelectF, TerminalF, TextF, VesselVoyageF, useRksEdit,
+  IncotermF, JobOrderRow, MasterF, PartyF, SectorPill, SelectF, TextF, VesselVoyageF, useRksEdit,
 } from '../ff/RksBookingTabs'
 import { bkDate, BkCard } from './ui'
 import { VesselOrder } from './TranshipVessels'
@@ -81,7 +81,6 @@ export function ShipmentView({ shipment: f }: { shipment: FfShipment }) {
           <MasterF label="Port of receipt" master={portMaster} nameKey="origin" idKey="originPortId" error={originErr} />
           <MasterF label="POL" master={portMaster} nameKey="portOfLoading" idKey="portOfLoadingId" error={originErr} />
           <MasterF label="POD" master={portMaster} nameKey="destination" idKey="destinationPortId" error={podErr} clearOnChange={sea ? 'terminal' : undefined} />
-          {sea && <TerminalF />}
           <MasterF label="FPOD (final port)" master={portMaster} nameKey="fpod" idKey="fpodPortId" error={fpodErr} />
           {/* final decisions 14 Dec: FPOD ETA sits next to FPOD on every sea booking (it was on exports only, further down) */}
           {sea && <TextF label="FPOD ETA" k="fpodEta" type="date" />}

@@ -61,7 +61,7 @@ function legsFromBooking(booking: Booking): VesselLeg[] {
 /** Vessels section (Shipment details O+D) — one card per vessel leg
     (transhipment support). Vessel/voyage is picked from the Vessels
     master; picking a voyage pre-fills ETD/SOB origin, ETA destination,
-    and terminal from that voyage's schedule. */
+    from that voyage's schedule. */
 export function VesselLegsSection({
   booking,
   legs: legsIn,
@@ -139,7 +139,7 @@ function VesselLegCard({
   onRemove: () => void
 }) {
   // Siddharth, 21 Dec 2026: the voyage comes from the vessel's voyages in the voyage master, or is added in the pop-up. Picking one
-  // fills this leg's dates, cut-offs, berthing, sailing and terminal from the voyage; after that the database keeps the leg and the
+  // fills this leg's dates, cut-offs, berthing, and sailing from the voyage; after that the database keeps the leg and the
   // voyage in sync both ways (SQL 2480), so a change here reaches the voyage and every other booking on it.
   const { rows: voyages, loaded, reload } = useKlVoyages(isUuid(leg.vesselId) ? leg.vesselId : null)
   const [adding, setAdding] = useState(false)
@@ -155,19 +155,7 @@ function VesselLegCard({
   const linked = voyages.find((v) => v.id === leg.voyageId) ?? null
   const typedOnly = !leg.voyageId && (leg.voyageNo ?? '').trim() ? (leg.voyageNo ?? '').trim() : ''
 
-  // Port/Terminal — sourced only from the Ports/ICDs/Terminals master
-  // (sea_ports / sea_port_terminals), never free text. One search box
-  // matches LOCODE, terminal code, or port name and picks both at once.
-  type TerminalMatch = {
-    id: string
-    name: string
-    code: string | null
-    port_id: string
-    sea_ports: { id: string; name: string; code: string | null } | null
-  }
-  const [portQuery, setPortQuery] = useState('')
-  const [portResults, setPortResults] = useState<TerminalMatch[]>([])
-  const [portOpen, setPortOpen] = useState(false)
+  // The port of this leg, from the Ports master. On a later leg it prints as the transhipment place on the BL.
   const [portName, setPortName] = useState('')
 
   useEffect(() => {
@@ -188,35 +176,6 @@ function VesselLegCard({
       cancelled = true
     }
   }, [leg.portId])
-
-  useEffect(() => {
-    const q = portQuery.trim()
-    if (!q) {
-      setPortResults([])
-      return
-    }
-    const t = setTimeout(() => {
-      const safe = q.replace(/[,%]/g, ' ')
-      supabase
-        .from('sea_port_terminals')
-        .select('id,name,code,port_id,sea_ports!inner(id,name,code)')
-        .or(
-          `name.ilike.%${safe}%,code.ilike.%${safe}%,sea_ports.name.ilike.%${safe}%,sea_ports.code.ilike.%${safe}%`
-        )
-        .order('name', { ascending: true })
-        .limit(10)
-        .then(({ data }) => setPortResults((data as unknown as TerminalMatch[]) ?? []))
-    }, 250)
-    return () => clearTimeout(t)
-  }, [portQuery])
-
-  const pickTerminal = (m: TerminalMatch) => {
-    if (!m.sea_ports) return
-    onChange({ portId: m.sea_ports.id, terminal: m.name })
-    setPortName(m.sea_ports.name)
-    setPortQuery('')
-    setPortOpen(false)
-  }
 
   return (
     <div className="rounded-card border border-line bg-surface-2/40 p-4">
@@ -297,42 +256,10 @@ function VesselLegCard({
           disabled={readOnly}
           onChange={(v) => onChange({ etaDestination: v || null })}
         />
-        <div className="relative sm:col-span-2">
-          <label className="block rounded-btn border border-line bg-surface px-3 py-2 focus-within:border-primary">
-            <p className="font-mono text-[10px] uppercase tracking-wide text-muted">Port / Terminal</p>
-            <input
-              type="text"
-              value={portOpen ? portQuery : leg.terminal ? `${portName} — ${leg.terminal}` : portName}
-              placeholder="Search LOCODE, terminal code, or port name…"
-              onChange={(e) => {
-                setPortQuery(e.target.value)
-                setPortOpen(true)
-              }}
-              onFocus={() => {
-                setPortQuery('')
-                setPortOpen(true)
-              }}
-              onBlur={() => setTimeout(() => setPortOpen(false), 150)}
-              disabled={readOnly}
-              className="mt-0.5 w-full bg-transparent text-[13px] text-heading focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
-            />
-          </label>
-          {portOpen && portResults.length > 0 && (
-            <div className="absolute z-10 mt-1 w-full overflow-hidden rounded-btn border border-line bg-surface shadow-lg">
-              {portResults.map((m) => (
-                <button
-                  key={m.id}
-                  type="button"
-                  onMouseDown={() => pickTerminal(m)}
-                  className="block w-full px-3 py-2 text-left text-[12px] text-body hover:bg-surface-2"
-                >
-                  {m.sea_ports?.name}
-                  {m.sea_ports?.code ? ` (${m.sea_ports.code})` : ''} — {m.name}
-                  {m.code ? ` (${m.code})` : ''}
-                </button>
-              ))}
-            </div>
-          )}
+        <div className="sm:col-span-2">
+          <p className="font-mono text-[10px] uppercase tracking-wide text-muted">Port</p>
+          <MasterPicker master="sea_port" value={portName} disabled={readOnly} placeholder="Search the Ports master"
+            onPick={(p) => { onChange({ portId: p.id ?? null }); setPortName(p.name) }} onClear={() => { onChange({ portId: null }); setPortName('') }} />
         </div>
         {KL_VOYAGE_TIMES.map(([, label, key]) => (
           <EditableWallTimePill
