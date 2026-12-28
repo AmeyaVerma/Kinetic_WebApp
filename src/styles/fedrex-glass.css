@@ -145,7 +145,7 @@ html[data-tenant='fedrex'] .rks-topnav { display: flex; flex-wrap: wrap; align-i
 @media (min-width: 1024px) { html[data-tenant='fedrex'] .rks-topnav { padding: 0 var(--page-pad); } }
 html[data-tenant='fedrex'] .rks-nav-link {
   display: inline-flex; align-items: center; gap: 4px; height: 34px; padding: 0 12px; border-radius: var(--r-btn);
-  font-size: 13px; font-weight: 500; color: rgba(255, 255, 255, 0.80); white-space: nowrap; transition: background-color .15s ease, color .15s ease;
+  font-size: 13px; font-weight: 500; color: rgba(255, 255, 255, 0.90); white-space: nowrap; transition: background-color .15s ease, color .15s ease;
 }
 html[data-tenant='fedrex'] .rks-nav-link:hover { color: #FFFFFF; background: rgba(255, 255, 255, 0.10); }
 html[data-tenant='fedrex'] .rks-nav-link.is-active { color: #FFFFFF; font-weight: 600; background: rgba(255, 255, 255, 0.16); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.22); }
@@ -153,7 +153,7 @@ html[data-tenant='fedrex'] .rks-icon-btn { height: 36px; width: 36px; align-item
 html[data-tenant='fedrex'] .rks-icon-btn:hover { background: rgba(255, 255, 255, 0.12); color: #FFFFFF; }
 html[data-tenant='fedrex'] .rks-avatar {
   display: inline-flex; height: 34px; width: 34px; align-items: center; justify-content: center; border-radius: 999px;
-  font-size: 12px; font-weight: 700; color: #FFFFFF; background: linear-gradient(135deg, #C4372F, #C98512); box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.28);
+  font-size: 12px; font-weight: 700; color: #FFFFFF; background: linear-gradient(135deg, #B0302A, #94560B); box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.28);
 }
 html[data-tenant='fedrex'].dark .rks-avatar { background: linear-gradient(135deg, #F0675F, #E9A23B); }
 /* the tools' own buttons (company, light or dark, warnings, bell) turn white on the bar; their pop-ups keep the solid surface */
@@ -166,7 +166,7 @@ html[data-tenant='fedrex'] .rks-topnav-tools > :is(div, span) > button :is(svg, 
 html[data-tenant='fedrex'] .rks-topnav .rks-search > div > input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']) {
   background-color: rgba(255, 255, 255, 0.12) !important; border-color: rgba(255, 255, 255, 0.22) !important; color: #FFFFFF !important; padding-top: 8px; padding-bottom: 8px;
 }
-html[data-tenant='fedrex'] .rks-topnav .rks-search > div > input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file'])::placeholder { color: rgba(255, 255, 255, 0.70) !important; }
+html[data-tenant='fedrex'] .rks-topnav .rks-search > div > input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file'])::placeholder { color: rgba(255, 255, 255, 0.86) !important; }
 html[data-tenant='fedrex'] .rks-topnav .rks-search > div > input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']):focus { background-color: rgba(255, 255, 255, 0.18) !important; outline-color: rgba(255, 255, 255, 0.6) !important; }
 html[data-tenant='fedrex'] .rks-search > div > svg { color: rgba(255, 255, 255, 0.75); }
 html[data-tenant='fedrex'] .rks-search > div > kbd { background: rgba(255, 255, 255, 0.10); border-color: rgba(255, 255, 255, 0.24); color: rgba(255, 255, 255, 0.80); }
@@ -228,7 +228,7 @@ html[data-tenant='fedrex'] .rks-hero .page-header > div:last-child button:disabl
 
 /* figures in the hero (Home): glass cards with white text */
 html[data-tenant='fedrex'] .rks-hero-slot .metric-card {
-  --accent: #FFD27A; --danger: #FFB1AA; --warning: #FFC9A8; --success: #A7F3D0;
+  --accent: #FFD27A; --danger: #FFD3CE; --warning: #FFC9A8; --success: #A7F3D0;
   background-color: rgba(255, 255, 255, 0.12); border-color: rgba(255, 255, 255, 0.22); box-shadow: none;
 }
 html[data-tenant='fedrex'] .rks-hero-slot .metric-card:hover { background-color: rgba(255, 255, 255, 0.18); border-color: rgba(255, 255, 255, 0.40); }
@@ -240,7 +240,7 @@ html[data-tenant='fedrex']:not(.dark) .rks-hero-slot .metric-card:hover { backgr
 
 html[data-tenant='fedrex'] .rks-hero-slot .metric-card :is(.text-text, .text-text-2) { color: #FFFFFF; }
 html[data-tenant='fedrex'] .rks-hero-slot .metric-card .text-text-muted { color: rgba(255, 255, 255, 0.88); } /* 0.74 on RKS; the amber end of the Fedrex band needs more */
-html[data-tenant='fedrex'] .rks-hero-slot .metric-card .text-danger { color: #FFB1AA; }
+html[data-tenant='fedrex'] .rks-hero-slot .metric-card .text-danger { color: #FFD3CE; }
 html[data-tenant='fedrex'] .rks-hero-slot .metric-card .text-warning { color: #FFC9A8; }
 html[data-tenant='fedrex'] .rks-hero-slot .metric-card .text-success { color: #A7F3D0; }
 html[data-tenant='fedrex'] .rks-hero-slot .metric-card .text-accent { color: #FFE2B0; }
