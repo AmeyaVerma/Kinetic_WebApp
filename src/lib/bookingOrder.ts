@@ -59,10 +59,13 @@ export function sortBookings<T extends DateKey>(rows: T[], mode: SortMode, today
 }
 
 /** Typed container rows per booking, grouped by type ("40'RF" x 8, "20'GP" x 8), keyed by booking id. Containers with no type are not counted here. */
-export async function loadContainerTypes(): Promise<Map<string, { t: string; n: number }[]>> {
+export async function loadContainerTypes(only?: string): Promise<Map<string, { t: string; n: number }[]>> {
   const out = new Map<string, { t: string; n: number }[]>()
-  const { data } = await readAll<{ ff_shipment_id: string; size_type: string | null }>((from, to) =>
-    supabase.from('ff_containers').select('id, ff_shipment_id, size_type').not('size_type', 'is', null).order('id').range(from, to))
+  const { data } = await readAll<{ ff_shipment_id: string; size_type: string | null }>((from, to) => {
+    let q = supabase.from('ff_containers').select('id, ff_shipment_id, size_type').not('size_type', 'is', null)
+    if (only) q = q.eq('ff_shipment_id', only)
+    return q.order('id').range(from, to)
+  })
   const per = new Map<string, Map<string, number>>()
   for (const r of (data as { ff_shipment_id: string; size_type: string | null }[]) ?? []) {
     const t = (r.size_type ?? '').trim()

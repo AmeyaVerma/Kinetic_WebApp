@@ -14,7 +14,7 @@ const todayIst = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/
 /** "Mark next step done": ticks the next lifecycle step with today's date, through the same database function as the Lifecycle tab. */
 export function MarkNextDone({ shipment }: { shipment: FfShipment }) {
   const p = useLifecycleProgress(shipment.dbId, shipment.bookingType)
-  const fetchFfShipments = useDataStore((s) => s.fetchFfShipments)
+  const refreshFfShipment = useDataStore((s) => s.refreshFfShipment)
   const access = useAccess()
   const [busy, setBusy] = useState(false)
   if (!access.can('rb.lifecycle.use')) return null
@@ -34,12 +34,12 @@ export function MarkNextDone({ shipment }: { shipment: FfShipment }) {
     setBusy(false)
     if (error) { toast(error.message); return }
     bumpLifecycle(shipment.dbId as string)
-    await fetchFfShipments()
+    await refreshFfShipment(shipment.dbId)
     toast(`${name} done`)
     if (!closing) {
       useUndo.getState().offer(`${name} ticked.`, async () => {
         const r = await supabase.rpc('undo_ff_tick', { p_ff: shipment.dbId, p_step: id })
-        if (!r.error) { bumpLifecycle(shipment.dbId as string); await fetchFfShipments() }
+        if (!r.error) { bumpLifecycle(shipment.dbId as string); await refreshFfShipment(shipment.dbId) }
         return r.error ? r.error.message : null
       })
     }

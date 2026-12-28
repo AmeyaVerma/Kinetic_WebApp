@@ -111,7 +111,7 @@ export function RksEditProvider({ shipment, children }: { shipment: FfShipment; 
     // the page was older than the database when Edit was pressed: show today's values first, so nobody edits over a change he never saw
     let seen = shipment
     if (s && seen.rowVersion != null && Number((s as { version?: number }).version) !== seen.rowVersion) {
-      await fetchFfShipments()
+      await refreshFfShipment(shipment.dbId)
       seen = useDataStore.getState().ffShipments.find((x) => x.dbId === shipment.dbId) ?? shipment
     }
     opened.current = { version: seen.rowVersion ?? null, seen, voyage: v ? { id: v.id, dates: { pol_eta: day(v.pol_eta), pol_etd: day(v.pol_etd), pod_eta: day(v.pod_eta) } } : null }
@@ -126,7 +126,7 @@ export function RksEditProvider({ shipment, children }: { shipment: FfShipment; 
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState('')
   const [voyageDates, setVoyageDates] = useState<VoyageDates | null>(null)
-  const fetchFfShipments = useDataStore((s) => s.fetchFfShipments)
+  const fetchFfShipments = useDataStore((s) => s.fetchFfShipments), refreshFfShipment = useDataStore((s) => s.refreshFfShipment)
   const [pending, setPending] = useState<Record<string, unknown>>({})
   useEffect(() => {
     if (!shipment.dbId) return
@@ -335,7 +335,7 @@ Save these changes?`)
       }
     }
     setBusy(false)
-    await fetchFfShipments()
+    await (dateChange ? fetchFfShipments() : refreshFfShipment(shipment.dbId)) // new voyage dates reach every booking on it
     setDraft({})
     if (datesProblem) { setMsg(datesProblem); return } // stays in edit with the typed dates, so Save can be pressed again
     setEditing(false)
@@ -625,13 +625,13 @@ export function SectorPill() {
 export function JobOrderRow() {
   const c = useRksEdit()
   const user = useCurrentUser()
-  const fetchFfShipments = useDataStore((st) => st.fetchFfShipments)
+  const refreshFfShipment = useDataStore((st) => st.refreshFfShipment)
   const [tick, setTick] = useState(0)
   const mails = useBookingMails(c.shipment.dbId, tick, c.shipment.reusedAt)
   if (!['admin', 'staff', 'ops', 'documentation'].includes(String(user?.role)) || !c.shipment.dbId) return null
   return (
     <div className="sm:col-span-3">
-      <SendJobOrderButton shipment={c.shipment} onSent={() => { setTick((t) => t + 1); void fetchFfShipments() }} />
+      <SendJobOrderButton shipment={c.shipment} onSent={() => { setTick((t) => t + 1); void refreshFfShipment(c.shipment.dbId) }} />
       <MailsSent mails={mails} />
     </div>
   )

@@ -233,7 +233,7 @@ export function AgentRatesSection({ shipmentDbId, agentId, direction, onNoteCrea
     setBusy(false)
     if (error) { setMsg(error.message); return }
     setPrepaid(v === 'Prepaid'); setNoTerms(false); setMsg(`Freight terms: ${v}.`)
-    void useDataStore.getState().fetchFfShipments()
+    void useDataStore.getState().refreshFfShipment(shipmentDbId)
   }
   const termsAsk = rks && noTerms ? (
     <div className="flex flex-wrap items-center gap-3 rounded-btn border border-warning/40 bg-chip-customs-bg px-3 py-2 text-[12px] text-chip-customs-fg" data-testid="terms-not-set">

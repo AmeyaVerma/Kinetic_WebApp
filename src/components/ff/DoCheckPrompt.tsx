@@ -66,7 +66,7 @@ export function DoCheckPrompt() {
     const put = dates.length ? await supabase.rpc('container_return_dates', { p_ff: ask.ffId, p_dates: dates }) : null
     setBusy(false)
     if (error) { setErr(error.message); return }
-    void useDataStore.getState().fetchFfShipments() // the booking on screen shows it
+    void useDataStore.getState().refreshFfShipment(ask.ffId) // the booking on screen shows it
     window.dispatchEvent(new Event('mnr-return-dates')) // MNR and the return countdown read again
     // the validity is on the booking by now; a refused last day must not read as "Saved" (F47)
     if (put?.error) { setErr(`The DO validity and free days are saved, but the last day of each container is not: ${put.error.message}`); return }
