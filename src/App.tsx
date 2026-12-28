@@ -442,6 +442,7 @@ export default function App() {
           <Route path="/accounts" element={<Guard module="accounts"><><AccountsPage /></></Guard>} />
           {/* 22 Dec (Siddharth): RKS invoices are final only after Seema, Siddharth and Capt. Khurana approve them here */}
           <Route path="/local-charges" element={kind === 'rks' || kind === 'kinetic' ? <LocalChargesPage /> : <Navigate to="/home" replace />} />
+          <Route path="/local-charges/agent/:agent" element={kind === 'kinetic' ? <LocalChargesPage /> : <Navigate to="/home" replace />} />
           <Route path="/local-charges/customer/:party" element={kind === 'rks' || kind === 'kinetic' ? <LocalChargesPage /> : <Navigate to="/home" replace />} />
           <Route path="/invoice-approvals" element={kind === 'rks' || kind === 'kinetic' ? <Guard module="accounts"><InvoiceApprovalsPage /></Guard> : <Navigate to="/home" replace />} />
           <Route path="/bl-approvals" element={kind === 'kinetic' ? <BlApprovalsPage /> : <Navigate to="/home" replace />} />

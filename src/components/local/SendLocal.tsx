@@ -32,7 +32,7 @@ export function SendLocal({ ports, first, party: given, onClose }: { ports: LcPo
   const make = async (): Promise<{ sheets: LcSheet[]; file: string } | null> => {
     setMsg(null)
     try {
-      const sheets = (await Promise.all(all.filter((x) => on.has(x.key)).map((x) => loadSheet(x.id, x.dir, party?.id ?? null)))).filter((s) => s.rows.length)
+      const sheets = (await Promise.all(all.filter((x) => on.has(x.key)).map((x) => loadSheet(x.id, x.dir, party)))).filter((s) => s.rows.length)
       if (!sheets.length) { setMsg({ bad: true, text: 'The ports chosen have no rates to send yet.' }); return null }
       const blob = await localChargesPdf(sheets, party?.name ?? null)
       if (!blob) { setMsg({ bad: true, text: 'This does not fit on one page. Choose fewer ports.' }); return null }

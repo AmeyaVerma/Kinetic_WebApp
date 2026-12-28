@@ -9,7 +9,7 @@ import { Act, NoItem, Say, usePhone } from './bits'
 import { CopyPort } from './CopyPort'
 import { stopAtBadDate } from '../../lib/badDate'
 import { useAuthStore } from '../../store/useAuthStore'
-import { amt, editingMark, loadSheet, onThatDay, PER, readAmount, sameTyped, saveRates, todayIst, type LcPort, type LcSheet, type LcType, type Per } from '../../lib/localCharges'
+import { amt, editingMark, loadSheet, onThatDay, PER, readAmount, sameTyped, saveRates, todayIst, type LcPort, type LcSheet, type LcType, type LcWho, type Per } from '../../lib/localCharges'
 
 export interface LcItem { id: string; name: string; sac_hsn: string | null; gst_rate: number }
 interface Row { key: string; charge_id: string | null; name: string; item: string | null; sac: string; gst: string; per: Per; currency: string; amount: string; amounts: Record<string, string>; removed: boolean; std: LcSheet['rows'][number] | null }
@@ -41,9 +41,9 @@ export function useLcLists() {
  * Typing rates: standard for a port, or a customer's own over them. An empty box is said as such: standard = no rate, customer = follows the standard one
  * (shown in grey in the box). What is saved is a new rate from the date; the old one stays for older bookings.
  */
-export function RateEdit({ s, party, start, ports, onClose, onSaved }: { s: LcSheet; party: { id: string; name: string } | null; start: 'edit' | 'charge' | 'type' | 'copy'; ports: LcPort[]; onClose: () => void; onSaved: () => void }) {
+export function RateEdit({ s, party, start, ports, onClose, onSaved }: { s: LcSheet; party: LcWho | null; start: 'edit' | 'charge' | 'type' | 'copy'; ports: LcPort[]; onClose: () => void; onSaved: () => void }) {
   const { items, types: all, currencies } = useLcLists()
-  const phone = usePhone()
+  const phone = usePhone(); const who = party?.agent ? 'agent' : 'customer'
   const needItem = useCompanyKind() === 'rks'
   const uid = useId()
   const from0 = (r: LcSheet['rows'][number], i: number): Row => {
@@ -91,7 +91,7 @@ export function RateEdit({ s, party, start, ports, onClose, onSaved }: { s: LcSh
     const change = (r: Row) => !same(r) || (none && !!from && from < (starts(r) ?? '')) || (!!party && untilTyped.current && !!r.std?.own)
     let then: LcSheet | null = null
     if (from && from !== s.date && rows.some((r) => r.std && !r.removed && !none && change(r))) {
-      try { then = await loadSheet(s.port.id, s.dir, party?.id, from) } catch (x) { setBad((x as Error).message); throw x }
+      try { then = await loadSheet(s.port.id, s.dir, party, from) } catch (x) { setBad((x as Error).message); throw x }
     }
     const out = rows.map((typed) => {
       if (!change(typed)) { if (typed.name.trim()) names.add(typed.name.trim().toUpperCase()); return null }
@@ -120,7 +120,7 @@ export function RateEdit({ s, party, start, ports, onClose, onSaved }: { s: LcSh
     if (first) { setBad(`${Object.keys(e).length === 1 ? 'One box needs' : `${Object.keys(e).length} boxes need`} a correction. Nothing is saved yet.`); requestAnimationFrame(() => box.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus()); throw new Error('not saved') } // the button then shows no tick
     if (!out.length) { setBad('Nothing to save yet.'); throw new Error('not saved') }
     try {
-      const r = await saveRates({ port_id: s.port.id, direction: s.dir, party_id: party?.id ?? null, valid_from: from, valid_to: party ? until || null : null, stamp: s.stamp, rows: out })
+      const r = await saveRates({ port_id: s.port.id, direction: s.dir, party_id: party && !party.agent ? party.id : null, ...(party?.agent ? { agent_id: party.id } : {}), valid_from: from, valid_to: party ? until || null : null, stamp: s.stamp, rows: out })
       toastOk(r.saved ? `Saved from ${fmtDate(from)}. ${r.next ? `From ${fmtDate(r.next)} the later rates apply.` : 'Older rates stay for older bookings.'}` : 'Nothing was different, so nothing was saved.')
       onSaved()
     } catch (x) { setBad((x as Error).message); throw x }
@@ -173,7 +173,7 @@ export function RateEdit({ s, party, start, ports, onClose, onSaved }: { s: LcSh
         {party && <div className="text-[13px] text-text-muted"><span className="mb-1 block">Until (empty = until changed)</span>{field('until', () => <DateInput value={until} onChange={(d) => { untilTyped.current = true; setUntil(d) }} aria-label="Until, empty means until changed" />)}</div>}
         <div className="flex gap-2 md:mt-5"><Act main id="lc-save" onClick={save}>Save rates</Act><Act onClick={close}>Cancel</Act></div>
       </div>
-      <p className="text-[13px] text-text-muted">{from && from < todayIst() ? `Bookings that sailed or arrived from ${fmtDate(from)} on use these rates too, if they are not billed yet. ` : ''}{party ? ('An empty box follows the standard rate, shown in grey. 0 means free for this customer.' + (until ? ` After ${fmtDate(until)} this customer's rate of before applies again. If there was none, the standard rate, if the port has one.` : '')) : 'An empty box means no charge for that container type. Older bookings keep the older rates.'}{s.last && ` Last saved by ${s.last.by ?? 'a person'}, ${fmtDateTime(s.last.at)}.`}</p>
+      <p className="text-[13px] text-text-muted">{from && from < todayIst() ? `Bookings that sailed or arrived from ${fmtDate(from)} on use these rates too, if they are not billed yet. ` : ''}{party ? ('An empty box follows the standard rate, shown in grey. 0 means free for this ' + who + '.' + (until ? ` After ${fmtDate(until)} this ${who}'s rate of before applies again. If there was none, the standard rate, if the port has one.` : '')) : 'An empty box means no charge for that container type. Older bookings keep the older rates.'}{s.last && ` Last saved by ${s.last.by ?? 'a person'}, ${fmtDateTime(s.last.at)}.`}</p>
       {bad && <Say bad>{bad}</Say>}
       {copy && <CopyPort ports={ports} here={{ id: s.port.id, dir: s.dir }} onClose={() => setCopy(false)} onCopy={(x) => {
         dirty.current = true; setCopy(false)

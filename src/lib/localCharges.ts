@@ -19,12 +19,15 @@ export interface LcRow {
   type_cur?: Record<string, string>
 }
 export interface LcCustomerLine { party_id: string; name: string; charges: string; from: string; to: string | null; later: boolean }
+export interface LcAgentLine { agent_id: string; name: string; charges: string; from: string; to: string | null; later: boolean }
+/** Whose own rates: a customer's, or an agent's (Kinetic only, SQL 4011). null everywhere = the standard ones. */
+export interface LcWho { id: string; name: string; agent?: boolean }
 export interface LcSheet {
   port: { id: string; name: string; code: string | null }; dir: Dir; date: string; types: LcType[]; rows: LcRow[]; from: string | null; next: string | null; /** the last day before anything here changes */ until?: string | null
-  customers: LcCustomerLine[]; stamp: string; last: { by: string | null; at: string } | null; can_edit: boolean
+  customers: LcCustomerLine[]; agents?: LcAgentLine[]; stamp: string; last: { by: string | null; at: string } | null; can_edit: boolean
 }
 export interface LcSaveRow { charge_id?: string | null; item_id?: string | null; name?: string; sac?: string | null; gst?: number; per: Per; currency: string; amount?: number | null; amounts?: Record<string, number>; sort?: number; removed?: boolean }
-export interface LcSave { port_id: string; direction: Dir; party_id?: string | null; valid_from: string; valid_to?: string | null; stamp?: string; rows: LcSaveRow[] }
+export interface LcSave { port_id: string; direction: Dir; party_id?: string | null; agent_id?: string | null; valid_from: string; valid_to?: string | null; stamp?: string; rows: LcSaveRow[] }
 
 async function call<T>(fn: string, args?: Record<string, unknown>): Promise<T> {
   const { data, error } = await supabase.rpc(fn, args)
@@ -33,16 +36,18 @@ async function call<T>(fn: string, args?: Record<string, unknown>): Promise<T> {
 }
 export const todayIst = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })
 export const loadPorts = () => call<LcPort[]>('lc_ports_list')
-export const loadSheet = (port: string, dir: Dir, party?: string | null, date?: string) => call<LcSheet>('lc_sheet', { p_port: port, p_dir: dir, p_date: date ?? null, p_party: party ?? null })
+const owner = (who?: LcWho | null) => (who?.agent ? { p_party: null, p_agent: who.id } : { p_party: who?.id ?? null })
+export const loadSheet = (port: string, dir: Dir, who?: LcWho | null, date?: string) => call<LcSheet>('lc_sheet', { p_port: port, p_dir: dir, p_date: date ?? null, ...owner(who) })
 export const saveRates = (p: LcSave) => call<{ saved: number; next: string | null }>('lc_save', { p })
 export const saveMany = (p: LcSave[]) => call<number>('lc_save_many', { p })
 export const setPort = (id: string, on: boolean) => call<null>('lc_port_set', { p_port: id, p_on: on })
 export const addUsedPorts = () => call<{ added: string[]; unknown: string[] }>('lc_ports_add_used')
 export const editingMark = (port: string, dir: Dir, party: string | null, done = false) => call<string | null>('lc_editing_mark', { p_port: port, p_dir: dir, p_party: party, p_done: done })
 export interface LcHistoryRow { id: string; name: string; per: Per; currency: string; amount: number | null; amounts: { type: string; amount: number }[]; removed: boolean; from: string; to: string | null; by: string | null; at: string; replaced: boolean }
-export const loadHistory = (port: string, dir: Dir, party: string | null) => call<LcHistoryRow[]>('lc_history', { p_port: port, p_dir: dir, p_party: party })
+export const loadHistory = (port: string, dir: Dir, who: LcWho | null) => call<LcHistoryRow[]>('lc_history', { p_port: port, p_dir: dir, ...owner(who) })
 export interface LcCustomer { id: string; name: string; email: string | null; phone: string | null; own: { port_id: string; dir: Dir }[]; used: { port_id: string; dir: Dir; n: number }[] }
 export const loadCustomer = (party: string) => call<LcCustomer>('lc_customer', { p_party: party })
+export const loadAgent = (agent: string) => call<{ id: string; name: string; own: { port_id: string; dir: Dir }[] }>('lc_agent', { p_agent: agent })
 export interface LcAgreementDiff { ref: string; agent: string | null; charge: string; type: string | null; ours: string; theirs: string }
 export const loadAgreementDiffs = (port: string, dir: Dir) => call<LcAgreementDiff[]>('lc_agreement_diffs', { p_port: port, p_dir: dir, p_date: null })
 

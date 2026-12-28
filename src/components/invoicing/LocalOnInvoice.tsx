@@ -12,7 +12,7 @@ import type { EditorLine } from '../../lib/invoiceCalc'
  * not stop. Lines a person typed are never touched. Nothing here prints on the invoice.
  */
 interface Fill { lines: { item_id: string | null; name: string; sac: string | null; gst: number; qty: number; uom: string; currency: string; rate: number; own: boolean; ex_rate: number }[]; notes: string[]; port?: string; dir?: string; day?: string; day_kind?: string; boxes?: { type: string; n: number }[]; bls?: number }
-interface CheckRow { i: number; agreed?: number; own?: boolean; diff?: number; last?: number; last_no?: string; last_on?: string; last_diff?: number; none?: string }
+interface CheckRow { i: number; agreed?: number; own?: boolean; agent?: boolean; diff?: number; last?: number; last_no?: string; last_on?: string; last_diff?: number; none?: string }
 interface Check { rows: CheckRow[]; differ: number; less: number; compared: number; under: boolean; reason?: string | null }
 
 let seq = 0
@@ -103,7 +103,7 @@ export function useLocalOnInvoice({ on, ffId, bookingId, partyId, date, currency
     const off = r.diff !== undefined && Math.abs(d) >= 0.01
     return (
       <span className="mt-1 block max-w-[230px] space-y-1 text-[12px] leading-snug max-md:max-w-none max-md:text-[13px]" data-testid="lc-note">
-        {off && <span className={`block font-medium ${d < 0 ? 'text-danger' : 'text-warning'}`}>{d < 0 ? 'Less' : 'More'} than {r.own ? "this customer's" : 'the standard'} local charges: {amt(now)}, agreed {amt(r.agreed)}
+        {off && <span className={`block font-medium ${d < 0 ? 'text-danger' : 'text-warning'}`}>{d < 0 ? 'Less' : 'More'} than {r.agent ? "this agent's" : r.own ? "this customer's" : 'the standard'} local charges: {amt(now)}, agreed {amt(r.agreed)}
           <button type="button" onClick={() => applyAgreed(l.key)} className="ml-1.5 inline-flex min-h-6 items-center font-semibold text-link underline max-md:min-h-10">Use agreed rate</button></span>}
         {r.last !== undefined && <span className="block text-text-2">Last time this customer paid {now > Number(r.last) ? 'less' : 'more'}: {l.currency === 'INR' ? '' : `${l.currency} `}{amt(r.last)} on {r.last_no}, {fmtDate(r.last_on)}</span>}
         {r.none && <span className="block text-text-2">{r.none}</span>}

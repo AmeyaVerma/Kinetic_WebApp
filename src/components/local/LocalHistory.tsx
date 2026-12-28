@@ -3,12 +3,12 @@ import { Modal } from '../ui/Modal'
 import { DialogFocus } from '../ui/DialogFocus'
 import { fmtDate, fmtDateTime } from '../../lib/dates'
 import { Act, Say } from './bits'
-import { amt, loadHistory, PER, portName, type LcHistoryRow, type LcSheet } from '../../lib/localCharges'
+import { amt, loadHistory, PER, portName, type LcHistoryRow, type LcSheet, type LcWho } from '../../lib/localCharges'
 
 /** Every rate ever saved for this port and direction: who, when, from which day. */
-export function LocalHistory({ s, party, onClose }: { s: LcSheet; party: { id: string; name: string } | null; onClose: () => void }) {
+export function LocalHistory({ s, party, onClose }: { s: LcSheet; party: LcWho | null; onClose: () => void }) {
   const [rows, setRows] = useState<LcHistoryRow[] | null>(null); const [bad, setBad] = useState('')
-  useEffect(() => { let live = true; void loadHistory(s.port.id, s.dir, party?.id ?? null).then((r) => { if (live) setRows(r) }, (e: Error) => { if (live) setBad(e.message) }); return () => { live = false } }, [s.port.id, s.dir, party?.id])
+  useEffect(() => { let live = true; void loadHistory(s.port.id, s.dir, party).then((r) => { if (live) setRows(r) }, (e: Error) => { if (live) setBad(e.message) }); return () => { live = false } }, [s.port.id, s.dir, party?.id, party?.agent]) // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <Modal open wide onClose={onClose} title="History" subtitle={`${portName(s.port.name)}, ${s.dir.toLowerCase()}${party ? `, ${party.name}` : ', standard rates'}`} footer={<Act onClick={onClose}>Close</Act>}>
       <div className="lc-dialog"><DialogFocus />{bad && <Say bad>{bad}</Say>}{!rows && !bad && <p className="text-[14px] text-text-muted">Loading…</p>}

@@ -2,6 +2,16 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 28 Dec 2026: local charges per agent
+
+Built in Kin/Rks Dev (`kr/029`). Kinetic only.
+
+- **029** Local charges per agent, export and import, per container type. On an invoice: the customer's own rate, else the booking's agent's, else the standard.
+
+**Live steps:** SQL 4011 first, then the website.
+
+**Roll back:** revert the merge commit of `kr/029`, then `4011_undo.sql` if the database part has to go too (it stops when data was already typed).
+
 ## 28 Dec 2026: staff terms
 
 Built in Kin/Rks Dev (`kr/028`). RKS and Kinetic.
