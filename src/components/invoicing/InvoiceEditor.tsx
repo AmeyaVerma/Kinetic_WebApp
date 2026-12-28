@@ -652,7 +652,8 @@ export function InvoiceEditor({
   const calc = 'bg-hov tabular-nums text-ink'
   // 28 Dec: Total and the last buttons stay in sight at the right when the table is wider than its card
   const stay = 'sticky z-[1] shadow-[inset_1px_0_0_var(--border)]'
-  const solid = { backgroundColor: 'var(--surface)' }, solidCalc = { ...solid, backgroundImage: 'linear-gradient(var(--hov, var(--surface-2)), var(--hov, var(--surface-2)))' } // nothing shines through from the columns under them
+  const flat = (c: string) => `linear-gradient(${c}, ${c})` // an image, because the row's hover colour wins over any background colour
+  const solid = { backgroundImage: flat('var(--surface)') }, solidCalc = { backgroundImage: `${flat('var(--hov, var(--surface-2))')}, ${flat('var(--surface)')}` } // nothing shines through from the columns under them
   // the green button says what it makes: a Tax Invoice, a Credit Note or a Debit Note
   const createLabel = docType === 'credit_note' ? 'Create Credit Note' : docType === 'debit_note' ? 'Create Debit Note' : 'Create Tax Invoice'
   const isIgst = taxType === 'IGST'
