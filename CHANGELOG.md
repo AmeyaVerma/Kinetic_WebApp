@@ -2,6 +2,16 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 28 Dec 2026: sign-in limit
+
+Built in Kin/Rks Dev (`kr/021`). All companies.
+
+- **021** Ready: a password sign-in works only through our login page, where five wrong tries lock it, and a robot check. Both are off until they are switched on by hand (`docs/LOGIN_PROTECTION.md`).
+
+**Live steps:** SQL 4006 first, then the website.
+
+**Roll back:** switch the hook off first if it is on, revert the merge commit of `kr/021`, then `4006_undo.sql`.
+
 ## 28 Dec 2026: delete asks first
 
 Built in Kin/Rks Dev (`kr/020`). RKS and Kinetic.
