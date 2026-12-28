@@ -22,7 +22,7 @@ import { useZohoLate, ZohoNotBookedCard } from '../finance/ZohoNotBooked'
 import { MnrChip } from '../rks-booking/mnrUi'
 import { type AttentionRow, type Base } from './OpsHome'
 import { useMonthFigures } from './monthFigures'
-import { HomeSection } from './HomeSections'
+import { type HomePart, HomeSection } from './HomeSections'
 import { FreightNotRaisedCard, useFreightNotRaised } from '../finance/FreightNotRaised'
 import { OdexFilingCard, useOdexFiling } from './OdexFiling'
 import { BlNotInCard, blLeftOut, useBlNotIn } from './BlNotIn'
@@ -82,7 +82,7 @@ export interface KlHomeParts {
   hero: ReactNode; actions: ReactNode; lead: ReactNode
   /** The one Kinetic Home (switch one_home): the NVOCC side joins the RKS Home's own cards, so there is one "Needs you today", one card for the next 15 days and nothing twice. */
   one?: { todo: KlTodoLine[] | undefined; note: ReactNode; arriving: KlWeekLine[] | undefined; sailing: KlWeekLine[] | undefined; cards: ReactNode
-    noHbl: { n: number; of: number } | undefined; unbilled: { nvocc: number; freight: number } | null }
+    noHbl: { n: number; of: number } | undefined; unbilled: { nvocc: number; freight: number } | null; /** IGM to be filed on NVOCC imports (Siddharth, 28 Dec) */ igm?: HomePart | false }
 }
 
 export function RksAdminHome(p: {
@@ -308,6 +308,7 @@ export function RksAdminHome(p: {
         noBl !== null && { key: 'nobl', n: noBl?.rows.length, done: noBl && !noBl.rows.length ? { text: 'HBL and MBL: all received', note: blLeftOut(noBl) || undefined } : null, node: <BlNotInCard data={noBl} /> },
       ]} />
       <HomeSection id="due" title="Due before arrival" parts={[
+        one?.igm,
         show('freight') && !freightTop && freightDue !== null && { key: 'freight', n: pendingOf(freightDue), done: allDone(freightDue, 'Freight invoices: all raised', 'booking'), node: freightCard },
         show('odex') && odexDue !== null && { key: 'odex', n: pendingOf(odexDue), done: allDone(odexDue, 'Odex filing: all filed', 'sea import'), node: <OdexFilingCard data={odexDue} /> },
         show('joborders') && jobOrders !== null && { key: 'jo', n: pendingOf(jobOrders), done: allDone(jobOrders, 'Job orders: all sent', 'Nhava Sheva import'), node: <JobOrdersCard data={jobOrders} /> },
