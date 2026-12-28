@@ -2,15 +2,25 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
-## 28 Dec 2026: Kinetic menu
+## 28 Dec 2026: Kinetic invoice items
 
-Built in Kin/Rks Dev (`kr/041`). Kinetic.
+Built in Kin/Rks Dev (`kr/043`). Kinetic.
 
-- **041** Fleet, Free days and Freight MNR are in one MNR menu; the BL desk, Delivery orders and BL approvals are in one Documents menu.
+- **043** The Invoice items list is filled from Kinetic's Zoho export: 337 items on, 31 duplicates and 105 office items off.
+
+**Live steps:** SQL 4019 only.
+
+**Roll back:** revert the merge commit of `kr/043`, then `4019_undo.sql` if the database part has to go too (it stops when data was already typed).
+
+## 28 Dec 2026: rate total box removed
+
+Built in Kin/Rks Dev (`kr/042`). Kinetic.
+
+- **042** The box "Rate total (USD eq.)" is gone from the Invoicing tab of an NVOCC booking.
 
 **Live steps:** Website only.
 
-**Roll back:** revert the merge commit of `kr/041`. No database part.
+**Roll back:** revert the merge commit of `kr/042`. No database part.
 
 ## 28 Dec 2026: HBL or MBL not received
 
