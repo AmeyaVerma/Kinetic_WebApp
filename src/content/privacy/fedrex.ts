@@ -32,8 +32,17 @@ export const FEDREX_PRIVACY: PrivacyText = {
       'When a sign-in is closed, that person can no longer open anything. The record of what they did stays.',
       'The number of years for each kind of record: to be filled.',
     ] },
+    { title: 'Cookies and what stays in your browser', points: [
+      'One cookie keeps you signed in. It is needed, and it goes when you log out.',
+      'Your browser also remembers small choices, such as light or dark, a filter or the last page. They stay on your device.',
+      'The sign-in page may check that you are a person and not a robot. That check is run by Cloudflare, which sees your internet address and browser for it.',
+      'There is no advertising and nothing that follows you to other websites.',
+    ] },
     { title: 'What you can ask', points: [
-      'You can ask what we keep about you, and ask us to correct what is wrong. Write to the person below.',
+      'You can ask what we keep about you, and ask us to correct it or delete it.',
+      'Write to the person below. Say your name, your company and what it is about.',
+      'We answer within 30 days. Invoices, payments and job order papers are kept as long as GST, income tax and Customs law asks, also when you ask to delete them.',
+      'If our answer does not help, you can complain to the Data Protection Board of India.',
     ] },
   ],
 }

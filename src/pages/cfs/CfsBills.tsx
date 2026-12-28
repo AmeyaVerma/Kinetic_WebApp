@@ -5,6 +5,7 @@ import { supabase } from '../../lib/supabaseClient'
 import { useAuthStore } from '../../store/useAuthStore'
 import { PageHeader } from '../../components/ui/PageHeader'
 import { Button } from '../../components/ui/Button'
+import { DeleteButton } from '../../components/ui/DeleteButton'
 import { Modal } from '../../components/ui/Modal'
 import { UploadButton } from '../../components/ui/UploadButton'
 import { toast } from '../../components/ui/Toast'
@@ -104,7 +105,7 @@ function BillView({ b, files, joNo, jo, boxes, onEdit, onClose, onChanged }: { b
     return fedrexBillDoc({ ...b, gst_mode: b.gst_mode ?? 'intra', cgst: b.cgst ?? 0, sgst: b.sgst ?? 0, igst: b.igst ?? 0 }, ls, v as Vendor | null, jo ? { jo_no: jo.jo_no, bl_no: jo.bl_no, igm_no: jo.igm_no, vessel: jo.vessel, consignee_name: jo.consignee, cha_name: jo.cha } : null, fx.co, fx.partner(b.partner_code))
   }
   const add = async (file: File) => { setBusy(true); const e = await keepBillFile(tenant!, b.id, file, files.some((x) => x.kind === 'Vendor invoice' && !x.removed_at) ? 'Other' : 'Vendor invoice', me); setBusy(false); if (e) setErr(e); else { toast('File attached'); onChanged() } }
-  const drop = async (x: BillFile) => { if (!window.confirm(`Take ${x.file_name} off this bill? It stays in the record.`)) return; const { error } = await supabase.from('cfs_bill_files').update({ removed_at: new Date().toISOString(), removed_by_name: me }).eq('id', x.id); if (error) setErr(error.message); else onChanged() }
+  const drop = async (x: BillFile) => { const { error } = await supabase.from('cfs_bill_files').update({ removed_at: new Date().toISOString(), removed_by_name: me }).eq('id', x.id); if (error) return error.message; onChanged() }
   const Fact = ({ l, v }: { l: string; v: React.ReactNode }) => <div><p className="text-[12px] text-mut">{l}</p><p className="text-[13.5px] font-medium">{v || '-'}</p></div>
   return (
     <Modal open wide onClose={onClose} title={`Purchase invoice ${b.bill_no}`} subtitle={b.vendor_name} footer={<div className="flex flex-wrap justify-end gap-2">
@@ -119,7 +120,7 @@ function BillView({ b, files, joNo, jo, boxes, onEdit, onClose, onChanged }: { b
       <div className="mt-5"><Table head={['Charge', 'Container', 'Qty', 'Rate', 'Amount', 'GST']}>{lines.map((l) => <Tr key={l.id}><Td>{l.description}</Td><Td mono>{l.container_no}</Td><Td right>{l.qty}</Td><Td right>{inr(l.rate)}</Td><Td right>{inr(l.amount)}</Td><Td right>{inr(l.gst_amount)}</Td></Tr>)}</Table></div>
       {bt && !buy.loading && lines.length > 0 && <BillCheck t={bt} rates={buy.of(bt.id)} lines={lines.map((l) => ({ ...l, qty: Number(l.qty), rate: Number(l.rate) }))} boxes={boxes} date={b.bill_date} />}
       <div className="mt-5 flex items-center justify-between"><b className="text-[13px]">Papers</b>{use && <UploadButton variant="secondary" busy={busy} onFile={(x) => void add(x)}>+ Add file</UploadButton>}</div>
-      <ul className="mt-2 space-y-1.5 text-[13px]">{files.filter((x) => !x.removed_at).map((x) => <li key={x.id} className="flex flex-wrap items-center gap-3"><Chip dot={false}>{x.kind}</Chip><button type="button" className="text-acc hover:underline" onClick={() => void openCfsFile(x.storage_path)}>{x.file_name}</button><span className="text-mut">{fmtDate(x.at)} · {x.by_name}</span>{use && <button type="button" className="text-[12px] text-mut hover:underline" onClick={() => void drop(x)}>Take off</button>}</li>)}
+      <ul className="mt-2 space-y-1.5 text-[13px]">{files.filter((x) => !x.removed_at).map((x) => <li key={x.id} className="flex flex-wrap items-center gap-3"><Chip dot={false}>{x.kind}</Chip><button type="button" className="text-acc hover:underline" onClick={() => void openCfsFile(x.storage_path)}>{x.file_name}</button><span className="text-mut">{fmtDate(x.at)} · {x.by_name}</span>{use && <DeleteButton verb="Take off" what={x.file_name} onConfirm={() => drop(x)} />}</li>)}
         {!files.some((x) => !x.removed_at) && <li className="text-mut">No paper attached yet.</li>}</ul>
       {b.description && <p className="mt-4 text-[13px] text-mut">Note: {b.description}</p>}
       {pay && <FxPaidSidebar what={{ side: 'out', bill: b }} onClose={() => setPay(false)} onChanged={onChanged} />}
