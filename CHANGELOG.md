@@ -2,6 +2,16 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 28 Dec 2026: seals per depot
+
+Built in Kin/Rks Dev (`kr/030`). Kinetic only.
+
+- **030** Free days & M&R, Seals: how many seals of ours each depot has. M&R types the number once and adds what is sent; every container released takes one off. No seals: no CRO on that depot. At 10 or fewer Admins and M&R are told at every release and every morning.
+
+**Live steps:** SQL 4012 first, then the website.
+
+**Roll back:** revert the merge commit of `kr/030`, then `4012_undo.sql` if the database part has to go too (it stops when data was already typed).
+
 ## 28 Dec 2026: local charges per agent
 
 Built in Kin/Rks Dev (`kr/029`). Kinetic only.
