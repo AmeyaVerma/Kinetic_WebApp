@@ -131,7 +131,7 @@ export interface PrefillCharge { name: string; chargeCodeId: string | null; amou
  * Admin overrides it with a reason.
  */
 export function InvoicingPanel({
-  booking, ff, partyId, partyName, prefill, lane, onHold, again = 0, onChanged,
+  booking, ff, partyId, partyName, prefill, lane, onHold, closed = false, again = 0, onChanged,
 }: {
   /** goes up when the payments beside this list changed something: it is read again */
   again?: number
@@ -139,6 +139,8 @@ export function InvoicingPanel({
   onChanged?: () => void
   /** A booking on hold takes no new invoice (the server refuses it too, migration 0217). */
   onHold?: boolean
+  /** closed for this person: no new sales invoice or note (the server refuses it); a vendor's bill still goes in, a line invoice from Accounts only (SQL 4027) */
+  closed?: boolean
   booking?: { id: string; ref: string }
   ff?: { id: string; ref: string }
   partyId?: string | null
@@ -243,7 +245,7 @@ export function InvoicingPanel({
   // View PDF and Download PDF) once the rows are read. The parameter stays while it is open (24 Dec), so Back from a page opened inside it returns to it.
   const [sp, setSp] = useSearchParams()
   // the card "Sales invoices yet to be made" opens a new one here (?new=sales)
-  const startNew = sp.get('new') === 'sales' && !!(ff || booking) && mayAdd && !onHold
+  const startNew = sp.get('new') === 'sales' && !!(ff || booking) && mayAdd && !onHold && !closed
   useEffect(() => {
     if (!startNew) return
     const bill = sp.get('bill') as BillType | null // the type the button named (Kinetic NVOCC); it can still be changed on the invoice
@@ -342,7 +344,7 @@ export function InvoicingPanel({
         {/* 15 Dec: on an RKS booking the "last sent to Zoho" line is gone; each invoice row shows its own Zoho status */}
         <div><h3 className="text-xl font-bold text-heading">Invoicing</h3>{isRksKind && !isRksPanel && <ZohoLastRun />}</div>
         {/* Siddharth 79: on hold, the button stays in place but disabled, with a one-line hint below saying why */}
-        {mayAdd && isRksPanel && sellAdmin && ff?.id && <Button size="sm" variant="secondary" disabled={!!onHold} className="disabled:opacity-50" title={onHold ? 'On hold. Resume the booking to start an invoice from the approved rates.' : undefined} onClick={async () => {
+        {mayAdd && isRksPanel && sellAdmin && ff?.id && <Button size="sm" variant="secondary" disabled={!!onHold || closed} className="disabled:opacity-50" title={onHold ? 'On hold. Resume the booking to start an invoice from the approved rates.' : closed ? 'This booking is closed. Ask an Admin to open it.' : undefined} onClick={async () => {
           setFromRatesMsg('')
           const { data, error } = await supabase.rpc('rks_approved_sell_lines', { p_ff: ff.id })
           if (error) return setFromRatesMsg(error.message)
@@ -353,16 +355,17 @@ export function InvoicingPanel({
         {mayAdd && <span title={onHold ? 'On hold. Resume the booking to raise an invoice.' : undefined}><Button size="sm" disabled={!!onHold} onClick={() => setChoosing((v) => !v)}>+ Add ▾</Button></span>}
       </div>
       {msgZ && <p className="text-xs text-muted">{msgZ}</p>}
-      <TdsLetterStrip ff={ff} booking={booking} state={tds} onChanged={() => void load()} />
+      <TdsLetterStrip closed={closed} ff={ff} booking={booking} state={tds} onChanged={() => void load()} />
       {fromRatesMsg && <p className="text-xs text-warning">{fromRatesMsg}</p>}
       {mayAdd && isRksPanel && sellAdmin && ff?.id && onHold && <p className="text-xs text-muted" data-testid="from-rates-hint">Start from approved rates is off while the booking is on hold. Resume it to raise an invoice.</p>}
+      {choosing && closed && <p className="text-[13px] text-muted" data-testid="closed-add">This booking is closed, so only a purchase invoice can be added. For a sales invoice or a note, ask an Admin to open it.</p>}
       {choosing && (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {([
             ['sales', 'Sales', 'Invoice to a customer'], ['purchase', 'Purchase', "A vendor's bill"],
             ['debit_note', 'Debit Note', 'Further charges against an invoice'], ['credit_note', 'Credit Note', 'Reduce or cancel an invoice'],
           ] as const).map(([k, t, d]) => (
-            <button key={k} onClick={() => add(k)} className="rounded-btn border border-line bg-surface px-3 py-2.5 text-left shadow-sm hover:border-primary hover:bg-oks">
+            <button key={k} disabled={closed && k !== 'purchase'} title={closed && k !== 'purchase' ? 'This booking is closed. Ask an Admin to open it.' : undefined} onClick={() => add(k)} className="rounded-btn border border-line bg-surface px-3 py-2.5 text-left shadow-sm enabled:hover:border-primary enabled:hover:bg-oks disabled:cursor-not-allowed disabled:opacity-50">
               <p className="text-[13px] font-semibold text-heading">{t}</p>
               <p className="text-xs text-muted">{d}</p>
             </button>
@@ -382,7 +385,7 @@ export function InvoicingPanel({
       )}
       {showPurchase && (
         <div className="space-y-2">
-          <PurchaseDocs ffId={ff?.id} bookingId={booking?.id} bookingRef={(ff ?? booking)?.ref ?? ''} onClose={() => setShowPurchase(false)}
+          <PurchaseDocs closed={closed} ffId={ff?.id} bookingId={booking?.id} bookingRef={(ff ?? booking)?.ref ?? ''} onClose={() => setShowPurchase(false)}
             forInvoices={rows.filter((r) => r.type === 'AR' && r.doc_kind !== 'Credit Note' && r.made_in_erp && !['Cancelled', 'Void'].includes(String(r.status ?? ''))).map((r) => ({ id: r.id, label: reference(r) }))} />
           {/* the older form with items and amounts: nothing was ever entered in it at RKS, so it stays only for those who hold its tick */}
           {(!isRksPanel && access.can('rb.vendor_bills.use')) && (ff ? <PurchaseInvoicesPanel ff={ff} onClose={() => setShowPurchase(false)} /> : booking ? <PurchaseInvoicesPanel kind="booking" ff={{ id: booking.id, ref: booking.ref }} onClose={() => setShowPurchase(false)} /> : null)}

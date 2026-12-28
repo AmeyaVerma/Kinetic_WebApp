@@ -47,7 +47,8 @@ async function nvSignedUrl(path: string): Promise<string | null> {
   return data?.signedUrl ?? null
 }
 
-export function TdsLetterStrip({ ff, booking, state, onChanged, noView }: {
+export function TdsLetterStrip({ ff, booking, state, onChanged, noView, closed = false }: {
+  /** the booking is closed for this person: only Accounts still add to it (SQL 4027) */ closed?: boolean
   ff?: { id: string } | null; booking?: { id: string } | null; state: TdsLetterState | null; onChanged: () => void
   /** Kinetic NVOCC status-only readers: the letter states the amounts, so they see that it is in but cannot open it */
   noView?: boolean
@@ -64,7 +65,7 @@ export function TdsLetterStrip({ ff, booking, state, onChanged, noView }: {
   const optional = kind !== 'fedrex'
   const isAdmin = useAuthStore((s) => String(s.profile?.role ?? '')) === 'admin'
   // F105, RKS: the payment advice has its own upload beside this one (the booking's Payment proof), and one picked here by mistake is offered there
-  const adviceHere = kind !== 'fedrex' && !!ff?.id && access.can('rb.lifecycle.invoice_steps.use')
+  const adviceHere = kind !== 'fedrex' && !!ff?.id && access.can('rb.lifecycle.invoice_steps.use') && (finance || !closed)
   // 28 Dec (SQL 4014): the file is read first, and only a TDS letter goes up
   const [no, setNo] = useState<{ file: File; answer: TdsAnswer } | null>(null)
   const doc = optional ? 'TDS declaration' : 'TDS letter'
@@ -150,7 +151,7 @@ export function TdsLetterStrip({ ff, booking, state, onChanged, noView }: {
         {(state.receipts ?? []).length ? ` (${(state.receipts ?? []).map((r) => `${r.invoice}, ${fmtDate(r.on)}${r.auto ? ', found from the short payment' : ''}`).join('; ')})` : ''}.{' '}
         {optional ? 'It is optional and holds nothing back. Upload it here when it comes; this note goes away then.' : 'The Tax Invoice cannot be made, viewed or downloaded until their TDS letter is uploaded here.'}
       </p>
-      {(ff?.id && (finance || docs)) || (nvBooking && nvDocs) ? (
+      {(ff?.id && (finance || docs && !closed)) || (nvBooking && nvDocs) ? (
         <div className="flex flex-wrap items-center gap-2">
           <UploadButton busy={busy} onFile={(f) => void upload(f)} testId="tds-letter-file">Upload {doc}</UploadButton>
           {optional && <TdsFormatButton ff={ff?.id} booking={nvBooking} />}

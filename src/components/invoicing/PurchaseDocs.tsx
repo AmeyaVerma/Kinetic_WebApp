@@ -9,10 +9,12 @@ import { Button } from '../ui/Button'
 import { cash, ZohoPayPicker } from './ZohoPayPicker'
 import { Link } from 'react-router-dom'
 import { LineInvoiceForm } from './LineInvoiceForm'
-import { EMPTY_FORM, formOf, formProblem, invoiceWarnings, rateWarnings, readInvoiceFile, readMissing, saveDetails, type InvoiceForm } from '../../lib/lineInvoiceRead'
+import { EMPTY_FORM, formNotes, formOf, formProblem, todayIndia, invoiceWarnings, rateWarnings, readInvoiceFile, readMissing, saveDetails, type InvoiceForm } from '../../lib/lineInvoiceRead'
 import type { LineCharge, LineInvoice } from '../../lib/lineInvoice'
 import { NV_COST_TYPES, NV_COST_WORD, costTypeOf, type NvCostType } from '../../lib/nvCostType'
 import { useFeature } from '../../lib/features'
+import { useAccess } from '../../lib/access'
+import { mayAddLate } from '../../lib/bookingLock'
 import { useIsAdminView } from '../ui/AdminOnlyTag'
 import { RecordHistory } from '../admin/RecordHistory'
 
@@ -29,7 +31,7 @@ export const KIND_WORD: Record<PurchaseKind, string> = { ...NV_COST_WORD, freigh
 /** On an NVOCC booking at Kinetic an invoice says what it is for (SQL 3660); one bill over several bookings goes through Port invoices. */
 const NvTypes = () => <>{NV_COST_TYPES.map((k) => <option key={k} value={k}>{NV_COST_WORD[k]}</option>)}</>
 interface DocInvoice { date: string | null; due: string | null; currency: string | null; taxable: number | null; gst: number | null; total: number | null; checked_by: string | null; bl: string | null; boxes: string[] | null; charges: LineCharge[] | null }
-export interface PurchaseDoc { id: string; /** F61: the invoice this is a second copy of (SQL 3363); a copy is never counted */ same_as?: string | null; /** what the invoice itself says; read: a reading was tried */ inv?: DocInvoice | null; read?: boolean; may_edit?: boolean; /** Admins: the line's freight differs from the buy */ buy_note?: string | null; /** a rate higher than before, a new charge, or more containers than booked (SQL 3090) */ rate_notes?: string[] | null; kind?: PurchaseKind; /** every sales invoice that covers it (SQL 2920) */ sales?: { id: string; ref: string; confirmed: boolean }[]; booking_ref?: string | null; ff_id?: string | null; invoice_id: string | null; invoice_ref: string | null; file_name: string; path: string | null; vendor: string | null; vendor_invoice_no: string | null; by: string; at: string; may_remove: boolean; zoho: ZohoBill | null; confirmed: boolean; paid: boolean; payments: { id: string; date: string; amount: number; payee: string | null; reference: string | null }[] }
+export interface PurchaseDoc { id: string; /** F61: the invoice this is a second copy of (SQL 3363); a copy is never counted */ same_as?: string | null; /** what the invoice itself says; read: a reading was tried */ inv?: DocInvoice | null; read?: boolean; may_edit?: boolean; /** Admins: the line's freight differs from the buy */ buy_note?: string | null; /** a rate higher than before, a new charge, or more containers than booked (SQL 3090) */ rate_notes?: string[] | null; kind?: PurchaseKind; /** every sales invoice that covers it (SQL 2920) */ sales?: { id: string; ref: string; confirmed: boolean }[]; booking_ref?: string | null; /** Kinetic: the bookings a port invoice is split over (SQL 4027) */ port_refs?: string | null; ff_id?: string | null; invoice_id: string | null; invoice_ref: string | null; file_name: string; path: string | null; vendor: string | null; vendor_invoice_no: string | null; by: string; at: string; may_remove: boolean; zoho: ZohoBill | null; confirmed: boolean; paid: boolean; payments: { id: string; date: string; amount: number; payee: string | null; reference: string | null }[] }
 interface Lists { may_add: boolean; may_link: boolean; may_pay: boolean; docs: PurchaseDoc[] }
 
 const TYPES = ['application/pdf', 'image/jpeg', 'image/png']
@@ -72,7 +74,7 @@ export function usePurchaseRun() {
 /** A chosen file with what was read from it. `set`: the person chose the type, so the reading leaves it. */
 interface Picked { key: string; file: File; kind: PurchaseKind; set?: boolean; state: 'reading' | 'done'; read: LineInvoice | null; form: InvoiceForm; warnings: string[] }
 /** invoiceId: the sales invoice this sits on (its own files only); without it every file of the booking. */
-export function PurchaseDocs({ ffId, bookingId, bookingRef, invoiceId, onlyInvoice = false, saveFirst, pending, forInvoices, onClose }: { /** the booking's own number: set where the pop-up may ask for its sales invoice */ bookingRef?: string; /** the booking's + Add > Purchase: upload only, for one of these sales invoices or none */ forInvoices?: { id: string; label: string }[]; onClose?: () => void; /** on a draft that is not saved yet: saves it and gives its id */ saveFirst?: () => Promise<string | null>; /** set while a file is chosen but not uploaded, so sending for approval uploads it too */ pending?: RefObject<((invoiceId: string) => Promise<boolean>) | null>; ffId?: string | null; bookingId?: string | null; invoiceId?: string | null; /** on a sales invoice: show and add for that invoice */ onlyInvoice?: boolean }) {
+export function PurchaseDocs({ ffId, bookingId, bookingRef, invoiceId, onlyInvoice = false, saveFirst, pending, forInvoices, onClose, closed = false }: { /** the booking is closed for this person (SQL 4027): a line invoice only from Accounts, and no sales invoice is offered */ closed?: boolean; /** the booking's own number: set where the pop-up may ask for its sales invoice */ bookingRef?: string; /** the booking's + Add > Purchase: upload only, for one of these sales invoices or none */ forInvoices?: { id: string; label: string }[]; onClose?: () => void; /** on a draft that is not saved yet: saves it and gives its id */ saveFirst?: () => Promise<string | null>; /** set while a file is chosen but not uploaded, so sending for approval uploads it too */ pending?: RefObject<((invoiceId: string) => Promise<boolean>) | null>; ffId?: string | null; bookingId?: string | null; invoiceId?: string | null; /** on a sales invoice: show and add for that invoice */ onlyInvoice?: boolean }) {
   // with a booking or without one, a sales invoice reads its own files by its id
   const lists = usePurchaseDocs(onlyInvoice ? { invoiceId } : { ffId, bookingId })
   const [files, setFiles] = useState<Picked[]>([])
@@ -80,6 +82,7 @@ export function PurchaseDocs({ ffId, bookingId, bookingRef, invoiceId, onlyInvoi
   const { said: msg, setSaid: setMsg, run } = usePurchaseRun()
   const co = useCompanyKind(), rks = useFeature('purchase_once') // RKS always; Kinetic by its switch (SQL 3660)
   const nv = rks && co !== 'rks' && !!bookingId && !ffId
+  const access = useAccess(), noLine = closed && !mayAddLate('LINE_LOCAL_INV', access.can('acc.receipts.use'))
   const [target, setTarget] = useState(forInvoices?.length === 1 ? forInvoices[0].id : '')
   const pick = useRef<HTMLInputElement>(null)
   const uploadRef = useRef<(id?: string) => Promise<boolean>>(async () => true)
@@ -98,7 +101,7 @@ export function PurchaseDocs({ ffId, bookingId, bookingRef, invoiceId, onlyInvoi
     setMsg(null)
     const bad = list.find((f) => !TYPES.includes(f.type)) ? 'Only a PDF, JPG or PNG can be uploaded.' : list.find((f) => f.size > 15 * 1024 * 1024) ? 'A file can be at most 15 MB.' : ''
     if (bad) { drop(); return setMsg({ ok: false, text: bad }) }
-    const start: PurchaseKind = nv ? 'other' : ffId || bookingId ? 'local' : 'other'
+    const start: PurchaseKind = nv || noLine ? 'other' : ffId || bookingId ? 'local' : 'other'
     const rows = list.map((file, i): Picked => ({ key: `${Date.now()}-${i}`, file, kind: start, state: 'reading', read: null, form: EMPTY_FORM, warnings: [] }))
     setFiles(rows)
     void (async () => {
@@ -106,7 +109,7 @@ export function PurchaseDocs({ ffId, bookingId, bookingRef, invoiceId, onlyInvoi
         const read = await readInvoiceFile(row.file, row.file.name)
         const warnings = read ? await invoiceWarnings({ ffId, bookingId }, read.no ?? '', read) : []
         if (read) warnings.push(...await rateWarnings({ ffId, bookingId }, read))
-        patch(row.key, (x) => ({ ...x, state: 'done', read, warnings, form: read ? formOf(read) : x.form, kind: x.set ? x.kind : nv ? costTypeOf(read) ?? x.kind : start === 'other' ? (rks && onlyInvoice && read?.vendor && read.kind ? read.kind : x.kind) : read?.kind === 'freight' && !freightIn ? 'freight' : x.kind }))
+        patch(row.key, (x) => ({ ...x, state: 'done', read, warnings, form: read ? formOf(read) : x.form, kind: x.set || noLine ? x.kind : nv ? costTypeOf(read) ?? x.kind : start === 'other' ? (rks && onlyInvoice && read?.vendor && read.kind ? read.kind : x.kind) : read?.kind === 'freight' && !freightIn ? 'freight' : x.kind }))
       }
     })()
   }
@@ -142,8 +145,8 @@ export function PurchaseDocs({ ffId, bookingId, bookingRef, invoiceId, onlyInvoi
     }
     const many = files.length > 1, locals = ffId || bookingId ? files.filter((x) => x.kind === 'local' || (nv && x.kind !== 'slot' && x.kind !== 'other')).length : 0
     setBusy(false); drop()
-    if (locals && !forInvoice && bookingRef !== undefined) askForSale({ ffId: ffId ?? undefined, bookingId: bookingId ?? undefined, bookingRef, kind: 'local', files: locals, vendor: nv })
-    setMsg({ ok: true, text: `${many ? `${files.length} files uploaded` : 'Uploaded'}. ${forInvoice ? 'The approvers see it beside the proforma; it is linked to the sales invoice once approved.' : 'It is in the list below, and its sales invoice shows as yet to be made.'}${notKept}` }); changed()
+    if (locals && !forInvoice && !closed && bookingRef !== undefined) askForSale({ ffId: ffId ?? undefined, bookingId: bookingId ?? undefined, bookingRef, kind: 'local', files: locals, vendor: nv })
+    setMsg({ ok: true, text: `${many ? `${files.length} files uploaded` : 'Uploaded'}. ${forInvoice ? 'The approvers see it beside the proforma; it is linked to the sales invoice once approved.' : closed ? 'It is in the list below. The booking stays closed: if the customer is to be billed for it, ask an Admin to open it.' : 'It is in the list below, and its sales invoice shows as yet to be made.'}${notKept}` }); changed()
     return true
   }
   uploadRef.current = upload
@@ -158,6 +161,7 @@ export function PurchaseDocs({ ffId, bookingId, bookingRef, invoiceId, onlyInvoi
       </div>
       {nv && !waiting && <p className="text-[13px] text-muted">Slot, terminal, haulage, depot and repair invoices: as many as you receive, several at once. One bill for several bookings: <Link className="font-semibold text-link hover:underline" to="/port-invoices?new=1&for=haulage">split it over them</Link>.</p>}
       {!nv && forInvoices && !waiting && (ffId || bookingId) && <p className="text-[13px] text-muted">Line local invoices: as many as you receive, several at once. Line freight invoice: one per booking{freightIn ? ', already in' : ''}.</p>}
+      {noLine && <p className="text-[13px] text-wa">This booking is closed: a line invoice is added by Accounts or an Admin. A bill of another vendor can be added here.</p>}
       {waiting && (
         <div className="space-y-2 rounded-btn border border-line bg-surface-2/50 p-3">
           <ul className="divide-y divide-line">{files.map((x) => (
@@ -166,7 +170,7 @@ export function PurchaseDocs({ ffId, bookingId, bookingRef, invoiceId, onlyInvoi
                 <span className="flex min-w-0 max-w-full items-center gap-1.5 font-medium text-heading"><Paperclip size={14} className="shrink-0" aria-hidden="true" /><span className="truncate">{x.file.name}</span></span>
                 <span role="status" className="text-xs text-muted">{x.state === 'reading' ? 'Reading the invoice…' : x.read ? 'Filled from the invoice. Check it before you upload.' : 'Nothing could be read. Type the details if you want them here.'}</span>
                 {(ffId || bookingId || (rks && onlyInvoice)) && <select value={x.kind} onChange={(e) => patch(x.key, (y) => ({ ...y, kind: e.target.value as PurchaseKind, set: true }))} aria-label={`Type of ${x.file.name}`} data-testid="purchase-kind" className={`${box} md:ml-auto`}>
-                  {nv ? <NvTypes /> : <><option value="local">Line local invoice</option><option value="freight" disabled={freightIn}>Line freight invoice{freightIn ? ' (already in)' : ''}</option><option value="other">Other vendor</option></>}
+                  {nv ? <NvTypes /> : <><option value="local" disabled={noLine}>Line local invoice</option><option value="freight" disabled={freightIn || noLine}>Line freight invoice{freightIn ? ' (already in)' : ''}</option><option value="other">Other vendor</option></>}
                 </select>}
                 {files.length > 1 && <button type="button" className="text-xs text-muted hover:underline" aria-label={`Leave out ${x.file.name}`} onClick={() => setFiles(files.filter((y) => y.key !== x.key))}>Leave out</button>}
               </div>
@@ -174,7 +178,7 @@ export function PurchaseDocs({ ffId, bookingId, bookingRef, invoiceId, onlyInvoi
             </li>))}</ul>
           <div className="flex flex-wrap items-center gap-2">
             {forInvoices && <select value={target} onChange={(e) => setTarget(e.target.value)} aria-label="For which sales invoice" className={box}><option value="">Sales invoice not made yet</option>{forInvoices.map((i) => <option key={i.id} value={i.id}>For {i.label}</option>)}</select>}
-            <Button size="sm" disabled={busy || reading || oneOnly} why={oneOnly ? 'Only one line freight invoice per booking' : reading ? 'The invoice is still being read' : undefined} data-testid="purchase-doc-save" onClick={() => void upload()}>{busy ? 'Uploading…' : reading ? 'Reading…' : `${files.length > 1 ? `Upload ${files.length} files` : 'Upload'}${files.some((x) => x.warnings.length) ? ' anyway' : ''}`}</Button>
+            <Button size="sm" disabled={busy || reading || oneOnly} why={oneOnly ? 'Only one line freight invoice per booking' : reading ? 'The invoice is still being read' : undefined} data-testid="purchase-doc-save" onClick={() => void upload()}>{busy ? 'Uploading…' : reading ? 'Reading…' : `${files.length > 1 ? `Upload ${files.length} files` : 'Upload'}${files.some((x) => x.warnings.length || (x.state === 'done' && formNotes(x.form, x.read).length)) ? ' anyway' : ''}`}</Button>
             <Button size="sm" variant="ghost" disabled={busy} onClick={drop}>Cancel</Button>
           </div>
         </div>
@@ -323,8 +327,8 @@ export function PurchaseRow({ d, forInvoice, mayLink, mayPay, run, onError, tabl
       <>
         <tr className={details ? '' : 'border-b border-line'} data-testid="purchase-row">
           <td className="px-3 py-2.5"><span className="whitespace-nowrap rounded-badge bg-ins px-2 py-0.5 text-[10px] font-bold text-in">{table.under && <span aria-hidden="true">↳ </span>}{KIND_WORD[d.kind ?? 'other'].toUpperCase()}</span></td>
-          <td className={cell}>{file}{sales.map((x) => { const go = table.onSales?.(x.id); return <span key={x.id} className="block text-xs text-muted">for {go ? <button type="button" className={link} title="Open the sales invoice" onClick={go}>{x.ref}</button> : x.ref}{x.confirmed ? '' : ' · linked once approved'}{table.connect && d.confirmed && <button type="button" className="ml-1.5 hover:underline" title={`Disconnect from ${x.ref}`} aria-label={`Disconnect from ${x.ref}`} onClick={() => void run(supabase.rpc('purchase_pick_set', { p_doc: d.id, p_invoice: x.id, p_on: false }), 'Disconnected.')}>×</button>}</span> })}{!sales.length && d.confirmed && <span className="block text-xs text-er">Sales invoice yet to be made</span>}{table.booking && <span className="block text-xs text-muted">{d.booking_ref ?? 'No booking'}</span>}</td>
-          <td className={cell}>{fmtDate(d.at)}</td>
+          <td className={cell}>{file}{sales.map((x) => { const go = table.onSales?.(x.id); return <span key={x.id} className="block text-xs text-muted">for {go ? <button type="button" className={link} title="Open the sales invoice" onClick={go}>{x.ref}</button> : x.ref}{x.confirmed ? '' : ' · linked once approved'}{table.connect && d.confirmed && <button type="button" className="ml-1.5 hover:underline" title={`Disconnect from ${x.ref}`} aria-label={`Disconnect from ${x.ref}`} onClick={() => void run(supabase.rpc('purchase_pick_set', { p_doc: d.id, p_invoice: x.id, p_on: false }), 'Disconnected.')}>×</button>}</span> })}{!sales.length && d.confirmed && <span className="block text-xs text-er">Sales invoice yet to be made</span>}{table.booking && <span className="block text-xs text-muted">{d.booking_ref ?? d.port_refs ?? 'No booking'}</span>}</td>
+          <td className={cell} title={d.inv?.date ? `Invoice date. Uploaded ${fmtDate(d.at)}` : 'The day it was uploaded'}>{fmtDate(d.inv?.date ?? d.at)}{d.inv?.date && d.inv.date > todayIndia() ? <span className="block text-[11px] text-wa">in the future</span> : !d.inv?.date && <span className="block text-[11px] text-muted">uploaded</span>}</td>
           <td className={cell}>{d.vendor ?? d.zoho?.party ?? '—'}</td>
           <td className={`${cell} text-right font-mono`}>{inv2(d.inv?.taxable, d.inv?.currency)}</td><td className={`${cell} text-right font-mono`}>{inv2(d.inv?.gst, d.inv?.currency)}</td>
           <td className={`${cell} text-right font-mono`} title={d.zoho?.total != null ? 'From the linked Zoho bill' : d.inv?.total != null ? 'From the invoice itself' : 'Shows once it is read or a Zoho bill is linked'}>{total}{d.zoho?.total == null && unchecked && <span className="block font-sans text-[11px] text-muted">not checked</span>}</td>

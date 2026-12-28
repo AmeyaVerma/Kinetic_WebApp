@@ -82,6 +82,7 @@ export function LifecycleView({ shipment: f, openPhase = null, onPhaseOpened }: 
   const me = useCurrentUser(), rights = useContainerRights()
   // 19 Dec: a closed booking takes container dates only from an Admin (guard_closed_booking), so the grid is read-only for anyone else
   const dateGrant = useClosedDateGrant() // SQL 1991
+  const shut = bookingLockedFor(f, String(me?.role) === 'admin') // closed for this person: only the late papers of Accounts still go in (SQL 4027)
   const canDates = rights.dates && !f.lcClosed && (dateGrant || !bookingLockedFor(f, String(me?.role) === 'admin'))
   // 1018 (Ameya 14 Dec): an RKS booking closes once its containers are empty returned and its invoices are paid; no documents or other steps needed.
   // KR2: the same at Kinetic (RKS rules company), with files on each step (SQL 1264).
@@ -427,14 +428,14 @@ export function LifecycleView({ shipment: f, openPhase = null, onPhaseOpened }: 
                           : custKind === 'local' && inv.data && !files.some((x) => x.slot === 'CUST_LOCAL_INV' && x.status !== 'Superseded')
                             ? <p className="bk-muted mt-0.5 text-[11px]">{mine.length ? 'Done once every local invoice below is marked sent.' : 'Each local invoice made in Invoicing shows below as its own step. Add one made elsewhere with Others.'}</p>
                           : (s.doc_slots ?? []).length > 0
-                            ? <LifecycleStepFiles ffId={f.dbId} bookingType={type} slots={s.doc_slots!} files={files} canUpload={canTick && !(custKind === 'local' && !!inv.data)} canRemove onChanged={() => void after()}
+                            ? <LifecycleStepFiles ffId={f.dbId} bookingType={type} slots={s.doc_slots!} files={files} shut={shut} canUpload={canTick && !(custKind === 'local' && !!inv.data)} canRemove onChanged={() => void after()}
                                 {...(BL_STEPS.has(s.code) ? { stepCode: s.code, stepLabel: BL_FILES_LABEL(s.code) } : {})} />
-                            : <LifecycleStepFiles ffId={f.dbId} bookingType={type} slots={[]} stepCode={s.code} stepLabel="Documents" files={files} canUpload={canTick} canRemove onChanged={() => void after()} />
+                            : <LifecycleStepFiles ffId={f.dbId} bookingType={type} slots={[]} stepCode={s.code} stepLabel="Documents" files={files} shut={shut} canUpload={canTick} canRemove onChanged={() => void after()} />
                         ) : rks && f.dbId && s.code && !s.is_closing && !NO_FILE_STEPS.has(s.code) ? (
-                          (docSlots(s).length > 0 || BL_STEPS.has(s.code)) && <LifecycleStepFiles ffId={f.dbId} bookingType={type} slots={docSlots(s)} files={files} canUpload={canTick} onChanged={() => void after()}
+                          (docSlots(s).length > 0 || BL_STEPS.has(s.code)) && <LifecycleStepFiles ffId={f.dbId} bookingType={type} slots={docSlots(s)} files={files} shut={shut} canUpload={canTick} onChanged={() => void after()}
                             {...(BL_STEPS.has(s.code) ? { stepCode: s.code, stepLabel: BL_FILES_LABEL(s.code) } : {})} />
                         ) : !rks && !s.invoicing && s.doc_slots && s.doc_slots.length > 0 && f.dbId && (
-                          <LifecycleStepFiles ffId={f.dbId} bookingType={type} slots={s.doc_slots} files={files} canUpload={canTick} onChanged={() => void after()} />
+                          <LifecycleStepFiles ffId={f.dbId} bookingType={type} slots={s.doc_slots} files={files} shut={shut} canUpload={canTick} onChanged={() => void after()} />
                         )}
                       </div>
                       <span className="bk-mono text-right text-[12px] sm:w-[96px]">{t ? (t.skipped ? 'N/A' : bkDate(t.done_on, true)) : planned ? <span className={late ? 'bk-danger font-semibold' : 'bk-muted'}>{bkDate(planned, true)}{late ? ' late' : ''}</span> : null}</span>

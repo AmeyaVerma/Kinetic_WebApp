@@ -20,6 +20,7 @@ import { missingForStep } from '../../lib/docChecklist'
 import { useUndo } from '../ui/UndoBar'
 import { bumpLifecycle, countSteps } from '../../lib/lifecycleProgress'
 import { LifecycleStepFiles } from './LifecycleStepFiles'
+import { bookingLockedFor } from '../../lib/bookingLock'
 import { MailsSent, SendJobOrderButton, useBookingMails } from './JobOrderDialog'
 import { StepDateEditor, ContainerDateGrid, type StepDate, type Cont } from './LifecycleStepExtras'
 
@@ -262,7 +263,7 @@ export function LifecycleTab({ shipment }: { shipment: FfShipment }) {
                     <p key={m.slot} className={`text-[11px] ${m.blocks ? 'text-accent-coral' : 'text-wa'}`}>{m.blocks ? 'Blocked until attached' : 'Warning'}: {m.label} is missing. Add it on the Documents tab.</p>
                   ))}
                   {!s.invoicing && s.doc_slots && s.doc_slots.length > 0 && shipment.dbId && (
-                    <LifecycleStepFiles ffId={shipment.dbId} bookingType={shipment.bookingType ?? null} slots={s.doc_slots} files={files} canUpload={canTick}
+                    <LifecycleStepFiles ffId={shipment.dbId} bookingType={shipment.bookingType ?? null} slots={s.doc_slots} files={files} shut={bookingLockedFor(shipment, role === 'admin')} canUpload={canTick}
                       onChanged={() => { void load(); bumpLifecycle(shipment.dbId ?? ''); void refreshFfShipment(shipment.dbId) }} />
                   )}
                   {!t && plannedOf(s) && (

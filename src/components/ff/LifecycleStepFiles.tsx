@@ -10,7 +10,8 @@ import { useAccess } from '../../lib/access'
 import { useCurrentUser } from '../../store/useAuthStore'
 import { mayTakeOff } from '../../lib/docFiling'
 import { fmtDateTime } from '../../lib/dates'
-import { deleteFile, fileTitle, signedUrl, slotLabel, uploadFiles, uploadStepFiles, type DocFile, type SlotKey } from '../../lib/ffDocs'
+import { mayUploadOnStep } from '../../lib/bookingLock'
+import { deleteFile, fileTitle, signedUrl, slotLabel, uploadMany, uploadSaid, uploadStepFiles, type DocFile, type SlotKey } from '../../lib/ffDocs'
 
 const ACCEPT = '.pdf,.jpg,.jpeg,.png,.docx,.xlsx,application/pdf,image/jpeg,image/png,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 const STEP_KEY = '__step__'
@@ -25,8 +26,8 @@ const ONE_FILE = new Set(['LINE_FREIGHT_INV', 'CUST_FREIGHT_INV'])
  * its own files (Step file), any number of them, on every step except Close shipment and Draft pushed to Zoho Books.
  * 17 Dec (Ameya, RKS Invoicing and close): with canRemove each file also has Download and Remove (Remove asks once).
  */
-export function LifecycleStepFiles({ ffId, bookingType, slots, files, canUpload, onChanged, stepCode, canRemove = false, stepLabel = 'Files' }: {
-  ffId: string; bookingType: string | null; slots: string[]; files: DocFile[]; canUpload: boolean; onChanged: () => void; stepCode?: string
+export function LifecycleStepFiles({ ffId, bookingType, slots, files, canUpload, shut = false, onChanged, stepCode, canRemove = false, stepLabel = 'Files' }: {
+  ffId: string; bookingType: string | null; slots: string[]; files: DocFile[]; canUpload: boolean; /** closed, for this person: only a late line invoice, payment advice or TDS declaration, from Accounts */ shut?: boolean; onChanged: () => void; stepCode?: string
   canRemove?: boolean; stepLabel?: string
 }) {
   const [busy, setBusy] = useState('')
@@ -36,6 +37,8 @@ export function LifecycleStepFiles({ ffId, bookingType, slots, files, canUpload,
   const filing = useFeature('file_rules'), [never, setNever] = useState<Record<string, string>>({}), access = useAccess(), me = useCurrentUser()
   useEffect(() => { void neverMoved(ffId).then(setNever) }, [ffId, files, filing]) // SQL 3676
   const mayRemove = (f: DocFile) => !never[f.id] && (!filing || mayTakeOff(f, { id: me?.id, admin: String(me?.role) === 'admin', accounts: access.can('acc.receipts.use'), remove: access.can('rb.documents.remove.use') }))
+  const rights = { upload: access.can('rb.documents.upload.use'), invoices: access.can('rb.lifecycle.invoice_steps.use'), accounts: access.can('acc.receipts.use'), locked: shut }
+  const mayAdd = (key: string) => canUpload && (key === STEP_KEY ? !shut && (rights.upload || access.can('rb.lifecycle.step_files.use')) : mayUploadOnStep(key, rights))
   const { start: askFirst, panel: filingAsk } = useFilingAsk(ffId)
   const upload = async (key: string, list: File[]) => {
     if (key === STEP_KEY) return uploadTo(key, list)
@@ -44,10 +47,16 @@ export function LifecycleStepFiles({ ffId, bookingType, slots, files, canUpload,
   const uploadTo = async (key: string, list: File[]) => {
     if (list.length === 0) return
     setBusy(key); setErr(''); setNotes([])
-    const e = key === STEP_KEY && stepCode ? await uploadStepFiles(ffId, stepCode, list) : await uploadFiles(ffId, key as SlotKey, list, (n) => setNotes((was) => [...was, ...n]))
+    if (key === STEP_KEY && stepCode) { const e = await uploadStepFiles(ffId, stepCode, list); setBusy(''); if (e) setErr(e); onChanged(); return }
+    const r = await uploadMany(ffId, key as SlotKey, list, (n) => setNotes((was) => [...was, ...n])), e = uploadSaid(r)
     setBusy('')
     if (e) setErr(e)
-    else if (key === 'LINE_LOCAL_INV' || key === 'LINE_FREIGHT_INV') { window.dispatchEvent(new Event('purchase-docs-changed')); askForSale({ ffId, kind: key === 'LINE_LOCAL_INV' ? 'local' : 'freight', files: list.length }) }
+    if (r.done.length && (key === 'LINE_LOCAL_INV' || key === 'LINE_FREIGHT_INV')) {
+      window.dispatchEvent(new Event('purchase-docs-changed'))
+      // on a closed booking a sales invoice cannot be made, so the pop-up that offers one does not open
+      if (shut) setNotes((was) => [...was, 'Added. The booking stays closed: if the customer is to be billed for this, ask an Admin to open it.'])
+      else askForSale({ ffId, kind: key === 'LINE_LOCAL_INV' ? 'local' : 'freight', files: r.done.length })
+    }
     onChanged()
   }
   const open = async (f: DocFile) => {
@@ -88,7 +97,7 @@ export function LifecycleStepFiles({ ffId, bookingType, slots, files, canUpload,
               <button type="button" className="text-muted hover:text-body" title={`Download ${f.file_name}`} aria-label={`Download ${f.file_name}`} onClick={() => void download(f)}>
                 <Download size={12} aria-hidden="true" />
               </button>
-              {canUpload && f.kind === 'upload' && mayRemove(f) && (confirm === f.id ? (
+              {canUpload && !shut && f.kind === 'upload' && mayRemove(f) && (confirm === f.id ? (
                 <span className="inline-flex items-center gap-1">
                   <button type="button" className="font-semibold text-accent-coral hover:underline" disabled={busy === f.id} onClick={() => void remove(f)}>{busy === f.id ? 'Removing…' : 'Remove'}</button>
                   <button type="button" className="hover:underline" onClick={() => setConfirm(null)}>Keep</button>
@@ -102,8 +111,8 @@ export function LifecycleStepFiles({ ffId, bookingType, slots, files, canUpload,
           )}
         </span>
       ))}
-      {canUpload && ONE_FILE.has(key) && live.length > 0 && <span>Only one is allowed. {live.some((f) => never[f.id]) ? 'Take a wrong one off under purchase invoices on Invoicing.' : canRemove ? 'Remove it to upload another.' : ''}</span>}
-      {canUpload && !(ONE_FILE.has(key) && live.length > 0) && (
+      {mayAdd(key) && ONE_FILE.has(key) && live.length > 0 && <span>Only one is allowed. {live.some((f) => never[f.id]) ? 'Take a wrong one off under purchase invoices on Invoicing.' : canRemove && !shut ? 'Remove it to upload another.' : ''}</span>}
+      {mayAdd(key) && !(ONE_FILE.has(key) && live.length > 0) && (
         <>
           <input ref={(el) => { inputs.current[key] = el }} type="file" multiple={!ONE_FILE.has(key)} className="hidden" accept={ACCEPT}
             onChange={(e) => { void upload(key, Array.from(e.target.files ?? [])); e.target.value = '' }} />
@@ -117,7 +126,7 @@ export function LifecycleStepFiles({ ffId, bookingType, slots, files, canUpload,
   return (
     <div className="mt-2 space-y-1">
       {slots.map((slot) => row(slot, slotLabel(slot as SlotKey, bookingType), files.filter((f) => f.slot === slot && f.status !== 'Superseded'), 'not uploaded'))}
-      {stepCode && (canUpload || stepFiles.length > 0) && row(STEP_KEY, stepLabel, stepFiles, 'none yet')}
+      {stepCode && (mayAdd(STEP_KEY) || stepFiles.length > 0) && row(STEP_KEY, stepLabel, stepFiles, 'none yet')}
       {filingAsk}
       {err && <p role="alert" className="text-[12px] text-accent-coral">{err}</p>}
       {notes.length > 0 && <ul role="status" className="space-y-0.5 text-[12px] text-wa" data-testid="line-invoice-notes">{notes.map((n) => <li key={n}>{n}</li>)}</ul>}
