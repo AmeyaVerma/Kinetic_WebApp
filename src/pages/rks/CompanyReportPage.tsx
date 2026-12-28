@@ -25,7 +25,7 @@ import { downloadXlsx, sheetBrand } from '../../lib/dsrDownload'
 import { NV_PROFIT_RULE } from '../../lib/profitWords'
 import { fundsOf, localPlace, type FundRow, type ProfitRow } from '../../lib/companyFunds'
 import { useNoZoho } from '../../lib/zohoState'
-import { boxesOf, emptiesBack, inrShort, monthOf, routesOf, OWED_WORD, STAGE_WORD, sumInr, type BoxState, type OwedPart, type Report, type Ship, type Stage } from '../../lib/companyReport'
+import { billsWord, boxesAt, boxesOf, emptiesBack, inrShort, monthOf, routesOf, OWED_WORD, STAGE_WORD, sumInr, type BoxState, type OwedPart, type Report, type Ship, type Stage } from '../../lib/companyReport'
 import { mdMargin, sailedIn } from '../../lib/mdHomeKl'
 
 /**
@@ -98,7 +98,7 @@ const ymWord = (ym: string) => new Intl.DateTimeFormat('en-GB', { month: 'long',
 
 /** Port, then where the containers go: containers by stage. */
 function RouteTable({ ships, onPick }: { ships: Ship[]; onPick?: (dest: string) => void }) {
-  const n = (l: Ship[], st: Stage) => boxesOf(l.filter((s) => s.stage === st)) || <span className="text-text-muted">0</span>
+  const n = (l: Ship[], st: Stage) => boxesAt(l, st) || <span className="text-text-muted">0</span>
   return (
     <table className="w-full text-left text-[13px]" data-testid="route-table">
       <thead><tr className="border-b border-border text-[12px] text-text-muted"><th className="px-5 py-2 font-medium">Containers going to</th><th className="px-2 py-2 text-right font-medium">Arrived</th><th className="px-2 py-2 text-right font-medium">Sailed</th><th className="px-2 py-2 text-right font-medium max-sm:pr-4 sm:px-2">To sail</th><th className="px-5 py-2 text-right font-medium max-sm:hidden">Total</th></tr></thead>
@@ -353,7 +353,7 @@ function BlDo({ r, sp, set, save }: { r: Report; sp: URLSearchParams; set: (k: R
 }
 
 function Month({ r, ym, set }: { r: Report; ym: string; set: (k: Record<string, string | null>) => void }) {
-  const m = monthOf(r, ym), t = (l: Ship[]) => sheetWord(boxesOf(l), l.length), max = Math.max(1, ...m.weeks.map((w) => w.all)), byDate = m.here.filter((s) => s.byDate)
+  const m = monthOf(r, ym), t = (l: Ship[]) => sheetWord(boxesOf(l), l.length), max = Math.max(1, ...m.weeks.map((w) => w.all)), byDate = m.here.filter((s) => s.byDate), noZoho = useNoZoho()
   const now = r.today.slice(0, 7)
   return <div className="space-y-3">
     <Chips label="Month" value={ym} onPick={(v) => set({ m: v === now ? null : v })} items={[-1, 0, 1, 2].map((n) => ({ v: ymAdd(now, n), label: ymWord(ymAdd(now, n)) }))} />
@@ -367,7 +367,7 @@ function Month({ r, ym, set }: { r: Report; ym: string; set: (k: Record<string, 
         <Lines rows={[
           { k: 'o', label: 'Customers still owe on these arrivals', sub: plural(m.owedShips.length, 'booking'), v: inrShort(m.owed), tone: m.owed ? 'danger' : 'ok' },
           { k: 'n', label: 'Arrivals with no invoice made yet', sub: `${plural(boxesOf(m.notInvoiced), 'container')}, amount not known until invoiced`, v: m.notInvoiced.length },
-          { k: 'b', label: 'Line and vendor bills due this month', sub: r.noBills ? 'No bill is in the ERP' : `${plural(m.bills.length, 'bill')} open in Zoho`, v: r.noBills ? 'Not entered' : inrShort(sumInr(m.bills)), tone: m.bills.length ? 'danger' : undefined },
+          { k: 'b', label: 'Line and vendor bills due this month', sub: r.noBills ? 'No bill is in the ERP' : billsWord(m.bills, noZoho), v: r.noBills ? 'Not entered' : inrShort(sumInr(m.bills)), tone: m.bills.length ? 'danger' : undefined },
           { k: 'old', label: 'Bills still open from earlier', v: r.noBills ? 'Not entered' : inrShort(sumInr(r.payable.filter((p) => !!p.due && p.due.slice(0, 7) < ym))), tone: r.noBills ? undefined : 'danger' },
           { k: 'r', label: 'Received this month, with TDS', v: inrShort(m.received), tone: 'ok' },
           { k: 't', label: 'Tax invoices raised', sub: plural(m.billedOut.length, 'invoice'), v: inrShort(m.billedOut.reduce((a, i) => a + Number(i.inr ?? i.total), 0)) },

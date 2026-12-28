@@ -51,7 +51,7 @@ export interface Ship extends CrBooking {
 /** Every container is back at the depot: no BL and no DO holds anything up on this booking any more, whatever was not marked. */
 export const emptiesBack = (s: Pick<Ship, 'toClose' | 'states'>): boolean => s.toClose || (s.states.length > 0 && s.states.every((x) => x === 'back'))
 export interface Receivable { id: string; no: string; kind: string; party: string; date: D; due: D; inr: number; ff: D; ref: string; days: number; where: 'erp' | 'zoho'; part: OwedPart }
-export interface Payable { id: string; no: string; party: string; date: D; due: D; inr: number | null; days: number; ff: D; ref: string; /** the booking is read from the bill number in an uploaded line invoice */ guess: boolean }
+export interface Payable { id: string; no: string; party: string; date: D; due: D; inr: number | null; days: number; ff: D; ref: string; /** the booking is read from the bill number in an uploaded line invoice */ guess: boolean; /** an uploaded invoice whose bill is not in Zoho yet */ notInZoho?: boolean }
 
 const num = (iso: string) => Date.parse(iso.slice(0, 10) + 'T00:00:00Z') / 86_400_000
 export const daysBetween = (from: string, to: string) => Math.round(num(to) - num(from))
@@ -87,7 +87,7 @@ export function buildReport(d: CrData, today: string) {
   /* money out: open Zoho bills. An uploaded line invoice carries the bill number in its number or file name, which tells the booking. */
   const payable: Payable[] = d.zbills.filter((z) => z.inr >= 1 && !isSister(z.party)).map((z) => { const b = d.buys.find((x) => x.zb?.id === z.id), ff = z.ff ?? b?.ff ?? null; return { id: z.id, no: z.no, party: z.party ?? '', date: z.date, due: z.due, inr: z.inr, days: late(z.due), ff, ref: refOf.get(ff ?? '') ?? '', guess: !z.ff && !!b } })
   // uploaded line and vendor invoices with no bill in Zoho yet: to pay by the amount on the invoice itself; once the Zoho bill is in, only that one counts
-  for (const b of d.buys) if (!b.zb && b.rd && (b.rd.bal ?? 0) >= 1 && !isSister(b.vendor)) payable.push({ id: b.id, no: b.rd.no, party: b.vendor ?? '', date: b.rd.date ?? b.at, due: b.rd.due ?? null, inr: b.rd.bal!, days: late(b.rd.due ?? null), ff: b.ff, ref: refOf.get(b.ff ?? '') ?? '', guess: false })
+  for (const b of d.buys) if (!b.zb && b.rd && (b.rd.bal ?? 0) >= 1 && !isSister(b.vendor)) payable.push({ id: b.id, no: b.rd.no, party: b.vendor ?? '', date: b.rd.date ?? b.at, due: b.rd.due ?? null, inr: b.rd.bal!, days: late(b.rd.due ?? null), ff: b.ff, ref: refOf.get(b.ff ?? '') ?? '', guess: false, notInZoho: !b.bill })
   // and those whose amount could not be read
   const linePending: Payable[] = d.buys.filter((b) => !b.paid && !b.zb && !b.rd).map((b) => ({ id: b.id, no: b.no || b.file || 'Line invoice', party: b.vendor ?? '', date: b.at, due: null, inr: null, days: 0, ff: b.ff, ref: refOf.get(b.ff ?? '') ?? '', guess: false }))
   payable.sort((a, b) => b.days - a.days || (b.inr ?? 0) - (a.inr ?? 0))
@@ -184,6 +184,13 @@ export interface Urgent { key: string; title: string; sub: string; tab: 'money' 
 export type Report = ReturnType<typeof buildReport>
 
 export const boxesOf = (l: { n: number }[]) => l.reduce((a, s) => a + s.n, 0)
+/** Containers under one column of a stage table. The table has no Closed column: a closed booking has arrived. */
+export const boxesAt = (l: Ship[], st: Stage) => boxesOf(l.filter((s) => (s.stage === 'closed' ? 'arrived' : s.stage) === st))
+/** "14 bills open in Zoho", or how many of them are not there yet. Without a Zoho connection Zoho is not named. */
+export function billsWord(l: Payable[], noZoho = false): string {
+  const out = l.filter((p) => p.notInZoho).length, n = `${count(l.length, 'bill')} open`
+  return noZoho || !l.length ? n : out ? `${n}, ${out} not in Zoho yet` : `${n} in Zoho`
+}
 export const sumInr = (l: { inr: number | null }[]) => l.reduce((a, r) => a + (r.inr ?? 0), 0)
 /** ₹1.31 Cr, ₹43.7 L, ₹7,080 */
 export function inrShort(v: number): string {
