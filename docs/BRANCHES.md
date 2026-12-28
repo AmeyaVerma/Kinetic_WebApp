@@ -21,7 +21,7 @@ Nothing goes into `main` before Siddharth has said yes to that branch. Fedrex De
 | 009 | `fr/009-privacy-test` | Test only: the privacy page test knows that Fedrex has no portal; three access tests that every release check left out run again | Fedrex Dev | none | merged, 28 Dec, no website change | 112 of 112 | "Release: ... (Fedrex 009)" |
 | 010 | `fr/010-storage-by-job-type` | Storage tables for a kind of job order (DPD, Non-DPD, En-Block), and storage multiples for ODC, reefer and HAZ boxes | Fedrex Dev | 3911 | merged and live, 28 Dec | database rules, tariff tests, click-through on a local copy, 112 of 112 | "Release: ... (Fedrex 010)" |
 | 011 | `fr/011-drt-purchase-rates` | Purchase rates of DRT: handling by kind of job order, rail freight by weight, rail scanning, reworking, seal cutting; "Ceiling" is now "Sling" | Fedrex Dev | 3912 | merged and live, 28 Dec | database rules, purchase rate tests, click-through on a local copy, 112 of 112 | "Release: ... (Fedrex 011)" |
-| 012 | `fr/012-tariff-pages` | Tariffs and rates in the look of Local charges and Terminal tariff: one tab with four cards, a list beside one sheet, 20' and 40' side by side, history | Fedrex Dev | none | waiting for approval | click-through on a local copy, 112 of 112 | |
+| 012 | `fr/012-tariff-pages` | Tariffs and rates in the look of Local charges and Terminal tariff: one tab with four cards, a list beside one sheet, 20' and 40' side by side, history | Fedrex Dev | none | merged and live, 28 Dec | click-through on a local copy, 112 of 112 | "Release: ... (Fedrex 012)" |
 
 ## Kin/Rks (kr)
 

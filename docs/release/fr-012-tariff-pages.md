@@ -1,6 +1,6 @@
 # fr/012: tariff and purchase rate pages in the RKS and Kinetic look
 
-**Status: waiting for Siddharth's yes.** Fedrex only, website only, no database change. Built on fr/011, which goes first.
+**Status: LIVE, 28 Dec 2026, approved by Siddharth ("yes").** Fedrex only, website only, no database change. Built on fr/011, which goes first.
 
 ## What changed
 - Masters: the four tabs Tariffs, CFS purchase rates, Missing rates and Charges are one tab, "Tariffs and rates", with a card for each: Our tariff, CFS rates, Missing rates, Charge list. The old addresses still open the same pages.
