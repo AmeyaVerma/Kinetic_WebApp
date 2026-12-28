@@ -1,3 +1,4 @@
+import { SealsPage } from './SealsPage'
 import { lazy, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { MergedTabs } from '../../components/layout/MergedTabs'
@@ -35,6 +36,8 @@ export function FreeDaysMrPage() {
         // Siddharth 18 Dec: MNR tracking first, M&R repairs, and Free days & D&D last
         { key: 'tracking', label: t.tracking, show: open('nvocc') || open('freight'), render: () => <KlMnrTracking nvocc={open('nvocc')} freight={open('freight')} /> },
         { key: 'repairs', label: t.repairs, show: open('mnr'), render: () => <Guard module="mnr"><MnrPage /></Guard> },
+        // 28 Dec: the seals each depot has; NVOCC staff read it, M&R changes it
+        { key: 'seals', label: t.seals, show: open('mnr') || open('nvocc'), render: () => <SealsPage /> },
         { key: 'dnd', label: t.dnd, show: open('dnd'), render: () => <Guard module="dnd"><DndPage /></Guard> },
       ]} />
   )
