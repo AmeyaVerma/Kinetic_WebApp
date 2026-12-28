@@ -25,6 +25,7 @@ assert.deepEqual(KL_NAV.map((i) => [i.group, i.path, i.label]), [
   ['ff', '/freight', 'Bookings'],
   ['ff', '/mnr-tracking', 'MNR'],
   ['ff', '/delivery-orders', 'Delivery orders'],
+  ['ff', '/local-charges/lines', 'Local charges'],
   ['mnr', '/free-days?tab=repairs', 'Repairs'],
   ['mnr', '/free-days?tab=tracking', 'Tracking'],
   ['mnr', '/free-days?tab=seals', 'Seals'],
@@ -45,10 +46,10 @@ assert.deepEqual(KL_NAV.map((i) => [i.group, i.path, i.label]), [
 const order = KL_NAV_GROUPS.map((g) => g.key)
 assert.ok(KL_NAV.every((it, i) => i === 0 || order.indexOf(KL_NAV[i - 1].group) <= order.indexOf(it.group)), 'groups out of order'); ok('items sit in group order')
 const always = KL_NAV.filter((i) => !i.feature)
-assert.ok(always.length <= 22, 'too many rail items'); ok(`rail has ${always.length} items without a switch`)
+assert.ok(always.length <= 23, 'too many rail items'); ok(`rail has ${always.length} items without a switch`)
 assert.deepEqual(KL_NAV.filter((i) => i.feature).map((i) => [i.path, i.feature]), [['/bl-approvals', 'bl_approval_screen'], ['/delivery-orders', 'delivery_orders']]); ok('items of round two show only while their switch is on')
 assert.equal(new Set(KL_NAV.map((i) => i.path)).size, KL_NAV.length); ok('no duplicate paths')
-assert.deepEqual(KL_NAV.filter((i) => i.alone).map((i) => i.alone), ['Freight forwarding', 'Freight MNR']); ok('the freight lines have their full name outside their menu')
+assert.deepEqual(KL_NAV.filter((i) => i.alone).map((i) => i.alone), ['Freight forwarding', 'Freight MNR', 'Freight local charges']); ok('the freight lines have their full name outside their menu')
 for (const gone of ['/tracker', '/agents', '/customers', '/admin/safety', '/admin/database', '/help', '/requests', '/hr', '/agreements', '/portal/agent', '/dnd', '/mnr', '/bl', '/do'])
   assert.ok(!KL_NAV.some((i) => i.path === gone), `${gone} should not be on the rail`)
 ok('folded pages and RKS off-rail pages are not rail items')

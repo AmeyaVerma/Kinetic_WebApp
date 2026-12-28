@@ -145,7 +145,7 @@ const TABS = [
 
 /** Kinetic NVOCC booking (Siddharth 18 Dec): the RKS tabs and order. Containers & CRO, Container info and Container yard are one
     Container info tab; Parties and Product info sit on Shipment; Rates is Admin only; the activity log is History. */
-const KL_TAB_ALIAS: Record<string, string> = { agents: 'shipment', product: 'shipment', boxes: 'container', containers: 'container', yard: 'container', activities: 'container', documents: 'lifecycle', rates: 'rates', comment: 'comments' }
+const KL_TAB_ALIAS: Record<string, string> = { agents: 'shipment', product: 'shipment', boxes: 'container', containers: 'container', yard: 'container', activities: 'container', documents: 'lifecycle', rates: 'invoicing', comment: 'comments' }
 
 /** On the MD view a Kinetic NVOCC booking opens as "Booking at a glance"; "Open full booking" and links to a tab open the page below. */
 export function BookingDetailPage() {
@@ -514,7 +514,7 @@ function KlNvoccBody({ booking, klStatus, klWait, isAdmin, allocated, boxCount, 
       <KlCutoffStrip bookingId={booking.dbId} version={`${tab}:${entries.length}:${allocated.length}`} />
     </>
   )
-  const tabsPart = <KlNvoccTabs booking={booking} tab={tab} setTab={openTab} isAdmin={isAdmin} allocated={allocated} setBoxCount={setBoxCount} tabs={tabs} commentCount={commentCount} setCommentCount={setCommentCount}
+  const tabsPart = <KlNvoccTabs booking={booking} tab={tab} setTab={openTab} allocated={allocated} setBoxCount={setBoxCount} tabs={tabs} commentCount={commentCount} setCommentCount={setCommentCount}
     entries={entries} activitiesCount={activitiesCount} top={topOn ? { glance, may, onHold, rowRef: tabRow } : undefined}
     locked={!!booking.cancelled || klStatus === 'Closed' || klStatus === 'Cancelled'} />
   if (topOn) {
@@ -569,7 +569,6 @@ function useKlTabs(booking: import('../lib/types').Booking, isAdmin: boolean, bo
     { key: 'shipment', label: 'Shipment' },
     { key: 'container', label: 'Container info', badge: boxCount },
     { key: 'lifecycle', label: 'Lifecycle' },
-    ...(isAdmin ? [{ key: 'rates', label: 'Rates' }] : []),
     { key: 'invoicing', label: 'Invoicing' },
     { key: 'comments', label: commentCount ? `Comments ${commentCount}` : 'Comments' },
     { key: 'history', label: 'History' },
@@ -580,11 +579,11 @@ function useKlTabs(booking: import('../lib/types').Booking, isAdmin: boolean, bo
 }
 
 /**
- * Kinetic NVOCC booking tabs in the RKS order (Siddharth 18 Dec): Overview, Shipment, Container info, Lifecycle (with the documents since 28 Dec),
- * Rates (Admin), Invoicing, Comments, History. Old tab names in links (?tab=boxes, containers, agents, product, yard, documents) open the tab that holds them now.
+ * Kinetic NVOCC booking tabs in the RKS order (Siddharth 18 Dec): Overview, Shipment, Container info, Lifecycle (with the documents),
+ * Invoicing (with the costing), Comments, History. Old tab names in links (?tab=boxes, containers, agents, product, yard, documents, rates) open the tab that holds them now.
  */
-function KlNvoccTabs({ booking, tab: raw, setTab, isAdmin, allocated, setBoxCount, entries, activitiesCount, locked = false, tabs, setCommentCount, top }: {
-  booking: import('../lib/types').Booking; tab: string; setTab: (t: string, make?: KlBill) => void; isAdmin: boolean; allocated: string[]; locked?: boolean
+function KlNvoccTabs({ booking, tab: raw, setTab, allocated, setBoxCount, entries, activitiesCount, locked = false, tabs, setCommentCount, top }: {
+  booking: import('../lib/types').Booking; tab: string; setTab: (t: string, make?: KlBill) => void; allocated: string[]; locked?: boolean
   setBoxCount: (n: number) => void; entries: import('../lib/types').MilestoneEntry[]; activitiesCount: number
   tabs: { key: string; label: string; badge?: number }[]; commentCount: number; setCommentCount: (n: number) => void
   /** the new top is on: What is left and the papers come first on the Overview, and the stages stand at the top of the page only */
@@ -644,16 +643,10 @@ function KlNvoccTabs({ booking, tab: raw, setTab, isAdmin, allocated, setBoxCoun
           <KlContainerInfo booking={booking} allocated={allocated} onCount={setBoxCount} locked={locked} />
         )}
         {tab === 'lifecycle' && <KlLifecycleTab booking={booking} allocated={allocated} toPapers={raw === 'documents'} />}
-        {tab === 'rates' && isAdmin && (
-          <fieldset disabled={locked} className="min-w-0 space-y-4">
-            {locked && <LockedNote />}
-            <Card className="p-5"><KlRatesTab booking={booking} /></Card>
-          </fieldset>
-        )}
         {tab === 'invoicing' && (
           <Card className="p-5">
             <InvoicingTab
-              booking={booking}
+              booking={booking} locked={locked} toCosting={raw === 'rates'}
               milestones={{
                 defs: milestoneDefs(booking.direction).filter((d) => MILESTONE_TAB_MAP[d.key] === 'invoicing'),
                 entries,
@@ -674,15 +667,6 @@ function KlNvoccTabs({ booking, tab: raw, setTab, isAdmin, allocated, setBoxCoun
         )}
       </ErrorBoundary>
     </>
-  )
-}
-
-/** sweep 23: why the buttons on a closed or cancelled Kinetic NVOCC booking are greyed out. */
-function LockedNote() {
-  return (
-    <p className="rounded-card border border-line bg-surface-2/60 px-3 py-2 text-sm text-muted">
-      This booking is closed or cancelled, so its boxes and rates are read only.
-    </p>
   )
 }
 

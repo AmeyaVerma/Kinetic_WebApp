@@ -196,7 +196,10 @@ export function KlLifecycleView({ booking, allocated, papersIn, papersOf, hasPap
   const boxNos = useMemo(() => klBoxNos(booking, allocated), [booking, allocated])
   // S12: with the new top the steps stand under the eight stages, papers and money after them; without it in the three groups from before
   const byStage = useFeature('nv_booking_top')
-  const auto = useKlGlance(booking.dbId, byStage)?.auto
+  const glanceAuto = useKlGlance(booking.dbId, byStage)?.auto
+  // Siddharth, 28 Dec: the IGM number on the booking is the filing, so the step is done with it
+  const igmNo = booking.direction === 'Import' ? booking.igmNo?.trim() : '', igmDate = booking.igmDate || null
+  const auto = useMemo(() => (igmNo ? { ...glanceAuto, lc_igm_filed: igmDate } : glanceAuto), [glanceAuto, igmNo, igmDate])
   const states = useMemo(() => klStepStates(steps, lc.ticks, lc.marks, boxNos, auto), [steps, lc.ticks, lc.marks, boxNos, auto])
   const where = useKlStages(booking.dbId, states.filter((s) => s.done).length)
   const stageNo = byStage ? where?.stage_no ?? 0 : -1 // -1: the old rule, the first open step
