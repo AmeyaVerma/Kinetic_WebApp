@@ -20,7 +20,7 @@ import { useCredits } from '../../lib/cfs/useCredits'
 import { SMALL, toReceive } from '../../lib/cfs/money'
 import { nextNumber, seriesKey } from '../../lib/cfs/numbers'
 import { mergeSameItems } from '../../lib/cfs/mergeLines'
-import { jobTariff, tariffCharges, tariffRate, type TTariff } from '../../lib/cfs/tariff'
+import { jobTariff, storageFor, tariffCharges, tariffRate, type TTariff } from '../../lib/cfs/tariff'
 import { Modal } from '../../components/ui/Modal'
 import { Chip } from '../../components/cfs/ui'
 import { useIsAdminView } from '../../components/ui/AdminOnlyTag'
@@ -37,7 +37,7 @@ export function CfsInvoicePage() {
   const partners = usePartners(); const y = useYard()
   const invs = useRows<{ id: string; partner_code: string; invoice_no: string; proforma_no: string | null; status: string; deleted_at: string | null; job_order_id: string | null; paid_amount: number }>('cfs_invoices', { select: 'id, partner_code, invoice_no, proforma_no, status, deleted_at, job_order_id, paid_amount', limit: 20000 })
   const cfg = useConfig(); const { credits } = useCredits()
-  const tariffs = useRows<TTariff>('cfs_tariffs', { select: 'id, customer_id, customer_name, partner_code, version, start_date, status, storage_rate, free_days, source, storage_from', limit: 3000 }); const slabs = useRows<Slab>('cfs_tariff_slabs', { limit: 5000 })
+  const tariffs = useRows<TTariff>('cfs_tariffs', { select: 'id, customer_id, customer_name, partner_code, version, start_date, status, storage_rate, free_days, source, storage_from, standard_for', limit: 3000 }); const slabs = useRows<Slab>('cfs_tariff_slabs', { limit: 5000 })
   const tLines = useRows<TLineD>('cfs_tariff_lines', { limit: 5000 }); const tAdd = useRows<TAddonD>('cfs_tariff_addons', { limit: 5000 })
   const defs = useRows<ChargeDef>('cfs_charges', { order: 'sort', asc: true })
   const customers = useRows<Cust>('cfs_customers', { select: 'id, name, gstin, address, pan, state', order: 'name', asc: true, limit: 3000 })
@@ -121,7 +121,8 @@ export function CfsInvoicePage() {
       })
     }
     const boxes = boxesOf()
-    const ctx = { lines: tLines.rows, addons: tAdd.rows, defs: defs.rows, storageRate: tariffNow?.storage_rate ?? null, slabs: slabs.rows, storageFrom: tariffNow?.storage_from, freeDays: tariffNow?.free_days, today: upto, billed }
+    const st = storageFor(tariffNow, jo.jo_type, f.partner_code, f.invoice_date, { tariffs: tariffs.rows, slabs: slabs.rows, addons: tAdd.rows, lines: tLines.rows })
+    const ctx = { lines: tLines.rows, addons: tAdd.rows, defs: defs.rows, storageRate: st.tariff?.storage_rate ?? null, slabs: slabs.rows, storageFrom: st.tariff?.storage_from, freeDays: st.free, storageTid: st.tariff?.id, storageName: st.tariff?.customer_name, today: upto, billed }
     const res = boxes.map((c) => ({ c, s: containerServices(c as unknown as SvcBox, { ...jo, tariff_id: tid }, ctx) })).filter((r) => !billed.has(r.c.id) || r.s.rows.length)
     const fresh = mergeSameItems(groupServices(res.flatMap((r) => r.s.rows)).map((g) => ({ description: g.description, charge_code: g.code, qty: String(g.qty), rate: g.rate == null ? '' : String(g.rate), note: g.note, container_id: null })))
     setLines((p) => (storageOnly ? [...p.filter((l) => l.charge_code !== 'storage_per_day'), ...fresh.filter((l) => l.charge_code === 'storage_per_day')] : fresh))

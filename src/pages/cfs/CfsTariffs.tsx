@@ -12,7 +12,7 @@ import { NOT_SAVED, isSaved } from '../../lib/cfs/tariff'
 import type { Slab } from '../../lib/cfs/charges'
 import { SlabTable, TariffForm, storageWords } from './TariffForm'
 
-export interface Tariff { id: string; customer_id: string | null; customer_name: string; partner_code: string; name: string; version: number; start_date: string; free_days: number | null; storage_rate: number | null; status: string; source: string | null; notes: string | null; storage_from?: 'after_free' | 'day_one'; edited_at?: string | null; edited_by_name?: string | null }
+export interface Tariff { id: string; customer_id: string | null; customer_name: string; partner_code: string; name: string; version: number; start_date: string; free_days: number | null; storage_rate: number | null; status: string; source: string | null; notes: string | null; storage_from?: 'after_free' | 'day_one'; standard_for?: string | null; edited_at?: string | null; edited_by_name?: string | null }
 export interface TLine { id: string; tariff_id: string; cargo_type: string; delivery: string; jo_type: string; size: string; item_name: string; rate: number | null; free_days: number | null }
 export interface Charge { id: string; code: string; name: string; sac: string; gst_rate: number; mandatory: boolean; active: boolean; sort: number; group_name?: string | null; uom?: string | null; default_rate?: number | null; default_rate40?: number | null; applies_to?: 'sales' | 'purchase' | 'both' | null; review_status?: string | null; added_by_name?: string | null }
 export interface TAddon { id: string; tariff_id: string; code: string; label: string; size: string | null; unit: string | null; rate: number | null; multiplier: number | null }
@@ -34,12 +34,12 @@ export function CfsTariffs({ canEdit }: { canEdit: boolean }) {
   const reload = () => { tariffs.reload(); lines.reload(); addons.reload(); slabs.reload() }
   return (
     <>
-      <div className="mb-4 flex items-center justify-between"><p className="text-[13px] text-mut">One tariff per customer per CFS, with versions and a start date. Storage is one rate per day or rates by day slab; when empty it is typed on the invoice.</p>{canEdit && <Button onClick={() => setAdding(true)}>New tariff</Button>}</div>
+      <div className="mb-4 flex items-center justify-between"><p className="text-[13px] text-mut">One tariff per customer per CFS, with versions and a start date. Storage is one rate per day or rates by day slab; when empty it comes from the storage table for that kind of job order, if there is one.</p>{canEdit && <Button onClick={() => setAdding(true)}>New tariff</Button>}</div>
       <ErrorLine msg={tariffs.error} />
       <Table head={['Customer', 'CFS', 'Version', 'Start', 'Free days', 'Storage/day', 'Lines', 'Status']} loading={tariffs.loading} empty="No tariffs yet.">
         {list.map((t) => (
           <Tr key={t.id} onClick={() => setOpen(t.id === open ? null : t.id)}>
-            <Td bold>{t.customer_name}</Td><Td>{t.partner_code}</Td><Td>v{t.version}</Td><Td>{fmtDate(t.start_date)}</Td><Td>{t.free_days ?? ''}</Td><Td>{slabs.rows.some((s) => s.tariff_id === t.id) ? 'By slab' : t.storage_rate ?? ''}</Td>
+            <Td bold>{t.customer_name}</Td><Td>{t.partner_code}</Td><Td>v{t.version}</Td><Td>{fmtDate(t.start_date)}</Td><Td>{t.free_days ?? ''}</Td><Td>{slabs.rows.some((s) => s.tariff_id === t.id) ? 'By slab' : t.storage_rate ?? (tariffs.rows.some((x) => x.standard_for && x.status === 'active' && x.partner_code === t.partner_code) ? 'By job type' : '')}</Td>
             <Td>{lines.rows.filter((l) => l.tariff_id === t.id).length}</Td><Td><Chip tone={t.status === 'active' ? 'green' : 'gray'}>{t.status === 'active' ? 'Active' : 'Old version'}</Chip></Td>
           </Tr>
         ))}
@@ -50,12 +50,13 @@ export function CfsTariffs({ canEdit }: { canEdit: boolean }) {
           <p className="mb-3 text-[12.5px] text-mut">Free days {sel.free_days ?? '-'} · {storageWords(sel, slabs.rows)}{sel.edited_at ? ` · edited ${fmtDate(sel.edited_at)}${sel.edited_by_name ? ` by ${sel.edited_by_name}` : ''}` : ''}</p>
           <div className="grid gap-5 lg:grid-cols-2">
             <div>
-              <h3 className="mb-2 text-[13px] font-semibold text-mut">Handling and delivery</h3>
+              <h3 className="mb-2 text-[13px] font-semibold text-mut">{sel.standard_for ? 'Who it is for' : 'Handling and delivery'}</h3>
+              {sel.standard_for ? <Note>Storage on every {sel.standard_for === 'Enbloc' ? 'En-Block' : sel.standard_for} job order at {sel.partner_code} whose customer has no storage rate of their own. Handling and the other charges still come from the customer’s tariff.</Note> :
               <Table head={['Cargo', 'Delivery', 'Type', 'Size', 'Rate', 'Free days']}>
                 {lines.rows.filter((l) => l.tariff_id === sel.id).sort((a, b) => (a.delivery + a.jo_type + a.size).localeCompare(b.delivery + b.jo_type + b.size)).map((l) => (
                   <Tr key={l.id}><Td>{l.cargo_type}</Td><Td>{l.delivery}</Td><Td>{l.jo_type}</Td><Td>{l.size} ft</Td><Td right>{l.rate == null ? '' : inr(l.rate)}</Td><Td>{l.free_days ?? ''}</Td></Tr>
                 ))}
-              </Table>
+              </Table>}
             </div>
             <div>
               <div className="mb-4"><SlabTable t={sel} slabs={slabs.rows} /></div>
@@ -83,8 +84,9 @@ export async function dropTariff(id: string): Promise<string> {
   return error || !data?.length ? ' An unfinished tariff was left behind: tell an Admin before invoicing.' : ''
 }
 
+const KINDS = [{ id: 'DPD', name: 'DPD' }, { id: 'Non-DPD', name: 'Non-DPD' }, { id: 'Enbloc', name: 'En-Block' }]
 export function NewTariff({ tenant, customers, onClose, onDone }: { tenant: string; customers: { id: string; name: string }[]; onClose: () => void; onDone: (id: string) => void }) {
-  const [cust, setCust] = useState('')
+  const [cust, setCust] = useState(''); const [kind, setKind] = useState('')
   // 20 Dec: a customer added from the picker is used at once, before the list reloads
   const [added, setAdded] = useState<{ id: string; name: string }[]>([]); const [addCust, setAddCust] = useState<string | null>(null)
   const [cfs, setCfs] = useState('MSWC')
@@ -92,6 +94,12 @@ export function NewTariff({ tenant, customers, onClose, onDone }: { tenant: stri
   const [stor, setStor] = useState('')
   const [err, setErr] = useState<string | null>(null)
   const save = async () => {
+    if (kind) {
+      const label = KINDS.find((k) => k.id === kind)!.name
+      const { data, error } = await supabase.from('cfs_tariffs').insert({ tenant_id: tenant, customer_id: null, customer_name: `Every customer, ${label}`, partner_code: cfs, name: `Storage, ${label} · ${cfs}`, standard_for: kind, storage_from: 'day_one', free_days: free.trim() === '' ? null : Number(free), source: 'Created in the app' }).select('id').single()
+      if (error) { setErr(/cfs_tariffs_one_standard/.test(error.message) ? `There is a ${cfs} storage table for ${label} already. Open it in the list and press Edit rates.` : error.message); return }
+      toast('Storage table created: now enter the slabs with Edit rates'); onDone(data.id); return
+    }
     const c = [...customers, ...added].find((x) => x.id === cust)
     if (!c) { setErr('Pick the customer.'); return }
     // one running tariff per customer per CFS: with two, a job order could take the wrong rates
@@ -109,10 +117,11 @@ export function NewTariff({ tenant, customers, onClose, onDone }: { tenant: stri
     <Modal open onClose={onClose} title="New tariff" subtitle="One per customer per CFS" footer={<div className="flex gap-2"><Button variant="secondary" onClick={onClose}>Cancel</Button><Button onClick={save}>Create</Button></div>}>
       <ErrorLine msg={err} />
       <div className="grid gap-4">
-        <Lab label="Customer"><Pick noun="customer" none="Pick…" value={cust} onChange={setCust} opts={[...customers, ...added].map((c) => ({ id: c.id, name: c.name }))} onAdd={(t) => setAddCust(t)} /></Lab>
+        <Lab label="For"><Select value={kind} onChange={(e) => setKind(e.target.value)}><option value="">One customer</option>{KINDS.map((k) => <option key={k.id} value={k.id}>Storage for every {k.name} job order</option>)}</Select></Lab>
+        {!kind && <Lab label="Customer"><Pick noun="customer" none="Pick…" value={cust} onChange={setCust} opts={[...customers, ...added].map((c) => ({ id: c.id, name: c.name }))} onAdd={(t) => setAddCust(t)} /></Lab>}
         <Lab label="CFS"><Select value={cfs} onChange={(e) => setCfs(e.target.value)}><option>MSWC</option><option>DRT</option></Select></Lab>
         <Lab label="Free days"><Input value={free} onChange={(e) => setFree(e.target.value)} /></Lab>
-        <Lab label="Storage rate per day (optional)"><Input inputMode="decimal" value={stor} onChange={(e) => setStor(e.target.value)} /></Lab>
+        {!kind && <Lab label="Storage rate per day (optional)"><Input inputMode="decimal" value={stor} onChange={(e) => setStor(e.target.value)} /></Lab>}
       </div>
       {addCust !== null && <AddZohoPartyModal table="cfs_customers" initial={addCust} onClose={() => setAddCust(null)} onDone={(id, name) => { setAdded((p) => [...p, { id, name }]); setCust(id); setAddCust(null) }} />}
     </Modal>
