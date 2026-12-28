@@ -41,7 +41,7 @@ function steps(r: DoRow, t: DoTurn) {
   return [
     { on: !!r.line_inv_on, alert: t.act === 'upload' && !r.line_inv_on, label: dayOr(r.line_inv_on, "Line's local invoice came in on", r.line_freight_on ? "Only the line's freight invoice is in" : "Line's invoice not in yet") },
     { on: sent, label: r.missing.length ? `Our ${r.missing.join(' and ')} invoice is not made` : r.approval ? 'Proforma waits for approval' : r.unsent ? 'Proforma not sent for approval' : 'Our invoices are made' },
-    { on: r.paid, label: r.paid ? 'Customer has paid' : 'Customer has not paid in full' },
+    { on: r.paid, label: !r.paid ? 'Customer has not paid the freight and local invoices' : r.extra_open ? `Freight and local paid. Additional still to be paid: ${r.extra_open}` : 'Customer has paid' },
     { on: !!r.line_paid_on, label: dayOr(r.line_paid_on, 'Line paid on', 'Line not marked as paid') },
     { on: !!r.do_in_on, label: dayOr(r.do_in_on, 'DO came in on', 'DO not in yet') },
     { on: !!r.do_out_on, label: dayOr(r.do_out_on, 'DO released on', 'DO not released') },
@@ -167,7 +167,7 @@ function List() {
               <tbody className="divide-y divide-border">
                 {shown.map(({ r, t }) => (
                   <tr key={r.id} data-slide={`t${r.id}`} className={`hover:bg-accent-tint/40 ${held?.out?.includes(r.id) ? 'dm-leave' : ''}`}>
-                    <td className="max-w-[270px] py-3 pl-6 pr-3"><Link to={`/freight/${r.id}?tab=lifecycle`} className="font-semibold text-text hover:underline">{r.ref}</Link><span className="block text-[12.5px] text-text-muted">{about(r)}</span></td>
+                    <td className="max-w-[270px] py-3 pl-6 pr-3"><Link to={`/freight/${r.id}?tab=lifecycle`} className="font-semibold text-text hover:underline">{r.ref}</Link><span className="block text-[12.5px] text-text-muted">{about(r)}</span>{r.extra_open && <span className="block text-[12.5px] text-text-muted" data-testid="do-extra">Additional still to be paid: {r.extra_open}</span>}</td>
                     {steps(r, t).map((s, i) => <td key={i} className="px-2 py-3"><StepDot {...s} fresh={fresh(r, i)} />{i === 3 && <div>{takeBack(r)}</div>}</td>)}
                     <td className="whitespace-nowrap px-2 py-3">{free(r)}</td>
                     <td className="px-2 py-3">{turnPill(t)}</td>
@@ -180,7 +180,7 @@ function List() {
               {shown.map(({ r, t }) => (
                 <li key={r.id} data-slide={`c${r.id}`} className={`space-y-3 px-4 py-4 ${held?.out?.includes(r.id) ? 'dm-leave' : ''}`}>
                   <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0"><Link to={`/freight/${r.id}?tab=lifecycle`} className="inline-block py-0.5 text-[15px] font-semibold text-text">{r.ref}</Link><span className="block text-[13px] text-text-muted">{about(r)}</span></div>
+                    <div className="min-w-0"><Link to={`/freight/${r.id}?tab=lifecycle`} className="inline-block py-0.5 text-[15px] font-semibold text-text">{r.ref}</Link><span className="block text-[13px] text-text-muted">{about(r)}</span>{r.extra_open && <span className="block text-[13px] text-text-muted">Additional still to be paid: {r.extra_open}</span>}</div>
                     <div key={t.act} className="shrink-0">{button(r, t)}</div>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">{turnPill(t)}</div>
@@ -194,7 +194,7 @@ function List() {
           </div>}
       </Card>
       {kl && open('do_desk') && <p className="px-1 text-[13px] text-text-muted">NVOCC delivery orders, which we issue ourselves, are on the <Link className="font-semibold text-link hover:underline" to="/documents?tab=do">DO desk</Link>.</p>}
-      <p className="px-1 text-[12.5px] text-text-muted">A DO can be released once every invoice on the booking is paid. An Admin can release it earlier, with a reason, on the booking's Lifecycle.</p>
+      <p className="px-1 text-[12.5px] text-text-muted">A DO can be released once the freight invoice and the local invoice are paid. An additional local invoice can be paid later. An Admin can release it earlier, with a reason, on the booking's Lifecycle.</p>
     </OpsPage>
   )
 }

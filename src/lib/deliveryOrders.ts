@@ -14,6 +14,8 @@ export interface DoRow {
   line_inv_on: string | null; line_freight_on: string | null
   /** our sales invoices that do not exist yet: freight, local */
   missing: string[]; approval: boolean; unsent: boolean
+  /** paid: the freight and the main local invoice. extra_open: additional local invoices still to be paid, which the DO does not wait for (SQL 4016) */
+  extra_open?: string | null
   paid: boolean; credit_wait: boolean; may_release: boolean
   /** the HBL says Prepaid, so there is no freight invoice and only an admin releases this DO, with a reason */
   prepaid?: boolean

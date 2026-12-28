@@ -32,7 +32,7 @@ const offline = [...runs, ...files.filter((f) => f.endsWith('.test.mjs') && !tak
 // database suites that make their own throwaway database
 const OWN_DB = files.filter((f) => f.endsWith('-db.sh') && !/\$\{1/.test(fs.readFileSync(f, 'utf8'))).concat('tests/release/sql-syntax.sh')
 // suites on a local copy; everything they plant is rolled back
-const COPY_SQL = ['access/features-db', 'access/sets-db', 'access/phone-db', 'access/small-db', 'access/open-doors-db', 'access/health-check-db', 'hr/kl-salary-db', 'morning/kl-morning-db', 'morning/final-place-db', 'portal/kl-roles-db', 'weekly/kl-weekly-db',
+const COPY_SQL = ['payments/do-after-main-db', 'access/features-db', 'access/sets-db', 'access/phone-db', 'access/small-db', 'access/open-doors-db', 'access/health-check-db', 'hr/kl-salary-db', 'morning/kl-morning-db', 'morning/final-place-db', 'portal/kl-roles-db', 'weekly/kl-weekly-db',
   'kinetic/agent-soa-db', 'kinetic/agree-review-db', 'kinetic/own-ports-db', 'kinetic/port-invoice-db', 'kinetic/speed-db', 'kinetic/cross-trade-db', 'kinetic/boxes-follow-db', 'kinetic/fleet-follows-db', 'kinetic/says-missing-db', 'kinetic/report-stage-db', 'kinetic/last-join-db', 'kinetic/last-check-db', 'kinetic/whole-way-db'].map((f) => `tests/${f}.sql`)
 // written for the ERP before the customer and agent portals: the portals close the old portal calls these suites use, and tests/portal and tests/kinetic/kl-portal-db.sh cover the new ones
 const BEFORE_PORTALS = ['access/features-db', 'access/open-doors-db', 'access/health-check-db', 'portal/kl-roles-db', 'kinetic/agent-soa-db', 'kinetic/own-ports-db', 'kinetic/whole-way-db'].map((f) => `tests/${f}.sql`)

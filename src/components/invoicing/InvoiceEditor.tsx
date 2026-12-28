@@ -26,7 +26,7 @@ import { DocsMissingNote } from './DocsMissing'
 import { docsMissingTarget, docsTabHref, missingText, useDocsMissing } from '../../lib/docsMissing'
 import { buildInvoicePdf, InvoicePdfButton } from './InvoicePdfButton'
 import { featureOn, useFeature } from '../../lib/features'
-import { BILL_NAME, freightBack, isLocalBill, startLeft, startType, type BillType } from '../../lib/billType'
+import { billsLocal, BILL_NAME, freightBack, isLocalBill, startLeft, startType, type BillType } from '../../lib/billType'
 import { asksReason } from '../../lib/invoiceReason'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { BRAND, useCompanyKind, useFfKind } from '../../lib/company'
@@ -92,6 +92,7 @@ export interface InvoiceRow {
   zoho_exception_reason: string | null
   discount_approved_by: string | null
   saved_at: string | null
+  created_at?: string
   /** SQL 2960: which Lifecycle billing step it stands on */
   bill_type?: BillType | null
 }
@@ -437,11 +438,23 @@ export function InvoiceEditor({
   }
   const typed = docType === 'sales' && !against && !!(booking?.id ?? ff?.id ?? row?.booking_id ?? row?.ff_shipment_id)
   const nvTypes = useFeature('nv_bill_types') && klNvocc && !!(booking?.id ?? row?.booking_id) // SQL 3673: Detention, Repair recovery, and a freight invoice for each customer
-  const billType = billPick ?? row?.bill_type ?? startType(lines.map((l) => l.name), nvTypes)
+  // SQL 4016: a second local invoice starts as an additional one, which the DO does not wait for. undefined while it is read
+  const [hasLocal, setHasLocal] = useState<boolean | undefined>(undefined)
+  const onFf = ff?.id ?? row?.ff_shipment_id ?? null, onBk = onFf ? null : booking?.id ?? row?.booking_id ?? null, untyped = typed && coKind !== 'fedrex' && !row?.bill_type && !(invoiceId && !row)
+  useEffect(() => {
+    if (!untyped || !(onFf || onBk)) { setHasLocal(false); return }
+    let live = true
+    setHasLocal(undefined)
+    void Promise.resolve(supabase.from('invoices').select('id, created_at, bill_type, doc_kind, status, made_in_erp, document_request_id, deleted_at, invoice_lines(particulars)').eq('type', 'AR').eq(onFf ? 'ff_shipment_id' : 'booking_id', (onFf ?? onBk)!))
+      .then(({ data }) => { if (live) setHasLocal(billsLocal((data ?? []) as Parameters<typeof billsLocal>[0], row ? { id: row.id, created_at: row.created_at } : null)) }, () => { if (live) setHasLocal(false) })
+    return () => { live = false }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [untyped, onFf, onBk, row?.id])
+  const billType = billPick ?? row?.bill_type ?? startType(lines.map((l) => l.name), nvTypes, !!hasLocal)
   // 26 Dec (SQL 3602): a Local invoice is filled from the local charges, and each local line is checked against them and against last time
   const lc = useLocalOnInvoice({
     on: typed && !locked && canEdit && !isNoteDoc(row?.doc_kind), ffId: ff?.id ?? row?.ff_shipment_id ?? null, bookingId: booking?.id ?? row?.booking_id ?? null, partyId: party?.id ?? null, date, currency, invoiceId: row?.id ?? invoiceId ?? null,
-    lines, setLines, local: isLocalBill(billType), auto: !row && !invoiceId && (!prefillLines?.length || !!tookOut) && (pickBooking ? billPick === 'local' : billType === 'local'), percentDiscount: isRks, zeroGst: isSezTreatment(party?.gstTreatment),
+    lines, setLines, local: isLocalBill(billType), auto: !row && !invoiceId && (!prefillLines?.length || !!tookOut) && (pickBooking ? billPick === 'local' : billType === 'local' && (billPick === 'local' || hasLocal === false)), percentDiscount: isRks, zeroGst: isSezTreatment(party?.gstTreatment),
   })
 
   // after the lines a Local invoice filled by itself are gone again (useLocalOnInvoice)
@@ -691,7 +704,7 @@ export function InvoiceEditor({
           void pickBooking(b).then((start) => { if (start?.length) { started.current = start; setLines((ls) => (ls.length ? ls : start)) } })
         }} /> : <div className={fieldBox}>{booking?.ref ?? ff?.ref ?? (pickBooking ? 'No booking' : '—')}</div>}</div>
         {typed && <div><span className={label}>Invoice type</span>{locked ? <div className={fieldBox}>{BILL_NAME[billType]}</div>
-          : <select aria-label="Invoice type" value={billType} onChange={(e) => pickBill(e.target.value as BillType)} data-testid="invoice-bill-type" title={nvTypes ? 'Files the invoice on that Lifecycle step. One freight invoice for each customer; local ones can be many.' : 'Files the invoice on that Lifecycle step. One freight invoice per booking; local ones can be many.'} className={`${fieldBox} w-full bg-surface`}><option value="freight">Freight invoice ({nvTypes ? 'one for each customer' : 'one per booking'})</option><option value="local">Local invoice</option><option value="additional_local">Additional local invoice</option>{nvTypes && <><option value="detention">Detention invoice</option><option value="repair">Repair recovery invoice</option></>}</select>}</div>}
+          : <select aria-label="Invoice type" value={billType} onChange={(e) => pickBill(e.target.value as BillType)} data-testid="invoice-bill-type" title={nvTypes ? 'Files the invoice on that Lifecycle step. One freight invoice for each customer; local ones can be many. The DO waits for the freight and the local invoice, not for an additional local one.' : 'Files the invoice on that Lifecycle step. One freight invoice per booking; local ones can be many. The DO waits for the freight and the local invoice, not for an additional local one.'} className={`${fieldBox} w-full bg-surface`}><option value="freight">Freight invoice ({nvTypes ? 'one for each customer' : 'one per booking'})</option><option value="local">Local invoice</option><option value="additional_local">Additional local invoice</option>{nvTypes && <><option value="detention">Detention invoice</option><option value="repair">Repair recovery invoice</option></>}</select>}</div>}
         <div><span className={label}>Rate source</span><div className={fieldBox}>{rateSource}</div></div>
       </div>
       {isRks && row?.id && <InvoicePo invoiceId={row.id} number={(row as { customer_po_number?: string | null }).customer_po_number ?? null} docPath={(row as { customer_po_path?: string | null }).customer_po_path ?? null} docName={(row as { customer_po_name?: string | null }).customer_po_name ?? null} onSaved={() => { void supabase.from('invoices').select('*').eq('id', row.id).maybeSingle().then(({ data }) => { if (data) setRow(data as InvoiceRow) }) }} />}

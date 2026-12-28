@@ -76,7 +76,7 @@ export const HELP_TOPICS: HelpTopic[] = [
     steps: [
       { title: 'Issue the HBL', body: 'Every HBL is issued from Mumbai on the booking\'s Documents tab. Open Documents, then BL & manifest, to see every HBL and where it stands.' },
       { title: 'Changes from agents', body: 'An agent asks for a change from the portal. The change becomes a new version only when Kinetic approves it; the old version stays in history.' },
-      { title: 'Release the DO', body: 'On an import, the DO desk lists delivery orders. A DO is issued only when the invoice is paid or an Admin approves it.' },
+      { title: 'Release the DO', body: 'On an import, the DO desk lists delivery orders. A DO is issued only when the freight and local invoices are paid or an Admin approves it. An additional local invoice can be paid later.' },
     ] },
   // 26 Dec (S33): the NVOCC work of round one and two, in the words of the screens
   { slug: 'kl-my-work', group: 'NVOCC (Kinetic)', only: ['kinetic'], title: 'My work today', summary: 'Your own list for the day, most urgent first.',
@@ -102,7 +102,7 @@ export const HELP_TOPICS: HelpTopic[] = [
     ] },
   { slug: 'kl-release-rule', group: 'NVOCC (Kinetic)', only: ['kinetic'], title: 'When a House BL or a DO may go', summary: 'What has to be in order first, and what an Admin can pass.',
     steps: [
-      { title: 'What is looked at', body: 'The House BL goes once every invoice of the booking is made and paid. The DO goes once the invoices are paid, the House BL is back or surrendered, and the DO of the line is here where one is needed.\nThe booking says in one line what is still missing.' },
+      { title: 'What is looked at', body: 'The House BL goes once every invoice of the booking is made and paid. The DO goes once the freight and local invoices are paid (an additional local invoice can be paid later), the House BL is back or surrendered, and the DO of the line is here where one is needed.\nThe booking says in one line what is still missing.' },
       { title: 'Freight paid at the other end', body: 'Where our agent collects the money, the agent has to confirm it first. See Agent has collected.' },
       { title: 'Release before payment', body: 'Press Ask Admin and write the reason. An Admin can pass unpaid or missing invoices and the agent\'s confirmation. No amount goes with the request.\nWhat was missing at that moment is passed. Another invoice made later is asked for again.' },
     ] },

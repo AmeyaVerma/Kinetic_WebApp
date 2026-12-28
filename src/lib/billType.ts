@@ -7,14 +7,17 @@ export const BILL_NAME: Record<BillType, string> = { freight: 'Freight invoice',
 /** The local charges are filled into and checked on these only. */
 export const isLocalBill = (t: BillType) => t === 'local' || t === 'additional_local'
 
-/** The type a new invoice starts with, from its lines. The D&D and repair desks write "Detention <box>" and "M&R MR-<no>" lines. */
-export function startType(names: string[], nvTypes: boolean): BillType {
+/** Terminal handling is what a main local invoice always has. */
+const hasThc = (names: (string | null)[]): boolean => names.some((n) => /terminal handling|\b[do]?thc\b/i.test(n ?? ''))
+/** The type a new invoice starts with, from its lines. The D&D and repair desks write "Detention <box>" and "M&R MR-<no>" lines.
+ * `hasLocal`: the booking has a local invoice already, so another local one is an additional one, which the DO does not wait for (SQL 4016). */
+export function startType(names: string[], nvTypes: boolean, hasLocal = false): BillType {
   const lines = names.map((n) => n.trim()).filter(Boolean)
   if (nvTypes && lines.length) {
     if (lines.every((n) => /^(detention|demurrage)\b/i.test(n))) return 'detention'
     if (lines.every((n) => /^(M&R\b|(container )?(repair|damage))/i.test(n))) return 'repair'
   }
-  return lines.some(isFreightLine) ? 'freight' : 'local'
+  return lines.some(isFreightLine) ? 'freight' : hasLocal && !hasThc(lines) ? 'additional_local' : 'local'
 }
 
 type StartLine = Pick<EditorLine, 'key' | 'name' | 'qty' | 'rate' | 'currency'> & Partial<Pick<EditorLine, 'narration' | 'discount' | 'discountPct'>>
@@ -25,6 +28,13 @@ export function startLeft(now: StartLine[], start: StartLine[]): string[] {
 }
 /** Freight is chosen again: the freight lines that Local took out stand first, before what was added meanwhile. Not when freight was typed in by hand since. */
 export const freightBack = <T extends { name: string }>(now: T[], tookOut: T[]): T[] => (now.some((l) => isFreightLine(l.name)) ? now : [...tookOut, ...now])
+
+type Billed = { id?: string; created_at?: string | null; type?: string | null; bill_type?: string | null; doc_kind?: string | null; status?: string | null; made_in_erp?: boolean | null; document_request_id?: string | null; deleted_at?: string | null; invoice_lines?: { particulars: string | null }[] | null }
+/** Does the booking have its main local invoice already: typed Local, with terminal handling, or made before `me`? The same rule as the database's (SQL 4016). */
+export const billsLocal = (rows: Billed[], me?: { id: string; created_at?: string | null } | null): boolean =>
+  rows.some((r) => r.id !== me?.id && !r.deleted_at && !r.document_request_id && !['Cancelled', 'Void'].includes(String(r.status ?? '')) && (r.doc_kind === 'Tax Invoice' ? r.status !== 'Draft' : r.doc_kind === 'Proforma' && r.made_in_erp !== false)
+    && (r.bill_type === 'local' || hasThc((r.invoice_lines ?? []).map((l) => l.particulars)) || !me?.created_at || !r.created_at || Date.parse(r.created_at) < Date.parse(me.created_at))
+    && (r.bill_type ? r.bill_type === 'local' : !!r.invoice_lines?.length && !r.invoice_lines.some((l) => /freight/i.test(l.particulars ?? '') && !/certificate/i.test(l.particulars ?? '')) && !r.invoice_lines.every((l) => /detention|demurrage|damage|repair/i.test(l.particulars ?? ''))))
 
 /** Is the ocean freight of a booking on a sales invoice already? Then a new one starts as a local invoice. */
 export const billsFreight = (rows: { bill_type?: string | null; doc_kind?: string | null; status?: string | null; deleted_at?: string | null; invoice_lines?: { particulars: string | null }[] | null }[]): boolean =>

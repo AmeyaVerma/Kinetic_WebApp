@@ -137,7 +137,7 @@ export function whatIsLeft(g: Glance, next: NextStep | null, docs: string[], may
   if (!g.import && !g.sailed && g.cutoff && g.gated < g.boxes) add(1, { key: 'gate', title: `${n(g.boxes - g.gated, 'container')} to gate in`, sub: `Cut-off ${shortDay(g.cutoff, t)}`, chip: daysChip(g.cutoff, t) })
   if (g.freight_missing) add(g.sailed ? 2 : 7, { key: 'freight', title: 'Freight invoice not made', sub: g.import ? 'Needed before the DO is released' : 'Needed before closing', go: go('Make', 'invoicing') })
   if (g.local_missing) add(g.arrived ? 2 : 7, { key: 'local', title: 'Local invoice not made', sub: g.import ? 'Needed before the DO is released' : 'Needed before closing', go: go('Make', 'invoicing') })
-  if (g.pay === 'Pending') add(g.arrived ? 2 : 6, { key: 'pay', title: 'Customer has not paid everything', sub: g.import ? 'The DO goes out once every invoice is paid' : 'Needed before closing', go: go('Open', 'invoicing') })
+  if (g.pay === 'Pending') add(g.arrived ? 2 : 6, { key: 'pay', title: 'Customer has not paid everything', sub: g.import ? 'The DO goes out once the freight and local invoices are paid' : 'Needed before closing', go: go('Open', 'invoicing') })
   if (g.import && !g.do_on && !g.do_skipped) {
     if (g.terms_missing) add(g.arrived ? 2 : 6, { key: 'terms', title: 'House BL not marked Prepaid or Collect', sub: 'It decides who collects the freight. Needed before the DO is released', go: go('Enter', 'shipment') })
     if (g.agent_collects && !g.agent_on) add(g.arrived ? 2 : 6, { key: 'agent', title: "Agent's confirmation not marked", sub: 'The House BL is Prepaid, so the agent collects the freight. The DO waits for the confirmation', go: go('Mark', 'lifecycle') })
