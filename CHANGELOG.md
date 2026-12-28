@@ -22,6 +22,17 @@ Built in Kin/Rks Dev (`kr/049`). RKS.
 
 **Roll back:** revert the merge commit of `kr/049`, then `4023_undo.sql` if the database part has to go too (it stops when data was already typed).
 
+## 28 Dec 2026: Fedrex storage by kind of job order
+
+Built in Fedrex Dev (`fr/010`). Fedrex only.
+
+- **010** A storage table can be made for every DPD, Non-DPD or En-Block job order. It is used when the customer's own tariff has no storage rate.
+- Storage multiples for ODC, FR and OT, and for Reefer, HAZ and Tank now count on the invoice, and can be changed on the tariff form.
+
+**Live steps:** SQL 3911 first, then the website.
+
+**Roll back:** revert the merge commit of `fr/010`, then `3911_undo.sql`.
+
 ## 28 Dec 2026: New Kinetic menu
 
 Built in Kin/Rks Dev (`kr/041`). Kinetic.

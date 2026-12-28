@@ -12,7 +12,7 @@ import { BulkBar, BulkNote, runMany, useStep, useTicks, type BulkResult } from '
 import { Stat } from '../../components/ops/ui'
 import { FxHeroFigures } from '../../components/cfs/FxCards'
 import { CfsInModal, NoticeModal, noticeDue, type Notice } from '../../components/cfs/YardModals'
-import { jobTariff, type TTariff } from '../../lib/cfs/tariff'
+import { jobTariff, storageFor, type TTariff } from '../../lib/cfs/tariff'
 import { FreeDaysBar } from '../../components/ui/Moments'
 import { useBackState } from '../../lib/backState'
 
@@ -137,7 +137,7 @@ export function CfsCustomsPage() {
   const y = useYard(); const can = useCan(); const step = useStep()
   const lines = useRows<TLineD>('cfs_tariff_lines', { limit: 5000 })
   const addons = useRows<TAddonD>('cfs_tariff_addons', { limit: 5000 })
-  const tariffs = useRows<TTariff>('cfs_tariffs', { select: 'id, customer_id, customer_name, partner_code, version, start_date, status, storage_rate, free_days, source, storage_from', limit: 3000 })
+  const tariffs = useRows<TTariff>('cfs_tariffs', { select: 'id, customer_id, customer_name, partner_code, version, start_date, status, storage_rate, free_days, source, storage_from, standard_for', limit: 3000 })
   const slabs = useRows<Slab>('cfs_tariff_slabs', { limit: 5000 }); const defs = useRows<ChargeDef>('cfs_charges')
   const [err, setErr] = useState<string | null>(null)
   const [f, setF] = useBackState<'todo' | 'all'>('cfs-customs.f', 'todo')
@@ -156,7 +156,7 @@ export function CfsCustomsPage() {
   const t = useTicks(rows.map((r) => r.c.id)); const [res, setRes] = useState<BulkResult | null>(null)
   const setMany = async (p: Pat, what: string, done: string) => { setErr(null); setRes(await runMany(rows.filter((r) => t.has(r.c.id)), done, (r) => step(r, p as Record<string, unknown>, 'customs', what))); t.clear(); y.reload() }
   // the same tariff and rules as the invoice: the customer on the job order
-  const services = (r: YardRow) => { const tf = jobTariff(tariffs.rows, r.jo, r.jo.partner_code, y.today); const s = containerServices(r.c as unknown as SvcBox, { ...r.jo, tariff_id: tf?.id ?? null }, { lines: lines.rows, addons: addons.rows, defs: defs.rows, storageRate: tf?.storage_rate ?? null, slabs: slabs.rows, storageFrom: tf?.storage_from, freeDays: tf?.free_days, today: y.today }); return { rows: groupServices(s.rows), notes: s.notes } }
+  const services = (r: YardRow) => { const tf = jobTariff(tariffs.rows, r.jo, r.jo.partner_code, y.today); const st = storageFor(tf, r.jo.jo_type, r.jo.partner_code, y.today, { tariffs: tariffs.rows, slabs: slabs.rows, addons: addons.rows, lines: lines.rows }); const s = containerServices(r.c as unknown as SvcBox, { ...r.jo, tariff_id: tf?.id ?? null }, { lines: lines.rows, addons: addons.rows, defs: defs.rows, storageRate: st.tariff?.storage_rate ?? null, slabs: slabs.rows, storageFrom: st.tariff?.storage_from, freeDays: st.free, storageTid: st.tariff?.id, storageName: st.tariff?.customer_name, today: y.today }); return { rows: groupServices(s.rows), notes: s.notes } }
   const exam = (c: YardRow['c']) => (c.below25 ? 'below' : c.above25 ? 'above' : 'none')
 
   return (

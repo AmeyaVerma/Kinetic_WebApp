@@ -26,7 +26,7 @@ export function CustomerTariff({ customer, canEdit }: { customer: { id: string; 
   const [copy, setCopy] = useState(false)
   const [editing, setEditing] = useState<{ t: Tariff; asNew: boolean } | null>(null)
   const [err, setErr] = useState<string | null>(null)
-  const mine = useMemo(() => all.rows.filter((t) => isSaved(t) && (t.customer_id === customer.id || (!t.customer_id && t.customer_name === customer.name))), [all.rows, customer])
+  const mine = useMemo(() => all.rows.filter((t) => isSaved(t) && !t.standard_for && (t.customer_id === customer.id || (!t.customer_id && t.customer_name === customer.name))), [all.rows, customer])
   const cfsList = [...new Set(mine.map((t) => t.partner_code))].sort()
   const sel = cfs || cfsList[0] || ''
   const cur = mine.filter((t) => t.partner_code === sel).sort((a, b) => b.version - a.version)
@@ -69,7 +69,7 @@ export function CustomerTariff({ customer, canEdit }: { customer: { id: string; 
         </>
       )}
       {editing && <TariffForm t={editing.t} asNew={editing.asNew} lines={lines.rows.filter((l) => l.tariff_id === editing.t.id)} addons={addons.rows.filter((a) => a.tariff_id === editing.t.id)} slabs={slabs.rows} onClose={() => setEditing(null)} onDone={() => { setEditing(null); reload() }} />}
-      {copy && <CopyTariff to={customer} all={all.rows} lines={lines.rows} addons={addons.rows} slabs={slabs.rows} mine={mine} onClose={() => setCopy(false)} onDone={(code) => { setCopy(false); reload(); setCfs(code) }} />}
+      {copy && <CopyTariff to={customer} all={all.rows.filter((t) => !t.standard_for)} lines={lines.rows} addons={addons.rows} slabs={slabs.rows} mine={mine} onClose={() => setCopy(false)} onDone={(code) => { setCopy(false); reload(); setCfs(code) }} />}
     </>
   )
 }

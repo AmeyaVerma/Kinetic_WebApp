@@ -69,20 +69,22 @@ export function MissingRates() {
   const slabs = useRows<{ tariff_id: string }>('cfs_tariff_slabs', { select: 'tariff_id', limit: 5000 }); const std = useRows<{ code: string; default_rate: number | null }>('cfs_charges', { select: 'code, default_rate' })
   const rows = useMemo(() => {
     const slabbed = new Set(slabs.rows.map((s) => s.tariff_id)); const has = new Set(std.rows.filter((c) => c.default_rate != null).map((c) => c.code)) // a charge with a standard rate is never without one
-    const live = t.rows.filter((x) => isSaved(x) && x.status === 'active')
+    const all = t.rows.filter((x) => isSaved(x) && x.status === 'active'); const live = all.filter((x) => !x.standard_for)
+    // a kind of job order with its own storage table needs no storage rate from the customer
+    const covered = (x: Tariff) => { const kinds = new Set(l.rows.filter((y) => y.tariff_id === x.id).map((y) => y.jo_type)); return kinds.size > 0 && [...kinds].every((k) => all.some((s) => s.standard_for === k && s.partner_code === x.partner_code)) }
     const out: { id: string | null; who: string; cfs: string; what: string; n: string }[] = []
     for (const x of live) {
       const id = x.customer_id
       l.rows.filter((y) => y.tariff_id === x.id && y.rate == null).forEach((y) => out.push({ id, who: x.customer_name, cfs: x.partner_code, what: `Handling, ${y.delivery}, ${y.jo_type}`, n: `${y.size} ft` }))
-      a.rows.filter((y) => y.tariff_id === x.id && y.rate == null && !y.multiplier && !has.has(y.code) && !(y.code === 'storage_per_day' && (x.storage_rate != null || slabbed.has(x.id)))).forEach((y) => out.push({ id, who: x.customer_name, cfs: x.partner_code, what: y.label, n: y.size ? `${y.size} ft` : '' }))
-      if (x.storage_rate == null && !slabbed.has(x.id) && !a.rows.some((y) => y.tariff_id === x.id && y.code === 'storage_per_day')) out.push({ id, who: x.customer_name, cfs: x.partner_code, what: 'Storage per day', n: '' })
+      a.rows.filter((y) => y.tariff_id === x.id && y.rate == null && !y.multiplier && !has.has(y.code) && !(y.code === 'storage_per_day' && (x.storage_rate != null || slabbed.has(x.id) || covered(x)))).forEach((y) => out.push({ id, who: x.customer_name, cfs: x.partner_code, what: y.label, n: y.size ? `${y.size} ft` : '' }))
+      if (x.storage_rate == null && !slabbed.has(x.id) && !covered(x) && !a.rows.some((y) => y.tariff_id === x.id && y.code === 'storage_per_day')) out.push({ id, who: x.customer_name, cfs: x.partner_code, what: 'Storage per day', n: '' })
       if (x.free_days == null) out.push({ id, who: x.customer_name, cfs: x.partner_code, what: 'Free days', n: '' })
     }
     const seen = new Set<string>()
     jo.rows.forEach((j) => { const k = `${j.customer_id ?? j.customer_name}|${j.partner_code}`; if (!j.customer_name || seen.has(k)) return; seen.add(k); if (!live.some((x) => x.partner_code === j.partner_code && (j.customer_id ? x.customer_id === j.customer_id : x.customer_name === j.customer_name))) out.unshift({ id: j.customer_id, who: j.customer_name, cfs: j.partner_code, what: 'No tariff at all, and it has job orders', n: '' }) })
     return out
   }, [t.rows, l.rows, a.rows, jo.rows, slabs.rows, std.rows])
-  const none = partners.rows.filter((p) => p.active && !t.loading && !t.rows.some((x) => isSaved(x) && x.status === 'active' && x.partner_code === p.code)).map((p) => p.code)
+  const none = partners.rows.filter((p) => p.active && !t.loading && !t.rows.some((x) => isSaved(x) && x.status === 'active' && !x.standard_for && x.partner_code === p.code)).map((p) => p.code)
   const shown = rows.filter((r) => !q || `${r.who} ${r.cfs} ${r.what}`.toLowerCase().includes(q.toLowerCase()))
   return (<>
     {none.length > 0 && <Note tone="amber">No customer has a tariff for {none.join(' or ')} yet, so every {none.join(' or ')} invoice needs its rates typed.</Note>}

@@ -386,5 +386,37 @@ begin
     if exists (select 1 from public.notifications where user_id = p1) then raise exception 'FAIL: staff are told of a data request'; end if;
     set local role authenticated; perform pg_temp.no('select cfs_data_requests_remind()', 'permission denied'); reset role;
   end;
+  -- 3911: a storage table for a kind of job order, and the free days that come with it
+  declare c1 uuid; c2 uuid; f1 uuid; f2 uuid; g uuid; ea timestamptz; j uuid; b uuid; sl jsonb := '[{"day_from":1,"day_to":6,"rate20":0,"rate40":0},{"day_from":7,"day_to":null,"rate20":10,"rate40":20}]'; m3 jsonb := '[{"code":"storage_mult_3x","label":"ODC","multiplier":3}]';
+    k text; who uuid; want int; got int; n int := 0;
+  begin
+    perform set_config('t.uid', adm::text, true), set_config('t.admin', '1', true);
+    insert into public.cfs_customers (tenant_id, zoho_id, name) values (t, 'T3911A', 'Sample No Storage') returning id into c1;
+    insert into public.cfs_customers (tenant_id, zoho_id, name) values (t, 'T3911B', 'Sample No Tariff') returning id into c2;
+    insert into public.cfs_tariffs (tenant_id, customer_id, customer_name, partner_code, name, start_date, free_days) values (t, c1, 'Sample No Storage', 'MSWC', 'x', td - 30, 9) returning id into f1;
+    insert into public.cfs_tariff_lines (tenant_id, tariff_id, cargo_type, delivery, jo_type, size) values (t, f1, 'General', 'Factory destuff', 'DPD', '20');
+    perform pg_temp.no(format('insert into cfs_tariffs (tenant_id, customer_id, customer_name, partner_code, name, standard_for) values (%L, %L, ''x'', ''MSWC'', ''x'', ''DPD'')', t, c1), 'standard_for_check');
+    insert into public.cfs_tariffs (tenant_id, customer_name, partner_code, name, start_date, free_days, standard_for) values (t, 'Every customer, DPD', 'MSWC', 'Storage, DPD', td - 30, 6, 'DPD') returning id into g;
+    insert into public.cfs_tariffs (tenant_id, customer_name, partner_code, name, start_date, free_days, standard_for) values (t, 'Every customer, En-Block', 'MSWC', 'Storage, En-Block', td - 30, 0, 'Enbloc');
+    perform pg_temp.no(format('insert into cfs_tariffs (tenant_id, customer_name, partner_code, name, standard_for) values (%L, ''y'', ''MSWC'', ''y'', ''DPD'')', t), 'cfs_tariffs_one_standard');
+    perform pg_temp.no(format('select cfs_save_tariff(%L, false, ''{}'', ''[]'', ''[]'', ''[]'')', g), 'needs its day slabs');
+    perform pg_temp.no(format('select cfs_save_tariff(%L, false, ''{}'', ''[]'', ''[]'', %L)', f1, sl), 'no handling rates');
+    perform public.cfs_save_tariff(g, false, '{"free_days":"6","storage_from":"day_one"}', '[]', m3, sl); select edited_at into ea from public.cfs_tariffs where id = g;
+    perform public.cfs_save_tariff(g, false, jsonb_build_object('free_days', '6', 'storage_from', 'day_one', 'edited_at', ea), '[]', jsonb_set(m3, '{0,multiplier}', '4'), sl); select edited_at into ea from public.cfs_tariffs where id = g;
+    if (select multiplier from public.cfs_tariff_addons where tariff_id = g) <> 4 then raise exception 'FAIL: a changed multiple is not saved'; end if;
+    f2 := public.cfs_save_tariff(g, true, jsonb_build_object('start_date', td - 20, 'free_days', '7', 'storage_from', 'day_one', 'edited_at', ea), '[]', m3, sl);
+    if (select standard_for || status from public.cfs_tariffs where id = f2) <> 'DPDactive' or (select status from public.cfs_tariffs where id = g) <> 'old' then raise exception 'FAIL: the next version of a storage table'; end if;
+    -- customer, kind of job order, free days expected
+    for who, k, want in values (c1, 'DPD', 9), (c1, 'Enbloc', 0), (c1, 'Non-DPD', 9), (c2, 'DPD', 7), (c2, 'Enbloc', 0), (c2, 'Non-DPD', null::int) loop
+      n := n + 1;
+      insert into public.cfs_job_orders (tenant_id, partner_code, customer_id, customer_name, mbl_no, eta, status, delivery_type, jo_type) values (t, 'MSWC', who, 'S', 'BL-3911-' || n, td, 'ready', 'loaded', k) returning id into j;
+      insert into public.cfs_containers (tenant_id, job_order_id, container_no, size, port_in_date) values (t, j, 'ABCD391100' || n, '20GP', td - 5) returning id into b;
+      update public.cfs_containers set cfs_in_date = td - 4 where id = b;
+      select free_days into got from public.cfs_containers where id = b;
+      if got is distinct from want then raise exception 'FAIL: free days for % %: % instead of %', n, k, got, want; end if;
+    end loop;
+    update public.cfs_tariffs set free_days = 2, storage_rate = 5 where id = f1; -- their own storage: their own free days
+    if public._cfs_free_days((select id from public.cfs_job_orders where mbl_no = 'BL-3911-1'), td) <> 2 then raise exception 'FAIL: own storage, own free days'; end if;
+  end;
 end $$;
 rollback;
