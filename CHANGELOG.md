@@ -2,6 +2,16 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 28 Dec 2026: faster after a save
+
+Built in Kin/Rks Dev (`kr/017`). RKS and Kinetic.
+
+- **017** After a save on a booking only that booking is read again, not the whole list.
+
+**Live steps:** website only.
+
+**Roll back:** revert the merge commit of `kr/017`. No database part.
+
 ## 28 Dec 2026: lighter logos
 
 Built in Kin/Rks Dev (`kr/016`). Kinetic.
