@@ -27,7 +27,8 @@ export function Guard({ module, children, list = false }: { module: ModuleKey; c
   const deny = (to = '/home') => rksLook ? <NoAccessNote /> : <Navigate to={to} replace state={{ noAccess: location.pathname }} />
   if (!user) return <Navigate to="/login" replace state={{ from: location }} />
   // Fedrex has its own screens under /cfs: none of the RKS or Kinetic modules open there, even by typing the address.
-  if (kind === 'fedrex') return <Navigate to="/home" replace state={{ noAccess: location.pathname }} />
+  // Its own Users and roles page takes the old address, which notices about members link to.
+  if (kind === 'fedrex') return location.pathname === '/admin/users' ? <Navigate to="/cfs/users" replace /> : <NoAccessNote />
   // RKS has no carrier, container, HR or agent modules: those paths never open there, even by typing the address.
   if (kind === 'rks' && (KINETIC_ONLY_EXACT.includes(location.pathname) || KINETIC_ONLY_PATHS.some((p) => location.pathname === p || location.pathname.startsWith(p + '/')))) {
     return deny()

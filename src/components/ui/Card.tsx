@@ -28,7 +28,7 @@ export function CardHeader({
   action?: ReactNode
   tag?: ReactNode
 }) {
-  // A14: a card's title is the level under the page's title, so a screen reader can walk the page by its headings. Looks the same. Fedrex as it was.
+  // A14: a card's title is the level under the page's title, so a screen reader can walk the page by its headings. Looks the same.
   const Title = newKeys() ? 'h2' : 'h3'
   return (
     <div className="flex items-center justify-between gap-3 px-5 pb-3 pt-4">
