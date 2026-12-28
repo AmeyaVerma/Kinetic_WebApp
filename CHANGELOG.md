@@ -2,6 +2,16 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 28 Dec 2026: Rates stand inside Invoicing
+
+Built in Kin/Rks Dev (`kr/057`). Kinetic.
+
+- **057** NVOCC bookings have no Rates tab any more; costing stands in Invoicing. Staff who may see amounts see the sell lines only; slot cost, buy and margin are for Admins.
+
+**Live steps:** 4025 first, then the website.
+
+**Roll back:** revert the merge commit of `kr/057`, then `4025_undo.sql` if the database part has to go too (it stops when data was already typed).
+
 ## 28 Dec 2026: local charges: our tariff, terminal tariff, lines
 
 Built in Kin/Rks Dev (`kr/056`). Kinetic.
