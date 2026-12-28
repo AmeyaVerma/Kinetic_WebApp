@@ -96,6 +96,7 @@ import { readAll } from '../lib/readAll'
 import { balanceFor, daysBetween } from '../lib/hr'
 import { toastError } from '../components/ui/Toast'
 import { fieldsOf, reasonOf, saveRow, stillShown } from '../lib/rowSave'
+import { answerLost, saveOnce, sendTwice } from '../lib/saveOnce'
 import {
   mockAgents,
   mockCustomers,
@@ -1119,7 +1120,7 @@ function persistFfVendorLineUpdate(dbId: string | undefined, patch: Record<strin
   })())
 }
 
-export type FfInsertOutcome = { ok: true; id: string; dbId: string } | { ok: false; message: string }
+export type FfInsertOutcome = { ok: true; id: string; dbId: string; /** the form had saved it before; the answer was lost */ again?: boolean } | { ok: false; message: string; /** nobody knows whether it was saved */ lost?: boolean; /** a second press makes no second one */ safe?: boolean }
 const ffInsertOutcome = new Map<string, Promise<FfInsertOutcome>>()
 /** Waits for the server's answer to a booking just created: the real number, or the reason it was refused. */
 export const awaitFfInsert = async (id: string): Promise<FfInsertOutcome> => {
@@ -1127,6 +1128,15 @@ export const awaitFfInsert = async (id: string): Promise<FfInsertOutcome> => {
   ffInsertOutcome.delete(id)
   return p ? p : { ok: true, id, dbId: '' }
 }
+/** The same for an NVOCC booking made with a form key. */
+const bkInsertOutcome = new Map<string, Promise<FfInsertOutcome>>()
+export const awaitBookingInsert = async (id: string): Promise<FfInsertOutcome> => {
+  const p = bkInsertOutcome.get(id)
+  bkInsertOutcome.delete(id)
+  return p ? p : { ok: true, id, dbId: '' }
+}
+/** One form's NVOCC booking: `id` is the booking's own id in the database, so a second save finds the first one; `ref` is the number it was given; `tried` once a save has left. */
+export interface BookingFormKey { id: string; ref?: string; tried?: boolean }
 
 /** RKS shipment numbering: RKSF + the Indian financial year (2026-27 -> 2627)
     + a six-digit serial. One series per company, as the spec's numbering rule
@@ -1222,6 +1232,9 @@ interface DataState {
   bookings: Booking[]
   /** True once the first read of the bookings has come back (the booking page shows a loading line until then). */
   bookingsLoaded: boolean
+  /** The last read of the list failed: an empty list then says nothing (ReadFailed). */
+  bookingsFailed: boolean
+  ffFailed: boolean
   charges: ChargeLine[]
   milestones: MilestoneEntry[]
   documents: BookingDocument[]
@@ -1327,7 +1340,7 @@ interface DataState {
   createBooking: (
     b: Omit<Booking, 'id' | 'bookingRef' | 'hblNo' | 'cancelled' | 'createdAt' | 'module'>,
     charges: Omit<ChargeLine, 'id' | 'bookingId'>[],
-    opts?: { actor?: string; isAdmin?: boolean },
+    opts?: { actor?: string; isAdmin?: boolean; /** kr/073: a save repeated after a dropped line gives the same booking */ key?: BookingFormKey },
   ) => Promise<string | null>
   /** Cancelling and voiding are different events and the spec keeps them
       apart (F5). A booking is CANCELLED when it was real and the customer
@@ -1619,6 +1632,8 @@ interface DataState {
     legs?: FfLegDraft[],
     /** RKS New booking: containers, received date, cut-off, reference, note and rates, saved together with the booking (SQL 3326). */
     more?: Record<string, unknown>,
+    /** kr/073: a save repeated after a dropped line gives the same booking (SQL 4039); only with `more` */
+    formKey?: string,
   ) => string
   addChildHbl: (parentId: string, child: { customerId: string | null; customerName: string; sellAmount: number }) => void
   closeConsolRun: (parentId: string) => void
@@ -1826,6 +1841,8 @@ export const useDataStore = create<DataState>((set, get) => ({
      Kinetic numbers now, so seeded milestones, documents, invoices and activity used to show on real bookings. */
   bookings: [],
   bookingsLoaded: false,
+  bookingsFailed: false,
+  ffFailed: false,
   charges: [],
   milestones: [],
   documents: [],
@@ -1894,7 +1911,7 @@ export const useDataStore = create<DataState>((set, get) => ({
       .from('bookings')
       .select('*'))
       .order('created_at', { ascending: false }).order('id').range(from, to))
-    if (error || !data) { set({ bookingsLoaded: true }); return }
+    if (error || !data) { set({ bookingsLoaded: true, bookingsFailed: true }); return }
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const fetched = (data as any[]).map(rowToBooking)
     set((s) => {
@@ -1902,7 +1919,7 @@ export const useDataStore = create<DataState>((set, get) => ({
       // (no dbId). The seeded demo bookings are dropped as soon as real data has loaded.
       const fetchedRefs = new Set(fetched.map((b) => b.bookingRef))
       const pending = s.bookings.filter((b) => !fetchedRefs.has(b.bookingRef) && !b.demo && !b.dbId)
-      return { bookings: [...pending, ...fetched], bookingsLoaded: true }
+      return { bookings: [...pending, ...fetched], bookingsLoaded: true, bookingsFailed: false }
     })
   }),
 
@@ -2361,13 +2378,22 @@ export const useDataStore = create<DataState>((set, get) => ({
     //
     // allocate_booking_ref() uses the same atomic per-tenant, per-year
     // counter that numbers invoices and BLs (migration 0085).
-    const { data: allocated, error: refErr } = await supabase.rpc('allocate_booking_ref')
+    const key = opts?.key
+    // this form has sent a save before and nobody knows how it ended: the booking may be there
+    const before = key?.tried ? await sendTwice<any>(() => supabase.from('bookings').select('*').eq('id', key.id).maybeSingle()) : null // eslint-disable-line @typescript-eslint/no-explicit-any
+    if (before?.error) {
+      bkInsertOutcome.set(key!.id, Promise.resolve({ ok: false, message: before.error.message ?? '', lost: true, safe: true }))
+      return key!.id
+    }
+    // a number this form was given and could not use is used now
+    const { data: allocated, error: refErr } = before?.data ? { data: before.data.booking_ref, error: null } : key?.ref ? { data: key.ref, error: null } : await supabase.rpc('allocate_booking_ref')
     if (refErr || !allocated) {
       console.error('createBooking: could not allocate a booking reference', refErr)
       return null
     }
     const bookingRef = allocated as string
     const id = bookingRef
+    if (key) { key.ref = bookingRef; key.tried = true }
     const booking: Booking = {
       ...b,
       id,
@@ -2386,7 +2412,7 @@ export const useDataStore = create<DataState>((set, get) => ({
     }
     const newLines = chargeLines.map((c) => ({ ...c, id: uid('ch'), bookingId: id }))
     set((s) => ({
-      bookings: [booking, ...s.bookings],
+      bookings: [booking, ...(key ? s.bookings.filter((x) => x.id !== id) : s.bookings)],
       charges: applyChargesDirectly
         ? [...newLines, ...s.charges]
         : s.charges,
@@ -2405,21 +2431,51 @@ export const useDataStore = create<DataState>((set, get) => ({
     // Persist to Supabase in the background — UI already updated optimistically
     // above, so this doesn't block the wizard. On success, patch the real DB
     // uuid onto the booking (dbId) so it's ready for documents/etc. later.
+    let resolveOutcome: (r: FfInsertOutcome) => void = () => undefined
+    if (key) bkInsertOutcome.set(id, new Promise<FfInsertOutcome>((res) => { resolveOutcome = res }))
     ;(async () => {
-      const { data, error } = await supabase
+      const plainRow = bookingToInsertRow(booking), row: typeof plainRow = key ? { ...plainRow, ...({ id: key.id } as object) } : plainRow
+      let { data, error }: { data: any; error: { message: string; code?: string } | null } = before?.data ? { data: before.data, error: null } : await supabase // eslint-disable-line @typescript-eslint/no-explicit-any
         .from('bookings')
-        .insert(bookingToInsertRow(booking))
+        .insert(row)
         .select()
         .single()
+      let again = !!before?.data
+      if (key && error && answerLost(error)) {
+        // the answer was lost: the same booking is sent once more, and when it is there already the database says so
+        await new Promise((r) => setTimeout(r, 2000))
+        ;({ data, error } = await supabase.from('bookings').insert(row).select().single())
+      }
+      if (key && error?.code === '23505') {
+        const there = await sendTwice(() => supabase.from('bookings').select('*').eq('id', key.id).maybeSingle())
+        if (there.data) { data = there.data; error = null; again = true }
+        else if (there.error) error = { message: there.error.message ?? '' }
+      }
       if (error || !data) {
+        if (key) {
+          console.error('createBooking: failed to persist to Supabase', error)
+          const lost = answerLost(error)
+          // no booking in the list that may not exist; a number the database would not take is not tried again
+          set((s) => ({ bookings: s.bookings.filter((x) => x.id !== id || !!x.dbId), charges: s.charges.filter((c) => !newLines.includes(c)) }))
+          if (error?.code === '23505') key.ref = undefined
+          resolveOutcome({ ok: false, message: error?.message ?? 'The booking could not be saved.', lost, safe: true })
+          return
+        }
         saveFailed('createBooking: failed to persist to Supabase', error)
         return
+      }
+      if (again) {
+        const real = rowToBooking(data)
+        set((s) => ({ bookings: s.bookings.map((x) => (x.id === id ? real : x)) }))
+        const { count, error: cErr } = await supabase.from('booking_charges').select('id', { count: 'exact', head: true }).eq('booking_id', data.id)
+        if (applyChargesDirectly && newLines.length && (cErr || count)) set((s) => ({ charges: s.charges.filter((c) => !newLines.includes(c)) })) // the lines are there from the first save
       }
       const dbId = data.id as string
       set((s) => ({
         bookings: s.bookings.map((x) => (x.id === id ? { ...x, dbId, freeDays: data.free_days ?? null, freeDaysOrigin: data.free_days_origin ?? x.freeDaysOrigin, freeDaysDest: data.free_days_dest ?? x.freeDaysDest } : x)),
       }))
       // a line that was removed again while the booking was being saved is not saved any more
+      resolveOutcome({ ok: true, id, dbId, again })
       const still = newLines.filter((l) => get().charges.some((c) => c.id === l.id))
       if (applyChargesDirectly && still.length) await saveCharges(dbId, still, 'createBooking: failed to persist charges')
     })()
@@ -3794,7 +3850,7 @@ export const useDataStore = create<DataState>((set, get) => ({
     // until 0831 is applied the function does not exist yet: fall back to the plain table read. Only for a missing function
     // (stability check 20 Dec): a timeout or any other error no longer swaps to the unmasked table read.
     if (error && (error.code === 'PGRST202' || error.code === '42883')) ({ data, error } = await readAll((from, to) => forCompany(supabase.from('ff_shipments').select('*')).order('created_at', { ascending: false }).order('id').range(from, to)))
-    if (error || !data) return
+    if (error || !data) { set({ ffFailed: true }); return }
     // the two side reads run together instead of one after the other
     const [reqDates, contTypes] = await Promise.all([loadRequestDates(), loadContainerTypes()])
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -3804,11 +3860,11 @@ export const useDataStore = create<DataState>((set, get) => ({
       // yet (no dbId).
       const fetchedRefs = new Set(fetched.map((f) => f.ref))
       const pending = s.ffShipments.filter((f) => !fetchedRefs.has(f.ref) && !f.dbId)
-      return { ffShipments: [...pending, ...fetched] }
+      return { ffShipments: [...pending, ...fetched], ffFailed: false }
     })
   },
 
-  createFfShipment: (s, vendorLines, legs, more) => {
+  createFfShipment: (s, vendorLines, legs, more, formKey) => {
     const st = get()
     // RKS numbering, per Siddharth: RKSF + financial year + six digits,
     // mirroring Kinetic's KLNVO2627NNNNNN, and starting at 000001.
@@ -3909,8 +3965,11 @@ export const useDataStore = create<DataState>((set, get) => ({
     ffInsertOutcome.set(id, new Promise<FfInsertOutcome>((res) => { resolveOutcome = res }))
     ;(async () => {
       // F70: with `more` (containers, received date, note, rates ...) the booking and all of it are saved in one step, or nothing is (SQL 3326)
-      const { data, error } = more
-        ? await supabase.rpc('rks_new_booking', { p_row: ffShipmentToInsertRow(shipment), p_more: more }).single<{ id: string; ref: string }>()
+      const plain = () => supabase.rpc('rks_new_booking', { p_row: ffShipmentToInsertRow(shipment), p_more: more }).single<{ id: string; ref: string; again?: boolean }>()
+      const { data, error, lost, safe }: { data: { id: string; ref: string; again?: boolean } | null; error: { message?: string } | null | undefined; lost?: boolean; safe?: boolean } = more
+        ? formKey
+          ? await saveOnce(() => supabase.rpc('rks_new_booking_once', { p_row: ffShipmentToInsertRow(shipment), p_more: more, p_key: formKey }).single<{ id: string; ref: string; again?: boolean }>(), plain)
+          : await plain()
         : await supabase
           .from('ff_shipments')
           .insert(ffShipmentToInsertRow(shipment))
@@ -3920,15 +3979,15 @@ export const useDataStore = create<DataState>((set, get) => ({
         console.error('createFfShipment: failed to persist to Supabase', error)
         // nothing was saved: take the booking back out of the list instead of leaving a phantom row
         set((state) => ({ ffShipments: state.ffShipments.filter((x) => x.id !== id) }))
-        resolveOutcome({ ok: false, message: error?.message ?? 'The booking could not be saved.' })
+        resolveOutcome({ ok: false, message: error?.message ?? 'The booking could not be saved.', lost, safe })
         return
       }
       const dbId = data.id as string
       const liveId = typeof data.ref === 'string' && data.ref ? (data.ref as string) : id
       set((state) => ({
-        ffShipments: state.ffShipments.map((x) => (x.id === id ? { ...x, id: liveId, dbId, ref: liveId } : x)),
+        ffShipments: state.ffShipments.filter((x) => x.id === id || x.dbId !== dbId).map((x) => (x.id === id ? { ...x, id: liveId, dbId, ref: liveId } : x)),
       }))
-      resolveOutcome({ ok: true, id: liveId, dbId })
+      resolveOutcome({ ok: true, id: liveId, dbId, again: !!data.again })
       if (legs && legs.length > 0) {
         const { error: legErr } = await supabase.from('ff_legs').insert(
           legs.map((l, i) => ({

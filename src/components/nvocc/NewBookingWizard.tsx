@@ -9,7 +9,9 @@ import { MasterPicker, type PickedMaster } from '../masters/MasterPicker'
 import { PartySearchField } from './PartySearchField'
 import { ItemPickField } from '../invoicing/ItemSearch'
 import { BkCard, AdminOnlyTag, Chip, bkDate, todayIst, useIsAdmin } from '../rks-booking/ui'
-import { useDataStore } from '../../store/useDataStore'
+import { awaitBookingInsert, useDataStore, type BookingFormKey } from '../../store/useDataStore'
+import { alreadySaved, newFormKey, notConfirmed } from '../../lib/saveOnce'
+import { clearLost } from '../../lib/connectionNote'
 import { useCurrentUser } from '../../store/useAuthStore'
 import { supabase } from '../../lib/supabaseClient'
 import { isUuid } from '../../lib/uuid'
@@ -64,6 +66,9 @@ export function NewBookingWizard({ open, onClose, onCreated, draft, fromEnquiry,
   const [error, setError] = useState('')
   const [msds, setMsds] = useState<File | null>(null)
   const dirty = useRef(false)
+  // kr/073: the booking's own id, given when the form opens and kept in its draft: a save repeated after a dropped line finds the same booking
+  const key = useRef<BookingFormKey>({ id: '' })
+  const sent = useRef('') // what the first press sent, when its answer never came
   const [draftId, setDraftId] = useState<string | null>(null)
   const [draftMsg, setDraftMsg] = useState('')
   const [enquiry, setEnquiry] = useState<{ id: string; no: string } | null>(null)
@@ -81,6 +86,9 @@ export function NewBookingWizard({ open, onClose, onCreated, draft, fromEnquiry,
     // a draft made from an enquiry keeps the enquiry, so the booking is still linked when the draft is confirmed later
     const dEnq = saved && typeof draft?.payload?.enquiryId === 'string' ? { id: draft.payload.enquiryId as string, no: String(draft.payload.enquiryNo ?? '') } : null
     setEnquiry(dEnq ?? (!saved && fromEnquiry ? { id: fromEnquiry.id, no: fromEnquiry.no } : null))
+    const kept = saved ? draft?.payload?.saveKey : null
+    key.current = isUuid(kept) ? { id: kept, tried: true } : { id: newFormKey() }
+    sent.current = ''
     setError(''); setMsds(null); setBusy(false); dirty.current = !saved && !!fromEnquiry
   }, [open, draft, fromEnquiry, start]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -91,7 +99,7 @@ export function NewBookingWizard({ open, onClose, onCreated, draft, fromEnquiry,
     const f: NvForm = { ...form, charges: [] }
     const row = {
       title: `${f.customer.name.trim() || 'New NVOCC booking'}${f.loading.name || f.destination.name ? `: ${f.loading.name || '?'} to ${f.destination.name || '?'}` : ''}`.slice(0, 160),
-      step: step + 1, payload: { kind: 'nvocc', form: f, ...(enquiry ? { enquiryId: enquiry.id, enquiryNo: enquiry.no } : {}) }, created_by_name: me?.name ?? null, updated_at: new Date().toISOString(),
+      step: step + 1, payload: { kind: 'nvocc', form: f, saveKey: key.current.id, ...(enquiry ? { enquiryId: enquiry.id, enquiryNo: enquiry.no } : {}) }, created_by_name: me?.name ?? null, updated_at: new Date().toISOString(),
     }
     const res = draftId
       ? await supabase.from('rks_booking_drafts').update(row).eq('id', draftId)
@@ -182,15 +190,19 @@ export function NewBookingWizard({ open, onClose, onCreated, draft, fromEnquiry,
       hazmatStatus: f.hazardous ? 'Haz' : 'Non-Haz',
       hazmatDetails: f.hazardous ? { unNo: f.unNo.trim(), imoClass: f.imoClass.trim() } : undefined,
     }
-    const ref = await createBooking(booking, charges, { actor: me?.name ?? 'Ops', isAdmin: admin })
+    const ref = await createBooking(booking, charges, { actor: me?.name ?? 'Ops', isAdmin: admin, key: key.current })
     if (!ref) { setBusy(false); setError('Could not get a booking number. Nothing was made: check the connection and try again.'); return }
-    // the store saves in the background; wait for the database row before leaving the form
-    let dbId: string | undefined
-    for (let i = 0; !dbId && i < 40; i++) {
-      dbId = useDataStore.getState().bookings.find((b) => b.id === ref)?.dbId
-      if (!dbId) await new Promise((r) => setTimeout(r, 400))
+    // the store saves in the background; wait for the database's answer before leaving the form
+    const out = await awaitBookingInsert(ref)
+    if (!out.ok) {
+      setBusy(false)
+      if (out.lost) sent.current ||= JSON.stringify(form)
+      setError(out.lost ? notConfirmed('Confirm booking') : `The booking is not made yet. ${out.message}`)
+      return
     }
-    if (!dbId) { setBusy(false); setError(`Booking number ${ref} was given, but the booking did not reach the database. Check the bookings list before trying again.`); return }
+    const dbId = out.dbId
+    const changedSince = !!out.again && !!sent.current && sent.current !== JSON.stringify(form)
+    clearLost()
     const warn: string[] = []
     const own = typedRows(f, free)
     if (own.length) {
@@ -219,6 +231,7 @@ export function NewBookingWizard({ open, onClose, onCreated, draft, fromEnquiry,
     if (draftId) await supabase.from('rks_booking_drafts').delete().eq('id', draftId)
     dirty.current = false
     setBusy(false)
+    if (changedSince) window.alert(alreadySaved(`Booking ${ref}`))
     if (warn.length) window.alert(`Booking ${ref} is saved. Not saved: ${warn.join('; ')}. Add them on the booking.`)
     onCreated(ref)
   }

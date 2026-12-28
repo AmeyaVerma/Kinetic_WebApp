@@ -1,7 +1,7 @@
 // Every Save / Update / Submit press shows Saved or why it failed (Ameya, Dec 17: "when we press save anywhere, it should show as saved").
 //   node tests/savefeedback/run.mjs
 import assert from 'node:assert/strict'
-import { SaveWatch, isSaveLabel, doneWord, isWriteRequest, isRowChange, failureText, ARM_MS, QUIET_MS, NO_ROWS_TEXT } from '../../src/lib/saveFeedbackCore.ts'
+import { SaveWatch, isSaveLabel, doneWord, isWriteRequest, isRowChange, failureText, isKeyedSave, ARM_MS, QUIET_MS, NO_ROWS_TEXT } from '../../src/lib/saveFeedbackCore.ts'
 
 let n = 0
 const check = (name, fn) => { fn(); n++; console.log(`ok  ${name}`) }
@@ -121,6 +121,15 @@ check('a second press while saving does not start a second message', () => {
   w.arm('b', 'Save')
   w.end({ ok: true }); tick(QUIET_MS + 1)
   assert.deepEqual(done.map((d) => d.b), ['a'])
+})
+
+check('an answer that never came is not called "Not saved", and a keyed save is left to its screen (kr/073)', () => {
+  const run = (...rs) => { const { w, tick, done } = rig(); w.arm('b', 'Save'); for (const r of rs) { w.begin(); w.end(r) } tick(QUIET_MS + 1); return done }
+  assert.deepEqual(run({ ok: false, text: 'x', lost: true }), [{ b: 'b', kind: 'unsure' }])
+  assert.deepEqual(run({ ok: false, text: 'x', lost: true }, { ok: false, text: 'refused' }), [{ b: 'b', kind: 'failed', text: 'refused' }])
+  assert.deepEqual(run({ ok: false, text: 'x', lost: true, quiet: true }), [])
+  assert.deepEqual(run({ ok: false, text: 'x', lost: true, quiet: true }, { ok: true }), [{ b: 'b', kind: 'saved', word: 'Saved' }])
+  assert.equal(isKeyedSave('https://x/rest/v1/rpc/save_invoice_once'), true); assert.equal(isKeyedSave('https://x/rest/v1/rpc/save_invoice'), false)
 })
 
 check('failure reasons are plain words', () => {

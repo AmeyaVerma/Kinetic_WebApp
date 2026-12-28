@@ -10,11 +10,12 @@
  * A screen that already says it saved in its own words (SaveScope's bar, or any toast() call during the save) is left
  * alone. A button can opt out with data-save-feedback="off" on it or on a parent.
  */
-import { SaveWatch, isSaveLabel, isWriteRequest, isRowChange, failureText, normaliseLabel, NETWORK_TEXT, type WriteResult } from './saveFeedbackCore'
-import { toastOk, toastError, toastCount } from '../components/ui/Toast'
+import { SaveWatch, isSaveLabel, isWriteRequest, isRowChange, failureText, normaliseLabel, NETWORK_TEXT, UNSURE_TEXT, isKeyedSave, type WriteResult } from './saveFeedbackCore'
+import { toastOk, toastError, toastCount, dropToast } from '../components/ui/Toast'
 import { onSaved } from './motionKit'
 
 let toastsAtArm = 0
+let lastBad = 0
 let enabled: () => boolean = () => true
 
 const watch = new SaveWatch<HTMLElement>({
@@ -27,11 +28,12 @@ const watch = new SaveWatch<HTMLElement>({
   },
   onDone: (el, outcome) => {
     // RKS animations 15 and 18: the button shows a tick and its row glows (motionKit; nothing for Kinetic, Fedrex or reduce motion)
-    if (outcome.kind === 'saved') onSaved(el)
+    // and the red message of the press before is no longer true
+    if (outcome.kind === 'saved') { onSaved(el); dropToast(lastBad) }
     // The screen already told the person (its own toast during this save): one message is enough.
     if (toastCount() !== toastsAtArm) return
     if (outcome.kind === 'saved') toastOk(outcome.word)
-    else toastError(`Not saved: ${outcome.text}`)
+    else lastBad = toastError(outcome.kind === 'unsure' ? UNSURE_TEXT : `Not saved: ${outcome.text}`)
   },
 })
 
@@ -90,8 +92,9 @@ async function readResult(res: Response, url: string, method: string): Promise<W
  */
 export function watchedFetch(url: string, method: string, run: () => Promise<Response>): Promise<Response> {
   if (!watch.active || !isWriteRequest(url, method) || !watch.begin()) return run()
+  const offline = navigator.onLine === false // it never left this computer
   return run().then(
     async (res) => { watch.end(await readResult(res, url, method)); return res },
-    (err) => { watch.end({ ok: false, text: (err as Error)?.name === 'AbortError' ? 'the save was cancelled.' : NETWORK_TEXT }); throw err },
+    (err) => { watch.end({ ok: false, text: (err as Error)?.name === 'AbortError' ? 'the save was cancelled.' : NETWORK_TEXT, lost: !offline && (err as Error)?.name !== 'AbortError', quiet: isKeyedSave(url) }); throw err },
   )
 }
