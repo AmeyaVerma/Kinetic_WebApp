@@ -94,15 +94,23 @@ export function storageDays(c: { cfs_in_date: string | null; cfs_out_date: strin
 
 export interface Slab { tariff_id: string; day_from: number; day_to: number | null; rate20: number | null; rate40: number | null }
 export const slabText = (s: Pick<Slab, 'day_from' | 'day_to'>, afterFree: boolean) => `${s.day_to == null ? `DAY ${s.day_from} ONWARDS` : s.day_to === s.day_from ? `DAY ${s.day_from}` : `DAY ${s.day_from} TO ${s.day_to}`}${afterFree ? ' AFTER FREE DAYS' : ''}`
+/** Storage multiples of a tariff, as in the Fedrex quotations: three times for ODC, flat rack and open top; twice for reefer, HAZ and tank. */
+export const STORAGE_TIMES = [{ code: 'storage_mult_3x', label: 'Storage for ODC, FR and OT', what: 'ODC, FR or OT' }, { code: 'storage_mult_2x', label: 'Storage for Reefer, HAZ and Tank', what: 'Reefer, HAZ or Tank' }] as const
+export const storageKind = (b: { size: string | null; cargo?: string | null }) =>
+  /^odc$/i.test(b.cargo ?? '') || /(OT|FR)$/i.test(b.size ?? '') ? STORAGE_TIMES[0] : /^(reefer|haz)/i.test(b.cargo ?? '') || /(RF|RE|RH|TK)$/i.test(b.size ?? '') ? STORAGE_TIMES[1] : null
+/** The multiple is on the 20 ft rate, for a 40 ft box too, not on top of the 40 ft rate (Siddharth, 28 Dec 2026: 40 ft ODC is 3 times the 20 ft rate, not 6). It never comes out below the box's ordinary rate. */
+export const timesRate = (times: number, rate20: number | null, own: number | null) => (rate20 == null ? null : Math.max(times * rate20, own ?? 0))
 /** Storage of the days after `done` (days already billed, or the free days if more) up to `total`, slab by slab. Without slabs: one rate per day. A tariff counts its slabs from the first day after the free days, or from the day of CFS IN. */
-export function storageParts(o: { slabs: Slab[]; from: 'after_free' | 'day_one'; free: number; total: number; done?: number; size: string | null; flat: number | null }): { days: number; rate: number | null; text: string }[] {
+export function storageParts(o: { slabs: Slab[]; from: 'after_free' | 'day_one'; free: number; total: number; done?: number; size: string | null; flat: number | null; times?: number | null }): { days: number; rate: number | null; text: string }[] {
   const start = Math.max(o.free, o.done ?? 0)
   if (o.total <= start) return []
-  if (!o.slabs.length) return [{ days: o.total - start, rate: o.flat, text: '' }]
+  if (!o.slabs.length) return [{ days: o.total - start, rate: o.times ? timesRate(o.times, o.flat, o.flat) : o.flat, text: '' }]
   const shift = o.from === 'after_free' ? o.free : 0
   return [...o.slabs].sort((a, b) => a.day_from - b.day_from).flatMap((s) => {
     const n = Math.min(o.total, (s.day_to ?? Infinity) + shift) - Math.max(start, s.day_from - 1 + shift)
-    return n > 0 ? [{ days: n, rate: sz(o.size) === '40' ? s.rate40 : s.rate20, text: slabText(s, shift > 0) }] : []
+    const rate = sz(o.size) === '40' ? s.rate40 : s.rate20
+    // days a table gives free (rate 0) are no line on the invoice
+    return n > 0 && rate !== 0 ? [{ days: n, rate: o.times ? timesRate(o.times, s.rate20, rate) : rate, text: slabText(s, shift > 0) }] : []
   })
 }
 /** The charge master's standard rate; one rate typed counts for both sizes. */
@@ -111,7 +119,7 @@ export const STANDARD_NOTE = 'standard rate, not in the tariff'
 
 /** What earlier invoices of this job order already hold for one box. */
 export interface Billed { storage_to: string | null; scanned: boolean; below25: boolean; above25: boolean }
-export interface SvcCtx { lines: TLineD[]; addons: TAddonD[]; defs: ChargeDef[]; storageRate: number | null; slabs?: Slab[]; storageFrom?: 'after_free' | 'day_one'; freeDays?: number | null; today: string; billed?: Map<string, Billed> }
+export interface SvcCtx { lines: TLineD[]; addons: TAddonD[]; defs: ChargeDef[]; storageRate: number | null; slabs?: Slab[]; storageFrom?: 'after_free' | 'day_one'; freeDays?: number | null; /** the tariff storage comes from, when it is not the job order's own */ storageTid?: string | null; storageName?: string; today: string; billed?: Map<string, Billed> }
 /** Services of one box, storage up to `ctx.today` (on an invoice: the expected delivery date). A box that is on an earlier invoice gets only what came after it: more storage days, a scan or an examination. */
 export function containerServices(c: SvcBox, jo: { tariff_id: string | null; jo_type: string; delivery_type: 'loaded' | 'destuff' | null }, ctx: SvcCtx): { rows: SvcRow[]; notes: string[] } {
   const tid = jo.tariff_id
@@ -144,8 +152,12 @@ export function containerServices(c: SvcBox, jo: { tariff_id: string | null; jo_
   const st = storageDays({ ...c, free_days: c.free_days ?? ctx.freeDays ?? 0 }, ctx.today)
   if (st.from) {
     const paid = before?.storage_to ? dayN(st.from, before.storage_to.slice(0, 10)) + 1 : 0
-    storageParts({ slabs: (ctx.slabs ?? []).filter((s) => s.tariff_id === tid), from: ctx.storageFrom ?? 'after_free', free: c.free_days ?? ctx.freeDays ?? 0, total: st.total, done: paid, size: c.size, flat: ctx.storageRate ?? price('storage_per_day') })
-      .forEach((p) => push('storage_per_day', p.rate, p.days, p.rate == null ? 'no storage rate: type it' : '', `${name('storage_per_day')}${p.text ? `, ${p.text}` : ''}`))
+    const from = ctx.storageTid ?? tid
+    const kind = storageKind(c); const times = kind ? ctx.addons.find((a) => a.tariff_id === from && a.code === kind.code)?.multiplier ?? null : null
+    const parts = storageParts({ times, slabs: (ctx.slabs ?? []).filter((s) => s.tariff_id === from), from: ctx.storageFrom ?? 'after_free', free: c.free_days ?? ctx.freeDays ?? 0, total: st.total, done: paid, size: c.size, flat: ctx.storageRate ?? (from === tid ? price('storage_per_day') : null) })
+    if (parts.length && from !== tid && ctx.storageName) notes.push(`Storage comes from the table "${ctx.storageName}": the customer's own tariff has no storage rate.`)
+    if (parts.length && kind && !times) notes.push(`${c.container_no} is ${kind.what}: the tariff has no storage multiple for it, so the ordinary rate is used. Check it.`)
+    parts.forEach((p) => push('storage_per_day', p.rate, p.days, p.rate == null ? 'no storage rate: type it' : times ? `${times} times the 20 ft rate (${kind!.what})` : '', `${name('storage_per_day')}${p.text ? `, ${p.text}` : ''}`))
   }
   return { rows, notes }
 }
