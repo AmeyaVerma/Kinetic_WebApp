@@ -1,6 +1,6 @@
 # fr/008-staff-terms-delete-button (Fedrex Terminals only)
 
-Status: ready, waits for Siddharth's yes. SQL 3910, then the website. No server function.
+Status: LIVE, 28 Dec 2026, approved by Siddharth. SQL 3910, then the website. No server function.
 
 ## What changed
 1. **Staff terms.** Fedrex staff and Admins read and tick the terms at their next sign-in, and again after a change of the text. The text is the one approved for all companies, with the name Fedrex Terminals. Someone at work is not interrupted. Screen, record and list are those of kr/028; Fedrex is switched on in one line of `Layout.tsx`.
