@@ -56,7 +56,10 @@ export function latestUpdate(type: 'Import' | 'Export', ticks: UpdateTick[], box
     if (code) counted.add(code) // the containers' own dates say it better than the step's tick, which is made at the first container
     events.push({ rank, text: on.length >= of ? all : some(on.length, of), on: on[on.length - 1], move: true })
   }
+  // a booking that goes on to an ICD has no CFS: those two steps then stand for the ICD's own dates (SQL 4037), which are told above
+  const icd = boxes.some((b) => b.fpod_in_on || b.fpod_out_on) && !boxes.some((b) => b.cfs_in_on || b.cfs_out_on)
   for (const t of ticks) {
+    if (icd && (t.code === 'imp_cfs_in' || t.code === 'imp_cfs_out')) continue
     const s = steps[t.code]
     if (s && !counted.has(t.code)) events.push({ rank: s[0], text: s[1], on: day(t.on), move: !!s[2] })
   }

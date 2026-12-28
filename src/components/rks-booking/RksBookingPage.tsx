@@ -183,6 +183,7 @@ function BookingBody({ shipment: f }: { shipment: FfShipment }) {
   // audit F190: pass a job on this booking to a colleague (RKS; whoever sees the Lifecycle)
   const passOn = useFeature('pass_to')
   const [passing, setPassing] = useState(false)
+  const [openStep, setOpenStep] = useState<string | null>(null), stepOpened = useCallback(() => setOpenStep(null), []) // "Release the DO" at the top: that step itself
   const [openPhase, setOpenPhase] = useState<number | null>(null) // a phase pressed at the top
   const phaseOpened = useCallback(() => setOpenPhase(null), [])
   // the rates form under the three cards: closed until Edit is pressed, open for a link that asks for it (?tab=rates)
@@ -249,7 +250,7 @@ function BookingBody({ shipment: f }: { shipment: FfShipment }) {
       {rks && f.dbId && <SendButton kind="Booking" refNo={f.ref} company={companyName} customer={f.customerName} email={partyContact.email} phone={partyContact.phone} recordTable="ff_shipments" recordId={f.dbId} menu={{ open: sending, onClose: () => setSending(false) }} />}
       {rks ? (
         <BookingTop
-          shipment={f} steps={steps} glance={glance} risk={f.dbId ? atRisk.get(f.dbId) : undefined} more={more} noEdit={slim} blWords={blWords} may={may} go={setTab}
+          shipment={f} steps={steps} glance={glance} risk={f.dbId ? atRisk.get(f.dbId) : undefined} more={more} noEdit={slim} blWords={blWords} may={may} go={(t, step) => { setOpenStep(step ?? null); setTab(t) }}
           onPhase={tabs.some((t) => t.key === 'lifecycle') ? (n) => { setOpenPhase(n); setTab('lifecycle') } : undefined}
           below={<>{hold.node}{reuse.node}{clear.node}</>}
           extra={<BookingUnlock shipmentDbId={f.dbId} closed={!!f.lcClosed} />}
@@ -308,11 +309,11 @@ function BookingBody({ shipment: f }: { shipment: FfShipment }) {
             <ShipmentView shipment={f} />
           )}
           {tab === 'container' && (
-            land ? <BkCard><p className="bk-muted text-[13px]">{f.mode} bookings have no containers.</p></BkCard> : <ContainerInfoView shipment={f} />
+            land ? <BkCard><p className="bk-muted text-[13px]">{f.mode} bookings have no containers.</p></BkCard> : <ContainerInfoView shipment={f} noDo={!!glance?.import && !glance.do_in && !glance.do_on && !glance.do_skipped} />
           )}
           {tab === 'documents' && <DocumentsView shipment={f} canSeeInvoices={canSeeInvoices} onChanged={docCount.reload} />}
           {tab === 'lifecycle' && (
-            <LifecycleView shipment={f} openPhase={openPhase} onPhaseOpened={phaseOpened} />
+            <LifecycleView shipment={f} openPhase={openPhase} onPhaseOpened={phaseOpened} openStep={openStep} onStepOpened={stepOpened} />
           )}
           {tab === 'invoicing' && (
             // 19 Dec (Ameya): Rates left Invoicing; it lives on the Overview (Admin only). Invoicing keeps the money line, invoices and costing.

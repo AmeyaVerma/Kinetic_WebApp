@@ -15,7 +15,7 @@ export interface Glance {
   to_invoice?: ToInvoice
 }
 /** Kinetic only (SQL 3751): the booking is closed and still on the list of Accounts to invoice, in the words of that list. */
-export interface ToInvoice { part: 'freight' | 'local' | 'both'; proforma: boolean }
+export interface ToInvoice { part: 'freight' | 'local' | 'both'; proforma: boolean; /** which of them has a proforma (SQL 4037); not there: not known */ proforma_parts?: string[] }
 /** done: behind us. alert: needs somebody (late, or due within SOON days). now: the next one. todo: later. */
 export type StopState = 'done' | 'alert' | 'now' | 'todo'
 export interface Stop { key: string; label: string; sub: string; state: StopState }
@@ -97,7 +97,7 @@ export interface NextStep { code: string | null; name: string | null; planned: s
 export type May = ReadonlySet<TabName>
 
 /** The one main button: the most pressing thing this person can do here, or null when there is nothing for them. */
-export function mainAction(g: Glance, next: NextStep | null, may: May, state: { hold: boolean; cancelled: boolean; locked: boolean }): { label: string; tab: TabName } | null {
+export function mainAction(g: Glance, next: NextStep | null, may: May, state: { hold: boolean; cancelled: boolean; locked: boolean }): { label: string; tab: TabName; /** the lifecycle step to bring into sight */ step?: string } | null {
   if (state.hold || state.cancelled || state.locked || g.closed_on) return null
   const want: [boolean, string, TabName][] = [
     // free days run out in money, so an empty that is due comes first, but only once the containers are out of our hands
@@ -107,8 +107,10 @@ export function mainAction(g: Glance, next: NextStep | null, may: May, state: { 
     [g.import && g.arrived && !!g.agent_collects && !g.agent_on && !g.do_on && !g.do_skipped, 'Mark agent collected', 'lifecycle'],
     [g.import && fullyPaid(g) && doClear(g) && g.do_in && !g.do_on && !g.do_skipped, 'Release the DO', 'lifecycle'],
   ]
-  for (const [on, label, tab] of want) if (on && may.has(tab)) return { label, tab }
-  const step = next?.code ? STEP_BUTTON[next.code] : undefined
+  for (const [on, label, tab] of want) if (on && may.has(tab)) return label === 'Release the DO' ? { label, tab, step: 'imp_do_release_cha' } : { label, tab }
+  // on a booking that goes on to an ICD these two steps carry the ICD's name (SQL 4037)
+  const own = next?.name && (next.code === 'imp_cfs_in' || next.code === 'imp_cfs_out') ? `Enter ${next.name} dates` : ''
+  const step: [string, TabName] | undefined = own ? [own, 'container'] : next?.code ? STEP_BUTTON[next.code] : undefined
   if (step && may.has(step[1])) return { label: step[0], tab: step[1] }
   if (g.import && g.arrived && g.boxes > g.back && may.has('container')) return { label: 'Enter empty returns', tab: 'container' }
   return next?.name && may.has('lifecycle') ? { label: 'Open next step', tab: 'lifecycle' } : null
@@ -116,9 +118,16 @@ export function mainAction(g: Glance, next: NextStep | null, may: May, state: { 
 
 /** What a closed booking still asks for: its page says the same as the list of Accounts. */
 export const leftAfterClosing = (x: ToInvoice | undefined): { key: string; title: string; sub: string }[] => (x ? [{
-  key: 'to_invoice', title: x.part === 'freight' ? 'Freight invoice not made' : x.part === 'local' ? 'Local invoice not made' : x.proforma ? 'Tax Invoice not made' : 'No invoice is made',
-  sub: `The booking is closed, but Accounts still has it to invoice${x.proforma && x.part === 'both' ? '. Only the proforma is there' : ''}`,
+  key: 'to_invoice', ...toInvoiceWords(x),
 }] : [])
+/** A part whose proforma is there needs its Tax Invoice and never a second invoice; which parts have one comes with SQL 4037. */
+function toInvoiceWords(x: ToInvoice): { title: string; sub: string } {
+  const has = x.proforma_parts ?? [], shut = 'The booking is closed, but Accounts still has it to invoice'
+  if (x.part === 'freight' || x.part === 'local') return x.proforma && has.includes(x.part) ? { title: 'Tax Invoice not made', sub: `The booking is closed and the ${x.part} proforma is there. Only its Tax Invoice is left` }
+    : { title: x.part === 'freight' ? 'Freight invoice not made' : 'Local invoice not made', sub: shut }
+  if (x.proforma && has.length === 1) return { title: 'Invoices not finished', sub: `The booking is closed. The ${has[0]} proforma is there without its Tax Invoice, the ${has[0] === 'freight' ? 'local' : 'freight'} invoice is not made` }
+  return x.proforma ? { title: 'Tax Invoice not made', sub: `${shut}. Only the proforma is there` } : { title: 'No invoice is made', sub: shut }
+}
 
 const COVERED = /^(imp_do_release_cha|imp_empty_drop|(imp|exp)_payment|imp_cust_(freight|local)_inv|exp_(freight|local)_invoice|(imp|exp)_close)$/
 /** "What is left": the most pressing first. `docs`: the mandatory documents not in yet, by name. */

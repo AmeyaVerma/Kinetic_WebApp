@@ -49,6 +49,8 @@ import { CommentsView } from '../components/rks-booking/CommentsView'
 import { KlBookingHeader } from '../components/kinetic/KlBookingHeader'
 import { KlBookingTopWired, KlEditButtons, KlLeftCard } from '../components/kinetic/KlBookingTop'
 import { KlPapersCard } from '../components/kinetic/KlPapersCard'
+import { useOpenHbl } from '../components/kinetic/useOpenHbl'
+import { useNvoccBack } from '../components/kinetic/useNvoccBack'
 import { useKlGlance, useKlMay } from '../components/kinetic/useKlGlance'
 import type { KlBill, KlGlance, KlMay } from '../lib/klGlance'
 import { useFeature } from '../lib/features'
@@ -480,10 +482,11 @@ function KlNvoccBody({ booking, klStatus, klWait, isAdmin, allocated, boxCount, 
   const [params] = useSearchParams()
   const tab = params.get('tab') || 'overview'
   const goTab = useTabStep() // Back leaves the tab first, then the booking (24 Dec)
-  const setTab = useCallback((k: string, make?: KlBill) => {
+  const setTab = useCallback((k: string, make?: KlBill, step?: string) => {
     const next = new URLSearchParams(params)
     if (k === 'overview') next.delete('tab'); else next.set('tab', k)
     next.delete('invoice')
+    if (step) next.set('step', step); else next.delete('step') // the step whose paper this is about
     if (make) { next.set('new', 'sales'); next.set('bill', make) } // Make freight invoice opens the new invoice itself, of that type
     goTab(next)
   }, [params, goTab])
@@ -497,16 +500,18 @@ function KlNvoccBody({ booking, klStatus, klWait, isAdmin, allocated, boxCount, 
   const may = useKlMay(keys)
   const tabRow = useRef<HTMLDivElement>(null), navigate = useNavigate(), { dirtyCount } = useBookingEdit()
   /** the tab row comes to the top of the screen, so the content of the tab that was pressed is in sight; nothing moves when it is there already */
-  const openTab = useCallback((k: string, make?: KlBill) => {
+  const openHbl = useOpenHbl(booking)
+  const openTab = useCallback((k: string, make?: KlBill, step?: string) => {
     if (k === 'do_desk' || k === 'dnd') { // the DO itself is issued on the DO desk, under Documents; detention is charged on its own page
       if (dirtyCount === 0 || window.confirm(`You have ${dirtyCount} unsaved change${dirtyCount === 1 ? '' : 's'} on this booking. Leave and discard them?`)) navigate(k === 'dnd' ? '/free-days?tab=dnd' : `/documents?tab=do&sub=${encodeURIComponent('Ready to issue')}&open=${encodeURIComponent(booking.bookingRef)}`)
       return
     }
-    setTab(k, make)
+    if (k === 'documents' && step?.startsWith('hbl_') && (dirtyCount === 0 || window.confirm(`You have ${dirtyCount} unsaved change${dirtyCount === 1 ? '' : 's'} on this booking. Leave and discard them?`))) { void openHbl(step, (at) => setTab('documents', undefined, at)); return }
+    setTab(k, make, step)
     if (!topOn) return
     const el = tabRow.current, y = el ? el.getBoundingClientRect().top + window.scrollY : 0
     if (window.scrollY > y - 8 || window.innerWidth < 768) window.scrollTo({ top: Math.max(0, y - 4), behavior: reducedMotion() ? 'auto' : 'smooth' })
-  }, [setTab, topOn, dirtyCount, navigate, booking.bookingRef])
+  }, [setTab, topOn, dirtyCount, navigate, booking.bookingRef, openHbl])
   const notes = (
     <>
       {booking.demo && <p className="bk-note bk-note-warn mt-2"><strong>Demo row.</strong> This booking was imported from the historical spreadsheet and never saved to the database, so it cannot be edited or have documents generated, and it is left out of every KPI.</p>}
@@ -583,7 +588,7 @@ function useKlTabs(booking: import('../lib/types').Booking, isAdmin: boolean, bo
  * Invoicing (with the costing), Comments, History. Old tab names in links (?tab=boxes, containers, agents, product, yard, documents, rates) open the tab that holds them now.
  */
 function KlNvoccTabs({ booking, tab: raw, setTab, allocated, setBoxCount, entries, activitiesCount, locked = false, tabs, setCommentCount, top }: {
-  booking: import('../lib/types').Booking; tab: string; setTab: (t: string, make?: KlBill) => void; allocated: string[]; locked?: boolean
+  booking: import('../lib/types').Booking; tab: string; setTab: (t: string, make?: KlBill, step?: string) => void; allocated: string[]; locked?: boolean
   setBoxCount: (n: number) => void; entries: import('../lib/types').MilestoneEntry[]; activitiesCount: number
   tabs: { key: string; label: string; badge?: number }[]; commentCount: number; setCommentCount: (n: number) => void
   /** the new top is on: What is left and the papers come first on the Overview, and the stages stand at the top of the page only */
@@ -592,7 +597,7 @@ function KlNvoccTabs({ booking, tab: raw, setTab, allocated, setBoxCount, entrie
   const { markMilestone, updateShipmentPorts, updateVesselLegs, updateMilestoneDate } = useDataStore()
   const currentUser = useCurrentUser()
   const { editing } = useBookingEdit()
-  const aliased = KL_TAB_ALIAS[raw] ?? raw
+  const aliased = KL_TAB_ALIAS[raw] ?? raw, [params] = useSearchParams()
   const histOn = useFeature('nv_history')
   const tab = tabs.some((t) => t.key === aliased) ? aliased : 'overview'
   return (
@@ -612,7 +617,7 @@ function KlNvoccTabs({ booking, tab: raw, setTab, allocated, setBoxCount, entrie
               </div>
             ) : booking.dbId && <KlStageLine bookingId={booking.dbId} version={entries.length} />}
             <Card className="p-5"><BookingOverviewTab booking={booking} noMilestone={!!top} /></Card>
-            <KlAgentsDepotCard booking={booking} onEdit={() => setTab('shipment')} />
+            <KlAgentsDepotCard booking={booking} onEdit={tabs.some((t) => t.key === 'shipment') ? () => setTab('shipment') : undefined} />
           </div>
         )}
         {tab === 'shipment' && (
@@ -642,7 +647,7 @@ function KlNvoccTabs({ booking, tab: raw, setTab, allocated, setBoxCount, entrie
           // sweep 23: a closed or cancelled booking is read only here; its boxes cannot be added, swapped or released
           <KlContainerInfo booking={booking} allocated={allocated} onCount={setBoxCount} locked={locked} />
         )}
-        {tab === 'lifecycle' && <KlLifecycleTab booking={booking} allocated={allocated} toPapers={raw === 'documents'} />}
+        {tab === 'lifecycle' && <KlLifecycleTab booking={booking} allocated={allocated} toPapers={raw === 'documents'} toStep={params.get('step')} />}
         {tab === 'invoicing' && (
           <Card className="p-5">
             <InvoicingTab
@@ -711,10 +716,10 @@ function KlDocChecklistWired({ booking }: { booking: import('../lib/types').Book
 }
 
 function BackToListLink() {
-  const { dirtyCount } = useBookingEdit()
+  const { dirtyCount } = useBookingEdit(), back = useNvoccBack()
   return (
     <BackLink
-      to="/nvocc"
+      to={back.to}
       onClick={(e) => {
         if (dirtyCount > 0 && !window.confirm(
           `You have ${dirtyCount} unsaved change${dirtyCount === 1 ? '' : 's'} on this booking. Leave and discard them?`,
@@ -724,7 +729,7 @@ function BackToListLink() {
       }}
       className="mb-2 inline-flex items-center gap-1 text-xs text-muted hover:text-heading"
     >
-      <ArrowLeft size={13} /> NVOCC bookings
+      <ArrowLeft size={13} /> {back.label}
     </BackLink>
   )
 }

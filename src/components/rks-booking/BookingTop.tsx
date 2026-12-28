@@ -34,7 +34,7 @@ export function BookingTop({ shipment: f, steps, glance: g, risk, more, below, n
   below?: ReactNode; notes?: ReactNode; extra?: ReactNode; noEdit?: boolean
   /** "MBL and HBL received", or what is missing of the two */
   blWords: string
-  may: May; go: (tab: TabName) => void
+  may: May; go: (tab: TabName, step?: string) => void
   /** opens the Lifecycle tab at that phase; not given to somebody without the tab */
   onPhase?: (n: number) => void
 }) {
@@ -75,7 +75,7 @@ export function BookingTop({ shipment: f, steps, glance: g, risk, more, below, n
             <>
               <MoreMenu items={items} plain />
               {!noEdit && c.canEdit && <button type="button" className="bk-btn" onClick={() => { c.startEdit(); go('shipment') }} data-testid="booking-edit">Edit</button>}
-              {action && <button type="button" className="bk-btn bk-btn-primary max-sm:flex-1 max-sm:justify-center" onClick={() => go(action.tab)} data-testid="booking-main-action">{action.label}</button>}
+              {action && <button type="button" className="bk-btn bk-btn-primary max-sm:flex-1 max-sm:justify-center" onClick={() => go(action.tab, action.step)} data-testid="booking-main-action">{action.label}</button>}
             </>
           )}
         </div>

@@ -28,7 +28,7 @@ type Made = { doc_type: string; version: number; generated_at: string }
  * The Lifecycle tab of a Kinetic NVOCC booking since 28 Dec (Siddharth): the old Documents and Lifecycle tabs in one. On top what still holds the House BL and the DO; then
  * the stages, with every paper on its own step, made, uploaded and opened there; under them all files of the booking. Freight bookings and RKS keep their own tabs.
  */
-export function KlLifecycleTab({ booking, allocated, toPapers }: { booking: Booking; allocated: string[]; /** opened by a link to the old Documents tab */ toPapers?: boolean }) {
+export function KlLifecycleTab({ booking, allocated, toPapers, toStep }: { booking: Booking; allocated: string[]; /** opened by a link to the old Documents tab */ toPapers?: boolean; /** the step whose paper the link is about (?step=) */ toStep?: string | null }) {
   const facts = useKlBookingFacts(booking, true)
   const { documents, uploadDocumentFile, getDocumentUrl, fetchDocuments } = useDataStore()
   const me = useCurrentUser(), viewAs = useAuthStore((s) => s.viewAsRole), role = String(viewAs ?? me?.role ?? '')
@@ -101,7 +101,7 @@ export function KlLifecycleTab({ booking, allocated, toPapers }: { booking: Book
       <KlReleaseGate bookingId={booking.dbId} bookingRef={booking.id} folds />
       {kyc?.blocked && <KycBlockedLine partyId={kyc.partyId} partyName={kyc.partyName} status={kyc.status} missing={kyc.missing} what="New BLs, issuing a BL and generated documents on this booking are" />}
       {err && <p role="alert" className="text-[13px] font-medium text-danger">{err}</p>}
-      <KlLifecycleView booking={booking} allocated={allocated} papersIn={`${inNow} of ${needed.length} papers in`} toPapers={toPapers}
+      <KlLifecycleView booking={booking} allocated={allocated} papersIn={`${inNow} of ${needed.length} papers in`} toPapers={toPapers} toStep={toStep}
         papersOf={(key) => placed.at.has(key) ? placed.at.get(key)!.map(paper) : null} hasPaperOpen={(key) => (placed.at.get(key) ?? []).some((p) => { const i = itemOf(p); return !!i && !i.optional && !isIn(i) })}
         loose={<div className="space-y-2">{placed.loose.map(paper)}<NvFreightCert booking={booking} canMake={canWrite && !kyc?.blocked} why={kyc?.blocked ? 'Blocked: this customer’s KYC is not complete' : undefined} /></div>}
         looseOpen={placed.loose.some((p) => { const i = itemOf(p); return !!i && !i.optional && !isIn(i) })} />
