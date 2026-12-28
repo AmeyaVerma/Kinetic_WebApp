@@ -2,6 +2,16 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 28 Dec 2026: licences of what we use
+
+Built in Kin/Rks Dev (`kr/015`). All companies.
+
+- **015** Every package's licence is checked before a release, and the licence texts are on the website as `/third-party-licenses.txt`.
+
+**Live steps:** website only.
+
+**Roll back:** revert the merge commit of `kr/015`. No database part.
+
 ## 28 Dec 2026: lists read past 1,000 rows
 
 Built in Kin/Rks Dev (`kr/014`). RKS and Kinetic.
