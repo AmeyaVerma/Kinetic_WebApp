@@ -21,6 +21,7 @@ const runs = files.filter((f) => /(^|\/)(?:[\w-]+\.)?run\.mjs$/.test(f))
 const taken = new Set()
 for (const r of runs) {
   const text = fs.readFileSync(r, 'utf8'), dir = path.posix.dirname(r), all = /readdirSync/.test(text)
+  if (!text.includes('.test.mjs')) continue // it runs no suite of its folder (tests/access/run.mjs only lists the source files)
   for (const f of files) if (f.endsWith('.test.mjs') && path.posix.dirname(f) === dir) {
     const stem = path.posix.basename(f, '.test.mjs')
     if (all || new RegExp(`(?<![\\w-])${stem}(?![\\w-])`).test(text)) taken.add(f)

@@ -20,7 +20,8 @@ for (const [name, other, t] of [['Kinetic', 'RKS', KINETIC_PRIVACY], ['RKS', 'Ki
   const all = JSON.stringify(t)
   assert.ok(t.intro.includes(name) && !all.includes(other), `${name}: names the other company`)
   assert.ok(!/aadhaar|breach/i.test(all), `${name}: a point the owner declined`)
-  assert.ok(/One cookie keeps you signed in/.test(all) && /Correct or delete my data/.test(all) && /30 days/.test(all), `${name}: the cookie line or how to raise a request is missing`)
+  // Fedrex has no portal, so no button: people write to the contact person
+  assert.ok(/One cookie keeps you signed in/.test(all) && (name === 'Fedrex' ? /correct it or delete it\.","Write to the person below/ : /Correct or delete my data/).test(all) && /30 days/.test(all), `${name}: the cookie line or how to raise a request is missing`)
   // once it is no longer a draft, date and contact must be there
   if (!t.draft) assert.ok(t.date && t.contact.name && t.contact.email && !/to be filled/.test(all), `${name}: released with empty places`)
 }
