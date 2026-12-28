@@ -1,5 +1,4 @@
 import { useSailingDates } from '../rks-booking/SailingDates'
-import { PodTerminalPicker } from './PodTerminalPicker'
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Pencil } from 'lucide-react'
 import { Button } from '../ui/Button'
@@ -561,12 +560,6 @@ export function VesselVoyageF() {
 }
 
 /** A master-backed field. `nameKey` holds the name, `idKey` the master row's id (null while pending approval). */
-export function TerminalF() {
-  const c = useRksEdit()
-  const val = String(c.val('terminal') ?? '')
-  if (!c.editing) return <Pend col="terminal"><FieldPill label="Terminal (Port of destination)" value={val} /></Pend>
-  return <Box label="Terminal (Port of destination)"><PodTerminalPicker portId={(c.val('destinationPortId') ?? null) as string | null} value={val} onChange={(v) => c.set({ terminal: v } as Partial<FfShipment>)} /></Box>
-}
 export function MasterF({ label, master, nameKey, idKey, error, clearOnChange }: { label: string; master: MasterKey; nameKey: keyof FfShipment; idKey?: keyof FfShipment; /** A problem shown under the box while editing (Save refuses it too) */ error?: string; /** A field emptied when another master row is picked (the POD's terminal) */ clearOnChange?: keyof FfShipment }) {
   const c = useRksEdit()
   const name = String(c.val(nameKey) ?? '')
@@ -699,7 +692,6 @@ export function RksShipmentSections() {
         <MasterF label="Port of Loading" master={portMaster} nameKey="portOfLoading" idKey="portOfLoadingId" />
         {isSea && <SectorPill />}
         <MasterF label="Port of Destination" master={portMaster} nameKey="destination" idKey="destinationPortId" clearOnChange={isSea ? 'terminal' : undefined} />
-        {isSea && <TerminalF />}
         <MasterF label="Final Destination" master={portMaster} nameKey="fpod" idKey="fpodPortId" />
       </Group>
       {isSea && (

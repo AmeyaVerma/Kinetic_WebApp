@@ -8,13 +8,13 @@ import { supabase } from '../../lib/supabaseClient'
 import type { VesselLeg } from '../../lib/types'
 import { KL_VOYAGE_COLS, KL_VOYAGE_TIMES, istShort, istToDb, type KlTimeCol, type KlVoyage } from './klVoyage'
 
-type Draft = { voyage: string; pol: string; polId: string | null; pod: string; podId: string | null; pol_eta: string; pol_etd: string; pod_eta: string; terminal: string } & Record<KlTimeCol, string>
+type Draft = { voyage: string; pol: string; polId: string | null; pod: string; podId: string | null; pol_eta: string; pol_etd: string; pod_eta: string } & Record<KlTimeCol, string>
 const blankTimes = Object.fromEntries(KL_VOYAGE_TIMES.map(([c]) => [c, ''])) as Record<KlTimeCol, string>
 const norm = (v: string | null | undefined) => (v ?? '').trim().toUpperCase()
 
 /**
  * Siddharth, 21 Dec 2026: add a voyage to the voyage master from a booking. It holds the voyage number, route, POL ETA / ETD, POD ETA,
- * terminal, the cut-offs (VGM, SI, gate open, gate close, CY), berthing and sailing (India time). If the vessel already has that voyage
+ * the cut-offs (VGM, SI, gate open, gate close, CY), berthing and sailing (India time). If the vessel already has that voyage
  * number it offers that voyage instead. Someone who may not write to the voyage master can still save it on the booking: the voyage is
  * then added to the master, with these values, when the booking is saved (SQL 2480).
  */
@@ -29,7 +29,7 @@ export function KlVoyageModal({ open, vesselId, vesselName, existing, start, onC
   /** No write access to the master: put the values on the booking leg; the database adds the voyage when the booking is saved. */
   onTyped: (patch: Partial<VesselLeg>) => void
 }) {
-  const fresh = (): Draft => ({ voyage: start.voyage, pol: '', polId: null, pod: '', podId: null, pol_eta: '', pol_etd: (start.polEtd ?? '').slice(0, 10), pod_eta: (start.podEta ?? '').slice(0, 10), terminal: '', ...blankTimes })
+  const fresh = (): Draft => ({ voyage: start.voyage, pol: '', polId: null, pod: '', podId: null, pol_eta: '', pol_etd: (start.polEtd ?? '').slice(0, 10), pod_eta: (start.podEta ?? '').slice(0, 10), ...blankTimes })
   const [d, setD] = useState<Draft>(fresh)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
@@ -45,7 +45,7 @@ export function KlVoyageModal({ open, vesselId, vesselName, existing, start, onC
     setBusy(true); setErr('')
     const vals: Record<string, unknown> = {
       vessel_id: vesselId, voyage: d.voyage.trim().toUpperCase(), pol: d.pol || null, pol_port_id: d.polId, pod: d.pod || null, pod_port_id: d.podId,
-      pol_eta: d.pol_eta || null, pol_etd: d.pol_etd || null, pod_eta: d.pod_eta || null, terminal: d.terminal.trim() || null,
+      pol_eta: d.pol_eta || null, pol_etd: d.pol_etd || null, pod_eta: d.pod_eta || null,
     }
     for (const [c] of KL_VOYAGE_TIMES) vals[c] = istToDb(d[c])
     const { data, error } = await supabase.from('vessel_voyages').insert(vals).select(KL_VOYAGE_COLS)
@@ -56,7 +56,6 @@ export function KlVoyageModal({ open, vesselId, vesselName, existing, start, onC
     const patch: Partial<VesselLeg> = {
       voyageNo: d.voyage.trim().toUpperCase(), etaOrigin: d.pol_eta || null, etdOrigin: d.pol_etd || null, etaDestination: d.pod_eta || null,
     }
-    if (d.terminal.trim()) patch.terminal = d.terminal.trim()
     for (const [c, , key] of KL_VOYAGE_TIMES) if (d[c]) (patch as Record<string, string>)[key] = d[c].endsWith('T00:00') ? d[c].slice(0, 10) : d[c]
     onTyped(patch)
   }
@@ -95,9 +94,6 @@ export function KlVoyageModal({ open, vesselId, vesselName, existing, start, onC
             <TextInput className="mt-0.5" type="datetime-local" value={d[c]} onChange={(e) => setD((x) => ({ ...x, [c]: e.target.value }))} />
           </label>
         ))}
-        <label className="block text-[11px] text-muted">Terminal
-          <TextInput className="mt-0.5" value={d.terminal} onChange={(e) => setD((x) => ({ ...x, terminal: e.target.value }))} />
-        </label>
       </div>
       {twin && (
         <p className="mt-3 rounded-btn border border-line bg-surface-2/60 px-3 py-2 text-[12px] text-body">

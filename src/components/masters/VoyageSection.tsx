@@ -17,19 +17,19 @@ import { useFeature } from '../../lib/features'
 interface Voy {
   id: string; voyage: string | null; pol: string | null; pod: string | null; pol_port_id: string | null; pod_port_id: string | null
   pol_eta: string | null; pol_etd: string | null; pod_eta: string | null; eta: string | null; etd: string | null
-  igm_no: string | null; igm_date: string | null; terminal: string | null; pending_by: string | null
+  igm_no: string | null; igm_date: string | null; pending_by: string | null
   /** Kinetic voyage master (SQL 2480) */
   vgm_cutoff?: string | null; si_cutoff?: string | null; gate_open?: string | null; gate_close?: string | null; cy_cutoff?: string | null; berthing_at?: string | null; sailing_at?: string | null
 }
-type Draft = Partial<Record<KlTimeCol, string>> & { voyage: string; pol: string; polId: string | null; pod: string; podId: string | null; pol_eta: string; pol_etd: string; pod_eta: string; igm_no: string; igm_date: string; terminal: string }
-const empty: Draft = { voyage: '', pol: '', polId: null, pod: '', podId: null, pol_eta: '', pol_etd: '', pod_eta: '', igm_no: '', igm_date: '', terminal: '' }
-const toDraft = (v: Voy): Draft => ({ voyage: v.voyage ?? '', pol: v.pol ?? '', polId: v.pol_port_id, pod: v.pod ?? '', podId: v.pod_port_id, pol_eta: v.pol_eta ?? '', pol_etd: v.pol_etd ?? '', pod_eta: v.pod_eta ?? '', igm_no: v.igm_no ?? '', igm_date: v.igm_date ?? '', terminal: v.terminal ?? '',
+type Draft = Partial<Record<KlTimeCol, string>> & { voyage: string; pol: string; polId: string | null; pod: string; podId: string | null; pol_eta: string; pol_etd: string; pod_eta: string; igm_no: string; igm_date: string }
+const empty: Draft = { voyage: '', pol: '', polId: null, pod: '', podId: null, pol_eta: '', pol_etd: '', pod_eta: '', igm_no: '', igm_date: '' }
+const toDraft = (v: Voy): Draft => ({ voyage: v.voyage ?? '', pol: v.pol ?? '', polId: v.pol_port_id, pod: v.pod ?? '', podId: v.pod_port_id, pol_eta: v.pol_eta ?? '', pol_etd: v.pol_etd ?? '', pod_eta: v.pod_eta ?? '', igm_no: v.igm_no ?? '', igm_date: v.igm_date ?? '',
   ...Object.fromEntries(KL_VOYAGE_TIMES.map(([c]) => [c, istWall(v[c])])) })
 const dash = <span className="text-muted">—</span>
 
 /**
  * A vessel's voyages: as many as it has. Each one holds its POL and POD (picked from the Ports master), POL ETA, POL ETD, POD ETA,
- * IGM no, IGM date and Terminal. Someone with the Vessels tick saves directly; someone who may only add to the master (Staff with the
+ * IGM no and IGM date. Someone with the Vessels tick saves directly; someone who may only add to the master (Staff with the
  * "Masters: add" tick) adds a voyage that waits for Admin approval. Bookings read these dates from the voyage.
  */
 export function VoyageSection({ vesselId, canWrite, canPropose }: { vesselId: string; canWrite: boolean; canPropose: boolean }) {
@@ -57,7 +57,7 @@ export function VoyageSection({ vesselId, canWrite, canPropose }: { vesselId: st
   const values = (d: Draft) => ({
     voyage: d.voyage.trim().toUpperCase(), pol: d.pol || null, pod: d.pod || null, pol_port_id: d.polId, pod_port_id: d.podId,
     pol_eta: d.pol_eta || null, pol_etd: d.pol_etd || null, pod_eta: d.pod_eta || null,
-    igm_no: d.igm_no.trim() || null, igm_date: d.igm_date || null, terminal: d.terminal.trim() || null,
+    igm_no: d.igm_no.trim() || null, igm_date: d.igm_date || null,
     ...(kl ? Object.fromEntries(KL_VOYAGE_TIMES.map(([c]) => [c, istToDb(d[c] ?? '')])) : {}),
   })
   const save = async () => {
@@ -102,12 +102,11 @@ export function VoyageSection({ vesselId, canWrite, canPropose }: { vesselId: st
           <label key={k} className="block text-[11px] text-muted">{l}<TextInput className="mt-0.5" type="date" value={draft[k]} onChange={(e) => setDraft((d) => ({ ...d, [k]: e.target.value }))} /></label>
         ))}
         <label className="block text-[11px] text-muted">IGM no<TextInput className="mt-0.5" value={draft.igm_no} onChange={(e) => setDraft((d) => ({ ...d, igm_no: e.target.value }))} /></label>
-        <label className="block text-[11px] text-muted">Terminal<TextInput className="mt-0.5" value={draft.terminal} onChange={(e) => setDraft((d) => ({ ...d, terminal: e.target.value }))} /></label>
         {kl && KL_VOYAGE_TIMES.map(([c, l]) => (
           <label key={c} className="block text-[11px] text-muted">{l} <span className="text-[10px]">(India time)</span><TextInput className="mt-0.5" type="datetime-local" value={draft[c] ?? ''} onChange={(e) => setDraft((d) => ({ ...d, [c]: e.target.value }))} /></label>
         ))}
       </div>
-      {kl && editId && <p className="mt-2 text-xs text-muted">A change here goes to every open booking on this voyage: dates, cut-offs, berthing, sailing and terminal.</p>}
+      {kl && editId && <p className="mt-2 text-xs text-muted">A change here goes to every open booking on this voyage: dates, cut-offs, berthing and sailing.</p>}
       {rks && !kl && editId && <p className="mt-2 text-xs text-muted">{rksOnly ? 'New POL ETA, POL ETD or POD ETA dates also change the open bookings on this voyage. You will see that list before anything is saved.' : 'New POL ETA, POL ETD or POD ETA dates here also change every open booking on this voyage. To see that list first, open the voyage and use Change dates for all.'}</p>}
       {!canWrite && !rks && !editId && <p className="mt-2 text-xs text-muted">This voyage goes to an Admin for approval. Until then only you can use it.</p>}
       {err && <p className="mt-2 text-xs text-er">{err}</p>}
@@ -135,7 +134,7 @@ export function VoyageSection({ vesselId, canWrite, canPropose }: { vesselId: st
           <table className="w-full text-left text-sm">
             <thead>
               <tr className="border-b border-line text-[11px] uppercase tracking-wide text-muted">
-                {['Voyage', 'POL', 'POD', 'POL ETA', 'POL ETD', 'POD ETA', ...(kl ? ['Cut-offs and berthing'] : []), 'IGM No', 'IGM Date', 'Terminal', ''].map((h) => <th key={h} className="px-3 py-2 font-medium">{h}</th>)}
+                {['Voyage', 'POL', 'POD', 'POL ETA', 'POL ETD', 'POD ETA', ...(kl ? ['Cut-offs and berthing'] : []), 'IGM No', 'IGM Date', ''].map((h) => <th key={h} className="px-3 py-2 font-medium">{h}</th>)}
               </tr>
             </thead>
             <tbody>
@@ -161,17 +160,16 @@ export function VoyageSection({ vesselId, canWrite, canPropose }: { vesselId: st
                   )}
                   <td className="px-3 py-2 font-mono">{v.igm_no || dash}</td>
                   <td className="px-3 py-2">{v.igm_date ? fmtDate(v.igm_date) : dash}</td>
-                  <td className="px-3 py-2">{v.terminal || dash}</td>
                   <td className="whitespace-nowrap px-3 py-2 text-right">
                     {canWrite && <button type="button" className="mr-2 text-[11px] font-semibold text-link hover:underline" onClick={() => { setEditId(v.id); setAdding(false); setDraft(toDraft(v)); setErr('') }}><Pencil size={11} className="mr-0.5 inline" />Edit</button>}
                     <MasterDeleteButton table="vessel_voyages" id={v.id} name={`voyage ${v.voyage ?? ''}`} onDone={() => void load()} />
                   </td>
                 </tr>
                 {kl && openId === v.id && (
-                  <tr className="border-b border-line last:border-0"><td colSpan={11} className="p-0"><KlVoyageBookings voyageId={v.id} voyage={v.voyage ?? ''} canChange={canWrite} onChanged={() => void load()} /></td></tr>
+                  <tr className="border-b border-line last:border-0"><td colSpan={10} className="p-0"><KlVoyageBookings voyageId={v.id} voyage={v.voyage ?? ''} canChange={canWrite} onChanged={() => void load()} /></td></tr>
                 )}
                 {rks && !kl && openId === v.id && (
-                  <tr className="border-b border-line last:border-0"><td colSpan={10} className="p-0"><VoyageBookings voyage={v} canChange={canWrite} onChanged={() => void load()} /></td></tr>
+                  <tr className="border-b border-line last:border-0"><td colSpan={9} className="p-0"><VoyageBookings voyage={v} canChange={canWrite} onChanged={() => void load()} /></td></tr>
                 )}
                 </Fragment>
               ))}

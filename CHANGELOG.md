@@ -2,6 +2,16 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 28 Dec 2026: Terminal is taken out
+
+Built in Kin/Rks Dev (`kr/047`). RKS and Kinetic.
+
+- **047** No Terminal box on bookings and voyages any more, and Reuse booking works again (it refused fields of its own form).
+
+**Live steps:** 4021 first, then the website.
+
+**Roll back:** revert the merge commit of `kr/047`, then `4021_undo.sql` if the database part has to go too (it stops when data was already typed).
+
 ## 28 Dec 2026: Bill to is filled in
 
 Built in Kin/Rks Dev (`kr/046`). RKS and Kinetic.
