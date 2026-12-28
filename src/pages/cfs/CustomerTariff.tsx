@@ -4,12 +4,13 @@ import { supabase } from '../../lib/supabaseClient'
 import { Button } from '../../components/ui/Button'
 import { Modal } from '../../components/ui/Modal'
 import { toast } from '../../components/ui/Toast'
-import { useCfsTenant, useRows, fmtDate, inr, todayIso } from '../../lib/cfs/core'
+import { useCfsTenant, useRows, fmtDate, todayIso } from '../../lib/cfs/core'
 import { Pick } from '../../components/cfs/Pickers'
-import { ErrorLine, Input, Lab, Note, Table, Td, Tr } from '../../components/cfs/ui'
+import { ErrorLine, Input, Lab, Note } from '../../components/cfs/ui'
 import { isSaved } from '../../lib/cfs/tariff'
 import type { Slab } from '../../lib/cfs/charges'
-import { SlabTable, TariffForm, storageWords } from './TariffForm'
+import { TariffForm } from './TariffForm'
+import { TariffHistory, TariffSheet, savedBy } from './TariffSheet'
 import { dropTariff, type TAddon, type TLine, type Tariff } from './CfsTariffs'
 
 /**
@@ -23,7 +24,7 @@ export function CustomerTariff({ customer, canEdit }: { customer: { id: string; 
   const addons = useRows<TAddon>('cfs_tariff_addons', { limit: 10000 })
   const slabs = useRows<Slab>('cfs_tariff_slabs', { limit: 5000 })
   const [cfs, setCfs] = useState<string>('')
-  const [copy, setCopy] = useState(false)
+  const [copy, setCopy] = useState(false); const [hist, setHist] = useState(false)
   const [editing, setEditing] = useState<{ t: Tariff; asNew: boolean } | null>(null)
   const [err, setErr] = useState<string | null>(null)
   const mine = useMemo(() => all.rows.filter((t) => isSaved(t) && !t.standard_for && (t.customer_id === customer.id || (!t.customer_id && t.customer_name === customer.name))), [all.rows, customer])
@@ -54,18 +55,11 @@ export function CustomerTariff({ customer, canEdit }: { customer: { id: string; 
       </div>
       {!active ? <Note>{customer.name} has no tariff yet. Make one for a CFS, or copy another customer’s with “Use tariff from”.</Note> : (
         <>
-          <p className="mb-2 text-[12.5px] text-mut">{active.partner_code} · version {active.version} from {fmtDate(active.start_date)} · free days {active.free_days ?? '-'} · {storageWords(active, slabs.rows)}{active.edited_at ? ` · edited ${fmtDate(active.edited_at)}${active.edited_by_name ? ` by ${active.edited_by_name}` : ''}` : ''}{active.source ? ` · ${active.source}` : ''}</p>
-          <div className="grid gap-4">
-            <Table head={['Handling', 'Type', 'Size', 'Rate']}>
-              {lines.rows.filter((l) => l.tariff_id === active.id).sort((a, b) => (a.delivery + a.jo_type + a.size).localeCompare(b.delivery + b.jo_type + b.size)).map((l) => <Tr key={l.id}><Td>{l.delivery}</Td><Td>{l.jo_type}</Td><Td>{l.size} ft</Td><Td right>{l.rate == null ? <span className="text-mut">not set</span> : inr(l.rate)}</Td></Tr>)}
-            </Table>
-            <SlabTable t={active} slabs={slabs.rows} />
-            <Table head={['Charge', 'Size', 'Rate']} empty="No other charges yet.">
-              {addons.rows.filter((a) => a.tariff_id === active.id).map((a) => <Tr key={a.id}><Td>{a.label}</Td><Td>{a.size ? `${a.size} ft` : ''}</Td><Td right>{a.multiplier ? `${a.multiplier}×` : a.rate == null ? <span className="text-mut">not set</span> : a.code === 'size45_pct' ? `${a.rate}%` : inr(a.rate)}</Td></Tr>)}
-            </Table>
-          </div>
-          {canEdit && active.status === 'active' && <div className="mt-3 flex gap-2"><Button size="sm" onClick={() => setEditing({ t: active, asNew: false })}>Edit rates</Button><Button size="sm" variant="secondary" onClick={() => setEditing({ t: active, asNew: true })}>New version</Button></div>}
-          {cur.length > 1 && <p className="mt-2 text-[12px] text-mut">Older versions: {cur.filter((t) => t.id !== active.id).map((t) => `v${t.version} from ${fmtDate(t.start_date)}`).join(', ')}. Invoices already made keep their rates.</p>}
+          <p className="mb-3 text-[14px] text-mut">{active.partner_code}. Version {active.version}, from {fmtDate(active.start_date)}. {active.free_days ?? 'No'} free days.</p>
+          <TariffSheet t={active} lines={lines.rows} addons={addons.rows} slabs={slabs.rows} />
+          <p className="mt-3 text-[13px] text-mut">{savedBy(active)}</p>
+          {canEdit && active.status === 'active' && <div className="mt-3 flex gap-2"><Button size="sm" onClick={() => setEditing({ t: active, asNew: false })}>Edit rates</Button><Button size="sm" variant="secondary" onClick={() => setEditing({ t: active, asNew: true })}>New version</Button>{cur.length > 1 && <Button size="sm" variant="secondary" onClick={() => setHist(true)}>History</Button>}</div>}
+          {hist && <TariffHistory all={cur} lines={lines.rows} addons={addons.rows} slabs={slabs.rows} onClose={() => setHist(false)} />}
         </>
       )}
       {editing && <TariffForm t={editing.t} asNew={editing.asNew} lines={lines.rows.filter((l) => l.tariff_id === editing.t.id)} addons={addons.rows.filter((a) => a.tariff_id === editing.t.id)} slabs={slabs.rows} onClose={() => setEditing(null)} onDone={() => { setEditing(null); reload() }} />}

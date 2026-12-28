@@ -40,7 +40,7 @@ for (const boxes of [both, [box({ below25: true, scan_type: 'D', delivery_type: 
 }
 assert.match(expectedLines(t, rates, [box({ cargo: 'HAZ' })], { delivery_type: null }, '2026-12-05').notes[0], /printed tariff/)
 // DRT, 28 Dec 2026: handling by kind of job order, rail freight by weight; no ground rent, weighment is not inside; made-up rates
-const { blankRates, rateName, otherSize } = await import('../../src/lib/cfs/buyRates.ts')
+const { blankRates, rateName, sizeOf } = await import('../../src/lib/cfs/buyRates.ts')
 const rail = (ton_from, ton_to, rate20, rate40 = null) => ({ ...c('buy_rail_in', rate20, rate40), ton_from, ton_to })
 const drt = [{ ...c('handling', 10, 20), jo_type: 'DPD' }, { ...c('handling', 13, 23), jo_type: 'Non-DPD' }, rail(null, 10, 100), rail(10, 20, 200), rail(20, null, 300), rail(null, 20, null, 400), rail(20, null, null, 500), c('buy_port_tpt', null, null), c('buy_scan_rail_d1', 7, 8)]
 const dk = (ls, boxes) => checkBill(t, drt, ls, boxes, '2026-12-10').map((r) => [r.tariff, r.over, r.note]); const n2 = (x) => x.map((r) => r.slice(0, 2))
@@ -56,5 +56,5 @@ assert.deepEqual([n2(dk([L('buy_rail_in', 1, 600)], mix)), n2(dk([L('buy_rail_in
 assert.deepEqual([L('weighment', 1, 5), L('storage_per_day', 1, 5), L('buy_port_tpt', 1, 5)].map((l) => dk([l], [dp])[0][0]), [null, null, null])
 const ex = expectedLines(t, drt, [nd, box({ id: 'b3', jo_type: 'Enbloc', scan_type: 'D' })], { delivery_type: null }, '2026-12-31')
 assert.deepEqual(ex.lines.map((l) => [l.charge_code, l.rate]), [['handling', 13]]); assert.equal(ex.notes.length, 4)
-const bl = blankRates('DRT'); assert.equal(new Set(bl.map(rateName)).size, bl.length); assert.equal(bl.length, 23); assert.ok(rateName(bl[5]).endsWith('20 ft, above 10 to 20 t')); assert.ok(otherSize(drt[2], '40') && !otherSize(drt[7], '40')); assert.ok(blankRates().some((r) => r.kind === 'ground'))
+const bl = blankRates('DRT'); assert.equal(new Set(bl.map(rateName)).size, bl.length); assert.equal(bl.length, 23); assert.ok(rateName(bl[5]).endsWith('20 ft, above 10 to 20 t')); assert.deepEqual([sizeOf(drt[2]), sizeOf(drt[5]), sizeOf(drt[7]), sizeOf(bl[4]), sizeOf(bl[10])], ['20', '40', null, '20', '40']); assert.ok(blankRates().some((r) => r.kind === 'ground'))
 console.log('cfs buying rates: ok')
