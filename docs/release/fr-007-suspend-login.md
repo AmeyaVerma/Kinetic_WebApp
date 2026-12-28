@@ -1,6 +1,6 @@
 # fr/007-suspend-login (Fedrex Terminals only)
 
-Status: ready, waiting for Siddharth's yes. SQL 3909, then the website. No server function.
+Status: LIVE, 28 Dec 2026, approved by Siddharth. SQL 3909, then the website. No server function.
 
 ## What changed
 1. **Suspend login / Reactivate** on Users and roles, for staff, with a reason. The person is signed out at once and cannot sign in. The page shows who did it, when and why.
@@ -18,7 +18,7 @@ Kinetic and RKS: nothing changed.
 `tests/cfs/cfs-db.sh` (forward, back, forward, and each rule the right and the wrong way); `npm run test:release -- --quick`, types, lint. Clicked through on a local copy: suspend, cancel, reactivate, an Admin; also at phone width.
 
 ## Not tested
-A real suspended person trying to sign in (the local copy has no real sign-in; the ban is the shared one RKS uses).
+A real suspended person trying to sign in (on live, in a rolled-back try, the sign-in ban went on and off).
 
 ## Undo
 Revert the merge commit, then `3909_undo.sql`. Logins stay as they are; the record of suspensions is kept when there is any.
