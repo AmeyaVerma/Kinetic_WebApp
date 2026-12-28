@@ -26,9 +26,9 @@ export function PortalTermsGate({ company, agent = false }: { /** the portal it 
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const open = useCompanyKind(), kind = company ?? open, privacy = privacyLink(kind)
-  // A13: the keyboard goes into the window and stays there until the terms are accepted (Fedrex as it was)
+  // A13: the keyboard goes into the window and stays there until the terms are accepted
   const box = useRef<HTMLDivElement>(null), asks = !!status && status.required && !status.accepted
-  useDialogKeys(box, asks && kind !== 'fedrex', 'window')
+  useDialogKeys(box, asks, 'window')
 
   useEffect(() => {
     let cancelled = false
@@ -56,7 +56,7 @@ export function PortalTermsGate({ company, agent = false }: { /** the portal it 
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-      <div ref={box} {...(kind === 'fedrex' ? {} : { role: 'dialog', 'aria-modal': true, 'aria-labelledby': 'portal-terms', tabIndex: -1, style: { outline: 'none' } })} className="max-h-[90vh] w-full max-w-xl space-y-4 overflow-y-auto rounded-card border border-line bg-surface p-6 shadow-card">
+      <div ref={box} role="dialog" aria-modal="true" aria-labelledby="portal-terms" tabIndex={-1} style={{ outline: 'none' }} className="max-h-[90vh] w-full max-w-xl space-y-4 overflow-y-auto rounded-card border border-line bg-surface p-6 shadow-card">
         <h2 id="portal-terms" className="flex items-center gap-2 text-lg font-bold">
           <ShieldCheck size={20} className="text-primary" /> Terms and privacy
         </h2>
