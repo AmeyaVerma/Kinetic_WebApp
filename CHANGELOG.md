@@ -2,6 +2,16 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 28 Dec 2026: New Kinetic menu
+
+Built in Kin/Rks Dev (`kr/041`). Kinetic.
+
+- **041** Three menus in the top bar: NVOCC (bookings, Documents, BL approvals, Local charges, Enquiries), Freight forwarding (Bookings, MNR, Delivery orders) and MNR (Repairs, Tracking, Seals, Free days, Fleet).
+
+**Live steps:** website only.
+
+**Roll back:** revert the merge commit of `kr/041`. No database part.
+
 ## 28 Dec 2026: An Admin allows 10 days past the KYC block
 
 Built in Kin/Rks Dev (`kr/048`). RKS and Kinetic.

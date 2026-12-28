@@ -131,15 +131,15 @@ export function useKlNav() {
   const klVisible: KlNavItem[] = isKl ? KL_NAV.filter((i) => (!i.feature || features.has(i.feature)) && (i.path !== '/delivery-orders' || adminNow || access.can('rb.lifecycle.view')) && (!i.adminOnly || adminNow) && i.modules.some((m) => klOpenOne(i.path, m)) && (role === 'admin' || i.group !== 'control' || ['/settings', '/reports', '/master', '/approvals'].includes(i.path))) : []
   // Access plan (22 Dec): Kinetic simple view (Capt. Khurana): data pages only, as at RKS (lib/simplePages.ts)
   const simple = useSimpleView()
-  const klShown = isKl && md ? klMdNav(klVisible, mdParts.includes('agents')) : simple ? klVisible.filter((i) => simplePageOpen(i.path, '/invoice-approvals')) : klVisible
+  const klShown = isKl && md ? klMdNav(klVisible, mdParts.includes('agents')) : simple ? klVisible.filter((i) => simplePageOpen(i.path.split('?')[0], '/invoice-approvals')) : klVisible
   return { ...nav, isKl, klVisible: klShown }
 }
 
 export function RksSidebarContent({ collapsed = false, onToggleCollapsed }: { collapsed?: boolean; onToggleCollapsed?: () => void } = {}) {
   const { approvalsPending, user, kind, isRks, rksLook, access, visible } = useRksNav()
   const { isKl, klVisible } = useKlNav()
-  const { pathname } = useLocation()
-  const klActive = isKl ? klActivePath(pathname) : null
+  const { pathname, search } = useLocation()
+  const klActive = isKl ? klActivePath(pathname, search) : null
   const [menuOpen, setMenuOpen] = useState(false)
   useEffect(() => { setMenuOpen(false) }, [pathname])
   const menuBox = useRef<HTMLDivElement>(null)

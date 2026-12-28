@@ -5,6 +5,7 @@ import { MergedTabs } from '../../components/layout/MergedTabs'
 import { Guard } from '../../components/layout/RouteGuard'
 import { useAdminNow, useModuleOpen } from '../../components/layout/routeAccess'
 import { useAgentPortalOn } from '../../lib/klAgentPortal'
+import { useSimpleView } from '../../lib/simpleView'
 import { KL_MERGED } from './klMergedTabs'
 
 /**
@@ -27,9 +28,9 @@ const AgentsPage = lazy(() => import('../AgentsPage').then((m) => ({ default: m.
 
 export function FreeDaysMrPage() {
   const open = useModuleOpen()
-  const t = KL_MERGED.freeDays.tabs
+  const t = KL_MERGED.freeDays.tabs, simple = useSimpleView() // the MD's bar has no MNR menu, so the tabs stay there
   return (
-    <MergedTabs title={KL_MERGED.freeDays.title}
+    <MergedTabs title={KL_MERGED.freeDays.title} inMenu={!simple}
       // MNR tracking's own Import / Export / All choice also travels as ?tab=, so those words open the MNR tracking tab
       alias={(raw) => (['Import', 'Export', 'All'].includes(raw) ? 'tracking' : null)}
       tabs={[

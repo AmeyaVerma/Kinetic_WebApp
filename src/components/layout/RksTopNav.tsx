@@ -43,7 +43,7 @@ function WaitingChip({ n }: { n: number }) {
 }
 
 /** A group of the menu (Finance, Control) as one button with a dropdown; the button names the page you are on when it is in the group. */
-export function NavGroup({ title, items }: { title: string; items: BarItem[] }) {
+export function NavGroup({ title, items, on }: { title: string; items: BarItem[]; /** Kinetic: the menu item that owns this address, its old and detail addresses included */ on?: string | null }) {
   const { pathname } = useLocation()
   const [open, setOpen] = useState(false)
   const box = useRef<HTMLDivElement>(null)
@@ -53,7 +53,7 @@ export function NavGroup({ title, items }: { title: string; items: BarItem[] }) 
   const exit = useExit(open, 120)
   const btn = useRef<HTMLButtonElement>(null)
   const { style, layer } = useMenuSpot(exit.show, btn, 224)
-  const current = items.find((i) => isOn(pathname, i.path))
+  const current = items.find((i) => (on === undefined ? isOn(pathname, i.path) : i.path === on))
   const count = useInvoiceApprovalCount(), bls = useBlApprovalCount() ?? 0
   const waits = (path: string) => (path === APPROVALS_PATH ? count : path === BL_APPROVALS_PATH ? bls : 0), waiting = items.reduce((n, i) => n + waits(i.path), 0)
   return (
@@ -69,7 +69,7 @@ export function NavGroup({ title, items }: { title: string; items: BarItem[] }) 
             const Icon = i.icon
             return (
               <NavLink key={i.path} to={i.path} role="menuitem" onClick={() => setOpen(false)}
-                className={({ isActive }) => `flex items-center gap-2.5 px-3 py-2.5 text-fs-body ${isActive ? 'bg-accent-tint font-semibold text-accent' : 'text-text hover:bg-surface-head'}`}>
+                className={({ isActive }) => `flex items-center gap-2.5 px-3 py-2.5 text-fs-body ${(on === undefined ? isActive : on === i.path) ? 'bg-accent-tint font-semibold text-accent' : 'text-text hover:bg-surface-head'}`}>
                 <Icon size={16} strokeWidth={1.7} className="shrink-0" />{label(i)}{(i.path === APPROVALS_PATH || i.path === BL_APPROVALS_PATH) && <span className="ml-auto"><WaitingChip n={waits(i.path)} /></span>}
               </NavLink>
             )
@@ -147,8 +147,8 @@ export function RksTopNav() {
   const { pathname, search } = useLocation()
   // E5 (switch menu_fit): Kinetic's long menu fits, or shows that there is more
   const fit = useFeature('menu_fit') && kind === 'kinetic'
-  // Kinetic (21 Dec): the bar is drawn from Kinetic's own menu (KL_NAV), so NVOCC bookings, Fleet, Free days & M&R, Documents and
-  // Enquiries are on it. Home, Sales, NVOCC and Freight forwarding show as links; Finance and Control open as menus, as at RKS.
+  // Kinetic (21 Dec): the bar is drawn from Kinetic's own menu (KL_NAV), so NVOCC bookings and Enquiries are on it.
+  // Home shows as a link; NVOCC, Freight forwarding, MNR (28 Dec), Finance and Control open as menus.
   // the simple bookings list has its own search box, so a phone does not show two (22 Dec)
   const ownSearch = useSimpleBookings() && pathname === '/freight'
   // F179: on a phone the bar took about 160 px of every page. Away from Home the search box waits behind an icon, and closes again on the next page.
@@ -157,7 +157,7 @@ export function RksTopNav() {
   useEffect(() => setSearchOpen(false), [pathname])
   // the MD's bar has no to-do list: it is staff work (22 Dec)
   const simple = useSimpleView()
-  const klOn = kind === 'kinetic' ? klActivePath(pathname) : null
+  const klOn = kind === 'kinetic' ? klActivePath(pathname, search) : null
   // the simple view keeps Invoicing (his approvals) on the main row, so its number shows there
   const toApprove = useInvoiceApprovalCount()
   const { nav: navRef, pill } = useNavPill(kind === 'kinetic', pathname)
@@ -165,7 +165,8 @@ export function RksTopNav() {
   // Finance belong to Company report there, so it stays lit on them.
   const md = useMdView()
   const groups: { key: string; title?: string; items: BarItem[]; inline?: boolean }[] = kind === 'kinetic'
-    ? KL_NAV_GROUPS.map((g) => ({ key: g.key, title: g.key === 'ff' ? 'Freight' : g.title, inline: md || !(fit ? ['ff', 'finance', 'control'] : ['finance', 'control']).includes(g.key), items: klVisible.filter((i) => i.group === g.key) })).filter((g) => g.items.length)
+    ? KL_NAV_GROUPS.map((g) => ({ key: g.key, title: g.title, inline: md || !['nvocc', 'ff', 'mnr', 'finance', 'control'].includes(g.key), items: klVisible.filter((i) => i.group === g.key) })).filter((g) => g.items.length)
+      .map((g) => (g.items.length === 1 && g.items[0].alone ? { ...g, items: [{ ...g.items[0], label: g.items[0].alone }] } : g))
     : RKS_NAV_GROUPS.map((g) => ({ ...g, items: visible.filter((i) => (i.group ?? 'control') === g.key).sort(byNavRank) })).filter((g) => g.items.length)
   // the MD's row holds two addresses of the bookings page (Bookings and Rates), and at Kinetic his approvals and agents belong to Invoicing and SOA
   const own = kind === 'kinetic' ? groups.flatMap((g) => g.items).find((i) => (i as { also?: string[] }).also?.some((p) => isOn(pathname, p)))?.path : null
@@ -186,7 +187,7 @@ export function RksTopNav() {
         {kind === 'kinetic' && <span ref={pill} aria-hidden="true" className="kl-nav-pill" />}
         {groups.map((g) => (g.inline || !g.title || g.items.length === 1)
           ? g.items.map((i) => <NavLink key={i.path} to={i.path} className={({ isActive }) => `rks-nav-link shrink-0 ${(mdOn !== null ? mdOn === i.path : klOn ? klOn === i.path : isActive) ? 'is-active' : ''}`}>{label(i)}{i.path === APPROVALS_PATH && <WaitingChip n={toApprove} />}</NavLink>)
-          : <NavGroup key={g.key} title={g.title ?? ''} items={g.items} />)}
+          : <NavGroup key={g.key} title={g.title ?? ''} items={g.items} on={kind === 'kinetic' ? klOn : undefined} />)}
       </nav>
       {/* E5: what does not fit is one press away; a keyboard reaches every item in the row itself, so the arrow is for the mouse and the finger */}
       {(md || fit) && <span aria-hidden="true" className="rks-nav-more relative w-0 shrink-0 max-xl:hidden"><button type="button" tabIndex={-1} title="More of the menu" className="absolute -top-4 right-0 h-8 w-8 items-center justify-center rounded-full text-white/90 hover:bg-white/15" onClick={() => navRef.current?.scrollBy({ left: navRef.current.clientWidth * 0.7, behavior: 'smooth' })}><ChevronRight size={18} /></button></span>}

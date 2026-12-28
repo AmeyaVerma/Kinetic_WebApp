@@ -19,7 +19,7 @@ export interface MergedTab {
  * The tab is kept in the address (?tab=), so a link, a refresh or Back opens the same tab. `alias` turns an older address's own
  * ?tab= value (for example MNR tracking's Import) into the tab that holds it. With one tab left for the person, no tab row shows.
  */
-export function MergedTabs({ title, tabs, alias }: { title: string; tabs: MergedTab[]; alias?: (raw: string) => string | null }) {
+export function MergedTabs({ title, tabs, alias, inMenu = false }: { title: string; tabs: MergedTab[]; /** The menu has a line for each tab: the page takes the tab's name and shows no row of tabs. */ inMenu?: boolean; alias?: (raw: string) => string | null }) {
   const [params, setParams] = useSearchParams()
   const shown = tabs.filter((t) => t.show)
   const raw = params.get('tab') ?? ''
@@ -31,8 +31,8 @@ export function MergedTabs({ title, tabs, alias }: { title: string; tabs: Merged
   const active = asked ?? shown[0]
   return (
     <div data-testid="merged-page">
-      <PageHeader title={title} />
-      {shown.length > 1 && (
+      <PageHeader title={inMenu ? active.label : title} />
+      {!inMenu && shown.length > 1 && (
         <div className="-mt-3 mb-5">
           <Tabs tabs={shown.map((t) => ({ key: t.key, label: t.label }))} active={active.key} onChange={(k) => setParams({ tab: k })} />
         </div>
