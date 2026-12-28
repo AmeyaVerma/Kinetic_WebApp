@@ -1,3 +1,4 @@
+import { istDay } from '../lib/dates'
 import { useBackState } from '../lib/backState'
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
@@ -40,7 +41,7 @@ export function RateCardsPage() {
   const [code, setCode] = useState('')
   const [rate, setRate] = useState('')
   const [cur, setCur] = useState('USD')
-  const [from, setFrom] = useState(new Date().toISOString().slice(0, 10))
+  const [from, setFrom] = useState(istDay(new Date()))
   const [to, setTo] = useState('')
   const [error, setError] = useState('')
 

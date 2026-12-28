@@ -52,11 +52,12 @@ export function CustomerStatement({ id, embedded }: { id: string; embedded?: boo
   const load = useCallback(async () => {
     const [{ data: p }, { data: i }, { data: c }] = await Promise.all([
       supabase.from('parties').select('display_name').eq('id', id).maybeSingle(),
-      supabase.from('invoices').select('id, erp_ref, invoice_no, invoice_date, currency, grand_total, status, doc_kind').eq('party_id', id).eq('type', 'AR').in('doc_kind', ['Tax Invoice', 'Debit Note']).not('status', 'in', '("Cancelled","Void","Draft")').eq('is_test', false).is('deleted_at', null).order('invoice_date'),
+      supabase.from('invoices').select('id, erp_ref, invoice_no, invoice_date, currency, grand_total, status, doc_kind').eq('party_id', id).eq('type', 'AR').in('doc_kind', ['Tax Invoice', 'Debit Note', 'Credit Note']).not('status', 'in', '("Cancelled","Void","Draft")').eq('is_test', false).is('deleted_at', null).order('invoice_date'),
       supabase.from('soa_customer_months').select('month, status, currency').eq('party_id', id),
     ])
     setName((p as { display_name: string } | null)?.display_name ?? 'Customer')
-    const list = (i as unknown as Inv[]) ?? []
+    // kr/066: a credit note comes off the balance, as in the ledger
+    const list = ((i as unknown as Inv[]) ?? []).map((x) => (x.doc_kind === 'Credit Note' ? { ...x, grand_total: -Number(x.grand_total ?? 0) } : x))
     setInv(list)
     setCm((c as unknown as CMonth[]) ?? [])
     if (list.length) {
@@ -95,7 +96,7 @@ export function CustomerStatement({ id, embedded }: { id: string; embedded?: boo
     return mine.map((i) => {
       const got = rec.filter((r) => r.invoice_id === i.id && r.received_on.slice(0, 7) <= ym).reduce((a, r) => a + Number(r.amount) + Number(r.tds_amount) + Number(r.round_off ?? 0), 0)
       return { i, got, bal: Number(i.grand_total ?? 0) - got }
-    }).filter((x) => x.bal > 0.005 || x.i.invoice_date.startsWith(ym))
+    }).filter((x) => Math.abs(x.bal) > 0.005 || x.i.invoice_date.startsWith(ym))
   }
   const print = (ym: string) => {
     const rows = detail(ym)
@@ -104,7 +105,7 @@ export function CustomerStatement({ id, embedded }: { id: string; embedded?: boo
     const esc = (s: string) => s.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c] as string)
     w.document.write(`<!doctype html><title>${esc(name)} ${ym}</title><style>@page{size:A4;margin:16mm}body{font:12px/1.5 system-ui,sans-serif;color:black}h1{font-size:18px;margin:0}table{border-collapse:collapse;width:100%;margin-top:14px}th,td{border-bottom:1px solid silver;padding:6px 8px;text-align:left}td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}body{overflow-wrap:anywhere}td.r,th.r{overflow-wrap:normal;white-space:nowrap}</style>
 <h1>Statement of account</h1><p>${esc(name)} · ${monthTitle(ym)} · ${cur}</p>
-<table><tr><th>Invoice</th><th>Date</th><th class="r">Amount</th><th class="r">Received</th><th class="r">Balance</th></tr>${rows.map((r) => `<tr><td>${esc(r.i.erp_ref ?? r.i.invoice_no ?? '')}</td><td>${fmtDate(r.i.invoice_date)}</td><td class="r">${amountIn(cur, r.i.grand_total)}</td><td class="r">${amountIn(cur, r.got)}</td><td class="r">${amountIn(cur, r.bal)}</td></tr>`).join('')}
+<table><tr><th>Invoice</th><th>Date</th><th class="r">Amount</th><th class="r">Received</th><th class="r">Balance</th></tr>${rows.map((r) => `<tr><td>${esc(r.i.erp_ref ?? r.i.invoice_no ?? '')}${r.i.doc_kind === 'Credit Note' ? ' (credit note)' : ''}</td><td>${fmtDate(r.i.invoice_date)}</td><td class="r">${amountIn(cur, r.i.grand_total)}</td><td class="r">${amountIn(cur, r.got)}</td><td class="r">${amountIn(cur, r.bal)}</td></tr>`).join('')}
 <tr><th colspan="4">Closing balance</th><th class="r">${amountIn(cur, rows.reduce((a, r) => a + r.bal, 0))}</th></tr></table><script>window.onload=()=>window.print()</script>`)
     w.document.close()
   }
@@ -115,8 +116,8 @@ export function CustomerStatement({ id, embedded }: { id: string; embedded?: boo
   return (
     <div className="space-y-4" data-testid="soa-customer-statement">
       {embedded
-        ? <div><h2 className="text-[18px] font-semibold text-text">{name}</h2><p className="mt-0.5 text-[12.5px] text-text-muted">Customer statement of account, from issued tax invoices and receipts</p></div>
-        : <Head title={name} sub="Customer statement of account, from issued Tax Invoices and receipts. Admin only." />}
+        ? <div><h2 className="text-[18px] font-semibold text-text">{name}</h2><p className="mt-0.5 text-[12.5px] text-text-muted">Customer statement of account, from issued tax invoices, credit notes and receipts</p></div>
+        : <Head title={name} sub="Customer statement of account, from issued Tax Invoices, credit notes and receipts. Admin only." />}
       <div className="flex items-center gap-2">
         {(['INR', 'USD'] as const).map((c) => <button key={c} onClick={() => setCur(c)} className={`rounded px-3 py-1.5 text-[13px] font-medium ${cur === c ? 'bg-accent-tint text-accent' : 'text-text-muted hover:bg-accent-tint'}`}>{c}</button>)}
         {msg && <span className="ml-2 text-[12px] text-text">{msg}</span>}
@@ -146,7 +147,7 @@ export function CustomerStatement({ id, embedded }: { id: string; embedded?: boo
                     <tr key={m.ym + 'd'} className="border-t border-border bg-surface-head"><td colSpan={7} className="px-4 py-3">
                       {/* 52: the month's invoices rise in when the month is opened */}
                       <table className="m-rise w-full text-[12px]"><thead><tr><th className={thCls}>Invoice</th><th className={thCls}>Date</th><th className={`${thCls} text-right`}>Amount</th><th className={`${thCls} text-right`}>Received</th><th className={`${thCls} text-right`}>Balance</th><th className={thCls}>Matched</th></tr></thead>
-                        <tbody>{detail(m.ym).map((r) => <tr key={r.i.id} className="h-9 border-t border-border"><td className="px-3 font-mono text-text">{r.i.erp_ref ?? r.i.invoice_no}</td><td className="px-3 text-text-2">{fmtDate(r.i.invoice_date)}</td><td className="px-3 text-right font-mono">{amountIn(cur, r.i.grand_total, 0)}</td><td className="px-3 text-right font-mono">{amountIn(cur, r.got, 0)}</td><td className="px-3 text-right font-mono">{amountIn(cur, r.bal, 0)}</td><td className="px-3"><span className={`rounded px-1.5 py-0.5 text-[11px] font-semibold ${r.bal <= 0.005 ? STEP_TONE.Settled : STEP_TONE.Draft}`}>{r.bal <= 0.005 ? 'Paid' : 'Open'}</span></td></tr>)}</tbody></table>
+                        <tbody>{detail(m.ym).map((r) => <tr key={r.i.id} className="h-9 border-t border-border"><td className="px-3 font-mono text-text">{r.i.erp_ref ?? r.i.invoice_no}{r.i.doc_kind === 'Credit Note' && <span className="ml-2 font-sans text-[11px] text-text-muted">Credit note</span>}</td><td className="px-3 text-text-2">{fmtDate(r.i.invoice_date)}</td><td className="px-3 text-right font-mono">{amountIn(cur, r.i.grand_total, 0)}</td><td className="px-3 text-right font-mono">{amountIn(cur, r.got, 0)}</td><td className="px-3 text-right font-mono">{amountIn(cur, r.bal, 0)}</td><td className="px-3"><span className={`rounded px-1.5 py-0.5 text-[11px] font-semibold ${r.bal <= 0.005 ? STEP_TONE.Settled : STEP_TONE.Draft}`}>{r.bal <= 0.005 ? 'Paid' : 'Open'}</span></td></tr>)}</tbody></table>
                     </td></tr>
                   )}
                 </>

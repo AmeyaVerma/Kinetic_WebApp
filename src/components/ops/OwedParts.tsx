@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom'
 import { inr, plural } from './format'
-import { owedParts, type CustomersOwe } from '../../lib/customersOwe'
+import { heldWords, owedParts, type CustomersOwe } from '../../lib/customersOwe'
 import type { OwedPart } from '../../lib/companyReport'
 
 /** What customers owe by its parts, under the total (F62): tax invoices, proformas, older invoices in Zoho only; the group companies apart when asked for. */
@@ -16,4 +16,12 @@ export function OwedParts({ parts, links = {}, group = false }: { parts: Custome
       })}
     </ul>
   )
+}
+
+/** kr/066: the unpaid proformas that are not in the figure, on one small line. Nothing when every proforma is approved, or before SQL 4032. */
+export function HeldLine({ held, to }: { held: CustomersOwe['held']; to?: string }) {
+  const words = heldWords(held)
+  if (!held || !words) return null
+  const body = <>Not counted, {inr(Number(held.inr))} on {words}</>
+  return <p className="mt-3 border-t border-border pt-2 text-[12.5px] text-text-muted" data-testid="owed-held">{to ? <Link to={to} className="hover:text-accent hover:underline">{body}</Link> : body}</p>
 }

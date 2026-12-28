@@ -16,7 +16,7 @@ import { useIsAdminView } from '../../components/ui/AdminOnlyTag'
 import { useAccess } from '../../lib/access'
 import { useKlMoney } from '../../lib/klMoney'
 import { displayContainerNo } from '../../lib/klDomain'
-import { fmtDate, fmtDateTime } from '../../lib/dates'
+import { fmtDate, fmtDateTime, istDay } from '../../lib/dates'
 import { NotSwitchedOn } from './KlState'
 import { klRpc } from './klRelease'
 import {
@@ -139,7 +139,7 @@ function JobCard({ job, admin, mayWork, seesAmounts, onDone }: { job: MnrJob; ad
   const [editing, setEditing] = useState(false)
   const [ask, setAsk] = useState<'revise' | 'reject' | 'close' | 'repaired' | null>(null)
   const [text, setText] = useState('')
-  const [day, setDay] = useState(new Date().toISOString().slice(0, 10))
+  const [day, setDay] = useState(istDay(new Date()))
   const [err, setErr] = useState('')
   const nvTypes = useFeature('nv_bill_types') // SQL 3673
   const [busy, setBusy] = useState(false)
@@ -323,7 +323,7 @@ function OpenModal({ onClose, onDone }: { onClose: () => void; onDone: (msg: str
   const [damage, setDamage] = useState('')
   const [estRef, setEstRef] = useState('')
   const [eir, setEir] = useState('')
-  const [gateIn, setGateIn] = useState(new Date().toISOString().slice(0, 10))
+  const [gateIn, setGateIn] = useState(istDay(new Date()))
   const [chargeTo, setChargeTo] = useState<ChargeTo>('customer')
   const [chargeName, setChargeName] = useState('')
   const [lines, setLines] = useState<LineDraft[]>([{ repair: '', code: '', hours: '', responsibility: 'user' }])

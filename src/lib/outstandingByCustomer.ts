@@ -1,16 +1,20 @@
 /**
  * What customers owe, for Capt. Khurana's Invoicing (Siddharth, 22 Dec 2026). Pure counting, no database.
  * The rows are the ones Invoicing > Reports > Outstanding payments uses (rks_invoice_report, SQL 1610), so the totals are the same as there:
- * every issued Tax Invoice and every saved Proforma with money still to come, less receipts and TDS, credit and debit notes counted on
+ * every issued Tax Invoice and every approved Proforma with money still to come, less receipts and TDS, credit and debit notes counted on
  * their invoice. The Tax Invoice part alone is the figure of Receipts and ageing. Money is added in whole paise, and currencies are never
  * added together.
  */
+import { NOT_OWED_YET } from './proformaState'
 import { fromPaise, toPaise } from './receipts'
 
 export interface OwedRow {
   invoice_id: string; invoice_ref: string | null; doc: string; invoice_date: string; due_date: string | null; party_id: string | null; party_name: string | null
   currency: string; total: number | string; balance: number | string; days_past_due: number | string; booking_ref: string | null
+  /** kr/066: a proforma with no approval says so here, and is not owed */
+  pay_status?: string | null
 }
+export const isOwed = (r: { balance: number | string; pay_status?: string | null }): boolean => Number(r.balance) > 0.005 && !NOT_OWED_YET.includes(r.pay_status ?? '')
 export interface Owed { currency: string; amount: number }
 export interface OwedInvoice { id: string; ref: string; doc: 'Proforma' | 'Tax Invoice'; booking: string | null; due: string | null; currency: string; total: number; balance: number; days: number }
 export interface OwedCustomer { key: string; name: string; due: Owed[]; /** days of the oldest unpaid one, 0 when none is late */ oldest: number; invoices: OwedInvoice[] }
@@ -27,7 +31,7 @@ export function outstandingByCustomer(rows: OwedRow[]): Outstanding {
   let count = 0
   for (const r of rows) {
     const p = toPaise(r.balance)
-    if (p <= 0) continue
+    if (p <= 0 || NOT_OWED_YET.includes(r.pay_status ?? '')) continue
     count += 1
     const doc = r.doc === 'Tax Invoice' ? 'Tax Invoice' : 'Proforma'
     const days = Math.max(0, Number(r.days_past_due) || 0)

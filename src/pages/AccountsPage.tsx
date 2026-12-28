@@ -1,3 +1,4 @@
+import { askedOf } from '../lib/invoiceApprovalStates'
 import { useViewCount } from '../components/list/SaveView'
 import { Pager, usePaging } from '../components/list/Pager'
 import { ColumnChooser } from '../components/list/ColumnChooser'
@@ -22,7 +23,6 @@ import { useAuthStore, useCurrentUser } from '../store/useAuthStore'
 import { useDataStore } from '../store/useDataStore'
 import { INVOICE_TONE as STATUS_TONE } from '../lib/statusTone'
 import { fmtDate } from '../lib/dates'
-import { money } from '../lib/invoiceCalc'
 import { useCompanyKind, useFfKind } from '../lib/company'
 import { featureOn, useFeature } from '../lib/features'
 import { KlToInvoiceCard, useKlToInvoice } from '../components/finance/KlToInvoice'
@@ -36,7 +36,8 @@ import { FxRatesPage } from '../components/finance/FxRatesPage'
 import { ZohoSyncPage } from '../components/finance/ZohoSyncPage'
 import { InvoiceCounts, type CountTile } from '../components/finance/InvoiceCounts'
 import { customersOwe, overdueHere } from '../lib/customersOwe'
-import { proformaState } from '../lib/proformaState'
+import { NOT_OWED_YET, proformaState } from '../lib/proformaState'
+import { owedAmount } from '../lib/outstandingByCustomer'
 import { useZohoLate, ZohoNotBookedCard } from '../components/finance/ZohoNotBooked'
 import { FreightNotRaisedCard, useFreightNotRaised } from '../components/finance/FreightNotRaised'
 import { SalesYetToMakeCard, useSalesYetToMake } from '../components/finance/SalesYetToMake'
@@ -124,9 +125,10 @@ const ALL_STATUSES = ['Draft', 'Pending approval', 'Approved', 'Zoho synced', 'E
  * (for issued sales documents) the balance still owed after receipts. "Payment awaiting approval" is no longer a step (no approvals for
  * any invoicing step), so such invoices fall in Unpaid or Part paid by their balance.
  */
-const RKS_STATUSES = ['Draft', 'Pending approval', 'Unpaid', 'Part paid', 'Overdue', 'Paid', 'Cancelled'] as const
+// kr/066: a proforma says where its approval and its money stand (proformaState), so an approved one is never called Draft
+const RKS_STATUSES = ['Draft', 'Not sent for approval', 'Pending approval', 'Rejected', 'Unpaid', 'Part paid', 'Overdue', 'Paid', 'Cancelled'] as const
 type RksStatus = (typeof RKS_STATUSES)[number]
-const RKS_TONE: Record<RksStatus, string> = { Draft: 'Draft', 'Pending approval': 'Pending approval', Unpaid: 'Unpaid', 'Part paid': 'Partially paid', Overdue: 'Overdue', Paid: 'Paid', Cancelled: 'Cancelled' }
+const RKS_TONE: Record<RksStatus, string> = { Draft: 'Draft', 'Not sent for approval': 'Draft', 'Pending approval': 'Pending approval', Rejected: 'Overdue', Unpaid: 'Unpaid', 'Part paid': 'Partially paid', Overdue: 'Overdue', Paid: 'Paid', Cancelled: 'Cancelled' }
 function rksStatus(r: InvoiceRow, balance: number | undefined, today: string): RksStatus {
   if (r.status === 'Cancelled' || r.status === 'Void') return 'Cancelled'
   if (r.status === 'Draft') return 'Draft'
@@ -203,7 +205,9 @@ export function AccountsPage() {
   useEffect(() => { if (companyKind === 'rks') void Promise.resolve(supabase.rpc('list_deleted_invoices')).then(({ data }) => setDeletedCount(Array.isArray(data) ? data.length : null)) }, [companyKind, hubTab])
   // RKS: what is still owed on each Tax Invoice after receipts and TDS (E1.5)
   const [bal, setBal] = useState<Map<string, number>>(new Map())
-  // Kinetic: what is still open on a proforma, only for its status: it is no invoice yet, so it is in no total and no balance here
+  // Marked Paid (or paid in Zoho) with no payment entered here: nothing is owed on it, and the list says why the payments do not add up
+  const [noReceipt, setNoReceipt] = useState<Set<string>>(new Set())
+  // What is still open on a proforma: it is no invoice yet, so under the list it stands apart from the tax invoices
   const [pfBal, setPfBal] = useState<Map<string, number>>(new Map())
   // F62: the overdue ones by the rule every screen uses, unpaid proformas too; null at the other companies or when it cannot be read
   const [late, setLate] = useState<Map<string, number> | null>(null)
@@ -238,13 +242,15 @@ export function AccountsPage() {
       const ids = list.filter((r) => r.type === 'AR' && !(oldPaid && r.made_in_erp === false) && (r.doc_kind === 'Tax Invoice' || (r.doc_kind === 'Debit Note' && !['Draft', 'Cancelled', 'Void'].includes(String(r.status ?? ''))))).map((r) => r.id)
       if (ids.length) {
         const { data: b } = await supabase.rpc('invoice_balances', { p_ids: ids })
-        setBal(new Map(((b as { invoice_id: string; balance: number }[]) ?? []).map((x) => [x.invoice_id, Number(x.balance)])))
-      } else setBal(new Map())
+        const paid = new Set(list.filter((r) => r.status === 'Paid').map((r) => r.id)), got = ((b as { invoice_id: string; balance: number }[]) ?? []).map((x) => ({ id: x.invoice_id, left: Number(x.balance) }))
+        setBal(new Map(got.map((x) => [x.id, paid.has(x.id) ? 0 : x.left])))
+        setNoReceipt(new Set(got.filter((x) => paid.has(x.id) && x.left > 0.005).map((x) => x.id)))
+      } else { setBal(new Map()); setNoReceipt(new Set()) }
       // 1530 (change 10): the Docs missing check on each open sales proforma raised on a booking
       // 1750: at Kinetic, NVOCC proformas (booking, no freight job) too; the database answers for them once 1750 is applied
       const pf = list.filter((r) => r.type === 'AR' && r.doc_kind === 'Proforma' && (!!r.ff_shipment_id || (kineticCo && !!r.booking_id)) && !r.locked_at && !['Cancelled', 'Void'].includes(String(r.status ?? ''))).map((r) => r.id)
       setDm(pf.length ? await docsMissingFor(pf) : new Map())
-      const made = kineticCo ? list.filter((r) => r.type === 'AR' && r.doc_kind === 'Proforma' && r.made_in_erp && !r.locked_at && !['Cancelled', 'Void'].includes(String(r.status ?? ''))).map((r) => r.id) : []
+      const made = list.filter((r) => r.type === 'AR' && r.doc_kind === 'Proforma' && r.made_in_erp && !r.locked_at && !['Cancelled', 'Void'].includes(String(r.status ?? ''))).map((r) => r.id)
       setPfBal(made.length ? new Map((((await supabase.rpc('invoice_balances', { p_ids: made })).data as { invoice_id: string; balance: number }[]) ?? []).map((x) => [x.invoice_id, Number(x.balance)])) : new Map())
       // SQL 2807: Kinetic invoices (freight jobs and NVOCC bookings) go through the same approvals as RKS
       setAppr(rksCoOnly || kineticCo ? await approvalStates(list.filter((r) => r.type === 'AR' && !r.locked_at && (!r.booking_id || !!r.ff_shipment_id || kineticCo)).map((r) => r.id)) : new Map())
@@ -297,7 +303,9 @@ export function AccountsPage() {
   const hiddenTest = rows.length - rows.filter((r) => !r.is_test).length
   const rks = companyKind === 'rks'
   const today = istToday()
-  const statusOf = useCallback((r: InvoiceRow): string => (kineticCo ? proformaState(r, pfBal.get(r.id), appr.get(r.id)?.request?.status) : null) ?? (rks ? (appr.get(r.id)?.request?.status === 'Waiting' && r.status !== 'Cancelled' ? 'Pending approval' : rksStatus(r, bal.get(r.id), today)) : r.status), [rks, bal, pfBal, kineticCo, today, appr])
+  const statusOf = useCallback((r: InvoiceRow): string => (rks ? proformaState(r, pfBal.get(r.id), askedOf(appr, r.id), today) : null) ?? (rks ? (appr.get(r.id)?.request?.status === 'Waiting' && r.status !== 'Cancelled' ? 'Pending approval' : rksStatus(r, bal.get(r.id), today)) : r.status), [rks, bal, pfBal, today, appr])
+  // the money still to come on a proforma the customer can pay; one with no approval owes nothing yet
+  const pfLeft = useCallback((r: InvoiceRow): number | undefined => (pfBal.has(r.id) && !NOT_OWED_YET.includes(statusOf(r)) ? pfBal.get(r.id) : undefined), [pfBal, statusOf])
   const statuses = useMemo(() => (rks ? ['All', ...RKS_STATUSES] : ['All', ...ALL_STATUSES, ...Array.from(new Set(live.map((r) => r.status))).filter((x) => !ALL_STATUSES.includes(x)).sort()]), [live, rks])
   const [dFrom, dTo] = range === 'this' || range === 'last' ? monthBounds(range, today) : range === 'custom' ? [from, to] : ['', '']
 
@@ -322,15 +330,16 @@ export function AccountsPage() {
   useViewCount(loading ? null : shown.length)
   // Final decisions: a totals line under the list, the filtered totals per currency (never two currencies added), Admin only
   const totals = useMemo(() => {
-    const o: Record<string, { total: number; owed: number }> = {}
+    const o: Record<string, { total: number; owed: number; pf: number }> = {}
     for (const r of shown) {
       if (r.status === 'Cancelled' || r.status === 'Void') continue
-      const t = (o[r.currency] ??= { total: 0, owed: 0 })
+      const t = (o[r.currency] ??= { total: 0, owed: 0, pf: 0 })
       t.total += Number(r.grand_total ?? r.total_inr ?? 0)
       if (bal.has(r.id)) t.owed += bal.get(r.id) as number
+      t.pf += pfLeft(r) ?? 0
     }
     return Object.entries(o).sort(([a], [b]) => a.localeCompare(b))
-  }, [shown, bal])
+  }, [shown, bal, pfLeft])
 
   const zohoLate = useZohoLate()
   // Ameya (21 Dec): freight invoices due 11 days before ETA at POD and not raised yet, RKS only
@@ -449,8 +458,8 @@ export function AccountsPage() {
         <StatKpi label="Sales invoices" value={kpis.invoices} icon={<FileText size={17} />} />
         {(
           <>
-            <StatKpi label="Billed (INR)" value={money(kpis.billed)} icon={<Landmark size={17} />} />
-            <StatKpi label="Outstanding (INR)" value={money(kpis.outstanding)} icon={<Receipt size={17} />} />
+            <StatKpi label="Billed (INR)" value={owedAmount('INR', kpis.billed)} icon={<Landmark size={17} />} />
+            <StatKpi label="Outstanding (INR)" value={owedAmount('INR', kpis.outstanding)} icon={<Receipt size={17} />} />
           </>
         )}
         <StatKpi label="Not yet in Zoho" value={kpis.unsynced} icon={<Plug size={17} />} />
@@ -548,7 +557,7 @@ export function AccountsPage() {
                 <p className="mt-1 truncate text-sm text-text">{r.party_name ?? '—'}</p>
                 <div className="mt-1 flex items-center justify-between text-xs text-text-muted">
                   <span>{fmtDate(r.invoice_date)}{src ? <> · <Link to={src.path} className="text-acc">{src.ref}</Link></> : null}</span>
-                  <span className="font-mono tabular-nums text-text">{r.currency} {money(Number(r.grand_total ?? r.total_inr))}</span>
+                  <span className="font-mono tabular-nums text-text">{r.currency} {owedAmount(r.currency, Number(r.grand_total ?? r.total_inr))}</span>
                 </div>
                 <div className="mt-1.5"><Badge tone={STATUS_TONE[rks ? RKS_TONE[statusOf(r) as RksStatus] ?? r.status : r.status] ?? 'neutral'} label={statusOf(r)} /></div>
               </li>) })}
@@ -591,17 +600,22 @@ export function AccountsPage() {
                       {show('kind') && <td className="px-3 py-3 text-xs text-text-2">{kindOf(r)}</td>}
                       {show('tax') && <td className="px-3 py-3 text-xs text-text-2">{TREATMENT_LABEL[r.tax_treatment] ?? r.tax_treatment}</td>}
                       {show('total') && <td className="px-3 py-3 text-right font-mono text-xs text-text">
-                        {r.currency} {money(Number(r.grand_total ?? r.total_inr))}
+                        {r.currency} {owedAmount(r.currency, Number(r.grand_total ?? r.total_inr))}
                       </td>}
                       {show('status') && <td className="px-3 py-3"><Badge tone={STATUS_TONE[rks ? RKS_TONE[statusOf(r) as RksStatus] ?? r.status : r.status] ?? 'neutral'} label={statusOf(r)} /></td>}
                       {companyKind === 'rks' && show('balance') && (
                         <td className="px-3 py-3 text-right text-xs">
                           {bal.has(r.id) ? (
                             <span className="inline-flex items-center justify-end gap-2">
-                              <button className="font-mono text-link hover:underline" title="Payments on this invoice" onClick={() => setReceiptFor({ id: r.id, ref: numberShown(r) || r.id, currency: r.currency, total: Number(r.grand_total ?? r.total_inr), party: r.party_name })}>{r.currency} {money(bal.get(r.id) as number)}</button>
+                              <button className="font-mono text-link hover:underline" title="Payments on this invoice" onClick={() => setReceiptFor({ id: r.id, ref: numberShown(r) || r.id, currency: r.currency, total: Number(r.grand_total ?? r.total_inr), party: r.party_name })}>{r.currency} {owedAmount(r.currency, bal.get(r.id) as number)}</button>
                               {(bal.get(r.id) as number) > 0.005 && <button className="rounded-btn border border-line px-2 py-0.5 font-sans text-[11px] font-semibold text-heading hover:bg-surface-2" data-testid="list-paid" onClick={() => setReceiptFor({ id: r.id, ref: numberShown(r) || r.id, currency: r.currency, total: Number(r.grand_total ?? r.total_inr), party: r.party_name })}>{rksCoOnly ? 'Record payment' : 'Paid'}</button>}
                             </span>
+                          ) : (pfLeft(r) ?? 0) > 0.005 ? (
+                            <span className="inline-flex items-center justify-end gap-2" data-testid="list-pf-balance">
+                              <button className="font-mono text-link hover:underline" title="Payments on this proforma" onClick={() => setReceiptFor({ id: r.id, ref: numberShown(r) || r.id, currency: r.currency, total: Number(r.grand_total ?? r.total_inr), party: r.party_name })}>{r.currency} {owedAmount(r.currency, pfLeft(r) as number)}</button>
+                            </span>
                           ) : <span className="text-muted">—</span>}
+                          {noReceipt.has(r.id) && <span className="block text-[11px] text-text-muted" data-testid="paid-no-receipt">Paid, no payment entered here</span>}
                         </td>
                       )}
                       {showDocs && <td className="px-3 py-3">{r.doc_kind === 'Proforma' && r.type === 'AR' && !r.locked_at ? <DocsMissingCell row={dm.get(r.id)} /> : <span className="text-xs text-muted">—</span>}</td>}
@@ -618,7 +632,7 @@ export function AccountsPage() {
           {rks && isAdmin && totals.length > 0 && (
             <p className="border-t border-border px-5 py-2.5 text-xs text-text-muted" data-testid="invoice-totals">
               <span className="font-medium text-text">Totals of this list</span>{' '}
-              {totals.map(([cur, t]) => <span key={cur} className="ml-3 font-mono tabular-nums">{cur} {money(t.total)}{t.owed > 0.005 ? ` (owed ${money(t.owed)})` : ''}</span>)}
+              {totals.map(([cur, t]) => <span key={cur} className="ml-3 font-mono tabular-nums">{cur} {owedAmount(cur, t.total)}{t.owed > 0.005 || t.pf > 0.005 ? ` (${[t.owed > 0.005 && `owed on invoices ${owedAmount(cur, t.owed)}`, t.pf > 0.005 && `proformas still to be paid ${owedAmount(cur, t.pf)}`].filter(Boolean).join(', ')})` : ''}</span>)}
               <span className="ml-3">· cancelled left out · Admin only</span>
             </p>
           )}

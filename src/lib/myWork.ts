@@ -104,7 +104,7 @@ export function myWork(f: WorkFacts): WorkRow[] {
     const days = t.act === 'release' ? 0 : r.arrived_on ? Math.min(0, r.last_free_day ? gap(today, r.last_free_day) : 0) || 0 : r.eta ? gap(today, r.eta) : null
     const base = { key: `do:${r.id}`, days, to: `/freight/${r.id}?tab=lifecycle` }
     const facts = line(r.ref, r.customer, r.arrived_on ? `arrived ${shortDate(r.arrived_on)}` : r.eta && arrives(today, r.eta, ''))
-    if (t.act === 'release') out.push({ ...base, title: 'DO can be released now', sub: line(r.ref, r.line_paid_on ? 'customer paid in full, line paid' : 'customer paid in full, DO is with us'), button: 'Release DO', act: { kind: 'release', id: r.id } })
+    if (t.act === 'release') out.push({ ...base, title: 'DO can be released now', sub: line(r.ref, r.line_paid_on ? 'freight and local paid, line paid' : 'freight and local paid, DO is with us'), button: 'Release DO', act: { kind: 'release', id: r.id } })
     else if (t.act === 'line_paid') out.push({ ...base, title: 'Pay the line', sub: line(r.ref, r.customer, 'customer has paid, the DO waits for this'), button: 'Line is paid', act: { kind: 'line_paid', id: r.id } })
     else if (t.act === 'upload') out.push({ ...base, title: t.text.startsWith('get') ? 'Get the DO from the line' : 'Ask the line for its invoice', sub: facts, button: 'Upload', act: { kind: 'go', to: `/freight/${r.id}?tab=documents` } })
     else if (t.act === 'invoice') out.push({ ...base, title: t.text.startsWith('send') ? 'Send the proforma for approval' : `Make ${t.text.slice(5)}`, sub: facts, button: 'Open invoices', act: { kind: 'go', to: `/freight/${r.id}?tab=invoicing` } })

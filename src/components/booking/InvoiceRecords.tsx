@@ -1,3 +1,4 @@
+import { istDay } from '../../lib/dates'
 import { useCompanyBrand } from '../../lib/useCompanyBrand'
 import { useCallback, useEffect, useState } from 'react'
 import { FileText, Upload, Info } from 'lucide-react'
@@ -553,7 +554,7 @@ function MarkPaid({
   const bankLabel = `${rksPay ? 'RKS' : 'Kinetic'} bank`
   const [amount, setAmount] = useState(String(invoice.total_inr ?? invoice.subtotal ?? '')) // the payment must be the full invoice total (rupees), tax included
   const [reference, setReference] = useState('')
-  const [paidOn, setPaidOn] = useState(new Date().toISOString().slice(0, 10))
+  const [paidOn, setPaidOn] = useState(istDay(new Date()))
   const [file, setFile] = useState<File | null>(null)
   const [saving, setSaving] = useState(false)
 

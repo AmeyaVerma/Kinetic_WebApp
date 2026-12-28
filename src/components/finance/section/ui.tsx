@@ -1,3 +1,4 @@
+import { fmtDate } from '../../../lib/dates'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { MetricCard } from '../../ui/MetricCard'
 import { RowOpen } from '../../ui/RowOpen'
@@ -277,7 +278,7 @@ export function FinTable<R>({ title, subtitle, cols, rows, total, empty = 'Nothi
               <tr key={i} onClick={onRow ? () => onRow(r) : undefined} className={`h-10 border-t border-border ${onRow ? 'cursor-pointer hover:bg-surface-head' : ''}`}>
                 {cols.map((c, ci) => (
                   <td key={c.key} className={`px-3 ${c.num ? 'text-right font-mono text-text' : 'text-text-2'} ${ci === 0 ? 'text-text' : ''}`}>
-                    {((v: ReactNode) => (ci !== door ? v : !href ? <RowOpen>{v}</RowOpen> : href(r) ? <RowOpen href={href(r)}>{v}</RowOpen> : v))(c.render ? c.render(r) : (() => { const v = c.value(r); return typeof v === 'number' ? v.toLocaleString('en-IN') : v || '—' })())}
+                    {((v: ReactNode) => (ci !== door ? v : !href ? <RowOpen>{v}</RowOpen> : href(r) ? <RowOpen href={href(r)}>{v}</RowOpen> : v))(c.render ? c.render(r) : (() => { const v = c.value(r); return typeof v === 'number' ? v.toLocaleString('en-IN') : /^\d{4}-\d\d-\d\d$/.test(v) ? <span className="whitespace-nowrap">{fmtDate(v)}</span> : v || '—' })())}
                   </td>
                 ))}
               </tr>

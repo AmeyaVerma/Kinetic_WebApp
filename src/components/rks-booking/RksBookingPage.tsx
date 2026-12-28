@@ -158,7 +158,7 @@ function BookingBody({ shipment: f }: { shipment: FfShipment }) {
     return true
   }).map((t) => (rks && t.key === 'container' ? { ...t, label: 'Containers', badge: boxes }
     : rks && t.key === 'documents' ? { ...t, chip: missingDocs?.length ? { text: `${missingDocs.length} missing`, tone: 'amber' as const } : undefined }
-    : rks && t.key === 'invoicing' ? { ...t, chip: !glance ? undefined : fullyPaid(glance) ? { text: 'Paid', tone: 'green' as const } : glance.pay === 'Pending' ? { text: 'Not paid', tone: 'amber' as const } : glance.sailed ? { text: 'Not made', tone: 'amber' as const } : undefined }
+    : rks && t.key === 'invoicing' ? { ...t, chip: !glance ? undefined : fullyPaid(glance) ? { text: 'Paid', tone: 'green' as const } : glance.pay === 'Pending' ? { text: 'Not paid', tone: 'amber' as const } : glance.sailed && (glance.freight_missing || glance.local_missing) ? { text: glance.freight_missing && glance.local_missing ? 'Not made' : glance.freight_missing ? 'Freight not made' : 'Local not made', tone: 'amber' as const } : undefined }
     : t.key === 'documents' && docCount.mandTotal ? { ...t, label: `Documents ${docCount.mandDone}/${docCount.mandTotal}` }
     // 15 Dec: "Comments 2" only when there are comments
     : t.key === 'comments' && commentCount ? { ...t, label: `Comments ${commentCount}` } : t)), [slim, access, canSeeInvoiceTab, docCount.mandDone, docCount.mandTotal, commentCount, rks, boxes, missingDocs, glance])

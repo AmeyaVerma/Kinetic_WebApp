@@ -25,3 +25,5 @@ export async function approvalStates(ids: string[]): Promise<Map<string, Approva
   if (error || !Array.isArray(data)) return new Map()
   return new Map((data as ApprovalState[]).map((s) => [s.invoice_id, s]))
 }
+/** The status of the latest request; null when it was never sent, undefined when it could not be read. */
+export const askedOf = (m: Map<string, ApprovalState>, id: string): string | null | undefined => (m.has(id) ? m.get(id)?.request?.status ?? null : undefined)

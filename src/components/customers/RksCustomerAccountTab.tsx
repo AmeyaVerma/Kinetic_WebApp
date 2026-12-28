@@ -5,9 +5,12 @@ import { fmtDate } from '../../lib/dates'
 import { Badge } from '../ui/Badge'
 import { Loading } from '../ui/Loading'
 import { useIsAdmin } from '../finance/shared'
+import { useCompanyKind } from '../../lib/company'
+import { docWord, isCredit, partyAccount } from '../../lib/partyAccount'
+import { usePartyProformas } from './usePartyOwes'
 
 interface Bk { id: string; ref: string; booking_type: string | null; lc_stage: string | null; closed: boolean; pol: string | null; pod: string | null; etd: string | null; workflow_status?: string | null }
-interface Row { id: string; no: string | null; kind: string | null; date: string | null; due: string | null; currency: string; total: number | null; total_inr: number | null; status: string | null; paid_at: string | null; paid: number | null }
+interface Row { id: string; no: string | null; kind: string | null; date: string | null; due: string | null; currency: string; total: number | null; total_inr: number | null; status: string | null; paid_at: string | null; paid: number | null; settled?: number | null; tds?: number | null; made_here?: boolean | null }
 interface View { bookings: Bk[]; statement: Row[] | null }
 
 const num = (cur: string, n: number) => `${cur === 'USD' ? '$' : cur === 'INR' ? '₹' : `${cur} `}${Number(n).toLocaleString(cur === 'USD' ? 'en-US' : 'en-IN', { maximumFractionDigits: cur === 'USD' ? 2 : 0 })}`
@@ -19,6 +22,7 @@ const num = (cur: string, n: number) => `${cur === 'USD' ? '$' : cur === 'INR' ?
  */
 export function RksCustomerAccountTab({ partyId }: { partyId: string }) {
   const admin = useIsAdmin()
+  const kl = useCompanyKind() === 'kinetic', pf = usePartyProformas(partyId)
   const [v, setV] = useState<View | null | undefined>(undefined)
   useEffect(() => {
     let live = true
@@ -45,15 +49,7 @@ export function RksCustomerAccountTab({ partyId }: { partyId: string }) {
   if (v === undefined) return <Loading />
   if (v === null) return <p className="text-sm text-muted">Bookings and statement are not available for this customer.</p>
   const st = v.statement
-  const live = (st ?? []).filter((r) => r.status !== 'Cancelled' && r.status !== 'Void' && r.kind !== 'Proforma')
-  const sign = (r: Row) => (r.kind === 'Credit Note' ? -1 : 1)
-  const byCur = new Map<string, { billed: number; paid: number }>()
-  for (const r of live) {
-    const c = byCur.get(r.currency) ?? { billed: 0, paid: 0 }
-    c.billed += sign(r) * Number(r.total ?? 0)
-    if (r.paid_at) c.paid += sign(r) * Number(r.paid ?? r.total ?? 0)
-    byCur.set(r.currency, c)
-  }
+  const sums = partyAccount(st ?? [], kl)
   return (
     <div className="space-y-5" data-testid="customer-account">
       <section>
@@ -84,12 +80,13 @@ export function RksCustomerAccountTab({ partyId }: { partyId: string }) {
                   <td className="text-xs">{r.kind ?? '—'}</td>
                   <td className="text-xs">{r.date ? fmtDate(r.date) : '—'}</td>
                   <td className="text-xs">{r.due ? fmtDate(r.due) : '—'}</td>
-                  <td className="text-right font-mono text-xs">{num(r.currency, Number(r.total ?? 0))}</td>
-                  <td className="text-xs">{r.status === 'Cancelled' || r.status === 'Void' ? r.status : r.kind === 'Proforma' ? 'Proforma (not billed)' : r.paid_at ? `Paid ${fmtDate(r.paid_at)}` : 'Unpaid'}</td>
+                  <td className="text-right font-mono text-xs">{isCredit(r) ? '−' : ''}{num(r.currency, Number(r.total ?? 0))}</td>
+                  <td className="text-xs">{docWord(r, kl)}{docWord(r, kl) === 'Paid' && r.paid_at ? ` ${fmtDate(r.paid_at)}` : ''}</td>
                 </tr>))}</tbody></table></div>
             <p className="mt-2 text-xs text-text-2">
-              {[...byCur].map(([c, t]) => <span key={c} className="mr-4">{c}: billed {num(c, t.billed)} · paid {num(c, t.paid)} · <span className="font-semibold text-text">outstanding {num(c, t.billed - t.paid)}</span></span>)}
-              {byCur.size === 0 && 'Nothing billed yet (Proformas are not counted).'}
+              {sums.map((t) => <span key={t.currency} className="mr-4">{t.currency}: billed {num(t.currency, t.billed)}{t.credit > 0 ? ` · credit notes ${num(t.currency, t.credit)}` : ''} · paid with TDS {num(t.currency, t.settled)} · <span className="font-semibold text-text">{t.left < -0.005 ? `in credit ${num(t.currency, -t.left)}` : `outstanding ${num(t.currency, t.left)}`}</span></span>)}
+              {!!pf?.n && <span className="block pt-1" data-testid="statement-proformas">Unpaid proformas {num('INR', pf.inr)} ({pf.n}), not billed yet and not in the figure above.</span>}
+              {sums.length === 0 && !pf?.n && 'Nothing billed yet (Proformas are not counted).'}
             </p>
           </>
         )}
