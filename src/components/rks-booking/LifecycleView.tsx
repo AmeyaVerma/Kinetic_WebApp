@@ -135,7 +135,7 @@ export function LifecycleView({ shipment: f, openPhase = null, onPhaseOpened }: 
       supabase.rpc('ff_steps_for', { p_ff: f.dbId }),
       supabase.from('ff_lifecycle_ticks').select('id, step_id, step_name, direction, done_on, note, ticked_by_name, ticked_at, skipped, skip_reason, unticked_at, unticked_by_name, untick_reason, source, source_file').eq('ff_shipment_id', f.dbId).order('ticked_at'),
       supabase.rpc('ff_free_days', { p_ff: f.dbId }),
-      supabase.from('ff_step_dates').select('step_code, step_date, note, choice, party, utr, version').eq('ff_shipment_id', f.dbId),
+      supabase.from('ff_step_dates').select('step_code, step_date, note, choice, party, utr, version, source').eq('ff_shipment_id', f.dbId),
       supabase.from('ff_containers').select('*').eq('ff_shipment_id', f.dbId).order('created_at'),
       // payment totals are amounts: asked for only when this person may see invoices (the function refuses anyone else)
       access.can('acc.invoices.view') || admin ? supabase.rpc('ff_payment_summary', { p_ff: f.dbId }) : Promise.resolve({ data: null }),
@@ -187,6 +187,8 @@ export function LifecycleView({ shipment: f, openPhase = null, onPhaseOpened }: 
   if (!ready) return <BkCard><div className="space-y-3" aria-busy="true"><Skel h={84} /><Skel h={44} /><Skel h={44} /><Skel h={44} /></div></BkCard>
 
   const after = async () => { await load(); void inv.reload(); bumpLifecycle(f.dbId ?? ''); await refreshFfShipment(f.dbId) }
+  /** The date on the step is only the day its file came in: it waits for a tick, it is not late. */
+  const fileOnly = (s: BkStep) => { const d = s.code ? dates.get(s.code) : undefined; return d?.source === 'Upload' && !!d.step_date && plannedOf(s) === d.step_date }
   const plannedOf = (s: BkStep): string | null => {
     // a container step with no container date yet shows the planned date from the booking (POD ETA for Discharged at POD, SQL 1122)
     if (s.container_field) { const ds = conts.map((c) => c[s.container_field!]).filter(Boolean).sort() as string[]; return ds[0] ?? (s.code ? dates.get(s.code)?.step_date ?? null : null) }
@@ -343,7 +345,7 @@ export function LifecycleView({ shipment: f, openPhase = null, onPhaseOpened }: 
         const finished = gDone === base.length
         // one next step per phase: its first open required step
         const phaseNext = finished ? null : (req.find((s) => !live.has(s.id)) ?? null)
-        const lateN = list.filter((s) => !live.has(s.id) && s.active !== false && !s.optional && !bookingLocked(f) && (plannedOf(s) ?? '9') < today).length
+        const lateN = list.filter((s) => !live.has(s.id) && s.active !== false && !s.optional && !bookingLocked(f) && !fileOnly(s) && (plannedOf(s) ?? '9') < today).length
         const head = (
           <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
             {phased && <span className="bk-caption bk-mono">{sec.n}</span>}
@@ -383,7 +385,8 @@ export function LifecycleView({ shipment: f, openPhase = null, onPhaseOpened }: 
                 const closeTitle = rks ? `Close needs: ${closeNeeds.join('; ')}` : `Close needs every other step done (${otherOpen(s)} open)`
                 // final decisions 14 Dec: no Done button; the round tick in front of the step ticks it
                 const canPress = !t && mayTick && !(s.is_closing && !admin)
-                const late = !t && !!planned && planned < today && !bookingLocked(f)
+                // closed: nobody is asked to tick a paper that came late (061), its day just shows
+                const fileIn = !t && fileOnly(s) && !bookingLocked(f), late = !t && !!planned && !fileIn && planned < today && !bookingLocked(f)
                 const showOptional = s.optional && !optionalShown.has('x')
                 if (s.optional) optionalShown.add('x')
                 const custKind = FREIGHT_CUST.has(s.code ?? '') ? 'freight' : LOCAL_CUST.has(s.code ?? '') ? 'local' : null
@@ -438,7 +441,7 @@ export function LifecycleView({ shipment: f, openPhase = null, onPhaseOpened }: 
                           <LifecycleStepFiles ffId={f.dbId} bookingType={type} slots={s.doc_slots} files={files} shut={shut} canUpload={canTick} onChanged={() => void after()} />
                         )}
                       </div>
-                      <span className="bk-mono text-right text-[12px] sm:w-[96px]">{t ? (t.skipped ? 'N/A' : bkDate(t.done_on, true)) : planned ? <span className={late ? 'bk-danger font-semibold' : 'bk-muted'}>{bkDate(planned, true)}{late ? ' late' : ''}</span> : null}</span>
+                      <span className="bk-mono text-right text-[12px] sm:w-[96px]">{t ? (t.skipped ? 'N/A' : bkDate(t.done_on, true)) : fileIn ? <span className="font-sans text-amber-800 dark:text-amber-200">File in {bkDate(planned, true)}, tick to confirm</span> : planned ? <span className={late ? 'bk-danger font-semibold' : 'bk-muted'}>{bkDate(planned, true)}{late ? ' late' : ''}</span> : null}</span>
                       <div className="flex justify-end gap-1.5 sm:w-[96px]">
                         {!t && (s.is_closing || money) && !admin && <span className="bk-caption self-center">Admin only</span>}
                         {((canPress && (s.container_field || (s.code && !s.is_closing))) || (!t && s.container_field && canDates)) && (
@@ -507,6 +510,7 @@ function StepLines({ s, t, f, files, conts, dates, pay, planned, missingDocs, cl
     for (const m of missingForStep(s.code ?? undefined, f, files)) lines.push({ text: `${m.label} is missing${m.blocks ? ' and blocks this step' : ''}. Add it on Documents.`, tone: m.blocks ? 'danger' : 'warning' })
     if (bookingLocked(f)) { /* closed: a paper that came late (SQL 4027) puts its day here, nobody is asked to tick it */ }
     else if (planned && planned < todayIst()) { /* the date shows red with "late" */ }
+    else if (planned && s.code && dates.get(s.code)?.source === 'Upload' && dates.get(s.code)?.step_date === planned) { /* the date says the file is in, tick to confirm */ }
     else if (planned && planned === todayIst()) lines.push({ text: 'Planned for today, not ticked yet.', tone: 'warning' })
     else if (planned) lines.push({ text: `Planned for ${bkDate(planned)}. The bell reminds you every day until then, and after it until it is done.` })
     if (s.is_closing && closeNeeds) { if (closeNeeds.length) lines.push({ text: `Close needs: ${closeNeeds.join('; ')}.`, tone: 'danger' }) }

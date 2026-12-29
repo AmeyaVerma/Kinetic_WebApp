@@ -104,7 +104,7 @@ function OneCall({ call: c, onBack, onSent }: { call: TdrCall; onBack: () => voi
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, wants, tries])
   const issued = c.bls.filter(copyGoes), ready = issued.flatMap((b) => { const r = copies[b.bl_id!]; return r && 'blob' in r ? [{ bl_id: b.bl_id!, ...r }] : [] })
-  const making = issued.some((b) => !copies[b.bl_id!]), open = c.bls.filter((b) => b.bl_id && !isIssued(b)).length, none = c.bls.filter((b) => !b.bl_id).length, changing = c.bls.filter((b) => isIssued(b) && b.amending), held = c.bls.filter((b) => b.held), failed = issued.some((b) => { const r = copies[b.bl_id!]; return !!r && 'why' in r }), mails = to.split(/[,;\s]+/).filter(Boolean), mailOk = mails.length > 0 && mails.every((x) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x))
+  const making = issued.some((b) => !copies[b.bl_id!]), open = c.bls.filter((b) => b.bl_id && !isIssued(b)).length, none = c.bls.filter((b) => !b.bl_id && !b.hbl_no).length, outside = c.bls.filter((b) => !b.bl_id && b.hbl_no).length, changing = c.bls.filter((b) => isIssued(b) && b.amending), held = c.bls.filter((b) => b.held), failed = issued.some((b) => { const r = copies[b.bl_id!]; return !!r && 'why' in r }), mails = to.split(/[,;\s]+/).filter(Boolean), mailOk = mails.length > 0 && mails.every((x) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x))
   const why = !c.agent_id ? 'Choose the POD agent on the booking first' : !mailOk ? "Write the agent's email address" : making || !pdf ? 'The papers are being made' : failed ? 'A BL copy could not be made. The list below says why' : 'One moment'
   const send = async () => {
     if (!tenant || !pdf) return
@@ -115,7 +115,7 @@ function OneCall({ call: c, onBack, onSent }: { call: TdrCall; onBack: () => voi
     setBusy(false)
   }
   const copyText = (b: TdrBl) => {
-    if (!isIssued(b)) return <span className="text-warning">{b.bl_id ? 'Not issued yet, so no copy goes' : 'No BL yet, so no copy goes'}</span>
+    if (!isIssued(b)) return <span className="text-warning">{b.bl_id ? 'Not issued yet, so no copy goes' : b.hbl_no ? 'Not made in the ERP, so no copy goes' : 'No BL yet, so no copy goes'}</span>
     if (b.amending) return <span className="text-warning">Being amended, so its copy does not go</span>
     if (b.held) return <span className="text-warning">Waits for payment, so its copy does not go</span>
     if (!wants) return <span className="text-text-2">Issued</span>
@@ -140,6 +140,7 @@ function OneCall({ call: c, onBack, onSent }: { call: TdrCall; onBack: () => voi
                 <label className="block font-medium">Mail to<TextInput inputMode="email" className="mt-1" value={to} onChange={(e) => setTo(e.target.value)} placeholder="name@company.com" /></label>
                 {open > 0 && <p className="text-warning">{many(open, 'BL')} {open === 1 ? 'is' : 'are'} not issued yet, so {open === 1 ? 'its copy does' : 'their copies do'} not go. Send the new version once {open === 1 ? 'it is' : 'they are'} issued.</p>}
                 {none > 0 && <p className="text-warning">{many(none, 'booking')} {none === 1 ? 'has' : 'have'} no BL yet.</p>}
+                {outside > 0 && <p className="text-warning">{many(outside, 'BL')} {outside === 1 ? 'was' : 'were'} not made in the ERP. The TDR has the number from the booking. Send the copy yourself.</p>}
                 {changing.length > 0 && <p className="text-warning">BL {changing.map((b) => b.bl_no).join(', ')} {changing.length === 1 ? 'is being amended, so its copy does' : 'are being amended, so their copies do'} not go. Send the new version after the re-issue.</p>}
                 {held.length > 0 && <p className="text-warning">BL {held.map((b) => b.bl_no).join(', ')} {held.length === 1 ? 'waits' : 'wait'} for payment, so the copy does not go. The agent reads that it follows. Once it is paid, this vessel comes back under To send.</p>}
                 {failed && !making && <p className="text-danger">A BL copy could not be made. <button type="button" className="font-semibold underline" onClick={() => setTries((n) => n + 1)}>Try again</button></p>}
@@ -152,7 +153,7 @@ function OneCall({ call: c, onBack, onSent }: { call: TdrCall; onBack: () => voi
             <CardHeader title={`${many(blCount(c), 'BL')}, ${many(tdrTable(c.bls).boxes, 'container')}`} />
             <ul className="divide-y divide-border border-t border-border text-fs-body">{c.bls.map((b) => (
               <li key={b.bl_id ?? b.booking_id} className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1 px-5 py-3">
-                <span className="min-w-0"><Link className="font-semibold text-link hover:underline" to={`/nvocc/${encodeURIComponent(b.ref)}${b.bl_id ? `/bl/${b.bl_id}` : ''}`}>{b.bl_no ?? (b.bl_id ? 'BL without a number' : 'BL not made yet')}</Link><span className="block text-fs-caption text-text-2">Booking {b.ref}</span></span>
+                <span className="min-w-0"><Link className="font-semibold text-link hover:underline" to={`/nvocc/${encodeURIComponent(b.ref)}${b.bl_id ? `/bl/${b.bl_id}` : ''}`}>{b.bl_no ?? b.hbl_no ?? (b.bl_id ? 'BL without a number' : 'BL not made yet')}</Link><span className="block text-fs-caption text-text-2">Booking {b.ref}</span></span>
                 <span className="text-right max-md:w-full max-md:text-left"><span className="block text-text">{b.box_text || many(b.boxes, 'container')}</span><span className="block text-fs-caption">{copyText(b)}</span></span>
               </li>))}</ul>
           </Card>

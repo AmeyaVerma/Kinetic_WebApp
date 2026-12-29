@@ -182,10 +182,11 @@ export function KlBoxDatesGrid({ booking, allocated, onlyStep, canEdit: asked = 
  * Part 4 (18 Dec): like RKS, every step can carry a planned date (future allowed, SQL 1430). An open step whose planned date has passed
  * shows its date in red with "late"; the bell reminds every day before the planned date and every day from it until the step is done.
  */
-export function KlLifecycleView({ booking, allocated, papersIn, papersOf, hasPaperOpen, loose, looseOpen, toPapers }: {
+export function KlLifecycleView({ booking, allocated, papersIn, papersOf, hasPaperOpen, noPaperYet, onMakePaper, loose, looseOpen, toPapers }: {
   booking: Booking; allocated: string[]
   /** 28 Dec: the papers of a step stand under it (KlLifecycleTab); the ones without a step under Papers and money */
   papersIn?: string; papersOf?: (step: string) => ReactNode; hasPaperOpen?: (step: string) => boolean; loose?: ReactNode; looseOpen?: boolean
+  /** the step says a paper went out, but none was made, uploaded or sent here: asked once before the tick */ noPaperYet?: (step: string) => boolean; onMakePaper?: (step: string) => void
   /** a link to the old Documents tab: the first paper still to come is scrolled into sight */ toPapers?: boolean
 }) {
   const lc = useKlLc(booking.dbId)
@@ -217,6 +218,7 @@ export function KlLifecycleView({ booking, allocated, papersIn, papersOf, hasPap
   // Siddharth, 23 Dec (SQL 2970): the billing steps as on freight bookings: each sales invoice stands here by itself, + Others adds the rest
   const inv = useInvoiceSteps(booking.dbId, true, true)
   const [refused, setRefused] = useState<{ key: string; text: string } | null>(null)
+  const [askPaper, setAskPaper] = useState<{ key: string; day: string } | null>(null)
   const closeAsked = useCloseAsked((s) => s.id === booking.dbId && !!booking.dbId)
   useEffect(() => {
     if (!closeAsked || !lc.ready) return
@@ -249,9 +251,17 @@ export function KlLifecycleView({ booking, allocated, papersIn, papersOf, hasPap
   const planOf = (s: KlLcStep): string | null => (plansOn ? lc.plans.get(s.key) ?? null : null)
   /** RKS rule: Done ticks with the planned date once that day has come, otherwise with today. */
   const doneDay = (s: KlLcStep) => { const pl = planOf(s); return pl && pl <= today ? pl : today }
-  const tick = async (s: KlLcStep, day: string | null) => {
+  const tick = async (s: KlLcStep, day: string | null, sentElsewhere = false) => {
     if (day && day > today) { setMsg({ text: 'A date in the future cannot be saved as done. Set it as the planned date instead.', bad: true }); return }
     if (day && s.closing) { setClosing(true); return } // the closing card says what is still open and asks for a note when needed
+    if (day && !sentElsewhere && noPaperYet?.(s.key)) {
+      setMsg(null); setAskPaper({ key: s.key, day })
+      const sec = states.find((x) => x.step.key === s.key)?.step.stage
+      if (byStage && sec !== undefined) setOpenGroups((o) => new Set(o).add([...KL_STAGES, 'Papers and money'][sec]))
+      window.setTimeout(() => document.getElementById(`kl-step-${s.key}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 80)
+      return
+    }
+    setAskPaper(null)
     setBusy(true); setMsg(null); setRefused(null)
     const bill = INV_KIND[s.key]
     const err = bill && inv.data ? (await supabase.rpc('kl_invoice_step_tick', { p_booking: booking.dbId, p_kind: bill, p_on: day })).error?.message ?? null : await saveTick(booking.dbId!, s.key, day, me?.name ?? null)
@@ -384,6 +394,14 @@ export function KlLifecycleView({ booking, allocated, papersIn, papersOf, hasPap
                           )}
                         </div>
                       </div>
+                      {askPaper?.key === s.key && !done && (
+                        <div className="bk-note bk-note-warn mt-2 flex flex-wrap items-center gap-2" role="group" aria-label="Arrival notice" data-testid="ask-paper">
+                          <span className="flex-1 text-[12px]">No arrival notice is on this booking. Make it now, or was it sent another way?</span>
+                          <button type="button" className="bk-btn bk-btn-primary bk-btn-sm" onClick={() => { setAskPaper(null); onMakePaper?.(s.key) }}>Make it now</button>
+                          <button type="button" className="bk-btn bk-btn-sm" disabled={busy} onClick={() => void tick(s, askPaper.day, true)}>It was sent another way</button>
+                          <button type="button" className="bk-btn bk-btn-ghost bk-btn-sm" onClick={() => setAskPaper(null)}>Cancel</button>
+                        </div>
+                      )}
                       {papersOf?.(s.key) && <div className="mt-2 space-y-2 md:pl-8">{papersOf(s.key)}</div>}
                       {s.closing && closing && !done && <CloseBooking bookingId={booking.dbId!} by={me?.name ?? null} onDone={(t) => { setClosing(false); setMsg({ text: t }); markClosedHere(booking.dbId); after() }} onCancel={() => setClosing(false)} />}
                       {(s.key === 'vessel_load' || s.key === 'tranship') && rolls && !rolls.missing && (() => {

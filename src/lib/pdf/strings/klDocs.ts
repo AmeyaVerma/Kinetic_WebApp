@@ -34,7 +34,7 @@ export const KL_CAN = {
   sub: 'Advance notice of arrival of your consignment at the port of discharge',
   terms: (legalName: string) => [
     'This notice advises the expected arrival of your consignment as stated above. Please bring the original documents to our office to collect the delivery order after paying all applicable charges.',
-    `All charges are payable by demand draft or cheque in favour of ${legalName}.`,
+    `All charges are payable by demand draft or cheque in favour of ${legalName.replace(/\.+$/, '')}.`,
     'If the cargo is not cleared within the time allowed, it may be auctioned or sold as per the law of the land, at your cost, risk and consequences.',
     'Detention, where applicable, is charged until the equipment is returned, at the prescribed terms and rates.',
     'For any further information, please contact our imports department at the contact details above.',

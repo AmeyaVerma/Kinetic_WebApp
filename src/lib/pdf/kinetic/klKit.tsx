@@ -97,7 +97,7 @@ export function KlLetterhead({ co }: { co: KlCompany }) {
   return (
     <View fixed style={{ flexDirection: 'row', alignItems: 'center', paddingBottom: dn ? 4 : 6, borderBottomWidth: 1.6, borderBottomColor: K.blue, borderBottomStyle: 'solid' }}>
       <View style={{ width: lw + 14 }}>
-        {co.logoSrc ? <Image src={co.logoSrc} style={{ width: lw, height: lh, objectFit: 'contain' }} /> : <Text style={{ ...w(800), fontSize: 13, color: K.navy, lineHeight: LH }}>{co.legalName}</Text>}
+        {co.logoSrc ? <Image src={co.logoSrc} style={{ width: lw, height: lh, objectFit: 'contain' }} /> : <Text hyphenationCallback={(x) => [x]} style={{ ...w(800), fontSize: dn ? 12 : 13, color: K.navy, lineHeight: LH }}>{co.legalName}</Text>}
       </View>
       <View style={{ flex: 1, alignItems: 'flex-end' }}>
         <FitText bw={bw} style={{ ...w(700), fontSize: dn ? 9.2 : 9.8, color: K.navy, textAlign: 'right', lineHeight: LH }}>{co.legalName}</FitText>
@@ -125,7 +125,7 @@ export function KlTitle({ title, sub, refs }: { title: string; sub: string; refs
         {refs.map(([k, v], i) => (
           <View key={k} style={{ flexDirection: 'row', borderBottomWidth: i === refs.length - 1 ? 0 : 0.75, borderBottomColor: K.line, borderBottomStyle: 'solid' }}>
             <FitText bw={kw - 10} style={{ ...w(400), width: kw, backgroundColor: K.soft, color: K.muted, fontSize: dn ? 5.9 : 6.3, letterSpacing: 0.3, paddingVertical: dn ? 1.6 : 2.4, paddingHorizontal: 5 }}>{k.toUpperCase()}</FitText>
-            <FitText bw={rw - kw - 10} style={{ ...w(700), flex: 1, textAlign: 'right', fontSize: dn ? 7.4 : 7.9, paddingVertical: dn ? 1.6 : 2.4, paddingHorizontal: 5 }}>{v || '-'}</FitText>
+            <FitText one bw={rw - kw - 10} style={{ ...w(700), flex: 1, textAlign: 'right', fontSize: dn ? 7.4 : 7.9, paddingVertical: dn ? 1.6 : 2.4, paddingHorizontal: 5 }}>{v || '-'}</FitText>
           </View>
         ))}
       </View>

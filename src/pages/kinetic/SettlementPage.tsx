@@ -150,7 +150,7 @@ function StartModal({ agents, first, agent: given, month: gm, onClose, onDone }:
 }
 
 /* ── one statement ──────────────────────────────────────────────────────────────────────────────────────────────────────── */
-type Ask = { kind: 'price' | 'accept' | 'reply' | 'answer'; line: KlSoaLine } | { kind: 'add' | 'pay' | 'finalise' } | { kind: 'undo'; group: string } | null
+type Ask = { kind: 'price' | 'accept' | 'reply' | 'answer'; line: KlSoaLine } | { kind: 'add' | 'pay' | 'finalise' | 'send' } | { kind: 'undo'; group: string } | null
 
 export function SettlementDetailPage() {
   const admin = useIsAdminView()
@@ -210,7 +210,7 @@ export function SettlementDetailPage() {
       else await openSoaPdf(name, { title: 'STATEMENT OF ACCOUNT', sub: warn[0] ?? `${agent} · ${title}`, refs: [['Statement', s.ref], ['Month', title], ['Status', STATUS_WORD[s.status]], ...rateRefs(s)], sheets, draft, foot: `Statement of account · ${title}`, currency: s.currency })
     } catch (e) { setMsg({ ok: false, text: e instanceof Error ? e.message : 'The file could not be made.' }) }
   }
-  const main = draft ? <Button className={tap} disabled={busy || red > 0 || !live.length} why={red ? 'Price the red lines first' : 'There are no lines yet'} onClick={() => void act('kl_settlement_send', { p_settlement: s.id }, `Sent. ${agent} sees it on the portal and agrees or disputes each line.`)}>Send to agent</Button>
+  const main = draft ? <Button className={tap} disabled={busy || red > 0 || !live.length} why={red ? 'Price the red lines first' : 'There are no lines yet'} onClick={() => setAsk({ kind: 'send' })}>Send to agent</Button>
     : s.status === 'sent' ? <Button className={tap} disabled={busy || disputed.length > 0} why="Settle the disputed lines first" onClick={() => setAsk({ kind: 'finalise' })}>Finalise</Button>
     : s.status === 'finalised' ? <Button className={tap} disabled={busy} onClick={() => setAsk({ kind: 'pay' })}>Record a payment</Button> : null
 
@@ -221,7 +221,7 @@ export function SettlementDetailPage() {
         subtitle={<>{s.ref} · by booking date · {s.currency}{s.agreements.length ? ` · agreement ${s.agreements.map((a) => `${a.ref} (${a.port})`).join(', ')}` : ''}{s.sent_at ? ` · sent ${fmtDate(s.sent_at)}` : ''}</>}
         actions={<>{ourOn && <CopyButtons label="Our copy" title="With slot cost and margin. Not for the agent." onPick={(k) => file(k, true)} />}<CopyButtons label="Agent's copy" title="Without slot cost or margin" onPick={(k) => file(k)} />{main}</>} />
       {msg && <p role={msg.ok ? 'status' : 'alert'} className={`rounded-card border bg-surface px-4 py-2.5 text-fs-body ${msg.ok ? 'border-border text-text' : 'border-border text-danger'}`}>{msg.text}</p>}
-      <AgentDueNote agentId={s.agent.id} tick={busy ? 0 : s.lines.length + b.left} />
+      <AgentDueNote agentId={s.agent.id} except={s.id} tick={busy ? 0 : s.lines.length + b.left} />
 
       {draft && rates.map((c) => <FxAsk key={c} cur={c} to={s.currency} busy={busy} onSave={(v) => act('kl_settlement_set_fx', { p_settlement: s.id, p_currency: c, p_rate: v }, `1 ${s.currency} = ${v} ${c}. The lines are worked out again.`)} />)}
       {draft && red > 0 && <Note>{red} line{red === 1 ? ' is' : 's are'} not counted yet, shown in red on the detailed sheet. {rates.length ? 'Type the rate above, or price' : 'Price'} or take {red === 1 ? 'it' : 'them'} off before sending.</Note>}
@@ -270,6 +270,8 @@ export function SettlementDetailPage() {
       {ask?.kind === 'reply' && <TextModal title="Reply to the agent" label="Your reply" ok="Send the reply" onClose={() => setAsk(null)} onDone={async (v) => { const e = await act('kl_settlement_reply', { p_line: ask.line.id, p_reply: v }, 'Reply saved. The line stays disputed until the agent agrees.'); if (!e) setAsk(null); return e }} />}
       {ask?.kind === 'answer' && <AnswerModal line={ask.line} onClose={() => setAsk(null)} onDone={async (yes, note) => { const e = await act('kl_settlement_agent_answer', { p_line: ask.line.id, p_agreed: yes, p_note: note }, yes ? 'Marked agreed.' : 'Marked disputed.'); if (!e) setAsk(null); return e }} />}
       {ask?.kind === 'add' && <AddLineModal currency={s.currency} onClose={() => setAsk(null)} onDone={async (v) => { const e = await act('kl_settlement_add_line', { p_settlement: s.id, ...v }, 'Line added.'); if (!e) setAsk(null); return e }} />}
+      {ask?.kind === 'send' && <Modal open onClose={() => setAsk(null)} title={`Send ${title} to ${agent}?`} footer={<div className="flex justify-end gap-2"><Button variant="ghost" className={tap} onClick={() => setAsk(null)}>Cancel</Button><Button className={tap} disabled={busy} onClick={async () => { setAsk(null); await act('kl_settlement_send', { p_settlement: s.id }, `Sent. ${agent} sees it on the portal and agrees or disputes each line.`) }}>Send to agent</Button></div>}>
+        <DialogFocus /><p className="text-fs-body text-text" data-testid="ask-send">{agent} sees it on the portal at once, and it cannot be taken back. {live.length} line{live.length === 1 ? '' : 's'}. {owes(b.left, agent)}{b.left ? ` ${s.currency} ${amt(Math.abs(b.left))}` : ''}.</p></Modal>}
       {ask?.kind === 'finalise' && <Modal open onClose={() => setAsk(null)} title={`Finalise ${title}?`} footer={<div className="flex justify-end gap-2"><Button variant="ghost" className={tap} onClick={() => setAsk(null)}>Cancel</Button><Button className={tap} disabled={busy} onClick={async () => { setAsk(null); await act('kl_settlement_finalise', { p_settlement: s.id }, 'Finalised.') }}>Finalise</Button></div>}>
         <DialogFocus /><p className="text-fs-body text-text">The lines are fixed after this. A correction goes into the next month.{pending > 0 ? ` ${pending} line${pending === 1 ? ' has' : 's have'} no answer from the agent yet.` : ''}</p></Modal>}
       {ask?.kind === 'pay' && <PayModal currency={s.currency} left={b.left} agent={agent} onClose={() => setAsk(null)} onDone={async (v, on, ref) => { const e = await act('kl_settlement_record_payment', { p_settlement: s.id, p_amount: v, p_on: on, p_ref: ref }, 'Payment recorded.'); if (!e) setAsk(null); return e }} />}

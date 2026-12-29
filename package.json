@@ -21,6 +21,7 @@
     "test:kl-booking": "bash tests/kinetic/booking-db.sh",
     "test:booking-rules": "node tests/booking/rules.run.mjs && bash tests/booking/rules-db.sh",
     "test:smoke": "node tests/smoke/run.mjs",
+    "test:papers": "node tests/papers/run.mjs",
     "test:health": "node tests/health/run.mjs",
     "test:mnr": "node tests/mnr/run.mjs",
     "test:payments": "node tests/payments/cost-type.test.mjs && node tests/payments/bill-type.test.mjs && node tests/payments/same-ref.test.mjs",

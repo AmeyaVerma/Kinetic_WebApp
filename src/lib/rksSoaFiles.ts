@@ -59,11 +59,11 @@ export async function soaPdfBlob(doc: SoaPaper): Promise<Blob> {
   const [f, co] = await Promise.all([loadInvoiceFonts(), paperCompany()])
   return render(createElement(RksSoaDocument, { f, logo: co.logoUrl, company: co.block, ...doc }) as never).toBlob()
 }
-/** And opened in a new tab. */
+/** And saved under its own name, as the Excel file is. */
 export async function openSoaPdf(file: string, doc: SoaPaper) {
   const blob = await soaPdfBlob(doc)
   logExport('pdf', file)
-  window.open(URL.createObjectURL(blob), '_blank')
+  downloadBlob(blob, `${file.replace(/[\\/:*?"<>|]+/g, ' ')}.pdf`)
 }
 
 export async function openRebateInvoicePdf(inv: import('./rksSoa').RebateInvoice, monthName: string) {

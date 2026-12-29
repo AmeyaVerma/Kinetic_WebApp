@@ -80,7 +80,7 @@ export function ourSoaFiles(s: KlSoaSheet, ours: OurRow[]): FileSheet[] {
   const by = new Map(ours.map((o) => [o.booking_id, o])), n = (v: number | null | undefined) => (v == null ? null : Number(v))
   const rows = rowsOf(s).filter((r) => r.booking).map((r) => ({ b: r.booking!, o: by.get(r.booking!.id) }))
   const sum = (k: 'sales' | 'slot' | 'other_costs' | 'margin') => r2(rows.reduce((a, r) => a + v0(r.o?.[k]), 0))
-  return [{ name: 'Slot cost and margin', cols: [
+  return [{ name: 'Slot cost and margin', currency: 'INR', cols: [
       { label: 'Booking date', w: 11 }, { label: 'Booking no.', w: 18 }, { label: 'Job', w: 9 }, { label: 'POL', w: 15 }, { label: 'POD', w: 15 }, { label: 'Containers', w: 13 },
       { label: 'Sales (INR)', num: true, w: 14 }, { label: 'Slot cost (INR)', num: true, w: 14 }, { label: 'Other costs (INR)', num: true, w: 14 }, { label: 'Margin (INR)', num: true, w: 14 }, { label: 'Not entered yet', w: 34 }],
     rows: rows.map(({ b, o }) => [dmy(b.date), b.ref, b.side, b.pol ?? '', b.pod ?? '', boxText(b), n(o?.sales), n(o?.slot), n(o?.other_costs), n(o?.margin), (o?.missing ?? []).join(', ')]),

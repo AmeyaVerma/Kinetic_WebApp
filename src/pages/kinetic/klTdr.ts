@@ -1,5 +1,5 @@
 /** The TDR (terminal departure report) of one vessel call, for one POD agent: what stands on it. Pure, so the tests can load it. The paper is lib/pdf/kinetic/klTdrPdf.tsx. */
-export interface TdrBl { booking_id: string; ref: string; bl_id: string | null; bl_no: string | null; bl_status: string | null; boxes: number; box_text: string | null; /** an approved change is not re-issued yet */ amending?: boolean; /** issued, and our invoice for the booking is not made or not paid */ held?: boolean }
+export interface TdrBl { /** the House BL number on the booking, when the BL was made outside the ERP */ hbl_no?: string | null; booking_id: string; ref: string; bl_id: string | null; bl_no: string | null; bl_status: string | null; boxes: number; box_text: string | null; /** an approved change is not re-issued yet */ amending?: boolean; /** issued, and our invoice for the booking is not made or not paid */ held?: boolean }
 export interface TdrCall {
   key: unknown; vessel: string | null; voyage: string | null; pol: string | null; pod: string | null; etd: string | null; sailed_on?: string | null
   agent_id: string | null; agent: string | null; email: string | null; bls: TdrBl[]
@@ -11,8 +11,8 @@ export const isIssued = (b: TdrBl) => !!b.bl_id && (b.bl_status === 'Issued' || 
 /** Its copy goes to the agent. */
 export const copyGoes = (b: TdrBl) => isIssued(b) && !b.amending && !b.held
 /** On the paper and in the mail a BL has its number once it is issued. */
-const blNo = (b: TdrBl) => (isIssued(b) && b.bl_no ? b.bl_no : 'BL not issued yet')
-export const blCount = (c: Pick<TdrCall, 'bls'>) => c.bls.filter((b) => b.bl_id).length
+const blNo = (b: TdrBl) => (isIssued(b) && b.bl_no ? b.bl_no : !b.bl_id && b.hbl_no ? b.hbl_no : 'BL not issued yet')
+export const blCount = (c: Pick<TdrCall, 'bls'>) => c.bls.filter((b) => b.bl_id || b.hbl_no).length
 export const callState = (c: Pick<TdrCall, 'sent' | 'changed'>): 'send' | 'changed' | 'sent' => (!c.sent ? 'send' : c.changed ? 'changed' : 'sent')
 
 /** "2X20GP, 1X40HC" as counts per type. null when it is written another way: then the words are printed as they are. */
