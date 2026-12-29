@@ -2,6 +2,26 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 29 Dec 2026: Rates card on Kinetic NVOCC bookings
+
+Built in Kin/Rks Dev (`kr/095`). Kinetic NVOCC.
+
+- **095** The Overview has a Rates card for Admins: total sell, slot cost, other buy and margin, typed in the card itself. The same lines as Costing on the Invoicing tab.
+
+**Live steps:** website only.
+
+**Roll back:** revert the merge commit of `kr/095`. No database part.
+
+## 29 Dec 2026: debit notes to agents in the Invoices list
+
+Built in Kin/Rks Dev (`kr/094`). RKS and Kinetic.
+
+- **094** Admins see the debit notes to agents in the Invoices list, with the PDF, the bookings and the SOA. They are not counted in the totals. Nobody else sees them.
+
+**Live steps:** website only.
+
+**Roll back:** revert the merge commit of `kr/094`. No database part.
+
 ## 29 Dec 2026: debit notes to an agent are for Admins only
 
 Built in Kin/Rks Dev (`kr/093`). RKS and Kinetic.
