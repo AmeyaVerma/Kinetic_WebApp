@@ -75,7 +75,9 @@ async function readResult(res: Response, url: string, method: string): Promise<W
   if (res.status >= 400) {
     let body: unknown = null
     try { body = await res.clone().json() } catch { /* not JSON */ }
-    return { ok: false, text: failureText(res.status, body) }
+    // the database file that brings the keyed saves is not there yet: the same save follows without a key, and that one counts
+    const notYet = isKeyedSave(url) && (body as { code?: string } | null)?.code === 'PGRST202'
+    return { ok: false, text: failureText(res.status, body), quiet: notYet }
   }
   if (isRowChange(url, method) && res.status === 200) {
     try {

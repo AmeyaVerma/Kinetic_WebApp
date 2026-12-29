@@ -301,6 +301,7 @@ function NvoccListPage() {
 
   // one row per booking: everything the list, the filters, the DSR and the arrival sheet need
   const items: NvItem[] = useMemo(() => nvItemsOf(shown, st.map, milestones, extras, agentNames), [shown, st, milestones, extras, agentNames])
+  const unread = loading || (!items.length && bookingsFailed) // not known is a dash, never 0
 
   const now = useMemo(() => Date.now(), [])
   const today = useMemo(() => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date()), [])
@@ -432,11 +433,11 @@ function NvoccListPage() {
         <button type="button" className="ops-btn ops-btn-primary" onClick={() => { setDraft(null); setFromEnquiry(null); setWizardOpen(true) }}>New NVOCC booking</button>
       </>}>
       {/* Siddharth, 21 Dec (match RKS): the counts sit in the hero as figures, like the RKS Bookings page; each opens its list */}
-      {like ? <KlBookingsJourney active={stopNow} onOpen={openStop} blRed={blp.count?.red} n={{ open: loading ? undefined : counts.open, arriving15: klCounts?.arriving15, hold: loading ? undefined : counts.hold, sailing15: klCounts?.sailing15, bl: blp.error ? null : blp.count?.n, freedays: klCounts?.freedays, toclose: loading ? undefined : counts.toclose }} />
+      {like ? <KlBookingsJourney active={stopNow} onOpen={openStop} blRed={blp.count?.red} n={{ open: unread ? undefined : counts.open, arriving15: klCounts?.arriving15, hold: unread ? undefined : counts.hold, sailing15: klCounts?.sailing15, bl: blp.error ? null : blp.count?.n, freedays: klCounts?.freedays, toclose: unread ? undefined : counts.toclose }} />
       : <InHero><HeroFigures testId="kl-nvocc-figures" items={[
-        { label: 'Open bookings', value: loading ? undefined : counts.open, onClick: () => openCount('open') },
-        { label: 'Arriving this week', value: loading ? undefined : counts.arriving, note: 'POD ETA in the next 7 days', onClick: () => openCount('arriving') },
-        { label: 'On hold', value: loading ? undefined : counts.hold, tone: counts.hold ? 'warn' : undefined, onClick: () => openCount('hold') },
+        { label: 'Open bookings', value: unread ? undefined : counts.open, onClick: () => openCount('open') },
+        { label: 'Arriving this week', value: unread ? undefined : counts.arriving, note: 'POD ETA in the next 7 days', onClick: () => openCount('arriving') },
+        { label: 'On hold', value: unread ? undefined : counts.hold, tone: counts.hold ? 'warn' : undefined, onClick: () => openCount('hold') },
         { label: 'BL pending', value: blp.error ? '—' : blp.count?.n, note: blp.count?.red ? `${blp.count.red} red` : undefined, tone: blp.count?.red ? 'danger' : undefined, onClick: () => setView('bl') },
       ]} /></InHero>}
       <Tabs tabs={VIEWS.map((v) => ({ id: v.id, label: v.label, n: v.id === 'bl' ? blp.count?.n : v.id === 'dsr' || loading ? undefined : v.id === 'all' ? counts.all : counts.arriving }))} value={view} onChange={setView} />
