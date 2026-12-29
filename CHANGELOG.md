@@ -2,6 +2,16 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 29 Dec 2026: sales invoices yet to be made under Due before arrival
+
+Built in Kin/Rks Dev (`kr/085`). RKS and Kinetic.
+
+- **085** The card stands in the Due before arrival section of Home instead of on its own at the top. Long customer names wrap.
+
+**Live steps:** website only.
+
+**Roll back:** revert the merge commit of `kr/085`. No database part.
+
 ## 29 Dec 2026: agent debit note without a tax invoice
 
 Built in Kin/Rks Dev (`kr/082`). RKS and Kinetic.
