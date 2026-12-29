@@ -25,6 +25,8 @@ import { useCloneBooking } from '../booking/CloneBookingButton'
 import { BackLink } from '../ui/BackLink'
 import { KL_STATUS_CHIP } from './klStatusChip'
 import { useCloseAsked } from './klLcVersion'
+import { useDatesAsked } from './klBoxesChanged'
+import { askedStep } from '../../lib/klBoxes'
 
 /**
  * The top of a Kinetic NVOCC booking (S12, D10), in the shape of the freight one: who, where and which vessel in one line, the ship over the eight stages, and one main
@@ -68,7 +70,7 @@ export function KlBookingTop({ booking: b, glance: g, status, statusWaiting, onH
             <>
               <MoreMenu items={more.filter((m) => m.show !== false)} plain />
               {edit.canEdit && edit.editable && editOn && <button type="button" className="bk-btn" onClick={() => { edit.begin(); go(editOn) }} data-testid="booking-edit">Edit</button>}
-              {action && <button type="button" data-opens="" className="bk-btn bk-btn-primary max-sm:flex-1 max-sm:justify-center" onClick={() => { if (action.label === 'Close booking' && b.dbId) useCloseAsked.getState().ask(b.dbId); if (/^Issue CRO/.test(action.label) && edit.canEdit && edit.editable) edit.begin(); go(action.tab, action.make) }} data-testid="booking-main-action">{action.label}</button>}
+              {action && <button type="button" data-opens="" className="bk-btn bk-btn-primary max-sm:flex-1 max-sm:justify-center" onClick={() => { if (action.label === 'Close booking' && b.dbId) useCloseAsked.getState().ask(b.dbId); if (/^Issue CRO/.test(action.label) && edit.canEdit && edit.editable) edit.begin(); if (action.tab === 'container' && /^Enter /.test(action.label)) useDatesAsked.getState().ask(askedStep(action.label) ?? askedStep(g?.ask)); go(action.tab, action.make) }} data-testid="booking-main-action">{action.label}</button>}
             </>
           )}
         </div>
@@ -168,7 +170,7 @@ export function KlLeftCard({ g, may, go, onHold }: { g: KlGlance | null | undefi
             <div key={x.key} className="bkt-row">
               <div className="min-w-0 flex-1"><p className="text-[13px] font-bold" style={{ color: 'var(--bk-text)' }}>{x.title}</p><p className="bk-muted text-[12px]">{x.sub}</p></div>
               {x.chip && <Chip kind={TONE[x.chip.tone]}>{x.chip.text}</Chip>}
-              {x.go && <button type="button" className="bk-btn bk-btn-sm shrink-0" aria-label={`${x.go.label}: ${x.title}`} onClick={() => go(x.go!.tab, x.go!.make)}>{x.go.label}</button>}
+              {x.go && <button type="button" className="bk-btn bk-btn-sm shrink-0" aria-label={`${x.go.label}: ${x.title}`} onClick={() => { if (x.go!.tab === 'container' && (x.key === 'ask' || x.key === 'empties')) useDatesAsked.getState().ask(x.key === 'ask' ? askedStep(g.ask) : 'empty_return'); go(x.go!.tab, x.go!.make) }}>{x.go.label}</button>}
             </div>
           ))}
         {list.length > 5 && <button type="button" className="bk-link min-h-10 px-5 text-[13px] font-semibold" onClick={() => setAll((v) => !v)}>{all ? 'Show fewer' : `${list.length - 5} more`}</button>}

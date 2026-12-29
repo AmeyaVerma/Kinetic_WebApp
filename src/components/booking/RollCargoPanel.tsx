@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
 import { Button } from '../ui/Button'
+import { DateTimeInput } from '../ui/DateTimeInput'
 import { fmtDateTime } from '../../lib/dates'
 import { useDataStore } from '../../store/useDataStore'
 import type { Booking } from '../../lib/types'
@@ -41,8 +42,8 @@ export function RollCargoPanel({ booking, canRoll }: { booking: Booking; canRoll
       </div>
       {open && (
         <div className="flex flex-wrap items-end gap-2">
-          <label className="text-[11px] text-muted">New ETD<input type="datetime-local" className="mt-0.5 block h-9 rounded-btn border border-line bg-surface px-2 text-sm" value={etd} onChange={(e) => setEtd(e.target.value)} /></label>
-          <label className="text-[11px] text-muted">New ETA<input type="datetime-local" className="mt-0.5 block h-9 rounded-btn border border-line bg-surface px-2 text-sm" value={eta} onChange={(e) => setEta(e.target.value)} /></label>
+          <label className="text-[11px] text-muted">New ETD<DateTimeInput className="mt-0.5" aria-label="New ETD" value={etd} onChange={setEtd} /></label>
+          <label className="text-[11px] text-muted">New ETA<DateTimeInput className="mt-0.5" aria-label="New ETA" value={eta} onChange={setEta} /></label>
           <input className="h-9 w-64 rounded-btn border border-line bg-surface px-3 text-sm" placeholder="Reason (required)" value={reason} onChange={(e) => setReason(e.target.value)} />
           <Button size="sm" disabled={!reason.trim() || (!etd && !eta)} onClick={() => void roll()}>Save roll</Button>
           <Button size="sm" variant="ghost" onClick={() => setOpen(false)}>Cancel</Button>

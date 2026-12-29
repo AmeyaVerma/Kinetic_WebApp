@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { containerNoProblem } from '../../lib/containerNo'
+import { useMemo, useState } from 'react'
+import { knownType, numbersOnly, readBoxList, type PastedBox } from '../../lib/containerPaste'
 import { Button } from '../ui/Button'
 
 /**
@@ -8,25 +8,22 @@ import { Button } from '../ui/Button'
  * check digit), repeats and numbers already on the booking are flagged, and only
  * the good ones are added. The database checks them again when the booking is
  * saved (fleet, availability, not on another booking).
+ * 28 Dec (package 069): a type, seal, packages and weights beside the number come
+ * along; a number that is not in our fleet is marked here, not first at Save; and
+ * it says so when the booked number of containers goes up.
  */
-export function PasteContainers({ existing, disabled, onAdd }: { existing: string[]; disabled?: boolean; onAdd: (numbers: string[]) => void }) {
+export function PasteContainers({ existing, disabled, onAdd, fleet, rows, types }: { existing: string[]; disabled?: boolean; onAdd: (boxes: PastedBox[]) => void; /** our containers; none given or not loaded yet: not checked here */ fleet?: { containerNo: string }[]; /** how many containers the booking has now, with and without a number */ rows: number; types: string[] }) {
   const [text, setText] = useState('')
   const [open, setOpen] = useState(false)
 
   const have = new Set(existing.map((x) => x.toUpperCase()))
-  const seen = new Set<string>()
-  const checked = text
-    .split(/[\s,;]+/)
-    .map((t) => t.trim().toUpperCase())
-    .filter(Boolean)
-    .map((no) => {
-      let problem = containerNoProblem(no)
-      if (!problem && have.has(no)) problem = 'Already on this booking.'
-      if (!problem && seen.has(no)) problem = 'Listed twice.'
-      seen.add(no)
-      return { no, problem }
-    })
-  const good = checked.filter((c) => !c.problem)
+  const ours = useMemo(() => new Set((fleet ?? []).map((c) => c.containerNo.toUpperCase().replace(/[\s-]/g, ''))), [fleet])
+  const checked = readBoxList(text).map((b) => {
+    const type = knownType(b.type, types)
+    return { ...b, type, problem: b.problem ?? (have.has(b.no) ? 'Already on this booking.' : ours.size && !ours.has(b.no) ? 'Not in our containers. Add it to the containers list first.' : null) }
+  })
+  const good = checked.filter((c) => !c.problem), plain = numbersOnly(good)
+  const total = Math.max(rows, existing.length + good.length)
 
   if (!open) {
     return (
@@ -41,25 +38,27 @@ export function PasteContainers({ existing, disabled, onAdd }: { existing: strin
         value={text}
         onChange={(e) => setText(e.target.value)}
         rows={4}
-        placeholder="Paste container numbers, one per line or separated by tabs or commas"
+        aria-label="Container list"
+        placeholder={'Paste container numbers, or rows from Excel: container no., type, seal, packages, net kg, gross kg'}
         className="w-full rounded-input border border-line bg-surface p-2 font-mono text-xs text-heading focus:border-primary focus:outline-none"
       />
       {checked.length > 0 && (
         <div className="max-h-40 overflow-y-auto text-xs">
           {checked.map((c, i) => (
             <p key={c.no + i} className={c.problem ? 'text-accent-coral' : 'text-body'}>
-              <span className="font-mono">{c.no}</span> {c.problem ? `— ${c.problem}` : '— ok'}
+              <span className="font-mono">{c.no}</span> {c.problem ? `— ${c.problem}` : plain ? '— ok' : `— ${[c.type, c.seal && `seal ${c.seal}`, c.custom && `custom seal ${c.custom}`, c.packages && `${c.packages} packages`, c.net && `net ${c.net} kg`, c.gross && `gross ${c.gross} kg`].filter(Boolean).join(', ') || 'number only'}`}
             </p>
           ))}
         </div>
       )}
+      {total > rows && rows > 0 && <p className="text-xs text-amber-700 dark:text-amber-300" role="note">The booking has {rows} container{rows === 1 ? '' : 's'}. With this list the number goes to {total}.</p>}
       <div className="flex items-center gap-2">
         <Button
           size="sm"
           disabled={good.length === 0 || disabled}
           className="disabled:opacity-50"
           onClick={() => {
-            onAdd(good.map((g) => g.no))
+            onAdd(good)
             setText('')
             setOpen(false)
           }}

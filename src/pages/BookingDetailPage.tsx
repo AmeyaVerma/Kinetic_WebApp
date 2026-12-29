@@ -27,6 +27,7 @@ import { DepotPicker } from '../components/booking/DepotPicker'
 import { PodAgentPicker } from '../components/booking/PodAgentPicker'
 import { HsLines } from '../components/booking/HsLines'
 import { useHasIssuedBl } from '../components/booking/useHasIssuedBl'
+import { DateBox } from '../components/ui/DateInput'
 import { ContainerNoCell } from '../components/booking/ContainerNoCell'
 import { HoldControl } from '../components/booking/HoldControl'
 import { MasterPicker } from '../components/masters/MasterPicker'
@@ -77,6 +78,8 @@ import { DocumentCentre } from '../components/booking/DocumentCentre'
 import { MsdsSlot } from '../components/booking/MsdsSlot'
 import { SalesOwnerPicker } from '../components/booking/SalesOwnerPicker'
 import { PasteContainers } from '../components/booking/PasteContainers'
+import { pasteIntoDetails, type PastedBox } from '../lib/containerPaste'
+import { weightProblem } from '../lib/boxChecks'
 import { bookingIssueProblem } from '../lib/issueGate'
 import { cyclePct, deriveStatus, milestoneDefs, statusSequence } from '../lib/milestones'
 import { StageStepper } from '../components/ui/StageStepper'
@@ -809,13 +812,8 @@ function ContainerInfoTab({ booking }: { booking: import('../lib/types').Booking
   }
 
   // Numbers pasted from a list go into the first empty rows, then new rows.
-  const addPasted = (numbers: string[]) => {
-    const next = [...details]
-    for (const no of numbers) {
-      const i = next.findIndex((r) => !(r.containerNo ?? '').trim())
-      if (i >= 0) next[i] = { ...next[i], containerNo: no }
-      else next.push({ ...EMPTY_CONTAINER_ROW, containerNo: no })
-    }
+  const addPasted = (boxes: PastedBox[]) => {
+    const next = pasteIntoDetails(details, boxes, EMPTY_CONTAINER_ROW)
     binding.commit('numberOfContainers', 'Number of containers', String(next.length))
     commitDetails(next)
   }
@@ -836,7 +834,7 @@ function ContainerInfoTab({ booking }: { booking: import('../lib/types').Booking
 
   return (
     <div className="space-y-4">
-      <PasteContainers existing={details.map((r) => r.containerNo ?? '').filter(Boolean)} disabled={!binding.canType} onAdd={addPasted} />
+      <PasteContainers existing={details.map((r) => r.containerNo ?? '').filter(Boolean)} disabled={!binding.canType} onAdd={addPasted} fleet={containers} rows={Math.max(count, details.length)} types={masters.containerTypes} />
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         <EditableSelectPill
           label="Container type"
@@ -938,7 +936,7 @@ function ContainerInfoTab({ booking }: { booking: import('../lib/types').Booking
                           type="text"
                           inputMode="numeric"
                           value={row.noOfPkgs}
-                          onChange={(e) => setRowField(i, 'noOfPkgs')(e.target.value)}
+                          onChange={(e) => setRowField(i, 'noOfPkgs')(e.target.value.replace(/[^0-9,]/g, ''))}
                           disabled={!binding.canType}
                           className={cellInputCls}
                         />
@@ -953,10 +951,10 @@ function ContainerInfoTab({ booking }: { booking: import('../lib/types').Booking
                         />
                       </td>
                       <td className="border-b border-line px-2 py-1.5">
-                        <WeightCell label={`Net weight in kg, row ${i + 1}`} value={row.netWeight} onChange={setRowField(i, 'netWeight')} disabled={!binding.canType} />
+                        <WeightCell problem={weightProblem} label={`Net weight in kg, row ${i + 1}`} value={row.netWeight} onChange={setRowField(i, 'netWeight')} disabled={!binding.canType} />
                       </td>
                       <td className="border-b border-line px-2 py-1.5">
-                        <WeightCell label={`Gross weight in kg, row ${i + 1}`} value={row.grossWeight} onChange={setRowField(i, 'grossWeight')} disabled={!binding.canType} />
+                        <WeightCell problem={weightProblem} label={`Gross weight in kg, row ${i + 1}`} value={row.grossWeight} onChange={setRowField(i, 'grossWeight')} disabled={!binding.canType} />
                       </td>
                       <td className="border-b border-line px-2 py-1.5">
                         <WeightCell
@@ -1325,7 +1323,7 @@ function CargoClassAndCosting({ binding }: { binding: ReturnType<typeof useField
             ))}
             <label className="block rounded-btn border border-line bg-surface-2/60 px-3 py-2 focus-within:border-primary">
               <p className="font-mono text-[10px] uppercase tracking-wide text-muted">Filing date</p>
-              <input type="date" value={binding.value('afDate').slice(0, 10)} disabled={!binding.canType} onChange={(e) => binding.commit('afDate', 'Advance filing date', e.target.value)} className="mt-0.5 w-full bg-transparent text-[13px] text-heading focus:outline-none disabled:opacity-60" />
+              <DateBox value={binding.value('afDate').slice(0, 10)} disabled={!binding.canType} onChange={(e) => binding.commit('afDate', 'Advance filing date', e.target.value)} className="mt-0.5 w-full bg-transparent text-[13px] text-heading focus:outline-none disabled:opacity-60" />
             </label>
             <p className="col-span-full text-[11px] text-muted">The BL cannot be issued until the reference and date are entered.</p>
           </div>
@@ -1794,8 +1792,7 @@ function ContainerYardTab({ booking }: { booking: import('../lib/types').Booking
             <div className="w-44">
               <p className="mb-1.5 text-xs font-medium text-body">CRO validity date</p>
               <p className="mb-1.5 text-[11px] text-muted">Leave blank → defaults to 3 days from today</p>
-              <input
-                type="date"
+              <DateBox
                 value={croValidUntil}
                 onChange={(e) => setCroValidUntil(e.target.value)}
                 className="w-full rounded-input border border-[#E5E7EB] dark:border-line bg-surface px-3.5 py-2.5 text-sm text-heading focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
@@ -1807,8 +1804,7 @@ function ContainerYardTab({ booking }: { booking: import('../lib/types').Booking
         {cro && (
           <label className="mt-4 block w-56 rounded-btn border border-line bg-surface-2/60 px-3 py-2 focus-within:border-primary">
             <p className="font-mono text-[10px] uppercase tracking-wide text-muted">CRO validity date</p>
-            <input
-              type="date"
+            <DateBox
               defaultValue={cro.validUntil ?? ''}
               key={cro.validUntil ?? 'unset'}
               onBlur={(e) => {

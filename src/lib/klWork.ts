@@ -111,7 +111,7 @@ export function klWork(f: KlFacts): WorkRow[] {
     if (me.containers) {
       // no container on it yet: there is nothing to date, so the containers are asked for first
       if (j.ask && !j.boxes) go(`alloc:${j.id}`, Math.min(-1, until(j.etd) ?? -1), imp ? 'Attach the containers, then enter the dates' : 'Allocate the containers, then enter the dates', line(j.ref, j.customer, route), imp ? 'Attach' : 'Allocate', at(j.ref, 'container'))
-      else if (j.ask) go(`ask:${j.id}`, Math.min(-1, until(j.stage < 3 ? j.etd : j.stage === 5 ? j.arrived ?? j.eta : j.eta) ?? -1), j.stage < 3 ? 'Did it sail? Enter the date' : j.stage === 5 ? 'Enter the discharged date' : 'Has it arrived? Enter the date', line(j.ref, j.customer, route), 'Enter date', at(j.ref, 'container'))
+      else if (j.ask) go(`ask:${j.id}`, Math.min(-1, until(j.stage < 3 ? j.etd : j.stage === 5 ? j.arrived ?? j.eta : j.eta) ?? -1), j.stage < 3 ? 'Did it sail? Enter the date' : j.stage === 5 ? 'Enter the discharged date' : 'Has it arrived? Enter the date', line(j.ref, j.customer, route), 'Enter date', `${at(j.ref, 'container')}&dates=${j.stage < 3 ? 'vessel_sailed' : 'discharge'}`)
       const short = j.qty - j.boxes
       if (!imp && j.stage === 0 && !j.ask && short > 0) go(`alloc:${j.id}`, until(j.gate_open ?? j.etd), `Allocate ${plural(short, 'container')}`, line(j.ref, j.customer, route), 'Allocate', at(j.ref, 'container'))
     }
@@ -142,7 +142,7 @@ export function klWork(f: KlFacts): WorkRow[] {
     if (b.notChecked) go(`check:${b.ref}`, null, 'Free days to check', line(b.ref, `${plural(b.notChecked, 'container')} on free days that are not set or not checked`), 'Check', to)
   }
   if (me.containers) {
-    for (const b of f.boxes) if (b.missing.length) go(`miss:${b.ref}`, null, 'Container dates missing', line(b.ref, b.missing.slice(0, 2).join(', '), b.missing.length > 2 && `${b.missing.length - 2} more`), 'Enter dates', at(b.ref, 'container'))
+    for (const b of f.boxes) if (b.missing.length) go(`miss:${b.ref}`, null, 'Container dates missing', line(b.ref, b.missing.slice(0, 2).join(', '), b.missing.length > 2 && `${b.missing.length - 2} more`), 'Enter dates', `${at(b.ref, 'container')}&dates=1`)
     for (const r of f.repairs) if (r.stage === 'estimate_received') go(`rep:${r.id}`, gap(today, r.since) < 0 ? gap(today, r.since) : 0, 'Repair estimate to price', line(r.no, r.ref, r.job), 'Open repairs', '/free-days?tab=repairs')
   }
   for (const c of f.cuts) if (c.kind === 'gate' ? me.containers : me.documents)

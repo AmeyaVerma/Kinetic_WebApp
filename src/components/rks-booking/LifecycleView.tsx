@@ -118,6 +118,7 @@ export function LifecycleView({ shipment: f, openPhase = null, onPhaseOpened }: 
   const [form, setForm] = useState<{ id: string; date: string; note: string } | null>(null)
   const [editDate, setEditDate] = useState<string | null>(null)
   const [grid, setGrid] = useState<string | null>(null)
+  const [loose, setLoose] = useState<string | null>(null) // a container step pressed while containers still have no date
   const [mailTick, setMailTick] = useState(0)
   const mails = useBookingMails(type === 'Import' ? f.dbId : undefined, mailTick, f.reusedAt)
   const [rolls, setRolls] = useState<Rollover[]>([])
@@ -136,7 +137,7 @@ export function LifecycleView({ shipment: f, openPhase = null, onPhaseOpened }: 
       supabase.from('ff_lifecycle_ticks').select('id, step_id, step_name, direction, done_on, note, ticked_by_name, ticked_at, skipped, skip_reason, unticked_at, unticked_by_name, untick_reason, source, source_file').eq('ff_shipment_id', f.dbId).order('ticked_at'),
       supabase.rpc('ff_free_days', { p_ff: f.dbId }),
       supabase.from('ff_step_dates').select('step_code, step_date, note, choice, party, utr, version, source').eq('ff_shipment_id', f.dbId),
-      supabase.from('ff_containers').select('*').eq('ff_shipment_id', f.dbId).order('created_at'),
+      supabase.from('ff_containers').select('*').eq('ff_shipment_id', f.dbId).order('created_at').order('id'),
       // payment totals are amounts: asked for only when this person may see invoices (the function refuses anyone else)
       access.can('acc.invoices.view') || admin ? supabase.rpc('ff_payment_summary', { p_ff: f.dbId }) : Promise.resolve({ data: null }),
       rks ? Promise.resolve({ data: [] }) : supabase.rpc('ff_missing_mandatory', { p_ff: f.dbId }),
@@ -249,10 +250,14 @@ export function LifecycleView({ shipment: f, openPhase = null, onPhaseOpened }: 
     return true
   }
   /** Done: ticks with the planned date when that day has come, otherwise today. Closing, or a date the database refuses, opens the small form (date + note). */
-  const done = async (s: BkStep) => {
+  const undated = (s: BkStep): number => (s.container_field && rksOnly ? conts.filter((c) => !c[s.container_field!] || String(c[s.container_field!]) > today).length : 0)
+  const done = async (s: BkStep, sure = false) => {
     const p = plannedOf(s)
     const on = p && p <= today ? p : today
     if (s.is_closing) { setForm({ id: s.id, date: on, note: '' }); setMsg(null); return }
+    // package 069: a container step ticks by itself once every container has its date. Ticked by hand before that, the booking reads further than its containers are, so it is said first.
+    if (!sure && undated(s)) { setMsg(null); setLoose(s.id); document.getElementById(`lc-step-${s.id}`)?.scrollIntoView({ block: 'center' }); return }
+    setLoose(null)
     const ok = await tick(s, on, null)
     if (!ok) setForm({ id: s.id, date: on, note: '' })
   }
@@ -412,6 +417,16 @@ export function LifecycleView({ shipment: f, openPhase = null, onPhaseOpened }: 
                         <StepLines s={s} t={t} f={f} files={files} conts={conts} dates={dates} pay={pay} planned={planned} missingDocs={missingDocs} closeNeeds={rks ? closeNeeds : null} admin={admin}
                           doReceived={rksOnlyCo ? ticks.find((x) => !x.unticked_at && !x.skipped && x.step_id === rows.find((r) => r.code === 'imp_do_received')?.id)?.done_on ?? null : undefined} />
                         {refused?.id === s.id && !t && <p role="alert" className="bk-danger mt-1 text-[12px] font-medium" data-testid="step-refused">{refused.text}</p>}
+                        {loose === s.id && !t && undated(s) > 0 && (
+                          <div className="bk-note bk-note-warn mt-2 text-[12.5px]" role="alert" data-testid="step-undated">
+                            <p>{undated(s) === conts.length ? `None of the ${conts.length} containers has this date yet` : `${undated(s)} of ${conts.length} containers do not have this date yet`}, so nothing is ticked. Enter it in Container info and this step ticks by itself.</p>
+                            <p className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1">
+                              <Link to={{ search: '?tab=container' }} className="bk-link font-semibold">Enter the dates</Link>
+                              <button type="button" className="bk-link" disabled={busy} onClick={() => void done(s, true)}>Tick it without them</button>
+                              <button type="button" className="bk-link" onClick={() => setLoose(null)}>Leave it open</button>
+                            </p>
+                          </div>
+                        )}
                         {kineticCo && s.code === 'imp_do_release_cha' && !t && f.dbId && f.hblFreightTerms === 'Prepaid' && <AgentCollectedFreight ffId={f.dbId} bookingRef={f.ref} />}
                         {ROLL_STEPS.has(s.code ?? '') && <RollMarkers rows={rolls} />}
                         {ROLL_STEPS.has(s.code ?? '') && canRoll && f.dbId && !rollOpen && (

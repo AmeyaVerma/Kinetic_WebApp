@@ -3,6 +3,8 @@ import { supabase } from '../../lib/supabaseClient'
 import { Button } from '../ui/Button'
 import { fmtDateTime } from '../../lib/dates'
 import type { Booking } from '../../lib/types'
+import { vgmProblem, weightDoubts } from '../../lib/boxChecks'
+import { useDataStore } from '../../store/useDataStore'
 
 interface VgmRow { id: string; container_no: string; weight_kg: number; method: string; declared_by: string; declared_at: string }
 const METHODS = ['Method 1 (weighed)', 'Method 2 (calculated)']
@@ -13,6 +15,12 @@ export function VgmPanel({ booking, canEdit, actor }: { booking: Booking; canEdi
   const [draft, setDraft] = useState<Record<string, { w: string; m: string }>>({})
   const [msg, setMsg] = useState<string | null>(null)
   const norm = (s: string) => s.replace(/\s/g, '').toUpperCase()
+  const fleet = useDataStore((s) => s.containers)
+  /** possible, and usually a slip: against the gross weight typed for this container and against its own plate */
+  const doubts = (no: string, vgm: unknown): string[] => {
+    const line = (booking.containerDetails ?? []).find((c) => norm(c.containerNo ?? '') === norm(no)), own = fleet.find((c) => norm(c.containerNo) === norm(no))
+    return weightDoubts({ type: line?.containerType || own?.size, gross: line?.grossWeight, vgm, plate: own?.maxGrossWt }).filter((t) => t.startsWith('VGM'))
+  }
   const nos = (booking.containerDetails ?? []).map((c) => c.containerNo ?? '').filter((n) => n.trim() !== '')
 
   const load = useCallback(async () => {
@@ -25,8 +33,8 @@ export function VgmPanel({ booking, canEdit, actor }: { booking: Booking; canEdi
 
   const save = async (no: string) => {
     const d = draft[no]
-    const w = Number(d?.w)
-    if (!(w > 0)) { setMsg('Enter the VGM weight in kg.'); return }
+    const w = Number(d?.w), bad = d?.w ? vgmProblem(d.w) : 'Enter the VGM weight in kg.'
+    if (bad) { setMsg(`${no}: not saved. ${bad}`); return }
     if (!booking.dbId) { setMsg('Save the booking first.'); return }
     setMsg(null)
     const { error } = await supabase.from('booking_vgm').upsert(
@@ -55,7 +63,7 @@ export function VgmPanel({ booking, canEdit, actor }: { booking: Booking; canEdi
             ) : canEdit ? (
               <>
                 <input type="number" placeholder="kg" aria-label={`VGM in kg for ${no}`} className="h-8 w-28 rounded-btn border border-line bg-surface px-2 text-sm"
-                  value={d?.w ?? ''} onChange={(e) => setDraft((x) => ({ ...x, [no]: { w: e.target.value, m: x[no]?.m ?? METHODS[0] } }))} />
+                  value={d?.w ?? ''} onChange={(e) => { setMsg(null); setDraft((x) => ({ ...x, [no]: { w: e.target.value, m: x[no]?.m ?? METHODS[0] } })) }} />
                 <select aria-label={`How the VGM of ${no} was taken`} className="h-8 rounded-btn border border-line bg-surface px-2 text-sm" value={d?.m ?? METHODS[0]}
                   onChange={(e) => setDraft((x) => ({ ...x, [no]: { w: x[no]?.w ?? '', m: e.target.value } }))}>
                   {METHODS.map((m) => <option key={m}>{m}</option>)}
@@ -63,6 +71,7 @@ export function VgmPanel({ booking, canEdit, actor }: { booking: Booking; canEdi
                 <Button size="sm" onClick={() => void save(no)}>Declare VGM</Button>
               </>
             ) : <span className="text-xs text-red-600">VGM missing</span>}
+            {(d?.w ? (vgmProblem(d.w) ? [] : doubts(no, d.w)) : have ? doubts(no, have.weight_kg) : []).map((t) => <span key={t} role="note" className="w-full text-xs text-amber-700 dark:text-amber-300">{t}</span>)}
           </div>
         )
       })}

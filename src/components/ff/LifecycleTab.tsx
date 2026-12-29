@@ -90,7 +90,7 @@ export function LifecycleTab({ shipment }: { shipment: FfShipment }) {
       supabase.from('ff_lifecycle_ticks').select('id, step_id, step_name, direction, done_on, note, ticked_by_name, ticked_at, skipped, skip_reason, unticked_at, unticked_by_name, untick_reason, source, source_file').eq('ff_shipment_id', shipment.dbId).order('ticked_at'),
       supabase.rpc('ff_free_days', { p_ff: shipment.dbId }),
       supabase.from('ff_step_dates').select('step_code, step_date, note, choice, party, utr, version').eq('ff_shipment_id', shipment.dbId),
-      supabase.from('ff_containers').select('*').eq('ff_shipment_id', shipment.dbId).order('created_at'),
+      supabase.from('ff_containers').select('*').eq('ff_shipment_id', shipment.dbId).order('created_at').order('id'),
       supabase.rpc('ff_payment_summary', { p_ff: shipment.dbId }),
       supabase.rpc('ff_missing_mandatory', { p_ff: shipment.dbId }),
     ])
