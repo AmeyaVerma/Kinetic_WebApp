@@ -2,6 +2,16 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 29 Dec 2026: amounts in the RKS blue and red
+
+Built in Kin/Rks Dev (`kr/081`). RKS and Kinetic.
+
+- **081** Sell, Rebate and Profit are blue; Buy, Payable to line, Incentive and a loss are red, on every page that shows them.
+
+**Live steps:** website only.
+
+**Roll back:** revert the merge commit of `kr/081`. No database part.
+
 ## 29 Dec 2026: Rates card with totals, edited in place
 
 Built in Kin/Rks Dev (`kr/078`). RKS and Kinetic freight.
