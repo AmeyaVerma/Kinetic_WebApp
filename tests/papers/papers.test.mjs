@@ -6,7 +6,7 @@ import { croGroup, docNotes } from '../../src/lib/pdf/opDocSnapshot.ts'
 import { igmRows } from '../../src/pages/kinetic/klRelease.ts'
 import { blCount, tdrTable } from '../../src/pages/kinetic/klTdr.ts'
 import { ourSoaFiles } from '../../src/pages/kinetic/klSoa.ts'
-import { fitColumns } from '../../src/lib/pdf/templates/docKit.tsx'
+import { fitColumns, tableScale, columnNeeds } from '../../src/lib/pdf/templates/docKit.tsx'
 import { measure } from '../../src/lib/pdf/templates/fitText.ts'
 import { monthFigures } from '../../src/lib/customerSoaPdf.tsx'
 const eq = assert.deepStrictEqual, ok = assert.ok
@@ -48,6 +48,10 @@ eq(ourSoaFiles({ bookings: [], lines: [], balance: { net: 0, brought: [], left: 
 const cols = [['Booking date', 11], ['Booking no.', 18], ['Job', 9], ['POL', 15], ['POD', 15], ['Containers', 13], ['Sales (INR)', 14], ['Slot cost (INR)', 14], ['Other costs (INR)', 14], ['Margin (INR)', 14], ['Not entered yet', 34]]
 const sum = cols.reduce((a, c) => a + c[1], 0), widths = fitColumns(cols.map(([label, w]) => ({ label, w: `${(w / sum) * 100}%` })), [['24/07/2026', 'KLNVO2627000028', 'Export', 'MUNDRA', 'SOHAR', '1X20', '', '', '', '', '']], undefined, 768, 'inter', 3)
 ok(widths[0] >= measure('24/07/2026', 8.6, 0, false, 'inter') + 9 && widths[1] >= measure('KLNVO2627000028', 8.6, 0, false, 'inter') + 9)
+
+// a wide sheet is set a little smaller instead of breaking dates and numbers
+const wide = Array.from({ length: 15 }, (_, i) => ({ label: i ? 'Containers' : 'Booking date', w: `${100 / 15}%` })), wr = [wide.map((_, i) => (i % 2 ? '24/11/2026' : 'RKSF2627000011'))]
+const ws = tableScale(wide, wr, undefined, 768, 'inter'); ok(ws < 1 && ws >= 0.68 && columnNeeds(wide, wr, undefined, 'inter', ws).reduce((a, x) => a + x, 0) <= 768)
 
 // customer's month: Indian grouping for rupees, Western for dollars, the closing balance is the sum of the balances
 eq(monthFigures({ customer: 'T', month: 'M', currency: 'INR', rows: [{ doc: 'A', date: '2026-12-02', amount: 595677, received: 0, balance: 595677 }, { doc: 'B', date: '2026-12-03', amount: 10, received: 10, balance: 0 }] }).closing, '5,95,677.00')

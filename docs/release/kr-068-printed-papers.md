@@ -27,7 +27,7 @@ Invoices, RKS and Kinetic
 
 Statements
 - Customer SOA, A4 PDF: our letterhead, same rows and closing balance as the screen, bank details for rupees when they are in Company settings.
-- Agent SOA PDF: saved under its own name, dates and booking numbers not broken. Kinetic's own copy: the slot cost sheet says INR.
+- Agent SOA PDF: saved under its own name, dates and booking numbers not broken; a very wide sheet is set a little smaller to fit. Kinetic's own copy: the slot cost sheet says INR.
 - Kinetic: "Send to agent" asks once. The unsettled banner no longer names the statement that is open.
 - RKS: a minus amount in Add a credit is refused with the message, not turned into a plus.
 
@@ -41,10 +41,13 @@ None. SQL 4034 was kept free and is not used. Website after 064 to 067, which to
 None.
 
 ## Tested
-TESTED
+In a browser on a local copy with masked data, old build against new build, 29 Dec 2026:
+- PDFs opened and read: CRO, NVOCC arrival notice, off-loading letter, RKS and Kinetic freight arrival notice (first issue and issued again), USD proforma of both companies, customer statement (RKS), booking confirmation, agent SOA of both companies.
+- Screens: amber lines, the question on "Arrival notice sent", the question before "Send to agent", what the DO window says will print blank, a minus credit refused, an impossible date refused, freight certificate BL date, TDR list, house manifest, Documents card, lifecycle step with its file in.
+- `npm run test:papers`, soa, home, kinetic, klAgent, klBackside and `test:bl` pass; tsc and the build pass.
 
 ## Not tested
-Mail, real storage, a signed-in portal customer.
+Mail, real storage, a signed-in portal customer. By code only, not in the browser: the surveyor line after a save on another tab, credit note wording, the ledger PDF, the amber line of an expired CRO.
 
 ## Undo
 Website back to the release before. Nothing in the database to undo.
