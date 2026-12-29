@@ -32,7 +32,7 @@ select pg_temp.pay('P2', 30000, ref => 'UTR91000003'), pg_temp.pay('P3', 20000, 
 select pg_temp.no('select pg_temp.pay(''P3'', 5000, ref => ''UTR91000003'')', 'is left');
 -- switched off at Kinetic: as before
 select pg_temp.back(); select pg_temp.switch('payment_checks', false); select pg_temp.be('sud');
-select pg_temp.pay('P1', 1000, d => current_date - 80), pg_temp.pay('P2', 1000, ref => 'UTR91000002');
+select pg_temp.pay('P1', 1000, d => current_date - 80), pg_temp.pay('P2', 1001, ref => 'UTR91000002');
 select pg_temp.back(); select pg_temp.switch('payment_checks', true);
 
 -- D4: cash, at both companies, for staff and Admin

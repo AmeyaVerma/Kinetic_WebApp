@@ -1,13 +1,15 @@
-import { useEffect, useId, useRef, useState, type ChangeEvent, type FocusEvent, type InputHTMLAttributes } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ChangeEvent, type FocusEvent, type InputHTMLAttributes } from 'react'
 import { CalendarDays } from 'lucide-react'
+import { reportDate } from '../../lib/badDate'
 import { newKeys } from '../../lib/tabArrows'
-import { fmtInputDate, parseInputDate } from './format'
+import { fmtInputDate, inputDateProblem, parseInputDate } from './format'
 
 /**
  * The one date box of the app (Siddharth 49, 58, 68): it shows and accepts DD/MM/YYYY ("08/12/2026"), never the browser's
  * US order. `value` and `onChange` use YYYY-MM-DD (or '' for empty), the same as <input type="date">, so what is saved does not change.
  * Typing also takes 8/12/26, 08-12-2026, 08-Dec-2026, 2026-12-08 and 08122026. What is not a date is said in words under the box. The calendar button opens the browser's own picker underneath,
  * so picking still works with a mouse or on a phone.
+ * While a typed date is refused the form around the box does not save (lib/badDate), Escape brings the last good date back, and onBlurDone is not called.
  * `className` sits on the outer box (width, margins); `inputClassName` styles the box itself.
  */
 export function DateInput({ value, onChange, id, name, disabled, required, readOnly, autoFocus, min, max, title, className = '', inputClassName, placeholder = 'DD/MM/YYYY', onBlurDone, onBad, 'aria-describedby': describedBy, 'aria-label': ariaLabel, ...rest }: {
@@ -37,20 +39,22 @@ export function DateInput({ value, onChange, id, name, disabled, required, readO
   const [bad, setBad] = useState(false)
   const [why, setWhy] = useState(''), noteId = useId(), box = useRef<HTMLInputElement>(null)
   const picker = useRef<HTMLInputElement>(null)
-  useEffect(() => { setText(fmtInputDate(value)); setBad(false) }, [value])
+  const mark = (b: boolean) => { setBad(b); reportDate(box.current, b); onBad?.(b) }
+  useEffect(() => { setText(fmtInputDate(value)); setBad(false); reportDate(box.current, false) }, [value])
+  useLayoutEffect(() => { const el = box.current; return () => reportDate(el, false) }, [])
 
-  const commit = (): string => {
-    if (!text.trim()) { setBad(false); onBad?.(false); if (value) onChange(''); return '' }
-    const iso = parseInputDate(text, newKeys())
-    if (!iso || (min && iso < min) || (max && iso > max)) {
-      setWhy(!iso ? 'Not a date. Type it as DD/MM/YYYY' : min && iso < min ? `Not before ${fmtInputDate(min)}` : `Not after ${fmtInputDate(max)}`)
-      setBad(true); onBad?.(true); return value
-    }
-    setBad(false); onBad?.(false)
+  /** the date on leaving the box, or null when it is refused */
+  const commit = (): string | null => {
+    if (!text.trim()) { mark(false); if (value) onChange(''); return '' }
+    const iso = parseInputDate(text, newKeys()), no = inputDateProblem(iso, { min, max, now: value })
+    if (!iso || no) { setWhy(no); mark(true); return null }
+    mark(false)
     setText(fmtInputDate(iso))
     if (iso !== value) onChange(iso)
     return iso
   }
+  /** a refused date that is being put right: the mark goes as soon as it reads well, so Save works at the first press */
+  const type = (t: string) => { setText(t); if (bad && (!t.trim() || !inputDateProblem(parseInputDate(t, newKeys()), { min, max, now: value }))) mark(false) }
   /** the screens that give onBad say it themselves */
   const note = bad && !onBad && newKeys() ? why : ''
 
@@ -75,9 +79,12 @@ export function DateInput({ value, onChange, id, name, disabled, required, readO
         aria-invalid={bad || undefined}
         data-bad-date={bad || undefined}
         title={bad ? 'Type the date as DD/MM/YYYY, for example 08/12/2026' : title}
-        onChange={(e) => setText(e.target.value)}
-        onBlur={() => { const v = commit(); onBlurDone?.(v) }}
-        onKeyDown={(e) => { if (e.key === 'Enter') commit() }}
+        onChange={(e) => type(e.target.value)}
+        onBlur={() => { const v = commit(); if (v !== null) onBlurDone?.(v) }}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && commit() === null) { e.preventDefault(); e.stopPropagation() }
+          else if (e.key === 'Escape' && bad) { e.preventDefault(); e.stopPropagation(); setText(fmtInputDate(value)); mark(false) }
+        }}
         className={`${inputClassName ?? 'rounded-input border border-border bg-surface py-1.5 pl-2.5 text-fs-body text-text'} w-full pr-8`}
       />
       {!readOnly && (
@@ -100,10 +107,10 @@ export function DateInput({ value, onChange, id, name, disabled, required, readO
         type="date"
         tabIndex={-1}
         aria-hidden="true"
-        value={value}
+        value={bad ? '' : value} // while refused it is empty, so that picking the last good day again also counts
         min={min}
         max={max}
-        onChange={(e) => { onChange(e.target.value); onBlurDone?.(e.target.value) }}
+        onChange={(e) => { if (bad) { setText(fmtInputDate(e.target.value)); mark(false) } onChange(e.target.value); onBlurDone?.(e.target.value) }}
         className="pointer-events-none absolute bottom-0 right-0 h-0 w-0 opacity-0"
       />
       {note && <span id={noteId} role="alert" className="mt-1 block whitespace-normal text-[12px] leading-snug text-danger" data-testid="date-note">{note}</span>}

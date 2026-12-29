@@ -68,7 +68,7 @@ export function KlBookingTop({ booking: b, glance: g, status, statusWaiting, onH
             <>
               <MoreMenu items={more.filter((m) => m.show !== false)} plain />
               {edit.canEdit && edit.editable && editOn && <button type="button" className="bk-btn" onClick={() => { edit.begin(); go(editOn) }} data-testid="booking-edit">Edit</button>}
-              {action && <button type="button" className="bk-btn bk-btn-primary max-sm:flex-1 max-sm:justify-center" onClick={() => { if (action.label === 'Close booking' && b.dbId) useCloseAsked.getState().ask(b.dbId); if (/^Issue CRO/.test(action.label) && edit.canEdit && edit.editable) edit.begin(); go(action.tab, action.make) }} data-testid="booking-main-action">{action.label}</button>}
+              {action && <button type="button" data-opens="" className="bk-btn bk-btn-primary max-sm:flex-1 max-sm:justify-center" onClick={() => { if (action.label === 'Close booking' && b.dbId) useCloseAsked.getState().ask(b.dbId); if (/^Issue CRO/.test(action.label) && edit.canEdit && edit.editable) edit.begin(); go(action.tab, action.make) }} data-testid="booking-main-action">{action.label}</button>}
             </>
           )}
         </div>

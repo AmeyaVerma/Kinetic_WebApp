@@ -576,7 +576,7 @@ export function InvoiceEditor({
     if (!rksCo && featureOn('issued_copy')) void buildInvoicePdf(id).catch(() => undefined) // SQL 3670: kept now, not when somebody first opens it
     setMsg(editsLost.current
       ? { ok: true, text: 'Tax Invoice created with the names and GST % the database saved (the Invoice Items master), not the changed ones. Per-line changes are kept once Ameya runs SQL 1271. Its figures are now locked.' }
-      : { ok: true, text: 'Tax Invoice created. Its figures are now locked.' })
+      : { ok: true, text: `${(inv as InvoiceRow | null)?.doc_kind ?? (docType === 'credit_note' ? 'Credit Note' : docType === 'debit_note' ? 'Debit Note' : 'Tax Invoice')} created. Its figures are now locked.` })
   }
 
   const remove = async () => {
@@ -666,7 +666,7 @@ export function InvoiceEditor({
           {row && !locked && canDelete && !apprWaiting && <button className="px-2 text-[13px] font-semibold text-red-600 hover:underline" onClick={() => setDeleting(true)}>Delete</button>}
           {row && !!row.locked_at && isRks && isAdminUser && row.type === 'AR' && <button data-testid="admin-delete-invoice" className="px-2 text-[13px] font-semibold text-red-600 hover:underline" onClick={() => setAdminDeleting(true)}>Delete</button>}
           {!locked && <Button variant="secondary" size="sm" disabled={busy || !party || lines.length === 0 || !canEdit || kycBlocksSave} title={kycBlocksSave ? kycTitle : undefined} className="disabled:opacity-50" onClick={() => void save()}>Save draft</Button>}
-          {!closed && canCreate && (payFirst ? rksBlocked : unpaid) && row?.id && access.can('acc.receipts.use') && <Button size="sm" variant="secondary" className={payFirst ? PAID_GREEN : undefined} data-testid="mark-proforma-paid" onClick={() => setPaying(true)}>{payFirst ? payWord : 'Mark paid'}</Button>}
+          {!closed && canCreate && (payFirst ? rksBlocked && (rksPayOpen || unpaid || !!row?.ff_shipment_id) : unpaid) && row?.id && access.can('acc.receipts.use') && <Button size="sm" variant="secondary" className={payFirst ? PAID_GREEN : undefined} data-testid="mark-proforma-paid" onClick={() => setPaying(true)}>{payFirst ? payWord : 'Mark paid'}</Button>}
           {!closed && canCreate && apprKind && !apprWaiting && <Button size="sm" data-testid="send-for-approval" disabled={busy || kycBlocked || !party || lines.length === 0 || exPrompt || !(ctx && ctx.ok) || (isNote && !(noteReason || row?.note_reason))}
             why={kycBlocked ? kycTitle : isNote && !(noteReason || row?.note_reason) ? 'Choose a reason first' : undefined} className="disabled:opacity-50" onClick={() => setSending(true)}>{`Send ${apprKind} for approval`}</Button>}
           {!closed && canCreate && !apprWaiting && (!apprKind || (apprKind === 'Proforma' && !!row)) && <span data-testid="create-tax-invoice-why" title={appr?.hold ? 'Send the proforma for approval first. The tax invoice then needs no approval.' : !payFirst && dmBlock && dm ? missingText(dm.missing) : payFirst && (rksBlocked || kycBlocked) ? ([rksBlocked ? (rksPending || 'Checking what is pending…') : '', kycBlocked ? kycTitle : ''].filter(Boolean).join(' · ')) : tdsBlocked ? 'Waiting for TDS letter: the customer cut TDS on this booking. Upload their TDS letter, then create the Tax Invoice.' : unpaid && !payFirst ? 'Mark the draft paid first (UTR and payment advice). A Tax Invoice is made only once it is paid in full.' : kycTitle}><Button size="sm" data-testid="create-tax-invoice" disabled={busy || !!appr?.hold || tdsBlocked || payBlocked || kycBlocked || (!payFirst && dmBlock) || !party || lines.length === 0 || exPrompt || !(ctx && ctx.ok) || (isNote && !(noteReason || row?.note_reason))} className="disabled:opacity-50" onClick={() => setConfirming(true)}>{createLabel}</Button></span>}
@@ -907,6 +907,7 @@ export function InvoiceEditor({
             : `Pending for the Tax Invoice: ${rksPending || 'checking…'}${pfDue != null && pfDue > 0.005 ? ` (${currency} ${pfDue.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} due)` : ''}. ${[rksPayOpen ? ((rksCheck?.docs ?? []).length > 0 ? `Press ${payWord} for the payment items` : `Press ${payWord} to add them`) : '', rksPapers.length > 0 ? 'the papers go on the booking' : '', rksKyc.length > 0 ? "the customer's KYC is completed on their party" : ''].filter(Boolean).join('; ').replace(/^./, (c) => c.toUpperCase()) || `Press ${payWord} to add them`}.`}
           {/* 1530 (change 10): the papers on the company's list are added on the booking's Documents tab */}
           {row?.id && rksPapers.length > 0 && dmFf && <Link to={`/freight/${dmFf}?tab=documents`} className="ml-2 font-semibold underline">Open Documents</Link>}
+          {row?.id && rksPapers.length > 0 && !dmFf && dmBk && <Link to={docsTabHref(dmTarget) ?? ''} className="ml-2 font-semibold underline">Open Lifecycle</Link>}
           {row?.id && dm?.kyc && party?.id && <span className="ml-2"><KycOverrideForm partyId={party.id} compact /></span>}
         </p>
       )}
@@ -926,7 +927,7 @@ export function InvoiceEditor({
         subtitle="This cannot be undone"
         footer={<><Button variant="ghost" onClick={() => setConfirming(false)}>Cancel</Button><Button onClick={() => void createTax()}>{createLabel}</Button></>}
       >
-        <p className="text-sm text-body">Every figure, the customer, the date and the currency lock now, {docType === 'sales' ? 'and the title changes to TAX INVOICE. ' : notesFree ? '' : 'and it needs an approved request. '}A mistake after this is corrected with a credit note, not by editing.</p>
+        <p className="text-sm text-body">The figures, the customer, the date and the currency are locked from now on{docType === 'sales' ? ', and the title changes to TAX INVOICE' : ''}. {docType === 'sales' || notesFree ? '' : 'It needs an approved request. '}{docType === 'sales' ? 'A mistake after this is corrected with a credit note, not by editing.' : 'It cannot be edited after this.'}</p>
       </Modal>
       <Modal
         open={sending}
@@ -950,7 +951,7 @@ export function InvoiceEditor({
         open={deleting}
         onClose={() => setDeleting(false)}
         title="Delete this draft"
-        subtitle="Admin only. It is removed from every list and kept in the audit log with your reason."
+        subtitle="It is removed from every list and kept in the history with your reason."
         footer={<><Button variant="ghost" onClick={() => setDeleting(false)}>Cancel</Button><Button disabled={!delReady || busy} className="disabled:opacity-50" onClick={() => void remove()}>Delete</Button></>}
       >
         <label className="mb-1 block text-xs font-medium text-text">Reason</label>

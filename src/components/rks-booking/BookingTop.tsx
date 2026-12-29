@@ -75,7 +75,7 @@ export function BookingTop({ shipment: f, steps, glance: g, risk, more, below, n
             <>
               <MoreMenu items={items} plain />
               {!noEdit && c.canEdit && <button type="button" className="bk-btn" onClick={() => { c.startEdit(); go('shipment') }} data-testid="booking-edit">Edit</button>}
-              {action && <button type="button" className="bk-btn bk-btn-primary max-sm:flex-1 max-sm:justify-center" onClick={() => go(action.tab)} data-testid="booking-main-action">{action.label}</button>}
+              {action && <button type="button" data-opens="" className="bk-btn bk-btn-primary max-sm:flex-1 max-sm:justify-center" onClick={() => go(action.tab)} data-testid="booking-main-action">{action.label}</button>}
             </>
           )}
         </div>

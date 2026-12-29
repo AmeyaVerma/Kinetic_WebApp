@@ -5,6 +5,7 @@ import { klBookings, type KlBooking } from '../../lib/klBoxes'
 import { readKlBoxes } from '../../lib/klBoxesRead'
 import type { MyLanes } from '../../lib/deliveryOrders'
 import type { KlFacts, NvBoxes, NvJob, NvRepair, NvUnbilled } from '../../lib/klWork'
+import { docsMissingFor } from '../../lib/docsMissing'
 import { loadUnbilled } from '../../lib/unbilled'
 import { useAuthStore } from '../../store/useAuthStore'
 import { loadKlCutoffAlerts } from '../../pages/kinetic/klCutoffs'
@@ -54,9 +55,11 @@ export function useKlWork(on: boolean, lanes: MyLanes & { loaded: boolean }): { 
           return { rows: [...by.values()], bad: !!r.error }
         }), []) : none([]),
       ])
-      if (me !== turn.current) return
       const a = main.data
-      setGot({ data: { today: a?.today ?? '', people: a?.people ?? {}, jobs: a?.rows ?? [], repairs: a?.repairs ?? [], toTax: a?.to_tax ?? [], boxes: boxes.rows, cuts: cuts.rows, surrenders: sur.rows, unbilled: unb.rows, detention: det.rows },
+      // a paid proforma whose papers are not in cannot be made a Tax Invoice yet: the line says so
+      const wait = a?.to_tax?.length ? await docsMissingFor(a.to_tax.map((x) => x.id)).catch(() => null) : null
+      if (me !== turn.current) return
+      setGot({ data: { today: a?.today ?? '', people: a?.people ?? {}, jobs: a?.rows ?? [], repairs: a?.repairs ?? [], toTax: (a?.to_tax ?? []).map((x) => ({ ...x, missing: wait?.get(x.id)?.missing })), boxes: boxes.rows, cuts: cuts.rows, surrenders: sur.rows, unbilled: unb.rows, detention: det.rows },
         failed: !a || [boxes, cuts, sur, unb, det].some((x) => x.bad), err: main.err })
     })()
   }, [on, loaded, docs, money, box, mayDnd, company])
