@@ -267,7 +267,8 @@ export function AgentRatesSection({ shipmentDbId, agentId, direction, onNoteCrea
   }
 
   if (card) {
-    const shown = ([['sell', 'Sell'], ['buy', 'Buy'], ...(prepaid ? [] : [['paid', 'Payable to line'], ['rebate', reb.dir === 'to' || reb.partyId ? rebHead : 'Rebate']]), ...(incOn ? [['incentive', 'Incentive']] : [])]) as ['sell' | 'buy' | 'paid' | 'rebate' | 'incentive', string][]
+    // 29 Dec (Siddharth): Payable to line and Rebate stand on every booking's card, on a prepaid one too (there they are kept, and not counted on the SOA)
+    const shown = ([['sell', 'Sell'], ['buy', 'Buy'], ['paid', 'Payable to line'], ['rebate', reb.dir === 'to' || reb.partyId ? rebHead : 'Rebate'], ...(incOn ? [['incentive', 'Incentive']] : [])]) as ['sell' | 'buy' | 'paid' | 'rebate' | 'incentive', string][]
     const saved = rows.some((r) => r.savedQty !== null)
     const short = (n: number) => n.toLocaleString('en-IN', { maximumFractionDigits: 2 })
     // the total of one figure over all containers, per currency; "Not set" while no row has it
@@ -322,6 +323,7 @@ export function AgentRatesSection({ shipmentDbId, agentId, direction, onNoteCrea
               </>
             )}
           {msg && <p className="bk-muted text-[12px]" role="status">{msg}</p>}
+          {prepaid && rows.some((r) => (r.paid ?? 0) > 0 || (r.rebate ?? 0) > 0) && <p className="bk-muted text-[12px]" data-testid="rates-prepaid">Prepaid MBL: the rebate typed here does not go on the agent’s SOA.</p>}
           {!editing && termsAsk}
           {!editing && saved && oneSidedNote}
           {!editing && onMore && <button type="button" className="bk-link text-[13px] font-semibold" onClick={onMore} data-testid="rates-more">All rates and charges</button>}
@@ -388,7 +390,7 @@ export function AgentRatesSection({ shipmentDbId, agentId, direction, onNoteCrea
         <div>
           <p className="text-sm font-semibold text-heading">Rates per container type</p>
           <p className="text-[11px] text-muted">One row per container type on this booking. Types and quantities come from Container info. Rates are per unit, and none is required.</p>
-          {prepaid && <p className="mt-1 text-[11px] text-muted"><span className="rounded-full border border-line px-2 py-0.5 text-[10px] font-semibold">Prepaid</span> Only Sell and Buy count on a prepaid booking. Payable to line and the rebate are not used.</p>}
+          {prepaid && <p className="mt-1 text-[11px] text-muted"><span className="rounded-full border border-line px-2 py-0.5 text-[10px] font-semibold">Prepaid</span> Only Sell and Buy count on a prepaid booking. Payable to line and the rebate are typed on the Rates card of the Overview and do not go on the SOA.</p>}
         </div>
         <div className="flex flex-wrap gap-2">
           {mayEdit && prefillCandidates.length > 0 && <Button size="sm" variant="secondary" onClick={prefill}>Prefill buy from the agent’s agreement</Button>}

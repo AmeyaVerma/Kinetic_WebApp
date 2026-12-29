@@ -2,6 +2,26 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 29 Dec 2026: no LUT number on a debit note to an agent
+
+Built in Kin/Rks Dev (`kr/091`). RKS and Kinetic freight.
+
+- **091** A debit note to an agent, and the rebate note from the SOA, are made without a LUT number, and the daily check stops listing it. A LUT number that is filled still prints. Export tax invoices keep their own check.
+
+**Live steps:** SQL 4048 first, then the website.
+
+**Roll back:** revert the merge commit of `kr/091`, then `4048_undo.sql` if the database part has to go too (it stops when data was already typed).
+
+## 29 Dec 2026: Payable to line and Rebate on every Rates card
+
+Built in Kin/Rks Dev (`kr/090`). RKS and Kinetic freight.
+
+- **090** The Rates card on a booking's Overview shows Payable to line and Rebate on every booking; they were hidden when the MBL is Prepaid. On a prepaid booking they are kept but, as before, do not go on the SOA. Admins only, as the rest of the card.
+
+**Live steps:** website only.
+
+**Roll back:** revert the merge commit of `kr/091` (released together). No database part.
+
 ## 29 Dec 2026: own lists on My page
 
 Built in Kin/Rks Dev (`kr/084`). RKS, Kinetic and Fedrex.
