@@ -252,7 +252,7 @@ export function MnrTrackingPage() {
               </>}
               footer={<div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 text-[11.5px] text-text-muted">
                 <MnrLegend items={[[DOT.red, 'Over free days, or not set'], [DOT.amber, '3 days or fewer left'], [DOT.green, 'More than 3 days'], [DOT.grey, 'Not started or done']]} />
-                <span role="status">{msg ? `${msg} · ` : ''}Showing {rows.length} of {base.length} booking{base.length === 1 ? '' : 's'} · worst container first; bookings at POL or sailed, then those with no containers, come last{notYet && <span className="block" data-testid="mnr-not-yet">Not shown yet: {notYet}</span>}</span>
+                <span role="status">{msg ? `${msg} · ` : ''}Showing {rows.length} of {base.length} booking{base.length === 1 ? '' : 's'} · worst container first; bookings at POL or sailed, then those with no containers, come last{filter === 'emptyback' && <span className="block">Home also counts the empties of closed bookings; those are not in this list</span>}{notYet && <span className="block" data-testid="mnr-not-yet">Not shown yet: {notYet}</span>}</span>
               </div>}>
               {boxes === null ? <MnrLoading /> : !rows.length ? (anyFilter || filter !== 'all' || tab !== 'All' ? <MnrEmpty title="No bookings match" hint="Try another quick filter, or clear the filters and search." /> : <MnrEmpty title="No open bookings on MNR" hint={`Bookings show here from 5 days before sailing until they are closed.${notYet ? ` Not shown yet: ${notYet}.` : ''}`} />) : (
                 <MnrTable minWidth={'68rem'}>

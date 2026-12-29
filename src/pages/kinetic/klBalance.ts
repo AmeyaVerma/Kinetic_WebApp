@@ -16,14 +16,24 @@ export interface Lease {
 }
 
 
-/** "20GP" → "20'" for the plan's words. */
-// a type typed as "40' RF" stands in the group beside its own 40 ("4040' RF"): the size is said once, and so is a type written twice
-export const sizeWord = (g: string) => {
+/** One group for one kind of box: a type typed as "40' RF" gave "4040' RF" beside the 40RF of the others. The size is said once, and so is a type written twice. */
+export const oneGroup = (g: string): string => {
   const m = /^(\d\d)\s*'?\s*(.*)$/.exec(g.trim())
   if (!m) return g
   const kinds = [...new Set(m[2].replace(new RegExp(`^${m[1]}\\s*'?\\s*`), '').split(/\s+/).filter(Boolean))].join(' ').replace(/^([A-Z]{2})\1$/, '$1')
-  return `${m[1]}'${kinds && kinds !== 'GP' ? ` ${kinds}` : ''}`
+  return m[1] + (kinds || 'GP')
 }
+/** The same port and kind of box in one row, so a port is not called short of a box that stands there under another spelling. */
+export function joinSizes(rows: BalanceRow[]): BalanceRow[] {
+  const by = new Map<string, BalanceRow>()
+  for (const r of rows) {
+    const size_group = oneGroup(r.size_group), k = `${r.port}|${size_group}`, o = by.get(k)
+    if (o) { o.available += r.available; o.due_back += r.due_back; o.booked_out += r.booked_out; o.balance += r.balance } else by.set(k, { ...r, size_group })
+  }
+  return [...by.values()]
+}
+/** "20GP" → "20'" for the plan's words. */
+export const sizeWord = (g: string) => { const m = /^(\d+)(.*)$/.exec(oneGroup(g)); return m ? `${m[1]}'${m[2] && m[2] !== 'GP' ? ` ${m[2]}` : ''}` : g }
 
 /**
  * A suggestion per port: a short port takes boxes of the same size from the port with the most to spare;

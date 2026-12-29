@@ -242,7 +242,7 @@ function BookingsLink() {
 function DetentionOrMnr() {
   const kind = useFfKind()
   const [p] = useSearchParams()
-  if (kind === 'rks') return <Navigate to={`/mnr-tracking${p.get('max') ? '?f=soon' : ''}`} replace />
+  if (kind === 'rks') return <Navigate to={`/mnr-tracking${p.get('max') ? '?f=soon' : p.get('view') === 'over' ? '?f=over' : ''}`} replace />
   return <DetentionPage />
 }
 

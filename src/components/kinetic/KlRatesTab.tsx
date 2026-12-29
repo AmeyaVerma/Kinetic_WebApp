@@ -34,9 +34,9 @@ function TermsHere({ booking }: { booking: Booking }) {
   return (
     <BkCard title="Freight terms">
       <div className="flex flex-wrap items-center gap-3">
-        <Select value={now} disabled={busy} onChange={(e) => void pick(e.target.value as 'Prepaid' | 'Collect')} aria-label="Freight terms" data-testid="kl-terms">
+        <span className="block w-44"><Select value={now} disabled={busy} onChange={(e) => void pick(e.target.value as 'Prepaid' | 'Collect')} aria-label="Freight terms" data-testid="kl-terms">
           {!now && <option value="">Choose</option>}<option>Prepaid</option><option>Collect</option>
-        </Select>
+        </Select></span>
         {!now && !bad && <span className="text-[13px] font-medium text-chip-hold-fg">Not chosen yet</span>}
         {saved && <span className="text-[13px] text-text-muted" role="status">Saved</span>}
         {bad && <span className="text-[13px] font-medium text-er" role="alert">{bad}</span>}

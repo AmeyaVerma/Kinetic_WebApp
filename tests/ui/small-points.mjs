@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { zohoLateWords } from '../../src/lib/zohoLateWords.ts'
 import { foldedNow } from '../../src/components/ui/foldCounts.tsx'
-import { sizeWord } from '../../src/pages/kinetic/klBalance.ts'
+import { joinSizes, sizeWord } from '../../src/pages/kinetic/klBalance.ts'
 import { usualFirst } from '../../src/lib/masterPickers.ts'
 import { LINK_FILTERS, rksFilters } from '../../src/lib/rksMnr.ts'
 import { byUrgency } from '../../src/lib/myWork.ts'
@@ -19,6 +19,9 @@ assert.equal(foldedNow('0', true), false); assert.equal(foldedNow('1', false), t
 
 // Kinetic balance: a size and a type are each said once
 for (const [g, w] of [['20GP', "20'"], ['40HC', "40' HC"], ['40RF', "40' RF"], ["4040' RF", "40' RF"], ["4040' HC", "40' HC"], ["4040' HCHC", "40' HC"], ["2020'", "20'"], ['Other', 'Other']]) assert.equal(sizeWord(g), w, g)
+
+const r = (port, size_group, available) => ({ port, size_group, available, due_back: 0, booked_out: 0, balance: available })
+assert.deepEqual(joinSizes([r('A', '40RF', 2), r('A', "4040' RF", 1), r('A', '20GP', 5), r('B', "4040' RF", 1)]), [r('A', '40RF', 3), r('A', '20GP', 5), r('B', '40RF', 1)])
 
 // Container types: the everyday boxes first, the rest keep their order
 assert.deepEqual(['20FR', '40FR', "40' HC", '20GP', '40GP', '20OT'].sort((a, b) => usualFirst(a, b) || a.localeCompare(b)), ['20GP', '40GP', "40' HC", '20FR', '20OT', '40FR'])

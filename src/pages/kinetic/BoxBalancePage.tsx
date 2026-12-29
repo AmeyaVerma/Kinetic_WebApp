@@ -14,7 +14,7 @@ import { fmtDate } from '../../lib/dates'
 import { displayContainerNo } from '../../lib/klDomain'
 import { NotSwitchedOn } from './KlState'
 import { klRpc } from './klRelease'
-import { inr, money, sizeWord, suggest, type BalanceRow, type EmptyMove, type Lease } from './klBalance'
+import { inr, money, sizeWord, suggest, type BalanceRow, type EmptyMove, type Lease, joinSizes } from './klBalance'
 import { lastMoveGroup, loadFleet } from './klFleet'
 import { useUrlParam } from '../../lib/useUrlState'
 import { useInTab } from '../../components/ui/inTab'
@@ -95,7 +95,7 @@ export function BoxBalancePage() {
       fleetRead = plan.length > 0
     }
     setFromFleet(fleetRead)
-    setRows(plan); setMoves(r.moves); setLeases(r.leases)
+    setRows(joinSizes(plan)); setMoves(r.moves); setLeases(r.leases)
   }, [])
   useEffect(() => { if (admin) void reload() }, [admin, reload])
 

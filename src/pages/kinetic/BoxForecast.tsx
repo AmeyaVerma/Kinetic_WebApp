@@ -4,7 +4,7 @@ import { CsvButton } from '../../components/ui/CsvButton'
 import { fmtDate } from '../../lib/dates'
 import { NotSwitchedOn } from './KlState'
 import { klRpc } from './klRelease'
-import { sizeWord } from './klBalance'
+import { oneGroup, sizeWord } from './klBalance'
 import { rowKeys } from '../../lib/tabArrows'
 import '../../styles/kinetic-forecast.css'
 
@@ -58,7 +58,7 @@ export function BoxForecast() {
   const load = useCallback(async (t: number) => {
     const r = await klRpc('kl_box_forecast', { p_turnaround: t })
     setMissing(r.missing); setError(r.missing ? null : r.error)
-    setRows(((r.data as ForecastRow[] | null) ?? []).map((x) => ({ ...x, days: x.days ?? [] })))
+    setRows(((r.data as ForecastRow[] | null) ?? []).map((x) => ({ ...x, size_group: oneGroup(x.size_group), days: x.days ?? [] })))
   }, [])
   useEffect(() => { void load(turn) }, [load, turn])
 
