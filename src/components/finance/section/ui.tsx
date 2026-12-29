@@ -196,7 +196,7 @@ export interface FinCol<R> {
   own?: boolean
 }
 
-const th = 'px-3 py-2.5 text-[11px] font-semibold uppercase tracking-wide text-text-muted select-none'
+const th = 'px-2.5 py-2.5 text-[11px] font-semibold uppercase tracking-wide text-text-muted select-none'
 
 /** Excel, PDF and CSV for one Finance table: Admin, or staff with the Use box of the page or report the table sits on. */
 export function FinanceExport({ build }: { build: () => ExportTable }) {
@@ -277,7 +277,7 @@ export function FinTable<R>({ title, subtitle, cols, rows, total, empty = 'Nothi
             {shown.map((r, i) => (
               <tr key={i} onClick={onRow ? () => onRow(r) : undefined} className={`h-10 border-t border-border ${onRow ? 'cursor-pointer hover:bg-surface-head' : ''}`}>
                 {cols.map((c, ci) => (
-                  <td key={c.key} className={`px-3 ${c.num ? 'text-right font-mono text-text' : 'text-text-2'} ${ci === 0 ? 'text-text' : ''}`}>
+                  <td key={c.key} className={`px-2.5 ${c.num ? 'text-right font-mono text-text' : 'text-text-2'} ${ci === 0 ? 'text-text' : ''}`}>
                     {((v: ReactNode) => (ci !== door ? v : !href ? <RowOpen>{v}</RowOpen> : href(r) ? <RowOpen href={href(r)}>{v}</RowOpen> : v))(c.render ? c.render(r) : (() => { const v = c.value(r); return typeof v === 'number' ? v.toLocaleString('en-IN') : /^\d{4}-\d\d-\d\d$/.test(v) ? <span className="whitespace-nowrap">{fmtDate(v)}</span> : v || '—' })())}
                   </td>
                 ))}
@@ -288,7 +288,7 @@ export function FinTable<R>({ title, subtitle, cols, rows, total, empty = 'Nothi
           {total && rows.length > 0 && (
             <tfoot>
               <tr className="h-10 border-t-2 border-border bg-surface-head font-semibold">
-                {cols.map((c) => <td key={c.key} className={`px-3 ${c.num ? 'text-right font-mono' : ''} text-text`}>{typeof total[c.key] === 'number' ? (total[c.key] as number).toLocaleString('en-IN') : total[c.key] ?? ''}</td>)}
+                {cols.map((c) => <td key={c.key} className={`px-2.5 ${c.num ? 'text-right font-mono' : ''} text-text`}>{typeof total[c.key] === 'number' ? (total[c.key] as number).toLocaleString('en-IN') : total[c.key] ?? ''}</td>)}
               </tr>
             </tfoot>
           )}

@@ -63,6 +63,11 @@ const out = outstandingByCustomer([o('p1', 'A', 245131), o('p2', 'A', 410000), o
 assert.deepEqual(owedBesides(out, 'p1'), [{ currency: 'INR', amount: 410000 }, { currency: 'USD', amount: 50 }]); assert.equal(owedText(owedBesides(out, 'p1')), '₹4,10,000 and USD 50')
 assert.deepEqual(owedBesides(out, 'p4'), []); assert.equal(owedBesides(out, 'none'), null, 'not in the report: not known, never "nothing owed"')
 
+// a proforma that waits for approval is not owed itself (kr/066): its customer's other invoices still show, and "nothing else" only when that is known
+const ask = (id, party) => ({ ...o(id, party, 9000), pay_status: 'Pending approval' }), wait = outstandingByCustomer([o('p5', 'A', 410000), ask('w1', 'A'), ask('w2', 'C')])
+assert.deepEqual(owedBesides(wait, 'w1'), [{ currency: 'INR', amount: 410000 }]); assert.deepEqual(owedBesides(wait, 'w2'), []); assert.equal(owedBesides(wait, 'none'), null)
+assert.deepEqual([wait.count, wait.totals[0].due], [1, 410000], 'and it is not in the totals')
+
 // SOA to settle: one row per agent, the oldest month first, and one next thing
 const L = (agent, month, step, x = {}) => ({ agent_id: agent, agent, month, step, bookings: 2, rebate: 100, credits: 0, to_invoice: 100, net: 100, no_terms: 0, no_buy: 0, to_fix: 0, invoiced: false, ...x })
 assert.deepEqual([L('a', 'm', 'Draft', { to_fix: 1 }), L('a', 'm', 'Not started'), L('a', 'm', 'Approved'), L('a', 'm', 'Approved', { to_invoice: 0 }), L('a', 'm', 'Approved', { invoiced: true }), L('a', 'm', 'Sent'), L('a', 'm', 'Sent', { invoiced: true })].map(soaDo), ['fix', 'approve', 'debit', 'send', 'send', 'debit', 'settle'])

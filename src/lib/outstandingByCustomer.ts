@@ -19,7 +19,7 @@ export interface Owed { currency: string; amount: number }
 export interface OwedInvoice { id: string; ref: string; doc: 'Proforma' | 'Tax Invoice'; booking: string | null; due: string | null; currency: string; total: number; balance: number; days: number }
 export interface OwedCustomer { key: string; name: string; due: Owed[]; /** days of the oldest unpaid one, 0 when none is late */ oldest: number; invoices: OwedInvoice[] }
 export interface OwedTotals { currency: string; due: number; overdue: number; tax: number; proforma: number }
-export interface Outstanding { customers: OwedCustomer[]; totals: OwedTotals[]; count: number }
+export interface Outstanding { /** proformas with money open that no approval stands on: the customer each is for. Not in the totals. */ held: Record<string, string>; customers: OwedCustomer[]; totals: OwedTotals[]; count: number }
 
 /** Rupees first, then the other currencies by name. */
 const byCurrency = (a: string, b: string) => (a === b ? 0 : a === 'INR' ? -1 : b === 'INR' ? 1 : a.localeCompare(b))
@@ -28,14 +28,16 @@ const dueIn = (c: OwedCustomer, cur: string) => c.due.find((d) => d.currency ===
 export function outstandingByCustomer(rows: OwedRow[]): Outstanding {
   const cust = new Map<string, { name: string; paise: Map<string, number>; invoices: OwedInvoice[] }>()
   const tot = new Map<string, { due: number; overdue: number; tax: number; proforma: number }>()
+  const held: Record<string, string> = {}
   let count = 0
   for (const r of rows) {
     const p = toPaise(r.balance)
-    if (p <= 0 || NOT_OWED_YET.includes(r.pay_status ?? '')) continue
+    if (p <= 0) continue
+    const key = r.party_id ?? r.party_name ?? ''
+    if (NOT_OWED_YET.includes(r.pay_status ?? '')) { held[r.invoice_id] = key; continue }
     count += 1
     const doc = r.doc === 'Tax Invoice' ? 'Tax Invoice' : 'Proforma'
     const days = Math.max(0, Number(r.days_past_due) || 0)
-    const key = r.party_id ?? r.party_name ?? ''
     const c = cust.get(key) ?? { name: r.party_name?.trim() || 'No customer name', paise: new Map<string, number>(), invoices: [] as OwedInvoice[] }
     c.paise.set(r.currency, (c.paise.get(r.currency) ?? 0) + p)
     c.invoices.push({ id: r.invoice_id, ref: r.invoice_ref || doc, doc, booking: r.booking_ref, due: r.due_date ?? r.invoice_date, currency: r.currency, total: fromPaise(toPaise(r.total)), balance: fromPaise(p), days })
@@ -59,7 +61,7 @@ export function outstandingByCustomer(rows: OwedRow[]): Outstanding {
     for (const t of totals) { const d = dueIn(b, t.currency) - dueIn(a, t.currency); if (d) return d }
     return a.name.localeCompare(b.name)
   })
-  return { customers, totals, count }
+  return { customers, totals, count, held }
 }
 
 /** 3,09,938.00 in rupees, 309,938.00 in any other currency, as the invoice PDF prints it. */

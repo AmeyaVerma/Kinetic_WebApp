@@ -599,7 +599,7 @@ export function AccountsPage() {
                       {show('party') && <td className="px-3 py-3 text-xs text-text-2">{r.party_name ?? '—'}</td>}
                       {show('kind') && <td className="px-3 py-3 text-xs text-text-2">{kindOf(r)}</td>}
                       {show('tax') && <td className="px-3 py-3 text-xs text-text-2">{TREATMENT_LABEL[r.tax_treatment] ?? r.tax_treatment}</td>}
-                      {show('total') && <td className="px-3 py-3 text-right font-mono text-xs text-text">
+                      {show('total') && <td className="whitespace-nowrap px-3 py-3 text-right font-mono text-xs text-text">
                         {r.currency} {owedAmount(r.currency, Number(r.grand_total ?? r.total_inr))}
                       </td>}
                       {show('status') && <td className="px-3 py-3"><Badge tone={STATUS_TONE[rks ? RKS_TONE[statusOf(r) as RksStatus] ?? r.status : r.status] ?? 'neutral'} label={statusOf(r)} /></td>}
@@ -615,7 +615,7 @@ export function AccountsPage() {
                               <button className="font-mono text-link hover:underline" title="Payments on this proforma" onClick={() => setReceiptFor({ id: r.id, ref: numberShown(r) || r.id, currency: r.currency, total: Number(r.grand_total ?? r.total_inr), party: r.party_name })}>{r.currency} {owedAmount(r.currency, pfLeft(r) as number)}</button>
                             </span>
                           ) : <span className="text-muted">—</span>}
-                          {noReceipt.has(r.id) && <span className="block text-[11px] text-text-muted" data-testid="paid-no-receipt">Paid, no payment entered here</span>}
+                          {noReceipt.has(r.id) && <span className="block whitespace-nowrap text-[11px] text-text-muted" data-testid="paid-no-receipt">No payment entered here</span>}
                         </td>
                       )}
                       {showDocs && <td className="px-3 py-3">{r.doc_kind === 'Proforma' && r.type === 'AR' && !r.locked_at ? <DocsMissingCell row={dm.get(r.id)} /> : <span className="text-xs text-muted">—</span>}</td>}

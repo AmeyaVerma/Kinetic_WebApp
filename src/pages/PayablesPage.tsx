@@ -26,7 +26,7 @@ type Chip = (typeof CHIPS)[number]
 const n = (v: unknown) => Number(v ?? 0)
 const inr = (v: number) => v.toLocaleString('en-IN', { maximumFractionDigits: 2 })
 const today = () => istDay(new Date())
-const plusDays = (d: number) => new Date(Date.now() + d * 86400000).toISOString().slice(0, 10)
+const plusDays = (d: number) => istDay(new Date(Date.now() + d * 86400000))
 
 function groupOf(r: Row): Exclude<Chip, 'All'> {
   const due = r.due_date

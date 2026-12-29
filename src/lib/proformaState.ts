@@ -15,7 +15,8 @@ export function proformaState(r: Row, balance: number | undefined, asked: string
   const total = Number(r.grand_total ?? r.total_inr ?? 0), ok = asked === 'Approved'
   if (total > 0 && balance !== undefined && balance <= 0.005) return 'Paid'
   if (ok && today && r.due_date && r.due_date.slice(0, 10) < today) return 'Overdue'
-  if (total > 0 && balance !== undefined && balance < total - 0.005) return 'Part paid'
+  // a part payment on one without approval keeps the approval word: it is not in what customers owe, and the reports say the same
+  if ((ok || asked === undefined) && total > 0 && balance !== undefined && balance < total - 0.005) return 'Part paid'
   if (asked === undefined) return null // the approvals are not read (yet): no claim about them
   if (asked === 'Waiting') return 'Pending approval'
   if (asked === 'Rejected') return 'Rejected'

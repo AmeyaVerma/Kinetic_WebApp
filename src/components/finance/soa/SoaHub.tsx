@@ -86,7 +86,7 @@ export function SoaHub() {
         supabase.from('agents').select('id, name').eq('is_test', false).order('name').limit(2000),
         supabase.from('soa_months').select('id, agent_id, month, status, currency, net_payable, sent_at, sent_by, finalised_by, carried_to_soa_id').order('month', { ascending: false }).limit(3000),
         supabase.from('soa_customer_months').select('party_id, month, status, currency').order('month', { ascending: false }).limit(3000),
-        supabase.from('invoices').select('id, party_id, party_name, currency, total:grand_total, status, paid_at, paid:paid_amount, made_here:made_in_erp, kind:doc_kind').eq('type', 'AR').in('doc_kind', ['Tax Invoice', 'Debit Note', 'Credit Note']).not('status', 'in', '("Cancelled","Void","Draft")').eq('is_test', false).is('deleted_at', null).limit(5000),
+        readAll((f, t) => supabase.from('invoices').select('id, party_id, party_name, currency, total:grand_total, status, paid_at, paid:paid_amount, made_here:made_in_erp, kind:doc_kind').eq('type', 'AR').in('doc_kind', ['Tax Invoice', 'Debit Note', 'Credit Note']).not('status', 'in', '("Cancelled","Void","Draft")').eq('is_test', false).is('deleted_at', null).order('id').range(f, t)),
         supabase.from('ff_shipments').select('id, agent_ref, booking_party_id, customer_name, created_at, hbl_freight_terms, mbl_freight_terms, freight_terms, is_test, workflow_status').is('deleted_at', null).limit(20000),
       ])
       type ShipRow = { id: string; agent_ref: string | null; booking_party_id: string | null; customer_name: string | null; created_at: string; hbl_freight_terms: string | null; mbl_freight_terms: string | null; freight_terms: string | null; is_test: boolean | null; workflow_status: string | null }

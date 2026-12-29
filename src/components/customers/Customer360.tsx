@@ -81,7 +81,7 @@ export function Customer360({ partyId, onTab, rksFinal = false }: { partyId: str
         <Tile label="Last booking date" value={lastMade ? fmtDate(lastMade) : 'None yet'} sub={`${open.length} open · ${closed.length} closed · ${all.length} in all`} go="c360-bookings" />
         <Tile label="This year" value={String(thisYear.length)} sub={`Booked in FY ${fyl.label}, open or closed`} go="c360-bookings" />
         {v.invoices ? (
-          <Tile label="Outstanding" value={`${owes('INR', '₹ ')} · ${owes('USD', '$ ')}`} sub={`${unpaid} unpaid tax invoice${unpaid === 1 ? '' : 's'}${pf?.n ? ` · proformas to pay ₹ ${inr(pf.inr)} (${pf.n})` : ', INR and USD'}`} go="c360-outstanding" />
+          <Tile label="Outstanding" value={`${owes('INR', '₹ ')} · ${owes('USD', '$ ')}`} sub={pf?.n ? `${unpaid} unpaid · proformas ₹ ${inr(pf.inr)} (${pf.n})` : `${unpaid} unpaid tax invoice${unpaid === 1 ? '' : 's'}, INR and USD`} go="c360-outstanding" />
         ) : (
           <>
             <Tile label="Overdue invoices" value={sstat ? String(sstat.overdue_count) : '…'} sub="Count only, no amounts" go="c360-outstanding" />
