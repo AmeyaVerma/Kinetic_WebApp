@@ -52,6 +52,7 @@ import { useSearchParams } from 'react-router-dom'
 import { DocsMissingCell } from '../components/invoicing/DocsMissing'
 import { containerShort } from '../lib/containerLabel'
 import { docsMissingFor, type DocsMissingRow } from '../lib/docsMissing'
+import { AgentDebitNoteDialog } from '../components/soa/AgentDebitNote'
 import { InvoiceFromInvoicing, NewInvoiceButton, PurchasesTab, type OpenInvoice } from '../components/invoicing/InvoicingNew'
 import { useBackState } from '../lib/backState'
 import { useIsAdmin } from '../components/finance/shared'
@@ -161,6 +162,7 @@ export function AccountsPage() {
   const [loading, setLoading] = useState(true)
   const seesNotes = useIsAdmin()
   const [notes, setNotes] = useState<InvoiceRow[]>([])
+  const [editNote, setEditNote] = useState<string | null>(null)
   const [q, setQ] = useBackState('accounts.q', '')
   // card review (20 Dec): a Home card can open the list on one type (?type=Proforma)
   const [typeChip, setTypeChip] = useBackState<(typeof TYPE_CHIPS)[number]>('accounts.typeChip', () => {
@@ -401,6 +403,7 @@ export function AccountsPage() {
   }
 
   const statusBadge = (r: InvoiceRow) => { const b = <Badge tone={STATUS_TONE[rks ? RKS_TONE[statusOf(r) as RksStatus] ?? r.status : r.status] ?? 'neutral'} label={statusOf(r)} />; return r.note && !r.note.cancelled ? <Link to={r.note.soa} title="Open the SOA it is set off in"><Badge tone="info" label={ON_SOA} /></Link> : b }
+  const mayEdit = (r: InvoiceRow) => r.note?.from === 'agent_debit_notes' && !r.note.cancelled // its SOA decides the rest when it is opened
   const openNote = async (n: AgentNoteRow) => { setXlsMsg(''); const bad = await openAgentNoteRow(n); if (bad) setXlsMsg(bad) }
   const noteLinks = (n: AgentNoteRow) => (n.bookings.length > 4 ? n.bookings.slice(0, 3) : n.bookings).map((b, i, few) => {
     const f = ffShipments.find((x) => x.dbId === b.id || x.ref === b.ref), k = f ? undefined : bookings.find((x) => x.dbId === b.id || x.bookingRef === b.ref), to = f ? `/freight/${f.id}` : k ? `/nvocc/${k.id}` : null
@@ -421,6 +424,7 @@ export function AccountsPage() {
             company. The accounts themselves are kept in Zoho; the ERP only raises the documents and reads their status.
           </>} />
         {kineticCo && canOpenHere && <Link to="/port-invoices" className="inline-flex items-center rounded-btn border border-border bg-surface px-4 py-2 text-sm font-medium text-text hover:bg-surface-head max-md:min-h-[40px]">Port invoices</Link>}
+        {editNote && <AgentDebitNoteDialog key={editNote} editId={editNote} onClose={(saved) => { setEditNote(null); if (saved) void load(true) }} />}
         {canOpenHere && <NewInvoiceButton onNote={() => void load(true)} onOpen={setOpened} onPurchase={() => { setHubTab('purchases'); setAddBuy(true) }} />}
         {companyKind !== 'rks' && (
           <Button variant="ghost" size="sm" onClick={() => void load()} disabled={loading}>
@@ -569,7 +573,7 @@ export function AccountsPage() {
                   <span>{fmtDate(r.invoice_date)}{src ? <> · <Link to={src.path} className="text-acc">{src.ref}</Link></> : null}</span>
                   <span className="font-mono tabular-nums text-text">{r.currency} {money(Number(r.grand_total ?? r.total_inr))}</span>
                 </div>
-                <div className="mt-1.5">{statusBadge(r)}</div>
+                <div className="mt-1.5 flex items-center gap-3">{statusBadge(r)}{mayEdit(r) && <button type="button" className="min-h-[40px] text-[13px] font-semibold text-link" onClick={() => setEditNote(r.id)}>Edit<span className="sr-only"> {r.note!.no}</span></button>}</div>
               </li>) })}
           </ul>
           <div className="sd-fit-list max-md:hidden">
@@ -599,6 +603,7 @@ export function AccountsPage() {
                       <td className="px-5 py-3 font-mono text-xs font-medium">
                         {r.note ? <button type="button" title="Open this debit note as a PDF" className="text-link hover:underline" onClick={() => void openNote(r.note!)}>{num}</button> : src ? <Link to={src.invoicePath} title="Open this invoice and its PDF" className="text-link hover:underline">{num}</Link> : openHere(r) ? <button type="button" title="Open this invoice and its PDF" className="text-link hover:underline" onClick={() => setOpened({ id: r.id, docType: 'sales' })}>{num}</button> : <span className="text-text">{num}</span>}
                         <Pill tone={TYPE_TONE[typeOf(r)]} className="ml-2 align-middle">{r.note ? 'Agent Debit Note' : typeOf(r)}</Pill>
+                        {mayEdit(r) && <button type="button" className="ml-2 font-sans text-xs font-semibold text-link hover:underline" onClick={() => setEditNote(r.id)}>Edit<span className="sr-only"> {num}</span></button>}
                         {r.is_test && <span className="ml-2 rounded-badge bg-surface-head px-1.5 py-0.5 text-[9px] font-semibold uppercase text-muted">test</span>}
                       </td>
                       {show('booking') && <td className="px-3 py-3 font-mono text-xs">

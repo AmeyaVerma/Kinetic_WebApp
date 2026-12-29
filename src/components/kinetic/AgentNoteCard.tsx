@@ -14,7 +14,7 @@ import { amt, dmy, type RebateInvoice } from '../../lib/rksSoa'
 interface NoteState { to_invoice: number; missing: string[]; note: (RebateInvoice & { currency: string }) | null; cancelled: { no: string; amount: number; by: string | null; reason: string }[] }
 
 /** The debit note to the agent for what is ours in a month, in the name of our Dubai company (SQL 3542). It changes no balance. */
-export function AgentNoteCard({ settlementId, month, currency, agentId, final, tick = '', made = [], canCancel = false, onNote }: { settlementId: string; month: string; currency: string; agentId: string; final: boolean; /** the figures of the statement: the card reads again when they change */ tick?: string; /** debit notes made from Invoicing that stand on this SOA (SQL 4043) */ made?: { id: string; what: string; amount: number }[]; canCancel?: boolean; onNote?: (ok: boolean, text: string) => void }) {
+export function AgentNoteCard({ settlementId, month, currency, agentId, final, tick = '', made = [], canCancel = false, canEdit = false, onNote }: { settlementId: string; month: string; currency: string; agentId: string; final: boolean; /** the figures of the statement: the card reads again when they change */ tick?: string; /** debit notes made from Invoicing that stand on this SOA (SQL 4043) */ made?: { id: string; what: string; amount: number }[]; canCancel?: boolean; canEdit?: boolean; onNote?: (ok: boolean, text: string) => void }) {
   const [s, setS] = useState<NoteState | null>(null)
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const [cancel, setCancel] = useState<string | null>(null)
@@ -27,7 +27,7 @@ export function AgentNoteCard({ settlementId, month, currency, agentId, final, t
     <Card data-testid="agent-note">
       <CardHeader title="Debit note to the agent" tag={<AdminOnlyTag />} />
       <div className="space-y-3 border-t border-border px-5 py-4 text-fs-body text-text">
-        {made.map((n) => <div key={n.id} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1"><span className="min-w-0">{n.what}<span className="block"><AgentNoteButtons id={n.id} canCancel={canCancel} onChanged={() => onNote?.(true, 'The debit note is cancelled.')} onError={(t) => onNote?.(false, t)} /></span></span><b className="font-semibold tabular-nums">{currency} {amt(n.amount)}</b></div>)}
+        {made.map((n) => <div key={n.id} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1"><span className="min-w-0">{n.what}<span className="block"><AgentNoteButtons id={n.id} canCancel={canCancel} canEdit={canEdit} onChanged={(said) => onNote?.(true, said)} onError={(t) => onNote?.(false, t)} /></span></span><b className="font-semibold tabular-nums">{currency} {amt(n.amount)}</b></div>)}
         {s.note ? <>
           <p><b className="font-semibold">{s.note.invoice_no}</b> · {dmy(s.note.invoice_date)} · {s.note.currency} {amt(s.note.amount)} · in the name of {s.note.issuer?.legal_name}. What is due to the agent stays on the SOA.</p>
           <div className="flex flex-wrap gap-2"><Button size="sm" variant="secondary" className={tap} onClick={async () => { try { await openRebateInvoicePdf(s.note!, month) } catch (e) { setMsg({ ok: false, text: e instanceof Error ? e.message : 'The PDF could not be made.' }) } }}>Open PDF</Button><Button size="sm" variant="ghost" className={tap} onClick={() => setCancel('')}>Cancel the note</Button></div>

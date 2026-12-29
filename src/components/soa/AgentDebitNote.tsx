@@ -14,10 +14,10 @@ import { todayIst } from '../finance/shared'
  * against what we owe the agent. The database decides everything: who may, the number, the statement it goes on. Admins only, as the SOA.
  */
 export type AgentNoteKind = 'freight' | 'nvocc'
-interface AgentNote extends RebateInvoice { kind: AgentNoteKind; agent_id: string; month: string; status: 'Raised' | 'Cancelled'; cancel_reason: string | null; cancelled_by_name: string | null; created_at: string }
+interface AgentNote extends RebateInvoice { kind: AgentNoteKind; agent_id: string; month: string; status: 'Raised' | 'Cancelled'; cancel_reason: string | null; cancelled_by_name: string | null; created_at: string; /** SQL 4051 */ edited_at: string | null; edited_by_name: string | null }
 interface Check { missing: string[]; currency: string; soa_id: string | null }
 
-const COLS = 'id, kind, agent_id, month, invoice_no, invoice_date, bill_to_name, bill_to_address, bill_to_country, lut_number, currency, amount, fx_rate, amount_inr, amount_in_words, lines, bls, issuer, status, created_by_name, created_at, cancel_reason, cancelled_by_name'
+const COLS = 'id, kind, agent_id, month, invoice_no, invoice_date, bill_to_name, bill_to_address, bill_to_country, lut_number, currency, amount, fx_rate, amount_inr, amount_in_words, lines, bls, issuer, status, created_by_name, created_at, cancel_reason, cancelled_by_name, edited_at, edited_by_name'
 const field = 'w-full rounded-input border border-line bg-surface px-3 py-2 text-[16px] text-heading md:text-sm'
 const label = 'block text-[13px] text-muted'
 const quiet = 'text-[13px] font-semibold text-link hover:underline max-md:min-h-[40px]'
@@ -33,14 +33,16 @@ export async function openAgentNotePdf(id: string): Promise<string | null> {
   return null
 }
 
-/** Open PDF and Cancel for a debit note that stands on an SOA. */
-export function AgentNoteButtons({ id, no, canCancel, onChanged, onError }: { id: string; no?: string; canCancel: boolean; onChanged: () => void; onError: (text: string) => void }) {
-  const [ask, setAsk] = useState(false)
+/** Open PDF, Edit and Cancel for a debit note that stands on an SOA. */
+export function AgentNoteButtons({ id, no, canCancel, canEdit = canCancel, onChanged, onError }: { id: string; no?: string; canCancel: boolean; canEdit?: boolean; /** with what to say */ onChanged: (said: string) => void; onError: (text: string) => void }) {
+  const [ask, setAsk] = useState(false), [edit, setEdit] = useState(false)
   return (
     <span className="inline-flex flex-wrap items-center gap-x-3">
       <button type="button" className={quiet} onClick={async () => { const e = await openAgentNotePdf(id); if (e) onError(e) }}>Open PDF<span className="sr-only"> of {no ?? 'the debit note'}</span></button>
+      {canEdit && <button type="button" className={quiet} onClick={() => setEdit(true)}>Edit<span className="sr-only"> {no ?? 'the debit note'}</span></button>}
       {canCancel && <button type="button" className={quiet} onClick={() => setAsk(true)}>Cancel it<span className="sr-only">: {no ?? 'the debit note'}</span></button>}
-      {ask && <CancelNote id={id} no={no} onClose={() => setAsk(false)} onDone={() => { setAsk(false); onChanged() }} />}
+      {ask && <CancelNote id={id} no={no} onClose={() => setAsk(false)} onDone={() => { setAsk(false); onChanged('The debit note is cancelled.') }} />}
+      {edit && <AgentDebitNoteDialog editId={id} onClose={(saved) => { setEdit(false); if (saved) onChanged('The debit note is changed.') }} />}
     </span>
   )
 }
@@ -56,8 +58,8 @@ function CancelNote({ id, no, onClose, onDone }: { id: string; no?: string; onCl
   )
 }
 
-/** Invoicing > + New > Agent debit note. */
-export function AgentDebitNoteDialog({ onClose }: { onClose: () => void }) {
+/** Invoicing > + New > Agent debit note. With editId it corrects that note: number, date, agent and SOA month stay (SQL 4051). */
+export function AgentDebitNoteDialog({ onClose, editId }: { onClose: (saved?: boolean) => void; editId?: string }) {
   const kinetic = useCompanyKind() === 'kinetic'
   const [kind, setKind] = useState<AgentNoteKind>(kinetic ? 'nvocc' : 'freight')
   const [agents, setAgents] = useState<{ id: string; name: string }[] | null>(null)
@@ -66,7 +68,7 @@ export function AgentDebitNoteDialog({ onClose }: { onClose: () => void }) {
   const [bls, setBls] = useState<PickBl[] | null>(null), [picked, setPicked] = useState<string[]>([])
   const [check, setCheck] = useState<Check | null>(null)
   const [made, setMade] = useState<{ id: string; invoice_no: string; amount: number; currency: string; soa_id: string } | null>(null)
-  const [notes, setNotes] = useState<AgentNote[]>([])
+  const [notes, setNotes] = useState<AgentNote[]>([]), [was, setWas] = useState<AgentNote | null>(null)
   const [err, setErr] = useState(''), [id, setId] = useState(newId), [reread, setReread] = useState(0)
 
   useEffect(() => {
@@ -76,7 +78,15 @@ export function AgentDebitNoteDialog({ onClose }: { onClose: () => void }) {
     const { data } = await supabase.from('agent_debit_notes').select(COLS).order('created_at', { ascending: false }).limit(20)
     setNotes((data ?? []) as unknown as AgentNote[])
   }, [])
-  useEffect(() => { void loadNotes() }, [loadNotes])
+  useEffect(() => { if (!editId) void loadNotes() }, [loadNotes, editId])
+  useEffect(() => {
+    if (!editId) return
+    void supabase.from('agent_debit_notes').select(COLS).eq('id', editId).maybeSingle().then(({ data, error }) => {
+      const n = data as unknown as AgentNote | null
+      if (error || !n) { setErr(error?.message ?? 'That debit note was not found.'); return }
+      setWas(n); setKind(n.kind); setAgent(n.agent_id); setMonth(n.month.slice(0, 7))
+    })
+  }, [editId])
   useEffect(() => {
     setCheck(null)
     if (!agent || !/^\d{4}-\d{2}$/.test(month)) return
@@ -93,49 +103,62 @@ export function AgentDebitNoteDialog({ onClose }: { onClose: () => void }) {
     void supabase.rpc('agent_debit_note_bls', { p_kind: kind, p_agent: agent }).then(({ data, error }) => { if (!live) return; if (error) setErr(error.message); setBls((data ?? []) as PickBl[]) })
     return () => { live = false }
   }, [agent, kind, reread])
-  const free = bls?.filter((b) => !b.on_note) ?? null, used = bls?.filter((b) => b.on_note) ?? []
+  const mine = was?.invoice_no, free = bls?.filter((b) => !b.on_note || b.on_note === mine) ?? null, used = bls?.filter((b) => b.on_note && b.on_note !== mine) ?? []
+  // correcting one: its own shipments are ticked and its lines are filled in, once
+  const [start, setStart] = useState(''), filledIn = !!start
+  if (was && bls && !filledIn) {
+    const own = bls.filter((b) => b.on_note === was.invoice_no), many = own.length > 1
+    const ids = own.map((b) => b.id), rows = was.lines.map((l) => ({ what: l.what, amount: String(l.amount), bl: (many && l.ref && own.find((b) => b.ref === l.ref && b.hbl === (l.bl ?? null))?.id) || '' }))
+    setStart(said(ids, rows)); setPicked(ids); setLines(rows)
+  }
+  const gone = filledIn ? (was?.bls ?? []).filter((x) => !bls?.some((b) => b.on_note === mine && b.ref === x.ref)).map((x) => x.hbl ?? x.ref) : []
   const chosen = picked.map((x) => free?.find((b) => b.id === x)).filter((b): b is PickBl => !!b)
   const pick = (next: string[]) => { setPicked(next); if (next.length) setLines((x) => x.map((l) => (l.bl && !next.includes(l.bl) ? { ...l, bl: '' } : l))) }
 
   const cur = check?.currency ?? 'USD'
   const total = Math.round(lines.reduce((n, l) => n + (Number(l.amount) || 0), 0) * 100) / 100
   const filled = lines.filter((l) => l.what.trim() || l.amount.trim())
-  const short = !agent ? 'Choose the agent' : !check ? 'Checking the SOA' : check.missing.length ? 'See what is missing first' : !bls ? 'Reading the shipments' : bls.length && !free?.length ? 'Every shipment is on a debit note already' : bls.length && !chosen.length ? 'Tick the shipments it is for' : !filled.length ? 'Type what it is for and the amount'
-    : filled.some((l) => !l.what.trim()) ? 'Type what every line is for' : filled.some((l) => !(Number(l.amount) > 0)) ? 'Type an amount on every line' : ''
+  const same = !!start && start === said(picked, lines)
+  const short = editId && !was ? 'Reading the debit note' : !agent ? 'Choose the agent' : !check ? 'Checking the SOA' : check.missing.length ? 'See what is missing first' : !bls ? 'Reading the shipments' : bls.length && !free?.length ? 'Every shipment is on a debit note already' : bls.length && !chosen.length ? 'Tick the shipments it is for' : !filled.length ? 'Type what it is for and the amount'
+    : filled.some((l) => !l.what.trim()) ? 'Type what every line is for' : filled.some((l) => !(Number(l.amount) > 0)) ? 'Type an amount on every line' : same && !gone.length ? 'Nothing is changed yet' : ''
   const set = (i: number, p: Partial<Line>) => setLines((x) => x.map((l, j) => (j === i ? { ...l, ...p } : l)))
   const make = async () => {
     setErr('')
-    const { data, error } = await supabase.rpc('agent_debit_note_make', { p: { id, kind, agent_id: agent, month: `${month}-01`, bls: picked, lines: filled.map((l) => ({ what: l.what.trim(), amount: Number(l.amount), bl: l.bl || null })) } })
+    const rows = filled.map((l) => ({ what: l.what.trim(), amount: Number(l.amount), bl: l.bl || null }))
+    const { data, error } = was ? await supabase.rpc('agent_debit_note_edit', { p_id: was.id, p_seen: was.edited_at, p_bls: picked, p_lines: rows })
+      : await supabase.rpc('agent_debit_note_make', { p: { id, kind, agent_id: agent, month: `${month}-01`, bls: picked, lines: rows } })
     if (error) { setErr(error.message); return }
     setMade({ amount: total, currency: cur, ...(data as { id: string; invoice_no: string; soa_id: string }) })
-    void loadNotes()
+    if (!was) void loadNotes()
   }
   const name = agents?.find((a) => a.id === agent)?.name ?? 'the agent'
 
+  const close = () => onClose(!!made)
   return (
-    <Modal open wide onClose={onClose} title="Debit note to an agent" subtitle="No tax invoice needed. It goes on the agent's SOA and is set off there."
-      footer={made ? <div key="made" className="flex flex-wrap justify-end gap-2"><Button variant="secondary" onClick={() => { setMade(null); setLines([blank()]); setPicked([]); setId(newId()); setReread((n) => n + 1) }}>Make another</Button><Button onClick={async () => { const e = await openAgentNotePdf(made.id); if (e) setErr(e) }}>Open PDF</Button></div>
-        : <div key="form" className="flex justify-end gap-2"><Button variant="secondary" onClick={onClose}>Back</Button><Button data-testid="agent-note-make" disabled={!!short} why={short} onClick={() => make()}>Make debit note</Button></div>}>
+    <Modal open wide onClose={close} title={editId ? `Edit ${was?.invoice_no ?? 'the debit note'}` : 'Debit note to an agent'} subtitle={editId ? 'Its number and date stay, and the SOA changes with it. If the agent has it already, send the new one.' : "No tax invoice needed. It goes on the agent's SOA and is set off there."}
+      footer={made ? <div key="made" className="flex flex-wrap justify-end gap-2">{editId ? <Button variant="secondary" onClick={close}>Done</Button> : <Button variant="secondary" onClick={() => { setMade(null); setLines([blank()]); setPicked([]); setId(newId()); setReread((n) => n + 1) }}>Make another</Button>}<Button onClick={async () => { const e = await openAgentNotePdf(made.id); if (e) setErr(e) }}>Open PDF</Button></div>
+        : <div key="form" className="flex justify-end gap-2"><Button variant="secondary" onClick={close}>Back</Button><Button data-testid="agent-note-make" disabled={!!short} why={short} onClick={() => make()}>{editId ? 'Save' : 'Make debit note'}</Button></div>}>
       {made ? (
         <div className="space-y-2 text-sm text-body" data-testid="agent-note-made" role="status">
-          <p><b className="font-semibold text-heading">{made.invoice_no}</b> is made for {name}: {made.currency} {amt(made.amount)}.</p>
+          <p><b className="font-semibold text-heading">{made.invoice_no}</b> is {editId ? 'changed' : 'made'} for {name}: {made.currency} {amt(made.amount)}.</p>
           <p>It is on the SOA of {monthTitle(month)}. <Link className="font-semibold text-link hover:underline" to={soaPath(kind, agent, month, made.soa_id)}>Open the SOA</Link></p>
         </div>
       ) : (
         <div className="space-y-4" data-testid="agent-note-form">
-          {kinetic && (
+          {kinetic && !editId && (
             <div role="radiogroup" aria-label="Which SOA" className="inline-flex overflow-hidden rounded-btn border border-line">
               {(['nvocc', 'freight'] as const).map((k) => <button key={k} type="button" role="radio" aria-checked={kind === k} className={`px-4 py-2 text-[13px] font-semibold max-md:min-h-[40px] ${kind === k ? 'bg-acc text-white' : 'bg-surface text-body hover:bg-hov'}`} onClick={() => { setKind(k) }}>{k === 'nvocc' ? 'NVOCC' : 'Freight forwarding'}</button>)}
             </div>
           )}
-          <div className="grid gap-4 sm:grid-cols-2">
+          {editId ? <p className="text-sm text-body"><b className="font-semibold text-heading">{name}</b> · SOA of {monthTitle(month)}{was ? ` · made ${dmy(was.invoice_date)}` : ''}{was?.edited_at ? ` · changed by ${was.edited_by_name ?? 'somebody'}` : ''}<span className="mt-0.5 block text-[12px] text-muted">For another agent or month, cancel this one and make a new one.</span></p> : <div className="grid gap-4 sm:grid-cols-2">
             <label className={label}>Agent<select className={`${field} mt-1`} value={agent} onChange={(e) => setAgent(e.target.value)}><option value="">Choose the agent</option>{(agents ?? []).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>
             <label className={label}>Set off in the SOA of<input type="month" className={`${field} mt-1`} value={month} max={todayIst().slice(0, 7)} onChange={(e) => setMonth(e.target.value)} /></label>
-          </div>
+          </div>}
+          {gone.length > 0 && <p className="text-[13px] font-semibold text-warn">{gone.join(', ')} is no longer a shipment of {name} and comes off when you save.</p>}
           {agent && <HblPicker key={`${agent}-${kind}`} list={free} used={used} chosen={chosen} onChange={pick} agent={name} />}
           {!!check?.missing.length && (
             <div className="rounded-card border border-warning/40 bg-chip-customs-bg px-4 py-3 text-[13px] text-chip-customs-fg" data-testid="agent-note-missing">
-              <p className="font-semibold">Missing before it can be made:</p>
+              <p className="font-semibold">{editId ? 'It cannot be changed now:' : 'Missing before it can be made:'}</p>
               <ul className="mt-1 list-disc space-y-0.5 pl-5">{check.missing.map((m) => <li key={m}>{m}{/country/i.test(m) ? <> <Link className="font-semibold underline" to={`/agents/${agent}`}>Agent's page</Link></> : /LUT|agent papers/i.test(m) ? <> <Link className="font-semibold underline" to="/settings?tab=company">Company settings</Link></> : null}</li>)}</ul>
             </div>
           )}
@@ -161,7 +184,7 @@ export function AgentDebitNoteDialog({ onClose }: { onClose: () => void }) {
         <details className="mt-5 border-t border-line pt-3"><summary className="cursor-pointer text-[13px] font-semibold text-heading">Made earlier ({notes.length === 20 ? 'last 20' : notes.length})</summary>
           <ul className="mt-2 divide-y divide-line">{notes.map((n) => (
             <li key={n.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2 text-[13px]">
-              <span className={n.status === 'Cancelled' ? 'text-muted line-through' : 'text-body'}><b className="font-semibold text-heading">{n.invoice_no}</b> · {dmy(n.invoice_date)} · {n.bill_to_name} · {n.currency} {amt(n.amount)} · {monthTitle(n.month.slice(0, 7))}</span>
+              <span className={n.status === 'Cancelled' ? 'text-muted line-through' : 'text-body'}><b className="font-semibold text-heading">{n.invoice_no}</b> · {dmy(n.invoice_date)} · {n.bill_to_name} · {n.currency} {amt(n.amount)} · {monthTitle(n.month.slice(0, 7))}{n.edited_at ? ', edited' : ''}</span>
               {n.status === 'Cancelled' ? <span className="text-muted">Cancelled: {n.cancel_reason}</span> : <AgentNoteButtons id={n.id} no={n.invoice_no} canCancel onChanged={() => { void loadNotes(); setReread((n) => n + 1) }} onError={setErr} />}
             </li>))}</ul>
         </details>
@@ -171,6 +194,8 @@ export function AgentDebitNoteDialog({ onClose }: { onClose: () => void }) {
 }
 
 interface Line { what: string; amount: string; /** the shipment this line is for, when several are chosen */ bl: string }
+/** what is ticked and typed, to see whether anything was changed */
+const said = (ids: string[], rows: Line[]) => JSON.stringify([[...ids].sort(), rows.filter((l) => l.what.trim() || l.amount.trim()).map((l) => [l.what.trim(), Number(l.amount), l.bl])])
 const blank = (): Line => ({ what: '', amount: '', bl: '' })
 interface PickBl extends NoteBl { booking_id: string; not_split: boolean; /** the debit note it is on already (SQL 4050) */ on_note?: string | null }
 const nos = (b: PickBl) => b.boxes.map((x) => x.no).filter(Boolean).join(', ')

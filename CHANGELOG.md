@@ -2,6 +2,16 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 29 Dec 2026: a debit note to an agent can be edited
+
+Built in Kin/Rks Dev (`kr/097`). RKS and Kinetic.
+
+- **097** Admins can change the shipments, the lines and the amounts of a debit note to an agent, from the Invoices list or from the SOA. The line on the SOA changes with it. Its number, date, agent and month stay. Only while that SOA is open.
+
+**Live steps:** SQL 4051 first, then the website.
+
+**Roll back:** revert the merge commit of `kr/097`, then `4051_undo.sql` if the database part has to go too (it stops when data was already typed).
+
 ## 29 Dec 2026: a booking on an agent's debit note is not offered again
 
 Built in Kin/Rks Dev (`kr/096`). RKS and Kinetic.

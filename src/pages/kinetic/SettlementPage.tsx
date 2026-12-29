@@ -263,7 +263,7 @@ export function SettlementDetailPage() {
                 <div className="flex flex-wrap gap-2">{!l.note_id && <Button size="sm" variant="secondary" className={tap} onClick={() => setAsk({ kind: 'accept', line: l })}>Correct the line</Button>}<Button size="sm" variant="secondary" className={tap} onClick={() => setAsk({ kind: 'reply', line: l })}>Reply</Button></div></div>)}
             </div></Card>}
           <AgentNoteCard settlementId={s.id} month={title} currency={s.currency} agentId={s.agent.id} final={s.status === 'finalised' || s.status === 'settled'} tick={`${s.status} ${t.ours} ${t.agentDue}`}
-            made={s.lines.filter((l) => l.note_id && !l.removed).map((l) => ({ id: l.note_id!, what: l.what, amount: Number(l.ours) }))} canCancel={draft || s.status === 'sent'} onNote={(ok, text) => { setMsg({ ok, text }); if (ok) void load() }} />
+            made={s.lines.filter((l) => l.note_id && !l.removed).map((l) => ({ id: l.note_id!, what: l.what, amount: Number(l.ours) }))} canCancel={draft || s.status === 'sent'} canEdit={draft} onNote={(ok, text) => { setMsg({ ok, text }); if (ok) void load() }} />
         </div>
       </div>
 
@@ -319,7 +319,7 @@ function Detailed({ s, rows, busy, onAsk, onOff, onNote }: { onNote: (ok: boolea
   const says = (l: KlSoaLine) => (l.removed ? <span className="text-fs-caption text-text-2">Taken off</span> : draft || (l.says === 'pending' && s.status !== 'sent') ? null : <Chip variant={l.says === 'agreed' ? 'delivered' : l.says === 'disputed' ? 'hold' : 'booked'}>{l.says === 'agreed' ? 'Agreed' : l.says === 'disputed' ? 'Disputed' : 'No answer yet'}</Chip>)
   const about = (l: KlSoaLine, r: KlSoaRow) => `${l.charge ?? l.what} of ${r.booking?.ref ?? 'other lines'}`
   // a line that is a debit note changes only with the debit note (SQL 4043)
-  const noteBtn = (l: KlSoaLine) => <AgentNoteButtons id={l.note_id!} canCancel={!l.removed && (draft || s.status === 'sent')} onChanged={() => onNote(true, 'The debit note is cancelled.')} onError={(t) => onNote(false, t)} />
+  const noteBtn = (l: KlSoaLine) => <AgentNoteButtons id={l.note_id!} canCancel={!l.removed && (draft || s.status === 'sent')} canEdit={!l.removed && draft} onChanged={(said) => onNote(true, said)} onError={(t) => onNote(false, t)} />
   const buttons = (l: KlSoaLine, r: KlSoaRow) => l.note_id && draft ? noteBtn(l) : <>{l.note_id && noteBtn(l)}{typed(l, r)}</>
   const typed = (l: KlSoaLine, r: KlSoaRow) => draft ? <>{!l.removed && <button type="button" className={act} onClick={() => onAsk({ kind: 'price', line: l })}>{l.red ? 'Price' : 'Change'}<span className="sr-only"> {about(l, r)}</span></button>}<button type="button" className={act} disabled={busy} onClick={() => onOff(l)}>{l.removed ? 'Put back' : 'Take off'}<span className="sr-only"> {about(l, r)}</span></button></>
     : s.status === 'sent' && !l.removed && l.says !== 'agreed' ? <button type="button" className={act} onClick={() => onAsk({ kind: 'answer', line: l })}>Record the answer<span className="sr-only"> for {about(l, r)}</span></button> : null
