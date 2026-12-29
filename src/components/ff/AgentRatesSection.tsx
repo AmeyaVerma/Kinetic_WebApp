@@ -124,6 +124,9 @@ export function AgentRatesSection({ shipmentDbId, agentId, direction, onNoteCrea
   useEffect(() => { onDirty?.(dirty) }, [dirty, onDirty])
   // the card and the full form can stand on one page: a save in one is read by the other, unless figures are being typed there
   const typing = useRef(false)
+  // 29 Dec: pressing Edit brings all the boxes and Save into sight, also on a small laptop
+  const form = useRef<HTMLFormElement>(null)
+  useEffect(() => { if (editing) form.current?.scrollIntoView({ block: 'nearest' }) }, [editing])
   useEffect(() => { typing.current = dirty }, [dirty])
   useEffect(() => {
     const again = () => { if (!typing.current) void load() }
@@ -281,23 +284,26 @@ export function AgentRatesSection({ shipmentDbId, agentId, direction, onNoteCrea
         <div className="space-y-3" data-testid="overview-rates">
           {rows.length === 0 ? <p className="bk-muted text-[13px]">No containers on this booking yet. Rates open here once they are added.</p>
             : editing ? (
-              <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); if (dirty && !busy) void save() }}>
+              <form ref={form} className="scroll-my-6 space-y-3" autoComplete="off" onSubmit={(e) => { e.preventDefault(); if (dirty && !busy) void save() }}>
                 {rows.map((r, i) => (
                   <section key={r.type} aria-label={`Rates for ${r.type}`} className={`space-y-2 ${i ? 'border-t pt-3' : ''}`} style={i ? { borderColor: 'var(--bk-row)' } : undefined}>
                     <div className="flex items-center justify-between gap-2">
                       <p className="text-[13px] font-semibold">{r.type} <span className="bk-muted font-normal">{r.qty} container{r.qty === 1 ? '' : 's'}, per unit</span></p>
                       <span className="w-24"><Select aria-label={`Currency for ${r.type}`} value={r.currency} onChange={(e) => patch(r.type, { currency: e.target.value as 'USD' | 'INR' })}><option>USD</option><option>INR</option></Select></span>
                     </div>
+                    <div className="-my-1">
                     {shown.map(([k, label], n) => {
                       const off = k === 'buy' && calc.per[i].expectedBuy !== null
                       return (
-                        <label key={k} className="keep-grid grid grid-cols-[minmax(0,1fr)_8rem] items-center gap-x-2 text-[13px]">
+                        <label key={k} className="keep-grid grid grid-cols-[minmax(0,1fr)_8rem] items-center cursor-text gap-x-2 py-1 text-[13px]">
                           <span className="min-w-0 break-words">{label}</span>
                           <TextInput type="number" inputMode="decimal" min={0} step="any" autoFocus={i === 0 && n === 0} aria-label={`${label} per ${r.type}`} className={`w-full text-right ${AMT[k]} ${off ? 'border-warn ring-1 ring-warn/60' : ''}`} value={r[k] ?? ''} onChange={(e) => patch(r.type, { [k]: e.target.value === '' ? null : Math.max(0, +e.target.value) })} />
-                          {off && <span className="col-span-2 mt-0.5 text-right text-[12px] font-semibold text-warn">Should be {money(calc.per[i].expectedBuy as number)} (Payable to line {reb.dir === 'to' ? '+' : '−'} Rebate)</span>}
                         </label>
                       )
                     })}
+                    </div>
+                    {/* 29 Dec: under all the boxes, so no box moves while somebody types (Seema could not click Rebate) */}
+                    {shown.some(([k]) => k === 'buy') && calc.per[i].expectedBuy !== null && <p className="text-right text-[12px] font-semibold text-warn">Buy should be {money(calc.per[i].expectedBuy as number)} (Payable to line {reb.dir === 'to' ? '+' : '−'} Rebate)</p>}
                   </section>
                 ))}
                 <div className="flex gap-2">
