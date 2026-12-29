@@ -1,6 +1,8 @@
 -- Owner, 26 Dec: every House BL waits for OUR paid local invoice, import too, unless an Admin let it go earlier. Four kinds of booking, every BL type that lets cargo go, and every door.
 \ir head.sql
 begin;
+-- SQL 4052 (ocean freight = the booking's sell) has its own test, payments/freight-from-sell-db.sql; off in here, where the rates are made up
+do $s$ begin if to_regprocedure('public._freight_sell_on(uuid)') is not null then execute 'create or replace function public._freight_sell_on(p_tenant uuid) returns boolean language sql stable security definer set search_path to ''public'' as ''select false'''; end if; end $s$;
 select pg_temp.pg();
 \set K '''346b813c-572d-487a-ba55-e800f04753fd'''
 create or replace view pg_temp.fresh as select b.* from bookings b where b.tenant_id=:K and module='nvocc' and coalesce(cancelled,false)=false and coalesce(voided,false)=false and not exists(select 1 from invoices i where i.booking_id=b.id) and not exists(select 1 from release_overrides o where o.booking_id=b.id);

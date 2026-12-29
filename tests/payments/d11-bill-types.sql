@@ -1,5 +1,7 @@
 -- D11 (3673): Detention and Repair recovery on NVOCC, and two freight invoices only to two different customers.
 begin;
+-- SQL 4052 (ocean freight = the booking's sell) has its own test, payments/freight-from-sell-db.sql; off in here, where the rates are made up
+do $s$ begin if to_regprocedure('public._freight_sell_on(uuid)') is not null then execute 'create or replace function public._freight_sell_on(p_tenant uuid) returns boolean language sql stable security definer set search_path to ''public'' as ''select false'''; end if; end $s$;
 \ir people.sql
 insert into k_ select 'b', id, booking_ref from public.bookings b where tenant_id = pg_temp.co('kinetic') and module = 'nvocc' and not coalesce(cross_trade, false) and not coalesce(cancelled, false) and not coalesce(voided, false) and not exists (select 1 from public.invoices i where i.booking_id = b.id) order by created_at desc limit 1;
 insert into k_ select 'f', id, ref from public.ff_shipments f where tenant_id = pg_temp.co('kinetic') and deleted_at is null and not exists (select 1 from public.invoices i where i.ff_shipment_id = f.id) order by created_at desc limit 1;

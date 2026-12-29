@@ -2,6 +2,16 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 29 Dec 2026: ocean freight on an invoice is the booking's sell
+
+Built in Kin/Rks Dev (`kr/098`). RKS and Kinetic.
+
+- **098** A freight invoice is filled with the sell of the booking: containers, currency and rate. They cannot be changed on the invoice, and there is no discount; the database refuses another figure when it is saved or sent for approval. When the sell is not entered, the invoice says so and an Admin enters it on the Rates card first. On Kinetic NVOCC fewer containers can be billed, for one customer's part. Invoices sent, approved or made already stay as they are.
+
+**Live steps:** SQL 4052 first, then the website.
+
+**Roll back:** revert the merge commit of `kr/098`, then `4052_undo.sql` if the database part has to go too (it stops when data was already typed).
+
 ## 29 Dec 2026: a debit note to an agent can be edited
 
 Built in Kin/Rks Dev (`kr/097`). RKS and Kinetic.
