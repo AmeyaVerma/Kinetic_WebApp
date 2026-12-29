@@ -5,7 +5,7 @@ import { boxesOf, type Report } from '../../lib/companyReport'
 import { UrgentList } from './UrgentList'
 import { useCompanyReport } from './useCompanyReport'
 import { withWish } from '../../lib/season'
-import { useAccess, useFreightRights } from '../../lib/access'
+import { useFreightRights } from '../../lib/access'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link, type NavigateFunction } from 'react-router-dom'
 import { InHero } from '../ui/heroSlot'
@@ -129,7 +129,6 @@ export function RksAdminHome(p: {
   // Siddharth, 23 Dec: Capt. Khurana's Home reads his Company report: ongoing (sailed) bookings, and what is due in 5 days or late
   const report = useCompanyReport(simple && !p.kl)
   const links = useLinkSuggestions(!p.cards.admin && !p.kl)
-  const makesSales = useAccess().can('acc.invoice.create.use') // Admins and Accounts; others keep the card in its section below
   const invoiceTodo = freightDue === undefined || toApprove === undefined ? undefined : simpleTodo(toApprove ?? 0, []) // late freight invoices stand in their own card below
   const odexDue = useOdexFiling(show('odex'))
   const jobOrders = useJobOrders(show('joborders'))
@@ -229,7 +228,6 @@ export function RksAdminHome(p: {
       {!simple && (!p.kl || !!one) && <ZohoLateNote />}
       {mineSent && <MyApprovalsCard rows={awaiting!} />}
       {/* Siddharth, 23 Dec: for Sudarshan, himself, Capt. Khurana and Seema, at the top while a line or vendor invoice has no sales invoice */}
-      {makesSales && !!toMake?.length && <SalesYetToMakeCard rows={toMake} />}
       {/* Siddharth, 24 Dec: bank payments and Zoho bills to link, on Sudarshan's Home; the database gives it only to people who may link */}
       {links.rows !== null && <LinkSuggestionsCard rows={links.rows} reload={links.load} />}
       {p.kl?.lead}
@@ -308,6 +306,8 @@ export function RksAdminHome(p: {
         noBl !== null && { key: 'nobl', n: noBl?.rows.length, done: noBl && !noBl.rows.length ? { text: 'HBL and MBL: all received', note: blLeftOut(noBl) || undefined } : null, node: <BlNotInCard data={noBl} /> },
       ]} />
       <HomeSection id="due" title="Due before arrival" parts={[
+        // Siddharth, 29 Dec: "show this card, in due before arrival section in home"
+        toMake !== null && { key: 'tomake', n: toMake?.length, done: toMake && !toMake.length ? { text: 'Sales invoices: made for every purchase' } : null, node: <SalesYetToMakeCard rows={toMake} /> },
         one?.igm,
         show('freight') && !freightTop && freightDue !== null && { key: 'freight', n: pendingOf(freightDue), done: allDone(freightDue, 'Freight invoices: all raised', 'booking'), node: freightCard },
         show('odex') && odexDue !== null && { key: 'odex', n: pendingOf(odexDue), done: allDone(odexDue, 'Odex filing: all filed', 'sea import'), node: <OdexFilingCard data={odexDue} /> },
@@ -322,7 +322,6 @@ export function RksAdminHome(p: {
         show('pendency') && pendency !== null && { key: 'pendency', done: pendency && !pendency.atPort && !pendency.routes.length ? { text: 'ICD and port pendency: none', to: '/reports?view=mnr' } : null, node: <IcdPendencyCard data={pendency} /> },
       ]} />
       <HomeSection id="money" title="Money" parts={[
-        toMake !== null && !(makesSales && toMake?.length) && { key: 'tomake', n: toMake?.length, done: toMake && !toMake.length ? { text: 'Sales invoices: made for every purchase' } : null, node: <SalesYetToMakeCard rows={toMake} /> },
         awaiting !== null && !mineSent && { key: 'awaiting', n: awaiting?.length, done: awaiting && !awaiting.length ? { text: 'Invoices for approval: none waiting' } : null, node: <AwaitingApprovalCard rows={awaiting} /> },
         show('money') && { key: 'money', node: <Card title={<span className="inline-flex items-center gap-2">Customers owe us {p.cards.admin && <AdminOnly />}</span>} right={<a className="ops-link" href={simple ? '/finance/receivables' : '/finance/invoice-payments?iview=outstanding'}>Receivables</a>}>
           <div className="rkc-pad" data-testid="home-money-cards">

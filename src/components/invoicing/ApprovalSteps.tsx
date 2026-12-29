@@ -29,7 +29,7 @@ export function ApprovalSteps({ r, className = '', play }: { r: ApprovalBase; cl
         return (
           <li key={p.step} className="flex items-center gap-1.5" data-state={state} title={`${p.name}: ${said}${p.at ? `, ${fmtDayTime(p.at)}` : ''}`}>
             <Dot state={state} play={!!play?.steps.includes(p.step) && (state === 'done' || state === 'pre')} />
-            <span className={state === 'none' ? 'text-text-muted' : 'text-text'}>{shortName(p.name)}{state === 'pre' ? ' (pre-approved)' : ''}<span className="sr-only"> {said}</span></span>
+            <span className={state === 'none' ? 'text-text-muted' : 'text-text'}>{shortName(p.name)}{state === 'pre' ? ' (pre-approved)' : p.by ? ` (by ${shortName(p.by)})` : ''}<span className="sr-only"> {said}</span></span>
           </li>
         )
       })}
@@ -64,7 +64,7 @@ function Joined({ r, className }: { r: ApprovalBase; className: string }) {
 /** What was said along the way: the note it was sent with, each decision, and the Final Checker's comments, in the order they were written. */
 export function ApprovalNotes({ r }: { r: ApprovalBase }) {
   const said = [
-    ...r.people.filter((p) => p.decision).map((p) => ({ key: `s${p.step}`, name: p.name, what: p.decision === 'Rejected' ? 'rejected it' : 'approved', bad: p.decision === 'Rejected', comment: p.comment, at: p.at ?? '' })),
+    ...r.people.filter((p) => p.decision).map((p) => ({ key: `s${p.step}`, name: p.by ?? p.name, what: `${p.decision === 'Rejected' ? 'rejected it' : 'approved'}${p.by ? ` for ${shortName(p.name)}` : ''}`, bad: p.decision === 'Rejected', comment: p.comment, at: p.at ?? '' })),
     ...(r.comments ?? []).map((c, i) => ({ key: `c${i}`, name: c.name, what: 'commented', bad: false, comment: c.comment as string | null, at: c.at })),
   ].sort((a, b) => a.at.localeCompare(b.at))
   return (
@@ -72,7 +72,7 @@ export function ApprovalNotes({ r }: { r: ApprovalBase }) {
       <li className="text-text-2"><b className="font-semibold text-text">{staffView(r) ? `Maker (${r.sent_by ?? 'Accounts'})` : r.sent_by ?? 'Accounts'}</b> sent it · {fmtDayTime(r.sent_at)}{r.sent_note && <span className="mt-0.5 block whitespace-pre-wrap text-text">“{r.sent_note}”</span>}</li>
       {said.map((p) => (
         <li key={p.key} className="text-text-2">
-          <b className="font-semibold text-text">{p.name}</b> <span className={p.bad ? 'font-semibold text-danger' : p.what === 'approved' ? 'text-ok' : ''}>{p.what}</span>{p.at && ` · ${fmtDayTime(p.at)}`}
+          <b className="font-semibold text-text">{p.name}</b> <span className={p.bad ? 'font-semibold text-danger' : p.what.startsWith('approved') ? 'text-ok' : ''}>{p.what}</span>{p.at && ` · ${fmtDayTime(p.at)}`}
           {p.comment && <span className="mt-0.5 block whitespace-pre-wrap text-text">“{p.comment}”</span>}
         </li>
       ))}
