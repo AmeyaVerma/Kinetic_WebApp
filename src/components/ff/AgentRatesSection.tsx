@@ -12,7 +12,6 @@ import { useDataStore } from '../../store/useDataStore'
 import { useAccess } from '../../lib/access'
 import { useIsAdminView } from '../ui/AdminOnlyTag'
 import { agentProfit, agentRebate, bookingRebate, buyMismatch, INCENTIVE_COL, isPrepaidTerms, loadPartyNames, REBATE_COLS, rebateLabel, savedPayableToLine, type RebateDir } from '../../lib/agentRates'
-import { PartySearchField } from '../nvocc/PartySearchField'
 import { profitTone } from '../../lib/profitTone'
 import { RollFigure } from './RollFigure'
 
@@ -322,32 +321,6 @@ export function AgentRatesSection({ shipmentDbId, agentId, direction, onNoteCrea
 
       {termsAsk}
       {oneSidedNote}
-
-      {/* 1975: the Rebate, From or To, with a party from the parties master (collect bookings; a prepaid booking has no rebate) */}
-      {!prepaid && rows.length > 0 && (
-        <div className="flex flex-wrap items-center gap-3 rounded-btn border border-line bg-surface-2/40 px-3 py-2">
-          <span className="text-[12px] font-semibold text-heading">Rebate</span>
-          <div className="inline-flex overflow-hidden rounded-btn border border-line" role="radiogroup" aria-label="Rebate direction">
-            {(['from', 'to'] as const).map((d) => (
-              <button key={d} type="button" role="radio" aria-checked={reb.dir === d} disabled={!mayEdit}
-                className={`px-3 py-1 text-[12px] font-semibold transition-colors disabled:opacity-60 ${reb.dir === d ? 'bg-primary text-white' : 'bg-card text-muted hover:text-heading'}`}
-                onClick={() => setReb({ ...reb, dir: d })}>{d === 'from' ? 'From' : 'To'}</button>
-            ))}
-          </div>
-          <div className="min-w-[16rem] flex-1 sm:max-w-sm">
-            {mayEdit ? (
-              <PartySearchField value={reb.partyName} roles={[]} placeholder={reb.dir === 'from' ? `${agentParty.name || agentName || 'The agent'} (the agent)` : 'Pick who gets the rebate'}
-                onSelect={(p) => setReb({ ...reb, partyId: p.id, partyName: p.name })} onClear={() => setReb({ ...reb, partyId: null, partyName: '' })} />
-            ) : <p className="text-[13px] text-heading">{rebParty || '—'}</p>}
-          </div>
-          <p className="basis-full text-[11px] text-muted">
-            {reb.dir === 'from'
-              ? <>We receive this rebate{reb.partyId ? '' : ' from the agent'}. Buy should be Payable to line − Rebate.{reb.partyId && reb.partyId !== agentParty.id ? ' It is not put on the agent’s statement, because another party pays it.' : ''}</>
-              : <>We pay this rebate{reb.partyName ? ` to ${reb.partyName}` : ''}. Buy should be Payable to line + Rebate, so the profit already counts it. It is not put on the agent’s statement.</>}
-            {!hasRebateCols && <span className="text-warn"> The direction and party save once the database update for rebates is applied.</span>}
-          </p>
-        </div>
-      )}
 
       {/* M6 41/73/80 (SQL 0803): with no container rows yet, the types and quantities come from the booked count and size */}
       {ctx?.types_from === 'booked_count' && rows.length > 0 && (
