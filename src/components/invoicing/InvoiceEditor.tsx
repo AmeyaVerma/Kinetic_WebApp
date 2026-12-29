@@ -58,6 +58,7 @@ import { PurchaseDocs } from './PurchaseDocs'
 import { useLocalOnInvoice } from './LocalOnInvoice'
 import { LeaveAskBox, useLeaveAsk } from './LeaveAsk'
 import { LineMenu } from './LineMenu'
+import { useBadDate } from '../../lib/badDate'
 import { checkInvoice, CheckedRest, FaultList, type InvoiceCheck } from './InvoiceFaults'
 import { sendForApproval, useApprovalSetup, useApprovalState, type ApprovalKind } from '../../lib/invoiceApprovals'
 
@@ -466,7 +467,7 @@ export function InvoiceEditor({
   const renamed = (l: EditorLine): ReactNode => {
     if (locked || coKind === 'fedrex' || !l.name.trim()) return null
     const was = itemOf.current.get(l.key)?.name.trim().toLowerCase() ?? '', is = l.name.trim().toLowerCase()
-    const said = !l.itemId ? (row || invoiceId ? '' : 'Not in the Invoice items list.') : was && !is.includes(was) && !was.includes(is) ? `Only the name is changed. The item is still ${itemOf.current.get(l.key)?.name}, SAC ${l.sac ?? 'not set'}.` : ''
+    const said = !l.itemId ? (row || invoiceId || docType !== 'sales' ? '' /* a line brought in from its invoice */ : 'Not in the Invoice items list.') : was && !is.includes(was) && !was.includes(is) ? `Only the name is changed. The item is still ${itemOf.current.get(l.key)?.name}, SAC ${l.sac ?? 'not set'}.` : ''
     return said ? <span data-testid="line-renamed" className="mt-1 block max-w-[230px] text-[12px] font-medium leading-snug text-warning max-md:max-w-none">{said} <button type="button" className="font-semibold text-link underline" onClick={() => setPickFor({ key: l.key, how: 'swap' })}>Change the item</button></span> : null
   }
   const lineMenu = (l: EditorLine, i: number, big = false) => <LineMenu big={big} name={l.name} first={i === 0} last={i === lines.length - 1}
@@ -519,15 +520,11 @@ export function InvoiceEditor({
   const tells = !locked && canEdit && coKind !== 'fedrex'
   const bank = useBankRate(date, tells && lines.some((l) => l.currency === 'USD'))
   const boxes = useBookingBoxes(ff?.id ?? row?.ff_shipment_id ?? null, booking?.id ?? row?.booking_id ?? null, coKind !== 'fedrex' && docType === 'sales' && !locked)
-  const [original, setOriginal] = useState<{ date: string; no: string } | null>(against ? { date: against.invoice_date, no: against.erp_ref ?? against.invoice_no ?? '' } : null)
-  useEffect(() => {
-    if (against || !row?.against_invoice_id) return
-    let live = true
-    void supabase.from('invoices').select('invoice_date, erp_ref, invoice_no').eq('id', row.against_invoice_id).maybeSingle().then(({ data }) => { if (live && data) setOriginal({ date: data.invoice_date, no: data.erp_ref ?? data.invoice_no ?? '' }) })
-    return () => { live = false }
-  }, [against, row?.against_invoice_id])
+  const original = agn ? { date: agn.invoice_date, no: agn.erp_ref ?? agn.invoice_no ?? '' } : null // the invoice a note is against
   const dateSays = coKind !== 'fedrex' && !row?.locked_at ? dateHint(date, todayIndia(), original) : ''
-  const qtySays = tells && docType === 'sales' ? boxesHint(lines, boxes) : ''
+  const boxSays = tells && docType === 'sales' ? boxesHint(lines, boxes) : ''
+  // Kinetic NVOCC: Costing keeps one amount for the booking and it comes in with quantity 1, so nobody multiplies it by only putting the quantity right
+  const qtySays = boxSays && klNvocc && lines.some((l) => isMainFreight(l.name) && l.source === 'booking' && l.qty === 1) ? `${boxSays}. Costing counts this amount for all of them` : boxSays
   const exSays = (l: EditorLine) => (tells && l.currency === 'USD' ? rateHint(l.exRate, bank, date > todayIndia() ? todayIndia() : date) : null)
   const gstSays = (l: EditorLine) => (tells && ctx?.ok ? gstHint(l, taxType, sezParty) : '')
   const noRate = (l: EditorLine) => tells && zeroRate(l)
@@ -568,6 +565,7 @@ export function InvoiceEditor({
   const touch = () => { if (row || !invoiceId) touched.current = true }
   const leaving = useLeaveAsk(() => !locked && canEdit && ((touched.current && typedNow !== startedAs.current) || !!purchasePending.current))
   const back = () => leaving.ask(onClose)
+  const badDate = useBadDate(leaving.box) // a refused date is put right first, also when leaving: the old one would be saved
 
   const editsLost = useRef(false)
   const save = async (): Promise<string | null> => {
@@ -734,7 +732,7 @@ export function InvoiceEditor({
   return (
     <div ref={leaving.box} onInputCapture={touch} onClickCapture={touch} onPasteCapture={touch} className="space-y-4 rounded-card border border-line bg-surface p-5 shadow-card">
       <LeaveAskBox open={!!leaving.asking} onStay={leaving.stay} onLeave={leaving.leave} isNew={!row}
-        save={party && lines.length > 0 && !busy && !kycBlocksSave && !purchasePending.current ? async () => !!(await save()) && !editsLost.current : undefined} />
+        save={party && lines.length > 0 && !busy && !badDate && !kycBlocksSave && !purchasePending.current ? async () => !!(await save()) && !editsLost.current : undefined} />
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <button type="button" onClick={back} className="text-[11px] font-semibold uppercase tracking-wide text-muted hover:text-heading">← Invoicing</button>
