@@ -17,6 +17,7 @@ import { money } from '../../lib/invoiceCalc'
 import { PartySearchField } from '../nvocc/PartySearchField'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { useDataStore } from '../../store/useDataStore'
+import { laterDay, loadNvoccCounts, type NvAgent } from '../../lib/nvoccCounts'
 import { agentStats, agentStatus, bookingDate, financialYear, loadAgentBookings, type AgentBooking, type AgentRow } from '../../lib/agents'
 import { DateBox } from '../ui/DateInput'
 import { Loading } from '../ui/Loading'
@@ -105,6 +106,14 @@ export function RksAgentDetail({ agent, onChanged, onDeleted, initialTab }: { ag
     if (!financeOnly) void loadAgentBookings(agent.id).then((r) => { if (live) setBookings(r) }, () => { if (live) setBookings([]) })
     return () => { live = false }
   }, [agent.id, financeOnly])
+  const [nv, setNv] = useState<NvAgent | null>(null) // Kinetic: this agent's NVOCC bookings, counted in the header too (SQL 4041)
+  useEffect(() => {
+    setNv(null)
+    if (!klParty) return
+    let live = true
+    void loadNvoccCounts().then((c) => { if (live) setNv(c.agents.get(agent.id) ?? null) })
+    return () => { live = false }
+  }, [agent.id, klParty])
   const fy = financialYear()
   const stats = bookings ? agentStats(bookings, fy) : null
   // Redesign 22: open, containers this year, average transit and (Admin only, cut in the function) the open SOA balance
@@ -125,6 +134,8 @@ export function RksAgentDetail({ agent, onChanged, onDeleted, initialTab }: { ag
   }, [agent.id])
   // 115/116: the header reads the same counts as the Agents list (one database function); the booking rows are only the fallback
   const fig = (fromList: number | undefined, fromRows: number | undefined) => fromList !== undefined ? String(fromList) : fromRows !== undefined ? String(fromRows) : lsDone && bookings ? '0' : '…'
+  const plus = (n: number | undefined, more: number | undefined) => (n === undefined ? undefined : n + (more ?? 0))
+  const lastDay = laterDay(stats?.last ? bookingDate(stats.last) : null, nv?.last)
   const st = agentStatus(agent)
 
   return (
@@ -147,12 +158,14 @@ export function RksAgentDetail({ agent, onChanged, onDeleted, initialTab }: { ag
 
       {!financeOnly && (
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <Figure label={`Booked FY ${fy.label}`} value={fig(ls?.fy, stats?.bookingsFy)} />
-          {rksFinal ? <Figure label="Last booking date" value={stats?.last ? fmtDate(bookingDate(stats.last)) : bookings ? '—' : '…'} /> : <Figure label="Open now" value={fig(ls?.open, stats?.activeShipments)} />}
-          {isAdmin ? <Figure label="SOA balance" value={ls?.soa != null ? amountIn('USD', ls.soa, 0) : lsDone ? '—' : '…'} /> : <Figure label={`Containers FY ${fy.label}`} value={fig(ls?.containers, stats?.containersFy)} />}
-          {isAdmin ? <Figure label={`Containers FY ${fy.label}`} value={fig(ls?.containers, stats?.containersFy)} /> : <Figure label="Average transit" value={ls?.transit == null ? (lsDone ? '—' : '…') : `${ls.transit} days`} />}
+          <Figure label={`Booked FY ${fy.label}`} value={fig(plus(ls?.fy, nv?.fy), plus(stats?.bookingsFy, nv?.fy))} />
+          {rksFinal ? <Figure label="Last booking date" value={bookings ? (lastDay ? fmtDate(lastDay) : '—') : '…'} /> : <Figure label="Open now" value={fig(plus(ls?.open, nv?.open), plus(stats?.activeShipments, nv?.open))} />}
+          {isAdmin ? <Figure label="SOA balance" value={ls?.soa != null ? amountIn('USD', ls.soa, 0) : lsDone ? '—' : '…'} /> : <Figure label={`Containers FY ${fy.label}`} value={fig(plus(ls?.containers, nv?.boxes), plus(stats?.containersFy, nv?.boxes))} />}
+          {isAdmin ? <Figure label={`Containers FY ${fy.label}`} value={fig(plus(ls?.containers, nv?.boxes), plus(stats?.containersFy, nv?.boxes))} /> : <Figure label="Average transit" value={ls?.transit == null ? (lsDone ? '—' : '…') : `${ls.transit} days`} />}
         </div>
       )}
+
+      {!financeOnly && nv && <p className="text-fs-caption text-text-muted" data-testid="agent-nvocc">{nv.total} NVOCC booking{nv.total === 1 ? '' : 's'} counted in these figures, {nv.open} open. The Bookings tab below lists the freight bookings; the NVOCC ones are under <Link className="font-medium text-link hover:underline" to="/nvocc">NVOCC bookings</Link>.</p>}
 
       <Tabs tabs={tabs} active={tab} onChange={setTab} />
 

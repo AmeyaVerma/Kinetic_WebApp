@@ -13,6 +13,7 @@ import { missingDetails, MISSING_KEYS, type MissingKey, type MissingDetail } fro
 import { CUSTOMER_TONE as STATUS_TONE } from '../lib/statusTone'
 import * as kpi from '../lib/kpi'
 import { useCompanyKind, useFfKind, useRksLook } from '../lib/company'
+import { laterDay, loadNvoccCounts, NO_NV, type NvCounts } from '../lib/nvoccCounts'
 import { financialYear } from '../lib/agents'
 import { MasterExcelButton } from '../components/masters/MasterExcelButton'
 import { useCurrentUser } from '../store/useAuthStore'
@@ -106,6 +107,9 @@ export function CustomersPage({ fromMaster = false }: { fromMaster?: boolean } =
   const kv = (n: number) => (loaded ? n : '…')
 
   // R0: a party's role belongs to each booking, not to the party. Importer where they are the customer on an import, Shipper where they are on an export.
+  const [nv, setNv] = useState<NvCounts>(NO_NV) // Kinetic: its NVOCC bookings (SQL 4041)
+  const kinetic = useCompanyKind() === 'kinetic'
+  useEffect(() => { if (!kinetic) return; let live = true; void loadNvoccCounts().then((c) => { if (live) setNv(c) }); return () => { live = false } }, [kinetic])
   const roleText = (c: { id: string; roles: string[] }) => {
     if (!rks) return c.roles.join(' · ')
     const r = new Set<string>()
@@ -113,6 +117,7 @@ export function CustomersPage({ fromMaster = false }: { fromMaster?: boolean } =
       if (f.customerId === c.id || f.bookingPartyId === c.id) r.add(f.bookingType === 'Export' ? 'Shipper' : 'Importer')
       else if (f.shipperPartyId === c.id) r.add('Shipper')
     }
+    const n = nv.parties.get(c.id); if (n?.imp) r.add('Importer'); if (n?.exp) r.add('Shipper')
     return r.size ? [...r].sort().join(' · ') : 'No bookings yet'
   }
 
@@ -158,8 +163,8 @@ export function CustomersPage({ fromMaster = false }: { fromMaster?: boolean } =
     if (!a || (!a.inr && !a.usd)) return '—'
     return [a.inr ? `₹${a.inr.toLocaleString('en-IN', { maximumFractionDigits: 0 })}` : '', a.usd ? `$${a.usd.toLocaleString('en-US', { maximumFractionDigits: 0 })}` : ''].filter(Boolean).join(' + ')
   }
-  const countOf = (id: string) => stat.get(id)?.n ?? bookingsOf.get(id)?.length ?? 0
-  const lastBooking = (id: string) => stat.get(id)?.last ?? bookingsOf.get(id)?.[0]?.createdAt ?? null
+  const countOf = (id: string) => (stat.get(id)?.n ?? bookingsOf.get(id)?.length ?? 0) + (nv.parties.get(id)?.total ?? 0)
+  const lastBooking = (id: string) => laterDay(stat.get(id)?.last ?? bookingsOf.get(id)?.[0]?.createdAt, nv.parties.get(id)?.last)
   // Part E: bookings made this financial year (India time), from the same booking rows as the list
   const fyOf = useMemo(() => {
     const fy = financialYear()
@@ -168,11 +173,12 @@ export function CustomersPage({ fromMaster = false }: { fromMaster?: boolean } =
       const n = list.filter((f) => { const d = f.createdAt ? new Date(new Date(f.createdAt).getTime() + 330 * 60000).toISOString().slice(0, 10) : ''; return d >= fy.start && d <= fy.end }).length
       if (n) m.set(pid, n)
     }
+    for (const [pid, n] of nv.parties) if (n.fy) m.set(pid, (m.get(pid) ?? 0) + n.fy)
     return m
-  }, [bookingsOf])
+  }, [bookingsOf, nv])
   // Part E: newest last booking first; parties with no booking follow, by name
   const sorted = useMemo(() => !rksFinal ? customers : [...customers].sort((a, b) => String(lastBooking(b.id) ?? '').localeCompare(String(lastBooking(a.id) ?? '')) || (a.displayName || a.legalName).localeCompare(b.displayName || b.legalName)),
-    [customers, rksFinal, stat, bookingsOf]) // eslint-disable-line react-hooks/exhaustive-deps
+    [customers, rksFinal, stat, bookingsOf, nv]) // eslint-disable-line react-hooks/exhaustive-deps
   const paging = usePaging(sorted, rksFinal ? 'parties-final' : 'customers', rksFinal ? 50 : 15)
   // bookings whose booking party is missing, or is not in the Customers list: Admin links them by hand
   const customerIds = useMemo(() => new Set(allCustomers.map((c) => c.id)), [allCustomers]) // bug 53: all customers, not only the ones the search shows
@@ -399,7 +405,7 @@ export function CustomersPage({ fromMaster = false }: { fromMaster?: boolean } =
                     )}
                   </td>}
                   {!noOwner && show('owner') && <td className="px-3 py-3 text-xs text-text-2">{c.salesOwner}</td>}
-                  {rks && show('open') && <td className="px-3 py-3 font-mono text-xs text-text-2">{stat.get(c.id)?.open ?? 0}</td>}
+                  {rks && show('open') && <td className="px-3 py-3 font-mono text-xs text-text-2">{(stat.get(c.id)?.open ?? 0) + (nv.parties.get(c.id)?.open ?? 0)}</td>}
                   {rks && show('bookings') && <td className="px-3 py-3 font-mono text-xs text-text-2">{countOf(c.id)}</td>}
                   {rksFinal && show('fy') && <td className="px-3 py-3 font-mono text-xs text-text-2">{fyOf.get(c.id) ?? 0}</td>}
                   {rks && show('last') && <td className="px-3 py-3 text-xs text-text-2">{lastBooking(c.id) ? fmtDate(lastBooking(c.id)!) : '—'}</td>}

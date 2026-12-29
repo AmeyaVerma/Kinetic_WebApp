@@ -1,3 +1,4 @@
+import { laterDay } from './nvoccCounts'
 import { decidedStatus } from './bookingFilters'
 import { supabase } from './supabaseClient'
 import { loadRequestDates, compareNewestFirst } from './bookingOrder'
@@ -112,7 +113,7 @@ export const bookingDate = (r: Pick<AgentBooking, 'requestDate' | 'created'>) =>
 /** The four header figures. The Bookings tab lists exactly the rows these are counted from. */
 export function agentStats(rows: AgentBooking[], fy = financialYear()) {
   const inFy = rows.filter((r) => iso(created(r)) >= fy.start && iso(created(r)) <= fy.end)
-  const last = [...rows].sort((a, b) => b.created.localeCompare(a.created))[0] ?? null
+  const last = [...rows].sort((a, b) => bookingDate(b).localeCompare(bookingDate(a)))[0] ?? null // by booking date, as the Agents list
   return {
     bookingsFy: inFy.length,
     activeShipments: rows.filter((r) => !r.closed).length,
@@ -122,7 +123,7 @@ export function agentStats(rows: AgentBooking[], fy = financialYear()) {
 }
 
 /** Part E (final decisions): the extra Agents list columns, worked out on the page so no new SQL is needed for them. */
-export interface AgentListExtras { teuFy: number; lanes: string[]; docs: number }
+export interface AgentListExtras { teuFy: number; lanes: string[]; docs: number; /** the last booking date (request date, else the day it was added), as on the agent's page */ last?: string | null }
 
 /**
  * Per agent: containers (TEU) on bookings made this financial year, the main load ports (top three by bookings, all years) and
@@ -138,8 +139,10 @@ export async function loadAgentListExtras(fy = financialYear()): Promise<Map<str
   const ports = new Map<string, Map<string, number>>()
   const fyIds: string[] = []
   const agentOf = new Map<string, string>()
+  const asked = await loadRequestDates()
   for (const r of rows) {
     agentOf.set(r.id, r.agent_ref)
+    const e = get(r.agent_ref); e.last = laterDay(bookingDate({ requestDate: asked.get(r.id) ?? null, created: r.created_at }), e.last)
     const pol = (r.port_of_loading || r.origin || '').trim()
     if (pol) { const m = ports.get(r.agent_ref) ?? new Map<string, number>(); m.set(pol, (m.get(pol) ?? 0) + 1); ports.set(r.agent_ref, m) }
     const day = new Date(new Date(r.created_at).getTime() + 330 * 60000).toISOString().slice(0, 10)

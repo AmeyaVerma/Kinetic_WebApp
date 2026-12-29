@@ -38,3 +38,5 @@ ff78e1732d3458fa82227fbca1e26e29 4023_clear_for_reuse.sql
 1e1c7529b151127ed607c67e3f821ce1 4024_undo.sql
 df667de7e65a7cea961c7e99c728669c 4025_kl_sell_lines.sql
 3238d20eeabf88126fa75c05c01ea5f8 4025_undo.sql
+b09123f28d4a630f49c8336a8d25c4fa 4041_kl_nvocc_master_counts.sql
+cd9cb67ced4d1a92cdb64578b2cae58d 4041_undo.sql

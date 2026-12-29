@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { NoAccessNote } from '../components/ui/LockPage'
 import { PageHeader } from '../components/ui/PageHeader'
@@ -11,6 +11,7 @@ import { TextInput, Select } from '../components/ui/Field'
 import { supabase } from '../lib/supabaseClient'
 import { fmtDate } from '../lib/dates'
 import { useAuthStore, useCurrentUser } from '../store/useAuthStore'
+import { laterDay, loadNvoccCounts, NO_NV, type NvCounts } from '../lib/nvoccCounts'
 import { AGENT_COLUMNS, agentStatus, financialYear, loadAgentListExtras, type AgentListExtras, type AgentRow, type AgentStatus } from '../lib/agents'
 import { MasterExcelButton } from '../components/masters/MasterExcelButton'
 import { EmptyState } from '../components/ui/EmptyState'
@@ -45,6 +46,7 @@ export function RksAgentsPage({ fromMaster = false }: { fromMaster?: boolean } =
   const financeView = !access.can('agents.list.view') && !(fromMaster && access.can('master.agents.view'))
   const [agents, setAgents] = useState<AgentRow[] | null>(null)
   // B6: the counts come from one database function (rks_agent_booking_stats), not from a copy kept on this page
+  const [nv, setNv] = useState<NvCounts>(NO_NV) // Kinetic: its NVOCC bookings (SQL 4041)
   const [soa, setSoa] = useState<Map<string, string>>(new Map()) // G5: latest SOA month and its status per agent
   const [stats, setStats] = useState<Map<string, { fy: number; total: number; last: string | null }>>(new Map())
   // Redesign 21: open bookings, main contact, KYC and (Admin only, cut in the function) the SOA balance, from rks_agent_list_stats (0633)
@@ -76,18 +78,25 @@ export function RksAgentsPage({ fromMaster = false }: { fromMaster?: boolean } =
     const lm = new Map<string, string>()
     for (const r of (sm.data as { agent_id: string; month: string; status: string }[]) ?? []) if (!lm.has(r.agent_id)) lm.set(r.agent_id, `${String(r.month).slice(0, 7)}: ${r.status}`)
     setSoa(lm)
+    const nvc = kinetic ? await loadNvoccCounts() : NO_NV
+    setNv(nvc)
     const st = await supabase.rpc('rks_agent_booking_stats')
     setStats(new Map(((st.data as { agent_id: string; bookings_fy: number; bookings_total: number; last_booking: string | null }[]) ?? []).map((r) => [r.agent_id, { fy: r.bookings_fy, total: r.bookings_total, last: r.last_booking }])))
     const l2 = await supabase.rpc('rks_agent_list_stats')
     if (kinetic) { const o = await loadAgentsOverview(); setKlo(o.missing ? null : o.rows) }
     if (rks) void loadAgentListExtras().then(setEx).catch(() => setEx(new Map()))
     setLsOk(!l2.error)
-    if (!l2.error) setLs(new Map(((l2.data as { agent_id: string; open_bookings: number; main_contact: string | null; main_contact_email: string | null; kyc_on_file: boolean; soa_balance: number | null }[]) ?? []).map((r) => [r.agent_id, { open: r.open_bookings, contact: r.main_contact, email: r.main_contact_email, kyc: r.kyc_on_file, soa: r.soa_balance === null ? null : Number(r.soa_balance) }])))
+    if (!l2.error) setLs(new Map(((l2.data as { agent_id: string; open_bookings: number; main_contact: string | null; main_contact_email: string | null; kyc_on_file: boolean; soa_balance: number | null }[]) ?? []).map((r) => [r.agent_id, { open: r.open_bookings + (nvc.agents.get(r.agent_id)?.open ?? 0), contact: r.main_contact, email: r.main_contact_email, kyc: r.kyc_on_file, soa: r.soa_balance === null ? null : Number(r.soa_balance) }])))
   }, [financeView, kinetic, rks])
   useEffect(() => { void load() }, [load])
 
   const fy = financialYear()
-  const perAgent = stats
+  // freight and NVOCC bookings together, with the booking date the agent's own page shows
+  const perAgent = useMemo(() => new Map([...new Set([...stats.keys(), ...nv.agents.keys()])].map((id) => {
+    const s = stats.get(id), n = nv.agents.get(id)
+    return [id, { fy: (s?.fy ?? 0) + (n?.fy ?? 0), total: (s?.total ?? 0) + (n?.total ?? 0), last: laterDay(ex.get(id)?.last ?? s?.last, n?.last) }] as const
+  })), [stats, nv, ex])
+  const teuOf = (id: string) => (ex.get(id)?.teuFy ?? 0) + (nv.agents.get(id)?.teu ?? 0)
 
   // F5 (K15): test agents are flagged, not deleted, and stay out of the default view; the country filter lists real countries only.
   // 114: only an Admin can bring test agents into the list; staff never see them or the switch
@@ -118,7 +127,7 @@ export function RksAgentsPage({ fromMaster = false }: { fromMaster?: boolean } =
       ...(isAdmin ? { 'Open NVOCC SOA': klo.get(a.id)?.openSoa ?? '' } : {}) } : {}) }))
   const xlHeaders = ['Agent', 'Based in', 'Main contact', 'Main contact email', 'Short code', 'Status', `Booked FY ${fy.label}`, 'Containers (TEU) this FY', 'Open now', ...(isAdmin ? ['SOA balance (USD)'] : []), 'KYC', 'Documents', 'Lanes', 'Last booking date', 'Last SOA']
   const xlRows = () => shown.map((a) => [a.name, [a.city, a.country].filter(Boolean).join(', '), ls.get(a.id)?.contact ?? '', ls.get(a.id)?.email ?? '', a.code ?? '', agentStatus(a), perAgent.get(a.id)?.fy ?? 0,
-    ex.get(a.id)?.teuFy ?? 0, ls.get(a.id)?.open ?? 0, ...(isAdmin ? [ls.get(a.id)?.soa ?? ''] : []), ls.get(a.id)?.kyc ? 'On file' : 'Missing', ex.get(a.id)?.docs ?? 0,
+    teuOf(a.id), ls.get(a.id)?.open ?? 0, ...(isAdmin ? [ls.get(a.id)?.soa ?? ''] : []), ls.get(a.id)?.kyc ? 'On file' : 'Missing', ex.get(a.id)?.docs ?? 0,
     (ex.get(a.id)?.lanes ?? []).join(', '), perAgent.get(a.id)?.last ? fmtDate(perAgent.get(a.id)!.last!) : '', soa.get(a.id) ?? ''])
   const setRole = async (id: string, r: string) => {
     setActMsg('')
@@ -182,7 +191,7 @@ export function RksAgentsPage({ fromMaster = false }: { fromMaster?: boolean } =
                       <button className="ml-2 text-[11px] font-semibold text-link hover:underline" onClick={async (e) => { e.stopPropagation(); setActMsg(''); const { error } = await supabase.from('agents').update({ review_status: 'Ready' }).eq('id', a.id); setActMsg(error ? `${a.name}: ${error.message}` : `${a.name} activated.`); if (!error) void load() }}>Activate</button>
                     )}</td>}
                     {show('fy') && <td className="px-3 py-3 text-right font-mono text-xs">{!access.can('agents.money_totals.view') ? '—' : s?.fy ?? 0}</td>}
-                    {show('open') && <td className="px-3 py-3 text-right font-mono text-xs">{!access.can('agents.money_totals.view') ? '—' : ls.get(a.id)?.open ?? 0}</td>}{show('soabal') && isAdmin && <td className="px-3 py-3 text-right font-mono text-xs">{ls.get(a.id)?.soa == null ? '—' : rks ? <Link to={openAgent(a.id, 'money')} onClick={(e) => e.stopPropagation()} className="text-link hover:underline" title="Open this agent's SOA">{amountIn('USD', ls.get(a.id)?.soa, 0)}</Link> : amountIn('USD', ls.get(a.id)?.soa, 0)}</td>}{show('kyc') && <td className="px-3 py-3">{!lsOk ? <span className="text-xs text-text-muted" title="KYC could not be read just now">—</span> : ls.get(a.id)?.kyc ? <Badge tone="success" label="On file" /> : <Badge tone="neutral" label="Missing" />}</td>}{rks && show('docs') && <td className="px-3 py-3">{(ex.get(a.id)?.docs ?? 0) > 0 ? <Badge tone="success" label={`${ex.get(a.id)?.docs} on file`} /> : <Badge tone="neutral" label="None" />}</td>}{rks && show('teu') && <td className="px-3 py-3 text-right font-mono text-xs">{!access.can('agents.money_totals.view') ? '—' : ex.get(a.id)?.teuFy ?? 0}</td>}{rks && show('lanes') && <td className="px-3 py-3 text-xs text-text-2">{(ex.get(a.id)?.lanes ?? []).join(', ') || '—'}</td>}{show('last') && <td className="px-5 py-3 text-xs text-text-2">{!access.can('agents.money_totals.view') ? '—' : s?.last ? fmtDate(s.last) : '—'}</td>}
+                    {show('open') && <td className="px-3 py-3 text-right font-mono text-xs">{!access.can('agents.money_totals.view') ? '—' : ls.get(a.id)?.open ?? 0}</td>}{show('soabal') && isAdmin && <td className="px-3 py-3 text-right font-mono text-xs">{ls.get(a.id)?.soa == null ? '—' : rks ? <Link to={openAgent(a.id, 'money')} onClick={(e) => e.stopPropagation()} className="text-link hover:underline" title="Open this agent's SOA">{amountIn('USD', ls.get(a.id)?.soa, 0)}</Link> : amountIn('USD', ls.get(a.id)?.soa, 0)}</td>}{show('kyc') && <td className="px-3 py-3">{!lsOk ? <span className="text-xs text-text-muted" title="KYC could not be read just now">—</span> : ls.get(a.id)?.kyc ? <Badge tone="success" label="On file" /> : <Badge tone="neutral" label="Missing" />}</td>}{rks && show('docs') && <td className="px-3 py-3">{(ex.get(a.id)?.docs ?? 0) > 0 ? <Badge tone="success" label={`${ex.get(a.id)?.docs} on file`} /> : <Badge tone="neutral" label="None" />}</td>}{rks && show('teu') && <td className="px-3 py-3 text-right font-mono text-xs">{!access.can('agents.money_totals.view') ? '—' : teuOf(a.id)}</td>}{rks && show('lanes') && <td className="px-3 py-3 text-xs text-text-2">{(ex.get(a.id)?.lanes ?? []).join(', ') || '—'}</td>}{show('last') && <td className="px-5 py-3 text-xs text-text-2">{!access.can('agents.money_totals.view') ? '—' : s?.last ? fmtDate(s.last) : '—'}</td>}
                     {show('soa') && <td className="px-3 py-3 text-xs text-text-2">{soa.get(a.id) ?? '—'}</td>}
                     {klo && <KlAgentCells o={klo.get(a.id)} role={roleOf(a.id)} show={show} isAdmin={isAdmin} onRole={(r) => void setRole(a.id, r)} />}
                   </tr>
