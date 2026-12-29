@@ -34,7 +34,7 @@ Reading:
 Who may do what. The invoice, tax and number rules. Existing records. A booking with an old odd value can still be saved: only the value being changed is judged. Fedrex.
 
 ## Database changes and order
-`4040_booking_checks.sql` first or after the website, both work. It changes guard_ff_key_after_invoice, guard_voyage_dates, tick_ff_step, rks_lane_memory, rks_lane_memory_new; it adds booking_money_made, guard_nv_booking_checks, guard_ff_booking_checks, nvocc_boxes_on and the column bookings.edit_reason. It stops by itself if one of the functions is not as expected, and when it was already run.
+`4040_booking_checks.sql` first or after the website, both work. It changes guard_ff_key_after_invoice, guard_voyage_dates, tick_ff_step, rks_lane_memory, rks_lane_memory_new, _kl_change_lines (the reason shows in the history); it adds booking_money_made, guard_nv_booking_checks, guard_ff_booking_checks, nvocc_boxes_on and the column bookings.edit_reason. It stops by itself if one of the functions is not as expected, and when it was already run.
 One side effect: joining two records of the same customer is no longer refused because a freight booking has an invoice.
 
 ## Functions to deploy

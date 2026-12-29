@@ -1,4 +1,4 @@
--- Undo 4040: the checks go, the five functions are as before. No booking is changed; the reasons typed in bookings.edit_reason stay in the History of each booking. Put the website back first.
+-- Undo 4040: the checks go, the six functions are as before. No booking is changed; the reasons typed in bookings.edit_reason stay in the History of each booking. Put the website back first.
 set local lock_timeout = '5s';
 do $u$ declare r record; begin
   if not exists (select 1 from public._functions_before where migration = 4040 and signature = '(done)') then raise exception '4040 is not there. Nothing was changed.'; end if;

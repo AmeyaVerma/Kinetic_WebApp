@@ -39,6 +39,8 @@ end'],
     end if;'],
     ['public.rks_lane_memory_new(uuid,uuid,uuid)',
      'coalesce(r.s, 0), coalesce(r.b, 0), coalesce(r.rb, 0)', 'nullif(r.s, 0), nullif(r.b, 0), nullif(r.rb, 0)'],
+    ['public._kl_change_lines(text,text,jsonb,jsonb)', '"booking_party_id":"Customer","booking_date"', '"booking_party_id":"Customer","edit_reason":"Reason for the change","booking_date"'], -- 4040: the reason shows in the history
+    ['public._kl_change_lines(text,text,jsonb,jsonb)', 'if k = ''msds_path'' then', 'if k = ''edit_reason'' then b := null; elsif k = ''msds_path'' then'],
     ['public.rks_lane_memory(uuid)', '', '']] loop
     d := pg_get_functiondef(e[1]::regprocedure);
     if not exists (select 1 from public._functions_before where migration = 4040 and signature = e[1]) then

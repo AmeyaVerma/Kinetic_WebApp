@@ -260,7 +260,7 @@ export const HISTORY_LABEL: Record<string, string> = {
   planned_gate_open: 'Gate open', planned_gate_close: 'Gate close', planned_si_cutoff: 'SI cut-off', planned_vgm_cutoff: 'Dock cut-off',
   planned_cy_cutoff: 'CY cut-off', cro_valid_till: 'CRO valid till', shipped_on_board: 'Shipped on board', container_qty: 'Boxes',
   number_of_containers: 'Number of containers', size_of_container: 'Box size', container_type: 'Container type', canvassed_by_agent_id: 'Canvassed by',
-  costing_later: 'Costing later', is_test: 'Test booking', rolled_count: 'Times rolled', freight_terms: 'Freight terms', freight_payable_at: 'Freight payable at',
+  costing_later: 'Costing later', edit_reason: 'Reason for the change', is_test: 'Test booking', rolled_count: 'Times rolled', freight_terms: 'Freight terms', freight_payable_at: 'Freight payable at',
 }
 /** Columns that hold a day, shown without a time even when stored as a timestamp. */
 export const DATE_ONLY_COLUMNS = new Set(['etd', 'eta', 'planned_gate_open', 'planned_gate_close', 'planned_si_cutoff', 'planned_vgm_cutoff', 'planned_cy_cutoff',

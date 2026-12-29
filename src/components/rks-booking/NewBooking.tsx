@@ -613,7 +613,7 @@ function RatesStep({ form, set }: { form: Form; set: <K extends keyof Form>(k: K
                         <input className={`bk-input bk-mono text-right ${AMT[k]} ${off !== null ? 'border-warn ring-1 ring-warn/60' : ''}`} inputMode="decimal" aria-label={`${k} per ${r.type}`} value={r[k] ?? ''} onChange={(e) => upd(r.type, k, e.target.value)} />
                         {off !== null && <p className="mt-1 text-right text-[10px] font-semibold text-warn">Should be {usd(off)}</p>}
                         {belowZero(r[k]) && <p className="bk-danger mt-1 text-right text-[10px]" role="alert">Not below zero</p>}
-                        {k === 'sell' && lossPerBox(optNum(r.sell), optNum(r.buy), optNum(r.incentive)) !== null && <p className="mt-1 text-right text-[10px] font-semibold text-warn" role="status">Below buy by {usd(lossPerBox(optNum(r.sell), optNum(r.buy), optNum(r.incentive)))} a container</p>}
+                        {k === 'sell' && lossPerBox(optNum(r.sell), optNum(r.buy), optNum(r.incentive)) !== null && <p className="bk-warning mt-1 whitespace-nowrap text-right text-[11px] font-semibold" role="status">{usd(lossPerBox(optNum(r.sell), optNum(r.buy), optNum(r.incentive)))} loss each</p>}
                       </td>
                     )
                   })}
