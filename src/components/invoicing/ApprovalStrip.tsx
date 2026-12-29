@@ -1,7 +1,9 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { APPROVALS_PATH, stateLine, takeBack, toRedo, type ApprovalState } from '../../lib/invoiceApprovals'
 import { ApprovalNotes, ApprovalSteps } from './ApprovalSteps'
+import { checkInvoice, FaultList, type Fault } from './InvoiceFaults'
+import { CHECK_FAILED } from '../../lib/invoiceReason'
 import { useOpsRole } from '../ops/role'
 
 /** On the invoice itself: who has approved it, whose turn it is, and the comment when it came back. Nothing shows until it is sent once. */
@@ -36,7 +38,20 @@ export function ApprovalStrip({ state, onChanged, final }: { /** it is a tax inv
       </div>
       {r.final_error && <p className="text-[13px] text-danger">{r.final_error}</p>}
       {(redo || r.sent_note || r.people.some((p) => p.comment) || !!r.comments?.length) && <ApprovalNotes r={r} />}
+      {redo && r.status === 'Rejected' && !r.people.some((p) => p.decision === 'Rejected' && p.comment) && <WithoutComment state={state} />}
       {err && <p role="alert" className="text-[13px] text-danger">{err}</p>}
     </div>
   )
+}
+
+/** Sent back without a comment, which stays allowed: the maker then reads here what does not match the booking, with his own rights, and need not call to ask why. */
+function WithoutComment({ state }: { state: ApprovalState }) {
+  const [faults, setFaults] = useState<Fault[]>([])
+  useEffect(() => {
+    let live = true
+    void checkInvoice(state.invoice_id).then((c) => { if (live) setFaults((c?.faults ?? []).filter((f) => f.topic !== CHECK_FAILED)) })
+    return () => { live = false }
+  }, [state])
+  if (!faults.length) return null
+  return <div data-testid="rejected-without-comment" className="space-y-1.5"><p className="text-[13px] text-muted">No reason was written. This does not match the booking:</p><FaultList faults={faults} /></div>
 }

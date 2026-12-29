@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { AlertTriangle, ArrowLeft, ArrowRight, CheckCircle2, ChevronDown, GitCompare, MessageSquare, PanelLeftOpen } from 'lucide-react'
 import { Button } from '../ui/Button'
+import { useSettled } from './useSettled'
 import { ApprovalNotes, ApprovalSteps } from '../invoicing/ApprovalSteps'
 import { fmtDayTime } from '../ui/format'
 import type { ApprovalBase } from '../../lib/invoiceApprovals'
@@ -55,26 +56,35 @@ export function ReviewFrame({ r, what, party, line, end, full, wide, onWide, onC
         </div>
       )}
       {children}
-      <footer className="space-y-2 border-t border-border bg-surface px-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-2.5 md:px-5 md:pb-4">{footer}</footer>
+      <footer className="shrink-0 space-y-2 border-t border-border bg-surface px-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-2.5 md:px-5 md:pb-4">{footer}</footer>
     </section>
   )
 }
 
 /** The comment, Reject and Approve, in the same places for every document. */
-export function DecideBar({ comment, onComment, busy, onReject, onApprove, blocked, busyWhy = 'One moment', label = 'Comment, optional', placeholder = 'Add a comment (optional)', extra, grey = false }: {
+export function DecideBar({ comment, onComment, busy, onReject, onApprove, blocked, busyWhy = 'One moment', label = 'Comment, optional', placeholder = 'Add a comment (optional)', extra, grey = false, rejecting }: {
   comment: string; onComment: (v: string) => void; busy: 'yes' | 'no' | string | null; onReject: () => void; onApprove: () => void; /** why it cannot be approved yet, in words */ blocked: string | null; busyWhy?: string
   label?: string; placeholder?: string; /** one more button before the two */ extra?: ReactNode; /** Approve also looks switched off while it is blocked */ grey?: boolean
+  /** a rejection cannot be taken back: the words shown for the second press, in place. Without it one press rejects (the BL asks for a comment instead) */ rejecting?: ReactNode
 }) {
+  const settled = useSettled()
+  const [sure, setSure] = useState(false)
+  // the button itself lets no second press through within 0.7 s, so a double click never answers its own question
+  const reject = () => { if (rejecting && !sure) { setSure(true); return } onReject() }
+  const wait = 'One moment, this one has just opened'
   return (
+    <div onKeyDown={(e) => { if (e.key === 'Escape' && sure) { e.stopPropagation(); setSure(false) } }}>
+    {sure && <p role="status" data-testid="approval-sure" className="mb-2 flex items-start gap-1.5 text-fs-body text-text"><AlertTriangle size={16} className="mt-0.5 shrink-0 text-warning" aria-hidden="true" /><span className="min-w-0">{rejecting} <button type="button" className="ml-1 min-h-6 font-semibold text-link hover:underline" onClick={() => setSure(false)}>Do not reject</button></span></p>}
     <div className="space-y-2 lg:flex lg:items-stretch lg:gap-2.5 lg:space-y-0">
       {/* 16 px text: an iPhone zooms the whole page into any smaller box */}
       <textarea value={comment} onChange={(e) => onComment(e.target.value)} rows={1} maxLength={1000} aria-label={label} placeholder={placeholder}
         className="block w-full min-w-0 resize-none lg:flex-1 rounded-input border border-border bg-surface px-3 py-2.5 text-[16px] leading-snug text-text focus:border-accent focus:outline-none" data-testid="approval-comment" />
       <div className={`flex gap-2.5 ${extra ? 'lg:w-[420px]' : 'lg:w-[300px]'} lg:shrink-0`}>
         {extra}
-        <Button variant="secondary" className={`${BIG_BUTTON} !border-danger !text-danger`} disabled={!!busy} why="One moment" onClick={onReject} data-testid="approval-reject">{busy === 'no' ? 'Rejecting…' : 'Reject'}</Button>
-        <Button className={`${BIG_BUTTON} ${grey ? 'disabled:opacity-50' : ''}`} disabled={!!busy || !!blocked} why={blocked ?? busyWhy} onClick={onApprove} data-testid="approval-approve">{busy === 'yes' ? 'Approving…' : 'Approve'}</Button>
+        <Button variant="secondary" className={`${BIG_BUTTON} !border-danger ${sure ? '!bg-danger !text-white' : '!text-danger'}`} disabled={!!busy || !settled} why={busy ? 'One moment' : wait} onClick={reject} data-testid="approval-reject">{busy === 'no' ? 'Rejecting…' : sure ? 'Yes, reject' : 'Reject'}</Button>
+        <Button className={`${BIG_BUTTON} ${grey ? 'disabled:opacity-50' : ''}`} disabled={!!busy || !!blocked || !settled} why={blocked ?? (settled ? busyWhy : wait)} onClick={onApprove} data-testid="approval-approve">{busy === 'yes' ? 'Approving…' : 'Approve'}</Button>
       </div>
+    </div>
     </div>
   )
 }
@@ -82,13 +92,13 @@ export function DecideBar({ comment, onComment, busy, onReject, onApprove, block
 /** Above the document: what is wrong, open at once; or one quiet line when nothing is. */
 export function CheckFold({ label, n, bad, good, open, onOpen, testId, children }: { label: string; n: number; bad: string; good: string; open: boolean; onOpen: (v: boolean) => void; testId: string; children: ReactNode }) {
   return (
-    <section aria-label={label} data-testid={testId} className={`border-b border-border px-3 md:px-5 ${n ? 'bg-ers' : ''}`}>
-      <button type="button" onClick={() => onOpen(!open)} aria-expanded={open} className="flex min-h-11 w-full items-center gap-2 text-left text-[14px]">
+    <section aria-label={label} data-testid={testId} className={`flex min-h-11 flex-col border-b border-border px-3 md:px-5 ${n ? 'bg-ers' : ''}`}>
+      <button type="button" onClick={() => onOpen(!open)} aria-expanded={open} className="flex min-h-11 w-full shrink-0 items-center gap-2 text-left text-[14px]">
         {n ? <AlertTriangle size={17} className="shrink-0 text-danger" aria-hidden="true" /> : <CheckCircle2 size={17} className="shrink-0 text-ok" aria-hidden="true" />}
         <span className={`min-w-0 flex-1 font-semibold ${n ? 'text-danger' : 'text-text'}`}>{n ? bad : good}</span>
         <ChevronDown size={17} aria-hidden="true" className={`shrink-0 text-text-muted transition-transform ${open ? 'rotate-180' : ''}`} />
       </button>
-      {open && <div className="max-h-[32vh] space-y-2.5 overflow-y-auto pb-3">{children}</div>}
+      {open && <div className="max-h-[32vh] min-h-0 space-y-2.5 overflow-y-auto pb-3">{children}</div>}
     </section>
   )
 }
@@ -98,14 +108,14 @@ export function ChangesFold({ list, at }: { list: Change[]; at: string }) {
   const [open, setOpen] = useState(() => window.innerWidth >= 1024) // closed on a phone, where the document needs the room; the count shows
   const n = list.length
   return (
-    <section aria-label="What changed since it was last sent" data-testid="approval-changes" className="border-b border-border px-3 md:px-5">
-      <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="flex min-h-11 w-full items-center gap-2 text-left text-[14px]">
+    <section aria-label="What changed since it was last sent" data-testid="approval-changes" className="flex min-h-11 flex-col border-b border-border px-3 md:px-5">
+      <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="flex min-h-11 w-full shrink-0 items-center gap-2 text-left text-[14px]">
         <GitCompare size={17} className="shrink-0 text-accent" aria-hidden="true" />
         <span className="min-w-0 flex-1 font-semibold text-text">{n ? `${n} change${n === 1 ? '' : 's'} since it was sent on ${fmtDayTime(at)}` : `Sent again with no change since ${fmtDayTime(at)}`}</span>
         {n > 0 && <ChevronDown size={17} aria-hidden="true" className={`shrink-0 text-text-muted transition-transform ${open ? 'rotate-180' : ''}`} />}
       </button>
       {open && n > 0 && (
-        <ul className="max-h-[28vh] space-y-1.5 overflow-y-auto pb-3 text-[14px] leading-snug">
+        <ul className="max-h-[28vh] min-h-0 space-y-1.5 overflow-y-auto pb-3 text-[14px] leading-snug">
           {list.map((c, i) => (
             <li key={i} className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
               <span className="min-w-0 break-words font-medium text-text">{c.what}</span>
