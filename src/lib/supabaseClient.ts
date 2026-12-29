@@ -4,6 +4,7 @@ import { withTimeout } from './fetchTimeout'
 import { isActionCall } from './actionCalls'
 import { actionLost, tookTooLong } from './connectionNote'
 import { previewBlocks, PREVIEW_MESSAGE } from './previewGuard'
+import { previewRefused } from './previewNote'
 import { withCompanyHeader } from './portalHost'
 import { VIEW_AS_HEADER, VIEW_MESSAGE, viewBlocks, viewHeader } from './portalView'
 import { watchedFetch } from './saveFeedback'
@@ -41,7 +42,10 @@ export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
     fetch: (input, init) => {
       const url = typeof input === 'string' ? input : input instanceof URL ? input.href : (input as Request).url
       const method = init?.method ?? (typeof input === 'object' && 'method' in input ? (input as Request).method : 'GET')
-      if (previewBlocks(url, method)) return Promise.resolve(new Response(JSON.stringify({ message: PREVIEW_MESSAGE, code: 'PREVIEW_VIEW_ONLY' }), { status: 403, headers: { 'Content-Type': 'application/json' } }))
+      if (previewBlocks(url, method)) { // through watchedFetch, so the pressed button never shows the tick of a save
+        if (isActionCall(url, method)) previewRefused()
+        return watchedFetch(url, method, () => Promise.resolve(new Response(JSON.stringify({ message: PREVIEW_MESSAGE, code: 'PREVIEW_VIEW_ONLY' }), { status: 403, headers: { 'Content-Type': 'application/json' } })))
+      }
       if (viewBlocks(url, method)) return Promise.resolve(new Response(JSON.stringify({ message: VIEW_MESSAGE, error: VIEW_MESSAGE, code: 'PREVIEW_VIEW_ONLY' }), { status: 403, headers: { 'Content-Type': 'application/json' } }))
       const view = viewHeader(url)
       if (view) { const headers = new Headers(init?.headers); headers.set(VIEW_AS_HEADER, view); init = { ...init, headers } }

@@ -14,7 +14,7 @@ import { useDataStore } from '../../store/useDataStore'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import type { Booking } from '../../lib/types'
 import { useCompanyKind } from '../../lib/company'
-import { useAccess } from '../../lib/access'
+import { useAccess, useRoleOnlyView } from '../../lib/access'
 
 /**
  * Edit / Save for a saved booking.
@@ -87,9 +87,9 @@ export function BookingEditProvider({
   const user = useCurrentUser()
   const viewAsRole = useAuthStore((s) => s.viewAsRole)
   const isAdmin = (viewAsRole ?? user?.role) === 'admin'
-  const access = useAccess()
+  const access = useAccess(), roleOnly = useRoleOnlyView()
   const kinetic = useCompanyKind() === 'kinetic'
-  const nvoccWriter = kinetic && !viewAsRole && (access.can('kb.shipment.use') || access.can('kbookings.nvocc_new.use') || access.can('kb.overview.use'))
+  const nvoccWriter = kinetic && !roleOnly && (access.can('kb.shipment.use') || access.can('kbookings.nvocc_new.use') || access.can('kb.overview.use'))
   const canEdit = isAdmin || nvoccWriter
   const approvalPath = !canEdit && !kinetic
 

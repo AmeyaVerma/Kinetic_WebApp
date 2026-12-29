@@ -116,6 +116,7 @@ export async function saveCapacity(partyId: string, boxes: number | null, by: st
 /**
  * Convert to booking: the New booking form's draft payload, filled from the enquiry (same keys as NewBooking's form).
  * enquiryId travels with it so the booking, once confirmed, is linked back and the enquiry marked Won.
+ * The enquiry's comment never does (kr/072): Notes is the first comment the team reads, and enquiries are for Admins only. The form offers it as a copy.
  */
 export function bookingDraftFrom(e: Enquiry): Record<string, unknown> {
   const pick = (id: string | null, name: string | null) => ({ id: id ?? null, name: name ?? '' })
@@ -123,7 +124,7 @@ export function bookingDraftFrom(e: Enquiry): Record<string, unknown> {
   // audit F192: the quoted rate lands in Sell. A booking's rates are in USD, so a quote in another currency stays a note and is not turned into a number
   const quoted = ratesOf(e), usd = (e.quoted_currency || 'USD') === 'USD'
   const rates = usd ? quoted.map((r) => ({ type: r.type, sell: String(r.rate), buy: '', paid: '', rebate: '', incentive: '' })) : []
-  const note = [`From enquiry ${e.enquiry_no}.`, e.shipper_name ? `Shipper: ${e.shipper_name}.` : '', !usd && quoted.length ? `Quoted in ${e.quoted_currency}, see the enquiry.` : '', e.containers.some((c) => c.free != null) ? `Free days at destination: ${e.containers.filter((c) => c.free != null).map((c) => `${c.type} ${c.free}`).join(', ')}.` : '', e.comments ?? ''].filter(Boolean).join(' ')
+  const note = [`From enquiry ${e.enquiry_no}.`, e.shipper_name ? `Shipper: ${e.shipper_name}.` : '', !usd && quoted.length ? `Quoted in ${e.quoted_currency}, see the enquiry.` : '', e.containers.some((c) => c.free != null) ? `Free days at destination: ${e.containers.filter((c) => c.free != null).map((c) => `${c.type} ${c.free}`).join(', ')}.` : ''].filter(Boolean).join(' ')
   return {
     bookingType: e.direction, mode: 'Sea FCL', customer: pick(e.customer_party_id, e.customer_name), agent: pick(e.agent_id, e.agent_name),
     loading: pick(e.pol_id, e.pol), destination: pick(e.pod_id, e.pod), fpod: pick(e.fpod_id, e.fpod),

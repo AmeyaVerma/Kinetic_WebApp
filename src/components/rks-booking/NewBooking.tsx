@@ -26,6 +26,7 @@ import { cutoffToSave } from '../../lib/rksCutoff'
 import { cleanContainerNo, containerNoFormatProblem } from '../../lib/entryRules'
 import { bigMoves, dateProblem } from '../../lib/bookingDates'
 import { useFeature } from '../../lib/features'
+import { loadEnquiry } from '../../lib/enquiries'
 import { useSailingDates } from './SailingDates'
 import { ContainerNoTick } from '../ui/ContainerNoTick'
 
@@ -113,6 +114,16 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
   const [step, setStep] = useState(0)
   const stepList = useRef<HTMLOListElement>(null)
   useStepFocus(stepList, step)
+  // kr/072: the enquiry's own comment, read again here and never kept in the draft, which staff can open
+  const [enqComment, setEnqComment] = useState('')
+  const enquiryId = open && admin ? form.enquiryId : ''
+  useEffect(() => {
+    setEnqComment('')
+    if (!enquiryId) return
+    let on = true
+    void loadEnquiry(enquiryId).then((e) => { if (on) setEnqComment((e?.comments ?? '').trim()) }, () => undefined)
+    return () => { on = false }
+  }, [enquiryId])
   const [draftId, setDraftId] = useState<string | null>(null)
   const [savedAt, setSavedAt] = useState<string | null>(null)
   const [saveErr, setSaveErr] = useState('')
@@ -384,6 +395,7 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
                   </Field>
                   <Field label="Customer reference"><input className="bk-input" value={form.customerRef} onChange={(e) => set('customerRef', e.target.value)} /></Field>
                   <Field label="Notes" wide><textarea className="bk-input" rows={2} value={form.notes} onChange={(e) => set('notes', e.target.value)} placeholder="Shown to the team as the first comment" /></Field>
+                  {admin && enqComment && !form.notes.includes(enqComment) && <p className="bk-muted text-[11px] sm:col-span-2" data-testid="enquiry-comment">Your comment on the enquiry, not shown to the team: “{enqComment}” <button type="button" className="font-semibold text-link hover:underline" onClick={() => set('notes', [form.notes.trim(), enqComment].filter(Boolean).join(' '))}>Copy it for the team</button></p>}
                 </div>
               </BkCard>
             )}
