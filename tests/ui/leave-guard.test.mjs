@@ -17,6 +17,8 @@ assert.equal(questionFor([g(false), g(true), g(true, 'all')], A, B, 'link'), 'q-
 const hold = () => {}, own = { ...g(true, (a, b, how) => how !== 'app' || b.search.includes('tab=container')), hold }
 assert.equal(guardFor([own], A, TAB, 'app')?.hold, hold); assert.equal(guardFor([own], A, { ...A, search: '?tab=shipment&q=1' }, 'app'), null, 'a filter in the address does not ask')
 assert.equal(guardFor([own], A, { ...A, search: '?tab=shipment&q=1' }, 'link'), own); assert.equal(guardFor([own], A, B, 'app'), own)
+assert.equal(guardFor([own], A, A, 'back'), own, 'Back over the step the form added itself: same address, and the form goes'); assert.equal(guardFor([own], A, A, 'link'), null)
+for (const x of [undefined, 'links', 'all']) assert.equal(guardFor([g(true, x)], A, A, 'back'), null, 'a form that stays on its address is not asked')
 assert.equal(stepBack(5, 4), 1); assert.equal(stepBack(4, 5), -1); assert.equal(stepBack(5, 3), 2); assert.equal(stepBack(undefined, 3), 1)
 assert.ok(/import '\.\/lib\/leaveGuard'/.test(readFileSync('src/main.tsx', 'utf8')), 'main.tsx loads the guard before the router, or Back is not asked')
 console.log('leaving a form: passed')

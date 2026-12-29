@@ -19,8 +19,10 @@ export interface At { path: string; search: string }
 /** The form that asks before going from `a` to `b`, or null. Pure; tested in tests/ui/leave-guard.test.mjs. */
 export function guardFor(guards: Iterable<Guard>, a: At, b: At, how: How): Guard | null {
   const page = a.path !== b.path
-  if (!page && a.search === b.search) return null
-  for (const g of guards) if ((page || g.search === 'all' || (g.search === 'links' && how !== 'app') || (typeof g.search === 'function' && g.search(a, b, how))) && g.dirty()) return g
+  // Back can land on the same address: opening a form can add a step of its own (the invoice), and going back over it closes the form. Only such a form is asked.
+  const same = !page && a.search === b.search
+  if (same && how !== 'back') return null
+  for (const g of guards) if ((page || (!same && (g.search === 'all' || (g.search === 'links' && how !== 'app'))) || (typeof g.search === 'function' && g.search(a, b, how))) && g.dirty()) return g
   return null
 }
 /** The question itself. */
@@ -59,6 +61,7 @@ function install(n: Nav) {
   // before the router hears of it: when the person stays, the browser is put back where it was
   const pop = (e: PopStateEvent) => {
     if (returning) { returning = false; e.stopImmediatePropagation(); note(); return }
+    if (idx === window.history.state?.idx && at.path === here().path && at.search === here().search) return // no step was taken
     const by = stepBack(idx, window.history.state?.idx)
     if (mayGo(at, here(), 'back', () => window.history.go(-by))) { note(); return }
     e.stopImmediatePropagation()
