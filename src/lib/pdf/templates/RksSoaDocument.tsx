@@ -1,7 +1,7 @@
 import { Document, Page, Text, View } from '@react-pdf/renderer'
 import type { Fonts } from './InvoiceDocument'
 import { C, CW_LANDSCAPE, ContentW, Footer, Grid, KV, LH, Letterhead, PAGE_PAD, Section, Table, TitleRow, px, sz, weightOf, type CompanyBlock } from './docKit'
-import { amt, dmy, type FileSheet, type RebateInvoice } from '../../rksSoa'
+import { amt, dmy, type FileSheet, type NoteBl, type RebateInvoice } from '../../rksSoa'
 
 const text = (v: string | number | null | undefined) => (typeof v === 'number' ? amt(v) : v ?? '')
 
@@ -37,9 +37,17 @@ export function RksSoaDocument({ f, logo, company, title, sub, refs, sheets, dra
 
 /** The lines of a note that names its House BLs below: the BL stands on a line only when the lines are for different BLs. */
 function NoteLines({ w, inv, cur }: { w: ReturnType<typeof weightOf>; inv: RebateInvoice; cur: string }) {
-  const per = inv.bls!.length > 1 && inv.lines.some((l) => l.bl), sum = { label: `Amount (${cur})`, w: '22%', right: true }
-  return per ? <Table w={w} cols={[{ label: 'For', w: '48%' }, { label: 'HBL no.', w: '30%' }, sum]} rows={inv.lines.map((l) => [l.what, l.bl ?? 'All below', amt(l.amount)])} total={['Total', '', amt(inv.amount)]} />
+  const per = inv.bls!.length > 1 && inv.lines.some((l) => l.ref), sum = { label: `Amount (${cur})`, w: '22%', right: true }
+  return per ? <Table w={w} cols={[{ label: 'For', w: '48%' }, { label: 'HBL no.', w: '30%' }, sum]} rows={inv.lines.map((l) => [l.what, l.bl ?? (l.ref ? `${l.ref}, HBL pending` : 'All below'), amt(l.amount)])} total={['Total', '', amt(inv.amount)]} />
     : <Table w={w} cols={[{ label: 'For', w: '78%' }, sum]} rows={inv.lines.map((l) => [l.what, amt(l.amount)])} total={['Total', amt(inv.amount)]} />
+}
+
+/** Always on a debit note to an agent, per shipment: our booking no., the line's booking no. (freight only: on NVOCC we are the line), HBL no. and the containers. */
+function NoteShipments({ w, bls }: { w: ReturnType<typeof weightOf>; bls: NoteBl[] }) {
+  const line = bls.some((b) => b.line_no != null)
+  const boxes = (b: NoteBl) => { const mixed = new Set(b.boxes.map((x) => x.size)).size > 1; return b.boxes.filter((x) => x.no).map((x) => (mixed && x.size ? `${x.no} (${x.size})` : x.no)).join(', ') || 'Pending' }
+  return <Table w={w} cols={[{ label: 'Booking no.', w: line ? '16%' : '17%' }, ...(line ? [{ label: 'Line bkg no.', w: '14%' }] : []), { label: 'HBL no.', w: line ? '18%' : '21%' }, { label: 'POL to POD', w: line ? '14%' : '19%' }, { label: 'Containers', w: line ? '10%' : '13%' }, { label: 'Container numbers', w: line ? '28%' : '30%' }]}
+    rows={bls.map((b) => [b.ref, ...(line ? [b.line_no || 'Pending'] : []), b.hbl ?? 'HBL pending', [b.pol, b.pod].filter(Boolean).join(' to '), b.mix ?? 'Pending', boxes(b)])} />
 }
 
 /** The rebate we bill to an agent: a debit note of its own, so it names no original invoice. */
@@ -59,9 +67,8 @@ export function RebateInvoiceDocument({ f, logo, company, inv, monthName, bank, 
           <KV top={8} k="Total in words" v={inv.amount_in_words ?? ''} w={w} />
         </Section>
         {!!inv.bls?.length && (
-          <Section title={`House BLs (${inv.bls.length})`} w={w} top={8}>
-            <Table w={w} cols={[{ label: 'HBL no.', w: '21%' }, { label: 'Booking no.', w: '18%' }, { label: 'POL to POD', w: '19%' }, { label: 'Containers', w: '13%' }, { label: 'Container numbers', w: '29%' }]}
-              rows={inv.bls.map((b) => [b.hbl, b.ref, [b.pol, b.pod].filter(Boolean).join(' to '), b.mix ?? '', b.boxes.map((x) => x.no).filter(Boolean).join(', ')])} />
+          <Section title={`Shipments (${inv.bls.length})`} w={w} top={8}>
+            <NoteShipments w={w} bls={inv.bls} />
           </Section>
         )}
         <Section title="Bank details" w={w} top={8}>

@@ -1,8 +1,8 @@
 # kr/089 Agent debit note: choose the HBL numbers (RKS and Kinetic)
 
-**What changed.** Invoicing, + New, Agent Debit Note: once the agent is chosen, that agent's own HBL numbers are listed with a search (HBL, booking, container or port). Tick one or more; the booking fills by itself. With several HBLs each line can be for one HBL or for all. The PDF prints every HBL with its booking, ports, how many containers of which type, and the container numbers. The SOA line names the HBLs too. Without an HBL the note works as before.
+**What changed.** Invoicing, + New, Agent Debit Note: once the agent is chosen, that agent's own shipments are listed by HBL number, with a search (HBL, booking, line booking, container or port). Tick one or more: at least one is asked for whenever the agent has bookings. With several, each line can be for one shipment or for all. The PDF and the SOA line always give, per shipment: our booking no., the line's booking no. (freight; on NVOCC we are the line), HBL no., containers and container numbers. What is not on the booking yet says pending. The separate Booking box is gone.
 
-Changing the agent clears the choice. The database gives and takes only HBLs on that agent's bookings (freight: the agent on the booking; Kinetic NVOCC: the agent at the POL or POD). What is printed is kept on the note.
+Changing the agent clears the choice. The database gives and takes only shipments of that agent (freight: the agent on the booking; Kinetic NVOCC: the agent at the POL or POD). What is printed is kept on the note.
 
 Also fixed: "Open PDF" ignored clicks for two seconds right after the note was made.
 
