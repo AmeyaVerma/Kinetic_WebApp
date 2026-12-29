@@ -2,6 +2,16 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 29 Dec 2026: agent debit note: choose the shipments by HBL number
+
+Built in Kin/Rks Dev (`kr/089`). RKS and Kinetic.
+
+- **089** The agent debit note lists that agent's own shipments with a search; tick one or more. The PDF and the SOA line name each shipment as booking no.-HBL no.-3x20 (the line's booking no. on freight); what is not there yet says pending. Another agent's shipment is refused.
+
+**Live steps:** SQL 4046 and 4047 first, then the website.
+
+**Roll back:** revert the merge commit of `kr/089`, then `4047_undo.sql` and `4046_undo.sql` if the database part has to go too (it stops when data was already typed).
+
 ## 29 Dec 2026: more contrast in light mode
 
 Built in Kin/Rks Dev (`kr/088`). RKS and Kinetic.
