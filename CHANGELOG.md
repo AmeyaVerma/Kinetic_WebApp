@@ -2,6 +2,26 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 29 Dec 2026: Rates card with totals, edited in place
+
+Built in Kin/Rks Dev (`kr/078`). RKS and Kinetic freight.
+
+- **078** The Rates card on a booking's Overview shows total sell, buy, payable to line, rebate and incentive. Enter rates or Edit turns the same card into the figures per unit; Save brings the totals back. Admins only, as before.
+
+**Live steps:** website only.
+
+**Roll back:** revert the merge commit of `kr/078`. No database part.
+
+## 29 Dec 2026: no rebate From/To box
+
+Built in Kin/Rks Dev (`kr/079`). RKS and Kinetic freight.
+
+- **079** The box to choose From or To and a party for the rebate is gone from the rates form and New booking. A rebate is received from the booking's agent.
+
+**Live steps:** website only.
+
+**Roll back:** it went live inside `kr/078`; revert that merge, or only the commit of `kr/079`. No database part.
+
 ## 28 Dec 2026: more room in the RKS top menu
 
 Built in Kin/Rks Dev (`kr/059`). RKS.

@@ -290,7 +290,7 @@ function BookingBody({ shipment: f }: { shipment: FfShipment }) {
           {tab === 'overview' && (
             <div className="space-y-4">
               {rks
-                ? <OverviewGlance shipment={f} steps={steps} glance={glance} docs={missingDocs} may={may} go={setTab} admin={admin} mayEditRates={access.can('rb.rates.use')} onEditRates={openRates} onChangeDates={mayDates ? () => void changeDates() : undefined} />
+                ? <OverviewGlance shipment={f} steps={steps} glance={glance} docs={missingDocs} may={may} go={setTab} admin={admin} onEditRates={openRates} onChangeDates={mayDates ? () => void changeDates() : undefined} />
                 : <OverviewCards shipment={f} steps={steps} canSeeInvoices={canSeeInvoices} go={setTab} />}
               {/* 19 Dec (Ameya): the Rates section on the overview too, for Admins only. Staff never get it; the database also refuses
                   them the rate lines (rks_money_admin_only) and, from SQL 1630, the approved sell lines. */}
