@@ -5,6 +5,7 @@ import { Card, CardHeader } from '../../components/ui/Card'
 import { Button } from '../../components/ui/Button'
 import { Field, TextInput } from '../../components/ui/Field'
 import { supabase } from '../../lib/supabaseClient'
+import { masterSaveError } from '../../lib/masterSaveError'
 import type { SeaPortRecord, SeaPortTerminalRecord } from '../../lib/types'
 import { CountrySelect } from '../../components/ui/GeoPicker'
 import { BackLink } from '../../components/ui/BackLink'
@@ -56,7 +57,7 @@ export function AddSeaPortPage() {
       .single()
     setSaving(false)
     if (err || !data) {
-      setError(err?.message ?? 'Could not create sea port.')
+      setError(await masterSaveError(err, 'Could not create sea port.', { table: 'sea_ports', code }))
       return
     }
     setPort(rowToSeaPort(data))
@@ -77,7 +78,7 @@ export function AddSeaPortPage() {
       .single()
     setSavingTerminal(false)
     if (err || !data) {
-      setTerminalError(err?.message ?? 'Could not add terminal.')
+      setTerminalError(await masterSaveError(err, 'Could not add terminal.'))
       return
     }
     setTerminals((t) => [...t, rowToTerminal(data)])

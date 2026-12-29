@@ -61,7 +61,7 @@ export function MasterDeleteButton({ table, id, name, onDone, small = true }: { 
           </div>
         ) : (
           <div className="space-y-3 text-sm">
-            <p>This removes <strong>{name}</strong> from the master. If anything uses it, nothing is deleted and you can deactivate it instead. Every delete is recorded.</p>
+            <p>This removes <strong>{name}</strong> from the master. If anything uses it, nothing is deleted and you can deactivate it instead. A deleted entry does not go to the Bin: <strong>this cannot be undone</strong>.</p>
             <label className="block text-xs text-muted">Reason (optional)<TextInput className="mt-1" value={reason} onChange={(e) => setReason(e.target.value)} /></label>
           </div>
         )}
