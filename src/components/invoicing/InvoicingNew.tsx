@@ -10,6 +10,8 @@ import { Loading } from '../ui/Loading'
 import { InvoiceEditor, type DocType, type InvoiceRow } from './InvoiceEditor'
 import { freightBilled, linesOf } from './InvoicingPanel'
 import { BookingPick, bookingById, type PickedBooking } from './BookingPick'
+import { AgentDebitNoteDialog } from '../soa/AgentDebitNote'
+import { useIsAdmin } from '../finance/shared'
 import { PurchaseDocs, PurchaseRow, usePurchaseDocs, usePurchaseRun } from './PurchaseDocs'
 
 /** What is open on the Invoicing page: an invoice by id, or a new one. */
@@ -21,6 +23,8 @@ export function NewInvoiceButton({ onOpen, onPurchase }: { onOpen: (o: OpenInvoi
   const rks = useFfKind() === 'rks'
   const [menu, setMenu] = useState(false)
   const [note, setNote] = useState<'debit_note' | 'credit_note' | null>(null)
+  const admin = useIsAdmin(), ours = useFfKind() !== 'fedrex' // the agent SOA is for Admins of RKS and Kinetic
+  const [agentNote, setAgentNote] = useState(false)
   const wrap = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (!menu) return
@@ -34,7 +38,8 @@ export function NewInvoiceButton({ onOpen, onPurchase }: { onOpen: (o: OpenInvoi
   const items = [
     ...(sale ? [['sales', rks ? 'Proforma' : 'Sales Invoice', rks ? 'Goes for approval; the tax invoice follows once it is paid' : 'Starts as a proforma'], ['purchase', 'Purchase', 'Upload the vendor’s invoice']] : []),
     ...(notes ? [['debit_note', 'Debit Note', 'Further charges against a tax invoice'], ['credit_note', 'Credit Note', 'Reduce or cancel a tax invoice']] : []),
-  ] as ['sales' | 'purchase' | 'debit_note' | 'credit_note', string, string][]
+    ...(admin && ours ? [['agent_note', 'Agent Debit Note', 'No tax invoice. Set off in the agent’s SOA']] : []),
+  ] as ['sales' | 'purchase' | 'debit_note' | 'credit_note' | 'agent_note', string, string][]
   if (!items.length) return null
   return (
     <div ref={wrap} className="relative">
@@ -43,10 +48,11 @@ export function NewInvoiceButton({ onOpen, onPurchase }: { onOpen: (o: OpenInvoi
         <div role="menu" className="absolute left-0 z-30 mt-1 w-64 rounded-btn border border-line bg-surface p-1 shadow-lg">
           {items.map(([k, t, s]) => <button key={k} type="button" role="menuitem" className="block w-full rounded-btn px-3 py-2 text-left hover:bg-hov" onClick={() => {
             setMenu(false)
-            if (k === 'purchase') onPurchase(); else if (k === 'sales') onOpen({ id: null, docType: 'sales' }); else setNote(k)
+            if (k === 'agent_note') setAgentNote(true); else if (k === 'purchase') onPurchase(); else if (k === 'sales') onOpen({ id: null, docType: 'sales' }); else setNote(k)
           }}><b className="block text-[13px] font-semibold text-heading">{t}</b><span className="text-xs text-muted">{s}</span></button>)}
         </div>
       )}
+      {agentNote && <AgentDebitNoteDialog onClose={() => setAgentNote(false)} />}
       <AgainstPicker kind={note} onClose={() => setNote(null)} onPick={(inv) => { const k = note!; setNote(null); onOpen({ id: null, docType: k, against: inv }) }} />
     </div>
   )

@@ -19,6 +19,7 @@ import { Loading } from '../../components/ui/Loading'
 import { DateInput } from '../../components/ui/DateInput'
 import { AdminTag, LockPage, todayIst, useIsAdmin } from '../../components/finance/shared'
 import { ReceiptDialog } from './SoaMonthPage'
+import { AgentNoteButtons } from '../../components/soa/AgentDebitNote'
 import { useMdView } from '../../lib/simpleView'
 import { useCompanyKind } from '../../lib/company'
 
@@ -133,7 +134,7 @@ export function RksSoaPage() {
         <Card>
           <CardHeader title="Credits the agent asked for" />
           <Entries list={s.sheet.credits} editable={editable} busy={busy} none="None. Add one only when the agent asks for it." onRemove={(e) => removeEntry(e)} onPaper={openPaper} />
-          {s.sheet.charges.length > 0 && <><p className="border-t border-row-line px-5 pb-1 pt-4 text-[13px] font-semibold text-text">Other charges to the agent</p><Entries list={s.sheet.charges} editable={editable} busy={busy} none="" onRemove={(e) => removeEntry(e)} onPaper={openPaper} /></>}
+          {s.sheet.charges.length > 0 && <><p className="border-t border-row-line px-5 pb-1 pt-4 text-[13px] font-semibold text-text">Other charges to the agent</p><Entries list={s.sheet.charges} editable={editable} busy={busy} none="" onRemove={(e) => removeEntry(e)} onPaper={openPaper} onNote={(ok, text) => { setMsg({ ok, text }); if (ok) void load() }} /></>}
           <RemovedFold kinds={['soa_extra']} parent={agentId} version={busy} onBack={() => void load()} />
           {s.sheet.not_usd.length > 0 && <p className="border-t border-row-line px-5 py-3 text-[12px] text-warning">Not counted, because not in USD: {s.sheet.not_usd.map((e) => `${e.what} ${e.currency} ${amt(e.amount)}`).join(', ')}.</p>}
           {editable && <div className="border-t border-row-line px-5 py-4"><Button variant="secondary" className={tapBtn} disabled={busy} onClick={() => setAsk({ kind: 'credit' })}>+ Add a credit</Button></div>}
@@ -159,7 +160,7 @@ export function RksSoaPage() {
       <Card>
         <CardHeader title="Debit note for the rebates" tag={<AdminTag />} action={s.invoice ? <div className="flex flex-wrap gap-2"><Button size="sm" variant="secondary" className={tapBtn} onClick={() => openRebateInvoicePdf(s.invoice!, title)}>Open PDF</Button><Button size="sm" variant="ghost" className={tapBtn} disabled={busy} onClick={() => setAsk({ kind: 'cancelNote' })}>Cancel it</Button></div> : canRaise ? <Button size="sm" variant="secondary" className={tapBtn} disabled={busy || s.missing.length > 0} why={s.missing.join(' ')} onClick={() => raise()}>Raise debit note</Button> : undefined} />
         <div className="space-y-2 border-t border-row-line px-5 py-4 text-[13px] text-text-2">
-          {s.invoice ? <p><b className="font-semibold text-text">{s.invoice.invoice_no}</b> · {dmy(s.invoice.invoice_date)} · USD {amt(s.invoice.amount)} · made by {s.invoice.created_by_name ?? 'an Admin'}. It covers the rebates{t.charges ? ' and other charges' : ''}; the credits stay on this SOA.</p>
+          {s.invoice ? <p><b className="font-semibold text-text">{s.invoice.invoice_no}</b> · {dmy(s.invoice.invoice_date)} · USD {amt(s.invoice.amount)} · made by {s.invoice.created_by_name ?? 'an Admin'}. It covers the rebates{t.charges > (t.noted ?? 0) ? ' and other charges' : ''}; the credits stay on this SOA.</p>
             : t.to_invoice <= 0 ? <p>No rebate to invoice in {title}.</p>
             : editable ? <p>USD {amt(t.to_invoice)}. It can be raised once this SOA is approved.</p>
             : s.missing.length === 0 && <p>USD {amt(t.to_invoice)} is ready to be raised.</p>}
@@ -343,15 +344,15 @@ export function CopyButtons({ label, title, onPick }: { label: string; title?: s
     </span>
   )
 }
-function Entries({ list, editable, busy, none, onRemove, onPaper }: { list: SoaEntry[]; editable: boolean; busy: boolean; none: string; onRemove: (e: SoaEntry) => void; onPaper: (e: SoaEntry) => void }) {
+function Entries({ list, editable, busy, none, onRemove, onPaper, onNote }: { onNote?: (ok: boolean, text: string) => void; list: SoaEntry[]; editable: boolean; busy: boolean; none: string; onRemove: (e: SoaEntry) => void; onPaper: (e: SoaEntry) => void }) {
   if (!list.length) return <p className="border-t border-row-line px-5 py-4 text-[13px] text-text-muted">{none}</p>
   return <ul>{list.map((e) => (
     <li key={e.id} className="flex !flex-nowrap items-start justify-between gap-3 border-t border-row-line px-5 py-3 text-[13px]">
       <div className="min-w-0">
         <p className="font-semibold text-text">{[e.ref, e.what].filter(Boolean).join(' · ')}</p>
-        <p className="text-[12px] text-text-muted">{e.asked_on ? `Asked ${dmy(e.asked_on)}` : 'No date'} · {e.paper_path ? <button type="button" className="text-link hover:underline max-md:min-h-[40px]" onClick={() => onPaper(e)}>agent's paper</button> : <span className="text-warning">no paper from the agent</span>}</p>
+        {e.note_id ? <p className="text-[12px] text-text-muted">{dmy(e.asked_on)} · <AgentNoteButtons id={e.note_id} canCancel={editable} onChanged={() => onNote?.(true, 'The debit note is cancelled.')} onError={(t) => onNote?.(false, t)} /></p> : <p className="text-[12px] text-text-muted">{e.asked_on ? `Asked ${dmy(e.asked_on)}` : 'No date'} · {e.paper_path ? <button type="button" className="text-link hover:underline max-md:min-h-[40px]" onClick={() => onPaper(e)}>agent's paper</button> : <span className="text-warning">no paper from the agent</span>}</p>}
       </div>
-      <div className="shrink-0 text-right"><p className="font-semibold tabular-nums text-text">USD {amt(e.amount)}</p>{editable && <button type="button" disabled={busy} className="text-[12px] text-link hover:underline max-md:min-h-[40px]" onClick={() => onRemove(e)}>Remove</button>}</div>
+      <div className="shrink-0 text-right"><p className="font-semibold tabular-nums text-text">USD {amt(e.amount)}</p>{editable && !e.note_id && <button type="button" disabled={busy} className="text-[12px] text-link hover:underline max-md:min-h-[40px]" onClick={() => onRemove(e)}>Remove</button>}</div>
     </li>))}</ul>
 }
 function Opening({ value, busy, onSave }: { value: number | null; busy: boolean; onSave: (n: number) => void }) {

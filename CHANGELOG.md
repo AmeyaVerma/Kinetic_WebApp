@@ -2,6 +2,16 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 29 Dec 2026: agent debit note without a tax invoice
+
+Built in Kin/Rks Dev (`kr/082`). RKS and Kinetic.
+
+- **082** Invoicing, + New, Agent Debit Note (Admins): a debit note to an agent with its own number, set off in that agent's SOA of the month. PDF and Cancel stand on the SOA. Not sent to Zoho.
+
+**Live steps:** SQL 4043 first, then the website.
+
+**Roll back:** revert the merge commit of `kr/082`, then `4043_undo.sql` if the database part has to go too (it stops when data was already typed).
+
 ## 29 Dec 2026: Siddharth can approve for Seema and Capt. Khurana
 
 Built in Kin/Rks Dev (`kr/083`). RKS and Kinetic.

@@ -66,12 +66,12 @@ export async function openSoaPdf(file: string, doc: SoaPaper) {
   window.open(URL.createObjectURL(blob), '_blank')
 }
 
-export async function openRebateInvoicePdf(inv: import('./rksSoa').RebateInvoice, monthName: string) {
+export async function openRebateInvoicePdf(inv: import('./rksSoa').RebateInvoice, monthName: string, /** the line under the title, for a debit note that is not the month's own (SQL 4043) */ sub?: string) {
   const [{ pdf: render }, { createElement }, { RebateInvoiceDocument }, { loadInvoiceFonts }, { issuerCompany, bankLines }, { loadCompany }] = await Promise.all([
     import('@react-pdf/renderer'), import('react'), import('./pdf/templates/RksSoaDocument'), import('./pdf/templates/InvoiceDocument'), import('./agentPapers'), import('./ffDocs')])
   // the note keeps the issuer it was raised with: without one it is this company's, as before (SQL 3542)
   const [f, co] = await Promise.all([loadInvoiceFonts(), inv.issuer ? issuerCompany(inv.issuer) : loadCompany()])
-  const blob = await render(createElement(RebateInvoiceDocument, { f, logo: co.logoUrl, company: co.block, inv, monthName, ...(inv.issuer ? { bank: bankLines(inv.issuer) } : {}) }) as never).toBlob()
+  const blob = await render(createElement(RebateInvoiceDocument, { f, logo: co.logoUrl, company: co.block, inv, monthName, sub, ...(inv.issuer ? { bank: bankLines(inv.issuer) } : {}) }) as never).toBlob()
   logExport('pdf', `Debit note ${inv.invoice_no}`)
   window.open(URL.createObjectURL(blob), '_blank')
 }
