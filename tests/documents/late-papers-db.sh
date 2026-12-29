@@ -46,11 +46,15 @@ begin
     insert into storage.objects (bucket_id, name, metadata) values ('ff-doc-files', p || 'LINE_LOCAL_INV/7-x.pdf', '{"eTag":"\"abc\"","size":321}'), ('ff-doc-files', p || 'LINE_LOCAL_INV/8-y.pdf', '{"eTag":"\"abc\"","size":321}');
     perform pg_temp.as_(su, t);
     r := pg_temp.try_(format('select add_ff_doc_file(%L, ''LINE_LOCAL_INV'', %L, ''x.pdf'', 321, ''application/pdf'')', s.id, p || 'LINE_LOCAL_INV/7-x.pdf')); assert r = '', code || ' first: ' || r;
-    r := pg_temp.try_(format('select add_ff_doc_file(%L, ''LINE_LOCAL_INV'', %L, ''renamed.pdf'', 321, ''application/pdf'')', s.id, p || 'LINE_LOCAL_INV/8-y.pdf')); assert r <> '' and r !~* 'rename the file', code || ': the same file renamed: ' || r;
+    r := pg_temp.try_(format('select add_ff_doc_file(%L, ''LINE_LOCAL_INV'', %L, ''renamed.pdf'', 321, ''application/pdf'')', s.id, p || 'LINE_LOCAL_INV/8-y.pdf')); assert r <> '' and r !~* 'rename the file' and r ~ 'save each one as its own file', code || ': the same file renamed: ' || r;
   end loop;
   -- 5. Payables: RKS as before, Kinetic with what is entered here
   select id into t from tenants where portal_code = 'rks'; perform pg_temp.as_(sid, t);
   assert not exists (select 1 from fin_staff_ap('open', '2000-01-01', '2100-01-01') x where x.doc_id ~ '^[0-9a-f]{8}-'), 'RKS: Zoho bills only, as before';
+  select id into t from tenants where portal_code = 'kinetic'; perform pg_temp.as_(su, t);
+  update sales_purchase_docs set inv_total = 1180, inv_taxable = 1000, inv_gst = 180, inv_currency = 'INR', confirmed_at = coalesce(confirmed_at, now()) where tenant_id = t and vendor_invoice_no = 'TESTNO1';
+  assert (select count(*) = 1 and bool_and(x.balance_inr = 1180 and x.booking_ref is not null) from fin_staff_ap('open', '2000-01-01', '2100-01-01') x where x.number = 'TESTNO1'), 'Kinetic: an unpaid vendor invoice entered here, once, with its booking';
+  assert not exists (select 1 from fin_staff_ap('period', '2000-01-01', '2100-01-01') x where x.doc_id ~ '^[0-9a-f]{8}-'), 'Kinetic: the purchase register as before';
 end $$;
 rollback;
 SQL

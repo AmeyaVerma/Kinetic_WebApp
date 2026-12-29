@@ -81,7 +81,7 @@ begin
      where d.tenant_id = p_tenant and d.removed_at is null and d.id is distinct from p_except and (p_ff is not null and d.ff_shipment_id = p_ff or p_ff is null and d.booking_id = p_booking)
        and btrim(o.metadata ->> 'eTag', '" ') = v_tag and o.metadata ->> 'size' is not distinct from v_size order by d.created_at limit 1;
     if found then
-      raise exception 'This file is already on the booking: %, uploaded by % on %. It was not added again.', coalesce(x.vendor_invoice_no, x.file_name), x.uploaded_by_name, to_char(x.created_at at time zone 'Asia/Kolkata', 'DD Mon YYYY') using errcode = 'unique_violation';
+      raise exception 'This file is already on the booking: %, uploaded by % on %. It was not added again. If it holds two invoices, save each one as its own file.', coalesce(x.vendor_invoice_no, x.file_name), x.uploaded_by_name, to_char(x.created_at at time zone 'Asia/Kolkata', 'DD Mon YYYY') using errcode = 'unique_violation';
     end if;
   end if;
   if not public._kl_feature(p_tenant, 'purchase_once') then return; end if; -- 4027: RKS too for the file itself; port invoices are Kinetic's

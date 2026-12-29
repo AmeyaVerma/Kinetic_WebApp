@@ -129,7 +129,7 @@ export function fileTitle(f: Pick<DocFile, 'kind' | 'file_name' | 'storage_path'
 const safeName = (n: string) => n.replace(/[^A-Za-z0-9._-]+/g, '_').slice(-80)
 
 /** What happened to several files: those that went in, and why each of the others did not. */
-export interface Uploaded { done: File[]; failed: { name: string; why: string }[] }
+export interface Uploaded { done: File[]; failed: { name: string; why: string; /** this very file is on the booking already */ twin?: true }[] }
 /** That in one sentence, every file named; null when all went in. */
 export const uploadSaid = (r: Uploaded): string | null => {
   if (!r.failed.length) return null
@@ -158,10 +158,12 @@ async function sameFile(file: File, there: DocFile[]): Promise<DocFile | null> {
   }
   return null
 }
-/** Stores each file and enters it on the booking. One that is refused does not hold up the others, and leaves no loose file behind. */
+class AlreadyHere extends Error {}
+/** Stores each file and enters it on the booking. One that is refused does not hold up the others. */
 async function storeEach(files: File[], folder: string, add: (file: File, path: string) => PromiseLike<{ error: { message: string; code?: string } | null }>, before?: (file: File, path: string) => Promise<string | null>, after?: (path: string) => Promise<void>): Promise<Uploaded> {
   const r: Uploaded = { done: [], failed: [] }
   for (const file of files) {
+    let twin = false
     const path = `${folder}/${Date.now()}-${safeName(file.name)}`
     const why = await (async () => {
       const no = basics(file) ?? (await fakeProblem(file)) ?? (await before?.(file, path)) ?? null
@@ -173,8 +175,8 @@ async function storeEach(files: File[], folder: string, add: (file: File, path: 
       // refused by the database (it gives a code), so nothing points at the file. A lost answer has no code: the file may be on the booking and stays
       if (error.code) await supabase.storage.from('ff-doc-files').remove([path]).then(() => undefined, () => undefined)
       return inWords(error.message)
-    })().catch((e) => (e instanceof Error ? inWords(e.message) : 'The file could not be uploaded. Try again.'))
-    if (why) r.failed.push({ name: file.name, why }); else { r.done.push(file); await after?.(path).catch(() => undefined) }
+    })().catch((e) => { twin = e instanceof AlreadyHere; return e instanceof Error ? inWords(e.message) : 'The file could not be uploaded. Try again.' })
+    if (why) r.failed.push({ name: file.name, why, ...(twin ? { twin } : {}) }); else { r.done.push(file); await after?.(path).catch(() => undefined) }
   }
   return r
 }
@@ -191,7 +193,7 @@ export async function uploadMany(shipmentDbId: string, slot: SlotKey, files: Fil
       const bad = PAPERS.has(slot) ? await brokenPdf(file) : null
       if (bad) return bad
       const twin = await sameFile(file, (await listFiles(shipmentDbId)).filter((f) => f.slot === slot && f.kind === 'upload' && f.status !== 'Superseded')).catch(() => null)
-      if (twin) return `this file is already here under ${slotLabel(slot)}, added by ${twin.uploaded_by_name ?? 'someone'} on ${fmtDate(twin.uploaded_at)}. It was not added again.`
+      if (twin) throw new AlreadyHere(`this file is already here under ${slotLabel(slot)}, added by ${twin.uploaded_by_name ?? 'someone'} on ${fmtDate(twin.uploaded_at)}. It was not added again.${line ? ' If it holds two invoices, save each one as its own file.' : ''}`)
       read = line ? await import('./lineInvoiceRead').then((m) => m.readAtUpload(shipmentDbId, file)).catch(() => null) : null // reading never stops an upload
       if (read?.stop) return read.stop
       if (slot === 'TDS_LETTER') { // 28 Dec (SQL 4014): only a TDS letter goes under it

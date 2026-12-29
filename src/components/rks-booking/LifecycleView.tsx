@@ -25,7 +25,7 @@ import { LC_GROUPS, cleanStepName, ownSteps, phaseName, stepGroup, type LcGroup 
 import { BILLING_PHASE, CLOSE_PHASE, hasPhases, stepPhases } from '../../lib/stepProgress'
 import type { BkStep } from './useBookingSteps'
 import { DateInput } from '../ui/DateInput'
-import { bookingLockedFor } from '../../lib/bookingLock'
+import { bookingLocked, bookingLockedFor } from '../../lib/bookingLock'
 import { useClosedDateGrant } from '../../lib/closedDateGrant'
 import { BkCard, Skel, bkDate, bkDateTime, inr, todayIst, useIsAdmin } from './ui'
 import { RollMarkers, RollOverForm } from './RollOver'
@@ -343,7 +343,7 @@ export function LifecycleView({ shipment: f, openPhase = null, onPhaseOpened }: 
         const finished = gDone === base.length
         // one next step per phase: its first open required step
         const phaseNext = finished ? null : (req.find((s) => !live.has(s.id)) ?? null)
-        const lateN = list.filter((s) => !live.has(s.id) && s.active !== false && !s.optional && (plannedOf(s) ?? '9') < today).length
+        const lateN = list.filter((s) => !live.has(s.id) && s.active !== false && !s.optional && !bookingLocked(f) && (plannedOf(s) ?? '9') < today).length
         const head = (
           <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
             {phased && <span className="bk-caption bk-mono">{sec.n}</span>}
@@ -383,7 +383,7 @@ export function LifecycleView({ shipment: f, openPhase = null, onPhaseOpened }: 
                 const closeTitle = rks ? `Close needs: ${closeNeeds.join('; ')}` : `Close needs every other step done (${otherOpen(s)} open)`
                 // final decisions 14 Dec: no Done button; the round tick in front of the step ticks it
                 const canPress = !t && mayTick && !(s.is_closing && !admin)
-                const late = !t && !!planned && planned < today
+                const late = !t && !!planned && planned < today && !bookingLocked(f)
                 const showOptional = s.optional && !optionalShown.has('x')
                 if (s.optional) optionalShown.add('x')
                 const custKind = FREIGHT_CUST.has(s.code ?? '') ? 'freight' : LOCAL_CUST.has(s.code ?? '') ? 'local' : null
@@ -505,7 +505,8 @@ function StepLines({ s, t, f, files, conts, dates, pay, planned, missingDocs, cl
   if (t?.skipped) lines.push({ text: `Not applicable: ${t.skip_reason ?? ''}` })
   if (!t) {
     for (const m of missingForStep(s.code ?? undefined, f, files)) lines.push({ text: `${m.label} is missing${m.blocks ? ' and blocks this step' : ''}. Add it on Documents.`, tone: m.blocks ? 'danger' : 'warning' })
-    if (planned && planned < todayIst()) { /* the date shows red with "late" */ }
+    if (bookingLocked(f)) { /* closed: a paper that came late (SQL 4027) puts its day here, nobody is asked to tick it */ }
+    else if (planned && planned < todayIst()) { /* the date shows red with "late" */ }
     else if (planned && planned === todayIst()) lines.push({ text: 'Planned for today, not ticked yet.', tone: 'warning' })
     else if (planned) lines.push({ text: `Planned for ${bkDate(planned)}. The bell reminds you every day until then, and after it until it is done.` })
     if (s.is_closing && closeNeeds) { if (closeNeeds.length) lines.push({ text: `Close needs: ${closeNeeds.join('; ')}.`, tone: 'danger' }) }

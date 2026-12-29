@@ -5,7 +5,7 @@ import { ArrowUpRight, FileSpreadsheet, Search, X } from 'lucide-react'
 import { Bars, Panel, RankBars, VIZ } from '../../reports/ops/Charts'
 import { monthShort } from '../../reports/ops/opsReportData'
 import { amountIn } from '../shared'
-import { bookingPath, useFinanceFilters } from './financeFilters'
+import { useFinanceFilters } from './financeFilters'
 import { useFinanceAccess } from './financeAccess'
 import { ageColors, FeedView, FinTable, RuleNote, splitLabel, useFeed, type FinCol } from './ui'
 import { BillBookingCell, useBillLinks, type BillLinks } from './BillBookingLink'
@@ -766,7 +766,7 @@ function CollectionSpeedReport() {
 
 function PaymentsDueReport() {
   const f = useFinanceFilters()
-  const nav = useNavigate()
+  const open = useOpenDoc()
   const [pick, setPick] = useState<number | null>(null)
   const feed = useFeed(() => staffAp('open', ALL_FROM, ALL_TO), [])
   return (
@@ -789,7 +789,7 @@ function PaymentsDueReport() {
               ))}
             </div>
             <ApTable title={pick == null ? 'Open bills by due date' : `Bills due: ${weeks[pick].label}`} subtitle={[`Open on ${f.today}`]} rows={list} today={f.today}
-              onRow={(r) => (r.booking_ref ? nav(bookingPath(r.booking_ref)) : window.open(zohoDocUrl('bill', r.doc_id), '_blank', 'noopener'))}
+              onRow={(r) => open({ src: r.src, kind: 'bill', doc_id: r.doc_id, booking_ref: r.booking_ref, ff_shipment_id: r.ff_shipment_id })}
               total={{ no: 'Total', balinr: inr(list.reduce((s, r) => s + r.balance_inr, 0)) }} />
           </div>
         )

@@ -4,14 +4,14 @@ Branch `kr/061-late-papers-and-uploads`. Built, waiting for approval. RKS and Ki
 
 ## What changed
 
-1. **Closed booking (needs the owner's yes).** Accounts can still add a late line invoice, payment advice or TDS declaration. The booking stays closed; nothing else opens. One line freight invoice per booking stays the rule. Others see no upload button on a closed booking instead of one that ends in a refusal. In Invoicing, + Add on a closed booking offers Purchase only and says why.
+1. **Closed booking (needs the owner's yes).** Accounts can still add a late line invoice, payment advice or TDS declaration. The booking stays closed; nothing else opens, and the date a late paper puts on its step is not shown there as late or due. One line freight invoice per booking stays the rule. Others see no upload button on a closed booking instead of one that ends in a refusal. In Invoicing, + Add on a closed booking offers Purchase only and says why.
 2. **Several files together.** Every file is tried. The message names each file that did not go in and why, and how many did.
-3. **The same file again** is not added a second time (told by its content, also under another name). It says where it is and who added it. The advice to rename the file is gone.
+3. **The same file again** is not added a second time (told by its content, also under another name). It says where it is and who added it. The advice to rename the file is gone. If one scan holds two invoices it says to save each one as its own file.
 4. **Buttons follow the rights.** Accounts no longer get upload buttons on a step for papers they may not add. No raw database message.
 5. **Empty and fake files** are refused at every upload, in words. A photo with the wrong ending and an Office file with a password still go in.
 6. **Purchase invoice.** The typed number, dates, currency and amounts are compared with what was read; a date in the future, a due date before the invoice date and a total that does not add up are said beside the fields. It is a line, not a pop-up; the button then reads "Upload anyway". The list shows the invoice's own date.
 7. **DO, HBL and MBL.** A PDF that cannot be opened is refused. A paper that reads as another one is asked about before it is filed (freight) or said on its row (NVOCC). The arrival notice says when the MBL or HBL on file has another number or none of the booking's containers. Delivery orders says "No DO file on this booking" under Release DO. None of these locks anything.
-8. **Kinetic port invoices** show their bookings in Purchases and stand in Payables until paid.
+8. **Kinetic port invoices** show their bookings in Purchases and stand in Payables until paid; a press on one opens the booking or the purchase list, also in the report "Payments due".
 
 ## What did not change
 
