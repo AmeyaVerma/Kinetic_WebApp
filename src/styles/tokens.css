@@ -145,3 +145,7 @@ html[data-tenant='rks'].dark {
   --chip-hold-bg: #3D1A10;      --chip-hold-fg: #FF7A50;
   --chip-arrived-bg: #13224A;   --chip-arrived-fg: #7FA2F0;
 }
+
+/* The line under a box that looks wrong is amber in every company (at RKS --warning is red, which reads as an error that stops you). */
+:root { --note-amber: #9A6406; }
+html.dark { --note-amber: #F2B34B; }

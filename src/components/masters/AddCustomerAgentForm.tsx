@@ -8,6 +8,8 @@ import { gstinOffline, lookupGstin, type GstinDetails } from '../../lib/gstinAut
 import { useFfKind } from '../../lib/company'
 import { PartyDuplicateHint } from '../master/PartyDuplicateHint'
 import { gstinProblem } from '../../lib/gstin'
+import { gstinNote, mailNote, panNote, phoneNote } from '../../lib/typedChecks'
+import { Hint } from '../ui/Hint'
 import { autoPartyType, nameHasAddress, partyTypeReason } from '../../lib/partyType'
 import { supabase } from '../../lib/supabaseClient'
 
@@ -38,6 +40,8 @@ export function AddCustomerAgentForm({ kind, onDone, onCancel }: { kind: 'custom
     return () => { live = false }
   }, [f.gstin, customer, rks])
   const [err, setErr] = useState('')
+  const [seen, setSeen] = useState<Record<string, boolean>>({}) // boxes the person has left
+  const left = (k: string) => () => setSeen((s) => ({ ...s, [k]: true }))
   const [busy, setBusy] = useState(false)
   const set = (k: keyof typeof f) => (v: string) => setF((s) => ({ ...s, [k]: v }))
 
@@ -97,12 +101,12 @@ export function AddCustomerAgentForm({ kind, onDone, onCancel }: { kind: 'custom
           <label className="text-xs text-muted">Currency *<Select className="mt-1" value={f.currency} onChange={(e) => set('currency')(e.target.value)}>{['USD', 'EUR', 'GBP', 'AED', 'INR', 'SGD', 'CNY', 'JPY', 'AUD', 'CAD', 'SAR', 'HKD'].map((c) => <option key={c}>{c}</option>)}</Select></label>
         </>}
         {customer && <>
-          <label className="text-xs text-muted">GSTIN (optional)<TextInput className="mt-1" value={f.gstin} onChange={(e) => set('gstin')(e.target.value.toUpperCase())} />
-            {rks && state && <span className="mt-0.5 block text-[11px]">State: {state}{found ? ` · details filled from the GST record${found.status ? ` (${found.status})` : ''}` : ''}</span>}</label>
-          <label className="text-xs text-muted">PAN (optional)<TextInput className="mt-1" value={f.pan} onChange={(e) => set('pan')(e.target.value)} /></label>
+          <label className="text-xs text-muted">GSTIN (optional)<TextInput className="mt-1" value={f.gstin} onChange={(e) => set('gstin')(e.target.value.toUpperCase())} onBlur={left('gstin')} />
+            {rks && state && <span className="mt-0.5 block text-[11px]">State: {state}{found ? ` · details filled from the GST record${found.status ? ` (${found.status})` : ''}` : ''}</span>}<Hint text={(seen.gstin && gstinProblem(f.gstin)) || gstinNote(f.gstin)} /></label>
+          <label className="text-xs text-muted">PAN (optional)<TextInput className="mt-1" value={f.pan} onChange={(e) => set('pan')(e.target.value)} onBlur={left('pan')} /><Hint text={seen.pan ? panNote(f.pan, f.country) : null} /></label>
           <label className="text-xs text-muted">IEC (optional)<TextInput className="mt-1" value={f.iec} onChange={(e) => set('iec')(e.target.value)} /></label>
-          <label className="text-xs text-muted">Email<TextInput className="mt-1" value={f.email} onChange={(e) => set('email')(e.target.value)} /></label>
-          <label className="text-xs text-muted">Phone<TextInput className="mt-1" value={f.phone} onChange={(e) => set('phone')(e.target.value)} /></label>
+          <label className="text-xs text-muted">Email<TextInput className="mt-1" value={f.email} onChange={(e) => set('email')(e.target.value)} onBlur={left('email')} /><Hint text={seen.email ? mailNote(f.email) : null} /></label>
+          <label className="text-xs text-muted">Phone<TextInput className="mt-1" value={f.phone} onChange={(e) => set('phone')(e.target.value)} onBlur={left('phone')} /><Hint text={seen.phone ? phoneNote(f.phone) : null} /></label>
         </>}
       </div>
       {customer && <PartyDuplicateHint name={f.name} gstin={f.gstin} />}

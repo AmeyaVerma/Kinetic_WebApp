@@ -42,7 +42,7 @@ const GSTIN_RE = /^(0[1-9]|[1-2]\d|3[0-8])[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/
 export const gstinProblem = (v: string): string | null => (!v || GSTIN_RE.test(v.toUpperCase()) ? null : 'A GSTIN is 15 characters, for example 27ABCDE1234F1Z5.')
 /** PAN is characters 3 to 12 of the GSTIN. */
 export const panFromGstin = (v: string): string => (GSTIN_RE.test(v.toUpperCase()) ? v.toUpperCase().slice(2, 12) : '')
-export const emailProblem = (v: string): string | null => (!v || /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v) ? null : 'Enter an email like name@company.com.')
+export { emailProblem } from './mailShape'
 export const phoneProblem = (v: string): string | null => (!v || /^\+\d{1,3}[\s-]?\d[\d\s-]{6,14}$/.test(v) ? null : 'Phone needs the country code, for example +91 98200 12345.')
 /** Free text pasted from elsewhere: line breaks and runs of spaces become single spaces. */
 export const cleanPasted = (v: string): string => v.replace(/[\r\n\t]+/g, ' ').replace(/ {2,}/g, ' ')
