@@ -38,7 +38,16 @@ None.
 ## Functions to deploy
 None.
 
-@@TESTED@@
+## Tested
+- Type check, website build and the rule test suites for the screens touched, all without a fault. New: `tests/ui/small-points.mjs`.
+- On a local copy with made-up names, as staff, accounts and owners of both companies: 1366x768, 1440 wide and phone width, light and dark. Before and after pictures were compared.
+- Saved and read back: freight terms from the costing page; a portal paper filed on its booking and taken off again with Undo; the fold choice after a reload.
+
+## Not tested
+- The live website, real Zoho and the smoke suite (it needs the live login settings).
+- Rates step of New booking on a narrow window; the time shown in one M&R refusal; both unchanged.
+- The Purchases list on a phone still has tall rows. The Finance Sales register and the daily status report still slide sideways.
+- Fedrex screens beyond the type check.
 
 ## Undo
 Revert the merge commit and release the website. Nothing is stored except each person's own fold choice in the browser.
