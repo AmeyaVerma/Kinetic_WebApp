@@ -27,10 +27,16 @@ SQL 4035 (`4035_container_dates.sql`) first, then the website. Three functions: 
 None.
 
 ## Tested
-@T
+- Type check and website build.
+- Rule tests: mnr (with the new container list cases), ui, home, cutoff, lifecycle, kinetic, morning, nvlist, lists, release/migrations.
+- Database, on a local copy: `tests/mnr/container-dates-db.sql`, `tests/kinetic/boxes-follow-db.sql`, `tests/kinetic/fleet-follows-db.sql`. SQL 4035 run, refused a second time, undone, and run again.
+- In the browser, before and after, RKS and Kinetic, desktop and phone width: every change listed above, except those below.
 
 ## Not tested
-@N
+- The amber VGM line against the gross weight or the plate, on screen (its rule has a test).
+- Saving a cut-off date and time through the browser (the fields were seen, the reading of the clock has a test).
+- `tests/release/sql-syntax.sh` could not run on the test machine.
+- `tests/kinetic/whole-way-db.sql` stops at the customer's approval of the BL draft. It stops at the same place without SQL 4035.
 
 ## Undo
 Website back to the release before. Then `4035_undo.sql`.
