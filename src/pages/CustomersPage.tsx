@@ -17,7 +17,7 @@ import { financialYear } from '../lib/agents'
 import { MasterExcelButton } from '../components/masters/MasterExcelButton'
 import { useCurrentUser } from '../store/useAuthStore'
 import { supabase } from '../lib/supabaseClient'
-import { fmtDate } from '../lib/dates'
+import { fmtDate, fmtDateTime } from '../lib/dates'
 import { Pager, usePaging } from '../components/list/Pager'
 import { ColumnChooser } from '../components/list/ColumnChooser'
 import { useSavedColumns } from '../components/list/useSavedColumns'
@@ -181,9 +181,11 @@ export function CustomersPage({ fromMaster = false }: { fromMaster?: boolean } =
     [ffShipments, customerIds],
   )
   const [linkMsg, setLinkMsg] = useState('')
+  // a booking with an invoice or an approved proforma takes a customer only with a reason (SQL 4040); the link is the reason
+  const linkedWhy = () => `Linked to the customer in the Customers list, ${fmtDateTime(new Date().toISOString())}`
   const link = async (f: { dbId?: string }, partyId: string) => {
     if (!f.dbId || !partyId) return
-    const { error } = await supabase.from('ff_shipments').update({ booking_party_id: partyId }).eq('id', f.dbId)
+    const { error } = await supabase.from('ff_shipments').update({ booking_party_id: partyId, edit_reason: linkedWhy() }).eq('id', f.dbId)
     setLinkMsg(error ? error.message : 'Linked.')
     if (!error) void fetchFfShipments()
   }
@@ -194,7 +196,7 @@ export function CustomersPage({ fromMaster = false }: { fromMaster?: boolean } =
     let ok = 0
     for (const f of unmatched) {
       const ids = byName.get(norm(f.customerName ?? ''))
-      if (f.dbId && ids?.length === 1) { const { error } = await supabase.from('ff_shipments').update({ booking_party_id: ids[0] }).eq('id', f.dbId); if (!error) ok++ }
+      if (f.dbId && ids?.length === 1) { const { error } = await supabase.from('ff_shipments').update({ booking_party_id: ids[0], edit_reason: linkedWhy() }).eq('id', f.dbId); if (!error) ok++ }
     }
     setLinkMsg(`${ok} booking${ok === 1 ? '' : 's'} matched by name. ${unmatched.length - ok} left for you to link by hand.`)
     if (ok) void fetchFfShipments()

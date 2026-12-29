@@ -94,7 +94,8 @@ export function EnquiryModal({ open, enquiry, bookingRef, nvoccBooking, presetCu
   // Import or Export is filled from the two ports while nobody has chosen it; it can still be changed, and a cross trade stays empty
   const countries = usePortCountries([f.pol.id, f.pod.id])
   const byPorts = directionOf(countries[f.pol.id ?? ''], countries[f.pod.id ?? ''])
-  useEffect(() => { if (!chose.current && byPorts) setF((x) => ({ ...x, direction: byPorts })) }, [byPorts])
+  const known = !!countries[f.pol.id ?? ''] && !!countries[f.pod.id ?? '']
+  useEffect(() => { if (!chose.current && known) setF((x) => ({ ...x, direction: byPorts })) }, [byPorts, known])
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setF((x) => ({ ...x, [k]: v }))
   const pick = (p: { id: string | null; name: string }): Pick => ({ id: p.id, name: p.name })
 

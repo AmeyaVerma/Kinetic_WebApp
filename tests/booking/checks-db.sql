@@ -1,5 +1,5 @@
 -- SQL 4040 against a copy that already has it: every rule tried, everything rolled back.
--- psql -d <copy> -v ON_ERROR_STOP=1 -v staff=<user id> -v kl=<Kinetic id> -v rks=<RKS id> -f tests/booking/checks-db.sql
+-- psql -d <copy> -v ON_ERROR_STOP=1 -v staff=<user id> -v admin=<Admin's user id> -v kl=<Kinetic id> -v rks=<RKS id> -f tests/booking/checks-db.sql
 begin;
 create temp table result (name text, ok boolean, said text);
 create function pg_temp.tried(p_name text, p_sql text, p_want text) returns void language plpgsql as $$
@@ -35,8 +35,22 @@ select pg_temp.tried('Freight: minus packages', 'update public.ff_shipments set 
 select pg_temp.tried('Freight: packages in words', 'update public.ff_shipments set packages = ''500 cartons'' where id = (select id from ff0)', '^saved$');
 select pg_temp.tried('Freight: POD ETA a year out', 'update public.ff_shipments set pod_eta = pol_etd + interval ''300 days'', voyage_id = null where id = (select id from ff0)', 'Check the year');
 select pg_temp.tried('Voyage: POD ETA a year out', 'update public.vessel_voyages set pod_eta = pol_etd + 300 where id = (select id from public.vessel_voyages where pol_etd is not null and not coalesce(locked, false) limit 1)', 'Check the year|locked');
+-- an Admin joining a new master entry with an existing one in Approvals has no box for a reason: a proforma alone does not stop it
+reset role;
+select set_config('request.jwt.claims', '', true);
+create temp table ffp as select id from public.ff_shipments s where tenant_id = :'rks' and closed_at is null and deleted_at is null and public.booking_money_made(null, id)
+  and not exists (select 1 from public.invoices i where i.ff_shipment_id = s.id and i.deleted_at is null and i.doc_kind <> 'Proforma' and coalesce(i.status, '') not in ('Cancelled', 'Void')) order by ref desc limit 1;
+create temp table ln as select gen_random_uuid() as id, gen_random_uuid() as appr;
+insert into public.lines (id, tenant_id, name) select id, :'rks', 'TEST-LINE' from ln;
+insert into public.lines (id, tenant_id, name) select appr, :'rks', 'TEST-LINE KEPT' from ln;
+update public.ff_shipments set line_id = (select id from ln), line_name = 'TEST-LINE' where id = (select id from ffp);
+insert into public.approvals (id, tenant_id, entity_type, entity_id, summary, requested_by, payload) select appr, :'rks', 'master_addition', id::text, 'TEST', 'TEST', jsonb_build_object('table', 'lines', 'id', id) from ln;
+update public.profiles set active_tenant_id = :'rks' where id = :'admin';
+select pg_temp.act_as(:'admin', :'rks');
+select pg_temp.tried('Freight: a new line joined with the right one in Approvals while a proforma is approved', 'select public.merge_master_addition((select appr from ln), (select appr from ln), ''TEST'')', '^saved$');
+insert into result select 'Freight: the right line stands on the booking', line_name = 'TEST-LINE KEPT', line_name from public.ff_shipments where id = (select id from ffp);
 insert into result select 'Staff cannot ask what was billed', not has_function_privilege('authenticated', 'public.booking_money_made(uuid,uuid)', 'execute'), 'rights';
 insert into result select 'A visitor cannot read box matches', not has_function_privilege('anon', 'public.nvocc_boxes_on(uuid)', 'execute'), 'rights';
 select case when ok then 'PASS ' else 'FAIL ' end || name || case when ok then '' else ': ' || said end from result;
-select case when bool_and(ok) and count(*) = 20 then 'checks-db ok' else 'checks-db FAILED' end from result;
+select case when bool_and(ok) and count(*) = 23 then 'checks-db ok' else 'checks-db FAILED' end from result;
 rollback;

@@ -13,20 +13,21 @@ do $x$ declare r text[]; e text[]; d text; begin
   foreach e slice 1 in array array[
     ['public.guard_ff_key_after_invoice()',
      'exists (select 1 from public.invoices i where i.ff_shipment_id = new.id and i.deleted_at is null and coalesce(i.status, '''') not in (''Cancelled'', ''Void'') and i.doc_kind <> ''Proforma'')',
-     'public.booking_money_made(null, new.id) /* 4040: an approved or paid proforma counts too */'],
+     '(case when v_ctx ~ ''(merge_parties|merge_master_addition|edit_approve_master_addition|decide_master_addition|bl_sync_apply)'' -- 4040: the masters and the BL check have no box for a reason, for them only a final invoice counts, as before
+           then exists (select 1 from public.invoices i where i.ff_shipment_id = new.id and i.deleted_at is null and coalesce(i.status, '''') not in (''Cancelled'', ''Void'') and i.doc_kind <> ''Proforma'')
+           else public.booking_money_made(null, new.id) end) -- an approved or paid proforma counts too'||E'\n'],
     ['public.guard_ff_key_after_invoice()',
      'begin
   if auth.uid() is null then return new; end if;',
      'declare v_ctx text;
 begin
   if auth.uid() is null then return new; end if;
-  get diagnostics v_ctx = pg_context;
-  if v_ctx ~ ''merge_parties'' then return new; end if; -- 4040: joining two records of the same customer is not a new customer'],
+  get diagnostics v_ctx = pg_context;'],
     ['public.guard_ff_key_after_invoice()', 'using errcode = ''restrict_violation'';
   end if;
   return new;', 'using errcode = ''restrict_violation'';
   end if;
-  if public.booking_money_made(null, new.id) then -- 4040: the reason was asked and then lost
+  if coalesce(trim(new.edit_reason), '''') <> '''' and new.edit_reason is distinct from old.edit_reason and public.booking_money_made(null, new.id) then -- 4040: the reason was asked and then lost
     insert into public.ff_edit_log (tenant_id, ff_shipment_id, gate, fields, reason, by_name)
     values (new.tenant_id, new.id, ''invoiced'', concat_ws('', '', case when new.booking_party_id is distinct from old.booking_party_id then ''customer'' end, case when new.booking_type is distinct from old.booking_type then ''Import/Export'' end,
       case when new.incoterm is distinct from old.incoterm then ''Incoterm'' end, case when (new.port_of_loading_id, new.port_of_loading) is distinct from (old.port_of_loading_id, old.port_of_loading) then ''POL'' end,

@@ -468,7 +468,7 @@ export function LifecycleView({ shipment: f, openPhase = null, onPhaseOpened }: 
                         <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                           <label className="bk-label">Date done<DateInput aria-label="Date done" className="mt-1" value={form.date} onChange={(v) => setForm({ ...form, date: v })} /></label>
                           <label className="bk-label sm:col-span-2">
-                            {s.is_closing && missingDocs.length ? `Reason to close with ${missingDocs.join(', ')} missing (Admin)` : 'Note (needed when the date is earlier than the step before)'}
+                            {s.is_closing && missingDocs.length ? `Reason to close with ${missingDocs.join(', ')} missing (Admin)` : s.is_closing ? 'Note (needed when an invoice, the DO or a credit note is still open)' : 'Note (needed when the date is earlier than the step before)'}
                             <input className="bk-input mt-1" value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} />
                           </label>
                         </div>

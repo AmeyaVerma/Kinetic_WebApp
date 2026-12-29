@@ -574,7 +574,7 @@ function RatesStep({ form, set }: { form: Form; set: <K extends keyof Form>(k: K
   const types = [...new Set(form.cons.map((c) => c.type.trim()).filter(Boolean))]
   const rows: RateRow[] = types.map((t) => form.rates.find((r) => r.type === t) ?? { type: t, sell: '', buy: '', paid: '', rebate: '', incentive: '' })
   const qty = (t: string) => form.cons.filter((c) => c.type.trim() === t).length
-  const upd = (t: string, k: 'sell' | 'buy' | 'paid' | 'rebate' | 'incentive', v: string) => set('rates', rows.map((r) => (r.type === t ? { ...r, [k]: v.replace(/[^0-9.-]/g, '') } : r)))
+  const upd = (t: string, k: 'sell' | 'buy' | 'paid' | 'rebate' | 'incentive', v: string) => set('rates', rows.map((r) => (r.type === t ? { ...r, [k]: v.replace(/[^0-9.-]/g, '').replace(/(?!^)-/g, '') } : r)))
   const tot = (k: 'sell' | 'buy' | 'paid' | 'rebate' | 'incentive') => rows.reduce((s, r) => s + (Number(r[k]) || 0) * qty(r.type), 0)
   const rb = form.rebate ?? { dir: 'from' as RebateDir, party: NONE }
   const expected = (r: RateRow) => buyMismatch(optNum(r.buy), optNum(r.paid), optNum(r.rebate), false, rb.dir)
@@ -644,7 +644,7 @@ function Review({ form, admin }: { form: Form; admin: boolean }) {
     ['Vessel', form.vessel.name ? `${form.vessel.name}${form.voyage ? ` / ${form.voyage}` : ''}` : ''],
     ['ETD / ETA', form.polEtd || form.podEta ? `${bkDate(form.polEtd) || '-'} / ${bkDate(form.podEta) || '-'}` : ''],
     ...(form.bookingType === 'Export' && form.mode !== 'Air' ? [['Gate-in cut-off', bkDate(form.cutoff ?? '')] as [string, ReactNode]] : []),
-    ['Cargo', [form.commodity, form.packages && `${form.packages} packages`, form.grossWeight && `${form.grossWeight} kg`].filter(Boolean).join(', ')],
+    ['Cargo', [form.commodity, form.packages && (/[a-z]/i.test(form.packages) ? form.packages : `${form.packages} packages`), form.grossWeight && `${form.grossWeight} kg`].filter(Boolean).join(', ')],
     ['Containers', form.cons.length ? mixSummary(groupInOrder(form.cons.map((c) => c.type || '?'))) : ''],
     ['Notes', form.notes],
   ]

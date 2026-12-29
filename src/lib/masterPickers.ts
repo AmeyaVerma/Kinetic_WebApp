@@ -153,7 +153,7 @@ export async function searchMaster(key: MasterKey, query: string, limit = 12, op
   // Kinetic (K-F15, K-F47): one active list of yards and surveyors; a yard merged into another is never offered
   if (kinetic && key === 'empty_yard') req = req.neq('status', 'Inactive').is('merged_into', null)
   if (kinetic && key === 'surveyor') req = req.eq('active', true)
-  const { data } = await req.order(key === 'package_type' ? 'name' : cfg.nameCol, { ascending: true }).limit(q ? 60 : key === 'package_type' ? 40 : limit)
+  const { data } = await req.order(key === 'package_type' ? 'name' : cfg.nameCol, { ascending: true }).limit(q || key === 'vessel' ? 60 : key === 'package_type' ? 40 : limit)
   let rows = ((data as unknown as Record<string, unknown>[]) ?? []).map((r) => toRow(cfg, r))
   if (q) {
     rows = rows
