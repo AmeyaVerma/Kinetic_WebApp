@@ -36,13 +36,13 @@ export function RksSoaDocument({ f, logo, company, title, sub, refs, sheets, dra
 }
 
 /** The rebate we bill to an agent: a debit note of its own, so it names no original invoice. */
-export function RebateInvoiceDocument({ f, logo, company, inv, monthName, bank }: { f: Fonts; logo: string | null; company: CompanyBlock; inv: RebateInvoice; monthName: string; /** the bank lines of another issuer than this company (SQL 3542) */ bank?: { k: string; v: string }[] }) {
+export function RebateInvoiceDocument({ f, logo, company, inv, monthName, bank, sub }: { sub?: string; f: Fonts; logo: string | null; company: CompanyBlock; inv: RebateInvoice; monthName: string; /** the bank lines of another issuer than this company (SQL 3542) */ bank?: { k: string; v: string }[] }) {
   const w = weightOf(f), cur = inv.currency ?? 'USD'
   return (
     <Document title={`Debit note ${inv.invoice_no}`} author={company.legalName}>
       <Page size="A4" style={{ ...PAGE_PAD, ...w(400), fontSize: sz(8.6), color: C.ink, lineHeight: LH }}>
         <Letterhead c={company} logo={logo} w={w} />
-        <TitleRow w={w} title="DEBIT NOTE" sub={bank && inv.currency ? `Agent account for bookings of ${monthName}` : `Rebates for bookings of ${monthName}`} refs={[['Number', inv.invoice_no], ['Date', dmy(inv.invoice_date)], ['Currency', cur]]} />
+        <TitleRow w={w} title="DEBIT NOTE" sub={sub ? sub : bank && inv.currency ? `Agent account for bookings of ${monthName}` : `Rebates for bookings of ${monthName}`} refs={[['Number', inv.invoice_no], ['Date', dmy(inv.invoice_date)], ['Currency', cur]]} />
         <Section title="Bill to" w={w}>
           <Grid w={w} cols={2} cells={[{ k: 'Agent', v: inv.bill_to_name, party: true }, { k: 'Country', v: inv.bill_to_country }, { k: 'Address', v: inv.bill_to_address ?? '' }, ...(bank ? [] : [{ k: 'LUT number', v: inv.lut_number }])]} />
         </Section>
