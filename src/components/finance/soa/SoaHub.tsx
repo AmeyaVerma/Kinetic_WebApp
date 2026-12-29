@@ -72,7 +72,7 @@ export function SoaHub() {
   const [lines, setLines] = useState<L[]>([])
   const [ships, setShips] = useState<Ship[]>([])
   const [cms, setCms] = useState<CM[]>([])
-  const [open, setOpen] = useState<SoaOpen[]>([])
+  const [open, setOpen] = useState<Open[]>([])
   // #110: every customer with a booking is listed, not only those with an unpaid invoice
   const [booked, setBooked] = useState<{ party_id: string; name: string; n: number }[]>([])
   const [q, setQ] = useBackState('soa-hub.q', '')
