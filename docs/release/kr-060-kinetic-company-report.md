@@ -22,10 +22,10 @@ None.
 ## Tested
 - Rule tests: `node tests/home/run.mjs` (a closed booking with no arrival, one with no dates at all, the table adding up, the bill words) and `node tests/export/run.mjs` (CSV headings). The crash test fails without the fix.
 - Type check and build.
-- Local copy, in the browser: Kinetic Overview as all four Admins, Kinetic Month as two of them; RKS Overview and Month as one Admin; the Receivables CSV at RKS and Kinetic, before and after (same figures, one heading per column); one tab made to fail on purpose, the tab row stayed and the next tab opened.
+- Local copy, in the browser: Kinetic Overview as all four Admins, Month as two; RKS Month as all four, Overview as one; all nine tabs open in both companies; an accounts user is still sent to Home at Kinetic; MIS Excel at both, "Containers arrived" equals the Month tab; the Receivables CSV at both, before and after (same figures, one heading per column); one tab made to fail on purpose, the tab row stayed and the next tab opened.
 
 ## Not tested
-A real Zoho connection. Phones. The mix of bills in and not in Zoho was seen in the rule test only.
+A real Zoho connection. Phones. Fedrex CSV files. The mix of bills in and not in Zoho was seen in the rule test only.
 
 ## Undo
 Website back to the release before.
