@@ -24,14 +24,17 @@ begin
     foreach slot in array array['LINE_LOCAL_INV', 'LINE_FREIGHT_INV', 'PAYMENT_PROOF', 'TDS_LETTER'] loop
       r := pg_temp.try_(format('select add_ff_doc_file(%L, %L, %L, %L, 100, %L)', s.id, slot, p || slot || '/1-test.pdf', 'test.pdf', 'application/pdf'));
       -- the TDS declaration has its own door (it is read first)
-      if slot = 'TDS_LETTER' then r := pg_temp.try_(format('select add_tds_letter(%L, %L, %L, 100, %L)', s.id, t || '/receipts/tds-letters/' || s.id || '/1-test.pdf', 'test.pdf', 'application/pdf')); assert r = '' or r !~ 'closed', code || ' TDS: ' || r;
+      if slot = 'TDS_LETTER' then insert into storage.objects (bucket_id, name) values ('ff-doc-files', t || '/receipts/tds-letters/' || s.id || '/1-test.pdf');
+        perform pg_temp.as_(sid, t); r := pg_temp.try_(format('select tds_letter_check(%L, ''A made-up letter about TDS that was signed by hand'', ''ocr'', ''test.pdf'', %L, null, null, ''Seen by me'')', t || '/receipts/tds-letters/' || s.id || '/1-test.pdf', s.id)); assert r = '', code || ' read: ' || r;
+        perform pg_temp.as_(su, t); r := pg_temp.try_(format('select add_tds_letter(%L, %L, %L, 100, %L)', s.id, t || '/receipts/tds-letters/' || s.id || '/1-test.pdf', 'test.pdf', 'application/pdf')); assert r = '', code || ' TDS: ' || r;
       else assert r = '', format('%s %s: %s', code, slot, r); end if;
     end loop;
+    insert into storage.objects (bucket_id, name) values ('ff-doc-files', t || '/purchase-bills/' || s.id || '/2-b.pdf');
     r := pg_temp.try_(format('select line_invoice_add(%L, ''local'', %L, ''TEST-b.pdf'', 200, ''application/pdf'', ''TEST LINE'', ''TESTNO1'', null)', s.id, t || '/purchase-bills/' || s.id || '/2-b.pdf')); assert r = '', code || ' + Add, Purchase: ' || r;
     r := pg_temp.try_(format('select add_ff_doc_file(%L, ''LINE_FREIGHT_INV'', %L, ''two.pdf'', 100, ''application/pdf'')', s.id, p || 'LINE_FREIGHT_INV/2-two.pdf')); assert r <> '', code || ': a second line freight invoice stays refused';
     r := pg_temp.try_(format('select add_ff_doc_file(%L, ''CUST_LOCAL_INV'', %L, ''c.pdf'', 100, ''application/pdf'')', s.id, p || 'CUST_LOCAL_INV/1-c.pdf')); assert r ~ 'closed', code || ': our own invoice stays shut: ' || r;
-    r := pg_temp.try_(format('select delete_ff_doc_file(id, ''test'') from ff_doc_files where ff_shipment_id = %L and slot = ''LINE_LOCAL_INV'' limit 1', s.id)); assert r ~ 'closed', code || ': no removing after the close: ' || r;
-    r := pg_temp.try_(format('update ff_shipments set remarks = ''x'' where id = %L', s.id)); select count(*) into n from ff_shipments where id = s.id and remarks = 'x'; assert n = 0, code || ': the booking itself stays shut';
+    r := pg_temp.try_(format('select delete_ff_doc_file(id, ''test'') from ff_doc_files where ff_shipment_id = %L and slot = ''LINE_LOCAL_INV'' limit 1', s.id)); assert r ~ 'closed|never moved or removed', code || ': no removing after the close: ' || r;
+    r := pg_temp.try_(format('update ff_shipments set remark = ''x'' where id = %L', s.id)); select count(*) into n from ff_shipments where id = s.id and remark = 'x'; assert n = 0, code || ': the booking itself stays shut';
     assert ff_booking_locked(s.id) and (select closed_at is not null from ff_shipments where id = s.id), code || ': still closed';
     -- 2. others: as before
     perform pg_temp.as_(ch, t);

@@ -129,7 +129,7 @@ export function LifecycleStepFiles({ ffId, bookingType, slots, files, canUpload,
       {stepCode && (mayAdd(STEP_KEY) || stepFiles.length > 0) && row(STEP_KEY, stepLabel, stepFiles, 'none yet')}
       {filingAsk}
       {err && <p role="alert" className="text-[12px] text-accent-coral">{err}</p>}
-      {notes.length > 0 && <ul role="status" className="space-y-0.5 text-[12px] text-wa" data-testid="line-invoice-notes">{notes.map((n) => <li key={n}>{n}</li>)}</ul>}
+      {notes.length > 0 && <ul role="status" className="space-y-0.5 text-[12px] text-wa" data-testid="line-invoice-notes">{notes.map((n) => <li key={n} className={n.startsWith('Added.') ? 'text-text-2' : undefined}>{n}</li>)}</ul>}
     </div>
   )
 }
