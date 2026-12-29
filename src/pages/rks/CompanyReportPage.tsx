@@ -3,6 +3,7 @@ import { Link, Navigate, useSearchParams } from 'react-router-dom'
 import { ChevronRight, Download, Siren } from 'lucide-react'
 import { Button } from '../../components/ui/Button'
 import { HeroFigures, MoreRows, SplitBar } from '../../components/ui/rksCards'
+import { ErrorBoundary } from '../../components/ui/ErrorBoundary'
 import { InHero } from '../../components/ui/heroSlot'
 import { Card, OpsPage, Tabs } from '../../components/ops/ui'
 import { EmptyOffloadCard, useEmptyOffload } from '../../components/ops/EmptyOffload'
@@ -24,7 +25,7 @@ import { downloadXlsx, sheetBrand } from '../../lib/dsrDownload'
 import { NV_PROFIT_RULE } from '../../lib/profitWords'
 import { fundsOf, localPlace, type FundRow, type ProfitRow } from '../../lib/companyFunds'
 import { useNoZoho } from '../../lib/zohoState'
-import { boxesOf, emptiesBack, inrShort, monthOf, routesOf, OWED_WORD, STAGE_WORD, sumInr, type BoxState, type OwedPart, type Report, type Ship, type Stage } from '../../lib/companyReport'
+import { billsWord, boxesAt, boxesOf, emptiesBack, inrShort, monthOf, routesOf, OWED_WORD, STAGE_WORD, sumInr, type BoxState, type OwedPart, type Report, type Ship, type Stage } from '../../lib/companyReport'
 import { mdMargin, sailedIn } from '../../lib/mdHomeKl'
 
 /**
@@ -97,7 +98,7 @@ const ymWord = (ym: string) => new Intl.DateTimeFormat('en-GB', { month: 'long',
 
 /** Port, then where the containers go: containers by stage. */
 function RouteTable({ ships, onPick }: { ships: Ship[]; onPick?: (dest: string) => void }) {
-  const n = (l: Ship[], st: Stage) => boxesOf(l.filter((s) => s.stage === st)) || <span className="text-text-muted">0</span>
+  const n = (l: Ship[], st: Stage) => boxesAt(l, st) || <span className="text-text-muted">0</span>
   return (
     <table className="w-full text-left text-[13px]" data-testid="route-table">
       <thead><tr className="border-b border-border text-[12px] text-text-muted"><th className="px-5 py-2 font-medium">Containers going to</th><th className="px-2 py-2 text-right font-medium">Arrived</th><th className="px-2 py-2 text-right font-medium">Sailed</th><th className="px-2 py-2 text-right font-medium max-sm:pr-4 sm:px-2">To sail</th><th className="px-5 py-2 text-right font-medium max-sm:hidden">Total</th></tr></thead>
@@ -352,7 +353,7 @@ function BlDo({ r, sp, set, save }: { r: Report; sp: URLSearchParams; set: (k: R
 }
 
 function Month({ r, ym, set }: { r: Report; ym: string; set: (k: Record<string, string | null>) => void }) {
-  const m = monthOf(r, ym), t = (l: Ship[]) => sheetWord(boxesOf(l), l.length), max = Math.max(1, ...m.weeks.map((w) => w.all)), byDate = m.here.filter((s) => s.byDate)
+  const m = monthOf(r, ym), t = (l: Ship[]) => sheetWord(boxesOf(l), l.length), max = Math.max(1, ...m.weeks.map((w) => w.all)), byDate = m.here.filter((s) => s.byDate), noZoho = useNoZoho()
   const now = r.today.slice(0, 7)
   return <div className="space-y-3">
     <Chips label="Month" value={ym} onPick={(v) => set({ m: v === now ? null : v })} items={[-1, 0, 1, 2].map((n) => ({ v: ymAdd(now, n), label: ymWord(ymAdd(now, n)) }))} />
@@ -366,7 +367,7 @@ function Month({ r, ym, set }: { r: Report; ym: string; set: (k: Record<string, 
         <Lines rows={[
           { k: 'o', label: 'Customers still owe on these arrivals', sub: plural(m.owedShips.length, 'booking'), v: inrShort(m.owed), tone: m.owed ? 'danger' : 'ok' },
           { k: 'n', label: 'Arrivals with no invoice made yet', sub: `${plural(boxesOf(m.notInvoiced), 'container')}, amount not known until invoiced`, v: m.notInvoiced.length },
-          { k: 'b', label: 'Line and vendor bills due this month', sub: r.noBills ? 'No bill is in the ERP' : `${plural(m.bills.length, 'bill')} open in Zoho`, v: r.noBills ? 'Not entered' : inrShort(sumInr(m.bills)), tone: m.bills.length ? 'danger' : undefined },
+          { k: 'b', label: 'Line and vendor bills due this month', sub: r.noBills ? 'No bill is in the ERP' : billsWord(m.bills, noZoho), v: r.noBills ? 'Not entered' : inrShort(sumInr(m.bills)), tone: m.bills.length ? 'danger' : undefined },
           { k: 'old', label: 'Bills still open from earlier', v: r.noBills ? 'Not entered' : inrShort(sumInr(r.payable.filter((p) => !!p.due && p.due.slice(0, 7) < ym))), tone: r.noBills ? undefined : 'danger' },
           { k: 'r', label: 'Received this month, with TDS', v: inrShort(m.received), tone: 'ok' },
           { k: 't', label: 'Tax invoices raised', sub: plural(m.billedOut.length, 'invoice'), v: inrShort(m.billedOut.reduce((a, i) => a + Number(i.inr ?? i.total), 0)) },
@@ -420,9 +421,11 @@ export function CompanyReportPage() {
   const st = (s: Stage) => r?.ships.filter((x) => x.stage === s) ?? []
   const fig = (s: Stage, note: string) => ({ label: STAGE_WORD[s], value: r ? st(s).length : undefined, note: r ? `${note} · ${plural(boxesOf(st(s)), 'container')}` : undefined, to: `/company?tab=ships&stage=${s}` })
   const ym = /^\d{4}-\d{2}$/.test(sp.get('m') ?? '') ? sp.get('m')! : r?.today.slice(0, 7) ?? ''
+  // a tab that fails must not take the tab row with it, so the others stay one press away
+  const safe = (body: ReactNode) => <ErrorBoundary where={`Company report: ${tab}`} resetKey={`${tab}:${sp.get('m') ?? ''}`}>{body}</ErrorBoundary>
   const tabRowEl = <div ref={tabRow}><Tabs tabs={TABS} value={tab} onChange={pick} /></div>
   // the MIS has a hero of its own (the month and what is left), so the page's title and figures give way to it
-  if (tab === 'mis' && r) return <div className="ops space-y-3.5" data-testid="mis-tab">{tabRowEl}<Suspense fallback={<Card><div className="p-5" aria-busy="true"><span className="shimmer block h-10 rounded-chip" /></div></Card>}><MisTab r={r} sp={sp} set={set} /></Suspense></div>
+  if (tab === 'mis' && r) return <div className="ops space-y-3.5" data-testid="mis-tab">{tabRowEl}{safe(<Suspense fallback={<Card><div className="p-5" aria-busy="true"><span className="shimmer block h-10 rounded-chip" /></div></Card>}><MisTab r={r} sp={sp} set={set} /></Suspense>)}</div>
   return (
     <OpsPage title="Company report" sub={r ? `As on ${fmtDay(r.today)}` : undefined}>
       {/* F162 (the MD view): the four boxes stand on Overview; the other tabs have them as one thin line, still links, so what was opened starts at the top */}
@@ -432,8 +435,8 @@ export function CompanyReportPage() {
       {msg && <p role="alert" className="text-[13px] text-danger">{msg}</p>}
       {r === null ? <Card><p className="px-5 py-6 text-[13px] text-text">The report could not be read just now. Reload to try again.</p></Card>
         : r === undefined ? <Card><div className="space-y-3 p-5" aria-busy="true">{[0, 1, 2].map((i) => <span key={i} className="shimmer block h-10 rounded-chip" />)}</div></Card>
-          : tab === 'ships' ? <Shipments r={r} sp={sp} set={set} save={save} /> : tab === 'money' ? <Money r={r} sp={sp} set={set} save={save} /> : tab === 'funds' ? <Funds r={r} save={save} /> : tab === 'profit' ? <Profit r={r} save={save} loss={sp.get('loss') === '1'} month={r.kl && /^\d{4}-\d{2}$/.test(sp.get('m') ?? '') ? sp.get('m')! : undefined} all={() => set({ loss: null, m: null })} /> : tab === 'bldo' ? <BlDo r={r} sp={sp} set={set} save={save} />
-            : tab === 'month' ? <Month r={r} ym={ym} set={set} /> : tab === 'boxes' ? <Containers r={r} /> : <Overview r={r} ym={r.today.slice(0, 7)} urgent={sp.get('urgent')} />}
+          : safe(tab === 'ships' ? <Shipments r={r} sp={sp} set={set} save={save} /> : tab === 'money' ? <Money r={r} sp={sp} set={set} save={save} /> : tab === 'funds' ? <Funds r={r} save={save} /> : tab === 'profit' ? <Profit r={r} save={save} loss={sp.get('loss') === '1'} month={r.kl && /^\d{4}-\d{2}$/.test(sp.get('m') ?? '') ? sp.get('m')! : undefined} all={() => set({ loss: null, m: null })} /> : tab === 'bldo' ? <BlDo r={r} sp={sp} set={set} save={save} />
+            : tab === 'month' ? <Month r={r} ym={ym} set={set} /> : tab === 'boxes' ? <Containers r={r} /> : <Overview r={r} ym={r.today.slice(0, 7)} urgent={sp.get('urgent')} />)}
     </OpsPage>
   )
 }

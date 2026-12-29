@@ -33,6 +33,9 @@ const mis = (o) => ({ booked: {}, zdocs: [], credits: [], receipts: [], ...o })
 { const x = misOf(rep({ bookings: [bk({ t: { imp_discharged: '2026-12-10', imp_do_release_cha: '2026-12-14' }, boxes: [{ s: '40', dis: '2026-12-10', out: null, cin: null, fin: null, fout: null, drop: '2026-12-20', sail: '2026-11-20' }, { s: '40', dis: '2026-12-10', out: null, cin: null, fin: null, fout: null, drop: null, sail: null }] })] }), mis({ receipts: [{ on: '2026-12-02', inr: 70, tds: 5, party: 'Acme', no: 'x' }, { on: '2026-12-02', inr: 99, tds: 0, party: 'Kinetic Line', no: 'y' }] }))
   const m = x.month('2026-12'); assert.deepEqual([m.arrived.length, m.empties, m.doOut.length, m.received, m.tds], [1, 1, 1, 70, 5]); ok('arrived, empties, DO, received without sister companies')
   assert.deepEqual(x.pace('2026-12'), { transit: { days: 20, n: 1 }, toDo: { days: 4, n: 1 }, toEmpty: { days: 10, n: 1 } }); ok('average days') }
+{ // kr/060: a booking closed with no arrival entered counts by its ETA, the same as in the Month tab
+  const r = rep({ bookings: [bk({ nv: true, st: 4, closed: true, eta: '2026-12-27' })] }); assert.equal(r.ships[0].arrivedOn, null)
+  assert.equal(misOf(r, mis({})).month('2026-12').arrived.length, 1); assert.equal(misOf(r, mis({})).month('2026-11').arrived.length, 0); ok('closed without an arrival: arrived by its ETA') }
 { const a = ageing([{ days: 0, inr: 1 }, { days: 30, inr: 2 }, { days: 31, inr: 3 }, { days: 60, inr: 4 }, { days: 61, inr: null }]); assert.deepEqual(a.map((x) => [x.n, x.inr]), [[1, 1], [1, 2], [2, 7], [1, 0]]); ok('ageing bands') }
 assert.deepEqual([change(5, 8), change(150, 100, true), change(3, 0), change(4, 4), change(20, 40)], ['-3', '+50%', '', 'Same', '-50%']); ok('change in words')
 { // Kinetic NVOCC: its own booking in the Company report; an invoice of the old ERP is a sale and counts as paid (owner, 26 Dec)

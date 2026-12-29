@@ -1,6 +1,6 @@
 // Company report for the MD (Siddharth, 23 Dec): stages, routes, money and the 5-day urgent list.
 import assert from 'node:assert/strict'
-import { boxesOf, buildReport, inrShort, monthOf, routesOf, sumInr, emptiesBack } from '../../src/lib/companyReport.ts'
+import { billsWord, boxesAt, boxesOf, buildReport, inrShort, monthOf, routesOf, sumInr, emptiesBack } from '../../src/lib/companyReport.ts'
 import { chosenCustomer, customerKeyOf } from '../../src/lib/customerKey'
 const box = (o = {}) => ({ s: '20GP', dis: null, out: null, cin: null, fin: null, fout: null, drop: null, sail: null, ...o })
 const bk = (id, o = {}) => ({ id, ref: id, type: 'Import', customer: 'ACME LTD', shipper: null, consignee: null, line: 'MSC', line_no: 'L1', pol: 'Mersin', pod: 'Nhava Sheva', fpod: null, inland: false, cfs: null, cha: null, vessel: null, hbl: null, mbl: null,
@@ -67,6 +67,24 @@ assert.equal(inrShort(13084505), 'â‚¹1.31 Cr'); assert.equal(inrShort(7080), 'â‚
   assert.deepEqual(at(nv('n5', 7, { etd: '2026-12-01', eta: '2026-12-10' })), ['arrived', null, false, true])
   assert.deepEqual(at(nv('n6', 7, { etd: '2026-12-01', eta: '2026-12-10', closed: true })), ['closed', null, false, false])
   assert.deepEqual(at(nv('n7', undefined, { etd: '2026-12-01', eta: '2026-12-30' })), ['ongoing', null, true, false]) // an answer without the stage: as before
+}
+// kr/060: an NVOCC booking closed before anyone entered its arrival counts by its ETA, and one with neither date is in no month. Both used to stop the page
+{
+  const nv = (id, st, o) => bk(id, { nv: true, st, n: 1, closed: true, ...o })
+  const a = buildReport({ ...data, invoices: [], buys: [], bookings: [nv('c1', 4, { eta: '2026-12-27' }), nv('c2', 4, { eta: null }), nv('c3', 5, { eta: '2026-12-30', t: { imp_discharged: '2026-12-02' } })] }, '2026-12-28')
+  assert.equal(a.ships[0].arrivedOn, null); assert.equal(a.ships[0].stage, 'closed')
+  const d = monthOf(a, '2026-12'); assert.deepEqual(d.imps.map((x) => x.id), ['c1', 'c3']); assert.deepEqual(d.here.map((x) => x.id), ['c1', 'c3']); assert.deepEqual(d.weeks.map((w) => w.all), [1, 0, 0, 1])
+  assert.equal(monthOf(a, '2027-01').imps.length, 0)
+}
+// kr/060: the stage table adds up to its total (a closed booking has arrived), and bills not in Zoho are not called "open in Zoho"
+{
+  const all = r.ships.filter((x) => x.type === 'Import'); assert.ok(all.some((x) => x.stage === 'closed'))
+  assert.equal(boxesAt(all, 'arrived') + boxesAt(all, 'ongoing') + boxesAt(all, 'pipeline'), boxesOf(all))
+  const rd = { id: 'u1', no: 'U-1', status: 'uploaded', inr: 100, bal: 100, date: '2026-12-14', due: '2026-12-20' }
+  const up = { id: 'u1', ff: null, kind: 'local', vendor: 'MSC', no: 'U-1', file: 'u.pdf', at: '2026-12-20', sales: 0, bill: null, paid: false, zb: null, rd }
+  const p = buildReport({ ...data, buys: [...data.buys, up] }, '2026-12-23').payable
+  assert.equal(billsWord(p), '3 bills open, 1 of them not in Zoho yet'); assert.equal(billsWord(p.filter((x) => x.notInZoho)), '1 bill open, not in Zoho yet'); assert.equal(billsWord(p, true), '3 bills open')
+  assert.equal(billsWord(r.payable), '2 bills open in Zoho'); assert.equal(billsWord([]), '0 bills open')
 }
 // the Customer summary: no customer is one of the customers, an empty choice is all of them
 {
