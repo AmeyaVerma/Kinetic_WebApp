@@ -40,7 +40,7 @@ export function NewInvoiceButton({ onOpen, onPurchase }: { onOpen: (o: OpenInvoi
     <div ref={wrap} className="relative">
       <Button data-testid="invoicing-new" aria-expanded={menu} onClick={() => setMenu(!menu)}>+ New ▾</Button>
       {menu && (
-        <div role="menu" className="absolute left-0 z-30 mt-1 w-64 rounded-btn border border-line bg-surface p-1 shadow-lg">
+        <div role="menu" className="absolute z-30 mt-1 w-64 text-left max-md:left-0 md:right-0 rounded-btn border border-line bg-surface p-1 shadow-lg">
           {items.map(([k, t, s]) => <button key={k} type="button" role="menuitem" className="block w-full rounded-btn px-3 py-2 text-left hover:bg-hov" onClick={() => {
             setMenu(false)
             if (k === 'purchase') onPurchase(); else if (k === 'sales') onOpen({ id: null, docType: 'sales' }); else setNote(k)

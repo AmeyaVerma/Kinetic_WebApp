@@ -47,6 +47,14 @@ export function SendButton({ kind, refNo, company, customer, email, phone, recor
     return () => { live = false }
   }, [open, systemCheck, recordTable, recordId])
 
+  // Escape closes it, as every other window
+  useEffect(() => {
+    if (!open) return
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); setOpen(false) } }
+    document.addEventListener('keydown', esc)
+    return () => document.removeEventListener('keydown', esc)
+  }) // setOpen follows the menu's own state, so it is read again each time
+
   const log = (channel: 'email' | 'whatsapp') => { void Promise.resolve(supabase.rpc('log_send', { p_channel: channel, p_table: recordTable, p_record: recordId, p_kind: kind, p_ref: refNo, p_to: channel === 'email' ? to : wa, p_subject: subject })).then(() => undefined, () => undefined) }
   const openWhatsapp = () => {
     const link = whatsappLink(wa, `${subject}\n\n${body}`)

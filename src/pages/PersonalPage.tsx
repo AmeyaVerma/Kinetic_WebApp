@@ -153,7 +153,7 @@ export function PersonalPage() {
             {views === null ? (
               <div className="space-y-2 px-5 pb-5"><Skeleton className="h-4 w-full" /><Skeleton className="h-4 w-3/5" /></div>
             ) : views.length === 0 ? (
-              <p className="px-5 pb-5 text-fs-body text-text-muted">No saved views yet. On Bookings or Tracker, use Saved filters to name a view and it shows here.</p>
+              <p className="px-5 pb-5 text-fs-body text-text-muted">No saved views yet. On Bookings or another list, set the filters, press Save view and give it a name. It then shows here.</p>
             ) : (
               <table className="w-full border-t border-border text-left" data-testid="my-saved-views">
                 <thead className="bg-surface-head">

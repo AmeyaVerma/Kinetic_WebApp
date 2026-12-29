@@ -149,7 +149,7 @@ export function DndPage({ embedded = false }: { embedded?: boolean } = {}) {
               <Search size={14} className="text-text-muted" aria-hidden="true" />
               <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Container, booking or customer" aria-label="Search boxes" className="w-full bg-transparent text-fs-body text-text outline-none placeholder:text-text-muted" />
             </label>
-            <CsvButton filename="free-days-and-dnd" rows={csvRows} />
+            <CsvButton filename="free-days-and-dnd" label="Download free days and D&D (CSV)" rows={csvRows} />
           </div>
           <table className="w-full min-w-[820px] text-fs-body">
             <thead className="bg-surface-head text-left text-fs-caption uppercase tracking-wide text-text-muted">

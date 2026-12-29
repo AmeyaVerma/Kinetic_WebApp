@@ -185,6 +185,11 @@ export const ALL_FILTERS: FilterDef[] = [
 ]
 /** RKS: no EIR filter (F183: RKS does not collect them), and "Free days not set" beside the free-days ones (F121). */
 const NOT_SET: FilterDef = { id: 'notset', label: 'Free days not set', test: (b) => b.nNotSet > 0 }
+/** Where Home's containers bar leads: the two parts of it that no chip counted. They stand among the chips only while one of them is on. */
+export const LINK_FILTERS: FilterDef[] = [
+  { id: 'inside', label: 'Inside free days', test: (b) => b.boxes.some((x) => !x.empty_return_on && x.days_left !== null && x.days_left !== undefined && x.days_left > 3) },
+  { id: 'emptyback', label: 'Empty returned', test: (b) => b.boxes.some((x) => !!x.empty_return_on) },
+]
 export const rksFilters = (tab: 'All' | 'Import' | 'Export'): FilterDef[] => {
   if (tab === 'Export') return EXPORT_FILTERS
   return (tab === 'Import' ? IMPORT_FILTERS : ALL_FILTERS).flatMap((f) => (f.id === 'eir' ? [] : f.id === 'soon' ? [f, NOT_SET] : [f]))
@@ -202,14 +207,15 @@ export function notYetText(all: MnrBooking[], today: string): string {
 }
 
 /** The daily MNR list (M4): what needs a look today, booking by booking. Same rules as the page filters. */
+const dmy = (d: string | null | undefined): string => (d ? d.slice(0, 10).split('-').reverse().join('/') : '')
 export interface DailyItem { section: string; ref: string; ffId: string; party: string; detail: string }
 export function dailyList(bookings: MnrBooking[], today: string, eir = true): DailyItem[] {
   const out: DailyItem[] = []
   const add = (section: string, b: MnrBooking, detail: string) => out.push({ section, ref: b.ref, ffId: b.ff_id, party: b.customer, detail })
   for (const b of bookings) {
     if (b.type === 'Import') {
-      if (b.tone === 'red' && b.worst) add('Over free days', b, `${leftText(b.worst)} (${b.worst.container_no ?? 'a box'}, free days ended ${b.worst.free_ends_on ?? ''})`)
-      else if (b.tone === 'amber' && b.worst) add('Ending in 3 days', b, `${leftText(b.worst)}, ends ${b.worst.free_ends_on ?? ''}`)
+      if (b.tone === 'red' && b.worst) add('Over free days', b, `${leftText(b.worst)} (${b.worst.container_no ?? 'a box'}, free days ended ${dmy(b.worst.free_ends_on)})`)
+      else if (b.tone === 'amber' && b.worst) add('Ending in 3 days', b, `${leftText(b.worst)}, ends ${dmy(b.worst.free_ends_on)}`)
       if (b.nNotSet) add('Free days not set', b, `${b.nNotSet} container${b.nNotSet > 1 ? 's' : ''} here, last day not known: type the free days on the booking or upload the DO`)
       const notOut = b.boxes.filter((x) => x.port_in_on && !x.port_out_on).length
       if (notOut) add('Port in but not out of port', b, `${notOut} of ${b.boxes.length} box${b.boxes.length > 1 ? 'es' : ''}`)
@@ -217,13 +223,13 @@ export function dailyList(bookings: MnrBooking[], today: string, eir = true): Da
       if (eir && b.eirMissing) add('EIR missing', b, 'Empty is back, no EIR copy yet')
     } else {
       const c = b.head.cutoff_on
-      if (c && (b.noBoxes || b.nGated < b.boxes.length)) { const d = daysBetween(today, c); if (d >= 0 && d <= 2) add('Export cut-off', b, `Gate-in cut-off ${c}${d === 0 ? ' today' : d === 1 ? ' tomorrow' : ' in 2 days'}, ${b.noBoxes ? 'no containers added yet' : `${b.nGated} of ${b.boxes.length} gated in`}`) }
+      if (c && (b.noBoxes || b.nGated < b.boxes.length)) { const d = daysBetween(today, c); if (d >= 0 && d <= 2) add('Export cut-off', b, `Gate-in cut-off ${dmy(c)}${d === 0 ? ' today' : d === 1 ? ' tomorrow' : ' in 2 days'}, ${b.noBoxes ? 'no containers added yet' : `${b.nGated} of ${b.boxes.length} gated in`}`) }
       if (b.tone === 'red' && b.polLeft !== null) add('Over free days', b, `POL free days ${-b.polLeft} over (pickup to gate-in)`)
     }
     // no containers typed in yet, and the ship is close: an import arriving within 3 days (or already past its ETA), an export sailing within 3 days
     if (b.noBoxes) {
       const d = b.type === 'Import' ? b.head.eta : b.head.etd
-      if (d && daysBetween(today, d) <= 3) add('No containers added', b, `${b.type === 'Import' ? 'ETA' : 'ETD'} ${d}${daysBetween(today, d) < 0 ? ' (passed)' : ''}, add the containers in the booking`)
+      if (d && daysBetween(today, d) <= 3) add('No containers added', b, `${b.type === 'Import' ? 'ETA' : 'ETD'} ${dmy(d)}${daysBetween(today, d) < 0 ? ' (passed)' : ''}, add the containers in the booking`)
     }
   }
   return out

@@ -117,7 +117,7 @@ export function DoDeskPage() {
 
       {!board?.missing && (
         <Card className="overflow-x-auto">
-          <div className="flex justify-end border-b border-border px-4 py-3"><CsvButton filename="do-desk" rows={csvRows} /></div>
+          <div className="flex justify-end border-b border-border px-4 py-3"><CsvButton filename="do-desk" label="Download delivery orders (CSV)" rows={csvRows} /></div>
           <table className="w-full min-w-[820px] text-fs-body">
             <thead className="bg-surface-head text-left text-fs-caption uppercase tracking-wide text-text-muted">
               <tr>{heads.map((h) => <th key={h || 'act'} scope="col" className="px-4 py-2.5 font-medium">{h || <span className="sr-only">Action</span>}</th>)}</tr>

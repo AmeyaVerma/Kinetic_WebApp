@@ -119,7 +119,7 @@ export function BlManifestPage() {
               <Search size={14} className="text-text-muted" aria-hidden="true" />
               <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="HBL, booking, customer or vessel" className="w-full bg-transparent text-fs-body text-text outline-none placeholder:text-text-muted" />
             </label>
-            <CsvButton filename="bl-and-manifest" rows={csvRows} />
+            <CsvButton filename="bl-and-manifest" label="Download BL and manifest (CSV)" rows={csvRows} />
           </div>
           <table className="w-full min-w-[820px] text-fs-body">
             <thead className="bg-surface-head text-left text-fs-caption uppercase tracking-wide text-text-muted">

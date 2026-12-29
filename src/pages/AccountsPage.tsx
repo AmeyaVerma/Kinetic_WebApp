@@ -1,7 +1,9 @@
+import { zohoLateWords } from '../lib/zohoLateWords'
 import { useViewCount } from '../components/list/SaveView'
 import { Pager, usePaging } from '../components/list/Pager'
 import { ColumnChooser } from '../components/list/ColumnChooser'
 import { PageHeader } from '../components/ui/PageHeader'
+import { InTabContext } from '../components/ui/inTab'
 import { ReeferLocals } from '../components/invoicing/ReeferLocals'
 import { ZohoLastRun } from '../components/invoicing/ZohoLastRun'
 import { useSavedColumns } from '../components/list/useSavedColumns'
@@ -392,7 +394,7 @@ export function AccountsPage() {
   if (opened) return <InvoiceFromInvoicing key={opened.id ?? opened.docType} open={opened} onClose={() => { if (stepOpen) setOpened(null); else { const next = new URLSearchParams(sp); next.delete('invoice'); setSp(next, { replace: true }) } void load(true) }} />
   if (rksCoOnly && hubTab === 'deleted') return <Navigate to="/settings?tab=bin" replace />
   return (
-    <div className="space-y-5">
+    <div className="space-y-5 [@media(max-height:768px)]:space-y-3">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <PageHeader title={title} subtitle={companyKind === 'rks'
           // RKS (Ameya, 21 Dec): one line in the hero; the route card below it says the rest
@@ -400,14 +402,16 @@ export function AccountsPage() {
           : <>
             Every invoice raised from a booking or shipment{company ? ` for ${company.name}` : ''}. Books are separate per
             company. The accounts themselves are kept in Zoho; the ERP only raises the documents and reads their status.
+          </>}
+          actions={<>
+            {kineticCo && canOpenHere && <Link to="/port-invoices" className="inline-flex items-center rounded-btn border border-border bg-surface px-4 py-2 text-sm font-medium text-text hover:bg-surface-head max-md:min-h-[40px]">Port invoices</Link>}
+            {canOpenHere && <NewInvoiceButton onOpen={setOpened} onPurchase={() => { setHubTab('purchases'); setAddBuy(true) }} />}
+            {companyKind !== 'rks' && (
+              <Button variant="ghost" size="sm" onClick={() => void load()} disabled={loading}>
+                <RefreshCw size={14} /> {loading ? 'Loading…' : 'Refresh'}
+              </Button>
+            )}
           </>} />
-        {kineticCo && canOpenHere && <Link to="/port-invoices" className="inline-flex items-center rounded-btn border border-border bg-surface px-4 py-2 text-sm font-medium text-text hover:bg-surface-head max-md:min-h-[40px]">Port invoices</Link>}
-        {canOpenHere && <NewInvoiceButton onOpen={setOpened} onPurchase={() => { setHubTab('purchases'); setAddBuy(true) }} />}
-        {companyKind !== 'rks' && (
-          <Button variant="ghost" size="sm" onClick={() => void load()} disabled={loading}>
-            <RefreshCw size={14} /> {loading ? 'Loading…' : 'Refresh'}
-          </Button>
-        )}
       </div>
 
       {companyKind === 'rks' && (
@@ -439,7 +443,7 @@ export function AccountsPage() {
           {hubTab === 'payables' && access.can('acc.payables.view') && <PayablesPage embedded />}
           {hubTab === 'payables' && rks && access.can('acc.zoho.use') && <ZohoBillMatches />}
           {hubTab === 'reports' && (isAdmin || access.can('acc.invoices.view')) && <RksInvoiceReports />}
-          {hubTab === 'fx' && <FxRatesPage />}
+          {hubTab === 'fx' && <InTabContext.Provider value><FxRatesPage /></InTabContext.Provider>}
           {hubTab === 'zoho' && <ZohoSyncPage />}
           {hubTab === 'deleted' && <Card className="overflow-hidden"><RecycleList onRestored={() => void load()} /></Card>}
         </>
@@ -468,7 +472,7 @@ export function AccountsPage() {
           return l.length ? { key: `make-${k}`, n: l.length, text: `${word} ${l.length === 1 ? 'booking' : 'bookings'} with a vendor invoice but no sales invoice`, late: l.some((r) => r.days > 0), card: <SalesYetToMakeCard rows={l} /> } : null }) : []),
         !kineticCo && toMake?.length ? { key: 'make', n: toMake.length, text: toMake.length === 1 ? 'sales invoice yet to be made' : 'sales invoices yet to be made', late: toMake.some((r) => r.days > 0), card: <SalesYetToMakeCard rows={toMake} /> } : null,
         freightDue?.rows.length ? { key: 'freight', n: freightDue.rows.length, text: freightDue.rows.length === 1 ? 'freight invoice not raised' : 'freight invoices not raised', late: freightDue.rows.some((r) => r.late > 0), card: <FreightNotRaisedCard data={freightDue} /> } : null,
-        zohoLate?.length ? { key: 'zoho', n: zohoLate.length, text: 'not booked in Zoho yet', late: zohoLate.some((r) => r.state === 'late'), card: <ZohoNotBookedCard rows={zohoLate} /> } : null,
+        zohoLate?.length ? { key: 'zoho', n: zohoLate.length, text: zohoLateWords(zohoLate), late: zohoLate.some((r) => r.state === 'late'), card: <ZohoNotBookedCard rows={zohoLate} /> } : null,
         klBill?.detention.length ? { key: 'detention', n: klBill.detention.length, text: klBill.detention.length === 1 ? 'NVOCC booking with detention to invoice' : 'NVOCC bookings with detention to invoice', late: true, card: <KlToInvoiceCard title="Detention still to be invoiced" rows={klBill.detention} /> } : null,
         klBill?.repairs.length ? { key: 'repairs', n: klBill.repairs.length, text: klBill.repairs.length === 1 ? 'repair to recover' : 'repairs to recover', late: false, card: <KlToInvoiceCard title="Repairs still to be invoiced" rows={klBill.repairs} /> } : null,
       ]} />}

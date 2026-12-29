@@ -10,8 +10,8 @@ import type { Spot } from '../../lib/dropText'
 /** Doc Drop on Home (kr/004; a small button in the page's title row that opens a panel under it, Siddharth 27 Dec, kr/007). Files are read and filed one after the other, so two copies of one paper can never race each other. */
 export function DocDropCard() { return useDocDrop() ? <Drop /> : null }
 
-type Step = { s: 'wait' } | { s: 'work'; text: string } | { s: 'ask'; d: Dropped; v: Verdict } | { s: 'lost'; d: Dropped; v: Verdict | null } | { s: 'done'; filed: Filed[]; auto: boolean; undone?: string } | { s: 'bad'; text: string } | { s: 'skipped' }
-interface Item { key: number; file: File; step: Step }
+export type Step = { s: 'wait' } | { s: 'work'; text: string } | { s: 'ask'; d: Dropped; v: Verdict } | { s: 'lost'; d: Dropped; v: Verdict | null } | { s: 'done'; filed: Filed[]; auto: boolean; undone?: string } | { s: 'bad'; text: string } | { s: 'skipped' }
+export interface Item { key: number; file: File; step: Step }
 const UNDO_MS = 2 * 60 * 1000, MOST = 20
 const said = (e: unknown) => (e instanceof Error && e.message ? e.message : 'It did not go through. Try again.')
 let nextKey = 1
@@ -78,7 +78,8 @@ function Drop() {
   </>
 }
 
-function Row({ it, set, close }: { it: Item; set: (key: number, s: Step) => void; close: () => void }) {
+/** One paper: being read, asked about, filed (with Undo) or refused. Portal requests uses it too (portalShell/FileOnBooking.tsx). */
+export function Row({ it, set, close }: { it: Item; set: (key: number, s: Step) => void; close: () => void }) {
   const x = it.step, name = <span className="block break-words text-[14px] font-semibold text-text">{it.file.name}</span>
   const [busy, setBusy] = useState(false), [err, setErr] = useState(''), [now, setNow] = useState(() => Date.now()), doneAt = x.s === 'done' ? x.filed[0]!.at : 0
   useEffect(() => { if (!doneAt) return; const t = window.setTimeout(() => setNow(Date.now()), Math.max(0, doneAt + UNDO_MS - Date.now()) + 50); return () => window.clearTimeout(t) }, [doneAt])

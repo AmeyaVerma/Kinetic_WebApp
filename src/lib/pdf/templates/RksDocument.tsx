@@ -500,7 +500,7 @@ export function RksDocument({ d, f, safety, tight = false }: { d: RksDoc; f: Fon
   )
   const foot = (
     <View wrap={false} style={{ paddingBottom: 15 }}>
-      <T style={{ ...w(700), fontSize: 7, color: P.muted, marginBottom: 3 }}>Terms and conditions</T>
+      {d.terms.length > 0 && <T style={{ ...w(700), fontSize: 7, color: P.muted, marginBottom: 3 }}>Terms and conditions</T>}
       <View style={{ flexDirection: 'row' }}>
         <View style={{ width: (CW - 18) / 2 }}>{d.terms.slice(0, tk).map((t, i) => termItem(t, i))}</View>
         <View style={{ width: (CW - 18) / 2, marginLeft: 18 }}>{d.terms.slice(tk).map((t, i) => termItem(t, i + tk))}</View>

@@ -265,7 +265,7 @@ export function InvoiceDocument({ s, f }: { s: InvoiceSnapshot; f: Fonts }) {
         {/* Terms: at y 688 as in the sample when the page has room, else straight after the totals (on a new page if they do not fit) */}
         <View style={{ flexGrow: 1, minHeight: 10 }} />
         <View wrap={false} style={{ paddingLeft: 0.1, paddingBottom: termsPad }}>
-          <T style={{ ...w(700), fontSize: 7.6, lineHeight: 1.21, color: C.label, marginBottom: 3.3 }}>Terms and conditions</T>
+          {company.terms.length > 0 && <T style={{ ...w(700), fontSize: 7.6, lineHeight: 1.21, color: C.label, marginBottom: 3.3 }}>Terms and conditions</T>}
           {company.terms.map((t, i) => (
             <View key={i} style={{ flexDirection: 'row', marginBottom: 1.4 }}>
               <Text style={{ width: 9, ...w(400), fontSize: 7.6, color: C.label }}>{i + 1}.</Text>

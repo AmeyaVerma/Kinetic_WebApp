@@ -17,7 +17,13 @@ export interface Lease {
 
 
 /** "20GP" → "20'" for the plan's words. */
-export const sizeWord = (g: string) => { const m = /^(\d+)(.*)$/.exec(g); return m ? `${m[1]}'${m[2] && m[2] !== 'GP' ? ` ${m[2]}` : ''}` : g }
+// a type typed as "40' RF" stands in the group beside its own 40 ("4040' RF"): the size is said once, and so is a type written twice
+export const sizeWord = (g: string) => {
+  const m = /^(\d\d)\s*'?\s*(.*)$/.exec(g.trim())
+  if (!m) return g
+  const kinds = [...new Set(m[2].replace(new RegExp(`^${m[1]}\\s*'?\\s*`), '').split(/\s+/).filter(Boolean))].join(' ').replace(/^([A-Z]{2})\1$/, '$1')
+  return `${m[1]}'${kinds && kinds !== 'GP' ? ` ${kinds}` : ''}`
+}
 
 /**
  * A suggestion per port: a short port takes boxes of the same size from the port with the most to spare;

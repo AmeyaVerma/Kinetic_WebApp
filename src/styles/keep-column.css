@@ -1,0 +1,13 @@
+/* A list wider than the screen keeps the column that says what to do next (its step, its button, its amount) at the right edge while the rest
+   slides under it. DataTable: `keep` on the column. A plain table: class "keep-end" (last column), and "keep-end-2" for the one before it.
+   Where the list fits, nothing moves. Computers only: phones show cards or scroll as before. */
+@media (min-width: 768px) {
+  .dt-keep, .keep-end > * > tr > :last-child:not([colspan]), .keep-end-2 > * > tr > :nth-last-child(2):not([colspan]) { position: sticky; right: 0; z-index: 6; background: var(--surface); box-shadow: inset 1px 0 0 var(--row-line); }
+  thead > tr > th.dt-keep { z-index: 25; background: linear-gradient(var(--surface-head), var(--surface-head)), var(--surface); }
+  .keep-end > :is(thead, tfoot) > tr.bg-surface-head > :last-child:not([colspan]) { background: linear-gradient(var(--surface-head), var(--surface-head)), var(--surface); }
+  tr:hover > td.dt-keep { background: linear-gradient(var(--surface-head), var(--surface-head)), var(--surface); }
+  .keep-end-2 > * > tr > :last-child:not([colspan]) { width: 8.75rem; min-width: 8.75rem; box-shadow: none; }
+  .keep-end-2 > * > tr > :nth-last-child(2):not([colspan]) { right: 8.75rem; }
+}
+/* and on a 1366 wide laptop the columns stand a little closer, so that the status beside it is read without sliding */
+@media (min-width: 768px) and (max-width: 1400px) { table:has(> thead .dt-keep) > * > tr > :is(th, td) { padding-left: 8px; padding-right: 8px; } }

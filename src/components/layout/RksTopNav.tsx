@@ -173,7 +173,8 @@ export function RksTopNav() {
   const mdOn = !md ? null : mdReportOf(pathname) ? '/company' : rowActive(groups.flatMap((g) => g.items.map((i) => i.path)), pathname, search) ?? own ?? ''
   const navN = groups.reduce((n, g) => n + g.items.length, 0) // the items come in once the person's rights are read, so the row is placed again then
   useMoreHint(navRef, `${pathname} ${navN}`, md || fit)
-  useEffect(() => { if (md || fit) return slideTo(navRef.current, '.is-active') }, [md, fit, pathname, search, navN, navRef])
+  // every person's row, not only the MD's: on Finance and Control pages the open item stood out of sight at the right on a phone
+  useEffect(() => slideTo(navRef.current, '.is-active'), [md, fit, pathname, search, navN, navRef])
   return (
     <header className={`rks-topnav ${fit ? 'menu-fit' : ''}`} data-testid="rks-topnav">
       <div className="flex min-w-0 items-center gap-3 lg:gap-5">

@@ -84,6 +84,7 @@ export function SimpleMasterPage({ which }: { which: 'banks' | 'payment-terms' |
     if (!edit || missing.length) return
     const exact = similar.find((r) => norm(r[cfg.nameKey]) === norm(draft[cfg.nameKey]) && (which !== 'banks' || norm(r.account_no) === norm(draft.account_no)))
     if (exact) { setMsg(`"${exact[cfg.nameKey]}" is already in this master. Open that record instead.`); return }
+    if (which === 'payment-terms' && !/^\d+$/.test(String(draft.days ?? '').trim())) { setMsg('Days must be a whole number, 0 or more. For payment before sailing use 0 days.'); return }
     setBusy(true); setMsg('')
     const body: Record<string, unknown> = {}
     for (const c of cfg.cols) { const v = String(draft[c.key] ?? '').trim(); body[c.key] = c.type === 'number' ? Number(v || 0) : v === '' ? null : v }

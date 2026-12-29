@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { InHero } from '../ui/heroSlot'
+import { useFoldedCounts } from '../ui/foldCounts'
 import type { BlPendingRow } from '../../lib/blPending'
 import type { ReleaseHoldRow } from '../../lib/releaseHold'
 import type { OdexDue } from './OdexFiling'
@@ -65,9 +66,10 @@ export function OpsBookingsJourney({ open, arriving, hold, line, blRows, release
     { k: 'bl', n: blRows?.length, label: 'BL pending', stage: 'BL stage', sub: bl },
     { k: 'release', n: releaseRows?.length, label: 'Release BL not received', stage: 'Arrived at POD', sub: rel, tag: 'Imports' },
   ]
+  const { folded, foldButton } = useFoldedCounts()
   return (
     <InHero fallback={false}>
-      <section className={`bkj${odex === null ? '' : ' bkj-odex-on'}`} aria-label="Booking counts" data-testid="bookings-journey">
+      <section className={`bkj${odex === null ? '' : ' bkj-odex-on'}${folded ? ' bkj-folded' : ''}`} aria-label="Booking counts" data-testid="bookings-journey">
         <div className="bkj-left">
           <p className="bkj-label">Bookings</p>
           <div className="bkj-rows">
@@ -102,6 +104,7 @@ export function OpsBookingsJourney({ open, arriving, hold, line, blRows, release
               </li>)])}
           </ol>
         </div>
+        {foldButton}
       </section>
     </InHero>
   )

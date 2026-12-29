@@ -1,5 +1,6 @@
 import { useState, type CSSProperties, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
+import { useFoldedCounts } from './foldCounts'
 
 /**
  * RKS card kit (Ameya, 21 Dec: "add multiple cards where its needed but not all the same", route cards "one on the page for its
@@ -49,6 +50,7 @@ export function HeroRoute({ title, note, stops, counts, testId, aside }: {
   aside?: ReactNode
 }) {
   const n = stops.length
+  const { folded, foldButton } = useFoldedCounts()
   const chev = <svg className="bkj-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
   const stopBody = (s: RouteStop) => (
     <>
@@ -58,7 +60,7 @@ export function HeroRoute({ title, note, stops, counts, testId, aside }: {
     </>
   )
   return (
-    <section className={`bkj${counts ? '' : ' rkc-route-only'}${aside ? ` bkj-has-odex${n > 4 ? ' rkc-aside-many' : ''}` : ''}`} aria-label={title} data-testid={testId}>
+    <section className={`bkj${counts ? '' : ' rkc-route-only'}${aside ? ` bkj-has-odex${n > 4 ? ' rkc-aside-many' : ''}` : ''}${folded ? ' bkj-folded' : ''}`} aria-label={title} data-testid={testId}>
       {counts && (
         <div className="bkj-left">
           <p className="bkj-label">{counts.title}</p>
@@ -82,6 +84,7 @@ export function HeroRoute({ title, note, stops, counts, testId, aside }: {
         </ol>
       </div>
       {aside}
+      {foldButton}
     </section>
   )
 }

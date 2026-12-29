@@ -35,6 +35,8 @@ import './styles/few-colours.css' // Fewer colours (Siddharth, 23 Dec): one page
 import './styles/quick-motion.css' // Quick and minimal sign-in, chooser and company-opening motion (Siddharth, 22 Dec); loaded last
 import './styles/typography.css' // One font, one size scale, sentence-case labels (Siddharth, 23 Dec); loaded last
 import './styles/phone-view.css' // Phone: short banner, folded Home, thumb-sized buttons; Bookings filter bar in fewer rows (Siddharth, 23 Dec); loaded last
+import './styles/fold-counts.css' // the counter card over a list folded to one line on a short screen; after typography.css and phone-view.css
+import './styles/keep-column.css' // the next step, the button or the amount stays at the right edge of a list wider than the screen
 import './styles/readable-preview.css' // easier to read, preview only and off (26 Dec): see the file
 import './styles/keyboard.css' // the keyboard ring on dark ground, RKS and Kinetic (26 Dec)
 import './styles/screen-edges.css' // no white strips behind the phone's status and address bars (Siddharth, 25 Dec); loaded last

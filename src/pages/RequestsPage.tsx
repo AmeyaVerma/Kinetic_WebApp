@@ -1,3 +1,4 @@
+import { fmtDate } from '../lib/dates'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Inbox, Check, X, Info } from 'lucide-react'
@@ -242,11 +243,11 @@ export function RequestsPage() {
 
                   <dl className="mt-3 grid gap-x-6 gap-y-1 text-[13px] sm:grid-cols-2 lg:grid-cols-3">
                     {Object.entries(r.payload ?? {})
-                      .filter(([, v]) => v !== null && v !== '')
+                      .filter(([k, v]) => v !== null && v !== '' && k !== 'module')
                       .map(([k, v]) => (
                         <div key={k} className="flex gap-1.5">
-                          <dt className="text-muted">{humanise(k)}:</dt>
-                          <dd className="text-heading">{String(v)}</dd>
+                          <dt className="text-muted">{askedLabel(k)}:</dt>
+                          <dd className="text-heading">{askedValue(v)}</dd>
                         </div>
                       ))}
                   </dl>
@@ -490,6 +491,14 @@ function EmptyNote({ children }: { children: React.ReactNode }) {
     </Card>
   )
 }
+
+/** A customer's booking request in the words of a booking, not of the form it came from. */
+const ASKED: Record<string, string> = {
+  pol: 'Port of loading', pod: 'Port of discharge', containerType: 'Container type', containerQty: 'Number of containers', grossWeightKg: 'Gross weight (kg)',
+  weightPerBoxKg: 'Weight per container (kg)', readyDate: 'Cargo ready on', customerName: 'Customer', customerReference: "Customer's reference",
+}
+const askedLabel = (key: string) => ASKED[key] ?? humanise(key)
+const askedValue = (v: unknown) => (typeof v === 'boolean' ? (v ? 'Yes' : 'No') : typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? fmtDate(v) : String(v))
 
 /** camelCase or snake_case into something readable, for payload keys. */
 function humanise(key: string): string {

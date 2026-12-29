@@ -143,7 +143,7 @@ function ContainerDates({ shipment: f }: { shipment: FfShipment }) {
           <>
             {cards && <DateCards rows={rows} cols={cols} canEdit={canEdit} busy={busy} save={save} open={setPanel} />}
             <div className={`overflow-x-auto ${cards ? 'max-md:hidden' : ''}`}>
-              <table className="bk-table min-w-[44rem]">
+              <table className="bk-table min-w-[44rem] [&_.w-32]:!w-36 [&_td:last-child]:!align-middle">
                 <thead>
                   <tr>
                     <th>Container</th>

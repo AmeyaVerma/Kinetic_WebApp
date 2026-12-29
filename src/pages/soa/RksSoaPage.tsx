@@ -242,7 +242,7 @@ function Summary({ s, editable, busy, onTerms }: { s: SoaSheet; editable: boolea
   const t = s.sheet.totals
   return (
     <div className="hidden overflow-x-auto md:block">
-      <table className="w-full min-w-[1080px]">
+      <table className="keep-end w-full min-w-[1080px]">
         <thead><tr className="border-y border-row-line bg-surface-head">
           {['Booking date', 'Booking no.', 'POL', 'POD', 'Containers', 'Shipper', 'Consignee', 'ETD origin', 'Arrived destination', 'Agent', 'Freight'].map((h, i) => <th key={h} className={`${th} ${i === 0 ? 'pl-5' : ''}`}>{h}</th>)}
           {['Sell', 'Buy', 'Margin actual', 'Rebate to invoice'].map((h, i) => <th key={h} className={`${th} text-right ${i === 3 ? 'pr-5' : ''}`} title={h === 'Margin actual' ? MARGIN_TIP : undefined}>{h}</th>)}
@@ -276,7 +276,7 @@ function Detailed({ s }: { s: SoaSheet }) {
   const t = s.sheet.totals
   return (
     <div className="hidden overflow-x-auto md:block">
-      <table className="w-full min-w-[1000px]">
+      <table className="keep-end w-full min-w-[1000px]">
         <thead><tr className="border-y border-row-line bg-surface-head">
           <th className={`${th} pl-5`}>Booking no.</th><th className={th}>Containers</th><th className={th}>Freight</th>
           {['Sell', 'Buy', 'Payable to line', 'Rebate'].map((h) => <th key={h} className={`${th} text-right`}>{h}</th>)}<th className={th}>Rebate with</th>
