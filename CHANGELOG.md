@@ -2,6 +2,16 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 29 Dec 2026: the debit note to an agent looks like the invoice
+
+Built in Kin/Rks Dev (`kr/092`). RKS and Kinetic.
+
+- **092** A debit note to an agent, and the rebate note of an SOA, print on the tax invoice format: same header, boxes, charge table, amount in words, bank box and terms. USD, no GST, so no SAC and no tax columns. The shipments stand in one box as Bkg no.-HBL no.-3x20.
+
+**Live steps:** website only.
+
+**Roll back:** revert the merge commit of `kr/092`. No database part.
+
 ## 29 Dec 2026: no LUT number on a debit note to an agent
 
 Built in Kin/Rks Dev (`kr/091`). RKS and Kinetic freight.

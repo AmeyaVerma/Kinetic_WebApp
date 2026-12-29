@@ -29,7 +29,7 @@ export async function openAgentNotePdf(id: string): Promise<string | null> {
   const { data, error } = await supabase.from('agent_debit_notes').select(COLS).eq('id', id).maybeSingle()
   if (error || !data) return error?.message ?? 'That debit note was not found.'
   const n = data as unknown as AgentNote, month = monthTitle(n.month.slice(0, 7))
-  try { await openRebateInvoicePdf(n, month, `Set off on the statement of account of ${month}`) } catch (e) { return e instanceof Error ? e.message : 'The PDF could not be made.' }
+  try { await openRebateInvoicePdf(n, month, true) } catch (e) { return e instanceof Error ? e.message : 'The PDF could not be made.' }
   return null
 }
 

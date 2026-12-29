@@ -66,12 +66,11 @@ export async function openSoaPdf(file: string, doc: SoaPaper) {
   window.open(URL.createObjectURL(blob), '_blank')
 }
 
-export async function openRebateInvoicePdf(inv: import('./rksSoa').RebateInvoice, monthName: string, /** the line under the title, for a debit note that is not the month's own (SQL 4043) */ sub?: string) {
-  const [{ pdf: render }, { createElement }, { RebateInvoiceDocument }, { loadInvoiceFonts }, { issuerCompany, bankLines }, { loadCompany }] = await Promise.all([
-    import('@react-pdf/renderer'), import('react'), import('./pdf/templates/RksSoaDocument'), import('./pdf/templates/InvoiceDocument'), import('./agentPapers'), import('./ffDocs')])
-  // the note keeps the issuer it was raised with: without one it is this company's, as before (SQL 3542)
-  const [f, co] = await Promise.all([loadInvoiceFonts(), inv.issuer ? issuerCompany(inv.issuer) : loadCompany()])
-  const blob = await render(createElement(RebateInvoiceDocument, { f, logo: co.logoUrl, company: co.block, inv, monthName, sub, ...(inv.issuer ? { bank: bankLines(inv.issuer) } : {}) }) as never).toBlob()
+/** A debit note to an agent, on the format of the tax invoice. setOff: a note of its own, set off in the SOA of the month (SQL 4043); else the month's rebates. */
+export async function openRebateInvoicePdf(inv: import('./rksSoa').RebateInvoice, monthName: string, setOff = false) {
+  const [{ loadAgentNoteDoc }, { rksPdfBlob }, { loadInvoiceFonts }] = await Promise.all([import('./pdf/rksDoc'), import('./pdf/templates/RksDocument'), import('./pdf/templates/InvoiceDocument')])
+  const [d, f] = await Promise.all([loadAgentNoteDoc(inv, monthName, setOff), loadInvoiceFonts()])
+  const blob = await rksPdfBlob(d, f)
   logExport('pdf', `Debit note ${inv.invoice_no}`)
   window.open(URL.createObjectURL(blob), '_blank')
 }
