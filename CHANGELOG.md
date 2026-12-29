@@ -2,6 +2,16 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 29 Dec 2026: debit notes to agents in the Invoices list
+
+Built in Kin/Rks Dev (`kr/094`). RKS and Kinetic.
+
+- **094** Admins see the debit notes to agents in the Invoices list, with the PDF, the bookings and the SOA. They are not counted in the totals. Nobody else sees them.
+
+**Live steps:** website only.
+
+**Roll back:** revert the merge commit of `kr/094`. No database part.
+
 ## 29 Dec 2026: debit notes to an agent are for Admins only
 
 Built in Kin/Rks Dev (`kr/093`). RKS and Kinetic.
