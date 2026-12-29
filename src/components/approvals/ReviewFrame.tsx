@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { AlertTriangle, ArrowLeft, ArrowRight, CheckCircle2, ChevronDown, GitCompare, MessageSquare, PanelLeftOpen } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, ArrowRight, Check, CheckCircle2, ChevronDown, GitCompare, MessageSquare, PanelLeftOpen } from 'lucide-react'
 import { Button } from '../ui/Button'
 import { ApprovalNotes, ApprovalSteps } from '../invoicing/ApprovalSteps'
 import { fmtDayTime } from '../ui/format'
@@ -61,9 +61,9 @@ export function ReviewFrame({ r, what, party, line, end, full, wide, onWide, onC
 }
 
 /** The comment, Reject and Approve, in the same places for every document. */
-export function DecideBar({ comment, onComment, busy, onReject, onApprove, blocked, busyWhy = 'One moment', label = 'Comment, optional', placeholder = 'Add a comment (optional)', extra, grey = false }: {
+export function DecideBar({ comment, onComment, busy, onReject, onApprove, blocked, busyWhy = 'One moment', label = 'Comment, optional', placeholder = 'Add a comment (optional)', extra, grey = false, who }: {
   comment: string; onComment: (v: string) => void; busy: 'yes' | 'no' | string | null; onReject: () => void; onApprove: () => void; /** why it cannot be approved yet, in words */ blocked: string | null; busyWhy?: string
-  label?: string; placeholder?: string; /** one more button before the two */ extra?: ReactNode; /** Approve also looks switched off while it is blocked */ grey?: boolean
+  label?: string; placeholder?: string; /** one more button before the two */ extra?: ReactNode; /** Approve also looks switched off while it is blocked */ grey?: boolean; /** whose approval it is, picked inside the Approve button */ who?: ApproveWho
 }) {
   return (
     <div className="space-y-2 lg:flex lg:items-stretch lg:gap-2.5 lg:space-y-0">
@@ -72,9 +72,41 @@ export function DecideBar({ comment, onComment, busy, onReject, onApprove, block
         className="block w-full min-w-0 resize-none lg:flex-1 rounded-input border border-border bg-surface px-3 py-2.5 text-[16px] leading-snug text-text focus:border-accent focus:outline-none" data-testid="approval-comment" />
       <div className={`flex gap-2.5 ${extra ? 'lg:w-[420px]' : 'lg:w-[300px]'} lg:shrink-0`}>
         {extra}
-        <Button variant="secondary" className={`${BIG_BUTTON} !border-danger !text-danger`} disabled={!!busy} why="One moment" onClick={onReject} data-testid="approval-reject">{busy === 'no' ? 'Rejecting…' : 'Reject'}</Button>
-        <Button className={`${BIG_BUTTON} ${grey ? 'disabled:opacity-50' : ''}`} disabled={!!busy || !!blocked} why={blocked ?? busyWhy} onClick={onApprove} data-testid="approval-approve">{busy === 'yes' ? 'Approving…' : 'Approve'}</Button>
+        <Button variant="secondary" className={`${BIG_BUTTON} min-w-0 !border-danger !text-danger`} disabled={!!busy} why="One moment" onClick={onReject} data-testid="approval-reject">{busy === 'no' ? 'Rejecting…' : 'Reject'}</Button>
+        {who ? <ApproveAs who={who} busy={busy} blocked={blocked} onApprove={onApprove} /> : <Button className={`${BIG_BUTTON} ${grey ? 'disabled:opacity-50' : ''}`} disabled={!!busy || !!blocked} why={blocked ?? busyWhy} onClick={onApprove} data-testid="approval-approve">{busy === 'yes' ? 'Approving…' : 'Approve'}</Button>}
       </div>
+    </div>
+  )
+}
+
+/** Approve with a list inside it: whose approval is given. The main part approves; the arrow opens the names. */
+export interface ApproveWho { value: number; onPick: (v: number) => void; options: { value: number; name: string; /** why it cannot be picked */ note: string; off: boolean }[] }
+function ApproveAs({ who, busy, blocked, onApprove }: { who: ApproveWho; busy: string | null; blocked: string | null; onApprove: () => void }) {
+  const [open, setOpen] = useState(false)
+  const box = useRef<HTMLDivElement>(null)
+  const now = who.options.find((o) => o.value === who.value && !o.off)
+  useEffect(() => {
+    if (!open) return
+    const out = (e: PointerEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false) }
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); setOpen(false); box.current?.querySelector<HTMLElement>('[aria-haspopup]')?.focus() } }
+    document.addEventListener('pointerdown', out); document.addEventListener('keydown', key, true)
+    return () => { document.removeEventListener('pointerdown', out); document.removeEventListener('keydown', key, true) }
+  }, [open])
+  return (
+    <div ref={box} className="relative flex min-w-0 flex-[1.4]">
+      <Button className="min-h-12 min-w-0 flex-1 justify-center !rounded-r-none !px-2 !text-[15px] font-semibold" disabled={!!busy || (!!now && !!blocked)} why={blocked ?? 'One moment'} onClick={() => (now ? onApprove() : setOpen(true))} data-testid="approval-approve">
+        <span className="flex min-w-0 flex-col items-center leading-tight"><span>{busy === 'yes' ? 'Approving…' : 'Approve'}</span><span className="max-w-full truncate text-[12px] font-medium" data-testid="approval-as">{now ? now.name : 'Choose name'}</span></span>
+      </Button>
+      <Button className="min-h-12 shrink-0 justify-center !rounded-l-none !px-3 shadow-[inset_1px_0_0_rgba(255,255,255,0.35)]" disabled={!!busy} why="One moment" onClick={() => setOpen((v) => !v)} aria-label="Whose approval" aria-haspopup="true" aria-expanded={open} data-testid="approval-who"><ChevronDown size={18} className={`transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden="true" /></Button>
+      {open && (
+        <ul aria-label="Whose approval" className="absolute bottom-full right-0 z-10 mb-2 w-72 overflow-hidden rounded-card border border-border bg-surface py-1 shadow-card" data-testid="approval-who-list">
+          {who.options.map((o) => (
+            <li key={o.value}><button type="button" disabled={o.off} aria-pressed={o === now} onClick={() => { who.onPick(o.value); setOpen(false) }} className="flex min-h-11 w-full items-center justify-between gap-3 px-3.5 text-left text-[15px] font-medium text-text enabled:hover:bg-accent-tint disabled:text-text-muted">
+              <span className="whitespace-nowrap">{o.name}</span>{o.note ? <span className="whitespace-nowrap text-fs-caption font-normal text-text-muted">{o.note}</span> : o === now && <Check size={17} className="shrink-0 text-accent" aria-hidden="true" />}
+            </button></li>
+          ))}
+        </ul>
+      )}
     </div>
   )
 }
