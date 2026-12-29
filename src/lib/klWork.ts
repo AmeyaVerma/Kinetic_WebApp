@@ -60,7 +60,7 @@ export const openNeeds = (needs: NvNeed[], door: 'BL' | 'DO') => needs.filter((n
 const isInvoice = (n: NvNeed) => n.key === 'freight' || n.key === 'local'
 
 /** Whose turn an NVOCC delivery order is. Our own invoices first, then the customer or the agent, then the papers. Issued only through kl_issue_do. */
-export function nvDoTurn(needs: NvNeed[], o: { issued: boolean; held?: boolean; /** not marked arrived yet: no DO goes out before that, whatever else is in order */ arriving?: boolean }): DoTurn {
+export function nvDoTurn(needs: NvNeed[], o: { issued: boolean; held?: boolean; /** the ship is still on its way, as on the DO desk: not marked arrived and the ETA is not here yet */ arriving?: boolean }): DoTurn {
   if (o.issued) return { who: 'containers', text: 'empties', act: 'containers' }
   if (o.held) return { who: 'hold', text: 'on hold', act: 'open' }
   const left = openNeeds(needs, 'DO'), has = (k: string) => left.some((n) => n.key === k)
@@ -189,7 +189,7 @@ export function klWaiting(f: Pick<KlFacts, 'today' | 'customerAnswers' | 'me' | 
     if (f.me.documents) for (const b of j.bls) if (nvBlStep(b, j, f.customerAnswers)?.who === 'approval') out.push({ key: `nvbl:${b.id}`, title: `${b.no ?? j.ref} · House BL`, sub: 'Sent to an Admin for approval', who: 'Approval', to: `/nvocc/${encodeURIComponent(j.ref)}/bl/${b.id}` })
     const comes = j.arrived ? 0 : j.eta ? gap(f.today, j.eta) : null
     if (j.dir !== 'Import' || j.do_no || comes === null || comes > PAPER_DAYS) continue
-    const t = nvDoTurn(j.needs, { issued: false, arriving: !j.arrived })
+    const t = nvDoTurn(j.needs, { issued: false, arriving: comes > 0 })
     if (mine(t.who) || t.who === 'agent' && f.me.documents) continue
     out.push({ key: `nvdo:${j.id}`, title: `${j.ref} · DO`, sub: t.who === 'customer' ? 'Our invoice is unpaid' : t.text.charAt(0).toUpperCase() + t.text.slice(1), who: whoName(t.who, f.people), to: at(j.ref, 'documents') })
   }

@@ -1,7 +1,7 @@
 // kr/071: every Home line is true and opens the place where the work can be done. Made-up bookings.
 import assert from 'node:assert/strict'
 import { myWork, salesNeed, toConnect, toMakeNow } from '../../src/lib/myWork.ts'
-import { klWork, nvDoTurn, proformaNext, stillMissing } from '../../src/lib/klWork.ts'
+import { klWaiting, klWork, nvDoTurn, proformaNext, stillMissing } from '../../src/lib/klWork.ts'
 import { klMainAction, klWhatIsLeft } from '../../src/lib/klGlance.ts'
 import { leftAfterClosing, mainAction } from '../../src/lib/bookingGlance.ts'
 import { OUT_UNTICKED, emptyOffload } from '../../src/lib/emptyOffload.ts'
@@ -38,6 +38,10 @@ assert.equal(proformaNext(unb, [pf('approved'), pf('draft')]).id, 'draft', 'the 
 
 // the DO desk never says "issue the DO" for a booking that has not arrived
 assert.match(nvDoTurn([], { issued: false, arriving: true }).text, /arrived first/); assert.match(nvDoTurn([], { issued: false }).text, /DO/)
+
+// Home uses the same word as the DO desk: on the ETA day or later the DO can be issued, before it the ship is still on its way
+{ const job = (eta) => ({ id: eta, ref: 'KLSAMPLE2', dir: 'Import', customer: 'C', arrived: null, eta, do_no: null, held: false, needs: [], bls: [] }), w = (eta) => klWaiting({ today: '2026-12-26', customerAnswers: false, me: { ...facts.me, documents: false, accounts: true }, people: {}, jobs: [job(eta)], surrenders: [] })[0].sub
+  assert.match(w('2026-12-27'), /arrived first/); assert.equal(w('2026-12-26'), 'Issue the DO') }
 
 // Kinetic NVOCC: no Make button for somebody who cannot make the invoice; the House BL opens itself; the arrival notice names its step
 const kl = { import: false, today: '2026-12-26', stage_no: 3, stage: 'Sailed', status: 'Open', steps: [], boxes: 5, ask: null, closed: false, held: false, cancelled: false, qty: 5, on_it: 5, etd: null, eta: null, arrival: null, cro: null, hbl: [], hbl_sent: null, hbl_ok: null, hbl_out: null, mbl_in: '2026-12-20', mbl: 'M', line: null,

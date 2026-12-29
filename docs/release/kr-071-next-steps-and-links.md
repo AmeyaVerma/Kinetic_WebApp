@@ -5,8 +5,8 @@ Every line on Home and every button at the top of a booking says what is really 
 ## What changed
 
 **Home**
-- A booking that is billed already no longer says "Make our invoice". It says "Connect 3 line invoices to (the sales invoice)" and opens Invoicing with one button that connects them. Nobody makes the same invoice twice. The count of "sales invoices yet to be made" leaves these out.
-- Kinetic: a booking with a proforma names its own next step: send it for approval, waiting for approval, sent back, or waiting for payment. The button opens that proforma. If the proforma is for the other part, the missing part is still asked for.
+- A booking that is billed already no longer says "Make our invoice". It says "Connect 3 line invoices to (the sales invoice)" and opens Invoicing with one button that connects them. Nobody makes the same invoice twice. The count of "sales invoices yet to be made" leaves these out. A proforma counts as the bill too; while it waits for approval nothing is asked.
+- Kinetic: a booking with a proforma names its own next step: send it for approval, waiting for approval, sent back, or waiting for payment. The button opens that proforma. If the proforma is for the other part, the missing part is still asked for. A proforma from the old system counts as paid, so it asks for its Tax Invoice and never for approval.
 - "Send the arrival notice" opens the arrival notice itself.
 - DO release has one meaning on Home, the report, MNR and the booking: a container that is out while nobody ticked the release reads "Out, release not ticked".
 - A booking number that is only free to reuse is no longer counted in Reports or asked for its papers.
@@ -18,7 +18,7 @@ Every line on Home and every button at the top of a booking says what is really 
 - Kinetic NVOCC: freight and local invoice cannot be ticked while no such invoice exists. "IGM filed" without a number and "Payment received" without a sales invoice ask for a short reason.
 - Kinetic NVOCC: after a release before payment, an invoice nobody made stays named in "What is left" and when closing.
 - A container that is out while no DO is received or released gets an amber line.
-- The House BL buttons open the House BL itself. "Release the DO" and "DO not released" bring the step into sight.
+- The House BL buttons open the House BL itself. Pressing "Make" twice makes one House BL, not two. "Release the DO" and "DO not released" bring the step into sight.
 - No job order can be sent when the final port is not Nhava Sheva; the page says why, and the database refuses it too.
 - "Send to customer" also marks the invoice sent on the Lifecycle.
 - A new BL file shows at once, while it is still being read.
@@ -26,7 +26,7 @@ Every line on Home and every button at the top of a booking says what is really 
 
 **Links that led nowhere**
 - Reports opens the finance reports for Accounts. The back link of a Kinetic booking goes to Home for those who have no booking list. The KYC checklist, "Change on Shipment", "Make" for an invoice and the invoice ticks show only to those who can use them; the others read who does it. An invoice found in search opens as that invoice. The old Quotations address opens Enquiries.
-- The DO desk says "mark it arrived first" until the ship has arrived.
+- The DO desk says "mark it arrived first" while the ship is on its way (not marked arrived and the ETA is not here yet). Home uses the same rule.
 - Line freight says that Zoho Books is not connected instead of "Admins only".
 
 **Notices**
