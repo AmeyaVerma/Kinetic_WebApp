@@ -52,9 +52,19 @@ function inBackground(doc: FxAnyDoc): Promise<Blob> {
 }
 
 /** Draws a Fedrex document (or receipt) as a PDF in the browser: in the background, so the page does not stop; on the page itself when the background is not to be had. */
-export async function fedrexPdf(d: FxAnyDoc): Promise<Blob> {
+async function draw(d: FxAnyDoc): Promise<Blob> {
   if (!noWorker && typeof Worker !== 'undefined') { try { return await inBackground(d) } catch { /* drawn on the page below */ } }
   return (await import('../../lib/cfs/pdfDraw')).drawFedrexPdf(d)
+}
+
+// The last few drawings, by their whole content: the invoice page and Invoice approvals show the same proforma one after the other, and one drawing takes seconds.
+const drawn = new Map<string, Promise<Blob>>()
+export function fedrexPdf(d: FxAnyDoc): Promise<Blob> {
+  const key = JSON.stringify(d); const have = drawn.get(key)
+  if (have) return have
+  const p = draw(d); drawn.set(key, p); p.catch(() => drawn.delete(key))
+  if (drawn.size > 4) drawn.delete(drawn.keys().next().value as string)
+  return p
 }
 
 /** View (new tab) and Download for one Fedrex document. `make` builds the document from saved figures when pressed. */

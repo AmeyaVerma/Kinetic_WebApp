@@ -26,6 +26,8 @@ Tables `cfs_approvers` (two rows) and `cfs_invoice_approvals`, functions `cfs_pr
 - `tests/cfs/cfs-db.sh`: forward, back, forward, and the rules (who may send, decide, take back, second answer, change after sending).
 - Click-through on a built copy with made-up data as maker, both approvers and another Admin, computer and phone width: send, reject, correct, send again, change while waiting, approve, second answer, change after approval, take back, change approvers, switched off.
 - The click-throughs of 013 to 016 again, tsc, quick release checks.
+- Together with Kin/Rks 082, 083 and 085 (main 66d995b6), which changed the shared approval screen: all of it again.
+- The same proforma is not drawn a second time when an approver comes from the invoice page. Opening takes about 3 seconds on the test machine.
 - Not tested: live data, a real phone. Fedrex has no phone alerts; the bell and Home are the only notice.
 
 ## Undo
