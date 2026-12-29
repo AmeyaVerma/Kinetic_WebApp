@@ -1,5 +1,5 @@
 -- 4037 · Home next steps, lifecycle and links that lead nowhere (test of 28 Dec 2026). RKS and Kinetic. Each function starts from its text in the database today; only the named place changes.
---  1. sales_yet_to_make: also names the sales invoices already issued for the same charges, so Home says "Connect" and not "Make our invoice" for a booking that is billed.
+--  1. sales_yet_to_make: also names the sales invoices and proformas already made for the same charges, so Home says "Connect" and not "Make our invoice" for a booking that is billed.
 --  2. _kl_to_invoice: also says which parts have a proforma. unbilled_proformas(): new, the proformas of the not yet billed bookings with where they stand, for the next step on Home.
 --  3. record_job_order_mail: no job order for a booking whose final port is not Nhava Sheva (the rule of 3430 and 4017, now also when it is sent).
 --  4. kl_invoice_step_tick: Freight or Local invoice is not ticked sent while there is no invoice of that kind (freight bookings refuse this already).
@@ -12,9 +12,9 @@ set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; 
 do $x$ declare r text[]; d text; begin
   foreach r slice 1 in array array[
     ['public.sales_yet_to_make()', '''since'', (min(d.created_at) at time zone ''Asia/Kolkata'')::date,', '''since'', (min(d.created_at) at time zone ''Asia/Kolkata'')::date,
-             ''billed'', (select coalesce(jsonb_agg(jsonb_build_object(''id'', i.id, ''ref'', coalesce(i.erp_ref, i.invoice_no), ''kinds'', to_jsonb(k.k)) order by i.invoice_date, i.erp_ref), ''[]''::jsonb) -- 4037: what is billed already
+             ''billed'', (select coalesce(jsonb_agg(jsonb_build_object(''id'', i.id, ''ref'', coalesce(i.erp_ref, i.invoice_no), ''kinds'', to_jsonb(k.k), ''proforma'', i.doc_kind = ''Proforma'', ''waiting'', i.doc_kind = ''Proforma'' and public._purchase_waiting(i.id)) order by i.invoice_date, i.erp_ref), ''[]''::jsonb) -- 4037: what is billed already
                 from public.invoices i cross join lateral (select case when public.is_rks_tenant(i.tenant_id) then public._rks_invoice_kinds(i.id) else public._kl_invoice_kinds(i.id) end k) k
-               where i.type = ''AR'' and i.doc_kind = ''Tax Invoice'' and i.deleted_at is null and i.cancelled_at is null and coalesce(i.status, '''') not in (''Cancelled'', ''Void'', ''Draft'')
+               where i.type = ''AR'' and not coalesce(i.is_test, false) and i.deleted_at is null and i.cancelled_at is null and coalesce(i.status, '''') not in (''Cancelled'', ''Void'') and (i.doc_kind = ''Proforma'' or i.doc_kind = ''Tax Invoice'' and coalesce(i.status, '''') <> ''Draft'')
                  and (i.ff_shipment_id = s.id or s.id is null and i.booking_id = b.id) and k.k && array[''freight'', ''local'']),'],
     ['public._kl_to_invoice(uuid,uuid)', '''proforma'', u.proforma)', '''proforma'', u.proforma, ''proforma_parts'', public._proforma_parts(p_booking))'],
     ['public.record_job_order_mail(uuid,uuid,text,text,text,text,jsonb,text,boolean)', '  if coalesce(trim(p_to), '''') = '''' or', '  if not public._needs_job_order(s.fpod, s.destination) then raise exception ''No job order for this booking: its final port is %. Job orders are only for Nhava Sheva.'', coalesce(nullif(btrim(s.fpod), ''''), s.destination) using errcode = ''restrict_violation''; end if; -- 4037
@@ -52,10 +52,10 @@ create or replace function public._proforma_parts(p_booking uuid) returns jsonb 
 revoke all on function public._proforma_parts(uuid) from public, anon, authenticated;
 grant execute on function public._proforma_parts(uuid) to service_role;
 
--- the proformas of the bookings that rks_unbilled() lists, for the same people: whose move it is
+-- the proformas of the bookings that rks_unbilled() lists, for the same people: whose move it is. old: from the system before, which counts as paid and needs no approval
 create or replace function public.unbilled_proformas() returns table(booking_id uuid, invoice_id uuid, ref text, parts text[], state text) language sql stable security definer set search_path to 'public' as $f$
   select u.booking_id, i.id, coalesce(i.erp_ref, i.invoice_no)::text, k.k,
-         case when a.status = 'Waiting' then 'waiting' when a.status = 'Rejected' then 'rejected' when public._rks_appr_on(i.tenant_id, 'Proforma') and not public._rks_appr_ok(i.id, 'Proforma') then 'draft' else 'approved' end
+         case when not coalesce(i.made_in_erp, false) then 'old' when a.status = 'Waiting' then 'waiting' when a.status = 'Rejected' then 'rejected' when public._rks_appr_on(i.tenant_id, 'Proforma') and not public._rks_appr_ok(i.id, 'Proforma') then 'draft' else 'approved' end
     from public.rks_unbilled() u join public.invoices i on (i.booking_id = u.booking_id or i.ff_shipment_id = u.booking_id) and i.tenant_id = public.auth_tenant_id()
     cross join lateral (select case when public.is_rks_tenant(i.tenant_id) then public._rks_invoice_kinds(i.id) else public._kl_invoice_kinds(i.id) end k) k
     left join lateral (select x.status from public.rks_invoice_approvals x where x.invoice_id = i.id order by x.sent_at desc limit 1) a on true

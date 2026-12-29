@@ -14,26 +14,33 @@ export interface FreeBox { ffId: string; ref: string; customer: string; line: st
 interface DueShip { id: string; ref: string; customer: string; eta: string }
 export interface CountLine { key: string; title: string; n: number; one: string; to: string; urgent?: boolean }
 
-/** Line and vendor invoices of a booking that hang on no sales invoice (sales_yet_to_make). `billed` (SQL 4037): the sales invoices already issued there for freight or local charges. */
-export interface ToMake { ff_id: string | null; /** a Kinetic NVOCC booking */ booking_ref?: string | null; ref: string; customer: string | null; freight: number; local: number; other: number; billed?: { id: string; ref: string; kinds: string[] }[] }
+/** Line and vendor invoices of a booking that hang on no sales invoice (sales_yet_to_make). `billed` (SQL 4037): the sales invoices and proformas already there for freight or local charges. */
+export interface ToMake { ff_id: string | null; /** a Kinetic NVOCC booking */ booking_ref?: string | null; ref: string; customer: string | null; freight: number; local: number; other: number; billed?: Billed[] }
+/** One that is there: `waiting` is a proforma with the approvers, which takes no purchase before they answer. */
+export interface Billed { id: string; ref: string; kinds: string[]; proforma?: boolean; waiting?: boolean }
+/** Those that bill this kind; a proforma counts only while there is no invoice, for it is the same bill on its way. */
+const billing = (r: ToMake, kind: string): Billed[] => { const all = (r.billed ?? []).filter((b) => b.kinds.includes(kind)), made = all.filter((b) => !b.proforma); return made.length ? made : all }
+const openOnes = (l: Billed[]) => l.filter((b) => !b.waiting)
 /**
  * Is a sales invoice still to be made for them, or are these charges billed already, so the purchase only has to be connected? `make` holds what has no sales invoice of its
  * kind yet, `connect` how many go on one that is there, `on` those invoices.
  */
 export function salesNeed(r: ToMake): { make: { freight: number; local: number; other: number } | null; connect: number; on: { id: string; ref: string }[] } {
-  const on = (k: string) => (r.billed ?? []).filter((b) => b.kinds.includes(k)), fr = r.freight ? on('freight') : [], lo = r.local ? on('local') : []
+  const fr = r.freight ? billing(r, 'freight') : [], lo = r.local ? billing(r, 'local') : [], frOn = openOnes(fr), loOn = openOnes(lo)
   const make = { freight: fr.length ? 0 : r.freight, local: lo.length ? 0 : r.local, other: r.other }
-  const all = [...fr, ...lo.filter((b) => !fr.some((x) => x.id === b.id))].map((b) => ({ id: b.id, ref: b.ref }))
-  return { make: make.freight || make.local || make.other ? make : null, connect: (fr.length ? r.freight : 0) + (lo.length ? r.local : 0), on: all }
+  const all = [...frOn, ...loOn.filter((b) => !frOn.some((x) => x.id === b.id))].map((b) => ({ id: b.id, ref: b.ref }))
+  return { make: make.freight || make.local || make.other ? make : null, connect: (frOn.length ? r.freight : 0) + (loOn.length ? r.local : 0), on: all }
 }
+/** Something to do now: a bill to make or a purchase to connect. Not while its proforma is with the approvers. */
+export const toMakeNow = <T extends ToMake>(rows: T[]): T[] => rows.filter((r) => { const n = salesNeed(r); return !!n.make || n.connect > 0 })
 /** The same on the booking's own Invoicing tab: which purchases go on which sales invoice, freight and local apart. */
 export function toConnect(r: ToMake, docs: { id: string; kind?: string | null; confirmed: boolean; same_as?: string | null; sales?: unknown[] | null }[]): { kind: 'freight' | 'local'; docs: string[]; on: { id: string; ref: string }[] }[] {
   return (['freight', 'local'] as const).map((kind) => ({
-    kind, on: (r.billed ?? []).filter((b) => b.kinds.includes(kind)).map((b) => ({ id: b.id, ref: b.ref })),
+    kind, on: openOnes(billing(r, kind)).map((b) => ({ id: b.id, ref: b.ref })),
     docs: r[kind] ? docs.filter((d) => d.kind === kind && d.confirmed && !d.same_as && !d.sales?.length).map((d) => d.id) : [],
   })).filter((g) => g.on.length > 0 && g.docs.length > 0)
 }
-/** "RKS2627063", or "a sales invoice" when there is more than one to choose from */
+/** "INV1", or "a sales invoice" when there is more than one to choose from */
 export const connectTo = (on: { ref: string }[]): string => (on.length === 1 ? on[0].ref : 'a sales invoice')
 
 export interface WorkFacts {

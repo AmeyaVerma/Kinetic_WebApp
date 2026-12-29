@@ -1,7 +1,7 @@
 // kr/071: every Home line is true and opens the place where the work can be done. Made-up bookings.
 import assert from 'node:assert/strict'
-import { myWork, salesNeed, toConnect } from '../../src/lib/myWork.ts'
-import { klWork, nvDoTurn, proformaNext } from '../../src/lib/klWork.ts'
+import { myWork, salesNeed, toConnect, toMakeNow } from '../../src/lib/myWork.ts'
+import { klWork, nvDoTurn, proformaNext, stillMissing } from '../../src/lib/klWork.ts'
 import { klMainAction, klWhatIsLeft } from '../../src/lib/klGlance.ts'
 import { leftAfterClosing, mainAction } from '../../src/lib/bookingGlance.ts'
 import { OUT_UNTICKED, emptyOffload } from '../../src/lib/emptyOffload.ts'
@@ -15,6 +15,10 @@ const row = { ff_id: 'a', ref: 'SAMPLE1', customer: 'Sample', line: null, since:
 assert.deepEqual(salesNeed(row).make, { freight: 0, local: 3, other: 0 }, 'nothing is billed: make it'); assert.deepEqual(salesNeed({ ...row, billed: [bill(['freight'])] }).make, { freight: 0, local: 3, other: 0 }, 'the freight invoice does not cover the local ones')
 { const n = salesNeed({ ...row, billed: [bill(['local'])] }); assert.equal(n.make, null); assert.deepEqual([n.connect, n.on[0].ref], [3, 'INV1']) }
 assert.deepEqual(salesNeed({ ...row, freight: 1, billed: [bill(['local'])] }), { make: { freight: 1, local: 0, other: 0 }, connect: 3, on: [{ id: 'i1', ref: 'INV1' }] }, 'the freight is still to be billed')
+// a proforma that is there is the same bill on its way: no second one, nothing to do while the approvers have it, and an invoice goes before an older proforma
+{ const pf = (o = {}) => ({ ...bill(['local'], 'p1', 'PF1'), proforma: true, waiting: false, ...o }), w = { ...row, billed: [pf({ waiting: true })] }
+  assert.deepEqual([salesNeed({ ...row, billed: [pf()] }).make, salesNeed({ ...row, billed: [pf()] }).on[0].ref], [null, 'PF1']); assert.deepEqual([salesNeed(w).make, salesNeed(w).connect, toMakeNow([w, row]).length], [null, 0, 1]); assert.equal(toMakeNow([{ ...w, other: 1 }]).length, 1)
+  assert.deepEqual(salesNeed({ ...row, billed: [pf(), bill(['local'])] }).on.map((x) => x.ref), ['INV1']) }
 const facts = { today: '2026-12-25', me: { documents: false, accounts: true, containers: false, admin: false }, people: {}, dos: [], odex: [], jobs: [], releaseBl: [], freight: [], toMake: [], sentBack: [], boxes: [], usual: new Map(), passes: [], counts: [] }
 const make = (r) => myWork({ ...facts, toMake: [r] })
 { const one = make({ ...row, billed: [bill(['local'])] }); assert.equal(one[0].title, 'Connect 3 line invoices to INV1'); assert.match(one[0].act.to, /tab=invoicing&connect=1$/); assert.doesNotMatch(one[0].act.to, /new=sales/) }
@@ -25,7 +29,9 @@ assert.deepEqual(toConnect(row, [doc('1', 'local')]), [], 'nothing to connect to
 // an unbilled booking names what its own proforma waits for, and opens that proforma
 const pf = (state, parts = ['freight'], id = state) => ({ booking_id: 'b', invoice_id: id, ref: `PF-${id}`, parts, state }), unb = { booking_id: 'b', proforma: true, missing_part: 'freight' }
 assert.equal(proformaNext(unb, undefined), undefined); assert.equal(proformaNext(unb, [pf('draft', ['local'])]), null, 'the proforma is for the other part: this one is still to be made')
-for (const [state, title] of [['draft', /Send the proforma for approval/], ['waiting', /waiting for approval/], ['rejected', /sent back/], ['approved', /Waiting for payment/]]) assert.match(proformaNext(unb, [pf(state)]).title, title)
+for (const [state, title] of [['draft', /Send the proforma for approval/], ['waiting', /waiting for approval/], ['rejected', /sent back/], ['approved', /Waiting for payment/], ['old', /make its Tax Invoice/]]) assert.match(proformaNext(unb, [pf(state)]).title, title)
+{ const two = { booking_id: 'b', kind: 'nvocc', missing_part: 'both' }
+  assert.deepEqual([stillMissing(two, [pf('approved', ['local'])]), stillMissing(two, [pf('draft', ['local'])]), stillMissing(two, [pf('approved', ['local']), pf('waiting')]), stillMissing(two, undefined), stillMissing({ ...two, kind: 'freight' }, [pf('approved', ['local'])])], ['freight', 'both', 'both', 'both', 'both'], 'the freight is not forgotten while the local proforma waits for its money') }
 assert.equal(proformaNext(unb, [pf('approved'), pf('draft')]).id, 'draft', 'the least advanced one is the work')
 { const f = { today: '2026-12-26', me: facts.me, people: {}, jobs: [], repairs: [], boxes: [], cuts: [], surrenders: [], detention: [], unbilled: [{ booking_id: 'b', ref: 'KLSAMPLE1', kind: 'nvocc', customer: 'S', sailed: '2026-12-20', days: 3, proforma: true, missing_part: 'freight' }] }
   assert.match(klWork({ ...f, proformas: [pf('draft')] })[0].to, /invoice=draft/); assert.equal(klWork(f)[0].title, 'Make the tax invoice once it is paid', 'without 4037 as before') }

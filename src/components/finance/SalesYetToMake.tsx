@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabaseClient'
 import { Card } from '../ops/ui'
 import { fmtDay, plural } from '../ops/format'
-import { connectTo, salesNeed, type ToMake } from '../../lib/myWork'
+import { connectTo, salesNeed, toMakeNow, type ToMake } from '../../lib/myWork'
 
 /** Bookings with a line or vendor invoice that no sales invoice covers yet (Siddharth, 23 Dec, SQL 2920), counted from the day it was uploaded. */
 export interface SalesToMake extends ToMake { line: string | null; since: string; days: number }
@@ -16,7 +16,7 @@ export function useSalesYetToMake(enabled = true): SalesToMake[] | null | undefi
   useEffect(() => {
     if (!enabled) { setRows(null); return }
     let live = true
-    const read = () => void Promise.resolve(supabase.rpc('sales_yet_to_make')).then(({ data, error }) => { if (live) setRows(error ? null : (data as SalesToMake[] | null) ?? null) }, () => { if (live) setRows(null) })
+    const read = () => void Promise.resolve(supabase.rpc('sales_yet_to_make')).then(({ data, error }) => { if (live) setRows(error || !data ? null : toMakeNow(data as SalesToMake[])) }, () => { if (live) setRows(null) })
     read()
     window.addEventListener('purchase-docs-changed', read)
     return () => { live = false; window.removeEventListener('purchase-docs-changed', read) }

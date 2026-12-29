@@ -21,9 +21,17 @@ export interface NvCut { ref: string; party: string; kind: 'si' | 'vgm' | 'gate'
 export interface NvSurrender { ref: string; bl: string | null; state: string; eta: string | null }
 /** The one unbilled list (rks_unbilled); `kind` says freight or NVOCC. */
 export interface NvUnbilled { booking_id: string; ref: string; customer: string | null; sailed: string | null; days: number | null; proforma: boolean; kind?: 'freight' | 'nvocc' | null; missing_part?: 'freight' | 'local' | 'both' | null }
-/** Where a proforma stands: not sent for approval, with the approvers, sent back by them, or approved and waiting to be paid. */
-export interface NvProforma { booking_id: string; invoice_id: string; ref: string | null; parts: string[]; state: 'draft' | 'waiting' | 'rejected' | 'approved' }
-const PF_NEXT: [NvProforma['state'], string][] = [['rejected', 'Proforma was sent back: correct it and send it again'], ['draft', 'Send the proforma for approval'], ['waiting', 'Proforma is waiting for approval'], ['approved', 'Waiting for payment, then make the Tax Invoice']]
+/** Where a proforma stands: not sent for approval, with the approvers, sent back by them, approved and waiting to be paid, or from the old system, which counts as paid. */
+export interface NvProforma { booking_id: string; invoice_id: string; ref: string | null; parts: string[]; state: 'draft' | 'waiting' | 'rejected' | 'approved' | 'old' }
+const PF_NEXT: [NvProforma['state'], string][] = [['rejected', 'Proforma was sent back: correct it and send it again'], ['draft', 'Send the proforma for approval'], ['old', 'Old proforma: make its Tax Invoice'], ['waiting', 'Proforma is waiting for approval'], ['approved', 'Waiting for payment, then make the Tax Invoice']]
+/** What the booking still needs from Accounts, freight, local or both. */
+export function stillMissing(u: Pick<NvUnbilled, 'booking_id' | 'kind' | 'missing_part'>, all: NvProforma[] | undefined): NvUnbilled['missing_part'] {
+  // freight and local are both without a Tax Invoice, one of them has a proforma that somebody else has to move: the other is the work now
+  const mine = (all ?? []).filter((p) => p.booking_id === u.booking_id)
+  if (u.missing_part !== 'both' || u.kind !== 'nvocc' || !mine.length || mine.some((p) => !p.parts.length || p.state !== 'waiting' && p.state !== 'approved')) return u.missing_part
+  const has = (k: string) => mine.some((p) => p.parts.includes(k))
+  return has('freight') === has('local') ? 'both' : has('freight') ? 'local' : 'freight'
+}
 /** The next step of a booking that is billed on proformas only: the least advanced proforma of the missing part. null: no proforma for that part, so it is still to be made. undefined: not known. */
 export function proformaNext(u: Pick<NvUnbilled, 'booking_id' | 'proforma' | 'missing_part'>, all: NvProforma[] | undefined): { title: string; id: string; ref: string | null } | null | undefined {
   if (!u.proforma || !all) return undefined
@@ -140,14 +148,14 @@ export function klWork(f: KlFacts): WorkRow[] {
   if (me.accounts) {
     const paid = new Set((f.toTax ?? []).map((x) => x.ref))
     for (const x of f.toTax ?? []) go(`tax:${x.id}`, 0, 'Proforma is paid: make the Tax Invoice', line(x.ref, x.customer, x.no), 'Open proforma', `${at(x.ref, 'invoicing')}&invoice=${x.id}`)
-    for (const u of f.unbilled) if (!billed.has(u.ref) && !(u.proforma && paid.has(u.ref))) {
+    for (const row of f.unbilled) { const u = { ...row, missing_part: stillMissing(row, f.proformas) }; if (!billed.has(u.ref) && !(u.proforma && paid.has(u.ref))) {
       const part = u.missing_part === 'freight' || u.missing_part === 'local' ? `${u.missing_part} ` : ''
       const to = u.kind === 'nvocc' ? at(u.ref, 'invoicing') : `/freight/${u.booking_id}?tab=invoicing`
       const pf = proformaNext(u, f.proformas), since = u.days === null ? null : -Math.max(0, u.days)
       if (pf) { go(`unb:${u.booking_id}`, since, pf.title, line(u.ref, u.customer, pf.ref, u.sailed && `since ${shortDate(u.sailed)}`), 'Open proforma', `${to}&invoice=${pf.id}`); continue }
       const only = u.proforma && pf !== null // a proforma is there; what it waits for is not known
       go(`unb:${u.booking_id}`, since, only ? 'Make the tax invoice once it is paid' : `Make the ${part}invoice`, line(u.ref, u.customer, u.sailed && `since ${shortDate(u.sailed)}`), only ? 'Open invoices' : 'Make invoice', only ? to : `${to}&new=sales${u.kind === 'nvocc' ? `&bill=${part ? u.missing_part : 'freight'}` : ''}`)
-    }
+    } }
     for (const d of f.detention) d.raised ? go(`det:${d.ref}`, null, `Detention charged, invoice to make: ${plural(d.n, 'container')}`, line(d.ref, d.customer), 'Make invoice', `${at(d.ref, 'invoicing')}&put=detention`)
       : go(`det:${d.ref}`, null, `Detention to charge: ${plural(d.n, 'container')}`, line(d.ref, d.customer), 'Open detention', '/free-days?tab=dnd')
     for (const r of f.repairs) if (r.stage === 'to_recover') go(`rec:${r.id}`, null, 'Repair to invoice', line(r.no, r.ref, r.job), 'Open', r.ref ? at(r.ref, 'invoicing') : '/free-days?tab=repairs')
