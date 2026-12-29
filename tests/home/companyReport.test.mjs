@@ -83,7 +83,7 @@ assert.equal(inrShort(13084505), 'â‚¹1.31 Cr'); assert.equal(inrShort(7080), 'â‚
   const rd = { id: 'u1', no: 'U-1', status: 'uploaded', inr: 100, bal: 100, date: '2026-12-14', due: '2026-12-20' }
   const up = { id: 'u1', ff: null, kind: 'local', vendor: 'MSC', no: 'U-1', file: 'u.pdf', at: '2026-12-20', sales: 0, bill: null, paid: false, zb: null, rd }
   const p = buildReport({ ...data, buys: [...data.buys, up] }, '2026-12-23').payable
-  assert.equal(billsWord(p), '3 bills open, 1 not in Zoho yet'); assert.equal(billsWord(p, true), '3 bills open')
+  assert.equal(billsWord(p), '3 bills open, 1 of them not in Zoho yet'); assert.equal(billsWord(p.filter((x) => x.notInZoho)), '1 bill open, not in Zoho yet'); assert.equal(billsWord(p, true), '3 bills open')
   assert.equal(billsWord(r.payable), '2 bills open in Zoho'); assert.equal(billsWord([]), '0 bills open')
 }
 // the Customer summary: no customer is one of the customers, an empty choice is all of them

@@ -189,7 +189,7 @@ export const boxesAt = (l: Ship[], st: Stage) => boxesOf(l.filter((s) => (s.stag
 /** "14 bills open in Zoho", or how many of them are not there yet. Without a Zoho connection Zoho is not named. */
 export function billsWord(l: Payable[], noZoho = false): string {
   const out = l.filter((p) => p.notInZoho).length, n = `${count(l.length, 'bill')} open`
-  return noZoho || !l.length ? n : out ? `${n}, ${out} not in Zoho yet` : `${n} in Zoho`
+  return noZoho || !l.length ? n : out === l.length ? `${n}, not in Zoho yet` : out ? `${n}, ${out} of them not in Zoho yet` : `${n} in Zoho`
 }
 export const sumInr = (l: { inr: number | null }[]) => l.reduce((a, r) => a + (r.inr ?? 0), 0)
 /** ₹1.31 Cr, ₹43.7 L, ₹7,080 */
@@ -208,7 +208,7 @@ export function routesOf(ships: Ship[]): { pod: string; routes: Route[] }[] {
 }
 
 /** The day a booking counts by in a month: its arrival, else its ETA. A closed NVOCC booking may never have had an arrival entered. */
-const dayIn = (s: Ship): D => (s.stage === 'arrived' || s.stage === 'closed' ? s.arrivedOn : null) ?? s.eta
+export const dayIn = (s: Ship): D => (s.stage === 'arrived' || s.stage === 'closed' ? s.arrivedOn : null) ?? s.eta
 
 /** One month: containers due in (by ETA at POD), arrived, still to come, and the money around them. */
 export function monthOf(r: Report, ym: string) {
