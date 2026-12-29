@@ -6,6 +6,9 @@
 
 export interface KlSlotRow { boxType: string; boxes: number; rate: number; currency: string; slotPartner: string; rateId: string | null }
 
+/** USD equivalent at the fixed planning rate the charge sheet has always used (84). Only for totals and the margin. */
+export const usdEq = (n: number, cur: string) => (cur === 'INR' ? n / 84 : n)
+
 /** "20GP", "40HC", "40RF" from a box type as typed on a booking ("20 GP", "20HD", "40 REF", "20"). */
 export function slotBoxType(t: string | null | undefined): string {
   const s = (t ?? '').toUpperCase().replace(/\s+/g, '')
