@@ -169,6 +169,8 @@ async function tracked(input: RequestInfo | URL, init: RequestInit | undefined, 
   // Never track the tracker, or the sign-in calls that run before a session exists.
   const skip = url.includes('/client_errors') || url.includes('/auth/v1/')
   if (held && !skip && !url.includes('/rest/v1/profiles') && /\/(rest|storage|functions)\/v1\//.test(url)) await held
+  // our own server functions (Zoho, GSTIN, mail) go by the company saved last, so it is put back to this window's company first (kr/072)
+  if (realigner && url.includes('/functions/v1/')) await realigner().catch(() => false)
   const offline = navigator.onLine === false
   try {
     let res = await fetch(input, init)

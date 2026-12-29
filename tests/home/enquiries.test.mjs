@@ -9,6 +9,8 @@ const d = bookingDraftFrom(e())
 assert.deepEqual(d.rates.map((r) => [r.type, r.sell, r.buy]), [['20GP', '1200', ''], ['40HC', '1900', '']]); assert.equal(d.cons.length, 4)
 const inr = bookingDraftFrom(e({ quoted_currency: 'INR' })) // never a rupee figure in a dollar box, and no figure in a note staff can read
 assert.deepEqual(inr.rates, []); assert.match(inr.notes, /Quoted in INR/); assert.ok(!/\d{4}\./.test(inr.notes.replace('ENQ-0001.', '')))
+const said = bookingDraftFrom(e({ comments: 'TEST only for us' })) // kr/072: an Admin's own comment is in nothing that staff can read, the saved draft included
+assert.ok(!JSON.stringify(said).includes('only for us')); assert.match(said.notes, /ENQ-0001/)
 const list = [e({ id: 'a', next_call_on: '2026-12-25' }), e({ id: 'b', next_call_on: '2026-12-20' }), e({ id: 'c', next_call_on: '2026-12-26' }), e({ id: 'd' }), e({ id: 'x', next_call_on: '2026-12-01', status: 'Won' })]
 assert.deepEqual(callsDue(list, '2026-12-25').map((x) => x.id), ['b', 'a'])
 assert.ok(wonNoBooking(e({ status: 'Won' })) && !wonNoBooking(e({ status: 'Won', booking_id: 'k' })) && !wonNoBooking(e()))
