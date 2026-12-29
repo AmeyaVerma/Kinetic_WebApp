@@ -95,10 +95,10 @@ export async function preApprove(r: ApprovalRequest, on: boolean, comment = ''):
 export const canPreApprove = (r: ApprovalRequest): boolean => !!r.can_comment && !r.pre_at
 
 /** What the person reads right after deciding. */
-export function decisionLine(r: ApprovalRequest, d: Decision): string {
+export function decisionLine(r: ApprovalRequest, d: Decision, comment = ''): string {
   const doc = `${r.doc_kind} ${d.number ?? r.ref ?? ''}`.trim()
   if (d.result === 'closed') return d.message ?? 'This invoice is no longer waiting.'
-  if (d.result === 'rejected') return `${doc} is rejected. ${shortName(r.sent_by ?? 'Accounts')} is told, with your comment.`
+  if (d.result === 'rejected') return `${doc} is rejected. ${shortName(r.sent_by ?? 'Accounts')} is told${comment.trim() ? ', with your comment.' : '. You wrote no comment.'}`
   if (d.result === 'next') return `${doc} is approved by you. It still needs ${(d.next ?? '').split(' and ').map(shortName).join(' and ')}.`
   if (d.problem) return `${doc} is fully approved, but could not be created: ${d.problem}`
   return r.doc_kind === 'Proforma' ? `${doc} is fully approved. It can go to the customer.` : `${doc} is fully approved and is final.`

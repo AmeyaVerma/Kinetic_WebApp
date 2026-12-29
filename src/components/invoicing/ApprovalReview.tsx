@@ -6,6 +6,7 @@ import { PurchaseCompare } from './PurchaseCompare'
 import { ApprovalFaults } from './InvoiceFaults'
 import { WhatChanged } from './WhatChanged'
 import { buildInvoicePdf } from './InvoicePdfButton'
+import { useSettled } from '../approvals/useSettled'
 import { BIG_BUTTON as big, DecideBar, ReviewFrame } from '../approvals/ReviewFrame'
 import { fmtDate } from '../../lib/dates'
 import { playMoment } from '../../lib/moments'
@@ -25,6 +26,9 @@ export function ApprovalReview({ r, onClose, onDone, full, wide = false, onWide,
   const [comment, setComment] = useState('')
   const [busy, setBusy] = useState<'yes' | 'no' | 'back' | 'say' | 'pre' | null>(null)
   const [again, setAgain] = useState(0)
+  const settled = useSettled()
+  // what was pressed stays pressed until the list is read again: the decided one is still on screen for a moment
+  useEffect(() => { setBusy(null) }, [r])
 
   useEffect(() => {
     let live = true
@@ -39,10 +43,9 @@ export function ApprovalReview({ r, onClose, onDone, full, wide = false, onWide,
   const act = async (yes: boolean) => {
     setBusy(yes ? 'yes' : 'no'); setErr('')
     const { done, error } = await decide(r, yes, comment)
-    setBusy(null)
-    if (error || !done) { setErr(error ?? 'That did not go through. Try again.'); return }
+    if (error || !done) { setBusy(null); setErr(error ?? 'That did not go through. Try again.'); return }
     const play = yes && done.result === 'approved' ? 'final' : yes && done.result === 'next' ? 'own' : undefined
-    onDone(decisionLine(r, done), play, play && (() => playMoment('approved', play === 'final' ? 'Approved by everyone' : 'Approved by you', `${r.doc_kind} ${done.number ?? r.ref ?? ''}`.trim())))
+    onDone(decisionLine(r, done, comment), play, play && (() => playMoment('approved', play === 'final' ? 'Approved by everyone' : 'Approved by you', `${r.doc_kind} ${done.number ?? r.ref ?? ''}`.trim())))
   }
   // SQL 2840: until both checkers have approved, the Final Checker reads, comments and may pre-approve
   const say = async () => {
@@ -55,16 +58,17 @@ export function ApprovalReview({ r, onClose, onDone, full, wide = false, onWide,
   const ahead = async (on: boolean) => {
     setBusy('pre'); setErr('')
     const { text, error } = await preApprove(r, on, comment)
-    setBusy(null)
-    if (error) setErr(error); else onDone(`${r.doc_kind} ${r.ref ?? ''}: ${text}`, on ? 'pre' : undefined)
+    if (error) { setBusy(null); setErr(error) } else onDone(`${r.doc_kind} ${r.ref ?? ''}: ${text}`, on ? 'pre' : undefined)
   }
+  const maker = shortName(r.sent_by ?? 'Accounts')
   const waitFor = `${turnOf(r).map((p) => shortName(p.name)).join(' and ')} ${turnOf(r).length > 1 ? 'have' : 'has'}`
   const openInvoice = () => nav(r.ff_id ? `/freight/${r.ff_id}?tab=invoicing&invoice=${r.invoice_id}` : `/accounts?invoice=${r.invoice_id}`)
   return (
     <ReviewFrame r={r} what={r.doc_kind} party={r.party ?? 'Customer'} line={<>{r.ref}{r.booking ? ` · ${r.booking}` : ''}</>} end={<><span className="text-fs-caption font-semibold text-text-muted">{r.currency}</span> {requestTotal(r)}</>} full={full} wide={wide} onWide={onWide} onClose={onClose} footer={<>
         {err && <p role="alert" className="text-fs-body font-medium text-danger">{err}</p>}
         {r.for_me ? (
-          <DecideBar comment={comment} onComment={setComment} busy={busy} onReject={() => void act(false)} onApprove={() => void act(true)} blocked={pdfErr ? 'Open the invoice first' : !blob ? 'The invoice is still opening' : null} busyWhy="The invoice is still opening" />
+          <DecideBar comment={comment} onComment={setComment} busy={busy} onReject={() => void act(false)} onApprove={() => void act(true)} blocked={pdfErr ? 'Open the invoice first' : !blob ? 'The invoice is still opening' : null} busyWhy="The invoice is still opening"
+            rejecting={<><b className="font-semibold">Reject {r.ref}?</b> {maker} is told{comment.trim() ? ', with your comment' : '. You wrote no comment'}.</>} />
         ) : r.can_comment ? (
           <div className="space-y-2" data-testid="approval-comment-only">
             <p className="text-fs-table text-text-muted">{r.pre_at
@@ -78,7 +82,7 @@ export function ApprovalReview({ r, onClose, onDone, full, wide = false, onWide,
                 {r.pre_at
                   ? <Button variant="secondary" className={big} disabled={!!busy} onClick={() => void ahead(false)} data-testid="approval-pre-undo">{busy === 'pre' ? 'One moment…' : 'Take back pre-approval'}</Button>
                   : <>
-                    <Button className={`${big} whitespace-nowrap !px-3`} disabled={!!busy || (!blob && !pdfErr) || !!pdfErr} why={pdfErr ? 'Open the invoice first' : 'The invoice is still opening'} onClick={() => void ahead(true)} data-testid="approval-pre">{busy === 'pre' ? 'Saving…' : 'Pre-approve'}</Button>
+                    <Button className={`${big} whitespace-nowrap !px-3`} disabled={!!busy || !settled || (!blob && !pdfErr) || !!pdfErr} why={pdfErr ? 'Open the invoice first' : !blob ? 'The invoice is still opening' : 'One moment, this one has just opened'} onClick={() => void ahead(true)} data-testid="approval-pre">{busy === 'pre' ? 'Saving…' : 'Pre-approve'}</Button>
                     <Button variant="secondary" className={big} disabled why={`Opens once ${turnOf(r).map((p) => shortName(p.name)).join(' and ')} approve`}>Approve</Button>
                   </>}
               </div>
@@ -99,7 +103,8 @@ export function ApprovalReview({ r, onClose, onDone, full, wide = false, onWide,
       {r.status === 'Waiting' && facts}
       {r.status === 'Waiting' && <WhatChanged approvalId={r.id} on={!!r.resent} />}
       {/* Siddharth, 24 Dec: "let me and seema ma'am and capt sir see the faults when we receive it for approval too" */}
-      {r.status === 'Waiting' && <ApprovalFaults invoiceId={r.invoice_id} stamp={`${r.id}${again}`} />}
+      {/* the maker of a rejected one sees them too, read with his own rights: often that is why it came back, and a comment is not always written */}
+      {(r.status === 'Waiting' || (r.sent_by_me && toRedo(r))) && <ApprovalFaults invoiceId={r.invoice_id} stamp={`${r.id}${again}`} />}
       <PurchaseCompare onSide={onWide} invoiceId={r.invoice_id} phone={full} word={r.doc_kind === 'Proforma' ? 'Proforma' : 'Sales invoice'} sales={(lead) => pdfErr
         ? <>{lead && <div className="flex min-h-11 items-center border-b border-border px-2">{lead}</div>}<div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center"><p className="text-fs-body text-text">{pdfErr}</p><Button variant="secondary" onClick={() => setAgain((n) => n + 1)}>Try again</Button></div></>
         : <PdfPages blob={blob} name={name} className="flex-1" lead={lead} />} />
