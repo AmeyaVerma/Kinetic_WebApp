@@ -27,6 +27,7 @@ import { DepotPicker } from '../components/booking/DepotPicker'
 import { PodAgentPicker } from '../components/booking/PodAgentPicker'
 import { HsLines } from '../components/booking/HsLines'
 import { useHasIssuedBl } from '../components/booking/useHasIssuedBl'
+import { DateBox } from '../components/ui/DateInput'
 import { ContainerNoCell } from '../components/booking/ContainerNoCell'
 import { HoldControl } from '../components/booking/HoldControl'
 import { MasterPicker } from '../components/masters/MasterPicker'
@@ -1322,7 +1323,7 @@ function CargoClassAndCosting({ binding }: { binding: ReturnType<typeof useField
             ))}
             <label className="block rounded-btn border border-line bg-surface-2/60 px-3 py-2 focus-within:border-primary">
               <p className="font-mono text-[10px] uppercase tracking-wide text-muted">Filing date</p>
-              <input type="date" value={binding.value('afDate').slice(0, 10)} disabled={!binding.canType} onChange={(e) => binding.commit('afDate', 'Advance filing date', e.target.value)} className="mt-0.5 w-full bg-transparent text-[13px] text-heading focus:outline-none disabled:opacity-60" />
+              <DateBox value={binding.value('afDate').slice(0, 10)} disabled={!binding.canType} onChange={(e) => binding.commit('afDate', 'Advance filing date', e.target.value)} className="mt-0.5 w-full bg-transparent text-[13px] text-heading focus:outline-none disabled:opacity-60" />
             </label>
             <p className="col-span-full text-[11px] text-muted">The BL cannot be issued until the reference and date are entered.</p>
           </div>
@@ -1791,8 +1792,7 @@ function ContainerYardTab({ booking }: { booking: import('../lib/types').Booking
             <div className="w-44">
               <p className="mb-1.5 text-xs font-medium text-body">CRO validity date</p>
               <p className="mb-1.5 text-[11px] text-muted">Leave blank → defaults to 3 days from today</p>
-              <input
-                type="date"
+              <DateBox
                 value={croValidUntil}
                 onChange={(e) => setCroValidUntil(e.target.value)}
                 className="w-full rounded-input border border-[#E5E7EB] dark:border-line bg-surface px-3.5 py-2.5 text-sm text-heading focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
@@ -1804,8 +1804,7 @@ function ContainerYardTab({ booking }: { booking: import('../lib/types').Booking
         {cro && (
           <label className="mt-4 block w-56 rounded-btn border border-line bg-surface-2/60 px-3 py-2 focus-within:border-primary">
             <p className="font-mono text-[10px] uppercase tracking-wide text-muted">CRO validity date</p>
-            <input
-              type="date"
+            <DateBox
               defaultValue={cro.validUntil ?? ''}
               key={cro.validUntil ?? 'unset'}
               onBlur={(e) => {

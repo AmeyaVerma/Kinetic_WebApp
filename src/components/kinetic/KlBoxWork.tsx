@@ -168,7 +168,7 @@ export function KlBoxWork({ b, extra = [], locked = false, headed = true }: { b:
             </div>
           )}
           <div role="status" aria-live="polite">{(msg || busy) && <p className={`border-t border-border px-5 py-2.5 text-[13px] font-medium ${msg?.bad ? 'text-danger' : 'text-ok'}`}>{busy ? 'Saving…' : msg?.t}
-            {!busy && last && <button type="button" className={`ml-3 ${LINK}`} onClick={() => { const l = last; void save(l.step, l.rows, true) }} data-testid="kl-undo">Undo</button>}</p>}</div>
+            {!busy && last && <button type="button" className={`ml-3 ${LINK}`} onClick={() => { const l = last; void save(l.step, l.rows, true) }} data-testid="kl-undo">{msg && /^Not saved/.test(msg.t) ? `Undo the ${last.step.label} saved before` : 'Undo'}</button>}</p>}</div>
 
           <div className="cd-scroll border-t border-border" tabIndex={0} role="region" aria-label={`Container dates of ${b.ref}, scrolls sideways`}>
             <table className={`cd-table cd-tight ${cards ? 'kl-cards' : ''}`} style={{ minWidth: `${15 + cols.length * 8.2 + 10}rem` }}>

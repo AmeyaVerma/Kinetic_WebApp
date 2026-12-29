@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { averageDoubt, packagesProblem, sealElsewhere, typedNumber, vgmProblem, weightDoubts, weightProblem } from '../../src/lib/boxChecks.ts'
 import { knownType, numbersOnly, pasteIntoDetails, planPaste, readBoxList } from '../../src/lib/containerPaste.ts'
-import { klDateDoubts, boxSteps } from '../../src/lib/klBoxes.ts'
+import { askedStep, klDateDoubts, boxSteps } from '../../src/lib/klBoxes.ts'
 import { allBack, boxStage, groupBookings, isBack, leftTone, plannedBack } from '../../src/lib/rksMnr.ts'
 import { readClock } from '../../src/lib/clock.ts'
 import { emptyOffload } from '../../src/lib/emptyOffload.ts'
@@ -76,4 +76,7 @@ assert.match(klDateDoubts([{ no: 'K1', d: { delivery: '2026-12-16' } }], steps, 
 assert.deepEqual(klDateDoubts([{ no: 'K1', d: { delivery: '2026-12-16', port_in: '2026-12-15' } }, { no: 'K2', d: { empty_return: '2026-12-16' }, old: true }], steps, null), [])
 // a time as people type it
 assert.deepEqual(['14:30', '1430', '14.30', '9', '930', '2:30 pm', '12 am', '', '25:00', '12:61', 'noon', '13 pm'].map(readClock), ['14:30', '14:30', '14:30', '09:00', '09:30', '14:30', '00:00', '', null, null, null, null])
+// "Enter date" opens the bar on the date it asks for
+assert.deepEqual(['Did it sail? Enter the Sailed date.', 'Has it arrived? Enter the Discharged date.', 'Enter gate-in dates', 'Enter dates', null].map(askedStep), ['vessel_sailed', 'discharge', 'gate_in', null, null])
+for (const k of ['vessel_sailed', 'discharge']) for (const d of ['Import', 'Export']) assert.ok(boxSteps(d).some((s) => s.key === k), `${d} has ${k}`)
 console.log('boxList: ok')

@@ -78,7 +78,7 @@ export function MnrContainerEdit({ b, onSaved, info = false }: { b: MnrBooking; 
       </table>
       </div>
       {warnings.map((w) => <p key={w} className="bk-note bk-note-warn mt-2">Check: {w} It does not stop the save.</p>)}
-      {msg && <p className="bk-caption mt-2" role="status">{msg}{undo && <button type="button" disabled={busy} className="bk-link ml-3" onClick={() => void undo()}>Undo</button>}</p>}
+      {msg && <p className="bk-caption mt-2" role="status">{msg}{undo && <button type="button" disabled={busy} className="bk-link ml-3" onClick={() => void undo()}>{/^Not saved/.test(msg) ? 'Undo the save before it' : 'Undo'}</button>}</p>}
       <p className="bk-caption mt-1">{canEdit ? 'Dates and numbers saved here are the booking\'s own: the Container info tab and the Lifecycle steps show the same. A future date is a plan; the step ticks once every container date has come.' : locked ? CLOSED_DATES_NOTE : 'Company staff change container dates.'}</p>
     </div>
   )

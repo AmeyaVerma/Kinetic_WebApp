@@ -113,7 +113,7 @@ export function MnrContainerDates({ b, onSaved }: { b: MnrBooking; onSaved: () =
             )}
           </div>
         )}
-        {(msg || busy) && <p className={`border-t border-border px-5 py-2.5 text-[13px] font-medium ${/^Not saved/.test(msg) ? 'text-danger' : 'text-ok'}`} role="status" aria-live="polite">{busy ? 'Saving…' : msg}{!busy && undo && <button type="button" className="ml-3 font-semibold text-link hover:underline max-md:min-h-[40px]" onClick={() => void undo()} data-testid="mnr-undo">Undo</button>}</p>}
+        {(msg || busy) && <p className={`border-t border-border px-5 py-2.5 text-[13px] font-medium ${/^Not saved/.test(msg) ? 'text-danger' : 'text-ok'}`} role="status" aria-live="polite">{busy ? 'Saving…' : msg}{!busy && undo && <button type="button" className="ml-3 font-semibold text-link hover:underline max-md:min-h-[40px]" onClick={() => void undo()} data-testid="mnr-undo">{/^Not saved/.test(msg) ? 'Undo the save before it' : 'Undo'}</button>}</p>}
 
         <div className="cd-scroll border-t border-border">
           <table className="cd-table cd-tight" style={{ minWidth }}>
