@@ -272,6 +272,9 @@ export function AgentRatesSection({ shipmentDbId, agentId, direction, onNoteCrea
       const has = rows.filter((r) => r.currency === cur && r[k] !== null)
       return has.length ? [`${sym(cur)}${short(has.reduce((a, r) => a + r.qty * (r[k] ?? 0), 0))}`] : []
     }).join(' + ')
+    // Siddharth, 29 Dec: the total profit on the card too. Same figure as the full form; none while a sell or a buy is missing, so a half-entered rate never reads as profit
+    const boxed = rows.filter((r) => r.qty > 0), anyRate = boxed.some((r) => r.sell !== null || r.buy !== null), whole = anyRate && boxed.every((r) => r.sell !== null && r.buy !== null)
+    const profit = !anyRate ? 'Not set' : !whole ? 'Sell or buy missing' : calc.profitUsd === null ? 'No exchange rate' : null
     const stop = () => { setEditing(false); setMsg(''); void load() }
     return (
       <BkCard title="Rates" tag={<AdminOnlyTag />} action={mayEdit && saved && !editing ? <button type="button" className="bk-btn bk-btn-sm" onClick={() => { setMsg(''); setEditing(true) }} data-testid="rates-edit">Edit</button> : undefined}>
@@ -306,6 +309,7 @@ export function AgentRatesSection({ shipmentDbId, agentId, direction, onNoteCrea
               <>
                 <div className="bkt-pair keep-grid" data-testid="rates-totals">
                   {shown.map(([k, label]) => { const t = total(k); return <div key={k} className="min-w-0"><div className="k">{label}{k === 'rebate' && label !== 'Rebate' ? '' : ' total'}</div><div className={`v ${t ? AMT[k] : ''}`}>{t || <span className="bk-muted font-normal">Not set</span>}</div></div> })}
+                  {showProfit && <div className="min-w-0"><div className="k">Total profit</div><div className={`v ${profit ? '' : profitTone(calc.profitUsd)}`} data-testid="rates-profit">{profit ? <span className="bk-muted font-normal">{profit}</span> : `${(calc.profitUsd ?? 0) < 0 ? '−' : ''}USD ${short(Math.abs(calc.profitUsd ?? 0))}`}</div></div>}
                 </div>
                 {saved && <p className="bk-muted text-[12px]">For {rows.filter((r) => r.qty > 0).map((r) => `${r.qty} × ${r.type}`).join(', ')}</p>}
                 {mayEdit && !saved && <button type="button" className="bk-btn bk-btn-primary w-full justify-center" onClick={() => { setMsg(''); setEditing(true) }} data-testid="rates-edit">Enter rates</button>}
