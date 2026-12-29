@@ -56,16 +56,16 @@ export function KlContainerInfo({ booking, allocated, onCount, locked }: { booki
   const facts = useKlBookingFacts(booking, true)
   const admin = useIsAdminView()
   const { can } = useAccess()
-  const { editing, canEdit, editable, begin, valueOf, setField } = useBookingEdit()
+  const { editing, canEdit, ready, editable, begin, valueOf, setField } = useBookingEdit()
   // "Attach containers" (?do=attach): editing starts with the paste list open. An allocation or a CRO opens its own form (KlContainersCroTab).
   const [params, setParams] = useSearchParams(), attach = params.get('do') === 'attach', [pasteOpen, setPasteOpen] = useState(0)
   useEffect(() => {
-    if (!attach) return
+    if (!attach || !ready) return // opened from Home: the rights are read a moment after the page
     const next = new URLSearchParams(window.location.search); next.delete('do'); setParams(next, { replace: true })
     if (locked || !(editing || (canEdit && editable))) return
     if (!editing) begin()
     setPasteOpen((n) => n + 1)
-  }, [attach]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [attach, ready]) // eslint-disable-line react-hooks/exhaustive-deps
   // the same rule as the CRO and allocation buttons: box moves need Edit and a box right
   const mayWrite = admin || can('kb.shipment.use') || can('kbookings.nvocc_new.use') || can('kb.overview.use') || can('kl.equipment.use')
   const liveBoxes = mayWrite && editing && !locked

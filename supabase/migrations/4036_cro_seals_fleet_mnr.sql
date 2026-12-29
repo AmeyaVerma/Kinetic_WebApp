@@ -10,7 +10,7 @@ do $g$ begin if exists (select 1 from public._functions_before where migration =
 -- containers of this booking and size that already left the depot took their seal with them; the others need one each
 create function public._kl_seal_short(p_ten uuid, p_booking uuid, p_depot uuid, p_size text, p_boxes integer) returns text language sql stable security definer set search_path = '' as $f$
   select 'Only ' || s.seals || case when s.seals = 1 then ' seal' else ' seals' end || ' of ours at ' || d.name || ' for ' || n.need || case when n.need = 1 then ' container' else ' containers' end
-         || '. The CRO cannot go out until M&R adds seals (Free days & M&R, Seals), or choose another depot.'
+         || '. The CRO cannot go out until M&R adds seals (MNR, Seals), or choose another depot.'
     from public._kl_seals(p_ten) s join public.empty_depots d on d.id = s.depot_id
     cross join lateral (select p_boxes - count(*)::int need from public.containers c where c.tenant_id = p_ten and (p_size is null or public.kl_size_group(c.size, c.container_type) = p_size) and (
            exists (select 1 from public.booking_containers x where x.booking_id = p_booking and x.container_id = c.id and x.picked_at is not null and coalesce(x.release_reason, '') not in ('swapped', 'unallocated'))

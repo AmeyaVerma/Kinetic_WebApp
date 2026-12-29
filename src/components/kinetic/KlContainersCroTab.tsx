@@ -61,7 +61,7 @@ export function KlContainersCroTab({ booking, onCount, editing, facts, onChanged
   onChanged?: () => void
 }) {
   const admin = useIsAdminView()
-  const { can } = useAccess()
+  const { can, loaded } = useAccess()
   const mayWrite = admin || can('kb.shipment.use') || can('kbookings.nvocc_new.use') || can('kb.overview.use') || can('kl.equipment.use')
   const live = mayWrite && editing
   const id = booking.dbId
@@ -87,12 +87,12 @@ export function KlContainersCroTab({ booking, onCount, editing, facts, onChanged
   const [params, setParams] = useSearchParams(), asked = params.get('do'), edit = useBookingEdit()
   const mayBegin = edit.canEdit && edit.editable
   useEffect(() => {
-    if (!data || (asked !== 'cro' && asked !== 'allocate')) return
+    if (!data || !edit.ready || !(admin || loaded) || (asked !== 'cro' && asked !== 'allocate')) return
     const next = new URLSearchParams(window.location.search); next.delete('do'); setParams(next, { replace: true })
     if (!mayWrite || booking.direction === 'Import' || !(editing || mayBegin)) return
     if (!editing) edit.begin()
     setModal(asked)
-  }, [data, asked]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [data, asked, edit.ready, loaded, admin]) // eslint-disable-line react-hooks/exhaustive-deps
   // 1730 (change 5): while Kinetic's KYC block is on and the customer is short, Issue CRO is grey with the reason (running bookings carry on)
   const kyc = useKlBookingGate(id)
   const kycBlocked = !!kyc?.blocked

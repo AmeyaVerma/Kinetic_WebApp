@@ -24,6 +24,6 @@ export function sealLine(d: SealDepot | undefined, /** containers of the CRO sti
   if (d.seals === null) return { text: 'The seals at this depot are not counted yet. M&R types them in MNR, Seals.', stop: false, warn: true }
   if (d.seals <= 0) return { text: `No seals of ours at ${d.name}. No CRO can be issued on this depot until M&R adds seals, or choose another depot.`, stop: true, warn: true }
   const left = `${d.seals} seal${d.seals === 1 ? '' : 's'} left at this depot.`
-  if (boxes > d.seals) return { text: `${left} This CRO needs ${boxes}. It cannot go out until M&R adds seals (Free days & M&R, Seals), or choose another depot.`, stop: true, warn: true }
+  if (boxes > d.seals) return { text: `${left} This CRO needs ${boxes}. It cannot go out until M&R adds seals (MNR, Seals), or choose another depot.`, stop: true, warn: true }
   return { text: left, stop: false, warn: d.seals <= LOW }
 }

@@ -49,6 +49,8 @@ interface BookingEditValue {
   isAdmin: boolean
   /** May press Edit and save directly: an Admin, or on Kinetic anyone who can edit NVOCC bookings (1020). */
   canEdit: boolean
+  /** false while the person's rights are still being read, so canEdit is not known yet */
+  ready: boolean
   /** Edits outside the Edit session go to Admin approval (never on Kinetic after 1020). */
   approvalPath: boolean
   /** False for a booking that only exists in the seeded list -- there is no
@@ -95,6 +97,7 @@ export function BookingEditProvider({
   const kinetic = useCompanyKind() === 'kinetic'
   const nvoccWriter = kinetic && !roleOnly && (access.can('kb.shipment.use') || access.can('kbookings.nvocc_new.use') || access.can('kb.overview.use'))
   const canEdit = isAdmin || nvoccWriter
+  const ready = isAdmin || access.loaded
   const approvalPath = !canEdit && !kinetic
 
   const editable = !!booking.dbId
@@ -203,6 +206,7 @@ export function BookingEditProvider({
       canType: editing && canEdit,
       isAdmin,
       canEdit,
+      ready,
       approvalPath,
       editable,
       dirtyCount,
@@ -214,7 +218,7 @@ export function BookingEditProvider({
       valueOf,
       setField,
     }),
-    [editing, isAdmin, canEdit, approvalPath, editable, dirtyCount, saving, error, begin, cancel, save, valueOf, setField],
+    [editing, isAdmin, canEdit, ready, approvalPath, editable, dirtyCount, saving, error, begin, cancel, save, valueOf, setField],
   )
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
@@ -233,6 +237,7 @@ export function useBookingEdit(): BookingEditValue {
     canType: false,
     isAdmin: false,
     canEdit: false,
+    ready: true,
     approvalPath: false,
     editable: false,
     dirtyCount: 0,
