@@ -339,8 +339,8 @@ export function InvoiceEditor({
   }, [isRks, party?.id])
   // #120: the bill-to starts as the booking's customer; billing anyone else shows a warning (it stays allowed: a notify party or
   // overseas agent is sometimes billed on purpose)
-  // A Kinetic NVOCC booking too; half of those hold the party as typed text, compared by name.
-  const billsBooking = (isRks || klNvocc) && !against && docType === 'sales'
+  // A Kinetic NVOCC booking too; half of those hold the party as typed text, compared by name. Only while it can still be changed: NVOCC often bills several customers.
+  const billsBooking = (isRks || (klNvocc && !locked)) && !against && docType === 'sales'
   const bookingCustomerId = billsBooking ? (prefillParty?.id ?? null) : null
   const typedCustomer = billsBooking && !bookingCustomerId ? (prefillParty?.name ?? '').trim() : ''
   const [linkedName, setBookingCustomerName] = useState('')
@@ -496,13 +496,13 @@ export function InvoiceEditor({
   }, [against, row?.against_invoice_id])
   const dateSays = coKind !== 'fedrex' && !row?.locked_at ? dateHint(date, todayIndia(), original) : ''
   const qtySays = tells && docType === 'sales' ? boxesHint(lines, boxes) : ''
-  const exSays = (l: EditorLine) => (tells && l.currency === 'USD' ? rateHint(l.exRate, bank, date) : null)
+  const exSays = (l: EditorLine) => (tells && l.currency === 'USD' ? rateHint(l.exRate, bank, date > todayIndia() ? todayIndia() : date) : null)
   const gstSays = (l: EditorLine) => (tells && ctx?.ok ? gstHint(l, taxType, sezParty) : '')
   const noRate = (l: EditorLine) => tells && zeroRate(l)
   const qtyNote = (l: EditorLine) => (qtySays && isMainFreight(l.name) ? <FieldNote right testId="qty-hint">{qtySays}</FieldNote> : null)
   const rateNote = (l: EditorLine) => (noRate(l) ? <FieldNote right testId="no-rate">No rate</FieldNote> : null)
   const gstNote = (l: EditorLine) => { const t = gstSays(l); return t ? <FieldNote right testId="gst-hint">{t}</FieldNote> : null }
-  const needs = !tells ? [] : stillNeeded({ party: !!party, lines: lines.length, tax: !!(ctx && ctx.ok), exMissing: lines.some((l) => l.currency !== (lineFx ? 'INR' : currency) && !(l.exRate > 0)), usdLine: lineFx && currency === 'USD' && !lines.some((l) => l.currency === 'USD'), reason: isNote && !(noteReason || row?.note_reason) })
+  const needs = !tells || (!!invoiceId && !row) ? [] : stillNeeded({ party: !!party, lines: lines.length, tax: !!(ctx && ctx.ok), exMissing: lines.some((l) => l.currency !== (lineFx ? 'INR' : currency) && !(l.exRate > 0)), usdLine: lineFx && currency === 'USD' && !lines.some((l) => l.currency === 'USD'), reason: isNote && !(noteReason || row?.note_reason) })
   const needsSay = needs.length ? `Still needed: ${needs.join(', ')}` : undefined
   const noLut = coKind !== 'fedrex' && !row?.locked_at && !!company && taxType === 'ZERO_RATED_LUT' && !!party && !(company.lut_number ?? '').trim()
 
@@ -758,7 +758,7 @@ export function InvoiceEditor({
           const came = !!party && party.id === fromBooking.current
           if (!b) {
             if (came) setParty(null)
-            fromBooking.current = null
+            fromBooking.current = null; setTookOut(null) // nor may Freight bring back what Local took out of the booking that is gone
             const go = row ? [] : startLeft(lines, started.current) // its ocean freight at its sell rate too, unless somebody changed it
             if (go.length) setLines((ls) => ls.filter((l) => !go.includes(l.key)))
           } else if (b.partyId && (!party || came)) { fromBooking.current = b.partyId; void loadParty(b.partyId) } // a customer picked by hand stays
@@ -969,11 +969,11 @@ export function InvoiceEditor({
         subtitle="This cannot be undone"
         footer={<><Button variant="ghost" onClick={() => setConfirming(false)}>Cancel</Button><Button onClick={() => void createTax()}>{createLabel}</Button></>}
       >
-        <dl data-testid="create-check" className="mb-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 rounded-btn border border-line px-3 py-2 text-sm">
+        {coKind !== 'fedrex' && <dl data-testid="create-check" className="mb-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 rounded-btn border border-line px-3 py-2 text-sm">
           <dt className="text-muted">Bill to</dt><dd className="font-semibold text-heading">{party?.name ?? row?.party_name ?? '—'}</dd>
           <dt className="text-muted">Invoice date</dt><dd className="font-semibold text-heading">{fmtDate(date)}{dateSays && <FieldNote testId="create-date-hint">{dateSays}</FieldNote>}</dd>
           <dt className="text-muted">Total</dt><dd className="font-semibold tabular-nums text-heading">{currency === 'INR' ? '₹' : `${currency} `}{money(sentLock ? Number(row?.grand_total ?? totals.grand) : totals.grand)}</dd>
-        </dl>
+        </dl>}
         <p className="text-sm text-body">Every figure, the customer, the date and the currency lock now{docType === 'sales' ? ', and the title changes to TAX INVOICE' : notesFree ? '' : ', and it needs an approved request'}. A mistake after this is corrected with a credit note, not by editing.</p>
       </Modal>
       <Modal

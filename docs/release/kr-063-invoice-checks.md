@@ -17,7 +17,7 @@ In the invoice, while typing:
 - A new credit or debit note starts with the customer of the invoice it is against, not the customer of the booking.
 - The last box before a tax invoice or note is created shows customer, date and total.
 
-On the approval (SQL 4029): an invoice date in the future or more than 30 days old, and lines without a rate, are listed. With a future date the exchange rate is still compared. Rates with decimals are written in full (82.5, not 83).
+On the approval (SQL 4029): an invoice date in the future or more than 30 days old, and lines without a rate, are listed. With a future date the exchange rate is still compared (with a date from before the first saved bank rate it cannot be). Rates with decimals are written in full (82.5, not 83).
 
 ## What did not change
 What may be saved, sent, approved or created; the tax and total calculation; numbers; existing invoices; Fedrex screens.
@@ -32,13 +32,15 @@ None.
 - On the local copy, before and after, as a sales user: RKS proforma (wrong date, exchange rate, GST, no rate, 0 total, USD without LUT, phone width), Kinetic NVOCC with a listed customer and with a typed name, Kinetic freight with 10 containers, booking removed and another chosen on RKS and Kinetic, a customer picked by hand that stays, confirming a customer without a GSTIN.
 - A proforma sent with all three faults on RKS and Kinetic, and read in the approver's list.
 - A credit note really created by an Admin: it went to the customer of its invoice.
+- Second check, on RKS and Kinetic freight: a proforma sent, approved by the three approvers and made into a tax invoice through the new box (the payment step was set aside on the copy), then a credit note and a debit note created against it.
+- Second check: a booking with ready freight lines removed (customer and lines go), another chosen, also after switching to Local and back; a wrong quantity; an old date; confirming a customer without a GSTIN on RKS too.
 - SQL 4029: applied, refused a second time, undone to exactly the old functions, applied again; its own database test for RKS and Kinetic.
 - Type check, lint, build, and every test of `npm run check` that runs without a login to the live database.
 
 ## Not tested
 - `booking/readback`, `smoke` and `roles` tests: they need the live database and a login.
-- Sending to Zoho, and creating a tax invoice, which is unchanged apart from the box before it.
-- A debit note on screen: it uses the same code as the credit note.
+- Sending to Zoho.
+- The Fedrex screens.
 
 ## Undo
 Website back to the release before; `4029_undo.sql`. In any order.

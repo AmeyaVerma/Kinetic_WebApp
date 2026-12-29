@@ -1,6 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { supabase } from '../../lib/supabaseClient'
-import { suggestGstTreatment } from '../../lib/gstTreatment'
 import type { BankRate, Hint } from '../../lib/invoiceHints'
 
 /** Short lines beside a field of the invoice (package 063): they say what looks wrong while it is typed. No pop-up, nothing is stopped. */
@@ -60,9 +59,9 @@ export function ConfirmNoGstin({ partyId, onDone }: { partyId: string; onDone: (
   const [busy, setBusy] = useState(false), [err, setErr] = useState('')
   const confirm = async () => {
     setBusy(true); setErr('')
-    const { data: p } = await supabase.from('parties').select('gst_treatment, country, gstin, customer_type').eq('id', partyId).maybeSingle()
+    const { data: p } = await supabase.from('parties').select('gst_treatment, customer_type').eq('id', partyId).maybeSingle()
     const now = String(p?.gst_treatment ?? '')
-    const treat = ['business_none', 'consumer'].includes(now) ? now : suggestGstTreatment({ country: p?.country ?? null, gstin: p?.gstin ?? null, customerType: p?.customer_type ?? null })
+    const treat = ['business_none', 'consumer'].includes(now) ? now : p?.customer_type === 'Individual' ? 'consumer' : 'business_none'
     const { data, error } = p ? await supabase.from('parties').update({ gst_treatment: treat, gst_none_confirmed_at: new Date().toISOString() }).eq('id', partyId).select('id') : { data: null, error: null }
     setBusy(false)
     if (error || !data?.length) return setErr(error?.message ?? 'Not saved: you cannot change this customer. Ask an Admin to confirm it.')
