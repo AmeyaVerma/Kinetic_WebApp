@@ -17,6 +17,7 @@ import { igmDateNote, igmDateProblem, igmNoProblem } from '../../lib/igmDue'
 import { todayIst } from './klHomeData'
 import { useCurrentUser } from '../../store/useAuthStore'
 import { supabase } from '../../lib/supabaseClient'
+import { readAll } from '../../lib/readAll'
 import { useDataStore } from '../../store/useDataStore'
 import {
   BL_STAGE_LABEL, blStage, decideRelease, igmRows, klRpc, loadKlBls, loadPendingChanges, printLabel,
@@ -299,7 +300,7 @@ function NewDraftDialog({ open, onClose, withHbl }: { open: boolean; onClose: ()
     if (!open) return
     setQ('')
     let live = true
-    void supabase.from('booking_milestones').select('booking_id').eq('key', 'lc_close').not('completed_at', 'is', null).then(({ data }) => { if (live && data) setClosed(new Set((data as { booking_id: string }[]).map((x) => x.booking_id))) })
+    void readAll<{ booking_id: string }>((from, to) => supabase.from('booking_milestones').select('booking_id').eq('key', 'lc_close').not('completed_at', 'is', null).order('booking_id').range(from, to)).then(({ data }) => { if (live) setClosed(new Set(data.map((x) => x.booking_id))) })
     return () => { live = false }
   }, [open])
   const all = useMemo(() => bookings.filter((b) => b.module === 'nvocc' && !b.isTest)

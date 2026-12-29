@@ -352,7 +352,7 @@ function OneBl({ booking, data, row, rows, back }: { booking: Booking; data: KlB
               onType={(t) => void pickType(t)} onDone={reload} beforeAsk={d.flush} ours={ours} shown={shownTexts(now, row.bl_type, booking.freightTerms)} si={cmp && { ok: !cmp.sum.open.length && !cmp.sum.unread.length, text: siLine(cmp.sum) }} />
           </StepCard>
 
-          <BlMore booking={booking} row={row} all={rows} snapshot={shown} versions={isDraft ? [] : mine} admin={admin} canWrite={canWrite} blocked={!!kyc} checks={checks} podIsOurs={podIsOurs} onChanged={reload} onReissue={reissue} ours={ours} onSend={asksCustomer && canWrite && !isDraft ? sendSigned : undefined} onAddMaster={() => { setErr(''); setAdding('Master') }}
+          <BlMore booking={booking} row={row} all={rows} snapshot={shown} versions={isDraft ? [] : mine} admin={admin} canWrite={canWrite} blocked={!!kyc} checks={checks} days={data.days} podIsOurs={podIsOurs} onChanged={reload} onReissue={reissue} ours={ours} onSend={asksCustomer && canWrite && !isDraft ? sendSigned : undefined} onAddMaster={() => { setErr(''); setAdding('Master') }}
             onBoxes={(nos) => d.set('boxes', boxesOf(boxes.length ? boxes : base.kl?.boxes ?? [], nos))} />
         </div>
         <aside className="blm-side blm-see" aria-label="What will print">

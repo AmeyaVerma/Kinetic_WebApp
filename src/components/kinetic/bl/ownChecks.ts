@@ -39,7 +39,7 @@ export function ownChecks({ row, booking, ports, weDeliver, n, clash = 0, others
   const list: OwnCheck[] = [
     ...(blanks.length ? [{ id: 'blanks', title: 'Boxes still empty', ok: false, text: blanks.join(', ') }] : []),
     { id: 'sob', title: 'Shipped on board date', ok: !!sob && !late, text: !sob ? 'Not filled' : late ? `${bkDate(sob)} is still to come` : sobSays ? `${bkDate(sob)}. ${sobSays.text}` : bkDate(sob), warn: !!sob && !!sobSays },
-    ...(twice.length ? [{ id: 'twice', title: 'Same containers on another BL', ok: true, warn: true, text: `${sharedText(twice)}${row.status === 'Draft' ? ' Tick which containers belong to this BL under More, Container split.' : ' Two BLs are out for the same cargo.'}` }] : []),
+    ...(twice.length ? [{ id: 'twice', title: 'Same containers on another BL', ok: true, warn: true, text: `${sharedText(twice)}${row.status === 'Draft' ? ' Under More, Container split, tick the containers of this BL and press Print only these on this BL.' : ' Two BLs are out for the same cargo.'}` }] : []),
     { id: 'weights', title: 'Weights agree', ok: !wrong.length, text: !wrong.length ? `${val('grossWeight')} kg` : gross ? (gross.use && val('grossWeight') ? `${val('grossWeight')} on the BL, ${weightText(gross.use)} in the containers` : gross.text) : (net ? `Net weight: ${net.text.toLowerCase()}` : packs!.text) },
     { id: 'boxes', title: 'Containers and seals', ok: box.count > 0 && box.complete === box.count, text: box.count ? `${box.complete} of ${box.count} complete${box.complete < box.count ? `. ${box.rows.find(Boolean)}` : ''}` : 'No containers yet' },
     ...(!booking.podAgentId && !weDeliver && !val('deliveryAgent').trim() ? [{ id: 'agent', title: 'POD agent', ok: false, text: 'Not chosen on the booking' }] : []),

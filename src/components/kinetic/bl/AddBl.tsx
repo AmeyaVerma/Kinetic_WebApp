@@ -28,7 +28,7 @@ export function AddBl({ booking, role, houses, onClose, onAdded }: { booking: Bo
       <div className="space-y-3 text-[14px] text-text-2" data-testid="add-bl">
         {there.length > 0 && <div className="blm-conflict" style={{ marginTop: 0 }}>
           <p><b>This booking already has {there.map((h) => `${h.no ?? 'a House BL'} (${h.status})`).join(', ')}.</b></p>
-          <p className="mt-1">Two BLs must not carry the same containers. After adding this one, open More, Container split, and tick which containers belong to which BL.</p></div>}
+          <p className="mt-1">Two BLs must not carry the same containers. After adding this one, open More, Container split on each draft, tick its containers and press Print only these on this BL.</p></div>}
         {spare ? <><p>The booking has House BL number <b className="text-text">{spare}</b>, and no BL is made for it here yet.</p>
           <p>A new number is used up for good, and the DO and the invoices go on printing {spare} until the House BL number is changed on the booking.</p>
           <p>If {spare} already went out from the old system, do not issue a second original for it.</p></>

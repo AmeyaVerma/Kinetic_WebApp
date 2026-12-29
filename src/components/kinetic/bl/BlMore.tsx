@@ -15,6 +15,7 @@ import { BlContainerSplit } from '../../booking/BlContainerSplit'
 import { BlAmendments } from '../../booking/BlAmendments'
 import { setSurrenderStep } from '../../../pages/kinetic/klRelease'
 import type { BlChecks, BlVersion, KlBlRow } from './useKlBl'
+import type { BoxDays } from '../../../lib/blWarn'
 import { openInTab } from '../../../lib/openFile'
 import { signedBl } from './blSignature'
 import type { OurSignature } from './OurSignature'
@@ -25,8 +26,8 @@ type What = 'master' | 'split' | 'history' | 'amend' | 'sign'
 const NAME: Record<string, string> = { consignor: 'Shipper', consignee: 'Consignee', notifyAddress: 'Notify party', vesselVoyage: 'Vessel and voyage', portOfLoading: 'Port of loading', portOfDischarge: 'Port of discharge', portOfReceipt: 'Port of receipt', finalPort: 'Final port of delivery', preCarriage: 'Pre-carriage', transhipment: 'Transhipment', deliveryAgent: 'Delivery agent', shippedOnBoard: 'Shipped on board', description: 'Description of goods', boxes: 'Containers', grossWeight: 'Gross weight', netWeight: 'Net weight', measurement: 'Measurement' }
 
 /** Everything about a BL that is not needed every time. */
-export function BlMore({ booking, row, all, snapshot, versions, admin, canWrite, blocked, checks, podIsOurs, onChanged, onReissue, onAddMaster, onBoxes, ours, onSend }: {
-  booking: Booking; row: KlBlRow; all: KlBlRow[]; snapshot: BlSnapshot | null; versions: BlVersion[]; admin: boolean; canWrite: boolean; blocked: boolean; checks: BlChecks | null; /** we are the agent at the port of discharge ourselves */ podIsOurs: boolean
+export function BlMore({ booking, row, all, snapshot, versions, admin, canWrite, blocked, checks, days, podIsOurs, onChanged, onReissue, onAddMaster, onBoxes, ours, onSend }: {
+  booking: Booking; row: KlBlRow; all: KlBlRow[]; snapshot: BlSnapshot | null; versions: BlVersion[]; admin: boolean; canWrite: boolean; blocked: boolean; checks: BlChecks | null; /** the days the containers moved */ days: BoxDays[]; /** we are the agent at the port of discharge ourselves */ podIsOurs: boolean
   onChanged: () => Promise<void>; onReissue: (id: string) => Promise<void>; onAddMaster: () => void; /** print only these containers on this BL */ onBoxes: (nos: string[]) => void; /** our signature goes on with the approval; null: with the PIN, as before */ ours: OurSignature | null; /** a copy signed here goes to the customer (SQL 3820) */ onSend?: (blob: Blob, name: string) => Promise<string | null>
 }) {
   const [what, setWhat] = useState<What | null>(null), [err, setErr] = useState(''), [say, setSay] = useState(''), [scan, setScan] = useState(false)
@@ -63,7 +64,7 @@ export function BlMore({ booking, row, all, snapshot, versions, admin, canWrite,
         {admin && row.bl_type !== 'Draft' && b('Signing', () => setWhat('sign'), !issued, ours ? 'Opens once the BL is issued' : 'The BL is signed once it is issued')}
         {b(`History (${versions.length})`, () => setWhat('history'))}
       </div>
-      {issued && row.role === 'House' && <AfterIssue row={row} booking={booking} checks={checks} canWrite={canWrite} onChanged={onChanged} />}
+      {issued && row.role === 'House' && <AfterIssue row={row} booking={booking} checks={checks} admin={admin} sailed={days.some((x) => !!x.d.vessel_sailed)} canWrite={canWrite} onChanged={onChanged} />}
       <p role="status" className="text-[13.5px] text-text-2">{say && <span className="mt-3 block">{say}</span>}</p>
       {err && !what && <p role="alert" className="mt-3 text-[13.5px] text-danger">{err}</p>}
 
@@ -101,7 +102,7 @@ export function BlMore({ booking, row, all, snapshot, versions, admin, canWrite,
 }
 
 /** After the issue: released, the originals back, and where a surrender stands (as on the release gate before). Both marks are asked once: a released BL has no way back here, and the originals open the DO. */
-function AfterIssue({ row, booking, checks, canWrite, onChanged }: { row: KlBlRow; booking: Booking; checks: BlChecks | null; canWrite: boolean; onChanged: () => Promise<void> }) {
+function AfterIssue({ row, booking, checks, admin, sailed, canWrite, onChanged }: { row: KlBlRow; booking: Booking; checks: BlChecks | null; admin: boolean; /** a container of the booking is marked as sailed */ sailed: boolean; canWrite: boolean; onChanged: () => Promise<void> }) {
   const [s, setS] = useState<{ obl_returned_at: string | null; sent_at: string | null; confirmed_at: string | null } | null>(null), [msg, setMsg] = useState(''), [tick, setTick] = useState(0)
   const [ask, setAsk] = useState<'release' | 'back' | 'notback' | null>(null), [busy, setBusy] = useState(false), [err, setErr] = useState('')
   useEffect(() => {
@@ -112,6 +113,10 @@ function AfterIssue({ row, booking, checks, canWrite, onChanged }: { row: KlBlRo
   const open = (k: typeof ask) => { setMsg(''); setErr(''); setAsk(k) }
   const act = async () => {
     setBusy(true); setErr('')
+    if (ask === 'notback' && !admin) { // the same rule as the mark on the DO card (SQL 3521): once the DO is out on it, only an Admin takes it away
+      const { data: out, error } = await supabase.from('kl_delivery_orders').select('id').eq('booking_id', booking.dbId!).is('voided_at', null).limit(1)
+      if (error || out.length) { setBusy(false); setErr(error ? 'The DO could not be checked just now. Nothing was changed. Try again.' : 'The DO has already gone out on this mark. Only an Admin can take it away now.'); return }
+    }
     const e = ask === 'release' ? (await supabase.rpc('kl_release_bl', { p_bl: row.id })).error?.message : await setSurrenderStep(row.id, 'obl_returned', ask === 'back')
     setBusy(false)
     if (e) { setErr(e); return }
@@ -120,7 +125,7 @@ function AfterIssue({ row, booking, checks, canWrite, onChanged }: { row: KlBlRo
   }
   const surrendered = row.bl_type === 'Surrender' || (row.bl_type === 'Original' && !!s?.obl_returned_at)
   const p = checks?.paid, money = !p ? 'Payment could not be checked just now.' : p.problem ? p.problem : p.passed ? `Not paid: passed by ${p.passed.by ?? 'an Admin'}${p.passed.reason ? `, ${p.passed.reason}` : ''}.` : p.paid_on ? `Charges paid ${fmtDay(p.paid_on)}.` : 'Nothing is unpaid.'
-  const etd = booking.etd?.slice(0, 10), early = !!etd && etd > todayIst()
+  const etd = booking.etd?.slice(0, 10), early = !sailed && !!etd && etd > todayIst()
   const yes = ask === 'release' ? 'Mark released' : ask === 'back' ? 'All 3 are back' : 'Take the mark away'
   return (
     <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-border pt-4 text-[13.5px]">
