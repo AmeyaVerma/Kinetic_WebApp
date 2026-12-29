@@ -11,6 +11,8 @@ export interface ArDoc {
   balance: number; balance_inr: number; status: string; booking_ref: string | null; ff_shipment_id: string | null
 }
 export interface ApDoc {
+  /** erp: a vendor or port invoice entered here, not a Zoho bill (Kinetic, SQL 4027) */
+  src?: 'erp' | 'zoho'
   doc_id: string; number: string; reference: string; vendor: string; doc_date: string | null; due_date: string | null; currency: string
   sub_total: number | null; tax_total: number | null; total: number; total_inr: number; balance: number; balance_inr: number
   status: string; booking_ref: string | null; ff_shipment_id: string | null

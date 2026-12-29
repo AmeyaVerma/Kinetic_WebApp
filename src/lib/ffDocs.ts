@@ -10,6 +10,7 @@ import { featureOn } from './features'
 import { freightFromSell, type CertLine, type SellRow } from './docFiling'
 import { certificateWords, containersHeading, fmt3, num, totalsOf } from './ffDocMath'
 import { ROLE_LABELS } from './rbac'
+import { fakeProblem, uploadProblem } from './uploadRules'
 import type { FfShipment } from './types'
 import type { DocKind, GenBody, GenPayload } from './docSpec'
 import type { CanContainer, CanPayload, FcPayload } from './pdf/templates/RksDocuments'
@@ -127,32 +128,90 @@ export function fileTitle(f: Pick<DocFile, 'kind' | 'file_name' | 'storage_path'
 
 const safeName = (n: string) => n.replace(/[^A-Za-z0-9._-]+/g, '_').slice(-80)
 
-/** Uploads one or more files into a slot: each becomes a new version, none overwrites another. Returns an error text or null.
- *  F61: a line invoice is read as it comes in, as Invoicing does; what the reader noticed goes to onNotes. RKS only. */
-export async function uploadFiles(shipmentDbId: string, slot: SlotKey, files: File[], onNotes?: (notes: string[]) => void): Promise<string | null> {
-  const line = ffRulesOn() && (slot === 'LINE_FREIGHT_INV' || slot === 'LINE_LOCAL_INV')
-  for (const file of files) {
-    if (!typeOf(file)) return `${file.name}: only PDF, JPG, PNG, DOCX or XLSX files can be uploaded.`
-    if (file.size > MAX_BYTES) return `${file.name}: a file can be at most 15 MB.`
+/** What happened to several files: those that went in, and why each of the others did not. */
+export interface Uploaded { done: File[]; failed: { name: string; why: string; /** this very file is on the booking already */ twin?: true }[] }
+/** That in one sentence, every file named; null when all went in. */
+export const uploadSaid = (r: Uploaded): string | null => {
+  if (!r.failed.length) return null
+  const why = r.failed.map((f) => `${f.name}: ${f.why}`), all = r.done.length + r.failed.length
+  return all === 1 ? why[0] : `${r.done.length} of ${all} uploaded. Not uploaded: ${why.map((w) => w.replace(/[.\s]*$/, '.')).join(' ')}`
+}
+const NO_RIGHT = 'You do not have access to upload documents. Ask an Admin.'
+const inWords = (m: string) => (/row-level security/i.test(m) ? NO_RIGHT : m)
+const basics = (file: File) => !typeOf(file) ? 'only PDF, JPG, PNG, DOCX or XLSX files can be uploaded.' : file.size > MAX_BYTES ? 'a file can be at most 15 MB.' : uploadProblem(file)
+const PAPERS = new Set<SlotKey>(['DO', 'HBL', 'MBL'])
+/** A DO, HBL or MBL is read by us: a PDF nobody can open is told at once. One with a password can be opened by a person, so it goes in. */
+async function brokenPdf(file: File): Promise<string | null> {
+  if (typeOf(file) !== 'application/pdf') return null
+  try { const { pdfLines } = await import('./blReader'); await pdfLines(await file.arrayBuffer()); return null } catch (e) {
+    return (e as { name?: string } | null)?.name === 'InvalidPDFException' ? 'This is not a PDF that can be opened. Save it again and try once more.' : null
   }
-  for (const file of files) {
-    const path = `${tenantId()}/${shipmentDbId}/${slot}/${Date.now()}-${safeName(file.name)}`
-    const read = line ? await import('./lineInvoiceRead').then((m) => m.readAtUpload(shipmentDbId, file)).catch(() => null) : null // reading never stops an upload
-    if (read?.stop) return read.stop
-    if (slot === 'TDS_LETTER') { // 28 Dec (SQL 4014): only a TDS letter goes under it
-      const { checkTdsLetter, tdsScanOn } = await import('./tdsLetter')
-      try { const a = tdsScanOn() ? await checkTdsLetter(file, path, { ff: shipmentDbId }) : null; if (a && !a.ok) return `${file.name}: ${a.why}` } catch (e) { return e instanceof Error ? e.message : 'The file could not be checked. Try again.' }
-    }
-    const up = await supabase.storage.from('ff-doc-files').upload(path, file, { contentType: typeOf(file), upsert: false })
-    if (up.error) return up.error.message
-    const { error } = await supabase.rpc('add_ff_doc_file', { p_ff: shipmentDbId, p_slot: slot, p_path: path, p_name: file.name, p_size: file.size, p_type: typeOf(file) })
-    if (error) return error.message
-    if (read) { const notes = await read.save(path).catch(() => []); if (notes.length) onNotes?.(notes) }
+}
+const bytes = async (b: Blob) => new Uint8Array(await b.arrayBuffer())
+const same = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((v, i) => v === b[i])
+/** The file of these that is this very file (the same content, whatever it is called); null when none is, or it cannot be told. */
+async function sameFile(file: File, there: DocFile[]): Promise<DocFile | null> {
+  const mine = await bytes(file)
+  for (const f of there.filter((x) => Number(x.size_bytes) === file.size)) {
+    const { data } = await supabase.storage.from('ff-doc-files').download(f.storage_path)
+    if (data && same(mine, await bytes(data))) return f
   }
-  docsMissingChanged() // 1530 (change 10): the proforma's Docs missing list reads again
-  if (slot === 'DO') window.dispatchEvent(new CustomEvent('do-uploaded', { detail: { ffId: shipmentDbId, files } })) // 24 Dec: read and offered to the booking (DoCheckPrompt)
   return null
 }
+class AlreadyHere extends Error {}
+/** Stores each file and enters it on the booking. One that is refused does not hold up the others. */
+async function storeEach(files: File[], folder: string, add: (file: File, path: string) => PromiseLike<{ error: { message: string; code?: string } | null }>, before?: (file: File, path: string) => Promise<string | null>, after?: (path: string) => Promise<void>): Promise<Uploaded> {
+  const r: Uploaded = { done: [], failed: [] }
+  for (const file of files) {
+    let twin = false
+    const path = `${folder}/${Date.now()}-${safeName(file.name)}`
+    const why = await (async () => {
+      const no = basics(file) ?? (await fakeProblem(file)) ?? (await before?.(file, path)) ?? null
+      if (no) return no
+      const up = await supabase.storage.from('ff-doc-files').upload(path, file, { contentType: typeOf(file), upsert: false })
+      if (up.error) return inWords(up.error.message)
+      const { error } = await add(file, path)
+      if (!error) return null
+      // refused by the database (it gives a code), so nothing points at the file. A lost answer has no code: the file may be on the booking and stays
+      if (error.code) await supabase.storage.from('ff-doc-files').remove([path]).then(() => undefined, () => undefined)
+      return inWords(error.message)
+    })().catch((e) => { twin = e instanceof AlreadyHere; return e instanceof Error ? inWords(e.message) : 'The file could not be uploaded. Try again.' })
+    if (why) r.failed.push({ name: file.name, why, ...(twin ? { twin } : {}) }); else { r.done.push(file); await after?.(path).catch(() => undefined) }
+  }
+  return r
+}
+
+/** Uploads one or more files into a slot: each becomes a new version, none overwrites another. The good ones go in even when one is refused.
+ *  F61: a line invoice is read as it comes in, as Invoicing does; what the reader noticed goes to onNotes. RKS only. */
+export async function uploadMany(shipmentDbId: string, slot: SlotKey, files: File[], onNotes?: (notes: string[]) => void): Promise<Uploaded> {
+  const line = ffRulesOn() && (slot === 'LINE_FREIGHT_INV' || slot === 'LINE_LOCAL_INV')
+  let read: { stop?: string; save: (path: string) => Promise<string[]> } | null = null
+  const r = await storeEach(files, `${tenantId()}/${shipmentDbId}/${slot}`,
+    (file, path) => supabase.rpc('add_ff_doc_file', { p_ff: shipmentDbId, p_slot: slot, p_path: path, p_name: file.name, p_size: file.size, p_type: typeOf(file) }),
+    async (file, path) => {
+      read = null
+      const bad = PAPERS.has(slot) ? await brokenPdf(file) : null
+      if (bad) return bad
+      const twin = await sameFile(file, (await listFiles(shipmentDbId)).filter((f) => f.slot === slot && f.kind === 'upload' && f.status !== 'Superseded')).catch(() => null)
+      if (twin) throw new AlreadyHere(`this file is already here under ${slotLabel(slot)}, added by ${twin.uploaded_by_name ?? 'someone'} on ${fmtDate(twin.uploaded_at)}. It was not added again.${line ? ' If it holds two invoices, save each one as its own file.' : ''}`)
+      read = line ? await import('./lineInvoiceRead').then((m) => m.readAtUpload(shipmentDbId, file)).catch(() => null) : null // reading never stops an upload
+      if (read?.stop) return read.stop
+      if (slot === 'TDS_LETTER') { // 28 Dec (SQL 4014): only a TDS letter goes under it
+        const { checkTdsLetter, tdsScanOn } = await import('./tdsLetter')
+        const a = tdsScanOn() ? await checkTdsLetter(file, path, { ff: shipmentDbId }) : null
+        if (a && !a.ok) return a.why ?? 'This is not the TDS declaration.'
+      }
+      return null
+    },
+    async (path) => { const notes = (await read?.save(path)) ?? []; if (notes.length) onNotes?.(notes) })
+  if (r.done.length) {
+    docsMissingChanged() // 1530 (change 10): the proforma's Docs missing list reads again
+    if (slot === 'DO') window.dispatchEvent(new CustomEvent('do-uploaded', { detail: { ffId: shipmentDbId, files: r.done } })) // 24 Dec: read and offered to the booking (DoCheckPrompt)
+  }
+  return r
+}
+/** The same, as an error text or null. */
+export const uploadFiles = async (shipmentDbId: string, slot: SlotKey, files: File[], onNotes?: (notes: string[]) => void): Promise<string | null> => uploadSaid(await uploadMany(shipmentDbId, slot, files, onNotes))
 
 /** Read the booking's uploaded delivery order again and offer its dates (the pop-up of the upload). Returns why not, or null. */
 export async function readDoAgain(shipmentDbId: string): Promise<string | null> {
@@ -166,20 +225,8 @@ export async function readDoAgain(shipmentDbId: string): Promise<string | null> 
 }
 
 /** 1018 (RKS): add files to one lifecycle step (any number; each is kept, none replaces another). */
-export async function uploadStepFiles(shipmentDbId: string, stepCode: string, files: File[]): Promise<string | null> {
-  for (const file of files) {
-    if (!typeOf(file)) return `${file.name}: only PDF, JPG, PNG, DOCX or XLSX files can be uploaded.`
-    if (file.size > MAX_BYTES) return `${file.name}: a file can be at most 15 MB.`
-  }
-  for (const file of files) {
-    const path = `${tenantId()}/${shipmentDbId}/STEP_FILE/${Date.now()}-${safeName(file.name)}`
-    const up = await supabase.storage.from('ff-doc-files').upload(path, file, { contentType: typeOf(file), upsert: false })
-    if (up.error) return up.error.message
-    const { error } = await supabase.rpc('add_ff_step_file', { p_ff: shipmentDbId, p_step_code: stepCode, p_path: path, p_name: file.name, p_size: file.size, p_type: typeOf(file) })
-    if (error) return error.message
-  }
-  return null
-}
+export const uploadStepFiles = async (shipmentDbId: string, stepCode: string, files: File[]): Promise<string | null> => uploadSaid(await storeEach(files, `${tenantId()}/${shipmentDbId}/STEP_FILE`,
+  (file, path) => supabase.rpc('add_ff_step_file', { p_ff: shipmentDbId, p_step_code: stepCode, p_path: path, p_name: file.name, p_size: file.size, p_type: typeOf(file) })))
 
 export async function deleteFile(id: string, reason: string): Promise<string | null> {
   const { error } = await supabase.rpc('delete_ff_doc_file', { p_id: id, p_reason: reason })

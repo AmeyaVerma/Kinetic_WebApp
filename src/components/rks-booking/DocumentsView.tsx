@@ -18,6 +18,9 @@ import { IssueDocumentDialog } from '../ff/IssueDocumentDialog'
 import { ReleaseStrip } from '../invoicing/InvoicingPanel'
 import { BkCard, Chip, bkDate, bkDateTime } from './ui'
 import { recordHblDraftCheck } from '../../lib/systemCheck'
+import { listBlChecks } from '../../lib/blReader'
+import { containersAnywhere } from '../../lib/blParse'
+import { strangeBl } from '../../lib/paperLook'
 import { RELEASE_TYPES, loadReleaseType, releaseLabel, setBlType, type BlChoice } from '../../lib/blPending'
 
 const live = (files: DocFile[], slot: SlotKey) => files.filter((x) => x.slot === slot && x.status !== 'Superseded').sort((a, b) => b.version - a.version)[0]
@@ -110,10 +113,25 @@ function ArrivalNoticeGate({ shipment: f, files, onIssued }: { shipment: FfShipm
   const missing = BEFORE_CAN.filter((d) => !live(files, d.slot)).map((d) => d.label)
   const sent = live(files, 'CAN')
   const kyc = useFfGate(f.dbId)
+  // the MBL or HBL on file reads as another booking's: told here too, where the notice is sent. Not a lock, both papers are in
+  const [strange, setStrange] = useState<string[]>([])
+  useEffect(() => {
+    let on = true
+    if (!f.dbId || missing.length) { setStrange([]); return }
+    void Promise.all([listBlChecks(f.dbId), supabase.from('ff_containers').select('container_no').eq('ff_shipment_id', f.dbId)]).then(([checks, c]) => {
+      if (!on) return
+      const boxes = ((c.data as { container_no: string | null }[] | null) ?? []).map((x) => x.container_no ?? '')
+      setStrange((['MBL', 'HBL'] as const).flatMap((slot) => {
+        const file = live(files, slot), read = file?.kind === 'upload' ? checks.find((x) => x.slot === slot && x.doc_file_id === file.id)?.read : undefined
+        return strangeBl(slot, read && !read._scanned ? { no: read.bl_no, text: read._text, boxes: containersAnywhere(read) } : null, { no: slot === 'MBL' ? f.mblNo : f.hblNo, boxes }) ?? []
+      }))
+    }).catch(() => undefined)
+    return () => { on = false }
+  }, [files, f.dbId, f.mblNo, f.hblNo, missing.length])
   return (
     <BkCard
       title="Arrival notice"
-      tag={sent ? <Chip kind="delivered">Sent {bkDate(sent.uploaded_at, true)}</Chip> : missing.length ? <Chip kind="hold">Locked</Chip> : <Chip kind="booked">Ready</Chip>}
+      tag={sent ? <Chip kind="delivered">Sent {bkDate(sent.uploaded_at, true)}</Chip> : missing.length ? <Chip kind="hold">Locked</Chip> : strange.length ? <Chip kind="hold">Check first</Chip> : <Chip kind="booked">Ready</Chip>}
       action={canGenerate ? (
         <button type="button" className="bk-btn bk-btn-primary bk-btn-sm" disabled={missing.length > 0 || !!kyc?.blocked} onClick={() => setOpen(true)} title={kyc?.blocked ? `Blocked: ${blockReason(kyc)}` : missing.length ? `Missing: ${missing.join(', ')}` : undefined}>
           {(missing.length > 0 || !!kyc?.blocked) && <Lock size={12} aria-hidden="true" />}{sent ? 'Send again' : 'Send arrival notice'}
@@ -134,6 +152,7 @@ function ArrivalNoticeGate({ shipment: f, files, onIssued }: { shipment: FfShipm
       <p className="bk-caption mt-2">
         {missing.length ? `Locked until these are in: ${missing.join(', ')}.` : 'MBL and HBL are in. The notice opens as a draft for you to check before it is issued.'}
       </p>
+      {strange.length > 0 && <ul role="status" className="mt-2 space-y-0.5 text-[13px] text-wa" data-testid="strange-bl">{strange.map((t) => <li key={t}>{t}</li>)}<li>Check that the right file is here before the notice goes to the customer.</li></ul>}
       {!canGenerate && <p className="bk-caption mt-1">Documentation or an Admin issues the arrival notice.</p>}
       {open && <IssueDocumentDialog kind="CAN" shipment={f} onClose={() => setOpen(false)} onIssued={() => { setOpen(false); onIssued() }} />}
     </BkCard>

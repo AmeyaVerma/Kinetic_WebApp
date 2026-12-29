@@ -395,12 +395,13 @@ export function DocumentRow({
   /** done without a file, e.g. made in the ERP */
   status?: string
   canUpload: boolean
-  onUpload: (file: File) => Promise<{ error: string | null }>
+  onUpload: (file: File) => Promise<{ error: string | null; /** it is in, but look at it */ note?: string | null }>
   onView: (path: string) => Promise<string | null>
 }) {
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [note, setNote] = useState('')
 
   const pickFile = () => {
     setError('')
@@ -413,10 +414,15 @@ export function DocumentRow({
     if (!picked.length) return
     setBusy(true)
     setError('')
+    setNote('')
+    // one refused file does not hold up the others, and each is named
+    const bad: string[] = [], look: string[] = []
     for (const file of picked) {
-      const { error: uploadError } = await onUpload(file)
-      if (uploadError) { setError(picked.length > 1 ? `${file.name}: ${uploadError}` : uploadError); break }
+      const r = await onUpload(file)
+      if (r.error) bad.push(picked.length > 1 ? `${file.name}: ${r.error}` : r.error)
+      else if (r.note) look.push(picked.length > 1 ? `${file.name}: ${r.note}` : r.note)
     }
+    setError(bad.length && picked.length > 1 ? `${picked.length - bad.length} of ${picked.length} uploaded. Not uploaded: ${bad.join(' ')}` : bad.join(' ')); setNote(look.join(' '))
     setBusy(false)
   }
 
@@ -456,7 +462,8 @@ export function DocumentRow({
           ))}
         </ul>
       )}
-      {error && <p className="mt-1.5 ml-9 text-[11px] text-accent-coral">{error}</p>}
+      {error && <p role="alert" className="mt-1.5 ml-9 text-[11px] text-accent-coral">{error}</p>}
+      {note && <p role="status" className="mt-1.5 ml-9 text-[12px] text-wa" data-testid="paper-note">{note}</p>}
     </div>
   )
 }

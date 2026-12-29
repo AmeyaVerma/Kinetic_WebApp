@@ -81,6 +81,15 @@ export function useKlDocCount(booking: Booking, facts: KlBookingFacts, enabled: 
   }, [documents, booking, facts])
 }
 
+/** What is odd about a paper just filed here, read from its own text; null for a scan, or when nothing is odd. It is in either way. */
+export async function lookAtPaper(file: File, docType: string, booking: Booking, facts: KlBookingFacts): Promise<string | null> {
+  try {
+    const [{ linesOfFile }, { nvPaperNote }] = await Promise.all([import('../../lib/lineInvoiceRead'), import('../../lib/paperLook')])
+    const lines = /pdf$/i.test(file.type || file.name) ? await linesOfFile(file, file.name, false) : null
+    return lines ? nvPaperNote(file.name, lines, docType, { ref: booking.bookingRef, boxes: facts.boxes.map((b) => b.containerNo) }) : null
+  } catch { return null }
+}
+
 export function KlDocChecklist({ booking, facts }: { booking: Booking; facts: KlBookingFacts }) {
   const { documents, uploadDocumentFile, getDocumentUrl, fetchDocuments } = useDataStore()
   // D17: nothing read the booking's files here, so every paper that was uploaded stood as Pending
@@ -120,7 +129,7 @@ export function KlDocChecklist({ booking, facts }: { booking: Booking; facts: Kl
           return (
             <DocumentRow key={it.key} index={i} docType={it.docType} label={it.label} trigger={`${it.hint}${it.optional ? ' (only if needed)' : ''}`}
               files={docs.filter((d) => d.docType === it.docType)} status={it.auto || undefined} canUpload={!!booking.dbId}
-              onUpload={(file) => uploadDocumentFile(booking.id, it.docType!, me?.name ?? 'Ops', file)}
+              onUpload={async (file) => { const r = await uploadDocumentFile(booking.id, it.docType!, me?.name ?? 'Ops', file); return r.error ? r : { ...r, note: await lookAtPaper(file, it.docType!, booking, facts) } }}
               onView={getDocumentUrl} />
           )
         })}

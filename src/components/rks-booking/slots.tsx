@@ -5,6 +5,8 @@ import { InvoicingPanel } from '../invoicing/InvoicingPanel'
 import { ReeferLocals } from '../invoicing/ReeferLocals'
 import { reeferBoxes } from '../../lib/reeferLocals'
 import { useCompanyKind } from '../../lib/company'
+import { bookingLockedFor } from '../../lib/bookingLock'
+import { useCurrentUser } from '../../store/useAuthStore'
 import { RatesPanel, type RateLine } from '../ff/RateLines'
 import { LaneMemory } from '../ff/LaneMemory'
 import { CostingSheet } from '../ff/CostingSheet'
@@ -22,14 +24,15 @@ export function InvoicingSlot({ shipment: f, admin, prefill, rates }: { shipment
   // Ameya (Dec 12): staff must not see sell rates, so nothing prefills a staff invoice from the rates. Admins keep the prefill from the Rates tab.
   // 15 Dec (final decisions): one tab. Admin sees the money line, the rates on top, the invoices, then the costing at the bottom; staff see
   // the invoices only (never buy, rebate or what is paid to the line; line invoices still go in as purchase bills).
-  const kinetic = useCompanyKind() === 'kinetic'
+  const kinetic = useCompanyKind() === 'kinetic', me = useCurrentUser()
+  const shut = bookingLockedFor(f, String(me?.role) === 'admin')
   if (!f.dbId) return null
   const reefers = kinetic ? reeferBoxes({ pol: f.origin, types: f.containerTypes, type: f.containerType, size: f.sizeOfContainer, count: f.numberOfContainers }) : 0
   return (
     <div data-slot="invoicing" className="space-y-5">
       {admin && <BookingMoneyLine ffId={f.dbId} />}
       {admin && rates}
-      <InvoicingPanel onHold={!!f.onHold} ff={{ id: f.dbId, ref: f.ref }} prefill={admin ? prefill : undefined} partyId={f.bookingPartyId ?? (f.customerId && /^[0-9a-f-]{36}$/i.test(f.customerId) ? f.customerId : null)} lane={{ mode: f.mode, origin: f.origin, destination: f.destination }} />
+      <InvoicingPanel closed={shut} onHold={!!f.onHold} ff={{ id: f.dbId, ref: f.ref }} prefill={admin ? prefill : undefined} partyId={f.bookingPartyId ?? (f.customerId && /^[0-9a-f-]{36}$/i.test(f.customerId) ? f.customerId : null)} lane={{ mode: f.mode, origin: f.origin, destination: f.destination }} />
       {reefers > 0 && <ReeferLocals on={{ ff: f.dbId, ref: f.ref, boxes: reefers }} />}
       {admin && (
         <BkCard title="Costing">

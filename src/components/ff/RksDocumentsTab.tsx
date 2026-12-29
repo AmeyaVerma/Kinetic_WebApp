@@ -12,7 +12,7 @@ import { Button } from '../ui/Button'
 import { Select, TextInput } from '../ui/Field'
 import { IssueDocumentDialog } from './IssueDocumentDialog'
 import { fmtDateTime } from '../../lib/dates'
-import { SLOTS, portalSlotOk, slotLabel, deleteFile, fileTitle, listDraftKinds, listFiles, papersHeld, revisionLabel, setPortalVisible, signedUrl, uploadFiles, type DocFile, type SlotDef } from '../../lib/ffDocs'
+import { SLOTS, portalSlotOk, slotLabel, deleteFile, fileTitle, listDraftKinds, listFiles, papersHeld, revisionLabel, setPortalVisible, signedUrl, uploadFiles, uploadMany, uploadSaid, type DocFile, type SlotDef } from '../../lib/ffDocs'
 import { checklistFor, docCounts, siIsIn, stateOf, type CheckItem } from '../../lib/docChecklist'
 import type { DocKind } from '../../lib/docSpec'
 import type { FfShipment } from '../../lib/types'
@@ -62,7 +62,9 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
   const access = useAccess()
   const me = useCurrentUser()
   const realAdmin = String(me?.role) === 'admin'
-  const canUpload = access.can('rb.documents.upload.use')
+  // a closed booking is changed by an Admin only (SQL 1016): no upload is offered that would be refused
+  const shut = bookingLockedFor(shipment, realAdmin)
+  const canUpload = access.can('rb.documents.upload.use') && !shut
   const canGenerate = access.can('rb.documents.generate.use')
   const kyc = useFfGate(shipment.dbId) // 1510 (change 5): Generate is grey while the customer's KYC blocks documents
   const canPortal = access.can('rb.documents.share_portal.use')
@@ -172,11 +174,11 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
     if (list.length === 0 || !shipment.dbId) return
     setBusy(slot.key); setMsg('')
     const notes: string[] = []
-    const err = await uploadFiles(shipment.dbId, slot.key, list, (n) => notes.push(...n))
+    const got = await uploadMany(shipment.dbId, slot.key, list, (n) => notes.push(...n)), n = got.done.length
     setBusy('')
-    setMsg(err ?? [`${list.length} file${list.length === 1 ? '' : 's'} added to ${slot.label}.`, ...notes].join(' '))
+    setMsg([uploadSaid(got) ?? `${n} file${n === 1 ? '' : 's'} added to ${slot.label}.`, ...notes].join(' '))
     // Phase 36: an uploaded HBL/MBL is read and checked against the booking at once
-    if (!err && (slot.key === 'HBL' || slot.key === 'MBL')) {
+    if (n && (slot.key === 'HBL' || slot.key === 'MBL')) {
       const newest = (await listFiles(shipment.dbId)).find((x) => x.slot === slot.key && x.status !== 'Superseded')
       if (newest) await checkBl(newest)
     }
@@ -199,8 +201,7 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
     { const ext = (f.file_name.split('.').pop() ?? '').toLowerCase(); if (ext === 'pdf') logExport('pdf', f.file_name); else if (ext === 'xlsx' || ext === 'xls') logExport('xlsx', f.file_name); else if (ext === 'docx') logExport('docx', f.file_name); else if (ext === 'csv') logExport('csv', f.file_name) }
     if (download) { const a = document.createElement('a'); a.href = url; a.download = f.file_name; a.click() } else if (tab) { tab.opener = null; tab.location.href = url } else window.open(url, '_blank')
   }
-  // A closed booking is changed by an Admin only (SQL 1016). Said at once, not after the reason is typed.
-  const shut = bookingLockedFor(shipment, realAdmin)
+  // said at once, not after the reason is typed
   const askRemove = (id: string) => { setReason(''); if (shut) { setDeleting(null); setRowErr({ id, text: 'This booking is closed, so only an Admin can remove a file.' }) } else { setRowErr(null); setDeleting(id) } }
   const remove = async (f: DocFile) => {
     if (filing && reason.trim().length < 3) { setMsg('Write why this file is removed.'); return }
@@ -228,12 +229,12 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
     const bls = new Set<string>()
     for (const x of pending) {
       const err = await uploadFiles(shipment.dbId, x.slot, [x.file])
-      if (err) errors.push(`${x.file.name}: ${err}`)
+      if (err) errors.push(/[.]$/.test(err) ? err : `${err}.`)
       else if (x.slot === 'HBL' || x.slot === 'MBL') bls.add(x.slot)
     }
     setBusy('')
     setPending([])
-    setMsg(errors.length ? errors.join(' ') : `${pending.length} file${pending.length === 1 ? '' : 's'} uploaded.`)
+    setMsg(errors.length ? `${pending.length - errors.length} of ${pending.length} uploaded. Not uploaded: ${errors.join(' ')}` : `${pending.length} file${pending.length === 1 ? '' : 's'} uploaded.`)
     // an uploaded HBL or MBL is read at once (an automatic step, nothing is ticked)
     if (bls.size) { const now = await listFiles(shipment.dbId); for (const k of bls) { const newest = now.find((x) => x.slot === k && x.status !== 'Superseded'); if (newest) await checkBl(newest) } }
     await changed()
@@ -281,6 +282,7 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
         {checklist.length > 0 ? <span className="font-semibold text-heading">Mandatory {counts.mandDone}/{counts.mandTotal} · All {counts.done}/{counts.total}</span> : 'Choose Import or Export on the booking to see its document checklist.'}
       </p>
       {siRule && <p className="text-[11px] text-muted" data-testid="si-rule">The {slotLabel('SI', shipment.bookingType)} is in, so only the HBL draft and the HBL are mandatory. The MBL draft and the MBL are optional on this booking.</p>}
+      {shut && access.can('rb.documents.upload.use') && <p className="text-xs text-muted" data-testid="no-upload">This booking is closed, so only an Admin can add or change documents here.</p>}
       {canUpload && checklist.length > 0 && (
         <div
           className={`m-dropzone rounded-card border border-dashed px-4 py-3 text-xs ${dragOver ? 'm-drag-on border-primary bg-surface-2' : 'border-line'}`}
@@ -330,7 +332,7 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
         </details>
       )}
       {filing && shipment.dbId && <RemovedFiles ffId={shipment.dbId} bookingType={shipment.bookingType} version={removedV} onRestored={() => void changed()} />}
-      {!canUpload && <p className="text-[11px] text-muted">You do not have the tick to upload documents. Ask an Admin.</p>}
+      {!canUpload && !shut && <p className="text-[11px] text-muted" >You do not have the tick to upload documents. Ask an Admin.</p>}
       {issuing && <IssueDocumentDialog kind={issuing} shipment={shipment} onClose={() => setIssuing(null)} onIssued={() => void changed()} />}
       {teach && shipment.dbId && latestBl(files, teach.slot) && bl?.last[teach.slot] && (
         <BlShowWhere file={latestBl(files, teach.slot)!} check={bl.last[teach.slot]!} slot={teach.slot} field={teach.field} issue={`${teach.issue.area}: ${teach.issue.text}`} ffId={shipment.dbId}

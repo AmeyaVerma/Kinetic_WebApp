@@ -1,6 +1,6 @@
 import { AlertTriangle } from 'lucide-react'
 import { DateInput } from '../ui/DateInput'
-import { formDoesNotAddUp, formProblem, type InvoiceForm } from '../../lib/lineInvoiceRead'
+import { formNotes, formProblem, type InvoiceForm } from '../../lib/lineInvoiceRead'
 import type { LineInvoice } from '../../lib/lineInvoice'
 
 /** The invoice's own details, filled from the file and open to correct (Siddharth, 24 Dec). One look for the upload form and the purchase list. */
@@ -11,11 +11,12 @@ export function LineInvoiceForm({ value, onChange, read, warnings = [], vendorHi
     <label className={`block min-w-0 ${extra?.wide ? 'max-md:col-span-2' : ''}`}><span className="mb-1 block text-[12px] text-muted">{label}</span>
       <input value={value[k]} onChange={(e) => set(k)(e.target.value)} placeholder={extra?.hint} inputMode={extra?.num ? 'decimal' : undefined} aria-label={label} className={`${field} ${extra?.num ? 'text-right tabular-nums' : ''}`} /></label>
   )
-  const wrong = formProblem(value) || (formDoesNotAddUp(value) ? 'Taxable and GST do not add up to the total. Check them against the invoice.' : '')
+  const wrong = formProblem(value), notes = formNotes(value, read)
   const all = [...warnings, ...(wrong ? [wrong] : [])]
   return (
     <div className="space-y-2.5">
       {all.length > 0 && <ul role="alert" className="space-y-1 rounded-btn bg-ers px-3 py-2 text-[13px] text-er" data-testid="line-invoice-warnings">{all.map((w) => <li key={w} className="flex gap-1.5"><AlertTriangle size={15} className="mt-0.5 shrink-0" aria-hidden="true" /><span className="min-w-0 break-words">{w}</span></li>)}</ul>}
+      {notes.length > 0 && <ul role="status" className="space-y-0.5 text-[13px] text-wa" data-testid="line-invoice-check">{notes.map((w) => <li key={w} className="flex gap-1.5"><AlertTriangle size={15} className="mt-0.5 shrink-0" aria-hidden="true" /><span className="min-w-0 break-words">{w}</span></li>)}</ul>}
       <div className="grid grid-cols-2 gap-x-3 gap-y-2.5 md:grid-cols-4">
         {text('vendor', 'Vendor', { hint: vendorHint, wide: true })}
         {text('no', 'Invoice no.', { wide: true })}
