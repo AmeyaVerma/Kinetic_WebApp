@@ -1,3 +1,4 @@
+import { stopAtBadDate } from '../../lib/badDate'
 import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { Check, AlertTriangle } from 'lucide-react'
 import { Button } from './Button'
@@ -186,6 +187,7 @@ export function SaveScope({ children, className = '' }: { children: ReactNode; c
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's' && jobs.current.size > 0) {
         e.preventDefault()
+        if (stopAtBadDate(document)) return // the Save button is held too (kr/062)
         void saveAll()
       }
     }

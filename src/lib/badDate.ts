@@ -21,7 +21,7 @@ const FORM = '[role="dialog"], [role="alertdialog"]'
 const PRIMARY = '.bg-primary, .bg-accent, .bk-btn-primary, .ops-btn-primary, .is-main'
 
 /** Is this a button that saves? In a pop-up or a form the main button always is; on a page only by its words, because a page also has buttons that only open something. */
-export function savesByLook(b: { text: string; main: boolean; submit: boolean; choice: boolean; inForm: boolean }): boolean {
+export function savesByLook(b: { text: string; main: boolean; submit: boolean; choice: boolean; inForm: boolean }): boolean { // choice: also a button marked data-opens, which only goes to a tab
   if (b.choice) return false // one of a row of choices (Import, Export), drawn like a main button while chosen
   if (b.submit) return true
   const t = b.text.trim()
@@ -33,7 +33,7 @@ export function savesByLook(b: { text: string; main: boolean; submit: boolean; c
 
 const saves = (b: HTMLElement, inForm: boolean) => savesByLook({
   text: b.textContent || (b as HTMLInputElement).value || '', main: b.matches(PRIMARY), inForm,
-  submit: b.getAttribute('type') === 'submit', choice: b.matches('[aria-pressed], [role="radio"], [role="tab"], [aria-expanded]'),
+  submit: b.getAttribute('type') === 'submit', choice: b.matches('[data-opens], [aria-pressed], [role="radio"], [role="tab"], [aria-expanded]'),
 })
 
 /** What the date belongs to: its pop-up or form; on a page the nearest part around it that has a saving button. */

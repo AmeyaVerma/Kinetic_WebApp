@@ -162,7 +162,7 @@ export function FxPaidSidebar({ what, bankLine, onClose, onChanged }: { what: Pa
                 <Lab label="Mode"><Select value={mode} onChange={(e) => setMode(e.target.value)}>{MODES.map((m) => <option key={m}>{m}</option>)}</Select></Lab>
                 <Lab label={isCash ? 'Cash receipt no.' : 'UTR / reference no.'}><Input className="font-mono" maxLength={60} value={utr} onChange={(e) => setUtr(e.target.value.toUpperCase())} /></Lab>
               </div>
-              <div className="mt-3 rounded-[10px] border border-dashed border-line p-4 text-[13px]"><input type="file" aria-label="Payment advice" accept=".pdf,.jpg,.jpeg,.png" onChange={(e) => setFile(e.target.files?.[0] ?? null)} className="block w-full text-xs" />
+              <div className="mt-3 rounded-[10px] border border-dashed border-line p-4 text-[13px]"><input key={live.length} type="file" aria-label="Payment advice" accept=".pdf,.jpg,.jpeg,.png" onChange={(e) => setFile(e.target.files?.[0] ?? null)} className="block w-full text-xs" />
                 <span className="mt-1 block text-mut">{file ? `Payment advice attached: ${file.name}` : fromBank ? 'Not needed: the payment is matched to the bank line below. You can still attach it.' : `Payment advice${isIn && !isCash ? '' : ' (optional)'}: pick a file, or paste a screenshot with Ctrl+V.${isIn && !isCash ? ' Not needed if you pick the bank line below.' : ''}`}</span></div>
               {cash > 0 && !full && !over && <p className="mt-2 text-[12px] text-mut">This is a part payment: ₹ {inr(left)} will still be due.</p>}
               {over && <p className="mt-2 text-[12px] font-medium text-er">₹ {inr(-left)} more than is due.</p>}</div>
