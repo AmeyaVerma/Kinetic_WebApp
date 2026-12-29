@@ -1,0 +1,24 @@
+/* My lists on My page (Siddharth, 29 Dec): the colours are the open company's own (RKS blue and red, Kinetic teal, Fedrex red). */
+.mls-c0 { --ml: var(--accent); }
+.mls-c1 { --ml: var(--rks-red, var(--danger)); }
+.mls-c2 { --ml: color-mix(in srgb, var(--accent) 50%, #0B1630); }
+.mls-c3 { --ml: color-mix(in srgb, var(--rks-red, var(--danger)) 55%, #1B0B16); }
+.mls-c4 { --ml: color-mix(in srgb, var(--accent) 60%, #7FA6F5); }
+.mls-c5 { --ml: color-mix(in srgb, var(--accent) 50%, var(--rks-red, var(--danger))); }
+html.dark :is(.mls-c0, .mls-c1, .mls-c2, .mls-c3, .mls-c4, .mls-c5) { --ml-ink: color-mix(in srgb, var(--ml) 45%, #fff); }
+.mls-ink { color: var(--ml-ink, var(--ml)); }
+.mls-tile { position: relative; overflow: hidden; border-radius: 16px; background: var(--glass-hero, var(--accent)); color: #fff; text-align: left; }
+.mls-tile-b { background: linear-gradient(115deg, color-mix(in srgb, var(--rks-red, var(--danger)) 70%, #1B0B16), color-mix(in srgb, var(--accent) 70%, #0B1630)); }
+.mls-tile svg.mls-art { position: absolute; right: -6px; bottom: -10px; opacity: 0.16; }
+.mls-tile:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+.mls-card { position: relative; overflow: hidden; }
+.mls-card::before { content: ''; position: absolute; inset: 0 auto 0 0; width: 6px; background: var(--ml); }
+.mls-badge { background: color-mix(in srgb, var(--ml) 13%, transparent); color: var(--ml-ink, var(--ml)); }
+.mls-dot { background: var(--ml); }
+.mls-lane { border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); background: color-mix(in srgb, var(--accent) 8%, transparent); color: var(--text); }
+.mls-row[aria-current='true'] { background: color-mix(in srgb, var(--ml) 9%, transparent); box-shadow: inset 4px 0 0 var(--ml); }
+.mls-time > li { position: relative; padding: 0 0 16px 32px; }
+.mls-time > li:not(:last-child)::before { content: ''; position: absolute; left: 10px; top: 24px; bottom: 0; width: 2px; background: color-mix(in srgb, var(--ml) 30%, transparent); }
+.mls-grid.mls-grid.mls-grid.mls-grid.mls-grid.mls-grid.mls-grid input { background: transparent !important; border: 0 !important; border-radius: 0 !important; box-shadow: none !important; }
+.mls-grid.mls-grid.mls-grid.mls-grid.mls-grid.mls-grid.mls-grid input:focus { outline: 2px solid var(--accent); outline-offset: -2px; background: var(--surface) !important; }
+.mls-grid thead th { position: sticky; top: 0; z-index: 1; background: color-mix(in srgb, var(--ml) 12%, var(--surface)) !important; }
