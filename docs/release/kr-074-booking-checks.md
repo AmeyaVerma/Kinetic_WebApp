@@ -5,7 +5,7 @@ Asked on 28 Dec 2026, from the full test. RKS and Kinetic. Nothing new asks a qu
 ## What changed
 Money:
 - Closing a freight booking: when an invoice was never made (or the DO or a credit note is open), the database names it and asks for a note. The note box was already there. With a note it closes.
-- Kinetic NVOCC: changing the customer, a port or Import/Export after an invoice needs a reason, kept in the history. Freight had this; it now also counts an approved or paid proforma.
+- Kinetic NVOCC: changing the customer, a port or Import/Export after an invoice needs a reason, kept in the history. Freight had this; it now also counts an approved or paid proforma, and the reason is kept and shown in the History (before, it was asked and then lost).
 - Admins only: a sell below the buy is said in New booking (Rates and Review), on the Rates tab and in the Rates window, with the loss a container and in all. The save goes on. Staff see nothing of it.
 - Slot cost: a clear amber line when the rows count more boxes than booked.
 
@@ -34,17 +34,24 @@ Reading:
 Who may do what. The invoice, tax and number rules. Existing records. A booking with an old odd value can still be saved: only the value being changed is judged. Fedrex.
 
 ## Database changes and order
-`4040_booking_checks.sql` first or after the website, both work. It changes guard_ff_key_after_invoice, guard_voyage_dates, tick_ff_step, rks_lane_memory, rks_lane_memory_new, _kl_change_lines (the reason shows in the history); it adds booking_money_made, guard_nv_booking_checks, guard_ff_booking_checks, nvocc_boxes_on and the column bookings.edit_reason. It stops by itself if one of the functions is not as expected, and when it was already run.
+`4040_booking_checks.sql` first or after the website, both work. It changes guard_ff_key_after_invoice, guard_voyage_dates, tick_ff_step, rks_lane_memory, rks_lane_memory_new, rks_booking_history_detail, _kl_change_lines (the reason shows in the history); it adds booking_money_made, guard_nv_booking_checks, guard_ff_booking_checks, nvocc_boxes_on, the column bookings.edit_reason and one more word (invoiced) allowed in ff_edit_log.gate. It stops by itself if one of the functions is not as expected, and when it was already run.
 One side effect: joining two records of the same customer is no longer refused because a freight booking has an invoice.
 
 ## Functions to deploy
 None.
 
 ## Tested
-@@TESTED@@
+On a copy of the database, in the browser, with the old and the new website on the changed database.
+- RKS, Admin: New booking from start to Review (wrong ETA year, foreign export port, 1.5 containers, minus packages and rates, loss, same job named), closing with nothing billed, Rates tab, Lane memory, enquiry, BL check with files that cannot be read.
+- RKS, MD: Rates window (loss, total, terms changed and changed back, typed rates kept), SOA sheet terms.
+- RKS, staff: New booking to Review (no loss, buy or sell shown), a port changed on a booking with an approved proforma (reason asked, saved, in the history).
+- Kinetic, Admin: NVOCC New booking to a booking number, freight New booking to Review, closing a freight booking, slot cost, Vessels.
+- Kinetic, staff: NVOCC dates, packages, customer change with a reason, a normal save; freight packages, customer change, a container that is on an NVOCC booking.
+- Database: 21 rule tests (tests/booking/checks-db.sql); run, second run refused, undo gives back the same database, run again; undo with a reason kept meanwhile.
+- Test suites booking, savefeedback, nvlist, kinetic, lifecycle, home, access, soa and invoice pass; type check clean.
 
 ## Not tested
-Phone screens other than by width in the code. Real BL files of the shipping lines (the wording is tested on the rules only).
+Phone screens. Real BL files of the shipping lines (tested with made-up ones). The dark screens were not looked at. Confirming a new freight booking (stopped at Review; the confirm itself was not changed).
 
 ## Undo
 Website back to the release before, then `4040_undo.sql` (tried: the database is the same as before).

@@ -30,6 +30,7 @@ select pg_temp.tried('NVOCC: arrived before the sailing', 'update public.booking
 select pg_temp.tried('NVOCC: ETA a year out', 'update public.bookings set eta = etd + interval ''300 days'' where id = (select id from nv0)', 'Check the year');
 select pg_temp.act_as(:'staff', :'rks');
 select pg_temp.tried('Freight: customer after an approved proforma or invoice', 'update public.ff_shipments set customer_name = ''TEST-OTHER'', booking_party_id = null where id = (select id from ff1)', 'needs a reason');
+select pg_temp.tried('Freight: with a reason, it goes to the history', 'update public.ff_shipments set customer_name = ''TEST-OTHER'', booking_party_id = null, edit_reason = ''TEST-reason'' where id = (select id from ff1)', '^saved$');
 select pg_temp.tried('Freight: minus packages', 'update public.ff_shipments set packages = ''-5'' where id = (select id from ff0)', 'Packages must');
 select pg_temp.tried('Freight: packages in words', 'update public.ff_shipments set packages = ''500 cartons'' where id = (select id from ff0)', '^saved$');
 select pg_temp.tried('Freight: POD ETA a year out', 'update public.ff_shipments set pod_eta = pol_etd + interval ''300 days'', voyage_id = null where id = (select id from ff0)', 'Check the year');

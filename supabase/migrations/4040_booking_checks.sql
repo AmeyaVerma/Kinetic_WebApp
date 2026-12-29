@@ -6,6 +6,9 @@
 set local lock_timeout = '5s';
 do $g$ begin if exists (select 1 from public._functions_before where migration = 4040) then raise exception '4040 has already been run. Nothing was changed.'; end if; end $g$;
 
+-- the reason of a freight change after the invoice is kept beside the ones after an approved HBL draft
+alter table public.ff_edit_log drop constraint ff_edit_log_gate_check, add constraint ff_edit_log_gate_check check (gate = any (array['draft approved'::text, 'released'::text, 'invoiced'::text]));
+
 do $x$ declare r text[]; e text[]; d text; begin
   foreach e slice 1 in array array[
     ['public.guard_ff_key_after_invoice()',
@@ -19,6 +22,23 @@ begin
   if auth.uid() is null then return new; end if;
   get diagnostics v_ctx = pg_context;
   if v_ctx ~ ''merge_parties'' then return new; end if; -- 4040: joining two records of the same customer is not a new customer'],
+    ['public.guard_ff_key_after_invoice()', 'using errcode = ''restrict_violation'';
+  end if;
+  return new;', 'using errcode = ''restrict_violation'';
+  end if;
+  if public.booking_money_made(null, new.id) then -- 4040: the reason was asked and then lost
+    insert into public.ff_edit_log (tenant_id, ff_shipment_id, gate, fields, reason, by_name)
+    values (new.tenant_id, new.id, ''invoiced'', concat_ws('', '', case when new.booking_party_id is distinct from old.booking_party_id then ''customer'' end, case when new.booking_type is distinct from old.booking_type then ''Import/Export'' end,
+      case when new.incoterm is distinct from old.incoterm then ''Incoterm'' end, case when (new.port_of_loading_id, new.port_of_loading) is distinct from (old.port_of_loading_id, old.port_of_loading) then ''POL'' end,
+      case when (new.destination_port_id, new.destination) is distinct from (old.destination_port_id, old.destination) then ''POD'' end, case when (new.line_id, new.line_name) is distinct from (old.line_id, old.line_name) then ''line'' end),
+      trim(new.edit_reason), coalesce((select name from public.profiles where id = auth.uid()), ''Staff''));
+  end if;
+  return new;'],
+    ['public.rks_booking_history_detail(uuid)', '    union all
+    select r.changed_at,', '    union all
+    select g.at, coalesce(g.by_name, ''Staff''), ''Booking'', ''Reason for the change ('' || g.fields || '')'', null, g.reason from public.ff_edit_log g where g.ff_shipment_id = p_ff and g.tenant_id = v_t and g.gate = ''invoiced'' -- 4040
+    union all
+    select r.changed_at,'],
     ['public.guard_voyage_dates()',
      '  return new;
 end', '  if new.pod_eta - new.pol_etd > 180 and (new.pol_etd, new.pod_eta) is distinct from (o.pol_etd, o.pod_eta) then -- 4040

@@ -13,7 +13,7 @@ export function CountBox({ value, max, onChange, className, allowEmpty = false }
           setTyped(t)
           if (n >= 1) onChange(String(Math.min(max, n))); else if (allowEmpty) onChange('')
         }} />
-      {odd && <span className="bk-warning order-last basis-full text-[11px]" role="status">Whole containers only{Number(value) >= 1 ? `: ${value} is used` : ''}.</span>}
+      {odd && <span className="bk-amber order-last basis-full text-[11px]" role="status">Whole containers only{Number(value) >= 1 ? `: ${value} is used` : ''}.</span>}
     </>
   )
 }

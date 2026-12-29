@@ -30,6 +30,8 @@ const watch = new SaveWatch<HTMLElement>({
     if (outcome.kind === 'saved') onSaved(el)
     // The screen already told the person (its own toast during this save): one message is enough.
     if (toastCount() !== toastsAtArm) return
+    // The booking page is asking for the reason right now (invoice made, key field changed): no red message beside the question.
+    if (outcome.kind === 'failed' && /has an invoice\..*needs a reason/i.test(outcome.text)) return
     if (outcome.kind === 'saved') toastOk(outcome.word)
     else toastError(`Not saved: ${outcome.text}`)
   },

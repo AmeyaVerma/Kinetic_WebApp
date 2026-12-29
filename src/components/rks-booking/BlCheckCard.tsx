@@ -303,7 +303,7 @@ function SeenLine({ check, slot, onSeen }: { check: BlCheck; slot: string; onSee
   )
 }
 
-const WORDS_TONE = { bad: 'text-accent-coral', warn: 'text-wa', ok: 'text-ok' } as const
+const WORDS_TONE = { bad: 'text-accent-coral', warn: 'bk-amber', ok: 'text-ok' } as const
 
 function HblMbl({ h, m, fill, second, onShow }: { h: BlRead; m: BlRead; fill: FillResult | null; second: 'MBL' | 'SI'; onShow?: (list: Unread[], from?: number) => void }) {
   const rows = useMemo(() => (second === 'SI' ? compareHblSi(cleanRead(h), cleanRead(m)) : compareHblMbl(cleanRead(h), cleanRead(m))), [h, m, second])
