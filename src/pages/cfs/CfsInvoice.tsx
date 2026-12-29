@@ -11,12 +11,13 @@ import { askText } from '../../components/ui/askText'
 import { useYard } from '../../lib/cfs/yard'
 import { useCfsTenant, useConfig, usePartners, useRows, addDays, daysBetween, fmtDate, inr, todayIso } from '../../lib/cfs/core'
 import { containerServices, groupServices, standardRate, storageDays, inWords, STANDARD_NOTE, type Billed, type ChargeDef, type Slab, type SvcBox, type TAddonD, type TLineD } from '../../lib/cfs/charges'
-import { Card, ErrorLine, Input, Lab, Note, Select, useCan } from '../../components/cfs/ui'
+import { Area, Card, ErrorLine, Input, Lab, Note, Select, useCan } from '../../components/cfs/ui'
 import { AddChargeModal, AddZohoPartyModal, Pick } from '../../components/cfs/Pickers'
 import type { InvContV, InvFull, InvLineV } from './CfsInvoicePrint'
 import { FxPdfButtons, FxPdfPreview, useFedrexCompany } from '../../components/cfs/FxPdf'
 import { fedrexInvoiceDoc, fxLines, fxSummary } from '../../lib/cfs/fedrexDoc'
 import { FxPaidSidebar, PAID_GREEN } from '../../components/cfs/FxPaidSidebar'
+import { callName, decider, FX_APPROVALS, sendProforma, takeBackProforma, useProformaRequest, waitsFor } from '../../lib/cfs/proformaApproval'
 import { useCredits } from '../../lib/cfs/useCredits'
 import { SMALL, toReceive } from '../../lib/cfs/money'
 import { nextNumber, seriesKey } from '../../lib/cfs/numbers'
@@ -218,12 +219,18 @@ export function CfsInvoicePage() {
     const { error } = await supabase.rpc('cfs_delete_invoice', { p_id: inv.id, p_reason: why })
     if (error) setErr(error.message); else { toast('Draft deleted. It stays under Deleted drafts.'); nav('/cfs/invoices') }
   }
-  const decide = async (ok: boolean) => {
-    if (!inv) return
-    const why = ok ? null : await askText('What has to change on this proforma?')
-    if (!ok && !why) return
-    const { error } = await supabase.rpc('cfs_decide_proforma', { p_id: inv.id, p_ok: ok, p_note: why })
-    if (error) setErr(error.message); else { setErr(null); toast(ok ? 'Proforma approved' : 'Sent back'); setRev((v) => v + 1) }
+  const asked = useProformaRequest(isNew ? undefined : id, rev)
+  const [sending, setSending] = useState<string | null>(null)
+  const send = async () => {
+    if (!inv || sending === null) return
+    const e = await sendProforma(inv.id, sending)
+    if (e) { setErr(e); setSending(null); return }
+    setErr(null); setSending(null); toast('Sent for approval'); setRev((v) => v + 1)
+  }
+  const takeBack = async () => {
+    if (!asked) return
+    const e = await takeBackProforma(asked.id)
+    if (e) setErr(e); else { setErr(null); toast('Taken back'); setRev((v) => v + 1) }
   }
   const restore = async () => {
     if (!inv) return
@@ -253,12 +260,14 @@ export function CfsInvoicePage() {
     const useIt = can('cfs.invoices.use')
     // Sandesh, 27 Dec: a proforma is approved before it goes to the customer
     const waits = inv.status === 'draft' && !x.deleted_at && !inv.approved_at && cfg.map.proforma_approval !== 'off'
-    const mayApprove = waits && can('cfs.approvals.use')
+    const open = waits && asked?.status === 'Waiting' ? asked : null; const no = asked?.status === 'Rejected' ? decider(asked) : null
     return (
       <>
         <div className="mb-1 text-[13px] text-mut"><Link to="/cfs/invoices" className="hover:underline">Sales invoices</Link> / {inv.status === 'draft' ? x.proforma_no || inv.invoice_no : inv.invoice_no}</div>
         <PageHeader title={title} subtitle={`${inv.customer_name} · ${inv.partner_code}${inv.status === 'draft' && !x.deleted_at ? ` · the tax invoice number is given when it is issued` : ''}`} actions={<>
-          {mayApprove && <><Button variant="secondary" onClick={() => void decide(false)}>Send back</Button><Button onClick={() => void decide(true)}>Approve</Button></>}
+          {open?.for_me && <Button onClick={() => nav(`${FX_APPROVALS}?open=${open.id}`)}>Approve or reject</Button>}
+          {open && useIt && <Button variant="secondary" onClick={() => void takeBack()}>Take back</Button>}
+          {waits && !open && asked !== undefined && useIt && <Button onClick={() => setSending('')}>{asked && asked.status !== 'Withdrawn' ? 'Send again' : 'Send for approval'}</Button>}
           {!x.deleted_at && inv.status === 'draft' && useIt && <>{inv.paid_amount <= 0 && <Button variant="secondary" onClick={startEdit}>Edit draft</Button>}{due >= SMALL ? <Button className={PAID_GREEN} onClick={() => setPayOpen(true)}>Paid</Button> : <><Button variant="secondary" onClick={() => setPayOpen(true)}>Payments</Button>{!waits && <Button onClick={() => setIssueOpen(true)}>Issue tax invoice</Button>}</>}</>}
           {!x.deleted_at && inv.status === 'issued' && (due >= SMALL && useIt ? <Button className={PAID_GREEN} onClick={() => setPayOpen(true)}>Paid</Button> : <Button variant="secondary" onClick={() => setPayOpen(true)}>Payments</Button>)}
           {!x.deleted_at && inv.status === 'issued' && useIt && <Button variant="secondary" onClick={cancel}>Cancel invoice</Button>}
@@ -268,13 +277,19 @@ export function CfsInvoicePage() {
         </>} />
         <ErrorLine msg={err} />
         {x.deleted_at && <Note tone="red">Deleted by {x.deleted_by_name ?? 'an Admin'}: {x.delete_reason}. Its number is free again. An Admin can restore it while the number is still free.</Note>}
-        {waits && <Note tone={inv.approve_note ? 'red' : 'amber'}>{inv.approve_note ? `Sent back by ${inv.approved_by_name ?? 'the approver'}: ${inv.approve_note} Edit the draft and save it to ask again.` : `Waiting for approval${mayApprove ? '' : ' by someone with the approvals tick'}. It can be sent to the customer after that.`}</Note>}
+        {waits && asked !== undefined && (open
+          ? <Note tone="amber">Waiting for {waitsFor(open)}. One yes is enough. Sent by {open.sent_by} on {fmtDate(open.sent_at)}. It can go to the customer after that. A change now means it has to be sent again.</Note>
+          : asked?.status === 'Changed' ? <Note tone="red">Changed after it was sent. Send it again.</Note>
+          : no || inv.approve_note ? <Note tone="red">Rejected by {callName(no?.name ?? inv.approved_by_name ?? 'the approver')}: {inv.approve_note ?? 'No reason was given.'} Correct it if needed and send it again.</Note>
+          : <Note tone="amber">Not sent for approval yet. It can go to the customer once it is approved.</Note>)}
         {!x.deleted_at && inv.status === 'draft' && inv.approved_at && <Note tone="green">Approved by {inv.approved_by_name} on {fmtDate(inv.approved_at)}. A change to the draft needs a new approval.</Note>}
         {!x.deleted_at && inv.status === 'draft' && !waits && <Note tone="amber">Proforma: send this to the customer for payment. {due >= 0.5 ? `₹ ${inr(due)} still to receive${inv.paid_amount > 0 ? ` (₹ ${inr(inv.paid_amount)} received)` : ''}. Press Paid and give the UTR and payment advice. The tax invoice can be issued once it is paid in full.` : 'Paid in full. Issue the tax invoice: it gets its number and is frozen.'}{inv.needs_refresh ? ' Customs counts or container dates changed after this draft was made: edit the draft and draft the lines again so they match.' : ''}</Note>}
         {inv.status === 'cancelled' && <Note tone="red">Cancelled: {inv.cancel_reason}</Note>}
         {inv.status === 'issued' && <Note>{due < 0.5 ? 'Paid in full.' : `₹ ${inr(due)} due of ₹ ${inr(inv.total)}${inv.paid_amount > 0 ? `, ₹ ${inr(inv.paid_amount)} received` : ''}${credited ? `, ₹ ${inr(Math.abs(credited))} ${credited > 0 ? 'credited' : 'debited'} by notes` : ''}.`}</Note>}
         {!x.deleted_at && inv.status !== 'cancelled' && fx.missing.length > 0 && <Note tone="amber">Not on the invoice yet: {fx.missing.join(', ')}. An Admin types them once in Settings, Company.</Note>}
         <Card pad={false}><div className="p-3"><FxPdfPreview doc={doc} /></div></Card>
+        {sending !== null && <Modal open onClose={() => setSending(null)} title="Send for approval" subtitle="It goes to all approvers. The first yes or no counts." footer={<div className="flex gap-2"><Button variant="secondary" onClick={() => setSending(null)}>Cancel</Button><Button onClick={() => void send()}>Send</Button></div>}>
+          <Lab label="Note for the approver, optional"><Area rows={3} maxLength={1000} value={sending} onChange={(e) => setSending(e.target.value)} /></Lab></Modal>}
         {payOpen && <FxPaidSidebar what={{ side: 'in', inv: { ...inv, proforma_no: x.proforma_no ?? null }, credit: credited }} onClose={() => setPayOpen(false)} onChanged={() => setRev((r) => r + 1)} />}
         {issueOpen && <IssueModal inv={inv} first={cfg.map[seriesKey('inv', inv.partner_code)]} used={invs.rows.filter((i) => i.id !== inv.id && !i.deleted_at).map((i) => i.invoice_no)} missing={fx.missing} onClose={() => setIssueOpen(false)} onDone={(no) => { setIssueOpen(false); toast(`Tax invoice ${no} issued`); invs.reload(); setRev((r) => r + 1) }} />}
       </>

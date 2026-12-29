@@ -45,3 +45,6 @@ create function public.ff_rules_tenant(p uuid) returns boolean language sql stab
 create table public.portal_accounts (user_id uuid, tenant_id uuid, party_id uuid, agent_id uuid);
 create table public.notifications (id uuid primary key default gen_random_uuid(), tenant_id uuid, user_id uuid, type text, title text, body text, link text, created_at timestamptz default now(), read_at timestamptz);
 create function public.notify_user(a uuid, b uuid, c text, d text, e text, f text) returns void language sql as $$ insert into public.notifications (tenant_id, user_id, type, title, body, link) values (a, b, c, d, e, f) $$;
+-- the two approvers 3916 names, with made-up names
+insert into public.profiles (id, name) values ('2aee237f-6dc4-4a4a-8fc6-4d77839cd579', 'Capt. Sample Approver'), ('382a6c3e-8622-4176-918b-1bd65edb3c9b', 'Second Approver');
+insert into public.memberships (user_id, tenant_id, role) select p.id, t.id, 'admin' from public.profiles p, public.tenants t where t.company_kind = 'fedrex';

@@ -4,6 +4,14 @@ create function pg_temp.no(q text, want text) returns void language plpgsql as $
 begin execute q; raise exception 'FAIL: went through: %', q;
 exception when others then if sqlerrm like 'FAIL:%' then raise; end if; if sqlerrm not ilike '%' || want || '%' then raise exception 'FAIL: wrong refusal for "%": %', want, sqlerrm; end if; end $$;
 create function pg_temp.miss(c uuid, d date default null) returns text language sql as $$ select array_to_string(missing, ', ') from public.cfs_out_check((select job_order_id from public.cfs_containers where id = c), d) where container_id = c $$;
+-- 3916: sent, then decided by the first approver; who was signed in stays signed in
+create function pg_temp.ok(inv uuid, yes boolean, why text default null) returns void language plpgsql as $$
+declare u text := current_setting('t.uid', true); a text := current_setting('t.admin', true); q uuid;
+begin
+  perform set_config('t.uid', '2aee237f-6dc4-4a4a-8fc6-4d77839cd579', true), set_config('t.admin', '1', true);
+  q := public.cfs_proforma_send(inv); perform public.cfs_proforma_decide(q, yes, why, public.cfs_proforma_approvals(inv)->0->>'seen');
+  perform set_config('t.uid', u, true), set_config('t.admin', a, true);
+end $$;
 do $$
 declare t uuid := public.auth_tenant_id(); td date := (now() at time zone 'Asia/Kolkata')::date; ops uuid := gen_random_uuid(); acc uuid := gen_random_uuid(); adm uuid := gen_random_uuid();
   cu uuid; cr uuid; dup uuid; jo uuid; a uuid; b uuid; d uuid; l1 uuid; l2 uuid; n uuid; n2 uuid; inv uuid; inv2 uuid; bk uuid; br uuid; vd uuid; bl uuid; x text; j2 uuid; e uuid; i int; other uuid; s0 text; r record;
@@ -147,14 +155,14 @@ begin
   -- empties, also on a closed job order; nothing else of it moves
   perform pg_temp.no(format('update cfs_containers set empty_date = %L where id = %L', td - 2, a), 'before CFS OUT');
   perform pg_temp.no(format('update cfs_containers set empty_date = %L where id = %L', td - 5, d), 'before CFS IN');
-  update public.cfs_invoices set needs_refresh = false where id = inv; perform pg_temp.no(format('select cfs_issue_invoice(%L)', inv), 'not approved yet'); perform public.cfs_decide_proforma(inv, true); perform public.cfs_issue_invoice(inv);
-  insert into public.cfs_receipts (tenant_id, invoice_id, received_on, mode, reference, amount) values (t, inv2, td, 'Cash', 'R1', 1180); perform public.cfs_decide_proforma(inv2, true); perform public.cfs_issue_invoice(inv2);
+  update public.cfs_invoices set needs_refresh = false where id = inv; perform pg_temp.no(format('select cfs_issue_invoice(%L)', inv), 'not approved yet'); perform pg_temp.ok(inv, true); perform public.cfs_issue_invoice(inv);
+  insert into public.cfs_receipts (tenant_id, invoice_id, received_on, mode, reference, amount) values (t, inv2, td, 'Cash', 'R1', 1180); perform pg_temp.ok(inv2, true); perform public.cfs_issue_invoice(inv2);
   -- 3903: a proforma goes by its own number; the tax number comes when it is issued, once in the company
   perform pg_temp.no(format('select cfs_save_invoice(%L, %L)', jsonb_build_object('partner_code', 'MSWC', 'customer_id', cr), '[{"description":"H","qty":1,"rate":10}]'), 'proforma number');
   inv2 := public.cfs_save_invoice(jsonb_build_object('partner_code', 'DRT', 'proforma_no', 'PI/1', 'customer_id', cr), '[{"description":"H","qty":1,"rate":100}]');
   if (select invoice_no from public.cfs_invoices where id = inv2) <> 'PI/1' then raise exception 'FAIL: a draft goes by its proforma number'; end if;
   perform pg_temp.no(format('select cfs_save_invoice(%L, %L)', jsonb_build_object('partner_code', 'DRT', 'proforma_no', 'pi/1', 'invoice_no', 'Z/9', 'customer_id', cr), '[{"description":"H","qty":1,"rate":10}]'), 'already used');
-  perform public.cfs_decide_proforma(inv2, true);
+  perform pg_temp.ok(inv2, true);
   perform pg_temp.no(format('select cfs_issue_invoice(%L, %L)', inv2, 'T/50'), 'paid in full');
   insert into public.cfs_receipts (tenant_id, invoice_id, received_on, mode, reference, amount) values (t, inv2, td, 'Cash', 'R2', 118);
   perform pg_temp.no(format('select cfs_issue_invoice(%L)', inv2), 'its own number');
@@ -265,15 +273,14 @@ begin
     perform public.cfs_save_invoice(jsonb_build_object('partner_code', 'MSWC', 'proforma_no', 'P-3907B', 'customer_id', c3, 'job_order_id', j), il, jsonb_build_array(jsonb_build_object('container_id', b1, 'container_no', 'ABCD3907001', 'storage_to', td)));
     if pg_temp.miss(b1, td) like '%of storage%' then raise exception 'FAIL: the extra days are billed'; end if;
     perform pg_temp.no(format('update cfs_invoices set approved_at = now() where id = %L', i1), 'Approve step');
-    perform pg_temp.no(format('select cfs_decide_proforma(%L, false)', i1), 'reason');
-    perform public.cfs_decide_proforma(i1, false, 'Rate is wrong'); perform public.cfs_decide_proforma(i1, true);
+    perform pg_temp.ok(i1, false, 'Rate is wrong'); perform pg_temp.ok(i1, true);
     if (select approve_note from public.cfs_invoices where id = i1) is not null then raise exception 'FAIL: the note stays after the approval'; end if;
     perform public.cfs_save_invoice(jsonb_build_object('id', i1, 'partner_code', 'MSWC', 'proforma_no', 'P-3907', 'customer_id', c3, 'job_order_id', j), il);
     if (select approved_at from public.cfs_invoices where id = i1) is not null then raise exception 'FAIL: a changed proforma is still approved'; end if;
     insert into public.cfs_notices (tenant_id, container_id, job_order_id, stage, sent_on, sent_to) values (t, b1, j, 30, td, 'Importer');
     perform pg_temp.no(format('insert into cfs_notices (tenant_id, container_id, job_order_id, stage, sent_on, sent_to) values (%L, %L, %L, 30, %L, %L)', t, b1, j, td, 'Line'), 'duplicate');
     perform set_config('t.admin', '', true), set_config('t.uid', ops::text, true), set_config('t.keys', k_ops, true);
-    perform pg_temp.no(format('select cfs_decide_proforma(%L, true)', i1), 'approvals tick'); perform pg_temp.no(format('select cfs_save_tariff(%L, false, %L, %L, %L, %L)', f2, '{}', ln, ad, sl), 'Not allowed');
+    perform pg_temp.no(format('select cfs_decide_proforma(%L, true)', i1), 'Load the page again'); perform pg_temp.no(format('select cfs_save_tariff(%L, false, %L, %L, %L, %L)', f2, '{}', ln, ad, sl), 'Not allowed');
     set local role authenticated;
     if (select count(*) from public.cfs_tariff_slabs) > 0 then raise exception 'FAIL: the yard reads the slabs'; end if;
     if (select count(*) from public.cfs_notices) <> 1 then raise exception 'FAIL: the yard does not see the notices'; end if;
@@ -322,7 +329,7 @@ begin
     update public.cfs_receipts set voided_at = now(), void_reason = 'Wrong' where id = r1;
     if public._cfs_advance_left(a1) <> 2000 then raise exception 'FAIL: a voided payment gives the deposit back'; end if;
     insert into public.cfs_receipts (tenant_id, invoice_id, received_on, amount, advance_id, paid_how) values (t, i1, td, tot, a1, 'full');
-    perform public.cfs_decide_proforma(i1, true); perform public.cfs_issue_invoice(i1, 'T/3908');
+    perform pg_temp.ok(i1, true); perform public.cfs_issue_invoice(i1, 'T/3908');
     update public.cfs_invoices set status = 'cancelled', cancel_reason = 'Wrong party' where id = i1;
     if public._cfs_advance_left(a1) <> 2000 then raise exception 'FAIL: a cancelled invoice gives the deposit back'; end if;
     update public.cfs_advances set voided_at = now(), void_reason = 'Typed twice' where id = a1;
@@ -491,7 +498,7 @@ begin
     perform pg_temp.no(format('update cfs_containers set cfs_in_date = null, date_reason = ''x'' where id = %L', b1), 'is on an invoice');
     update public.cfs_containers set cfs_in_date = td - 14, date_reason = 'Typed wrong' where id = b1;
     if not (select needs_refresh from public.cfs_invoices where id = v1) then raise exception 'FAIL: the draft does not say that a day changed'; end if;
-    perform public.cfs_decide_proforma(v1, true, null);
+    perform pg_temp.ok(v1, true, null);
     insert into public.cfs_receipts (tenant_id, invoice_id, received_on, mode, reference, amount, paid_how, tds_amount, advice_path) values (t, v1, td - 1, 'NEFT/RTGS', 'UTR3914', 116, 'tds', 2, 'x/advice.pdf');
     -- the tax invoice date
     perform pg_temp.no(format('select cfs_issue_invoice(%L, ''T3914/1'', ''2020-04-01'')', v1), 'before the proforma date');
@@ -511,7 +518,7 @@ begin
     -- the advance pays the next one; cancelling that frees it again and makes no second advance
     v2 := public.cfs_save_invoice(jsonb_build_object('proforma_no', 'PI-3914-2', 'partner_code', 'MSWC', 'customer_id', c1, 'job_order_id', j1, 'invoice_date', td, 'delivery_date', td), '[{"description":"Handling","qty":1,"rate":50}]', '[]');
     insert into public.cfs_receipts (tenant_id, invoice_id, received_on, mode, reference, amount, advance_id, paid_how, tds_amount) select t, v2, td, 'Advance', 'x', 59, id, 'full', 0 from public.cfs_advances where customer_id = c1 and reference = 'UTR3914';
-    perform public.cfs_decide_proforma(v2, true, null); perform public.cfs_issue_invoice(v2, 'T3914/2', td);
+    perform pg_temp.ok(v2, true, null); perform public.cfs_issue_invoice(v2, 'T3914/2', td);
     update public.cfs_invoices set status = 'cancelled', cancel_reason = 'Test' where id = v2;
     select sum(left_amount) into adv from public.cfs_advances_left() a where a.id in (select id from public.cfs_advances where customer_id = c1);
     if adv is distinct from 116 or (select count(*) from public.cfs_advances where customer_id = c1) <> 1 then raise exception 'FAIL: an advance after its invoice is cancelled: %', adv; end if;
@@ -568,7 +575,7 @@ begin
     update public.cfs_job_orders set igm_no = 'IGM40' where id = j3; if (select eta || ' ' || igm_no from public.cfs_voyages where id = vo) is distinct from (td + 9) || ' IGM40' then raise exception 'FAIL: an old ETA went back to the voyage'; end if;
     update public.cfs_voyages set eta = td + 10 where id = vo; if not exists (select 1 from public.cfs_jo_events where job_order_id = j1 and detail like '%changed on Vessels and voyages') then raise exception 'FAIL: changed in the master'; end if;
     -- payments
-    v1 := public.cfs_save_invoice(jsonb_build_object('proforma_no', 'PI-3915-1', 'partner_code', 'MSWC', 'customer_id', c1, 'job_order_id', j1, 'invoice_date', td, 'delivery_date', td), ln, '[]'); perform public.cfs_decide_proforma(v1, true, null);
+    v1 := public.cfs_save_invoice(jsonb_build_object('proforma_no', 'PI-3915-1', 'partner_code', 'MSWC', 'customer_id', c1, 'job_order_id', j1, 'invoice_date', td, 'delivery_date', td), ln, '[]'); perform pg_temp.ok(v1, true, null);
     perform pg_temp.no(format('insert into cfs_receipts (tenant_id, invoice_id, received_on, mode, reference, amount, paid_how, tds_amount, advice_path) values (%L, %L, %L, ''UPI'', ''U39'', 10, ''full'', 0, ''x'')', t, v1, td - 1), 'before the job order and the proforma');
     insert into public.cfs_receipts (tenant_id, invoice_id, received_on, mode, reference, amount, paid_how, tds_amount, advice_path) values (t, v1, td, 'NEFT/RTGS', 'UTR-0039', 10, 'full', 0, 'x');
     perform pg_temp.no(format('insert into cfs_receipts (tenant_id, invoice_id, received_on, mode, reference, amount, paid_how, tds_amount, advice_path) values (%L, %L, %L, ''UPI'', ''utr 39'', 10, ''full'', 0, ''x'')', t, v1, td), 'already recorded on this invoice');
@@ -583,6 +590,68 @@ begin
     insert into public.cfs_vendors (tenant_id, zoho_id, name) values (t, 'V3915', 'Sample Vendor 3915') returning id into ve; bl := public.cfs_save_bill(jsonb_build_object('bill_no', 'B39', 'bill_date', td, 'vendor_id', ve), ln); perform set_config('session_replication_role', 'replica', true); update public.cfs_bills set status = 'approved' where id = bl; perform set_config('session_replication_role', 'origin', true);
     insert into public.cfs_bill_payments (tenant_id, bill_id, paid_on, mode, reference, amount) values (t, bl, td, 'NEFT/RTGS', 'OUT39', 10);
     perform pg_temp.no(format('insert into cfs_bill_payments (tenant_id, bill_id, paid_on, mode, reference, amount) values (%L, %L, %L, ''UPI'', ''out-39'', 10)', t, bl, td), 'already recorded on this bill');
+  end;
+  -- 3916: the approval of a proforma
+  declare i1 uuid; i2 uuid; q uuid; q2 uuid; o jsonb; c1 uuid; ln jsonb := '[{"description":"Handling","qty":1,"rate":1000}]'; h jsonb; b1 uuid := '2aee237f-6dc4-4a4a-8fc6-4d77839cd579'; b2 uuid := '382a6c3e-8622-4176-918b-1bd65edb3c9b';
+    k text := 'cfs.invoices.view,cfs.invoices.use,cfs.approvals.view,cfs.approvals.use';
+  begin
+    set constraints all immediate; set constraints all deferred;
+    perform set_config('t.uid', adm::text, true), set_config('t.admin', '1', true);
+    insert into public.cfs_customers (tenant_id, zoho_id, name, state) values (t, 'T3916', 'Sample Importer 3916', 'Maharashtra') returning id into c1;
+    h := jsonb_build_object('partner_code', 'MSWC', 'proforma_no', 'PI-3916-1', 'customer_id', c1, 'invoice_date', td);
+    perform set_config('t.uid', acc::text, true), set_config('t.admin', '', true), set_config('t.keys', k, true);
+    i1 := public.cfs_save_invoice(h, ln); i2 := public.cfs_save_invoice(h || '{"proforma_no":"PI-3916-2"}', '[{"description":"Free","qty":1,"rate":0}]');
+    if public.cfs_proforma_states()->'rows' @> jsonb_build_array(jsonb_build_object('invoice_id', i1, 'status', 'Waiting')) or (public.cfs_proforma_states()->>'approver')::boolean then raise exception 'FAIL: waits before it is sent'; end if;
+    perform pg_temp.no(format('select cfs_proforma_send(%L)', i2), 'zero');
+    q := public.cfs_proforma_send(i1, ' please check '); perform pg_temp.no(format('select cfs_proforma_send(%L)', i1), 'waiting for approval already');
+    if not public.cfs_proforma_states()->'rows' @> jsonb_build_array(jsonb_build_object('invoice_id', i1, 'status', 'Waiting', 'cfs', 'MSWC')) then raise exception 'FAIL: does not wait'; end if;
+    -- the maker with the approvals tick, and an Admin who is not an approver, cannot decide
+    o := public.cfs_proforma_approvals(i1)->0;
+    if (o->>'for_me')::boolean or o->>'sent_note' <> 'please check' or jsonb_array_length(o->'people') <> 2 or not (o->>'sent_by_me')::boolean then raise exception 'FAIL: the request: %', o; end if;
+    perform pg_temp.no(format('select cfs_proforma_decide(%L, true, null, %L)', q, o->>'seen'), 'Only Capt. Sample Approver or Second Approver can');
+    perform set_config('t.uid', adm::text, true), set_config('t.admin', '1', true); perform pg_temp.no(format('select cfs_proforma_decide(%L, true, null, %L)', q, o->>'seen'), 'Only Capt. Sample Approver or Second Approver can');
+    -- rejected by the second one, no reason needed; sent again; the first approves; the other is told it is done
+    perform set_config('t.uid', b2::text, true);
+    if not (public.cfs_proforma_approvals(i1)->0->>'for_me')::boolean or not (public.cfs_proforma_states()->>'approver')::boolean then raise exception 'FAIL: not on the list of the approver'; end if;
+    perform pg_temp.no(format('select cfs_proforma_decide(%L, true, null, ''x'')', q), 'not the one you opened');
+    o := public.cfs_proforma_decide(q, false, null, o->>'seen'); if o->>'result' <> 'rejected' or (select approve_note from public.cfs_invoices where id = i1) <> 'No reason was given.' then raise exception 'FAIL: rejected'; end if;
+    perform set_config('t.uid', acc::text, true), set_config('t.admin', '', true);
+    perform public.cfs_save_invoice(h || jsonb_build_object('id', i1), '[{"description":"Handling","qty":1,"rate":1200}]'); set constraints all immediate; set constraints all deferred;
+    q2 := public.cfs_proforma_send(i1); o := public.cfs_proforma_approvals(i1)->0;
+    if o->>'id' <> q2::text or (o->'before'->'said'->'lines'->0->>'rate')::numeric <> 1000 or (o->'said'->'lines'->0->>'rate')::numeric <> 1200 then raise exception 'FAIL: what changed: %', o; end if;
+    perform set_config('t.uid', b1::text, true), set_config('t.admin', '1', true);
+    if public.cfs_proforma_decide(q2, true, 'ok', o->>'seen')->>'result' <> 'approved' then raise exception 'FAIL: approved'; end if; set constraints all immediate; set constraints all deferred;
+    if (select approved_by_name || (approved_at is not null) from public.cfs_invoices where id = i1) <> 'Capt. Sample Approvertrue' then raise exception 'FAIL: the approval is not on the proforma'; end if;
+    perform set_config('t.uid', b2::text, true); o := public.cfs_proforma_decide(q2, false, null, o->>'seen');
+    if o->>'result' <> 'closed' or o->>'message' not like 'Capt. Sample Approver has approved it already%' or (select approved_at from public.cfs_invoices where id = i1) is null then raise exception 'FAIL: the second answer counts: %', o; end if;
+    if (public.cfs_proforma_approvals(i1)->0->>'for_me')::boolean then raise exception 'FAIL: still on the list of the other'; end if;
+    -- paid on it: still approved. A change to it: not approved any more
+    insert into public.cfs_receipts (tenant_id, invoice_id, received_on, mode, reference, amount, paid_how, tds_amount, advice_path) values (t, i1, td, 'UPI', 'U3916', 10, 'full', 0, 'x'); set constraints all immediate; set constraints all deferred;
+    if (select status from public.cfs_invoice_approvals where id = q2) <> 'Approved' then raise exception 'FAIL: a payment takes the approval away'; end if;
+    update public.cfs_invoices set remarks = 'changed past the form' where id = i1; set constraints all immediate; set constraints all deferred;
+    if (select status from public.cfs_invoice_approvals where id = q2) <> 'Changed' or (select approved_at from public.cfs_invoices where id = i1) is not null then raise exception 'FAIL: changed and still approved'; end if;
+    -- waiting, saved with other figures: closed. Saved with the same: still waits. Taken back, and deleted
+    perform public.cfs_save_invoice(h || '{"proforma_no":"PI-3916-2"}' || jsonb_build_object('id', i2), ln); q := public.cfs_proforma_send(i2);
+    perform public.cfs_save_invoice(h || '{"proforma_no":"PI-3916-2"}' || jsonb_build_object('id', i2), ln); set constraints all immediate; set constraints all deferred;
+    if (select status from public.cfs_invoice_approvals where id = q) <> 'Waiting' then raise exception 'FAIL: saved without a change'; end if;
+    perform public.cfs_save_invoice(h || '{"proforma_no":"PI-3916-2"}' || jsonb_build_object('id', i2), '[{"description":"Handling","qty":2,"rate":1000}]'); set constraints all immediate; set constraints all deferred;
+    if (select status from public.cfs_invoice_approvals where id = q) <> 'Changed' then raise exception 'FAIL: a change while it waits'; end if;
+    if public.cfs_proforma_decide(q, true, null, 'x')->>'result' <> 'closed' then raise exception 'FAIL: decided after a change'; end if;
+    q := public.cfs_proforma_send(i2); perform public.cfs_proforma_take_back(q); perform pg_temp.no(format('select cfs_proforma_take_back(%L)', q), 'not waiting any more');
+    q := public.cfs_proforma_send(i2); perform public.cfs_delete_invoice(i2, 'x'); set constraints all immediate; set constraints all deferred;
+    if (select status from public.cfs_invoice_approvals where id = q) <> 'Withdrawn' then raise exception 'FAIL: a deleted one waits'; end if;
+    -- who approves: Admins only, by an Admin only; a suspended one does not count
+    perform pg_temp.no(format('select cfs_approvers_set(array[%L]::uuid[])', acc), 'active Admin'); perform pg_temp.no('select cfs_approvers_set(''{}'')', 'at least one');
+    update public.profiles set status = 'Suspended' where id = b1; if jsonb_array_length(public.cfs_approvers_info()->'approvers') <> 1 then raise exception 'FAIL: a suspended approver'; end if; update public.profiles set status = 'Active' where id = b1;
+    perform public.cfs_approvers_set(array[b2]); if public.cfs_approvers_info()->'approvers'->0->>'name' <> 'Second Approver' or jsonb_array_length(public.cfs_approvers_info()->'admins') < 2 then raise exception 'FAIL: approvers set'; end if;
+    perform set_config('t.uid', b1::text, true); q := public.cfs_proforma_send(i1); perform pg_temp.no(format('select cfs_proforma_decide(%L, true, null, null)', q), 'Only Second Approver can');
+    perform set_config('t.uid', acc::text, true), set_config('t.admin', '', true); perform pg_temp.no(format('select cfs_approvers_set(array[%L]::uuid[])', b1), 'Only an Admin');
+    -- the yard sees nothing; nobody reaches the tables; another company has nothing
+    perform set_config('t.uid', ops::text, true), set_config('t.keys', k_ops, true);
+    perform pg_temp.no('select cfs_proforma_approvals()', 'Not allowed'); perform pg_temp.no(format('select cfs_proforma_send(%L)', i1), 'Only someone who makes'); if jsonb_array_length(public.cfs_proforma_states()->'rows') <> 0 then raise exception 'FAIL: the yard sees them'; end if;
+    set local role authenticated; perform pg_temp.no('select 1 from cfs_invoice_approvals', 'permission denied'); perform pg_temp.no('update cfs_approvers set sort = 1', 'permission denied'); reset role;
+    perform set_config('t.uid', b2::text, true), set_config('t.admin', '1', true), set_config('t.tenant', (select id::text from public.tenants where company_kind = 'rks'), true);
+    perform pg_temp.no('select cfs_proforma_approvals()', 'Not allowed'); perform pg_temp.no(format('select cfs_proforma_decide(%L, true, null, null)', q), 'Only an approver'); perform set_config('t.tenant', '', true);
   end;
 end $$;
 rollback;
