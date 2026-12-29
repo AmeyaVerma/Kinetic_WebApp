@@ -24,6 +24,9 @@ import {
   partyTexts, podIsPol, pricedLine, sailedBeforeBooking, transitDays, wholeNumber,
   agentAsked, withAskedAgents, type NvForm, type NvPick, type NvStep,
 } from './nvoccRules'
+import { packagesProblem, transitNote } from '../../lib/bookingChecks'
+import { CountBox } from '../booking/CountBox'
+import { SameJobNote } from '../booking/SameJobNote'
 import { FreeDaysFields, freeSummary, typedRows, useStandardFree, type StandardFree } from './FreeDaysFields'
 
 interface Props {
@@ -276,7 +279,7 @@ export function NewBookingWizard({ open, onClose, onCreated, draft, fromEnquiry,
           </div>
           <aside className="space-y-4">
             <CustomerCheck customer={form.customer} admin={admin} />
-            {!admin && <LastBooking booking={last} customer={form.customer} onUse={(patch) => { dirty.current = true; setForm((f) => ({ ...f, ...patch(f) })) }} />}
+            <LastBooking booking={last} customer={form.customer} onUse={(patch) => { dirty.current = true; setForm((f) => ({ ...f, ...patch(f) })) }} />
             {!admin && <p className="bk-caption">Rates are added by an Admin after you save.</p>}
           </aside>
         </div>
@@ -437,6 +440,7 @@ function RouteStep({ form, set }: { form: NvForm; set: SetFn }) {
         </Field>
         <Field label="ETA" error={form.etd && form.eta && form.eta < form.etd ? 'ETA cannot be before ETD.' : undefined}>
           <DateInput value={form.eta} onChange={(v) => set('eta', v)} aria-label="ETA" min={form.etd || undefined} />
+          {transitNote(form.etd, form.eta) && <p className="mt-1 text-[11px] text-accent-orange" role="status">{transitNote(form.etd, form.eta)}</p>}
         </Field>
         <Field label="Transit days" note={!form.transit.trim() ? (computed !== null ? `Worked out from ETD and ETA: ${computed} days.` : 'Worked out from ETD and ETA once both are set, or type it.') : undefined}>
           <input className="bk-input" inputMode="numeric" value={form.transit} placeholder={computed !== null ? String(computed) : ''} onChange={(e) => set('transit', e.target.value.replace(/[^0-9]/g, '').slice(0, 3))} />
@@ -460,8 +464,7 @@ function ContainersStep({ form, set, free, msds, setMsds }: { form: NvForm; set:
           <p className="bk-label">Containers * <span className="bk-caption">(one line per type: how many x type)</span></p>
           {lines.map((l, i) => (
             <div key={i} className="flex flex-wrap items-center gap-2">
-              <input className="bk-input w-20" inputMode="numeric" aria-label="How many containers of this type" value={l.count}
-                onChange={(e) => upd(i, { count: e.target.value.replace(/[^0-9]/g, '').slice(0, 3) })} />
+              <CountBox className="bk-input w-20" value={l.count} max={999} allowEmpty onChange={(v) => upd(i, { count: v })} />
               <span className="bk-caption">x</span>
               <div className="w-48">
                 <MasterPicker master="container_type" value={l.type} onPick={(p) => upd(i, { type: p.name })} onClear={() => upd(i, { type: '' })} placeholder="20GP, 40HC" />
@@ -493,8 +496,8 @@ function ContainersStep({ form, set, free, msds, setMsds }: { form: NvForm; set:
       <BkCard title="Cargo">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <Field label="Commodity *"><input className="bk-input" value={form.commodity} onChange={(e) => set('commodity', e.target.value)} /></Field>
-          <Field label="Packages">
-            <input className="bk-input" inputMode="numeric" value={form.packages} onChange={(e) => set('packages', e.target.value.replace(/[^0-9]/g, ''))} />
+          <Field label="Packages" error={packagesProblem(form.packages) ?? undefined}>
+            <input className="bk-input" inputMode="numeric" value={form.packages} onChange={(e) => set('packages', e.target.value)} />
           </Field>
           <Field label="Package type">
             {/* Siddharth, 21 Dec (match RKS): type-ahead, common types first, "Add to master" when it is not there */}
@@ -591,6 +594,7 @@ function Review({ form, admin, msds, free }: { form: NvForm; free: StandardFree;
           <div key={k}><dt className="bk-label">{k}</dt><dd className="text-[13px]">{v || <span className="bk-muted">-</span>}</dd></div>
         ))}
       </dl>
+      <SameJobNote kind="nvocc" customer={form.customer} direction={form.direction} pol={form.loading} pod={form.destination} etd={form.etd} />
       {pend.length > 0 && <p className="bk-note bk-note-warn mt-3">Waiting for an Admin's approval in the masters: {pend.join(', ')}. They can be used now.</p>}
       {form.direction !== 'Import' && (!form.emptyYard.name || !form.surveyor.name) && <p className="bk-caption mt-3">The empty container yard and the surveyor are needed before the CRO goes out.</p>}
       {admin
@@ -638,7 +642,7 @@ function CustomerCheck({ customer, admin }: { customer: NvPick; admin: boolean }
   )
 }
 
-/** Staff: the last NVOCC booking for this customer, with Use these details (fills only empty fields; no money). */
+/** The last NVOCC booking for this customer, with Use these details (fills only empty fields; no money). */
 function LastBooking({ booking: b, customer, onUse }: { booking: Booking | null; customer: NvPick; onUse: (patch: (f: NvForm) => Partial<NvForm>) => void }) {
   const [used, setUsed] = useState(false)
   const [agents, setAgents] = useState<Record<string, string>>({})

@@ -7,6 +7,7 @@ import { EditableDateOnlyPill, EditableWallTimePill } from '../ui/EditableDatePi
 import type { Booking, VesselLeg } from '../../lib/types'
 import { KL_VOYAGE_TIMES, klVoyageLabel, legFromVoyage, useKlVoyages, type KlVoyage } from '../kinetic/klVoyage'
 import { KlVoyageModal } from '../kinetic/KlVoyageModal'
+import { legNotes, transitProblem } from '../../lib/bookingChecks'
 
 const EMPTY_LEG: Omit<VesselLeg, 'id'> = {
   vesselId: null,
@@ -114,6 +115,7 @@ export function VesselLegsSection({
             index={i}
             removable={legs.length > 1 && !readOnly}
             readOnly={readOnly}
+            bookingRef={booking.bookingRef}
             onChange={(patch) => updateLeg(leg.id, patch)}
             onRemove={() => removeLeg(leg.id)}
           />
@@ -128,6 +130,7 @@ function VesselLegCard({
   index,
   removable,
   readOnly,
+  bookingRef,
   onChange,
   onRemove,
 }: {
@@ -135,6 +138,7 @@ function VesselLegCard({
   index: number
   removable: boolean
   readOnly?: boolean
+  bookingRef: string
   onChange: (patch: Partial<VesselLeg>) => void
   onRemove: () => void
 }) {
@@ -154,6 +158,21 @@ function VesselLegCard({
   }
   const linked = voyages.find((v) => v.id === leg.voyageId) ?? null
   const typedOnly = !leg.voyageId && (leg.voyageNo ?? '').trim() ? (leg.voyageNo ?? '').trim() : ''
+
+  // who moves along: the other open bookings on this voyage, by name
+  const [others, setOthers] = useState<string[]>([])
+  const voyageId = linked?.id ?? null
+  useEffect(() => {
+    setOthers([])
+    if (!voyageId || readOnly) return
+    let live = true
+    void Promise.resolve(supabase.from('bookings').select('booking_ref, cancelled, voided, workflow_status').eq('voyage_id', voyageId).neq('booking_ref', bookingRef).order('booking_ref').limit(200)).then(({ data }) => {
+      if (live) setOthers(((data as { booking_ref: string; cancelled: boolean | null; voided: boolean | null; workflow_status: string | null }[] | null) ?? []).filter((b) => !b.cancelled && !b.voided && b.workflow_status !== 'Closed').map((b) => b.booking_ref))
+    }, () => undefined)
+    return () => { live = false }
+  }, [voyageId, readOnly, bookingRef])
+  const wrong = readOnly ? null : transitProblem(leg.etdOrigin, leg.etaDestination)
+  const notes = readOnly ? [] : legNotes(leg)
 
   // The port of this leg, from the Ports master. On a later leg it prints as the transhipment place on the BL.
   const [portName, setPortName] = useState('')
@@ -225,7 +244,7 @@ function VesselLegCard({
             {!readOnly && <option value="__add__" className="bg-white text-[#0F172A]">+ Add a new voyage…</option>}
           </select>
           {linked && !readOnly && (
-            <p className="mt-1 text-[10px] text-muted">A change to a date or cut-off here changes the voyage and every open booking on it.</p>
+            <p className="mt-1 text-[10px] text-muted">A change to a date or cut-off here changes the voyage and every open booking on it{others.length ? `: ${others.slice(0, 6).join(', ')}${others.length > 6 ? ` and ${others.length - 6} more` : ''}` : ''}.</p>
           )}
         </label>
         <KlVoyageModal
@@ -272,6 +291,8 @@ function VesselLegCard({
           />
         ))}
       </div>
+      {wrong && <p className="mt-2 text-[12px] font-medium text-accent-coral" role="alert" data-testid="leg-wrong">{wrong}</p>}
+      {notes.map((n) => <p key={n} className="mt-2 text-[12px] font-medium text-accent-orange" role="status" data-testid="leg-note">{n}</p>)}
     </div>
   )
 }

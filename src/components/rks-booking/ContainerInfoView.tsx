@@ -13,7 +13,8 @@ import { BkCard, bkDate } from './ui'
 import { ContainerPanel } from './ContainerPanel'
 import { OneDocFlagFor } from './OneDocFlag'
 import { samePlace } from '../../lib/rksPendency'
-import { useFfKind } from '../../lib/company'
+import { Link } from 'react-router-dom'
+import { useCompanyKind, useFfKind } from '../../lib/company'
 import { useFeature } from '../../lib/features'
 import { CLOSED_DATES_NOTE, bookingLockedFor } from '../../lib/bookingLock'
 import { useClosedDateGrant } from '../../lib/closedDateGrant'
@@ -52,6 +53,7 @@ export function ContainerInfoView({ shipment: f }: { shipment: FfShipment }) {
         <div className="space-y-4">
           {isRks && <OneDocFlagFor ffId={f.dbId} />}
           {isRks && <ContainerCountNote shipment={f} />}
+          {isRks && <NvoccBoxNote shipment={f} />}
           <FfContainersEditor shipment={f} hideDates />
           {f.bookingType === 'Export' && <RksCroSection />}
         </div>
@@ -74,6 +76,22 @@ function ContainerCountNote({ shipment: f }: { shipment: FfShipment }) {
   }, [f.dbId, f.numberOfContainers])
   const note = n == null ? '' : containerCountNote(saidContainers(f.numberOfContainers), n)
   return note ? <p role="status" data-testid="container-count-note" className="rounded-btn border border-accent-orange px-3 py-2 text-[13px] text-heading">{note}</p> : null
+}
+
+/** Kinetic (SQL 4040): a container here that is also on an open NVOCC booking. Said, never blocked. Silent before the SQL is run. */
+function NvoccBoxNote({ shipment: f }: { shipment: FfShipment }) {
+  const kinetic = useCompanyKind() === 'kinetic'
+  const [on, setOn] = useState<{ container_no: string; booking_ref: string }[]>([])
+  useEffect(() => {
+    if (!kinetic || !f.dbId) return
+    let live = true
+    const read = () => void Promise.resolve(supabase.rpc('nvocc_boxes_on', { p_ff: f.dbId })).then(({ data }) => { if (live && Array.isArray(data)) setOn(data as { container_no: string; booking_ref: string }[]) }, () => undefined)
+    read()
+    const t = setInterval(read, 20_000)
+    return () => { live = false; clearInterval(t) }
+  }, [kinetic, f.dbId])
+  if (!on.length) return null
+  return <p role="status" data-testid="nvocc-box-note" className="rounded-btn border border-accent-orange px-3 py-2 text-[13px] text-heading">{on.map((x, i) => <span key={x.container_no}>{i ? ', ' : ''}{x.container_no} is on the open NVOCC booking <Link to={`/nvocc/${x.booking_ref}`} className="text-link hover:underline">{x.booking_ref}</Link></span>)}. Check the container number.</p>
 }
 
 function ContainerDates({ shipment: f }: { shipment: FfShipment }) {

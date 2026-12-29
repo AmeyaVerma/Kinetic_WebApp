@@ -1,3 +1,4 @@
+import { agreeWords } from '../../lib/bookingChecks'
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { AlertTriangle, CheckCircle2, HelpCircle, MapPin, Minus, RotateCw, ShieldAlert } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
@@ -231,14 +232,15 @@ function SlotBlock({ slot, check, facts, busy, progress, canRead, onRead, onShow
   // 19 Dec: the unread fields a person can show on the page, in the order of the table
   const toShow: Unread[] = rows.flatMap((r) => { const fd = r.status === 'could not read' ? unreadField(r.key) : null; return fd ? [{ slot, field: fd, label: TEACH_LABEL[fd] ?? r.label }] : [] })
   const [open, setOpen] = useState(diffs > 0)
+  const said = agreeWords(rows, 'Matches the booking')
   const method = read?._method === 'ocr' || check?.method === 'ocr' ? 'scan read by OCR' : 'read from the PDF text'
   return (
-    <div className={`rounded-btn border ${diffs ? 'border-accent-coral/50' : unread ? 'border-wa/50' : 'border-line'} bg-surface`} data-testid={`bl-check-${slot}`}>
+    <div className={`rounded-btn border ${diffs ? 'border-accent-coral/50' : unread || (check && said.tone === 'warn') ? 'border-wa/50' : 'border-line'} bg-surface`} data-testid={`bl-check-${slot}`}>
       <div className="flex flex-wrap items-center gap-2 px-3 py-2">
         <button type="button" className="flex flex-1 flex-wrap items-center gap-2 text-left" onClick={() => setOpen(!open)} disabled={!check}>
           <span className="text-[13px] font-semibold text-heading">{slot}</span>
           {check
-            ? <span className={`text-[12px] ${diffs ? 'text-accent-coral' : unread ? 'text-wa' : 'text-ok'}`}>{diffs ? `${diffs} difference${diffs === 1 ? '' : 's'} with the booking` : 'Matches the booking'}{unread ? ` · ${unread} could not read` : ''}</span>
+            ? <span className={`text-[12px] ${WORDS_TONE[said.tone]}`} data-testid={`bl-said-${slot}`}>{said.text}</span>
             : <span className="text-[12px] text-muted">Uploaded, not read yet</span>}
           {check && <span className="text-[11px] text-muted">{method} · {check.created_by_name ?? ''} {bkDateTime(check.created_at)}</span>}
         </button>
@@ -301,12 +303,15 @@ function SeenLine({ check, slot, onSeen }: { check: BlCheck; slot: string; onSee
   )
 }
 
+const WORDS_TONE = { bad: 'text-accent-coral', warn: 'text-wa', ok: 'text-ok' } as const
+
 function HblMbl({ h, m, fill, second, onShow }: { h: BlRead; m: BlRead; fill: FillResult | null; second: 'MBL' | 'SI'; onShow?: (list: Unread[], from?: number) => void }) {
   const rows = useMemo(() => (second === 'SI' ? compareHblSi(cleanRead(h), cleanRead(m)) : compareHblMbl(cleanRead(h), cleanRead(m))), [h, m, second])
   const diffs = rows.filter((r) => r.status === 'differs').length
+  const said = agreeWords(rows.map((r) => ({ status: r.status === 'not on booking' ? 'could not read' : r.status })), 'They agree')
   return (
     <details className={`rounded-btn border ${diffs ? 'border-accent-coral/50' : 'border-line'} bg-surface`} open={diffs > 0} data-testid="bl-check-hbl-mbl">
-      <summary className="cursor-pointer px-3 py-2 text-[12.5px]"><span className="font-semibold text-heading">HBL against {second}</span> <span className={diffs ? 'text-accent-coral' : 'text-ok'}>{diffs ? `${diffs} difference${diffs === 1 ? '' : 's'}` : 'They agree'}</span></summary>
+      <summary className="cursor-pointer px-3 py-2 text-[12.5px]"><span className="font-semibold text-heading">HBL against {second}</span> <span className={WORDS_TONE[said.tone]} data-testid="bl-said-hbl-mbl">{said.text}</span></summary>
       <div className="overflow-x-auto">
       <table className="w-full border-t border-line text-left text-[12px]">
         <thead><tr className="text-[10.5px] uppercase tracking-wide text-muted"><th className="w-6 px-2" /><th className="py-1 font-medium">Field</th><th className="py-1 font-medium">HBL</th><th className="py-1 font-medium">{second}</th></tr></thead>

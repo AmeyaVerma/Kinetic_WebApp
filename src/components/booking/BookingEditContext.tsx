@@ -15,6 +15,9 @@ import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import type { Booking } from '../../lib/types'
 import { useCompanyKind } from '../../lib/company'
 import { useAccess } from '../../lib/access'
+import { BAD_DATE, badDateLeft } from '../../lib/bookingChecks'
+import { askText } from '../ui/askText'
+import { bkDateTime } from '../rks-booking/ui'
 
 /**
  * Edit / Save for a saved booking.
@@ -144,6 +147,8 @@ export function BookingEditProvider({
   )
 
   const save = useCallback(async () => {
+    // a date box still holding something that is no date: nothing is saved, so the box is not emptied without a word
+    if (badDateLeft()) { setError(BAD_DATE); return }
     const fields = Object.keys(draft) as (keyof Booking)[]
     if (fields.length === 0) {
       setEditing(false)
@@ -159,7 +164,15 @@ export function BookingEditProvider({
     setSaving(true)
     setError(null)
     try {
-      await saveBookingEdits(booking.id, draft, user?.name ?? (isAdmin ? 'Admin' : 'Staff'), baseVersion.current)
+      const write = (reason?: string) => saveBookingEdits(booking.id, draft, user?.name ?? (isAdmin ? 'Admin' : 'Staff'), baseVersion.current, reason)
+      const wantsReason = (e: unknown) => e instanceof Error && /has an invoice.*reason/i.test(e.message)
+      try { await write() } catch (e) {
+        // SQL 4040: a customer, port or Import/Export changed after the invoice needs a reason, kept in the history (as on freight bookings)
+        const why = wantsReason(e) ? await askText('This booking has an invoice.', { label: 'Reason for changing the customer, a port or Import/Export', okLabel: 'Save' }) : null
+        if (!why) throw e
+        // the same words as the last time are the same reason to the database: the time makes them new
+        try { await write(why) } catch (again) { if (!wantsReason(again)) throw again; await write(`${why} (${bkDateTime(new Date())})`) }
+      }
       setDraft({})
       setEditing(false)
     } catch (e) {
