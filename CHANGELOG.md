@@ -2,6 +2,16 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 29 Dec 2026: Siddharth can approve for Seema and Capt. Khurana
+
+Built in Kin/Rks Dev (`kr/083`). RKS and Kinetic.
+
+- **083** On an invoice waiting for approval Siddharth picks whose approval it is inside the Approve button: Siddharth (default), Seema or Capt. Khurana. The own approval counts only as the own one, the order of the approvers stays, and the record says for whom and by whom. Nobody else has the list.
+
+**Live steps:** SQL 4044 first, then the website.
+
+**Roll back:** revert the merge commit of `kr/083`, then `4044_undo.sql` if the database part has to go too (it stops when data was already typed).
+
 ## 29 Dec 2026: amounts in the RKS blue and red
 
 Built in Kin/Rks Dev (`kr/081`). RKS and Kinetic.
