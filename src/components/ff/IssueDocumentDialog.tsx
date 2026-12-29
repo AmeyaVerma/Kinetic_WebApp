@@ -30,6 +30,9 @@ type FcBody = Omit<FcPayload, 'number' | 'issue_date' | 'issued_by' | 'issued_at
 const FromBooking = ({ value, base, show = base, onUse, name }: { value: string; base?: string; /** the base as it prints */ show?: string; onUse: (v: string) => void; name: string }) => base === undefined || value.trim() === base.trim() ? null : base.trim()
   ? <p className="mt-0.5 text-[11px] text-wa">The booking says {show}. <button type="button" className="font-semibold underline" aria-label={`Use the booking's value for ${name}`} onClick={() => onUse(show ?? base)}>Use it</button></p>
   : <p className="mt-0.5 text-[11px] text-muted">The booking has nothing here.</p>
+/** Where the count of the free days starts; an issued notice keeps its own until the booking's is taken. */
+const countFrom = (b: CanBody) => ({ discharge_iso: b.discharge_iso, free_from: b.free_from, free_time_est: b.free_time_est })
+const freeEnd = (b: CanBody) => deriveFreeTime(b).free_time_ends
 const plain = (label: string) => label.replace(/\s*\*$/, '')
 type FieldProps = { label: string; value: string; onChange: (v: string) => void; wide?: boolean; hint?: string; base?: string }
 const Field = ({ label, value, onChange, wide, hint, base }: FieldProps) => (
@@ -296,7 +299,7 @@ export function IssueDocumentDialog({ kind, shipment, onClose, onIssued }: { kin
                   <Field label="IGM no. / date" value={can.igm} base={cb?.igm} onChange={setC('igm')} />
                   <Field label="IGM item no." value={can.igm_item} base={cb?.igm_item} onChange={setC('igm_item')} />
                   <Field label="Free days (a number)" value={can.free_days_n ?? ''} base={cb?.free_days_n ?? ''} onChange={(v) => setC('free_days_n')(v.replace(/[^0-9]/g, '').slice(0, 3))} hint={can.free_from ? `Counted from the ${can.free_from}` : 'Counted from the discharge date'} />
-                  <div className="text-[11px] text-muted">{can.free_time_est ? 'Free time ends (est.)' : 'Free time ends'}<p className="mt-0.5 rounded-input border border-line bg-surface-2/50 px-3 py-1.5 text-[13px] text-heading">{deriveFreeTime(can).free_time_ends || '—'}</p><span className="mt-0.5 block text-[10px]">{can.free_time_est ? 'Estimated from the POD ETA until the discharge date (Arrived at POD) is ticked' : can.free_from ? 'As the booking counts it' : 'From the discharge date'}; the first day counts</span></div>
+                  <div className="text-[11px] text-muted">{can.free_time_est ? 'Free time ends (est.)' : 'Free time ends'}<p className="mt-0.5 rounded-input border border-line bg-surface-2/50 px-3 py-1.5 text-[13px] text-heading">{deriveFreeTime(can).free_time_ends || '—'}</p><span className="mt-0.5 block text-[10px]">{can.free_time_est ? 'Estimated from the POD ETA until the discharge date (Arrived at POD) is ticked' : can.free_from ? `From the ${can.free_from}` : 'From the discharge date'}; the first day counts</span>{cb && freeEnd(can) !== freeEnd({ ...can, ...countFrom(cb) }) && <FromBooking value={freeEnd(can)} base={freeEnd({ ...can, ...countFrom(cb) })} onUse={() => setCan((c) => c && ({ ...c, ...countFrom(cb) }))} name="Free time ends" />}</div>
                   <Field label="CFS / terminal" value={can.cfs} base={cb?.cfs} onChange={setC('cfs')} />
                   <Field label="Empty return yard" value={can.empty_yard} base={cb?.empty_yard} onChange={setC('empty_yard')} />
                   <Field label="Port of loading" value={can.pol} base={cb?.pol} onChange={setC('pol')} />
