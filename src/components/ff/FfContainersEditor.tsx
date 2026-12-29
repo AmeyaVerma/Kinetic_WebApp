@@ -266,7 +266,7 @@ export function FfContainersEditor({ shipment, hideDates }: { shipment: FfShipme
   const cur = rows.find((r) => r.id === editing)
   const changed = (now: unknown, typed: string) => typed.trim() !== '' && String(now ?? '') !== typed.trim()
   // what cannot be true is not saved (only what is typed now: an older figure does not stop another field); the rest is an amber line
-  const draftProblems = [changed(cur?.packages, draft.packages) ? packagesProblem(draft.packages) : null, weightProblem(draft.net, 'A net weight'), weightProblem(draft.gross, 'A gross weight'),
+  const draftProblems = [changed(cur?.packages, draft.packages) ? packagesProblem(draft.packages) : null, changed(cur?.net_weight_kg, draft.net) ? weightProblem(draft.net, 'A net weight') : null, changed(cur?.gross_weight_kg, draft.gross) ? weightProblem(draft.gross, 'A gross weight') : null,
     draftTare == null && changed(cur?.vgm_kg, draft.vgm) ? vgmProblem(draft.vgm) : null, changed(cur?.tare_kg, draft.tare) ? weightProblem(draft.tare, 'A tare weight') : null].filter((p): p is string => !!p)
   const sealBoxes = rows.map((r, i) => ({ id: r.id, name: shownNo(r.container_no) ?? `row ${i + 1}`, seal: r.seal_no, custom: r.custom_seal_no }))
   const draftDoubts = editing && !draftProblems.length ? [sealElsewhere(sealBoxes, editing, 'seal', draft.seal), sealElsewhere(sealBoxes, editing, 'custom', draft.custom),

@@ -40,6 +40,8 @@ assert.deepEqual(a.map((b) => [b.no, b.type, b.seal, b.packages, b.net, b.gross,
 // no headings: number, type, seal, packages, net, gross, with tabs or spaces
 assert.deepEqual(readBoxList(`${N[0]}\t20GP\tSL9\t100\t18000\t18400`).map((b) => [b.type, b.seal, b.packages, b.net, b.gross])[0], ['20GP', 'SL9', '100', '18000', '18400'])
 assert.deepEqual(readBoxList(`${N[0]} SL9 100 18400`).map((b) => [b.type, b.seal, b.packages, b.net, b.gross])[0], ['', 'SL9', '100', '', '18400'])
+// a Customer column is not a custom seal, and a seal that looks like a container number stays a seal
+assert.deepEqual(readBoxList(`Container No\tCustomer\tCustoms Seal\tSeal No\tGross Wt\n${N[0]}\tTEST CO\tC77\tMAEU1234567\t18000`).map((b) => [b.no, b.custom, b.seal, b.gross, b.problem]), [[N[0], 'C77', 'MAEU1234567', '18000', null]])
 // numbers alone, however they are parted
 for (const t of [N.join('\n'), N.join(' '), N.join(', '), N.join('\t')]) { const l = readBoxList(t); assert.deepEqual(l.map((b) => b.no), N, t); assert.ok(numbersOnly(l)) }
 // a wrong line is told, not dropped and not guessed
@@ -72,7 +74,7 @@ assert.deepEqual(emptyOffload([box('a', '2027-01-03'), box('b', '2026-12-20')], 
 const steps = boxSteps('Import')
 assert.deepEqual(klDateDoubts([{ no: 'K1', d: { discharge: '2026-12-15', delivery: '2026-12-16' } }], steps, '2026-12-13'), [])
 assert.match(klDateDoubts([{ no: 'K1', d: { discharge: '2026-12-01' } }, { no: 'K2', d: { discharge: '2026-12-01' } }], steps, '2026-12-13T00:00:00')[0], /Discharged 01\/12\/2026 is before the ETD 13\/12\/2026 on K1, K2/)
-assert.match(klDateDoubts([{ no: 'K1', d: { delivery: '2026-12-16' } }], steps, null)[0], /still shows it on the vessel/)
+assert.match(klDateDoubts([{ no: 'K1', d: { delivery: '2026-12-16' } }], steps, null)[0], /does not show it as landed or back/)
 assert.deepEqual(klDateDoubts([{ no: 'K1', d: { delivery: '2026-12-16', port_in: '2026-12-15' } }, { no: 'K2', d: { empty_return: '2026-12-16' }, old: true }], steps, null), [])
 // a time as people type it
 assert.deepEqual(['14:30', '1430', '14.30', '9', '930', '2:30 pm', '12 am', '', '25:00', '12:61', 'noon', '13 pm'].map(readClock), ['14:30', '14:30', '14:30', '09:00', '09:30', '14:30', '00:00', '', null, null, null, null])

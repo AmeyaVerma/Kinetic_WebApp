@@ -26,15 +26,22 @@ SQL 4035 (`4035_container_dates.sql`) first, then the website. Three functions: 
 ## Functions to deploy
 None.
 
+## Corrected in the second check
+- Paste: a heading "Customer" is not taken for the custom seal, and a seal that looks like a container number stays a seal when the list has headings.
+- An empty return in the future is also not counted as back in the tracker lists and in the customer's status line.
+- The amber line for a blank Discharged date says what the fleet really shows.
+- Manifest filing rows on the Kinetic Shipment tab keep their order after a save.
+- A weight that was already saved wrongly does not block another change in the same row; only what is typed now is checked.
+- "Enter dates" does not open the card again later, and an old VGM message goes away when a new figure is typed.
+
 ## Tested
 - Type check and website build.
-- Rule tests: mnr (with the new container list cases), ui, home, cutoff, lifecycle, kinetic, morning, nvlist, lists, release/migrations.
-- Database, on a local copy: `tests/mnr/container-dates-db.sql`, `tests/kinetic/boxes-follow-db.sql`, `tests/kinetic/fleet-follows-db.sql`. SQL 4035 run, refused a second time, undone, and run again.
-- In the browser, before and after, RKS and Kinetic, desktop and phone width: every change listed above, except those below.
+- Rule tests: mnr, home, cutoff, lifecycle, kinetic, morning, nvlist; ui and lists file by file; release/migrations.
+- Database, on a local copy: `tests/mnr/container-dates-db.sql` passes. `tests/kinetic/boxes-follow-db.sql` and `tests/kinetic/fleet-follows-db.sql` pass once the test records left in the copy by earlier runs are cleared. SQL 4035 run, refused a second time, undone to the exact old functions, and run again.
+- In the browser, RKS and Kinetic, desktop, and phone width for the dates.
 
 ## Not tested
-- The amber VGM line against the gross weight or the plate, on screen (its rule has a test).
-- Saving a cut-off date and time through the browser (the fields were seen, the reading of the clock has a test).
+- The tracker lists and the customer's status line with a future empty return were not opened on screen (the status line has a rule test).
 - `tests/release/sql-syntax.sh` could not run on the test machine.
 - `tests/kinetic/whole-way-db.sql` stops at the customer's approval of the BL draft. It stops at the same place without SQL 4035.
 

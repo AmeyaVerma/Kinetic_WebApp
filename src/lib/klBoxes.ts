@@ -63,7 +63,7 @@ export const askedStep = (text: string | null | undefined): string | null => {
 }
 
 /** Dates that can be right but usually are not (a line under the table, never a stop): a step after the sailing dated before the ETD, and a container that is
- *  delivered or back while its discharge is blank, which leaves it on the vessel in the fleet. */
+ *  delivered or back while its discharge is blank, so the fleet, which follows the dates in order, stays behind (on the vessel, or before it). */
 export function klDateDoubts(boxes: { no: string; d: Record<string, string>; old?: boolean }[], steps: BoxStep[], etd: string | null | undefined): string[] {
   const out: string[] = []
   const list = (nos: string[]) => nos.slice(0, 4).join(', ') + (nos.length > 4 ? ` and ${nos.length - 4} more` : '')
@@ -73,7 +73,7 @@ export function klDateDoubts(boxes: { no: string; d: Record<string, string>; old
     for (const [d, nos] of [...by].sort()) out.push(`${s.label} ${dmy(d)} is before the ETD ${dmy(etd)} on ${list(nos)}. Check the date, or the ETD if the ship left earlier.`)
   }
   const onShip = boxes.filter((b) => !b.old && (b.d.delivery || b.d.empty_return) && !b.d.discharge && !b.d.port_in).map((b) => b.no)
-  if (onShip.length) out.push(`Discharged is blank on ${list(onShip)}, so the fleet still shows ${onShip.length === 1 ? 'it' : 'them'} on the vessel and no free days are counted. Enter the Discharged date.`)
+  if (onShip.length) out.push(`Discharged is blank on ${list(onShip)}, so the fleet does not show ${onShip.length === 1 ? 'it' : 'them'} as landed or back, and no free days are counted. Enter the Discharged date.`)
   return out
 }
 

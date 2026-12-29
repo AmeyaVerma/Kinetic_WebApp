@@ -14,7 +14,7 @@ const TYPE = /^(20|22|40|42|45)\s?'?\s?(FT)?\s?([A-Z][A-Z0-9]{0,3}|\d{0,1})?$/i
 const clean = (v: string) => v.replace(/\s+/g, ' ').trim()
 /** The heading of a column. Order matters: "Custom seal" before "Seal", "Net" and "Gross" before "Container". */
 const heading = (h: string): Field =>
-  /custom/i.test(h) ? 'custom' : /seal/i.test(h) ? 'seal' : /gross|\bgr\.?\s*w|\bg\.?\s?w/i.test(h) ? 'gross' : /\bnet|\bnt\.?\s*w|\bn\.?\s?w/i.test(h) ? 'net' : /tare|vgm|cbm|volume|\bcargo/i.test(h) ? 'skip'
+  /customs?\b.*seal|seal.*\bcustoms?\b|^customs?$/i.test(h) ? 'custom' : /seal/i.test(h) ? 'seal' : /gross|\bgr\.?\s*w|\bg\.?\s?w/i.test(h) ? 'gross' : /\bnet|\bnt\.?\s*w|\bn\.?\s?w/i.test(h) ? 'net' : /tare|vgm|cbm|volume|\bcargo/i.test(h) ? 'skip'
   : /pack|pkg|qty|quantity|ctn|carton|pcs|pieces/i.test(h) ? 'packages' : /type|size/i.test(h) ? 'type' : /cont|cntr|box|equip/i.test(h) ? 'no' : 'skip'
 /** Tabs first (Excel), then ; or |, then commas that are not inside a number, then spaces. */
 function cells(line: string): string[] {
@@ -47,8 +47,9 @@ export function readBoxList(text: string): PastedBox[] {
       seen.add(no)
       return { line, no, type: '', seal: '', custom: '', packages: '', net: '', gross: '', problem }
     }
-    if (nos.length > 1) { for (const no of nos) out.push(box(no)); return } // numbers alone, several on a line
-    const b = box(nos[0] ?? '')
+    const col = cols ? (cols as Field[]).indexOf('no') : -1, own = col >= 0 && nos.length > 1 ? nos.find((x) => parts[col]?.includes(x)) : undefined // a seal can look like a container number: the column decides
+    if (nos.length > 1 && !own) { for (const no of nos) out.push(box(no)); return } // numbers alone, several on a line
+    const b = box(own ?? nos[0] ?? '')
     const put = (f: Field, v: string) => { if (f !== 'skip' && f !== 'no' && v && !/^[-–—]$/.test(v)) b[f] = f === 'packages' || f === 'net' || f === 'gross' ? digits(v) : f === 'type' ? v : v.toUpperCase() }
     if (cols && /\t|[;|,]/.test(joined)) parts.forEach((v, i) => put(cols![i] ?? 'skip', v))
     else {

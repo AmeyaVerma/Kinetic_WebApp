@@ -14,7 +14,7 @@ export function ManifestPanel({ booking, canEdit, actor }: { booking: Booking; c
 
   const load = useCallback(async () => {
     if (!booking.dbId) { setRows([]); return } // bug 18: keyed on the row id, not the booking number
-    const { data } = await supabase.from('bls').select('id, role, bl_number, manifest_kind, manifest_ref, manifest_date, manifest_filed_by, manifest_status').eq('booking_id', booking.dbId)
+    const { data } = await supabase.from('bls').select('id, role, bl_number, manifest_kind, manifest_ref, manifest_date, manifest_filed_by, manifest_status').eq('booking_id', booking.dbId).order('created_at').order('id')
     setRows((data ?? []) as BlRow[])
   }, [booking.dbId])
   useEffect(() => { void load() }, [load])

@@ -25,6 +25,9 @@ assert.equal(say(T({ request: '12-15' })), 'Booking request received · 15 Dec')
 // more booked than entered: not all of them are back; exports
 assert.equal(say([], B(2, { empty_dropoff: [2, '12-20'] }), 3), '1 container left to offload · 20 Dec'); assert.equal(say([], B(2, { empty_dropoff: [2, '12-20'] })), 'All empties returned · 20 Dec')
 assert.equal(say([{ code: 'exp_line_confirmed', on: '2026-12-10' }, { code: 'exp_payment', on: '2026-12-19' }], B(4, { gate_in: [3, '12-18'] }), 0, 'Export'), '3 of 4 gated in at POL · 18 Dec')
+// an empty return typed for a later day is a plan, not something that happened (package 069)
+assert.equal(latestText(latestUpdate('Import', [], [{ empty_dropoff_on: '2026-12-20' }, { empty_dropoff_on: '2027-02-20' }], 0, null, '2026-12-28')), '1 container left to offload · 20 Dec')
+assert.equal(latestUpdate('Import', [], [{ empty_dropoff_on: '2027-02-20' }], 0, null, '2026-12-28'), null)
 // the ETD has passed and the sailing is not ticked: Sailed, unless something newer is recorded
 const P = (t) => latestText(latestUpdate('Import', T(t), [], 4, '2026-12-19'))
 assert.equal(P({ stuffing: '12-11' }), 'Sailed · 19 Dec'); assert.equal(P({ odex_filing: '12-21' }), 'Filed on Odex · 21 Dec'); assert.equal(P({ on_board: '12-20' }), 'Sailed · 20 Dec')

@@ -46,12 +46,12 @@ const day = (v: string | null | undefined): Date10 | null => (v ? v.slice(0, 10)
 
 /** `etdPassed`: the ETD when it has passed and nobody has ticked the sailing (an import); the sheet has always called that Sailed.
  *  null when nothing to tell is recorded; the sheet then keeps its plain word (Booked, Sailed, Arrived). `booked`: containers booked, which can be more than are entered. */
-export function latestUpdate(type: 'Import' | 'Export', ticks: UpdateTick[], boxes: UpdateBox[], booked = 0, etdPassed: string | null = null): Latest | null {
+export function latestUpdate(type: 'Import' | 'Export', ticks: UpdateTick[], boxes: UpdateBox[], booked = 0, etdPassed: string | null = null, today: string = new Date(Date.now() + 19_800_000).toISOString().slice(0, 10)): Latest | null {
   const steps = type === 'Import' ? IMPORT : EXPORT, of = Math.max(boxes.length, booked)
   const events: { rank: number; text: string; on: Date10 | null; move: boolean }[] = []
   const counted = new Set<string>()
   for (const [field, code, rank, all, some] of type === 'Import' ? BOX_IMPORT : BOX_EXPORT) {
-    const on = boxes.map((b) => day(b[field])).filter((d): d is string => !!d).sort()
+    const on = boxes.map((b) => day(b[field])).filter((d): d is string => !!d && d <= today).sort() // a later date is a plan (package 069)
     if (!on.length) continue
     if (code) counted.add(code) // the containers' own dates say it better than the step's tick, which is made at the first container
     events.push({ rank, text: on.length >= of ? all : some(on.length, of), on: on[on.length - 1], move: true })

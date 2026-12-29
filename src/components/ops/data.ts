@@ -200,7 +200,7 @@ async function loadBookingsOnce(): Promise<OpsBooking[]> {
   const byId = new Map<string, string[]>()
   const typesById = new Map<string, (string | null)[]>()
   for (const c of (cont.data as unknown as { ff_shipment_id: string; container_no: string | null; size_type?: string | null; empty_dropoff_on?: string | null }[] | null) ?? []) {
-    if (c.empty_dropoff_on) back.set(c.ff_shipment_id, (back.get(c.ff_shipment_id) ?? 0) + 1)
+    if (c.empty_dropoff_on && c.empty_dropoff_on.slice(0, 10) <= todayIso()) back.set(c.ff_shipment_id, (back.get(c.ff_shipment_id) ?? 0) + 1)
     if (!byId.has(c.ff_shipment_id)) { byId.set(c.ff_shipment_id, []); typesById.set(c.ff_shipment_id, []) }
     byId.get(c.ff_shipment_id)!.push(c.container_no || '')
     typesById.get(c.ff_shipment_id)!.push(c.size_type ?? null)

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Upload } from 'lucide-react'
+import { useSearchParams } from 'react-router-dom'
 import { supabase } from '../../lib/supabaseClient'
 import { useFeature } from '../../lib/features'
 import { useAccess } from '../../lib/access'
@@ -106,8 +107,9 @@ export function KlBoxWork({ b, extra = [], locked = false, headed = true }: { b:
   const saveCell = async (s: BoxStep, row: { no: string; d: string | null; old: string | null }): Promise<Refused | void> => { if (!(await save(s, [row]))) return { refused: said.current } }
   const doubts = useMemo(() => klDateDoubts(boxes.map((x) => ({ no: x.no, d: x.d, old: x.row?.old_erp })), steps, b.head.etd), [boxes, steps, b])
   // "Enter date" on Today, Home or the booking's own top: this card, on the date that was asked for
-  const card = useRef<HTMLElement>(null), asked = useDatesAsked()
+  const card = useRef<HTMLElement>(null), asked = useDatesAsked(), [, setParams] = useSearchParams()
   useEffect(() => {
+    if (asked.n && Date.now() - asked.at > 15_000) { asked.done(); return } // pressed on a booking without this card: not carried to the next one
     const link = asked.n ? null : new URLSearchParams(window.location.search).get('dates')
     if (!asked.n && !link) return
     const want = asked.n ? asked.step : link
@@ -115,7 +117,7 @@ export function KlBoxWork({ b, extra = [], locked = false, headed = true }: { b:
     // after the tab's own scroll has started, or the page would stop at the tabs
     const t = window.setTimeout(() => {
       card.current?.scrollIntoView({ block: 'start', behavior: motionOn() ? 'smooth' : 'auto' })
-      if (asked.n) asked.done(); else { const u = new URL(window.location.href); u.searchParams.delete('dates'); window.history.replaceState(window.history.state, '', u) } // once: Back to this page does not jump again
+      if (asked.n) asked.done(); else setParams((q) => { q.delete('dates'); return q }, { replace: true, preventScrollReset: true }) // once: another tab, or Back to this page, does not jump again
     }, 250)
     return () => window.clearTimeout(t)
     // eslint-disable-next-line react-hooks/exhaustive-deps
