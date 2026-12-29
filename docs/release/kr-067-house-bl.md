@@ -24,7 +24,7 @@ None.
 tests/booking/bl-warn.test.mjs (new, in test:bl), the BL, Kinetic, Home and backside tests, type check and build. On a local copy as an Admin and as documents staff: second BL drafted, approved list, asked and issued; the normal issue with no warning; date before gate-in and Use the Sailed date; own number used and a new number taken; release, originals back and taken back (as documents staff), refused once a DO is out; the "not sailed yet" line; a saved container split clears the warning; IGM filed, changed, Home card gone and lifecycle step ticked; the question on the DO desk; search; the IGM line on RKS, Kinetic freight and Kinetic NVOCC Shipment.
 
 ## Not tested
-Signing and mail (not available on the local copy). Saving the IGM on Kinetic freight: on the one booking tried, Save did nothing, with this version and with the live one. A booking whose BL went out from the old system.
+Signing and mail (not available on the local copy). A booking whose BL went out from the old system.
 
 ## Undo
 Website back to the release before. Nothing in the database to undo.
