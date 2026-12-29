@@ -526,3 +526,8 @@ html.dark:is([data-tenant='rks'],[data-tenant='kinetic']) .fixed.inset-0 :is(.sh
   html[data-company='rks'] main .cmp-cards tr > td:is(:nth-child(2), :nth-child(3))::before { display: block; font-size: 12px; color: var(--text-muted); content: var(--says-a); }
   html[data-company='rks'] main .cmp-cards tr > td:nth-child(3)::before { content: 'HBL draft says'; }
 }
+
+/* Siddharth, 29 Dec: no up and down arrows in any number box, at all three companies */
+input[type='number'] { -moz-appearance: textfield; appearance: textfield; }
+input[type='number']::-webkit-inner-spin-button,
+input[type='number']::-webkit-outer-spin-button { -webkit-appearance: none; appearance: none; margin: 0; }
