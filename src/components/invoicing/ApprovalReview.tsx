@@ -8,7 +8,6 @@ import { WhatChanged } from './WhatChanged'
 import { buildInvoicePdf } from './InvoicePdfButton'
 import { BIG_BUTTON as big, DecideBar, ReviewFrame } from '../approvals/ReviewFrame'
 import { fmtDate } from '../../lib/dates'
-import { useAuthStore } from '../../store/useAuthStore'
 import { playMoment } from '../../lib/moments'
 import type { ApprovalPlay } from '../../lib/doneMotion'
 import { commentOn, decide, decisionLine, preApprove, requestTotal, shortName, stateLine, takeBack, toRedo, turnOf, type ApprovalRequest } from '../../lib/invoiceApprovals'
@@ -17,9 +16,8 @@ import { commentOn, decide, decisionLine, preApprove, requestTotal, shortName, s
  * One invoice to approve (Siddharth, 22 Dec: "he should get a request which should open the invoice pdf when he clicks, then presses on
  * approve/reject and has the option to put a comment too"). The PDF fills the screen; Approve, Reject and the comment stay at the bottom.
  */
-export function ApprovalReview({ r, onClose, onDone, full, wide = false, onWide, facts }: { r: ApprovalRequest; /** the MD view: what to know before deciding (components/md/DecideFacts) */ facts?: ReactNode; onClose: () => void; onDone: (line: string, /** what its row in the list then plays */ play?: ApprovalPlay, /** shows the stamped sheet: once the row has played, so the one does not cover the other */ sheet?: () => void) => void; /** fills the phone screen */ full: boolean; /** side by side: the page has folded its list away, so this says whose invoice it is */ wide?: boolean; onWide?: (on: boolean) => void }) {
+export function ApprovalReview({ r, onClose, onDone, full, wide = false, onWide, facts }: { r: ApprovalRequest; /** the MD view: what to know before deciding (components/md/DecideFacts) */ facts?: ReactNode; onClose: () => void; onDone: (line: string, /** what its row in the list then plays */ play?: ApprovalPlay, /** shows the stamped sheet: once the row has played, so the one does not cover the other */ sheet?: () => void, /** more can be decided on it: it stays open */ stay?: boolean) => void; /** fills the phone screen */ full: boolean; /** side by side: the page has folded its list away, so this says whose invoice it is */ wide?: boolean; onWide?: (on: boolean) => void }) {
   const nav = useNavigate()
-  const me = useAuthStore((s) => s.profile?.name)
   const [blob, setBlob] = useState<Blob | null>(null)
   const [name, setName] = useState('invoice')
   const [err, setErr] = useState('')
@@ -27,6 +25,13 @@ export function ApprovalReview({ r, onClose, onDone, full, wide = false, onWide,
   const [comment, setComment] = useState('')
   const [busy, setBusy] = useState<'yes' | 'no' | 'back' | 'say' | 'pre' | null>(null)
   const [again, setAgain] = useState(0)
+  // SQL 4044: for whom the decision is given: oneself, or an approver chosen from the list. One's own approval never counts for anybody else.
+  const [forStep, setForStep] = useState(0)
+  const [told, setTold] = useState('')
+  const may = r.may_for ?? [], mine = r.for_me
+  const step = may.includes(forStep) ? forStep : 0
+  const forName = step ? shortName(r.people.find((p) => p.step === step)?.name ?? '') : ''
+  useEffect(() => { setTold('') }, [r.id])
 
   useEffect(() => {
     let live = true
@@ -39,12 +44,15 @@ export function ApprovalReview({ r, onClose, onDone, full, wide = false, onWide,
   }, [r.id, r.invoice_id, r.doc_kind, r.final, again])
 
   const act = async (yes: boolean) => {
+    if (!mine && !step) { setErr('Choose who you decide for first.'); return }
     setBusy(yes ? 'yes' : 'no'); setErr('')
-    const { done, error } = await decide(r, yes, comment)
+    const { done, error } = await decide(r, yes, comment, step || null)
     setBusy(null)
     if (error || !done) { setErr(error ?? 'That did not go through. Try again.'); return }
     const play = yes && done.result === 'approved' ? 'final' : yes && done.result === 'next' ? 'own' : undefined
-    onDone(decisionLine(r, done), play, play && (() => playMoment('approved', play === 'final' ? (r.for_all ? 'Fully approved' : 'Approved by everyone') : 'Approved by you', `${r.doc_kind} ${done.number ?? r.ref ?? ''}`.trim())))
+    // more to decide here: the invoice stays open for the next approval
+    if (yes && done.result === 'next' && r.may_for) { const line = decisionLine(r, done, forName); setTold(line); setComment(''); setForStep(0); onDone(line, undefined, undefined, true); return }
+    onDone(decisionLine(r, done, forName), play, play && (() => playMoment('approved', play === 'final' ? 'Approved by everyone' : 'Approved by you', `${r.doc_kind} ${done.number ?? r.ref ?? ''}`.trim())))
   }
   // SQL 2840: until both checkers have approved, the Final Checker reads, comments and may pre-approve
   const say = async () => {
@@ -61,14 +69,19 @@ export function ApprovalReview({ r, onClose, onDone, full, wide = false, onWide,
     if (error) setErr(error); else onDone(`${r.doc_kind} ${r.ref ?? ''}: ${text}`, on ? 'pre' : undefined)
   }
   const waitFor = `${turnOf(r).map((p) => shortName(p.name)).join(' and ')} ${turnOf(r).length > 1 ? 'have' : 'has'}`
-  // SQL 4044: whose approvals this person's one Approve gives as well
-  const others = r.for_all ? r.people.filter((p) => !p.decision && !(p.step === 3 && r.pre_at) && p.name !== me).map((p) => shortName(p.name)).join(' and ') : ''
   const openInvoice = () => nav(r.ff_id ? `/freight/${r.ff_id}?tab=invoicing&invoice=${r.invoice_id}` : `/accounts?invoice=${r.invoice_id}`)
   return (
     <ReviewFrame r={r} what={r.doc_kind} party={r.party ?? 'Customer'} line={<>{r.ref}{r.booking ? ` · ${r.booking}` : ''}</>} end={<><span className="text-fs-caption font-semibold text-text-muted">{r.currency}</span> {requestTotal(r)}</>} full={full} wide={wide} onWide={onWide} onClose={onClose} footer={<>
         {err && <p role="alert" className="text-fs-body font-medium text-danger">{err}</p>}
-        {r.for_me ? (
-          <DecideBar comment={comment} onComment={setComment} busy={busy} onReject={() => void act(false)} onApprove={() => void act(true)} blocked={pdfErr ? 'Open the invoice first' : !blob ? 'The invoice is still opening' : null} busyWhy="The invoice is still opening" />
+        {told && full && <p role="status" data-testid="approval-told" className="text-fs-table font-medium text-ok">{told}</p>}
+        {mine || may.length ? (<>
+          {r.may_for && <label className="flex items-center gap-2.5 text-fs-table font-medium text-text"><span className="shrink-0">Approve for</span>
+            <select value={step} onChange={(e) => { setForStep(Number(e.target.value)); setErr('') }} disabled={!!busy} data-testid="approval-for" className="min-h-11 min-w-0 flex-1 rounded-input border border-border bg-surface px-3 text-[16px] text-text focus:border-accent focus:outline-none lg:max-w-[340px]">
+              <option value={0} disabled={!mine}>{mine ? 'Myself' : 'Choose the approver'}</option>
+              {r.people.filter((p) => !p.decision && (may.includes(p.step) || (p.step === 3 && !r.stand_in_for))).map((p) => <option key={p.step} value={p.step} disabled={!may.includes(p.step)}>{shortName(p.name)}{may.includes(p.step) ? '' : ' (after both checkers)'}</option>)}
+            </select></label>}
+          <DecideBar comment={comment} onComment={setComment} busy={busy} onReject={() => void act(false)} onApprove={() => void act(true)} blocked={pdfErr ? 'Open the invoice first' : !blob ? 'The invoice is still opening' : !mine && !step ? 'Choose who you approve for' : null} busyWhy="The invoice is still opening" />
+        </>
         ) : r.can_comment ? (
           <div className="space-y-2" data-testid="approval-comment-only">
             <p className="text-fs-table text-text-muted">{r.pre_at
@@ -99,8 +112,7 @@ export function ApprovalReview({ r, onClose, onDone, full, wide = false, onWide,
           </div>
         )}
       </>}>
-      {r.for_all && r.for_me && others && <p data-testid="approval-for-all" className="border-b border-border px-3 py-2 text-fs-table text-text md:px-5">Your Approve also counts for {others}. It is final at once.</p>}
-      {r.stand_in_for && r.for_me && !r.for_all && <p data-testid="approval-stand-in" className="border-b border-border px-3 py-2 text-fs-table text-text md:px-5">{shortName(r.stand_in_for)} is away, so you also give the final yes.</p>}
+      {r.stand_in_for && r.for_me && <p data-testid="approval-stand-in" className="border-b border-border px-3 py-2 text-fs-table text-text md:px-5">{shortName(r.stand_in_for)} is away, so you also give the final yes.</p>}
       {r.status === 'Waiting' && facts}
       {r.status === 'Waiting' && <WhatChanged approvalId={r.id} on={!!r.resent} />}
       {/* Siddharth, 24 Dec: "let me and seema ma'am and capt sir see the faults when we receive it for approval too" */}

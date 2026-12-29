@@ -24,7 +24,7 @@ function usePhone() {
   return p
 }
 export type BoardTab = 'you' | 'waiting' | 'done'
-export type DoneFn = (line: string, play?: ApprovalPlay, sheet?: () => void) => void
+export type DoneFn = (line: string, play?: ApprovalPlay, sheet?: () => void, /** more can be decided on it: it stays open */ stay?: boolean) => void
 export interface ReviewProps<T> { r: T; full: boolean; wide: boolean; onWide?: (on: boolean) => void; onClose: () => void; onDone: DoneFn; /** says something more after the decision, in the place of the line that was said */ onSay: (line: string) => void }
 
 export function ApprovalBoard<T extends ApprovalBase>({ title, subtitle, name, listLabel, read, split, find, missing, empty, problem, above, row: drawRow, review }: {
@@ -71,7 +71,8 @@ export function ApprovalBoard<T extends ApprovalBase>({ title, subtitle, name, l
   const show = (r: T) => { setSaid(''); stepped.current = phone && !openId; setSp({ open: r.id }, { replace: !stepped.current }) }
   const close = () => { if (stepped.current) { stepped.current = false; nav(-1) } else setSp({}, { replace: true }) }
   const row = useApprovalPlay<T>()
-  const done = async (r: T, line: string, play?: ApprovalPlay, sheet?: () => void) => {
+  const done = async (r: T, line: string, play?: ApprovalPlay, sheet?: () => void, stay?: boolean) => {
+    if (stay) { setSaid(line); if (!openId) setSp({ open: r.id }, { replace: true }); await load(); return }
     const at = by[tab].findIndex((x) => x.id === r.id)
     let plays = false
     setSaid(line); close(); await load(play && ((list) => { plays = row.start(tab, at, r, list, play, sheet) })); if (!plays) sheet?.(); window.scrollTo({ top: 0 })
