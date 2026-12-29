@@ -29,10 +29,10 @@ Who may do what. GST sums. The database's own refusals. Records already saved.
 None.
 
 ## Tested
-See the row in docs/BRANCHES.md. Test copy as Admin and staff at RKS, Kinetic and Fedrex. 4041 applied, refused a second time, undone, applied again.
+Test copy as Admin and staff at RKS, Kinetic and Fedrex, by the builder and again by a second person: both exchange rate boxes, new and existing party, new customer form, Send box, job order window, tariff at both companies, Excel upload with a changed file (shown, not saved), SOA with and without a portal login, agreement, Agents and Parties lists, a port that exists, Fedrex Settings and new customer. 4041 applied, refused a second time, undone, applied again; portal logins get nothing from it. Type check, build, the check list's test files (three need a login to a real database and were not run).
 
 ## Not tested
-A real mail in Outlook. Phones. The Excel import with a real file from the customer side (the reading is covered by the local charges test).
+A real mail in Outlook. Phones. Saving an Excel upload. The duplicate message in terminals, air ports, ICDs, depots and vessels.
 
 ## Undo
 Website back to the release before; 4041_undo.sql.
