@@ -138,10 +138,18 @@ function RatesCard({ f, onEdit, canEdit }: { f: FfShipment; onEdit: () => void; 
   }, [f.dbId])
   const prepaid = isPrepaidTerms(f.mblFreightTerms, null), dir = rows ? bookingRebate(rows as never).dir : 'from', who = party || (dir === 'from' ? f.agentName ?? '' : '')
   return (
-    <BkCard title="Rates" tag={<AdminOnlyTag />} action={canEdit ? <button type="button" className="bk-link text-[13px] font-semibold" onClick={onEdit} data-testid="rates-edit">{rows?.length === 0 ? 'Enter' : 'Edit'}</button> : undefined}>
+    <BkCard title="Rates" tag={<AdminOnlyTag />} action={canEdit && rows?.length ? <button type="button" className="bk-btn bk-btn-sm" onClick={onEdit} data-testid="rates-edit">Edit</button> : undefined}>
       <div data-testid="overview-rates">
         {rows === null ? <Skel h={80} /> : err ? <p className="bk-danger text-[13px]">The rates could not be read. Reload the page.</p>
-          : rows.length === 0 ? <p className="bk-muted text-[13px]">No rates yet.</p>
+          : rows.length === 0 ? (
+            // 29 Dec (Siddharth): the small "Enter" link was not seen, so the blank figures and a full button stand here
+            <>
+              <div className="bkt-pair keep-grid">
+                {['Sell / unit', 'Buy / unit', ...(prepaid ? [] : ['Payable to line', 'Rebate'])].map((k) => <Pair key={k} k={k}>{null}</Pair>)}
+              </div>
+              {canEdit && <button type="button" className="bk-btn bk-btn-primary mt-3 w-full justify-center" onClick={onEdit} data-testid="rates-edit">Enter rates</button>}
+            </>
+          )
           : rows.map((r, i) => {
             const v = savedAgentRate(r, prepaid), cur = r.currency ?? 'USD', m = (x: number | null) => (x ? amount(x, cur) : null)
             return (
@@ -157,7 +165,7 @@ function RatesCard({ f, onEdit, canEdit }: { f: FfShipment; onEdit: () => void; 
               </div>
             )
           })}
-        {rows && !(f.mblFreightTerms ?? '').trim() && <p className="bk-note bk-note-warn mt-3">Collect or Prepaid is not set. Press Edit to choose it.</p>}
+        {rows && !(f.mblFreightTerms ?? '').trim() && <p className="bk-note bk-note-warn mt-3">Collect or Prepaid is not set. {canEdit ? `Press ${rows.length ? 'Edit' : 'Enter rates'} to choose it.` : ''}</p>}
       </div>
     </BkCard>
   )
