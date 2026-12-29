@@ -122,7 +122,7 @@ function MnrCost() {
     <Card className="overflow-hidden">
       <div className="flex items-center justify-between border-b border-line px-5 py-3">
         <span className="text-xs">Approved repair cost <span className="font-mono font-semibold text-heading">₹{inr(total)}</span> across {rows.length} container(s)</span>
-        <CsvButton filename="mnr-cost-per-container" rows={rows.map((r) => ({ Container: r.container, Jobs: r.jobs, 'Approved cost (INR)': r.approved, 'Awaiting approval (INR)': r.pending }))} />
+        <CsvButton filename="mnr-cost-per-container" label="Download M&R cost per container (CSV)" rows={rows.map((r) => ({ Container: r.container, Jobs: r.jobs, 'Approved cost (INR)': r.approved, 'Awaiting approval (INR)': r.pending }))} />
       </div>
       <div className="overflow-x-auto">
         <table className="w-full">
@@ -185,7 +185,7 @@ function FleetReport() {
       <Card className="overflow-hidden">
         <div className="flex items-center justify-between border-b border-line px-5 py-3">
           <span className="text-xs">CSC plate expiring within 90 days or already expired: <span className="font-semibold text-heading">{csc.length}</span></span>
-          <CsvButton filename="csc-compliance" rows={csc.map((x) => ({ Container: x.f.containerNo, Type: x.f.isoType, 'CSC expiry': fmtDate(x.f.cscExpiry), 'Days left': x.days }))} />
+          <CsvButton filename="csc-compliance" label="Download CSC compliance (CSV)" rows={csc.map((x) => ({ Container: x.f.containerNo, Type: x.f.isoType, 'CSC expiry': fmtDate(x.f.cscExpiry), 'Days left': x.days }))} />
         </div>
         <div className="overflow-x-auto">
           <table className="w-full">

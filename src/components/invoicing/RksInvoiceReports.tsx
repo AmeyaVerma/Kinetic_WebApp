@@ -71,6 +71,14 @@ const sumByCur = (items: { currency: string; v: number }[]) => {
   return [...m.entries()].map(([c, n]) => `${c} ${owedAmount(c, n)}`).join(', ')
 }
 
+/** The first three container numbers and "+7"; a press shows them all, another folds them. */
+function FewBoxes({ nos }: { nos: string | null }) {
+  const [all, setAll] = useState(false)
+  const list = (nos ?? '').split(',').map((x) => x.trim()).filter(Boolean)
+  if (!list.length) return <>—</>
+  return <>{(all ? list : list.slice(0, 3)).join(', ')}{list.length > 3 && <button type="button" className="ml-1 whitespace-nowrap font-sans font-semibold text-link hover:underline" aria-expanded={all} aria-label={all ? 'Show the first three containers' : `Show all ${list.length} containers`} title={all ? undefined : list.join(', ')} onClick={() => setAll(!all)}>{all ? 'Fewer' : `+${list.length - 3}`}</button>}</>
+}
+
 export function RksInvoiceReports() {
   const access = useAccess()
   const rksOnly = useFfKind() === 'rks'
@@ -109,14 +117,14 @@ export function RksInvoiceReports() {
       supabase.rpc('rks_pay_gaps', { p_include_test: false }),
     ])
     if (a.error) {
-      setErr(notYet(a.error.message) ? 'These reports start working once SQL 1610 is run on the live database.' : a.error.message)
+      setErr(notYet(a.error.message) ? 'These reports are not switched on yet: a database update is still to be run. Ask Siddharth or Ameya.' : a.error.message)
       setRows([])
     } else {
       setErr('')
       setRows(((a.data as Row[]) ?? []).map((r) => ({ ...r, total: Number(r.total), cash: Number(r.cash), tds: Number(r.tds), balance: Number(r.balance), days_past_due: Number(r.days_past_due), pay_status: r.pay_status === 'Waiting for approval' ? 'Pending approval' : r.pay_status })))
     }
     const e11 = b.error ?? c.error
-    setErr11(e11 ? (notYet(e11.message) ? 'This report starts working once SQL 1611 is run on the live database.' : e11.message) : '')
+    setErr11(e11 ? (notYet(e11.message) ? 'This report is not switched on yet: a database update is still to be run. Ask Siddharth or Ameya.' : e11.message) : '')
     setRecs(b.error ? [] : ((b.data as Rec[]) ?? []).map((r) => ({ ...r, amount: Number(r.amount), tds: Number(r.tds) })))
     setGaps(c.error ? [] : ((c.data as Gap[]) ?? []).map((r) => ({ ...r, total: Number(r.total), balance: Number(r.balance), tds: Number(r.tds), missing: r.missing ?? [] })))
   }, [])
@@ -343,11 +351,11 @@ export function RksInvoiceReports() {
           <p className="text-[12px] text-text-muted">{shown.length} invoice{shown.length === 1 ? '' : 's'}{shown.some(isOwed) ? ` · still due ${sumByCur(shown.filter(isOwed).map((r) => ({ currency: r.currency, v: r.balance })))}` : ''}</p>
           {status === 'Unpaid' && notCounted}
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[1400px] text-[12px]">
+            <table className="keep-end keep-end-2 w-full min-w-[1400px] text-[12px]">
               <thead><tr className="border-b-2 border-border">
                 {['Invoice', 'Date', 'Due', 'Customer', 'Booking', 'Line', 'Shipper', 'Consignee', 'POL', 'POD', 'Containers'].map((h) => <th key={h} className={th}>{h}</th>)}
                 {['Total', 'Received', 'Balance'].map((h) => <th key={h} className={`${th} text-right`}>{h}</th>)}
-                <th className={th}>Status</th><th className={th}>Last paid / UTR</th><th className={th} />
+                <th className={th}>Last paid / UTR</th><th className={th}>Status</th><th className={th} />
               </tr></thead>
               <tbody>
                 {shown.map((r) => (
@@ -362,12 +370,12 @@ export function RksInvoiceReports() {
                     <td className={td}>{r.consignee ?? '—'}</td>
                     <td className={td}>{r.pol ?? '—'}</td>
                     <td className={td}>{r.pod ?? '—'}</td>
-                    <td className={`${td} max-w-[14rem] font-mono text-[11px]`}>{r.container_nos ?? '—'}</td>
+                    <td className={`${td} max-w-[14rem] font-mono text-[11px]`}><FewBoxes nos={r.container_nos} /></td>
                     <td className={`${td} whitespace-nowrap text-right font-mono`}>{r.currency} {owedAmount(r.currency, r.total)}</td>
                     <td className={`${td} whitespace-nowrap text-right font-mono`}>{owedAmount(r.currency, r.cash + r.tds)}{r.tds > 0.005 && <span className="block text-[10px] text-text-muted">TDS {owedAmount(r.currency, r.tds)}</span>}</td>
                     <td className={`${td} whitespace-nowrap text-right font-mono font-semibold`}>{owedAmount(r.currency, r.balance)}</td>
-                    <td className={`${td} whitespace-nowrap`}><span className={`rounded px-2 py-0.5 text-[11px] font-semibold ${TONE[r.pay_status] ?? ''}`}>{r.pay_status}</span>{r.days_past_due > 0 && r.balance > 0.005 && <span className="block text-[10px] text-red-700">{r.days_past_due} days</span>}</td>
                     <td className={`${td} text-[11px]`}>{r.last_paid_on ? fmtDate(r.last_paid_on) : '—'}{r.utrs && <span className="block font-mono text-text-muted">{r.utrs}</span>}</td>
+                    <td className={`${td} whitespace-nowrap`}><span className={`rounded px-2 py-0.5 text-[11px] font-semibold ${TONE[r.pay_status] ?? ''}`}>{r.pay_status}</span>{r.days_past_due > 0 && r.balance > 0.005 && <span className="block text-[10px] text-red-700">{r.days_past_due} day{r.days_past_due === 1 ? '' : 's'}</span>}</td>
                     <td className={`${td} whitespace-nowrap text-right`}>{r.balance > 0.005 && pay(r.invoice_id, r.invoice_ref, r.currency, r.total, r.party_name)}</td>
                   </tr>
                 ))}
@@ -433,7 +441,7 @@ export function RksInvoiceReports() {
                                       <td className={td}>{r.pod ?? '—'}</td>
                                       <td className={`${td} text-right font-mono`}>{n || '—'}</td>
                                       <td className={`${td} whitespace-nowrap text-right font-mono font-semibold`}>{owedAmount(r.currency, r.balance)}</td>
-                                      <td className={`${td} whitespace-nowrap`}><span className={`rounded px-2 py-0.5 text-[11px] font-semibold ${TONE[r.pay_status] ?? ''}`}>{r.pay_status}</span>{r.days_past_due > 0 && <span className="block text-[10px] text-red-700">{r.days_past_due} days</span>}</td>
+                                      <td className={`${td} whitespace-nowrap`}><span className={`rounded px-2 py-0.5 text-[11px] font-semibold ${TONE[r.pay_status] ?? ''}`}>{r.pay_status}</span>{r.days_past_due > 0 && <span className="block text-[10px] text-red-700">{r.days_past_due} day{r.days_past_due === 1 ? '' : 's'}</span>}</td>
                                     </tr>
                                   )
                                 })}

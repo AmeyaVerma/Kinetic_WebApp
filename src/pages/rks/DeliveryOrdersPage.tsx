@@ -164,7 +164,7 @@ function List() {
         <div className="flex flex-wrap gap-2 px-4 pb-3 pt-4 sm:px-6" role="group" aria-label="Whose turn" data-testid="do-chips">
           {chips.map((c) => (
             <button key={c.key} type="button" aria-pressed={on === c.key} onClick={() => choose(c.key)}
-              className={`inline-flex min-h-8 items-center rounded-full px-3.5 text-[13px] font-semibold max-md:min-h-10 ${on === c.key ? 'bg-primary text-primary-ink' : c.mine ? 'bg-ers text-er' : 'bg-surface-2 text-text-2 hover:bg-accent-tint'}`}>{c.label}&nbsp;{c.n}</button>
+              className={`inline-flex min-h-8 items-center rounded-full px-3.5 text-[13px] font-semibold max-md:min-h-10 ${on === c.key ? 'bg-primary text-primary-ink' : c.mine ? 'bg-ers text-er' : 'bg-surface-2 text-text-2 hover:bg-accent-tint'}`}>{c.label}&nbsp;{data ? c.n : '–'}</button>
           ))}
         </div>
         {data === undefined ? <div className="space-y-3 px-6 pb-6" aria-busy="true">{[1, 2, 3, 4].map((i) => <span key={i} className="shimmer block h-12 rounded-chip" />)}</div>

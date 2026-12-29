@@ -14,9 +14,9 @@ export const HELP_GROUPS = ['Getting started', 'Bookings', 'NVOCC (Kinetic)', 'I
 
 export const HELP_TOPICS: HelpTopic[] = [
   // Bug list 13 Dec #7: every tutorial said "being written". First text for each step (no pictures yet); Siddharth to check the wording.
-  { slug: 'find-your-way', group: 'Getting started', title: 'Find your way around', summary: 'The side menu, the search box, warnings and notifications.',
+  { slug: 'find-your-way', group: 'Getting started', title: 'Find your way around', summary: 'The menu, the search box, warnings and notifications.',
     steps: [
-      { title: 'The side menu', body: 'The menu on the left lists the parts of the app you can use: Home, Bookings, Tracker, Customers, Invoicing and the rest.\nYou only see the parts an Admin has given you. On a phone, open the menu with the button at the top left.' },
+      { title: 'The menu', body: 'The menu at the top lists the parts of the app you can use. A name with a small arrow opens more pages.\nYou only see the parts an Admin has given you. On a phone, slide the menu sideways to see the rest.' },
       { title: 'Search for anything', body: 'Type a booking number, container number, BL number or a customer name in the search box at the top.\nPick a result to open it.' },
       { title: 'Warnings and to-do', body: 'The triangle at the top right lists what needs fixing, grouped by type, with the most urgent first.\nA warning goes away only when the problem is fixed. To-do items can be put off to tomorrow or marked done. Fix opens the exact place to change.' },
       { title: 'Notifications', body: 'The bell at the top right shows approvals waiting for you, reminders and notifications.\nOpen one to go to the booking or record it is about.' },
@@ -41,11 +41,18 @@ export const HELP_TOPICS: HelpTopic[] = [
     ] },
   // 18 Dec tidy-up: Kinetic has no Tracker page (/tracker opens the Bookings list), so this topic is hidden at Kinetic.
   // RKS keeps it unchanged (RKS is reference only)
-  { slug: 'tracker', group: 'Bookings', only: ['rks', 'fedrex'], title: 'Follow shipments on the Tracker', summary: 'See what is moving, what is late and what needs a step.',
+  { slug: 'tracker', group: 'Bookings', only: ['fedrex'], title: 'Follow shipments on the Tracker', summary: 'See what is moving, what is late and what needs a step.',
     steps: [
       { title: 'Views and filters', body: 'Open Tracker. The tabs split bookings by where they are; the filters narrow by customer, port, line and more.' },
       { title: 'Mark a step done', body: 'Open a booking from the Tracker and tick the next lifecycle step. The date is saved with your name.' },
       { title: 'Save a filter', body: 'Set the filters you use often and save them with a name, to open them again from the list of saved filters.' },
+    ] },
+  // RKS has no Tracker on its menu either (its bookings list does this work), so its topic says where it really is
+  { slug: 'follow-bookings', group: 'Bookings', only: ['rks'], title: 'Follow shipments on Bookings', summary: 'See what is moving, what is late and what needs a step.',
+    steps: [
+      { title: 'Views and filters', body: 'Open Bookings. The counts at the top narrow the list to what needs work; the filters narrow by customer, port, line and more.' },
+      { title: 'Mark a step done', body: 'Open the booking, choose the Lifecycle tab and tick the next step. The date is saved with your name.' },
+      { title: 'Save a view', body: 'Set the filters you use often and press Save view, to open them again with one click.' },
     ] },
   // 18 Dec tidy-up: Kinetic NVOCC topics (Kinetic only)
   { slug: 'nvocc-bookings', group: 'NVOCC (Kinetic)', only: ['kinetic'], title: 'NVOCC bookings', summary: 'Make a booking on Kinetic boxes and follow it to the end.',

@@ -374,7 +374,7 @@ function NvoccListPage() {
     { key: 'agent', header: 'Agents', optional: true, hiddenByDefault: true, render: (x) => <span className="block">{x.agents.join(', ') || '—'}</span> },
     { key: 'depot', header: 'Depot', optional: true, hiddenByDefault: true, render: (x) => <span className="block">{x.depots.join(', ') || '—'}</span> },
     { key: 'status', header: 'Status', optional: true, render: (x) => <KlNvChip status={x.status} /> },
-    { key: 'next', header: 'Next step', optional: true, render: (x) => <span className="block">{x.next}</span> },
+    { key: 'next', header: 'Next step', optional: true, keep: true, render: (x) => <span className="block">{x.next}</span> },
     ...(seesProfit ? [{ key: 'profit', header: 'Profit (Admin only)', optional: true, align: 'n' as const, render: (x: NvItem) => oneProfit ? <FinanceProfit p={x.dbId ? finProfit?.get(x.dbId) : undefined} /> : <ProfitCell p={profitOf(x)} noSlot={!slotted.missing && !!x.dbId && !slotted.has.has(x.dbId)} /> }] : []),
   ]
 

@@ -143,7 +143,7 @@ export function fyQuarter(ymd: string): string {
 export const zohoDocUrl = (kind: 'invoice' | 'bill', id: string) => `https://books.zoho.in/app#/${kind === 'invoice' ? 'invoices' : 'bills'}/${encodeURIComponent(id)}`
 
 export const round2 = (n: number) => Math.round(n * 100) / 100
-export const inr = (n: number) => '₹' + Math.round(n).toLocaleString('en-IN')
+export const inr = (n: number) => (Math.round(n) < 0 ? '-' : '') + '₹' + Math.abs(Math.round(n)).toLocaleString('en-IN')
 /** ₹12.3L / ₹1.2Cr for headline tiles. */
 export function inrShort(n: number): string {
   const a = Math.abs(n), s = n < 0 ? '−' : ''

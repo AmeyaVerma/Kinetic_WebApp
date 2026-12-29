@@ -168,7 +168,7 @@ function ContainerDates({ shipment: f, noDo }: { shipment: FfShipment; noDo: boo
           <>
             {cards && <DateCards rows={rows} cols={cols} canEdit={canEdit} busy={busy} save={save} open={(i) => setPanel(rows[i].id)} />}
             <div className={`overflow-x-auto ${cards ? 'max-md:hidden' : ''}`}>
-              <table className="bk-table min-w-[44rem]">
+              <table className="bk-table min-w-[44rem] [&_.w-32]:!w-36">
                 <thead>
                   <tr>
                     <th>Container</th>
@@ -201,7 +201,7 @@ function ContainerDates({ shipment: f, noDo }: { shipment: FfShipment; noDo: boo
                             : <span className="bk-mono">{bkDate(r[c.field], true) || '-'}</span>}
                         </td>
                       ))}
-                      <td className="whitespace-nowrap py-1.5 align-top">
+                      <td className="whitespace-nowrap py-1.5 !align-middle">
                         <button className="text-[13px] font-medium text-brand underline" onClick={() => setPanel(r.id)}>{isRks ? 'Depot, photos' : r.eir_file ? 'EIR' : 'Add EIR'}</button>
                       </td>
                     </tr>

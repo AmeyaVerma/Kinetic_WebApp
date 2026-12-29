@@ -7,6 +7,7 @@ import { EmptyState } from '../../components/ui/EmptyState'
 import { PageHeader } from '../../components/ui/PageHeader'
 import { Loading } from '../../components/ui/Loading'
 import { AttachFiles, FileLinks } from '../../components/portalShell/PortalRequests'
+import { FileOnBooking } from '../../components/portalShell/FileOnBooking'
 import { uploadRequestFiles } from '../../components/portalShell/portalApi'
 import { parseFiles } from '../../lib/portalFiles'
 import { StaffDocAsks } from './StaffDocAsks'
@@ -117,6 +118,7 @@ function StaffThreadView({ thread, onChanged }: { thread: StaffThread; onChanged
               <p className="text-fs-caption text-text-muted">{m.author_name ?? ''}{m.internal ? ' · internal note' : m.from_portal ? (thread.portal_kind === 'agent' ? ' · agent' : ' · customer') : ''} · {when(m.created_at)}</p>
               <p className="whitespace-pre-wrap text-fs-body text-text">{m.body}</p>
               <FileLinks files={parseFiles(m.files)} />
+              {m.from_portal && (thread.ship ?? thread.booking) && <FileOnBooking files={parseFiles(m.files)} refNo={thread.ship?.ref ?? thread.booking!.booking_ref} />}
             </li>
           ))}
         </ul>

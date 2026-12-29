@@ -108,7 +108,7 @@ export function FeedView<T>({ feed, children }: { feed: Feed<T> | undefined; chi
 
 /* ── Money ───────────────────────────────────────────────────────────────────── */
 
-export const fmtInr = (v: number) => '₹' + Math.round(v).toLocaleString('en-IN')
+export const fmtInr = (v: number) => (Math.round(v) < 0 ? '-' : '') + '₹' + Math.abs(Math.round(v)).toLocaleString('en-IN')
 export const fmtUsd = (v: number) => '$' + Math.round(v).toLocaleString('en-US')
 
 /** An engine amount: the INR (or USD) total, with the USD part beside it and a flag for lines with no rate. */
@@ -222,6 +222,9 @@ export function FinanceExport({ build }: { build: () => ExportTable }) {
   )
 }
 
+/** A bare day (2026-12-28) as every other screen writes it, 28/12/2026, on the page and in the download. The sorting keeps the bare day. */
+const plainDay = <T extends string | number>(v: T): T | string => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? fmtDate(v) : v)
+
 /** A sortable table with a totals line, Excel/PDF/CSV, and a click on a line to open what sits behind it. */
 export function FinTable<R>({ title, subtitle, cols, rows, total, empty = 'Nothing for this choice.', onRow, href, toolbar, initialSort }: {
   title: string
@@ -249,7 +252,7 @@ export function FinTable<R>({ title, subtitle, cols, rows, total, empty = 'Nothi
   const build = (): ExportTable => ({
     title, subtitle,
     headers: cols.map((c) => c.label),
-    rows: sorted.map((r) => cols.map((c) => c.value(r))),
+    rows: sorted.map((r) => cols.map((c) => plainDay(c.value(r)))),
     total: total ? cols.map((c) => total[c.key] ?? '') : undefined,
   })
   return (
@@ -278,7 +281,7 @@ export function FinTable<R>({ title, subtitle, cols, rows, total, empty = 'Nothi
               <tr key={i} onClick={onRow ? () => onRow(r) : undefined} className={`h-10 border-t border-border ${onRow ? 'cursor-pointer hover:bg-surface-head' : ''}`}>
                 {cols.map((c, ci) => (
                   <td key={c.key} className={`px-2.5 ${c.num ? 'text-right font-mono text-text' : 'text-text-2'} ${ci === 0 ? 'text-text' : ''}`}>
-                    {((v: ReactNode) => (ci !== door ? v : !href ? <RowOpen>{v}</RowOpen> : href(r) ? <RowOpen href={href(r)}>{v}</RowOpen> : v))(c.render ? c.render(r) : (() => { const v = c.value(r); return typeof v === 'number' ? v.toLocaleString('en-IN') : /^\d{4}-\d\d-\d\d$/.test(v) ? <span className="whitespace-nowrap">{fmtDate(v)}</span> : v || '—' })())}
+                    {((v: ReactNode) => (ci !== door ? v : !href ? <RowOpen>{v}</RowOpen> : href(r) ? <RowOpen href={href(r)}>{v}</RowOpen> : v))(c.render ? c.render(r) : (() => { const v = c.value(r); return typeof v === 'number' ? v.toLocaleString('en-IN') : plainDay(v) || '—' })())}
                   </td>
                 ))}
               </tr>

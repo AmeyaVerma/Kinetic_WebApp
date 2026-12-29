@@ -158,7 +158,7 @@ export async function searchMaster(key: MasterKey, query: string, limit = 12, op
   if (q) {
     rows = rows
       .map((r) => ({ r, rank: Math.min(matchRank(r.name, q), ...cfg.searchCols.map((c) => matchRank(String(r.raw[c] ?? ''), q))) }))
-      .sort((a, b) => a.rank - b.rank || a.r.name.localeCompare(b.r.name))
+      .sort((a, b) => a.rank - b.rank || (key === 'container_type' ? usualFirst(a.r.name, b.r.name) : 0) || a.r.name.localeCompare(b.r.name))
       .map((x) => x.r)
       .slice(0, key === 'vessel' ? 60 : limit)
     if (rows.length === 0 && q.length >= 3) {
@@ -184,6 +184,10 @@ export async function searchMaster(key: MasterKey, query: string, limit = 12, op
   return rows
 }
 
+/** Typing 20 or 40 lists the everyday boxes first: 20GP, 40GP, 40HC, then the rest as before. */
+const USUAL = ['20GP', '40GP', '40HC']
+export const usualFirst = (a: string, b: string): number => { const at = (n: string) => { const i = USUAL.indexOf(n.toUpperCase().replace(/[^A-Z0-9]/g, '')); return i < 0 ? USUAL.length : i }; return at(a) - at(b) }
+
 /** Kinetic's container types as ISO codes (20GP, 40HC...): its own active rows that carry an ISO code, else the standard ISO list. */
 async function kineticContainerTypes(q: string, limit: number): Promise<MasterRow[]> {
   const tenant = useAuthStore.getState().activeCompanyId
@@ -196,7 +200,7 @@ async function kineticContainerTypes(q: string, limit: number): Promise<MasterRo
   return rows
     .map((r) => ({ r, rank: Math.min(matchRank(r.name, q), matchRank(r.sub, q), matchRank(r.name.replace(/\s+/g, ''), q.replace(/\s+/g, ''))) }))
     .filter((x) => x.rank < 9)
-    .sort((a, b) => a.rank - b.rank)
+    .sort((a, b) => a.rank - b.rank || usualFirst(a.r.name, b.r.name))
     .map((x) => x.r)
     .slice(0, limit)
 }

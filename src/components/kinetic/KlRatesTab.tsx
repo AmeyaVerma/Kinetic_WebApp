@@ -18,6 +18,33 @@ import { DeleteButton } from '../ui/DeleteButton'
 
 type Prefill = { lines: { name: string; chargeCodeId: string | null; amount: number; currency: string }[]; nonce: number }
 
+/** Prepaid or Collect beside the money it decides about, saved at once. It was only on the booking's edit form. What the database refuses (a BL that is out) is said and put back. */
+function TermsHere({ booking }: { booking: Booking }) {
+  const now = booking.freightTerms === 'Prepaid' || booking.freightTerms === 'Collect' ? booking.freightTerms : ''
+  const [busy, setBusy] = useState(false), [bad, setBad] = useState(''), [saved, setSaved] = useState(false)
+  const pick = async (v: '' | 'Prepaid' | 'Collect') => {
+    if (busy || !v || v === now) return
+    setBusy(true); setBad(''); setSaved(false)
+    const { data, error } = await supabase.from('bookings').update({ freight_terms: v }).eq('id', booking.dbId!).select('id')
+    setBusy(false)
+    if (error || !data?.length) { setBad(`Not saved. ${error?.message ?? 'This booking may not be changed with your login.'}`); return }
+    setSaved(true)
+    useDataStore.setState((s) => ({ bookings: s.bookings.map((b) => (b.id === booking.id ? { ...b, freightTerms: v } : b)) }))
+  }
+  return (
+    <BkCard title="Freight terms">
+      <div className="flex flex-wrap items-center gap-3">
+        <span className="block w-44"><Select value={now} disabled={busy} onChange={(e) => void pick(e.target.value as 'Prepaid' | 'Collect')} aria-label="Freight terms" data-testid="kl-terms">
+          {!now && <option value="">Choose</option>}<option>Prepaid</option><option>Collect</option>
+        </Select></span>
+        {!now && !bad && <span className="text-[13px] font-medium text-chip-hold-fg">Not chosen yet</span>}
+        {saved && <span className="text-[13px] text-text-muted" role="status">Saved</span>}
+        {bad && <span className="text-[13px] font-medium text-er" role="alert">{bad}</span>}
+      </div>
+    </BkCard>
+  )
+}
+
 /** USD equivalent at the fixed planning rate the charge sheet has always used (84). Only for the totals line. */
 const usdEq = (n: number, cur: string) => (cur === 'INR' ? n / 84 : n)
 
@@ -102,6 +129,7 @@ export function KlRatesTab({ booking, onPrefill, toIt }: { booking: Booking; onP
         </div>
       )}
       {admin && !real.slotSaved && real.sell > 0 && <p className="bk-note bk-note-warn">No slot cost on this booking yet, so this margin is higher than the real one. Add it in Slot cost below.</p>}
+      {admin && <TermsHere booking={booking} />}
       {admin && <KlSlotCostCard booking={booking} onSaved={reload} />}
       {data.fromTable && <p className="bk-note bk-note-warn">Read from the older charges table because the costing view could not be read. The figures are the same lines.</p>}
       {data.error && <p className="bk-note bk-note-danger">{data.error}</p>}

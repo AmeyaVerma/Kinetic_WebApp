@@ -98,7 +98,7 @@ export function CustomerStatement({ id, embedded }: { id: string; embedded?: boo
         {msg && <span className="ml-2 text-[12px] text-text">{msg}</span>}
       </div>
       <div className="overflow-x-auto rounded-card border border-border bg-surface">
-        <table className="w-full text-[12px]">
+        <table className="keep-end w-full text-[12px]">
           <thead><tr className="bg-surface-head"><th className={thCls}>Month</th><th className={thCls}>Step</th><th className={`${thCls} text-right`}>Opening</th><th className={`${thCls} text-right`}>Invoiced</th>{credits && <th className={`${thCls} text-right`}>Credit notes</th>}<th className={`${thCls} text-right`}>Received</th><th className={`${thCls} text-right`}>Closing</th><th className={thCls} /></tr></thead>
           <tbody>
             {months.map((m, mi) => {

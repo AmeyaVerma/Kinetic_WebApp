@@ -157,12 +157,12 @@ export function myWork(f: WorkFacts): WorkRow[] {
 
 /**
  * Most urgent first; the lists' own order holds between equals. Lines with a day more than a week off stand with "This week". What is more than a week late is
- * mostly a step nobody ticked: it stays, right after today's lines, so it does not bury a DO that can go or a container on its last day. A container past its free
+ * mostly a step nobody ticked: it stays, right after today's lines, so it does not bury a DO that can go or a container on its last day; the oldest of them first. A container past its free
  * days costs money every day and always stands first.
  */
 export function byUrgency(rows: WorkRow[]): WorkRow[] {
   const at = (r: WorkRow) => (r.days === null ? 8 : r.days < -7 && !/^(nv:)?free:/.test(r.key) ? 0.5 : r.days)
-  return rows.map((r, i) => ({ r, i })).sort((a, b) => at(a.r) - at(b.r) || a.i - b.i).map((x) => x.r)
+  return rows.map((r, i) => ({ r, i })).sort((a, b) => at(a.r) - at(b.r) || (at(a.r) === 0.5 ? (a.r.days ?? 0) - (b.r.days ?? 0) : 0) || a.i - b.i).map((x) => x.r)
 }
 
 export interface Waiting { key: string; title: string; sub: string; who: string; to: string }

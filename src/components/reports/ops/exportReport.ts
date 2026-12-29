@@ -1,4 +1,4 @@
-import { istDay } from '../../../lib/dates'
+import { todayIso } from '../../ops/format'
 import { downloadCsv } from '../../../lib/csv'
 import { downloadPdf, downloadXlsx, sheetBrand, type SheetSpec } from '../../../lib/dsrDownload'
 
@@ -19,7 +19,7 @@ export interface ExportTable {
 export type ExportKind = 'xlsx' | 'pdf' | 'csv'
 
 export async function exportTable(kind: ExportKind, t: ExportTable, brand: { company: string; logoUrl: string | null }): Promise<string> {
-  const file = `${t.title.replace(/[^\w-]+/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '').toLowerCase()}-${istDay(new Date())}`
+  const file = `${t.title.replace(/[^\w-]+/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '').toLowerCase()}-${todayIso()}`
   // Excel keeps plain digits so the counts land as real numbers (sortable, summable); the PDF shows them grouped.
   const str = (v: string | number) => (typeof v === 'number' ? (kind === 'xlsx' ? String(v) : new Intl.NumberFormat('en-IN').format(v)) : v)
   if (kind === 'csv') {

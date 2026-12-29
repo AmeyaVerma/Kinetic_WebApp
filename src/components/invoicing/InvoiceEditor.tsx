@@ -37,7 +37,8 @@ import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { BRAND, useCompanyKind, useFfKind } from '../../lib/company'
 import { useAccess } from '../../lib/access'
 import { InvoicePo } from './InvoicePo'
-import { calcLine, calcTotals, noteNeedsReason, inrStatement, invoiceRate, isSezTreatment, subtotalsByCurrency, taxContextFor, money, amountInWords, type EditorLine, type TaxContextResult } from '../../lib/invoiceCalc'
+import { owedAmount } from '../../lib/outstandingByCustomer'
+import { calcLine, calcTotals, noteNeedsReason, inrStatement, invoiceRate, isSezTreatment, subtotalsByCurrency, taxContextFor, amountInWords, type EditorLine, type TaxContextResult } from '../../lib/invoiceCalc'
 import { fmtDate } from '../../lib/dates'
 import { findRateCard, type Lane } from '../../lib/rateSource'
 import { DateBox } from '../ui/DateInput'
@@ -193,6 +194,8 @@ export function InvoiceEditor({
   const [company, setCompany] = useState<{ state_code: string | null; lut_number: string | null } | null>(null)
   const [date, setDate] = useState(() => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })) // today in India: before 5:30 in the morning it was yesterday (F88)
   const [currency, setCurrency] = useState(against?.currency ?? 'INR')
+  // 6,69,375.00 in rupees, 669,375.00 in any other currency: as the invoice PDF and the approval write it
+  const money = (n: number) => owedAmount(currency, Number.isFinite(n) ? n : 0)
   const [currencies, setCurrencies] = useState<string[]>(['INR', 'USD'])
   const [heldBy, setHeldBy] = useState('')
   const [lines, setLines] = useState<EditorLine[]>(prefillLines ?? [])
@@ -599,8 +602,8 @@ export function InvoiceEditor({
       setLines((ls) => ls.map((l, i) => (saved[i] ? { ...l, name: saved[i].particulars, gstRate: zero ? l.gstRate : Number(saved[i].gst_rate) } : l)))
       editsLost.current = true
       setMsg({ ok: false, text: treatOff
-        ? `Saved, but the database worked out the tax as ${(inv as InvoiceRow).tax_treatment} instead of following this customer's GST treatment. It follows the treatment once Ameya runs SQL 1271.`
-        : 'Saved, but the changed item name or GST % was not kept: the database still uses the Invoice Items master. It is kept once Ameya runs SQL 1271. The lines now show what was saved.' })
+        ? `Saved, but the database worked out the tax as ${(inv as InvoiceRow).tax_treatment} instead of following this customer's GST treatment. A database update for this is still to be run: ask Ameya.`
+        : 'Saved, but the changed item name or GST % was not kept: the database still uses the Invoice Items master. A database update for this is still to be run: ask Ameya. The lines now show what was saved.' })
       return id
     }
     if (lcSaid) { setMsg({ ok: false, text: `Saved, but not the reason for the rate: ${lcSaid}` }); return id }
@@ -655,7 +658,7 @@ export function InvoiceEditor({
     void reloadAppr() // the strip offered Take back on a tax invoice until the page was opened again
     if (!rksCo && featureOn('issued_copy')) void buildInvoicePdf(id).catch(() => undefined) // SQL 3670: kept now, not when somebody first opens it
     setMsg(editsLost.current
-      ? { ok: true, text: 'Tax Invoice created with the names and GST % the database saved (the Invoice Items master), not the changed ones. Per-line changes are kept once Ameya runs SQL 1271. Its figures are now locked.' }
+      ? { ok: true, text: 'Tax Invoice created with the names and GST % the database saved (the Invoice Items master), not the changed ones. A database update for per-line changes is still to be run: ask Ameya. Its figures are now locked.' }
       : { ok: true, text: `${(inv as InvoiceRow | null)?.doc_kind ?? (docType === 'credit_note' ? 'Credit Note' : docType === 'debit_note' ? 'Debit Note' : 'Tax Invoice')} created. Its figures are now locked.` })
   }
 
@@ -979,18 +982,18 @@ export function InvoiceEditor({
           {isRks && perCurrency.length > 1 && (
             <div className="mt-3 space-y-1 border-t border-line pt-2">
               <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">Lines by currency</p>
-              {perCurrency.map((p) => <div key={p.currency} className="flex justify-between gap-4 py-0.5"><span className="text-body">{p.currency}</span><span className="whitespace-nowrap font-mono font-semibold">{p.currency === 'INR' ? '₹' : `${p.currency} `}{money(p.amount)}</span></div>)}
+              {perCurrency.map((p) => <div key={p.currency} className="flex justify-between gap-4 py-0.5"><span className="text-body">{p.currency}</span><span className="whitespace-nowrap font-mono font-semibold">{p.currency === 'INR' ? '₹' : `${p.currency} `}{owedAmount(p.currency, p.amount)}</span></div>)}
             </div>
           )}
           {lineFx && currency !== 'INR' && !usdOnly && (
             <div className="mt-3 space-y-1 border-t border-line pt-2">
-              <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">GST stated in INR{rksRate > 0 && currency !== 'INR' ? ` (1 ${currency} = ${money(rksRate)} INR)` : ''}</p>
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">GST stated in INR{rksRate > 0 && currency !== 'INR' ? ` (1 ${currency} = ${owedAmount('INR', rksRate)} INR)` : ''}</p>
               {rksRate > 0 ? (
                 <>
-                  <div className="flex justify-between gap-4 py-0.5"><span className="text-body">Taxable value</span><span className="whitespace-nowrap font-mono font-semibold">₹{money(inr.taxable)}</span></div>
-                  {isIgst && <div className="flex justify-between gap-4 py-0.5"><span className="text-body">IGST</span><span className="whitespace-nowrap font-mono font-semibold">₹{money(inr.igst)}</span></div>}
-                  {isSplit && <><div className="flex justify-between gap-4 py-0.5"><span className="text-body">CGST</span><span className="whitespace-nowrap font-mono font-semibold">₹{money(inr.cgst)}</span></div><div className="flex justify-between gap-4 py-0.5"><span className="text-body">SGST</span><span className="whitespace-nowrap font-mono font-semibold">₹{money(inr.sgst)}</span></div></>}
-                  <div className="flex justify-between gap-4 border-t border-line py-0.5"><span className="font-semibold text-heading">Total in INR</span><span className="whitespace-nowrap font-mono font-bold text-heading">₹{money(inr.total)}</span></div>
+                  <div className="flex justify-between gap-4 py-0.5"><span className="text-body">Taxable value</span><span className="whitespace-nowrap font-mono font-semibold">₹{owedAmount('INR', inr.taxable)}</span></div>
+                  {isIgst && <div className="flex justify-between gap-4 py-0.5"><span className="text-body">IGST</span><span className="whitespace-nowrap font-mono font-semibold">₹{owedAmount('INR', inr.igst)}</span></div>}
+                  {isSplit && <><div className="flex justify-between gap-4 py-0.5"><span className="text-body">CGST</span><span className="whitespace-nowrap font-mono font-semibold">₹{owedAmount('INR', inr.cgst)}</span></div><div className="flex justify-between gap-4 py-0.5"><span className="text-body">SGST</span><span className="whitespace-nowrap font-mono font-semibold">₹{owedAmount('INR', inr.sgst)}</span></div></>}
+                  <div className="flex justify-between gap-4 border-t border-line py-0.5"><span className="font-semibold text-heading">Total in INR</span><span className="whitespace-nowrap font-mono font-bold text-heading">₹{owedAmount('INR', inr.total)}</span></div>
                 </>
               ) : <p className="text-xs text-red-600">Add a {currency} line with its Ex. rate (INR per {currency}). It is saved on the line.</p>}
             </div>

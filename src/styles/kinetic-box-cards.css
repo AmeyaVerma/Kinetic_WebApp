@@ -25,7 +25,7 @@
 /* C15: a warning on the tinted row of the next step reads at 4.5 : 1 (it was 4.39). Dark needs nothing. */
 html[data-tenant='kinetic']:not(.dark) li[id^='lc-step-'] :is(.bk-warning, .text-warning, .text-wa) { color: #8A5905; }
 /* The "Not yet confirmed" box above the freight list kept its cream ground in dark, with light words on it. */
-html[data-tenant='kinetic'].dark [data-testid='draft-bookings'] { background: color-mix(in srgb, var(--warning) 14%, var(--surface)); }
-html[data-tenant='kinetic'].dark [data-testid='draft-bookings'] > p:first-child { color: var(--warning); }
+html[data-tenant].dark [data-testid='draft-bookings'] { background: color-mix(in srgb, var(--warning) 14%, var(--surface)); }
+html[data-tenant].dark [data-testid='draft-bookings'] > p:first-child { color: var(--warning); }
 /* The two small buttons of a container row (Edit, Remove) do not overlap: 24 px each. */
 html[data-tenant='kinetic'] button[aria-label='Edit container'] { margin-right: 6px; }

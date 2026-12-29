@@ -13,7 +13,7 @@ import { profitTone } from '../../lib/profitTone'
 interface Row { ff_shipment_id: string; ref: string; booking_type: string | null; customer: string | null; agent: string | null; origin: string; destination: string; month: string; sell_inr: number | string; cost_zoho_inr: number | string; cost_pending_inr: number | string; no_rate: number }
 interface Pack { month: string; bookings: Record<string, number>; receivables: { open_invoices: number; outstanding_inr: number; overdue_inr: number; foreign_currency_open: number }; payables: { open_bills: number; outstanding_inr: number }; profit: { bookings: number; sell_inr: number; cost_zoho_inr: number; cost_pending_inr: number; actual_profit_inr: number; if_all_bills_inr: number; no_rate: number }; soa: Record<string, number> }
 const n = (v: unknown) => Number(v ?? 0)
-const inr = (v: number) => '₹' + Math.round(v).toLocaleString('en-IN')
+const inr = (v: number) => (Math.round(v) < 0 ? '-' : '') + '₹' + Math.abs(Math.round(v)).toLocaleString('en-IN')
 type By = 'customer' | 'agent' | 'lane' | 'month'
 const BY: { k: By; label: string }[] = [{ k: 'customer', label: 'Customer' }, { k: 'agent', label: 'Agent' }, { k: 'lane', label: 'Lane' }, { k: 'month', label: 'Month' }]
 const monthLabel = (m: string) => new Date(m + 'T00:00:00').toLocaleDateString('en-GB', { month: 'short', year: 'numeric' })

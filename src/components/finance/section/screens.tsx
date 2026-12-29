@@ -12,7 +12,7 @@ import {
 import { bookingPath, useFinanceFilters, useFinanceNav } from './financeFilters'
 import { FinStemScope, useFinanceAccess } from './financeAccess'
 import { Form16aPanel } from './Form16aPanel'
-import { FeedNote, FeedView, FinTable, useProfitRule, OpenInZoho, MoneyText, RuleNote, SplitText, moneyRaw, splitLabel, useFeed, type FinCol } from './ui'
+import { FeedNote, FeedView, FinTable, useProfitRule, OpenInZoho, MoneyText, RuleNote, SplitText, moneyRaw, fmtInr, splitLabel, useFeed, type FinCol } from './ui'
 import { useUrlParam } from '../../../lib/useUrlState'
 
 /* ── helpers ─────────────────────────────────────────────────────────────────── */
@@ -45,7 +45,7 @@ function ZohoReportBody({ kind }: { kind: ZohoReportKind }) {
       {(d) => {
         const secs: ZohoReportSection[] = (d.sections ?? []).filter((x) => x.name)
         if (!secs.length) return <p className="text-[12px] text-text-muted">Zoho has nothing to show for this period.</p>
-        const inr = (v: number | null) => (v == null ? '' : '₹' + Math.round(v).toLocaleString('en-IN'))
+        const inr = (v: number | null) => (v == null ? '' : fmtInr(v))
         return (
           <div className="space-y-1 text-[12.5px]">
             {secs.map((x) => (

@@ -112,7 +112,7 @@ export function KlSurrenderTracker() {
             <Search size={14} className="text-text-muted" aria-hidden="true" />
             <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="HBL, booking, customer, agent or vessel" className="w-full bg-transparent text-fs-body text-text outline-none placeholder:text-text-muted" />
           </label>
-          <CsvButton filename="surrendered-bls" rows={csvRows} />
+          <CsvButton filename="surrendered-bls" label="Download surrendered BLs (CSV)" rows={csvRows} />
         </div>
         <table className="w-full min-w-[1040px] text-fs-body">
           <thead className="bg-surface-head text-left text-fs-caption uppercase tracking-wide text-text-muted">

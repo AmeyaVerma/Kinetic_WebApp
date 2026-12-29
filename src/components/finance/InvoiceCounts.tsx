@@ -167,7 +167,7 @@ export function InvoiceCounts({ invoices, ffShipments, nvoccBookings, active = n
       <HeroRoute title="From booking to paid" note="Click a stop to filter the list" testId="invoice-counts" stops={[
         { key: 'unbilled', stage: 'Bill', n: c.unbilled.n, label: 'not billed yet', sub: sub(c.unbilled.amt, withNvocc ? pickLine : rks ? 'sailed or later, no tax invoice' : 'no Tax Invoice yet'), warn: c.unbilled.n > 0, active: active === 'unbilled', onClick: () => toggle('unbilled') },
         { key: 'raised', stage: 'Raise', n: c.raised.n, label: 'raised this month', sub: sub(c.raised.amt, c.raised.proformas ? `${c.raised.proformas} proforma${c.raised.proformas === 1 ? '' : 's'} too` : 'Tax Invoices only'), active: active === 'raised', onClick: () => toggle('raised') },
-        { key: 'waiting', stage: 'Zoho', n: c.waiting.n, label: 'waiting for Zoho', sub: c.waiting.n ? 'issued, not sent yet' : noZoho ? 'Zoho is not connected' : c.waiting.issued === 0 ? 'nothing issued yet' : 'all issued are in Zoho', ok: c.waiting.n === 0 && !noZoho, active: active === 'waiting', onClick: () => toggle('waiting') },
+        { key: 'waiting', stage: 'Zoho', n: c.waiting.n, label: 'waiting for Zoho', sub: c.waiting.n ? 'issued, not sent yet' : noZoho ? 'Zoho is not connected' : c.waiting.issued === 0 ? 'nothing issued yet' : 'all sales invoices are in Zoho', ok: c.waiting.n === 0 && !noZoho, active: active === 'waiting', onClick: () => toggle('waiting') },
         { key: 'overdue', stage: 'Collect', n: c.overdue.n, label: 'overdue', sub: sub(c.overdue.amt, c.overdue.n ? `oldest ${c.overdue.oldestDays} day${c.overdue.oldestDays === 1 ? '' : 's'}` : c.overdue.hidden ? `${c.overdue.hidden} on NVOCC not shown to you` : 'nothing past due'), warn: c.overdue.n > 0, ok: c.overdue.n === 0 && !c.overdue.hidden, active: active === 'overdue', onClick: () => toggle('overdue') },
       ]} />
     </InHero>
@@ -202,7 +202,7 @@ export function InvoiceCounts({ invoices, ffShipments, nvoccBookings, active = n
       <Card k="overdue" label="Overdue" n={c.overdue.n} amt={c.overdue.amt} warn
         words={c.overdue.n ? `oldest ${c.overdue.oldestDays} day${c.overdue.oldestDays === 1 ? '' : 's'} past due` : 'nothing past its due date'} />
       <Card k="waiting" label="Waiting for Zoho" n={c.waiting.n} amt={c.waiting.amt}
-        words={c.waiting.n ? 'issued, not sent to Zoho yet' : noZoho ? 'Zoho is not connected' : c.waiting.issued === 0 ? 'nothing issued yet' : 'everything issued is in Zoho'} />
+        words={c.waiting.n ? 'issued, not sent to Zoho yet' : noZoho ? 'Zoho is not connected' : c.waiting.issued === 0 ? 'nothing issued yet' : 'all sales invoices are in Zoho'} />
     </div>
     )}
     {active === 'unbilled' && (

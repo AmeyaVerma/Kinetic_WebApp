@@ -8,7 +8,7 @@ import { supabase } from '../lib/supabaseClient'
 import { useAuthStore } from '../store/useAuthStore'
 import { useCompanyBrand } from '../lib/useCompanyBrand'
 import { downloadPdf, downloadXlsx, sheetBrand } from '../lib/dsrDownload'
-import { ALL_FILTERS, allBack, isBack, rksFilters, boxStage as boxStageOf, dailyList, EXPORT_FILTERS, IMPORT_FILTERS, IMPORT_STAGES, daysBetween, groupBookings, leftText, mnrMatches, notYetText, stillOnPage, type MnrBooking, type MnrBox, type MnrDo, type Tone } from '../lib/rksMnr'
+import { ALL_FILTERS, allBack, isBack, rksFilters, boxStage as boxStageOf, dailyList, EXPORT_FILTERS, IMPORT_FILTERS, IMPORT_STAGES, LINK_FILTERS, daysBetween, groupBookings, leftText, mnrMatches, notYetText, stillOnPage, type MnrBooking, type MnrBox, type MnrDo, type Tone } from '../lib/rksMnr'
 import { Bk, BkCard, bkDate, todayIst } from '../components/rks-booking/ui'
 import { MnrButton, MnrChip, MnrEmpty, MnrFilterBar, MnrLegend, MnrLoading, MnrPanel, MnrSearch, MnrSelect, MnrTable } from '../components/rks-booking/mnrUi'
 import { DoCell, useMnrDo } from '../components/rks-booking/mnrDo'
@@ -115,8 +115,8 @@ export function MnrTrackingPage() {
   // F183 (RKS): a booking whose every empty is back waits only to be closed; it sits folded at the foot of the list, not among the live ones
   const mine = useMemo(() => shown.filter((b) => tab === 'All' || b.type === tab), [shown, tab])
   const base = useMemo(() => (like ? mine.filter((b) => !allBack(b)) : mine), [mine, like])
-  const filters = like && (tab === 'All' || tab === 'Import' || tab === 'Export') ? filtersFor(tab) : tab === 'Import' ? IMPORT_FILTERS : tab === 'Export' ? EXPORT_FILTERS : ALL_FILTERS
-  const counts = useMemo(() => Object.fromEntries(filters.map((f) => [f.id, base.filter((b) => f.test(b, today)).length])), [base, filters, today])
+  const filters = like && (tab === 'All' || tab === 'Import' || tab === 'Export') ? [...filtersFor(tab), ...(tab === 'Import' ? LINK_FILTERS.filter((f) => f.id === filter) : [])] : tab === 'Import' ? IMPORT_FILTERS : tab === 'Export' ? EXPORT_FILTERS : ALL_FILTERS
+  const counts = useMemo(() => Object.fromEntries(filters.map((f) => [f.id, (f.id === 'emptyback' ? mine : base).filter((b) => f.test(b, today)).length])), [base, mine, filters, today])
   // RKS route card (Ameya, 21 Dec): open import bookings by where their containers are, and the chips that need a hand
   const imports = useMemo(() => shown.filter((b) => b.type === 'Import' && !(like && allBack(b))), [shown, like])
   const impStage = useMemo(() => { const m: Record<string, number> = {}; for (const b of imports) m[b.stage] = (m[b.stage] ?? 0) + 1; return m }, [imports])
@@ -126,8 +126,8 @@ export function MnrTrackingPage() {
   const whereCounts = useMemo(() => { const m: Record<string, number> = {}; for (const b of base) m[b.stage] = (m[b.stage] ?? 0) + 1; return m }, [base])
   const rows = useMemo(() => {
     const f = filters.find((x) => x.id === filter) ?? filters[0]
-    return base.filter((b) => f.test(b, today) && (!where || b.stage === where) && (!cust || b.customer === cust) && (!line || b.line === line) && mnrMatches(b, q))
-  }, [base, filters, filter, where, cust, line, q, today])
+    return (f.id === 'emptyback' ? mine : base).filter((b) => f.test(b, today) && (!where || b.stage === where) && (!cust || b.customer === cust) && (!line || b.line === line) && mnrMatches(b, q))
+  }, [base, mine, filters, filter, where, cust, line, q, today])
   const back2 = useMemo(() => (like ? mine.filter((b) => allBack(b) && (!cust || b.customer === cust) && (!line || b.line === line) && mnrMatches(b, q)) : []), [like, mine, cust, line, q])
   const [backOpen, setBackOpen] = useBackState('mnr-tracking.back-open', false)
   const [routeOpen, setRouteOpen] = useBackState('mnr-tracking.route-open', false)
@@ -230,8 +230,8 @@ export function MnrTrackingPage() {
           {(
             <MnrPanel testId="mnr-tracking"
               top={<>
-                <div className="flex items-center gap-2">
-                  <MnrSearch className="min-w-0 flex-1 md:max-w-md" placeholder="Booking, container, HBL or MBL no." value={q} onChange={setQ} />
+                <div className="flex items-center gap-2 max-md:flex-wrap">
+                  <MnrSearch className="min-w-0 flex-1 max-md:basis-full md:max-w-md" placeholder="Booking, container, HBL or MBL no." value={q} onChange={setQ} />
                   <SaveView />
                   <button type="button" className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-md border border-border bg-surface px-3 text-[13px] font-medium text-text md:hidden" aria-expanded={moreFilters} onClick={() => setMoreFilters(!moreFilters)}><SlidersHorizontal size={15} aria-hidden="true" />Filters{where || cust || line ? ' ·' : ''}</button>
                 </div>
@@ -252,7 +252,7 @@ export function MnrTrackingPage() {
               </>}
               footer={<div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 text-[11.5px] text-text-muted">
                 <MnrLegend items={[[DOT.red, 'Over free days, or not set'], [DOT.amber, '3 days or fewer left'], [DOT.green, 'More than 3 days'], [DOT.grey, 'Not started or done']]} />
-                <span role="status">{msg ? `${msg} · ` : ''}Showing {rows.length} of {base.length} booking{base.length === 1 ? '' : 's'} · worst container first; bookings at POL or sailed, then those with no containers, come last{notYet && <span className="block" data-testid="mnr-not-yet">Not shown yet: {notYet}</span>}</span>
+                <span role="status">{msg ? `${msg} · ` : ''}Showing {rows.length} of {base.length} booking{base.length === 1 ? '' : 's'} · worst container first; bookings at POL or sailed, then those with no containers, come last{filter === 'emptyback' && <span className="block">Home also counts the empties of closed bookings; those are not in this list</span>}{notYet && <span className="block" data-testid="mnr-not-yet">Not shown yet: {notYet}</span>}</span>
               </div>}>
               {boxes === null ? <MnrLoading /> : !rows.length ? (anyFilter || filter !== 'all' || tab !== 'All' ? <MnrEmpty title="No bookings match" hint="Try another quick filter, or clear the filters and search." /> : <MnrEmpty title="No open bookings on MNR" hint={`Bookings show here from 5 days before sailing until they are closed.${notYet ? ` Not shown yet: ${notYet}.` : ''}`} />) : (
                 <MnrTable minWidth={'68rem'}>
