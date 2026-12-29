@@ -2,6 +2,16 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 29 Dec 2026: more contrast in light mode
+
+Built in Kin/Rks Dev (`kr/088`). RKS and Kinetic.
+
+- **088** Labels, hints, box edges, cards and table lines are darker in light mode; locked boxes show their words at full strength. Company colours and the dark look are as they were.
+
+**Live steps:** website only.
+
+**Roll back:** revert the merge commit of `kr/088`. No database part.
+
 ## 29 Dec 2026: number boxes without arrows, and every Rates box can be clicked
 
 Built in Kin/Rks Dev (`kr/087`). RKS, Kinetic and Fedrex.
