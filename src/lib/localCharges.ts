@@ -1,5 +1,6 @@
 import { supabase } from './supabaseClient'
 import { portShown } from './portDisplay'
+import { farOff, LARGE_FIRST_RATE } from './typedChecks'
 import type { BookSheet } from './xlsxBook'
 
 /**
@@ -95,7 +96,7 @@ export function toBook(sheets: LcSheet[], ports: LcPort[], allTypes: LcType[]): 
   if (!rows.length) for (const p of ports) rows.push({ level: 0, cells: [p.name, 'Import', '', 'Container', 'INR', '', ...types.map(() => '')] })
   return [{ name: 'Local charges', columns: [...HEAD, ...types.map((t) => t.name)], rows }]
 }
-export interface ImportChange { port: string; dir: Dir; charge: string; what: string; was: string; now: string; isNew: boolean }
+export interface ImportChange { port: string; dir: Dir; charge: string; what: string; was: string; now: string; isNew: boolean; /** far from the old rate, or a very large first one */ far: boolean }
 export interface ImportRead { changes: ImportChange[]; problems: string[]; same: number; saves: (from: string) => LcSave[] }
 /** The file against what stands on the chosen day. An empty cell leaves the rate as it is; nothing is removed by a file. */
 export function readBook(books: BookSheet[], ports: LcPort[], allTypes: LcType[], sheets: LcSheet[], currencies: string[], items: { id: string; name: string }[], itemNeeded: boolean): ImportRead {
@@ -136,7 +137,7 @@ export function readBook(books: BookSheet[], ports: LcPort[], allTypes: LcType[]
       if (v === null || v === 0) { problems.push(`${at}: ${name} ${what}: "${raw}" is not a rate. Left out.`); return }
       const wasText = was == null ? '' : `${old && old.currency !== 'INR' ? `${old.currency} ` : ''}${amt(was)}`
       if (was != null && Number(was) === v && old?.currency === cur && old.per === per) { same++; return }
-      set(v); mine.push({ port: portName(port.name), dir, charge: old?.name ?? item?.name ?? name, what, was: wasText, now: `${cur !== 'INR' ? `${cur} ` : ''}${amt(v)}`, isNew: !old })
+      set(v); mine.push({ port: portName(port.name), dir, charge: old?.name ?? item?.name ?? name, what, was: wasText, now: `${cur !== 'INR' ? `${cur} ` : ''}${amt(v)}`, isNew: !old, far: was && cur === (old?.currency ?? cur) ? farOff(was, v) : v >= LARGE_FIRST_RATE })
     }
     if (per === 'container') for (const x of typeCols) { if (x.t) { const t = x.t; put(t.name, old?.per === 'container' ? old.amounts[t.id] : null, r.cells[x.i] ?? '', (n) => { amounts[t.id] = n }) } }
     else put(`per ${PER[per]}`, old && old.per !== 'container' ? old.amount : null, cell('Per BL or shipment'), (n) => { amount = n })
