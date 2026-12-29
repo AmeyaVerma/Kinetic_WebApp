@@ -28,7 +28,7 @@ export interface RebateInvoice {
   lines: { what: string; ref: string | null; bl?: string | null; mix?: string | null; amount: number }[]
   /** the shipments a debit note to an agent is for, with the containers of each (SQL 4046) */ bls?: NoteBl[] | null
 }
-export interface NoteBl { id: string; ref: string; /** the shipping line's booking no.: '' when not typed yet, null for our own line (NVOCC) */ line_no?: string | null; hbl: string | null; pol: string | null; pod: string | null; boxes: { no: string | null; size: string | null }[]; n: number; mix: string | null }
+export interface NoteBl { id: string; ref: string; /** the shipping line's booking no.: '' when not typed yet, null for our own line (NVOCC) */ line_no?: string | null; hbl: string | null; pol: string | null; pod: string | null; boxes: { no: string | null; size: string | null }[]; n: number; mix: string | null; /** as printed, only on a note that is made: booking no.-HBL no.-3x20 */ label?: string }
 export interface SoaSheet {
   agent: { id: string; name: string; country: string | null; address: string | null }
   month: { id: string; status: 'Draft' | 'Reopened' | 'Finalised' | 'Completed'; opening: number | null; net: number | null; approved_by: string | null; approved_at: string | null

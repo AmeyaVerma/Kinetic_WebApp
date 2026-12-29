@@ -1,4 +1,4 @@
--- kr/089, SQL 4046: a debit note to an agent takes only that agent's own House BLs, with their containers. Needs a copy with 4043 and 4046. Everything is rolled back.
+-- kr/089, SQL 4046: a debit note to an agent takes only that agent's own House BLs, with their containers. Needs a copy with 4043, 4046 and 4047. Everything is rolled back.
 \set ON_ERROR_STOP 1
 \pset format unaligned
 \pset tuples_only on
@@ -33,12 +33,13 @@ create temp table n as select pg_temp.note(:ra,(select jsonb_agg(id) from (selec
 create temp table d as select * from agent_debit_notes where id=(select (j->>'id')::uuid from n);
 select pg_temp.eq('three kept',(select jsonb_array_length(bls) from d),3), pg_temp.eq('boxes as on the bookings',(select sum((b->>'n')::int) from d,jsonb_array_elements(bls) b)::int,(select count(*) from ff_containers where ff_shipment_id::text in (select id from mine order by id limit 3))::int),
  pg_temp.eq('line 1 names its HBL',(select lines->0->>'bl' from d),(select x->>'hbl' from mine order by id limit 1)), pg_temp.eq('line 2 is for all',(select lines->1->>'bl' from d),null::text), pg_temp.eq('no single booking on the SOA line',(select ff_shipment_id from soa_agent_extras where debit_note_id=(select id from d)),null::uuid);
-select narration from soa_agent_extras where debit_note_id=(select id from d);
+select pg_temp.eq('SOA line: booking no. of the line, HBL and containers only',(select narration from soa_agent_extras where debit_note_id=(select id from d)),(select 'Debit note '||invoice_no||': Detention, Telex ('||(select string_agg(b->>'line_no'||'-'||(b->>'hbl')||'-'||(b->>'n')||'x20',', ') from jsonb_array_elements(bls) b)||')' from d));
+select pg_temp.eq('mixed sizes',_agent_note_label('BK1','R','H1','3 x 20GP + 1 x 40HC + 2 x 40RF'),'BK1-H1-3x20+3x40'), pg_temp.eq('our own line',_agent_note_label(null,'KL1','H1',null),'KL1-H1-containers pending');
 create temp table o as select pg_temp.note(:ra,(select jsonb_build_array(min(id)) from mine),'[{"what":"One","amount":5}]') j;
 select pg_temp.eq('one HBL: the SOA line has its booking',(select ff_shipment_id::text from soa_agent_extras where debit_note_id=(select (j->>'id')::uuid from o)),(select min(id) from mine)), pg_temp.eq('and the line its HBL',(select lines->0->>'bl' from agent_debit_notes where id=(select (j->>'id')::uuid from o)),(select x->>'hbl' from mine order by id limit 1));
 select pg_temp.no($$select pg_temp.note('648066df-bbea-4557-95bd-d05323ac4f01','[]','[{"what":"None","amount":5}]')$$,'Choose the shipments');
 update ff_shipments set hbl_no = null, line_booking_no = null where id::text = (select max(id) from mine);
 create temp table pn as select pg_temp.note(:ra,(select jsonb_build_array(max(id)) from mine),'[{"what":"Pending","amount":5}]') j;
-select pg_temp.eq('an HBL not there yet is said on the SOA line',(select narration ~ 'line booking pending, HBL pending' from soa_agent_extras where debit_note_id=(select (j->>'id')::uuid from pn)),true);
+select pg_temp.eq('an HBL not there yet is said on the SOA line',(select narration ~ '\(Booking no. pending-HBL pending-[0-9]+x20\)$' from soa_agent_extras where debit_note_id=(select (j->>'id')::uuid from pn)),true);
 select pg_temp.be(:sud,:rks); set local role authenticated; select pg_temp.no($$select agent_debit_note_bls('freight','648066df-bbea-4557-95bd-d05323ac4f01')$$,'Admins only'), pg_temp.no($$select * from _agent_note_bls('1aca8f16-a17c-4a99-96a9-a67302d0a430','freight','648066df-bbea-4557-95bd-d05323ac4f01')$$,'permission denied'); reset role;
 rollback;
