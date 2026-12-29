@@ -119,6 +119,12 @@ export interface KlCargoInput {
   pod?: string | null
 }
 
+/** Size and type of a fleet container as the BL prints it: 20 and HD make 20HD; a type that carries its size already (40RF) stays as it is. */
+export function fleetType(size: string | null | undefined, type: string | null | undefined): string | null {
+  const s = (size ?? '').replace(/\D/g, ''), t = (type ?? '').trim().toUpperCase()
+  return !s || !t ? null : t.startsWith(s) ? t : s + t
+}
+
 /** The cargo block as Kinetic prints it. */
 export function klCargo(input: KlCargoInput): KlBlCargo {
   const rows = input.containers.filter((c) => (c.containerNo ?? '').trim() !== '')

@@ -18,9 +18,11 @@ import type { BlType } from '../../lib/pdf/strings/bl'
 import { asDraft, readBlEdits, type BlTextKey } from '../../lib/pdf/klBlEdits'
 import { countText, numOf, weightText, withPackages } from '../../lib/pdf/klBlChecks'
 import { downloadPdf, storeDocVersion } from '../../lib/pdf/docVersions'
-import { addKlBl, useKlBl, type KlBlData, type KlBlRow } from '../../components/kinetic/bl/useKlBl'
+import { useKlBl, type KlBlData, type KlBlRow } from '../../components/kinetic/bl/useKlBl'
 import { shownTexts } from '../../lib/blShown'
-import { blNow, ownChecks } from '../../components/kinetic/bl/ownChecks'
+import { AddBl } from '../../components/kinetic/bl/AddBl'
+import { boxNames } from '../../lib/blWarn'
+import { blNow, otherHouses, ownChecks } from '../../components/kinetic/bl/ownChecks'
 import { useBlDraft } from '../../components/kinetic/bl/useBlDraft'
 import { BlField, BlPop, StepCard } from '../../components/kinetic/bl/parts'
 import { BlContainers } from '../../components/kinetic/bl/BlContainers'
@@ -118,7 +120,8 @@ function OneBl({ booking, data, row, rows, back }: { booking: Booking; data: KlB
 
   /* what is still left: the checks (ownChecks, the same ones the Admin sees), each with what puts it right */
   const conflicts = Object.keys(d.conflicts).length, settings = `/nvocc/${encodeURIComponent(booking.id)}?tab=shipment`
-  const { list, sob, late, wrong, gross, net, packs, box, empty, named, firstBlank } = ownChecks({ row, booking, ports, weDeliver: podInIndia || podIsOurs, n: bl, clash: conflicts })
+  const others = otherHouses(rows, row, (b) => build(b)), booked = base.kl?.boxes ?? []
+  const { list, sob, late, sobSays, twice, wrong, gross, net, packs, box, empty, named, firstBlank } = ownChecks({ row, booking, ports, weDeliver: podInIndia || podIsOurs, n: bl, clash: conflicts, others, days: data.days, booked })
   const takeSum = () => { if (gross?.use) d.set('grossWeight', weightText(gross.use)); if (packs?.use) d.set('description', withPackages(val('description'), packs.use)) }
   const RIGHT: Record<string, Pick<Own, 'fix' | 'to'>> = {
     blanks: { fix: { label: 'Fill', run: () => firstBlank && focusOn(firstBlank) } },
@@ -131,6 +134,7 @@ function OneBl({ booking, data, row, rows, back }: { booking: Booking; data: KlB
     both: { fix: { label: 'Look', run: () => focusOn((Object.keys(d.conflicts)[0] === 'boxes' ? 'containers' : Object.keys(d.conflicts)[0]) as BlTextKey) } },
   }
   const own: Own[] = list.map((o) => ({ ...o, ...RIGHT[o.id] }))
+  const doubts = isDraft ? own.filter((o) => o.warn) : [], goneOut = twice.filter((x) => x.out) // asked about before it is issued; nothing is stopped
   const s = serverLines(row, checks, kyc)
   const waitsCustomer = asksCustomer && isDraft && !draftConfirmed(sent.rows ? newestSent(sent.rows, 'HBL_DRAFT', row.id) : null)
   /* the customer's SI against what is typed now; an issued BL against the copy that went out */
@@ -207,6 +211,10 @@ function OneBl({ booking, data, row, rows, back }: { booking: Booking; data: KlB
       const r = fresh as KlBlRow | null, chk = c as KlBlData['checks']
       if (!r || !chk) throw new Error('The BL could not be read just now. Try again.')
       if (r.status !== 'Draft') throw new Error('Somebody issued this BL just now.')
+      const { data: rest, error: restErr } = await supabase.from('bls').select('*').eq('booking_id', booking.dbId).eq('role', 'House')
+      if (restErr || !rest) throw new Error('The other BLs of this booking could not be read just now. Nothing was issued.')
+      const same = (x: KlBlRow[]) => JSON.stringify(otherHouses(x, row, (b) => build(b)).map((o) => [o.no, o.status, o.boxes.map((b) => b.no)]).sort())
+      if (same(rest as KlBlRow[]) !== same(rows)) { await reload(); throw new Error('Another BL of this booking was changed or issued just now. Look at step 4 once more, then press Issue again.') }
       if (JSON.stringify(readBlEdits(r.current_fields)) !== JSON.stringify(readBlEdits({ bl_edits: d.draft })) || r.bl_type !== row.bl_type) { await reload(); throw new Error('Somebody else changed this BL just now. Look at it once more, then press Issue again.') }
       const line = serverLines(r, chk, kyc)
       if (!line.paid || !line.mto || line.booking.length || line.mine?.sob_problem) { await reload(); throw new Error(line.mine?.sob_problem ?? (!line.paid ? chk.paid.problem : !line.mto ? chk.mto.problem : line.booking[0]) ?? 'Something is still left on this BL.') }
@@ -249,13 +257,9 @@ function OneBl({ booking, data, row, rows, back }: { booking: Booking; data: KlB
     await reload(); void useDataStore.getState().fetchBookings()
   }
 
-  const add = async (role: 'House' | 'Master') => {
-    setBusy(true); setErr('')
-    const r = await addKlBl(booking, role, me?.name ?? null)
-    setBusy(false)
-    if ('error' in r) { setErr(r.error); return }
-    setAdding(null); await reload()
-    nav(`/nvocc/${encodeURIComponent(booking.id)}/bl/${r.id}`, { replace: true })
+  const added = async (id: string) => {
+    setAdding(null); await reload(); void useDataStore.getState().fetchBookings()
+    nav(`/nvocc/${encodeURIComponent(booking.id)}/bl/${id}`, { replace: true })
   }
 
   const time = d.savedAt ? new Date(d.savedAt).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' }) : null
@@ -312,7 +316,8 @@ function OneBl({ booking, data, row, rows, back }: { booking: Booking; data: KlB
               <BlField {...f} k="vesselVoyage" label="Vessel and voyage" from={from.vesselVoyage} placeholder="Vessel / voyage" warn={empty.route.includes('Vessel') ? 'Needed before issue' : empty.route.includes('Voyage') ? 'Add the voyage after a slash' : null} />
               <BlField {...f} k="portOfLoading" label="Port of loading" from={from.portOfLoading} warn={empty.route.includes('Port of loading') ? 'Needed before issue' : null} />
               <BlField {...f} k="portOfDischarge" label="Port of discharge" from={from.portOfDischarge} warn={empty.route.includes('Port of discharge') ? 'Needed before issue' : null} />
-              <BlField {...f} k="shippedOnBoard" label="Shipped on board" from={from.shippedOnBoard} date warn={isDraft && !sob ? 'Needed before issue' : late ? 'This date is still to come' : null} />
+              <BlField {...f} k="shippedOnBoard" label="Shipped on board" from={from.shippedOnBoard} date warn={isDraft && !sob ? `Needed before issue${sobSays ? `. ${sobSays.text}` : ''}` : late ? 'This date is still to come' : sobSays?.text}
+                use={sobSays?.use ? { label: `Use ${bkDate(sobSays.use)}`, run: () => d.set('shippedOnBoard', sobSays.use === from.shippedOnBoard ? undefined : sobSays.use!) } : undefined} />
             </div>
             <details className="mt-3">
               <summary className="blm-link w-fit cursor-pointer text-[13.5px]">Other boxes of the route</summary>
@@ -347,7 +352,7 @@ function OneBl({ booking, data, row, rows, back }: { booking: Booking; data: KlB
               onType={(t) => void pickType(t)} onDone={reload} beforeAsk={d.flush} ours={ours} shown={shownTexts(now, row.bl_type, booking.freightTerms)} si={cmp && { ok: !cmp.sum.open.length && !cmp.sum.unread.length, text: siLine(cmp.sum) }} />
           </StepCard>
 
-          <BlMore booking={booking} row={row} all={rows} snapshot={shown} versions={isDraft ? [] : mine} admin={admin} canWrite={canWrite} blocked={!!kyc} podIsOurs={podIsOurs} onChanged={reload} onReissue={reissue} ours={ours} onSend={asksCustomer && canWrite && !isDraft ? sendSigned : undefined} onAddMaster={() => { setErr(''); setAdding('Master') }}
+          <BlMore booking={booking} row={row} all={rows} snapshot={shown} versions={isDraft ? [] : mine} admin={admin} canWrite={canWrite} blocked={!!kyc} checks={checks} days={data.days} podIsOurs={podIsOurs} onChanged={reload} onReissue={reissue} ours={ours} onSend={asksCustomer && canWrite && !isDraft ? sendSigned : undefined} onAddMaster={() => { setErr(''); setAdding('Master') }}
             onBoxes={(nos) => d.set('boxes', boxesOf(boxes.length ? boxes : base.kl?.boxes ?? [], nos))} />
         </div>
         <aside className="blm-side blm-see" aria-label="What will print">
@@ -364,15 +369,15 @@ function OneBl({ booking, data, row, rows, back }: { booking: Booking; data: KlB
         {hasSi && <SideSwitch at={shows === 'si' ? 'si' : 'bl'} onPick={setSide} />}
         {shows === 'si' ? <div className="blm-si"><SiView file={si.file!} /></div> : <BlPreview bare snapshot={shown} label={isDraft ? 'As typed so far' : 'As issued'} />}</BlPop>
       <BlPop open={asking} onClose={() => { if (!busy) setAsking(false) }} title={issueName} footer={<>
-        <button type="button" className="blm-btn" disabled={busy} onClick={() => setAsking(false)}>Cancel</button><button type="button" className="blm-btn is-main" disabled={busy} data-first onClick={() => void issue()}>{busy ? 'Issuing…' : issueName}</button></>}>
+        <button type="button" className="blm-btn" disabled={busy} onClick={() => setAsking(false)}>Cancel</button><button type="button" className="blm-btn is-main" disabled={busy} data-first={!doubts.length || undefined} onClick={() => void issue()}>{busy ? 'Issuing…' : goneOut.length ? 'Yes, issue a second BL' : doubts.length ? 'Yes, issue it like this' : issueName}</button></>}>
+        {doubts.length > 0 && <div className="blm-conflict" style={{ margin: '0 0 14px' }} role="alert" data-testid="issue-doubts">
+          {goneOut.map((x) => <p key={x.no}><b>{x.no} is already {x.status.toLowerCase()} for {x.boxes.length === 1 ? 'the same container' : `${x.boxes.length} of the same containers`}</b> ({boxNames(x.boxes)}). With two BLs out, two people can claim the same cargo.</p>)}
+          {doubts.filter((o) => o.id !== 'twice' || !goneOut.length).map((o) => <p key={o.id} className="mt-1"><b>{o.title}.</b> {o.text}</p>)}
+          <p className="mt-2">Do you want to issue {row.bl_number} all the same?</p></div>}
         <p className="text-[14px] text-text-2">{row.role} BL <b className="text-text">{row.bl_number}</b> goes out under {company}. After this it no longer changes; a correction needs an amendment.{admin && !approved ? (ours ? ' Issuing it is your approval, and puts our signature on it.' : ' Issuing it is your approval: it carries our signature.') : ''}</p>
         {err && <p role="alert" className="mt-3 text-[13.5px] text-danger">{err}</p>}
       </BlPop>
-      <BlPop open={!!adding} onClose={() => { if (!busy) setAdding(null) }} title={`Add a ${adding ?? ''} BL`} footer={<>
-        <button type="button" className="blm-btn" disabled={busy} onClick={() => setAdding(null)}>Cancel</button><button type="button" className="blm-btn is-main" disabled={busy} data-first onClick={() => void add(adding!)}>{busy ? 'One moment…' : 'Add BL'}</button></>}>
-        <p className="text-[14px] text-text-2">It takes the next BL number, and that number is never used again.</p>
-        {err && <p role="alert" className="mt-3 text-[13.5px] text-danger">{err}</p>}
-      </BlPop>
+      {adding && <AddBl booking={booking} role={adding} houses={rows.filter((b) => b.role === 'House' && b.status !== 'Cancelled').map((b) => ({ no: b.bl_number, status: b.status }))} onClose={() => setAdding(null)} onAdded={added} />}
     </div>
   )
 }
