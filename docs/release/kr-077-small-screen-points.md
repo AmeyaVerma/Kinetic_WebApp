@@ -46,7 +46,7 @@ None.
 ## Not tested
 - The live website, real Zoho and the smoke suite (it needs the live login settings).
 - Rates step of New booking on a narrow window; the time shown in one M&R refusal; both unchanged.
-- The Purchases list on a phone still has tall rows. The Finance Sales register still slides sideways.
+- The Purchases list on a phone still has tall rows. The Finance Sales register and the daily status reports (DSR view) still slide sideways.
 - Fedrex screens beyond the type check.
 
 ## Undo
