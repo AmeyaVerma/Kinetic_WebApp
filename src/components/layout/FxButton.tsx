@@ -79,7 +79,7 @@ export function FxButton({ className = '' }: { className?: string }) {
                   </>}
           </div>
           {said && <p role="status" className="border-t border-border px-4 py-2 text-fs-table font-medium text-ok">{said}</p>}
-          {entering && <EnterRate current={(c) => { const r = of(c)[0]; return r?.rate_date === today ? Number(r.rate_inr) : null }} onCancel={() => setEntering(false)} onSaved={(l) => { setSaid(l); setEntering(false); setAgain((n) => n + 1) }} />}
+          {entering && <EnterRate current={(c) => { const r = of(c)[0]; return r?.rate_date === today ? Number(r.rate_inr) : null }} last={(c) => { const r = of(c)[0]; return r ? { rate: Number(r.rate_inr), day: r.rate_date } : null }} onCancel={() => setEntering(false)} onSaved={(l) => { setSaid(l); setEntering(false); setAgain((n) => n + 1) }} />}
           {all && rows && (
             <div className="max-h-[260px] overflow-y-auto border-t border-border" data-testid="fx-history">
               <table className="w-full text-fs-table">
