@@ -165,7 +165,7 @@ export function RksAgentDetail({ agent, onChanged, onDeleted, initialTab }: { ag
         </div>
       )}
 
-      {!financeOnly && nv && <p className="text-fs-caption text-text-muted" data-testid="agent-nvocc">{nv.total} NVOCC booking{nv.total === 1 ? '' : 's'} counted in these figures, {nv.open} open. The Bookings tab below lists the freight bookings; the NVOCC ones are under <Link className="font-medium text-link hover:underline" to="/nvocc">NVOCC bookings</Link>.</p>}
+      {!financeOnly && nv && <p className="text-fs-caption text-text-muted" data-testid="agent-nvocc">NVOCC bookings are counted in these figures: {nv.fy} this financial year ({nv.total} in all, {nv.open} open). The chart and the Bookings tab below show the freight bookings; the NVOCC ones are under <Link className="font-medium text-link hover:underline" to="/nvocc">NVOCC bookings</Link>.</p>}
 
       <Tabs tabs={tabs} active={tab} onChange={setTab} />
 

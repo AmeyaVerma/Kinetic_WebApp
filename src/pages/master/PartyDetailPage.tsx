@@ -1,7 +1,7 @@
 import { useBackState } from '../../lib/backState'
 import { useCompanyKind, useRksLook } from '../../lib/company'
 import { MasterDeleteButton } from '../../components/masters/MasterDeleteButton'
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom'
 import { KycBadge } from '../../components/kyc/KycBadge'
 import { ArrowLeft } from 'lucide-react'
@@ -183,9 +183,9 @@ function OverviewTab({ party: p, isAdmin, canIdentity, actor, canMoney }: { part
     }
     const r = await updateParty(p.id, field, v, actor)
     if (r.error) throw new Error(r.error)
-    // a GSTIN carries its state: an empty State box takes it
+    // a GSTIN carries its state: an empty State box takes it. Read fresh: a state picked in the same Save was stored just before and is kept
     const of = field === 'gstin' ? gstinOffline(v)?.state : null
-    if (of && !(p.state ?? '').trim()) { const r3 = await updateParty(p.id, 'state', of, actor); if (r3.error) throw new Error(`state: ${r3.error}`) }
+    if (of && !(useDataStore.getState().parties.find((x) => x.id === p.id)?.state ?? '').trim()) { const r3 = await updateParty(p.id, 'state', of, actor); if (r3.error) throw new Error(`state: ${r3.error}`) }
     // 172: at RKS a change of country or GSTIN also moves the party between Local and Overseas (a Control account stays)
     if (rks && (field === 'country' || field === 'gstin')) {
       const next = partyTypeFor(p.partyType, field === 'country' ? v : p.country, field === 'gstin' ? v : p.gstin)
@@ -199,9 +199,10 @@ function OverviewTab({ party: p, isAdmin, canIdentity, actor, canMoney }: { part
   // Name, GSTIN, PAN and IEC: empty saves directly; a filled one changes only through "Request a change" unless the person may change it directly.
   const IDENTITY = new Set<keyof Party>(['legalName', 'gstin', 'pan', 'iec'])
   const CHECK: Partial<Record<keyof Party, (v: string) => string | null>> = { gstin: (v) => gstinNote(v), email: mailNote, phone: phoneNote, pan: (v) => panNote(v, p.country) }
+  const [typedGstin, setTypedGstin] = useState(p.gstin ?? '') // as it stands in the box, so the State box is compared before saving too
   const text = (label: string, field: keyof Party, value: string | null) =>
     isAdmin && (canIdentity || !IDENTITY.has(field) || !(value ?? '').trim()) ? (
-      <EditableTextPill label={label} value={value ?? ''} onChange={set(field)} check={CHECK[field]} />
+      <EditableTextPill label={label} value={value ?? ''} onChange={set(field)} check={CHECK[field]} onDraft={field === 'gstin' ? setTypedGstin : undefined} />
     ) : isAdmin ? (
       <div><FieldPill label={label} value={`${value ?? ''}  (change: Request a change below)`} /><Hint text={CHECK[field]?.(value ?? '')} /></div>
     ) : (
@@ -247,7 +248,7 @@ function OverviewTab({ party: p, isAdmin, canIdentity, actor, canMoney }: { part
         <p className="mb-2 font-mono text-[10px] uppercase tracking-wide text-muted">Primary Address</p>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {text('City', 'city', p.city)}
-          {isAdmin ? <StatePill country={p.country} fallbackCountry="India" value={p.state} onChange={set('state')} check={(v) => stateNote(p.gstin, v)} /> : <FieldPill label="State" value={p.state ?? ''} />}
+          {isAdmin ? <StatePill country={p.country} fallbackCountry="India" value={p.state} onChange={set('state')} check={(v) => stateNote(canIdentity || !p.gstin ? typedGstin : p.gstin, v)} /> : <FieldPill label="State" value={p.state ?? ''} />}
           {isAdmin ? <CountryPill value={p.country} onChange={set('country')} /> : <FieldPill label="Country" value={p.country ?? ''} />}
           {text('Postal Code', 'postalCode', p.postalCode)}
           {text('GSTIN', 'gstin', p.gstin)}
