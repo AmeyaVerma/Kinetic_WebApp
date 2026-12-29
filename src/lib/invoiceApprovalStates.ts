@@ -14,6 +14,8 @@ export interface ApprovalRequest {
   can_comment?: boolean; /** SQL 2930: he approved it ahead; final by itself once both checkers approve */ pre_at?: string | null; comments?: { name: string; comment: string; at: string }[]
   /** SQL 3313: this person may take it back to change it, also once approved; it was sent before, so what changed can be shown; the Final Checker's name while a stand-in decides for him (admins) */
   may_take_back?: boolean; resent?: boolean; stand_in_for?: string | null
+  /** SQL 4044: the signed-in person's Approve gives every approval still open (Siddharth only) */
+  for_all?: boolean
 }
 /** What the approvals screen needs to know of a request, whatever is approved: an invoice, or a House BL (lib/blApprovals.ts). */
 export type ApprovalBase = Pick<ApprovalRequest, 'id' | 'status' | 'seen' | 'ref' | 'party' | 'booking' | 'sent_by' | 'sent_by_me' | 'sent_note' | 'sent_at' | 'closed_at' | 'for_me' | 'latest' | 'people' | 'pre_at' | 'comments' | 'resent'>

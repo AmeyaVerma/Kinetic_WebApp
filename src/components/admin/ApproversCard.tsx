@@ -7,7 +7,7 @@ import { fmtDate } from '../../lib/dates'
 import { approvalsChanged, shortName } from '../../lib/invoiceApprovals'
 
 /** Who approves proformas at RKS, and who gives the final yes while the Final Checker is away (audit F188, SQL 3313). Admins only; the database checks it again. */
-interface Settings { first: string; second: string; third: string; stand_in: string | null; away: boolean; until: string | null; away_now: boolean; waiting: number; people: { id: string; name: string }[] }
+interface Settings { first: string; second: string; third: string; stand_in: string | null; away: boolean; until: string | null; /** SQL 4044: whose one Approve gives all three */ for_all?: string | null; away_now: boolean; waiting: number; people: { id: string; name: string }[] }
 
 export function ApproversCard() {
   const [s, setS] = useState<Settings | null>(null)
@@ -43,7 +43,7 @@ export function ApproversCard() {
     <Card className="space-y-4 p-4 md:p-5" data-testid="approvers-card">
       <div>
         <h2 className="text-[15px] font-semibold text-text">Who approves proformas</h2>
-        <p className="mt-0.5 text-[13px] text-text-muted">Both checkers approve in any order, then the Final Checker decides. Staff see only Checker 1, Checker 2 and Final Checker.</p>
+        <p className="mt-0.5 text-[13px] text-text-muted">Both checkers approve in any order, then the Final Checker decides. {s.for_all && nameOf(s.for_all) ? ` ${shortName(nameOf(s.for_all))} can give all three with one Approve.` : ''} Staff see only Checker 1, Checker 2 and Final Checker.</p>
       </div>
       <div className={`rounded-btn border px-3 py-3 ${s.away_now ? 'border-accent-orange' : 'border-border'}`} data-testid="approver-away">
         <div className="flex flex-wrap items-center justify-between gap-3">

@@ -8,6 +8,7 @@ import { WhatChanged } from './WhatChanged'
 import { buildInvoicePdf } from './InvoicePdfButton'
 import { BIG_BUTTON as big, DecideBar, ReviewFrame } from '../approvals/ReviewFrame'
 import { fmtDate } from '../../lib/dates'
+import { useAuthStore } from '../../store/useAuthStore'
 import { playMoment } from '../../lib/moments'
 import type { ApprovalPlay } from '../../lib/doneMotion'
 import { commentOn, decide, decisionLine, preApprove, requestTotal, shortName, stateLine, takeBack, toRedo, turnOf, type ApprovalRequest } from '../../lib/invoiceApprovals'
@@ -18,6 +19,7 @@ import { commentOn, decide, decisionLine, preApprove, requestTotal, shortName, s
  */
 export function ApprovalReview({ r, onClose, onDone, full, wide = false, onWide, facts }: { r: ApprovalRequest; /** the MD view: what to know before deciding (components/md/DecideFacts) */ facts?: ReactNode; onClose: () => void; onDone: (line: string, /** what its row in the list then plays */ play?: ApprovalPlay, /** shows the stamped sheet: once the row has played, so the one does not cover the other */ sheet?: () => void) => void; /** fills the phone screen */ full: boolean; /** side by side: the page has folded its list away, so this says whose invoice it is */ wide?: boolean; onWide?: (on: boolean) => void }) {
   const nav = useNavigate()
+  const me = useAuthStore((s) => s.profile?.name)
   const [blob, setBlob] = useState<Blob | null>(null)
   const [name, setName] = useState('invoice')
   const [err, setErr] = useState('')
@@ -42,7 +44,7 @@ export function ApprovalReview({ r, onClose, onDone, full, wide = false, onWide,
     setBusy(null)
     if (error || !done) { setErr(error ?? 'That did not go through. Try again.'); return }
     const play = yes && done.result === 'approved' ? 'final' : yes && done.result === 'next' ? 'own' : undefined
-    onDone(decisionLine(r, done), play, play && (() => playMoment('approved', play === 'final' ? 'Approved by everyone' : 'Approved by you', `${r.doc_kind} ${done.number ?? r.ref ?? ''}`.trim())))
+    onDone(decisionLine(r, done), play, play && (() => playMoment('approved', play === 'final' ? (r.for_all ? 'Fully approved' : 'Approved by everyone') : 'Approved by you', `${r.doc_kind} ${done.number ?? r.ref ?? ''}`.trim())))
   }
   // SQL 2840: until both checkers have approved, the Final Checker reads, comments and may pre-approve
   const say = async () => {
@@ -59,6 +61,8 @@ export function ApprovalReview({ r, onClose, onDone, full, wide = false, onWide,
     if (error) setErr(error); else onDone(`${r.doc_kind} ${r.ref ?? ''}: ${text}`, on ? 'pre' : undefined)
   }
   const waitFor = `${turnOf(r).map((p) => shortName(p.name)).join(' and ')} ${turnOf(r).length > 1 ? 'have' : 'has'}`
+  // SQL 4044: whose approvals this person's one Approve gives as well
+  const others = r.for_all ? r.people.filter((p) => !p.decision && !(p.step === 3 && r.pre_at) && p.name !== me).map((p) => shortName(p.name)).join(' and ') : ''
   const openInvoice = () => nav(r.ff_id ? `/freight/${r.ff_id}?tab=invoicing&invoice=${r.invoice_id}` : `/accounts?invoice=${r.invoice_id}`)
   return (
     <ReviewFrame r={r} what={r.doc_kind} party={r.party ?? 'Customer'} line={<>{r.ref}{r.booking ? ` · ${r.booking}` : ''}</>} end={<><span className="text-fs-caption font-semibold text-text-muted">{r.currency}</span> {requestTotal(r)}</>} full={full} wide={wide} onWide={onWide} onClose={onClose} footer={<>
@@ -95,7 +99,8 @@ export function ApprovalReview({ r, onClose, onDone, full, wide = false, onWide,
           </div>
         )}
       </>}>
-      {r.stand_in_for && r.for_me && <p data-testid="approval-stand-in" className="border-b border-border px-3 py-2 text-fs-table text-text md:px-5">{shortName(r.stand_in_for)} is away, so you also give the final yes.</p>}
+      {r.for_all && r.for_me && others && <p data-testid="approval-for-all" className="border-b border-border px-3 py-2 text-fs-table text-text md:px-5">Your Approve also counts for {others}. It is final at once.</p>}
+      {r.stand_in_for && r.for_me && !r.for_all && <p data-testid="approval-stand-in" className="border-b border-border px-3 py-2 text-fs-table text-text md:px-5">{shortName(r.stand_in_for)} is away, so you also give the final yes.</p>}
       {r.status === 'Waiting' && facts}
       {r.status === 'Waiting' && <WhatChanged approvalId={r.id} on={!!r.resent} />}
       {/* Siddharth, 24 Dec: "let me and seema ma'am and capt sir see the faults when we receive it for approval too" */}

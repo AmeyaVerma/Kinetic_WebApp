@@ -13,7 +13,7 @@ export type { ApprovalBase, ApprovalKind, ApprovalPerson, ApprovalRequest, Appro
  */
 export const APPROVALS_PATH = '/invoice-approvals'
 
-export type ApprovalSetup = Record<ApprovalKind, boolean> & { people: string[] }
+export type ApprovalSetup = Record<ApprovalKind, boolean> & { people: string[]; /** SQL 4044: the signed-in person's Approve gives all three */ for_all?: boolean }
 
 /** "Seema", "Siddharth", "Capt. Khurana": how the three are named on a small line. */
 export const shortName = (n: string): string => {

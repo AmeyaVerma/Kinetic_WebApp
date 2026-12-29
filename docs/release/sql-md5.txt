@@ -38,3 +38,5 @@ ff78e1732d3458fa82227fbca1e26e29 4023_clear_for_reuse.sql
 1e1c7529b151127ed607c67e3f821ce1 4024_undo.sql
 df667de7e65a7cea961c7e99c728669c 4025_kl_sell_lines.sql
 3238d20eeabf88126fa75c05c01ea5f8 4025_undo.sql
+1f0aba83722d6c5c39f3e367814272ab 4044_one_yes_for_all_three.sql
+736af98133cf9bd521a6090c01f4bf3c 4044_undo.sql

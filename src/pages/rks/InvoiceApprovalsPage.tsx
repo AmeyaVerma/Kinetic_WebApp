@@ -22,7 +22,7 @@ const split = (all: ApprovalRequest[]) => {
 export function InvoiceApprovalsPage() {
   const setup = useApprovalSetup()
   return (
-    <ApprovalBoard title="Invoice approvals" subtitle={setup ? `Proformas only. ${setup.people.slice(0, -1).join(' and ')} check in any order, then ${setup.people[setup.people.length - 1]} decides.` : 'Proformas only.'}
+    <ApprovalBoard title="Invoice approvals" subtitle={setup?.for_all ? 'Proformas only. Your Approve gives all three approvals.' : setup ? `Proformas only. ${setup.people.slice(0, -1).join(' and ')} check in any order, then ${setup.people[setup.people.length - 1]} decides.` : 'Proformas only.'}
       name="invapproval.tab" listLabel="Invoices" read={approvalList} split={split}
       empty={{
         you: ['Nothing needs you', 'An invoice shows here when it is your turn to approve it, or when one you sent comes back.'],
