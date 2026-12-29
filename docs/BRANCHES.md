@@ -95,5 +95,9 @@ Nothing goes into `main` before Siddharth has said yes to that branch. Fedrex De
 | 086 | `kr/086-profit-on-rates-card` | Total profit on the Rates card of a booking. RKS and Kinetic freight. Website only | Kin/Rks Dev | merged and live, 29 Dec | screens at both companies, phone, staff login | "Release: ... (Kin/Rks 086)" |
 | 087 | `kr/087-number-boxes` | No arrows in number boxes, the wheel scrolls the page (all three companies); every Rates box in sight. Website only | Kin/Rks Dev | merged and live, 29 Dec | mouse, touch, small window, about 20 screens at the three companies | "Release: ... (Kin/Rks 087)" |
 | 088 | `kr/088-light-contrast` | More contrast in light mode. RKS and Kinetic. Website only | Kin/Rks Dev | merged and live, 29 Dec | screens at both companies, phone, contrast measured, dark look unchanged | "Release: ... (Kin/Rks 088)" |
+<<<<<<< HEAD
 | 084 | `kr/084-my-lists` | My page: own lists, Sales (customers with calls and history) and Tracker (sheets of an Excel), the same at all three companies. SQL 4045 | Kin/Rks Dev | merged and live, 29 Dec | database rules, whole walk, three companies, staff login, phone, dark | "Release: ... (Kin/Rks 084)" |
 | 089 | `kr/089-debit-note-hbl` | Agent debit note: search and choose the HBL numbers of that agent, containers of each HBL on the note. RKS and Kinetic. SQL 4046 | Kin/Rks Dev | merged and live, 29 Dec | database rules, screens and PDF at both companies, phone | "Release: ... (Kin/Rks 089)" |
+=======
+| 089 | `kr/089-debit-note-hbl` | Agent debit note: search and choose the HBL numbers of that agent, each shown as booking no.-HBL no.-3x20. RKS and Kinetic. SQL 4046, 4047 | Kin/Rks Dev | merged and live, 29 Dec | database rules, screens and PDF at both companies, phone | "Release: ... (Kin/Rks 089)" |
+>>>>>>> kr/089-debit-note-hbl

@@ -42,12 +42,9 @@ function NoteLines({ w, inv, cur }: { w: ReturnType<typeof weightOf>; inv: Rebat
     : <Table w={w} cols={[{ label: 'For', w: '78%' }, sum]} rows={inv.lines.map((l) => [l.what, amt(l.amount)])} total={['Total', amt(inv.amount)]} />
 }
 
-/** Always on a debit note to an agent, per shipment: our booking no., the line's booking no. (freight only: on NVOCC we are the line), HBL no. and the containers. */
+/** The shipments of a debit note to an agent, one short line each: booking no.-HBL no.-3x20 (SQL 4047). */
 function NoteShipments({ w, bls }: { w: ReturnType<typeof weightOf>; bls: NoteBl[] }) {
-  const line = bls.some((b) => b.line_no != null)
-  const boxes = (b: NoteBl) => { const mixed = new Set(b.boxes.map((x) => x.size)).size > 1; return b.boxes.filter((x) => x.no).map((x) => (mixed && x.size ? `${x.no} (${x.size})` : x.no)).join(', ') || 'Pending' }
-  return <Table w={w} cols={[{ label: 'Booking no.', w: line ? '16%' : '17%' }, ...(line ? [{ label: 'Line bkg no.', w: '14%' }] : []), { label: 'HBL no.', w: line ? '18%' : '21%' }, { label: 'POL to POD', w: line ? '14%' : '19%' }, { label: 'Containers', w: line ? '10%' : '13%' }, { label: 'Container numbers', w: line ? '28%' : '30%' }]}
-    rows={bls.map((b) => [b.ref, ...(line ? [b.line_no || 'Pending'] : []), b.hbl ?? 'HBL pending', [b.pol, b.pod].filter(Boolean).join(' to '), b.mix ?? 'Pending', boxes(b)])} />
+  return <Table w={w} cols={[{ label: 'Booking no. - HBL no. - Containers', w: '100%' }]} rows={bls.map((b) => [b.label ?? ''])} />
 }
 
 /** The rebate we bill to an agent: a debit note of its own, so it names no original invoice. */
