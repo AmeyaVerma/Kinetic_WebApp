@@ -49,6 +49,7 @@ import { CommentsView } from '../components/rks-booking/CommentsView'
 import { KlBookingHeader } from '../components/kinetic/KlBookingHeader'
 import { KlBookingTopWired, KlEditButtons, KlLeftCard } from '../components/kinetic/KlBookingTop'
 import { KlPapersCard } from '../components/kinetic/KlPapersCard'
+import { KlNvRatesCard } from '../components/kinetic/KlNvRatesCard'
 import { useKlGlance, useKlMay } from '../components/kinetic/useKlGlance'
 import type { KlBill, KlGlance, KlMay } from '../lib/klGlance'
 import { useFeature } from '../lib/features'
@@ -608,7 +609,10 @@ function KlNvoccTabs({ booking, tab: raw, setTab, allocated, setBoxCount, entrie
             {top ? (
               <div className="grid items-start gap-4 lg:grid-cols-2">
                 <KlLeftCard g={top.glance} may={top.may} go={setTab} onHold={top.onHold} />
-                <KlPapersCard g={top.glance} hblNo={booking.hblNo} onOpen={tabs.some((t) => t.key === 'lifecycle') ? () => setTab('documents') : undefined} />
+                <div className="space-y-4">
+                  <KlPapersCard g={top.glance} hblNo={booking.hblNo} onOpen={tabs.some((t) => t.key === 'lifecycle') ? () => setTab('documents') : undefined} />
+                  <KlNvRatesCard key={booking.dbId} booking={booking} locked={locked} onMore={() => setTab('rates')} />
+                </div>
               </div>
             ) : booking.dbId && <KlStageLine bookingId={booking.dbId} version={entries.length} />}
             <Card className="p-5"><BookingOverviewTab booking={booking} noMilestone={!!top} /></Card>
