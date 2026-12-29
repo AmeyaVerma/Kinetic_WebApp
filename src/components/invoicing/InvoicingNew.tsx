@@ -18,7 +18,7 @@ import { PurchaseDocs, PurchaseRow, usePurchaseDocs, usePurchaseRun } from './Pu
 export interface OpenInvoice { id: string | null; docType: DocType; against?: InvoiceRow | null }
 
 /** Invoicing > + New (Siddharth, 23 Dec): a sales invoice, purchase, debit or credit note, with a booking or without one. */
-export function NewInvoiceButton({ onOpen, onPurchase }: { onOpen: (o: OpenInvoice) => void; onPurchase: () => void }) {
+export function NewInvoiceButton({ onOpen, onPurchase, onNote }: { onOpen: (o: OpenInvoice) => void; onPurchase: () => void; /** a debit note to an agent may have been made */ onNote?: () => void }) {
   const access = useAccess()
   const rks = useFfKind() === 'rks'
   const [menu, setMenu] = useState(false)
@@ -52,7 +52,7 @@ export function NewInvoiceButton({ onOpen, onPurchase }: { onOpen: (o: OpenInvoi
           }}><b className="block text-[13px] font-semibold text-heading">{t}</b><span className="text-xs text-muted">{s}</span></button>)}
         </div>
       )}
-      {agentNote && <AgentDebitNoteDialog onClose={() => setAgentNote(false)} />}
+      {agentNote && <AgentDebitNoteDialog onClose={() => { setAgentNote(false); onNote?.() }} />}
       <AgainstPicker kind={note} onClose={() => setNote(null)} onPick={(inv) => { const k = note!; setNote(null); onOpen({ id: null, docType: k, against: inv }) }} />
     </div>
   )

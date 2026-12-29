@@ -2,6 +2,36 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 29 Dec 2026: a booking on an agent's debit note is not offered again
+
+Built in Kin/Rks Dev (`kr/096`). RKS and Kinetic.
+
+- **096** When a debit note to an agent is made, shipments that are on a standing debit note to that agent are left out of the list, and one line says how many and on which notes. The database refuses them too. Cancelling the note frees them. Counted per House BL.
+
+**Live steps:** SQL 4050 first, then the website.
+
+**Roll back:** revert the merge commit of `kr/096`, then `4050_undo.sql` if the database part has to go too (it stops when data was already typed).
+
+## 29 Dec 2026: Rates card on Kinetic NVOCC bookings
+
+Built in Kin/Rks Dev (`kr/095`). Kinetic NVOCC.
+
+- **095** The Overview has a Rates card for Admins: total sell, slot cost, other buy and margin, typed in the card itself. The same lines as Costing on the Invoicing tab.
+
+**Live steps:** website only.
+
+**Roll back:** revert the merge commit of `kr/095`. No database part.
+
+## 29 Dec 2026: debit notes to agents in the Invoices list
+
+Built in Kin/Rks Dev (`kr/094`). RKS and Kinetic.
+
+- **094** Admins see the debit notes to agents in the Invoices list, with the PDF, the bookings and the SOA. They are not counted in the totals. Nobody else sees them.
+
+**Live steps:** website only.
+
+**Roll back:** revert the merge commit of `kr/094`. No database part.
+
 ## 29 Dec 2026: debit notes to an agent are for Admins only
 
 Built in Kin/Rks Dev (`kr/093`). RKS and Kinetic.
