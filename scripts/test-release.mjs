@@ -33,10 +33,11 @@ const offline = [...runs, ...files.filter((f) => f.endsWith('.test.mjs') && !tak
 const OWN_DB = files.filter((f) => f.endsWith('-db.sh') && !/\$\{1/.test(fs.readFileSync(f, 'utf8'))).concat('tests/release/sql-syntax.sh')
 // suites on a local copy; everything they plant is rolled back
 const COPY_SQL = ['lifecycle/remove-container-db', 'lifecycle/job-order-place-db', 'payments/do-after-main-db', 'access/features-db', 'access/sets-db', 'access/phone-db', 'access/small-db', 'access/open-doors-db', 'access/health-check-db', 'hr/kl-salary-db', 'morning/kl-morning-db', 'morning/final-place-db', 'portal/kl-roles-db', 'weekly/kl-weekly-db',
-  'kinetic/agent-soa-db', 'kinetic/agree-review-db', 'kinetic/own-ports-db', 'kinetic/port-invoice-db', 'kinetic/speed-db', 'kinetic/cross-trade-db', 'kinetic/boxes-follow-db', 'kinetic/fleet-follows-db', 'kinetic/cro-fleet-db', 'kinetic/says-missing-db', 'kinetic/report-stage-db', 'kinetic/last-join-db', 'kinetic/last-check-db', 'kinetic/whole-way-db'].map((f) => `tests/${f}.sql`)
+  'kinetic/agent-soa-db', 'kinetic/agree-review-db', 'kinetic/own-ports-db', 'kinetic/port-invoice-db', 'kinetic/speed-db', 'kinetic/cross-trade-db', 'kinetic/boxes-follow-db', 'kinetic/fleet-follows-db', 'kinetic/cro-fleet-db', 'kinetic/says-missing-db', 'kinetic/report-stage-db', 'kinetic/last-join-db', 'kinetic/last-check-db', 'kinetic/whole-way-db',
+  'access/company-boundary-db', 'approvals/reject-db', 'kinetic/nvocc-master-counts-db', 'kinetic/seals-db', 'lifecycle/next-steps-db', 'mnr/container-dates-db', 'payments/d16-same-payment-twice'].map((f) => `tests/${f}.sql`)
 // written for the ERP before the customer and agent portals: the portals close the old portal calls these suites use, and tests/portal and tests/kinetic/kl-portal-db.sh cover the new ones
 const BEFORE_PORTALS = ['access/features-db', 'access/open-doors-db', 'access/health-check-db', 'portal/kl-roles-db', 'kinetic/agent-soa-db', 'kinetic/own-ports-db', 'kinetic/whole-way-db'].map((f) => `tests/${f}.sql`)
-const COPY_SH = ['tests/booking/kl-bl-maker-db.sh', 'tests/kinetic/bl-auto-sign/db.sh', 'tests/kinetic/bl-ui/db.sh', 'tests/kinetic/release-rule-db.sh', 'tests/flow/rks-day.sh', 'tests/kinetic/money-db.sh', 'tests/payments/db.sh', 'tests/kinetic/booking-db.sh', 'tests/release/undo-keeps-db.sh', 'tests/release/undo-safe-db.sh', 'tests/views/my-views-db.sh', 'tests/documents/drop-db.sh', 'tests/invoice/reefer-db.sh', 'tests/documents/tds-letter-db.sh']
+const COPY_SH = ['tests/booking/kl-bl-maker-db.sh', 'tests/kinetic/bl-auto-sign/db.sh', 'tests/kinetic/bl-ui/db.sh', 'tests/kinetic/release-rule-db.sh', 'tests/flow/rks-day.sh', 'tests/kinetic/money-db.sh', 'tests/payments/db.sh', 'tests/kinetic/booking-db.sh', 'tests/release/undo-keeps-db.sh', 'tests/release/undo-safe-db.sh', 'tests/views/my-views-db.sh', 'tests/documents/drop-db.sh', 'tests/invoice/reefer-db.sh', 'tests/documents/tds-letter-db.sh', 'tests/documents/late-papers-db.sh', 'tests/invoice/check-date-rate-db.sh', 'tests/invoice/notes-db.sh']
 
 const env = { ...process.env, VITE_SUPABASE_URL: 'https://fake.invalid', VITE_SUPABASE_ANON_KEY: 'made-up', TZ: process.env.TZ ?? 'Asia/Kolkata' }
 for (const k of Object.keys(env)) if (/SERVICE_ROLE|ACCESS_TOKEN|_SECRET|PASSWORD|DATABASE_URL/i.test(k)) delete env[k] // nothing here needs one
@@ -72,6 +73,10 @@ if (db && pg) {
   for (const f of COPY_SQL.filter((x) => !portals || !BEFORE_PORTALS.includes(x))) step(f, 'psql', ['-X', '-q', '-v', 'ON_ERROR_STOP=1', '-d', db, '-f', f], 10)
   // the RKS money figures, as an Admin and as the person of Accounts
   step('tests/finance/rks-figures-db.sql', 'psql', ['-X', '-q', '-v', 'ON_ERROR_STOP=1', '-v', 'admin=594349ec-eea9-40e1-82c9-3cf75ec36ac2', '-v', 'staff=be7d3715-3883-4584-82d2-323e96d64cc8', '-d', db, '-f', 'tests/finance/rks-figures-db.sql'], 10)
+  // these two print PASS or FAIL for each rule and go on
+  const said = (f, ...vars) => step(f, 'bash', ['-c', 'out=$(psql -X -q -At -v ON_ERROR_STOP=1 "$@" 2>&1) || { echo "$out"; exit 1; }; if echo "$out" | grep FAIL; then exit 1; fi; echo "$out" | grep -q PASS', '_', ...vars.flatMap((v) => ['-v', v]), '-d', db, '-f', f])
+  said('tests/finance/owed-rule-db.sql')
+  said('tests/booking/checks-db.sql', 'staff=0137b53c-1264-43df-82ca-938a564fc977', 'admin=594349ec-eea9-40e1-82c9-3cf75ec36ac2', 'kl=346b813c-572d-487a-ba55-e800f04753fd', 'rks=1aca8f16-a17c-4a99-96a9-a67302d0a430')
   for (const f of COPY_SH) step(f, 'bash', [f, db], 15)
   if (old) step('Fedrex gets the same answers from both copies', 'bash', ['tests/release/fedrex-db.sh', db, old], 30)
   else notes.push('Fedrex answers of the database: not compared, no --old given')

@@ -288,6 +288,7 @@ rks_master_add
 rks_morning_opened
 rks_morning_refresh
 rks_new_booking
+rks_new_booking_once
 rks_party_fill_from_gstin
 rks_payment_report_reject
 rks_portal_decide_hbl_draft
@@ -307,6 +308,7 @@ save_ff_doc_draft
 save_ff_step
 save_form16a
 save_invoice
+save_invoice_once
 save_nv_bl_check
 set_agent_agreement_dates
 set_backup_confirmation
