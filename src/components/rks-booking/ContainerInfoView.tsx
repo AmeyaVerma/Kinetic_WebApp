@@ -14,6 +14,7 @@ import { BkCard, bkDate } from './ui'
 import { ContainerPanel } from './ContainerPanel'
 import { OneDocFlagFor } from './OneDocFlag'
 import { samePlace } from '../../lib/rksPendency'
+import { came } from '../../lib/rksMnr'
 import { useFfKind } from '../../lib/company'
 import { useFeature } from '../../lib/features'
 import { CLOSED_DATES_NOTE, bookingLockedFor } from '../../lib/bookingLock'
@@ -131,7 +132,8 @@ function ContainerDates({ shipment: f, noDo }: { shipment: FfShipment; noDo: boo
     for (let i = 0; i < lastIdx; i++) if (!r[order[i].field] && !order[i].field.startsWith('cfs_')) warnings.push(`${order[i].label} is blank on ${r.container_no ?? 'a container'}. It does not stop the save.`)
   }
 
-  const outNoDo = noDo ? (rows ?? []).filter((r) => r.cfs_out_on || r.fpod_out_on || r[EMPTY_FIELD]).length : 0
+  // a day still to come is a plan (069): the container is not out yet
+  const outNoDo = noDo ? (rows ?? []).filter((r) => came(r.cfs_out_on) || came(r.fpod_out_on) || came(r[EMPTY_FIELD])).length : 0
 
   // Ameya 20 Dec: an export whose containers are not all gated in by the gate-in cut-off shows a warning here (and on Overview)
   const cut = f.bookingType === 'Export' && f.plannedCyCutoff && rows ? checkCutoff(f.plannedCyCutoff, rows.map((r) => r.gate_in_on), todayIst()) : null

@@ -54,6 +54,7 @@ assert.equal(klWhatIsLeft({ ...kl, import: true, stage_no: 5, can: false }, docs
 assert.match(klWhatIsLeft({ ...kl, stage_no: 7, waits: [], stops: ['the CRO is open'], open: ['the freight invoice was never made'] }, acc).find((r) => r.key === 'open').sub, /freight invoice was never made/, 'an invoice nobody made stays named after a release before payment')
 const h = (id, status, role = 'House') => ({ id, role, status })
 assert.deepEqual([hblToOpen([], 'hbl_make'), hblToOpen([], 'hbl_mark'), hblToOpen([h('1', 'Draft')], 'hbl_send'), hblToOpen([h('1', 'Draft'), h('2', 'Issued')], 'hbl_release'), hblToOpen([h('1', 'Draft'), h('2', 'Draft')], 'hbl_send'), hblToOpen([h('1', 'Cancelled'), h('m', 'Draft', 'Master')], 'hbl_make')], ['make', 'list', '1', '2', 'list', 'make'])
+assert.equal(hblToOpen([], 'hbl_make', true), 'list', 'the booking has a House BL number already: the row asks which number to take')
 
 // closed with an approved proforma: the Tax Invoice is what is left, not a second invoice
 assert.equal(leftAfterClosing({ part: 'local', proforma: true, proforma_parts: ['local'] })[0].title, 'Tax Invoice not made'); assert.equal(leftAfterClosing({ part: 'local', proforma: false, proforma_parts: [] })[0].title, 'Local invoice not made')

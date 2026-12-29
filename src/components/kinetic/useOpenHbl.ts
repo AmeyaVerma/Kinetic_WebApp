@@ -5,6 +5,7 @@ import { supabase } from '../../lib/supabaseClient'
 import { useCurrentUser } from '../../store/useAuthStore'
 import { hblToOpen, type HblFile } from '../../lib/klHblOpen'
 import { toast } from '../ui/Toast'
+import { asksFirst } from './bl/AddBl'
 import { useAccess } from '../../lib/access'
 import { useIsAdminView } from '../ui/AdminOnlyTag'
 import { useKlBookingGate } from '../../lib/kycBlock'
@@ -24,13 +25,13 @@ export function useOpenHbl(booking: Booking): (key: string, list: (step: string)
       if (!booking.dbId) { list(step); return }
       const { data, error } = await supabase.from('bls').select('id, role, status').eq('booking_id', booking.dbId)
       if (error) { list(step); return }
-      const to = hblToOpen((data as HblFile[] | null) ?? [], key)
+      const to = hblToOpen((data as HblFile[] | null) ?? [], key, asksFirst(booking, []))
       if (to === 'list') { list(step); return }
       let id = to
       if (id === 'make') {
         if (!mayMake) { list(step); return } // the BL row there says why
         const { addKlBl } = await import('./bl/useKlBl')
-        const r = await addKlBl(booking, 'House', me?.name ?? null)
+        const r = await addKlBl(booking, 'House', me?.name ?? null, { seen: 0 })
         if ('error' in r) { toast(r.error); list(step); return }
         id = r.id
       }
