@@ -1,4 +1,5 @@
 import { stopAtBadDate } from '../../lib/badDate'
+import { useLeaveGuard } from '../../lib/cfs/leaveGuard'
 import { useEffect, useRef, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { supabase } from '../../lib/supabaseClient'
@@ -162,7 +163,13 @@ export function CfsInvoicePage() {
   const gstSummary = fxSummary(calc)
   const merged = lines.length !== mergeSameItems(lines).length
 
-  const save = async () => {
+  // typed and not saved yet: leaving asks first. A new proforma opened from a job order and not touched is no work lost
+  const base = useRef(''); const [touched, setTouched] = useState(false); const state = JSON.stringify([f, lines, conts])
+  useEffect(() => { if (!editing) base.current = ''; else if (!base.current) base.current = state }, [editing, state])
+  useLeaveGuard(editing ? !!base.current && base.current !== state : isNew && (touched || (!!f.jo && f.jo !== preJo)))
+  const saving = useRef(false)
+  const save = async () => { if (saving.current) return; saving.current = true; try { await saveNow() } finally { saving.current = false } }
+  const saveNow = async () => {
     if (stopAtBadDate(document)) return
     setErr(null)
     if (!tenant || !jo) { setErr('Choose a CFS and a job order.'); return }
@@ -277,7 +284,7 @@ export function CfsInvoicePage() {
   const candidates = y.list.filter((j) => (!f.partner_code || j.partner_code === f.partner_code) && !j.closed && !j.cancelled_at)
   const poor = (l: DLine) => l.rate === '' || l.note
   return (
-    <>
+    <div onInput={() => setTouched(true)}>
       <div className="mb-1 text-[13px] text-mut"><Link to="/cfs/invoices" className="hover:underline">Sales invoices</Link> / New</div>
       <PageHeader title={editing ? `Edit proforma ${inv?.proforma_no || inv?.invoice_no}` : 'New proforma'} subtitle="Charges come from the customer’s tariff. The tax invoice follows once it is paid." actions={<Button onClick={save} disabled={drafting}>Save proforma</Button>} />
       <ErrorLine msg={err} />
@@ -323,7 +330,7 @@ export function CfsInvoicePage() {
       {addCust !== null && <AddZohoPartyModal table="cfs_customers" initial={addCust} onClose={() => setAddCust(null)} onDone={(id) => { setF((p) => ({ ...p, party: id })); customers.reload(); setAddCust(null) }} />}
       {addChg !== null && <AddChargeModal initial={addChg} onClose={() => setAddChg(null)} onDone={(d) => { setLines((p) => mergeSameItems([...p, ...linesFor(d)])); defs.reload(); setAddChg(null) }} />}
       {tariffOpen && tid && <AddTariffModal title={tariffNow ? `${tariffNow.customer_name} · ${tariffNow.partner_code} v${tariffNow.version}` : 'Tariff'} charges={tariffCharges(tid, { lines: tLines.rows, addons: tAdd.rows, boxes: boxesOf(), delivery: (jo?.delivery_type ?? null) as 'loaded' | 'destuff' | null, joType: jo?.jo_type, names: defName })} have={lines.map((l) => l.description)} onClose={() => setTariffOpen(false)} onAdd={(add) => { setLines((p) => mergeSameItems([...p, ...add.map((c) => ({ description: c.label, charge_code: c.code, qty: String(c.qty), rate: c.rate == null ? '' : String(c.rate), note: c.rate == null ? 'no price in the tariff: type it' : '', container_id: null }))])); setTariffOpen(false) }} />}
-    </>
+    </div>
   )
 }
 

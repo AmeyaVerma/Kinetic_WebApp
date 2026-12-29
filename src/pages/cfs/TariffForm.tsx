@@ -63,7 +63,7 @@ export function TariffForm({ t, asNew, lines, addons, slabs, onClose, onDone }: 
   const th = 'px-2 py-2 text-left text-[11.5px] font-semibold uppercase text-mut'
   return (
     <Modal open wide onClose={onClose} title={asNew ? `New version for ${t.customer_name}` : `Edit rates of ${t.customer_name}`} subtitle={asNew ? `${t.partner_code} CFS. Version ${t.version} stays for invoices dated before the start.` : `${t.partner_code} CFS, version ${t.version} from ${fmtDate(t.start_date)}. Invoices already saved keep their rates; new ones take these.`}
-      footer={<div className="flex gap-2"><Button variant="secondary" onClick={onClose}>Cancel</Button><Button disabled={busy} onClick={() => void save()}>{busy ? 'Saving…' : asNew ? 'Save new version' : 'Save rates'}</Button></div>}>
+      footer={<div className="flex gap-2"><Button variant="secondary" onClick={onClose}>Cancel</Button><Button disabled={busy} onClick={() => save()}>{busy ? 'Saving…' : asNew ? 'Save new version' : 'Save rates'}</Button></div>}>
       <ErrorLine msg={err} />
       <div className="mb-5 grid gap-4 sm:grid-cols-3">{asNew && <Lab label="Starts on"><Input type="date" value={start} onChange={(e) => setStart(e.target.value)} /></Lab>}
         <Lab label="Free days"><Input inputMode="numeric" list="fx-free-days" value={free} onChange={(e) => setFree(e.target.value)} /><datalist id="fx-free-days">{[0, 7, 10, 12, 14].map((d) => <option key={d} value={d} />)}</datalist></Lab>

@@ -7,6 +7,8 @@ import { useAuthStore } from '../../store/useAuthStore'
 import { fmtDate, inr, todayIso, useCfsTenant } from '../../lib/cfs/core'
 import { billDue, billNet, SMALL, tdsOf, toReceive } from '../../lib/cfs/money'
 import { KIND, type AdvLeft } from '../../lib/cfs/advances'
+import { amountText } from '../../lib/cfs/checks'
+import { refAgainOk } from '../../lib/cfs/refUsed'
 import { uploadProblem } from '../../lib/uploadRules'
 import { openInTab } from '../../lib/openFile'
 import { isTopDialog, useDialogKeys } from '../ui/useDialogKeys'
@@ -75,7 +77,7 @@ export function FxPaidSidebar({ what, bankLine, onClose, onChanged }: { what: Pa
   const left = r2(balance - tdsSave - cash); const full = cash > 0 && Math.abs(left) < SMALL; const over = left <= -SMALL
   // money the customer already keeps with us: its UTR, advice and bank line stand on the advance
   const adv = advs.find((a) => sure === `adv:${a.id}`); const fromBank = sure !== '' && sure !== 'hand' && !adv; const isCash = mode === 'Cash'
-  const need = [!how ? 'how the customer paid' : '', cash > 0 ? '' : 'the amount', utr.trim() || adv ? '' : isCash ? 'the cash receipt no.' : 'the UTR / reference no.', file || fromBank || adv || isCash || !isIn ? '' : 'the payment advice (or pick the bank line)', sure ? '' : isIn ? 'the tick that the money came in' : 'the tick that the money went out'].filter(Boolean)
+  const need = [!how ? 'how the customer paid' : '', cash > 0 ? '' : cash < 0 ? 'an amount above zero' : 'the amount', utr.trim() || adv ? '' : isCash ? 'the cash receipt no.' : 'the UTR / reference no.', file || fromBank || adv || isCash || !isIn ? '' : 'the payment advice (or pick the bank line)', sure ? '' : isIn ? 'the tick that the money came in' : 'the tick that the money went out'].filter(Boolean)
   const words = `${no} ${isIn ? what.inv.invoice_no : ''}`.toLowerCase().split(/\s+/).filter((w) => w.length > 3)
   const party = isIn ? what.inv.customer_name : what.bill.vendor_name; const partyWord = party.toLowerCase().split(/[^a-z0-9]+/).find((w) => w.length > 3)
   const score = (l: Line) => { const t = `${l.narration ?? ''} ${l.ref ?? ''}`.toLowerCase(); return (Math.abs(l.free - toGet) <= 1 ? 4 : 0) + (words.some((w) => t.includes(w)) ? 3 : 0) + (partyWord && t.includes(partyWord) ? 2 : 0) }
@@ -103,6 +105,7 @@ export function FxPaidSidebar({ what, bankLine, onClose, onChanged }: { what: Pa
     setMsg(null)
     if (need.length) { setMsg({ ok: false, text: `Not saved yet. Still needed: ${need.join(', ')}.` }); return }
     if (over) { setMsg({ ok: false, text: `That is ₹ ${inr(-left)} more than is due.` }); return }
+    if (!adv && !(await refAgainOk(isIn ? 'in' : 'out', utr, mode))) return
     setBusy(true)
     const path = file ? await put(file) : null
     if (file && !path) { setBusy(false); return }
@@ -149,12 +152,12 @@ export function FxPaidSidebar({ what, bankLine, onClose, onChanged }: { what: Pa
           </div>}
           {open && how && isIn && advs.length > 0 && <div className="rounded-[10px] border border-line px-4 py-3.5 text-[13px]"><p className="mb-2 font-semibold">This customer has money with us</p><div className="space-y-1.5">{advs.map((a) => { const on_ = sure === `adv:${a.id}`; return (
             <div key={a.id} className={`flex items-center justify-between gap-2 rounded-[10px] border px-3 py-2 ${on_ ? 'border-acc bg-accs' : 'border-line'}`}><span>{KIND[a.kind]} {a.adv_no} · {fmtDate(a.received_on)} · <b className="font-mono">₹ {inr(Number(a.left_amount))}</b> left</span>{on_ ? <button type="button" className="shrink-0 font-semibold text-acc" onClick={() => { setSure(''); setTyped(false) }}>Picked, undo</button> : <Button size="sm" variant="secondary" onClick={() => takeAdv(a)}>Use</Button>}</div>) })}</div>
-            {adv && <div className="mt-3 grid gap-x-4 gap-y-3 sm:grid-cols-2"><Lab label="Amount to take from it (₹)"><Input inputMode="decimal" value={amount} onChange={(e) => { setAmount(e.target.value.replace(/[^\d.]/g, '')); setTyped(true) }} /></Lab><Lab label="Date used"><Input type="date" max={todayIso()} value={on} onChange={(e) => setOn(e.target.value)} /></Lab></div>}
+            {adv && <div className="mt-3 grid gap-x-4 gap-y-3 sm:grid-cols-2"><Lab label="Amount to take from it (₹)"><Input inputMode="decimal" value={amount} onChange={(e) => { setAmount(amountText(e.target.value)); setTyped(true) }} /></Lab><Lab label="Date used"><Input type="date" max={todayIso()} value={on} onChange={(e) => setOn(e.target.value)} /></Lab></div>}
             {adv && cash > 0 && !full && !over && <p className="mt-2 text-[12px] text-mut">₹ {inr(left)} will still be due. Save this with Pending, then record the rest.</p>}{adv && over && <p className="mt-2 text-[12px] font-medium text-er">₹ {inr(-left)} more than is due.</p>}</div>}
           {open && how && !adv && <>
             <div>{step(n0, !need.some((x) => /UTR|receipt no|advice|amount/.test(x)), isIn ? 'Payment advice and UTR' : 'Payment and UTR')}
               <div className="grid gap-x-4 gap-y-3 sm:grid-cols-2">
-                <Lab label={isIn ? 'Amount received (₹)' : 'Amount paid (₹)'}><Input inputMode="decimal" value={amount} onChange={(e) => { setAmount(e.target.value.replace(/[^\d.]/g, '')); setTyped(true) }} /></Lab>
+                <Lab label={isIn ? 'Amount received (₹)' : 'Amount paid (₹)'}><Input inputMode="decimal" value={amount} onChange={(e) => { setAmount(amountText(e.target.value)); setTyped(true) }} /></Lab>
                 <Lab label={isIn ? 'Date received' : 'Date paid'}><Input type="date" max={todayIso()} value={on} onChange={(e) => setOn(e.target.value)} /></Lab>
                 <Lab label="Mode"><Select value={mode} onChange={(e) => setMode(e.target.value)}>{MODES.map((m) => <option key={m}>{m}</option>)}</Select></Lab>
                 <Lab label={isCash ? 'Cash receipt no.' : 'UTR / reference no.'}><Input className="font-mono" maxLength={60} value={utr} onChange={(e) => setUtr(e.target.value.toUpperCase())} /></Lab>

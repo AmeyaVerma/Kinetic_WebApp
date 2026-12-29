@@ -45,7 +45,7 @@ export function CfsInModal({ r, onClose, onDone }: { r: YardRow; onClose: () => 
   }
   return (
     <Modal open onClose={onClose} title={`${isIn ? 'CFS IN details' : 'CFS IN'} · ${c.container_no}`} subtitle={`${r.jo.jo_no} · ${r.jo.customer_name ?? ''} · ${c.size ?? ''} · ${r.jo.partner_code}. Port in ${fmtDate(c.port_in_date) || 'not set'}.`}
-      footer={<div className="flex gap-2"><Button variant="secondary" onClick={onClose}>Cancel</Button><Button disabled={busy} onClick={() => void save()}>{busy ? 'Saving…' : isIn ? 'Save' : 'CFS IN'}</Button></div>}>
+      footer={<div className="flex gap-2"><Button variant="secondary" onClick={onClose}>Cancel</Button><Button disabled={busy} onClick={() => save()}>{busy ? 'Saving…' : isIn ? 'Save' : 'CFS IN'}</Button></div>}>
       <ErrorLine msg={err} />
       <div className="grid gap-4 sm:grid-cols-2">
         <Lab label="CFS IN date (day 1 of the free days)"><Input type="date" max={todayIso()} value={f.day} onChange={(e) => setDay(e.target.value)} /></Lab>

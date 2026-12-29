@@ -7,8 +7,9 @@ import { cleanContainer, validContainer } from './boxNo.ts'
  */
 export interface EdiBox { container_no: string; size: string | null; ctype: string | null; seal_no: string | null; weight: number | null; packages: number | null }
 /** One BL of a Customs file, with its own boxes. cfs_code is the customs code of the CFS it moves to (INNSA1MSW1 is MSWC). */
-export interface EdiBl { bl: string; bl_date: string | null; item_no: string | null; cfs_code: string | null; shipper: string | null; consignee: string | null; pol: string | null; cargo: string | null; packages: number | null; weight: number | null; boxes: EdiBox[] }
-export interface EdiRead { imo?: string | null; bls?: EdiBl[]; kind: 'EDIFACT' | 'Customs IGM' | 'Customs CSN' | 'Table' | 'Text'; boxes: EdiBox[]; repeated: string[]; vessel: string | null; voyage: string | null; bl: string | null; igm_no: string | null; igm_date: string | null }
+export interface EdiBl { bl: string; bl_date: string | null; item_no: string | null; cfs_code: string | null; shipper: string | null; consignee: string | null; pol: string | null; cargo: string | null; packages: number | null; weight: number | null; boxes: EdiBox[]; unread?: string[] }
+/** unread = what stands where a container number should be and is none: told to the person, never dropped in silence */
+export interface EdiRead { unread?: string[]; imo?: string | null; bls?: EdiBl[]; kind: 'EDIFACT' | 'Customs IGM' | 'Customs CSN' | 'Table' | 'Text'; boxes: EdiBox[]; repeated: string[]; vessel: string | null; voyage: string | null; bl: string | null; igm_no: string | null; igm_date: string | null }
 
 /** 22G1, 2210, 45G1, 4510, L5G1 … or 20GP, 40HC. Returns the size and type words the Fedrex list uses. */
 export function isoSize(code: string | null | undefined): { size: string | null; ctype: string | null } {
@@ -26,15 +27,15 @@ export function isoSize(code: string | null | undefined): { size: string | null;
 const num = (v: string | null | undefined) => { const n = Number((v ?? '').replace(/,/g, '').trim()); return (v ?? '').trim() && Number.isFinite(n) && n > 0 ? n : null }
 
 function collect(list: EdiBox[]) {
-  const m = new Map<string, EdiBox>(); const repeated = new Set<string>()
+  const m = new Map<string, EdiBox>(); const repeated = new Set<string>(); const unread: string[] = []
   for (const b of list) {
-    const no = cleanContainer(b.container_no); if (!validContainer(no)) continue
+    const no = cleanContainer(b.container_no); if (!validContainer(no)) { if (/\d/.test(no) && no.length > 5) unread.push(b.container_no.trim()); continue }
     const old = m.get(no)
     if (!old) { m.set(no, { ...b, container_no: no }); continue }
     repeated.add(no)
     m.set(no, { container_no: no, size: old.size ?? b.size, ctype: old.ctype ?? b.ctype, seal_no: old.seal_no ?? b.seal_no, weight: old.weight ?? b.weight, packages: old.packages ?? b.packages })
   }
-  return { boxes: [...m.values()], repeated: [...repeated] }
+  return { boxes: [...m.values()], repeated: [...repeated], ...(unread.length ? { unread } : {}) }
 }
 /** 07122026 or 20261207, as Customs writes dates */
 const day = (s: string | null | undefined) => { const c = (s ?? '').trim(); const m = c.match(/^(20\d{2})(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])$/); if (m) return `${m[1]}-${m[2]}-${m[3]}`; const x = c.match(/^(0[1-9]|[12]\d|3[01])(0[1-9]|1[0-2])(20\d{2})$/); return x ? `${x[3]}-${x[2]}-${x[1]}` : null }
@@ -70,10 +71,10 @@ function table(rows: string[][]): EdiBox[] | null {
     rows[i].forEach((c, k) => { for (const [n, re] of HEAD) if (at[n] === undefined && re.test((c ?? '').trim())) { at[n] = k; return } })
     if (at.container_no === undefined) continue
     const g = (r: string[], k: keyof EdiBox) => (at[k] === undefined ? '' : (r[at[k]!] ?? '').trim())
-    const out = rows.slice(i + 1).filter((r) => validContainer(g(r, 'container_no'))).map((r): EdiBox => { const z = isoSize(g(r, 'size') || g(r, 'ctype')); const t = isoSize(`20${g(r, 'ctype').toUpperCase()}`)
+    const out = rows.slice(i + 1).filter((r) => g(r, 'container_no')).map((r): EdiBox => { const z = isoSize(g(r, 'size') || g(r, 'ctype')); const t = isoSize(`20${g(r, 'ctype').toUpperCase()}`)
       const head = (rows[i][at.weight ?? -1] ?? ''); const w = num(g(r, 'weight'))
       return { container_no: g(r, 'container_no'), size: z.size ?? (g(r, 'size').match(/^(20|40|45)/)?.[1] ?? null), ctype: z.ctype ?? t.ctype, seal_no: g(r, 'seal_no') || null, weight: w && /\b(mt|ton|tonnes?)\b/i.test(head) ? Math.round(w * 1000) : w, packages: num(g(r, 'packages')) } })
-    if (out.length) return out
+    if (out.some((b) => validContainer(b.container_no))) return out
   }
   return null
 }
@@ -83,7 +84,7 @@ function igm(text: string): EdiRead {
   const part = (n: string) => text.match(new RegExp(`<${n}>([\\s\\S]*?)<END-${n}>`, 'i'))?.[1] ?? ''
   const rows = part('contain').split(/\r?\n/).map((l) => l.split('\u001d').map((x) => x.trim())).filter((r) => r.length > 5)
   const boxes = rows.map((r): EdiBox | null => {
-    const k = r.findIndex((c) => validContainer(c)); if (k < 0) return null
+    const k = r.findIndex((c) => validContainer(c)); if (k < 0) return r[9] ? { container_no: r[9], size: null, ctype: null, seal_no: null, packages: null, weight: null } : null
     const iso = r.slice(k + 1).map((c) => isoSize(c)).find((z) => z.size) ?? { size: null, ctype: null }
     // after the number: seal, agent code, status, packages, weight in tonnes, ISO code
     return { container_no: r[k], ...iso, seal_no: r[k + 1] || null, packages: num(r[k + 4]), weight: (() => { const w = num(r[k + 5]); return w && w < 60 ? Math.round(w * 1000) : w })() }
@@ -91,7 +92,7 @@ function igm(text: string): EdiRead {
   // cargo row: 4 voyage, 5-6 IGM number and date, 7-8 line and sub line, 9-10 BL and date, 11 port of loading, 15 importer, 26 CFS, 27 packages, 29-30 weight, 34 goods
   const of = (k: string) => rows.map((r, i) => ({ r, b: boxes[i] })).filter((x) => `${x.r[7]}|${x.r[8]}` === k && x.r[9] === x.b?.container_no)
   const cargo = part('cargo').split(/\r?\n/).map((l) => l.split('\u001d').map((x) => x.trim())).filter((r) => r.length > 26 && r[9])
-  const bls = cargo.map((r): EdiBl => { const w = num(r[29]); return { bl: r[9], bl_date: day(r[10]), item_no: r[7] || null, cfs_code: r[26] || null, shipper: null, consignee: r[15] || null, pol: r[11] || null, cargo: r[34] || null, packages: num(r[27]), weight: w && /^(MTS?|TON)/i.test(r[30] ?? '') ? Math.round(w * 1000) : w, boxes: collect(of(`${r[7]}|${r[8]}`).map((x) => x.b!)).boxes } })
+  const bls = cargo.map((r): EdiBl => { const w = num(r[29]); return { bl: r[9], bl_date: day(r[10]), item_no: r[7] || null, cfs_code: r[26] || null, shipper: null, consignee: r[15] || null, pol: r[11] || null, cargo: r[34] || null, packages: num(r[27]), weight: w && /^(MTS?|TON)/i.test(r[30] ?? '') ? Math.round(w * 1000) : w, ...collect(of(`${r[7]}|${r[8]}`).map((x) => x.b!)) } })
   const ves = part('vesinfo').split(/\r?\n/).map((l) => l.split('\u001d').map((x) => x.trim())).find((r) => r.length > 6); const c = cargo[0]
   return { kind: 'Customs IGM', ...collect(boxes.filter((x): x is EdiBox => !!x)), ...none, voyage: ves?.[6] || c?.[4] || null, imo: ves?.[4] || c?.[2] || null, igm_no: num(c?.[5]) ? c[5] : null, igm_date: day(c?.[6]), ...(bls.length ? { bls } : {}) }
 }
@@ -106,7 +107,7 @@ function csn(text: string): EdiRead | null {
     const ref = obj(c.MCRef), loc = obj(c.locCstm), doc = obj(c.trnsprtDoc), ms = obj(c.trnsprtDocMsr)
     const boxes = arr(c.trnsprtEqmt).map((e): EdiBox => ({ container_no: word(e.eqmtId) ?? '', ...isoSize(word(e.eqmtSize)), seal_no: word(e.eqmtSealNmbr), weight: num(word(e.cntrWeight)), packages: num(word(e.totalNmbrOfPkgs)) }))
     const w = num(word(ms.grossWeight)); const u = word(ms.unitOfWeight) ?? ''
-    return { bl: word(ref.mstrBlNo) ?? '', bl_date: day(word(ref.mstrBlDt)), item_no: word(ref.lineNo), cfs_code: word(loc.destPrt), shipper: word(doc.cnsgnrsName), consignee: word(doc.cnsgnesName), pol: word(doc.prtOfAcptName) ?? word(doc.prtOfAcptCdd), cargo: word(arr(c.itemDtls)[0]?.crgoItemDesc) ?? word(doc.goodsDescAsPerBl), packages: num(word(ms.nmbrOfPkgs)), weight: w && /^(MTS?|TNE|TON)/i.test(u) ? Math.round(w * 1000) : w, boxes: collect(boxes).boxes }
+    return { bl: word(ref.mstrBlNo) ?? '', bl_date: day(word(ref.mstrBlDt)), item_no: word(ref.lineNo), cfs_code: word(loc.destPrt), shipper: word(doc.cnsgnrsName), consignee: word(doc.cnsgnesName), pol: word(doc.prtOfAcptName) ?? word(doc.prtOfAcptCdd), cargo: word(arr(c.itemDtls)[0]?.crgoItemDesc) ?? word(doc.goodsDescAsPerBl), packages: num(word(ms.nmbrOfPkgs)), weight: w && /^(MTS?|TNE|TON)/i.test(u) ? Math.round(w * 1000) : w, ...collect(boxes) }
   })
   return { kind: 'Customs CSN', ...collect(bls.flatMap((b) => b.boxes)), ...none, imo: word(obj(m.vesselDtls).trnsprtMeansId), bls }
 }

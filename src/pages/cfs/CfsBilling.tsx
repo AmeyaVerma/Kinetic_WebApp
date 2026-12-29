@@ -187,7 +187,7 @@ function NoteModal({ kind0, invs, bills, onClose, onDone }: { kind0: 'credit' | 
   const [ls, setLs] = useState<{ code: string; description: string; qty: string; rate: string }[]>([{ code: '', description: '', qty: '1', rate: '' }])
   const [err, setErr] = useState<string | null>(null); const [busy, setBusy] = useState(false)
   const i = invs.find((x) => x.id === inv); const b = bills?.find((x) => x.id === bill)
-  const mode = (against === 'invoice' ? i?.gst_mode : b?.gst_mode) ?? 'intra'
+  const mode = (against === 'invoice' ? i?.gst_mode : b?.gst_mode) ?? 'intra'; const since = (against === 'invoice' ? i?.invoice_date : b?.bill_date) ?? null
   const pc = (against === 'invoice' ? i?.partner_code : b?.partner_code) ?? ''
   const pattern = cfgPat.rows.find((r) => r.key === seriesKey(kind === 'credit' ? 'cn' : 'dn', pc))?.value ?? ''
   const no = typedNo ?? (pc ? nextNumber(pattern, prior.rows.filter((n) => n.kind === kind).map((n) => n.note_no), date) : '')
@@ -197,11 +197,15 @@ function NoteModal({ kind0, invs, bills, onClose, onDone }: { kind0: 'credit' | 
   const credited = i ? prior.rows.filter((n) => n.invoice_id === i.id && n.kind === 'credit' && n.status !== 'rejected').reduce((t, n) => t + noteTotal(n), 0) : 0
   const room = i ? Math.max(i.total, i.total - Number((i as { round_off?: number | null }).round_off ?? 0)) - credited : null // an invoice rounded down can still be credited in full
   const save = async () => {
-    if (stopAtBadDate()) return
     setErr(null)
+    if (stopAtBadDate()) return
     if (against === 'invoice' && !i) { setErr('Pick the invoice.'); return }
     if (against === 'bill' && !b) { setErr('Pick the purchase bill.'); return }
     if (!no.trim()) { setErr('Type the note number.'); return }
+    if (no.trim().length > 16) { setErr(`A credit or debit note number has at most 16 characters (GST rule). This one has ${no.trim().length}.`); return }
+    if (!/^[A-Za-z0-9/-]+$/.test(no.trim())) { setErr('A note number has only letters, digits, / and -.'); return }
+    if (!date || date > todayIso()) { setErr('The note date cannot be in the future.'); return }
+    if (since && date < since) { setErr(`The note date cannot be before the ${against === 'invoice' ? 'invoice' : 'bill'} (${fmtDate(since)}).`); return }
     if (ls.some((l) => !l.description.trim() || !(Number(l.qty) > 0) || !(Number(l.rate) > 0))) { setErr('Every line needs a charge, a quantity and a rate.'); return }
     const label = NOTE_REASONS.find(([k]) => k === code)?.[1] ?? 'Other'
     const why = code === 'other' ? reason.trim() : [label, reason.trim()].filter(Boolean).join(': ')
@@ -217,7 +221,7 @@ function NoteModal({ kind0, invs, bills, onClose, onDone }: { kind0: 'credit' | 
   }
   return (
     <Modal open onClose={onClose} title="Credit or debit note" subtitle="Lines from the charge master, GST as on the invoice. A note needs approval before it counts. Notes are never deleted."
-      footer={<div className="flex gap-2"><Button variant="secondary" onClick={onClose}>Cancel</Button><Button onClick={() => void save()} disabled={busy}>{busy ? 'Saving…' : 'Send for approval'}</Button></div>}>
+      footer={<div className="flex gap-2"><Button variant="secondary" onClick={onClose}>Cancel</Button><Button onClick={() => save()} disabled={busy}>{busy ? 'Saving…' : 'Send for approval'}</Button></div>}>
       <ErrorLine msg={err} />
       <div className="grid gap-4 sm:grid-cols-2">
         <Lab label="Kind"><Select value={kind} onChange={(e) => setKind(e.target.value as 'credit' | 'debit')}><option value="credit">Credit note (customer owes less)</option><option value="debit">Debit note (customer owes more)</option></Select></Lab>
@@ -225,8 +229,8 @@ function NoteModal({ kind0, invs, bills, onClose, onDone }: { kind0: 'credit' | 
         {against === 'invoice'
           ? <Lab label="Invoice (issued)"><Pick noun="invoice" none="Choose…" value={inv} onChange={setInv} opts={invs.filter((x) => x.status === 'issued').map((x) => ({ id: x.id, name: x.invoice_no, sub: x.customer_name }))} /></Lab>
           : <Lab label="Purchase bill"><Pick noun="bill" none="Choose…" value={bill} onChange={setBill} opts={(bills ?? []).map((x) => ({ id: x.id, name: x.bill_no, sub: x.vendor_name }))} /></Lab>}
-        <Lab label="Note number (next in the series)"><Input value={no} onChange={(e) => setNo(e.target.value)} placeholder={pattern || 'FED/CN/MSW26-27/0001'} /></Lab>
-        <Lab label="Note date"><Input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Lab>
+        <Lab label="Note number (next in the series)"><Input value={no} onChange={(e) => setNo(e.target.value)} placeholder={pattern || (kind === 'credit' ? 'FCN/26-27/0001' : 'FDN/26-27/0001')} />{no.trim().length > 16 && <span className="mt-1 block text-[12px] text-er">At most 16 characters (GST rule); this has {no.trim().length}.</span>}</Lab>
+        <Lab label="Note date"><Input type="date" max={todayIso()} min={since ?? undefined} value={date} onChange={(e) => setDate(e.target.value)} /></Lab>
         <Lab label="Reason"><Select value={code} onChange={(e) => setCode(e.target.value)}>{NOTE_REASONS.map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select></Lab>
         <Lab label={code === 'other' ? 'Reason (required)' : 'Detail (prints with the reason)'} wide><Area rows={2} value={reason} onChange={(e) => setReason(e.target.value)} /></Lab>
       </div>

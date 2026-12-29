@@ -20,7 +20,8 @@ export function useYard() {
     const alertDays = cfg.num('free_days_alert_days', 3)
     const longDays = cfg.num('long_outstanding_days', 14)
     const ahead = cfg.num('pipeline_days_ahead', 7)
-    const open = rows.filter((r) => !r.c.cfs_out_date && !r.jo.hold)
+    // a box on hold is still at the port or in the CFS: it stays in every list (marked), only the gate is shut for it
+    const open = rows.filter((r) => !r.c.cfs_out_date)
     const pipeline = open.filter((r) => !r.c.port_in_date && !r.c.cfs_in_date).sort((a, b) => (a.jo.eta ?? '9').localeCompare(b.jo.eta ?? '9'))
     const port = open.filter((r) => r.c.port_in_date && !r.c.cfs_in_date).sort((a, b) => (a.c.port_in_date ?? '').localeCompare(b.c.port_in_date ?? ''))
     const inCfs = open.filter((r) => r.c.cfs_in_date)

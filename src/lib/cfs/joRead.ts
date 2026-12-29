@@ -2,16 +2,16 @@ import type { EdiBl, EdiBox, EdiRead } from './edi'
 import type { BlRead } from '../blParse'
 
 /** What was read from a BL or an EDI file, ready to be checked by a person before it goes on the job order. */
-export interface JoRead { from: 'BL' | 'EDI'; how: string; bl: string | null; bl_date: string | null; vessel: string | null; voyage: string | null; igm_no: string | null; igm_date: string | null; shipper: string | null; consignee: string | null; pol: string | null; cargo: string | null; packages: number | null; weight: number | null; boxes: EdiBox[]; repeated: string[]; imo?: string | null; item_no?: string | null; cfs_code?: string | null; bls?: EdiBl[] }
+export interface JoRead { from: 'BL' | 'EDI'; how: string; bl: string | null; bl_date: string | null; vessel: string | null; voyage: string | null; igm_no: string | null; igm_date: string | null; shipper: string | null; consignee: string | null; pol: string | null; cargo: string | null; packages: number | null; weight: number | null; boxes: EdiBox[]; repeated: string[]; unread?: string[]; imo?: string | null; item_no?: string | null; cfs_code?: string | null; bls?: EdiBl[] }
 
 /** first number of "1,234 CTNS" or "26,100.00 KGS" */
 const num = (v: string | null | undefined) => { const m = (v ?? '').replace(/,(?=\d{3}\b)/g, '').match(/\d+(\.\d+)?/); return m && Number(m[0]) > 0 ? Number(m[0]) : null }
 const t = (v: string | null | undefined) => (v ?? '').trim() || null
 
 /** One BL out of a Customs file that lists many: only its own boxes and details go on the job order. */
-export const pickBl = (r: JoRead, b: EdiBl): JoRead => ({ ...r, bl: b.bl || null, bl_date: b.bl_date, item_no: b.item_no, cfs_code: b.cfs_code, shipper: b.shipper, consignee: b.consignee, pol: b.pol, cargo: b.cargo, packages: b.packages, weight: b.weight, boxes: b.boxes, repeated: [], bls: undefined })
+export const pickBl = (r: JoRead, b: EdiBl): JoRead => ({ ...r, bl: b.bl || null, bl_date: b.bl_date, item_no: b.item_no, cfs_code: b.cfs_code, shipper: b.shipper, consignee: b.consignee, pol: b.pol, cargo: b.cargo, packages: b.packages, weight: b.weight, boxes: b.boxes, repeated: [], unread: b.unread, bls: undefined })
 export const fromEdi = (r: EdiRead): JoRead => { const x = ediFacts(r); return r.bls?.length === 1 && r.bls[0].boxes.length === r.boxes.length ? pickBl(x, r.bls[0]) : { ...x, bls: r.bls } }
-const ediFacts = (r: EdiRead): JoRead => ({ imo: r.imo ?? null, from: 'EDI', how: r.kind, bl: r.bl, bl_date: null, vessel: r.vessel, voyage: r.voyage, igm_no: r.igm_no, igm_date: r.igm_date, shipper: null, consignee: null, pol: null, cargo: null, packages: null, weight: null, boxes: r.boxes, repeated: r.repeated })
+const ediFacts = (r: EdiRead): JoRead => ({ imo: r.imo ?? null, from: 'EDI', how: r.kind, bl: r.bl, bl_date: null, vessel: r.vessel, voyage: r.voyage, igm_no: r.igm_no, igm_date: r.igm_date, shipper: null, consignee: null, pol: null, cargo: null, packages: null, weight: null, boxes: r.boxes, repeated: r.repeated, unread: r.unread })
 
 export function fromBl(r: BlRead, size: (type: string | null | undefined) => { size: string | null; ctype: string | null }, day: (s: string | null | undefined) => string | null): JoRead {
   // "SAMPLE STAR / 014W" in one box of the BL: the part after the slash is the voyage
