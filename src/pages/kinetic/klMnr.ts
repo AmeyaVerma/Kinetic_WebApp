@@ -74,6 +74,14 @@ export async function loadDepots(): Promise<{ id: string; name: string }[]> {
   return (data ?? []) as { id: string; name: string }[]
 }
 
+/** What is wrong with the hours of the lines, said before anything is saved. */
+export function hoursProblem(lines: LineDraft[]): string | null {
+  for (const l of lines) {
+    const h = l.hours.trim()
+    if (l.repair.trim() && h && !(/^\d+([.]\d+)?$/.test(h) && Number(h) <= 1000)) return `Hours of "${l.repair.trim()}": a number, 0 or more, for example 2.5.`
+  }
+  return null
+}
 export const linesPayload = (lines: LineDraft[]) => lines.filter((l) => l.repair.trim()).map((l) => ({
   repair: l.repair.trim(), code: l.code.trim(), hours: Number(l.hours) || 0, responsibility: l.responsibility,
 }))

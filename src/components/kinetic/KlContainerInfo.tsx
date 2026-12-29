@@ -1,5 +1,5 @@
-import { useEffect, useMemo } from 'react'
-import { Link } from 'react-router-dom'
+import { useEffect, useMemo, useState } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
 import type { Booking, ContainerLineItem } from '../../lib/types'
 import { useDataStore } from '../../store/useDataStore'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
@@ -15,7 +15,7 @@ import { useBookingEdit, useFieldBinding } from '../booking/BookingEditContext'
 import { PasteContainers } from '../booking/PasteContainers'
 import { VgmPanel } from '../booking/VgmPanel'
 import { ContainerNoCell } from '../booking/ContainerNoCell'
-import { BkCard } from '../rks-booking/ui'
+import { BkCard, bkDate } from '../rks-booking/ui'
 import { klRpc, type KlBookingBox } from '../../pages/kinetic/klBookings'
 import { KlContainersCroTab, boxState } from './KlContainersCroTab'
 import { KlBoxWork, useKlBooking } from './KlBoxWork'
@@ -24,7 +24,8 @@ import { boxSteps } from '../../lib/klBoxes'
 import { useFeature } from '../../lib/features'
 import { klBoxNos } from './klLifecycleSteps'
 import { useKlBookingFacts } from './useKlBookingFacts'
-import { isoContainerProblem } from './klBookingRules'
+import { isoContainerProblem, otherPort, sailedOffEtd } from './klBookingRules'
+import { portShown } from '../../lib/portDisplay'
 import { pasteIntoDetails, type PastedBox } from '../../lib/containerPaste'
 import { packagesProblem, sealElsewhere, weightDoubts, weightProblem } from '../../lib/boxChecks'
 
@@ -33,6 +34,8 @@ const EMPTY: ContainerLineItem = {
   sealNo: '', customSealNo: '', pickupDate: null, gateIn: null, sob: null,
 }
 const inCls = 'w-full min-w-[80px] rounded-md border border-line bg-surface px-2 py-1.5 text-xs text-heading focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary'
+/** Fleet states of an empty box that stands at a depot */
+const FREE_STATE = new Set(['available', 'empty_returned', 'damaged', 'hold'])
 const norm = (v: string | null | undefined) => (v ?? '').trim().toUpperCase()
 
 interface Row { idx: number; no: string; d: ContainerLineItem; box?: KlBookingBox }
@@ -53,7 +56,16 @@ export function KlContainerInfo({ booking, allocated, onCount, locked }: { booki
   const facts = useKlBookingFacts(booking, true)
   const admin = useIsAdminView()
   const { can } = useAccess()
-  const { editing, canEdit, valueOf, setField } = useBookingEdit()
+  const { editing, canEdit, editable, begin, valueOf, setField } = useBookingEdit()
+  // "Attach containers" (?do=attach): editing starts with the paste list open. An allocation or a CRO opens its own form (KlContainersCroTab).
+  const [params, setParams] = useSearchParams(), attach = params.get('do') === 'attach', [pasteOpen, setPasteOpen] = useState(0)
+  useEffect(() => {
+    if (!attach) return
+    const next = new URLSearchParams(window.location.search); next.delete('do'); setParams(next, { replace: true })
+    if (locked || !(editing || (canEdit && editable))) return
+    if (!editing) begin()
+    setPasteOpen((n) => n + 1)
+  }, [attach]) // eslint-disable-line react-hooks/exhaustive-deps
   // the same rule as the CRO and allocation buttons: box moves need Edit and a box right
   const mayWrite = admin || can('kb.shipment.use') || can('kbookings.nvocc_new.use') || can('kb.overview.use') || can('kl.equipment.use')
   const liveBoxes = mayWrite && editing && !locked
@@ -76,6 +88,12 @@ export function KlContainerInfo({ booking, allocated, onCount, locked }: { booki
   const count = Math.max(0, parseInt(binding.value('numberOfContainers') || '0', 10) || 0)
   const details: ContainerLineItem[] = (draftEditing ? (valueOf('containerDetails' as never) as ContainerLineItem[] | undefined) : booking.containerDetails) ?? []
   const commitDetails = (next: ContainerLineItem[]) => (draftEditing ? setField('containerDetails' as never, next as never) : updateContainerDetails(booking.id, next, actor))
+
+  /** where Fleet has a typed import box, when that is not the port it loads at */
+  const elsewhere = (no: string) => {
+    const c = booking.direction === 'Import' && no ? containers.find((x) => norm(x.containerNo) === no) : undefined
+    return c && FREE_STATE.has(String(c.fleetStatus ?? '')) && otherPort(c.fleetPort, booking.pol) ? portShown(c.fleetPort) : null
+  }
 
   const cards = useFeature('booking_small') // C13: one card per container on a phone
   // one row per box: the typed rows first (as many as "Number of containers"), each allocated box on its own row
@@ -134,7 +152,7 @@ export function KlContainerInfo({ booking, allocated, onCount, locked }: { booki
   return (
     <div className="space-y-4">
       {locked && <p className="bk-note">This booking is closed or cancelled, so its boxes are read only.</p>}
-      <BkCard title="Containers" tag={<span className="bk-caption">{facts.loaded ? `${open.length} of ${qty || '—'} on the booking` : 'Loading…'}</span>}>
+      <BkCard title="Containers" tag={<span className="bk-caption">{facts.loaded ? `${booking.direction === 'Import' ? rows.filter((r) => r.no).length : open.length} of ${qty || '—'} on the booking` : 'Loading…'}</span>}>
         <div className="space-y-4">
           <fieldset disabled={locked} className="min-w-0">
             <KlContainersCroTab booking={booking} hideBoxTable editing={editing} facts={{ surveyorId: facts.surveyorId, emptyYardId: facts.emptyYardId }} onChanged={facts.reload} />
@@ -145,7 +163,7 @@ export function KlContainerInfo({ booking, allocated, onCount, locked }: { booki
               onChange={(v) => binding.commit('containerType', 'Container type', v)} />
             <EditableTextPill label="Number of containers" value={binding.value('numberOfContainers')} disabled={!canType} onChange={setCount} />
           </div>
-          {canType && <PasteContainers existing={details.map((r) => r.containerNo ?? '').filter(Boolean)} disabled={!canType} onAdd={addPasted} fleet={containers} rows={Math.max(count, details.length)} types={masters.containerTypes} />}
+          {canType && <PasteContainers key={pasteOpen} startOpen={pasteOpen > 0} existing={details.map((r) => r.containerNo ?? '').filter(Boolean)} disabled={!canType} onAdd={addPasted} fleet={containers} rows={Math.max(count, details.length)} types={masters.containerTypes} />}
 
           {rows.length === 0 ? (
             <p className="bk-muted text-[13px]">No containers yet. {booking.direction === 'Import' ? 'Attach a box from the manifest' : 'Allocate boxes'} or set "Number of containers" to add a row per container.</p>
@@ -161,7 +179,7 @@ export function KlContainerInfo({ booking, allocated, onCount, locked }: { booki
                 <tbody>
                   {rows.map((r) => {
                     const st = r.box ? typedState(r.no) ?? boxState(r.box) : null
-                    const bad = r.no ? isoContainerProblem(r.no) : null
+                    const bad = r.no ? isoContainerProblem(r.no) : null, away = elsewhere(r.no)
                     return (
                       <tr key={`${r.idx}-${r.no}`}>
                         <td className="kl-head whitespace-nowrap align-top">
@@ -171,6 +189,7 @@ export function KlContainerInfo({ booking, allocated, onCount, locked }: { booki
                               ? <ContainerNoCell value={r.d.containerNo} placeholder={`Container ${r.idx + 1}`} containers={containers} onChange={(v) => setCell(r, 'containerNo', v)} />
                               : <span className="bk-mono">{r.no || <span className="bk-muted">No number yet</span>}</span>}
                           {bad && <span className="block text-[11px] bk-warning">{bad}</span>}
+                          {away && <span role="status" className="block max-w-[15rem] whitespace-normal text-[11px] bk-warning">Fleet has this container empty at {away}, not at {portShown(booking.pol)}. Check the number, or have its place corrected in Fleet.</span>}
                           {doubts(r).map((t) => <span key={t} role="note" className="mt-0.5 block max-w-[15rem] whitespace-normal text-[11px] leading-tight text-amber-700 dark:text-amber-300">{t}</span>)}
                         </td>
                         <td data-label="Type" className="align-top">{canType
@@ -220,8 +239,22 @@ function BoxDates({ booking, allocated, locked }: { booking: Booking; allocated:
     const known = new Set(b?.boxes.map((r) => r.no) ?? [])
     return klBoxNos(booking, allocated).filter((no) => !known.has(no)).map((no) => ({ no, size: null, d: Object.fromEntries(lc.marks.filter((m) => m.containerNo === no && m.completedAt).map((m) => [m.key, (m.completedAt as string).slice(0, 10)])) }))
   }, [b, booking, allocated, lc.marks])
+  // the TDR goes by the sailed date, the month of the profit by the ETD: when they differ somebody has to know
+  const off = sailedOffEtd([...(b?.boxes.map((r) => r.d.vessel_sailed) ?? []), ...extra.map((x) => x.d.vessel_sailed)], booking.etd)
+  const dates = useFeature('sailing_dates'), admin = useIsAdminView(), { can } = useAccess(), [, setParams] = useSearchParams()
+  const mayDates = dates && !locked && (admin || can('kb.shipment.use'))
   if (!booking.dbId) return <BkCard title="Container dates"><p className="bk-muted text-[13px]">Save the booking first.</p></BkCard>
   if (error) return <p className="bk-note bk-note-danger" role="alert">{error}</p>
   if (loading || !b) return <BkCard title="Container dates"><p className="bk-muted text-[13px]">{loading ? 'Loading…' : 'The container dates could not be read.'}</p></BkCard>
-  return <KlBoxWork b={b} extra={extra} locked={locked} />
+  return (
+    <>
+      {off && (
+        <p role="status" className="bk-note bk-note-warn" data-testid="sailed-off-etd">
+          Sailed on {bkDate(off.sailed)}, but the ETD on the booking is {bkDate(off.etd)}. The departure report uses the sailed date{admin ? '; the month of the profit uses the ETD' : ''}.
+          {mayDates ? <> <button type="button" className="bk-link font-semibold" onClick={() => setParams((p) => { const n = new URLSearchParams(p); n.set('do', 'dates'); return n }, { replace: true })}>Change the ETD</button></> : ' Ask the documents team to change the ETD if the sailed date is right.'}
+        </p>
+      )}
+      <KlBoxWork b={b} extra={extra} locked={locked} />
+    </>
+  )
 }

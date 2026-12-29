@@ -1,6 +1,6 @@
 import { loadSeals, sealLine, type SealDepot } from '../../lib/klSeals'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { Card, CardHeader } from '../ui/Card'
 import { Chip, type ChipVariant } from '../ui/Chip'
 import { Button } from '../ui/Button'
@@ -20,9 +20,11 @@ import { blockReason, useKlBookingGate } from '../../lib/kycBlock'
 import { KycBlockedLine } from '../kyc/KycBlock'
 import { groupOfType } from '../../lib/klFreeDays'
 import { useKlFreeDays } from './KlFreeDaysPanel'
-import { boxCountOf, boxPickerFilter, croIssueProblem, croState, currentCro, nextCroVersion, isoContainerProblem, sizeGroupOf, todayIstDay, type CroState } from './klBookingRules'
+import { boxCountOf, boxesOut, boxPickerFilter, byPortFirst, croIssueProblem, croQtyNote, croState, croValidNote, otherPort, currentCro, nextCroVersion, isoContainerProblem, sizeGroupOf, todayIstDay, type CroState } from './klBookingRules'
 import { useBackState } from '../../lib/backState'
 import { readAll } from '../../lib/readAll'
+import { useBookingEdit } from '../booking/BookingEditContext'
+import { portShown } from '../../lib/portDisplay'
 
 /**
  * K05 CRO and box allocation on a Kinetic NVOCC booking (inside Container info since 17 Dec). Allocation, CRO versions and pick-up all go through the 1004 functions,
@@ -80,6 +82,17 @@ export function KlContainersCroTab({ booking, onCount, editing, facts, onChanged
   const oldCros = useMemo(() => (data?.cros ?? []).filter((c) => c.id !== cro?.id), [data, cro])
   const [modal, setModal] = useState<'' | 'cro' | 'allocate' | 'attach'>('')
   const [msg, setMsg] = useState<string | null>(null)
+  const [issued, setIssued] = useState(false)
+  // a button elsewhere ("Issue CRO", "Allocate") names the form in the address (?do=cro): editing starts and the form opens at once
+  const [params, setParams] = useSearchParams(), asked = params.get('do'), edit = useBookingEdit()
+  const mayBegin = edit.canEdit && edit.editable
+  useEffect(() => {
+    if (!data || (asked !== 'cro' && asked !== 'allocate')) return
+    const next = new URLSearchParams(window.location.search); next.delete('do'); setParams(next, { replace: true })
+    if (!mayWrite || booking.direction === 'Import' || !(editing || mayBegin)) return
+    if (!editing) edit.begin()
+    setModal(asked)
+  }, [data, asked]) // eslint-disable-line react-hooks/exhaustive-deps
   // 1730 (change 5): while Kinetic's KYC block is on and the customer is short, Issue CRO is grey with the reason (running bookings carry on)
   const kyc = useKlBookingGate(id)
   const kycBlocked = !!kyc?.blocked
@@ -111,6 +124,7 @@ export function KlContainersCroTab({ booking, onCount, editing, facts, onChanged
         <KycBlockedLine partyId={kyc.partyId} partyName={kyc.partyName} status={kyc.status} missing={kyc.missing} what="Issuing the CRO is" />
       )}
       {msg && <p role="alert" className="rounded-card bg-chip-hold-bg px-3 py-2 text-fs-body text-chip-hold-fg">{msg}</p>}
+      {issued && <p role="status" className="rounded-card bg-chip-delivered-bg px-3 py-2 text-fs-body text-chip-delivered-fg">CRO issued. <Link className="font-semibold underline" to={{ search: '?tab=lifecycle' }}>Make its PDF on the Lifecycle</Link></p>}
       {data.error && <p role="alert" className="text-fs-body text-chip-hold-fg">{data.error}</p>}
 
       {!isImport && (
@@ -167,8 +181,8 @@ export function KlContainersCroTab({ booking, onCount, editing, facts, onChanged
         </p>
       </Card>}
 
-      <Modal open={modal === 'cro'} onClose={() => setModal('')} title={cro ? 'Re-issue CRO' : 'Issue CRO'} subtitle={booking.bookingRef}>
-        <CroForm booking={booking} existing={cro ?? undefined} made={data?.cros ?? []} facts={facts} onDone={(e) => { setMsg(e); setModal(''); reload() }} />
+      <Modal open={modal === 'cro' && !kycBlocked} onClose={() => setModal('')} title={cro ? 'Re-issue CRO' : 'Issue CRO'} subtitle={booking.bookingRef}>
+        <CroForm booking={booking} existing={cro ?? undefined} made={data?.cros ?? []} boxes={data?.boxes ?? []} facts={facts} onDone={(e) => { setMsg(e); setIssued(!e); setModal(''); reload() }} />
       </Modal>
       <Modal open={modal === 'allocate'} onClose={() => setModal('')} title="Allocate boxes" subtitle={booking.bookingRef} wide>
         <AllocateForm booking={booking} depotId={cro?.depotNow ?? booking.depotId ?? null} room={Math.max(0, qty - allocated)} onDone={(e) => { setMsg(e); setModal(''); reload() }} />
@@ -196,7 +210,7 @@ function CroBlock({ c }: { c: KlCro }) {
   )
 }
 
-function CroForm({ booking, existing, made, facts, onDone }: { booking: Booking; existing?: KlCro; /** every CRO of the booking, voided ones too */ made: KlCro[]; facts: { surveyorId: string | null; emptyYardId: string | null }; onDone: (err: string | null) => void }) {
+function CroForm({ booking, existing, made, boxes, facts, onDone }: { booking: Booking; existing?: KlCro; /** every CRO of the booking, voided ones too */ made: KlCro[]; boxes: KlBookingBox[]; facts: { surveyorId: string | null; emptyYardId: string | null }; onDone: (err: string | null) => void }) {
   const access = useAccess(), mayShipment = access.can('kbookings.nvocc_new.use') // the containers person has no Shipment tab to add the surveyor on
   const [depots, setDepots] = useState<{ id: string; name: string }[]>([])
   const [depotsTick, setDepotsTick] = useState(0) // a depot added from the picker is read back
@@ -217,7 +231,8 @@ function CroForm({ booking, existing, made, facts, onDone }: { booking: Booking;
   // 28 Dec: no seals of ours at the depot, no CRO on it (the database refuses it too)
   const [seals, setSeals] = useState<SealDepot[]>([])
   useEffect(() => { loadSeals().then((s) => setSeals(s.depots), () => {}) }, [])
-  const seal = sealLine(seals.find((d) => d.id === depot), Number(qty) || 0)
+  const seal = sealLine(seals.find((d) => d.id === depot), Math.max(0, (Number(qty) || 0) - boxesOut(boxes, size, new Set(made.filter((c) => c.depotNow && c.depotNow !== depot).map((c) => c.id)))))
+  const qtyNote = croQtyNote(Number(qty), boxCountOf(booking.numberOfContainers, booking.containerQty)), validNote = croValidNote(valid, booking.etd)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const problem = (seal?.stop ? seal.text : null) ?? croIssueProblem({ depotId: depot || null, validUntil: valid || null, qty: Number(qty), surveyorId: facts.surveyorId, emptyYardId: facts.emptyYardId ?? (depot || null), today: todayIstDay() })
@@ -243,7 +258,7 @@ function CroForm({ booking, existing, made, facts, onDone }: { booking: Booking;
     <div className="space-y-3">
       <div className="grid grid-cols-2 gap-3">
         <div className="block"><span className="mb-1 block text-fs-caption text-text-2">Size *</span><MasterPicker master="container_type" value={size} placeholder="20GP, 40HC" onPick={(p) => setSize(p.name)} onClear={() => setSize('')} /></div>
-        <label className="block"><span className="mb-1 block text-fs-caption text-text-2">How many *</span><input className={cls} value={qty} inputMode="numeric" onChange={(e) => setQty(e.target.value)} aria-label="How many boxes" /></label>
+        <label className="block"><span className="mb-1 block text-fs-caption text-text-2">How many *</span><input className={cls} value={qty} inputMode="numeric" onChange={(e) => setQty(e.target.value)} aria-label="How many boxes" />{qtyNote && <span role="status" className="mt-1 block text-fs-caption text-warning">{qtyNote}</span>}</label>
       </div>
       {/* Siddharth, 21 Dec (match RKS): the yard picker with "Add to master" */}
       <div className="block"><span className="mb-1 block text-fs-caption text-text-2">Depot *</span>
@@ -252,7 +267,7 @@ function CroForm({ booking, existing, made, facts, onDone }: { booking: Booking;
           onClear={() => setDepot('')} onAdded={() => setDepotsTick((n) => n + 1)} />
         {seal && !seal.stop && <p className={`mt-1 text-fs-caption ${seal.warn ? 'text-chip-hold-fg' : 'text-text-muted'}`}>{seal.text}</p>}</div>
       <div className="grid grid-cols-2 gap-3">
-        <label className="block"><span className="mb-1 block text-fs-caption text-text-2">Valid till *</span><DateInput value={valid} onChange={setValid} aria-label="Valid till" /></label>
+        <label className="block"><span className="mb-1 block text-fs-caption text-text-2">Valid till *</span><DateInput value={valid} onChange={setValid} aria-label="Valid till" />{validNote && !problem && <span role="status" className="mt-1 block text-fs-caption text-warning">{validNote}</span>}</label>
         <label className="block"><span className="mb-1 block text-fs-caption text-text-2">Free days, empty pick-up to gate-in</span><input className={cls} value={free} inputMode="numeric" onChange={(e) => setFree(e.target.value)} aria-label="Free days, empty pick-up to gate-in" /></label>
       </div>
       <label className="block"><span className="mb-1 block text-fs-caption text-text-2">Released to (transporter)</span><input className={cls} value={to} onChange={(e) => setTo(e.target.value)} aria-label="Released to" /></label>
@@ -290,8 +305,9 @@ function AllocateForm({ booking, depotId, room, onDone }: { booking: Booking; de
     const s = q.trim().toUpperCase().replace(/\s+/g, '')
     return boxPickerFilter(boxes ?? [], { depotId, sizeGroup: want, inMnr: mnr, allocated: taken })
       .filter((b) => !s || b.containerNo.includes(s))
-      .sort((a, b) => a.containerNo.localeCompare(b.containerNo))
   }, [boxes, q, want, depotId, mnr, taken])
+  const rows = useMemo(() => byPortFirst(list, booking.pol), [list, booking.pol])
+  const away = (boxes ?? []).filter((b) => picked.has(b.containerNo) && otherPort(b.port, booking.pol))
   const go = async () => {
     setBusy(true)
     const errs: string[] = []
@@ -307,13 +323,14 @@ function AllocateForm({ booking, depotId, room, onDone }: { booking: Booking; de
         {boxes === null ? <p className="p-3 text-fs-body text-text-muted">Loading…</p>
           : fleetEmpty ? <p className="p-3 text-fs-body text-text-muted">The fleet list is empty. Boxes appear here once the fleet sheet is loaded.</p>
           : !list.length ? <p className="p-3 text-fs-body text-text-muted">No free {want} box at this depot.</p>
-          : list.slice(0, 200).map((b) => (
+          : rows.slice(0, 200).map((b) => (
             <label key={b.id} className="flex cursor-pointer items-center gap-3 border-b border-border px-3 py-2 text-fs-body last:border-0">
               <input type="checkbox" checked={picked.has(b.containerNo)} disabled={!picked.has(b.containerNo) && picked.size >= room}
                 onChange={(e) => setPicked((p) => { const n = new Set(p); if (e.target.checked) n.add(b.containerNo); else n.delete(b.containerNo); return n })} />
-              <span className="text-text">{displayContainerNo(b.containerNo)}</span><span className="text-text-muted">{b.sizeGroup} · {[b.depot, b.port].filter(Boolean).join(', ') || '—'}</span>
+              <span className="text-text">{displayContainerNo(b.containerNo)}</span><span className="text-text-muted">{b.sizeGroup} · {[b.depot, b.port].filter(Boolean).join(', ') || '—'}</span>{otherPort(b.port, booking.pol) && <span className="ml-auto shrink-0 text-fs-caption font-medium text-warning">Not at {portShown(booking.pol)}</span>}
             </label>))}
       </div>
+      {away.length > 0 && <p role="status" className="text-fs-caption text-warning">{away.length === 1 ? `Fleet has ${displayContainerNo(away[0].containerNo)} at ${portShown(away[0].port)}` : `Fleet has ${away.length} of these boxes at another port`}, but this booking loads at {portShown(booking.pol)}. Check where {away.length === 1 ? 'it stands' : 'they stand'} before you allocate.</p>}
       <div className="flex items-center justify-between"><span className="text-fs-caption text-text-muted">{picked.size} picked</span>
         <Button onClick={go} disabled={busy || !picked.size}>Allocate {picked.size || ''}</Button></div>
     </div>

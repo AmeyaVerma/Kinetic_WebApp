@@ -40,3 +40,5 @@ df667de7e65a7cea961c7e99c728669c 4025_kl_sell_lines.sql
 3238d20eeabf88126fa75c05c01ea5f8 4025_undo.sql
 f93e795d78307e00c3f1aecb429f7151 4028_same_payment_twice.sql
 3dd35ffb5f9c343b12225e176ded457f 4028_undo.sql
+78372631ac72a897f466aaee6c5e3ea9 4036_cro_seals_fleet_mnr.sql
+2a57941041a8bfa10248e582ee1bed9c 4036_undo.sql

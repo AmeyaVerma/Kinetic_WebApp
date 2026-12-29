@@ -19,9 +19,9 @@ export const MAP_GROUP_LABEL: Record<MapGroup, string> = {
   Available: 'Empty, available', 'Out with customer': 'With customer', 'Laden at port': 'Full at port', 'On water': 'On board',
   'M&R': 'In M&R', 'On hold': 'On hold', 'Leased out': 'Leased out', 'Out of fleet': 'Out of the fleet', Unknown: 'State not known',
 }
-/** Colours, the same tokens as the Fleet bar. */
+/** Colours, the same as the Fleet bar: green only for a free box, yellow for full at port, blue for the water. */
 export const MAP_GROUP_COLOR: Record<MapGroup, string> = {
-  Available: 'var(--chip-delivered-fg)', 'Out with customer': 'var(--chip-transit-fg)', 'Laden at port': 'var(--chip-arrived-fg)', 'On water': 'var(--accent)',
+  Available: 'var(--chip-delivered-fg)', 'Out with customer': 'var(--chip-transit-fg)', 'Laden at port': '#D9A400', 'On water': '#0284C7',
   'M&R': 'var(--chip-customs-fg)', 'On hold': 'var(--chip-hold-fg)', 'Leased out': 'var(--chip-booked-fg)', 'Out of fleet': 'var(--border)', Unknown: 'var(--text-muted)',
 }
 /** Shown on the map unless the user picks them: boxes off-hire or lost are not part of the working fleet. */

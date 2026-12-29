@@ -1,10 +1,11 @@
 import '../rks-booking/top.css'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { Check, ChevronLeft } from 'lucide-react'
 import type { Booking } from '../../lib/types'
 import { boxLinesOf } from '../nvocc/nvoccRules'
 import { bookingTypeLabel } from '../../lib/bookingType'
-import { STAGE_SHORT, STAGE_TAB, klAlertLine, klMainAction, klWhatIsLeft, shipAt, stageWords, type KlBill, type KlGlance, type KlMay, type KlTab } from '../../lib/klGlance'
+import { STAGE_SHORT, STAGE_TAB, klAlertLine, klMainAction, klWhatIsLeft, shipAt, stageWords, type KlMake, type KlGlance, type KlMay, type KlTab } from '../../lib/klGlance'
 import { markClosedHere, useScenes } from '../../lib/scenes'
 import { motionOn } from '../../lib/motionKit'
 import { LifecycleVesselLine } from '../ff/LifecycleVesselLine'
@@ -35,7 +36,7 @@ import { askedStep } from '../../lib/klBoxes'
 export function KlBookingTop({ booking: b, glance: g, status, statusWaiting, onHold, more, may, go, tab, tabs, below, notes }: {
   booking: Booking; glance: KlGlance | null | undefined; status: string | null; statusWaiting: boolean; onHold: boolean
   more: { label: string; run: () => void; show?: boolean }[]
-  may: KlMay; go: (tab: KlTab, make?: KlBill) => void
+  may: KlMay; go: (tab: KlTab, make?: KlMake) => void
   /** the tab that is open: Edit stays on it when it is one that is edited */
   tab: string
   /** the tabs this person has; a stage is a button only when its tab is among them */
@@ -70,7 +71,7 @@ export function KlBookingTop({ booking: b, glance: g, status, statusWaiting, onH
             <>
               <MoreMenu items={more.filter((m) => m.show !== false)} plain />
               {edit.canEdit && edit.editable && editOn && <button type="button" className="bk-btn" onClick={() => { edit.begin(); go(editOn) }} data-testid="booking-edit">Edit</button>}
-              {action && <button type="button" data-opens="" className="bk-btn bk-btn-primary max-sm:flex-1 max-sm:justify-center" onClick={() => { if (action.label === 'Close booking' && b.dbId) useCloseAsked.getState().ask(b.dbId); if (/^Issue CRO/.test(action.label) && edit.canEdit && edit.editable) edit.begin(); if (action.tab === 'container' && /^Enter /.test(action.label)) useDatesAsked.getState().ask(askedStep(action.label) ?? askedStep(g?.ask)); go(action.tab, action.make) }} data-testid="booking-main-action">{action.label}</button>}
+              {action && <button type="button" data-opens="" className="bk-btn bk-btn-primary max-sm:flex-1 max-sm:justify-center" onClick={() => { if (action.label === 'Close booking' && b.dbId) useCloseAsked.getState().ask(b.dbId); if (action.tab === 'container' && /^Enter /.test(action.label)) useDatesAsked.getState().ask(askedStep(action.label) ?? askedStep(g?.ask)); go(action.tab, action.make) }} data-testid="booking-main-action">{action.label}</button>}
             </>
           )}
         </div>
@@ -154,7 +155,7 @@ export function KlStageRow({ g, onPick, tabs }: { g: KlGlance; onPick?: (tab: Kl
 
 const TONE = { red: 'hold', amber: 'customs', grey: 'booked' } as const
 /** What is left on the booking, the most pressing first. */
-export function KlLeftCard({ g, may, go, onHold }: { g: KlGlance | null | undefined; may: KlMay; go: (tab: KlTab, make?: KlBill) => void; onHold: boolean }) {
+export function KlLeftCard({ g, may, go, onHold }: { g: KlGlance | null | undefined; may: KlMay; go: (tab: KlTab, make?: KlMake) => void; onHold: boolean }) {
   const [all, setAll] = useState(false)
   const list = g ? klWhatIsLeft(g, may).filter((x) => !onHold || x.key === 'empties') : []
   const say = (t: string) => <p className="bk-muted px-5 pb-2 text-[13px]">{t}</p>
@@ -197,6 +198,13 @@ export function KlBookingTopWired({ booking, onHold, isAdmin, ...p }: Omit<Param
     toast(`Dates changed on ${moved} booking${moved === 1 ? '' : 's'}`)
     await fetchBookings()
   }
+  // "Change the ETD" beside the container dates (?do=dates)
+  const [params, setParams] = useSearchParams(), askDates = params.get('do') === 'dates'
+  useEffect(() => {
+    if (!askDates) return
+    const next = new URLSearchParams(window.location.search); next.delete('do'); setParams(next, { replace: true })
+    if (datesOn) void changeDates(sails[0])
+  }, [askDates]) // eslint-disable-line react-hooks/exhaustive-deps
   const more = [
     ...sails.map((x) => ({ label: sails.length > 1 ? `Change sailing dates, ${x.name || 'vessel'}` : 'Change sailing dates', run: () => void changeDates(x), show: datesOn })),
     { label: 'Print or save as PDF', run: () => window.print() },

@@ -41,6 +41,17 @@ export const costNum = (v: number | string | null | undefined): number | null =>
   return Number.isFinite(n) ? n : null
 }
 
+/** The damage cost as typed: what is wrong with it, or the number. Nothing is rewritten while typing. */
+export function readCost(text: string): { cost: number | null; problem: string | null } {
+  const t = text.trim().replace(/(\d),(?=\d)/g, '$1')
+  if (!t) return { cost: null, problem: null }
+  if (!/^\d+([.]\d{1,2})?$/.test(t)) return { cost: null, problem: /^-/.test(t) ? 'Not saved: a cost cannot be below 0.' : 'Not saved: type the cost as a number, for example 4500 or 4500.50.' }
+  const cost = Number(t)
+  return cost > 10_000_000 ? { cost: null, problem: 'Not saved: that is more than 1,00,00,000. Check the zeros.' } : { cost, problem: null }
+}
+/** Said in amber beside a cost that is saved but looks high for one container. */
+export const highCost = (cost: number | null, currency: string): boolean => cost !== null && cost > (currency === 'INR' ? 500_000 : 6_000)
+
 const dayNum = (iso: string) => Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10)) / 86400000
 /** Days the repair has been open: from the empty return (or the record's first save when there is none) to today; blank once settled. */
 export function openDays(r: RepairRow, today: string): number | null {

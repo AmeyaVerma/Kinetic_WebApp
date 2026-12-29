@@ -182,7 +182,9 @@ export function boxCounts(boxes: HomeBox[]): BoxCounts {
   return c
 }
 
-const portKey = (p: string | null | undefined) => String(p ?? '').trim().replace(/\s+/g, ' ').toUpperCase()
+/** One port, however it is written; the same rule as the database (_kl_one_port, SQL 4036). */
+const portKey = (p: string | null | undefined) => /nhava\s*sheva|jawaharlal\s*nehru|\bjnpt\b|\binnsa\b/i.test(p ?? '') ? 'NHAVA SHEVA' : /\bmundra\b|\binmun\b/i.test(p ?? '') ? 'MUNDRA'
+  : String(p ?? '').trim().replace(/\s+/g, ' ').toUpperCase().replace(/(\S)\s*\([A-Z]{5}\)$/, '$1')
 
 /**
  * Fleet by port: the same box states, grouped by the port the box is at. `need` (boxes export bookings need in the next 14 days, from

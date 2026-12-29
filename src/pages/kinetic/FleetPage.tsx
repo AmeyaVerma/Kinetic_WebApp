@@ -6,10 +6,12 @@ import { PageHeader } from '../../components/ui/PageHeader'
 import { Tabs } from '../../components/ui/Tabs'
 import { Card } from '../../components/ui/Card'
 import { Chip } from '../../components/ui/Chip'
+import { Button } from '../../components/ui/Button'
+import { AddBoxes } from '../../components/kinetic/fleet/AddBoxes'
 import { CsvButton } from '../../components/ui/CsvButton'
 import { useIsAdminView } from '../../components/ui/AdminOnlyTag'
 import { displayContainerNo, FLEET_STATUS_LABEL, fleetGroupLabel } from '../../lib/klDomain'
-import { loadFleet, daysInState, GROUPS, GROUP_CHIP, type KlBox } from './klFleet'
+import { loadFleet, daysInState, GROUPS, GROUP_CHIP, portAndDepotDiffer, type KlBox } from './klFleet'
 import { FleetMap } from '../../components/kinetic/fleet/FleetMap'
 import { FleetHealth } from '../../components/kinetic/fleet/FleetHealth'
 import { healthFilterLabel, matchesHealth, type HealthFilter } from '../../components/kinetic/fleet/fleetHealthFilter'
@@ -26,8 +28,9 @@ import { useBackState, useCameBack } from '../../lib/backState'
  * Row 018: a map on top shows where the boxes are and how many; it reads the same boxes as the list, so the two agree.
  * A box with no recorded move yet takes its state from the old status typed on it (until the fleet sheet is loaded).
  */
+/** the same colours as the map (MAP_GROUP_COLOR) */
 const BAR: Record<string, string> = {
-  Available: 'bg-chip-delivered-fg', 'Out with customer': 'bg-chip-transit-fg', 'Laden at port': 'bg-chip-arrived-fg', 'On water': 'bg-accent',
+  Available: 'bg-chip-delivered-fg', 'Out with customer': 'bg-chip-transit-fg', 'Laden at port': 'bg-[#D9A400]', 'On water': 'bg-[#0284C7]',
   'M&R': 'bg-chip-customs-fg', 'On hold': 'bg-chip-hold-fg', 'Leased out': 'bg-chip-booked-fg', 'Out of fleet': 'bg-border', Unknown: 'bg-surface-head',
 }
 type Tab = 'all' | (typeof GROUPS)[number] | 'Unknown'
@@ -51,14 +54,14 @@ export function nextStep(b: Pick<KlBox, 'fleetStatus' | 'bookingRef'>, over = 0)
   }
 }
 
-interface FleetPick { tab: string; q: string; port: string; type: string; minDays: string; place: { ids: Set<string> } | null; health: HealthFilter | null; late: Map<string, number> | null }
+interface FleetPick { tab: string; q: string; port: string; type: string; minDays: string; place: { ids: Set<string> } | null; health: HealthFilter | null; late: Map<string, number> | null; apart: boolean }
 function fleetRows(boxes: KlBox[], f: FleetPick, now: number): KlBox[] {
   const s = f.q.trim().toUpperCase().replace(/\s+/g, '')
   const md = f.minDays ? Number(f.minDays) : null
   return boxes.filter((b) => (!f.place || f.place.ids.has(b.id)) && (f.tab === 'all' || b.group === f.tab)
     && (!s || b.containerNo.toUpperCase().includes(s) || (b.bookingRef ?? '').toUpperCase().includes(s))
     && (!f.port || b.port === f.port) && (!f.type || b.sizeGroup === f.type)
-    && (md === null || (daysInState(b, now) ?? -1) >= md) && matchesHealth(b, f.health, now) && (!f.late || f.late.has(b.containerNo)))
+    && (md === null || (daysInState(b, now) ?? -1) >= md) && matchesHealth(b, f.health, now) && (!f.late || f.late.has(b.containerNo)) && (!f.apart || portAndDepotDiffer(b)))
 }
 
 /** My Views: how many containers a saved view of the fleet list holds now. */
@@ -67,7 +70,7 @@ export async function countFleetView({ search, kept }: { search: string; kept: R
   const [d, late] = await Promise.all([loadFleet(), lateOnly ? readKlBoxes() : null])
   if (d.error || (late && !late.rows)) return null
   return fleetRows(d.boxes, { tab: p.get('tab') ?? 'all', q: str('kl-fleet.q'), port: str('kl-fleet.port'), type: str('kl-fleet.type'), minDays: str('kl-fleet.minDays'),
-    place: place ? { ids: new Set(place.ids) } : null, health: (kept['fleet-page.health'] as HealthFilter | null | undefined) ?? null, late: late?.rows ? lateBoxes(late.rows) : null }, Date.now()).length
+    place: place ? { ids: new Set(place.ids) } : null, health: (kept['fleet-page.health'] as HealthFilter | null | undefined) ?? null, late: late?.rows ? lateBoxes(late.rows) : null, apart: kept['fleet-page.apart'] === true }, Date.now()).length
 }
 
 export function FleetPage() {
@@ -91,6 +94,8 @@ export function FleetPage() {
   // E6: Everything opens this list on a port, a grade or the late ones, by the address
   const [params] = useSearchParams()
   const [lateOnly, setLateOnly] = useBackState('fleet-page.late', () => params.get('late') === '1')
+  const [apart, setApart] = useBackState('fleet-page.apart', false)
+  const [adding, setAdding] = useState(false), [added, setAdded] = useState(0)
   const asked = useRef(false), back = useCameBack()
   useEffect(() => {
     if (asked.current) return
@@ -103,6 +108,7 @@ export function FleetPage() {
 
   const boxes = useMemo(() => data?.boxes ?? [], [data])
   const lateN = useMemo(() => (late ? boxes.filter((b) => late.has(b.containerNo)).length : 0), [boxes, late])
+  const apartN = useMemo(() => boxes.filter(portAndDepotDiffer).length, [boxes])
   const counts = useMemo(() => {
     const m = new Map<string, number>()
     for (const b of boxes) m.set(b.group, (m.get(b.group) ?? 0) + 1)
@@ -111,11 +117,11 @@ export function FleetPage() {
   const ports = useMemo(() => [...new Set(boxes.map((b) => b.port).filter(Boolean) as string[])].sort(), [boxes])
   const types = useMemo(() => [...new Set(boxes.map((b) => b.sizeGroup))].sort(), [boxes])
   const now = useMemo(() => Date.now(), [])
-  const rows = useMemo(() => fleetRows(boxes, { tab, q, port, type, minDays, place, health, late: lateOnly ? late ?? new Map() : null }, now), [boxes, tab, q, port, type, minDays, now, place, health, lateOnly, late])
+  const rows = useMemo(() => fleetRows(boxes, { tab, q, port, type, minDays, place, health, late: lateOnly ? late ?? new Map() : null, apart }, now), [boxes, tab, q, port, type, minDays, now, place, health, lateOnly, late, apart])
   useViewCount(data ? rows.length : null)
   // a changed filter starts the list at its first rows; the first run is the page coming back (Back keeps how far it was opened)
   const firstFilter = useRef(true)
-  useEffect(() => { if (firstFilter.current) { firstFilter.current = false; return } setShown(PAGE) }, [tab, q, port, type, minDays, place, health, lateOnly]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (firstFilter.current) { firstFilter.current = false; return } setShown(PAGE) }, [tab, q, port, type, minDays, place, health, lateOnly, apart]) // eslint-disable-line react-hooks/exhaustive-deps
   const oldStatus = useMemo(() => boxes.filter((b) => b.fromOldStatus).length, [boxes])
   const showInList = (ids: string[], label: string) => {
     setPlace({ ids, label }); setHealth(null); setTab('all'); setQ(''); setPort(''); setType(''); setMinDays('')
@@ -147,7 +153,9 @@ export function FleetPage() {
   return (
     <div className="space-y-4">
       <PageHeader title="Fleet" subtitle={data ? `${total} boxes owned or leased in · every box is in exactly one state` : 'Loading…'}
-        actions={<div className="flex gap-2"><CsvButton filename="fleet" rows={csv} label="Export" />{admin && <Link to="/fleet/balance" className="rounded-btn border border-border bg-surface px-3 py-1.5 text-fs-body font-medium text-text hover:bg-surface-head">Box balance and leasing</Link>}{admin && <Link to="/master/containers/fleet" className="rounded-btn bg-primary px-3 py-1.5 text-fs-body font-medium text-primary-ink shadow-sm hover:bg-primary-hover">Add boxes</Link>}</div>} />
+        actions={<div className="flex gap-2"><CsvButton filename="fleet" rows={csv} label="Export" />{admin && <Link to="/fleet/balance" className="rounded-btn border border-border bg-surface px-3 py-1.5 text-fs-body font-medium text-text hover:bg-surface-head">Box balance and leasing</Link>}{admin && <Link to="/master/containers/fleet" className="rounded-btn border border-border bg-surface px-3 py-1.5 text-fs-body font-medium text-text hover:bg-surface-head">Container master</Link>}{admin && <Button onClick={() => { setAdded(0); setAdding(true) }}>Add boxes</Button>}</div>} />
+      {added > 0 && <p role="status" className="rounded-card bg-chip-delivered-bg px-4 py-3 text-fs-body text-chip-delivered-fg">{added === 1 ? '1 box' : `${added} boxes`} added to the fleet, available now.</p>}
+      {adding && <AddBoxes boxes={boxes} onClose={() => setAdding(false)} onAdded={(n) => { setAdding(false); setAdded(n); void loadFleet().then(setData) }} />}
       {data && !data.live && (
         <div className="rounded-card border border-border bg-chip-customs-bg px-4 py-3 text-fs-body text-chip-customs-fg">
           Box moves are not switched on yet. States below are read from the old status typed on each box; once moves are on, only depot and booking events change them.
@@ -173,6 +181,9 @@ export function FleetPage() {
       <div id="fleet-list" className="flex scroll-mt-4 flex-wrap items-center gap-2">
         {lateN > 0 && (
           <button type="button" aria-pressed={lateOnly} data-testid="fleet-late" onClick={() => setLateOnly((v) => !v)} className={`min-h-8 rounded-chip border px-2.5 py-1 text-fs-caption font-medium ${lateOnly ? 'border-accent bg-accent-tint text-text' : 'border-border bg-surface text-chip-hold-fg'}`}>Past their free days: {lateN}</button>
+        )}
+        {(apartN > 0 || apart) && (
+          <button type="button" aria-pressed={apart} data-testid="fleet-apart" title="The depot stands at another port than the one written on the box. Check with the depot which is right." onClick={() => setApart((v) => !v)} className={`min-h-8 rounded-chip border px-2.5 py-1 text-fs-caption font-medium ${apart ? 'border-accent bg-accent-tint text-text' : 'border-border bg-surface text-warning'}`}>Port and depot disagree: {apartN}</button>
         )}
         {health && (
           <span className="inline-flex items-center gap-1 rounded-chip border border-accent bg-accent-tint px-2 py-1 text-fs-caption font-medium text-text">

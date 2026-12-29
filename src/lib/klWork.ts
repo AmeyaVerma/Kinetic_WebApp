@@ -87,7 +87,7 @@ export function klWork(f: KlFacts): WorkRow[] {
 
     if (me.documents) {
       // an export that has not gone anywhere yet; once its date is past, the date itself is asked for instead
-      if (!imp && j.stage === 0 && !j.cro && !j.ask) go(`cro:${j.id}`, until(j.gate_open ?? j.etd), 'Issue the CRO', line(j.ref, j.customer, route), 'Open containers', at(j.ref, 'container'))
+      if (!imp && j.stage === 0 && !j.cro && !j.ask) go(`cro:${j.id}`, until(j.gate_open ?? j.etd), 'Issue the CRO', line(j.ref, j.customer, route), 'Issue CRO', `${at(j.ref, 'container')}&do=cro`)
       if (!j.bls.length && !j.old_hbl && !j.ticks.some((t) => t === 'lc_hbl_released' || t === 'lc_hbl_issued') && (imp ? j.stage >= 3 && j.stage < 6 : j.stage >= 1 && j.stage < 4)) {
         // an import that is here already had its House BL from elsewhere: only the tick is missing, as the booking page says
         if (imp && j.stage >= 5) go(`hbl:${j.id}`, comes, 'House BL not marked released', facts, 'Tick it', at(j.ref, 'lifecycle'))
@@ -110,10 +110,10 @@ export function klWork(f: KlFacts): WorkRow[] {
     }
     if (me.containers) {
       // no container on it yet: there is nothing to date, so the containers are asked for first
-      if (j.ask && !j.boxes) go(`alloc:${j.id}`, Math.min(-1, until(j.etd) ?? -1), imp ? 'Attach the containers, then enter the dates' : 'Allocate the containers, then enter the dates', line(j.ref, j.customer, route), imp ? 'Attach' : 'Allocate', at(j.ref, 'container'))
+      if (j.ask && !j.boxes) go(`alloc:${j.id}`, Math.min(-1, until(j.etd) ?? -1), imp ? 'Attach the containers, then enter the dates' : 'Allocate the containers, then enter the dates', line(j.ref, j.customer, route), imp ? 'Attach' : 'Allocate', `${at(j.ref, 'container')}&do=${imp ? 'attach' : 'allocate'}`)
       else if (j.ask) go(`ask:${j.id}`, Math.min(-1, until(j.stage < 3 ? j.etd : j.stage === 5 ? j.arrived ?? j.eta : j.eta) ?? -1), j.stage < 3 ? 'Did it sail? Enter the date' : j.stage === 5 ? 'Enter the discharged date' : 'Has it arrived? Enter the date', line(j.ref, j.customer, route), 'Enter date', `${at(j.ref, 'container')}&dates=${j.stage < 3 ? 'vessel_sailed' : 'discharge'}`)
       const short = j.qty - j.boxes
-      if (!imp && j.stage === 0 && !j.ask && short > 0) go(`alloc:${j.id}`, until(j.gate_open ?? j.etd), `Allocate ${plural(short, 'container')}`, line(j.ref, j.customer, route), 'Allocate', at(j.ref, 'container'))
+      if (!imp && j.stage === 0 && !j.ask && short > 0) go(`alloc:${j.id}`, until(j.gate_open ?? j.etd), `Allocate ${plural(short, 'container')}`, line(j.ref, j.customer, route), 'Allocate', `${at(j.ref, 'container')}&do=allocate`)
     }
     if (me.accounts && !billed.has(j.ref) && !f.unbilled.some((u) => u.kind === 'nvocc' && u.ref === j.ref)) {
       const inv = left.filter(isInvoice)

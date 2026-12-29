@@ -12,15 +12,16 @@ import { Button } from '../ui/Button'
  * along; a number that is not in our fleet is marked here, not first at Save; and
  * it says so when the booked number of containers goes up.
  */
-export function PasteContainers({ existing, disabled, onAdd, fleet, rows, types }: { existing: string[]; disabled?: boolean; onAdd: (boxes: PastedBox[]) => void; /** our containers; none given or not loaded yet: not checked here */ fleet?: { containerNo: string }[]; /** how many containers the booking has now, with and without a number */ rows: number; types: string[] }) {
+export function PasteContainers({ existing, disabled, onAdd, fleet, rows, types, startOpen }: { existing: string[]; disabled?: boolean; onAdd: (boxes: PastedBox[]) => void; /** our containers; none given or not loaded yet: not checked here */ fleet?: { containerNo: string }[]; /** how many containers the booking has now, with and without a number */ rows: number; types: string[]
+  /** opened by a button elsewhere */ startOpen?: boolean }) {
   const [text, setText] = useState('')
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState(!!startOpen)
 
   const have = new Set(existing.map((x) => x.toUpperCase()))
   const ours = useMemo(() => new Set((fleet ?? []).map((c) => c.containerNo.toUpperCase().replace(/[\s-]/g, ''))), [fleet])
   const checked = readBoxList(text).map((b) => {
     const type = knownType(b.type, types)
-    return { ...b, type, problem: b.problem ?? (have.has(b.no) ? 'Already on this booking.' : ours.size && !ours.has(b.no) ? 'Not in our containers. Add it to the containers list first.' : null) }
+    return { ...b, type, problem: b.problem ?? (have.has(b.no) ? 'Already on this booking.' : ours.size && !ours.has(b.no) ? 'Not in the fleet. Ask an Admin to add it to the fleet.' : null) }
   })
   const good = checked.filter((c) => !c.problem), plain = numbersOnly(good)
   const total = Math.max(rows, existing.length + good.length)
@@ -35,6 +36,7 @@ export function PasteContainers({ existing, disabled, onAdd, fleet, rows, types 
   return (
     <div className="space-y-2 rounded-btn border border-line bg-surface-2/40 p-3">
       <textarea
+        autoFocus={startOpen}
         value={text}
         onChange={(e) => setText(e.target.value)}
         rows={4}
@@ -46,7 +48,7 @@ export function PasteContainers({ existing, disabled, onAdd, fleet, rows, types 
         <div className="max-h-40 overflow-y-auto text-xs">
           {checked.map((c, i) => (
             <p key={c.no + i} className={c.problem ? 'text-accent-coral' : 'text-body'}>
-              <span className="font-mono">{c.no}</span> {c.problem ? `— ${c.problem}` : plain ? '— ok' : `— ${[c.type, c.seal && `seal ${c.seal}`, c.custom && `custom seal ${c.custom}`, c.packages && `${c.packages} packages`, c.net && `net ${c.net} kg`, c.gross && `gross ${c.gross} kg`].filter(Boolean).join(', ') || 'number only'}`}
+              <span className="font-mono">{c.no}</span> {c.problem ? `: ${c.problem}` : plain ? ': ok' : `: ${[c.type, c.seal && `seal ${c.seal}`, c.custom && `custom seal ${c.custom}`, c.packages && `${c.packages} packages`, c.net && `net ${c.net} kg`, c.gross && `gross ${c.gross} kg`].filter(Boolean).join(', ') || 'number only'}`}
             </p>
           ))}
         </div>
