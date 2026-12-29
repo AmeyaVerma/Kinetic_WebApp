@@ -1,6 +1,6 @@
 # kr/083 Siddharth can approve for Seema and Capt. Khurana (RKS and Kinetic)
 
-**What changed.** On Invoice approvals, one login (Siddharth) gets an "Approve for" list: Myself, Seema, Capt. Khurana. Each approval is given one at a time; Siddharth's own counts only as Siddharth's.
+**What changed.** On Invoice approvals, one login (Siddharth) gets a list inside the Approve button: Siddharth (the default), Seema, Capt. Khurana. Each approval is given one at a time; Siddharth's own counts only as Siddharth's.
 
 - It is recorded as given by Siddharth for that approver ("Seema (by Siddharth)"), never as if the approver had pressed it. Reject works the same way.
 - The order stays: both checkers, then the Final Checker. An approver who has decided is no longer in the list. The others keep their own approval as before.

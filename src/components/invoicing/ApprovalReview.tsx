@@ -6,7 +6,7 @@ import { PurchaseCompare } from './PurchaseCompare'
 import { ApprovalFaults } from './InvoiceFaults'
 import { WhatChanged } from './WhatChanged'
 import { buildInvoicePdf } from './InvoicePdfButton'
-import { BIG_BUTTON as big, DecideBar, ReviewFrame } from '../approvals/ReviewFrame'
+import { BIG_BUTTON as big, DecideBar, ReviewFrame, type ApproveWho } from '../approvals/ReviewFrame'
 import { fmtDate } from '../../lib/dates'
 import { playMoment } from '../../lib/moments'
 import type { ApprovalPlay } from '../../lib/doneMotion'
@@ -30,6 +30,7 @@ export function ApprovalReview({ r, onClose, onDone, full, wide = false, onWide,
   const [told, setTold] = useState('')
   const may = r.may_for ?? [], mine = r.for_me
   const step = may.includes(forStep) ? forStep : 0
+  const me = r.people.find((p) => !may.includes(p.step) && !(p.step === 3 && !r.stand_in_for))
   const forName = step ? shortName(r.people.find((p) => p.step === step)?.name ?? '') : ''
   useEffect(() => { setTold('') }, [r.id])
 
@@ -69,19 +70,21 @@ export function ApprovalReview({ r, onClose, onDone, full, wide = false, onWide,
     if (error) setErr(error); else onDone(`${r.doc_kind} ${r.ref ?? ''}: ${text}`, on ? 'pre' : undefined)
   }
   const waitFor = `${turnOf(r).map((p) => shortName(p.name)).join(' and ')} ${turnOf(r).length > 1 ? 'have' : 'has'}`
+  // Siddharth, 29 Dec: "a drop down for siddharth, seema or capt khurana in approval": inside the Approve button, no bar of its own
+  const who: ApproveWho | undefined = r.may_for ? {
+    value: step, onPick: (n) => { setForStep(n); setErr('') },
+    options: [...r.people].sort((a, b) => Number(b === me) - Number(a === me)).map((p) => {
+      const self = p === me, value = self ? 0 : p.step
+      return { value, name: shortName(p.name), note: p.decision ? 'Approved' : self && !mine ? 'Not your turn' : !self && !may.includes(p.step) ? 'After both checkers' : '', off: !!p.decision || (self ? !mine : !may.includes(p.step)) }
+    }),
+  } : undefined
   const openInvoice = () => nav(r.ff_id ? `/freight/${r.ff_id}?tab=invoicing&invoice=${r.invoice_id}` : `/accounts?invoice=${r.invoice_id}`)
   return (
     <ReviewFrame r={r} what={r.doc_kind} party={r.party ?? 'Customer'} line={<>{r.ref}{r.booking ? ` · ${r.booking}` : ''}</>} end={<><span className="text-fs-caption font-semibold text-text-muted">{r.currency}</span> {requestTotal(r)}</>} full={full} wide={wide} onWide={onWide} onClose={onClose} footer={<>
         {err && <p role="alert" className="text-fs-body font-medium text-danger">{err}</p>}
         {told && full && <p role="status" data-testid="approval-told" className="text-fs-table font-medium text-ok">{told}</p>}
-        {mine || may.length ? (<>
-          {r.may_for && <label className="flex items-center gap-2.5 text-fs-table font-medium text-text"><span className="shrink-0">Approve for</span>
-            <select value={step} onChange={(e) => { setForStep(Number(e.target.value)); setErr('') }} disabled={!!busy} data-testid="approval-for" className="min-h-11 min-w-0 flex-1 rounded-input border border-border bg-surface px-3 text-[16px] text-text focus:border-accent focus:outline-none lg:max-w-[340px]">
-              <option value={0} disabled={!mine}>{mine ? 'Myself' : 'Choose the approver'}</option>
-              {r.people.filter((p) => !p.decision && (may.includes(p.step) || (p.step === 3 && !r.stand_in_for))).map((p) => <option key={p.step} value={p.step} disabled={!may.includes(p.step)}>{shortName(p.name)}{may.includes(p.step) ? '' : ' (after both checkers)'}</option>)}
-            </select></label>}
-          <DecideBar comment={comment} onComment={setComment} busy={busy} onReject={() => void act(false)} onApprove={() => void act(true)} blocked={pdfErr ? 'Open the invoice first' : !blob ? 'The invoice is still opening' : !mine && !step ? 'Choose who you approve for' : null} busyWhy="The invoice is still opening" />
-        </>
+        {mine || may.length ? (
+          <DecideBar who={who} comment={comment} onComment={setComment} busy={busy} onReject={() => void act(false)} onApprove={() => void act(true)} blocked={pdfErr ? 'Open the invoice first' : !blob ? 'The invoice is still opening' : !mine && !step ? 'Choose the approver first' : null} busyWhy="The invoice is still opening" />
         ) : r.can_comment ? (
           <div className="space-y-2" data-testid="approval-comment-only">
             <p className="text-fs-table text-text-muted">{r.pre_at
