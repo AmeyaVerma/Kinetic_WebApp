@@ -395,24 +395,22 @@ export function AccountsPage() {
   if (rksCoOnly && hubTab === 'deleted') return <Navigate to="/settings?tab=bin" replace />
   return (
     <div className="space-y-5 [@media(max-height:768px)]:space-y-3">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <PageHeader title={title} subtitle={companyKind === 'rks'
-          // RKS (Ameya, 21 Dec): one line in the hero; the route card below it says the rest
-          ? <ZohoLastRun />
-          : <>
-            Every invoice raised from a booking or shipment{company ? ` for ${company.name}` : ''}. Books are separate per
-            company. The accounts themselves are kept in Zoho; the ERP only raises the documents and reads their status.
-          </>}
-          actions={<>
-            {kineticCo && canOpenHere && <Link to="/port-invoices" className="inline-flex items-center rounded-btn border border-border bg-surface px-4 py-2 text-sm font-medium text-text hover:bg-surface-head max-md:min-h-[40px]">Port invoices</Link>}
-            {canOpenHere && <NewInvoiceButton onOpen={setOpened} onPurchase={() => { setHubTab('purchases'); setAddBuy(true) }} />}
-            {companyKind !== 'rks' && (
-              <Button variant="ghost" size="sm" onClick={() => void load()} disabled={loading}>
-                <RefreshCw size={14} /> {loading ? 'Loading…' : 'Refresh'}
-              </Button>
-            )}
-          </>} />
-      </div>
+      <PageHeader title={title} subtitle={companyKind === 'rks'
+        // RKS (Ameya, 21 Dec): one line in the hero; the route card below it says the rest
+        ? <ZohoLastRun />
+        : <>
+          Every invoice raised from a booking or shipment{company ? ` for ${company.name}` : ''}. Books are separate per
+          company. The accounts themselves are kept in Zoho; the ERP only raises the documents and reads their status.
+        </>}
+        actions={<>
+          {kineticCo && canOpenHere && <Link to="/port-invoices" className="inline-flex items-center rounded-btn border border-border bg-surface px-4 py-2 text-sm font-medium text-text hover:bg-surface-head max-md:min-h-[40px]">Port invoices</Link>}
+          {canOpenHere && <NewInvoiceButton onOpen={setOpened} onPurchase={() => { setHubTab('purchases'); setAddBuy(true) }} />}
+          {companyKind !== 'rks' && (
+            <Button variant="ghost" size="sm" onClick={() => void load()} disabled={loading}>
+              <RefreshCw size={14} /> {loading ? 'Loading…' : 'Refresh'}
+            </Button>
+          )}
+        </>} />
 
       {companyKind === 'rks' && (
         <>

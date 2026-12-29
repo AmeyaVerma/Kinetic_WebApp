@@ -16,12 +16,14 @@ export interface Lease {
 }
 
 
+/** The same kinds as kl_size_group() in the database: REF and RH are reefers, HD is a plain box. */
+const KIND: Record<string, string> = { REF: 'RF', RH: 'RF', HD: 'GP' }
 /** One group for one kind of box: a type typed as "40' RF" gave "4040' RF" beside the 40RF of the others. The size is said once, and so is a type written twice. */
 export const oneGroup = (g: string): string => {
   const m = /^(\d\d)\s*'?\s*(.*)$/.exec(g.trim())
   if (!m) return g
   const kinds = [...new Set(m[2].replace(new RegExp(`^${m[1]}\\s*'?\\s*`), '').split(/\s+/).filter(Boolean))].join(' ').replace(/^([A-Z]{2})\1$/, '$1')
-  return m[1] + (kinds || 'GP')
+  return m[1] + (KIND[kinds] ?? (kinds || 'GP'))
 }
 /** The same port and kind of box in one row, so a port is not called short of a box that stands there under another spelling. */
 export function joinSizes(rows: BalanceRow[]): BalanceRow[] {

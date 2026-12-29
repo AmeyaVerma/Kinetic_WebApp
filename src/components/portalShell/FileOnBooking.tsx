@@ -2,7 +2,7 @@ import { useCallback, useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
 import type { PortalFile } from '../../lib/portalFiles'
 import { REQUEST_FILE_BUCKET } from './portalApi'
-import { findBookings, judge, readDropped, useDocDrop } from '../../lib/docDrop'
+import { doubtOn, findBookings, judge, readDropped, useDocDrop } from '../../lib/docDrop'
 import { sortBooking, typeLabel, type Place } from '../../lib/dropSort'
 import { Row, type Item, type Step } from '../home/DocDropCard'
 
@@ -34,9 +34,9 @@ export function FileOnBooking({ files, refNo }: { files: PortalFile[]; refNo: st
       if (!here) return bad(`Not filed. ${refNo} is not among the bookings you may open.`)
       const v = await judge(d), others = [...v.where.sure, ...v.where.maybe].filter((p) => p.id !== here.id && [...p.hows].some((h) => h !== 'container')), type = v.sorted.sure
       const ask = others.length ? `The number of ${others[0].ref} is printed on this paper, and the request is about ${here.ref}. Which one is it for?`
-        : !here.live ? `${here.ref} is closed or cancelled. File it there?`
-          : v.ask && type && v.where.sure[0]?.id === here.id ? v.ask
-            : type ? `File it on ${here.ref} as ${typeLabel(type)}?` : `What is this document? It goes on ${here.ref}.`
+        : doubtOn(here, type)
+          ?? (v.ask && type && v.where.sure[0]?.id === here.id ? v.ask
+            : type ? `File it on ${here.ref} as ${typeLabel(type)}?` : `What is this document? It goes on ${here.ref}.`)
       set(key, { s: 'ask', d, v: { sorted: v.sorted, lost: false, ask, where: { ...v.where, sure: others.length ? [] : [here], maybe: others.length ? [here, ...others] : [], ask } } })
     } catch (e) { bad(`Not filed. ${e instanceof Error && e.message ? e.message : 'Try again.'}`) }
   }

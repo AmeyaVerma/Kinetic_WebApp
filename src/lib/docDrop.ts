@@ -51,6 +51,13 @@ export async function findBookings(nos: string[]): Promise<Hit[]> {
 export interface Verdict { sorted: Sorted; where: Where; /** what is asked; null = file it (when a booking and a type are sure) */ ask: string | null; /** nothing to go by */ lost: boolean }
 /** Papers the customer sees on the portal as soon as they stand on an NVOCC booking: a person says yes first. */
 const SEEN = new Set(['BL', 'BL draft', 'DO', 'CAN'])
+/** What is asked before this kind of paper goes on this booking, whichever way the booking was found; null = nothing against it. */
+export function doubtOn(place: Place, type: DropType | null): string | null {
+  if (!place.live) return `${place.ref} is closed or cancelled. File it there?`
+  if (type && wrongSide(type, place.direction)) return `${typeLabel(type)} is not a paper of an ${place.direction} booking, and ${place.ref} is one. What is it?`
+  if (type && place.kind === 'nv' && SEEN.has(ruleOf(type).nv)) return `On ${place.ref} the customer can see the ${ruleOf(type).nv} on their portal. File it?`
+  return null
+}
 export async function judge(d: Dropped): Promise<Verdict> {
   const nos = dropNumbers(d.file.name, d.lines), hits = await findBookings(nos.map((n) => n.no)), blNo = nos.find((n) => n.kind === 'bl')?.no ?? null
   const first = sortType(d.file.name, d.lines, { blNo }), at = sortBooking(nos, hits, first.sure)
@@ -62,9 +69,7 @@ export async function judge(d: Dropped): Promise<Verdict> {
   let ask = where.ask
   if (!ask && !type) ask = sorted.guesses.length > 1 ? `Is this the ${sorted.guesses.slice(0, 2).map((g) => typeLabel(g.type)).join(' or the ')}?` : 'What is this document?'
   if (!ask && place && type) {
-    if (!place.live) ask = `${place.ref} is closed or cancelled. File it there?`
-    else if (wrongSide(type, place.direction)) ask = `${typeLabel(type)} is not a paper of an ${place.direction} booking, and ${place.ref} is one. What is it?`
-    else if (place.kind === 'nv' && SEEN.has(ruleOf(type).nv)) ask = `On ${place.ref} the customer can see the ${ruleOf(type).nv} on their portal. File it?`
+    ask = doubtOn(place, type)
   }
   return { sorted, where, ask, lost: false }
 }

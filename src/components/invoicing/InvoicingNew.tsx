@@ -37,11 +37,11 @@ export function NewInvoiceButton({ onOpen, onPurchase }: { onOpen: (o: OpenInvoi
   ] as ['sales' | 'purchase' | 'debit_note' | 'credit_note', string, string][]
   if (!items.length) return null
   return (
-    <div ref={wrap} className="relative">
+    <div ref={wrap} className="relative max-md:static">{/* on a phone the menu takes the width of the row: beside a button at the right edge it ran off the screen */}
       <Button data-testid="invoicing-new" aria-expanded={menu} onClick={() => setMenu(!menu)}>+ New ▾</Button>
       {menu && (
-        <div role="menu" className="absolute z-30 mt-1 w-64 text-left max-md:left-0 md:right-0 rounded-btn border border-line bg-surface p-1 shadow-lg">
-          {items.map(([k, t, s]) => <button key={k} type="button" role="menuitem" className="block w-full rounded-btn px-3 py-2 text-left hover:bg-hov" onClick={() => {
+        <div role="menu" className="absolute z-30 mt-1 w-64 text-left max-md:inset-x-0 max-md:w-auto md:right-0 rounded-btn border border-line bg-surface p-1 shadow-lg">
+          {items.map(([k, t, s]) => <button key={k} type="button" role="menuitem" className="!block w-full whitespace-normal rounded-btn px-3 py-2 text-left hover:bg-hov" onClick={() => {
             setMenu(false)
             if (k === 'purchase') onPurchase(); else if (k === 'sales') onOpen({ id: null, docType: 'sales' }); else setNote(k)
           }}><b className="block text-[13px] font-semibold text-heading">{t}</b><span className="text-xs text-muted">{s}</span></button>)}

@@ -385,7 +385,7 @@ export function AgentRatesSection({ shipmentDbId, agentId, direction, onNoteCrea
           </div>
         )}
         <div className={`overflow-x-auto rounded-card border border-line ${rks ? 'max-md:hidden' : ''}`}>
-          <table className="w-full text-left text-sm [&_td_input]:min-w-[5.25rem] [&_td_input]:[appearance:textfield] [&_input::-webkit-inner-spin-button]:appearance-none [&_td_input]:!px-2 [&_td_select]:min-w-[5.25rem] max-[1400px]:[&_td]:!px-2 max-[1400px]:[&_th]:!px-2" data-testid="rates-table">{/* the whole figure stays readable on a laptop; the table moves sideways instead */}
+          <table className="w-full text-left text-sm [&_td_input]:min-w-[5.25rem] [&_td_input]:[appearance:textfield] [&_input::-webkit-inner-spin-button]:appearance-none [&_td_input]:!px-2 [&_td_select]:min-w-[5.25rem] max-[1500px]:[&_td]:!px-2 max-[1500px]:[&_th]:!px-2" data-testid="rates-table">{/* the whole figure stays readable on a laptop; the table moves sideways instead */}
             <thead>
               <tr className="border-b border-line bg-surface-2/60 text-[11px] uppercase tracking-wide text-muted">
                 <th className="px-3 py-2 font-medium">Container type</th>

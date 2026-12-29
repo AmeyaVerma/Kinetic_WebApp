@@ -161,8 +161,8 @@ function Shipment({ s, g, today, reading, onRelease }: { s: Ship; g: ReturnType<
       <MdFact k="Line"><span>{s.line || 'Not set'}<span className={`block text-[12px] ${s.line_no ? 'text-text-muted' : 'text-danger'}`}>{s.line_no ?? 'No booking no. yet'}</span></span></MdFact>
       {s.vessel && <MdFact k="Vessel">{s.vessel}</MdFact>}
       <MdFact k="HBL">{s.hbl || <span className="text-text-muted">Not yet</span>}</MdFact>
-      <Contact id={s.id} />
       <MdFact k="MBL">{s.mbl || <span className="text-text-muted">Not yet</span>}</MdFact>
+      <Contact id={s.id} />
       {s.type === 'Import' ? <>
         <MdFact k="Release BL">{s.bl ? `Received ${fmtDay(s.bl)}` : s.blOk ? 'Received' : s.agentHold ? <Pill tone="danger">On hold by agent</Pill> : 'Not received'}</MdFact>
         <MdFact k="DO">{s.doOut ? `Released ${fmtDay(s.doOut)}` : s.doIn ? `Received ${fmtDay(s.doIn)}, not released` : 'Not received'}
