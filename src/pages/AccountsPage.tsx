@@ -138,7 +138,7 @@ function rksStatus(r: InvoiceRow, balance: number | undefined, today: string): R
   if (r.status === 'Partially paid' || (balance !== undefined && balance < total - 0.005)) return 'Part paid'
   return 'Unpaid'
 }
-/** A credit note takes away, in the Excel and in the totals. */
+/** A credit note takes away: in the list, its totals and the Excel. */
 const signOf = (r: InvoiceRow) => (r.type === 'AR' && r.doc_kind === 'Credit Note' ? -1 : 1)
 const istToday = () => new Date(Date.now() + 5.5 * 3600000).toISOString().slice(0, 10)
 /** Final decisions: the date filter (This month, Last month, a custom range), on the invoice date. */
@@ -551,7 +551,7 @@ export function AccountsPage() {
                 <p className="mt-1 truncate text-sm text-text">{r.party_name ?? '—'}</p>
                 <div className="mt-1 flex items-center justify-between text-xs text-text-muted">
                   <span>{fmtDate(r.invoice_date)}{src ? <> · <Link to={src.path} className="text-acc">{src.ref}</Link></> : null}</span>
-                  <span className="font-mono tabular-nums text-text">{r.currency} {money(Number(r.grand_total ?? r.total_inr))}</span>
+                  <span className="font-mono tabular-nums text-text">{r.currency} {money(signOf(r) * Number(r.grand_total ?? r.total_inr))}</span>
                 </div>
                 <div className="mt-1.5"><Badge tone={STATUS_TONE[rks ? RKS_TONE[statusOf(r) as RksStatus] ?? r.status : r.status] ?? 'neutral'} label={statusOf(r)} /></div>
               </li>) })}
@@ -594,7 +594,7 @@ export function AccountsPage() {
                       {show('kind') && <td className="px-3 py-3 text-xs text-text-2">{kindOf(r)}</td>}
                       {show('tax') && <td className="px-3 py-3 text-xs text-text-2">{TREATMENT_LABEL[r.tax_treatment] ?? r.tax_treatment}</td>}
                       {show('total') && <td className="px-3 py-3 text-right font-mono text-xs text-text">
-                        {r.currency} {money(Number(r.grand_total ?? r.total_inr))}
+                        {r.currency} {money(signOf(r) * Number(r.grand_total ?? r.total_inr))}
                       </td>}
                       {show('status') && <td className="px-3 py-3"><Badge tone={STATUS_TONE[rks ? RKS_TONE[statusOf(r) as RksStatus] ?? r.status : r.status] ?? 'neutral'} label={statusOf(r)} /></td>}
                       {companyKind === 'rks' && show('balance') && (
