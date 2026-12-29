@@ -178,11 +178,13 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
     setBusy('')
     setMsg([uploadSaid(got) ?? `${n} file${n === 1 ? '' : 's'} added to ${slot.label}.`, ...notes].join(' '))
     // Phase 36: an uploaded HBL/MBL is read and checked against the booking at once
+    // the row shows the file at once; the reading of it can take a while
+    if (n) await changed()
     if (n && (slot.key === 'HBL' || slot.key === 'MBL')) {
       const newest = (await listFiles(shipment.dbId)).find((x) => x.slot === slot.key && x.status !== 'Superseded')
       if (newest) await checkBl(newest)
     }
-    await changed()
+    if (!n) await changed()
   }
   const checkBl = async (f: DocFile) => {
     setBusy(`check-${f.slot}`)

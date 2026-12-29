@@ -9,7 +9,7 @@ import { isoDay, nameKey, pickSpelling, todayIso, addDays } from './format'
 import { ownSteps } from '../rks-booking/lifecycleSpec'
 import { plainStepName, stepProgress, type ProgTick } from '../../lib/stepProgress'
 import { onBoard } from '../../lib/onBoard'
-import { holdWord } from '../../lib/holdReasons'
+import { holdWord, retiredMark } from '../../lib/holdReasons'
 import { needsJobOrder } from '../../lib/jobOrders'
 import { fpodDiffersFrom } from '../../lib/fpod'
 import { teuOfBooking } from '../reports/ops/teu'
@@ -477,7 +477,7 @@ export const sailingThisWeek = (b: OpsBooking, today = todayIso()) => {
   if (k === 'arrived' || k === 'customs' || k === 'delivered') return false
   return d >= weekOf(today).from && d <= addDays(today, AHEAD_DAYS)
 }
-export const notUpdated7 = (b: OpsBooking, today = todayIso()) => isLive(b) && (isoDay(b.lastAt ?? b.created) ?? today) < addDays(today, -7)
+export const notUpdated7 = (b: OpsBooking, today = todayIso()) => isLive(b) && !(b.onHold && retiredMark(b.holdReason) === 'Number free to reuse') && (isoDay(b.lastAt ?? b.created) ?? today) < addDays(today, -7)
 
 /** "Mine": the bookings I made (created_by, from 0610) or whose last step I ticked. */
 export function isMine(b: OpsBooking, me: { id?: string | null; name?: string | null } | null | undefined): boolean {

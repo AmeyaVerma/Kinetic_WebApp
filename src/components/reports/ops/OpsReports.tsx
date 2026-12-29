@@ -1,10 +1,11 @@
 import { useBackState } from '../../../lib/backState'
 import { MnrReportsTab } from './MnrReportsTab'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { Navigate, useSearchParams } from 'react-router-dom'
 import { RefreshCw } from 'lucide-react'
 import { PageHeader } from '../../ui/PageHeader'
 import { useAccess } from '../../../lib/access'
+import { finReportKeys, reportStem, useFinanceAccess } from '../../finance/section/financeAccess'
 import { useIsAdmin } from '../../finance/shared'
 import { AdminOnlyTag } from '../../ui/AdminOnlyTag'
 import { currentFyStart, fyLabel, fyMonths, loadOpsRows, monthShort, type OpsData } from './opsReportData'
@@ -52,6 +53,7 @@ export function OpsReports() {
   const freightRules = useFfKind() === 'rks'
 
   const canSee = !access.loaded || access.can('rep.bookings.view') || access.can('rep.shipments.view') || admin
+  const fin = useFinanceAccess()
   const load = useCallback(async () => {
     setErr('')
     try { setData(await loadOpsRows()) } catch (e) { setErr(e instanceof Error ? e.message : 'The bookings could not be read.') }
@@ -100,6 +102,9 @@ export function OpsReports() {
   const pickCustomer = (c: string, m?: string) => { setScope((s) => toMonth({ ...s, customer: c }, m)); if (view === 'overview') go('customers') }
 
   const [showFilters, setShowFilters] = useState(false)
+  // Accounts holds the finance reports, not these: the same menu line opens the page that is theirs
+  if (!canSee && !fin.loaded) return null
+  if (!canSee && finReportKeys(true).some((k) => fin.see(reportStem(k)))) return <Navigate to="/finance/reports" replace />
   if (!canSee) {
     return (
       <div className="space-y-4">

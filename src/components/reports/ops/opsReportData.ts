@@ -1,5 +1,6 @@
 import { supabase } from '../../../lib/supabaseClient'
 import { useAuthStore } from '../../../store/useAuthStore'
+import { isCleared } from '../../../lib/holdReasons'
 import { nameKey, pickSpelling, todayIso } from '../../ops/format'
 
 /**
@@ -90,7 +91,7 @@ const COLS = [
   'origin', 'destination', 'port_of_loading', 'port_of_loading_id', 'origin_port_id', 'destination_port_id', 'fpod', 'fpod_port_id',
   'line_name', 'vessel_name', 'voyage_no', 'pol_etd', 'etd', 'pod_eta', 'eta', 'dsr_actual_arrival',
   'number_of_containers', 'size_of_container', 'container_type', 'hbl_freight_terms', 'mbl_freight_terms',
-  'workflow_status', 'lc_stage', 'lc_closed', 'lc_done', 'lc_total', 'lc_last_step', 'on_hold', 'closed_at',
+  'workflow_status', 'lc_stage', 'lc_closed', 'lc_done', 'lc_total', 'lc_last_step', 'on_hold', 'hold_reason', 'closed_at',
   'cfs_name', 'cha_name', 'igm_no', 'hbl_no', 'created_at',
   'dsr_booking_request_sent', 'booking_party_id',
   'dsr_booking_confirmed', 'dsr_si_confirmed', 'dsr_bl_confirm', 'dsr_on_board', 'dsr_port_out', 'dsr_empty_dropoff',
@@ -151,11 +152,13 @@ export interface OpsData { rows: OpsRow[]; loadedAt: string }
 /** Every reportable booking of the active company, with container counts, TEU, party names and port countries. */
 export async function loadOpsRows(): Promise<OpsData> {
   const tenant = useAuthStore.getState().activeCompanyId
-  const ships = await allPages((from, to) => {
+  const read = await allPages((from, to) => {
     let q = supabase.from('ff_shipments').select(COLS).eq('is_test', false).is('deleted_at', null).is('parent_id', null)
     if (tenant) q = q.eq('tenant_id', tenant)
     return q.order('id').range(from, to)
   })
+  // a number emptied for reuse is no booking until somebody books on it again (MIS leaves it out too)
+  const ships = read.filter((r) => !isCleared({ onHold: r.on_hold === true, holdReason: s(r.hold_reason), customerName: s(r.customer_name) }))
   const ids = ships.map((r) => s(r.id))
 
   const [conts, steps, parties, ports] = await Promise.all([

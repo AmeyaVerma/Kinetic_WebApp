@@ -87,7 +87,7 @@ export function DoDeskPage() {
   const row = rows.find((r) => r.bookingId === sel) ?? shown[0] ?? null
 
   const invoiceText = (r: DoRow) => (r.invoiceState === 'Unpaid' && r.unpaidTotal !== null ? `Unpaid ${r.unpaidCurrency ?? ''} ${r.unpaidTotal.toLocaleString('en-IN')}` : r.invoiceState === 'Proforma' ? 'Proforma sent' : r.invoiceState)
-  const turnOf = (r: DoRow) => nvDoTurn(r.needs, { issued: !!r.doId })
+  const turnOf = (r: DoRow) => nvDoTurn(r.needs, { issued: !!r.doId, arriving: r.state === 'Arriving' })
   const turnPill = (r: DoRow) => {
     const t = turnOf(r), mine = isMine(t.who, lanes)
     return <WorkPill tone={mine ? 'danger' : t.who === 'customer' || t.who === 'agent' || t.who === 'containers' ? 'muted' : 'accent'}>{`${mine ? 'You' : whoName(t.who, {})}: ${t.text}`}</WorkPill>
@@ -96,6 +96,7 @@ export function DoDeskPage() {
     const t = turnOf(r), booking = `/nvocc/${encodeURIComponent(r.bookingRef)}`
     if (t.act === 'containers') return <WorkButton to={`${booking}?tab=documents`} label={`Print the DO of ${r.bookingRef}`}>Print DO</WorkButton>
     if (t.act === 'release') return mayUse && r.state === 'Ready to issue' ? <WorkButton main onClick={() => { setSel(r.bookingId); setIssuing(true) }} label={`Issue the DO of ${r.bookingRef}`}>Issue DO</WorkButton> : <WorkButton to={booking} label={`Open ${r.bookingRef}`}>Open</WorkButton>
+    if (t.text === 'mark it arrived first') return <WorkButton main={isMine(t.who, lanes)} to={`${booking}?tab=container`} label={`Enter the arrival of ${r.bookingRef}`}>Mark arrived</WorkButton>
     if (t.who === 'accounts' || t.who === 'customer') return <WorkButton main={isMine(t.who, lanes)} to={`${booking}?tab=${lanes.accounts || admin ? 'invoicing' : 'documents'}`} label={`${lanes.accounts || admin ? 'Invoices' : 'Open'}: ${r.bookingRef}`}>{lanes.accounts || admin ? 'Invoices' : 'Open'}</WorkButton>
     return <WorkButton main={isMine(t.who, lanes)} onClick={() => show(r)} label={`What the DO of ${r.bookingRef} waits for`}>{t.who === 'agent' ? 'Mark collection' : 'Mark it'}</WorkButton>
   }

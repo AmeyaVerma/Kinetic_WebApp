@@ -24,7 +24,7 @@ export function OverviewGlance({ shipment: f, steps, glance: g, docs, may, go, a
   shipment: FfShipment; steps: BookingSteps; glance: Glance | null | undefined
   /** the mandatory documents that are not in; null while they load */
   docs: string[] | null
-  may: May; go: (tab: string, make?: 'freight' | 'local') => void; admin: boolean; mayEditRates: boolean; onEditRates: () => void
+  may: May; go: (tab: string, make?: 'freight' | 'local', step?: string) => void; admin: boolean; mayEditRates: boolean; onEditRates: () => void
   /** Change sailing dates, for whoever may change the booking */
   onChangeDates?: () => void
 }) {
@@ -43,7 +43,7 @@ export function OverviewGlance({ shipment: f, steps, glance: g, docs, may, go, a
   )
 }
 
-function LeftCard({ list, f, go, closed, failed }: { list: Todo[] | null; f: FfShipment; go: (tab: string, make?: 'freight' | 'local') => void; closed: boolean; /** the facts could not be read: never say that nothing is left */ failed: boolean }) {
+function LeftCard({ list, f, go, closed, failed }: { list: Todo[] | null; f: FfShipment; go: (tab: string, make?: 'freight' | 'local', step?: string) => void; closed: boolean; /** the facts could not be read: never say that nothing is left */ failed: boolean }) {
   const [all, setAll] = useState(false)
   const shown = list && !all ? list.slice(0, 5) : list ?? []
   return (
@@ -62,7 +62,7 @@ function LeftCard({ list, f, go, closed, failed }: { list: Todo[] | null; f: FfS
                 <p className="bk-muted text-[12px]">{x.sub}</p>
               </div>
               {x.chip && <Chip kind={TONE[x.chip.tone]}>{x.chip.text}</Chip>}
-              {x.go && <button type="button" className="bk-btn bk-btn-sm shrink-0" aria-label={`${x.go.label}: ${x.title}`} onClick={() => go(x.go!.tab, x.go!.make)}>{x.go.label}</button>}
+              {x.go && <button type="button" className="bk-btn bk-btn-sm shrink-0" aria-label={`${x.go.label}: ${x.title}`} onClick={() => go(x.go!.tab, x.go!.make, x.go!.step)}>{x.go.label}</button>}
             </div>
           ))}
         {list && list.length > 5 && <button type="button" className="bk-link min-h-10 px-5 text-[13px] font-semibold" onClick={() => setAll((v) => !v)}>{all ? 'Show fewer' : `${list.length - 5} more`}</button>}

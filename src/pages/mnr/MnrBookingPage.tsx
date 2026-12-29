@@ -6,6 +6,7 @@ import { daysBetween, groupBookings, leftText, type MnrBox, type Tone } from '..
 import { Bk, BkCard, Chip, Fact, Skel, bkDate, todayIst, type ChipKind } from '../../components/rks-booking/ui'
 import { MnrContainerEdit } from '../../components/rks-booking/MnrContainerEdit'
 import { MnrContainerDates } from '../../components/rks-booking/MnrContainerDates'
+import { outWithDo } from '../../lib/emptyOffload'
 import { DoChip, useMnrDo } from '../../components/rks-booking/mnrDo'
 import { samePlace } from '../../lib/rksPendency'
 import { MnrRepairs } from '../../components/rks-booking/MnrRepairs'
@@ -107,7 +108,7 @@ export function MnrBookingPage() {
                 <StatusChip status={status} />
                 {isRks && b.nNotSet > 0 && <Chip kind="hold">Free days not set</Chip>}
                 {leftChip && <Chip kind={TONE_CHIP[b.tone]}>{leftChip}</Chip>}
-                {imp && <DoChip d={dos?.get(b.ff_id)} />}
+                {imp && <DoChip d={dos?.get(b.ff_id)} out={b.boxes.some((x) => outWithDo(x))} />}
               </div>
               <p className="bk-text-2 mt-1 text-[13px]">{[b.customer, b.route.replace(' → ', ' to '), b.sizes].filter(Boolean).join(' · ')}</p>
             </div>

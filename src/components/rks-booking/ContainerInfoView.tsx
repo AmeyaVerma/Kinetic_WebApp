@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom'
 import { containerCountNote, saidContainers } from '../../lib/bookingClash'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { blankStandIns } from '../../lib/containerSlots'
@@ -41,13 +42,13 @@ const EXPORT: Col[] = [
  * container stays editable. DO valid upto moved to the Arrival card on the Shipment tab (DoValidNote below warns 2 days before).
  * The dates are the same ones the Lifecycle container steps use (set_ff_container_dates).
  */
-export function ContainerInfoView({ shipment: f }: { shipment: FfShipment }) {
+export function ContainerInfoView({ shipment: f, noDo = false }: { shipment: FfShipment; /** import: the DO is neither received nor released on the Lifecycle */ noDo?: boolean }) {
   const isRks = useFfKind() === 'rks'
   // F176: once the vessel has sailed the dates are what people come here for, so they stand first
   const datesFirst = isRks && !!f.polEtd && f.polEtd.slice(0, 10) <= todayIst()
   return (
     <div className="space-y-4">
-      {datesFirst && <ContainerDates shipment={f} />}
+      {datesFirst && <ContainerDates shipment={f} noDo={noDo} />}
       <BkCard title="Containers">
         <div className="space-y-4">
           {isRks && <OneDocFlagFor ffId={f.dbId} />}
@@ -56,7 +57,7 @@ export function ContainerInfoView({ shipment: f }: { shipment: FfShipment }) {
           {f.bookingType === 'Export' && <RksCroSection />}
         </div>
       </BkCard>
-      {!datesFirst && <ContainerDates shipment={f} />}
+      {!datesFirst && <ContainerDates shipment={f} noDo={noDo} />}
     </div>
   )
 }
@@ -76,7 +77,7 @@ function ContainerCountNote({ shipment: f }: { shipment: FfShipment }) {
   return note ? <p role="status" data-testid="container-count-note" className="rounded-btn border border-accent-orange px-3 py-2 text-[13px] text-heading">{note}</p> : null
 }
 
-function ContainerDates({ shipment: f }: { shipment: FfShipment }) {
+function ContainerDates({ shipment: f, noDo }: { shipment: FfShipment; noDo: boolean }) {
   const user = useCurrentUser()
   // 19 Dec: a closed booking (closed_at, no edit window) takes dates only from an Admin (guard_closed_booking); show it read-only with why
   const grant = useClosedDateGrant() // SQL 1991
@@ -130,6 +131,8 @@ function ContainerDates({ shipment: f }: { shipment: FfShipment }) {
     for (let i = 0; i < lastIdx; i++) if (!r[order[i].field] && !order[i].field.startsWith('cfs_')) warnings.push(`${order[i].label} is blank on ${r.container_no ?? 'a container'}. It does not stop the save.`)
   }
 
+  const outNoDo = noDo ? (rows ?? []).filter((r) => r.cfs_out_on || r.fpod_out_on || r[EMPTY_FIELD]).length : 0
+
   // Ameya 20 Dec: an export whose containers are not all gated in by the gate-in cut-off shows a warning here (and on Overview)
   const cut = f.bookingType === 'Export' && f.plannedCyCutoff && rows ? checkCutoff(f.plannedCyCutoff, rows.map((r) => r.gate_in_on), todayIst()) : null
   const cutText = cut ? cutoffWarning(cut, (d) => bkDate(d)) : ''
@@ -137,6 +140,7 @@ function ContainerDates({ shipment: f }: { shipment: FfShipment }) {
   return (
     <BkCard title={`Container dates${f.bookingType ? ` (${f.bookingType})` : ''}`}>
       {cut && <p className="bk-caption mb-2">Gate-in cut-off: <span className="font-semibold">{bkDate(cut.day)}</span>{cut.state === 'done' ? ', every container is gated in' : ''}</p>}
+      {outNoDo > 0 && <p role="status" className="bk-note bk-note-warn mb-3" data-testid="out-no-do">{outNoDo} container{outNoDo === 1 ? ' is' : 's are'} out, but this booking has no DO received and none released. If the dates are right, <Link to={{ search: '?tab=lifecycle' }} className="font-semibold underline">tick the DO on Lifecycle</Link>; if not, correct them here.</p>}
       {cutText && <p className={`bk-note ${cut?.state === 'passed' ? 'bk-note-danger' : 'bk-note-warn'} mb-3`} role="alert">{cutText}</p>}
       {!cols.length ? <p className="bk-muted text-[13px]">Set Import or Export on the booking to record container dates.</p>
         : rows === null ? <p className="bk-caption">Loading</p>

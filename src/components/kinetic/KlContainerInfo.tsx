@@ -226,13 +226,13 @@ export function KlContainerInfo({ booking, allocated, onCount, locked }: { booki
         </div>
       </BkCard>
 
-      <BoxDates booking={booking} allocated={allocated} locked={locked} />
+      <BoxDates booking={booking} allocated={allocated} locked={locked} doOut={!facts.loaded || !!facts.made.doNo} />
     </div>
   )
 }
 
 /** The container dates, free days and Customs holds, the same panel as on MNR. A number typed on the booking that is not in its allocated list is dated here too. */
-function BoxDates({ booking, allocated, locked }: { booking: Booking; allocated: string[]; locked: boolean }) {
+function BoxDates({ booking, allocated, locked, doOut }: { booking: Booking; allocated: string[]; locked: boolean; /** our DO is issued */ doOut: boolean }) {
   const { b, loading, error } = useKlBooking(booking.dbId)
   const lc = useKlLc(booking.dbId)
   const extra = useMemo(() => {
@@ -246,6 +246,8 @@ function BoxDates({ booking, allocated, locked }: { booking: Booking; allocated:
   if (!booking.dbId) return <BkCard title="Container dates"><p className="bk-muted text-[13px]">Save the booking first.</p></BkCard>
   if (error) return <p className="bk-note bk-note-danger" role="alert">{error}</p>
   if (loading || !b) return <BkCard title="Container dates"><p className="bk-muted text-[13px]">{loading ? 'Loading…' : 'The container dates could not be read.'}</p></BkCard>
+  // delivered without a DO: the date may be right, so it is said and not stopped
+  const out = booking.direction === 'Import' && lc.ready && !doOut && !lc.ticks.get('lc_do_released') ? [...b.boxes, ...extra].filter((r) => r.d.cfs_out || r.d.delivery || r.d.empty_return).length : 0
   return (
     <>
       {off && (
@@ -254,6 +256,7 @@ function BoxDates({ booking, allocated, locked }: { booking: Booking; allocated:
           {mayDates ? <> <button type="button" className="bk-link font-semibold" onClick={() => setParams((p) => { const n = new URLSearchParams(p); n.set('do', 'dates'); return n }, { replace: true })}>Change the ETD</button></> : ' Ask the documents team to change the ETD if the sailed date is right.'}
         </p>
       )}
+      {out > 0 && <p role="status" className="bk-note bk-note-warn" data-testid="out-no-do">{out} container{out === 1 ? ' is' : 's are'} marked out or delivered, but no DO was issued on this booking. If the dates are right, <Link to={{ search: '?tab=documents&step=lc_do_released' }} className="font-semibold underline">see what the DO waits for</Link>; if not, correct them here.</p>}
       <KlBoxWork b={b} extra={extra} locked={locked} />
     </>
   )

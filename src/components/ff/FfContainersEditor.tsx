@@ -6,7 +6,8 @@ import { Button } from '../ui/Button'
 import { Select, TextInput } from '../ui/Field'
 import { askWhy, hideRecord, hidingOn, RemovedFold } from '../../lib/removed'
 import { supabase } from '../../lib/supabaseClient'
-import { useAuthStore } from '../../store/useAuthStore'
+import { bookingLockedFor } from '../../lib/bookingLock'
+import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { useDataStore } from '../../store/useDataStore'
 import { loadContainers, type ContainerRow } from '../../lib/ffDocs'
 import { ContainerNoTick } from '../ui/ContainerNoTick'
@@ -55,7 +56,9 @@ export function FfContainersEditor({ shipment, hideDates }: { shipment: FfShipme
     const size = types.find((t) => t.name === type)?.size ?? (Number(type.trim().slice(0, 2)) || null)
     return size === 20 ? 2500 : size === 40 ? 4000 : null
   }
-  const { edit: canEdit, remove: canRemove, dates: canDates } = useContainerRights()
+  const rights = useContainerRights(), role = String(useCurrentUser()?.role ?? '')
+  // a closed booking is changed by an Admin only: no typing first and a refusal on Save
+  const shut = bookingLockedFor(shipment, role === 'admin'), canEdit = rights.edit && !shut, canRemove = rights.remove && !shut, canDates = rights.dates
   const rks = useFfKind() === 'rks'
   const [allCards, setAllCards] = useState(false)
   const refreshFfShipment = useDataStore((s) => s.refreshFfShipment)

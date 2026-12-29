@@ -25,6 +25,7 @@ import { retiredMark } from '../../lib/holdReasons'
 import { useCloneBooking } from '../booking/CloneBookingButton'
 import { BackLink } from '../ui/BackLink'
 import { KL_STATUS_CHIP } from './klStatusChip'
+import { useNvoccBack } from './useNvoccBack'
 import { useCloseAsked } from './klLcVersion'
 import { useDatesAsked } from './klBoxesChanged'
 import { askedStep } from '../../lib/klBoxes'
@@ -36,14 +37,14 @@ import { askedStep } from '../../lib/klBoxes'
 export function KlBookingTop({ booking: b, glance: g, status, statusWaiting, onHold, more, may, go, tab, tabs, below, notes }: {
   booking: Booking; glance: KlGlance | null | undefined; status: string | null; statusWaiting: boolean; onHold: boolean
   more: { label: string; run: () => void; show?: boolean }[]
-  may: KlMay; go: (tab: KlTab, make?: KlMake) => void
+  may: KlMay; go: (tab: KlTab, make?: KlMake, step?: string) => void
   /** the tab that is open: Edit stays on it when it is one that is edited */
   tab: string
   /** the tabs this person has; a stage is a button only when its tab is among them */
   tabs: ReadonlySet<string>
   below?: ReactNode; notes?: ReactNode
 }) {
-  const edit = useBookingEdit()
+  const edit = useBookingEdit(), back = useNvoccBack()
   const cancelled = !!b.cancelled
   const shown = cancelled ? (b.voided ? 'Voided' : 'Cancelled') : onHold ? 'Hold' : status
   const action = g ? klMainAction(g, may) : null
@@ -56,9 +57,9 @@ export function KlBookingTop({ booking: b, glance: g, status, statusWaiting, onH
     <header className="bk-card bkt" data-testid="booking-top">
       <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
         <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1.5">
-          <BackLink to="/nvocc" className="bkt-back bk-muted inline-flex items-center gap-0.5 text-[13px] hover:underline" onClick={(e) => {
+          <BackLink to={back.to} className="bkt-back bk-muted inline-flex items-center gap-0.5 text-[13px] hover:underline" onClick={(e) => {
             if (edit.dirtyCount > 0 && !window.confirm(`You have ${edit.dirtyCount} unsaved change${edit.dirtyCount === 1 ? '' : 's'} on this booking. Leave and discard them?`)) e.preventDefault()
-          }}><ChevronLeft size={14} aria-hidden="true" />NVOCC bookings</BackLink>
+          }}><ChevronLeft size={14} aria-hidden="true" />{back.label}</BackLink>
           <CopyRef value={b.bookingRef} className="bkt-title" />
           <Chip kind={b.direction === 'Import' ? 'transit' : 'arrived'}>{bookingTypeLabel(b) || b.direction}</Chip>
           {boxes && <Chip kind="booked">{boxes}</Chip>}
@@ -71,7 +72,7 @@ export function KlBookingTop({ booking: b, glance: g, status, statusWaiting, onH
             <>
               <MoreMenu items={more.filter((m) => m.show !== false)} plain />
               {edit.canEdit && edit.editable && editOn && <button type="button" className="bk-btn" onClick={() => { edit.begin(); go(editOn) }} data-testid="booking-edit">Edit</button>}
-              {action && <button type="button" data-opens="" className="bk-btn bk-btn-primary max-sm:flex-1 max-sm:justify-center" onClick={() => { if (action.label === 'Close booking' && b.dbId) useCloseAsked.getState().ask(b.dbId); if (action.tab === 'container' && /^Enter /.test(action.label)) useDatesAsked.getState().ask(askedStep(action.label) ?? askedStep(g?.ask)); go(action.tab, action.make) }} data-testid="booking-main-action">{action.label}</button>}
+              {action && <button type="button" data-opens="" className="bk-btn bk-btn-primary max-sm:flex-1 max-sm:justify-center" onClick={() => { if (action.label === 'Close booking' && b.dbId) useCloseAsked.getState().ask(b.dbId); if (action.tab === 'container' && /^Enter /.test(action.label)) useDatesAsked.getState().ask(askedStep(action.label) ?? askedStep(g?.ask)); go(action.tab, action.make, action.step) }} data-testid="booking-main-action">{action.label}</button>}
             </>
           )}
         </div>
@@ -155,7 +156,7 @@ export function KlStageRow({ g, onPick, tabs }: { g: KlGlance; onPick?: (tab: Kl
 
 const TONE = { red: 'hold', amber: 'customs', grey: 'booked' } as const
 /** What is left on the booking, the most pressing first. */
-export function KlLeftCard({ g, may, go, onHold }: { g: KlGlance | null | undefined; may: KlMay; go: (tab: KlTab, make?: KlMake) => void; onHold: boolean }) {
+export function KlLeftCard({ g, may, go, onHold }: { g: KlGlance | null | undefined; may: KlMay; go: (tab: KlTab, make?: KlMake, step?: string) => void; onHold: boolean }) {
   const [all, setAll] = useState(false)
   const list = g ? klWhatIsLeft(g, may).filter((x) => !onHold || x.key === 'empties') : []
   const say = (t: string) => <p className="bk-muted px-5 pb-2 text-[13px]">{t}</p>
@@ -171,7 +172,7 @@ export function KlLeftCard({ g, may, go, onHold }: { g: KlGlance | null | undefi
             <div key={x.key} className="bkt-row">
               <div className="min-w-0 flex-1"><p className="text-[13px] font-bold" style={{ color: 'var(--bk-text)' }}>{x.title}</p><p className="bk-muted text-[12px]">{x.sub}</p></div>
               {x.chip && <Chip kind={TONE[x.chip.tone]}>{x.chip.text}</Chip>}
-              {x.go && <button type="button" className="bk-btn bk-btn-sm shrink-0" aria-label={`${x.go.label}: ${x.title}`} onClick={() => { if (x.go!.tab === 'container' && (x.key === 'ask' || x.key === 'empties')) useDatesAsked.getState().ask(x.key === 'ask' ? askedStep(g.ask) : 'empty_return'); go(x.go!.tab, x.go!.make) }}>{x.go.label}</button>}
+              {x.go && <button type="button" className="bk-btn bk-btn-sm shrink-0" aria-label={`${x.go.label}: ${x.title}`} onClick={() => { if (x.go!.tab === 'container' && (x.key === 'ask' || x.key === 'empties')) useDatesAsked.getState().ask(x.key === 'ask' ? askedStep(g.ask) : 'empty_return'); go(x.go!.tab, x.go!.make, x.step) }}>{x.go.label}</button>}
             </div>
           ))}
         {list.length > 5 && <button type="button" className="bk-link min-h-10 px-5 text-[13px] font-semibold" onClick={() => setAll((v) => !v)}>{all ? 'Show fewer' : `${list.length - 5} more`}</button>}

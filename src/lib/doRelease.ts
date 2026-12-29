@@ -10,6 +10,8 @@ export const canReleaseDo = (s: { type: string; stage: string; doIn: string | nu
   s.type === 'Import' && !s.doOut && s.stage !== 'closed' && (!!s.doIn || s.stage === 'arrived')
 
 export interface ReleaseForm { block: string; date: string; reason: string; today: string; doIn: string | null; needNote: boolean }
+/** Why a release now needs a reason: what the database says about the payment, and that the line's DO was never marked received. '' when nothing stands in the way. */
+export const releaseBlock = (money: string, doIn: string | null): string => [doIn ? '' : 'The DO is not received from the line yet.', money].filter(Boolean).join(' ')
 /** What still has to be filled, in words, or '' when it can be released. */
 export function releaseNeeds(f: ReleaseForm): string {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(f.date)) return 'Enter the date of release.'

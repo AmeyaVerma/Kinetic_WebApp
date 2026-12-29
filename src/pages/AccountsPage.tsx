@@ -40,7 +40,8 @@ import { NOT_OWED_YET, proformaState } from '../lib/proformaState'
 import { owedAmount } from '../lib/outstandingByCustomer'
 import { useZohoLate, ZohoNotBookedCard } from '../components/finance/ZohoNotBooked'
 import { FreightNotRaisedCard, useFreightNotRaised } from '../components/finance/FreightNotRaised'
-import { SalesYetToMakeCard, useSalesYetToMake } from '../components/finance/SalesYetToMake'
+import { SalesYetToMakeCard, stillToBill, useSalesYetToMake } from '../components/finance/SalesYetToMake'
+import { salesNeed } from '../lib/myWork'
 import { ToDoLine } from '../components/finance/ToDoLine'
 import { downloadXlsx, sheetBrand } from '../lib/dsrDownload'
 import { useCompanyBrand } from '../lib/useCompanyBrand'
@@ -347,7 +348,7 @@ export function AccountsPage() {
   const zohoLate = useZohoLate()
   // Ameya (21 Dec): freight invoices due 11 days before ETA at POD and not raised yet, RKS only
   const freightDue = useFreightNotRaised(rksInvoicing)
-  const toMake = useSalesYetToMake(rksInvoicing)
+  const toMake = useSalesYetToMake(rksInvoicing), toConnect = (toMake ?? []).filter((r) => !salesNeed(r).make)
   const klBill = useKlToInvoice(kineticCo && lineOn)
 
   const paging = usePaging(shown, 'invoicing')
@@ -476,9 +477,10 @@ export function AccountsPage() {
         <ZohoNotBookedCard rows={zohoLate} />
       </>}
       {lineOn && <ToDoLine items={[
-        ...(kineticCo ? ([['freight', 'freight'], ['nvocc', 'NVOCC']] as const).map(([k, word]) => { const l = (toMake ?? []).filter((r) => (r.ff_id ? 'freight' : 'nvocc') === k)
+        ...(kineticCo ? ([['freight', 'freight'], ['nvocc', 'NVOCC']] as const).map(([k, word]) => { const l = stillToBill(toMake).filter((r) => (r.ff_id ? 'freight' : 'nvocc') === k)
           return l.length ? { key: `make-${k}`, n: l.length, text: `${word} ${l.length === 1 ? 'booking' : 'bookings'} with a vendor invoice but no sales invoice`, late: l.some((r) => r.days > 0), card: <SalesYetToMakeCard rows={l} /> } : null }) : []),
-        !kineticCo && toMake?.length ? { key: 'make', n: toMake.length, text: toMake.length === 1 ? 'sales invoice yet to be made' : 'sales invoices yet to be made', late: toMake.some((r) => r.days > 0), card: <SalesYetToMakeCard rows={toMake} /> } : null,
+        !kineticCo && stillToBill(toMake).length ? { key: 'make', n: stillToBill(toMake).length, text: stillToBill(toMake).length === 1 ? 'sales invoice yet to be made' : 'sales invoices yet to be made', late: stillToBill(toMake).some((r) => r.days > 0), card: <SalesYetToMakeCard rows={stillToBill(toMake)} /> } : null,
+        toConnect.length ? { key: 'connect', n: toConnect.length, text: `${toConnect.length === 1 ? 'booking' : 'bookings'} with line invoices to connect to a sales invoice`, late: false, card: <SalesYetToMakeCard rows={toConnect} /> } : null,
         freightDue?.rows.length ? { key: 'freight', n: freightDue.rows.length, text: freightDue.rows.length === 1 ? 'freight invoice not raised' : 'freight invoices not raised', late: freightDue.rows.some((r) => r.late > 0), card: <FreightNotRaisedCard data={freightDue} /> } : null,
         zohoLate?.length ? { key: 'zoho', n: zohoLate.length, text: 'not booked in Zoho yet', late: zohoLate.some((r) => r.state === 'late'), card: <ZohoNotBookedCard rows={zohoLate} /> } : null,
         klBill?.detention.length ? { key: 'detention', n: klBill.detention.length, text: klBill.detention.length === 1 ? 'NVOCC booking with detention to invoice' : 'NVOCC bookings with detention to invoice', late: true, card: <KlToInvoiceCard title="Detention still to be invoiced" rows={klBill.detention} /> } : null,

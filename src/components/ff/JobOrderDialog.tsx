@@ -8,6 +8,7 @@ import { useCurrentUser } from '../../store/useAuthStore'
 import { useAccess } from '../../lib/access'
 import { listFiles, signedUrl, slotLabel, type DocFile, type SlotKey } from '../../lib/ffDocs'
 import { fmtDateTime } from '../../lib/dates'
+import { needsJobOrder } from '../../lib/jobOrders'
 import { jobOrderBody, jobOrderMissing, jobOrderSubject, mailtoLink, type CfsMail, type JobOrderStatus } from '../../lib/jobOrder'
 import type { FfShipment } from '../../lib/types'
 
@@ -207,6 +208,7 @@ export function SendJobOrderButton({ shipment, onSent, size = 'sm' }: { shipment
   const [open, setOpen] = useState(false)
   const access = useAccess()
   if (!access.can('rb.job_order.send.use')) return null
+  if (!needsJobOrder(shipment.fpod, shipment.destination)) return <p className="text-[12px] text-muted" data-testid="no-job-order">No job order: FPOD is {shipment.fpod?.trim() || shipment.destination}. Job orders are only for Nhava Sheva.</p>
   return (
     <>
       <Button size={size} variant="secondary" onClick={() => setOpen(true)}><Mail size={12} /> Send job order</Button>
