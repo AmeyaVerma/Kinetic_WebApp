@@ -11,6 +11,7 @@ import { ChevronDown, ChevronRight, Download, Eye, FileText, Globe2, Lock, Trash
 import { Button } from '../ui/Button'
 import { Select, TextInput } from '../ui/Field'
 import { IssueDocumentDialog } from './IssueDocumentDialog'
+import { docNotReady } from '../../lib/docReady'
 import { fmtDateTime } from '../../lib/dates'
 import { SLOTS, portalSlotOk, slotLabel, deleteFile, fileTitle, listDraftKinds, listFiles, papersHeld, revisionLabel, setPortalVisible, signedUrl, uploadFiles, type DocFile, type SlotDef } from '../../lib/ffDocs'
 import { checklistFor, docCounts, siIsIn, stateOf, type CheckItem } from '../../lib/docChecklist'
@@ -240,18 +241,7 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
   }
 
   // 75: Generate stays off, with one line saying why, until the document can be made
-  const generateHint = (kind: DocKind | undefined): string | null => {
-    const have = (k: string) => files.some((x) => x.slot === k && x.status !== 'Superseded')
-    if (kind === 'CAN') {
-      const need = [!have('MBL') && 'MBL', !have('HBL') && 'HBL', !shipment.podEta && 'POD ETA', !shipment.destination && 'POD'].filter(Boolean)
-      return need.length ? `Generate opens once these are in: ${need.join(', ')}.` : null
-    }
-    if (kind === 'FREIGHT_CERT') {
-      const need = [!(shipment.hblNo || shipment.mblNo) && 'MBL or HBL no.', !(shipment.numberOfContainers ?? 0) && 'at least one container', certRule && sellIn === false && 'the sell rate in USD (an Admin enters it)'].filter(Boolean)
-      return need.length ? `Generate opens once these are in: ${need.join(', ')}.` : null
-    }
-    return null
-  }
+  const generateHint = (kind: DocKind | undefined): string | null => docNotReady(kind, shipment, files, sellIn, certRule)
   // SI rule (16 Dec): once an SI is in, only the HBL draft and the HBL are mandatory among the BLs
   const checklist = checklistFor(shipment, files)
   const siRule = siIsIn(files) && checklist.some((c) => c.relaxedBySi)

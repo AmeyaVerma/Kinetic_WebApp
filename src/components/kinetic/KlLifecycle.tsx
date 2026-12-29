@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useCloseAsked, useLcVersion } from './klLcVersion'
-import { CalendarDays, Check } from 'lucide-react'
+import { CalendarDays, Check, FileText } from 'lucide-react'
 import type { Booking } from '../../lib/types'
 import { useCurrentUser } from '../../store/useAuthStore'
 import { useDataStore } from '../../store/useDataStore'
@@ -182,8 +182,9 @@ export function KlBoxDatesGrid({ booking, allocated, onlyStep, canEdit: asked = 
  * Part 4 (18 Dec): like RKS, every step can carry a planned date (future allowed, SQL 1430). An open step whose planned date has passed
  * shows its date in red with "late"; the bell reminds every day before the planned date and every day from it until the step is done.
  */
-export function KlLifecycleView({ booking, allocated, papersIn, papersOf, hasPaperOpen, loose, looseOpen, toPapers }: {
+export function KlLifecycleView({ booking, allocated, makeList, papersIn, papersOf, hasPaperOpen, loose, looseOpen, toPapers }: {
   booking: Booking; allocated: string[]
+  /** Siddharth, 29 Dec: what "Generate documents" at the top opens; without it there is no button */ makeList?: ReactNode
   /** 28 Dec: the papers of a step stand under it (KlLifecycleTab); the ones without a step under Papers and money */
   papersIn?: string; papersOf?: (step: string) => ReactNode; hasPaperOpen?: (step: string) => boolean; loose?: ReactNode; looseOpen?: boolean
   /** a link to the old Documents tab: the first paper still to come is scrolled into sight */ toPapers?: boolean
@@ -211,7 +212,7 @@ export function KlLifecycleView({ booking, allocated, papersIn, papersOf, hasPap
   const [grid, setGrid] = useState<string | null>(null)
   const [openGroups, setOpenGroups] = useState<Set<string>>(new Set())
   const [confirmNext, setConfirmNext] = useState(false)
-  const [closing, setClosing] = useState(false)
+  const [closing, setClosing] = useState(false), [making, setMaking] = useState(false)
   // change 7: roll-overs show at the loading and transhipment steps, with the Roll over button there
   const rolls = useRollovers(booking.dbId)
   // Siddharth, 23 Dec (SQL 2970): the billing steps as on freight bookings: each sales invoice stands here by itself, + Others adds the rest
@@ -286,14 +287,18 @@ export function KlLifecycleView({ booking, allocated, papersIn, papersOf, hasPap
         <BkCard
           title={`${bookingTypeLabel(booking)} lifecycle`}
           tag={<span className="bk-caption bk-mono">{stepCountText(p.done, p.total, 0)}</span>}
-          action={next && !booking.cancelled && !p.closed && (mayTick(next.step)
+          action={<span className="flex flex-wrap items-center justify-end gap-2">
+            {makeList && !booking.cancelled && <button type="button" className="bk-btn bk-btn-sm" aria-expanded={making} onClick={() => setMaking((x) => !x)} data-testid="generate-open"><FileText size={14} aria-hidden="true" /> Generate documents</button>}
+            {next && !booking.cancelled && !p.closed && (mayTick(next.step)
             ? <button type="button" className="bk-btn bk-btn-primary bk-btn-sm" disabled={busy || confirmNext} onClick={() => { setMsg(null); setConfirmNext(true) }}
                 title={`Ticks "${next.step.name}" with ${nextDay === today ? "today's date" : 'its planned date'}`}>
                 <Check size={14} aria-hidden="true" /> Mark next step done
               </button>
             : <span className="bk-caption">Next is {next.step.name}: Admin only</span>)}
+          </span>}
         >
           {papersIn && <p className="bk-muted text-[12px]">{papersIn}</p>}
+          {making && !booking.cancelled && makeList}
           {lc.error && <p className="bk-note bk-note-danger mt-2">{lc.error}</p>}
           {confirmNext && next && (
             <div className="bk-note mt-3 flex flex-wrap items-center gap-2" role="alertdialog" aria-label="Confirm next step">

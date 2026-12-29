@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { blankStandIns } from '../../lib/containerSlots'
-import { CalendarDays, Check, Minus } from 'lucide-react'
+import { CalendarDays, Check, FileText, Minus } from 'lucide-react'
 import { focusNextStep, focusStepAgain } from '../../lib/nextStep'
 import { supabase } from '../../lib/supabaseClient'
 import { useAccess } from '../../lib/access'
@@ -28,6 +28,7 @@ import { DateInput } from '../ui/DateInput'
 import { bookingLockedFor } from '../../lib/bookingLock'
 import { useClosedDateGrant } from '../../lib/closedDateGrant'
 import { BkCard, Skel, bkDate, bkDateTime, inr, todayIst, useIsAdmin } from './ui'
+import { GenerateDocuments, useMayGenerate } from './GenerateDocuments'
 import { RollMarkers, RollOverForm } from './RollOver'
 import { useTranshipVessels } from './useTranshipVessels'
 import { loadRollovers, type Rollover } from '../../lib/rollovers'
@@ -103,6 +104,7 @@ export function LifecycleView({ shipment: f, openPhase = null, onPhaseOpened }: 
   const [closeNeeds, setCloseNeeds] = useState<string[]>([])
   const [chas, setChas] = useState<string[]>([])
   const [ready, setReady] = useState(false)
+  const mayMake = useMayGenerate(f, files), [making, setMaking] = useState(false)
   const [msg, setMsg] = useState<{ text: string; bad?: boolean } | null>(null)
   // Siddharth, 23 Dec: why a tick was refused stands on the step itself too; at the top of the page it was off screen and the press looked dead
   const [refused, setRefused] = useState<{ id: string; text: string } | null>(null)
@@ -309,12 +311,16 @@ export function LifecycleView({ shipment: f, openPhase = null, onPhaseOpened }: 
       <BkCard
         title={`${type} lifecycle`}
         tag={<span className="bk-caption bk-mono">{stepCountText(count.done, count.total, count.optional)}</span>}
-        action={canTick && next && !f.closedAt && f.workflowStatus !== 'Cancelled' && ((nextIsClose || MONEY_STEPS.has(next.code ?? '')) && !admin
+        action={<span className="flex flex-wrap items-center justify-end gap-2">
+          {mayMake && <button type="button" className="bk-btn bk-btn-sm" aria-expanded={making} onClick={() => setMaking((x) => !x)} data-testid="generate-open"><FileText size={14} aria-hidden="true" /> Generate documents</button>}
+          {canTick && next && !f.closedAt && f.workflowStatus !== 'Cancelled' && ((nextIsClose || MONEY_STEPS.has(next.code ?? '')) && !admin
           ? <span className="bk-caption">Next is {cleanStepName(next.name)}: Admin only</span>
           : <button type="button" className="bk-btn bk-btn-primary bk-btn-sm" disabled={busy || confirmNext} aria-expanded={confirmNext} onClick={() => { setMsg(null); setConfirmNext(true) }} title={`Ticks "${cleanStepName(next.name)}" with ${(plannedOf(next) ?? '9') <= today ? 'its planned date' : "today's date"}`}>
               <Check size={14} aria-hidden="true" /> Mark next step done
             </button>)}
+        </span>}
       >
+        {making && mayMake && <GenerateDocuments shipment={f} files={files} onIssued={() => void after()} />}
         {free?.started && (
           <p className={`mt-2 text-[12px] ${free.over ? 'bk-danger font-semibold' : free.warn ? 'bk-warning font-semibold' : 'bk-muted'}`}>
             {free.free_days == null ? `Last day to return the empties ${bkDate(free.ends_on)}${free.end ? ' (containers returned)' : free.over ? `, ${Math.abs(free.left ?? 0)} ${Math.abs(free.left ?? 0) === 1 ? 'day' : 'days'} over` : `, ${free.left} ${free.left === 1 ? 'day' : 'days'} left`}` : <>Free days{free.from ? ` from ${free.from} arrival` : ''}: {free.used} of {free.free_days} used{free.end ? ' (containers returned)' : free.over ? `, ${Math.abs(free.left ?? 0)} over, detention is running` : `, ${free.left} left`}{free.ends_on && !free.end ? `, end on ${bkDate(free.ends_on)}` : ''}</>}

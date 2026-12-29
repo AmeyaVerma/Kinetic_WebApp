@@ -36,7 +36,7 @@ export function KlLifecycleTab({ booking, allocated, toPapers }: { booking: Book
   const kyc = useKlBookingGate(booking.dbId)
   const bump = useLcVersion((s) => s.bump)
   const steps = useStepsFor(booking)
-  const [open, setOpen] = useState<MakeType | null>(null), [made, setMade] = useState<Made[]>([]), [again, setAgain] = useState(0), [files, setFiles] = useState(false), [err, setErr] = useState('')
+  const [open, setOpen] = useState<MakeType | null>(null), [topOpen, setTopOpen] = useState<MakeType | null>(null), [made, setMade] = useState<Made[]>([]), [again, setAgain] = useState(0), [files, setFiles] = useState(false), [err, setErr] = useState('')
   useEffect(() => { if (booking.dbId) void fetchDocuments(booking.id) }, [booking.id, booking.dbId, fetchDocuments])
   useEffect(() => {
     if (!booking.dbId) return
@@ -65,7 +65,7 @@ export function KlLifecycleTab({ booking, allocated, toPapers }: { booking: Book
 
   const paper = (p: StepPaper): ReactNode => {
     const it = itemOf(p), v = p.make && made.find((m) => m.doc_type === p.make)
-    const mk = p.make && <Button size="sm" variant={v ? 'ghost' : 'secondary'} className="max-md:min-h-[40px]" aria-expanded={open === p.make} onClick={() => setOpen(open === p.make ? null : p.make!)}>{open === p.make ? 'Close' : v ? 'Open' : canWrite ? 'Make' : 'Open'}</Button>
+    const mk = p.make && <Button size="sm" variant={v ? 'ghost' : 'secondary'} className="max-md:min-h-[40px]" aria-expanded={open === p.make} onClick={() => { setTopOpen(null); setOpen(open === p.make ? null : p.make!) }}>{open === p.make ? 'Close' : v ? 'Open' : canWrite ? 'Generate' : 'Open'}</Button>
     const madeLine = v ? `Made, version ${v.version}, ${fmtDate(v.generated_at)}` : null
     let row: ReactNode
     if (it?.key === 'hbl') row = <BlRow slim booking={booking} facts={facts} hint={it.hint} />
@@ -94,6 +94,25 @@ export function KlLifecycleTab({ booking, allocated, toPapers }: { booking: Book
     )
   }
 
+  // Siddharth, 29 Dec: every paper the ERP makes for this booking in one list at the top, with the same maker as on its step
+  const toMake = canWrite ? [...[...placed.at.values()].flat(), ...placed.loose].filter((p) => p.make) : []
+  const makeList = toMake.length > 0 && (
+    <div className="mt-3 divide-y divide-line rounded-btn border border-line" data-testid="generate-documents">
+      {toMake.map((p) => {
+        const v = made.find((m) => m.doc_type === p.make), on = topOpen === p.make
+        return (
+          <div key={p.make} className="px-3 py-2.5">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <div className="min-w-0 flex-1"><p className="text-[13px] font-semibold">{p.label}</p><p className="bk-muted text-[12px]">{v ? `Made, version ${v.version}, ${fmtDate(v.generated_at)}` : 'Not made yet'}</p></div>
+              <button type="button" className={`bk-btn bk-btn-sm ${v || on ? '' : 'bk-btn-primary'}`} aria-expanded={on} aria-label={`${on ? 'Close' : v ? 'Open' : 'Generate'} ${p.label}`} onClick={() => { setOpen(null); setTopOpen(on ? null : p.make!) }}>{on ? 'Close' : v ? 'Open' : 'Generate'}</button>
+            </div>
+            {on && <Suspense fallback={<p className="p-3 text-[13px] text-text-muted">Opening the document…</p>}><div className="mt-2"><DocumentMakerTab booking={booking} only={p.make!} onClose={() => setTopOpen(null)} onMade={() => void proves(p, 'made')} /></div></Suspense>}
+          </div>
+        )
+      })}
+    </div>
+  )
+
   if (!booking.dbId) return <KlLifecycleView booking={booking} allocated={allocated} />
   const inNow = needed.filter(isIn).length
   return (
@@ -101,7 +120,7 @@ export function KlLifecycleTab({ booking, allocated, toPapers }: { booking: Book
       <KlReleaseGate bookingId={booking.dbId} bookingRef={booking.id} folds />
       {kyc?.blocked && <KycBlockedLine partyId={kyc.partyId} partyName={kyc.partyName} status={kyc.status} missing={kyc.missing} what="New BLs, issuing a BL and generated documents on this booking are" />}
       {err && <p role="alert" className="text-[13px] font-medium text-danger">{err}</p>}
-      <KlLifecycleView booking={booking} allocated={allocated} papersIn={`${inNow} of ${needed.length} papers in`} toPapers={toPapers}
+      <KlLifecycleView booking={booking} allocated={allocated} makeList={makeList || undefined} papersIn={`${inNow} of ${needed.length} papers in`} toPapers={toPapers}
         papersOf={(key) => placed.at.has(key) ? placed.at.get(key)!.map(paper) : null} hasPaperOpen={(key) => (placed.at.get(key) ?? []).some((p) => { const i = itemOf(p); return !!i && !i.optional && !isIn(i) })}
         loose={<div className="space-y-2">{placed.loose.map(paper)}<NvFreightCert booking={booking} canMake={canWrite && !kyc?.blocked} why={kyc?.blocked ? 'Blocked: this customer’s KYC is not complete' : undefined} /></div>}
         looseOpen={placed.loose.some((p) => { const i = itemOf(p); return !!i && !i.optional && !isIn(i) })} />
