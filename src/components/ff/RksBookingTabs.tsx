@@ -12,6 +12,7 @@ import { useCurrentUser } from '../../store/useAuthStore'
 import { useDataStore } from '../../store/useDataStore'
 import { fmtDate } from '../../lib/dates'
 import { useLeaveGuard } from '../../lib/leaveGuard'
+import { stopAtBadDate } from '../../lib/badDate'
 import { bookingLocked, bookingLockedFor } from '../../lib/bookingLock'
 import { useCompanyKind, useFfKind } from '../../lib/company'
 import { clashes } from '../../lib/bookingClash'
@@ -148,6 +149,7 @@ export function RksEditProvider({ shipment, children }: { shipment: FfShipment; 
   useLeaveGuard(editing && (!!voyageDates || Object.entries(draft).some(([k, v]) => !same(typeof v === 'string' ? v.trim() : v, (shipment as unknown as Record<string, unknown>)[k]))), 'You have unsaved changes on this booking. Leave and discard them?')
 
   const save = async () => {
+    if (stopAtBadDate(document)) return // the box says what is wrong; nothing is saved and nothing is left out in silence
     if (!shipment.dbId) return
     const patch: Record<string, unknown> = {}
     for (const [k, v] of Object.entries(draft)) {

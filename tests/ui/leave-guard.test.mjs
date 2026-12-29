@@ -1,5 +1,6 @@
 // When leaving asks first (src/lib/leaveGuard.ts).   node tests/ui/leave-guard.test.mjs
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { build } from 'rolldown'
 const { output } = await build({ input: 'src/lib/leaveGuard.ts', write: false, external: [], platform: 'node', logLevel: 'silent', output: { format: 'esm' } })
 const { questionFor, stepBack } = await import('data:text/javascript;base64,' + Buffer.from(output[0].code).toString('base64'))
@@ -13,4 +14,5 @@ assert.equal(questionFor([g(true, 'all')], A, TAB, 'app'), 'q-all', 'a form that
 assert.equal(questionFor([g(true, 'all')], A, A, 'link'), null, 'the same address is no move')
 assert.equal(questionFor([g(false), g(true), g(true, 'all')], A, B, 'link'), 'q-page', 'one question, however many forms')
 assert.equal(stepBack(5, 4), 1); assert.equal(stepBack(4, 5), -1); assert.equal(stepBack(5, 3), 2); assert.equal(stepBack(undefined, 3), 1)
+assert.ok(/import '\.\/lib\/leaveGuard'/.test(readFileSync('src/main.tsx', 'utf8')), 'main.tsx loads the guard before the router, or Back is not asked')
 console.log('leaving a form: passed')

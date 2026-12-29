@@ -69,6 +69,7 @@ import { InvoicingTab } from '../components/booking/InvoicingTab'
 import { ContainerActivitiesTab } from '../components/booking/ContainerActivitiesTab'
 import { VesselLegsSection } from '../components/booking/VesselLegsSection'
 import { useDataStore } from '../store/useDataStore'
+import { ReadFailed } from '../components/ui/ReadFailed'
 import { useAuthStore, useCurrentUser } from '../store/useAuthStore'
 import { useAccess, bookingListOpen } from '../lib/access'
 import { supabase } from '../lib/supabaseClient'
@@ -203,6 +204,7 @@ function BookingDetailPageFull() {
       </div>
     )
   }
+  if (!booking && useDataStore.getState().bookingsFailed) return <ReadFailed what="The booking" again={() => useDataStore.getState().fetchBookings()} />
   if (!booking) {
     return (
       <div className="py-16 text-center text-sm text-muted">

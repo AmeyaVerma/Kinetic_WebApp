@@ -35,6 +35,9 @@ const target = (to: To): At => { const u = typeof to === 'string' ? new URL(to, 
 const mayGo = (a: At, b: At, how: 'link' | 'back' | 'app') => { const q = Date.now() < passUntil ? null : questionFor(guards.values(), a, b, how); return !q || window.confirm(q) }
 
 let off: (() => void) | null = null
+/** The window tells its listeners in the order they came, so this one has to be there before the router's own: main.tsx loads this file first. */
+let onPop: ((e: PopStateEvent) => void) | null = null
+if (typeof window !== 'undefined') window.addEventListener('popstate', (e) => onPop?.(e), true)
 let nav: Nav | null = null
 function install(n: Nav) {
   nav = n
@@ -61,15 +64,14 @@ function install(n: Nav) {
     if (!mayGo(here(), { path: url.pathname, search: url.search }, 'link')) { e.preventDefault(); e.stopPropagation() }
   }
   const unload = (e: BeforeUnloadEvent) => { if (Date.now() >= passUntil && typedAndUnsaved()) { e.preventDefault(); e.returnValue = '' } }
-  window.addEventListener('popstate', pop, true)
+  onPop = pop
   document.addEventListener('click', click, true)
   window.addEventListener('beforeunload', unload)
   off = () => {
     n.push = push; n.replace = replace
-    window.removeEventListener('popstate', pop, true)
     document.removeEventListener('click', click, true)
     window.removeEventListener('beforeunload', unload)
-    off = nav = null
+    off = nav = onPop = null
   }
 }
 

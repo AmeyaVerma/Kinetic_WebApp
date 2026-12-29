@@ -8,6 +8,7 @@ import { useCompanyKind } from '../../lib/company'
 import { blockReason, useKlBookingGate } from '../../lib/kycBlock'
 import type { Booking } from '../../lib/types'
 import { useDataStore } from '../../store/useDataStore'
+import { ReadFailed } from '../../components/ui/ReadFailed'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { useIsAdminView } from '../../components/ui/AdminOnlyTag'
 import { ErrorBoundary } from '../../components/ui/ErrorBoundary'
@@ -48,11 +49,12 @@ export function BlMakerPage() {
   const { id, blId } = useParams<{ id: string; blId?: string }>()
   const kinetic = useCompanyKind() === 'kinetic'
   const access = useAccess(), admin = useIsAdminView()
-  const { bookings, bookingsLoaded, fetchBookings } = useDataStore()
+  const { bookings, bookingsLoaded, bookingsFailed, fetchBookings } = useDataStore()
   useEffect(() => { void fetchBookings() }, [fetchBookings])
   const booking = bookings.find((b) => b.id === id) ?? bookings.find((b) => !!b.dbId && b.dbId === id)
   const back = `/nvocc/${encodeURIComponent(id ?? '')}?tab=documents`
   if (!kinetic) return <Navigate to={back} replace />
+  if (!booking && bookingsFailed) return <ReadFailed what="The booking" again={() => fetchBookings()} />
   if (!booking) return bookingsLoaded ? <p className="py-16 text-center text-[14px] text-text-2">Booking not found. <Link to="/nvocc" className="font-semibold text-accent underline">NVOCC bookings</Link></p> : <PageLoading />
   if (access.loaded && !admin && !access.can('kb.documents.view')) return <p className="py-16 text-center text-[14px] text-text-2">You do not have access to BLs. Ask an Admin to tick Documents for you.</p>
   if (!booking.dbId) return <Navigate to={back} replace />

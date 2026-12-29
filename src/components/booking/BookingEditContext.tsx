@@ -16,6 +16,7 @@ import type { Booking } from '../../lib/types'
 import { useCompanyKind } from '../../lib/company'
 import { useAccess } from '../../lib/access'
 import { useLeaveGuard } from '../../lib/leaveGuard'
+import { stopAtBadDate } from '../../lib/badDate'
 
 /**
  * Edit / Save for a saved booking.
@@ -145,6 +146,7 @@ export function BookingEditProvider({
   )
 
   const save = useCallback(async () => {
+    if (stopAtBadDate(document)) return // the box says what is wrong; nothing is saved and nothing is left out in silence
     const fields = Object.keys(draft) as (keyof Booking)[]
     if (fields.length === 0) {
       setEditing(false)
