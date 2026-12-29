@@ -262,7 +262,8 @@ export function SettlementDetailPage() {
               {disputed.map((l) => <div key={l.id} className="space-y-1.5"><p className="text-text-2">{s.bookings.find((x) => x.id === l.booking_id)?.ref ?? 'Other'} · {l.what}{l.dispute_at ? ` · ${fmtDateTime(l.dispute_at)}` : ''}</p><p className="text-text">“{l.dispute}”</p>{l.reply && <p className="text-text"><b className="font-semibold">Our reply:</b> {l.reply}</p>}
                 <div className="flex flex-wrap gap-2">{!l.note_id && <Button size="sm" variant="secondary" className={tap} onClick={() => setAsk({ kind: 'accept', line: l })}>Correct the line</Button>}<Button size="sm" variant="secondary" className={tap} onClick={() => setAsk({ kind: 'reply', line: l })}>Reply</Button></div></div>)}
             </div></Card>}
-          <AgentNoteCard settlementId={s.id} month={title} currency={s.currency} agentId={s.agent.id} final={s.status === 'finalised' || s.status === 'settled'} tick={`${s.status} ${t.ours} ${t.agentDue}`} />
+          <AgentNoteCard settlementId={s.id} month={title} currency={s.currency} agentId={s.agent.id} final={s.status === 'finalised' || s.status === 'settled'} tick={`${s.status} ${t.ours} ${t.agentDue}`}
+            made={s.lines.filter((l) => l.note_id && !l.removed).map((l) => ({ id: l.note_id!, what: l.what, amount: Number(l.ours) }))} canCancel={draft || s.status === 'sent'} onNote={(ok, text) => { setMsg({ ok, text }); if (ok) void load() }} />
         </div>
       </div>
 
