@@ -40,7 +40,8 @@ begin
   if (select sum((p.value->>'inr')::numeric) from jsonb_each(o->'parts') p where p.key <> 'group') <> a then raise exception 'the parts do not add up'; end if;
   if abs((select sum((x->>'inr')::numeric) from jsonb_array_elements(r->'owed') x where x->>'part' <> 'group') - a) > 20 then raise exception 'Company report owes a different total'; end if;
   if (select sum(x.balance_inr) from public.fin_staff_ar('open', '2000-01-01', '2100-01-01') x where x.party !~* '^(kinetic|rks|fedrex)\M') <> a then raise exception 'Finance Receivables gives a different total'; end if;
-  if (select sum(x.balance) from public.rks_invoice_report(false) x where x.party_name !~* '^(kinetic|rks|fedrex)\M' and x.currency = 'INR') <> (o->'parts'->'tax'->>'inr')::numeric + (o->'parts'->'proforma'->>'inr')::numeric then raise exception 'Invoicing gives a different total'; end if;
+  if -- 4032: a proforma without approval is in the report with its reason, and is not owed
+     (select sum(x.balance * (select case when i.currency = 'INR' then 1 else i.fx_rate end from public.invoices i where i.id = x.invoice_id)) from public.rks_invoice_report(false) x where x.party_name !~* '^(kinetic|rks|fedrex)\M' and x.pay_status not in ('Not sent for approval', 'Waiting for approval', 'Rejected')) <> (o->'parts'->'tax'->>'inr')::numeric + (o->'parts'->'proforma'->>'inr')::numeric then raise exception 'Invoicing gives a different total'; end if;
 
   -- one profit everywhere
   select sum(x.profit_inr) into a from public.rks_booking_profit() x where x.complete;

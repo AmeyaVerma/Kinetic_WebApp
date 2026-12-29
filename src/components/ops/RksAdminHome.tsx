@@ -31,7 +31,8 @@ import { SalesYetToMakeCard, useSalesYetToMake } from '../finance/SalesYetToMake
 import { EmptyOffloadCard, useEmptyOffload } from './EmptyOffload'
 import { IcdPendencyCard, useIcdPendency } from './IcdPendency'
 import type { HomeCards } from './homeCards'
-import { OwedParts } from './OwedParts'
+import { HeldLine, OwedParts } from './OwedParts'
+import { istDay } from '../../lib/dates'
 import { RatesMissingCard } from './RatesMissingCard'
 import { useRatesMissing } from '../../lib/ratesMissing'
 import { focusLink, noHbl, noMbl, noVessel } from './bookingFocus'
@@ -72,7 +73,7 @@ const allDone = (d: { rows: unknown[]; noEta: number } | undefined, text: string
 /** Bookings waiting in a due-date card, for the folded heading on a phone. */
 const pendingOf = (d: { rows: unknown[] } | null | undefined) => d?.rows.length
 
-type Owed = { inr: number; usd: number; n: number; customers: number; pf: { n: number; inr: number; usd: number }; parts?: CustomersOwe['parts']; agents?: CustomersOwe['agents'] } | null | undefined
+type Owed = { inr: number; usd: number; n: number; customers: number; pf: { n: number; inr: number; usd: number }; parts?: CustomersOwe['parts']; agents?: CustomersOwe['agents']; held?: CustomersOwe['held'] } | null | undefined
 type Collected = { inr: number; usd: number; n: number } | null | undefined
 
 /** One line of "Needs you today" or of the 15 days, as the Kinetic NVOCC side hands it over. */
@@ -324,11 +325,12 @@ export function RksAdminHome(p: {
       <HomeSection id="money" title="Money" parts={[
         toMake !== null && !(makesSales && toMake?.length) && { key: 'tomake', n: toMake?.length, done: toMake && !toMake.length ? { text: 'Sales invoices: made for every purchase' } : null, node: <SalesYetToMakeCard rows={toMake} /> },
         awaiting !== null && !mineSent && { key: 'awaiting', n: awaiting?.length, done: awaiting && !awaiting.length ? { text: 'Invoices for approval: none waiting' } : null, node: <AwaitingApprovalCard rows={awaiting} /> },
-        show('money') && { key: 'money', node: <Card title={<span className="inline-flex items-center gap-2">Customers owe us {p.cards.admin && <AdminOnly />}</span>} right={<a className="ops-link" href={simple ? '/finance/receivables' : '/finance/invoice-payments?iview=outstanding'}>Receivables</a>}>
+        show('money') && { key: 'money', node: <Card title={<span className="inline-flex items-center gap-2">Customers owe us {p.cards.admin && <AdminOnly />}</span>} right={<a className="ops-link" href={simple ? '/finance/receivables' : '/accounts?tab=reports&iview=outstanding'}>Receivables</a>}>
           <div className="rkc-pad" data-testid="home-money-cards">
             <p className="text-[28px] font-bold leading-tight text-text">{owed === undefined ? '–' : owed === null ? '—' : inr(owed.inr)}</p>
             <p className="text-[12.5px] text-text-muted">{owed ? `${plural(owed.n, 'invoice')} · ${plural(owed.customers, 'customer')}${owed.usd ? ` · ${usd(owed.usd)}` : ''}` : ''}</p>
-            {owed?.parts && <OwedParts parts={owed.parts} links={simple ? {} : { tax: '/accounts?tab=reports', proforma: '/accounts?type=Proforma', zoho: '/finance/receivables?view=invoice' }} />}
+            {owed?.parts && <OwedParts parts={owed.parts} links={simple ? {} : { tax: '/accounts?tab=reports&iview=outstanding', proforma: '/accounts?type=Proforma', zoho: '/finance/receivables?view=invoice' }} />}
+            <HeldLine held={owed?.held} to={simple ? undefined : '/accounts?tab=reports'} />
             {/* Kinetic (SQL 3645): open statements of agents, a line of its own, never in the figure above */}
             {!!owed?.agents?.n && <p className="mt-3 border-t border-border pt-2 text-[13px] text-text" data-testid="home-agents-owe"><Link className="text-link hover:underline" to="/soa/nvocc">Agents owe {inr(Number(owed.agents.inr))}</Link> on {plural(owed.agents.n, 'statement')}, not in the figure above.</p>}
           </div>
@@ -337,7 +339,7 @@ export function RksAdminHome(p: {
             ...(one?.unbilled?.nvocc ? [{ key: 'nvunbilled', title: 'NVOCC bookings to invoice', sub: 'Sailed or arrived, with an invoice still to make', count: one.unbilled.nvocc, tone: 'warn' as const, to: '/nvocc?show=unbilled', button: 'Open' }] : []),
             ...(one?.unbilled?.freight ? [{ key: 'unbilled', title: 'Freight bookings not invoiced', sub: 'Sailed, arrived or delivered, no tax invoice', count: one.unbilled.freight, tone: 'warn' as const, to: '/freight?view=unbilled', button: 'Open' }] : []),
             ...(p.unbilled && !simple && !one ? [{ key: 'unbilled', title: 'Unbilled shipments', sub: p.kl ? 'Moving or delivered, no tax invoice' : 'Sailed, arrived or delivered, no tax invoice', count: p.unbilled, tone: 'warn' as const, to: '/accounts?tile=unbilled', button: 'Open' }] : []),
-            ...(p.collected ? [{ key: 'in', title: 'Collected this month', sub: `${plural(p.collected.n, 'payment')}, without the TDS`, count: p.collected.usd ? `${inr(p.collected.inr)} + $${Math.round(p.collected.usd).toLocaleString('en-US')}` : inr(p.collected.inr), tone: 'ok' as const, to: simple ? '/finance/reports/payments-received' : '/finance/invoice-payments?iview=received', button: 'Open' }] : []),
+            ...(p.collected ? [{ key: 'in', title: 'Collected this month', sub: `${plural(p.collected.n, 'payment')}, without the TDS`, count: p.collected.usd ? `${inr(p.collected.inr)} + $${Math.round(p.collected.usd).toLocaleString('en-US')}` : inr(p.collected.inr), tone: 'ok' as const, to: simple ? '/finance/reports/payments-received' : `/accounts?tab=reports&iview=received&from=${istDay(new Date()).slice(0, 7)}-01`, button: 'Open' }] : []),
           ]} empty="Nothing open." />
         </Card> },
         rates !== null && { key: 'rates', n: rates?.length, done: rates && !rates.length ? { text: 'Buy, sell and freight terms: all entered' } : null, node: <RatesMissingCard rows={rates} to={simple ? '/freight' : undefined} /> },

@@ -1,3 +1,4 @@
+import { istDay } from '../../../lib/dates'
 import { toSheetRow, type SheetRow } from './sheetRows'
 import { supabase } from '../../../lib/supabaseClient'
 import type { CompanyKind } from '../../../lib/company'
@@ -328,7 +329,7 @@ export async function statementPdf(st: RksStatement): Promise<Blob> {
   const payload = {
     company: { legalName: c.legalName || st.company, addressLine: c.address, tel: c.tel, email: c.email, website: c.website, gstin: c.gstin, pan: c.pan, cin: c.cin,
       registeredOffice: c.registeredOffice, bankName: '', bankAccount: '', bankIfsc: '', tagline: c.tagline },
-    party: st.party, gstin: st.gstin ?? '', treatment: '', source: '', from: day(st.from), to: day(st.to), generatedOn: day(new Date().toISOString().slice(0, 10)),
+    party: st.party, gstin: st.gstin ?? '', treatment: '', source: '', from: day(st.from), to: day(st.to), generatedOn: day(istDay(new Date())),
     opening: drcr(st.opening), closing: drcr(st.closing),
     closingMeaning: st.closing > 0 ? `You owe ${short} ${drcr(st.closing).replace(' Dr', '')}.` : st.closing < 0 ? `${short} holds ${drcr(st.closing).replace(' Cr', '')} of yours.` : 'Nothing is due.',
     totalDebit: amt(st.totalDebit), totalCredit: amt(st.totalCredit),

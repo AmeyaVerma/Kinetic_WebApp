@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
 import { supabase } from '../../lib/supabaseClient'
 import { money } from '../../lib/invoiceCalc'
-import { fmtDate } from '../../lib/dates'
+import { fmtDate, istDay } from '../../lib/dates'
 import { saveCsv } from '../../lib/soa'
 import { logExport } from '../../lib/exportLog'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
@@ -154,7 +154,7 @@ export function StatementPage() {
   const [msg, setMsg] = useState('')
   const [busy, setBusy] = useState(false)
   const [adj, setAdj] = useState({ kind: 'Debit note', sign: 1, amount: '', note: '' })
-  const [pay, setPay] = useState({ paid_on: new Date().toISOString().slice(0, 10), amount: '', reference: '' })
+  const [pay, setPay] = useState({ paid_on: istDay(new Date()), amount: '', reference: '' })
 
   const load = useCallback(async () => {
     const { data, error } = await supabase.rpc('statement_get', { p_stmt: id })

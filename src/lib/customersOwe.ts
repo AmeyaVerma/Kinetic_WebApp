@@ -1,4 +1,5 @@
 import { supabase } from './supabaseClient'
+export { heldWords } from './proformaState'
 import { OWED_WORD, type OwedPart } from './companyReport'
 
 /**
@@ -8,7 +9,11 @@ import { OWED_WORD, type OwedPart } from './companyReport'
  */
 export interface OwedLine { id: string; src: 'erp' | 'zoho'; part: OwedPart; no: string; kind: string; party_id: string | null; party: string; date: string | null; due: string | null; currency: string; balance: number; inr: number; ff: string | null; ref: string | null; days: number; /** Kinetic: the NVOCC booking (SQL 3645) */ nv?: string | null }
 export interface AgentOwes { id: string; ref: string; agent: string | null; month: string; currency: string; balance: number; inr: number }
+export interface HeldLine { id: string; no: string; party_id: string | null; party: string | null; date: string | null; currency: string; balance: number; inr: number; ff: string | null; nv: string | null; ref: string | null; state: string }
+export interface OwedHeld { n: number; inr: number; by: Record<string, { n: number; inr: number }>; rows?: HeldLine[] }
 export interface CustomersOwe { inr: number; n: number; customers: number; late_inr: number; late_n: number; parts: Partial<Record<OwedPart, { n: number; inr: number }>>; rows?: OwedLine[]
+  /** kr/066 (SQL 4032): unpaid proformas that are not in the figure, because no approval stands on them. Absent until the SQL is run. */
+  held?: OwedHeld
   /** Kinetic only: the parts in their own currency, freight and NVOCC, and (Admins) what agents owe on their statements. Agents are never in the total. */
   by_currency?: Record<string, number>; nvocc?: { n: number; inr: number }; freight?: { n: number; inr: number }; agents?: { n: number; inr: number; rows: AgentOwes[] } }
 

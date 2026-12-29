@@ -1,3 +1,6 @@
+import { useCompanyKind } from '../../lib/company'
+import { isBilled, isCredit, leftOn, partyAccount } from '../../lib/partyAccount'
+import { usePartyDocs, usePartyProformas, type PartyDoc, type PartyProformas } from './usePartyOwes'
 import { useBackState } from '../../lib/backState'
 import { useEffect, useState } from 'react'
 import { MetricCard } from '../ui/MetricCard'
@@ -44,6 +47,7 @@ export function Customer360({ partyId, onTab, rksFinal = false }: { partyId: str
     })()
     return () => { live = false }
   }, [partyId, isAdmin])
+  const kl = useCompanyKind() === 'kinetic', docs = usePartyDocs(partyId), pf = usePartyProformas(partyId)
   if (v === undefined) return <Loading />
   if (v === null) return <p className="text-sm text-muted">The overview is not available for this customer.</p>
   // #122: newest booking first by its number (the refs run in order), so the list never looks shuffled
@@ -64,13 +68,20 @@ export function Customer360({ partyId, onTab, rksFinal = false }: { partyId: str
   // Part E: the most recent booking date (India day) for the "Last booking date" tile
   const lastMade = all.map(madeOn).filter(Boolean).sort().pop() ?? ''
   const chartRows = profitRows.map((p) => ({ month: new Date(p.month).toLocaleDateString('en-IN', { month: 'short', year: '2-digit' }), profit: Math.round(Number(p.profit_inr)), bookings: Number(p.bookings) }))
+  // kr/066: the same balance as the statement and the ledger (TDS and credit notes counted); before it is read, or on an older database, the old figure
+  const sums = docs ? partyAccount(docs, kl) : null
+  const unpaid = sums ? sums.reduce((a, x) => a + x.unpaid, 0) : v.invoices?.count ?? 0
+  const owes = (cur: 'INR' | 'USD', sign: string) => {
+    const x = sums ? sums.find((c) => c.currency === cur)?.left ?? 0 : cur === 'INR' ? v.invoices?.outstanding_inr ?? 0 : v.invoices?.outstanding_usd ?? 0
+    return `${sign}${(cur === 'INR' ? inr : usd)(Math.abs(x))}${x < -0.005 ? ' in credit' : ''}`
+  }
   if (rksFinal) return (
     <div className="space-y-5" data-testid="customer-360">
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Tile label="Last booking date" value={lastMade ? fmtDate(lastMade) : 'None yet'} sub={`${open.length} open · ${closed.length} closed · ${all.length} in all`} go="c360-bookings" />
         <Tile label="This year" value={String(thisYear.length)} sub={`Booked in FY ${fyl.label}, open or closed`} go="c360-bookings" />
         {v.invoices ? (
-          <Tile label="Outstanding" value={`₹ ${inr(v.invoices.outstanding_inr)} · $ ${usd(v.invoices.outstanding_usd)}`} sub={`${v.invoices.count} unpaid invoice${v.invoices.count === 1 ? '' : 's'}, INR and USD`} go="c360-outstanding" />
+          <Tile label="Outstanding" value={`${owes('INR', '₹ ')} · ${owes('USD', '$ ')}`} sub={pf?.n ? `${unpaid} unpaid · proformas ₹ ${inr(pf.inr)} (${pf.n})` : `${unpaid} unpaid tax invoice${unpaid === 1 ? '' : 's'}, INR and USD`} go="c360-outstanding" />
         ) : (
           <>
             <Tile label="Overdue invoices" value={sstat ? String(sstat.overdue_count) : '…'} sub="Count only, no amounts" go="c360-outstanding" />
@@ -81,7 +92,7 @@ export function Customer360({ partyId, onTab, rksFinal = false }: { partyId: str
       </div>
       <Lanes lanes={lanes} />
       <div id="c360-bookings" className="scroll-mt-20"><BookingsList list={list} showClosed={showClosed} setShowClosed={setShowClosed} /></div>
-      <div id="c360-outstanding" className="scroll-mt-20"><Outstanding v={v} loaded={access.loaded} /></div>
+      <div id="c360-outstanding" className="scroll-mt-20"><Outstanding v={v} loaded={access.loaded} docs={docs} kl={kl} pf={pf} /></div>
       {isAdmin && (
         <section data-testid="profit-trend" id="c360-profit" className="scroll-mt-20">
           <h4 className="mb-1 text-sm font-semibold text-text">Bookings and profit per month, FY {fyl.label} <span className="ml-1 text-[11px] font-normal text-muted">Admin only · by month the booking was made · total <span className={profitTone(profitFy)}>₹ {inr(profitFy)}</span></span></h4>
@@ -102,8 +113,8 @@ export function Customer360({ partyId, onTab, rksFinal = false }: { partyId: str
         <Tile label="This year" value={String(thisYear.length)} sub={`Booked in FY ${fyl.label}, open or closed`} />
         {v.invoices ? (
           <>
-            <Tile label="Outstanding (INR)" value={`₹ ${inr(v.invoices.outstanding_inr)}`} sub={`${v.invoices.count} unpaid invoice${v.invoices.count === 1 ? '' : 's'}`} />
-            <Tile label="Outstanding (USD)" value={`$ ${usd(v.invoices.outstanding_usd)}`} sub="From the ERP's issued invoices" />
+            <Tile label="Outstanding (INR)" value={owes('INR', '₹ ')} sub={`${unpaid} unpaid tax invoice${unpaid === 1 ? '' : 's'}${pf?.n ? ` · proformas to pay ₹ ${inr(pf.inr)} (${pf.n})` : ''}`} />
+            <Tile label="Outstanding (USD)" value={owes('USD', '$ ')} sub="From the ERP's issued invoices" />
           </>
         ) : (
           <>
@@ -139,16 +150,7 @@ export function Customer360({ partyId, onTab, rksFinal = false }: { partyId: str
         )}
       </section>
 
-      <section>
-        <h4 className="mb-2 text-sm font-semibold text-text">Invoices outstanding</h4>
-        {!v.invoices ? <p className="text-sm text-muted">Invoice amounts are shown to Admin, and to Accounts when ticked.{access.loaded ? ' You see the overdue count and average clearance above.' : ''}</p>
-          : v.invoices.rows.length === 0 ? <p className="text-sm text-muted">Nothing outstanding.</p> : (
-          <table className="w-full text-left text-sm"><thead><tr className="border-b border-border text-[11px] uppercase text-muted"><th className="py-1.5">Invoice</th><th>Date</th><th>Due</th><th className="text-right">Amount</th><th>Zoho</th></tr></thead>
-            <tbody>{v.invoices.rows.map((i) => (
-              <tr key={i.id} className="border-b border-border last:border-0"><td className="py-1.5 font-mono text-xs">{i.no}</td><td className="text-xs">{i.date ? fmtDate(i.date) : '—'}</td><td className="text-xs">{i.due ? fmtDate(i.due) : '—'}</td>
-                <td className="text-right font-mono text-xs">{i.currency === 'USD' ? '$' : i.currency === 'INR' ? '₹' : i.currency + ' '}{i.currency === 'USD' ? usd(i.amount) : inr(i.amount)}</td><td className="text-xs">{i.zoho ?? 'Not pushed'}</td></tr>))}</tbody></table>
-        )}
-      </section>
+      <Outstanding v={v} loaded={access.loaded} docs={docs} kl={kl} pf={pf} />
 
       <section className="flex flex-wrap gap-2 text-xs">
         <button className="rounded-btn border border-border px-3 py-1.5 hover:bg-surface-head" onClick={() => onTab('contacts')}>Contacts held</button>
@@ -210,17 +212,25 @@ function BookingsList({ list, showClosed, setShowClosed }: { list: Bk[]; showClo
   )
 }
 
-function Outstanding({ v, loaded }: { v: View; loaded: boolean }) {
+function Outstanding({ v, loaded, docs, kl, pf }: { v: View; loaded: boolean; docs: PartyDoc[] | null; kl: boolean; pf: PartyProformas | null }) {
+  const zoho = new Map((v.invoices?.rows ?? []).map((r) => [r.id, r.zoho]))
+  // what is still to come on each, not the full total; the older read stands in until the documents are here
+  const rows = docs ? docs.filter((d) => isBilled(d) && !isCredit(d) && leftOn(d, kl) > 0.005).map((d) => ({ id: d.id, no: d.no, date: d.date, due: d.due, currency: d.currency, amount: leftOn(d, kl), zoho: zoho.get(d.id) })) : v.invoices?.rows ?? []
+  const credit = docs ? partyAccount(docs, kl).filter((c) => c.credit > 0) : []
+  const amt = (cur: string, n: number) => `${cur === 'USD' ? '$' : cur === 'INR' ? '₹' : cur + ' '}${cur === 'USD' ? usd(n) : inr(n)}`
   return (
     <section>
       <h4 className="mb-2 text-sm font-semibold text-text">Invoices outstanding</h4>
       {!v.invoices ? <p className="text-sm text-muted">Invoice amounts are shown to Admin, and to Accounts when ticked.{loaded ? ' You see the overdue count and average clearance above.' : ''}</p>
-        : v.invoices.rows.length === 0 ? <p className="text-sm text-muted">Nothing outstanding.</p> : (
-        <table className="w-full text-left text-sm"><thead><tr className="border-b border-border text-[11px] uppercase text-muted"><th className="py-1.5">Invoice</th><th>Date</th><th>Due</th><th className="text-right">Amount</th><th>Zoho</th></tr></thead>
-          <tbody>{v.invoices.rows.map((i) => (
+        : rows.length === 0 ? <p className="text-sm text-muted">{pf?.n ? 'Nothing outstanding on tax invoices.' : 'Nothing outstanding.'}</p> : (
+        <table className="w-full text-left text-sm"><thead><tr className="border-b border-border text-[11px] uppercase text-muted"><th className="py-1.5">Invoice</th><th>Date</th><th>Due</th><th className="text-right">Still to pay</th><th className="pl-4">Zoho</th></tr></thead>
+          <tbody>{rows.map((i) => (
             <tr key={i.id} className="border-b border-border last:border-0"><td className="py-1.5 font-mono text-xs">{i.no}</td><td className="text-xs">{i.date ? fmtDate(i.date) : '—'}</td><td className="text-xs">{i.due ? fmtDate(i.due) : '—'}</td>
-              <td className="text-right font-mono text-xs">{i.currency === 'USD' ? '$' : i.currency === 'INR' ? '₹' : i.currency + ' '}{i.currency === 'USD' ? usd(i.amount) : inr(i.amount)}</td><td className="text-xs">{i.zoho ?? 'Not pushed'}</td></tr>))}</tbody></table>
+              <td className="text-right font-mono text-xs">{amt(i.currency, i.amount)}</td><td className="pl-4 text-xs">{i.zoho ?? 'Not pushed'}</td></tr>))}</tbody></table>
       )}
+      {v.invoices && credit.map((c) => <p key={c.currency} className="mt-2 text-[13px] text-text-2">Less credit notes {amt(c.currency, c.credit)}: {c.left < -0.005 ? 'in credit' : 'outstanding'} <b className="font-semibold">{amt(c.currency, Math.abs(c.left))}</b>.</p>)}
+      {v.invoices && !!pf?.n && <p className="mt-2 text-[13px] text-text" data-testid="overview-proformas">Unpaid proformas <b className="font-semibold">{amt('INR', pf.inr)}</b> ({pf.n}), still to be paid. No tax invoice is made on them yet.</p>}
+      {v.invoices && !!pf?.heldN && <p className="mt-1 text-[12px] text-text-muted">Not counted: {pf.heldN} proforma{pf.heldN === 1 ? '' : 's'} without approval, {amt('INR', pf.heldInr)}.</p>}
     </section>
   )
 }

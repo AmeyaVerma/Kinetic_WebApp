@@ -34,11 +34,3 @@ export function soaDetail(docs: SoaDoc[], rec: SoaReceipt[], cur: string, ym: st
   return rows.map((r) => ({ ...r, net: net.get(key(r.i)) ?? 0 })).filter((r) => r.i.invoice_date.startsWith(ym) || (Math.abs(r.bal) > 0.005 && Math.abs(r.net) > 0.005))
 }
 export const soaWord = (r: { i: SoaDoc; bal: number; net: number }) => (isCredit(r.i) ? 'Credit note' : r.bal <= 0.005 ? 'Paid' : r.net <= 0.005 ? 'Credited' : 'Open')
-
-/** The customer list beside the statement. An unpaid invoice counts less the credit notes on it; a credit note on a paid invoice only lists its customer (the statement shows what is left). */
-export interface SoaOpen { id: string; party_id: string | null; party_name: string | null; currency: string; grand_total: number | null; doc_kind: string; against_invoice_id: string | null }
-export function soaOpen(docs: SoaOpen[]): (SoaOpen & { left: number })[] {
-  const credited = new Map<string, number>()
-  for (const d of docs) if (isCredit(d) && d.against_invoice_id) credited.set(d.against_invoice_id, (credited.get(d.against_invoice_id) ?? 0) + Number(d.grand_total ?? 0))
-  return docs.map((d) => ({ ...d, left: isCredit(d) ? 0 : Math.max(0, r2(Number(d.grand_total ?? 0) - (credited.get(d.id) ?? 0))) }))
-}

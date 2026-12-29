@@ -5,7 +5,7 @@ import { Select } from '../ui/Field'
 import { supabase } from '../../lib/supabaseClient'
 import { useDataStore } from '../../store/useDataStore'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
-import { fmtDate } from '../../lib/dates'
+import { fmtDate, istDay } from '../../lib/dates'
 import { money } from '../../lib/invoiceCalc'
 import { missedCutoffs } from '../../lib/cutoffs'
 import { nvoccGp } from './reportData'
@@ -260,7 +260,7 @@ function PayablesAgeingReport() {
     setRows([...((a.data ?? []) as never[]), ...((b.data ?? []) as never[])])
   }, [])
   useEffect(() => { void load() }, [load])
-  const today = new Date().toISOString().slice(0, 10)
+  const today = istDay(new Date())
   const late = (r: { due_date: string | null }) => (r.due_date && r.due_date < today ? Math.floor((Date.now() - new Date(r.due_date).getTime()) / DAY) : 0)
   const bucket = (n: number) => (n === 0 ? 'Not due' : n <= 30 ? '1-30' : n <= 60 ? '31-60' : n <= 90 ? '61-90' : '90+')
   const order = ['Not due', '1-30', '31-60', '61-90', '90+']
@@ -383,7 +383,7 @@ function RepositionReport({ base }: { base: Booking[] }) {
     const m = new Map<string, { have: number; need: number }>()
     const get = (k: string) => { const key = k.trim().toUpperCase() || 'NO PORT'; const v = m.get(key) ?? { have: 0, need: 0 }; m.set(key, v); return v }
     for (const c of containers) if (/^(gate in empty|available)$/i.test(c.status ?? '')) get(c.port ?? '').have += 1
-    for (const b of base) if (b.direction === 'Export' && ['Booked', 'In Progress'].includes(b.workflowStatus ?? 'Booked') && !!b.etd && b.etd.slice(0, 10) >= new Date().toISOString().slice(0, 10)) get(b.pol ?? '').need += b.containerQty ?? 0
+    for (const b of base) if (b.direction === 'Export' && ['Booked', 'In Progress'].includes(b.workflowStatus ?? 'Booked') && !!b.etd && b.etd.slice(0, 10) >= istDay(new Date())) get(b.pol ?? '').need += b.containerQty ?? 0
     return [...m.entries()].map(([port, v]) => ({ port, ...v, gap: v.have - v.need })).sort((a, b) => a.gap - b.gap)
   }, [containers, base])
   const move = rows.filter((r) => r.gap < 0).reduce((a, r) => a - r.gap, 0)

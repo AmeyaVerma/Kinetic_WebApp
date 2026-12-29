@@ -8,7 +8,7 @@ import { Pill } from '../components/ui/Pill'
 import { Button } from '../components/ui/Button'
 import { TextInput } from '../components/ui/Field'
 import { supabase } from '../lib/supabaseClient'
-import { fmtDate } from '../lib/dates'
+import { fmtDate, istDay } from '../lib/dates'
 import { useAccess } from '../lib/access'
 import { useTicksOn } from '../lib/company'
 import { useBackState } from '../lib/backState'
@@ -25,8 +25,8 @@ const CHIPS = ['All', 'Overdue', 'Due this week', 'Due later'] as const
 type Chip = (typeof CHIPS)[number]
 const n = (v: unknown) => Number(v ?? 0)
 const inr = (v: number) => v.toLocaleString('en-IN', { maximumFractionDigits: 2 })
-const today = () => new Date().toISOString().slice(0, 10)
-const plusDays = (d: number) => new Date(Date.now() + d * 86400000).toISOString().slice(0, 10)
+const today = () => istDay(new Date())
+const plusDays = (d: number) => istDay(new Date(Date.now() + d * 86400000))
 
 function groupOf(r: Row): Exclude<Chip, 'All'> {
   const due = r.due_date

@@ -23,7 +23,7 @@ import { WorkButton, WorkPill } from '../../components/ops/WorkPills'
 import { useModuleOpen } from '../../components/layout/routeAccess'
 import { useKlMoney } from '../../lib/klMoney'
 import { displayContainerNo } from '../../lib/klDomain'
-import { fmtDate } from '../../lib/dates'
+import { fmtDate, istDay } from '../../lib/dates'
 import { NotSwitchedOn } from './KlState'
 import { KlReleaseGate } from '../../components/kinetic/KlReleaseGate'
 import { klRpc, loadDo, loadDoBoard, type DoRow, type DoState, type KlDo } from './klRelease'
@@ -43,7 +43,7 @@ const TABS: DoState[] = ['Arriving', 'Ready to issue', 'Waiting payment', 'Waiti
 const STATE_CHIP: Record<DoState, ChipVariant> = { Arriving: 'transit', 'Ready to issue': 'delivered', 'Waiting payment': 'hold', 'Waiting documents': 'customs', Issued: 'arrived' }
 const LABEL: Partial<Record<DoState, string>> = { 'Waiting payment': 'Waiting for payment or agent', 'Waiting documents': 'Waiting for papers' }
 const INV_CHIP: Record<DoRow['invoiceState'], ChipVariant> = { Paid: 'delivered', Unpaid: 'hold', Proforma: 'booked', 'No invoice': 'booked' }
-const plusDays = (n: number) => { const d = new Date(); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10) }
+const plusDays = (n: number) => istDay(new Date(Date.now() + n * 86400000))
 
 export function DoDeskPage() {
   const admin = useIsAdminView()

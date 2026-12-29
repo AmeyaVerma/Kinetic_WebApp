@@ -1,3 +1,4 @@
+import { istDay } from '../../lib/dates'
 import { useCallback, useEffect, useState } from 'react'
 import { Card } from '../ui/Card'
 import { Button } from '../ui/Button'
@@ -53,7 +54,7 @@ export function VendorBillsPanel({ shipmentDbId }: { shipmentDbId?: string }) {
   const [sell, setSell] = useState(0)
   const [openLine, setOpenLine] = useState<string | null>(null)
   const [billNo, setBillNo] = useState('')
-  const [billDate, setBillDate] = useState(new Date().toISOString().slice(0, 10))
+  const [billDate, setBillDate] = useState(istDay(new Date()))
   const [amount, setAmount] = useState('')
   const [currency, setCurrency] = useState('INR')
   const [fx, setFx] = useState('1')

@@ -711,7 +711,7 @@ function CustomerMissingNote({ partyId }: { partyId?: string | null }) {
 /** Admin only: outstanding, overdue and KYC for the customer. No credit limit (left out on purpose). */
 function CustomerCheck({ customer }: { customer: Pick }) {
   const gate = usePartyGate(customer.id) // the same rule as the red KYC box (28 Dec: it said Complete for a blocked customer)
-  const [d, setD] = useState<{ count: number; amount: number; outstanding?: number | null } | null>(null)
+  const [d, setD] = useState<{ count: number; amount: number; outstanding?: number | null; tax?: number; proforma?: number; held_n?: number; held_inr?: number } | null>(null)
   useEffect(() => {
     setD(null)
     if (!customer.id) return
@@ -723,8 +723,9 @@ function CustomerCheck({ customer }: { customer: Pick }) {
       ])
       if (!live) return
       const o = (od.data as { count?: number; amount?: number } | null) ?? {}
-      const c = (cc.data as { outstanding?: number } | null) ?? null
-      setD({ count: o.count ?? 0, amount: o.amount ?? 0, outstanding: c?.outstanding ?? null })
+      const c = (cc.data as { outstanding?: number; tax?: number; proforma?: number; late_n?: number; late_inr?: number; held_n?: number; held_inr?: number } | null) ?? null
+      // kr/066 (SQL 4032): the same figure as Finance, approved proformas too; before it is run the overdue of tax invoices stands
+      setD({ count: c?.late_n ?? o.count ?? 0, amount: c?.late_inr ?? o.amount ?? 0, outstanding: c?.outstanding ?? null, tax: c?.tax, proforma: c?.proforma, held_n: c?.held_n, held_inr: c?.held_inr })
     })()
     return () => { live = false }
   }, [customer.id])
@@ -733,8 +734,13 @@ function CustomerCheck({ customer }: { customer: Pick }) {
       {!customer.id ? <p className="bk-caption">Pick a customer.</p> : !d ? <p className="bk-caption">Loading</p> : (
         <dl className="space-y-1.5 text-[12px]">
           <div className="flex justify-between"><dt className="bk-muted">Outstanding</dt><dd className="bk-mono">{d.outstanding === null || d.outstanding === undefined ? <span className="bk-caption">Not available yet</span> : inr(d.outstanding)}</dd></div>
+          {!!d.outstanding && d.proforma !== undefined && <>
+            <div className="flex justify-between pl-3"><dt className="bk-caption">Tax invoices</dt><dd className="bk-mono">{inr(d.tax ?? 0)}</dd></div>
+            <div className="flex justify-between pl-3"><dt className="bk-caption">Unpaid proformas</dt><dd className="bk-mono">{inr(d.proforma)}</dd></div>
+          </>}
           <div className="flex justify-between"><dt className="bk-muted">Overdue</dt><dd className={`bk-mono ${d.count ? 'bk-danger font-semibold' : ''}`}>{d.count ? `${inr(d.amount)} (${d.count})` : 'None'}</dd></div>
           <div className="flex justify-between"><dt className="bk-muted">KYC</dt><dd className={gate?.blocked ? 'bk-danger font-semibold' : ''}>{!gate ? <span className="bk-caption">Not available yet</span> : gate.status === 'Full' ? 'Complete' : gate.status === 'None' ? 'Not done' : gate.status}</dd></div>
+          {!!d.held_n && <p className="bk-caption">Not counted: {inr(d.held_inr ?? 0)} on {d.held_n} proforma{d.held_n === 1 ? '' : 's'} without approval</p>}
         </dl>
       )}
     </BkCard>

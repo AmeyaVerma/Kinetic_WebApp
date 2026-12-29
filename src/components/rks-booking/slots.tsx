@@ -43,15 +43,20 @@ export function InvoicingSlot({ shipment: f, admin, prefill, rates }: { shipment
   )
 }
 
+interface FinProfit { sales_inr: number | null; proforma_inr: number | null; cost_inr: number | null; profit_inr: number | null; missing: string[] | null; complete: boolean }
 /**
+ * kr/066: the line reads the same figures as Finance > Booking profit (rks_booking_profit), so the line's bill is in the cost, and a booking
+ * with something missing says so and shows no profit. Where that figure is off, the older count below stands.
  * 15 Dec: one small line for Admin at the top of Invoicing: invoiced (taxable value of created Tax Invoices and Debit Notes, less Credit
  * Notes, in INR), cost from bills (vendor bills that are not rejected, INR) and profit. GST is left out of both sides.
  */
 export function BookingMoneyLine({ ffId }: { ffId: string }) {
-  const [m, setM] = useState<{ inv: number; cost: number } | null>(null)
+  const [m, setM] = useState<{ inv: number; cost: number; fin?: FinProfit } | null>(null)
   useEffect(() => {
     let live = true
     void (async () => {
+      const own = await supabase.rpc('rks_booking_profit', { p_booking: ffId }), fin = own.error ? undefined : (own.data as FinProfit[] | null)?.[0]
+      if (fin) { if (live) setM({ inv: Number(fin.sales_inr ?? 0), cost: Number(fin.cost_inr ?? 0), fin }); return }
       const [i, b] = await Promise.all([
         supabase.from('invoices').select('type, doc_kind, status, locked_at, subtotal, currency, fx_rate').eq('ff_shipment_id', ffId),
         supabase.from('vendor_bills').select('amount_inr, status').eq('ff_shipment_id', ffId),
@@ -67,12 +72,14 @@ export function BookingMoneyLine({ ffId }: { ffId: string }) {
   }, [ffId])
   if (!m) return null
   const f = (n: number) => `₹${Math.round(n).toLocaleString('en-IN')}`
-  const profit = m.inv - m.cost
+  const profit = m.fin?.complete && m.fin.profit_inr != null ? Number(m.fin.profit_inr) : m.inv - m.cost
   return (
     <p className="flex flex-wrap gap-x-5 gap-y-1 text-[13px] text-body" data-testid="booking-money-line">
-      <span>Invoiced <b className="font-mono text-heading"><RollFigure value={f(m.inv)} /></b></span>
-      <span>Cost from bills <b className="font-mono text-heading"><RollFigure value={f(m.cost)} /></b></span>
-      <span>Profit <b className={`font-mono ${profitTone(profit)}`}><RollFigure value={f(profit)} /></b></span>
+      <span>{m.fin && Number(m.fin.proforma_inr) > 0 ? 'Invoiced, proformas included' : 'Invoiced'} <b className="font-mono text-heading"><RollFigure value={f(m.inv)} /></b></span>
+      <span>{m.fin ? 'Cost from line and vendor bills' : 'Cost from bills'} <b className="font-mono text-heading"><RollFigure value={f(m.cost)} /></b></span>
+      {m.fin && !m.fin.complete
+        ? <span data-testid="booking-money-open">Profit <b className="text-heading">Not complete</b>{m.fin.missing?.length ? <span className="text-muted">, missing: {m.fin.missing.join(', ')}</span> : null}</span>
+        : <span>Profit <b className={`font-mono ${profitTone(profit)}`}><RollFigure value={f(profit)} /></b></span>}
       <span className="text-muted">before GST</span> <AdminOnlyTag />
     </p>
   )

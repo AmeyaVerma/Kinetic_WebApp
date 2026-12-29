@@ -1,3 +1,4 @@
+import { isOwed } from '../../lib/outstandingByCustomer'
 import { DocDropCard } from '../home/DocDropCard'
 import { withWish } from '../../lib/season'
 import { InHero } from '../ui/heroSlot'
@@ -310,15 +311,15 @@ export async function loadAdminMoney(bookings: OpsBooking[], free: FreeRow[], rk
 
 /** RKS (Ameya 20 Dec): what customers still owe on drafts and Tax Invoices, the same figure as Finance > Invoice payments > Outstanding payments.
  *  Card review (20 Dec): also the proformas still open, for their own card. ShippingDesk data only (Ameya: no Zoho outside Finance). */
-export async function loadRksOutstanding(rks = false): Promise<{ inr: number; usd: number; n: number; customers: number; pf: { n: number; inr: number; usd: number }; parts?: CustomersOwe['parts']; agents?: CustomersOwe['agents'] } | null> {
+export async function loadRksOutstanding(rks = false): Promise<{ inr: number; usd: number; n: number; customers: number; pf: { n: number; inr: number; usd: number }; parts?: CustomersOwe['parts']; agents?: CustomersOwe['agents']; held?: CustomersOwe['held'] } | null> {
   // F62 (25 Dec): one figure for Home, Invoicing, Finance and the Company report, with its parts; the invoices that stand only in Zoho are a line of their own
   if (rks) {
     const o = await customersOwe()
-    return o && { inr: Number(o.inr), usd: 0, n: o.n, customers: o.customers, pf: { n: o.parts.proforma?.n ?? 0, inr: Number(o.parts.proforma?.inr ?? 0), usd: 0 }, parts: o.parts, agents: o.agents }
+    return o && { inr: Number(o.inr), usd: 0, n: o.n, customers: o.customers, pf: { n: o.parts.proforma?.n ?? 0, inr: Number(o.parts.proforma?.inr ?? 0), usd: 0 }, parts: o.parts, agents: o.agents, held: o.held }
   }
   const { data, error } = await supabase.rpc('rks_invoice_report', { p_include_test: false })
   if (error) return null
-  const open = ((data as { balance: number; currency: string; party_id: string | null; party_name: string | null; doc: string | null }[] | null) ?? []).filter((r) => Number(r.balance) > 0.005)
+  const open = ((data as { balance: number; currency: string; party_id: string | null; party_name: string | null; doc: string | null; pay_status?: string | null }[] | null) ?? []).filter(isOwed)
   // rks_invoice_report names a proforma 'Proforma' since SQL 2720 ('Draft' before); both kept
   const pf = open.filter((r) => r.doc === 'Draft' || r.doc === 'Proforma')
   return {
@@ -461,7 +462,7 @@ function AdminHome({ cards, kl }: { cards: HomeCards; kl?: KlHomeParts }) {
           {/* Ameya (20 Dec): on RKS this card is Outstanding payments, the same total as that report, and opens it */}
           {rksCo ? (
             <Stat label="Outstanding payments" value={owed === undefined ? undefined : owed === null ? '—' : inr(owed.inr)} tone={owed && owed.n ? 'danger' : undefined}
-              note={owed === null ? 'Could not load' : owed ? `${plural(owed.n, 'invoice')} · ${plural(owed.customers, 'customer')}${owed.usd ? ` · ${usd(owed.usd)}` : ''}` : ''} to={'/finance/invoice-payments?iview=outstanding'} />
+              note={owed === null ? 'Could not load' : owed ? `${plural(owed.n, 'invoice')} · ${plural(owed.customers, 'customer')}${owed.usd ? ` · ${usd(owed.usd)}` : ''}` : ''} to={'/accounts?tab=reports&iview=outstanding'} />
           ) : (
             <Stat label="Overdue receivables" value={ready ? inr(money!.overdueInr) : undefined} tone={ready && money!.overdueN ? 'danger' : undefined}
               note={ready ? `${plural(money!.overdueN, 'invoice')}${money!.overdueUsd ? ` · ${usd(money!.overdueUsd)}` : ''}` : ''} to={'/accounts?tab=ageing'} />

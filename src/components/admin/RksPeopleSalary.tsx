@@ -9,7 +9,7 @@ import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { useAccess } from '../../lib/access'
 import { askText } from '../ui/askText'
 import { companyKindOf } from '../../lib/companyKind'
-import { fmtDateTime } from '../../lib/dates'
+import { fmtDateTime, istDay } from '../../lib/dates'
 import { downloadPayslip, monthLabel } from './payslipPdf'
 import { useCompanyKind } from '../../lib/company'
 
@@ -28,7 +28,7 @@ const str = (v: unknown) => (typeof v === 'string' ? v : '')
 export const designationOf = (e: EmpRow) => str(e.data?.designation)
 export const isNoLogin = (e: EmpRow) => str(e.data?.platformRole) === 'none'
 const inr = (n: number) => '₹' + n.toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 2 })
-const todayIso = () => new Date().toISOString().slice(0, 10)
+const todayIso = () => istDay(new Date())
 const thisMonth = () => new Date().toISOString().slice(0, 7)
 const missingTable = (m: string) => /does not exist|schema cache|relation .* not/i.test(m)
 const inputCls = 'w-full rounded-input border border-line bg-surface px-3 py-1.5 text-sm'

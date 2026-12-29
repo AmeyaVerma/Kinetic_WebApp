@@ -1,3 +1,5 @@
+import { partyAccount, type AccountDoc } from '../../../lib/partyAccount'
+import { readAll } from '../../../lib/readAll'
 import { SaveView } from '../../list/SaveView'
 import { useBackState } from '../../../lib/backState'
 import { InHero } from '../../ui/heroSlot'
@@ -12,12 +14,13 @@ import { useFeature } from '../../../lib/features'
 import { freightKind, type FreightKind } from '../../../lib/agentRates'
 import { amountIn, AdminTag, LockPage, useIsAdmin } from '../shared'
 import { CustomerStatement } from './PartyStatement'
-import { soaOpen, type SoaOpen } from '../../../lib/customerSoa'
 import { STEPS, agentStep, type Step } from './soaSteps'
 import { CountUp } from '../../ui/motionKit'
 
 const SoaReports = lazy(() => import('../../../pages/soa/SoaPage').then((m) => ({ default: m.SoaPage })))
 
+/** Below zero is money in credit. */
+const owedWord = (cur: string, n: number) => (n < 0 ? `${amountIn(cur, -n, 0)} in credit` : amountIn(cur, n, 0))
 /** Final decisions: the month picker, newest first; last month is the default. */
 const istNow = () => new Date(Date.now() + 5.5 * 3600000)
 const monthsBack = (n: number) => { const d = istNow(); d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() - n); return d.toISOString().slice(0, 7) }
@@ -35,6 +38,7 @@ const istMonth = (ts: string) => new Date(new Date(ts).getTime() + 5.5 * 3600000
 interface M { id: string; agent_id: string; month: string; status: string; currency: string; net_payable: number | null; sent_at: string | null; sent_by: string | null; finalised_by: string | null; carried_to_soa_id: string | null }
 interface L { month_id: string; status: string; overhead: boolean; accepted: boolean }
 interface CM { party_id: string; month: string; status: Step; currency: string }
+interface Open extends AccountDoc { id: string; party_id: string | null; party_name: string | null }
 interface Ship { id: string; agent_ref: string; created_at: string; kind: FreightKind }
 type Counts = { n: number; prepaid: number; collect: number; notSet: number }
 const emptyCounts = (): Counts => ({ n: 0, prepaid: 0, collect: 0, notSet: 0 })
@@ -82,7 +86,7 @@ export function SoaHub() {
         supabase.from('agents').select('id, name').eq('is_test', false).order('name').limit(2000),
         supabase.from('soa_months').select('id, agent_id, month, status, currency, net_payable, sent_at, sent_by, finalised_by, carried_to_soa_id').order('month', { ascending: false }).limit(3000),
         supabase.from('soa_customer_months').select('party_id, month, status, currency').order('month', { ascending: false }).limit(3000),
-        supabase.from('invoices').select('id, party_id, party_name, currency, grand_total, doc_kind, against_invoice_id').eq('type', 'AR').in('doc_kind', ['Tax Invoice', 'Debit Note', 'Credit Note']).not('status', 'in', '("Paid","Cancelled","Void","Draft")').eq('is_test', false).is('deleted_at', null).limit(5000),
+        readAll((f, t) => supabase.from('invoices').select('id, party_id, party_name, currency, total:grand_total, status, paid_at, paid:paid_amount, made_here:made_in_erp, kind:doc_kind, against_invoice_id').eq('type', 'AR').in('doc_kind', ['Tax Invoice', 'Debit Note', 'Credit Note']).not('status', 'in', '("Cancelled","Void","Draft")').eq('is_test', false).is('deleted_at', null).order('id').range(f, t)),
         supabase.from('ff_shipments').select('id, agent_ref, booking_party_id, customer_name, created_at, hbl_freight_terms, mbl_freight_terms, freight_terms, is_test, workflow_status').is('deleted_at', null).limit(20000),
       ])
       type ShipRow = { id: string; agent_ref: string | null; booking_party_id: string | null; customer_name: string | null; created_at: string; hbl_freight_terms: string | null; mbl_freight_terms: string | null; freight_terms: string | null; is_test: boolean | null; workflow_status: string | null }
@@ -104,7 +108,11 @@ export function SoaHub() {
       setAgents((a.data as { id: string; name: string }[]) ?? [])
       const ms = (m.data as unknown as M[]) ?? []
       setCms(c.error ? [] : ((c.data as unknown as CM[]) ?? []))
-      setOpen((inv.data as unknown as SoaOpen[]) ?? [])
+      // kr/066: what is left after payments, TDS and credit notes, the same sum as the ledger, not the full totals
+      const docs = (inv.data as unknown as Open[]) ?? [], got = new Map<string, number>()
+      const rc = await readAll((f, t) => supabase.from('invoice_receipts').select('invoice_id, amount, tds_amount, round_off').is('voided_at', null).order('id').range(f, t))
+      for (const r of (rc.data as { invoice_id: string; amount: number; tds_amount: number | null; round_off: number | null }[] | null) ?? []) got.set(r.invoice_id, (got.get(r.invoice_id) ?? 0) + Number(r.amount) + Number(r.tds_amount ?? 0) + Number(r.round_off ?? 0))
+      setOpen(docs.map((d) => ({ ...d, settled: got.get(d.id) ?? null })))
       const mids = ms.map((x) => x.id)
       const ls: L[] = []
       for (let i = 0; i < mids.length; i += 100) {
@@ -184,18 +192,21 @@ export function SoaHub() {
   const custRows = useMemo(() => {
     const by = new Map<string, { id: string; name: string; inr: number; usd: number; n: number; bookings: number }>()
     for (const b of booked) by.set(b.party_id, { id: b.party_id, name: b.name || '—', inr: 0, usd: 0, n: 0, bookings: b.n })
-    for (const o of soaOpen(open)) {
-      if (!o.party_id) continue
+    const mine = new Map<string, Open[]>()
+    for (const o of open) if (o.party_id) mine.set(o.party_id, [...(mine.get(o.party_id) ?? []), o])
+    for (const [party_id, docs] of mine) {
+      const sums = partyAccount(docs, kinetic), o = { party_id, party_name: docs[0].party_name }, unpaid = sums.reduce((a, x) => a + x.unpaid, 0)
+      if (!unpaid && !sums.some((x) => Math.abs(x.left) > 0.005)) continue
       const r = by.get(o.party_id) ?? { id: o.party_id, name: o.party_name ?? '—', inr: 0, usd: 0, n: 0, bookings: 0 }
       if (r.name === '—' && o.party_name) r.name = o.party_name
-      if (o.currency === 'INR') r.inr += o.left; else if (o.currency === 'USD') r.usd += o.left
-      if (o.left > 0.005) r.n++
+      for (const x of sums) if (x.currency === 'INR') r.inr = x.left; else if (x.currency === 'USD') r.usd = x.left
+      r.n = unpaid
       by.set(o.party_id, r)
     }
     // owing customers first (largest first), then the rest by name
     return [...by.values()].filter((r) => r.name.toLowerCase().includes(q.toLowerCase()))
       .sort((a, b) => (b.inr + b.usd * 80) - (a.inr + a.usd * 80) || a.name.localeCompare(b.name)).map((r) => ({ ...r, latest: cms.find((c) => c.party_id === r.id && c.month.slice(0, 7) === ym) }))
-  }, [open, booked, cms, q, ym])
+  }, [open, booked, cms, q, ym, kinetic])
 
   if (!allowed) return <LockPage title="SOA" what="SOA" />
   if (!months) return <Loading />
@@ -216,11 +227,11 @@ export function SoaHub() {
           {kinetic && <Link to="/soa/nvocc" className="rounded-btn border border-border px-3 py-1.5 text-[12px] font-medium text-text hover:bg-accent-tint">NVOCC agent settlement</Link>}
           {tab !== 'reports' && (
             <>
-              <label className="flex items-center gap-1.5 text-[12px] text-text-muted">Month
+              {tab !== 'customers' && <label className="flex items-center gap-1.5 text-[12px] text-text-muted">Month
                 <select value={ym} onChange={(e) => { setYm(e.target.value); setStepPick(null) }} className="h-8 rounded-input border border-border bg-surface px-2 text-[13px] text-text">
                   {MONTH_CHOICES.map((m) => <option key={m} value={m}>{monthTitle(m)}</option>)}
                 </select>
-              </label>
+              </label>}
               <input value={q} onChange={(e) => setQ(e.target.value)} aria-label={tab === 'customers' ? 'Search a customer' : 'Search an agent'} placeholder={tab === 'customers' ? 'Search a customer' : 'Search an agent'} className="h-8 w-56 rounded-input border border-border bg-surface px-3 text-[13px] text-text" /><SaveView />
             </>
           )}
@@ -304,8 +315,8 @@ export function SoaHub() {
                       <span className="block truncate font-semibold text-text">{r.name}</span>
                       <span className="block text-[12px] text-text-muted">{r.bookings ? `${r.bookings} booking${r.bookings === 1 ? '' : 's'}` : 'No bookings'}{r.n ? ` · ${r.n} unpaid invoice${r.n === 1 ? '' : 's'}` : ''}</span>
                     </span>
-                    {(r.inr > 0 || r.usd > 0)
-                      ? <span className="shrink-0 text-right font-mono text-[12px] text-text">{r.inr ? amountIn('INR', r.inr, 0) : ''}{r.inr && r.usd ? <br /> : null}{r.usd ? amountIn('USD', r.usd, 0) : ''}</span>
+                    {(r.inr || r.usd)
+                      ? <span className="shrink-0 text-right font-mono text-[12px] text-text">{r.inr ? owedWord('INR', r.inr) : ''}{r.inr && r.usd ? <br /> : null}{r.usd ? owedWord('USD', r.usd) : ''}</span>
                       : r.latest ? <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11.5px] font-semibold ${PILL[r.latest.status]}`}>{r.latest.status}</span> : null}
                   </button>
                 )

@@ -13,7 +13,7 @@ import { ALL_FROM, ALL_TO, staffAp, staffAr, staffArWithGroup, staffReceipts, zo
 import { useSimpleView } from '../../../lib/simpleView'
 import { useCompanyKind } from '../../../lib/company'
 import { featureOn, useFeature } from '../../../lib/features'
-import { customersOwe, type CustomersOwe } from '../../../lib/customersOwe'
+import { heldWords, customersOwe, type CustomersOwe } from '../../../lib/customersOwe'
 import { OWED_WORD } from '../../../lib/companyReport'
 import { ZohoLateCard } from './ZohoLateCard'
 import { ZohoOpenCard } from './ZohoOpenCard'
@@ -228,7 +228,7 @@ export function FinanceOverview() {
             sub={noZoho && !ap?.length ? 'Nothing open on the invoices entered here. Zoho bills are not connected' : noZoho ? `${ap!.length} vendor and port invoices entered here. Zoho bills are not connected` : ap ? `${ap.length} open bills · ${creditors?.length ?? 0} vendors` : undefined} onOpen={() => go('/finance/payables')} />}
           {seeAr && <BandFigure label={`Collected, ${periodWord}`} value={collectedText}
             sub={periodReceipts ? `${periodReceipts.length} payments recorded` : undefined} onOpen={() => go('/finance/reports/payments-received')} />}
-          {seeAr && <BandFigure label="Days to collect" value={avgDays == null ? 'None yet' : `${avgDays} days`} sub="Average, this financial year" onOpen={() => go('/finance/reports/collection-speed')} />}
+          {seeAr && <BandFigure label="Days to collect" value={avgDays == null ? 'None yet' : `${avgDays} days`} sub="From the approved proforma, average this year" onOpen={() => go('/finance/reports/collection-speed')} />}
         </div>
       </section>
 
@@ -346,6 +346,7 @@ export function StaffReceivables() {
   const rks = useCompanyKind() !== 'fedrex' // Kinetic too (SQL 3581): one definition of what customers owe
   const feed = useFeed(() => staffArWithGroup(), [])
   const view = lp.view === 'invoice' ? 'invoice' : 'customer'
+  const held = useHeld()
   return (
     <div className="space-y-4" data-testid="finance-staff-receivables">
       <FeedView feed={feed}>
@@ -365,6 +366,7 @@ export function StaffReceivables() {
               </div>
               {rks && <OwedPartsLine rows={list} group={lp.age || lp.party || q ? [] : group} />}
               {rks && !lp.age && !lp.party && !q && <OwedBesides />}
+              {rks && !lp.age && !lp.party && !q && !!held?.n && <p className="text-[13px] text-text-2" data-testid="receivables-held"><Link className="text-link underline" to="/accounts?tab=reports&iview=outstanding">Not counted</Link>: {inr(Number(held.inr))} on {heldWords(held)}.</p>}
               <Panel title="Ageing" right={<span className="text-[11px] text-text-muted">Click a part to filter</span>}><AgeStrip data={age} active={lp.age} onPick={(b) => lp.set('age', b)} /></Panel>
               <div className="flex flex-wrap items-center gap-2">
                 <Seg value={view} options={[['customer', 'By customer'], ['invoice', 'By invoice']]} onChange={(v) => lp.set('view', v === 'customer' ? null : v)} />
@@ -383,6 +385,13 @@ export function StaffReceivables() {
       </FeedView>
     </div>
   )
+}
+
+/** kr/066: the unpaid proformas without approval, which are not in the open balance (SQL 4032). */
+function useHeld() {
+  const [h, setH] = useState<CustomersOwe['held']>()
+  useEffect(() => { let live = true; void customersOwe().then((o) => { if (live) setH(o?.held) }, () => undefined); return () => { live = false } }, [])
+  return h
 }
 
 /** Kinetic (SQL 3645): the balance as freight and NVOCC and in its own currencies, and, for Admins, what agents owe on their statements, which is never in it. */

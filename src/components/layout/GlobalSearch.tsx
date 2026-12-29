@@ -1,3 +1,6 @@
+import { approvalStates, askedOf } from '../../lib/invoiceApprovalStates'
+import { proformaState } from '../../lib/proformaState'
+import { istDay } from '../../lib/dates'
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { useAccess } from '../../lib/access'
 import { loadRequestDates, sortNewestFirst } from '../../lib/bookingOrder'
@@ -193,7 +196,7 @@ export function GlobalSearch({ wide = false }: { /** the big box of the Everythi
             .limit(cap),
           rks && !canSeeInvoices ? none : supabase
             .from('invoices')
-            .select('id, invoice_no, erp_ref, type, status, booking_id, ff_shipment_id, customer_po_number, bookings(booking_ref), ff_shipments(ref)')
+            .select('id, invoice_no, erp_ref, type, doc_kind, made_in_erp, locked_at, due_date, status, booking_id, ff_shipment_id, customer_po_number, bookings(booking_ref), ff_shipments(ref)')
             .or(rks ? `invoice_no.ilike.%${safe}%,erp_ref.ilike.%${safe}%,customer_po_number.ilike.%${safe}%` : `invoice_no.ilike.%${safe}%,erp_ref.ilike.%${safe}%`)
             .limit(cap),
           rks ? supabase
@@ -256,11 +259,14 @@ export function GlobalSearch({ wide = false }: { /** the big box of the Everythi
           to: `/nvocc/${r.bookings?.booking_ref ?? r.booking_id}`,
         }))
 
+        // kr/066: a proforma says where its approval stands, the same words as the Invoicing list
+        const pfIds = rks ? ((invs.data as any[]) ?? []).filter((r) => r.type === 'AR' && r.doc_kind === 'Proforma' && r.made_in_erp && !r.locked_at).map((r) => String(r.id)) : []
+        const asked = await approvalStates(pfIds)
         const invHits: Hit[] = ((invs.data as any[]) ?? []).map((r) => ({
           id: r.id,
           group: 'Invoices' as const,
           title: r.invoice_no ?? r.erp_ref,
-          subtitle: [r.type, r.status, r.bookings?.booking_ref ?? r.ff_shipments?.ref, r.customer_po_number ? `PO ${r.customer_po_number}` : ''].filter(Boolean).join(' · '),
+          subtitle: [r.type, (rks ? proformaState(r, undefined, askedOf(asked, r.id), istDay(new Date())) : null) ?? r.status, r.bookings?.booking_ref ?? r.ff_shipments?.ref, r.customer_po_number ? `PO ${r.customer_po_number}` : ''].filter(Boolean).join(' · '),
           to: r.ff_shipment_id ? `/freight/${r.ff_shipments?.ref ?? r.ff_shipment_id}?tab=invoicing` : r.bookings?.booking_ref ? `/nvocc/${r.bookings.booking_ref}` : '/accounts',
         }))
 
@@ -345,7 +351,7 @@ export function GlobalSearch({ wide = false }: { /** the big box of the Everythi
         to: b.module === 'nvocc' ? `/nvocc/${b.id}` : `/freight/${b.id}`,
       }))
 
-    const today = new Date().toISOString().slice(0, 10), day = (d: string | null) => shortDay(d, today)
+    const today = istDay(new Date()), day = (d: string | null) => shortDay(d, today)
     const smartHits: Hit[] = (smart?.rows ?? []).map((b) => ({
       id: b.id, group: smart?.near ? 'Closest bookings' as const : 'Matching bookings' as const, title: b.ref,
       subtitle: [b.customer, `${b.pol || '—'} → ${b.pod || '—'}`, ...(b.how ?? []).slice(0, 2).map((h) => `${h.label} ${h.value}`)].filter(Boolean).join(' · '),

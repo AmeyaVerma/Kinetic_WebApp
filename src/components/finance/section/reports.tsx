@@ -3,7 +3,7 @@ import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-r
 import { ChevronRight } from 'lucide-react'
 import { Bars, Panel, RankBars, VIZ } from '../../reports/ops/Charts'
 import { monthShort } from '../../reports/ops/opsReportData'
-import { amountIn } from '../shared'
+import { amountIn, useIsAdmin } from '../shared'
 import {
   agentScorecard, cashForecast, customerProfit, fxGainLoss, gpPerTeu, leakage, marginAlerts, overdueAsOf, sumSplit, unbilledJobs,
   type AgentScoreRow, type CashForecastRow, type CustomerProfitRow, type FxRow, type GpPerTeuRow, type InvoiceLite, type LeakageRow, type MarginAlertRow, type Money, type ShowIn, type UnbilledJob,
@@ -322,13 +322,14 @@ function TdsReport() {
 /* ── Live reports (on file today) ────────────────────────────────────────────── */
 
 function UnbilledJobsReport() {
-  const rks = useCompanyKind() === 'rks', one = useFeature('unbilled_one_list') && !rks
+  const rks = useCompanyKind() === 'rks', one = useFeature('unbilled_one_list') && !rks, admin = useIsAdmin()
   const [part, setPart] = useState<Map<string, string>>(new Map())
   useEffect(() => { if (!one) return; let live = true; void loadUnbilled().then((r) => { if (live) setPart(new Map((r ?? []).map((u) => [u.booking_id, missingWord(u) || 'Freight and local invoice to make']))) }); return () => { live = false } }, [one])
   const f = useFinanceFilters()
   const go = useFinanceNav()
+  // the database gives staff no profit: the column goes, instead of a red 0 on every line; and
   // at Kinetic a booking with no rate typed has no estimate: it reads as empty, not as a profit of 0
-  const gpOf = (r: UnbilledJob) => (one && !r.estimatedGp?.inr ? null : r.estimatedGp)
+  const gpOf = (r: UnbilledJob) => ((one || !admin) && !r.estimatedGp?.inr ? null : r.estimatedGp)
   const rows = useFeed(() => unbilledJobs(f.query, f.today), [f.query.company, f.query.from, f.query.to, f.today])
   return (
     <div className="space-y-3">

@@ -6,7 +6,7 @@ import { supabase } from '../../lib/supabaseClient'
 import { AGE_LABELS, buildStatement, type StInvoice, type StReceipt, type StTable } from '../../lib/statement'
 import { downloadCsv } from '../../lib/csv'
 import { logExport } from '../../lib/exportLog'
-import { fmtDate } from '../../lib/dates'
+import { fmtDate, istDay } from '../../lib/dates'
 import { money } from '../../lib/invoiceCalc'
 import { useCompanyKind } from '../../lib/company'
 
@@ -14,7 +14,7 @@ import { useCompanyKind } from '../../lib/company'
 export function CustomerStatement({ partyId, partyName }: { partyId: string; partyName: string }) {
   // Kinetic (21 Dec, Siddharth): the statement follows the party's Ledger, so drafts, cancelled, void and test documents stay off it, as they do on the Ledger tab.
   const sameAsLedger = useCompanyKind() === 'kinetic'
-  const today = new Date().toISOString().slice(0, 10)
+  const today = istDay(new Date())
   const [from, setFrom] = useBackState('customer-statement.from', `${today.slice(0, 4)}-04-01`)
   const [to, setTo] = useBackState('customer-statement.to', today)
   const [tables, setTables] = useState<StTable[] | null>(null)

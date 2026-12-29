@@ -8,7 +8,7 @@ import { Modal } from '../../components/ui/Modal'
 import { AdminOnlyTag, useIsAdminView } from '../../components/ui/AdminOnlyTag'
 import { useAccess } from '../../lib/access'
 import { useKlMoney } from '../../lib/klMoney'
-import { fmtDate, fmtDateTime } from '../../lib/dates'
+import { fmtDate, fmtDateTime, istDay } from '../../lib/dates'
 import { displayContainerNo, normaliseContainerNo, FLEET_STATUS_LABEL } from '../../lib/klDomain'
 import { loadEvents, loadFleet, type KlBox, type KlEvent, GROUP_CHIP } from './klFleet'
 import { eventLabel } from './klMoveLabels'
@@ -61,7 +61,7 @@ export function BoxPage() {
       if (!r?.clock_start) return
       let amount: number | null = null
       if (money.seesAmounts) {
-        const a = await supabase.rpc('kl_dnd_amount', { p_booking: bookingId, p_container: boxId, p_from: r.clock_start, p_to: r.clock_end ?? new Date().toISOString().slice(0, 10) })
+        const a = await supabase.rpc('kl_dnd_amount', { p_booking: bookingId, p_container: boxId, p_from: r.clock_start, p_to: r.clock_end ?? istDay(new Date()) })
         amount = a.error ? null : Number(a.data ?? 0)
       }
       if (alive) setDbClock({ start: r.clock_start, end: r.clock_end, daysUsed: r.days_used, freeDays: r.free_days, chargeableDays: r.chargeable_days, amount, currency: 'USD' })

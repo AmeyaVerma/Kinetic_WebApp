@@ -1,3 +1,4 @@
+import { askedOf } from '../../lib/invoiceApprovalStates'
 import { useBackState } from '../../lib/backState'
 import { useCompanyKind, useFfKind, useRksLook } from '../../lib/company'
 import { useAccess } from '../../lib/access'
@@ -18,7 +19,9 @@ import { PurchaseInvoicesPanel } from './PurchaseInvoicesPanel'
 import { KIND_WORD, PurchaseDocs, PurchaseRow, usePurchaseDocs, usePurchaseRun, type PurchaseDoc } from './PurchaseDocs'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { fmtDate } from '../../lib/dates'
-import { money, type EditorLine } from '../../lib/invoiceCalc'
+import type { EditorLine } from '../../lib/invoiceCalc'
+import { owedAmount } from '../../lib/outstandingByCustomer'
+import { istDay } from '../../lib/dates'
 import type { InvoiceItem } from './ItemSearch'
 import { EmptyState } from '../ui/EmptyState'
 import { ZohoLastRun } from './ZohoLastRun'
@@ -304,8 +307,8 @@ export function InvoicingPanel({
   // K16: our own ERP number shows at once; a linked Zoho number is only a second reference
   const numberOf = (i: InvoiceRow) => i.erp_ref ?? i.invoice_no ?? i.zoho_invoice_number ?? '—'
   // "INV-2026-0412", "Draft · ERP-0098", "BILL-7781 (vendor)", "CN-2026-0031 for INV-2026-0412" (a note that is not created yet is a draft too)
-  // a Kinetic proforma says where its money and its approval stand, not "Draft"
-  const klState = (i: InvoiceRow) => (klCo ? proformaState(i, bal.get(i.id) ?? pfBal.get(i.id), appr.get(i.id)?.request?.status) : null)
+  // a proforma of RKS or Kinetic says where its money and its approval stand, not "Draft"
+  const klState = (i: InvoiceRow) => (klCo || isRksKind ? proformaState(i, bal.get(i.id) ?? pfBal.get(i.id), askedOf(appr, i.id), istDay(new Date())) : null)
   const reference = (i: InvoiceRow) => {
     const draft = !i.locked_at && i.made_in_erp && !klState(i)
     const base = draft ? `Draft · ${i.erp_ref ?? i.invoice_no}` : i.type === 'AP' || i.doc_kind === 'Vendor Bill' ? `${i.invoice_no ?? i.erp_ref ?? '—'} (vendor)` : numberOf(i)
@@ -457,9 +460,9 @@ export function InvoicingPanel({
                   </td>
                   <td className="px-3 py-2.5 text-[13px]">{fmtDate(i.invoice_date)}</td>
                   <td className="px-3 py-2.5 text-[13px]">{i.party_name}</td>
-                  <td className="px-3 py-2.5 text-right font-mono text-[13px]">{money(Number(i.subtotal))}</td>
-                  <td className="px-3 py-2.5 text-right font-mono text-[13px]">{money(Number(i.tax_total))}</td>
-                  <td className="px-3 py-2.5 text-right font-mono text-[13px]">{money(Number(i.grand_total ?? i.total_inr))}</td>
+                  <td className="px-3 py-2.5 text-right font-mono text-[13px]">{owedAmount(i.currency ?? 'INR', Number(i.subtotal))}</td>
+                  <td className="px-3 py-2.5 text-right font-mono text-[13px]">{owedAmount(i.currency ?? 'INR', Number(i.tax_total))}</td>
+                  <td className="px-3 py-2.5 text-right font-mono text-[13px]">{i.currency && i.currency !== 'INR' ? `${i.currency} ` : ''}{owedAmount(i.currency ?? 'INR', Number(i.grand_total ?? i.total_inr))}</td>
                   <td className={`px-3 py-2.5 text-[13px] font-semibold ${cls}`}>{st}
                     {(() => { const q = appr.get(i.id)?.request; return q && q.status !== 'Withdrawn' ? <span data-testid="approval-state" className={`mt-0.5 block text-[11px] font-semibold ${toRedo(q) ? 'text-er' : q.status === 'Approved' ? 'text-ok' : 'text-wa'}`}>{stateLine(q)}</span> : null })()}
                     {(() => { const z = zohoState(i); return z ? (
@@ -478,10 +481,10 @@ export function InvoicingPanel({
                         {(i as { customer_po_number?: string | null }).customer_po_number && <span className="rounded-badge bg-surface-2 px-1.5 py-px text-[10px] text-muted" title="Customer PO">PO {(i as { customer_po_number?: string | null }).customer_po_number}{(i as { customer_po_path?: string | null }).customer_po_path ? ' + file' : ''}</span>}
                         {bal.has(i.id) && mayReceipt && (
                           <button className="font-semibold text-link hover:underline" data-testid="invoice-receipts" title="Record or see receipts on this invoice" onClick={() => setReceiptFor({ id: i.id, ref: numberOf(i), currency: i.currency ?? 'INR', total: Number(i.grand_total ?? i.total_inr ?? 0), party: i.party_name })}>
-                            {isRksKind ? ((bal.get(i.id) as number) > 0.005 ? (payWords ? 'Record payment' : `Paid · due ${money(bal.get(i.id) as number)}`) : 'Payments') : payWords ? ((bal.get(i.id) as number) > 0.005 ? 'Record payment' : 'Payments') : <>Receipts{(bal.get(i.id) as number) > 0.005 ? ` · due ${money(bal.get(i.id) as number)}` : i.doc_kind === 'Proforma' ? ' · settled' : ' · paid'}</>}
+                            {isRksKind ? ((bal.get(i.id) as number) > 0.005 ? (payWords ? 'Record payment' : `Paid · due ${owedAmount(i.currency ?? 'INR', bal.get(i.id) as number)}`) : 'Payments') : payWords ? ((bal.get(i.id) as number) > 0.005 ? 'Record payment' : 'Payments') : <>Receipts{(bal.get(i.id) as number) > 0.005 ? ` · due ${owedAmount(i.currency ?? 'INR', bal.get(i.id) as number)}` : i.doc_kind === 'Proforma' ? ' · settled' : ' · paid'}</>}
                           </button>
                         )}
-                        {payWords && (bal.get(i.id) ?? 0) > 0.005 && <span className="whitespace-nowrap text-[12px] text-muted" data-testid="invoice-due">Due {i.currency && i.currency !== 'INR' ? `${i.currency} ` : ''}{money(bal.get(i.id) as number)}</span>}
+                        {payWords && (bal.get(i.id) ?? 0) > 0.005 && <span className="whitespace-nowrap text-[12px] text-muted" data-testid="invoice-due">Due {i.currency && i.currency !== 'INR' ? `${i.currency} ` : ''}{owedAmount(i.currency ?? 'INR', bal.get(i.id) as number)}</span>}
                         {/* 2060 (Ameya 20 Dec): Make Receipt, to the right of Paid / Payments, for a paid Tax Invoice */}
                         <MakeReceiptButton invoiceId={i.id} docKind={i.doc_kind} status={i.status} compact />
                         {i.zoho_invoice_id

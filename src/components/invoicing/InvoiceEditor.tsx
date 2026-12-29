@@ -712,8 +712,9 @@ export function InvoiceEditor({
     return <input aria-label={`${which ?? 'IGST'} % on this invoice`} title={div === 2 ? 'Changes the rate on this invoice only. CGST and SGST stay equal, so the other one changes too.' : 'Changes the rate on this invoice only. The Invoice Items master is not changed.'} type="number" min={0} max={div === 2 ? 50 : 100} step="any" value={shown || ''} placeholder="0" onChange={(e) => patch(l.key, { gstRate: Math.min(100, Math.max(0, Math.round(num(e.target.value) * div * 100) / 100)) })} className={input} style={fitWidth(shown, 5)} />
   }
   const title = row ? (row.doc_kind === 'Proforma' ? 'Sales invoice' : row.doc_kind) : TITLE[docType]
-  const chip = sentLock && row && !isNoteDoc(row.doc_kind) ? (apprWaiting ? ['WAITING FOR APPROVAL', 'bg-was text-wa'] : ['APPROVED PROFORMA', 'bg-oks text-ok'])
-    : !row || !closed ? ['DRAFT', 'bg-was text-wa'] : [row.doc_kind.toUpperCase(), 'bg-oks text-ok']
+  // kr/066: an open proforma says where its approval stands, not DRAFT beside "Approved"
+  const pfWord = row?.doc_kind === 'Proforma' && !closed && coKind !== 'fedrex' && appr && !dirty ? (appr.request?.status === 'Approved' ? 'APPROVED' : appr.request?.status === 'Waiting' ? 'PENDING APPROVAL' : appr.request?.status === 'Rejected' ? 'REJECTED' : appr.hold ? 'NOT SENT FOR APPROVAL' : '') : ''
+  const chip = pfWord ? [`PROFORMA, ${pfWord}`, pfWord === 'APPROVED' ? 'bg-oks text-ok' : 'bg-was text-wa'] : !row || !closed ? ['DRAFT', 'bg-was text-wa'] : [row.doc_kind.toUpperCase(), 'bg-oks text-ok']
 
   // 1520: a created Tax Invoice on a booking that waits for the customer's TDS letter is not shown (no lines, no PDF) until it is in
   if (tdsHeld && row) {

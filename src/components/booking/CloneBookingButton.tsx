@@ -1,3 +1,4 @@
+import { istDay } from '../../lib/dates'
 import { useState } from 'react'
 import { useAccess } from '../../lib/access'
 import { useNavigate } from 'react-router-dom'
@@ -45,7 +46,7 @@ export function useCloneBooking(booking: Booking): { can: boolean; run: () => Pr
         direction: booking.direction,
         bookingPartyId: booking.bookingPartyId,
         bookingPartyName: booking.bookingPartyName,
-        bookingDate: new Date().toISOString().slice(0, 10),
+        bookingDate: istDay(new Date()),
         principal: booking.principal,
         shipper: booking.shipper,
         consignee: booking.consignee,

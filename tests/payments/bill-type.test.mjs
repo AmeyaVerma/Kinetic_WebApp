@@ -22,8 +22,8 @@ assert.deepEqual(['freight', 'local', 'additional_local', 'detention', 'repair']
   assert.deepEqual([inv(), inv({ status: 'Cancelled' }), inv({ deleted_at: '2026-12-01' }), inv({ doc_kind: 'Credit Note' }), inv({ invoice_lines: [{ particulars: 'FREIGHT CERTIFICATE' }] }), inv({ invoice_lines: null, bill_type: 'freight' }), []].map(billsFreight), [true, false, false, false, false, true, false]) }
 // a Kinetic proforma in a list says where its money and its approval stand
 { const p = (bal, asked, o = {}) => proformaState({ type: 'AR', doc_kind: 'Proforma', made_in_erp: true, locked_at: null, status: 'Draft', grand_total: 100, ...o }, bal, asked)
-  assert.deepEqual([p(100, 'Waiting'), p(100, 'Approved'), p(40, 'Approved'), p(0, 'Approved'), p(100, null), p(100, 'Rejected'), p(undefined, 'Approved')], ['Pending approval', 'Unpaid', 'Part paid', 'Paid', null, null, 'Unpaid'])
-  assert.deepEqual([p(0, null, { status: 'Cancelled' }), p(0, null, { doc_kind: 'Tax Invoice' }), p(0, null, { locked_at: 'x' }), p(0, null, { grand_total: 0 })], [null, null, null, null]) }
+  assert.deepEqual([p(100, 'Waiting'), p(100, 'Approved'), p(40, 'Approved'), p(0, 'Approved'), p(100, null), p(100, 'Rejected'), p(undefined, 'Approved')], ['Pending approval', 'Unpaid', 'Part paid', 'Paid', 'Not sent for approval', 'Rejected', 'Unpaid'])
+  assert.deepEqual([p(0, null, { status: 'Cancelled' }), p(0, null, { doc_kind: 'Tax Invoice' }), p(0, null, { locked_at: 'x' }), p(0, null, { grand_total: 0 })], [null, null, null, 'Not sent for approval']) }
 // SQL 4016: a second local invoice starts as an additional one; what counts as the first
 assert.deepEqual([startType(['PORT STORAGE'], false, true), startType([''], true, true), startType(['OCEAN FREIGHT'], false, true), startType(['Detention TEMU1234567'], true, true)], ['additional_local', 'additional_local', 'freight', 'detention']); assert.equal(startType(['THC'], false, true), 'local')
 { const L = (o = {}) => [{ id: 'a', created_at: '2026-12-01T10:00:00Z', doc_kind: 'Tax Invoice', status: 'Paid', made_in_erp: true, invoice_lines: [{ particulars: 'TERMINAL HANDLING' }, { particulars: 'FREIGHT CERTIFICATE' }], ...o }]

@@ -1,3 +1,4 @@
+import { istDay } from '../../lib/dates'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabaseClient'
@@ -66,7 +67,7 @@ export function LineCharges() {
   useEffect(() => { void load() }, [load])
   // line invoices nobody opened yet are read once here, as the invoicing tab does it, so their charges come in too
   useEffect(() => { void supabase.rpc('purchase_docs_list', { p_ff: null, p_booking: null, p_invoice: null, p_all: true }).then(({ data }) => { const docs = (data as { docs?: Parameters<typeof readMissing>[0] } | null)?.docs; if (docs) void readMissing(docs, () => void load()) }) }, [load])
-  const today = new Date().toISOString().slice(0, 10)
+  const today = istDay(new Date())
   const fits = useCallback((r: Route, not = '') => (not === 'line' || !line || r.line === line) && (not === 'pol' || !pol || place(r.pol) === pol) && (not === 'pod' || !pod || place(r.pod) === pod), [line, pol, pod])
   const opts = useMemo(() => { const of = (k: 'line' | 'pol' | 'pod') => [...new Set((rows ?? []).filter((r) => fits(r, k)).map((r) => (k === 'line' ? r.line : place(r[k]))))].sort(); return { line: of('line'), pol: of('pol'), pod: of('pod') } }, [rows, fits])
   if (bad) return <Say bad>{bad}</Say>
