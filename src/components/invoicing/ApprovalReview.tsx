@@ -68,7 +68,7 @@ export function ApprovalReview({ r, onClose, onDone, full, wide = false, onWide,
         {err && <p role="alert" className="text-fs-body font-medium text-danger">{err}</p>}
         {r.for_me ? (
           <DecideBar comment={comment} onComment={setComment} busy={busy} onReject={() => void act(false)} onApprove={() => void act(true)} blocked={pdfErr ? 'Open the invoice first' : !blob ? 'The invoice is still opening' : null} busyWhy="The invoice is still opening"
-            rejecting={<><b className="font-semibold">Reject {r.ref}?</b> {maker} is told{comment.trim() ? ', with your comment' : '. You wrote no comment'}.</>} />
+            rejecting={<><b className="font-semibold">Reject {r.ref ?? 'this proforma'}?</b> {maker} is told{comment.trim() ? ', with your comment' : '. You wrote no comment'}.</>} />
         ) : r.can_comment ? (
           <div className="space-y-2" data-testid="approval-comment-only">
             <p className="text-fs-table text-text-muted">{r.pre_at

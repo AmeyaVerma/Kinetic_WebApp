@@ -26,9 +26,9 @@ export function RecycleList({ onRestored }: { onRestored: () => void }) {
     setRows((data as DeletedRow[]) ?? [])
   }, [])
   useEffect(() => { void reload() }, [reload])
-  const restore = async ({ id, number, doc_kind }: DeletedRow) => {
+  const restore = async ({ id, number, doc_kind, booking_ref }: DeletedRow) => {
     const { error } = await supabase.rpc('restore_invoice', { p_id: id })
-    setAsking(null); setMsg(error ? { text: error.message, bad: true } : { text: `${doc_kind} ${number} is restored. It is back on its booking and in the accounts.`, bad: false })
+    setAsking(null); setMsg(error ? { text: error.message, bad: true } : { text: `${doc_kind} ${number} is restored. It is back ${booking_ref ? `on ${booking_ref} and ` : ''}in the accounts.`, bad: false })
     await reload()
     if (!error) onRestored()
   }

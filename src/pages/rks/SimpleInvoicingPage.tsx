@@ -138,7 +138,7 @@ export function SimpleInvoicingPage() {
   // a laptop has the invoice beside the lists: the one picked, else the first that waits for him
   const besideAsk = ask ?? (pdf ? null : mine[0] ?? null)
   const { wide, onWide, panel } = useWideReview(besideAsk?.id)
-  const room = useRoom()
+  const room = useRoom(true)
   const toggle = (k: string) => setOpenCust((s) => (s.includes(k) ? s.filter((x) => x !== k) : [...s, k]))
   return (
     <div className="space-y-4">

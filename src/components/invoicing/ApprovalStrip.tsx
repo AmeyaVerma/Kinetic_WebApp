@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { APPROVALS_PATH, stateLine, takeBack, toRedo, type ApprovalState } from '../../lib/invoiceApprovals'
 import { ApprovalNotes, ApprovalSteps } from './ApprovalSteps'
 import { checkInvoice, FaultList, type Fault } from './InvoiceFaults'
+import { CHECK_FAILED } from '../../lib/invoiceReason'
 import { useOpsRole } from '../ops/role'
 
 /** On the invoice itself: who has approved it, whose turn it is, and the comment when it came back. Nothing shows until it is sent once. */
@@ -48,7 +49,7 @@ function WithoutComment({ state }: { state: ApprovalState }) {
   const [faults, setFaults] = useState<Fault[]>([])
   useEffect(() => {
     let live = true
-    void checkInvoice(state.invoice_id).then((c) => { if (live) setFaults(c?.faults ?? []) })
+    void checkInvoice(state.invoice_id).then((c) => { if (live) setFaults((c?.faults ?? []).filter((f) => f.topic !== CHECK_FAILED)) })
     return () => { live = false }
   }, [state])
   if (!faults.length) return null
