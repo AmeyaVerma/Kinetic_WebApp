@@ -1,7 +1,7 @@
 import { Document, Page, Text, View, pdf, type DocumentProps } from '@react-pdf/renderer'
 import type { ReactElement, ReactNode } from 'react'
 import type { Fonts } from '../templates/InvoiceDocument'
-import type { DocParty, OpDocSnapshot } from '../opDocSnapshot'
+import { croNoWithVersion, type DocParty, type OpDocSnapshot } from '../opDocSnapshot'
 import { packageLine } from '../../packageTypes'
 import { fmtWeightTotal } from '../format'
 import { CRO_CC_POINTS, CRO_DETENTION_TARIFF } from '../strings/cro'
@@ -103,7 +103,7 @@ export function KlCroDocument({ snapshot: s, f = HELV, dn = 0, lay, watermark }:
   const depotLines = [s.depotAddress.replace(/\n/g, ', '), s.depotAttn && `Attn: ${s.depotAttn}`, [s.depotPhone, s.depotEmail].filter(Boolean).join(' · ')]
   return (
     <Shell s={s} f={f} dn={dn} lay={lay} watermark={watermark} title={KL_CRO.title} sub={KL_CRO.sub}
-      refs={[...(s.croNo ? [['CRO no.', (s.croVersion ?? 1) > 1 ? `${s.croNo} (version ${s.croVersion})` : s.croNo] as [string, string]] : []), ['Booking no.', s.bookingRef], ['Equipment', group], ['Date', ddmmyyyy(s.date)], ['Valid till', ddmmyyyy(s.validTill)]]}>
+      refs={[...(s.croNo ? [['CRO no.', croNoWithVersion(s.croNo, s.croVersion)] as [string, string]] : []), ['Booking no.', s.bookingRef], ['Equipment', group], ['Date', ddmmyyyy(s.date)], ['Valid till', ddmmyyyy(s.validTill)]]}>
       <KlSection title="Release">
         <KlGrid cols={2} cells={[
           { k: 'To (empty depot)', node: <PartyLines name={s.depotName} lines={depotLines} bw={cellInner(2)} /> },

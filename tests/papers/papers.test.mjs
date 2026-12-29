@@ -2,7 +2,7 @@ import assert from 'node:assert'
 import { rksDocFromInvoice } from '../../src/lib/pdf/rksDoc.ts'
 import { totalsOf } from '../../src/lib/ffDocMath.ts'
 import { isoFromTyped } from '../../src/lib/ffDocs.ts'
-import { croGroup, docNotes } from '../../src/lib/pdf/opDocSnapshot.ts'
+import { buildOpDocSnapshot, croGroup, croNoWithVersion, docNotes } from '../../src/lib/pdf/opDocSnapshot.ts'
 import { igmRows } from '../../src/pages/kinetic/klRelease.ts'
 import { blCount, tdrTable } from '../../src/pages/kinetic/klTdr.ts'
 import { ourSoaFiles } from '../../src/pages/kinetic/klSoa.ts'
@@ -28,6 +28,9 @@ eq(totalsOf([{ container_no: 'A', packages: '2', gross: '', net: '' }]).gross, '
 
 // Kinetic papers
 eq(croGroup({ qty: 2, sizeGroup: '40RF' }), '2X40RF')
+eq([croNoWithVersion('B_CRO_5X20', 1), croNoWithVersion('B_CRO_5X20_V2', 2), croNoWithVersion('OLD-7', 2)], ['B_CRO_5X20', 'B_CRO_5X20_V2', 'OLD-7 version 2'])
+const croPaper = (depot) => buildOpDocSnapshot({ docType: 'cro', booking: { bookingRef: 'B', croValidTill: '2026-12-06' }, company: {}, equipmentGroup: '1X20', masters: { depot: { name: 'BOOKING DEPOT' }, cro: { no: 'B_CRO_5X20', version: 1, qty: 5, sizeGroup: '20GP', validUntil: '2030-01-05', releasedTo: '', freeDays: 7, depot } } })
+eq([croPaper({ name: 'CRO DEPOT' }), croPaper(null)].map((x) => [x.depotName, x.equipmentGroup, x.validTill, x.freeDays]), [['CRO DEPOT', '5X20GP', '05-01-2030', '7'], ['BOOKING DEPOT', '5X20GP', '05-01-2030', '7']])
 const snap = (o) => ({ docType: 'can', containers: [{ grossWeight: '100', netWeight: '90', acceptUpto: '' }], freeDays: '14', ...o })
 const bk = (o) => ({ etd: null, grossWeightKg: 100, netWeightKg: 90, ...o })
 eq(docNotes(snap(), bk(), {}, '2026-12-28'), [])

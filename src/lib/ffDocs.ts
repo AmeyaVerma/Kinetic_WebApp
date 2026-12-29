@@ -206,7 +206,8 @@ export function companyBlockOf(r: Record<string, string | null>, kinetic: boolea
     registeredOffice: r.registered_office ?? r.corporate_address ?? '',
     bankName: r.bank_name ?? '', bankAccount: r.bank_account ?? '', bankIfsc: r.bank_ifsc ?? '',
     tagline: r.tagline ?? 'Your Cargo. Our Commitment.',
-    ...(kinetic ? { nameGap: 3.5, mark: 'KINETIC' } : {}),
+    nameGap: 3.5, // the name never touches the address under it
+    ...(kinetic ? { mark: 'KINETIC' } : {}),
   }
 }
 export async function companyLogo(r: Record<string, string | null>): Promise<string | null> {
@@ -361,7 +362,8 @@ export async function buildFcPayload(f: FfShipment): Promise<Omit<FcPayload, 'nu
   if (!freight.length) freight.push(...(await certFreight(f)).lines)
   const cur = 'USD'
   const total = freight.reduce((a, r) => a + num(r.amount), 0)
-  const blDate = f.blDate || onBoard || ''
+  // a day still to come is a plan, not "shipped on board": it stays blank and the window says so
+  const blDate = f.blDate || (onBoard && onBoard <= datePart(new Date().toISOString()) ? onBoard : '')
   return {
     job_no: f.ref,
     shipper_name: nameOf(shipper, f.shipper), shipper_address: addressOf(shipper),

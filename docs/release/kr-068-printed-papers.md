@@ -17,7 +17,7 @@ Freight papers, RKS and Kinetic
 - Arrival notice: free days counted as on the booking (discharge or final port), dates picked in the date field, impossible dates refused, CHA and CFS filled in. Issued again after the ETA changed, the window shows the booking's value beside each box that differs, with one press to use it.
 - The Documents card says Issued or In, with "Issue again".
 - A step that only a file completes is not called late: "File in, tick to confirm".
-- Freight certificate of an import: BL date from the on-board step.
+- Freight certificate of an import: BL date from the on-board step. A day still to come is a plan and is left blank.
 
 Invoices, RKS and Kinetic
 - A rupee line on a USD invoice prints the exchange rate used, not 1.00. Dollar figures are grouped as the words say them.
@@ -41,13 +41,13 @@ None. SQL 4034 was kept free and is not used. Website after 064 to 067, which to
 None.
 
 ## Tested
-In a browser on a local copy with masked data, old build against new build, 29 Dec 2026:
-- PDFs opened and read: CRO, NVOCC arrival notice, off-loading letter, RKS and Kinetic freight arrival notice (first issue and issued again), USD proforma of both companies, customer statement (RKS), booking confirmation, agent SOA of both companies.
-- Screens: amber lines, the question on "Arrival notice sent", the question before "Send to agent", what the DO window says will print blank, a minus credit refused, an impossible date refused, freight certificate BL date, TDR list, house manifest, Documents card, lifecycle step with its file in.
-- `npm run test:papers`, soa, home, kinetic, klAgent, klBackside and `test:bl` pass; tsc and the build pass.
+In a browser on a fresh local copy with masked data, 29 Dec 2026, by a second person:
+- PDFs opened and read: CRO (first issue, version 2), NVOCC arrival notice, onboard confirmation, off-loading letter with "Accept up to" filled, freight arrival notice of both companies (first issue, issued again), USD proforma of both, a rupee tax invoice, customer statement of both, agent SOA of both, ledger of both, booking confirmation, TDR.
+- Screens: no CRO and expired CRO lines, the surveyor line after a save on Shipment, "Use it", an impossible date typed and one kept in an older notice, the question on "Arrival notice sent" (all three answers), the question before "Send to agent" (cancel and send), what the DO window says will print blank, a minus and a zero credit refused, freight certificate BL date of both companies, house manifest CSV, Documents card, lifecycle step with its file in.
+- `npm run test:papers`, `test:bl`, soa, home, kinetic, klAgent and klBackside pass; tsc and the build pass.
 
 ## Not tested
-Mail, real storage, a signed-in portal customer. By code only, not in the browser: the surveyor line after a save on another tab, credit note wording, the ledger PDF, the amber line of an expired CRO.
+Mail, real storage, a signed-in portal customer, the DO issued from the DO desk. By code only: the credit note paper and the message after making a note.
 
 ## Undo
 Website back to the release before. Nothing in the database to undo.

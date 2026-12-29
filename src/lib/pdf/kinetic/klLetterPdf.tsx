@@ -13,7 +13,7 @@ function Letter({ l, co, f }: { l: ConfirmationLetter; co: KlCompany; f: Fonts }
       <Ctx.Provider value={{ f, dn: 0 }}>
         <Page size="A4" style={PAGE_STYLE(f, 0)}>
           <KlLetterhead co={co} />
-          <KlTitle title="BOOKING CONFIRMATION" sub={l.customer} refs={[['Booking number', l.bookingRef], ['Date', today]]} />
+          <KlTitle title="BOOKING CONFIRMATION" sub={l.customer} refs={[['Booking no.', l.bookingRef], ['Date', today]]} />
           <KlSection title="Your booking"><KlGrid cols={2} cells={l.rows.map(([k, v]) => ({ k, v }))} /></KlSection>
           {l.cutoffs.length > 0 && <KlSection title="Cut-off dates"><KlGrid cols={Math.min(4, l.cutoffs.length)} cells={l.cutoffs.map(([k, v]) => ({ k, v }))} /></KlSection>}
           {l.cutoffs.length > 0 && <KlNote>Please deliver the cargo within the cut-off dates above. Late arrival may mean the container is rolled to the next sailing.</KlNote>}

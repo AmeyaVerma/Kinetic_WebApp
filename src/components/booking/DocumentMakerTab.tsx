@@ -27,6 +27,7 @@ import {
 import {
   buildOpDocSnapshot,
   croGroup,
+  croNoWithVersion,
   docNotes,
   equipmentGroups,
   missingDocFields,
@@ -306,7 +307,7 @@ export function DocumentMakerTab({ booking, onlyOwnDirection, croLine, only, onC
     // their full address blocks.
     try { setMasters(await loadOpMasters(booking)) } catch (e) { setError(e instanceof Error ? e.message : 'The booking could not be read just now. Try again.') }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- read again when what they point at changes, not on every keystroke
-  }, [dbId, booking.depotId, booking.returnDepotId, booking.surveyorRefId, booking.chaId, booking.freeDays])
+  }, [dbId, booking.depotId, booking.returnDepotId, booking.surveyorRefId, booking.chaId, JSON.stringify(booking.freeDays ?? null), booking.freeDaysCheckedAt])
 
   useEffect(() => {
     load()
@@ -430,7 +431,7 @@ export function DocumentMakerTab({ booking, onlyOwnDirection, croLine, only, onC
 
   const codeFor = (snap: OpDocSnapshot) =>
     snap.docType === 'cro'
-      ? (snap.croNo ? snap.croNo.replace(`${booking.bookingRef}_`, '') + ((snap.croVersion ?? 1) > 1 ? `_V${snap.croVersion}` : '') : 'CRO_' + snap.equipmentGroup).replace(/[^A-Za-z0-9_-]+/g, '-')
+      ? (snap.croNo ? croNoWithVersion(snap.croNo, snap.croVersion, '_V').replace(`${booking.bookingRef}_`, '') : 'CRO_' + snap.equipmentGroup).replace(/[^A-Za-z0-9_-]+/g, '-')
       : snap.docType === 'do'
         ? 'DO'
         : snap.docType === 'can'
@@ -997,7 +998,8 @@ export function DocumentMakerTab({ booking, onlyOwnDirection, croLine, only, onC
 
           <VersionHistory
             rows={versions.filter(
-              (v) => v.doc_type === open.type && (v.equipment_group ?? '') === openGroup,
+              // every CRO paper of the booking: one made before a re-issue has another count in its group
+              (v) => v.doc_type === open.type && (open.type === 'cro' && cro ? true : (v.equipment_group ?? '') === openGroup),
             )}
           />
 

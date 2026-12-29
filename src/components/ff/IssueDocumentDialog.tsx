@@ -28,7 +28,7 @@ type FcBody = Omit<FcPayload, 'number' | 'issue_date' | 'issued_by' | 'issued_at
 
 /** The booking's own value under a box that holds another one, with one press to take it. */
 const FromBooking = ({ value, base, show = base, onUse, name }: { value: string; base?: string; /** the base as it prints */ show?: string; onUse: (v: string) => void; name: string }) => base === undefined || value.trim() === base.trim() ? null : base.trim()
-  ? <p className="mt-0.5 text-[11px] text-wa">The booking says {show}. <button type="button" className="font-semibold underline" aria-label={`Use the booking's value for ${name}`} onClick={() => onUse(show ?? base)}>Use it</button></p>
+  ? <p className="mt-0.5 text-[11px] text-amber-800 dark:text-amber-200">The booking says {show}. <button type="button" className="font-semibold underline" aria-label={`Use the booking's value for ${name}`} onClick={() => onUse(show ?? base)}>Use it</button></p>
   : <p className="mt-0.5 text-[11px] text-muted">The booking has nothing here.</p>
 /** Where the count of the free days starts; an issued notice keeps its own until the booking's is taken. */
 const countFrom = (b: CanBody) => ({ discharge_iso: b.discharge_iso, free_from: b.free_from, free_time_est: b.free_time_est })
@@ -48,14 +48,18 @@ const Field = ({ label, value, onChange, wide, hint, base }: FieldProps) => (
 /** A date of the paper, typed in the date box of the app; it stands on the paper as DD/MM/YYYY. What is no date is said there and never reaches the paper. */
 const DayField = ({ label, value, onChange, base, onBad }: FieldProps & { onBad: (bad: boolean) => void }) => {
   const [bad, setBad] = useState(false)
+  const say = (b: boolean) => { setBad(b); onBad(b) }, iso = isoFromTyped(value)
+  // an older notice can hold text that is no date: the box cannot show it, so it is said and never printed again
+  const odd = !!value.trim() && !iso
+  useEffect(() => { say(odd) }, [value]) // eslint-disable-line react-hooks/exhaustive-deps -- a new value, typed or taken from the booking, is judged once
   return (
     <div>
       <div className="block text-[11px] text-muted">
         {label}
-        <DateInput aria-label={plain(label)} className="mt-0.5" value={isoFromTyped(value)} onChange={(v) => onChange(v ? fmtDate(v) : '')} onBad={(b) => { setBad(b); onBad(b) }} />
+        <DateInput aria-label={plain(label)} className="mt-0.5" value={iso} onChange={(v) => onChange(v ? fmtDate(v) : '')} onBad={(b) => { if (!b && odd) onChange(''); say(b) }} />
       </div>
-      {bad && <p role="status" className="mt-0.5 text-[11px] text-wa">This is not a date. Type it as DD/MM/YYYY.</p>}
-      <FromBooking value={isoFromTyped(value) || value} base={base && (isoFromTyped(base) || base)} show={base} onUse={onChange} name={plain(label)} />
+      {bad && <p role="status" className="mt-0.5 text-[11px] text-amber-800 dark:text-amber-200">{odd ? `"${value}" is not a date.` : 'This is not a date.'} Type it as DD/MM/YYYY.</p>}
+      <FromBooking value={iso || value} base={base && (isoFromTyped(base) || base)} show={base} onUse={(v) => { say(false); onChange(v) }} name={plain(label)} />
     </div>
   )
 }
@@ -86,7 +90,7 @@ export function IssueDocumentDialog({ kind, shipment, onClose, onIssued }: { kin
   const [building, setBuilding] = useState(false)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
-  const [badDays, setBadDays] = useState<Set<string>>(new Set()), badDay = (k: string) => (bad: boolean) => setBadDays((s) => { const n = new Set(s); if (bad) n.add(k); else n.delete(k); return n })
+  const [badDays, setBadDays] = useState<Set<string>>(new Set()), badDay = (k: string) => (bad: boolean) => setBadDays((s) => { if (s.has(k) === bad) return s; const n = new Set(s); if (bad) n.add(k); else n.delete(k); return n })
   const urlRef = useRef<string | null>(null)
 
   useEffect(() => {
@@ -116,6 +120,8 @@ export function IssueDocumentDialog({ kind, shipment, onClose, onIssued }: { kin
           })
         }
       }
+      // what an older notice counts from goes with its own dates; the booking's is offered beside it
+      if (kind === 'CAN' && (draft || prior)) body.free_from = ((draft?.payload ?? prior) as { free_from?: string }).free_from
       if (kind === 'FREIGHT_CERT') {
         // a draft or an earlier certificate from before the rate was entered takes it now
         if (!(body.freight as unknown[] | undefined)?.length) body.freight = (fresh as FcBody).freight
@@ -182,6 +188,7 @@ export function IssueDocumentDialog({ kind, shipment, onClose, onIssued }: { kin
   if (kind === 'FREIGHT_CERT' && fc) {
     if (badDays.size) missing.push(`a real date for ${[...badDays].join(' and ')}`)
     if (!fc.bl_date.trim()) notes.push('Will print blank: B/L date (shipped on board).')
+    else if (isoFromTyped(fc.bl_date) > istDay(new Date())) notes.push(`The B/L date, ${fmtDate(isoFromTyped(fc.bl_date))}, is still to come.`)
   }
   if (kind === 'FREIGHT_CERT' && fc) {
     if (!fc.bl_no.trim()) missing.push('Bill of lading no.')
@@ -215,7 +222,7 @@ export function IssueDocumentDialog({ kind, shipment, onClose, onIssued }: { kin
   const copyText = async () => { const sp = specNow(); if (sp) { await navigator.clipboard.writeText(specToText(sp)); setNote('Text copied to the clipboard.') } }
   const applyEarlier = (i: number) => {
     const b = earlier[i]?.body; if (!b) return
-    if (kind === 'CAN') setCan({ ...(cb as CanBody), ...(b as unknown as CanBody) }); else if (kind === 'FREIGHT_CERT') setFc({ ...(fb as FcBody), ...(b as unknown as FcBody) }); else setGen(b as unknown as GenBody)
+    if (kind === 'CAN') setCan({ ...(cb as CanBody), ...(b as unknown as CanBody), free_from: (b as { free_from?: string }).free_from }); else if (kind === 'FREIGHT_CERT') setFc({ ...(fb as FcBody), ...(b as unknown as FcBody) }); else setGen(b as unknown as GenBody)
     setNote('Started a new draft from an earlier document of this customer. Check every field before issuing.')
   }
 
@@ -298,7 +305,7 @@ export function IssueDocumentDialog({ kind, shipment, onClose, onIssued }: { kin
                   <Field label="Vessel / voyage" value={can.vessel_voyage} base={cb?.vessel_voyage} onChange={setC('vessel_voyage')} />
                   <Field label="IGM no. / date" value={can.igm} base={cb?.igm} onChange={setC('igm')} />
                   <Field label="IGM item no." value={can.igm_item} base={cb?.igm_item} onChange={setC('igm_item')} />
-                  <Field label="Free days (a number)" value={can.free_days_n ?? ''} base={cb?.free_days_n ?? ''} onChange={(v) => setC('free_days_n')(v.replace(/[^0-9]/g, '').slice(0, 3))} hint={can.free_from ? `Counted from the ${can.free_from}` : 'Counted from the discharge date'} />
+                  <Field label="Free days (a number)" value={can.free_days_n ?? ''} base={cb ? cb.free_days_n ?? '' : undefined} onChange={(v) => setC('free_days_n')(v.replace(/[^0-9]/g, '').slice(0, 3))} hint={can.free_from ? `Counted from the ${can.free_from}` : 'Counted from the discharge date'} />
                   <div className="text-[11px] text-muted">{can.free_time_est ? 'Free time ends (est.)' : 'Free time ends'}<p className="mt-0.5 rounded-input border border-line bg-surface-2/50 px-3 py-1.5 text-[13px] text-heading">{deriveFreeTime(can).free_time_ends || '—'}</p><span className="mt-0.5 block text-[10px]">{can.free_time_est ? 'Estimated from the POD ETA until the discharge date (Arrived at POD) is ticked' : can.free_from ? `From the ${can.free_from}` : 'From the discharge date'}; the first day counts</span>{cb && freeEnd(can) !== freeEnd({ ...can, ...countFrom(cb) }) && <FromBooking value={freeEnd(can)} base={freeEnd({ ...can, ...countFrom(cb) })} onUse={() => setCan((c) => c && ({ ...c, ...countFrom(cb) }))} name="Free time ends" />}</div>
                   <Field label="CFS / terminal" value={can.cfs} base={cb?.cfs} onChange={setC('cfs')} />
                   <Field label="Empty return yard" value={can.empty_yard} base={cb?.empty_yard} onChange={setC('empty_yard')} />
@@ -363,7 +370,7 @@ export function IssueDocumentDialog({ kind, shipment, onClose, onIssued }: { kin
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line px-5 py-3">
           <div className="min-w-0 text-xs">
             {kyc?.blocked && <div className="mb-1.5"><KycBlockedLine partyId={kyc.partyId} partyName={kyc.partyName} status={kyc.status} missing={kyc.missing} what="Issuing documents on this booking is" /></div>}
-            {notes.length > 0 && <p role="status" data-testid="doc-notes" className="mb-1 text-wa">{notes.join(' ')}</p>}
+            {notes.length > 0 && <p role="status" data-testid="doc-notes" className="mb-1 text-amber-800 dark:text-amber-200">{notes.join(' ')}</p>}
             {missing.length > 0 ? <p className="text-accent-coral">Cannot issue yet. Missing: {missing.join(', ')}.</p> : <p className="text-muted">Issuing locks this version in the slot. Neither document is signed; both say so.</p>}
             {err && <p className="mt-1 text-accent-coral">{err}</p>}
             {note && !err && <p key={note} className="m-fade mt-1 text-muted">{note === 'Text copied to the clipboard.' && <MTick className="mr-1 inline text-success" />}{note}</p>}

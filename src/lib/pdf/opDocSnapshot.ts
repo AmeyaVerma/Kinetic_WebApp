@@ -225,7 +225,7 @@ export function docNotes(s: OpDocSnapshot, booking: Booking, masters: ResolvedMa
   }
   for (const [k, typed, word] of [['grossWeight', booking.grossWeightKg, 'gross'], ['netWeight', booking.netWeightKg, 'net']] as const) {
     if (!boxes.length || (k === 'netWeight' && s.docType === 'do')) continue
-    const none = boxes.filter((b) => !(n(b[k]) > 0)).length, sum = boxes.reduce((a, b) => a + n(b[k]), 0), kg = (v: number) => v.toLocaleString('en-IN', { maximumFractionDigits: 3 })
+    const none = boxes.filter((b) => !(n(b[k]) > 0)).length, sum = boxes.reduce((a, b) => a + n(b[k]), 0), kg = (v: number) => v.toLocaleString('en-US', { maximumFractionDigits: 3 })
     if (none && (sum || k === 'grossWeight')) out.push(`${none} of ${boxes.length} containers ${none === 1 ? 'has' : 'have'} no ${word} weight.`)
     else if (sum && Number(typed) > 0 && Math.abs(sum - Number(typed)) > 0.5) out.push(`The containers add up to ${kg(sum)} kg ${word}, the booking says ${kg(Number(typed))} kg. The paper prints the containers' total. Correct the wrong one.`)
   }
@@ -267,6 +267,9 @@ export interface ResolvedMasters {
 export interface LiveCro { no: string; version: number; qty: number; sizeGroup: string; validUntil: string | null; releasedTo: string; freeDays: number | null; depot: DepotRecord | null }
 /** "2X40RF": what the CRO releases, as its own number has it, with the box type */
 export const croGroup = (c: LiveCro) => (c.sizeGroup ? `${c.qty}X${c.sizeGroup}` : '')
+
+/** The CRO number with its version, said once: a re-issued number ends in "_V2" already. */
+export const croNoWithVersion = (no: string, version = 1, join = ' version ') => (version > 1 && !new RegExp(`_V${version}$`, 'i').test(no) ? `${no}${join}${version}` : no)
 
 export interface DepotRecord {
   name: string
@@ -325,7 +328,7 @@ export function buildOpDocSnapshot({
   // one weight on one page: the boxes' total when every box has one, else what is typed on the booking
   const total = (k: 'grossWeight' | 'netWeight') => (rows.length && rows.every((r) => Number(r[k]) > 0) ? rows.reduce((a, r) => a + Number(r[k]), 0) : null)
   const cro = docType === 'cro' ? masters.cro ?? null : null
-  const depot = cro ? cro.depot : docType === 'offloading' ? masters.returnDepot ?? masters.depot : masters.depot
+  const depot = cro ? cro.depot ?? masters.depot : docType === 'offloading' ? masters.returnDepot ?? masters.depot : masters.depot
 
   const emptyParty: DocParty = {
     name: '',
@@ -361,7 +364,7 @@ export function buildOpDocSnapshot({
     pod: booking.pod ?? '',
     finalDestination: booking.finalPlaceOfDischarge ?? '',
     etd: fmtDate(booking.etd),
-    eta: fmtDate(booking.eta ?? (docType === 'can' ? booking.arrivalDate ?? masters.arrivedOn : null)),
+    eta: fmtDate(booking.eta || (docType === 'can' ? booking.arrivalDate || masters.arrivedOn : null)),
     sob: fmtDate(booking.shippedOnBoard),
     gateOpen: fmtDate(booking.plannedGateOpen),
     gateCutOff: fmtDate(booking.plannedGateClose),
@@ -414,7 +417,7 @@ export function buildOpDocSnapshot({
     doNumber: booking.doNumber || booking.bookingRef || '',
     doTo: booking.doTo || 'THE MANAGER',
     chaName: masters.cha?.name ?? '',
-    arrivalDate: fmtDate(booking.arrivalDate ?? masters.arrivedOn ?? booking.eta),
+    arrivalDate: fmtDate(booking.arrivalDate || masters.arrivedOn || booking.eta),
     destuffingType: booking.destuffingType ?? '',
     placeOfSurvey: booking.placeOfSurvey ?? '',
     validUpto: fmtDate(booking.doValidUpto),

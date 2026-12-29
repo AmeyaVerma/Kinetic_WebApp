@@ -39,8 +39,7 @@ function MonthPaper({ m, co, logo, f, lay }: { m: CustomerMonth; co: CompanyBloc
 
 export async function saveCustomerMonthPdf(m: CustomerMonth) {
   const [f, co] = await Promise.all([loadInvoiceFonts(), loadCompany()])
-  const block = { ...co.block, nameGap: co.block.nameGap ?? 3.5 }
-  const blob = await withRepeatedHeadings((lay) => pdf(<MonthPaper m={m} co={block} logo={co.logoUrl} f={f} lay={lay} />).toBlob())
+  const blob = await withRepeatedHeadings((lay) => pdf(<MonthPaper m={m} co={co.block} logo={co.logoUrl} f={f} lay={lay} />).toBlob())
   const file = `Statement of account ${m.customer} ${m.month} ${m.currency}`
   logExport('pdf', file)
   downloadBlob(blob, `${file.replace(/[\\/:*?"<>|]+/g, ' ')}.pdf`)

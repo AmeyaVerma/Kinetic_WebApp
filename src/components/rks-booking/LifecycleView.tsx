@@ -439,7 +439,7 @@ export function LifecycleView({ shipment: f, openPhase = null, onPhaseOpened }: 
                           <LifecycleStepFiles ffId={f.dbId} bookingType={type} slots={s.doc_slots} files={files} canUpload={canTick} onChanged={() => void after()} />
                         )}
                       </div>
-                      <span className="bk-mono text-right text-[12px] sm:w-[96px]">{t ? (t.skipped ? 'N/A' : bkDate(t.done_on, true)) : fileIn ? <span className="font-sans text-wa">File in {bkDate(planned, true)}, tick to confirm</span> : planned ? <span className={late ? 'bk-danger font-semibold' : 'bk-muted'}>{bkDate(planned, true)}{late ? ' late' : ''}</span> : null}</span>
+                      <span className="bk-mono text-right text-[12px] sm:w-[96px]">{t ? (t.skipped ? 'N/A' : bkDate(t.done_on, true)) : fileIn ? <span className="font-sans text-amber-800 dark:text-amber-200">File in {bkDate(planned, true)}, tick to confirm</span> : planned ? <span className={late ? 'bk-danger font-semibold' : 'bk-muted'}>{bkDate(planned, true)}{late ? ' late' : ''}</span> : null}</span>
                       <div className="flex justify-end gap-1.5 sm:w-[96px]">
                         {!t && (s.is_closing || money) && !admin && <span className="bk-caption self-center">Admin only</span>}
                         {((canPress && (s.container_field || (s.code && !s.is_closing))) || (!t && s.container_field && canDates)) && (
@@ -507,6 +507,7 @@ function StepLines({ s, t, f, files, conts, dates, pay, planned, missingDocs, cl
   if (!t) {
     for (const m of missingForStep(s.code ?? undefined, f, files)) lines.push({ text: `${m.label} is missing${m.blocks ? ' and blocks this step' : ''}. Add it on Documents.`, tone: m.blocks ? 'danger' : 'warning' })
     if (planned && planned < todayIst()) { /* the date shows red with "late" */ }
+    else if (planned && s.code && dates.get(s.code)?.source === 'Upload' && dates.get(s.code)?.step_date === planned) { /* the date says the file is in, tick to confirm */ }
     else if (planned && planned === todayIst()) lines.push({ text: 'Planned for today, not ticked yet.', tone: 'warning' })
     else if (planned) lines.push({ text: `Planned for ${bkDate(planned)}. The bell reminds you every day until then, and after it until it is done.` })
     if (s.is_closing && closeNeeds) { if (closeNeeds.length) lines.push({ text: `Close needs: ${closeNeeds.join('; ')}.`, tone: 'danger' }) }

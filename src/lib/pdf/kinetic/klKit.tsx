@@ -97,7 +97,7 @@ export function KlLetterhead({ co }: { co: KlCompany }) {
   return (
     <View fixed style={{ flexDirection: 'row', alignItems: 'center', paddingBottom: dn ? 4 : 6, borderBottomWidth: 1.6, borderBottomColor: K.blue, borderBottomStyle: 'solid' }}>
       <View style={{ width: lw + 14 }}>
-        {co.logoSrc ? <Image src={co.logoSrc} style={{ width: lw, height: lh, objectFit: 'contain' }} /> : <Text style={{ ...w(800), fontSize: 13, color: K.navy, lineHeight: LH }}>{co.legalName}</Text>}
+        {co.logoSrc ? <Image src={co.logoSrc} style={{ width: lw, height: lh, objectFit: 'contain' }} /> : <Text hyphenationCallback={(x) => [x]} style={{ ...w(800), fontSize: dn ? 12 : 13, color: K.navy, lineHeight: LH }}>{co.legalName}</Text>}
       </View>
       <View style={{ flex: 1, alignItems: 'flex-end' }}>
         <FitText bw={bw} style={{ ...w(700), fontSize: dn ? 9.2 : 9.8, color: K.navy, textAlign: 'right', lineHeight: LH }}>{co.legalName}</FitText>

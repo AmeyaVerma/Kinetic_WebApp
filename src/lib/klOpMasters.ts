@@ -44,6 +44,7 @@ export async function loadOpMasters(booking: Booking): Promise<ResolvedMasters> 
     // the last free day is told only when somebody has checked or set the free days
     inbound && freeForCustomer(booking, 't', null, true) ? supabase.rpc('kl_box_clock', { p_booking: booking.dbId }) : null,
   ])
+  if (marks?.error || clock?.error) throw fail()
   const lastFree: Record<string, string> = {}
   for (const x of (clock?.data ?? []) as { container_no: string; first_charge_date: string | null }[]) {
     if (x.first_charge_date) lastFree[x.container_no.toUpperCase()] = new Date(Date.parse(x.first_charge_date.slice(0, 10)) - 86400000).toISOString().slice(0, 10)
