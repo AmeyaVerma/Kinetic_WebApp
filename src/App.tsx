@@ -120,7 +120,6 @@ import { keptPath, movePath } from './lib/companyAddress'
 import { startHandoff, withHandoffParam } from './lib/companyHandoff'
 import { companyAddressUrl } from './lib/companyAddress'
 import type { CompanyKind } from './lib/companyKind'
-const QuotationsPage = lazy(() => import('./pages/QuotationsPage').then((m) => ({ default: m.QuotationsPage })))
 const RksAgentsPage = lazy(() => import('./pages/RksAgentsPage').then((m) => ({ default: m.RksAgentsPage })))
 const RksAgentPage = lazy(() => import('./pages/RksAgentPage').then((m) => ({ default: m.RksAgentPage })))
 const SoaHub = lazy(() => import('./components/finance/soa/SoaHub').then((m) => ({ default: m.SoaHub })))

@@ -20,7 +20,7 @@ export interface ToInvoice { part: 'freight' | 'local' | 'both'; proforma: boole
 export type StopState = 'done' | 'alert' | 'now' | 'todo'
 export interface Stop { key: string; label: string; sub: string; state: StopState }
 export type TabName = 'shipment' | 'container' | 'documents' | 'lifecycle' | 'invoicing'
-export interface Todo { key: string; title: string; sub: string; chip?: { text: string; tone: 'red' | 'amber' | 'grey' }; go?: { label: string; tab: TabName } }
+export interface Todo { key: string; title: string; sub: string; chip?: { text: string; tone: 'red' | 'amber' | 'grey' }; go?: { label: string; tab: TabName; /** the Lifecycle step to bring into sight */ step?: string } }
 
 export const SOON = 5
 const ms = (d: string) => Date.parse(`${d.slice(0, 10)}T00:00:00Z`)
@@ -134,7 +134,7 @@ const COVERED = /^(imp_do_release_cha|imp_empty_drop|(imp|exp)_payment|imp_cust_
 export function whatIsLeft(g: Glance, next: NextStep | null, docs: string[], may: May): Todo[] {
   if (g.closed_on) return leftAfterClosing(g.to_invoice).map((x) => ({ ...x, ...(may.has('invoicing') ? { go: { label: 'Open', tab: 'invoicing' as const } } : {}) }))
   const out: (Todo & { rank: number })[] = [], t = g.today
-  const go = (label: string, tab: TabName) => (may.has(tab) ? { label, tab } : undefined)
+  const go = (label: string, tab: TabName, step?: string) => (may.has(tab) ? { label, tab, ...(step ? { step } : {}) } : undefined)
   const add = (rank: number, x: Todo) => out.push({ ...x, rank })
   const rest = g.boxes - g.back
   if (g.import && g.arrived && rest > 0) {
@@ -152,7 +152,7 @@ export function whatIsLeft(g: Glance, next: NextStep | null, docs: string[], may
     if (g.agent_collects && !g.agent_on) add(g.arrived ? 2 : 6, { key: 'agent', title: "Agent's confirmation not marked", sub: 'The House BL is Prepaid, so the agent collects the freight. The DO waits for the confirmation', go: go('Mark', 'lifecycle') })
     if (g.credit_waiting) add(2, { key: 'credit', title: 'A credit note waits for an Admin', sub: 'Needed before the DO is released', go: go('Open', 'invoicing') })
   }
-  if (g.import && g.arrived && !g.do_on && !g.do_skipped) add(3, { key: 'do', title: 'DO not released to the CHA', sub: g.do_in ? `The DO is here${g.do_valid ? `, valid up to ${shortDay(g.do_valid, t)}` : ''}` : 'The DO has not come from the line yet', go: go('Open', 'lifecycle') })
+  if (g.import && g.arrived && !g.do_on && !g.do_skipped) add(3, { key: 'do', title: 'DO not released to the CHA', sub: g.do_in ? `The DO is here${g.do_valid ? `, valid up to ${shortDay(g.do_valid, t)}` : ''}` : 'The DO has not come from the line yet', go: go('Open', 'lifecycle', g.do_in ? 'imp_do_release_cha' : 'imp_do_received') })
   if (next?.name && !(next.code && COVERED.test(next.code))) {
     const late = !!next.planned && daysTo(next.planned, t) < 0
     add(late ? 3 : 4, { key: 'next', title: next.name, sub: next.planned ? `Next step, planned for ${shortDay(next.planned, t)}` : 'Next step', ...(late ? { chip: daysChip(next.planned!, t) } : { go: go('Open', 'lifecycle') }) })

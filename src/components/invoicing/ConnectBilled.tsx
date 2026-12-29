@@ -2,7 +2,10 @@ import { useEffect, useRef, useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
 import { toConnect } from '../../lib/myWork'
 import { useSalesYetToMake } from '../finance/SalesYetToMake'
-import { KIND_WORD, type PurchaseDoc } from './PurchaseDocs'
+import type { PurchaseDoc } from './PurchaseDocs'
+
+const CHARGE: Record<string, string> = { freight: 'freight', local: 'local charges', other: 'other charges' }
+const listed = (x: string[]) => (x.length > 1 ? `${x.slice(0, -1).join(', ')} and ${x[x.length - 1]}` : x[0])
 
 /**
  * Line invoices of this booking whose charges are on a sales invoice already (Home: "Connect 3 line invoices to RKS2627063", SQL 4037). One press hangs them on it, so
@@ -36,7 +39,7 @@ export function ConnectBilled({ ffId, bookingRef, docs, land }: { ffId?: string;
         const many = g.docs.length > 1, chosen = pick[g.kind] || (g.on.length === 1 ? g.on[0].id : '')
         return (
           <div key={g.kind} className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-btn bg-was px-3 py-2 text-[13px] text-wa">
-            <span className="min-w-[220px] flex-1">{g.docs.length} {KIND_WORD[g.kind].toLowerCase()} {many ? 'invoices are' : 'invoice is'} not connected to a sales invoice. {g.on.map((x) => x.ref).join(' and ')} already {g.on.length === 1 ? 'bills' : 'bill'} the {g.kind} charges.</span>
+            <span className="min-w-[220px] flex-1">{g.docs.length} {many ? 'line invoices' : 'line invoice'} for {CHARGE[g.kind]} {many ? 'are' : 'is'} not connected to a sales invoice. {listed(g.on.map((x) => x.ref))} already {g.on.length === 1 ? 'bills' : 'bill'} them.</span>
             {g.on.length > 1 && <select className="rounded-input border border-line bg-surface px-2 py-1.5 text-heading" aria-label="Sales invoice to connect to" value={chosen} onChange={(e) => setPick((p) => ({ ...p, [g.kind]: e.target.value }))}>
               <option value="">Choose the sales invoice</option>{g.on.map((x) => <option key={x.id} value={x.id}>{x.ref}</option>)}</select>}
             <button type="button" className="min-h-9 rounded-btn bg-primary px-3 text-[13px] font-semibold text-white disabled:opacity-50" disabled={!chosen || !!busy} onClick={() => void connect(g)}>

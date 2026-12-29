@@ -26,14 +26,14 @@ export interface InvSteps { /** NVOCC (SQL 2970): the line's freight invoice is 
 export type InvScope = { ffId: string; bookingId?: undefined; bookingRef?: undefined } | { bookingId: string; bookingRef: string; ffId?: undefined }
 
 export function useInvoiceSteps(id: string | undefined, on: boolean, nvocc = false) {
-  const [data, setData] = useState<InvSteps | null>(null)
+  const [data, setData] = useState<InvSteps | null>(null), [none, setNone] = useState(false)
   const load = useCallback(async () => {
     if (!on || !id) { setData(null); return }
     const { data: d, error } = await (nvocc ? supabase.rpc('kl_invoice_steps_list', { p_booking: id }) : supabase.rpc('ff_invoice_steps_list', { p_ff: id }))
-    setData((was) => (error ? was : (d as InvSteps | null)))
+    setData((was) => (error ? was : (d as InvSteps | null))); setNone(!error && !d)
   }, [id, on, nvocc])
   useEffect(() => { void load() }, [load])
-  return { data, reload: load }
+  return { data, /** the database answered: this person does not see these steps, so they are not theirs to tick */ none, reload: load }
 }
 
 export const invStepName = (r: InvStep): string =>

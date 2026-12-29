@@ -435,7 +435,7 @@ export function LifecycleView({ shipment: f, openPhase = null, onPhaseOpened, op
                           {isNext && <span className="bk-chip bk-chip-arrived ml-2">Next</span>}
                           {ROLL_STEPS.has(s.code ?? '') && rolls.length > 0 && <span className="bk-chip bk-chip-hold ml-2">Rolled over{rolls.length > 1 ? ` ${rolls.length}x` : ''}</span>}
                         </p>
-                        <StepLines s={s} t={t} f={f} files={files} conts={conts} dates={dates} pay={pay} planned={planned} missingDocs={missingDocs} closeNeeds={rks ? closeNeeds : null} admin={admin}
+                        <StepLines s={s} t={t} f={f} files={files} conts={conts} dates={dates} pay={pay} planned={planned} missingDocs={missingDocs} asking={ask?.id === s.id} closeNeeds={rks ? closeNeeds : null} admin={admin}
                           doReceived={rksOnlyCo ? ticks.find((x) => !x.unticked_at && !x.skipped && x.step_id === rows.find((r) => r.code === 'imp_do_received')?.id)?.done_on ?? null : undefined} />
                         {refused?.id === s.id && !t && <p role="alert" className="bk-danger mt-1 text-[12px] font-medium" data-testid="step-refused">{refused.text}</p>}
                         {ask?.id === s.id && !t && (
@@ -545,15 +545,15 @@ export function LifecycleView({ shipment: f, openPhase = null, onPhaseOpened, op
   )
 }
 
-function StepLines({ s, t, f, files, conts, dates, pay, planned, missingDocs, closeNeeds, admin, doReceived }: {
-  s: BkStep; t?: Tick; f: FfShipment; files: DocFile[]; conts: Cont[]; dates: Map<string, StepDate>; pay: Pay | null; planned: string | null; missingDocs: string[]; closeNeeds: string[] | null; admin: boolean
+function StepLines({ s, t, f, files, conts, dates, pay, planned, missingDocs, asking, closeNeeds, admin, doReceived }: {
+  s: BkStep; t?: Tick; f: FfShipment; files: DocFile[]; conts: Cont[]; dates: Map<string, StepDate>; pay: Pay | null; planned: string | null; missingDocs: string[]; /** the question below names the missing paper already */ asking?: boolean; closeNeeds: string[] | null; admin: boolean
   /** RKS only (F104): the DO received date, or null; undefined = this company does not check the done dates */
   doReceived?: string | null
 }) {
   const lines: { text: string; tone?: 'danger' | 'warning' }[] = []
   if (t?.skipped) lines.push({ text: `Not applicable: ${t.skip_reason ?? ''}` })
   if (!t) {
-    for (const m of missingForStep(s.code ?? undefined, f, files)) lines.push({ text: `${m.label} is missing${m.blocks ? ' and blocks this step' : ''}. Add it on Documents.`, tone: m.blocks ? 'danger' : 'warning' })
+    if (!asking) for (const m of missingForStep(s.code ?? undefined, f, files)) lines.push({ text: `${m.label} is missing${m.blocks ? ' and blocks this step' : ''}. Add it on Documents.`, tone: m.blocks ? 'danger' : 'warning' })
     if (planned && planned < todayIst()) { /* the date shows red with "late" */ }
     else if (planned && planned === todayIst()) lines.push({ text: 'Planned for today, not ticked yet.', tone: 'warning' })
     else if (planned) lines.push({ text: `Planned for ${bkDate(planned)}. The bell reminds you every day until then, and after it until it is done.` })

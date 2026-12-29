@@ -339,7 +339,7 @@ export function KlLifecycleView({ booking, allocated, papersIn, papersOf, hasPap
                   const mine = bill && inv.data ? inv.data.rows.filter((r) => r.side === 'sales' && r.kind === bill) : []
                   const isNext = next?.step.key === s.key
                   const box = s.group === 'Container'
-                  const accounts = !!MONEY[s.key] && !!inv.data && !inv.data.may // the database lets only Accounts tick these (SQL 3321)
+                  const accounts = !!MONEY[s.key] && (inv.none || (!!inv.data && !inv.data.may)) // the database lets only Accounts tick these (SQL 3321)
                   const allowed = mayTick(s) && !accounts && !booking.cancelled && !byItself // done on its own page: nothing to untick here
                   const planned = done ? null : planOf(s)
                   const late = !!planned && planned < today
