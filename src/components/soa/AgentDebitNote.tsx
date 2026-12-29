@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabaseClient'
 import { useCompanyKind } from '../../lib/company'
 import { monthTitle } from '../../lib/soa'
-import { amt, dmy, type RebateInvoice } from '../../lib/rksSoa'
+import { amt, dmy, type NoteBl, type RebateInvoice } from '../../lib/rksSoa'
 import { openRebateInvoicePdf } from '../../lib/rksSoaFiles'
 import { Button } from '../ui/Button'
 import { Modal } from '../ui/Modal'
@@ -17,7 +17,7 @@ export type AgentNoteKind = 'freight' | 'nvocc'
 interface AgentNote extends RebateInvoice { kind: AgentNoteKind; agent_id: string; month: string; status: 'Raised' | 'Cancelled'; cancel_reason: string | null; cancelled_by_name: string | null; created_at: string }
 interface Check { missing: string[]; currency: string; soa_id: string | null }
 
-const COLS = 'id, kind, agent_id, month, invoice_no, invoice_date, bill_to_name, bill_to_address, bill_to_country, lut_number, currency, amount, fx_rate, amount_inr, amount_in_words, lines, issuer, status, created_by_name, created_at, cancel_reason, cancelled_by_name'
+const COLS = 'id, kind, agent_id, month, invoice_no, invoice_date, bill_to_name, bill_to_address, bill_to_country, lut_number, currency, amount, fx_rate, amount_inr, amount_in_words, lines, bls, issuer, status, created_by_name, created_at, cancel_reason, cancelled_by_name'
 const field = 'w-full rounded-input border border-line bg-surface px-3 py-2 text-[16px] text-heading md:text-sm'
 const label = 'block text-[13px] text-muted'
 const quiet = 'text-[13px] font-semibold text-link hover:underline max-md:min-h-[40px]'
@@ -62,8 +62,8 @@ export function AgentDebitNoteDialog({ onClose }: { onClose: () => void }) {
   const [kind, setKind] = useState<AgentNoteKind>(kinetic ? 'nvocc' : 'freight')
   const [agents, setAgents] = useState<{ id: string; name: string }[] | null>(null)
   const [agent, setAgent] = useState(''), [month, setMonth] = useState(todayIst().slice(0, 7))
-  const [booking, setBooking] = useState<{ id: string; ref: string } | null>(null)
-  const [lines, setLines] = useState([{ what: '', amount: '' }])
+  const [lines, setLines] = useState<Line[]>([blank()])
+  const [bls, setBls] = useState<PickBl[] | null>(null), [picked, setPicked] = useState<string[]>([])
   const [check, setCheck] = useState<Check | null>(null)
   const [made, setMade] = useState<{ id: string; invoice_no: string; amount: number; currency: string; soa_id: string } | null>(null)
   const [notes, setNotes] = useState<AgentNote[]>([])
@@ -85,15 +85,26 @@ export function AgentDebitNoteDialog({ onClose }: { onClose: () => void }) {
     return () => { live = false }
   }, [agent, month, kind, notes])
 
+  // only this agent's own shipments, by HBL: the database gives no others, and takes no others
+  useEffect(() => {
+    setBls(null); setPicked([]); setLines((x) => x.map((l) => ({ ...l, bl: '' })))
+    if (!agent) return
+    let live = true
+    void supabase.rpc('agent_debit_note_bls', { p_kind: kind, p_agent: agent }).then(({ data, error }) => { if (!live) return; if (error) setErr(error.message); setBls((data ?? []) as PickBl[]) })
+    return () => { live = false }
+  }, [agent, kind])
+  const chosen = picked.map((x) => bls?.find((b) => b.id === x)).filter((b): b is PickBl => !!b)
+  const pick = (next: string[]) => { setPicked(next); if (next.length) setLines((x) => x.map((l) => (l.bl && !next.includes(l.bl) ? { ...l, bl: '' } : l))) }
+
   const cur = check?.currency ?? 'USD'
   const total = Math.round(lines.reduce((n, l) => n + (Number(l.amount) || 0), 0) * 100) / 100
   const filled = lines.filter((l) => l.what.trim() || l.amount.trim())
-  const short = !agent ? 'Choose the agent' : !check ? 'Checking the SOA' : check.missing.length ? 'See what is missing first' : !filled.length ? 'Type what it is for and the amount'
+  const short = !agent ? 'Choose the agent' : !check ? 'Checking the SOA' : check.missing.length ? 'See what is missing first' : !bls ? 'Reading the shipments' : bls.length && !chosen.length ? 'Tick the shipments it is for' : !filled.length ? 'Type what it is for and the amount'
     : filled.some((l) => !l.what.trim()) ? 'Type what every line is for' : filled.some((l) => !(Number(l.amount) > 0)) ? 'Type an amount on every line' : ''
-  const set = (i: number, p: Partial<{ what: string; amount: string }>) => setLines((x) => x.map((l, j) => (j === i ? { ...l, ...p } : l)))
+  const set = (i: number, p: Partial<Line>) => setLines((x) => x.map((l, j) => (j === i ? { ...l, ...p } : l)))
   const make = async () => {
     setErr('')
-    const { data, error } = await supabase.rpc('agent_debit_note_make', { p: { id, kind, agent_id: agent, month: `${month}-01`, booking_id: booking?.id ?? null, lines: filled.map((l) => ({ what: l.what.trim(), amount: Number(l.amount) })) } })
+    const { data, error } = await supabase.rpc('agent_debit_note_make', { p: { id, kind, agent_id: agent, month: `${month}-01`, bls: picked, lines: filled.map((l) => ({ what: l.what.trim(), amount: Number(l.amount), bl: l.bl || null })) } })
     if (error) { setErr(error.message); return }
     setMade({ amount: total, currency: cur, ...(data as { id: string; invoice_no: string; soa_id: string }) })
     void loadNotes()
@@ -102,8 +113,8 @@ export function AgentDebitNoteDialog({ onClose }: { onClose: () => void }) {
 
   return (
     <Modal open wide onClose={onClose} title="Debit note to an agent" subtitle="No tax invoice needed. It goes on the agent's SOA and is set off there."
-      footer={made ? <div className="flex flex-wrap justify-end gap-2"><Button variant="secondary" onClick={() => { setMade(null); setLines([{ what: '', amount: '' }]); setBooking(null); setId(newId()) }}>Make another</Button><Button onClick={async () => { const e = await openAgentNotePdf(made.id); if (e) setErr(e) }}>Open PDF</Button></div>
-        : <div className="flex justify-end gap-2"><Button variant="secondary" onClick={onClose}>Back</Button><Button data-testid="agent-note-make" disabled={!!short} why={short} onClick={() => make()}>Make debit note</Button></div>}>
+      footer={made ? <div key="made" className="flex flex-wrap justify-end gap-2"><Button variant="secondary" onClick={() => { setMade(null); setLines([blank()]); setPicked([]); setId(newId()) }}>Make another</Button><Button onClick={async () => { const e = await openAgentNotePdf(made.id); if (e) setErr(e) }}>Open PDF</Button></div>
+        : <div key="form" className="flex justify-end gap-2"><Button variant="secondary" onClick={onClose}>Back</Button><Button data-testid="agent-note-make" disabled={!!short} why={short} onClick={() => make()}>Make debit note</Button></div>}>
       {made ? (
         <div className="space-y-2 text-sm text-body" data-testid="agent-note-made" role="status">
           <p><b className="font-semibold text-heading">{made.invoice_no}</b> is made for {name}: {made.currency} {amt(made.amount)}.</p>
@@ -113,14 +124,14 @@ export function AgentDebitNoteDialog({ onClose }: { onClose: () => void }) {
         <div className="space-y-4" data-testid="agent-note-form">
           {kinetic && (
             <div role="radiogroup" aria-label="Which SOA" className="inline-flex overflow-hidden rounded-btn border border-line">
-              {(['nvocc', 'freight'] as const).map((k) => <button key={k} type="button" role="radio" aria-checked={kind === k} className={`px-4 py-2 text-[13px] font-semibold max-md:min-h-[40px] ${kind === k ? 'bg-acc text-white' : 'bg-surface text-body hover:bg-hov'}`} onClick={() => { setKind(k); setBooking(null) }}>{k === 'nvocc' ? 'NVOCC' : 'Freight forwarding'}</button>)}
+              {(['nvocc', 'freight'] as const).map((k) => <button key={k} type="button" role="radio" aria-checked={kind === k} className={`px-4 py-2 text-[13px] font-semibold max-md:min-h-[40px] ${kind === k ? 'bg-acc text-white' : 'bg-surface text-body hover:bg-hov'}`} onClick={() => { setKind(k) }}>{k === 'nvocc' ? 'NVOCC' : 'Freight forwarding'}</button>)}
             </div>
           )}
-          <div className="grid gap-4 sm:grid-cols-3">
+          <div className="grid gap-4 sm:grid-cols-2">
             <label className={label}>Agent<select className={`${field} mt-1`} value={agent} onChange={(e) => setAgent(e.target.value)}><option value="">Choose the agent</option>{(agents ?? []).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>
             <label className={label}>Set off in the SOA of<input type="month" className={`${field} mt-1`} value={month} max={todayIst().slice(0, 7)} onChange={(e) => setMonth(e.target.value)} /></label>
-            <div className={label}>Booking (optional)<div className="mt-1"><AnyBooking kind={kind} value={booking} onChange={setBooking} /></div></div>
           </div>
+          {agent && <HblPicker key={`${agent}-${kind}`} list={bls} chosen={chosen} onChange={pick} agent={name} />}
           {!!check?.missing.length && (
             <div className="rounded-card border border-warning/40 bg-chip-customs-bg px-4 py-3 text-[13px] text-chip-customs-fg" data-testid="agent-note-missing">
               <p className="font-semibold">Missing before it can be made:</p>
@@ -130,14 +141,15 @@ export function AgentDebitNoteDialog({ onClose }: { onClose: () => void }) {
           <fieldset className="space-y-2">
             <legend className="mb-1 text-[13px] text-muted">What it is for</legend>
             {lines.map((l, i) => (
-              <div key={i} className="flex !flex-nowrap items-center gap-2">
-                <input aria-label={`Line ${i + 1}: what it is for`} className={field} placeholder={i ? '' : 'Detention collected by the agent'} maxLength={200} value={l.what} onChange={(e) => set(i, { what: e.target.value })} />
+              <div key={i} className={`flex items-center gap-2 ${chosen.length > 1 ? 'flex-wrap md:!flex-nowrap' : '!flex-nowrap'}`}>
+                <input aria-label={`Line ${i + 1}: what it is for`} className={`${field} ${chosen.length > 1 ? 'max-md:basis-full' : ''}`} placeholder={i ? '' : 'Detention collected by the agent'} maxLength={200} value={l.what} onChange={(e) => set(i, { what: e.target.value })} />
+                {chosen.length > 1 && <select aria-label={`Line ${i + 1}: for which shipment`} className={`${field} md:!w-44 md:shrink-0 max-md:!w-0 max-md:flex-1`} value={l.bl} onChange={(e) => set(i, { bl: e.target.value })}><option value="">All shipments</option>{chosen.map((b) => <option key={b.id} value={b.id}>{b.hbl ?? `${b.ref} (HBL pending)`}</option>)}</select>}
                 <input aria-label={`Line ${i + 1}: amount in ${cur}`} inputMode="decimal" placeholder="0.00" className={`${field} !w-32 shrink-0 text-right tabular-nums`} value={l.amount} onChange={(e) => set(i, { amount: e.target.value.replace(/[^0-9.]/g, '') })} />
                 {lines.length > 1 && <button type="button" aria-label={`Remove line ${i + 1}`} className="shrink-0 px-1 text-lg text-muted hover:text-danger" onClick={() => setLines((x) => x.filter((_, j) => j !== i))}>×</button>}
               </div>
             ))}
             <div className="flex flex-wrap items-baseline justify-between gap-2">
-              {lines.length < 30 ? <button type="button" className={quiet} onClick={() => setLines((x) => [...x, { what: '', amount: '' }])}>+ Add a line</button> : <span />}
+              {lines.length < 30 ? <button type="button" className={quiet} onClick={() => setLines((x) => [...x, blank()])}>+ Add a line</button> : <span />}
               <p className="text-sm text-body">Total <b className="text-lg font-bold tabular-nums text-heading" data-testid="agent-note-total">{cur} {amt(total)}</b></p>
             </div>
           </fieldset>
@@ -157,29 +169,34 @@ export function AgentDebitNoteDialog({ onClose }: { onClose: () => void }) {
   )
 }
 
-/** A freight or an NVOCC booking by its number or shipper; not compulsory. */
-function AnyBooking({ kind, value, onChange }: { kind: AgentNoteKind; value: { id: string; ref: string } | null; onChange: (b: { id: string; ref: string } | null) => void }) {
-  const [q, setQ] = useState(''), [hits, setHits] = useState<{ id: string; ref: string; who: string | null }[] | null>(null)
-  useEffect(() => {
-    const term = q.trim().replace(/[%_,()\\]/g, '')
-    if (term.length < 2) { setHits(null); return }
-    let live = true
-    const t = setTimeout(async () => {
-      const r = kind === 'nvocc'
-        ? await supabase.from('bookings').select('id, booking_ref, shipper').eq('module', 'nvocc').or(`booking_ref.ilike.%${term}%,shipper.ilike.%${term}%`).order('created_at', { ascending: false }).limit(8)
-        : await supabase.from('ff_shipments').select('id, ref, customer_name').is('deleted_at', null).or(`ref.ilike.%${term}%,customer_name.ilike.%${term}%`).order('created_at', { ascending: false }).limit(8)
-      if (live) setHits(((r.data ?? []) as Record<string, string | null>[]).map((b) => ({ id: String(b.id), ref: String(b.booking_ref ?? b.ref), who: b.shipper ?? b.customer_name ?? null })))
-    }, 250)
-    return () => { live = false; clearTimeout(t) }
-  }, [q, kind])
-  if (value) return <div className={`${field} flex items-center justify-between gap-2`}><span className="truncate">{value.ref}</span><button type="button" className="shrink-0 text-xs font-semibold text-link hover:underline" onClick={() => onChange(null)}>Remove</button></div>
+interface Line { what: string; amount: string; /** the shipment this line is for, when several are chosen */ bl: string }
+const blank = (): Line => ({ what: '', amount: '', bl: '' })
+interface PickBl extends NoteBl { booking_id: string; not_split: boolean }
+const nos = (b: PickBl) => b.boxes.map((x) => x.no).filter(Boolean).join(', ')
+
+/** The shipments of the chosen agent by HBL number: search by HBL, booking, line booking, container or port, tick as many as needed. */
+function HblPicker({ list, chosen, onChange, agent }: { list: PickBl[] | null; chosen: PickBl[]; onChange: (ids: string[]) => void; agent: string }) {
+  const [q, setQ] = useState('')
+  const words = q.toLowerCase().split(/\s+/).filter(Boolean), ids = chosen.map((b) => b.id)
+  const hits = (list ?? []).filter((b) => words.every((w) => [b.hbl ?? 'pending', b.ref, b.line_no, b.pol, b.pod, nos(b)].join(' ').toLowerCase().includes(w)))
+  if (!list) return <p className="text-[13px] text-muted">Reading the shipments of {agent}…</p>
+  if (!list.length) return <p className="rounded-card border border-line px-4 py-3 text-[13px] text-body" data-testid="agent-note-no-hbl">{agent} is not on any booking yet, so there is no HBL to choose.</p>
   return (
-    <div className="relative">
-      <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search to choose one" aria-label="Booking (optional)" className={field} />
-      {hits && <ul className="absolute z-20 mt-1 max-h-52 w-full overflow-y-auto rounded-btn border border-line bg-surface shadow-lg">
-        {!hits.length && <li className="px-3 py-2 text-xs text-muted">No booking found.</li>}
-        {hits.map((b) => <li key={b.id}><button type="button" className="w-full px-3 py-2 text-left text-[13px] hover:bg-hov" onClick={() => { setQ(''); setHits(null); onChange(b) }}><b className="font-semibold text-heading">{b.ref}</b><span className="block truncate text-xs text-muted">{b.who ?? ''}</span></button></li>)}
-      </ul>}
+    <div data-testid="agent-note-hbls">
+      <div className="mb-1 flex flex-wrap items-baseline justify-between gap-2"><span className="text-[13px] text-muted">HBL numbers of {agent}</span><span className="text-[13px] font-semibold text-heading">{chosen.length ? `${chosen.length} chosen, ${chosen.reduce((n, b) => n + b.n, 0)} containers` : `${list.length} to choose from. Tick at least one`}</span></div>
+      <input value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search the HBL numbers" placeholder="Search HBL, booking, line booking, container or port" className={field} />
+      <div className="mt-2 overflow-hidden rounded-card border border-line">
+        <ul className="max-h-56 divide-y divide-line overflow-y-auto">
+          {hits.map((b) => (
+            <li key={b.id}><label className="flex cursor-pointer items-start gap-3 px-3 py-2 text-[13px] hover:bg-hov">
+              <input type="checkbox" className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--accent)]" checked={ids.includes(b.id)} onChange={(e) => onChange(e.target.checked ? [...ids, b.id] : ids.filter((x) => x !== b.id))} aria-label={b.hbl ?? `${b.ref}, HBL pending`} />
+              <span className="min-w-0 flex-1"><b className="font-semibold text-heading">{b.hbl ?? 'HBL pending'}</b> <span className="text-muted">{b.ref}{b.line_no ? ` · Line ${b.line_no}` : ''}{b.pol || b.pod ? ` · ${[b.pol, b.pod].filter(Boolean).join(' to ')}` : ''}</span>
+                {ids.includes(b.id) && <span className="mt-0.5 block break-words text-xs text-body">{b.not_split ? 'The containers are not divided between the BLs of this booking yet, so none will be printed for this BL.' : nos(b) || 'Containers pending'}</span>}</span>
+              <span className="shrink-0 font-medium text-body">{b.mix ?? ''}</span>
+            </label></li>))}
+          {!hits.length && <li className="px-3 py-3 text-[13px] text-muted">No shipment of {agent} matches.</li>}
+        </ul>
+      </div>
     </div>
   )
 }

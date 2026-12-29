@@ -2,6 +2,26 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 29 Dec 2026: own lists on My page
+
+Built in Kin/Rks Dev (`kr/084`). RKS, Kinetic and Fedrex.
+
+- **084** My page has a person's own lists, the same at every company and seen by nobody else: Sales (customers with contact, lanes, last and next call, history) and Tracker (sheets of an Excel, each cell can be changed). Notes, deadlines, own table and mail lists are gone from the page; what was typed stays in the database.
+
+**Live steps:** SQL 4045 first, then the website.
+
+**Roll back:** revert the merge commit of `kr/084`, then `4045_undo.sql` if the database part has to go too (it stops when data was already typed).
+
+## 29 Dec 2026: agent debit note: choose the shipments by HBL number
+
+Built in Kin/Rks Dev (`kr/089`). RKS and Kinetic.
+
+- **089** The agent debit note lists that agent's own shipments with a search; tick one or more. The PDF and the SOA line always give, per shipment, our booking no., the line's booking no. (freight), HBL no., containers and container numbers; what is not there yet says pending. Another agent's shipment is refused.
+
+**Live steps:** SQL 4046 first, then the website.
+
+**Roll back:** revert the merge commit of `kr/089`, then `4046_undo.sql` if the database part has to go too (it stops when data was already typed).
+
 ## 29 Dec 2026: more contrast in light mode
 
 Built in Kin/Rks Dev (`kr/088`). RKS and Kinetic.
