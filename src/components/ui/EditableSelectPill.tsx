@@ -1,4 +1,5 @@
 import { useStaged } from './SaveScope'
+import { Hint } from './Hint'
 
 /** Same pill styling as EditableTextPill, but a constrained <select> instead of free text.
     Inside a SaveScope (master screens) the pick waits for the Save button; elsewhere it saves on change, as before. */
@@ -9,6 +10,7 @@ export function EditableSelectPill({
   onChange,
   disabled,
   hint,
+  check,
 }: {
   label: string
   value: string
@@ -17,6 +19,8 @@ export function EditableSelectPill({
   disabled?: boolean
   /** Small note shown under the field, e.g. a pending-approval notice. */
   hint?: string
+  /** Looks at the value while it is typed or picked and says in one line what seems wrong. Nothing is stopped. */
+  check?: (v: string) => string | null
 }) {
   const { draft, setDraft, dirty, scoped } = useStaged({ value, label, onSave: onChange, disabled })
   return (
@@ -43,6 +47,7 @@ export function EditableSelectPill({
         ))}
       </select>
       {hint && <p className="mt-1 text-[11px] text-accent-orange">{hint}</p>}
+      {check && <Hint text={check(draft)} />}
     </label>
   )
 }

@@ -9,6 +9,8 @@ import { toast } from '../../components/ui/Toast'
 import { askText } from '../../components/ui/askText'
 import { useIsAdminView } from '../../components/ui/AdminOnlyTag'
 import { gstinProblem } from '../../lib/gstin'
+import { gstinNote, stateNote } from '../../lib/typedChecks'
+import { Hint } from '../../components/ui/Hint'
 import { Tabs } from '../../components/ui/Tabs'
 import { useUrlParam } from '../../lib/useUrlState'
 import { PartyBranches, PartyContacts, PartyDocs } from './CfsPartyTabs'
@@ -174,7 +176,7 @@ export function MasterEditModal({ table, row, canEdit, all, onClose, onDone }: {
     const input = fl.kind === 'area' ? <Area rows={2} disabled={ro} value={String(v ?? '')} onChange={(e) => set(e.target.value)} />
       : fl.kind === 'select' ? <Select disabled={ro} value={String(v ?? '')} onChange={(e) => set(e.target.value)}><option value="">-</option>{fl.opts!.map((o) => <option key={o} value={o}>{o}</option>)}</Select>
       : <Input disabled={ro} inputMode={fl.kind === 'num' ? 'decimal' : undefined} value={String(v ?? '')} onChange={(e) => (fl.k === 'gstin' ? setGstin(e.target.value) : set(e.target.value))} />
-    return <Lab key={fl.k} label={fl.label} wide={fl.wide}>{input}{fl.k === 'gstin' && !ro && table !== 'cfs_parties' && <button type="button" className="mt-1 text-[12px] font-medium text-acc hover:underline" disabled={looking} onClick={() => void look()}>{looking ? 'Looking up…' : 'Fill from GSTIN'}</button>}</Lab>
+    return <Lab key={fl.k} label={fl.label} wide={fl.wide}>{input}{fl.k === 'gstin' && !ro && table !== 'cfs_parties' && <button type="button" className="mt-1 text-[12px] font-medium text-acc hover:underline" disabled={looking} onClick={() => void look()}>{looking ? 'Looking up…' : 'Fill from GSTIN'}</button>}{fl.k === 'gstin' && <Hint text={gstinNote(v) ?? stateNote(v, f.state)} />}</Lab>
   }
   const money = table === 'cfs_customers' || table === 'cfs_vendors'
   return (
