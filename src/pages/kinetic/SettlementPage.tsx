@@ -14,6 +14,7 @@ import { DialogFocus } from '../../components/kinetic/DialogFocus'
 import { AgentSoaInbox } from './AgentSoaInbox'
 import { useAgentPortalOn } from '../../lib/klAgentPortal'
 import { AgentDueNote } from '../../components/kinetic/AgentDueNote'
+import { AgentNoteButtons } from '../../components/soa/AgentDebitNote'
 import { AgentNoteCard } from '../../components/kinetic/AgentNoteCard'
 import { field, fieldBox, fieldLabel } from '../../components/agents/AgreementEditor'
 import { stopAtBadDate } from '../../lib/badDate'
@@ -236,7 +237,7 @@ export function SettlementDetailPage() {
       <Card>
         <CardHeader title={detail ? 'Detailed sheet' : 'Summary sheet'} action={<button type="button" className={link} onClick={() => setParams((p) => { const n = new URLSearchParams(p); if (detail) n.delete('sheet'); else n.set('sheet', 'detailed'); return n }, { replace: true })}>{detail ? 'Show the summary' : 'Show every charge'}</button>} />
         {rows.length === 0 ? <p className="border-t border-border px-5 py-10 text-center text-fs-body text-text-2">Nothing with {agent} in {title}. {draft ? 'Set the agent on the bookings, or type a line.' : ''}</p>
-          : detail ? <Detailed s={s} rows={rows} busy={busy} onAsk={setAsk} onOff={(l) => act('kl_settlement_set_line', { p_line: l.id, p_collected: l.collected, p_kinetic: l.ours, p_agent: l.agent_due, p_removed: !l.removed }, l.removed ? 'Line put back.' : 'Line taken off.')} /> : <Summary rows={rows} t={t} />}
+          : detail ? <Detailed s={s} rows={rows} busy={busy} onAsk={setAsk} onNote={(ok, text) => { setMsg({ ok, text }); if (ok) void load() }} onOff={(l) => act('kl_settlement_set_line', { p_line: l.id, p_collected: l.collected, p_kinetic: l.ours, p_agent: l.agent_due, p_removed: !l.removed }, l.removed ? 'Line put back.' : 'Line taken off.')} /> : <Summary rows={rows} t={t} />}
         {draft && <div className="border-t border-border px-5 py-3"><Button size="sm" variant="secondary" className={tap} onClick={() => setAsk({ kind: 'add' })}>+ Type a line (detention, correction, other)</Button></div>}
       </Card>
 
@@ -259,7 +260,7 @@ export function SettlementDetailPage() {
             <div className="space-y-4 border-t border-border px-5 py-4 text-fs-body">
               {!disputed.length && <p className="text-text-2">{pending && s.status === 'sent' ? `${pending} line${pending === 1 ? '' : 's'} not answered yet. The agent answers on the portal. You can also record the answer on the detailed sheet.` : 'No open dispute.'}</p>}
               {disputed.map((l) => <div key={l.id} className="space-y-1.5"><p className="text-text-2">{s.bookings.find((x) => x.id === l.booking_id)?.ref ?? 'Other'} · {l.what}{l.dispute_at ? ` · ${fmtDateTime(l.dispute_at)}` : ''}</p><p className="text-text">“{l.dispute}”</p>{l.reply && <p className="text-text"><b className="font-semibold">Our reply:</b> {l.reply}</p>}
-                <div className="flex flex-wrap gap-2"><Button size="sm" variant="secondary" className={tap} onClick={() => setAsk({ kind: 'accept', line: l })}>Correct the line</Button><Button size="sm" variant="secondary" className={tap} onClick={() => setAsk({ kind: 'reply', line: l })}>Reply</Button></div></div>)}
+                <div className="flex flex-wrap gap-2">{!l.note_id && <Button size="sm" variant="secondary" className={tap} onClick={() => setAsk({ kind: 'accept', line: l })}>Correct the line</Button>}<Button size="sm" variant="secondary" className={tap} onClick={() => setAsk({ kind: 'reply', line: l })}>Reply</Button></div></div>)}
             </div></Card>}
           <AgentNoteCard settlementId={s.id} month={title} currency={s.currency} agentId={s.agent.id} final={s.status === 'finalised' || s.status === 'settled'} tick={`${s.status} ${t.ours} ${t.agentDue}`} />
         </div>
@@ -312,11 +313,14 @@ function Summary({ rows, t }: { rows: KlSoaRow[]; t: ReturnType<typeof sums> }) 
   </>
 }
 
-function Detailed({ s, rows, busy, onAsk, onOff }: { s: KlSoaSheet; rows: KlSoaRow[]; busy: boolean; onAsk: (a: Ask) => void; onOff: (l: KlSoaLine) => void }) {
+function Detailed({ s, rows, busy, onAsk, onOff, onNote }: { onNote: (ok: boolean, text: string) => void; s: KlSoaSheet; rows: KlSoaRow[]; busy: boolean; onAsk: (a: Ask) => void; onOff: (l: KlSoaLine) => void }) {
   const draft = s.status === 'draft', act = `${link} px-1 py-0.5`
   const says = (l: KlSoaLine) => (l.removed ? <span className="text-fs-caption text-text-2">Taken off</span> : draft || (l.says === 'pending' && s.status !== 'sent') ? null : <Chip variant={l.says === 'agreed' ? 'delivered' : l.says === 'disputed' ? 'hold' : 'booked'}>{l.says === 'agreed' ? 'Agreed' : l.says === 'disputed' ? 'Disputed' : 'No answer yet'}</Chip>)
   const about = (l: KlSoaLine, r: KlSoaRow) => `${l.charge ?? l.what} of ${r.booking?.ref ?? 'other lines'}`
-  const buttons = (l: KlSoaLine, r: KlSoaRow) => draft ? <>{!l.removed && <button type="button" className={act} onClick={() => onAsk({ kind: 'price', line: l })}>{l.red ? 'Price' : 'Change'}<span className="sr-only"> {about(l, r)}</span></button>}<button type="button" className={act} disabled={busy} onClick={() => onOff(l)}>{l.removed ? 'Put back' : 'Take off'}<span className="sr-only"> {about(l, r)}</span></button></>
+  // a line that is a debit note changes only with the debit note (SQL 4043)
+  const noteBtn = (l: KlSoaLine) => <AgentNoteButtons id={l.note_id!} canCancel={!l.removed && (draft || s.status === 'sent')} onChanged={() => onNote(true, 'The debit note is cancelled.')} onError={(t) => onNote(false, t)} />
+  const buttons = (l: KlSoaLine, r: KlSoaRow) => l.note_id && draft ? noteBtn(l) : <>{l.note_id && noteBtn(l)}{typed(l, r)}</>
+  const typed = (l: KlSoaLine, r: KlSoaRow) => draft ? <>{!l.removed && <button type="button" className={act} onClick={() => onAsk({ kind: 'price', line: l })}>{l.red ? 'Price' : 'Change'}<span className="sr-only"> {about(l, r)}</span></button>}<button type="button" className={act} disabled={busy} onClick={() => onOff(l)}>{l.removed ? 'Put back' : 'Take off'}<span className="sr-only"> {about(l, r)}</span></button></>
     : s.status === 'sent' && !l.removed && l.says !== 'agreed' ? <button type="button" className={act} onClick={() => onAsk({ kind: 'answer', line: l })}>Record the answer<span className="sr-only"> for {about(l, r)}</span></button> : null
   const what = (l: KlSoaLine) => <span className={l.removed ? 'text-text-2 line-through' : l.red ? 'font-medium text-danger' : ''}>{l.what}{l.red && !l.removed && <span className="block text-fs-caption font-semibold">{l.needs_rate ? `Needs the ${l.needs_rate} rate` : 'Not counted: price it or take it off'}</span>}</span>
   return <>
