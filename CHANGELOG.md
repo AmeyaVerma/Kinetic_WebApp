@@ -2,6 +2,26 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 29 Dec 2026: number boxes without arrows, and every Rates box can be clicked
+
+Built in Kin/Rks Dev (`kr/087`). RKS, Kinetic and Fedrex.
+
+- **087** No up and down arrows in number boxes, and the mouse wheel scrolls the page instead of changing the number. On the Rates card (RKS and Kinetic freight) Edit brings all boxes and Save into sight.
+
+**Live steps:** website only.
+
+**Roll back:** revert the merge commit of `kr/087`. No database part.
+
+## 29 Dec 2026: total profit on the Rates card
+
+Built in Kin/Rks Dev (`kr/086`). RKS and Kinetic freight.
+
+- **086** The Rates card on a booking's Overview also shows Total profit: blue for a profit, red for a loss. Admins only, as the rest of the card.
+
+**Live steps:** website only.
+
+**Roll back:** revert the merge commit of `kr/086`. No database part.
+
 ## 29 Dec 2026: sales invoices yet to be made under Due before arrival
 
 Built in Kin/Rks Dev (`kr/085`). RKS and Kinetic.
