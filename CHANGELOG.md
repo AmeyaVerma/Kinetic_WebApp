@@ -2,6 +2,16 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 29 Dec 2026: a booking on an agent's debit note is not offered again
+
+Built in Kin/Rks Dev (`kr/096`). RKS and Kinetic.
+
+- **096** When a debit note to an agent is made, shipments that are on a standing debit note to that agent are left out of the list, and one line says how many and on which notes. The database refuses them too. Cancelling the note frees them. Counted per House BL.
+
+**Live steps:** SQL 4050 first, then the website.
+
+**Roll back:** revert the merge commit of `kr/096`, then `4050_undo.sql` if the database part has to go too (it stops when data was already typed).
+
 ## 29 Dec 2026: Rates card on Kinetic NVOCC bookings
 
 Built in Kin/Rks Dev (`kr/095`). Kinetic NVOCC.

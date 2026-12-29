@@ -67,7 +67,7 @@ export function AgentDebitNoteDialog({ onClose }: { onClose: () => void }) {
   const [check, setCheck] = useState<Check | null>(null)
   const [made, setMade] = useState<{ id: string; invoice_no: string; amount: number; currency: string; soa_id: string } | null>(null)
   const [notes, setNotes] = useState<AgentNote[]>([])
-  const [err, setErr] = useState(''), [id, setId] = useState(newId)
+  const [err, setErr] = useState(''), [id, setId] = useState(newId), [reread, setReread] = useState(0)
 
   useEffect(() => {
     void supabase.from('agents').select('id, name, is_test').order('name').then(({ data, error }) => { setAgents(((data ?? []) as { id: string; name: string; is_test: boolean | null }[]).filter((a) => !a.is_test)); if (error) setErr(error.message) })
@@ -85,21 +85,22 @@ export function AgentDebitNoteDialog({ onClose }: { onClose: () => void }) {
     return () => { live = false }
   }, [agent, month, kind, notes])
 
-  // only this agent's own shipments, by HBL: the database gives no others, and takes no others
+  // only this agent's own shipments, by HBL: the database gives no others, and takes no others. One that is on a debit note already is not offered again
   useEffect(() => {
     setBls(null); setPicked([]); setLines((x) => x.map((l) => ({ ...l, bl: '' })))
     if (!agent) return
     let live = true
     void supabase.rpc('agent_debit_note_bls', { p_kind: kind, p_agent: agent }).then(({ data, error }) => { if (!live) return; if (error) setErr(error.message); setBls((data ?? []) as PickBl[]) })
     return () => { live = false }
-  }, [agent, kind])
-  const chosen = picked.map((x) => bls?.find((b) => b.id === x)).filter((b): b is PickBl => !!b)
+  }, [agent, kind, reread])
+  const free = bls?.filter((b) => !b.on_note) ?? null, used = bls?.filter((b) => b.on_note) ?? []
+  const chosen = picked.map((x) => free?.find((b) => b.id === x)).filter((b): b is PickBl => !!b)
   const pick = (next: string[]) => { setPicked(next); if (next.length) setLines((x) => x.map((l) => (l.bl && !next.includes(l.bl) ? { ...l, bl: '' } : l))) }
 
   const cur = check?.currency ?? 'USD'
   const total = Math.round(lines.reduce((n, l) => n + (Number(l.amount) || 0), 0) * 100) / 100
   const filled = lines.filter((l) => l.what.trim() || l.amount.trim())
-  const short = !agent ? 'Choose the agent' : !check ? 'Checking the SOA' : check.missing.length ? 'See what is missing first' : !bls ? 'Reading the shipments' : bls.length && !chosen.length ? 'Tick the shipments it is for' : !filled.length ? 'Type what it is for and the amount'
+  const short = !agent ? 'Choose the agent' : !check ? 'Checking the SOA' : check.missing.length ? 'See what is missing first' : !bls ? 'Reading the shipments' : bls.length && !free?.length ? 'Every shipment is on a debit note already' : bls.length && !chosen.length ? 'Tick the shipments it is for' : !filled.length ? 'Type what it is for and the amount'
     : filled.some((l) => !l.what.trim()) ? 'Type what every line is for' : filled.some((l) => !(Number(l.amount) > 0)) ? 'Type an amount on every line' : ''
   const set = (i: number, p: Partial<Line>) => setLines((x) => x.map((l, j) => (j === i ? { ...l, ...p } : l)))
   const make = async () => {
@@ -113,7 +114,7 @@ export function AgentDebitNoteDialog({ onClose }: { onClose: () => void }) {
 
   return (
     <Modal open wide onClose={onClose} title="Debit note to an agent" subtitle="No tax invoice needed. It goes on the agent's SOA and is set off there."
-      footer={made ? <div key="made" className="flex flex-wrap justify-end gap-2"><Button variant="secondary" onClick={() => { setMade(null); setLines([blank()]); setPicked([]); setId(newId()) }}>Make another</Button><Button onClick={async () => { const e = await openAgentNotePdf(made.id); if (e) setErr(e) }}>Open PDF</Button></div>
+      footer={made ? <div key="made" className="flex flex-wrap justify-end gap-2"><Button variant="secondary" onClick={() => { setMade(null); setLines([blank()]); setPicked([]); setId(newId()); setReread((n) => n + 1) }}>Make another</Button><Button onClick={async () => { const e = await openAgentNotePdf(made.id); if (e) setErr(e) }}>Open PDF</Button></div>
         : <div key="form" className="flex justify-end gap-2"><Button variant="secondary" onClick={onClose}>Back</Button><Button data-testid="agent-note-make" disabled={!!short} why={short} onClick={() => make()}>Make debit note</Button></div>}>
       {made ? (
         <div className="space-y-2 text-sm text-body" data-testid="agent-note-made" role="status">
@@ -131,7 +132,7 @@ export function AgentDebitNoteDialog({ onClose }: { onClose: () => void }) {
             <label className={label}>Agent<select className={`${field} mt-1`} value={agent} onChange={(e) => setAgent(e.target.value)}><option value="">Choose the agent</option>{(agents ?? []).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>
             <label className={label}>Set off in the SOA of<input type="month" className={`${field} mt-1`} value={month} max={todayIst().slice(0, 7)} onChange={(e) => setMonth(e.target.value)} /></label>
           </div>
-          {agent && <HblPicker key={`${agent}-${kind}`} list={bls} chosen={chosen} onChange={pick} agent={name} />}
+          {agent && <HblPicker key={`${agent}-${kind}`} list={free} used={used} chosen={chosen} onChange={pick} agent={name} />}
           {!!check?.missing.length && (
             <div className="rounded-card border border-warning/40 bg-chip-customs-bg px-4 py-3 text-[13px] text-chip-customs-fg" data-testid="agent-note-missing">
               <p className="font-semibold">Missing before it can be made:</p>
@@ -161,7 +162,7 @@ export function AgentDebitNoteDialog({ onClose }: { onClose: () => void }) {
           <ul className="mt-2 divide-y divide-line">{notes.map((n) => (
             <li key={n.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2 text-[13px]">
               <span className={n.status === 'Cancelled' ? 'text-muted line-through' : 'text-body'}><b className="font-semibold text-heading">{n.invoice_no}</b> · {dmy(n.invoice_date)} · {n.bill_to_name} · {n.currency} {amt(n.amount)} · {monthTitle(n.month.slice(0, 7))}</span>
-              {n.status === 'Cancelled' ? <span className="text-muted">Cancelled: {n.cancel_reason}</span> : <AgentNoteButtons id={n.id} no={n.invoice_no} canCancel onChanged={() => void loadNotes()} onError={setErr} />}
+              {n.status === 'Cancelled' ? <span className="text-muted">Cancelled: {n.cancel_reason}</span> : <AgentNoteButtons id={n.id} no={n.invoice_no} canCancel onChanged={() => { void loadNotes(); setReread((n) => n + 1) }} onError={setErr} />}
             </li>))}</ul>
         </details>
       )}
@@ -171,15 +172,18 @@ export function AgentDebitNoteDialog({ onClose }: { onClose: () => void }) {
 
 interface Line { what: string; amount: string; /** the shipment this line is for, when several are chosen */ bl: string }
 const blank = (): Line => ({ what: '', amount: '', bl: '' })
-interface PickBl extends NoteBl { booking_id: string; not_split: boolean }
+interface PickBl extends NoteBl { booking_id: string; not_split: boolean; /** the debit note it is on already (SQL 4050) */ on_note?: string | null }
 const nos = (b: PickBl) => b.boxes.map((x) => x.no).filter(Boolean).join(', ')
 
 /** The shipments of the chosen agent by HBL number: search by HBL, booking, line booking, container or port, tick as many as needed. */
-function HblPicker({ list, chosen, onChange, agent }: { list: PickBl[] | null; chosen: PickBl[]; onChange: (ids: string[]) => void; agent: string }) {
+function HblPicker({ list, used, chosen, onChange, agent }: { list: PickBl[] | null; used: PickBl[]; chosen: PickBl[]; onChange: (ids: string[]) => void; agent: string }) {
   const [q, setQ] = useState('')
   const words = q.toLowerCase().split(/\s+/).filter(Boolean), ids = chosen.map((b) => b.id)
   const hits = (list ?? []).filter((b) => words.every((w) => [b.hbl ?? 'pending', b.ref, b.line_no, b.pol, b.pod, nos(b)].join(' ').toLowerCase().includes(w)))
   if (!list) return <p className="text-[13px] text-muted">Reading the shipments of {agent}…</p>
+  const on = [...new Set(used.map((b) => b.on_note))].sort().join(', ')
+  const left = used.length > 0 && <p className="mt-1 text-xs text-muted" data-testid="agent-note-used">{used.length} not shown, already on {on}. Cancel that note to use {used.length === 1 ? 'it' : 'them'} again.</p>
+  if (!list.length && used.length) return <div className="rounded-card border border-line px-4 py-3 text-[13px] text-body"><p>Every shipment of {agent} is on a debit note already.</p>{left}</div>
   if (!list.length) return <p className="rounded-card border border-line px-4 py-3 text-[13px] text-body" data-testid="agent-note-no-hbl">{agent} is not on any booking yet, so there is no HBL to choose.</p>
   return (
     <div data-testid="agent-note-hbls">
@@ -197,6 +201,7 @@ function HblPicker({ list, chosen, onChange, agent }: { list: PickBl[] | null; c
           {!hits.length && <li className="px-3 py-3 text-[13px] text-muted">No shipment of {agent} matches.</li>}
         </ul>
       </div>
+      {left}
     </div>
   )
 }
