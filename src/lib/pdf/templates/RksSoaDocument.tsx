@@ -56,7 +56,7 @@ export function RebateInvoiceDocument({ f, logo, company, inv, monthName, bank, 
         <Letterhead c={company} logo={logo} w={w} />
         <TitleRow w={w} title="DEBIT NOTE" sub={sub ? sub : bank && inv.currency ? `Agent account for bookings of ${monthName}` : `Rebates for bookings of ${monthName}`} refs={[['Number', inv.invoice_no], ['Date', dmy(inv.invoice_date)], ['Currency', cur]]} />
         <Section title="Bill to" w={w}>
-          <Grid w={w} cols={2} cells={[{ k: 'Agent', v: inv.bill_to_name, party: true }, { k: 'Country', v: inv.bill_to_country }, { k: 'Address', v: inv.bill_to_address ?? '' }, ...(bank ? [] : [{ k: 'LUT number', v: inv.lut_number }])]} />
+          <Grid w={w} cols={2} cells={[{ k: 'Agent', v: inv.bill_to_name, party: true }, { k: 'Country', v: inv.bill_to_country }, { k: 'Address', v: inv.bill_to_address ?? '' }, ...(bank || !inv.lut_number ? [] : [{ k: 'LUT number', v: inv.lut_number }])]} />
         </Section>
         <Section title="Details" w={w} top={8}>
           {inv.bls?.length ? <NoteLines w={w} inv={inv} cur={cur} /> : <Table w={w} cols={[{ label: 'For', w: '26%' }, { label: 'Booking no.', w: '20%' }, { label: 'BL no.', w: '24%' }, { label: 'Containers', w: '14%' }, { label: `Amount (${cur})`, w: '16%', right: true }]}

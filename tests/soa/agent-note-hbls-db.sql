@@ -1,4 +1,4 @@
--- kr/089, SQL 4046: a debit note to an agent takes only that agent's own House BLs, with their containers. Needs a copy with 4043, 4046 and 4047. Everything is rolled back.
+-- kr/089, SQL 4046: a debit note to an agent takes only that agent's own House BLs, with their containers. Needs a copy with 4043, 4046, 4047 and 4048 (no LUT number is needed). Everything is rolled back.
 \set ON_ERROR_STOP 1
 \pset format unaligned
 \pset tuples_only on
@@ -9,7 +9,7 @@ create or replace function pg_temp.eq(n text, a anyelement, b anyelement) return
 begin;
 set local session_replication_role = replica;
 insert into fx_rates (tenant_id, currency, rate_date, rate_inr) values ('1aca8f16-a17c-4a99-96a9-a67302d0a430', 'USD', (now() at time zone 'Asia/Kolkata')::date, 90) on conflict do nothing;
-update company_settings set lut_number = 'TEST-LUT' where tenant_id = '1aca8f16-a17c-4a99-96a9-a67302d0a430';
+update company_settings set lut_number = null where tenant_id = '1aca8f16-a17c-4a99-96a9-a67302d0a430';
 update agents set country = coalesce(nullif(country, ''), 'Turkey') where id = '648066df-bbea-4557-95bd-d05323ac4f01';
 set local session_replication_role = origin;
 \set sid '''594349ec-eea9-40e1-82c9-3cf75ec36ac2'''
