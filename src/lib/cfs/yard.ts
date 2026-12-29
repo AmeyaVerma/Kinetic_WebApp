@@ -34,7 +34,7 @@ export function useYard() {
     const outNotInvoiced = out.filter((r) => !r.jo.invoiced)
     const arriving = pipeline.filter((r) => r.jo.eta && (daysBetween(t, r.jo.eta) ?? 99) <= ahead && (daysBetween(t, r.jo.eta) ?? -1) >= 0)
     const notMailed = list.filter((j) => !j.mailed_at && j.status === 'ready' && !j.hold && !j.cancelled_at)
-    return { list, rows, open, pipeline, port, inCfs, freeEnding, longOut, customsPending, cleared, out, outNotInvoiced, arriving, notMailed, redDays, alertDays, longDays, ahead, today: t, fd, teu: inCfs.reduce((s, r) => s + teu(r.c.size), 0), addDays }
+    return { list, /** every job order, whatever CFS is picked: for a paper or a link of one record */ all: jos.rows, rows, open, pipeline, port, inCfs, freeEnding, longOut, customsPending, cleared, out, outNotInvoiced, arriving, notMailed, redDays, alertDays, longDays, ahead, today: t, fd, teu: inCfs.reduce((s, r) => s + teu(r.c.size), 0), addDays }
   }, [jos.rows, cs.rows, cfs, cfg.map])
   return { ...d, loading: jos.loading || cs.loading || cfg.loading, error: jos.error ?? cs.error, reload }
 }

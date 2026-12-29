@@ -21,7 +21,7 @@ const HEAD_OFFICE = 'Head office: Crescent Business Square, Office No. 1009, 10t
 const REG_OFFICE = 'Registered office: A-304, Pratik Harmony, Plot No. 35, Sector 20, Kalamboli, Navi Mumbai, Raigad, Maharashtra 410218'
 
 export interface FedrexCompany {
-  legalName: string; headOffice: string; regOffice: string; email: string; gstin: string | null; pan: string | null; udyam: string | null
+  legalName: string; headOffice: string; regOffice: string; email: string; phone?: string | null; gstin: string | null; pan: string | null; udyam: string | null
   bankName: string; bankAccount: string; bankIfsc: string; logoUrl: string | null
 }
 
@@ -32,6 +32,7 @@ export function fedrexCompany(cfg: Record<string, string>, priv: Record<string, 
     legalName: v('legal_name') || 'FEDREX TERMINALS',
     headOffice: v('head_office') ? `Head office: ${v('head_office')}` : HEAD_OFFICE,
     regOffice: v('gst_address') ? `Registered office: ${v('gst_address')}` : REG_OFFICE,
+    phone: v('phone') || null,
     email: v('email_accounts') || 'accounts@fedrexterminals.in',
     gstin: v('gstin') || null, pan: v('pan') || null, udyam: v('udyam_no') || null,
     bankName: v('bank_name'), bankAccount: v('bank_account'), bankIfsc: v('bank_ifsc'), logoUrl,
@@ -136,7 +137,7 @@ function withConts(box: { title: string; rows: [string, string, string, string][
 }
 
 function companyBlock(c: FedrexCompany): RksDoc['company'] {
-  return { legalName: c.legalName.toUpperCase(), addressLines: [c.headOffice, c.regOffice], gstin: c.gstin, pan: c.pan, cin: null, logoUrl: c.logoUrl }
+  return { legalName: c.legalName.toUpperCase(), addressLines: [c.headOffice, c.regOffice, ...(c.phone ? [`Phone: ${c.phone} · E-mail: ${c.email}`] : [])], gstin: c.gstin, pan: c.pan, cin: null, logoUrl: c.logoUrl }
 }
 
 /** A draft prints as the Proforma invoice, an issued one as the Tax invoice, a cancelled one with a CANCELLED mark. */

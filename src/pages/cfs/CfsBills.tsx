@@ -11,7 +11,7 @@ import { UploadButton } from '../../components/ui/UploadButton'
 import { toast } from '../../components/ui/Toast'
 import { askText } from '../../components/ui/askText'
 import { useYard } from '../../lib/cfs/yard'
-import { fmtDate, inr, todayIso, useCfsTenant, useConfig, useRows } from '../../lib/cfs/core'
+import { fmtDate, inr, todayIso, useCfsTenant, useCfsUi, useConfig, useRows } from '../../lib/cfs/core'
 import { billDue, billLeft, billNet, billStands, SMALL, tdsOf } from '../../lib/cfs/money'
 import { noKey } from '../../lib/cfs/numbers'
 import { billLines, blankBillLine, paperDiffers, vendorOnBill, type BillLine, type ChargeLite } from '../../lib/cfs/billRead'
@@ -44,13 +44,16 @@ const tone = (s: string) => (s === 'Paid' ? 'green' : s === 'Rejected' ? 'red' :
  *  Paid panel. The paper stays on the bill. */
 export function CfsBillsPage() {
   const can = useCan(); const use = can('cfs.bills.use')
-  const bills = useRows<Bill>('cfs_bills', { order: 'bill_date', limit: 5000 }); const files = useRows<BillFile>('cfs_bill_files', { order: 'at', asc: true, limit: 20000 })
+  const every = useRows<Bill>('cfs_bills', { order: 'bill_date', limit: 5000 }); const { cfs } = useCfsUi()
+  // the CFS picked on top holds here too; a bill without a CFS shows under each
+  const bills = { ...every, rows: cfs === 'all' ? every.rows : every.rows.filter((b) => !b.partner_code || b.partner_code === cfs) }
+  const files = useRows<BillFile>('cfs_bill_files', { order: 'at', asc: true, limit: 20000 })
   const y = useYard()
   const [f, setF] = useBackState<Fl>('cfs-bills.f', 'all'); const [q, setQ] = useBackState('cfs-bills.q', '')
   const [open, setOpen] = useUrlParam<string>('bill', '', () => true)
   const [queue, setQueue] = useState<File[]>([]); const [form, setForm] = useState<{ bill: Bill | null; jo?: string } | null>(null)
   const [err, setErr] = useState<string | null>(null); const pick = useRef<HTMLInputElement>(null)
-  const joNo = (id: string | null) => y.list.find((j) => j.id === id)?.jo_no ?? ''
+  const joNo = (id: string | null) => y.all.find((j) => j.id === id)?.jo_no ?? ''
   const sets: Record<Fl, Bill[]> = { all: bills.rows, entered: bills.rows.filter((b) => b.status === 'entered'), due: bills.rows.filter((b) => (b.status ?? 'approved') === 'approved' && billDue(b) >= SMALL), paid: bills.rows.filter((b) => billState(b) === 'Paid'), rejected: bills.rows.filter((b) => b.status === 'rejected') }
   const rows = sets[f].filter((b) => !q || `${b.bill_no} ${b.vendor_name} ${joNo(b.job_order_id)}`.toLowerCase().includes(q.toLowerCase()))
   const paper = (id: string) => files.rows.find((x) => x.bill_id === id && x.kind === 'Vendor invoice' && !x.removed_at)
@@ -61,7 +64,7 @@ export function CfsBillsPage() {
   }
   const next = () => { bills.reload(); files.reload(); const rest = queue.slice(1); setQueue(rest); setForm(rest.length ? { bill: null } : null) }
   const over = sets.due.filter((b) => (b.due_date ?? b.bill_date) < todayIso())
-  const one = bills.rows.find((b) => b.id === open)
+  const one = every.rows.find((b) => b.id === open)
   return (
     <>
       <PageHeader title="Purchase invoices" subtitle="Vendor bills: read from the paper, approved, then paid." actions={<>
@@ -81,8 +84,8 @@ export function CfsBillsPage() {
           <Tr key={b.id} onClick={() => setOpen(b.id)}><Td bold>{b.bill_no}</Td><Td>{fmtDate(b.bill_date)}</Td><Td>{b.vendor_name}</Td><Td>{joNo(b.job_order_id)}</Td><Td right>{inr(b.total)}</Td><Td right>{b.tds_amount ? inr(b.tds_amount) : ''}</Td><Td right>{st === 'Rejected' ? '' : inr(billLeft(b))}</Td>
             <Td>{late ? <Chip tone="red">{fmtDate(b.due_date)}</Chip> : fmtDate(b.due_date)}</Td><Td>{paper(b.id) ? <Chip tone="green">Attached</Chip> : <Chip tone="gray">None</Chip>}</Td><Td><Chip tone={tone(st)}>{st}</Chip></Td></Tr>) })}
       </Table>
-      {one && !form && <BillView b={one} files={files.rows.filter((x) => x.bill_id === one.id)} joNo={joNo(one.job_order_id)} jo={y.list.find((j) => j.id === one.job_order_id) ?? null} boxes={one.job_order_id ? y.rows.filter((r) => r.jo.id === one.job_order_id).map((r) => ({ ...r.c, jo_type: r.jo.jo_type })) : null} onEdit={() => setForm({ bill: one })} onClose={() => setOpen('')} onChanged={() => { bills.reload(); files.reload() }} />}
-      {form && <BillForm key={form.bill?.id ?? `${queue[0]?.name ?? 'typed'}-${queue.length}`} edit={form.bill} paper={queue[0] ?? null} more={Math.max(0, queue.length - 1)} all={bills.rows} y={y} onClose={() => { setQueue([]); setForm(null) }} onDone={next} />}
+      {one && !form && <BillView b={one} files={files.rows.filter((x) => x.bill_id === one.id)} joNo={joNo(one.job_order_id)} jo={y.all.find((j) => j.id === one.job_order_id) ?? null} boxes={one.job_order_id ? y.rows.filter((r) => r.jo.id === one.job_order_id).map((r) => ({ ...r.c, jo_type: r.jo.jo_type })) : null} onEdit={() => setForm({ bill: one })} onClose={() => setOpen('')} onChanged={() => { bills.reload(); files.reload() }} />}
+      {form && <BillForm key={form.bill?.id ?? `${queue[0]?.name ?? 'typed'}-${queue.length}`} edit={form.bill} paper={queue[0] ?? null} more={Math.max(0, queue.length - 1)} all={every.rows} y={y} onClose={() => { setQueue([]); setForm(null) }} onDone={next} />}
     </>
   )
 }

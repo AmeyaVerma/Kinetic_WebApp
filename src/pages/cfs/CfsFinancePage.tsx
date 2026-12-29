@@ -27,6 +27,7 @@ export function CfsFinancePage() {
   const inv = useRows<Inv>('cfs_invoices', { select: 'id, invoice_no, invoice_date, partner_code, customer_name, subtotal, cgst, sgst, igst, gst_mode, total, paid_amount, paid_on, status, job_order_id', order: 'invoice_date', limit: 20000 })
   const bills = useRows<Bill & BillX>('cfs_bills', { select: 'id, bill_no, bill_date, vendor_name, partner_code, subtotal, gst, total, paid_amount, due_date, job_order_id, zoho_ref, status, net_payable, tds_amount', order: 'bill_date', limit: 20000 })
   const bank = useRows<Txn>('cfs_bank_txns', { select: 'id, txn_date, narration, debit, credit, match_status', order: 'txn_date', limit: 2000 })
+  const jos = useRows<{ id: string; jo_no: string; customer_name: string | null }>('cfs_job_orders', { select: 'id, jo_no, customer_name', limit: 20000 }); const joOf = useMemo(() => new Map(jos.rows.map((j) => [j.id, j])), [jos.rows])
   const { credits, rows: notes } = useCredits()
   const [held, setHeld] = useState<number | null>(null)
   useEffect(() => { void supabase.rpc('cfs_advances_left').then(({ data }) => { if (data) setHeld((data as { left_amount: number }[]).reduce((s, x) => s + Number(x.left_amount), 0)) }) }, [])
@@ -145,8 +146,8 @@ export function CfsFinancePage() {
             <Tile label="CFS and other costs" value={`₹ ${inr(d.costFy)}`} />
             <Tile label="Profit" value={`₹ ${inr(d.salesFy - d.costFy)}`} tone={d.salesFy - d.costFy < 0 ? 'red' : undefined} />
           </div>
-          <Table head={['Job order', 'Billed', 'Cost', 'Profit']} empty="No billed job order this year.">
-            {[...d.byJo.entries()].sort((a, b) => (b[1].billed - b[1].cost) - (a[1].billed - a[1].cost)).map(([id, e]) => <Tr key={id} red={e.billed - e.cost < 0}><Td bold><Link to={`/cfs/job-orders/${id}?tab=invoicing`} className="text-acc hover:underline">Open</Link></Td><Td right>{inr(e.billed)}</Td><Td right>{inr(e.cost)}</Td><Td right bold>{inr(e.billed - e.cost)}</Td></Tr>)}
+          <Table head={['Job order', 'Customer', 'Billed', 'Cost', 'Profit']} empty="No billed job order this year.">
+            {[...d.byJo.entries()].sort((a, b) => (b[1].billed - b[1].cost) - (a[1].billed - a[1].cost)).map(([id, e]) => <Tr key={id} red={e.billed - e.cost < 0}><Td bold><Link to={`/cfs/job-orders/${id}?tab=invoicing`} className="text-acc hover:underline">{joOf.get(id)?.jo_no ?? (jos.loading ? '…' : 'Open')}</Link></Td><Td>{joOf.get(id)?.customer_name}</Td><Td right>{inr(e.billed)}</Td><Td right>{inr(e.cost)}</Td><Td right bold>{inr(e.billed - e.cost)}</Td></Tr>)}
           </Table>
         </>)}
         {sec === 'reports' && (

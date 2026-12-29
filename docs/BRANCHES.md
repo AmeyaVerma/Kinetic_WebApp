@@ -25,6 +25,7 @@ Nothing goes into `main` before Siddharth has said yes to that branch. Fedrex De
 | 013 | `fr/013-blocks` | Five things that stopped work: edited draft, boxes of a cancelled job order, own credit note, close after a deleted draft, new tariff in a customer | Fedrex Dev | 3913 | waiting for approval | database rules, click-through on a local copy, quick release checks | |
 | 014 | `fr/014-money` | Wrong money: dates that can be corrected, limits on invoice and delivery dates, free days per handling line, cancelled paid invoices, unapproved bills, sales register, same vendor bill twice. Built on 013 | Fedrex Dev | 3914 | waiting for approval | database rules, click-through on a local copy, quick release checks | |
 | 015 | `fr/015-human-errors` | Wrong clicks and typing mistakes: same UTR twice, lots over the BL, a box typed by mistake, voyage changes, two tabs, unsaved work, paper numbers, customer details, lost upload messages. Built on 014 | Fedrex Dev | 3915 | waiting for approval | database rules, unit tests, click-through on a local copy, quick release checks | |
+| 016 | `fr/016-lists-exports` | Lists follow the CFS picked on top, the bell opens a list, wider search, My settings, money as numbers in Excel, PDF with every column, phone on papers, invoice page no longer stands still. Built on 015 | Fedrex Dev | none | waiting for approval | unit tests, click-through on a built local copy, quick release checks | |
 
 ## Kin/Rks (kr)
 

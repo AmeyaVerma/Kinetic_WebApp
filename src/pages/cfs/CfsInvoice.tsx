@@ -239,11 +239,12 @@ export function CfsInvoicePage() {
     setConts(savedC.map((c) => ({ ...c, id: c.container_id ?? boxOfNo.get(c.container_no) ?? '' }))); setNotes([]); setEditing(true)
   }
   const fx = useFedrexCompany()
+  // drawn once, when all it prints is there: each redraw holds the page for a moment
   const doc = useMemo(() => {
-    if (!inv) return null
-    const j = y.list.find((x) => x.id === inv.job_order_id)
+    if (!inv || fx.loading || y.loading) return null
+    const j = y.all.find((x) => x.id === inv.job_order_id)
     return fedrexInvoiceDoc({ ...(inv as unknown as Parameters<typeof fedrexInvoiceDoc>[0]), jo_no: j?.jo_no ?? null, jo_type: j?.jo_type ?? null }, saved as unknown as Parameters<typeof fedrexInvoiceDoc>[1], savedC, fx.co, fx.partner(inv.partner_code))
-  }, [inv, saved, savedC, fx.co, y.list]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [inv, saved, savedC, fx.co, fx.loading, y.loading, y.all]) // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!isNew && inv && !editing) {
     const x = inv as InvFull & { deleted_at?: string | null; delete_reason?: string | null; deleted_by_name?: string | null; proforma_no?: string | null }

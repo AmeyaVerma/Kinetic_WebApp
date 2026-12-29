@@ -4,12 +4,10 @@ import { Button } from '../ui/Button'
 import { supabase } from '../../lib/supabaseClient'
 import { useConfig, usePartners } from '../../lib/cfs/core'
 import { fedrexCompany, type FedrexCompany, type FxPartner } from '../../lib/cfs/fedrexDoc'
+import type { FxAnyDoc } from '../../lib/cfs/pdfDraw'
 import type { RksDoc } from '../../lib/pdf/templates/RksDocument'
-import type { RksReceipt } from '../../lib/pdf/templates/RksReceiptDocument'
-import type { FxPaper } from '../../lib/pdf/templates/FxPaperDocument'
-import type { FxLetter } from '../../lib/pdf/templates/FxLetterDocument'
 
-export type FxAnyDoc = RksDoc | { receipt: RksReceipt } | { paper: FxPaper } | { letter: FxLetter }
+export type { FxAnyDoc }
 
 /** Company details for Fedrex documents: Settings (cfs_config, cfs_private) and the Fedrex logo from the app's own files. */
 export function useFedrexCompany(): { co: FedrexCompany; partner: (code: string | null | undefined) => FxPartner | undefined; loading: boolean; missing: string[] } {
@@ -31,14 +29,32 @@ export function useFedrexCompany(): { co: FedrexCompany; partner: (code: string 
 
 const stem = (t: string) => t.replace(/[^A-Za-z0-9._-]+/g, '-')
 
-/** Renders an RKS-design document (or receipt) to a PDF blob in the browser, Inter when the fonts are deployed. */
+type Job = { ok: (b: Blob) => void; no: (e: Error) => void }
+let worker: Worker | null = null; let noWorker = false; let next = 0
+const jobs = new Map<number, Job>()
+const drop = (why: string) => { worker?.terminate(); worker = null; noWorker = true; const open = [...jobs.values()]; jobs.clear(); open.forEach((x) => x.no(new Error(why))) }
+
+function inBackground(doc: FxAnyDoc): Promise<Blob> {
+  if (!worker) {
+    worker = new Worker(new URL('../../lib/cfs/pdf.worker.ts', import.meta.url), { type: 'module' })
+    worker.onmessage = (e: MessageEvent<{ id: number; blob?: Blob; error?: string }>) => {
+      const x = jobs.get(e.data.id); jobs.delete(e.data.id)
+      if (e.data.blob) x?.ok(e.data.blob); else x?.no(new Error(e.data.error))
+    }
+    worker.onerror = () => drop('worker')
+  }
+  const id = ++next; const w = worker
+  return new Promise((ok, no) => {
+    const late = setTimeout(() => drop('slow'), 30_000)
+    jobs.set(id, { ok: (b) => { clearTimeout(late); ok(b) }, no: (e) => { clearTimeout(late); no(e) } })
+    w.postMessage({ id, doc })
+  })
+}
+
+/** Draws a Fedrex document (or receipt) as a PDF in the browser: in the background, so the page does not stop; on the page itself when the background is not to be had. */
 export async function fedrexPdf(d: FxAnyDoc): Promise<Blob> {
-  const { loadInvoiceFonts } = await import('../../lib/pdf/templates/InvoiceDocument')
-  const fonts = await loadInvoiceFonts()
-  if ('receipt' in d) return (await import('../../lib/pdf/templates/RksReceiptDocument')).rksReceiptBlob(d.receipt, fonts)
-  if ('paper' in d) return (await import('../../lib/pdf/templates/FxPaperDocument')).fxPaperBlob(d.paper, fonts)
-  if ('letter' in d) return (await import('../../lib/pdf/templates/FxLetterDocument')).fxLetterBlob(d.letter, fonts)
-  return (await import('../../lib/pdf/templates/RksDocument')).rksPdfBlob(d, fonts)
+  if (!noWorker && typeof Worker !== 'undefined') { try { return await inBackground(d) } catch { /* drawn on the page below */ } }
+  return (await import('../../lib/cfs/pdfDraw')).drawFedrexPdf(d)
 }
 
 /** View (new tab) and Download for one Fedrex document. `make` builds the document from saved figures when pressed. */
