@@ -151,8 +151,8 @@ export function MdHome({ err, ready, live, all, free, owed, collected }: { err: 
       </div>
 
       {extra.includes('freight') && <div className="m-stagger grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3"><MdFreightCard /></div>}
-      {!!toMake?.length && <SalesYetToMakeCard rows={toMake} />}
       <HomeSection id="due" title="Due before arrival" parts={[
+        !!toMake?.length && { key: 'tomake', n: toMake.length, node: <SalesYetToMakeCard rows={toMake} /> },
         freightDue !== null && { key: 'freight', n: freightDue?.rows.length, done: freightDue && !freightDue.rows.length ? { text: 'Freight invoices: all raised', note: freightDue.noEta ? `${plural(freightDue.noEta, 'booking')} with no ETA at POD not checked yet` : undefined } : null, node: <FreightNotRaisedCard data={freightDue} compact allTo="/freight?view=freightdue" /> },
       ]} />
       <HomeSection id="boxes" title="Containers" parts={[

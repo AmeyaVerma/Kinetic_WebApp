@@ -2,6 +2,66 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 29 Dec 2026: sales invoices yet to be made under Due before arrival
+
+Built in Kin/Rks Dev (`kr/085`). RKS and Kinetic.
+
+- **085** The card stands in the Due before arrival section of Home instead of on its own at the top. Long customer names wrap.
+
+**Live steps:** website only.
+
+**Roll back:** revert the merge commit of `kr/085`. No database part.
+
+## 29 Dec 2026: agent debit note without a tax invoice
+
+Built in Kin/Rks Dev (`kr/082`). RKS and Kinetic.
+
+- **082** Invoicing, + New, Agent Debit Note (Admins): a debit note to an agent with its own number, set off in that agent's SOA of the month. PDF and Cancel stand on the SOA. Not sent to Zoho.
+
+**Live steps:** SQL 4043 first, then the website.
+
+**Roll back:** revert the merge commit of `kr/082`, then `4043_undo.sql` if the database part has to go too (it stops when data was already typed).
+
+## 29 Dec 2026: Siddharth can approve for Seema and Capt. Khurana
+
+Built in Kin/Rks Dev (`kr/083`). RKS and Kinetic.
+
+- **083** On an invoice waiting for approval Siddharth picks whose approval it is inside the Approve button: Siddharth (default), Seema or Capt. Khurana. The own approval counts only as the own one, the order of the approvers stays, and the record says for whom and by whom. Nobody else has the list.
+
+**Live steps:** SQL 4044 first, then the website.
+
+**Roll back:** revert the merge commit of `kr/083`, then `4044_undo.sql` if the database part has to go too (it stops when data was already typed).
+
+## 29 Dec 2026: amounts in the RKS blue and red
+
+Built in Kin/Rks Dev (`kr/081`). RKS and Kinetic.
+
+- **081** Sell, Rebate and Profit are blue; Buy, Payable to line, Incentive and a loss are red, on every page that shows them.
+
+**Live steps:** website only.
+
+**Roll back:** revert the merge commit of `kr/081`. No database part.
+
+## 29 Dec 2026: Rates card with totals, edited in place
+
+Built in Kin/Rks Dev (`kr/078`). RKS and Kinetic freight.
+
+- **078** The Rates card on a booking's Overview shows total sell, buy, payable to line, rebate and incentive. Enter rates or Edit turns the same card into the figures per unit; Save brings the totals back. Admins only, as before.
+
+**Live steps:** website only.
+
+**Roll back:** revert the merge commit of `kr/078`. No database part.
+
+## 29 Dec 2026: no rebate From/To box
+
+Built in Kin/Rks Dev (`kr/079`). RKS and Kinetic freight.
+
+- **079** The box to choose From or To and a party for the rebate is gone from the rates form and New booking. A rebate is received from the booking's agent.
+
+**Live steps:** website only.
+
+**Roll back:** it went live inside `kr/078`; revert that merge, or only the commit of `kr/079`. No database part.
+
 ## 28 Dec 2026: more room in the RKS top menu
 
 Built in Kin/Rks Dev (`kr/059`). RKS.
