@@ -6,4 +6,5 @@ do $u$ declare r record; begin
 end $u$;
 delete from public._functions_before where migration = 4036;
 drop function if exists public._kl_seal_short(uuid, uuid, uuid, text, integer);
+drop function if exists public._kl_one_port(text);
 notify pgrst, 'reload schema';

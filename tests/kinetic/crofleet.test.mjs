@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { boxesOut, byPortFirst, croIssueProblem, croQtyNote, croValidNote, otherPort, sailedOffEtd } from '../../src/components/kinetic/klBookingRules.ts'
+import { fleetByPort } from '../../src/pages/kinetic/klHome.ts'
 import { positionReport } from '../../src/lib/klPositionReport.ts'
 import { depotDisagrees } from '../../src/components/kinetic/fleet/fleetPlaces.ts'
 import { MAP_GROUPS, MAP_GROUP_COLOR } from '../../src/components/kinetic/fleet/fleetMapData.ts'
@@ -17,6 +18,9 @@ assert.match(croValidNote('2026-12-31', '2026-12-25'), /after the sailing date \
 // boxes that left the depot took their seal with them; a swapped one did not stay on the booking
 const box = (o) => ({ pickedAt: '2026-12-20', releaseReason: null, sizeGroup: '20GP', ...o })
 assert.equal(boxesOut([box({}), box({ pickedAt: null }), box({ sizeGroup: '40RF' }), box({ releaseReason: 'swapped' })], '20GP'), 1)
+assert.equal(boxesOut([box({ croId: 'here' }), box({ croId: 'there' })], '20GP', new Set(['there'])), 1)
+{ const rows = fleetByPort([{ port: 'Nhava Sheva (INNSA)', group: 'Available' }, { port: 'JEBEL ALI', group: 'Available' }], [{ port: 'NHAVA SHEVA', need: 2 }, { port: 'Jebel Ali (AEJEA)', need: 1 }])
+  assert.deepEqual(rows.map((r) => [r.port, r.available, r.need]), [['JEBEL ALI', 1, 1], ['NHAVA SHEVA', 1, 2]]) }
 
 // ports, written in more than one way, are one place
 assert.equal(otherPort('MUNDRA', 'Nhava Sheva (INNSA)'), true); assert.equal(otherPort('NHAVA SHEVA', 'Nhava Sheva (INNSA)'), false); assert.equal(otherPort(null, 'Mundra'), false)

@@ -248,7 +248,7 @@ function BoxDates({ booking, allocated, locked }: { booking: Booking; allocated:
     <>
       {off && (
         <p role="status" className="bk-note bk-note-warn" data-testid="sailed-off-etd">
-          Sailed on {bkDate(off.sailed)}, but the ETD on the booking is {bkDate(off.etd)}. The departure report uses the sailed date; the month of the profit uses the ETD.
+          Sailed on {bkDate(off.sailed)}, but the ETD on the booking is {bkDate(off.etd)}. The departure report uses the sailed date{admin ? '; the month of the profit uses the ETD' : ''}.
           {mayDates ? <> <button type="button" className="bk-link font-semibold" onClick={() => setParams((p) => { const n = new URLSearchParams(p); n.set('do', 'dates'); return n }, { replace: true })}>Change the ETD</button></> : ' Ask the documents team to change the ETD if the sailed date is right.'}
         </p>
       )}

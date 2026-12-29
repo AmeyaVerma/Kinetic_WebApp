@@ -1,6 +1,6 @@
 -- 4036 (Kin/Rks 070, full test of 28 Dec 2026): CRO, seals, fleet and repairs.
 --   CRO: "no seals, no CRO" counts the containers of the CRO: fewer seals at the depot than containers still to be picked up is refused as well. A validity more than a year ahead is a wrong year.
---   Ports: one port counts once in Box balance, the forecast, Home's fleet by port, Command Centre and an empty move, whichever way its name is written (_kl_port_key).
+--   Ports: one port counts once in Box balance, the forecast, Home's fleet by port, Command Centre and an empty move, whichever way its name is written, with or without its code (_kl_one_port).
 --   TDR: a ship is listed by the day it really sailed (container dates), then shipped on board, then ETD.
 --   Repairs: RKS dates not after today, a cost that can be real, and who pays before Settled. A Kinetic M&R job is not opened with a gate-in after today.
 -- No record is changed. Every function starts from its text in the database. Undo: 4036_undo.sql
@@ -15,9 +15,16 @@ create function public._kl_seal_short(p_ten uuid, p_booking uuid, p_depot uuid, 
     cross join lateral (select p_boxes - count(*)::int need from public.containers c where c.tenant_id = p_ten and (p_size is null or public.kl_size_group(c.size, c.container_type) = p_size) and (
            exists (select 1 from public.booking_containers x where x.booking_id = p_booking and x.container_id = c.id and x.picked_at is not null and coalesce(x.release_reason, '') not in ('swapped', 'unallocated'))
         or exists (select 1 from public.container_activity_marks m where m.booking_id = p_booking and m.key = 'gate_out' and m.completed_at is not null
-                     and upper(regexp_replace(m.container_no, '\s', '', 'g')) = c.container_no))) n
+                     and upper(regexp_replace(m.container_no, '\s', '', 'g')) = c.container_no))
+         -- one that left another depot, on that depot's CRO, took no seal of this one
+         and not exists (select 1 from public.booking_containers x join public.cro_documents k on k.id = x.cro_id where x.booking_id = p_booking and x.container_id = c.id and k.depot_id is not null and public._depot_now(k.depot_id) is distinct from public._depot_now(p_depot))) n
    where s.depot_id = public._depot_now(p_depot) and s.seals > 0 and s.seals < n.need $f$;
 revoke all on function public._kl_seal_short(uuid, uuid, uuid, text, integer) from public, anon, authenticated;
+
+-- the port key, and "Jebel Ali (AEJEA)" is "Jebel Ali" too
+create function public._kl_one_port(p_port text) returns text language sql immutable set search_path = '' as $f$
+  select case when k in ('NHAVA SHEVA', 'MUNDRA') then k else coalesce(nullif(regexp_replace(k, '\s*\([A-Z]{5}\)$', ''), ''), k) end from (select public._kl_port_key(p_port) k) x $f$;
+revoke all on function public._kl_one_port(text) from public, anon, authenticated;
 
 do $x$ declare r record; d text; prev text := ''; n int; begin
   for r in select * from (values
@@ -27,21 +34,22 @@ do $x$ declare r record; d text; prev text := ''; n int; begin
     v := coalesce(v, public._kl_seal_short(new.tenant_id, new.booking_id, coalesce(new.depot_id, (select b.depot_id from public.bookings b where b.id = new.booking_id)), new.size_group, new.qty)); -- 4036$r$),
     (1, 'public.tg_kl_seal_gate_cro()', 1, 'select public._kl_seal_problem(new.tenant_id, b.depot_id) into v', $r$select coalesce(public._kl_seal_problem(new.tenant_id, b.depot_id), public._kl_seal_short(new.tenant_id, b.id, b.depot_id, null, coalesce(
              (select sum(c.qty)::int from public.cro_documents c where c.booking_id = b.id and c.status = 'Issued' and c.voided_at is null), nullif(b.container_qty, 0), nullif(substring(coalesce(b.number_of_containers, '') from '\d+'), '')::int, 0))) into v$r$),
-    (2, 'public.kl_box_balance(integer)', 1, 'select public.kl_box_port(c) p,', 'select public._kl_port_key(public.kl_box_port(c)) p,'),
-    (2, 'public.kl_box_balance(integer)', 1, 'coalesce(nullif(trim(bk.pod), ''''), b.p)', 'coalesce(public._kl_port_key(bk.pod), b.p)'),
-    (2, 'public.kl_box_balance(integer)', 1, 'select m.to_port, b.sg', 'select public._kl_port_key(m.to_port), b.sg'),
-    (2, 'public.kl_box_balance(integer)', 1, 'coalesce(nullif(trim(l.port), ''''), b.p)', 'coalesce(public._kl_port_key(l.port), b.p)'),
-    (2, 'public.kl_box_balance(integer)', 1, 'coalesce(nullif(trim(bk.pol), ''''), ''—'')', 'coalesce(public._kl_port_key(bk.pol), ''—'')'),
-    (3, 'public.kl_box_forecast(integer)', 1, 'public.kl_box_port(c) p,', 'public._kl_port_key(public.kl_box_port(c)) p,'),
-    (3, 'public.kl_box_forecast(integer)', 1, 'coalesce(nullif(trim(bk.pod), ''''), b.p)', 'coalesce(public._kl_port_key(bk.pod), b.p)'),
-    (3, 'public.kl_box_forecast(integer)', 1, 'select m.to_port, b.sg', 'select public._kl_port_key(m.to_port), b.sg'),
-    (3, 'public.kl_box_forecast(integer)', 1, 'select m.from_port, b.sg', 'select public._kl_port_key(m.from_port), b.sg'),
-    (3, 'public.kl_box_forecast(integer)', 2, 'coalesce(nullif(trim(l.port), ''''), b.p)', 'coalesce(public._kl_port_key(l.port), b.p)'),
-    (3, 'public.kl_box_forecast(integer)', 1, 'coalesce(nullif(trim(bk.pol), ''''), ''—'')', 'coalesce(public._kl_port_key(bk.pol), ''—'')'),
-    (4, 'public.kl_home_fleet(integer)', 1, 'select public.kl_box_port(c) p,', 'select public._kl_port_key(public.kl_box_port(c)) p,'),
-    (4, 'public.kl_home_fleet(integer)', 1, 'coalesce(nullif(trim(bk.pol), ''''), ''—'')', 'coalesce(public._kl_port_key(bk.pol), ''—'')'),
-    (5, 'public._kl_mng_gaps(uuid,date)', 1, 'select upper(q.p) port,', 'select public._kl_port_key(q.p) port,'),
-    (6, 'public.kl_empty_move_create(text,text,text[],text,text,text,date,date,numeric,text,numeric,numeric,text)', 1, 'if lower(public.kl_box_port(c)) <> lower(trim(p_from)) then', 'if public._kl_port_key(public.kl_box_port(c)) <> public._kl_port_key(p_from) then'),
+    (2, 'public.kl_box_balance(integer)', 1, 'select public.kl_box_port(c) p,', 'select public._kl_one_port(public.kl_box_port(c)) p,'),
+    (2, 'public.kl_box_balance(integer)', 1, 'coalesce(nullif(trim(bk.pod), ''''), b.p)', 'coalesce(public._kl_one_port(bk.pod), b.p)'),
+    (2, 'public.kl_box_balance(integer)', 1, 'select m.to_port, b.sg', 'select public._kl_one_port(m.to_port), b.sg'),
+    (2, 'public.kl_box_balance(integer)', 1, 'coalesce(nullif(trim(l.port), ''''), b.p)', 'coalesce(public._kl_one_port(l.port), b.p)'),
+    (2, 'public.kl_box_balance(integer)', 1, 'coalesce(nullif(trim(bk.pol), ''''), ''—'')', 'coalesce(public._kl_one_port(bk.pol), ''—'')'),
+    (3, 'public.kl_box_forecast(integer)', 1, 'public.kl_box_port(c) p,', 'public._kl_one_port(public.kl_box_port(c)) p,'),
+    (3, 'public.kl_box_forecast(integer)', 1, 'coalesce(nullif(trim(bk.pod), ''''), b.p)', 'coalesce(public._kl_one_port(bk.pod), b.p)'),
+    (3, 'public.kl_box_forecast(integer)', 1, 'select m.to_port, b.sg', 'select public._kl_one_port(m.to_port), b.sg'),
+    (3, 'public.kl_box_forecast(integer)', 1, 'select m.from_port, b.sg', 'select public._kl_one_port(m.from_port), b.sg'),
+    (3, 'public.kl_box_forecast(integer)', 2, 'coalesce(nullif(trim(l.port), ''''), b.p)', 'coalesce(public._kl_one_port(l.port), b.p)'),
+    (3, 'public.kl_box_forecast(integer)', 1, 'coalesce(nullif(trim(bk.pol), ''''), ''—'')', 'coalesce(public._kl_one_port(bk.pol), ''—'')'),
+    (4, 'public.kl_home_fleet(integer)', 1, 'select public.kl_box_port(c) p,', 'select public._kl_one_port(public.kl_box_port(c)) p,'),
+    (4, 'public.kl_home_fleet(integer)', 1, 'coalesce(nullif(trim(bk.pol), ''''), ''—'')', 'coalesce(public._kl_one_port(bk.pol), ''—'')'),
+    (5, 'public._kl_mng_gaps(uuid,date)', 1, 'select upper(q.p) port,', 'select public._kl_one_port(q.p) port,'),
+    (6, 'public.kl_empty_move_create(text,text,text[],text,text,text,date,date,numeric,text,numeric,numeric,text)', 1, 'if lower(public.kl_box_port(c)) <> lower(trim(p_from)) then', 'if public._kl_one_port(public.kl_box_port(c)) <> public._kl_one_port(p_from) then'),
+    (6, 'public.kl_empty_move_create(text,text,text[],text,text,text,date,date,numeric,text,numeric,numeric,text)', 1, 'if lower(trim(p_from)) = lower(trim(p_to)) then', 'if public._kl_one_port(p_from) = public._kl_one_port(p_to) then'),
     (7, 'public._kl_tdr_rows(uuid,date,jsonb)', 1, 'btrim(x.pod) pd, coalesce(x.shipped_on_board, public.kl_local_date(x.etd)) d,', 'btrim(x.pod) pd, v.d,'),
     (7, 'public._kl_tdr_rows(uuid,date,jsonb)', 1, 'upper(regexp_replace(btrim(coalesce(x.pol, '''')), ''\s+'', '' '', ''g'')) c) k', 'upper(regexp_replace(btrim(coalesce(x.pol, '''')), ''\s+'', '' '', ''g'')) c) k
        cross join lateral (select coalesce((select min(public.kl_local_date(m.completed_at)) from public.container_activity_marks m where m.booking_id = x.id and m.key = ''vessel_sailed'' and m.completed_at is not null), x.shipped_on_board, public.kl_local_date(x.etd)) d) v -- 4036'),

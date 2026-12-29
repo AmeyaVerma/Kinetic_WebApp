@@ -30,7 +30,7 @@ export function AddBoxes({ boxes, onClose, onAdded }: { boxes: KlBox[]; onClose:
   const [depot, setDepot] = useState<{ id: string; name: string } | null>(null), [port, setPort] = useState('')
   const [busy, setBusy] = useState(false), [err, setErr] = useState('')
   const list = useMemo(() => boxesToAdd(text, have, containerNoProblem), [text, have]), bad = list.filter((x) => x.problem), good = list.filter((x) => !x.problem)
-  const wrong = !list.length ? 'Type or paste the container numbers.' : bad.length ? 'Correct or take out the numbers marked below.' : !depot ? 'Pick the depot the containers stand at.' : !port ? 'Pick the port.' : ''
+  const wrong = !list.length ? 'Type or paste the container numbers.' : bad.length ? 'Correct or take out the numbers in red.' : !depot ? 'Pick the depot the containers stand at.' : !port ? 'Pick the port.' : ''
 
   const pickDepot = async (id: string, name: string) => {
     setDepot({ id, name })

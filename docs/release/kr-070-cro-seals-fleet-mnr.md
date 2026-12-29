@@ -4,11 +4,11 @@ From the full test of 28 Dec 2026. Built, waiting for approval.
 
 ## What changed
 Kinetic NVOCC, export
-- No seals, no CRO: a CRO for more containers than the depot has seals for is refused, on the form and in the database. The same for a typed "CRO issued" date. Containers already picked up are not counted again. A depot whose seals were never counted is still free, with an amber line.
+- No seals, no CRO: a CRO for more containers than the depot has seals for is refused, on the form and in the database. The same for a typed "CRO issued" date. Containers already picked up from this depot are not counted again; containers that left on another depot's CRO do not count here. A depot whose seals were never counted is still free, with an amber line.
 - A CRO valid for more than a year is refused ("Check the year"). Amber lines when the CRO releases more than booked, and when it is valid past the sailing date.
 - "Issue CRO", "Allocate" and "Attach containers" on Home and on the booking open the form itself, in one press. After issuing, a link leads to the CRO PDF.
 - Allocate boxes: boxes at the port of loading come first; the others are marked "Not at (port)", with an amber line when one is picked.
-- When the containers sailed on another day than the ETD, an amber line says so, with "Change the ETD". The departure report (TDR) goes by the sailed date.
+- When the containers sailed on another day than the ETD, an amber line says so, with "Change the ETD" (the words about the profit month show to Admins only). The departure report (TDR) goes by the sailed date.
 - One roll-over form and one list on the Shipment tab. Older rolls are shown in it.
 
 Kinetic NVOCC, import
@@ -37,12 +37,12 @@ None.
 ## Tested
 - 4036 applied, refused a second time, undone (functions back exactly as before), applied again, on a local copy.
 - `tests/kinetic/cro-fleet-db.sql` and `tests/kinetic/seals-db.sql` on a local copy with 4036: passed.
-- `tests/kinetic/crofleet.run.mjs` (new), kinetic `run`, `nvdetail`, `crodepot`, mnr `run`, home `run`: passed. Type check and build clean.
-- In the browser on a local copy as Dhananjay, Chitra and an Admin, before and after.
+- `tests/kinetic/crofleet.run.mjs` (new), kinetic `run`, `nvdetail`, `crodepot`, mnr `run`, home `run`, and the charges, reports, morning, lifecycle, health and export suites: passed. Type check and build clean.
+- In the browser on a local copy as Dhananjay, Chitra and an Admin, before and after. Also saved there: a CRO, an allocation, a roll-over, a gate EIR, an M&R job, a new box, and repairs in RKS and in Kinetic freight.
 
 ## Not tested
 - `fleet-follows-db`, `boxes-follow-db` and `whole-way-db` stop on the local copy also without 4036 (their test records exist already, or a later rule asks for the customer's approval), so they say nothing here.
-- Saving a roll-over and the repairs of Kinetic freight in the browser (same code as before and as RKS); live data, phones, real mails.
+- The question before an invoice or photo is removed was not clicked. Live data, phones, real mails.
 
 ## Undo
 Website back to the release before, then `4036_undo.sql`.

@@ -231,7 +231,7 @@ function CroForm({ booking, existing, made, boxes, facts, onDone }: { booking: B
   // 28 Dec: no seals of ours at the depot, no CRO on it (the database refuses it too)
   const [seals, setSeals] = useState<SealDepot[]>([])
   useEffect(() => { loadSeals().then((s) => setSeals(s.depots), () => {}) }, [])
-  const seal = sealLine(seals.find((d) => d.id === depot), Math.max(0, (Number(qty) || 0) - boxesOut(boxes, size)))
+  const seal = sealLine(seals.find((d) => d.id === depot), Math.max(0, (Number(qty) || 0) - boxesOut(boxes, size, new Set(made.filter((c) => c.depotNow && c.depotNow !== depot).map((c) => c.id)))))
   const qtyNote = croQtyNote(Number(qty), boxCountOf(booking.numberOfContainers, booking.containerQty)), validNote = croValidNote(valid, booking.etd)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)

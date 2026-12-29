@@ -43,7 +43,13 @@ begin
   perform set_config('session_replication_role', 'origin', true);
   perform pg_temp.eq('3 on the CRO, 1 already out, 2 seals', coalesce(public._kl_seal_short(kin, bk, d1, '20GP', 3), 'free'), 'free');
   perform pg_temp.eq('4 on the CRO, 1 already out, 2 seals', left(public._kl_seal_short(kin, bk, d1, '20GP', 4), 12), 'Only 2 seals');
+  -- a container that left another depot, on that depot's CRO, took no seal of this one
+  perform set_config('session_replication_role', 'replica', true);
+  insert into public.cro_documents (tenant_id, booking_id, status, issued_at, qty, depot_id, size_group, valid_until) values (kin, bk, 'Issued', now(), 1, (select id from public.empty_depots where tenant_id = kin and merged_into is null and id <> d1 order by name limit 1), '20GP', t + 5) returning id into fc;
+  update public.booking_containers set cro_id = fc where booking_id = bk; perform set_config('session_replication_role', 'origin', true);
+  perform pg_temp.eq('3 on the CRO, 1 out of another depot, 2 seals', left(public._kl_seal_short(kin, bk, d1, '20GP', 3), 12), 'Only 2 seals');
   -- one port is one row however it is written
+  perform pg_temp.eq('port names', (select string_agg(public._kl_one_port(x), '|') from unnest(array['Jawaharlal Nehru (Nhava Sheva)', 'Jebel Ali (AEJEA)', 'jebel  ali', 'ICD TUMB', '(AEJEA)', '—']) x), 'NHAVA SHEVA|JEBEL ALI|JEBEL ALI|ICD TUMB|(AEJEA)|—');
   perform set_config('session_replication_role', 'replica', true);
   update public.containers set current_port = 'Nhava Sheva (INNSA)', port = 'Nhava Sheva (INNSA)' where id in (select id from public.containers where tenant_id = kin and current_port = 'NHAVA SHEVA' and fleet_status = 'available' order by container_no limit 2);
   get diagnostics n = row_count; perform set_config('session_replication_role', 'origin', true);
@@ -57,6 +63,7 @@ begin
   select container_no into ins from public.containers c where tenant_id = kin and fleet_status = 'available' and public.kl_box_port(c) = 'Nhava Sheva (INNSA)' and not exists (select 1 from public.kl_empty_move_boxes m where m.container_id = c.id) limit 1;
   perform pg_temp.act(sid, kin);
   perform pg_temp.eq('empty move from the same port written another way', (public.kl_empty_move_create('NHAVA SHEVA', 'SOHAR', array[ins]) is not null)::text, 'true');
+  perform pg_temp.no('empty move to the same port written another way', format('select public.kl_empty_move_create(''NHAVA SHEVA'', ''Nhava Sheva (INNSA)'', array[%L])', ins), '%must be different%');
   perform pg_temp.no('empty move from another port', format('select public.kl_empty_move_create(''MUNDRA'', ''SOHAR'', array[%L])', ins), 'Box % is at %');
   perform pg_temp.db();
   -- the departure report goes by the day the containers sailed, not by the ETD

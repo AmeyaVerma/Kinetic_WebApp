@@ -87,9 +87,9 @@ export function sailedOffEtd(sailed: (string | null | undefined)[], etd: string 
   const s = sailed.map(isoDay).filter((x): x is string => !!x).sort()[0], e = isoDay(etd)
   return s && e && s !== e ? { sailed: s, etd: e } : null
 }
-/** Boxes of this size that already left the depot on the booking took their seal with them. */
-export const boxesOut = (boxes: BoxLike[], size: string): number =>
-  boxes.filter((b) => !!b.pickedAt && b.releaseReason !== 'swapped' && b.releaseReason !== 'unallocated' && (!b.sizeGroup || b.sizeGroup.toUpperCase() === size.toUpperCase())).length
+/** Boxes of this size that already left the depot on the booking took their seal with them; one that left on the CRO of another depot (`elsewhere`) took none of this one. */
+export const boxesOut = (boxes: BoxLike[], size: string, elsewhere: ReadonlySet<string> = new Set()): number =>
+  boxes.filter((b) => !!b.pickedAt && !(b.croId && elsewhere.has(b.croId)) && b.releaseReason !== 'swapped' && b.releaseReason !== 'unallocated' && (!b.sizeGroup || b.sizeGroup.toUpperCase() === size.toUpperCase())).length
 
 const joinWords = (w: string[]) => (w.length <= 1 ? w.join('') : `${w.slice(0, -1).join(', ')} and ${w[w.length - 1]}`)
 

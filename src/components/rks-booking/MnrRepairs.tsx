@@ -119,7 +119,7 @@ function RepairBlock({ containerId, no, size, r, note: said, canEdit, busy, onSa
         </div>
         <span className={`text-[13px] font-semibold ${s === 'settled' || s === 'no_charge' ? 'text-emerald-700' : 'text-amber-700'}`}>{SHOWN_LABEL[s]}</span>
       </div>
-      {said && <p role={said.ok ? 'status' : 'alert'} className={`mt-1 text-[13px] ${said.ok ? 'text-emerald-700' : 'text-red-700'}`}>{said.text}</p>}
+      {said && !(said.ok && typed.problem) && <p role={said.ok ? 'status' : 'alert'} className={`mt-1 text-[13px] ${said.ok ? 'text-emerald-700' : 'text-red-700'}`}>{said.text}</p>}
       {r?.depot_remark && <p className="bk-caption mt-1">Depot noted: {r.depot_remark}</p>}
       <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <label className={field}><span className="bk-caption block">Repair status</span>
