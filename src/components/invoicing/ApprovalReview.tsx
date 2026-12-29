@@ -6,7 +6,7 @@ import { PurchaseCompare } from './PurchaseCompare'
 import { ApprovalFaults } from './InvoiceFaults'
 import { WhatChanged } from './WhatChanged'
 import { buildInvoicePdf } from './InvoicePdfButton'
-import { BIG_BUTTON as big, DecideBar, ReviewFrame } from '../approvals/ReviewFrame'
+import { BIG_BUTTON as big, DecideBar, ReviewFrame, type ApproveWho } from '../approvals/ReviewFrame'
 import { fmtDate } from '../../lib/dates'
 import { playMoment } from '../../lib/moments'
 import type { ApprovalPlay } from '../../lib/doneMotion'
@@ -16,7 +16,7 @@ import { commentOn, decide, decisionLine, preApprove, requestTotal, shortName, s
  * One invoice to approve (Siddharth, 22 Dec: "he should get a request which should open the invoice pdf when he clicks, then presses on
  * approve/reject and has the option to put a comment too"). The PDF fills the screen; Approve, Reject and the comment stay at the bottom.
  */
-export function ApprovalReview({ r, onClose, onDone, full, wide = false, onWide, facts }: { r: ApprovalRequest; /** the MD view: what to know before deciding (components/md/DecideFacts) */ facts?: ReactNode; onClose: () => void; onDone: (line: string, /** what its row in the list then plays */ play?: ApprovalPlay, /** shows the stamped sheet: once the row has played, so the one does not cover the other */ sheet?: () => void) => void; /** fills the phone screen */ full: boolean; /** side by side: the page has folded its list away, so this says whose invoice it is */ wide?: boolean; onWide?: (on: boolean) => void }) {
+export function ApprovalReview({ r, onClose, onDone, full, wide = false, onWide, facts }: { r: ApprovalRequest; /** the MD view: what to know before deciding (components/md/DecideFacts) */ facts?: ReactNode; onClose: () => void; onDone: (line: string, /** what its row in the list then plays */ play?: ApprovalPlay, /** shows the stamped sheet: once the row has played, so the one does not cover the other */ sheet?: () => void, /** more can be decided on it: it stays open */ stay?: boolean) => void; /** fills the phone screen */ full: boolean; /** side by side: the page has folded its list away, so this says whose invoice it is */ wide?: boolean; onWide?: (on: boolean) => void }) {
   const nav = useNavigate()
   const [blob, setBlob] = useState<Blob | null>(null)
   const [name, setName] = useState('invoice')
@@ -25,6 +25,14 @@ export function ApprovalReview({ r, onClose, onDone, full, wide = false, onWide,
   const [comment, setComment] = useState('')
   const [busy, setBusy] = useState<'yes' | 'no' | 'back' | 'say' | 'pre' | null>(null)
   const [again, setAgain] = useState(0)
+  // SQL 4044: for whom the decision is given: oneself, or an approver chosen from the list. One's own approval never counts for anybody else.
+  const [forStep, setForStep] = useState(0)
+  const [told, setTold] = useState('')
+  const may = r.may_for ?? [], mine = r.for_me
+  const step = may.includes(forStep) ? forStep : 0
+  const me = r.people.find((p) => !may.includes(p.step) && !(p.step === 3 && !r.stand_in_for))
+  const forName = step ? shortName(r.people.find((p) => p.step === step)?.name ?? '') : ''
+  useEffect(() => { setTold('') }, [r.id])
 
   useEffect(() => {
     let live = true
@@ -37,12 +45,15 @@ export function ApprovalReview({ r, onClose, onDone, full, wide = false, onWide,
   }, [r.id, r.invoice_id, r.doc_kind, r.final, again])
 
   const act = async (yes: boolean) => {
+    if (!mine && !step) { setErr('Choose who you decide for first.'); return }
     setBusy(yes ? 'yes' : 'no'); setErr('')
-    const { done, error } = await decide(r, yes, comment)
+    const { done, error } = await decide(r, yes, comment, step || null)
     setBusy(null)
     if (error || !done) { setErr(error ?? 'That did not go through. Try again.'); return }
     const play = yes && done.result === 'approved' ? 'final' : yes && done.result === 'next' ? 'own' : undefined
-    onDone(decisionLine(r, done), play, play && (() => playMoment('approved', play === 'final' ? 'Approved by everyone' : 'Approved by you', `${r.doc_kind} ${done.number ?? r.ref ?? ''}`.trim())))
+    // more to decide here: the invoice stays open for the next approval
+    if (yes && done.result === 'next' && r.may_for) { const line = decisionLine(r, done, forName); setTold(line); setComment(''); setForStep(0); onDone(line, undefined, undefined, true); return }
+    onDone(decisionLine(r, done, forName), play, play && (() => playMoment('approved', play === 'final' ? 'Approved by everyone' : 'Approved by you', `${r.doc_kind} ${done.number ?? r.ref ?? ''}`.trim())))
   }
   // SQL 2840: until both checkers have approved, the Final Checker reads, comments and may pre-approve
   const say = async () => {
@@ -59,12 +70,21 @@ export function ApprovalReview({ r, onClose, onDone, full, wide = false, onWide,
     if (error) setErr(error); else onDone(`${r.doc_kind} ${r.ref ?? ''}: ${text}`, on ? 'pre' : undefined)
   }
   const waitFor = `${turnOf(r).map((p) => shortName(p.name)).join(' and ')} ${turnOf(r).length > 1 ? 'have' : 'has'}`
+  // Siddharth, 29 Dec: "a drop down for siddharth, seema or capt khurana in approval": inside the Approve button, no bar of its own
+  const who: ApproveWho | undefined = r.may_for ? {
+    value: step, onPick: (n) => { setForStep(n); setErr('') },
+    options: [...r.people].sort((a, b) => Number(b === me) - Number(a === me)).map((p) => {
+      const self = p === me, value = self ? 0 : p.step
+      return { value, name: shortName(p.name), note: p.decision ? 'Approved' : self && !mine ? 'Not your turn' : !self && !may.includes(p.step) ? 'After both checkers' : '', off: !!p.decision || (self ? !mine : !may.includes(p.step)) }
+    }),
+  } : undefined
   const openInvoice = () => nav(r.ff_id ? `/freight/${r.ff_id}?tab=invoicing&invoice=${r.invoice_id}` : `/accounts?invoice=${r.invoice_id}`)
   return (
     <ReviewFrame r={r} what={r.doc_kind} party={r.party ?? 'Customer'} line={<>{r.ref}{r.booking ? ` · ${r.booking}` : ''}</>} end={<><span className="text-fs-caption font-semibold text-text-muted">{r.currency}</span> {requestTotal(r)}</>} full={full} wide={wide} onWide={onWide} onClose={onClose} footer={<>
         {err && <p role="alert" className="text-fs-body font-medium text-danger">{err}</p>}
-        {r.for_me ? (
-          <DecideBar comment={comment} onComment={setComment} busy={busy} onReject={() => void act(false)} onApprove={() => void act(true)} blocked={pdfErr ? 'Open the invoice first' : !blob ? 'The invoice is still opening' : null} busyWhy="The invoice is still opening" />
+        {told && full && <p role="status" data-testid="approval-told" className="text-fs-table font-medium text-ok">{told}</p>}
+        {mine || may.length ? (
+          <DecideBar who={who} comment={comment} onComment={setComment} busy={busy} onReject={() => void act(false)} onApprove={() => void act(true)} blocked={pdfErr ? 'Open the invoice first' : !blob ? 'The invoice is still opening' : !mine && !step ? 'Choose the approver first' : null} busyWhy="The invoice is still opening" />
         ) : r.can_comment ? (
           <div className="space-y-2" data-testid="approval-comment-only">
             <p className="text-fs-table text-text-muted">{r.pre_at

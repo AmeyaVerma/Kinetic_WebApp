@@ -118,7 +118,8 @@ export function SimpleInvoicingPage() {
   const show = (what: { open: string } | { pdf: string }) => { setSaid(''); stepped.current = phone && !openId && !pdfId; setSp(what, { replace: !stepped.current }) }
   const close = () => { if (stepped.current) { stepped.current = false; nav(-1) } else setSp({}, { replace: true }) }
   const row = useApprovalPlay()
-  const done = async (r: ApprovalRequest, line: string, play?: ApprovalPlay, sheet?: () => void) => {
+  const done = async (r: ApprovalRequest, line: string, play?: ApprovalPlay, sheet?: () => void, stay?: boolean) => {
+    if (stay) { setSaid(line); if (!openId) setSp({ open: r.id }, { replace: true }); await load(); return }
     const at = mine.findIndex((x) => x.id === r.id)
     let plays = false
     setSaid(line); close(); await load(play && ((list) => { plays = row.start('mine', at, r, list, play, sheet) })); if (!plays) sheet?.(); window.scrollTo({ top: 0 })
