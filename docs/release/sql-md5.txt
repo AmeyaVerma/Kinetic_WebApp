@@ -50,3 +50,5 @@ afd03e6d79ddc1561604a94838666f93 4046_agent_note_hbls.sql
 406ca7f8a1599b1e0a8ded5408fe99de 4047_undo.sql
 28303c4a84b28aabf903352acfb1ca3c 4048_note_without_lut.sql
 23713626a087dd315aa4f4178222f77f 4048_undo.sql
+a25847ed26d1ea8a9db5b8537e9b0681 4049_agent_notes_admin_only.sql
+38fb251e946ea794fb0e5bf7ab5f6c8b 4049_undo.sql
