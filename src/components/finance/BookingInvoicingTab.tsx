@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
-import { approvalStates, type ApprovalState } from '../../lib/invoiceApprovalStates'
+import { approvalStates, askedOf, type ApprovalState } from '../../lib/invoiceApprovalStates'
 import { keepPortalPdfs } from '../../lib/portalInvoicePdf'
 import { openInTab } from '../../lib/openFile'
 import { invokeZohoPush } from './zohoPush'
@@ -17,6 +17,7 @@ import { ReceiptsDialog, type ReceiptInvoice } from '../invoicing/ReceiptsDialog
 import { MakeReceiptButton } from '../invoicing/MakeReceiptButton'
 import { balanceOf, settledOf, type ReceiptLike } from '../../lib/receipts'
 import { creditsAgainst } from '../../lib/creditNotes'
+import { NOT_OWED_YET, proformaState } from '../../lib/proformaState'
 import { docsMissingFor, type DocsMissingRow } from '../../lib/docsMissing'
 import { bumpLifecycle } from '../../lib/lifecycleProgress'
 import { useLcVersion } from '../kinetic/klLcVersion'
@@ -202,7 +203,9 @@ export function BookingInvoicingTab(props: Props) {
                 const mine = recs.filter((r) => r.invoice_id === i.id)
                 const p0 = payWord(i, totalOf(i), mine, credits.get(i.id))
                 const cut = mine.some((r) => !r.voided_at && Number(r.tds_amount) > 0)
-                const p = p0, noDecl = cut && !!tdsState?.pending
+                // one that is not approved is not owed yet: the word of the invoice list above, not "Overdue" (kr/066)
+                const held = proformaState(i, p0.bal, askedOf(appr, i.id))
+                const p = held && NOT_OWED_YET.includes(held) ? { ...p0, word: held } : p0, noDecl = cut && !!tdsState?.pending
                 const op = portal.get(i.id)
                 // what the customer told us stays until a receipt is recorded after it
                 const said = op?.reported_at && p.bal > 0.005 && !mine.some((r) => !r.voided_at && r.created_at > (op.reported_at as string)) ? op : null

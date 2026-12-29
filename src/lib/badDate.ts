@@ -28,6 +28,7 @@ export function savesByLook(b: { text: string; main: boolean; submit: boolean; c
   if (/^(cancel|close|back|go back|new\b|open\b|view\b|undo\b)/i.test(t)) return false
   if (!b.inForm && /^record (a |an )?(payment|advance|roll|move)\b/i.test(t)) return false // on a page these open the panel, for example beside each invoice of a report
   if (/^(save|record|submit|confirm)\b/i.test(t)) return true
+  if (/^upload( anyway)?$/i.test(t)) return b.main // the bill in the purchase form of a booking; "Upload now" and "Upload a new one" only open something
   return b.main && (b.inForm || /^(add|allow|apply|approve|attach|book|create|done|enter|issue|keep|make|mark|move|next|put|release|roll|send|set|start|update|yes)\b/i.test(t))
 }
 

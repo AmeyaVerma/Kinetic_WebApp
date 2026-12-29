@@ -26,6 +26,6 @@ for (const t of ['Paid', 'Record payment', 'Create', 'Confirm booking', 'Next', 
 for (const t of ['Cancel', 'Close', 'Back']) assert.equal(b(t), false, t)
 assert.equal(b('Import', { choice: true }), false, 'a choice drawn like a main button'); assert.equal(b('Save draft', { main: false }), true, 'Save is a save in any colour'); assert.equal(b('Whatever', { main: false, submit: true }), true)
 // on a page: a date in a list's filter does not hold the buttons that only open something
-for (const t of ['New booking', 'Open bookings', '+ Add', 'Download', 'Pending 4', 'Record payment']) assert.equal(b(t, { inForm: false }), false, t)
-for (const t of ['Save', 'Send Proforma for approval', 'Create Tax Invoice', 'Mark done']) assert.equal(b(t, { inForm: false }), true, t)
+for (const t of ['New booking', 'Open bookings', '+ Add', 'Download', 'Upload now', 'Upload a new one', 'Pending 4', 'Record payment']) assert.equal(b(t, { inForm: false }), false, t)
+for (const t of ['Save', 'Send Proforma for approval', 'Create Tax Invoice', 'Mark done', 'Upload', 'Upload anyway']) assert.equal(b(t, { inForm: false }), true, t)
 console.log('date box: passed')
