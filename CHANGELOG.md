@@ -2,6 +2,16 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 29 Dec 2026: debit notes to an agent are for Admins only
+
+Built in Kin/Rks Dev (`kr/093`). RKS and Kinetic.
+
+- **093** Only an Admin can make or see a debit note to an agent. The Agent Debit Note was so already; now an ordinary Debit Note without a tax invoice, addressed to an agent, is too. Debit notes against a tax invoice and to customers are as before.
+
+**Live steps:** SQL 4049, database only.
+
+**Roll back:** revert the merge commit of `kr/093`, then `4049_undo.sql` if the database part has to go too (it stops when data was already typed).
+
 ## 29 Dec 2026: the debit note to an agent looks like the invoice
 
 Built in Kin/Rks Dev (`kr/092`). RKS and Kinetic.
