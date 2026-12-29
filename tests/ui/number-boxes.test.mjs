@@ -14,4 +14,8 @@ assert.ok(pasteNumber('(500)', false).refuse); assert.ok(pasteNumber('-500', fal
 assert.equal(pasteNumber('(1,500.00)', true).put, '-1500.00'); assert.equal(pasteNumber('-500', true), null); assert.equal(pasteNumber('-500\t2', true).put, '-500')
 // words are not a number
 assert.ok(pasteNumber('Ocean freight\t845', false).refuse); assert.ok(pasteNumber('20GP x 4\t9', false).refuse)
+// one cell, or a row copied from a PDF: two figures are never joined, and the dot of Rs. is no decimal point
+for (const t of ['1250.50 18 9', '1250 18', '12/05/2026', '20GP x 4', '1.250,50', '1.250.50', 'abc']) assert.ok(pasteNumber(t, false).refuse, t)
+assert.equal(pasteNumber('1 250.50', false).put, '1250.50'); assert.equal(pasteNumber('₹1,250.50', false).put, '1250.50'); assert.equal(pasteNumber('1,25,000', false).put, '125000')
+assert.equal(pasteNumber('Rs. 500\t18', false).put, '500'); assert.equal(pasteNumber('Rs.500', false).put, '500'); assert.equal(pasteNumber('500/-', false).put, '500'); assert.equal(pasteNumber('.5', false), null); assert.equal(pasteNumber('USD 845', false).put, '845')
 console.log('number boxes: ok')

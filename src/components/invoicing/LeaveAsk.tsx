@@ -45,7 +45,13 @@ export function useLeaveAsk(dirty: () => boolean): { ask: (go: () => void) => vo
   // the menus, the search and other buttons that open another page: every one goes through the app's own push or replace
   useEffect(() => {
     const { push, replace } = navigator
-    const other = (to: To) => { const path = typeof to === 'string' ? to.split(/[?#]/)[0] : to.pathname; return !!path && path !== window.location.pathname }
+    // another page, another tab of this page, or a new invoice in place of this one ("Make local invoice" at the top of the booking)
+    const other = (to: To) => {
+      const { pathname, search } = typeof to === 'string' ? new URL(to, window.location.href) : { pathname: to.pathname ?? '', search: to.search ?? '' }
+      if (pathname && pathname !== window.location.pathname) return true
+      const was = new URLSearchParams(window.location.search), will = new URLSearchParams(search)
+      return (will.get('tab') ?? '') !== (was.get('tab') ?? '') || (!!will.get('new') && will.get('new') !== was.get('new'))
+    }
     navigator.push = (to, ...rest) => { if (!off.current && other(to) && now.current()) ask(() => push.call(navigator, to, ...rest)); else push.call(navigator, to, ...rest) }
     navigator.replace = (to, ...rest) => { if (!off.current && other(to) && now.current()) ask(() => replace.call(navigator, to, ...rest)); else replace.call(navigator, to, ...rest) }
     return () => { navigator.push = push; navigator.replace = replace }
@@ -61,9 +67,9 @@ export function LeaveAskBox({ open, onStay, onLeave, save, isNew }: { open: bool
   const [busy, setBusy] = useState(false)
   return (
     <Modal open={open} onClose={onStay} title="Leave without saving?" subtitle={isNew ? 'This invoice is not saved yet' : 'Your changes are not saved yet'}
-      footer={<div className="flex flex-wrap justify-end gap-2"><Button variant="ghost" data-testid="leave-anyway" disabled={busy} onClick={onLeave}>Leave without saving</Button>
-        {save && <Button variant="secondary" data-testid="leave-save" disabled={busy} onClick={() => { setBusy(true); void save().then((ok) => { setBusy(false); if (ok) onLeave(); else onStay() }) }}>{busy ? 'Saving…' : 'Save draft and leave'}</Button>}
-        <Button data-testid="leave-stay" disabled={busy} onClick={onStay}>Keep editing</Button></div>}>
+      footer={<div className="flex flex-wrap justify-end gap-2"><Button size="sm" variant="ghost" data-testid="leave-anyway" disabled={busy} onClick={onLeave}>Leave without saving</Button>
+        {save && <Button size="sm" variant="secondary" data-testid="leave-save" disabled={busy} onClick={() => { setBusy(true); void save().then((ok) => { setBusy(false); if (ok) onLeave(); else onStay() }) }}>{busy ? 'Saving…' : 'Save draft and leave'}</Button>}
+        <Button size="sm" data-testid="leave-stay" disabled={busy} onClick={onStay}>Keep editing</Button></div>}>
       <p className="text-sm text-body">{isNew ? 'What you typed is lost if you leave now.' : 'If you leave now, the invoice stays as it was last saved.'}</p>
     </Modal>
   )

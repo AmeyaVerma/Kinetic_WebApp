@@ -26,11 +26,12 @@ begin
                       where k.ff_shipment_id = p_ff and k.unticked_at is null and st.code in ('imp_rates_set', 'exp_rates_set')) then
     raise exception 'The rates on this booking are not approved yet.' using errcode = 'restrict_violation';
   end if;
-  -- 4030: the sell rate per container typed on the booking (ff_agent_rates), one line per container type, quantity = the boxes of that type; then the older rate list
+  -- 4030: the sell rate per container typed on the booking (ff_agent_rates), one line per container type, quantity = the boxes of that type; the older rate list only when there is none
   return query
     select 'OCEAN FREIGHT'::text, '996521'::text, coalesce(nullif(b.n, 0), nullif(r.saved_qty, 0), 1)::numeric, r.container_type::text, r.currency::text, r.sell_rate::numeric
       from public.ff_agent_rates r left join public.rks_booking_box_types(p_ff) b on b.size_type = r.container_type
      where r.ff_shipment_id = p_ff and r.tenant_id = v_t and coalesce(r.sell_rate, 0) > 0 and public.ff_rules_tenant(v_t) order by r.container_type;
+  if found then return; end if; -- never both lists: the same freight would stand twice on the invoice
   return query select l.item_name, l.sac_hsn, l.quantity, l.unit, l.currency, l.sell_rate
                  from public.ff_rate_lines l where l.ff_shipment_id = p_ff and l.tenant_id = v_t order by l.created_at;
 end $function$;

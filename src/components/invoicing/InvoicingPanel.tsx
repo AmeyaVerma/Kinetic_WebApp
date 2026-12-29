@@ -261,7 +261,8 @@ export function InvoicingPanel({
     if (!startNew) return
     const bill = sp.get('bill') as BillType | null // the type the button named (Kinetic NVOCC); it can still be changed on the invoice
     const next = new URLSearchParams(sp); next.delete('new'); next.delete('bill'); setSp(next, { replace: true })
-    add('sales', bill && bill in BILL_NAME ? bill : undefined)
+    setEditor(null) // one that is open goes first, else its lines would stay under the new type
+    setTimeout(() => add('sales', bill && bill in BILL_NAME ? bill : undefined))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [startNew])
   const wanted = sp.get('invoice')

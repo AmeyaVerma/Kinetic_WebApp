@@ -2,6 +2,7 @@
  * Number boxes, the same on every screen (28 Dec):
  *  - the mouse wheel only scrolls the page. The browser changed the number in the box being typed in (1000 became 999).
  *  - cells copied from Excel: the first one goes in. The browser joined them (1250.50, 18 and 9 became 1250.50189) and read (500) as 500.
+ *  - figures with a space between them, a date or a text with several figures: not joined into one number either.
  * pasteNumber is pure and tested in tests/ui/number-boxes.test.mjs.
  */
 export type Pasted = { put: string; say?: string } | { refuse: string } | null
@@ -14,10 +15,14 @@ export function pasteNumber(text: string, minus: boolean): Pasted {
   const bracket = /^[^\d(]*\(([^()]*\d[^()]*)\)$/.exec(first)
   const below = !!bracket || /^[^\d]*[-−]\s*[^\d]*\d/.test(first)
   if (below && !minus) return { refuse: `${first} is an amount below zero. This box does not take one, so nothing was put in.` }
-  if (!several && !bracket) return null
-  const n = (bracket ? bracket[1] : first).replace(/^[^\d.]+|[^\d.]+$/g, '').replace(/[,\s]/g, '')
-  if (!/^(\d+\.?\d*|\.\d+)$/.test(n)) return { refuse: several ? `${cells.length} cells were copied and the first one, ${first}, is not a number. Nothing was put in.` : `${first} is not a number. Nothing was put in.` }
-  return { put: `${below ? '-' : ''}${n}`, ...(several ? { say: `${cells.length} cells were copied. Only the first one, ${first}, was put in.` } : {}) }
+  // the figure without its currency: the dot of "Rs." is no decimal point
+  const n = (bracket ? bracket[1] : first).replace(/[a-z]+\./gi, '').replace(/^.*?(?=\.?\d)/, '').replace(/[^\d.]+$/, '')
+  // one figure only: 1,250.50 or 1 250.50, never "1250.50 18" (a row copied from a PDF), 12/05 or 20GP x 4
+  const one = /^[\d,]*(\.\d*)?$/.test(n) || /^\d{1,3}(\s\d{2,3})*\s\d{3}(\.\d*)?$/.test(n)
+  if (!one || !/\d/.test(n)) return { refuse: several ? `${cells.length} cells were copied and the first one, ${first}, is not one number. Nothing was put in.` : `${first} is not one number. Nothing was put in.` }
+  const put = `${below ? '-' : ''}${n.replace(/[,\s]/g, '').replace(/\.$/, '')}`
+  if (!several && put === first) return null
+  return { put, ...(several ? { say: `${cells.length} cells were copied. Only the first one, ${first}, was put in.` } : {}) }
 }
 
 const numberBox = (t: EventTarget | null): t is HTMLInputElement => t instanceof HTMLInputElement && t.type === 'number' && !t.readOnly && !t.disabled
