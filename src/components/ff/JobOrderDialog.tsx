@@ -10,6 +10,8 @@ import { listFiles, signedUrl, slotLabel, type DocFile, type SlotKey } from '../
 import { fmtDateTime } from '../../lib/dates'
 import { jobOrderBody, jobOrderMissing, jobOrderSubject, mailtoLink, type CfsMail, type JobOrderStatus } from '../../lib/jobOrder'
 import type { FfShipment } from '../../lib/types'
+import { mailNote } from '../../lib/typedChecks'
+import { Hint } from '../ui/Hint'
 
 const PHONE_KEY = 'shippingdesk.senderPhone'
 
@@ -94,6 +96,7 @@ export function JobOrderDialog({ shipment, open, onClose, onSent }: { shipment: 
     window.open(url, '_blank', 'noopener')
   }
   const link = mailtoLink(to, cc, subject, body)
+  const badMail = mailNote(to) ?? mailNote(cc)
   const openOutlook = () => {
     try { if (phone) localStorage.setItem(PHONE_KEY, phone) } catch { /* ignore */ }
     window.location.href = link
@@ -116,7 +119,7 @@ export function JobOrderDialog({ shipment, open, onClose, onSent }: { shipment: 
       footer={missing.length > 0 || !cfs ? <Button variant="ghost" onClick={onClose}>Close</Button> : (
         <>
           <Button variant="ghost" onClick={onClose}>Cancel</Button>
-          <Button variant="secondary" disabled={!to.trim() || !subject.trim() || !body.trim()} onClick={openOutlook}><Mail size={14} /> Open in Outlook</Button>
+          <Button variant="secondary" disabled={!to.trim() || !!badMail || !subject.trim() || !body.trim()} why={badMail ?? undefined} onClick={openOutlook}><Mail size={14} /> Open in Outlook</Button>
           <Button disabled={busy || !opened} why={opened ? undefined : 'Open the mail in Outlook and send it first'} onClick={() => void record()}>{busy ? 'Recording…' : 'I sent it'}</Button>
         </>
       )}>
@@ -135,9 +138,11 @@ export function JobOrderDialog({ shipment, open, onClose, onSent }: { shipment: 
             <>
               <label className="block text-[11px] text-muted">To (separate with ;)
                 <TextInput className="mt-1" value={to} onChange={(e) => setTo(e.target.value)} />
+                <Hint text={mailNote(to)} />
               </label>
               <label className="block text-[11px] text-muted">Cc
                 <TextInput className="mt-1" value={cc} onChange={(e) => setCc(e.target.value)} />
+                <Hint text={mailNote(cc)} />
               </label>
               <label className="block text-[11px] text-muted">Subject
                 <TextInput className="mt-1" value={subject} onChange={(e) => setSubject(e.target.value)} />
