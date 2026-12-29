@@ -110,7 +110,7 @@ export function KlInvoiceChain({ bookingId, listOnly }: { bookingId: string; lis
         <Card>
           <CardHeader title="Zoho sync" />
           <div className="px-5 pb-4">
-            <p className="mb-3 text-fs-caption text-text-muted">Zoho is the GST master. The ERP pushes once and only reads after that.</p>
+            <p className="mb-3 text-fs-caption text-text-muted">Zoho is the GST master. Once connected, the ERP sends each invoice once and only reads after that.</p>
             {zoho && !zoho.connected ? (
               <p className="rounded-btn border border-border bg-surface-head px-3 py-2 text-fs-body text-text-2">
                 Zoho for Kinetic is not connected yet. Invoices are made and locked here; nothing is sent to Zoho until an Admin connects Kinetic's Zoho in Settings.
@@ -132,7 +132,7 @@ export function KlInvoiceChain({ bookingId, listOnly }: { bookingId: string; lis
         <Card>
           <CardHeader title="Rules on this tab" />
           <ul className="list-disc space-y-2 px-8 pb-4 text-fs-body text-text-2">
-            <li>INR or USD only. USD lines carry no GST.</li>
+            <li>INR or USD only. An invoice in USD carries no GST; a USD line on an INR invoice does.</li>
             <li>FX is typed on each invoice, not pulled from a feed.</li>
             <li>A locked invoice can't be edited. Raise KLCN or KLDN.</li>
             <li>Detention lines come from Free days &amp; D&amp;D, not typed by hand.</li>

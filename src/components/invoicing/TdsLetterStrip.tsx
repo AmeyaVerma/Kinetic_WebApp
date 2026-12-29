@@ -159,7 +159,7 @@ export function TdsLetterStrip({ ff, booking, state, onChanged, noView, closed =
           <span className="text-muted">{optional ? 'Our format on the customer\'s letterhead, filled in, signed and stamped; or Form 16A. ' : ''}PDF, JPG or PNG, up to 15 MB</span>
         </div>
       ) : (
-        <p className="text-muted">{nvBooking ? 'Ask an Admin or someone who uploads this booking\'s documents to upload it here.' : booking?.id ? 'Upload it in Documents as "TDS_LETTER".' : 'Ask Finance or someone who uploads booking documents to upload it.'}</p>
+        <p className="text-muted">{nvBooking ? (finance ? 'You can add it with the payment: press Add declaration beside the invoice under Payment.' : 'Ask an Admin or someone who uploads this booking\'s documents to upload it here.') : booking?.id ? 'Upload it in Documents as "TDS_LETTER".' : 'Ask Finance or someone who uploads booking documents to upload it.'}</p>
       )}
       {no && <TdsRefused file={no.file} kind={no.answer.kind} why={no.answer.why ?? 'This is not the TDS declaration.'} busy={busy} isAdmin={isAdmin} onAdvice={adviceHere ? () => void uploadAdvice(no.file) : undefined} onAnyway={(r) => void upload(no.file, r)} onCancel={() => setNo(null)} />}
       {msg && <p role="status" className={/uploaded\./.test(msg) ? 'text-primary' : busy ? 'text-muted' : 'text-red-600'}>{msg}</p>}

@@ -27,6 +27,8 @@ export interface RksLine {
   n: number; name: string; sub: string[]; sac: string; qty: number; uom: string
   /** rate in the document currency, or, for a foreign-currency line, `cur` + its own rate and the exchange rate */
   rate: number; cur: string | null; fcRate: number; fx: number
+  /** taken off the line, in the document currency (28 Dec); the column prints only when some line has one */
+  discount?: number; discountPct?: number | null
   taxable: number; gstRate: number; cgst: number; sgst: number; igst: number; amount: number
 }
 
@@ -97,7 +99,8 @@ const nLines = (text: string | null | undefined, width: number, size: number, bo
 
 // ---------- column layout ----------
 type Col = { key: string; label: string; w: number; right: boolean }
-function columns(d: RksDoc): Col[] {
+const hasOff = (d: RksDoc) => d.lines.some((l) => (l.discount ?? 0) > 0)
+export function columns(d: RksDoc): Col[] {
   const split = d.taxType === 'CGST_SGST'
   const cols: Col[] = [
     { key: 'n', label: '#', w: 17, right: false },
@@ -106,6 +109,7 @@ function columns(d: RksDoc): Col[] {
     { key: 'qty', label: 'Qty', w: 30, right: true },
     { key: 'uom', label: 'UOM', w: 26, right: false },
     { key: 'rate', label: 'Rate', w: 58, right: true },
+    ...(hasOff(d) ? [{ key: 'off', label: 'Discount', w: 46, right: true }] : []),
     { key: 'taxable', label: 'Taxable amount', w: 56, right: true },
   ]
   // one GST rate on every line: the rate goes in the amount column's heading and the description gets the % columns' room
@@ -146,7 +150,7 @@ const LH = 1.32
 const ROW_PAD = (tight: boolean) => (tight ? 2.2 : 3.2)
 const rowH = (l: RksLine, descW: number, tight = false) => {
   const nameH = nLines(l.name, descW - PADH * 2, 7.6) * 7.6 * LH + l.sub.reduce((a, t) => a + nLines(t, descW - PADH * 2, 6.6) * 6.6 * LH, 0)
-  const rateH = l.cur ? 7.6 * LH + 6.6 * LH : 7.6 * LH
+  const rateH = l.cur || (l.discount && l.discountPct) ? 7.6 * LH + 6.6 * LH : 7.6 * LH
   return Math.max(nameH, rateH) + ROW_PAD(tight) * 2 + 0.6
 }
 const CF_H = 19
@@ -262,7 +266,7 @@ export function RksDocument({ d, f, safety, tight = false }: { d: RksDoc; f: Fon
   )
 
   // running totals for the carried-forward rows
-  const sumOf = (from: number, to: number) => d.lines.slice(from, to).reduce((a, l) => ({ taxable: a.taxable + l.taxable, cgst: a.cgst + l.cgst, sgst: a.sgst + l.sgst, igst: a.igst + l.igst, amount: a.amount + l.amount }), { taxable: 0, cgst: 0, sgst: 0, igst: 0, amount: 0 })
+  const sumOf = (from: number, to: number) => d.lines.slice(from, to).reduce((a, l) => ({ off: a.off + (l.discount ?? 0), taxable: a.taxable + l.taxable, cgst: a.cgst + l.cgst, sgst: a.sgst + l.sgst, igst: a.igst + l.igst, amount: a.amount + l.amount }), { off: 0, taxable: 0, cgst: 0, sgst: 0, igst: 0, amount: 0 })
 
   const cell = (c: Col, l: RksLine) => {
     const base = { ...w(400), fontSize: 7.6, lineHeight: LH, color: P.ink, textAlign: c.right ? ('right' as const) : ('left' as const) }
@@ -285,6 +289,12 @@ export function RksDocument({ d, f, safety, tight = false }: { d: RksDoc; f: Fon
           {fig(`Ex. rate ${intl(l.fx)}`, iw, 6.6, { ...w(400), fontSize: 6.6, lineHeight: LH, color: P.muted, textAlign: 'right' })}
         </View>
       ) : fig(inr(l.rate), iw, 7.6, base)
+      case 'off': return !l.discount ? <T style={base}>-</T> : l.discountPct ? (
+        <View>
+          {fig(inr(l.discount), iw, 7.6, base)}
+          {fig(pct(l.discountPct), iw, 6.6, { ...w(400), fontSize: 6.6, lineHeight: LH, color: P.muted, textAlign: 'right' })}
+        </View>
+      ) : fig(inr(l.discount), iw, 7.6, base)
       case 'taxable': return fig(inr(l.taxable), iw, 7.6, base)
       case 'cgstp': case 'sgstp': return fig(pct(l.gstRate / 2), iw, 7.6, base)
       case 'cgst': return fig(inr(l.cgst), iw, 7.6, base)
@@ -302,7 +312,7 @@ export function RksDocument({ d, f, safety, tight = false }: { d: RksDoc; f: Fon
   )
   const cfRow = (label: string, upto: number) => {
     const s = sumOf(0, upto)
-    const val: Record<string, string> = { taxable: inr(s.taxable), cgst: inr(s.cgst), sgst: inr(s.sgst), igst: inr(s.igst), amount: inr(s.amount) }
+    const val: Record<string, string> = { off: inr(s.off), taxable: inr(s.taxable), cgst: inr(s.cgst), sgst: inr(s.sgst), igst: inr(s.igst), amount: inr(s.amount) }
     const labelW = cols.slice(1, 6).reduce((a, c) => a + c.w, 0)
     return (
       <View wrap={false} style={{ flexDirection: 'row', backgroundColor: P.tint, paddingVertical: 4 }}>

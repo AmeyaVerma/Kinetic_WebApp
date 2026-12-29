@@ -167,10 +167,11 @@ function BookingBody({ shipment: f }: { shipment: FfShipment }) {
   const tab: TabKey = tabs.some((t) => t.key === wanted) ? wanted : 'overview'
   const goTab = useTabStep() // Back leaves the tab first, then the booking (24 Dec)
   const tabRow = useRef<HTMLDivElement>(null)
-  const setTab = useCallback((k: string) => {
+  const setTab = useCallback((k: string, make?: 'freight' | 'local') => {
     const next = new URLSearchParams(params)
     if (k === 'overview') next.delete('tab'); else next.set('tab', k)
     next.delete('invoice')
+    if (make) { next.set('new', 'sales'); next.set('bill', make) } // as on Kinetic NVOCC: Make freight invoice opens the new invoice itself, of that type
     goTab(next)
     // F176: at RKS the tab row comes to the top of the screen, so the content of the tab that was tapped is in sight; nothing moves when it is there already
     if (rks) { const el = tabRow.current, y = el ? el.getBoundingClientRect().top + window.scrollY : 0; if (window.scrollY > y - 8 || window.innerWidth < 768) window.scrollTo({ top: Math.max(0, y - 4), behavior: 'smooth' }) } else window.scrollTo({ top: 0, behavior: 'smooth' })
@@ -275,7 +276,7 @@ function BookingBody({ shipment: f }: { shipment: FfShipment }) {
       {f.dbId && <LegsPanel shipmentDbId={f.dbId} mode={f.mode} laneNeedsReview={f.laneNeedsReview} />}
 
       <div ref={tabRow} className={rks ? 'bkt-tabs' : undefined}>
-        <Tabs tabs={tabs} active={tab} onChange={setTab} />
+        <Tabs tabs={tabs} active={tab} onChange={(k) => setTab(k)} />
         {/* the top is out of sight while somebody types further down on a phone */}
         {rks && edit.editing && (
           <div className="flex items-center justify-end gap-2 border-b py-1.5 md:hidden" style={{ borderColor: 'var(--bk-row)' }}>

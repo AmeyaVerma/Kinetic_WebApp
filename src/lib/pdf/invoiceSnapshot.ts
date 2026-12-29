@@ -23,7 +23,7 @@ export interface InvoiceSnapshot {
   /** RKS (C8): money per line currency, e.g. "USD 1,200.00 + INR 8,500.00"; null when every line is in the invoice currency or the invoice is a Kinetic one. */
   byCurrency: string | null
   lut: string | null
-  lines: { n: number; name: string; narration: string | null; original: string | null; sac: string; qty: number; uom: string; rate: number; /** the line's own currency, rate in it and exchange rate (RKS lines can differ from the invoice currency) */ cur: string; fcRate: number; fx: number; taxable: number; gstRate: number; igst: number; cgst: number; sgst: number; tax: number; amount: number }[]
+  lines: { n: number; name: string; narration: string | null; original: string | null; sac: string; qty: number; uom: string; rate: number; /** the line's own currency, rate in it and exchange rate (RKS lines can differ from the invoice currency) */ cur: string; fcRate: number; fx: number; /** taken off this line, in the invoice currency, and its % when it was typed as one */ discount: number; discountPct: number | null; taxable: number; gstRate: number; igst: number; cgst: number; sgst: number; tax: number; amount: number }[]
   summary: ReturnType<typeof summaryByRate>
   totals: { taxable: number; igst: number; cgst: number; sgst: number; roundOff: number; grand: number }
   words: string
@@ -203,7 +203,8 @@ export async function loadInvoiceSnapshot(invoiceId: string, { asTax = false, dr
         original: perLine ? (cur === 'INR' && inv.currency === 'INR' ? null : `${cur} ${fmt2(Number(l.rate))} @ ${exOf(l)} INR = INR ${fmt2(inrOf(l))}`) : foreign ? `${cur} ${fmt2(Number(l.rate))} @ ${Number(l.ex_rate)}` : null,
         sac: String(l.sac_code ?? ''), qty: Number(l.qty), uom: String(l.uom ?? ''), cur, fcRate: Number(l.rate), fx: perLine ? exOf(l) : Number(l.ex_rate) || 1,
         // The Rate column is in the invoice currency: foreign lines show their converted unit rate
-        rate: Number(l.qty) ? Number(l.amount) / Number(l.qty) : Number(l.rate), taxable: Number(l.taxable_amount), gstRate: Number(l.gst_rate),
+        rate: Number(l.qty) ? Number(l.amount) / Number(l.qty) : Number(l.rate), discount: Number(l.discount ?? 0) > 0 || Number(l.discount_pct ?? 0) > 0 ? Math.max(0, Math.round((Number(l.amount) - Number(l.taxable_amount)) * 100) / 100) : 0, discountPct: Number(l.discount_pct ?? 0) > 0 ? Number(l.discount_pct) : null,
+        taxable: Number(l.taxable_amount), gstRate: Number(l.gst_rate),
         igst: Number(l.igst_amount), cgst: Number(l.cgst_amount), sgst: Number(l.sgst_amount),
         tax: Number(l.igst_amount) + Number(l.cgst_amount) + Number(l.sgst_amount), amount: Number(l.line_total),
       }

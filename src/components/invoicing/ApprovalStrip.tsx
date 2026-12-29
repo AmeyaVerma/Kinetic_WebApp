@@ -5,16 +5,16 @@ import { ApprovalNotes, ApprovalSteps } from './ApprovalSteps'
 import { useOpsRole } from '../ops/role'
 
 /** On the invoice itself: who has approved it, whose turn it is, and the comment when it came back. Nothing shows until it is sent once. */
-export function ApprovalStrip({ state, onChanged }: { state: ApprovalState | null; onChanged: () => void }) {
+export function ApprovalStrip({ state, onChanged, final }: { /** it is a tax invoice now: nothing can be taken back */ final?: boolean; state: ApprovalState | null; onChanged: () => void }) {
   const [err, setErr] = useState('')
   const { admin } = useOpsRole()
   const r = state?.request
   if (!r || r.status === 'Withdrawn') return null
   // Siddharth, 22 Dec: for staff an approved invoice is just the normal invoice, and there is no approvals list to open
-  const mine = r.may_take_back ?? (r.status === 'Waiting' && r.sent_by_me)
+  const mine = !final && (r.may_take_back ?? (r.status === 'Waiting' && r.sent_by_me))
   const back = async () => {
     if (r.status === 'Approved' && !window.confirm('This is approved. Take it back to change it? It then needs all the approvals again.')) return
-    const e = await takeBack(r.id); setErr(e ?? ''); onChanged()
+    const e = await takeBack(r.id); setErr(e ?? ''); if (!e) onChanged() // a refusal stays readable
   }
   if (!admin && r.status === 'Approved' && !r.final_error) return !mine ? null : (
     <div data-testid="approval-strip" className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-btn border border-line px-3 py-2 text-[13px]">
