@@ -15,7 +15,7 @@ import { Button } from '../ui/Button'
 import { Modal } from '../ui/Modal'
 import { PartySearchField } from '../nvocc/PartySearchField'
 import { BillToAddForm, BillToBooked, BillToFillTax, useCanAddBillTo, useCanFillBillTo } from './BillToMaster'
-import { ItemSearch, type InvoiceItem } from './ItemSearch'
+import { ItemSearch } from './ItemSearch'
 import { UomSelect } from './UomSelect'
 import { InvoicePayments } from './ZohoPayPicker'
 import { BookingPick, type PickedBooking } from './BookingPick'
@@ -52,6 +52,9 @@ import { InvoiceBookingLine } from './InvoiceBookingLine'
 import { NO_ZOHO, NO_ZOHO_WHY, useNoZohoItem } from '../../lib/noZohoItem'
 import { PurchaseDocs } from './PurchaseDocs'
 import { useLocalOnInvoice } from './LocalOnInvoice'
+import { lineFromItem, newKey } from './lineFromItem'
+import { isOceanLine } from '../../lib/freightSell'
+import { useFreightOnInvoice } from './useFreightOnInvoice'
 import { checkInvoice, CheckedRest, FaultList, type InvoiceCheck } from './InvoiceFaults'
 import { sendForApproval, useApprovalSetup, useApprovalState, type ApprovalKind } from '../../lib/invoiceApprovals'
 
@@ -111,18 +114,8 @@ interface PartyInfo {
 /** Blank country means India (parties master rule); only then do a GSTIN and an Indian state apply. */
 const isIndian = (c: string | null) => !(c ?? '').trim() || /^(india|in|ind|bharat)$/i.test((c ?? '').trim())
 
-let keySeq = 0
-export const newKey = () => `l${++keySeq}`
-
 /** #98: reasons offered when an Admin deletes a draft invoice. */
 const DELETE_REASONS = ['Raised in error', 'Duplicate of another invoice', 'Wrong customer (bill-to)', 'Wrong booking', 'Wrong charges or amounts', 'Customer cancelled the job', 'Other'] as const
-
-export function lineFromItem(i: InvoiceItem, invCur: string, source: EditorLine['source'] = 'typed'): EditorLine {
-  return {
-    key: newKey(), itemId: i.id, name: i.name, sac: i.sac_hsn, narration: '', qty: 1, uom: i.default_uom || 'NOS',
-    currency: i.default_currency || invCur, exRate: (i.default_currency || invCur) === invCur ? 1 : 0, rate: Number(i.default_rate) || 0, discount: 0, gstRate: Number(i.gst_rate), source, validTo: null,
-  }
-}
 
 /**
  * The invoice editor (mockup screen 2). Shaded cells are calculated and cannot be typed. The figures update as you
@@ -449,7 +442,7 @@ export function InvoiceEditor({
   const pickBill = (t: BillType) => {
     setBillPick(t)
     if (row || invoiceId || !isLocalBill(t)) return
-    const go = startLeft(lines, started.current)
+    const go = fs.on ? lines.filter((l) => isOceanLine(l.name)).map((l) => l.key) : startLeft(lines, started.current) // with 4052 the ocean freight is the sell, never typed over
     if (go.length) { setTookOut(lines.filter((l) => go.includes(l.key))); setLines((ls) => ls.filter((l) => !go.includes(l.key))) }
   }
   const typed = docType === 'sales' && !against && !!(booking?.id ?? ff?.id ?? row?.booking_id ?? row?.ff_shipment_id)
@@ -467,6 +460,11 @@ export function InvoiceEditor({
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [untyped, onFf, onBk, row?.id])
   const billType = billPick ?? row?.bill_type ?? startType(lines.map((l) => l.name).filter((n) => startBill !== 'local' || !isFreightLine(n)), nvTypes, !!hasLocal)
+  // SQL 4052: the ocean freight on a proforma is the booking's sell, filled in and not typed over (RKS and Kinetic)
+  const fs = useFreightOnInvoice({
+    on: typed && !locked && canEdit && (coKind === 'rks' || coKind === 'kinetic') && (row ? row.doc_kind === 'Proforma' && !!appr : !invoiceId), kinetic: coKind === 'kinetic',
+    ffId: onFf, bookingId: onBk, freight: billType === 'freight', lines, setLines, zeroGst: isSezTreatment(party?.gstTreatment),
+  })
   // 26 Dec (SQL 3602): a Local invoice is filled from the local charges, and each local line is checked against them and against last time
   const lc = useLocalOnInvoice({
     on: typed && !locked && canEdit && !isNoteDoc(row?.doc_kind), ffId: ff?.id ?? row?.ff_shipment_id ?? null, bookingId: booking?.id ?? row?.booking_id ?? null, partyId: party?.id ?? null, date, currency, invoiceId: row?.id ?? invoiceId ?? null,
@@ -733,7 +731,7 @@ export function InvoiceEditor({
         <BillToFillTax party={party} needed={!!ctx && !ctx.ok} onSaved={() => void loadParty(party.id)} />
       )}
 
-      {lc.strip}
+      {lc.strip}{fs.strip}
       {/* Mobile pass (Ameya, 20 Dec: "Rework it"): on a phone each line is a card with the same fields, the same inputs and the same sums as the
           laptop table below (which a phone no longer shows). Nothing about how a line is worked out changes. */}
       <ul className="space-y-3 md:hidden" data-testid="invoice-line-cards">
@@ -750,24 +748,24 @@ export function InvoiceEditor({
                 <span className="mt-1 text-[12px] text-muted">{i + 1}.</span>
                 <div className="min-w-0 flex-1">
                   {locked ? <p className="text-[14px] font-semibold text-heading">{l.name}</p> : <input aria-label="Item name on this invoice" title="Changes the name on this invoice only. The Invoice Items master is not changed." value={l.name} onChange={(e) => patch(l.key, { name: e.target.value })} className="w-full rounded-input border border-line bg-surface px-2 py-1 text-[14px] font-semibold text-heading focus:border-primary focus:outline-none" />}
-                  {zohoTag(l)}{lc.note(l)}
+                  {zohoTag(l)}{lc.note(l)}{fs.note(l)}
                 </div>
-                {!locked && <button type="button" aria-label={`Remove ${l.name || 'this line'}`} onClick={() => setLines((ls) => ls.filter((x) => x.key !== l.key))} className="flex h-11 w-11 shrink-0 items-center justify-center text-muted hover:text-accent-coral"><X size={16} /></button>}
+                {!locked && !fs.keeps(l) && <button type="button" aria-label={`Remove ${l.name || 'this line'}`} onClick={() => setLines((ls) => ls.filter((x) => x.key !== l.key))} className="flex h-11 w-11 shrink-0 items-center justify-center text-muted hover:text-accent-coral"><X size={16} /></button>}
               </div>
               <div className="mt-2">{field('Narration', <input disabled={locked} value={l.narration} onChange={(e) => patch(l.key, { narration: e.target.value })} className="w-full rounded-input border border-line bg-surface px-2 py-1 text-[13px] focus:border-primary focus:outline-none disabled:bg-transparent" />)}</div>
               <div className="mt-2 grid grid-cols-2 gap-2">
-                {field('Qty', <input data-qty={l.key} disabled={locked} type="number" min={0} step="any" inputMode="decimal" value={l.qty || ''} onChange={(e) => patch(l.key, { qty: num(e.target.value) })} className={input} />)}
+                {field('Qty', <input data-qty={l.key} disabled={locked || fs.fixedQty(l)} type="number" min={0} step="any" inputMode="decimal" value={l.qty || ''} onChange={(e) => patch(l.key, { qty: num(e.target.value) })} className={input} />)}
                 {field('UOM', locked ? <p className="py-1 text-[13px] text-body">{l.uom}</p> : <UomSelect value={l.uom} onChange={(uom) => patch(l.key, { uom })} className="w-full text-[13px]" />)}
-                {field('Currency', lineFx && !locked
+                {field('Currency', lineFx && !locked && !fs.held(l)
                   ? <select value={l.currency} onChange={(e) => { const nc = e.target.value; patch(l.key, { currency: nc, exRate: rksEx(nc, lines.filter((x) => x.key !== l.key)) }) }} className="w-full rounded-input border border-line bg-surface px-1.5 py-1 text-[13px] text-heading">{currencies.map((cu) => <option key={cu}>{cu}</option>)}</select>
                   : <p className="py-1 text-[13px] text-body">{l.currency}</p>)}
-                {field('Rate', <input disabled={locked} type="number" min={0} step="any" inputMode="decimal" value={l.rate || ''} onChange={(e) => patch(l.key, { rate: num(e.target.value), source: l.source === 'typed' ? 'typed' : l.source })} className={input} />)}
+                {field('Rate', <input disabled={locked || fs.held(l)} type="number" min={0} step="any" inputMode="decimal" value={l.rate || ''} onChange={(e) => patch(l.key, { rate: num(e.target.value), source: l.source === 'typed' ? 'typed' : l.source })} className={input} />)}
                 {field(lineFx ? (usdOnly ? 'Ex. rate (books)' : 'Ex. rate (INR)') : 'Ex. rate', same || locked
                   ? <p className="py-1 text-right font-mono tabular-nums text-[13px] text-body">{money(same ? 1 : l.exRate)}</p>
                   : <input type="number" min={0} step="any" inputMode="decimal" value={l.exRate || ''} placeholder="INR per unit" onChange={(e) => patch(l.key, { exRate: num(e.target.value) })} className={input} />)}
                 {field(isRks ? 'Discount %' : 'Discount', isRks
-                  ? <input disabled={locked} type="number" min={0} max={100} step="any" inputMode="decimal" value={l.discountPct || ''} placeholder="0.00" onChange={(e) => patch(l.key, { discountPct: Math.min(100, Math.max(0, Math.round(num(e.target.value) * 100) / 100)) })} className={input} />
-                  : <input disabled={locked} type="number" min={0} step="any" inputMode="decimal" value={l.discount || ''} placeholder="0.00" onChange={(e) => patch(l.key, { discount: num(e.target.value) })} className={input} />)}
+                  ? <input disabled={locked || fs.held(l)} type="number" min={0} max={100} step="any" inputMode="decimal" value={l.discountPct || ''} placeholder="0.00" onChange={(e) => patch(l.key, { discountPct: Math.min(100, Math.max(0, Math.round(num(e.target.value) * 100) / 100)) })} className={input} />
+                  : <input disabled={locked || fs.held(l)} type="number" min={0} step="any" inputMode="decimal" value={l.discount || ''} placeholder="0.00" onChange={(e) => patch(l.key, { discount: num(e.target.value) })} className={input} />)}
                 {isIgst && field('IGST %', gstCell(l, 1))}
                 {isSplit && field('CGST % / SGST %', <div className="flex items-center gap-1">{gstCell(l, 2, 'CGST')}<span className="text-muted">/</span>{gstCell(l, 2, 'SGST')}</div>)}
               </div>
@@ -806,25 +804,25 @@ export function InvoiceEditor({
                   <td className="px-2 py-2">
                     {/* 17 Dec (Siddharth): the item name can be changed for this invoice only; the Invoice Items master keeps its own name */}
                     {locked ? <p className="text-[13px] text-heading">{l.name}</p> : <input aria-label="Item name on this invoice" title="Changes the name on this invoice only. The Invoice Items master is not changed." value={l.name} onChange={(e) => patch(l.key, { name: e.target.value })} className="w-48 rounded-input border border-line bg-surface px-2 py-1 text-[13px] text-heading focus:border-primary focus:outline-none" />}
-                  {zohoTag(l)}{lc.note(l)}
+                  {zohoTag(l)}{lc.note(l)}{fs.note(l)}
                   </td>
                   <td className="px-2 py-2"><input aria-label={`Narration of ${l.name}`} disabled={locked} value={l.narration} onChange={(e) => patch(l.key, { narration: e.target.value })} className="w-36 rounded-full border border-line bg-surface px-3 py-1 text-xs focus:border-primary focus:outline-none disabled:bg-transparent" /></td>
-                  <td className="px-2 py-2"><input data-qty={l.key} aria-label={`Quantity of ${l.name}`} disabled={locked} type="number" min={0} step="any" value={l.qty || ''} onChange={(e) => patch(l.key, { qty: num(e.target.value) })} className={input} style={fitWidth(l.qty, 4)} /></td>
+                  <td className="px-2 py-2"><input data-qty={l.key} aria-label={`Quantity of ${l.name}`} disabled={locked || fs.fixedQty(l)} type="number" min={0} step="any" value={l.qty || ''} onChange={(e) => patch(l.key, { qty: num(e.target.value) })} className={input} style={fitWidth(l.qty, 4)} /></td>
                   <td className={`px-2 py-2 text-[12px] text-body ${locked ? calc : ''}`}>{locked ? l.uom : <UomSelect value={l.uom} onChange={(uom) => patch(l.key, { uom })} className="w-[74px] text-[12px]" />}</td>
                   {lineFx
-                    ? <td className="px-2 py-2">{locked ? <span className="text-[12px] text-body">{l.currency}</span> : <select aria-label={`Currency of ${l.name}`} value={l.currency} onChange={(e) => { const nc = e.target.value; patch(l.key, { currency: nc, exRate: rksEx(nc, lines.filter((x) => x.key !== l.key)) }) }} className="rounded-input border border-line bg-surface px-1.5 py-1 text-[12px] text-heading">{currencies.map((c) => <option key={c}>{c}</option>)}</select>}</td>
+                    ? <td className="px-2 py-2">{locked || fs.held(l) ? <span className="text-[12px] text-body">{l.currency}</span> : <select aria-label={`Currency of ${l.name}`} value={l.currency} onChange={(e) => { const nc = e.target.value; patch(l.key, { currency: nc, exRate: rksEx(nc, lines.filter((x) => x.key !== l.key)) }) }} className="rounded-input border border-line bg-surface px-1.5 py-1 text-[12px] text-heading">{currencies.map((c) => <option key={c}>{c}</option>)}</select>}</td>
                     : <td className={`px-2 py-2 text-[12px] text-body ${calc}`}>{l.currency}</td>}
                   <td className={`px-2 py-2 text-right ${same || locked ? calc : ''}`}>{same || locked ? <span className="whitespace-nowrap font-mono tabular-nums text-[13px] text-body">{money(same ? 1 : l.exRate)}</span> : <input aria-label={`Exchange rate of ${l.name}`} type="number" min={0} step="any" value={l.exRate || ''} placeholder="INR per unit" onChange={(e) => patch(l.key, { exRate: num(e.target.value) })} className={input} style={fitWidth(l.exRate, 7)} />}</td>
-                  <td className="px-2 py-2"><input aria-label={`Rate of ${l.name}`} disabled={locked} type="number" min={0} step="any" value={l.rate || ''} onChange={(e) => patch(l.key, { rate: num(e.target.value), source: l.source === 'typed' ? 'typed' : l.source })} className={input} style={fitWidth(l.rate, 8)} /></td>
+                  <td className="px-2 py-2"><input aria-label={`Rate of ${l.name}`} disabled={locked || fs.held(l)} type="number" min={0} step="any" value={l.rate || ''} onChange={(e) => patch(l.key, { rate: num(e.target.value), source: l.source === 'typed' ? 'typed' : l.source })} className={input} style={fitWidth(l.rate, 8)} /></td>
                   <td className={`px-2 py-2 whitespace-nowrap text-right font-mono tabular-nums text-[13px] ${calc}`}>{money(c.amount)}</td>
                   <td className="px-2 py-2">{isRks
-                    ? <input aria-label={`Discount % of ${l.name}`} disabled={locked} type="number" min={0} max={100} step="any" value={l.discountPct || ''} placeholder="0.00" onChange={(e) => patch(l.key, { discountPct: Math.min(100, Math.max(0, Math.round(num(e.target.value) * 100) / 100)) })} className={input} style={fitWidth(l.discountPct, 6)} />
-                    : <input aria-label={`Discount of ${l.name}`} disabled={locked} type="number" min={0} step="any" value={l.discount || ''} placeholder="0.00" onChange={(e) => patch(l.key, { discount: num(e.target.value) })} className={input} style={fitWidth(l.discount, 7)} />}</td>
+                    ? <input aria-label={`Discount % of ${l.name}`} disabled={locked || fs.held(l)} type="number" min={0} max={100} step="any" value={l.discountPct || ''} placeholder="0.00" onChange={(e) => patch(l.key, { discountPct: Math.min(100, Math.max(0, Math.round(num(e.target.value) * 100) / 100)) })} className={input} style={fitWidth(l.discountPct, 6)} />
+                    : <input aria-label={`Discount of ${l.name}`} disabled={locked || fs.held(l)} type="number" min={0} step="any" value={l.discount || ''} placeholder="0.00" onChange={(e) => patch(l.key, { discount: num(e.target.value) })} className={input} style={fitWidth(l.discount, 7)} />}</td>
                   <td className={`px-2 py-2 whitespace-nowrap text-right font-mono tabular-nums text-[13px] ${calc}`}>{money(c.taxable)}</td>
                   {isIgst && <><td className={`px-2 py-2 text-right ${locked ? calc : ''}`}>{gstCell(l, 1)}</td><td className={`px-2 py-2 whitespace-nowrap text-right font-mono tabular-nums text-[13px] ${calc}`}>{money(c.igst)}</td></>}
                   {isSplit && <><td className={`px-2 py-2 text-right ${locked ? calc : ''}`}>{gstCell(l, 2, 'CGST')}</td><td className={`px-2 py-2 whitespace-nowrap text-right font-mono tabular-nums text-[13px] ${calc}`}>{money(c.cgst)}</td><td className={`px-2 py-2 text-right ${locked ? calc : ''}`}>{gstCell(l, 2, 'SGST')}</td><td className={`px-2 py-2 whitespace-nowrap text-right font-mono tabular-nums text-[13px] ${calc}`}>{money(c.sgst)}</td></>}
                   <td className={`px-2 py-2 whitespace-nowrap text-right font-mono tabular-nums text-[13px] ${calc}`}>{money(c.total)}</td>
-                  <td className="px-1 py-2">{!locked && <button aria-label={`Remove ${l.name}`} onClick={() => setLines((ls) => ls.filter((x) => x.key !== l.key))} className="text-muted hover:text-accent-coral"><X size={14} /></button>}</td>
+                  <td className="px-1 py-2">{!locked && !fs.keeps(l) && <button aria-label={`Remove ${l.name}`} onClick={() => setLines((ls) => ls.filter((x) => x.key !== l.key))} className="text-muted hover:text-accent-coral"><X size={14} /></button>}</td>
                 </tr>
               )
             })}

@@ -7,7 +7,9 @@ import { useStepState } from '../../lib/historyStep'
 import { supabase } from '../../lib/supabaseClient'
 import { Button } from '../ui/Button'
 import { Card } from '../ui/Card'
-import { InvoiceEditor, lineFromItem, newKey, type DocType, type InvoiceRow } from './InvoiceEditor'
+import { InvoiceEditor, type DocType, type InvoiceRow } from './InvoiceEditor'
+import { lineFromItem, newKey } from './lineFromItem'
+import { sellLines } from './useFreightOnInvoice'
 import { InvoicePdfButton } from './InvoicePdfButton'
 import { DraftPdfButton } from './DraftPdfButton'
 import { useIsAdminView } from '../ui/AdminOnlyTag'
@@ -154,6 +156,7 @@ export function InvoicingPanel({
   // 1750 (change 10): on a Kinetic NVOCC booking the proforma rows get the same Docs missing column. It shows only once the database
   // answers for them (SQL 1750), so before that the tab looks as it does today. Never on RKS or Fedrex.
   const klCo = useCompanyKind() === 'kinetic', klPanel = klCo && !!booking
+  const companyKind = useCompanyKind()
   const nvBank = useFeature('bank_nvocc') && klPanel // D2: its matched bank lines
   const panelUser = useCurrentUser()
   const panelViewAs = useAuthStore((s) => s.viewAsRole)
@@ -311,18 +314,14 @@ export function InvoicingPanel({
     if (k === 'purchase') return setShowPurchase(true)
     // a debit note, like a credit note, is raised against a created Tax Invoice (spec B1)
     if (k === 'credit_note' || k === 'debit_note') { setNoteKind(k); return setPickingCredit(true) }
-    // 22 Dec (Siddharth, SQL 2750, 2760): for Sudarshan sir only (tick rb.invoicing.freight_sell.view), a new RKS sales invoice starts with Ocean Freight at the sell rate an Admin set per
-    // container type (Rates tab), quantity = the boxes of that type. Prefilled only: the person raising it can still change or remove it.
-    if (k === 'sales' && isRksPanel && ff?.id) {
+    // SQL 4052: a new sales invoice of a freight booking starts with Ocean Freight as the booking's sell, for everybody who makes invoices; it is not typed over there
+    if (k === 'sales' && ff?.id && (companyKind === 'rks' || companyKind === 'kinetic')) {
       const ffId = ff.id
       void (async () => {
         // the freight is on an invoice already: this one starts empty, as a local invoice
         if (await freightBilled(ffId)) return setEditor({ id: null, docType: k, bill: 'local' })
-        const { data, error } = await supabase.rpc('rks_freight_from_sell', { p_ff: ffId })
-        const rows = error ? [] : ((data as { container_type: string; quantity: number; currency: string; sell_rate: number }[]) ?? [])
-        if (!rows.length) return setEditor({ id: null, docType: k })
-        const lines = await linesOf(rows.map((r) => ({ name: 'OCEAN FREIGHT', chargeCodeId: null, amount: Number(r.sell_rate), currency: r.currency, qty: Number(r.quantity) || 1, unit: r.container_type })))
-        setEditor({ id: null, docType: k, lines })
+        const lines = await sellLines(ffId, null, companyKind === 'kinetic')
+        setEditor({ id: null, docType: k, ...(lines.length ? { lines } : {}) })
       })()
       return
     }

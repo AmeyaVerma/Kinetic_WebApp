@@ -8,7 +8,9 @@ import { Card } from '../ui/Card'
 import { Modal } from '../ui/Modal'
 import { Loading } from '../ui/Loading'
 import { InvoiceEditor, type DocType, type InvoiceRow } from './InvoiceEditor'
-import { freightBilled, linesOf } from './InvoicingPanel'
+import { useCompanyKind } from '../../lib/company'
+import { freightBilled } from './InvoicingPanel'
+import { sellLines } from './useFreightOnInvoice'
 import { BookingPick, bookingById, type PickedBooking } from './BookingPick'
 import { AgentDebitNoteDialog } from '../soa/AgentDebitNote'
 import { useIsAdmin } from '../finance/shared'
@@ -93,6 +95,7 @@ export function InvoiceFromInvoicing({ open, onClose }: { open: OpenInvoice; onC
   const [ff, setFf] = useState<PickedBooking | null>(null)
   const [nvocc, setNvocc] = useState<{ id: string; ref: string } | null>(null)
   const [docType, setDocType] = useState(open.docType)
+  const coKind = useCompanyKind()
   const [ready, setReady] = useState(false)
   const [missing, setMissing] = useState(false)
   useEffect(() => {
@@ -118,11 +121,10 @@ export function InvoiceFromInvoicing({ open, onClose }: { open: OpenInvoice; onC
   const choose = async (b: PickedBooking | null) => {
     setFf(b)
     if (!b || open.id) return null
-    // as on the booking itself: Ocean Freight at the sell rate, for the person who holds that tick (SQL 2750); the database returns nothing to anyone else
-    if (await freightBilled(b.id)) return null // the freight is on an invoice already: this one starts empty, as a local invoice
-    const { data, error } = await supabase.rpc('rks_freight_from_sell', { p_ff: b.id })
-    const rates = error ? [] : ((data as { container_type: string; quantity: number; currency: string; sell_rate: number }[]) ?? [])
-    return rates.length ? linesOf(rates.map((r) => ({ name: 'OCEAN FREIGHT', chargeCodeId: null, amount: Number(r.sell_rate), currency: r.currency, qty: Number(r.quantity) || 1, unit: r.container_type }))) : null
+    // as on the booking itself: Ocean Freight as the booking's sell (SQL 4052)
+    if (coKind === 'fedrex' || await freightBilled(b.id)) return null // the freight is on an invoice already: this one starts empty, as a local invoice
+    const rates = await sellLines(b.id, null, coKind === 'kinetic')
+    return rates.length ? rates : null
   }
   return (
     <Card className="space-y-4 p-5">
