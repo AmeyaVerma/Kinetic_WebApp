@@ -220,10 +220,10 @@ const MARGIN_TIP = 'Sell less what the line charged on its freight invoice (afte
 const EST_TIP = 'The line’s freight invoice is not in yet, so this uses the typed buy'
 
 function TermsChip({ r, editable, busy, onTerms }: { r: SoaRow; editable: boolean; busy: boolean; onTerms: (r: SoaRow, v: Terms) => void }) {
-  if (r.terms) return <Chip variant={r.terms === 'Collect' ? 'transit' : 'delivered'}>{r.terms}</Chip>
+  if (r.terms && !editable) return <Chip variant={r.terms === 'Collect' ? 'transit' : 'delivered'}>{r.terms}</Chip>
   if (!editable) return <Chip variant="customs">Not set</Chip>
   return (
-    <select aria-label={`Freight terms of ${r.ref}`} disabled={busy} value="" onChange={(e) => onTerms(r, e.target.value as Terms)} className="h-8 rounded-full border border-warning bg-chip-customs-bg px-2 text-[12px] font-semibold text-chip-customs-fg max-md:h-10">
+    <select aria-label={`Freight terms of ${r.ref}`} disabled={busy} value={r.terms ?? ''} onChange={(e) => onTerms(r, e.target.value as Terms)} className={`h-8 rounded-full border px-2 text-[12px] font-semibold max-md:h-10 ${r.terms ? 'border-line bg-card text-text' : 'border-warning bg-chip-customs-bg text-chip-customs-fg'}`}>
       <option value="" disabled>Not set</option><option>Collect</option><option>Prepaid</option>
     </select>
   )

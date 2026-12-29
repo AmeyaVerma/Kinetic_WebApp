@@ -1,3 +1,5 @@
+import { nvEditProblem, packagesProblem } from '../lib/bookingChecks'
+import { todayIst } from '../components/rks-booking/ui'
 import { fmtDateTime } from '../lib/dates'
 import { useCallback, useEffect, useMemo, useRef, useState, lazy, Suspense } from 'react'
 import { useParams, Link, useSearchParams, useNavigate } from 'react-router-dom'
@@ -236,7 +238,7 @@ function BookingDetailPageFull() {
   // Part 3 (18 Dec): a Kinetic NVOCC booking has its own RKS-style page (header, More menu, tabs); every other booking keeps this one
   if (klNvocc) {
     return (
-      <BookingEditProvider booking={booking}>
+      <BookingEditProvider booking={booking} validate={(b) => nvEditProblem(booking as unknown as Record<string, unknown>, b as unknown as Record<string, unknown>, todayIst())}>
         <KlNvoccBody booking={booking} klStatus={kl.status} klWait={klWait} isAdmin={isAdmin} allocated={allocated} boxCount={boxCount} setBoxCount={setBoxCount}
           entries={entries} activitiesCount={activities.length} />
       </BookingEditProvider>
@@ -1097,6 +1099,7 @@ function ProductInfoTab({ booking }: { booking: import('../lib/types').Booking }
                 onPick={(p) => editField('packageType', 'Package type')(p.name)} onClear={() => editField('packageType', 'Package type')('')} />
             </div>
           </div>
+          {binding.canType && packagesProblem(binding.value('packages')) && <p className="mt-1 text-[11px] font-medium text-accent-coral" role="alert">{packagesProblem(binding.value('packages'))}</p>}
           {(hintFor('packages') || hintFor('packageType')) && (
             <p className="mt-1 text-[11px] text-accent-orange">{hintFor('packages') ?? hintFor('packageType')}</p>
           )}

@@ -3,6 +3,7 @@ import { create } from 'zustand'
 import { RotateCcw } from 'lucide-react'
 import type { Booking, VesselLeg } from '../../lib/types'
 import { supabase } from '../../lib/supabaseClient'
+import { searchMaster } from '../../lib/masterPickers'
 import { isUuid } from '../../lib/uuid'
 import { useCurrentUser } from '../../store/useAuthStore'
 import { useDataStore } from '../../store/useDataStore'
@@ -87,8 +88,8 @@ function KlRollOverForm({ booking, at, onDone }: { booking: Booking; at: 'POL' |
     const q = vessel.name.trim()
     if (!q || vessel.id) { setHits([]); return }
     const t = setTimeout(() => {
-      void Promise.resolve(supabase.from('vessels').select('id,name').ilike('name', `%${q.replace(/[,%]/g, ' ')}%`).order('name').limit(8))
-        .then(({ data }) => setHits((data as { id: string; name: string }[]) ?? []), () => setHits([]))
+      // the same search as every other vessel box: one line per ship
+      void searchMaster('vessel', q, 8).then((rows) => setHits(rows.flatMap((r) => (r.id ? [{ id: r.id, name: r.name }] : []))), () => setHits([]))
     }, 250)
     return () => clearTimeout(t)
   }, [vessel])

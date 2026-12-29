@@ -6,6 +6,8 @@ import { useCurrentUser } from '../../store/useAuthStore'
 import { Modal } from '../ui/Modal'
 import { DateInput } from '../ui/DateInput'
 import { MasterPicker } from '../masters/MasterPicker'
+import { directionOf } from '../../lib/bookingChecks'
+import { usePortCountries } from '../../lib/portCountry'
 import { PartySearchField } from '../nvocc/PartySearchField'
 import { useCompanyKind } from '../../lib/company'
 import { useFeature } from '../../lib/features'
@@ -82,14 +84,25 @@ export function EnquiryModal({ open, enquiry, bookingRef, nvoccBooking, presetCu
   const [asking, setAsking] = useState(false)
   const [f, setF] = useState<Form>(blank), asIs = useRef('')
   const changed = open && !!asIs.current && JSON.stringify(f) !== asIs.current
+  const chose = useRef(false)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   useEffect(() => {
     if (!open) return
     const start = enquiry ? fromRow(enquiry) : { ...blank(), customer: presetCustomer ?? NONE }
     asIs.current = JSON.stringify(start); setF(start)
+    chose.current = !!enquiry?.direction
     setErr(''); setBusy(false); setAsking(false)
   }, [open, enquiry, presetCustomer])
+  // Import or Export is filled from the two ports while nobody has chosen it; it can still be changed, and a cross trade stays empty
+  const countries = usePortCountries([f.pol.id, f.pod.id])
+  const byPorts = directionOf(countries[f.pol.id ?? ''], countries[f.pod.id ?? ''])
+  const known = !!countries[f.pol.id ?? ''] && !!countries[f.pod.id ?? '']
+  useEffect(() => { if (!chose.current && known) setF((x) => {
+    const filled = { ...x, direction: byPorts }
+    if (JSON.stringify(x) === asIs.current) asIs.current = JSON.stringify(filled) // filled by the screen: that is no typing to ask about on closing
+    return filled
+  }) }, [byPorts, known])
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setF((x) => ({ ...x, [k]: v }))
   const pick = (p: { id: string | null; name: string }): Pick => ({ id: p.id, name: p.name })
 
@@ -184,7 +197,7 @@ export function EnquiryModal({ open, enquiry, bookingRef, nvoccBooking, presetCu
           <div className={L}>Import or export
             <div className="mt-1 flex gap-1" role="radiogroup" aria-label="Import or export">
               {(['Import', 'Export'] as const).map((d) => (
-                <button key={d} type="button" role="radio" aria-checked={f.direction === d} onClick={() => set('direction', f.direction === d ? '' : d)}
+                <button key={d} type="button" role="radio" aria-checked={f.direction === d} onClick={() => { chose.current = true; set('direction', f.direction === d ? '' : d) }}
                   className={`ops-btn ops-btn-sm ${f.direction === d ? 'ops-btn-primary' : ''}`}>{d}</button>
               ))}
             </div></div>

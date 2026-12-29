@@ -1391,6 +1391,8 @@ interface DataState {
     actor: string,
     /** The booking's version when editing began; the save is refused if it has moved (REQ-033). */
     baseVersion?: number,
+    /** Why a customer, port or Import/Export changed after the invoice (SQL 4040); kept in the history. */
+    reason?: string,
   ) => Promise<void>
   /** Any of the document fields added in 0040. These feed the six
       generated documents, which read the booking and never hold their own
@@ -2544,7 +2546,7 @@ export const useDataStore = create<DataState>((set, get) => ({
       }
     }),
 
-  saveBookingEdits: async (bookingId, draft, actor, baseVersion) => {
+  saveBookingEdits: async (bookingId, draft, actor, baseVersion, reason) => {
     const booking = get().bookings.find((b) => b.id === bookingId)
     if (!booking) return
 
@@ -2562,6 +2564,8 @@ export const useDataStore = create<DataState>((set, get) => ({
       columns[column] = value === '' ? null : value
       labels.push(BOOKING_FIELD_LABEL[field] ?? field)
     }
+
+    if (reason) columns.edit_reason = reason
 
     // No database row means nothing can be saved. Updating local state alone
     // would show a change that vanishes on the next load, which is how edits

@@ -13,6 +13,7 @@ import { useCompanyKind, rksLook } from '../../lib/company'
 import { supabase } from '../../lib/supabaseClient'
 import type { PartyRole } from '../../lib/types'
 import { isTickName } from './nvoccRules'
+import { PartyDuplicateHint } from '../master/PartyDuplicateHint'
 
 export type PartyOption = { id: string; name: string; code: string | null }
 
@@ -176,18 +177,19 @@ export function PartySearchField({
   const isNew = !!query.trim() && !tagged.concat(others).some((p) => p.name.trim().toLowerCase() === query.trim().toLowerCase())
   const addNew = () => { const t = query.trim(); setOpen(false); setQuery(''); onAddNew?.(t) }
   const addHere = () => { addingRef.current = true; setForm({ name: query.trim(), country: '' }); setMsg(''); setAdding(true) }
-  // A14: up and down, Enter, Escape and Tab in the list, in the order it is drawn: the parties, the "add" line, the other parties. Fedrex as it was.
+  // A14: up and down, Enter, Escape and Tab in the list, in the order it is drawn: the parties, the other parties, the "add" line last, so Enter never makes a second record of a party that is in the list. Fedrex as it was.
   const addLine = isNew && (onAddNew || canAdd)
   const picks: (() => void)[] = [
     ...tagged.map((p) => () => choose(p, !!tagAs?.length)),
-    ...(addLine ? [onAddNew ? addNew : addHere] : []),
     ...(commercialRole ? others.map((p) => () => choose(p, true)) : []),
+    ...(addLine ? [onAddNew ? addNew : addHere] : []),
   ]
   const useKeys = kind !== 'fedrex'
   const keys = useListKeys({ open: open && !adding, count: picks.length, onPick: (i) => picks[i]?.(), onOpen: () => setOpen(true), onClose: () => setOpen(false), again: query })
   const opt = (i: number) => (useKeys ? { ...keys.option(i), tabIndex: -1 } : {})
   const mark = (i: number) => (useKeys && i === keys.at ? ' bg-surface-2' : '')
-  const atOthers = tagged.length + (addLine ? 1 : 0)
+  const atOthers = tagged.length
+  const atAdd = tagged.length + (commercialRole ? others.length : 0)
   const canClear = !!onClear && !!value
   const clear = () => { onClear?.(); setQuery(''); setPendingName('') }
 
@@ -240,16 +242,6 @@ export function PartySearchField({
             </button>
           ))}
 
-          {onAddNew && isNew && (
-            <button type="button" {...opt(tagged.length)} data-marked={useKeys && keys.at === tagged.length || undefined} onMouseDown={(e) => { e.preventDefault(); addNew() }} className="data-[marked]:bg-surface-2 flex w-full items-center gap-1.5 border-t border-line px-3 py-2 text-left text-[12px] font-medium text-link hover:bg-surface-2">
-              <Plus size={12} /> Add “{query.trim()}” to master
-            </button>
-          )}
-          {!onAddNew && canAdd && isNew && (
-            <button type="button" {...opt(tagged.length)} data-marked={useKeys && keys.at === tagged.length || undefined} onMouseDown={(e) => { e.preventDefault(); addHere() }} className="data-[marked]:bg-surface-2 flex w-full items-center gap-1.5 border-t border-line px-3 py-2 text-left text-[12px] font-medium text-link hover:bg-surface-2">
-              <Plus size={12} /> Add new “{query.trim()}”{isAdmin ? '' : ' (needs approval)'}
-            </button>
-          )}
           {allowAdd && !canAdd && query.trim() && nothingFound && <p className="border-t border-line px-3 py-2 text-[11px] text-muted">Not in the master. You have not been given permission to add new entries; ask an Admin.</p>}
 
           {others.length > 0 && commercialRole && (
@@ -274,6 +266,17 @@ export function PartySearchField({
               ))}
             </>
           )}
+
+          {onAddNew && isNew && (
+            <button type="button" {...opt(atAdd)} data-marked={useKeys && keys.at === atAdd || undefined} onMouseDown={(e) => { e.preventDefault(); addNew() }} className="data-[marked]:bg-surface-2 flex w-full items-center gap-1.5 border-t border-line px-3 py-2 text-left text-[12px] font-medium text-link hover:bg-surface-2">
+              <Plus size={12} /> Add “{query.trim()}” to master
+            </button>
+          )}
+          {!onAddNew && canAdd && isNew && (
+            <button type="button" {...opt(atAdd)} data-marked={useKeys && keys.at === atAdd || undefined} onMouseDown={(e) => { e.preventDefault(); addHere() }} className="data-[marked]:bg-surface-2 flex w-full items-center gap-1.5 border-t border-line px-3 py-2 text-left text-[12px] font-medium text-link hover:bg-surface-2">
+              <Plus size={12} /> Add new “{query.trim()}”{isAdmin ? '' : ' (needs approval)'}
+            </button>
+          )}
         </div>
       )}
       {open && adding && (
@@ -281,6 +284,7 @@ export function PartySearchField({
           <p className="text-[12px] font-semibold text-heading">Add party to master</p>
           {!isAdmin && <p className="text-[11px] text-muted">It will go to Approvals; the booking can still be saved meanwhile.</p>}
           <label className="block text-[11px] text-muted">Name *<TextInput className="mt-0.5" value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} /></label>
+          <PartyDuplicateHint name={form.name} gstin="" />
           <label className="block text-[11px] text-muted">Country (blank = India)<CountrySelect className="mt-0.5" placeholder="India (blank)" value={form.country} onChange={(v) => setForm((f) => ({ ...f, country: v }))} /></label>
           {msg && <p className="text-[11px] text-accent-coral">{msg}</p>}
           <div className="flex gap-2">

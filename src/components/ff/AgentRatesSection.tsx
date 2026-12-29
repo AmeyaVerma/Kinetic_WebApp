@@ -10,6 +10,7 @@ import { AMT } from '../../lib/amountTone'
 import { useFfKind } from '../../lib/company'
 import { useDataStore } from '../../store/useDataStore'
 import { useAccess } from '../../lib/access'
+import { lossPerBox } from '../../lib/bookingChecks'
 import { useIsAdminView } from '../ui/AdminOnlyTag'
 import { agentProfit, agentRebate, bookingRebate, buyMismatch, INCENTIVE_COL, isPrepaidTerms, loadPartyNames, REBATE_COLS, rebateLabel, savedPayableToLine, type RebateDir } from '../../lib/agentRates'
 import { PartySearchField } from '../nvocc/PartySearchField'
@@ -35,6 +36,7 @@ import { RollFigure } from './RollFigure'
 interface Ctx { request_date: string; fx_rate: number | null; fx_date: string | null; fx_exact: boolean | null; types: { type: string; qty: number }[]; version: string | null; types_from?: 'containers' | 'booked_count' }
 interface Row { type: string; qty: number; currency: 'USD' | 'INR'; sell: number | null; buy: number | null; paid: number | null; rebate: number | null; incentive: number | null; savedQty: number | null; checkSplit: boolean }
 interface DbRow { container_type: string; currency: 'USD' | 'INR'; sell_rate: number; buy_rate: number; rebate_rate: number; line_paid_rate: number | null; saved_qty: number; check_split: boolean; rebate_direction?: string | null; rebate_party_id?: string | null; incentive_rate?: number | null }
+const MINUS = <span className="col-span-2 mt-1 block text-right text-[11px] font-semibold text-accent-coral" role="alert">A rate cannot be less than zero.</span>
 const blank0 = (v: number | null | undefined) => (v === null || v === undefined || Number(v) === 0 ? null : Number(v))
 interface Audit { id: string; container_type: string | null; field: string; old_value: string | null; new_value: string | null; changed_at: string }
 
@@ -63,6 +65,8 @@ export function AgentRatesSection({ shipmentDbId, agentId, direction, onNoteCrea
   const [prepaid, setPrepaid] = useState(false)
   // F126 (25 Dec): with no MBL freight terms, whether the rebate counts is not known, so the screen says so and asks for them (a reminder, never a block)
   const [noTerms, setNoTerms] = useState(false)
+  const [termsTapped, setTermsTapped] = useState(false)
+  const [minus, setMinus] = useState('') // the box a minus was typed in
   const rks = useFfKind() === 'rks'
   // 1975: one rebate direction and party for the booking (null party on From = the agent)
   const [reb, setReb] = useState<{ dir: RebateDir; partyId: string | null; partyName: string }>({ dir: 'from', partyId: null, partyName: '' })
@@ -232,13 +236,14 @@ export function AgentRatesSection({ shipmentDbId, agentId, direction, onNoteCrea
     const { error } = await supabase.from('ff_shipments').update({ mbl_freight_terms: v }).eq('id', shipmentDbId)
     setBusy(false)
     if (error) { setMsg(error.message); return }
-    setPrepaid(v === 'Prepaid'); setNoTerms(false); setMsg(`Freight terms: ${v}.`)
+    setPrepaid(v === 'Prepaid'); setNoTerms(false); setTermsTapped(true); setMsg(`Freight terms: ${v}.`)
     void useDataStore.getState().refreshFfShipment(shipmentDbId)
   }
-  const termsAsk = rks && noTerms ? (
-    <div className="flex flex-wrap items-center gap-3 rounded-btn border border-warning/40 bg-chip-customs-bg px-3 py-2 text-[12px] text-chip-customs-fg" data-testid="terms-not-set">
-      <p className="min-w-0 flex-1 basis-[14rem]"><b className="font-semibold">Freight terms not set.</b> The profit and the agent's rebate depend on them.</p>
-      {mayEdit && <span className="flex gap-2">{(['Collect', 'Prepaid'] as const).map((v) => <button key={v} type="button" disabled={busy} className="h-10 rounded-btn border border-line bg-card px-4 text-[13px] font-semibold text-heading hover:bg-surface-2 disabled:opacity-60" onClick={() => void setTerms(v)}>{v}</button>)}</span>}
+  // md-view 8: a wrong tap can be put right in the same place, so the two buttons stay with the chosen one marked
+  const termsAsk = rks && (noTerms || ((simple || termsTapped) && mayEdit)) ? (
+    <div className={`flex flex-wrap items-center gap-3 rounded-btn border px-3 py-2 text-[12px] ${noTerms ? 'border-warning/40 bg-chip-customs-bg text-chip-customs-fg' : 'border-line bg-card text-muted'}`} data-testid={noTerms ? 'terms-not-set' : 'terms-set'}>
+      <p className="min-w-0 flex-1 basis-[14rem]"><b className="font-semibold">{noTerms ? 'Freight terms not set.' : `Freight terms: ${prepaid ? 'Prepaid' : 'Collect'}.`}</b> The profit and the agent's rebate depend on them.</p>
+      {mayEdit && <span className="flex gap-2" role="radiogroup" aria-label="Freight terms">{(['Collect', 'Prepaid'] as const).map((v) => { const on = !noTerms && (v === 'Prepaid') === prepaid; return <button key={v} type="button" role="radio" aria-checked={on} disabled={busy} className={`h-10 rounded-btn border px-4 text-[13px] font-semibold disabled:opacity-60 ${on ? 'border-primary bg-primary text-white' : 'border-line bg-card text-heading hover:bg-surface-2'}`} onClick={() => { if (!on) void setTerms(v) }}>{v}</button> })}</span>}
     </div>
   ) : null
   // F84, F125: one side of a rate alone gives no profit, so it is said plainly (a reminder, never a block)
@@ -248,6 +253,15 @@ export function AgentRatesSection({ shipmentDbId, agentId, direction, onNoteCrea
       {oneSided.map((r) => `${r.type}: ${r.sell === null ? 'Sell' : 'Buy'} is not entered`).join('. ')}. Until it is, Funds leave its freight out, and a Prepaid booking shows no profit.
     </p>
   ) : null
+  // Admin only, never in what staff see: a sell below its costs is said before the rates are saved, and the save goes on
+  const losing = showProfit ? rows.flatMap((r) => { const l = r.qty > 0 && r.buy !== null ? lossPerBox(r.sell, r.buy, incOn ? r.incentive : 0) : null; return l === null ? [] : [`${r.type}: sell is below buy by ${sym(r.currency)}${money(l)} a container, ${sym(r.currency)}${money(l * r.qty)} in all`] }) : []
+  const lossNote = losing.length ? (
+    <p className="rounded-btn border border-warning/40 bg-chip-customs-bg px-3 py-2 text-[12px] text-chip-customs-fg" role="status" data-testid="loss-note">{losing.join('. ')}. Check the figures before you save.</p>
+  ) : null
+  const typeRate = (type: string, k: 'sell' | 'buy' | 'paid' | 'rebate' | 'incentive', v: string) => {
+    setMinus(Number(v) < 0 ? `${type}:${k}` : '')
+    patch(type, { [k]: v === '' ? null : Math.max(0, +v) })
+  }
   const oldNew = (r: Row) => {
     const mul = (q: number) => q * agentProfit(r.sell, r.buy, r.incentive)
     return { was: mul(r.savedQty ?? 0), now: mul(r.qty) }
@@ -259,6 +273,7 @@ export function AgentRatesSection({ shipmentDbId, agentId, direction, onNoteCrea
       <div className="space-y-3" data-testid="simple-rates">
         {termsAsk}
         {oneSidedNote}
+        {lossNote}
         {rows.length === 0 ? (
           <p className="rounded-btn border border-dashed border-line px-3 py-6 text-center text-sm text-muted">No containers on this booking yet. Rates open here for each container type once they are added.</p>
         ) : rows.map((r, i) => (
@@ -275,7 +290,8 @@ export function AgentRatesSection({ shipmentDbId, agentId, direction, onNoteCrea
                   <label key={k} className="block max-sm:grid max-sm:grid-cols-[6.5rem_minmax(0,1fr)] max-sm:items-center">
                     <span className="block text-[12px] text-muted max-sm:text-[13px] max-sm:leading-tight max-sm:text-heading sm:mb-1">{label} <span className="max-sm:block max-sm:text-[11px] max-sm:text-muted">per container</span></span>
                     <TextInput type="number" inputMode="decimal" min={0} step="any" className={`w-full text-right text-[15px] ${AMT[k]} ${off ? '!border-warning ring-1 ring-warning' : ''}`} disabled={!mayEdit}
-                      value={r[k] ?? ''} onChange={(e) => patch(r.type, { [k]: e.target.value === '' ? null : Math.max(0, +e.target.value) })} />
+                      value={r[k] ?? ''} onChange={(e) => typeRate(r.type, k, e.target.value)} />
+                    {minus === `${r.type}:${k}` && MINUS}
                     {off && <span className="mt-1 block text-[11px] font-semibold text-warning max-sm:col-start-2 max-sm:text-right">Should be {money(calc.per[i].expectedBuy as number)} (Payable to line {reb.dir === 'to' ? '+' : '−'} Rebate)</span>}
                   </label>
                 )
@@ -293,6 +309,7 @@ export function AgentRatesSection({ shipmentDbId, agentId, direction, onNoteCrea
                 {incOn && <span className="amt-incentive max-sm:flex max-sm:justify-between"><span>Incentive </span><span>{sym(t.cur)}{money(t.inc)}</span></span>}
               </span>
             ))}
+            {showProfit && calc.profitUsd !== null && rows.some((r) => r.sell && r.buy) && <span className="font-mono max-sm:flex max-sm:justify-between" data-testid="simple-rates-profit"><span>Profit </span><b className={profitTone(calc.profitUsd)}>USD {money(calc.profitUsd)}</b></span>}
           </div>
         )}
         {rows.length > 0 && mayEdit && (
@@ -322,6 +339,7 @@ export function AgentRatesSection({ shipmentDbId, agentId, direction, onNoteCrea
 
       {termsAsk}
       {oneSidedNote}
+      {lossNote}
 
       {/* 1975: the Rebate, From or To, with a party from the parties master (collect bookings; a prepaid booking has no rebate) */}
       {!prepaid && rows.length > 0 && (
@@ -372,7 +390,8 @@ export function AgentRatesSection({ shipmentDbId, agentId, direction, onNoteCrea
                     return (
                       <label key={k} className="keep-grid grid grid-cols-[minmax(0,1fr)_8rem] items-center gap-2 text-[13px] text-heading">
                         <span className="min-w-0 break-words">{label} <span className="text-muted">/ unit</span></span>
-                        <TextInput type="number" inputMode="decimal" min={0} step="any" className={`w-full text-right ${AMT[k]} ${off ? 'border-warn ring-1 ring-warn/60' : ''}`} disabled={!mayEdit} value={r[k] ?? ''} onChange={(e) => patch(r.type, { [k]: e.target.value === '' ? null : Math.max(0, +e.target.value) })} />
+                        <TextInput type="number" inputMode="decimal" min={0} step="any" className={`w-full text-right ${AMT[k]} ${off ? 'border-warn ring-1 ring-warn/60' : ''}`} disabled={!mayEdit} value={r[k] ?? ''} onChange={(e) => typeRate(r.type, k, e.target.value)} />
+                        {minus === `${r.type}:${k}` && MINUS}
                         {off && <span className="col-span-2 text-right text-[13px] font-semibold text-warn">Should be {money(calc.per[i].expectedBuy as number)}</span>}
                       </label>
                     )
@@ -415,7 +434,8 @@ export function AgentRatesSection({ shipmentDbId, agentId, direction, onNoteCrea
                     const off = k === 'buy' && calc.per[i].expectedBuy !== null
                     return (
                       <td key={k} className="px-3 py-2 text-right">
-                        <TextInput type="number" min={0} className={`max-w-[7rem] text-right ${AMT[k]} ${off ? 'border-warn ring-1 ring-warn/60' : ''}`} disabled={!mayEdit} value={r[k] ?? ''} onChange={(e) => patch(r.type, { [k]: e.target.value === '' ? null : Math.max(0, +e.target.value) })} />
+                        <TextInput type="number" min={0} className={`max-w-[7rem] text-right ${AMT[k]} ${off ? 'border-warn ring-1 ring-warn/60' : ''}`} disabled={!mayEdit} value={r[k] ?? ''} onChange={(e) => typeRate(r.type, k, e.target.value)} />
+                        {minus === `${r.type}:${k}` && MINUS}
                         {off && <p className="mt-1 whitespace-nowrap text-[10px] font-semibold text-warn" title={`Buy should be Payable to line ${reb.dir === 'to' ? '+' : '−'} Rebate`}>Should be {money(calc.per[i].expectedBuy as number)}</p>}
                       </td>
                     )

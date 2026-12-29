@@ -1,3 +1,4 @@
+import { oneVesselPerName } from './bookingChecks'
 import { supabase } from './supabaseClient'
 import { useAuthStore } from '../store/useAuthStore'
 import { ffRulesOn, companyKindOf } from './company'
@@ -115,6 +116,17 @@ const toRow = (cfg: MasterConfig, r: Record<string, unknown>): MasterRow => ({
   raw: r,
 })
 
+/** The same ship saved more than once shows as one line: the record the bookings use, then the one with an IMO number. The records themselves stay. */
+async function oneLinePerVessel(rows: MasterRow[]): Promise<MasterRow[]> {
+  const names = rows.map((r) => r.name.trim().toLowerCase())
+  const twice = rows.filter((r, i) => r.id && names.filter((n) => n === names[i]).length > 1).map((r) => r.id as string)
+  if (!twice.length) return rows
+  const [ff, nv] = await Promise.all([supabase.from('ff_shipments').select('vessel_id').in('vessel_id', twice).limit(1000), supabase.from('bookings').select('vessel_id').in('vessel_id', twice).limit(1000)])
+  const used = new Map<string, number>()
+  for (const b of [...((ff.data as { vessel_id: string }[] | null) ?? []), ...((nv.data as { vessel_id: string }[] | null) ?? [])]) used.set(b.vessel_id, (used.get(b.vessel_id) ?? 0) + 1)
+  return oneVesselPerName(rows, (r) => ({ name: r.name, imo: String(r.raw.imo_code ?? ''), used: used.get(r.id ?? '') ?? 0 }))
+}
+
 /**
  * Type-ahead search: close matches first (exact, then starts with, then a word starts with, then contains, then the
  * nearest by spelling when nothing contains the text), on name and code. An empty query lists the first rows alphabetically.
@@ -141,14 +153,14 @@ export async function searchMaster(key: MasterKey, query: string, limit = 12, op
   // Kinetic (K-F15, K-F47): one active list of yards and surveyors; a yard merged into another is never offered
   if (kinetic && key === 'empty_yard') req = req.neq('status', 'Inactive').is('merged_into', null)
   if (kinetic && key === 'surveyor') req = req.eq('active', true)
-  const { data } = await req.order(key === 'package_type' ? 'name' : cfg.nameCol, { ascending: true }).limit(q ? 60 : key === 'package_type' ? 40 : limit)
+  const { data } = await req.order(key === 'package_type' ? 'name' : cfg.nameCol, { ascending: true }).limit(q || key === 'vessel' ? 60 : key === 'package_type' ? 40 : limit)
   let rows = ((data as unknown as Record<string, unknown>[]) ?? []).map((r) => toRow(cfg, r))
   if (q) {
     rows = rows
       .map((r) => ({ r, rank: Math.min(matchRank(r.name, q), ...cfg.searchCols.map((c) => matchRank(String(r.raw[c] ?? ''), q))) }))
       .sort((a, b) => a.rank - b.rank || a.r.name.localeCompare(b.r.name))
       .map((x) => x.r)
-      .slice(0, limit)
+      .slice(0, key === 'vessel' ? 60 : limit)
     if (rows.length === 0 && q.length >= 3) {
       // nothing contains it: look at rows that start the same three letters and keep the nearest spellings
       let nearReq = supabase.from(cfg.table).select(cols).ilike(cfg.nameCol, `${q.slice(0, 3)}%`)
@@ -168,6 +180,7 @@ export async function searchMaster(key: MasterKey, query: string, limit = 12, op
   }
   // Kinetic: the same yard typed twice ("Sai Marine" / "SAI MARINE") shows once; the real merge is done in the master
   if (kinetic && key === 'empty_yard') rows = dedupeByName(rows, (r) => r.name)
+  if (key === 'vessel') rows = (await oneLinePerVessel(rows)).slice(0, limit)
   return rows
 }
 
