@@ -26,6 +26,7 @@ import { useAtRisk } from '../list/InlineCells'
 import { BookingHeader } from './BookingHeader'
 import { BookingTop } from './BookingTop'
 import { BookingNotFound } from './BookingNotFound'
+import { ReadFailed } from '../ui/ReadFailed'
 import { OverviewGlance } from './OverviewGlance'
 import { useSailingDates } from './SailingDates'
 import { fullyPaid, type Glance, type TabName } from '../../lib/bookingGlance'
@@ -59,7 +60,7 @@ const ALIAS: Record<string, TabKey> = { product: 'shipment', activities: 'contai
 /** 08 Booking overview: the booking page of RKS and of Kinetic freight (route /freight/:id). */
 export function RksBookingPage() {
   const { id } = useParams<{ id: string }>()
-  const { ffShipments, fetchFfShipments } = useDataStore()
+  const { ffShipments, ffFailed, fetchFfShipments } = useDataStore()
   const [loaded, setLoaded] = useState(false)
   useEffect(() => { void Promise.resolve(fetchFfShipments()).finally(() => setLoaded(true)) }, [fetchFfShipments])
   const shipment = ffShipments.find((f) => f.id === id || f.dbId === id)
@@ -70,7 +71,7 @@ export function RksBookingPage() {
       <Bk className="py-6">
         {!loaded ? (
           <div className="space-y-4" aria-busy="true"><Skel h={140} /><Skel h={44} /><Skel h={260} /></div>
-        ) : (
+        ) : ffFailed ? <ReadFailed what={kinetic ? 'The freight job' : 'The booking'} again={fetchFfShipments} /> : (
           <BookingNotFound id={id ?? ''} kinetic={kinetic} />
         )}
       </Bk>

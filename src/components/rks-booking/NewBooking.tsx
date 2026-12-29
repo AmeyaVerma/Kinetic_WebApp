@@ -28,6 +28,8 @@ import { bigMoves, dateProblem } from '../../lib/bookingDates'
 import { MANY, averageDoubt } from '../../lib/boxChecks'
 import { useFeature } from '../../lib/features'
 import { loadEnquiry } from '../../lib/enquiries'
+import { alreadySaved, LOOK_FIRST, newFormKey, notConfirmed } from '../../lib/saveOnce'
+import { clearLost } from '../../lib/connectionNote'
 import { useSailingDates } from './SailingDates'
 import { ContainerNoTick } from '../ui/ContainerNoTick'
 
@@ -76,11 +78,13 @@ interface Form {
   rebate?: { dir: RebateDir; party: Pick }
   /** RKS change 6 (19 Dec): set when the form was opened by an enquiry's Convert to booking; the booking is linked back on Confirm. */
   enquiryId: string
+  /** kr/073: names this form to the database, so a save repeated after a dropped line gives the same booking. Kept in the draft. */
+  saveKey?: string
 }
 const empty = (): Form => ({
   bookingType: null, mode: 'Sea FCL', customer: NONE, agent: NONE, receivedOn: todayIst(), mblTerms: '', customerRef: '', notes: '',
   loading: NONE, destination: NONE, fpod: NONE, line: NONE, vessel: NONE, voyage: '', voyageId: null, polEtd: '', podEta: '', datesTyped: {},
-  commodity: '', packages: '', grossWeight: '', cons: [], rates: [], enquiryId: '',
+  commodity: '', packages: '', grossWeight: '', cons: [], rates: [], enquiryId: '', saveKey: newFormKey(),
 })
 /** A draft saved by the older form keeps working: its keys are read where they match. */
 function fromDraft(p: Record<string, unknown>): Form {
@@ -148,7 +152,7 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
     if (!open) return
     if (draft) { setForm(fromDraft(draft.payload)); setDraftId(draft.id); setStep(Math.max(0, Math.min((draft.step || 1) - 1, steps.length - 1))) }
     else { setForm(empty()); setDraftId(null); setStep(0) }
-    setSavedAt(null); setError(''); setSaveErr(''); dirty.current = false
+    setSavedAt(null); setError(''); setSaveErr(''); dirty.current = false; sent.current = ''
   }, [open, draft]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!open || !initialAgentId || draft) return
@@ -248,6 +252,7 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
   }
 
   const typed = form
+  const sent = useRef('') // what the first press sent, when its answer never came
   const confirm = async () => {
     if (allNeeded.length || busy) return
     setBusy(true); setError('')
@@ -304,9 +309,16 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
       agentRef: form.agent.id, agentName: form.agent.name || null,
       ...(form.mblTerms ? { mblFreightTerms: form.mblTerms } : {}),
       sellAmount: 0, isConsolParent: false, specialHandling: null, daysOfCredit: 0, hazmatStatus: 'Non-Haz',
-    } as Parameters<typeof createFfShipment>[0], [], undefined, more)
+    } as Parameters<typeof createFfShipment>[0], [], undefined, more, form.saveKey)
     const out = await awaitFfInsert(ref)
-    if (!out.ok) { setBusy(false); setError(`The booking is not made yet. ${out.message}`); return }
+    if (!out.ok) {
+      setBusy(false)
+      if (out.lost) sent.current ||= JSON.stringify(form)
+      setError(out.lost ? (out.safe ? notConfirmed('Confirm booking') : LOOK_FIRST) : `The booking is not made yet. ${out.message}`)
+      return
+    }
+    const changedSince = !!out.again && !!sent.current && sent.current !== JSON.stringify(form)
+    clearLost()
     const dbId = out.dbId || undefined
     const warn: string[] = []
     // RKS change 6: a booking made from an enquiry is linked back to it, and the enquiry is marked Won (Admin only: the table refuses staff)
@@ -317,6 +329,7 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
     if (draftId) await supabase.from('rks_booking_drafts').delete().eq('id', draftId)
     dirty.current = false
     setBusy(false)
+    if (changedSince) window.alert(alreadySaved(`Booking ${out.id}`))
     if (warn.length) window.alert(`Booking ${out.id} is saved. Not saved: ${warn.join('; ')}. Add them on the booking.`)
     onCreated(out.id)
   }

@@ -40,6 +40,7 @@ import './styles/keyboard.css' // the keyboard ring on dark ground, RKS and Kine
 import './styles/screen-edges.css' // no white strips behind the phone's status and address bars (Siddharth, 25 Dec); loaded last
 import App from './App'
 import { installReadablePreview } from './lib/readablePreview'
+import './lib/leaveGuard' // hears the browser's Back before the router does
 import './store/persistedSlices'
 import { supabase } from './lib/supabaseClient'
 import { installErrorTracking } from './lib/errorTracking'
@@ -51,7 +52,6 @@ import { installVersionWatch } from './lib/appVersion'
 import { installSaveFeedback } from './lib/saveFeedback'
 import { installMotion } from './lib/motionKit'
 import { Toaster, toastNote } from './components/ui/Toast'
-import './lib/backGuard' // before the router
 import { installNumberBoxes } from './lib/numberBoxes'
 import { useAuthStore } from './store/useAuthStore'
 import { companyKindOf } from './lib/company'

@@ -60,6 +60,8 @@ import { LeaveAskBox, useLeaveAsk } from './LeaveAsk'
 import { LineMenu } from './LineMenu'
 import { useBadDate } from '../../lib/badDate'
 import { checkInvoice, CheckedRest, FaultList, type InvoiceCheck } from './InvoiceFaults'
+import { LOOK_FIRST, newFormKey, notConfirmed, saveOnce } from '../../lib/saveOnce'
+import { clearLost } from '../../lib/connectionNote'
 import { sendForApproval, useApprovalSetup, useApprovalState, type ApprovalKind } from '../../lib/invoiceApprovals'
 
 export type DocType = 'sales' | 'debit_note' | 'credit_note'
@@ -568,12 +570,16 @@ export function InvoiceEditor({
   const badDate = useBadDate(leaving.box) // a refused date is put right first, also when leaving: the old one would be saved
 
   const editsLost = useRef(false)
+  // kr/073: this form's key. A save repeated after a dropped line goes on the invoice the first one made, and the person's own save is never taken for somebody else's (SQL 4039)
+  const [formKey] = useState(newFormKey)
   const save = async (): Promise<string | null> => {
     editsLost.current = false
     setBusy(true); setMsg(null)
-    const { data, error } = await supabase.rpc('save_invoice', { p: payload() })
+    const p = payload()
+    const { data, error, lost: noAnswer, safe } = await saveOnce<string>(() => supabase.rpc('save_invoice_once', { p, p_key: formKey }), () => supabase.rpc('save_invoice', { p }))
     setBusy(false)
-    if (error) { setMsg({ ok: false, text: error.message }); return null }
+    if (error) { setMsg({ ok: false, text: noAnswer ? (safe ? notConfirmed('Save') : LOOK_FIRST) : error.message ?? 'Not saved.' }); return null }
+    clearLost()
     const id = data as string
     touched.current = false // saved: what stands here now is the new starting point
     const lcSaid = await lc.saveReason(id)

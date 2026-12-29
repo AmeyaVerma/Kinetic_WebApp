@@ -56,6 +56,7 @@ import { VendorBillsPanel } from '../components/ff/VendorBillsPanel'
 import { LegsPanel } from '../components/ff/LegsPanel'
 import { DiscountRequest } from '../components/ff/DiscountRequest'
 import { useDataStore } from '../store/useDataStore'
+import { ReadFailed } from '../components/ui/ReadFailed'
 import { useAuthStore, useCurrentUser } from '../store/useAuthStore'
 import {
   FF_STAGES,
@@ -120,7 +121,7 @@ function FfDetailPageClassic() {
   // Ameya (19 Dec): the open tab stays in the address, so a reload keeps it
   const [tab, setTab] = useUrlParam('tab', 'overview', (asked) => TABS.concat(RKS_TABS).some((t) => t.key === asked))
   // Ameya (Dec 12): staff must not see sell rates, so nothing prefills a staff invoice from the rates.
-  const { ffShipments, activities, setFfWorkflowStatus, fetchFfShipments } = useDataStore()
+  const { ffShipments, activities, setFfWorkflowStatus, fetchFfShipments, ffFailed } = useDataStore()
 
   // bug 52: do not flash "not found" while the list is still loading
   const [ffLoaded, setFfLoaded] = useState(false)
@@ -139,6 +140,7 @@ function FfDetailPageClassic() {
   const canSeeInvoices = ['admin', 'finance', 'management'].includes(String(asRole ?? me?.role)) || (String(asRole ?? me?.role) === 'staff' && access.can('acc.invoices.view'))
   const docCount = useDocCount(shipment?.dbId, shipment)
   if (!shipment && !ffLoaded) return <div className="py-16 text-center text-sm text-muted">Loading…</div>
+  if (!shipment && ffFailed) return <ReadFailed what={kind === 'rks' ? 'The booking' : 'The job'} again={() => fetchFfShipments()} />
   if (!shipment) {
     return (
       <div className="py-16 text-center text-sm text-muted">

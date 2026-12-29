@@ -4,6 +4,7 @@ import { PageHeader } from '../components/ui/PageHeader'
 import { Card } from '../components/ui/Card'
 import { FilterChips } from '../components/ui/FilterChips'
 import { EmptyState } from '../components/ui/EmptyState'
+import { ReadFailed } from '../components/ui/ReadFailed'
 import { Pill } from '../components/ui/Pill'
 import { Button } from '../components/ui/Button'
 import { TextInput } from '../components/ui/Field'
@@ -42,19 +43,20 @@ export function PayablesPage({ embedded = false }: { embedded?: boolean } = {}) 
   const mayPay = rksPay ? access.can('acc.payables.pay.use') : true
   const [rows, setRows] = useState<Row[]>([])
   const [loading, setLoading] = useState(true)
-  const [err, setErr] = useState('')
+  const [err, setErr] = useState(false)
   const [chip, setChip] = useBackState<Chip>('payables.chip', 'All')
   const [q, setQ] = useBackState('payables.q', '')
   const [pay, setPay] = useState<{ id: string; amount: string; utr: string; on: string } | null>(null)
   const [msg, setMsg] = useState('')
 
   const load = useCallback(async () => {
-    const { data, error } = await supabase.rpc('payables_list')
-    if (error) setErr(error.message)
     // K9b: Kinetic NVOCC bookings have their own list; RKS has none, so it adds nothing there.
-    const nv = await supabase.rpc('payables_list_nvocc')
+    const [{ data, error }, nv] = await Promise.all([supabase.rpc('payables_list'), supabase.rpc('payables_list_nvocc')])
+    // one of the two not read: a list without it would say there is less to pay, so what was read before stays
+    const bad = !!error || (!!nv.error && nv.error.code !== 'PGRST202')
+    setErr(bad); setLoading(false)
+    if (bad) return
     setRows([...((data as Row[] | null) ?? []), ...((nv.data as Row[] | null) ?? [])])
-    setLoading(false)
   }, [])
   useEffect(() => { void load() }, [load])
 
@@ -86,16 +88,18 @@ export function PayablesPage({ embedded = false }: { embedded?: boolean } = {}) 
   )
   const tone = (r: Row) => (groupOf(r) === 'Overdue' ? 'er' : groupOf(r) === 'Due this week' ? 'wa' : 'nu') as 'er' | 'wa' | 'nu'
 
+  const sum = loading || (err && !rows.length) ? '' : `${rows.length} approved bill${rows.length === 1 ? '' : 's'} to pay · ₹${inr(rows.reduce((a, r) => a + n(r.balance), 0))} outstanding`
+
   return (
     <div className="space-y-4">
       {embedded
-        ? <p className="text-sm text-muted">{`${rows.length} approved bill${rows.length === 1 ? '' : 's'} to pay · ₹${inr(rows.reduce((a, r) => a + n(r.balance), 0))} outstanding`}</p>
-        : <PageHeader title="Payables" subtitle={`${rows.length} approved bill${rows.length === 1 ? '' : 's'} to pay · ₹${inr(rows.reduce((a, r) => a + n(r.balance), 0))} outstanding`} actions={<Link to="/accounts" className="rounded-btn border border-line px-3 py-1.5 text-xs font-medium text-ink hover:bg-hov">← Invoicing</Link>} />}
+        ? <p className="text-sm text-muted">{sum}</p>
+        : <PageHeader title="Payables" subtitle={sum} actions={<Link to="/accounts" className="rounded-btn border border-line px-3 py-1.5 text-xs font-medium text-ink hover:bg-hov">← Invoicing</Link>} />}
       <FilterChips options={CHIPS} value={chip} onChange={setChip} counts={counts} />
       <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search bill, vendor or booking" className="w-full max-w-sm rounded-input border border-line bg-card px-3 py-2 text-sm" />
-      {err && <p className="text-sm text-er">{err}</p>}
+      {err && (rows.length > 0 ? <ReadFailed old what="The bills" again={load} /> : <Card><ReadFailed what="The bills to pay" again={load} /></Card>)}
       {msg && <p className="text-xs text-mut">{msg}</p>}
-      {loading ? null : shown.length === 0 ? <EmptyState title="Nothing to pay" hint="Approved purchase invoices with a balance show here." /> : (
+      {loading || (err && !rows.length) ? null : shown.length === 0 ? <EmptyState title="Nothing to pay" hint="Approved purchase invoices with a balance show here." /> : (
         <>
           <Card className="hidden overflow-x-auto md:block">
             <table className="w-full min-w-[760px] text-left text-sm">

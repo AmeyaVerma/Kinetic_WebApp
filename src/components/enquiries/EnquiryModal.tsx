@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Trash2 } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
@@ -9,6 +9,7 @@ import { MasterPicker } from '../masters/MasterPicker'
 import { PartySearchField } from '../nvocc/PartySearchField'
 import { useCompanyKind } from '../../lib/company'
 import { useFeature } from '../../lib/features'
+import { letGo, mayClose } from '../../lib/leaveGuard'
 import { LOSS_REASONS, boxesOf, type Enquiry, type EnquiryBoxes, type EnquiryStatus, type LossReason } from '../../lib/enquiries'
 import '../ops/ops.css'
 
@@ -79,12 +80,14 @@ export function EnquiryModal({ open, enquiry, bookingRef, nvoccBooking, presetCu
   // F181, F192 at Kinetic (switch enquiry_calls): next call, valid till, a rate per type and one Make the booking. Off, the form is as it was
   const kinetic = !useFeature('enquiry_calls') && klCo
   const [asking, setAsking] = useState(false)
-  const [f, setF] = useState<Form>(blank)
+  const [f, setF] = useState<Form>(blank), asIs = useRef('')
+  const changed = open && !!asIs.current && JSON.stringify(f) !== asIs.current
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   useEffect(() => {
     if (!open) return
-    setF(enquiry ? fromRow(enquiry) : { ...blank(), customer: presetCustomer ?? NONE })
+    const start = enquiry ? fromRow(enquiry) : { ...blank(), customer: presetCustomer ?? NONE }
+    asIs.current = JSON.stringify(start); setF(start)
     setErr(''); setBusy(false); setAsking(false)
   }, [open, enquiry, presetCustomer])
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setF((x) => ({ ...x, [k]: v }))
@@ -139,6 +142,7 @@ export function EnquiryModal({ open, enquiry, bookingRef, nvoccBooking, presetCu
     const id = await save()
     if (!id) return
     onSaved()
+    letGo() // it is saved: opening the booking form is no leaving
     navigate(`${to === 'nvocc' ? '/nvocc' : '/freight'}?fromEnquiry=${id}`)
   }
   const remove = async () => {
@@ -156,13 +160,13 @@ export function EnquiryModal({ open, enquiry, bookingRef, nvoccBooking, presetCu
   const I = 'ops-input mt-1 w-full'
 
   return (
-    <Modal open={open} onClose={onClose} wide
+    <Modal open={open} onClose={onClose} changed={changed} wide
       title={enquiry ? `Enquiry ${enquiry.enquiry_no}` : 'Add enquiry'}
       subtitle={enquiry ? `Added ${enquiry.created_by_name ? `by ${enquiry.created_by_name} ` : ''}on ${new Date(enquiry.created_at).toLocaleDateString('en-GB')}. Admin only.` : 'Admin only. Staff never see enquiries.'}
       footer={<div className="ops flex w-full flex-wrap items-center gap-2">
         {enquiry && <button type="button" className="ops-btn" disabled={busy} onClick={() => void remove()} title="Delete this enquiry"><Trash2 size={13} aria-hidden="true" />Delete</button>}
         <span className="ops-cap mr-auto" role={missing.length ? 'alert' : undefined}>{missing.length ? `Still needed: ${missing.join(', ')}.` : nBoxes ? `${nBoxes} box${nBoxes === 1 ? '' : 'es'}${teu ? `, ${teu} TEU` : ''}` : ''}</span>
-        <button type="button" className="ops-btn" onClick={onClose}>Cancel</button>
+        <button type="button" className="ops-btn" onClick={() => { if (mayClose(changed)) onClose() }}>Cancel</button>
         {f.status === 'Won' && !linked && kinetic && <button type="button" className="ops-btn" disabled={!!missing.length || busy} onClick={() => void convert('freight')} data-testid="enquiry-convert-freight">Save and convert to freight booking</button>}
         {f.status === 'Won' && !linked && kinetic && <button type="button" className="ops-btn" disabled={!!missing.length || busy} onClick={() => void convert('nvocc')} data-testid="enquiry-convert-nvocc">Save and convert to NVOCC booking</button>}
         {f.status === 'Won' && !linked && !klCo && <button type="button" className="ops-btn ops-btn-primary" disabled={!!missing.length || busy} onClick={() => void convert()} data-testid="enquiry-convert">Save and make the booking</button>}

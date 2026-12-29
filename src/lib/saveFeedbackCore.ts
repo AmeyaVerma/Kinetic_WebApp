@@ -70,8 +70,14 @@ export function failureText(status: number, body: unknown): string {
 export const NETWORK_TEXT = 'could not reach the server. Check the internet connection and try again.'
 export const NO_ROWS_TEXT = 'nothing was changed. You may not have access to change this record.'
 
-export type WriteResult = { ok: true; noRows?: boolean } | { ok: false; text: string }
-export type Outcome = { kind: 'saved'; word: string } | { kind: 'failed'; text: string }
+/** The answer never came: it may be saved, so "Not saved" would be a guess (kr/073). */
+export const UNSURE_TEXT = 'We could not confirm the save. Look whether it was saved before you press it again.'
+/** Calls that carry the form's own key (SQL 4039): their screen sends them again by itself and says what happened. */
+export const isKeyedSave = (url: string): boolean => /\/rpc\/\w+_once\b/.test(url)
+
+/** `quiet`: no answer to a keyed save; the screen speaks. `lost`: no answer to any other save. */
+export type WriteResult = { ok: true; noRows?: boolean } | { ok: false; text: string; lost?: boolean; quiet?: boolean }
+export type Outcome = { kind: 'saved'; word: string } | { kind: 'failed'; text: string } | { kind: 'unsure' }
 
 type Timer = unknown
 export interface WatchDeps<B> {
@@ -132,12 +138,14 @@ export class SaveWatch<B> {
   private finish() {
     const button = this.button
     if (button === null) return
-    const failed = this.results.find((r): r is { ok: false; text: string } => !r.ok)
-    const allNoRows = this.results.length > 0 && this.results.every((r) => r.ok && r.noRows)
+    const told = this.results.filter((r) => r.ok || !r.quiet), hushed = told.length === 0
+    const bad = told.filter((r): r is { ok: false; text: string; lost?: boolean } => !r.ok), failed = bad.find((r) => !r.lost) ?? bad[0]
+    const allNoRows = told.length > 0 && told.every((r) => r.ok && r.noRows)
     const word = doneWord(this.label)
     this.clear()
     this.deps.onBusy(button, false)
-    this.deps.onDone(button, failed ? { kind: 'failed', text: failed.text } : allNoRows ? { kind: 'failed', text: NO_ROWS_TEXT } : { kind: 'saved', word })
+    if (hushed) return
+    this.deps.onDone(button, failed?.lost ? { kind: 'unsure' } : failed ? { kind: 'failed', text: failed.text } : allNoRows ? { kind: 'failed', text: NO_ROWS_TEXT } : { kind: 'saved', word })
   }
 
   private clear() {

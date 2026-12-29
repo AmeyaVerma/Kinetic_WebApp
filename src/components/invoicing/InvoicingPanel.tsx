@@ -3,7 +3,7 @@ import { ConnectBilled } from './ConnectBilled'
 import { useBackState } from '../../lib/backState'
 import { useCompanyKind, useFfKind, useRksLook } from '../../lib/company'
 import { useAccess } from '../../lib/access'
-import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useStepState } from '../../lib/historyStep'
 import { supabase } from '../../lib/supabaseClient'
@@ -17,7 +17,7 @@ import { VendorBillsPanel } from '../ff/VendorBillsPanel'
 import { BookingBankLines } from './BookingBankLines'
 import { useFeature } from '../../lib/features'
 import { PurchaseInvoicesPanel } from './PurchaseInvoicesPanel'
-import { KIND_WORD, PurchaseDocs, PurchaseRow, usePurchaseDocs, usePurchaseRun, type PurchaseDoc } from './PurchaseDocs'
+import { KIND_WORD, PurchaseDocs, PurchaseRow, usePurchaseRead, usePurchaseRun, type PurchaseDoc } from './PurchaseDocs'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { fmtDate } from '../../lib/dates'
 import type { EditorLine } from '../../lib/invoiceCalc'
@@ -25,6 +25,8 @@ import { owedAmount } from '../../lib/outstandingByCustomer'
 import { istDay } from '../../lib/dates'
 import type { InvoiceItem } from './ItemSearch'
 import { EmptyState } from '../ui/EmptyState'
+import { Loading } from '../ui/Loading'
+import { ReadFailed } from '../ui/ReadFailed'
 import { ZohoLastRun } from './ZohoLastRun'
 import { pushInvoiceToZoho, readZohoQueue } from '../finance/zohoPush'
 import { ReceiptsDialog, type ReceiptInvoice } from './ReceiptsDialog'
@@ -34,7 +36,6 @@ import { TdsLetterStrip, useTdsLetter } from './TdsLetterStrip'
 import { loadCostLines } from '../../pages/kinetic/klBookings'
 import { isSlotLine } from '../../pages/kinetic/klSlotRules'
 import { isFreightLine } from '../../lib/freightDue'
-import { Skel } from '../rks-booking/ui'
 import { BILL_NAME, billsFreight, billsLocal, sellToBill, type BillType } from '../../lib/billType'
 import { proformaState } from '../../lib/proformaState'
 import { DocsMissingCell } from './DocsMissing'
@@ -194,10 +195,11 @@ export function InvoicingPanel({
     return i.zoho_invoice_id ? { word: 'Pushed' } : { word: 'Waiting', why: mayPush ? undefined : 'an Admin links it to Zoho' }
   }
   const [rows, setRows] = useState<InvoiceRow[]>([])
-  const [ready, setReady] = useState(false) // read once: before that the list is not empty, it is not known
+  // which booking the rows are of, and whether the last read worked: until then nothing is called empty
+  const [got, setGot] = useState<{ of: string | null; failed: boolean }>({ of: null, failed: false }), gotOf = useRef<string | null>(null)
   // Siddharth, 23 Dec: purchase invoices are rows of this list, each under the sales invoice it came with; Purchase shows them alone. A file on a
   // proforma that is not approved yet is only named on that sales row (SQL 2870)
-  const buys = usePurchaseDocs({ ffId: ff?.id, bookingId: booking?.id })
+  const { lists: buys, failed: buysFailed, again: buysAgain } = usePurchaseRead({ ffId: ff?.id, bookingId: booking?.id })
   const purchases = useMemo(() => buys?.docs.filter((d) => d.confirmed) ?? [], [buys])
   const purchaseDocs = purchases.length
   const toLink = purchases.filter((d) => !d.paid).length
@@ -234,9 +236,11 @@ export function InvoicingPanel({
     const col = booking ? 'booking_id' : 'ff_shipment_id'
     const id = booking?.id ?? ff?.id
     if (!id) return
-    const { data } = await supabase.from('invoices').select('*').eq(col, id).order('created_at', { ascending: false })
+    const { data, error } = await supabase.from('invoices').select('*').eq(col, id).order('created_at', { ascending: false })
+    if (error) { if (gotOf.current !== id) { gotOf.current = null; setRows([]) } setGot({ of: gotOf.current, failed: true }); return }
+    gotOf.current = id; setGot({ of: id, failed: false })
     const list = (data as InvoiceRow[]) ?? []
-    setRows(list); setReady(true)
+    setRows(list)
     if (mayPush) void readZohoQueue(null).then((q) => setZohoWait(q.waiting))
     const ids = isRksPanel
       ? list.filter((r) => r.type === 'AR' && (((r.doc_kind === 'Tax Invoice' || r.doc_kind === 'Debit Note') && !['Draft', 'Cancelled', 'Void'].includes(String(r.status ?? '')) && !!r.locked_at)
@@ -502,8 +506,9 @@ export function InvoicingPanel({
               )
             })}
             {(tab === 'all' || tab === 'purchase') && purchases.filter((d) => tab === 'purchase' || !firstSale(d)).map((d) => buyRow(d, false))}
-            {!ready && [0, 1].map((n) => <tr key={n} data-testid="invoices-loading"><td colSpan={docsCol ? 10 : 9} className="px-3 py-2.5"><Skel h={18} /></td></tr>)}
-            {ready && shown.length === 0 && !(purchaseDocs > 0 && (tab === 'all' || tab === 'purchase')) && <tr><td colSpan={docsCol ? 10 : 9}><EmptyState title="No invoices or bills here yet" hint="Use + Add above to raise an invoice or record a vendor bill for this booking." /></td></tr>}
+            {(got.failed || buysFailed) && <tr><td colSpan={docsCol ? 10 : 9} className="py-2"><ReadFailed old={(got.of !== null && !got.failed) || shown.length > 0} what={got.failed ? 'The invoices' : 'The purchases'} again={() => Promise.all([got.failed ? load() : null, buysFailed ? buysAgain() : null])} /></td></tr>}
+            {(booking?.id ?? ff?.id) && got.of === null && !got.failed && <tr data-testid="invoices-loading"><td colSpan={docsCol ? 10 : 9} className="p-3"><Loading rows={2} /></td></tr>}
+            {got.of !== null && !got.failed && !buysFailed && shown.length === 0 && !(purchaseDocs > 0 && (tab === 'all' || tab === 'purchase')) && <tr><td colSpan={docsCol ? 10 : 9}><EmptyState title="No invoices or bills here yet" hint="Use + Add above to raise an invoice or record a vendor bill for this booking." /></td></tr>}
           </tbody>
         </table>
       </div>

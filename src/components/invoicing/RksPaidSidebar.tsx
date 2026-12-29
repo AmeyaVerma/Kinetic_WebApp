@@ -26,6 +26,7 @@ import { TdsLetterStrip, useTdsLetter } from './TdsLetterStrip'
 import type { ReceiptInvoice } from './ReceiptsDialog'
 import { noTdsRoundOff, roundOffTds } from '../finance/section/bankSeveral'
 import { useFeature } from '../../lib/features'
+import { mayClose, useLeaveGuard } from '../../lib/leaveGuard'
 import { payRpc, stampPaid } from '../../lib/payRpc'
 import { notPaidNow } from '../../lib/doneMotion'
 import { PaidStamp, usePaidStamp } from '../ui/doneMotion'
@@ -162,14 +163,14 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
   }, [proof])
 
   // The keyboard goes into the sidebar, stays in it, and goes back to the button that opened it. Escape closes it, unless another window lies on top.
-  const panel = useRef<HTMLElement>(null)
+  const panel = useRef<HTMLElement>(null), askClose = useRef(onClose)
   const badDate = useBadDate(panel) // the date typed is refused: nothing is saved until it is right
   useDialogKeys(panel, true, 'window')
   useEffect(() => {
-    const k = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented && !many && isTopDialog(panel.current)) { e.preventDefault(); onClose() } }
+    const k = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented && !many && isTopDialog(panel.current)) { e.preventDefault(); askClose.current() } }
     document.addEventListener('keydown', k)
     return () => document.removeEventListener('keydown', k)
-  }, [onClose, many])
+  }, [many])
 
   const live = useMemo(() => (rows ?? []).filter((r) => !r.voided_at), [rows])
   const balance = balanceOf(invoice.total, rows ?? [], credits)
@@ -211,6 +212,8 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
   // 24 Dec: Pending used to close the panel and lose what was typed when a step was not done. Now it says which step; it closes only when nothing was entered.
   const stepsLeft = [cash > 0 ? '' : 'the amount received', badDate ? 'a right date' : '', hasUtr ? '' : mode === 'Cash' ? 'the cash receipt no.' : 'the UTR / reference no.', hasAdvice ? '' : 'the payment advice (or pick the bank line)', confirmed ? '' : 'the tick that the payment came in'].filter(Boolean)
   const touched = (hasUtr && utr !== (invoice.told?.reference ?? '')) || (!!file && !proof) || confirmed || amountTouched || badDate
+  askClose.current = () => { if (mayClose(touched && !busy)) onClose() }
+  useLeaveGuard(touched && !busy)
   const savePending = () => {
     if (pendingSaves) { void save(); return }
     if (!touched) { onClose(); return }
@@ -372,7 +375,7 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
   // drawn on the page itself: inside a glass card the panel was squeezed into the card on the booking page
   return createPortal(
     <div className="fixed inset-0 z-50" data-testid="rks-paid-sidebar">
-      <div className="absolute inset-0" onClick={onClose} />
+      <div className="absolute inset-0" onClick={() => askClose.current()} />
       <aside ref={panel} role="dialog" aria-modal="true" aria-label={`Paid: ${invoice.ref}`} tabIndex={-1} style={{ outline: 'none' }} className="absolute right-0 top-0 flex h-full w-full flex-col border-l border-line bg-surface shadow-none md:w-[min(900px,62vw)]" onPaste={onPaste}>
         <header className="flex items-start justify-between border-b border-line px-6 py-5 md:px-10 md:py-6">
           <div className="min-w-0">
@@ -380,7 +383,7 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
             <p className="mt-1 text-[13px] text-muted">{invoice.party ?? ''}</p>
           </div>
           {stamp && <PaidStamp className="ml-auto mr-4 mt-1" />}
-          <button onClick={onClose} className="flex h-11 w-11 items-center justify-center rounded-full sm:h-8 sm:w-8 text-[var(--icon)] hover:bg-surface-2" aria-label="Close"><X size={16} /></button>
+          <button onClick={() => askClose.current()} className="flex h-11 w-11 items-center justify-center rounded-full sm:h-8 sm:w-8 text-[var(--icon)] hover:bg-surface-2" aria-label="Close"><X size={16} /></button>
         </header>
 
         {rows === null || !inv ? <div className="p-6 md:p-10"><Loading /></div> : (

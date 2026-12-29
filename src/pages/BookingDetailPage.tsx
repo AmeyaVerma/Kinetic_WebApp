@@ -72,6 +72,8 @@ import { InvoicingTab } from '../components/booking/InvoicingTab'
 import { ContainerActivitiesTab } from '../components/booking/ContainerActivitiesTab'
 import { VesselLegsSection } from '../components/booking/VesselLegsSection'
 import { useDataStore } from '../store/useDataStore'
+import { ReadFailed } from '../components/ui/ReadFailed'
+import { letGo } from '../lib/leaveGuard'
 import { useAuthStore, useCurrentUser } from '../store/useAuthStore'
 import { useAccess, bookingListOpen } from '../lib/access'
 import { supabase } from '../lib/supabaseClient'
@@ -208,6 +210,7 @@ function BookingDetailPageFull() {
       </div>
     )
   }
+  if (!booking && useDataStore.getState().bookingsFailed) return <ReadFailed what="The booking" again={() => useDataStore.getState().fetchBookings()} />
   if (!booking) {
     return (
       <div className="py-16 text-center text-sm text-muted">
@@ -508,10 +511,11 @@ function KlNvoccBody({ booking, klStatus, klWait, isAdmin, allocated, boxCount, 
   const openHbl = useOpenHbl(booking)
   const openTab = useCallback((k: string, make?: KlMake, step?: string) => {
     if (k === 'do_desk' || k === 'dnd') { // the DO itself is issued on the DO desk, under Documents; detention is charged on its own page
-      if (dirtyCount === 0 || window.confirm(`You have ${dirtyCount} unsaved change${dirtyCount === 1 ? '' : 's'} on this booking. Leave and discard them?`)) navigate(k === 'dnd' ? '/free-days?tab=dnd' : `/documents?tab=do&sub=${encodeURIComponent('Ready to issue')}&open=${encodeURIComponent(booking.bookingRef)}`)
+      navigate(k === 'dnd' ? '/free-days?tab=dnd' : `/documents?tab=do&sub=${encodeURIComponent('Ready to issue')}&open=${encodeURIComponent(booking.bookingRef)}`)
       return
     }
-    if (k === 'documents' && step?.startsWith('hbl_') && (dirtyCount === 0 || window.confirm(`You have ${dirtyCount} unsaved change${dirtyCount === 1 ? '' : 's'} on this booking. Leave and discard them?`))) { void openHbl(step, (at) => setTab('documents', undefined, at)); return }
+    // asked before the BL is made, because its number is used up; the page's guard then does not ask a second time
+    if (k === 'documents' && step?.startsWith('hbl_') && (dirtyCount === 0 || window.confirm(`You have ${dirtyCount} unsaved change${dirtyCount === 1 ? '' : 's'} on this booking. Leave and discard them?`))) { if (dirtyCount) letGo(); void openHbl(step, (at) => setTab('documents', undefined, at)); return }
     setTab(k, make, step)
     if (!topOn) return
     const el = tabRow.current, y = el ? el.getBoundingClientRect().top + window.scrollY : 0
@@ -704,9 +708,6 @@ function PortPill({
   )
 }
 
-/** Back to the list, but not at the cost of an unfinished edit. Leaving the
-    page throws the draft away, and the browser's own beforeunload prompt
-    never fires for an in-app link, so this one asks. */
 /** Kinetic Boxes & CRO tab: reads the shared booking facts and the page's Edit state (K-F20, K-F38) */
 function KlBoxesTabWired({ booking, onCount }: { booking: import('../lib/types').Booking; onCount: (n: number) => void }) {
   const { editing } = useBookingEdit()
@@ -720,20 +721,11 @@ function KlDocChecklistWired({ booking }: { booking: import('../lib/types').Book
   return <KlDocChecklist booking={booking} facts={facts} />
 }
 
+/** Back to the list; an unfinished edit is asked about by the page's guard (lib/leaveGuard). */
 function BackToListLink() {
-  const { dirtyCount } = useBookingEdit(), back = useNvoccBack()
+  const back = useNvoccBack()
   return (
-    <BackLink
-      to={back.to}
-      onClick={(e) => {
-        if (dirtyCount > 0 && !window.confirm(
-          `You have ${dirtyCount} unsaved change${dirtyCount === 1 ? '' : 's'} on this booking. Leave and discard them?`,
-        )) {
-          e.preventDefault()
-        }
-      }}
-      className="mb-2 inline-flex items-center gap-1 text-xs text-muted hover:text-heading"
-    >
+    <BackLink to={back.to} className="mb-2 inline-flex items-center gap-1 text-xs text-muted hover:text-heading">
       <ArrowLeft size={13} /> {back.label}
     </BackLink>
   )

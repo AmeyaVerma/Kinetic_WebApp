@@ -29,6 +29,7 @@ import { KlToInvoiceCard, useKlToInvoice } from '../components/finance/KlToInvoi
 import { useAccess } from '../lib/access'
 import * as kpi from '../lib/kpi'
 import { Loading } from '../components/ui/Loading'
+import { ReadFailed } from '../components/ui/ReadFailed'
 import { ReceiptsDialog, type ReceiptInvoice } from '../components/invoicing/ReceiptsDialog'
 import { ZohoBillMatches, ZohoPaymentQueue } from '../components/invoicing/ZohoSuggestions'
 import { ZohoBankMatching } from '../components/invoicing/ZohoBankMatching'
@@ -157,7 +158,7 @@ const selectCls = 'rounded-input border border-border bg-surface px-2.5 py-1.5 t
 
 export function AccountsPage() {
   const [rows, setRows] = useState<InvoiceRow[]>([])
-  const [loading, setLoading] = useState(true)
+  const [loading, setLoading] = useState(true), [failed, setFailed] = useState(false)
   const [q, setQ] = useBackState('accounts.q', '')
   // card review (20 Dec): a Home card can open the list on one type (?type=Proforma)
   const [typeChip, setTypeChip] = useBackState<(typeof TYPE_CHIPS)[number]>('accounts.typeChip', () => {
@@ -224,6 +225,7 @@ export function AccountsPage() {
   const ffShipments = useDataStore((s) => s.ffShipments)
   const fetchBookings = useDataStore((s) => s.fetchBookings)
   const fetchFfShipments = useDataStore((s) => s.fetchFfShipments)
+  const noJobs = useDataStore((s) => (s.ffFailed && !s.ffShipments.length) || (kineticCo && s.bookingsFailed && !s.bookings.length))
 
   const load = useCallback(async (quiet = false) => {
     if (!quiet) setLoading(true)
@@ -235,7 +237,10 @@ export function AccountsPage() {
       .order('invoice_date', { ascending: false })
       .limit(500)
     if (activeCompanyId) query = query.eq('tenant_id', activeCompanyId)
-    const { data } = await query
+    const { data, error } = await query
+    setFailed(!!error)
+    // the rows read before stay; nothing read is never shown as nothing there
+    if (error) { setLoading(false); return }
     const list = (data as InvoiceRow[]) ?? []
     setRows(list)
     if (featureOn('owed_one_figure')) void customersOwe(true).then((o) => setLate(overdueHere(o, istToday())))
@@ -425,7 +430,10 @@ export function AccountsPage() {
 
       {companyKind === 'rks' && (
         <>
-          <InvoiceCounts late={late} route={rksInvoicing} invoices={live} ffShipments={ffShipments} nvoccBookings={kineticCo ? bookings : undefined} active={tile} onPick={(t) => { setTile(t); if (t && t !== 'unbilled') setHubTab('invoices') }} />
+          {failed && rows.length > 0 && <ReadFailed old what="The invoices" again={() => load(true)} />}
+          {(failed && !rows.length) || noJobs
+            ? <Card><ReadFailed what={failed ? 'The invoices' : 'The bookings'} again={() => Promise.all([failed ? load() : null, noJobs ? fetchFfShipments() : null, noJobs ? fetchBookings() : null])} /></Card>
+            : <InvoiceCounts late={late} route={rksInvoicing} invoices={live} ffShipments={ffShipments} nvoccBookings={kineticCo ? bookings : undefined} active={tile} onPick={(t) => { setTile(t); if (t && t !== 'unbilled') setHubTab('invoices') }} />}
           <Tabs
             tabs={[
               { key: 'invoices', label: 'Invoices' },
@@ -457,7 +465,7 @@ export function AccountsPage() {
           {hubTab === 'deleted' && <Card className="overflow-hidden"><RecycleList onRestored={() => void load()} /></Card>}
         </>
       )}
-      {companyKind !== 'rks' && (
+      {companyKind !== 'rks' && !(failed && !rows.length) && (
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <StatKpi label="Sales invoices" value={kpis.invoices} icon={<FileText size={17} />} />
         {(
@@ -541,6 +549,8 @@ export function AccountsPage() {
 
         {loading ? (
           <Loading />
+        ) : failed && !rows.length ? (
+          companyKind === 'rks' ? <p className="px-5 py-12 text-center text-sm text-text">The invoices could not be read just now.</p> : <ReadFailed what="The invoices" again={() => load()} />
         ) : shown.length === 0 ? (
           <div className="px-5 py-12 text-center">
             <p className="text-sm text-text">{live.length === 0 ? 'No invoices yet.' : 'No invoice matches these filters.'}</p>

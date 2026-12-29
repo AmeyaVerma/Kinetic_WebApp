@@ -1,8 +1,9 @@
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
 import { useExit } from './motionKit'
 import { isTopDialog, useDialogKeys } from './useDialogKeys'
+import { mayClose, useLeaveGuard } from '../../lib/leaveGuard'
 
 interface Props {
   open: boolean
@@ -12,9 +13,13 @@ interface Props {
   children: ReactNode
   footer?: ReactNode
   wide?: boolean
+  /** Something was typed here: Esc, the cross and a press beside the window ask before it closes. A Cancel button of the form asks with mayClose (lib/leaveGuard). */
+  changed?: boolean
 }
 
-export function Modal({ open, onClose, title, subtitle, children, footer, wide }: Props) {
+export function Modal({ open, onClose: closeNow, title, subtitle, children, footer, wide, changed = false }: Props) {
+  const onClose = useCallback(() => { if (mayClose(changed)) closeNow() }, [changed, closeNow])
+  useLeaveGuard(open && changed)
   const box = useRef<HTMLDivElement>(null)
   // A1 (26 Dec): the keyboard goes into the window, Tab stays in it, closing gives the focus back to what opened it. Fedrex too since fr/006.
   useDialogKeys(box, open, 'window')

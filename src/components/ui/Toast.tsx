@@ -7,12 +7,13 @@ import { reportThisError, useReport } from './reportStore'
 
 type Tone = 'plain' | 'ok' | 'error'
 interface ToastItem { id: number; text: string; tone: Tone; stays?: boolean }
-const useToasts = create<{ items: ToastItem[]; pushed: number; push: (t: string, tone?: Tone, stays?: boolean) => void; drop: (id: number) => void }>((set) => ({
+const useToasts = create<{ items: ToastItem[]; pushed: number; push: (t: string, tone?: Tone, stays?: boolean) => number; drop: (id: number) => void }>((set) => ({
   items: [],
   pushed: 0,
   push: (text, tone = 'plain', stays) => {
     const id = Date.now() + Math.random()
     set((s) => ({ items: [...s.items, { id, text, tone, stays }].slice(-3), pushed: s.pushed + 1 }))
+    return id
   },
   drop: (id) => set((s) => ({ items: s.items.filter((x) => x.id !== id) })),
 }))
@@ -24,7 +25,9 @@ export function toastNote(text: string) { useToasts.getState().push(text, 'plain
 /** A green "Saved" style confirmation with a tick. */
 export function toastOk(text: string) { useToasts.getState().push(text, 'ok') }
 /** A red message that stays 8 s (or until closed), for a save that did not go through. */
-export function toastError(text: string) { useToasts.getState().push(text, 'error') }
+export function toastError(text: string): number { return useToasts.getState().push(text, 'error') }
+/** Takes a message away that is no longer true. */
+export function dropToast(id: number) { useToasts.getState().drop(id) }
 /** How many toasts have been shown so far. The save confirmation uses it to stay quiet when a screen already said something. */
 export function toastCount() { return useToasts.getState().pushed }
 

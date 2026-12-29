@@ -1,64 +1,39 @@
-import { useCallback, useContext, useEffect, useRef, useState } from 'react'
-import { UNSAFE_NavigationContext, type To } from 'react-router-dom'
-import { holdBack } from '../../lib/backGuard'
-import { isAskingUnsaved } from '../../lib/busyPage'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { letGo, useLeaveGuard, type At } from '../../lib/leaveGuard'
 import { Button } from '../ui/Button'
 import { Modal } from '../ui/Modal'
+
+const param = (a: At, k: string) => new URLSearchParams(a.search).get(k) ?? ''
+/** On the same page the invoice also goes with any link or Back, with another tab, and with a new invoice in its place ("Make local invoice" at the top of the booking). */
+export const invoiceGoes = (a: At, b: At, how: 'link' | 'back' | 'app'): boolean => how !== 'app' || param(a, 'tab') !== param(b, 'tab') || (!!param(b, 'new') && param(a, 'new') !== param(b, 'new'))
 
 /**
  * Leaving an invoice with typing that is not saved asks first (28 Dec): the back link, any link or tab of the app, the browser's Back, and closing or reloading
  * the tab (there the browser asks in its own words). Nothing is saved by itself: a save takes a number and rewrites the lines, so the person decides.
+ * The listening is done by the one guard of the app (lib/leaveGuard); only the window that asks, and the tabs of the page, are the invoice's own.
  */
 export function useLeaveAsk(dirty: () => boolean): { ask: (go: () => void) => void; asking: (() => void) | null; stay: () => void; leave: () => void; box: React.RefObject<HTMLDivElement | null> } {
   const now = useRef(dirty); now.current = dirty
-  const off = useRef(false)
+  const gone = useRef(0) // the person chose to leave: until then nothing asks again
   const box = useRef<HTMLDivElement>(null)
   const [asking, setAsking] = useState<(() => void) | null>(null)
-  const { navigator } = useContext(UNSAFE_NavigationContext)
-  const ask = useCallback((go: () => void) => { if (off.current || !now.current()) { off.current = true; go(); off.current = false } else setAsking(() => go) }, [])
-  useEffect(() => {
-    let at = Number((window.history.state as { idx?: number } | null)?.idx ?? 0), back = false
-    const unload = (e: BeforeUnloadEvent) => { if (now.current() && !(off.current && !isAskingUnsaved())) { e.preventDefault(); e.returnValue = '' } }
+  const hold = useCallback((go: () => void) => setAsking(() => go), [])
+  const ask = useCallback((go: () => void) => { if (Date.now() < gone.current || !now.current()) go(); else hold(go) }, [hold])
+  useLeaveGuard(() => now.current(), undefined, invoiceGoes, hold)
+  useEffect(() => { // a tab that is no link
     const click = (e: MouseEvent) => {
-      if (off.current || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+      if (Date.now() < gone.current || e.defaultPrevented || e.button !== 0) return
       const el = (e.target as Element | null)?.closest?.('a[href], [role="tab"]') as HTMLElement | null
-      if (!el || !now.current()) return
-      if (el instanceof HTMLAnchorElement) {
-        if (el.target === '_blank' || el.hasAttribute('download')) return
-        const url = new URL(el.href, window.location.href)
-        if (url.origin !== window.location.origin || (url.pathname === window.location.pathname && url.search === window.location.search)) return
-      } else if (box.current?.contains(el) || el.getAttribute('aria-selected') === 'true') return
+      if (!el || el instanceof HTMLAnchorElement || !now.current() || box.current?.contains(el) || el.getAttribute('aria-selected') === 'true') return
       e.preventDefault(); e.stopPropagation()
-      ask(() => { if (el.isConnected) el.click(); else if (el instanceof HTMLAnchorElement) window.location.assign(el.href) })
+      hold(() => { if (el.isConnected) el.click() })
     }
-    // the browser's Back and Forward: the step is undone, the question is asked, and the step is taken again if the person wants to leave
-    const pop = (e: PopStateEvent) => {
-      const to = Number((e.state as { idx?: number } | null)?.idx ?? 0), by = to - at
-      if (back) { back = false; e.stopImmediatePropagation(); return }
-      if (off.current || !by || !now.current()) { at = to; return }
-      e.stopImmediatePropagation(); back = true; window.history.go(-by)
-      setAsking(() => () => window.history.go(by))
-    }
-    window.addEventListener('beforeunload', unload); document.addEventListener('click', click, true); const free = holdBack(pop)
-    return () => { window.removeEventListener('beforeunload', unload); document.removeEventListener('click', click, true); free() }
-  }, [ask])
-  // the menus, the search and other buttons that open another page: every one goes through the app's own push or replace
-  useEffect(() => {
-    const { push, replace } = navigator
-    // another page, another tab of this page, or a new invoice in place of this one ("Make local invoice" at the top of the booking)
-    const other = (to: To) => {
-      const { pathname, search } = typeof to === 'string' ? new URL(to, window.location.href) : { pathname: to.pathname ?? '', search: to.search ?? '' }
-      if (pathname && pathname !== window.location.pathname) return true
-      const was = new URLSearchParams(window.location.search), will = new URLSearchParams(search)
-      return (will.get('tab') ?? '') !== (was.get('tab') ?? '') || (!!will.get('new') && will.get('new') !== was.get('new'))
-    }
-    navigator.push = (to, ...rest) => { if (!off.current && other(to) && now.current()) ask(() => push.call(navigator, to, ...rest)); else push.call(navigator, to, ...rest) }
-    navigator.replace = (to, ...rest) => { if (!off.current && other(to) && now.current()) ask(() => replace.call(navigator, to, ...rest)); else replace.call(navigator, to, ...rest) }
-    return () => { navigator.push = push; navigator.replace = replace }
-  }, [navigator, ask])
+    document.addEventListener('click', click, true)
+    return () => document.removeEventListener('click', click, true)
+  }, [hold])
   const stay = useCallback(() => setAsking(null), [])
-  // stays off after leaving: the step back through the history comes a moment later. A link that did not leave turns it on again.
-  const leave = useCallback(() => { const go = asking; setAsking(null); off.current = true; go?.(); setTimeout(() => { off.current = false }, 1500) }, [asking])
+  // a step back through the history comes a moment later. A link that did not leave is asked about again.
+  const leave = useCallback(() => { const go = asking; setAsking(null); gone.current = Date.now() + 1500; letGo(1500); go?.() }, [asking])
   return { ask, asking, stay, leave, box }
 }
 
