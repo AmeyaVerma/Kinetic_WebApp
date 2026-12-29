@@ -23,7 +23,7 @@ Who may see or do what, booking and invoice numbers, amounts, approvals. No ques
 None.
 
 ## Tested
-- Local copy in a browser, as an Admin of both companies, two Accounts logins and the Kinetic Admin with the short menu: the answer of a save dropped once and twice; Save pressed again, also with a changed text; a real save by somebody else; the website without the database file; every question above answered with stay, and the main ones with leave; reads made to fail and then work again; a refused sign-in.
+- Local copy in a browser, as an Admin of both companies, the Accounts, Documents and Operations logins, and the Kinetic Admin with the short menu: the answer of a save dropped once and twice; Save pressed again, also with a changed text; a real save by somebody else; the website without the database file; every question above answered with stay, and the main ones with leave; reads made to fail and then work again; a refused sign-in.
 - Database: applied, second run refused, undone, applied again; the same key gives one booking and one invoice; keys are not visible to another person or company (tests/network/save-once-db.sh).
 - Rule tests: tests/network/save-once, tests/ui/leave-guard, tests/ui/date-input, tests/savefeedback, tests/health. Type check and build.
 

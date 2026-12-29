@@ -24,7 +24,7 @@ export const stepBack = (was: unknown, now: unknown): number => (typeof was === 
 
 const guards = new Map<string, Guard>()
 let passUntil = 0
-/** The person has just said yes to losing it (the company switch asks in its own words): no second question. */
+/** The person has just said yes to losing it (the company switch asks in its own words), or it was saved a moment ago and the next page opens: no question. */
 export const letGo = () => { passUntil = Date.now() + 5000 }
 export const typedAndUnsaved = (): boolean => [...guards.values()].some((g) => g.dirty())
 

@@ -9,7 +9,7 @@ import { MasterPicker } from '../masters/MasterPicker'
 import { PartySearchField } from '../nvocc/PartySearchField'
 import { useCompanyKind } from '../../lib/company'
 import { useFeature } from '../../lib/features'
-import { mayClose } from '../../lib/leaveGuard'
+import { letGo, mayClose } from '../../lib/leaveGuard'
 import { LOSS_REASONS, boxesOf, type Enquiry, type EnquiryBoxes, type EnquiryStatus, type LossReason } from '../../lib/enquiries'
 import '../ops/ops.css'
 
@@ -142,6 +142,7 @@ export function EnquiryModal({ open, enquiry, bookingRef, nvoccBooking, presetCu
     const id = await save()
     if (!id) return
     onSaved()
+    letGo() // it is saved: opening the booking form is no leaving
     navigate(`${to === 'nvocc' ? '/nvocc' : '/freight'}?fromEnquiry=${id}`)
   }
   const remove = async () => {
