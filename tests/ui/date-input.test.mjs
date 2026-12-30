@@ -17,15 +17,4 @@ assert.equal(inputDateProblem('2027-01-05', { max: '2026-12-29' }), 'Not after 2
 assert.equal(inputDateProblem('2026-12-29', { min: '2026-12-29', max: '2026-12-29' }), '')
 assert.equal(inputDateProblem('2162-12-28'), 'Check the year: 2162'); assert.equal(inputDateProblem('2162-12-28', { now: '2162-12-28' }), '', 'a date that stands there already is not questioned')
 assert.equal(inputDateProblem('1955-03-02'), '', 'a birthday')
-
-// which buttons a refused date holds
-const lib = await build({ input: 'src/lib/badDate.ts', write: false, external: ['react'], output: { format: 'esm' } })
-const { savesByLook } = await import('data:text/javascript;base64,' + Buffer.from(lib.output[0].code.replace(/^import .*react.*$/m, 'const useSyncExternalStore = null')).toString('base64'))
-const b = (text, o = {}) => savesByLook({ text, main: true, submit: false, choice: false, inForm: true, ...o })
-for (const t of ['Paid', 'Record payment', 'Create', 'Confirm booking', 'Next', '✓ Done']) assert.equal(b(t), true, t)
-for (const t of ['Cancel', 'Close', 'Back']) assert.equal(b(t), false, t)
-assert.equal(b('Import', { choice: true }), false, 'a choice drawn like a main button'); assert.equal(b('Save draft', { main: false }), true, 'Save is a save in any colour'); assert.equal(b('Whatever', { main: false, submit: true }), true)
-// on a page: a date in a list's filter does not hold the buttons that only open something
-for (const t of ['New booking', 'Open bookings', '+ Add', 'Download', 'Upload now', 'Upload a new one', 'Pending 4', 'Record payment']) assert.equal(b(t, { inForm: false }), false, t)
-for (const t of ['Save', 'Send Proforma for approval', 'Create Tax Invoice', 'Mark done', 'Upload', 'Upload anyway']) assert.equal(b(t, { inForm: false }), true, t)
 console.log('date box: passed')

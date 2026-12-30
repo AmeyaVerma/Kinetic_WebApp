@@ -8,7 +8,7 @@ const stub = (js) => `data:text/javascript;base64,${Buffer.from(js).toString('ba
 // 1. who may add what on a step, and on a closed booking
 const { mayUploadOnStep, LATE_PAPERS } = await import(await load('bookingLock.ts'))
 const acc = { upload: false, invoices: true, accounts: true, locked: false }, docs = { upload: true, invoices: false, accounts: false, locked: false }
-assert.equal(mayUploadOnStep('LINE_LOCAL_INV', acc), true); assert.equal(mayUploadOnStep('MBL_DRAFT', acc), false, 'no documents right: no button that ends in a refusal')
+assert.equal(mayUploadOnStep('LINE_LOCAL_INV', acc), true); assert.equal(mayUploadOnStep('MBL_DRAFT', acc), true, 'an open booking shows the button to everybody (30 Dec)')
 assert.equal(mayUploadOnStep('MBL_DRAFT', docs), true); assert.equal(mayUploadOnStep('LINE_LOCAL_INV', docs), true)
 for (const s of LATE_PAPERS) { assert.equal(mayUploadOnStep(s, { ...acc, locked: true }), true, `${s} after the close, by Accounts`); assert.equal(mayUploadOnStep(s, { ...docs, locked: true }), false, `${s} after the close, by others`) }
 for (const s of ['MBL', 'HBL', 'DO', 'CUST_LOCAL_INV', 'CUST_FREIGHT_INV']) assert.equal(mayUploadOnStep(s, { upload: true, invoices: true, accounts: true, locked: true }), false, `${s} stays shut`)

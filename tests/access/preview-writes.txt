@@ -15,6 +15,9 @@ admin_edit_purchase_invoice
 admin_reset_mfa
 admin_set_kyc_contact
 admin_workbook_drop_column
+agent_debit_note_cancel
+agent_debit_note_edit
+agent_debit_note_make
 agent_login_limit_raise
 agent_papers_company_set
 agent_staff_login_remove
@@ -179,6 +182,8 @@ merge_parties
 mfa_make_backup_codes
 mfa_use_backup_code
 move_ff_doc_file
+my_list_add_customer
+my_list_import_sheet
 new_quotation
 next_document_number
 next_kl_bl_number
@@ -278,6 +283,7 @@ rks_hbl_draft_mail_tick
 rks_hide_hbl_draft_from_portal
 rks_invoice_approval_comment
 rks_invoice_approval_decide
+rks_invoice_approval_decide_for
 rks_invoice_approval_send
 rks_invoice_approval_take_back
 rks_invoice_pre_approve

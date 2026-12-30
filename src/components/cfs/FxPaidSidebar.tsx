@@ -1,4 +1,4 @@
-import { stopAtBadDate, useBadDate } from '../../lib/badDate'
+import { stopAtBadDate } from '../../lib/badDate'
 import { useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
@@ -55,7 +55,7 @@ export function FxPaidSidebar({ what, bankLine, onClose, onChanged }: { what: Pa
   }, [id, isIn])
   const loadLines = useCallback(async () => { if (!use) return; const { data } = await supabase.rpc('cfs_bank_free', { p_side: isIn ? 'in' : 'out' }); setLines((data as Line[] | null) ?? []); if (isIn) { const a = await supabase.rpc('cfs_advances_left', { p_invoice: id }); setAdvs((a.data as AdvLeft[] | null) ?? []) } }, [isIn, use, id])
   useEffect(() => { void load(); void loadLines() }, [load, loadLines])
-  const panel = useRef<HTMLElement>(null); const badDate = useBadDate(panel)
+  const panel = useRef<HTMLElement>(null);
   useDialogKeys(panel, true, 'window')
   useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented && isTopDialog(panel.current)) { e.preventDefault(); onClose() } }; document.addEventListener('keydown', k); return () => document.removeEventListener('keydown', k) }, [onClose])
 
@@ -76,7 +76,7 @@ export function FxPaidSidebar({ what, bankLine, onClose, onChanged }: { what: Pa
   const left = r2(balance - tdsSave - cash); const full = cash > 0 && Math.abs(left) < SMALL; const over = left <= -SMALL
   // money the customer already keeps with us: its UTR, advice and bank line stand on the advance
   const adv = advs.find((a) => sure === `adv:${a.id}`); const fromBank = sure !== '' && sure !== 'hand' && !adv; const isCash = mode === 'Cash'
-  const need = [!how ? 'how the customer paid' : '', cash > 0 ? '' : 'the amount', badDate ? 'a right date' : '', utr.trim() || adv ? '' : isCash ? 'the cash receipt no.' : 'the UTR / reference no.', file || fromBank || adv || isCash || !isIn ? '' : 'the payment advice (or pick the bank line)', sure ? '' : isIn ? 'the tick that the money came in' : 'the tick that the money went out'].filter(Boolean)
+  const need = [!how ? 'how the customer paid' : '', cash > 0 ? '' : 'the amount', utr.trim() || adv ? '' : isCash ? 'the cash receipt no.' : 'the UTR / reference no.', file || fromBank || adv || isCash || !isIn ? '' : 'the payment advice (or pick the bank line)', sure ? '' : isIn ? 'the tick that the money came in' : 'the tick that the money went out'].filter(Boolean)
   const words = `${no} ${isIn ? what.inv.invoice_no : ''}`.toLowerCase().split(/\s+/).filter((w) => w.length > 3)
   const party = isIn ? what.inv.customer_name : what.bill.vendor_name; const partyWord = party.toLowerCase().split(/[^a-z0-9]+/).find((w) => w.length > 3)
   const score = (l: Line) => { const t = `${l.narration ?? ''} ${l.ref ?? ''}`.toLowerCase(); return (Math.abs(l.free - toGet) <= 1 ? 4 : 0) + (words.some((w) => t.includes(w)) ? 3 : 0) + (partyWord && t.includes(partyWord) ? 2 : 0) }
@@ -185,7 +185,7 @@ export function FxPaidSidebar({ what, bankLine, onClose, onChanged }: { what: Pa
         </div>
         {open && how && <footer className="flex flex-wrap items-center justify-end gap-3 border-t border-line px-6 py-4 md:px-10">
           <span role="status" className={`mr-auto text-[12.5px] ${msg ? (msg.ok ? 'text-ok' : 'font-medium text-er') : 'text-mut'}`}>{msg?.text ?? (need.length ? `Still needed: ${need.join(', ')}.` : over ? `₹ ${inr(-left)} more than is due.` : !full ? `Part payment: ₹ ${inr(left)} will still be due.` : '')}</span>
-          <Button size="sm" variant="secondary" disabled={busy || badDate || over} className="disabled:opacity-50" title={badDate ? 'Correct the date first' : over ? 'Correct the amount first' : 'Saves a part payment; closes if nothing was entered'} onClick={() => { if (!utr.trim() && !file && !sure && !typed) onClose(); else return save() }}>{cash > 0 && !full && !over ? 'Save part payment' : 'Pending'}</Button>
+          <Button size="sm" variant="secondary" disabled={busy || over} className="disabled:opacity-50" title={over ? 'Correct the amount first' : 'Saves a part payment; closes if nothing was entered'} onClick={() => { if (!utr.trim() && !file && !sure && !typed) onClose(); else return save() }}>{cash > 0 && !full && !over ? 'Save part payment' : 'Pending'}</Button>
           <Button size="sm" disabled={busy || need.length > 0 || !full} className={PAID_GREEN} onClick={save}>{busy ? 'Saving…' : 'Paid'}</Button></footer>}
       </aside>
     </div>, document.body)

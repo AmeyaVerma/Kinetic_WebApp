@@ -18,7 +18,6 @@ import { MakeReceiptButton } from '../invoicing/MakeReceiptButton'
 import { balanceOf, settledOf, type ReceiptLike } from '../../lib/receipts'
 import { creditsAgainst } from '../../lib/creditNotes'
 import { NOT_OWED_YET, proformaState } from '../../lib/proformaState'
-import { docsMissingFor, type DocsMissingRow } from '../../lib/docsMissing'
 import { bumpLifecycle } from '../../lib/lifecycleProgress'
 import { useLcVersion } from '../kinetic/klLcVersion'
 import type { InvSteps } from '../rks-booking/InvoiceSteps'
@@ -80,7 +79,6 @@ export function BookingInvoicingTab(props: Props) {
   const [credits, setCredits] = useState<Map<string, number>>(new Map())
   const [portal, setPortal] = useState<Map<string, OnPortal>>(new Map())
   const [appr, setAppr] = useState<Map<string, ApprovalState>>(new Map())
-  const [papers, setPapers] = useState<Map<string, DocsMissingRow>>(new Map()) // what the Tax Invoice of a paid proforma still waits for
   const [noPdf, setNoPdf] = useState<string[]>([])
   const [notFound, setNotFound] = useState<{ id: string; why: string } | null>(null)
   const [payFor, setPayFor] = useState<ReceiptInvoice | null>(null)
@@ -101,7 +99,6 @@ export function BookingInvoicingTab(props: Props) {
         setRecs((r as Rec[]) ?? [])
         if (rks) {
           setCredits(await creditsAgainst(tax))
-          setPapers(await docsMissingFor(list.filter((x) => x.doc_kind === 'Proforma' && !x.locked_at).map((x) => x.id)))
         }
         if (sends) {
           const { data: p } = await supabase.from('invoices').select('id, published_to_portal, reported_at, reported_paid_on, reported_amount, reported_reference, reported_proof_path').in('id', tax)
@@ -220,7 +217,7 @@ export function BookingInvoicingTab(props: Props) {
                     <td className="px-3 text-right font-mono text-text">{amountIn(i.currency, totalOf(i))}</td>
                     <td className="px-3 text-right font-mono text-text-2">{amountIn(i.currency, p.got)}</td>
                     <td className="px-3 text-right font-mono text-text">{amountIn(i.currency, p.bal)}</td>
-                    <td className="px-3"><span className={`rounded px-2 py-0.5 text-[11px] font-semibold ${payTone(p.word)}`}>{p.word}</span>{noDecl && <span className="ml-2 text-[11px] text-warning" data-testid="tds-not-received">TDS declaration not received</span>}{i.doc_kind === 'Proforma' && p.word === 'Paid' && <span className="ml-2 text-[11px] text-text-muted">{papers.get(i.id)?.missing.length ? `Tax Invoice waits for: ${papers.get(i.id)!.missing.join(', ')}` : appr.get(i.id)?.hold ? 'Tax Invoice waits for the approval' : 'Tax Invoice can be created'}</span>}</td>
+                    <td className="px-3"><span className={`rounded px-2 py-0.5 text-[11px] font-semibold ${payTone(p.word)}`}>{p.word}</span>{noDecl && <span className="ml-2 text-[11px] text-warning" data-testid="tds-not-received">TDS declaration not received</span>}{i.doc_kind === 'Proforma' && p.word === 'Paid' && <span className="ml-2 text-[11px] text-text-muted">Tax Invoice can be created</span>}</td>
                     <td className="px-3 text-right">
                       <span className="inline-flex items-center justify-end gap-3">
                         {!sends ? null : op?.published_to_portal ? <span className="text-[11px] text-text-muted">Sent to customer{noPdf.includes(i.id) && <> · <button className="text-link hover:underline disabled:opacity-50" disabled={busy === i.id} title="The customer sees this invoice without its PDF" onClick={() => void retryPdf(i)}>{busy === i.id ? 'Saving PDF…' : 'PDF not saved, retry'}</button></>}</span>

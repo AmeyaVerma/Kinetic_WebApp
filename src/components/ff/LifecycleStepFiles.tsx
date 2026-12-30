@@ -37,8 +37,8 @@ export function LifecycleStepFiles({ ffId, bookingType, slots, files, canUpload,
   const filing = useFeature('file_rules'), [never, setNever] = useState<Record<string, string>>({}), access = useAccess(), me = useCurrentUser()
   useEffect(() => { void neverMoved(ffId).then(setNever) }, [ffId, files, filing]) // SQL 3676
   const mayRemove = (f: DocFile) => !never[f.id] && (!filing || mayTakeOff(f, { id: me?.id, admin: String(me?.role) === 'admin', accounts: access.can('acc.receipts.use'), remove: access.can('rb.documents.remove.use') }))
-  const rights = { upload: access.can('rb.documents.upload.use'), invoices: access.can('rb.lifecycle.invoice_steps.use'), accounts: access.can('acc.receipts.use'), locked: shut }
-  const mayAdd = (key: string) => canUpload && (key === STEP_KEY ? !shut && (rights.upload || access.can('rb.lifecycle.step_files.use')) : mayUploadOnStep(key, rights))
+  const rights = { accounts: access.can('acc.receipts.use'), locked: shut }
+  const mayAdd = (key: string) => canUpload && (key === STEP_KEY ? !shut : mayUploadOnStep(key, rights))
   const { start: askFirst, panel: filingAsk } = useFilingAsk(ffId)
   const upload = async (key: string, list: File[]) => {
     if (key === STEP_KEY) return uploadTo(key, list)

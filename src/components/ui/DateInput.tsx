@@ -1,6 +1,5 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ChangeEvent, type FocusEvent, type InputHTMLAttributes } from 'react'
+import { useEffect, useId, useRef, useState, type ChangeEvent, type FocusEvent, type InputHTMLAttributes } from 'react'
 import { CalendarDays } from 'lucide-react'
-import { reportDate } from '../../lib/badDate'
 import { newKeys } from '../../lib/tabArrows'
 import { fmtInputDate, inputDateProblem, parseInputDate } from './format'
 
@@ -13,7 +12,7 @@ const refusal = (x: unknown): string | null => (x && typeof x === 'object' && 'r
  * US order. `value` and `onChange` use YYYY-MM-DD (or '' for empty), the same as <input type="date">, so what is saved does not change.
  * Typing also takes 8/12/26, 08-12-2026, 08-Dec-2026, 2026-12-08 and 08122026. What is not a date is said in words under the box. The calendar button opens the browser's own picker underneath,
  * so picking still works with a mouse or on a phone.
- * While a typed date is refused the form around the box does not save (lib/badDate), Escape brings the last good date back, and onBlurDone is not called.
+ * While a typed date is refused, Escape brings the last good date back, and onBlurDone is not called.
  * `className` sits on the outer box (width, margins); `inputClassName` styles the box itself.
  */
 export function DateInput({ value, onChange: onSave, id, name, disabled, required, readOnly, autoFocus, min, max, title, className = '', inputClassName, placeholder = 'DD/MM/YYYY', onBlurDone, onBad, 'aria-describedby': describedBy, 'aria-label': ariaLabel, ...rest }: {
@@ -44,7 +43,7 @@ export function DateInput({ value, onChange: onSave, id, name, disabled, require
   const [bad, setBad] = useState(false)
   const [why, setWhy] = useState(''), noteId = useId(), box = useRef<HTMLInputElement>(null)
   const picker = useRef<HTMLInputElement>(null)
-  const mark = (b: boolean) => { setBad(b); reportDate(box.current, b); onBad?.(b) }
+  const mark = (b: boolean) => { setBad(b); onBad?.(b) }
   const [notSaved, setNotSaved] = useState(''), saved = useRef(value), turn = useRef(0)
   saved.current = value
   useEffect(() => setNotSaved(''), [value])
@@ -57,8 +56,7 @@ export function DateInput({ value, onChange: onSave, id, name, disabled, require
       if (no) setNotSaved(`${v ? fmtInputDate(v) : 'The empty date is'} not saved. ${no.replace(/^Not saved\.?:?\s*/, '')}`)
     }, 0), () => undefined)
   }
-  useEffect(() => { setText(fmtInputDate(value)); setBad(false); reportDate(box.current, false) }, [value])
-  useLayoutEffect(() => { const el = box.current; return () => reportDate(el, false) }, [])
+  useEffect(() => { setText(fmtInputDate(value)); setBad(false) }, [value])
 
   /** the date on leaving the box, or null when it is refused */
   const commit = (): string | null => {

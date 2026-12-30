@@ -59,7 +59,6 @@ import { PurchaseDocs } from './PurchaseDocs'
 import { useLocalOnInvoice } from './LocalOnInvoice'
 import { LeaveAskBox, useLeaveAsk } from './LeaveAsk'
 import { LineMenu } from './LineMenu'
-import { useBadDate } from '../../lib/badDate'
 import { lineFromItem, newKey } from './lineFromItem'
 import { isOceanLine } from '../../lib/freightSell'
 import { useFreightOnInvoice } from './useFreightOnInvoice'
@@ -257,7 +256,7 @@ export function InvoiceEditor({
   const rksPayOpen = (rksCheck?.missing ?? []).length > 0 && !rksCheck?.override
   const rksPending = payFirst ? (!row?.id ? 'Save the draft first' : rksCheckFailed ? (unpaid ? 'Payment pending' : '') : pendingLine(rksCheck)) : ''
   const rksBlocked = payFirst && (rksCheckFailed ? unpaid
-    : (!row?.id || !rksCheck || ((rksCheck.missing ?? []).length > 0 && !rksCheck.override) || (rksCheck.docs ?? []).length > 0))
+    : (!row?.id || !rksCheck || ((rksCheck.missing ?? []).length > 0 && !rksCheck.override) || (!!row.ff_shipment_id && (rksCheck.docs ?? []).length > 0)))
   const payBlocked = payFirst ? rksBlocked : unpaid
   const tdsBlocked = tdsHolds && (!payFirst || rksCheckFailed)
   // 23 Dec (Siddharth, SQL 2840): only a proforma is approved: Seema and Siddharth check it, Capt. Khurana decides last. The tax invoice and the
@@ -536,7 +535,6 @@ export function InvoiceEditor({
   const gstNote = (l: EditorLine) => { const t = gstSays(l); return t ? <FieldNote right testId="gst-hint">{t}</FieldNote> : null }
   const needs = !tells || (!!invoiceId && !row) ? [] : stillNeeded({ party: !!party, lines: lines.length, tax: !!(ctx && ctx.ok), exMissing: lines.some((l) => l.currency !== (lineFx ? 'INR' : currency) && !(l.exRate > 0)), usdLine: lineFx && currency === 'USD' && !lines.some((l) => l.currency === 'USD'), reason: isNote && !(noteReason || row?.note_reason) })
   const needsSay = needs.length ? `Still needed: ${needs.join(', ')}` : undefined
-  const noLut = coKind !== 'fedrex' && !row?.locked_at && !!company && taxType === 'ZERO_RATED_LUT' && !!party && !(company.lut_number ?? '').trim()
 
   // after the lines a Local invoice filled by itself are gone again (useLocalOnInvoice)
   useEffect(() => {
@@ -568,7 +566,6 @@ export function InvoiceEditor({
   const touch = () => { if (row || !invoiceId) touched.current = true }
   const leaving = useLeaveAsk(() => !locked && canEdit && ((touched.current && typedNow !== startedAs.current) || !!purchasePending.current))
   const back = () => leaving.ask(onClose)
-  const badDate = useBadDate(leaving.box) // a refused date is put right first, also when leaving: the old one would be saved
 
   const editsLost = useRef(false)
   // kr/073: this form's key. A save repeated after a dropped line goes on the invoice the first one made, and the person's own save is never taken for somebody else's (SQL 4039)
@@ -740,7 +737,7 @@ export function InvoiceEditor({
   return (
     <div ref={leaving.box} onInputCapture={touch} onClickCapture={touch} onPasteCapture={touch} className="space-y-4 rounded-card border border-line bg-surface p-5 shadow-card">
       <LeaveAskBox open={!!leaving.asking} onStay={leaving.stay} onLeave={leaving.leave} isNew={!row}
-        save={party && lines.length > 0 && !busy && !badDate && !kycBlocksSave && !purchasePending.current ? async () => !!(await save()) && !editsLost.current : undefined} />
+        save={party && lines.length > 0 && !busy && !kycBlocksSave && !purchasePending.current ? async () => !!(await save()) && !editsLost.current : undefined} />
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <button type="button" onClick={back} className="text-[11px] font-semibold uppercase tracking-wide text-muted hover:text-heading">← Invoicing</button>
@@ -815,7 +812,6 @@ export function InvoiceEditor({
         <div>
           <span className={label}>Tax type (automatic)</span>
           <div className={fieldBox}>{ctx?.ok ? <span className="rounded-badge bg-ins px-2 py-0.5 text-[11px] font-semibold text-in">{(isRks || klNvocc) && currency === 'USD' ? 'No GST · USD invoice (export under LUT)' : ctx.chip}</span> : '—'}</div>
-          {noLut && <FieldNote testId="no-lut">No LUT number is saved, so {isNoteDoc(row?.doc_kind) || docType !== 'sales' ? 'this note cannot be created' : 'the tax invoice cannot be made'}. Ask an Admin to add it in Company settings.</FieldNote>}
         </div>
         <div><span className={label}>Invoice date</span>{locked ? <div className={fieldBox}>{fmtDate(date)}</div> : <DateBox aria-label="Invoice date" value={date} onChange={(e) => setDate(e.target.value)} className={`${fieldBox} w-full bg-surface`} />}{dateSays && <FieldNote testId="date-hint">{dateSays}</FieldNote>}</div>
         <div>
@@ -1025,7 +1021,6 @@ export function InvoiceEditor({
             : `Pending for the Tax Invoice: ${rksPending || 'checking…'}${pfDue != null && pfDue > 0.005 ? ` (${currency} ${pfDue.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} due)` : ''}. ${[rksPayOpen ? ((rksCheck?.docs ?? []).length > 0 ? `Press ${payWord} for the payment items` : `Press ${payWord} to add them`) : '', rksPapers.length > 0 ? 'the papers go on the booking' : '', rksKyc.length > 0 ? "the customer's KYC is completed on their party" : ''].filter(Boolean).join('; ').replace(/^./, (c) => c.toUpperCase()) || `Press ${payWord} to add them`}.`}
           {/* 1530 (change 10): the papers on the company's list are added on the booking's Documents tab */}
           {row?.id && rksPapers.length > 0 && dmFf && <Link to={`/freight/${dmFf}?tab=documents`} className="ml-2 font-semibold underline">Open Documents</Link>}
-          {row?.id && rksPapers.length > 0 && !dmFf && dmBk && <Link to={docsTabHref(dmTarget) ?? ''} className="ml-2 font-semibold underline">Open Lifecycle</Link>}
           {row?.id && dm?.kyc && party?.id && <span className="ml-2"><KycOverrideForm partyId={party.id} compact /></span>}
         </p>
       )}

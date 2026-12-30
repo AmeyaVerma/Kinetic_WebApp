@@ -47,7 +47,7 @@ const bls = [{ booking_id: '1', ref: 'B1', bl_id: null, bl_no: null, bl_status: 
 eq(tdrTable(bls).rows.map((r) => r.bl), ['KLX9', 'BL not issued yet', 'BL not issued yet']); eq(blCount({ bls }), 2)
 
 // agent SOA: our own sheet is in rupees, and a date or booking number is never broken
-eq(ourSoaFiles({ bookings: [], lines: [], balance: { net: 0, brought: [], left: 0 }, currency: 'USD', month: '2026-11-01', agent: {} }, []).map((s) => s.currency), ['INR', undefined, undefined])
+eq(ourSoaFiles({ bookings: [], lines: [], balance: { net: 0, brought: [], left: 0 }, currency: 'USD', month: '2026-11-01', agent: {} }, []).map((s) => s.currency), [undefined, undefined, undefined])
 const cols = [['Booking date', 11], ['Booking no.', 18], ['Job', 9], ['POL', 15], ['POD', 15], ['Containers', 13], ['Sales (INR)', 14], ['Slot cost (INR)', 14], ['Other costs (INR)', 14], ['Margin (INR)', 14], ['Not entered yet', 34]]
 const sum = cols.reduce((a, c) => a + c[1], 0), widths = fitColumns(cols.map(([label, w]) => ({ label, w: `${(w / sum) * 100}%` })), [['24/07/2026', 'KLNVO2627000028', 'Export', 'MUNDRA', 'SOHAR', '1X20', '', '', '', '', '']], undefined, 768, 'inter', 3)
 ok(widths[0] >= measure('24/07/2026', 8.6, 0, false, 'inter') + 9 && widths[1] >= measure('KLNVO2627000028', 8.6, 0, false, 'inter') + 9)

@@ -2,10 +2,7 @@ import { supabase } from './supabaseClient'
 import { fmtDate } from './dates'
 
 /** 28 Dec (Siddharth's format, SQL 4014): the TDS declaration as a Word file for the customer's letterhead. What we know is on it; the customer types the rest, signs and stamps. */
-export interface TdsInvoice { id: string; no: string; date: string | null; customer: string | null; pan: string | null; currency: string | null; net: number | null; total: number | null; tds: number | null; rate: number | null; /** what came in, when it is not simply the total less the TDS */ paid?: number | null }
-/** What stands in the open payment panel before it is saved. */
-export interface TdsTyped { rate: number; tds: number; paid: number }
-export const withTyped = (i: TdsInvoice, t?: TdsTyped): TdsInvoice => (t ? { ...i, rate: t.rate, tds: t.tds, paid: t.paid } : i)
+export interface TdsInvoice { id: string; no: string; date: string | null; customer: string | null; pan: string | null; currency: string | null; net: number | null; total: number | null; tds: number | null; rate: number | null }
 export interface TdsFormatData { us: { name: string; address: string }; invoices: TdsInvoice[]; /** a customer's own login: who it is */ customer?: { name: string | null; pan: string | null } | null }
 
 /** The invoices the format can be made for. Null where it does not apply (Fedrex, or before SQL 4014). */
@@ -33,7 +30,7 @@ export async function tdsFormatDocx({ us }: TdsFormatData, i: TdsInvoice): Promi
       new TableCell({ width: { size: 5800, type: WidthType.DXA }, borders: { top: none, bottom: under, left: none, right: none }, children: [line(v, { bold: true })] })] })),
   })
   const no = i.no || '____________'
-  const paid = i.paid != null ? i.paid : i.tds != null && i.total != null ? i.total - i.tds : null
+  const paid = i.tds != null && i.total != null ? i.total - i.tds : null
   const short = us.name.replace(/\b(PVT|PRIVATE|LTD|LIMITED|LOGISTICS)\b\.?/gi, '').replace(/\s+/g, ' ').trim()
   const doc = new Document({ creator: us.name, title: `TDS declaration ${i.no}`.trim(), sections: [{
     properties: { page: { size: { width: 11906, height: 16838 }, margin: { top: 2300, bottom: 700, left: 1300, right: 1300 } } }, // room at the top for the printed letterhead

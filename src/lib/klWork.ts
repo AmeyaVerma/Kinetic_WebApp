@@ -45,7 +45,7 @@ export interface KlFacts {
   today: string; me: MyLanes; people: DoPeople
   jobs: NvJob[]; repairs: NvRepair[]; boxes: NvBoxes[]; cuts: NvCut[]; surrenders: NvSurrender[]; unbilled: NvUnbilled[]
   /** containers that are back with days over and no detention invoice yet, per booking; raised: the days are charged already, only the invoice is left */ detention: { ref: string; customer: string | null; n: number; raised?: boolean }[]
-  /** proformas paid in full whose Tax Invoice is still to be made */ toTax?: { id: string; ref: string; customer: string | null; no: string | null; /** papers the Tax Invoice still waits for */ missing?: string[] }[]
+  /** proformas paid in full whose Tax Invoice is still to be made */ toTax?: { id: string; ref: string; customer: string | null; no: string | null }[]
   /** the proformas of the bookings in `unbilled` and where each stands (SQL 4037); undefined: not known */ proformas?: NvProforma[]
   /** already asked for by another line (a purchase invoice is in), so the same booking does not ask twice */ billed?: Set<string>
   /** the customer portal rules are on */ customerAnswers?: boolean
@@ -147,8 +147,7 @@ export function klWork(f: KlFacts): WorkRow[] {
 
   if (me.accounts) {
     const paid = new Set((f.toTax ?? []).map((x) => x.ref))
-    for (const x of f.toTax ?? []) if (x.missing?.length) go(`tax:${x.id}`, 0, `Proforma is paid. The Tax Invoice waits for: ${x.missing.join(', ')}`, line(x.ref, x.customer, x.no), 'Open Lifecycle', at(x.ref, 'documents'))
-    else go(`tax:${x.id}`, 0, 'Proforma is paid: make the Tax Invoice', line(x.ref, x.customer, x.no), 'Open proforma', `${at(x.ref, 'invoicing')}&invoice=${x.id}`)
+    for (const x of f.toTax ?? []) go(`tax:${x.id}`, 0, 'Proforma is paid: make the Tax Invoice', line(x.ref, x.customer, x.no), 'Open proforma', `${at(x.ref, 'invoicing')}&invoice=${x.id}`)
     for (const row of f.unbilled) { const u = { ...row, missing_part: stillMissing(row, f.proformas) }; if (!billed.has(u.ref) && !(u.proforma && paid.has(u.ref))) {
       const part = u.missing_part === 'freight' || u.missing_part === 'local' ? `${u.missing_part} ` : ''
       const to = u.kind === 'nvocc' ? at(u.ref, 'invoicing') : `/freight/${u.booking_id}?tab=invoicing`

@@ -1,7 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
-import { useBadDate } from '../../lib/badDate'
 import { docsMissingTarget, docsTabHref } from '../../lib/docsMissing'
 import { loadSameRef, refLooksShort, sameRefWords, type SameRef } from '../../lib/sameRef'
 import { isTopDialog, useDialogKeys } from '../ui/useDialogKeys'
@@ -164,7 +163,6 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
 
   // The keyboard goes into the sidebar, stays in it, and goes back to the button that opened it. Escape closes it, unless another window lies on top.
   const panel = useRef<HTMLElement>(null), askClose = useRef(onClose)
-  const badDate = useBadDate(panel) // the date typed is refused: nothing is saved until it is right
   useDialogKeys(panel, true, 'window')
   useEffect(() => {
     const k = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented && !many && isTopDialog(panel.current)) { e.preventDefault(); askClose.current() } }
@@ -206,12 +204,12 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
   const hasAdvice = !!file || fromBank
   const hasUtr = utr.trim().length > 0
   const confirmed = confirmedBy !== ''
-  const canPaid = canRecord && !badDate && !!how && cash > 0 && full && hasUtr && hasAdvice && confirmed
+  const canPaid = canRecord && !!how && cash > 0 && full && hasUtr && hasAdvice && confirmed
   // Pending saves a part payment when it is confirmed; otherwise it says what is missing, or closes when nothing was entered
-  const pendingSaves = canRecord && !badDate && !over && !!how && cash > 0 && hasUtr && hasAdvice && confirmed
+  const pendingSaves = canRecord && !over && !!how && cash > 0 && hasUtr && hasAdvice && confirmed
   // 24 Dec: Pending used to close the panel and lose what was typed when a step was not done. Now it says which step; it closes only when nothing was entered.
-  const stepsLeft = [cash > 0 ? '' : 'the amount received', badDate ? 'a right date' : '', hasUtr ? '' : mode === 'Cash' ? 'the cash receipt no.' : 'the UTR / reference no.', hasAdvice ? '' : 'the payment advice (or pick the bank line)', confirmed ? '' : 'the tick that the payment came in'].filter(Boolean)
-  const touched = (hasUtr && utr !== (invoice.told?.reference ?? '')) || (!!file && !proof) || confirmed || amountTouched || badDate
+  const stepsLeft = [cash > 0 ? '' : 'the amount received', hasUtr ? '' : mode === 'Cash' ? 'the cash receipt no.' : 'the UTR / reference no.', hasAdvice ? '' : 'the payment advice (or pick the bank line)', confirmed ? '' : 'the tick that the payment came in'].filter(Boolean)
+  const touched = (hasUtr && utr !== (invoice.told?.reference ?? '')) || (!!file && !proof) || confirmed || amountTouched
   askClose.current = () => { if (mayClose(touched && !busy)) onClose() }
   useLeaveGuard(touched && !busy)
   const savePending = () => {
@@ -297,7 +295,6 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
 
   const save = async (reason = '') => {
     setMsg(null); setAsk('')
-    if (badDate) { setMsg({ ok: false, text: 'Not saved yet. Still needed: a right date.' }); return }
     if (overWords) { setMsg({ ok: false, text: overWords }); return }
     if (!hasUtr) { setMsg({ ok: false, text: mode === 'Cash' ? 'Enter the cash receipt no.' : 'Enter the UTR / reference no.' }); return }
     if (cashWords) { setMsg({ ok: false, text: cashWords }); return }
@@ -363,8 +360,6 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
   const isDraft = (inv?.doc_kind ?? 'Proforma') === 'Proforma' && !inv?.locked_at
   const pending = [...(check?.missing ?? []), ...(check?.docs ?? [])]
   const papersAt = check?.docs?.length ? docsTabHref(docsMissingTarget({ ffId: inv?.ff_shipment_id, bookingId: inv?.booking_id, kinetic: true })) : null // where the papers are added
-  // the figures typed here go on the customer's format, also before the payment is saved
-  const tdsTyped = how === 'without' && tdsBefore + tdsSave > 0 ? { rate: rateN, tds: r2(tdsBefore + tdsSave), paid: r2(live.reduce((a, r) => a + Number(r.amount || 0), 0) + cash) } : undefined
 
   const step = (n: number, done: boolean, title: string) => (
     <p className="mb-3 flex items-center gap-2.5 text-[14px] font-semibold text-heading">
@@ -460,7 +455,7 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
                     ) : (
                       <div className="flex flex-wrap items-center gap-2 text-xs">
                         <UploadButton variant="secondary" busy={letterBusy} onFile={(f) => void uploadLetter(f)} testId="paid-tds-letter">Upload TDS declaration</UploadButton>
-                        <TdsFormatButton invoice={inv.id} typed={tdsTyped} />
+                        <TdsFormatButton invoice={inv.id} />
                         <span className="text-muted">Our format, filled in, signed and stamped, or Form 16A: PDF, JPG or PNG. Without it the invoice is still Paid, with the note "TDS declaration not received".</span>
                       </div>
                     )}
@@ -570,7 +565,7 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
           <footer className="flex flex-wrap items-center justify-end gap-3 border-t border-line px-6 py-4 md:px-10 md:py-5">
             {ask && msg ? <div className="mr-auto min-w-0 basis-full"><PayReason text={msg.text} ask={ask} isAdmin={isAdmin} onGo={(w) => save(w)} onCancel={() => { setAsk(''); setMsg(null) }} /></div>
               : msg ? <span role="status" className={`mr-auto text-[12.5px] ${msg.ok ? 'text-primary' : 'font-medium text-accent-coral'}`} data-testid="paid-msg">{msg.text}</span> : <span className="mr-auto text-[12px] text-muted">{canPaid ? '' : overWords || (stepsLeft.length ? `Still needed: ${stepsLeft.join(', ')}.` : part ? `Part payment: ${cur} ${money(r2(balance - tdsSave - cash))} will still be due.` : '')}</span>}
-            <Button size="sm" variant="secondary" disabled={busy || badDate || over > 0} className="disabled:opacity-50" title={badDate ? 'Correct the date first' : over > 0 ? 'Correct the amount first' : pendingSaves ? 'Save this payment; the job stays pending until the rest comes in' : 'Says what is still needed; closes if nothing was entered'} onClick={savePending} data-testid="paid-pending">{part ? 'Save part payment' : 'Pending'}</Button>
+            <Button size="sm" variant="secondary" disabled={busy || over > 0} className="disabled:opacity-50" title={over > 0 ? 'Correct the amount first' : pendingSaves ? 'Save this payment; the job stays pending until the rest comes in' : 'Says what is still needed; closes if nothing was entered'} onClick={savePending} data-testid="paid-pending">{part ? 'Save part payment' : 'Pending'}</Button>
             <Button size="sm" disabled={busy || !canPaid} className={`${PAID_GREEN} disabled:opacity-50`} onClick={() => void save()} data-testid="paid-paid">{busy ? 'Saving…' : 'Paid'}</Button>
           </footer>
         )}
