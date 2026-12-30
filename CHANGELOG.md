@@ -2,7 +2,7 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
-## (waiting for approval) Home of every user tidied, RKS and Kinetic; "Sell/buy not put in yet" near the top
+## 30 Dec 2026: Home of every user tidied, RKS and Kinetic; "Sell/buy not put in yet" near the top
 
 Built in Kin/Rks Dev (`kr/107`). RKS and Kinetic. Website only.
 
