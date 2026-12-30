@@ -24,7 +24,7 @@ export function DocCompare({ of, word, main, docs, phone, onSide, problem, testI
   const flip = !phone && list.length > 0 && <button type="button" className="min-h-9 shrink-0 px-2 text-fs-table font-semibold text-accent hover:underline" onClick={() => { setBoth(!both); setAt('sales'); onSide?.(!both) }}>{side ? 'One at a time' : 'Side by side'}</button>
   const one = list.length ? bar(<>{tab('sales', word, !doc)}{others}</>, flip) : undefined
   return (
-    <div className="flex min-h-0 flex-1 flex-col" data-testid={testId}>
+    <div className="flex min-h-[9rem] flex-1 flex-col" data-testid={testId}>
       {problem && <p role="alert" className="border-b border-border px-4 py-2 text-fs-table text-danger">{problem}</p>}
       <div className="flex min-h-0 flex-1">
         {/* ours stays loaded while the other one is looked at */}

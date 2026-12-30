@@ -54,10 +54,10 @@ export function ReasonPop({ title, note, button, need = true, optional, word, pl
   )
 }
 
-export type Mark = 'ok' | 'open' | 'later' | 'note'
-const SAY: Record<Mark, string> = { ok: 'Done', open: 'To do', later: 'Later', note: 'Reminder' }
+export type Mark = 'ok' | 'open' | 'warn' | 'later' | 'note'
+const SAY: Record<Mark, string> = { ok: 'Done', open: 'To do', warn: 'Look at this first', later: 'Later', note: 'Reminder' }
 export function MarkIcon({ mark }: { mark: Mark }) {
-  return <span className={`blm-mark ${mark === 'ok' ? 'is-ok' : mark === 'later' || mark === 'note' ? 'is-later' : ''}`}><span className="sr-only">{SAY[mark]}: </span>{mark === 'ok' ? <Check size={14} aria-hidden="true" /> : mark === 'open' ? <span aria-hidden="true">!</span> : null}</span>
+  return <span className={`blm-mark ${mark === 'ok' ? 'is-ok' : mark === 'later' || mark === 'note' ? 'is-later' : ''}`}><span className="sr-only">{SAY[mark]}: </span>{mark === 'ok' ? <Check size={14} aria-hidden="true" /> : mark === 'open' || mark === 'warn' ? <span aria-hidden="true">!</span> : null}</span>
 }
 /** A long answer of the server: its first sentence, and the rest behind Details. */
 const firstOf = (t: string): [string, string] => { const m = /^(.{12,}?[.!?])\s+(?=[A-Z])/.exec(t); return m ? [m[1], t.slice(m[0].length)] : [t, ''] }
@@ -65,7 +65,7 @@ export function CheckRow({ mark, title, text, action, id, after, fold }: { mark:
   const [short, rest] = fold && (mark === 'open' || mark === 'note') ? firstOf(text) : [text, '']
   return (
     <li className="blm-check" data-check={id} data-mark={mark}><MarkIcon mark={mark} />
-      <div><p className="font-semibold text-text">{title}</p><p>{short}{after && ` ${after}`}</p>{rest && <details><summary className="blm-link w-fit cursor-pointer text-[13px]">Details<span className="sr-only"> of {title}</span></summary><p>{rest}</p></details>}</div>
+      <div><p className="font-semibold text-text">{title}</p><p className={mark === 'warn' ? 'blm-warn' : undefined}>{short}{after && ` ${after}`}</p>{rest && <details><summary className="blm-link w-fit cursor-pointer text-[13px]">Details<span className="sr-only"> of {title}</span></summary><p>{rest}</p></details>}</div>
       {action && <div className="flex flex-wrap gap-2">{action}</div>}
     </li>
   )

@@ -1,4 +1,5 @@
 import { DateInput } from './DateInput'
+import { DateTimeInput } from './DateTimeInput'
 import { useStaged } from './SaveScope'
 
 /** "YYYY-MM-DDTHH:mm" (datetime-local's format) from any date-ish string —
@@ -14,6 +15,8 @@ function toInputValue(v: string): string {
   const pad = (n: number) => String(n).padStart(2, '0')
   return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}T${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`
 }
+
+const PLAIN = 'bg-transparent text-[13px] text-heading focus:outline-none disabled:cursor-not-allowed disabled:opacity-60'
 
 /** Date+time field editable by typing or via the native calendar/clock
     picker. Inside a SaveScope (master screens) the change waits for Save; elsewhere it saves on blur. */
@@ -35,16 +38,7 @@ export function EditableDatePill({
   return (
     <label className={`block rounded-btn border bg-surface-2/60 px-3 py-2 focus-within:border-primary ${pending ? 'border-accent-orange' : 'border-line'}`}>
       <p className="font-mono text-[10px] uppercase tracking-wide text-muted">{label}{pending && <span className="ml-1 normal-case text-warning">· not saved</span>}</p>
-      <input
-        type="datetime-local"
-        value={draft}
-        onChange={(e) => setDraft(e.target.value)}
-        disabled={disabled}
-        onBlur={() => {
-          if (!scoped && draft && draft !== saved) void onChange(draft)
-        }}
-        className="mt-0.5 w-full bg-transparent text-[13px] text-heading focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
-      />
+      <DateTimeInput value={draft} onChange={setDraft} disabled={disabled} aria-label={label} onLeave={(v) => { if (!scoped && v && v !== saved) void onChange(v) }} className="mt-0.5" boxClassName={PLAIN} />
     </label>
   )
 }
@@ -102,14 +96,7 @@ export function EditableWallTimePill({
   return (
     <label title={hint} className={`block rounded-btn border bg-surface-2/60 px-3 py-2 focus-within:border-primary ${pending ? 'border-accent-orange' : 'border-line'}`}>
       <p className="font-mono text-[10px] uppercase tracking-wide text-muted">{label}{pending && <span className="ml-1 normal-case text-warning">· not saved</span>}</p>
-      <input
-        type="datetime-local"
-        value={draft}
-        onChange={(e) => setDraft(e.target.value)}
-        disabled={disabled}
-        onBlur={() => { if (!scoped && draft !== saved) void onChange(out(draft)) }}
-        className="mt-0.5 w-full bg-transparent text-[13px] text-heading focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
-      />
+      <DateTimeInput value={draft} onChange={setDraft} disabled={disabled} aria-label={label} onLeave={(v) => { if (!scoped && v !== saved) void onChange(out(v)) }} className="mt-0.5" boxClassName={PLAIN} />
     </label>
   )
 }

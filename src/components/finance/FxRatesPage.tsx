@@ -11,6 +11,8 @@ import { Loading } from '../ui/Loading'
 import { inputCls, isWeekend, thCls, todayIst, useIsAdmin } from './shared'
 import { fxSisterName } from '../../lib/fxShared'
 import { useCompanyKind } from '../../lib/company'
+import { Hint } from '../ui/Hint'
+import { fxJump } from '../../lib/typedChecks'
 
 /**
  * Screen 18, Exchange rates: a rate for today in USD, EUR, AED, GBP and SGD, with its source and proof, and a history with the real name of
@@ -74,6 +76,11 @@ export function FxRatesPage() {
   const patch = (c: string, p: Partial<{ rate: string; source: string; proof: File | null }>) =>
     setDraft((d) => ({ ...d, [c]: { ...{ rate: '', source: SOURCES[0], proof: null as File | null }, ...d[c], ...p } }))
 
+  /** A rate far from the last one (9.55 for 95.59) is pointed out, and saved on a second press only. */
+  const jumpOf = (c: string) => { const u = usedFor(c); return fxJump(u && { rate: Number(u.rate_inr), day: fmtDate(u.rate_date) }, Number(draft[c]?.rate)) }
+  const [sure, setSure] = useState('')
+  const askedFor = (c: string) => !!jumpOf(c) && sure === `${c} ${draft[c]?.rate}`
+
   const save = async (c: string) => {
     const d = draft[c]
     setMsg('')
@@ -81,8 +88,9 @@ export function FxRatesPage() {
     if (!d.proof) { setMsg('Attach the proof of the rate (PDF, JPG or PNG).'); return }
     if (!PROOF_TYPES.includes(d.proof.type)) { setMsg('The proof must be a PDF, JPG or PNG.'); return }
     if (d.proof.size > 10 * 1024 * 1024) { setMsg('The proof must be under 10 MB.'); return }
+    if (jumpOf(c) && !askedFor(c)) { setSure(`${c} ${d.rate}`); return }
     const existing = todayOf(c)
-    if (existing && !window.confirm(`A ${c} rate for today already exists (${Number(existing.rate_inr)}). Replace it? The old rate and proof stay in the history.`)) return
+    if (existing && !askedFor(c) && !window.confirm(`A ${c} rate for today already exists (${Number(existing.rate_inr)}). Replace it? The old rate and proof stay in the history.`)) return
     setBusy(c)
     const ext = d.proof.name.split('.').pop()?.toLowerCase() ?? 'pdf'
     const proof_path = `${tenant}/fx/${today}-${c}-${Date.now().toString(36)}.${ext}`
@@ -155,7 +163,7 @@ export function FxRatesPage() {
                         <input type="file" accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg" className="sr-only" onChange={(e) => patch(c, { proof: e.target.files?.[0] ?? null })} />
                       </label>
                     </div>
-                    <Button size="sm" disabled={!d.rate || !d.proof || busy === c} className="disabled:opacity-50" onClick={() => void save(c)}>{busy === c ? 'Saving…' : 'Save rate'}</Button>
+                    <Button size="sm" disabled={!d.rate || !d.proof || busy === c} className="disabled:opacity-50" onClick={() => void save(c)}>{busy === c ? 'Saving…' : askedFor(c) ? `Yes, save ${d.rate}` : 'Save rate'}</Button>
                   </>
                 )}
                 <div className="ml-auto text-right text-[12px] text-text-muted">
@@ -165,6 +173,7 @@ export function FxRatesPage() {
                     return u ? <>{lead}Using <span className="font-mono text-text"><RollFigure value={Number(u.rate_inr)} /></span> of {fmtDate(u.rate_date)}</> : <>{lead}No earlier rate saved</>
                   })()}
                 </div>
+                {canEdit && jumpOf(c) && <div className="basis-full"><Hint text={askedFor(c) ? `${jumpOf(c)} Save ${d.rate}?${sister ? ` It goes to ${sister} too.` : ''}${have ? ' The old rate stays in the history.' : ''}` : jumpOf(c)} /></div>}
               </div>
             )
           })}

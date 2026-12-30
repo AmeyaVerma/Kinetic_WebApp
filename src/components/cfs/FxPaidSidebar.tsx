@@ -54,14 +54,15 @@ export function FxPaidSidebar({ what, bankLine, onClose, onChanged }: { what: Pa
   const [saying, setSaying] = useState(''); const [refused, setRefused] = useState<{ r: Pay; f: File; kind: string; why: string } | null>(null); const admin = useIsAdminView()
   const [voiding, setVoiding] = useState<string | null>(null); const [why, setWhy] = useState('')
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (quiet?: boolean) => {
     const { data, error } = isIn ? await supabase.from('cfs_receipts').select('*').eq('invoice_id', id).order('received_on').order('created_at') : await supabase.from('cfs_bill_payments').select('*').eq('bill_id', id).order('paid_on').order('created_at')
+    if (error && quiet) return // what was on screen stays
     if (error) setMsg({ ok: false, text: error.message })
     setRows(((data as Record<string, unknown>[] | null) ?? []).map((r) => ({ ...(r as unknown as Pay), on: String(r.received_on ?? r.paid_on ?? ''), tds: Number(r.tds_amount ?? 0), tds_letter_path: (r.tds_letter_path as string | null) ?? null })))
   }, [id, isIn])
   const loadLines = useCallback(async () => { if (!use) return; const { data } = await supabase.rpc('cfs_bank_free', { p_side: isIn ? 'in' : 'out' }); setLines((data as Line[] | null) ?? []); if (isIn) { const a = await supabase.rpc('cfs_advances_left', { p_invoice: id }); setAdvs((a.data as AdvLeft[] | null) ?? []) } }, [isIn, use, id])
   useEffect(() => { void load(); void loadLines() }, [load, loadLines])
-  const panel = useRef<HTMLElement>(null)
+  const panel = useRef<HTMLElement>(null);
   useDialogKeys(panel, true, 'window')
   useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented && isTopDialog(panel.current)) { e.preventDefault(); onClose() } }; document.addEventListener('keydown', k); return () => document.removeEventListener('keydown', k) }, [onClose])
 
@@ -118,7 +119,9 @@ export function FxPaidSidebar({ what, bankLine, onClose, onChanged }: { what: Pa
     const { error } = isIn
       ? await supabase.from('cfs_receipts').insert({ ...base, invoice_id: id, received_on: on, tds_amount: tdsSave, paid_how: how, note: `${how === 'tds' ? TDS_CUT : TDS_NONE}. ${adv ? `From ${adv.kind} ${adv.adv_no}.` : fromBank ? 'Matched to the bank line.' : 'Confirmed by hand.'}` })
       : await supabase.from('cfs_bill_payments').insert({ ...base, bill_id: id, paid_on: on, note: fromBank ? 'Matched to the bank line.' : 'Confirmed by hand.' })
-    if (error) { setBusy(false); setMsg({ ok: false, text: error.message }); return }
+    if (error) { // no answer is not "not saved": the payments above are read again (kr/062)
+      setBusy(false); void load(true); setMsg({ ok: false, text: /fetch|network|load failed|timed? ?out|abort/i.test(error.message) ? 'No answer from the server. Look at the payments recorded above before you press again.' : error.message }); return
+    }
     const jo = isIn ? what.inv.job_order_id : what.bill.job_order_id
     if (jo && isIn) await supabase.from('cfs_jo_events').insert({ tenant_id: tenant, job_order_id: jo, kind: 'payment', detail: `₹ ${inr(cash)}${tdsSave ? ` + TDS ₹ ${inr(tdsSave)}` : ''} against ${no} ${adv ? `from ${adv.kind} ${adv.adv_no}` : `by ${mode} ${utr.trim()}`}`, by_name: me })
     setUtr(''); setFile(null); setSure(''); setTyped(false); setBusy(false)
@@ -171,7 +174,7 @@ export function FxPaidSidebar({ what, bankLine, onClose, onChanged }: { what: Pa
           {open && how && isIn && advs.length > 0 && <div className="rounded-[10px] border border-line px-4 py-3.5 text-[13px]"><p className="mb-2 font-semibold">This customer has money with us</p><div className="space-y-1.5">{advs.map((a) => { const on_ = sure === `adv:${a.id}`; return (
             <div key={a.id} className={`flex items-center justify-between gap-2 rounded-[10px] border px-3 py-2 ${on_ ? 'border-acc bg-accs' : 'border-line'}`}><span>{KIND[a.kind]} {a.adv_no} · {fmtDate(a.received_on)} · <b className="font-mono">₹ {inr(Number(a.left_amount))}</b> left</span>{on_ ? <button type="button" className="shrink-0 font-semibold text-acc" onClick={() => { setSure(''); setTyped(false) }}>Picked, undo</button> : <Button size="sm" variant="secondary" onClick={() => takeAdv(a)}>Use</Button>}</div>) })}</div>
             {adv && <div className="mt-3 grid gap-x-4 gap-y-3 sm:grid-cols-2"><Lab label="Amount to take from it (₹)"><Input inputMode="decimal" value={amount} onChange={(e) => { setAmount(amountText(e.target.value)); setTyped(true) }} /></Lab><Lab label="Date used"><Input type="date" max={todayIso()} value={on} onChange={(e) => setOn(e.target.value)} /></Lab></div>}
-            {adv && cash > 0 && !full && !over && <p className="mt-2 text-[12px] text-mut">₹ {inr(left)} will still be due. Save this with Pending, then record the rest.</p>}{adv && over && <p className="mt-2 text-[12px] font-medium text-er">₹ {inr(-left)} more than is due.</p>}</div>}
+            {adv && cash > 0 && !full && !over && <p className="mt-2 text-[12px] text-mut">₹ {inr(left)} will still be due. Save it as a part payment, then record the rest.</p>}{adv && over && <p className="mt-2 text-[12px] font-medium text-er">₹ {inr(-left)} more than is due.</p>}</div>}
           {open && how && !adv && <>
             <div>{step(n0, !need.some((x) => /UTR|receipt no|advice|amount/.test(x)), isIn ? 'Payment advice and UTR' : 'Payment and UTR')}
               <div className="grid gap-x-4 gap-y-3 sm:grid-cols-2">
@@ -180,7 +183,7 @@ export function FxPaidSidebar({ what, bankLine, onClose, onChanged }: { what: Pa
                 <Lab label="Mode"><Select value={mode} onChange={(e) => setMode(e.target.value)}>{MODES.map((m) => <option key={m}>{m}</option>)}</Select></Lab>
                 <Lab label={isCash ? 'Cash receipt no.' : 'UTR / reference no.'}><Input className="font-mono" maxLength={60} value={utr} onChange={(e) => setUtr(e.target.value.toUpperCase())} /></Lab>
               </div>
-              <div className="mt-3 rounded-[10px] border border-dashed border-line p-4 text-[13px]"><input type="file" aria-label="Payment advice" accept=".pdf,.jpg,.jpeg,.png" onChange={(e) => setFile(e.target.files?.[0] ?? null)} className="block w-full text-xs" />
+              <div className="mt-3 rounded-[10px] border border-dashed border-line p-4 text-[13px]"><input key={live.length} type="file" aria-label="Payment advice" accept=".pdf,.jpg,.jpeg,.png" onChange={(e) => setFile(e.target.files?.[0] ?? null)} className="block w-full text-xs" />
                 <span className="mt-1 block text-mut">{file ? `Payment advice attached: ${file.name}` : fromBank ? 'Not needed: the payment is matched to the bank line below. You can still attach it.' : `Payment advice${isIn && !isCash ? '' : ' (optional)'}: pick a file, or paste a screenshot with Ctrl+V.${isIn && !isCash ? ' Not needed if you pick the bank line below.' : ''}`}</span></div>
               {cash > 0 && !full && !over && <p className="mt-2 text-[12px] text-mut">This is a part payment: ₹ {inr(left)} will still be due.</p>}
               {over && <p className="mt-2 text-[12px] font-medium text-er">₹ {inr(-left)} more than is due.</p>}</div>
@@ -204,8 +207,8 @@ export function FxPaidSidebar({ what, bankLine, onClose, onChanged }: { what: Pa
           {msg && !(open && how) && <p role="status" className={msg.ok ? 'text-ok' : 'text-er'}>{msg.text}</p>}
         </div>
         {open && how && <footer className="flex flex-wrap items-center justify-end gap-3 border-t border-line px-6 py-4 md:px-10">
-          <span role="status" className={`mr-auto text-[12.5px] ${msg ? (msg.ok ? 'text-ok' : 'font-medium text-er') : 'text-mut'}`}>{msg?.text ?? (need.length ? `Still needed: ${need.join(', ')}.` : !full && !over ? 'Part payment: use Pending.' : '')}</span>
-          <Button size="sm" variant="secondary" disabled={busy} title="Saves a part payment; closes if nothing was entered" onClick={() => { if (!utr.trim() && !file && !sure && !typed) onClose(); else return save() }}>Pending</Button>
+          <span role="status" className={`mr-auto text-[12.5px] ${msg ? (msg.ok ? 'text-ok' : 'font-medium text-er') : 'text-mut'}`}>{msg?.text ?? (need.length ? `Still needed: ${need.join(', ')}.` : over ? `₹ ${inr(-left)} more than is due.` : !full ? `Part payment: ₹ ${inr(left)} will still be due.` : '')}</span>
+          <Button size="sm" variant="secondary" disabled={busy || over} className="disabled:opacity-50" title={over ? 'Correct the amount first' : 'Saves a part payment; closes if nothing was entered'} onClick={() => { if (!utr.trim() && !file && !sure && !typed) onClose(); else return save() }}>{cash > 0 && !full && !over ? 'Save part payment' : 'Pending'}</Button>
           <Button size="sm" disabled={busy || need.length > 0 || !full} className={PAID_GREEN} onClick={save}>{busy ? 'Saving…' : 'Paid'}</Button></footer>}
       </aside>
     </div>, document.body)

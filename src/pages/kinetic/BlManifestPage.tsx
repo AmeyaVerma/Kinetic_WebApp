@@ -5,6 +5,7 @@ import { Search } from 'lucide-react'
 import { PageHeader } from '../../components/ui/PageHeader'
 import { Tabs } from '../../components/ui/Tabs'
 import { Card, CardHeader } from '../../components/ui/Card'
+import { ReadFailed } from '../../components/ui/ReadFailed'
 import { Chip, type ChipVariant } from '../../components/ui/Chip'
 import { Button } from '../../components/ui/Button'
 import { Modal } from '../../components/ui/Modal'
@@ -13,8 +14,11 @@ import { DateInput } from '../../components/ui/DateInput'
 import { useIsAdminView } from '../../components/ui/AdminOnlyTag'
 import { useAccess } from '../../lib/access'
 import { fmtDate, fmtDateTime } from '../../lib/dates'
+import { igmDateNote, igmDateProblem, igmNoProblem } from '../../lib/igmDue'
+import { todayIst } from './klHomeData'
 import { useCurrentUser } from '../../store/useAuthStore'
 import { supabase } from '../../lib/supabaseClient'
+import { readAll } from '../../lib/readAll'
 import { useDataStore } from '../../store/useDataStore'
 import {
   BL_STAGE_LABEL, blStage, decideRelease, igmRows, klRpc, loadKlBls, loadPendingChanges, printLabel,
@@ -52,7 +56,9 @@ export function BlManifestPage() {
 
   const load = useCallback(async () => {
     const [b, c] = await Promise.all([loadKlBls(), loadPendingChanges()])
-    setBls(b.bls); setError(b.error); setChanges(c)
+    setError(b.error)
+    if (b.error) { setBls((o) => (o?.length ? o : null)); return } // not read: what was read before stays, and nothing is called empty
+    setBls(b.bls); setChanges(c)
     // The Release column: ask the server once per booking with an approved HBL
     const ids = [...new Set(b.bls.filter((x) => x.role === 'House' && x.status === 'Issued').map((x) => x.bookingId))]
     const out: Record<string, string | null> = {}
@@ -108,7 +114,7 @@ export function BlManifestPage() {
         actions={mayEdit ? <Button onClick={() => setDraftOpen(true)}>New HBL draft</Button> : undefined} />
       <NewDraftDialog open={draftOpen} onClose={() => setDraftOpen(false)} withHbl={withHbl} />
       <Tabs tabs={TABS.map((t) => ({ key: t, label: t === 'manifests' ? 'Manifests' : t === 'surrendered' ? 'Surrendered' : BL_STAGE_LABEL[t], badge: t === 'manifests' ? manifests.length : t === 'surrendered' ? surrenderedCount : counts[t] ?? 0 }))} active={tab} onChange={(k) => setTab(k as Tab)} />
-      {error && <p className="text-fs-body text-chip-hold-fg">{error}</p>}
+      {error && bls && <ReadFailed old what="The BLs" again={load} />}
 
       {tab === 'surrendered' && <KlSurrenderTracker />}
 
@@ -119,14 +125,14 @@ export function BlManifestPage() {
               <Search size={14} className="text-text-muted" aria-hidden="true" />
               <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="HBL, booking, customer or vessel" className="w-full bg-transparent text-fs-body text-text outline-none placeholder:text-text-muted" />
             </label>
-            <CsvButton filename="bl-and-manifest" rows={csvRows} />
+            <CsvButton filename="bl-and-manifest" label="Download BL and manifest (CSV)" rows={csvRows} />
           </div>
           <table className="w-full min-w-[820px] text-fs-body">
             <thead className="bg-surface-head text-left text-fs-caption uppercase tracking-wide text-text-muted">
               <tr>{['HBL no.', 'Customer', 'Vessel', 'Version', 'Print', 'Status', 'Release'].map((h) => <th key={h} className="px-4 py-2.5 font-medium">{h}</th>)}</tr>
             </thead>
             <tbody>
-              {bls === null && <tr><td colSpan={7} className="px-4 py-6 text-center text-text-muted">Loading…</td></tr>}
+              {bls === null && <tr><td colSpan={7} className="px-4 py-6 text-center text-text-muted">{error ? <ReadFailed what="The BLs" again={load} /> : 'Loading…'}</td></tr>}
               {bls && shown.length === 0 && <tr><td colSpan={7} className="px-4 py-6 text-center text-text-muted">No HBL here.</td></tr>}
               {shown.map(({ b, stage }) => {
                 const rel = release(b, stage)
@@ -222,14 +228,39 @@ function ManifestCard({ m, mayEdit, onDone }: { m: { key: string; vessel: string
   const first = m.bls[0]
   const filed = m.bls.every((b) => b.manifestStatus === 'Filed' || b.manifestStatus === 'Accepted')
   const [open, setOpen] = useState(false)
+  // typed on the booking already: shown here; start() offers it in the form
+  const bookingIgm = m.bls.find((b) => b.igmNo)
   const [igm, setIgm] = useState(first.manifestRef ?? '')
   const [date, setDate] = useState(first.manifestDate ?? '')
-  const [msg, setMsg] = useState('')
+  const [msg, setMsg] = useState(''), [busy, setBusy] = useState(false), [badDate, setBadDate] = useState(false), [onBooking, setOnBooking] = useState<{ id: string; ref: string; no: string; date: string }[]>([])
+  const wrongNo = igmNoProblem(igm), wrongDate = badDate ? 'Type the date as DD/MM/YYYY.' : igmDateProblem(date, todayIst()), noteDate = igmDateNote(date, first.etd)
+  /** The bookings of these BLs with the IGM they hold now: the one number fills them, and a number typed on a booking already is offered here. */
+  const readBookings = async () => {
+    const { data, error } = await supabase.from('bookings').select('id, booking_ref, igm_no, igm_date').in('id', [...new Set(m.bls.map((b) => b.bookingId))])
+    return error ? null : ((data ?? []) as { id: string; booking_ref: string; igm_no: string | null; igm_date: string | null }[]).map((b) => ({ id: b.id, ref: b.booking_ref, no: (b.igm_no ?? '').trim(), date: (b.igm_date ?? '').slice(0, 10) }))
+  }
+  const start = async () => {
+    setMsg(''); setBadDate(false)
+    const has = await readBookings(), typed = has?.find((b) => b.no)
+    setOnBooking(has ?? []); setIgm(first.manifestRef ?? typed?.no ?? ''); setDate(first.manifestDate ?? typed?.date ?? ''); setOpen(true)
+  }
+  const other = onBooking.filter((b) => b.no && b.no !== igm.trim() && b.no !== (first.manifestRef ?? '')) // another number typed on the booking stays there
   const markFiled = async () => {
-    const { error } = await supabase.from('bls').update({ manifest_kind: 'IGM', manifest_ref: igm.trim() || null, manifest_date: date || null, manifest_status: 'Filed', manifest_filed_by: me?.name ?? 'Staff' })
-      .in('id', m.bls.map((b) => b.id))
-    if (error) { setMsg(error.message); return }
-    setOpen(false); void onDone()
+    setBusy(true); setMsg('')
+    const no = igm.trim(), was = first.manifestRef ?? '', now = await readBookings()
+    if (!now) { setBusy(false); setMsg('The bookings could not be read just now. Nothing was saved. Try again.'); return }
+    // the bookings first: Home, the Lifecycle, the arrival notice and the DO read the number there
+    const fill = now.filter((b) => !b.no || b.no === no || (was && b.no === was))
+    for (const b of fill) {
+      if (b.no === no && (b.date === date || !date)) continue
+      const { data, error } = await supabase.from('bookings').update({ igm_no: no, ...(date ? { igm_date: date } : {}) }).eq('id', b.id).select('id')
+      if (error || !data?.length) { setBusy(false); setMsg(`The IGM number could not be put on ${b.ref}${error ? `: ${error.message}` : ', because you may not change that booking'}. The manifest is not marked as filed.`); return }
+    }
+    const { data, error } = await supabase.from('bls').update({ manifest_kind: 'IGM', manifest_ref: no, manifest_date: date || null, manifest_status: 'Filed', manifest_filed_by: me?.name ?? 'Staff' })
+      .in('id', m.bls.map((b) => b.id)).select('id')
+    setBusy(false)
+    if (error || (data?.length ?? 0) < m.bls.length) { setMsg(error?.message ?? 'Not every BL could be marked. Ask an Admin.'); return }
+    setOpen(false); void useDataStore.getState().fetchBookings(); void onDone()
   }
   const row = (label: string, value: React.ReactNode) => <div className="grid grid-cols-[8rem_1fr] gap-3 py-1.5"><span className="text-text-muted">{label}</span><span className="text-text">{value}</span></div>
   return (
@@ -238,21 +269,23 @@ function ManifestCard({ m, mayEdit, onDone }: { m: { key: string; vessel: string
       <div className="px-5 pb-5 text-fs-body">
         <p className="-mt-2 mb-3 text-fs-caption text-text-muted">{m.vessel}{m.eta ? ` · ETA ${m.pod || ''} ${fmtDate(m.eta)}` : ''}</p>
         {row('House BLs', <span className="font-mono">{m.bls.length} · {m.bls.map((b) => b.blNumber ?? b.bookingRef).join(', ')}</span>)}
-        {row('Line IGM no.', <span className="font-mono">{first.manifestRef ? `${first.manifestRef}${first.manifestDate ? ` · ${fmtDate(first.manifestDate)}` : ''}` : 'Not typed yet'}</span>)}
+        {row('Line IGM no.', <span className="font-mono">{first.manifestRef ? `${first.manifestRef}${first.manifestDate ? ` · ${fmtDate(first.manifestDate)}` : ''}` : bookingIgm ? `${bookingIgm.igmNo}${bookingIgm.igmDate ? ` · ${fmtDate(bookingIgm.igmDate)}` : ''} (from the booking)` : 'Not typed yet'}</span>)}
         {row('File', 'Built from the HBLs · ICEGATE format (placeholder layout)')}
         {row('Status', <Chip variant={filed ? 'delivered' : 'hold'}>{filed ? `Filed${first.manifestFiledBy ? ` · ${first.manifestFiledBy}` : ''}` : 'Built, not filed'}</Chip>)}
         <p className="mt-3 font-medium text-text">Who files the house IGM{m.pod ? ` at ${m.pod}` : ''}</p>
         <p className="text-text-2">Surveyor. The ERP builds the file and the surveyor files it; Kinetic types back the IGM no. and date.</p>
         <div className="mt-4 flex flex-wrap gap-2">
           <CsvButton filename={`igm-${(m.vessel || 'vessel').replace(/\s+/g, '-').toLowerCase()}`} rows={igmRows(m.bls)} />
-          {mayEdit && !filed && <Button onClick={() => setOpen(true)}>Mark as filed</Button>}
+          {mayEdit && (filed ? <Button variant="secondary" onClick={() => void start()}>Change the IGM number or date</Button> : <Button onClick={() => void start()}>Mark as filed</Button>)}
         </div>
       </div>
-      <Modal open={open} onClose={() => setOpen(false)} title="Mark the house IGM as filed" subtitle={`${m.bls.length} HBL(s) on ${m.vessel}`}
-        footer={<div className="flex justify-end gap-2"><Button variant="secondary" onClick={() => setOpen(false)}>Cancel</Button><Button disabled={!igm.trim()} className="disabled:opacity-50" onClick={() => void markFiled()}>Mark as filed</Button></div>}>
+      <Modal open={open} onClose={() => setOpen(false)} title={filed ? 'Change the IGM number or date' : 'Mark the house IGM as filed'} subtitle={`${m.bls.length} HBL(s) on ${m.vessel}`}
+        footer={<div className="flex justify-end gap-2"><Button variant="secondary" onClick={() => setOpen(false)}>Cancel</Button><Button disabled={!igm.trim() || !!wrongNo || !!wrongDate || busy} className="disabled:opacity-50" onClick={() => void markFiled()}>{busy ? 'Saving…' : filed ? 'Save' : 'Mark as filed'}</Button></div>}>
         <div className="space-y-3 text-fs-body">
-          <label className="block"><span className="text-fs-caption text-text-muted">IGM no.</span><input value={igm} onChange={(e) => setIgm(e.target.value)} className="mt-1 w-full rounded-input border border-border bg-surface px-3 py-2 text-text" /></label>
-          <label className="block"><span className="text-fs-caption text-text-muted">IGM date</span><DateInput value={date} onChange={setDate} className="mt-1 w-48" aria-label="IGM date" /></label>
+          <label className="block"><span className="text-fs-caption text-text-muted">IGM no.</span><input value={igm} onChange={(e) => setIgm(e.target.value)} inputMode="numeric" aria-invalid={!!wrongNo} className="mt-1 w-full rounded-input border border-border bg-surface px-3 py-2 text-text" />{wrongNo && <span role="status" className="mt-1 block text-chip-hold-fg">{wrongNo}</span>}</label>
+          <label className="block"><span className="text-fs-caption text-text-muted">IGM date</span><DateInput value={date} onChange={setDate} onBad={setBadDate} className="mt-1 w-48" aria-label="IGM date" />{(wrongDate || noteDate) && <span role="status" className="mt-1 block text-chip-hold-fg">{wrongDate || noteDate}</span>}</label>
+          <p className="text-text-2">The number and date also go on {onBooking.length === 1 ? `booking ${onBooking[0].ref}` : 'the bookings of these BLs'}, so nobody types them twice.</p>
+          {other.map((b) => <p key={b.id} role="status" className="text-chip-hold-fg">{b.ref} already has IGM number {b.no}. It keeps that number; correct it under Shipment if it is wrong.</p>)}
           {msg && <p className="text-chip-hold-fg">{msg}</p>}
         </div>
       </Modal>
@@ -260,28 +293,42 @@ function ManifestCard({ m, mayEdit, onDone }: { m: { key: string; vessel: string
   )
 }
 
-/** Bug 25: "New HBL draft" used to drop the user on the bookings list. It now asks which booking, then opens that
-    booking's Documents tab, where the HBL draft is made. Bookings that already have a house BL are listed last. */
+/** Bug 25: "New HBL draft" used to drop the user on the bookings list. It asks which booking, then opens it where the BL is made. Search first; without a search the open bookings
+    that have no House BL yet, the newest on top. A closed booking or one with a House BL is still found by its number, and says so. */
 function NewDraftDialog({ open, onClose, withHbl }: { open: boolean; onClose: () => void; withHbl: Set<string> }) {
   const navigate = useNavigate()
   const bookings = useDataStore((s) => s.bookings)
   const fetchBookings = useDataStore((s) => s.fetchBookings)
+  const [closed, setClosed] = useState<Set<string>>(new Set()), [q, setQ] = useState('')
   useEffect(() => { if (open && bookings.length === 0) void fetchBookings() }, [open, bookings.length, fetchBookings])
-  const [ref, setRef] = useState('')
-  const list = useMemo(() => bookings.filter((b) => b.module === 'nvocc')
-    .map((b) => ({ ref: b.id, party: b.bookingPartyName, has: withHbl.has(b.id) }))
-    .sort((a, b) => Number(a.has) - Number(b.has) || a.ref.localeCompare(b.ref)), [bookings, withHbl])
-  const go = () => { if (!ref) return; onClose(); navigate(`/nvocc/${encodeURIComponent(ref)}?tab=documents`) }
+  useEffect(() => {
+    if (!open) return
+    setQ('')
+    let live = true
+    void readAll<{ booking_id: string }>((from, to) => supabase.from('booking_milestones').select('booking_id').eq('key', 'lc_close').not('completed_at', 'is', null).order('booking_id').range(from, to)).then(({ data }) => { if (live) setClosed(new Set(data.map((x) => x.booking_id))) })
+    return () => { live = false }
+  }, [open])
+  const all = useMemo(() => bookings.filter((b) => b.module === 'nvocc' && !b.isTest)
+    .map((b) => ({ ref: b.id, party: b.bookingPartyName ?? '', route: [b.pol, b.pod].filter(Boolean).join(' to '), ship: b.vesselName ?? '', has: withHbl.has(b.id), closed: b.cancelled || (!!b.dbId && closed.has(b.dbId)) }))
+    .sort((a, b) => Number(a.closed) - Number(b.closed) || Number(a.has) - Number(b.has) || b.ref.localeCompare(a.ref)), [bookings, withHbl, closed])
+  const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean)
+  const hits = words.length ? all.filter((b) => { const t = [b.ref, b.party, b.route, b.ship].join(' ').toLowerCase(); return words.every((w) => t.includes(w)) }) : all.filter((b) => !b.has && !b.closed)
+  const shown = hits.slice(0, 8), go = (ref: string) => { onClose(); navigate(`/nvocc/${encodeURIComponent(ref)}?tab=documents`) }
   return (
-    <Modal open={open} onClose={onClose} title="New HBL draft" subtitle="Pick the booking. Its Documents tab opens, where you make the draft."
-      footer={<div className="flex justify-end gap-2"><Button variant="secondary" onClick={onClose}>Cancel</Button><Button disabled={!ref} className="disabled:opacity-50" onClick={go}>Open the booking</Button></div>}>
-      <label className="block text-fs-body"><span className="text-fs-caption text-text-muted">Booking</span>
-        <select value={ref} onChange={(e) => setRef(e.target.value)} className="mt-1 w-full rounded-input border border-border bg-surface px-3 py-2 text-text">
-          <option value="">Choose a booking</option>
-          {list.map((b) => <option key={b.ref} value={b.ref}>{b.ref}{b.party ? ` · ${b.party}` : ''}{b.has ? ' (already has an HBL)' : ''}</option>)}
-        </select>
+    <Modal open={open} onClose={onClose} title="New HBL draft" subtitle="Pick the booking. It opens at Lifecycle: press Make the BL under BL released."
+      footer={<div className="flex justify-end gap-2"><Button variant="secondary" onClick={onClose}>Cancel</Button></div>}>
+      <label className="flex items-center gap-2 rounded-input border border-border bg-surface px-3 py-2">
+        <Search size={15} className="text-text-muted" aria-hidden="true" />
+        <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && words.length && shown.length === 1) go(shown[0].ref) }} aria-label="Search the booking" placeholder="Booking, customer, port or vessel" className="w-full bg-transparent text-fs-body text-text outline-none placeholder:text-text-muted" />
       </label>
-      {list.length === 0 && <p className="mt-2 text-fs-caption text-text-muted">No NVOCC bookings found.</p>}
+      <p className="mb-1 mt-3 text-fs-caption text-text-muted">{words.length ? `${hits.length} found` : `Open bookings without a House BL, newest first (${hits.length})`}</p>
+      <ul className="divide-y divide-border rounded-card border border-border" data-testid="hbl-bookings">
+        {shown.map((b) => <li key={b.ref}><button type="button" className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-fs-body hover:bg-surface-head" onClick={() => go(b.ref)}>
+          <span className="min-w-0"><b className="font-semibold text-text">{b.ref}</b><span className="block truncate text-fs-caption text-text-muted">{[b.party, b.route, b.ship].filter(Boolean).join(' · ')}</span></span>
+          {(b.closed || b.has) && <Chip variant={b.closed ? 'arrived' : 'hold'}>{b.closed ? 'Closed' : 'Has a House BL'}</Chip>}</button></li>)}
+        {!shown.length && <li className="px-3 py-3 text-fs-body text-text-muted">{bookings.length ? 'No booking found.' : 'Loading…'}</li>}
+      </ul>
+      {hits.length > shown.length && <p className="mt-2 text-fs-caption text-text-muted">{hits.length - shown.length} more. Type a few letters to find one.</p>}
     </Modal>
   )
 }

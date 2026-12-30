@@ -16,9 +16,11 @@ import { Button } from '../../components/ui/Button'
 import { Loading } from '../../components/ui/Loading'
 import { EmptyState } from '../../components/ui/EmptyState'
 import { CreditNotesForDoCard } from '../../components/invoicing/CreditNoteYes'
+import { TdsPendingCard, useTdsPending } from '../../components/finance/TdsPending'
 import { KycRequestsCard } from '../../components/kyc/KycBlock'
 import { DecideFacts } from '../../components/md/DecideFacts'
 import { useCompanyReport } from '../../components/ops/useCompanyReport'
+import { useRoom } from '../../components/approvals/useRoom'
 import { ApprovalReview } from '../../components/invoicing/ApprovalReview'
 import { InvoicePdfView } from '../../components/invoicing/InvoicePdfView'
 import { useWideReview } from './useWideReview'
@@ -65,6 +67,7 @@ function usePhone() {
 const notOn = (m: string) => /could not find|does not exist|schema cache/i.test(m)
 
 export function SimpleInvoicingPage() {
+  const tdsDue = useTdsPending(), [tdsOpen, setTdsOpen] = useState(false)
   const [asks, setAsks] = useState<ApprovalRequest[] | null>(null)
   const [askErr, setAskErr] = useState('')
   const [owed, setOwed] = useState<OwedRow[] | null>(null)
@@ -138,15 +141,18 @@ export function SimpleInvoicingPage() {
   // a laptop has the invoice beside the lists: the one picked, else the first that waits for him
   const besideAsk = ask ?? (pdf ? null : mine[0] ?? null)
   const { wide, onWide, panel } = useWideReview(besideAsk?.id)
+  const room = useRoom(true)
   const toggle = (k: string) => setOpenCust((s) => (s.includes(k) ? s.filter((x) => x !== k) : [...s, k]))
   return (
     <div className="space-y-4">
       <PageHeader title="Invoicing" />
       {said && <p role="status" data-testid="approval-said" className="m-drop flex items-start gap-2 rounded-card border border-border bg-surface px-4 py-3 text-fs-body font-medium text-text shadow-card"><CheckCircle2 size={18} className="mt-px shrink-0 text-ok" aria-hidden="true" />{said}</p>}
-      <div className={`grid grid-cols-1 gap-4 lg:items-start ${wide ? '' : 'lg:grid-cols-[minmax(340px,430px)_minmax(0,1fr)]'}`}>
+      <div ref={room} className={`grid grid-cols-1 gap-4 lg:items-start ${wide ? '' : 'lg:grid-cols-[minmax(340px,430px)_minmax(0,1fr)]'}`}>
         <div className={`min-w-0 space-y-4 ${wide ? 'lg:hidden' : ''}`}>
           {md && <KycRequestsCard />}
           <CreditNotesForDoCard />
+          {!!tdsDue?.length && <button type="button" aria-expanded={tdsOpen} data-testid="md-tds" onClick={() => setTdsOpen(!tdsOpen)} className="flex min-h-11 w-full items-center gap-2 rounded-card border border-border bg-surface px-4 text-left text-[13px] font-semibold text-text shadow-card"><span className={`rkc-pill rkc-pill-${tdsDue.some((r) => r.days > 0) ? 'danger' : 'warn'}`}>{tdsDue.length}</span>{tdsDue.length === 1 ? 'TDS declaration pending' : 'TDS declarations pending'}<ChevronDown size={15} aria-hidden="true" className={`ml-auto shrink-0 text-text-muted transition-transform ${tdsOpen ? 'rotate-180' : ''}`} /></button>}
+          {tdsOpen && <TdsPendingCard rows={tdsDue} />}
           {/* until the approvals are switched on in the database this card is not there at all */}
           {!notOn(askErr) && (
             <Card className="overflow-hidden" data-testid="md-approvals">
@@ -185,7 +191,7 @@ export function SimpleInvoicingPage() {
           </Card>
         </div>
         {!phone && (
-          <div ref={panel} className={`sticky top-4 scroll-mt-2 min-h-[560px] ${wide ? 'h-[calc(100vh-1.5rem)]' : 'h-[calc(100vh-11rem)]'}`}>
+          <div ref={panel} className={`sticky top-4 scroll-mt-2 ${wide ? 'h-[calc(100vh-1.5rem)] min-h-[380px]' : 'h-[var(--room,calc(100vh-11rem))]'}`}>
             {besideAsk ? <ApprovalReview key={besideAsk.id} r={besideAsk} facts={facts(besideAsk)} wide={wide} onWide={onWide} full={false} onClose={close} onDone={(...a) => void done(besideAsk, ...a)} />
               : pdf ? <InvoicePdfView key={pdf.inv.id} inv={pdf.inv} customer={pdf.customer} full={false} onClose={close} />
                 : <Card className="flex h-full items-center justify-center"><EmptyState title="Pick an invoice to see its PDF" hint="Open a customer on the left, then an invoice." /></Card>}

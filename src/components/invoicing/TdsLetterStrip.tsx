@@ -19,13 +19,14 @@ import { useCompanyKind } from '../../lib/company'
  * the booking shows "TDS deducted · Waiting for TDS letter", and the Tax Invoice cannot be made, viewed or downloaded until the
  * customer's TDS letter is uploaded on that booking. This strip shows that state on the booking's Invoicing tab (and on a held invoice)
  * with the upload. 24 Dec (Siddharth, SQL 3220): on RKS and Kinetic it is optional and holds nothing back; the strip is then a note, "TDS declaration not received".
+ * 30 Dec (SQL 4056): it is due 3 days after the Tax Invoice; later than that the customer's next Tax Invoice waits.
  * Nothing shows when no TDS was cut. Amounts show only to people who read invoices (the database leaves them out).
  */
 export interface TdsLetterState {
   cut: boolean
   pending: boolean
   letter: { id: string; name: string; path: string; at: string; by: string | null } | null
-  receipts: { invoice: string; kind: string; currency: string; tds: number; on: string; auto: boolean }[] | null
+  receipts: { invoice: string; kind: string; currency: string; tds: number; on: string; auto: boolean; /** 4056: this invoice's own declaration is in; the day it is due (Tax Invoices only) */ in?: boolean; due?: string | null }[] | null
 }
 
 /** Reads the TDS letter state of one booking (ff = RKS/Kinetic freight booking, booking = Kinetic NVOCC booking). */
@@ -47,7 +48,8 @@ async function nvSignedUrl(path: string): Promise<string | null> {
   return data?.signedUrl ?? null
 }
 
-export function TdsLetterStrip({ ff, booking, state, onChanged, noView }: {
+export function TdsLetterStrip({ ff, booking, state, onChanged, noView, closed = false }: {
+  /** the booking is closed for this person: only Accounts still add to it (SQL 4027) */ closed?: boolean
   ff?: { id: string } | null; booking?: { id: string } | null; state: TdsLetterState | null; onChanged: () => void
   /** Kinetic NVOCC status-only readers: the letter states the amounts, so they see that it is in but cannot open it */
   noView?: boolean
@@ -64,7 +66,7 @@ export function TdsLetterStrip({ ff, booking, state, onChanged, noView }: {
   const optional = kind !== 'fedrex'
   const isAdmin = useAuthStore((s) => String(s.profile?.role ?? '')) === 'admin'
   // F105, RKS: the payment advice has its own upload beside this one (the booking's Payment proof), and one picked here by mistake is offered there
-  const adviceHere = kind !== 'fedrex' && !!ff?.id && access.can('rb.lifecycle.invoice_steps.use')
+  const adviceHere = kind !== 'fedrex' && !!ff?.id && access.can('rb.lifecycle.invoice_steps.use') && (finance || !closed)
   // 28 Dec (SQL 4014): the file is read first, and only a TDS letter goes up
   const [no, setNo] = useState<{ file: File; answer: TdsAnswer } | null>(null)
   const doc = optional ? 'TDS declaration' : 'TDS letter'
@@ -128,7 +130,9 @@ export function TdsLetterStrip({ ff, booking, state, onChanged, noView }: {
   }
 
   const totals = new Map<string, number>()
-  for (const r of state.receipts ?? []) totals.set(r.currency, (totals.get(r.currency) ?? 0) + Number(r.tds))
+  for (const r of (state.receipts ?? []).filter((r) => !state.pending || !r.in)) totals.set(r.currency, (totals.get(r.currency) ?? 0) + Number(r.tds))
+  const waits = (state.receipts ?? []).filter((r) => !r.in), due = waits.map((r) => r.due).filter((d): d is string => !!d).sort()[0]
+  const late = !!due && due < new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })
   const amount = [...totals].map(([c, v]) => `${c} ${money(v)}`).join(' + ')
 
   if (!state.pending) {
@@ -147,10 +151,10 @@ export function TdsLetterStrip({ ff, booking, state, onChanged, noView }: {
       <p className="text-[13px] font-semibold">{optional ? 'TDS declaration not received' : 'TDS deducted · Waiting for TDS letter'}</p>
       <p>
         The customer cut TDS{amount ? ` of ${amount}` : ''} on this booking
-        {(state.receipts ?? []).length ? ` (${(state.receipts ?? []).map((r) => `${r.invoice}, ${fmtDate(r.on)}${r.auto ? ', found from the short payment' : ''}`).join('; ')})` : ''}.{' '}
-        {optional ? 'It is optional and holds nothing back. Upload it here when it comes; this note goes away then.' : 'The Tax Invoice cannot be made, viewed or downloaded until their TDS letter is uploaded here.'}
+        {waits.length ? ` (${waits.map((r) => `${r.invoice}, ${fmtDate(r.on)}${r.auto ? ', found from the short payment' : ''}`).join('; ')})` : ''}.{' '}
+        {optional ? !due ? 'It is due within 3 days of the Tax Invoice. This invoice does not wait for it.' : late ? `It was due on ${fmtDate(due)}. This customer's next Tax Invoice waits until it is uploaded here; their proformas do not.` : `It is due by ${fmtDate(due)}. After that, this customer's next Tax Invoice waits until it is uploaded here.` : 'The Tax Invoice cannot be made, viewed or downloaded until their TDS letter is uploaded here.'}
       </p>
-      {(ff?.id && (finance || docs)) || (nvBooking && nvDocs) ? (
+      {(ff?.id && (finance || docs && !closed)) || (nvBooking && nvDocs) ? (
         <div className="flex flex-wrap items-center gap-2">
           <UploadButton busy={busy} onFile={(f) => void upload(f)} testId="tds-letter-file">Upload {doc}</UploadButton>
           {optional && <TdsFormatButton ff={ff?.id} booking={nvBooking} />}
@@ -158,7 +162,7 @@ export function TdsLetterStrip({ ff, booking, state, onChanged, noView }: {
           <span className="text-muted">{optional ? 'Our format on the customer\'s letterhead, filled in, signed and stamped; or Form 16A. ' : ''}PDF, JPG or PNG, up to 15 MB</span>
         </div>
       ) : (
-        <p className="text-muted">{nvBooking ? 'Ask an Admin or someone who uploads this booking\'s documents to upload it here.' : booking?.id ? 'Upload it in Documents as "TDS_LETTER".' : 'Ask Finance or someone who uploads booking documents to upload it.'}</p>
+        <p className="text-muted">{nvBooking ? (finance ? 'You can add it with the payment: press Add declaration beside the invoice under Payment.' : 'Ask an Admin or someone who uploads this booking\'s documents to upload it here.') : booking?.id ? 'Upload it in Documents as "TDS_LETTER".' : 'Ask Finance or someone who uploads booking documents to upload it.'}</p>
       )}
       {no && <TdsRefused file={no.file} kind={no.answer.kind} why={no.answer.why ?? 'This is not the TDS declaration.'} busy={busy} isAdmin={isAdmin} onAdvice={adviceHere ? () => void uploadAdvice(no.file) : undefined} onAnyway={(r) => void upload(no.file, r)} onCancel={() => setNo(null)} />}
       {msg && <p role="status" className={/uploaded\./.test(msg) ? 'text-primary' : busy ? 'text-muted' : 'text-red-600'}>{msg}</p>}

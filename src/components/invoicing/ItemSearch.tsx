@@ -8,6 +8,7 @@ import { useCompanyKind } from '../../lib/company'
 import { NO_ZOHO, NO_ZOHO_WHY, useNoZohoItem } from '../../lib/noZohoItem'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { useListKeys } from '../ui/useListKeys'
+import { itemFilter, rankItems, sureRow } from '../../lib/itemFind'
 
 export interface InvoiceItem {
   id: string
@@ -155,11 +156,11 @@ const PendingNote = ({ name }: { name: string }) => <p className="mt-1 text-[11p
  * items are offered, and for a sales invoice those that apply to Sales. When nothing has the typed name, "Add to Master"
  * opens a small form (for those allowed to add items) and the new item goes straight onto the line.
  */
-export function ItemSearch({ side = 'Sales', onPick, label: given, hideGst = false }: { hideGst?: boolean; side?: Side; onPick: (i: InvoiceItem) => void; label?: string }) {
+export function ItemSearch({ side = 'Sales', onPick, label: given, hideGst = false, startOpen = false }: { hideGst?: boolean; /** the box stands open at once (Change the item) */ startOpen?: boolean; side?: Side; onPick: (i: InvoiceItem) => void; label?: string }) {
   const kind = useCompanyKind()
   const label = given ?? (kind !== 'fedrex' ? '+ Add item (search the Invoice items list)' : '+ Add item (search the charge master)')
   const canAdd = useCanAddInvoiceItem()
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState(startOpen)
   const [q, setQ] = useState('')
   const [rows, setRows] = useState<InvoiceItem[]>([])
   const [busy, setBusy] = useState(false)
@@ -173,13 +174,13 @@ export function ItemSearch({ side = 'Sales', onPick, label: given, hideGst = fal
     const run = ++seq.current
     setBusy(true)
     const t = setTimeout(async () => {
-      const safe = q.trim().replace(/[,%()]/g, ' ')
+      const find = itemFilter(q)
       let req = supabase.from('invoice_items').select(ITEM_COLS).eq('active', true)
       req = req.in('applies_to', SIDE_VALUES(side))
-      if (safe.trim()) req = req.or(`name.ilike.%${safe}%,item_code.ilike.%${safe}%`)
-      const { data } = await req.order('name').limit(15)
+      if (find) req = req.or(find)
+      const { data } = await req.order('name').limit(find ? 400 : 15) // more than shown, so the likeliest are among them
       if (run !== seq.current) return
-      setRows((data as InvoiceItem[]) ?? [])
+      setRows(rankItems((data as InvoiceItem[]) ?? [], q, 15))
       setBusy(false)
     }, 150)
     return () => clearTimeout(t)
@@ -194,7 +195,7 @@ export function ItemSearch({ side = 'Sales', onPick, label: given, hideGst = fal
   // the keyboard: arrows and Enter in the list (nothing is taken while it still searches); Escape closes it and goes back to the button; Tab goes on to the next field
   const opener = useRef<HTMLButtonElement>(null), pressed = useRef(''), back = useRef(false)
   const addAt = canAdd && !busy && mayAddRow(q, rows) ? rows.length : -1
-  const keys = useListKeys({ open: open && !adding, count: busy ? 0 : rows.length + (addAt < 0 ? 0 : 1), again: q, first: q.trim() ? 0 : -1, onPick: (i) => (i === addAt ? setAdding(true) : pick(rows[i])),
+  const keys = useListKeys({ open: open && !adding, count: busy ? 0 : rows.length + (addAt < 0 ? 0 : 1), again: q, first: rows.length ? sureRow(rows, q) : addAt, onPick: (i) => (i === addAt ? setAdding(true) : pick(rows[i])),
     onClose: () => { if (pressed.current === 'Tab') setTimeout(() => setOpen(false)); else { back.current = true; setOpen(false) } } })
   useEffect(() => { if (!open && back.current) { back.current = false; opener.current?.focus() } }, [open])
 
@@ -261,13 +262,13 @@ export function ItemPickField({ value, onPick, side = 'Sales', placeholder = 'Se
     const run = ++seq.current
     setBusy(true)
     const t = setTimeout(async () => {
-      const safe = q.trim().replace(/[,%()]/g, ' ')
+      const find = itemFilter(q)
       let req = supabase.from('invoice_items').select(ITEM_COLS).eq('active', true)
       req = req.in('applies_to', SIDE_VALUES(side))
-      if (safe.trim()) req = req.or(`name.ilike.%${safe}%,item_code.ilike.%${safe}%`)
-      const { data } = await req.order('name').limit(12)
+      if (find) req = req.or(find)
+      const { data } = await req.order('name').limit(find ? 400 : 12) // more than shown, so the likeliest are among them
       if (run !== seq.current) return
-      setRows((data as InvoiceItem[]) ?? [])
+      setRows(rankItems((data as InvoiceItem[]) ?? [], q, 12))
       setBusy(false)
     }, 150)
     return () => clearTimeout(t)
@@ -281,7 +282,7 @@ export function ItemPickField({ value, onPick, side = 'Sales', placeholder = 'Se
   }
   const startAdding = () => { addingRef.current = true; setAdding(true) }
   const addAt = canAdd && !busy && mayAddRow(q, rows) ? rows.length : -1
-  const keys = useListKeys({ open: open && !adding, count: busy ? 0 : rows.length + (addAt < 0 ? 0 : 1), again: q, first: q.trim() ? 0 : -1, onPick: (i) => (i === addAt ? startAdding() : pick(rows[i])), onOpen: () => setOpen(true), onClose: () => setOpen(false) })
+  const keys = useListKeys({ open: open && !adding, count: busy ? 0 : rows.length + (addAt < 0 ? 0 : 1), again: q, first: rows.length ? sureRow(rows, q) : addAt, onPick: (i) => (i === addAt ? startAdding() : pick(rows[i])), onOpen: () => setOpen(true), onClose: () => setOpen(false) })
   return (
     <div className="relative">
       <input

@@ -4,7 +4,7 @@ import { useAccess } from '../../lib/access'
 import { klBookings, type KlBooking } from '../../lib/klBoxes'
 import { readKlBoxes } from '../../lib/klBoxesRead'
 import type { MyLanes } from '../../lib/deliveryOrders'
-import type { KlFacts, NvBoxes, NvJob, NvRepair, NvUnbilled } from '../../lib/klWork'
+import type { KlFacts, NvBoxes, NvJob, NvProforma, NvRepair, NvUnbilled } from '../../lib/klWork'
 import { loadUnbilled } from '../../lib/unbilled'
 import { useAuthStore } from '../../store/useAuthStore'
 import { loadKlCutoffAlerts } from '../../pages/kinetic/klCutoffs'
@@ -37,7 +37,7 @@ export function useKlWork(on: boolean, lanes: MyLanes & { loaded: boolean }): { 
     void (async () => {
       const none = <T,>(rows: T) => Promise.resolve({ rows, bad: false })
       const safe = <T,>(p: Promise<{ rows: T; bad: boolean }>, empty: T) => p.catch(() => ({ rows: empty, bad: true }))
-      const [main, boxes, cuts, sur, unb, det] = await Promise.all([
+      const [main, boxes, cuts, sur, unb, det, pfs] = await Promise.all([
         Promise.resolve(supabase.rpc('kl_my_work')).then(({ data, error }) => ({ data: data as Answer | null, err: error?.message ?? '' }), (e) => ({ data: null, err: String(e) })),
         docs || box ? safe(readKlBoxes().then((r) => ({ rows: klBookings(r.rows ?? []).filter((b) => !b.allBack).map(boxesFor), bad: !r.rows })), []) : none([] as NvBoxes[]),
         docs || box ? safe(loadKlCutoffAlerts(company).then((r) => ({ rows: r.alerts.map((a) => ({ ref: a.ref, party: a.party, kind: a.kind, due: a.due, missing: a.missing })), bad: !!r.error })), []) : none([]),
@@ -53,10 +53,12 @@ export function useKlWork(on: boolean, lanes: MyLanes & { loaded: boolean }): { 
           }
           return { rows: [...by.values()], bad: !!r.error }
         }), []) : none([]),
+        // SQL 4037; without it the lines read as before
+        money ? Promise.resolve(supabase.rpc('unbilled_proformas')).then(({ data, error }) => (error ? undefined : (data as NvProforma[] | null) ?? []), () => undefined) : undefined,
       ])
-      if (me !== turn.current) return
       const a = main.data
-      setGot({ data: { today: a?.today ?? '', people: a?.people ?? {}, jobs: a?.rows ?? [], repairs: a?.repairs ?? [], toTax: a?.to_tax ?? [], boxes: boxes.rows, cuts: cuts.rows, surrenders: sur.rows, unbilled: unb.rows, detention: det.rows },
+      if (me !== turn.current) return
+      setGot({ data: { today: a?.today ?? '', people: a?.people ?? {}, jobs: a?.rows ?? [], repairs: a?.repairs ?? [], toTax: a?.to_tax ?? [], boxes: boxes.rows, cuts: cuts.rows, surrenders: sur.rows, unbilled: unb.rows, proformas: pfs, detention: det.rows },
         failed: !a || [boxes, cuts, sur, unb, det].some((x) => x.bad), err: main.err })
     })()
   }, [on, loaded, docs, money, box, mayDnd, company])

@@ -5,7 +5,7 @@
  * A choice of screens only: his Admin rights are unchanged, and switching the simple view off brings every page back.
  * A list of what is kept, so a staff page added later stays off by itself.
  */
-const KEPT = ['/company', '/nvocc', '/free-days', '/customer-summary', '/home', '/freight', '/mnr-tracking', '/detention', '/reports', '/finance', '/local-charges', '/help', '/my-settings', '/my-kyc']
+const KEPT = ['/company', '/nvocc', '/free-days', '/customer-summary', '/home', '/freight', '/mnr-tracking', '/detention', '/reports', '/finance', '/local-charges', '/help', '/me', '/my-settings', '/my-kyc'] // /me since 30 Dec: Capt. Khurana's Sales and Tracker lists
 /**
  * The MD view (audit F160, 25 Dec 2026; Kinetic by the switch md_view) also keeps the agent SOA, an agent's own page (where the country a debit note needs is filled in),
  * customers, and Everything with the pages it opens: fleet, documents, delivery orders and Kinetic's approvals (a House BL carries our signature).
@@ -38,6 +38,8 @@ export const mdReportOf = (path: string): string | null => MD_REPORTS.find((r) =
 /** The bell on the simple view: what waits for his approval, and a message that names him. Not cut-offs, documents, stages or Zoho.
  *  RKS (the owner's rule for container notices, 25 Dec): also a container past its last day, which the database sends to Capt. Khurana, an SOA reopened, and staff asking to go ahead without full KYC. */
 export const MD_NOTE_TYPES = ['detention_started', 'soa_reopened']
-export const SIMPLE_NOTE_TYPES = ['invoice_approval', 'credit_note_do', 'mention', 'approval_waiting']
+export const SIMPLE_NOTE_TYPES = ['invoice_approval', 'credit_note_do', 'mention', 'approval_waiting', 'request_decided']
+/** SQL 4042: a proforma he had approved was sent back by somebody else. No other decision comes here. */
+const approvedThenRejected = (n: { type: string; title?: string | null }): boolean => n.type === 'request_decided' && / you approved was rejected/.test(n.title ?? '')
 export const simpleNote = (n: { type: string; title?: string | null; body: string | null; live?: boolean }, md = false): boolean =>
-  (md && !n.live && (MD_NOTE_TYPES.includes(n.type) || (n.type === 'approval_waiting' && /^(Reminder: )?KYC approval/.test(n.title ?? '')))) || n.type === 'invoice_approval' || n.type === 'credit_note_do' || n.type === 'mention' || (n.type === 'approval_waiting' && /^(Credit|Debit) Note/.test(n.body ?? ''))
+  (md && !n.live && (MD_NOTE_TYPES.includes(n.type) || (n.type === 'approval_waiting' && /^(Reminder: )?KYC approval/.test(n.title ?? '')))) || approvedThenRejected(n) || n.type === 'invoice_approval' || n.type === 'credit_note_do' || n.type === 'mention' || (n.type === 'approval_waiting' && /^(Credit|Debit) Note/.test(n.body ?? ''))

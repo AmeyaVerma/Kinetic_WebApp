@@ -9,7 +9,9 @@ import { MasterPicker, type PickedMaster } from '../masters/MasterPicker'
 import { PartySearchField } from './PartySearchField'
 import { ItemPickField } from '../invoicing/ItemSearch'
 import { BkCard, AdminOnlyTag, Chip, bkDate, todayIst, useIsAdmin } from '../rks-booking/ui'
-import { useDataStore } from '../../store/useDataStore'
+import { awaitBookingInsert, useDataStore, type BookingFormKey } from '../../store/useDataStore'
+import { alreadySaved, newFormKey, notConfirmed } from '../../lib/saveOnce'
+import { clearLost } from '../../lib/connectionNote'
 import { useCurrentUser } from '../../store/useAuthStore'
 import { supabase } from '../../lib/supabaseClient'
 import { isUuid } from '../../lib/uuid'
@@ -24,6 +26,10 @@ import {
   partyTexts, podIsPol, pricedLine, sailedBeforeBooking, transitDays, wholeNumber,
   agentAsked, withAskedAgents, type NvForm, type NvPick, type NvStep,
 } from './nvoccRules'
+import { MANY, averageDoubt } from '../../lib/boxChecks'
+import { packagesProblem, transitNote } from '../../lib/bookingChecks'
+import { CountBox } from '../booking/CountBox'
+import { SameJobNote } from '../booking/SameJobNote'
 import { FreeDaysFields, freeSummary, typedRows, useStandardFree, type StandardFree } from './FreeDaysFields'
 
 interface Props {
@@ -64,6 +70,9 @@ export function NewBookingWizard({ open, onClose, onCreated, draft, fromEnquiry,
   const [error, setError] = useState('')
   const [msds, setMsds] = useState<File | null>(null)
   const dirty = useRef(false)
+  // kr/073: the booking's own id, given when the form opens and kept in its draft: a save repeated after a dropped line finds the same booking
+  const key = useRef<BookingFormKey>({ id: '' })
+  const sent = useRef('') // what the first press sent, when its answer never came
   const [draftId, setDraftId] = useState<string | null>(null)
   const [draftMsg, setDraftMsg] = useState('')
   const [enquiry, setEnquiry] = useState<{ id: string; no: string } | null>(null)
@@ -81,6 +90,9 @@ export function NewBookingWizard({ open, onClose, onCreated, draft, fromEnquiry,
     // a draft made from an enquiry keeps the enquiry, so the booking is still linked when the draft is confirmed later
     const dEnq = saved && typeof draft?.payload?.enquiryId === 'string' ? { id: draft.payload.enquiryId as string, no: String(draft.payload.enquiryNo ?? '') } : null
     setEnquiry(dEnq ?? (!saved && fromEnquiry ? { id: fromEnquiry.id, no: fromEnquiry.no } : null))
+    const kept = saved ? draft?.payload?.saveKey : null
+    key.current = isUuid(kept) ? { id: kept, tried: true } : { id: newFormKey() }
+    sent.current = ''
     setError(''); setMsds(null); setBusy(false); dirty.current = !saved && !!fromEnquiry
   }, [open, draft, fromEnquiry, start]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -91,7 +103,7 @@ export function NewBookingWizard({ open, onClose, onCreated, draft, fromEnquiry,
     const f: NvForm = { ...form, charges: [] }
     const row = {
       title: `${f.customer.name.trim() || 'New NVOCC booking'}${f.loading.name || f.destination.name ? `: ${f.loading.name || '?'} to ${f.destination.name || '?'}` : ''}`.slice(0, 160),
-      step: step + 1, payload: { kind: 'nvocc', form: f, ...(enquiry ? { enquiryId: enquiry.id, enquiryNo: enquiry.no } : {}) }, created_by_name: me?.name ?? null, updated_at: new Date().toISOString(),
+      step: step + 1, payload: { kind: 'nvocc', form: f, saveKey: key.current.id, ...(enquiry ? { enquiryId: enquiry.id, enquiryNo: enquiry.no } : {}) }, created_by_name: me?.name ?? null, updated_at: new Date().toISOString(),
     }
     const res = draftId
       ? await supabase.from('rks_booking_drafts').update(row).eq('id', draftId)
@@ -182,15 +194,19 @@ export function NewBookingWizard({ open, onClose, onCreated, draft, fromEnquiry,
       hazmatStatus: f.hazardous ? 'Haz' : 'Non-Haz',
       hazmatDetails: f.hazardous ? { unNo: f.unNo.trim(), imoClass: f.imoClass.trim() } : undefined,
     }
-    const ref = await createBooking(booking, charges, { actor: me?.name ?? 'Ops', isAdmin: admin })
+    const ref = await createBooking(booking, charges, { actor: me?.name ?? 'Ops', isAdmin: admin, key: key.current })
     if (!ref) { setBusy(false); setError('Could not get a booking number. Nothing was made: check the connection and try again.'); return }
-    // the store saves in the background; wait for the database row before leaving the form
-    let dbId: string | undefined
-    for (let i = 0; !dbId && i < 40; i++) {
-      dbId = useDataStore.getState().bookings.find((b) => b.id === ref)?.dbId
-      if (!dbId) await new Promise((r) => setTimeout(r, 400))
+    // the store saves in the background; wait for the database's answer before leaving the form
+    const out = await awaitBookingInsert(ref)
+    if (!out.ok) {
+      setBusy(false)
+      if (out.lost) sent.current ||= JSON.stringify(form)
+      setError(out.lost ? notConfirmed('Confirm booking') : `The booking is not made yet. ${out.message}`)
+      return
     }
-    if (!dbId) { setBusy(false); setError(`Booking number ${ref} was given, but the booking did not reach the database. Check the bookings list before trying again.`); return }
+    const dbId = out.dbId
+    const changedSince = !!out.again && !!sent.current && sent.current !== JSON.stringify(form)
+    clearLost()
     const warn: string[] = []
     const own = typedRows(f, free)
     if (own.length) {
@@ -219,6 +235,7 @@ export function NewBookingWizard({ open, onClose, onCreated, draft, fromEnquiry,
     if (draftId) await supabase.from('rks_booking_drafts').delete().eq('id', draftId)
     dirty.current = false
     setBusy(false)
+    if (changedSince) window.alert(alreadySaved(`Booking ${ref}`))
     if (warn.length) window.alert(`Booking ${ref} is saved. Not saved: ${warn.join('; ')}. Add them on the booking.`)
     onCreated(ref)
   }
@@ -276,7 +293,7 @@ export function NewBookingWizard({ open, onClose, onCreated, draft, fromEnquiry,
           </div>
           <aside className="space-y-4">
             <CustomerCheck customer={form.customer} admin={admin} />
-            {!admin && <LastBooking booking={last} customer={form.customer} onUse={(patch) => { dirty.current = true; setForm((f) => ({ ...f, ...patch(f) })) }} />}
+            <LastBooking booking={last} customer={form.customer} onUse={(patch) => { dirty.current = true; setForm((f) => ({ ...f, ...patch(f) })) }} />
             {!admin && <p className="bk-caption">Rates are added by an Admin after you save.</p>}
           </aside>
         </div>
@@ -437,6 +454,7 @@ function RouteStep({ form, set }: { form: NvForm; set: SetFn }) {
         </Field>
         <Field label="ETA" error={form.etd && form.eta && form.eta < form.etd ? 'ETA cannot be before ETD.' : undefined}>
           <DateInput value={form.eta} onChange={(v) => set('eta', v)} aria-label="ETA" min={form.etd || undefined} />
+          {transitNote(form.etd, form.eta) && <p className="mt-1 text-[11px] text-accent-orange" role="status">{transitNote(form.etd, form.eta)}</p>}
         </Field>
         <Field label="Transit days" note={!form.transit.trim() ? (computed !== null ? `Worked out from ETD and ETA: ${computed} days.` : 'Worked out from ETD and ETA once both are set, or type it.') : undefined}>
           <input className="bk-input" inputMode="numeric" value={form.transit} placeholder={computed !== null ? String(computed) : ''} onChange={(e) => set('transit', e.target.value.replace(/[^0-9]/g, '').slice(0, 3))} />
@@ -452,6 +470,7 @@ function ContainersStep({ form, set, free, msds, setMsds }: { form: NvForm; set:
   const upd = (i: number, patch: Partial<{ type: string; count: string }>) => set('boxes', lines.map((l, j) => (j === i ? { ...l, ...patch } : l)))
   const problems = boxLineProblems(lines)
   const total = lines.reduce((s, l) => s + (wholeNumber(l.count) ?? 0), 0)
+  const heavy = averageDoubt(form.grossWeight, total, new Set(lines.map((l) => l.type.trim())).size === 1 ? lines[0].type : null)
   const dupe = (i: number) => !!lines[i].type.trim() && lines.findIndex((l) => l.type.trim() === lines[i].type.trim()) !== i
   return (
     <>
@@ -460,8 +479,7 @@ function ContainersStep({ form, set, free, msds, setMsds }: { form: NvForm; set:
           <p className="bk-label">Containers * <span className="bk-caption">(one line per type: how many x type)</span></p>
           {lines.map((l, i) => (
             <div key={i} className="flex flex-wrap items-center gap-2">
-              <input className="bk-input w-20" inputMode="numeric" aria-label="How many containers of this type" value={l.count}
-                onChange={(e) => upd(i, { count: e.target.value.replace(/[^0-9]/g, '').slice(0, 3) })} />
+              <CountBox className="bk-input w-20" value={l.count} max={999} allowEmpty onChange={(v) => upd(i, { count: v })} />
               <span className="bk-caption">x</span>
               <div className="w-48">
                 <MasterPicker master="container_type" value={l.type} onPick={(p) => upd(i, { type: p.name })} onClear={() => upd(i, { type: '' })} placeholder="20GP, 40HC" />
@@ -477,6 +495,7 @@ function ContainersStep({ form, set, free, msds, setMsds }: { form: NvForm; set:
             </button>
             {lines.length > 0 && !problems.length && <span className="bk-caption">{total} container{total === 1 ? '' : 's'} in all. Box numbers are allocated after the booking is made.</span>}
           </div>
+          {total > MANY && <p className="text-[12px] font-medium text-amber-700 dark:text-amber-300" role="note">{total} containers on one booking. Is that right?</p>}
         </div>
       </BkCard>
       <BkCard title="Free days, yard and surveyor">
@@ -493,14 +512,15 @@ function ContainersStep({ form, set, free, msds, setMsds }: { form: NvForm; set:
       <BkCard title="Cargo">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <Field label="Commodity *"><input className="bk-input" value={form.commodity} onChange={(e) => set('commodity', e.target.value)} /></Field>
-          <Field label="Packages">
-            <input className="bk-input" inputMode="numeric" value={form.packages} onChange={(e) => set('packages', e.target.value.replace(/[^0-9]/g, ''))} />
+          <Field label="Packages" error={packagesProblem(form.packages) ?? undefined}>
+            <input className="bk-input" inputMode="numeric" value={form.packages} onChange={(e) => set('packages', e.target.value)} />
           </Field>
           <Field label="Package type">
             {/* Siddharth, 21 Dec (match RKS): type-ahead, common types first, "Add to master" when it is not there */}
             <MasterPicker master="package_type" value={form.packageType} onPick={(p) => set('packageType', p.name)} onClear={() => set('packageType', '')} placeholder="Bundles, cartons, pallets" />
           </Field>
           <Field label="Gross weight (kg)"><input className="bk-input" inputMode="decimal" value={form.grossWeight} onChange={(e) => set('grossWeight', e.target.value.replace(/[^0-9.]/g, ''))} /></Field>
+          {heavy && <p className="text-[12px] font-medium text-amber-700 dark:text-amber-300 sm:col-span-3" role="note">{heavy}</p>}
           <Field label="Hazardous cargo" wide>
             <Tick checked={form.hazardous} onChange={(v) => set('hazardous', v)} label="This cargo is hazardous" />
           </Field>
@@ -591,6 +611,7 @@ function Review({ form, admin, msds, free }: { form: NvForm; free: StandardFree;
           <div key={k}><dt className="bk-label">{k}</dt><dd className="text-[13px]">{v || <span className="bk-muted">-</span>}</dd></div>
         ))}
       </dl>
+      <SameJobNote kind="nvocc" customer={form.customer} direction={form.direction} pol={form.loading} pod={form.destination} etd={form.etd} />
       {pend.length > 0 && <p className="bk-note bk-note-warn mt-3">Waiting for an Admin's approval in the masters: {pend.join(', ')}. They can be used now.</p>}
       {form.direction !== 'Import' && (!form.emptyYard.name || !form.surveyor.name) && <p className="bk-caption mt-3">The empty container yard and the surveyor are needed before the CRO goes out.</p>}
       {admin
@@ -638,7 +659,7 @@ function CustomerCheck({ customer, admin }: { customer: NvPick; admin: boolean }
   )
 }
 
-/** Staff: the last NVOCC booking for this customer, with Use these details (fills only empty fields; no money). */
+/** The last NVOCC booking for this customer, with Use these details (fills only empty fields; no money). */
 function LastBooking({ booking: b, customer, onUse }: { booking: Booking | null; customer: NvPick; onUse: (patch: (f: NvForm) => Partial<NvForm>) => void }) {
   const [used, setUsed] = useState(false)
   const [agents, setAgents] = useState<Record<string, string>>({})

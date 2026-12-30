@@ -1,0 +1,37 @@
+/* ─────────────────────────────────────────────────────────────────────────────────────────────
+   The counter card over a list folded to one line (components/ui/foldCounts.tsx): Invoicing, MNR, Bookings and NVOCC, RKS and Kinetic.
+   Same counts, same order, same presses, same amber for late; only the cards, the dots and the small lines go. Computers only: a phone has its own short card.
+   ───────────────────────────────────────────────────────────────────────────────────────────── */
+.bkj-fold { display: none; }
+@media (min-width: 768px) {
+  html[data-tenant][data-tenant] .bkj { position: relative; }
+  html[data-tenant][data-tenant] .bkj .bkj-fold {
+    position: absolute; left: 50%; bottom: -12px; margin-left: -20px; z-index: 2; display: flex; align-items: center; justify-content: center; width: 40px; height: 24px;
+    padding: 0; border-radius: 999px; background: #FFFFFF; border: 1px solid rgba(255, 255, 255, 0.6); color: #1E293B; cursor: pointer;
+  }
+  html[data-tenant][data-tenant] .bkj .bkj-fold:hover { background: #E8EEF8; }
+  html[data-tenant][data-tenant] .bkj .bkj-fold:focus-visible { outline: 2px solid #FFFFFF; outline-offset: 2px; }
+
+  html[data-tenant][data-tenant] .bkj.bkj-folded.bkj-folded.bkj-folded { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 5px 8px; }
+  html[data-tenant][data-tenant] .bkj.bkj-folded.bkj-folded.bkj-folded :is(.bkj-left, .bkj-rows, .bkj-right, .bkj-route) { display: contents; }
+  html[data-tenant][data-tenant] .bkj.bkj-folded.bkj-folded.bkj-folded :is(.bkj-label, .bkj-stage, .bkj-sub, .bkj-tag, .bkj-chev, .bkj-ico, .bkj-odex-list, .bkj-odex-note) { display: none; }
+  html[data-tenant][data-tenant] .bkj.bkj-folded.bkj-folded.bkj-folded .bkj-route > li { display: flex; flex: 0 1 auto; min-width: 0; }
+  html[data-tenant][data-tenant] .bkj.bkj-folded.bkj-folded.bkj-folded .bkj-route::before, html[data-tenant][data-tenant] .bkj.bkj-folded.bkj-folded.bkj-folded .bkj-route > li::after { display: none; }
+  html[data-tenant][data-tenant] .bkj.bkj-folded.bkj-folded.bkj-folded :is(.bkj-row, .bkj-stop) {
+    display: flex; flex-direction: row; align-items: baseline; gap: 6px; width: auto; min-width: 0; min-height: 0; height: auto; padding: 5px 10px;
+    background: transparent; border: 1px solid transparent; border-radius: 8px; box-shadow: none; white-space: nowrap;
+  }
+  html[data-tenant][data-tenant] .bkj.bkj-folded.bkj-folded.bkj-folded .bkj-phone { display: none; }
+  html[data-tenant][data-tenant] .bkj.bkj-folded.bkj-folded.bkj-folded :is(.bkj-row, .bkj-stop):hover { background: rgba(255, 255, 255, 0.14); }
+  html[data-tenant][data-tenant] .bkj.bkj-folded.bkj-folded.bkj-folded :is(.bkj-row[aria-pressed='true'], .bkj-stop[aria-pressed='true'], .bkj-stop[aria-current='true']) { background: rgba(255, 255, 255, 0.18); border-color: rgba(255, 255, 255, 0.6); }
+  html[data-tenant][data-tenant] .bkj.bkj-folded.bkj-folded.bkj-folded .bkj-main { flex-wrap: nowrap; gap: 6px; min-width: 0; margin: 0; }
+  html[data-tenant][data-tenant] .bkj.bkj-folded.bkj-folded.bkj-folded :is(.bkj-big, .bkj-num) { order: -1; margin: 0; font-size: 17px; line-height: 24px; font-weight: 700; }
+  html[data-tenant][data-tenant] .bkj.bkj-folded.bkj-folded.bkj-folded :is(.bkj-name, .bkj-row-label) { font-size: 13px; line-height: 24px; font-weight: 500; color: #FFFFFF; }
+  html[data-tenant][data-tenant] .bkj.bkj-folded.bkj-folded.bkj-folded .bkj-warn .bkj-big { color: #FFB4AE; }
+  /* with nothing at its left (Invoicing) there is room for the amount and the oldest */
+  html[data-tenant][data-tenant] .bkj.rkc-route-only.bkj-folded.bkj-folded.bkj-folded:not(.bkj-has-odex) .bkj-sub { display: block; font-size: 12px; overflow: hidden; text-overflow: ellipsis; }
+  html[data-tenant][data-tenant] .bkj.bkj-folded.bkj-folded.bkj-folded .bkj-odex { display: flex; flex-direction: row; align-items: center; gap: 6px; padding: 0 10px; border: 0; border-left: 1px solid rgba(255, 255, 255, 0.24); background: transparent; }
+  html[data-tenant][data-tenant] .bkj.bkj-folded.bkj-folded.bkj-folded .bkj-odex > .bkj-label { display: block; order: 1; margin: 0; font-size: 13px; font-weight: 500; color: #FFFFFF; }
+  html[data-tenant][data-tenant] .bkj.bkj-folded.bkj-folded.bkj-folded .bkj-odex-head { margin: 0; }
+  html[data-tenant][data-tenant] .bkj.bkj-folded.bkj-folded.bkj-folded .bkj-fold { position: static; margin: 0 0 0 auto; flex: none; }
+}

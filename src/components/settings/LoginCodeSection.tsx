@@ -23,7 +23,7 @@ export function LoginCodeSection() {
       <p className="mt-1 text-fs-body text-text-muted">After your password, you enter a one-time code. Choose where it comes from.</p>
       <div className="mt-3 space-y-2">
         {row('email', 'Email', 'A 6-digit code is mailed to your login email each time you sign in.')}
-        {row('authenticator', 'Authenticator app', 'Use the app you already set up under Two-factor sign-in above.')}
+        {row('authenticator', 'Authenticator app', 'Use the app you already set up under Two-factor sign-in below.')}
         {row('phone', 'Text message to my phone', 'Coming soon.', true)}
       </div>
       {msg && <p className="mt-2 text-xs text-text-muted">{msg}</p>}

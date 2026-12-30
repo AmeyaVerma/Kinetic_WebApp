@@ -12,7 +12,7 @@ delete from public.ff_agent_rates where ff_shipment_id in (select id from k_); d
 create temp table bx as select k.name, x.* from k_ k cross join lateral public.rks_booking_box_types(k.id) x where k.name in ('rks_f', 'kinetic_f'); grant all on bx to public;
 create or replace function pg_temp.mk(c text, bk text, q numeric, rate numeric, cur text default 'USD', disc numeric default 0, t text default 'freight', item text default 'OCEAN FREIGHT CHARGES', old uuid default null) returns uuid language plpgsql as $$ begin
   return public.save_invoice(jsonb_strip_nulls(jsonb_build_object('id', old, 'doc_type', 'sales', 'booking_id', case when bk = 'b' then pg_temp.id(c || '_b') end, 'ff_shipment_id', case when bk = 'f' then pg_temp.id(c || '_f') end, 'party_id', pg_temp.id(c || '_p'), 'invoice_date', current_date, 'currency', 'INR', 'exchange_rate', 84, 'bill_type', t,
-    'lines', jsonb_build_array(jsonb_build_object('particulars', item, 'item_id', (select i.id from public.invoice_items i where i.tenant_id = public.auth_tenant_id() and upper(i.name) = upper(item) order by i.active desc limit 1), 'qty', q, 'rate', rate, 'currency', cur, 'ex_rate', case when cur = 'INR' then 1 else 84 end, 'discount', disc, 'gst_rate', 5))))); end $$;
+    'lines', jsonb_build_array(jsonb_build_object('particulars', item, 'item_id', (select i.id from public.invoice_items i where i.tenant_id = public.auth_tenant_id() and upper(i.name) = upper(item) order by i.active desc limit 1), 'qty', q, 'rate', rate, 'currency', cur, 'ex_rate', case when cur = 'INR' then 1 else 84 end, 'discount', disc, 'gst_rate', case when item ~* 'freight' then 5 else 18 end))))); end $$;
 create or replace function pg_temp.sell(p numeric) returns void language sql security definer as $$ delete from public.ff_agent_rates where ff_shipment_id in (select id from k_);
   insert into public.ff_agent_rates (tenant_id, ff_shipment_id, container_type, currency, sell_rate, buy_rate) select pg_temp.co(split_part(b.name, '_', 1)), pg_temp.id(b.name), b.size_type, 'USD', p, 11 from bx b $$;
 do $t$ declare c text; w text; v uuid; begin
@@ -45,7 +45,15 @@ do $t$ declare c text; w text; v uuid; begin
   perform pg_temp.be('sud'); perform pg_temp.eq('per container', public.booking_freight_sell(null, pg_temp.id('kinetic_b')) -> 'lines', '[{"qty": 3, "rate": 950.00, "type": null, "upto": true, "currency": "USD"}]'::jsonb);
   perform pg_temp.no('select pg_temp.mk(''kinetic'', ''b'', 4, 950)', 'cannot be changed'); perform pg_temp.no('select pg_temp.mk(''kinetic'', ''b'', 1.5, 950)', 'cannot be changed'); perform pg_temp.no('select pg_temp.mk(''kinetic'', ''b'', 3, 900)', 'cannot be changed');
   perform pg_temp.yes('one customer''s two containers', pg_temp.mk('kinetic', 'b', 2, 950) is not null);
-  perform pg_temp.back(); update public.booking_charges set amount = 1000 where booking_id = pg_temp.id('kinetic_b') and type = 'sell' and currency = 'USD';
+  -- 4054: the sell is typed per container, the total follows the containers
+  perform pg_temp.back(); update public.booking_charges set per_box = 700 where booking_id = pg_temp.id('kinetic_b') and type = 'sell' and currency = 'USD';
+  perform pg_temp.eq('700 a container, 3 containers', (select amount from public.booking_charges where booking_id = pg_temp.id('kinetic_b') and type = 'sell' and currency = 'USD'), 2100.00);
+  update public.bookings set container_qty = 4 where id = pg_temp.id('kinetic_b');
+  perform pg_temp.eq('a fourth container', (select amount from public.booking_charges where booking_id = pg_temp.id('kinetic_b') and type = 'sell' and currency = 'USD'), 2800.00);
+  perform pg_temp.eq('the other lines stay', (select sum(amount) from public.booking_charges where booking_id = pg_temp.id('kinetic_b') and per_box is null), 600.00);
+  perform pg_temp.eq('on the invoice', public._freight_sell(null, pg_temp.id('kinetic_b')) -> 'lines', '[{"qty": 4, "rate": 700, "type": null, "upto": true, "currency": "USD"}]'::jsonb);
+  update public.bookings set container_qty = 3 where id = pg_temp.id('kinetic_b');
+  update public.booking_charges set amount = 1000 where booking_id = pg_temp.id('kinetic_b') and type = 'sell' and currency = 'USD';
   perform pg_temp.eq('uneven: one amount', public._freight_sell(null, pg_temp.id('kinetic_b')) -> 'lines', '[{"qty": 1, "rate": 1000, "type": null, "upto": false, "currency": "USD"}]'::jsonb);
 end $t$;
 rollback;

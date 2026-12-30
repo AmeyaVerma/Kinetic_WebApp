@@ -1,7 +1,10 @@
 import { gstinProblem } from '../../lib/gstin'
+import { gstinOffline } from '../../lib/gstinAutofill'
+import { gstinNote, mailNote, panNote, phoneNote, stateNote } from '../../lib/typedChecks'
+import { Hint } from '../../components/ui/Hint'
 import { autoPartyType, nameHasAddress, partyTypeFor, partyTypeReason } from '../../lib/partyType'
 import { useRksLook } from '../../lib/company'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ArrowLeft } from 'lucide-react'
 import { Card, CardHeader } from '../../components/ui/Card'
@@ -96,8 +99,18 @@ export function AddPartyPage() {
   const [error, setError] = useState<string | null>(null)
   const [party, setParty] = useState<Party | null>(null)
   const rks = useRksLook()
+  const [seen, setSeen] = useState<Record<string, boolean>>({}) // boxes the person has left: a half typed value is not called wrong
 
   const setField = (k: keyof BasicFields) => (v: string) => setBasic((b) => ({ ...b, [k]: v }))
+
+  /** A GSTIN carries its state and PAN: they fill the two boxes while those are empty or still hold what the GSTIN before gave. */
+  const given = useRef({ state: '', pan: '' })
+  const setGstin = (v: string) => {
+    const now = gstinOffline(v), old = given.current
+    const take = (have: string, was: string, fresh: string | null | undefined) => (fresh && (!have.trim() || have === was) ? fresh : have)
+    setBasic((b) => ({ ...b, gstin: v.toUpperCase().replace(/\s/g, ''), state: take(b.state, old.state, now?.state), pan: take(b.pan, old.pan, now?.pan) }))
+    if (now) given.current = { state: now.state ?? '', pan: now.pan }
+  }
 
   const handleCreate = async () => {
     if (!basic.legalName.trim()) {
@@ -232,6 +245,7 @@ export function AddPartyPage() {
               </Field>
               <Field label="State">
                 <StateSelect country={basic.country} fallbackCountry="India" value={basic.state} onChange={setField('state')} />
+                <Hint text={stateNote(basic.gstin, basic.state)} />
               </Field>
               <Field label="Country" required={!rks && basic.partyType === 'Overseas'}>
                 <CountrySelect value={basic.country} onChange={setField('country')} placeholder="India (blank)" />
@@ -240,13 +254,16 @@ export function AddPartyPage() {
                 <TextInput value={basic.postalCode} onChange={(e) => setField('postalCode')(e.target.value)} />
               </Field>
               <Field label="GSTIN">
-                <TextInput value={basic.gstin} onChange={(e) => setField('gstin')(e.target.value)} />
+                <TextInput value={basic.gstin} onChange={(e) => setGstin(e.target.value)} onBlur={() => setSeen((s) => ({ ...s, gstin: true }))} />
+                <Hint text={seen.gstin ? gstinProblem(basic.gstin) ?? gstinNote(basic.gstin) : gstinNote(basic.gstin)} />
               </Field>
               <Field label="Email">
-                <TextInput type="email" value={basic.email} onChange={(e) => setField('email')(e.target.value)} />
+                <TextInput type="email" value={basic.email} onChange={(e) => setField('email')(e.target.value)} onBlur={() => setSeen((s) => ({ ...s, email: true }))} />
+                <Hint text={seen.email ? mailNote(basic.email) : null} />
               </Field>
               <Field label="Phone">
-                <TextInput value={basic.phone} onChange={(e) => setField('phone')(e.target.value)} />
+                <TextInput value={basic.phone} onChange={(e) => setField('phone')(e.target.value)} onBlur={() => setSeen((s) => ({ ...s, phone: true }))} />
+                <Hint text={seen.phone ? phoneNote(basic.phone) : null} />
               </Field>
             </div>
           </Card>
@@ -282,7 +299,8 @@ export function AddPartyPage() {
                 <TextInput value={basic.msmeNo} onChange={(e) => setField('msmeNo')(e.target.value)} />
               </Field>
               <Field label="PAN">
-                <TextInput value={basic.pan} onChange={(e) => setField('pan')(e.target.value)} />
+                <TextInput value={basic.pan} onChange={(e) => setField('pan')(e.target.value)} onBlur={() => setSeen((s) => ({ ...s, pan: true }))} />
+                <Hint text={seen.pan ? panNote(basic.pan, basic.country) : null} />
               </Field>
               <Field label="BIN">
                 <TextInput value={basic.bin} onChange={(e) => setField('bin')(e.target.value)} />

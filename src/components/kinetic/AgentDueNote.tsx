@@ -12,12 +12,12 @@ const STATE: Record<Unsettled['state'], string> = { 'not started': 'not started'
  * Red note for Admins only (D6): an agent whose last month's SOA, or an earlier one, is not settled. Nothing is stopped. The database gives no rows to
  * anyone who is not an Admin. `agentId`: only that agent. `compact`: one line, for Home.
  */
-export function AgentDueNote({ agentId, compact = false, tick = 0 }: { agentId?: string; compact?: boolean; /** change it to read again */ tick?: number }) {
+export function AgentDueNote({ agentId, except, compact = false, tick = 0 }: { agentId?: string; /** the statement that is open: it does not warn about itself */ except?: string; compact?: boolean; /** change it to read again */ tick?: number }) {
   const adminView = useIsAdminView(), kind = useCompanyKind()
   const on = adminView && kind === 'kinetic'
   const [rows, setRows] = useState<Unsettled[]>([])
   const [all, setAll] = useState(false)
-  useEffect(() => { let live = true; if (on) void loadUnsettled(agentId).then((r) => { if (live) setRows(r) }); return () => { live = false } }, [on, agentId, tick])
+  useEffect(() => { let live = true; if (on) void loadUnsettled(agentId).then((r) => { if (live) setRows(except ? r.filter((x) => x.settlement_id !== except) : r) }); return () => { live = false } }, [on, agentId, except, tick])
   if (!on || !rows.length) return null
   const agents = new Set(rows.map((r) => r.agent_id)).size
   const head = agentId ? `The SOA of ${rows.length === 1 ? monthName(rows[0].month) : `${rows.length} months`} is not settled with ${rows[0].agent_name}.` : `${agents} agent${agents === 1 ? ' has' : 's have'} an SOA of last month or earlier that is not settled.`

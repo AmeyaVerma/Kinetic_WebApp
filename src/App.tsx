@@ -120,7 +120,6 @@ import { keptPath, movePath } from './lib/companyAddress'
 import { startHandoff, withHandoffParam } from './lib/companyHandoff'
 import { companyAddressUrl } from './lib/companyAddress'
 import type { CompanyKind } from './lib/companyKind'
-const QuotationsPage = lazy(() => import('./pages/QuotationsPage').then((m) => ({ default: m.QuotationsPage })))
 const RksAgentsPage = lazy(() => import('./pages/RksAgentsPage').then((m) => ({ default: m.RksAgentsPage })))
 const RksAgentPage = lazy(() => import('./pages/RksAgentPage').then((m) => ({ default: m.RksAgentPage })))
 const SoaHub = lazy(() => import('./components/finance/soa/SoaHub').then((m) => ({ default: m.SoaHub })))
@@ -242,7 +241,7 @@ function BookingsLink() {
 function DetentionOrMnr() {
   const kind = useFfKind()
   const [p] = useSearchParams()
-  if (kind === 'rks') return <Navigate to={`/mnr-tracking${p.get('max') ? '?f=soon' : ''}`} replace />
+  if (kind === 'rks') return <Navigate to={`/mnr-tracking${p.get('max') ? '?f=soon' : p.get('view') === 'over' ? '?f=over' : ''}`} replace />
   return <DetentionPage />
 }
 
@@ -423,7 +422,7 @@ export default function App() {
           <Route path="/soa/:agentId/:month" element={<Guard module="soa"><>{soaSheet ? <RksSoaPage /> : <SoaMonthPage />}</></Guard>} />
           <Route path="/freight/new" element={<Navigate to="/freight" replace />} />
           {/* 18 Dec tidy-up: Kinetic has no quotations (removed with the RKS screens), so an old link opens Freight forwarding */}
-          <Route path="/freight/quotations" element={kind === 'kinetic' ? <Navigate to="/freight" replace /> : <Guard module="freight"><QuotationsPage /></Guard>} />
+          <Route path="/freight/quotations" element={kind === 'kinetic' ? <Navigate to="/freight" replace /> : <Navigate to="/enquiries" replace />} />
           <Route path="/freight/rate-cards" element={<Guard module="freight"><><RateCardsAdminOnly /></></Guard>} />
           <Route path="/freight/:id" element={<Guard module="freight"><FfDetailPage /></Guard>} />
           <Route path="/mnr-tracking" element={<Guard module="freight"><MnrHome /></Guard>} />

@@ -39,11 +39,11 @@ export function KineticReadinessTab() {
       ])
       const { data: cs } = await supabase.from('company_settings').select('gstin, pan, legal_name').limit(1).maybeSingle()
       const ident = await loadAdminIdentity()
-      const c = { ...((cs ?? {}) as { gstin?: string; pan?: string }), lut_number: ident.lut_number ?? undefined, bank_account: ident.bank_account ?? undefined }
-      const miss = [!c.gstin && 'GSTIN', !c.pan && 'PAN', !c.lut_number && 'LUT number', !c.bank_account && 'bank account'].filter(Boolean)
+      const c = { ...((cs ?? {}) as { gstin?: string; pan?: string }), bank_account: ident.bank_account ?? undefined }
+      const miss = [!c.gstin && 'GSTIN', !c.pan && 'PAN', !c.bank_account && 'bank account'].filter(Boolean)
       setRows([
         { key: 'test', label: 'Test data', detail: `${tb} test bookings, ${ff} test freight jobs, ${ti} invoices, ${tp} parties, ${ta} agents`, ok: tb + ti + tp + ta + ff === 0, blocking: true, link: '/nvocc' },
-        { key: 'company', label: 'Company details on invoices', detail: miss.length ? `Missing in Company settings: ${miss.join(', ')}` : 'GSTIN, PAN, LUT number and bank account are filled', ok: miss.length === 0 && noBank === 0, blocking: true, link: '/settings' },
+        { key: 'company', label: 'Company details on invoices', detail: miss.length ? `Missing in Company settings: ${miss.join(', ')}` : 'GSTIN, PAN and bank account are filled', ok: miss.length === 0 && noBank === 0, blocking: true, link: '/settings' },
         { key: '2fa', label: 'Two-step login for Admins', detail: `${adm2} of ${adm} Admin logins have it on`, ok: adm > 0 && adm2 === adm, blocking: false, link: '/admin/users' },
         { key: 'roles', label: 'Every active login has a role', detail: `${noRole} active logins without a role`, ok: noRole === 0, blocking: true, link: '/admin/users' },
         { key: 'gst', label: 'Indian customers have a GSTIN', detail: `${noGst} Indian customers without a GSTIN`, ok: noGst === 0, blocking: false, link: '/customers' },

@@ -31,12 +31,12 @@ export function DocsMissingNote({ state, ffId, partyId, docsTo }: {
 }
 
 /** The "Docs missing" cell of a proforma row: a green "All in", or the count with the list beside it. Empty for other rows. */
-export function DocsMissingCell({ row }: { row: DocsMissingRow | undefined }) {
+export function DocsMissingCell({ row, to }: { row: DocsMissingRow | undefined; /** where the papers are added */ to?: string | null }) {
   if (!row) return <span className="text-muted">—</span>
   if (row.missing.length === 0) return <span className="text-[12px] font-semibold text-ok" title={row.kycNote ? `${row.kycNote} (not holding the Tax Invoice)` : 'Every document is in'}>All in</span>
   return (
     <span className="block max-w-[16rem] text-[12px] leading-snug" title={`Missing: ${row.missing.join(', ')}`} data-testid="docs-missing-cell">
-      <b className="text-wa">{row.missing.length} missing</b>
+      {to ? <Link to={to} onClick={(e) => e.stopPropagation()} className="font-bold text-wa underline">{row.missing.length} missing</Link> : <b className="text-wa">{row.missing.length} missing</b>}
       <span className="block truncate text-muted">{row.missing.join(', ')}</span>
     </span>
   )

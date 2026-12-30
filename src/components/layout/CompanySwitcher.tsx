@@ -5,6 +5,7 @@ import { companyCode } from '../../lib/company'
 import { staffLabel } from '../../lib/rbac'
 import { useAuthStore } from '../../store/useAuthStore'
 import { useUiStore } from '../../store/useUiStore'
+import { letGo, typedAndUnsaved } from '../../lib/leaveGuard'
 
 /** Top-bar company switcher. Same behaviour as before (including the unsaved-changes guard); only the look changed. */
 export function CompanySwitcher() {
@@ -22,7 +23,11 @@ export function CompanySwitcher() {
   const pick = async (id: string) => {
     setOpen(false)
     if (id === activeCompanyId) return
-    if (unsavedChanges > 0 && !window.confirm(`You have ${unsavedChanges} unsaved change${unsavedChanges === 1 ? '' : 's'}. Switch company and discard them?`)) return
+    const n = unsavedChanges
+    if (n > 0 || typedAndUnsaved()) {
+      if (!window.confirm(`You have ${n > 1 ? `${n} unsaved changes` : 'unsaved changes'}. Switch company and discard them?`)) return
+      letGo()
+    }
     await setActiveCompany(id)
   }
 

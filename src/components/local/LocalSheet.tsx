@@ -6,6 +6,7 @@ import { RateView } from './RateView'
 import { RateEdit } from './RateEdit'
 import { LocalHistory } from './LocalHistory'
 import { useCompanyKind } from '../../lib/company'
+import { letGo, typedAndUnsaved } from '../../lib/leaveGuard'
 import { loadAgreementDiffs, loadSheet, portName, type Dir, type LcAgreementDiff, type LcPort, type LcSheet, type LcWho } from '../../lib/localCharges'
 
 /** One port, one direction: the standard rates, or one customer's. View, edit, history. */
@@ -29,7 +30,7 @@ export function LocalSheet({ port, dir, setDir, party, ports, onSaved, right, af
         <div className="min-w-0"><h2 className="text-[18px] font-semibold text-text">{portName(here.port.name)}{party && !oneSide ? `, ${dir.toLowerCase()}` : ''}{party && oneSide ? `, ${party.name}` : ''}</h2>
           <p className="text-[14px] text-text-muted">{party ? (own.length && here.rows.every((r) => r.own && r.std_amount == null && !Object.keys(r.std_amounts).length) ? <>Rates of this {agent ? 'agent' : 'customer'}{own[0].own_from ? ` from ${fmtDate(own[0].own_from)}` : ''}{ends ? ` until ${fmtDate(ends)}` : ''}.</> : own.length ? <>Coloured = agreed with this {agent ? 'agent' : 'customer'}{ends ? `, until ${fmtDate(ends)}` : ''}. The rest follow the standard rates by themselves.</> : 'No own rates here. Invoices use the standard ones.')
             : here.from ? `From ${fmtDate(here.from)}. Older rates stay for older bookings.` : 'No rates yet.'}{here.next ? ` The next change starts on ${fmtDate(here.next)}.` : ''}</p></div>
-        <div className="flex flex-wrap items-center gap-2 max-md:w-full">{right}{!oneSide && <DirSeg dir={dir} onChange={(d) => { if (!edit || window.confirm('Leave without saving the rates you typed?')) setDir(d) }} />}</div>
+        <div className="flex flex-wrap items-center gap-2 max-md:w-full">{right}{!oneSide && <DirSeg dir={dir} onChange={(d) => { if (!edit || !typedAndUnsaved()) setDir(d); else if (window.confirm('Leave without saving the rates you typed?')) { letGo(); setDir(d) } }} />}</div>
       </div>
       {edit ? <RateEdit key={here.stamp + edit} s={here} party={party} start={edit} ports={ports} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); void load(); onSaved?.() }} /> : <>
         {empty ? <div className="rounded-card border border-dashed border-border px-4 py-8 text-center text-[14px] text-text" data-testid="lc-empty">No {dir.toLowerCase()} charges for {portName(here.port.name)} yet. Local invoices for it are typed by hand until there are.</div> : <RateView s={here} own={!!party} />}

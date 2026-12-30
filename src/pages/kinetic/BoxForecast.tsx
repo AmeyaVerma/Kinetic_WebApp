@@ -4,7 +4,7 @@ import { CsvButton } from '../../components/ui/CsvButton'
 import { fmtDate } from '../../lib/dates'
 import { NotSwitchedOn } from './KlState'
 import { klRpc } from './klRelease'
-import { sizeWord } from './klBalance'
+import { oneGroup, sizeWord } from './klBalance'
 import { rowKeys } from '../../lib/tabArrows'
 import '../../styles/kinetic-forecast.css'
 
@@ -47,6 +47,17 @@ export function mergeBySize(rows: ForecastRow[], size: string): ForecastRow[] {
   return [...m.values()].sort((a, b) => (a.short_on ? 0 : 1) - (b.short_on ? 0 : 1) || (a.short_on ?? '').localeCompare(b.short_on ?? '') || a.bal_14 - b.bal_14 || a.port.localeCompare(b.port))
 }
 
+/** One row for one kind of box at a port, however its type was typed; the lowest day and the day it runs short are read again from the days added up. */
+export function joinForecast(rows: ForecastRow[]): ForecastRow[] {
+  const by = new Map<string, ForecastRow[]>()
+  for (const x of rows) { const r = { ...x, size_group: oneGroup(x.size_group), days: x.days ?? [] }, k = `${r.port}|${r.size_group}`; by.set(k, [...(by.get(k) ?? []), r]) }
+  return [...by.values()].map((l) => {
+    if (l.length === 1) return l[0]
+    const o = mergeBySize(l, l[0].size_group)[0], bals = o.days.map((d) => d.bal)
+    return bals.length ? { ...o, lowest: Math.min(...bals), short_on: [...o.days].sort((a, b) => a.d.localeCompare(b.d)).find((d) => d.bal < 0)?.d ?? null } : o
+  })
+}
+
 export function BoxForecast() {
   const [rows, setRows] = useState<ForecastRow[] | null>(null)
   const [missing, setMissing] = useState(false)
@@ -58,7 +69,7 @@ export function BoxForecast() {
   const load = useCallback(async (t: number) => {
     const r = await klRpc('kl_box_forecast', { p_turnaround: t })
     setMissing(r.missing); setError(r.missing ? null : r.error)
-    setRows(((r.data as ForecastRow[] | null) ?? []).map((x) => ({ ...x, days: x.days ?? [] })))
+    setRows(joinForecast((r.data as ForecastRow[] | null) ?? []))
   }, [])
   useEffect(() => { void load(turn) }, [load, turn])
 

@@ -7,6 +7,7 @@ import { Card } from '../ui/Card'
 import { Tabs } from '../ui/Tabs'
 import { Loading } from '../ui/Loading'
 import { EmptyState } from '../ui/EmptyState'
+import { useRoom } from './useRoom'
 import { useWideReview } from '../../pages/rks/useWideReview'
 import { useApprovalPlay, type RowPlay } from '../../pages/rks/useApprovalPlay'
 import type { ApprovalPlay } from '../../lib/doneMotion'
@@ -64,6 +65,7 @@ export function ApprovalBoard<T extends ApprovalBase>({ title, subtitle, name, l
   const beside = phone ? null : open ?? by[tab][0] ?? null
 
   const { wide, onWide, panel } = useWideReview(beside?.id)
+  const room = useRoom()
 
   // the open one is a step in the browser's history, so Back on a phone closes it and stays on the list
   const nav = useNavigate()
@@ -98,15 +100,15 @@ export function ApprovalBoard<T extends ApprovalBase>({ title, subtitle, name, l
       {rows === null ? <div className="py-16"><Loading /></div>
         : err ? <Card className="p-5"><p role="alert" className="text-fs-body text-danger">{problem(err)}</p></Card>
           : (
-            <div className={`grid grid-cols-1 gap-4 lg:items-start ${wide ? '' : 'lg:grid-cols-[minmax(300px,380px)_minmax(0,1fr)]'}`}>
+            <div ref={room} className={`grid grid-cols-1 gap-4 lg:items-start ${wide ? '' : 'lg:grid-cols-[minmax(300px,380px)_minmax(0,1fr)]'}`}>
               <Card className={`overflow-hidden ${wide ? 'lg:hidden' : ''}`}>
                 {list.length === 0 ? <EmptyState title={empty[tab][0]} hint={empty[tab][1]} /> : (
-                  <ul ref={row.box} tabIndex={0} aria-label={listLabel} className="divide-y divide-[color:var(--row-line)] lg:max-h-[calc(100vh-13rem)] lg:overflow-y-auto" data-testid="approval-list">
+                  <ul ref={row.box} tabIndex={0} aria-label={listLabel} className="divide-y divide-[color:var(--row-line)] lg:max-h-[var(--room,calc(100vh-13rem))] lg:overflow-y-auto" data-testid="approval-list">
                     {list.map(({ r, play }) => drawRow({ r, play, on: !play && !phone && beside?.id === r.id, onOpen: () => show(r) }))}
                   </ul>
                 )}
               </Card>
-              {beside && <div ref={panel} className={`sticky top-4 hidden min-h-[520px] scroll-mt-2 lg:block ${wide ? 'h-[calc(100vh-1.5rem)]' : 'h-[calc(100vh-7rem)]'}`}>{review({ r: beside, wide, onWide, full: false, onClose: close, onDone: (...a) => void done(beside, ...a), onSay: setSaid })}</div>}
+              {beside && <div ref={panel} className={`sticky top-4 hidden scroll-mt-2 lg:block ${wide ? 'h-[calc(100vh-1.5rem)] min-h-[380px]' : 'h-[var(--room,calc(100vh-16rem))]'}`}>{review({ r: beside, wide, onWide, full: false, onClose: close, onDone: (...a) => void done(beside, ...a), onSay: setSaid })}</div>}
             </div>
           )}
       {/* drawn on the page itself, not inside a card, so nothing around it can cut it off on a phone */}

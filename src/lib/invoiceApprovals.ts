@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
+import { create } from 'zustand'
 import { supabase } from './supabaseClient'
+import { useAuthStore } from '../store/useAuthStore'
+import { onceAWhile } from './coalesce'
 import { useCompanyKind } from './company'
 import { approvalStates, type ApprovalBase, type ApprovalKind, type ApprovalRequest, type ApprovalState } from './invoiceApprovalStates'
 
@@ -98,10 +101,10 @@ export async function preApprove(r: ApprovalRequest, on: boolean, comment = ''):
 export const canPreApprove = (r: ApprovalRequest): boolean => !!r.can_comment && !r.pre_at
 
 /** What the person reads right after deciding. */
-export function decisionLine(r: ApprovalRequest, d: Decision, forName?: string): string {
+export function decisionLine(r: ApprovalRequest, d: Decision, comment = '', forName?: string): string {
   const doc = `${r.doc_kind} ${d.number ?? r.ref ?? ''}`.trim()
   if (d.result === 'closed') return d.message ?? 'This invoice is no longer waiting.'
-  if (d.result === 'rejected') return `${doc} is rejected. ${shortName(r.sent_by ?? 'Accounts')} is told, with your comment.`
+  if (d.result === 'rejected') return `${doc} is rejected. ${shortName(r.sent_by ?? 'Accounts')} is told${comment.trim() ? ', with your comment.' : '. You wrote no comment.'}`
   if (d.result === 'next') return `${doc} is approved ${forName ? `for ${forName}` : 'by you'}. It still needs ${(d.next ?? '').split(' and ').map(shortName).join(' and ')}.`
   if (d.problem) return `${doc} is fully approved, but could not be created: ${d.problem}`
   return r.doc_kind === 'Proforma' ? `${doc} is fully approved. It can go to the customer.` : `${doc} is fully approved and is final.`
@@ -141,23 +144,33 @@ export function useApprovalState(invoiceId: string | null | undefined, stamp: un
   return { state, reload: load }
 }
 
-/** How many invoices wait for the signed-in person: the number on the menu. Read on load, after each decision, on coming back to the tab,
-    and every two minutes while the tab is open. */
-export function useInvoiceApprovalCount(): number {
-  const rks = ['rks', 'kinetic'].includes(useCompanyKind())
-  const [n, setN] = useState(0)
+/* How many invoices wait for the signed-in person: one number, read once for the menu, Home and every page that shows it (kr/073). Read on load, after each
+   decision, on coming back to the tab, and every two minutes while the tab is open. */
+const useCount = create<{ of: string; n: number | null | undefined }>(() => ({ of: '', n: undefined }))
+const once = onceAWhile(async (of) => {
+  const { data, error } = await supabase.rpc('rks_invoice_approval_count')
+  if ((useAuthStore.getState().activeCompanyId ?? '') === of) useCount.setState({ of, n: error ? null : Number(data ?? 0) })
+  return !error
+})
+const readCount = (again: boolean) => { if (document.visibilityState === 'visible') once(useAuthStore.getState().activeCompanyId ?? '', again) }
+let watching = 0, stopCount: (() => void) | null = null
+/** undefined while loading, null when it could not be read. `wait`: the menu's number lets the page load first. */
+export function useSharedInvoiceCount(on: boolean, wait = 0): number | null | undefined {
+  const company = useAuthStore((s) => s.activeCompanyId)
   useEffect(() => {
-    if (!rks) { setN(0); return }
-    let live = true
-    const read = () => {
-      if (document.visibilityState !== 'visible') return
-      void Promise.resolve(supabase.rpc('rks_invoice_approval_count')).then(({ data, error }) => { if (live) setN(error ? 0 : Number(data ?? 0)) }, () => undefined)
+    if (!on) return
+    if (!watching++) {
+      const again = () => readCount(true), t = setInterval(again, 120_000)
+      window.addEventListener(CHANGED, again); document.addEventListener('visibilitychange', again)
+      stopCount = () => { clearInterval(t); window.removeEventListener(CHANGED, again); document.removeEventListener('visibilitychange', again) }
     }
-    const first = setTimeout(read, 1200)
-    const t = setInterval(read, 120_000)
-    window.addEventListener(CHANGED, read)
-    document.addEventListener('visibilitychange', read)
-    return () => { live = false; clearTimeout(first); clearInterval(t); window.removeEventListener(CHANGED, read); document.removeEventListener('visibilitychange', read) }
-  }, [rks])
-  return n
+    const first = setTimeout(() => readCount(false), wait)
+    return () => { clearTimeout(first); if (!--watching) { stopCount?.(); stopCount = null } }
+  }, [on, company, wait])
+  const c = useCount()
+  return on && c.of === (company ?? '') ? c.n : undefined
+}
+/** The number on the menu. */
+export function useInvoiceApprovalCount(): number {
+  return useSharedInvoiceCount(['rks', 'kinetic'].includes(useCompanyKind()), 1200) ?? 0
 }

@@ -8,12 +8,17 @@ import { useDataStore } from '../../store/useDataStore'
 import { useCurrentUser } from '../../store/useAuthStore'
 import type { Booking } from '../../lib/types'
 import { useFieldBinding } from './BookingEditContext'
+import { igmDateProblem, igmNoProblem } from '../../lib/igmDue'
+import { todayIst } from '../rks-booking/ui'
 import { MasterPicker as SharedMasterPicker } from '../masters/MasterPicker'
 import {
   fieldsForSection,
   type BookingSection,
   type BookingDocumentFieldSpec,
 } from '../../lib/bookingDocumentFields'
+
+/** A short line under the IGM boxes; the save itself is not stopped. */
+const igmSays = (key: string, v: unknown): string | null => (key === 'igmNo' ? igmNoProblem(String(v ?? '')) : key === 'igmDate' ? igmDateProblem(String(v ?? ''), todayIst()) : null)
 
 /**
  * The booking fields that exist so the generated documents have something to
@@ -187,6 +192,7 @@ export function DocumentFieldsSection({
               )
             )}
 
+            {igmSays(f.key, valueOf(f)) && <span className="block text-[12px] font-medium text-wa" role="status">{igmSays(f.key, valueOf(f))}</span>}
             <span className="block text-[10px] text-muted">{f.usedBy}</span>
           </label>
   )

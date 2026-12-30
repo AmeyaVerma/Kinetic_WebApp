@@ -11,6 +11,8 @@ import { useCurrentUser } from '../../store/useAuthStore'
 import { mailtoLink } from '../../lib/jobOrder'
 import type { Booking } from '../../lib/types'
 import { withCheckLine } from '../../lib/send'
+import { mailList, mailNote, unknownMails } from '../../lib/typedChecks'
+import { Hint } from '../ui/Hint'
 import { systemCheckLine, type CheckLine } from '../../lib/systemCheck'
 import { blockReason, useKlBookingGate } from '../../lib/kycBlock'
 import { loadBookingBoxes } from '../../pages/kinetic/klBookings'
@@ -65,6 +67,8 @@ function KlMailDialog({ booking, kind, onClose }: { booking: Booking; kind: KlMa
   const [tpl, setTpl] = useState<KlMailTemplate | null>(null)
   const [facts, setFacts] = useState<KlMailFacts | null>(null)
   const [extraTo, setExtraTo] = useState('')
+  // the addresses saved in Master data for the parties of this booking, to press instead of typing
+  const [saved, setSaved] = useState<{ who: string; mail: string }[]>([])
   const [to, setTo] = useState('')
   const [cc, setCc] = useState('')
   const [subject, setSubject] = useState('')
@@ -122,6 +126,27 @@ function KlMailDialog({ booking, kind, onClose }: { booking: Booking; kind: KlMa
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [booking.dbId, kind])
 
+  useEffect(() => {
+    let live = true
+    void (async () => {
+      const names: [string, string][] = ([['Consignee', booking.consignee], ['Notify party', booking.notifyParty], ['Shipper', booking.shipper]] as [string, string | null | undefined][])
+        .map(([w, n]): [string, string] => [w, (n ?? '').split('\n')[0].trim()]).filter(([, n]) => !!n)
+      const ids: [string, string][] = ([['Customer', booking.bookingPartyId], ['CHA', booking.chaId]] as [string, string | null | undefined][]).filter((x): x is [string, string] => /^[0-9a-f-]{36}$/i.test(x[1] ?? ''))
+      const pick = 'id, legal_name, email', none = Promise.resolve({ data: [] })
+      const [a, b] = await Promise.all([
+        names.length ? supabase.from('parties').select(pick).in('legal_name', names.map((x) => x[1])).not('email', 'is', null).limit(50) : none,
+        ids.length ? supabase.from('parties').select(pick).in('id', ids.map((x) => x[1])).not('email', 'is', null) : none,
+      ])
+      type P = { id: string; legal_name: string; email: string }
+      const out = new Map<string, string>()
+      const add = (who: string, l: P[]) => { for (const p of l) for (const m of mailList(p.email)) if (!mailNote(m) && !out.has(m.toLowerCase())) out.set(m.toLowerCase(), who) }
+      for (const [w, n] of names) add(w, ((a.data ?? []) as P[]).filter((p) => p.legal_name === n))
+      for (const [w, id] of ids) add(w, ((b.data ?? []) as P[]).filter((p) => p.id === id))
+      if (live) setSaved([...out].map(([mail, who]) => ({ mail, who })))
+    })().catch(() => undefined)
+    return () => { live = false }
+  }, [booking.consignee, booking.notifyParty, booking.shipper, booking.bookingPartyId, booking.chaId])
+
   // build the mail once; staff can change every box afterwards
   useEffect(() => {
     if (!tpl || !facts) return
@@ -141,13 +166,17 @@ function KlMailDialog({ booking, kind, onClose }: { booking: Booking; kind: KlMa
     try { await navigator.clipboard.writeText(`${subject}\n\n${body}`); setCopied(true) } catch { setCopied(false) }
   }
   const ready = !!tpl && !!facts
+  const badMail = mailNote(to) ?? mailNote(cc)
+  const known = [...saved.map((x) => x.mail), ...mailList(tpl?.to), ...mailList(tpl?.cc), ...mailList(extraTo)]
+  const strange = unknownMails(to, known)
+  const offer = saved.filter((x) => !mailList(to).some((m) => m.toLowerCase() === x.mail))
   return (
     <Modal open onClose={onClose} wide title={`Send ${meta.label}`} subtitle={`${booking.bookingRef} · ${meta.who}`}
       footer={(
         <>
           <Button variant="ghost" onClick={onClose}>Close</Button>
           <Button variant="secondary" disabled={!ready || !subject.trim() || !body.trim()} onClick={() => void copy()}>{copied ? 'Copied' : 'Copy the text'}</Button>
-          <Button disabled={!ready || !to.trim() || !subject.trim() || !body.trim()} why={to.trim() ? undefined : 'Type who the mail goes to'} onClick={openOutlook}><Mail size={14} /> Open in Outlook</Button>
+          <Button disabled={!ready || !to.trim() || !!badMail || !subject.trim() || !body.trim()} why={!to.trim() ? 'Type who the mail goes to' : badMail ?? undefined} onClick={openOutlook}><Mail size={14} /> Open in Outlook</Button>
         </>
       )}>
       {!ready ? <p className="text-sm text-muted">Loading…</p> : (
@@ -157,9 +186,14 @@ function KlMailDialog({ booking, kind, onClose }: { booking: Booking; kind: KlMa
           )}
           <label className="block text-[11px] text-muted">To (separate with ;)
             <TextInput className="mt-1" value={to} onChange={(e) => setTo(e.target.value)} placeholder="name@company.com" />
+            <Hint text={mailNote(to)} />
+            {strange.length > 0 && <span className="mt-1 block text-[12px] text-muted" data-testid="kl-send-unknown">{strange.join(', ')} {strange.length === 1 ? 'is' : 'are'} not saved for a party of this booking. Check before you send.</span>}
           </label>
+          {offer.length > 0 && <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted" data-testid="kl-send-saved">Saved:
+            {offer.map((x) => <button key={x.mail} type="button" className="rounded-badge border border-line px-2 py-1 text-[12px] font-medium text-link hover:bg-surface-2" onClick={() => setTo((t) => [...mailList(t), x.mail].join('; '))}>{x.who}: {x.mail}</button>)}</div>}
           <label className="block text-[11px] text-muted">Cc
             <TextInput className="mt-1" value={cc} onChange={(e) => setCc(e.target.value)} />
+            <Hint text={mailNote(cc)} />
           </label>
           <label className="block text-[11px] text-muted">Subject
             <TextInput className="mt-1" value={subject} onChange={(e) => setSubject(e.target.value)} />

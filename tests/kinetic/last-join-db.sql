@@ -47,7 +47,7 @@ begin
     for i in 1..4 loop
       select to_jsonb(u) into j from rks_unbilled() u where u.booking_id = f[i]; g := rks_booking_glance(f[i]) -> 'to_invoice';
       perform pg_temp.eq('freight ' || i || ' on the list of Accounts', (j is not null)::text, (i <> 3)::text);
-      perform pg_temp.eq('freight ' || i || ' on its page', g::text, case when i < 3 then jsonb_build_object('part', j ->> 'missing_part', 'proforma', i = 2)::text end);
+      perform pg_temp.eq('freight ' || i || ' on its page', g::text, case when i < 3 then jsonb_build_object('part', j ->> 'missing_part', 'proforma', i = 2, 'proforma_parts', case when i = 2 then '["freight"]'::jsonb else '[]'::jsonb end)::text end);
     end loop;
     select to_jsonb(u) into j from rks_unbilled() u where u.booking_id = nv; g := kl_booking_glance(nv);
     perform pg_temp.eq('NVOCC closed', g ->> 'closed', 'true'); perform pg_temp.eq('NVOCC page and list', g -> 'to_invoice' ->> 'part', j ->> 'missing_part'); perform pg_temp.eq('NVOCC list', j ->> 'missing_part', 'both');

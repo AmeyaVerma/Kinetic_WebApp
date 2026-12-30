@@ -58,7 +58,7 @@ select flow.book('Chitra', 'New booking, import, 2 containers', 'imp', jsonb_bui
   'line_id', flow.val('line'), 'line_name', 'FLOW DAY LINE', 'agent_ref', flow.val('agent'), 'agent_name', 'FLOW DAY AGENT', 'mbl_freight_terms', 'Collect', 'hbl_freight_terms', 'Collect', 'free_days', 14),
   jsonb_build_object('containers', jsonb_build_array(jsonb_build_object('type', '40HC', 'no', flow.val('c1')), jsonb_build_object('type', '40HC', 'no', flow.val('c2'))), 'received_on', flow.val('d26'), 'note', 'Made by the flow test'));
 select flow.look('It has its number, both containers and the voyage''s dates', $$select concat_ws(' ', ref ~ '^RKSF', number_of_containers, (select count(*) from public.ff_containers c where c.ff_shipment_id = s.id), public.rks_ist_date(pol_etd)) from public.ff_shipments s where id = '{imp}'$$, 't 2 2 {d24}');
-select flow.refused('Sudarshan', 'make a booking', $$select id from public.rks_new_booking('{"booking_type":"Import","mode":"Sea FCL"}', '{}')$$, '%do not have access%');
+select flow.refused('Sudarshan', 'make a booking', $$select id from public.rks_new_booking('{"booking_type":"Import","mode":"Sea FCL","mbl_freight_terms":"Prepaid","hbl_freight_terms":"Prepaid"}', '{}')$$, '%do not have access%');
 select flow.does('Chitra', 'types the line booking no.', $$update public.ff_shipments set line_booking_no = 'FLOWLB0001' where id = '{imp}' returning line_booking_no$$, null, 'FLOWLB0001');
 select flow.does('Chitra', 'types the HBL and MBL numbers and dates', $$update public.ff_shipments set hbl_no = 'FLOWHBL000001', mbl_no = 'FLOWMBL000001', hbl_date = '{d24}', mbl_date = '{d24}' where id = '{imp}' returning hbl_no$$);
 select flow.does('Chitra', 'uploads the HBL', $$select public.add_ff_doc_file('{imp}', 'HBL', '{tenant}/{imp}/hbl.pdf', 'hbl.pdf', 1000, 'application/pdf')$$);
@@ -139,9 +139,9 @@ select flow.does('Sudarshan', 'issues it, no approval asked', $$select public.cr
 select flow.refused('Sudarshan', 'be paid more than what is left after the credit note', flow.pay('ad', 11800, 0, 'FLOWUTR0000000004'), '%more than the balance due (10620.00)%');
 select flow.does('Sudarshan', 'records the rest, 60 paise short', flow.pay('ad', 10619.4, 0, 'FLOWUTR0000000004'), null, '%"paid": true%');
 select flow.look('Paid everywhere: invoice, balance, booking, Receivables, customer check', $$select concat_ws(' ', (select status from public.invoices where id = '{ad}'), public._invoice_balance('{ad}'), public._note_adjust('{ad}') + 11800 - public._invoice_settled('{ad}'))$$, 'Paid 0.00 0.00');
-select flow.does('Siddharth', 'sees nothing open in Receivables or on the ledger', $$select concat_ws(' ', (select count(*) from public.receivables_ageing() where party_id = '{party1}'), (select count(*) from public.fin_staff_ar('open', null, null) where party like 'ZEPHYRA%'), (public.rks_customer_check('{party1}') ->> 'outstanding'),
+select flow.does('Siddharth', 'sees nothing open in Receivables or on the ledger', $$select concat_ws(' ', (select count(*) from public.receivables_ageing() where party_id = '{party1}'), (select count(*) from public.fin_staff_ar('open', null, null) where party like 'ZEPHYRA%'), trim_scale((public.rks_customer_check('{party1}') ->> 'outstanding')::numeric),
    (select coalesce(sum((d ->> 'open_amount')::numeric), 0) from jsonb_array_elements(public.party_ledger('{party1}') -> 'docs') d), (select pay_status from public.rks_booking_pay_status(array['{imp}'::uuid])), (public.ff_payment_summary('{imp}') ->> 'state'), (select count(*) from public.rks_invoice_report() where party_id = '{party1}' and balance > 0),
-   (select coalesce(sum((i ->> 'open')::numeric), 0) from jsonb_array_elements(public.md_company_report() -> 'invoices') i where i ->> 'party' like 'ZEPHYRA%'))$$, null, '0 0 0.00 0.00 Paid paid 0 0.00');
+   (select coalesce(sum((i ->> 'open')::numeric), 0) from jsonb_array_elements(public.md_company_report() -> 'invoices') i where i ->> 'party' like 'ZEPHYRA%'))$$, null, '0 0 0 0.00 Paid paid 0 0.00');
 select flow.refused('Chitra', 'release the DO on a credit note alone', flow.tick('imp', 'imp_do_release_cha', flow.val('today')), 'DO not released. An Admin has to say yes to the credit note first: CN%');
 select flow.refused('Sudarshan', 'say that yes himself', $$select public.rks_credit_note_say_yes('{cn}')$$, 'Only an Admin%');
 select flow.does('Capt', 'finds the credit note waiting', $$select jsonb_array_length(public.rks_credit_notes_for_do()) from (select 1) x where public.rks_credit_notes_for_do()::text like '%{cn}%'$$, null, '%');
@@ -207,8 +207,9 @@ select flow.look('Its invoice is open again by that amount', $$select status || 
 \echo == 2. ICD IMPORT: Prepaid on the HBL, each container counts from its own arrival ==
 select flow.book('Chitra', 'New booking, import to an ICD, numbers not known yet', 'icd', jsonb_build_object('booking_type', 'Import', 'customer_id', flow.val('party2'), 'customer_name', 'QUILLOTA TRADING PRIVATE LIMITED', 'booking_party_id', flow.val('party2'),
   'origin', 'Shanghai', 'port_of_loading', 'Shanghai', 'destination', 'Nhava Sheva', 'fpod', 'ICD TUMB', 'vessel_name', 'FLOW DAY VESSEL', 'vessel_id', flow.val('vessel'), 'voyage_id', flow.val('voyage'), 'voyage_no', 'V001E',
-  'line_id', flow.val('line'), 'line_name', 'FLOW DAY LINE', 'agent_ref', flow.val('agent'), 'agent_name', 'FLOW DAY AGENT', 'hbl_freight_terms', 'Prepaid', 'free_days', 14),
+  'line_id', flow.val('line'), 'line_name', 'FLOW DAY LINE', 'agent_ref', flow.val('agent'), 'agent_name', 'FLOW DAY AGENT', 'mbl_freight_terms', 'Prepaid', 'hbl_freight_terms', 'Prepaid', 'free_days', 14),
   jsonb_build_object('containers', '[{"type":"20GP"},{"type":"20GP"}]'::jsonb, 'received_on', flow.val('d26')));
+select flow.does('Siddharth', 'an older booking: its MBL terms were never filled', $$update public.ff_shipments set mbl_freight_terms = null where id = '{icd}' returning 1$$);
 select flow.keep('i1', (select id::text from public.ff_containers where ff_shipment_id = flow.val('icd')::uuid order by id limit 1)), flow.keep('i2', (select id::text from public.ff_containers where ff_shipment_id = flow.val('icd')::uuid order by id desc limit 1))\g /dev/null
 select flow.refused('Dhananjay', 'move a container with no number to another booking', $$update public.ff_containers set ff_shipment_id = '{imp}' where id = '{i1}' returning id$$, 'Only an Admin can move a container%');
 select flow.does('Chitra', 'types the container numbers', $$with u as (update public.ff_containers set container_no = case id when '{i1}' then '{c3}' else '{c4}' end where id in ('{i1}', '{i2}') returning 1) select count(*) from u$$, null, '2');
@@ -251,9 +252,10 @@ select flow.book('Chitra', 'uses the same container on a new booking after that'
 
 \echo
 \echo == 3. EXPORT ==
+select flow.refused('Chitra', 'a new booking without its HBL freight terms', $$select id from public.rks_new_booking('{"mode":"Sea FCL","booking_type":"Export","mbl_freight_terms":"Prepaid"}'::jsonb, '{}'::jsonb)$$, 'Choose the HBL freight terms%');
 select flow.book('Chitra', 'New booking, export, 1 container', 'exp', jsonb_build_object('booking_type', 'Export', 'customer_id', flow.val('party1'), 'customer_name', 'ZEPHYRA TRADING PRIVATE LIMITED', 'booking_party_id', flow.val('party1'),
   'origin', 'Nhava Sheva', 'port_of_loading', 'Nhava Sheva', 'destination', 'Shanghai', 'fpod', 'Shanghai', 'vessel_name', 'FLOW DAY VESSEL', 'vessel_id', flow.val('vessel'), 'voyage_id', flow.val('voyage_x'), 'voyage_no', 'V002W',
-  'line_id', flow.val('line'), 'line_name', 'FLOW DAY LINE', 'agent_ref', flow.val('agent'), 'agent_name', 'FLOW DAY AGENT', 'mbl_freight_terms', 'Prepaid'),
+  'line_id', flow.val('line'), 'line_name', 'FLOW DAY LINE', 'agent_ref', flow.val('agent'), 'agent_name', 'FLOW DAY AGENT', 'mbl_freight_terms', 'Prepaid', 'hbl_freight_terms', 'Prepaid'),
   jsonb_build_object('containers', jsonb_build_array(jsonb_build_object('type', '40HC', 'no', flow.val('c5'))), 'received_on', flow.val('d4'), 'cutoff', flow.val('n2') || 'T23:59:00+05:30'));
 select flow.does('Chitra', 'types the line booking no.', $$update public.ff_shipments set line_booking_no = 'FLOWLB0003' where id = '{exp}' returning 1$$);
 select flow.does('Dhananjay', 'types empty pickup', flow.boxes('exp', 'empty_pickup_on', flow.val('d3')), null, '1');

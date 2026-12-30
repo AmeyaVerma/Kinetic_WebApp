@@ -5,7 +5,7 @@ import type { Booking } from '../../../lib/types'
 import { buildBlSnapshot, type CompanySettingsLite } from '../../../lib/pdf/buildBlSnapshot'
 import type { BlSnapshot } from '../../../lib/pdf/blSnapshot'
 import { consigneeBox, notifyBox } from '../../../lib/pdf/blRoute'
-import { blLane, portLocode, type PortRow } from '../../../lib/pdf/klBlNumber'
+import { blLane, blNumberLaneProblem, portLocode, type PortRow } from '../../../lib/pdf/klBlNumber'
 import { KL_SELF_DELIVERY_AGENT } from '../../../lib/pdf/klBlCargo'
 import { agentBoxText } from '../../../lib/pdf/docVersions'
 import type { BlEdits } from '../../../lib/pdf/klBlEdits'
@@ -14,6 +14,9 @@ import { ownPortAt, type OwnPort } from '../../../lib/klOwnPorts'
 import { todayIst } from '../../../pages/kinetic/klHomeData'
 import { loadOwnPorts } from '../useOwnPorts'
 import { useDataStore } from '../../../store/useDataStore'
+import { readKlBoxes } from '../../../lib/klBoxesRead'
+import type { BoxDays } from '../../../lib/blWarn'
+import { fleetType } from '../../../lib/pdf/klBlCargo'
 
 export interface KlBlRow {
   id: string; role: 'House' | 'Master'; bl_number: string | null; bl_type: BlType; print_mode: 'Original' | 'Scan'
@@ -34,15 +37,30 @@ export interface BlChecks {
   bls: { bl_id: string; sob: string | null; sob_problem: string | null; mto_pass: Stamp | null; sign: { state: 'none' | 'waiting' | 'approved' | 'changed' | 'rejected'; approval_id: string | null; asked_by: string | null; asked_at: string | null; by: string | null; at: string | null; reason: string | null } | null }[]
 }
 
-/** Gives a new BL its permanent number and creates the draft (Kinetic: KL + POL + POD + 6 digits; the database gives the running number). */
-export async function addKlBl(booking: Booking, role: 'House' | 'Master', by: string | null): Promise<{ id: string } | { error: string }> {
+/**
+ * Creates the draft with its permanent number (Kinetic: KL + POL + POD + 6 digits). `number`: the House BL number the booking already has, used instead of the next one;
+ * without it the database gives the running number. `seen`: how many House BLs the screen showed when it was pressed, so that two people never make one each.
+ */
+export async function addKlBl(booking: Booking, role: 'House' | 'Master', by: string | null, o: { number?: string | null; seen?: number } = {}): Promise<{ id: string } | { error: string }> {
   if (!booking.dbId) return { error: 'This booking is not saved yet.' }
   const { data: ports } = await supabase.from('sea_ports').select('id, name, code')
   // A port without a code stops here: no guess.
   const lane = blLane(booking, (ports as PortRow[] | null) ?? [])
   if ('problem' in lane) return { error: lane.problem }
-  const { data: no, error: noErr } = await supabase.rpc('next_kl_bl_number', { p_pol: lane.pol, p_pod: lane.pod })
-  if (noErr || typeof no !== 'string') return { error: noErr?.message ?? 'Could not get a BL number.' }
+  if (role === 'House' && o.seen !== undefined) {
+    const { data: there, error: e } = await supabase.from('bls').select('bl_number').eq('booking_id', booking.dbId).eq('role', 'House').neq('status', 'Cancelled')
+    if (e) return { error: 'The BLs of this booking could not be read just now. Nothing was made. Try again.' }
+    if (there.length > o.seen) return { error: `Somebody made House BL ${there.map((x) => (x as { bl_number: string | null }).bl_number).filter(Boolean).join(', ')} on this booking just now. Reload the page and look at it first.` }
+  }
+  let no = role === 'House' ? o.number : null
+  if (no) {
+    const wrong = blNumberLaneProblem(no, booking, (ports as PortRow[] | null) ?? [])
+    if (wrong) return { error: `${no} is for another port of loading or discharge than this booking. Correct the ports or the House BL number on the booking first.` }
+  } else {
+    const { data: next, error: noErr } = await supabase.rpc('next_kl_bl_number', { p_pol: lane.pol, p_pod: lane.pod })
+    if (noErr || typeof next !== 'string') return { error: noErr?.message ?? 'Could not get a BL number.' }
+    no = next
+  }
   const { data, error } = await supabase.from('bls')
     .insert({ booking_id: booking.dbId, role, lifecycle: 'Draft', current_fields: {}, bl_number: no, bl_type: 'Draft', status: 'Draft', created_by: by })
     .select('id').single()
@@ -69,8 +87,8 @@ async function readLookups(booking: Booking): Promise<Source['lookups']> {
     if (r.address_raw) for (const n of [r.legal_name, r.display_name]) if (n) partyAddresses[n.trim().toUpperCase()] ??= r.address_raw
   }
   for (const r of (cr.data as { container_no: string; size: string | null; container_type: string | null }[] | null) ?? []) {
-    const size = (r.size ?? '').replace(/\D/g, '')
-    if (size && r.container_type) fleetTypes[r.container_no.toUpperCase()] = size + r.container_type.toUpperCase()
+    const t = fleetType(r.size, r.container_type)
+    if (t) fleetTypes[r.container_no.toUpperCase()] = t
   }
   return { partyAddresses, fleetTypes }
 }
@@ -94,7 +112,7 @@ export function buildKlBl(row: KlBlRow, s: Source, ports: (PortRow & { id: strin
   const b = s.booking, inIndia = (portLocode(b.pod, ports) ?? '').startsWith('IN')
   return buildBlSnapshot({
     booking: b, company: s.company, blNumber: row.bl_number ?? '', blType: row.bl_type, printMode: 'Original', useContainerSheet: false, issuedAt: o.issuedAt ?? null,
-    deliveryAgent: weDeliver(s) ? KL_SELF_DELIVERY_AGENT : s.agent || (!b.podAgentId && inIndia ? KL_SELF_DELIVERY_AGENT : ''), hsLines: s.hsLines, portNames: Object.fromEntries(ports.map((p) => [p.id, p.name])), kinetic: s.lookups, edits: o.edits ?? null,
+    deliveryAgent: weDeliver(s) ? KL_SELF_DELIVERY_AGENT : s.agent || (!b.podAgentId && inIndia ? KL_SELF_DELIVERY_AGENT : ''), hsLines: s.hsLines, portNames: Object.fromEntries(ports.map((p) => [p.id, p.name])), kinetic: { ...s.lookups, polInIndia: (portLocode(b.pol, ports) ?? '').startsWith('IN') }, edits: o.edits ?? null,
   })
 }
 
@@ -108,6 +126,13 @@ export function useKlBl(booking: Booking) {
   const [ports, setPorts] = useState<(PortRow & { id: string })[] | null>(null)
   const [source, setSource] = useState<Source | null>(null)
   const [failed, setFailed] = useState(false)
+  // the days the containers moved: the shipped on board date is compared with them. Not read: nothing is said
+  const [days, setDays] = useState<BoxDays[]>([])
+  useEffect(() => {
+    let live = true
+    if (dbId) void readKlBoxes(dbId).then((r) => { if (live) setDays(r.rows ?? []) }, () => {})
+    return () => { live = false }
+  }, [dbId])
 
   const reload = useCallback(async () => {
     if (!dbId) return
@@ -162,6 +187,6 @@ export function useKlBl(booking: Booking) {
     return s ? buildKlBl(row, s, ports ?? [], o) : null
   }, [source, ports])
 
-  return { ready, failed, bls, versions, checks, checksError, ports: ports ?? [], podInIndia, podIsOurs, reload, refresh, build }
+  return { ready, failed, bls, versions, checks, checksError, ports: ports ?? [], podInIndia, podIsOurs, days, reload, refresh, build }
 }
 export type KlBlData = ReturnType<typeof useKlBl>

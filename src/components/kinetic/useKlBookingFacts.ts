@@ -89,7 +89,8 @@ export function useKlBookingFacts(booking: Booking, enabled: boolean): KlBooking
       setDone(true)
     }, () => { if (live) setDone(true) })
     return () => { live = false }
-  }, [dbId, enabled, tick, histOn])
+  // read again too when the surveyor or a depot was saved on another tab
+  }, [dbId, enabled, tick, histOn, booking.surveyorRefId, booking.depotId, booking.emptyYardId])
 
   return useMemo<KlBookingFacts>(() => {
     const today = todayIstDay()
@@ -111,7 +112,7 @@ export function useKlBookingFacts(booking: Booking, enabled: boolean): KlBooking
     return {
       loaded: done && (st.loaded || !enabled), status, statusMissing: st.missing, boxes, cros, boxesMissing: !!box?.missing,
       cro, croState: cs, allocated, qty, boxLine: boxLine(qty, booking.containerType, booking.sizeOfContainer),
-      msdsPath: row?.msds_path ?? null, msdsMissing: missing, surveyorId: row?.surveyor_ref_id ?? row?.surveyor_id ?? null,
+      msdsPath: row?.msds_path ?? null, msdsMissing: missing, surveyorId: booking.surveyorRefId ?? row?.surveyor_ref_id ?? row?.surveyor_id ?? null,
       emptyYardId: row?.empty_yard_id ?? row?.depot_id ?? null, shippingLine: row?.shipping_line ?? null, holdReason: row?.hold_reason ?? null,
       hbl: hblNumber(bls, booking.hblNo), bls, invoices, release, made, latest, next, reload,
     }

@@ -15,7 +15,7 @@ import type { Shown } from '../../../lib/blShown'
 export const BL_KINDS: BlType[] = ['Draft', 'Original', 'Surrender', 'Seaway', 'Express']
 
 /** What is worked out on the screen itself: a line per check, with what puts it right. */
-export interface Own { id: string; title: string; ok: boolean; text: string; fix?: { label: string; run: () => void }; to?: { label: string; href: string } }
+export interface Own { id: string; title: string; ok: boolean; text: string; /** it may go out like this, but look first */ warn?: boolean; fix?: { label: string; run: () => void }; to?: { label: string; href: string } }
 
 const said = (s: { by: string | null; at: string | null; reason?: string | null }) => `${s.by ?? 'An Admin'}${s.at ? `, ${fmtDateTime(s.at)}` : ''}${s.reason ? `: ${s.reason}` : ''}`
 type Pop = 'ask' | 'pass' | 'decline' | 'mto' | 'reject' | 'send'
@@ -69,8 +69,8 @@ export function BlCheck({ booking, row, own, checks, checksError, kyc, admin, ca
         <div className="blm-seg">{(draft ? BL_KINDS : [type]).map((t) => <label key={t}><input type="radio" name="blm-type" value={t} checked={type === t} onChange={() => onType(t)} />{t}</label>)}</div>
       </fieldset>
       <ul>
-        {own.map((o) => <CheckRow key={o.id} id={o.id} mark={o.ok ? 'ok' : 'open'} title={o.title} text={o.text}
-          action={!o.ok && draft && (o.fix && canWrite ? <button type="button" className="blm-btn" aria-label={`${o.fix.label}: ${o.title}`} onClick={o.fix.run}>{o.fix.label}</button> : o.to ? <Link className="blm-btn" to={o.to.href}>{o.to.label}</Link> : undefined)} />)}
+        {own.map((o) => <CheckRow key={o.id} id={o.id} mark={!o.ok ? 'open' : o.warn ? 'warn' : 'ok'} title={o.title} text={o.text}
+          action={(!o.ok || o.warn) && draft && (o.fix && canWrite ? <button type="button" className="blm-btn" aria-label={`${o.fix.label}: ${o.title}`} onClick={o.fix.run}>{o.fix.label}</button> : o.to ? <Link className="blm-btn" to={o.to.href}>{o.to.label}</Link> : undefined)} />)}
         {row.role === 'House' && <CheckRow id="paid" mark={s.paid ? 'ok' : 'open'} fold title="Charges paid" text={paidText} after={asked && p?.problem ? `Asked by ${said(asked)}` : undefined} action={p?.problem && draft && (admin
           ? asked ? <>{btn('Decline', () => setPop('decline'))}{btn('Allow', () => void run(() => decideRelease(asked.id, true, me)))}</> : btn('Pass with a reason', () => setPop('pass'))
           : asked ? undefined : canWrite ? btn('Ask Admin', () => setPop('ask')) : undefined)} />}

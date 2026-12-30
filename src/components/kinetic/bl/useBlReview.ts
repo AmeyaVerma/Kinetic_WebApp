@@ -11,8 +11,9 @@ import type { Change } from '../../../lib/invoiceChanges'
 import { ownPortAt } from '../../../lib/klOwnPorts'
 import { todayIst } from '../../../pages/kinetic/klHomeData'
 import { buildKlBl, readSource, type BlChecks, type KlBlRow } from './useKlBl'
-import { blNow, ownChecks, type OwnCheck } from './ownChecks'
+import { blNow, otherHouses, ownChecks, type OwnCheck } from './ownChecks'
 import { serverLines } from './BlCheck'
+import { readKlBoxes } from '../../../lib/klBoxesRead'
 
 /** One line of what the Admin is told before deciding. */
 export interface Told extends OwnCheck { /** passed by an Admin, or a reminder: said, not counted as wrong */ note?: boolean }
@@ -46,9 +47,11 @@ export function useBlReview(r: BlRequest, admin: boolean) {
     }
     const source = await readSource(booking), base = buildKlBl(row, source, ports, { issuedAt: row.issued_at }), n = blNow(base, readBlEdits(row.current_fields))
     const weDeliver = (portLocode(booking.pod, ports) ?? '').startsWith('IN') || !!ownPortAt(source.ownPorts, booking.pod, booking.bookingDate?.slice(0, 10) || todayIst())
-    const { list } = ownChecks({ row, booking, ports, weDeliver, n }), s = serverLines(row, chk, null)
+    const [{ data: all }, moved] = await Promise.all([supabase.from('bls').select('*').eq('booking_id', r.booking_id), readKlBoxes(r.booking_id).catch(() => ({ rows: null }))])
+    const others = otherHouses((all ?? []) as KlBlRow[], row, (b) => buildKlBl(b, source, ports))
+    const { list } = ownChecks({ row, booking, ports, weDeliver, n, others, days: moved.rows ?? [], booked: base.kl?.boxes ?? [] }), s = serverLines(row, chk, null)
     const by = (x: { by: string | null; reason?: string | null }) => `Passed by ${x.by ?? 'an Admin'}${x.reason ? `: ${x.reason}` : ''}`
-    const told: Told[] = [...list,
+    const told: Told[] = [...list.map((o) => (o.warn ? { ...o, ok: false } : o)), // a warning is opened for the Admin like something open; he may still approve
       ...(row.role === 'House' && chk ? [
         { id: 'paid', title: 'Charges', ok: s.paid, note: !!chk.paid.passed, text: chk.paid.problem ?? (chk.paid.passed ? by(chk.paid.passed) : chk.paid.paid_on ? `Paid ${chk.paid.paid_on.slice(0, 10).split('-').reverse().join('/')}` : 'Nothing is unpaid') },
         { id: 'mto', title: 'MTO papers', ok: s.mto, note: !!s.mine?.mto_pass, text: s.mine?.mto_pass ? by(s.mine.mto_pass) : chk.mto.problem ?? 'Valid' }] : []),

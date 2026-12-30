@@ -239,7 +239,7 @@ function RksCloseBar({ shipment }: { shipment: FfShipment }) {
   const rksOnly = useFfKind() === 'rks'
   const isAdmin = role === 'admin'
   // F73: the button shows only to people who can use it; it used to end in "You do not have access"
-  const mayClose = useAccess().can('rb.close.use')
+  const access = useAccess(), mayClose = access.can('rb.close.use'), late = access.can('acc.receipts.use') && access.can('rb.lifecycle.invoice_steps.use') && !isAdmin // SQL 4027
   // 1016 (Ameya, 14 Dec): on RKS staff close at once (no approval), and only an Admin changes a closed booking
   const rksCo = useFfKind() === 'rks' // 1020: Kinetic freight follows the RKS booking rules
   const locked = bookingLocked(shipment)
@@ -278,7 +278,7 @@ function RksCloseBar({ shipment }: { shipment: FfShipment }) {
 
   return (
     <>
-      {shipment.closedAt && <span data-testid="booking-closed" title={`Closed by ${shipment.closedBy ?? '—'} on ${fmtDate(shipment.closedAt)}`} className="rounded-full bg-surface-2 px-2.5 py-[3px] text-[11.5px] font-semibold text-heading">{locked ? (rksCo ? 'Closed · only an Admin can change it' : 'Closed · read-only') : `Closed · open for edit${shipment.reopenUntil && !shipment.reopenUntil.startsWith('infinity') && new Date(shipment.reopenUntil).getFullYear() < 9999 ? ' until ' + new Date(shipment.reopenUntil).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' }) : ''}`}</span>}
+      {shipment.closedAt && <span data-testid="booking-closed" title={`Closed by ${shipment.closedBy ?? '—'} on ${fmtDate(shipment.closedAt)}`} className="rounded-full bg-surface-2 px-2.5 py-[3px] text-[11.5px] font-semibold text-heading">{locked ? (rksCo ? late ? 'Closed · only an Admin can change it. You can still add a late line invoice, payment advice or TDS declaration' : 'Closed · only an Admin can change it' : 'Closed · read-only') : `Closed · open for edit${shipment.reopenUntil && !shipment.reopenUntil.startsWith('infinity') && new Date(shipment.reopenUntil).getFullYear() < 9999 ? ' until ' + new Date(shipment.reopenUntil).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' }) : ''}`}</span>}
       {/* the hover sits on a wrapper too, since a disabled button shows no tooltip in some browsers */}
       {!shipment.closedAt && mayClose && <span className="inline-flex" title={blockers?.length ? `Close needs: ${blockers.join('; ')}.` : undefined} data-testid="close-needs">
         <Button size="sm" variant="secondary" disabled={!!blockers?.length} title={blockers?.length ? `Close needs: ${blockers.join('; ')}.` : undefined} onClick={() => setAsking('close')} data-testid="close-booking">Close booking</Button></span>}

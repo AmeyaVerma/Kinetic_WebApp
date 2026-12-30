@@ -77,7 +77,7 @@ export function ContainersMasterPage() {
 
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
         <StatKpi label="Total Containers" value={kpis.total} icon={<ContainerIcon size={17} />} tint="#ECFDF5" color="#10B981" />
-        <StatKpi label="Reefers (40 FT)" value={kpis.reefers} icon={<Snowflake size={17} />} tint="#EFF6FF" color="#3B82F6" />
+        <StatKpi label="Reefers (40')" value={kpis.reefers} icon={<Snowflake size={17} />} tint="#EFF6FF" color="#3B82F6" />
         <StatKpi label="Under Repair" value={kpis.underRepair} icon={<Wrench size={17} />} tint="#FEF3C7" color="#B45309" />
       </div>
 
@@ -129,7 +129,7 @@ function ContainerRow({ container: c, onClick }: { container: ContainerRecord; o
         {[c.port, c.depot].filter(Boolean).join(' · ') || <span className="text-muted">—</span>}
       </td>
       <td className="px-3 py-3 text-xs text-body">
-        {c.size} {c.containerType}
+        {c.size?.replace(/\s*FT\b/i, "'")} {c.containerType}
       </td>
       <td className="px-5 py-3 text-xs text-body">{c.hireStatus || <span className="text-muted">—</span>}</td>
     </tr>

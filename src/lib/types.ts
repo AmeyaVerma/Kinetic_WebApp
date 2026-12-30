@@ -203,6 +203,9 @@ export interface ContainerRecord {
   offHireDate: string | null
   perDiem: number | null
   perDiemCurrency: string | null
+  /** Kinetic fleet (SQL 1002): the state and the port of the last move */
+  fleetStatus?: string | null
+  fleetPort?: string | null
 }
 
 export type ContainerReportLocation = 'NSA' | 'MUN' | 'BND' | 'SOHAR' | 'JEA' | 'BND_STAR_MARINE' | 'AL_MARSA'

@@ -13,6 +13,7 @@ import { DocumentRow } from '../booking/DocumentsTab'
 import { MsdsSlot } from '../booking/MsdsSlot'
 import type { KlBookingFacts } from './useKlBookingFacts'
 import { ddmmyyyy } from './klBookingRules'
+import { AddBl, asksFirst } from './bl/AddBl'
 
 export interface KlDocItem {
   key: string
@@ -81,6 +82,15 @@ export function useKlDocCount(booking: Booking, facts: KlBookingFacts, enabled: 
   }, [documents, booking, facts])
 }
 
+/** What is odd about a paper just filed here, read from its own text; null for a scan, or when nothing is odd. It is in either way. */
+export async function lookAtPaper(file: File, docType: string, booking: Booking, facts: KlBookingFacts): Promise<string | null> {
+  try {
+    const [{ linesOfFile }, { nvPaperNote }] = await Promise.all([import('../../lib/lineInvoiceRead'), import('../../lib/paperLook')])
+    const lines = /pdf$/i.test(file.type || file.name) ? await linesOfFile(file, file.name, false) : null
+    return lines ? nvPaperNote(file.name, lines, docType, { ref: booking.bookingRef, boxes: facts.boxes.map((b) => b.containerNo) }) : null
+  } catch { return null }
+}
+
 export function KlDocChecklist({ booking, facts }: { booking: Booking; facts: KlBookingFacts }) {
   const { documents, uploadDocumentFile, getDocumentUrl, fetchDocuments } = useDataStore()
   // D17: nothing read the booking's files here, so every paper that was uploaded stood as Pending
@@ -120,7 +130,7 @@ export function KlDocChecklist({ booking, facts }: { booking: Booking; facts: Kl
           return (
             <DocumentRow key={it.key} index={i} docType={it.docType} label={it.label} trigger={`${it.hint}${it.optional ? ' (only if needed)' : ''}`}
               files={docs.filter((d) => d.docType === it.docType)} status={it.auto || undefined} canUpload={!!booking.dbId}
-              onUpload={(file) => uploadDocumentFile(booking.id, it.docType!, me?.name ?? 'Ops', file)}
+              onUpload={async (file) => { const r = await uploadDocumentFile(booking.id, it.docType!, me?.name ?? 'Ops', file); return r.error ? r : { ...r, note: await lookAtPaper(file, it.docType!, booking, facts) } }}
               onView={getDocumentUrl} />
           )
         })}
@@ -134,13 +144,14 @@ export function BlRow({ n = 0, slim, booking, facts, hint }: { n?: number; /** o
   const nav = useNavigate(), me = useCurrentUser(), access = useAccess(), admin = useIsAdminView()
   const canWrite = admin || access.can('kb.documents.use')
   const gate = useKlBookingGate(booking.dbId)
-  const [busy, setBusy] = useState(false), [err, setErr] = useState('')
+  const [busy, setBusy] = useState(false), [err, setErr] = useState(''), [asking, setAsking] = useState(false)
   const bls = facts.bls.filter((b) => b.status !== 'Cancelled').sort((a, b) => a.role.localeCompare(b.role) || (a.createdAt ?? '').localeCompare(b.createdAt ?? '') || (a.blNumber ?? '').localeCompare(b.blNumber ?? ''))
-  const at = `/nvocc/${encodeURIComponent(booking.id)}/bl`
+  const at = `/nvocc/${encodeURIComponent(booking.id)}/bl`, houses = bls.filter((b) => b.role === 'House').map((b) => ({ no: b.blNumber, status: b.status }))
   const add = async () => {
+    if (asksFirst(booking, houses)) { setAsking(true); return }
     setBusy(true); setErr('')
     const { addKlBl } = await import('./bl/useKlBl')
-    const r = await addKlBl(booking, 'House', me?.name ?? null)
+    const r = await addKlBl(booking, 'House', me?.name ?? null, { seen: 0 })
     setBusy(false)
     if ('error' in r) setErr(r.error); else nav(`${at}/${r.id}`)
   }
@@ -162,6 +173,7 @@ export function BlRow({ n = 0, slim, booking, facts, hint }: { n?: number; /** o
         ))}
       </ul>}
       {err && <p role="alert" className="mt-2 text-[13px] text-danger md:ml-9">{err}</p>}
+      {asking && <AddBl booking={booking} role="House" houses={houses} onClose={() => setAsking(false)} onAdded={(id) => nav(`${at}/${id}`)} />}
     </div>
   )
 }

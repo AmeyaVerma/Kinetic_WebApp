@@ -4,9 +4,9 @@ import { useAuthStore } from '../../store/useAuthStore'
 import { useContainerRights } from '../../lib/containerRights'
 import { shownNo } from '../../lib/containerSlots'
 import type { MnrBooking } from '../../lib/rksMnr'
-import { REPAIR_STATUSES, STATUS_LABEL, SHOWN_LABEL, costNum, shownStatus, type RepairRow, type StoredFile } from '../../lib/rksRepairs'
+import { REPAIR_STATUSES, STATUS_LABEL, SHOWN_LABEL, costNum, highCost, readCost, shownStatus, type RepairRow, type StoredFile } from '../../lib/rksRepairs'
 import { DateInput } from '../ui/DateInput'
-import { BkCard, amount, bkDate } from './ui'
+import { BkCard, amount, bkDate, todayIst } from './ui'
 
 /**
  * Repairs on the MNR booking page (RKS, Ameya 19 Dec): per container, the repair status, who pays, the damage cost, the line's or depot's
@@ -25,7 +25,10 @@ export function MnrRepairs({ b }: { b: MnrBooking }) {
   const tenantId = useAuthStore((s) => s.activeCompanyId)
   const [rows, setRows] = useState<RepairRow[] | null>(null)
   const [err, setErr] = useState('')
-  const [msg, setMsg] = useState('')
+  const [msg, setMsgText] = useState('')
+  /** the container the message is about; it stands on that container */ const [at, setAt] = useState('')
+  const [ok, setOk] = useState(false)
+  const setMsg = (t: string, good = false) => { setMsgText(t); setOk(good) }
   const [busy, setBusy] = useState('')
   const [added, setAdded] = useState<string[]>([])
   const [pick, setPick] = useState('')
@@ -43,14 +46,15 @@ export function MnrRepairs({ b }: { b: MnrBooking }) {
   const others = b.boxes.filter((x) => x.container_id && !shown.includes(x))
 
   const save = async (containerId: string, patch: Record<string, unknown>) => {
-    setBusy(containerId); setMsg('')
+    setBusy(containerId); setAt(containerId); setMsg('')
     const { error } = await supabase.rpc('set_ff_container_repair', { p_ff: b.ff_id, p_container: containerId, p_patch: patch })
-    if (error) setMsg(error.message)
+    if (error) setMsg(`Not saved: ${error.message}`); else setMsg('Saved.', true)
     await load()
     setBusy('')
     return !error
   }
   const upload = async (containerId: string, file: File, kind: 'repair-invoice' | 'repair-photo'): Promise<StoredFile | null> => {
+    setAt(containerId)
     if (file.size > MAX) { setMsg('That file is over 10 MB.'); return null }
     if (!(kind === 'repair-photo' ? IMG_OK : DOC_OK).test(file.type)) { setMsg(kind === 'repair-photo' ? 'Please use a PNG, JPG or WebP photo.' : 'Please use a PDF, PNG, JPG or WebP file.'); return null }
     if (!tenantId) { setMsg('Sign in again to upload.'); return null }
@@ -69,7 +73,7 @@ export function MnrRepairs({ b }: { b: MnrBooking }) {
         {err ? <p className="bk-note bk-note-warn">{err}</p> : rows === null ? <p className="bk-caption">Loading</p> : (<>
           {!shown.length && <p className="text-[13px] text-muted">No repairs on this booking. A container marked "damage: yes" on its empty return shows here on its own.</p>}
           {shown.map((x) => <RepairBlock key={x.container_id} containerId={x.container_id as string} no={shownNo(x.container_no)} size={x.size_type} r={byBox.get(x.container_id as string) ?? null}
-            canEdit={canEdit} busy={busy === x.container_id} onSave={save} onUpload={upload} onView={view} />)}
+            note={at === x.container_id && msg ? { text: msg, ok } : null} canEdit={canEdit} busy={busy === x.container_id} onSave={save} onUpload={upload} onView={view} />)}
           {canEdit && others.length > 0 && (
             <div className="flex flex-wrap items-center gap-2 text-[13px]">
               <select aria-label="Container to add a repair for" className="bk-input !w-auto" value={pick} onChange={(e) => setPick(e.target.value)}>
@@ -80,15 +84,14 @@ export function MnrRepairs({ b }: { b: MnrBooking }) {
             </div>
           )}
         </>)}
-        {msg && <p className="bk-caption" role="status">{msg}</p>}
-        <p className="bk-caption">{canEdit ? 'Each change saves as you make it. The damage cost is what the line or depot bills for the repair. Settled needs the invoice number and the cost.' : 'You can see repairs here. Dhananjay or an Admin changes them.'}</p>
+        <p className="bk-caption">{canEdit ? 'Each change saves as you make it. The damage cost is what the line or depot bills for the repair. Settled needs the invoice number, the cost and who pays.' : 'You can see repairs here. Dhananjay or an Admin changes them.'}</p>
       </div>
     </BkCard>
   )
 }
 
-function RepairBlock({ containerId, no, size, r, canEdit, busy, onSave, onUpload, onView }: {
-  containerId: string; no: string | null; size: string | null; r: RepairRow | null; canEdit: boolean; busy: boolean
+function RepairBlock({ containerId, no, size, r, note: said, canEdit, busy, onSave, onUpload, onView }: {
+  containerId: string; no: string | null; size: string | null; r: RepairRow | null; note: { text: string; ok: boolean } | null; canEdit: boolean; busy: boolean
   onSave: (id: string, patch: Record<string, unknown>) => Promise<boolean>
   onUpload: (id: string, f: File, kind: 'repair-invoice' | 'repair-photo') => Promise<StoredFile | null>
   onView: (f: StoredFile) => Promise<void>
@@ -102,7 +105,9 @@ function RepairBlock({ containerId, no, size, r, canEdit, busy, onSave, onUpload
   const s = r ? shownStatus(r) : 'none'
   const cur = (r?.currency ?? 'INR').toUpperCase()
   const save = (patch: Record<string, unknown>) => void onSave(containerId, patch)
-  const field = 'text-[13px]'
+  const field = 'text-[13px]', today = todayIst(), typed = readCost(cost)
+  // a file taken off cannot be brought back from here
+  const drop = (what: string, patch: Record<string, unknown>) => { if (window.confirm(`Remove ${what} from ${no ?? 'this container'}? It cannot be brought back.`)) save(patch) }
   return (
     <section className="rounded-lg border border-line p-3" aria-label={`Repair for ${no ?? 'container'}`}>
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -114,6 +119,7 @@ function RepairBlock({ containerId, no, size, r, canEdit, busy, onSave, onUpload
         </div>
         <span className={`text-[13px] font-semibold ${s === 'settled' || s === 'no_charge' ? 'text-emerald-700' : 'text-amber-700'}`}>{SHOWN_LABEL[s]}</span>
       </div>
+      {said && !(said.ok && typed.problem) && <p role={said.ok ? 'status' : 'alert'} className={`mt-1 text-[13px] ${said.ok ? 'text-emerald-700' : 'text-red-700'}`}>{said.text}</p>}
       {r?.depot_remark && <p className="bk-caption mt-1">Depot noted: {r.depot_remark}</p>}
       <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <label className={field}><span className="bk-caption block">Repair status</span>
@@ -132,23 +138,25 @@ function RepairBlock({ containerId, no, size, r, canEdit, busy, onSave, onUpload
               {[...new Set([...CURRENCIES, cur])].map((c) => <option key={c}>{c}</option>)}
             </select>
             <input aria-label={`Damage cost, ${no ?? 'container'}`} className="bk-input w-full text-right" inputMode="decimal" disabled={dis} value={cost} placeholder="0"
-              onChange={(e) => setCost(e.target.value.replace(/[^\d.]/g, ''))}
-              onBlur={() => { const n = costNum(cost); const was = costNum(r?.damage_cost); if (n !== was) save({ damage_cost: cost === '' ? '' : String(n ?? '') }) }} />
+              onChange={(e) => setCost(e.target.value)} aria-invalid={!!typed.problem}
+              onBlur={() => { const n = typed.cost; if (!typed.problem && n !== costNum(r?.damage_cost)) save({ damage_cost: n === null ? '' : String(n) }) }} />
           </div>
+          {typed.problem ? <span role="alert" className="block text-[12px] text-amber-700">{typed.problem}</span>
+            : highCost(typed.cost, cur) && <span role="status" className="block text-[12px] text-amber-700">High for one container. Check the zeros.</span>}
           {costNum(r?.damage_cost) !== null && <span className="bk-caption">{amount(costNum(r?.damage_cost), cur)}</span>}
         </div>
         <label className={field}><span className="bk-caption block">Repaired on</span>
-          <DateInput aria-label={`Repaired on, ${no ?? 'container'}`} value={r?.repaired_on ?? ''} disabled={dis} className="w-full" onChange={(v) => save({ repaired_on: v })} /></label>
+          <DateInput aria-label={`Repaired on, ${no ?? 'container'}`} value={r?.repaired_on ?? ''} max={today} disabled={dis} className="w-full" onChange={(v) => save({ repaired_on: v })} /></label>
         <label className={field}><span className="bk-caption block">Repair invoice no.</span>
           <input aria-label={`Repair invoice no., ${no ?? 'container'}`} className="bk-input w-full" maxLength={60} disabled={dis} value={inv} onChange={(e) => setInv(e.target.value)}
             onBlur={() => { if (inv.trim() !== (r?.invoice_no ?? '')) save({ invoice_no: inv }) }} /></label>
         <label className={field}><span className="bk-caption block">Invoice date</span>
-          <DateInput aria-label={`Invoice date, ${no ?? 'container'}`} value={r?.invoice_date ?? ''} disabled={dis} className="w-full" onChange={(v) => save({ invoice_date: v })} /></label>
+          <DateInput aria-label={`Invoice date, ${no ?? 'container'}`} value={r?.invoice_date ?? ''} max={today} disabled={dis} className="w-full" onChange={(v) => save({ invoice_date: v })} /></label>
         <div className={`${field} sm:col-span-2`}><span className="bk-caption block">Invoice copy</span>
           {r?.invoice_file ? <span className="flex flex-wrap items-center gap-3"><button className="text-brand underline" onClick={() => void onView(r.invoice_file as StoredFile)}>{r.invoice_file.name}</button>
               {canEdit && <label className="cursor-pointer text-muted underline">Replace<input type="file" accept=".pdf,image/png,image/jpeg,image/webp" className="hidden" disabled={dis}
                 onChange={async (e) => { const f = e.target.files?.[0]; e.target.value = ''; if (!f) return; const st = await onUpload(containerId, f, 'repair-invoice'); if (st) save({ invoice_file: st }) }} /></label>}
-              {canEdit && <button className="text-muted underline" disabled={dis} onClick={() => save({ invoice_file: null })}>Remove</button>}</span>
+              {canEdit && <button className="text-muted underline" disabled={dis} onClick={() => drop('the invoice copy', { invoice_file: null })}>Remove</button>}</span>
             : canEdit ? <label className="inline-block cursor-pointer rounded-md border border-line px-3 py-1.5 text-brand">Add invoice<input type="file" accept=".pdf,image/png,image/jpeg,image/webp" className="hidden" disabled={dis}
                 onChange={async (e) => { const f = e.target.files?.[0]; e.target.value = ''; if (!f) return; const st = await onUpload(containerId, f, 'repair-invoice'); if (st) save({ invoice_file: st }) }} /></label>
               : <span className="bk-muted">None</span>}
@@ -159,7 +167,7 @@ function RepairBlock({ containerId, no, size, r, canEdit, busy, onSave, onUpload
           {photos.map((p) => (
             <span key={p.path} className="inline-flex items-center gap-2 rounded-md border border-line px-2 py-1">
               <button className="text-brand underline" onClick={() => void onView(p)}>{p.name}</button>
-              {canEdit && <button aria-label={`Remove ${p.name}`} className="text-muted" disabled={dis} onClick={() => save({ photos: photos.filter((x) => x.path !== p.path) })}>×</button>}
+              {canEdit && <button aria-label={`Remove ${p.name}`} className="text-muted" disabled={dis} onClick={() => drop(`the photo ${p.name}`, { photos: photos.filter((x) => x.path !== p.path) })}>×</button>}
             </span>
           ))}
           {canEdit && photos.length < 12 && <label className="cursor-pointer rounded-md border border-dashed border-line px-3 py-1.5 text-muted">Add photo

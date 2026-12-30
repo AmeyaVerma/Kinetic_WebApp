@@ -1,8 +1,10 @@
+import { stopAtBadDate } from '../../lib/badDate'
 import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { Check, AlertTriangle } from 'lucide-react'
 import { Button } from './Button'
 import { useExit } from './motionKit'
 import { timeAt } from '../../lib/klClock'
+import { useLeaveGuard } from '../../lib/leaveGuard'
 
 /**
  * Siddharth (Dec 17): "add save option in every master list. rn we cannot know if its saved or not."
@@ -158,34 +160,15 @@ export function SaveScope({ children, className = '' }: { children: ReactNode; c
     setResetToken((n) => n + 1)
   }
 
-  // Leaving with unsaved changes asks first: closing or reloading the tab, and any link in the app.
-  useEffect(() => {
-    if (count === 0) return
-    const onUnload = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = '' }
-    const onClick = (e: MouseEvent) => {
-      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
-      const a = (e.target as Element | null)?.closest?.('a[href]') as HTMLAnchorElement | null
-      if (!a || a.target === '_blank' || a.hasAttribute('download')) return
-      const url = new URL(a.href, window.location.href)
-      if (url.origin !== window.location.origin || (url.pathname === window.location.pathname && url.search === window.location.search)) return
-      if (!window.confirm(`You have ${jobs.current.size === 1 ? 'an unsaved change' : `${jobs.current.size} unsaved changes`} on this screen. Leave without saving?`)) {
-        e.preventDefault()
-        e.stopPropagation()
-      }
-    }
-    window.addEventListener('beforeunload', onUnload)
-    document.addEventListener('click', onClick, true)
-    return () => {
-      window.removeEventListener('beforeunload', onUnload)
-      document.removeEventListener('click', onClick, true)
-    }
-  }, [count])
+  // Leaving with unsaved changes asks first: closing or reloading the tab, any link or button to another page, and Back (lib/leaveGuard)
+  useLeaveGuard(count > 0, `You have ${count === 1 ? 'an unsaved change' : `${count} unsaved changes`} on this screen. Leave without saving?`, 'links')
 
   // Ctrl+S / Cmd+S saves while this screen has changes.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's' && jobs.current.size > 0) {
         e.preventDefault()
+        if (stopAtBadDate(document)) return // the Save button is held too (kr/062)
         void saveAll()
       }
     }

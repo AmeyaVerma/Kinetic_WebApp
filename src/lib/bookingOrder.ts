@@ -1,3 +1,4 @@
+import { istDay } from './dates'
 import { supabase } from './supabaseClient'
 import { readAll } from './readAll'
 
@@ -45,7 +46,7 @@ export const keyDate = (f: DateKey): string => {
   const raw = f.bookingType === 'Export' ? (f.polEtd || f.etd) : (f.podEta || f.eta)
   return raw ? String(raw).slice(0, 10) : ''
 }
-export function sortBookings<T extends DateKey>(rows: T[], mode: SortMode, today: string = new Date().toISOString().slice(0, 10)): T[] {
+export function sortBookings<T extends DateKey>(rows: T[], mode: SortMode, today: string = istDay(new Date())): T[] {
   if (mode === 'newest') return [...rows].sort(compareNewestFirst)
   if (mode === 'oldest') return [...rows].sort((a, b) => compareNewestFirst(b, a))
   return [...rows].sort((a, b) => {

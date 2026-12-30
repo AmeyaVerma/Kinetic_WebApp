@@ -11,7 +11,8 @@ import { supabase } from '../../lib/supabaseClient'
 import { useAccess } from '../../lib/access'
 import { useFfKind } from '../../lib/company'
 import { useIsAdmin } from '../finance/shared'
-import { money } from '../../lib/invoiceCalc'
+import { isOwed, owedAmount } from '../../lib/outstandingByCustomer'
+import { NOT_OWED_YET } from '../../lib/proformaState'
 import { fmtDate } from '../../lib/dates'
 import { downloadXlsx, sheetBrand } from '../../lib/dsrDownload'
 import { useCompanyBrand } from '../../lib/useCompanyBrand'
@@ -55,8 +56,8 @@ const VIEWS: { v: View; label: string }[] = [
   { v: 'status', label: 'Invoice status' }, { v: 'outstanding', label: 'Outstanding payments' }, { v: 'received', label: 'Payments received' },
   { v: 'tds', label: 'TDS declaration not received' }, { v: 'mix', label: 'Paid in full or after TDS' }, { v: 'nopay', label: 'No payment received' },
 ]
-const STATUSES = ['All', 'Unpaid', 'Pending', 'Overdue', 'Part paid', 'Paid'] as const
-const TONE: Record<string, string> = { Paid: 'bg-emerald-100 text-emerald-800', Overdue: 'bg-red-100 text-red-800', 'TDS declaration pending': 'bg-red-100 text-red-800', 'Part paid': 'bg-amber-100 text-amber-800', Pending: 'bg-surface-head text-text-2' }
+const STATUSES = ['All', 'Unpaid', 'Pending', 'Overdue', 'Part paid', 'Paid', 'Not sent for approval', 'Pending approval', 'Rejected'] as const
+const TONE: Record<string, string> = { Paid: 'bg-emerald-100 text-emerald-800', Overdue: 'bg-red-100 text-red-800', 'TDS declaration pending': 'bg-red-100 text-red-800', 'Part paid': 'bg-amber-100 text-amber-800', Pending: 'bg-surface-head text-text-2', 'Not sent for approval': 'bg-surface-head text-text-2', 'Pending approval': 'bg-amber-100 text-amber-800', Rejected: 'bg-red-100 text-red-800' }
 const PAY_ITEMS = ['Payment pending', 'Payment advice pending', 'UTR pending']
 const th = 'px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-wide text-text-muted whitespace-nowrap'
 const td = 'px-3 py-2 align-top'
@@ -67,7 +68,15 @@ const ctrCount = (nos: string | null) => (nos ?? '').split(',').filter((x) => x.
 const sumByCur = (items: { currency: string; v: number }[]) => {
   const m = new Map<string, number>()
   for (const i of items) if (Math.abs(i.v) > 0.005) m.set(i.currency, (m.get(i.currency) ?? 0) + i.v)
-  return [...m.entries()].map(([c, n]) => `${c} ${money(n)}`).join(', ')
+  return [...m.entries()].map(([c, n]) => `${c} ${owedAmount(c, n)}`).join(', ')
+}
+
+/** The first three container numbers and "+7"; a press shows them all, another folds them. */
+function FewBoxes({ nos }: { nos: string | null }) {
+  const [all, setAll] = useState(false)
+  const list = (nos ?? '').split(',').map((x) => x.trim()).filter(Boolean)
+  if (!list.length) return <>—</>
+  return <>{(all ? list : list.slice(0, 3)).join(', ')}{list.length > 3 && <button type="button" className="ml-1 whitespace-nowrap font-sans font-semibold text-link hover:underline" aria-expanded={all} aria-label={all ? 'Show the first three containers' : `Show all ${list.length} containers`} title={all ? undefined : list.join(', ')} onClick={() => setAll(!all)}>{all ? 'Fewer' : `+${list.length - 3}`}</button>}</>
 }
 
 export function RksInvoiceReports() {
@@ -91,7 +100,7 @@ export function RksInvoiceReports() {
   const [status, setStatus] = useBackState<(typeof STATUSES)[number]>('inv-reports.status', 'Unpaid')
   const [doc, setDoc] = useState('All')
   const [cur, setCur] = useState('All')
-  const [from, setFrom] = useBackState('rks-invoice-reports.from', '')
+  const [from, setFrom] = useBackState('rks-invoice-reports.from', () => { const v = new URLSearchParams(window.location.search).get('from') ?? ''; return /^\d{4}-\d\d-\d\d$/.test(v) ? v : '' })
   const [to, setTo] = useBackState('rks-invoice-reports.to', '')
   const [mode, setMode] = useBackState('inv-reports.mode', 'All')
   const [tdsF, setTdsF] = useState<'All' | 'cut' | 'full'>('All')
@@ -108,14 +117,14 @@ export function RksInvoiceReports() {
       supabase.rpc('rks_pay_gaps', { p_include_test: false }),
     ])
     if (a.error) {
-      setErr(notYet(a.error.message) ? 'These reports start working once SQL 1610 is run on the live database.' : a.error.message)
+      setErr(notYet(a.error.message) ? 'These reports are not switched on yet: a database update is still to be run. Ask Siddharth or Ameya.' : a.error.message)
       setRows([])
     } else {
       setErr('')
-      setRows(((a.data as Row[]) ?? []).map((r) => ({ ...r, total: Number(r.total), cash: Number(r.cash), tds: Number(r.tds), balance: Number(r.balance), days_past_due: Number(r.days_past_due) })))
+      setRows(((a.data as Row[]) ?? []).map((r) => ({ ...r, total: Number(r.total), cash: Number(r.cash), tds: Number(r.tds), balance: Number(r.balance), days_past_due: Number(r.days_past_due), pay_status: r.pay_status === 'Waiting for approval' ? 'Pending approval' : r.pay_status })))
     }
     const e11 = b.error ?? c.error
-    setErr11(e11 ? (notYet(e11.message) ? 'This report starts working once SQL 1611 is run on the live database.' : e11.message) : '')
+    setErr11(e11 ? (notYet(e11.message) ? 'This report is not switched on yet: a database update is still to be run. Ask Siddharth or Ameya.' : e11.message) : '')
     setRecs(b.error ? [] : ((b.data as Rec[]) ?? []).map((r) => ({ ...r, amount: Number(r.amount), tds: Number(r.tds) })))
     setGaps(c.error ? [] : ((c.data as Gap[]) ?? []).map((r) => ({ ...r, total: Number(r.total), balance: Number(r.balance), tds: Number(r.tds), missing: r.missing ?? [] })))
   }, [])
@@ -151,7 +160,7 @@ export function RksInvoiceReports() {
     const t = q.trim().toLowerCase()
     return (rows ?? []).filter((r) =>
       (!party || r.party_id === party) && (!pol || r.pol === pol) && (!pod || r.pod === pod)
-      && (status === 'All' || (status === 'Unpaid' ? r.pay_status !== 'Paid' : r.pay_status === status))
+      && (status === 'All' || (status === 'Unpaid' ? r.pay_status !== 'Paid' && !NOT_OWED_YET.includes(r.pay_status) : r.pay_status === status))
       && (doc === 'All' || r.doc === doc) && (cur === 'All' || r.currency === cur)
       && (!from || r.invoice_date >= from) && (!to || r.invoice_date <= to)
       && (!t || [r.invoice_ref, r.party_name, r.booking_ref, r.shipper, r.consignee, r.pol, r.pod, r.container_nos, r.hbl_no, r.utrs].some((v) => (v ?? '').toLowerCase().includes(t))))
@@ -163,7 +172,7 @@ export function RksInvoiceReports() {
       if ((cur !== 'All' && r.currency !== cur) || (party && r.party_id !== party) || (pol && r.pol !== pol) || (pod && r.pod !== pod)) continue
       const k = `${r.party_id ?? r.party_name}|${r.currency}`
       const o = m.get(k) ?? { key: k, party_id: r.party_id, party: r.party_name ?? '—', currency: r.currency, docs: 0, bookings: new Set<string>(), ctrs: new Map<string, number>(), due: 0, overdue: 0, oldest: 0, last: null, invs: [] }
-      if (r.balance > 0.005) {
+      if (isOwed(r)) {
         o.docs += 1; o.due += r.balance; o.invs.push(r)
         if (r.ff_shipment_id) { o.bookings.add(r.ff_shipment_id); o.ctrs.set(r.ff_shipment_id, ctrCount(r.container_nos)) }
         if (r.days_past_due > 0) { o.overdue += r.balance; o.oldest = Math.max(o.oldest, r.days_past_due) }
@@ -264,33 +273,33 @@ export function RksInvoiceReports() {
     if (view === 'status') {
       m = await sheet('Invoice status', ['Invoice no.', 'Type', 'Date', 'Due', 'Customer', 'Booking', 'Line', 'Shipper', 'Consignee', 'POL', 'POD', 'Containers', 'HBL', 'Currency', 'Total', 'Received', 'TDS', 'Balance', 'Status', 'Days overdue', 'Last paid', 'UTR'],
         shown.map((r) => [r.invoice_ref ?? '', r.doc, fmtDate(r.invoice_date), r.due_date ? fmtDate(r.due_date) : '', r.party_name ?? '', r.booking_ref ?? '', lineOf(r.ff_shipment_id), r.shipper ?? '', r.consignee ?? '', r.pol ?? '', r.pod ?? '', r.container_nos ?? '', r.hbl_no ?? '', r.currency,
-          money(r.total), money(r.cash), money(r.tds), money(r.balance), r.pay_status, r.days_past_due ? String(r.days_past_due) : '', r.last_paid_on ? fmtDate(r.last_paid_on) : '', r.utrs ?? '']), 'invoice-status')
+          owedAmount(r.currency, r.total), owedAmount(r.currency, r.cash), owedAmount(r.currency, r.tds), owedAmount(r.currency, r.balance), r.pay_status, r.days_past_due ? String(r.days_past_due) : '', r.last_paid_on ? fmtDate(r.last_paid_on) : '', r.utrs ?? '']), 'invoice-status')
     } else if (view === 'outstanding') {
       // Ameya (20 Dec): each customer, their unpaid invoices under them, a customer total, then the total outstanding
       const data: string[][] = [], kinds: ('row' | 'band' | 'total')[] = []
       for (const o of outstanding) {
         data.push([`${o.party} · ${o.currency} · ${o.docs} unpaid invoice${o.docs === 1 ? '' : 's'} · last payment ${o.last ? fmtDate(o.last) : 'none'}`]); kinds.push('band')
         for (const r of o.invs) {
-          data.push([r.invoice_ref ?? '', r.doc, fmtDate(r.invoice_date), r.due_date ? fmtDate(r.due_date) : '', r.booking_ref ?? '', lineOf(r.ff_shipment_id), r.shipper ?? '', r.pol ?? '', r.pod ?? '', String(ctrCount(r.container_nos) || ''), r.currency, money(r.balance), r.days_past_due ? String(r.days_past_due) : '', r.pay_status])
+          data.push([r.invoice_ref ?? '', r.doc, fmtDate(r.invoice_date), r.due_date ? fmtDate(r.due_date) : '', r.booking_ref ?? '', lineOf(r.ff_shipment_id), r.shipper ?? '', r.pol ?? '', r.pod ?? '', String(ctrCount(r.container_nos) || ''), r.currency, owedAmount(r.currency, r.balance), r.days_past_due ? String(r.days_past_due) : '', r.pay_status])
           kinds.push('row')
         }
-        data.push([`${o.party} total (${o.docs} invoice${o.docs === 1 ? '' : 's'})`, '', '', '', '', '', '', '', '', String(o.containers || ''), o.currency, money(o.due), o.oldest ? String(o.oldest) : '', '']); kinds.push('total')
+        data.push([`${o.party} total (${o.docs} invoice${o.docs === 1 ? '' : 's'})`, '', '', '', '', '', '', '', '', String(o.containers || ''), o.currency, owedAmount(o.currency, o.due), o.oldest ? String(o.oldest) : '', '']); kinds.push('total')
       }
-      for (const t of outTotals) { data.push([`Total outstanding (${t.customers.size} customer${t.customers.size === 1 ? '' : 's'}, ${t.docs} invoice${t.docs === 1 ? '' : 's'})`, '', '', '', '', '', '', '', '', String(t.containers || ''), t.currency, money(t.due), t.oldest ? String(t.oldest) : '', '']); kinds.push('total') }
+      for (const t of outTotals) { data.push([`Total outstanding (${t.customers.size} customer${t.customers.size === 1 ? '' : 's'}, ${t.docs} invoice${t.docs === 1 ? '' : 's'})`, '', '', '', '', '', '', '', '', String(t.containers || ''), t.currency, owedAmount(t.currency, t.due), t.oldest ? String(t.oldest) : '', '']); kinds.push('total') }
       m = await sheet('Outstanding payments', ['Invoice', 'Type', 'Date', 'Due', 'Booking', 'Line', 'Shipper', 'POL', 'POD', 'Containers', 'Currency', 'Outstanding', 'Days overdue', 'Status'], data, 'outstanding-payments', kinds)
     } else if (view === 'received') {
       m = await sheet('Payments received', ['Date', 'Customer', 'Invoice', 'Type', 'Booking', 'POL', 'POD', 'Mode', 'UTR / reference', 'Currency', 'Amount', 'TDS', 'How paid', 'Payment advice', 'TDS declaration', 'Recorded by'],
-        received.map((r) => [fmtDate(r.received_on), r.party_name ?? '', r.invoice_ref ?? '', r.doc, r.booking_ref ?? '', r.pol ?? '', r.pod ?? '', r.mode ?? '', r.reference ?? '', r.currency, money(r.amount), money(r.tds),
+        received.map((r) => [fmtDate(r.received_on), r.party_name ?? '', r.invoice_ref ?? '', r.doc, r.booking_ref ?? '', r.pol ?? '', r.pod ?? '', r.mode ?? '', r.reference ?? '', r.currency, owedAmount(r.currency, r.amount), owedAmount(r.currency, r.tds),
           r.tds > 0.005 ? TDS_CUT : TDS_NONE, r.has_advice ? 'Yes' : 'No', r.tds > 0.005 ? (r.tds_letter_in ? 'In' : 'Pending') : '', r.recorded_by ?? '']), 'payments-received')
     } else if (view === 'tds') {
       m = await sheet('TDS declaration not received', ['Customer', 'Booking', 'POL', 'POD', 'Invoice', 'Type', 'Currency', 'TDS cut', 'Last paid', 'Allowed by Admin'],
-        tdsRows.map((g) => [g.party_name ?? '', g.booking_ref ?? '', laneOf(g.ff_shipment_id)?.pol ?? '', laneOf(g.ff_shipment_id)?.pod ?? '', g.invoice_ref ?? '', g.doc, g.currency, money(g.tds), g.last_paid_on ? fmtDate(g.last_paid_on) : '', allowedBy(g)]), 'tds-declaration-pending')
+        tdsRows.map((g) => [g.party_name ?? '', g.booking_ref ?? '', laneOf(g.ff_shipment_id)?.pol ?? '', laneOf(g.ff_shipment_id)?.pod ?? '', g.invoice_ref ?? '', g.doc, g.currency, owedAmount(g.currency, g.tds), g.last_paid_on ? fmtDate(g.last_paid_on) : '', allowedBy(g)]), 'tds-declaration-pending')
     } else if (view === 'mix') {
       m = await sheet('Paid in full or after TDS', ['Customer', TDS_NONE, TDS_CUT, 'TDS cut', 'Last payment', 'Last paid'],
         mix.map((o) => [o.party, String(o.full), String(o.cut), sumByCur(o.tds), o.last ? fmtDate(o.last) : '', o.lastHow]), 'paid-with-without-tds')
     } else {
       m = await sheet('No payment received', ['Invoice', 'Type', 'Date', 'Customer', 'Booking', 'POL', 'POD', 'Currency', 'Total', 'Balance', 'Pending', 'Allowed by Admin'],
-        nopay.map((g) => [g.invoice_ref ?? '', g.doc, fmtDate(g.invoice_date), g.party_name ?? '', g.booking_ref ?? '', laneOf(g.ff_shipment_id)?.pol ?? '', laneOf(g.ff_shipment_id)?.pod ?? '', g.currency, money(g.total), money(g.balance), g.missing.join(', '), allowedBy(g)]), 'no-payment-received')
+        nopay.map((g) => [g.invoice_ref ?? '', g.doc, fmtDate(g.invoice_date), g.party_name ?? '', g.booking_ref ?? '', laneOf(g.ff_shipment_id)?.pol ?? '', laneOf(g.ff_shipment_id)?.pod ?? '', g.currency, owedAmount(g.currency, g.total), owedAmount(g.currency, g.balance), g.missing.join(', '), allowedBy(g)]), 'no-payment-received')
     }
     if (m) setMsg(m)
   }
@@ -299,6 +308,12 @@ export function RksInvoiceReports() {
   const needs11 = view === 'received' || view === 'tds' || view === 'mix' || view === 'nopay'
   const blocked = needs11 ? err11 : err
 
+  // kr/066: proformas with no approval are not owed; how many there are is said, so nobody thinks they are lost
+  const heldN = (rows ?? []).filter((r) => r.balance > 0.005 && NOT_OWED_YET.includes(r.pay_status))
+  const notCounted = heldN.length > 0 && (
+    <p className="text-[12px] text-amber-800" data-testid="report-held">Not counted: {heldN.length} proforma{heldN.length === 1 ? '' : 's'} without approval, {sumByCur(heldN.map((r) => ({ currency: r.currency, v: r.balance })))}.{' '}
+      {[...new Set(heldN.map((r) => r.pay_status))].map((s) => <button key={s} type="button" className="mr-3 font-semibold text-link hover:underline" onClick={() => { setStatus(s as (typeof STATUSES)[number]); setView('status') }}>{s} {heldN.filter((r) => r.pay_status === s).length}</button>)}</p>)
+
   const customerF = <label className={lbl}>Customer<Select value={party} onChange={(e) => setParty(e.target.value)}><option value="">All customers</option>{customers.map(([id, n]) => <option key={id} value={id}>{n}</option>)}</Select></label>
   const polF = <label className={lbl}>POL<Select value={pol} onChange={(e) => setPol(e.target.value)}><option value="">All</option>{pols.map((p) => <option key={p}>{p}</option>)}</Select></label>
   const podF = <label className={lbl}>POD<Select value={pod} onChange={(e) => setPod(e.target.value)}><option value="">All</option>{pods.map((p) => <option key={p}>{p}</option>)}</Select></label>
@@ -306,7 +321,7 @@ export function RksInvoiceReports() {
   const datesF = <><label className={lbl}>From<TextInput type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></label><label className={lbl}>To<TextInput type="date" value={to} onChange={(e) => setTo(e.target.value)} /></label></>
   const searchF = (ph: string) => <label className={`${lbl} min-w-[12rem] flex-1`}>Search<TextInput value={q} onChange={(e) => setQ(e.target.value)} placeholder={ph} /></label>
   const docF = <label className={lbl}>Type<Select value={doc} onChange={(e) => setDoc(e.target.value)}><option>All</option><option>Proforma</option><option>Tax Invoice</option></Select></label>
-  const bookingCell = (ff: string | null, ref: string | null) => (ff ? <Link className="text-link hover:underline" to={`/freight/${ff}`}>{ref ?? 'Booking'}</Link> : '—')
+  const bookingCell = (ff: string | null, ref: string | null) => (ff || ref ? <Link className="text-link hover:underline" to={ff ? `/freight/${ff}` : `/nvocc/${ref}`}>{ref ?? 'Booking'}</Link> : '—')
   // Ameya (20 Dec): the invoice number opens that invoice (draft or Tax Invoice) on its booking, where View PDF is
   const invoiceCell = (r: Row) => (r.ff_shipment_id
     ? <Link className="text-link hover:underline" to={`/freight/${r.ff_shipment_id}?tab=invoicing&invoice=${r.invoice_id}`}>{r.invoice_ref ?? 'Proforma'}</Link>
@@ -333,13 +348,14 @@ export function RksInvoiceReports() {
             <label className={lbl}>Status<Select value={status} onChange={(e) => setStatus(e.target.value as (typeof STATUSES)[number])}>{STATUSES.map((s) => <option key={s} value={s}>{s === 'Unpaid' ? 'Not paid (all)' : s}</option>)}</Select></label>
             {docF}{curF}{datesF}{searchF('Invoice, booking, container, UTR…')}
           </div>
-          <p className="text-[12px] text-text-muted">{shown.length} invoice{shown.length === 1 ? '' : 's'}{shown.some((r) => r.balance > 0.005) ? ` · still due ${sumByCur(shown.map((r) => ({ currency: r.currency, v: r.balance })))}` : ''}</p>
+          <p className="text-[12px] text-text-muted">{shown.length} invoice{shown.length === 1 ? '' : 's'}{shown.some(isOwed) ? ` · still due ${sumByCur(shown.filter(isOwed).map((r) => ({ currency: r.currency, v: r.balance })))}` : ''}</p>
+          {status === 'Unpaid' && notCounted}
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[1400px] text-[12px]">
+            <table className="keep-end keep-end-2 w-full min-w-[1400px] text-[12px]">
               <thead><tr className="border-b-2 border-border">
                 {['Invoice', 'Date', 'Due', 'Customer', 'Booking', 'Line', 'Shipper', 'Consignee', 'POL', 'POD', 'Containers'].map((h) => <th key={h} className={th}>{h}</th>)}
                 {['Total', 'Received', 'Balance'].map((h) => <th key={h} className={`${th} text-right`}>{h}</th>)}
-                <th className={th}>Status</th><th className={th}>Last paid / UTR</th><th className={th} />
+                <th className={th}>Last paid / UTR</th><th className={th}>Status</th><th className={th} />
               </tr></thead>
               <tbody>
                 {shown.map((r) => (
@@ -354,12 +370,12 @@ export function RksInvoiceReports() {
                     <td className={td}>{r.consignee ?? '—'}</td>
                     <td className={td}>{r.pol ?? '—'}</td>
                     <td className={td}>{r.pod ?? '—'}</td>
-                    <td className={`${td} max-w-[14rem] font-mono text-[11px]`}>{r.container_nos ?? '—'}</td>
-                    <td className={`${td} whitespace-nowrap text-right font-mono`}>{r.currency} {money(r.total)}</td>
-                    <td className={`${td} whitespace-nowrap text-right font-mono`}>{money(r.cash + r.tds)}{r.tds > 0.005 && <span className="block text-[10px] text-text-muted">TDS {money(r.tds)}</span>}</td>
-                    <td className={`${td} whitespace-nowrap text-right font-mono font-semibold`}>{money(r.balance)}</td>
-                    <td className={`${td} whitespace-nowrap`}><span className={`rounded px-2 py-0.5 text-[11px] font-semibold ${TONE[r.pay_status] ?? ''}`}>{r.pay_status}</span>{r.days_past_due > 0 && r.balance > 0.005 && <span className="block text-[10px] text-red-700">{r.days_past_due} days</span>}</td>
+                    <td className={`${td} max-w-[14rem] font-mono text-[11px]`}><FewBoxes nos={r.container_nos} /></td>
+                    <td className={`${td} whitespace-nowrap text-right font-mono`}>{r.currency} {owedAmount(r.currency, r.total)}</td>
+                    <td className={`${td} whitespace-nowrap text-right font-mono`}>{owedAmount(r.currency, r.cash + r.tds)}{r.tds > 0.005 && <span className="block text-[10px] text-text-muted">TDS {owedAmount(r.currency, r.tds)}</span>}</td>
+                    <td className={`${td} whitespace-nowrap text-right font-mono font-semibold`}>{owedAmount(r.currency, r.balance)}</td>
                     <td className={`${td} text-[11px]`}>{r.last_paid_on ? fmtDate(r.last_paid_on) : '—'}{r.utrs && <span className="block font-mono text-text-muted">{r.utrs}</span>}</td>
+                    <td className={`${td} whitespace-nowrap`}><span className={`rounded px-2 py-0.5 text-[11px] font-semibold ${TONE[r.pay_status] ?? ''}`}>{r.pay_status}</span>{r.days_past_due > 0 && r.balance > 0.005 && <span className="block text-[10px] text-red-700">{r.days_past_due} day{r.days_past_due === 1 ? '' : 's'}</span>}</td>
                     <td className={`${td} whitespace-nowrap text-right`}>{r.balance > 0.005 && pay(r.invoice_id, r.invoice_ref, r.currency, r.total, r.party_name)}</td>
                   </tr>
                 ))}
@@ -374,7 +390,8 @@ export function RksInvoiceReports() {
         <>
           <OwedNote here="This report lists what was billed here; the older ones are on Finance." />
           <div className="flex flex-wrap items-end gap-2 text-[13px]">{customerF}{polF}{podF}{curF}</div>
-          <p className="text-[12px] text-text-muted">What each customer still owes on drafts and Tax Invoices, after cash and TDS{outstanding.length ? `: ${sumByCur(outstanding.map((o) => ({ currency: o.currency, v: o.due })))} in all` : ''}. Click a customer to open their unpaid invoices here.</p>
+          <p className="text-[12px] text-text-muted">What each customer still owes on approved proformas and Tax Invoices, after cash and TDS{outstanding.length ? `: ${sumByCur(outstanding.map((o) => ({ currency: o.currency, v: o.due })))} in all` : ''}. Click a customer to open their unpaid invoices here.</p>
+          {notCounted}
           <div className="overflow-x-auto">
             <table className="w-full min-w-[900px] text-[12px]">
               <thead><tr className="border-b-2 border-border">
@@ -395,8 +412,8 @@ export function RksInvoiceReports() {
                         <td className={`${td} text-right font-mono`}>{o.docs}</td>
                         <td className={`${td} text-right font-mono`}>{o.bookings.size}</td>
                         <td className={`${td} text-right font-mono`}>{o.containers || '—'}</td>
-                        <td className={`${td} text-right font-mono font-semibold`}>{money(o.due)}</td>
-                        <td className={`${td} text-right font-mono ${o.overdue > 0.005 ? 'text-red-700' : ''}`}>{money(o.overdue)}</td>
+                        <td className={`${td} text-right font-mono font-semibold`}>{owedAmount(o.currency, o.due)}</td>
+                        <td className={`${td} text-right font-mono ${o.overdue > 0.005 ? 'text-red-700' : ''}`}>{owedAmount(o.currency, o.overdue)}</td>
                         <td className={`${td} text-right font-mono`}>{o.oldest || '—'}</td>
                         <td className={td}>{o.last ? fmtDate(o.last) : '—'}</td>
                       </tr>
@@ -423,15 +440,15 @@ export function RksInvoiceReports() {
                                       <td className={td}>{r.pol ?? '—'}</td>
                                       <td className={td}>{r.pod ?? '—'}</td>
                                       <td className={`${td} text-right font-mono`}>{n || '—'}</td>
-                                      <td className={`${td} whitespace-nowrap text-right font-mono font-semibold`}>{money(r.balance)}</td>
-                                      <td className={`${td} whitespace-nowrap`}><span className={`rounded px-2 py-0.5 text-[11px] font-semibold ${TONE[r.pay_status] ?? ''}`}>{r.pay_status}</span>{r.days_past_due > 0 && <span className="block text-[10px] text-red-700">{r.days_past_due} days</span>}</td>
+                                      <td className={`${td} whitespace-nowrap text-right font-mono font-semibold`}>{owedAmount(r.currency, r.balance)}</td>
+                                      <td className={`${td} whitespace-nowrap`}><span className={`rounded px-2 py-0.5 text-[11px] font-semibold ${TONE[r.pay_status] ?? ''}`}>{r.pay_status}</span>{r.days_past_due > 0 && <span className="block text-[10px] text-red-700">{r.days_past_due} day{r.days_past_due === 1 ? '' : 's'}</span>}</td>
                                     </tr>
                                   )
                                 })}
                                 <tr className="bg-surface-head font-semibold">
                                   <td className={td} colSpan={8}>{o.party} total ({o.docs} invoice{o.docs === 1 ? '' : 's'})</td>
                                   <td className={`${td} text-right font-mono`}>{o.containers || '—'}</td>
-                                  <td className={`${td} whitespace-nowrap text-right font-mono font-bold`}>{o.currency} {money(o.due)}</td>
+                                  <td className={`${td} whitespace-nowrap text-right font-mono font-bold`}>{o.currency} {owedAmount(o.currency, o.due)}</td>
                                   <td className={td} />
                                 </tr>
                               </tbody>
@@ -453,8 +470,8 @@ export function RksInvoiceReports() {
                       <td className={`${td} text-right font-mono`}>{t.docs}</td>
                       <td className={`${td} text-right font-mono`}>{t.bookings.size}</td>
                       <td className={`${td} text-right font-mono`}>{t.containers || '—'}</td>
-                      <td className={`${td} text-right font-mono font-bold`}>{money(t.due)}</td>
-                      <td className={`${td} text-right font-mono ${t.overdue > 0.005 ? 'text-red-700' : ''}`}>{money(t.overdue)}</td>
+                      <td className={`${td} text-right font-mono font-bold`}>{owedAmount(t.currency, t.due)}</td>
+                      <td className={`${td} text-right font-mono ${t.overdue > 0.005 ? 'text-red-700' : ''}`}>{owedAmount(t.currency, t.overdue)}</td>
                       <td className={`${td} text-right font-mono`}>{t.oldest || '—'}</td>
                       <td className={td}>{t.last ? fmtDate(t.last) : '—'}</td>
                     </tr>
@@ -493,8 +510,8 @@ export function RksInvoiceReports() {
                     <td className={td}>{r.pod ?? '—'}</td>
                     <td className={td}>{r.mode ?? '—'}</td>
                     <td className={`${td} font-mono`}>{r.reference ?? '—'}</td>
-                    <td className={`${td} whitespace-nowrap text-right font-mono`}>{r.currency} {money(r.amount)}</td>
-                    <td className={`${td} whitespace-nowrap text-right font-mono`}>{r.tds > 0.005 ? money(r.tds) : '—'}</td>
+                    <td className={`${td} whitespace-nowrap text-right font-mono`}>{r.currency} {owedAmount(r.currency, r.amount)}</td>
+                    <td className={`${td} whitespace-nowrap text-right font-mono`}>{r.tds > 0.005 ? owedAmount(r.currency, r.tds) : '—'}</td>
                     <td className={`${td} whitespace-nowrap`}>{r.tds > 0.005 ? <span className="font-semibold text-red-700">After TDS</span> : <span className="font-semibold text-emerald-700">In full</span>}</td>
                     <td className={td}>{r.has_advice ? 'Yes' : <span className="text-red-700">No</span>}</td>
                     <td className={td}>{r.tds > 0.005 ? (r.tds_letter_in ? 'In' : <span className="text-red-700">Pending</span>) : '—'}</td>
@@ -529,7 +546,7 @@ export function RksInvoiceReports() {
                     <td className={td}>{laneOf(g.ff_shipment_id)?.pol ?? '—'}</td>
                     <td className={td}>{laneOf(g.ff_shipment_id)?.pod ?? '—'}</td>
                     <td className={`${td} whitespace-nowrap font-mono`}>{g.invoice_ref ?? '—'}<span className="block font-sans text-[10px] text-text-muted">{g.doc}</span></td>
-                    <td className={`${td} whitespace-nowrap text-right font-mono`}>{g.currency} {money(g.tds)}</td>
+                    <td className={`${td} whitespace-nowrap text-right font-mono`}>{g.currency} {owedAmount(g.currency, g.tds)}</td>
                     <td className={td}>{g.last_paid_on ? fmtDate(g.last_paid_on) : '—'}</td>
                     <td className={`${td} text-[11px]`}>{allowedBy(g) || '—'}</td>
                     <td className={`${td} text-right`}>{pay(g.invoice_id, g.invoice_ref, g.currency, g.total, g.party_name)}</td>
@@ -594,8 +611,8 @@ export function RksInvoiceReports() {
                     <td className={`${td} whitespace-nowrap font-mono`}>{bookingCell(g.ff_shipment_id, g.booking_ref)}</td>
                     <td className={td}>{laneOf(g.ff_shipment_id)?.pol ?? '—'}</td>
                     <td className={td}>{laneOf(g.ff_shipment_id)?.pod ?? '—'}</td>
-                    <td className={`${td} whitespace-nowrap text-right font-mono`}>{g.currency} {money(g.total)}</td>
-                    <td className={`${td} whitespace-nowrap text-right font-mono font-semibold`}>{money(g.balance)}</td>
+                    <td className={`${td} whitespace-nowrap text-right font-mono`}>{g.currency} {owedAmount(g.currency, g.total)}</td>
+                    <td className={`${td} whitespace-nowrap text-right font-mono font-semibold`}>{owedAmount(g.currency, g.balance)}</td>
                     <td className={`${td} text-[11px] text-red-700`}>{g.missing.join(', ')}</td>
                     <td className={`${td} text-[11px]`}>{allowedBy(g) || '—'}</td>
                     <td className={`${td} text-right`}>{pay(g.invoice_id, g.invoice_ref, g.currency, g.total, g.party_name)}</td>

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
 import { useAuthStore } from '../../store/useAuthStore'
 import { bumpLifecycle } from '../../lib/lifecycleProgress'
-import { DateInput } from '../ui/DateInput'
+import { DateInput, type Refused } from '../ui/DateInput'
 import { Modal } from '../ui/Modal'
 import { Button } from '../ui/Button'
 import { bkDate, todayIst } from './ui'
@@ -20,12 +20,12 @@ const OK = /^(application\/pdf|image\/(png|jpeg|webp))$/
  * MNR panel M2 (16 Dec): the One container panel, opened from "Add EIR" on Container info. The dates (same save as the table),
  * return depot, transporter, EIR copy, damage yes/no, what the depot noted and photos. No amounts anywhere. Closed bookings are read only.
  */
-export function ContainerPanel({ ffId, rows, cols, index, canEdit, onIndex, onClose, onChanged }: {
-  ffId: string; rows: PanelRow[]; cols: Col[]; index: number; canEdit: boolean
-  onIndex: (i: number) => void; onClose: () => void; onChanged: () => Promise<void> | void
+export function ContainerPanel({ ffId, rows, cols, openId, canEdit, onOpen, onClose, onChanged }: {
+  ffId: string; rows: PanelRow[]; cols: Col[]; /** the container shown, by its id: what is saved always goes to the container that was opened */ openId: string; canEdit: boolean
+  onOpen: (id: string) => void; onClose: () => void; onChanged: () => Promise<void> | void
 }) {
   const tenantId = useAuthStore((s) => s.activeCompanyId)
-  const r = rows[index]
+  const index = rows.findIndex((x) => x.id === openId), r = rows[index]
   const [depot, setDepot] = useState(''); const [transporter, setTransporter] = useState(''); const [remark, setRemark] = useState('')
   const [msg, setMsg] = useState(''); const [busy, setBusy] = useState(false)
   const rid = r?.id
@@ -46,14 +46,14 @@ export function ContainerPanel({ ffId, rows, cols, index, canEdit, onIndex, onCl
     if (error) { setMsg(error.message); return false }
     await onChanged(); return true
   }
-  const saveDate = async (field: string, v: string) => {
+  const saveDate = async (field: string, v: string): Promise<Refused | void> => {
     setBusy(true); setMsg('')
     const changes = [{ id: r.id, d: v || null, old: (r[field] as string) ?? null }]
     const { error } = await supabase.rpc('set_ff_container_dates', { p_ff: ffId, p_field: field, p_rows: changes })
     setBusy(false)
     if (!error && field === EMPTY_FIELD) playEmpties(rows.map((x) => ({ id: x.id, back: (x[field] as string | null) ?? null })), changes, todayIst())
-    setMsg(error ? error.message : '')
     await onChanged(); bumpLifecycle(ffId)
+    if (error) return { refused: error.message }
   }
   const upload = async (file: File, kind: 'eir' | 'photo'): Promise<Stored | null> => {
     if (file.size > MAX) { setMsg('That file is over 10 MB.'); return null }
@@ -73,8 +73,8 @@ export function ContainerPanel({ ffId, rows, cols, index, canEdit, onIndex, onCl
       footer={<div className="flex w-full items-center justify-between">
         <span className="bk-caption" role="status">{msg}</span>
         <div className="flex gap-2">
-          <Button size="sm" variant="ghost" disabled={index === 0} onClick={() => onIndex(index - 1)}>Previous box</Button>
-          <Button size="sm" variant="ghost" disabled={index >= rows.length - 1} onClick={() => onIndex(index + 1)}>Next box</Button>
+          <Button size="sm" variant="ghost" disabled={index === 0} onClick={() => onOpen(rows[index - 1].id)}>Previous box</Button>
+          <Button size="sm" variant="ghost" disabled={index >= rows.length - 1} onClick={() => onOpen(rows[index + 1].id)}>Next box</Button>
           <Button size="sm" onClick={onClose}>Done</Button>
         </div></div>}>
       <div className="space-y-5" data-testid="container-panel">
@@ -84,7 +84,7 @@ export function ContainerPanel({ ffId, rows, cols, index, canEdit, onIndex, onCl
             {cols.map((c) => (
               <label key={c.field} className="flex items-center justify-between gap-3 text-[13px]">
                 <span>{c.label}</span>
-                {canEdit ? <DateInput aria-label={c.label} value={(r[c.field] as string) ?? ''} className="w-36" disabled={busy} onChange={(v) => void saveDate(c.field, v)} />
+                {canEdit ? <DateInput aria-label={c.label} value={(r[c.field] as string) ?? ''} className="w-36" disabled={busy} onChange={(v) => saveDate(c.field, v)} />
                   : <span className="bk-mono">{when(c.field) || '-'}</span>}
               </label>
             ))}

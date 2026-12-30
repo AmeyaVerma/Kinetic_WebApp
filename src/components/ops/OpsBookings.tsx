@@ -433,7 +433,7 @@ export function OpsBookings() {
     { key: 'status', header: 'Status', optional: true, render: (b) => { const chip = chipOf(b); return <>
       <Chip kind={chip.kind} title={b.onHold ? holdLine(b.holdReason) : risk.get(b.id)?.join(', ')}>{chip.label}</Chip>
       {risk.has(b.id) && !b.closed && <span className="ops-cap ops-danger block">At risk</span>}</> } },
-    { key: 'next', header: 'Next step', optional: true, render: (b) => b.closed ? <span className="ops-cap">Closed {fmtDay(b.closedAt, true)}</span>
+    { key: 'next', header: 'Next step', optional: true, keep: true, render: (b) => b.closed ? <span className="ops-cap">Closed {fmtDay(b.closedAt, true)}</span>
       : (() => { const pr = progressOf(b, shownSteps, ticks); return <>
         <span className="block">{nextActionText(pr)}</span>
         {pr.of > 0 && <span className="mt-0.5 flex items-center gap-1.5" title={stepCount(pr.at, pr.of)}>

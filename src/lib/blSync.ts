@@ -29,7 +29,7 @@ export async function bookingNow(ffId: string): Promise<BookingNow> {
 }
 
 async function boxes(ffId: string) {
-  const { data } = await supabase.from('ff_containers').select(BOX_COLS).eq('ff_shipment_id', ffId).order('created_at')
+  const { data } = await supabase.from('ff_containers').select(BOX_COLS).eq('ff_shipment_id', ffId).order('created_at').order('id')
   return (data as Record<string, unknown>[] | null) ?? []
 }
 

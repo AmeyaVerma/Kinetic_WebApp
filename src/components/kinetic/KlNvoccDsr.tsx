@@ -1,3 +1,4 @@
+import { todayIso } from '../ops/format'
 import { useMemo, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuthStore } from '../../store/useAuthStore'
@@ -80,7 +81,7 @@ function NvDsrReport({ dir, items, canDownload }: { dir: 'Import' | 'Export'; it
       cols: [{ label: 'Sr', group: '' }, ...shown.map((c) => ({ label: c.header, group: '' }))],
       rows: list.map((b, i) => [String(i + 1), ...shown.map((c) => c.text(b))]),
     }
-    const m = await downloadXlsx(spec, `nvocc-${dir.toLowerCase()}-dsr-${(name || 'all').replace(/[^a-z0-9]+/gi, '-').toLowerCase()}-${new Date().toISOString().slice(0, 10)}.xlsx`)
+    const m = await downloadXlsx(spec, `nvocc-${dir.toLowerCase()}-dsr-${(name || 'all').replace(/[^a-z0-9]+/gi, '-').toLowerCase()}-${todayIso()}.xlsx`)
     if (m) setMsg(m)
   }
 

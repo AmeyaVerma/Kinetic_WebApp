@@ -27,6 +27,8 @@ export interface RksLine {
   n: number; name: string; sub: string[]; sac: string; qty: number; uom: string
   /** rate in the document currency, or, for a foreign-currency line, `cur` + its own rate and the exchange rate */
   rate: number; cur: string | null; fcRate: number; fx: number
+  /** taken off the line, in the document currency (28 Dec); the column prints only when some line has one */
+  discount?: number; discountPct?: number | null
   taxable: number; gstRate: number; cgst: number; sgst: number; igst: number; amount: number
 }
 
@@ -101,7 +103,8 @@ const nLines = (text: string | null | undefined, width: number, size: number, bo
 
 // ---------- column layout ----------
 type Col = { key: string; label: string; w: number; right: boolean }
-function columns(d: RksDoc): Col[] {
+const hasOff = (d: RksDoc) => d.lines.some((l) => (l.discount ?? 0) > 0)
+export function columns(d: RksDoc): Col[] {
   if (d.noTax) {
     const c: Col[] = [{ key: 'n', label: '#', w: 17, right: false }, { key: 'name', label: 'Description', w: 0, right: false }, { key: 'qty', label: 'Qty', w: 34, right: true }, { key: 'uom', label: 'UOM', w: 34, right: false },
       { key: 'rate', label: `Rate (${d.currency})`, w: 78, right: true }, { key: 'amount', label: `Total (${d.currency})`, w: 82, right: true }]
@@ -116,6 +119,7 @@ function columns(d: RksDoc): Col[] {
     { key: 'qty', label: 'Qty', w: 30, right: true },
     { key: 'uom', label: 'UOM', w: 26, right: false },
     { key: 'rate', label: 'Rate', w: 58, right: true },
+    ...(hasOff(d) ? [{ key: 'off', label: 'Discount', w: 46, right: true }] : []),
     { key: 'taxable', label: 'Taxable amount', w: 56, right: true },
   ]
   // one GST rate on every line: the rate goes in the amount column's heading and the description gets the % columns' room
@@ -146,7 +150,7 @@ function shipRows(s: NonNullable<RksDoc['ship']>): [string, string, string, stri
   return [
     ['Mode', s.mode, 'HBL No.', s.hbl], ['Shipper', s.shipper, 'Vessel / voyage', s.vesselVoyage], ['Consignee', s.consignee, 'Containers', s.containers],
     ['POL', withDate(s.pol, 'ETD', s.polEtd), 'POD', rksEta ? s.pod : withDate(s.pod, 'ETA', s.podEta)],
-    rksEta ? ['POD ETA', s.podEta || '', 'Container nos.', s.containerNos] : ['FPOD', s.fpod, 'Container nos.', s.containerNos],
+    rksEta ? ['POD ETA', s.podEta || '', 'Container nos.', s.containerNos] : [s.fpod ? 'FPOD' : '', s.fpod, 'Container nos.', s.containerNos],
   ]
 }
 
@@ -156,7 +160,7 @@ const LH = 1.32
 const ROW_PAD = (tight: boolean) => (tight ? 2.2 : 3.2)
 const rowH = (l: RksLine, descW: number, tight = false) => {
   const nameH = nLines(l.name, descW - PADH * 2, 7.6) * 7.6 * LH + l.sub.reduce((a, t) => a + nLines(t, descW - PADH * 2, 6.6) * 6.6 * LH, 0)
-  const rateH = l.cur ? 7.6 * LH + 6.6 * LH : 7.6 * LH
+  const rateH = l.cur || (l.discount && l.discountPct) ? 7.6 * LH + 6.6 * LH : 7.6 * LH
   return Math.max(nameH, rateH) + ROW_PAD(tight) * 2 + 0.6
 }
 const CF_H = 19
@@ -211,7 +215,7 @@ function termsSplit(d: RksDoc): [number, number] {
   return [k, Math.max(acc, total - acc)]
 }
 // heading 8.5 + 3, the terms, the line above the footer (6 + 5), the footer text 8.2 and the 15 pt bottom margin
-const termsH = (d: RksDoc) => 11.5 + termsSplit(d)[1] + 11.6 + 8.2 + 15
+const termsH = (d: RksDoc) => (d.terms.length ? 11.5 : 0) + termsSplit(d)[1] + 11.6 + 8.2 + 15
 
 /** Room kept spare on each page, from far less than the estimate says is needed to more: `rksPdfBlob` plans with these. */
 export const SAFETY_STEPS = [-240, -120, -60, -30, -15, -4, 2, SAFETY, 40]
@@ -254,10 +258,11 @@ export function RksDocument({ d, f, safety, tight = false }: { d: RksDoc; f: Fon
     <T style={{ ...style, ...tn, fontSize: fitSize(text, width, size, 0, bold, 4.5, 'inter', f.inter) }}>{text}</T>
   )
   const split = d.taxType === 'CGST_SGST'
-  const inr = d.noTax ? intl : inrText
+  // dollars are grouped the way the amount in words says them (28 Dec)
+  const inr = d.noTax || d.currency !== 'INR' ? intl : inrText
   const cols = columns(d)
   /** the first money column a running total stands in */
-  const money0 = cols.findIndex((c) => c.key === 'taxable' || c.key === 'amount')
+  const money0 = cols.findIndex((c) => c.key === 'off' || c.key === 'taxable' || c.key === 'amount')
   const pages = paginate(d, safety, tight)
   const N = pages.length + annexPages(d)
   const box = { borderWidth: 0.7, borderColor: P.box, borderRadius: 4, paddingTop: tight ? 4.5 : 6, paddingBottom: tight ? 4.5 : 6, paddingHorizontal: 8 }
@@ -276,7 +281,7 @@ export function RksDocument({ d, f, safety, tight = false }: { d: RksDoc; f: Fon
   )
 
   // running totals for the carried-forward rows
-  const sumOf = (from: number, to: number) => d.lines.slice(from, to).reduce((a, l) => ({ taxable: a.taxable + l.taxable, cgst: a.cgst + l.cgst, sgst: a.sgst + l.sgst, igst: a.igst + l.igst, amount: a.amount + l.amount }), { taxable: 0, cgst: 0, sgst: 0, igst: 0, amount: 0 })
+  const sumOf = (from: number, to: number) => d.lines.slice(from, to).reduce((a, l) => ({ off: a.off + (l.discount ?? 0), taxable: a.taxable + l.taxable, cgst: a.cgst + l.cgst, sgst: a.sgst + l.sgst, igst: a.igst + l.igst, amount: a.amount + l.amount }), { off: 0, taxable: 0, cgst: 0, sgst: 0, igst: 0, amount: 0 })
 
   const cell = (c: Col, l: RksLine) => {
     const base = { ...w(400), fontSize: 7.6, lineHeight: LH, color: P.ink, textAlign: c.right ? ('right' as const) : ('left' as const) }
@@ -299,6 +304,12 @@ export function RksDocument({ d, f, safety, tight = false }: { d: RksDoc; f: Fon
           {fig(`Ex. rate ${intl(l.fx)}`, iw, 6.6, { ...w(400), fontSize: 6.6, lineHeight: LH, color: P.muted, textAlign: 'right' })}
         </View>
       ) : fig(inr(l.rate), iw, 7.6, base)
+      case 'off': return !l.discount ? <T style={base}>-</T> : l.discountPct ? (
+        <View>
+          {fig(inr(l.discount), iw, 7.6, base)}
+          {fig(pct(l.discountPct), iw, 6.6, { ...w(400), fontSize: 6.6, lineHeight: LH, color: P.muted, textAlign: 'right' })}
+        </View>
+      ) : fig(inr(l.discount), iw, 7.6, base)
       case 'taxable': return fig(inr(l.taxable), iw, 7.6, base)
       case 'cgstp': case 'sgstp': return fig(pct(l.gstRate / 2), iw, 7.6, base)
       case 'cgst': return fig(inr(l.cgst), iw, 7.6, base)
@@ -316,7 +327,7 @@ export function RksDocument({ d, f, safety, tight = false }: { d: RksDoc; f: Fon
   )
   const cfRow = (label: string, upto: number) => {
     const s = sumOf(0, upto)
-    const val: Record<string, string> = { taxable: inr(s.taxable), cgst: inr(s.cgst), sgst: inr(s.sgst), igst: inr(s.igst), amount: inr(s.amount) }
+    const val: Record<string, string> = { off: inr(s.off), taxable: inr(s.taxable), cgst: inr(s.cgst), sgst: inr(s.sgst), igst: inr(s.igst), amount: inr(s.amount) }
     const labelW = cols.slice(1, money0).reduce((a, c) => a + c.w, 0)
     return (
       <View wrap={false} style={{ flexDirection: 'row', backgroundColor: P.tint, paddingVertical: 4 }}>
@@ -427,7 +438,7 @@ export function RksDocument({ d, f, safety, tight = false }: { d: RksDoc; f: Fon
             {rows.map(([a, b, c2, e]) => (
               <View key={a} style={{ flexDirection: 'row', marginBottom: 0.6 }}>
                 <T style={{ width: lw, ...w(400), fontSize: 8.4, lineHeight: LH, color: P.muted }}>{a}</T>
-                <T bw={vw} style={{ width: vw, marginRight: 4, ...w(400), fontSize: 8.4, lineHeight: LH }}>{b || '-'}</T>
+                <T bw={vw} style={{ width: vw, marginRight: 4, ...w(400), fontSize: 8.4, lineHeight: LH }}>{b || (a ? '-' : '')}</T>
                 <T style={{ width: 66, marginLeft: 4, ...w(400), fontSize: 8.4, lineHeight: LH, color: P.muted }}>{c2}</T>
                 <T bw={vw} style={{ flex: 1, ...w(400), fontSize: 8.4, lineHeight: LH }}>{e || '-'}</T>
               </View>
@@ -524,7 +535,7 @@ export function RksDocument({ d, f, safety, tight = false }: { d: RksDoc; f: Fon
   )
   const foot = (
     <View wrap={false} style={{ paddingBottom: 15 }}>
-      <T style={{ ...w(700), fontSize: 7, color: P.muted, marginBottom: 3 }}>Terms and conditions</T>
+      {d.terms.length > 0 && <T style={{ ...w(700), fontSize: 7, color: P.muted, marginBottom: 3 }}>Terms and conditions</T>}
       <View style={{ flexDirection: 'row' }}>
         <View style={{ width: (CW - 18) / 2 }}>{d.terms.slice(0, tk).map((t, i) => termItem(t, i))}</View>
         <View style={{ width: (CW - 18) / 2, marginLeft: 18 }}>{d.terms.slice(tk).map((t, i) => termItem(t, i + tk))}</View>

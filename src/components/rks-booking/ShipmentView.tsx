@@ -10,7 +10,8 @@ import { RksCustoms, RksExceptions, RksHazardous } from '../ff/RksBookingExtras'
 import {
   IncotermF, JobOrderRow, MasterF, PartyF, SectorPill, SelectF, TextF, VesselVoyageF, useRksEdit,
 } from '../ff/RksBookingTabs'
-import { bkDate, BkCard } from './ui'
+import { bkDate, BkCard, todayIst } from './ui'
+import { igmDateProblem, igmNoProblem } from '../../lib/igmDue'
 import { VesselOrder } from './TranshipVessels'
 import { useTranshipVessels } from './useTranshipVessels'
 import { useShipmentRollOver } from './useShipmentRollOver'
@@ -19,8 +20,11 @@ import { useLifecycleVersion } from '../../lib/lifecycleProgress'
 import { LineBookingNoWarning } from './LineBookingNoWarning'
 import { DoValidNote } from './ContainerInfoView'
 import { DateInput } from '../ui/DateInput'
-import { cutoffAt, cutoffDay, cutoffTime, cutoffToSave } from '../../lib/rksCutoff'
+import { cutoffAt, cutoffDay, cutoffTime } from '../../lib/rksCutoff'
 import { CutoffWarning } from './CutoffWarning'
+
+/** A short line under the IGM boxes; the save itself is not stopped. */
+const IgmNote = ({ text }: { text: string | null }) => (text ? <p className="mt-0.5 text-[11px] font-medium text-wa" role="status">{text}</p> : null)
 
 const MODES = ['Sea FCL', 'Sea LCL', 'Air']
 
@@ -151,8 +155,8 @@ export function ShipmentView({ shipment: f }: { shipment: FfShipment }) {
               {/* final decisions 14 Dec: filled from the lifecycle ticks "Discharged at POD" and "Arrived at FPOD" (read only here) */}
               <FieldPill label="Arrived at POD" value={bkDate(arrived.pod) || 'Not yet'} />
               {arrived.fpodStep && <FieldPill label="Arrived at FPOD" value={bkDate(arrived.fpod) || 'Not yet'} />}
-              <TextF label="IGM no." k="igmNo" />
-              <TextF label="IGM date" k="igmDate" type="date" />
+              <div><TextF label="IGM no." k="igmNo" />{c.editing && <IgmNote text={igmNoProblem(c.val('igmNo') as string | null)} />}</div>
+              <div><TextF label="IGM date" k="igmDate" type="date" />{c.editing && <IgmNote text={igmDateProblem(c.val('igmDate') as string | null, todayIst())} />}</div>
               <TextF label="IGM item no." k="igmItemNo" />
               <TextF label="DO valid upto" k="doValidUpto" type="date" />
             </>)}
@@ -213,11 +217,11 @@ function useArrivalTicks(ffId: string | undefined): { pod: string | null; fpod: 
  */
 function CutoffF() {
   const c = useRksEdit()
-  const day = cutoffDay(c.val('plannedCyCutoff') as string | undefined)
+  const v = c.val('plannedCyCutoff') as string | undefined, day = cutoffDay(v), time = cutoffTime(v) // siddharth, 30 Dec: cut-offs also have a time
   if (!c.editing) {
     return (
       <>
-        <FieldPill label="Gate-in cut-off" value={bkDate(day)} />
+        <FieldPill label="Gate-in cut-off" value={day ? `${bkDate(day)}${time ? `, ${time}` : ''}` : ''} />
         <CutoffWarning shipment={c.shipment} className="col-span-full" />
       </>
     )
@@ -225,8 +229,11 @@ function CutoffF() {
   return (
     <div>
       <p className="bk-label mb-1">Gate-in cut-off</p>
-      <DateInput aria-label="Gate-in cut-off" value={day} onChange={(v) => c.set({ plannedCyCutoff: cutoffToSave(v) ?? '' })} />
-      <p className="bk-caption mt-0.5">A warning shows if a container is not gated in by this date.</p>
+      <div className="flex gap-2">
+        <DateInput className="min-w-0 flex-1" aria-label="Gate-in cut-off, day" value={day} onChange={(d) => c.set({ plannedCyCutoff: cutoffAt(d, time) ?? '' })} />
+        <input type="time" aria-label="Gate-in cut-off, hour" disabled={!day} className="w-[7.5rem] rounded-input border border-border bg-surface px-2 py-2 text-[13px] text-text disabled:opacity-50" value={time} onChange={(e) => c.set({ plannedCyCutoff: cutoffAt(day, e.target.value) ?? '' })} />
+      </div>
+      <p className="bk-caption mt-0.5">A warning shows if a container is not gated in by then. Without a time, the whole day counts.</p>
     </div>
   )
 }

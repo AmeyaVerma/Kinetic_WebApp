@@ -94,8 +94,9 @@ export function KlSlotCostCard({ booking, onSaved }: { booking: Booking; onSaved
       <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
         <p className="text-[13px] text-text">
           Total slot cost: <span className="font-semibold">{Object.entries(totals).map(([c, v]) => amount(v, c)).join(' + ') || '—'}</span>
-          {bookedBoxes > 0 && rowBoxes !== bookedBoxes && <span className="ml-2 text-[12px] text-chip-hold-fg">The booking has {bookedBoxes} boxes; these rows count {rowBoxes}.</span>}
+          {bookedBoxes > 0 && rowBoxes < bookedBoxes && <span className="ml-2 text-[12px] text-chip-hold-fg">The booking has {bookedBoxes} boxes; these rows count {rowBoxes}.</span>}
         </p>
+        {bookedBoxes > 0 && rowBoxes > bookedBoxes && <p className="bk-note bk-note-warn basis-full" role="status" data-testid="slot-too-many">More boxes than booked: these rows count {rowBoxes}, the booking has {bookedBoxes}. The slot cost would be too high. Check the boxes before you save.</p>}
         <Button size="sm" disabled={busy} onClick={() => void save()}>{busy ? 'Saving…' : 'Save slot cost'}</Button>
       </div>
       {msg && <p className={`mt-2 bk-note ${msg.tone === 'err' ? 'bk-note-danger' : ''}`} role="status">{msg.text}</p>}

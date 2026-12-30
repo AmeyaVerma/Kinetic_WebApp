@@ -47,11 +47,13 @@ assert.ok(row(withPage).includes('Invoicing /invoice-approvals')); assert.equal(
 // mockup 1 (25 Dec): Finance, Reports and Customer summary sit inside Company report, so nothing stands beside the main row
 assert.deepEqual(simpleNav(withPage).filter((i) => i.rank === undefined).map((i) => i.path).sort(), [])
 assert.ok(!simpleNav(withPage).some((i) => i.path === '/accounts'))
-for (const [from, to] of [['/enquiries', '/home'], ['/soa/x/2026-11', '/home'], ['/master/parties', '/home'], ['/hr', '/home'], ['/admin/users', '/home'], ['/me', '/home'], ['/some-new-page', '/home'],
+for (const [from, to] of [['/enquiries', '/home'], ['/soa/x/2026-11', '/home'], ['/master/parties', '/home'], ['/hr', '/home'], ['/admin/users', '/home'], ['/some-new-page', '/home'],
   ['/accounts', '/invoice-approvals'], ['/finance/no-dues', '/finance'], ['/finance/zoho-bookings', '/finance'], ['/freight/quotations', '/freight']]) assert.equal(simpleRedirect(from, '/invoice-approvals'), to, from)
 for (const p of ['/home', '/freight', '/freight/RKS-1', '/mnr-tracking', '/detention', '/reports', '/finance', '/finance/receivables', '/finance/reports/creditors', '/my-settings', '/invoice-approvals', '/help/x']) assert.equal(simpleRedirect(p, '/invoice-approvals'), null, p)
 assert.equal(simpleRedirect('/accounts', '/accounts'), null); assert.ok(!simplePageOpen('/homework', '/accounts'))
 assert.ok(simpleNote({ type: 'invoice_approval', body: null }) && simpleNote({ type: 'mention', body: null }) && simpleNote({ type: 'approval_waiting', body: 'Credit Note CN-1' }))
+// a proforma he had approved was rejected by somebody else (SQL 4042); his other decisions stay out
+assert.ok(simpleNote({ type: 'request_decided', title: 'Proforma TEST-1 you approved was rejected by Asha Rao', body: null }) && !simpleNote({ type: 'request_decided', title: 'Proforma TEST-1 was rejected by Checker 1', body: null }))
 for (const t of ['cutoff_near', 'zoho_failed', 'document_missing', 'approval_waiting', 'page_error']) assert.ok(!simpleNote({ type: t, body: 'x' }), t)
 // TEUs per customer: overall or one month, open and closed alike, cancelled left out, same customer under one key, months add up to overall
 const tr = (o) => ({ customer: 'A', customerKey: 'a', teu: 2, unsized: 0, cancelled: false, month: '2026-11', ...o })

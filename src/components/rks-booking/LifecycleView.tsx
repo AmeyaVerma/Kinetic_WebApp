@@ -25,7 +25,7 @@ import { LC_GROUPS, cleanStepName, ownSteps, phaseName, stepGroup, type LcGroup 
 import { BILLING_PHASE, CLOSE_PHASE, hasPhases, stepPhases } from '../../lib/stepProgress'
 import type { BkStep } from './useBookingSteps'
 import { DateInput } from '../ui/DateInput'
-import { bookingLockedFor } from '../../lib/bookingLock'
+import { bookingLocked, bookingLockedFor } from '../../lib/bookingLock'
 import { useClosedDateGrant } from '../../lib/closedDateGrant'
 import { BkCard, Skel, bkDate, bkDateTime, inr, todayIst, useIsAdmin } from './ui'
 import { RollMarkers, RollOverForm } from './RollOver'
@@ -71,7 +71,7 @@ interface FreeDays { free_days: number | null; started: boolean; used?: number; 
  * see "Admin approves". Every tick goes through the same database functions as before (tick_ff_step, save_ff_step, untick_ff_step).
  * Ameya's ship line is used as it is.
  */
-export function LifecycleView({ shipment: f, openPhase = null, onPhaseOpened }: { shipment: FfShipment; /** RKS: a phase pressed at the top of the page, to open and bring into sight */ openPhase?: number | null; onPhaseOpened?: () => void }) {
+export function LifecycleView({ shipment: f, openPhase = null, onPhaseOpened, openStep = null, onStepOpened }: { shipment: FfShipment; /** RKS: a phase pressed at the top of the page, to open and bring into sight */ openPhase?: number | null; onPhaseOpened?: () => void; /** the code of a step to open and bring into sight */ openStep?: string | null; onStepOpened?: () => void }) {
   const access = useAccess()
   const admin = useIsAdmin()
   const canTick = access.can('rb.lifecycle.use')
@@ -82,6 +82,7 @@ export function LifecycleView({ shipment: f, openPhase = null, onPhaseOpened }: 
   const me = useCurrentUser(), rights = useContainerRights()
   // 19 Dec: a closed booking takes container dates only from an Admin (guard_closed_booking), so the grid is read-only for anyone else
   const dateGrant = useClosedDateGrant() // SQL 1991
+  const shut = bookingLockedFor(f, String(me?.role) === 'admin') // closed for this person: only the late papers of Accounts still go in (SQL 4027)
   const canDates = rights.dates && !f.lcClosed && (dateGrant || !bookingLockedFor(f, String(me?.role) === 'admin'))
   // 1018 (Ameya 14 Dec): an RKS booking closes once its containers are empty returned and its invoices are paid; no documents or other steps needed.
   // KR2: the same at Kinetic (RKS rules company), with files on each step (SQL 1264).
@@ -112,11 +113,15 @@ export function LifecycleView({ shipment: f, openPhase = null, onPhaseOpened }: 
   const [folds, setFolds] = useState<Map<string, boolean>>(new Map())
   // 62: Mark next step done asks once before it ticks
   const [confirmNext, setConfirmNext] = useState(false)
+  /** asked once before the tick: the step's own mandatory paper is not here, or the ship is ticked as sailed before its ETD */
+  const [ask, setAsk] = useState<{ id: string; on: string; missing: string[]; early: string | null; note: string } | null>(null)
+  const [askBoth, setAskBoth] = useState<{ received: Tick; release: Tick } | null>(null)
   // RKS motion 38: the step just ticked here draws its tick and gets a green tint that fades
   const [justDone, setJustDone] = useState<string | null>(null)
   const [form, setForm] = useState<{ id: string; date: string; note: string } | null>(null)
   const [editDate, setEditDate] = useState<string | null>(null)
   const [grid, setGrid] = useState<string | null>(null)
+  const [loose, setLoose] = useState<string | null>(null) // a container step pressed while containers still have no date
   const [mailTick, setMailTick] = useState(0)
   const mails = useBookingMails(type === 'Import' ? f.dbId : undefined, mailTick, f.reusedAt)
   const [rolls, setRolls] = useState<Rollover[]>([])
@@ -134,8 +139,8 @@ export function LifecycleView({ shipment: f, openPhase = null, onPhaseOpened }: 
       supabase.rpc('ff_steps_for', { p_ff: f.dbId }),
       supabase.from('ff_lifecycle_ticks').select('id, step_id, step_name, direction, done_on, note, ticked_by_name, ticked_at, skipped, skip_reason, unticked_at, unticked_by_name, untick_reason, source, source_file').eq('ff_shipment_id', f.dbId).order('ticked_at'),
       supabase.rpc('ff_free_days', { p_ff: f.dbId }),
-      supabase.from('ff_step_dates').select('step_code, step_date, note, choice, party, utr, version').eq('ff_shipment_id', f.dbId),
-      supabase.from('ff_containers').select('*').eq('ff_shipment_id', f.dbId).order('created_at'),
+      supabase.from('ff_step_dates').select('step_code, step_date, note, choice, party, utr, version, source').eq('ff_shipment_id', f.dbId),
+      supabase.from('ff_containers').select('*').eq('ff_shipment_id', f.dbId).order('created_at').order('id'),
       // payment totals are amounts: asked for only when this person may see invoices (the function refuses anyone else)
       access.can('acc.invoices.view') || admin ? supabase.rpc('ff_payment_summary', { p_ff: f.dbId }) : Promise.resolve({ data: null }),
       rks ? Promise.resolve({ data: [] }) : supabase.rpc('ff_missing_mandatory', { p_ff: f.dbId }),
@@ -175,6 +180,13 @@ export function LifecycleView({ shipment: f, openPhase = null, onPhaseOpened }: 
   }, [ticks, type, steps, f.closedAt, f.closedBy])
   // own list: this direction only, no stuffing or SI on an import; a switched-off step this booking already ticked stays visible
   const rows = useMemo(() => ownSteps(steps, type).filter((s) => s.active !== false || live.has(s.id)), [steps, type, live])
+  useEffect(() => {
+    const s = openStep && ready ? rows.find((x) => x.code === openStep) : undefined
+    if (!s) return
+    setFolds((m) => new Map(m).set(`p${stepPhases(rows).get(s.id) ?? 1}`, true))
+    onStepOpened?.()
+    window.setTimeout(() => document.getElementById(`lc-step-${s.id}`)?.scrollIntoView({ behavior: motionOn() ? 'smooth' : 'auto', block: 'center' }), 120)
+  }, [openStep, ready, rows, onStepOpened])
   const counted = rows.filter((s) => s.active !== false)
   // 59: the same helper as the header, the Bookings list and the Tracker
   const count = stepProgress(counted, live)
@@ -186,6 +198,8 @@ export function LifecycleView({ shipment: f, openPhase = null, onPhaseOpened }: 
   if (!ready) return <BkCard><div className="space-y-3" aria-busy="true"><Skel h={84} /><Skel h={44} /><Skel h={44} /><Skel h={44} /></div></BkCard>
 
   const after = async () => { await load(); void inv.reload(); bumpLifecycle(f.dbId ?? ''); await refreshFfShipment(f.dbId) }
+  /** The date on the step is only the day its file came in: it waits for a tick, it is not late. */
+  const fileOnly = (s: BkStep) => { const d = s.code ? dates.get(s.code) : undefined; return d?.source === 'Upload' && !!d.step_date && plannedOf(s) === d.step_date }
   const plannedOf = (s: BkStep): string | null => {
     // a container step with no container date yet shows the planned date from the booking (POD ETA for Discharged at POD, SQL 1122)
     if (s.container_field) { const ds = conts.map((c) => c[s.container_field!]).filter(Boolean).sort() as string[]; return ds[0] ?? (s.code ? dates.get(s.code)?.step_date ?? null : null) }
@@ -245,11 +259,22 @@ export function LifecycleView({ shipment: f, openPhase = null, onPhaseOpened }: 
     }
     return true
   }
+  const beforeTick = (s: BkStep, on: string): { missing: string[]; early: string | null } => {
+    const etd = f.polEtd ? istDay(f.polEtd) : null
+    return { missing: missingForStep(s.code ?? undefined, f, files).filter((m) => !m.blocks).map((m) => m.label), early: ROLL_STEPS.has(s.code ?? '') && etd && on < etd ? etd : null }
+  }
   /** Done: ticks with the planned date when that day has come, otherwise today. Closing, or a date the database refuses, opens the small form (date + note). */
-  const done = async (s: BkStep) => {
+  const undated = (s: BkStep): number => (s.container_field && rksOnly ? conts.filter((c) => !c[s.container_field!] || String(c[s.container_field!]) > today).length : 0)
+  const done = async (s: BkStep, sure = false) => {
     const p = plannedOf(s)
     const on = p && p <= today ? p : today
     if (s.is_closing) { setForm({ id: s.id, date: on, note: '' }); setMsg(null); return }
+    // package 069: a container step ticks by itself once every container has its date. Ticked by hand before that, the booking reads further than its containers are, so it is said first.
+    if (!sure && undated(s)) { setMsg(null); setAsk(null); setLoose(s.id); document.getElementById(`lc-step-${s.id}`)?.scrollIntoView({ block: 'center' }); return }
+    setLoose(null)
+    // a tick may come before its paper (SQL 1120), so this asks and never stops; what the database refuses by itself is not asked here
+    const { missing, early } = beforeTick(s, on)
+    if (missing.length || early) { setMsg(null); setAsk({ id: s.id, on, missing, early, note: '' }); setFold(phased ? `p${phaseOf.get(s.id) ?? 1}` : sections.find((x) => x.list.some((y) => y.id === s.id))?.key ?? '', true); window.setTimeout(() => document.getElementById(`lc-step-${s.id}`)?.scrollIntoView({ block: 'center' }), 60); return }
     const ok = await tick(s, on, null)
     if (!ok) setForm({ id: s.id, date: on, note: '' })
   }
@@ -258,7 +283,17 @@ export function LifecycleView({ shipment: f, openPhase = null, onPhaseOpened }: 
     if (s.container_field) setGrid(grid === s.id ? null : s.id)
     else if (s.code) setEditDate(editDate === s.code ? null : s.code)
   }
-  const doUntick = async (t: Tick) => {
+  const sureTick = async (s: BkStep) => {
+    const a = ask
+    if (!a) return
+    setAsk(null)
+    if (!await tick(s, a.on, a.note.trim() || null)) setForm({ id: s.id, date: a.on, note: a.note })
+  }
+  const doUntick = async (t: Tick, sure = false) => {
+    // a DO that went to the CHA was received first: taking the receipt off asks what is to become of the release
+    const rel = rows.find((r) => r.code === 'imp_do_release_cha'), out = rel && live.get(rel.id)
+    if (!sure && out && out.id && !out.skipped && rows.find((r) => r.id === t.step_id)?.code === 'imp_do_received') { setMsg(null); setAskBoth({ received: t, release: out }); return }
+    setAskBoth(null)
     // 12 Dec (Siddharth 17 + 18): pressing the green tick unticks at once, no reason box (the History tab still records who and when)
     setBusy(true); setMsg(null)
     const { error } = await supabase.rpc('untick_ff_step', { p_tick: t.id, p_reason: 'Unticked from the lifecycle' })
@@ -267,7 +302,10 @@ export function LifecycleView({ shipment: f, openPhase = null, onPhaseOpened }: 
     useUndo.getState().clear() // F88: the Undo of the tick just taken off has nothing left to undo
     setMsg({ text: `${cleanStepName(t.step_name)}: unticked.` })
     await after()
+    return true
   }
+  /** The later step first, so the DO never stands as released without being received. */
+  const untickBoth = async (a: { received: Tick; release: Tick }) => { if (await doUntick(a.release, true)) await doUntick(a.received, true) }
 
   // SQL 2215 (Ameya 20 Dec): RKS's steps in 8 phases in time order, each with its own count and next step; Kinetic keeps its three groups
   const phased = hasPhases(rows)
@@ -311,7 +349,7 @@ export function LifecycleView({ shipment: f, openPhase = null, onPhaseOpened }: 
         tag={<span className="bk-caption bk-mono">{stepCountText(count.done, count.total, count.optional)}</span>}
         action={canTick && next && !f.closedAt && f.workflowStatus !== 'Cancelled' && ((nextIsClose || MONEY_STEPS.has(next.code ?? '')) && !admin
           ? <span className="bk-caption">Next is {cleanStepName(next.name)}: Admin only</span>
-          : <button type="button" className="bk-btn bk-btn-primary bk-btn-sm" disabled={busy || confirmNext} aria-expanded={confirmNext} onClick={() => { setMsg(null); setConfirmNext(true) }} title={`Ticks "${cleanStepName(next.name)}" with ${(plannedOf(next) ?? '9') <= today ? 'its planned date' : "today's date"}`}>
+          : <button type="button" className="bk-btn bk-btn-primary bk-btn-sm" disabled={busy || confirmNext} aria-expanded={confirmNext} onClick={() => { setMsg(null); const b = beforeTick(next, (plannedOf(next) ?? '9') <= today ? plannedOf(next)! : today); if (b.missing.length || b.early) void done(next); else setConfirmNext(true) }} title={`Ticks "${cleanStepName(next.name)}" with ${(plannedOf(next) ?? '9') <= today ? 'its planned date' : "today's date"}`}>
               <Check size={14} aria-hidden="true" /> Mark next step done
             </button>)}
       >
@@ -342,7 +380,7 @@ export function LifecycleView({ shipment: f, openPhase = null, onPhaseOpened }: 
         const finished = gDone === base.length
         // one next step per phase: its first open required step
         const phaseNext = finished ? null : (req.find((s) => !live.has(s.id)) ?? null)
-        const lateN = list.filter((s) => !live.has(s.id) && s.active !== false && !s.optional && (plannedOf(s) ?? '9') < today).length
+        const lateN = list.filter((s) => !live.has(s.id) && s.active !== false && !s.optional && !bookingLocked(f) && !fileOnly(s) && (plannedOf(s) ?? '9') < today).length
         const head = (
           <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
             {phased && <span className="bk-caption bk-mono">{sec.n}</span>}
@@ -382,7 +420,8 @@ export function LifecycleView({ shipment: f, openPhase = null, onPhaseOpened }: 
                 const closeTitle = rks ? `Close needs: ${closeNeeds.join('; ')}` : `Close needs every other step done (${otherOpen(s)} open)`
                 // final decisions 14 Dec: no Done button; the round tick in front of the step ticks it
                 const canPress = !t && mayTick && !(s.is_closing && !admin)
-                const late = !t && !!planned && planned < today
+                // closed: nobody is asked to tick a paper that came late (061), its day just shows
+                const fileIn = !t && fileOnly(s) && !bookingLocked(f), late = !t && !!planned && !fileIn && planned < today && !bookingLocked(f)
                 const showOptional = s.optional && !optionalShown.has('x')
                 if (s.optional) optionalShown.add('x')
                 const custKind = FREIGHT_CUST.has(s.code ?? '') ? 'freight' : LOCAL_CUST.has(s.code ?? '') ? 'local' : null
@@ -405,9 +444,39 @@ export function LifecycleView({ shipment: f, openPhase = null, onPhaseOpened }: 
                           {isNext && <span className="bk-chip bk-chip-arrived ml-2">Next</span>}
                           {ROLL_STEPS.has(s.code ?? '') && rolls.length > 0 && <span className="bk-chip bk-chip-hold ml-2">Rolled over{rolls.length > 1 ? ` ${rolls.length}x` : ''}</span>}
                         </p>
-                        <StepLines s={s} t={t} f={f} files={files} conts={conts} dates={dates} pay={pay} planned={planned} missingDocs={missingDocs} closeNeeds={rks ? closeNeeds : null} admin={admin}
+                        <StepLines s={s} t={t} f={f} files={files} conts={conts} dates={dates} pay={pay} planned={planned} missingDocs={missingDocs} asking={ask?.id === s.id} closeNeeds={rks ? closeNeeds : null} admin={admin}
                           doReceived={rksOnlyCo ? ticks.find((x) => !x.unticked_at && !x.skipped && x.step_id === rows.find((r) => r.code === 'imp_do_received')?.id)?.done_on ?? null : undefined} />
                         {refused?.id === s.id && !t && <p role="alert" className="bk-danger mt-1 text-[12px] font-medium" data-testid="step-refused">{refused.text}</p>}
+                        {loose === s.id && !t && undated(s) > 0 && (
+                          <div className="bk-note bk-note-warn mt-2 text-[12.5px]" role="alert" data-testid="step-undated">
+                            <p>{undated(s) === conts.length ? `None of the ${conts.length} containers has this date yet` : `${undated(s)} of ${conts.length} containers do not have this date yet`}, so nothing is ticked. Enter it in Container info and this step ticks by itself.</p>
+                            <p className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1">
+                              <Link to={{ search: '?tab=container' }} className="bk-link font-semibold">Enter the dates</Link>
+                              <button type="button" className="bk-link" disabled={busy} onClick={() => void done(s, true)}>Tick it without them</button>
+                              <button type="button" className="bk-link" onClick={() => setLoose(null)}>Leave it open</button>
+                            </p>
+                          </div>
+                        )}
+                        {ask?.id === s.id && !t && (
+                          <div className="bk-note bk-note-warn mt-2 flex flex-wrap items-center gap-2 text-[12px]" role="group" aria-label={`Before ${name} is ticked`} data-testid="step-ask">
+                            <span className="min-w-[200px] flex-1">
+                              {ask.missing.length > 0 && <>{ask.missing.join(' and ')} {ask.missing.length === 1 ? 'is' : 'are'} not uploaded. Upload {ask.missing.length === 1 ? 'it' : 'them'} now, or tick the step anyway? </>}
+                              {ask.early && <>The ETD is {bkDate(ask.early)}, so on {bkDate(ask.on)} the ship had not sailed by the booking. Write why it is right, or correct the ETD first.</>}
+                            </span>
+                            {ask.early && <input className="bk-input !h-9 w-full sm:w-64" aria-label="Why it is right" placeholder="Why it is right" value={ask.note} onChange={(e) => setAsk({ ...ask, note: e.target.value })} />}
+                            {ask.missing.length > 0 && <Link to={{ search: '?tab=documents' }} className="bk-btn bk-btn-primary bk-btn-sm">Upload</Link>}
+                            <button type="button" className="bk-btn bk-btn-sm" disabled={busy || (!!ask.early && ask.note.trim().length < 3)} onClick={() => void sureTick(s)}>Tick anyway</button>
+                            <button type="button" className="bk-btn bk-btn-ghost bk-btn-sm" onClick={() => setAsk(null)}>Cancel</button>
+                          </div>
+                        )}
+                        {t && askBoth?.received.id === t.id && (
+                          <div className="bk-note bk-note-warn mt-2 flex flex-wrap items-center gap-2 text-[12px]" role="group" aria-label="DO release is ticked too" data-testid="untick-both">
+                            <span className="min-w-[200px] flex-1">The DO is also ticked as released to the CHA on {bkDate(askBoth.release.done_on)}. Without the DO received that cannot be right. Untick both?</span>
+                            <button type="button" className="bk-btn bk-btn-primary bk-btn-sm" disabled={busy} onClick={() => void untickBoth(askBoth)}>Untick both</button>
+                            <button type="button" className="bk-btn bk-btn-sm" disabled={busy} onClick={() => void doUntick(t, true)}>Only DO received</button>
+                            <button type="button" className="bk-btn bk-btn-ghost bk-btn-sm" onClick={() => setAskBoth(null)}>Keep both</button>
+                          </div>
+                        )}
                         {kineticCo && s.code === 'imp_do_release_cha' && !t && f.dbId && f.hblFreightTerms === 'Prepaid' && <AgentCollectedFreight ffId={f.dbId} bookingRef={f.ref} />}
                         {ROLL_STEPS.has(s.code ?? '') && <RollMarkers rows={rolls} />}
                         {ROLL_STEPS.has(s.code ?? '') && canRoll && f.dbId && !rollOpen && (
@@ -427,17 +496,17 @@ export function LifecycleView({ shipment: f, openPhase = null, onPhaseOpened }: 
                           : custKind === 'local' && inv.data && !files.some((x) => x.slot === 'CUST_LOCAL_INV' && x.status !== 'Superseded')
                             ? <p className="bk-muted mt-0.5 text-[11px]">{mine.length ? 'Done once every local invoice below is marked sent.' : 'Each local invoice made in Invoicing shows below as its own step. Add one made elsewhere with Others.'}</p>
                           : (s.doc_slots ?? []).length > 0
-                            ? <LifecycleStepFiles ffId={f.dbId} bookingType={type} slots={s.doc_slots!} files={files} canUpload={canTick && !(custKind === 'local' && !!inv.data)} canRemove onChanged={() => void after()}
+                            ? <LifecycleStepFiles ffId={f.dbId} bookingType={type} slots={s.doc_slots!} files={files} shut={shut} canUpload={canTick && !(custKind === 'local' && !!inv.data)} canRemove onChanged={() => void after()}
                                 {...(BL_STEPS.has(s.code) ? { stepCode: s.code, stepLabel: BL_FILES_LABEL(s.code) } : {})} />
-                            : <LifecycleStepFiles ffId={f.dbId} bookingType={type} slots={[]} stepCode={s.code} stepLabel="Documents" files={files} canUpload={canTick} canRemove onChanged={() => void after()} />
+                            : <LifecycleStepFiles ffId={f.dbId} bookingType={type} slots={[]} stepCode={s.code} stepLabel="Documents" files={files} shut={shut} canUpload={canTick} canRemove onChanged={() => void after()} />
                         ) : rks && f.dbId && s.code && !s.is_closing && !NO_FILE_STEPS.has(s.code) ? (
-                          (docSlots(s).length > 0 || BL_STEPS.has(s.code)) && <LifecycleStepFiles ffId={f.dbId} bookingType={type} slots={docSlots(s)} files={files} canUpload={canTick} onChanged={() => void after()}
+                          (docSlots(s).length > 0 || BL_STEPS.has(s.code)) && <LifecycleStepFiles ffId={f.dbId} bookingType={type} slots={docSlots(s)} files={files} shut={shut} canUpload={canTick} onChanged={() => void after()}
                             {...(BL_STEPS.has(s.code) ? { stepCode: s.code, stepLabel: BL_FILES_LABEL(s.code) } : {})} />
                         ) : !rks && !s.invoicing && s.doc_slots && s.doc_slots.length > 0 && f.dbId && (
-                          <LifecycleStepFiles ffId={f.dbId} bookingType={type} slots={s.doc_slots} files={files} canUpload={canTick} onChanged={() => void after()} />
+                          <LifecycleStepFiles ffId={f.dbId} bookingType={type} slots={s.doc_slots} files={files} shut={shut} canUpload={canTick} onChanged={() => void after()} />
                         )}
                       </div>
-                      <span className="bk-mono text-right text-[12px] sm:w-[96px]">{t ? (t.skipped ? 'N/A' : bkDate(t.done_on, true)) : planned ? <span className={late ? 'bk-danger font-semibold' : 'bk-muted'}>{bkDate(planned, true)}{late ? ' late' : ''}</span> : null}</span>
+                      <span className="bk-mono text-right text-[12px] sm:w-[96px]">{t ? (t.skipped ? 'N/A' : bkDate(t.done_on, true)) : fileIn ? <span className="font-sans text-amber-800 dark:text-amber-200">File in {bkDate(planned, true)}, tick to confirm</span> : planned ? <span className={late ? 'bk-danger font-semibold' : 'bk-muted'}>{bkDate(planned, true)}{late ? ' late' : ''}</span> : null}</span>
                       <div className="flex justify-end gap-1.5 sm:w-[96px]">
                         {!t && (s.is_closing || money) && !admin && <span className="bk-caption self-center">Admin only</span>}
                         {((canPress && (s.container_field || (s.code && !s.is_closing))) || (!t && s.container_field && canDates)) && (
@@ -468,7 +537,7 @@ export function LifecycleView({ shipment: f, openPhase = null, onPhaseOpened }: 
                         <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                           <label className="bk-label">Date done<DateInput aria-label="Date done" className="mt-1" value={form.date} onChange={(v) => setForm({ ...form, date: v })} /></label>
                           <label className="bk-label sm:col-span-2">
-                            {s.is_closing && missingDocs.length ? `Reason to close with ${missingDocs.join(', ')} missing (Admin)` : 'Note (needed when the date is earlier than the step before)'}
+                            {s.is_closing && missingDocs.length ? `Reason to close with ${missingDocs.join(', ')} missing (Admin)` : s.is_closing ? 'Note (needed when an invoice, the DO or a credit note is still open)' : 'Note (needed when the date is earlier than the step before)'}
                             <input className="bk-input mt-1" value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} />
                           </label>
                         </div>
@@ -495,21 +564,25 @@ export function LifecycleView({ shipment: f, openPhase = null, onPhaseOpened }: 
   )
 }
 
-function StepLines({ s, t, f, files, conts, dates, pay, planned, missingDocs, closeNeeds, admin, doReceived }: {
-  s: BkStep; t?: Tick; f: FfShipment; files: DocFile[]; conts: Cont[]; dates: Map<string, StepDate>; pay: Pay | null; planned: string | null; missingDocs: string[]; closeNeeds: string[] | null; admin: boolean
+function StepLines({ s, t, f, files, conts, dates, pay, planned, missingDocs, asking, closeNeeds, admin, doReceived }: {
+  s: BkStep; t?: Tick; f: FfShipment; files: DocFile[]; conts: Cont[]; dates: Map<string, StepDate>; pay: Pay | null; planned: string | null; missingDocs: string[]; /** the question below names the missing paper already */ asking?: boolean; closeNeeds: string[] | null; admin: boolean
   /** RKS only (F104): the DO received date, or null; undefined = this company does not check the done dates */
   doReceived?: string | null
 }) {
   const lines: { text: string; tone?: 'danger' | 'warning' }[] = []
   if (t?.skipped) lines.push({ text: `Not applicable: ${t.skip_reason ?? ''}` })
   if (!t) {
-    for (const m of missingForStep(s.code ?? undefined, f, files)) lines.push({ text: `${m.label} is missing${m.blocks ? ' and blocks this step' : ''}. Add it on Documents.`, tone: m.blocks ? 'danger' : 'warning' })
-    if (planned && planned < todayIst()) { /* the date shows red with "late" */ }
+    if (!asking) for (const m of missingForStep(s.code ?? undefined, f, files)) lines.push({ text: `${m.label} is missing${m.blocks ? ' and blocks this step' : ''}. Add it on Documents.`, tone: m.blocks ? 'danger' : 'warning' })
+    if (bookingLocked(f)) { /* closed: a paper that came late (SQL 4027) puts its day here, nobody is asked to tick it */ }
+    else if (planned && planned < todayIst()) { /* the date shows red with "late" */ }
+    else if (planned && s.code && dates.get(s.code)?.source === 'Upload' && dates.get(s.code)?.step_date === planned) { /* the date says the file is in, tick to confirm */ }
     else if (planned && planned === todayIst()) lines.push({ text: 'Planned for today, not ticked yet.', tone: 'warning' })
     else if (planned) lines.push({ text: `Planned for ${bkDate(planned)}. The bell reminds you every day until then, and after it until it is done.` })
     if (s.is_closing && closeNeeds) { if (closeNeeds.length) lines.push({ text: `Close needs: ${closeNeeds.join('; ')}.`, tone: 'danger' }) }
     else if (s.is_closing && missingDocs.length) lines.push({ text: `Documents missing: ${missingDocs.join(', ')}.${admin ? ' You can close with a reason.' : ''}`, tone: 'danger' })
   }
+  // a paper may come after the tick, so what is not here yet stays said after it too
+  if (t && !t.skipped) for (const m of missingForStep(s.code ?? undefined, f, files)) lines.push({ text: `Ticked, but ${m.label} is not uploaded yet. Add it on Documents.`, tone: 'warning' })
   // F104: a done date that cannot be right beside the booking's own dates; only the person who knows the true date can put it right
   if (t && !t.skipped && doReceived !== undefined) {
     const odd = oddTickDate(s.code, t.done_on, { etd: f.polEtd ? istDay(f.polEtd) : null, doReceived, discharged: conts.map((c) => c.discharged_on), arrival: f.podEta ? istDay(f.podEta) : null })

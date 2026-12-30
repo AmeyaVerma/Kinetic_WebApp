@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom'
 import { containerCountNote, saidContainers } from '../../lib/bookingClash'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { blankStandIns } from '../../lib/containerSlots'
@@ -6,14 +7,15 @@ import { useCurrentUser } from '../../store/useAuthStore'
 import { useContainerRights } from '../../lib/containerRights'
 import { bumpLifecycle } from '../../lib/lifecycleProgress'
 import type { FfShipment } from '../../lib/types'
-import { DateInput } from '../ui/DateInput'
+import { DateInput, type Refused } from '../ui/DateInput'
 import { FfContainersEditor } from '../ff/FfContainersEditor'
 import { RksCroSection } from '../ff/RksBookingTabs'
 import { BkCard, bkDate } from './ui'
 import { ContainerPanel } from './ContainerPanel'
 import { OneDocFlagFor } from './OneDocFlag'
 import { samePlace } from '../../lib/rksPendency'
-import { useFfKind } from '../../lib/company'
+import { came } from '../../lib/rksMnr'
+import { useCompanyKind, useFfKind } from '../../lib/company'
 import { useFeature } from '../../lib/features'
 import { CLOSED_DATES_NOTE, bookingLockedFor } from '../../lib/bookingLock'
 import { useClosedDateGrant } from '../../lib/closedDateGrant'
@@ -41,22 +43,23 @@ const EXPORT: Col[] = [
  * container stays editable. DO valid upto moved to the Arrival card on the Shipment tab (DoValidNote below warns 2 days before).
  * The dates are the same ones the Lifecycle container steps use (set_ff_container_dates).
  */
-export function ContainerInfoView({ shipment: f }: { shipment: FfShipment }) {
+export function ContainerInfoView({ shipment: f, noDo = false }: { shipment: FfShipment; /** import: the DO is neither received nor released on the Lifecycle */ noDo?: boolean }) {
   const isRks = useFfKind() === 'rks'
   // F176: once the vessel has sailed the dates are what people come here for, so they stand first
   const datesFirst = isRks && !!f.polEtd && f.polEtd.slice(0, 10) <= todayIst()
   return (
     <div className="space-y-4">
-      {datesFirst && <ContainerDates shipment={f} />}
+      {datesFirst && <ContainerDates shipment={f} noDo={noDo} />}
       <BkCard title="Containers">
         <div className="space-y-4">
           {isRks && <OneDocFlagFor ffId={f.dbId} />}
           {isRks && <ContainerCountNote shipment={f} />}
+          {isRks && <NvoccBoxNote shipment={f} />}
           <FfContainersEditor shipment={f} hideDates />
           {f.bookingType === 'Export' && <RksCroSection />}
         </div>
       </BkCard>
-      {!datesFirst && <ContainerDates shipment={f} />}
+      {!datesFirst && <ContainerDates shipment={f} noDo={noDo} />}
     </div>
   )
 }
@@ -76,7 +79,23 @@ function ContainerCountNote({ shipment: f }: { shipment: FfShipment }) {
   return note ? <p role="status" data-testid="container-count-note" className="rounded-btn border border-accent-orange px-3 py-2 text-[13px] text-heading">{note}</p> : null
 }
 
-function ContainerDates({ shipment: f }: { shipment: FfShipment }) {
+/** Kinetic (SQL 4040): a container here that is also on an open NVOCC booking. Said, never blocked. Silent before the SQL is run. */
+function NvoccBoxNote({ shipment: f }: { shipment: FfShipment }) {
+  const kinetic = useCompanyKind() === 'kinetic'
+  const [on, setOn] = useState<{ container_no: string; booking_ref: string }[]>([])
+  useEffect(() => {
+    if (!kinetic || !f.dbId) return
+    let live = true
+    const read = () => void Promise.resolve(supabase.rpc('nvocc_boxes_on', { p_ff: f.dbId })).then(({ data }) => { if (live && Array.isArray(data)) setOn(data as { container_no: string; booking_ref: string }[]) }, () => undefined)
+    read()
+    const t = setInterval(read, 20_000)
+    return () => { live = false; clearInterval(t) }
+  }, [kinetic, f.dbId])
+  if (!on.length) return null
+  return <p role="status" data-testid="nvocc-box-note" className="rounded-btn border border-accent-orange px-3 py-2 text-[13px] text-heading">{on.map((x, i) => <span key={x.container_no}>{i ? ', ' : ''}{x.container_no} is on the open NVOCC booking <Link to={`/nvocc/${x.booking_ref}`} className="text-link hover:underline">{x.booking_ref}</Link></span>)}. Check the container number.</p>
+}
+
+function ContainerDates({ shipment: f, noDo }: { shipment: FfShipment; noDo: boolean }) {
   const user = useCurrentUser()
   // 19 Dec: a closed booking (closed_at, no edit window) takes dates only from an Admin (guard_closed_booking); show it read-only with why
   const grant = useClosedDateGrant() // SQL 1991
@@ -94,10 +113,10 @@ function ContainerDates({ shipment: f }: { shipment: FfShipment }) {
     : f.bookingType === 'Export' ? EXPORT : []), [f.bookingType, onward, fpodName])
   const [msg, setMsg] = useState('')
   const [busy, setBusy] = useState(false)
-  const [panel, setPanel] = useState<number | null>(null) // MNR M2: the One container panel (index into rows)
+  const [panel, setPanel] = useState<string | null>(null) // MNR M2: the One container panel (the container's own id: its place in the list can change)
   const load = useCallback(async () => {
     if (!f.dbId) return
-    const { data } = await supabase.from('ff_containers').select('*').eq('ff_shipment_id', f.dbId).order('created_at')
+    const { data } = await supabase.from('ff_containers').select('*').eq('ff_shipment_id', f.dbId).order('created_at').order('id')
     setRows(blankStandIns((data as Row[]) ?? []))
   }, [f.dbId])
   // reload when the booking reloads (a container added or removed above refreshes the booking)
@@ -105,16 +124,18 @@ function ContainerDates({ shipment: f }: { shipment: FfShipment }) {
   const conKey = `${f.numberOfContainers ?? ''}|${(f.containerTypes ?? []).map((t) => `${t.t}:${t.n}`).join(',')}`
   useEffect(() => { void load() }, [load, conKey])
 
-  const save = async (field: string, changes: { id: string; d: string | null; old: string | null }[], label: string) => {
+  const save = async (field: string, changes: { id: string; d: string | null; old: string | null }[], label: string): Promise<Refused | void> => {
     if (!f.dbId || !changes.length) return
     setBusy(true); setMsg('')
     const { error } = await supabase.rpc('set_ff_container_dates', { p_ff: f.dbId, p_field: field, p_rows: changes })
     setBusy(false)
     if (!error && field === EMPTY_FIELD) playEmpties((rows ?? []).map((r) => ({ id: r.id, back: r[field] ?? null })), changes, todayIst())
-    setMsg(error ? error.message : changes.length > 1 ? `${label} set on ${changes.length} containers.` : '')
+    setMsg(changes.length > 1 && !error ? `${label} set on ${changes.length} containers.` : '')
     await load()
     bumpLifecycle(f.dbId)
+    if (error) return { refused: error.message }
   }
+  const saveAll = (c: Col, v: string) => saveEvery(c, v, rows ?? [], save)
 
   const warnings: string[] = []
   const order = cols
@@ -128,6 +149,9 @@ function ContainerDates({ shipment: f }: { shipment: FfShipment }) {
     for (let i = 0; i < lastIdx; i++) if (!r[order[i].field] && !order[i].field.startsWith('cfs_')) warnings.push(`${order[i].label} is blank on ${r.container_no ?? 'a container'}. It does not stop the save.`)
   }
 
+  // a day still to come is a plan (069): the container is not out yet
+  const outNoDo = noDo ? (rows ?? []).filter((r) => came(r.cfs_out_on) || came(r.fpod_out_on) || came(r[EMPTY_FIELD])).length : 0
+
   // Ameya 20 Dec: an export whose containers are not all gated in by the gate-in cut-off shows a warning here (and on Overview)
   const cut = f.bookingType === 'Export' && f.plannedCyCutoff && rows ? checkCutoff(f.plannedCyCutoff, rows.map((r) => r.gate_in_on), todayIst()) : null
   const cutText = cut ? cutoffWarning(cut, (d) => bkDate(d)) : ''
@@ -135,15 +159,16 @@ function ContainerDates({ shipment: f }: { shipment: FfShipment }) {
   return (
     <BkCard title={`Container dates${f.bookingType ? ` (${f.bookingType})` : ''}`}>
       {cut && <p className="bk-caption mb-2">Gate-in cut-off: <span className="font-semibold">{bkDate(cut.day)}</span>{cut.state === 'done' ? ', every container is gated in' : ''}</p>}
+      {outNoDo > 0 && <p role="status" className="bk-note bk-note-warn mb-3" data-testid="out-no-do">{outNoDo} container{outNoDo === 1 ? ' is' : 's are'} out, but this booking has no DO received and none released. If the dates are right, <Link to={{ search: '?tab=lifecycle' }} className="font-semibold underline">tick the DO on Lifecycle</Link>; if not, correct them here.</p>}
       {cutText && <p className={`bk-note ${cut?.state === 'passed' ? 'bk-note-danger' : 'bk-note-warn'} mb-3`} role="alert">{cutText}</p>}
       {!cols.length ? <p className="bk-muted text-[13px]">Set Import or Export on the booking to record container dates.</p>
         : rows === null ? <p className="bk-caption">Loading</p>
         : !rows.length ? <p className="bk-muted text-[13px]">Add the containers first, then their dates appear here.</p>
         : (
           <>
-            {cards && <DateCards rows={rows} cols={cols} canEdit={canEdit} busy={busy} save={save} open={setPanel} />}
+            {cards && <DateCards rows={rows} cols={cols} canEdit={canEdit} busy={busy} save={save} open={(i) => setPanel(rows[i].id)} />}
             <div className={`overflow-x-auto ${cards ? 'max-md:hidden' : ''}`}>
-              <table className="bk-table min-w-[44rem]">
+              <table className="bk-table min-w-[44rem] [&_.w-32]:!w-36">
                 <thead>
                   <tr>
                     <th>Container</th>
@@ -160,7 +185,7 @@ function ContainerDates({ shipment: f }: { shipment: FfShipment }) {
                         return (
                           <td key={c.field} className="py-1.5 align-top">
                             <DateInput aria-label={`${c.label} for every container`} value={all} className="w-32" disabled={busy}
-                              onChange={(v) => { if (v) void save(c.field, applyAll(rows.map((x) => ({ id: x.id, no: x.container_no ?? null, old: x[c.field] ?? null })), v, c.label, (t) => window.confirm(t)), c.label) }} />
+                              onChange={(v) => saveAll(c, v)} />
                           </td>
                         )
                       })}
@@ -172,12 +197,12 @@ function ContainerDates({ shipment: f }: { shipment: FfShipment }) {
                       {cols.map((c) => (
                         <td key={c.field} className="py-1.5 align-top">
                           {canEdit
-                            ? <DateInput aria-label={`${c.label}, ${r.container_no ?? 'container'}`} value={r[c.field] ?? ''} className="w-32" onChange={(v) => void save(c.field, [{ id: r.id, d: v || null, old: r[c.field] ?? null }], c.label)} />
+                            ? <DateInput aria-label={`${c.label}, ${r.container_no ?? 'container'}`} value={r[c.field] ?? ''} className="w-32" onChange={(v) => save(c.field, [{ id: r.id, d: v || null, old: r[c.field] ?? null }], c.label)} />
                             : <span className="bk-mono">{bkDate(r[c.field], true) || '-'}</span>}
                         </td>
                       ))}
-                      <td className="whitespace-nowrap py-1.5 align-top">
-                        <button className="text-[13px] font-medium text-brand underline" onClick={() => setPanel(rows.indexOf(r))}>{isRks ? 'Depot, photos' : r.eir_file ? 'EIR' : 'Add EIR'}</button>
+                      <td className="whitespace-nowrap py-1.5 !align-middle">
+                        <button className="text-[13px] font-medium text-brand underline" onClick={() => setPanel(r.id)}>{isRks ? 'Depot, photos' : r.eir_file ? 'EIR' : 'Add EIR'}</button>
                       </td>
                     </tr>
                   ))}
@@ -189,18 +214,25 @@ function ContainerDates({ shipment: f }: { shipment: FfShipment }) {
           </>
         )}
       {msg && <p className="bk-caption mt-2" role="status">{msg}</p>}
-      {panel !== null && rows && f.dbId && rows[panel] && (
-        <ContainerPanel ffId={f.dbId} rows={rows} cols={cols} index={panel} canEdit={canEdit} onIndex={setPanel} onClose={() => setPanel(null)} onChanged={load} />
+      {panel !== null && rows && f.dbId && rows.some((r) => r.id === panel) && (
+        <ContainerPanel ffId={f.dbId} rows={rows} cols={cols} openId={panel} canEdit={canEdit} onOpen={setPanel} onClose={() => setPanel(null)} onChanged={load} />
       )}
     </BkCard>
   )
 }
 
+/** One date on every container. The box on top then shows what is really saved: the date when all have it, else nothing. */
+async function saveEvery(c: Col, v: string, rows: Row[], save: (field: string, changes: { id: string; d: string | null; old: string | null }[], label: string) => Promise<Refused | void>): Promise<Refused> {
+  if (!v) return { refused: '' }
+  return (await save(c.field, applyAll(rows.map((x) => ({ id: x.id, no: x.container_no ?? null, old: x[c.field] ?? null })), v, c.label, (t) => window.confirm(t)), c.label)) ?? { refused: '' }
+}
+
 /** F176: on a phone, one small card per container with its dates two in a row; "Every container" on top fills one date on all, as the first row of the table does. */
 function DateCards({ rows, cols, canEdit, busy, save, open }: {
   rows: Row[]; cols: Col[]; canEdit: boolean; busy: boolean; open: (i: number) => void
-  save: (field: string, changes: { id: string; d: string | null; old: string | null }[], label: string) => Promise<void>
+  save: (field: string, changes: { id: string; d: string | null; old: string | null }[], label: string) => Promise<Refused | void>
 }) {
+  const saveAll = (c: Col, v: string) => saveEvery(c, v, rows, save)
   const allSame = (c: Col) => (rows.every((x) => x[c.field] && x[c.field] === rows[0][c.field]) ? rows[0][c.field] ?? '' : '')
   const grid = 'keep-grid grid grid-cols-2 gap-x-3 gap-y-2'
   return (
@@ -212,7 +244,7 @@ function DateCards({ rows, cols, canEdit, busy, save, open }: {
             {cols.map((c) => (
               <div key={c.field} className="min-w-0"><p className="bk-label mb-0.5">{c.label} · {rows.filter((r) => r[c.field]).length} of {rows.length}</p>
                 <DateInput aria-label={`${c.label} for every container`} value={allSame(c)} disabled={busy}
-                  onChange={(v) => { if (v) void save(c.field, applyAll(rows.map((x) => ({ id: x.id, no: x.container_no ?? null, old: x[c.field] ?? null })), v, c.label, (t) => window.confirm(t)), c.label) }} /></div>
+                  onChange={(v) => saveAll(c, v)} /></div>
             ))}
           </div>
         </section>
@@ -226,7 +258,7 @@ function DateCards({ rows, cols, canEdit, busy, save, open }: {
           <div className={grid}>
             {cols.map((c) => (
               <div key={c.field} className="min-w-0"><p className="bk-label mb-0.5">{c.label}</p>
-                {canEdit ? <DateInput aria-label={`${c.label}, ${r.container_no ?? 'container'}`} value={r[c.field] ?? ''} onChange={(v) => void save(c.field, [{ id: r.id, d: v || null, old: r[c.field] ?? null }], c.label)} />
+                {canEdit ? <DateInput aria-label={`${c.label}, ${r.container_no ?? 'container'}`} value={r[c.field] ?? ''} onChange={(v) => save(c.field, [{ id: r.id, d: v || null, old: r[c.field] ?? null }], c.label)} />
                   : <p className="text-[13px]">{bkDate(r[c.field]) || <span className="bk-muted">Not yet</span>}</p>}</div>
             ))}
           </div>

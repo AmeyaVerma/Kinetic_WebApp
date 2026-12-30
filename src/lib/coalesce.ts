@@ -16,6 +16,18 @@ export function coalesce<T>(fn: () => Promise<T>): () => Promise<T> {
   }
 }
 
+/** One small number that the menu and several parts of a page ask for as they open: asked once for all of them. `again` (a decision was made, the tab is shown
+    again) always asks. A read that failed is asked again by the next one that wants it. */
+export function onceAWhile(read: (of: string) => Promise<boolean>, ms = 15_000, now = () => Date.now()): (of: string, again?: boolean) => void {
+  let last = { of: '', at: -Infinity }
+  return (of, again = false) => {
+    if (!again && last.of === of && now() - last.at < ms) return
+    const mine = last = { of, at: now() }
+    const failed = () => { if (last === mine) last = { of: '', at: -Infinity } }
+    read(of).then((ok) => { if (!ok) failed() }, failed)
+  }
+}
+
 /** How often the whole list was read, and how many of those reads are still under way. */
 export interface Reads { begun: number; open: number }
 export const counted = async (n: Reads, read: () => Promise<void>): Promise<void> => { n.begun++; n.open++; try { await read() } finally { n.open-- } }

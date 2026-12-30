@@ -8,7 +8,7 @@ import { RollFigure } from '../ff/RollFigure'
 import { supabase } from '../../lib/supabaseClient'
 import { awaitFfInsert, useDataStore } from '../../store/useDataStore'
 import { useCurrentUser } from '../../store/useAuthStore'
-import type { FfMode, FfShipment } from '../../lib/types'
+import type { FfMode } from '../../lib/types'
 import { Modal } from '../ui/Modal'
 import { DateInput } from '../ui/DateInput'
 import { stopAtBadDate } from '../../lib/badDate'
@@ -22,10 +22,18 @@ import { AMT } from '../../lib/amountTone'
 import { missingDetails, missingText, type MissingDetail } from '../../lib/partyMissing'
 import { usePartyGate } from '../../lib/kycBlock'
 import { PartyKycBlockLine } from '../kyc/KycBlock'
-import { cutoffToSave } from '../../lib/rksCutoff'
+import { cutoffAt } from '../../lib/rksCutoff'
 import { cleanContainerNo, containerNoFormatProblem } from '../../lib/entryRules'
 import { bigMoves, dateProblem } from '../../lib/bookingDates'
+import { MANY, averageDoubt } from '../../lib/boxChecks'
+import { freightLane, lossPerBox, packagesProblem, transitNote, transitProblem } from '../../lib/bookingChecks'
+import { usePortCountries } from '../../lib/portCountry'
+import { CountBox } from '../booking/CountBox'
+import { SameJobNote } from '../booking/SameJobNote'
 import { useFeature } from '../../lib/features'
+import { loadEnquiry } from '../../lib/enquiries'
+import { alreadySaved, LOOK_FIRST, newFormKey, notConfirmed } from '../../lib/saveOnce'
+import { clearLost } from '../../lib/connectionNote'
 import { useSailingDates } from './SailingDates'
 import { ContainerNoTick } from '../ui/ContainerNoTick'
 
@@ -45,8 +53,9 @@ interface Form {
   customer: Pick
   agent: Pick
   receivedOn: string
-  /** F126 (25 Dec): MBL freight terms, asked for but never needed to save. Optional so an older draft still opens. */
+  /** 30 Dec (Siddharth): no booking without both. The MBL decides the shipment. Optional here only so an older draft still opens. */
   mblTerms?: 'Collect' | 'Prepaid' | ''
+  hblTerms?: 'Collect' | 'Prepaid' | ''
   customerRef: string
   /** F158, RKS: the customer is also the consignee (import) or the shipper (export). Optional so an older draft still opens. */
   sameParty?: boolean
@@ -65,6 +74,7 @@ interface Form {
   datesTyped?: { polEtd?: boolean; podEta?: boolean }
   /** Ameya 20 Dec: the gate-in cut-off, exports only, entered with the vessel. Optional so an older draft still opens. */
   cutoff?: string
+  cutoffTime?: string
   commodity: string
   packages: string
   grossWeight: string
@@ -74,11 +84,13 @@ interface Form {
   rebate?: { dir: RebateDir; party: Pick }
   /** RKS change 6 (19 Dec): set when the form was opened by an enquiry's Convert to booking; the booking is linked back on Confirm. */
   enquiryId: string
+  /** kr/073: names this form to the database, so a save repeated after a dropped line gives the same booking. Kept in the draft. */
+  saveKey?: string
 }
 const empty = (): Form => ({
-  bookingType: null, mode: 'Sea FCL', customer: NONE, agent: NONE, receivedOn: todayIst(), mblTerms: '', customerRef: '', notes: '',
+  bookingType: null, mode: 'Sea FCL', customer: NONE, agent: NONE, receivedOn: todayIst(), mblTerms: '', hblTerms: '', customerRef: '', notes: '',
   loading: NONE, destination: NONE, fpod: NONE, line: NONE, vessel: NONE, voyage: '', voyageId: null, polEtd: '', podEta: '', datesTyped: {},
-  commodity: '', packages: '', grossWeight: '', cons: [], rates: [], enquiryId: '',
+  commodity: '', packages: '', grossWeight: '', cons: [], rates: [], enquiryId: '', saveKey: newFormKey(),
 })
 /** A draft saved by the older form keeps working: its keys are read where they match. */
 function fromDraft(p: Record<string, unknown>): Form {
@@ -108,11 +120,20 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
   const admin = useIsAdmin()
   const me = useCurrentUser()
   const createFfShipment = useDataStore((s) => s.createFfShipment)
-  const ffShipments = useDataStore((s) => s.ffShipments)
   const [form, setForm] = useState<Form>(empty)
   const [step, setStep] = useState(0)
   const stepList = useRef<HTMLOListElement>(null)
   useStepFocus(stepList, step)
+  // kr/072: the enquiry's own comment, read again here and never kept in the draft, which staff can open
+  const [enqComment, setEnqComment] = useState('')
+  const enquiryId = open && admin ? form.enquiryId : ''
+  useEffect(() => {
+    setEnqComment('')
+    if (!enquiryId) return
+    let on = true
+    void loadEnquiry(enquiryId).then((e) => { if (on) setEnqComment((e?.comments ?? '').trim()) }, () => undefined)
+    return () => { on = false }
+  }, [enquiryId])
   const [draftId, setDraftId] = useState<string | null>(null)
   const [savedAt, setSavedAt] = useState<string | null>(null)
   const [saveErr, setSaveErr] = useState('')
@@ -136,7 +157,7 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
     if (!open) return
     if (draft) { setForm(fromDraft(draft.payload)); setDraftId(draft.id); setStep(Math.max(0, Math.min((draft.step || 1) - 1, steps.length - 1))) }
     else { setForm(empty()); setDraftId(null); setStep(0) }
-    setSavedAt(null); setError(''); setSaveErr(''); dirty.current = false
+    setSavedAt(null); setError(''); setSaveErr(''); dirty.current = false; sent.current = ''
   }, [open, draft]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!open || !initialAgentId || draft) return
@@ -145,6 +166,7 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
 
   const sea = form.mode.startsWith('Sea')
   const fcl = form.mode === 'Sea FCL'
+  const heavy = averageDoubt(form.grossWeight, form.cons.length, new Set(form.cons.map((x) => x.type.trim())).size === 1 ? form.cons[0].type : null)
   const portMaster = form.mode === 'Air' ? 'air_port' : 'sea_port'
   const podIsPol = same(form.loading, form.destination)
   // Ameya 20 Dec: the voyage comes from the vessel's voyages in master data, or is added in a pop-up; its dates fill ETD and ETA
@@ -200,22 +222,28 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
     return () => clearInterval(t)
   }, [open, busy, saveDraft])
 
-  const dateWrong = sea ? dateProblem({}, { polEtd: form.polEtd, podEta: form.podEta }, todayIst()) : null
+  const dateWrong = sea ? dateProblem({}, { polEtd: form.polEtd, podEta: form.podEta }, todayIst()) ?? transitProblem(form.polEtd, form.podEta) : null
+  const longWay = sea && !dateWrong ? transitNote(form.polEtd, form.podEta) : null
+  // the port rule of the database, said here and not only when Confirm is pressed
+  const countries = usePortCountries(sea ? [form.loading.id, form.destination.id] : [])
+  const lane = freightLane(form.bookingType, countries[form.loading.id ?? ''], countries[form.destination.id ?? ''])
   const rks = useFeature('sailing_dates') // RKS always, Kinetic by its switch (C6)
   const sailing = useSailingDates()
   // what each step still needs
   const need = (s: string): string[] => {
     const m: string[] = []
-    if (s === 'Basics') { if (!form.bookingType) m.push('Import or Export'); if (!form.customer.name) m.push('customer'); else if (kycGate?.blocked) m.push(`full KYC for ${form.customer.name} (KYC ${kycGate.status})`) }
-    if (s === 'Route and vessel') { if (!form.loading.name) m.push('POL'); if (!form.destination.name) m.push('POD'); if (podIsPol) m.push('a POD that is not the POL'); if (dateWrong) m.push('dates that can be true') }
+    if (s === 'Basics') { if (!form.bookingType) m.push('Import or Export'); if (!form.customer.name) m.push('customer'); else if (kycGate?.blocked) m.push(`full KYC for ${form.customer.name} (KYC ${kycGate.status})`); if (!form.mblTerms) m.push('MBL freight terms'); if (!form.hblTerms) m.push('HBL freight terms') }
+    if (s === 'Route and vessel') { if (!form.loading.name) m.push('POL'); if (!form.destination.name) m.push('POD'); if (podIsPol) m.push('a POD that is not the POL'); if (dateWrong) m.push('dates that can be true'); if (lane.pol || lane.pod) m.push(form.bookingType === 'Export' ? 'an Indian POL' : 'an Indian POD') }
     if (s === 'Containers') {
       if (!form.commodity.trim()) m.push('commodity')
+      if (packagesProblem(form.packages, true)) m.push('the packages as a whole number')
       // 41 / 73 / 80: an FCL booking needs its containers with a size and type (Quick add: Qty × type)
       if (fcl && form.cons.length === 0) m.push('the containers (quantity × type)')
       else if (fcl && form.cons.some((c) => !c.type.trim())) m.push('a size and type for every container')
       if (fcl && form.cons.some((_, i) => boxProblem(form.cons, i))) m.push('the container numbers in red corrected')
       if (form.cons.length > 99) m.push('99 containers or fewer')
     }
+    if (s === 'Rates' && form.rates.some((r) => RATE_KEYS.some((k) => belowZero(r[k])))) m.push('rates that are not below zero')
     return m
   }
   const allNeeded = steps.flatMap((s) => need(s))
@@ -235,6 +263,7 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
   }
 
   const typed = form
+  const sent = useRef('') // what the first press sent, when its answer never came
   const confirm = async () => {
     if (allNeeded.length || busy) return
     setBusy(true); setError('')
@@ -273,7 +302,7 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
     const more = {
       containers: rows.map((x) => ({ type: x.type.trim(), no: cleanContainerNo(x.no) })),
       received_on: form.receivedOn || null, // step 1 of this booking's own lifecycle
-      cutoff: form.mode.startsWith('Sea') && form.bookingType === 'Export' ? cutoffToSave(form.cutoff ?? '') || null : null, // Ameya 20 Dec: end of that day, India time
+      cutoff: form.mode.startsWith('Sea') && form.bookingType === 'Export' ? cutoffAt(form.cutoff ?? '', form.cutoffTime ?? '') : null, // India time; without an hour, the end of that day
       customer_reference: form.customerRef.trim() || null, note: form.notes.trim() || null,
       rates: rates.map((x) => ({ container_type: x.type, currency: 'USD', sell_rate: Number(x.sell) || 0, buy_rate: Number(x.buy) || 0, rebate_rate: agentRebate(optNum(x.rebate), false), line_paid_rate: optNum(x.paid), incentive_rate: Math.max(Number(x.incentive) || 0, 0), rebate_direction: rb.dir, rebate_party_id: rb.party.id })),
     }
@@ -289,11 +318,18 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
       polEtd: sea ? form.polEtd || null : null, podEta: sea ? form.podEta || null : null,
       lineId: form.line.id, lineName: form.line.name || null,
       agentRef: form.agent.id, agentName: form.agent.name || null,
-      ...(form.mblTerms ? { mblFreightTerms: form.mblTerms } : {}),
+      ...(form.mblTerms ? { mblFreightTerms: form.mblTerms } : {}), ...(form.hblTerms ? { hblFreightTerms: form.hblTerms } : {}),
       sellAmount: 0, isConsolParent: false, specialHandling: null, daysOfCredit: 0, hazmatStatus: 'Non-Haz',
-    } as Parameters<typeof createFfShipment>[0], [], undefined, more)
+    } as Parameters<typeof createFfShipment>[0], [], undefined, more, form.saveKey)
     const out = await awaitFfInsert(ref)
-    if (!out.ok) { setBusy(false); setError(`The booking is not made yet. ${out.message}`); return }
+    if (!out.ok) {
+      setBusy(false)
+      if (out.lost) sent.current ||= JSON.stringify(form)
+      setError(out.lost ? (out.safe ? notConfirmed('Confirm booking') : LOOK_FIRST) : `The booking is not made yet. ${out.message}`)
+      return
+    }
+    const changedSince = !!out.again && !!sent.current && sent.current !== JSON.stringify(form)
+    clearLost()
     const dbId = out.dbId || undefined
     const warn: string[] = []
     // RKS change 6: a booking made from an enquiry is linked back to it, and the enquiry is marked Won (Admin only: the table refuses staff)
@@ -304,6 +340,7 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
     if (draftId) await supabase.from('rks_booking_drafts').delete().eq('id', draftId)
     dirty.current = false
     setBusy(false)
+    if (changedSince) window.alert(alreadySaved(`Booking ${out.id}`))
     if (warn.length) window.alert(`Booking ${out.id} is saved. Not saved: ${warn.join('; ')}. Add them on the booking.`)
     onCreated(out.id)
   }
@@ -377,13 +414,16 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
                     <MasterPicker master="agent" value={form.agent.name} onPick={(p) => set('agent', pick(p))} onClear={() => set('agent', NONE)} placeholder="Search or add an agent" />
                   </Field>
                   <Field label="Booking received on"><DateInput value={form.receivedOn} onChange={(v) => set('receivedOn', v)} aria-label="Booking received on" max={todayIst()} /></Field>
-                  <Field label="MBL freight terms">
-                    <select className="bk-input" value={form.mblTerms ?? ''} onChange={(e) => set('mblTerms', e.target.value as Form['mblTerms'])} aria-label="MBL freight terms">
-                      <option value="">Not known yet</option><option>Collect</option><option>Prepaid</option>
-                    </select>
-                  </Field>
                   <Field label="Customer reference"><input className="bk-input" value={form.customerRef} onChange={(e) => set('customerRef', e.target.value)} /></Field>
+                  {(['mbl', 'hbl'] as const).map((k) => { const label = `${k.toUpperCase()} freight terms`, key = `${k}Terms` as const; return (
+                    <Field key={k} label={`${label} *`}>
+                      <select className="bk-input" value={form[key] ?? ''} onChange={(e) => set(key, e.target.value as Form['mblTerms'])} aria-label={label} aria-required="true" data-testid={`terms-${k}`}>
+                        <option value="">Choose Prepaid or Collect</option><option>Prepaid</option><option>Collect</option>
+                      </select>
+                    </Field>) })}
+                  {form.mblTerms && form.hblTerms && <p className="bk-caption sm:col-span-2" data-testid="shipment-terms">This is a <b>{form.mblTerms}</b> shipment, as on the MBL.</p>}
                   <Field label="Notes" wide><textarea className="bk-input" rows={2} value={form.notes} onChange={(e) => set('notes', e.target.value)} placeholder="Shown to the team as the first comment" /></Field>
+                  {admin && enqComment && !form.notes.includes(enqComment) && <p className="bk-muted text-[11px] sm:col-span-2" data-testid="enquiry-comment">Your comment on the enquiry, not shown to the team: “{enqComment}” <button type="button" className="font-semibold text-link hover:underline" onClick={() => set('notes', [form.notes.trim(), enqComment].filter(Boolean).join(' '))}>Copy it for the team</button></p>}
                 </div>
               </BkCard>
             )}
@@ -391,10 +431,10 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
             {name === 'Route and vessel' && (
               <BkCard title="Route and vessel">
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <Field label="POL *" pending={form.loading.pending}>
+                  <Field label="POL *" pending={form.loading.pending} error={lane.pol}>
                     <MasterPicker master={portMaster} value={form.loading.name} onPick={(p) => set('loading', pick(p))} onClear={() => set('loading', NONE)} placeholder="Port of loading" />
                   </Field>
-                  <Field label="POD *" pending={form.destination.pending} error={podIsPol ? 'POD cannot be the same as POL.' : undefined}>
+                  <Field label="POD *" pending={form.destination.pending} error={podIsPol ? 'POD cannot be the same as POL.' : lane.pod}>
                     <MasterPicker master={portMaster} value={form.destination.name} onPick={(p) => set('destination', pick(p))} onClear={() => set('destination', NONE)} placeholder="Port of discharge" />
                   </Field>
                   <Field label="Final destination" pending={form.fpod.pending}>
@@ -419,7 +459,7 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
                         onPick={pickVoyage} onAdd={() => { if (form.vessel.id) setVoyageModal({ id: form.vessel.id, name: form.vessel.name }) }} />
                     </Field>
                     <Field label="ETD at POL"><DateInput value={form.polEtd} onChange={(v) => typeDate('polEtd', v)} aria-label="ETD at POL" /></Field>
-                    <Field label="ETA at POD" error={dateWrong ?? undefined}><DateInput value={form.podEta} onChange={(v) => typeDate('podEta', v)} aria-label="ETA at POD" /></Field>
+                    <Field label="ETA at POD" error={dateWrong ?? undefined}><DateInput value={form.podEta} onChange={(v) => typeDate('podEta', v)} aria-label="ETA at POD" />{longWay && <p className="mt-1 text-[11px] text-accent-orange" role="status">{longWay}</p>}</Field>
                     {form.voyageId && (
                       <p className="bk-caption sm:col-span-2">
                         {datesChanged
@@ -429,7 +469,10 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
                     )}
                     {form.bookingType === 'Export' && (
                       <Field label="Gate-in cut-off" error={form.cutoff && form.polEtd && form.cutoff > form.polEtd ? 'Cut-off is after ETD.' : undefined}>
-                        <DateInput value={form.cutoff ?? ''} onChange={(v) => set('cutoff', v)} aria-label="Gate-in cut-off" />
+                        <div className="flex gap-2">
+                          <DateInput className="min-w-0 flex-1" value={form.cutoff ?? ''} onChange={(v) => set('cutoff', v)} aria-label="Gate-in cut-off, day" />
+                          <input type="time" aria-label="Gate-in cut-off, hour" disabled={!form.cutoff} className="w-[7.5rem] rounded-input border border-border bg-surface px-2 py-2 text-[13px] text-text disabled:opacity-50" value={form.cutoffTime ?? ''} onChange={(e) => set('cutoffTime', e.target.value)} />
+                        </div>
                       </Field>
                     )}
                   </>)}
@@ -450,9 +493,10 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
               <BkCard title={fcl ? 'Containers and cargo' : 'Cargo'}>
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                   <Field label="Commodity *"><input className="bk-input" value={form.commodity} onChange={(e) => set('commodity', e.target.value)} /></Field>
-                  <Field label="Packages"><input className="bk-input" value={form.packages} onChange={(e) => set('packages', e.target.value)} /></Field>
+                  <Field label="Packages" error={packagesProblem(form.packages, true) ?? undefined}><input className="bk-input" value={form.packages} onChange={(e) => set('packages', e.target.value)} /></Field>
                   <Field label="Gross weight (kg)"><input className="bk-input bk-mono" inputMode="decimal" value={form.grossWeight} onChange={(e) => set('grossWeight', e.target.value.replace(/[^0-9.]/g, ''))} /></Field>
                 </div>
+                {fcl && heavy && <p className="mt-2 text-[12px] font-medium text-amber-700 dark:text-amber-300" role="note">{heavy}</p>}
                 {fcl && (
                   <div className="mt-4">
                     {/* Final decisions (15 Dec): containers are booked as quantity × type (10 × 20GP, 3 × 40HC). Blank rows of those types follow; numbers can wait. */}
@@ -460,8 +504,8 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
                       <p className="bk-label">Containers *</p>
                       {conGroups(form.cons).map((g, gi) => (
                         <div key={gi} className="flex flex-wrap items-center gap-2">
-                          <input className="bk-input bk-mono w-20" inputMode="numeric" aria-label="How many containers of this type" value={String(g.n)}
-                            onChange={(e) => { const n = Number(e.target.value.replace(/[^0-9]/g, '')); if (n >= 1) set('cons', fromGroups(form.cons, conGroups(form.cons).map((x, j) => (j === gi ? { ...x, n: Math.min(99, n) } : x)))) }} />
+                          <CountBox className="bk-input bk-mono w-20" value={String(g.n)} max={99}
+                            onChange={(v) => set('cons', fromGroups(form.cons, conGroups(form.cons).map((x, j) => (j === gi ? { ...x, n: Number(v) } : x))))} />
                           <span className="bk-caption">×</span>
                           <div className="w-48"><MasterPicker master="container_type" value={g.type} onPick={(p) => set('cons', fromGroups(form.cons, conGroups(form.cons).map((x, j) => (j === gi ? { ...x, type: p.name } : x))))} onClear={() => set('cons', fromGroups(form.cons, conGroups(form.cons).map((x, j) => (j === gi ? { ...x, type: '' } : x))))} placeholder="20GP, 40HC" /></div>
                           <button type="button" className="bk-btn bk-btn-ghost bk-btn-sm" aria-label="Remove this type" title="Remove these containers" onClick={() => set('cons', fromGroups(form.cons, conGroups(form.cons).filter((_, j) => j !== gi)))}><Trash2 size={13} aria-hidden="true" /></button>
@@ -497,6 +541,7 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
                     <div className="mt-2 flex gap-2">
                       <span className="bk-caption self-center">{form.cons.length ? 'Container numbers can stay blank and be typed later on the booking.' : 'Add the containers as quantity × type: one row is made for each.'}</span>
                     </div>
+                    {form.cons.length > MANY && <p className="mt-1 text-[12px] font-medium text-amber-700 dark:text-amber-300" role="note">{form.cons.length} containers on one booking. Is that right?</p>}
                   </div>
                 )}
               </BkCard>
@@ -510,14 +555,14 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
           <aside className="space-y-4">
             {admin
               ? <><LaneMemoryNew customer={form.customer} pol={form.loading} pod={form.destination} /><CustomerCheck customer={form.customer} /></>
-              : <LastBooking customer={form.customer} shipments={ffShipments} onUse={(b) => {
+              : <LastBooking customer={form.customer} onUse={(b) => {
                   dirty.current = true
                   setForm((f) => ({
                     ...f,
-                    agent: f.agent.name ? f.agent : b.agentName ? { id: b.agentRef ?? null, name: b.agentName } : f.agent,
-                    line: f.line.name ? f.line : b.lineName ? { id: b.lineId ?? null, name: b.lineName } : f.line,
+                    agent: f.agent.name ? f.agent : b.agent_name ? { id: b.agent_ref ?? null, name: b.agent_name } : f.agent,
+                    line: f.line.name ? f.line : b.line_name ? { id: b.line_id ?? null, name: b.line_name } : f.line,
                     commodity: f.commodity.trim() ? f.commodity : b.commodity ?? '',
-                    cons: f.cons.length ? f.cons : (b.containerTypes ?? []).flatMap((t) => Array.from({ length: t.n }, () => ({ type: t.t, no: '' }))),
+                    cons: f.cons.length ? f.cons : b.containerTypes.flatMap((t) => Array.from({ length: t.n }, () => ({ type: t.t, no: '' }))),
                   }))
                 }} />}
             {!admin && <p className="bk-caption">Rates are added by an Admin after you save.</p>}
@@ -558,11 +603,14 @@ function Field({ label, children, pending, error, wide }: { label: string; child
   )
 }
 
+const RATE_KEYS = ['sell', 'buy', 'paid', 'rebate', 'incentive'] as const
+const belowZero = (v: string | undefined) => (v ?? '').trim().startsWith('-')
+
 function RatesStep({ form, set }: { form: Form; set: <K extends keyof Form>(k: K, v: Form[K]) => void }) {
   const types = [...new Set(form.cons.map((c) => c.type.trim()).filter(Boolean))]
   const rows: RateRow[] = types.map((t) => form.rates.find((r) => r.type === t) ?? { type: t, sell: '', buy: '', paid: '', rebate: '', incentive: '' })
   const qty = (t: string) => form.cons.filter((c) => c.type.trim() === t).length
-  const upd = (t: string, k: 'sell' | 'buy' | 'paid' | 'rebate' | 'incentive', v: string) => set('rates', rows.map((r) => (r.type === t ? { ...r, [k]: v.replace(/[^0-9.]/g, '') } : r)))
+  const upd = (t: string, k: 'sell' | 'buy' | 'paid' | 'rebate' | 'incentive', v: string) => set('rates', rows.map((r) => (r.type === t ? { ...r, [k]: v.replace(/[^0-9.-]/g, '').replace(/(?!^)-/g, '') } : r)))
   const tot = (k: 'sell' | 'buy' | 'paid' | 'rebate' | 'incentive') => rows.reduce((s, r) => s + (Number(r[k]) || 0) * qty(r.type), 0)
   const rb = form.rebate ?? { dir: 'from' as RebateDir, party: NONE }
   const expected = (r: RateRow) => buyMismatch(optNum(r.buy), optNum(r.paid), optNum(r.rebate), false, rb.dir)
@@ -586,6 +634,8 @@ function RatesStep({ form, set }: { form: Form; set: <K extends keyof Form>(k: K
                       <td key={k} className="w-[15%]">
                         <input className={`bk-input bk-mono text-right ${AMT[k]} ${off !== null ? 'border-warn ring-1 ring-warn/60' : ''}`} inputMode="decimal" aria-label={`${k} per ${r.type}`} value={r[k] ?? ''} onChange={(e) => upd(r.type, k, e.target.value)} />
                         {off !== null && <p className="mt-1 text-right text-[10px] font-semibold text-warn">Should be {usd(off)}</p>}
+                        {belowZero(r[k]) && <p className="bk-danger mt-1 text-right text-[10px]" role="alert">Not below zero</p>}
+                        {k === 'sell' && lossPerBox(optNum(r.sell), optNum(r.buy), optNum(r.incentive)) !== null && <p className="bk-amber mt-1 text-right text-[11px] font-semibold" style={{ whiteSpace: 'nowrap' }} role="status">{usd(lossPerBox(optNum(r.sell), optNum(r.buy), optNum(r.incentive)))} loss each</p>}
                       </td>
                     )
                   })}
@@ -609,14 +659,14 @@ function Review({ form, admin }: { form: Form; admin: boolean }) {
     ...(rksCo && form.sameParty !== false && form.customer.name ? [[form.bookingType === 'Export' ? 'Shipper' : 'Consignee', form.customer.name] as [string, ReactNode]] : []),
     ['Overseas agent', form.agent.name],
     ['Booking received on', bkDate(form.receivedOn)],
-    ['MBL freight terms', form.mblTerms || 'Not set: add them once the line confirms'],
+    ['Freight terms', form.mblTerms && form.hblTerms ? `${form.mblTerms} shipment · MBL ${form.mblTerms}, HBL ${form.hblTerms}` : ''],
     ['Customer reference', form.customerRef],
     ['Route', form.loading.name || form.destination.name ? `${form.loading.name || '?'} to ${form.destination.name || '?'}${form.fpod.name ? `, then ${form.fpod.name}` : ''}` : ''],
     ['Line', form.line.name],
     ['Vessel', form.vessel.name ? `${form.vessel.name}${form.voyage ? ` / ${form.voyage}` : ''}` : ''],
     ['ETD / ETA', form.polEtd || form.podEta ? `${bkDate(form.polEtd) || '-'} / ${bkDate(form.podEta) || '-'}` : ''],
     ...(form.bookingType === 'Export' && form.mode !== 'Air' ? [['Gate-in cut-off', bkDate(form.cutoff ?? '')] as [string, ReactNode]] : []),
-    ['Cargo', [form.commodity, form.packages && `${form.packages} packages`, form.grossWeight && `${form.grossWeight} kg`].filter(Boolean).join(', ')],
+    ['Cargo', [form.commodity, form.packages && (/[a-z]/i.test(form.packages) ? form.packages : `${form.packages} packages`), form.grossWeight && `${form.grossWeight} kg`].filter(Boolean).join(', ')],
     ['Containers', form.cons.length ? mixSummary(groupInOrder(form.cons.map((c) => c.type || '?'))) : ''],
     ['Notes', form.notes],
   ]
@@ -629,12 +679,32 @@ function Review({ form, admin }: { form: Form; admin: boolean }) {
         ))}
       </dl>
       {pend.length > 0 && <p className="bk-note bk-note-warn mt-3">Pending master entries: {pend.join(', ')}. They can be used now; an Admin approves them.</p>}
-      {admin && form.rates.some((r) => Number(r.sell) || Number(r.buy) || Number(r.paid) || Number(r.rebate)) && <p className="bk-caption mt-3">Rates are saved with the booking (Admin only).</p>}
+      <SameJobNote kind="freight" customer={form.customer} direction={form.bookingType} pol={form.loading} pod={form.destination} etd={form.mode === 'Air' ? '' : form.polEtd} />
+      {admin && <ReviewRates form={form} />}
     </BkCard>
   )
 }
 
-interface LaneRow { ff_id: string; ref: string; created_on: string; sell_usd: number; buy_usd: number; rebate_usd?: number }
+/** Admin only: sell, buy and profit of each container type before Confirm, a loss in red. */
+function ReviewRates({ form }: { form: Form }) {
+  const rows = form.rates.filter((r) => r.type && (Number(r.sell) || Number(r.buy) || Number(r.paid) || Number(r.rebate)))
+  if (!rows.length) return null
+  return (
+    <div className="mt-3" data-testid="review-rates">
+      <p className="bk-label flex items-center gap-2">Rates, saved with the booking <AdminOnlyTag /></p>
+      {rows.map((r) => {
+        const n = form.cons.filter((c) => c.type.trim() === r.type).length, sell = optNum(r.sell), buy = optNum(r.buy), profit = agentProfit(n * (sell ?? 0), n * (buy ?? 0), n * (optNum(r.incentive) ?? 0))
+        return (
+          <p key={r.type} className="mt-1 text-[13px]"><b className="bk-mono font-semibold">{n} × {r.type}</b>: sell <span className="amt-sell">{sell ? usd(sell) : 'not entered'}</span>, buy <span className="amt-buy">{buy ? usd(buy) : 'not entered'}</span>
+            {sell && buy ? <>, <span className={profit < 0 ? 'bk-danger font-semibold' : ''}>{profit < 0 ? `a loss of ${usd(-profit)} on all containers. Check the sell and the buy.` : `profit ${usd(profit)}`}</span></> : null}</p>
+        )
+      })}
+    </div>
+  )
+}
+
+const typedUsd = (n: number | null | undefined) => (n ? usd(n) : 'not entered')
+interface LaneRow { ff_id: string; ref: string; created_on: string; sell_usd: number | null; buy_usd: number | null; rebate_usd?: number | null }
 /** Admin only: the last 3 bookings for this customer on this POL to POD, with sell, buy and rebate. Needs 0622; the database returns nothing to staff. */
 function LaneMemoryNew({ customer, pol, pod }: { customer: Pick; pol: Pick; pod: Pick }) {
   const [rows, setRows] = useState<LaneRow[] | null>(null)
@@ -660,7 +730,7 @@ function LaneMemoryNew({ customer, pol, pod }: { customer: Pick; pol: Pick; pod:
             {rows.map((r) => (
               <li key={r.ff_id} className="py-2">
                 <Link to={`/freight/${r.ref}`} className="bk-link bk-mono text-[12px]">{r.ref}</Link> <span className="bk-caption">{bkDate(r.created_on, true)}</span>
-                <p className="bk-mono text-[11px] bk-text-2">Sell <b className="amt-sell">{usd(r.sell_usd)}</b> · Buy <b className="amt-buy">{usd(r.buy_usd)}</b> · Rebate <b className="amt-rebate">{usd(r.rebate_usd ?? 0)}</b></p>
+                <p className="bk-mono text-[11px] bk-text-2">Sell <b className="amt-sell">{typedUsd(r.sell_usd)}</b> · Buy <b className="amt-buy">{typedUsd(r.buy_usd)}</b>{r.rebate_usd ? <> · Rebate <b className="amt-rebate">{usd(r.rebate_usd)}</b></> : null}</p>
               </li>
             ))}
           </ul>
@@ -697,7 +767,7 @@ function CustomerMissingNote({ partyId }: { partyId?: string | null }) {
 /** Admin only: outstanding, overdue and KYC for the customer. No credit limit (left out on purpose). */
 function CustomerCheck({ customer }: { customer: Pick }) {
   const gate = usePartyGate(customer.id) // the same rule as the red KYC box (28 Dec: it said Complete for a blocked customer)
-  const [d, setD] = useState<{ count: number; amount: number; outstanding?: number | null } | null>(null)
+  const [d, setD] = useState<{ count: number; amount: number; outstanding?: number | null; tax?: number; proforma?: number; held_n?: number; held_inr?: number } | null>(null)
   useEffect(() => {
     setD(null)
     if (!customer.id) return
@@ -709,8 +779,9 @@ function CustomerCheck({ customer }: { customer: Pick }) {
       ])
       if (!live) return
       const o = (od.data as { count?: number; amount?: number } | null) ?? {}
-      const c = (cc.data as { outstanding?: number } | null) ?? null
-      setD({ count: o.count ?? 0, amount: o.amount ?? 0, outstanding: c?.outstanding ?? null })
+      const c = (cc.data as { outstanding?: number; tax?: number; proforma?: number; late_n?: number; late_inr?: number; held_n?: number; held_inr?: number } | null) ?? null
+      // kr/066 (SQL 4032): the same figure as Finance, approved proformas too; before it is run the overdue of tax invoices stands
+      setD({ count: c?.late_n ?? o.count ?? 0, amount: c?.late_inr ?? o.amount ?? 0, outstanding: c?.outstanding ?? null, tax: c?.tax, proforma: c?.proforma, held_n: c?.held_n, held_inr: c?.held_inr })
     })()
     return () => { live = false }
   }, [customer.id])
@@ -719,34 +790,57 @@ function CustomerCheck({ customer }: { customer: Pick }) {
       {!customer.id ? <p className="bk-caption">Pick a customer.</p> : !d ? <p className="bk-caption">Loading</p> : (
         <dl className="space-y-1.5 text-[12px]">
           <div className="flex justify-between"><dt className="bk-muted">Outstanding</dt><dd className="bk-mono">{d.outstanding === null || d.outstanding === undefined ? <span className="bk-caption">Not available yet</span> : inr(d.outstanding)}</dd></div>
+          {!!d.outstanding && d.proforma !== undefined && <>
+            <div className="flex justify-between pl-3"><dt className="bk-caption">Tax invoices</dt><dd className="bk-mono">{inr(d.tax ?? 0)}</dd></div>
+            <div className="flex justify-between pl-3"><dt className="bk-caption">Unpaid proformas</dt><dd className="bk-mono">{inr(d.proforma)}</dd></div>
+          </>}
           <div className="flex justify-between"><dt className="bk-muted">Overdue</dt><dd className={`bk-mono ${d.count ? 'bk-danger font-semibold' : ''}`}>{d.count ? `${inr(d.amount)} (${d.count})` : 'None'}</dd></div>
           <div className="flex justify-between"><dt className="bk-muted">KYC</dt><dd className={gate?.blocked ? 'bk-danger font-semibold' : ''}>{!gate ? <span className="bk-caption">Not available yet</span> : gate.status === 'Full' ? 'Complete' : gate.status === 'None' ? 'Not done' : gate.status}</dd></div>
+          {!!d.held_n && <p className="bk-caption">Not counted: {inr(d.held_inr ?? 0)} on {d.held_n} proforma{d.held_n === 1 ? '' : 's'} without approval</p>}
         </dl>
       )}
     </BkCard>
   )
 }
 
-/** Staff: the last booking for this customer, with Use these details (agent, line, containers, commodity). No money. */
-function LastBooking({ customer, shipments, onUse }: { customer: Pick; shipments: FfShipment[]; onUse: (b: FfShipment) => void }) {
-  const b = useMemo(() => {
-    if (!customer.name) return null
-    const key = customer.name.trim().toLowerCase()
-    return shipments
-      .filter((s) => !s.isTest && ((customer.id && s.bookingPartyId === customer.id) || (s.customerName ?? '').trim().toLowerCase() === key))
-      .sort((a, c) => (c.createdAt ?? '').localeCompare(a.createdAt ?? ''))[0] ?? null
-  }, [customer.id, customer.name, shipments])
+type LastRow = LastCols & { containerTypes: { t: string; n: number }[] }
+interface LastCols { ref: string; created_at: string | null; agent_ref: string | null; agent_name: string | null; line_id: string | null; line_name: string | null; commodity: string | null; cha_name: string | null; free_days: number | null }
+/** Staff: the last booking for this customer, with Use these details (agent, line, containers, commodity). No money. Read for the picked customer, so it is right on a fresh page too. */
+function LastBooking({ customer, onUse }: { customer: Pick; onUse: (b: LastRow) => void }) {
+  const [b, setB] = useState<LastRow | null | undefined>(undefined) // undefined: being read
+  const [bad, setBad] = useState(false)
+  useEffect(() => {
+    setB(undefined); setBad(false)
+    if (!customer.name) return
+    let live = true
+    void (async () => {
+      const cols = 'id, ref, created_at, agent_ref, agent_name, line_id, line_name, commodity, cha_name, free_days'
+      const read = () => supabase.from('ff_shipments').select(cols).is('deleted_at', null).eq('is_test', false).order('created_at', { ascending: false }).limit(1)
+      let res = customer.id ? await read().eq('booking_party_id', customer.id) : null
+      // an older booking holds the customer as text only
+      if (!res?.error && !res?.data?.length) res = await read().ilike('customer_name', customer.name.trim().replace(/[\\%_]/g, '\\$&'))
+      if (!live) return
+      if (res.error) { setBad(true); return }
+      const row = (res.data as unknown as (LastCols & { id: string })[])[0]
+      if (!row) { setB(null); return }
+      const { data: boxes } = await supabase.from('ff_containers').select('size_type').eq('ff_shipment_id', row.id).order('created_at')
+      const n = new Map<string, number>()
+      for (const x of (boxes as { size_type: string | null }[] | null) ?? []) if (x.size_type) n.set(x.size_type, (n.get(x.size_type) ?? 0) + 1)
+      if (live) setB({ ...row, containerTypes: [...n].map(([t, c]) => ({ t, n: c })) })
+    })().catch(() => { if (live) setBad(true) })
+    return () => { live = false }
+  }, [customer.id, customer.name])
   const [used, setUsed] = useState(false)
-  useEffect(() => setUsed(false), [b?.id])
+  useEffect(() => setUsed(false), [b?.ref])
   return (
     <BkCard title="Last booking for this customer">
-      {!customer.name ? <p className="bk-caption">Pick a customer.</p> : !b ? <p className="bk-caption">No earlier booking for this customer.</p> : (
+      {!customer.name ? <p className="bk-caption">Pick a customer.</p> : bad ? <p className="bk-caption">The last booking could not be read.</p> : b === undefined ? <p className="bk-caption">Loading</p> : !b ? <p className="bk-caption">No earlier booking for this customer.</p> : (
         <div className="space-y-2 text-[12px]">
-          <p><Link to={`/freight/${b.id}`} className="bk-link bk-mono">{b.id}</Link> <span className="bk-caption">{bkDate(b.createdAt, true)}</span></p>
+          <p><Link to={`/freight/${b.ref}`} className="bk-link bk-mono">{b.ref}</Link> <span className="bk-caption">{bkDate(b.created_at, true)}</span></p>
           <dl className="space-y-1">
-            <Row k="Agent" v={b.agentName} /><Row k="Line" v={b.lineName} />
-            <Row k="Containers" v={(b.containerTypes ?? []).map((t) => `${t.n} x ${t.t}`).join(', ')} />
-            <Row k="Commodity" v={b.commodity} /><Row k="CHA" v={b.chaName} /><Row k="Free days" v={b.freeDays ? String(b.freeDays) : ''} />
+            <Row k="Agent" v={b.agent_name} /><Row k="Line" v={b.line_name} />
+            <Row k="Containers" v={b.containerTypes.map((t) => `${t.n} x ${t.t}`).join(', ')} />
+            <Row k="Commodity" v={b.commodity} /><Row k="CHA" v={b.cha_name} /><Row k="Free days" v={b.free_days ? String(b.free_days) : ''} />
           </dl>
           <button type="button" className="bk-btn bk-btn-sm" disabled={used} onClick={() => { onUse(b); setUsed(true) }}>{used ? 'Used' : 'Use these details'}</button>
           <p className="bk-caption">Fills only the fields that are still empty. CHA and free days go on Shipment details after saving.</p>

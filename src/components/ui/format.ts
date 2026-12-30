@@ -92,8 +92,9 @@ export function fmtInputDate(v: DateIn): string { return fmtDay(v) }
 /** "08/12/2026", "8/12/26", "08-12-2026" (day first), "08-Dec-2026", "8 dec 2026" or "2026-12-08" -> "2026-12-08"; with `bare` also eight digits, day first: "08122026"; anything else -> null. */
 export function parseInputDate(s: string, bare = false): string | null {
   const t = s.trim()
-  if (/^\d{4}-\d{2}-\d{2}$/.test(t)) return t
-  let m = t.match(/^(\d{1,2})[\s\-/.]([A-Za-z]{3})[a-z]*[\s\-/.,]+(\d{4})$/)
+  let m = t.match(/^(\d{4})-(\d{2})-(\d{2})$/)
+  if (m) return valid(Number(m[1]), Number(m[2]), Number(m[3]))
+  m = t.match(/^(\d{1,2})[\s\-/.]([A-Za-z]{3})[a-z]*[\s\-/.,]+(\d{4})$/)
   if (m) {
     const mi = MONTHS.findIndex((x) => x.toLowerCase() === m![2].toLowerCase())
     if (mi < 0) return null
@@ -102,6 +103,15 @@ export function parseInputDate(s: string, bare = false): string | null {
   m = t.match(/^(\d{1,2})[\-/.](\d{1,2})[\-/.](\d{4}|\d{2})$/) ?? (bare ? t.match(/^(\d{2})(\d{2})(\d{4})$/) : null)
   if (m) return valid(m[3].length === 2 ? 2000 + Number(m[3]) : Number(m[3]), Number(m[2]), Number(m[1]))
   return null
+}
+
+/** Why a date box refuses what was typed (`iso` is what parseInputDate read), in words; '' when it is right. `now` is the date that stands there already: its year is not questioned. */
+export function inputDateProblem(iso: string | null, { min, max, now }: { min?: string; max?: string; now?: string } = {}): string {
+  if (!iso) return 'Not a date. Type it as DD/MM/YYYY'
+  if (min && iso < min) return `Not before ${fmtInputDate(min)}`
+  if (max && iso > max) return `Not after ${fmtInputDate(max)}`
+  const y = Number(iso.slice(0, 4))
+  return iso !== now && (y < 1900 || y > new Date().getFullYear() + 30) ? `Check the year: ${y}` : ''
 }
 
 function valid(y: number, mo: number, d: number): string | null {

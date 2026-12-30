@@ -7,14 +7,15 @@ import { Button } from '../ui/Button'
 import { Card } from '../ui/Card'
 import { Modal } from '../ui/Modal'
 import { Loading } from '../ui/Loading'
+import { ReadFailed } from '../ui/ReadFailed'
 import { InvoiceEditor, type DocType, type InvoiceRow } from './InvoiceEditor'
 import { useCompanyKind } from '../../lib/company'
 import { freightBilled } from './InvoicingPanel'
 import { sellLines } from './useFreightOnInvoice'
 import { BookingPick, bookingById, type PickedBooking } from './BookingPick'
+import { PurchaseDocs, PurchaseRow, usePurchaseRead, usePurchaseRun } from './PurchaseDocs'
 import { AgentDebitNoteDialog } from '../soa/AgentDebitNote'
 import { useIsAdmin } from '../finance/shared'
-import { PurchaseDocs, PurchaseRow, usePurchaseDocs, usePurchaseRun } from './PurchaseDocs'
 
 /** What is open on the Invoicing page: an invoice by id, or a new one. */
 export interface OpenInvoice { id: string | null; docType: DocType; against?: InvoiceRow | null }
@@ -44,11 +45,11 @@ export function NewInvoiceButton({ onOpen, onPurchase, onNote }: { onOpen: (o: O
   ] as ['sales' | 'purchase' | 'debit_note' | 'credit_note' | 'agent_note', string, string][]
   if (!items.length) return null
   return (
-    <div ref={wrap} className="relative">
+    <div ref={wrap} className="relative max-md:static">{/* on a phone the menu takes the width of the row: beside a button at the right edge it ran off the screen */}
       <Button data-testid="invoicing-new" aria-expanded={menu} onClick={() => setMenu(!menu)}>+ New ▾</Button>
       {menu && (
-        <div role="menu" className="absolute left-0 z-30 mt-1 w-64 rounded-btn border border-line bg-surface p-1 shadow-lg">
-          {items.map(([k, t, s]) => <button key={k} type="button" role="menuitem" className="block w-full rounded-btn px-3 py-2 text-left hover:bg-hov" onClick={() => {
+        <div role="menu" className="absolute z-30 mt-1 w-64 text-left max-md:inset-x-0 max-md:w-auto md:right-0 rounded-btn border border-line bg-surface p-1 shadow-lg">
+          {items.map(([k, t, s]) => <button key={k} type="button" role="menuitem" className="!block w-full whitespace-normal rounded-btn px-3 py-2 text-left hover:bg-hov" onClick={() => {
             setMenu(false)
             if (k === 'agent_note') setAgentNote(true); else if (k === 'purchase') onPurchase(); else if (k === 'sales') onOpen({ id: null, docType: 'sales' }); else setNote(k)
           }}><b className="block text-[13px] font-semibold text-heading">{t}</b><span className="text-xs text-muted">{s}</span></button>)}
@@ -93,7 +94,7 @@ function AgainstPicker({ kind, onClose, onPick }: { kind: 'debit_note' | 'credit
 /** The ordinary invoice editor, opened from Invoicing. The booking is a choice here; a note takes the booking of its invoice. */
 export function InvoiceFromInvoicing({ open, onClose }: { open: OpenInvoice; onClose: () => void }) {
   const [ff, setFf] = useState<PickedBooking | null>(null)
-  const [nvocc, setNvocc] = useState<{ id: string; ref: string } | null>(null)
+  const [nvocc, setNvocc] = useState<{ id: string; ref: string; party: { id: string | null; name: string } | null } | null>(null)
   const [docType, setDocType] = useState(open.docType)
   const coKind = useCompanyKind()
   const [ready, setReady] = useState(false)
@@ -110,9 +111,9 @@ export function InvoiceFromInvoicing({ open, onClose }: { open: OpenInvoice; onC
         if (live) setDocType(src.doc_kind === 'Credit Note' ? 'credit_note' : src.doc_kind === 'Debit Note' ? 'debit_note' : 'sales')
       }
       const b = src?.ff_shipment_id ? await bookingById(src.ff_shipment_id) : null
-      const n = src?.booking_id ? (await supabase.from('bookings').select('id, booking_ref').eq('id', src.booking_id).maybeSingle()).data as { id: string; booking_ref: string } | null : null
+      const n = src?.booking_id ? (await supabase.from('bookings').select('id, booking_ref, booking_party_id, booking_party_name').eq('id', src.booking_id).maybeSingle()).data as { id: string; booking_ref: string; booking_party_id: string | null; booking_party_name: string | null } | null : null
       if (!live) return
-      setFf(b); setNvocc(n ? { id: n.id, ref: n.booking_ref } : null); setReady(true)
+      setFf(b); setNvocc(n ? { id: n.id, ref: n.booking_ref, party: n.booking_party_id || n.booking_party_name ? { id: n.booking_party_id, name: n.booking_party_name ?? '' } : null } : null); setReady(true)
     })()
     return () => { live = false }
   }, [open])
@@ -129,14 +130,14 @@ export function InvoiceFromInvoicing({ open, onClose }: { open: OpenInvoice; onC
   return (
     <Card className="space-y-4 p-5">
       <InvoiceEditor invoiceId={open.id} docType={docType} against={open.against} onClose={onClose} booking={nvocc ?? undefined} ff={ff ? { id: ff.id, ref: ff.ref } : undefined}
-        lane={ff ?? undefined} prefillParty={ff?.partyId ? { id: ff.partyId, name: ff.customer ?? '' } : null} pickBooking={docType === 'sales' && !nvocc ? choose : undefined} />
+        lane={ff ?? undefined} prefillParty={ff?.partyId ? { id: ff.partyId, name: ff.customer ?? '' } : nvocc?.party ?? null} pickBooking={docType === 'sales' && !nvocc ? choose : undefined} />
     </Card>
   )
 }
 
 /** Invoicing > Purchases: every purchase invoice of the company, on a booking or not, with its sales invoice and its Zoho payment. */
 export function PurchasesTab({ adding, onAdding, onSales }: { adding: boolean; onAdding: (v: boolean) => void; onSales: (id: string) => void }) {
-  const lists = usePurchaseDocs({ all: true })
+  const { lists, failed, again } = usePurchaseRead({ all: true })
   const { said, setSaid, run } = usePurchaseRun()
   const [q, setQ] = useState('')
   const [only, setOnly] = useState(false)
@@ -150,12 +151,12 @@ export function PurchasesTab({ adding, onAdding, onSales }: { adding: boolean; o
     void s.order('created_at', { ascending: false }).limit(50).then(({ data }) => { if (live) setSales(((data ?? []) as { id: string; erp_ref: string | null; invoice_no: string | null; party_name: string | null }[]).map((i) => ({ id: i.id, label: `${i.erp_ref ?? i.invoice_no}${i.party_name ? `, ${i.party_name}` : ''}` }))) })
     return () => { live = false }
   }, [adding, ff])
-  if (!lists) return <Loading />
+  if (!lists) return failed ? <Card><ReadFailed what="The purchases" again={again} /></Card> : <Loading />
   const all = lists.docs.filter((d) => d.confirmed)
   const waiting = lists.docs.length - all.length
   const toLink = all.filter((d) => !d.paid).length
   const n = q.trim().toLowerCase()
-  const shown = all.filter((d) => (!only || !d.paid) && (!n || [d.vendor, d.vendor_invoice_no, d.file_name, ...(d.sales ?? []).map((x) => x.ref), d.booking_ref].some((v) => (v ?? '').toLowerCase().includes(n))))
+  const shown = all.filter((d) => (!only || !d.paid) && (!n || [d.vendor, d.vendor_invoice_no, d.file_name, ...(d.sales ?? []).map((x) => x.ref), d.booking_ref, d.port_refs].some((v) => (v ?? '').toLowerCase().includes(n))))
   return (
     <div className="space-y-4">
       {adding && lists.may_add && (
@@ -170,6 +171,7 @@ export function PurchasesTab({ adding, onAdding, onSales }: { adding: boolean; o
           <label className="flex items-center gap-1.5 text-xs text-muted"><input type="checkbox" checked={only} onChange={(e) => setOnly(e.target.checked)} className="accent-acc" />Payment to be linked ({toLink})</label>
           {lists.may_add && !adding && <Button size="sm" variant="secondary" onClick={() => onAdding(true)}>+ Purchase</Button>}
         </div>
+        {failed && <div className="px-4 pt-3"><ReadFailed old what="The purchases" again={again} /></div>}
         {said && <p role={said.ok ? 'status' : 'alert'} className={`px-4 pt-3 text-[13px] ${said.ok ? 'text-ok' : 'text-er'}`}>{said.text}</p>}
         {!shown.length ? <p className="px-5 py-10 text-center text-sm text-muted">{all.length ? 'No purchase matches.' : 'No purchase invoices yet.'}</p> : (
           <div className="overflow-x-auto"><table className="w-full min-w-[900px] text-left">

@@ -20,7 +20,6 @@ import { DateInput } from '../../components/ui/DateInput'
 import { AdminTag, LockPage, todayIst, useIsAdmin } from '../../components/finance/shared'
 import { ReceiptDialog } from './SoaMonthPage'
 import { AgentNoteButtons } from '../../components/soa/AgentDebitNote'
-import { useMdView } from '../../lib/simpleView'
 import { useCompanyKind } from '../../lib/company'
 
 /**
@@ -39,7 +38,6 @@ type Ask = { kind: 'credit' } | { kind: 'approve' } | { kind: 'reopen' } | { kin
 export function RksSoaPage() {
   const admin = useIsAdmin()
   const nvocc = useCompanyKind() === 'kinetic'
-  const md = useMdView() // Company settings do not open there
   const { agentId = '', month: ym = '' } = useParams()
   const [params, setParams] = useSearchParams()
   const detail = params.get('sheet') === 'detailed'
@@ -167,7 +165,7 @@ export function RksSoaPage() {
           {!s.invoice && t.to_invoice > 0 && s.missing.length > 0 && (
             <div className="rounded-card border border-warning/40 bg-chip-customs-bg px-4 py-3 text-chip-customs-fg" data-testid="soa-missing">
               <p className="font-semibold">Missing before it can be made:</p>
-              <ul className="mt-1 list-disc space-y-0.5 pl-5">{s.missing.map((x) => <li key={x}>{x} {/LUT/.test(x) ? (md ? <b className="font-semibold">Siddharth or Ameya can do this.</b> : <Link className="font-semibold underline" to="/settings?tab=company">Company settings</Link>) : /country/i.test(x) ? <Link className="font-semibold underline" to={`/agents/${agentId}`}>Agent's page</Link> : null}</li>)}</ul>
+              <ul className="mt-1 list-disc space-y-0.5 pl-5">{s.missing.map((x) => <li key={x}>{x} {/country/i.test(x) ? <Link className="font-semibold underline" to={`/agents/${agentId}`}>Agent's page</Link> : null}</li>)}</ul>
             </div>
           )}
           {!s.invoice && t.to_invoice > 0 && !s.agent.address && <p className="text-[12px] text-text-muted">The agent's address is blank too. The debit note can be made, but it will show no address.</p>}
@@ -221,10 +219,10 @@ const MARGIN_TIP = 'Sell less what the line charged on its freight invoice (afte
 const EST_TIP = 'The line’s freight invoice is not in yet, so this uses the typed buy'
 
 function TermsChip({ r, editable, busy, onTerms }: { r: SoaRow; editable: boolean; busy: boolean; onTerms: (r: SoaRow, v: Terms) => void }) {
-  if (r.terms) return <Chip variant={r.terms === 'Collect' ? 'transit' : 'delivered'}>{r.terms}</Chip>
+  if (r.terms && !editable) return <Chip variant={r.terms === 'Collect' ? 'transit' : 'delivered'}>{r.terms}</Chip>
   if (!editable) return <Chip variant="customs">Not set</Chip>
   return (
-    <select aria-label={`Freight terms of ${r.ref}`} disabled={busy} value="" onChange={(e) => onTerms(r, e.target.value as Terms)} className="h-8 rounded-full border border-warning bg-chip-customs-bg px-2 text-[12px] font-semibold text-chip-customs-fg max-md:h-10">
+    <select aria-label={`Freight terms of ${r.ref}`} disabled={busy} value={r.terms ?? ''} onChange={(e) => onTerms(r, e.target.value as Terms)} className={`h-8 rounded-full border px-2 text-[12px] font-semibold max-md:h-10 ${r.terms ? 'border-line bg-card text-text' : 'border-warning bg-chip-customs-bg text-chip-customs-fg'}`}>
       <option value="" disabled>Not set</option><option>Collect</option><option>Prepaid</option>
     </select>
   )
@@ -243,7 +241,7 @@ function Summary({ s, editable, busy, onTerms }: { s: SoaSheet; editable: boolea
   const t = s.sheet.totals
   return (
     <div className="hidden overflow-x-auto md:block">
-      <table className="w-full min-w-[1080px]">
+      <table className="keep-end w-full min-w-[1080px]">
         <thead><tr className="border-y border-row-line bg-surface-head">
           {['Booking date', 'Booking no.', 'POL', 'POD', 'Containers', 'Shipper', 'Consignee', 'ETD origin', 'Arrived destination', 'Agent', 'Freight'].map((h, i) => <th key={h} className={`${th} ${i === 0 ? 'pl-5' : ''}`}>{h}</th>)}
           {['Sell', 'Buy', 'Margin actual', 'Rebate to invoice'].map((h, i) => <th key={h} className={`${th} text-right ${i === 3 ? 'pr-5' : ''}`} title={h === 'Margin actual' ? MARGIN_TIP : undefined}>{h}</th>)}
@@ -277,7 +275,7 @@ function Detailed({ s }: { s: SoaSheet }) {
   const t = s.sheet.totals
   return (
     <div className="hidden overflow-x-auto md:block">
-      <table className="w-full min-w-[1000px]">
+      <table className="keep-end w-full min-w-[1000px]">
         <thead><tr className="border-y border-row-line bg-surface-head">
           <th className={`${th} pl-5`}>Booking no.</th><th className={th}>Containers</th><th className={th}>Freight</th>
           {['Sell', 'Buy', 'Payable to line', 'Rebate'].map((h) => <th key={h} className={`${th} text-right`}>{h}</th>)}<th className={th}>Rebate with</th>

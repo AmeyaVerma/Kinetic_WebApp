@@ -1,4 +1,5 @@
 import { useRef, useState, type ButtonHTMLAttributes, type MouseEvent } from 'react'
+import { previewGuardOn } from '../../lib/previewGuard'
 
 type Variant = 'primary' | 'secondary' | 'ghost'
 
@@ -43,6 +44,7 @@ export function Button({
     if (r && typeof (r as Promise<unknown>).then === 'function') {
       setState('busy')
       void (r as Promise<unknown>).then(() => {
+        if (previewGuardOn()) { setState('idle'); return } // nothing is saved in a preview, so no tick either (kr/072)
         // Fedrex: a save that stopped at a wrong date (lib/badDate puts the keyboard in that box) saved nothing, so no tick
         if (document.documentElement.getAttribute('data-tenant') === 'fedrex' && document.activeElement?.hasAttribute('data-bad-date')) { setState('idle'); return }
         setState('done'); setTimeout(() => setState('idle'), 2000) }, () => setState('idle'))

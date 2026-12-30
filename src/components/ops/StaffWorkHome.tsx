@@ -35,6 +35,7 @@ import { useJobOrders } from './JobOrders'
 import { useOdexFiling } from './OdexFiling'
 import { loadRksOutstanding } from './OpsHome'
 import { Card, OpsPage } from './ui'
+import { HeldLine } from './OwedParts'
 import { useDeliveryOrders, useMyLanes, usePasses } from './useDeliveryOrders'
 import { WorkButton, WorkPill } from './WorkPills'
 
@@ -240,13 +241,13 @@ export function StaffWorkHome({ cards, kl }: { cards: HomeCards; kl?: { actions:
           </Card>}
           {cards.has('containers') && <Card title={kl ? 'Freight containers at destination' : 'Containers at destination'} right={<Link className="ops-link" to={kl ? '/free-days?tab=tracking&which=freight' : '/mnr-tracking'}>MNR</Link>}>
           <SplitBar parts={free === undefined ? undefined : [
-            { key: 'in', label: 'Inside free days', value: out.filter((r) => r.left !== null && r.left > 3).length, tone: 'a' as const, to: kl ? '/free-days?tab=tracking&which=freight' : '/mnr-tracking' },
+            { key: 'in', label: 'Inside free days', value: out.filter((r) => r.left !== null && r.left > 3).length, tone: 'a' as const, to: kl ? '/free-days?tab=tracking&which=freight' : '/mnr-tracking?tab=Import&f=inside' },
             { key: 'soon', label: 'Ending in 3 days', value: out.filter((r) => !(r.over > 0) && r.left !== null && r.left <= 3).length, tone: 'b' as const, to: kl ? '/free-days?tab=tracking&which=freight&f=soon' : '/detention?max=3' },
             { key: 'over', label: 'Over free days', value: out.filter((r) => r.over > 0).length, tone: 'danger' as const, to: kl ? '/free-days?tab=tracking&which=freight&f=over' : '/detention?view=over' },
-            { key: 'back', label: 'Empty returned', value: free.filter((r) => !!r.returned).length, tone: 'muted' as const, to: kl ? '/free-days?tab=tracking&which=freight' : '/mnr-tracking' }]} />
+            { key: 'back', label: 'Empty returned', value: free.filter((r) => !!r.returned).length, tone: 'muted' as const, to: kl ? '/free-days?tab=tracking&which=freight' : '/mnr-tracking?tab=Import&f=emptyback' }]} />
         </Card>}
-          {owed && <Card title="Customers owe us" right={<Link className="ops-link" to="/finance/invoice-payments?iview=outstanding">Receivables</Link>}>
-            <div className="rkc-pad"><p className="text-[26px] font-bold leading-tight tabular-nums text-text">{inr(owed.inr)}</p><p className="text-[13px] text-text-muted">{`${plural(owed.n, 'invoice')} · ${plural(owed.customers, 'customer')}${owed.usd ? ` · ${usd(owed.usd)}` : ''}`}</p></div>
+          {owed && <Card title="Customers owe us" right={<Link className="ops-link" to="/accounts?tab=reports&iview=outstanding">Receivables</Link>}>
+            <div className="rkc-pad"><p className="text-[26px] font-bold leading-tight tabular-nums text-text">{inr(owed.inr)}</p><p className="text-[13px] text-text-muted">{`${plural(owed.n, 'invoice')} · ${plural(owed.customers, 'customer')}${owed.usd ? ` · ${usd(owed.usd)}` : ''}`}</p><HeldLine held={owed.held} to="/accounts?tab=reports" /></div>
           </Card>}
         </div>
       </div>

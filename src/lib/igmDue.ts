@@ -38,3 +38,14 @@ export function igmWords(r: Pick<IgmRow, 'toEta' | 'arrived'>): string {
   if (n === null) return 'ETA not set'
   return n < 0 ? `ETA passed ${days(-n)} ago` : n === 0 ? 'Arrives today' : n === 1 ? 'Arrives tomorrow' : `Arrives in ${days(n)}`
 }
+
+/** What is wrong with an IGM number, or null: it is digits only, as customs gives it. */
+export const igmNoProblem = (v: string | null | undefined): string | null => (!v?.trim() || /^\d{3,10}$/.test(v.trim()) ? null : /^\d+$/.test(v.trim()) ? 'Check this IGM number: it is usually 7 digits.' : 'An IGM number has digits only.')
+/** What is wrong with an IGM date, or null: still to come, or years ago. */
+export function igmDateProblem(date: string | null | undefined, today: string): string | null {
+  const d = date?.slice(0, 10)
+  if (!d) return null
+  return d > today ? 'This IGM date is still to come.' : between(d, today) > 366 ? 'This IGM date is more than a year ago. Check the year.' : null
+}
+/** Said, never a stop: an IGM is sometimes filed before the ship leaves the last port. */
+export const igmDateNote = (date: string | null | undefined, etd: string | null | undefined): string | null => (date && etd && date.slice(0, 10) < etd.slice(0, 10) ? `Before the ship sailed (${etd.slice(8, 10)}/${etd.slice(5, 7)}/${etd.slice(0, 4)}). Check the date.` : null)

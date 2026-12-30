@@ -4,7 +4,7 @@ import { Button } from '../ui/Button'
 import { historyWho } from '../../lib/historyWho'
 import { supabase } from '../../lib/supabaseClient'
 import { downloadCsv } from '../../lib/csv'
-import { fmtDateTime } from '../../lib/dates'
+import { fmtDateTime, istDay } from '../../lib/dates'
 import { DateBox } from '../ui/DateInput'
 
 interface P {
@@ -35,7 +35,7 @@ interface A {
 export function AuditExport() {
   const [people, setPeople] = useState<P[]>([])
   const [from, setFrom] = useState(new Date(Date.now() - 30 * 86_400_000).toISOString().slice(0, 10))
-  const [to, setTo] = useState(new Date().toISOString().slice(0, 10))
+  const [to, setTo] = useState(istDay(new Date()))
   const [companies, setCompanies] = useState<Map<string, string>>(new Map())
   const [who, setWho] = useState('')
   const [busy, setBusy] = useState(false)

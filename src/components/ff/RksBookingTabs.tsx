@@ -11,11 +11,13 @@ import { supabase } from '../../lib/supabaseClient'
 import { useCurrentUser } from '../../store/useAuthStore'
 import { useDataStore } from '../../store/useDataStore'
 import { fmtDate } from '../../lib/dates'
+import { useLeaveGuard } from '../../lib/leaveGuard'
 import { bookingLocked, bookingLockedFor } from '../../lib/bookingLock'
 import { useCompanyKind, useFfKind } from '../../lib/company'
 import { clashes } from '../../lib/bookingClash'
 import { useAccess } from '../../lib/access'
 import { bigMoves, countProblem, dateProblem } from '../../lib/bookingDates'
+import { BAD_DATE, badDateLeft, packagesProblem, transitProblem } from '../../lib/bookingChecks'
 import { todayIst } from '../rks-booking/ui'
 import { packageLabel } from '../../lib/packageTypes'
 import { laneKindOf } from './LanePortField'
@@ -142,8 +144,13 @@ export function RksEditProvider({ shipment, children }: { shipment: FfShipment; 
   const val = <K extends keyof FfShipment>(k: K): FfShipment[K] => (editing && k in draft ? (draft[k] as FfShipment[K]) : shipment[k])
   const set = (patch: Partial<FfShipment>) => setDraft((d) => ({ ...d, ...patch }))
 
+  // a menu item, a link or Back asks before what was typed goes (lib/leaveGuard); a value typed back to what it was is no change
+  const same = (a: unknown, b: unknown) => (a ?? '') === (b ?? '')
+  useLeaveGuard(editing && (!!voyageDates || Object.entries(draft).some(([k, v]) => !same(typeof v === 'string' ? v.trim() : v, (shipment as unknown as Record<string, unknown>)[k]))), 'You have unsaved changes on this booking. Leave and discard them?')
+
   const save = async () => {
     if (!shipment.dbId) return
+    if (badDateLeft()) { setMsg(BAD_DATE); return }
     const patch: Record<string, unknown> = {}
     for (const [k, v] of Object.entries(draft)) {
       const before = (shipment as unknown as Record<string, unknown>)[k] ?? null
@@ -186,7 +193,8 @@ The change is kept in the booking history.`)
     {
       const before = { polEta: shipment.polEta, polEtd: shipment.polEtd, podEta: shipment.podEta }
       const after = dateChange ?? { polEta: val('polEta') as string | null, polEtd: val('polEtd') as string | null, podEta: val('podEta') as string | null }
-      const wrong = dateProblem(before, after, todayIst()) ?? ('number_of_containers' in patch ? countProblem(patch.number_of_containers as string) : null)
+      const sailMoved = String(before.polEtd ?? '').slice(0, 10) !== String(after.polEtd ?? '').slice(0, 10) || String(before.podEta ?? '').slice(0, 10) !== String(after.podEta ?? '').slice(0, 10)
+      const wrong = dateProblem(before, after, todayIst()) ?? (rks1 && sailMoved ? transitProblem(after.polEtd, after.podEta) : null) ?? ('number_of_containers' in patch ? countProblem(patch.number_of_containers as string) : null)
       if (wrong) { setMsg(`Not saved: ${wrong}`); return }
       const moved = rks1 && dateChange ? [] : bigMoves(before, after) // at RKS the sailing dates window says it, with the bookings
       if (moved.length) {
@@ -229,6 +237,7 @@ The change is kept in the booking history.`)
       const over = netOverGross('net_weight_kg' in patch ? patch.net_weight_kg : shipment.netWeightKg, 'gross_weight_kg' in patch ? patch.gross_weight_kg : shipment.grossWeightKg)
       if (over) { setMsg(`Not saved: ${over}`); return }
     }
+    if (rks1 && patch.packages) { const p = packagesProblem(patch.packages as string, true); if (p) { setMsg(`Not saved: ${p}`); return } }
     if (rks1 && patch.volume_m3 != null && Number(patch.volume_m3) < 0) { setMsg('Not saved: the volume cannot be less than zero.'); return }
     if (rks1 && patch.free_days != null && !(Number(patch.free_days) >= 0 && Number(patch.free_days) <= 120)) { setMsg('Not saved: free days must be from 0 to 120.'); return }
     // Spec A5: only the commodity is required.

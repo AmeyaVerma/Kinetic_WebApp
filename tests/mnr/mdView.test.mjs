@@ -12,7 +12,8 @@ for (const p of ['/soa', '/soa/a1/2026-12', '/agents/a1', '/customer-summary', '
 for (const p of ['/soa', '/soa/a1/2026-12', '/agents/a1']) assert.equal(simpleRedirect(p, inv), '/home', `${p} stays off at Kinetic`)
 // the shorter menu of 26 Dec opens Customers, and the Company report opens the rest; /everything only leads on to it (28 Dec)
 for (const p of ['/customers', '/customers/c1', '/everything', '/fleet', '/fleet/balance', '/documents', '/delivery-orders', '/approvals']) assert.ok(simplePageOpen(p, inv, true) && !simplePageOpen(p, inv), p)
-for (const p of ['/admin/users', '/hr', '/settings', '/master', '/enquiries', '/soap', '/me']) assert.ok(!simplePageOpen(p, inv, true), p)
+for (const p of ['/admin/users', '/hr', '/settings', '/master', '/enquiries', '/soap']) assert.ok(!simplePageOpen(p, inv, true), p)
+assert.ok(simplePageOpen('/me', inv, true) && simplePageOpen('/me', inv, false), 'My page: the Sales and Tracker lists (30 Dec)')
 assert.deepEqual(simpleNav(NAV_ITEMS).sort((a, b) => a.rank - b.rank).map((i) => i.labelFor?.rks ?? i.label), ['Home', 'Bookings', 'Rates', 'MNR', 'Local charges', 'Customers', 'Invoicing', 'SOA', 'Company report'])
 assert.deepEqual(['/reports', '/finance/bank', '/customer-summary', '/company', '/soa', '/home'].map(mdReportOf), ['/reports', '/finance', '/customer-summary', '/company', null, null])
 // the bell: a container past its last day and a KYC request reach the MD at RKS; Kinetic's simple bell and the live alerts stay out
@@ -62,6 +63,11 @@ const o = (id, party, bal, currency = 'INR') => ({ invoice_id: id, invoice_ref: 
 const out = outstandingByCustomer([o('p1', 'A', 245131), o('p2', 'A', 410000), o('p3', 'A', 50, 'USD'), o('p4', 'B', 7538)])
 assert.deepEqual(owedBesides(out, 'p1'), [{ currency: 'INR', amount: 410000 }, { currency: 'USD', amount: 50 }]); assert.equal(owedText(owedBesides(out, 'p1')), '₹4,10,000 and USD 50')
 assert.deepEqual(owedBesides(out, 'p4'), []); assert.equal(owedBesides(out, 'none'), null, 'not in the report: not known, never "nothing owed"')
+
+// a proforma that waits for approval is not owed itself (kr/066): its customer's other invoices still show, and "nothing else" only when that is known
+const ask = (id, party) => ({ ...o(id, party, 9000), pay_status: 'Pending approval' }), wait = outstandingByCustomer([o('p5', 'A', 410000), ask('w1', 'A'), ask('w2', 'C')])
+assert.deepEqual(owedBesides(wait, 'w1'), [{ currency: 'INR', amount: 410000 }]); assert.deepEqual(owedBesides(wait, 'w2'), []); assert.equal(owedBesides(wait, 'none'), null)
+assert.deepEqual([wait.count, wait.totals[0].due], [1, 410000], 'and it is not in the totals')
 
 // SOA to settle: one row per agent, the oldest month first, and one next thing
 const L = (agent, month, step, x = {}) => ({ agent_id: agent, agent, month, step, bookings: 2, rebate: 100, credits: 0, to_invoice: 100, net: 100, no_terms: 0, no_buy: 0, to_fix: 0, invoiced: false, ...x })

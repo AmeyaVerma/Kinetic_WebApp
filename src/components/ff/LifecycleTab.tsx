@@ -20,6 +20,7 @@ import { missingForStep } from '../../lib/docChecklist'
 import { useUndo } from '../ui/UndoBar'
 import { bumpLifecycle, countSteps } from '../../lib/lifecycleProgress'
 import { LifecycleStepFiles } from './LifecycleStepFiles'
+import { bookingLockedFor } from '../../lib/bookingLock'
 import { MailsSent, SendJobOrderButton, useBookingMails } from './JobOrderDialog'
 import { StepDateEditor, ContainerDateGrid, type StepDate, type Cont } from './LifecycleStepExtras'
 
@@ -89,7 +90,7 @@ export function LifecycleTab({ shipment }: { shipment: FfShipment }) {
       supabase.from('ff_lifecycle_ticks').select('id, step_id, step_name, direction, done_on, note, ticked_by_name, ticked_at, skipped, skip_reason, unticked_at, unticked_by_name, untick_reason, source, source_file').eq('ff_shipment_id', shipment.dbId).order('ticked_at'),
       supabase.rpc('ff_free_days', { p_ff: shipment.dbId }),
       supabase.from('ff_step_dates').select('step_code, step_date, note, choice, party, utr, version').eq('ff_shipment_id', shipment.dbId),
-      supabase.from('ff_containers').select('*').eq('ff_shipment_id', shipment.dbId).order('created_at'),
+      supabase.from('ff_containers').select('*').eq('ff_shipment_id', shipment.dbId).order('created_at').order('id'),
       supabase.rpc('ff_payment_summary', { p_ff: shipment.dbId }),
       supabase.rpc('ff_missing_mandatory', { p_ff: shipment.dbId }),
     ])
@@ -262,7 +263,7 @@ export function LifecycleTab({ shipment }: { shipment: FfShipment }) {
                     <p key={m.slot} className={`text-[11px] ${m.blocks ? 'text-accent-coral' : 'text-wa'}`}>{m.blocks ? 'Blocked until attached' : 'Warning'}: {m.label} is missing. Add it on the Documents tab.</p>
                   ))}
                   {!s.invoicing && s.doc_slots && s.doc_slots.length > 0 && shipment.dbId && (
-                    <LifecycleStepFiles ffId={shipment.dbId} bookingType={shipment.bookingType ?? null} slots={s.doc_slots} files={files} canUpload={canTick}
+                    <LifecycleStepFiles ffId={shipment.dbId} bookingType={shipment.bookingType ?? null} slots={s.doc_slots} files={files} shut={bookingLockedFor(shipment, role === 'admin')} canUpload={canTick}
                       onChanged={() => { void load(); bumpLifecycle(shipment.dbId ?? ''); void refreshFfShipment(shipment.dbId) }} />
                   )}
                   {!t && plannedOf(s) && (

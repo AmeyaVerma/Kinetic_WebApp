@@ -6,6 +6,11 @@
  * Text that matches nothing here is listed under the map as "Not on map (no location set)", never guessed.
  */
 export type PlaceKind = 'port' | 'icd' | 'city'
+/** A depot that stands at another port than the one written on the box (Uran with Mundra); false when either is not known. */
+export function depotDisagrees(port: string | null | undefined, depot: string | null | undefined, city?: string | null): boolean {
+  const a = resolvePlace(port), b = resolvePlace(depot) ?? resolvePlace(city)
+  return !!a && !!b && a.id !== b.id
+}
 export interface FleetPlace {
   id: string
   name: string

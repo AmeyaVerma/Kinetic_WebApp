@@ -36,12 +36,15 @@ import './styles/few-colours.css' // Fewer colours (Siddharth, 23 Dec): one page
 import './styles/quick-motion.css' // Quick and minimal sign-in, chooser and company-opening motion (Siddharth, 22 Dec); loaded last
 import './styles/typography.css' // One font, one size scale, sentence-case labels (Siddharth, 23 Dec); loaded last
 import './styles/phone-view.css' // Phone: short banner, folded Home, thumb-sized buttons; Bookings filter bar in fewer rows (Siddharth, 23 Dec); loaded last
+import './styles/fold-counts.css' // the counter card over a list folded to one line on a short screen; after typography.css and phone-view.css
+import './styles/keep-column.css' // the next step, the button or the amount stays at the right edge of a list wider than the screen
 import './styles/readable-preview.css' // easier to read, preview only and off (26 Dec): see the file
 import './styles/keyboard.css' // the keyboard ring on dark ground, RKS and Kinetic (26 Dec)
 import './styles/screen-edges.css' // no white strips behind the phone's status and address bars (Siddharth, 25 Dec); loaded last
 import './styles/light-contrast.css' // more contrast in light mode, RKS and Kinetic (Siddharth, 29 Dec); loaded last
 import App from './App'
 import { installReadablePreview } from './lib/readablePreview'
+import './lib/leaveGuard' // hears the browser's Back before the router does
 import './store/persistedSlices'
 import { supabase } from './lib/supabaseClient'
 import { installErrorTracking } from './lib/errorTracking'
@@ -52,8 +55,8 @@ import { registerServiceWorker } from './lib/push'
 import { installVersionWatch } from './lib/appVersion'
 import { installSaveFeedback } from './lib/saveFeedback'
 import { installMotion } from './lib/motionKit'
-import { installNumberWheel } from './lib/numberWheel'
-import { Toaster } from './components/ui/Toast'
+import { Toaster, toastNote } from './components/ui/Toast'
+import { installNumberBoxes } from './lib/numberBoxes'
 import { useAuthStore } from './store/useAuthStore'
 import { companyKindOf } from './lib/company'
 import { startFeatures } from './lib/features'
@@ -64,13 +67,13 @@ installErrorTracking(supabase)
 // Off unless VITE_SENTRY_DSN is set (docs/SENTRY_SETUP.md).
 void initSentry()
 installDateFormat()
-installNumberWheel() // the wheel scrolls the page and never changes a number
 registerServiceWorker()
 // Signed in already: the page being opened downloads beside the sign-in checks, not after them (code only; what it shows still waits for them).
 void supabase.auth.getSession().then(({ data }) => { if (data.session) void warmPage(window.location.pathname === '/' ? '/home' : window.location.pathname) }, () => undefined)
 installVersionWatch()
 // Every Save / Update / Submit press shows Saved, or why it was not saved (Ameya, Dec 17). RKS only: the open RKS company, or the RKS portal tab.
 installMotion()
+installNumberBoxes(toastNote) // the wheel never changes a number; several Excel cells never become one
 startFeatures() // the open company's switches (SQL 3620)
 installSaveFeedback(() => {
   const s = useAuthStore.getState()

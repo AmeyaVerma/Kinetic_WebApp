@@ -30,8 +30,8 @@ export function downloadPdf(blob: Blob, fileName: string) {
   const a = document.createElement('a')
   a.href = url
   a.download = fileName
-  a.click()
-  URL.revokeObjectURL(url)
+  document.body.appendChild(a); a.click(); a.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 2000) // let go at once, the browser can save it under a random name
 }
 
 /** The POD agent as it prints in the BL's Overseas Agent box: name, then the

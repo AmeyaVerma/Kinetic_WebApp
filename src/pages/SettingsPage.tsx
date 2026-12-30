@@ -566,7 +566,7 @@ function PasswordSection() {
 }
 
 const MODES: { mode: ThemeMode; label: string; hint: string; Icon: typeof Sun }[] = [
-  { mode: 'light', label: 'Light', hint: 'Light pages, navy side rail.', Icon: Sun },
+  { mode: 'light', label: 'Light', hint: 'Light pages for a bright room.', Icon: Sun },
   { mode: 'dark', label: 'Dark', hint: 'Dark pages for low light.', Icon: Moon },
   { mode: 'auto', label: 'Same as computer', hint: 'Follows your computer or phone setting.', Icon: Monitor },
 ]

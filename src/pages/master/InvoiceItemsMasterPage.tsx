@@ -12,6 +12,7 @@ import { supabase } from '../../lib/supabaseClient'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { MasterTableExcel } from '../../components/masters/MasterTableExcel'
 import { useCompanyKind } from '../../lib/company'
+import { Pager, usePaging } from '../../components/list/Pager'
 import { BackLink } from '../../components/ui/BackLink'
 
 interface Item {
@@ -90,6 +91,7 @@ export function InvoiceItemsMasterPage() {
       return !s || i.name.toLowerCase().includes(s) || i.item_code.toLowerCase().includes(s) || (i.sac_hsn ?? '').includes(s)
     })
   }, [items, q, flag])
+  const paging = usePaging(shown, 'invoice-items', 50)
 
   /** Dec 17: a GST rate change waits for the Save bar; it reports there and in the line above the list. */
   const setRate = async (it: Item, raw: string) => {
@@ -142,7 +144,7 @@ export function InvoiceItemsMasterPage() {
               </tr>
             </thead>
             <tbody>
-              {shown.slice(0, 300).map((i) => (
+              {paging.pageRows.map((i) => (
                 <tr key={i.id} className={`border-b border-line last:border-0 ${i.active ? '' : 'opacity-50'}`}>
                   <td className="px-5 py-2.5 font-mono text-xs text-heading">{i.item_code}</td>
                   <td className="px-3 py-2.5 text-[13px] text-heading">{i.name}{i.item_group === GOODS && <span className="ml-2 rounded-badge bg-was px-1.5 py-0.5 text-[10px] font-semibold text-wa">goods to review</span>}</td>
@@ -161,9 +163,9 @@ export function InvoiceItemsMasterPage() {
               ))}
             </tbody>
           </table>
-          {shown.length > 300 && <p className="px-5 py-3 text-xs text-muted">Showing the first 300. Search or use a filter to narrow the list.</p>}
           {shown.length === 0 && <p className="px-5 py-8 text-center text-sm text-muted">{loading ? 'Loading…' : items.length === 0 ? 'No items loaded yet.' : 'No item matches.'}</p>}
         </div>
+        {shown.length > 0 && <Pager p={paging} />}
       </Card>
     </SaveScope>
   )

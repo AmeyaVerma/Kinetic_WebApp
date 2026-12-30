@@ -22,7 +22,7 @@ for (const t of o.totals) assert.equal(Math.round(o.customers.flatMap((c) => c.d
 // the Tax Invoice part is the figure of Receipts and ageing on the same invoices
 const tax = rows.filter((r) => r.doc === 'Tax Invoice' && Number(r.balance) > 0)
 assert.equal(ageingTotals(ageingByCustomer(tax), 'INR').total, o.totals[0].tax)
-assert.deepEqual(outstandingByCustomer([]), { customers: [], totals: [], count: 0 })
+assert.deepEqual(outstandingByCustomer([]), { customers: [], totals: [], count: 0, held: {} })
 assert.equal(owedAmount('INR', 309938), '3,09,938.00'); assert.equal(owedAmount('USD', 309938), '309,938.00')
 assert.equal(daysLate(1), '1 day overdue'); assert.equal(daysLate(24), '24 days overdue')
 console.log('ok   outstanding per customer: totals, currencies, order, same figure as Receipts and ageing')

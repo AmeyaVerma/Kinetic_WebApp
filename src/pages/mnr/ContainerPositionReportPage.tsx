@@ -1,71 +1,22 @@
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { ArrowLeft } from 'lucide-react'
 import { Card } from '../../components/ui/Card'
 import { CsvButton } from '../../components/ui/CsvButton'
-import { useDataStore } from '../../store/useDataStore'
-import { CONTAINER_OP_STATUSES, CONTAINER_REPORT_LOCATIONS } from '../../lib/types'
-import type { ContainerRecord } from '../../lib/types'
+import { CONTAINER_OP_STATUSES } from '../../lib/types'
+import { POSITION_SIZES, positionReport } from '../../lib/klPositionReport'
+import { loadFleet, type FleetLoad } from '../kinetic/klFleet'
 import { BackLink } from '../../components/ui/BackLink'
 
-/** The report's two size columns — the only two combinations of
-    size + containerType this report tracks, matching the reference
-    layout exactly. A container outside both (e.g. a 20 FT GP) doesn't
-    appear in any cell, same as the source report. */
-const SIZE_COLUMNS = [
-  { key: '20HD', label: '20HD', matches: (c: ContainerRecord) => c.size === '20 FT' && c.containerType === 'HD' },
-  { key: '40RF', label: '40RF', matches: (c: ContainerRecord) => c.size === '40 FT' && c.containerType === 'REF' },
-] as const
+const SIZE_COLUMNS = POSITION_SIZES.map((key) => ({ key, label: key }))
 
-type Row = {
-  key: string
-  label: string
-  counts: Record<string, number> // `${opStatus}:${sizeKey}` -> count
-  total: number
-}
-
-function buildRows(containers: ContainerRecord[]): { rows: Row[]; unassigned: Row } {
-  function rowFor(label: string, key: string, matchesLocation: (c: ContainerRecord) => boolean): Row {
-    const counts: Record<string, number> = {}
-    let total = 0
-    for (const status of CONTAINER_OP_STATUSES) {
-      for (const size of SIZE_COLUMNS) {
-        const n = containers.filter((c) => matchesLocation(c) && c.opStatus === status.value && size.matches(c)).length
-        counts[`${status.value}:${size.key}`] = n
-        total += n
-      }
-    }
-    return { key, label, counts, total }
-  }
-
-  const rows = CONTAINER_REPORT_LOCATIONS.map((loc) => rowFor(loc.label, loc.value, (c) => c.reportLocation === loc.value))
-  const unassigned = rowFor('Unassigned location', 'unassigned', (c) => !c.reportLocation)
-  return { rows, unassigned }
-}
-
+/** Counted from the container states of the Fleet page (lib/klPositionReport), never typed. */
 export function ContainerPositionReportPage() {
-  const { containers, fetchContainers } = useDataStore()
-
-  useEffect(() => {
-    if (containers.length === 0) fetchContainers()
-  }, [containers.length, fetchContainers])
-
-  const { rows, unassigned } = useMemo(() => buildRows(containers), [containers])
-  const allRows = unassigned.total > 0 ? [...rows, unassigned] : rows
-  const noStatusYet = containers.length > 0 && containers.every((c) => !c.opStatus)
-
-  const totalsRow = useMemo(() => {
-    const counts: Record<string, number> = {}
-    let total = 0
-    for (const status of CONTAINER_OP_STATUSES) {
-      for (const size of SIZE_COLUMNS) {
-        const key = `${status.value}:${size.key}`
-        const n = allRows.reduce((sum, r) => sum + (r.counts[key] ?? 0), 0)
-        counts[key] = n
-        total += n
-      }
-    }
-    return { key: 'total', label: 'TOTAL', counts, total }
-  }, [allRows])
+  const [fleet, setFleet] = useState<FleetLoad | null>(null)
+  useEffect(() => { let live = true; void loadFleet().then((r) => { if (live) setFleet(r) }); return () => { live = false } }, [])
+  const report = useMemo(() => positionReport(fleet?.boxes ?? []), [fleet])
+  const allRows = report.rows, totalsRow = report.total
+  const left = [report.gone && `${report.gone} off-hire, lost or leased out`, report.otherSize && `${report.otherSize} of another size`, report.noState && `${report.noState} with no state yet`].filter(Boolean).join(', ')
 
   const csvRows = useMemo(
     () =>
@@ -92,18 +43,18 @@ export function ContainerPositionReportPage() {
           <div>
             <h1 className="text-2xl font-bold">Container Position Report</h1>
             <p className="mt-1 text-sm text-muted">
-              Live count of the container fleet by location, operational status, and size.
+              Containers by place, state and size.
             </p>
           </div>
           <CsvButton filename="container-position-report" rows={csvRows} />
         </div>
       </div>
 
-      {noStatusYet && (
-        <div className="rounded-card border border-accent-orange/30 bg-accent-orange/10 px-4 py-3 text-xs text-accent-orange">
-          No container has an Op Status assigned yet, so every cell below reads 0. Set a container's Report Location
-          and Op Status from its detail page (Master Data → Containers → a container) to have it show up here.
-        </div>
+      {fleet?.error && <p role="alert" className="text-sm text-accent-coral">The fleet could not be read: {fleet.error}</p>}
+      {fleet && !fleet.error && (
+        <p className="text-xs text-muted">
+          Counted from the same states as the <Link to="/fleet" className="font-medium text-link hover:underline">Fleet page</Link>.{left ? ` Not counted here: ${left}.` : ''} MT includes empties back at a depot, in repair or on hold. Loaded in CFS is not kept in Fleet, so it stays empty.
+        </p>
       )}
 
       <Card className="overflow-hidden">
@@ -153,8 +104,9 @@ export function ContainerPositionReportPage() {
               </tr>
             </thead>
             <tbody>
-              {allRows.map((r, i) => (
-                <tr key={r.key} className={r.key === 'unassigned' ? 'bg-accent-orange/5' : undefined}>
+              {!fleet && <tr><td colSpan={3 + CONTAINER_OP_STATUSES.length * 2} className="px-4 py-6 text-center text-sm text-muted">Loading…</td></tr>}
+              {fleet && allRows.map((r, i) => (
+                <tr key={r.key} className={r.key === '?' ? 'bg-accent-orange/5' : undefined}>
                   <td className="sticky left-0 z-10 border-b border-r border-line bg-surface px-3 py-2 font-mono text-xs text-muted">
                     {i + 1}
                   </td>

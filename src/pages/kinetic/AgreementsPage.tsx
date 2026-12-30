@@ -16,6 +16,7 @@ import { useAuthStore } from '../../store/useAuthStore'
 import { NotSwitchedOn } from './KlState'
 import { todayIst } from './klHomeData'
 import { klRpc } from './klRelease'
+import { Hint } from '../../components/ui/Hint'
 import {
   attachSigned, daysLeft, draftFrom, loadAgents, loadAgreements, openStored,
   type AgentLite, type Agreement, type AgreementCharge, type AgreementDraft, type AgreementStatus,
@@ -62,6 +63,7 @@ export function AgreementsPage({ agentId }: { agentId?: string } = {}) {
   const [versionOf, setVersionOf] = useState<Agreement | null>(null)
   const [msg, setMsg] = useState<string | null>(null)
   const [all, setAll] = useState<Agreement[]>([]) // every agent's, to copy charges from
+  const [sure, setSure] = useState<string | null>(null) // a draft without its signed copy: asked once before it is made active
   const [uploading, setUploading] = useState(false)
   const company = useAuthStore((s) => s.activeCompanyId)
 
@@ -134,6 +136,7 @@ export function AgreementsPage({ agentId }: { agentId?: string } = {}) {
                           <span>
                             <span className="block text-fs-body font-semibold text-text">{scoped ? a.port : a.agentName}</span>
                             <span className="block text-fs-caption text-text-2">{scoped ? `${a.ref} · from ${fmtDate(a.validFrom)}` : `${a.port} · ${a.ref}`}</span>
+                            {a.status === 'active' && !a.signedFiles.length && <Hint text="No signed copy yet" />}
                           </span>
                           {a.status === 'active' && d != null && d <= 30 ? <Chip variant="customs">{d < 0 ? 'Ended' : `Ends in ${d} days`}</Chip>
                             : <Chip variant={STATUS_CHIP[a.status]}>{STATUS_LABEL[a.status]}</Chip>}
@@ -177,7 +180,7 @@ export function AgreementsPage({ agentId }: { agentId?: string } = {}) {
                     <div className="flex flex-wrap gap-2">
                       {current.storedStatus === 'draft' && <>
                         <Button size="sm" className="max-md:min-h-[40px]" onClick={() => setEdit(draftFrom(current))}>Change draft</Button>
-                        <Button size="sm" className="max-md:min-h-[40px]" variant="secondary" onClick={() => void act('kl_agreement_activate', { p_id: current.id }, `${current.ref} is now active.`)}>Make active</Button>
+                        <Button size="sm" className="max-md:min-h-[40px]" variant="secondary" onClick={() => { if (!current.signedFiles.length && sure !== current.id) { setSure(current.id); return } setSure(null); void act('kl_agreement_activate', { p_id: current.id }, `${current.ref} is now active.${current.signedFiles.length ? '' : ' The signed copy is still missing.'}`) }}>{sure === current.id && !current.signedFiles.length ? 'Yes, make it active without the copy' : 'Make active'}</Button>
                         <Button size="sm" className="max-md:min-h-[40px]" variant="ghost" onClick={() => { if (window.confirm(`Throw away draft ${current.ref}?`)) void act('kl_agreement_end', { p_id: current.id, p_on: null, p_reason: null }, 'Draft thrown away.') }}>Throw away draft</Button>
                       </>}
                       {current.status === 'active' && <>
@@ -185,6 +188,7 @@ export function AgreementsPage({ agentId }: { agentId?: string } = {}) {
                         <Button size="sm" className="max-md:min-h-[40px]" variant="ghost" onClick={() => setEnding(current)}>End early</Button>
                       </>}
                     </div>
+                    {sure === current.id && current.storedStatus === 'draft' && !current.signedFiles.length && <Hint text="No signed copy is uploaded yet. The agreement is used for the agent's SOA as soon as it is active. Upload the copy above, or go on without it." />}
                   </div>
                 </Card>
               )}

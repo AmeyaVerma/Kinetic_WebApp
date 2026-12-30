@@ -1,4 +1,4 @@
-import { boxesOf, daysBetween, inrShort, sumInr, type CrInvoice, type Report, type Ship } from './companyReport'
+import { boxesOf, dayIn, daysBetween, inrShort, sumInr, type CrInvoice, type Report, type Ship } from './companyReport'
 import { mdMargin } from './mdHomeKl'
 import { portShown } from './portDisplay'
 
@@ -82,7 +82,7 @@ export function misOf(r: Report, d: MisData) {
     const pay = (d.salaries ?? []).find((x) => x.m === ym), one = !!pay?.one, both = one && pay!.inr !== null ? Number(pay!.inr) : null, staff = pay && !one && pay.inr !== null ? Number(pay.inr) : null
     return {
       ym, booked, teu: sum(booked, (x) => x.teu), boxes: boxesOf(booked),
-      sailed: r.ships.filter((x) => x.stage !== 'pipeline' && inM(x.etd, ym)), arrived: r.ships.filter((x) => (x.type === 'Import' || x.nv) && (x.stage === 'arrived' || x.stage === 'closed') && inM(x.arrivedOn, ym)),
+      sailed: r.ships.filter((x) => x.stage !== 'pipeline' && inM(x.etd, ym)), arrived: r.ships.filter((x) => (x.type === 'Import' || x.nv) && (x.stage === 'arrived' || x.stage === 'closed') && inM(dayIn(x), ym)),
       closed: r.ships.filter((x) => x.stage === 'closed' && inM(x.closed_on, ym)), doOut: r.ships.filter((x) => inM(x.doOut, ym)), empties: sum(r.ships, (x) => x.boxes.filter((q) => inM(q.drop, ym)).length),
       sales: s, salesN: sl.length, creditN: d.credits.filter((c) => inM(c.date, ym) && !isSister(c.party)).length, oldN: sl.filter((x) => x.old).length, buys: b, buysN: by.length, received: sum(rc, (x) => x.inr), tds: sum(rc, (x) => x.tds),
       // with no purchase in the month there is nothing to take off, so no margin is claimed

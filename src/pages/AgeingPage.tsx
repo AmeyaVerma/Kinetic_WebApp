@@ -11,7 +11,7 @@ import { ReceiptsDialog, type ReceiptInvoice } from '../components/invoicing/Rec
 import { supabase } from '../lib/supabaseClient'
 import { useIsAdmin } from '../components/finance/shared'
 import { ageingByCustomer, ageingTotals, BUCKETS, overdueList, type AgeRow } from '../lib/receipts'
-import { money } from '../lib/invoiceCalc'
+import { owedAmount } from '../lib/outstandingByCustomer'
 import { fmtDate } from '../lib/dates'
 import { useAccess } from '../lib/access'
 import { useTicksOn } from '../lib/company'
@@ -83,7 +83,7 @@ export function AgeingPage({ embedded = false }: { embedded?: boolean } = {}) {
       ) : (
         <>
           <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
-            {BUCKETS.map((b) => <StatKpi key={b} icon={<Clock size={17} />} label={bucketLabel(b)} value={`${active} ${money(totals[b])}`} tint={b === '90+' ? '#FEE2E2' : b === 'Not due' ? '#ECFDF5' : '#FEF3C7'} color={b === '90+' ? '#B91C1C' : b === 'Not due' ? '#10B981' : '#B45309'} />)}
+            {BUCKETS.map((b) => <StatKpi key={b} icon={<Clock size={17} />} label={bucketLabel(b)} value={`${active} ${owedAmount(active, totals[b])}`} tint={b === '90+' ? '#FEE2E2' : b === 'Not due' ? '#ECFDF5' : '#FEF3C7'} color={b === '90+' ? '#B91C1C' : b === 'Not due' ? '#10B981' : '#B45309'} />)}
           </div>
           <Card className="overflow-x-auto p-0">
             <div className="flex items-center justify-between border-b border-line px-4 py-3"><p className="text-sm font-semibold">By customer</p>{mayExport && <CsvButton filename="receivables-ageing" rows={csv} />}</div>
@@ -93,11 +93,11 @@ export function AgeingPage({ embedded = false }: { embedded?: boolean } = {}) {
                 {shownLines.map((l) => (
                   <tr key={`${l.partyId}-${l.currency}`} className="border-b border-line last:border-0">
                     <td className="px-4 py-2.5 text-xs font-medium text-heading">{l.party} <span className="text-muted">({l.invoices})</span></td>
-                    {BUCKETS.map((b) => <td key={b} className={`px-3 py-2.5 text-right font-mono text-xs ${b === '90+' && l.buckets[b] > 0 ? 'font-bold text-accent-coral' : ''}`}>{l.buckets[b] ? money(l.buckets[b]) : '—'}</td>)}
-                    <td className="px-4 py-2.5 text-right font-mono text-xs font-bold text-heading">{money(l.total)}</td>
+                    {BUCKETS.map((b) => <td key={b} className={`px-3 py-2.5 text-right font-mono text-xs ${b === '90+' && l.buckets[b] > 0 ? 'font-bold text-accent-coral' : ''}`}>{l.buckets[b] ? owedAmount(active, l.buckets[b]) : '—'}</td>)}
+                    <td className="px-4 py-2.5 text-right font-mono text-xs font-bold text-heading">{owedAmount(active, l.total)}</td>
                   </tr>
                 ))}
-                <tr className="bg-surface-2/50"><td className="px-4 py-2.5 text-xs font-bold">Total</td>{BUCKETS.map((b) => <td key={b} className="px-3 py-2.5 text-right font-mono text-xs font-bold">{money(totals[b])}</td>)}<td className="px-4 py-2.5 text-right font-mono text-xs font-bold">{money(totals.total)}</td></tr>
+                <tr className="bg-surface-2/50"><td className="px-4 py-2.5 text-xs font-bold">Total</td>{BUCKETS.map((b) => <td key={b} className="px-3 py-2.5 text-right font-mono text-xs font-bold">{owedAmount(active, totals[b])}</td>)}<td className="px-4 py-2.5 text-right font-mono text-xs font-bold">{owedAmount(active, totals.total)}</td></tr>
               </tbody>
             </table>
           </Card>
@@ -114,8 +114,8 @@ export function AgeingPage({ embedded = false }: { embedded?: boolean } = {}) {
                       <td className="px-3 py-2.5 font-mono text-xs">{r.booking_ref ?? '—'}</td>
                       <td className="px-3 py-2.5 text-xs">{r.due_date ? fmtDate(r.due_date) : '—'}</td>
                       <td className={`px-3 py-2.5 text-right font-mono text-xs ${r.days_past_due > 90 ? 'font-bold text-accent-coral' : r.days_past_due > 30 ? 'font-semibold text-wa' : ''}`}>{r.days_past_due}</td>
-                      <td className="px-3 py-2.5 text-right font-mono text-xs">{money(Number(r.total))}</td>
-                      <td className="px-3 py-2.5 text-right font-mono text-xs font-bold text-heading">{money(Number(r.balance))}</td>
+                      <td className="px-3 py-2.5 text-right font-mono text-xs">{owedAmount(active, Number(r.total))}</td>
+                      <td className="px-3 py-2.5 text-right font-mono text-xs font-bold text-heading">{owedAmount(active, Number(r.balance))}</td>
                       <td className="px-3 py-2.5 text-right">{mayReceipts && <Button size="sm" variant="secondary" onClick={() => setDlg({ id: r.invoice_id, ref: r.invoice_ref, currency: r.currency, total: Number(r.total), party: r.party_name })}>Receipts</Button>}</td>
                     </tr>
                   ))}

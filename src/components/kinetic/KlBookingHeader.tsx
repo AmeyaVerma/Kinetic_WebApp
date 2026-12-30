@@ -31,8 +31,6 @@ export function KlBookingHeader({ booking, status, statusWaiting, onHold, isAdmi
   ship: ReactNode
   notes?: ReactNode
 }) {
-  const edit = useBookingEdit()
-  const { dirtyCount } = edit
   const hold = useNvoccHold({ dbId: booking.dbId, onHold, isAdmin })
   const reuse = useCloneBooking(booking)
   const live = !booking.cancelled && !booking.demo && !!booking.dbId
@@ -53,9 +51,7 @@ export function KlBookingHeader({ booking, status, statusWaiting, onHold, isAdmi
     <header className="bk-card">
       <div className="px-5 pt-4">
         <nav className="bk-caption mb-2" aria-label="Breadcrumb">
-          <BackLink to="/nvocc" className="bk-link" onClick={(e) => {
-            if (dirtyCount > 0 && !window.confirm(`You have ${dirtyCount} unsaved change${dirtyCount === 1 ? '' : 's'} on this booking. Leave and discard them?`)) e.preventDefault()
-          }}>NVOCC bookings</BackLink> <span aria-hidden="true">/</span> <span className="bk-text-2">{booking.bookingRef}</span>
+          <BackLink to="/nvocc" className="bk-link">NVOCC bookings</BackLink> <span aria-hidden="true">/</span> <span className="bk-text-2">{booking.bookingRef}</span>
         </nav>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">

@@ -5,6 +5,7 @@ import { supabase } from '../../lib/supabaseClient'
 import { useDataStore } from '../../store/useDataStore'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { fmtDate } from '../../lib/dates'
+import { loadSent, newestSent } from '../../lib/klPortalDocs'
 import { useKlBookingGate } from '../../lib/kycBlock'
 import { KycBlockedLine } from '../kyc/KycBlock'
 import { Button } from '../ui/Button'
@@ -12,7 +13,7 @@ import { Bk, todayIst } from '../rks-booking/ui'
 import { DocumentRow } from '../booking/DocumentsTab'
 import { DocumentCentre } from '../booking/DocumentCentre'
 import { MsdsSlot } from '../booking/MsdsSlot'
-import { BlRow, klDocItems, type KlDocItem } from './KlDocChecklist'
+import { BlRow, klDocItems, lookAtPaper, type KlDocItem } from './KlDocChecklist'
 import { KlReleaseGate } from './KlReleaseGate'
 import { KlLifecycleView } from './KlLifecycle'
 import { NvFreightCert } from './NvFreightCert'
@@ -28,7 +29,7 @@ type Made = { doc_type: string; version: number; generated_at: string }
  * The Lifecycle tab of a Kinetic NVOCC booking since 28 Dec (Siddharth): the old Documents and Lifecycle tabs in one. On top what still holds the House BL and the DO; then
  * the stages, with every paper on its own step, made, uploaded and opened there; under them all files of the booking. Freight bookings and RKS keep their own tabs.
  */
-export function KlLifecycleTab({ booking, allocated, toPapers }: { booking: Booking; allocated: string[]; /** opened by a link to the old Documents tab */ toPapers?: boolean }) {
+export function KlLifecycleTab({ booking, allocated, toPapers, toStep }: { booking: Booking; allocated: string[]; /** opened by a link to the old Documents tab */ toPapers?: boolean; /** the step whose paper the link is about (?step=) */ toStep?: string | null }) {
   const facts = useKlBookingFacts(booking, true)
   const { documents, uploadDocumentFile, getDocumentUrl, fetchDocuments } = useDataStore()
   const me = useCurrentUser(), viewAs = useAuthStore((s) => s.viewAsRole), role = String(viewAs ?? me?.role ?? '')
@@ -44,6 +45,15 @@ export function KlLifecycleTab({ booking, allocated, toPapers }: { booking: Book
     void supabase.from('document_versions').select('doc_type, version, generated_at').eq('booking_id', booking.dbId).order('version', { ascending: false }).then(({ data }) => { if (live) setMade((data as Made[] | null) ?? []) })
     return () => { live = false }
   }, [booking.dbId, again])
+
+  // an arrival notice given to the customer in the portal counts as sent too
+  const [canSent, setCanSent] = useState(false)
+  useEffect(() => {
+    if (!booking.dbId || booking.direction !== 'Import') return
+    let live = true
+    void loadSent(booking.dbId).then((rows) => { if (live && rows) setCanSent(!!newestSent(rows, 'CAN')) }, () => undefined)
+    return () => { live = false }
+  }, [booking.dbId, booking.direction, again])
 
   const items = useMemo(() => klDocItems(booking, facts), [booking, facts])
   const placed = useMemo(() => placePapers(booking.direction, steps.map((s) => s.key), items.map((i) => i.key)), [booking.direction, steps, items])
@@ -73,7 +83,7 @@ export function KlLifecycleTab({ booking, allocated, toPapers }: { booking: Book
     else if (it?.docType) row = (
       <DocumentRow index={0} slim made={!!v} docType={it.docType} label={p.label || it.label} trigger={madeLine ?? `${it.hint}${it.optional ? ' (only if needed)' : ''}`} actions={mk}
         files={docs.filter((d) => d.docType === it.docType)} status={it.auto || undefined} canUpload={!!booking.dbId}
-        onUpload={async (file) => { const r = await uploadDocumentFile(booking.id, it.docType!, me?.name ?? 'Ops', file); if (!r.error) void proves(p, 'uploaded'); return r }} onView={getDocumentUrl} />
+        onUpload={async (file) => { const r = await uploadDocumentFile(booking.id, it.docType!, me?.name ?? 'Ops', file); if (r.error) return r; void proves(p, 'uploaded'); return { ...r, note: await lookAtPaper(file, it.docType!, booking, facts) } }} onView={getDocumentUrl} />
     )
     else row = (
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-btn border border-line bg-surface-2/40 px-3 py-2">
@@ -101,8 +111,10 @@ export function KlLifecycleTab({ booking, allocated, toPapers }: { booking: Book
       <KlReleaseGate bookingId={booking.dbId} bookingRef={booking.id} folds />
       {kyc?.blocked && <KycBlockedLine partyId={kyc.partyId} partyName={kyc.partyName} status={kyc.status} missing={kyc.missing} what="New BLs, issuing a BL and generated documents on this booking are" />}
       {err && <p role="alert" className="text-[13px] font-medium text-danger">{err}</p>}
-      <KlLifecycleView booking={booking} allocated={allocated} papersIn={`${inNow} of ${needed.length} papers in`} toPapers={toPapers}
+      <KlLifecycleView booking={booking} allocated={allocated} papersIn={`${inNow} of ${needed.length} papers in`} toPapers={toPapers} toStep={toStep}
         papersOf={(key) => placed.at.has(key) ? placed.at.get(key)!.map(paper) : null} hasPaperOpen={(key) => (placed.at.get(key) ?? []).some((p) => { const i = itemOf(p); return !!i && !i.optional && !isIn(i) })}
+        noPaperYet={(key) => key === 'lc_can_sent' && !canSent && !made.some((m) => m.doc_type === 'can') && !docs.some((d) => d.docType === 'CAN')}
+        onMakePaper={() => { setOpen('can'); window.setTimeout(() => document.querySelector('[data-testid="paper-can"]')?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 80) }}
         loose={<div className="space-y-2">{placed.loose.map(paper)}<NvFreightCert booking={booking} canMake={canWrite && !kyc?.blocked} why={kyc?.blocked ? 'Blocked: this customer’s KYC is not complete' : undefined} /></div>}
         looseOpen={placed.loose.some((p) => { const i = itemOf(p); return !!i && !i.optional && !isIn(i) })} />
       <Bk>

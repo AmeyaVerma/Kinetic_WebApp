@@ -1,6 +1,7 @@
 import { ChevronRight } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { InHero } from '../ui/heroSlot'
+import { useFoldedCounts } from '../ui/foldCounts'
 
 /**
  * The counts over the NVOCC bookings list, in shipment order (C5, S14): the same band as on the freight list (OpsBookingsJourney), its styles, and Kinetic's own
@@ -24,9 +25,10 @@ export function KlBookingsJourney({ n, blRed, active, onOpen }: { n: Partial<Rec
     { k: 'freedays', label: 'Free days over or ending', stage: 'Containers out', sub: n.freedays ? 'Over, or within 3 days' : n.freedays === 0 ? 'None' : undefined, warn: !!n.freedays },
     { k: 'toclose', label: 'To be closed', stage: 'Empties back', sub: n.toclose ? 'Every container is back' : n.toclose === 0 ? 'None' : undefined },
   ]
+  const { folded, foldButton } = useFoldedCounts()
   return (
     <InHero fallback={false}>
-      <section className="bkj bkj-odex-on bkj-four" aria-label="Booking counts" data-testid="nv-journey">
+      <section className={`bkj bkj-odex-on bkj-four${folded ? ' bkj-folded' : ''}`} aria-label="Booking counts" data-testid="nv-journey">
         <div className="bkj-left">
           <p className="bkj-label">Bookings</p>
           <div className="bkj-rows">{rows.map((r) => (
@@ -43,6 +45,7 @@ export function KlBookingsJourney({ n, blRed, active, onOpen }: { n: Partial<Rec
               </button>
             </li>))}</ol>
         </div>
+        {foldButton}
       </section>
     </InHero>
   )

@@ -1,4 +1,6 @@
+import { useEffect, useRef } from 'react'
 import { useAnyUnsaved } from './SaveScope'
+import { slideTo } from '../../lib/slideRow'
 
 interface Tab {
   key: string
@@ -24,9 +26,12 @@ interface Props {
 /** Underlined tabs: accent line under the active tab, a count chip that stays readable (light text on dark, dark on light). */
 export function Tabs({ tabs, active, onChange }: Props) {
   const unsaved = useAnyUnsaved() && isRks()
+  // a phone: the row slides so the open tab is in sight, on opening and on a change (nothing moves where the row fits)
+  const row = useRef<HTMLDivElement>(null)
+  useEffect(() => slideTo(row.current, '[aria-selected="true"]'), [active, tabs.length])
   // the arrows, Home and End: one rule for every row of tabs (lib/tabArrows.ts, in Layout and the portals)
   return (
-    <div role="tablist" className="flex flex-wrap gap-1 border-b border-border max-md:flex-nowrap max-md:overflow-x-auto max-md:[mask-image:linear-gradient(to_right,black_90%,transparent)]">
+    <div ref={row} role="tablist" className="flex flex-wrap gap-1 border-b border-border max-md:flex-nowrap max-md:overflow-x-auto max-md:[mask-image:linear-gradient(to_right,black_90%,transparent)]">
       {tabs.map((t) => (
         <button
           key={t.key}
