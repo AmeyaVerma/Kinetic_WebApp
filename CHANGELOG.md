@@ -2,7 +2,7 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
-## (waiting for approval) Year-end ledgers from every customer
+## 30 Dec 2026: Year-end ledgers from every customer
 
 Built in Kin/Rks Dev (`kr/110`, on top of `kr/109`). RKS, Kinetic and Fedrex.
 
