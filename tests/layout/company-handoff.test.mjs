@@ -46,4 +46,5 @@ const app = fs.readFileSync('src/App.tsx', 'utf8'), look = fs.readFileSync('src/
 assert.ok(/return <BootCard kind=\{browserLoadingKind\(activeName\)\}/.test(app), 'one loading card for every company')
 for (const k of ['rks', 'kinetic', 'fedrex']) assert.ok(look.includes(`.sd-boot[data-co='${k}'], .sd-veil-${k})`), `${k}: its own colours on both loading screens`)
 assert.ok(/@media \(hover: none\) \{\s*\.sd-flow, \.sd-veil \{ position: absolute;/.test(look), 'touch screens: the opening screen runs on under the browser\'s own buttons')
+assert.ok(/createPortal\(<CompanyVeil/.test(intro), 'the logo and the ship lie over the liquid, not under it')
 console.log('loading screens: passed')

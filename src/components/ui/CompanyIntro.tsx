@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useAuthStore } from '../../store/useAuthStore'
 import { useCompanyBrand } from '../../lib/useCompanyBrand'
 import { KineticLogo } from '../brand/KineticLogo'
@@ -110,7 +111,8 @@ export function CompanyIntro() {
   }, [show, veilKind])
 
   if (!show) return null
-  if (veilKind) return <CompanyVeil kind={veilKind} leaving={leaving} onClick={skip} />
+  // on the page itself, not inside the app's shell: the liquid sheet lies over the shell, and the logo and the ship must lie over the liquid
+  if (veilKind) return createPortal(<CompanyVeil kind={veilKind} leaving={leaving} onClick={skip} />, document.body)
   return (
     <div
       className={`intro-screen ${isKinetic ? 'intro-kl' : ''} ${go ? 'intro-go' : ''}`}
