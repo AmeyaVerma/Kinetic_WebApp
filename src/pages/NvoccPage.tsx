@@ -21,7 +21,7 @@ import { useNvGlance } from '../lib/klMd'
 import { useAuthStore } from '../store/useAuthStore'
 import { DateRangePick, MultiPick, TypeToggle } from '../components/ops/OpsFilterBar'
 import { fmtDay } from '../components/ops/format'
-import { DraftBookings, type BookingDraft } from '../components/ff/DraftBookings'
+import { DraftBookings, loadDraft, type BookingDraft } from '../components/ff/DraftBookings'
 import { NewBookingWizard } from '../components/nvocc/NewBookingWizard'
 import { boxLinesOf, boxLinesText, boxTotal, profitView, type NvForm, type ProfitView } from '../components/nvocc/nvoccRules'
 import { nvFormFromEnquiry } from '../components/kinetic/klEnquiryForm'
@@ -190,7 +190,9 @@ function NvoccListPage() {
   useEffect(() => {
     const drop = (...ks: string[]) => setParams((p) => { const n = new URLSearchParams(p); ks.forEach((k) => n.delete(k)); return n }, { replace: true })
     const enq = params.get('fromEnquiry')
-    if (params.get('new') === '1') {
+    const kept = params.get('draft') // the form was refreshed for a new version: the same draft opens again
+    if (kept) { drop('draft'); void loadDraft(kept).then((d) => { if (d) { setDraft(d); setFromEnquiry(null); setWizardOpen(true) } }) }
+    else if (params.get('new') === '1') {
       const party = params.get('party')
       setFromEnquiry(null); drop('new', 'party')
       if (!party) setWizardOpen(true)

@@ -5,6 +5,9 @@ import { fmtDateTime } from '../../lib/dates'
 
 export interface BookingDraft { id: string; title: string; step: number; payload: Record<string, unknown>; created_by_name: string | null; updated_at: string }
 
+export const loadDraft = async (id: string): Promise<BookingDraft | null> =>
+  ((await supabase.from('rks_booking_drafts').select('id, title, step, payload, created_by_name, updated_at').eq('id', id).maybeSingle()).data as BookingDraft | null) ?? null
+
 /**
  * A20: a New booking saved as a draft shows here as "Not yet confirmed". A draft is not a booking: it has no booking number and is in
  * no count, report or other list. Confirm in the wizard turns it into the real booking and removes the draft. Discarding a draft
