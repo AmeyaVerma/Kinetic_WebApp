@@ -39,8 +39,29 @@ const SWITCHES: { key: string; label: string; help: string }[] = [
   { key: 'test_mail_to', label: 'Test mail address', help: 'While sending is off, a test send goes only here' },
 ]
 
-const YES: Record<string, [string, string]> = { proforma_approval: ['A proforma is approved before it goes to the customer', 'By anyone holding the approvals tick. Off: it can be sent at once'], out_payment_check: ['Stop CFS OUT until the invoice is paid', 'An Admin can let a box out with a reason'], out_credit_customers: ['Customers with credit days may go out unpaid', 'Off: payment first for everybody. On: uses the credit days on the customer'] }
+const YES: Record<string, [string, string]> = { proforma_approval: ['A proforma is approved before it goes to the customer', 'By one of the approvers below. Off: it can be sent at once'], out_payment_check: ['Stop CFS OUT until the invoice is paid', 'An Admin can let a box out with a reason'], out_credit_customers: ['Customers with credit days may go out unpaid', 'Off: payment first for everybody. On: uses the credit days on the customer'] }
 const SERIES_KEYS = ['MSWC', 'DRT'].flatMap((c) => SERIES.map((s) => ({ key: seriesKey(s.key, c), label: `${s.label}, ${c}`, tax: ['inv', 'cn', 'dn'].includes(s.key) })))
+
+interface Who { approvers: { id: string; name: string }[]; admins: { id: string; name: string }[] }
+/** SQL 3916: who approves proformas. Any one of them is enough. Admins only change it. */
+function Approvers() {
+  const [d, setD] = useState<Who | null>(null)
+  const [v, setV] = useState<string[]>(['', '']); const [err, setErr] = useState<string | null>(null)
+  const load = async () => { const { data } = await supabase.rpc('cfs_approvers_info'); const x = data as Who | null; if (x) { setD(x); const ids = x.approvers.map((p) => p.id); setV([...ids, '', ''].slice(0, Math.max(2, ids.length))) } }
+  useEffect(() => { void load() }, [])
+  if (!d) return null
+  const ids = [...new Set(v.filter(Boolean))]
+  const save = async () => { const { error } = await supabase.rpc('cfs_approvers_set', { p_users: ids }); if (error) setErr(error.message); else { setErr(null); toast('Approvers saved'); void load() } }
+  return (
+    <Card title="Who approves proformas" className="mt-5">
+      <ErrorLine msg={err} />
+      <p className="mb-4 text-[13px] text-mut">A proforma goes to all of them. The first yes or no counts. An approver is an Admin of Fedrex.</p>
+      {d.admins.length === 0 ? <p className="text-[14px]">{d.approvers.map((p) => p.name).join(', ') || 'Nobody is set.'}</p> : <>
+        <div className="grid gap-4 sm:grid-cols-2">{v.map((id, i) => <Lab key={i} label={`Approver ${i + 1}`}><Select value={id} onChange={(e) => setV(v.map((x, k) => (k === i ? e.target.value : x)))}><option value="">Nobody</option>{d.admins.filter((p) => p.id === id || !v.includes(p.id)).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</Select></Lab>)}</div>
+        <div className="mt-4"><Button disabled={!ids.length} onClick={() => void save()}>Save approvers</Button></div></>}
+    </Card>
+  )
+}
 
 function Company({ canEdit }: { canEdit: boolean }) {
   const tenant = useCfsTenant()
@@ -93,6 +114,7 @@ function Company({ canEdit }: { canEdit: boolean }) {
         <p className="mt-4 text-[13px] text-mut">Mail sending: <Chip tone={cfg.map.mail_sending === 'on' ? 'red' : 'gray'}>{cfg.map.mail_sending === 'on' ? 'ON' : 'OFF (configured later)'}</Chip> Sending is switched on by Ameya only; the screen, log and rules are already built.</p>
         {canEdit && <div className="mt-4"><Button onClick={save}>Save</Button></div>}
       </Card>
+      <Approvers />
     </>
   )
 }

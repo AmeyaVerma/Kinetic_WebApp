@@ -1,6 +1,6 @@
 -- 4054 (kr/099, 30 Dec 2026): siddharth's answers to the test fixes, for RKS and Kinetic. Undo: 4054_undo.sql. Run after 4027 to 4042 and 4052, before the website.
 -- (a) A credit note is issued only after an Admin's yes, on exactly these figures. An Admin who issues it gives that yes by it. A debit note stays as it is.
--- (b) No LUT number is asked for any more. (c) GST on an invoice line is 18% in total; 5% stays on ocean freight, 0% on SEZ customers and on reimbursed duty.
+-- (b) No LUT number is asked for any more. (c) GST on an invoice line is 18% or 5% in total, never more than 18%; 0% stays for SEZ customers and reimbursed duty.
 -- (d) Ocean freight on a note is the booking's sell too. (e) A booking does not close while it is not billed, its purchase invoice is missing or its containers are on the ship.
 -- (f) Kinetic NVOCC: the sell of the ocean freight is per container (booking_charges.per_box); amount stays the total of the booking, so every report reads on as before.
 do $once$ begin if exists (select 1 from public._functions_before where migration = 4054 and signature = '(done)') then raise exception '4054 has already been run. Nothing was changed.'; end if; end $once$;
@@ -48,12 +48,12 @@ select pg_temp.swap('public.create_tax_invoice(uuid)',
 
 -- (c) the rule in one place; the screen asks the same
 create function public._gst_ok(p_name text, p_rate numeric, p_treat text, p_sez boolean) returns boolean language sql immutable set search_path = '' as $f$
-  select p_treat = 'ZERO_RATED_LUT' or p_rate = 18 or p_rate = 5 and public._is_ocean_line(p_name)
+  select p_treat = 'ZERO_RATED_LUT' or p_rate in (5, 18)
       or p_rate = 0 and (coalesce(p_sez, false) or coalesce(p_name, '') ~* 'reimburs|customs? duty|\m(HMF|MPF)\M') $f$;
 revoke all on function public._gst_ok(text, numeric, text, boolean) from public, anon, authenticated;
 select pg_temp.swap('public.save_invoice(jsonb)',
   '    l_ig := 0; l_cg := 0; l_sg := 0; l_g := g;',
-  E'    if v_rks and not public._gst_ok(coalesce(nullif(trim(ln ->> ''particulars''), ''''), it.name), g, v_treat, party.gst_treatment in (''business_sez'', ''sez_developer'', ''deemed_export''))\n       and not (agn.id is not null and exists (select 1 from public.invoice_lines a where a.invoice_id = agn.id and a.gst_rate = g)) then -- 4054: a note may carry what its invoice carries\n      raise exception ''Line %: GST is 18%% in total (IGST 18%%, or CGST 9%% and SGST 9%%), not %.'', i, trim(trailing ''.'' from to_char(g, ''FM990.##'')) || ''%'' using errcode = ''restrict_violation'';\n    end if;\n    l_ig := 0; l_cg := 0; l_sg := 0; l_g := g;');
+  E'    if v_rks and not public._gst_ok(coalesce(nullif(trim(ln ->> ''particulars''), ''''), it.name), g, v_treat, party.gst_treatment in (''business_sez'', ''sez_developer'', ''deemed_export''))\n       and not (agn.id is not null and exists (select 1 from public.invoice_lines a where a.invoice_id = agn.id and a.gst_rate = g)) then -- 4054: a note may carry what its invoice carries\n      raise exception ''Line %: GST is 18%% or 5%% in total, never more than 18%%. Not %.'', i, trim(trailing ''.'' from to_char(g, ''FM990.##'')) || ''%'' using errcode = ''restrict_violation'';\n    end if;\n    l_ig := 0; l_cg := 0; l_sg := 0; l_g := g;');
 
 -- (f)
 alter table public.booking_charges add column per_box numeric check (per_box is null or per_box >= 0);

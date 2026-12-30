@@ -15,8 +15,8 @@ assert.equal(rateHint(0, bank, today).text, 'Bank rate 90 of 24 Dec'); assert.eq
 assert.equal(rateHint(88, bank, '2027-01-20').warn, false, 'an old bank rate has moved'); assert.equal(rateHint(8.8, bank, '2027-01-20').warn, true); assert.equal(rateHint(90, null, today), null)
 // GST: 18 in total (siddharth, 30 Dec); ocean freight may carry 5; nothing said on an export or an SEZ customer
 const g = (name, gstRate, t = 'IGST', sez = false) => gstHint({ name, gstRate }, t, sez)
-assert.equal(g('OCEAN FREIGHT (GST)', 5), ''); assert.equal(g('OCEAN FREIGHT (GST)', 18), ''); assert.equal(g('BL FEES', 18, 'CGST_SGST'), ''); assert.match(g('BL FEES', 100), /GST is 18%, not 100%/); assert.match(g('BL FEES', 0), /GST is 18%, not 0%/); assert.match(g('BL FEES', 5), /not 5%/)
-assert.deepEqual(gstChoices('BL FEES', false), [18]); assert.deepEqual(gstChoices('OCEAN FREIGHT', false), [18, 5]); assert.deepEqual(gstChoices('HMF', false), [18, 0]); assert.deepEqual(gstChoices('BL FEES', false, [12]), [18, 12])
+assert.equal(g('OCEAN FREIGHT (GST)', 5), ''); assert.equal(g('OCEAN FREIGHT (GST)', 18), ''); assert.equal(g('BL FEES', 18, 'CGST_SGST'), ''); assert.match(g('BL FEES', 100), /GST is 18% or 5%, not 100%/); assert.match(g('BL FEES', 0), /GST is 18% or 5%, not 0%/); assert.equal(g('BL FEES', 5), ''); assert.match(g('BL FEES', 12), /not 12%/)
+assert.deepEqual(gstChoices('BL FEES', false), [18, 5]); assert.deepEqual(gstChoices('OCEAN FREIGHT', false), [18, 5]); assert.deepEqual(gstChoices('HMF', false), [18, 5, 0]); assert.deepEqual(gstChoices('BL FEES', false, [12]), [18, 5, 12])
 assert.equal(g('BL FEES', 0, 'ZERO_RATED_LUT'), ''); assert.equal(g('BL FEES', 0, 'IGST', true), ''); assert.equal(g('REIMBURSEMENT OF DUTY', 0), ''); assert.equal(g('', 0), '')
 // no rate
 assert.equal(zeroRate({ name: 'BL FEES', rate: 0 }), true); assert.equal(zeroRate({ name: 'BL FEES', rate: 1 }), false); assert.equal(zeroRate({ name: '', rate: 0 }), false)

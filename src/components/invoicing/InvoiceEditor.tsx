@@ -724,7 +724,7 @@ export function InvoiceEditor({
   const gstCell = (l: EditorLine, div: 1 | 2, which?: 'CGST' | 'SGST') => {
     const shown = Math.round((l.gstRate / div) * 100) / 100
     if (locked) return <span className="whitespace-nowrap font-mono tabular-nums text-[13px] text-ink">{money(shown)}</span>
-    // siddharth, 30 Dec: GST is 18% in total, nothing else; what a line may carry instead is chosen, never typed (SQL 4054)
+    // siddharth, 30 Dec: GST is 18% or 5% in total, never more than 18%; what a line may carry instead is chosen, never typed (SQL 4054)
     if (coKind !== 'fedrex') {
       const may = gstChoices(l.name, sezParty, isNote ? (noteSrc?.lines ?? []).map((x) => x.gstRate) : [])
       const wrong = !may.includes(l.gstRate)

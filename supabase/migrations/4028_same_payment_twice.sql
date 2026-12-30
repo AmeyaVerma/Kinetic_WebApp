@@ -112,81 +112,27 @@ begin
     'override', case when i.tax_override_at is null then null
                      else jsonb_build_object('at', i.tax_override_at, 'by', i.tax_override_by_name, 'reason', i.tax_override_reason) end);
 end $function$;
-CREATE OR REPLACE FUNCTION public.cfs_receipt_before()
- RETURNS trigger
- LANGUAGE plpgsql
- SECURITY DEFINER
- SET search_path TO 'public'
-AS $function$
-declare i public.cfs_invoices; v_notes numeric; v_due numeric; a public.cfs_advances; v_left numeric;
-begin
-  if tg_op = 'UPDATE' then
-    if (to_jsonb(new) - array['voided_at', 'void_reason', 'tds_letter_path', 'tds_letter_at']) <> (to_jsonb(old) - array['voided_at', 'void_reason', 'tds_letter_path', 'tds_letter_at']) then raise exception 'A payment is never edited: void it with a reason and record it again.'; end if;
-    if old.voided_at is not null then raise exception 'This payment is voided already.'; end if;
-    -- the customer's TDS letter often comes weeks later: it is the one thing added to a payment afterwards, never taken off
-    if old.tds_letter_path is not null and new.tds_letter_path is null then raise exception 'The TDS letter stays on the payment.'; end if;
-    if new.tds_letter_path is distinct from old.tds_letter_path then new.tds_letter_at := now(); end if;
-    if new.voided_at is not null and coalesce(btrim(new.void_reason), '') = '' then raise exception 'A reason is needed to void a payment.'; end if;
-    return new;
-  end if;
-  select * into i from public.cfs_invoices where id = new.invoice_id and tenant_id = new.tenant_id for update;
-  if not found then raise exception 'Invoice not found.'; end if;
-  if i.status = 'cancelled' or i.deleted_at is not null then raise exception 'This invoice is cancelled or deleted. No payment can be recorded on it.'; end if;
-  if new.received_on > (now() at time zone 'Asia/Kolkata')::date then raise exception 'The payment date cannot be in the future.'; end if;
-  -- 3908: paid out of an advance or deposit of the same customer
-  if new.advance_id is not null then
-    select * into a from public.cfs_advances where id = new.advance_id and tenant_id = new.tenant_id and kind <> 'refund' for update;
-    if not found or a.voided_at is not null then raise exception 'That advance is not there or is voided.'; end if;
-    if a.customer_id is distinct from i.customer_id then raise exception '% belongs to %, not to the customer of this invoice.', a.adv_no, a.customer_name; end if;
-    if new.received_on < a.received_on then raise exception 'The advance came in on %. It cannot be used before that day.', to_char(a.received_on, 'DD/MM/YYYY'); end if;
-    v_left := public._cfs_advance_left(a.id);
-    if new.amount <= 0 or new.amount > v_left + 0.005 then raise exception 'Only % is left of %.', to_char(v_left, 'FM999999999990.00'), a.adv_no; end if;
-    new.mode := 'Advance'; new.reference := a.adv_no; new.bank_txn_id := null;
-  elsif new.mode = 'Advance' then raise exception 'Pick the advance this is paid from.';
-  end if;
-  if coalesce(btrim(new.reference), '') = '' then raise exception 'Type the UTR, cheque or DD number (cash: the receipt number).'; end if;
-  if coalesce(btrim(new.reference), '') <> '' and new.advance_id is null and exists ( -- 4028: the same payment sent twice within minutes
+-- Fedrex: small changes to the functions as they stand (3915 changed them on 30 Dec and already refuses a second bank payment with the same reference; this adds cash, and two presses waiting for each other)
+do $fx$ declare e text[]; d text; begin
+  foreach e slice 1 in array array[
+    array['public.cfs_receipt_before()', $a$  if new.advance_id is null and new.bank_txn_id is null and coalesce(new.advice_path$a$, $b$  if new.advance_id is null and exists ( -- 4028: the same payment sent twice within minutes
        select 1 from public.cfs_receipts r where r.invoice_id = new.invoice_id and r.voided_at is null and r.created_at > now() - interval '10 minutes'
           and upper(btrim(r.reference)) = upper(btrim(new.reference)) and r.amount = new.amount and r.received_on = new.received_on and r.mode = new.mode) then
     raise exception 'This payment is already saved: %, reference %. It was not saved a second time.', to_char(new.amount, 'FM99999999990.00'), btrim(new.reference);
   end if;
-  if new.advance_id is null and new.bank_txn_id is null and coalesce(new.advice_path, '') = '' and new.mode <> 'Cash' then raise exception 'Attach the payment advice, or pick the bank line the money came in on.'; end if;
-  if new.paid_how = 'full' and new.tds_amount > 0 then raise exception 'Paid in full means no TDS was deducted.'; end if;
-  select coalesce(sum(case when kind = 'credit' then total else -total end), 0) into v_notes from public.cfs_notes where invoice_id = i.id and status = 'approved';
-  select i.total - v_notes - coalesce(sum(amount + tds_amount), 0) into v_due from public.cfs_receipts where invoice_id = i.id and voided_at is null;
-  if new.amount + new.tds_amount > v_due + 0.5 then raise exception 'That is more than is still due on this invoice.'; end if;
-  new.voided_at := null; new.void_reason := null;
-  new.created_by := auth.uid(); new.created_by_name := coalesce((select name from public.profiles where id = auth.uid()), new.created_by_name);
-  return new;
-end $function$;
-CREATE OR REPLACE FUNCTION public.cfs_bill_payment_before()
- RETURNS trigger
- LANGUAGE plpgsql
- SECURITY DEFINER
- SET search_path TO 'public'
-AS $function$
-declare b public.cfs_bills; v_paid numeric;
-begin
-  if tg_op = 'INSERT' then
-    select * into b from public.cfs_bills where id = new.bill_id and tenant_id = new.tenant_id for update; -- 4028: two presses wait for each other
-    if not found then raise exception 'Bill not found.'; end if;
-    if b.status <> 'approved' and coalesce(current_setting('cfs.bill_carry', true), '') <> '1' then raise exception 'A bill is paid only after it is approved.'; end if;
-    if new.paid_on > (now() at time zone 'Asia/Kolkata')::date then raise exception 'The payment date cannot be in the future.'; end if;
-    if coalesce(btrim(new.reference), '') <> '' and coalesce(current_setting('cfs.bill_carry', true), '') <> '1' and exists ( -- 4028: the same payment sent twice within minutes
+  if new.advance_id is null and new.bank_txn_id is null and coalesce(new.advice_path$b$],
+    array['public.cfs_bill_payment_before()', $a$    if not found then raise exception 'Bill not found.'; end if;$a$, $b$    if not found then raise exception 'Bill not found.'; end if;
+    perform 1 from public.cfs_bills where id = new.bill_id for update; -- 4028: two presses wait for each other$b$],
+    array['public.cfs_bill_payment_before()', $a$    select coalesce(sum(amount), 0) into v_paid$a$, $b$    if coalesce(btrim(new.reference), '') <> '' and coalesce(current_setting('cfs.bill_carry', true), '') <> '1' and exists ( -- 4028: the same payment sent twice within minutes
          select 1 from public.cfs_bill_payments r where r.bill_id = new.bill_id and r.voided_at is null and r.created_at > now() - interval '10 minutes'
             and upper(btrim(r.reference)) = upper(btrim(new.reference)) and r.amount = new.amount and r.paid_on = new.paid_on and r.mode = new.mode) then
       raise exception 'This payment is already saved: %, reference %. It was not saved a second time.', to_char(new.amount, 'FM99999999990.00'), btrim(new.reference);
     end if;
-    select coalesce(sum(amount), 0) into v_paid from public.cfs_bill_payments where bill_id = new.bill_id and voided_at is null;
-    if v_paid + new.amount > greatest(b.net_payable, 0) + 0.5 and coalesce(current_setting('cfs.bill_carry', true), '') <> '1' then raise exception 'This payment is more than the balance of the bill (% left).', greatest(b.net_payable, 0) - v_paid; end if;
-    new.voided_at := null; new.void_reason := null;
-    new.created_by_name := coalesce(new.created_by_name, (select name from public.profiles where id = auth.uid()));
-  else
-    if (to_jsonb(new) - array['voided_at', 'void_reason']) <> (to_jsonb(old) - array['voided_at', 'void_reason']) then raise exception 'A payment is never edited: void it with a reason and record it again.'; end if;
-    if old.voided_at is not null then raise exception 'This payment is already voided.'; end if;
-    if new.voided_at is not null and coalesce(btrim(new.void_reason), '') = '' then raise exception 'A reason is needed to void a payment.'; end if;
-  end if;
-  return new;
-end $function$;
+    select coalesce(sum(amount), 0) into v_paid$b$]] loop
+    d := pg_get_functiondef(e[1]::regprocedure);
+    if (length(d) - length(replace(d, e[2], ''))) / length(e[2]) <> 1 then raise exception '4028: % is not as expected. Nothing was changed.', e[1]; end if;
+    execute replace(d, e[2], e[3]);
+  end loop;
+end $fx$;
 insert into public._functions_before (migration, signature, body) values (4028, '(done)', 'select 1');
 notify pgrst, 'reload schema';

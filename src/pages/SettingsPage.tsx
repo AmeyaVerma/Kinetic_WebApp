@@ -632,14 +632,16 @@ export function MySettingsPage() {
   const kind = useCompanyKind()
   const [params, setParams] = useSearchParams()
   const asked = params.get('tab')
-  if (!rksLook(kind)) return <Navigate to={`/settings?tab=${asked && MY_TABS.some((t) => t.key === asked) ? asked : 'profile'}`} replace />
-  const tab = MY_TABS.find((t) => t.key === asked)?.key ?? 'profile'
+  // Fedrex keeps these here too: its own Settings page holds the company only (fr/016)
+  if (!rksLook(kind) && kind !== 'fedrex') return <Navigate to={`/settings?tab=${asked && MY_TABS.some((t) => t.key === asked) ? asked : 'profile'}`} replace />
+  const tabs = kind === 'fedrex' ? MY_TABS.filter((t) => t.key !== 'notifications') : MY_TABS // Fedrex sends no alerts to phones
+  const tab = tabs.find((t) => t.key === asked)?.key ?? 'profile'
   const setTab = (k: string) => setParams((p) => { const n = new URLSearchParams(p); n.set('tab', k); return n }, { replace: true })
   const isAdmin = user?.role === 'admin'
   return (
     <div>
-      <PageHeader title="My settings" subtitle="Your profile, appearance, sign-in security and notifications." />
-      <Tabs tabs={MY_TABS} active={tab} onChange={setTab} />
+      <PageHeader title="My settings" subtitle={kind === 'fedrex' ? 'Your profile, appearance and sign-in security.' : 'Your profile, appearance, sign-in security and notifications.'} />
+      <Tabs tabs={tabs} active={tab} onChange={setTab} />
       <div className="mt-5 space-y-5">
         {tab === 'profile' && <ProfileSection />}
         {tab === 'appearance' && <AppearanceSection celebrations />}

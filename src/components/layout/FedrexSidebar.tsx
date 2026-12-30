@@ -1,14 +1,15 @@
 import { useEffect, useState, useRef } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
-import { Home, FileText, ArrowRight, Anchor, Warehouse, ShieldCheck, LogOut as Out, Receipt, ShoppingBag, BarChart3, Database, Check, User, Landmark, Settings, LogOut, ChevronUp, Table2, Wallet, Ship, Undo2, type LucideIcon } from 'lucide-react'
+import { Home, FileText, ArrowRight, Anchor, Warehouse, ShieldCheck, LogOut as Out, Receipt, ShoppingBag, BarChart3, Database, Check, ClipboardCheck, User, Landmark, Settings, LogOut, ChevronUp, Table2, Wallet, Ship, Undo2, type LucideIcon } from 'lucide-react'
 import { useUiStore } from '../../store/useUiStore'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { useAccess } from '../../lib/access'
 import { useYard } from '../../lib/cfs/yard'
 import { useRows } from '../../lib/cfs/core'
+import { useProformaStates } from '../../lib/cfs/proformaApproval'
 import { useDismiss } from '../../lib/useDismiss'
 
-export interface FxItem { label: string; path: string; icon: LucideIcon; key?: string; any?: string[]; admin?: boolean; badge?: 'jo' | 'pipeline' | 'port' | 'incfs' | 'appr' }
+export interface FxItem { label: string; path: string; icon: LucideIcon; key?: string; any?: string[]; admin?: boolean; badge?: 'jo' | 'pipeline' | 'port' | 'incfs' | 'appr' | 'inv' }
 type Item = FxItem
 /** Fedrex menu (20 Dec, the RKS model): the top bar shows groups with a title as dropdowns, the rest as links; the phone drawer lists them all. */
 export const GROUPS: { title?: string; items: Item[] }[] = [
@@ -24,6 +25,7 @@ export const GROUPS: { title?: string; items: Item[] }[] = [
     { label: 'Empty return', path: '/cfs/empty', icon: Undo2, key: 'cfs.out.view' }] },
   { title: 'Billing', items: [
     { label: 'Sales invoices', path: '/cfs/invoices', icon: Receipt, any: ['cfs.invoices.view', 'cfs.notes.view'] },
+    { label: 'Invoice approvals', path: '/cfs/invoice-approvals', icon: ClipboardCheck, key: 'cfs.invoices.view', badge: 'inv' },
     { label: 'Purchase bills', path: '/cfs/bills', icon: ShoppingBag, key: 'cfs.bills.view' }] },
   { items: [{ label: 'Finance', path: '/cfs/finance', icon: Wallet, any: ['cfs.invoices.view', 'cfs.bills.view', 'cfs.bank.view'] }] },
   { items: [{ label: 'Reports', path: '/cfs/reports', icon: BarChart3, any: ['cfs.reports.view', 'cfs.unbilled.view'] }] },
@@ -41,8 +43,9 @@ export function FedrexSidebarContent() {
   const access = useAccess()
   const y = useYard()
   const appr = useRows<{ id: string }>('cfs_approvals', { build: (q) => q.eq('status', 'pending'), limit: 500 })
-  const count = { jo: y.list.length, pipeline: y.pipeline.length, port: y.port.length, incfs: y.inCfs.length, appr: appr.rows.length }
   const { pathname } = useLocation()
+  const pro = useProformaStates(pathname)
+  const count = { jo: y.list.length, pipeline: y.pipeline.length, port: y.port.length, incfs: y.inCfs.length, appr: appr.rows.length, inv: pro.approver ? pro.rows.filter((r) => r.status === 'Waiting').length : 0 }
   const [menu, setMenu] = useState(false)
   useEffect(() => { setMenu(false) }, [pathname])
   const menuBox = useRef<HTMLDivElement>(null)

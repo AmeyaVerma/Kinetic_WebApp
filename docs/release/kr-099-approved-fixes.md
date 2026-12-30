@@ -3,7 +3,7 @@
 RKS and Kinetic. Database first, in this order: 4027 to 4042, then 4054; then the website. Each file has its undo. Outside working hours, after a backup.
 
 - Taken out because they were rejected: B1.5, B4.4, B4.18, B5.1, B5.2, B5.8, B7.1.
-- New rules (4054): GST 18% in total (5% stays on ocean freight, 0% on SEZ customers and reimbursed duty, HMF, MPF); a credit note needs an Admin's yes; ocean freight on a note is the sell; no close without the purchase invoice, while not billed, or with a container on the ship; Kinetic NVOCC sell per container.
+- New rules (4054): GST 18% or 5% in total, never more than 18% (0% stays for SEZ customers and reimbursed duty, HMF, MPF); a credit note needs an Admin's yes; ocean freight on a note is the sell; no close without the purchase invoice, while not billed, or with a container on the ship; Kinetic NVOCC sell per container.
 - Screens: an issued arrival notice changes the booking too; gate-in cut-off with a time; sizes as 20' and 40'; the purchase invoice's photo or PDF beside its details; Kinetic NVOCC discount in %; BL place of issue Mumbai for an Indian POL.
 - Not in it: the new look of the documents and ideas A1 to A33 (previews first).
 

@@ -17,8 +17,8 @@ do $t$ declare c text; v uuid; n uuid; a uuid; b text[]; begin
   foreach c in array array['rks', 'kinetic'] loop
     -- GST
     perform pg_temp.be('sud', c);
-    perform pg_temp.no(format('select pg_temp.mk(%L, ''DOCUMENTATION'', 1, 1000, 12)', c), 'GST is 18% in total'); perform pg_temp.no(format('select pg_temp.mk(%L, ''DOCUMENTATION'', 1, 1000, 5)', c), 'GST is 18% in total');
-    perform pg_temp.no(format('select pg_temp.mk(%L, ''DOCUMENTATION'', 1, 1000, 0)', c), 'GST is 18% in total'); perform pg_temp.no(format('select pg_temp.mk(%L, ''DOCUMENTATION'', 1, 1000, 36)', c), 'GST is 18% in total');
+    perform pg_temp.no(format('select pg_temp.mk(%L, ''DOCUMENTATION'', 1, 1000, 12)', c), 'GST is 18% or 5% in total'); perform pg_temp.mk(c, 'DOCUMENTATION', 1, 1000, 5);
+    perform pg_temp.no(format('select pg_temp.mk(%L, ''DOCUMENTATION'', 1, 1000, 0)', c), 'GST is 18% or 5% in total'); perform pg_temp.no(format('select pg_temp.mk(%L, ''DOCUMENTATION'', 1, 1000, 36)', c), 'GST is 18% or 5% in total');
     perform pg_temp.yes(c || ' reimbursed duty carries none', pg_temp.mk(c, 'REIMBURSEMENT OF CUSTOM DUTY', 1, 1000, 0) is not null);
     v := pg_temp.mk(c, 'DOCUMENTATION', 2, 5000, 18);
     perform pg_temp.back(); perform set_config('request.jwt.claims', '', true); set local session_replication_role = replica; perform pg_temp.settle(v); set local session_replication_role = origin;
