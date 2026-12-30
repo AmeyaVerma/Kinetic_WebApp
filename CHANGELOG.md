@@ -2,7 +2,7 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
-## (waiting for approval) The port is called Hazira
+## 30 Dec 2026: The port is called Hazira
 
 Built in Kin/Rks Dev (`kr/113`). RKS and Kinetic.
 
