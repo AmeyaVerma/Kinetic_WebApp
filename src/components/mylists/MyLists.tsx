@@ -8,10 +8,11 @@ import { TextInput } from '../ui/Field'
 import { Skeleton } from '../ui/Skeleton'
 import { useUndo } from '../ui/UndoBar'
 import { toastError, toastOk } from '../ui/Toast'
-import { addList, ago, callDue, hide, importSheet, loadCustomers, loadLists, saveList, type Customer, type MyList } from '../../lib/myLists'
+import { addList, ago, callDue, hide, importSheet, loadCustomers, loadLists, loadShared, loadTheirs, saveList, type Customer, type MyList, type Shared, type Theirs } from '../../lib/myLists'
 import { readSheets } from '../../lib/myListSheets'
 import { SalesList } from './SalesList'
 import { TrackerSheet } from './TrackerSheet'
+import { useFresh } from './useFresh'
 
 export type Place = { section: '' | 'sales' | 'tracker'; list: string; customer: string }
 
@@ -19,12 +20,16 @@ export type Place = { section: '' | 'sales' | 'tracker'; list: string; customer:
 export function MyLists({ place, go }: { place: Place; go: (p: Partial<Place>) => void }) {
   const [lists, setLists] = useState<MyList[] | null>(null), [customers, setCustomers] = useState<Customer[]>([]), [err, setErr] = useState('')
   const [edit, setEdit] = useState<MyList | 'Sales' | 'Tracker' | null>(null), [busy, setBusy] = useState('')
+  const [shared, setShared] = useState<Shared[]>([]), [theirs, setTheirs] = useState<Theirs>({})
   const file = useRef<HTMLInputElement>(null)
   const load = useCallback(async () => {
-    const [l, c] = await Promise.all([loadLists(), loadCustomers()])
-    setErr((l.error ?? c.error)?.message ?? ''); setLists(l.data); setCustomers(c.data)
+    const [l, c, s, t] = await Promise.all([loadLists(), loadCustomers(), loadShared(), loadTheirs()])
+    const bad = (l.error ?? c.error)?.message ?? ''
+    setErr(bad); setShared(s); setTheirs(t)
+    if (bad) setLists((x) => x ?? []); else { setLists(l.data); setCustomers(c.data) }
   }, [])
   useEffect(() => { void load() }, [load])
+  useFresh(!!shared.length, () => { if (!busy) void load() })
 
   const sales = (lists ?? []).filter((l) => l.section === 'Sales'), sheets = (lists ?? []).filter((l) => l.section === 'Tracker')
   const of = (id: string) => customers.filter((c) => c.list_id === id)
@@ -58,13 +63,14 @@ export function MyLists({ place, go }: { place: Place; go: (p: Partial<Place>) =
 
   const picker = <input ref={file} type="file" accept=".xlsx" className="hidden" data-testid="tracker-file" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void bring(f) }} />
   const importButton = (words = 'Import Excel') => <Button size="sm" variant="secondary" disabled={!!busy} onClick={() => file.current?.click()}><FileSpreadsheet size={15} aria-hidden="true" /> {busy || words}</Button>
+  const both = shared.length ? <span className="mls-badge mls-c0 inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[13px] font-semibold" data-testid="shared-with"><Users size={13} aria-hidden="true" />Shared with {shared.map((s) => s.name).join(', ')}</span> : null
   const box = edit && <ListBox at={edit} next={edit === 'Sales' ? sales.length : sheets.length} onClose={() => setEdit(null)} onDone={async (id) => { setEdit(null); await load(); if (id) go({ list: id, customer: '' }) }} />
   if (err && !lists?.length) return <Card className="mb-4 p-5"><p role="alert" className="text-fs-body text-danger">Your lists could not be read: {err}</p><Button size="sm" variant="secondary" className="mt-3" onClick={() => void load()}>Try again</Button></Card>
   if (!lists) return <div className="mb-4 grid gap-4 md:grid-cols-2"><Skeleton className="h-32 w-full" /><Skeleton className="h-32 w-full" /></div>
 
   if (!place.section) return (
     <section aria-label="My lists" className="mb-5" data-testid="my-lists">
-      <div className="mb-2 flex flex-wrap items-center justify-between gap-2"><h2 className="text-fs-section font-semibold text-text">Lists</h2>{!sheets.length && importButton('Add a Tracker from Excel')}</div>
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2"><span className="flex flex-wrap items-center gap-2.5"><h2 className="text-fs-section font-semibold text-text">Lists</h2>{both}</span>{!sheets.length && importButton('Add a Tracker from Excel')}</div>
       <div className={`grid gap-4 ${sheets.length ? 'md:grid-cols-2' : ''}`}>
         <button type="button" className="mls-tile lift p-5" onClick={() => go({ section: 'sales' })} data-testid="tile-sales">
           <Users className="mls-art" size={120} aria-hidden="true" />
@@ -86,6 +92,7 @@ export function MyLists({ place, go }: { place: Place; go: (p: Partial<Place>) =
       <button type="button" className="font-medium text-accent hover:underline" onClick={() => go({ section: '', list: '', customer: '' })}>My page</button><ChevronRight size={14} className="text-text-muted" aria-hidden="true" />
       {place.section === 'sales' && open ? <><button type="button" className="font-medium text-accent hover:underline" onClick={() => go({ list: '', customer: '' })}>Sales</button><ChevronRight size={14} className="text-text-muted" aria-hidden="true" /><span aria-current="page" className="font-semibold text-text">{open.name}</span></>
         : <span aria-current="page" className="font-semibold text-text">{place.section === 'sales' ? 'Sales' : 'Tracker'}</span>}
+      {both && <span className="ml-2">{both}</span>}
     </nav>
   )
 
@@ -101,13 +108,13 @@ export function MyLists({ place, go }: { place: Place; go: (p: Partial<Place>) =
           </ul>
           <div className="flex flex-wrap gap-2 border-t border-border p-3">{importButton()}<Button size="sm" variant="secondary" onClick={() => setEdit('Tracker')}><Plus size={14} aria-hidden="true" /> New sheet</Button></div>
         </Card>
-        {open?.section === 'Tracker' ? <TrackerSheet key={open.id} list={open} tone={sheets.findIndex((s) => s.id === open.id) % 6} onRename={() => setEdit(open)} onDelete={() => remove(open)} onColumns={(columns) => setLists(lists.map((l) => (l.id === open.id ? { ...l, columns } : l)))} />
+        {open?.section === 'Tracker' ? <TrackerSheet key={open.id} list={open} tone={sheets.findIndex((s) => s.id === open.id) % 6} onRename={() => setEdit(open)} onDelete={() => remove(open)} shared={shared} onList={(l) => setLists((x) => (x ?? []).map((y) => (y.id === l.id ? l : y)))} />
           : <Card className="p-6 text-fs-body text-text-muted">{sheets.length ? 'Choose a sheet.' : 'Import an Excel: every sheet in it becomes a list here.'}</Card>}
       </div>
     </section>
   )
 
-  if (open?.section === 'Sales') return <section aria-label={open.name}>{crumb}{box}<SalesList list={open} lists={sales} customers={of(open.id)} picked={place.customer} pick={(id) => go({ customer: id })} reload={load} onRename={() => setEdit(open)} onDelete={() => remove(open)} /></section>
+  if (open?.section === 'Sales') return <section aria-label={open.name}>{crumb}{box}<SalesList list={open} lists={sales} customers={of(open.id)} shared={shared} theirs={theirs} picked={place.customer} pick={(id) => go({ customer: id })} reload={load} onRename={() => setEdit(open)} onDelete={() => remove(open)} /></section>
 
   return (
     <section aria-label="Sales" data-testid="my-sales">
@@ -119,7 +126,7 @@ export function MyLists({ place, go }: { place: Place; go: (p: Partial<Place>) =
             {due.slice(0, 6).map((c) => { const l = sales.find((x) => x.id === c.list_id)!; return (
               <li key={c.id} className={`mls-c${l.colour}`}><button type="button" onClick={() => go({ list: l.id, customer: c.id })} className="flex w-full flex-wrap items-center gap-x-3 gap-y-1 px-5 py-2.5 text-left hover:bg-surface-head">
                 <span className="mls-dot h-2.5 w-2.5 rounded-full" aria-hidden="true" /><span className="font-semibold text-text">{c.company}</span><span className="text-fs-table text-text-muted">{l.name}</span>
-                <span className="ml-auto text-fs-table text-text-muted">{c.phone ?? ''}</span><span className={`text-fs-table font-medium ${c.next_call! < new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }) ? 'text-danger' : 'text-accent'}`}>{ago(c.next_call!) === 'today' ? 'Today' : `Due ${ago(c.next_call!)}`}</span>
+                <span className="ml-auto text-fs-table text-text-muted">{c.people[0]?.phone ?? ''}</span><span className={`text-fs-table font-medium ${c.next_call! < new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }) ? 'text-danger' : 'text-accent'}`}>{ago(c.next_call!) === 'today' ? 'Today' : `Due ${ago(c.next_call!)}`}</span>
               </button></li>) })}
           </ul>
           {due.length > 6 && <p className="px-5 pb-3 pt-2 text-fs-table text-text-muted">{due.length - 6} more in the lists below.</p>}

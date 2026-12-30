@@ -22,3 +22,4 @@ html.dark :is(.mls-c0, .mls-c1, .mls-c2, .mls-c3, .mls-c4, .mls-c5) { --ml-ink: 
 .mls-grid.mls-grid.mls-grid.mls-grid.mls-grid.mls-grid.mls-grid input { background: transparent !important; border: 0 !important; border-radius: 0 !important; box-shadow: none !important; }
 .mls-grid.mls-grid.mls-grid.mls-grid.mls-grid.mls-grid.mls-grid input:focus { outline: 2px solid var(--accent); outline-offset: -2px; background: var(--surface) !important; }
 .mls-grid thead th { position: sticky; top: 0; z-index: 1; background: color-mix(in srgb, var(--ml) 12%, var(--surface)) !important; }
+.mls-theirs { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
