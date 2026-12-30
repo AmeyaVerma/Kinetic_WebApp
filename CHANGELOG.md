@@ -2,6 +2,16 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 30 Dec 2026: ODeX's HBL Excel, filled from the HBL
+
+Built in Kin/Rks Dev (`kr/108`). RKS and Kinetic freight forwarding, sea imports.
+
+- **108** "HBL Excel for ODeX" on the lifecycle step "Filed on Odex" and in Documents. It opens what was read from the HBL, one row per container; what the HBL does not print is typed there and kept. The file is ODeX's own template with only its empty data cells filled: headings, columns, dropdowns and colours are not touched. Only the MBL number and date come from the booking. Tare weight on the HBL or MBL now also goes into Container info when it is empty. An HS code no longer runs into the number on the next line.
+
+**Live steps:** SQL 4059, then the edge function `bl-auto-check` with its shared files, then the website.
+
+**Roll back:** revert the merge commit of `kr/108`, deploy `bl-auto-check` again from it, then `4059_undo.sql` if the database part has to go too (it stops when a sheet was already saved).
+
 ## 30 Dec 2026: the fixes from the full test of 28 Dec
 
 Built in Kin/Rks Dev (`kr/099`). RKS and Kinetic.
