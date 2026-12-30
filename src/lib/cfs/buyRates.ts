@@ -120,11 +120,11 @@ export function checkBill(t: BuyTariff, rates: BuyRate[], lines: CheckLine[], bo
     return { label, billed, tariff: should, over: billed - should > 0.5 ? r2(billed - should) : 0, note: notes[0] ?? (r.unit === 'ton' ? 'Per ton' : '') }
   })
 }
-const emptyNote = (rates: BuyRate[]) => { const e = rates.filter((r) => r.kind === 'empty').sort((a, b) => a.day_from! - b.day_from!); return e.length ? `Empty box per day: ${e.map((r) => `${slabName(r)} ${r.rate20 ?? '-'} / ${r.rate40 ?? '-'}`).join(', ')} (20 / 40 ft).` : 'Not in these rates.' }
+const emptyNote = (rates: BuyRate[]) => { const e = rates.filter((r) => r.kind === 'empty').sort((a, b) => a.day_from! - b.day_from!); return e.length ? `Empty box per day: ${e.map((r) => `${slabName(r)} ${r.rate20 ?? '-'} / ${r.rate40 ?? '-'}`).join(', ')} (20' / 40').` : 'Not in these rates.' }
 export const slabName = (r: Pick<BuyRate, 'day_from' | 'day_to'>) => (r.day_to == null ? `day ${r.day_from} onwards` : r.day_from === r.day_to ? `day ${r.day_from}` : `days ${r.day_from} to ${r.day_to}`)
 
-/** A rate's name with the kind of job order, the weight slab or the days it is for. */
-export const rateName = (r: BuyRate) => (r.kind !== 'charge' ? `${r.label}, ${slabName(r)}` : [r.label, r.jo_type === 'Enbloc' ? 'En-Block' : r.jo_type, banded(r) ? (r.ton_to == null ? `above ${r.ton_from} t` : r.ton_from ? `above ${r.ton_from} to ${r.ton_to} t` : `up to ${r.ton_to} t`) : ''].filter(Boolean).join(', '))
+/** A rate's name with the kind of job order, the weight slab or the days it is for. The label is stored with "20 ft" and shown as 20'. */
+export const rateName = (r: BuyRate) => (r.kind !== 'charge' ? `${r.label}, ${slabName(r)}` : [r.label, r.jo_type === 'Enbloc' ? 'En-Block' : r.jo_type, banded(r) ? (r.ton_to == null ? `above ${r.ton_from} t` : r.ton_from ? `above ${r.ton_from} to ${r.ton_to} t` : `up to ${r.ton_to} t`) : ''].filter(Boolean).join(', ').replace(/\b(20|40) ft\b/g, "$1'"))
 /** Rail slabs are per size: the one a slab is for, or null when a rate is for both. */
 export const sizeOf = (r: BuyRate): '20' | '40' | null => (!banded(r) ? null : (/, (20|40) ft$/.exec(r.label)?.[1] as '20' | '40' | undefined) ?? (r.rate20 != null && r.rate40 == null ? '20' : r.rate40 != null && r.rate20 == null ? '40' : null))
 

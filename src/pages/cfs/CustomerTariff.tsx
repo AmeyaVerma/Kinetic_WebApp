@@ -25,7 +25,7 @@ export function CustomerTariff({ customer, canEdit }: { customer: { id: string; 
   const slabs = useRows<Slab>('cfs_tariff_slabs', { limit: 5000 })
   const [cfs, setCfs] = useState<string>('')
   const [copy, setCopy] = useState(false); const [hist, setHist] = useState(false)
-  const [editing, setEditing] = useState<{ t: Tariff; asNew: boolean } | null>(null)
+  const [editing, setEditing] = useState<{ t: Tariff; asNew: boolean; fresh?: TLine[] } | null>(null)
   const [err, setErr] = useState<string | null>(null)
   const mine = useMemo(() => all.rows.filter((t) => isSaved(t) && !t.standard_for && (t.customer_id === customer.id || (!t.customer_id && t.customer_name === customer.name))), [all.rows, customer])
   const cfsList = [...new Set(mine.map((t) => t.partner_code))].sort()
@@ -38,9 +38,9 @@ export function CustomerTariff({ customer, canEdit }: { customer: { id: string; 
     setErr(null)
     const { data, error } = await supabase.from('cfs_tariffs').insert({ tenant_id: tenant, customer_id: customer.id, customer_name: customer.name, partner_code: code, name: `${customer.name} · ${code}`, free_days: null, storage_rate: null, source: 'Created in the customer master' }).select('*').single()
     if (error) { setErr(error.message); return }
-    const l = await supabase.from('cfs_tariff_lines').insert(['Factory destuff', 'Dock destuff'].flatMap((d) => ['DPD', 'Non-DPD'].flatMap((jo) => ['20', '40'].map((size) => ({ tenant_id: tenant, tariff_id: data.id, cargo_type: 'General', delivery: d, jo_type: jo, size, rate: null })))))
+    const l = await supabase.from('cfs_tariff_lines').insert(['Factory destuff', 'Dock destuff'].flatMap((d) => ['DPD', 'Non-DPD'].flatMap((jo) => ['20', '40'].map((size) => ({ tenant_id: tenant, tariff_id: data.id, cargo_type: 'General', delivery: d, jo_type: jo, size, rate: null }))))).select('*')
     if (l.error) { const kept = await dropTariff(data.id); setErr(`The tariff was not created: ${l.error.message}${kept}`); return }
-    toast(`Tariff for ${code} made: enter the rates`); reload(); setCfs(code); setEditing({ t: data as Tariff, asNew: false })
+    toast(`Tariff for ${code} made: enter the rates`); reload(); setCfs(code); setEditing({ t: data as Tariff, asNew: false, fresh: (l.data as TLine[] | null) ?? [] }) // the lists are still loading: the form takes the lines just made
   }
 
   return (
@@ -62,7 +62,7 @@ export function CustomerTariff({ customer, canEdit }: { customer: { id: string; 
           {hist && <TariffHistory all={cur} lines={lines.rows} addons={addons.rows} slabs={slabs.rows} onClose={() => setHist(false)} />}
         </>
       )}
-      {editing && <TariffForm t={editing.t} asNew={editing.asNew} lines={lines.rows.filter((l) => l.tariff_id === editing.t.id)} addons={addons.rows.filter((a) => a.tariff_id === editing.t.id)} slabs={slabs.rows} onClose={() => setEditing(null)} onDone={() => { setEditing(null); reload() }} />}
+      {editing && <TariffForm t={editing.t} asNew={editing.asNew} lines={editing.fresh ?? lines.rows.filter((l) => l.tariff_id === editing.t.id)} addons={addons.rows.filter((a) => a.tariff_id === editing.t.id)} slabs={slabs.rows} onClose={() => setEditing(null)} onDone={() => { setEditing(null); reload() }} />}
       {copy && <CopyTariff to={customer} all={all.rows.filter((t) => !t.standard_for)} lines={lines.rows} addons={addons.rows} slabs={slabs.rows} mine={mine} onClose={() => setCopy(false)} onDone={(code) => { setCopy(false); reload(); setCfs(code) }} />}
     </>
   )

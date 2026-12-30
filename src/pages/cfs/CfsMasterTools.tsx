@@ -9,19 +9,22 @@ import { Card, Chip, ErrorLine, ExportBar, Input, Note, Table, Td, Tr } from '..
 import { useCfsTenant, useRows, usePartners } from '../../lib/cfs/core'
 import { isSaved } from '../../lib/cfs/tariff'
 import { gstinProblem } from '../../lib/gstin'
+import { partyProblem } from '../../lib/cfs/checks'
 import { readMasterTable, type ImpField, type ImpRow } from '../../lib/cfs/masterImport'
 import type { TAddon, TLine, Tariff } from './CfsTariffs'
 
 /** Load an Excel or CSV list into a master. New names are added, names already there are updated; empty cells change nothing. */
 export function MasterImport({ table, title, fields, rows, onClose, onDone }: { table: string; title: string; fields: ImpField[]; rows: { id: string; name: string; gstin?: string | null; kind?: string | null }[]; onClose: () => void; onDone: () => void }) {
-  const tenant = useCfsTenant(); const [read, setRead] = useState<ReturnType<typeof readMasterTable> | null>(null); const [err, setErr] = useState<string | null>(null); const [busy, setBusy] = useState('')
-  const pick = async (f: File) => { setErr(null); try { setRead(readMasterTable(await (await import('../../lib/cfs/readTable')).readTable(f), fields, rows, (g) => gstinProblem(g))) } catch (e) { setErr(e instanceof Error ? e.message : 'The file could not be read.') } }
+  const tenant = useCfsTenant(); const [read, setRead] = useState<ReturnType<typeof readMasterTable> | null>(null); const [err, setErr] = useState<string | null>(null); const [busy, setBusy] = useState(''); const [names, setNames] = useState(false)
+  const pick = async (f: File) => { setErr(null); try { setRead(readMasterTable(await (await import('../../lib/cfs/readTable')).readTable(f), fields, rows, (g) => gstinProblem(g), partyProblem)) } catch (e) { setErr(e instanceof Error ? e.message : 'The file could not be read.') } }
   const good = read?.rows.filter((r) => !r.problem) ?? []; const bad = read?.rows.filter((r) => r.problem) ?? []; const fresh = good.filter((r) => !r.id)
+  // found by its GSTIN under another name: a list with a short or old name must not rename a customer that is on invoices
+  const renames = good.filter((r) => r.id && r.was && r.was.trim() !== r.name.trim())
   const go = async () => {
     const failed: string[] = []; let n = 0
     const run = async (r: ImpRow) => {
       const extra = r.id ? {} : { tenant_id: tenant, ...(table === 'cfs_customers' || table === 'cfs_vendors' ? { zoho_id: `ERP-${Date.now().toString(36).toUpperCase()}${r.line}` } : {}) }
-      const { data, error } = r.id ? await supabase.from(table).update(r.out).eq('id', r.id).select('id') : await supabase.from(table).insert({ ...r.out, ...extra }).select('id')
+      const { data, error } = r.id ? await supabase.from(table).update(names ? r.out : Object.fromEntries(Object.entries(r.out).filter(([k]) => k !== 'name'))).eq('id', r.id).select('id') : await supabase.from(table).insert({ ...r.out, ...extra }).select('id')
       if (error || !data?.length) failed.push(`row ${r.line} ${r.name}: ${error?.message ?? 'not allowed'}`)
       n++; if (n % 10 === 0) setBusy(`${n} of ${good.length}`)
     }
@@ -31,13 +34,14 @@ export function MasterImport({ table, title, fields, rows, onClose, onDone }: { 
     if (failed.length) { setErr(`Not saved: ${failed.slice(0, 5).join('; ')}${failed.length > 5 ? ` and ${failed.length - 5} more` : ''}`); setRead(null) } else onDone()
   }
   return (
-    <Modal open wide onClose={onClose} title={`Load ${title.toLowerCase()} from Excel`} subtitle="Use the same headings as the Excel button gives. Names already here are updated, new ones are added, empty cells change nothing."
+    <Modal open wide onClose={onClose} title={`Load ${title.toLowerCase()} from Excel`} subtitle="Use the same headings as the Excel button gives. A name or GSTIN already here is updated, a new one is added, empty cells change nothing."
       footer={<div className="flex gap-2"><Button variant="secondary" onClick={onClose}>Close</Button>{good.length > 0 && <Button disabled={!!busy} onClick={() => void go()}>{busy ? `Saving ${busy}` : `Add ${fresh.length}, update ${good.length - fresh.length}`}</Button>}</div>}>
       <ErrorLine msg={err ?? read?.problem ?? null} />
       <label className="mb-3 inline-block cursor-pointer rounded-[8px] border border-line bg-card px-3 py-2 text-[13px] font-medium hover:bg-hov">{read ? 'Choose another file' : 'Choose the file'}<input type="file" accept=".xlsx,.xls,.csv" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) void pick(f); e.target.value = '' }} /></label>
       {read && read.unknown.length > 0 && <Note tone="amber">Columns not used: {read.unknown.join(', ')}.</Note>}
       {bad.length > 0 && <Note tone="red">{bad.length} row{bad.length === 1 ? '' : 's'} left out: {bad.slice(0, 6).map((r) => `row ${r.line}${r.name ? ` ${r.name}` : ''} (${r.problem})`).join('; ')}{bad.length > 6 ? ' and more' : ''}.</Note>}
-      {good.length > 0 && <Table head={['Row', 'Name', 'GSTIN', 'What happens']}>{good.slice(0, 100).map((r) => <Tr key={r.line}><Td>{r.line}</Td><Td bold>{r.name}</Td><Td>{String(r.out.gstin ?? '')}</Td><Td><Chip tone={r.id ? 'blue' : 'green'}>{r.id ? 'Update' : 'Add'}</Chip></Td></Tr>)}</Table>}
+      {renames.length > 0 && <Note tone="amber">{renames.length} row{renames.length === 1 ? ' has' : 's have'} another name than the saved entry with that GSTIN: {renames.slice(0, 5).map((r) => `${r.name} is saved as ${r.was}`).join('; ')}{renames.length > 5 ? ' and more' : ''}. The saved name stays.<label className="mt-1 flex items-center gap-2"><input type="checkbox" checked={names} onChange={(e) => setNames(e.target.checked)} />Change the names too</label></Note>}
+      {good.length > 0 && <Table head={['Row', 'Name', 'GSTIN', 'What happens', 'What changes']}>{good.slice(0, 100).map((r) => <Tr key={r.line}><Td>{r.line}</Td><Td bold>{r.name}</Td><Td>{String(r.out.gstin ?? '')}</Td><Td><Chip tone={r.id ? (renames.includes(r) ? 'amber' : 'blue') : 'green'}>{r.id ? 'Update' : 'Add'}</Chip></Td><Td className="whitespace-normal">{r.id ? [...(renames.includes(r) ? [names ? `Name: ${r.was} to ${r.name}` : `Saved as ${r.was}`] : []), ...(r.changes ?? [])].join('; ') || 'Nothing' : ''}</Td></Tr>)}</Table>}
     </Modal>
   )
 }
