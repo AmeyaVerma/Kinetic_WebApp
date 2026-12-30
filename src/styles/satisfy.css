@@ -1,0 +1,71 @@
+/* Ticks, choices and boxes that feel good to use, all three companies (siddharth, 30 Dec: "make ticks and every input satisfying
+   ... little things too"; kr/128). Loaded last. The movement is only for what the person does: a page that opens with ticks on stays
+   still. "Reduce motion" keeps the look and drops the movement. On paper and in high-contrast mode the browser draws its own boxes.
+   Sizes sit in :where() so a size given in the page (h-4, w-[18px]) still counts. */
+@media screen and (forced-colors: none) {
+  /* ── the tick box and the round choice ── */
+  :where(html[data-tenant]) :where(input[type='checkbox'], input[type='radio']) {
+    width: 16px; height: 16px; flex-shrink: 0; margin: 0; cursor: pointer;
+  }
+  html[data-tenant] :is(input[type='checkbox'], input[type='radio']) {
+    --tk: var(--accent); --tk-ink: var(--accent-ink, #fff);
+    --tk-line: color-mix(in srgb, var(--text-muted, #6b7280) 78%, transparent);
+    appearance: none; -webkit-appearance: none; display: inline-block; overflow: hidden; padding: 0; line-height: 0;
+    border: 1.5px solid var(--tk-line); border-radius: 5px; background: transparent;
+    /* the colour closes in from the edge to the middle */
+    box-shadow: inset 0 0 0 0 var(--tk);
+    transition: box-shadow 200ms cubic-bezier(.2, .8, .3, 1), border-color 150ms ease, transform 160ms cubic-bezier(.3, 1.6, .5, 1), opacity 150ms ease;
+  }
+  html[data-tenant] input[type='radio'] { border-radius: 999px; }
+  html[data-tenant] :is(input[type='checkbox'], input[type='radio'])::before { content: ''; display: block; width: 100%; height: 100%; background: var(--tk-ink); }
+  /* the tick is drawn from left to right */
+  html[data-tenant] input[type='checkbox']::before {
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.4 8.6l3.1 3.1 6.1-6.9'/%3E%3C/svg%3E") center / 100% 100% no-repeat;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.4 8.6l3.1 3.1 6.1-6.9'/%3E%3C/svg%3E") center / 100% 100% no-repeat;
+    clip-path: inset(0 100% 0 0); transition: clip-path 90ms ease-in;
+  }
+  html[data-tenant] input[type='radio']::before { border-radius: 999px; transform: scale(0); transition: transform 120ms ease-in; }
+  html[data-tenant] :is(input[type='checkbox']:is(:checked, :indeterminate), input[type='radio']:checked) { border-color: var(--tk); box-shadow: inset 0 0 0 14px var(--tk); }
+  html[data-tenant] input[type='checkbox']:is(:checked, :indeterminate)::before { clip-path: inset(0 0 0 0); transition: clip-path 220ms cubic-bezier(.4, 0, .2, 1) 80ms; }
+  html[data-tenant] input[type='radio']:checked::before { transform: scale(.46); transition: transform 260ms cubic-bezier(.3, 1.8, .5, 1) 60ms; }
+  /* some of the rows are ticked: a dash */
+  html[data-tenant] input[type='checkbox']:indeterminate::before {
+    -webkit-mask: linear-gradient(#000 0 0) center / 56% 2.4px no-repeat; mask: linear-gradient(#000 0 0) center / 56% 2.4px no-repeat;
+  }
+  html[data-tenant] :is(input[type='checkbox'], input[type='radio']):disabled { cursor: not-allowed; opacity: .5; }
+  @media (hover: hover) {
+    html[data-tenant] :is(input[type='checkbox'], input[type='radio']):not(:disabled):hover,
+    html[data-tenant] label:hover :is(input[type='checkbox'], input[type='radio']):not(:disabled) { border-color: var(--tk); }
+  }
+  html[data-tenant] :is(input[type='checkbox'], input[type='radio']):not(:disabled):active { transform: scale(.86); }
+  html[data-tenant] label:has(> :is(input[type='checkbox'], input[type='radio']):not(:disabled)) { cursor: pointer; }
+  /* the person ticked it (motionKit.installMotion): a small spring and one ring that runs out */
+  @keyframes tk-spring { 0% { transform: scale(.86) } 50% { transform: scale(1.14) } 100% { transform: scale(1) } }
+  @keyframes tk-ring {
+    0% { box-shadow: inset 0 0 0 0 var(--tk), 0 0 0 0 color-mix(in srgb, var(--tk) 45%, transparent) }
+    45% { box-shadow: inset 0 0 0 14px var(--tk), 0 0 0 4px color-mix(in srgb, var(--tk) 30%, transparent) }
+    100% { box-shadow: inset 0 0 0 14px var(--tk), 0 0 0 9px transparent }
+  }
+  html[data-tenant] :is(input[type='checkbox'], input[type='radio']).m-tick { animation: tk-spring 320ms cubic-bezier(.3, 0, .3, 1), tk-ring 460ms ease-out; }
+
+  /* ── a row whose first tick is on ── */
+  html[data-tenant] main tbody tr:has(> td:first-child input[type='checkbox']:checked) > td { background-color: color-mix(in srgb, var(--accent) 9%, var(--surface)); }
+
+  /* ── boxes to type or choose in ── */
+  @media (hover: hover) {
+    html[data-tenant] body :is(input, select, textarea):not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']):not(.border-0):not(.border-transparent):not([aria-invalid='true']):not(:focus):not(:disabled):not(:read-only):not(.rks-topnav *):hover,
+    html[data-tenant] body select:not(.border-0):not(.border-transparent):not([aria-invalid='true']):not(:focus):not(:disabled):not(.rks-topnav *):hover { border-color: color-mix(in srgb, var(--accent) 60%, transparent) !important; }
+  }
+  /* the ring settles onto the box, and the name of the box takes the company's colour while it is in use */
+  @keyframes box-settle { from { outline-offset: 5px } }
+  :where(html[data-tenant]) :where(input:not([type='checkbox'], [type='radio'], [type='range'], [type='file']), select, textarea):focus { animation: box-settle 200ms cubic-bezier(.2, .8, .3, 1); }
+  html[data-tenant] label.block > span:first-child { transition: color 150ms ease; }
+  html[data-tenant] label.block:focus-within:not(:has(input:is([type='checkbox'], [type='radio']))) > span:first-child { color: var(--accent); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-tenant] :is(input[type='checkbox'], input[type='radio']), html[data-tenant] :is(input[type='checkbox'], input[type='radio'])::before { transition: none !important; animation: none !important; }
+  html[data-tenant] :is(input[type='checkbox'], input[type='radio']):active { transform: none; }
+}
+html.reduce-motion[data-tenant] :is(input[type='checkbox'], input[type='radio']), html.reduce-motion[data-tenant] :is(input[type='checkbox'], input[type='radio'])::before { transition: none !important; animation: none !important; }
+html.reduce-motion[data-tenant] :is(input[type='checkbox'], input[type='radio']):active { transform: none; }

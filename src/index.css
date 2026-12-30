@@ -183,7 +183,7 @@ html[data-company='rks'] :is(input:not([type='checkbox']):not([type='radio']):no
   color: var(--heading);
 }
 html[data-company='rks'] :is(input, select, textarea)::placeholder { color: var(--text-muted); opacity: 1; }
-html[data-company='rks'] :is(input, select, textarea):focus {
+html[data-company='rks'] :is(input:where(:not([type='checkbox']):not([type='radio'])), select, textarea):focus { /* a tick has its own ring: styles/satisfy.css */
   outline: 2px solid var(--field-focus) !important;
   outline-offset: 1px;
   box-shadow: none !important;

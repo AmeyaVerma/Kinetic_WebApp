@@ -226,7 +226,6 @@ html[data-tenant='kinetic'] main :is(.bk-link, .ops-link):hover { text-decoratio
 /* 9. tabs: the picked tab's colour and line slide over smoothly */
 html[data-tenant='kinetic'] [role='tab'] { transition: color .2s ease, border-color .25s ease, background-color .2s ease; }
 /* 10. tick boxes and round choices give a small pop when ticked */
-html[data-tenant='kinetic'] main :is(input[type='checkbox'], input[type='radio']):checked { animation: kl-check 240ms var(--kl-ease); }
 /* 11. progress bars fill smoothly when they change */
 html[data-tenant='kinetic'] [role='progressbar'] > * { transition: width .6s var(--kl-ease), transform .6s var(--kl-ease); }
 /* 12. cards you can open: the edge brightens on hover */
@@ -242,7 +241,6 @@ html[data-tenant='kinetic'] .kl-bob { animation: kl-bob 3.2s ease-in-out infinit
 @keyframes kl-dialog-in { from { opacity: 0; transform: translateY(10px) scale(.97); } to { opacity: 1; transform: none; } }
 @keyframes kl-chip-in { from { opacity: 0; transform: scale(.9); } to { opacity: 1; transform: none; } }
 @keyframes kl-badge { from { opacity: 0; transform: scale(.4); } to { opacity: 1; transform: none; } }
-@keyframes kl-check { 0% { transform: scale(1); } 45% { transform: scale(1.18); } 100% { transform: scale(1); } }
 @keyframes kl-row-pick { from { background-color: color-mix(in srgb, var(--kl-b2) 22%, transparent); } }
 @keyframes kl-bob { 0%, 100% { transform: translateY(0) rotate(0); } 50% { transform: translateY(-1.5px) rotate(-1.5deg); } }
 
