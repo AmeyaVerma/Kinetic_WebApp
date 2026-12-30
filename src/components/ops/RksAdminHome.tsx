@@ -348,7 +348,7 @@ export function RksAdminHome(p: {
       ]} />
       <HomeSection id="data" title="Fix the data" parts={[
         show('missing') && { key: 'missing', done: meters && meters.every((m) => !m.n) ? { text: 'Open bookings: nothing missing' } : null, node: <Card title="Missing on open bookings" right={freightList ? <a className="ops-link" href="/freight?view=open">Bookings</a> : undefined}>
-          <div data-testid="home-missing" className="md:[&_.rkc-meters]:grid md:[&_.rkc-meters]:grid-cols-3 md:[&_.rkc-meters]:gap-x-8"><Meters rows={meters} /></div>
+          <div data-testid="home-missing" className="md:[&_.rkc-meters]:grid md:[&_.rkc-meters]:grid-cols-3 md:[&_.rkc-meters]:gap-x-8 md:[&_.rkc-meters>li]:!border-t-0"><Meters rows={meters} /></div>
         </Card> },
       ]} />
     </OpsPage>
