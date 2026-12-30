@@ -13,6 +13,26 @@ Built in Kin/Rks Dev (`kr/111`). RKS and Kinetic.
 
 **Roll back:** revert the merge commit of `kr/111`, then `4062_undo.sql`.
 
+## 30 Dec 2026: The port is called Hazira
+
+Built in Kin/Rks Dev (`kr/113`). RKS and Kinetic.
+
+- **113** "Hazira Port/Surat" becomes "Hazira" in the Port master, on every freight booking (POD and FPOD), on the voyages and on bookings still in draft. The port code stays INHZA. Papers already issued and the history keep the old name.
+
+**Live steps:** SQL 4063 only; the website does not change.
+
+**Roll back:** `4063_undo.sql` puts the old name back where 4063 changed it.
+
+## 30 Dec 2026: New booking says when its form is out of date
+
+Built in Kin/Rks Dev (`kr/112`). RKS and Kinetic.
+
+- **112** A New booking window that was open during a release kept the old form: it was refused for the HBL freight terms without showing that box. The window now says that the form has been updated; "Save and refresh" keeps the draft, refreshes and opens the same draft in the new form. A draft without freight terms opens on the first step, where they are chosen. NVOCC bookings too.
+
+**Live steps:** the website only.
+
+**Roll back:** revert the merge commit of `kr/112`.
+
 ## 30 Dec 2026: ODeX's HBL Excel, filled from the HBL
 
 Built in Kin/Rks Dev (`kr/108`). RKS and Kinetic freight forwarding, sea imports.

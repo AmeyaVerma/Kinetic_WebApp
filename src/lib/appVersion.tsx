@@ -95,6 +95,32 @@ export function NewVersionWatch() {
   )
 }
 
+/**
+ * kr/112 (siddharth, 30 Dec): the quiet bar waits while a window is open, so a New booking window opened before a release kept the old form and was
+ * refused for a field it did not show. The window says so itself: one button keeps the draft, refreshes and opens the same draft in the new form.
+ * `save` keeps the form and gives the draft's id, or null when it could not be kept (then nothing is refreshed).
+ */
+export function OldFormNote({ save }: { save: () => Promise<string | null> }) {
+  const isStale = useStale()
+  const [busy, setBusy] = useState(false), [failed, setFailed] = useState(false)
+  useEffect(() => { void checkVersion() }, [])
+  if (!isStale) return null
+  const go = async () => {
+    setBusy(true); setFailed(false)
+    const id = await save().catch(() => null)
+    if (!id) { setBusy(false); setFailed(true); return }
+    const u = new URL(window.location.href)
+    u.searchParams.set('draft', id)
+    window.location.assign(u.toString())
+  }
+  return (
+    <div role="alert" data-testid="old-form" className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-card border border-border bg-surface-2 px-4 py-3">
+      <p className="min-w-0 flex-1 basis-60 text-[13px] text-text"><b>This form has been updated.</b> {failed ? 'The draft could not be kept, so nothing was refreshed. Try again.' : 'Refresh to get the new fields. What you filled in is kept.'}</p>
+      <button type="button" disabled={busy} onClick={() => void go()} className={`${REFRESH_BTN} text-[13px]`}>{busy ? 'Saving' : 'Save and refresh'}</button>
+    </div>
+  )
+}
+
 /** In place of a screen whose file could not be loaded (ErrorBoundary). */
 export function ScreenNotLoaded() {
   const isStale = useStale()
