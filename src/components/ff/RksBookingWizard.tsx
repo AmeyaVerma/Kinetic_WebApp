@@ -198,9 +198,11 @@ function RksBookingWizardOld({ open, onClose, onCreated, initialAgentId, reuseOf
   if (!loading.name) missing.push('Port of Loading')
   if (!destination.name) missing.push('Port of Destination')
   if (!cargoOk) missing.push('commodity')
+  if (!mblTerms) missing.push('MBL freight terms') // 30 Dec, SQL 4057: no booking without them
+  if (!hblTerms && !isConsol) missing.push('HBL freight terms')
   if (reuseOf && !reuseReason.trim()) missing.push('reason')
 
-  const stepMissing = step === 1 ? missing.filter((m) => m !== 'commodity' && m !== 'reason') .concat(reuseOf && !reuseReason.trim() ? ['reason'] : []) : step === 2 ? missing.filter((m) => m === 'commodity') : []
+  const stepMissing = step === 1 ? missing.filter((m) => m !== 'commodity' && m !== 'reason' && !m.endsWith('freight terms')) .concat(reuseOf && !reuseReason.trim() ? ['reason'] : []) : step === 2 ? missing.filter((m) => m === 'commodity') : []
   const changeMode = (m: FfMode) => {
     if (laneKindOf(m) !== laneKindOf(mode)) { setReceipt(NONE); setLoading(NONE); setDestination(NONE); setFpod(NONE) }
     // LCL consolidation belongs to Sea LCL only: switching away turns it off (a new booking has no child HBLs yet)
@@ -516,10 +518,10 @@ function RksBookingWizardOld({ open, onClose, onCreated, initialAgentId, reuseOf
           </div>
         </Section>
 
-        <Section title="Freight terms" hint="Chosen per document; there is no default.">
+        <Section title="Freight terms" hint="Both are needed. The MBL decides: MBL Prepaid is a Prepaid shipment, MBL Collect a Collect one.">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <Field label="HBL freight terms"><Select value={hblTerms} onChange={(e) => setHblTerms(e.target.value)}><option value="">Not set</option><option>Prepaid</option><option>Collect</option></Select></Field>
-            <Field label="MBL freight terms"><Select value={mblTerms} onChange={(e) => setMblTerms(e.target.value)}><option value="">Not set</option><option>Prepaid</option><option>Collect</option></Select></Field>
+            <Field label="HBL freight terms" required><Select value={hblTerms} onChange={(e) => setHblTerms(e.target.value)}><option value="">Not set</option><option>Prepaid</option><option>Collect</option></Select></Field>
+            <Field label="MBL freight terms" required><Select value={mblTerms} onChange={(e) => setMblTerms(e.target.value)}><option value="">Not set</option><option>Prepaid</option><option>Collect</option></Select></Field>
           </div>
         </Section>
 
