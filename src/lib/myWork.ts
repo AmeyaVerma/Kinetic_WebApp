@@ -21,15 +21,17 @@ export interface Billed { id: string; ref: string; kinds: string[]; proforma?: b
 /** Those that bill this kind; a proforma counts only while there is no invoice, for it is the same bill on its way. */
 const billing = (r: ToMake, kind: string): Billed[] => { const all = (r.billed ?? []).filter((b) => b.kinds.includes(kind)), made = all.filter((b) => !b.proforma); return made.length ? made : all }
 const openOnes = (l: Billed[]) => l.filter((b) => !b.waiting)
+/** What an uploaded purchase of a freight booking without a type (freight or local) can go on: every sales invoice of the booking for freight or local charges. */
+const anyBill = (r: ToMake): Billed[] => { const all = [...billing(r, 'freight'), ...billing(r, 'local')]; return all.filter((b, i) => all.findIndex((x) => x.id === b.id) === i) }
 /**
  * Is a sales invoice still to be made for them, or are these charges billed already, so the purchase only has to be connected? `make` holds what has no sales invoice of its
  * kind yet, `connect` how many go on one that is there, `on` those invoices.
  */
 export function salesNeed(r: ToMake): { make: { freight: number; local: number; other: number } | null; connect: number; on: { id: string; ref: string }[] } {
-  const fr = r.freight ? billing(r, 'freight') : [], lo = r.local ? billing(r, 'local') : [], frOn = openOnes(fr), loOn = openOnes(lo)
-  const make = { freight: fr.length ? 0 : r.freight, local: lo.length ? 0 : r.local, other: r.other }
-  const all = [...frOn, ...loOn.filter((b) => !frOn.some((x) => x.id === b.id))].map((b) => ({ id: b.id, ref: b.ref }))
-  return { make: make.freight || make.local || make.other ? make : null, connect: (frOn.length ? r.freight : 0) + (loOn.length ? r.local : 0), on: all }
+  const fr = r.freight ? billing(r, 'freight') : [], lo = r.local ? billing(r, 'local') : [], frOn = openOnes(fr), loOn = openOnes(lo), otOn = r.other && r.ff_id ? openOnes(anyBill(r)) : []
+  const make = { freight: fr.length ? 0 : r.freight, local: lo.length ? 0 : r.local, other: otOn.length ? 0 : r.other }
+  const seen = [...frOn, ...loOn, ...otOn], all = seen.filter((b, i) => seen.findIndex((x) => x.id === b.id) === i).map((b) => ({ id: b.id, ref: b.ref }))
+  return { make: make.freight || make.local || make.other ? make : null, connect: (frOn.length ? r.freight : 0) + (loOn.length ? r.local : 0) + (otOn.length ? r.other : 0), on: all }
 }
 /** Something to do now: a bill to make or a purchase to connect. Not while its proforma is with the approvers. */
 export const toMakeNow = <T extends ToMake>(rows: T[]): T[] => rows.filter((r) => { const n = salesNeed(r); return !!n.make || n.connect > 0 })
@@ -39,6 +41,18 @@ export function toConnect(r: ToMake, docs: { id: string; kind?: string | null; c
     kind, on: openOnes(billing(r, kind)).map((b) => ({ id: b.id, ref: b.ref })),
     docs: r[kind] ? docs.filter((d) => d.kind === kind && d.confirmed && !d.same_as && !d.sales?.length).map((d) => d.id) : [],
   })).filter((g) => g.on.length > 0 && g.docs.length > 0)
+}
+/** The purchases of a freight booking that were kept without a type, and the sales invoices each type can go on. */
+export function toType<D extends { id: string; kind?: string | null; confirmed: boolean; same_as?: string | null; sales?: unknown[] | null }>(r: ToMake, docs: D[]): { docs: D[]; on: Record<'freight' | 'local' | 'other', { id: string; ref: string }[]> } | null {
+  const short = (l: Billed[]) => openOnes(l).map((b) => ({ id: b.id, ref: b.ref })), any = short(anyBill(r))
+  const mine = r.ff_id && r.other && any.length ? docs.filter((d) => (d.kind ?? 'other') === 'other' && d.confirmed && !d.same_as && !d.sales?.length) : []
+  return mine.length ? { docs: mine, on: { freight: short(billing(r, 'freight')), local: short(billing(r, 'local')), other: any } } : null
+}
+/** Freight or local, from what was read on the file or from its name; empty when it cannot be told. */
+export function typeGuess(d: { file_name?: string | null; inv?: { charges?: { name: string }[] | null } | null }): 'freight' | 'local' | '' {
+  const names = (d.inv?.charges ?? []).map((c) => c.name)
+  if (names.some((n) => /\b(sea|ocean) ?freight\b/i.test(n))) return 'freight'
+  return names.length || /(^|[^a-z])locals?([^a-z]|$)/i.test(d.file_name ?? '') ? 'local' : ''
 }
 /** "INV1", or "a sales invoice" when there is more than one to choose from */
 export const connectTo = (on: { ref: string }[]): string => (on.length === 1 ? on[0].ref : 'a sales invoice')
@@ -124,7 +138,7 @@ export function myWork(f: WorkFacts): WorkRow[] {
       if (m) out.push({ key: `make:${r.ff_id ?? nv}`, days: -Math.max(0, r.days), title: 'Make our invoice', sub: line(r.ref, r.customer, `${[m.freight && 'line freight', m.local && plural(m.local, 'line local', 'line local'), m.other && 'other purchase'].filter(Boolean).join(', ')} invoice is in`),
         to: at, button: 'Make invoice', act: { kind: 'go', to: `${at}&new=sales` } })
       // billed already: a second sales invoice would be wrong, the purchase only has to hang on the one that is there
-      else out.push({ key: `connect:${r.ff_id ?? nv}`, days: -Math.max(0, r.days), title: `Connect ${plural(need.connect, 'line invoice')} to ${connectTo(need.on)}`, sub: line(r.ref, r.customer, `billed already on ${need.on.map((x) => x.ref).join(', ')}`), to: at, button: 'Connect', act: { kind: 'go', to: `${at}&connect=1` } })
+      else out.push({ key: `connect:${r.ff_id ?? nv}`, days: -Math.max(0, r.days), title: `Connect ${plural(need.connect, r.other ? 'purchase invoice' : 'line invoice')} to ${connectTo(need.on)}`, sub: line(r.ref, r.customer, `billed already on ${need.on.map((x) => x.ref).join(', ')}`), to: at, button: 'Connect', act: { kind: 'go', to: `${at}&connect=1` } })
     }
     for (const r of f.freight) if (!billed.has(r.id)) { billed.add(r.id); out.push({ key: `freight:${r.id}`, days: gap(today, r.eta), title: r.made ? 'Freight invoice is made: tick it once it is sent' : f.kl ? 'Freight invoice: make it, or tick it once it is sent' : 'Make the freight invoice', sub: line(r.ref, r.customer, arrives(today, r.eta, '')), ...(r.made ? { to: `/freight/${r.id}?tab=lifecycle`, button: 'Open lifecycle', act: { kind: 'go' as const, to: `/freight/${r.id}?tab=lifecycle` } } : { to: `/freight/${r.id}?tab=invoicing`, button: 'Make invoice', act: { kind: 'go' as const, to: `/freight/${r.id}?tab=invoicing&new=sales` } }) }) }
   }

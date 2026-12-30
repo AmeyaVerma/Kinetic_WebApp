@@ -1,6 +1,6 @@
 // kr/071: every Home line is true and opens the place where the work can be done. Made-up bookings.
 import assert from 'node:assert/strict'
-import { myWork, salesNeed, toConnect, toMakeNow } from '../../src/lib/myWork.ts'
+import { myWork, salesNeed, toConnect, toMakeNow, toType, typeGuess } from '../../src/lib/myWork.ts'
 import { klWaiting, klWork, nvDoTurn, proformaNext, stillMissing } from '../../src/lib/klWork.ts'
 import { klMainAction, klWhatIsLeft } from '../../src/lib/klGlance.ts'
 import { leftAfterClosing, mainAction } from '../../src/lib/bookingGlance.ts'
@@ -25,6 +25,13 @@ const make = (r) => myWork({ ...facts, toMake: [r] })
 const doc = (id, kind, o = {}) => ({ id, kind, confirmed: true, sales: [], ...o })
 assert.deepEqual(toConnect({ ...row, billed: [bill(['local'])] }, [doc('1', 'local'), doc('2', 'local', { sales: [{}] }), doc('3', 'local', { confirmed: false }), doc('4', 'freight'), doc('5', 'local', { same_as: 'X' }), doc('6', 'local')]), [{ kind: 'local', docs: ['1', '6'], on: [{ id: 'i1', ref: 'INV1' }] }])
 assert.deepEqual(toConnect(row, [doc('1', 'local')]), [], 'nothing to connect to')
+// a purchase kept without its type goes on a sales invoice that is there too: freight or local is said on the booking, no second sales invoice is asked for
+{ const loose = { ...row, local: 0, other: 1, billed: [bill(['freight']), bill(['local'], 'i2', 'INV2')] }, n = salesNeed(loose)
+  assert.deepEqual([n.make, n.connect, n.on.map((x) => x.ref)], [null, 1, ['INV1', 'INV2']]); assert.equal(make(loose)[0].title, 'Connect 1 purchase invoice to a sales invoice')
+  assert.equal(salesNeed({ ...loose, billed: [] }).make.other, 1, 'nothing billed yet: make it'); assert.equal(salesNeed({ ...loose, ff_id: null }).make.other, 1, 'a vendor invoice of an NVOCC booking has its own types')
+  const t = toType(loose, [doc('1', 'other'), doc('2', 'local'), doc('3', 'other', { sales: [{}] })]); assert.deepEqual([t.docs.map((d) => d.id), t.on.freight[0].ref, t.on.local[0].ref, t.on.other.length], [['1'], 'INV1', 'INV2', 2]); assert.equal(toType({ ...loose, billed: [] }, [doc('1', 'other')]), null)
+  const read = (...names) => ({ file_name: 'x.pdf', inv: { charges: names.map((name) => ({ name })) } })
+  assert.deepEqual([typeGuess(read('SEAFREIGHT', 'FUEL SURCHARGE')), typeGuess(read('TERMINAL HANDLING CHARGE')), typeGuess({ file_name: 'Carrier INV-1_local_x.pdf' }), typeGuess({ file_name: 'INV-1.pdf' })], ['freight', 'local', 'local', '']) }
 
 // an unbilled booking names what its own proforma waits for, and opens that proforma
 const pf = (state, parts = ['freight'], id = state) => ({ booking_id: 'b', invoice_id: id, ref: `PF-${id}`, parts, state }), unb = { booking_id: 'b', proforma: true, missing_part: 'freight' }

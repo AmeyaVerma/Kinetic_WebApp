@@ -12,6 +12,26 @@ Built in Kin/Rks Dev (`kr/108`). RKS and Kinetic freight forwarding, sea imports
 
 **Roll back:** revert the merge commit of `kr/108`, deploy `bl-auto-check` again from it, then `4059_undo.sql` if the database part has to go too (it stops when a sheet was already saved).
 
+## 30 Dec 2026: Master Tracker contacts and ports; customers without a name at the bottom
+
+Built in Kin/Rks Dev (`kr/106`). My page, all three companies.
+
+- **106** "Contacts and ports" in the Master Tracker: one card per line, operator or agent with every contact, the office each sits at, the ports they handle and their rates. Search, filter by port, office or sheet, add, edit, delete, Excel. It reads and writes the sheets themselves, which stay as they are. In every list of My page the customers without a name come last.
+
+**Live steps:** website only, no SQL.
+
+**Roll back:** revert the merge commit of `kr/106`.
+
+## 30 Dec 2026: purchase invoices without a type are connected in one press
+
+Built in Kin/Rks Dev (`kr/105`). RKS and Kinetic freight.
+
+- **105** On a booking that is billed already, a purchase kept without its type asks "Freight or local?" and for its sales invoice, and one press connects it. Home and Invoicing list it as "to connect", not as a sales invoice still to be made. The type can also be set under Details.
+
+**Live steps:** website only, no SQL.
+
+**Roll back:** revert the merge commit of `kr/105`.
+
 ## 30 Dec 2026: the fixes from the full test of 28 Dec
 
 Built in Kin/Rks Dev (`kr/099`). RKS and Kinetic.
