@@ -49,7 +49,7 @@ export function AuthShell({
       </header>
       <main className="relative z-10 flex flex-1 flex-col items-center justify-center px-5 pb-16 pt-6">
         <div className="sd-auth-head mb-7 w-full max-w-[460px] text-center">
-          <h1>Every shipment, one <em>clear</em> picture.</h1>
+          <h1>Every shipment, one clear picture.</h1>
           {/* no description line under the headline (Siddharth, 22 Dec, 1:11 AM: "remove the description") */}
         </div>
         <div className="sd-auth-card rise-in w-full max-w-[420px]">

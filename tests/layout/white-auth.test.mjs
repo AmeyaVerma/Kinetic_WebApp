@@ -16,9 +16,10 @@ test('nothing moves under "Reduce motion"', () => {
   assert.match(css, /prefers-reduced-motion: reduce\) \{ \.lq b \{ animation: none/)
   assert.match(css, /html\.reduce-motion \.lq b \{ animation: none/)
 })
-test('both fonts are in the project, with their licence named', () => {
+test('the font is in the project, with its licence named; one font, no italic word', () => {
   for (const [, f] of css.matchAll(/url\('\.\.\/([^']+)'\)/g)) assert.ok(existsSync(`src/${f}`), f)
-  assert.match(read('public/third-party-licenses.txt'), /Instrument Serif/)
+  assert.match(read('public/third-party-licenses.txt'), /Inter Display file/)
+  assert.ok(!/Serif|italic'/.test(css.replace(/\/\*[\s\S]*?\*\//g, '')))
 })
 // text on the lightest and the strongest part of the card stays readable (4.5 to 1)
 test('muted text on the strongest wash of the card', () => {

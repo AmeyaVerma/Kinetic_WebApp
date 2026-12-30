@@ -6,7 +6,7 @@ What went live, newest first. Kept by the Release & QA session.
 
 Built in Kin/Rks Dev (`kr/129`). All three companies.
 
-- **129** The company chooser and the sign-in pages are white, with a liquid gradient inside the cards that follows the cursor: ShippingDesk's blue and teal on the chooser and the shared sign-in page, the company's own colours on its own address. New headline type (Inter's display cut with one word in a serif italic), near-black text and buttons, one large figure per company and the other two as a list. Dark mode has the same layout on near-black. On a phone the colour drifts slowly; under "Reduce motion" it stands still. The globe is gone from the sign-in page. Who may open which company is unchanged.
+- **129** The company chooser and the sign-in pages are white, with a liquid gradient inside the cards that follows the cursor: ShippingDesk's blue and teal on the chooser and the shared sign-in page, the company's own colours on its own address. New headline type (Inter's display cut), near-black text and buttons, one large figure per company and the other two as a list. Dark mode has the same layout on near-black. On a phone the colour drifts slowly; under "Reduce motion" it stands still. The globe is gone from the sign-in page. Who may open which company is unchanged.
 
 **Live steps:** website only.
 

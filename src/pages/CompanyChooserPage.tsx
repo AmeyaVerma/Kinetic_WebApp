@@ -205,7 +205,7 @@ export function CompanyChooserPage() {
           </div>
         </header>
         <div className="px-4 pb-8 pt-6 text-center md:pb-10 md:pt-[8vh]">
-          <h1>Choose a <em>company</em></h1>
+          <h1>Choose a company</h1>
           <p className="sd-pick-sub mt-3">Select where you want to work.</p>
         </div>
       </div>

@@ -1,5 +1,5 @@
 Software and fonts of others used in this app, with their licences.
-The Inter files in /fonts, used in PDFs, and the Inter Display and Instrument Serif files of the sign-in pages (Copyright 2016 The Inter Project Authors; Copyright 2022 The Instrument Serif Project Authors, https://github.com/Instrument/instrument-serif) are under the same SIL Open Font License as @fontsource/inter below.
+The Inter files in /fonts, used in PDFs, and the Inter Display file of the sign-in pages are under the same SIL Open Font License as @fontsource/inter below.
 
 ================================================================================
 @babel/runtime@7.29.10 (MIT)

@@ -2,10 +2,9 @@
    which move with the cursor ... the whites look rich ... the colours pop ... make the login page like this with shippingdesk colours for
    the liquid gradients and accents"; kr/129). Loaded last, over auth-glass.css and quick-motion.css.
    What makes it rich: a page a breath off white with pure white cards on it, near-black text and buttons, one family of colour that only
-   lives inside the cards, soft shadows in that colour, a tight display cut of Inter and one word of the headline in a serif italic.
+   lives inside the cards, soft shadows in that colour, a tight display cut of Inter for all of it (no italic: siddharth, 31 Dec).
    Dark mode keeps the same layout on near-black. */
 @font-face { font-family: 'Inter Display'; src: url('../assets/fonts/inter-display-latin.woff2') format('woff2'); font-weight: 100 900; font-display: swap; }
-@font-face { font-family: 'Instrument Serif'; src: url('../assets/fonts/instrument-serif-latin-400-italic.woff2') format('woff2'); font-weight: 400; font-style: italic; font-display: swap; }
 
 html :is(.sd-auth, .sd-pick) {
   --wa-page: #FAFBFE; --wa-card: #FFFFFF; --wa-ink: #0B0E14; --wa-mut: #474E5C; --wa-line: rgba(15, 23, 42, .10);
@@ -58,7 +57,6 @@ html.reduce-motion .lq b { animation: none; }
 html .sd-auth .sd-auth-head h1, html .sd-pick .sd-pick-hero h1 {
   color: var(--wa-ink) !important; font-family: inherit; font-size: clamp(34px, 4.7vw, 60px) !important; font-weight: 640 !important; line-height: 1.04; letter-spacing: -.045em !important; text-wrap: balance;
 }
-:is(.sd-auth, .sd-pick) h1 em { font-family: 'Instrument Serif', Georgia, serif; font-style: italic; font-weight: 400; font-size: 1.09em; letter-spacing: -.025em; line-height: .9; }
 html .sd-auth .sd-auth-head { max-width: 760px; }
 html .sd-pick .sd-pick-sub { color: var(--wa-mut); font-size: 16px; letter-spacing: -.01em; }
 html :is(.sd-pick-bar, .sd-auth header) { color: var(--wa-ink); }
