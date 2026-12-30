@@ -2,7 +2,7 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
-## (waiting for approval) The new look with the liquid gradient on every page
+## 31 Dec 2026: The new look with the liquid gradient on every page
 
 Built in Kin/Rks Dev (`kr/130`). RKS, Kinetic and Fedrex, every user, light and dark, computer and phone. Needs `kr/129`.
 
