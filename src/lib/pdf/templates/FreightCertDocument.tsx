@@ -1,4 +1,4 @@
-import { Document, Image, Page, Text, View } from '@react-pdf/renderer'
+import { Document, Image, Link, Page, Text, View } from '@react-pdf/renderer'
 import type { Styles } from '@react-pdf/renderer'
 import type { ReactNode } from 'react'
 import { C, forCompany, type Fonts } from './InvoiceDocument'
@@ -13,7 +13,11 @@ import type { FcPayload } from './RksDocuments'
 type St = Styles[string]
 const dash = (v: string | undefined | null) => (v && v.trim() ? v.trim() : '-')
 
-export function FreightCertDocument({ p, f, logo }: { p: FcPayload; f: Fonts; logo: string | null }) {
+/** The spot for the signature and stamp is a link to this address; the server puts the picture there and takes the link out (functions/sign-document/certificate.ts). */
+export const SIGN_SPOT = 'https://sign.invalid/certificate'
+
+/** `sign`: 'spot' on the certificate that is issued, 'say' in the preview, where the picture is not shown (it never goes to a browser). */
+export function FreightCertDocument({ p, f, logo, sign }: { p: FcPayload; f: Fonts; logo: string | null; sign?: 'spot' | 'say' }) {
   const c = p.company
   const w = (weight: 400 | 700 | 800) => (f.inter ? { fontFamily: 'Inter', fontWeight: weight } : { fontFamily: weight === 400 ? f.reg : f.bold })
   const isBold = (st: St) => Number(st.fontWeight ?? 400) >= 700 || String(st.fontFamily ?? '').includes('Bold')
@@ -127,8 +131,16 @@ export function FreightCertDocument({ p, f, logo }: { p: FcPayload; f: Fonts; lo
           <T bw={506} style={{ ...w(400), fontSize: 8.6, lineHeight: 1.4 }}>We certify that the ocean freight per container stated above was charged for the carriage of the above containers under the bill of lading stated, and that these details are true and correct as per our records. This certificate is issued at the request of the consignee for customs clearance and documentary purposes only, and carries no other liability.</T>
           <T bw={506} style={{ ...w(400), fontSize: 7.6, lineHeight: 1.28, color: C.label, marginTop: 3 }}>Freight only. Excludes origin and destination local charges, insurance and duties.</T>
         </View>
-        <View wrap={false} style={{ marginTop: 9, paddingLeft: 0.4 }}>
-          <T bw={521} style={{ ...w(400), fontSize: 7.6, lineHeight: 1.28, color: C.label }}>Issued by {p.issued_by}, {p.issued_at}. Computer-generated certificate, no signature required.</T>
+        <View wrap={false} style={{ marginTop: 9, paddingLeft: 0.4, flexDirection: 'row', justifyContent: 'space-between' }}>
+          <T bw={300} style={{ width: 300, ...w(400), fontSize: 7.6, lineHeight: 1.28, color: C.label }}>Issued by {p.issued_by}, {p.issued_at}.{sign ? '' : ' Computer-generated certificate, no signature required.'}</T>
+          {sign ? (
+            <View style={{ width: 200, alignItems: 'center' }}>
+              <T bw={200} style={{ ...w(700), fontSize: 8.6, lineHeight: 1.21, textAlign: 'center' }}>{forCompany(c.legalName)}</T>
+              {sign === 'spot' ? <Link src={SIGN_SPOT} style={{ width: 104, height: 104, marginVertical: 3 }}><View style={{ width: 104, height: 104 }} /></Link>
+                : <View style={{ width: 104, height: 104, marginVertical: 3, borderWidth: 0.75, borderStyle: 'dashed', borderColor: C.border, borderRadius: 52, justifyContent: 'center' }}><T style={{ ...w(400), fontSize: 7.4, color: C.label, textAlign: 'center' }}>Sign and stamp go{'\n'}on when issued</T></View>}
+              <T style={{ ...w(400), fontSize: 8.6, lineHeight: 1.21, color: C.label }}>Authorised signatory</T>
+            </View>
+          ) : null}
         </View>
 
         <View fixed style={{ position: 'absolute', left: 36.7, top: 795.7, width: 522, height: 0.7, backgroundColor: C.border }} />

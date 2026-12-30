@@ -88,6 +88,8 @@ const IMPORT_STEPS: KlLcStep[] = [
   doc('hbl_issued', 'HBL approved and issued by Mumbai', 4),
   doc('igm_filed', 'IGM filed by the surveyor', 5),
   doc('can_sent', 'Arrival notice (CAN) sent', 5),
+  // 30 Dec: done by itself when the certificate is issued on Documents
+  doc('freight_certificate', 'Freight certificate', 5, { optional: true, why: 'Only when the customer asks for one.' }),
   // change 11 (19 Dec): ticked from Bookings > BL pending, or here
   doc('obl_received', 'OBL received from the consignee', 6, { optional: true }),
   doc('mbl_line_released', 'Line MBL released', 4, { optional: true }),

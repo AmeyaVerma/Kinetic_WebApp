@@ -341,6 +341,46 @@ export function compareSi(si: SiRead, bl: BlSide): SiItem[] {
   if (si.missed?.length) out.push({ key: 'pages', name: `${si.missed.join(', ')} of the SI`, state: 'unread', si: '', bl: '' })
   return out
 }
+/* ---- the whole SI at once (siddharth, 30 Dec: "we upload the SI draft from the customer in a BL after we generate a bl, and details are taken from it, our clauses and everything are still there") */
+/** What an SI may fill, in the order it is put in: the count of packages first, as the goods are found by it. The ship, the ports, the free days, the BL type and the freight terms are ours and stay. */
+const FILLS = ['shipper', 'consignee', 'notify', 'packages', 'goods', 'marks', 'hs', 'gross', 'net', 'measurement']
+export interface SiFillRow { key: string; name: string; /** on the BL now */ now: string; /** on the SI */ si: string }
+export interface SiFilled { texts: Partial<Record<BlTextKey, string>>; boxes: BlBox[] | null; rows: SiFillRow[] }
+/** Weights and packages of the containers both sides have, and a seal where the BL has none. A container or a seal that differs is a question, so it is never put in by itself. */
+function fillBoxes(si: SiRead, ours: BlBox[], skip: ReadonlySet<string>): { boxes: BlBox[]; row: SiFillRow } | null {
+  const now: string[] = [], to: string[] = []
+  const boxes = ours.map((b) => {
+    const s = si.boxes.find((x) => x.valid && x.no === tight(b.no)), p: Partial<BlBox> = {}, was: string[] = [], is: string[] = []
+    if (!s || skip.has(`box:${s.no}`)) return b
+    if (s.seal && !b.seal.trim()) { p.seal = s.seal; was.push('no seal'); is.push(`seal ${s.seal}`) }
+    if (s.gross && Number(s.gross) !== numOf(b.gross)) { p.gross = Number(s.gross).toFixed(3); was.push(b.gross ? `${weightText(numOf(b.gross) ?? 0)} kg` : 'no weight'); is.push(`${weightText(Number(s.gross))} kg`) }
+    if (s.pkgs && Number(s.pkgs) !== numOf(b.pkgs)) { p.pkgs = s.pkgs; was.push(b.pkgs ? `${b.pkgs} packages` : 'no packages'); is.push(`${s.pkgs} packages`) }
+    if (!is.length) return b
+    now.push(`${b.no}: ${was.join(', ')}`); to.push(`${b.no}: ${is.join(', ')}`)
+    return { ...b, ...p }
+  })
+  return to.length ? { boxes, row: { key: 'boxes', name: `Containers (${to.length})`, now: now.join('\n'), si: to.join('\n') } } : null
+}
+/** The customer's details of the SI on the BL, one after the other, so that the lines of the goods column which are ours (the count of containers, SAID TO CONTAIN, the free days, the clauses) stay
+ *  word for word. `skip`: what the person does not want, or has said is correct as it is. Only what was read for certain is put in. */
+export function fillFromSi(si: SiRead, bl: BlSide, skip: ReadonlySet<string> = new Set()): SiFilled {
+  const texts: Partial<Record<BlTextKey, string>> = {}, rows: SiFillRow[] = [], val = (k: BlTextKey) => texts[k] ?? bl.val(k)
+  for (const key of FILLS) {
+    if (skip.has(key)) continue
+    const i = compareSi(si, { ...bl, val }).find((x) => x.key === key)
+    if (i?.state !== 'differs') continue
+    if (i.use && 'text' in i.use) texts[i.use.text] = i.use.value
+    else if (key === 'packages' && si.packages) { // no count stands on the BL yet: it goes right above the goods
+      const lines = val('description').split('\n'), [a] = goodsSpan(lines)
+      texts.description = [...lines.slice(0, a), `${countText(Number(si.packages))} ${(si.kind ?? 'PACKAGES').toUpperCase()}`, ...lines.slice(a)].join('\n')
+    } else continue
+    rows.push({ key, name: i.name, now: i.bl, si: i.si })
+  }
+  const b = skip.has('boxes') ? null : fillBoxes(si, bl.boxes, skip)
+  if (b) rows.push(b.row)
+  return { texts, boxes: b?.boxes ?? null, rows }
+}
+
 /** CTNS is CARTONS, PKGS is PACKAGES. */
 const kindKey = (k: string) => k.toUpperCase().replace(/\s+/g, ' ').trim().replace(/^PKG/, 'PACKAGE').replace(/^CTN/, 'CARTON').replace(/^PCS$/, 'PIECE').replace(/ES$/, 'E').replace(/^BOXE?$/, 'BOX').replace(/S$/, '')
 

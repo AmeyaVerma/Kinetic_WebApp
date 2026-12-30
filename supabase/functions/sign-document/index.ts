@@ -22,6 +22,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { PDFDocument } from 'https://esm.sh/pdf-lib@1.17.1'
 import { finish, MAX_BODY_BYTES, type Mark, putMarks, signApproved, signedCopy } from './approval.ts'
+import { signCertificate } from './certificate.ts'
 
 /** Copies the company subdomain's x-sd-company header (docs/PORTAL_PLAN.md, 1200) onto the caller's own client. */
 function companyHeaders(req: Request, base: Record<string, string>): Record<string, string> {
@@ -109,6 +110,12 @@ Deno.serve(async (req) => {
       const a: Awaited<ReturnType<typeof signedCopy>> = asked.action === 'signed_copy' ? await signedCopy(deps, asked) : await signApproved(deps, asked)
       if (a.status !== 200) return fail(a.status, String(a.body.error))
       return ok(a.file ? { pdf: bytesToBase64(a.file) } : a.body)
+    }
+
+    // SQL 4065: a freight certificate gets the signature of its own company, for the person who issued it.
+    if (open && person?.status === 'Active' && asked?.action === 'sign_certificate') {
+      const a = await signCertificate({ asUser: asOpen, admin, userId: user.id }, asked)
+      return a.status === 200 ? ok(a.body) : fail(a.status, String(a.body.error))
     }
 
     // Everything below is the PIN, and answers as it always did.

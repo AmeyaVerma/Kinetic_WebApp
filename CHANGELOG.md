@@ -12,6 +12,46 @@ Built in Kin/Rks Dev (`kr/118`). RKS and Kinetic, freight forwarding and NVOCC.
 
 **Roll back:** revert the merge commit of `kr/118`, then `4066_undo.sql`.
 
+## 30 Dec 2026: Kinetic NVOCC: the customer's SI fills the House BL
+
+Built in Kin/Rks Dev (`kr/114`). Kinetic NVOCC only. Website only.
+
+- **114** On a House BL that is still a draft the customer's SI (PDF, photo, Word, Excel) is dropped in the box on top. Once it is read a window shows every detail beside what the BL says now, all ticked: shipper, consignee, notify party, packages, goods, marks, HS code, weights, measurement, and the containers' weights, packages and empty seals. One press puts the ticked ones on the BL, Undo takes them back. Count of containers, SAID TO CONTAIN, free days, clauses, vessel, ports, BL type and freight terms stay as they are; what differs there, a different seal and a container that is not on the booking are named for a person to look at. An SI sent on the portal has the same button. The booking itself is not changed.
+
+**Live steps:** the website only.
+
+**Roll back:** revert the merge commit of `kr/114`.
+
+## 30 Dec 2026: A freight certificate made has its charge on an invoice
+
+Built in Kin/Rks Dev (`kr/116`, on top of `kr/115`). RKS and Kinetic, freight forwarding and NVOCC.
+
+- **116** Once a freight certificate is on a booking, a new Local invoice gets the "Freight certificate" line by itself and any other invoice offers it with one press. There is no standard amount: it starts with what that customer paid last time, or empty, and is typed. A Local invoice is not sent for approval, and the booking does not close, while the charge is on no invoice. Documents shows under the certificate which invoice has it. Invoices made already are not touched. Kinetic's Invoice items get "Freight certificate" as RKS has it.
+
+**Live steps:** `kr/115` first, SQL 4064, then the website.
+
+**Roll back:** revert the merge commit of `kr/116`, then `4064_undo.sql`.
+
+## 30 Dec 2026: Kinetic NVOCC: Documents and Lifecycle are two tabs
+
+Built in Kin/Rks Dev (`kr/115`). Kinetic NVOCC. Website only.
+
+- **115** Documents holds every paper: those made here (the BL first, then arrival notice, freight certificate, DO, off-loading letter and the others), those from the customer and others, the release of the House BL and the DO, and all files. Under each paper stands its Lifecycle step and whether it is done; making a paper that proves its step ticks it, the others have a tick button there. Lifecycle holds the steps and dates, with "Open in Documents" on the steps that have a paper. The freight certificate is a step of an import, needed only when the customer asks.
+
+**Live steps:** the website only.
+
+**Roll back:** revert the merge commit of `kr/115`.
+
+## 30 Dec 2026: Freight certificates signed and stamped, and easy to find in RKS
+
+Built in Kin/Rks Dev (`kr/117`). RKS and Kinetic, freight forwarding and NVOCC.
+
+- **117** On an import booking the freight certificate stands first in the Documents checklist (it was folded under Other documents), and More has "Freight certificate", which opens its window. When a certificate is issued, the server puts the signature and stamp of its own company on it, above "Authorised signatory"; the picture never goes to a browser. If that fails the certificate stands, and the person is told why. Only freight certificates and BLs carry it. Certificates issued before stay as they are.
+
+**Live steps:** SQL 4065, the signature picture of each company in Company settings, the function `sign-document`, then the website.
+
+**Roll back:** revert the merge commit of `kr/117`, deploy `sign-document` again, then `4065_undo.sql`.
+
 ## 30 Dec 2026: Home of every user tidied, RKS and Kinetic; "Sell/buy not put in yet" near the top
 
 Built in Kin/Rks Dev (`kr/107`). RKS and Kinetic. Website only.

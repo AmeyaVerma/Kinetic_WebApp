@@ -31,3 +31,6 @@ export function takeSell<L extends Line>(lines: L[], sell: FreightSell, freight:
   })
   return [...left.map(make), ...kept]
 }
+
+/** The charge for a freight certificate; the same words as the database's _is_cert_line (SQL 4064). */
+export const isCertLine = (name: string | null | undefined): boolean => /freight\s*cert/i.test(name ?? '')
