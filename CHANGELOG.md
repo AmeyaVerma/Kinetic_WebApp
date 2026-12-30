@@ -2,6 +2,16 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 30 Dec 2026: lists shared with Capt. Khurana, several contacts per customer, Master Tracker
+
+Built in Kin/Rks Dev (`kr/100`). RKS, Kinetic and Fedrex.
+
+- **100** My page: a person's lists can be shared with a colleague; both see and change the same customers and sheets, the colleague reads the remarks but not when somebody was last called or texted. A customer takes several people (name, designation, phone, mail, office) and several office addresses, and a remark can be saved without a call. An Excel is split on import: customer sheets into Sales, other sheets into Master Tracker. Both stand side by side on the full width.
+
+**Live steps:** SQL 4053 first, then the website.
+
+**Roll back:** revert the merge commit of `kr/100`, then `4053_undo.sql` if the database part has to go too (it stops when data was already typed).
+
 ## 30 Dec 2026: Fedrex 013 to 021
 
 Built in Fedrex Dev (`fr/013` to `fr/021`). Fedrex only.
