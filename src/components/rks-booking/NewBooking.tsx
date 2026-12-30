@@ -45,8 +45,9 @@ interface Form {
   customer: Pick
   agent: Pick
   receivedOn: string
-  /** F126 (25 Dec): MBL freight terms, asked for but never needed to save. Optional so an older draft still opens. */
+  /** 30 Dec (Siddharth): no booking without both. The MBL decides the shipment. Optional here only so an older draft still opens. */
   mblTerms?: 'Collect' | 'Prepaid' | ''
+  hblTerms?: 'Collect' | 'Prepaid' | ''
   customerRef: string
   /** F158, RKS: the customer is also the consignee (import) or the shipper (export). Optional so an older draft still opens. */
   sameParty?: boolean
@@ -76,7 +77,7 @@ interface Form {
   enquiryId: string
 }
 const empty = (): Form => ({
-  bookingType: null, mode: 'Sea FCL', customer: NONE, agent: NONE, receivedOn: todayIst(), mblTerms: '', customerRef: '', notes: '',
+  bookingType: null, mode: 'Sea FCL', customer: NONE, agent: NONE, receivedOn: todayIst(), mblTerms: '', hblTerms: '', customerRef: '', notes: '',
   loading: NONE, destination: NONE, fpod: NONE, line: NONE, vessel: NONE, voyage: '', voyageId: null, polEtd: '', podEta: '', datesTyped: {},
   commodity: '', packages: '', grossWeight: '', cons: [], rates: [], enquiryId: '',
 })
@@ -206,7 +207,7 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
   // what each step still needs
   const need = (s: string): string[] => {
     const m: string[] = []
-    if (s === 'Basics') { if (!form.bookingType) m.push('Import or Export'); if (!form.customer.name) m.push('customer'); else if (kycGate?.blocked) m.push(`full KYC for ${form.customer.name} (KYC ${kycGate.status})`) }
+    if (s === 'Basics') { if (!form.bookingType) m.push('Import or Export'); if (!form.customer.name) m.push('customer'); else if (kycGate?.blocked) m.push(`full KYC for ${form.customer.name} (KYC ${kycGate.status})`); if (!form.mblTerms) m.push('MBL freight terms'); if (!form.hblTerms) m.push('HBL freight terms') }
     if (s === 'Route and vessel') { if (!form.loading.name) m.push('POL'); if (!form.destination.name) m.push('POD'); if (podIsPol) m.push('a POD that is not the POL'); if (dateWrong) m.push('dates that can be true') }
     if (s === 'Containers') {
       if (!form.commodity.trim()) m.push('commodity')
@@ -289,7 +290,7 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
       polEtd: sea ? form.polEtd || null : null, podEta: sea ? form.podEta || null : null,
       lineId: form.line.id, lineName: form.line.name || null,
       agentRef: form.agent.id, agentName: form.agent.name || null,
-      ...(form.mblTerms ? { mblFreightTerms: form.mblTerms } : {}),
+      ...(form.mblTerms ? { mblFreightTerms: form.mblTerms } : {}), ...(form.hblTerms ? { hblFreightTerms: form.hblTerms } : {}),
       sellAmount: 0, isConsolParent: false, specialHandling: null, daysOfCredit: 0, hazmatStatus: 'Non-Haz',
     } as Parameters<typeof createFfShipment>[0], [], undefined, more)
     const out = await awaitFfInsert(ref)
@@ -377,12 +378,14 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
                     <MasterPicker master="agent" value={form.agent.name} onPick={(p) => set('agent', pick(p))} onClear={() => set('agent', NONE)} placeholder="Search or add an agent" />
                   </Field>
                   <Field label="Booking received on"><DateInput value={form.receivedOn} onChange={(v) => set('receivedOn', v)} aria-label="Booking received on" max={todayIst()} /></Field>
-                  <Field label="MBL freight terms">
-                    <select className="bk-input" value={form.mblTerms ?? ''} onChange={(e) => set('mblTerms', e.target.value as Form['mblTerms'])} aria-label="MBL freight terms">
-                      <option value="">Not known yet</option><option>Collect</option><option>Prepaid</option>
-                    </select>
-                  </Field>
                   <Field label="Customer reference"><input className="bk-input" value={form.customerRef} onChange={(e) => set('customerRef', e.target.value)} /></Field>
+                  {(['mbl', 'hbl'] as const).map((k) => { const label = `${k.toUpperCase()} freight terms`, key = `${k}Terms` as const; return (
+                    <Field key={k} label={`${label} *`}>
+                      <select className="bk-input" value={form[key] ?? ''} onChange={(e) => set(key, e.target.value as Form['mblTerms'])} aria-label={label} aria-required="true" data-testid={`terms-${k}`}>
+                        <option value="">Choose Prepaid or Collect</option><option>Prepaid</option><option>Collect</option>
+                      </select>
+                    </Field>) })}
+                  {form.mblTerms && form.hblTerms && <p className="bk-caption sm:col-span-2" data-testid="shipment-terms">This is a <b>{form.mblTerms}</b> shipment, as on the MBL.</p>}
                   <Field label="Notes" wide><textarea className="bk-input" rows={2} value={form.notes} onChange={(e) => set('notes', e.target.value)} placeholder="Shown to the team as the first comment" /></Field>
                 </div>
               </BkCard>
@@ -609,7 +612,7 @@ function Review({ form, admin }: { form: Form; admin: boolean }) {
     ...(rksCo && form.sameParty !== false && form.customer.name ? [[form.bookingType === 'Export' ? 'Shipper' : 'Consignee', form.customer.name] as [string, ReactNode]] : []),
     ['Overseas agent', form.agent.name],
     ['Booking received on', bkDate(form.receivedOn)],
-    ['MBL freight terms', form.mblTerms || 'Not set: add them once the line confirms'],
+    ['Freight terms', form.mblTerms && form.hblTerms ? `${form.mblTerms} shipment · MBL ${form.mblTerms}, HBL ${form.hblTerms}` : ''],
     ['Customer reference', form.customerRef],
     ['Route', form.loading.name || form.destination.name ? `${form.loading.name || '?'} to ${form.destination.name || '?'}${form.fpod.name ? `, then ${form.fpod.name}` : ''}` : ''],
     ['Line', form.line.name],
