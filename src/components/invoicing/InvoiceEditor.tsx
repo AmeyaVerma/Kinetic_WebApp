@@ -28,7 +28,7 @@ import { docsMissingTarget, docsTabHref, missingText, useDocsMissing } from '../
 import { buildInvoicePdf, InvoicePdfButton } from './InvoicePdfButton'
 import { DraftPdfButton } from './DraftPdfButton'
 import { partiesNamed, sameName } from '../../lib/partyByName'
-import { boxesHint, dateHint, gstHint, isMainFreight, rateHint, startQty, stillNeeded, zeroRate } from '../../lib/invoiceHints'
+import { boxesHint, dateHint, gstChoices, gstHint, isMainFreight, rateHint, startQty, stillNeeded, zeroRate } from '../../lib/invoiceHints'
 import { ConfirmNoGstin, FieldNote, NOTED, RateNote, todayIndia, useBankRate, useBookingBoxes } from './InvoiceHints'
 import { featureOn, useFeature } from '../../lib/features'
 import { billsFreight, billsLocal, BILL_NAME, freightBack, isLocalBill, startLeft, startType, type BillType } from '../../lib/billType'
@@ -173,11 +173,13 @@ export function InvoiceEditor({
   const klNvocc = coKind === 'kinetic' && !isRksEd
   // the database works out the lines of a Kinetic NVOCC invoice as for RKS: a currency on every line, its rate in rupees. The screen does the same, or the two disagree (health check, 26 Dec: dollars saved as rupees)
   const lineFx = isRks || klNvocc
+  const pctDisc = isRks || klNvocc // siddharth, 30 Dec: a discount in per cent at Kinetic NVOCC too
   const ffRules = useFfKind() === 'rks' // RKS, and Kinetic (KR8): the party GSTIN check before an invoice (SQL 1281)
   // KR3: the RKS invoicing rules (notes and discounts need no approval) also cover a Kinetic freight invoice; a Kinetic NVOCC
   // invoice keeps its own approvals. Same test as the server's ff_rks_invoice(); on RKS it is always true.
   const rksCo = coKind === 'rks' || isRksEd
-  const notesFree = useFeature('notes_like_rks') || rksCo // SQL 3672: on Kinetic NVOCC too a note needs a reason, not an approval
+  const debitFree = useFeature('notes_like_rks') || rksCo // SQL 3672: on Kinetic NVOCC too a debit note needs a reason, not an approval
+  const notesFree = debitFree // a credit note: an Admin says yes first (siddharth, 30 Dec; SQL 4054)
   const brandShort = BRAND[coKind].short
   const payWord = coKind !== 'fedrex' ? 'Record payment' : 'Paid' // F164, Kinetic too
 
@@ -402,7 +404,7 @@ export function InvoiceEditor({
             // a locked line from before C8 has no inr_amount and its ex_rate is the old line-to-invoice rate: read it as INR 1, or the invoice's rate for a line in a foreign invoice currency
             // a draft in dollars saved with the rate 1 asks for its rate again
             exRate: lineFx && !(inv as InvoiceRow | null)?.locked_at && String(l.currency) === 'USD' && Number(l.ex_rate) <= 1 ? 0 : lineFx && l.inr_amount == null && inv ? (String(l.currency) === 'INR' ? 1 : String(l.currency) === (inv as InvoiceRow).currency ? Number((inv as InvoiceRow).fx_rate) || 1 : Number(l.ex_rate)) : Number(l.ex_rate),
-            rate: Number(l.rate), discount: Number(l.discount), discountPct: l.discount_pct != null ? Number(l.discount_pct) : (isRks ? (Number(l.amount) > 0 ? Math.round((Number(l.discount) / Number(l.amount)) * 10000) / 100 : 0) : undefined), gstRate: Number(l.gst_rate), source: ((l.rate_source as EditorLine['source']) ?? 'typed'), validTo: (l.rate_valid_to as string) ?? null,
+            rate: Number(l.rate), discount: Number(l.discount), discountPct: l.discount_pct != null ? Number(l.discount_pct) : (pctDisc ? (Number(l.amount) > 0 ? Math.round((Number(l.discount) / Number(l.amount)) * 10000) / 100 : 0) : undefined), gstRate: Number(l.gst_rate), source: ((l.rate_source as EditorLine['source']) ?? 'typed'), validTo: (l.rate_valid_to as string) ?? null,
           })),
         )
       } else if (against?.party_id) void loadParty(against.party_id) // a note goes to the customer of its invoice, who need not be the booking's customer
@@ -435,7 +437,11 @@ export function InvoiceEditor({
   const totals = useMemo(() => calcTotals(lines, currency, taxType, rks), [lines, currency, taxType, rksRate]) // eslint-disable-line react-hooks/exhaustive-deps
   // a credit or debit note: the invoice it is raised against, also when a saved note is opened again
   const isCredit = docType === 'credit_note' || row?.doc_kind === 'Credit Note'
-  const { src: noteSrc, failed: noteSrcFailed } = useNoteSource(docType !== 'sales' || isNoteDoc(row?.doc_kind) ? against?.id ?? row?.against_invoice_id ?? null : null, row?.id ?? invoiceId ?? null, { fx: lineFx, pct: isRks })
+  // siddharth, 30 Dec: a credit note needs an Admin's yes on exactly its figures (SQL 4054). An Admin who issues it gives that yes
+  const [cnState, setCnState] = useState<{ status?: string; by?: string; why?: string } | null>(null)
+  const loadCnState = async (id: string) => { const { data } = await supabase.rpc('credit_note_state', { p_id: id }); setCnState((data as { status?: string } | null) ?? null) }
+  useEffect(() => { if (isCredit && row?.id && !row.locked_at && coKind !== 'fedrex') void loadCnState(row.id); else setCnState(null) }, [isCredit, row?.id, row?.locked_at, row?.saved_at, coKind])
+  const { src: noteSrc, failed: noteSrcFailed } = useNoteSource(docType !== 'sales' || isNoteDoc(row?.doc_kind) ? against?.id ?? row?.against_invoice_id ?? null : null, row?.id ?? invoiceId ?? null, { fx: lineFx, pct: pctDisc })
   const agn = against ?? noteSrc?.inv ?? null
   const noteWrongParty = !!row?.locked_at && isNoteDoc(row.doc_kind) && !!agn?.party_id && !!row.party_id && agn.party_id !== row.party_id
   // a draft that was saved for somebody else takes the customer of its invoice (the database does the same when it is saved)
@@ -509,13 +515,13 @@ export function InvoiceEditor({
   const billType = billPick ?? row?.bill_type ?? startType(lines.map((l) => l.name).filter((n) => startBill !== 'local' || !isFreightLine(n)), nvTypes, !!hasLocal)
   // SQL 4052: the ocean freight on a proforma is the booking's sell, filled in and not typed over (RKS and Kinetic)
   const fs = useFreightOnInvoice({
-    on: typed && !locked && canEdit && (coKind === 'rks' || coKind === 'kinetic') && (row ? row.doc_kind === 'Proforma' && !!appr : !invoiceId), kinetic: coKind === 'kinetic',
-    ffId: onFf, bookingId: onBk, freight: billType === 'freight', lines, setLines, zeroGst: isSezTreatment(party?.gstTreatment),
+    on: typed && !locked && canEdit && (coKind === 'rks' || coKind === 'kinetic') && (row ? isNoteDoc(row.doc_kind) || row.doc_kind === 'Proforma' && !!appr : !invoiceId), note: docType !== 'sales' || isNoteDoc(row?.doc_kind), kinetic: coKind === 'kinetic',
+    ffId: onFf, bookingId: onBk, freight: docType === 'sales' && !isNoteDoc(row?.doc_kind) && billType === 'freight', lines, setLines, zeroGst: isSezTreatment(party?.gstTreatment),
   })
   // 26 Dec (SQL 3602): a Local invoice is filled from the local charges, and each local line is checked against them and against last time
   const lc = useLocalOnInvoice({
     on: typed && !locked && canEdit && !isNoteDoc(row?.doc_kind), ffId: ff?.id ?? row?.ff_shipment_id ?? null, bookingId: booking?.id ?? row?.booking_id ?? null, partyId: party?.id ?? null, date, currency, invoiceId: row?.id ?? invoiceId ?? null,
-    lines, setLines, local: isLocalBill(billType), auto: !row && !invoiceId && (!prefillLines?.length || !!tookOut) && (pickBooking ? billPick === 'local' : billType === 'local' && (billPick === 'local' || hasLocal === false)), percentDiscount: isRks, zeroGst: isSezTreatment(party?.gstTreatment),
+    lines, setLines, local: isLocalBill(billType), auto: !row && !invoiceId && (!prefillLines?.length || !!tookOut) && (pickBooking ? billPick === 'local' : billType === 'local' && (billPick === 'local' || hasLocal === false)), percentDiscount: pctDisc, zeroGst: isSezTreatment(party?.gstTreatment),
   })
 
   // Package 063: what looks wrong is said beside the field while it is typed, by the rules of the approvers' list. No pop-up (Siddharth, 28 Dec) and nothing is stopped.
@@ -525,8 +531,7 @@ export function InvoiceEditor({
   const original = agn ? { date: agn.invoice_date, no: agn.erp_ref ?? agn.invoice_no ?? '' } : null // the invoice a note is against
   const dateSays = coKind !== 'fedrex' && !row?.locked_at ? dateHint(date, todayIndia(), original) : ''
   const boxSays = tells && docType === 'sales' ? boxesHint(lines, boxes) : ''
-  // Kinetic NVOCC: Costing keeps one amount for the booking and it comes in with quantity 1, so nobody multiplies it by only putting the quantity right
-  const qtySays = boxSays && klNvocc && lines.some((l) => isMainFreight(l.name) && l.source === 'booking' && l.qty === 1) ? `${boxSays}. Costing counts this amount for all of them` : boxSays
+  const qtySays = boxSays
   const exSays = (l: EditorLine) => (tells && l.currency === 'USD' ? rateHint(l.exRate, bank, date > todayIndia() ? todayIndia() : date) : null)
   const gstSays = (l: EditorLine) => (tells && ctx?.ok ? gstHint(l, taxType, sezParty) : '')
   const noRate = (l: EditorLine) => tells && zeroRate(l)
@@ -548,7 +553,7 @@ export function InvoiceEditor({
     id: row?.id ?? invoiceId ?? undefined, doc_type: docType, booking_id: booking?.id ?? row?.booking_id ?? null, ff_shipment_id: pickBooking ? ff?.id ?? null : ff?.id ?? row?.ff_shipment_id ?? null,
     party_id: party?.id, invoice_date: date, ...(isRks && creditDays != null ? { due_date: addDays(date, creditDays) } : {}), currency, exchange_rate: lineFx ? rksRate : (lines.find((l) => l.currency !== currency)?.exRate ?? 1),
     against_invoice_id: against?.id ?? row?.against_invoice_id ?? null, notes, rate_source_note: rateSource, expected_saved_at: row?.saved_at ?? undefined,
-    lines: lines.map((l) => ({ item_id: l.itemId, particulars: l.name, sac_code: l.sac, narration: l.narration, qty: l.qty, uom: l.uom, rate: l.rate, currency: l.currency, ex_rate: lineFx && l.currency === 'INR' ? 1 : l.exRate, discount: l.discount, ...(isRks ? { discount_pct: l.discountPct ?? 0 } : {}), gst_rate: l.gstRate, rate_source: l.source, rate_valid_to: l.validTo })),
+    lines: lines.map((l) => ({ item_id: l.itemId, particulars: l.name, sac_code: l.sac, narration: l.narration, qty: l.qty, uom: l.uom, rate: l.rate, currency: l.currency, ex_rate: lineFx && l.currency === 'INR' ? 1 : l.exRate, discount: l.discount, ...(pctDisc ? { discount_pct: l.discountPct ?? 0 } : {}), gst_rate: l.gstRate, rate_source: l.source, rate_valid_to: l.validTo })),
   })
 
   // PDF: what the PDF shows is the SAVED invoice, so unsaved edits ask to save first
@@ -557,6 +562,7 @@ export function InvoiceEditor({
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { setSavedSig(sigNow) }, [row?.id, row?.saved_at])
   const dirty = !!row && !locked && savedSig !== '' && sigNow !== savedSig
+  const cnAsk = isCredit && !isAdminUser && coKind !== 'fedrex' && !(cnState?.status === 'Approved' && !dirty)
 
   // 28 Dec: leaving with typing that is not saved asks first. What the screen fills by itself (the customer, local charges, freight at the sell rate) is no typing:
   // the starting point follows it until the person touches something here.
@@ -639,6 +645,11 @@ export function InvoiceEditor({
       if (r.error) return setMsg({ ok: false, text: r.error.message })
       const approved = !!row?.note_approved_at
       const needs = docType === 'credit_note' || !isAdminUser
+      if (cnAsk) {
+        const q = await supabase.rpc('request_note_approval', { p_id: id, p_reason: [noteReason || row?.note_reason, noteNote || row?.note_reason_note].filter(Boolean).join(': ') })
+        void loadCnState(id)
+        return setMsg(q.error ? { ok: false, text: q.error.message } : { ok: true, text: 'Saved and sent to an Admin. Create the credit note once it is approved.' })
+      }
       if (needs && !approved && !isAdminUser && !notesFree) { // Ameya 14 Dec: on RKS a note needs no approval (server: 0839)
         const q = await supabase.rpc('request_note_approval', { p_id: id })
         return setMsg(q.error ? { ok: false, text: q.error.message } : { ok: true, text: 'Saved and sent to an Admin for approval. Issue it once it is approved.' })
@@ -705,7 +716,7 @@ export function InvoiceEditor({
   const flat = (c: string) => `linear-gradient(${c}, ${c})` // an image, because the row's hover colour wins over any background colour
   const solid = { backgroundImage: flat('var(--surface)') }, solidCalc = { backgroundImage: `${flat('var(--hov, var(--surface-2))')}, ${flat('var(--surface)')}` } // nothing shines through from the columns under them
   // the green button says what it makes: a Tax Invoice, a Credit Note or a Debit Note
-  const createLabel = docType === 'credit_note' ? 'Create Credit Note' : docType === 'debit_note' ? 'Create Debit Note' : 'Create Tax Invoice'
+  const createLabel = docType === 'credit_note' ? (cnAsk ? cnState?.status === 'Pending' ? 'Waiting for an Admin' : 'Send to an Admin' : 'Create Credit Note') : docType === 'debit_note' ? 'Create Debit Note' : 'Create Tax Invoice'
   const isIgst = taxType === 'IGST'
   const isSplit = taxType === 'CGST_SGST'
   // 17 Dec (Siddharth): IGST %, CGST % and SGST % can be changed on each line for this invoice only; the item's master GST % is only the
@@ -713,6 +724,14 @@ export function InvoiceEditor({
   const gstCell = (l: EditorLine, div: 1 | 2, which?: 'CGST' | 'SGST') => {
     const shown = Math.round((l.gstRate / div) * 100) / 100
     if (locked) return <span className="whitespace-nowrap font-mono tabular-nums text-[13px] text-ink">{money(shown)}</span>
+    // siddharth, 30 Dec: GST is 18% in total, nothing else; what a line may carry instead is chosen, never typed (SQL 4054)
+    if (coKind !== 'fedrex') {
+      const may = gstChoices(l.name, sezParty, isNote ? (noteSrc?.lines ?? []).map((x) => x.gstRate) : [])
+      const wrong = !may.includes(l.gstRate)
+      if (may.length === 1 && !wrong || which === 'SGST') return <span className="whitespace-nowrap font-mono tabular-nums text-[13px] text-ink">{money(shown)}</span>
+      return <select aria-label={`${which ?? 'IGST'} % on this invoice`} value={l.gstRate} onChange={(e) => patch(l.key, { gstRate: Number(e.target.value) })} className={`rounded-input border border-line bg-surface px-1.5 py-1 text-[13px] tabular-nums text-heading ${wrong ? NOTED : ''}`}>
+        {(wrong ? [l.gstRate, ...may] : may).map((r) => <option key={r} value={r}>{money(r / div)}</option>)}</select>
+    }
     return <input aria-label={`${which ?? 'IGST'} % on this invoice`} title={div === 2 ? 'Changes the rate on this invoice only. CGST and SGST stay equal, so the other one changes too.' : 'Changes the rate on this invoice only. The Invoice Items master is not changed.'} type="number" min={0} max={div === 2 ? 50 : 100} step="any" value={shown || ''} placeholder="0" onChange={(e) => patch(l.key, { gstRate: Math.min(100, Math.max(0, Math.round(num(e.target.value) * div * 100) / 100)) })} className={input} style={fitWidth(shown, 5)} />
   }
   const title = row ? (row.doc_kind === 'Proforma' ? 'Sales invoice' : row.doc_kind) : TITLE[docType]
@@ -757,6 +776,7 @@ export function InvoiceEditor({
               </select>
               <input aria-label="Reason note" value={noteNote || row?.note_reason_note || ''} onChange={(e) => setNoteNote(e.target.value)} placeholder="Note (printed under the header)" className="min-w-[14rem] flex-1 rounded-input border border-line bg-surface px-2.5 py-1.5 text-xs text-heading" />
               {isAdminUser && !notesFree && row?.id && !row.note_approved_at && <Button size="sm" variant="secondary" onClick={async () => { const r = await supabase.rpc('approve_note', { p_id: row.id }); if (r.error) setMsg({ ok: false, text: r.error.message }); else { const { data: inv } = await supabase.from('invoices').select('*').eq('id', row.id).maybeSingle(); if (inv) setRow(inv as InvoiceRow); setMsg({ ok: true, text: 'Approved.' }) } }}>Approve</Button>}
+              {isCredit && !isAdminUser && cnState?.status && <span data-testid="credit-note-state" className={`rounded-badge px-2 py-0.5 text-[11px] font-semibold ${cnState.status === 'Approved' && !dirty ? 'bg-oks text-ok' : 'bg-was text-wa'}`}>{cnState.status === 'Pending' ? 'Waiting for an Admin' : cnState.status === 'Approved' && !dirty ? `Approved by ${cnState.by ?? 'an Admin'}` : cnState.status === 'Rejected' ? `Rejected: ${cnState.why ?? ''}` : 'Changed after the approval. Send it again'}</span>}
               {row?.note_approved_at && !notesFree && <span className="rounded-badge bg-oks px-2 py-0.5 text-[11px] font-semibold text-ok">Approved</span>}
             </div>
           )}
@@ -774,7 +794,7 @@ export function InvoiceEditor({
           {!closed && canCreate && (payFirst ? rksBlocked && (rksPayOpen || unpaid || !!row?.ff_shipment_id) : unpaid) && row?.id && access.can('acc.receipts.use') && <Button size="sm" variant="secondary" className={payFirst ? PAID_GREEN : undefined} data-testid="mark-proforma-paid" onClick={() => setPaying(true)}>{payFirst ? payWord : 'Mark paid'}</Button>}
           {!closed && canCreate && apprKind && !apprWaiting && <Button size="sm" data-testid="send-for-approval" disabled={busy || kycBlocked || !party || lines.length === 0 || exPrompt || !(ctx && ctx.ok) || (isNote && !(noteReason || row?.note_reason))}
             why={kycBlocked ? kycTitle : isNote && !(noteReason || row?.note_reason) ? 'Choose a reason first' : needsSay} className="disabled:opacity-50" onClick={() => setSending(true)}>{`Send ${apprKind} for approval`}</Button>}
-          {!closed && canCreate && !apprWaiting && (!apprKind || (apprKind === 'Proforma' && !!row)) && <span data-testid="create-tax-invoice-why" title={appr?.hold ? 'Send the proforma for approval first. The tax invoice then needs no approval.' : !payFirst && dmBlock && dm ? missingText(dm.missing) : payFirst && (rksBlocked || kycBlocked) ? ([rksBlocked ? (rksPending || 'Checking what is pending…') : '', kycBlocked ? kycTitle : ''].filter(Boolean).join(' · ')) : tdsBlocked ? 'Waiting for TDS letter: the customer cut TDS on this booking. Upload their TDS letter, then create the Tax Invoice.' : unpaid && !payFirst ? 'Mark the draft paid first (UTR and payment advice). A Tax Invoice is made only once it is paid in full.' : kycTitle}><Button size="sm" data-testid="create-tax-invoice" disabled={busy || !!appr?.hold || tdsBlocked || payBlocked || kycBlocked || (!payFirst && dmBlock) || !party || lines.length === 0 || exPrompt || !(ctx && ctx.ok) || (isNote && !(noteReason || row?.note_reason))} className="disabled:opacity-50" onClick={() => setConfirming(true)}>{createLabel}</Button></span>}
+          {!closed && canCreate && !apprWaiting && (!apprKind || (apprKind === 'Proforma' && !!row)) && <span data-testid="create-tax-invoice-why" title={appr?.hold ? 'Send the proforma for approval first. The tax invoice then needs no approval.' : !payFirst && dmBlock && dm ? missingText(dm.missing) : payFirst && (rksBlocked || kycBlocked) ? ([rksBlocked ? (rksPending || 'Checking what is pending…') : '', kycBlocked ? kycTitle : ''].filter(Boolean).join(' · ')) : tdsBlocked ? 'Waiting for TDS letter: the customer cut TDS on this booking. Upload their TDS letter, then create the Tax Invoice.' : unpaid && !payFirst ? 'Mark the draft paid first (UTR and payment advice). A Tax Invoice is made only once it is paid in full.' : kycTitle}><Button size="sm" data-testid="create-tax-invoice" disabled={busy || cnAsk && cnState?.status === 'Pending' || !!appr?.hold || tdsBlocked || payBlocked || kycBlocked || (!payFirst && dmBlock) || !party || lines.length === 0 || exPrompt || !(ctx && ctx.ok) || (isNote && !(noteReason || row?.note_reason))} className="disabled:opacity-50" onClick={() => (cnAsk ? void createTax() : setConfirming(true))}>{createLabel}</Button></span>}
           {row && (isRksEd || klNvocc) && access.can('acc.zoho.use') && <ZohoPaymentSuggestions invoiceId={row.id} onChanged={async () => { const { data } = await supabase.from('invoices').select('*').eq('id', row.id).maybeSingle(); if (data) setRow(data as InvoiceRow) }} />}
           {row && (closed || !!row.zoho_invoice_id || role === 'admin') && <ZohoControls invoice={row} isAdmin={role === 'admin'} canPush={isRksEd ? access.can('acc.zoho.use') : canCreate} onChanged={async () => { const { data } = await supabase.from('invoices').select('*').eq('id', row.id).maybeSingle(); if (data) setRow(data as InvoiceRow) }} />}
         </div>
@@ -848,7 +868,7 @@ export function InvoiceEditor({
       )}
 
       {noteWrongParty && <p role="status" data-testid="note-wrong-party" className="rounded-btn border border-border bg-chip-customs-bg px-3 py-2 text-sm font-medium text-warning">This {row?.doc_kind.toLowerCase()} is made out to {row?.party_name ?? 'one customer'}, but invoice {agn?.erp_ref ?? agn?.invoice_no} is billed to {agn?.party_name ?? 'another'}. Check which one is right.</p>}
-      {!locked && canEdit && (against || agn) && <NoteFromInvoice src={noteSrc} failed={noteSrcFailed} credit={isCredit} note={noteLines} total={totals.grand} currency={currency} onAdd={(ls) => setLines((old) => [...old, ...ls.map((l) => ({ ...l, key: newKey() }))])} />}
+      {!locked && canEdit && (against || agn) && <NoteFromInvoice src={noteSrc} failed={noteSrcFailed} credit={isCredit} sell={fs.bring} note={noteLines} total={totals.grand} currency={currency} onAdd={(ls) => setLines((old) => [...old, ...ls.map((l) => ({ ...l, key: newKey() }))])} />}
       {lc.strip}{fs.strip}
       {/* Mobile pass (Ameya, 20 Dec: "Rework it"): on a phone each line is a card with the same fields, the same inputs and the same sums as the
           laptop table below (which a phone no longer shows). Nothing about how a line is worked out changes. */}
@@ -882,7 +902,7 @@ export function InvoiceEditor({
                 {field(lineFx ? (usdOnly ? 'Ex. rate (books)' : 'Ex. rate (INR)') : 'Ex. rate', same || locked
                   ? <p className="py-1 text-right font-mono tabular-nums text-[13px] text-body">{money(same ? 1 : l.exRate)}</p>
                   : <><input type="number" min={0} step="any" inputMode="decimal" value={l.exRate || ''} placeholder="INR per unit" onChange={(e) => patch(l.key, { exRate: num(e.target.value) })} className={`${input} ${exSays(l)?.warn ? NOTED : ''}`} /><RateNote hint={exSays(l)} /></>)}
-                {field(isRks ? 'Discount %' : `Discount (${currency})`, isRks
+                {field(pctDisc ? 'Discount %' : `Discount (${currency})`, pctDisc
                   ? <input disabled={locked || fs.held(l)} type="number" min={0} max={100} step="any" inputMode="decimal" value={l.discountPct || ''} placeholder="0.00" onChange={(e) => patch(l.key, { discountPct: Math.min(100, Math.max(0, Math.round(num(e.target.value) * 100) / 100)) })} className={input} />
                   : <input disabled={locked || fs.held(l)} type="number" min={0} step="any" inputMode="decimal" value={l.discount || ''} placeholder="0.00" onChange={(e) => patch(l.key, { discount: num(e.target.value) })} className={input} />)}
                 {isIgst && field('IGST %', <>{gstCell(l, 1)}{gstNote(l)}</>)}
@@ -908,7 +928,7 @@ export function InvoiceEditor({
               <th className="px-2 py-2">Item</th><th className="px-2 py-2">Narration</th>
               <th className="px-2 py-2 text-right">Qty</th><th className={`px-2 py-2 ${locked ? calc : ''}`}>UOM</th>{lineFx ? <th className="px-2 py-2">Cur</th> : <th className={`px-2 py-2 ${calc}`}>Cur</th>}
               <th className="px-2 py-2 text-right" title={usdOnly ? 'Kept for the books and the printed invoice; not shown on screen as INR' : undefined}>{lineFx ? (usdOnly ? 'Ex. rate (books)' : 'Ex. rate (INR)') : 'Ex. rate'}</th><th className="px-2 py-2 text-right">Rate</th>
-              <th className={`px-2 py-2 text-right ${calc}`}>Amount{lineFx ? ` (${currency})` : ''}</th><th className="px-2 py-2 text-right"><span title={isRks ? 'A percentage of the line' : `An amount in ${currency}, not a percentage`}>{isRks ? 'Discount %' : `Discount (${currency})`}</span></th><th className={`px-2 py-2 text-right ${calc}`}>Taxable</th>
+              <th className={`px-2 py-2 text-right ${calc}`}>Amount{lineFx ? ` (${currency})` : ''}</th><th className="px-2 py-2 text-right"><span title={pctDisc ? 'A percentage of the line' : `An amount in ${currency}, not a percentage`}>{pctDisc ? 'Discount %' : `Discount (${currency})`}</span></th><th className={`px-2 py-2 text-right ${calc}`}>Taxable</th>
               {isIgst && <><th className="px-2 py-2 text-right">IGST %</th><th className={`px-2 py-2 text-right ${calc}`}>IGST amt</th></>}
               {isSplit && <><th className="px-2 py-2 text-right" title="CGST and SGST are always the same rate: changing one changes the other">CGST %</th><th className={`px-2 py-2 text-right ${calc}`}>CGST amt</th><th className="px-2 py-2 text-right" title="CGST and SGST are always the same rate: changing one changes the other">SGST %</th><th className={`px-2 py-2 text-right ${calc}`}>SGST amt</th></>}
               <th className={`px-2 py-2 text-right ${calc} ${stayTotal} ${locked ? 'right-0' : 'right-[56px]'}`} style={solidCalc}>Total</th><th className={locked ? 'w-0' : `w-[56px] min-w-[56px] ${stay} right-0`} style={solid} />
@@ -934,7 +954,7 @@ export function InvoiceEditor({
                   <td className={`px-2 py-2 text-right ${same || locked ? calc : ''}`}>{same || locked ? <span className="whitespace-nowrap font-mono tabular-nums text-[13px] text-body">{money(same ? 1 : l.exRate)}</span> : <input aria-label={`Exchange rate of ${l.name}`} type="number" min={0} step="any" value={l.exRate || ''} placeholder="INR per unit" onChange={(e) => patch(l.key, { exRate: num(e.target.value) })} className={`${input} ${exSays(l)?.warn ? NOTED : ''}`} style={fitWidth(l.exRate, 7)} />}{!same && !locked && <RateNote hint={exSays(l)} />}</td>
                   <td className="px-2 py-2"><input aria-label={`Rate of ${l.name}`} disabled={locked || fs.held(l)} type="number" min={0} step="any" value={l.rate || ''} onChange={(e) => patch(l.key, { rate: num(e.target.value), source: l.source === 'typed' ? 'typed' : l.source })} className={`${input} ${noRate(l) ? NOTED : ''}`} style={fitWidth(l.rate, 8)} />{rateNote(l)}</td>
                   <td className={`px-2 py-2 whitespace-nowrap text-right font-mono tabular-nums text-[13px] ${calc}`}>{money(c.amount)}</td>
-                  <td className="px-2 py-2">{isRks
+                  <td className="px-2 py-2">{pctDisc
                     ? <input aria-label={`Discount % of ${l.name}`} disabled={locked || fs.held(l)} type="number" min={0} max={100} step="any" value={l.discountPct || ''} placeholder="0.00" onChange={(e) => patch(l.key, { discountPct: Math.min(100, Math.max(0, Math.round(num(e.target.value) * 100) / 100)) })} className={input} style={fitWidth(l.discountPct, 6)} />
                     : <input aria-label={`Discount of ${l.name}`} disabled={locked || fs.held(l)} type="number" min={0} step="any" value={l.discount || ''} placeholder="0.00" onChange={(e) => patch(l.key, { discount: num(e.target.value) })} className={input} style={fitWidth(l.discount, 7)} />}</td>
                   <td className={`px-2 py-2 whitespace-nowrap text-right font-mono tabular-nums text-[13px] ${calc}`}>{money(c.taxable)}</td>

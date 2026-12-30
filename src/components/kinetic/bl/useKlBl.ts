@@ -112,7 +112,7 @@ export function buildKlBl(row: KlBlRow, s: Source, ports: (PortRow & { id: strin
   const b = s.booking, inIndia = (portLocode(b.pod, ports) ?? '').startsWith('IN')
   return buildBlSnapshot({
     booking: b, company: s.company, blNumber: row.bl_number ?? '', blType: row.bl_type, printMode: 'Original', useContainerSheet: false, issuedAt: o.issuedAt ?? null,
-    deliveryAgent: weDeliver(s) ? KL_SELF_DELIVERY_AGENT : s.agent || (!b.podAgentId && inIndia ? KL_SELF_DELIVERY_AGENT : ''), hsLines: s.hsLines, portNames: Object.fromEntries(ports.map((p) => [p.id, p.name])), kinetic: s.lookups, edits: o.edits ?? null,
+    deliveryAgent: weDeliver(s) ? KL_SELF_DELIVERY_AGENT : s.agent || (!b.podAgentId && inIndia ? KL_SELF_DELIVERY_AGENT : ''), hsLines: s.hsLines, portNames: Object.fromEntries(ports.map((p) => [p.id, p.name])), kinetic: { ...s.lookups, polInIndia: (portLocode(b.pol, ports) ?? '').startsWith('IN') }, edits: o.edits ?? null,
   })
 }
 

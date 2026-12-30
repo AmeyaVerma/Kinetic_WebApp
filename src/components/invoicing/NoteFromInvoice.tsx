@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
 import { money, type EditorLine } from '../../lib/invoiceCalc'
 import { linesForNote, overCharged, perCharge, type KeptLine, type NoteLine } from '../../lib/noteLines'
+import { isOceanLine } from '../../lib/freightSell'
 import type { InvoiceRow } from './InvoiceEditor'
 
 /** What a credit or debit note reads from the invoice it is raised against: that invoice, its lines and what is still left to credit. */
@@ -36,9 +37,11 @@ export function useNoteSource(id: string | null, noteId: string | null, o: { fx:
 const refOf = (i: InvoiceRow) => i.erp_ref ?? i.invoice_no ?? 'the invoice'
 
 /** The invoice's lines to bring into the note, one by one or all. Nothing comes in by itself: a note locks at once, so a full one must not happen by accident. */
-export function NoteFromInvoice({ src, failed, credit, note, total, currency, onAdd }: {
+export function NoteFromInvoice({ src: given, failed, credit, sell, note, total, currency, onAdd }: {
+  /** siddharth, 30 Dec: ocean freight comes from the booking's sell only, never from the invoice's line; undefined or null: the invoice is not on a booking with a sell */ sell?: EditorLine[] | null
   src: NoteSource | null; failed: boolean; credit: boolean; note: { name: string; taxable: number }[]; total: number; currency: string; onAdd: (l: Omit<EditorLine, 'key'>[]) => void
 }) {
+  const src = useMemo(() => given && { ...given, lines: given.lines.filter((l) => !isOceanLine(l.name)) }, [given])
   const over = useMemo(() => (src && credit ? overCharged(note, src.lines) : []), [src, credit, note])
   if (failed) return <p role="status" className="rounded-btn border border-line px-3 py-2 text-[13px] text-warning">The lines of the invoice could not be read. Add the items below, or close this and open it again.</p>
   if (!src) return null
@@ -60,7 +63,15 @@ export function NoteFromInvoice({ src, failed, credit, note, total, currency, on
               <button type="button" aria-label={`Bring in ${l.name}`} className="min-h-8 font-semibold text-link hover:underline max-md:min-h-11" onClick={() => onAdd([start(l)])}>Bring in</button>
             </li>
           ))}
-          {src.lines.length === 0 && <li className="px-3 py-2 text-[13px] text-muted">This invoice has no lines kept here. Add the items below.</li>}
+          {(sell ?? []).map((l) => (
+            <li key={l.key} data-testid="note-ocean-sell" className="flex flex-wrap items-center justify-between gap-x-4 px-3 py-1.5 text-[13px]">
+              <span className="min-w-0 flex-1 basis-40 break-words text-heading">{l.name} <span className="text-muted">from the sell on the booking</span></span>
+              <span className="whitespace-nowrap tabular-nums text-body">{l.qty} x {l.currency} {money(l.rate)}</span>
+              <button type="button" aria-label={`Bring in ${l.name} from the sell`} className="min-h-8 font-semibold text-link hover:underline max-md:min-h-11" onClick={() => { const { key: _k, ...rest } = l; onAdd([rest]) }}>Bring in</button>
+            </li>
+          ))}
+          {!sell?.length && given?.lines.some((l) => isOceanLine(l.name)) && <li className="px-3 py-2 text-[13px] text-muted">Ocean freight comes from the sell an Admin enters on the booking.</li>}
+          {src.lines.length === 0 && !sell?.length && <li className="px-3 py-2 text-[13px] text-muted">This invoice has no lines kept here. Add the items below.</li>}
         </ul>
       </div>
       {credit && total > src.left + 0.005 && <p role="status" data-testid="note-over-invoice" className={amber}>This note is {currency} {money(total)}. Only {src.inv.currency} {money(src.left)} is left to credit on {ref}, so it cannot be created.</p>}

@@ -61,6 +61,12 @@ export interface KlCostLine { id: string; name: string; type: 'buy' | 'sell'; am
  * One booking's costing lines, the one source for Overview, Rates and the list's profit (K-F22). `fromTable` is true
  * when the view was missing and the table was read instead (marked on screen).
  */
+/** SQL 4054: the ocean freight sell as typed, per container, by charge line. Empty where it cannot be read. */
+export async function loadPerBox(bookingId: string): Promise<Record<string, number>> {
+  const { data } = await supabase.from('booking_charges').select('id, per_box').eq('booking_id', bookingId).not('per_box', 'is', null)
+  return Object.fromEntries(((data ?? []) as { id: string; per_box: number }[]).map((r) => [r.id, Number(r.per_box)]))
+}
+
 export async function loadCostLines(bookingId: string): Promise<{ lines: KlCostLine[]; fromTable: boolean; error: string | null }> {
   const cols = 'id, charge_name, type, amount, currency, vendor_id'
   let fromTable = false

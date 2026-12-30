@@ -20,7 +20,6 @@ import { DateInput } from '../../components/ui/DateInput'
 import { AdminTag, LockPage, todayIst, useIsAdmin } from '../../components/finance/shared'
 import { ReceiptDialog } from './SoaMonthPage'
 import { AgentNoteButtons } from '../../components/soa/AgentDebitNote'
-import { useMdView } from '../../lib/simpleView'
 import { useCompanyKind } from '../../lib/company'
 
 /**
@@ -39,7 +38,6 @@ type Ask = { kind: 'credit' } | { kind: 'approve' } | { kind: 'reopen' } | { kin
 export function RksSoaPage() {
   const admin = useIsAdmin()
   const nvocc = useCompanyKind() === 'kinetic'
-  const md = useMdView() // Company settings do not open there
   const { agentId = '', month: ym = '' } = useParams()
   const [params, setParams] = useSearchParams()
   const detail = params.get('sheet') === 'detailed'
@@ -167,7 +165,7 @@ export function RksSoaPage() {
           {!s.invoice && t.to_invoice > 0 && s.missing.length > 0 && (
             <div className="rounded-card border border-warning/40 bg-chip-customs-bg px-4 py-3 text-chip-customs-fg" data-testid="soa-missing">
               <p className="font-semibold">Missing before it can be made:</p>
-              <ul className="mt-1 list-disc space-y-0.5 pl-5">{s.missing.map((x) => <li key={x}>{x} {/LUT/.test(x) ? (md ? <b className="font-semibold">Siddharth or Ameya can do this.</b> : <Link className="font-semibold underline" to="/settings?tab=company">Company settings</Link>) : /country/i.test(x) ? <Link className="font-semibold underline" to={`/agents/${agentId}`}>Agent's page</Link> : null}</li>)}</ul>
+              <ul className="mt-1 list-disc space-y-0.5 pl-5">{s.missing.map((x) => <li key={x}>{x} {/country/i.test(x) ? <Link className="font-semibold underline" to={`/agents/${agentId}`}>Agent's page</Link> : null}</li>)}</ul>
             </div>
           )}
           {!s.invoice && t.to_invoice > 0 && !s.agent.address && <p className="text-[12px] text-text-muted">The agent's address is blank too. The debit note can be made, but it will show no address.</p>}

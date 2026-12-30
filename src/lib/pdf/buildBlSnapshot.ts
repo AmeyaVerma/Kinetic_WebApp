@@ -76,6 +76,8 @@ export function buildBlSnapshot({
     partyAddresses?: Record<string, string>
     /** Fleet size-type by container number ("20HD"). */
     fleetTypes?: Record<string, string>
+    /** siddharth, 30 Dec: place of issue is Mumbai for an Indian port of loading, else the port of loading */
+    polInIndia?: boolean
   }
 }): BlSnapshot {
   const lines = containerLines(booking)
@@ -163,7 +165,7 @@ export function buildBlSnapshot({
       // Kinetic's BLs leave Mode / Means of Transport empty.
       modeOfTransport: '',
       // The place prints from the draft on, as on Kinetic's draft BLs. The date of issue is the shipped on board date: any BL but a Draft shows it as soon as it is known.
-      placeAndDateOfIssue: [placeOf(booking.pol) || company.place_of_issue, issuedAt || blType !== 'Draft' ? fmtDate(booking.shippedOnBoard || issuedAt) : '']
+      placeAndDateOfIssue: [kinetic.polInIndia ? 'MUMBAI' : placeOf(booking.pol) || company.place_of_issue, issuedAt || blType !== 'Draft' ? fmtDate(booking.shippedOnBoard || issuedAt) : '']
         .filter(Boolean)
         .join(' '),
       kl: klCargo({

@@ -31,7 +31,7 @@ create function public.guard_invoice_party_company() returns trigger language pl
 begin
   if tg_op = 'UPDATE' and new.party_id is not distinct from old.party_id and new.tenant_id is not distinct from old.tenant_id then return new; end if; -- saving an invoice writes the same party again
   if new.party_id is not null and exists (select 1 from public.parties p where p.id = new.party_id and p.tenant_id <> new.tenant_id) then
-    raise exception 'That party is in the list of another company. Pick the party again from this company''s list.' using errcode = 'restrict_violation';
+    raise exception 'That party does not exist in the master. Choose it from the list, or add it to the master first.' using errcode = 'restrict_violation';
   end if;
   return new;
 end $f$;

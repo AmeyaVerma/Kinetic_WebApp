@@ -1,4 +1,5 @@
 import type { EditorLine, TaxType } from './invoiceCalc'
+import { isOceanLine } from './freightSell'
 
 /**
  * What the person making an invoice is told beside the field, while typing (package 063). Pure rules, no database. Nothing here stops a save or a send: the lines point out,
@@ -35,11 +36,17 @@ export function rateHint(ex: number, bank: BankRate | null | undefined, date: st
   return { text: say.replace(/^b/, 'B'), warn: false }
 }
 
+/** What a line may carry (siddharth, 30 Dec: GST is 18% in total, IGST or CGST and SGST together); the database says the same (_gst_ok, SQL 4054). `also`: the rates of the invoice a note is against. */
+export function gstChoices(name: string, sez: boolean, also: number[] = []): number[] {
+  const out = [18]
+  if (isOceanLine(name)) out.push(5)
+  if (sez || /reimburs|customs? duty|\b(HMF|MPF)\b/i.test(name)) out.push(0)
+  return [...new Set([...out, ...also])]
+}
+
 export function gstHint(l: Pick<EditorLine, 'name' | 'gstRate'>, taxType: TaxType, sez: boolean): string {
   if (sez || taxType === 'ZERO_RATED_LUT' || !l.name.trim()) return ''
-  if (isMainFreight(l.name)) return l.gstRate === 5 ? '' : `GST ${plain(l.gstRate)}%. Freight is 5%`
-  if (l.gstRate === 18 || /reimburs|customs? duty/i.test(l.name)) return ''
-  return l.gstRate ? `GST ${plain(l.gstRate)}%. Usually 18%` : 'No GST. Usually 18%'
+  return gstChoices(l.name, sez).includes(l.gstRate) ? '' : `GST is 18%, not ${plain(l.gstRate)}%`
 }
 
 export const zeroRate = (l: Pick<EditorLine, 'name' | 'rate'>): boolean => !!l.name.trim() && !(l.rate > 0)
