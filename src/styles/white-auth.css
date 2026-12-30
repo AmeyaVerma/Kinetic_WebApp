@@ -17,6 +17,10 @@ html :is(.sd-auth, .sd-pick) {
 html .sd-auth[data-brand='rks'] { --lq-1: 8, 63, 180; --lq-2: 214, 52, 42; --lq-3: 59, 111, 224; --wa-link: #083FB4; --wa-shade: 8, 63, 180; }
 html .sd-auth[data-brand='kinetic'] { --lq-1: 15, 118, 110; --lq-2: 45, 212, 191; --lq-3: 56, 182, 206; --wa-link: #0F766E; --wa-shade: 15, 118, 110; }
 html .sd-auth[data-brand='fedrex'] { --lq-1: 220, 60, 38; --lq-2: 245, 158, 11; --lq-3: 239, 90, 50; --wa-link: #A8321F; --wa-shade: 200, 70, 30; }
+/* a company's card in the chooser: that company's own colours */
+html .sd-pick .chooser-card[data-co='rks'] { --lq-1: 8, 63, 180; --lq-2: 214, 52, 42; --lq-3: 59, 111, 224; --wa-shade: 8, 63, 180; }
+html .sd-pick .chooser-card[data-co='kinetic'] { --lq-1: 15, 118, 110; --lq-2: 45, 212, 191; --lq-3: 56, 182, 206; --wa-shade: 15, 118, 110; }
+html .sd-pick .chooser-card[data-co='fedrex'] { --lq-1: 220, 60, 38; --lq-2: 245, 158, 11; --lq-3: 239, 90, 50; --wa-shade: 200, 70, 30; }
 html.dark:not(#x) :is(.sd-auth, .sd-pick) {
   background: var(--wa-page);
   --wa-page: #08090D; --wa-card: #10131A; --wa-ink: #F7F8FA; --wa-mut: #A3ABB9; --wa-line: rgba(255, 255, 255, .12);
@@ -35,23 +39,14 @@ html:not(#x) :is(.sd-auth, .sd-pick)::after { display: none; }
 html:not(.dark) :is(.sd-auth, .sd-pick) .sx { filter: saturate(1.5) brightness(.9); } /* the season's lights, on white */
 
 /* ── the liquid ── */
-.lq { position: absolute; inset: 0; overflow: hidden; border-radius: inherit; pointer-events: none; opacity: .34; transition: opacity 700ms cubic-bezier(.2, .7, .2, 1); z-index: 0; }
-.lq > i { position: absolute; inset: 0; display: block; will-change: transform; }
-.lq b { position: absolute; display: block; border-radius: 50%; }
-.lq-wash { left: -30%; top: -42%; width: 150%; height: 96%; background: radial-gradient(closest-side, rgba(var(--lq-3), .62), rgba(var(--lq-3), .26) 55%, rgba(var(--lq-3), 0)); filter: blur(18px); animation: lq-a 17s ease-in-out infinite alternate; }
-.lq-second { right: -46%; top: 6%; width: 110%; height: 74%; background: radial-gradient(closest-side, rgba(var(--lq-2), .55), rgba(var(--lq-2), 0)); filter: blur(22px); animation: lq-b 21s ease-in-out infinite alternate; }
-/* the bright bend: a ring of the deep colour around a clear, light middle */
-.lq-band { right: -78%; bottom: -34%; width: 150%; aspect-ratio: 1; filter: blur(13px); animation: lq-c 19s ease-in-out infinite alternate;
-  background: radial-gradient(closest-side, rgba(255, 255, 255, .95) 0 46%, rgba(var(--lq-2), .42) 58%, rgba(var(--lq-1), .86) 72%, rgba(var(--lq-3), .34) 84%, rgba(var(--lq-3), 0) 98%); }
-html.dark .lq-band { background: radial-gradient(closest-side, rgba(16, 19, 26, .9) 0 46%, rgba(var(--lq-2), .42) 60%, rgba(var(--lq-1), .9) 72%, rgba(var(--lq-3), .3) 85%, rgba(var(--lq-3), 0) 98%); }
-@keyframes lq-a { to { transform: translate(9%, 7%) scale(1.08); } }
-@keyframes lq-b { to { transform: translate(-10%, -9%) scale(1.12); } }
-@keyframes lq-c { to { transform: translate(-7%, -8%) scale(1.05); } }
-.sd-auth-card .lq { opacity: .8; }
-.chooser-card:is(:hover, [data-keys] :focus-visible) .lq { opacity: 1; }
-@media (hover: none) { .chooser-card .lq { opacity: .6; } }
-@media (prefers-reduced-motion: reduce) { .lq b { animation: none; } }
-html.reduce-motion .lq b { animation: none; }
+.lq { position: absolute; inset: 0; overflow: hidden; border-radius: inherit; pointer-events: none; z-index: 0; }
+.lq canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; opacity: 0; transition: opacity 600ms ease; }
+.lq.is-live canvas { opacity: 1; }
+/* the still picture: before the liquid is drawn, and for good on a browser that cannot draw it */
+.lq::before { content: ''; position: absolute; inset: 0; transition: opacity 600ms ease;
+  background: radial-gradient(90% 80% at 95% 5%, rgba(var(--lq-1), .5), rgba(var(--lq-2), .28) 45%, rgba(var(--lq-3), 0) 100%); }
+.lq.is-live::before { opacity: 0; }
+@media print { .lq { display: none; } }
 
 /* ── headline ── */
 html .sd-auth .sd-auth-head h1, html .sd-pick .sd-pick-hero h1 {
@@ -85,8 +80,7 @@ html.reduce-motion:not(#x) .sd-pick .chooser-card:not([aria-disabled='true']):is
 
 /* ── the chooser's cards ── */
 html .sd-pick .sd-pick-name { color: var(--wa-ink); font-size: 21px; font-weight: 620; letter-spacing: -.03em; }
-html .sd-pick .sd-pick-type { color: var(--wa-mut); }
-html .sd-pick .chooser-card:is(:hover, [data-keys] :focus-visible) .sd-pick-type { color: var(--wa-ink); } /* readable when the deep colour runs under it */
+html .sd-pick .sd-pick-type { color: var(--wa-ink); } /* readable where the deep colour runs under it */
 html .sd-pick .sd-pick-big { font-size: 50px; font-weight: 640; line-height: 1; letter-spacing: -.055em; font-variant-numeric: tabular-nums; }
 html .sd-pick .sd-pick-last { background: rgba(255, 255, 255, .8); color: var(--wa-ink); border: 1px solid var(--wa-line); }
 html.dark .sd-pick .sd-pick-last { background: rgba(12, 15, 22, .7); }

@@ -10,7 +10,6 @@ import { glowClock } from '../lib/glowClock'
 import { SignInHold } from '../components/ui/SignInHold'
 import { ThemeMoonButton } from '../components/layout/ThemeToggle'
 import { ShippingDeskLogo } from '../components/brand/ShippingDeskLogo'
-import { useLiquid } from '../lib/liquid'
 import { Liquid } from '../components/ui/Liquid'
 import { reducedMotion } from '../components/ui/motion'
 import { applySavedTheme } from '../lib/themePref'
@@ -154,7 +153,6 @@ export function CompanyChooserPage() {
     }, 520)
   }
 
-  useLiquid(row, cards.length)
   // the ring around the card in focus: from the first Tab or arrow key on
   const [keys, setKeys] = useState(false)
   useEffect(() => {
@@ -219,6 +217,7 @@ export function CompanyChooserPage() {
                 key={c.key}
                 type="button"
                 data-last={isLast}
+                data-co={c.kind}
                 aria-disabled={!c.live}
                 onClick={(e) => open(c, e.currentTarget)}
                 className={`chooser-card chooser-card-pearl ${settled ? '' : 'card-rise'} relative flex min-h-[176px] w-full flex-col overflow-hidden rounded-[16px] p-5 text-left md:min-h-[396px] md:w-[320px] md:p-7 ${c.live ? 'cursor-pointer' : 'cursor-default'} ${c.locked ? 'opacity-60 grayscale' : ''} ${picked === c.key ? 'picked' : ''}`}
