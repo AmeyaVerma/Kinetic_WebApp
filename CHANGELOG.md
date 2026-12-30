@@ -2,6 +2,16 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 30 Dec 2026: the fixes from the full test of 28 Dec
+
+Built in Kin/Rks Dev (`kr/099`). RKS and Kinetic.
+
+- **099** The approved fixes of `kr/060` to `kr/077`, without the seven that were turned down, and the rules of 30 Dec: GST 18% or 5% in total, never more; a credit note needs an Admin's yes; NVOCC sell is per container; a booking without its purchase invoice, or with a box still on the ship, cannot be closed; sizes are written 1x40'. The list is in `docs/release/kr-099-approved-fixes.md`.
+
+**Live steps:** SQL 4027 to 4032, 4035 to 4042 and 4054 in this order, then the website.
+
+**Roll back:** revert the merge commit of `kr/099`, then `4054_undo.sql` if the database part has to go too (it stops when data was already typed).
+
 ## 30 Dec 2026: TDS declarations: three days, checked on upload, and a card for what is pending
 
 Built in Kin/Rks Dev (`kr/102`). RKS and Kinetic.
