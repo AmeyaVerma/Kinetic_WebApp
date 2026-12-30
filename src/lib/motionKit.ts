@@ -170,10 +170,10 @@ export function installMotion() {
       if (nav && old) slideBetween(old.getBoundingClientRect(), () => { const a = nav.querySelector('.rks-nav-link.is-active') as HTMLElement | null; return a && a !== old ? a : null })
     }
   }, true)
-  // C1: a checkbox the person ticks pops once (not on untick, not for boxes that load ticked)
+  // C1: a checkbox or a round choice the person ticks springs once, with a ring, all three companies (styles/satisfy.css) (not on untick, not for boxes that load ticked)
   document.addEventListener('change', (e) => {
     const box = e.target as HTMLInputElement | null
-    if (!box || box.tagName !== 'INPUT' || box.type !== 'checkbox' || !box.checked || !rksMotionOn()) return
-    replay(box, 'm-check-pop', 300)
+    if (!box || box.tagName !== 'INPUT' || (box.type !== 'checkbox' && box.type !== 'radio') || !box.checked) return
+    replay(box, 'm-tick', 480)
   }, true)
 }
