@@ -41,9 +41,18 @@ export function containerNumberProblem(raw: string): string | null {
   return check === Number(no[10]) ? null : `The check digit should be ${check} (ISO 6346). Check the number.`
 }
 
+/** "20GP" -> "20' GP", as the certificate prints it */
+export const boxSize = (s: string | null | undefined) => String(s ?? '').trim().replace(/^(\d{2})\s*(?:ft|')?\s*([A-Za-z]*)$/i, (_, n: string, t: string) => `${n}'${t ? ` ${t.toUpperCase()}` : ''}`)
 /** Container grid heading: "13 × 20' GP", or a mixed list such as "10 × 20' GP, 3 × 40' HC". */
 export function containersHeading(cs: { size: string }[]): string {
   const counts = new Map<string, number>()
   for (const c of cs) { const k = c.size.trim() || 'container'; counts.set(k, (counts.get(k) ?? 0) + 1) }
   return Array.from(counts).map(([k, n]) => `${n} × ${k}`).join(', ')
+}
+
+/** The freight certificate's words: the rate per container, when all its lines have one rate; else none. */
+export function rateWords(freight: { rate: string }[], inWords: (n: number, cur: string) => string): string {
+  const rates = new Set(freight.map((r) => Number(r.rate.replace(/,/g, ''))))
+  const [one] = rates
+  return rates.size === 1 && one > 0 ? certificateWords(inWords(one, 'USD')).replace(/ Only$/, ' per container') : ''
 }

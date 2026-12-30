@@ -4,8 +4,8 @@ import { C, CW, Footer, Grid, LH, Letterhead, PAGE_PAD, Section, Table, TitleRow
 import { FitText } from '../components/FitText'
 
 /**
- * The Cargo Arrival Notice and the Freight Certificate, built to the formats approved by Siddharth on 28 Nov 2026
- * (docs/rks/documents/CAN_v2.pdf and FreightCertificate_v2.pdf). The only difference from the approval copies is that the
+ * The Cargo Arrival Notice, built to the format approved by Siddharth on 28 Nov 2026 (docs/rks/documents/CAN_v2.pdf); the Freight Certificate
+ * stands in FreightCertDocument.tsx, on the invoice's format. The only difference from the approval copies is that the
  * "FORMAT SAMPLE DATA" watermark is not printed. Neither document is signed (they say so). Every value comes from the payload.
  */
 export interface DocCommon {
@@ -37,10 +37,11 @@ export interface FcPayload extends DocCommon {
   bl_no: string; bl_date: string; vessel_voyage: string; pol: string; pod: string; goods: string
   containers: { no: string; size: string }[]
   containers_heading: string
-  freight: { description: string; basis: string; qty: string; currency: string; rate: string; amount: string }[]
+  /** siddharth, 30 Dec 2026: the freight per container only. The certificate never carries a quantity, an amount or a total. */
+  freight: { description: string; basis: string; currency: string; rate: string }[]
   terms: string
-  total: string
   currency: string
+  /** the rate per container in words, when there is one rate */
   words: string
 }
 
@@ -175,86 +176,6 @@ export function CanDocument({ p, f, logo, lay }: { p: CanPayload; f: Fonts; logo
         </View>
 
         <Footer w={w} left={`Registered office: ${c.registeredOffice}`} right={p.number} />
-      </Page>
-    </Document>
-  )
-}
-
-export function FreightCertDocument({ p, f, logo }: { p: FcPayload; f: Fonts; logo: string | null }) {
-  const w = weightOf(f)
-  const c = p.company
-  const rows: { no: string; size: string }[][] = []
-  for (let i = 0; i < p.containers.length; i += 4) rows.push(p.containers.slice(i, i + 4))
-  return (
-    <Document title={`Freight Certificate ${p.number}`} author={c.legalName}>
-      <Page size="A4" style={{ ...PAGE_PAD, ...w(400), fontSize: sz(9), color: C.ink, lineHeight: LH }}>
-        <Letterhead c={c} logo={logo} w={w} />
-        <TitleRow w={w} title="FREIGHT CERTIFICATE" sub="Issued for customs assessment and documentary purposes"
-          refs={[['Certificate no.', p.number], ['Date of issue', p.issue_date], [firmOf(c).job, p.job_no], ['Revision', p.revision_label]]} />
-        <Text style={{ ...w(700), marginTop: px(4) }}>To whom it may concern</Text>
-
-        <Section title="1. Parties" w={w} top={11}>
-          <Grid w={w} cols={2} cells={[
-            { k: 'Shipper', node: <PartyCell label="" name={p.shipper_name} lines={[p.shipper_address]} w={w} /> },
-            { k: 'Consignee', node: <PartyCell label="" name={p.consignee_name} lines={[p.consignee_address]} w={w} /> },
-          ]} />
-        </Section>
-
-        <Section title="2. Shipment" w={w} top={11}>
-          <Grid w={w} cols={3} cells={[
-            { k: 'Bill of lading no.', v: dash(p.bl_no) },
-            { k: 'B/L date (shipped on board)', v: dash(p.bl_date) },
-            { k: 'Vessel / voyage', v: dash(p.vessel_voyage) },
-            { k: 'Port of loading', v: dash(p.pol) },
-            { k: 'Port of discharge', v: dash(p.pod) },
-            { k: 'Description of goods', v: dash(p.goods) },
-          ]} />
-        </Section>
-
-        <Section title={`3. Containers (${p.containers_heading})`} w={w} top={11}>
-          <View style={{ borderWidth: 0.75, borderColor: C.line, borderStyle: 'solid', borderRadius: 3, overflow: 'hidden' }}>
-            {rows.map((row, ri) => (
-              <View key={ri} wrap={false} style={{ flexDirection: 'row' }}>
-                {[0, 1, 2, 3].map((ci) => {
-                  const k = row[ci]
-                  const n = ri * 4 + ci + 1
-                  return (
-                    <View key={ci} style={{ width: '25%', flexDirection: 'row', paddingVertical: px(3), paddingHorizontal: px(7), borderRightWidth: ci === 3 ? 0 : 0.75, borderRightColor: C.line, borderRightStyle: 'solid', borderBottomWidth: ri === rows.length - 1 ? 0 : 0.75, borderBottomColor: C.line, borderBottomStyle: 'solid' }}>
-                      {k && <Text style={{ color: C.muted, width: px(18) }}>{n}</Text>}
-                      {k && <FitText bw={cellW(4) - px(18)} fs={sz(9)} style={{ flex: 1 }}>{k.no}</FitText>}
-                    </View>
-                  )
-                })}
-              </View>
-            ))}
-          </View>
-        </Section>
-
-        <Section title="4. Freight" w={w} top={11}>
-          <Table w={w}
-            cols={[
-              { label: 'Description', w: '38%' }, { label: 'Basis', w: '20%' }, { label: 'Qty', w: '8%', right: true },
-              { label: 'Cur.', w: '8%' }, { label: 'Rate', w: '12%', right: true }, { label: 'Amount', w: '14%', right: true },
-            ]}
-            rows={p.freight.map((r) => [r.description, r.basis, r.qty, r.currency, r.rate, r.amount])}
-            total={[`Total ocean freight (${p.terms || '—'})`, '', '', '', '', `${p.currency} ${p.total}`]} />
-          <FitText bw={CW} fs={sz(9)} wrap={false} style={{ ...w(600), marginTop: px(3) }}>{p.words}</FitText>
-          <Text style={note(w)}>Freight only. Excludes origin and destination local charges, insurance and duties.</Text>
-        </Section>
-
-        <View wrap={false} style={{ marginTop: px(12), paddingVertical: px(8), paddingHorizontal: px(10), backgroundColor: C.soft, borderRadius: 3, borderLeftWidth: px(3), borderLeftColor: C.blue, borderLeftStyle: 'solid' }}>
-          <Text>We certify that the ocean freight stated above was charged for the carriage of the above containers under the bill of lading stated, and that these details are true and correct as per our records. This certificate is issued at the request of the consignee for customs clearance and documentary purposes only, and carries no other liability.</Text>
-        </View>
-
-        <View wrap={false} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', marginTop: px(18) }}>
-          <View style={FOOT_STYLE}>
-            <Text style={w(700)}>For {firmOf(c).name}</Text>
-            <FitText bw={FOOT_W} style={note(w)}>Issued by: {p.issued_by} · {p.issued_at}</FitText>
-          </View>
-          <Text style={note(w)}>Computer-generated certificate. No signature required.</Text>
-        </View>
-
-        <Footer w={w} left={`Verify this certificate: ${c.email}, quoting the certificate no.`} right={p.number} />
       </Page>
     </Document>
   )
