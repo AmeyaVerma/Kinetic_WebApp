@@ -79,7 +79,8 @@ assert.deepEqual([fuel([b2('A', '20GP')], teuAd('per TEU')), fuel([b2('A', '40HC
 const picks = (boxes, addons) => tariffCharges('T', { lines: [], addons, boxes, names: (c) => c }).filter((c) => c.code !== 'handling').map((c) => [c.qty, c.rate])
 assert.deepEqual([picks([{ size: '40HC' }], teuAd('per TEU')), picks([{ size: '20GP' }, { size: '40HC' }], teuAd('per TEU')), picks([{ size: '40HC' }], teuAd('per container')), picks([{ size: '40HC' }], teuAd('per TEU', at40))], [[[2, 10]], [[1, 10], [2, 10]], [[1, 10]], [[1, 15]]])
 // outside Maharashtra is only IGST: by the GSTIN, without one by the state
-const { gstModeFor, gstPlace } = await import('../../src/lib/cfs/gst.ts')
+const { gstModeFor, gstPlace, supplyPlace } = await import('../../src/lib/cfs/gst.ts')
 assert.deepEqual([['27AAA', 'Gujarat'], ['24AAA', 'Maharashtra'], [null, 'Gujarat'], ['', ' maharashtra '], [null, 'Maharashtra (27)'], [null, 'MH'], [null, null], ['URP', 'Goa']].map(([g, s]) => gstModeFor(g, s)), ['intra', 'inter', 'inter', 'intra', 'intra', 'intra', 'intra', 'inter'])
 assert.equal(gstPlace(null, ' '), 'unknown')
+assert.deepEqual([['24AAA', null], ['24AAA', 'Gujarat'], [null, 'Rajasthan'], [null, null], ['27AAA', 'Maharashtra (27)'], [null, 'Somewhere']].map(([g, s]) => supplyPlace(g, s)), ['Gujarat (24)', 'Gujarat (24)', 'Rajasthan (08)', 'Maharashtra (27)', 'Maharashtra (27)', 'Somewhere'])
 console.log('cfs tariff: ok')

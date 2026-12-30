@@ -25,7 +25,7 @@ import { SalePurchase } from '../../components/cfs/FxPurchase'
 import { SMALL, toReceive } from '../../lib/cfs/money'
 import { nextNumber, seriesKey } from '../../lib/cfs/numbers'
 import { mergeSameItems } from '../../lib/cfs/mergeLines'
-import { gstModeFor, gstPlace } from '../../lib/cfs/gst'
+import { gstModeFor, gstPlace, supplyPlace } from '../../lib/cfs/gst'
 import { jobTariff, storageFor, tariffCharges, tariffRate, type TTariff } from '../../lib/cfs/tariff'
 import { Modal } from '../../components/ui/Modal'
 import { Chip } from '../../components/cfs/ui'
@@ -106,16 +106,15 @@ export function CfsInvoicePage() {
 
   const pickParty = (pid: string) => {
     const c = customers.rows.find((x) => x.id === pid)
-    const g = (c?.gstin ?? '').slice(0, 2)
-    setF((p) => ({ ...p, party: pid, branch: '', ...(c ? { gst_mode: gstModeFor(c.gstin, c.state), place: c.state ? `${c.state}${g ? ` (${g})` : ''}` : p.place } : {}) }))
+    setF((p) => ({ ...p, party: pid, branch: '', ...(c ? { gst_mode: gstModeFor(c.gstin, c.state), place: supplyPlace(c.gstin, c.state) } : {}) }))
   }
   const pickBranch = (bid: string) => {
-    const b = branches.rows.find((x) => x.id === bid); const g = (b?.gstin || party?.gstin || '').slice(0, 2); const st = b?.state || party?.state
-    setF((p) => ({ ...p, branch: bid, gst_mode: p.gst_mode === 'none' ? 'none' : gstModeFor(b?.gstin || party?.gstin, st), place: st ? `${st}${g ? ` (${g})` : ''}` : p.place }))
+    const b = branches.rows.find((x) => x.id === bid); const st = b?.state || party?.state
+    setF((p) => ({ ...p, branch: bid, gst_mode: p.gst_mode === 'none' ? 'none' : gstModeFor(b?.gstin || party?.gstin, st), place: supplyPlace(b?.gstin || party?.gstin, st) }))
   }
   const taxPlace = party ? gstPlace(branch?.gstin || party.gstin, branch?.state || party.state) : null
   // a customer added here, or an older draft: outside Maharashtra is IGST at once
-  useEffect(() => { if ((isNew || editing) && taxPlace === 'outside' && f.gst_mode === 'intra') setF((p) => ({ ...p, gst_mode: 'inter', place: p.place === 'Maharashtra (27)' && party?.state ? party.state : p.place })) }, [isNew, editing, taxPlace, f.gst_mode]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if ((isNew || editing) && taxPlace === 'outside' && f.gst_mode === 'intra') setF((p) => ({ ...p, gst_mode: 'inter', place: p.place === 'Maharashtra (27)' ? supplyPlace(branch?.gstin || party?.gstin, branch?.state || party?.state) : p.place })) }, [isNew, editing, taxPlace, f.gst_mode]) // eslint-disable-line react-hooks/exhaustive-deps
   // earlier invoices of this job order (Sandesh, 27 Dec: a box that leaves after the billed date gets a second invoice for the extra days and anything done since)
   const earlier = jo ? invs.rows.filter((i) => i.job_order_id === jo.id && i.status !== 'cancelled' && !i.deleted_at && i.id !== (editing ? inv?.id : '')) : []
   /** all lines from the tariff; with `storageOnly` (the delivery date changed) only the storage lines and the container days */
