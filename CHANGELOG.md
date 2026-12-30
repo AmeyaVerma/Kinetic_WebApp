@@ -2,6 +2,16 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## (waiting for approval) Freight certificate for Kinetic NVOCC imports
+
+Built in Kin/Rks Dev (`kr/111`). Kinetic only.
+
+- **111** NVOCC import bookings make a freight certificate in the window freight forwarding has: draft, PDF, Word, issue, re-issue with the older versions kept. It stands at the arrival notice step of Lifecycle and in the More menu. The freight is the Sell the Admins entered, on NVOCC and on freight forwarding, and is not typed over; without a Sell in USD no certificate is issued. Both use one number series. Kinetic's papers in the RKS format print the logo in its own shape. Container sizes on a freight certificate are written 20' GP, RKS too.
+
+**Live steps:** SQL 4062, then the website.
+
+**Roll back:** revert the merge commit of `kr/111`, then `4062_undo.sql`.
+
 ## 30 Dec 2026: ODeX's HBL Excel, filled from the HBL
 
 Built in Kin/Rks Dev (`kr/108`). RKS and Kinetic freight forwarding, sea imports.

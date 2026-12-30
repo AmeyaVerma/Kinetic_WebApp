@@ -1,0 +1,42 @@
+-- SQL 4062: the freight certificate of a Kinetic NVOCC import. The freight is the Sell and nothing else; numbers, revisions, drafts, who may. Nothing is kept.
+begin;
+\ir ../payments/people.sql
+insert into k_ select 'b', id, booking_ref from public.bookings b where tenant_id = pg_temp.co('kinetic') and module = 'nvocc' and direction = 'Import' and not coalesce(cancelled, false) and not exists (select 1 from public.invoices i where i.booking_id = b.id) order by created_at desc limit 1;
+insert into k_ select 'x', id, booking_ref from public.bookings b where tenant_id = pg_temp.co('kinetic') and module = 'nvocc' and direction = 'Export' and not coalesce(cancelled, false) order by created_at desc limit 1;
+set local session_replication_role = replica;
+delete from public.booking_charges where booking_id = pg_temp.id('b'); update public.bookings set freight_terms = 'Prepaid', container_qty = 2 where id = pg_temp.id('b');
+insert into public.booking_charges (tenant_id, booking_id, charge_name, type, amount, currency) values (pg_temp.co('kinetic'), pg_temp.id('b'), 'OCEAN FREIGHT', 'buy', 777, 'USD');
+insert into storage.objects (bucket_id, name) values ('generated-documents', pg_temp.id('b')::text || '/freight_cert/1.pdf');
+delete from public.document_sequences where tenant_id = pg_temp.co('kinetic') and series = 'rks_fc';
+set local session_replication_role = origin;
+create function pg_temp.f() returns jsonb language sql as $$ select public.kl_cert_freight(pg_temp.id('b')) $$;
+create function pg_temp.pay(p_no text, p_amount text) returns jsonb language sql as $$ select jsonb_build_object('number', p_no, 'bl_no', 'TESTBL1', 'containers', '[{"no":"TEST0000001","size":"20'' GP"}]'::jsonb, 'terms', 'Prepaid', 'currency', 'USD', 'total', p_amount, 'freight', jsonb_build_array(jsonb_build_object('amount', p_amount))) $$;
+create function pg_temp.go(p_no text, p_rev int, p_amount text, p_file text default '1') returns text language sql as $$ select public.kl_cert_issue(pg_temp.id('b'), p_no, p_rev, pg_temp.pay(p_no, p_amount), pg_temp.id('b')::text || '/freight_cert/' || p_file || '.pdf', 'TEST.pdf') $$;
+
+select pg_temp.be('chi');
+select pg_temp.yes('no Sell: said, and the buy is not used', pg_temp.f() ->> 'problem' like 'The Sell is not entered%' and pg_temp.f()::text !~ '777');
+select pg_temp.no('select pg_temp.go(public.kl_cert_state(pg_temp.id(''b'')) ->> ''number'', 0, ''777.00'')', 'Sell is not entered');
+select pg_temp.back(); set local session_replication_role = replica;
+insert into public.booking_charges (tenant_id, booking_id, charge_name, type, amount, per_box, currency) values (pg_temp.co('kinetic'), pg_temp.id('b'), 'OCEAN FREIGHT', 'sell', 2100, 1050, 'USD'), (pg_temp.co('kinetic'), pg_temp.id('b'), 'DOCUMENT CHARGES', 'sell', 50, null, 'USD');
+set local session_replication_role = origin; select pg_temp.be('chi');
+select pg_temp.yes('the Sell per container, no other charge', pg_temp.f() -> 'lines' = '[{"qty":2.00,"rate":1050,"amount":2100.00,"per_box":true}]'::jsonb and (pg_temp.f() ->> 'amount')::numeric = 2100);
+select pg_temp.yes('the first number', public.kl_cert_state(pg_temp.id('b')) ->> 'number' ~ '^KL/FC/20\d\d-\d\d/0001$');
+create temp table n_ as select public.kl_cert_state(pg_temp.id('b')) ->> 'number' no;
+select pg_temp.no(format('select pg_temp.go(%L, 0, ''2,000.00'')', (select no from n_)), 'is the Sell of the booking, USD 2,100.00');
+select pg_temp.no(format('select pg_temp.go(%L, 0, ''2,100.00'', ''2'')', (select no from n_)), 'did not finish uploading');
+select pg_temp.no('select pg_temp.go(''KL/FC/9'', 0, ''2,100.00'')', 'moved on');
+select public.kl_cert_draft(pg_temp.id('b'), '{"goods":"TEST"}');
+select pg_temp.eq('a draft is kept', public.kl_cert_state(pg_temp.id('b')) #>> '{draft,payload,goods}', 'TEST'::text);
+select pg_temp.eq('issued', pg_temp.go((select no from n_), 0, '2,100.00'), (select no from n_));
+select pg_temp.yes('the draft is gone, the next is revision 1 of the same number', (select x ->> 'draft' is null and x ->> 'number' = (select no from n_) and x ->> 'revision' = '1' and (x ->> 'existing')::boolean from public.kl_cert_state(pg_temp.id('b')) x));
+select pg_temp.no(format('select pg_temp.go(%L, 0, ''2,100.00'')', (select no from n_)), 'moved on');
+select pg_temp.eq('re-issued', pg_temp.go((select no from n_), 1, '2,100.00'), (select no from n_));
+select pg_temp.eq('both copies are kept', (select count(*) from public.document_versions where booking_id = pg_temp.id('b') and doc_type = 'freight_cert'), 2::bigint);
+select pg_temp.no('insert into public.document_versions (booking_id, doc_type, version, snapshot) values (pg_temp.id(''b''), ''freight_cert'', 9, ''{}'')', 'from its own window');
+select pg_temp.no('select * from public.kl_doc_drafts', 'permission denied');
+select pg_temp.yes('an export has none', public.kl_cert_freight(pg_temp.id('x')) ->> 'problem' = 'A freight certificate is for imports.');
+select pg_temp.back(); set local session_replication_role = replica; update public.booking_charges set currency = 'INR' where booking_id = pg_temp.id('b') and type = 'sell' and charge_name = 'OCEAN FREIGHT'; set local session_replication_role = origin; select pg_temp.be('chi');
+select pg_temp.yes('another currency: said', pg_temp.f() ->> 'problem' like '%in INR%always in USD%');
+select pg_temp.back(); set local session_replication_role = replica; update public.booking_charges set currency = 'USD' where booking_id = pg_temp.id('b'); update public.bookings set cancelled = true where id = pg_temp.id('b'); set local session_replication_role = origin; select pg_temp.be('chi');
+select pg_temp.eq('cancelled', pg_temp.f() ->> 'problem', 'The booking is cancelled.'::text);
+rollback;

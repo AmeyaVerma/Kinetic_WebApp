@@ -3,6 +3,7 @@ import { createContext, useContext, type ReactNode } from 'react'
 import type { Fonts } from './InvoiceDocument'
 import { FitText } from '../components/FitText'
 import { measure, type FontKind } from './fitText'
+import { balancedLines } from '../kinetic/klKit'
 
 /**
  * Building blocks for the two RKS documents (Cargo Arrival Notice, Freight Certificate), translated from the approved
@@ -57,19 +58,20 @@ export const weightOf = (f: Fonts): W => (w) => (f.inter ? { fontFamily: 'Inter'
 export function Letterhead({ c, logo, w }: { c: CompanyBlock; logo: string | null; w: W }) {
   const [t1, t2] = (c.tagline || 'Your Cargo. Our Commitment.').split(/(?<=\.)\s+/)
   // the logo column is about 100pt wide (the tagline under the logo), then a 10.5pt gap
-  const bw = useContext(ContentW) - 112
+  // Kinetic's logo is wide and low (6.78 : 1) and has no tagline under it on its other papers
+  const wide = c.mark === 'KINETIC', bw = useContext(ContentW) - (wide ? 163 : 112)
   return (
     <View fixed style={{ flexDirection: 'row', alignItems: 'center', paddingBottom: px(7), borderBottomWidth: px(2.2), borderBottomColor: C.blue, borderBottomStyle: 'solid' }}>
       <View style={{ alignItems: 'center', marginRight: px(14) }}>
-        {logo ? <Image src={logo} style={{ height: px(40), width: px(40) * (535 / 184) }} /> : c.taxLine !== undefined ? null : <Text style={{ ...w(700), fontSize: sz(16), color: C.blue }}>{c.mark ?? 'RKS'}</Text>}
-        {c.taxLine === undefined && <Text style={{ ...w(700), fontSize: sz(6.6), marginTop: 2 }}>
+        {logo ? <Image src={logo} style={wide ? { height: 22, width: 149, objectFit: 'contain' } : { height: px(40), width: px(40) * (535 / 184) }} /> : c.taxLine !== undefined ? null : <Text style={{ ...w(700), fontSize: sz(16), color: C.blue }}>{c.mark ?? 'RKS'}</Text>}
+        {c.taxLine === undefined && !wide && <Text style={{ ...w(700), fontSize: sz(6.6), marginTop: 2 }}>
           <Text style={{ color: C.orange }}>{t1} </Text>
           <Text style={{ color: C.blue }}>{t2 ?? ''}</Text>
         </Text>}
       </View>
       <View style={{ flex: 1, alignItems: 'flex-end' }}>
         <FitText bw={bw} style={{ ...w(700), fontSize: sz(11), color: C.navy, textAlign: 'right', ...(c.taxLine !== undefined ? { marginBottom: 4 } : c.nameGap ? { marginBottom: c.nameGap } : {}) }}>{c.legalName}</FitText>
-        <FitText bw={bw} style={{ ...w(400), fontSize: sz(7.6), color: C.muted, textAlign: 'right' }}>{c.addressLine}</FitText>
+        {(wide ? balancedLines(c.addressLine, bw, sz(7.6), 'inter') : [c.addressLine]).map((l, i) => <FitText key={i} bw={bw} style={{ ...w(400), fontSize: sz(7.6), color: C.muted, textAlign: 'right' }}>{l}</FitText>)}
         <FitText bw={bw} style={{ ...w(400), fontSize: sz(7.6), color: C.muted, textAlign: 'right' }}>{[c.tel, c.email, c.website].filter(Boolean).join(' · ')}</FitText>
         <FitText bw={bw} style={{ ...w(400), fontSize: sz(7.6), color: C.muted, textAlign: 'right' }}>{c.taxLine ?? [`GSTIN ${c.gstin}`, `PAN ${c.pan}`, `CIN ${c.cin}`].join(' · ')}</FitText>
       </View>

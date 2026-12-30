@@ -9,7 +9,7 @@ import { amountInWords, money } from './invoiceCalc'
 import { companyKindFrom, ffRulesOn } from './company'
 import { featureOn } from './features'
 import { freightFromSell, type CertLine, type SellRow } from './docFiling'
-import { certificateWords, containersHeading, fmt3, num, totalsOf } from './ffDocMath'
+import { boxSize, certificateWords, containersHeading, fmt3, num, totalsOf } from './ffDocMath'
 import { ROLE_LABELS } from './rbac'
 import { fakeProblem, uploadProblem } from './uploadRules'
 import type { FfShipment } from './types'
@@ -390,7 +390,7 @@ export async function buildFcPayload(f: FfShipment): Promise<Omit<FcPayload, 'nu
     f.dbId ? stepDate(f.dbId, f.bookingType === 'Import' ? 'imp_on_board' : 'exp_sailed') : Promise.resolve(null),
     f.dbId ? supabase.from('ff_rate_lines').select('item_name, quantity, unit, currency, sell_rate, amount').eq('ff_shipment_id', f.dbId).ilike('item_name', '%ocean freight%') : Promise.resolve({ data: [] }),
   ])
-  const cs = containers.map((c) => ({ no: c.container_no ?? '', size: c.size_type ?? '' }))
+  const cs = containers.map((c) => ({ no: c.container_no ?? '', size: boxSize(c.size_type) }))
   const sizes = new Set(cs.map((c) => c.size.trim()).filter(Boolean))
   const freight = (((rates as { data: { item_name: string; quantity: number; unit: string; currency: string; sell_rate: number; amount: number }[] | null }).data) ?? []).filter((r) => r.currency === 'USD' && (!featureOn('freight_certificate') || Number(r.sell_rate) > 0)).map((r) => ({ // never a line of 0; the Freight Certificate is always in USD (C8): an ocean freight line in another currency does not appear on it
     description: `Ocean freight, ${titleCase(f.portOfLoading || f.origin || '')} to ${titleCase(f.destination || '')}`,

@@ -18,9 +18,10 @@ import { supabase } from '../../lib/supabaseClient'
 import { DOC_TITLE, buildGenericBody, changedFields, specOfCan, specOfFc, specOfGeneric, specToDocx, specToText, type DocKind, type DocSpec, type GenBody, type GenPayload } from '../../lib/docSpec'
 import type { CanContainer, CanPayload, FcPayload } from '../../lib/pdf/templates/RksDocuments'
 import type { CompanyBlock } from '../../lib/pdf/templates/docKit'
-import type { FfShipment } from '../../lib/types'
-import { blockReason, useFfGate } from '../../lib/kycBlock'
-import { useFfKind } from '../../lib/company'
+import type { Booking, FfShipment } from '../../lib/types'
+import { blockReason, useFfGate, useKlBookingGate } from '../../lib/kycBlock'
+import { certBody, certDraft, certFreightOf, certIssue, certState } from '../../lib/nvFreightCert'
+import { isKineticCompany, useFfKind } from '../../lib/company'
 import { noticeChanges } from '../../lib/noticeToBooking'
 import { useDataStore } from '../../store/useDataStore'
 import { toastError } from '../ui/Toast'
@@ -73,8 +74,18 @@ const DayField = ({ label, value, onChange, base, onBad }: FieldProps & { onBad:
  * Issue. A correction after issue keeps the number and becomes the next revision; the earlier PDF stays in the slot.
  */
 export function IssueDocumentDialog({ kind, shipment, onClose, onIssued }: { kind: DocKind; shipment: FfShipment; onClose: () => void; onIssued: () => void }) {
+  return <IssueWindow kind={kind} shipment={shipment} onClose={onClose} onIssued={onIssued} />
+}
+/** SQL 4062: the freight certificate of a Kinetic NVOCC import, in the same window. Its own booking table, number and file place; the freight is the Sell, locked. */
+export function NvCertDialog({ booking, onClose, onIssued }: { booking: Booking; onClose: () => void; onIssued: () => void }) {
+  const [stand] = useState(() => ({ dbId: booking.dbId, ref: booking.bookingRef ?? booking.id }) as unknown as FfShipment)
+  return <IssueWindow kind="FREIGHT_CERT" shipment={stand} nv={booking} onClose={onClose} onIssued={onIssued} />
+}
+function IssueWindow({ kind, shipment, nv, onClose, onIssued }: { kind: DocKind; shipment: FfShipment; nv?: Booking; onClose: () => void; onIssued: () => void }) {
   // 1510 (change 5): no document is issued for a customer with Partial or No KYC (unless the booking is a running one)
-  const kyc = useFfGate(shipment.dbId)
+  const ffGate = useFfGate(nv ? null : shipment.dbId), nvGate = useKlBookingGate(nv ? shipment.dbId : null), kyc = nv ? nvGate : ffGate
+  const nvRef = useRef(nv)
+  const [sellWhy, setSellWhy] = useState(''), [sellNote, setSellNote] = useState('')
   const [company, setCompany] = useState<{ block: CompanyBlock; logoUrl: string | null } | null>(null)
   const [ns, setNs] = useState<NumberState | null>(null)
   const [can, setCan] = useState<CanBody | null>(null)
@@ -89,6 +100,7 @@ export function IssueDocumentDialog({ kind, shipment, onClose, onIssued }: { kin
   const blobRef = useRef<Blob | null>(null)
   const rks = useFfKind() === 'rks'
   const certRule = useFeature('freight_certificate') // SQL 3674: RKS, and Kinetic freight
+  /** siddharth, 30 Dec: on a Kinetic certificate the freight is the Sell and is not typed over */ const lockRate = certRule && isKineticCompany()
   const isGen = kind !== 'CAN' && kind !== 'FREIGHT_CERT'
   const [previewUrl, setPreviewUrl] = useState<string | null>(null)
   const [building, setBuilding] = useState(false)
@@ -99,6 +111,18 @@ export function IssueDocumentDialog({ kind, shipment, onClose, onIssued }: { kin
 
   useEffect(() => {
     let live = true
+    const openNv = async (b: Booking) => {
+      const [co, state, sell] = await Promise.all([loadCompany(), certState(b.dbId!), certFreightOf(b.dbId!)])
+      const fresh = await certBody(b, sell), kept = (state.draft?.payload ?? state.prior ?? {}) as Partial<FcBody>
+      const body: FcBody = { ...fresh }
+      for (const k of Object.keys(fresh) as (keyof FcBody)[]) if (kept[k] !== undefined) (body as Record<string, unknown>)[k] = kept[k]
+      body.job_no = fresh.job_no; body.freight = fresh.freight // the Sell as it is today, also on a re-issue
+      if (!live) return
+      setCompany(co); setNs({ number: state.number, revision: state.revision, existing: state.existing }); setSellWhy(sell.problem ?? ''); setSellNote(sell.note ?? '')
+      if (state.draft) setNote(`Saved draft by ${state.draft.saved_by_name ?? 'staff'}, ${fmtDateTime(state.draft.saved_at)}.`)
+      setFc(body); setFb(fresh)
+    }
+    if (nvRef.current) { void openNv(nvRef.current).catch((e: unknown) => { if (live) setErr(e instanceof Error ? e.message : 'The certificate could not be opened just now. Try again.') }); return () => { live = false } }
     void (async () => {
       const [co, state, fresh] = await Promise.all([
         loadCompany(), numberState(shipment, kind),
@@ -128,7 +152,7 @@ export function IssueDocumentDialog({ kind, shipment, onClose, onIssued }: { kin
       if (kind === 'CAN' && (draft || prior)) body.free_from = ((draft?.payload ?? prior) as { free_from?: string }).free_from
       if (kind === 'FREIGHT_CERT') {
         // a draft or an earlier certificate from before the rate was entered takes it now
-        if (!(body.freight as unknown[] | undefined)?.length) body.freight = (fresh as FcBody).freight
+        if (lockRate || !(body.freight as unknown[] | undefined)?.length) body.freight = (fresh as FcBody).freight
         const o = (await certFreight(shipment)).other; if (live) setOtherCur(o)
       }
       if (!live) return
@@ -139,7 +163,7 @@ export function IssueDocumentDialog({ kind, shipment, onClose, onIssued }: { kin
       else setGen(body as unknown as GenBody)
     })()
     return () => { live = false }
-  }, [shipment, kind])
+  }, [shipment, kind, lockRate])
 
   const full = useMemo((): CanPayload | FcPayload | GenPayload | null => {
     if (!company || !ns) return null
@@ -197,7 +221,9 @@ export function IssueDocumentDialog({ kind, shipment, onClose, onIssued }: { kin
   if (kind === 'FREIGHT_CERT' && fc) {
     if (!fc.bl_no.trim()) missing.push('Bill of lading no.')
     if (fc.containers.length === 0) missing.push('At least one container')
-    if (fc.freight.length === 0 || otherCur) missing.push(certRule ? 'The sell rate in USD (an Admin enters it on the booking)' : 'An ocean freight line (add it in Rates)')
+    if (sellNote) notes.push(sellNote)
+    if (nv && sellWhy) missing.push('the Sell in USD (an Admin enters it in the Rates card on Overview)')
+    else if (fc.freight.length === 0 || otherCur) missing.push(certRule ? 'The sell rate in USD (an Admin enters it on the booking)' : 'An ocean freight line (add it in Rates)')
     if (!fc.terms) missing.push('Freight terms (Prepaid or Collect)')
   }
 
@@ -214,11 +240,11 @@ export function IssueDocumentDialog({ kind, shipment, onClose, onIssued }: { kin
     const b = bodyNow()
     if (!b || !shipment.dbId) return
     setBusy(true); setErr('')
-    const e = await saveDraft(shipment.dbId, kind, b)
+    const e = nv ? await certDraft(shipment.dbId, b) : await saveDraft(shipment.dbId, kind, b)
     setBusy(false)
     if (e) setErr(e); else { setNote('Draft saved. Nothing is numbered or locked yet.'); onIssued() }
   }
-  const discard = async () => { if (shipment.dbId) { const e = await discardDraft(shipment.dbId, kind); if (e) setErr(e); else { setNote('Draft discarded.'); onIssued() } } }
+  const discard = async () => { if (shipment.dbId) { const e = nv ? await certDraft(shipment.dbId, null) : await discardDraft(shipment.dbId, kind); if (e) setErr(e); else { setNote('Draft discarded.'); onIssued() } } }
   const download = (blob: Blob, name: string) => { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000) }
   const stem = () => `${shipment.ref.replace(/[^A-Za-z0-9]+/g, '-')}_${kind}_v${(ns?.revision ?? 0) + 1}`
   const downloadPdf = () => { if (blobRef.current) { download(blobRef.current, `${stem()}${ns?.existing ? '' : '_DRAFT'}.pdf`); logExport('pdf', `${DOC_TITLE[kind]} ${shipment.ref}`) } }
@@ -261,7 +287,7 @@ export function IssueDocumentDialog({ kind, shipment, onClose, onIssued }: { kin
     // rebuild with the issue time so the PDF carries the moment of issue
     const final = { ...full, ...commonFields(ns as NumberState, company.block) } as CanPayload | FcPayload | GenPayload
     const blob = await renderPdf(kind, final, company.logoUrl)
-    const res = await issueDocument(shipment, kind, final, blob)
+    const res = nv ? await certIssue(nv, final as FcPayload, blob) : await issueDocument(shipment, kind, final, blob)
     setBusy(false)
     if ('error' in res) { setErr(res.error); return }
     logExport('pdf', `${DOC_TITLE[kind]} ${shipment.ref}`)
@@ -369,13 +395,16 @@ export function IssueDocumentDialog({ kind, shipment, onClose, onIssued }: { kin
                     <select value={fc.terms} onChange={(e) => setF('terms')(e.target.value)} className="mt-0.5 w-full rounded-input border border-line bg-surface px-2.5 py-1.5 text-[13px] text-heading">
                       <option value="">Not set</option><option>Prepaid</option><option>Collect</option>
                     </select>
-                    <span className="mt-0.5 block text-[10px] text-muted">From the booking's MBL terms, else HBL terms</span>
+                    <span className="mt-0.5 block text-[10px] text-muted">{nv ? 'From the booking' : "From the booking's MBL terms, else HBL terms"}</span>
                   </label>
                 </div>
                 <FcContainers rows={fc.containers} onChange={(rows) => setFc({ ...fc, containers: rows })} />
                 <div>
-                  <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-muted">{certRule ? 'Freight (ocean freight only, at the sell rate)' : 'Freight (ocean freight only, from Rates)'}</p>
-                  {fc.freight.map((r, i) => (
+                  <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-muted">{lockRate ? 'Freight (from the Sell, not typed here)' : certRule ? 'Freight (ocean freight only, at the sell rate)' : 'Freight (ocean freight only, from Rates)'}</p>
+                  {lockRate && fc.freight.map((r, i) => (
+                    <p key={i} data-testid="cert-sell" className="mb-1.5 rounded-input border border-line bg-surface-2/50 px-3 py-2 text-[13px] text-heading">{r.description}<span className="block tabular-nums">{r.qty} × {r.currency} {r.rate} {r.basis.toLowerCase()} = <b>{r.currency} {r.amount}</b></span></p>
+                  ))}
+                  {!lockRate && fc.freight.map((r, i) => (
                     <div key={i} className="mb-2 grid grid-cols-6 gap-1.5">
                       <div className="col-span-3"><Field label="Description" value={r.description} onChange={(v) => setFc({ ...fc, freight: fc.freight.map((x, j) => (j === i ? { ...x, description: v } : x)) })} /></div>
                       <div className="col-span-3"><Field label="Basis" value={r.basis} onChange={(v) => setFc({ ...fc, freight: fc.freight.map((x, j) => (j === i ? { ...x, basis: v } : x)) })} /></div>
@@ -388,7 +417,7 @@ export function IssueDocumentDialog({ kind, shipment, onClose, onIssued }: { kin
                   {fc.freight.some((r) => /container/i.test(r.basis)) && fc.freight.filter((r) => /container/i.test(r.basis)).reduce((a, r) => a + Number(r.qty), 0) !== fc.containers.length && (
                     <p className="text-[11px] text-accent-orange">Check the quantity: the freight line says {fc.freight.map((r) => r.qty).join(' + ')} but {fc.containers.length} container{fc.containers.length === 1 ? ' is' : 's are'} listed above.</p>
                   )}
-                  {(fc.freight.length === 0 || otherCur) && <p className="text-[11px] text-accent-coral">{certRule ? (otherCur ? `A sell rate of this booking is in ${otherCur}. A freight certificate is always in USD, so an Admin has to enter it in USD.` : 'The sell rate is not entered on this booking yet. Ask an Admin to enter it, then open this form again.') : "No ocean freight line in this booking's Rates yet. Add one (a charge named “Ocean freight”) and reopen this form."}</p>}
+                  {nv ? sellWhy && <p className="text-[11px] text-accent-coral">{sellWhy}</p> : (fc.freight.length === 0 || otherCur) && <p className="text-[11px] text-accent-coral">{certRule ? (otherCur ? `A sell rate of this booking is in ${otherCur}. A freight certificate is always in USD, so an Admin has to enter it in USD.` : 'The sell rate is not entered on this booking yet. Ask an Admin to enter it, then open this form again.') : "No ocean freight line in this booking's Rates yet. Add one (a charge named “Ocean freight”) and reopen this form."}</p>}
                 </div>
               </>
             )}
@@ -451,7 +480,7 @@ function FcContainers({ rows, onChange }: { rows: { no: string; size: string }[]
         <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">Containers ({rows.length}) *</p>
         <button type="button" className="text-xs text-link hover:underline" onClick={() => onChange([...rows, { no: '', size: rows[rows.length - 1]?.size ?? '' }])}><Plus size={11} className="mr-0.5 inline" />Add</button>
       </div>
-      <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
+      <div className={`grid gap-1.5 ${isKineticCompany() ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-2 sm:grid-cols-3'}`}>
         {rows.map((r, i) => (
           <div key={i} className="flex items-center gap-1">
             <TextInput className="!px-2 !py-1 text-[12px]" placeholder="Container no." value={r.no} onChange={(e) => onChange(rows.map((x, j) => (j === i ? { ...x, no: e.target.value } : x)))} />
