@@ -1,7 +1,7 @@
 /**
  * What is still owed, in one place, so Finance, reports, the job order, Home and the invoice screens can never show different figures.
  *  - a customer owes the invoice total, less approved credit notes, plus approved debit notes, less what was received (cash and TDS);
- *  - we owe a vendor the bill after TDS, less what was paid; a rejected bill is owed nothing and counts nowhere.
+ *  - we owe a vendor the bill after TDS, less what was paid; a bill counts (as cost, input GST and money owed) once it is approved.
  * Pure maths, no database.
  */
 export interface DueNote { invoice_id: string | null; bill_id?: string | null; kind: 'credit' | 'debit'; status: string; amount?: number | null; gst?: number | null; total?: number | null }
@@ -26,9 +26,13 @@ export const invoiceDue = (i: DueInvoice, credits: Map<string, number>) => (i.st
 /** customer paid more than the invoice after its notes: to refund or adjust */
 export const overpaid = (i: DueInvoice, credits: Map<string, number>) => (i.status === 'issued' ? Math.max(0, r2(Number(i.paid_amount) - billedNet(i, credits))) : 0)
 
-export const billCounts = (b: Pick<DueBill, 'status'>) => b.status !== 'rejected'
+export const billCounts = (b: Pick<DueBill, 'status'>) => (b.status ?? 'approved') === 'approved'
+/** entered and not turned down: it is a bill we have, approved or not */
+export const billStands = (b: Pick<DueBill, 'status'>) => b.status !== 'rejected'
 export const billNet = (b: DueBill) => Number(b.net_payable != null && b.net_payable > 0 ? b.net_payable : b.total)
 export const billDue = (b: DueBill) => (billCounts(b) ? Math.max(0, r2(billNet(b) - Number(b.paid_amount))) : 0)
+/** what is left of a bill that may still wait for approval (its own page and the list show it; no total does) */
+export const billLeft = (b: DueBill) => (billStands(b) ? Math.max(0, r2(billNet(b) - Number(b.paid_amount))) : 0)
 
 /** Fedrex works to the rupee: less than this is paid */
 export const SMALL = 0.5

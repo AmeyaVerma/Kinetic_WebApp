@@ -4,6 +4,8 @@ import { supabase } from '../../lib/supabaseClient'
 import { useAuthStore } from '../../store/useAuthStore'
 import { fmtDate, inr, todayIso, useCfsTenant, useRows } from '../../lib/cfs/core'
 import { customerOfLine, KIND, type Advance } from '../../lib/cfs/advances'
+import { amountText } from '../../lib/cfs/checks'
+import { refAgainOk } from '../../lib/cfs/refUsed'
 import { uploadProblem } from '../../lib/uploadRules'
 import { Modal } from '../ui/Modal'
 import { Button } from '../ui/Button'
@@ -42,9 +44,10 @@ export function AdvanceForm({ of, left = 0, bankLine, onClose, onDone }: { of?: 
   const save = async () => {
     if (stopAtBadDate()) return
     setErr(null); const amount = Number(f.amount)
-    const need = [f.customer ? '' : 'the customer', amount > 0 ? '' : 'the amount', f.on ? '' : 'the date', f.ref.trim() ? '' : cash ? 'the cash receipt number' : 'the UTR or reference number', of || line || file || cash ? '' : 'the bank line or the payment advice'].filter(Boolean)
+    const need = [f.customer ? '' : 'the customer', amount > 0 ? '' : amount < 0 ? 'an amount above zero' : 'the amount', f.on ? '' : 'the date', f.ref.trim() ? '' : cash ? 'the cash receipt number' : 'the UTR or reference number', of || line || file || cash ? '' : 'the bank line or the payment advice'].filter(Boolean)
     if (need.length) { setErr(`Still needed: ${need.join(', ')}.`); return }
     if (of && amount > left + 0.005) { setErr(`Only ₹ ${inr(left)} is left of ${of.adv_no}.`); return }
+    if (!of && !(await refAgainOk('in', f.ref, f.mode))) return
     setBusy(true); let path: string | null = null
     if (file) {
       const bad = uploadProblem(file); path = `${tenant}/receipts/advances/${Date.now()}-${safeName(file.name)}`
@@ -58,12 +61,12 @@ export function AdvanceForm({ of, left = 0, bankLine, onClose, onDone }: { of?: 
   }
   return (
     <Modal open wide onClose={onClose} title={of ? `Give back from ${of.adv_no}` : 'Advance or deposit from a customer'} subtitle={of ? `${of.customer_name}. ₹ ${inr(left)} is left. This records money already sent; it sends nothing.` : 'Money received before there is an invoice. It can then pay this customer’s proformas and invoices.'}
-      footer={<div className="flex gap-2"><Button variant="secondary" onClick={onClose}>Cancel</Button><Button disabled={busy} onClick={() => void save()}>{busy ? 'Saving…' : `Save ${what}`}</Button></div>}>
+      footer={<div className="flex gap-2"><Button variant="secondary" onClick={onClose}>Cancel</Button><Button disabled={busy} onClick={() => save()}>{busy ? 'Saving…' : `Save ${what}`}</Button></div>}>
       <ErrorLine msg={err} />
       <div className="grid gap-4 sm:grid-cols-2">
         {!of && <Lab label="Customer"><Pick noun="customer" placeholder="Pick the customer…" value={f.customer} onChange={(v) => up({ customer: v })} opts={active} /></Lab>}
         {!of && <Lab label="Kind"><Select value={f.kind} onChange={(e) => up({ kind: e.target.value as 'advance' | 'deposit' })}><option value="advance">Advance (for coming invoices)</option><option value="deposit">Deposit (kept as security)</option></Select></Lab>}
-        <Lab label={of ? 'Amount given back (₹)' : 'Amount received (₹)'}><Input inputMode="decimal" value={f.amount} onChange={(e) => up({ amount: e.target.value.replace(/[^\d.]/g, '') })} /></Lab>
+        <Lab label={of ? 'Amount given back (₹)' : 'Amount received (₹)'}><Input inputMode="decimal" value={f.amount} onChange={(e) => up({ amount: amountText(e.target.value) })} /></Lab>
         <Lab label={of ? 'Date paid' : 'Date received'}><Input type="date" max={todayIso()} value={f.on} onChange={(e) => up({ on: e.target.value })} /></Lab>
         <Lab label="Mode"><Select value={f.mode} onChange={(e) => up({ mode: e.target.value })}>{MODES.map((m) => <option key={m}>{m}</option>)}</Select></Lab>
         <Lab label={cash ? 'Cash receipt no.' : 'UTR / reference no.'}><Input className="font-mono" maxLength={60} value={f.ref} onChange={(e) => up({ ref: e.target.value.toUpperCase() })} /></Lab>

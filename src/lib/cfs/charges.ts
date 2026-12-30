@@ -142,6 +142,7 @@ export function containerServices(c: SvcBox, jo: { tariff_id: string | null; jo_
     const score = (l: TLineD) => (l.delivery === want ? 4 : 0) + (l.cargo_type === (c.cargo ?? 'General') ? 2 : 0) + (l.jo_type === jo.jo_type ? 1 : l.jo_type === 'Any' ? 0.5 : 0)
     const h = [...cand].sort((a, b) => score(b) - score(a))[0]
     if (h && h.delivery !== want) notes.push(`${c.container_no}: the tariff has no "${want}" handling line for this size; "${h.delivery}" was used.`)
+    if (h && c.cargo && !/^(general|dry)$/i.test(c.cargo) && h.cargo_type !== c.cargo) notes.push(`${c.container_no} is ${c.cargo}: the tariff has no handling rate for ${c.cargo}, so the ${h.cargo_type} rate is used. Check it.`)
     push('handling', h?.rate ?? null, 1, h ? (h.rate == null ? 'no price in tariff' : '') : tid ? 'no handling line for this size in the tariff' : 'no tariff: type the rate')
     const always = ctx.defs.filter((d) => d.mandatory && d.active && d.applies_to !== 'purchase' && !BY_EVENT.includes(d.code)).map((d) => d.code)
     for (const code of new Set([...USUAL_CODES.filter((x) => price(x) != null), ...always])) done(code)
@@ -157,7 +158,7 @@ export function containerServices(c: SvcBox, jo: { tariff_id: string | null; jo_
     const parts = storageParts({ times, slabs: (ctx.slabs ?? []).filter((s) => s.tariff_id === from), from: ctx.storageFrom ?? 'after_free', free: c.free_days ?? ctx.freeDays ?? 0, total: st.total, done: paid, size: c.size, flat: ctx.storageRate ?? (from === tid ? price('storage_per_day') : null) })
     if (parts.length && from !== tid && ctx.storageName) notes.push(`Storage comes from the table "${ctx.storageName}": the customer's own tariff has no storage rate.`)
     if (parts.length && kind && !times) notes.push(`${c.container_no} is ${kind.what}: the tariff has no storage multiple for it, so the ordinary rate is used. Check it.`)
-    parts.forEach((p) => push('storage_per_day', p.rate, p.days, p.rate == null ? 'no storage rate: type it' : times ? `${times} times the 20 ft rate (${kind!.what})` : '', `${name('storage_per_day')}${p.text ? `, ${p.text}` : ''}`))
+    parts.forEach((p) => push('storage_per_day', p.rate, p.days, p.rate == null ? 'no storage rate: type it' : times ? `${times} times the 20' rate (${kind!.what})` : '', `${name('storage_per_day')}${p.text ? `, ${p.text}` : ''}`))
   }
   return { rows, notes }
 }
@@ -171,7 +172,7 @@ export function groupServices(rows: SvcRow[]): SvcLine[] {
     const k = `${r.code}|${r.label}|${mixed ? r.size : ''}|${r.rate ?? 'x'}`
     const g = out.get(k)
     if (g) { g.qty += r.qty; if (r.container_id) g.container_ids.push(r.container_id); if (r.note && !g.note) g.note = r.note }
-    else out.set(k, { code: r.code, description: `${r.label}${mixed && r.size ? ` (${r.size} ft)` : ''}`, qty: r.qty, rate: r.rate, container_ids: r.container_id ? [r.container_id] : [], note: r.note })
+    else out.set(k, { code: r.code, description: `${r.label}${mixed && r.size ? ` (${r.size}')` : ''}`, qty: r.qty, rate: r.rate, container_ids: r.container_id ? [r.container_id] : [], note: r.note })
   })
   const order = (c: string) => { const i = ['handling', 'weighment', 'risk_recovery', 'exam_below25', 'exam_above25', 'scan', 'fuel_congestion', 'storage_per_day'].indexOf(c); return i < 0 ? 7.5 : i }
   return [...out.values()].sort((a, b) => order(a.code) - order(b.code))

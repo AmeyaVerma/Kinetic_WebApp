@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { Button } from '../../components/ui/Button'
 import { Modal } from '../../components/ui/Modal'
-import { fmtDT, fmtDate, inr } from '../../lib/cfs/core'
+import { fmtDT, fmtDate } from '../../lib/cfs/core'
 import { STORAGE_TIMES, slabText, type Slab } from '../../lib/cfs/charges'
 import { Chip, Note } from '../../components/cfs/ui'
 import { None, Part, Rate, RateRows } from '../../components/cfs/Sheet'
@@ -59,7 +59,7 @@ export function TariffHistory({ all, lines, addons, slabs, onClose }: { all: Tar
 }
 /** The rows of a tariff for Excel. */
 export function sheetExport(t: Tariff, lines: TLine[], addons: TAddon[], slabs: Slab[]): (string | number | null)[][] {
-  const h = handlingRows(lines.filter((l) => l.tariff_id === t.id)); const v = (n: number | null | undefined) => (n == null ? null : inr(n))
+  const h = handlingRows(lines.filter((l) => l.tariff_id === t.id)); const v = (n: number | null | undefined) => n ?? null
   return [...h.rows.map((r) => ['Handling', r.name, v(r.by['20']), v(r.by['40'])]), ...chargeRowsOf(addons.filter((a) => a.tariff_id === t.id)).map((c) => ['Other charges', c.label, v(c.sized ? c.r20 : c.one), v(c.sized ? c.r40 : c.one)]),
     ...slabs.filter((s) => s.tariff_id === t.id).sort((a, b) => a.day_from - b.day_from).map((s) => ['Storage per day', dayName(s, t.storage_from !== 'day_one'), v(s.rate20), v(s.rate40)]), ...(t.storage_rate != null ? [['Storage per day', 'Every day after the free days', v(t.storage_rate), v(t.storage_rate)]] : []),
     ...addons.filter((a) => a.tariff_id === t.id && a.multiplier).map((a) => ['Storage multiples', a.label, a.multiplier, a.multiplier])]

@@ -1,7 +1,8 @@
 // Fedrex: what is owed, the next number of a series, the bank's file and a line's container list.   node tests/cfs/money.test.mjs
 import assert from 'node:assert/strict'
-import { billDue, billNet, creditByInvoice, invoiceDue, overpaid, toReceive, tdsOf } from '../../src/lib/cfs/money.ts'
+import { billCounts, billDue, billLeft, billNet, billStands, creditByInvoice, invoiceDue, overpaid, toReceive, tdsOf } from '../../src/lib/cfs/money.ts'
 import { nextNumber, seriesOn } from '../../src/lib/cfs/numbers.ts'
+import { sideBySide } from '../../src/lib/cfs/billSide.ts'
 import { fromEdi } from '../../src/lib/cfs/joRead.ts'
 import { isCfsEdiUpload, uploadBodyProblem } from '../../src/lib/uploadRules.ts'
 import { isoSize, readEdiTable, readEdiText } from '../../src/lib/cfs/edi.ts'
@@ -23,7 +24,9 @@ assert.equal(overpaid(inv({ paid_amount: 1180 }), cr(note())), 118)
 assert.equal(billNet({ total: 118, paid_amount: 0, net_payable: 116 }), 116)
 assert.equal(billDue({ total: 118, paid_amount: 116, net_payable: 116, status: 'approved' }), 0)
 assert.equal(billDue({ total: 118, paid_amount: 0, status: 'rejected' }), 0)
-assert.equal(billDue({ total: 118, paid_amount: 18, net_payable: 0, status: 'entered' }), 100)
+assert.equal(billDue({ total: 118, paid_amount: 18, net_payable: 0, status: 'entered' }), 0) // not owed before it is approved
+assert.equal(billLeft({ total: 118, paid_amount: 18, net_payable: 0, status: 'entered' }), 100); assert.equal(billLeft({ total: 118, paid_amount: 0, status: 'rejected' }), 0)
+assert.deepEqual(['entered', 'approved', 'rejected', null].map((status) => [billCounts({ status }), billStands({ status })]), [[false, true], [true, true], [false, false], [true, true]])
 assert.equal(tdsOf(15250, 2), 305)
 
 // ---- numbers
@@ -68,4 +71,15 @@ assert.equal(readEdiText('{"a":1}').boxes.length, 0)
 const st = 'https://x/storage/v1/object/'
 assert.deepEqual([`${st}cfs-files/t/j/1-A.IGM`, `${st}cfs-files/t/j/1-a.json`, `${st}cfs-files/t/j/1-a.exe`, `${st}documents/t/j/1-a.json`].map(isCfsEdiUpload), [true, true, false, false])
 const fd = new FormData(); fd.append('', new File(['x'], 'A.IGM')); assert.match(uploadBodyProblem(fd), /Only PDF/); assert.equal(uploadBodyProblem(fd, true), null)
+
+// ---- bought beside sold (018)
+const bl = (o = {}) => ({ bill_no: 'B1', subtotal: 100, shared: 1, lines: [{ code: 'handling', name: 'HANDLING', box: 'A', qty: 1, rate: 60, amount: 60 }, { code: 'buy_empty_lift', name: 'LIFT', box: null, qty: 1, rate: 40, amount: 40 }], ...o })
+const sold = [{ charge_code: 'handling', description: 'HANDLING (20 ft)', amount: 50 }, { charge_code: 'handling', description: "HANDLING (40')", amount: 5 }, { charge_code: 'scan', description: 'SCAN', amount: 30 }]
+const only = (c) => c.startsWith('buy_')
+let sd = sideBySide([bl()], sold, ['A'], only)
+assert.deepEqual([sd.bought, sd.sold], [100, 85]); assert.deepEqual(sd.rows.map((r) => [r.name, r.bought, r.sold, r.word]), [['HANDLING', 60, 55, 'below'], ['SCAN', 0, 30, ''], ['LIFT', 40, 0, 'cost']])
+// on two sales: the line of a container counts on its own sale only, a line without one is split; both together are the whole bill
+const one = sideBySide([bl({ shared: 2 })], [], ['A'], only).bought; const two = sideBySide([bl({ shared: 2 })], [], ['B'], only).bought
+assert.deepEqual([one, two], [80, 20])
+sd = sideBySide([bl({ lines: [] })], [], [], only); assert.deepEqual([sd.bought, sd.rows[0].name, sd.rows[0].word], [100, 'Bill B1', 'not sold'])
 console.log('cfs money, numbers, container list, customs files: ok')
