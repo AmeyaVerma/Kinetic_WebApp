@@ -2,6 +2,16 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## (waiting for approval) No DO of a Kinetic NVOCC import without the consignee's factory bond
+
+Built in Kin/Rks Dev (`kr/120`, on top of `kr/119`). Kinetic NVOCC imports only.
+
+- **120** A customer's profile, Documents, has a Factory bond box: one bond per year. The file is read (PDF, scan or photo) and must show the word bond, the year and the customer's name; otherwise it is refused, and only an Admin can keep it, with a reason. The DO of an NVOCC import asks for the consignee's bond of the year the DO goes out: on the DO desk, in Documents, on the Lifecycle step and in the customer portal. It is a paper, so nobody can pass it, not an Admin either. In December the bond of the next year counts too. A consignee "TO ORDER" is taken from the notify party.
+
+**Live steps:** SQL 4067, then the website.
+
+**Roll back:** revert the merge commit of `kr/120`, then `4067_undo.sql`.
+
 ## (waiting for approval) Debit notes to an agent in the booking's Invoicing
 
 Built in Kin/Rks Dev (`kr/119`, on top of `kr/118`). RKS and Kinetic, freight forwarding and NVOCC. Website only.
