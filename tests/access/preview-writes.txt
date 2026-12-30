@@ -128,6 +128,8 @@ kl_bl_save
 kl_bl_send
 kl_bl_send_for_approval
 kl_bl_sign_start
+kl_cert_draft
+kl_cert_issue
 kl_close_many
 kl_customs_hold_decide
 kl_customs_hold_remove

@@ -1,3 +1,4 @@
+import { OldFormNote, checkVersion } from '../../lib/appVersion'
 import { groupInOrder, mixSummary } from '../../lib/containerLabel'
 import { cloneElement, isValidElement, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { toNewLine, useStepFocus } from '../ui/useStepFocus'
@@ -155,7 +156,7 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
   // open: from a draft, or fresh (with the agent from an agent's page)
   useEffect(() => {
     if (!open) return
-    if (draft) { setForm(fromDraft(draft.payload)); setDraftId(draft.id); setStep(Math.max(0, Math.min((draft.step || 1) - 1, steps.length - 1))) }
+    if (draft) { setForm(fromDraft(draft.payload)); setDraftId(draft.id); const f = fromDraft(draft.payload); setStep(f.mblTerms && f.hblTerms ? Math.max(0, Math.min((draft.step || 1) - 1, steps.length - 1)) : 0) } // the freight terms are still to be chosen: they are on the first step
     else { setForm(empty()); setDraftId(null); setStep(0) }
     setSavedAt(null); setError(''); setSaveErr(''); dirty.current = false; sent.current = ''
   }, [open, draft]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -200,8 +201,8 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
   const rksCo = useFeature('booking_small') // RKS always, Kinetic by its switch (C10)
 
   // The draft saves itself every few seconds while something changed (never the money: rates are kept out of a draft for staff)
-  const saveDraft = useCallback(async () => {
-    if (!dirty.current) return
+  const saveDraft = useCallback(async (always?: boolean): Promise<string | null> => {
+    if (!dirty.current && (draftId || !always)) return draftId
     dirty.current = false
     const payload: Record<string, unknown> = { ...form, ...(admin ? {} : { rates: [] }), receipt: form.loading }
     const row = {
@@ -211,10 +212,12 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
     const res = draftId
       ? await supabase.from('rks_booking_drafts').update(row).eq('id', draftId)
       : await supabase.from('rks_booking_drafts').insert(row).select('id').single()
-    if (res.error) { setSaveErr(res.error.message); dirty.current = true; return }
-    if (!draftId && res.data) setDraftId((res.data as { id: string }).id)
+    if (res.error) { setSaveErr(res.error.message); dirty.current = true; return null }
+    const id = draftId || (res.data as { id: string } | null)?.id || null
+    if (!draftId && id) setDraftId(id)
     setSaveErr('')
     setSavedAt(new Date().toISOString())
+    return id
   }, [form, step, draftId, admin, me?.name])
   useEffect(() => {
     if (!open || busy) return
@@ -326,6 +329,7 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
       setBusy(false)
       if (out.lost) sent.current ||= JSON.stringify(form)
       setError(out.lost ? (out.safe ? notConfirmed('Confirm booking') : LOOK_FIRST) : `The booking is not made yet. ${out.message}`)
+      void checkVersion() // refused: perhaps this form is from before a release
       return
     }
     const changedSince = !!out.again && !!sent.current && sent.current !== JSON.stringify(form)
@@ -372,6 +376,7 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
       }
     >
       <div className="bk space-y-4">
+        <OldFormNote save={() => saveDraft(true)} />
         <ol ref={stepList} className="bk-wizard-steps flex flex-wrap gap-4" aria-label="Steps">
           {steps.map((s, i) => (
             <li key={s} className={`bk-wizard-step ${i === step ? 'bk-wizard-on' : ''} ${i < step ? 'bk-wizard-done' : ''}`}>

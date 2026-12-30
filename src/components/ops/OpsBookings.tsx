@@ -6,7 +6,7 @@ import { supabase } from '../../lib/supabaseClient'
 import { useAccess } from '../../lib/access'
 import { isKineticCompany, useCompanyKind } from '../../lib/company'
 import { RksBookingWizard } from '../ff/RksBookingWizard'
-import { DraftBookings, type BookingDraft } from '../ff/DraftBookings'
+import { DraftBookings, loadDraft, type BookingDraft } from '../ff/DraftBookings'
 import { Card, Chip, OpsPage, Skel, Tabs } from './ui'
 import { DataTable, type Column } from '../ui/DataTable'
 import {
@@ -202,7 +202,9 @@ export function OpsBookings() {
     const a = params.get('newAgent')
     const drop = (...ks: string[]) => setParams((p) => { const n = new URLSearchParams(p); ks.forEach((k) => n.delete(k)); return n }, { replace: true })
     const enq = params.get('fromEnquiry')
-    if (a) { setAgentPrefill(a); setWizardOpen(true); drop('newAgent') }
+    const kept = params.get('draft') // the form was refreshed for a new version: the same draft opens again
+    if (kept) { drop('draft'); void loadDraft(kept).then((d) => { if (d) { setDraft(d); setWizardOpen(true) } }) }
+    else if (a) { setAgentPrefill(a); setWizardOpen(true); drop('newAgent') }
     else if (params.get('new') === '1') {
       // the search's "New booking for <customer>" (?new=1&party=<id>) fills the customer in
       const party = params.get('party')

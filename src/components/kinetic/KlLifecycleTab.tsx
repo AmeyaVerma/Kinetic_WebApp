@@ -17,6 +17,7 @@ import { BlRow, klDocItems, lookAtPaper, type KlDocItem } from './KlDocChecklist
 import { KlReleaseGate } from './KlReleaseGate'
 import { KlLifecycleView } from './KlLifecycle'
 import { NvFreightCert } from './NvFreightCert'
+import { useFeature } from '../../lib/features'
 import { saveTick, useStepsFor } from './klLifecycleSteps'
 import { useLcVersion } from './klLcVersion'
 import { placePapers, type MakeType, type StepPaper } from './klStepPapers'
@@ -55,7 +56,8 @@ export function KlLifecycleTab({ booking, allocated, toPapers, toStep }: { booki
     return () => { live = false }
   }, [booking.dbId, booking.direction, again])
 
-  const items = useMemo(() => klDocItems(booking, facts), [booking, facts])
+  const certOn = useFeature('nv_freight_certificate') // the list is drawn again once the switches are read
+  const items = useMemo(() => klDocItems(booking, facts), [booking, facts, certOn]) // eslint-disable-line react-hooks/exhaustive-deps
   const placed = useMemo(() => placePapers(booking.direction, steps.map((s) => s.key), items.map((i) => i.key)), [booking.direction, steps, items])
   const docs = documents.filter((d) => d.bookingId === booking.id)
   const itemOf = (p: StepPaper) => items.find((i) => i.key === p.item)
@@ -79,6 +81,7 @@ export function KlLifecycleTab({ booking, allocated, toPapers, toStep }: { booki
     const madeLine = v ? `Made, version ${v.version}, ${fmtDate(v.generated_at)}` : null
     let row: ReactNode
     if (it?.key === 'hbl') row = <BlRow slim booking={booking} facts={facts} hint={it.hint} />
+    else if (it?.key === 'freight_cert') row = <NvFreightCert slim booking={booking} canMake={canWrite && !kyc?.blocked} why={kyc?.blocked ? 'Blocked: this customer’s KYC is not complete' : undefined} onMade={() => setAgain((n) => n + 1)} />
     else if (it?.key === 'msds') row = <MsdsSlot bookingDbId={booking.dbId} onChanged={facts.reload} missingText="Not attached yet. Reminders go out until it is; the CRO is not held back." />
     else if (it?.docType) row = (
       <DocumentRow index={0} slim made={!!v} docType={it.docType} label={p.label || it.label} trigger={madeLine ?? `${it.hint}${it.optional ? ' (only if needed)' : ''}`} actions={mk}
@@ -115,7 +118,7 @@ export function KlLifecycleTab({ booking, allocated, toPapers, toStep }: { booki
         papersOf={(key) => placed.at.has(key) ? placed.at.get(key)!.map(paper) : null} hasPaperOpen={(key) => (placed.at.get(key) ?? []).some((p) => { const i = itemOf(p); return !!i && !i.optional && !isIn(i) })}
         noPaperYet={(key) => key === 'lc_can_sent' && !canSent && !made.some((m) => m.doc_type === 'can') && !docs.some((d) => d.docType === 'CAN')}
         onMakePaper={() => { setOpen('can'); window.setTimeout(() => document.querySelector('[data-testid="paper-can"]')?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 80) }}
-        loose={<div className="space-y-2">{placed.loose.map(paper)}<NvFreightCert booking={booking} canMake={canWrite && !kyc?.blocked} why={kyc?.blocked ? 'Blocked: this customer’s KYC is not complete' : undefined} /></div>}
+        loose={<div className="space-y-2">{placed.loose.map(paper)}</div>}
         looseOpen={placed.loose.some((p) => { const i = itemOf(p); return !!i && !i.optional && !isIn(i) })} />
       <Bk>
         <section className="bk-card rounded-card border border-line bg-surface" data-testid="all-files">
