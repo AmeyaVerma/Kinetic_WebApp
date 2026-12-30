@@ -2,6 +2,16 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## (waiting for approval) Ticks, choices and boxes that feel good to use
+
+Built in Kin/Rks Dev (`kr/128`). All three companies.
+
+- **128** A tick fills in the company's colour, draws itself and gives one small spring; a round choice pops in; "some rows ticked" shows a dash. A ticked row of a list is tinted. A box to type or choose in shows the company's colour when the cursor is on it, its ring settles onto it, and its name takes the colour while it is in use. Looks and movement only: what a tick or a box does is unchanged. Under "Reduce motion" nothing moves.
+
+**Live steps:** website only.
+
+**Roll back:** revert the merge commit of `kr/128`.
+
 ## 30 Dec 2026: One change of a vessel's dates moves every booking on it
 
 Built in Kin/Rks Dev (`kr/125`). RKS and Kinetic freight.

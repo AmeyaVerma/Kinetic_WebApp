@@ -30,18 +30,19 @@ import './styles/rks-v2.css' // RKS UI v2 (Siddharth, 22 Dec): the v2 mockups' d
 import './styles/fedrex-v2.css' // Fedrex UI v2 (Siddharth, 21 Dec): the v2 mockups' design only, no new cards or data; Fedrex only
 import './styles/kinetic-v2.css' // Kinetic UI v2 (Siddharth, 22 Dec): the v2 mockups' design only, no new cards or data; Kinetic only
 import './styles/no-glow.css' // RKS + Fedrex: no glow behind menus, pop-ups and panels (Siddharth, 20 Dec); last so it wins
-import './styles/calm-glass.css' // Calm glass (Siddharth, 22 Dec): see-through frosted cards over a brand gradient, all three companies; loaded last
+import './styles/calm-glass.css' // Calm glass (Siddharth, 22 Dec): see-through frosted cards over a brand gradient, all three companies
 import './styles/md-view.css' // the MD view of RKS (25 Dec 2026)
 import './styles/few-colours.css' // Fewer colours (Siddharth, 23 Dec): one page tint, red only for late; after calm-glass
-import './styles/quick-motion.css' // Quick and minimal sign-in, chooser and company-opening motion (Siddharth, 22 Dec); loaded last
-import './styles/typography.css' // One font, one size scale, sentence-case labels (Siddharth, 23 Dec); loaded last
-import './styles/phone-view.css' // Phone: short banner, folded Home, thumb-sized buttons; Bookings filter bar in fewer rows (Siddharth, 23 Dec); loaded last
+import './styles/quick-motion.css' // Quick and minimal sign-in, chooser and company-opening motion (Siddharth, 22 Dec)
+import './styles/typography.css' // One font, one size scale, sentence-case labels (Siddharth, 23 Dec)
+import './styles/phone-view.css' // Phone: short banner, folded Home, thumb-sized buttons; Bookings filter bar in fewer rows (Siddharth, 23 Dec)
 import './styles/fold-counts.css' // the counter card over a list folded to one line on a short screen; after typography.css and phone-view.css
 import './styles/keep-column.css' // the next step, the button or the amount stays at the right edge of a list wider than the screen
 import './styles/readable-preview.css' // easier to read, preview only and off (26 Dec): see the file
 import './styles/keyboard.css' // the keyboard ring on dark ground, RKS and Kinetic (26 Dec)
-import './styles/screen-edges.css' // no white strips behind the phone's status and address bars (Siddharth, 25 Dec); loaded last
-import './styles/light-contrast.css' // more contrast in light mode, RKS and Kinetic (Siddharth, 29 Dec); loaded last
+import './styles/screen-edges.css' // no white strips behind the phone's status and address bars (Siddharth, 25 Dec)
+import './styles/light-contrast.css' // more contrast in light mode, RKS and Kinetic (Siddharth, 29 Dec)
+import './styles/satisfy.css' // ticks, round choices and boxes to type in, all three companies (siddharth, 30 Dec)
 import App from './App'
 import { installReadablePreview } from './lib/readablePreview'
 import './lib/leaveGuard' // hears the browser's Back before the router does
