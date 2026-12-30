@@ -29,7 +29,7 @@ export const PREVIEW_READS: ReadonlySet<string> = new Set((
   + 'line_invoice_of_file link_suggestions list_deleted_invoices list_deleted_invoices_detail login_lock_of login_lock_status login_otp_needed maintenance_status '
   + 'md_company_report mention_members mfa_my_backup_left mfa_overview mis_report_data monthly_pack my_access my_closed_date_grant_until my_features no_dues_banner '
   + 'no_dues_for_party no_dues_list no_dues_years nv_doc_makers nv_docs_removed nvocc_boxes_on nvocc_purchase_invoice_status office_expenses office_history ops_group_volumes otp_enabled '
-  + 'otp_needed package_type_check paid_line_candidates paid_no_bank_state party_duplicates party_gstin_gap party_kyc party_kyc_gate party_kyc_many party_ledger '
+  + 'profit_cards otp_needed package_type_check paid_line_candidates paid_no_bank_state party_duplicates party_gstin_gap party_kyc party_kyc_gate party_kyc_many party_ledger '
   + 'party_merge_preview party_merge_proposals party_zoho_same_gstin pass_members payables_list payables_list_nvocc people_names person_grants portal_agent_id '
   + 'portal_email_prefs portal_login_check portal_must_change_password portal_my_bookings portal_my_doc_asks portal_my_documents portal_my_invoices portal_my_milestones '
   + 'portal_paper_company portal_profile portal_receipts portal_role portal_saved_parties_list portal_staff_all_logins portal_staff_logins portal_staff_overview '

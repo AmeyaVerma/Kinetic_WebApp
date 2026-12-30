@@ -1,3 +1,4 @@
+import { ProfitCards } from '../../profit/ProfitCards'
 import { useBackState } from '../../../lib/backState'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
@@ -233,6 +234,9 @@ export function FinanceOverview() {
           {seeAr && <BandFigure label="Days to collect" value={avgDays == null ? 'None yet' : `${avgDays} days`} sub="From the approved proforma, average this year" onOpen={() => go('/finance/reports/collection-speed')} />}
         </div>
       </section>
+
+      {/* siddharth, 30 Dec: ocean freight, gross, net and profit after tax, Admins only */}
+      <ProfitCards />
 
       {/* card review (20 Dec): bank lines still to match in Zoho; opens the Bank page on those lines */}
       {seeBank && bank !== null && (

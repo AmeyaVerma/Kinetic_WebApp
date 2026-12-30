@@ -222,8 +222,8 @@ export async function downloadXlsx(spec0: SheetSpec, filename: string): Promise<
   return ''
 }
 
-/** F88: the page font (Helvetica) has no rupee sign and prints a wrong character for it, so a sheet that carries one says "Rs" on the PDF. */
-export const pdfText = (s: string): string => s.replace(/₹\s*/g, 'Rs ')
+/** F88: the page font (Helvetica) has no rupee sign and prints a wrong character for it, so a sheet that carries one says "Rs" on the PDF. The arrow between two ports and the long minus are missing too: "to" and "-". */
+export const pdfText = (s: string): string => s.replace(/₹\s*/g, 'Rs ').replace(/\s*→\s*/g, ' to ').replace(/−/g, '-')
 const pdfSpec = (s: SheetSpec): SheetSpec => ({
   ...s, title: pdfText(s.title), heading: s.heading?.map(pdfText), subtitle: s.subtitle?.map(pdfText), footer: s.footer === undefined ? undefined : pdfText(s.footer),
   cols: s.cols.map((c) => ({ label: pdfText(c.label), group: pdfText(c.group) })), rows: s.rows.map((r) => r.map((x) => pdfText(String(x ?? '')))),
