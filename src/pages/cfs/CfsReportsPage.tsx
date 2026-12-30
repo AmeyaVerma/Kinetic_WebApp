@@ -9,7 +9,7 @@ import { useBackState } from '../../lib/backState'
 
 type Cell = string | number | null | undefined
 type Tone = 'red' | 'amber' | undefined
-interface Rep { headers: string[]; rows: Cell[][]; tones?: Tone[]; totals?: Cell[]; note?: string; chips?: { key: string; label: string; n: number }[] }
+interface Rep { headers: string[]; rows: Cell[][]; tones?: Tone[]; totals?: Cell[]; money?: number[]; note?: string; chips?: { key: string; label: string; n: number }[] }
 import { useCredits } from '../../lib/cfs/useCredits'
 import { billDue, invoiceDue, noteTotal, SMALL } from '../../lib/cfs/money'
 interface Inv { id: string; invoice_no: string; invoice_date: string; partner_code: string; job_order_id: string | null; customer_name: string; place_of_supply: string | null; subtotal: number; cgst: number; sgst: number; igst: number; total: number; paid_amount: number; paid_on: string | null; status: string }
@@ -28,7 +28,8 @@ type Key = (typeof KEYS)[number][0]
 const GROUPS = [['Yard and boxes', ['r01', 'r02', 'r03', 'r04', 'r05', 'r06', 'r07', 'r08', 'r09', 'r10']], ['Customers', ['r11', 'r15']], ['Billing and money', ['r12', 'r13', 'r14', 'r16']]] as const
 const sz = (s: string | null) => (s ? Number(s.slice(0, 2)) || s : '')
 const inRange = (d: string | null | undefined, a: string, b: string) => !!d && (!a || istDay(d) >= a) && (!b || istDay(d) <= b)
-const sum = (a: Cell[]) => a.reduce<number>((s, x) => s + (typeof x === 'number' ? x : 0), 0)
+const r2 = (n: number) => Math.round(n * 100) / 100
+const sum = (a: Cell[]) => r2(a.reduce<number>((s, x) => s + (typeof x === 'number' ? x : 0), 0))
 const col = (rows: Cell[][], i: number) => sum(rows.map((r) => r[i]))
 const bucket = (days: number) => (days <= 30 ? 0 : days <= 60 ? 1 : days <= 90 ? 2 : 3)
 
@@ -155,8 +156,8 @@ export function CfsReportsPage() {
         let out = [...m.entries()].map(([c, e]) => [c, e.n, e.b[0], e.b[1], e.b[2], e.b[3], sum(e.b), e.b[1] + e.b[2] + e.b[3], fmtDate(e.last)] as Cell[]).sort((a, b) => (b[6] as number) - (a[6] as number))
         const all = out.length
         if (chip === 'over') out = out.filter((r) => (r[7] as number) > 0); if (chip === 'ninety') out = out.filter((r) => (r[5] as number) > 0)
-        return { headers: ['Customer', 'Open invoices', '0-30 days', '31-60', '61-90', 'Over 90', 'Total due', 'Over 30 days', 'Last receipt'], rows: out.map((r) => r.map((c, i) => (i >= 2 && i <= 7 ? inr(c as number) : c))),
-          tones: out.map((r) => ((r[5] as number) > 0 ? 'red' : (r[7] as number) > 0 ? 'amber' : undefined)), totals: ['Total', col(out, 1), ...[2, 3, 4, 5, 6, 7].map((i) => inr(col(out, i))), ''],
+        return { headers: ['Customer', 'Open invoices', '0-30 days', '31-60', '61-90', 'Over 90', 'Total due', 'Over 30 days', 'Last receipt'], rows: out, money: [2, 3, 4, 5, 6, 7],
+          tones: out.map((r) => ((r[5] as number) > 0 ? 'red' : (r[7] as number) > 0 ? 'amber' : undefined)), totals: ['Total', col(out, 1), ...[2, 3, 4, 5, 6, 7].map((i) => col(out, i)), ''],
           note: 'From the invoices in this app until Zoho Books is connected for Fedrex; then from Zoho balances. "To" date is the as-on date.',
           chips: [{ key: 'all', label: 'All', n: all }, { key: 'over', label: 'Overdue (over 30 days)', n: [...m.values()].filter((e) => e.b[1] + e.b[2] + e.b[3] > 0).length }, { key: 'ninety', label: 'Over 90 days', n: [...m.values()].filter((e) => e.b[3] > 0).length }] }
       }
@@ -168,8 +169,8 @@ export function CfsReportsPage() {
         const all = out.length
         const week = (d: string) => { const x = daysBetween(asOn, d) ?? 99; return x >= 0 && x <= 7 }
         if (chip === 'week') out = out.filter((r) => week(String(r[2]))); if (chip === 'over') out = out.filter((r) => String(r[2]) < asOn)
-        return { headers: ['Vendor', 'Open bills', 'Oldest due date', '0-30 days', '31-60', '61-90', 'Over 90', 'Total payable'], rows: out.map((r) => r.map((c, i) => (i === 2 ? fmtDate(c as string) : i >= 3 ? inr(c as number) : c))),
-          tones: out.map((r) => (String(r[2]) < asOn ? 'red' : week(String(r[2])) ? 'amber' : undefined)), totals: ['Total', col(out, 1), '', ...[3, 4, 5, 6, 7].map((i) => inr(col(out, i)))],
+        return { headers: ['Vendor', 'Open bills', 'Oldest due date', '0-30 days', '31-60', '61-90', 'Over 90', 'Total payable'], rows: out.map((r) => r.map((c, i) => (i === 2 ? fmtDate(c as string) : c))), money: [3, 4, 5, 6, 7],
+          tones: out.map((r) => (String(r[2]) < asOn ? 'red' : week(String(r[2])) ? 'amber' : undefined)), totals: ['Total', col(out, 1), '', ...[3, 4, 5, 6, 7].map((i) => col(out, i))],
           note: 'From the purchase bills in this app until Zoho Books is connected for Fedrex.',
           chips: [{ key: 'all', label: 'All', n: all }, { key: 'week', label: 'Due this week', n: [...m.values()].filter((e) => week(e.old)).length }, { key: 'over', label: 'Overdue', n: [...m.values()].filter((e) => e.old < asOn).length }] }
       }
@@ -181,9 +182,9 @@ export function CfsReportsPage() {
           if (r.c.cfs_in_date) get(r.jo.customer_name ?? '', per(r.c.cfs_in_date)).inN++; if (r.c.cfs_out_date) get(r.jo.customer_name ?? '', per(r.c.cfs_out_date)).outN++ })
         if (money) issued.filter((i) => !cust || i.customer_name === cust).forEach((i) => { const e = get(i.customer_name, per(i.invoice_date)); e.billed += i.subtotal; e.rec += i.paid_amount; e.due += invoiceDue(i, credits) })
         if (money) notes.filter((n) => n.status === 'approved' && n.invoice_id).forEach((n) => { const i = issued.find((x) => x.id === n.invoice_id); if (i && (!cust || i.customer_name === cust)) get(i.customer_name, per(n.note_date)).billed += (n.kind === 'credit' ? -1 : 1) * Number(n.amount ?? 0) })
-        const out = [...m.entries()].filter(([key]) => !key.endsWith('|')).sort().map(([key, e]) => { const [c, p] = key.split('|'); return [c, p, e.jos.size, e.n, e.teu, e.c20, e.c40, Math.round(e.kg / 100) / 10, e.inN, e.outN, ...(money ? [inr(e.billed), inr(e.rec), inr(e.due)] : [])] as Cell[] })
-        return { headers: ['Customer', 'Period', 'Job orders', 'Containers', 'TEU', "20'", "40'", 'Weight (t)', 'CFS IN', 'CFS OUT', ...(money ? ['Billed (taxable)', 'Received', 'Outstanding'] : [])], rows: out,
-          totals: ['Total', '', col(out, 2), col(out, 3), col(out, 4), col(out, 5), col(out, 6), Math.round(sum(out.map((r) => r[7])) * 10) / 10, col(out, 8), col(out, 9), ...(money ? ['', '', ''] : [])] }
+        const out = [...m.entries()].filter(([key]) => !key.endsWith('|')).sort().map(([key, e]) => { const [c, p] = key.split('|'); return [c, p, e.jos.size, e.n, e.teu, e.c20, e.c40, Math.round(e.kg / 100) / 10, e.inN, e.outN, ...(money ? [e.billed, e.rec, e.due] : [])] as Cell[] })
+        return { headers: ['Customer', 'Period', 'Job orders', 'Containers', 'TEU', "20'", "40'", 'Weight (t)', 'CFS IN', 'CFS OUT', ...(money ? ['Billed (taxable)', 'Received', 'Outstanding'] : [])], rows: out, money: [10, 11, 12],
+          totals: ['Total', '', col(out, 2), col(out, 3), col(out, 4), col(out, 5), col(out, 6), Math.round(sum(out.map((r) => r[7])) * 10) / 10, col(out, 8), col(out, 9), ...(money ? [col(out, 10), col(out, 11), col(out, 12)] : [])] }
       }
       case 'r16': {
         const src = inv.rows.filter((i) => i.status !== 'draft' || chip === 'draft' || chip === 'all').filter((i) => cfsOk(i.partner_code) && inRange(i.invoice_date, from, to) && (!cust || i.customer_name === cust))
@@ -195,19 +196,21 @@ export function CfsReportsPage() {
           const s = n.kind === 'credit' ? -1 : 1; const g = Number(n.gst ?? 0); const old = !(n.cgst || n.sgst || n.igst); const c = old ? (i.igst ? 0 : g / 2) : Number(n.cgst ?? 0); const sg = old ? (i.igst ? 0 : g / 2) : Number(n.sgst ?? 0); const ig = old ? (i.igst ? g : 0) : Number(n.igst ?? 0)
           out.push([n.note_no, fmtDate(n.note_date), i.partner_code, i.customer_name, i.place_of_supply, `against ${i.invoice_no}`, s * Number(n.amount ?? 0), s * c, s * sg, s * ig, s * noteTotal(n), n.kind === 'credit' ? 'Credit note' : 'Debit note']) })
         const live = out.filter((r) => r[11] !== 'Cancelled' && (r[11] !== 'Draft' || chip === 'draft')) // a proforma is no sale yet
-        return { headers: ['Invoice no.', 'Date', 'CFS', 'Bill to', 'State', 'Job order', 'Taxable', 'CGST', 'SGST', 'IGST', 'Total', 'Status'], rows: out.map((r) => r.map((c, i) => (i >= 6 && i <= 10 ? inr(c as number) : c))),
-          tones: out.map((r) => (r[11] === 'Cancelled' ? 'amber' : undefined)), totals: [chip === 'draft' ? 'Total of the proformas' : 'Total (proformas and cancelled left out)', '', '', '', '', '', ...[6, 7, 8, 9, 10].map((i) => inr(col(live, i))), ''],
+        return { headers: ['Invoice no.', 'Date', 'CFS', 'Bill to', 'State', 'Job order', 'Taxable', 'CGST', 'SGST', 'IGST', 'Total', 'Status'], rows: out, money: [6, 7, 8, 9, 10],
+          tones: out.map((r) => (r[11] === 'Cancelled' ? 'amber' : undefined)), totals: [chip === 'draft' ? 'Total of the proformas' : 'Total (proformas and cancelled left out)', '', '', '', '', '', ...[6, 7, 8, 9, 10].map((i) => col(live, i)), ''],
           chips: [{ key: 'all', label: 'All', n: inv.rows.length }, { key: 'issued', label: 'Issued', n: inv.rows.filter((i) => i.status === 'issued').length }, { key: 'draft', label: 'Draft', n: inv.rows.filter((i) => i.status === 'draft').length }, { key: 'cancelled', label: 'Cancelled', n: inv.rows.filter((i) => i.status === 'cancelled').length }, { key: 'notes', label: 'Credit and debit notes', n: notes.filter((n) => n.status === 'approved' && n.invoice_id).length }] }
       }
     }
   }, [k, y, from, to, cust, line, type, chip, view, inv.rows, bills.rows, nocs.rows, money, notes, credits]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const label = KEYS.find(([key]) => key === k)?.[1] ?? ''
+  // Excel gets the figure itself, the screen and the PDF show it with commas and paise
+  const show = (c: Cell, j: number) => (typeof c === 'number' && rep.money?.includes(j) ? inr(c) : c ?? '')
   const exp = rep.totals ? [...rep.rows, rep.totals] : rep.rows
   return (
     <>
       <PageHeader title="Reports" subtitle="Excel and PDF hold exactly the rows on screen."
-        actions={<ExportBar name={label} headers={rep.headers} rows={exp} />} />
+        actions={<ExportBar name={label} headers={rep.headers} rows={exp} money={rep.money ?? []} />} />
       <ErrorLine msg={y.error ?? inv.error ?? bills.error} />
       <Card className="mb-5">
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-6">
@@ -226,9 +229,9 @@ export function CfsReportsPage() {
         <table className="cfs-table w-full min-w-[640px] text-[13.5px]">
           <thead className="sticky top-0 bg-card"><tr className="border-b border-line text-left text-[11.5px] uppercase tracking-[0.06em] text-mut">{rep.headers.map((h) => <th key={h} className="whitespace-nowrap px-4 py-3 font-semibold">{h}</th>)}</tr></thead>
           <tbody>
-            {rep.rows.map((r, i) => <tr key={i} className={`border-b border-line last:border-0 ${rep.tones?.[i] === 'red' ? 'bg-ers/50' : rep.tones?.[i] === 'amber' ? 'bg-was/50' : ''}`}>{r.map((c, j) => <td key={j} className={`whitespace-nowrap px-4 py-2.5 ${typeof c === 'number' ? 'text-right tabular-nums' : ''}`}>{c ?? ''}</td>)}</tr>)}
+            {rep.rows.map((r, i) => <tr key={i} className={`border-b border-line last:border-0 ${rep.tones?.[i] === 'red' ? 'bg-ers/50' : rep.tones?.[i] === 'amber' ? 'bg-was/50' : ''}`}>{r.map((c, j) => <td key={j} className={`whitespace-nowrap px-4 py-2.5 ${typeof c === 'number' ? 'text-right tabular-nums' : ''}`}>{show(c, j)}</td>)}</tr>)}
             {!rep.rows.length && <tr><td className="px-4 py-6 text-mut" colSpan={rep.headers.length}>No rows for these filters.</td></tr>}
-            {rep.totals && rep.rows.length > 0 && <tr className="border-t-2 border-line bg-hov font-semibold">{rep.totals.map((c, j) => <td key={j} className={`whitespace-nowrap px-4 py-2.5 ${typeof c === 'number' ? 'text-right tabular-nums' : ''}`}>{c ?? ''}</td>)}</tr>}
+            {rep.totals && rep.rows.length > 0 && <tr className="border-t-2 border-line bg-hov font-semibold">{rep.totals.map((c, j) => <td key={j} className={`whitespace-nowrap px-4 py-2.5 ${typeof c === 'number' ? 'text-right tabular-nums' : ''}`}>{show(c, j)}</td>)}</tr>}
           </tbody>
         </table>
       </div>

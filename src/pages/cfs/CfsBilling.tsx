@@ -8,7 +8,7 @@ import { Button } from '../../components/ui/Button'
 import { Modal } from '../../components/ui/Modal'
 import { toast } from '../../components/ui/Toast'
 import { useYard } from '../../lib/cfs/yard'
-import { useCfsTenant, useConfig, useRows, daysBetween, fmtDate, inr, todayIso } from '../../lib/cfs/core'
+import { useCfsTenant, useCfsUi, useConfig, useRows, daysBetween, fmtDate, inr, todayIso } from '../../lib/cfs/core'
 import { Area, Card, Chip, ErrorLine, ExportBar, Input, Lab, Note, Pills, Select, Table, Td, Tr, useCan } from '../../components/cfs/ui'
 import { Pick } from '../../components/cfs/Pickers'
 import { profitTone } from '../../lib/profitTone'
@@ -40,10 +40,14 @@ export function CfsInvoicesPage() {
   const y = useYard(); const cfg = useConfig()
   const allInvs = useRows<Inv>('cfs_invoices', { order: 'invoice_date', limit: 5000 })
   // 2440: a draft an Admin deleted stays in the table, hidden here; Admin sees it under Deleted drafts
-  const invs = { ...allInvs, rows: allInvs.rows.filter((i) => !i.deleted_at) }
-  const deleted = allInvs.rows.filter((i) => i.deleted_at)
-  const notes = useRows<Note_>('cfs_notes', { order: 'created_at', limit: 5000 })
-  const bills = useRows<Bill>('cfs_bills', { limit: 5000 })
+  // the CFS picked on top holds here too, for every list, figure and Excel; a note or bill without a CFS shows under each
+  const { cfs } = useCfsUi(); const mine = (p: string | null | undefined) => cfs === 'all' || !p || p === cfs
+  const invs = useMemo(() => ({ ...allInvs, rows: allInvs.rows.filter((i) => !i.deleted_at && mine(i.partner_code)) }), [allInvs.rows, allInvs.loading, cfs]) // eslint-disable-line react-hooks/exhaustive-deps
+  const deleted = allInvs.rows.filter((i) => i.deleted_at && mine(i.partner_code))
+  const allNotes = useRows<Note_>('cfs_notes', { order: 'created_at', limit: 5000 })
+  const allBills = useRows<Bill>('cfs_bills', { limit: 5000 })
+  const bills = useMemo(() => ({ ...allBills, rows: allBills.rows.filter((b) => mine(b.partner_code)) }), [allBills.rows, allBills.loading, cfs]) // eslint-disable-line react-hooks/exhaustive-deps
+  const notes = useMemo(() => ({ ...allNotes, rows: allNotes.rows.filter((n) => mine(n.partner_code ?? allInvs.rows.find((i) => i.id === n.invoice_id)?.partner_code ?? allBills.rows.find((b) => b.id === n.bill_id)?.partner_code)) }), [allNotes.rows, allNotes.loading, allInvs.rows, allBills.rows, cfs]) // eslint-disable-line react-hooks/exhaustive-deps
   // Ameya (19 Dec): the open tab stays in the address, so a reload keeps it (?sub= when shown inside a merged page's own ?tab=)
   const [tab, setTab] = useUrlParam<'inv' | 'advances' | 'notes' | 'reports' | 'age' | 'margin' | 'deleted'>(useInTab() ? 'sub' : 'tab', 'inv', (v) => ['advances', 'notes', 'reports', 'age', 'margin', 'deleted'].includes(v))
   const [err, setErr] = useState<string | null>(null)

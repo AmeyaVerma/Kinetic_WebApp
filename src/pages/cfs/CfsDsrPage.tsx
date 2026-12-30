@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { printList } from '../../lib/cfs/printList'
 import { Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabaseClient'
 import { PageHeader } from '../../components/ui/PageHeader'
@@ -80,13 +81,15 @@ export function CfsDsrPage() {
     const keep = head.map((h, i) => (['Customer', 'Free days', 'Billing', 'Remark'].includes(h) ? -1 : i)).filter((i) => i >= 0)
     void exportExcel(`DSR ${ln} ${y.today}`, keep.map((i) => head[i]), rows.map((r) => { const l = line(r); return keep.map((i) => l[i]) }))
   }
+  // the paper leaves the internal note out, like the two sheets: a printed DSR gets passed on
+  const print = () => printList('Daily status report', head, rows.map(line), `Fedrex Terminals · ${[cust, ln].filter(Boolean).join(' · ') || 'every customer'} · ${rows.length} box${rows.length === 1 ? '' : 'es'} · ${fmtDate(y.today)}`, () => false)
   const office = () => void exportExcel(`DSR ${y.today}`, [...head, 'Internal note'], rows.map((r) => [...line(r), remark(r, 'dsr_internal')]))
 
   const n = (s: Stage) => live.filter((r) => s === 'all' || where(r) === s).filter((r) => (!cust || r.jo.customer_name === cust) && (!ln || r.jo.line === ln)).length
   return (
     <>
       <PageHeader title="DSR" subtitle="Every box on a live job order."
-        actions={<><Button variant="secondary" size="sm" onClick={office}>Excel (office)</Button><Button variant="secondary" size="sm" onClick={customerSheet}>Customer sheet</Button><Button variant="secondary" size="sm" onClick={lineSheet}>Line sheet</Button><Button variant="secondary" size="sm" onClick={() => window.print()}>PDF</Button></>} />
+        actions={<><Button variant="secondary" size="sm" onClick={office}>Excel (office)</Button><Button variant="secondary" size="sm" onClick={customerSheet}>Customer sheet</Button><Button variant="secondary" size="sm" onClick={lineSheet}>Line sheet</Button><Button variant="secondary" size="sm" onClick={print}>PDF</Button></>} />
       <ErrorLine msg={err ?? y.error} />
       {noCols && <Note tone="amber">DSR remarks need the Fedrex database update (SQL 2240). The rest of the DSR works now.</Note>}
       <div className="mb-3 flex flex-wrap items-center gap-3">

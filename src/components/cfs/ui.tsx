@@ -5,7 +5,8 @@ import { useEffect, useRef } from 'react'
 import { Link } from 'react-router-dom'
 import { Download, Printer } from 'lucide-react'
 import { useAccess } from '../../lib/access'
-import { exportExcel, type Tone } from '../../lib/cfs/core'
+import { exportExcel, fmtDate, todayIso, useCfsUi, type Tone } from '../../lib/cfs/core'
+import { printList } from '../../lib/cfs/printList'
 import { Button } from '../ui/Button'
 import { CountUp, useChangeClass } from '../ui/motionKit'
 import { rowKeys } from '../../lib/tabArrows'
@@ -88,11 +89,15 @@ export function Pills<T extends string>({ items, value, onChange }: { items: { k
 }
 
 /** Excel and PDF exports that match the screen (the PDF is the browser's print of this screen). */
-export function ExportBar({ name, headers, rows }: { name: string; headers: string[]; rows: (string | number | null | undefined)[][] }) {
+/** Excel and PDF of one list. Numbers stay numbers in Excel; the PDF prints rupees with commas and paise. `money` says which columns are rupees when the heading does not. */
+export function ExportBar({ name, headers, rows, money, title = name }: { name: string; headers: string[]; rows: (string | number | null | undefined)[][]; money?: number[]; title?: string }) {
+  const { cfs } = useCfsUi()
+  const sub = `Fedrex Terminals · ${cfs === 'all' ? 'All CFS' : `${cfs} CFS`} · ${rows.length} row${rows.length === 1 ? '' : 's'} · ${fmtDate(todayIso())}`
+  const head = title.replace(/^fedrex-/, '').replace(/-/g, ' ').replace(/^./, (x) => x.toUpperCase())
   return (
     <>
       <Button variant="secondary" size="sm" onClick={() => exportExcel(name, headers, rows)}><Download size={14} /> Excel</Button>
-      <Button variant="secondary" size="sm" onClick={() => window.print()}><Printer size={14} /> PDF</Button>
+      <Button variant="secondary" size="sm" onClick={() => printList(head, headers, rows, sub, money ? (_, i) => money.includes(i) : undefined)}><Printer size={14} /> PDF</Button>
     </>
   )
 }
