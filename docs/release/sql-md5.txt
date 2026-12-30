@@ -120,3 +120,5 @@ e8b56c4a6bd0085cec72cdbc711158cd 4066_undo.sql
 3cc4c1a8cee16a3e9bc99f9523a517a4 4069_undo.sql
 764d347ecb593fe3846acad94a11f2d9 4070_profit_cards.sql
 71888e35e32a88dafc0c71ae5a1d6ea9 4070_undo.sql
+64b3f0668a2171f71daefda9c7d92577 4071_same_vessel_dates.sql
+37793cce1496bc1e6e4210306ab46309 4071_undo.sql

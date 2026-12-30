@@ -1,3 +1,4 @@
+import { useShowAll } from '../../lib/exportAll'
 import { useFeature } from '../../lib/features'
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
@@ -374,7 +375,7 @@ function TariffSection({ seesAmounts, admin }: { seesAmounts: boolean; admin: bo
 }
 
 function HistoryCard({ history }: { history: { rows: DndTariffChange[]; missing: boolean; error: string | null } | null }) {
-  const [all, setAll] = useState(false)
+  const [all, setAll] = useShowAll()
   const rows = history?.rows ?? []
   const shown = all ? rows : rows.slice(0, 15)
   return (

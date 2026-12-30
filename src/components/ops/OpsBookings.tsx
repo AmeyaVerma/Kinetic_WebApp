@@ -634,7 +634,7 @@ export function OpsBookings() {
             </>}
             toolbarEnd={nFilters > 0 || (rks && mayExport) ? <>
               {nFilters > 0 && <button type="button" className="ops-link text-[12px]" onClick={clearAll}>Clear all</button>}
-              {rks && mayExport && <button type="button" className="ops-btn" disabled={!list.length} onClick={() => void exportList()} data-testid="bookings-excel"><FileSpreadsheet size={14} aria-hidden="true" />Excel</button>}
+              {rks && mayExport && <button type="button" className="ops-btn" disabled={!list.length} onClick={() => void exportList()} data-own-excel data-testid="bookings-excel"><FileSpreadsheet size={14} aria-hidden="true" />Excel</button>}
             </> : undefined}
           />
         </Card>

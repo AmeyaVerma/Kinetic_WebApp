@@ -37,7 +37,7 @@ export function MasterExcelButton({ title, headers, rows, label = 'Download Exce
   }
   return (
     <span className="inline-flex items-center gap-1.5">
-      <Button size="sm" variant="secondary" disabled={busy || disabled} className="disabled:opacity-50" onClick={() => void run()}>
+      <Button data-own-excel={label === 'Download Excel' ? '' : undefined} size="sm" variant="secondary" disabled={busy || disabled} className="disabled:opacity-50" onClick={() => void run()}>
         <FileSpreadsheet size={13} /> {busy ? 'Preparing…' : label}
       </Button>
       {msg && <span className="text-[11px] text-danger">{msg}</span>}

@@ -1,3 +1,4 @@
+import { setPageActions } from '../../../lib/pageActions'
 import { partyAccount, type AccountDoc } from '../../../lib/partyAccount'
 import { readAll } from '../../../lib/readAll'
 import { SaveView } from '../../list/SaveView'
@@ -223,7 +224,7 @@ export function SoaHub() {
           <div className="flex flex-wrap items-center gap-2"><h1 className="text-fs-title font-semibold tracking-[-0.01em] text-text">Statements of account</h1><AdminTag /></div>
           <p className="mt-1 text-fs-body text-text-muted">{tab === 'customers' ? 'Pick a customer on the left. Their months open on the right.' : tab === 'reports' ? 'SOA reports.' : 'Pick an agent on the left. Their months and the next thing to do open on the right.'}</p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div ref={setPageActions} className="flex flex-wrap items-center gap-2">
           {kinetic && <Link to="/soa/nvocc" className="rounded-btn border border-border px-3 py-1.5 text-[12px] font-medium text-text hover:bg-accent-tint">NVOCC agent settlement</Link>}
           {tab !== 'reports' && (
             <>

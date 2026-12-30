@@ -1,3 +1,4 @@
+import { useShowAll } from '../../lib/exportAll'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Chip } from '../rks-booking/ui'
@@ -67,7 +68,7 @@ export function AwaitingApprovalCard({ rows, className = '' }: { rows: ApprovalR
 export function MyApprovalsCard({ rows }: { rows: ApprovalRequest[] }) {
   const back = rows.filter((r) => r.status !== 'Waiting' && r.status !== 'Approved'), waiting = rows.filter((r) => r.status === 'Waiting')
   const list = [...back, ...waiting]
-  const [all, setAll] = useState(false)
+  const [all, setAll] = useShowAll()
   const count = [back.length && `${back.length} came back`, waiting.length && `${waiting.length} pending`].filter(Boolean).join(' · ')
   const open = (r: ApprovalRequest) => (r.ff_id ? `/freight/${r.ff_id}?tab=invoicing&invoice=${r.invoice_id}` : `/accounts?invoice=${r.invoice_id}`)
   return (

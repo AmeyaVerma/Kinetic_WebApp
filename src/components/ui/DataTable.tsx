@@ -29,6 +29,8 @@ export interface Column<R> {
   sortValue?: (row: R) => string | number | null | undefined
   /** The whole cell opens the editor inside it (marked data-cell-open) instead of the row's booking (Siddharth 18 Dec, Remarks). */
   cellOpens?: boolean
+  /** kr/124: the column names in the page's Excel and PDF, one for each line of the cell ("Booking date" over "Booking no."). Without it the cell is one column under `header`. */
+  exportAs?: string[]
   /** Stays at the right edge while a list wider than the screen slides under it (styles/keep-column.css). */
   keep?: boolean
 }
@@ -136,12 +138,12 @@ export function DataTable<R>({ columns, rows: inRows, rowKey, onRowClick, rowHre
     <>
     {bar}
     {phoneCards && phoneCard && (
-      <ul className="space-y-2.5 md:hidden" data-testid="phone-cards">
+      <ul data-no-export className="space-y-2.5 md:hidden" data-testid="phone-cards">
         {shown.map((r) => <li key={rowKey(r)} className="rounded-card border border-border bg-surface px-3.5 py-3 shadow-card">{phoneCard(r)}</li>)}
       </ul>
     )}
     {phoneCards && !phoneCard && (
-      <ul className="divide-y divide-row-line md:hidden" data-testid="phone-cards">
+      <ul data-no-export className="divide-y divide-row-line md:hidden" data-testid="phone-cards">
         {shown.map((r) => {
           const [head, ...rest] = shownCols
           return (
@@ -160,12 +162,12 @@ export function DataTable<R>({ columns, rows: inRows, rowKey, onRowClick, rowHre
         })}
       </ul>
     )}
-    <div className={`overflow-x-auto ${screen ? 'sd-fit-list' : ''} ${phoneCards ? 'max-md:hidden' : ''}`}>
+    <div data-export-table className={`overflow-x-auto ${screen ? 'sd-fit-list' : ''} ${phoneCards ? 'max-md:hidden' : ''}`}>
       <table className="w-full border-collapse">
         <thead>
           <tr>
             {shownCols.map((c, ci) => (
-              <th key={c.key} style={c.width ? { width: c.width } : undefined} aria-sort={sort?.key === c.key ? (sort.dir === 'asc' ? 'ascending' : 'descending') : undefined}
+              <th key={c.key} data-export-as={c.exportAs?.join('|')} style={c.width ? { width: c.width } : undefined} aria-sort={sort?.key === c.key ? (sort.dir === 'asc' ? 'ascending' : 'descending') : undefined}
                 className={`${stickyFirst && ci === 0 ? 'sticky left-0 z-30 min-w-[11rem]' : ''} ${c.keep ? 'dt-keep' : ''} sticky top-0 z-20 border-b border-border bg-surface-head px-4 py-2.5 text-fs-caption font-semibold uppercase tracking-[0.04em] text-text-muted ${c.align === 'n' ? 'text-right' : 'text-left'}`}>
                 {c.sortValue ? (
                   <button type="button" onClick={() => toggleSort(c.key)} title={`Sort by ${c.header}`}

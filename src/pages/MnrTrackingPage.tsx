@@ -1,3 +1,4 @@
+import { setPageActions } from '../lib/pageActions'
 import { SaveView } from '../components/list/SaveView'
 import { InHero } from '../components/ui/heroSlot'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
@@ -197,10 +198,10 @@ export function MnrTrackingPage() {
               {!inTab && <h1 className="text-[22px] font-semibold tracking-[-0.01em] text-text">MNR</h1>}
               <p className={`text-[13px] leading-relaxed text-text-muted max-md:hidden ${inTab ? '' : 'mt-1'}`}>{desc}</p>
             </div>
-            <div className="flex flex-wrap items-center gap-2">
+            <div ref={inTab ? undefined : setPageActions} className="flex flex-wrap items-center gap-2">
               <span className="inline-flex h-9 items-center gap-2 rounded-md bg-surface-head px-3 text-[12.5px] text-text-2 max-md:hidden"><CalendarDays size={14} aria-hidden="true" />Today <span className="font-semibold text-text">{bkDate(today)}</span></span>
               <MnrButton onClick={() => setDaily(true)} disabled={boxes === null}><ListChecks size={15} aria-hidden="true" /> Daily list</MnrButton>
-              <MnrButton onClick={() => void excel()} disabled={!rows.length}><Download size={15} aria-hidden="true" /> Excel</MnrButton>
+              <MnrButton data-own-excel={inTab ? undefined : ''} onClick={() => void excel()} disabled={!rows.length}><Download size={15} aria-hidden="true" /> Excel</MnrButton>
               {isRks && <Link to="/reports?view=mnr" className="inline-flex h-9 items-center gap-1.5 rounded-md px-3 text-[12.5px] font-semibold text-link hover:underline" data-testid="mnr-reports-link">Reports <ChevronRight size={14} aria-hidden="true" /></Link>}
             </div>
           </header>

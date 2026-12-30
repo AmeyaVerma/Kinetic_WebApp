@@ -1,0 +1,4 @@
+/* kr/124: one Excel and one PDF button per page, side by side in the title row. Where the list already has a fuller Excel, the title's button gives that one and the older button steps back. */
+body:has(.page-export-xlsx) [data-own-excel] { display: none; }
+body:has([data-own-files]) .page-export { display: none; }
+body:has([data-testid="no-access"], [data-testid="lock-page"], [data-testid="page-loading"]) .page-export-row { display: none; }
