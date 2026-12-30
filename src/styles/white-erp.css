@@ -138,3 +138,4 @@
   html[data-tenant]:not(#x) .we-hero .lq { opacity: .72; }
 }
 html[data-tenant='rks'].dark:not(#x) :is(.text-acc:not(.bg-acc), .ops-tab[aria-selected='true']) { color: #7FA2F6; }
+html[data-tenant]:not(#x) .rks-hero .bkj-fold { background: var(--surface) !important; color: var(--text) !important; border-color: var(--we-line) !important; } /* the fold arrow, light and dark */
