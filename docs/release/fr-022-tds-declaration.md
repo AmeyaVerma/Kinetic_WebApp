@@ -1,6 +1,6 @@
 # fr/022-tds-declaration (Fedrex): TDS declaration rules
 
-**Status: waits for Siddharth's yes.** Asked by Siddharth on 30 Dec 2026 for all companies; this is the Fedrex part. RKS and Kinetic are SQL 4056, on their own branch. Neither needs the other.
+**Status: LIVE, 31 Dec 2026, approved by Siddharth ("yes, take fedrex 022 and 023 live").** Asked by Siddharth on 30 Dec 2026 for all companies; this is the Fedrex part. RKS and Kinetic are SQL 4056, on their own branch. Neither needs the other.
 
 ## What changed
 1. **Not needed for the payment** or for that invoice's own tax invoice. It is due within 3 days of the tax invoice, and the Paid panel says so.

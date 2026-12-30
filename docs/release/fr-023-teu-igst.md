@@ -1,6 +1,6 @@
 # fr/023-teu-igst (Fedrex): per TEU counts twice on a 40 ft; IGST only outside Maharashtra
 
-**Status: waits for Siddharth's yes.** Siddharth's answers of 30 Dec 2026. Built on Fedrex 022, so 022 goes first or with it.
+**Status: LIVE, 31 Dec 2026, approved by Siddharth ("yes, take fedrex 022 and 023 live").** Siddharth's answers of 30 Dec 2026. Built on Fedrex 022, so 022 goes first or with it.
 
 ## What changed
 1. **Per TEU:** a tariff charge "per TEU" with one rate counts a 40 ft (and a 45 ft) as 2: on the proforma draft, when a charge is added by hand, and in "Add tariff". The line says "Per TEU: a 40 ft counts twice" and its unit is TEU. A rate typed for the 40 ft itself stays the price of that box. "Per container" charges and storage are as before. The quantity can still be changed.
