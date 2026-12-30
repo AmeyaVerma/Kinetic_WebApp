@@ -195,7 +195,7 @@ function NoteModal({ kind0, invs, bills, onClose, onDone }: { kind0: 'credit' | 
   const sub = ls.reduce((t, l) => t + Number(l.qty || 0) * Number(l.rate || 0), 0)
   const tax = ls.reduce((t, l) => t + Math.round(Number(l.qty || 0) * Number(l.rate || 0) * rateOf(l.code)) / 100, 0)
   const credited = i ? prior.rows.filter((n) => n.invoice_id === i.id && n.kind === 'credit' && n.status !== 'rejected').reduce((t, n) => t + noteTotal(n), 0) : 0
-  const room = i ? i.total - credited : null
+  const room = i ? Math.max(i.total, i.total - Number((i as { round_off?: number | null }).round_off ?? 0)) - credited : null // an invoice rounded down can still be credited in full
   const save = async () => {
     if (stopAtBadDate()) return
     setErr(null)
@@ -206,7 +206,7 @@ function NoteModal({ kind0, invs, bills, onClose, onDone }: { kind0: 'credit' | 
     const label = NOTE_REASONS.find(([k]) => k === code)?.[1] ?? 'Other'
     const why = code === 'other' ? reason.trim() : [label, reason.trim()].filter(Boolean).join(': ')
     if (!why) { setErr('Type the reason.'); return }
-    if (kind === 'credit' && room != null && sub + tax > room + 0.5) { setErr(`Credit notes on ${i!.invoice_no} can come to ₹ ${inr(room)} more at most (the invoice total).`); return }
+    if (kind === 'credit' && room != null && sub + tax > room + 0.005) { setErr(`Credit notes on ${i!.invoice_no} can come to ₹ ${inr(room)} more at most (the invoice total).`); return }
     setBusy(true)
     const { error } = await supabase.rpc('cfs_save_note', {
       p_note: { kind, note_no: no.trim(), note_date: date, invoice_id: against === 'invoice' ? i!.id : null, bill_id: against === 'bill' ? b!.id : null, reason: why, reason_code: code, remarks: remarks.trim() || null },

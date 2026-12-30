@@ -23,6 +23,7 @@ Nothing goes into `main` before Siddharth has said yes to that branch. Fedrex De
 | 011 | `fr/011-drt-purchase-rates` | Purchase rates of DRT: handling by kind of job order, rail freight by weight, rail scanning, reworking, seal cutting; "Ceiling" is now "Sling" | Fedrex Dev | 3912 | merged and live, 28 Dec | database rules, purchase rate tests, click-through on a local copy, 112 of 112 | "Release: ... (Fedrex 011)" |
 | 012 | `fr/012-tariff-pages` | Tariffs and rates in the look of Local charges and Terminal tariff: one tab with four cards, a list beside one sheet, 20' and 40' side by side, history | Fedrex Dev | none | merged and live, 28 Dec | click-through on a local copy, 112 of 112 | "Release: ... (Fedrex 012)" |
 | 013 | `fr/013-blocks` | Five things that stopped work: edited draft, boxes of a cancelled job order, own credit note, close after a deleted draft, new tariff in a customer | Fedrex Dev | 3913 | waiting for approval | database rules, click-through on a local copy, quick release checks | |
+| 014 | `fr/014-money` | Wrong money: dates that can be corrected, limits on invoice and delivery dates, free days per handling line, cancelled paid invoices, unapproved bills, sales register, same vendor bill twice. Built on 013 | Fedrex Dev | 3914 | waiting for approval | database rules, click-through on a local copy, quick release checks | |
 
 ## Kin/Rks (kr)
 

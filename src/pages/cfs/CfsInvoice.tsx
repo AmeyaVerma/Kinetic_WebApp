@@ -123,12 +123,18 @@ export function CfsInvoicePage() {
     const boxes = boxesOf()
     const st = storageFor(tariffNow, jo.jo_type, f.partner_code, f.invoice_date, { tariffs: tariffs.rows, slabs: slabs.rows, addons: tAdd.rows, lines: tLines.rows })
     const ctx = { lines: tLines.rows, addons: tAdd.rows, defs: defs.rows, storageRate: st.tariff?.storage_rate ?? null, slabs: slabs.rows, storageFrom: st.tariff?.storage_from, freeDays: st.free, storageTid: st.tariff?.id, storageName: st.tariff?.customer_name, today: upto, billed }
-    const res = boxes.map((c) => ({ c, s: containerServices(c as unknown as SvcBox, { ...jo, tariff_id: tid }, ctx) })).filter((r) => !billed.has(r.c.id) || r.s.rows.length)
+    const freeOf = (c: (typeof boxes)[number]) => storageFor(tariffNow, jo.jo_type, f.partner_code, f.invoice_date, { tariffs: tariffs.rows, slabs: slabs.rows, addons: tAdd.rows, lines: tLines.rows }, { size: c.size, delivery: c.delivery_type ?? jo.delivery_type }).free
+    const res = boxes.map((c) => ({ c, s: containerServices(c as unknown as SvcBox, { ...jo, tariff_id: tid }, { ...ctx, freeDays: freeOf(c) }) })).filter((r) => !billed.has(r.c.id) || r.s.rows.length)
     const fresh = mergeSameItems(groupServices(res.flatMap((r) => r.s.rows)).map((g) => ({ description: g.description, charge_code: g.code, qty: String(g.qty), rate: g.rate == null ? '' : String(g.rate), note: g.note, container_id: null })))
     setLines((p) => (storageOnly ? [...p.filter((l) => l.charge_code !== 'storage_per_day'), ...fresh.filter((l) => l.charge_code === 'storage_per_day')] : fresh))
     const names = (l: typeof earlier) => l.map((i) => i.proforma_no || i.invoice_no).join(', ')
     const unpaid = earlier.filter((i) => i.status === 'draft' && i.paid_amount <= 0)
-    setNotes([...new Set([...res.flatMap((r) => r.s.notes),
+    const early = boxes.filter((c) => !c.cfs_out_date && c.cfs_in_date && c.cfs_in_date > upto); const ahead = daysBetween(todayIso(), upto) ?? 0
+    const otherFree = res.filter(({ c }) => { const t = freeOf(c); return tid && c.cfs_in_date && c.free_days != null && t != null && c.free_days !== t })
+    setNotes([...new Set([...(early.length ? [`The expected delivery date, ${fmtDate(upto)}, is before CFS IN of ${early.map((c) => `${c.container_no} (${fmtDate(c.cfs_in_date)})`).join(', ')}, so there is no storage on ${early.length === 1 ? 'it' : 'them'}. Correct the date.`] : []),
+      ...(ahead > 60 ? [`The expected delivery date is ${ahead} days ahead. Storage is counted up to it.`] : []),
+      ...otherFree.map(({ c }) => `${c.container_no} has ${c.free_days} free days; the tariff gives ${freeOf(c)}. The ${c.free_days} on the box are used. Change them under In CFS, Details, if that is not what was agreed.`),
+      ...res.flatMap((r) => r.s.notes),
       ...(billed.size ? [res.some((r) => billed.has(r.c.id)) ? `Already invoiced: ${names(earlier)}. Only what came after it is here: more storage days, and any scan or examination not billed yet.` : `Already invoiced: ${names(earlier)}. Nothing new on these containers up to ${fmtDate(upto)}. Choose a later delivery date, or add a charge.`] : []),
       ...(unpaid.length ? [`${names(unpaid)} is not paid yet. If the customer has not paid it, edit that proforma instead of making a second one.`] : [])])])
     setConts(res.map(({ c, s }, i) => {
@@ -169,6 +175,9 @@ export function CfsInvoicePage() {
     const noRate = lines.filter((l) => l.rate.trim() === '' || !(Number(l.rate) >= 0) || !(Number(l.qty) > 0))
     if (noRate.length) { setErr(`No rate or quantity: ${noRate.map((l) => l.description).join(', ')}. Type it (0 only if it is free of charge), or remove the line.`); return }
     if (!f.delivery) { setErr('Give the expected delivery date: storage is counted up to it.'); return }
+    const early = boxesOf().find((c) => !c.cfs_out_date && c.cfs_in_date && c.cfs_in_date > f.delivery && conts.some((x) => x.id === c.id))
+    if (early) { setErr(`The expected delivery date is before CFS IN of ${early.container_no} (${fmtDate(early.cfs_in_date)}).`); return }
+    if (f.delivery > addDays(todayIso(), 366)) { setErr('The expected delivery date is more than a year ahead.'); return }
     const s = editing && inv ? inv : null
     const { data, error } = await supabase.rpc('cfs_save_invoice', {
       p_invoice: { id: editing ? inv?.id : undefined, proforma_no: piNo.trim() || null, branch_id: f.branch || null, partner_code: f.partner_code, invoice_no: oldTaxNo, invoice_date: f.invoice_date, delivery_date: f.delivery, job_order_id: jo.id, lot_id: f.lot || null, customer_id: party.id, place_of_supply: f.place, bl_no: jo.bl_no, sac: '996711', gst_mode: f.gst_mode, irn: f.irn || null, remarks: f.remarks || null, rcm: f.rcm, payment_mode: f.payment_mode, created_by_name: me,
@@ -182,10 +191,15 @@ export function CfsInvoicePage() {
   }
   const cancel = async () => {
     if (!inv) return
-    const why = await askText('Reason for cancelling this invoice')
+    // the database keeps the money as an advance (cfs_invoice_cancelled); say so before, not after
+    const { data } = await supabase.from('cfs_receipts').select('amount, tds_amount, advance_id').eq('invoice_id', inv.id).is('voided_at', null)
+    const got = (data as { amount: number; tds_amount: number; advance_id: string | null }[] | null) ?? []; const plus = (a: number[]) => a.reduce((s, x) => s + Number(x), 0)
+    const cash = plus(got.filter((r) => !r.advance_id).map((r) => r.amount)); const adv = plus(got.filter((r) => r.advance_id).map((r) => r.amount)); const tds = plus(got.map((r) => r.tds_amount))
+    const money = [cash > 0 ? `₹ ${inr(cash)} received on it stays with ${inv.customer_name} as an advance, to use on the next proforma or give back.` : '', adv > 0 ? `₹ ${inr(adv)} paid from an advance goes back to that advance.` : '', tds > 0 ? `TDS of ₹ ${inr(tds)} no longer counts.` : ''].filter(Boolean).join(' ')
+    const why = await askText(`Cancel tax invoice ${inv.invoice_no}?`, { label: `${money ? `${money} ` : ''}Type the reason.`, okLabel: 'Cancel invoice' })
     if (!why) return
     const { error } = await supabase.from('cfs_invoices').update({ status: 'cancelled', cancel_reason: why }).eq('id', inv.id)
-    if (error) setErr(error.message); else { toast('Invoice cancelled'); nav('/cfs/invoices') }
+    if (error) setErr(error.message); else { toast(cash > 0 ? `Invoice cancelled. ₹ ${inr(cash)} is under Advances and deposits.` : 'Invoice cancelled'); nav('/cfs/invoices') }
   }
   const [issueOpen, setIssueOpen] = useState(false)
   const [payOpen, setPayOpen] = useState(false)
@@ -248,7 +262,7 @@ export function CfsInvoicePage() {
         {x.deleted_at && <Note tone="red">Deleted by {x.deleted_by_name ?? 'an Admin'}: {x.delete_reason}. Its number is free again. An Admin can restore it while the number is still free.</Note>}
         {waits && <Note tone={inv.approve_note ? 'red' : 'amber'}>{inv.approve_note ? `Sent back by ${inv.approved_by_name ?? 'the approver'}: ${inv.approve_note} Edit the draft and save it to ask again.` : `Waiting for approval${mayApprove ? '' : ' by someone with the approvals tick'}. It can be sent to the customer after that.`}</Note>}
         {!x.deleted_at && inv.status === 'draft' && inv.approved_at && <Note tone="green">Approved by {inv.approved_by_name} on {fmtDate(inv.approved_at)}. A change to the draft needs a new approval.</Note>}
-        {!x.deleted_at && inv.status === 'draft' && !waits && <Note tone="amber">Proforma: send this to the customer for payment. {due >= 0.5 ? `₹ ${inr(due)} still to receive${inv.paid_amount > 0 ? ` (₹ ${inr(inv.paid_amount)} received)` : ''}. Press Paid and give the UTR and payment advice. The tax invoice can be issued once it is paid in full.` : 'Paid in full. Issue the tax invoice: it gets its number and is frozen.'}{inv.needs_refresh ? ' Customs counts changed after this draft was made: edit the draft and draft the lines again so they match.' : ''}</Note>}
+        {!x.deleted_at && inv.status === 'draft' && !waits && <Note tone="amber">Proforma: send this to the customer for payment. {due >= 0.5 ? `₹ ${inr(due)} still to receive${inv.paid_amount > 0 ? ` (₹ ${inr(inv.paid_amount)} received)` : ''}. Press Paid and give the UTR and payment advice. The tax invoice can be issued once it is paid in full.` : 'Paid in full. Issue the tax invoice: it gets its number and is frozen.'}{inv.needs_refresh ? ' Customs counts or container dates changed after this draft was made: edit the draft and draft the lines again so they match.' : ''}</Note>}
         {inv.status === 'cancelled' && <Note tone="red">Cancelled: {inv.cancel_reason}</Note>}
         {inv.status === 'issued' && <Note>{due < 0.5 ? 'Paid in full.' : `₹ ${inr(due)} due of ₹ ${inr(inv.total)}${inv.paid_amount > 0 ? `, ₹ ${inr(inv.paid_amount)} received` : ''}${credited ? `, ₹ ${inr(Math.abs(credited))} ${credited > 0 ? 'credited' : 'debited'} by notes` : ''}.`}</Note>}
         {!x.deleted_at && inv.status !== 'cancelled' && fx.missing.length > 0 && <Note tone="amber">Not on the invoice yet: {fx.missing.join(', ')}. An Admin types them once in Settings, Company.</Note>}
@@ -315,11 +329,11 @@ export function CfsInvoicePage() {
 
 /** Change 9 (21 Dec): "Add tariff" in a sales invoice: the customer's tariff, charge by charge, ticked ones go onto the invoice with their rate (editable after). */
 function AddTariffModal({ title, charges, have, onClose, onAdd }: { title: string; charges: ReturnType<typeof tariffCharges>; have: string[]; onClose: () => void; onAdd: (c: ReturnType<typeof tariffCharges>) => void }) {
-  const [on, setOn] = useState<Record<string, boolean>>(() => Object.fromEntries(charges.map((c) => [c.key, c.rate != null && !have.includes(c.label)])))
+  const [on, setOn] = useState<Record<string, boolean>>(() => Object.fromEntries(charges.map((c) => [c.key, false])))
   const [qty, setQty] = useState<Record<string, string>>(() => Object.fromEntries(charges.map((c) => [c.key, String(c.qty)])))
   const picked = charges.filter((c) => on[c.key]).map((c) => ({ ...c, qty: Number(qty[c.key]) || 1 }))
   return (
-    <Modal open wide onClose={onClose} title="Add tariff" subtitle={`${title}. Ticked charges go on the invoice with the tariff rate; you can still change any rate after.`}
+    <Modal open wide onClose={onClose} title="Add tariff" subtitle={`${title}. Tick what was done: only that goes on the invoice, with the tariff rate, which you can still change after.`}
       footer={<div className="flex gap-2"><Button variant="secondary" onClick={onClose}>Cancel</Button><Button onClick={() => onAdd(picked)} disabled={!picked.length}>Add {picked.length} charge{picked.length === 1 ? '' : 's'}</Button></div>}>
       {!charges.length ? <Note>This tariff has no charges yet.</Note> : (
         <div className="overflow-x-auto"><table className="w-full text-[13.5px]"><thead><tr className="border-b border-line text-left text-[11.5px] uppercase text-mut"><th className="px-2 py-2" /><th>Charge</th><th>Qty</th><th className="text-right">Rate</th><th className="pr-2 text-right">Amount</th></tr></thead>
@@ -340,7 +354,13 @@ function IssueModal({ inv, first, used, missing, onClose, onDone }: { inv: InvFu
   const [date, setDate] = useState(todayIso()); const [typed, setTyped] = useState<string | null>(null); const [err, setErr] = useState<string | null>(null); const [busy, setBusy] = useState(false)
   const no = typed ?? (had || nextNumber(first, used, date))
   const taken = used.some((u) => u.trim().toLowerCase() === no.trim().toLowerCase())
+  const long = no.trim().length > 16; const back = daysBetween(date, todayIso()) ?? 0
   const go = async () => {
+    if (stopAtBadDate()) return
+    if (!date) { setErr('Give the tax invoice date.'); return }
+    if (date > todayIso()) { setErr('The tax invoice date cannot be in the future.'); return }
+    if (date < inv.invoice_date) { setErr(`The tax invoice date cannot be before the proforma date (${fmtDate(inv.invoice_date)}).`); return }
+    if (long) { setErr(`GST allows at most 16 characters in a tax invoice number. This one has ${no.trim().length}.`); return }
     if (!no.trim()) { setErr('Type the tax invoice number.'); return }
     if (taken) { setErr(`Invoice number ${no} is already used.`); return }
     setBusy(true); const { error } = await supabase.rpc('cfs_issue_invoice', { p_id: inv.id, p_no: no.trim(), p_date: date }); setBusy(false)
@@ -350,7 +370,9 @@ function IssueModal({ inv, first, used, missing, onClose, onDone }: { inv: InvFu
     <Modal open onClose={onClose} title="Issue tax invoice" subtitle={`${inv.customer_name} · ₹ ${inr(inv.total)}. After this nothing on it can change; a correction is a credit or debit note.`} footer={<div className="flex gap-2"><Button variant="secondary" onClick={onClose}>Cancel</Button><Button disabled={busy} onClick={() => void go()}>{busy ? 'Issuing…' : 'Issue tax invoice'}</Button></div>}>
       <ErrorLine msg={err} />
       {missing.length > 0 && <Note tone="red">The invoice will print without {missing.join(', ')}. An Admin types them in Settings, Company.</Note>}
-      <div className="grid gap-4 sm:grid-cols-2"><Lab label="Tax invoice number"><Input value={no} maxLength={16} onChange={(e) => setTyped(e.target.value)} /></Lab><Lab label="Tax invoice date"><Input type="date" max={todayIso()} value={date} onChange={(e) => setDate(e.target.value)} /></Lab></div>
+      <div className="grid gap-4 sm:grid-cols-2"><Lab label="Tax invoice number"><Input value={no} onChange={(e) => setTyped(e.target.value)} /></Lab><Lab label="Tax invoice date"><Input type="date" min={inv.invoice_date} max={todayIso()} value={date} onChange={(e) => setDate(e.target.value)} /></Lab></div>
+      {long && <Note tone="red">GST allows at most 16 characters in a tax invoice number. This one has {no.trim().length}.</Note>}
+      {back > 31 && <Note tone="amber">This date is {back} days back. The GST return of that month may be filed already.</Note>}
     </Modal>
   )
 }

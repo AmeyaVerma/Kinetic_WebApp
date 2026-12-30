@@ -452,5 +452,77 @@ begin
     set local session_replication_role = replica; update public.cfs_invoices set deleted_at = now() where id = v; set local session_replication_role = origin;
     update public.cfs_job_orders set closed = true where id = j2;
   end;
+  -- 3914: money
+  declare c1 uuid; f1 uuid; j1 uuid; b1 uuid; b2 uuid; v1 uuid; v2 uuid; n1 uuid; ve uuid; bl1 uuid; got int; o text; ea timestamptz; ln jsonb; adv numeric;
+  begin
+    perform set_config('t.uid', adm::text, true), set_config('t.admin', '1', true);
+    insert into public.cfs_customers (tenant_id, zoho_id, name, gstin) values (t, 'T3914', 'Sample Money', '27AAAAA0000A1Z5') returning id into c1;
+    insert into public.cfs_tariffs (tenant_id, customer_id, customer_name, partner_code, name, start_date, free_days, storage_rate) values (t, c1, 'Sample Money', 'MSWC', 'x', td - 60, 10, 100) returning id into f1;
+    if (select start_date from public.cfs_tariffs where id = f1) <> td - 60 then raise exception 'FAIL: start date'; end if;
+    insert into public.cfs_tariff_lines (tenant_id, tariff_id, cargo_type, delivery, jo_type, size, rate, free_days) values (t, f1, 'General', 'Dock destuff', 'Non-DPD', '20', 5000, 7), (t, f1, 'General', 'Factory destuff', 'Non-DPD', '20', 5000, null);
+    insert into public.cfs_job_orders (tenant_id, partner_code, customer_id, customer_name, mbl_no, eta, status, delivery_type, jo_type) values (t, 'MSWC', c1, 'Sample Money', 'BL-3914', td, 'ready', 'loaded', 'Non-DPD') returning id into j1;
+    insert into public.cfs_containers (tenant_id, job_order_id, container_no, size, delivery_type) values (t, j1, 'ABCD3914001', '20GP', 'destuff') returning id into b1;
+    insert into public.cfs_containers (tenant_id, job_order_id, container_no, size) values (t, j1, 'ABCD3914002', '20GP') returning id into b2;
+    update public.cfs_containers set port_in_date = td - 20 where job_order_id = j1; update public.cfs_containers set cfs_in_date = td - 15 where job_order_id = j1;
+    if (select string_agg(free_days::text, ',' order by container_no) from public.cfs_containers where job_order_id = j1) <> '7,10' then raise exception 'FAIL: free days by the handling line'; end if;
+    -- "Edit rates" changes the free days of a line
+    ln := '[{"cargo_type":"General","delivery":"Dock destuff","jo_type":"Non-DPD","size":"20","rate":5000,"free_days":5},{"cargo_type":"General","delivery":"Factory destuff","jo_type":"Non-DPD","size":"20","rate":5000,"free_days":null}]';
+    select edited_at into ea from public.cfs_tariffs where id = f1;
+    perform public.cfs_save_tariff(f1, false, jsonb_build_object('free_days', 12, 'storage_rate', 100, 'edited_at', ea), ln, '[]', '[]');
+    if public._cfs_free_days(j1, td, '20GP', 'destuff') <> 5 or public._cfs_free_days(j1, td, '20GP', null) <> 12 or public._cfs_free_days(j1, td) <> 12 then raise exception 'FAIL: edited free days of a line'; end if;
+    -- a saved day: only with a reason, in order, and it is in the history
+    perform pg_temp.no(format('update cfs_containers set cfs_in_date = %L where id = %L', td - 14, b1), 'reason is needed');
+    perform pg_temp.no(format('update cfs_containers set port_in_date = %L where id = %L', td - 18, b1), 'reason is needed');
+    perform pg_temp.no(format('update cfs_containers set port_in_date = %L, date_reason = ''x'' where id = %L', td - 14, b1), 'cannot be after CFS IN');
+    perform pg_temp.no(format('update cfs_containers set cfs_in_date = %L, date_reason = ''x'' where id = %L', td - 17, b1), 'must lie between');
+    perform pg_temp.no(format('update cfs_containers set cfs_in_date = %L, date_reason = ''x'' where id = %L', td + 1, b1), 'future');
+    perform pg_temp.no(format('update cfs_containers set port_in_date = null, date_reason = ''x'' where id = %L', b1), 'is in the CFS');
+    update public.cfs_containers set cfs_in_date = td - 14, date_reason = 'Typed wrong' where id = b1;
+    if not exists (select 1 from public.cfs_jo_events where container_id = b1 and kind = 'dates' and reason = 'Typed wrong' and from_value = (td - 15)::text and to_value = (td - 14)::text) or (select date_reason from public.cfs_containers where id = b1) is not null then raise exception 'FAIL: the correction is not in the history'; end if;
+    update public.cfs_containers set cfs_in_date = null, date_reason = 'Wrong box' where id = b1; update public.cfs_containers set port_in_date = null, date_reason = 'Wrong box' where id = b1;
+    if (select free_days from public.cfs_containers where id = b1) is not null then raise exception 'FAIL: free days stay after CFS IN is taken back'; end if;
+    update public.cfs_containers set port_in_date = td - 20 where id = b1; update public.cfs_containers set cfs_in_date = td - 15 where id = b1; -- without a reason: nothing is saved there now
+    -- a proforma: delivery date against CFS IN
+    ln := '[{"description":"Handling","charge_code":"","qty":1,"rate":100.35}]';
+    perform pg_temp.no(format('select cfs_save_invoice(%L, %L, %L)', jsonb_build_object('proforma_no', 'PI-3914-1', 'partner_code', 'MSWC', 'customer_id', c1, 'job_order_id', j1, 'invoice_date', td - 3, 'delivery_date', td - 16), ln, jsonb_build_array(jsonb_build_object('container_id', b1, 'container_no', 'ABCD3914001'))), 'before CFS IN: ABCD3914001');
+    perform pg_temp.no(format('select cfs_save_invoice(%L, %L, ''[]'')', jsonb_build_object('proforma_no', 'PI-3914-1', 'partner_code', 'MSWC', 'customer_id', c1, 'job_order_id', j1, 'delivery_date', '2126-12-28'), ln), 'more than a year ahead');
+    v1 := public.cfs_save_invoice(jsonb_build_object('proforma_no', 'PI-3914-1', 'partner_code', 'MSWC', 'customer_id', c1, 'job_order_id', j1, 'invoice_date', td - 3, 'delivery_date', td), ln, jsonb_build_array(jsonb_build_object('container_id', b1, 'container_no', 'ABCD3914001')));
+    if (select round_off from public.cfs_invoices where id = v1) >= 0 then raise exception 'FAIL: this test needs an invoice rounded down'; end if;
+    perform pg_temp.no(format('update cfs_containers set cfs_in_date = null, date_reason = ''x'' where id = %L', b1), 'is on an invoice');
+    update public.cfs_containers set cfs_in_date = td - 14, date_reason = 'Typed wrong' where id = b1;
+    if not (select needs_refresh from public.cfs_invoices where id = v1) then raise exception 'FAIL: the draft does not say that a day changed'; end if;
+    perform public.cfs_decide_proforma(v1, true, null);
+    insert into public.cfs_receipts (tenant_id, invoice_id, received_on, mode, reference, amount, paid_how, tds_amount, advice_path) values (t, v1, td - 1, 'NEFT/RTGS', 'UTR3914', 116, 'tds', 2, 'x/advice.pdf');
+    -- the tax invoice date
+    perform pg_temp.no(format('select cfs_issue_invoice(%L, ''T3914/1'', ''2020-04-01'')', v1), 'before the proforma date');
+    perform public.cfs_issue_invoice(v1, 'T3914/1', td);
+    -- in full on a credit note, although it was rounded down; not a rupee more
+    perform pg_temp.no(format('select cfs_save_note(%L, ''[{"description":"x","qty":1,"rate":101.35}]'')', jsonb_build_object('kind', 'credit', 'note_no', 'CN3914', 'reason', 'x', 'invoice_id', v1)), 'below zero');
+    n1 := public.cfs_save_note(jsonb_build_object('kind', 'credit', 'note_no', 'CN3914', 'reason', 'x', 'invoice_id', v1), ln);
+    update public.cfs_notes set status = 'rejected' where id = n1;
+    -- cancelled: the money is an advance, the tax cut goes, the job order is open for billing
+    update public.cfs_invoices set status = 'cancelled', cancel_reason = 'Wrong party' where id = v1;
+    select sum(left_amount) into adv from public.cfs_advances_left() where id in (select id from public.cfs_advances where customer_id = c1 and reference = 'UTR3914');
+    if adv is distinct from 116 or (select voided_at from public.cfs_receipts where invoice_id = v1) is null then raise exception 'FAIL: the money of a cancelled invoice: %', adv; end if;
+    if (select invoiced from public.cfs_job_orders where id = j1) then raise exception 'FAIL: the job order stays invoiced'; end if;
+    if not exists (select 1 from public.cfs_jo_events where job_order_id = j1 and detail like 'Invoice T3914/1 cancelled: 116.00 kept as advance FAD/%') then raise exception 'FAIL: the cancel is not in the history'; end if;
+    if coalesce(current_setting('cfs.keep', true), '') <> '' then raise exception 'FAIL: the way in for kept money stays open'; end if;
+    perform pg_temp.no(format('insert into cfs_advances (tenant_id, kind, customer_id, received_on, mode, reference, amount) values (%L, ''advance'', %L, %L, ''UPI'', ''x'', 5)', t, c1, td), 'payment advice');
+    -- the advance pays the next one; cancelling that frees it again and makes no second advance
+    v2 := public.cfs_save_invoice(jsonb_build_object('proforma_no', 'PI-3914-2', 'partner_code', 'MSWC', 'customer_id', c1, 'job_order_id', j1, 'invoice_date', td, 'delivery_date', td), '[{"description":"Handling","qty":1,"rate":50}]', '[]');
+    insert into public.cfs_receipts (tenant_id, invoice_id, received_on, mode, reference, amount, advance_id, paid_how, tds_amount) select t, v2, td, 'Advance', 'x', 59, id, 'full', 0 from public.cfs_advances where customer_id = c1 and reference = 'UTR3914';
+    perform public.cfs_decide_proforma(v2, true, null); perform public.cfs_issue_invoice(v2, 'T3914/2', td);
+    update public.cfs_invoices set status = 'cancelled', cancel_reason = 'Test' where id = v2;
+    select sum(left_amount) into adv from public.cfs_advances_left() a where a.id in (select id from public.cfs_advances where customer_id = c1);
+    if adv is distinct from 116 or (select count(*) from public.cfs_advances where customer_id = c1) <> 1 then raise exception 'FAIL: an advance after its invoice is cancelled: %', adv; end if;
+    -- purchase bills
+    insert into public.cfs_vendors (tenant_id, zoho_id, name) values (t, 'V3914', 'Sample Vendor 3914') returning id into ve; ln := '[{"description":"x","qty":1,"rate":100,"gst_rate":18}]';
+    bl1 := public.cfs_save_bill(jsonb_build_object('bill_no', 'INV/001', 'bill_date', td, 'due_date', td, 'vendor_id', ve), ln);
+    perform pg_temp.no(format('select cfs_save_bill(%L, %L)', jsonb_build_object('bill_no', 'inv-1', 'bill_date', td, 'vendor_id', ve), ln), 'already has bill INV/001');
+    perform public.cfs_save_bill(jsonb_build_object('id', bl1, 'bill_no', 'INV-001', 'bill_date', td, 'vendor_id', ve), ln); perform public.cfs_save_bill(jsonb_build_object('bill_no', 'INV/002', 'bill_date', td, 'vendor_id', ve), ln);
+    perform pg_temp.no(format('select cfs_save_bill(%L, %L)', jsonb_build_object('bill_no', 'A9', 'bill_date', td, 'due_date', td - 1, 'vendor_id', ve), ln), 'due date cannot be before');
+    perform pg_temp.no(format('select cfs_save_bill(%L, %L)', jsonb_build_object('bill_no', 'A9', 'bill_date', td + 1, 'vendor_id', ve), ln), 'future');
+    perform pg_temp.no(format('select cfs_save_bill(%L, ''[{"description":"x","qty":1,"rate":100,"gst_rate":-18}]'')', jsonb_build_object('bill_no', 'A9', 'bill_date', td, 'vendor_id', ve)), 'between 0 and 40');
+  end;
 end $$;
 rollback;

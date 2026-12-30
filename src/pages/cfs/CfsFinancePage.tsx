@@ -53,7 +53,7 @@ export function CfsFinancePage() {
     nt.filter((n) => n.on >= fyStart).forEach((n) => { if (!n.jo) return; const e = byJo.get(n.jo) ?? { billed: 0, cost: 0 }; e.billed += n.sub; byJo.set(n.jo, e) })
     bl.filter((b) => b.bill_date >= fyStart).forEach((b) => { if (!b.job_order_id) return; const e = byJo.get(b.job_order_id) ?? { billed: 0, cost: 0 }; e.cost += b.subtotal; byJo.set(b.job_order_id, e) })
     return {
-      issued, open, due, age, bl, payable, fy, byJo, nt,
+      issued, open, due, age, bl, payable, wait: bills.rows.filter((b) => keep(b.partner_code) && b.status === 'entered'), fy, byJo, nt,
       sales: sum(issued.filter((i) => i.invoice_date.startsWith(month)).map((i) => i.subtotal)) + sum(nt.filter((n) => n.on.startsWith(month)).map((n) => n.sub)),
       salesFy: sum(fy.map((i) => i.subtotal)) + sum(nt.filter((n) => n.on >= fyStart).map((n) => n.sub)),
       recv: sum(open.map(due)), over30: sum(open.filter((i) => age(i) > 30).map(due)),
@@ -110,6 +110,7 @@ export function CfsFinancePage() {
             {[...d.open].sort((a, b) => d.age(b) - d.age(a)).map((i) => <Tr key={i.id} red={d.age(i) > 90}><Td>{i.customer_name}</Td><Td bold><Link to={`/cfs/invoices/${i.id}`} className="text-acc hover:underline">{i.invoice_no}</Link></Td><Td>{fmtDate(i.invoice_date)}</Td><Td right>{d.age(i)}</Td><Td right>{inr(i.total)}</Td><Td right>{inr(i.paid_amount)}</Td><Td right bold>{inr(d.due(i))}</Td></Tr>)}
           </Table>
         </>)}
+        {(sec === 'payables' || sec === 'purchases') && d.wait.length > 0 && <Note tone="amber">{d.wait.length} bill{d.wait.length === 1 ? '' : 's'} of ₹ {inr(sum(d.wait.map((b) => b.total)))} wait{d.wait.length === 1 ? 's' : ''} for approval and {d.wait.length === 1 ? 'is' : 'are'} not counted here. <Link to="/cfs/bills" className="font-semibold hover:underline">Purchase bills</Link></Note>}
         {sec === 'payables' && (
           <Table head={['Vendor', 'Bill', 'Bill date', 'Due date', 'Total', 'TDS', 'Paid', 'Balance']} empty="No unpaid purchase bill.">
             {[...d.payable].sort((a, b) => (a.due_date ?? a.bill_date).localeCompare(b.due_date ?? b.bill_date)).map((b) => <Tr key={b.id} red={(b.due_date ?? b.bill_date) < t}><Td>{b.vendor_name}</Td><Td bold>{b.bill_no}</Td><Td>{fmtDate(b.bill_date)}</Td><Td>{fmtDate(b.due_date)}{(b.due_date ?? b.bill_date) < t && <> <Chip tone="red">Overdue</Chip></>}</Td><Td right>{inr(b.total)}</Td><Td right>{b.tds_amount ? inr(b.tds_amount) : ''}</Td><Td right>{inr(b.paid_amount)}</Td><Td right bold>{inr(billDue(b))}</Td></Tr>)}

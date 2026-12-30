@@ -6,7 +6,7 @@ export interface TTariff { id: string; customer_id: string | null; customer_name
 /** The mark on a tariff whose saving stopped half way. Tariffs are never deleted (a database rule), so it stays in the table; no list shows it and no invoice reads it. */
 export const NOT_SAVED = 'Not saved'
 export const isSaved = (t: { source?: string | null }) => t.source !== NOT_SAVED
-export interface TTLine { tariff_id: string; cargo_type: string; delivery: string; jo_type: string; size: string; item_name: string; rate: number | null }
+export interface TTLine { tariff_id: string; cargo_type: string; delivery: string; jo_type: string; size: string; item_name: string; rate: number | null; free_days?: number | null }
 export interface TTAddon { tariff_id: string; code: string; label: string; size: string | null; unit?: string | null; rate: number | null; multiplier: number | null }
 
 const sz = (s: string | null | undefined) => { const n = (s ?? '').match(/^\d+/)?.[0]; return n === '45' ? '40' : n ?? '' }
@@ -33,12 +33,21 @@ export function standardStorage(all: TTariff[], joType: string | null | undefine
   const m = all.filter((t) => isSaved(t) && !!joType && t.standard_for === joType && t.partner_code === partner)
   return m.filter((t) => t.start_date <= date).sort((a, b) => b.start_date.localeCompare(a.start_date) || b.version - a.version)[0] ?? m.find((t) => t.status === 'active') ?? null
 }
+/** Free days of one box on its customer's tariff: those of the handling line it is charged by (7 for dock destuff, 10 for the rest), else the tariff's. The database fills them the same way at CFS IN (_cfs_free_days). */
+function lineFree(own: TTariff, joType: string | null | undefined, lines: { tariff_id: string; jo_type: string; delivery?: string; size?: string; cargo_type?: string; free_days?: number | null }[], box?: { size: string | null; delivery: 'loaded' | 'destuff' | null }): number | null {
+  if (!box) return own.free_days ?? null
+  const want = box.delivery === 'destuff' ? 'Dock destuff' : 'Factory destuff'
+  const l = lines.filter((x) => x.tariff_id === own.id && (x.jo_type === joType || x.jo_type === 'Any') && x.delivery === want && (!sz(box.size) || sz(x.size) === sz(box.size)))
+    .sort((a, b) => Number(b.jo_type === joType) - Number(a.jo_type === joType) || Number(b.cargo_type === 'General') - Number(a.cargo_type === 'General'))[0]
+  return l?.free_days ?? own.free_days ?? null
+}
 /** Where storage comes from: the customer's own rate; without one, the table for the kind of job order. Free days then: the table's, or the customer's if their tariff covers that kind and gives more (the database fills them the same way at CFS IN). */
-export function storageFor(own: TTariff | null, joType: string | null | undefined, partner: string, date: string, ctx: { tariffs: TTariff[]; slabs: { tariff_id: string }[]; addons: TTAddon[]; lines: { tariff_id: string; jo_type: string }[] }): { tariff: TTariff | null; free: number | null; standard: boolean } {
+export function storageFor(own: TTariff | null, joType: string | null | undefined, partner: string, date: string, ctx: { tariffs: TTariff[]; slabs: { tariff_id: string }[]; addons: TTAddon[]; lines: { tariff_id: string; jo_type: string; delivery?: string; size?: string; cargo_type?: string; free_days?: number | null }[] }, box?: { size: string | null; delivery: 'loaded' | 'destuff' | null }): { tariff: TTariff | null; free: number | null; standard: boolean } {
   const std = own && hasStorage(own, ctx.slabs, ctx.addons) ? null : standardStorage(ctx.tariffs, joType, partner, date)
-  if (!std) return { tariff: own, free: own?.free_days ?? null, standard: false }
+  const free = own ? lineFree(own, joType, ctx.lines, box) : null
+  if (!std) return { tariff: own, free, standard: false }
   const covers = !!own && ctx.lines.some((l) => l.tariff_id === own.id && (l.jo_type === joType || l.jo_type === 'Any'))
-  return { tariff: std, free: Math.max(std.free_days ?? 0, covers ? own.free_days ?? 0 : 0), standard: true }
+  return { tariff: std, free: Math.max(std.free_days ?? 0, covers ? free ?? 0 : 0), standard: true }
 }
 
 /** Rate of one charge on a tariff. Handling follows the delivery type and container size; other charges come from the tariff's add-ons. Null when the tariff has no price. */
