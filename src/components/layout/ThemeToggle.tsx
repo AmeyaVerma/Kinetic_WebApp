@@ -1,6 +1,6 @@
 import { Monitor, Moon, Sun } from 'lucide-react'
 import { useUiStore, type ThemeMode } from '../../store/useUiStore'
-import { withThemeFade } from '../../lib/motionKit'
+import { withThemeFlow } from '../../lib/motionKit'
 
 const OPTIONS: { mode: ThemeMode; label: string; Icon: typeof Sun }[] = [
   { mode: 'light', label: 'Light', Icon: Sun },
@@ -22,7 +22,7 @@ export function ThemeToggle({ compact = false }: { compact?: boolean }) {
           aria-checked={mode === m}
           aria-label={label}
           title={label}
-          onClick={() => { if (m !== mode) withThemeFade(() => setThemeMode(m)); else setThemeMode(m) }}
+          onClick={(e) => { if (m !== mode) withThemeFlow(() => setThemeMode(m), e.currentTarget); else setThemeMode(m) }}
           className={`press inline-flex items-center justify-center gap-1.5 rounded-chip text-fs-table font-semibold ${compact ? 'h-7 w-7' : 'px-2.5 py-1.5'} ${mode === m ? 'bg-accent text-accent-ink' : 'text-text-muted hover:bg-surface-head hover:text-text'}`}
         >
           <Icon size={15} />
@@ -44,7 +44,7 @@ export function ThemeMoonButton() {
       type="button"
       aria-label={label}
       title={label}
-      onClick={() => withThemeFade(() => setThemeMode(dark ? 'light' : 'dark'))}
+      onClick={(e) => withThemeFlow(() => setThemeMode(dark ? 'light' : 'dark'), e.currentTarget)}
       className="press flex h-9 w-9 items-center justify-center rounded-card text-text-muted hover:bg-surface-head hover:text-text"
     >
       {dark ? <Sun size={18} /> : <Moon size={18} />}

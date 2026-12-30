@@ -2,6 +2,7 @@
  * RKS motion kit, the parts that need a little script (Siddharth's 60 animations, 20 Dec). CSS is in src/styles/motion.css.
  * RKS and Fedrex (20 Dec, his ask: same animations in Fedrex). Nothing for Kinetic or when "Reduce motion" is on.
  */
+import { flushSync } from 'react-dom'
 import { reducedMotion } from '../components/ui/motion'
 
 export function motionOn(): boolean {
@@ -83,6 +84,28 @@ export function withThemeFade(apply: () => void) {
   const vt = d.startViewTransition(() => apply())
   if (vt?.finished) vt.finished.then(done, done)
   else window.setTimeout(done, 500)
+}
+
+/**
+ * siddharth, 30 Dec: "make dark mode flow from the switch", all three companies: the new colours spread out of the pressed button in a
+ * growing circle, to dark and to light alike. "Reduce motion" and a browser without view transitions keep withThemeFade.
+ */
+export function withThemeFlow(apply: () => void, from: Element | null | undefined) {
+  const d = document as Document & { startViewTransition?: (cb: () => void) => { ready?: Promise<unknown>; finished?: Promise<unknown> } }
+  const root = document.documentElement
+  if (!from || !motionOn() || !d.startViewTransition) { withThemeFade(apply); return }
+  const b = from.getBoundingClientRect()
+  const x = b.left + b.width / 2, y = b.top + b.height / 2
+  // as far as the corner that is furthest from the button
+  const r = Math.hypot(Math.max(x, window.innerWidth - x), Math.max(y, window.innerHeight - y))
+  root.classList.add('theme-flow')
+  const done = () => root.classList.remove('theme-flow')
+  // flushSync: the button's own icon is already the new one when the browser takes the picture of the new page
+  const vt = d.startViewTransition(() => flushSync(apply))
+  void vt.ready?.then(() => root.animate({ clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${Math.ceil(r)}px at ${x}px ${y}px)`] },
+    { duration: 620, easing: 'cubic-bezier(.45, 0, .2, 1)', fill: 'both', pseudoElement: '::view-transition-new(root)' })).catch(() => {})
+  if (vt.finished) vt.finished.then(done, done)
+  else window.setTimeout(done, 700)
 }
 
 /** 2 and 9: a bar slides from the old underline to the new one (FLIP), then the real underline takes over. */

@@ -2,6 +2,16 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## (waiting for approval) Light and dark flow out of the switch
+
+Built in Kin/Rks Dev (`kr/127`). RKS, Kinetic and Fedrex.
+
+- **127** Pressing the moon or the sun, or Light / Dark in Settings, spreads the new colours over the page in a growing circle that starts at the button, both ways, in about 0.6 seconds. With "Reduce motion", or in a browser that cannot do it, the page fades or changes at once as before.
+
+**Live steps:** website only.
+
+**Roll back:** revert the merge commit of `kr/127`.
+
 ## 30 Dec 2026: One change of a vessel's dates moves every booking on it
 
 Built in Kin/Rks Dev (`kr/125`). RKS and Kinetic freight.
