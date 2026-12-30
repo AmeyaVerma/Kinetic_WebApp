@@ -2,6 +2,16 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 30 Dec 2026: A freight certificate made has its charge on an invoice
+
+Built in Kin/Rks Dev (`kr/116`, on top of `kr/115`). RKS and Kinetic, freight forwarding and NVOCC.
+
+- **116** Once a freight certificate is on a booking, a new Local invoice gets the "Freight certificate" line by itself and any other invoice offers it with one press. There is no standard amount: it starts with what that customer paid last time, or empty, and is typed. A Local invoice is not sent for approval, and the booking does not close, while the charge is on no invoice. Documents shows under the certificate which invoice has it. Invoices made already are not touched. Kinetic's Invoice items get "Freight certificate" as RKS has it.
+
+**Live steps:** `kr/115` first, SQL 4064, then the website.
+
+**Roll back:** revert the merge commit of `kr/116`, then `4064_undo.sql`.
+
 ## 30 Dec 2026: Kinetic NVOCC: Documents and Lifecycle are two tabs
 
 Built in Kin/Rks Dev (`kr/115`). Kinetic NVOCC. Website only.

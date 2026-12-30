@@ -14,6 +14,7 @@ import { DocumentRow } from '../booking/DocumentsTab'
 import { DocumentCentre } from '../booking/DocumentCentre'
 import { MsdsSlot } from '../booking/MsdsSlot'
 import { BlRow, klDocItems, lookAtPaper, type KlDocItem } from './KlDocChecklist'
+import { CertChargeLine } from '../invoicing/CertChargeLine'
 import { KlReleaseGate } from './KlReleaseGate'
 import { KlLifecycleView, useKlLc } from './KlLifecycle'
 import { NvFreightCert } from './NvFreightCert'
@@ -102,6 +103,7 @@ export function KlLifecycleTab({ view, booking, allocated, toStep, go }: { view:
             <span>{s.step.name}{s.done ? `, done${s.date ? ` ${bkDate(s.date)}` : ''}` : ', not done yet'}</span>
           </button>
         ))}
+        {p.item === 'freight_cert' && <CertChargeLine bookingId={booking.dbId} again={made} />}
         {p.tick && there(p) && !at[0].done && canWrite && !booking.cancelled && <Button size="sm" variant="secondary" className="max-md:min-h-[40px]" disabled={ticking !== null} onClick={() => void tickNow(p.step)}>{ticking === p.step ? 'Saving…' : p.tick}</Button>}
       </div>
     )
