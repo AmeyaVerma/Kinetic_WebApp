@@ -2,6 +2,16 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## (waiting for approval) Kinetic NVOCC: Documents and Lifecycle are two tabs
+
+Built in Kin/Rks Dev (`kr/115`). Kinetic NVOCC. Website only.
+
+- **115** Documents holds every paper: those made here (the BL first, then arrival notice, freight certificate, DO, off-loading letter and the others), those from the customer and others, the release of the House BL and the DO, and all files. Under each paper stands its Lifecycle step and whether it is done; making a paper that proves its step ticks it, the others have a tick button there. Lifecycle holds the steps and dates, with "Open in Documents" on the steps that have a paper. The freight certificate is a step of an import, needed only when the customer asks.
+
+**Live steps:** the website only.
+
+**Roll back:** revert the merge commit of `kr/115`.
+
 ## 30 Dec 2026: Home of every user tidied, RKS and Kinetic; "Sell/buy not put in yet" near the top
 
 Built in Kin/Rks Dev (`kr/107`). RKS and Kinetic. Website only.
