@@ -11,6 +11,7 @@ Built in Kin/Rks Dev (`kr/106`). My page, all three companies.
 **Live steps:** website only, no SQL.
 
 **Roll back:** revert the merge commit of `kr/106`.
+
 ## 30 Dec 2026: purchase invoices without a type are connected in one press
 
 Built in Kin/Rks Dev (`kr/105`). RKS and Kinetic freight.
