@@ -133,7 +133,7 @@ function OdexHblDialog({ shipment: f, onClose }: { shipment: FfShipment; onClose
           ))}
         </div>
           {err && <p className="bk-note bk-note-warn mt-2" role="alert">{err}</p>}
-          <div className="-mx-6 -mb-6 flex flex-wrap items-center justify-end gap-2 rounded-b-[16px] border-t border-border bg-surface px-6 py-3">
+          <div className="-mx-6 -mb-6 flex flex-wrap max-sm:mx-0 max-sm:mb-0 max-sm:px-0 items-center justify-end gap-2 rounded-b-[16px] border-t border-border bg-surface px-6 py-3">
             <p className="mr-auto text-[12px] text-muted" role="status">{done || (gaps.length ? `${gaps.length} still empty or wrong. You can download it and finish in Excel.` : 'Ready for ODeX.')}</p>
             <button type="button" className="bk-btn" disabled={busy} onClick={() => void close()}>Close</button>
             <button type="button" className="bk-btn bk-btn-primary" disabled={busy} onClick={() => void download()} data-testid="odex-hbl-download"><Download size={14} aria-hidden="true" />Download Excel</button>
