@@ -360,7 +360,7 @@ export function PurchaseRow({ d, forInvoice, mayLink, mayPay, run, onError, tabl
           <td className={`${cell} text-right font-mono`} title={d.zoho?.total != null ? 'From the linked Zoho bill' : d.inv?.total != null ? 'From the invoice itself' : 'Shows once it is read or a Zoho bill is linked'}>{total}{d.zoho?.total == null && unchecked && <span className="block font-sans text-[11px] text-muted">not checked</span>}</td>
           <td className={cell}>{status}</td>
           {table.docsCol && <td className={cell}><span className="text-muted">—</span></td>}
-          <td className={cell}><span className="inline-flex flex-wrap items-center gap-x-3 gap-y-1">{actions}</span></td>
+          <td className={cell}><span className="inline-flex flex-wrap items-center gap-x-3 gap-y-1 [&_button]:text-left">{actions}</span></td>
         </tr>
         {details && <tr className="border-b border-line"><td colSpan={table.docsCol ? 10 : 9} className="px-3 pb-3 text-[13px]">{details}</td></tr>}
       </>
