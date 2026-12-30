@@ -1,3 +1,4 @@
+import { useExportAll } from '../../lib/exportAll'
 import { useViewCount } from '../../components/list/SaveView'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
@@ -95,6 +96,7 @@ export function FleetPage() {
   const [params] = useSearchParams()
   const [lateOnly, setLateOnly] = useBackState('fleet-page.late', () => params.get('late') === '1')
   const [apart, setApart] = useBackState('fleet-page.apart', false)
+  const whole = useExportAll()
   const [adding, setAdding] = useState(false), [added, setAdded] = useState(0)
   const asked = useRef(false), back = useCameBack()
   useEffect(() => {
@@ -213,7 +215,7 @@ export function FleetPage() {
           <tbody>
             {data === null && <tr><td colSpan={cols} className="px-4 py-6 text-center text-text-muted">Loading…</td></tr>}
             {data && rows.length === 0 && <tr><td colSpan={cols} className="px-4 py-6 text-center text-text-muted">{total === 0 ? 'No boxes in the fleet yet.' : 'No boxes match.'}</td></tr>}
-            {rows.slice(0, shown).map((b) => {
+            {rows.slice(0, whole ? rows.length : shown).map((b) => {
               const d = daysInState(b, now)
               const over = late?.get(b.containerNo) ?? 0
               return (

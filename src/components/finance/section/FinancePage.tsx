@@ -1,3 +1,4 @@
+import { setPageActions } from '../../../lib/pageActions'
 import { InHero } from '../../ui/heroSlot'
 import { lazy, Suspense, type ReactNode } from 'react'
 import { Navigate, NavLink, Route, Routes, useLocation } from 'react-router-dom'
@@ -160,7 +161,7 @@ export function FinancePage() {
               </p>
               <h1 className="mt-1 text-[24px] font-bold leading-tight tracking-tight text-text">{head.title}</h1>
             </div>
-            {!pathname.endsWith('/no-dues') && !pathname.endsWith('/bank') && <RksPeriodBar currency={head.adminOnly || pathname.includes('/reports/')} />}
+            <div ref={setPageActions} className="flex flex-wrap items-center gap-2">{!pathname.endsWith('/no-dues') && !pathname.endsWith('/bank') && <RksPeriodBar currency={head.adminOnly || pathname.includes('/reports/')} />}</div>
           </header>
           </InHero>}
           {body}

@@ -1,3 +1,4 @@
+import { useShowAll } from '../../lib/exportAll'
 import { lazy, Suspense, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link, Navigate, useSearchParams } from 'react-router-dom'
 import { ChevronRight, Download, Siren } from 'lucide-react'
@@ -43,7 +44,7 @@ const sheetWord = (n: number, ships: number) => `${plural(n, 'container')} · ${
 interface Col<T> { h: string; cell: (r: T) => ReactNode; right?: boolean; /** phone: the row's own line at the right of its title */ side?: boolean; /** left off the phone card */ wide?: boolean }
 /** A table on a laptop; on a phone each row is a short card (first column the title). */
 function List<T extends { id: string }>({ rows, cols, empty, max = 10, testId, fold }: { /** phone: one line per row, a tap opens the rest (F162, the MD view) */ fold?: boolean; rows: T[]; cols: Col<T>[]; empty: string; max?: number; testId?: string }) {
-  const [all, setAll] = useState(false)
+  const [all, setAll] = useShowAll()
   if (!rows.length) return <p className="px-5 py-6 text-[13px] text-text-muted">{empty}</p>
   const shown = all ? rows : rows.slice(0, max)
   const side = cols.find((c) => c.side)

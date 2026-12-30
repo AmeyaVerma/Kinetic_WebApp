@@ -1,3 +1,4 @@
+import { setPageActions } from '../../../lib/pageActions'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Plus, Download } from 'lucide-react'
 import { InHero } from '../../ui/heroSlot'
@@ -64,8 +65,8 @@ export function OfficeExpenses() {
       <InHero>
         <div className="page-header flex flex-wrap items-end justify-between gap-3">
           <div className="min-w-0"><p>Finance</p><h1>Office expenses</h1></div>
-          <div className="flex flex-wrap items-center gap-2">
-            <button type="button" className="ops-btn" disabled={!shown || busy === 'excel'} onClick={() => void excel()}><Download size={15} aria-hidden="true" /> Excel</button>
+          <div ref={setPageActions} className="flex flex-wrap items-center gap-2">
+            <button type="button" data-own-excel className="ops-btn" disabled={!shown || busy === 'excel'} onClick={() => void excel()}><Download size={15} aria-hidden="true" /> Excel</button>
             {can && <button type="button" className="ops-btn ops-btn-primary" onClick={() => setOpen({ kind: 'bill', bill: null })}><Plus size={15} aria-hidden="true" /> Add expense</button>}
           </div>
         </div>

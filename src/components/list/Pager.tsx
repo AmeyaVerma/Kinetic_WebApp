@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { useBackState } from '../../lib/backState'
+import { useExportAll } from '../../lib/exportAll'
 
 /**
  * P3 screen-fit: every long list shows 15 rows by default with a 15 / 25 / 50 picker (remembered per screen on this device), and scrolls inside its own
@@ -19,16 +20,17 @@ export function usePaging<T>(rows: T[], screen: string, start = 15) {
   // while the rows are still loading there is one empty page: keep the page asked for until they arrive
   useEffect(() => { if (rows.length) setPage((p) => Math.min(p, pages - 1)) }, [pages, rows.length, setPage])
   const setSize = (n: number) => { setSizeState(n); setPage(0); try { localStorage.setItem(key(screen, start), String(n)) } catch { /* private mode */ } }
-  const pageRows = useMemo(() => rows.slice(page * size, page * size + size), [rows, page, size])
+  const whole = useExportAll()
+  const pageRows = useMemo(() => (whole ? rows : rows.slice(page * size, page * size + size)), [rows, page, size, whole])
   return { pageRows, page, setPage, size, setSize, pages, total: rows.length }
 }
 
 export function Pager({ p }: { p: { page: number; setPage: (n: number) => void; size: number; setSize: (n: number) => void; pages: number; total: number } }) {
-  if (p.total <= PAGE_SIZES[0] && p.size === 15) return <div className="px-4 py-1.5 text-right text-[11px] text-muted">{p.total} row{p.total === 1 ? '' : 's'}</div>
+  if (p.total <= PAGE_SIZES[0] && p.size === 15) return <div data-no-export className="px-4 py-1.5 text-right text-[11px] text-muted">{p.total} row{p.total === 1 ? '' : 's'}</div>
   const from = p.total === 0 ? 0 : p.page * p.size + 1
   const to = Math.min(p.total, (p.page + 1) * p.size)
   return (
-    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line px-4 py-2 text-xs text-muted">
+    <div data-no-export className="flex flex-wrap items-center justify-between gap-2 border-t border-line px-4 py-2 text-xs text-muted">
       <span>{from}–{to} of {p.total}</span>
       <div className="flex items-center gap-3">
         <label className="flex items-center gap-1.5">Rows
