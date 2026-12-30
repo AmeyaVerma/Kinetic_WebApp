@@ -82,7 +82,7 @@ export function cardLine(k: ProfitKey, f: ProfitFigures): { value: number | null
   const s = (n: number) => (n === 1 ? '' : 's')
   if (k === 'ocean') return { value: f.ocean.profit, blank: 'No rates yet', sub: f.of ? `${f.ocean.rows.length} of ${f.of} booking${s(f.of)} with sell and buy` : 'No booking in this period' }
   if (k === 'gross') return { value: f.gross.profit, blank: 'Not known yet', sub: f.of ? `${f.gross.rows.length} of ${f.of} booking${s(f.of)} with every invoice in` : 'No booking in this period' }
-  if (k === 'net') return { value: f.net.profit, blank: 'Not known yet', sub: !f.net.typed ? 'No expense or salary is entered' : f.gross.profit === null ? 'Waits for the gross profit' : `After ${rupees(f.net.expenses)} of expenses${f.net.gaps.length ? ', some months missing' : ''}` }
+  if (k === 'net') return { value: f.net.profit, blank: 'Not known yet', sub: !f.net.typed ? 'No expense or salary is entered' : f.gross.profit === null ? 'Waits for the gross profit' : `After ${rupees(f.net.expenses)} of expenses${f.net.gaps.length ? ', not complete' : ''}` }
   return { value: f.pat.profit, blank: 'Not known yet', sub: f.pat.rate === null ? 'Tax rate is not set' : f.net.profit === null ? 'Waits for the net profit' : `Tax at ${f.pat.rate}%: ${rupees(f.pat.tax ?? 0)}` }
 }
 
