@@ -41,6 +41,26 @@ export async function loadAgentNotes(tenantId: string, kinetic: boolean): Promis
   ]
 }
 
+/** The debit notes to agents that name one booking (Siddharth, 30 Dec 2026), for its Invoicing section. The database answers Admins only. `label` is that shipment as printed on the note. */
+export async function loadBookingAgentNotes(tenantId: string, booking: { id: string; ref: string }, kinetic: boolean): Promise<{ rows: (AgentNoteRow & { label: string; count: number })[]; failed: boolean }> {
+  const by = (t: AgentNoteRow['from'], cols: string, col: 'bls' | 'lines', has: object) => supabase.from(t).select(`${BASE}, ${cols}`).eq('tenant_id', tenantId).contains(col, JSON.stringify([has]))
+  const got = await Promise.all([
+    by('agent_debit_notes', 'kind, month, bls', 'bls', { booking_id: booking.id }),
+    by('soa_rebate_invoices', 'lines, soa_months(month)', 'lines', { ref: booking.ref }),
+    ...(kinetic ? [by('kl_agent_notes', 'lines, kl_settlements(id, month)', 'lines', { ref: booking.ref })] : []),
+  ])
+  const froms = ['agent_debit_notes', 'soa_rebate_invoices', 'kl_agent_notes'] as const
+  const rows = got.flatMap(({ data }, i) => ((data ?? []) as unknown as (Raw & { lines?: { ref?: string | null; bl?: string | null }[] })[]).map((r) => {
+    const mine = (r.bls ?? []).filter((b) => (b as { booking_id?: string }).booking_id === booking.id), refs = new Set((r.bls ?? r.lines ?? []).map((x) => x.ref).filter(Boolean))
+    return {
+      id: r.id, from: froms[i], no: r.invoice_no, date: r.invoice_date, made: r.created_at, agent: r.bill_to_name, currency: r.currency, amount: Number(r.amount), cancelled: r.status === 'Cancelled', bookings: [], boxes: boxesOf(mine.map((b) => b.mix)),
+      soa: i === 0 ? (r.kind === 'nvocc' ? '/soa/nvocc' : `/soa/${r.agent_id}/${String(r.month).slice(0, 7)}`) : i === 1 ? (r.soa_months ? `/soa/${r.agent_id}/${r.soa_months.month.slice(0, 7)}` : '/soa') : r.kl_settlements ? `/soa/nvocc/${r.kl_settlements.id}` : '/soa/nvocc',
+      label: mine.map((b) => (b as { label?: string }).label).filter(Boolean).join(', '), count: refs.size,
+    }
+  }))
+  return { rows: rows.sort((a, b) => b.made.localeCompare(a.made)), failed: got.some((g) => g.error) }
+}
+
 /** Opens the PDF of one. Returns what went wrong, or null. */
 export async function openAgentNoteRow(n: Pick<AgentNoteRow, 'id' | 'from'>): Promise<string | null> {
   if (n.from === 'agent_debit_notes') return (await import('../components/soa/AgentDebitNote')).openAgentNotePdf(n.id)
