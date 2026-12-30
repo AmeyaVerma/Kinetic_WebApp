@@ -460,8 +460,8 @@ export function commonFields(ns: NumberState, company: CompanyBlock) {
 
 /** Builds the PDF in the browser from a payload. */
 export async function renderPdf(kind: DocKind, payload: CanPayload | FcPayload | GenPayload, logoUrl: string | null): Promise<Blob> {
-  const [{ pdf }, { createElement }, { CanDocument, FreightCertDocument, GenericDocument }, { loadInvoiceFonts }] = await Promise.all([
-    import('@react-pdf/renderer'), import('react'), import('./pdf/templates/RksDocuments'), import('./pdf/templates/InvoiceDocument'),
+  const [{ pdf }, { createElement }, { CanDocument, GenericDocument }, { loadInvoiceFonts }, { FreightCertDocument }] = await Promise.all([
+    import('@react-pdf/renderer'), import('react'), import('./pdf/templates/RksDocuments'), import('./pdf/templates/InvoiceDocument'), import('./pdf/templates/FreightCertDocument'),
   ])
   const fonts = await loadInvoiceFonts()
   if (kind === 'CAN') {

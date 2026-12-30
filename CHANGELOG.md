@@ -2,11 +2,12 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
-## (waiting for approval) Freight certificate for Kinetic NVOCC imports
+## (waiting for approval) Freight certificate for Kinetic NVOCC imports; on the invoice's format for RKS and Kinetic
 
-Built in Kin/Rks Dev (`kr/111`). Kinetic only.
+Built in Kin/Rks Dev (`kr/111`). RKS and Kinetic.
 
-- **111** NVOCC import bookings make a freight certificate in the window freight forwarding has: draft, PDF, Word, issue, re-issue with the older versions kept. It stands at the arrival notice step of Lifecycle and in the More menu. The freight is the Sell the Admins entered, on NVOCC and on freight forwarding, and is not typed over; without a Sell in USD no certificate is issued. Both use one number series. Kinetic's papers in the RKS format print the logo in its own shape. Container sizes on a freight certificate are written 20' GP, RKS too.
+- **111** NVOCC import bookings make a freight certificate in the window freight forwarding has: draft, PDF, Word, issue, re-issue with the older versions kept. It stands at the arrival notice step of Lifecycle and in the More menu. The freight is the Sell the Admins entered, on Kinetic's NVOCC and freight forwarding, and is not typed over; without a Sell in USD no certificate is issued. Both use one number series.
+- The freight certificate of RKS and Kinetic is printed on the invoice's format. Certificates issued already stay as they are. Container sizes on it are written 20' GP.
 
 **Live steps:** SQL 4062, then the website.
 
