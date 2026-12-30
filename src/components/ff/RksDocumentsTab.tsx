@@ -1,3 +1,4 @@
+import { CertChargeLine } from '../invoicing/CertChargeLine'
 import { droppedOn } from '../../lib/docDrop'
 import { useFeature } from '../../lib/features'
 import { Pill, type PillTone } from '../ui/Pill'
@@ -418,6 +419,7 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
                 </div>
               </div>
               {slot.generate && slot.generate !== 'HBL_DRAFT' && canGenerate && !isOld && !issued && !draftAt && generateHint(slot.generate) && <p className="mt-1 pl-8 text-[11px] text-muted">{generateHint(slot.generate)}</p>}
+              {slot.key === 'FREIGHT_CERT' && <p className="mt-1 pl-8 empty:hidden"><CertChargeLine ffId={shipment.dbId} again={files} /></p>}
               {(slot.key === 'HBL' || slot.key === 'MBL') && latest && BlRowChecks({ slot: slot.key })}
               {/* F106: a draft standing as the final BL, by what the file prints or by its name; one press puts it under the draft row */}
               {filing && live.map((v) => {
