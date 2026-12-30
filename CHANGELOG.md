@@ -2,7 +2,7 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
-## (waiting for approval) Debit notes to an agent in the booking's Invoicing
+## 30 Dec 2026: Debit notes to an agent in the booking's Invoicing
 
 Built in Kin/Rks Dev (`kr/119`, on top of `kr/118`). RKS and Kinetic, freight forwarding and NVOCC. Website only.
 
@@ -12,7 +12,7 @@ Built in Kin/Rks Dev (`kr/119`, on top of `kr/118`). RKS and Kinetic, freight fo
 
 **Roll back:** revert the merge commit of `kr/119`.
 
-## (waiting for approval) Remove an uploaded TDS declaration; TDS certificates compared with the invoice
+## 30 Dec 2026: Remove an uploaded TDS declaration; TDS certificates compared with the invoice
 
 Built in Kin/Rks Dev (`kr/118`). RKS and Kinetic, freight forwarding and NVOCC.
 
