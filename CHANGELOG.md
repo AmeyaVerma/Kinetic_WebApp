@@ -2,7 +2,7 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
-## (waiting for approval) Freight certificates signed and stamped, and easy to find in RKS
+## 30 Dec 2026: Freight certificates signed and stamped, and easy to find in RKS
 
 Built in Kin/Rks Dev (`kr/117`). RKS and Kinetic, freight forwarding and NVOCC.
 
