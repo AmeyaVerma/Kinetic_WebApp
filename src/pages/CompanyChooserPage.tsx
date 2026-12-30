@@ -1,6 +1,6 @@
 import { SeasonSky } from '../components/ui/Season'
 import { useEffect, useRef, useState } from 'react'
-import { Lock, LogOut } from 'lucide-react'
+import { ArrowUpRight, CircleCheck, Lock, LogOut } from 'lucide-react'
 import { useAuthStore, lastCompanyId } from '../store/useAuthStore'
 import { companyKindOf } from '../lib/company'
 import { trimMargins, rksLogoSrc } from '../lib/useCompanyBrand'
@@ -10,6 +10,7 @@ import { glowClock } from '../lib/glowClock'
 import { SignInHold } from '../components/ui/SignInHold'
 import { ThemeMoonButton } from '../components/layout/ThemeToggle'
 import { ShippingDeskLogo } from '../components/brand/ShippingDeskLogo'
+import { Liquid } from '../components/ui/Liquid'
 import { reducedMotion } from '../components/ui/motion'
 import { applySavedTheme } from '../lib/themePref'
 import { endHandoff, type HandoffKind } from '../lib/companyHandoff'
@@ -152,6 +153,14 @@ export function CompanyChooserPage() {
     }, 520)
   }
 
+  // the ring around the card in focus: from the first Tab or arrow key on
+  const [keys, setKeys] = useState(false)
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => { if (e.key === 'Tab' || e.key.startsWith('Arrow')) setKeys(true) }
+    window.addEventListener('keydown', on)
+    return () => window.removeEventListener('keydown', on)
+  }, [])
+
   // Left and Right move between the cards (Enter opens the focused one: they are real buttons)
   const onKeys = (e: React.KeyboardEvent) => {
     if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
@@ -181,26 +190,26 @@ export function CompanyChooserPage() {
 
   return (
     <>
-    <div className={`chooser sd-pick relative flex min-h-screen flex-col ${picked ? 'picking' : ''} ${handing ? 'handing' : ''} ${intro && !settled ? 'sd-intro' : ''}`} style={clock}>
+    <div className={`chooser sd-pick relative flex min-h-screen flex-col ${picked ? 'picking' : ''} ${handing ? 'handing' : ''} ${intro && !settled ? 'sd-intro' : ''}`} style={clock} data-keys={keys || undefined}>
       <SeasonSky lightsAt={0} />
       {/* Glass look (Siddharth, 20 Dec; styles/auth-glass.css): one gradient across the page, the cards are frosted glass on it. */}
       <div className="sd-pick-hero">
         <header className="sd-pick-bar mx-auto flex h-16 w-full max-w-[1480px] shrink-0 items-center justify-between gap-3 px-5 text-sm font-semibold md:px-10">
-          <ShippingDeskLogo size={30} tone="dark" className="whitespace-nowrap text-white" />
+          <ShippingDeskLogo size={30} className="whitespace-nowrap" />
           <div className="flex items-center gap-2">
-            <span className="hidden truncate px-1 font-medium text-white/80 sm:inline">{profile ? profile.name : '' /* final decisions: the name only, no role */}</span>
+            <span className="hidden truncate px-1 font-medium sd-pick-who sm:inline">{profile ? profile.name : '' /* final decisions: the name only, no role */}</span>
             <ThemeMoonButton />
             <button type="button" onClick={() => void signOut()} aria-label="Log out" title="Log out" className="flex h-9 w-9 items-center justify-center"><LogOut size={16} /></button>
           </div>
         </header>
-        <div className="px-4 pb-8 pt-6 text-center md:pb-10 md:pt-12">
-          <h1 className="text-[28px] font-bold tracking-[-0.025em] text-white md:text-[34px]">Choose a company</h1>
-          <p className="sd-pick-sub mt-2 text-[15px]">Select where you want to work.</p>
+        <div className="px-4 pb-8 pt-6 text-center md:pb-10 md:pt-[8vh]">
+          <h1>Choose a company</h1>
+          <p className="sd-pick-sub mt-3">Select where you want to work.</p>
         </div>
       </div>
 
       <main className="relative flex flex-1 flex-col items-center px-4 pb-24">
-        <div ref={row} onKeyDown={onKeys} className="flex w-full max-w-[1040px] flex-col items-stretch justify-center gap-4 md:flex-row md:gap-7">
+        <div ref={row} onKeyDown={onKeys} className="flex w-full max-w-[1040px] flex-col items-stretch justify-center gap-4 md:flex-row md:gap-5">
           {cards.map((c, i) => {
             const isLast = !c.locked && !!c.id && c.id === lastId
             return (
@@ -208,53 +217,38 @@ export function CompanyChooserPage() {
                 key={c.key}
                 type="button"
                 data-last={isLast}
+                data-co={c.kind}
                 aria-disabled={!c.live}
                 onClick={(e) => open(c, e.currentTarget)}
-                className={`chooser-card chooser-card-pearl ${settled ? '' : 'card-rise'} relative flex min-h-[188px] w-full flex-col overflow-hidden rounded-[16px] p-5 text-left md:h-[clamp(340px,calc(100vh-330px),540px)] md:w-[320px] md:p-7 ${c.live ? 'cursor-pointer' : 'cursor-default'} ${c.locked ? 'opacity-60 grayscale' : ''} ${picked === c.key ? 'picked' : ''}`}
+                className={`chooser-card chooser-card-pearl ${settled ? '' : 'card-rise'} relative flex min-h-[176px] w-full flex-col overflow-hidden rounded-[16px] p-5 text-left md:min-h-[396px] md:w-[320px] md:p-7 ${c.live ? 'cursor-pointer' : 'cursor-default'} ${c.locked ? 'opacity-60 grayscale' : ''} ${picked === c.key ? 'picked' : ''}`}
                 style={settled ? undefined : { animationDelay: intro ? `${100 + i * 120}ms` : `${i * 120}ms` }}
               >
-                <div className="chooser-rings" aria-hidden="true" />
-                {/* Siddharth 20 Dec 3:43 PM: "remove the logos from the cards"; the row keeps the lock and the Last used chip */}
-                <div className="relative z-10 flex min-h-[28px] items-start justify-end gap-2">
-                  {c.locked && <Lock size={18} className="sd-pick-type mt-1" aria-label="Locked" />}
-                  {isLast && (
-                    <span className="sd-pick-last mt-1 rounded-full px-2.5 py-1 text-[12px] font-semibold">
-                      Last used
-                    </span>
-                  )}
-                </div>
-
-                <div className="relative z-10 mb-5 mt-1 md:mb-0 md:mt-2">
-                  <span className="sd-pick-name block text-[20px] font-bold leading-[1.2] tracking-[-0.02em]">
-                    {c.name}
-                  </span>
-                  {c.type && <span className="sd-pick-type mt-1.5 block text-[13px]">{c.type}</span>}
-                </div>
-                {!c.locked && c.id && (() => {
-                  const st = stats.get(c.id)
-                  const labels = c.kind === 'fedrex' ? ['Job orders', 'In CFS now', 'Containers handled'] : ['Bookings', 'TEUs', 'Port lanes']
-                  const vals = st ? [st.a, st.b, st.c] : [null, null, null]
-                  return (
-                    <div className="relative z-10 mb-5 md:mb-0 md:mt-7">
-                      <div className="grid grid-cols-3 gap-2">
-                        {labels.map((l, k) => (
-                          <div key={l} className="sd-pick-stat rounded-[10px] px-2.5 py-2.5">
-                            <div className="text-[22px] font-bold leading-none tabular-nums">{vals[k] === null ? '–' : vals[k]!.toLocaleString('en-IN')}</div>
-                            <div className="sd-pick-type mt-1.5 text-[12px] leading-tight">{l}</div>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  )
-                })()}
-
-                <span
-                  className={`relative z-10 mt-auto block w-full rounded-[8px] py-3 text-center text-[14px] font-semibold ${
-                    c.live ? 'sd-pick-open' : 'sd-pick-closed'
-                  }`}
-                >
-                  {c.locked ? 'No access' : c.live ? `Open ${c.short}` : 'Coming soon'}
+                <Liquid />
+                {/* 30 Dec, his picture: name and what it does, one big figure, the black button, then the other figures as a ticked list */}
+                <span className="relative z-10 flex items-start justify-between gap-3">
+                  <span className="sd-pick-name block leading-[1.2]">{c.name}</span>
+                  {c.locked && <Lock size={18} className="sd-pick-type mt-1 shrink-0" aria-label="Locked" />}
+                  {isLast && <span className="sd-pick-last shrink-0 whitespace-nowrap rounded-full px-2.5 py-1 text-[12px] font-semibold">Last used</span>}
                 </span>
+                {c.type && <span className="sd-pick-type relative z-10 mt-1.5 block text-[14px]">{c.type}</span>}
+                {(() => {
+                  const st = c.id ? stats.get(c.id) : undefined
+                  const labels = c.kind === 'fedrex' ? ['job orders', 'in CFS now', 'containers handled'] : ['bookings', 'TEUs', 'port lanes']
+                  const val = (n: number | undefined) => (n === undefined ? '–' : n.toLocaleString('en-IN'))
+                  return (<>
+                    <span className="relative z-10 mb-5 mt-auto flex items-baseline gap-1.5 pt-6">
+                      {!c.locked && <><span className="sd-pick-big">{val(st?.a)}</span><span className="sd-pick-type text-[15px]">{labels[0]}</span></>}
+                    </span>
+                    <span className={`relative z-10 flex w-full items-center justify-center gap-2 py-3.5 text-[15px] font-semibold ${c.live ? 'sd-pick-open' : 'sd-pick-closed'}`}>
+                      {c.locked ? 'No access' : c.live ? <>Open {c.short}<ArrowUpRight size={17} aria-hidden="true" /></> : 'Coming soon'}
+                    </span>
+                    {!c.locked && (
+                      <span className="sd-pick-list relative z-10 mt-6 grid gap-2.5 pt-5 text-[15px]">
+                        {[st?.b, st?.c].map((n, k) => <span key={labels[k + 1]} className="flex items-center gap-2.5"><CircleCheck size={16} strokeWidth={1.8} aria-hidden="true" />{val(n)} {labels[k + 1]}</span>)}
+                      </span>
+                    )}
+                  </>)
+                })()}
               </button>
             )
           })}

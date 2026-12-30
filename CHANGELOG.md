@@ -2,6 +2,16 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 31 Dec 2026: Company chooser and sign-in pages in white
+
+Built in Kin/Rks Dev (`kr/129`). All three companies.
+
+- **129** The company chooser and the sign-in pages are white, with a liquid gradient inside the cards that follows the cursor: ShippingDesk's blue and teal on the shared sign-in page, each company's own colours on its card in the chooser and on its own address. The colour is a real liquid: it flows slowly by itself, and the cursor pushes, bends and swirls it. New headline type (Inter's display cut), near-black text and buttons, one large figure per company and the other two as a list. Dark mode has the same layout on near-black. On a phone the colour flows by itself and follows the finger; under "Reduce motion" it stands still. The globe is gone from the sign-in page. Who may open which company is unchanged.
+
+**Live steps:** website only.
+
+**Roll back:** revert the merge commit of `kr/129`.
+
 ## 31 Dec 2026: Ticks, choices and boxes that feel good to use
 
 Built in Kin/Rks Dev (`kr/128`). All three companies.

@@ -1,0 +1,118 @@
+/* The sign-in pages and the company chooser in white (siddharth, 30 Dec, with a picture: "a white background with liquid gradient cards
+   which move with the cursor ... the whites look rich ... the colours pop ... make the login page like this with shippingdesk colours for
+   the liquid gradients and accents"; kr/129). Loaded last, over auth-glass.css and quick-motion.css.
+   What makes it rich: a page a breath off white with pure white cards on it, near-black text and buttons, one family of colour that only
+   lives inside the cards, soft shadows in that colour, a tight display cut of Inter for all of it (no italic: siddharth, 31 Dec).
+   Dark mode keeps the same layout on near-black. */
+@font-face { font-family: 'Inter Display'; src: url('../assets/fonts/inter-display-latin.woff2') format('woff2'); font-weight: 100 900; font-display: swap; }
+
+html :is(.sd-auth, .sd-pick) {
+  --wa-page: #FAFBFE; --wa-card: #FFFFFF; --wa-ink: #0B0E14; --wa-mut: #474E5C; --wa-line: rgba(15, 23, 42, .10);
+  --wa-btn: #0C0F16; --wa-btn-ink: #FFFFFF; --wa-field: rgba(255, 255, 255, .86); --wa-err: #B42318;
+  /* the ShippingDesk mark: deep blue and teal */
+  --lq-1: 37, 99, 235; --lq-2: 20, 184, 166; --lq-3: 79, 122, 255; --wa-link: #0B6E67; --wa-shade: 37, 99, 235;
+  background: var(--wa-page); color: var(--wa-ink); font-family: 'Inter Display', 'Inter', 'Segoe UI', system-ui, sans-serif;
+  font-optical-sizing: auto; -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility;
+}
+html .sd-auth[data-brand='rks'] { --lq-1: 8, 63, 180; --lq-2: 214, 52, 42; --lq-3: 59, 111, 224; --wa-link: #083FB4; --wa-shade: 8, 63, 180; }
+html .sd-auth[data-brand='kinetic'] { --lq-1: 15, 118, 110; --lq-2: 45, 212, 191; --lq-3: 56, 182, 206; --wa-link: #0F766E; --wa-shade: 15, 118, 110; }
+html .sd-auth[data-brand='fedrex'] { --lq-1: 220, 60, 38; --lq-2: 245, 158, 11; --lq-3: 239, 90, 50; --wa-link: #A8321F; --wa-shade: 200, 70, 30; }
+/* a company's card in the chooser: that company's own colours */
+html .sd-pick .chooser-card[data-co='rks'] { --lq-1: 8, 63, 180; --lq-2: 214, 52, 42; --lq-3: 59, 111, 224; --wa-shade: 8, 63, 180; }
+html .sd-pick .chooser-card[data-co='kinetic'] { --lq-1: 15, 118, 110; --lq-2: 45, 212, 191; --lq-3: 56, 182, 206; --wa-shade: 15, 118, 110; }
+html .sd-pick .chooser-card[data-co='fedrex'] { --lq-1: 220, 60, 38; --lq-2: 245, 158, 11; --lq-3: 239, 90, 50; --wa-shade: 200, 70, 30; }
+html.dark:not(#x) :is(.sd-auth, .sd-pick) {
+  background: var(--wa-page);
+  --wa-page: #08090D; --wa-card: #10131A; --wa-ink: #F7F8FA; --wa-mut: #A3ABB9; --wa-line: rgba(255, 255, 255, .12);
+  --wa-btn: #FFFFFF; --wa-btn-ink: #0C0F16; --wa-field: rgba(12, 15, 22, .72); --wa-err: #FFB4AB; --wa-link: #5EEAD4;
+}
+html.dark .sd-auth[data-brand='rks'] { --wa-link: #9DBBFF; }
+html.dark .sd-auth[data-brand='fedrex'] { --wa-link: #FFB199; }
+
+/* the page: a breath of the colour behind the cards, nothing that moves */
+html:not(#x) :is(.sd-auth, .sd-pick)::before {
+  left: 50%; top: 34%; width: 120vw; height: 90vh; margin-left: -60vw; border-radius: 0; filter: none; animation: none; will-change: auto;
+  background: radial-gradient(closest-side, rgba(var(--lq-3), .07), rgba(var(--lq-3), 0));
+}
+html:not(#x) :is(.sd-auth, .sd-pick)::after { display: none; }
+
+html:not(.dark) :is(.sd-auth, .sd-pick) .sx { filter: saturate(1.5) brightness(.9); } /* the season's lights, on white */
+
+/* ── the liquid ── */
+.lq { position: absolute; inset: 0; overflow: hidden; border-radius: inherit; pointer-events: none; z-index: 0; }
+.lq canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; opacity: 0; transition: opacity 600ms ease; }
+.lq.is-live canvas { opacity: 1; }
+/* the still picture: before the liquid is drawn, and for good on a browser that cannot draw it */
+.lq::before { content: ''; position: absolute; inset: 0; transition: opacity 600ms ease;
+  background: radial-gradient(90% 80% at 95% 5%, rgba(var(--lq-1), .5), rgba(var(--lq-2), .28) 45%, rgba(var(--lq-3), 0) 100%); }
+.lq.is-live::before { opacity: 0; }
+@media print { .lq { display: none; } }
+
+/* ── headline ── */
+html .sd-auth .sd-auth-head h1, html .sd-pick .sd-pick-hero h1 {
+  color: var(--wa-ink) !important; font-family: inherit; font-size: clamp(34px, 4.7vw, 60px) !important; font-weight: 640 !important; line-height: 1.04; letter-spacing: -.045em !important; text-wrap: balance;
+}
+html .sd-auth .sd-auth-head { max-width: 760px; }
+html .sd-pick .sd-pick-sub { color: var(--wa-mut); font-size: 16px; letter-spacing: -.01em; }
+html :is(.sd-pick-bar, .sd-auth header) { color: var(--wa-ink); }
+html .sd-pick-bar :is(button, a, .sd-pick-who) { color: var(--wa-mut); }
+html .sd-pick-bar :is(button, a):hover { color: var(--wa-ink); background-color: rgba(var(--wa-shade), .08); }
+
+/* ── cards ── */
+html:not(#x) :is(.sd-auth-card, .sd-pick .chooser-card-pearl) {
+  position: relative; overflow: hidden; isolation: isolate; border: 0; border-radius: 22px; color: var(--wa-ink);
+  background: var(--wa-card); -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
+  box-shadow: 0 0 0 1px rgba(var(--wa-shade), .05), 0 1px 2px rgba(15, 23, 42, .04), 0 22px 50px -18px rgba(var(--wa-shade), .20);
+}
+html.dark:not(#x) :is(.sd-auth-card, .sd-pick .chooser-card-pearl) { box-shadow: 0 0 0 1px rgba(255, 255, 255, .10), 0 24px 60px -20px rgba(0, 0, 0, .7); }
+.sd-auth-card > :not(.lq) { position: relative; z-index: 1; }
+html:not(#x) .sd-pick .chooser-card:not([aria-disabled='true']):is(:hover, [data-keys] :focus-visible) {
+  background: var(--wa-card); transform: translateY(-8px);
+  box-shadow: 0 0 0 1px rgba(var(--wa-shade), .10), 0 2px 4px rgba(15, 23, 42, .04), 0 40px 80px -24px rgba(var(--wa-shade), .42);
+}
+html .sd-pick .chooser-card { transition: opacity 300ms ease, transform 420ms cubic-bezier(.2, .8, .2, 1), box-shadow 420ms ease; }
+/* the card in focus shows its ring once Tab or an arrow key is used, not straight after signing in with Enter */
+html .sd-pick .chooser-card:focus-visible { outline: none; }
+html:not(#x) .sd-pick:not([data-keys]) .chooser-card:not(:hover) { transform: none; }
+html .sd-pick[data-keys] .chooser-card:focus-visible { outline: 2px solid rgb(var(--lq-1)); outline-offset: 4px; }
+@media (prefers-reduced-motion: reduce) { html:not(#x) .sd-pick .chooser-card:not([aria-disabled='true']):is(:hover, :focus-visible) { transform: none; } }
+html.reduce-motion:not(#x) .sd-pick .chooser-card:not([aria-disabled='true']):is(:hover, :focus-visible) { transform: none; }
+
+/* ── the chooser's cards ── */
+html .sd-pick .sd-pick-name { color: var(--wa-ink); font-size: 21px; font-weight: 620; letter-spacing: -.03em; }
+html .sd-pick .sd-pick-type { color: var(--wa-ink); } /* readable where the deep colour runs under it */
+html .sd-pick .sd-pick-big { font-size: 50px; font-weight: 640; line-height: 1; letter-spacing: -.055em; font-variant-numeric: tabular-nums; }
+html .sd-pick .sd-pick-last { background: rgba(255, 255, 255, .8); color: var(--wa-ink); border: 1px solid var(--wa-line); }
+html.dark .sd-pick .sd-pick-last { background: rgba(12, 15, 22, .7); }
+html .sd-pick .sd-pick-open, html .sd-auth .sd-auth-btn {
+  background: var(--wa-btn); color: var(--wa-btn-ink); border-radius: 12px; letter-spacing: -.012em; box-shadow: 0 1px 0 rgba(255, 255, 255, .14) inset, 0 10px 22px -10px rgba(8, 12, 22, .55);
+}
+html .sd-pick .chooser-card:not([aria-disabled='true']):hover .sd-pick-open { filter: none; }
+.sd-pick-open svg { transition: transform 300ms cubic-bezier(.2, .8, .2, 1); }
+.chooser-card:hover .sd-pick-open svg { transform: translate(3px, -3px); }
+html .sd-pick .sd-pick-closed { background: rgba(120, 130, 150, .14); color: var(--wa-mut); border-radius: 12px; }
+html .sd-pick .sd-pick-list { border-top: 1px solid var(--wa-line); }
+html .sd-pick .sd-pick-foot { color: var(--wa-mut); }
+
+/* ── the sign-in form ── */
+html .sd-auth .sd-auth-card { padding: 38px 34px 32px; }
+@media (max-width: 480px) { html .sd-auth .sd-auth-card { padding: 28px 22px 24px; } }
+html .sd-auth .sd-auth-card h2 { color: var(--wa-ink); font-family: inherit; font-size: 30px; font-weight: 640; letter-spacing: -.04em; }
+html .sd-auth .sd-auth-label { color: var(--wa-ink); letter-spacing: -.005em; }
+html .sd-auth :is(.sd-auth-muted, .sd-auth-card .text-text-muted) { color: color-mix(in srgb, var(--wa-ink) 86%, var(--wa-card)); }
+html .sd-auth .sd-auth-input { background: var(--wa-field); color: var(--wa-ink); border: 1px solid var(--wa-line); border-radius: 12px; padding: 13px 14px; box-shadow: 0 1px 2px rgba(15, 23, 42, .04); }
+html .sd-auth .sd-auth-input::placeholder { color: var(--wa-mut); opacity: .7; }
+html .sd-auth .sd-auth-input:hover { border-color: rgba(var(--lq-1), .45); }
+html .sd-auth .sd-auth-input:focus { background: var(--wa-card); border-color: rgb(var(--lq-1)); box-shadow: 0 0 0 4px rgba(var(--lq-1), .14); }
+html .sd-auth .sd-auth-input:-webkit-autofill { -webkit-text-fill-color: var(--wa-ink); }
+html .sd-auth .sd-auth-btn { padding-block: 15px; font-size: 15px; transition: transform 160ms ease, box-shadow 250ms ease; }
+html .sd-auth .sd-auth-btn:hover:not(:disabled) { filter: none; box-shadow: 0 1px 0 rgba(255, 255, 255, .14) inset, 0 18px 34px -12px rgba(var(--lq-1), .65); }
+html .sd-auth .text-accent { color: var(--wa-link); }
+html .sd-auth .bg-accent-tint { background: rgba(var(--lq-2), .16); }
+html .sd-auth .sd-auth-card :is(.text-danger, .text-accent-coral) { color: var(--wa-err); }
+html .sd-auth .sd-auth-card .hover\:text-text:hover { color: var(--wa-ink); }
+html .sd-auth input[type='checkbox'] { accent-color: rgb(var(--lq-1)); }
+
+/* the strips behind the phone's bars (screen-edges.css) in the page's own colour */
+html:not(#x):has(:is(.sd-auth, .sd-pick)) { background-color: #FAFBFE !important; }
+html.dark:not(#x):has(:is(.sd-auth, .sd-pick)) { background-color: #08090D !important; }

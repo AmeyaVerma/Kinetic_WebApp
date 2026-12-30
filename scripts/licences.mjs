@@ -28,5 +28,5 @@ for (const [id, { lic, path }] of list) {
   const text = f ? readFileSync(`${path}/${f}`, 'utf8').replace(/\r/g, '').trim() : `(${lic}; the package comes without a licence text)`
   if (!texts.has(text)) texts.set(text, []); texts.get(text).push(`${id} (${lic})`)
 }
-writeFileSync(OUT, `Software and fonts of others used in this app, with their licences.\nThe Inter files in /fonts, used in PDFs, are under the same SIL Open Font License as @fontsource/inter below.\n\n${[...texts].map(([t, ids]) => `${'='.repeat(80)}\n${ids.join('\n')}\n${'-'.repeat(80)}\n${t}\n`).join('\n')}`)
+writeFileSync(OUT, `Software and fonts of others used in this app, with their licences.\nThe Inter files in /fonts, used in PDFs, and the Inter Display file of the sign-in pages are under the same SIL Open Font License as @fontsource/inter below.\n\n${[...texts].map(([t, ids]) => `${'='.repeat(80)}\n${ids.join('\n')}\n${'-'.repeat(80)}\n${t}\n`).join('\n')}`)
 console.log(`${OUT}: ${list.length} packages, ${texts.size} texts`)
