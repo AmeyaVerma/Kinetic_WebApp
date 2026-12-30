@@ -126,6 +126,16 @@ export async function pdfLines(data: ArrayBuffer): Promise<Line[]> {
   return out
 }
 
+/** Every word of a PDF with its place, for papers that are one long table (a customer's ledger, kr/110). Empty for a scan. */
+export interface PdfWord { page: number; y: number; x: number; end: number; s: string }
+export async function pdfWords(data: ArrayBuffer, maxPages = 60): Promise<PdfWord[]> {
+  const doc = await openPdf(data), out: PdfWord[] = []
+  for (let p = 1; p <= Math.min(doc.numPages, maxPages); p++) {
+    for (const i of (await (await doc.getPage(p)).getTextContent()).items as TextItem[]) if (i.str?.trim() && i.transform) out.push({ page: p, y: i.transform[5], x: i.transform[4], end: i.transform[4] + (i.width ?? 0), s: i.str.trim() })
+  }
+  return out
+}
+
 /** Downloads a stored HBL/MBL, reads it (text, else OCR), and saves the check. Returns the check, or an error message. */
 type ShipFacts = Pick<FfShipment, 'lineName' | 'carrierName' | 'hblNo' | 'mblNo'> & { bookingType?: FfShipment['bookingType'] }
 export async function runBlCheck(file: DocFile, shipment: ShipFacts, onProgress?: (m: string) => void, opts?: { quiet?: boolean; keep?: { field: string; text: string }[] }): Promise<{ check?: BlCheck; error?: string; scanned?: boolean; read?: BlRead }> {

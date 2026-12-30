@@ -380,6 +380,10 @@ verify_otp
 void_receipt
 work_assign
 work_set_status
+year_ledger_asked
+year_ledger_close
+year_ledger_reopen
+year_ledger_save
 zoho_bank_feed_seen
 zoho_books_pick
 zoho_link_existing

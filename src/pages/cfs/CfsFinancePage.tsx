@@ -9,6 +9,7 @@ import { Card, Chip, ErrorLine, ExportBar, Note, Table, Td, Tile, Tr, useCan } f
 import { useCredits } from '../../lib/cfs/useCredits'
 import { billCounts, billDue, invoiceDue, SMALL } from '../../lib/cfs/money'
 import { Stat } from '../../components/ops/ui'
+import { YearLedgerCard } from '../../components/yearEnd/YearLedgers'
 import { CfsZohoNotClosed } from '../../components/cfs/ZohoNotClosed'
 import { FxHeroFigures } from '../../components/cfs/FxCards'
 
@@ -87,6 +88,7 @@ export function CfsFinancePage() {
       <div role="tabpanel" key={sec} className="space-y-5">
         {sec === 'home' && (<>
           <CfsZohoNotClosed connected={zohoOn} />
+          <YearLedgerCard />
           <div className="grid gap-5 xl:grid-cols-2">
             <Card title="Waiting on you">
               <ul className="space-y-2 text-[13.5px]">
