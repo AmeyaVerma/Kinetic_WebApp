@@ -11,18 +11,20 @@ export interface TdsLate { id: string; no: string; jo_no: string | null; custome
 /** Below 0: days left. Null while it is a proforma. */
 export const tdsDaysLate = (r: { due: string | null }) => (r.due ? daysBetween(r.due, todayIso()) : null)
 
-function useList<T>(fn: string, args: Record<string, unknown> | undefined, on: boolean, again: unknown) {
-  const [rows, setRows] = useState<T[] | null>(null); const [n, setN] = useState(0); const key = JSON.stringify(args ?? {})
+function useList<T>(ask: (id: string) => PromiseLike<{ data: unknown }>, id: string, on: boolean, again: unknown) {
+  const [rows, setRows] = useState<T[] | null>(null); const [n, setN] = useState(0)
   useEffect(() => {
     if (!on) { setRows([]); return }
     let live = true
-    void Promise.resolve(supabase.rpc(fn, JSON.parse(key) as Record<string, unknown>)).then(({ data }) => { if (live) setRows((data as T[] | null) ?? []) }, () => { if (live) setRows([]) })
+    void Promise.resolve(ask(id)).then(({ data }) => { if (live) setRows((data as T[] | null) ?? []) }, () => { if (live) setRows([]) })
     return () => { live = false }
-  }, [fn, key, on, again, n])
+  }, [ask, id, on, again, n])
   return { rows: rows ?? [], loading: rows === null, reload: useCallback(() => setN((x) => x + 1), []) }
 }
-export const useTdsPending = (again: unknown = 0) => useList<TdsPendingRow>('cfs_tds_pending', undefined, true, again)
-export const useTdsHold = (invoice: string | undefined, on: boolean, again: unknown = 0) => useList<TdsLate>('cfs_tds_hold', { p_invoice: invoice ?? null }, on && !!invoice, again)
+const askPending = () => supabase.rpc('cfs_tds_pending')
+const askHold = (id: string) => supabase.rpc('cfs_tds_hold', { p_invoice: id })
+export const useTdsPending = (again: unknown = 0) => useList<TdsPendingRow>(askPending, '', true, again)
+export const useTdsHold = (invoice: string | undefined, on: boolean, again: unknown = 0) => useList<TdsLate>(askHold, invoice ?? '', on && !!invoice, again)
 
 /** Reads the file here and asks the database if it is our declaration for this invoice. The yes is only for `path`. */
 export async function checkFxTds(file: File, path: string, invoice: string, opts: { say?: (m: string) => void; reason?: string } = {}): Promise<TdsAnswer> {

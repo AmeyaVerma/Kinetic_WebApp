@@ -12,6 +12,8 @@
 ## Shared files
 `src/lib/tdsLetter.ts` and `src/lib/tdsPage.ts`: the reading part can be called on its own and takes the name after "To,". Without it, everything is as before for RKS and Kinetic.
 
+In "Preview as user" the card, the notice and the format work; the upload is refused, as every change is (`previewReads.ts`).
+
 ## Database: `3920_fedrex_tds_declaration.sql`
 New column `cfs_invoices.issued_at`; new functions `cfs_tds_check`, `cfs_tds_pending`, `cfs_tds_hold`, `cfs_tds_format` and their helpers; one addition each in `cfs_issue_invoice`, `cfs_receipt_before`, `cfs_invoice_before`. It reads the functions and table of 4014 (live) and changes none. No row is changed. Proof: `supabase/proofs/3920_proof.sql`.
 
@@ -21,6 +23,7 @@ SQL 3920, the website straight after. In between, the old website cannot attach 
 ## Tested
 - `tests/cfs/cfs-db.sh`: forward, back, forward, and every rule; 17 made-up papers read right or refused with the right reason.
 - Click-through on a built copy with made-up data (staff, Admin, yard, phone size): the format downloaded, filled in, signed, stamped, read back and passed; wrong amount, unsigned and another invoice refused; the next tax invoice held, then issued.
+- The same with the Fedrex part of 4028 (live since 30 Dec) under it.
 - tsc, quick release checks, older Fedrex click-throughs.
 - Not tested: live data, a real scanned declaration, a real phone.
 
