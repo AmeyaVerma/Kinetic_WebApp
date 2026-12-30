@@ -64,3 +64,5 @@ fff28313cbdb970716b85fc55e687317 4055_bl_prepaid_collect.sql
 54f9cbb80c10f94ab37fa8132679b86a 4055_undo.sql
 e5c73944647e8b4e1553deb2cb066aac 4057_freight_terms_needed.sql
 55da423e76c6076cac4a0229c7d82d4d 4057_undo.sql
+023dee1508040e7e9c641b3f0309b77e 4058_md_view_switch.sql
+5d38a339c7d564d646770e8834a4be30 4058_undo.sql

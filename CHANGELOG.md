@@ -2,6 +2,16 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 30 Dec 2026: MD view for Admins who may have it, bookings with rates and invoices cross-checked
+
+Built in Kin/Rks Dev (`kr/104`). RKS and Kinetic.
+
+- **104** MD view in the name menu for Siddharth and Seema. In the MD view the bookings are a list with their rates; one tap opens overview, rates and the sales against the purchase invoices; a small button opens the whole booking.
+
+**Live steps:** SQL 4058 first, then the website.
+
+**Roll back:** revert the merge commit of `kr/104`, then `4058_undo.sql` if the database part has to go too (it stops when data was already typed).
+
 ## 30 Dec 2026: MBL and HBL freight terms are needed on a new booking
 
 Built in Kin/Rks Dev (`kr/103`). RKS and Kinetic freight.
