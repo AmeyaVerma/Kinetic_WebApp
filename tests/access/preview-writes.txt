@@ -253,6 +253,7 @@ release_document_request
 release_invoice_edit
 release_my_invoice_edits
 remove_party_document
+remove_tds_letter
 reopen_period
 request_agent_charge_change
 request_bl_amendment

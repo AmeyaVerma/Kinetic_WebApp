@@ -2,6 +2,16 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## (waiting for approval) Remove an uploaded TDS declaration; TDS certificates compared with the invoice
+
+Built in Kin/Rks Dev (`kr/118`). RKS and Kinetic, freight forwarding and NVOCC.
+
+- **118** Where a TDS declaration shows as in (Invoicing of the booking, and the payment window), each file has View and Remove. Accounts, an Admin, or the person who uploaded it can remove it, with a reason; on a closed booking only an Admin. The invoice then shows its declaration as not received again and the 3-day rule counts again; the file is kept, and a paid invoice stays paid. A TDS certificate (Form 16A) must now show the TDS or the net amount of an invoice of that booking, with readable dates; the declaration format was already compared with the invoice field by field.
+
+**Live steps:** SQL 4066, then the website.
+
+**Roll back:** revert the merge commit of `kr/118`, then `4066_undo.sql`.
+
 ## 30 Dec 2026: Home of every user tidied, RKS and Kinetic; "Sell/buy not put in yet" near the top
 
 Built in Kin/Rks Dev (`kr/107`). RKS and Kinetic. Website only.

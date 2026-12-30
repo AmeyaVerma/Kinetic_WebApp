@@ -11,6 +11,8 @@ import { openInTab } from '../../lib/openFile'
 import { money } from '../../lib/invoiceCalc'
 import { fmtDate } from '../../lib/dates'
 import { UploadButton } from '../ui/UploadButton'
+import { askText } from '../ui/askText'
+import { toastError, toastOk } from '../ui/Toast'
 import { docsMissingChanged } from '../../lib/docsMissing'
 import { useCompanyKind } from '../../lib/company'
 
@@ -22,10 +24,12 @@ import { useCompanyKind } from '../../lib/company'
  * 30 Dec (SQL 4056): it is due 3 days after the Tax Invoice; later than that the customer's next Tax Invoice waits.
  * Nothing shows when no TDS was cut. Amounts show only to people who read invoices (the database leaves them out).
  */
+export interface HeldLetter { src: 'ff' | 'nv' | 'inv'; id: string; name: string | null; path: string; at: string | null; by: string | null; can: boolean }
 export interface TdsLetterState {
   cut: boolean
   pending: boolean
   letter: { id: string; name: string; path: string; at: string; by: string | null } | null
+  /** SQL 4066: every declaration that is in, and whether this person may take it off */ letters?: HeldLetter[] | null
   receipts: { invoice: string; kind: string; currency: string; tds: number; on: string; auto: boolean; /** 4056: this invoice's own declaration is in; the day it is due (Tax Invoices only) */ in?: boolean; due?: string | null }[] | null
 }
 
@@ -46,6 +50,32 @@ const safeName = (n: string) => n.replace(/[^A-Za-z0-9._-]+/g, '_').slice(-80)
 async function nvSignedUrl(path: string): Promise<string | null> {
   const { data } = await supabase.storage.from('booking-documents').createSignedUrl(path, 120)
   return data?.signedUrl ?? null
+}
+
+/** SQL 4066 (siddharth, 30 Dec): takes off a declaration uploaded by mistake, with a reason. True when it is off. */
+export async function removeTdsLetter(l: Pick<HeldLetter, 'src' | 'id'>): Promise<boolean> {
+  const why = await askText('Remove this TDS declaration? The invoice goes back to "declaration not received". The file is kept with your reason.', { label: 'Why is it removed?', okLabel: 'Remove' })
+  if (!why) return false
+  const { error } = await supabase.rpc('remove_tds_letter', { p_src: l.src, p_id: l.id, p_reason: why })
+  if (error) { toastError(error.message); return false }
+  toastOk('TDS declaration removed. It is pending again.')
+  docsMissingChanged()
+  return true
+}
+
+/** The declarations that are in, each with View and Remove. */
+export function TdsHeld({ letters, noView, onChanged }: { letters: HeldLetter[]; noView?: boolean; onChanged: () => void }) {
+  return (
+    <ul className="w-full space-y-1" data-testid="tds-letters">
+      {letters.map((l) => (
+        <li key={l.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 text-body">
+          <span className="min-w-0 break-words">{l.name || 'TDS declaration'}{l.at ? `, ${fmtDate(l.at)}` : ''}{l.by ? ` by ${l.by}` : ''}</span>
+          {!noView && <button type="button" className="font-semibold text-link hover:underline max-sm:min-h-10" onClick={async () => { if (!(await openInTab(() => (l.src === 'nv' ? nvSignedUrl(l.path) : signedUrl(l.path))))) toastError('You cannot open this file.') }}>View</button>}
+          {l.can && <button type="button" className="font-semibold text-red-700 hover:underline dark:text-red-300 max-sm:min-h-10" onClick={async () => { if (await removeTdsLetter(l)) onChanged() }} data-testid="tds-remove">Remove</button>}
+        </li>
+      ))}
+    </ul>
+  )
 }
 
 export function TdsLetterStrip({ ff, booking, state, onChanged, noView, closed = false }: {
@@ -72,7 +102,8 @@ export function TdsLetterStrip({ ff, booking, state, onChanged, noView, closed =
   const doc = optional ? 'TDS declaration' : 'TDS letter'
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState('')
-  if (!state || !state.cut) return null
+  const held = optional ? state?.letters ?? [] : []
+  if (!state || !state.cut && !held.length) return null
 
   /** True when the file may go up to this place. Fedrex's letters are not read. */
   const passes = async (file: File, path: string, at: { ff?: string; booking?: string }, reason: string): Promise<boolean> => {
@@ -139,8 +170,10 @@ export function TdsLetterStrip({ ff, booking, state, onChanged, noView, closed =
     return (
       <div className="flex flex-wrap items-center gap-2 rounded-btn border border-line bg-surface-2/50 px-3 py-2 text-xs" data-testid="tds-letter-in">
         <span className="rounded-badge bg-oks px-2 py-0.5 text-[10px] font-bold text-ok">{doc.toUpperCase()} IN</span>
+        {held.length ? <><span className="text-body">{state.cut ? `TDS deducted${amount ? ` (${amount})` : ''}.` : 'No TDS is entered on this booking.'}</span><TdsHeld letters={held} noView={noView} onChanged={onChanged} /></> : <>
         <span className="text-body">TDS deducted{amount ? ` (${amount})` : ''}. Letter uploaded{state.letter?.at ? ` on ${fmtDate(state.letter.at)}` : ''}{state.letter?.by ? ` by ${state.letter.by}` : ''}.</span>
         {state.letter?.path && !noView && <button className="font-semibold text-link hover:underline" onClick={async () => { if (!(await openInTab(() => (nvBooking && !state.letter?.path.includes('/receipts/') ? nvSignedUrl(state.letter?.path as string) : signedUrl(state.letter?.path as string))))) setMsg('You cannot open this file.') }}>View letter</button>}
+        </>}
         {msg && <span className="text-primary">{msg}</span>}
       </div>
     )
@@ -154,6 +187,7 @@ export function TdsLetterStrip({ ff, booking, state, onChanged, noView, closed =
         {waits.length ? ` (${waits.map((r) => `${r.invoice}, ${fmtDate(r.on)}${r.auto ? ', found from the short payment' : ''}`).join('; ')})` : ''}.{' '}
         {optional ? !due ? 'It is due within 3 days of the Tax Invoice. This invoice does not wait for it.' : late ? `It was due on ${fmtDate(due)}. This customer's next Tax Invoice waits until it is uploaded here; their proformas do not.` : `It is due by ${fmtDate(due)}. After that, this customer's next Tax Invoice waits until it is uploaded here.` : 'The Tax Invoice cannot be made, viewed or downloaded until their TDS letter is uploaded here.'}
       </p>
+      {held.length > 0 && <div><p className="font-semibold">Already in for another invoice of this booking:</p><TdsHeld letters={held} noView={noView} onChanged={onChanged} /></div>}
       {(ff?.id && (finance || docs && !closed)) || (nvBooking && nvDocs) ? (
         <div className="flex flex-wrap items-center gap-2">
           <UploadButton busy={busy} onFile={(f) => void upload(f)} testId="tds-letter-file">Upload {doc}</UploadButton>
