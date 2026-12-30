@@ -34,7 +34,7 @@ const FLOW: Omit<StepDef, 'no'>[] = [
   { n: 16, phase: 'D', name: 'CFS OUT (gate out)', role: 'Operations', hint: 'Full: every box out; partial: lot by lot. Extra storage days need a second invoice first' },
   { n: 13, phase: 'D', name: 'Purchase invoice', role: 'Accounts', hint: 'The CFS’s bill, linked to the job order' },
   { n: 17, phase: 'D', name: 'Empty return', role: 'Operations', hint: 'Dock destuff boxes only, within DO validity', optional: true },
-  { n: 20, phase: 'E', name: 'Other billing and incentive bills', role: 'Accounts', hint: 'Only when there are any; ticked by hand', optional: true },
+  { n: 20, phase: 'E', name: 'Other billing', role: 'Accounts', hint: 'Only when there are any; ticked by hand', optional: true },
   { n: 18, phase: 'E', name: 'Bill payment', role: 'Accounts', hint: 'Every vendor bill of the job order is paid' },
   { n: 19, phase: 'E', name: 'Job close', role: 'Admin', hint: 'Reopen needs an Admin and a reason' },
 ]

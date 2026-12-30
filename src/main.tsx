@@ -27,6 +27,7 @@ import './styles/my-todos.css' // My to-do: each person's private list and its a
 import './styles/company-handoff.css' // opening RKS or Fedrex: one colour screen from the picker to the app (Siddharth, 20 Dec)
 import './styles/shared-v2.css' // UI v2 shared (Siddharth, 22 Dec): moving gradients; all three companies
 import './styles/rks-v2.css' // RKS UI v2 (Siddharth, 22 Dec): the v2 mockups' design only, no new cards or data; RKS only
+import './styles/grid12.css' // kr/126: the 12 columns of Home, the MD view, Finance and a booking's Overview, all three companies
 import './styles/fedrex-v2.css' // Fedrex UI v2 (Siddharth, 21 Dec): the v2 mockups' design only, no new cards or data; Fedrex only
 import './styles/kinetic-v2.css' // Kinetic UI v2 (Siddharth, 22 Dec): the v2 mockups' design only, no new cards or data; Kinetic only
 import './styles/no-glow.css' // RKS + Fedrex: no glow behind menus, pop-ups and panels (Siddharth, 20 Dec); last so it wins
@@ -40,8 +41,9 @@ import './styles/fold-counts.css' // the counter card over a list folded to one 
 import './styles/keep-column.css' // the next step, the button or the amount stays at the right edge of a list wider than the screen
 import './styles/readable-preview.css' // easier to read, preview only and off (26 Dec): see the file
 import './styles/keyboard.css' // the keyboard ring on dark ground, RKS and Kinetic (26 Dec)
-import './styles/screen-edges.css' // no white strips behind the phone's status and address bars (Siddharth, 25 Dec)
-import './styles/light-contrast.css' // more contrast in light mode, RKS and Kinetic (Siddharth, 29 Dec)
+import './styles/screen-edges.css' // no white strips behind the phone's status and address bars (Siddharth, 25 Dec); loaded last
+import './styles/light-contrast.css' // more contrast in light mode, RKS and Kinetic (Siddharth, 29 Dec); loaded last
+import './styles/theme-flow.css' // light and dark flow out of the switch, all three companies (siddharth, 30 Dec)
 import './styles/satisfy.css' // ticks, round choices and boxes to type in, all three companies (siddharth, 30 Dec)
 import App from './App'
 import { installReadablePreview } from './lib/readablePreview'

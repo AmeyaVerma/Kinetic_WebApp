@@ -64,6 +64,7 @@ cfs_save_note
 cfs_save_tariff
 cfs_set_grant
 cfs_set_login
+cfs_tds_check
 change_sailing_dates
 claim_invoice_edit
 clear_vendor_review

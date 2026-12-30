@@ -57,7 +57,7 @@ function BillsAndMastersToDecide() {
   const rev = seen.filter((x) => x.r.rows.length)
   if (!bills.rows.length && !rev.length && !toApprove.length && !toDecide.length) return null
   return (
-    <div className="mb-5 grid gap-4 lg:grid-cols-2">
+    <div className="g12-66 mb-4 grid">
       {toApprove.length > 0 && <Card title="Proformas to approve" right={`${toApprove.length}`}><Button onClick={() => nav(FX_APPROVALS)}>Open invoice approvals</Button></Card>}
       {toDecide.length > 0 && <Card title="Credit and debit notes to approve" right={`${toDecide.length}`} pad={false}>
         <Table head={['Note', 'Kind', 'Total', 'By']}>{toDecide.map((n) => <Tr key={n.id} onClick={() => nav('/cfs/invoices?tab=notes')}><Td bold>{n.note_no}</Td><Td>{n.kind === 'credit' ? 'Credit' : 'Debit'}</Td><Td right>{inr(Number(n.total) || n.amount + n.gst)}</Td><Td>{n.created_by_name}</Td></Tr>)}</Table></Card>}
@@ -141,8 +141,8 @@ export function CfsHome() {
         <Note>No screens are open to you yet. An Admin gives you ticks in Users and roles; each tick opens its screen and its numbers here.</Note>
       ) : (<>
         <ErrorLine msg={y.error} />
-        {hero.length > 0 && <InHero><div className="rks-hero-kpis m-stagger grid grid-cols-2 gap-3 xl:grid-cols-4" style={STAGGER} data-testid="fx-home-hero-cards">{hero}</div></InHero>}
-        <div className="grid items-start gap-4 xl:grid-cols-[1.25fr_1fr]" data-testid="fx-home-cards">
+        {hero.length > 0 && <InHero><div className="rks-hero-kpis m-stagger grid grid-cols-2 gap-4 xl:grid-cols-4" style={STAGGER} data-testid="fx-home-hero-cards">{hero}</div></InHero>}
+        <div className="g12-84 grid items-start" data-testid="fx-home-cards">
           <div className="space-y-4">
             <FxPanel title="Needs you today">{waiting.loading ? <p className="fxc-empty">Looking…</p> : <FxTodo items={waiting.items} />}</FxPanel>
             {may('/cfs/pipeline') && <FxPanel title="Arriving this week" link={{ to: '/cfs/pipeline', label: 'Pipeline' }}><FxWeek days={week} items={weekItems} empty={`Nothing due at the port in the next ${y.ahead} days.`} /></FxPanel>}

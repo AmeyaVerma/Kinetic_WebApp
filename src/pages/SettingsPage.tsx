@@ -52,6 +52,7 @@ import { AdminDatabasePage } from './AdminDatabasePage'
 import { ProblemReportsTab } from '../components/settings/ProblemReportsTab'
 import { GstinLookupSetting } from '../components/masters/GstinLookupSetting'
 import { KycBlockSwitch } from '../components/kyc/KycBlock'
+import { withThemeFlow } from '../lib/motionKit'
 
 const inputCls =
   'w-full rounded-input border border-border bg-surface px-3 py-2 text-fs-body text-text placeholder:text-text-muted focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent'
@@ -583,7 +584,7 @@ function AppearanceSection({ celebrations = false }: { celebrations?: boolean })
             type="button"
             role="radio"
             aria-checked={themeMode === mode}
-            onClick={() => setThemeMode(mode)}
+            onClick={(e) => { if (mode === themeMode) setThemeMode(mode); else withThemeFlow(() => setThemeMode(mode), e.currentTarget.querySelector('svg'))}}
             className={`flex flex-col items-start gap-1 rounded-card border px-4 py-3 text-left ${themeMode === mode ? 'border-accent bg-accent-tint' : 'border-border hover:bg-surface-head'}`}
           >
             <span className="flex items-center gap-2 text-fs-body font-semibold text-text"><Icon size={15} className={themeMode === mode ? 'text-accent' : 'text-text-muted'} />{label}</span>

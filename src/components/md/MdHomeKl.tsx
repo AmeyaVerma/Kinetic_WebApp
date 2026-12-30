@@ -55,7 +55,7 @@ function Page({ report, mis, failed }: { report?: Report; mis?: ReturnType<typeo
       <ProfitCards />
       {failed && <p className="ops-err" role="alert">The figures of the month could not be read just now. Reload to try again.</p>}
       {parts.includes('agents') && <AgentDueNote compact />}
-      <div className="m-stagger grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3" data-testid="md-first-row">
+      <div className="m-stagger grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3" data-testid="md-first-row">
         <YesCard />
         <RatesCard report={failed ? null : report} />
         <Card title={<Counted n={customers?.length}>Customers this month</Counted>} right={<Link className="ops-link" to="/company?tab=mis">MIS report</Link>}>

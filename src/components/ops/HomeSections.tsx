@@ -67,11 +67,11 @@ export function HomeSection({ id, title, note, parts, lay }: { id: string; title
         {note && <span className="text-[12.5px] text-text-muted">{note}</span>}
       </div>
       <div id={`home-body-${id}`} className={shown ? 'max-md:pt-3' : 'max-md:hidden'}>
-      {table ? <div className="m-stagger grid grid-cols-1 items-start gap-3 min-[1400px]:grid-cols-[minmax(0,2.1fr)_minmax(0,1fr)]">
+      {table ? <div className="m-stagger g12-84 grid grid-cols-1 items-start">
         <div className="min-w-0">{draw(table, true)}</div>
-        <div className="grid min-w-0 grid-cols-1 gap-3 md:max-[1399px]:grid-cols-2">{small.map((p) => <div key={p.key} className="flex min-w-0 flex-col [&>*]:grow">{draw(p, false)}</div>)}</div>
+        <div className="grid min-w-0 grid-cols-1 gap-4 md:max-xl:grid-cols-2">{small.map((p) => <div key={p.key} className="flex min-w-0 flex-col [&>*]:grow">{draw(p, false)}</div>)}</div>
       </div>
-        : open.length > 0 && <div className={`m-stagger grid gap-3 ${cols}`}>{open.map((p) => { const row = !!p.wide || narrow === 1 || (last(p) && lay === 'pairs'); return <div key={p.key} className={`flex min-w-0 flex-col [&>*]:grow ${row ? 'col-span-full' : last(p) ? 'md:max-xl:col-span-full' : ''}`}>{draw(p, row)}</div> })}</div>}
+        : open.length > 0 && <div className={`m-stagger grid gap-4 ${cols}`}>{open.map((p) => { const row = !!p.wide || narrow === 1 || (last(p) && lay === 'pairs'); return <div key={p.key} className={`flex min-w-0 flex-col [&>*]:grow ${row ? 'col-span-full' : last(p) ? 'md:max-xl:col-span-full' : ''}`}>{draw(p, row)}</div> })}</div>}
       {done.length > 0 && (
         <ul className={`flex flex-wrap gap-x-5 gap-y-1 px-1 text-[13px] text-text-muted ${open.length ? 'mt-2.5' : ''}`}>
           {done.map((p) => (

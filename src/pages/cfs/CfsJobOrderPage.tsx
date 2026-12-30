@@ -482,7 +482,7 @@ export function CfsJobOrderPage() {
 
       {jo && <div className="mb-5"><Tabs tabs={tabs} active={tab} onChange={go} /></div>}
 
-      <div role="tabpanel" key={tab} className="space-y-5">
+      <div role="tabpanel" key={tab} className="space-y-4">
         {jo && tab === 'overview' && <OverviewTab jo={jo} cs={cs} steps={steps} invoices={ex.invoices} bills={ex.bills} files={files} admin={isAdmin} go={go} />}
 
         {show('details') && (<>
@@ -574,7 +574,7 @@ export function CfsJobOrderPage() {
         </>)}
 
         {jo && tab === 'documents' && (
-          <div className="grid items-start gap-5 xl:grid-cols-[1fr_1fr]">
+          <div className="g12-66 grid items-start">
             <Card title="Delivery documents">
               {reading ? <Note tone="blue">{reading}</Note> : null}
               <ul className="text-[13.5px]">
@@ -590,7 +590,7 @@ export function CfsJobOrderPage() {
               </ul>
               <p className="mt-3 text-[12.5px] text-mut">The same ticks, numbers and dates as on CFS OUT. Uploading a paper ticks it.</p>
             </Card>
-            <div className="space-y-5"><JoCustoms rows={cs.map((c) => ({ c, jo }))} locked={jo.closed || cancelled} reload={() => void load()} />
+            <div className="space-y-4"><JoCustoms rows={cs.map((c) => ({ c, jo }))} locked={jo.closed || cancelled} reload={() => void load()} />
             <Card title="Other files" right={`${files.filter(otherFile).length}`}>
               <ul className="mb-4 text-[13.5px]">{files.filter(otherFile).map((x) => <li key={x.id} className="flex items-center justify-between gap-3 border-b border-line py-2.5 last:border-0"><span className="min-w-0 flex-1"><span className="block break-words text-ink">{x.kind}</span><FileLink x={x} onOpen={openFile} /></span><span className="text-[12px] text-mut">{fmtDate(x.at)}</span></li>)}{!files.some(otherFile) && <li className="text-mut">No other files yet.</li>}</ul>
               {canFile && <Uploader onPick={(x, k) => void upload(x, k)} />}

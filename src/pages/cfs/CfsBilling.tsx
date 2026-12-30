@@ -18,11 +18,12 @@ import { useUrlParam } from '../../lib/useUrlState'
 import { useInTab } from '../../components/ui/inTab'
 import { Stat } from '../../components/ops/ui'
 import { FxHeroFigures } from '../../components/cfs/FxCards'
+import { TdsPendingCard } from '../../components/cfs/FxTds'
 import { NotInZohoCard } from '../../components/cfs/NotInZoho'
 import { useIsAdminView } from '../../components/ui/AdminOnlyTag'
 import { FxPdfButtons, useFedrexCompany } from '../../components/cfs/FxPdf'
 import { fedrexNoteDoc, type FxNote } from '../../lib/cfs/fedrexDoc'
-import { FxInvoiceReports } from './CfsInvoiceReports'
+import { FxInvoiceReports, type View as ReportView } from './CfsInvoiceReports'
 import { mergeSameItems } from '../../lib/cfs/mergeLines'
 import { useBackState } from '../../lib/backState'
 import { ageBucket, billCounts, billDue, creditByInvoice, invoiceDue, noteTotal, SMALL, toReceive } from '../../lib/cfs/money'
@@ -61,6 +62,7 @@ export function CfsInvoicesPage() {
   const showMargin = can('cfs.margin.view')
   const admin = useIsAdminView()
   const inTab = useInTab()
+  const [report, setReport] = useBackState<ReportView>('fx-inv-reports.view', 'status')
   const [onlyNoZoho, setOnlyNoZoho] = useBackState('cfs-billing.onlyNoZoho', false)
   const noZoho = live.filter((i) => !i.zoho_ref)
   const unpaid = live.filter((i) => due(i) > 0.5)
@@ -125,7 +127,8 @@ export function CfsInvoicesPage() {
         <Stat key="n" label="Notes to approve" value={notes.loading ? undefined : notes.rows.filter((n) => n.status === 'pending').length} note="Credit and debit notes" onClick={() => setTab('notes')} />,
       ]}</FxHeroFigures>}
       <ErrorLine msg={err ?? invs.error} />
-      {noZoho.length > 0 && !inTab && <div className="mb-4 max-w-[720px]"><NotInZohoCard limit={3} onShowAll={() => { setOnlyNoZoho(true); setTab('inv') }} /></div>}
+      <div className="mb-4 grid items-start gap-4 empty:hidden lg:grid-cols-2">{tab === 'inv' && <TdsPendingCard limit={3} again={allInvs.rows} onShowAll={() => { setReport('tds_pending'); setTab('reports') }} />}
+        {noZoho.length > 0 && !inTab && <NotInZohoCard limit={3} onShowAll={() => { setOnlyNoZoho(true); setTab('inv') }} />}</div>
       <Pills value={tab} onChange={setTab} items={[{ key: 'inv', label: 'Invoices', n: invs.rows.length }, { key: 'advances', label: 'Advances and deposits' }, { key: 'notes', label: 'Credit and debit notes', n: notes.rows.length }, { key: 'reports', label: 'Reports' }, { key: 'age', label: 'Outstanding and payable' }, ...(showMargin ? [{ key: 'margin' as const, label: 'Margin (Admin)' }] : []), ...(admin && deleted.length ? [{ key: 'deleted' as const, label: 'Deleted drafts', n: deleted.length }] : [])]} />
       {tab === 'inv' && (
         <>
@@ -146,7 +149,7 @@ export function CfsInvoicesPage() {
             <Td><FxPdfButtons compact name={n.note_no} make={() => noteDoc(n)} /></Td></Tr>)}
         </Table>
       )}
-      {tab === 'reports' && <FxInvoiceReports invs={invs.rows} notes={notes.rows} />}
+      {tab === 'reports' && <FxInvoiceReports view={report} setView={setReport} invs={invs.rows} notes={notes.rows} />}
       {tab === 'deleted' && admin && (
         <Table head={['Number', 'CFS', 'Customer', 'Total', 'Deleted because', '']} empty="No deleted drafts.">
           {deleted.map((i) => <Tr key={i.id} onClick={() => nav(`/cfs/invoices/${i.id}`)}><Td bold>{i.deleted_invoice_no ?? i.invoice_no}</Td><Td>{i.partner_code}</Td><Td>{i.customer_name}</Td><Td right>{inr(i.total)}</Td><Td>{i.delete_reason}</Td><Td><span className="text-[12.5px] font-semibold text-accent">Open to restore</span></Td></Tr>)}
