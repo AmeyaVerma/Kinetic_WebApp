@@ -1,6 +1,7 @@
 import { supabase } from './supabaseClient'
 import { readAll } from './readAll'
 import type { SheetCustomer } from './myListSheets'
+import { byName } from './trackerDirectory'
 
 /**
  * The lists on My page (SQL 4045). They belong to the person, not to a company: the same at RKS, Kinetic and Fedrex.
@@ -35,7 +36,7 @@ export const loadLists = () => readAll<MyList>((a, b) => supabase.from('my_lists
 type Mine = Pick<Customer, 'last_called' | 'last_texted' | 'last_remark' | 'next_call'>
 export async function loadCustomers() {
   const r = await readAll<Omit<Customer, keyof Mine> & { mine: Mine[] }>((a, b) => supabase.from('my_list_customers').select(CUST).is('deleted_at', null).order('company').order('id').range(a, b))
-  return { error: r.error, data: r.data.map(({ mine, ...c }): Customer => ({ ...c, ...(mine[0] ?? { last_called: null, last_texted: null, last_remark: null, next_call: null }) })) }
+  return { error: r.error, data: r.data.map(({ mine, ...c }): Customer => ({ ...c, ...(mine[0] ?? { last_called: null, last_texted: null, last_remark: null, next_call: null }) })).sort((a, b) => byName(a.company, b.company)) }
 }
 export const loadShared = async () => ((await supabase.rpc('my_list_shared_with')).data ?? []) as Shared[]
 export const loadTheirs = async (customer: string | null = null) => ((await supabase.rpc('my_list_their_remarks', { p_customer: customer })).data ?? {}) as Theirs
