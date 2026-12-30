@@ -44,10 +44,14 @@ bl_sync_apply
 bl_use_value
 booking_clear_for_reuse
 cfs_apply_preset
+cfs_approvers_set
+cfs_bill_link_set
+cfs_box_remove
 cfs_decide_bill
 cfs_decide_proforma
 cfs_delete_invoice
 cfs_issue_invoice
+cfs_lot_remove
 cfs_make_receipt
 cfs_master_merge
 cfs_master_remove

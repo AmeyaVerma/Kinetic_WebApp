@@ -65,8 +65,8 @@ begin
   -- 4. an invoice is made out to a party of its own company
   select id, party_id into ik, pk from invoices where tenant_id = k and status = 'Draft' and party_id is not null and locked_at is null and deleted_at is null limit 1;
   select id, party_id into ir, pr from invoices where tenant_id = r and status = 'Draft' and party_id is not null and locked_at is null and deleted_at is null limit 1;
-  e := pg_temp.err(format('update invoices set party_id = %L where id = %L', pr, ik)); if e is null or e !~ 'another company' then raise exception 'Kinetic invoice on an RKS party: %', e; end if;
-  e := pg_temp.err(format('update invoices set party_id = %L where id = %L', pk, ir)); if e is null or e !~ 'another company' then raise exception 'RKS invoice on a Kinetic party: %', e; end if;
+  e := pg_temp.err(format('update invoices set party_id = %L where id = %L', pr, ik)); if e is null or e !~ 'does not exist in the master' then raise exception 'Kinetic invoice on an RKS party: %', e; end if;
+  e := pg_temp.err(format('update invoices set party_id = %L where id = %L', pk, ir)); if e is null or e !~ 'does not exist in the master' then raise exception 'RKS invoice on a Kinetic party: %', e; end if;
   e := pg_temp.err(format('update invoices set party_id = party_id, remarks = ''TEST'' where id = %L', ir)); if e is not null then raise exception 'own party: %', e; end if;
 
   -- 5. an older invoice whose party is in the other list can still be saved as it is (saving writes the same party again)

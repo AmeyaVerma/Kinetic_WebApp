@@ -44,8 +44,10 @@ insert into k_ values ('FI', gen_random_uuid(), null), ('FB', gen_random_uuid(),
 insert into public.cfs_invoices (id, tenant_id, partner_code, invoice_no, customer_name, status, subtotal, total) values (pg_temp.id('FI'), pg_temp.co('fedrex'), 'MSWC', 'TEST-D16', 'SAMPLE IMPORTS', 'issued', 1000, 1180);
 insert into public.cfs_bills (id, tenant_id, bill_no, vendor_name, status, subtotal, total, net_payable) values (pg_temp.id('FB'), pg_temp.co('fedrex'), 'TEST-D16', 'SAMPLE VENDOR', 'approved', 1000, 1180, 1180);
 set local session_replication_role = origin;
-create function pg_temp.fr(amt numeric) returns void language sql as $$ insert into public.cfs_receipts (tenant_id, invoice_id, received_on, mode, reference, amount, tds_amount, advice_path, paid_how) values (pg_temp.co('fedrex'), pg_temp.id('FI'), current_date, 'NEFT/RTGS', 'TESTUTR0000009', amt, 0, 'x', 'full') $$;
-create function pg_temp.fb(amt numeric) returns void language sql as $$ insert into public.cfs_bill_payments (tenant_id, bill_id, paid_on, mode, reference, amount) values (pg_temp.co('fedrex'), pg_temp.id('FB'), current_date, 'NEFT/RTGS', 'TESTUTR0000009', amt) $$;
-select pg_temp.fr(10); select pg_temp.no('select pg_temp.fr(10)', 'already saved'); select pg_temp.fr(11);
-select pg_temp.fb(10); select pg_temp.no('select pg_temp.fb(10)', 'already saved'); select pg_temp.fb(11);
+create function pg_temp.fr(amt numeric, m text default 'NEFT/RTGS', r text default 'TESTUTR0000009') returns void language sql as $$ insert into public.cfs_receipts (tenant_id, invoice_id, received_on, mode, reference, amount, tds_amount, advice_path, paid_how) values (pg_temp.co('fedrex'), pg_temp.id('FI'), current_date, m, r, amt, 0, 'x', 'full') $$;
+create function pg_temp.fb(amt numeric, m text default 'NEFT/RTGS', r text default 'TESTUTR0000009') returns void language sql as $$ insert into public.cfs_bill_payments (tenant_id, bill_id, paid_on, mode, reference, amount) values (pg_temp.co('fedrex'), pg_temp.id('FB'), current_date, m, r, amt) $$;
+select pg_temp.fr(10); select pg_temp.no('select pg_temp.fr(10)', 'already recorded'); -- 3915, any amount
+select pg_temp.fr(20, 'Cash', 'TEST-C1'); select pg_temp.no('select pg_temp.fr(20, ''Cash'', ''TEST-C1'')', 'already saved'); select pg_temp.fr(21, 'Cash', 'TEST-C1'); -- 4028, cash
+select pg_temp.fb(10); select pg_temp.no('select pg_temp.fb(10)', 'already saved'); select pg_temp.no('select pg_temp.fb(11)', 'already recorded'); -- 3915, any amount
+select pg_temp.fb(20, 'Cash', 'TEST-C1'); select pg_temp.no('select pg_temp.fb(20, ''Cash'', ''TEST-C1'')', 'already saved'); select pg_temp.fb(21, 'Cash', 'TEST-C1'); -- 4028, cash
 rollback;
