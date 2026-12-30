@@ -2,6 +2,16 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 30 Dec 2026: Prepaid or Collect on the MBL and HBL is compared with the booking
+
+Built in Kin/Rks Dev (`kr/101`). RKS and Kinetic freight.
+
+- **101** The MBL and the HBL are read for Prepaid or Collect and compared with the booking; a difference is shown on the booking and in the lists at once.
+
+**Live steps:** SQL 4055 first, then the website.
+
+**Roll back:** revert the merge commit of `kr/101`, then `4055_undo.sql` if the database part has to go too (it stops when data was already typed).
+
 ## 30 Dec 2026: lists shared with Capt. Khurana, several contacts per customer, Master Tracker
 
 Built in Kin/Rks Dev (`kr/100`). RKS, Kinetic and Fedrex.
