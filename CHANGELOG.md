@@ -2,7 +2,7 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
-## (waiting for approval) Freight certificate for Kinetic NVOCC imports; on the invoice's format for RKS and Kinetic
+## 30 Dec 2026: Freight certificate for Kinetic NVOCC imports; on the invoice's format for RKS and Kinetic
 
 Built in Kin/Rks Dev (`kr/111`). RKS and Kinetic.
 
