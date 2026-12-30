@@ -43,10 +43,9 @@ import './styles/readable-preview.css' // easier to read, preview only and off (
 import './styles/keyboard.css' // the keyboard ring on dark ground, RKS and Kinetic (26 Dec)
 import './styles/screen-edges.css' // no white strips behind the phone's status and address bars (Siddharth, 25 Dec); loaded last
 import './styles/light-contrast.css' // more contrast in light mode, RKS and Kinetic (Siddharth, 29 Dec); loaded last
-import './styles/white-auth.css' // sign-in pages and company chooser in white with liquid gradient cards (siddharth, 30 Dec); loaded last
-import './styles/screen-edges.css' // no white strips behind the phone's status and address bars (Siddharth, 25 Dec)
-import './styles/light-contrast.css' // more contrast in light mode, RKS and Kinetic (Siddharth, 29 Dec)
 import './styles/satisfy.css' // ticks, round choices and boxes to type in, all three companies (siddharth, 30 Dec)
+import './styles/white-auth.css' // sign-in pages and company chooser in white with liquid gradient cards (siddharth, 30 Dec); loaded last
+import './styles/white-erp.css' // the sign-in page's look inside the app, all three companies (siddharth, 31 Dec; kr/130); loaded last
 import App from './App'
 import { installReadablePreview } from './lib/readablePreview'
 import './lib/leaveGuard' // hears the browser's Back before the router does

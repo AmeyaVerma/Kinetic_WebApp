@@ -1,3 +1,4 @@
+import { LiquidBack } from '../ui/Liquid'
 import '../rks-booking/top.css'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router-dom'
@@ -55,6 +56,7 @@ export function KlBookingTop({ booking: b, glance: g, status, statusWaiting, onH
   const boxes = boxLinesOf({ containerDetails: b.containerDetails, containerQty: Number(b.containerQty || b.numberOfContainers) || null, containerType: b.containerType || b.sizeOfContainer }).map((l) => `${l.count} × ${l.type}`).join(' + ')
   return (
     <header className="bk-card bkt" data-testid="booking-top">
+      <LiquidBack />
       <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
         <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1.5">
           <BackLink to={back.to} className="bkt-back bk-muted inline-flex items-center gap-0.5 text-[13px] hover:underline"><ChevronLeft size={14} aria-hidden="true" />{back.label}</BackLink>

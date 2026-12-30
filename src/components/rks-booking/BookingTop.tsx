@@ -1,3 +1,4 @@
+import { LiquidBack } from '../ui/Liquid'
 import { LifecycleVesselLine } from '../ff/LifecycleVesselLine'
 import './top.css'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
@@ -53,6 +54,7 @@ export function BookingTop({ shipment: f, steps, glance: g, risk, more, below, n
   const heldFor = f.onHold && f.holdReason !== retiredMark(f.holdReason) ? holdLine(f.holdReason) : ''
   return (
     <header className="bk-card bkt" data-testid="booking-top">
+      <LiquidBack />
       <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
         <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1.5">
           {mayList && <BackLink to="/freight" className="bkt-back bk-muted inline-flex items-center gap-0.5 text-[13px] hover:underline"><ChevronLeft size={14} aria-hidden="true" />Bookings</BackLink>}
