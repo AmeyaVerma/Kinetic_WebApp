@@ -60,3 +60,5 @@ c6bb543252ea1f9957a35d47e2994c97 4052_freight_from_sell.sql
 e31b84fd82f5a5eeb0831219ea7eb9b3 4052_undo.sql
 28ce44b8a8e54fd7f42b1a873f2a05f0 4056_tds_certificate_rules.sql
 bfdc6185b04d467fd2d33721f08737c5 4056_undo.sql
+023dee1508040e7e9c641b3f0309b77e 4058_md_view_switch.sql
+5d38a339c7d564d646770e8834a4be30 4058_undo.sql

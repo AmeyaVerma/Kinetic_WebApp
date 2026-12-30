@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { ArrowRight, FileSpreadsheet, Search } from 'lucide-react'
 import { Card, OpsPage, Skel } from './ui'
 import { DataTable, type Column } from '../ui/DataTable'
@@ -20,6 +20,10 @@ import { useAccess } from '../../lib/access'
 import { useKlMdView } from '../../lib/klMd'
 import { hasGap, mixOfShip, ratesGap } from '../../lib/mdHome'
 import { GapPills } from '../md/GapPills'
+import { loadAgentRateRows, type AgentRateRow } from '../../lib/agentRates'
+import { RATE_COLUMNS, rateText, rateTotals, type RateKey } from '../../lib/mdRates'
+import { AMT } from '../../lib/amountTone'
+import { profitTone } from '../../lib/profitTone'
 import { useCompanyReport } from './useCompanyReport'
 import { FiltersButton, SimpleBookingFilters } from './SimpleBookingFilters'
 
@@ -84,6 +88,19 @@ export function SimpleBookings() {
   const ships = useMemo(() => new Map((report?.ships ?? []).map((s) => [s.id, s])), [report])
   const gapOf = (id: string) => { const s = ships.get(id); if (!s || s.stage === 'closed') return null; const g = ratesGap(s); return hasGap(g) ? g : null }
   const boxes = (b: Row) => { const s = ships.get(b.id); return s ? mixOfShip(s) : b.containers ? String(b.containers) : '—' }
+  // 30 Dec (Siddharth): the list shows the totals of each booking's rates, and a tap on a booking opens it
+  const nav = useNavigate(), idKey = report ? report.ships.map((x) => x.id).join(',') : ''
+  const [rateRows, setRateRows] = useState<Map<string, AgentRateRow[]>>(new Map())
+  useEffect(() => {
+    if (!md || !idKey) return
+    let on = true
+    const all = idKey.split(','), parts = Array.from({ length: Math.ceil(all.length / 80) }, (_, i) => all.slice(i * 80, i * 80 + 80)) // an address holds so many ids
+    void Promise.all(parts.map(loadAgentRateRows)).then((r) => { if (!on) return; const m = new Map<string, AgentRateRow[]>(); for (const x of r.flat()) m.set(x.ff_shipment_id, [...(m.get(x.ff_shipment_id) ?? []), x]); setRateRows(m) }, () => undefined)
+    return () => { on = false }
+  }, [md, idKey, again])
+  const totals = useMemo(() => new Map([...rateRows].flatMap(([id, r]) => { const s = ships.get(id); return s ? [[id, rateTotals(s, r)] as const] : [] })), [rateRows, ships])
+  const figure = (b: Row, k: RateKey) => { const l = totals.get(b.id)?.t[k]; return l?.length ? <span className={`block whitespace-nowrap font-semibold tabular-nums ${k === 'profit' ? profitTone(l.reduce((a, x) => a + x.n, 0)) : AMT[k]}`}>{rateText(l)}</span> : <span className="text-text-muted">—</span> }
+  const figureOf = (b: Row, k: RateKey) => totals.get(b.id)?.t[k][0]?.n ?? null
   const refOf = (b: Row) => (md ? <Link to={`/freight/${b.id}`} className="font-semibold text-link hover:underline">{b.ref}</Link> : b.ref)
 
   useEffect(() => {
@@ -150,13 +167,15 @@ export function SimpleBookings() {
       <span className="block whitespace-nowrap tabular-nums">{fmtDay(b.bookedOn)}</span>
       <span className="ops-cap mono block font-normal">{refOf(b)}{b.cancelled ? ' · Cancelled' : ''}</span></> },
     { key: 'customer', header: 'Customer', sortValue: (b) => b.customer, render: (b) => text(b.customer) },
-    { key: 'shipper', header: 'Shipper', sortValue: (b) => b.shipper, render: (b) => text(b.shipper) },
-    { key: 'line', header: 'Line', sortValue: (b) => b.line, render: (b) => text(b.line) },
-    { key: 'agent', header: 'Agent', sortValue: (b) => b.agent, render: (b) => text(b.agent) },
+    ...(md ? [{ key: 'line', header: 'Line, agent', sortValue: (b: Row) => b.line, render: (b: Row) => <>{text(b.line)}<span className="ops-cap block">{b.agent || 'No agent'}</span></> }] : [
+    { key: 'shipper', header: 'Shipper', sortValue: (b: Row) => b.shipper, render: (b: Row) => text(b.shipper) },
+    { key: 'line', header: 'Line', sortValue: (b: Row) => b.line, render: (b: Row) => text(b.line) },
+    { key: 'agent', header: 'Agent', sortValue: (b: Row) => b.agent, render: (b: Row) => text(b.agent) }]),
     ...(md ? [{ key: 'boxes', header: 'Containers', sortValue: (b: Row) => b.containers, render: (b: Row) => <span className="block whitespace-nowrap">{boxes(b)}</span> }] : []),
     { key: 'etd', header: 'POL ETD', sortValue: (b) => isoDay(b.etd), render: (b) => place(b.etd, b.pol) },
     { key: 'eta', header: 'POD ETA', sortValue: (b) => isoDay(b.eta), render: (b) => place(b.eta, b.pod) },
-    { key: 'rates', header: 'Rates', width: md ? '13.5rem' : '6rem', render: (b) => { const gap = gapOf(b.id); return <span className="flex items-center gap-1"><button type="button" className="ops-btn" aria-label={`Rates for ${b.ref}`} onClick={() => open(b)}>Rates</button>{gap && <GapPills gap={gap} />}</span> } },
+    ...(md ? RATE_COLUMNS.map((c): Column<Row> => ({ key: c.key, header: c.label, sortValue: (b) => figureOf(b, c.key), render: (b) => figure(b, c.key) })) : []),
+    { key: 'rates', header: md ? 'Edit' : 'Rates', width: md ? '11rem' : '6rem', render: (b) => { const gap = gapOf(b.id); return <span className="flex flex-wrap items-center gap-1"><button type="button" className="ops-btn" aria-label={`Rates for ${b.ref}`} onClick={(e) => { e.stopPropagation(); open(b) }}>Rates</button>{gap && <GapPills gap={gap} />}</span> } },
   ]
 
   // a phone (Siddharth, 22 Dec: "you can make the mobile version a little more organised"): one short card per booking
@@ -174,12 +193,13 @@ export function SimpleBookings() {
           <p className="mt-1 truncate text-[15px] font-semibold leading-5 text-text">{b.customer || '—'}</p>
           <p className="truncate text-[12.5px] leading-[18px] text-text-muted">Shipper: <span className="text-text">{b.shipper || '—'}</span></p>
         </div>
-        <button type="button" className="ops-btn shrink-0" aria-label={`Rates for ${b.ref}`} onClick={() => open(b)}>Rates</button>
+        <button type="button" className="ops-btn shrink-0" aria-label={`Rates for ${b.ref}`} onClick={(e) => { e.stopPropagation(); open(b) }}>Rates</button>
       </div>
       <div className="mt-2 flex items-center gap-2 border-t border-border pt-2">
         {stop('ETD', b.etd, b.pol)}<ArrowRight size={14} className="shrink-0 text-text-muted" aria-hidden="true" />{stop('ETA', b.eta, b.pod, true)}
       </div>
       <p className="mt-1.5 truncate text-[12px] leading-4 text-text-muted">{md && `${boxes(b)} · `}{b.line || 'No line'} · {b.agent || 'No agent'}</p>
+      {md && totals.has(b.id) && <div className="keep-grid mt-1.5 grid grid-cols-3 gap-x-3 gap-y-1 border-t border-border pt-1.5 text-[12.5px]">{RATE_COLUMNS.map((c) => <div key={c.key} className="min-w-0"><span className="block text-[11px] text-text-muted">{c.label}</span>{figure(b, c.key)}</div>)}</div>}
       {gapOf(b.id) && <p className="mt-1.5 flex flex-wrap items-center gap-1 text-[12px] text-text-muted">Missing: <GapPills gap={gapOf(b.id)!} /></p>}
     </>
   )
@@ -209,7 +229,7 @@ export function SimpleBookings() {
           <button type="button" className="ops-link ml-auto" onClick={showAll}>Show all bookings</button></p>
       )}
       <Card className="max-md:!overflow-visible max-md:!rounded-none max-md:!border-0 max-md:!bg-transparent max-md:!shadow-none max-md:before:hidden max-md:after:hidden max-md:![backdrop-filter:none]">
-        <DataTable<Row> key={tableKey} screen="simple-bookings" pageSize={50} phoneCards phoneCard={phoneCard} loading={(!rows && !err) || waitRates} rows={waitRates ? [] : list} rowKey={(b) => b.id} columns={columns}
+        <DataTable<Row> key={tableKey} screen="simple-bookings" pageSize={50} phoneCards phoneCard={phoneCard} loading={(!rows && !err) || waitRates} rows={waitRates ? [] : list} rowKey={(b) => b.id} columns={columns} onRowClick={md ? (b) => nav(`/freight/${b.id}`) : undefined}
           empty={{ title: q.trim() || nFilters ? 'No booking matches' : 'No bookings here', hint: nFilters ? 'Clear a filter to see more.' : q.trim() ? 'Check the number, or try part of a name.' : undefined }} />
       </Card>
 

@@ -8,7 +8,7 @@ import { CostingSheet } from '../components/ff/CostingSheet'
 import { BookingUnlock } from '../components/ff/BookingUnlock'
 import { SendButton } from '../components/ui/SendButton'
 import { useEffect, useState } from 'react'
-import { Navigate, useParams, Link } from 'react-router-dom'
+import { Navigate, useParams, Link, useSearchParams } from 'react-router-dom'
 import { ErrorBoundary } from '../components/ui/ErrorBoundary'
 import { useFfKind } from '../lib/company'
 import { FfOverviewTab } from '../components/ff/FfOverviewTab'
@@ -104,8 +104,10 @@ export function FfDetailPage() {
   // Simple view (22 Dec): there is no booking page. A link to one (search, Reports, a notification) opens the bookings list on that booking.
   // MD view (F161, 25 Dec): it opens "Booking at a glance", for reading (RKS, and Kinetic with the switch md_view); the simple view alone keeps the list.
   const simple = useSimpleBookings(), md = useKlMdView()
-  if (md) return <BookingGlance />
-  if (simple) return <Navigate to={`/freight?booking=${encodeURIComponent(id ?? '')}`} replace />
+  // 30 Dec (Siddharth): "Open full booking" on it opens the whole booking as staff see it (?full=1); a link to one tab does too
+  const [sp] = useSearchParams(), full = sp.has('full') || sp.has('tab')
+  if (md && !full) return <BookingGlance />
+  if (simple && !md) return <Navigate to={`/freight?booking=${encodeURIComponent(id ?? '')}`} replace />
   return kind === 'rks' ? <RksBookingPage /> : <FfDetailPageClassic />
 }
 

@@ -15,6 +15,7 @@ import { Pill } from '../ops/UrgentList'
 import { fmtDay, inr, plural } from '../ops/format'
 import { Bk } from '../rks-booking/ui'
 import { DocPdf, type DocToOpen } from './DocPdf'
+import { InvoiceMatch } from './InvoiceMatch'
 import { MdFact, MdFacts, MdNote, MdWait } from './MdRow'
 
 /**
@@ -120,6 +121,7 @@ function Glance({ id }: { id: string }) {
           </MdFacts>
         </Card>
       </div>
+      <div className="mt-3"><InvoiceMatch booking={id} again={again} noFreight={!!g.agent_collects} onOpen={setDoc} /></div>
       <div className="mt-3"><KlReleaseGate key={again} bookingId={id} bookingRef={m.ref} onChanged={changed} /></div>
       {g.passes[0] && <p className="mt-2 text-[12px] text-text-muted">Last pass: {g.passes[0].what} by {g.passes[0].by}, {shortDay(g.passes[0].on, g.today)}</p>}
       <DocPdf doc={doc} onClose={() => setDoc(null)} />
