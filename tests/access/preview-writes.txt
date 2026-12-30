@@ -383,6 +383,7 @@ work_set_status
 zoho_bank_feed_seen
 zoho_books_pick
 zoho_link_existing
+zoho_mark_entered
 zoho_note_failure
 zoho_payment_clear
 zoho_set_custom_field

@@ -9,6 +9,7 @@ import { Card, Chip, ErrorLine, ExportBar, Note, Table, Td, Tile, Tr, useCan } f
 import { useCredits } from '../../lib/cfs/useCredits'
 import { billCounts, billDue, invoiceDue, SMALL } from '../../lib/cfs/money'
 import { Stat } from '../../components/ops/ui'
+import { CfsZohoNotClosed } from '../../components/cfs/ZohoNotClosed'
 import { FxHeroFigures } from '../../components/cfs/FxCards'
 
 interface Inv { id: string; invoice_no: string; invoice_date: string; partner_code: string; customer_name: string; subtotal: number; cgst: number; sgst: number; igst: number; gst_mode: string; total: number; paid_amount: number; paid_on: string | null; status: string; job_order_id: string | null }
@@ -85,6 +86,7 @@ export function CfsFinancePage() {
       <div className="mb-5"><Tabs tabs={tabs} active={sec} onChange={go} /></div>
       <div role="tabpanel" key={sec} className="space-y-5">
         {sec === 'home' && (<>
+          <CfsZohoNotClosed connected={zohoOn} />
           <div className="grid gap-5 xl:grid-cols-2">
             <Card title="Waiting on you">
               <ul className="space-y-2 text-[13.5px]">
