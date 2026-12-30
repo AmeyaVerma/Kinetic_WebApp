@@ -69,4 +69,18 @@ assert.match(say('Reefer'), /A is Reefer: the tariff has no handling rate for Re
 // a vendor's bill number written another way is the same number
 const { noKey } = await import('../../src/lib/cfs/numbers.ts')
 assert.equal(new Set(['INV/001', 'inv-1', 'INV001', ' Inv 0001 '].map(noKey)).size, 1); assert.notEqual(noKey('1/11'), noKey('11/1')); assert.notEqual(noKey('A-10'), noKey('A-1'))
+// 30 Dec 2026, Siddharth: a charge per TEU is charged twice on a 40 ft; a rate typed for the 40 ft is the price of that box; per container stays one
+const { tariffCharges } = await import('../../src/lib/cfs/tariff.ts')
+const teuAd = (unit, extra = []) => [{ tariff_id: 'T', code: 'fuel_congestion', label: 'F', size: null, unit, rate: 10, multiplier: null }, ...extra]
+const fuel = (boxes, addons) => run(boxes, { ...ctx, addons, today: '2026-12-01' }).filter((l) => /FUEL/.test(l)).map((l) => l.replace(/^FUEL & CONGESTION SURCHARGE CHARGES ?/, ''))
+const at40 = [{ tariff_id: 'T', code: 'fuel_congestion', label: 'F', size: '40', unit: 'per TEU', rate: 15, multiplier: null }]
+assert.deepEqual([fuel([b2('A', '20GP')], teuAd('per TEU')), fuel([b2('A', '40HC')], teuAd('per TEU')), fuel([b2('A', '45HC')], teuAd('per TEU')), fuel([b2('A', '20GP'), b2('B', '40HC'), b2('C', '40GP')], teuAd('per TEU')), fuel([b2('A', '40HC')], teuAd('per container')), fuel([b2('A', '40HC')], teuAd(null)), fuel([b2('A', '40HC')], teuAd('per TEU', at40))],
+  [['1 x 10'], ['2 x 10'], ['2 x 10'], ["(20') 1 x 10", "(40') 4 x 10"], ['1 x 10'], ['1 x 10'], ['1 x 15']])
+const picks = (boxes, addons) => tariffCharges('T', { lines: [], addons, boxes, names: (c) => c }).filter((c) => c.code !== 'handling').map((c) => [c.qty, c.rate])
+assert.deepEqual([picks([{ size: '40HC' }], teuAd('per TEU')), picks([{ size: '20GP' }, { size: '40HC' }], teuAd('per TEU')), picks([{ size: '40HC' }], teuAd('per container')), picks([{ size: '40HC' }], teuAd('per TEU', at40))], [[[2, 10]], [[1, 10], [2, 10]], [[1, 10]], [[1, 15]]])
+// outside Maharashtra is only IGST: by the GSTIN, without one by the state
+const { gstModeFor, gstPlace, supplyPlace } = await import('../../src/lib/cfs/gst.ts')
+assert.deepEqual([['27AAA', 'Gujarat'], ['24AAA', 'Maharashtra'], [null, 'Gujarat'], ['', ' maharashtra '], [null, 'Maharashtra (27)'], [null, 'MH'], [null, null], ['URP', 'Goa']].map(([g, s]) => gstModeFor(g, s)), ['intra', 'inter', 'inter', 'intra', 'intra', 'intra', 'intra', 'inter'])
+assert.equal(gstPlace(null, ' '), 'unknown')
+assert.deepEqual([['24AAA', null], ['24AAA', 'Gujarat'], [null, 'Rajasthan'], [null, null], ['27AAA', 'Maharashtra (27)'], [null, 'Somewhere']].map(([g, s]) => supplyPlace(g, s)), ['Gujarat (24)', 'Gujarat (24)', 'Rajasthan (08)', 'Maharashtra (27)', 'Maharashtra (27)', 'Somewhere'])
 console.log('cfs tariff: ok')
