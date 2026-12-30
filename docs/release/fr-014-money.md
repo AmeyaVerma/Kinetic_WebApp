@@ -1,6 +1,6 @@
 # fr/014-money (Fedrex): places where money came out wrong
 
-**Status: waiting for Siddharth's yes.** Fedrex only; no RKS or Kinetic file is touched. Built on `fr/013-blocks`: 013 goes first. From the full test of 28 Dec 2026.
+**Status: LIVE, 30 Dec 2026, approved by Siddharth ("yes, take fedrex 013 to 021 live").** Fedrex only; no RKS or Kinetic file is touched. Built on `fr/013-blocks`: 013 goes first. From the full test of 28 Dec 2026.
 
 ## What was wrong, and now
 - **F6** A wrong Port in or CFS IN date could not be corrected. Now it can, or be taken back, with a reason; both dates stay in the history and a draft proforma asks to be drafted again. Taking CFS IN back is refused for a box that is out, on a NOC or on an invoice. "Port in" on a row takes two clicks.

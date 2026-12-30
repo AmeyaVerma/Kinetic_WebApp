@@ -1,6 +1,6 @@
 # fr/017-invoice-approval (Fedrex): invoice approval as in RKS, one yes of two
 
-**Status: waiting for Siddharth's yes.** Asked for by Siddharth on 29 Dec 2026: the RKS invoice approval in Fedrex, to Capt. Khurana and Sandesh sir, either one can approve. Built on `fr/016-lists-exports`: 013 to 016, then this.
+**Status: LIVE, 30 Dec 2026, approved by Siddharth ("yes, take fedrex 013 to 021 live").** Asked for by Siddharth on 29 Dec 2026: the RKS invoice approval in Fedrex, to Capt. Khurana and Sandesh sir, either one can approve. Built on `fr/016-lists-exports`: 013 to 016, then this.
 
 No RKS, Kinetic or shared file is changed. The Fedrex page uses the RKS approval board as it is.
 

@@ -1,6 +1,6 @@
 # fr/018-purchase-sales-link (Fedrex): purchase bills and sales invoices linked
 
-**Status: waiting for Siddharth's yes.** Asked for by Siddharth on 30 Dec 2026: the purchase and sales linking of RKS in Fedrex. Built on `fr/017-invoice-approval`: 013 to 017, then this, with main 0d249362.
+**Status: LIVE, 30 Dec 2026, approved by Siddharth ("yes, take fedrex 013 to 021 live").** Asked for by Siddharth on 30 Dec 2026: the purchase and sales linking of RKS in Fedrex. Built on `fr/017-invoice-approval`: 013 to 017, then this, with main 0d249362.
 
 No RKS, Kinetic or shared file is changed. The approval page uses the RKS side-by-side view as it is.
 

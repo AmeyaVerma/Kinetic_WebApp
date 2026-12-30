@@ -533,7 +533,7 @@ begin
     perform public.cfs_save_bill(jsonb_build_object('id', bl1, 'bill_no', 'INV-001', 'bill_date', td, 'vendor_id', ve), ln); perform public.cfs_save_bill(jsonb_build_object('bill_no', 'INV/002', 'bill_date', td, 'vendor_id', ve), ln);
     perform pg_temp.no(format('select cfs_save_bill(%L, %L)', jsonb_build_object('bill_no', 'A9', 'bill_date', td, 'due_date', td - 1, 'vendor_id', ve), ln), 'due date cannot be before');
     perform pg_temp.no(format('select cfs_save_bill(%L, %L)', jsonb_build_object('bill_no', 'A9', 'bill_date', td + 1, 'vendor_id', ve), ln), 'future');
-    perform pg_temp.no(format('select cfs_save_bill(%L, ''[{"description":"x","qty":1,"rate":100,"gst_rate":-18}]'')', jsonb_build_object('bill_no', 'A9', 'bill_date', td, 'vendor_id', ve)), 'between 0 and 40');
+    perform pg_temp.no(format('select cfs_save_bill(%L, ''[{"description":"x","qty":1,"rate":100,"gst_rate":-18}]'')', jsonb_build_object('bill_no', 'A9', 'bill_date', td, 'vendor_id', ve)), 'cannot be more than 18');
   end;
   -- 3915: human errors
   declare c1 uuid; ve uuid; vs uuid; vo uuid; j1 uuid; j2 uuid; j3 uuid; b1 uuid; b2 uuid; b3 uuid; l1 uuid; l2 uuid; v1 uuid; bl uuid; ln jsonb := '[{"description":"Handling","charge_code":"","qty":1,"rate":100}]'; o text;
@@ -706,11 +706,18 @@ begin
     perform pg_temp.no(format('select cfs_bill_link_set(%L, %L, true)', b1, i1), 'may not link'); perform set_config('t.tenant', '', true);
   end;
 
-  -- 3918: GST is 18 in total, and a credit note is decided by an Admin
-  declare n1 uuid; n2 uuid; begin
-    perform pg_temp.no(format('insert into cfs_charges (tenant_id, code, name, gst_rate) values (%L, ''x_five'', ''FIVE'', 5)', t), '18% in total');
-    perform pg_temp.no(format('update cfs_charges set gst_rate = 12 where tenant_id = %L and code = ''handling''', t), '18% in total');
+  -- 3918: GST is 5 or 18 in total, and a credit note is decided by an Admin
+  declare n1 uuid; n2 uuid; c1 uuid := (select id from public.cfs_customers where tenant_id = t and zoho_id = 'T3914'); j1 uuid := (select id from public.cfs_job_orders where tenant_id = t and mbl_no = 'BL-3914'); begin
+    perform pg_temp.no(format('insert into cfs_charges (tenant_id, code, name, gst_rate) values (%L, ''x_big'', ''BIG'', 28)', t), '5% or 18%');
+    perform pg_temp.no(format('update cfs_charges set gst_rate = 12 where tenant_id = %L and code = ''handling''', t), '5% or 18%');
+    insert into public.cfs_charges (tenant_id, code, name, gst_rate) values (t, 'x_five', 'SAMPLE FIVE', 5);
     insert into public.cfs_charges (tenant_id, code, name) values (t, 'x_3918', 'SAMPLE 3918');
+    -- a line at 5 and a line at 18 on one proforma and on one purchase bill; the server takes the invoice rate from the charge, whatever the screen sends
+    n1 := public.cfs_save_invoice(jsonb_build_object('proforma_no', 'PI-3918-1', 'partner_code', 'MSWC', 'customer_id', c1, 'job_order_id', j1, 'invoice_date', td, 'delivery_date', td), '[{"charge_code":"x_five","description":"SAMPLE FIVE","qty":1,"rate":1000,"gst_rate":18},{"charge_code":"handling","description":"Handling","qty":1,"rate":2000}]', '[]');
+    if (select round(cgst + sgst + igst, 2) from public.cfs_invoices where id = n1) is distinct from 410.00 or (select string_agg(gst_rate::int::text, ',' order by sr) from public.cfs_invoice_lines where invoice_id = n1) is distinct from '5,18' then raise exception 'FAIL: 3918 mixed GST on a proforma'; end if;
+    n2 := public.cfs_save_bill(jsonb_build_object('bill_no', 'B/3918', 'bill_date', td, 'vendor_id', (select id from public.cfs_vendors where tenant_id = t and zoho_id = 'V3914')), '[{"description":"x","qty":1,"rate":1000,"gst_rate":5},{"description":"y","qty":1,"rate":1000,"gst_rate":18}]');
+    if (select round(total - subtotal, 2) from public.cfs_bills where id = n2) is distinct from 230.00 then raise exception 'FAIL: 3918 mixed GST on a bill'; end if;
+    perform pg_temp.no(format('select cfs_save_bill(%L, ''[{"description":"x","qty":1,"rate":100,"gst_rate":28}]'')', jsonb_build_object('bill_no', 'B/3918-2', 'bill_date', td, 'vendor_id', (select id from public.cfs_vendors where tenant_id = t and zoho_id = 'V3914'))), 'cannot be more than 18');
     update public.cfs_charges set name = 'SAMPLE 3918 B', gst_rate = 18 where tenant_id = t and code = 'x_3918';
     insert into public.cfs_notes (tenant_id, kind, note_no, note_date, amount, gst, reason, created_by) values (t, 'credit', 'CN-3918-1', td, 100, 18, 'Rate difference', adm) returning id into n1;
     insert into public.cfs_notes (tenant_id, kind, note_no, note_date, amount, gst, reason, created_by) values (t, 'debit', 'DN-3918-1', td, 100, 18, 'Extra days', adm) returning id into n2;

@@ -1,6 +1,6 @@
 # fr/015-human-errors (Fedrex): what a wrong click or a typing mistake could do
 
-**Status: waiting for Siddharth's yes.** Built on `fr/014-money`: 013, then 014, then this. From the full test of 28 Dec 2026, F22 to F35.
+**Status: LIVE, 30 Dec 2026, approved by Siddharth ("yes, take fedrex 013 to 021 live").** Built on `fr/014-money`: 013, then 014, then this. From the full test of 28 Dec 2026, F22 to F35.
 
 One shared file is touched: `src/main.tsx` loads `src/lib/backHook.ts`, a listener for the browser's Back that does nothing unless a page asks for it. Only two Fedrex pages do. RKS and Kinetic behave as before.
 

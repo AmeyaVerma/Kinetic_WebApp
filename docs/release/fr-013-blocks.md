@@ -1,6 +1,6 @@
 # fr/013-blocks (Fedrex): five things that stopped work
 
-**Status: waiting for Siddharth's yes.** Fedrex only; no RKS or Kinetic file is touched. From the full test of 28 Dec 2026 (F1 to F5).
+**Status: LIVE, 30 Dec 2026, approved by Siddharth ("yes, take fedrex 013 to 021 live").** Fedrex only; no RKS or Kinetic file is touched. From the full test of 28 Dec 2026 (F1 to F5).
 
 ## What was wrong, and now
 - **F1** An edited draft proforma could not be saved: it sent the id of the invoice's own row in place of the container's. Now it sends the container.
