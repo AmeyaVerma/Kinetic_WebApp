@@ -1,6 +1,6 @@
 # fr/016-lists-exports (Fedrex): lists, bell, search, exports and the invoice page
 
-**Status: waiting for Siddharth's yes.** Built on `fr/015-human-errors`: 013, 014, 015, then this. From the full test of 28 Dec 2026, F36 to F44. **No SQL, no server function.**
+**Status: LIVE, 30 Dec 2026, approved by Siddharth ("yes, take fedrex 013 to 021 live").** Built on `fr/015-human-errors`: 013, 014, 015, then this. From the full test of 28 Dec 2026, F36 to F44. **No SQL, no server function.**
 
 One shared file is touched: `src/pages/SettingsPage.tsx`, "My settings", now opens for Fedrex too, without the Notifications tab. RKS and Kinetic get the same page and tabs as before. `package.json` runs four more Fedrex tests in `npm run check` (three of them existed and were not run there).
 

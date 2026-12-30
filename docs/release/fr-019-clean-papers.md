@@ -1,6 +1,6 @@
 # fr/019-clean-papers (Fedrex): every paper clean, like the invoice
 
-**Status: waiting for Siddharth's yes.** Asked for by Siddharth on 30 Dec 2026. Built on `fr/018-purchase-sales-link`. Website only, no database change, no server function.
+**Status: LIVE, 30 Dec 2026, approved by Siddharth ("yes, take fedrex 013 to 021 live").** Asked for by Siddharth on 30 Dec 2026. Built on `fr/018-purchase-sales-link`. Website only, no database change, no server function.
 
 No RKS, Kinetic or shared file is changed (the invoice layout and the receipt layout they share are used as they are).
 

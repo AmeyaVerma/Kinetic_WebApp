@@ -729,5 +729,17 @@ begin
     update public.cfs_notes set status = 'approved' where id = n1;
     if (select count(*) from public.cfs_notes where id in (n1, n2) and status = 'approved') <> 2 then raise exception 'FAIL: the two notes'; end if;
   end;
+
+  -- 3919: the list of every box in the CFS says the same as the job order view, and only people of this company with the right get it
+  declare all_ jsonb; begin
+    all_ := public.cfs_out_check_all(td);
+    if (select count(*) from jsonb_object_keys(all_)) <> (select count(*) from public.cfs_containers c join public.cfs_job_orders o on o.id = c.job_order_id where c.tenant_id = t and c.cfs_in_date is not null and c.cfs_out_date is null and o.cancelled_at is null) then raise exception 'FAIL: 3919 count'; end if;
+    if exists (select 1 from jsonb_each(all_) e join public.cfs_containers c on c.id = e.key::uuid join lateral public.cfs_out_check(c.job_order_id, td) k on k.container_id = c.id where to_jsonb(k.missing) <> e.value) then raise exception 'FAIL: 3919 differs from the job order view'; end if;
+    if all_ = '{}' then raise exception 'FAIL: 3919 has no box to compare'; end if;
+    perform set_config('t.uid', acc::text, true), set_config('t.admin', '', true), set_config('t.keys', 'cfs.invoices.view', true);
+    perform pg_temp.no('select cfs_out_check_all()', 'Not allowed');
+    perform set_config('t.uid', adm::text, true), set_config('t.admin', '1', true), set_config('t.tenant', (select id::text from public.tenants where company_kind = 'rks'), true);
+    perform pg_temp.no('select cfs_out_check_all()', 'Not allowed'); perform set_config('t.tenant', '', true);
+  end;
 end $$;
 rollback;

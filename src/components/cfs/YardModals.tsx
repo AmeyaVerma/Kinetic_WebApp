@@ -63,6 +63,25 @@ export function CfsInModal({ r, onClose, onDone }: { r: YardRow; onClose: () => 
   )
 }
 
+/** Port in of one box: today's date is filled, it can be changed before saving (the same way as CFS IN). */
+export function PortInNewModal({ r, onClose, onDone }: { r: YardRow; onClose: () => void; onDone: () => void }) {
+  const step = useStep(); const [day, setDay] = useState(todayIso()); const [err, setErr] = useState<string | null>(null); const [busy, setBusy] = useState(false)
+  const save = async () => {
+    if (stopAtBadDate()) return
+    if (!day) { setErr('Give the date.'); return }
+    setBusy(true); const e = await step(r, { port_in_date: day }, 'port_in', `port in ${fmtDate(day)}`); setBusy(false)
+    if (e) { setErr(e); return }
+    toast('Port in recorded'); onDone()
+  }
+  return (
+    <Modal open onClose={onClose} title={`Port in · ${r.c.container_no}`} subtitle={`${r.jo.jo_no} · ${r.jo.customer_name ?? ''} · ${r.c.size ?? ''} · ${r.jo.partner_code}. ETA ${fmtDate(r.jo.eta) || 'not set'}.`}
+      footer={<div className="flex gap-2"><Button variant="secondary" onClick={onClose}>Cancel</Button><Button disabled={busy} onClick={() => void save()}>{busy ? 'Saving…' : 'Port in'}</Button></div>}>
+      <ErrorLine msg={err} />
+      <Lab label="Port in date"><Input type="date" max={todayIso()} value={day} onChange={(e) => setDay(e.target.value)} /></Lab>
+    </Modal>
+  )
+}
+
 /** A port-in day typed wrong: corrected or taken back, with a reason. The database keeps both days in the history. */
 export function PortInModal({ r, onClose, onDone }: { r: YardRow; onClose: () => void; onDone: () => void }) {
   const step = useStep(); const [day, setDay] = useState(r.c.port_in_date ?? ''); const [why, setWhy] = useState(''); const [err, setErr] = useState<string | null>(null); const [busy, setBusy] = useState(false)

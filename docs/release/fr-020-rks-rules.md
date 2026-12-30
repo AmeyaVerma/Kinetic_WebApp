@@ -1,6 +1,6 @@
 # fr/020-rks-rules (Fedrex): the RKS rules that also fit a CFS
 
-**Status: waiting for Siddharth's yes.** From Siddharth's answers on the RKS fixes (29 Dec 2026) and "wherever applicable use the same changes for fedrex" (30 Dec). Built on `fr/019-clean-papers`. No RKS, Kinetic or shared file is changed.
+**Status: LIVE, 30 Dec 2026, approved by Siddharth ("yes, take fedrex 013 to 021 live").** From Siddharth's answers on the RKS fixes (29 Dec 2026) and "wherever applicable use the same changes for fedrex" (30 Dec). Built on `fr/019-clean-papers`. No RKS, Kinetic or shared file is changed.
 
 ## What changed
 - GST is 5% or 18% in total, never more (Siddharth, 30 Dec: "it can be 5% as well but nothing more than 18%"). The charge master takes no other rate, and an Admin changes the rate of a charge that is there; proformas, tax invoices and notes take the rate from there. All 32 live charges carry 18 already.
