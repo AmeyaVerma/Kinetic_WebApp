@@ -8,7 +8,15 @@ import { sailed, type TdrCall } from './klTdr'
 /** The TDR of one vessel call: what the database says, the BL copies, and Send (SQL 3842). */
 export async function loadTdrs(from: string): Promise<{ rows: TdrCall[]; missing: boolean; error: string | null }> {
   const r = await klRpc('kl_tdr_list', { p_from: from })
-  return { rows: (r.data as TdrCall[] | null) ?? [], missing: r.missing, error: r.error }
+  const rows = (r.data as TdrCall[] | null) ?? []
+  // a BL made outside the ERP has its number on the booking only
+  const none = [...new Set(rows.flatMap((c) => c.bls.filter((b) => !b.bl_id).map((b) => b.booking_id)))]
+  if (none.length) {
+    const { data } = await supabase.from('bookings').select('id, hbl_no').in('id', none)
+    const no = new Map(((data as { id: string; hbl_no: string | null }[] | null) ?? []).map((b) => [b.id, b.hbl_no?.trim() || null]))
+    for (const c of rows) for (const b of c.bls) if (!b.bl_id) b.hbl_no = no.get(b.booking_id) ?? null
+  }
+  return { rows, missing: r.missing, error: r.error }
 }
 
 /** note: the copy goes without our signature, and why. why: there is no copy. */

@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from 'react'
+import { Fragment, useCallback, useEffect, useState } from 'react'
+import { AlertTriangle, CheckCircle2 } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { Button } from '../ui/Button'
 import { supabase } from '../../lib/supabaseClient'
@@ -15,7 +16,8 @@ type DeletedRow = { id: string; number: string; doc_kind: string; party_name: st
 /** #98: who deleted each invoice and which booking it was on (0890's list_deleted_invoices_detail; the old list until it is applied). */
 export function RecycleList({ onRestored }: { onRestored: () => void }) {
   const [rows, setRows] = useState<DeletedRow[] | null>(null)
-  const [msg, setMsg] = useState('')
+  const [msg, setMsg] = useState<{ text: string; bad: boolean } | null>(null)
+  const [asking, setAsking] = useState<string | null>(null)
   const ffShipments = useDataStore((s) => s.ffShipments)
   const reload = useCallback(async () => {
     const d = await supabase.rpc('list_deleted_invoices_detail')
@@ -24,9 +26,9 @@ export function RecycleList({ onRestored }: { onRestored: () => void }) {
     setRows((data as DeletedRow[]) ?? [])
   }, [])
   useEffect(() => { void reload() }, [reload])
-  const restore = async (id: string) => {
+  const restore = async ({ id, number, doc_kind, booking_ref }: DeletedRow) => {
     const { error } = await supabase.rpc('restore_invoice', { p_id: id })
-    setMsg(error ? error.message : 'Restored.')
+    setAsking(null); setMsg(error ? { text: error.message, bad: true } : { text: `${doc_kind} ${number} is restored. It is back ${booking_ref ? `on ${booking_ref} and ` : ''}in the accounts.`, bad: false })
     await reload()
     if (!error) onRestored()
   }
@@ -39,13 +41,15 @@ export function RecycleList({ onRestored }: { onRestored: () => void }) {
   return (
     <div className="px-4 py-3">
       <p className="text-xs font-semibold text-text">Deleted invoices stay here for 30 days, then they are gone for good.</p>
+      {msg && <p role={msg.bad ? 'alert' : 'status'} className={`mt-2 flex items-start gap-1.5 text-fs-body font-medium ${msg.bad ? 'text-danger' : 'text-text'}`}>{!msg.bad && <CheckCircle2 size={16} className="mt-0.5 shrink-0 text-ok" aria-hidden="true" />}{msg.text}</p>}
       {rows === null ? <p className="mt-2 text-xs text-muted">Loading...</p> : rows.length === 0 ? <p className="mt-2 text-xs text-muted">Nothing has been deleted in the last 30 days.</p> : (
         <div className="mt-2 overflow-x-auto">
           <table className="w-full min-w-[44rem] text-left text-xs">
             <thead><tr className="border-b border-border text-[11px] uppercase tracking-wide text-muted"><th className="py-1.5 pr-3">Number</th><th className="pr-3">Kind</th><th className="pr-3">Booking</th><th className="pr-3">Party</th><th className="pr-3 text-right">Total</th><th className="pr-3">Deleted on</th><th className="pr-3">Deleted by</th><th className="pr-3">Reason</th><th /></tr></thead>
             <tbody>
               {rows.map((r) => (
-                <tr key={r.id} className="border-b border-border last:border-0">
+                <Fragment key={r.id}>
+                <tr className={asking === r.id ? '' : 'border-b border-border last:border-0'}>
                   <td className="py-2 pr-3 font-mono font-semibold text-text">{r.number}</td>
                   <td className="pr-3">{r.doc_kind}</td>
                   <td className="pr-3">{bookingLink(r)}</td>
@@ -54,14 +58,24 @@ export function RecycleList({ onRestored }: { onRestored: () => void }) {
                   <td className="pr-3">{fmtDate(r.deleted_at)}</td>
                   <td className="pr-3">{r.deleted_by ?? '—'}</td>
                   <td className="pr-3">{r.delete_reason ?? '—'}</td>
-                  <td className="text-right"><Button size="sm" variant="secondary" onClick={() => void restore(r.id)}>Restore</Button></td>
+                  <td className="text-right"><Button size="sm" variant="secondary" disabled={asking === r.id} why="Answer the question below" onClick={() => { setMsg(null); setAsking(r.id) }}>Restore</Button></td>
                 </tr>
+                {/* it counts in the accounts again and only an Admin can delete it once more, so it asks once, on the row itself */}
+                {asking === r.id && (
+                  <tr className="border-b border-border last:border-0"><td colSpan={9} className="pb-3">
+                    <div role="group" aria-label={`Restore ${r.number}?`} className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-card bg-amber-50 px-3 py-2 text-fs-body text-text dark:bg-surface-2" data-testid="restore-ask">
+                      <AlertTriangle size={16} className="-mr-1 shrink-0 text-warning" aria-hidden="true" />
+                      <span className="min-w-0"><b className="font-semibold">Restore {r.number} for {r.currency} {money(Number(r.grand_total ?? 0))}?</b> {r.delete_reason ? `It was deleted as: ${r.delete_reason.replace(/\.$/, '')}.` : 'No reason was written when it was deleted.'}</span>
+                      <span className="ml-auto flex gap-2"><Button size="sm" variant="secondary" onClick={() => setAsking(null)}>No, leave it</Button><Button size="sm" onClick={() => restore(r)}>Yes, restore</Button></span>
+                    </div>
+                  </td></tr>
+                )}
+                </Fragment>
               ))}
             </tbody>
           </table>
         </div>
       )}
-      {msg && <p className="mt-1 text-xs text-muted">{msg}</p>}
     </div>
   )
 }

@@ -63,9 +63,9 @@ export function setTabCompany(kind: CompanyKind | null) { tabCompany = kind }
 export function tabCompanyKind(): CompanyKind | null { return tabCompany }
 
 /**
- * Kinetic two-device fix (sweep 18 Dec): staff working in Kinetic send the company with every database call too, so a
- * Kinetic tab keeps reading Kinetic even when the same login is open on RKS or Fedrex somewhere else. SQL 1200 already
- * accepts the header for a staff membership. RKS and Fedrex staff are unchanged until it is approved for them.
+ * Two-device fix (Kinetic 18 Dec; RKS and Fedrex kr/072): staff send the company they have open with every database and
+ * file call, so a window keeps reading and saving in its own company even when the same login has another company open
+ * somewhere else. SQL 1200 already accepts the header for a staff membership.
  */
 let staffCompany: CompanyKind | null = null
 export function setStaffCompany(kind: CompanyKind | null) { staffCompany = kind }
@@ -77,9 +77,8 @@ export function staffCompanyKind(): CompanyKind | null { return staffCompany }
  */
 export function companyHeaderFor(url: string, kind: CompanyKind | null = tabCompany ?? staffCompany, functionsOn: boolean = functionsHeaderOn()): string | null {
   if (!kind) return null
-  if (url.includes('/rest/v1/')) return kind
-  // files too: without it a login of both companies is judged by its home company, and an upload on the other portal is refused. Fedrex as it was
-  if (kind !== 'fedrex' && url.includes('/storage/v1/')) return kind
+  // files too: without it a login of two companies is judged by the company saved last, and an upload on the other one is refused
+  if (url.includes('/rest/v1/') || url.includes('/storage/v1/')) return kind
   if (functionsOn && url.includes('/functions/v1/')) return kind
   return null
 }

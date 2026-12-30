@@ -55,6 +55,28 @@ export function klDateProblem(dates: Record<string, string | null | undefined>, 
   return null
 }
 
+/** Which date a line or button asks for ("Did it sail? Enter the Sailed date.", "Enter gate-in dates"), so the bar opens on it. null: none in particular. */
+export const askedStep = (text: string | null | undefined): string | null => {
+  const t = text ?? ''
+  return /discharged date|has it arrived/i.test(t) ? 'discharge' : /sailed date|did it sail|sailing date/i.test(t) ? 'vessel_sailed' : /empty return/i.test(t) ? 'empty_return' : /empty pick/i.test(t) ? 'gate_out'
+    : /gate-in/i.test(t) ? 'gate_in' : /delivery date/i.test(t) ? 'delivery' : null
+}
+
+/** Dates that can be right but usually are not (a line under the table, never a stop): a step after the sailing dated before the ETD, and a container that is
+ *  delivered or back while its discharge is blank, so the fleet, which follows the dates in order, stays behind (on the vessel, or before it). */
+export function klDateDoubts(boxes: { no: string; d: Record<string, string>; old?: boolean }[], steps: BoxStep[], etd: string | null | undefined): string[] {
+  const out: string[] = []
+  const list = (nos: string[]) => nos.slice(0, 4).join(', ') + (nos.length > 4 ? ` and ${nos.length - 4} more` : '')
+  if (etd) for (const s of steps.filter((x) => x.seq > 6)) {
+    const by = new Map<string, string[]>()
+    for (const b of boxes) if (b.d[s.key] && b.d[s.key] < etd.slice(0, 10)) by.set(b.d[s.key], [...(by.get(b.d[s.key]) ?? []), b.no])
+    for (const [d, nos] of [...by].sort()) out.push(`${s.label} ${dmy(d)} is before the ETD ${dmy(etd)} on ${list(nos)}. Check the date, or the ETD if the ship left earlier.`)
+  }
+  const onShip = boxes.filter((b) => !b.old && (b.d.delivery || b.d.empty_return) && !b.d.discharge && !b.d.port_in).map((b) => b.no)
+  if (onShip.length) out.push(`Discharged is blank on ${list(onShip)}, so the fleet does not show ${onShip.length === 1 ? 'it' : 'them'} as landed or back, and no free days are counted. Enter the Discharged date.`)
+  return out
+}
+
 /** The rows of the pasted gate list reader (lib/containerDates) for these containers: same reader as RKS, its own date check. */
 export interface WorkBox { no: string; size: string | null; d: Record<string, string>; row?: KlBoxRow }
 export const asGateBoxes = (boxes: WorkBox[]): MnrBox[] => boxes.map((b) => ({ container_id: b.no, container_no: b.no, ...b.d }) as unknown as MnrBox)

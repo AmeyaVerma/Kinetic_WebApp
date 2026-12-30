@@ -170,17 +170,9 @@ export async function withRepeatedHeadings<T>(render: (lay: TableLayout) => Prom
  * longest word (a booking number, a container number, an amount) is wider than that grows, by up to half its width, and
  * takes the room from columns that have more than their own longest word needs. When everything fits, nothing moves.
  */
-export function fitColumns(cols: Col[], rows: string[][], total: string[] | undefined, cw: number, font: FontKind): number[] {
-  const pad = px(12) + 1
-  const words = (v: string) => (v ?? '').split(/\s+/).filter(Boolean)
-  const longest = (v: string, size: number, bold: boolean, ls = 0) => Math.max(0, ...words(v).map((x) => measure(x, size, ls, bold, font)))
-  const base = cols.map((c) => (parseFloat(c.w) / 100) * cw)
-  const need = cols.map((c, i) => pad + Math.max(
-    longest(c.label.toUpperCase(), 7.2, true, 0.3),
-    ...rows.map((r) => longest(r[i] ?? '', 8.6, false)),
-    total && (total[i] ?? '') && i > 0 ? longest(total[i], 8.6, true) : 0,
-  ))
-  const want = base.map((b, i) => Math.max(0, Math.min(need[i], b * 1.5) - b))
+export function fitColumns(cols: Col[], rows: string[][], total: string[] | undefined, cw: number, font: FontKind, grow = 1.5): number[] {
+  const base = cols.map((c) => (parseFloat(c.w) / 100) * cw), need = columnNeeds(cols, rows, total, font)
+  const want = base.map((b, i) => Math.max(0, Math.min(need[i], b * grow) - b))
   const spare = base.map((b, i) => Math.max(0, b - need[i]))
   const W = want.reduce((a, x) => a + x, 0)
   const S = spare.reduce((a, x) => a + x, 0)
@@ -190,17 +182,38 @@ export function fitColumns(cols: Col[], rows: string[][], total: string[] | unde
   return base.map((b, i) => b + want[i] * k - spare[i] * give)
 }
 
-export function Table({ cols, rows, total, w, lay }: { cols: Col[]; rows: string[][]; total?: string[]; w: W; lay?: TableLayout }) {
+/** What each column needs to keep its longest word whole, at `sc` times the normal type size. */
+export function columnNeeds(cols: Col[], rows: string[][], total: string[] | undefined, font: FontKind, sc = 1): number[] {
+  const pad = px(12) * sc + 1
+  const words = (v: string) => (v ?? '').split(/\s+/).filter(Boolean)
+  const longest = (v: string, size: number, bold: boolean, ls = 0) => Math.max(0, ...words(v).map((x) => measure(x, size, ls, bold, font)))
+  return cols.map((c, i) => pad + Math.max(
+    longest(c.label.toUpperCase(), 7.2 * sc, true, 0.3),
+    ...rows.map((r) => longest(r[i] ?? '', 8.6 * sc, false)),
+    total && (total[i] ?? '') && i > 0 ? longest(total[i], 8.6 * sc, true) : 0,
+  ))
+}
+
+/** How small a wide table is set so that no date, number or heading breaks inside a word: 1 when it fits, else down to 0.68. */
+export function tableScale(cols: Col[], rows: string[][], total: string[] | undefined, cw: number, font: FontKind): number {
+  for (let sc = 1; sc > 0.68; sc -= 0.02) if (columnNeeds(cols, rows, total, font, sc).reduce((a, x) => a + x, 0) <= cw) return sc
+  return 0.68
+}
+
+export function Table({ cols, rows, total, w, lay, grow }: { cols: Col[]; rows: string[][]; total?: string[]; w: W; lay?: TableLayout; /** how many times its share a column may grow to keep its longest word whole */ grow?: number }) {
   const cw = useContext(ContentW) - 1.5
   const font: FontKind = w(400).fontFamily === 'Inter' ? 'inter' : 'helv'
-  const widths = fitColumns(cols, rows, total, cw, font)
+  const sc = grow ? tableScale(cols, rows, total, cw, font) : 1
+  // set smaller, every column gets what it needs and shares what is left
+  const small = sc < 1 ? columnNeeds(cols, rows, total, font, sc) : null, sum = small?.reduce((a, x) => a + x, 0) ?? 1
+  const widths = small ? small.map((x) => (x * cw) / sum) : fitColumns(cols, rows, total, cw, font, grow)
   cols = cols.map((c, i) => ({ ...c, w: `${(widths[i] / cw) * 100}%` }))
   // a figure column (right-aligned) keeps its value on one line, shrinking it a little when it is long; any other cell wraps
   const cell = (c: Col, v: string, i: number, bold = false, head = false) => (
-    <FitText key={i} pw={cw} one={c.right && !head} min={6} style={{
-      ...w(head || bold ? 700 : 400), width: c.w, textAlign: c.right ? 'right' : 'left', fontSize: head ? 7.2 : 8.6,
+    <FitText key={i} pw={cw} one={c.right && !head} min={Math.min(6, 8.6 * sc)} style={{
+      ...w(head || bold ? 700 : 400), width: c.w, textAlign: c.right ? 'right' : 'left', fontSize: (head ? 7.2 : 8.6) * sc,
       textTransform: head ? 'uppercase' : undefined, letterSpacing: head ? 0.3 : 0,
-      color: head ? '#ffffff' : C.ink, paddingVertical: head ? px(4) : px(3), paddingHorizontal: px(6),
+      color: head ? '#ffffff' : C.ink, paddingVertical: head ? px(4) : px(3), paddingHorizontal: px(6) * sc,
     }}>{v}</FitText>
   )
   const head = <View style={{ flexDirection: 'row', backgroundColor: C.navy }}>{cols.map((c, i) => cell(c, c.label, i, true, true))}</View>

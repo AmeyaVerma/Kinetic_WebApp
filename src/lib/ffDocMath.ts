@@ -7,11 +7,13 @@ export const fmt3 = (n: number) => n.toLocaleString('en-US', { minimumFractionDi
 export function totalsOf(cs: CanContainer[]) {
   const unit = (cs.find((c) => /[A-Za-z]/.test(c.packages))?.packages.match(/[A-Za-z]+/)?.[0]) ?? ''
   const pk = cs.reduce((a, c) => a + num(c.packages), 0)
+  // no weight on any container: the total stays blank, never 0.000
+  const kg = (of: (c: CanContainer) => string) => (cs.some((c) => num(of(c)) > 0) ? fmt3(cs.reduce((a, c) => a + num(of(c)), 0)) : '')
   return {
     count: `Total: ${cs.length} container${cs.length === 1 ? '' : 's'}`,
     packages: pk ? `${pk.toLocaleString('en-US')}${unit ? ` ${unit}` : ''}` : '',
-    gross: fmt3(cs.reduce((a, c) => a + num(c.gross), 0)),
-    net: fmt3(cs.reduce((a, c) => a + num(c.net), 0)),
+    gross: kg((c) => c.gross),
+    net: kg((c) => c.net),
   }
 }
 

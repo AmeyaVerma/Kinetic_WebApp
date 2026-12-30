@@ -1,3 +1,4 @@
+import { istDay } from '../../lib/dates'
 import { useBackState } from '../../lib/backState'
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
@@ -511,7 +512,7 @@ function Detail({
               onSave={(v) =>
                 onPatch({
                   compliance_status: v,
-                  compliance_checked_at: new Date().toISOString().slice(0, 10),
+                  compliance_checked_at: istDay(new Date()),
                 })
               }
             >

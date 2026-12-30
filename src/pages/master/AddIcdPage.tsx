@@ -5,6 +5,7 @@ import { Card, CardHeader } from '../../components/ui/Card'
 import { Button } from '../../components/ui/Button'
 import { Field, TextInput } from '../../components/ui/Field'
 import { supabase } from '../../lib/supabaseClient'
+import { masterSaveError } from '../../lib/masterSaveError'
 import { CountrySelect } from '../../components/ui/GeoPicker'
 import { BackLink } from '../../components/ui/BackLink'
 
@@ -39,7 +40,7 @@ export function AddIcdPage() {
       .single()
     setSaving(false)
     if (err || !data) {
-      setError(err?.message ?? 'Could not create ICD.')
+      setError(await masterSaveError(err, 'Could not create ICD.', { table: 'icds', code }))
       return
     }
     navigate(`/master/ports/icds/${data.id}`)

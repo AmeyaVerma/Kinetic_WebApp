@@ -1,4 +1,4 @@
-import { useAccess, moduleOpenByTicks } from '../../lib/access'
+import { useAccess, moduleOpenByTicks, useRoleOnlyView } from '../../lib/access'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { effectiveAccess, type ModuleKey } from '../../lib/rbac'
 
@@ -18,12 +18,13 @@ export function useModuleOpen(): (module: ModuleKey) => boolean {
   const user = useCurrentUser()
   const access = useAccess()
   const viewAsRole = useAuthStore((s) => s.viewAsRole)
+  const roleOnly = useRoleOnlyView()
   const role = viewAsRole ?? user?.role
   const overrides = viewAsRole ? undefined : user?.overrides
   return (module) => {
     if (!user || !role) return false
     if (role === 'admin') return true
-    if (viewAsRole) return effectiveAccess(role, overrides, module) !== 'none'
+    if (roleOnly) return effectiveAccess(role, overrides, module) !== 'none'
     if (module === 'approvals') return access.can('appr.page.view')
     if (module === 'master') return access.any((k) => k.startsWith('master.') && k.endsWith('.view'))
     if (module === 'reports') return ['rep.bookings.view', 'rep.gp.view', 'rep.receivables.view', 'rep.shipments.view', 'rep.overdue.view', 'rep.exceptions.view'].some((k) => access.can(k))

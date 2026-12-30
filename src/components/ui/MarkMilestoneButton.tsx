@@ -1,3 +1,4 @@
+import { istDay } from '../../lib/dates'
 import { useState } from 'react'
 import { CalendarDays, Check, Pencil, X } from 'lucide-react'
 import { Button } from './Button'
@@ -18,7 +19,7 @@ export function MarkMilestoneButton({
   initialDate?: string
 }) {
   const [open, setOpen] = useState(false)
-  const [date, setDate] = useState(() => initialDate ?? new Date().toISOString().slice(0, 10))
+  const [date, setDate] = useState(() => initialDate ?? istDay(new Date()))
 
   if (!open) {
     return initialDate ? (

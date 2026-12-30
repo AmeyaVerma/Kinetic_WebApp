@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { Navigate, useLocation } from 'react-router-dom'
-import { useAccess, moduleOpenByTicks, bookingListOpen } from '../../lib/access'
+import { useAccess, moduleOpenByTicks, bookingListOpen, useRoleOnlyView } from '../../lib/access'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { masterPlace } from '../../lib/masterAccess'
 import { KINETIC_ONLY_EXACT, KINETIC_ONLY_PATHS, useCompanyKind, useRksLook, useTicksOn } from '../../lib/company'
@@ -20,6 +20,7 @@ export function Guard({ module, children, list = false }: { module: ModuleKey; c
   const access = useAccess()
   const viewAsRole = useAuthStore((s) => s.viewAsRole)
   const previewAs = useAuthStore((s) => s.previewAs)
+  const roleOnly = useRoleOnlyView() // a preview of one person goes by that person's ticks
   const kind = useCompanyKind()
   const ticks = useTicksOn()
   const rksLook = useRksLook()
@@ -67,11 +68,11 @@ export function Guard({ module, children, list = false }: { module: ModuleKey; c
     return access.can(key) ? <>{children}</> : deny()
   }
   // KP7 step 2: ticks open the module (the old role matrix is kept only for the Admin "view as role" preview)
-  if (!viewAsRole && !access.loaded) return null
-  if (viewAsRole ? effectiveAccess(role, overrides, module) === 'none' : !moduleOpenByTicks(module, role, access)) {
+  if (!roleOnly && !access.loaded) return null
+  if (roleOnly ? effectiveAccess(role, overrides, module) === 'none' : !moduleOpenByTicks(module, role, access)) {
     return deny(LANDING[role])
   }
-  if (list && !viewAsRole && !bookingListOpen(module, role, access)) return deny(LANDING[role])
+  if (list && !roleOnly && !bookingListOpen(module, role, access)) return deny(LANDING[role])
   // 7 Dec (Phase 20): at RKS the Control pages (Approvals, Reports, Master Data, Users & Roles, Bin & year close) are Admin only, even by link.
   if (ticks && RKS_ADMIN_ONLY_MODULES.includes(module) && role !== 'admin') {
     return deny()

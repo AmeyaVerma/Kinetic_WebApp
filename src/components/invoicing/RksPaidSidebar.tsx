@@ -1,6 +1,8 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
+import { docsMissingTarget, docsTabHref } from '../../lib/docsMissing'
+import { loadSameRef, refLooksShort, sameRefWords, type SameRef } from '../../lib/sameRef'
 import { isTopDialog, useDialogKeys } from '../ui/useDialogKeys'
 import { supabase } from '../../lib/supabaseClient'
 import { useAccess } from '../../lib/access'
@@ -23,6 +25,7 @@ import { TdsLetterStrip, useTdsLetter } from './TdsLetterStrip'
 import type { ReceiptInvoice } from './ReceiptsDialog'
 import { noTdsRoundOff, roundOffTds } from '../finance/section/bankSeveral'
 import { useFeature } from '../../lib/features'
+import { mayClose, useLeaveGuard } from '../../lib/leaveGuard'
 import { payRpc, stampPaid } from '../../lib/payRpc'
 import { notPaidNow } from '../../lib/doneMotion'
 import { PaidStamp, usePaidStamp } from '../ui/doneMotion'
@@ -118,7 +121,8 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
   const rks = useFeature('payment_checks') // RKS, and Kinetic since SQL 3664: the date check, the round-off and credit notes are the same there
   const [allLines, setAllLines] = useState(false)
   const [lineQ, setLineQ] = useState('')
-  const [dupes, setDupes] = useState(0)
+  const [same, setSame] = useState<SameRef | null>(null) // the other payments that carry this reference
+  const [dateN, setDateN] = useState(0) // a picked bank line brings its own date: the date box starts afresh
   const cashRule = useFeature('cash_limit')
   const [cashNo, setCashNo] = useState('') // SQL 3665: why this cash cannot be taken
   const [utrLine, setUtrLine] = useState<UtrLine | null>(null)
@@ -141,8 +145,9 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
       rks ? creditsAgainst([invoice.id]) : null,
     ])
     setCredits(cr?.get(invoice.id) ?? 0)
-    setInv((i as InvRow | null) ?? null)
-    setRows((r as Receipt[]) ?? [])
+    // no answer (the internet is gone): what is on the screen stays
+    setInv((v) => (i as InvRow | null) ?? v)
+    setRows((v) => (r as Receipt[] | null) ?? v ?? [])
   }, [invoice.id, rks])
   useEffect(() => { void load() }, [load])
   useEffect(() => { let on = true; void approvalStates([invoice.id]).then((m) => { if (on) setAppr(m.get(invoice.id) ?? null) }); return () => { on = false } }, [invoice.id])
@@ -159,13 +164,13 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
   }, [proof])
 
   // The keyboard goes into the sidebar, stays in it, and goes back to the button that opened it. Escape closes it, unless another window lies on top.
-  const panel = useRef<HTMLElement>(null)
+  const panel = useRef<HTMLElement>(null), askClose = useRef(onClose)
   useDialogKeys(panel, true, 'window')
   useEffect(() => {
-    const k = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented && !many && isTopDialog(panel.current)) { e.preventDefault(); onClose() } }
+    const k = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented && !many && isTopDialog(panel.current)) { e.preventDefault(); askClose.current() } }
     document.addEventListener('keydown', k)
     return () => document.removeEventListener('keydown', k)
-  }, [onClose, many])
+  }, [many])
 
   const live = useMemo(() => (rows ?? []).filter((r) => !r.voided_at), [rows])
   const balance = balanceOf(invoice.total, rows ?? [], credits)
@@ -189,6 +194,9 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
   // F69: up to a rupee short with no TDS is given up as round-off, so the invoice is settled (the database does the same)
   const given = rks && (inv?.currency ?? 'INR') === 'INR' ? noTdsRoundOff(balance, cash, tdsSave) : 0
   const full = Math.abs(cash + tdsSave + given - balance) < 0.01
+  const over = !full && cash > 0 ? Math.max(0, r2(cash + tdsSave - balance)) : 0
+  const part = !full && cash > 0 && !over
+  const overWords = over > 0 ? `More than the balance due by ${invoice.currency} ${money(over)}. Check the amount.` : ''
   const tooOld = rks && (inv?.doc_kind ?? '') === 'Proforma' && !!inv?.invoice_date && !!on && Date.parse(on) < Date.parse(inv.invoice_date) - 60 * 86_400_000
   // 4056: a declaration counts for the invoice it names, so each invoice has its own answer
   const letterIn = check?.tds_late !== undefined ? !!check?.letter_in : letter?.cut ? !letter.pending : (!!check?.letter_in || !!letter?.letter)
@@ -201,10 +209,12 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
   const confirmed = confirmedBy !== ''
   const canPaid = canRecord && !!how && cash > 0 && full && hasUtr && hasAdvice && confirmed
   // Pending saves a part payment when it is confirmed; otherwise it says what is missing, or closes when nothing was entered
-  const pendingSaves = canRecord && !!how && cash > 0 && hasUtr && hasAdvice && confirmed
+  const pendingSaves = canRecord && !over && !!how && cash > 0 && hasUtr && hasAdvice && confirmed
   // 24 Dec: Pending used to close the panel and lose what was typed when a step was not done. Now it says which step; it closes only when nothing was entered.
   const stepsLeft = [cash > 0 ? '' : 'the amount received', hasUtr ? '' : mode === 'Cash' ? 'the cash receipt no.' : 'the UTR / reference no.', hasAdvice ? '' : 'the payment advice (or pick the bank line)', confirmed ? '' : 'the tick that the payment came in'].filter(Boolean)
   const touched = (hasUtr && utr !== (invoice.told?.reference ?? '')) || (!!file && !proof) || confirmed || amountTouched
+  askClose.current = () => { if (mayClose(touched && !busy)) onClose() }
+  useLeaveGuard(touched && !busy)
   const savePending = () => {
     if (pendingSaves) { void save(); return }
     if (!touched) { onClose(); return }
@@ -236,15 +246,14 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
   // has this UTR already been used? (fine when one transfer paid several invoices)
   useEffect(() => {
     const ref = utr.trim()
-    if (ref.length < 4) { setDupes(0); setUtrLine(null); return }
+    if (ref.length < 4) { setSame(null); setUtrLine(null); return }
     let live = true
     const t = setTimeout(() => {
-      void supabase.from('invoice_receipts').select('id', { count: 'exact', head: true }).eq('reference', ref).is('voided_at', null)
-        .then(({ count }) => { if (live) setDupes(count ?? 0) })
+      void loadSameRef(ref).then((x) => { if (live) setSame(x) })
       void supabase.rpc('bank_line_for_utr', { p_ref: ref, p_on: on || null }).then(({ data, error }) => { if (live) setUtrLine(error ? null : ((data as UtrLine | null) ?? null)) })
     }, 400)
     return () => { live = false; clearTimeout(t) }
-  }, [utr, on])
+  }, [utr, on, rows])
 
   const onPaste = (e: ClipboardEvent) => {
     const item = Array.from(e.clipboardData.items).find((i) => i.kind === 'file' && /^image\/(png|jpe?g)$/.test(i.type))
@@ -256,7 +265,7 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
 
   const pickLine = (l: BankLine) => {
     setConfirmedBy(l.txn_id)
-    if (l.date) setOn(l.date > todayIst() ? todayIst() : l.date)
+    if (l.date) { setOn(l.date > todayIst() ? todayIst() : l.date); setDateN((n) => n + 1) }
     // one transfer can pay several invoices: take what is to be received, never more than is free on the line
     setAmount(String(r2(toReceive > 0 && !(tdsNow > 0 && Math.abs(l.left - toReceive) <= 1.001) ? Math.min(l.left, toReceive) : l.left))); setAmountTouched(true)
     if (!utr.trim() && l.reference) setUtr(l.reference.slice(0, 60))
@@ -289,6 +298,7 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
 
   const save = async (reason = '') => {
     setMsg(null); setAsk('')
+    if (overWords) { setMsg({ ok: false, text: overWords }); return }
     if (!hasUtr) { setMsg({ ok: false, text: mode === 'Cash' ? 'Enter the cash receipt no.' : 'Enter the UTR / reference no.' }); return }
     if (cashWords) { setMsg({ ok: false, text: cashWords }); return }
     if (!file && !fromBank) { setMsg({ ok: false, text: 'Attach the payment advice (paste a screenshot with Ctrl+V or pick a file), or pick the bank line it came in on.' }); return }
@@ -315,14 +325,17 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
       ? await payRpc('bank_record_receipt', { ...args, p_txn: line.txn_id }, reason)
       : await payRpc('record_receipt', { ...args, p_tds_cert: '' }, reason)
     setBusy(false)
-    if (error) { setMsg({ ok: false, text: error }); setAsk(who); return }
+    // no answer is not "not saved": the payments above are read again, and the same payment sent twice is refused (SQL 4028)
+    if (error) { setMsg({ ok: false, text: /fetch|network|load failed|timed? ?out|abort/i.test(error) ? 'No answer from the server. Look at the payments recorded above before you press again.' : error }); setAsk(who); void load(); return }
     void stampPaid([invoice.id])
-    setUtr(''); setFile(null); setConfirmedBy(''); setAmountTouched(false); setDupes(0)
+    setUtr(''); setFile(null); setConfirmedBy(''); setAmountTouched(false); setSame(null)
     await Promise.all([load(), reloadCheck(), reloadLetter(), loadLines()])
     onChanged()
     const { data } = await supabase.rpc('rks_tax_invoice_check', { p_invoice: invoice.id })
-    const left = ((data as Check | null)?.missing ?? [])
-    setMsg({ ok: true, text: left.length === 0 ? `Paid. ${isDraft ? 'The Tax Invoice can be made now.' : ''}${needLetter && !letterIn ? ' TDS declaration not received yet: upload it here when it comes.' : ''}`.trim() : `Saved. Still pending: ${left.join(', ')}.` })
+    const now = data as Check | null, left = now?.missing ?? [], papers = (now?.docs ?? []).map((d) => d.replace(/ pending$/, ''))
+    const due = Number(now?.balance ?? 0)
+    if (left.length && due > 0.005) { setMsg({ ok: true, text: `Part payment saved. ${invoice.currency} ${money(due)} is still due.` }); return }
+    setMsg({ ok: true, text: left.length === 0 ? `Paid. ${!isDraft ? '' : papers.length ? `Still needed for the Tax Invoice: ${papers.join(', ')}.` : appr?.hold ? 'The Tax Invoice can be made once the proforma is approved.' : 'The Tax Invoice can be made now.'}${needLetter && !letterIn ? ' TDS declaration not received yet: upload it here when it comes.' : ''}`.trim() : `Saved. Still pending: ${left.join(', ')}.` })
   }
 
   const voidIt = async (id: string) => {
@@ -349,6 +362,7 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
   const cur = invoice.currency
   const isDraft = (inv?.doc_kind ?? 'Proforma') === 'Proforma' && !inv?.locked_at
   const pending = [...(check?.missing ?? []), ...(check?.docs ?? [])]
+  const papersAt = check?.docs?.length ? docsTabHref(docsMissingTarget({ ffId: inv?.ff_shipment_id, bookingId: inv?.booking_id, kinetic: true })) : null // where the papers are added
 
   const step = (n: number, done: boolean, title: string) => (
     <p className="mb-3 flex items-center gap-2.5 text-[14px] font-semibold text-heading">
@@ -359,7 +373,7 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
   // drawn on the page itself: inside a glass card the panel was squeezed into the card on the booking page
   return createPortal(
     <div className="fixed inset-0 z-50" data-testid="rks-paid-sidebar">
-      <div className="absolute inset-0" onClick={onClose} />
+      <div className="absolute inset-0" onClick={() => askClose.current()} />
       <aside ref={panel} role="dialog" aria-modal="true" aria-label={`Paid: ${invoice.ref}`} tabIndex={-1} style={{ outline: 'none' }} className="absolute right-0 top-0 flex h-full w-full flex-col border-l border-line bg-surface shadow-none md:w-[min(900px,62vw)]" onPaste={onPaste}>
         <header className="flex items-start justify-between border-b border-line px-6 py-5 md:px-10 md:py-6">
           <div className="min-w-0">
@@ -367,7 +381,7 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
             <p className="mt-1 text-[13px] text-muted">{invoice.party ?? ''}</p>
           </div>
           {stamp && <PaidStamp className="ml-auto mr-4 mt-1" />}
-          <button onClick={onClose} className="flex h-11 w-11 items-center justify-center rounded-full sm:h-8 sm:w-8 text-[var(--icon)] hover:bg-surface-2" aria-label="Close"><X size={16} /></button>
+          <button onClick={() => askClose.current()} className="flex h-11 w-11 items-center justify-center rounded-full sm:h-8 sm:w-8 text-[var(--icon)] hover:bg-surface-2" aria-label="Close"><X size={16} /></button>
         </header>
 
         {rows === null || !inv ? <div className="p-6 md:p-10"><Loading /></div> : (
@@ -381,6 +395,7 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
             {pending.length > 0 && (
               <p className="rounded-btn border border-amber-300 bg-amber-50 px-4 py-3 text-[13px] leading-relaxed text-amber-900 dark:bg-surface-2 dark:text-amber-200" data-testid="paid-pending-list">
                 <b>Pending for the Tax Invoice:</b> {pending.join(', ')}
+                {papersAt && <a href={papersAt} className="ml-2 font-semibold underline" data-testid="paid-papers">Open the papers</a>}
               </p>
             )}
 
@@ -454,23 +469,24 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
                   <div>
                     {step(how === 'without' ? 3 : 2, hasAdvice && hasUtr, 'Payment advice and UTR')}
                     <div className="grid grid-cols-2 gap-x-4 gap-y-3">
-                      <Field label={`Amount received (${cur})`} required><TextInput type="number" min="0" step="any" value={amount} onChange={(e) => { setAmount(e.target.value); setAmountTouched(true) }} aria-invalid={!!cashWords || undefined} aria-describedby={cashWords ? 'paid-cash-no' : undefined} />{cashWords && <span id="paid-cash-no" role="alert" className="mt-1 block text-[12px] text-accent-coral" data-testid="paid-cash-no">{cashWords}</span>}</Field>
-                      <Field label="Date received" required><TextInput type="date" max={todayIst()} value={on} onChange={(e) => setOn(e.target.value)} />{tooOld && <span className="mt-1 block text-[11px] text-amber-800 dark:text-amber-200" data-testid="paid-too-old">More than 60 days before this proforma ({fmtDate(inv.invoice_date)}). Check the date.</span>}</Field>
+                      <Field label={`Amount received (${cur})`} required><TextInput type="number" min="0" step="any" value={amount} onChange={(e) => { setAmount(e.target.value); setAmountTouched(true) }} aria-invalid={!!cashWords || over > 0 || undefined} aria-describedby={cashWords ? 'paid-cash-no' : over > 0 ? 'paid-over' : undefined} />{overWords && <span id="paid-over" role="alert" className="mt-1 block text-[12px] text-accent-coral" data-testid="paid-over">{overWords}</span>}{cashWords && <span id="paid-cash-no" role="alert" className="mt-1 block text-[12px] text-accent-coral" data-testid="paid-cash-no">{cashWords}</span>}</Field>
+                      <Field label="Date received" required><TextInput key={dateN} type="date" max={todayIst()} value={on} onChange={(e) => setOn(e.target.value)} />{tooOld && <span className="mt-1 block text-[11px] text-amber-800 dark:text-amber-200" data-testid="paid-too-old">More than 60 days before this proforma ({fmtDate(inv.invoice_date)}). Check the date.</span>}</Field>
                       <Field label="Mode" required><Select value={mode} onChange={(e) => setMode(e.target.value)}>{MODES.map((m) => <option key={m}>{m}</option>)}</Select></Field>
                       <Field label={mode === 'Cash' ? 'Cash receipt no.' : 'UTR / reference no.'} required>
                         <TextInput value={utr} onChange={(e) => setUtr(e.target.value)} maxLength={60} data-testid="paid-utr" />
                         {!fromBank && utrLine ? <span className={`mt-1 block text-[11px] ${cash > utrLine.left + 1 ? 'font-medium text-accent-coral' : 'text-muted'}`} data-testid="paid-utr-line">
                           On the bank line of {fmtDate(utrLine.date)}, {money(utrLine.amount)} from {utrLine.payee}.{utrLine.on.length > 0 ? ` ${money(utrLine.used)} is already on ${utrLine.on.join(', ')}; ${money(utrLine.left)} is left.` : ' Pick it in the list below and no payment advice is needed.'}</span>
-                          : dupes > 0 && <span className="mt-1 block text-[11px] text-amber-800 dark:text-amber-200">Already on {dupes} other receipt{dupes === 1 ? '' : 's'}. Fine if one transfer paid several invoices.</span>}
+                          : same && same.count > 0 && <span className="mt-1 block text-[12px] text-amber-800 dark:text-amber-200" data-testid="paid-same-ref">{sameRefWords(same, { invoiceId: invoice.id, party: invoice.party ?? '' })}</span>}
+                        {mode === 'Bank transfer' && !fromBank && !utrLine && refLooksShort(utr) && <span className="mt-1 block text-[12px] text-amber-800 dark:text-amber-200" data-testid="paid-short-ref">A UTR usually has 12 to 22 letters and digits. Check that this is all of it.</span>}
                       </Field>
                     </div>
                     <div className="mt-3 rounded-btn border border-dashed border-line p-4 text-[13px]">
-                      <input type="file" aria-label="Payment advice" accept=".pdf,.jpg,.jpeg,.png" onChange={(e) => setFile(e.target.files?.[0] ?? null)} className="block w-full text-xs" data-testid="paid-advice" />
+                      <input key={live.length} type="file" aria-label="Payment advice" accept=".pdf,.jpg,.jpeg,.png" onChange={(e) => setFile(e.target.files?.[0] ?? null)} className="block w-full text-xs" data-testid="paid-advice" />
                       <span className="mt-1 block text-muted">{file ? <span className="text-primary">Payment advice attached: {file.name}</span>
                         : fromBank ? <span className="text-primary">Not needed: the payment is matched to the bank line below. You can still attach it.</span>
                         : 'Payment advice: pick a file, or paste a screenshot with Ctrl+V. Not needed if you pick the bank line below.'}</span>
                     </div>
-                    {cash > 0 && !full && r2(balance - tdsNow - cash) > 0 && <p className="mt-2 text-[11px] text-muted">This is a part payment: {cur} {money(r2(balance - tdsNow - cash))} will still be due.</p>}
+                    {part && r2(balance - tdsNow - cash) > 0 && <p className="mt-2 text-[11px] text-muted">This is a part payment: {cur} {money(r2(balance - tdsNow - cash))} will still be due.</p>}
                   </div>
                 )}
 
@@ -551,8 +567,8 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
         {canRecord && balance > 0.005 && how && (
           <footer className="flex flex-wrap items-center justify-end gap-3 border-t border-line px-6 py-4 md:px-10 md:py-5">
             {ask && msg ? <div className="mr-auto min-w-0 basis-full"><PayReason text={msg.text} ask={ask} isAdmin={isAdmin} onGo={(w) => save(w)} onCancel={() => { setAsk(''); setMsg(null) }} /></div>
-              : msg ? <span role="status" className={`mr-auto text-[12.5px] ${msg.ok ? 'text-primary' : 'font-medium text-accent-coral'}`} data-testid="paid-msg">{msg.text}</span> : <span className="mr-auto text-[12px] text-muted">{!canPaid ? (!full && cash > 0 ? 'Part payment: use Pending.' : stepsLeft.length ? `Still needed: ${stepsLeft.join(', ')}.` : '') : ''}</span>}
-            <Button size="sm" variant="secondary" disabled={busy} className="disabled:opacity-50" title={pendingSaves ? 'Save this payment; the job stays pending until the rest comes in' : 'Says what is still needed; closes if nothing was entered'} onClick={savePending} data-testid="paid-pending">Pending</Button>
+              : msg ? <span role="status" className={`mr-auto text-[12.5px] ${msg.ok ? 'text-primary' : 'font-medium text-accent-coral'}`} data-testid="paid-msg">{msg.text}</span> : <span className="mr-auto text-[12px] text-muted">{canPaid ? '' : overWords || (stepsLeft.length ? `Still needed: ${stepsLeft.join(', ')}.` : part ? `Part payment: ${cur} ${money(r2(balance - tdsSave - cash))} will still be due.` : '')}</span>}
+            <Button size="sm" variant="secondary" disabled={busy || over > 0} className="disabled:opacity-50" title={over > 0 ? 'Correct the amount first' : pendingSaves ? 'Save this payment; the job stays pending until the rest comes in' : 'Says what is still needed; closes if nothing was entered'} onClick={savePending} data-testid="paid-pending">{part ? 'Save part payment' : 'Pending'}</Button>
             <Button size="sm" disabled={busy || !canPaid} className={`${PAID_GREEN} disabled:opacity-50`} onClick={() => void save()} data-testid="paid-paid">{busy ? 'Saving…' : 'Paid'}</Button>
           </footer>
         )}

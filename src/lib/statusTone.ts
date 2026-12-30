@@ -122,6 +122,7 @@ export const INVOICE_TONE: Map = {
   'Payment awaiting approval': WAITING,
   Paid: FINISHED,
   Overdue: LATE,
+  'Credit note': GOOD,
   Cancelled: STOPPED,
 }
 

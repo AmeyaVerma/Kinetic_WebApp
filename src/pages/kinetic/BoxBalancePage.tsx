@@ -10,11 +10,11 @@ import { Modal } from '../../components/ui/Modal'
 import { DateInput } from '../../components/ui/DateInput'
 import { CsvButton } from '../../components/ui/CsvButton'
 import { AdminOnlyTag, useIsAdminView } from '../../components/ui/AdminOnlyTag'
-import { fmtDate } from '../../lib/dates'
+import { fmtDate, istDay } from '../../lib/dates'
 import { displayContainerNo } from '../../lib/klDomain'
 import { NotSwitchedOn } from './KlState'
 import { klRpc } from './klRelease'
-import { inr, money, sizeWord, suggest, type BalanceRow, type EmptyMove, type Lease } from './klBalance'
+import { inr, money, sizeWord, suggest, type BalanceRow, type EmptyMove, type Lease, joinSizes } from './klBalance'
 import { lastMoveGroup, loadFleet } from './klFleet'
 import { useUrlParam } from '../../lib/useUrlState'
 import { useInTab } from '../../components/ui/inTab'
@@ -43,7 +43,7 @@ const TD = 'px-4 py-2.5 text-fs-body text-text'
 const MOVE_CHIP: Record<EmptyMove['status'], ChipVariant> = { planned: 'booked', sailed: 'transit', arrived: 'delivered', cancelled: 'hold' }
 const MOVE_WORD: Record<EmptyMove['status'], string> = { planned: 'Planned', sailed: 'Sailing', arrived: 'Arrived', cancelled: 'Cancelled' }
 const dayText = (iso: string | null) => iso ? fmtDate(iso) : ''
-const nowIso = () => new Date().toISOString().slice(0, 10)
+const nowIso = () => istDay(new Date())
 const atNoon = (d: string) => new Date(`${d}T12:00:00`).toISOString()
 
 function F({ label, required, children, hint }: { label: string; required?: boolean; children: React.ReactNode; hint?: string }) {
@@ -95,7 +95,7 @@ export function BoxBalancePage() {
       fleetRead = plan.length > 0
     }
     setFromFleet(fleetRead)
-    setRows(plan); setMoves(r.moves); setLeases(r.leases)
+    setRows(joinSizes(plan)); setMoves(r.moves); setLeases(r.leases)
   }, [])
   useEffect(() => { if (admin) void reload() }, [admin, reload])
 

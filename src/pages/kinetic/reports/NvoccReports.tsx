@@ -424,6 +424,8 @@ function Rollovers() {
     })
     return () => { live = false }
   }, [])
+  const [older, setOlder] = useState(0) // rolls written down before roll-overs had their own form: dates only, no line, port or due to
+  useEffect(() => { let live = true; void Promise.resolve(supabase.from('booking_rolls').select('id', { count: 'exact', head: true })).then((r) => { if (live) setOlder(r.count ?? 0) }, () => undefined); return () => { live = false } }, [])
   const rows = useMemo<Rollover[]>(() => (load?.rows ?? []).filter((r) => !group || r.reasonGroup === group), [load, group])
   const key = useMemo(() => ({
     agent: (r: Rollover) => (r.agentId ? names.get(r.agentId) ?? '' : ''),
@@ -456,6 +458,7 @@ function Rollovers() {
         : load.error ? <p className="px-5 pb-5 text-fs-body text-danger">{load.error}</p>
         : <Table head={[title, 'Roll-overs', 'Customer', 'Line or agent', 'Days added', 'Average days']}
             rows={grouped.map((g) => [g.name, g.count, g.customer, g.lineAgent, g.days, g.avgDays ?? ''])} right={[1, 2, 3, 4, 5]} />}
+      {older > 0 && <p className="border-t border-border px-5 py-3 text-fs-caption text-text-muted">Not in these figures: {older} older {older === 1 ? 'roll' : 'rolls'} saved as "Rolled cargo" (dates only). They stand on the booking's Roll-overs card.</p>}
     </Card>
   )
 }

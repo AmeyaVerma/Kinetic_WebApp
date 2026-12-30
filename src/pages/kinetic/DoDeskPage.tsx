@@ -23,7 +23,7 @@ import { WorkButton, WorkPill } from '../../components/ops/WorkPills'
 import { useModuleOpen } from '../../components/layout/routeAccess'
 import { useKlMoney } from '../../lib/klMoney'
 import { displayContainerNo } from '../../lib/klDomain'
-import { fmtDate } from '../../lib/dates'
+import { fmtDate, istDay } from '../../lib/dates'
 import { NotSwitchedOn } from './KlState'
 import { KlReleaseGate } from '../../components/kinetic/KlReleaseGate'
 import { klRpc, loadDo, loadDoBoard, type DoRow, type DoState, type KlDo } from './klRelease'
@@ -43,7 +43,7 @@ const TABS: DoState[] = ['Arriving', 'Ready to issue', 'Waiting payment', 'Waiti
 const STATE_CHIP: Record<DoState, ChipVariant> = { Arriving: 'transit', 'Ready to issue': 'delivered', 'Waiting payment': 'hold', 'Waiting documents': 'customs', Issued: 'arrived' }
 const LABEL: Partial<Record<DoState, string>> = { 'Waiting payment': 'Waiting for payment or agent', 'Waiting documents': 'Waiting for papers' }
 const INV_CHIP: Record<DoRow['invoiceState'], ChipVariant> = { Paid: 'delivered', Unpaid: 'hold', Proforma: 'booked', 'No invoice': 'booked' }
-const plusDays = (n: number) => { const d = new Date(); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10) }
+const plusDays = (n: number) => istDay(new Date(Date.now() + n * 86400000))
 
 export function DoDeskPage() {
   const admin = useIsAdminView()
@@ -87,7 +87,7 @@ export function DoDeskPage() {
   const row = rows.find((r) => r.bookingId === sel) ?? shown[0] ?? null
 
   const invoiceText = (r: DoRow) => (r.invoiceState === 'Unpaid' && r.unpaidTotal !== null ? `Unpaid ${r.unpaidCurrency ?? ''} ${r.unpaidTotal.toLocaleString('en-IN')}` : r.invoiceState === 'Proforma' ? 'Proforma sent' : r.invoiceState)
-  const turnOf = (r: DoRow) => nvDoTurn(r.needs, { issued: !!r.doId })
+  const turnOf = (r: DoRow) => nvDoTurn(r.needs, { issued: !!r.doId, arriving: r.state === 'Arriving' })
   const turnPill = (r: DoRow) => {
     const t = turnOf(r), mine = isMine(t.who, lanes)
     return <WorkPill tone={mine ? 'danger' : t.who === 'customer' || t.who === 'agent' || t.who === 'containers' ? 'muted' : 'accent'}>{`${mine ? 'You' : whoName(t.who, {})}: ${t.text}`}</WorkPill>
@@ -96,6 +96,7 @@ export function DoDeskPage() {
     const t = turnOf(r), booking = `/nvocc/${encodeURIComponent(r.bookingRef)}`
     if (t.act === 'containers') return <WorkButton to={`${booking}?tab=documents`} label={`Print the DO of ${r.bookingRef}`}>Print DO</WorkButton>
     if (t.act === 'release') return mayUse && r.state === 'Ready to issue' ? <WorkButton main onClick={() => { setSel(r.bookingId); setIssuing(true) }} label={`Issue the DO of ${r.bookingRef}`}>Issue DO</WorkButton> : <WorkButton to={booking} label={`Open ${r.bookingRef}`}>Open</WorkButton>
+    if (t.text === 'mark it arrived first') return <WorkButton main={isMine(t.who, lanes)} to={`${booking}?tab=container`} label={`Enter the arrival of ${r.bookingRef}`}>Mark arrived</WorkButton>
     if (t.who === 'accounts' || t.who === 'customer') return <WorkButton main={isMine(t.who, lanes)} to={`${booking}?tab=${lanes.accounts || admin ? 'invoicing' : 'documents'}`} label={`${lanes.accounts || admin ? 'Invoices' : 'Open'}: ${r.bookingRef}`}>{lanes.accounts || admin ? 'Invoices' : 'Open'}</WorkButton>
     return <WorkButton main={isMine(t.who, lanes)} onClick={() => show(r)} label={`What the DO of ${r.bookingRef} waits for`}>{t.who === 'agent' ? 'Mark collection' : 'Mark it'}</WorkButton>
   }
@@ -117,7 +118,7 @@ export function DoDeskPage() {
 
       {!board?.missing && (
         <Card className="overflow-x-auto">
-          <div className="flex justify-end border-b border-border px-4 py-3"><CsvButton filename="do-desk" rows={csvRows} /></div>
+          <div className="flex justify-end border-b border-border px-4 py-3"><CsvButton filename="do-desk" label="Download delivery orders (CSV)" rows={csvRows} /></div>
           <table className="w-full min-w-[820px] text-fs-body">
             <thead className="bg-surface-head text-left text-fs-caption uppercase tracking-wide text-text-muted">
               <tr>{heads.map((h) => <th key={h || 'act'} scope="col" className="px-4 py-2.5 font-medium">{h || <span className="sr-only">Action</span>}</th>)}</tr>
@@ -242,6 +243,8 @@ function AlsoHere({ row, mayUse, onDone }: { row: DoRow; mayUse: boolean; onDone
   )
 }
 
+type Has = { return_depot_id: string | null; igm_no: string | null; hbl_date: string | null; hbl_no: string | null; cha_id: string | null }
+const TERMINAL = 'terminal or CFS'
 function IssueModal({ row, onClose, onDone }: { row: DoRow | null; onClose: () => void; onDone: (msg: string) => void }) {
   const [deliverTo, setDeliverTo] = useState('')
   const [terminal, setTerminal] = useState('')
@@ -251,13 +254,13 @@ function IssueModal({ row, onClose, onDone }: { row: DoRow | null; onClose: () =
   // 1730 (change 5): while Kinetic's KYC block is on and the customer is short, Issue DO is grey with the reason (running bookings carry on)
   const kyc = useKlBookingGate(row?.bookingId ?? null)
   const kycBlocked = !!kyc?.blocked
-  // the DO names the booking's return depot; without one it goes out silent about the empty, so that is said here first
-  const [depot, setDepot] = useState<boolean | null>(null)
+  // what the DO will print blank is said here first: without a return depot it is silent about the empty
+  const [has, setHas] = useState<Has | null>(null), depot = has ? !!has.return_depot_id : null
   useEffect(() => {
     if (!row) return
     let live = true
-    setDepot(null)
-    void Promise.resolve(supabase.from('bookings').select('return_depot_id').eq('id', row.bookingId).maybeSingle()).then(({ data, error }) => { if (live && !error) setDepot(!!(data as { return_depot_id: string | null } | null)?.return_depot_id) }, () => undefined)
+    setHas(null)
+    void Promise.resolve(supabase.from('bookings').select('return_depot_id, igm_no, hbl_date, hbl_no, cha_id').eq('id', row.bookingId).maybeSingle()).then(({ data, error }) => { if (live && !error) setHas((data as Has | null) ?? null) }, () => undefined)
     return () => { live = false }
   }, [row])
   useEffect(() => {
@@ -274,6 +277,7 @@ function IssueModal({ row, onClose, onDone }: { row: DoRow | null; onClose: () =
     if (r.error) setErr(r.error)
     else onDone(`${String(r.data)} issued. Print it from the booking's Documents tab.`)
   }
+  const blanks = has ? ([[terminal.trim(), TERMINAL], [has.hbl_no, 'B/L number'], [has.hbl_date, 'B/L date'], [has.igm_no, 'IGM number'], [has.cha_id, 'CHA']] as [string | null, string][]).filter(([v]) => !v?.trim()).map(([, t]) => t) : []
   return (
     <Modal open={!!row} onClose={onClose} title={`Issue DO · ${row?.bookingRef ?? ''}`} subtitle={depot === false ? undefined : "The empty goes back to the booking's return depot."}
       footer={<div className="flex justify-end gap-2"><Button variant="secondary" onClick={onClose}>Cancel</Button><Button disabled={busy || !deliverTo.trim() || !valid || kycBlocked} why={kycBlocked && kyc ? `Blocked: ${blockReason(kyc)}` : undefined} className="disabled:opacity-50" onClick={() => void issue()}>Issue DO</Button></div>}>
@@ -282,6 +286,7 @@ function IssueModal({ row, onClose, onDone }: { row: DoRow | null; onClose: () =
         <label className="block"><span className="text-fs-caption text-text-muted">To (terminal or CFS)</span><input value={terminal} onChange={(e) => setTerminal(e.target.value)} className="mt-1 w-full rounded-input border border-border bg-surface px-3 py-2 text-text" placeholder="For example: DP World Nhava Sheva (NSICT)" /></label>
         <label className="block"><span className="text-fs-caption text-text-muted">Deliver to</span><input value={deliverTo} onChange={(e) => setDeliverTo(e.target.value)} className="mt-1 w-full rounded-input border border-border bg-surface px-3 py-2 text-text" /></label>
         <label className="block"><span className="text-fs-caption text-text-muted">Valid till</span><DateInput value={valid} onChange={setValid} className="mt-1 w-48" aria-label="Valid till" /></label>
+        {blanks.length > 0 && row && <p role="status" data-testid="do-blanks" className="text-amber-800 dark:text-amber-200">Will print blank: {blanks.join(', ')}.{blanks.some((b) => b !== TERMINAL) && <> <Link className="font-semibold underline" to={`/nvocc/${encodeURIComponent(row.bookingRef)}?tab=shipment`}>Fill in the booking first</Link></>}</p>}
         {depot === false && row && <p role="status" className="text-chip-hold-fg">No return depot is set on this booking, so the DO will not say where the empty goes. <Link className="font-semibold underline" to={`/nvocc/${encodeURIComponent(row.bookingRef)}?tab=shipment`}>Set it on the booking first</Link></p>}
         {kycBlocked && kyc && <KycBlockedLine partyId={kyc.partyId} partyName={kyc.partyName} status={kyc.status} missing={kyc.missing} what="Issuing the DO is" />}
         {err && <p role="alert" className="text-chip-hold-fg">{err}</p>}

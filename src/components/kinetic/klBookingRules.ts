@@ -6,6 +6,8 @@
  * shape (see `klNextStep`).
  */
 
+import { resolvePlace } from './fleet/fleetPlaces'
+
 // ── Dates ───────────────────────────────────────────────────────────────────────────────────────────────────────────
 /** yyyy-mm-dd of a date or timestamp text, or '' when blank. */
 export const isoDay = (v: string | null | undefined): string => (v ? String(v).slice(0, 10) : '')
@@ -66,9 +68,28 @@ export function croIssueProblem(f: CroFormInput): string | null {
   if (!f.surveyorId) miss.push('the surveyor')
   if (!f.emptyYardId) miss.push('the empty yard')
   if (miss.length) return `Add ${joinWords(miss)} before the CRO goes out.`
+  if (!Number.isInteger(f.qty)) return 'How many boxes is a whole number.'
   if (f.validUntil && isoDay(f.validUntil) < f.today) return 'The valid-till date has already passed.'
+  if (f.validUntil && isoDay(f.validUntil) > addDays(f.today, 366)) return `The CRO would be valid till ${ddmmyyyy(f.validUntil)}. Check the year.`
   return null
 }
+const addDays = (iso: string, n: number) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10)
+
+/** Said in amber beside the field; the CRO still goes out. */
+export const croQtyNote = (qty: number, booked: number): string | null =>
+  booked > 0 && Number.isInteger(qty) && qty > booked ? `The booking is for ${booked} ${booked === 1 ? 'box' : 'boxes'}. This CRO releases ${qty}.` : null
+export function croValidNote(validUntil: string | null | undefined, etd: string | null | undefined): string | null {
+  const v = isoDay(validUntil), e = isoDay(etd)
+  return v && e && v > e ? `This is after the sailing date (ETD ${ddmmyyyy(e)}).` : null
+}
+/** The ship sailed on another day than the ETD on the booking: both dates, or null when they agree or one is missing. The first container on board counts. */
+export function sailedOffEtd(sailed: (string | null | undefined)[], etd: string | null | undefined): { sailed: string; etd: string } | null {
+  const s = sailed.map(isoDay).filter((x): x is string => !!x).sort()[0], e = isoDay(etd)
+  return s && e && s !== e ? { sailed: s, etd: e } : null
+}
+/** Boxes of this size that already left the depot on the booking took their seal with them; one that left on the CRO of another depot (`elsewhere`) took none of this one. */
+export const boxesOut = (boxes: BoxLike[], size: string, elsewhere: ReadonlySet<string> = new Set()): number =>
+  boxes.filter((b) => !!b.pickedAt && !(b.croId && elsewhere.has(b.croId)) && b.releaseReason !== 'swapped' && b.releaseReason !== 'unallocated' && (!b.sizeGroup || b.sizeGroup.toUpperCase() === size.toUpperCase())).length
 
 const joinWords = (w: string[]) => (w.length <= 1 ? w.join('') : `${w.slice(0, -1).join(', ')} and ${w[w.length - 1]}`)
 
@@ -124,6 +145,15 @@ export function boxPickerFilter<T extends FleetBoxLike>(boxes: T[], want: { depo
     && (!want.sizeGroup || sizeGroupOf(b.size, b.type) === want.sizeGroup)
     && !(want.inMnr?.has(b.containerNo)) && !(want.allocated?.has(b.containerNo)))
 }
+
+/** A box standing at another port than the one asked for (places as the fleet map reads them); false when either is not known. */
+export function otherPort(boxPort: string | null | undefined, wanted: string | null | undefined): boolean {
+  const a = resolvePlace(boxPort), b = resolvePlace(wanted)
+  return !!a && !!b && a.id !== b.id
+}
+/** Boxes at the booking's port of loading first, then by number. */
+export const byPortFirst = <T extends { containerNo: string; port: string | null }>(boxes: T[], pol: string | null | undefined): T[] =>
+  [...boxes].sort((a, b) => Number(otherPort(a.port, pol)) - Number(otherPort(b.port, pol)) || a.containerNo.localeCompare(b.containerNo))
 
 // ── Container rows on save ──────────────────────────────────────────────────────────────────────────────────────────
 export interface ContainerRowLike { containerNo?: string | null; containerType?: string | null; pickupDate?: string | null; gateIn?: string | null; sob?: string | null }
@@ -260,7 +290,7 @@ export const HISTORY_LABEL: Record<string, string> = {
   planned_gate_open: 'Gate open', planned_gate_close: 'Gate close', planned_si_cutoff: 'SI cut-off', planned_vgm_cutoff: 'Dock cut-off',
   planned_cy_cutoff: 'CY cut-off', cro_valid_till: 'CRO valid till', shipped_on_board: 'Shipped on board', container_qty: 'Boxes',
   number_of_containers: 'Number of containers', size_of_container: 'Box size', container_type: 'Container type', canvassed_by_agent_id: 'Canvassed by',
-  costing_later: 'Costing later', is_test: 'Test booking', rolled_count: 'Times rolled', freight_terms: 'Freight terms', freight_payable_at: 'Freight payable at',
+  costing_later: 'Costing later', edit_reason: 'Reason for the change', is_test: 'Test booking', rolled_count: 'Times rolled', freight_terms: 'Freight terms', freight_payable_at: 'Freight payable at',
 }
 /** Columns that hold a day, shown without a time even when stored as a timestamp. */
 export const DATE_ONLY_COLUMNS = new Set(['etd', 'eta', 'planned_gate_open', 'planned_gate_close', 'planned_si_cutoff', 'planned_vgm_cutoff', 'planned_cy_cutoff',

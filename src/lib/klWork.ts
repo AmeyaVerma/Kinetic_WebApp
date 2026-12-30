@@ -21,11 +21,32 @@ export interface NvCut { ref: string; party: string; kind: 'si' | 'vgm' | 'gate'
 export interface NvSurrender { ref: string; bl: string | null; state: string; eta: string | null }
 /** The one unbilled list (rks_unbilled); `kind` says freight or NVOCC. */
 export interface NvUnbilled { booking_id: string; ref: string; customer: string | null; sailed: string | null; days: number | null; proforma: boolean; kind?: 'freight' | 'nvocc' | null; missing_part?: 'freight' | 'local' | 'both' | null }
+/** Where a proforma stands: not sent for approval, with the approvers, sent back by them, approved and waiting to be paid, or from the old system, which counts as paid. */
+export interface NvProforma { booking_id: string; invoice_id: string; ref: string | null; parts: string[]; state: 'draft' | 'waiting' | 'rejected' | 'approved' | 'old' }
+const PF_NEXT: [NvProforma['state'], string][] = [['rejected', 'Proforma was sent back: correct it and send it again'], ['draft', 'Send the proforma for approval'], ['old', 'Old proforma: make its Tax Invoice'], ['waiting', 'Proforma is waiting for approval'], ['approved', 'Waiting for payment, then make the Tax Invoice']]
+/** What the booking still needs from Accounts, freight, local or both. */
+export function stillMissing(u: Pick<NvUnbilled, 'booking_id' | 'kind' | 'missing_part'>, all: NvProforma[] | undefined): NvUnbilled['missing_part'] {
+  // freight and local are both without a Tax Invoice, one of them has a proforma that somebody else has to move: the other is the work now
+  const mine = (all ?? []).filter((p) => p.booking_id === u.booking_id)
+  if (u.missing_part !== 'both' || u.kind !== 'nvocc' || !mine.length || mine.some((p) => !p.parts.length || p.state !== 'waiting' && p.state !== 'approved')) return u.missing_part
+  const has = (k: string) => mine.some((p) => p.parts.includes(k))
+  return has('freight') === has('local') ? 'both' : has('freight') ? 'local' : 'freight'
+}
+/** The next step of a booking that is billed on proformas only: the least advanced proforma of the missing part. null: no proforma for that part, so it is still to be made. undefined: not known. */
+export function proformaNext(u: Pick<NvUnbilled, 'booking_id' | 'proforma' | 'missing_part'>, all: NvProforma[] | undefined): { title: string; id: string; ref: string | null } | null | undefined {
+  if (!u.proforma || !all) return undefined
+  const mine = all.filter((p) => p.booking_id === u.booking_id)
+  if (!mine.length) return undefined
+  const those = u.missing_part === 'freight' || u.missing_part === 'local' ? mine.filter((p) => !p.parts.length || p.parts.includes(u.missing_part!)) : mine
+  for (const [state, title] of PF_NEXT) { const p = those.find((x) => x.state === state); if (p) return { title, id: p.invoice_id, ref: p.ref } }
+  return null
+}
 export interface KlFacts {
   today: string; me: MyLanes; people: DoPeople
   jobs: NvJob[]; repairs: NvRepair[]; boxes: NvBoxes[]; cuts: NvCut[]; surrenders: NvSurrender[]; unbilled: NvUnbilled[]
   /** containers that are back with days over and no detention invoice yet, per booking; raised: the days are charged already, only the invoice is left */ detention: { ref: string; customer: string | null; n: number; raised?: boolean }[]
   /** proformas paid in full whose Tax Invoice is still to be made */ toTax?: { id: string; ref: string; customer: string | null; no: string | null }[]
+  /** the proformas of the bookings in `unbilled` and where each stands (SQL 4037); undefined: not known */ proformas?: NvProforma[]
   /** already asked for by another line (a purchase invoice is in), so the same booking does not ask twice */ billed?: Set<string>
   /** the customer portal rules are on */ customerAnswers?: boolean
 }
@@ -39,7 +60,7 @@ export const openNeeds = (needs: NvNeed[], door: 'BL' | 'DO') => needs.filter((n
 const isInvoice = (n: NvNeed) => n.key === 'freight' || n.key === 'local'
 
 /** Whose turn an NVOCC delivery order is. Our own invoices first, then the customer or the agent, then the papers. Issued only through kl_issue_do. */
-export function nvDoTurn(needs: NvNeed[], o: { issued: boolean; held?: boolean }): DoTurn {
+export function nvDoTurn(needs: NvNeed[], o: { issued: boolean; held?: boolean; /** the ship is still on its way, as on the DO desk: not marked arrived and the ETA is not here yet */ arriving?: boolean }): DoTurn {
   if (o.issued) return { who: 'containers', text: 'empties', act: 'containers' }
   if (o.held) return { who: 'hold', text: 'on hold', act: 'open' }
   const left = openNeeds(needs, 'DO'), has = (k: string) => left.some((n) => n.key === k)
@@ -52,6 +73,7 @@ export function nvDoTurn(needs: NvNeed[], o: { issued: boolean; held?: boolean }
   if (has('hbl')) return { who: 'documents', text: 'get the original House BL back', act: 'upload' }
   if (has('line_do')) return { who: 'documents', text: "get the line's DO", act: 'upload' }
   if (left.length) return { who: left[0].part === 'money' ? 'accounts' : 'documents', text: left[0].label.toLowerCase(), act: 'open' }
+  if (o.arriving) return { who: 'documents', text: 'mark it arrived first', act: 'open' }
   return { who: 'documents', text: 'issue the DO', act: 'release' }
 }
 
@@ -87,7 +109,7 @@ export function klWork(f: KlFacts): WorkRow[] {
 
     if (me.documents) {
       // an export that has not gone anywhere yet; once its date is past, the date itself is asked for instead
-      if (!imp && j.stage === 0 && !j.cro && !j.ask) go(`cro:${j.id}`, until(j.gate_open ?? j.etd), 'Issue the CRO', line(j.ref, j.customer, route), 'Open containers', at(j.ref, 'container'))
+      if (!imp && j.stage === 0 && !j.cro && !j.ask) go(`cro:${j.id}`, until(j.gate_open ?? j.etd), 'Issue the CRO', line(j.ref, j.customer, route), 'Issue CRO', `${at(j.ref, 'container')}&do=cro`)
       if (!j.bls.length && !j.old_hbl && !j.ticks.some((t) => t === 'lc_hbl_released' || t === 'lc_hbl_issued') && (imp ? j.stage >= 3 && j.stage < 6 : j.stage >= 1 && j.stage < 4)) {
         // an import that is here already had its House BL from elsewhere: only the tick is missing, as the booking page says
         if (imp && j.stage >= 5) go(`hbl:${j.id}`, comes, 'House BL not marked released', facts, 'Tick it', at(j.ref, 'lifecycle'))
@@ -99,7 +121,7 @@ export function klWork(f: KlFacts): WorkRow[] {
       if (left.some((n) => n.key === 'agent') && (imp ? near : j.stage >= 5)) go(`agent:${j.id}`, comes === null ? null : Math.min(comes, 0) || comes, "Mark the agent's collection", line(j.ref, j.customer, 'the agent collects this freight', when), 'Open', at(j.ref, 'documents'))
       // the Tax Invoice needs both, so they stay after the DO went out too
       if (imp && near) {
-        if (!j.can && !j.ticks.includes('lc_can_sent')) go(`can:${j.id}`, comes === null ? null : comes - 2, 'Send the arrival notice', facts, 'Open documents', at(j.ref, 'documents'))
+        if (!j.can && !j.ticks.includes('lc_can_sent')) go(`can:${j.id}`, comes === null ? null : comes - 2, 'Send the arrival notice', facts, 'Open documents', `${at(j.ref, 'documents')}&step=lc_can_sent`)
         if (!j.igm) go(`igm:${j.id}`, comes === null ? null : comes - 1, j.ticks.includes('lc_igm_filed') ? 'IGM filed: enter its number' : 'IGM not filed', line(j.ref, 'the surveyor files it', when), 'Enter the no.', at(j.ref, 'shipment'))
       }
       if (imp && j.stage < 6 && !j.do_no) {
@@ -110,10 +132,10 @@ export function klWork(f: KlFacts): WorkRow[] {
     }
     if (me.containers) {
       // no container on it yet: there is nothing to date, so the containers are asked for first
-      if (j.ask && !j.boxes) go(`alloc:${j.id}`, Math.min(-1, until(j.etd) ?? -1), imp ? 'Attach the containers, then enter the dates' : 'Allocate the containers, then enter the dates', line(j.ref, j.customer, route), imp ? 'Attach' : 'Allocate', at(j.ref, 'container'))
-      else if (j.ask) go(`ask:${j.id}`, Math.min(-1, until(j.stage < 3 ? j.etd : j.stage === 5 ? j.arrived ?? j.eta : j.eta) ?? -1), j.stage < 3 ? 'Did it sail? Enter the date' : j.stage === 5 ? 'Enter the discharged date' : 'Has it arrived? Enter the date', line(j.ref, j.customer, route), 'Enter date', at(j.ref, 'container'))
+      if (j.ask && !j.boxes) go(`alloc:${j.id}`, Math.min(-1, until(j.etd) ?? -1), imp ? 'Attach the containers, then enter the dates' : 'Allocate the containers, then enter the dates', line(j.ref, j.customer, route), imp ? 'Attach' : 'Allocate', `${at(j.ref, 'container')}&do=${imp ? 'attach' : 'allocate'}`)
+      else if (j.ask) go(`ask:${j.id}`, Math.min(-1, until(j.stage < 3 ? j.etd : j.stage === 5 ? j.arrived ?? j.eta : j.eta) ?? -1), j.stage < 3 ? 'Did it sail? Enter the date' : j.stage === 5 ? 'Enter the discharged date' : 'Has it arrived? Enter the date', line(j.ref, j.customer, route), 'Enter date', `${at(j.ref, 'container')}&dates=${j.stage < 3 ? 'vessel_sailed' : 'discharge'}`)
       const short = j.qty - j.boxes
-      if (!imp && j.stage === 0 && !j.ask && short > 0) go(`alloc:${j.id}`, until(j.gate_open ?? j.etd), `Allocate ${plural(short, 'container')}`, line(j.ref, j.customer, route), 'Allocate', at(j.ref, 'container'))
+      if (!imp && j.stage === 0 && !j.ask && short > 0) go(`alloc:${j.id}`, until(j.gate_open ?? j.etd), `Allocate ${plural(short, 'container')}`, line(j.ref, j.customer, route), 'Allocate', `${at(j.ref, 'container')}&do=allocate`)
     }
     if (me.accounts && !billed.has(j.ref) && !f.unbilled.some((u) => u.kind === 'nvocc' && u.ref === j.ref)) {
       const inv = left.filter(isInvoice)
@@ -126,11 +148,14 @@ export function klWork(f: KlFacts): WorkRow[] {
   if (me.accounts) {
     const paid = new Set((f.toTax ?? []).map((x) => x.ref))
     for (const x of f.toTax ?? []) go(`tax:${x.id}`, 0, 'Proforma is paid: make the Tax Invoice', line(x.ref, x.customer, x.no), 'Open proforma', `${at(x.ref, 'invoicing')}&invoice=${x.id}`)
-    for (const u of f.unbilled) if (!billed.has(u.ref) && !(u.proforma && paid.has(u.ref))) {
+    for (const row of f.unbilled) { const u = { ...row, missing_part: stillMissing(row, f.proformas) }; if (!billed.has(u.ref) && !(u.proforma && paid.has(u.ref))) {
       const part = u.missing_part === 'freight' || u.missing_part === 'local' ? `${u.missing_part} ` : ''
       const to = u.kind === 'nvocc' ? at(u.ref, 'invoicing') : `/freight/${u.booking_id}?tab=invoicing`
-      go(`unb:${u.booking_id}`, u.days === null ? null : -Math.max(0, u.days), u.proforma ? 'Make the tax invoice once it is paid' : `Make the ${part}invoice`, line(u.ref, u.customer, u.sailed && `since ${shortDate(u.sailed)}`), u.proforma ? 'Open invoices' : 'Make invoice', u.proforma ? to : `${to}&new=sales${u.kind === 'nvocc' ? `&bill=${part ? u.missing_part : 'freight'}` : ''}`)
-    }
+      const pf = proformaNext(u, f.proformas), since = u.days === null ? null : -Math.max(0, u.days)
+      if (pf) { go(`unb:${u.booking_id}`, since, pf.title, line(u.ref, u.customer, pf.ref, u.sailed && `since ${shortDate(u.sailed)}`), 'Open proforma', `${to}&invoice=${pf.id}`); continue }
+      const only = u.proforma && pf !== null // a proforma is there; what it waits for is not known
+      go(`unb:${u.booking_id}`, since, only ? 'Make the tax invoice once it is paid' : `Make the ${part}invoice`, line(u.ref, u.customer, u.sailed && `since ${shortDate(u.sailed)}`), only ? 'Open invoices' : 'Make invoice', only ? to : `${to}&new=sales${u.kind === 'nvocc' ? `&bill=${part ? u.missing_part : 'freight'}` : ''}`)
+    } }
     for (const d of f.detention) d.raised ? go(`det:${d.ref}`, null, `Detention charged, invoice to make: ${plural(d.n, 'container')}`, line(d.ref, d.customer), 'Make invoice', `${at(d.ref, 'invoicing')}&put=detention`)
       : go(`det:${d.ref}`, null, `Detention to charge: ${plural(d.n, 'container')}`, line(d.ref, d.customer), 'Open detention', '/free-days?tab=dnd')
     for (const r of f.repairs) if (r.stage === 'to_recover') go(`rec:${r.id}`, null, 'Repair to invoice', line(r.no, r.ref, r.job), 'Open', r.ref ? at(r.ref, 'invoicing') : '/free-days?tab=repairs')
@@ -141,7 +166,7 @@ export function klWork(f: KlFacts): WorkRow[] {
     if (b.notChecked) go(`check:${b.ref}`, null, 'Free days to check', line(b.ref, `${plural(b.notChecked, 'container')} on free days that are not set or not checked`), 'Check', to)
   }
   if (me.containers) {
-    for (const b of f.boxes) if (b.missing.length) go(`miss:${b.ref}`, null, 'Container dates missing', line(b.ref, b.missing.slice(0, 2).join(', '), b.missing.length > 2 && `${b.missing.length - 2} more`), 'Enter dates', at(b.ref, 'container'))
+    for (const b of f.boxes) if (b.missing.length) go(`miss:${b.ref}`, null, 'Container dates missing', line(b.ref, b.missing.slice(0, 2).join(', '), b.missing.length > 2 && `${b.missing.length - 2} more`), 'Enter dates', `${at(b.ref, 'container')}&dates=1`)
     for (const r of f.repairs) if (r.stage === 'estimate_received') go(`rep:${r.id}`, gap(today, r.since) < 0 ? gap(today, r.since) : 0, 'Repair estimate to price', line(r.no, r.ref, r.job), 'Open repairs', '/free-days?tab=repairs')
   }
   for (const c of f.cuts) if (c.kind === 'gate' ? me.containers : me.documents)
@@ -164,7 +189,7 @@ export function klWaiting(f: Pick<KlFacts, 'today' | 'customerAnswers' | 'me' | 
     if (f.me.documents) for (const b of j.bls) if (nvBlStep(b, j, f.customerAnswers)?.who === 'approval') out.push({ key: `nvbl:${b.id}`, title: `${b.no ?? j.ref} · House BL`, sub: 'Sent to an Admin for approval', who: 'Approval', to: `/nvocc/${encodeURIComponent(j.ref)}/bl/${b.id}` })
     const comes = j.arrived ? 0 : j.eta ? gap(f.today, j.eta) : null
     if (j.dir !== 'Import' || j.do_no || comes === null || comes > PAPER_DAYS) continue
-    const t = nvDoTurn(j.needs, { issued: false })
+    const t = nvDoTurn(j.needs, { issued: false, arriving: comes > 0 })
     if (mine(t.who) || t.who === 'agent' && f.me.documents) continue
     out.push({ key: `nvdo:${j.id}`, title: `${j.ref} · DO`, sub: t.who === 'customer' ? 'Our invoice is unpaid' : t.text.charAt(0).toUpperCase() + t.text.slice(1), who: whoName(t.who, f.people), to: at(j.ref, 'documents') })
   }

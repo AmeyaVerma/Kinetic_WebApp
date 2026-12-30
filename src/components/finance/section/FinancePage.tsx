@@ -95,6 +95,13 @@ function ReportsRoute({ children }: { children: ReactNode }) {
   return <>{children}</>
 }
 
+/** An old link keeps the report it asked for (?iview=, ?from=). */
+function ToReports() {
+  const p = new URLSearchParams(useLocation().search)
+  p.set('tab', 'reports')
+  return <Navigate to={`/accounts?${p}`} replace />
+}
+
 export function FinancePage() {
   const a = useFinanceAccess()
   const { full } = a
@@ -117,7 +124,7 @@ export function FinancePage() {
           <Route path="sales" element={<FinRoute stem="fin.sales"><Sales /></FinRoute>} />
           <Route path="receivables" element={<FinRoute stem="fin.receivables">{rks ? <StaffReceivables /> : <Receivables />}</FinRoute>} />
           {/* 20 Dec (page plan): at RKS Invoice payments was the same screen as Invoicing > Reports; the Finance copy goes, its link opens Invoicing */}
-          <Route path="invoice-payments" element={rks ? <Navigate to="/accounts?tab=reports" replace /> : <FinRoute stem="fin.receivables"><InvoicePayments /></FinRoute>} />
+          <Route path="invoice-payments" element={rks ? <ToReports /> : <FinRoute stem="fin.receivables"><InvoicePayments /></FinRoute>} />
           <Route path="payables" element={<FinRoute stem="fin.payables">{rks ? <StaffPayables /> : <Payables />}</FinRoute>} />
           <Route path="purchases" element={<FinRoute stem="fin.purchases">{rks ? <PurchaseRegister /> : <Purchases />}</FinRoute>} />
           {/* 20 Dec (Ameya): at RKS Finance has no link to the agent SOA */}

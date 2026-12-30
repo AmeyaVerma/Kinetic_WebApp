@@ -221,10 +221,8 @@ export function HsCodesMasterPage() {
         <div className="flex items-start gap-2 rounded-card border border-line bg-surface-2 px-4 py-3 text-xs text-muted">
           <Info size={14} className="mt-0.5 shrink-0" />
           <p>
-            The master is empty. The 5,612 codes Siddharth supplied are kept in the repository
-            at <code>public/reference/hs-2022.json</code>, converted once from the spreadsheet,
-            so the master can be rebuilt from source rather than from whatever happens to be in
-            a database. Loading it is safe to repeat — every row is matched on its code.
+            No HS codes are loaded yet. The list of 5,612 codes supplied by Siddharth is kept with the ERP.
+            Loading it is safe to repeat: a code that is already here is updated, never added twice.
           </p>
         </div>
       )}

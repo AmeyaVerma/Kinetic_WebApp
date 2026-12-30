@@ -48,10 +48,11 @@ export function soaByAgent(lines: SoaLine[]): SoaAgent[] {
 }
 
 /* ── what the customer owes, beside a proforma ── */
-/** The other unpaid invoices of the customer this invoice is for; null when the invoice is not in the outstanding report. The same figures as Invoicing. */
+/** The other unpaid invoices of the customer this invoice is for; null when the invoice is not in the outstanding report. The same figures as Invoicing.
+ *  A proforma that waits for approval is not owed itself (kr/066): then all that its customer owes is "besides". */
 export function owedBesides(o: Outstanding, invoiceId: string): { currency: string; amount: number }[] | null {
   const c = o.customers.find((x) => x.invoices.some((i) => i.id === invoiceId))
-  if (!c) return null
+  if (!c) return invoiceId in o.held ? o.customers.find((x) => x.key === o.held[invoiceId])?.due ?? [] : null
   const mine = c.invoices.find((i) => i.id === invoiceId)!
   return c.due.map((d) => ({ currency: d.currency, amount: Math.round((d.amount - (d.currency === mine.currency ? mine.balance : 0)) * 100) / 100 })).filter((d) => d.amount > 0)
 }

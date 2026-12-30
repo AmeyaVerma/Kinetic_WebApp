@@ -1,7 +1,7 @@
 import { Document, Page, Text, View, pdf, type DocumentProps } from '@react-pdf/renderer'
 import type { ReactElement, ReactNode } from 'react'
 import type { Fonts } from '../templates/InvoiceDocument'
-import type { DocParty, OpDocSnapshot } from '../opDocSnapshot'
+import { croNoWithVersion, type DocParty, type OpDocSnapshot } from '../opDocSnapshot'
 import { packageLine } from '../../packageTypes'
 import { fmtWeightTotal } from '../format'
 import { CRO_CC_POINTS, CRO_DETENTION_TARIFF } from '../strings/cro'
@@ -99,23 +99,24 @@ const noBoxes = 'No container numbers on the booking yet.'
 export function KlCroDocument({ snapshot: s, f = HELV, dn = 0, lay, watermark }: OpDocProps) {
   const T = CRO_DETENTION_TARIFF
   const terms = CRO_CC_POINTS.map((t) => (/^VALIDITY:/i.test(t) ? KL_CRO.validity : t))
+  const group = s.equipmentGroup.replace(/^(\d+)X(?=\d)/i, '$1 x ')
   const depotLines = [s.depotAddress.replace(/\n/g, ', '), s.depotAttn && `Attn: ${s.depotAttn}`, [s.depotPhone, s.depotEmail].filter(Boolean).join(' · ')]
   return (
     <Shell s={s} f={f} dn={dn} lay={lay} watermark={watermark} title={KL_CRO.title} sub={KL_CRO.sub}
-      refs={[['Booking no.', s.bookingRef], ['Equipment', s.equipmentGroup], ['Date', ddmmyyyy(s.date)], ['Valid till', ddmmyyyy(s.validTill)]]}>
+      refs={[...(s.croNo ? [['CRO no.', croNoWithVersion(s.croNo, s.croVersion)] as [string, string]] : []), ['Booking no.', s.bookingRef], ['Equipment', group], ['Date', ddmmyyyy(s.date)], ['Valid till', ddmmyyyy(s.validTill)]]}>
       <KlSection title="Release">
         <KlGrid cols={2} cells={[
           { k: 'To (empty depot)', node: <PartyLines name={s.depotName} lines={depotLines} bw={cellInner(2)} /> },
-          { k: 'Release to shipper', node: <PartyLines name={s.shipper.name} lines={partyLines(s.shipper)} bw={cellInner(2)} /> },
+          { k: 'Release to shipper', node: <PartyLines name={s.shipper.name} lines={[...partyLines(s.shipper), s.releasedTo && `Transporter: ${s.releasedTo}`]} bw={cellInner(2)} /> },
         ]} />
-        <Para top={4}>{KL_CRO.deliver(s.shipper.name, s.equipmentGroup, s.pod, s.commodity)}</Para>
+        <Para top={4}>{KL_CRO.deliver(s.shipper.name, group, s.pod, s.commodity)}</Para>
       </KlSection>
       <KlSection title="Vessel and routing">
         <KlGrid cols={4} cells={[
           { k: 'Vessel / voyage', v: join(s.vessel, s.voyage), span: 2 }, { k: 'Principal', v: s.principal, span: 2 },
           { k: 'Terminal', v: s.terminal }, { k: 'ETD', v: ddmmyyyy(s.etd) }, { k: 'ETA', v: ddmmyyyy(s.eta) }, { k: 'Free days to gate-in', v: s.freeDays, hl: true },
           { k: 'Gate open', v: ddmmyyyy(s.gateOpen) }, { k: 'Gate cut-off', v: ddmmyyyy(s.gateCutOff), hl: true }, { k: 'Port of receipt', v: s.portOfReceipt }, { k: 'Port of loading', v: s.pol },
-          { k: 'Port of discharge', v: s.pod }, { k: 'Final destination', v: s.finalDestination }, { k: 'Commodity', v: s.commodity, span: 2 },
+          { k: 'Port of discharge', v: s.pod }, { k: 'Final destination', v: s.finalDestination }, { k: 'Commodity', v: s.commodity, span: s.setTemp ? 1 : 2 }, ...(s.setTemp ? [{ k: 'Set temperature', v: s.setTemp, hl: true }] : []),
         ]} />
       </KlSection>
       <KlSection title="Instructions">

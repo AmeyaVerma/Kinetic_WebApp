@@ -22,10 +22,35 @@ export function uploadProblem(file: Blob & { name?: string }, anyType = false): 
   if (file.size > MAX_UPLOAD_BYTES) {
     return `This file is ${(file.size / 1024 / 1024).toFixed(1)} MB. The limit is 15 MB.`
   }
+  if (file.size === 0) return 'This file is empty.'
   if (anyType) return null
   const typeOk = ALLOWED_TYPES.has(file.type)
   const extOk = !!file.name && ALLOWED_EXT.test(file.name)
   if (!typeOk && !extOk) return 'Only PDF, JPG, PNG, DOCX or XLSX files can be uploaded.'
+  return null
+}
+
+/** The first bytes a file of this kind starts with; a renamed photo (JPG, PNG, WEBP, HEIC) is still a photo, and a Word or Excel file with a password starts like the older ones. */
+const STARTS: { is: RegExp; say: string; ok: (b: Uint8Array, text: string) => boolean }[] = (() => {
+  const at = (b: Uint8Array, ...x: number[]) => x.every((v, i) => b[i] === v)
+  const pic = (b: Uint8Array, t: string) => at(b, 0xff, 0xd8) || at(b, 0x89, 0x50, 0x4e, 0x47) || t.startsWith('RIFF') || t.slice(4, 8) === 'ftyp', pdf = (t: string) => t.includes('%PDF')
+  return [
+    { is: /pdf$/i, say: 'a PDF', ok: (b, t) => pdf(t) || pic(b, t) },
+    { is: /(jpe?g|png)$/i, say: 'a picture', ok: (b, t) => pic(b, t) || pdf(t) },
+    { is: /(docx|document)$/i, say: 'a Word file', ok: (b) => at(b, 0x50, 0x4b) || at(b, 0xd0, 0xcf) },
+    { is: /(xlsx|sheet)$/i, say: 'an Excel file', ok: (b) => at(b, 0x50, 0x4b) || at(b, 0xd0, 0xcf) },
+  ]
+})()
+/** A file that is not what its name or type says (a text file named .pdf), in words; null when it is fine. */
+export async function fakeProblem(file: Blob & { name?: string }): Promise<string | null> {
+  const kind = STARTS.find((s) => s.is.test(file.type)) ?? STARTS.find((s) => s.is.test(file.name ?? ''))
+  if (!kind || !file.size) return null
+  const b = new Uint8Array(await file.slice(0, 1024).arrayBuffer())
+  return kind.ok(b, String.fromCharCode(...b)) ? null : `This is not ${kind.say} that can be opened. Save it again and try once more.`
+}
+/** The same for the files a storage request carries. */
+export async function fakeBodyProblem(body: unknown): Promise<string | null> {
+  for (const v of body instanceof FormData ? [...body.values()] : [body]) if (v instanceof Blob) { const p = await fakeProblem(v); if (p) return p }
   return null
 }
 

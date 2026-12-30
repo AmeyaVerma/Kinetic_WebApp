@@ -29,6 +29,13 @@ export function startLeft(now: StartLine[], start: StartLine[]): string[] {
 /** Freight is chosen again: the freight lines that Local took out stand first, before what was added meanwhile. Not when freight was typed in by hand since. */
 export const freightBack = <T extends { name: string }>(now: T[], tookOut: T[]): T[] => (now.some((l) => isFreightLine(l.name)) ? now : [...tookOut, ...now])
 
+/** Kinetic NVOCC: which sell lines a new invoice starts with, and its type. Without a type named: the freight first, when it is not billed yet, else the local ones. */
+export function sellToBill<T extends { name: string }>(sell: T[], made: { freight: boolean; local: boolean }, freight: (name: string) => boolean, bill?: BillType): { bill?: BillType; lines: T[] } {
+  const f = sell.filter((l) => freight(l.name)), rest = sell.filter((l) => !freight(l.name))
+  if (bill === 'freight' || (!bill && !made.freight && f.length)) return { bill: 'freight', lines: made.freight ? [] : f }
+  return { bill, lines: made.local ? [] : rest }
+}
+
 type Billed = { id?: string; created_at?: string | null; type?: string | null; bill_type?: string | null; doc_kind?: string | null; status?: string | null; made_in_erp?: boolean | null; document_request_id?: string | null; deleted_at?: string | null; invoice_lines?: { particulars: string | null }[] | null }
 /** Does the booking have its main local invoice already: typed Local, with terminal handling, or made before `me`? The same rule as the database's (SQL 4016). */
 export const billsLocal = (rows: Billed[], me?: { id: string; created_at?: string | null } | null): boolean =>

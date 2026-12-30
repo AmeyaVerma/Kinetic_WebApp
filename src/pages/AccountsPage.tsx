@@ -1,7 +1,10 @@
+import { askedOf } from '../lib/invoiceApprovalStates'
+import { zohoLateWords } from '../lib/zohoLateWords'
 import { useViewCount } from '../components/list/SaveView'
 import { Pager, usePaging } from '../components/list/Pager'
 import { ColumnChooser } from '../components/list/ColumnChooser'
 import { PageHeader } from '../components/ui/PageHeader'
+import { InTabContext } from '../components/ui/inTab'
 import { ReeferLocals } from '../components/invoicing/ReeferLocals'
 import { ZohoLastRun } from '../components/invoicing/ZohoLastRun'
 import { useSavedColumns } from '../components/list/useSavedColumns'
@@ -22,13 +25,13 @@ import { useAuthStore, useCurrentUser } from '../store/useAuthStore'
 import { useDataStore } from '../store/useDataStore'
 import { INVOICE_TONE as STATUS_TONE } from '../lib/statusTone'
 import { fmtDate } from '../lib/dates'
-import { money } from '../lib/invoiceCalc'
 import { useCompanyKind, useFfKind } from '../lib/company'
 import { featureOn, useFeature } from '../lib/features'
 import { KlToInvoiceCard, useKlToInvoice } from '../components/finance/KlToInvoice'
 import { useAccess } from '../lib/access'
 import * as kpi from '../lib/kpi'
 import { Loading } from '../components/ui/Loading'
+import { ReadFailed } from '../components/ui/ReadFailed'
 import { ReceiptsDialog, type ReceiptInvoice } from '../components/invoicing/ReceiptsDialog'
 import { ZohoBillMatches, ZohoPaymentQueue } from '../components/invoicing/ZohoSuggestions'
 import { ZohoBankMatching } from '../components/invoicing/ZohoBankMatching'
@@ -36,10 +39,12 @@ import { FxRatesPage } from '../components/finance/FxRatesPage'
 import { ZohoSyncPage } from '../components/finance/ZohoSyncPage'
 import { InvoiceCounts, type CountTile } from '../components/finance/InvoiceCounts'
 import { customersOwe, overdueHere } from '../lib/customersOwe'
-import { proformaState } from '../lib/proformaState'
+import { NOT_OWED_YET, proformaState } from '../lib/proformaState'
+import { owedAmount } from '../lib/outstandingByCustomer'
 import { useZohoLate, ZohoNotBookedCard } from '../components/finance/ZohoNotBooked'
 import { FreightNotRaisedCard, useFreightNotRaised } from '../components/finance/FreightNotRaised'
-import { SalesYetToMakeCard, useSalesYetToMake } from '../components/finance/SalesYetToMake'
+import { SalesYetToMakeCard, stillToBill, useSalesYetToMake } from '../components/finance/SalesYetToMake'
+import { salesNeed } from '../lib/myWork'
 import { TdsPendingCard, useTdsPending } from '../components/finance/TdsPending'
 import { ToDoLine } from '../components/finance/ToDoLine'
 import { downloadXlsx, sheetBrand } from '../lib/dsrDownload'
@@ -52,7 +57,7 @@ import { RksInvoiceReports } from '../components/invoicing/RksInvoiceReports'
 import { useSearchParams } from 'react-router-dom'
 import { DocsMissingCell } from '../components/invoicing/DocsMissing'
 import { containerShort } from '../lib/containerLabel'
-import { docsMissingFor, type DocsMissingRow } from '../lib/docsMissing'
+import { docsMissingFor, docsMissingTarget, docsTabHref, type DocsMissingRow } from '../lib/docsMissing'
 import { AgentDebitNoteDialog } from '../components/soa/AgentDebitNote'
 import { InvoiceFromInvoicing, NewInvoiceButton, PurchasesTab, type OpenInvoice } from '../components/invoicing/InvoicingNew'
 import { useBackState } from '../lib/backState'
@@ -133,19 +138,23 @@ const ALL_STATUSES = ['Draft', 'Pending approval', 'Approved', 'Zoho synced', 'E
  * (for issued sales documents) the balance still owed after receipts. "Payment awaiting approval" is no longer a step (no approvals for
  * any invoicing step), so such invoices fall in Unpaid or Part paid by their balance.
  */
-const RKS_STATUSES = ['Draft', 'Pending approval', 'Unpaid', 'Part paid', 'Overdue', 'Paid', 'Cancelled'] as const
+// kr/066: a proforma says where its approval and its money stand (proformaState), so an approved one is never called Draft
+const RKS_STATUSES = ['Draft', 'Not sent for approval', 'Pending approval', 'Rejected', 'Unpaid', 'Part paid', 'Overdue', 'Paid', 'Credit note', 'Cancelled'] as const
 type RksStatus = (typeof RKS_STATUSES)[number]
-const RKS_TONE: Record<RksStatus, string> = { Draft: 'Draft', 'Pending approval': 'Pending approval', Unpaid: 'Unpaid', 'Part paid': 'Partially paid', Overdue: 'Overdue', Paid: 'Paid', Cancelled: 'Cancelled' }
+const RKS_TONE: Record<RksStatus, string> = { Draft: 'Draft', 'Not sent for approval': 'Draft', 'Pending approval': 'Pending approval', Rejected: 'Overdue', Unpaid: 'Unpaid', 'Part paid': 'Partially paid', Overdue: 'Overdue', Paid: 'Paid', 'Credit note': 'Credit note', Cancelled: 'Cancelled' }
 function rksStatus(r: InvoiceRow, balance: number | undefined, today: string): RksStatus {
   if (r.status === 'Cancelled' || r.status === 'Void') return 'Cancelled'
   if (r.status === 'Draft') return 'Draft'
   if (r.status === 'Pending approval') return 'Pending approval'
+  if (r.type === 'AR' && r.doc_kind === 'Credit Note') return 'Credit note' // the customer does not owe it: never Unpaid or Overdue
   const total = Number(r.grand_total ?? r.total_inr ?? 0)
   if (r.status === 'Paid' || (balance !== undefined && balance <= 0.005)) return 'Paid'
   if (r.status === 'Overdue' || (r.due_date && r.due_date < today)) return 'Overdue'
   if (r.status === 'Partially paid' || (balance !== undefined && balance < total - 0.005)) return 'Part paid'
   return 'Unpaid'
 }
+/** A credit note takes away: in the list, its totals and the Excel. */
+const signOf = (r: InvoiceRow) => (r.type === 'AR' && r.doc_kind === 'Credit Note' ? -1 : 1)
 const istToday = () => new Date(Date.now() + 5.5 * 3600000).toISOString().slice(0, 10)
 /** Final decisions: the date filter (This month, Last month, a custom range), on the invoice date. */
 type DateRange = 'any' | 'this' | 'last' | 'custom'
@@ -160,7 +169,7 @@ const selectCls = 'rounded-input border border-border bg-surface px-2.5 py-1.5 t
 
 export function AccountsPage() {
   const [rows, setRows] = useState<InvoiceRow[]>([])
-  const [loading, setLoading] = useState(true)
+  const [loading, setLoading] = useState(true), [failed, setFailed] = useState(false)
   const seesNotes = useIsAdmin()
   const [notes, setNotes] = useState<InvoiceRow[]>([])
   const [editNote, setEditNote] = useState<string | null>(null)
@@ -215,7 +224,9 @@ export function AccountsPage() {
   useEffect(() => { if (companyKind === 'rks') void Promise.resolve(supabase.rpc('list_deleted_invoices')).then(({ data }) => setDeletedCount(Array.isArray(data) ? data.length : null)) }, [companyKind, hubTab])
   // RKS: what is still owed on each Tax Invoice after receipts and TDS (E1.5)
   const [bal, setBal] = useState<Map<string, number>>(new Map())
-  // Kinetic: what is still open on a proforma, only for its status: it is no invoice yet, so it is in no total and no balance here
+  // Marked Paid (or paid in Zoho) with no payment entered here: nothing is owed on it, and the list says why the payments do not add up
+  const [noReceipt, setNoReceipt] = useState<Set<string>>(new Set())
+  // What is still open on a proforma: it is no invoice yet, so under the list it stands apart from the tax invoices
   const [pfBal, setPfBal] = useState<Map<string, number>>(new Map())
   // F62: the overdue ones by the rule every screen uses, unpaid proformas too; null at the other companies or when it cannot be read
   const [late, setLate] = useState<Map<string, number> | null>(null)
@@ -228,6 +239,7 @@ export function AccountsPage() {
   const ffShipments = useDataStore((s) => s.ffShipments)
   const fetchBookings = useDataStore((s) => s.fetchBookings)
   const fetchFfShipments = useDataStore((s) => s.fetchFfShipments)
+  const noJobs = useDataStore((s) => (s.ffFailed && !s.ffShipments.length) || (kineticCo && s.bookingsFailed && !s.bookings.length))
 
   const load = useCallback(async (quiet = false) => {
     if (!quiet) setLoading(true)
@@ -239,7 +251,10 @@ export function AccountsPage() {
       .order('invoice_date', { ascending: false })
       .limit(500)
     if (activeCompanyId) query = query.eq('tenant_id', activeCompanyId)
-    const { data } = await query
+    const { data, error } = await query
+    setFailed(!!error)
+    // the rows read before stay; nothing read is never shown as nothing there
+    if (error) { setLoading(false); return }
     const list = (data as InvoiceRow[]) ?? []
     setRows(list)
     setNotes(seesNotes && companyKind === 'rks' && activeCompanyId ? (await loadAgentNotes(activeCompanyId, kineticCo)).map(noteRow) : [])
@@ -251,13 +266,15 @@ export function AccountsPage() {
       const ids = list.filter((r) => r.type === 'AR' && !(oldPaid && r.made_in_erp === false) && (r.doc_kind === 'Tax Invoice' || (r.doc_kind === 'Debit Note' && !['Draft', 'Cancelled', 'Void'].includes(String(r.status ?? ''))))).map((r) => r.id)
       if (ids.length) {
         const { data: b } = await supabase.rpc('invoice_balances', { p_ids: ids })
-        setBal(new Map(((b as { invoice_id: string; balance: number }[]) ?? []).map((x) => [x.invoice_id, Number(x.balance)])))
-      } else setBal(new Map())
+        const paid = new Set(list.filter((r) => r.status === 'Paid').map((r) => r.id)), got = ((b as { invoice_id: string; balance: number }[]) ?? []).map((x) => ({ id: x.invoice_id, left: Number(x.balance) }))
+        setBal(new Map(got.map((x) => [x.id, paid.has(x.id) ? 0 : x.left])))
+        setNoReceipt(new Set(got.filter((x) => paid.has(x.id) && x.left > 0.005).map((x) => x.id)))
+      } else { setBal(new Map()); setNoReceipt(new Set()) }
       // 1530 (change 10): the Docs missing check on each open sales proforma raised on a booking
       // 1750: at Kinetic, NVOCC proformas (booking, no freight job) too; the database answers for them once 1750 is applied
       const pf = list.filter((r) => r.type === 'AR' && r.doc_kind === 'Proforma' && (!!r.ff_shipment_id || (kineticCo && !!r.booking_id)) && !r.locked_at && !['Cancelled', 'Void'].includes(String(r.status ?? ''))).map((r) => r.id)
       setDm(pf.length ? await docsMissingFor(pf) : new Map())
-      const made = kineticCo ? list.filter((r) => r.type === 'AR' && r.doc_kind === 'Proforma' && r.made_in_erp && !r.locked_at && !['Cancelled', 'Void'].includes(String(r.status ?? ''))).map((r) => r.id) : []
+      const made = list.filter((r) => r.type === 'AR' && r.doc_kind === 'Proforma' && r.made_in_erp && !r.locked_at && !['Cancelled', 'Void'].includes(String(r.status ?? ''))).map((r) => r.id)
       setPfBal(made.length ? new Map((((await supabase.rpc('invoice_balances', { p_ids: made })).data as { invoice_id: string; balance: number }[]) ?? []).map((x) => [x.invoice_id, Number(x.balance)])) : new Map())
       // SQL 2807: Kinetic invoices (freight jobs and NVOCC bookings) go through the same approvals as RKS
       setAppr(rksCoOnly || kineticCo ? await approvalStates(list.filter((r) => r.type === 'AR' && !r.locked_at && (!r.booking_id || !!r.ff_shipment_id || kineticCo)).map((r) => r.id)) : new Map())
@@ -311,7 +328,9 @@ export function AccountsPage() {
   const hiddenTest = rows.length - rows.filter((r) => !r.is_test).length
   const rks = companyKind === 'rks'
   const today = istToday()
-  const statusOf = useCallback((r: InvoiceRow): string => r.note ? r.status : (kineticCo ? proformaState(r, pfBal.get(r.id), appr.get(r.id)?.request?.status) : null) ?? (rks ? (appr.get(r.id)?.request?.status === 'Waiting' && r.status !== 'Cancelled' ? 'Pending approval' : rksStatus(r, bal.get(r.id), today)) : r.status), [rks, bal, pfBal, kineticCo, today, appr])
+  const statusOf = useCallback((r: InvoiceRow): string => r.note ? r.status : (rks ? proformaState(r, pfBal.get(r.id), askedOf(appr, r.id), today) : null) ?? (rks ? (appr.get(r.id)?.request?.status === 'Waiting' && r.status !== 'Cancelled' ? 'Pending approval' : rksStatus(r, bal.get(r.id), today)) : r.status), [rks, bal, pfBal, today, appr])
+  // the money still to come on a proforma the customer can pay; one with no approval owes nothing yet
+  const pfLeft = useCallback((r: InvoiceRow): number | undefined => (pfBal.has(r.id) && !NOT_OWED_YET.includes(statusOf(r)) ? pfBal.get(r.id) : undefined), [pfBal, statusOf])
   const statuses = useMemo(() => (rks ? ['All', ...RKS_STATUSES, ...(notes.length ? [ON_SOA] : [])] : ['All', ...ALL_STATUSES, ...Array.from(new Set(live.map((r) => r.status))).filter((x) => !ALL_STATUSES.includes(x)).sort()]), [live, rks, notes])
   const [dFrom, dTo] = range === 'this' || range === 'last' ? monthBounds(range, today) : range === 'custom' ? [from, to] : ['', '']
 
@@ -328,7 +347,7 @@ export function AccountsPage() {
       if (dTo && (r.invoice_date ?? '').slice(0, 10) > dTo) return false
       // a tile picked above the list (the same rules the tile counts by)
       if (tile === 'raised' && !(r.type === 'AR' && r.doc_kind === 'Tax Invoice' && r.status !== 'Draft' && !['Cancelled', 'Void'].includes(r.status) && r.invoice_date >= mFrom && r.invoice_date.slice(0, 10) <= mTo)) return false
-      if (tile === 'overdue' && !(late ? late.has(r.id) : r.type === 'AR' && !['Cancelled', 'Void', 'Paid', 'Draft'].includes(r.status) && (r.status === 'Overdue' || (!!r.due_date && r.due_date < today)))) return false
+      if (tile === 'overdue' && !(late ? late.has(r.id) : r.type === 'AR' && r.doc_kind !== 'Credit Note' && !['Cancelled', 'Void', 'Paid', 'Draft'].includes(r.status) && (r.status === 'Overdue' || (!!r.due_date && r.due_date < today)))) return false
       if (tile === 'waiting' && !(r.type === 'AR' && !['Cancelled', 'Void'].includes(r.status) && !r.zoho_invoice_id && !!r.locked_at)) return false
       if (!needle) return true
       const src = sourceOf(r)
@@ -338,20 +357,21 @@ export function AccountsPage() {
   useViewCount(loading ? null : shown.length)
   // Final decisions: a totals line under the list, the filtered totals per currency (never two currencies added), Admin only
   const totals = useMemo(() => {
-    const o: Record<string, { total: number; owed: number }> = {}
+    const o: Record<string, { total: number; owed: number; pf: number }> = {}
     for (const r of shown) {
       if (r.status === 'Cancelled' || r.status === 'Void') continue
-      const t = (o[r.currency] ??= { total: 0, owed: 0 })
-      t.total += Number(r.grand_total ?? r.total_inr ?? 0)
+      const t = (o[r.currency] ??= { total: 0, owed: 0, pf: 0 })
+      t.total += signOf(r) * Number(r.grand_total ?? r.total_inr ?? 0)
       if (bal.has(r.id)) t.owed += bal.get(r.id) as number
+      t.pf += pfLeft(r) ?? 0
     }
     return Object.entries(o).sort(([a], [b]) => a.localeCompare(b))
-  }, [shown, bal])
+  }, [shown, bal, pfLeft])
 
   const zohoLate = useZohoLate()
   // Ameya (21 Dec): freight invoices due 11 days before ETA at POD and not raised yet, RKS only
   const freightDue = useFreightNotRaised(rksInvoicing)
-  const toMake = useSalesYetToMake(rksInvoicing)
+  const toMake = useSalesYetToMake(rksInvoicing), toConnect = (toMake ?? []).filter((r) => !salesNeed(r).make)
   const tdsDue = useTdsPending(rksInvoicing)
   const klBill = useKlToInvoice(kineticCo && lineOn)
 
@@ -385,8 +405,8 @@ export function AccountsPage() {
     Kind: kindOf(r),
     Tax: TREATMENT_LABEL[r.tax_treatment] ?? r.tax_treatment,
     Currency: r.currency,
-    Total: r.grand_total ?? '',
-    'Total (INR)': r.total_inr,
+    Total: r.grand_total == null ? '' : signOf(r) * r.grand_total,
+    'Total (INR)': r.total_inr == null ? '' : signOf(r) * r.total_inr,
     Status: statusOf(r),
     Zoho: r.note ? '' : zohoWord(r),
   }))
@@ -416,28 +436,31 @@ export function AccountsPage() {
   if (opened) return <InvoiceFromInvoicing key={opened.id ?? opened.docType} open={opened} onClose={() => { if (stepOpen) setOpened(null); else { const next = new URLSearchParams(sp); next.delete('invoice'); setSp(next, { replace: true }) } void load(true) }} />
   if (rksCoOnly && hubTab === 'deleted') return <Navigate to="/settings?tab=bin" replace />
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <PageHeader title={title} subtitle={companyKind === 'rks'
-          // RKS (Ameya, 21 Dec): one line in the hero; the route card below it says the rest
-          ? <ZohoLastRun />
-          : <>
-            Every invoice raised from a booking or shipment{company ? ` for ${company.name}` : ''}. Books are separate per
-            company. The accounts themselves are kept in Zoho; the ERP only raises the documents and reads their status.
-          </>} />
-        {kineticCo && canOpenHere && <Link to="/port-invoices" className="inline-flex items-center rounded-btn border border-border bg-surface px-4 py-2 text-sm font-medium text-text hover:bg-surface-head max-md:min-h-[40px]">Port invoices</Link>}
-        {editNote && <AgentDebitNoteDialog key={editNote} editId={editNote} onClose={(saved) => { setEditNote(null); if (saved) void load(true) }} />}
-        {canOpenHere && <NewInvoiceButton onNote={() => void load(true)} onOpen={setOpened} onPurchase={() => { setHubTab('purchases'); setAddBuy(true) }} />}
-        {companyKind !== 'rks' && (
-          <Button variant="ghost" size="sm" onClick={() => void load()} disabled={loading}>
-            <RefreshCw size={14} /> {loading ? 'Loading…' : 'Refresh'}
-          </Button>
-        )}
-      </div>
+    <div className="space-y-5 [@media(max-height:768px)]:space-y-3">
+      <PageHeader title={title} subtitle={companyKind === 'rks'
+        // RKS (Ameya, 21 Dec): one line in the hero; the route card below it says the rest
+        ? <ZohoLastRun />
+        : <>
+          Every invoice raised from a booking or shipment{company ? ` for ${company.name}` : ''}. Books are separate per
+          company. The accounts themselves are kept in Zoho; the ERP only raises the documents and reads their status.
+        </>}
+        actions={<>
+          {kineticCo && canOpenHere && <Link to="/port-invoices" className="inline-flex items-center rounded-btn border border-border bg-surface px-4 py-2 text-sm font-medium text-text hover:bg-surface-head max-md:min-h-[40px]">Port invoices</Link>}
+          {canOpenHere && <NewInvoiceButton onNote={() => void load(true)} onOpen={setOpened} onPurchase={() => { setHubTab('purchases'); setAddBuy(true) }} />}
+          {companyKind !== 'rks' && (
+            <Button variant="ghost" size="sm" onClick={() => void load()} disabled={loading}>
+              <RefreshCw size={14} /> {loading ? 'Loading…' : 'Refresh'}
+            </Button>
+          )}
+        </>} />
+      {editNote && <AgentDebitNoteDialog key={editNote} editId={editNote} onClose={(saved) => { setEditNote(null); if (saved) void load(true) }} />}
 
       {companyKind === 'rks' && (
         <>
-          <InvoiceCounts late={late} route={rksInvoicing} invoices={live} ffShipments={ffShipments} nvoccBookings={kineticCo ? bookings : undefined} active={tile} onPick={(t) => { setTile(t); if (t && t !== 'unbilled') setHubTab('invoices') }} />
+          {failed && rows.length > 0 && <ReadFailed old what="The invoices" again={() => load(true)} />}
+          {(failed && !rows.length) || noJobs
+            ? <Card><ReadFailed what={failed ? 'The invoices' : 'The bookings'} again={() => Promise.all([failed ? load() : null, noJobs ? fetchFfShipments() : null, noJobs ? fetchBookings() : null])} /></Card>
+            : <InvoiceCounts late={late} route={rksInvoicing} invoices={live} ffShipments={ffShipments} nvoccBookings={kineticCo ? bookings : undefined} active={tile} onPick={(t) => { setTile(t); if (t && t !== 'unbilled') setHubTab('invoices') }} />}
           <Tabs
             tabs={[
               { key: 'invoices', label: 'Invoices' },
@@ -464,18 +487,18 @@ export function AccountsPage() {
           {hubTab === 'payables' && access.can('acc.payables.view') && <PayablesPage embedded />}
           {hubTab === 'payables' && rks && access.can('acc.zoho.use') && <ZohoBillMatches />}
           {hubTab === 'reports' && (isAdmin || access.can('acc.invoices.view')) && <RksInvoiceReports />}
-          {hubTab === 'fx' && <FxRatesPage />}
+          {hubTab === 'fx' && <InTabContext.Provider value><FxRatesPage /></InTabContext.Provider>}
           {hubTab === 'zoho' && <ZohoSyncPage />}
           {hubTab === 'deleted' && <Card className="overflow-hidden"><RecycleList onRestored={() => void load()} /></Card>}
         </>
       )}
-      {companyKind !== 'rks' && (
+      {companyKind !== 'rks' && !(failed && !rows.length) && (
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <StatKpi label="Sales invoices" value={kpis.invoices} icon={<FileText size={17} />} />
         {(
           <>
-            <StatKpi label="Billed (INR)" value={money(kpis.billed)} icon={<Landmark size={17} />} />
-            <StatKpi label="Outstanding (INR)" value={money(kpis.outstanding)} icon={<Receipt size={17} />} />
+            <StatKpi label="Billed (INR)" value={owedAmount('INR', kpis.billed)} icon={<Landmark size={17} />} />
+            <StatKpi label="Outstanding (INR)" value={owedAmount('INR', kpis.outstanding)} icon={<Receipt size={17} />} />
           </>
         )}
         <StatKpi label="Not yet in Zoho" value={kpis.unsynced} icon={<Plug size={17} />} />
@@ -490,12 +513,13 @@ export function AccountsPage() {
         <ZohoNotBookedCard rows={zohoLate} />
       </>}
       {lineOn && <ToDoLine items={[
-        ...(kineticCo ? ([['freight', 'freight'], ['nvocc', 'NVOCC']] as const).map(([k, word]) => { const l = (toMake ?? []).filter((r) => (r.ff_id ? 'freight' : 'nvocc') === k)
+        ...(kineticCo ? ([['freight', 'freight'], ['nvocc', 'NVOCC']] as const).map(([k, word]) => { const l = stillToBill(toMake).filter((r) => (r.ff_id ? 'freight' : 'nvocc') === k)
           return l.length ? { key: `make-${k}`, n: l.length, text: `${word} ${l.length === 1 ? 'booking' : 'bookings'} with a vendor invoice but no sales invoice`, late: l.some((r) => r.days > 0), card: <SalesYetToMakeCard rows={l} /> } : null }) : []),
-        !kineticCo && toMake?.length ? { key: 'make', n: toMake.length, text: toMake.length === 1 ? 'sales invoice yet to be made' : 'sales invoices yet to be made', late: toMake.some((r) => r.days > 0), card: <SalesYetToMakeCard rows={toMake} /> } : null,
+        !kineticCo && stillToBill(toMake).length ? { key: 'make', n: stillToBill(toMake).length, text: stillToBill(toMake).length === 1 ? 'sales invoice yet to be made' : 'sales invoices yet to be made', late: stillToBill(toMake).some((r) => r.days > 0), card: <SalesYetToMakeCard rows={stillToBill(toMake)} /> } : null,
+        toConnect.length ? { key: 'connect', n: toConnect.length, text: `${toConnect.length === 1 ? 'booking' : 'bookings'} with line invoices to connect to a sales invoice`, late: false, card: <SalesYetToMakeCard rows={toConnect} /> } : null,
         freightDue?.rows.length ? { key: 'freight', n: freightDue.rows.length, text: freightDue.rows.length === 1 ? 'freight invoice not raised' : 'freight invoices not raised', late: freightDue.rows.some((r) => r.late > 0), card: <FreightNotRaisedCard data={freightDue} /> } : null,
         tdsDue?.length ? { key: 'tds', n: tdsDue.length, text: tdsDue.length === 1 ? 'TDS declaration pending' : 'TDS declarations pending', late: tdsDue.some((r) => r.days > 0), card: <TdsPendingCard rows={tdsDue} /> } : null,
-        zohoLate?.length ? { key: 'zoho', n: zohoLate.length, text: 'not booked in Zoho yet', late: zohoLate.some((r) => r.state === 'late'), card: <ZohoNotBookedCard rows={zohoLate} /> } : null,
+        zohoLate?.length ? { key: 'zoho', n: zohoLate.length, text: zohoLateWords(zohoLate), late: zohoLate.some((r) => r.state === 'late'), card: <ZohoNotBookedCard rows={zohoLate} /> } : null,
         klBill?.detention.length ? { key: 'detention', n: klBill.detention.length, text: klBill.detention.length === 1 ? 'NVOCC booking with detention to invoice' : 'NVOCC bookings with detention to invoice', late: true, card: <KlToInvoiceCard title="Detention still to be invoiced" rows={klBill.detention} /> } : null,
         klBill?.repairs.length ? { key: 'repairs', n: klBill.repairs.length, text: klBill.repairs.length === 1 ? 'repair to recover' : 'repairs to recover', late: false, card: <KlToInvoiceCard title="Repairs still to be invoiced" rows={klBill.repairs} /> } : null,
       ]} />}
@@ -554,6 +578,8 @@ export function AccountsPage() {
 
         {loading ? (
           <Loading />
+        ) : failed && !rows.length ? (
+          companyKind === 'rks' ? <p className="px-5 py-12 text-center text-sm text-text">The invoices could not be read just now.</p> : <ReadFailed what="The invoices" again={() => load()} />
         ) : shown.length === 0 ? (
           <div className="px-5 py-12 text-center">
             <p className="text-sm text-text">{live.length === 0 ? 'No invoices yet.' : 'No invoice matches these filters.'}</p>
@@ -575,7 +601,7 @@ export function AccountsPage() {
                 <p className="mt-1 truncate text-sm text-text">{r.party_name ?? '—'}</p>
                 <div className="mt-1 flex items-center justify-between text-xs text-text-muted">
                   <span>{fmtDate(r.invoice_date)}{src ? <> · <Link to={src.path} className="text-acc">{src.ref}</Link></> : null}</span>
-                  <span className="font-mono tabular-nums text-text">{r.currency} {money(Number(r.grand_total ?? r.total_inr))}</span>
+                  <span className="font-mono tabular-nums text-text">{r.currency} {owedAmount(r.currency, signOf(r) * Number(r.grand_total ?? r.total_inr))}</span>
                 </div>
                 <div className="mt-1.5 flex items-center gap-3">{statusBadge(r)}{mayEdit(r) && <button type="button" className="min-h-[40px] text-[13px] font-semibold text-link" onClick={() => setEditNote(r.id)}>Edit<span className="sr-only"> {r.note!.no}</span></button>}</div>
               </li>) })}
@@ -618,21 +644,26 @@ export function AccountsPage() {
                       {show('party') && <td className="px-3 py-3 text-xs text-text-2">{r.party_name ?? '—'}</td>}
                       {show('kind') && <td className="px-3 py-3 text-xs text-text-2">{kindOf(r)}</td>}
                       {show('tax') && <td className="px-3 py-3 text-xs text-text-2">{TREATMENT_LABEL[r.tax_treatment] ?? r.tax_treatment}</td>}
-                      {show('total') && <td className="px-3 py-3 text-right font-mono text-xs text-text">
-                        {r.currency} {money(Number(r.grand_total ?? r.total_inr))}
+                      {show('total') && <td className="whitespace-nowrap px-3 py-3 text-right font-mono text-xs text-text">
+                        {r.currency} {owedAmount(r.currency, signOf(r) * Number(r.grand_total ?? r.total_inr))}
                       </td>}
                       {show('status') && <td className="px-3 py-3">{statusBadge(r)}</td>}
                       {companyKind === 'rks' && show('balance') && (
                         <td className="px-3 py-3 text-right text-xs">
                           {bal.has(r.id) ? (
                             <span className="inline-flex items-center justify-end gap-2">
-                              <button className="font-mono text-link hover:underline" title="Payments on this invoice" onClick={() => setReceiptFor({ id: r.id, ref: numberShown(r) || r.id, currency: r.currency, total: Number(r.grand_total ?? r.total_inr), party: r.party_name })}>{r.currency} {money(bal.get(r.id) as number)}</button>
+                              <button className="font-mono text-link hover:underline" title="Payments on this invoice" onClick={() => setReceiptFor({ id: r.id, ref: numberShown(r) || r.id, currency: r.currency, total: Number(r.grand_total ?? r.total_inr), party: r.party_name })}>{r.currency} {owedAmount(r.currency, bal.get(r.id) as number)}</button>
                               {(bal.get(r.id) as number) > 0.005 && <button className="rounded-btn border border-line px-2 py-0.5 font-sans text-[11px] font-semibold text-heading hover:bg-surface-2" data-testid="list-paid" onClick={() => setReceiptFor({ id: r.id, ref: numberShown(r) || r.id, currency: r.currency, total: Number(r.grand_total ?? r.total_inr), party: r.party_name })}>{rksCoOnly ? 'Record payment' : 'Paid'}</button>}
                             </span>
+                          ) : (pfLeft(r) ?? 0) > 0.005 ? (
+                            <span className="inline-flex items-center justify-end gap-2" data-testid="list-pf-balance">
+                              <button className="font-mono text-link hover:underline" title="Payments on this proforma" onClick={() => setReceiptFor({ id: r.id, ref: numberShown(r) || r.id, currency: r.currency, total: Number(r.grand_total ?? r.total_inr), party: r.party_name })}>{r.currency} {owedAmount(r.currency, pfLeft(r) as number)}</button>
+                            </span>
                           ) : <span className="text-muted">—</span>}
+                          {noReceipt.has(r.id) && <span className="block whitespace-nowrap text-[11px] text-text-muted" data-testid="paid-no-receipt">No payment entered here</span>}
                         </td>
                       )}
-                      {showDocs && <td className="px-3 py-3">{r.doc_kind === 'Proforma' && r.type === 'AR' && !r.locked_at ? <DocsMissingCell row={dm.get(r.id)} /> : <span className="text-xs text-muted">—</span>}</td>}
+                      {showDocs && <td className="px-3 py-3">{r.doc_kind === 'Proforma' && r.type === 'AR' && !r.locked_at ? <DocsMissingCell row={dm.get(r.id)} to={docsTabHref(docsMissingTarget({ ffId: r.ff_shipment_id, bookingId: r.booking_id, kinetic: false }))} /> : <span className="text-xs text-muted">—</span>}</td>}
                       {show('zoho') && <td className="px-5 py-3 text-xs">
                         {r.zoho_invoice_id ? <Badge tone={STATUS_TONE[r.zoho_status ?? ''] ?? 'info'} label={zohoWord(r)} /> : <span className="text-muted">{r.note ? '—' : 'Not in Zoho'}</span>}
                       </td>}
@@ -646,7 +677,7 @@ export function AccountsPage() {
           {rks && isAdmin && totals.length > 0 && (
             <p className="border-t border-border px-5 py-2.5 text-xs text-text-muted" data-testid="invoice-totals">
               <span className="font-medium text-text">Totals of this list</span>{' '}
-              {totals.map(([cur, t]) => <span key={cur} className="ml-3 font-mono tabular-nums">{cur} {money(t.total)}{t.owed > 0.005 ? ` (owed ${money(t.owed)})` : ''}</span>)}
+              {totals.map(([cur, t]) => <span key={cur} className="ml-3 font-mono tabular-nums">{cur} {owedAmount(cur, t.total)}{t.owed > 0.005 || t.pf > 0.005 ? ` (${[t.owed > 0.005 && `owed on invoices ${owedAmount(cur, t.owed)}`, t.pf > 0.005 && `proformas still to be paid ${owedAmount(cur, t.pf)}`].filter(Boolean).join(', ')})` : ''}</span>)}
               <span className="ml-3">· cancelled left out · Admin only</span>
             </p>
           )}

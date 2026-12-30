@@ -68,7 +68,7 @@ const k = klCargo({
 })
 eq(klBoxLines(k)[0], ['GLDU2315538 20HD', 'SEAL 0089257', 'WT 24290.000', 'PKG 1'], 'a container block as on BL 542')
 const midL = klMiddleLines(k)
-eq(midL.slice(0, 8), ['3x20FT GP CONTAINER/S', 'SAID TO CONTAIN', 'SHIPPER`S LOAD STOW, WEIGH, SEAL AND COUNT', '',
+eq(midL.slice(0, 8), ['3x20\' GP CONTAINER/S', 'SAID TO CONTAIN', 'SHIPPER`S LOAD STOW, WEIGH, SEAL AND COUNT', '',
   'ZAHRA BEIGE MULTIWARE BLOCK (ALL GRADE)7967/7928/7729', '', '', 'HS CODE- 25151210'], 'the middle column as on BL 542')
 eq(midL.slice(10).join(' '), '14 FREE DAYS TO DISCHARGE AT NHAVA SHEVA & THEREAFTER DEMURRAGE / DETENTION CHARGES AS PER TARIFF /PER DAY/ PER TANK INCLUDING DAY OF VESSEL ARRIVAL CARRIER OR ITS AGENT IS NOT RESPONSIBLE FOR ACCIDENTAL LOSS/DAMAGE/THEFT OR NON DELIVERY OF CARGO', 'both clauses, word for word as on BL 542')
 eq(midL.every((l) => textWidth(l) <= KL_WRAP.goods), true, 'no line of the middle column runs into the weight column')
@@ -88,7 +88,7 @@ const [sh] = klBlSheets(snap, { label: 'DRAFT BL', originals: '' })
 eq([at(sh, 'KLSOHNSA000542').x, at(sh, 'KLSOHNSA000542').y], [442.21, 800.1], 'MTD number where BL 542 has it')
 eq([at(sh, 'LIBRA').x, at(sh, 'LIBRA').y, at(sh, '0235').x], [17.01, 518.4, 96.38], 'vessel and voyage, just under their labels')
 eq(Math.abs(at(sh, 'COLLECT').x + textWidth('COLLECT', 7, true) / 2 - 91) < 0.05, true, 'freight terms in capitals, centred under its label')
-eq([at(sh, 'GLDU2315538 20HD').y, at(sh, '3x20FT GP CONTAINER/S').y, at(sh, 'GROSS WEIGHT').y], [437, 445.5, 445.5], 'cargo block starts under its labels')
+eq([at(sh, 'GLDU2315538 20HD').y, at(sh, '3x20\' GP CONTAINER/S').y, at(sh, 'GROSS WEIGHT').y], [437, 445.5, 445.5], 'cargo block starts under its labels')
 eq(Math.abs(at(sh, 'OOLU1613832 20HD').y - (437 - 10 * 8.505)) < 0.05, true, 'third container block, same spacing as BL 542')
 eq([at(sh, 'GLDU2315538 20HD').bold, at(sh, 'SEAL 0089257').bold], [true, undefined], 'container number bold, details regular')
 eq(at(sh, 'DRAFT BL').color, '#FF0000', 'red type label')

@@ -23,7 +23,7 @@ import { MdFact, MdFacts, MdNote, MdWait } from './MdRow'
  * One thing can be done here: the release of the House BL or the DO before payment, with a reason, by the same card and the same rule as on the booking (KlReleaseGate, SQL 3521);
  * a missing paper is never offered. Admins only: the money comes from a function that refuses anybody else.
  */
-interface Bill { id: string; no: string; kind: string; type: string | null; currency: string; owed: number; late: number }
+interface Bill { id: string; no: string; kind: string; type: string | null; currency: string; owed: number; late: number; /** a proforma with no approval (SQL 4032): not owed yet */ hold?: string | null }
 interface Money {
   ref: string; customer: string | null; pol: string | null; pod: string | null; final: string | null; vessel: string | null; size: string | null; qty: number; /** as booked, per type: 1 × 20GP + 1 × 40HC (SQL 3761) */ boxes?: string | null
   bills: Bill[]; buys: { id: string; no: string | null; vendor: string | null; currency: string; total: number | null }[]
@@ -82,7 +82,7 @@ function Glance({ id }: { id: string }) {
   )
   const pdf = (d: DocToOpen) => <button type="button" className={link} aria-label={`Open the PDF of ${d.title}`} onClick={() => setDoc(d)}>PDF</button>
   const list = boxes ?? [], over = list.filter((b) => !b.back && (b.over ?? 0) > 0), left = list.filter((b) => !b.back), due = left.map((b) => b.last_day).filter((d): d is string => !!d).sort()[0]
-  const owed = [...m.bills.reduce((a, b) => a.set(b.currency, (a.get(b.currency) ?? 0) + b.owed), new Map<string, number>())].filter(([, v]) => v > 0)
+  const owed = [...m.bills.filter((b) => !b.hold).reduce((a, b) => a.set(b.currency, (a.get(b.currency) ?? 0) + b.owed), new Map<string, number>())].filter(([, v]) => v > 0)
   const terms = g.terms ? `${g.terms}, ${g.agent_collects ? 'the agent collects' : 'we collect'}` : null
   return (
     <OpsPage title={m.ref} sub={[m.customer || 'Customer not set', `${m.pol || 'POL'} → ${m.final || m.pod || 'POD'}`, m.vessel, m.boxes || (m.qty ? `${m.qty} × ${m.size ?? 'containers'}` : '')].filter(Boolean).join(' · ')} actions={actions}>
@@ -113,7 +113,7 @@ function Glance({ id }: { id: string }) {
           <MdFacts>
             <MdFact k="Customer owes"><b className={`text-[15px] font-bold tabular-nums ${owed.length ? 'text-danger' : ''}`}>{!m.bills.length ? 'Not invoiced yet' : owed.length ? owed.map(([c, v]) => cash(c, v)).join(' + ') : inr(0)}</b></MdFact>
             {m.bills.map((i) => <MdFact key={i.id} k={<>{TYPE[i.type ?? ''] ?? i.kind}<span className="block text-[12px]">{i.no}{i.kind === 'Proforma' ? ', proforma' : ''}</span></>}>
-              {i.owed > 0 ? <Pill tone={i.late ? 'danger' : 'warn'}>{cash(i.currency, i.owed)} {i.late ? `· ${plural(i.late, 'day')} late` : 'to pay'}</Pill> : <Pill tone="ok">Paid</Pill>}{pdf({ kind: 'sale', id: i.id, title: `${i.kind} ${i.no}`, sub: m.customer ?? undefined })}</MdFact>)}
+              {i.hold && i.owed > 0 ? <Pill tone="muted">{i.hold}</Pill> : i.owed > 0 ? <Pill tone={i.late ? 'danger' : 'warn'}>{cash(i.currency, i.owed)} {i.late ? `· ${plural(i.late, 'day')} late` : 'to pay'}</Pill> : <Pill tone="ok">Paid</Pill>}{pdf({ kind: 'sale', id: i.id, title: `${i.kind} ${i.no}`, sub: m.customer ?? undefined })}</MdFact>)}
             {m.buys.map((b) => <MdFact key={b.id} k={<>Line or vendor invoice<span className="block break-all text-[12px]">{[b.vendor, b.no].filter(Boolean).join(' · ')}</span></>}>{b.total !== null && <span className="tabular-nums">{cash(b.currency, b.total)}</span>}{pdf({ kind: 'buy', id: b.id, title: b.no || 'Line or vendor invoice', sub: b.vendor ?? undefined })}</MdFact>)}
             <MdFact k="Sell">{m.sell.length ? <span className="tabular-nums">{m.sell.map((x) => cash(x.currency, x.amount)).join(' + ')}</span> : <Pill tone="danger">Not entered</Pill>}</MdFact>
             {m.slot.length ? m.slot.map((x) => <MdFact key={`${x.type}${x.partner}`} k={<>Slot cost, {x.type}{x.partner ? <span className="block text-[12px]">{x.partner}</span> : null}</>}><span className="tabular-nums">{x.boxes} × {cash(x.currency, x.rate)}</span></MdFact>) : <MdFact k="Slot cost"><Pill tone="danger">Not entered</Pill></MdFact>}

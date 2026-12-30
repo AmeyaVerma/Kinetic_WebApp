@@ -5,6 +5,7 @@ import { Card, CardHeader } from '../../components/ui/Card'
 import { Button } from '../../components/ui/Button'
 import { Field, TextInput } from '../../components/ui/Field'
 import { supabase } from '../../lib/supabaseClient'
+import { masterSaveError } from '../../lib/masterSaveError'
 import { CountrySelect } from '../../components/ui/GeoPicker'
 import { BackLink } from '../../components/ui/BackLink'
 
@@ -38,7 +39,7 @@ export function AddAirPortPage() {
       .single()
     setSaving(false)
     if (err || !data) {
-      setError(err?.message ?? 'Could not create air port.')
+      setError(await masterSaveError(err, 'Could not create air port.', { table: 'air_ports', code }))
       return
     }
     navigate(`/master/ports/air-ports/${data.id}`)

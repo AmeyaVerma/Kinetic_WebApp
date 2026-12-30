@@ -13,6 +13,7 @@ import { canReleaseDo } from '../../lib/doRelease'
 import { useCompanyReport } from '../ops/useCompanyReport'
 import { loadBookings, loadFreeDays, type FreeRow, type OpsBooking } from '../ops/data'
 import { fmtDay, inr, plural } from '../ops/format'
+import { retiredMark } from '../../lib/holdReasons'
 import { DocPdf, type DocToOpen } from './DocPdf'
 import { MdFact, MdFacts, MdNote, MdWait } from './MdRow'
 import { InvoiceMatch } from './InvoiceMatch'
@@ -54,14 +55,13 @@ export function BookingGlance() {
 
   const back = () => { if ((window.history.state as { idx?: number } | null)?.idx) nav(-1); else nav('/freight') }
   const closeRelease = useCallback(() => setRelease(false), []), readAgain = useCallback(() => setAgain((n) => n + 1), [])
-  const actions = <div className="flex flex-wrap gap-2">
-    <button type="button" className="ops-btn" onClick={back}><ArrowLeft size={15} aria-hidden="true" />Back</button>
-    {ship && <Link className="ops-btn no-underline" to={`/freight/${ship.id}?full=1`} data-testid="open-full">Open full booking</Link>}
-  </div>
+  const full = (ref: string) => <Link className="ops-btn no-underline" to={`/freight/${encodeURIComponent(ref)}?full=1`} data-testid="open-full">Open full booking</Link>
+  const back1 = <button type="button" className="ops-btn" onClick={back}><ArrowLeft size={15} aria-hidden="true" />Back</button>
+  const actions = <div className="flex flex-wrap gap-2">{back1}{ship ? full(ship.ref) : other && !retiredMark(other.holdReason) ? full(other.ref) : null}</div>
 
   if (!ship) return (
     <OpsPage title={other?.ref ?? 'Booking'} sub={other ? [other.customer, `${other.pol || 'POL'} → ${other.pod || 'POD'}`].filter(Boolean).join(' · ') : undefined} actions={actions}>
-      <Card>{!lost || (report && other === undefined) ? <MdWait /> : <MdNote>{report === null ? 'The booking could not be read just now. Reload to try again.' : other?.cancelled ? 'This booking is cancelled.' : other ? 'This booking is not in the Company report, so there is nothing more to show here.' : 'This booking was not found.'} <Link to="/freight" className="font-semibold text-link hover:underline">All bookings</Link></MdNote>}</Card>
+      <Card>{!lost || (report && other === undefined) ? <MdWait /> : <MdNote>{report === null ? 'The booking could not be read just now. Reload to try again.' : other?.cancelled ? 'This booking is cancelled.' : other?.onHold && retiredMark(other.holdReason) === 'Number free to reuse' ? 'Number free to reuse. The booking on it was given up, so there is nothing to do here until the number is used again.' : other ? 'This booking is not in the Company report, so there is nothing more to show here.' : 'This booking was not found.'} <Link to="/freight" className="font-semibold text-link hover:underline">All bookings</Link></MdNote>}</Card>
     </OpsPage>
   )
   const s = ship, g = glanceOf(report!, s, free ?? [])
@@ -82,6 +82,7 @@ export function BookingGlance() {
           </MdFacts>
         </Card>
         <Card title="Shipment"><Shipment s={s} g={g} today={report!.today} reading={free === undefined} onRelease={admin && canReleaseDo(s) ? () => setRelease(true) : undefined} /></Card>
+        <Card title="Containers"><Containers id={s.id} n={s.n} /></Card>
         <Bk><AgentRatesSection key={again} card shipmentDbId={s.id} /></Bk>
       </div>
       <div className="mt-3"><InvoiceMatch ff={s.id} again={again} onOpen={setDoc} /></div>
@@ -89,6 +90,52 @@ export function BookingGlance() {
       <DocPdf doc={doc} onClose={() => setDoc(null)} />
     </OpsPage>
   )
+}
+
+/** Where one container stands: the last date typed for it. */
+interface Box { no: string; size: string; where: string }
+const LAST: [string, string][] = [['empty_return_on', 'Empty returned'], ['cfs_out_on', 'Out of CFS'], ['cfs_in_on', 'In CFS'], ['fpod_out_on', 'Out of the final port'], ['fpod_in_on', 'At the final port'], ['port_out_on', 'Out of port'],
+  ['port_in_on', 'In port'], ['discharged_on', 'Discharged'], ['sailed_on', 'Sailed'], ['gate_in_on', 'Gated in'], ['stuffed_on', 'Stuffed'], ['empty_pickup_on', 'Empty picked up'], ['picked_up_on', 'Picked up']]
+/** The MD reads each container and the customer's contact here, as on the NVOCC page, instead of only "3 of 10 empty returned". */
+function Containers({ id, n }: { id: string; n: number }) {
+  const [boxes, setBoxes] = useState<Box[] | null | undefined>(undefined)
+  useEffect(() => {
+    let on = true
+    void Promise.resolve(supabase.from('ff_containers').select(`container_no, size_type, ${LAST.map(([c]) => c).join(', ')}`).eq('ff_shipment_id', id).order('container_no')).then(({ data, error }) => {
+      if (!on) return
+      setBoxes(error ? null : ((data ?? []) as unknown as Record<string, string | null>[]).map((r) => { const l = LAST.find(([c]) => r[c]); return { no: r.container_no ?? 'No number yet', size: r.size_type ?? '', where: l ? `${l[1]} ${fmtDay(r[l[0]])}` : 'No date yet' } }))
+    }, () => { if (on) setBoxes(null) })
+    return () => { on = false }
+  }, [id])
+  if (boxes === undefined) return <MdWait />
+  if (boxes === null) return <MdNote>The containers could not be read just now.</MdNote>
+  if (!boxes.length) return <MdNote>{n ? `${plural(n, 'container')} booked, no numbers yet.` : 'No containers yet.'}</MdNote>
+  return <>
+    <MdFacts>{boxes.slice(0, 12).map((b, i) => <MdFact key={`${b.no}${i}`} k={<span className="tabular-nums">{b.no}{b.size ? <span className="block text-[12px]">{b.size}</span> : null}</span>}><span className="text-right text-[13px]">{b.where}</span></MdFact>)}</MdFacts>
+    {boxes.length > 12 && <p className="border-t border-border px-5 py-2.5 text-[12px] text-text-muted max-md:px-4">And {boxes.length - 12} more, on the full booking.</p>}
+  </>
+}
+
+/** Who to call or write to at the customer, with the way to the customer's page. */
+function Contact({ id }: { id: string }) {
+  const [c, setC] = useState<{ party: string; phone: string; email: string } | null>(null)
+  useEffect(() => {
+    let on = true
+    void (async () => {
+      const { data: f } = await supabase.from('ff_shipments').select('booking_party_id').eq('id', id).maybeSingle()
+      const party = (f as { booking_party_id: string | null } | null)?.booking_party_id
+      if (!party) return
+      const { data } = await supabase.from('parties').select('phone, email').eq('id', party).maybeSingle()
+      const p = data as { phone: string | null; email: string | null } | null
+      if (on) setC({ party, phone: p?.phone?.trim() ?? '', email: p?.email?.trim() ?? '' })
+    })().catch(() => undefined)
+    return () => { on = false }
+  }, [id])
+  if (!c) return null
+  return <MdFact k="Customer's contact"><span className="min-w-0 break-words text-right">
+    {c.phone && <a className="block text-link hover:underline" href={`tel:${c.phone.replace(/[^+\d]/g, '')}`}>{c.phone}</a>}
+    {c.email && <a className="block break-all text-link hover:underline" href={`mailto:${c.email}`}>{c.email}</a>}
+    <Link className="block text-[13px] text-link hover:underline" to={`/customers/${c.party}`}>{c.phone || c.email ? 'Open the customer' : 'Not in the master. Open the customer'}</Link></span></MdFact>
 }
 
 function Shipment({ s, g, today, reading, onRelease }: { s: Ship; g: ReturnType<typeof glanceOf>; today: string; reading: boolean; onRelease?: () => void }) {
@@ -103,9 +150,10 @@ function Shipment({ s, g, today, reading, onRelease }: { s: Ship; g: ReturnType<
       <MdFact k="Freight terms on the MBL">{s.mbl_t || <Pill tone="warn">Not set</Pill>}</MdFact>
       <MdFact k="HBL">{s.hbl || <span className="text-text-muted">Not yet</span>}</MdFact>
       <MdFact k="MBL">{s.mbl || <span className="text-text-muted">Not yet</span>}</MdFact>
+      <Contact id={s.id} />
       {s.type === 'Import' ? <>
-        <MdFact k="Release BL">{s.bl ? `Received ${fmtDay(s.bl)}` : s.blOk ? 'Received' : s.agentHold ? <Pill tone="danger">On hold by agent</Pill> : 'Not received'}</MdFact>
-        <MdFact k="DO">{s.doOut ? `Released ${fmtDay(s.doOut)}` : s.doIn ? `Received ${fmtDay(s.doIn)}, not released` : 'Not received'}
+        <MdFact k="Release BL">{s.bl ? `Received ${fmtDay(s.bl)}` : s.doIn ? 'Received' : s.doOut ? 'Not marked received' : s.agentHold ? <Pill tone="danger">On hold by agent</Pill> : 'Not received'}</MdFact>
+        <MdFact k="DO">{s.doOut ? `Released ${fmtDay(s.doOut)}` : s.doIn ? `Received ${fmtDay(s.doIn)}, not released` : 'Not received'}{s.doOut && !s.doIn && <span className="block text-[12px] text-danger">Not marked received from the line</span>}
           {onRelease && <button type="button" className="inline-flex min-h-9 items-center rounded-btn bg-accent px-3.5 text-[13px] font-semibold text-accent-ink max-md:min-h-10" onClick={onRelease}>Release DO</button>}</MdFact>
         {arrived && <MdFact k="Containers">{g.back} of {s.n} empty returned</MdFact>}
         {arrived && g.out > 0 && <MdFact k="Last free day">{reading ? <span className="shimmer block h-4 w-24 rounded-chip" /> : g.lastDay && left !== null ? <Pill tone={left < 0 ? 'danger' : left <= 5 ? 'warn' : 'muted'}>{fmtDay(g.lastDay)}, {left < 0 ? `${plural(-left, 'day')} late` : left === 0 ? 'today' : plural(left, 'day')}</Pill> : <span className="text-text-muted">Not known</span>}</MdFact>}

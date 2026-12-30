@@ -64,7 +64,7 @@ export const arrivedText = (r: Pick<SoaRow, 'arrived' | 'eta'>) => (r.arrived ? 
 
 /* ── the files: a workbook is a list of sheets, a sheet is a table with some lines above and below it; the PDF prints the same tables ── */
 export interface FileCol { label: string; num?: boolean; w: number }
-export interface FileSheet { name: string; cols: FileCol[]; rows: (string | number | null)[][]; total?: (string | number | null)[]; foot?: [string, number][] }
+export interface FileSheet { name: string; cols: FileCol[]; rows: (string | number | null)[][]; total?: (string | number | null)[]; foot?: [string, number][]; /** the currency in the heading of this table when it is not the statement's own */ currency?: string }
 
 const entryRows = (list: SoaEntry[]) => list.map((e) => [e.asked_on ? dmy(e.asked_on) : '', e.ref ?? '', e.what, e.amount])
 const netLines = (s: SoaSheet): [string, number][] => {

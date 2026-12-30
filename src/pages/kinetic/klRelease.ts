@@ -62,17 +62,18 @@ export async function decideRelease(id: string, approve: boolean, by: string, re
 export interface KlBl {
   id: string; blNumber: string | null; role: string; blType: string; printMode: string | null; status: string; lifecycle: string; version: number
   createdAt: string; bookingId: string; bookingRef: string; customer: string | null; direction: string; vessel: string | null; pod: string | null
-  eta: string | null; manifestKind: string | null; manifestRef: string | null; manifestDate: string | null; manifestStatus: string | null; manifestFiledBy: string | null
+  etd: string | null; eta: string | null; manifestKind: string | null; manifestRef: string | null; manifestDate: string | null; manifestStatus: string | null; manifestFiledBy: string | null
+  /** the booking's own numbers, printed where the BL has none yet */ hblNo?: string | null; igmNo?: string | null; igmDate?: string | null
 }
 type RawBl = {
   id: string; bl_number: string | null; role: string; bl_type: string; print_mode: string | null; status: string; lifecycle: string | null; version: number | null
   created_at: string; booking_id: string; manifest_kind: string | null; manifest_ref: string | null; manifest_date: string | null; manifest_status: string | null; manifest_filed_by: string | null
-  bookings: { booking_ref: string; booking_party_name: string | null; consignee: string | null; direction: string; vessel_name: string | null; voyage_no: string | null; pod: string | null; eta: string | null; module: string } | null
+  bookings: { hbl_no: string | null; igm_no: string | null; igm_date: string | null; booking_ref: string; booking_party_name: string | null; consignee: string | null; direction: string; vessel_name: string | null; voyage_no: string | null; pod: string | null; etd: string | null; eta: string | null; module: string } | null
 }
 
 export async function loadKlBls(): Promise<{ bls: KlBl[]; error: string | null }> {
   const { data, error } = await supabase.from('bls')
-    .select('id, bl_number, role, bl_type, print_mode, status, lifecycle, version, created_at, booking_id, manifest_kind, manifest_ref, manifest_date, manifest_status, manifest_filed_by, bookings!inner(booking_ref, booking_party_name, consignee, direction, vessel_name, voyage_no, pod, eta, module)')
+    .select('id, bl_number, role, bl_type, print_mode, status, lifecycle, version, created_at, booking_id, manifest_kind, manifest_ref, manifest_date, manifest_status, manifest_filed_by, bookings!inner(booking_ref, booking_party_name, consignee, direction, vessel_name, voyage_no, pod, etd, eta, module, hbl_no, igm_no, igm_date)')
     .eq('bookings.module', 'nvocc').order('created_at', { ascending: false }).limit(500)
   if (error) return { bls: [], error: error.message }
   const bls = ((data ?? []) as unknown as RawBl[]).filter((r) => r.bookings).map((r) => {
@@ -81,8 +82,9 @@ export async function loadKlBls(): Promise<{ bls: KlBl[]; error: string | null }
       id: r.id, blNumber: r.bl_number, role: r.role, blType: r.bl_type, printMode: r.print_mode, status: r.status, lifecycle: r.lifecycle ?? 'Draft',
       version: r.version ?? 1, createdAt: r.created_at, bookingId: r.booking_id, bookingRef: b.booking_ref,
       customer: b.direction === 'Import' ? (b.consignee ?? b.booking_party_name) : b.booking_party_name, direction: b.direction,
-      vessel: [b.vessel_name, b.voyage_no].filter(Boolean).join(' ') || null, pod: b.pod, eta: b.eta,
+      vessel: [b.vessel_name, b.voyage_no].filter(Boolean).join(' ') || null, pod: b.pod, etd: b.etd, eta: b.eta,
       manifestKind: r.manifest_kind, manifestRef: r.manifest_ref, manifestDate: r.manifest_date, manifestStatus: r.manifest_status, manifestFiledBy: r.manifest_filed_by,
+      hblNo: b.hbl_no, igmNo: b.igm_no, igmDate: b.igm_date,
     }
   })
   return { bls, error: null }
@@ -200,8 +202,8 @@ export async function loadDo(bookingId: string): Promise<KlDo | null> {
 /** One IGM line per HBL, as a CSV the surveyor can load. The ICEGATE flat file layout is a placeholder (question in KINETIC_NOTES). */
 export function igmRows(bls: KlBl[]): Record<string, string>[] {
   return bls.map((b, i) => ({
-    'Line no': String(i + 1), 'HBL no': b.blNumber ?? '', Booking: b.bookingRef, Consignee: b.customer ?? '', Vessel: b.vessel ?? '', 'Port of discharge': b.pod ?? '',
-    'Line IGM no': b.manifestRef ?? '', 'IGM date': b.manifestDate ?? '',
+    'Line no': String(i + 1), 'HBL no': b.blNumber || b.hblNo || '', Booking: b.bookingRef, Consignee: b.customer ?? '', Vessel: b.vessel ?? '', 'Port of discharge': b.pod ?? '',
+    'Line IGM no': b.manifestRef || b.igmNo || '', 'IGM date': (b.manifestRef ? b.manifestDate : b.igmDate) ?? '',
   }))
 }
 

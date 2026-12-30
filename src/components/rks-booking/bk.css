@@ -37,6 +37,8 @@
 .bk-accent { color: var(--bk-accent); }
 .bk-danger { color: var(--bk-danger); }
 .bk-warning { color: var(--bk-warning); }
+/* amber on every company theme (--warning is red at RKS and Kinetic): a slip to look at, not an error */
+.bk-amber { color: var(--chip-customs-fg, var(--bk-warning)); }
 .bk-success { color: var(--bk-success); }
 .bk-info { color: var(--bk-info); }
 .bk-link { color: var(--bk-accent); cursor: pointer; }

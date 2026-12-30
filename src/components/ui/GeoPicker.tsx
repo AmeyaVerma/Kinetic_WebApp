@@ -89,8 +89,8 @@ export function CountryPill({ label = 'Country', value, onChange, disabled, hint
   return <EditableSelectPill label={label} value={value ?? ''} options={['', ...names]} onChange={onChange} disabled={disabled} hint={hint} />
 }
 
-export function StatePill({ label = 'State', country, value, onChange, fallbackCountry, disabled, hint }: { label?: string; country: string | null | undefined; value: string | null | undefined; onChange: (v: string) => unknown; fallbackCountry?: string; disabled?: boolean; hint?: string }) {
+export function StatePill({ label = 'State', country, value, onChange, fallbackCountry, disabled, hint, check }: { label?: string; country: string | null | undefined; value: string | null | undefined; onChange: (v: string) => unknown; fallbackCountry?: string; disabled?: boolean; hint?: string; check?: (v: string) => string | null }) {
   const states = useStatesOf(country, fallbackCountry)
-  if (!states || states.length === 0) return <EditableTextPill label={label} value={value ?? ''} onChange={onChange} disabled={disabled} hint={hint} />
-  return <EditableSelectPill label={label} value={canonicalState(states, value)} options={['', ...states]} onChange={onChange} disabled={disabled} hint={hint} />
+  if (!states || states.length === 0) return <EditableTextPill label={label} value={value ?? ''} onChange={onChange} disabled={disabled} hint={hint} check={check} />
+  return <EditableSelectPill label={label} value={canonicalState(states, value)} options={['', ...states]} onChange={onChange} disabled={disabled} hint={hint} check={check} />
 }

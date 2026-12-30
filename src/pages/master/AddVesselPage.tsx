@@ -5,6 +5,7 @@ import { Card, CardHeader } from '../../components/ui/Card'
 import { Button } from '../../components/ui/Button'
 import { Field, TextInput } from '../../components/ui/Field'
 import { supabase } from '../../lib/supabaseClient'
+import { masterSaveError } from '../../lib/masterSaveError'
 import { useCurrentUser } from '../../store/useAuthStore'
 import { useAccess } from '../../lib/access'
 import { VoyageSection } from '../../components/masters/VoyageSection'
@@ -136,7 +137,7 @@ export function AddVesselPage() {
       : await supabase.rpc('rks_master_add', { p_table: 'vessels', p_values: Object.fromEntries(Object.entries(row).filter(([, v]) => v !== null)) })
     setSaving(false)
     if (err || !data) {
-      setError(err?.message ?? 'Could not create vessel.')
+      setError(await masterSaveError(err, 'Could not create vessel.'))
       return
     }
     setVessel(rowToVessel(data))

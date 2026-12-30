@@ -23,21 +23,23 @@ export function useAdminOr(...keys: string[]): boolean {
 export { LockPage } from '../ui/LockPage'
 export { AdminOnlyTag as AdminTag } from '../ui/AdminOnlyTag'
 
+/** The minus stands before the sign (-₹5,000), as on the other lists; an amount that rounds to nothing has none. */
+const signed = (v: number, sym: string, n: string) => (v < 0 && /[1-9]/.test(n) ? '-' : '') + sym + n
 /** INR with Indian grouping: ₹2,84,500 */
 export function inr(n: number | null | undefined, decimals = 0): string {
   const v = Number.isFinite(Number(n)) ? Number(n) : 0
-  return '₹' + v.toLocaleString('en-IN', { minimumFractionDigits: decimals, maximumFractionDigits: decimals })
+  return signed(v, '₹', Math.abs(v).toLocaleString('en-IN', { minimumFractionDigits: decimals, maximumFractionDigits: decimals }))
 }
 /** USD: $5,625 */
 export function usd(n: number | null | undefined, decimals = 0): string {
   const v = Number.isFinite(Number(n)) ? Number(n) : 0
-  return '$' + v.toLocaleString('en-US', { minimumFractionDigits: decimals, maximumFractionDigits: decimals })
+  return signed(v, '$', Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: decimals, maximumFractionDigits: decimals }))
 }
 const SYM: Record<string, string> = { INR: '₹', USD: '$', EUR: '€', GBP: '£', AED: 'AED ', SGD: 'S$' }
 export function amountIn(currency: string, n: number | null | undefined, decimals = 2): string {
   const v = Number.isFinite(Number(n)) ? Number(n) : 0
   const loc = currency === 'INR' ? 'en-IN' : 'en-US'
-  return (SYM[currency] ?? currency + ' ') + v.toLocaleString(loc, { minimumFractionDigits: decimals, maximumFractionDigits: decimals })
+  return signed(v, SYM[currency] ?? currency + ' ', Math.abs(v).toLocaleString(loc, { minimumFractionDigits: decimals, maximumFractionDigits: decimals }))
 }
 
 /** Today in India as YYYY-MM-DD. */

@@ -15,7 +15,7 @@ import {
 import { downloadPdf, downloadXlsx, sheetBrand, type SheetSpec } from '../../lib/dsrDownload'
 import { useCompanyBrand } from '../../lib/useCompanyBrand'
 import { useAuthStore } from '../../store/useAuthStore'
-import { fmtDate } from '../../lib/dates'
+import { fmtDate, istDay } from '../../lib/dates'
 import { DsrArrivalSheets } from './DsrArrivalSheets'
 import { ScreenView } from './ScreenView'
 import { useAccess } from '../../lib/access'
@@ -124,7 +124,7 @@ function DsrGrid({ kind }: { kind: 'import' | 'export' | 'both' }) {
   const withSr = (s: SheetSpec): SheetSpec => ({ ...s, cols: [{ label: 'Sr', group: '' }, ...s.cols], rows: s.rows.map((r, i) => [String(i + 1), ...r]) })
   const run = async (fn: typeof downloadXlsx, ext: string) => {
     setMsg('')
-    const m = await fn(withSr(spec()), `${kind}-dsr-${new Date().toISOString().slice(0, 10)}.${ext}`)
+    const m = await fn(withSr(spec()), `${kind}-dsr-${istDay(new Date())}.${ext}`)
     if (m) setMsg(m)
   }
 

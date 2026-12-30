@@ -3,7 +3,7 @@ import { Button } from '../ui/Button'
 import { TextInput } from '../ui/Field'
 import { supabase } from '../../lib/supabaseClient'
 
-export interface StepDate { step_code: string; step_date: string | null; note: string | null; choice: string | null; party: string | null; utr: string | null; version: number }
+export interface StepDate { step_code: string; step_date: string | null; note: string | null; choice: string | null; party: string | null; utr: string | null; version: number; /** 'Upload': the day its file came in, never a planned date */ source?: string | null }
 export interface Cont { id: string; container_no: string | null; [k: string]: string | null }
 
 

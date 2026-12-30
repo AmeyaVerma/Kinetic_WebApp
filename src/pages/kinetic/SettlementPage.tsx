@@ -25,7 +25,7 @@ import { NotSwitchedOn } from './KlState'
 import { klRpc } from './klRelease'
 import { CopyButtons } from '../soa/RksSoaPage'
 import { useFeature } from '../../lib/features'
-import { loadAgents, loadAgreements, loadOurCopy, loadSettlements, loadSoaSheet, type AgentLite, type SettlementRow } from './klAgency'
+import { loadAgents, loadAgentsOverview, loadAgreements, loadOurCopy, loadSettlements, loadSoaSheet, type AgentLite, type SettlementRow } from './klAgency'
 import { STATUS_WORD, amt, boxText, dmy, missingRates, monthName, ourSoaFiles, owes, rowsOf, soaFiles, sums, type KlSoaLine, type KlSoaRow, type KlSoaSheet, type SoaStatus } from './klSoa'
 
 /**
@@ -151,7 +151,7 @@ function StartModal({ agents, first, agent: given, month: gm, onClose, onDone }:
 }
 
 /* ── one statement ──────────────────────────────────────────────────────────────────────────────────────────────────────── */
-type Ask = { kind: 'price' | 'accept' | 'reply' | 'answer'; line: KlSoaLine } | { kind: 'add' | 'pay' | 'finalise' } | { kind: 'undo'; group: string } | null
+type Ask = { kind: 'price' | 'accept' | 'reply' | 'answer'; line: KlSoaLine } | { kind: 'add' | 'pay' | 'finalise' | 'send' } | { kind: 'undo'; group: string } | null
 
 export function SettlementDetailPage() {
   const admin = useIsAdminView()
@@ -165,6 +165,8 @@ export function SettlementDetailPage() {
   const [ask, setAsk] = useState<Ask>(null)
   const [busy, setBusy] = useState(false)
   const ourOn = useFeature('nv_profit')
+  const portal = useAgentPortalOn()
+  const [logins, setLogins] = useState<number | null>(null) // portal logins of this agent; -1 = could not be read
 
   const load = useCallback(async () => {
     const r = await loadSoaSheet(id)
@@ -211,7 +213,8 @@ export function SettlementDetailPage() {
       else await openSoaPdf(name, { title: 'STATEMENT OF ACCOUNT', sub: warn[0] ?? `${agent} · ${title}`, refs: [['Statement', s.ref], ['Month', title], ['Status', STATUS_WORD[s.status]], ...rateRefs(s)], sheets, draft, foot: `Statement of account · ${title}`, currency: s.currency })
     } catch (e) { setMsg({ ok: false, text: e instanceof Error ? e.message : 'The file could not be made.' }) }
   }
-  const main = draft ? <Button className={tap} disabled={busy || red > 0 || !live.length} why={red ? 'Price the red lines first' : 'There are no lines yet'} onClick={() => void act('kl_settlement_send', { p_settlement: s.id }, `Sent. ${agent} sees it on the portal and agrees or disputes each line.`)}>Send to agent</Button>
+  const onPortal = portal && (logins ?? 0) > 0
+  const main = draft ? <Button className={tap} disabled={busy || red > 0 || !live.length} why={red ? 'Price the red lines first' : 'There are no lines yet'} onClick={() => { setLogins(null); setAsk({ kind: 'send' }); void loadAgentsOverview().then((o) => setLogins(o.missing ? -1 : o.rows.get(s.agent.id)?.portalUsers ?? 0), () => setLogins(-1)) }}>Send to agent</Button>
     : s.status === 'sent' ? <Button className={tap} disabled={busy || disputed.length > 0} why="Settle the disputed lines first" onClick={() => setAsk({ kind: 'finalise' })}>Finalise</Button>
     : s.status === 'finalised' ? <Button className={tap} disabled={busy} onClick={() => setAsk({ kind: 'pay' })}>Record a payment</Button> : null
 
@@ -222,7 +225,7 @@ export function SettlementDetailPage() {
         subtitle={<>{s.ref} · by booking date · {s.currency}{s.agreements.length ? ` · agreement ${s.agreements.map((a) => `${a.ref} (${a.port})`).join(', ')}` : ''}{s.sent_at ? ` · sent ${fmtDate(s.sent_at)}` : ''}</>}
         actions={<>{ourOn && <CopyButtons label="Our copy" title="With slot cost and margin. Not for the agent." onPick={(k) => file(k, true)} />}<CopyButtons label="Agent's copy" title="Without slot cost or margin" onPick={(k) => file(k)} />{main}</>} />
       {msg && <p role={msg.ok ? 'status' : 'alert'} className={`rounded-card border bg-surface px-4 py-2.5 text-fs-body ${msg.ok ? 'border-border text-text' : 'border-border text-danger'}`}>{msg.text}</p>}
-      <AgentDueNote agentId={s.agent.id} tick={busy ? 0 : s.lines.length + b.left} />
+      <AgentDueNote agentId={s.agent.id} except={s.id} tick={busy ? 0 : s.lines.length + b.left} />
 
       {draft && rates.map((c) => <FxAsk key={c} cur={c} to={s.currency} busy={busy} onSave={(v) => act('kl_settlement_set_fx', { p_settlement: s.id, p_currency: c, p_rate: v }, `1 ${s.currency} = ${v} ${c}. The lines are worked out again.`)} />)}
       {draft && red > 0 && <Note>{red} line{red === 1 ? ' is' : 's are'} not counted yet, shown in red on the detailed sheet. {rates.length ? 'Type the rate above, or price' : 'Price'} or take {red === 1 ? 'it' : 'them'} off before sending.</Note>}
@@ -258,7 +261,7 @@ export function SettlementDetailPage() {
           {!draft && <Card>
             <CardHeader title={disputed.length ? 'Disputed by the agent' : 'Answers of the agent'} />
             <div className="space-y-4 border-t border-border px-5 py-4 text-fs-body">
-              {!disputed.length && <p className="text-text-2">{pending && s.status === 'sent' ? `${pending} line${pending === 1 ? '' : 's'} not answered yet. The agent answers on the portal. You can also record the answer on the detailed sheet.` : 'No open dispute.'}</p>}
+              {!disputed.length && <p className="text-text-2">{pending && s.status === 'sent' ? `${pending} line${pending === 1 ? '' : 's'} not answered yet. He answers on the portal if he has a login. You can also record the answer on the detailed sheet.` : 'No open dispute.'}</p>}
               {disputed.map((l) => <div key={l.id} className="space-y-1.5"><p className="text-text-2">{s.bookings.find((x) => x.id === l.booking_id)?.ref ?? 'Other'} · {l.what}{l.dispute_at ? ` · ${fmtDateTime(l.dispute_at)}` : ''}</p><p className="text-text">“{l.dispute}”</p>{l.reply && <p className="text-text"><b className="font-semibold">Our reply:</b> {l.reply}</p>}
                 <div className="flex flex-wrap gap-2">{!l.note_id && <Button size="sm" variant="secondary" className={tap} onClick={() => setAsk({ kind: 'accept', line: l })}>Correct the line</Button>}<Button size="sm" variant="secondary" className={tap} onClick={() => setAsk({ kind: 'reply', line: l })}>Reply</Button></div></div>)}
             </div></Card>}
@@ -272,6 +275,12 @@ export function SettlementDetailPage() {
       {ask?.kind === 'reply' && <TextModal title="Reply to the agent" label="Your reply" ok="Send the reply" onClose={() => setAsk(null)} onDone={async (v) => { const e = await act('kl_settlement_reply', { p_line: ask.line.id, p_reply: v }, 'Reply saved. The line stays disputed until the agent agrees.'); if (!e) setAsk(null); return e }} />}
       {ask?.kind === 'answer' && <AnswerModal line={ask.line} onClose={() => setAsk(null)} onDone={async (yes, note) => { const e = await act('kl_settlement_agent_answer', { p_line: ask.line.id, p_agreed: yes, p_note: note }, yes ? 'Marked agreed.' : 'Marked disputed.'); if (!e) setAsk(null); return e }} />}
       {ask?.kind === 'add' && <AddLineModal currency={s.currency} onClose={() => setAsk(null)} onDone={async (v) => { const e = await act('kl_settlement_add_line', { p_settlement: s.id, ...v }, 'Line added.'); if (!e) setAsk(null); return e }} />}
+      {ask?.kind === 'send' && <Modal open onClose={() => setAsk(null)} title={`Send ${title} to ${agent}?`} footer={<div className="flex justify-end gap-2"><Button variant="ghost" className={tap} onClick={() => setAsk(null)}>Cancel</Button><Button className={tap} disabled={busy || logins === null} onClick={async () => { setAsk(null); await act('kl_settlement_send', { p_settlement: s.id }, onPortal ? `Sent. ${agent} sees it on the portal and agrees or disputes each line.` : `Marked as sent. ${agent} does not see it on the portal: send him the Agent's copy yourself and record his answers on the detailed sheet.`) }}>Send to agent</Button></div>}>
+        <DialogFocus /><div className="space-y-3 text-fs-body text-text" data-testid="soa-send-ask">
+          <p><b className="font-semibold">{owes(b.left, agent)}: {s.currency} {amt(Math.abs(b.left))}</b>, {rows.filter((r) => r.booking).length} booking{rows.filter((r) => r.booking).length === 1 ? '' : 's'}, {live.length} line{live.length === 1 ? '' : 's'}.</p>
+          {s.no_agent.length > 0 && <Note>{s.no_agent.length} booking{s.no_agent.length === 1 ? '' : 's'} at this port {s.no_agent.length === 1 ? 'has' : 'have'} no agent and {s.no_agent.length === 1 ? 'is' : 'are'} left out: {s.no_agent.slice(0, 8).map((x) => x.ref).join(', ')}{s.no_agent.length > 8 ? ` and ${s.no_agent.length - 8} more` : ''}.</Note>}
+          {logins === null ? <p className="text-text-2" role="status">Checking the agent's portal login…</p> : !onPortal && <Note>{logins < 0 ? 'His portal login could not be checked.' : !portal ? 'The agent portal is switched off, so he does not see it there.' : 'This agent has no portal login, so he does not see it there.'} Send him the Agent's copy (PDF or Excel) yourself.</Note>}
+          <p className="text-text-2">It cannot be taken back after this. The lines can still be corrected until you finalise.</p></div></Modal>}
       {ask?.kind === 'finalise' && <Modal open onClose={() => setAsk(null)} title={`Finalise ${title}?`} footer={<div className="flex justify-end gap-2"><Button variant="ghost" className={tap} onClick={() => setAsk(null)}>Cancel</Button><Button className={tap} disabled={busy} onClick={async () => { setAsk(null); await act('kl_settlement_finalise', { p_settlement: s.id }, 'Finalised.') }}>Finalise</Button></div>}>
         <DialogFocus /><p className="text-fs-body text-text">The lines are fixed after this. A correction goes into the next month.{pending > 0 ? ` ${pending} line${pending === 1 ? ' has' : 's have'} no answer from the agent yet.` : ''}</p></Modal>}
       {ask?.kind === 'pay' && <PayModal currency={s.currency} left={b.left} agent={agent} onClose={() => setAsk(null)} onDone={async (v, on, ref) => { const e = await act('kl_settlement_record_payment', { p_settlement: s.id, p_amount: v, p_on: on, p_ref: ref }, 'Payment recorded.'); if (!e) setAsk(null); return e }} />}

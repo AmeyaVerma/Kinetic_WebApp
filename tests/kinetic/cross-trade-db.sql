@@ -32,7 +32,7 @@ begin
   perform pg_temp.eq('money still to come', r, '100 0 100 200 200');
   select string_agg((('Local invoice' = any (q.missing)))::text, ' ' order by n) into r from generate_series(1, 5) n cross join lateral _kl_nv_profit_all(k, b[n]) q where q.booking_id = b[n];
   perform pg_temp.eq('the profit asks for the local invoice', r, 'false false false true true');
-  select string_agg((('no invoice was made on it' = any (q.waits)))::text, ' ' order by n) into r from generate_series(1, 5) n cross join lateral _kl_close_state(b[n]) q;
+  select string_agg((('no invoice was made on it' = any (q.blockers)))::text, ' ' order by n) into r from generate_series(1, 5) n cross join lateral _kl_close_state(b[n]) q;
   perform pg_temp.eq('closing waits for an invoice', r, 'true false false true true');
 
   -- what the people read: My work, the booking top, the bookings to invoice, the weekly check and the morning summary

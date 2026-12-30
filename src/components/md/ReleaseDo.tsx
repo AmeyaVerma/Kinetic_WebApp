@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
-import { asksForNote, releaseNeeds } from '../../lib/doRelease'
+import { asksForNote, releaseBlock, releaseNeeds } from '../../lib/doRelease'
 import { releaseDoOn } from '../../lib/quickSteps'
 import { Button } from '../ui/Button'
 import { TextInput, Textarea } from '../ui/Field'
@@ -15,9 +15,10 @@ const note = 'rounded-btn px-3 py-2.5 text-[13px] leading-5 '
 const BAD = `${note}bg-[var(--chip-hold-bg,#fee2e2)] text-[var(--chip-hold-fg,#a61b1b)]`, GOOD = `${note}bg-[var(--chip-delivered-bg,#dcf5e5)] text-[var(--chip-delivered-fg,#13663a)]`
 
 export function ReleaseDo({ open, onClose, ship, onDone }: { open: boolean; onClose: () => void; ship: { id: string; ref: string; customer: string | null; doIn: string | null }; onDone: () => void }) {
-  const [block, setBlock] = useState<string | null | undefined>(undefined) // undefined while reading, null when it could not be read
+  const [money, setBlock] = useState<string | null | undefined>(undefined) // undefined while reading, null when it could not be read
   const [date, setDate] = useState(todayIso()), [reason, setReason] = useState(''), [needNote, setNeedNote] = useState(false)
   const [busy, setBusy] = useState(false), [err, setErr] = useState('')
+  const block = typeof money === 'string' ? releaseBlock(money, ship.doIn) : money
   const check = useCallback(async () => {
     const { data, error } = await supabase.rpc('rks_do_release_block', { p_ff: ship.id })
     setBlock(error ? null : typeof data === 'string' ? data : '')

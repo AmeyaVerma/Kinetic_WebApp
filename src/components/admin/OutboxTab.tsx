@@ -62,7 +62,7 @@ export function OutboxTab() {
   const expireNow = async () => {
     setMsg('')
     const { data, error } = await supabase.rpc('expire_outbox_queue')
-    if (error) { setMsg(/function|does not exist|schema cache/i.test(error.message) ? 'Expiring needs SQL 0897, which is not applied yet.' : error.message); return }
+    if (error) { setMsg(/function|does not exist|schema cache/i.test(error.message) ? 'This cannot be done yet: a database update is still to be run. Ask Siddharth or Ameya.' : error.message); return }
     setMsg(`${Number(data ?? 0)} old message${Number(data) === 1 ? '' : 's'} expired.`)
     void load()
   }

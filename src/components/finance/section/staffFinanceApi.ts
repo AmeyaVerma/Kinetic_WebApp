@@ -41,6 +41,7 @@ const toAr = (r: Rec): ArDoc => ({
   status: str(r.status), booking_ref: strOrNull(r.booking_ref), ff_shipment_id: strOrNull(r.ff_shipment_id),
 })
 const toAp = (r: Rec): ApDoc => ({
+  src: /^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(str(r.doc_id)) ? 'erp' : 'zoho', // SQL 4027: an invoice entered here has our own id, a Zoho bill a number
   doc_id: str(r.doc_id), number: str(r.number), reference: str(r.reference), vendor: str(r.vendor), doc_date: strOrNull(r.doc_date), due_date: strOrNull(r.due_date),
   currency: str(r.currency) || 'INR', sub_total: numOrNull(r.sub_total), tax_total: numOrNull(r.tax_total), total: num(r.total), total_inr: num(r.total_inr),
   balance: num(r.balance), balance_inr: num(r.balance_inr), status: str(r.status), booking_ref: strOrNull(r.booking_ref), ff_shipment_id: strOrNull(r.ff_shipment_id),

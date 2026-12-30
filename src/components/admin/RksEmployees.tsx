@@ -87,7 +87,7 @@ export function RksEmployees({ hr = false }: { hr?: boolean } = {}) {
   return (
     <Card className="overflow-x-auto" data-testid="rks-employees">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-3">
-        <div><p className="text-sm font-semibold text-heading">People ({people.length + noLogin.length})</p><p className="text-xs text-muted">{rksLook ? `Everyone who works for ${short}, with or without an ERP login. Open a person for their profile, KYC, access${salary ? ', salary' : ''} and status.` : 'Every RKS user. Open a person to change their profile, KYC, access and status.'}{empEmails && missing > 0 ? ` ${missing} ${missing === 1 ? 'has' : 'have'} no employee record yet${rks ? ' (SQL 0911 creates them)' : ''}.` : ''}</p></div>
+        <div><p className="text-sm font-semibold text-heading">People ({people.length + noLogin.length})</p><p className="text-xs text-muted">{rksLook ? `Everyone who works for ${short}, with or without an ERP login. Open a person for their profile, KYC, access${salary ? ', salary' : ''} and status.` : 'Every RKS user. Open a person to change their profile, KYC, access and status.'}{empEmails && missing > 0 ? ` ${missing} ${missing === 1 ? 'has' : 'have'} no employee record yet${rks ? ': ask Siddharth or Ameya to have them created' : ''}.` : ''}</p></div>
         <div className="flex flex-wrap items-center gap-2">
           <input className="rounded-input border border-line bg-surface px-3 py-1.5 text-sm" placeholder="Search name or email" value={q} onChange={(e) => setQ(e.target.value)} />
           {rksLook && <AddPersonButton onAdded={(id) => { void changed().then(() => setOpenEmp(id)) }} />}
@@ -261,7 +261,7 @@ function EmployeePage({ person: p, colleagues, onBack, reload, emp, hr = false }
       {/* RKS final (People and salary): salary on the person's page, Admin only; needs their employee record (SQL 0911 makes it) */}
       {salary && p.role !== 'customer' && p.role !== 'agent' && (emp
         ? <>{licenceDays(emp) != null && <p className="text-sm"><LicenceBadge e={emp} /></p>}<SalaryCard employeeId={emp.id} /></>
-        : <Card className="p-5 text-sm text-muted">Salary needs an employee record for {p.name}.{isRks ? ' SQL 0911 creates one for every RKS login.' : <AddRecord person={p} onAdded={reload} />}</Card>)}
+        : <Card className="p-5 text-sm text-muted">Salary needs an employee record for {p.name}.{isRks ? ' Ask Siddharth or Ameya to have it created.' : <AddRecord person={p} onAdded={reload} />}</Card>)}
       {hr && salary && emp && <AgreementsPanel employeeId={emp.id} />}
 
       {signInControls && <Card className="space-y-3 p-5">

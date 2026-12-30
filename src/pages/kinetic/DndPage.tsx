@@ -149,7 +149,7 @@ export function DndPage({ embedded = false }: { embedded?: boolean } = {}) {
               <Search size={14} className="text-text-muted" aria-hidden="true" />
               <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Container, booking or customer" aria-label="Search boxes" className="w-full bg-transparent text-fs-body text-text outline-none placeholder:text-text-muted" />
             </label>
-            <CsvButton filename="free-days-and-dnd" rows={csvRows} />
+            <CsvButton filename="free-days-and-dnd" label="Download free days and D&D (CSV)" rows={csvRows} />
           </div>
           <table className="w-full min-w-[820px] text-fs-body">
             <thead className="bg-surface-head text-left text-fs-caption uppercase tracking-wide text-text-muted">
@@ -350,10 +350,10 @@ function TariffSection({ seesAmounts, admin }: { seesAmounts: boolean; admin: bo
                             <tr key={i} className="border-t border-border">
                               <td className="px-3 py-2 text-text">{slabName(i, i === n - 1 && d?.toDay === null)}</td>
                               <td className="px-3 py-2 text-text-2">{d ? slabDays(d) : ''}</td>
-                              <td className="px-3 py-2 text-right tabular-nums text-text">{cell(a?.id, 'rate_20', a?.rate20, `${dir} 20 ft, ${slabName(i, false)}`)}</td>
-                              <td className="px-3 py-2 text-right tabular-nums text-text">{cell(a?.id, 'rate_40', a?.rate40, `${dir} 40 ft, ${slabName(i, false)}`)}</td>
-                              <td className="px-3 py-2 text-right tabular-nums text-text">{cell(b?.id, 'rate_20', b?.rate20, `${dir} special 20 ft, ${slabName(i, false)}`)}</td>
-                              <td className="px-3 py-2 text-right tabular-nums text-text">{cell(b?.id, 'rate_40', b?.rate40, `${dir} special 40 ft, ${slabName(i, false)}`)}</td>
+                              <td className="px-3 py-2 text-right tabular-nums text-text">{cell(a?.id, 'rate_20', a?.rate20, `${dir} 20', ${slabName(i, false)}`)}</td>
+                              <td className="px-3 py-2 text-right tabular-nums text-text">{cell(a?.id, 'rate_40', a?.rate40, `${dir} 40', ${slabName(i, false)}`)}</td>
+                              <td className="px-3 py-2 text-right tabular-nums text-text">{cell(b?.id, 'rate_20', b?.rate20, `${dir} special 20', ${slabName(i, false)}`)}</td>
+                              <td className="px-3 py-2 text-right tabular-nums text-text">{cell(b?.id, 'rate_40', b?.rate40, `${dir} special 40', ${slabName(i, false)}`)}</td>
                             </tr>
                           )
                         })}

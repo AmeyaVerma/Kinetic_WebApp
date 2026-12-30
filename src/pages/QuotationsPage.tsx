@@ -14,7 +14,7 @@ import { useAuthStore } from '../store/useAuthStore'
 import { uploadProblem } from '../lib/uploadRules'
 import { signedUrl } from '../lib/ffDocs'
 import { canBecomeBooking, defaultValidTill, defaultValidityDays, marginPct, QUOTE_MODES } from '../lib/quoteRules'
-import { fmtDate } from '../lib/dates'
+import { fmtDate, istDay } from '../lib/dates'
 import { useIsAdminView } from '../components/ui/AdminOnlyTag'
 import { profitTone } from '../lib/profitTone'
 import { rowKeys } from '../lib/tabArrows'
@@ -264,7 +264,7 @@ function QuoteEditor({ quote: q, onChanged, onConverted, onError }: { quote: Quo
   const [usdRate, setUsdRate] = useState<number | null>(null)
   useEffect(() => {
     void (async () => {
-      const { data } = await supabase.rpc('fx_rate_on', { p_currency: 'USD', p_date: new Date().toISOString().slice(0, 10) })
+      const { data } = await supabase.rpc('fx_rate_on', { p_currency: 'USD', p_date: istDay(new Date()) })
       setUsdRate(data ? Number(data) : null)
     })()
   }, [])

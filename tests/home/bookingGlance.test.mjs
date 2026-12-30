@@ -20,7 +20,7 @@ const half = { ...base, local_missing: true, do_on: null }
 assert.equal(fullyPaid(half), false)
 assert.equal(stopsOf(half)[3].sub, 'Local invoice missing')
 assert.equal(stopsOf(half)[3].state, 'alert')
-assert.equal(mainAction(half, null, all, free).label, 'Make local invoice')
+assert.deepEqual(mainAction(half, null, all, free), { label: 'Make local invoice', tab: 'invoicing', make: 'local' })
 // somebody without Invoicing is not sent there, and is not told to release a DO that is still blocked
 assert.equal(mainAction(half, { code: 'imp_do_release_cha', name: 'DO release to CHA', planned: null }, new Set(['container']), free).label, 'Enter empty returns')
 // paid, DO here, not released
@@ -29,7 +29,7 @@ assert.equal(mainAction({ ...base, do_on: null, last_day: '2027-01-20' }, null, 
 const water = { ...base, arrived: false, arrived_on: null, eta: '2027-01-08', pay: 'Not invoiced', paid_on: null, freight_missing: true, local_missing: true, do_on: null, do_in: false, last_day: null }
 assert.equal(st(water), 'done done now todo todo todo todo')
 assert.equal(stopsOf(water)[2].sub, 'ETA 8 Jan 2027')
-assert.equal(mainAction(water, null, all, free).label, 'Make freight invoice')
+assert.deepEqual(mainAction(water, null, all, free), { label: 'Make freight invoice', tab: 'invoicing', make: 'freight' }) // opens the new invoice itself
 // an ETA that has passed is red
 assert.equal(stopsOf({ ...water, eta: '2026-12-20' })[2].state, 'alert')
 // nothing to press on a held, cancelled or closed booking

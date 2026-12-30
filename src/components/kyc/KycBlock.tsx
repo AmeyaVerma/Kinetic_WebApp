@@ -5,12 +5,22 @@ import { ShieldAlert, ShieldOff } from 'lucide-react'
 import { useIsAdmin } from '../finance/shared'
 import { fmtDate } from '../../lib/dates'
 import { useFfKind } from '../../lib/company'
+import { moduleOpenByTicks, useAccess } from '../../lib/access'
+import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { kycAllowDays, askOverride, blockReason, decideOverride, endOverride, grantOverride, setKycBlock, useFfGate, useKlBookingGate, useKycRequest, useKycRequestsWaiting, type KycRequestWaiting, useKycBlockSettings, useOverrides, usePartyGate, type FfGate } from '../../lib/kycBlock'
 
 /** Same place as the KYC badge's link: RKS customer page "Documents and KYC" tab, else the party master's Documents tab. */
 function useChecklistLink(): (id: string) => string {
   const rks = useFfKind() === 'rks'
   return (id) => (rks ? `/customers/${id}?tab=compliance` : `/master/parties/${id}?tab=documents`)
+}
+
+/** "Open the KYC checklist", only for someone who may open the customer's page; the others are told who can. */
+function ChecklistLink({ partyId, className }: { partyId: string; className: string }) {
+  const partyLink = useChecklistLink(), rks = useFfKind() === 'rks', access = useAccess()
+  const viewAs = useAuthStore((s) => s.viewAsRole), me = useCurrentUser(), role = String(viewAs ?? me?.role ?? '')
+  if (!moduleOpenByTicks(rks ? 'customers' : 'master', role, access)) return <span className="font-normal">The documents team or an Admin adds the papers.</span>
+  return <Link to={partyLink(partyId)} target="_blank" rel="noreferrer" className={className}>Open the KYC checklist</Link>
 }
 
 /**
@@ -126,12 +136,11 @@ function KycRequestRow({ r, onSaid }: { r: KycRequestWaiting; onSaid: (s: { ok: 
 
 /** The red line beside a greyed button: why it is grey, a link to the checklist, and (Admin) Allow. */
 export function KycBlockedLine({ partyId, partyName, status, missing, what }: { partyId: string; partyName?: string | null; status: string; missing: string[]; what: string }) {
-  const partyLink = useChecklistLink()
   return (
     <div role="alert" data-testid="kyc-blocked" className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-btn border border-red-300 bg-ers px-3 py-2 text-sm font-medium text-er">
       <ShieldOff size={14} aria-hidden="true" />
       <span>{what} blocked. {blockReason({ status, missing, partyName })}</span>
-      <Link to={partyLink(partyId)} target="_blank" rel="noreferrer" className="underline">Open the KYC checklist</Link>
+      <ChecklistLink partyId={partyId} className="underline" />
       <KycOverrideForm partyId={partyId} compact />
     </div>
   )
@@ -159,7 +168,6 @@ export function KlKycBanner({ bookingDbId, className = '' }: { bookingDbId: stri
 }
 
 function BookingKycBanner({ g, className }: { g: FfGate | null; className: string }) {
-  const partyLink = useChecklistLink()
   const rks = useFfKind() === 'rks'
   if (!g || !(g.banner || g.blocked)) return null
   // RKS (25 Dec, booking page of mockup 5): a booking that carries on needs one line, not a red block; a press shows which papers
@@ -172,7 +180,7 @@ function BookingKycBanner({ g, className }: { g: FfGate | null; className: strin
         <span className="underline">Show</span></summary>
       <p className="pb-1 pt-1.5">{g.missing.join(', ') || 'Papers'}. This booking carries on; new bookings for this customer are blocked until the papers are in.{g.overrideUntil ? ` Allowed by ${g.overrideBy ?? 'an Admin'} until ${fmtDate(g.overrideUntil)}: ${g.overrideReason}` : ''}</p>
       </details>
-      <Link to={partyLink(g.partyId)} target="_blank" rel="noreferrer" className="font-semibold underline max-md:flex max-md:min-h-[40px] max-md:items-center">Open the KYC checklist</Link>
+      <ChecklistLink partyId={g.partyId} className="font-semibold underline max-md:flex max-md:min-h-[40px] max-md:items-center" />
     </div>
   )
   return (
@@ -183,7 +191,7 @@ function BookingKycBanner({ g, className }: { g: FfGate | null; className: strin
         ? <span>Documents, proformas and tax invoices on this booking are blocked. Missing: {g.missing.join(', ') || 'papers'}.</span>
         : <span>This booking carries on. Missing: {g.missing.join(', ') || 'papers'}. New bookings for this customer are blocked until the papers are in.</span>}
       {g.overrideUntil && <span className="font-normal">Allowed by {g.overrideBy ?? 'an Admin'} until {fmtDate(g.overrideUntil)}: {g.overrideReason}</span>}
-      <Link to={partyLink(g.partyId)} target="_blank" rel="noreferrer" className="underline">Open the KYC checklist</Link>
+      <ChecklistLink partyId={g.partyId} className="underline" />
       {g.blocked && <KycOverrideForm partyId={g.partyId} compact />}
     </div>
   )

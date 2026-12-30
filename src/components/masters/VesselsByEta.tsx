@@ -21,6 +21,17 @@ export async function loadVesselBookingCounts(): Promise<{ byVoyage: Map<string,
     }
     if (data.length < 1000) break
   }
+  // NVOCC bookings sail on the same vessels; a company without NVOCC reads none
+  for (let from = 0; from < 20000; from += 1000) {
+    const { data, error } = await supabase.from('bookings').select('vessel_id, voyage_id, cancelled, voided, is_test').eq('module', 'nvocc').order('id').range(from, from + 999)
+    if (error || !data) break
+    for (const r of data as { vessel_id: string | null; voyage_id: string | null; cancelled: boolean | null; voided: boolean | null; is_test: boolean | null }[]) {
+      if (r.cancelled || r.voided || r.is_test) continue
+      if (r.voyage_id) byVoyage.set(r.voyage_id, (byVoyage.get(r.voyage_id) ?? 0) + 1)
+      if (r.vessel_id) byVessel.set(r.vessel_id, (byVessel.get(r.vessel_id) ?? 0) + 1)
+    }
+    if (data.length < 1000) break
+  }
   return { byVoyage, byVessel }
 }
 

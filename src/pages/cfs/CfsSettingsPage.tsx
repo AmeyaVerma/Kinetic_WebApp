@@ -10,6 +10,8 @@ import { Card, Chip, ErrorLine, Input, Lab, Area, Note, NoAccess, Select } from 
 import { CfsZohoPanel } from './CfsZoho'
 import { SERIES, seriesKey } from '../../lib/cfs/numbers'
 import { gstinProblem } from '../../lib/gstin'
+import { gstinNote, mailNote } from '../../lib/typedChecks'
+import { Hint } from '../../components/ui/Hint'
 import { CfsReadinessPanel } from './CfsF9'
 import { useUrlParam } from '../../lib/useUrlState'
 import { useInTab } from '../../components/ui/inTab'
@@ -93,6 +95,7 @@ function Company({ canEdit }: { canEdit: boolean }) {
               {f.area ? <Area rows={2} disabled={!canEdit} value={v[f.key] ?? ''} onChange={(e) => setV({ ...v, [f.key]: e.target.value })} />
                 : f.secret && !canEdit ? <Input disabled value={mask(v[f.key] ?? '')} readOnly />
                 : <Input disabled={!canEdit} type={f.secret ? 'password' : 'text'} autoComplete="off" value={v[f.key] ?? ''} onChange={(e) => setV({ ...v, [f.key]: e.target.value })} />}
+              {f.key === 'gstin' && <Hint text={gstinNote(v.gstin, '27')} />}{f.key.startsWith('email_') && <Hint text={mailNote(v[f.key])} />}
             </Lab>
           ))}
         </div>

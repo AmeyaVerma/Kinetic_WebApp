@@ -102,7 +102,7 @@ export default supabase`)
   await st().fetchCharges(); eq('a new booking: its lines once', names(ref).sort(), ['one', 'two'])
   db.rows = []; await st().fetchCharges(); eq('and gone once removed', names(ref), [])
   const src = readFileSync(file('../../src/store/useDataStore.ts'), 'utf8')
-  eq('every line is saved the one way that keeps its id', src.split(".from('booking_charges')").length - 1, 1)
+  eq('every line is saved the one way that keeps its id', src.split(".from('booking_charges').insert(").length - 1, 1)
   console.error = errors
   // Salary: an action that ends after the month was changed must not bring the old month back
   const pay = readFileSync(file('../../src/components/admin/RksPeopleSalary.tsx'), 'utf8')

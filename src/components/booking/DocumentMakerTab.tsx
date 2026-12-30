@@ -26,6 +26,9 @@ import {
 } from '../../lib/pdf/templates/OperationalDocs'
 import {
   buildOpDocSnapshot,
+  croGroup,
+  croNoWithVersion,
+  docNotes,
   equipmentGroups,
   missingDocFields,
   type DocCompany,
@@ -51,6 +54,8 @@ import { useDataStore } from '../../store/useDataStore'
 import { BlContainerSplit } from './BlContainerSplit'
 import { useAccess } from '../../lib/access'
 import { useFeature } from '../../lib/features'
+import { loadOpMasters } from '../../lib/klOpMasters'
+import { istDay } from '../../lib/dates'
 import { SendToCustomer } from '../kinetic/SendToCustomer'
 import { NvFreightCert } from '../kinetic/NvFreightCert'
 
@@ -99,7 +104,12 @@ const FIX_IN: Record<string, string> = {
   Vessel: 'Shipment details',
   'Shipped on board date': 'Shipment details',
   'B/L number': 'Documents — generate the BL first',
-  'Valid upto date': 'Container info (CRO)',
+  'Valid upto date': 'Shipment details',
+  'Valid till date': 'Container info (CRO)',
+  ETA: 'Shipment details',
+  'IGM number': 'Shipment details',
+  'B/L date': 'Shipment details',
+  'Return depot': 'Shipment details',
   'DO number': 'Shipment details',
 }
 
@@ -170,7 +180,8 @@ export function DocumentMakerTab({ booking, onlyOwnDirection, croLine, only, onC
   useEffect(() => {
     selectedBlRef.current = selectedBlId
   }, [selectedBlId])
-  const [masters, setMasters] = useState<ResolvedMasters>({})
+  // null until they are read: a paper is never made without them
+  const [masters, setMasters] = useState<ResolvedMasters | null>(null)
   // Keyed by the BL it belongs to, so switching BLs never shows one BL's issued copy under another for a moment.
   const [issued, setIssued] = useState<{ blId: string; snap: BlSnapshot } | null>(null)
   const issuedSnapshot = issued && issued.blId === selectedBlId ? issued.snap : null
@@ -294,27 +305,9 @@ export function DocumentMakerTab({ booking, onlyOwnDirection, croLine, only, onC
 
     // Resolve the masters the booking points at, so the documents can print
     // their full address blocks.
-    const [depot, returnDepot, surveyor, cha] = await Promise.all([
-      booking.depotId
-        ? supabase.from('empty_depots').select('*').eq('id', booking.depotId).maybeSingle()
-        : Promise.resolve({ data: null }),
-      booking.returnDepotId
-        ? supabase.from('empty_depots').select('*').eq('id', booking.returnDepotId).maybeSingle()
-        : Promise.resolve({ data: null }),
-      booking.surveyorRefId
-        ? supabase.from('surveyors').select('*').eq('id', booking.surveyorRefId).maybeSingle()
-        : Promise.resolve({ data: null }),
-      booking.chaId
-        ? supabase.from('chas').select('*').eq('id', booking.chaId).maybeSingle()
-        : Promise.resolve({ data: null }),
-    ])
-    setMasters({
-      depot: depot.data as ResolvedMasters['depot'],
-      returnDepot: returnDepot.data as ResolvedMasters['returnDepot'],
-      surveyor: surveyor.data as ResolvedMasters['surveyor'],
-      cha: cha.data as ResolvedMasters['cha'],
-    })
-  }, [dbId, booking.depotId, booking.returnDepotId, booking.surveyorRefId, booking.chaId])
+    try { setMasters(await loadOpMasters(booking)) } catch (e) { setError(e instanceof Error ? e.message : 'The booking could not be read just now. Try again.') }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- read again when what they point at changes, not on every keystroke
+  }, [dbId, booking.depotId, booking.returnDepotId, booking.surveyorRefId, booking.chaId, JSON.stringify(booking.freeDays ?? null), booking.freeDaysCheckedAt])
 
   useEffect(() => {
     load()
@@ -350,7 +343,10 @@ export function DocumentMakerTab({ booking, onlyOwnDirection, croLine, only, onC
     }
   }, [dbId, bl, bls.length, blVersionCount])
 
-  const groups = useMemo(() => equipmentGroups(booking), [booking])
+  // one CRO for the booking: once it is out, the paper is that CRO, whatever the container list says
+  const cro = masters?.cro ?? null
+  const groups = useMemo(() => (cro && croGroup(cro) ? [{ code: croGroup(cro), size: cro.sizeGroup, count: cro.qty }] : equipmentGroups(booking)), [booking, cro])
+  const openGroup = open?.type === 'cro' && groups.length && !groups.some((g) => g.code === open.group) ? groups[0].code : open?.group ?? ''
 
   // Memoised: a fresh object each render would make the snapshot below
   // rebuild on every render, which re-renders the PDF preview continuously.
@@ -402,16 +398,16 @@ export function DocumentMakerTab({ booking, onlyOwnDirection, croLine, only, onC
   )
 
   const opSnapshot = useMemo(() => {
-    if (!open || open.type === 'bl' || !docCompany) return null
+    if (!open || open.type === 'bl' || !docCompany || !masters) return null
     return buildOpDocSnapshot({
       docType: open.type,
       booking,
       company: docCompany,
-      equipmentGroup: open.group,
+      equipmentGroup: openGroup,
       printedBy: user?.name ?? '',
       masters,
     })
-  }, [open, docCompany, booking, masters, user])
+  }, [open, openGroup, docCompany, booking, masters, user])
 
   const latestFor = (type: CardKey, group = '') =>
     versions.find((v) => v.doc_type === type && (v.equipment_group ?? '') === group)
@@ -435,7 +431,7 @@ export function DocumentMakerTab({ booking, onlyOwnDirection, croLine, only, onC
 
   const codeFor = (snap: OpDocSnapshot) =>
     snap.docType === 'cro'
-      ? 'CRO_' + snap.equipmentGroup
+      ? (snap.croNo ? croNoWithVersion(snap.croNo, snap.croVersion, '_V').replace(`${booking.bookingRef}_`, '') : 'CRO_' + snap.equipmentGroup).replace(/[^A-Za-z0-9_-]+/g, '-')
       : snap.docType === 'do'
         ? 'DO'
         : snap.docType === 'can'
@@ -527,7 +523,7 @@ export function DocumentMakerTab({ booking, onlyOwnDirection, croLine, only, onC
     try {
       const fileName = booking.bookingRef + '_' + codeFor(opSnapshot) + '.pdf'
       const blob = kinetic ? await klOpDocBlob(opSnapshot) : await pdf(renderOp(opSnapshot)!).toBlob()
-      await storeVersion(opSnapshot.docType, open.group, opSnapshot, fileName, blob)
+      await storeVersion(opSnapshot.docType, openGroup, opSnapshot, fileName, blob)
       download(blob, fileName)
       await load()
       onMade?.()
@@ -662,6 +658,7 @@ export function DocumentMakerTab({ booking, onlyOwnDirection, croLine, only, onC
     ...transhipMissing,
   ]
   const opMissing = opSnapshot ? missingDocFields(opSnapshot) : []
+  const opNotes = opSnapshot && masters && kinetic ? docNotes(opSnapshot, booking, masters, istDay(new Date())) : []
   const houseCount = bls.filter((b) => b.role === 'House').length
   const masterCount = bls.filter((b) => b.role === 'Master').length
   const issuedCount = bls.filter(
@@ -968,14 +965,15 @@ export function DocumentMakerTab({ booking, onlyOwnDirection, croLine, only, onC
         </Card>
       )}
 
+      {open && open.type !== 'bl' && !opSnapshot && !error && <p className="p-3 text-[13px] text-text-muted">Opening the document…</p>}
       {open && open.type !== 'bl' && opSnapshot && (
         <Card className="space-y-3 p-4">
           <div className="flex items-center gap-3">
             <h3 className="font-display">
               {CARDS.find((c) => c.key === open.type)?.label}
-              {open.group ? ' · ' + open.group : ''}
+              {openGroup ? ' · ' + openGroup : ''}
             </h3>
-            {only === 'cro' && groups.length > 1 && groups.map((g) => <Button key={g.code} size="sm" variant={g.code === open.group ? 'secondary' : 'ghost'} aria-pressed={g.code === open.group} onClick={() => setOpen({ type: 'cro', group: g.code })}>{g.code}</Button>)}
+            {only === 'cro' && groups.length > 1 && groups.map((g) => <Button key={g.code} size="sm" variant={g.code === openGroup ? 'secondary' : 'ghost'} aria-pressed={g.code === openGroup} onClick={() => setOpen({ type: 'cro', group: g.code })}>{g.code}</Button>)}
             <Button size="sm" variant="ghost" className="ml-auto" onClick={() => (only ? onClose?.() : setOpen(null))}>
               Close
             </Button>
@@ -986,6 +984,7 @@ export function DocumentMakerTab({ booking, onlyOwnDirection, croLine, only, onC
           )}
 
           <MissingList items={opMissing} />
+          {opNotes.length > 0 && <ul data-testid="paper-notes" className="space-y-1 text-[13px] text-amber-800 dark:text-amber-200">{opNotes.map((t) => <li key={t}>{t}</li>)}</ul>}
 
           <div className="flex flex-wrap gap-2">
             <Button onClick={handleGenerateOp} disabled={!canWrite || busy || kycBlocked || (doOpen && doHold !== '')} why={kycWhy ?? (doOpen && doHold ? 'Held: see the release card at the top of this tab' : undefined)}>
@@ -999,7 +998,8 @@ export function DocumentMakerTab({ booking, onlyOwnDirection, croLine, only, onC
 
           <VersionHistory
             rows={versions.filter(
-              (v) => v.doc_type === open.type && (v.equipment_group ?? '') === open.group,
+              // every CRO paper of the booking: one made before a re-issue has another count in its group
+              (v) => v.doc_type === open.type && (open.type === 'cro' && cro ? true : (v.equipment_group ?? '') === openGroup),
             )}
           />
 

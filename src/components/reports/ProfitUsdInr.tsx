@@ -40,7 +40,7 @@ export function ProfitUsdInr({ userId }: { userId: string }) {
         <div><p className="text-sm font-semibold text-heading">{rks ? 'Profit per booking' : 'Profit from invoices and vendor bills'}</p><p className="text-xs text-muted">{rks ? 'Admin only. Bookings with every invoice in, by the same rule as Company report, Profit. Dollars at the exchange rate of the day the booking was made.' : 'Admin only. Sell is the invoice lines less credit notes; cost is vendor bills not rejected. INR uses the rate on each invoice line. Test bookings are left out.'}</p></div>
         <div className="flex items-center gap-2">
           <div className="inline-flex overflow-hidden rounded-btn border border-line text-xs">{(['INR', 'USD'] as const).map((c) => <button key={c} type="button" onClick={() => pick(c)} className={`px-3 py-1.5 font-semibold ${main === c ? 'bg-primary text-white' : 'text-body hover:bg-hov'}`}>{c}</button>)}</div>
-          <CsvButton filename="profit-usd-inr" rows={csv} />
+          <CsvButton filename="profit-usd-inr" label="Download profit in USD and INR (CSV)" rows={csv} />
         </div>
       </div>
       {err && <p className="text-xs text-er">{err}</p>}

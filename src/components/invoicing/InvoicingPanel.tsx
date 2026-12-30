@@ -1,7 +1,9 @@
+import { askedOf } from '../../lib/invoiceApprovalStates'
+import { ConnectBilled } from './ConnectBilled'
 import { useBackState } from '../../lib/backState'
 import { useCompanyKind, useFfKind, useRksLook } from '../../lib/company'
 import { useAccess } from '../../lib/access'
-import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useStepState } from '../../lib/historyStep'
 import { supabase } from '../../lib/supabaseClient'
@@ -17,22 +19,29 @@ import { VendorBillsPanel } from '../ff/VendorBillsPanel'
 import { BookingBankLines } from './BookingBankLines'
 import { useFeature } from '../../lib/features'
 import { PurchaseInvoicesPanel } from './PurchaseInvoicesPanel'
-import { KIND_WORD, PurchaseDocs, PurchaseRow, usePurchaseDocs, usePurchaseRun, type PurchaseDoc } from './PurchaseDocs'
+import { KIND_WORD, PurchaseDocs, PurchaseRow, usePurchaseRead, usePurchaseRun, type PurchaseDoc } from './PurchaseDocs'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { fmtDate } from '../../lib/dates'
-import { money, type EditorLine } from '../../lib/invoiceCalc'
+import type { EditorLine } from '../../lib/invoiceCalc'
+import { owedAmount } from '../../lib/outstandingByCustomer'
+import { istDay } from '../../lib/dates'
 import type { InvoiceItem } from './ItemSearch'
 import { EmptyState } from '../ui/EmptyState'
+import { Loading } from '../ui/Loading'
+import { ReadFailed } from '../ui/ReadFailed'
 import { ZohoLastRun } from './ZohoLastRun'
 import { pushInvoiceToZoho, readZohoQueue } from '../finance/zohoPush'
 import { ReceiptsDialog, type ReceiptInvoice } from './ReceiptsDialog'
 import { MakeReceiptButton } from './MakeReceiptButton'
 import { AdminDeleteInvoiceDialog } from './AdminDeleteInvoiceDialog'
 import { TdsLetterStrip, useTdsLetter } from './TdsLetterStrip'
-import { BILL_NAME, billsFreight, type BillType } from '../../lib/billType'
+import { loadCostLines } from '../../pages/kinetic/klBookings'
+import { isSlotLine } from '../../pages/kinetic/klSlotRules'
+import { isFreightLine } from '../../lib/freightDue'
+import { BILL_NAME, billsFreight, billsLocal, sellToBill, type BillType } from '../../lib/billType'
 import { proformaState } from '../../lib/proformaState'
 import { DocsMissingCell } from './DocsMissing'
-import { docsMissingFor, type DocsMissingRow } from '../../lib/docsMissing'
+import { docsMissingFor, docsMissingTarget, docsTabHref, type DocsMissingRow } from '../../lib/docsMissing'
 import { approvalStates, stateLine, toRedo, type ApprovalState } from '../../lib/invoiceApprovals'
 
 type Tab = 'all' | 'sales' | 'purchase' | 'debit_note' | 'credit_note'
@@ -52,6 +61,14 @@ export const freightBilled = async (ffId: string): Promise<boolean> => {
   return billsFreight((data ?? []) as Parameters<typeof billsFreight>[0])
 }
 
+/** Kinetic NVOCC (28 Dec): the sell lines of the booking's Costing a new invoice starts with, and its type. What is billed already is left out. Sell only: buy never comes here. */
+const nvSell = async (bookingId: string, bill?: BillType): Promise<{ bill?: BillType; lines: PrefillCharge[] }> => {
+  const [cost, { data }] = await Promise.all([loadCostLines(bookingId), supabase.from('invoices').select('id, created_at, bill_type, doc_kind, status, made_in_erp, document_request_id, deleted_at, invoice_lines(particulars)').eq('booking_id', bookingId).eq('type', 'AR')])
+  const made = (data ?? []) as Parameters<typeof billsLocal>[0]
+  return sellToBill(cost.lines.filter((l) => l.type === 'sell' && l.amount > 0 && !isSlotLine(l.name)).map((l) => ({ name: l.name, chargeCodeId: null, amount: l.amount, currency: l.currency })),
+    { freight: made.some((r) => billsFreight([r as Parameters<typeof billsFreight>[0][number]])), local: billsLocal(made) }, isFreightLine, bill)
+}
+
 /** Charges as editor lines, matched to the Invoice Items master. */
 export const linesOf = async (charges: PrefillCharge[]): Promise<EditorLine[]> => {
     const lines: EditorLine[] = []
@@ -62,7 +79,7 @@ export const linesOf = async (charges: PrefillCharge[]): Promise<EditorLine[]> =
         item = data as InvoiceItem | null
       }
       if (!item) {
-        const { data } = await supabase.from('invoice_items').select('id, item_code, name, sac_hsn, gst_rate, default_uom, default_currency, default_rate, applies_to').ilike('name', c.name).limit(1)
+        const { data } = await supabase.from('invoice_items').select('id, item_code, name, sac_hsn, gst_rate, default_uom, default_currency, default_rate, applies_to').ilike('name', c.name).order('active', { ascending: false }).limit(1)
         item = ((data as InvoiceItem[]) ?? [])[0] ?? null
       }
       if (item) lines.push({ ...lineFromItem(item, c.currency, 'booking'), currency: c.currency, exRate: c.currency === 'INR' ? 1 : 0, rate: c.amount, qty: c.qty ?? 1, ...(c.unit ? { uom: c.unit } : {}) })
@@ -133,7 +150,7 @@ export interface PrefillCharge { name: string; chargeCodeId: string | null; amou
  * Admin overrides it with a reason.
  */
 export function InvoicingPanel({
-  booking, ff, partyId, partyName, prefill, lane, onHold, again = 0, onChanged,
+  booking, ff, partyId, partyName, prefill, lane, onHold, closed = false, again = 0, onChanged,
 }: {
   /** goes up when the payments beside this list changed something: it is read again */
   again?: number
@@ -141,6 +158,8 @@ export function InvoicingPanel({
   onChanged?: () => void
   /** A booking on hold takes no new invoice (the server refuses it too, migration 0217). */
   onHold?: boolean
+  /** closed for this person: no new sales invoice or note (the server refuses it); a vendor's bill still goes in, a line invoice from Accounts only (SQL 4027) */
+  closed?: boolean
   booking?: { id: string; ref: string }
   ff?: { id: string; ref: string }
   partyId?: string | null
@@ -179,9 +198,11 @@ export function InvoicingPanel({
     return i.zoho_invoice_id ? { word: 'Pushed' } : { word: 'Waiting', why: mayPush ? undefined : 'an Admin links it to Zoho' }
   }
   const [rows, setRows] = useState<InvoiceRow[]>([])
+  // which booking the rows are of, and whether the last read worked: until then nothing is called empty
+  const [got, setGot] = useState<{ of: string | null; failed: boolean }>({ of: null, failed: false }), gotOf = useRef<string | null>(null)
   // Siddharth, 23 Dec: purchase invoices are rows of this list, each under the sales invoice it came with; Purchase shows them alone. A file on a
   // proforma that is not approved yet is only named on that sales row (SQL 2870)
-  const buys = usePurchaseDocs({ ffId: ff?.id, bookingId: booking?.id })
+  const { lists: buys, failed: buysFailed, again: buysAgain } = usePurchaseRead({ ffId: ff?.id, bookingId: booking?.id })
   const purchases = useMemo(() => buys?.docs.filter((d) => d.confirmed) ?? [], [buys])
   const purchaseDocs = purchases.length
   const toLink = purchases.filter((d) => !d.paid).length
@@ -218,7 +239,9 @@ export function InvoicingPanel({
     const col = booking ? 'booking_id' : 'ff_shipment_id'
     const id = booking?.id ?? ff?.id
     if (!id) return
-    const { data } = await supabase.from('invoices').select('*').eq(col, id).order('created_at', { ascending: false })
+    const { data, error } = await supabase.from('invoices').select('*').eq(col, id).order('created_at', { ascending: false })
+    if (error) { if (gotOf.current !== id) { gotOf.current = null; setRows([]) } setGot({ of: gotOf.current, failed: true }); return }
+    gotOf.current = id; setGot({ of: id, failed: false })
     const list = (data as InvoiceRow[]) ?? []
     setRows(list)
     if (mayPush) void readZohoQueue(null).then((q) => setZohoWait(q.waiting))
@@ -246,12 +269,13 @@ export function InvoicingPanel({
   // View PDF and Download PDF) once the rows are read. The parameter stays while it is open (24 Dec), so Back from a page opened inside it returns to it.
   const [sp, setSp] = useSearchParams()
   // the card "Sales invoices yet to be made" opens a new one here (?new=sales)
-  const startNew = sp.get('new') === 'sales' && !!(ff || booking) && mayAdd && !onHold
+  const startNew = sp.get('new') === 'sales' && !!(ff || booking) && mayAdd && !onHold && !closed
   useEffect(() => {
     if (!startNew) return
     const bill = sp.get('bill') as BillType | null // the type the button named (Kinetic NVOCC); it can still be changed on the invoice
     const next = new URLSearchParams(sp); next.delete('new'); next.delete('bill'); setSp(next, { replace: true })
-    if (bill && bill in BILL_NAME && booking) setEditor({ id: null, docType: 'sales', bill }); else add('sales')
+    setEditor(null) // one that is open goes first, else its lines would stay under the new type
+    setTimeout(() => add('sales', bill && bill in BILL_NAME ? bill : undefined))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [startNew])
   const wanted = sp.get('invoice')
@@ -291,8 +315,8 @@ export function InvoicingPanel({
   // K16: our own ERP number shows at once; a linked Zoho number is only a second reference
   const numberOf = (i: InvoiceRow) => i.erp_ref ?? i.invoice_no ?? i.zoho_invoice_number ?? '—'
   // "INV-2026-0412", "Draft · ERP-0098", "BILL-7781 (vendor)", "CN-2026-0031 for INV-2026-0412" (a note that is not created yet is a draft too)
-  // a Kinetic proforma says where its money and its approval stand, not "Draft"
-  const klState = (i: InvoiceRow) => (klCo ? proformaState(i, bal.get(i.id) ?? pfBal.get(i.id), appr.get(i.id)?.request?.status) : null)
+  // a proforma of RKS or Kinetic says where its money and its approval stand, not "Draft"
+  const klState = (i: InvoiceRow) => (klCo || isRksKind ? proformaState(i, bal.get(i.id) ?? pfBal.get(i.id), askedOf(appr, i.id), istDay(new Date())) : null)
   const reference = (i: InvoiceRow) => {
     const draft = !i.locked_at && i.made_in_erp && !klState(i)
     const base = draft ? `Draft · ${i.erp_ref ?? i.invoice_no}` : i.type === 'AP' || i.doc_kind === 'Vendor Bill' ? `${i.invoice_no ?? i.erp_ref ?? '—'} (vendor)` : numberOf(i)
@@ -309,23 +333,31 @@ export function InvoicingPanel({
     return [i.doc_kind === 'Proforma' ? 'Draft' : i.doc_kind, 'text-heading']
   }
 
-  const add = (k: DocType | 'purchase') => {
+  const add = (k: DocType | 'purchase', bill?: BillType) => {
     setChoosing(false)
     if (k === 'purchase') return setShowPurchase(true)
     // a debit note, like a credit note, is raised against a created Tax Invoice (spec B1)
-    if (k === 'credit_note' || k === 'debit_note') { setNoteKind(k); return setPickingCredit(true) }
+    if (k === 'credit_note' || k === 'debit_note') {
+      if (canNote && taxInvoices.length === 1) return setEditor({ id: null, docType: k, against: taxInvoices[0] }) // only one to choose from: its number stands in the head of the note
+      setNoteKind(k); return setPickingCredit(true)
+    }
     // SQL 4052: a new sales invoice of a freight booking starts with Ocean Freight as the booking's sell, for everybody who makes invoices; it is not typed over there
     if (k === 'sales' && ff?.id && (companyKind === 'rks' || companyKind === 'kinetic')) {
       const ffId = ff.id
       void (async () => {
         // the freight is on an invoice already: this one starts empty, as a local invoice
         if (await freightBilled(ffId)) return setEditor({ id: null, docType: k, bill: 'local' })
+        if (bill === 'local') return setEditor({ id: null, docType: k, bill })
         const lines = await sellLines(ffId, null, companyKind === 'kinetic')
-        setEditor({ id: null, docType: k, ...(lines.length ? { lines } : {}) })
+        setEditor({ id: null, docType: k, bill, ...(lines.length ? { lines } : {}) })
       })()
       return
     }
-    setEditor({ id: null, docType: k })
+    if (k === 'sales' && klPanel && (!bill || bill === 'freight' || bill === 'local')) {
+      void nvSell(booking!.id, bill).then(async (s) => setEditor({ id: null, docType: k, bill: s.bill, ...(s.lines.length ? { lines: await linesOf(s.lines) } : {}) }), () => setEditor({ id: null, docType: k, bill }))
+      return
+    }
+    setEditor({ id: null, docType: k, bill })
   }
 
   const onSale = (d: PurchaseDoc, id: string) => (d.sales ? d.sales.some((x) => x.id === id) : d.invoice_id === id)
@@ -341,27 +373,28 @@ export function InvoicingPanel({
         {/* 15 Dec: on an RKS booking the "last sent to Zoho" line is gone; each invoice row shows its own Zoho status */}
         <div><h3 className="text-xl font-bold text-heading">Invoicing</h3>{isRksKind && !isRksPanel && <ZohoLastRun />}</div>
         {/* Siddharth 79: on hold, the button stays in place but disabled, with a one-line hint below saying why */}
-        {mayAdd && isRksPanel && sellAdmin && ff?.id && <Button size="sm" variant="secondary" disabled={!!onHold} className="disabled:opacity-50" title={onHold ? 'On hold. Resume the booking to start an invoice from the approved rates.' : undefined} onClick={async () => {
+        {mayAdd && isRksPanel && sellAdmin && ff?.id && <Button size="sm" variant="secondary" disabled={!!onHold || closed} className="disabled:opacity-50" title={onHold ? 'On hold. Resume the booking to start an invoice from the approved rates.' : closed ? 'This booking is closed. Ask an Admin to open it.' : undefined} onClick={async () => {
           setFromRatesMsg('')
           const { data, error } = await supabase.rpc('rks_approved_sell_lines', { p_ff: ff.id })
           if (error) return setFromRatesMsg(error.message)
           const rows = (data as { item_name: string; quantity: number; unit: string; currency: string; sell_rate: number }[]) ?? []
-          if (!rows.length) return setFromRatesMsg('No sell lines are set on this booking.')
+          if (!rows.length) return setFromRatesMsg('No sell rate is typed on this booking yet. Type it under Rates on the Overview.')
           setOwn({ nonce: Date.now(), lines: rows.map((r) => ({ name: r.item_name, currency: r.currency, amount: Number(r.sell_rate), qty: Number(r.quantity), unit: r.unit }) as PrefillCharge) })
         }}>Start from approved rates</Button>}
         {mayAdd && <span title={onHold ? 'On hold. Resume the booking to raise an invoice.' : undefined}><Button size="sm" disabled={!!onHold} onClick={() => setChoosing((v) => !v)}>+ Add ▾</Button></span>}
       </div>
       {msgZ && <p className="text-xs text-muted">{msgZ}</p>}
-      <TdsLetterStrip ff={ff} booking={booking} state={tds} onChanged={() => void load()} />
+      <TdsLetterStrip closed={closed} ff={ff} booking={booking} state={tds} onChanged={() => void load()} />
       {fromRatesMsg && <p className="text-xs text-warning">{fromRatesMsg}</p>}
       {mayAdd && isRksPanel && sellAdmin && ff?.id && onHold && <p className="text-xs text-muted" data-testid="from-rates-hint">Start from approved rates is off while the booking is on hold. Resume it to raise an invoice.</p>}
+      {choosing && closed && <p className="text-[13px] text-muted" data-testid="closed-add">This booking is closed, so only a purchase invoice can be added. For a sales invoice or a note, ask an Admin to open it.</p>}
       {choosing && (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {([
             ['sales', 'Sales', 'Invoice to a customer'], ['purchase', 'Purchase', "A vendor's bill"],
             ['debit_note', 'Debit Note', 'Further charges against an invoice'], ['credit_note', 'Credit Note', 'Reduce or cancel an invoice'],
           ] as const).map(([k, t, d]) => (
-            <button key={k} onClick={() => add(k)} className="rounded-btn border border-line bg-surface px-3 py-2.5 text-left shadow-sm hover:border-primary hover:bg-oks">
+            <button key={k} disabled={closed && k !== 'purchase'} title={closed && k !== 'purchase' ? 'This booking is closed. Ask an Admin to open it.' : undefined} onClick={() => add(k)} className="rounded-btn border border-line bg-surface px-3 py-2.5 text-left shadow-sm enabled:hover:border-primary enabled:hover:bg-oks disabled:cursor-not-allowed disabled:opacity-50">
               <p className="text-[13px] font-semibold text-heading">{t}</p>
               <p className="text-xs text-muted">{d}</p>
             </button>
@@ -381,7 +414,7 @@ export function InvoicingPanel({
       )}
       {showPurchase && (
         <div className="space-y-2">
-          <PurchaseDocs ffId={ff?.id} bookingId={booking?.id} bookingRef={(ff ?? booking)?.ref ?? ''} onClose={() => setShowPurchase(false)}
+          <PurchaseDocs closed={closed} ffId={ff?.id} bookingId={booking?.id} bookingRef={(ff ?? booking)?.ref ?? ''} onClose={() => setShowPurchase(false)}
             forInvoices={rows.filter((r) => r.type === 'AR' && r.doc_kind !== 'Credit Note' && r.made_in_erp && !['Cancelled', 'Void'].includes(String(r.status ?? ''))).map((r) => ({ id: r.id, label: reference(r) }))} />
           {/* the older form with items and amounts: nothing was ever entered in it at RKS, so it stays only for those who hold its tick */}
           {(!isRksPanel && access.can('rb.vendor_bills.use')) && (ff ? <PurchaseInvoicesPanel ff={ff} onClose={() => setShowPurchase(false)} /> : booking ? <PurchaseInvoicesPanel kind="booking" ff={{ id: booking.id, ref: booking.ref }} onClose={() => setShowPurchase(false)} /> : null)}
@@ -398,6 +431,7 @@ export function InvoicingPanel({
       </div>}
 
       {toLink > 0 && <p className="text-[13px] font-semibold text-er" data-testid="purchase-to-link">{toLink} purchase payment{toLink === 1 ? '' : 's'} to link</p>}
+      {buys?.may_add && <ConnectBilled ffId={ff?.id} bookingRef={ff ? undefined : booking?.ref} docs={buys.docs} land={sp.get('connect') === '1'} />}
       {buySaid && <p role={buySaid.ok ? 'status' : 'alert'} className={`text-[13px] ${buySaid.ok ? 'text-ok' : 'text-er'}`}>{buySaid.text}</p>}
       <div className="overflow-x-auto">
         {receiptFor && <ReceiptsDialog invoice={receiptFor} onClose={() => setReceiptFor(null)} onChanged={() => { void load(); onChanged?.() }} />}
@@ -426,9 +460,9 @@ export function InvoicingPanel({
                   </td>
                   <td className="px-3 py-2.5 text-[13px]">{fmtDate(i.invoice_date)}</td>
                   <td className="px-3 py-2.5 text-[13px]">{i.party_name}</td>
-                  <td className="px-3 py-2.5 text-right font-mono text-[13px]">{money(Number(i.subtotal))}</td>
-                  <td className="px-3 py-2.5 text-right font-mono text-[13px]">{money(Number(i.tax_total))}</td>
-                  <td className="px-3 py-2.5 text-right font-mono text-[13px]">{money(Number(i.grand_total ?? i.total_inr))}</td>
+                  <td className="px-3 py-2.5 text-right font-mono text-[13px]">{owedAmount(i.currency ?? 'INR', Number(i.subtotal))}</td>
+                  <td className="px-3 py-2.5 text-right font-mono text-[13px]">{owedAmount(i.currency ?? 'INR', Number(i.tax_total))}</td>
+                  <td className="px-3 py-2.5 text-right font-mono text-[13px]">{i.currency && i.currency !== 'INR' ? `${i.currency} ` : ''}{owedAmount(i.currency ?? 'INR', Number(i.grand_total ?? i.total_inr))}</td>
                   <td className={`px-3 py-2.5 text-[13px] font-semibold ${cls}`}>{st}
                     {(() => { const q = appr.get(i.id)?.request; return q && q.status !== 'Withdrawn' ? <span data-testid="approval-state" className={`mt-0.5 block text-[11px] font-semibold ${toRedo(q) ? 'text-er' : q.status === 'Approved' ? 'text-ok' : 'text-wa'}`}>{stateLine(q)}</span> : null })()}
                     {(() => { const z = zohoState(i); return z ? (
@@ -437,7 +471,7 @@ export function InvoicingPanel({
                         {mayPush && z.word !== 'Pushed' && <button type="button" disabled={pushing === i.id} className="ml-2 font-semibold text-link hover:underline disabled:opacity-50" onClick={async () => { setPushing(i.id); const why = await pushInvoiceToZoho(i.id); setPushing(''); setMsgZ(why ? `Not sent: ${why}` : 'Sent to Zoho.'); void load() }}>{pushing === i.id ? 'Sending…' : z.word === 'Failed' ? 'Retry' : 'Push now'}</button>}
                       </span>) : null })()}
                   </td>
-                  {docsCol && <td className="px-3 py-2.5">{i.doc_kind === 'Proforma' && !i.locked_at ? <DocsMissingCell row={dm.get(i.id)} /> : <span className="text-muted">—</span>}</td>}
+                  {docsCol && <td className="px-3 py-2.5">{i.doc_kind === 'Proforma' && !i.locked_at ? <DocsMissingCell row={dm.get(i.id)} to={docsTabHref(docsMissingTarget({ ffId: ff?.id, bookingId: booking?.id, kinetic: klPanel }))} /> : <span className="text-muted">—</span>}</td>}
                   <td className="px-3 py-2.5 text-[13px]">
                     {i.made_in_erp ? (
                       <span className="inline-flex flex-wrap items-center gap-2">
@@ -447,10 +481,10 @@ export function InvoicingPanel({
                         {(i as { customer_po_number?: string | null }).customer_po_number && <span className="rounded-badge bg-surface-2 px-1.5 py-px text-[10px] text-muted" title="Customer PO">PO {(i as { customer_po_number?: string | null }).customer_po_number}{(i as { customer_po_path?: string | null }).customer_po_path ? ' + file' : ''}</span>}
                         {bal.has(i.id) && mayReceipt && (
                           <button className="font-semibold text-link hover:underline" data-testid="invoice-receipts" title="Record or see receipts on this invoice" onClick={() => setReceiptFor({ id: i.id, ref: numberOf(i), currency: i.currency ?? 'INR', total: Number(i.grand_total ?? i.total_inr ?? 0), party: i.party_name })}>
-                            {isRksKind ? ((bal.get(i.id) as number) > 0.005 ? (payWords ? 'Record payment' : `Paid · due ${money(bal.get(i.id) as number)}`) : 'Payments') : payWords ? ((bal.get(i.id) as number) > 0.005 ? 'Record payment' : 'Payments') : <>Receipts{(bal.get(i.id) as number) > 0.005 ? ` · due ${money(bal.get(i.id) as number)}` : i.doc_kind === 'Proforma' ? ' · settled' : ' · paid'}</>}
+                            {isRksKind ? ((bal.get(i.id) as number) > 0.005 ? (payWords ? 'Record payment' : `Paid · due ${owedAmount(i.currency ?? 'INR', bal.get(i.id) as number)}`) : 'Payments') : payWords ? ((bal.get(i.id) as number) > 0.005 ? 'Record payment' : 'Payments') : <>Receipts{(bal.get(i.id) as number) > 0.005 ? ` · due ${owedAmount(i.currency ?? 'INR', bal.get(i.id) as number)}` : i.doc_kind === 'Proforma' ? ' · settled' : ' · paid'}</>}
                           </button>
                         )}
-                        {payWords && (bal.get(i.id) ?? 0) > 0.005 && <span className="whitespace-nowrap text-[12px] text-muted" data-testid="invoice-due">Due {i.currency && i.currency !== 'INR' ? `${i.currency} ` : ''}{money(bal.get(i.id) as number)}</span>}
+                        {payWords && (bal.get(i.id) ?? 0) > 0.005 && <span className="whitespace-nowrap text-[12px] text-muted" data-testid="invoice-due">Due {i.currency && i.currency !== 'INR' ? `${i.currency} ` : ''}{owedAmount(i.currency ?? 'INR', bal.get(i.id) as number)}</span>}
                         {/* 2060 (Ameya 20 Dec): Make Receipt, to the right of Paid / Payments, for a paid Tax Invoice */}
                         <MakeReceiptButton invoiceId={i.id} docKind={i.doc_kind} status={i.status} compact />
                         {i.zoho_invoice_id
@@ -466,7 +500,9 @@ export function InvoicingPanel({
               )
             })}
             {(tab === 'all' || tab === 'purchase') && purchases.filter((d) => tab === 'purchase' || !firstSale(d)).map((d) => buyRow(d, false))}
-            {shown.length === 0 && !(purchaseDocs > 0 && (tab === 'all' || tab === 'purchase')) && <tr><td colSpan={docsCol ? 10 : 9}><EmptyState title="No invoices or bills here yet" hint="Use + Add above to raise an invoice or record a vendor bill for this booking." /></td></tr>}
+            {(got.failed || buysFailed) && <tr><td colSpan={docsCol ? 10 : 9} className="py-2"><ReadFailed old={(got.of !== null && !got.failed) || shown.length > 0} what={got.failed ? 'The invoices' : 'The purchases'} again={() => Promise.all([got.failed ? load() : null, buysFailed ? buysAgain() : null])} /></td></tr>}
+            {(booking?.id ?? ff?.id) && got.of === null && !got.failed && <tr data-testid="invoices-loading"><td colSpan={docsCol ? 10 : 9} className="p-3"><Loading rows={2} /></td></tr>}
+            {got.of !== null && !got.failed && !buysFailed && shown.length === 0 && !(purchaseDocs > 0 && (tab === 'all' || tab === 'purchase')) && <tr><td colSpan={docsCol ? 10 : 9}><EmptyState title="No invoices or bills here yet" hint="Use + Add above to raise an invoice or record a vendor bill for this booking." /></td></tr>}
           </tbody>
         </table>
       </div>

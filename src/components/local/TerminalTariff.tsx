@@ -8,6 +8,7 @@ import { Modal } from '../ui/Modal'
 import { toastOk } from '../ui/Toast'
 import { fmtDate, fmtDateTime } from '../../lib/dates'
 import { stopAtBadDate } from '../../lib/badDate'
+import { useLeaveGuard } from '../../lib/leaveGuard'
 import { todayIst } from '../../lib/localCharges'
 import { draftOf, loadTerminalHistory, loadTerminals, newKey, readDraft, saveTerminal, ttCurs, ttDay, ttMoney, type Terminal, type TtCharge, type TtDraftBlock, type TtDraftRow, type TtPast, type TtStorage } from '../../lib/terminalTariff'
 import { Act, Say } from './bits'
@@ -56,8 +57,11 @@ function OneTerminal({ t, all, canEdit, go, onClose, onSaved }: { t: Terminal | 
   const [edit, setEdit] = useState(!t); const [hist, setHist] = useState(false); const [d, setD] = useState(() => draftOf(t ?? EMPTY))
   const [from, setFrom] = useState(todayIst()); const [note, setNote] = useState(t?.note ?? ''); const [head, setHead] = useState({ code: t?.code ?? '', name: t?.name ?? '', place: t?.place ?? 'Nhava Sheva' })
   const [bad, setBad] = useState(''); const box = useRef<HTMLDivElement>(null)
-  const start = () => { setD(draftOf(t ?? EMPTY)); setNote(t?.note ?? ''); setBad(''); setEdit(true) }
-  const leave = (then: () => void) => { if (!edit || window.confirm('Leave without saving what you typed?')) then() }
+  const asIs = useRef(''); const now = JSON.stringify([d, note, head]); if (!asIs.current) asIs.current = now
+  const typed = now !== asIs.current
+  const start = () => { const was = draftOf(t ?? EMPTY); setD(was); setNote(t?.note ?? ''); asIs.current = JSON.stringify([was, t?.note ?? '', head]); setBad(''); setEdit(true) }
+  useLeaveGuard(edit && typed, 'Leave without saving what you typed?', 'links')
+  const leave = (then: () => void) => { if (!edit || !typed || window.confirm('Leave without saving what you typed?')) then() }
   const save = async () => {
     if (stopAtBadDate(box.current)) throw new Error('not saved')
     const r = readDraft(d.rows, d.blocks)

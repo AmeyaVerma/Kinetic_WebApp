@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
 import type { FfShipment } from '../../lib/types'
-import { checkCutoff, cutoffWarning, type CutoffCheck } from '../../lib/rksCutoff'
+import { checkCutoff, cutoffTime, cutoffWarning, type CutoffCheck } from '../../lib/rksCutoff'
 import { bkDate, todayIst } from './ui'
 import { motionOn } from '../../lib/motionKit'
 
@@ -41,7 +41,8 @@ export function CutoffWarning({ shipment, refresh, className = '' }: { shipment:
     return () => { window.clearTimeout(t); setFlash(false) }
   }, [soon])
   if (!check) return null
-  const text = cutoffWarning(check, (d) => bkDate(d))
+  const late = check.state === 'soon' && Number.isFinite(cutoffAt) && cutoffAt < Date.now() // past its hour today
+  const text = cutoffWarning(late ? { ...check, state: 'passed' } : check, (d) => `${bkDate(d)}${cutoffTime(shipment.plannedCyCutoff) ? `, ${cutoffTime(shipment.plannedCyCutoff)}` : ''}`)
   if (!text) return null
-  return <p className={`bk-note ${check.state === 'passed' ? 'bk-note-danger' : 'bk-note-warn'} ${flash ? 'm-cutoff-host' : ''} ${className}`} role="alert">{text}{flash && <span className="m-cutoff-flash" aria-hidden="true" />}</p>
+  return <p className={`bk-note ${check.state === 'passed' || late ? 'bk-note-danger' : 'bk-note-warn'} ${flash ? 'm-cutoff-host' : ''} ${className}`} role="alert">{text}{flash && <span className="m-cutoff-flash" aria-hidden="true" />}</p>
 }

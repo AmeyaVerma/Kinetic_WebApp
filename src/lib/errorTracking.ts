@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { isCfsEdiUpload, uploadBodyProblem } from './uploadRules'
+import { fakeBodyProblem, isCfsEdiUpload, uploadBodyProblem } from './uploadRules'
 import { isChunkError } from './appVersion'
 import { isActionCall } from './actionCalls'
 import { isAskingUnsaved, writeEnded, writeStarted } from './busyPage'
@@ -157,7 +157,8 @@ async function tracked(input: RequestInfo | URL, init: RequestInit | undefined, 
   // File rules (10 MB; PDF, JPG, PNG, XLSX) for every storage upload (REQ-037).
   if (url.includes('/storage/v1/object/') && (init?.method === 'POST' || init?.method === 'PUT')) {
     // The Admin-only monthly-exports bucket holds CSV files; every other bucket keeps the document-type rule. The size limit applies everywhere.
-    const problem = uploadBodyProblem(init.body, url.includes('/object/monthly-exports/') || isCfsEdiUpload(url))
+    const any = url.includes('/object/monthly-exports/') || isCfsEdiUpload(url)
+    const problem = uploadBodyProblem(init.body, any) ?? (any ? null : await fakeBodyProblem(init.body).catch(() => null))
     if (problem) {
       return new Response(JSON.stringify({ statusCode: '413', error: 'Payload too large', message: problem }), {
         status: 413,
@@ -168,6 +169,8 @@ async function tracked(input: RequestInfo | URL, init: RequestInit | undefined, 
   // Never track the tracker, or the sign-in calls that run before a session exists.
   const skip = url.includes('/client_errors') || url.includes('/auth/v1/')
   if (held && !skip && !url.includes('/rest/v1/profiles') && /\/(rest|storage|functions)\/v1\//.test(url)) await held
+  // our own server functions (Zoho, GSTIN, mail) go by the company saved last, so it is put back to this window's company first (kr/072)
+  if (realigner && url.includes('/functions/v1/')) await realigner().catch(() => false)
   const offline = navigator.onLine === false
   try {
     let res = await fetch(input, init)

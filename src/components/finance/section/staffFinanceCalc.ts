@@ -11,6 +11,8 @@ export interface ArDoc {
   balance: number; balance_inr: number; status: string; booking_ref: string | null; ff_shipment_id: string | null
 }
 export interface ApDoc {
+  /** erp: a vendor or port invoice entered here, not a Zoho bill (Kinetic, SQL 4027) */
+  src?: 'erp' | 'zoho'
   doc_id: string; number: string; reference: string; vendor: string; doc_date: string | null; due_date: string | null; currency: string
   sub_total: number | null; tax_total: number | null; total: number; total_inr: number; balance: number; balance_inr: number
   status: string; booking_ref: string | null; ff_shipment_id: string | null
@@ -141,7 +143,7 @@ export function fyQuarter(ymd: string): string {
 export const zohoDocUrl = (kind: 'invoice' | 'bill', id: string) => `https://books.zoho.in/app#/${kind === 'invoice' ? 'invoices' : 'bills'}/${encodeURIComponent(id)}`
 
 export const round2 = (n: number) => Math.round(n * 100) / 100
-export const inr = (n: number) => '₹' + Math.round(n).toLocaleString('en-IN')
+export const inr = (n: number) => (Math.round(n) < 0 ? '-' : '') + '₹' + Math.abs(Math.round(n)).toLocaleString('en-IN')
 /** ₹12.3L / ₹1.2Cr for headline tiles. */
 export function inrShort(n: number): string {
   const a = Math.abs(n), s = n < 0 ? '−' : ''

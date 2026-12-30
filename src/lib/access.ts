@@ -135,13 +135,19 @@ export function bookingListOpen(module: string, role: string, a: MyAccess): bool
 }
 /** RKS audit F73: New booking shows only to someone who may open the list it opens from and may make a booking. */
 export const mayBookFreight = (role: string, a: MyAccess): boolean => role === 'admin' || (bookingListOpen('freight', role, a) && (a.can('bookings.new.use') || a.can('kbookings.ff_new.use')))
+/**
+ * The role looked at with "View as role", which is answered by the old role table. Null for "Preview as" one person (kr/072): that person's own ticks
+ * are loaded (useAccess), and the preview has to open exactly what the person gets when signed in.
+ */
+export const useRoleOnlyView = () => useAuthStore((s) => (s.previewAs ? null : s.viewAsRole))
 /** The same two answers for a screen: may this person open the Bookings list, and may they make a booking. */
 export function useFreightRights(): { list: boolean; book: boolean } {
   const user = useCurrentUser()
   const viewAs = useAuthStore((s) => s.viewAsRole)
+  const roleOnly = useRoleOnlyView()
   const access = useAccess()
   const role = String(viewAs ?? user?.role ?? '')
-  return { list: !!viewAs || bookingListOpen('freight', role, access), book: !!viewAs || mayBookFreight(role, access) }
+  return { list: !!roleOnly || bookingListOpen('freight', role, access), book: !!roleOnly || mayBookFreight(role, access) }
 }
 export function moduleOpenByTicks(module: string, role: string, a: MyAccess): boolean {
   if (role === 'admin') return true

@@ -88,7 +88,7 @@ export function PackageTypesMasterPage() {
         <h1 className="mt-2 text-2xl font-bold">Package types</h1>
           <MasterTableExcel title={"Package types"} table={'package_types'} className="mt-2" />
         <p className="mt-1 text-sm text-muted">
-          The package types used on bookings and documents: the official international list (UN/ECE Recommendation 21) plus our own Custom types. A type is never deleted: make it inactive and it leaves the dropdown, while old bookings keep showing it.
+          The package types used on bookings and documents: the official international list (UN/ECE Recommendation 21) plus our own Custom types. To stop a type being picked, make it inactive: it leaves the dropdown, while old bookings keep showing it.
           {!isAdmin && ' Only an Admin can add types or switch them off.'}
         </p>
       </div>

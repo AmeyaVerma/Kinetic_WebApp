@@ -4,7 +4,7 @@ const assert = {
   ok(v) { if (!v) throw new Error('expected truthy'); },
 };
 import {
-  companyHeaderFor, withCompanyHeader, notRecognisedMessage, isNotRecognised, signInErrorFor, portalLoginAllowed,
+  companyHeaderFor, setStaffCompany, setTabCompany, withCompanyHeader, notRecognisedMessage, isNotRecognised, signInErrorFor, portalLoginAllowed,
   portalTitle, resetRedirectFor, pickerUrl, isRootHost, rootPickerOn, PORTAL_KINDS, COMPANY_HEADER, portalHostAllowed,
 } from '../../src/lib/portalHost.ts';
 import { readFileSync } from 'node:fs';
@@ -25,7 +25,10 @@ t('header goes on database and file calls only while a company is set', () => {
   assert.equal(companyHeaderFor('https://x.supabase.co/rest/v1/ff_shipments', null, false), null);
   assert.equal(companyHeaderFor('https://x.supabase.co/auth/v1/token', 'rks', true), null);
   assert.equal(companyHeaderFor('https://x.supabase.co/storage/v1/object/portal-request-files/a.pdf', 'kinetic', false), 'kinetic'); // a login of both companies sends its paper to the right one
-  assert.equal(companyHeaderFor('https://x.supabase.co/storage/v1/object/a', 'fedrex', true), null);
+  assert.equal(companyHeaderFor('https://x.supabase.co/storage/v1/object/a', 'fedrex', false), 'fedrex'); // kr/072: every company, so two windows never mix
+  setTabCompany(null); setStaffCompany('rks'); assert.equal(companyHeaderFor('https://x.supabase.co/rest/v1/office_expense_bills'), 'rks'); assert.equal(companyHeaderFor('https://x.supabase.co/storage/v1/object/a'), 'rks'); // staff on a shared address
+  setStaffCompany('fedrex'); assert.equal(companyHeaderFor('https://x.supabase.co/rest/v1/cfs_customers'), 'fedrex'); setTabCompany('kinetic'); assert.equal(companyHeaderFor('https://x.supabase.co/rest/v1/a'), 'kinetic'); // the address of a company wins
+  setTabCompany(null); setStaffCompany(null); assert.equal(companyHeaderFor('https://x.supabase.co/rest/v1/a'), null);
 });
 t('edge functions get it only once the switch is on', () => {
   assert.equal(companyHeaderFor('https://x.supabase.co/functions/v1/portal-download', 'kinetic', false), null);

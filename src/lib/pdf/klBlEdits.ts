@@ -103,7 +103,7 @@ function countLines(boxes: BlBox[], s: BlSnapshot): string[] {
   const n = new Map<string, number>()
   for (const b of boxes) {
     const no = b.no.trim().toUpperCase(), t = sizeAndType(fleet.get(no) === b.sizeType && own.get(no) || b.sizeType)
-    const key = [(t.size ? t.size + 'FT' : ''), t.type].filter(Boolean).join(' ')
+    const key = [(t.size ? t.size + "'" : ''), t.type].filter(Boolean).join(' ')
     n.set(key, (n.get(key) ?? 0) + 1)
   }
   return [...n.entries()].map(([k, c]) => c + 'x' + (k ? k + ' ' : '') + 'CONTAINER/S')
@@ -154,7 +154,7 @@ export function applyBlEdits(s: BlSnapshot, e: BlEdits | null | undefined): BlSn
       out.containers = kl.boxes.map((b): ContainerSheetRow => {
         const t = sizeAndType(b.sizeType), old = was.get(b.no.trim().toUpperCase())
         return {
-          containerNo: b.no.trim().toUpperCase(), size: t.size ? t.size + ' FT' : '', type: t.type, soc: old?.soc ?? 'N', sealNo: b.seal.trim().toUpperCase(),
+          containerNo: b.no.trim().toUpperCase(), size: t.size ? t.size + "'" : '', type: t.type, soc: old?.soc ?? 'N', sealNo: b.seal.trim().toUpperCase(),
           grossWeight: num(b.gross) ? num(b.gross).toFixed(3) : '', netWeight: old?.netWeight ?? '', packages: num(b.pkgs) ? String(num(b.pkgs)) : '',
           grossRaw: num(b.gross), netRaw: old?.netRaw ?? 0, packagesRaw: num(b.pkgs),
         }

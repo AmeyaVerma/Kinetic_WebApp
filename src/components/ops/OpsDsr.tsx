@@ -1,3 +1,4 @@
+import { todayIso } from './format'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { supabase } from '../../lib/supabaseClient'
 import { useNavigate } from 'react-router-dom'
@@ -155,7 +156,7 @@ export function OpsDsr() {
       cols: [{ label: 'Sr', group: '' }, ...shown.map((c) => ({ label: c.header, group: '' }))],
       rows: list.map((b, i) => [String(i + 1), ...shown.map((c) => c.text(b))]),
     }
-    const m = await downloadXlsx(spec, `dsr-${(name || 'all').replace(/[^a-z0-9]+/gi, '-').toLowerCase()}${kind ? `-${kind.toLowerCase()}` : ''}-${new Date().toISOString().slice(0, 10)}.xlsx`)
+    const m = await downloadXlsx(spec, `dsr-${(name || 'all').replace(/[^a-z0-9]+/gi, '-').toLowerCase()}${kind ? `-${kind.toLowerCase()}` : ''}-${todayIso()}.xlsx`)
     if (m) setMsg(m)
   }
 

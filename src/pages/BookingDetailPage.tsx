@@ -1,3 +1,5 @@
+import { nvEditProblem, packagesProblem } from '../lib/bookingChecks'
+import { todayIst } from '../components/rks-booking/ui'
 import { fmtDateTime } from '../lib/dates'
 import { useCallback, useEffect, useMemo, useRef, useState, lazy, Suspense } from 'react'
 import { useParams, Link, useSearchParams, useNavigate } from 'react-router-dom'
@@ -27,6 +29,7 @@ import { DepotPicker } from '../components/booking/DepotPicker'
 import { PodAgentPicker } from '../components/booking/PodAgentPicker'
 import { HsLines } from '../components/booking/HsLines'
 import { useHasIssuedBl } from '../components/booking/useHasIssuedBl'
+import { DateBox } from '../components/ui/DateInput'
 import { ContainerNoCell } from '../components/booking/ContainerNoCell'
 import { HoldControl } from '../components/booking/HoldControl'
 import { MasterPicker } from '../components/masters/MasterPicker'
@@ -49,9 +52,11 @@ import { CommentsView } from '../components/rks-booking/CommentsView'
 import { KlBookingHeader } from '../components/kinetic/KlBookingHeader'
 import { KlBookingTopWired, KlEditButtons, KlLeftCard } from '../components/kinetic/KlBookingTop'
 import { KlPapersCard } from '../components/kinetic/KlPapersCard'
+import { useOpenHbl } from '../components/kinetic/useOpenHbl'
+import { useNvoccBack } from '../components/kinetic/useNvoccBack'
 import { KlNvRatesCard } from '../components/kinetic/KlNvRatesCard'
 import { useKlGlance, useKlMay } from '../components/kinetic/useKlGlance'
-import type { KlBill, KlGlance, KlMay } from '../lib/klGlance'
+import { isKlForm, type KlGlance, type KlMake, type KlMay } from '../lib/klGlance'
 import { useFeature } from '../lib/features'
 import { useNvGlance } from '../lib/klMd'
 import { reducedMotion } from '../components/ui/motion'
@@ -70,6 +75,8 @@ import { InvoicingTab } from '../components/booking/InvoicingTab'
 import { ContainerActivitiesTab } from '../components/booking/ContainerActivitiesTab'
 import { VesselLegsSection } from '../components/booking/VesselLegsSection'
 import { useDataStore } from '../store/useDataStore'
+import { ReadFailed } from '../components/ui/ReadFailed'
+import { letGo } from '../lib/leaveGuard'
 import { useAuthStore, useCurrentUser } from '../store/useAuthStore'
 import { useAccess, bookingListOpen } from '../lib/access'
 import { supabase } from '../lib/supabaseClient'
@@ -78,6 +85,8 @@ import { DocumentCentre } from '../components/booking/DocumentCentre'
 import { MsdsSlot } from '../components/booking/MsdsSlot'
 import { SalesOwnerPicker } from '../components/booking/SalesOwnerPicker'
 import { PasteContainers } from '../components/booking/PasteContainers'
+import { pasteIntoDetails, type PastedBox } from '../lib/containerPaste'
+import { weightProblem } from '../lib/boxChecks'
 import { bookingIssueProblem } from '../lib/issueGate'
 import { cyclePct, deriveStatus, milestoneDefs, statusSequence } from '../lib/milestones'
 import { StageStepper } from '../components/ui/StageStepper'
@@ -204,6 +213,7 @@ function BookingDetailPageFull() {
       </div>
     )
   }
+  if (!booking && useDataStore.getState().bookingsFailed) return <ReadFailed what="The booking" again={() => useDataStore.getState().fetchBookings()} />
   if (!booking) {
     return (
       <div className="py-16 text-center text-sm text-muted">
@@ -229,7 +239,7 @@ function BookingDetailPageFull() {
   // Part 3 (18 Dec): a Kinetic NVOCC booking has its own RKS-style page (header, More menu, tabs); every other booking keeps this one
   if (klNvocc) {
     return (
-      <BookingEditProvider booking={booking}>
+      <BookingEditProvider booking={booking} validate={(b) => nvEditProblem(booking as unknown as Record<string, unknown>, b as unknown as Record<string, unknown>, todayIst())}>
         <KlNvoccBody booking={booking} klStatus={kl.status} klWait={klWait} isAdmin={isAdmin} allocated={allocated} boxCount={boxCount} setBoxCount={setBoxCount}
           entries={entries} activitiesCount={activities.length} />
       </BookingEditProvider>
@@ -481,11 +491,14 @@ function KlNvoccBody({ booking, klStatus, klWait, isAdmin, allocated, boxCount, 
   const [params] = useSearchParams()
   const tab = params.get('tab') || 'overview'
   const goTab = useTabStep() // Back leaves the tab first, then the booking (24 Dec)
-  const setTab = useCallback((k: string, make?: KlBill) => {
+  const setTab = useCallback((k: string, make?: KlMake, step?: string) => {
     const next = new URLSearchParams(params)
     if (k === 'overview') next.delete('tab'); else next.set('tab', k)
     next.delete('invoice')
-    if (make) { next.set('new', 'sales'); next.set('bill', make) } // Make freight invoice opens the new invoice itself, of that type
+    next.delete('do')
+    if (step) next.set('step', step); else next.delete('step') // the step whose paper this is about
+    if (isKlForm(make)) next.set('do', make) // Issue CRO, Allocate and Attach open their own form
+    else if (make) { next.set('new', 'sales'); next.set('bill', make) } // Make freight invoice opens the new invoice itself, of that type
     goTab(next)
   }, [params, goTab])
   const workflowStatus = workflowStatusOf(booking)
@@ -498,16 +511,19 @@ function KlNvoccBody({ booking, klStatus, klWait, isAdmin, allocated, boxCount, 
   const may = useKlMay(keys)
   const tabRow = useRef<HTMLDivElement>(null), navigate = useNavigate(), { dirtyCount } = useBookingEdit()
   /** the tab row comes to the top of the screen, so the content of the tab that was pressed is in sight; nothing moves when it is there already */
-  const openTab = useCallback((k: string, make?: KlBill) => {
+  const openHbl = useOpenHbl(booking)
+  const openTab = useCallback((k: string, make?: KlMake, step?: string) => {
     if (k === 'do_desk' || k === 'dnd') { // the DO itself is issued on the DO desk, under Documents; detention is charged on its own page
-      if (dirtyCount === 0 || window.confirm(`You have ${dirtyCount} unsaved change${dirtyCount === 1 ? '' : 's'} on this booking. Leave and discard them?`)) navigate(k === 'dnd' ? '/free-days?tab=dnd' : `/documents?tab=do&sub=${encodeURIComponent('Ready to issue')}&open=${encodeURIComponent(booking.bookingRef)}`)
+      navigate(k === 'dnd' ? '/free-days?tab=dnd' : `/documents?tab=do&sub=${encodeURIComponent('Ready to issue')}&open=${encodeURIComponent(booking.bookingRef)}`)
       return
     }
-    setTab(k, make)
+    // asked before the BL is made, because its number is used up; the page's guard then does not ask a second time
+    if (k === 'documents' && step?.startsWith('hbl_') && (dirtyCount === 0 || window.confirm(`You have ${dirtyCount} unsaved change${dirtyCount === 1 ? '' : 's'} on this booking. Leave and discard them?`))) { if (dirtyCount) letGo(); void openHbl(step, (at) => setTab('documents', undefined, at)); return }
+    setTab(k, make, step)
     if (!topOn) return
     const el = tabRow.current, y = el ? el.getBoundingClientRect().top + window.scrollY : 0
     if (window.scrollY > y - 8 || window.innerWidth < 768) window.scrollTo({ top: Math.max(0, y - 4), behavior: reducedMotion() ? 'auto' : 'smooth' })
-  }, [setTab, topOn, dirtyCount, navigate, booking.bookingRef])
+  }, [setTab, topOn, dirtyCount, navigate, booking.bookingRef, openHbl])
   const notes = (
     <>
       {booking.demo && <p className="bk-note bk-note-warn mt-2"><strong>Demo row.</strong> This booking was imported from the historical spreadsheet and never saved to the database, so it cannot be edited or have documents generated, and it is left out of every KPI.</p>}
@@ -584,7 +600,7 @@ function useKlTabs(booking: import('../lib/types').Booking, isAdmin: boolean, bo
  * Invoicing (with the costing), Comments, History. Old tab names in links (?tab=boxes, containers, agents, product, yard, documents, rates) open the tab that holds them now.
  */
 function KlNvoccTabs({ booking, tab: raw, setTab, allocated, setBoxCount, entries, activitiesCount, locked = false, tabs, setCommentCount, top }: {
-  booking: import('../lib/types').Booking; tab: string; setTab: (t: string, make?: KlBill) => void; allocated: string[]; locked?: boolean
+  booking: import('../lib/types').Booking; tab: string; setTab: (t: string, make?: KlMake, step?: string) => void; allocated: string[]; locked?: boolean
   setBoxCount: (n: number) => void; entries: import('../lib/types').MilestoneEntry[]; activitiesCount: number
   tabs: { key: string; label: string; badge?: number }[]; commentCount: number; setCommentCount: (n: number) => void
   /** the new top is on: What is left and the papers come first on the Overview, and the stages stand at the top of the page only */
@@ -593,7 +609,7 @@ function KlNvoccTabs({ booking, tab: raw, setTab, allocated, setBoxCount, entrie
   const { markMilestone, updateShipmentPorts, updateVesselLegs, updateMilestoneDate } = useDataStore()
   const currentUser = useCurrentUser()
   const { editing } = useBookingEdit()
-  const aliased = KL_TAB_ALIAS[raw] ?? raw
+  const aliased = KL_TAB_ALIAS[raw] ?? raw, [params] = useSearchParams()
   const histOn = useFeature('nv_history')
   const tab = tabs.some((t) => t.key === aliased) ? aliased : 'overview'
   return (
@@ -616,7 +632,7 @@ function KlNvoccTabs({ booking, tab: raw, setTab, allocated, setBoxCount, entrie
               </div>
             ) : booking.dbId && <KlStageLine bookingId={booking.dbId} version={entries.length} />}
             <Card className="p-5"><BookingOverviewTab booking={booking} noMilestone={!!top} /></Card>
-            <KlAgentsDepotCard booking={booking} onEdit={() => setTab('shipment')} />
+            <KlAgentsDepotCard booking={booking} onEdit={tabs.some((t) => t.key === 'shipment') ? () => setTab('shipment') : undefined} />
           </div>
         )}
         {tab === 'shipment' && (
@@ -646,7 +662,7 @@ function KlNvoccTabs({ booking, tab: raw, setTab, allocated, setBoxCount, entrie
           // sweep 23: a closed or cancelled booking is read only here; its boxes cannot be added, swapped or released
           <KlContainerInfo booking={booking} allocated={allocated} onCount={setBoxCount} locked={locked} />
         )}
-        {tab === 'lifecycle' && <KlLifecycleTab booking={booking} allocated={allocated} toPapers={raw === 'documents'} />}
+        {tab === 'lifecycle' && <KlLifecycleTab booking={booking} allocated={allocated} toPapers={raw === 'documents'} toStep={params.get('step')} />}
         {tab === 'invoicing' && (
           <Card className="p-5">
             <InvoicingTab
@@ -698,9 +714,6 @@ function PortPill({
   )
 }
 
-/** Back to the list, but not at the cost of an unfinished edit. Leaving the
-    page throws the draft away, and the browser's own beforeunload prompt
-    never fires for an in-app link, so this one asks. */
 /** Kinetic Boxes & CRO tab: reads the shared booking facts and the page's Edit state (K-F20, K-F38) */
 function KlBoxesTabWired({ booking, onCount }: { booking: import('../lib/types').Booking; onCount: (n: number) => void }) {
   const { editing } = useBookingEdit()
@@ -714,21 +727,12 @@ function KlDocChecklistWired({ booking }: { booking: import('../lib/types').Book
   return <KlDocChecklist booking={booking} facts={facts} />
 }
 
+/** Back to the list; an unfinished edit is asked about by the page's guard (lib/leaveGuard). */
 function BackToListLink() {
-  const { dirtyCount } = useBookingEdit()
+  const back = useNvoccBack()
   return (
-    <BackLink
-      to="/nvocc"
-      onClick={(e) => {
-        if (dirtyCount > 0 && !window.confirm(
-          `You have ${dirtyCount} unsaved change${dirtyCount === 1 ? '' : 's'} on this booking. Leave and discard them?`,
-        )) {
-          e.preventDefault()
-        }
-      }}
-      className="mb-2 inline-flex items-center gap-1 text-xs text-muted hover:text-heading"
-    >
-      <ArrowLeft size={13} /> NVOCC bookings
+    <BackLink to={back.to} className="mb-2 inline-flex items-center gap-1 text-xs text-muted hover:text-heading">
+      <ArrowLeft size={13} /> {back.label}
     </BackLink>
   )
 }
@@ -813,13 +817,8 @@ function ContainerInfoTab({ booking }: { booking: import('../lib/types').Booking
   }
 
   // Numbers pasted from a list go into the first empty rows, then new rows.
-  const addPasted = (numbers: string[]) => {
-    const next = [...details]
-    for (const no of numbers) {
-      const i = next.findIndex((r) => !(r.containerNo ?? '').trim())
-      if (i >= 0) next[i] = { ...next[i], containerNo: no }
-      else next.push({ ...EMPTY_CONTAINER_ROW, containerNo: no })
-    }
+  const addPasted = (boxes: PastedBox[]) => {
+    const next = pasteIntoDetails(details, boxes, EMPTY_CONTAINER_ROW)
     binding.commit('numberOfContainers', 'Number of containers', String(next.length))
     commitDetails(next)
   }
@@ -840,7 +839,7 @@ function ContainerInfoTab({ booking }: { booking: import('../lib/types').Booking
 
   return (
     <div className="space-y-4">
-      <PasteContainers existing={details.map((r) => r.containerNo ?? '').filter(Boolean)} disabled={!binding.canType} onAdd={addPasted} />
+      <PasteContainers existing={details.map((r) => r.containerNo ?? '').filter(Boolean)} disabled={!binding.canType} onAdd={addPasted} fleet={containers} rows={Math.max(count, details.length)} types={masters.containerTypes} />
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         <EditableSelectPill
           label="Container type"
@@ -942,7 +941,7 @@ function ContainerInfoTab({ booking }: { booking: import('../lib/types').Booking
                           type="text"
                           inputMode="numeric"
                           value={row.noOfPkgs}
-                          onChange={(e) => setRowField(i, 'noOfPkgs')(e.target.value)}
+                          onChange={(e) => setRowField(i, 'noOfPkgs')(e.target.value.replace(/[^0-9,]/g, ''))}
                           disabled={!binding.canType}
                           className={cellInputCls}
                         />
@@ -957,10 +956,10 @@ function ContainerInfoTab({ booking }: { booking: import('../lib/types').Booking
                         />
                       </td>
                       <td className="border-b border-line px-2 py-1.5">
-                        <WeightCell label={`Net weight in kg, row ${i + 1}`} value={row.netWeight} onChange={setRowField(i, 'netWeight')} disabled={!binding.canType} />
+                        <WeightCell problem={weightProblem} label={`Net weight in kg, row ${i + 1}`} value={row.netWeight} onChange={setRowField(i, 'netWeight')} disabled={!binding.canType} />
                       </td>
                       <td className="border-b border-line px-2 py-1.5">
-                        <WeightCell label={`Gross weight in kg, row ${i + 1}`} value={row.grossWeight} onChange={setRowField(i, 'grossWeight')} disabled={!binding.canType} />
+                        <WeightCell problem={weightProblem} label={`Gross weight in kg, row ${i + 1}`} value={row.grossWeight} onChange={setRowField(i, 'grossWeight')} disabled={!binding.canType} />
                       </td>
                       <td className="border-b border-line px-2 py-1.5">
                         <WeightCell
@@ -1104,6 +1103,7 @@ function ProductInfoTab({ booking }: { booking: import('../lib/types').Booking }
                 onPick={(p) => editField('packageType', 'Package type')(p.name)} onClear={() => editField('packageType', 'Package type')('')} />
             </div>
           </div>
+          {binding.canType && packagesProblem(binding.value('packages')) && <p className="mt-1 text-[11px] font-medium text-accent-coral" role="alert">{packagesProblem(binding.value('packages'))}</p>}
           {(hintFor('packages') || hintFor('packageType')) && (
             <p className="mt-1 text-[11px] text-accent-orange">{hintFor('packages') ?? hintFor('packageType')}</p>
           )}
@@ -1329,7 +1329,7 @@ function CargoClassAndCosting({ binding }: { binding: ReturnType<typeof useField
             ))}
             <label className="block rounded-btn border border-line bg-surface-2/60 px-3 py-2 focus-within:border-primary">
               <p className="font-mono text-[10px] uppercase tracking-wide text-muted">Filing date</p>
-              <input type="date" value={binding.value('afDate').slice(0, 10)} disabled={!binding.canType} onChange={(e) => binding.commit('afDate', 'Advance filing date', e.target.value)} className="mt-0.5 w-full bg-transparent text-[13px] text-heading focus:outline-none disabled:opacity-60" />
+              <DateBox value={binding.value('afDate').slice(0, 10)} disabled={!binding.canType} onChange={(e) => binding.commit('afDate', 'Advance filing date', e.target.value)} className="mt-0.5 w-full bg-transparent text-[13px] text-heading focus:outline-none disabled:opacity-60" />
             </label>
             <p className="col-span-full text-[11px] text-muted">The BL cannot be issued until the reference and date are entered.</p>
           </div>
@@ -1798,8 +1798,7 @@ function ContainerYardTab({ booking }: { booking: import('../lib/types').Booking
             <div className="w-44">
               <p className="mb-1.5 text-xs font-medium text-body">CRO validity date</p>
               <p className="mb-1.5 text-[11px] text-muted">Leave blank → defaults to 3 days from today</p>
-              <input
-                type="date"
+              <DateBox
                 value={croValidUntil}
                 onChange={(e) => setCroValidUntil(e.target.value)}
                 className="w-full rounded-input border border-[#E5E7EB] dark:border-line bg-surface px-3.5 py-2.5 text-sm text-heading focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
@@ -1811,8 +1810,7 @@ function ContainerYardTab({ booking }: { booking: import('../lib/types').Booking
         {cro && (
           <label className="mt-4 block w-56 rounded-btn border border-line bg-surface-2/60 px-3 py-2 focus-within:border-primary">
             <p className="font-mono text-[10px] uppercase tracking-wide text-muted">CRO validity date</p>
-            <input
-              type="date"
+            <DateBox
               defaultValue={cro.validUntil ?? ''}
               key={cro.validUntil ?? 'unset'}
               onBlur={(e) => {

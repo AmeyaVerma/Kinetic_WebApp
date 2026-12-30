@@ -119,6 +119,12 @@ export interface KlCargoInput {
   pod?: string | null
 }
 
+/** Size and type of a fleet container as the BL prints it: 20 and HD make 20HD; a type that carries its size already (40RF) stays as it is. */
+export function fleetType(size: string | null | undefined, type: string | null | undefined): string | null {
+  const s = (size ?? '').replace(/\D/g, ''), t = (type ?? '').trim().toUpperCase()
+  return !s || !t ? null : t.startsWith(s) ? t : s + t
+}
+
 /** The cargo block as Kinetic prints it. */
 export function klCargo(input: KlCargoInput): KlBlCargo {
   const rows = input.containers.filter((c) => (c.containerNo ?? '').trim() !== '')
@@ -133,11 +139,11 @@ export function klCargo(input: KlCargoInput): KlBlCargo {
       pkgs: num(c.noOfPkgs) > 0 ? String(num(c.noOfPkgs)) : '',
     }
   })
-  // "3x20FT GP CONTAINER/S": counted from the booking's types, in the order they first appear.
+  // "3x20' GP CONTAINER/S": counted from the booking's types, in the order they first appear.
   const counts = new Map<string, number>()
   for (const c of rows) {
     const st = sizeAndType(c.containerType || input.bookingType)
-    const key = (st.size ? st.size + 'FT ' : '') + st.type
+    const key = (st.size ? st.size + "' " : '') + st.type
     counts.set(key, (counts.get(key) ?? 0) + 1)
   }
   const header = [...counts.entries()].map(([k, n]) => n + 'x' + k + ' CONTAINER/S')

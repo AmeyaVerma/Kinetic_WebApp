@@ -11,6 +11,7 @@ import { endView } from '../lib/portalView'
 import { setPreviewGuard } from '../lib/previewGuard'
 import { holdDataCalls, setCompanyRealigner } from '../lib/errorTracking'
 import { forgetThisDevice } from '../lib/device'
+import { SIGNED_OUT, keepPage, signedOutByItself, signingOut } from '../lib/signedOut'
 import { logoutScope } from '../lib/signInLimit'
 import { hostCompanyKind } from '../lib/hostCompany'
 import { forgetOpenCompany } from '../lib/loadingBrand'
@@ -363,6 +364,8 @@ function reportLogin(session: Session) {
 
 /** Two logouts (spec A1): plain Logout keeps the remembered device; Logout and forget this device deletes its record. Both are logged. */
 async function endSession(forget: boolean) {
+  setPreviewGuard(false) // signing out ends a preview too, so the sign-out itself is not refused (kr/072)
+  signingOut()
   try { sessionStorage.removeItem('kinetic.pickedCompany') } catch { /* nothing to clear */ }
   endView() // a tab left on "View as customer" does not open there for the next sign-in
   forgetOpenCompany() // shippingdesk.in: the next sign-in shows the plain loader until a company is picked
@@ -457,6 +460,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         }
         return
       }
+      const byItself = !session && signedOutByItself() && !!st.session
+      if (byItself) { keepPage(st.session!.user.id, st.activeCompanyId); set({ authError: st.authError ?? SIGNED_OUT }) }
       set({ session, authLoading: false })
       if (session) {
         // A different person just signed in: hold the neutral loader until their profile AND companies are read, so
@@ -731,6 +736,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   signOutEverywhere: async () => {
+    setPreviewGuard(false)
+    signingOut()
     await disablePush() // this browser's phone subscription; the server removes every other device in revoke_all_devices
     // revoke_all_devices records the event (once) while the token is still live, then every session for the user ends.
     await Promise.resolve(supabase.rpc('release_my_invoice_edits')).catch(() => undefined)
@@ -770,7 +777,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     set({ session: null, profile: null, profileStatus: null, profileLoaded: false, viewAsRole: null, previewAs: null, recoveryMode: false })
   },
 
-  setViewAs: (role) => set({ viewAsRole: role, previewAs: null }),
+  setViewAs: (role) => { setPreviewGuard(false); set({ viewAsRole: role, previewAs: null }) },
   setPreviewAs: (p) => { setPreviewGuard(!!p); set({ previewAs: p, viewAsRole: p ? p.role : null }) },
 
   // Emails a reset link. `redirectTo` must be an allowed URL in
@@ -965,9 +972,10 @@ function checkSharedSession() {
   } catch { /* unreadable cookie: Supabase itself will treat it as signed out */ }
 }
 
-// Kinetic two-device fix (sweep 18 Dec): while a staff member has Kinetic open, every database call says Kinetic.
-// Only companies the person is a staff member of are in `companies`, so portal logins never reach this.
+// Two-device fix (Kinetic 18 Dec; RKS and Fedrex kr/072): every database and file call names the company open in this window, so two
+// windows with two companies never read or save in each other's. Only companies the person is a staff member of are in `companies`, so portal logins never reach this.
 useAuthStore.subscribe((s) => {
+  if (!s.previewAs) setPreviewGuard(false) // however the preview ended (a sign-in that ran out too), the guard ends with it
   const active = s.session ? s.companies.find((c) => c.id === s.activeCompanyId) : undefined
-  setStaffCompany(active && companyKindOf(active.name) === 'kinetic' ? 'kinetic' : null)
+  setStaffCompany(active ? active.kind ?? companyKindOf(active.name) : null)
 })

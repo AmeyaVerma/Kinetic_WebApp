@@ -6,7 +6,7 @@ import { useBackState } from '../../lib/backState'
 import { Card, Skel } from './ui'
 import { loadBookings, type OpsBooking } from './data'
 import { fmtDay, inr, isoDay, nameKey, plural, usd } from './format'
-import type { OwedRow } from '../../lib/outstandingByCustomer'
+import { isOwed, type OwedRow } from '../../lib/outstandingByCustomer'
 import { chosenCustomer, customerKeyOf } from '../../lib/customerKey'
 import { customersOwe } from '../../lib/customersOwe'
 import { useFeature } from '../../lib/features'
@@ -51,7 +51,7 @@ export function CustomerSummaryCard({ className = '' }: { className?: string }) 
       return () => { on = false }
     }
     // a failed read of the invoices shows the bookings with "–" under Invoices pending, never a false "none"
-    void Promise.resolve(supabase.rpc('rks_invoice_report', { p_include_test: false })).then(({ data, error }) => { if (on) setOwed(error ? null : (data as OwedRow[] | null) ?? []) }, () => { if (on) setOwed(null) })
+    void Promise.resolve(supabase.rpc('rks_invoice_report', { p_include_test: false })).then(({ data, error }) => { if (on) setOwed(error ? null : ((data as OwedRow[] | null) ?? []).filter(isOwed)) }, () => { if (on) setOwed(null) })
     return () => { on = false }
   }, [nv])
 

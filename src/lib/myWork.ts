@@ -14,6 +14,35 @@ export interface FreeBox { ffId: string; ref: string; customer: string; line: st
 interface DueShip { id: string; ref: string; customer: string; eta: string }
 export interface CountLine { key: string; title: string; n: number; one: string; to: string; urgent?: boolean }
 
+/** Line and vendor invoices of a booking that hang on no sales invoice (sales_yet_to_make). `billed` (SQL 4037): the sales invoices and proformas already there for freight or local charges. */
+export interface ToMake { ff_id: string | null; /** a Kinetic NVOCC booking */ booking_ref?: string | null; ref: string; customer: string | null; freight: number; local: number; other: number; billed?: Billed[] }
+/** One that is there: `waiting` is a proforma with the approvers, which takes no purchase before they answer. */
+export interface Billed { id: string; ref: string; kinds: string[]; proforma?: boolean; waiting?: boolean }
+/** Those that bill this kind; a proforma counts only while there is no invoice, for it is the same bill on its way. */
+const billing = (r: ToMake, kind: string): Billed[] => { const all = (r.billed ?? []).filter((b) => b.kinds.includes(kind)), made = all.filter((b) => !b.proforma); return made.length ? made : all }
+const openOnes = (l: Billed[]) => l.filter((b) => !b.waiting)
+/**
+ * Is a sales invoice still to be made for them, or are these charges billed already, so the purchase only has to be connected? `make` holds what has no sales invoice of its
+ * kind yet, `connect` how many go on one that is there, `on` those invoices.
+ */
+export function salesNeed(r: ToMake): { make: { freight: number; local: number; other: number } | null; connect: number; on: { id: string; ref: string }[] } {
+  const fr = r.freight ? billing(r, 'freight') : [], lo = r.local ? billing(r, 'local') : [], frOn = openOnes(fr), loOn = openOnes(lo)
+  const make = { freight: fr.length ? 0 : r.freight, local: lo.length ? 0 : r.local, other: r.other }
+  const all = [...frOn, ...loOn.filter((b) => !frOn.some((x) => x.id === b.id))].map((b) => ({ id: b.id, ref: b.ref }))
+  return { make: make.freight || make.local || make.other ? make : null, connect: (frOn.length ? r.freight : 0) + (loOn.length ? r.local : 0), on: all }
+}
+/** Something to do now: a bill to make or a purchase to connect. Not while its proforma is with the approvers. */
+export const toMakeNow = <T extends ToMake>(rows: T[]): T[] => rows.filter((r) => { const n = salesNeed(r); return !!n.make || n.connect > 0 })
+/** The same on the booking's own Invoicing tab: which purchases go on which sales invoice, freight and local apart. */
+export function toConnect(r: ToMake, docs: { id: string; kind?: string | null; confirmed: boolean; same_as?: string | null; sales?: unknown[] | null }[]): { kind: 'freight' | 'local'; docs: string[]; on: { id: string; ref: string }[] }[] {
+  return (['freight', 'local'] as const).map((kind) => ({
+    kind, on: openOnes(billing(r, kind)).map((b) => ({ id: b.id, ref: b.ref })),
+    docs: r[kind] ? docs.filter((d) => d.kind === kind && d.confirmed && !d.same_as && !d.sales?.length).map((d) => d.id) : [],
+  })).filter((g) => g.on.length > 0 && g.docs.length > 0)
+}
+/** "INV1", or "a sales invoice" when there is more than one to choose from */
+export const connectTo = (on: { ref: string }[]): string => (on.length === 1 ? on[0].ref : 'a sales invoice')
+
 export interface WorkFacts {
   /** Kinetic: its freight lifecycle has no BL release step, so a line about the release BL goes with the DO received tick */ kl?: boolean
   today: string; me: MyLanes; people: DoPeople
@@ -25,7 +54,7 @@ export interface WorkFacts {
   /** freight invoices due and not raised */
   freight: (DueShip & { /** the invoice is in the ERP already, only its Lifecycle step is open */ made?: boolean })[]
   /** line or vendor invoices with no sales invoice */
-  toMake: { ff_id: string | null; /** a Kinetic NVOCC booking */ booking_ref?: string | null; ref: string; customer: string | null; days: number; freight: number; local: number; other: number }[]
+  toMake: (ToMake & { days: number })[]
   /** proformas that came back to the maker */
   sentBack: { id: string; invoice_id: string; ff_id: string | null; ref: string | null; party: string | null; status: string }[]
   boxes: FreeBox[]
@@ -91,8 +120,11 @@ export function myWork(f: WorkFacts): WorkRow[] {
       if (!r.ff_id && !nv) continue
       billed.add(r.ff_id ?? nv!)
       const at = nv ? `/nvocc/${encodeURIComponent(nv)}?tab=invoicing` : `/freight/${r.ff_id}?tab=invoicing`
-      out.push({ key: `make:${r.ff_id ?? nv}`, days: -Math.max(0, r.days), title: 'Make our invoice', sub: line(r.ref, r.customer, `${[r.freight && 'line freight', r.local && plural(r.local, 'line local', 'line local'), r.other && 'other purchase'].filter(Boolean).join(', ')} invoice is in`),
+      const need = salesNeed(r), m = need.make
+      if (m) out.push({ key: `make:${r.ff_id ?? nv}`, days: -Math.max(0, r.days), title: 'Make our invoice', sub: line(r.ref, r.customer, `${[m.freight && 'line freight', m.local && plural(m.local, 'line local', 'line local'), m.other && 'other purchase'].filter(Boolean).join(', ')} invoice is in`),
         to: at, button: 'Make invoice', act: { kind: 'go', to: `${at}&new=sales` } })
+      // billed already: a second sales invoice would be wrong, the purchase only has to hang on the one that is there
+      else out.push({ key: `connect:${r.ff_id ?? nv}`, days: -Math.max(0, r.days), title: `Connect ${plural(need.connect, 'line invoice')} to ${connectTo(need.on)}`, sub: line(r.ref, r.customer, `billed already on ${need.on.map((x) => x.ref).join(', ')}`), to: at, button: 'Connect', act: { kind: 'go', to: `${at}&connect=1` } })
     }
     for (const r of f.freight) if (!billed.has(r.id)) { billed.add(r.id); out.push({ key: `freight:${r.id}`, days: gap(today, r.eta), title: r.made ? 'Freight invoice is made: tick it once it is sent' : f.kl ? 'Freight invoice: make it, or tick it once it is sent' : 'Make the freight invoice', sub: line(r.ref, r.customer, arrives(today, r.eta, '')), ...(r.made ? { to: `/freight/${r.id}?tab=lifecycle`, button: 'Open lifecycle', act: { kind: 'go' as const, to: `/freight/${r.id}?tab=lifecycle` } } : { to: `/freight/${r.id}?tab=invoicing`, button: 'Make invoice', act: { kind: 'go' as const, to: `/freight/${r.id}?tab=invoicing&new=sales` } }) }) }
   }
@@ -104,7 +136,7 @@ export function myWork(f: WorkFacts): WorkRow[] {
     const days = t.act === 'release' ? 0 : r.arrived_on ? Math.min(0, r.last_free_day ? gap(today, r.last_free_day) : 0) || 0 : r.eta ? gap(today, r.eta) : null
     const base = { key: `do:${r.id}`, days, to: `/freight/${r.id}?tab=lifecycle` }
     const facts = line(r.ref, r.customer, r.arrived_on ? `arrived ${shortDate(r.arrived_on)}` : r.eta && arrives(today, r.eta, ''))
-    if (t.act === 'release') out.push({ ...base, title: 'DO can be released now', sub: line(r.ref, r.line_paid_on ? 'customer paid in full, line paid' : 'customer paid in full, DO is with us'), button: 'Release DO', act: { kind: 'release', id: r.id } })
+    if (t.act === 'release') out.push({ ...base, title: 'DO can be released now', sub: line(r.ref, r.line_paid_on ? 'freight and local paid, line paid' : 'freight and local paid, DO is with us'), button: 'Release DO', act: { kind: 'release', id: r.id } })
     else if (t.act === 'line_paid') out.push({ ...base, title: 'Pay the line', sub: line(r.ref, r.customer, 'customer has paid, the DO waits for this'), button: 'Line is paid', act: { kind: 'line_paid', id: r.id } })
     else if (t.act === 'upload') out.push({ ...base, title: t.text.startsWith('get') ? 'Get the DO from the line' : 'Ask the line for its invoice', sub: facts, button: 'Upload', act: { kind: 'go', to: `/freight/${r.id}?tab=documents` } })
     else if (t.act === 'invoice') out.push({ ...base, title: t.text.startsWith('send') ? 'Send the proforma for approval' : `Make ${t.text.slice(5)}`, sub: facts, button: 'Open invoices', act: { kind: 'go', to: `/freight/${r.id}?tab=invoicing` } })
@@ -125,12 +157,12 @@ export function myWork(f: WorkFacts): WorkRow[] {
 
 /**
  * Most urgent first; the lists' own order holds between equals. Lines with a day more than a week off stand with "This week". What is more than a week late is
- * mostly a step nobody ticked: it stays, right after today's lines, so it does not bury a DO that can go or a container on its last day. A container past its free
+ * mostly a step nobody ticked: it stays, right after today's lines, so it does not bury a DO that can go or a container on its last day; the oldest of them first. A container past its free
  * days costs money every day and always stands first.
  */
 export function byUrgency(rows: WorkRow[]): WorkRow[] {
   const at = (r: WorkRow) => (r.days === null ? 8 : r.days < -7 && !/^(nv:)?free:/.test(r.key) ? 0.5 : r.days)
-  return rows.map((r, i) => ({ r, i })).sort((a, b) => at(a.r) - at(b.r) || a.i - b.i).map((x) => x.r)
+  return rows.map((r, i) => ({ r, i })).sort((a, b) => at(a.r) - at(b.r) || (at(a.r) === 0.5 ? (a.r.days ?? 0) - (b.r.days ?? 0) : 0) || a.i - b.i).map((x) => x.r)
 }
 
 export interface Waiting { key: string; title: string; sub: string; who: string; to: string }

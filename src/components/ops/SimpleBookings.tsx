@@ -207,7 +207,7 @@ export function SimpleBookings() {
   // the arrival sheet stands in the address (?view=sheet), so Back returns to the list as it was left
   if (view === 'sheet' && access.can('dsr.sheets.view')) return <SimpleArrivalSheet rows={rows} err={err} onBack={() => setParams({})} />
   return (
-    <OpsPage title="Bookings" actions={access.can('dsr.sheets.view') ? <button type="button" className="ops-btn" onClick={() => setParams({ view: 'sheet' })}><FileSpreadsheet size={15} aria-hidden="true" />Arrival sheet</button> : undefined} sub={rows ? `${plural(rows.length, 'booking')}, ${SIMPLE_SORTS.find(([k]) => k === sort)![1].replace(/^[NO]/, (c) => c.toLowerCase())}` : <Skel w={160} h={12} />}>
+    <OpsPage title={ratesView ? 'Rates' : 'Bookings'} actions={access.can('dsr.sheets.view') ? <button type="button" className="ops-btn" onClick={() => setParams({ view: 'sheet' })}><FileSpreadsheet size={15} aria-hidden="true" />Arrival sheet</button> : undefined} sub={ratesView ? (waitRates || !rows ? <Skel w={160} h={12} /> : noRates ? undefined : `${plural(scoped.length, 'booking')} to enter`) : rows ? `${plural(rows.length, 'booking')}, ${SIMPLE_SORTS.find(([k]) => k === sort)![1].replace(/^[NO]/, (c) => c.toLowerCase())}` : <Skel w={160} h={12} />}>
       {err && <p className="ops-err">{err}</p>}
       {noRates && <p className="ops-err">Which bookings miss a buy, sell or terms could not be read just now, so all bookings show. Reload to try again.</p>}
       <div className="flex gap-2">
@@ -230,7 +230,7 @@ export function SimpleBookings() {
       )}
       <Card className="max-md:!overflow-visible max-md:!rounded-none max-md:!border-0 max-md:!bg-transparent max-md:!shadow-none max-md:before:hidden max-md:after:hidden max-md:![backdrop-filter:none]">
         <DataTable<Row> key={tableKey} screen="simple-bookings" pageSize={50} phoneCards phoneCard={phoneCard} loading={(!rows && !err) || waitRates} rows={waitRates ? [] : list} rowKey={(b) => b.id} columns={columns} onRowClick={md ? (b) => nav(`/freight/${b.id}`) : undefined}
-          empty={{ title: q.trim() || nFilters ? 'No booking matches' : 'No bookings here', hint: nFilters ? 'Clear a filter to see more.' : q.trim() ? 'Check the number, or try part of a name.' : undefined }} />
+          empty={err && !rows ? { title: 'The bookings could not be read just now.', hint: 'Reload to try again.' } : { title: q.trim() || nFilters ? 'No booking matches' : 'No bookings here', hint: nFilters ? 'Clear a filter to see more.' : q.trim() ? 'Check the number, or try part of a name.' : undefined }} />
       </Card>
 
       <Modal open={!!rates} onClose={close} wide title={rates ? `Rates · ${rates.ref}` : 'Rates'}

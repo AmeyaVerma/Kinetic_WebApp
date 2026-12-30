@@ -14,7 +14,11 @@ import { useDataStore } from '../../store/useDataStore'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import type { Booking } from '../../lib/types'
 import { useCompanyKind } from '../../lib/company'
-import { useAccess } from '../../lib/access'
+import { useAccess, useRoleOnlyView } from '../../lib/access'
+import { useLeaveGuard } from '../../lib/leaveGuard'
+import { BAD_DATE, badDateLeft } from '../../lib/bookingChecks'
+import { askText } from '../ui/askText'
+import { bkDateTime } from '../rks-booking/ui'
 
 /**
  * Edit / Save for a saved booking.
@@ -45,6 +49,8 @@ interface BookingEditValue {
   isAdmin: boolean
   /** May press Edit and save directly: an Admin, or on Kinetic anyone who can edit NVOCC bookings (1020). */
   canEdit: boolean
+  /** false while the person's rights are still being read, so canEdit is not known yet */
+  ready: boolean
   /** Edits outside the Edit session go to Admin approval (never on Kinetic after 1020). */
   approvalPath: boolean
   /** False for a booking that only exists in the seeded list -- there is no
@@ -87,10 +93,11 @@ export function BookingEditProvider({
   const user = useCurrentUser()
   const viewAsRole = useAuthStore((s) => s.viewAsRole)
   const isAdmin = (viewAsRole ?? user?.role) === 'admin'
-  const access = useAccess()
+  const access = useAccess(), roleOnly = useRoleOnlyView()
   const kinetic = useCompanyKind() === 'kinetic'
-  const nvoccWriter = kinetic && !viewAsRole && (access.can('kb.shipment.use') || access.can('kbookings.nvocc_new.use') || access.can('kb.overview.use'))
+  const nvoccWriter = kinetic && !roleOnly && (access.can('kb.shipment.use') || access.can('kbookings.nvocc_new.use') || access.can('kb.overview.use'))
   const canEdit = isAdmin || nvoccWriter
+  const ready = isAdmin || access.loaded
   const approvalPath = !canEdit && !kinetic
 
   const editable = !!booking.dbId
@@ -144,6 +151,8 @@ export function BookingEditProvider({
   )
 
   const save = useCallback(async () => {
+    // a date box still holding something that is no date: nothing is saved, so the box is not emptied without a word
+    if (badDateLeft()) { setError(BAD_DATE); return }
     const fields = Object.keys(draft) as (keyof Booking)[]
     if (fields.length === 0) {
       setEditing(false)
@@ -159,7 +168,15 @@ export function BookingEditProvider({
     setSaving(true)
     setError(null)
     try {
-      await saveBookingEdits(booking.id, draft, user?.name ?? (isAdmin ? 'Admin' : 'Staff'), baseVersion.current)
+      const write = (reason?: string) => saveBookingEdits(booking.id, draft, user?.name ?? (isAdmin ? 'Admin' : 'Staff'), baseVersion.current, reason)
+      const wantsReason = (e: unknown) => e instanceof Error && /has an invoice.*reason/i.test(e.message)
+      try { await write() } catch (e) {
+        // SQL 4040: a customer, port or Import/Export changed after the invoice needs a reason, kept in the history (as on freight bookings)
+        const why = wantsReason(e) ? await askText('This booking has an invoice.', { label: 'Reason for changing the customer, a port or Import/Export', okLabel: 'Save' }) : null
+        if (!why) throw e
+        // the same words as the last time are the same reason to the database: the time makes them new
+        try { await write(why) } catch (again) { if (!wantsReason(again)) throw again; await write(`${why} (${bkDateTime(new Date())})`) }
+      }
       setDraft({})
       setEditing(false)
     } catch (e) {
@@ -174,15 +191,8 @@ export function BookingEditProvider({
 
   const dirtyCount = Object.keys(draft).length
 
-  /* Unsaved changes must not disappear silently. Reloading, closing the tab
-     or following a link away from the booking all discard the draft, so the
-     browser asks first while anything is uncommitted. */
-  useEffect(() => {
-    if (dirtyCount === 0) return
-    const warn = (e: BeforeUnloadEvent) => e.preventDefault()
-    window.addEventListener('beforeunload', warn)
-    return () => window.removeEventListener('beforeunload', warn)
-  }, [dirtyCount])
+  /* Unsaved changes must not disappear silently: a reload, a menu item, a link or Back asks first (lib/leaveGuard). */
+  useLeaveGuard(dirtyCount > 0, `You have ${dirtyCount} unsaved change${dirtyCount === 1 ? '' : 's'} on this booking. Leave and discard them?`)
 
   const setUnsavedChanges = useUiStore((s) => s.setUnsavedChanges)
   useEffect(() => {
@@ -196,6 +206,7 @@ export function BookingEditProvider({
       canType: editing && canEdit,
       isAdmin,
       canEdit,
+      ready,
       approvalPath,
       editable,
       dirtyCount,
@@ -207,7 +218,7 @@ export function BookingEditProvider({
       valueOf,
       setField,
     }),
-    [editing, isAdmin, canEdit, approvalPath, editable, dirtyCount, saving, error, begin, cancel, save, valueOf, setField],
+    [editing, isAdmin, canEdit, ready, approvalPath, editable, dirtyCount, saving, error, begin, cancel, save, valueOf, setField],
   )
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
@@ -226,6 +237,7 @@ export function useBookingEdit(): BookingEditValue {
     canType: false,
     isAdmin: false,
     canEdit: false,
+    ready: true,
     approvalPath: false,
     editable: false,
     dirtyCount: 0,

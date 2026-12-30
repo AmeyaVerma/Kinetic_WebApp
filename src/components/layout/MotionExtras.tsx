@@ -4,6 +4,9 @@ import { useExit } from '../ui/motionKit'
 import { ConnectionBanner } from '../ui/TopProgress'
 import { staySignedIn, useIdleWarning } from '../../lib/useIdleSignOut'
 import { reducedMotion } from '../ui/motion'
+import { useLocation, useNavigate } from 'react-router-dom'
+import { useAuthStore } from '../../store/useAuthStore'
+import { forgetPage, keptPage } from '../../lib/signedOut'
 
 /**
  * More RKS motion (Siddharth, 20 Dec): 64 Back to top, 65 sticky table header shadow, 72 sign-out warning, 73 connection banner.
@@ -18,6 +21,24 @@ export function TopBanners() {
     <div className="pointer-events-none fixed inset-x-0 top-2 z-[115] flex flex-col items-center gap-2 px-2 print:hidden">
       <ConnectionBanner />
       <IdleWarningBanner />
+      <KeptPageBanner />
+    </div>
+  )
+}
+
+/** After a sign-in that had ended by itself: the start is Home as always, and one line offers the page the person was on (lib/signedOut). */
+function KeptPageBanner() {
+  const navigate = useNavigate(), at = useLocation()
+  const user = useAuthStore((s) => s.session?.user.id), company = useAuthStore((s) => s.activeCompanyId)
+  const [page, setPage] = useState<string | null>(null)
+  useEffect(() => { setPage(keptPage(user, company)) }, [user, company])
+  const done = () => { forgetPage(); setPage(null) }
+  if (!page || at.pathname + at.search === page) return null
+  return (
+    <div role="status" data-testid="kept-page" className="m-topbanner-in pointer-events-auto flex max-w-full flex-wrap items-center gap-3 rounded-card border border-border bg-surface px-4 py-2.5 text-fs-body text-text shadow-card">
+      <span>You were signed out while a page was open. What was typed there and not saved is gone.</span>
+      <button type="button" onClick={() => { done(); navigate(page) }} className="rounded-btn bg-accent px-3 py-1 text-fs-table font-semibold text-accent-ink hover:bg-accent-hover">Open that page</button>
+      <button type="button" onClick={done} className="rounded-btn px-2 py-1 text-fs-table font-semibold text-text hover:bg-surface-2">Close</button>
     </div>
   )
 }

@@ -58,6 +58,9 @@ begin
   select id into p from lifecycle_steps where tenant_id = k and code = 'imp_close' and mode = 'Sea FCL' and active;
   reset role; set local session_replication_role = replica;
   insert into ff_containers (tenant_id, ff_shipment_id, container_no, empty_dropoff_on) values (k, s, 'TESU0000009', current_date); update invoices set doc_kind = 'Tax Invoice' where id = fa;
+  -- 4054: closing also waits for the local invoice and the purchase invoice
+  insert into invoices (tenant_id, series, type, doc_kind, status, ff_shipment_id, party_name, currency, fx_rate, subtotal, tax_total, grand_total, total_inr, invoice_date, made_in_erp, erp_ref, invoice_no, bill_type, locked_at) select tenant_id, series, type, 'Tax Invoice', status, ff_shipment_id, party_name, currency, fx_rate, 0, 0, 0, 0, invoice_date, made_in_erp, 'TSAY-L', 'TSAY-L', 'local', now() from invoices where id = fa;
+  insert into sales_purchase_docs (tenant_id, ff_shipment_id, path, file_name, uploaded_by, uploaded_by_name, kind) values (k, s, 'test/say.pdf', 'say.pdf', sud, 'Sample', 'freight');
   set local session_replication_role = origin; perform pg_temp.be(sid);
   perform tick_ff_step(s, p, current_date, 'closed for the test'); reset role;
   perform pg_temp.eq('closed', (select (closed_at is not null and lc_closed)::text from ff_shipments where id = s), 'true');

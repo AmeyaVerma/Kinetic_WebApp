@@ -8,12 +8,15 @@ import { toastOk } from '../ui/Toast'
 import { Act, NoItem, Say, usePhone } from './bits'
 import { CopyPort } from './CopyPort'
 import { stopAtBadDate } from '../../lib/badDate'
+import { useLeaveGuard } from '../../lib/leaveGuard'
+import { farOff, GST_RATES, LARGE_FIRST_RATE } from '../../lib/typedChecks'
 import { useAuthStore } from '../../store/useAuthStore'
 import { amt, editingMark, loadSheet, onThatDay, PER, readAmount, sameTyped, saveRates, todayIst, type LcPort, type LcSheet, type LcType, type LcWho, type Per } from '../../lib/localCharges'
 
 export interface LcItem { id: string; name: string; sac_hsn: string | null; gst_rate: number }
 interface Row { key: string; charge_id: string | null; name: string; item: string | null; sac: string; gst: string; per: Per; currency: string; amount: string; amounts: Record<string, string>; removed: boolean; std: LcSheet['rows'][number] | null }
 let n = 0
+const shown0 = (rows: Row[]) => rows.filter((r) => !r.removed)
 const txt = (v: number | null | undefined) => (v == null ? '' : String(v))
 
 /** The company's sales items and the currencies switched on, for the charge and currency boxes. */
@@ -75,6 +78,17 @@ export function RateEdit({ s, party, start, ports, onClose, onSaved }: { s: LcSh
   const patch = (k: string, p: Partial<Row>) => { setRows((l) => l.map((r) => (r.key === k ? { ...r, ...p } : r))); setErr({}) }
   const itemOf = (name: string) => items.find((i) => i.name.trim().toUpperCase() === name.trim().toUpperCase())
   const dirty = useRef(false)
+  // a typing mistake of a zero or more goes into invoices by itself: rates far from the old ones are listed, old and new, and saved on a second press
+  const far = shown0(rows).flatMap((r) => {
+    const o = r.std && from0(r.std, 0), cells: [string, string, string, number | null | undefined][] = r.per === 'container' ? types.map((t) => [t.name, r.amounts[t.id] ?? '', o?.amounts[t.id] ?? '', r.std?.std_amounts[t.id]]) : [[`per ${PER[r.per]}`, r.amount, o?.amount ?? '', r.std?.std_amount]]
+    return cells.flatMap(([what, now, was, std]) => {
+      const v = readAmount(now); if (typeof v !== 'number' || !v || (r.std && r.per === r.std.per && r.currency === r.std.currency && v === readAmount(was))) return []
+      const old = r.std && r.per === r.std.per ? (r.currency === r.std.currency ? readAmount(was) || null : null) ?? (party && r.currency === r.std.std_currency ? std : null) : null
+      const say = `${r.name.trim() || 'New charge'}, ${what}: `
+      return typeof old === 'number' ? (farOff(old, v) ? [`${say}${amt(old)} to ${amt(v)} ${r.currency}`] : []) : v >= LARGE_FIRST_RATE ? [`${say}${amt(v)} ${r.currency}, a new rate`] : []
+    })
+  })
+  const [seen, setSeen] = useState(''); const farKey = far.join('|'), asked = !!far.length && seen === farKey
   const untilTyped = useRef(false)
   const shown = rows.filter((r) => !r.removed)
   const left = useMemo(() => all.filter((t) => !types.some((x) => x.id === t.id)), [all, types])
@@ -119,6 +133,7 @@ export function RateEdit({ s, party, start, ports, onClose, onSaved }: { s: LcSh
     const first = Object.keys(e)[0]
     if (first) { setBad(`${Object.keys(e).length === 1 ? 'One box needs' : `${Object.keys(e).length} boxes need`} a correction. Nothing is saved yet.`); requestAnimationFrame(() => box.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus()); throw new Error('not saved') } // the button then shows no tick
     if (!out.length) { setBad('Nothing to save yet.'); throw new Error('not saved') }
+    if (far.length && !asked) { setSeen(farKey); throw new Error('not saved') }
     try {
       const r = await saveRates({ port_id: s.port.id, direction: s.dir, party_id: party && !party.agent ? party.id : null, ...(party?.agent ? { agent_id: party.id } : {}), valid_from: from, valid_to: party ? until || null : null, stamp: s.stamp, rows: out })
       toastOk(r.saved ? `Saved from ${fmtDate(from)}. ${r.next ? `From ${fmtDate(r.next)} the later rates apply.` : 'Older rates stay for older bookings.'}` : 'Nothing was different, so nothing was saved.')
@@ -137,8 +152,9 @@ export function RateEdit({ s, party, start, ports, onClose, onSaved }: { s: LcSh
         {r.name.trim() && !itemOf(r.name) && !needItem && <NoItem />}{r.sac && itemOf(r.name) && <span className="block text-[12px] text-text-muted">SAC {r.sac}</span>}</>)))
   const perBox = (r: Row) => (party && r.charge_id ? <span>{PER[r.per]}</span> : <select className="lc-input" aria-label={`Per, ${r.name || 'new charge'}`} value={r.per} onChange={(ev) => patch(r.key, { per: ev.target.value as Per })}>{(Object.keys(PER) as Per[]).map((p) => <option key={p} value={p}>{PER[p]}</option>)}</select>)
   const curBox = (r: Row) => (party && r.charge_id ? <span>{r.currency}</span> : <select className="lc-input" aria-label={`Currency, ${r.name || 'new charge'}`} value={r.currency} onChange={(ev) => patch(r.key, { currency: ev.target.value })}>{currencies.map((c) => <option key={c}>{c}</option>)}</select>)
-  const gstBox = (r: Row) => (r.item || r.charge_id || itemOf(r.name) ? <span>{Number(r.gst)}%</span> : <input className="lc-input w-[64px] text-right" inputMode="decimal" aria-label={`GST %, ${r.name || 'new charge'}`} value={r.gst} onChange={(ev) => patch(r.key, { gst: ev.target.value })} />)
+  const gstBox = (r: Row) => (r.item || r.charge_id || itemOf(r.name) ? <span>{Number(r.gst)}%</span> : <select className="lc-input" aria-label={`GST %, ${r.name || 'new charge'}`} value={r.gst} onChange={(ev) => patch(r.key, { gst: ev.target.value })}>{GST_RATES.map((g) => <option key={g} value={g}>{g}%</option>)}</select>)
   const cut = (r: Row) => (party && r.charge_id ? null : <button type="button" aria-label={`Remove ${r.name || 'this row'}`} title={r.charge_id ? 'Remove from the date below. Older bookings keep it.' : 'Remove this row'} onClick={() => setRows((l) => (r.charge_id ? l.map((x) => (x.key === r.key ? { ...x, removed: true } : x)) : l.filter((x) => x.key !== r.key)))} className="flex h-10 w-10 items-center justify-center rounded-btn text-text-muted hover:text-danger max-md:h-11 max-md:w-11"><X size={16} /></button>)
+  useLeaveGuard(() => dirty.current, 'Leave without saving the rates you typed?', 'all')
   const close = () => { if (!dirty.current || window.confirm('Leave without saving the rates you typed?')) onClose() }
 
   return (
@@ -168,10 +184,11 @@ export function RateEdit({ s, party, start, ports, onClose, onSaved }: { s: LcSh
         {left.length > 0 && <select data-lc="type" className="lc-input" aria-label="Add a container type" value="" onChange={(ev) => { const t = all.find((x) => x.id === ev.target.value); if (t) setTypes((l) => [...l, t]) }}><option value="">+ Container type</option>{left.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select>}
         {!party && <Act onClick={() => setCopy(true)}>Copy from another port</Act>}
       </div>
+      {far.length > 0 && <div role="status" data-testid="lc-far" className="rounded-btn border border-border bg-was px-3 py-2 text-[14px] text-[color:var(--note-amber)]"><b>{asked ? 'Is this right? Press save again if it is.' : 'Far from the old rate. Please check:'}</b><ul className="mt-1 list-disc pl-5">{far.map((x) => <li key={x}>{x}</li>)}</ul></div>}
       <div className="flex flex-wrap items-start gap-3 border-t border-border pt-4">
         <div className="text-[13px] text-text-muted"><span className="mb-1 block">These rates start on</span>{field('from', () => <DateInput value={from} onChange={setFrom} aria-label="These rates start on" />)}</div>
         {party && <div className="text-[13px] text-text-muted"><span className="mb-1 block">Until (empty = until changed)</span>{field('until', () => <DateInput value={until} onChange={(d) => { untilTyped.current = true; setUntil(d) }} aria-label="Until, empty means until changed" />)}</div>}
-        <div className="flex gap-2 md:mt-5"><Act main id="lc-save" onClick={save}>Save rates</Act><Act onClick={close}>Cancel</Act></div>
+        <div className="flex gap-2 md:mt-5"><Act main id="lc-save" onClick={save}>{asked ? 'Yes, save these rates' : 'Save rates'}</Act><Act onClick={close}>Cancel</Act></div>
       </div>
       <p className="text-[13px] text-text-muted">{from && from < todayIst() ? `Bookings that sailed or arrived from ${fmtDate(from)} on use these rates too, if they are not billed yet. ` : ''}{party ? ('An empty box follows the standard rate, shown in grey. 0 means free for this ' + who + '.' + (until ? ` After ${fmtDate(until)} this ${who}'s rate of before applies again. If there was none, the standard rate, if the port has one.` : '')) : 'An empty box means no charge for that container type. Older bookings keep the older rates.'}{s.last && ` Last saved by ${s.last.by ?? 'a person'}, ${fmtDateTime(s.last.at)}.`}</p>
       {bad && <Say bad>{bad}</Say>}

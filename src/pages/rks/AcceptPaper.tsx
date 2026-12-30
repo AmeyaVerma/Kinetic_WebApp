@@ -6,7 +6,7 @@ import { Loading } from '../../components/ui/Loading'
 import { FileLinks } from '../../components/portalShell/PortalRequests'
 import { REQUEST_FILE_BUCKET } from '../../components/portalShell/portalApi'
 import { parseFiles, type PortalFile } from '../../lib/portalFiles'
-import { uploadFiles } from '../../lib/ffDocs'
+import { uploadMany, uploadSaid } from '../../lib/ffDocs'
 import { useAccess } from '../../lib/access'
 import { fmtDateTime } from '../../lib/dates'
 import { toastError } from '../../components/ui/Toast'
@@ -44,7 +44,7 @@ export function AcceptPaper({ ask, onDone, onClose }: { ask: PaperAsk; onDone: (
       if (error || !data) throw new Error(`${f.name} could not be opened. Try again.`)
       return new File([data], f.name, { type: f.type || data.type })
     }))
-    if (ask.kind === 'ff') { const e = await uploadFiles(ask.record_id!, slotOf(ask.doc_type)!, got); if (e) throw new Error(e); return [] }
+    if (ask.kind === 'ff') { const r = await uploadMany(ask.record_id!, slotOf(ask.doc_type)!, got), e = uploadSaid({ ...r, failed: r.failed.filter((x) => !x.twin) }); if (e) throw new Error(e); return [] } // a file that is on the booking already (a second try, or Documents had it) does not hold up the accept
     const out: { path: string; name: string }[] = []
     for (const [i, f] of got.entries()) {
       const path = `${ask.record_id}/portal/${Date.now()}${i}_${f.name.replace(/[^a-zA-Z0-9._-]/g, '_').slice(-80)}`

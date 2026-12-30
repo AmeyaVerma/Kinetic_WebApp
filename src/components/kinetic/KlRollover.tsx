@@ -1,14 +1,16 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { create } from 'zustand'
 import { RotateCcw } from 'lucide-react'
 import type { Booking, VesselLeg } from '../../lib/types'
 import { supabase } from '../../lib/supabaseClient'
+import { searchMaster } from '../../lib/masterPickers'
 import { isUuid } from '../../lib/uuid'
 import { useCurrentUser } from '../../store/useAuthStore'
 import { useDataStore } from '../../store/useDataStore'
 import { useBookingEdit } from '../booking/BookingEditContext'
 import { DateInput } from '../ui/DateInput'
-import { BkCard, bkDate } from '../rks-booking/ui'
+import { BkCard, bkDate, todayIst } from '../rks-booking/ui'
+import { fmtDate } from '../../lib/dates'
 import {
   ROLL_REASONS, daysWord, loadRollovers, rollOver, rollProblem, vesselChange, type RollGroup, type RollLoad, type Rollover,
 } from '../../pages/kinetic/klRollover'
@@ -20,8 +22,8 @@ import {
  */
 
 /** One counter per booking, so a roll-over saved on one tab reloads the other. */
-const useRollVersion = create<{ v: Record<string, number>; bump: (id: string) => void }>((set) => ({
-  v: {},
+export const useRollVersion = create<{ v: Record<string, number>; bump: (id: string) => void; /** the booking whose Roll over form was asked for by "Record a roll" */ ask: string | null; setAsk: (id: string | null) => void }>((set) => ({
+  v: {}, ask: null, setAsk: (ask) => set({ ask }),
   bump: (id) => set((s) => ({ v: { ...s.v, [id]: (s.v[id] ?? 0) + 1 } })),
 }))
 
@@ -48,7 +50,9 @@ const vesselText = (l: { vesselName: string; voyageNo: string }) => [l.vesselNam
 /** "Roll over" button that opens the form under it. `at` presets where: POL (leg 1) or Transhipment (leg 2). */
 export function KlRollOverButton({ booking, at }: { booking: Booking; at: 'POL' | 'Transhipment' }) {
   const { canEdit } = useBookingEdit()
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState(false), box = useRef<HTMLDivElement>(null)
+  const asked = useRollVersion((s) => at === 'POL' && !!booking.dbId && s.ask === booking.dbId), setAsk = useRollVersion((s) => s.setAsk)
+  useEffect(() => { if (asked) { setAsk(null); setOpen(true); requestAnimationFrame(() => box.current?.scrollIntoView({ block: 'center', behavior: 'smooth' })) } }, [asked, setAsk])
   if (!booking.dbId || booking.cancelled || !canEdit) return null
   return (
     <>
@@ -56,7 +60,7 @@ export function KlRollOverButton({ booking, at }: { booking: Booking; at: 'POL' 
         title={at === 'POL' ? 'The box did not load on this vessel at POL' : 'The box missed its onward vessel at transhipment'}>
         <RotateCcw size={13} aria-hidden="true" /> Roll over
       </button>
-      {open && <div className="basis-full"><KlRollOverForm booking={booking} at={at} onDone={() => setOpen(false)} /></div>}
+      {open && <div ref={box} className="basis-full"><KlRollOverForm booking={booking} at={at} onDone={() => setOpen(false)} /></div>}
     </>
   )
 }
@@ -84,8 +88,8 @@ function KlRollOverForm({ booking, at, onDone }: { booking: Booking; at: 'POL' |
     const q = vessel.name.trim()
     if (!q || vessel.id) { setHits([]); return }
     const t = setTimeout(() => {
-      void Promise.resolve(supabase.from('vessels').select('id,name').ilike('name', `%${q.replace(/[,%]/g, ' ')}%`).order('name').limit(8))
-        .then(({ data }) => setHits((data as { id: string; name: string }[]) ?? []), () => setHits([]))
+      // the same search as every other vessel box: one line per ship
+      void searchMaster('vessel', q, 8).then((rows) => setHits(rows.flatMap((r) => (r.id ? [{ id: r.id, name: r.name }] : []))), () => setHits([]))
     }, 250)
     return () => clearTimeout(t)
   }, [vessel])
@@ -141,6 +145,7 @@ function KlRollOverForm({ booking, at, onDone }: { booking: Booking; at: 'POL' |
         </label>
         <label className="bk-label block">New ETD from {atKind === 'POL' ? 'POL' : 'the transhipment port'}
           <DateInput className="mt-1" aria-label="New ETD" value={etd} onChange={setEtd} />
+          {etd && etd < todayIst() && <span role="status" className="bk-warning mt-1 block text-[12px] font-normal">This date has already passed.</span>}
         </label>
         <label className="bk-label block">New ETA at POD
           <DateInput className="mt-1" aria-label="New ETA at POD" value={eta} onChange={setEta} />
@@ -185,16 +190,32 @@ export function RollLine({ r }: { r: Rollover }) {
   )
 }
 
+interface OldRoll { id: string; reason: string; old_etd: string | null; new_etd: string | null; old_eta: string | null; new_eta: string | null; rolled_by: string; rolled_at: string }
+/** Rolls written down in "Rolled cargo", before roll-overs had their own form. */
+function useOldRolls(dbId: string | undefined): OldRoll[] {
+  const [rows, setRows] = useState<OldRoll[]>([])
+  useEffect(() => {
+    if (!dbId) return
+    let live = true
+    void Promise.resolve(supabase.from('booking_rolls').select('*').eq('booking_id', dbId).order('rolled_at')).then(({ data }) => { if (live) setRows((data ?? []) as OldRoll[]) }, () => undefined)
+    return () => { live = false }
+  }, [dbId])
+  return rows
+}
+const moved = (what: string, a: string | null, b: string | null) => (b && b !== a ? `${what} ${a ? fmtDate(a) : 'not set'} to ${fmtDate(b)}` : '')
+
 /** Shipment tab: every roll-over on the booking, with the Roll over button. */
 export function KlRolloverCard({ booking }: { booking: Booking }) {
-  const load = useRollovers(booking.dbId)
+  const load = useRollovers(booking.dbId), old = useOldRolls(booking.dbId)
   if (!booking.dbId || !load || load.missing) return null
   const legs = legsOf(booking)
   return (
-    <BkCard title="Roll-overs" tag={load.rows.length ? <span className="bk-caption">{load.rows.length}</span> : undefined}>
+    <BkCard title="Roll-overs" tag={load.rows.length + old.length ? <span className="bk-caption">{load.rows.length + old.length}</span> : undefined}>
       {load.error && <p className="bk-note bk-note-danger">{load.error}</p>}
-      {load.rows.length === 0 ? <p className="bk-muted text-[13px]">No roll-overs on this booking.</p> : (
-        <ol className="space-y-1.5">{load.rows.map((r) => <li key={r.id}><RollLine r={r} />{r.byName && <span className="bk-caption"> Saved by {r.byName}.</span>}</li>)}</ol>
+      {load.rows.length + old.length === 0 ? <p className="bk-muted text-[13px]">No roll-overs on this booking.</p> : (
+        <ol className="space-y-1.5">
+          {old.map((r) => <li key={r.id}><p className="bk-warning text-[11px]">Rolled on {fmtDate(r.rolled_at)}, dates only: {[moved('ETD', r.old_etd, r.new_etd), moved('ETA', r.old_eta, r.new_eta)].filter(Boolean).join(', ')}. {r.reason}</p>{r.rolled_by && <span className="bk-caption"> Saved by {r.rolled_by}.</span>}</li>)}
+          {load.rows.map((r) => <li key={r.id}><RollLine r={r} />{r.byName && <span className="bk-caption"> Saved by {r.byName}.</span>}</li>)}</ol>
       )}
       <div className="mt-3 flex flex-wrap items-start gap-2">
         <KlRollOverButton booking={booking} at="POL" />

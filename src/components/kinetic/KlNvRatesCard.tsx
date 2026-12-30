@@ -3,9 +3,10 @@ import type { Booking } from '../../lib/types'
 import { useKlMoney } from '../../lib/klMoney'
 import { supabase } from '../../lib/supabaseClient'
 import { useDataStore } from '../../store/useDataStore'
-import { loadCostLines, type KlCostLine } from '../../pages/kinetic/klBookings'
+import { loadCostLines, loadPerBox, type KlCostLine } from '../../pages/kinetic/klBookings'
 import { loadBookingSlots, matchSlotRate, saveBookingSlots } from '../../pages/kinetic/klSlot'
 import { isSlotLine, realMargin, slotBoxCounts, usdEq, type KlSlotRow } from '../../pages/kinetic/klSlotRules'
+import { isOceanLine } from '../../lib/freightSell'
 import { ItemPickField } from '../invoicing/ItemSearch'
 import { AdminOnlyTag } from '../ui/AdminOnlyTag'
 import { Select, TextInput } from '../ui/Field'
@@ -16,6 +17,9 @@ import { BkCard, Skel } from '../rks-booking/ui'
  * typed in the card itself. The same lines as Costing on the Invoicing tab, so both always say the same. Admins only, by the database too.
  */
 interface Line { key: string; id: string | null; itemId: string | null; name: string; type: 'sell' | 'buy'; amount: number | null; currency: string; was?: { amount: number; currency: string } }
+/** siddharth, 30 Dec: the ocean freight sell is typed per container; the database works out the total (SQL 4054) */
+const perBox = (l: Pick<Line, 'type' | 'name'>) => l.type === 'sell' && (!l.name || isOceanLine(l.name))
+const round2 = (n: number) => Math.round(n * 100) / 100
 interface Slot extends KlSlotRow { fromSheet: boolean }
 const CURS = ['USD', 'INR'] as const
 const short = (n: number) => n.toLocaleString('en-IN', { maximumFractionDigits: 2 })
@@ -29,15 +33,15 @@ export function KlNvRatesCard({ booking, locked, onMore }: { booking: Booking; l
   const { seesProfit } = useKlMoney()
   const fetchCharges = useDataStore((s) => s.fetchCharges)
   const id = booking.dbId
-  const counts = useMemo(() => slotBoxCounts(booking), [booking]), boxes = counts.reduce((a, c) => a + c.boxes, 0)
-  const [cost, setCost] = useState<KlCostLine[] | null>(null), [slots, setSlots] = useState<KlSlotRow[]>([]), [slotOff, setSlotOff] = useState(false), [bad, setBad] = useState('')
+  const counts = useMemo(() => slotBoxCounts(booking), [booking]), boxes = counts.reduce((a, c) => a + c.boxes, 0), n = Math.max(1, boxes)
+  const [cost, setCost] = useState<KlCostLine[] | null>(null), [slots, setSlots] = useState<KlSlotRow[]>([]), [slotOff, setSlotOff] = useState(false), [bad, setBad] = useState(''), [per, setPer] = useState<Record<string, number>>({})
   const [form, setForm] = useState<{ lines: Line[]; slots: Slot[] } | null>(null)
   const [busy, setBusy] = useState(false), [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
 
   const load = useCallback(async () => {
     if (!id) return
-    const [c, s] = await Promise.all([loadCostLines(id), loadBookingSlots(id)])
-    setCost(c.lines); setSlots(s.rows); setSlotOff(s.missing); setBad(c.error ?? s.error ?? '')
+    const [c, s, p] = await Promise.all([loadCostLines(id), loadBookingSlots(id), loadPerBox(id)])
+    setPer(p); setCost(c.lines); setSlots(s.rows); setSlotOff(s.missing); setBad(c.error ?? s.error ?? '')
   }, [id])
   useEffect(() => { if (seesProfit) void load() }, [load, seesProfit])
 
@@ -53,7 +57,10 @@ export function KlNvRatesCard({ booking, locked, onMore }: { booking: Booking; l
       const m = await matchSlotRate(id, c.boxType)
       return { boxType: c.boxType, boxes: c.boxes, rate: m?.rate ?? 0, currency: m?.currency ?? 'USD', slotPartner: m?.slotPartner ?? '', rateId: m?.id ?? null, fromSheet: !!m }
     }))
-    const lines = [...sell, ...other].map((l): Line => ({ key: l.id, id: l.id, itemId: null, name: l.name, type: l.type, amount: l.amount, currency: l.currency, was: { amount: l.amount, currency: l.currency } }))
+    const lines = [...sell, ...other].map((l): Line => {
+      const amount = perBox(l) ? per[l.id] ?? round2(l.amount / n) : l.amount
+      return { key: l.id, id: l.id, itemId: null, name: l.name, type: l.type, amount, currency: l.currency, was: { amount, currency: l.currency } }
+    })
     if (!sell.length) lines.unshift(fresh('sell'))
     setForm({ lines, slots: rows }); setBusy(false)
   }
@@ -73,11 +80,11 @@ export function KlNvRatesCard({ booking, locked, onMore }: { booking: Booking; l
     const errs: string[] = []
     if (slotDirty) { const e = await saveBookingSlots(id, form.slots.filter((r) => r.rate > 0)); if (e) errs.push(`Slot cost: ${e}`) }
     for (const l of changed) {
-      const { data, error } = await supabase.from('booking_charges').update({ amount: l.amount, currency: l.currency }).eq('id', l.id!).select('id')
+      const { data, error } = await supabase.from('booking_charges').update({ ...(perBox(l) ? { per_box: l.amount } : { amount: l.amount }), currency: l.currency }).eq('id', l.id!).select('id')
       if (error || !data?.length) errs.push(`${l.name}: ${error?.message ?? 'it is no longer on this booking'}`)
     }
     if (added.length) {
-      const { error } = await supabase.from('booking_charges').insert(added.map((l) => ({ booking_id: id, charge_code_id: l.itemId, item_id: l.itemId, charge_name: l.name, type: l.type, amount: l.amount, currency: l.currency, vendor_id: null })))
+      const { error } = await supabase.from('booking_charges').insert(added.map((l) => ({ booking_id: id, charge_code_id: l.itemId, item_id: l.itemId, charge_name: l.name, type: l.type, amount: perBox(l) ? round2((l.amount ?? 0) * n) : l.amount, per_box: perBox(l) ? l.amount : null, currency: l.currency, vendor_id: null })))
       if (error) errs.push(`New charges: ${error.message}`)
     }
     await load(); void fetchCharges()
@@ -93,12 +100,13 @@ export function KlNvRatesCard({ booking, locked, onMore }: { booking: Booking; l
     const tone = type === 'sell' ? 'amt-sell' : 'amt-buy', l = form!.lines.filter((x) => x.type === type)
     return (
       <section aria-label={title}>
-        <div className="flex items-center justify-between gap-2"><p className="text-[13px] font-semibold">{title} <span className="bk-muted font-normal">total for the booking</span></p>
+        <div className="flex items-center justify-between gap-2"><p className="text-[13px] font-semibold">{title} <span className="bk-muted font-normal">{type === 'sell' ? 'ocean freight per container' : 'total for the booking'}</span></p>
           <button type="button" className="bk-link min-h-[32px] text-[13px] font-semibold" onClick={() => setForm((f) => f && { ...f, lines: [...f.lines, fresh(type, l.at(-1)?.currency)] })}>+ Add charge</button></div>
         {l.map((x, i) => <div key={x.key} className={grid}>
           {x.id ? <span className="min-w-0 break-words">{x.name}</span> : <div className="min-w-0"><ItemPickField value={x.name} placeholder="Search the items list" side={type === 'sell' ? 'Sales' : 'Purchase'} onPick={(it) => setLine(x.key, { itemId: it.id, name: it.name })} /></div>}
           {amountBox(`${title}: ${x.name || 'new charge'}, amount`, x.amount, tone, (amount) => setLine(x.key, { amount }), type === 'sell' && i === 0 && !!x.id)}
           {curBox(`${title}: ${x.name || 'new charge'}, currency`, x.currency, (currency) => setLine(x.key, { currency }))}
+          {type === 'sell' && !!x.name && !!x.amount && <p className="bk-muted col-span-full text-right text-[12px]" data-testid="nv-sell-total">{perBox(x) ? `per container × ${n} = ${cash(round2(x.amount * n), x.currency)}` : 'total for the booking'}</p>}
         </div>)}
       </section>
     )

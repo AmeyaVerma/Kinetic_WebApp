@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { AlertTriangle, BookOpen, Plus } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
-import { fmtDate } from '../../lib/dates'
+import { fmtDate, istDay } from '../../lib/dates'
 import { uploadProblem } from '../../lib/uploadRules'
 import { openInTab } from '../../lib/openFile'
 import { signedUrl } from '../../lib/ffDocs'
@@ -18,6 +18,7 @@ import { askText } from '../ui/askText'
 import { toastError, toastOk } from '../ui/Toast'
 import { Loading } from '../ui/Loading'
 import { PartyStanding } from './PartyStanding'
+import { usePartyProformas } from '../customers/usePartyOwes'
 
 interface PartyInfo {
   id: string; name: string; legal_name: string; gstin: string | null; customer_type: string | null; gst_treatment: string | null
@@ -49,7 +50,8 @@ const fyStart = (d: string) => (Number(d.slice(5, 7)) >= 4 ? `${d.slice(0, 4)}-0
  * Admin, or staff with the Customer statement tick; the database refuses anyone else.
  */
 export function PartyLedger({ partyId }: { partyId: string }) {
-  const today = new Date().toISOString().slice(0, 10)
+  const today = istDay(new Date())
+  const pf = usePartyProformas(partyId)
   const [from, setFrom] = useBackState('party-ledger.from', fyStart(today))
   const [to, setTo] = useBackState('party-ledger.to', today)
   const [info, setInfo] = useState<{ party: PartyInfo; docs: ErpLedgerDoc[] } | null | undefined>(undefined)
@@ -231,7 +233,7 @@ export function PartyLedger({ partyId }: { partyId: string }) {
   )
   return (
     <div className="space-y-3" data-testid="party-ledger">
-      {showStanding && <PartyStanding s={standing} from={books ? 'Zoho Books' : 'the ERP'} vendor={vendorSide} />}
+      {showStanding && <PartyStanding pf={pf} s={standing} from={books ? 'Zoho Books' : 'the ERP'} vendor={vendorSide} />}
       <div className="flex flex-wrap items-end gap-3">
         <div>
           <p className="mb-0.5 text-[11px] font-semibold text-muted">Source</p>

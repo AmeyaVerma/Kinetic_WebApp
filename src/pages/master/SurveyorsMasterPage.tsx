@@ -8,7 +8,7 @@ export function SurveyorsMasterPage() {
     <ContactMasterPage
       table="surveyors"
       title="Surveyors"
-      description="Container surveyors printed on the Container Release Order. bookings.surveyor_id resolves to these records."
+      description="Container surveyors. The one picked on a booking is printed on its Container Release Order."
       fields={[
         { key: 'name', label: 'Name', placeholder: 'Surveyor name' },
         { key: 'phone', label: 'Phone', placeholder: '+91 …', inSummary: true },

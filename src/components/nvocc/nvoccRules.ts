@@ -2,6 +2,7 @@
  * Pure rules for the Kinetic NVOCC bookings list and the New NVOCC booking form (audit rows 008 and 009).
  * No React and no database here, so the offline tests (tests/nvlist) can check every rule.
  */
+import { packagesProblem, transitProblem } from '../../lib/bookingChecks'
 
 /* ── Container types ─────────────────────────────────────────────────────────────────────────────────────── */
 
@@ -253,13 +254,14 @@ export function nvNeed(step: NvStep, f: NvForm, today: string): string[] {
     if (lane) m.push(lane)
     if (!f.vessel.name.trim()) m.push('vessel')
     for (const p of dateProblems(f, today)) if (!p.startsWith('a booking date')) m.push(p)
+    if (transitProblem(f.etd, f.eta)) m.push('an ETA within 180 days of the ETD (check the year)')
     if (f.transit.trim() && wholeNumber(f.transit) === null) m.push('transit days as a whole number')
   }
   if (step === 'Containers and cargo') {
     m.push(...boxLineProblems(f.boxes))
     if (Object.values(f.freeTyped).some((v) => v.trim() && (wholeNumber(v) === null || Number(v) > 120))) m.push('free days as whole numbers from 0 to 120')
     if (!f.commodity.trim()) m.push('commodity')
-    if (f.packages.trim() && wholeNumber(f.packages) === null) m.push('packages as a whole number')
+    if (packagesProblem(f.packages)) m.push('packages as a whole number, 1 or more')
     if (f.grossWeight.trim() && !(Number(f.grossWeight) >= 0)) m.push('gross weight as a number')
   }
   if (step === 'Rates') {

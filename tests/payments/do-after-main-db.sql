@@ -43,6 +43,7 @@ do $t$ declare c text; ff uuid; w text; j jsonb; e text; begin
     perform pg_temp.pay(c||'f'); w := pg_temp.why(ff, 'chi', c); perform pg_temp.want(w = 'Payment is still pending on T-'||c||'l.', c || ': freight paid, local not: still held');
     perform pg_temp.pay(c||'l'); w := pg_temp.why(ff, 'chi', c); perform pg_temp.want(w = '', c || ': both paid, additional open: free');
     perform pg_temp.want(_do_extra_open(ff) = 'T-'||c||'x', c || ': the open one is still named');
+    insert into rks_invoice_approvals (tenant_id, invoice_id, doc_kind, status, fingerprint, sent_at) select tenant_id, id, 'Proforma', 'Approved', _rks_appr_fingerprint(id), now() from invoices where id = pg_temp.z(c||'x'); -- 4032: owed once approved
     perform pg_temp.want(exists (select 1 from _rks_owed(pg_temp.z(c)) o where o.ff_shipment_id = ff), c || ': and still owed by the customer');
     perform pg_temp.typ(c||'x', 'local'); w := pg_temp.why(ff, 'chi', c); perform pg_temp.want(w like '%T-'||c||'x%', c || ': a second invoice typed Local is waited for');
     perform pg_temp.typ(c||'x', 'additional_local'); perform pg_temp.line(c||'x', 'OCEAN FREIGHT CHARGES'); w := pg_temp.why(ff, 'chi', c); perform pg_temp.want(w like '%T-'||c||'x%', c || ': ocean freight on an additional invoice is waited for');

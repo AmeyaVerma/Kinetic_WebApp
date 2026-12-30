@@ -1,24 +1,26 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Upload } from 'lucide-react'
+import { useSearchParams } from 'react-router-dom'
 import { supabase } from '../../lib/supabaseClient'
 import { useFeature } from '../../lib/features'
 import { useAccess } from '../../lib/access'
 import { useContainerRights } from '../../lib/containerRights'
 import { readGateList, type GateLine, type GateState } from '../../lib/containerDates'
 import {
-  asGateBoxes, asGateCol, boxSteps, klBookings, klDateProblem, klLeftText, klTone, shownSteps, type BoxStep, type KlBooking, type KlBoxRow, type WorkBox,
+  askedStep, asGateBoxes, asGateCol, boxSteps, klBookings, klDateDoubts, klDateProblem, klLeftText, klTone, shownSteps, type BoxStep, type KlBooking, type KlBoxRow, type WorkBox,
 } from '../../lib/klBoxes'
 import { stopAtBadDate } from '../../lib/badDate'
 import { readKlBoxes } from '../../lib/klBoxesRead'
 import type { MnrBox, Tone } from '../../lib/rksMnr'
 import { useIsAdminView } from '../ui/AdminOnlyTag'
 import { Button } from '../ui/Button'
-import { DateInput } from '../ui/DateInput'
+import { DateInput, type Refused } from '../ui/DateInput'
 import { bkDate, todayIst } from '../rks-booking/ui'
 import { KlFreeDaysPanel } from './KlFreeDaysPanel'
 import { KlPill } from './KlPill'
-import { useBoxesChanged } from './klBoxesChanged'
+import { useBoxesChanged, useDatesAsked } from './klBoxesChanged'
 import { playEmpties } from '../../lib/scenes'
+import { motionOn } from '../../lib/motionKit'
 
 /**
  * Kinetic NVOCC containers of one booking, worked like the RKS MNR page (Siddharth, 26 Dec): tick containers and set one date on all of them, or paste the
@@ -74,11 +76,11 @@ export function KlBoxWork({ b, extra = [], locked = false, headed = true }: { b:
   const [all, setAll] = useState(false)
   const cols = useMemo(() => shownSteps(b.head.direction, b.head.legs, boxes.map((x) => x.d), all), [b, boxes, all])
   const [ticked, setTicked] = useState<Set<string>>(new Set())
-  const [key, setKey] = useState(b.imp ? 'empty_return' : 'gate_in')
+  const [key, setKey] = useState(() => askedStep(b.head.ask) ?? (b.imp ? 'empty_return' : 'gate_in'))
   const step = steps.find((s) => s.key === key) ?? steps[0]
   const [day, setDay] = useState(''), [giver, setGiver] = useState('')
   const [ask, setAsk] = useState(false), [needDay, setNeedDay] = useState(false)
-  const [busy, setBusy] = useState(false), [msg, setMsg] = useState<{ t: string; bad?: boolean } | null>(null)
+  const [busy, setBusy] = useState(false), [msg, setMsg] = useState<{ t: string; bad?: boolean } | null>(null), said = useRef('')
   const [last, setLast] = useState<{ step: BoxStep; rows: { no: string; d: string | null; old: string | null }[] } | null>(null)
   const [customs, setCustoms] = useState<string | null>(null)
   const picked = boxes.filter((x) => ticked.has(x.no))
@@ -90,17 +92,36 @@ export function KlBoxWork({ b, extra = [], locked = false, headed = true }: { b:
     if (!rows.length) { setMsg({ t: 'Nothing to change: the date is there already.' }); return false }
     const by = new Map(boxes.map((x) => [x.no, x.d]))
     const bad = undoing ? [] : rows.flatMap((r) => { const p = r.d ? klDateProblem(by.get(r.no) ?? {}, steps, s.key, r.d, today) : null; return p ? [`${r.no}: ${p}`] : [] })
-    if (bad.length) { setMsg({ t: `Not saved. ${bad.slice(0, 3).join('; ')}${bad.length > 3 ? `; and ${bad.length - 3} more` : ''}.`, bad: true }); return false }
+    if (bad.length) { setMsg({ t: `Not saved. ${bad.slice(0, 3).join('; ')}${bad.length > 3 ? `; and ${bad.length - 3} more` : ''}.`, bad: true }); said.current = bad[0].replace(/^[^:]*: /, '') + '.'; return false }
     setBusy(true); setMsg(null); setLast(null)
     const { error } = await supabase.rpc('kl_set_box_dates', { p_booking: b.id, p_key: s.key, p_rows: rows, p_source: giver || null })
     setBusy(false)
-    if (error) { setMsg({ t: `Not saved. ${error.message}`, bad: true }); return false }
+    if (error) { setMsg({ t: `Not saved. ${error.message}`, bad: true }); said.current = error.message; changed(b.id); return false }
     setMsg({ t: undoing ? `${s.label} put back on ${plural(rows.length, 'container')}.` : `${s.label} saved on ${plural(rows.length, 'container')}.` })
     if (!undoing) setLast({ step: s, rows: rows.map((r) => ({ no: r.no, d: r.old, old: r.d })) })
     if (!undoing && s.key === 'empty_return') playEmpties(boxes.map((x) => ({ id: x.no, back: x.d.empty_return ?? null })), rows.map((r) => ({ id: r.no, d: r.d, old: r.old })), today)
     changed(b.id)
     return true
   }
+  /** One date in its own cell: refused, the cell goes back to the saved date and says why. */
+  const saveCell = async (s: BoxStep, row: { no: string; d: string | null; old: string | null }): Promise<Refused | void> => { if (!(await save(s, [row]))) return { refused: said.current } }
+  const doubts = useMemo(() => klDateDoubts(boxes.map((x) => ({ no: x.no, d: x.d, old: x.row?.old_erp })), steps, b.head.etd), [boxes, steps, b])
+  // "Enter date" on Today, Home or the booking's own top: this card, on the date that was asked for
+  const card = useRef<HTMLElement>(null), asked = useDatesAsked(), [, setParams] = useSearchParams()
+  useEffect(() => {
+    if (asked.n && Date.now() - asked.at > 15_000) { asked.done(); return } // pressed on a booking without this card: not carried to the next one
+    const link = asked.n ? null : new URLSearchParams(window.location.search).get('dates')
+    if (!asked.n && !link) return
+    const want = asked.n ? asked.step : link
+    if (want && steps.some((s) => s.key === want)) { setKey(want); setAsk(false) }
+    // after the tab's own scroll has started, or the page would stop at the tabs
+    const t = window.setTimeout(() => {
+      card.current?.scrollIntoView({ block: 'start', behavior: motionOn() ? 'smooth' : 'auto' })
+      if (asked.n) asked.done(); else setParams((q) => { q.delete('dates'); return q }, { replace: true, preventScrollReset: true }) // once: another tab, or Back to this page, does not jump again
+    }, 250)
+    return () => window.clearTimeout(t)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [asked.n])
   const saveTicked = async (list: WorkBox[]) => {
     setAsk(false)
     if (await save(step, list.filter((x) => x.d[step.key] !== day).map((x) => ({ no: x.no, d: day, old: x.d[step.key] ?? null })))) { setTicked(new Set()); setDay('') }
@@ -110,7 +131,7 @@ export function KlBoxWork({ b, extra = [], locked = false, headed = true }: { b:
 
   return (
     <div className={canEdit ? 'grid items-start gap-4 min-[1400px]:grid-cols-[minmax(0,1fr)_20rem]' : ''}>
-      <section className="min-w-0 overflow-hidden rounded-card border border-border bg-surface shadow-card" aria-label={`Containers of ${b.ref}`} data-testid="kl-box-work">
+      <section ref={card} className="min-w-0 scroll-mt-16 overflow-hidden rounded-card border border-border bg-surface shadow-card" aria-label={`Containers of ${b.ref}`} data-testid="kl-box-work">
         {headed && (
           <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 px-5 pb-3 pt-4">
             <div className="min-w-0">
@@ -149,7 +170,7 @@ export function KlBoxWork({ b, extra = [], locked = false, headed = true }: { b:
             </div>
           )}
           <div role="status" aria-live="polite">{(msg || busy) && <p className={`border-t border-border px-5 py-2.5 text-[13px] font-medium ${msg?.bad ? 'text-danger' : 'text-ok'}`}>{busy ? 'Saving…' : msg?.t}
-            {!busy && last && <button type="button" className={`ml-3 ${LINK}`} onClick={() => { const l = last; void save(l.step, l.rows, true) }} data-testid="kl-undo">Undo</button>}</p>}</div>
+            {!busy && last && <button type="button" className={`ml-3 ${LINK}`} onClick={() => { const l = last; void save(l.step, l.rows, true) }} data-testid="kl-undo">{msg && /^Not saved/.test(msg.t) ? `Undo the ${last.step.label} saved before` : 'Undo'}</button>}</p>}</div>
 
           <div className="cd-scroll border-t border-border" tabIndex={0} role="region" aria-label={`Container dates of ${b.ref}, scrolls sideways`}>
             <table className={`cd-table cd-tight ${cards ? 'kl-cards' : ''}`} style={{ minWidth: `${15 + cols.length * 8.2 + 10}rem` }}>
@@ -178,13 +199,14 @@ export function KlBoxWork({ b, extra = [], locked = false, headed = true }: { b:
                     </th>
                     <td data-label="Last free day" className="kl-wide">{r ? <LastDays r={r} /> : null}</td>
                     {cols.map((c) => <td key={c.key} data-label={c.label}>{canEdit
-                      ? <DateInput aria-label={`${c.label}, ${x.no}`} value={x.d[c.key] ?? ''} max={today} disabled={busy} className="cd-date-wrap" inputClassName="cd-date cd-quiet" placeholder="—" onChange={(v) => void save(c, [{ no: x.no, d: v || null, old: x.d[c.key] ?? null }])} />
+                      ? <DateInput aria-label={`${c.label}, ${x.no}`} value={x.d[c.key] ?? ''} max={today} disabled={busy} className="cd-date-wrap" inputClassName="cd-date cd-quiet" placeholder="—" onChange={(v) => saveCell(c, { no: x.no, d: v || null, old: x.d[c.key] ?? null })} />
                       : <span className={`tabular-nums ${x.d[c.key] ? 'text-text' : 'text-text-muted'}`}>{bkDate(x.d[c.key], true) || '—'}</span>}</td>)}
                   </tr>
                 )
               })}</tbody>
             </table>
           </div>
+          {doubts.length > 0 && <div className="space-y-1 border-t border-border px-5 py-2.5 text-[13px] font-medium text-amber-700 dark:text-amber-300" role="note" data-testid="kl-date-doubts">{doubts.map((w) => <p key={w}>{w}</p>)}</div>}
           {boxes.filter((x) => customs === x.no && x.row).map((x) => <CustomsHold key={x.no} b={b} r={x.row as KlBoxRow} canEdit={canEdit} admin={admin} onClose={() => { setCustoms(null); document.getElementById(`customs-btn-${x.no}`)?.focus() }} onSaved={() => changed(b.id)} />)}
 
           <div className="cd-foot flex flex-wrap items-center justify-between gap-x-6 gap-y-1 border-t border-border px-5 py-3 text-[12px] text-text-muted">

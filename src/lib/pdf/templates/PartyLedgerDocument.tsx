@@ -23,7 +23,7 @@ export function PartyLedgerDocument({ p, f, logo }: { p: PartyLedgerPayload; f: 
             rows={[['', '', 'Opening balance', '', '', '', p.opening], ...p.rows]}
             total={['', '', 'Closing balance', '', p.totalDebit, p.totalCredit, p.closing]} />
         </Section>
-        <Text style={{ marginTop: px(6), fontSize: sz(8) }}>{p.closingMeaning} {p.drCrNote ?? 'Dr means the party owes us; Cr means we owe the party.'}</Text>
+        <Text style={{ marginTop: px(6), fontSize: sz(8) }}>{p.closingMeaning.replace(/₹\s?/g, 'Rs ')/* the rupee sign runs into the figures in the PDF font */} {p.drCrNote ?? 'Dr means the party owes us; Cr means we owe the party.'}</Text>
         <Footer w={w} left={`${p.company.legalName} · Ledger ${p.party} · ${p.from} to ${p.to} · ${p.generatedOn}`} right={p.footerRight ?? 'Computer-generated ledger'} />
       </Page>
     </Document>

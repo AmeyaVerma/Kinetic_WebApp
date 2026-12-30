@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
+import { OUT_UNTICKED } from '../../lib/emptyOffload'
 import { doText, type MnrDo } from '../../lib/rksMnr'
 import { Chip, bkDate } from './ui'
 
@@ -20,12 +21,12 @@ export function useMnrDo(): Map<string, MnrDo> | null | undefined {
 }
 
 /** The DO column of the MNR list: green once released to the customer, with the date. */
-export function DoCell({ d, failed }: { d: MnrDo | undefined; failed: boolean }) {
+export function DoCell({ d, failed, out }: { d: MnrDo | undefined; failed: boolean; /** a container left the CFS or ICD, or came back empty */ out?: boolean }) {
   if (!d) return <span className="bk-muted">{failed ? 'Could not be read' : '–'}</span>
-  return <span data-testid="mnr-do"><span className="whitespace-nowrap"><Chip kind={d.do_released_on ? 'delivered' : 'customs'}>{d.do_released_on ? 'Released' : 'Not released'}</Chip></span>
+  return <span data-testid="mnr-do"><span className="whitespace-nowrap"><Chip kind={d.do_released_on ? 'delivered' : 'customs'}>{d.do_released_on ? 'Released' : out ? OUT_UNTICKED : 'Not released'}</Chip></span>
     {(d.do_released_on || d.do_received_on) && <span className="bk-caption mt-0.5 block">{d.do_released_on ? bkDate(d.do_released_on, true) : 'DO is with us'}</span>}</span>
 }
 /** The same on the booking's MNR page header. */
-export function DoChip({ d }: { d: MnrDo | undefined }) {
-  return d ? <Chip kind={d.do_released_on ? 'delivered' : 'customs'}>DO: {doText(d)}{d.do_released_on ? ` ${bkDate(d.do_released_on)}` : ''}</Chip> : null
+export function DoChip({ d, out }: { d: MnrDo | undefined; out?: boolean }) {
+  return d ? <Chip kind={d.do_released_on ? 'delivered' : 'customs'}>DO: {doText(d, out)}{d.do_released_on ? ` ${bkDate(d.do_released_on)}` : ''}</Chip> : null
 }

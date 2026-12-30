@@ -4,6 +4,7 @@ import { Button } from '../../ui/Button'
 import { DateInput } from '../../ui/DateInput'
 import { toastError, toastOk } from '../../ui/Toast'
 import { useDialogKeys } from '../../ui/useDialogKeys'
+import { mayClose } from '../../../lib/leaveGuard'
 import { depositTds, officeHistory, removeOffice, saveBill, saveRenewal, uploadBill, type OfficeEvent, type Saved } from '../../../lib/officeApi'
 import { dateDoubt, dmy, historyLines, inr2, inrFull, monthWord, readAmount, workOut, type OfficeBill, type OfficeMonth, type OfficeRenewal } from '../../../lib/officeExpenses'
 
@@ -52,10 +53,10 @@ function Reason({ title, text, busy, onGo, onBack }: { title: string; text: stri
 }
 
 /** Shared frame: title, form, the "same bill twice" question, Save and Cancel. */
-function Frame({ open, title, subtitle, onClose, children, submit, saveWord = 'Save', form, warn, onSure, err, busy, extra }: { open: boolean; title: string; subtitle?: string; onClose: () => void; children: ReactNode; submit: () => void; saveWord?: string; form: RefObject<HTMLFormElement | null>; warn: string; onSure: () => void; err: string; busy: boolean; extra?: ReactNode }) {
+function Frame({ open, title, subtitle, onClose, children, submit, saveWord = 'Save', form, changed = false, warn, onSure, err, busy, extra }: { open: boolean; title: string; subtitle?: string; onClose: () => void; children: ReactNode; submit: () => void; saveWord?: string; form: RefObject<HTMLFormElement | null>; changed?: boolean; warn: string; onSure: () => void; err: string; busy: boolean; extra?: ReactNode }) {
   const id = useId()
   useDialogKeys(form, open)
-  return <Modal open={open} onClose={onClose} title={title} subtitle={subtitle} footer={<><Button variant="secondary" className="min-h-10" onClick={onClose}>Cancel</Button><Button type="submit" form={id} className="min-h-10" disabled={busy} why="Saving">{busy ? 'Saving' : saveWord}</Button></>}>
+  return <Modal open={open} onClose={onClose} changed={changed} title={title} subtitle={subtitle} footer={<><Button variant="secondary" className="min-h-10" onClick={() => { if (mayClose(changed)) onClose() }}>Cancel</Button><Button type="submit" form={id} className="min-h-10" disabled={busy} why="Saving">{busy ? 'Saving' : saveWord}</Button></>}>
     <form id={id} ref={form} noValidate className="space-y-4" onSubmit={(e: FormEvent) => { e.preventDefault(); submit() }}>
       {children}
       {warn && <div role="alert" className="oex-ask"><p>{warn}</p><button type="button" className="oex-link mt-1" onClick={onSure}>Yes, save it too</button></div>}
@@ -69,15 +70,17 @@ const badDate = (f: RefObject<HTMLFormElement | null>) => { const el = f.current
 const txt = (v: number | null | undefined) => (v === null || v === undefined || Number(v) === 0 ? '' : String(Number(v)))
 
 export function BillDialog({ open, bill, ym, today, onClose, onDone, onView }: { open: boolean; bill: OfficeBill | null; ym: string; today: string; onClose: () => void; onDone: () => Promise<void>; onView: (path: string) => void }) {
-  const fresh = !bill?.id, form = useRef<HTMLFormElement>(null)
+  const fresh = !bill?.id, form = useRef<HTMLFormElement>(null), asIs = useRef('')
   const blank = { name: '', bill_date: '', due_date: '', paid_on: '', base: '', gst: '', tds: '', claim: true, amount: '', note: '', repeat: true }
   const [v, setV] = useState(blank), [own, setOwn] = useState(false), [file, setFile] = useState<File | null>(null), [errs, setErrs] = useState<Record<string, string>>({}), [err, setErr] = useState(''), [warn, setWarn] = useState(''), [busy, setBusy] = useState(false), [gone, setGone] = useState<'bill' | 'skip' | 'stop' | null>(null)
   useEffect(() => {
     if (!open) return
-    setV(bill ? { name: bill.name, bill_date: bill.bill_date ?? '', due_date: bill.due_date ?? '', paid_on: bill.paid_on ?? '', base: txt(bill.base), gst: txt(bill.gst_pct), tds: txt(bill.tds_pct), claim: bill.gst_claimable ?? true, amount: bill.id ? String(Number(bill.amount)) : '', note: bill.note ?? '', repeat: bill.monthly } : blank)
+    const start = bill ? { name: bill.name, bill_date: bill.bill_date ?? '', due_date: bill.due_date ?? '', paid_on: bill.paid_on ?? '', base: txt(bill.base), gst: txt(bill.gst_pct), tds: txt(bill.tds_pct), claim: bill.gst_claimable ?? true, amount: bill.id ? String(Number(bill.amount)) : '', note: bill.note ?? '', repeat: bill.monthly } : blank
+    asIs.current = JSON.stringify(start); setV(start)
     const w = bill?.id ? workOut({ base: bill.base ?? null, gst: bill.gst_pct ?? null, tds: bill.tds_pct ?? null, amount: null }) : null
     setOwn(!!bill?.id && w?.pay !== Number(bill.amount)); setFile(null); setErrs({}); setErr(''); setWarn(''); setBusy(false); setGone(null)
   }, [open, bill]) // eslint-disable-line react-hooks/exhaustive-deps
+  const changed = open && !!asIs.current && !busy && (!!file || JSON.stringify(v) !== asIs.current)
   const set = (k: keyof typeof v) => (x: string | boolean) => { setV((o) => ({ ...o, [k]: x })); setErrs((o) => ({ ...o, [k]: '' })); setWarn(''); setErr('') }
   const n = { base: readAmount(v.base), gst: readAmount(v.gst), tds: readAmount(v.tds), amount: readAmount(v.amount) }, ok = (x: number | null) => (Number.isNaN(x) ? null : x)
   // the paid amount follows the amount before GST until the person types it
@@ -104,7 +107,7 @@ export function BillDialog({ open, bill, ym, today, onClose, onDone, onView }: {
     if (bad) { setErr(bad); setGone(null); return }
     await onDone(); onClose(); toastOk(kind === 'stop' ? `${bill!.name} will not come back` : `${bill!.name} removed`)
   }
-  return <Frame open={open} form={form} onClose={onClose} title={bill ? bill.name : 'Add expense'} subtitle={monthWord(ym)} submit={() => void submit()} warn={warn} onSure={() => void submit(true)} err={err} busy={busy} extra={bill && <div className="border-t border-border pt-1">
+  return <Frame open={open} form={form} onClose={onClose} changed={changed} title={bill ? bill.name : 'Add expense'} subtitle={monthWord(ym)} submit={() => void submit()} warn={warn} onSure={() => void submit(true)} err={err} busy={busy} extra={bill && <div className="border-t border-border pt-1">
     {bill.id && <History id={bill.id} />}
     {gone ? <Reason busy={busy} onBack={() => setGone(null)} onGo={(why) => void remove(gone, why)} title={gone === 'bill' ? 'Remove this bill' : gone === 'skip' ? 'No bill this month' : 'Stop it coming back'} text={gone === 'stop' ? 'It stays in the months already typed and does not come back after them.' : 'It leaves the list and the totals. It can be brought back.'} />
       : <div className="flex flex-wrap gap-x-5">{bill.id ? <button type="button" className="oex-link min-h-10" onClick={() => setGone('bill')}>Remove this bill</button> : <button type="button" className="oex-link min-h-10" onClick={() => setGone('skip')}>No bill this month</button>}{bill.monthly && <button type="button" className="oex-link min-h-10" onClick={() => setGone('stop')}>Stop it coming back</button>}</div>}
@@ -126,13 +129,15 @@ export function BillDialog({ open, bill, ym, today, onClose, onDone, onView }: {
 }
 
 export function RenewalDialog({ open, row, renew, today, ym, onClose, onDone, onView }: { open: boolean; row: OfficeRenewal | null; renew: boolean; today: string; ym: string; onClose: () => void; onDone: () => Promise<void>; onView: (path: string) => void }) {
-  const form = useRef<HTMLFormElement>(null), yearOn = (iso: string) => `${Number(iso.slice(0, 4)) + 1}${iso.slice(4)}`
+  const form = useRef<HTMLFormElement>(null), asIs = useRef(''), yearOn = (iso: string) => `${Number(iso.slice(0, 4)) + 1}${iso.slice(4)}`
   const [v, setV] = useState({ name: '', last: '', by: '', amount: '', gst: '', claim: true, note: '' }), [file, setFile] = useState<File | null>(null), [errs, setErrs] = useState<Record<string, string>>({}), [err, setErr] = useState(''), [warn, setWarn] = useState(''), [busy, setBusy] = useState(false), [gone, setGone] = useState(false)
   useEffect(() => {
     if (!open) return
-    setV(!row ? { name: '', last: '', by: '', amount: '', gst: '', claim: true, note: '' } : { name: row.name, last: renew ? today : row.last_renewed ?? '', by: renew ? yearOn(row.renew_by) : row.renew_by, amount: txt(row.amount), gst: txt(row.gst_pct), claim: row.gst_claimable, note: row.note ?? '' })
+    const start = !row ? { name: '', last: '', by: '', amount: '', gst: '', claim: true, note: '' } : { name: row.name, last: renew ? today : row.last_renewed ?? '', by: renew ? yearOn(row.renew_by) : row.renew_by, amount: txt(row.amount), gst: txt(row.gst_pct), claim: row.gst_claimable, note: row.note ?? '' }
+    asIs.current = JSON.stringify(start); setV(start)
     setFile(null); setErrs({}); setErr(''); setWarn(''); setBusy(false); setGone(false)
   }, [open, row, renew, today])
+  const changed = open && !!asIs.current && !busy && (!!file || JSON.stringify(v) !== asIs.current)
   const set = (k: keyof typeof v) => (x: string | boolean) => { setV((o) => ({ ...o, [k]: x })); setErrs((o) => ({ ...o, [k]: '' })); setWarn(''); setErr('') }
   const amt = readAmount(v.amount), gst = readAmount(v.gst)
   const submit = async (sure = false) => {
@@ -151,7 +156,7 @@ export function RenewalDialog({ open, row, renew, today, ym, onClose, onDone, on
     const bad = file ? await uploadBill('renewal', r.id, file) : null
     setBusy(false); await onDone(); onClose(); if (bad) toastError(`Saved, but the file did not go up: ${bad}`); else toastOk(renew ? `${v.name.trim()} renewed` : `${v.name.trim()} saved`)
   }
-  return <Frame open={open} form={form} onClose={onClose} title={!row ? 'Add renewal' : renew ? `Renewed: ${row.name}` : row.name} subtitle={renew && row ? 'The old record is kept.' : 'Yearly renewal'} submit={() => void submit()} warn={warn} onSure={() => void submit(true)} err={err} busy={busy} extra={row && !renew && <div className="border-t border-border pt-1">
+  return <Frame open={open} form={form} onClose={onClose} changed={changed} title={!row ? 'Add renewal' : renew ? `Renewed: ${row.name}` : row.name} subtitle={renew && row ? 'The old record is kept.' : 'Yearly renewal'} submit={() => void submit()} warn={warn} onSure={() => void submit(true)} err={err} busy={busy} extra={row && !renew && <div className="border-t border-border pt-1">
     {row.before.length > 0 && <details><summary className="oex-sum">Earlier renewals ({row.before.length})</summary><ul className="space-y-1.5 pb-2 text-[13px] text-text">{row.before.map((b) => <li key={b.id}>{b.last_renewed ? `Renewed ${dmy(b.last_renewed)}, ` : ''}till {dmy(b.renew_by)}{b.amount ? `, ${inrFull(Number(b.amount))}` : ''} {b.file_path && <button type="button" className="oex-link" onClick={() => onView(b.file_path!)}>View</button>}</li>)}</ul></details>}
     <History id={row.id} />
     {gone ? <Reason title="Remove this renewal" text="It leaves the list and rings no more. It can be brought back." busy={busy} onBack={() => setGone(false)} onGo={(why) => void (async () => { setBusy(true); const bad = await removeOffice('renewal', row.id, why, ym); setBusy(false); if (bad) { setErr(bad); setGone(false); return } await onDone(); onClose(); toastOk(`${row.name} removed`) })()} />

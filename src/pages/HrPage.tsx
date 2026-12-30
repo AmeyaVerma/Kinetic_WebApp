@@ -133,7 +133,7 @@ export function HrPage() {
           <Card className="overflow-hidden">
             <div className="flex items-center justify-end border-b border-line px-4 py-2.5">
               <label className="mr-auto flex items-center gap-1.5 text-xs text-muted"><input type="checkbox" checked={showExited} onChange={(ev) => setShowExited(ev.target.checked)} /> Show people who have left</label>
-              <CsvButton filename="hr-employees" rows={employeeRows} />
+              <CsvButton filename="hr-employees" label="Download employees (CSV)" rows={employeeRows} />
             </div>
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm">
@@ -186,7 +186,7 @@ export function HrPage() {
       {tab === 'leave' && (
         <Card className="overflow-hidden">
           <div className="flex items-center justify-end border-b border-line px-4 py-2.5">
-            <CsvButton filename="hr-leave-requests" rows={leaveRows} />
+            <CsvButton filename="hr-leave-requests" label="Download leave requests (CSV)" rows={leaveRows} />
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
@@ -236,7 +236,7 @@ export function HrPage() {
       {tab === 'payroll' && (
         <Card className="overflow-hidden">
           <div className="flex items-center justify-end border-b border-line px-4 py-2.5">
-            <CsvButton filename="hr-payroll" rows={payrollRows} />
+            <CsvButton filename="hr-payroll" label="Download payroll (CSV)" rows={payrollRows} />
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">

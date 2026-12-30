@@ -3,8 +3,8 @@ import { Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabaseClient'
 import { fmtDate } from '../../lib/dates'
 
-interface Row { ff_id: string; ref: string; created_on: string; sell_usd: number; buy_usd: number }
-const usd = (n: number) => Number(n).toLocaleString('en-US', { maximumFractionDigits: 0 })
+interface Row { ff_id: string; ref: string; created_on: string; sell_usd: number | null; buy_usd: number | null }
+const usd = (n: number | null) => (n ? Number(n).toLocaleString('en-US', { maximumFractionDigits: 0 }) : 'not entered')
 
 /** A12 (Admin only): the last five bookings for the same customer and the same POL to POD, read only. The database returns nothing to anyone but Admin. */
 export function LaneMemory({ shipmentDbId }: { shipmentDbId: string }) {

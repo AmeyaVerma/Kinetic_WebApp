@@ -76,6 +76,8 @@ export function buildBlSnapshot({
     partyAddresses?: Record<string, string>
     /** Fleet size-type by container number ("20HD"). */
     fleetTypes?: Record<string, string>
+    /** siddharth, 30 Dec: place of issue is Mumbai for an Indian port of loading, else the port of loading */
+    polInIndia?: boolean
   }
 }): BlSnapshot {
   const lines = containerLines(booking)
@@ -163,7 +165,7 @@ export function buildBlSnapshot({
       // Kinetic's BLs leave Mode / Means of Transport empty.
       modeOfTransport: '',
       // The place prints from the draft on, as on Kinetic's draft BLs. The date of issue is the shipped on board date: any BL but a Draft shows it as soon as it is known.
-      placeAndDateOfIssue: [placeOf(booking.pol) || company.place_of_issue, issuedAt || blType !== 'Draft' ? fmtDate(booking.shippedOnBoard || issuedAt) : '']
+      placeAndDateOfIssue: [kinetic.polInIndia ? 'MUMBAI' : placeOf(booking.pol) || company.place_of_issue, issuedAt || blType !== 'Draft' ? fmtDate(booking.shippedOnBoard || issuedAt) : '']
         .filter(Boolean)
         .join(' '),
       kl: klCargo({
@@ -262,7 +264,7 @@ function buildContainerRows(booking: Booking): ContainerSheetRow[] {
 }
 
 /**
- * The sample sheet prints size and type in separate columns ("20 FT" / "HD")
+ * The sample sheet prints size and type in separate columns ("20'" / "HD")
  * while the booking stores one string ("20 ft dry", "40 ft OT"). Split on the
  * leading digits; whatever follows is the type, upper-cased.
  *
@@ -275,7 +277,7 @@ function splitSizeType(raw: string, booking: Booking): { size: string; type: str
   const m = source.match(/^\s*(\d{2})\s*(?:ft|')?\s*(.*)$/i)
   if (!m) return { size: '', type: source.toUpperCase() }
   const rest = m[2].trim().toUpperCase()
-  return { size: m[1] + ' FT', type: rest }
+  return { size: m[1] + "'", type: rest }
 }
 
 /** "100 CARTONS\nGENERAL CARGO" -- packages and kind, then the commodity. */
