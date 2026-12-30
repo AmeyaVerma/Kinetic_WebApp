@@ -1,11 +1,21 @@
+import { useLayoutEffect, useRef } from 'react'
 import { Check } from 'lucide-react'
+import { flowFill, flowKeep, flowUp } from '../../lib/flow'
+import { hostCompanyKind, loginBrand } from '../../lib/loginBrand'
 import { AuthShell, authButton, authInput, authLabel } from './AuthShell'
 
 /** The sign-in screen as it looks the moment a sign-in succeeds (fields kept, button reads "Signed in" with a tick).
+ *  30 Dec (kr/132): the card's liquid spills over the page from here, and the next screen takes it over (lib/flow.ts); `ghost` is the still copy.
  *  Shown while the profile and companies load, and drawn once more over the company chooser where it flies away (Siddharth, 20 Dec). */
-export function SignInHold() {
+export function SignInHold({ ghost = false }: { ghost?: boolean }) {
+  const box = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    if (ghost) return
+    if (!flowUp()) void flowFill(hostCompanyKind() ? loginBrand().kind : 'desk', box.current?.querySelector('.sd-auth-card')?.getBoundingClientRect() ?? null, { ms: 900 })
+    return flowKeep()
+  }, [ghost])
   return (
-    <div className="sd-hold contents">
+    <div ref={box} className="sd-hold contents">
     <AuthShell title="Sign in" subtitle="Use your username or email and password.">
       <label className={authLabel}>Username or email</label><div className={authInput}>&nbsp;</div>
       <label className={authLabel}>Password</label><div className={authInput}>••••••••</div>

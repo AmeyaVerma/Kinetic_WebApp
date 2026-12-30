@@ -13,6 +13,7 @@ import { ShippingDeskLogo } from '../components/brand/ShippingDeskLogo'
 import { Liquid } from '../components/ui/Liquid'
 import { reducedMotion } from '../components/ui/motion'
 import { applySavedTheme } from '../lib/themePref'
+import { flowCovered, flowDrain, flowFill, flowKeep, flowUp, type FlowInk } from '../lib/flow'
 import { endHandoff, type HandoffKind } from '../lib/companyHandoff'
 import { useUiStore } from '../store/useUiStore'
 
@@ -38,7 +39,9 @@ export function CompanyChooserPage() {
   // the sign-in page, drawn once more on top, fading out (only straight after signing in)
   // 22 Dec: read without using it up, then cleared once mounted; using it up inside the first render lost it when the chooser
   // was drawn twice on the way in, so the sign-in card vanished in one frame instead of fading
-  const [ghost, setGhost] = useState(() => justSignedIn())
+  // 30 Dec (kr/132): the sign-in card's liquid covers the page by now, and parts into the cards below (lib/flow.ts)
+  const [flowing] = useState(() => justSignedIn() && flowUp())
+  const [ghost, setGhost] = useState(() => justSignedIn() && !flowing)
   useEffect(() => { clearSignedIn() }, [])
   const row = useRef<HTMLDivElement>(null)
   const still = reducedMotion()
@@ -52,7 +55,7 @@ export function CompanyChooserPage() {
   // Siddharth 20 Dec "i cant see it": the sign-in copy now sits outside the page (the page fade had hidden it), stays for the whole move,
   // and the cards drop their entry animation once it has played, so hover lift and the pick zoom work again.
   const [intro] = useState(() => ghost && !still)
-  const [settled, setSettled] = useState(false)
+  const [settled, setSettled] = useState(flowing)
   const [clock] = useState(glowClock)
   useEffect(() => { if (!ghost) return; const t = setTimeout(() => setGhost(false), 750); return () => clearTimeout(t) }, [ghost])
   useEffect(() => { const t = setTimeout(() => setSettled(true), intro ? 1300 : 900); return () => clearTimeout(t) }, [intro])
@@ -86,6 +89,22 @@ export function CompanyChooserPage() {
     })
     return () => { live = false }
   }, [companies.length])
+
+  const listDone = useRef(false)
+  useEffect(() => { listDone.current = !!all }, [all])
+  useEffect(() => {
+    if (!flowing) return
+    let live = true
+    const release = flowKeep()
+    void (async () => {
+      await flowCovered()
+      for (let i = 0; i < 40 && live && !listDone.current; i++) await new Promise((r) => setTimeout(r, 20)) // every company's card is there
+      await new Promise((r) => setTimeout(r, 180))
+      if (!live) return
+      await flowDrain(Array.from(row.current?.querySelectorAll<HTMLElement>('.chooser-card[aria-disabled="false"]') ?? []).map((el) => ({ rect: el.getBoundingClientRect(), ink: (el.dataset.co ?? 'desk') as FlowInk })), 1350)
+    })()
+    return () => { live = false; release() }
+  }, [flowing])
 
   const lastId = lastCompanyId()
 
@@ -138,6 +157,16 @@ export function CompanyChooserPage() {
     if (!kind || still) {
       // the other cards fade (0.3 s) and this one grows a little, then the app opens
       setTimeout(() => void setActiveCompany(card.id!), still ? 0 : 350)
+      return
+    }
+    // 30 Dec (kr/132): the card's own liquid pours over the page, and the company opens on it
+    const covered = flowFill(kind, el.getBoundingClientRect(), { ms: 1000, rest: true })
+    if (flowUp()) {
+      const before = useAuthStore.getState().authError
+      void setActiveCompany(card.id, covered).then(async () => {
+        const after = useAuthStore.getState().authError
+        if (after && after !== before) { endHandoff(); await covered; void flowDrain([{ rect: el.getBoundingClientRect(), ink: kind }], 700); setPicked(null) }
+      })
       return
     }
     const r = el.getBoundingClientRect()
@@ -260,7 +289,7 @@ export function CompanyChooserPage() {
     {handing && <div ref={flood} className={`sd-veil sd-veil-${handing.kind} sd-veil-flood`} style={{ clipPath: handing.clip, opacity: 0 }} aria-hidden="true" />}
     {ghost && (
       <div className={`sd-intro-ghost fixed inset-0 z-50 ${intro ? '' : 'login-out'}`} aria-hidden="true">
-        <SignInHold />
+        <SignInHold ghost />
       </div>
     )}
     </>

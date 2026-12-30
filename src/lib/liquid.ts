@@ -1,4 +1,5 @@
 import { reducedMotion } from '../components/ui/motion'
+import { flowCovers } from './flow'
 
 /**
  * The liquid gradient (siddharth, 30 Dec: "liquid gradient cards which move with the cursor"; 31 Dec: "this is too rigid, make it liquify as a
@@ -157,6 +158,7 @@ function frame(now: number) {
   const dt = Math.min(0.05, Math.max(0, gone / 1000)); last = now
   const calm = slow > 40, began = performance.now(); let drawn = 0, again = false
   if (!still) clock += dt
+  if (!still && flowCovers() && !Array.from(cards).some((c) => c.fresh)) { raf = requestAnimationFrame(frame); return } // under the sheet between two screens (lib/flow.ts)
   for (const c of cards) {
     if (!c.seen || !c.w) continue
     const pushed = !still && c.energy > 0.002

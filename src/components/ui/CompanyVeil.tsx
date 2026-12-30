@@ -1,6 +1,7 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
+import { flowFill, flowKeep, flowStand, flowTurn, flowUp } from '../../lib/flow'
 import { ShippingScene } from './ShippingScene'
-import { RksGlassLogo } from '../layout/RksGlassLogo'
+import { CardLogo } from './BootCard'
 import { handoffKind, releasePagePaint, veilElapsed, type HandoffKind } from '../../lib/companyHandoff'
 
 const NAME: Record<HandoffKind, string> = { rks: 'RKS Global Logistics', fedrex: 'Fedrex Terminals', kinetic: 'Kinetic Line' }
@@ -12,12 +13,20 @@ const NAME: Record<HandoffKind, string> = { rks: 'RKS Global Logistics', fedrex:
  */
 export function CompanyVeil({ kind, leaving = false, waiting = false, onClick }: { kind: HandoffKind; leaving?: boolean; waiting?: boolean; onClick?: () => void }) {
   const [shown] = useState(() => Math.round(veilElapsed()))
+  // 30 Dec (kr/132): the liquid is the colour screen. It stands there from the first frame after a reload, turns into this company's colours
+  // straight after a sign-in, and rises from the foot of the page when nothing led here (a new tab).
+  const [flow] = useState(() => {
+    if (flowUp() || handoffKind()) { const ok = flowStand(kind); if (ok) flowTurn(kind); return ok }
+    void flowFill(kind, { left: 0, top: window.innerHeight, width: window.innerWidth, height: 0 }, { ms: 750, r: 0 })
+    return flowUp()
+  })
+  useEffect(() => (flow ? flowKeep() : undefined), [flow])
   // the veil now covers the page, so the page gets its own background back (index.html painted the gradient for the reload)
   useEffect(() => { releasePagePaint() }, [])
   const style = { '--veil-t': `-${shown}ms` } as CSSProperties
   return (
     <div
-      className={`sd-veil sd-veil-${kind} ${waiting ? 'sd-veil-wait' : ''} ${leaving ? 'sd-veil-leave' : ''}`}
+      className={`sd-veil sd-veil-${kind} ${waiting ? 'sd-veil-wait' : ''} ${leaving ? 'sd-veil-leave' : ''} ${flow ? 'is-flow' : ''}`}
       style={style}
       onClick={onClick}
       role={waiting ? 'status' : 'presentation'}
@@ -30,11 +39,7 @@ export function CompanyVeil({ kind, leaving = false, waiting = false, onClick }:
       {/* the ship (or the CFS truck) crosses the whole foot of the screen, in place of the thin loading line (Siddharth, 23 Dec) */}
       <ShippingScene kind={kind === 'fedrex' ? 'truck' : 'ship'} />
       <div className="sd-veil-core">
-        {kind === 'rks'
-          ? <RksGlassLogo className="sd-veil-logo sd-veil-logo-rks" />
-          : kind === 'kinetic'
-            ? <img src="/brand/kinetic-line-light.webp" width={800} height={105} alt="Kinetic Line" className="sd-veil-logo sd-veil-logo-kl" draggable={false} />
-            : <img src="/brand/fedrex-mark-white.png" alt="Fedrex Terminals" className="sd-veil-logo sd-veil-logo-fx" draggable={false} />}
+        <CardLogo kind={kind} />
         <p className="sd-veil-name">{`Opening ${NAME[kind]}`}</p>
       </div>
     </div>

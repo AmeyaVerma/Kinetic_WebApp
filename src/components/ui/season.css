@@ -29,8 +29,8 @@
 .rks-hero .sx-burst { width: 84px !important; height: 84px !important; margin: -42px !important; }
 @media (max-width: 767px) { .rks-hero .sx-burst:nth-child(n) { left: 86% !important; } .rks-hero .sx-burst:nth-child(even) { display: none; } }
 /* the pale page before the company is known */
-.ss-boot .sx { --sx-snow: rgba(60, 104, 200, 0.34); --sx-a: #C98A00; --sx-c: #2457D6; }
-.dark .ss-boot .sx { --sx-snow: rgba(255, 255, 255, 0.55); --sx-a: #FFD15C; --sx-c: #FFFFFF; }
+.sd-boot .sx { --sx-snow: rgba(60, 104, 200, 0.34); --sx-a: #C98A00; --sx-c: #2457D6; }
+.dark .sd-boot .sx { --sx-snow: rgba(255, 255, 255, 0.55); --sx-a: #FFD15C; --sx-c: #FFFFFF; }
 
 .sx-hat { position: absolute; top: calc(50% - 20px); width: 17px; height: 13px; transform: rotate(-12deg); pointer-events: none; }
 @media (max-width: 1023px) { .sx-hat { width: 14px; height: 11px; top: calc(50% - 14px) !important; } }

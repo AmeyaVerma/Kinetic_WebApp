@@ -32,7 +32,19 @@ export function Loading({ what, rows = 4, className = '' }: { what?: string; row
   )
 }
 
+/** A page of the app is on its way: the little ship, then the page's own white cards with their lines still to come. */
 export function PageLoading() {
-  const show = useAfter(300)
-  return <div className="py-6">{show && <VoyageLine />}<Loading rows={6} what="this page" /></div>
+  const show = useAfter(300), slow = useAfter(3000)
+  if (!show) return <div className="min-h-[3rem] py-6" role="status" aria-label="Loading" />
+  const line = (w: string, h = 'h-3') => <div className={`shimmer ${h} rounded-full`} style={{ width: w }} />
+  return (
+    <div className="rise-in py-6" role="status" aria-live="polite" aria-label="Loading">
+      <VoyageLine truck={document.documentElement.getAttribute('data-tenant') === 'fedrex'} />
+      <div className="sd-page-wait" aria-hidden="true">
+        {[62, 48, 56].map((w) => <div key={w} className="sd-wait-card">{line(`${w}%`)}{line('38%', 'h-6')}{line('80%', 'h-2.5')}</div>)}
+        <div className="sd-wait-card sd-wait-wide">{line('22%')}{['96%', '88%', '92%', '74%'].map((x) => <div key={x} className="shimmer h-8 rounded-btn" style={{ width: x }} />)}</div>
+      </div>
+      {slow && <p className="mt-4 text-center text-xs text-muted">Still loading this page</p>}
+    </div>
+  )
 }

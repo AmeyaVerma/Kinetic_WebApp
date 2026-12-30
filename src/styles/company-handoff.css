@@ -5,8 +5,8 @@
      2. reload: index.html paints the same gradient before any script (html[data-handoff]), so no white page
      3. loading: the veil, the logo rising in on the glass, a thin line running while the company loads (CompanyVeil)
      4. app ready: the logo lifts and the veil clears to the app underneath (CompanyIntro)
-   The gradients are the RKS and Fedrex hero gradients (glass.css, fedrex-glass.css). Keep the html[data-handoff] copies in
-   index.html identical, or the reload shows a jump. Kinetic joined 21 Dec in its logo colours (teal, lavender, coral). Reduce motion: everything stands still.
+   30 Dec (kr/132): the colour screen is the liquid of lib/flow.ts; --still-<company> in index.html is its still picture, painted
+   before the scripts run and used here when the liquid cannot be drawn. Kinetic joined 21 Dec in its logo colours (teal, lavender, coral). Reduce motion: everything stands still.
    ───────────────────────────────────────────────────────────────────────────────────────────── */
 
 .sd-veil {
@@ -17,23 +17,17 @@
   background: var(--veil-bg); cursor: default; user-select: none;
 }
 .sd-veil-rks {
-  --veil-bg: radial-gradient(680px 320px at 88% -15%, rgba(167, 23, 23, 0.62), transparent 68%),
-    radial-gradient(620px 340px at 12% 110%, rgba(8, 63, 180, 0.90), transparent 72%),
-    linear-gradient(125deg, #061A4D 0%, #083FB4 55%, #6D101D 100%);
+  --veil-bg: var(--still-rks);
   --veil-glow-a: rgba(91, 141, 255, 0.55); --veil-glow-b: rgba(236, 53, 1, 0.38); --veil-glow-c: rgba(255, 70, 60, 0.55);
   --veil-line: linear-gradient(90deg, #7BA8FF, #FFFFFF 50%, #FF6B57);
 }
 .sd-veil-kinetic {
-  --veil-bg: radial-gradient(680px 320px at 88% -15%, rgba(240, 116, 104, 0.55), transparent 68%),
-    radial-gradient(620px 340px at 12% 110%, rgba(110, 203, 185, 0.75), transparent 72%),
-    linear-gradient(125deg, #05262B 0%, #0F766E 52%, #3E4391 100%);
+  --veil-bg: var(--still-kinetic);
   --veil-glow-a: rgba(110, 203, 185, 0.55); --veil-glow-b: rgba(142, 151, 201, 0.50); --veil-glow-c: rgba(240, 116, 104, 0.55);
   --veil-line: linear-gradient(90deg, #6ECBB9, #FFFFFF 50%, #F07468);
 }
 .sd-veil-fedrex {
-  --veil-bg: radial-gradient(680px 320px at 88% -15%, rgba(232, 160, 40, 0.62), transparent 68%),
-    radial-gradient(620px 340px at 12% 110%, rgba(196, 55, 47, 0.90), transparent 72%),
-    linear-gradient(125deg, #2A0E0C 0%, #C4372F 55%, #D88A1E 100%);
+  --veil-bg: var(--still-fedrex);
   --veil-glow-a: rgba(250, 208, 104, 0.50); --veil-glow-b: rgba(250, 96, 88, 0.48); --veil-glow-c: rgba(255, 214, 120, 0.60);
   --veil-line: linear-gradient(90deg, #FAD068, #FFFFFF 50%, #FA6058);
 }

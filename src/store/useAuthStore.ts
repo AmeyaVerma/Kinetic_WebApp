@@ -196,7 +196,8 @@ interface AuthState {
   setApprover: (userId: string, tenantId: string, isApprover: boolean) => Promise<void>
   /** Switches company for the session. Row-level security reads the same
       value from the database, so this is the real scope change, not a filter. */
-  setActiveCompany: (companyId: string) => Promise<void>
+  /** `covered`: the page leaves only once this is done (the liquid covers it, lib/flow.ts) */
+  setActiveCompany: (companyId: string, covered?: Promise<unknown>) => Promise<void>
   viewAsRole: Role | null // admin-only "preview as" — never escalates
   /** R1d: an Admin previewing one named person (their role, their ticks, their sensitive items). Screen preview only: it never widens what the server returns. */
   previewAs: { userId: string; name: string; role: Role } | null
@@ -656,7 +657,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     }
   }),
 
-  setActiveCompany: async (companyId) => {
+  setActiveCompany: async (companyId, covered) => {
     const { data: auth } = await supabase.auth.getUser()
     const uid = auth.user?.id
     if (!uid) return
@@ -678,6 +679,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       /* private window: the chooser simply shows again */
     }
 
+    if (covered) await Promise.race([covered, new Promise((r) => setTimeout(r, 2500))])
     // S3 (2, 3): on shippingdesk.in a picked company opens on its own address (picker card on www, top-bar switch on
     // rks.). The session is shared by every address (S1), so the person arrives signed in.
     // Ameya (19 Dec): when the chooser came up in front of a page (a reload or a link opened in a new tab, where this tab
