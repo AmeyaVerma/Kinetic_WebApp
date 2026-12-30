@@ -15,6 +15,10 @@ import { isTopDialog, useDialogKeys } from '../ui/useDialogKeys'
 import { Button } from '../ui/Button'
 import { UploadButton } from '../ui/UploadButton'
 import { Input, Lab, Select, useCan } from './ui'
+import { useIsAdminView } from '../ui/AdminOnlyTag'
+import { TdsRefused } from '../invoicing/TdsRefused'
+import { checkFxTds } from '../../lib/cfs/tds'
+import { FxTdsFormatButton } from './FxTds'
 
 export const TDS_CUT = 'Paid after TDS deduction', TDS_NONE = 'Paid in full (No TDS deducted)'
 export const PAID_GREEN = '!border-green-600 !bg-green-600 !text-white hover:!bg-green-700 hover:!border-green-700 font-semibold'
@@ -47,6 +51,7 @@ export function FxPaidSidebar({ what, bankLine, onClose, onChanged }: { what: Pa
   const [on, setOn] = useState(todayIso()); const [mode, setMode] = useState('NEFT/RTGS'); const [utr, setUtr] = useState(''); const [file, setFile] = useState<File | null>(null)
   const [sure, setSure] = useState<'' | 'hand' | string>(''); const [q, setQ] = useState(''); const [all, setAll] = useState(false)
   const [busy, setBusy] = useState(false); const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
+  const [saying, setSaying] = useState(''); const [refused, setRefused] = useState<{ r: Pay; f: File; kind: string; why: string } | null>(null); const admin = useIsAdminView()
   const [voiding, setVoiding] = useState<string | null>(null); const [why, setWhy] = useState('')
 
   const load = useCallback(async (quiet?: boolean) => {
@@ -94,9 +99,9 @@ export function FxPaidSidebar({ what, bankLine, onClose, onChanged }: { what: Pa
     if (!b) return
     e.preventDefault(); setFile(new File([b], `payment-advice-${Date.now()}.${b.type === 'image/png' ? 'png' : 'jpg'}`, { type: b.type }))
   }
-  const put = async (f: File): Promise<string | null> => {
+  const pathFor = (f: File) => `${tenant}/${isIn ? 'receipts' : 'bills'}/${id}/${Date.now()}-${safeName(f.name)}`
+  const put = async (f: File, path = pathFor(f)): Promise<string | null> => {
     const p = uploadProblem(f); if (p) { setMsg({ ok: false, text: p }); return null }
-    const path = `${tenant}/${isIn ? 'receipts' : 'bills'}/${id}/${Date.now()}-${safeName(f.name)}`
     const up = await supabase.storage.from('cfs-files').upload(path, f, { contentType: f.type, upsert: false })
     if (up.error) { setMsg({ ok: false, text: up.error.message }); return null }
     return path
@@ -121,7 +126,7 @@ export function FxPaidSidebar({ what, bankLine, onClose, onChanged }: { what: Pa
     if (jo && isIn) await supabase.from('cfs_jo_events').insert({ tenant_id: tenant, job_order_id: jo, kind: 'payment', detail: `₹ ${inr(cash)}${tdsSave ? ` + TDS ₹ ${inr(tdsSave)}` : ''} against ${no} ${adv ? `from ${adv.kind} ${adv.adv_no}` : `by ${mode} ${utr.trim()}`}`, by_name: me })
     setUtr(''); setFile(null); setSure(''); setTyped(false); setBusy(false)
     await Promise.all([load(), loadLines()]); onChanged()
-    setMsg({ ok: true, text: full ? (isIn ? `Paid.${what.inv.status === 'draft' ? ' The tax invoice can be issued now.' : ' The receipt can be made now.'}${tdsSave ? ' Upload the TDS declaration here when it comes.' : ''}` : 'Paid.') : `Saved. ₹ ${inr(left)} is still due.` })
+    setMsg({ ok: true, text: full ? (isIn ? `Paid.${what.inv.status === 'draft' ? ' The tax invoice can be issued now.' : ' The receipt can be made now.'}${tdsSave ? ' The TDS declaration is due within 3 days of the tax invoice. Upload it here.' : ''}` : 'Paid.') : `Saved. ₹ ${inr(left)} is still due.` })
   }
   const voidIt = async (r: Pay) => {
     if (!why.trim()) { setMsg({ ok: false, text: 'Type the reason for voiding.' }); return }
@@ -129,7 +134,20 @@ export function FxPaidSidebar({ what, bankLine, onClose, onChanged }: { what: Pa
     if (error) { setMsg({ ok: false, text: error.message }); return }
     setVoiding(null); setWhy(''); setMsg(null); await Promise.all([load(), loadLines()]); onChanged()
   }
-  const letter = async (r: Pay, f: File) => { setBusy(true); const p = await put(f); if (p) { const { error } = await supabase.from('cfs_receipts').update({ tds_letter_path: p }).eq('id', r.id); setMsg(error ? { ok: false, text: error.message } : { ok: true, text: 'TDS declaration uploaded.' }); await load(); onChanged() } setBusy(false) }
+  // SQL 3920: read against our format and this invoice before it goes up. What does not pass is not kept; an Admin can let it through with a reason
+  const letter = async (r: Pay, f: File, reason?: string) => {
+    const bad = uploadProblem(f); if (bad) { setMsg({ ok: false, text: bad }); return }
+    setBusy(true); setMsg(null); if (!reason) setRefused(null)
+    try {
+      const path = pathFor(f); const a = await checkFxTds(f, path, id, { say: setSaying, reason })
+      if (!a.ok) setRefused({ r, f, kind: a.kind, why: a.why ?? '' })
+      else if (await put(f, path)) {
+        const { error } = await supabase.from('cfs_receipts').update({ tds_letter_path: path }).eq('id', r.id)
+        setMsg(error ? { ok: false, text: error.message } : { ok: true, text: reason ? 'TDS declaration uploaded with your reason.' : 'TDS declaration checked and uploaded: it matches the invoice.' }); setRefused(null); await load(); onChanged()
+      }
+    } catch (e) { setMsg({ ok: false, text: e instanceof Error ? e.message : 'The file could not be checked. Try again.' }) }
+    setSaying(''); setBusy(false)
+  }
 
   const step = (n: number, ok: boolean, t: string) => <p className="mb-3 flex items-center gap-2.5 text-[14px] font-semibold text-ink"><span className={`flex h-6 w-6 items-center justify-center rounded-full text-[12px] ${ok ? 'bg-acc text-white' : 'bg-hov text-mut'}`}>{ok ? '✓' : n}</span>{t}</p>
   const fig = (l: string, v: number, sub?: string, tone = 'text-ink') => <div className="rounded-[10px] border border-line px-4 py-3"><p className="text-[11px] uppercase tracking-wide text-mut">{l}</p><p className={`mt-1 font-mono text-[15px] font-bold ${tone}`}>₹ {inr(v)}</p>{sub && <p className="mt-0.5 text-[11px] text-mut">{sub}</p>}</div>
@@ -147,7 +165,7 @@ export function FxPaidSidebar({ what, bankLine, onClose, onChanged }: { what: Pa
           </div>
           {!isIn && (what.bill.status ?? 'approved') !== 'approved' && <p className="rounded-[10px] bg-was px-4 py-3 text-[13px] text-wa">This bill is not approved yet. It can be paid once it is approved.</p>}
           {open && isIn && <div>{step(1, !!how, 'How did the customer pay?')}<div className="grid gap-3 sm:grid-cols-2">
-            {([['tds', TDS_CUT, 'Customer deducted TDS. The TDS declaration is optional.', 'border-red-500 bg-red-50 dark:bg-transparent', 'text-red-700 dark:text-red-300'], ['full', TDS_NONE, 'Customer paid the full invoice amount.', 'border-green-600 bg-green-50 dark:bg-transparent', 'text-green-700 dark:text-green-300']] as const).map(([k, t, s, box, tx]) =>
+            {([['tds', TDS_CUT, 'Customer deducted TDS. The declaration is not needed now: it is due within 3 days of the tax invoice.', 'border-red-500 bg-red-50 dark:bg-transparent', 'text-red-700 dark:text-red-300'], ['full', TDS_NONE, 'Customer paid the full invoice amount.', 'border-green-600 bg-green-50 dark:bg-transparent', 'text-green-700 dark:text-green-300']] as const).map(([k, t, s, box, tx]) =>
               <button key={k} type="button" aria-pressed={how === k} onClick={() => { setHow(k); setTyped(false) }} className={`rounded-[10px] border-2 p-4 text-left ${how === k ? box : 'border-line hover:bg-hov'}`}><p className={`text-[14px] font-semibold ${tx}`}>{t}</p><p className="mt-1 text-[12px] leading-snug text-mut">{s}</p></button>)}</div>
             {how && <div className="mt-3 rounded-[10px] border border-line px-4 py-3.5 text-[13px]">
               {how === 'tds' && <div className="flex items-center justify-between gap-2"><span>TDS at <select aria-label="TDS rate" value={rate} onChange={(e) => { setRate(e.target.value); setTyped(false) }} className="h-8 rounded border border-line bg-card px-1.5 font-mono">{['0.1', '1', '2', '10'].map((x) => <option key={x} value={x}>{x}%</option>)}</select> of taxable ₹ {inr(taxable)}{tdsBefore > 0 ? ` (₹ ${inr(tdsBefore)} already recorded)` : ''}</span><b className="font-mono">₹ {inr(tdsSave)}</b></div>}
@@ -182,9 +200,11 @@ export function FxPaidSidebar({ what, bankLine, onClose, onChanged }: { what: Pa
           {!!rows?.length && <div><p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-mut">Payments recorded</p><div className="space-y-2">{rows.map((r) => (
             <div key={r.id} className={`rounded-[10px] border border-line px-3 py-2.5 text-[12.5px] ${r.voided_at ? 'text-mut' : ''}`}><div className={`flex items-center justify-between gap-2 ${r.voided_at ? 'line-through' : ''}`}><span>{fmtDate(r.on)} · {r.mode} · <span className="font-mono">{r.reference ?? ''}</span></span><span className="font-mono">{inr(r.amount)}{r.tds ? ` + TDS ${inr(r.tds)}` : ''}</span></div>
               <div className="mt-1 flex flex-wrap items-center justify-between gap-2 text-mut"><span className="flex flex-wrap items-center gap-2">{r.advice_path ? <button type="button" className="text-acc hover:underline" onClick={() => void openCfsFile(r.advice_path!)}>Payment advice</button> : r.advance_id ? 'From the customer’s advance' : r.bank_txn_id ? 'Bank line matched' : 'No payment advice'}{r.created_by_name ? ` · ${r.created_by_name}` : ''}
-                {isIn && r.tds > 0 && !r.voided_at && (r.tds_letter_path ? <button type="button" className="text-acc hover:underline" onClick={() => void openCfsFile(r.tds_letter_path!)}>TDS declaration</button> : <><span className="text-wa">TDS declaration not received</span>{use && <UploadButton variant="secondary" busy={busy} onFile={(f) => void letter(r, f)}>Upload</UploadButton>}</>)}</span>
-                {r.voided_at ? <span>Voided: {r.void_reason}</span> : use && (voiding === r.id ? <span className="flex items-center gap-1"><Input aria-label="Reason for voiding" placeholder="Reason" value={why} onChange={(e) => setWhy(e.target.value)} /><Button size="sm" onClick={() => voidIt(r)}>Void</Button></span> : <button type="button" className="hover:underline" onClick={() => { setVoiding(r.id); setWhy('') }}>Void</button>)}</div></div>))}</div></div>}
-          {msg && !open && <p role="status" className={msg.ok ? 'text-ok' : 'text-er'}>{msg.text}</p>}
+                {isIn && r.tds > 0 && !r.voided_at && (r.tds_letter_path ? <button type="button" className="text-acc hover:underline" onClick={() => void openCfsFile(r.tds_letter_path!)}>TDS declaration</button> : <><span className="text-wa">TDS declaration not received</span>{use && <UploadButton variant="secondary" busy={busy} onFile={(f) => void letter(r, f)}>Upload</UploadButton>}{use && <FxTdsFormatButton invoice={id} />}</>)}</span>
+                {r.voided_at ? <span>Voided: {r.void_reason}</span> : use && (voiding === r.id ? <span className="flex items-center gap-1"><Input aria-label="Reason for voiding" placeholder="Reason" value={why} onChange={(e) => setWhy(e.target.value)} /><Button size="sm" onClick={() => voidIt(r)}>Void</Button></span> : <button type="button" className="hover:underline" onClick={() => { setVoiding(r.id); setWhy('') }}>Void</button>)}</div>
+              {refused?.r.id === r.id && <div className="mt-2"><TdsRefused file={refused.f} kind={refused.kind} why={refused.why} busy={busy} isAdmin={admin} onAnyway={(why_) => void letter(r, refused.f, why_)} onCancel={() => setRefused(null)} /></div>}</div>))}</div></div>}
+          {saying && <p role="status" className="text-mut">{saying}</p>}
+          {msg && !(open && how) && <p role="status" className={msg.ok ? 'text-ok' : 'text-er'}>{msg.text}</p>}
         </div>
         {open && how && <footer className="flex flex-wrap items-center justify-end gap-3 border-t border-line px-6 py-4 md:px-10">
           <span role="status" className={`mr-auto text-[12.5px] ${msg ? (msg.ok ? 'text-ok' : 'font-medium text-er') : 'text-mut'}`}>{msg?.text ?? (need.length ? `Still needed: ${need.join(', ')}.` : over ? `₹ ${inr(-left)} more than is due.` : !full ? `Part payment: ₹ ${inr(left)} will still be due.` : '')}</span>

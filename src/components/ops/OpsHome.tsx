@@ -447,7 +447,7 @@ function AdminHome({ cards, kl }: { cards: HomeCards; kl?: KlHomeParts }) {
       </>}>
       {err && <p className="ops-err">{err}</p>}
       <DocDropCard />
-      <InHero><div className="rks-hero-kpis m-stagger grid grid-cols-2 gap-3 xl:grid-cols-4" style={STAGGER}>
+      <InHero><div className="rks-hero-kpis m-stagger grid grid-cols-2 gap-4 xl:grid-cols-4" style={STAGGER}>
         <Stat label="Open bookings" value={ready ? liveB!.length : undefined} note={ready ? `${base!.bookings.filter((b) => (isoDay(b.created) ?? '').startsWith(todayIso().slice(0, 7))).length} made this month` : ''} to={'/freight?view=open'} />
         <Stat label="On board" value={ready ? transit : undefined} note="Sailed, not yet discharged" to={'/freight?view=all&stage=transit'} />
         <Stat label="Free days ending" value={ready ? new Set(ending!.map((r) => r.ffId)).size : undefined} tone={ready && ending!.length ? 'warn' : undefined} note={ready ? `${plural(ending!.length, 'container')} within 3 days` : ''} to={'/detention?max=3'} />
@@ -458,7 +458,7 @@ function AdminHome({ cards, kl }: { cards: HomeCards; kl?: KlHomeParts }) {
 
       <section>
         <div className="mb-2 flex items-center gap-2"><h2 className="ops-h2">Money at risk</h2><AdminOnly /></div>
-        <div className="m-stagger grid grid-cols-2 gap-3 xl:grid-cols-4" style={STAGGER}>
+        <div className="m-stagger grid grid-cols-2 gap-4 xl:grid-cols-4" style={STAGGER}>
           {/* Ameya (20 Dec): on RKS this card is Outstanding payments, the same total as that report, and opens it */}
           {rksCo ? (
             <Stat label="Outstanding payments" value={owed === undefined ? undefined : owed === null ? '—' : inr(owed.inr)} tone={owed && owed.n ? 'danger' : undefined}
@@ -473,12 +473,12 @@ function AdminHome({ cards, kl }: { cards: HomeCards; kl?: KlHomeParts }) {
         </div>
       </section>
 
-      <div className="m-stagger grid grid-cols-1 gap-3 xl:grid-cols-[1.4fr_1fr]" style={STAGGER}>
+      <div className="m-stagger g12-84 grid grid-cols-1" style={STAGGER}>
         <Arriving bookings={ready ? base!.bookings : undefined} />
         <ByStage bookings={ready ? base!.bookings : undefined} rks />
       </div>
 
-      <div className={`m-stagger grid grid-cols-2 gap-3 ${rksCo ? 'xl:grid-cols-6' : 'xl:grid-cols-3'}`} style={STAGGER}>
+      <div className={`m-stagger grid grid-cols-2 gap-4 ${rksCo ? 'xl:grid-cols-6' : 'xl:grid-cols-3'}`} style={STAGGER}>
         <Stat label="Documents pending" value={ready ? base!.docsIncomplete.size : undefined} note="Checklist incomplete" tone={ready && base!.docsIncomplete.size ? 'warn' : undefined} to={'/freight?view=docs'} />
         {rksCo && (
           <Stat label="BL pending" value={bl === undefined ? undefined : bl === null ? '—' : bl.n}
@@ -497,7 +497,7 @@ function AdminHome({ cards, kl }: { cards: HomeCards; kl?: KlHomeParts }) {
       actions={<button type="button" className="ops-btn ops-btn-primary" onClick={() => nav('/freight?new=1')}>New booking</button>}>
       {err && <p className="ops-err">{err}</p>}
       <DocDropCard />
-      <div className="m-stagger grid grid-cols-2 gap-3 xl:grid-cols-4" style={STAGGER}>
+      <div className="m-stagger grid grid-cols-2 gap-4 xl:grid-cols-4" style={STAGGER}>
         <Stat label="Open bookings" value={ready ? liveB!.length : undefined} note={ready ? `${base!.bookings.filter((b) => (isoDay(b.created) ?? '').startsWith(todayIso().slice(0, 7))).length} made this month` : ''} to={'/freight?view=all'} />
         <Stat label="On board" value={ready ? transit : undefined} note="Sailed, not yet discharged" to={'/tracker?view=live'} />
         <Stat label="Free days ending" value={ready ? new Set(ending!.map((r) => r.ffId)).size : undefined} tone={ready && ending!.length ? 'warn' : undefined} note={ready ? `${plural(ending!.length, 'container')} within 3 days` : ''} to={'/detention?max=3'} />
@@ -506,7 +506,7 @@ function AdminHome({ cards, kl }: { cards: HomeCards; kl?: KlHomeParts }) {
 
       <section>
         <div className="mb-2 flex items-center gap-2"><h2 className="ops-h2">Money at risk</h2><AdminOnly /></div>
-        <div className="m-stagger grid grid-cols-2 gap-3 xl:grid-cols-4" style={STAGGER}>
+        <div className="m-stagger grid grid-cols-2 gap-4 xl:grid-cols-4" style={STAGGER}>
           <Stat label="Overdue receivables" value={ready ? inr(money!.overdueInr) : undefined} tone={ready && money!.overdueN ? 'danger' : undefined}
             note={ready ? `${plural(money!.overdueN, 'invoice')}${money!.overdueUsd ? ` · ${usd(money!.overdueUsd)}` : ''}` : ''} to={'/accounts'} />
           <Stat label="Unbilled shipments" value={ready ? money!.unbilled : undefined} tone={ready && money!.unbilled ? 'warn' : undefined} note="Moving or delivered, no tax invoice" to={'/accounts'} />
@@ -515,9 +515,9 @@ function AdminHome({ cards, kl }: { cards: HomeCards; kl?: KlHomeParts }) {
         </div>
       </section>
 
-      <div className="m-stagger grid grid-cols-1 gap-3 xl:grid-cols-[1.4fr_1fr]" style={STAGGER}>
+      <div className="m-stagger g12-84 grid grid-cols-1" style={STAGGER}>
         <Attention rows={ready ? attention : undefined} />
-        <div className="space-y-3">
+        <div className="space-y-4">
           <Card title="SOA status" right={<AdminOnly />}>
             {!ready ? <div className="p-4"><Skel h={40} /></div> : (
               <div className="keep-grid grid grid-cols-3 gap-2 px-4 py-3 text-center">
@@ -533,7 +533,7 @@ function AdminHome({ cards, kl }: { cards: HomeCards; kl?: KlHomeParts }) {
         </div>
       </div>
 
-      <div className="m-stagger grid grid-cols-2 gap-3 xl:grid-cols-4" style={STAGGER}>
+      <div className="m-stagger grid grid-cols-2 gap-4 xl:grid-cols-4" style={STAGGER}>
         <Stat label="Documents pending" value={ready ? base!.docsIncomplete.size : undefined} note="Checklist incomplete" tone={ready && base!.docsIncomplete.size ? 'warn' : undefined} to={'/freight?view=docs'} />
         <MorningTile />
         <TeuRing teu={ready ? base!.teu : undefined} />
@@ -720,9 +720,9 @@ function StaffHome() {
       {/* Ameya, 21 Dec ("make sure all staff gets this"): the Admin top strip; Arriving counts Monday to Sunday, not the next 7 days */}
       <InHero><RksHeroStrip all={base?.bookings} live={ready ? liveAll : undefined} ready={ready} underDetention={free ? free.filter((r) => !r.returned && r.over > 0).length : undefined} below={{ arriving: true, freeDays: false }} /></InHero>
 
-      <div className="m-stagger grid grid-cols-1 gap-3 xl:grid-cols-[1.4fr_1fr]" style={STAGGER}>
+      <div className="m-stagger g12-84 grid grid-cols-1" style={STAGGER}>
         <MyDay />
-        <div className="space-y-3">
+        <div className="space-y-4">
           <Arriving bookings={ready ? base!.bookings : undefined} />
           <Card title="Recently opened">
             {recent.length === 0 ? <p className="ops-muted px-4 py-6 text-center">Bookings you open show here.</p>
@@ -737,7 +737,7 @@ function StaffHome() {
 
       {rksCo && <OffloadOnHome />}
       {/* card review (20 Dec): Documents pending and BL pending; TEU moved to Reports; the USD rate shows only when today's is missing */}
-      <div className="m-stagger grid grid-cols-2 gap-3 xl:grid-cols-4" style={STAGGER}>
+      <div className="m-stagger grid grid-cols-2 gap-4 xl:grid-cols-4" style={STAGGER}>
         <Stat label="Documents pending" value={ready ? base!.docsIncomplete.size : undefined} note="Checklist incomplete" tone={ready && base!.docsIncomplete.size ? 'warn' : undefined} to={'/freight?view=docs'} />
         {rksCo && <ReleaseHoldTile />}
         {rksCo && <ExportReleaseTile />}
@@ -754,7 +754,7 @@ function StaffHome() {
       actions={canBookings ? <button type="button" className="ops-btn ops-btn-primary" onClick={() => nav('/freight?new=1')}>New booking</button> : undefined}>
       {err && <p className="ops-err">{err}</p>}
       <DocDropCard />
-      <div className="m-stagger grid grid-cols-2 gap-3 xl:grid-cols-4" style={STAGGER}>
+      <div className="m-stagger grid grid-cols-2 gap-4 xl:grid-cols-4" style={STAGGER}>
         <Stat label="My open bookings" value={ready ? mine.length : undefined} note="Made or last moved by you" to={'/freight?view=mine'} />
         <Stat label="Arriving, next 15 days" value={ready ? mine.filter((b) => arrivingThisWeek(b, today)).length : undefined} note="Your imports with POD ETA in the next 15 days" to={'/freight?view=arriving&mine=1'} />
         <Stat label="Free days ending" value={ready ? (free === null ? '—' : new Set(ending.map((r) => r.ffId)).size) : undefined} tone={ready && ending.length ? 'warn' : undefined}
@@ -763,9 +763,9 @@ function StaffHome() {
         <Stat label="My requests" value={ready ? requests : undefined} note="Waiting for an Admin" to={access.can('appr.page.view') ? '/approvals' : undefined} />
       </div>
 
-      <div className="m-stagger grid grid-cols-1 gap-3 xl:grid-cols-[1.4fr_1fr]" style={STAGGER}>
+      <div className="m-stagger g12-84 grid grid-cols-1" style={STAGGER}>
         <MyDay />
-        <div className="space-y-3">
+        <div className="space-y-4">
           <Card title="Your bookings by vessel">
             {!ready ? <div className="space-y-3 p-4"><Skel h={24} /><Skel h={24} /></div>
               : byVessel.length === 0 ? <p className="ops-muted px-4 py-6 text-center">None of your bookings has a vessel yet.</p>
@@ -787,7 +787,7 @@ function StaffHome() {
         </div>
       </div>
 
-      <div className="m-stagger grid grid-cols-2 gap-3 xl:grid-cols-4" style={STAGGER}>
+      <div className="m-stagger grid grid-cols-2 gap-4 xl:grid-cols-4" style={STAGGER}>
         <Stat label="Documents pending" value={ready ? mine.filter((b) => base!.docsIncomplete.has(b.id)).length : undefined} note="Your bookings, checklist incomplete" to={'/freight?view=docs&mine=1'} />
         <MorningTile />
         <TeuRing teu={ready ? base!.teu : undefined} />

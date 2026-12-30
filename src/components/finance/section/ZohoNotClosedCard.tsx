@@ -58,7 +58,7 @@ export function ZohoNotClosedCard() {
           {n > 0 && <span className="flex items-center gap-2 text-[24px] font-bold tabular-nums text-text">{n}<ArrowUpRight size={15} className="text-text-muted transition group-hover:text-accent" /></span>}
         </button>
         {sums.length > 0 && (
-          <div className="mt-3 grid gap-x-4 border-t border-border pt-2 sm:grid-cols-2 xl:grid-cols-5">
+          <div className="mt-3 grid gap-x-4 border-t border-border pt-2 sm:grid-cols-2 xl:grid-cols-3">
             {sums.map((p) => (
               <button key={p.key} type="button" onClick={() => setOpen(p.key)} data-testid={`znot-${p.key}`} className="rounded-[8px] px-2 py-2 text-left hover:bg-surface-head focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent">
                 <span className="block text-[12px] text-text-2">{p.label}</span>

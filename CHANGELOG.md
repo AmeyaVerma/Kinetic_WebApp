@@ -2,7 +2,7 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
-## (waiting for approval) Company chooser and sign-in pages in white
+## 31 Dec 2026: Company chooser and sign-in pages in white
 
 Built in Kin/Rks Dev (`kr/129`). All three companies.
 
@@ -11,6 +11,47 @@ Built in Kin/Rks Dev (`kr/129`). All three companies.
 **Live steps:** website only.
 
 **Roll back:** revert the merge commit of `kr/129`.
+
+## 31 Dec 2026: Ticks, choices and boxes that feel good to use
+
+Built in Kin/Rks Dev (`kr/128`). All three companies.
+
+- **128** A tick fills in the company's colour, draws itself and gives one small spring; a round choice pops in; "some rows ticked" shows a dash. A ticked row of a list is tinted. A box to type or choose in shows the company's colour when the cursor is on it, its ring settles onto it, and its name takes the colour while it is in use. Looks and movement only: what a tick or a box does is unchanged. Under "Reduce motion" nothing moves.
+
+**Live steps:** website only.
+
+**Roll back:** revert the merge commit of `kr/128`.
+
+## 31 Dec 2026: Light and dark flow out of the switch
+
+Built in Kin/Rks Dev (`kr/127`). RKS, Kinetic and Fedrex.
+
+- **127** Pressing the moon or the sun, or Light / Dark in Settings, spreads the new colours over the page in a growing circle that starts at the button, both ways, in about 0.6 seconds. With "Reduce motion", or in a browser that cannot do it, the page fades or changes at once as before.
+
+**Live steps:** website only.
+
+**Roll back:** revert the merge commit of `kr/127`.
+
+## 31 Dec 2026: One 12-column grid on Home, the MD view, Finance and a booking's Overview
+
+Built in Kin/Rks Dev (`kr/126`). RKS, Kinetic and Fedrex, every user.
+
+- **126** On these four pages every card now takes 3, 4, 6, 8 or 12 of 12 columns and every gap between cards is 16 px, so the edges line up from the top of the page to the bottom. On a phone it is one column, as before. Finance shows its Zoho, bank and year-end checks two beside each other instead of six rows, and "Bank lines to match" no longer stands alone. The cards at the top of a booking's Overview are equally tall, and on a Kinetic NVOCC booking What is left, Papers and Rates stand beside each other, as at RKS. At Fedrex the same goes for Home, Finance and a job order's Overview and Documents. No card, figure or button was added or taken away.
+
+**Live steps:** website only.
+
+**Roll back:** revert the merge commit of `kr/126`.
+
+## 31 Dec 2026: Fedrex: TDS declaration rules, per TEU, IGST outside Maharashtra
+
+Built in Fedrex Dev (`fr/022`, `fr/023` on top). Fedrex only; Kinetic and RKS unchanged.
+
+- **022** A TDS declaration is not needed for the payment or that invoice's own tax invoice. When it is not in within 3 days, the customer's next job order still gets its proforma, not its tax invoice. Each declaration is checked against the format and its invoice at upload; an Admin can let one through with a reason. Sales invoices shows how many are pending.
+- **023** A tariff charge per TEU counts a 40 ft twice. Outside Maharashtra only IGST, by the state when there is no GSTIN; place of supply comes from the GSTIN when the customer has no state. The lifecycle step is called "Other billing".
+
+**Live steps:** SQL 3920, then the website.
+
+**Roll back:** revert the merge commit of `fr/023`, then `3920_undo.sql`.
 
 ## 30 Dec 2026: One change of a vessel's dates moves every booking on it
 

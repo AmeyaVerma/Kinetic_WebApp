@@ -30,7 +30,7 @@ export function OverviewGlance({ shipment: f, steps, glance: g, docs, may, go, a
   const zoho = useZohoBooksAccess()
   return (
     <div className="space-y-4">
-      <div className={`grid items-start gap-4 ${admin ? 'lg:grid-cols-3' : 'lg:grid-cols-2'}`}>
+      <div className={"g12-fit grid"}>
         <LeftCard list={!f.bookingType || f.workflowStatus === 'Cancelled' ? [] : g === undefined || docs === null || !steps.ready ? null : g ? whatIsLeft(g, steps.next ? { code: steps.next.code ?? null, name: steps.nextName, planned: steps.nextPlanned } : null, docs, may).filter((x) => !f.onHold || x.key === 'empties') : []} f={f} go={go} closed={!!g?.closed_on} failed={g === null} />
         <ShipmentCard f={f} g={g ?? null} go={go} full={may.has('shipment')} onChangeDates={onChangeDates} />
         {admin && f.dbId && <AgentRatesSection key={f.dbId} card shipmentDbId={f.dbId} agentId={f.agentRef ?? null} agentName={f.agentName ?? null} direction={f.bookingType ?? null} onMore={onEditRates} />}

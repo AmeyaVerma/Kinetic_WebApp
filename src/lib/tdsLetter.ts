@@ -26,9 +26,8 @@ async function ask(path: string, file: File, text: string, how: 'text' | 'ocr', 
   return data as TdsAnswer
 }
 
-/** Reads the file and asks whether it is the TDS declaration. `path` is where it will stand; the yes is only for that place. `reason`: an Admin lets it through. */
-export async function checkTdsLetter(file: File, path: string, at: TdsPlace, opts: { say?: (m: string) => void; reason?: string } = {}): Promise<TdsAnswer> {
-  const { say, reason = null } = opts
+/** What stands in the file, and how the page looks. `us`: the line "To, <us>" when it is not RKS or Kinetic. */
+export async function readTdsFile(file: File, say?: (m: string) => void, us?: RegExp): Promise<{ text: string; how: 'text' | 'ocr'; page: PageInk | null }> {
   say?.('Checking the TDS declaration…')
   let text = '', how: 'text' | 'ocr' = 'ocr', page: PageInk | null = null
   try {
@@ -39,10 +38,16 @@ export async function checkTdsLetter(file: File, path: string, at: TdsPlace, opt
       text = words(await pdfLines(buf).catch(() => []))
       // Form 16A comes from the tax site as text and has no stamp; everything else is judged by how the page looks
       if (letters(text) >= 40 && /FORM\s*(NO\.?)?\s*(16\s*A|131)|CERTIFICATE\s+UNDER\s+SECTION/i.test(text) && !/WE HAVE DEDUCTED TDS/i.test(text)) how = 'text'
-      else { const r = await readTdsPage(await pdfPages(buf, 2), say); if (letters(r.text) >= 40) text = r.text; page = r.page }
-    } else { const r = await readTdsPage([file], say); text = r.text; page = r.page }
-  } catch { /* the file does not open: the answer below says it could not be read */ }
-  return ask(path, file, text, how, at, reason, page)
+      else { const r = await readTdsPage(await pdfPages(buf, 2), say, us); if (letters(r.text) >= 40) text = r.text; page = r.page }
+    } else { const r = await readTdsPage([file], say, us); text = r.text; page = r.page }
+  } catch { /* the file does not open: the answer says it could not be read */ }
+  return { text, how, page }
+}
+
+/** Reads the file and asks whether it is the TDS declaration. `path` is where it will stand; the yes is only for that place. `reason`: an Admin lets it through. */
+export async function checkTdsLetter(file: File, path: string, at: TdsPlace, opts: { say?: (m: string) => void; reason?: string } = {}): Promise<TdsAnswer> {
+  const { text, how, page } = await readTdsFile(file, opts.say)
+  return ask(path, file, text, how, at, opts.reason ?? null, page)
 }
 
 /** For a file that already stands on the booking (moved from another document). */
