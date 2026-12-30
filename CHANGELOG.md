@@ -2,6 +2,16 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 30 Dec 2026: Year-end ledgers from every customer
+
+Built in Kin/Rks Dev (`kr/110`, on top of `kr/109`). RKS, Kinetic and Fedrex.
+
+- **110** In the last 30 days of the financial year (from 2 March) a pop-up lists every customer invoiced or paid that year. Each is asked for their ledger by mail, WhatsApp or phone; Accounts cannot close the pop-up until all are asked, and it comes back once a day until the last customer is closed. The ledger is uploaded (Excel, PDF; a scan with its closing balance typed) and compared line by line with the ERP, and with Zoho where Zoho is connected. A customer whose balance differs is closed only with the reason. Card "Year-end ledgers" on Finance.
+
+**Live steps:** `kr/109` first with SQL 4060, then SQL 4061, then the website.
+
+**Roll back:** revert the merge commit of `kr/110`, then `4061_undo.sql`.
+
 ## 30 Dec 2026: Finance: "Not closed in Zoho"
 
 Built in Kin/Rks Dev (`kr/109`). RKS, Kinetic and Fedrex.

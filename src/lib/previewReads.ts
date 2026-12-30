@@ -51,6 +51,6 @@ export const PREVIEW_READS: ReadonlySet<string> = new Set((
   + 'staff_terms_overview staff_terms_status statement_booking_flags statement_booking_view statement_get statement_incomplete statement_list system_check_line system_health '
   + 'tds_form16a_list tds_format tds_letter_status tds_short_check to_put_right unbilled_proformas voyage_moves work_list work_members year_open_bookings zoho_bank_feed_status '
   + 'zoho_bank_lines_staff zoho_bank_queue zoho_bill_feed_queue zoho_books_access zoho_books_by_booking zoho_books_for_booking zoho_books_review zoho_collections '
-  + 'zoho_items_review zoho_jobs_late zoho_needs_cleanup zoho_not_closed zoho_open_but_paid zoho_payment_state zoho_payment_suggestions_all zoho_payment_suggestions_for zoho_suggested_links '
+  + 'year_ledger_file_ok year_ledger_list year_ledger_one zoho_items_review zoho_jobs_late zoho_needs_cleanup zoho_not_closed zoho_open_but_paid zoho_payment_state zoho_payment_suggestions_all zoho_payment_suggestions_for zoho_suggested_links '
   + 'agent_debit_note_bls agent_debit_note_check booking_freight_sell credit_note_state '
   + 'cfs_approvers_info cfs_bill_link_choices cfs_bill_links cfs_link_gaps cfs_out_check_all cfs_proforma_approvals cfs_proforma_states bl_terms_check my_list_shared_with my_list_sheet my_list_their_remarks').split(' '))
