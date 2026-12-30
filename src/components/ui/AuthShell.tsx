@@ -1,7 +1,8 @@
 import { SeasonSky } from './Season'
-import { useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { glowClock } from '../../lib/glowClock'
-import { TradeGlobe } from '../brand/TradeGlobe'
+import { useLiquid } from '../../lib/liquid'
+import { Liquid } from './Liquid'
 import { ShippingDeskLogo } from '../brand/ShippingDeskLogo'
 import { hostCompanyKind, loginBrand } from '../../lib/loginBrand'
 import { brandedLoginKind } from '../../lib/companyAddress'
@@ -10,7 +11,8 @@ import { CompanyMark } from '../auth/CompanyMark'
 /** The shared frame of the sign-in, reset-request, "check your inbox", OTP and new-password screens (K1).
  *  Glass look (Siddharth, 20 Dec; styles/auth-glass.css): the company's gradient hero with the globe on the left, the form on a glass
  *  card on the right. On a phone the hero fills the screen behind the card. Colours: neutral navy glass on shippingdesk.in itself; a company
- *  address keeps its own (RKS blue and red, Kinetic teal, Fedrex amber), in light and dark. Siddharth 20 Dec: ShippingDesk logo and name at the top, card in the middle, globe faded into the background. */
+ *  address keeps its own (RKS blue and red, Kinetic teal, Fedrex amber), in light and dark. Siddharth 20 Dec: ShippingDesk logo and name at the top, card in the middle.
+ *  30 Dec: white, with a liquid gradient in the card that follows the cursor, no globe (styles/white-auth.css; his picture). */
 export const authInput = 'sd-auth-input text-sm max-md:text-base'
 export const authLabel = 'sd-auth-label mb-1.5 mt-3.5 block text-xs font-semibold'
 /** The sign-in button in the company's colour (gradient in dark), presses to .97 */
@@ -36,23 +38,22 @@ export function AuthShell({
   // Subdomains v2 (22 Dec): on rks. / kinetic. / fedrex.shippingdesk.in the company's own logo and name replace the ShippingDesk mark
   // at the top, and "Powered by ShippingDesk" sits small under the card. Off (as before) until VITE_SHARED_SESSION is set.
   const own = brandedLoginKind()
+  const page = useRef<HTMLDivElement>(null)
+  useLiquid(page)
   return (
-    <div className="sd-auth flex min-h-screen flex-col" data-brand={desk ? 'desk' : brand.kind} style={clock}>
-      {/* Siddharth 20 Dec 2:31 PM: the globe becomes part of the background (large, faded, half off the bottom-right corner, no labels),
-          the ShippingDesk logo and name sit at the top, and the sign-in card is in the middle. */}
-      <div className="sd-auth-globe" aria-hidden="true">
-        <TradeGlobe hue={desk ? 0 : brand.globeHue} maxSize={760} pills={false} bodyAlpha={0.14} glow />
-      </div>
+    <div ref={page} className="sd-auth flex min-h-screen flex-col" data-brand={desk ? 'desk' : brand.kind} style={clock}>
       <SeasonSky lightsAt={0} />
       <header className="relative z-10 flex shrink-0 items-center px-6 pt-6 md:px-10 md:pt-8">
-        {own ? <CompanyMark kind={own} size={38} nameClass="text-white" onDark /> : <ShippingDeskLogo size={34} tone="dark" className="whitespace-nowrap text-white" />}
+        {own ? <><span className="dark:hidden"><CompanyMark kind={own} size={38} /></span><span className="hidden dark:inline"><CompanyMark kind={own} size={38} nameClass="text-white" onDark /></span></>
+          : <ShippingDeskLogo size={34} className="whitespace-nowrap" />}
       </header>
       <main className="relative z-10 flex flex-1 flex-col items-center justify-center px-5 pb-16 pt-6">
         <div className="sd-auth-head mb-7 w-full max-w-[460px] text-center">
-          <h1 className="text-[28px] font-bold leading-[1.15] tracking-[-0.02em] md:text-[32px]">Every shipment, one clear picture.</h1>
+          <h1>Every shipment, one <em>clear</em> picture.</h1>
           {/* no description line under the headline (Siddharth, 22 Dec, 1:11 AM: "remove the description") */}
         </div>
         <div className="sd-auth-card rise-in w-full max-w-[420px]">
+          <Liquid />
           <h2 className="mb-1.5 font-sans text-[26px] font-bold leading-tight tracking-[-0.02em]">{title}</h2>
           {subtitle && <p className="sd-auth-muted mb-[22px] text-sm">{subtitle}</p>}
           {!subtitle && <div className="mb-[22px]" />}
