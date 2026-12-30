@@ -5,12 +5,12 @@ import { fmtDay, plural } from './format'
 import { focusLink } from './bookingFocus'
 import { ratesCounts, ratesHref, type RatesMissing } from '../../lib/ratesMissing'
 
-/** F125: bookings where buy, sell or the freight terms are still to be entered, soonest ETA first. Admins only (the database refuses staff). */
+/** "Sell/buy not put in yet" (Siddharth, 30 Dec: for Admins at Home). F125: bookings where buy, sell or the freight terms are still to be entered, soonest ETA first. Admins only (the database refuses staff). */
 export function RatesMissingCard({ rows, to = focusLink('rates') }: { rows: RatesMissing[] | undefined; /** where the whole list opens */ to?: string }) {
   // the bookings list holds freight only, so with NVOCC bookings in it the whole list opens here
   const c = rows && ratesCounts(rows), here = !!c?.nv, [all, setAll] = useState(false)
   return (
-    <Card title={<span className="inline-flex items-center gap-2">Buy, sell or freight terms missing <AdminOnly /></span>} right={rows?.length && !here ? <Link className="ops-link" to={to}>Open list</Link> : undefined}>
+    <Card title={<span className="inline-flex items-center gap-2">Sell/buy not put in yet <AdminOnly /></span>} right={rows?.length && !here ? <Link className="ops-link" to={to}>Open list</Link> : undefined}>
       <div className="rkc-pad" data-testid="rates-missing">
         {!c ? <span className="shimmer block h-10 rounded-chip" aria-busy="true" /> : (
           <>

@@ -43,7 +43,7 @@ type Row = OpsBooking & { bookedOn: string }
 const VIEW_LABEL: Record<string, string> = {
   open: 'Open bookings', arriving: 'Arriving, next 15 days', arriving30: 'Arriving, next 30 days', sailing: 'Sailing, next 15 days', line: 'Line booking no. missing', hold: 'On hold', closed: 'Closed', stale: 'Not updated in 7 days',
   risk: 'At risk', docs: 'Documents pending', bl: 'BL pending', release: 'Release BL not received', exprelease: 'Export BL: awaiting customer release',
-  freightdue: 'Freight invoices not sent', rates: 'Buy, sell or freight terms missing',
+  freightdue: 'Freight invoices not sent', rates: 'Sell/buy not put in yet',
 }
 /** The ids a link's list holds, by the same rules the full Bookings list uses. Null = could not be read, so the whole list shows. */
 async function idsFor(view: string, rows: OpsBooking[]): Promise<Set<string> | null> {

@@ -110,7 +110,7 @@ export function MdHome({ err, ready, live, all, free, owed, collected }: { err: 
             : !asks.length ? <MdNote>No proforma waits for you.</MdNote>
               : <Few rows={asks} draw={(r) => <AskRow key={r.id} r={r} out={out} />} />}
         </Card>
-        <Card title={<Counted n={missing?.length}><span className="max-sm:hidden min-[1280px]:max-[1419px]:hidden">Buy, sell or freight terms missing</span><span className="hidden max-sm:inline min-[1280px]:max-[1419px]:inline">Rates or terms missing</span></Counted>} right={<Link className="ops-link whitespace-nowrap" to="/freight?view=rates">Enter rates</Link>}>
+        <Card title={<Counted n={missing?.length}>Sell/buy not put in yet</Counted>} right={<Link className="ops-link whitespace-nowrap" to="/freight?view=rates">Enter rates</Link>}>
           {missing === undefined ? <MdWait /> : missing === null ? <MdNote bad>The rates could not be read just now. Reload to try again.</MdNote>
             : !missing.length ? <MdNote>Every open booking has its buy, sell and freight terms.</MdNote>
               : <Few rows={missing} more="/freight?view=rates" draw={({ ship: s, gap }) => <MdRow key={s.id} to={`/freight/${s.id}`} title={`${s.ref} · ${mixOfShip(s)}`}
@@ -140,26 +140,24 @@ export function MdHome({ err, ready, live, all, free, owed, collected }: { err: 
         </Card>
         <Card title="Arriving in the next 15 days" right={<Link className="ops-link" to="/freight?view=sheet">Arrival sheet</Link>}>
           {!ready || !arriving ? <MdWait /> : !arriving.length ? <MdNote>No import is due in the next 15 days.</MdNote>
-            : <Few rows={arriving} draw={(b) => { const n = daysTo(isoDay(b.eta) ?? today, today), s = report?.ships.find((x) => x.id === b.id); return <MdRow key={b.id} to={`/freight/${b.id}`} testId="md-arriving" title={`${b.ref} · ${b.customer}`}
+            : <Few rows={arriving} max={5} draw={(b) => { const n = daysTo(isoDay(b.eta) ?? today, today), s = report?.ships.find((x) => x.id === b.id); return <MdRow key={b.id} to={`/freight/${b.id}`} testId="md-arriving" title={`${b.ref} · ${b.customer}`}
               sub={[s ? mixOfShip(s) : plural(b.containers, 'container'), s ? (s.dest === s.pod_name ? s.pod_name : `${s.pod_name}, ${s.dest}`) : b.pod].filter(Boolean).join(' · ')} end={<Pill tone={n < 0 ? 'danger' : n <= 7 ? 'accent' : 'muted'}>{n < 0 ? 'ETA passed' : n === 0 ? 'Today' : plural(n, 'day')}</Pill>} /> }} />}
         </Card>
         {offload !== null && <Card className="md:max-xl:col-span-2" title="Empty offloading status" right={<Link className="ops-link" to="/mnr-tracking">MNR</Link>}>
           {!offload ? <MdWait /> : !offload.rows.length ? <MdNote>No empty is waiting to be offloaded.</MdNote>
-            : <Few rows={[...offload.rows].sort((a, b) => (a.left ?? 9999) - (b.left ?? 9999))} more="/mnr-tracking" draw={(r) => <MdRow key={r.ffId} to={`/freight/${r.ffId}`} title={`${r.ref} · ${r.balance} still out`} sub={(!r.lastDay ? 'Last day not known' : r.left === 0 ? 'Last day today' : `Last day ${shortDay(r.lastDay)}`) + (r.doOut === false ? ' · DO not released' : '')}
+            : <Few rows={[...offload.rows].sort((a, b) => (a.left ?? 9999) - (b.left ?? 9999))} more="/mnr-tracking" max={5} draw={(r) => <MdRow key={r.ffId} to={`/freight/${r.ffId}`} title={`${r.ref} · ${r.balance} still out`} sub={(!r.lastDay ? 'Last day not known' : r.left === 0 ? 'Last day today' : `Last day ${shortDay(r.lastDay)}`) + (r.doOut === false ? ' · DO not released' : '')}
               end={<Pill tone={r.left === null ? 'muted' : r.left <= 0 ? 'danger' : r.left <= 5 ? 'warn' : 'muted'}>{r.left === null ? 'No date' : r.left < 0 ? `${plural(-r.left, 'day')} late` : r.left === 0 ? 'Today' : plural(r.left, 'day')}</Pill>} />} />}
         </Card>}
       </div>
 
       {extra.includes('freight') && <div className="m-stagger grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3"><MdFreightCard /></div>}
-      <HomeSection id="due" title="Due before arrival" parts={[
+      <HomeSection id="due" title="Due before arrival" lay="pairs" parts={[
         !!toMake?.length && { key: 'tomake', n: toMake.length, node: <SalesYetToMakeCard rows={toMake} /> },
         freightDue !== null && { key: 'freight', n: freightDue?.rows.length, done: freightDue && !freightDue.rows.length ? { text: 'Freight invoices: all raised', note: freightDue.noEta ? `${plural(freightDue.noEta, 'booking')} with no ETA at POD not checked yet` : undefined } : null, node: <FreightNotRaisedCard data={freightDue} compact allTo="/freight?view=freightdue" /> },
       ]} />
-      <HomeSection id="boxes" title="Containers" parts={[
+      <HomeSection id="boxes" title="Containers and money" parts={[
         { key: 'containers', node: <Card title="Containers at destination" right={<Link className="ops-link" to="/mnr-tracking">MNR</Link>}><SplitBar parts={parts} note={noFree ? `${plural(noFree, 'container')} here with free days not set, so their last day cannot be counted.` : undefined} /></Card> },
         pendency !== null && { key: 'pendency', done: pendency && !pendency.atPort && !pendency.routes.length ? { text: 'ICD and port pendency: none', to: '/reports?view=mnr' } : null, node: <IcdPendencyCard data={pendency} /> },
-      ]} />
-      <HomeSection id="money" title="Money" parts={[
         { key: 'money', node: <Card title="Customers owe us" right={<Link className="ops-link" to="/finance/receivables">Receivables</Link>}>
           <div className="rkc-pad" data-testid="home-money-cards">
             <p className="text-[28px] font-bold leading-tight text-text">{owed === undefined ? '–' : owed === null ? '—' : inr(owed.inr)}</p>
