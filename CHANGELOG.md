@@ -2,6 +2,16 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 30 Dec 2026: purchase invoices without a type are connected in one press
+
+Built in Kin/Rks Dev (`kr/105`). RKS and Kinetic freight.
+
+- **105** On a booking that is billed already, a purchase kept without its type asks "Freight or local?" and for its sales invoice, and one press connects it. Home and Invoicing list it as "to connect", not as a sales invoice still to be made. The type can also be set under Details.
+
+**Live steps:** website only, no SQL.
+
+**Roll back:** revert the merge commit of `kr/105`.
+
 ## 30 Dec 2026: the fixes from the full test of 28 Dec
 
 Built in Kin/Rks Dev (`kr/099`). RKS and Kinetic.

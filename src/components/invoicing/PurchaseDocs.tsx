@@ -268,6 +268,7 @@ export function PurchaseRow({ d, forInvoice, mayLink, mayPay, run, onError, tabl
   const admin = useIsAdminView(), histOn = useFeature('money_history'), mayHist = admin && histOn // SQL 3668: Admins only
   const typed = useFeature('purchase_once'), co = useCompanyKind()
   const nvDoc = typed && co !== 'rks' && !d.ff_id && !!d.booking_ref
+  const untyped = !nvDoc && !!d.ff_id && (d.kind ?? 'other') === 'other' // kept without its type: it can still be given one
   const [kind, setKind] = useState<PurchaseKind>(d.kind ?? 'other')
   useEffect(() => {
     if (q === null) return
@@ -318,7 +319,8 @@ export function PurchaseRow({ d, forInvoice, mayLink, mayPay, run, onError, tabl
           <div className="min-w-0 space-y-2.5">
           <LineInvoiceForm value={edit} onChange={setEdit} read={d.inv ? { ...formRead, bl: d.inv.bl, boxes: d.inv.boxes ?? [], charges: d.inv.charges ?? [] } : null} />
           {nvDoc && <label className="block w-44"><span className="mb-1 block text-[12px] text-muted">What it is for</span><select value={kind} onChange={(e) => setKind(e.target.value as PurchaseKind)} className={`w-full ${box}`} data-testid="purchase-cost-type"><NvTypes /></select></label>}
-          <Button size="sm" disabled={!!formProblem(edit)} onClick={async () => { if (nvDoc && kind !== (d.kind ?? 'other') && !(await run(supabase.rpc('purchase_doc_set_kind', { p_doc: d.id, p_kind: kind }), 'Type saved.'))) return; if (await run(saveDetails(d.id, edit, null, true), 'Details saved.')) setEdit(null) }}>Save details</Button>
+          {untyped && <label className="block w-44"><span className="mb-1 block text-[12px] text-muted">Freight or local</span><select value={kind} onChange={(e) => setKind(e.target.value as PurchaseKind)} className={`w-full ${box}`} data-testid="purchase-type"><option value="other">Other vendor</option><option value="freight">Line freight</option><option value="local">Line local</option></select></label>}
+          <Button size="sm" disabled={!!formProblem(edit)} onClick={async () => { if ((nvDoc || untyped) && kind !== (d.kind ?? 'other') && !(await run(supabase.rpc('purchase_doc_set_kind', { p_doc: d.id, p_kind: kind }), 'Type saved.'))) return; if (await run(saveDetails(d.id, edit, null, true), 'Details saved.')) setEdit(null) }}>Save details</Button>
           </div>
         </div>
       )}
