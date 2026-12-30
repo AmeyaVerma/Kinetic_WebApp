@@ -1,4 +1,5 @@
 import { useBackState } from '../../lib/backState'
+import { HeroTitle } from '../../components/ui/HeroTitle'
 import { ExternalLink } from 'lucide-react'
 import { Fragment, useCallback, useEffect, useState } from 'react'
 import { MasterDeleteButton } from '../../components/masters/MasterDeleteButton'
@@ -105,7 +106,7 @@ export function LinesMasterPage() {
   const shown = rows.filter((r) => !query.trim() || `${r.name} ${r.code ?? ''}`.toLowerCase().includes(query.trim().toLowerCase()))
   return (
     <SaveScope className="space-y-5">
-      <div>
+      <HeroTitle><div>
         <BackLink to="/master" className="inline-flex items-center gap-1.5 text-xs font-medium text-link hover:underline"><ArrowLeft size={13} /> Master Data</BackLink>
         <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -118,7 +119,7 @@ export function LinesMasterPage() {
             <Button onClick={() => setAdding((v) => !v)}><Plus size={15} /> Add line</Button>
           </div>
         </div>
-      </div>
+      </div></HeroTitle>
 
       {adding && (
         <Card className="space-y-3 p-4">

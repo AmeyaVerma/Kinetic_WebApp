@@ -1,4 +1,5 @@
 import { RowOpen } from '../../components/ui/RowOpen'
+import { HeroTitle } from '../../components/ui/HeroTitle'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Plus, Ship } from 'lucide-react'
@@ -113,7 +114,7 @@ export function VesselsMasterPage() {
 
   return (
     <div className="space-y-5">
-      <div className="flex items-start justify-between gap-3">
+      <HeroTitle><div className="flex items-start justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold">Vessels</h1>
           <p className="mt-1 text-sm text-muted">Vessel identity and voyage schedules — carrier, IMO, POL/POD, ETD/ETA.</p>
@@ -121,7 +122,7 @@ export function VesselsMasterPage() {
         <Link to="/master/vessels/new">
           <Button size="sm"><Plus size={13} /> Add New Vessel</Button>
         </Link>
-      </div>
+      </div></HeroTitle>
 
       {rksFinal && (
         <div className="flex gap-1.5">

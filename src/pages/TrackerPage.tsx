@@ -1,4 +1,5 @@
 import { useShowAll } from '../lib/exportAll'
+import { HeroTitle } from '../components/ui/HeroTitle'
 import { FilterChips } from '../components/ui/FilterChips'
 import { MiniShip } from '../components/ff/ShipLine'
 import { TrackerMilestones } from '../components/ff/TrackerMilestones'
@@ -336,7 +337,7 @@ function TrackerInner({ forceFf = false }: { forceFf?: boolean }) {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <HeroTitle><div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold">Tracker</h1>
           <p className="mt-1 text-sm text-muted">
@@ -355,7 +356,7 @@ function TrackerInner({ forceFf = false }: { forceFf?: boolean }) {
             <Download size={13} /> CSV ({total})
           </Button>
         </div>
-      </div>
+      </div></HeroTitle>
 
       <Card className="space-y-3 p-4">
         <div className="relative">

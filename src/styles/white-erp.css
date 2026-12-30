@@ -1,0 +1,141 @@
+/* The sign-in page's look inside the app, all three companies, light and dark (siddharth, 31 Dec: "can we use this design principle in
+   the erp ... choose a good font too but professional"; kr/130). Loaded last. Screen only.
+   1 the page a breath off white (or near black), 2 pure cards with a soft shadow in the company's colour and no line around them,
+   3 one card per page that carries colour: the banner, with the liquid gradient that follows the cursor, 4 near-black text and one
+   near-black main button, 5 one font, Geist: made for screens full of figures, with equal-width digits and the rupee sign. */
+@font-face { font-family: 'Geist'; src: url('../assets/fonts/geist-latin-ext-wght-normal.woff2') format('woff2'); font-weight: 100 900; font-display: swap; unicode-range: U+20, U+A0, U+100-113, U+116-12B, U+12E-130, U+132-137, U+139-13E, U+141-148, U+14A-14D, U+150-151, U+154-17E, U+18F, U+192, U+1A0-1A1, U+1AF-1B0, U+1CD-1CE, U+1E4-1E9, U+218-21B, U+237, U+259, U+2B9, U+2BC, U+2C7-2C8, U+2DD, U+300-301, U+303-304, U+306-30C, U+31B, U+323, U+326-328, U+1E20-1E21, U+1E80-1E85, U+1E9E, U+1EF2-1EF9, U+2020, U+20AA, U+20B1, U+20B4, U+20B9, U+20BD, U+A78B-A78C; }
+@font-face { font-family: 'Geist'; src: url('../assets/fonts/geist-latin-wght-normal.woff2') format('woff2'); font-weight: 100 900; font-display: swap; unicode-range: U+20-7E, U+A0-AC, U+AE-FF, U+131, U+152-153, U+2BC, U+2C6, U+2DA, U+2DC, U+300-304, U+308-309, U+323, U+1EA0-1EA1, U+1EA4-1EAD, U+1EB8-1EB9, U+1EBE-1EC7, U+1ECC-1ECD, U+1ED0-1ED9, U+2013-2014, U+2018-201A, U+201C-201E, U+2022, U+2026, U+2032-2033, U+2039-203A, U+2044, U+20AC, U+2122, U+2191, U+2193, U+2212; }
+
+@media screen {
+  html[data-tenant]:not(#x) {
+    --font-sans: 'Geist', 'Inter', 'Segoe UI', system-ui, sans-serif; --font-mono: var(--font-sans);
+    --bg: #FAFBFD; --surface: #FFFFFF; --surface-head: #F6F7FA; --border: #E6E9EF; --row-line: #EFF1F5;
+    --text: #0B0E14; --text-2: #272D39; --text-muted: #525A69;
+    --r-card: 16px; --r-btn: 10px; --r-input: 10px;
+    --we-btn: #0C0F16; --we-btn-ink: #FFFFFF; --we-line: rgba(15, 23, 42, .09); --we-veil: rgba(255, 255, 255, .62); --we-warn: #92400E; --we-ok: #047857;
+    --we-card: 0 0 0 1px rgba(var(--lq-1), .06), 0 1px 2px rgba(15, 23, 42, .04), 0 14px 34px -16px rgba(var(--lq-1), .20);
+    --sh: var(--we-card);
+  }
+  html[data-tenant='rks']:not(#x) { --lq-1: 8, 63, 180; --lq-2: 214, 52, 42; --lq-3: 79, 122, 255; }
+  html[data-tenant='kinetic']:not(#x) { --lq-1: 15, 118, 110; --lq-2: 45, 212, 191; --lq-3: 56, 182, 206; }
+  html[data-tenant='fedrex']:not(#x) { --lq-1: 214, 58, 36; --lq-2: 245, 158, 11; --lq-3: 246, 110, 70; }
+  html[data-tenant].dark:not(#x) {
+    --bg: #08090D; --surface: #10131A; --surface-head: #161A23; --border: #242935; --row-line: #1C212B;
+    --text: #F7F8FA; --text-2: #D5D9E1; --text-muted: #A0A8B6;
+    --we-btn: #FFFFFF; --we-btn-ink: #0C0F16; --we-line: rgba(255, 255, 255, .12); --we-veil: rgba(16, 19, 26, .55); --we-warn: #FBBF6B; --we-ok: #6EE7B7;
+    --we-card: 0 0 0 1px rgba(255, 255, 255, .08), 0 16px 40px -20px rgba(0, 0, 0, .8);
+  }
+  html[data-tenant]:not(#x), html[data-tenant]:not(#x) body { font-family: var(--font-sans); font-feature-settings: normal; background: var(--bg) !important; -webkit-font-smoothing: antialiased; }
+
+  /* the page: still, with a breath of the colour at the top */
+  html[data-tenant]:not(#x) .rks-app { background: radial-gradient(1100px 520px at 50% -60px, rgba(var(--lq-3), .10), transparent 70%) no-repeat; }
+  html[data-tenant]:not(#x) .rks-app::before, html[data-tenant]:not(#x) .rks-app::after, html[data-tenant]:not(#x) .kl-page-flow { display: none !important; }
+
+  /* ── the top bar: clear on the page, frosted once the page scrolls ── */
+  html[data-tenant]:not(#x) .rks-topnav-wrap.is-stuck::before { background: color-mix(in srgb, var(--bg) 82%, transparent) !important; box-shadow: 0 1px 0 var(--we-line) !important; }
+  html[data-tenant]:not(#x) .rks-topnav { color: var(--text); }
+  html[data-tenant]:not(#x) .rks-topnav :is(a, button, span, svg):not(.rks-avatar, .rks-avatar *, [class*='bg-danger'], [class*='badge'], svg[aria-label] *) { color: inherit; }
+  html[data-tenant]:not(#x) .rks-topnav :is(.rks-mainnav, .rks-mainnav > *) > :is(a, button) { color: var(--text-muted) !important; background: transparent !important; border-color: transparent !important; box-shadow: none !important; font-weight: 500; border-radius: 10px; }
+  html[data-tenant]:not(#x) .rks-topnav :is(.rks-mainnav, .rks-mainnav > *) > :is(a, button):hover { color: var(--text) !important; background: rgba(var(--lq-1), .07) !important; }
+  html[data-tenant]:not(#x) .rks-topnav :is(.rks-mainnav, .rks-mainnav > *) > :is(a, button):is([aria-current='page']:not(.rks-nav-link), .active, .is-active) { color: var(--we-btn-ink) !important; background: var(--we-btn) !important; }
+  html[data-tenant]:not(#x) .rks-topnav :is(input, .rks-search button, .shell-tools-left > button, .shell-tools-left select) { background: var(--surface) !important; color: var(--text) !important; border: 1px solid var(--we-line) !important; box-shadow: none !important; }
+  html[data-tenant]:not(#x) .rks-topnav:not(.menu-fit) input::placeholder { color: var(--text-muted) !important; }
+  html[data-tenant]:not(#x) .rks-topnav.menu-fit .rks-search:not(:focus-within) input { background: transparent !important; border-color: transparent !important; }
+  html[data-tenant]:not(#x) .rks-topnav.menu-fit .rks-search:is(:focus-within) input::placeholder { color: var(--text-muted) !important; }
+  html[data-tenant]:not(#x) .rks-topnav .rks-avatar { background: linear-gradient(135deg, rgb(var(--lq-1)), rgb(var(--lq-2))) !important; color: #FFFFFF !important; border: 0 !important; box-shadow: none !important; }
+  html[data-tenant]:not(#x) .rks-topnav .kl-nav-pill { display: none; }
+  html[data-tenant]:not(#x):not(.dark) .fx-logo-tile img { filter: brightness(.88) saturate(1.5) !important; } /* the yellow letters stay readable on white */
+  /* the RKS mark: white letters on the dark bar, the logo's own blue on the white one */
+  html[data-tenant='rks']:not(.dark):not(#x) .rks-topnav svg[aria-label^='RKS'] :is([fill='#FFFFFF' i], [fill='#fff' i], [fill='white']) { fill: #083FB4; }
+  html[data-tenant='rks']:not(.dark):not(#x) .rks-topnav svg[aria-label^='RKS'] stop[stop-color='#FFFFFF' i] { stop-color: #083FB4; }
+
+  /* ── the banner: one white card with the liquid in it ── */
+  html[data-tenant]:not(#x) .rks-hero { background: none !important; border-radius: 0; box-shadow: none !important; overflow: visible; color: var(--text); }
+  html[data-tenant]:not(#x) .rks-hero::before, html[data-tenant]:not(#x) .rks-hero::after { display: none !important; }
+  html[data-tenant]:not(#x) :is(.rk2-hero-art, .kl-hero-art, .fx-hero-art) { display: none !important; }
+  html[data-tenant]:not(#x) .we-hero { position: relative; isolation: isolate; margin: 10px max(28px, 2vw) 0; border-radius: 22px; background: var(--surface); box-shadow: var(--we-card), 0 30px 60px -34px rgba(var(--lq-1), .45); }
+  html[data-tenant]:not(#x) .we-hero:not(:has(> .rks-hero-slot > *)) { display: none; } /* a booking has its own banner card below */
+  .lq-back { position: absolute; inset: 0; border-radius: inherit; z-index: -1; }
+  html[data-tenant]:not(#x) .we-hero .lq { opacity: .95; }
+  html[data-tenant]:not(#x) .rks-hero-slot { padding: 22px 26px 24px; }
+  html[data-tenant]:not(#x) .rks-hero-slot :is(h1, h2, p, span, div, a, button, label, li, svg, dt, dd) { text-shadow: none; }
+  html[data-tenant]:not(#x) .rks-hero .page-header > div:first-child h1 { font-family: inherit; font-size: 32px !important; line-height: 38px !important; font-weight: 600; letter-spacing: -.04em; color: var(--text) !important; }
+  html[data-tenant]:not(#x) .rks-hero .page-header > div:first-child :is(p, span, a) { color: var(--text-muted) !important; }
+  /* a booking's own banner card: the same liquid, quieter, behind the route */
+  html[data-tenant]:not(#x) main .bkt { isolation: isolate; border-radius: 22px !important; padding: 20px 24px 16px; }
+  html[data-tenant]:not(#x) .bkt .lq { opacity: .6; }
+  html[data-tenant]:not(#x) .bkt-title { font-size: 26px !important; line-height: 32px; font-weight: 600; letter-spacing: -.035em; }
+  html[data-tenant]:not(#x) .bkt :is(.bk-muted, .bk-caption) { color: var(--text-2); }
+  /* figures inside it */
+  html[data-tenant]:not(#x) .rks-hero :is(.rkc-figs, .metric-card) { background: var(--we-veil) !important; border: 1px solid var(--we-line) !important; box-shadow: none !important; border-radius: 16px; -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); color: var(--text) !important; }
+  html[data-tenant]:not(#x) .rks-hero .rkc-fig { background: transparent !important; border-color: var(--we-line) !important; }
+  html[data-tenant]:not(#x) .rks-hero :is(.rkc-fig, .metric-card) :is(span, div, p, svg):where(:not([class*='rounded-full'])) { color: var(--text-muted) !important; }
+  html[data-tenant].dark:not(#x) main .oex-tab[aria-pressed='true'] { color: #FFFFFF !important; }
+  html[data-tenant]:not(#x) .rks-hero .metric-card .tracking-tight { font-size: 28px; line-height: 34px; }
+  html[data-tenant]:not(#x) .rks-hero :is(.rkc-fig-value, .rkc-fig-value *, .metric-card .tracking-tight, .metric-card .tracking-tight *) { color: var(--text) !important; font-weight: 600; letter-spacing: -.04em; }
+  /* words, notes and tables that older looks wrote in white for a dark band */
+  html[data-tenant]:not(#x) .rks-hero-slot :is(.text-text, .text-heading, .text-ink, .text-body, .text-text-2, .ops-text2, .bk-text-2):not(.bg-primary *) { color: var(--text) !important; }
+  html[data-tenant]:not(#x) .rks-hero-slot :is(.text-text-muted, .text-muted, .text-mut, .ops-muted, .ops-cap, .bk-caption, .bk-muted, .text-link):not(.bg-primary *) { color: var(--text-muted) !important; }
+  html[data-tenant]:not(#x) .rks-hero-slot :is(.text-danger, .ops-danger, .bk-danger, .bkj-sub-warn, .rkc-fig-note-warn) { color: var(--danger) !important; }
+  html[data-tenant]:not(#x) .rks-hero-slot :is(.text-warning, .ops-warn, .bk-warning) { color: var(--we-warn) !important; }
+  html[data-tenant]:not(#x) .rks-hero-slot :is(.text-success, .rkc-sub-ok) { color: var(--we-ok) !important; }
+  html[data-tenant]:not(#x) .rks-hero-slot > .mt-2, html[data-tenant]:not(#x) .rks-hero-slot button:not([class*='bg-']) { color: var(--text); }
+  html[data-tenant]:not(#x) .rks-hero-slot :is(.bg-surface-head, .bg-surface-2):not(button, a) { background: var(--we-veil) !important; color: var(--text) !important; }
+  html[data-tenant]:not(#x) :is(.rks-hero, .rks-topnav) select, html[data-tenant]:not(#x) .rks-topnav select + span { color: var(--text) !important; }
+  /* the stages on Bookings, Invoicing and Job orders */
+  html[data-tenant]:not(#x) .rks-hero :is(.bkj, .fxc-road) { background: var(--we-veil) !important; border-color: var(--we-line) !important; box-shadow: none !important; border-radius: 16px; color: var(--text); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
+  html[data-tenant]:not(#x) .rks-hero :is(.bkj-left, .bkj-odex, .bkj-row, .bkj-odex-row, .fxc-road-left, .fxc-road-row) { border-color: var(--we-line) !important; }
+  html[data-tenant]:not(#x) .rks-hero :is(.bkj-row, .bkj-stop, .bkj-odex-row, .fxc-road-row, .fxc-stop, .bkj-big, .bkj-name, .bkj-num, .bkj-row-label, .fxc-big, .fxc-name, .fxc-road-num, .fxc-road-row-label) { color: var(--text) !important; }
+  html[data-tenant]:not(#x) .rks-hero :is(.bkj-label, .bkj-stage, .bkj-tag, .bkj-sub:not(.bkj-sub-warn, .rkc-sub-ok), .bkj-ico, .bkj-odex-eta, .bkj-odex-late, .bkj-odex-note, .rkc-route-note, .fxc-label, .fxc-stage, .fxc-sub) { color: var(--text-muted) !important; }
+  html[data-tenant]:not(#x) .rks-hero .fxc-stop.is-warn .fxc-sub { color: var(--we-warn) !important; }
+  html[data-tenant]:not(#x) .rks-hero :is(.bkj-stop, .fxc-stop) { background: color-mix(in srgb, var(--surface) 72%, transparent) !important; border-color: var(--we-line) !important; border-radius: 12px; }
+  html[data-tenant]:not(#x) .rks-hero :is(.bkj-stop, .fxc-stop):hover { background: var(--surface) !important; }
+  html[data-tenant]:not(#x) .rks-hero :is(.bkj-stop, .fxc-stop)[aria-pressed='true'] { border-color: rgb(var(--lq-1)) !important; box-shadow: inset 0 0 0 1px rgb(var(--lq-1)) !important; }
+  html[data-tenant]:not(#x) .rks-hero :is(.bkj-row, .fxc-road-row, .bkj-odex-row, .rkc-fig):hover, html[data-tenant]:not(#x) .rks-hero :is(.bkj-row, .fxc-road-row)[aria-pressed='true'] { background: rgba(var(--lq-1), .08) !important; }
+  html[data-tenant]:not(#x) .rks-hero :is(.bkj-row, .bkj-stop, .bkj-odex-row, .fxc-road-row, .fxc-stop, .rkc-fig, .metric-card):focus-visible { outline: 2px solid rgb(var(--lq-1)); outline-offset: 2px; }
+  html[data-tenant]:not(#x) .rks-hero .bkj-route::before { border-color: color-mix(in srgb, var(--text) 28%, transparent) !important; }
+  html[data-tenant]:not(#x) .rks-hero .bkj-route > li::after { background: rgb(var(--lq-1)); box-shadow: 0 0 0 4px var(--surface); }
+  html[data-tenant]:not(#x) .rks-hero .bkj-route > li.bkj-warn::after { background: var(--danger); }
+  /* a page that writes its own title (HeroTitle): masters, rate cards, mail */
+  html[data-tenant]:not(#x) .rks-hero .page-header-own { margin: 0; align-items: flex-end; }
+  html[data-tenant]:not(#x) .rks-hero .page-header-own h1 { margin-top: 4px; font-family: inherit; }
+  html[data-tenant]:not(#x) .rks-hero .page-header-own a:not([class*='bg-']):hover { color: var(--text) !important; }
+  html[data-tenant]:not(#x) .rks-hero .page-header-own > div:first-child :is(button, a > button):not(.bg-primary, [class*='danger']) { background: var(--we-veil); color: var(--text) !important; border: 1px solid var(--we-line); box-shadow: none; }
+  html[data-tenant]:not(#x) .rks-hero .page-header-own > div:first-child button.bg-primary, html[data-tenant]:not(#x) .rks-hero .page-header-own > div:first-child button.bg-primary * { background: var(--we-btn) !important; color: var(--we-btn-ink) !important; }
+
+  html[data-tenant]:not(#x) .rks-hero .page-header-own :is(.items-start, .items-center).justify-between { align-items: flex-end; }
+  html[data-tenant]:not(#x) .rks-hero .page-header-own button, html[data-tenant]:not(#x) .rks-hero .page-header-own button * { text-decoration: none !important; }
+
+  /* buttons on it: one near-black, the rest white */
+  html[data-tenant]:not(#x) .rks-hero .page-header > div:last-child :is(a, button):not([role='tab'], [role='switch']) { background: var(--we-veil) !important; color: var(--text) !important; border: 1px solid var(--we-line) !important; box-shadow: none !important; border-radius: 10px; }
+  html[data-tenant]:not(#x) .rks-hero .page-header > div:last-child :is(a, button):is(.bg-primary, .bg-accent, .ops-btn-primary, .bk-btn-primary) { background: var(--we-btn) !important; color: var(--we-btn-ink) !important; border-color: transparent !important; }
+
+  /* the big coloured cards further down (where the money stands, bank, own lists): white with the same liquid */
+  html[data-tenant]:not(#x) .we-band { position: relative; isolation: isolate; overflow: hidden; border-radius: 22px; background: var(--surface); color: var(--text); box-shadow: var(--we-card); }
+  html[data-tenant]:not(#x) .we-band .lq { opacity: .7; }
+  html[data-tenant]:not(#x) .we-band [class*='text-white'] { color: var(--text-2) !important; }
+  html[data-tenant]:not(#x) .we-band [class*='bg-white'], html[data-tenant]:not(#x) .we-band .mls-chip { background: var(--we-veil) !important; color: var(--text) !important; border: 1px solid var(--we-line); }
+  html[data-tenant]:not(#x) .we-band :focus-visible { outline-color: rgb(var(--lq-1)) !important; }
+
+  /* ── cards and buttons of the page ── */
+  html[data-tenant]:not(#x) main tbody > tr, html[data-tenant]:not(#x) main tbody > tr > td { border-color: color-mix(in srgb, var(--text) 11%, transparent) !important; }
+  html[data-tenant]:not(#x) main .gap-px.bg-line { background: var(--border); } html[data-tenant]:not(#x) main .gap-px.bg-line > * { background: var(--surface) !important; }
+  html[data-tenant].dark:not(#x) :is(.rks-topnav, main) :is(span, b)[class*='rounded-full'].bg-danger { background: #DC2626; }
+  html[data-tenant]:not(#x) main :is(.ops-card, .bk-card, .metric-card, .rounded-card.bg-surface, .rounded-xl.bg-surface, .fxc-panel, .rkc-panel, .fx-card) { background: var(--surface) !important; border-color: transparent !important; border-radius: 16px; box-shadow: var(--we-card) !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+  html[data-tenant]:not(#x) :is(main, [role='dialog']) :is(.bg-primary, .ops-btn-primary, .bk-btn-primary):is(a, button) { background: var(--we-btn) !important; color: var(--we-btn-ink) !important; border-color: transparent !important; }
+  html[data-tenant]:not(#x) :is(main, [role='dialog']) :is(a, button):is(.bg-acc, .bg-accent):not([aria-pressed], [aria-selected], [aria-current], [role='tab'], [role='switch']) { background: var(--we-btn) !important; color: var(--we-btn-ink) !important; border-color: transparent !important; }
+  html[data-tenant]:not(#x) .we-go { background: var(--we-btn); color: var(--we-btn-ink); }
+  html[data-tenant='fedrex']:not(.dark):not(#x) :is(main, [role='dialog']) :is(input:not([type='checkbox'], [type='radio']), select, textarea):not(:focus, [aria-invalid='true']) { border-color: color-mix(in srgb, var(--text) 34%, transparent); }
+  html[data-tenant]:not(#x) main :is(h1, h2, h3) { letter-spacing: -.022em; }
+}
+@media (max-width: 767px) { html[data-tenant]:not(#x) .we-hero { margin-inline: 12px; } html[data-tenant]:not(#x) .rks-hero-slot { padding: 16px; } }
+/* phones: a page's own title takes the full width, its buttons stand under it; the colours step back behind the text */
+@media (max-width: 767px) {
+  html[data-tenant]:not(#x) .rks-hero .page-header-own { flex-direction: column; align-items: stretch; gap: 12px; }
+  html[data-tenant]:not(#x) .rks-hero .page-header-own > div:first-child .justify-between { flex-wrap: wrap; }
+  html[data-tenant]:not(#x) .rks-hero .page-header-own > div:first-child .justify-between > :first-child { flex: 1 1 100%; }
+  html[data-tenant]:not(#x) .rks-hero .page-header-own button { white-space: nowrap; }
+  html[data-tenant]:not(#x) .we-hero .lq { opacity: .72; }
+}
+html[data-tenant='rks'].dark:not(#x) :is(.text-acc:not(.bg-acc), .ops-tab[aria-selected='true']) { color: #7FA2F6; }
+html[data-tenant]:not(#x) .rks-hero .bkj-fold { background: var(--surface) !important; color: var(--text) !important; border-color: var(--we-line) !important; } /* the fold arrow, light and dark */

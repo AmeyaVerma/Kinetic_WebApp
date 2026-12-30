@@ -31,12 +31,13 @@ export function RksAgentPage() {
   useEffect(() => { void load() }, [load])
   if (!access.loaded) return <PageLoading /> // E7: the ticks load a moment later; without this a staff member was sent Home from every agent's page
   if (!allowed) return <Navigate to="/home" replace />
+  const backLink = <BackLink to={back} className="inline-flex items-center gap-1.5 text-sm font-semibold text-link hover:underline"><ArrowLeft size={14} /> Agents</BackLink>
   return (
     <div className="space-y-4">
-      <BackLink to={back} className="inline-flex items-center gap-1.5 text-sm font-semibold text-link hover:underline"><ArrowLeft size={14} /> Agents</BackLink>
+      {!agent && backLink}
       {agent === undefined && <Loading rows={4} what="agent" />}
       {agent === null && <EmptyState title="Agent not found" hint="It may have been deleted, or it belongs to another company." action={<Link to={back} className="text-xs font-semibold text-link hover:underline">Back to Agents</Link>} />}
-      {agent && <RksAgentDetail agent={agent} initialTab={params.get('tab') ?? undefined} onChanged={() => void load()} onDeleted={() => navigate(back, { replace: true })} />}
+      {agent && <RksAgentDetail backLink={backLink} agent={agent} initialTab={params.get('tab') ?? undefined} onChanged={() => void load()} onDeleted={() => navigate(back, { replace: true })} />}
     </div>
   )
 }

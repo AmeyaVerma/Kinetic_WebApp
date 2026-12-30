@@ -7,3 +7,6 @@ export function Liquid() {
   useEffect(() => (box.current && cv.current ? liquidOn(cv.current, box.current) : undefined), [])
   return <span ref={box} className="lq" aria-hidden="true"><canvas ref={cv} /></span>
 }
+
+/** The same behind the content of a page's own card (styles/white-erp.css). */
+export function LiquidBack() { return <span className="lq-back" aria-hidden="true"><Liquid /></span> }

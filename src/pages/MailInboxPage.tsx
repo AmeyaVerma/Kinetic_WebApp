@@ -1,4 +1,5 @@
 import { useBackState } from '../lib/backState'
+import { HeroTitle } from '../components/ui/HeroTitle'
 import { useCallback, useEffect, useState } from 'react'
 import { fillContainerSlots } from '../lib/containerSlots'
 import { Link } from 'react-router-dom'
@@ -29,7 +30,7 @@ export function MailInboxPage() {
   if (!canView) return <p className="text-sm text-muted">You do not have the tick for the mail inbox. Ask an Admin.</p>
   return (
     <div className="space-y-5">
-      <div><h1 className="text-2xl font-bold">Mail and documents</h1><p className="mt-1 text-sm text-muted">Forward a mail to the company mailbox with the booking number in the subject, or drop a document to read it. The ERP only suggests; you confirm.</p></div>
+      <HeroTitle><div><h1 className="text-2xl font-bold">Mail and documents</h1><p className="mt-1 text-sm text-muted">Forward a mail to the company mailbox with the booking number in the subject, or drop a document to read it. The ERP only suggests; you confirm.</p></div></HeroTitle>
       <div className="flex gap-2">{(['mails', 'reader'] as const).map((t) => <button key={t} onClick={() => setTab(t)} className={`rounded-btn border px-3 py-1.5 text-sm ${tab === t ? 'border-primary bg-primary/10 font-semibold text-primary' : 'border-line text-muted'}`}>{t === 'mails' ? 'Mails' : 'Document reader'}</button>)}</div>
       {tab === 'mails' ? <Mails canUse={canUse} /> : <Reader canUse={canUse} />}
     </div>

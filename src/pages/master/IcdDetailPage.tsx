@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { HeroTitle } from '../../components/ui/HeroTitle'
 import { useParams } from 'react-router-dom'
 import { ArrowLeft } from 'lucide-react'
 import { Card } from '../../components/ui/Card'
@@ -70,7 +71,7 @@ export function IcdDetailPage() {
 
   return (
     <SaveScope className="space-y-5">
-      <div>
+      <HeroTitle><div>
         <BackLink to="/master/ports/icds" className="inline-flex items-center gap-1.5 text-xs font-medium text-link hover:underline">
           <ArrowLeft size={13} /> ICDs
         </BackLink>
@@ -78,7 +79,7 @@ export function IcdDetailPage() {
         {!isAdmin && (
           <p className="mt-1 text-xs text-muted">Fields are read-only here — only an Admin can edit ICD details.</p>
         )}
-      </div>
+      </div></HeroTitle>
 
       <Card className="p-5">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">

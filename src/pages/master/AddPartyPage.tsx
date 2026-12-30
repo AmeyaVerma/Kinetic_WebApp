@@ -1,4 +1,5 @@
 import { gstinProblem } from '../../lib/gstin'
+import { HeroTitle } from '../../components/ui/HeroTitle'
 import { gstinOffline } from '../../lib/gstinAutofill'
 import { gstinNote, mailNote, panNote, phoneNote, stateNote } from '../../lib/typedChecks'
 import { Hint } from '../../components/ui/Hint'
@@ -186,7 +187,7 @@ export function AddPartyPage() {
 
   return (
     <div className="space-y-5">
-      <div>
+      <HeroTitle><div>
         <BackLink to="/master/parties" className="inline-flex items-center gap-1.5 text-xs font-medium text-link hover:underline">
           <ArrowLeft size={13} /> Parties
         </BackLink>
@@ -196,7 +197,7 @@ export function AddPartyPage() {
             ? `Party code ${party.code} — add branches, authorized persons and documents below.`
             : 'Basic details and KYC save together as one record; branches, authorized persons and documents attach once saved.'}
         </p>
-      </div>
+      </div></HeroTitle>
 
       {!party ? (
         <>

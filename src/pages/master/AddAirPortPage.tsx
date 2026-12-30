@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { HeroTitle } from '../../components/ui/HeroTitle'
 import { useNavigate } from 'react-router-dom'
 import { ArrowLeft } from 'lucide-react'
 import { Card, CardHeader } from '../../components/ui/Card'
@@ -47,12 +48,12 @@ export function AddAirPortPage() {
 
   return (
     <div className="space-y-5">
-      <div>
+      <HeroTitle><div>
         <BackLink to="/master/ports/air-ports" className="inline-flex items-center gap-1.5 text-xs font-medium text-link hover:underline">
           <ArrowLeft size={13} /> Air Ports
         </BackLink>
         <h1 className="mt-2 text-2xl font-bold">Add Air Port</h1>
-      </div>
+      </div></HeroTitle>
 
       <Card>
         <CardHeader title="Air port details" />

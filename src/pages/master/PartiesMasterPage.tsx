@@ -1,4 +1,5 @@
 import { RowOpen } from '../../components/ui/RowOpen'
+import { HeroTitle } from '../../components/ui/HeroTitle'
 import { useCompanyKind, useFfKind } from '../../lib/company'
 import { useEffect, useMemo } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router-dom'
@@ -86,7 +87,7 @@ function PartiesMasterList() {
 
   return (
     <div className="space-y-5">
-      <div className="flex items-start justify-between gap-3">
+      <HeroTitle><div className="flex items-start justify-between gap-3">
         <div>
           <BackLink to="/master" className="inline-flex items-center gap-1.5 text-xs font-medium text-link hover:underline">
             <ArrowLeft size={13} /> Master Data
@@ -104,7 +105,7 @@ function PartiesMasterList() {
             <Button size="sm"><Plus size={13} /> Add Party</Button>
           </Link>
         </div>
-      </div>
+      </div></HeroTitle>
 
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
         <StatKpi label="Total Parties" value={kpis.total} icon={<Database size={17} />} tint="#ECFDF5" color="#10B981" />

@@ -1,4 +1,5 @@
 import { useBackState } from '../../lib/backState'
+import { HeroTitle } from '../../components/ui/HeroTitle'
 import { useCallback, useEffect, useState } from 'react'
 import { ArrowDown, ArrowLeft, ArrowUp, Plus } from 'lucide-react'
 import { Card } from '../../components/ui/Card'
@@ -81,14 +82,14 @@ export function LifecycleStepsMasterPage({ embedded = false }: { embedded?: bool
 
   return (
     <SaveScope className="space-y-5">
-      <div>
+      <HeroTitle off={!!embedded}><div>
         {/* 20 Dec (page plan): at RKS this is Settings > Lifecycle steps, shown there without the Master Data link and page title */}
         {!embedded && <BackLink to="/master" className="inline-flex items-center gap-1.5 text-xs font-medium text-link hover:underline"><ArrowLeft size={13} /> Master Data</BackLink>}
         {!embedded && <h1 className="mt-2 text-2xl font-bold">Lifecycle steps</h1>}
         <p className="mt-1 text-sm text-muted">
           The checklist an Export and an Import booking at {brand.shortName} follows. Progress is ticked steps over active steps. A switched-off step leaves the count, and bookings that already ticked it keep the tick.
         </p>
-      </div>
+      </div></HeroTitle>
       {msg && <p className="text-xs text-muted">{msg}</p>}
 
       {rksFinal && (

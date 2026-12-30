@@ -1,4 +1,5 @@
 import { useBackState } from '../../lib/backState'
+import { HeroTitle } from '../../components/ui/HeroTitle'
 import { useEffect, useState } from 'react'
 import { MasterDeleteButton } from '../../components/masters/MasterDeleteButton'
 import { ArrowLeft, Plus } from 'lucide-react'
@@ -81,7 +82,7 @@ export function PackageTypesMasterPage() {
 
   return (
     <div className="space-y-5">
-      <div>
+      <HeroTitle><div>
         <BackLink to="/master/misc" className="inline-flex items-center gap-1.5 text-xs font-medium text-link hover:underline">
           <ArrowLeft size={13} /> Miscellaneous
         </BackLink>
@@ -91,7 +92,7 @@ export function PackageTypesMasterPage() {
           The package types used on bookings and documents: the official international list (UN/ECE Recommendation 21) plus our own Custom types. To stop a type being picked, make it inactive: it leaves the dropdown, while old bookings keep showing it.
           {!isAdmin && ' Only an Admin can add types or switch them off.'}
         </p>
-      </div>
+      </div></HeroTitle>
 
       <Card className="overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-2.5">
@@ -123,7 +124,7 @@ export function PackageTypesMasterPage() {
           </div>
         )}
         {error && <p className="border-b border-line px-4 py-2 text-sm text-er">{error}</p>}
-        <div className="grid grid-cols-2 gap-px bg-line sm:grid-cols-3 lg:grid-cols-4">
+        <div className="grid grid-cols-1 gap-px bg-line sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
           {filtered.map((t) => (
             <div key={t.id} className={`flex items-center justify-between gap-2 bg-surface px-4 py-2.5 ${t.active ? '' : 'opacity-60'}`}>
               <span className="text-sm text-heading">{t.name} <span className="font-mono text-xs text-muted">({t.code})</span>

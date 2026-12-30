@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { HeroTitle } from '../../components/ui/HeroTitle'
 import { useNavigate } from 'react-router-dom'
 import { ArrowLeft, Plus } from 'lucide-react'
 import { Card, CardHeader } from '../../components/ui/Card'
@@ -88,7 +89,7 @@ export function AddSeaPortPage() {
 
   return (
     <div className="space-y-5">
-      <div>
+      <HeroTitle><div>
         <BackLink to="/master/ports/sea-ports" className="inline-flex items-center gap-1.5 text-xs font-medium text-link hover:underline">
           <ArrowLeft size={13} /> Sea Ports with Terminals
         </BackLink>
@@ -98,7 +99,7 @@ export function AddSeaPortPage() {
             ? 'Port saved — add its terminals below, or come back and add more later from the port detail page.'
             : 'Port identity saves as one record; terminals attach once the port is saved.'}
         </p>
-      </div>
+      </div></HeroTitle>
 
       {!port ? (
         <>

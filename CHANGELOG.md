@@ -2,6 +2,16 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 31 Dec 2026: The new look with the liquid gradient on every page
+
+Built in Kin/Rks Dev (`kr/130`). RKS, Kinetic and Fedrex, every user, light and dark, computer and phone. Needs `kr/129`.
+
+- **130** The look of the new sign-in page is now the look of the whole app. The page is a breath off white (near black in dark mode), cards are pure white with a soft shadow in the company's colour, words are near black, the main button is near black, and the font is Geist, made for screens full of figures. The banner at the top of every page, a booking's own banner, "Where the money stands", Bank and the Sales and Master Tracker tiles carry the liquid gradient in the company's own colours: it flows slowly by itself and the cursor or finger pushes it. Under "Reduce motion" it is one still picture. The masters, rate cards, Tracker, My work and Mail, which had their title loose on the page, have it in the banner now, with Excel and PDF beside it. On a booking those two stand beside its own buttons, so the empty row above it is gone. Nothing about what the pages hold, who sees what, or the printed papers changes.
+
+**Live steps:** website only, after `kr/129`.
+
+**Roll back:** revert the merge commit of `kr/130`.
+
 ## 31 Dec 2026: No New Year decorations
 No string of lights, fireworks or "Happy New Year" on Home, the MD view, sign-in, the company chooser and the loading screens, in all three companies (`kr/131`). Nothing else changes.
 - Live steps: merge `kr/131-no-season`; no database change.

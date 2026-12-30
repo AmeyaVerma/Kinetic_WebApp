@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { HeroTitle } from '../ui/HeroTitle'
 import { useAccess } from '../../lib/access'
 import { Link } from 'react-router-dom'
 import { Button } from '../ui/Button'
@@ -142,7 +143,7 @@ export function MyWorkPage() {
   const shown = (rows ?? []).filter((w) => showCancelled || w.status !== 'Cancelled')
   return (
     <div className="space-y-5">
-      <div><h1 className="text-2xl font-bold">My work</h1><p className="mt-1 text-sm text-muted">Work assigned to you. Overdue items are at the top.</p></div>
+      <HeroTitle><div><h1 className="text-2xl font-bold">My work</h1><p className="mt-1 text-sm text-muted">Work assigned to you. Overdue items are at the top.</p></div></HeroTitle>
       <Card className="overflow-hidden">
         {!rows ? <div className="p-5"><Loading rows={4} what="your work" /></div> : (
           <ul className="divide-y divide-line">

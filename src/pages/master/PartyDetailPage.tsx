@@ -1,4 +1,5 @@
 import { useBackState } from '../../lib/backState'
+import { HeroTitle } from '../../components/ui/HeroTitle'
 import { useCompanyKind, useRksLook } from '../../lib/company'
 import { MasterDeleteButton } from '../../components/masters/MasterDeleteButton'
 import { useEffect, useState } from 'react'
@@ -104,7 +105,7 @@ export function PartyDetailPage() {
 
   return (
     <SaveScope className="space-y-5">
-      <div>
+      <HeroTitle><div>
         <BackLink to="/master/parties" className="inline-flex items-center gap-1.5 text-xs font-medium text-link hover:underline">
           <ArrowLeft size={13} /> Parties
         </BackLink>
@@ -133,7 +134,7 @@ export function PartyDetailPage() {
         {!isAdmin && canEditParty && (
           <p className="mt-1 text-xs text-muted">Change a box and press Save at the bottom. A filled-in name, GSTIN, PAN or IEC changes only through "Request a change" below, with a document.</p>
         )}
-      </div>
+      </div></HeroTitle>
 
       <Card className="p-5">
         <Tabs

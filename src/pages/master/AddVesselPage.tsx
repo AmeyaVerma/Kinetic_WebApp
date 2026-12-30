@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { HeroTitle } from '../../components/ui/HeroTitle'
 import { useNavigate } from 'react-router-dom'
 import { ArrowLeft } from 'lucide-react'
 import { Card, CardHeader } from '../../components/ui/Card'
@@ -145,7 +146,7 @@ export function AddVesselPage() {
 
   return (
     <div className="space-y-5">
-      <div>
+      <HeroTitle><div>
         <BackLink to="/master/vessels" className="inline-flex items-center gap-1.5 text-xs font-medium text-link hover:underline">
           <ArrowLeft size={13} /> Vessels
         </BackLink>
@@ -155,7 +156,7 @@ export function AddVesselPage() {
             ? 'Vessel saved — add its voyage schedule below, or come back and add more later from the vessel detail page.'
             : 'Vessel identity fields save as one record; voyages attach once the vessel is saved.'}
         </p>
-      </div>
+      </div></HeroTitle>
 
       {!vessel ? (
         <>

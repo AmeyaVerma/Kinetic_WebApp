@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { HeroTitle } from '../../components/ui/HeroTitle'
 import { MasterDeleteButton } from '../../components/masters/MasterDeleteButton'
 import { ArrowLeft, Pencil, Plus } from 'lucide-react'
 import { Card } from '../../components/ui/Card'
@@ -104,7 +105,7 @@ export function SimpleMasterPage({ which }: { which: 'banks' | 'payment-terms' |
 
   return (
     <div className="space-y-4">
-      <BackLink to="/master" className="inline-flex items-center gap-1 text-xs font-medium text-link hover:underline"><ArrowLeft size={13} /> Master Data</BackLink>
+      <HeroTitle><BackLink to="/master" className="inline-flex items-center gap-1 text-xs font-medium text-link hover:underline"><ArrowLeft size={13} /> Master Data</BackLink>
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold">{cfg.title} <span className="font-mono text-sm text-muted">({rows.length})</span></h1>
@@ -112,7 +113,7 @@ export function SimpleMasterPage({ which }: { which: 'banks' | 'payment-terms' |
           <p className="mt-1 max-w-2xl text-sm text-muted">{cfg.blurb}</p>
         </div>
         {canWrite && <Button size="sm" onClick={() => open('new')}><Plus size={14} /> Add</Button>}
-      </div>
+      </div></HeroTitle>
       {msg && <p className="rounded-btn bg-surface-2 px-3 py-2 text-xs text-body">{msg}</p>}
 
       {edit && (
