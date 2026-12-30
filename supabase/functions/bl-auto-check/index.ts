@@ -27,7 +27,7 @@ const BUDGET_MS = 60_000
 const FILES_PER_RUN = 1
 const BOOKINGS_PER_RUN = 5
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
-const BOX_COLS = 'id, container_no, size_type, seal_no, packages, net_weight_kg, gross_weight_kg'
+const BOX_COLS = 'id, container_no, size_type, seal_no, packages, net_weight_kg, gross_weight_kg, tare_kg'
 
 interface FileTodo { doc_file_id: string; ff_shipment_id: string; slot: 'HBL' | 'MBL' | 'SI' | 'HBL_DRAFT' | 'MBL_DRAFT'; storage_path: string; content_type: string | null; file_name: string; tenant_id: string }
 interface OneDocTodo { ff_shipment_id: string; tenant_id: string; hbl_check_id: string | null; mbl_check_id: string | null; hbl_draft_read_id: string | null; mbl_draft_read_id: string | null; source_key: string }

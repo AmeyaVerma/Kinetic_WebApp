@@ -44,7 +44,7 @@ export async function fillContainersFromBls(ffId: string, first: BlRead, second:
   ]
   const out: FillResult = { filled: [], updated: [], held, error: null }
   if (!on.both.length) return out
-  const { data, error } = await supabase.from('ff_containers').select('id, container_no, size_type, seal_no, packages, net_weight_kg, gross_weight_kg').eq('ff_shipment_id', ffId).order('created_at').order('id')
+  const { data, error } = await supabase.from('ff_containers').select('id, container_no, size_type, seal_no, packages, net_weight_kg, gross_weight_kg, tare_kg').eq('ff_shipment_id', ffId).order('created_at').order('id')
   if (error) return { ...out, error: error.message }
   const rows = ((data as BoxRow[] | null) ?? []).map((r) => ({ ...r, container_no: shownNo(r.container_no) }))
   for (const op of containerFillOps(rows, on.both)) {
