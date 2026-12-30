@@ -1,15 +1,17 @@
-# kr/078 Rates card on the RKS booking Overview
+# kr/078 Rates card on the freight booking Overview (RKS and Kinetic)
 
-**What changed.** When a booking has no rates, the Rates card shows Sell, Buy, Payable to line and Rebate as "Not set" with a full "Enter rates" button. Before, it showed "No rates yet." and a small "Enter" link that was not noticed. When rates are saved, "Edit" is a button. The form that opens, the rights and the saving are unchanged. Admins only, as before.
+**What changed.** The Rates card shows the booking's totals: Sell, Buy, Payable to line, Rebate and Incentive ("Not set" while empty; Sell, Buy and Incentive only when the MBL is prepaid). "Enter rates" or "Edit" turns the same card into the boxes per unit, one block per container type. "Save" stores them and the totals come back; "Cancel" keeps what was saved. "All rates and charges" opens the full form as before. A total in USD and one in INR are shown side by side, never added.
 
-**Kinetic.** No change needed: its Overview already shows the rates form open.
+It is the same component, load and save as the full form (`AgentRatesSection` with `card`), so there is one record. A save in one is read by the other.
+
+**Contains kr/079** (the rebate From/To box removed).
+
+**Rights.** Unchanged: Admins only.
 
 **Database.** None. **Functions.** None.
 
-**Order.** Can go first, on its own. kr/064 and kr/071 change the same file, `src/components/rks-booking/OverviewGlance.tsx`: check that file when they are merged after this.
+**Order.** Can go first, on its own. kr/064 and kr/071 change `src/components/rks-booking/OverviewGlance.tsx`; kr/074 and kr/077 change `src/components/ff/AgentRatesSection.tsx`: check those files when they are merged after this.
 
-**Tested on a local copy.** An Admin opens a booking without rates, presses "Enter rates", types sell, buy, payable to line and rebate, saves, and sees them on the card, also after a reload. The three staff logins do not see the card. Type check, lint and build pass.
-
-**Phone.** The button and the form also open at phone width, with no sideways scroll.
+**Tested on a local copy.** RKS (as Seema) and Kinetic freight: enter, save, cancel, reload, and a change in the full form shows on the card. The three RKS staff logins do not see the card. A prepaid booking and a phone width checked. Type check, lint and build pass.
 
 **Undo.** Revert the merge commit; nothing in the database to undo.

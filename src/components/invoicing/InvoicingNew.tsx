@@ -9,19 +9,25 @@ import { Modal } from '../ui/Modal'
 import { Loading } from '../ui/Loading'
 import { ReadFailed } from '../ui/ReadFailed'
 import { InvoiceEditor, type DocType, type InvoiceRow } from './InvoiceEditor'
-import { freightBilled, linesOf } from './InvoicingPanel'
+import { useCompanyKind } from '../../lib/company'
+import { freightBilled } from './InvoicingPanel'
+import { sellLines } from './useFreightOnInvoice'
 import { BookingPick, bookingById, type PickedBooking } from './BookingPick'
 import { PurchaseDocs, PurchaseRow, usePurchaseRead, usePurchaseRun } from './PurchaseDocs'
+import { AgentDebitNoteDialog } from '../soa/AgentDebitNote'
+import { useIsAdmin } from '../finance/shared'
 
 /** What is open on the Invoicing page: an invoice by id, or a new one. */
 export interface OpenInvoice { id: string | null; docType: DocType; against?: InvoiceRow | null }
 
 /** Invoicing > + New (Siddharth, 23 Dec): a sales invoice, purchase, debit or credit note, with a booking or without one. */
-export function NewInvoiceButton({ onOpen, onPurchase }: { onOpen: (o: OpenInvoice) => void; onPurchase: () => void }) {
+export function NewInvoiceButton({ onOpen, onPurchase, onNote }: { onOpen: (o: OpenInvoice) => void; onPurchase: () => void; /** a debit note to an agent may have been made */ onNote?: () => void }) {
   const access = useAccess()
   const rks = useFfKind() === 'rks'
   const [menu, setMenu] = useState(false)
   const [note, setNote] = useState<'debit_note' | 'credit_note' | null>(null)
+  const admin = useIsAdmin(), ours = useFfKind() !== 'fedrex' // the agent SOA is for Admins of RKS and Kinetic
+  const [agentNote, setAgentNote] = useState(false)
   const wrap = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (!menu) return
@@ -35,7 +41,8 @@ export function NewInvoiceButton({ onOpen, onPurchase }: { onOpen: (o: OpenInvoi
   const items = [
     ...(sale ? [['sales', rks ? 'Proforma' : 'Sales Invoice', rks ? 'Goes for approval; the tax invoice follows once it is paid' : 'Starts as a proforma'], ['purchase', 'Purchase', 'Upload the vendor’s invoice']] : []),
     ...(notes ? [['debit_note', 'Debit Note', 'Further charges against a tax invoice'], ['credit_note', 'Credit Note', 'Reduce or cancel a tax invoice']] : []),
-  ] as ['sales' | 'purchase' | 'debit_note' | 'credit_note', string, string][]
+    ...(admin && ours ? [['agent_note', 'Agent Debit Note', 'No tax invoice. Set off in the agent’s SOA']] : []),
+  ] as ['sales' | 'purchase' | 'debit_note' | 'credit_note' | 'agent_note', string, string][]
   if (!items.length) return null
   return (
     <div ref={wrap} className="relative max-md:static">{/* on a phone the menu takes the width of the row: beside a button at the right edge it ran off the screen */}
@@ -44,10 +51,11 @@ export function NewInvoiceButton({ onOpen, onPurchase }: { onOpen: (o: OpenInvoi
         <div role="menu" className="absolute z-30 mt-1 w-64 text-left max-md:inset-x-0 max-md:w-auto md:right-0 rounded-btn border border-line bg-surface p-1 shadow-lg">
           {items.map(([k, t, s]) => <button key={k} type="button" role="menuitem" className="!block w-full whitespace-normal rounded-btn px-3 py-2 text-left hover:bg-hov" onClick={() => {
             setMenu(false)
-            if (k === 'purchase') onPurchase(); else if (k === 'sales') onOpen({ id: null, docType: 'sales' }); else setNote(k)
+            if (k === 'agent_note') setAgentNote(true); else if (k === 'purchase') onPurchase(); else if (k === 'sales') onOpen({ id: null, docType: 'sales' }); else setNote(k)
           }}><b className="block text-[13px] font-semibold text-heading">{t}</b><span className="text-xs text-muted">{s}</span></button>)}
         </div>
       )}
+      {agentNote && <AgentDebitNoteDialog onClose={() => { setAgentNote(false); onNote?.() }} />}
       <AgainstPicker kind={note} onClose={() => setNote(null)} onPick={(inv) => { const k = note!; setNote(null); onOpen({ id: null, docType: k, against: inv }) }} />
     </div>
   )
@@ -88,6 +96,7 @@ export function InvoiceFromInvoicing({ open, onClose }: { open: OpenInvoice; onC
   const [ff, setFf] = useState<PickedBooking | null>(null)
   const [nvocc, setNvocc] = useState<{ id: string; ref: string; party: { id: string | null; name: string } | null } | null>(null)
   const [docType, setDocType] = useState(open.docType)
+  const coKind = useCompanyKind()
   const [ready, setReady] = useState(false)
   const [missing, setMissing] = useState(false)
   useEffect(() => {
@@ -113,11 +122,10 @@ export function InvoiceFromInvoicing({ open, onClose }: { open: OpenInvoice; onC
   const choose = async (b: PickedBooking | null) => {
     setFf(b)
     if (!b || open.id) return null
-    // as on the booking itself: Ocean Freight at the sell rate, for the person who holds that tick (SQL 2750); the database returns nothing to anyone else
-    if (await freightBilled(b.id)) return null // the freight is on an invoice already: this one starts empty, as a local invoice
-    const { data, error } = await supabase.rpc('rks_freight_from_sell', { p_ff: b.id })
-    const rates = error ? [] : ((data as { container_type: string; quantity: number; currency: string; sell_rate: number }[]) ?? [])
-    return rates.length ? linesOf(rates.map((r) => ({ name: 'OCEAN FREIGHT', chargeCodeId: null, amount: Number(r.sell_rate), currency: r.currency, qty: Number(r.quantity) || 1, unit: r.container_type }))) : null
+    // as on the booking itself: Ocean Freight as the booking's sell (SQL 4052)
+    if (coKind === 'fedrex' || await freightBilled(b.id)) return null // the freight is on an invoice already: this one starts empty, as a local invoice
+    const rates = await sellLines(b.id, null, coKind === 'kinetic')
+    return rates.length ? rates : null
   }
   return (
     <Card className="space-y-4 p-5">

@@ -5,6 +5,7 @@ import { cinFromTerms, fullAddress, loadInvoiceSnapshot, loadRksShipment, rksTer
 import type { NoteSnapshot } from './noteSnapshot'
 import { loadPrintIdentity } from '../identity'
 import type { RksDoc, RksLine, RksTax } from './templates/RksDocument'
+import type { RebateInvoice } from '../rksSoa'
 
 /** GST summary per rate, from the saved line figures (so it always adds up to the lines printed above it). */
 export function summaryOf(lines: RksLine[]): RksDoc['summary'] {
@@ -156,5 +157,48 @@ export async function loadRksPurchaseDoc(billId: string): Promise<RksDoc> {
     bankTitle: 'Vendor bank details for payment', bank: vbank ?? 'Taken from the vendor record',
     terms: rksTerms(pTerms),
     footLeft: null,
+  }
+}
+
+/**
+ * A debit note to an agent on the invoice format (Siddharth, 29 Dec 2026: "make the debit note format just like the invoice one"): USD, no GST, so no SAC or tax columns.
+ * The rebate note of an SOA month and Kinetic's agent notes print on it too. A note raised by another issuer (SQL 3542) carries that company's name, tax line and bank.
+ */
+export async function loadAgentNoteDoc(inv: RebateInvoice, monthName: string, setOff: boolean): Promise<RksDoc> {
+  const cur = inv.currency ?? 'USD', iss = inv.issuer ?? null
+  let company: RksDoc['company'], bank: RksDoc['bank'], terms: string[] = []
+  if (iss) {
+    const { bankLines, issuerBlock } = await import('../agentPapers')
+    const b = issuerBlock(iss)
+    company = { legalName: b.legalName, addressLines: [b.addressLine, b.taxLine ?? '', [b.tel, b.email, b.website].filter(Boolean).join(' · ')].filter(Boolean), gstin: null, pan: null, logoUrl: iss.logo }
+    bank = bankLines(iss).map((x) => [x.k, x.v])
+  } else {
+    const [{ data: cs }, pid] = await Promise.all([supabase.from('company_settings').select('legal_name, corporate_address, gstin, pan, cin, logo_path').maybeSingle(), loadPrintIdentity()])
+    if (!cs) throw new Error('Company settings are missing')
+    const legal = String(cs.legal_name ?? '')
+    const all = (pid.invoice_terms ?? []).map((t) => t.replace(/\{company\}/g, legal))
+    terms = rksTerms(all)
+    company = {
+      legalName: legal, addressLines: String(pid.invoice_address ?? cs.corporate_address ?? '').split('\n').filter(Boolean), gstin: (cs.gstin as string) ?? null, pan: (cs.pan as string) ?? null, cin: (cs.cin as string) || cinFromTerms(all),
+      logoUrl: cs.logo_path ? (await supabase.storage.from('company-assets').createSignedUrl(cs.logo_path as string, 300)).data?.signedUrl ?? null : null,
+    }
+    bank = pid.bank_account ? [['Beneficiary', legal], ['Bank', pid.bank_name ?? ''], ['Account no.', pid.bank_account], ['IFSC / RTGS', pid.bank_ifsc ?? '']] : 'Bank details print for Accounts and Admin.'
+  }
+  const bls = inv.bls ?? []
+  // the shipment stands under a line only when it says more than the box above the lines: a rebate line, or one BL out of several
+  const under = (l: RebateInvoice['lines'][number]) => (bls.length ? (bls.length > 1 && l.ref ? bls.find((b) => b.ref === l.ref)?.label ?? `HBL ${l.bl ?? 'pending'}` : '') : [l.ref && `Booking ${l.ref}`, l.bl && `BL ${l.bl}`, l.mix].filter(Boolean).join(' · '))
+  const country = (inv.bill_to_country ?? '').trim(), address = (inv.bill_to_address ?? '').trim()
+  return {
+    title: 'DEBIT NOTE', sub: 'Original for recipient', watermark: null, company,
+    partyLabel: 'Debit to', party: { name: inv.bill_to_name, address: [address, address.toLowerCase().includes(country.toLowerCase()) ? '' : country].filter(Boolean).join(', '), gstin: null, state: null, stateCode: null },
+    detailsLabel: 'Debit note details',
+    details: ([['Debit note no.', inv.invoice_no], ['Date', fmtDate(inv.invoice_date)], ['Currency', cur], [setOff ? 'Set off in' : 'Bookings of', setOff ? `SOA of ${monthName}` : monthName], ...(!iss && inv.lut_number ? [['LUT number', inv.lut_number]] : [])] as [string, string][]).filter(([, v]) => v),
+    docLabel: 'Debit note no.', docNo: inv.invoice_no, note: null, ship: null,
+    list: bls.length ? { title: bls.length === 1 ? 'Shipment' : `Shipments (${bls.length})`, items: bls.map((b) => b.label ?? '') } : null,
+    noTax: true, taxType: 'ZERO_RATED_LUT', currency: cur,
+    lines: inv.lines.map((l, i) => ({ n: i + 1, name: l.what, sub: [under(l)].filter(Boolean), sac: '', qty: 1, uom: 'NOS', rate: Number(l.amount), cur: null, fcRate: Number(l.amount), fx: 1, taxable: Number(l.amount), gstRate: 0, cgst: 0, sgst: 0, igst: 0, amount: Number(l.amount) })),
+    remarks: [], summary: [], totals: { taxable: Number(inv.amount), cgst: 0, sgst: 0, igst: 0, roundOff: 0, grand: Number(inv.amount) },
+    totalLabel: `Total (${cur})`, chip: null, words: inv.amount_in_words ?? '', bankTitle: 'Bank details for remittance', bank, terms, footLeft: null,
+    logoSize: iss || /^rks/i.test(company.legalName) ? null : [170, 25],
   }
 }

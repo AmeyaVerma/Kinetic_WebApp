@@ -15,17 +15,20 @@ export interface SoaRow {
   sell: number; buy: number; payable: number | null; rebate: number; rebate_dir: 'from' | 'to'; rebate_with: string | null; to_invoice: number
   incentive: number; line_paid: number | null; line_nos: string | null; margin: number | null; margin_actual: boolean
 }
-export interface SoaEntry { id: string; ref: string | null; what: string; amount: number; currency: string; asked_on: string | null; paper_path: string | null; paper_name: string | null }
+export interface SoaEntry { id: string; ref: string | null; what: string; amount: number; currency: string; asked_on: string | null; paper_path: string | null; paper_name: string | null; /** the debit note this line is (SQL 4043) */ note_id?: string | null }
 export interface SoaTotals {
   bookings: number; containers: number; sell: number; buy: number; payable: number; incentive: number; line_paid: number; margin: number
   rebate: number; charges: number; credits: number; to_invoice: number; net: number; no_terms: number; no_rates: number; waiting_rebate: number; other_cur: number
+  /** charges already on a debit note of their own (SQL 4043): in the net, not in to_invoice */ noted?: number
 }
 export interface RebateInvoice {
   /** the company it was raised for when that is not this one (SQL 3542); currency: Kinetic's notes only, else USD */ issuer?: import('./agentPapers').AgentPapers | null; currency?: string
   id: string; invoice_no: string; invoice_date: string; bill_to_name: string; bill_to_address: string | null; bill_to_country: string; lut_number: string
   amount: number; fx_rate: number; amount_inr: number; amount_in_words: string | null; created_by_name: string | null
   lines: { what: string; ref: string | null; bl?: string | null; mix?: string | null; amount: number }[]
+  /** the shipments a debit note to an agent is for, with the containers of each (SQL 4046) */ bls?: NoteBl[] | null
 }
+export interface NoteBl { id: string; ref: string; /** the shipping line's booking no.: '' when not typed yet, null for our own line (NVOCC) */ line_no?: string | null; hbl: string | null; pol: string | null; pod: string | null; boxes: { no: string | null; size: string | null }[]; n: number; mix: string | null; /** as printed, only on a note that is made: booking no.-HBL no.-3x20 */ label?: string }
 export interface SoaSheet {
   agent: { id: string; name: string; country: string | null; address: string | null }
   month: { id: string; status: 'Draft' | 'Reopened' | 'Finalised' | 'Completed'; opening: number | null; net: number | null; approved_by: string | null; approved_at: string | null
@@ -101,7 +104,7 @@ export function agentCopy(s: SoaSheet): FileSheet[] {
     { label: 'Booking date', w: 11 }, { label: 'Booking no.', w: 17 }, { label: 'BL no.', w: 19 }, { label: 'POL', w: 14 }, { label: 'POD', w: 14 }, { label: 'Containers', w: 12 }, { label: 'Shipper', w: 22 }, { label: 'Consignee', w: 22 },
     { label: 'ETD origin', w: 11 }, { label: 'Arrived destination', w: 15 }, { label: 'Freight', w: 10 }, { label: 'Debit', num: true, w: 12 }, { label: 'Credit', num: true, w: 12 }],
     rows: [...body, ...charges.map((e) => line(e, true)), ...credits.map((e) => line(e, false))],
-    total: [`${t.bookings} booking${t.bookings === 1 ? '' : 's'}`, '', '', '', '', mixOf(rows), '', '', '', '', '', t.to_invoice, t.credits],
+    total: [`${t.bookings} booking${t.bookings === 1 ? '' : 's'}`, '', '', '', '', mixOf(rows), '', '', '', '', '', r2(t.to_invoice + (t.noted ?? 0)), t.credits],
     foot: [...s.carry.map((c): [string, number] => [`Brought forward from ${dmy(c.month).slice(3)}`, Number(c.amount)]), ...(b.opening ? [['Previous balance', b.opening] as [string, number]] : []),
       [b.total > 0 ? 'Balance due to us (USD)' : b.total < 0 ? 'Balance due to you (USD)' : 'Balance (USD)', Math.abs(b.total)]] }]
 }

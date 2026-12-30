@@ -78,6 +78,10 @@ export interface RksDoc {
   table?: { title: string; cols: { label: string; w: number; right?: boolean }[]; rows: string[][] } | null
   /** Fedrex (26 Dec): a list too long for page 1 (many containers) goes on pages of its own after the last page */
   annex?: RksDoc['table']
+  /** 29 Dec (Siddharth): a debit note to an agent, no GST: no SAC, taxable or tax columns, only the total, figures as 1,234,567.00 */
+  noTax?: boolean
+  /** a box of short lines in two columns in place of the Shipment box (the shipments of a debit note to an agent) */
+  list?: { title: string; items: string[] } | null
 }
 
 const C = { blue: '#0B45B5', ink: '#1E293B', muted: '#64748B', line: '#E2E8F0', box: '#D5DCE6', tint: '#EEF2F8', words: '#F1F5FB', chip: '#E0E8F6', terms: '#334155', faint: '#8A94A6' }
@@ -87,7 +91,7 @@ const PAD_X = 36.8
 const PAD_TOP = 21
 const CW = PAGE_W - PAD_X * 2 // 521.68
 
-const rupees = (n: number) => (Number.isFinite(n) ? n : 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+const inrText = (n: number) => (Number.isFinite(n) ? n : 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const intl = (n: number) => (Number.isFinite(n) ? n : 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const pct = (n: number) => `${Number(n.toFixed(2))}%`
 
@@ -101,6 +105,12 @@ const nLines = (text: string | null | undefined, width: number, size: number, bo
 type Col = { key: string; label: string; w: number; right: boolean }
 const hasOff = (d: RksDoc) => d.lines.some((l) => (l.discount ?? 0) > 0)
 export function columns(d: RksDoc): Col[] {
+  if (d.noTax) {
+    const c: Col[] = [{ key: 'n', label: '#', w: 17, right: false }, { key: 'name', label: 'Description', w: 0, right: false }, { key: 'qty', label: 'Qty', w: 34, right: true }, { key: 'uom', label: 'UOM', w: 34, right: false },
+      { key: 'rate', label: `Rate (${d.currency})`, w: 78, right: true }, { key: 'amount', label: `Total (${d.currency})`, w: 82, right: true }]
+    c[1].w = CW - c.reduce((a, x) => a + x.w, 0)
+    return c
+  }
   const split = d.taxType === 'CGST_SGST'
   const cols: Col[] = [
     { key: 'n', label: '#', w: 17, right: false },
@@ -178,6 +188,7 @@ function topH(d: RksDoc): number {
     ship = 7 + 12 + 10 + rows.reduce((a, [l, r]) => a + Math.max(nLines(l || '-', vw, 8.4), nLines(r || '-', vw, 8.4)) * 8.4 * LH + 0.6, 0)
   }
   if (d.table) ship += tableH(d.table)
+  if (d.list) ship += 7 + 12 + 10 + Math.ceil(d.list.items.length / 2) * (8.4 * LH + 0.6)
   // measured against rendered PDFs (17 Dec 2026): the parts above add up about 6 pt more than the page takes
   return header + Math.max(party, det, 60) + note + ship + 2
 }
@@ -234,8 +245,6 @@ export function paginate(d: RksDoc, safety = SAFETY, tight = false): [number, nu
 }
 
 export function RksDocument({ d, f, safety, tight = false }: { d: RksDoc; f: Fonts; safety?: number; tight?: boolean }) {
-  // dollars are grouped the way the amount in words says them (28 Dec)
-  const inr = d.currency === 'INR' ? rupees : intl
   // Fedrex (21 Dec): the same layout in another company's colours; RKS passes no palette and keeps its blue
   const P = { ...C, ...(d.palette ?? {}) }
   const w = (weight: 400 | 700 | 800) => (f.inter ? { fontFamily: 'Inter', fontWeight: weight } : { fontFamily: weight === 400 ? f.reg : f.bold })
@@ -249,7 +258,11 @@ export function RksDocument({ d, f, safety, tight = false }: { d: RksDoc; f: Fon
     <T style={{ ...style, ...tn, fontSize: fitSize(text, width, size, 0, bold, 4.5, 'inter', f.inter) }}>{text}</T>
   )
   const split = d.taxType === 'CGST_SGST'
+  // dollars are grouped the way the amount in words says them (28 Dec)
+  const inr = d.noTax || d.currency !== 'INR' ? intl : inrText
   const cols = columns(d)
+  /** the first money column a running total stands in */
+  const money0 = cols.findIndex((c) => c.key === 'off' || c.key === 'taxable' || c.key === 'amount')
   const pages = paginate(d, safety, tight)
   const N = pages.length + annexPages(d)
   const box = { borderWidth: 0.7, borderColor: P.box, borderRadius: 4, paddingTop: tight ? 4.5 : 6, paddingBottom: tight ? 4.5 : 6, paddingHorizontal: 8 }
@@ -315,12 +328,12 @@ export function RksDocument({ d, f, safety, tight = false }: { d: RksDoc; f: Fon
   const cfRow = (label: string, upto: number) => {
     const s = sumOf(0, upto)
     const val: Record<string, string> = { off: inr(s.off), taxable: inr(s.taxable), cgst: inr(s.cgst), sgst: inr(s.sgst), igst: inr(s.igst), amount: inr(s.amount) }
-    const labelW = cols.slice(1, 6).reduce((a, c) => a + c.w, 0)
+    const labelW = cols.slice(1, money0).reduce((a, c) => a + c.w, 0)
     return (
       <View wrap={false} style={{ flexDirection: 'row', backgroundColor: P.tint, paddingVertical: 4 }}>
         <View style={{ width: cols[0].w }} />
         <View style={{ width: labelW, paddingHorizontal: PADH }}><T bw={labelW - 8} style={{ ...w(700), fontSize: 7.6, lineHeight: LH }}>{label}</T></View>
-        {cols.slice(6).map((c) => (
+        {cols.slice(money0).map((c) => (
           <View key={c.key} style={{ width: c.w, paddingHorizontal: PADH }}>
             {val[c.key] ? fig(val[c.key], c.w - PADH * 2, 7.6, { ...w(700), lineHeight: LH, textAlign: 'right' }, true) : null}
           </View>
@@ -433,6 +446,16 @@ export function RksDocument({ d, f, safety, tight = false }: { d: RksDoc; f: Fon
           </View>
         )
       })() : null}
+      {d.list ? (
+        <View style={{ ...box, marginTop: gap }}>
+          {lbl(d.list.title)}
+          {d.list.items.flatMap((x, i, a) => (i % 2 ? [] : [[x, a[i + 1] ?? '']])).map((pair, i) => (
+            <View key={i} style={{ flexDirection: 'row', marginBottom: 0.6 }}>
+              {pair.map((x, j) => <View key={j} style={{ width: (CW - 16) / 2 - 2, paddingRight: 6 }}>{x ? fig(x, (CW - 16) / 2 - 10, 8.4, { ...w(400), lineHeight: LH }) : null}</View>)}
+            </View>
+          ))}
+        </View>
+      ) : null}
       {d.table ? tableView(d.table, d.table.title) : null}
     </View>
   )
@@ -483,7 +506,7 @@ export function RksDocument({ d, f, safety, tight = false }: { d: RksDoc; f: Fon
         </View>
         {/* paddingRight: the amounts end on the same edge as the table's Total column above */}
         <View style={{ flex: 1, marginLeft: 10, paddingRight: PADH }}>
-          {([['Taxable amount', d.totals.taxable], ...(split ? [['CGST', d.totals.cgst], ['SGST', d.totals.sgst]] : d.taxType === 'IGST' ? [['IGST', d.totals.igst]] : []), ['Round-off', d.totals.roundOff]] as [string, number][]).map(([k, v]) => (
+          {(d.noTax ? [] : [['Taxable amount', d.totals.taxable], ...(split ? [['CGST', d.totals.cgst], ['SGST', d.totals.sgst]] : d.taxType === 'IGST' ? [['IGST', d.totals.igst]] : []), ['Round-off', d.totals.roundOff]] as [string, number][]).map(([k, v]) => (
             <View key={k} style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 3.1, borderBottomWidth: 0.6, borderBottomColor: P.line }}>
               <T style={{ ...w(400), fontSize: 8.4 }}>{k}</T>
               {fig(inr(v), 140, 8.4, w(700), true)}

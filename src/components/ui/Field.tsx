@@ -28,14 +28,15 @@ export function Field({ label, children, required, help, error }: { label: strin
 
 // A className passed in is ADDED to the standard look (it used to replace it, which left inputs such as `className="mt-1"` unstyled).
 export function TextInput({ className, ...rest }: InputHTMLAttributes<HTMLInputElement>) {
-  // 7 Dec (Phase 18): a number box's arrows step by 1 everywhere; step "any" keeps typed decimals valid (rates, weights, ex. rates).
+  // 7 Dec (Phase 18): the up and down keys step a number by 1 everywhere; step "any" keeps typed decimals valid (rates, weights, ex. rates).
   const step = rest.type === 'number' && rest.step === undefined ? 'any' : rest.step
   // Siddharth 49/58/68: every date box is the shared DD/MM/YYYY box, never the browser's own (US order on many computers)
   if (rest.type === 'date') { const { value, defaultValue, ...dateRest } = rest; return <DateBox {...dateRest} value={value as string | undefined} defaultValue={defaultValue as string | undefined} className={className ? `${inputCls} ${className}` : inputCls} /> }
   // package 069: the same for a date with a time
   if (rest.type === 'datetime-local' && rest.value !== undefined) return <DateTimeInput value={String(rest.value ?? '').slice(0, 16)} disabled={rest.disabled} aria-label={rest['aria-label']} className={className} boxClassName={inputCls}
     onChange={(v) => rest.onChange?.({ target: { value: v, name: rest.name ?? '' }, currentTarget: { value: v, name: rest.name ?? '' } } as unknown as ChangeEvent<HTMLInputElement>)} />
-  return <input className={className ? `${inputCls} ${className}` : inputCls} {...rest} step={step} />
+  // 29 Dec: no list of earlier numbers from the browser, it can lie over the next box
+  return <input autoComplete={rest.type === 'number' ? 'off' : undefined} className={className ? `${inputCls} ${className}` : inputCls} {...rest} step={step} />
 }
 
 export function Textarea(props: TextareaHTMLAttributes<HTMLTextAreaElement>) {

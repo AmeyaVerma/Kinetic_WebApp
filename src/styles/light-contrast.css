@@ -1,0 +1,22 @@
+/* More contrast in light mode, RKS and Kinetic (Siddharth, 29 Dec: "some people find it very hard to read"). Loaded last.
+   Only greys and edges change: small labels, placeholders, card and box edges, table lines. The company colours, the dark look and Fedrex are as they were. */
+html[data-tenant='rks']:not(.dark) { --text-muted: #435066; --text-2: #172033; --border: #C6D0DD; --row-line: #D5DDE7; }
+html[data-tenant='kinetic']:not(.dark) { --text-muted: #3F4E57; --text-2: #13222A; --border: #C2CFD5; --row-line: #D3DEE1; }
+
+html[data-tenant][data-tenant]:not(.dark):is([data-tenant='rks'], [data-tenant='kinetic']) {
+  --cg-edge: rgba(71, 85, 105, 0.34); /* the edge of every glass card (calm-glass.css) */
+  /* greys typed as a colour in older screens */
+  & :is(.text-\[\#64748B\], .text-\[\#94A3B8\]) { color: var(--text-muted); }
+  & main .text-amber-600 { color: #9A5200; }
+  /* the hint in an empty box: readable, and still lighter than what is typed */
+  & main ::placeholder { color: #566479; opacity: 1; }
+  /* boxes to type or choose in stand out from the card: 3 to 1 */
+  & main :is(input, select, textarea):not([type='checkbox'], [type='radio'], [type='file'], [type='range'], .border-0, .border-transparent, .bg-transparent, :focus, :disabled, [aria-invalid='true']) { border-color: #8491A5 !important; }
+  /* a locked box: its words at full strength (they were faded to 60%), a softer edge and a grey fill show that it is locked */
+  & main :is(input, select, textarea):not([type='checkbox'], [type='radio']):disabled { opacity: 1; color: #2C394B; -webkit-text-fill-color: #2C394B; border-color: var(--border) !important; background-color: rgba(203, 213, 225, 0.28) !important; }
+  & main :is(input, select, textarea):disabled:placeholder-shown { -webkit-text-fill-color: #566479; }
+  /* a box inside a framed field has no second edge */
+  & main :is(input, select).bg-transparent.bg-transparent.bg-transparent { border-color: transparent !important; background-color: transparent !important; }
+  /* table lines */
+  & main :is(table, tbody tr, td, th) { border-color: rgba(71, 85, 105, 0.3) !important; }
+}

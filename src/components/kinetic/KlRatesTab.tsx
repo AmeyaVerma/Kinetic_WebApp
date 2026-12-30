@@ -13,7 +13,7 @@ import { Button } from '../ui/Button'
 import { Select, TextInput } from '../ui/Field'
 import { ItemPickField } from '../invoicing/ItemSearch'
 import { KlSlotCostCard } from './KlSlotCostCard'
-import { isSlotLine, realMargin, slotBoxCounts } from '../../pages/kinetic/klSlotRules'
+import { isSlotLine, realMargin, slotBoxCounts, usdEq } from '../../pages/kinetic/klSlotRules'
 import { DeleteButton } from '../ui/DeleteButton'
 
 type Prefill = { lines: { name: string; chargeCodeId: string | null; amount: number; currency: string }[]; nonce: number }
@@ -44,9 +44,6 @@ function TermsHere({ booking }: { booking: Booking }) {
     </BkCard>
   )
 }
-
-/** USD equivalent at the fixed planning rate the charge sheet has always used (84). Only for the totals line. */
-const usdEq = (n: number, cur: string) => (cur === 'INR' ? n / 84 : n)
 
 /**
  * Costing on a Kinetic NVOCC booking: since 28 Dec (Siddharth) a part of the Invoicing tab, under the invoices, and no tab of its own (audit row 012). The costing is read from one place,

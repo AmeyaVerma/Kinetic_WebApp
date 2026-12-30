@@ -57,8 +57,11 @@ import { useSearchParams } from 'react-router-dom'
 import { DocsMissingCell } from '../components/invoicing/DocsMissing'
 import { containerShort } from '../lib/containerLabel'
 import { docsMissingFor, docsMissingTarget, docsTabHref, type DocsMissingRow } from '../lib/docsMissing'
+import { AgentDebitNoteDialog } from '../components/soa/AgentDebitNote'
 import { InvoiceFromInvoicing, NewInvoiceButton, PurchasesTab, type OpenInvoice } from '../components/invoicing/InvoicingNew'
 import { useBackState } from '../lib/backState'
+import { useIsAdmin } from '../components/finance/shared'
+import { loadAgentNotes, openAgentNoteRow, type AgentNoteRow } from '../lib/agentNotes'
 import { approvalStates, type ApprovalState } from '../lib/invoiceApprovals'
 
 /**
@@ -91,7 +94,12 @@ type InvoiceRow = {
   due_date?: string | null
   locked_at?: string | null
   made_in_erp?: boolean
+  /** a debit note to an agent: it lives on the agent's SOA, not with the invoices, and stands in this list for Admins only */
+  note?: AgentNoteRow
 }
+/** Such a note as a row of the list. It counts in no tile, no balance and no Zoho figure. */
+const noteRow = (n: AgentNoteRow): InvoiceRow => ({ id: n.id, invoice_no: n.no, erp_ref: null, type: 'AR', doc_kind: 'Debit Note', status: n.cancelled ? 'Cancelled' : ON_SOA, invoice_date: n.date, party_name: n.agent, currency: n.currency, grand_total: n.amount, total_inr: 0, tax_treatment: 'NON_GST', zoho_invoice_id: null, zoho_status: null, booking_id: null, ff_shipment_id: null, is_test: false, note: n })
+const ON_SOA = 'On SOA'
 
 /** Sum of grand totals in each invoice's own currency. Two currencies are never added together. */
 const byCurrency = (rows: { currency: string; grand_total: number | null }[]): Record<string, number> => {
@@ -161,6 +169,9 @@ const selectCls = 'rounded-input border border-border bg-surface px-2.5 py-1.5 t
 export function AccountsPage() {
   const [rows, setRows] = useState<InvoiceRow[]>([])
   const [loading, setLoading] = useState(true), [failed, setFailed] = useState(false)
+  const seesNotes = useIsAdmin()
+  const [notes, setNotes] = useState<InvoiceRow[]>([])
+  const [editNote, setEditNote] = useState<string | null>(null)
   const [q, setQ] = useBackState('accounts.q', '')
   // card review (20 Dec): a Home card can open the list on one type (?type=Proforma)
   const [typeChip, setTypeChip] = useBackState<(typeof TYPE_CHIPS)[number]>('accounts.typeChip', () => {
@@ -245,6 +256,7 @@ export function AccountsPage() {
     if (error) { setLoading(false); return }
     const list = (data as InvoiceRow[]) ?? []
     setRows(list)
+    setNotes(seesNotes && companyKind === 'rks' && activeCompanyId ? (await loadAgentNotes(activeCompanyId, kineticCo)).map(noteRow) : [])
     if (featureOn('owed_one_figure')) void customersOwe(true).then((o) => setLate(overdueHere(o, istToday())))
     else setLate(null)
     if (companyKind === 'rks') {
@@ -267,7 +279,7 @@ export function AccountsPage() {
       setAppr(rksCoOnly || kineticCo ? await approvalStates(list.filter((r) => r.type === 'AR' && !r.locked_at && (!r.booking_id || !!r.ff_shipment_id || kineticCo)).map((r) => r.id)) : new Map())
     }
     setLoading(false)
-  }, [activeCompanyId, companyKind, kineticCo, rksCoOnly, oldPaid])
+  }, [activeCompanyId, companyKind, kineticCo, rksCoOnly, oldPaid, seesNotes])
 
   useEffect(() => {
     void load()
@@ -286,6 +298,7 @@ export function AccountsPage() {
 
   // Siddharth, 24 Dec: how many containers the invoice's booking has, like 15X20
   const containersOf = useCallback((r: InvoiceRow): string => {
+    if (r.note) return r.note.boxes
     const f = r.ff_shipment_id ? ffShipments.find((x) => x.dbId === r.ff_shipment_id || x.id === r.ff_shipment_id) : undefined
     if (f) return containerShort({ count: f.numberOfContainers, types: f.containerTypes, size: f.sizeOfContainer, type: f.containerType })
     const b = r.booking_id ? bookings.find((x) => x.dbId === r.booking_id) : undefined
@@ -314,16 +327,18 @@ export function AccountsPage() {
   const hiddenTest = rows.length - rows.filter((r) => !r.is_test).length
   const rks = companyKind === 'rks'
   const today = istToday()
-  const statusOf = useCallback((r: InvoiceRow): string => (rks ? proformaState(r, pfBal.get(r.id), askedOf(appr, r.id), today) : null) ?? (rks ? (appr.get(r.id)?.request?.status === 'Waiting' && r.status !== 'Cancelled' ? 'Pending approval' : rksStatus(r, bal.get(r.id), today)) : r.status), [rks, bal, pfBal, today, appr])
+  const statusOf = useCallback((r: InvoiceRow): string => r.note ? r.status : (rks ? proformaState(r, pfBal.get(r.id), askedOf(appr, r.id), today) : null) ?? (rks ? (appr.get(r.id)?.request?.status === 'Waiting' && r.status !== 'Cancelled' ? 'Pending approval' : rksStatus(r, bal.get(r.id), today)) : r.status), [rks, bal, pfBal, today, appr])
   // the money still to come on a proforma the customer can pay; one with no approval owes nothing yet
   const pfLeft = useCallback((r: InvoiceRow): number | undefined => (pfBal.has(r.id) && !NOT_OWED_YET.includes(statusOf(r)) ? pfBal.get(r.id) : undefined), [pfBal, statusOf])
-  const statuses = useMemo(() => (rks ? ['All', ...RKS_STATUSES] : ['All', ...ALL_STATUSES, ...Array.from(new Set(live.map((r) => r.status))).filter((x) => !ALL_STATUSES.includes(x)).sort()]), [live, rks])
+  const statuses = useMemo(() => (rks ? ['All', ...RKS_STATUSES, ...(notes.length ? [ON_SOA] : [])] : ['All', ...ALL_STATUSES, ...Array.from(new Set(live.map((r) => r.status))).filter((x) => !ALL_STATUSES.includes(x)).sort()]), [live, rks, notes])
   const [dFrom, dTo] = range === 'this' || range === 'last' ? monthBounds(range, today) : range === 'custom' ? [from, to] : ['', '']
 
   const shown = useMemo(() => {
     const needle = q.trim().toLowerCase()
     const [mFrom, mTo] = monthBounds('this', today)
-    return live.filter((r) => {
+    const list = notes.length ? [...notes, ...live].sort((a, b) => (b.invoice_date ?? '').slice(0, 10).localeCompare((a.invoice_date ?? '').slice(0, 10))) : live
+    return list.filter((r) => {
+      if (r.note && (tile || zoho !== 'All')) return false
       if (typeChip !== 'All' && typeOf(r) !== typeChip) return false
       if (status !== 'All' && statusOf(r) !== status) return false
       if (zoho !== 'All' && zohoWord(r) !== zoho) return false
@@ -335,9 +350,9 @@ export function AccountsPage() {
       if (tile === 'waiting' && !(r.type === 'AR' && !['Cancelled', 'Void'].includes(r.status) && !r.zoho_invoice_id && !!r.locked_at)) return false
       if (!needle) return true
       const src = sourceOf(r)
-      return [r.invoice_no, r.erp_ref, r.party_name, src?.ref].some((v) => (v ?? '').toLowerCase().includes(needle))
+      return [r.invoice_no, r.erp_ref, r.party_name, src?.ref, ...(r.note?.bookings.map((b) => b.ref) ?? [])].some((v) => (v ?? '').toLowerCase().includes(needle))
     })
-  }, [live, q, typeChip, status, zoho, sourceOf, statusOf, dFrom, dTo, tile, today, late])
+  }, [live, notes, q, typeChip, status, zoho, sourceOf, statusOf, dFrom, dTo, tile, today, late])
   useViewCount(loading ? null : shown.length)
   // Final decisions: a totals line under the list, the filtered totals per currency (never two currencies added), Admin only
   const totals = useMemo(() => {
@@ -381,7 +396,7 @@ export function AccountsPage() {
 
   const csv = shown.map((r) => ({
     Number: numberShown(r),
-    Booking: sourceOf(r)?.ref ?? '',
+    Booking: r.note ? r.note.bookings.map((b) => b.ref).join(', ') : sourceOf(r)?.ref ?? '',
     ...(companyKind === 'rks' ? { Containers: containersOf(r) } : {}),
     Date: fmtDate(r.invoice_date),
     Party: r.party_name ?? '',
@@ -391,7 +406,7 @@ export function AccountsPage() {
     Total: r.grand_total == null ? '' : signOf(r) * r.grand_total,
     'Total (INR)': r.total_inr == null ? '' : signOf(r) * r.total_inr,
     Status: statusOf(r),
-    Zoho: zohoWord(r),
+    Zoho: r.note ? '' : zohoWord(r),
   }))
   // Final decisions: "Download invoices (CSV)" becomes "Download Excel", like the rest of the app (money columns are cut for those not allowed)
   const downloadExcel = async () => {
@@ -407,6 +422,13 @@ export function AccountsPage() {
     if (m) setXlsMsg(m)
   }
 
+  const statusBadge = (r: InvoiceRow) => { const b = <Badge tone={STATUS_TONE[rks ? RKS_TONE[statusOf(r) as RksStatus] ?? r.status : r.status] ?? 'neutral'} label={statusOf(r)} />; return r.note && !r.note.cancelled ? <Link to={r.note.soa} title="Open the SOA it is set off in"><Badge tone="info" label={ON_SOA} /></Link> : b }
+  const mayEdit = (r: InvoiceRow) => r.note?.from === 'agent_debit_notes' && !r.note.cancelled // its SOA decides the rest when it is opened
+  const openNote = async (n: AgentNoteRow) => { setXlsMsg(''); const bad = await openAgentNoteRow(n); if (bad) setXlsMsg(bad) }
+  const noteLinks = (n: AgentNoteRow) => (n.bookings.length > 4 ? n.bookings.slice(0, 3) : n.bookings).map((b, i, few) => {
+    const f = ffShipments.find((x) => x.dbId === b.id || x.ref === b.ref), k = f ? undefined : bookings.find((x) => x.dbId === b.id || x.bookingRef === b.ref), to = f ? `/freight/${f.id}` : k ? `/nvocc/${k.id}` : null
+    return <span key={b.ref} className="block">{to ? <Link to={to} className="text-link hover:underline">{b.ref}</Link> : b.ref}{i < few.length - 1 ? <span className="sr-only">, </span> : few.length < n.bookings.length && <span className="block text-muted" title={n.bookings.slice(few.length).map((x) => x.ref).join(', ')}>and {n.bookings.length - few.length} more</span>}</span>
+  })
   const title = companyKind === 'rks' ? 'Invoicing' : 'Accounts'
   // 20 Dec (page plan): old links to the moved RKS tabs land on their new pages
   if (opened) return <InvoiceFromInvoicing key={opened.id ?? opened.docType} open={opened} onClose={() => { if (stepOpen) setOpened(null); else { const next = new URLSearchParams(sp); next.delete('invoice'); setSp(next, { replace: true }) } void load(true) }} />
@@ -422,13 +444,14 @@ export function AccountsPage() {
         </>}
         actions={<>
           {kineticCo && canOpenHere && <Link to="/port-invoices" className="inline-flex items-center rounded-btn border border-border bg-surface px-4 py-2 text-sm font-medium text-text hover:bg-surface-head max-md:min-h-[40px]">Port invoices</Link>}
-          {canOpenHere && <NewInvoiceButton onOpen={setOpened} onPurchase={() => { setHubTab('purchases'); setAddBuy(true) }} />}
+          {canOpenHere && <NewInvoiceButton onNote={() => void load(true)} onOpen={setOpened} onPurchase={() => { setHubTab('purchases'); setAddBuy(true) }} />}
           {companyKind !== 'rks' && (
             <Button variant="ghost" size="sm" onClick={() => void load()} disabled={loading}>
               <RefreshCw size={14} /> {loading ? 'Loading…' : 'Refresh'}
             </Button>
           )}
         </>} />
+      {editNote && <AgentDebitNoteDialog key={editNote} editId={editNote} onClose={(saved) => { setEditNote(null); if (saved) void load(true) }} />}
 
       {companyKind === 'rks' && (
         <>
@@ -568,15 +591,15 @@ export function AccountsPage() {
             {paging.pageRows.map((r) => { const src = sourceOf(r); return (
               <li key={r.id} className="px-4 py-3">
                 <div className="flex items-center justify-between gap-2">
-                  {src ? <Link to={src.invoicePath} className="font-mono text-[13px] font-semibold text-link">{numberShown(r) || '—'}</Link> : openHere(r) ? <button type="button" className="font-mono text-[13px] font-semibold text-link" onClick={() => setOpened({ id: r.id, docType: 'sales' })}>{numberShown(r) || '—'}</button> : <span className="font-mono text-[13px] font-semibold text-text">{numberShown(r) || '—'}</span>}
-                  <Pill tone={TYPE_TONE[typeOf(r)]}>{typeOf(r)}</Pill>
+                  {r.note ? <button type="button" className="min-h-[32px] font-mono text-[13px] font-semibold text-link" onClick={() => void openNote(r.note!)}>{r.note.no}</button> : src ? <Link to={src.invoicePath} className="font-mono text-[13px] font-semibold text-link">{numberShown(r) || '—'}</Link> : openHere(r) ? <button type="button" className="font-mono text-[13px] font-semibold text-link" onClick={() => setOpened({ id: r.id, docType: 'sales' })}>{numberShown(r) || '—'}</button> : <span className="font-mono text-[13px] font-semibold text-text">{numberShown(r) || '—'}</span>}
+                  <Pill tone={TYPE_TONE[typeOf(r)]}>{r.note ? 'Agent Debit Note' : typeOf(r)}</Pill>
                 </div>
                 <p className="mt-1 truncate text-sm text-text">{r.party_name ?? '—'}</p>
                 <div className="mt-1 flex items-center justify-between text-xs text-text-muted">
                   <span>{fmtDate(r.invoice_date)}{src ? <> · <Link to={src.path} className="text-acc">{src.ref}</Link></> : null}</span>
                   <span className="font-mono tabular-nums text-text">{r.currency} {owedAmount(r.currency, signOf(r) * Number(r.grand_total ?? r.total_inr))}</span>
                 </div>
-                <div className="mt-1.5"><Badge tone={STATUS_TONE[rks ? RKS_TONE[statusOf(r) as RksStatus] ?? r.status : r.status] ?? 'neutral'} label={statusOf(r)} /></div>
+                <div className="mt-1.5 flex items-center gap-3">{statusBadge(r)}{mayEdit(r) && <button type="button" className="min-h-[40px] text-[13px] font-semibold text-link" onClick={() => setEditNote(r.id)}>Edit<span className="sr-only"> {r.note!.no}</span></button>}</div>
               </li>) })}
           </ul>
           <div className="sd-fit-list max-md:hidden">
@@ -604,12 +627,13 @@ export function AccountsPage() {
                   return (
                     <tr key={r.id} className="border-b border-border last:border-0 hover:bg-surface-head">
                       <td className="px-5 py-3 font-mono text-xs font-medium">
-                        {src ? <Link to={src.invoicePath} title="Open this invoice and its PDF" className="text-link hover:underline">{num}</Link> : openHere(r) ? <button type="button" title="Open this invoice and its PDF" className="text-link hover:underline" onClick={() => setOpened({ id: r.id, docType: 'sales' })}>{num}</button> : <span className="text-text">{num}</span>}
-                        <Pill tone={TYPE_TONE[typeOf(r)]} className="ml-2 align-middle">{typeOf(r)}</Pill>
+                        {r.note ? <button type="button" title="Open this debit note as a PDF" className="text-link hover:underline" onClick={() => void openNote(r.note!)}>{num}</button> : src ? <Link to={src.invoicePath} title="Open this invoice and its PDF" className="text-link hover:underline">{num}</Link> : openHere(r) ? <button type="button" title="Open this invoice and its PDF" className="text-link hover:underline" onClick={() => setOpened({ id: r.id, docType: 'sales' })}>{num}</button> : <span className="text-text">{num}</span>}
+                        <Pill tone={TYPE_TONE[typeOf(r)]} className="ml-2 align-middle">{r.note ? 'Agent Debit Note' : typeOf(r)}</Pill>
+                        {mayEdit(r) && <button type="button" className="ml-2 font-sans text-xs font-semibold text-link hover:underline" onClick={() => setEditNote(r.id)}>Edit<span className="sr-only"> {num}</span></button>}
                         {r.is_test && <span className="ml-2 rounded-badge bg-surface-head px-1.5 py-0.5 text-[9px] font-semibold uppercase text-muted">test</span>}
                       </td>
                       {show('booking') && <td className="px-3 py-3 font-mono text-xs">
-                        {src ? <Link to={src.path} className="text-link hover:underline">{src.ref}</Link> : <span className="text-muted">—</span>}
+                        {r.note?.bookings.length ? noteLinks(r.note) : src ? <Link to={src.path} className="text-link hover:underline">{src.ref}</Link> : <span className="text-muted">—</span>}
                       </td>}
                       {companyKind === 'rks' && show('containers') && <td className="whitespace-nowrap px-3 py-3 font-mono text-xs text-text">{containersOf(r) || <span className="text-muted">—</span>}</td>}
                       {show('date') && <td className="px-3 py-3 text-xs text-text-2">{fmtDate(r.invoice_date)}</td>}
@@ -619,7 +643,7 @@ export function AccountsPage() {
                       {show('total') && <td className="whitespace-nowrap px-3 py-3 text-right font-mono text-xs text-text">
                         {r.currency} {owedAmount(r.currency, signOf(r) * Number(r.grand_total ?? r.total_inr))}
                       </td>}
-                      {show('status') && <td className="px-3 py-3"><Badge tone={STATUS_TONE[rks ? RKS_TONE[statusOf(r) as RksStatus] ?? r.status : r.status] ?? 'neutral'} label={statusOf(r)} /></td>}
+                      {show('status') && <td className="px-3 py-3">{statusBadge(r)}</td>}
                       {companyKind === 'rks' && show('balance') && (
                         <td className="px-3 py-3 text-right text-xs">
                           {bal.has(r.id) ? (
@@ -637,7 +661,7 @@ export function AccountsPage() {
                       )}
                       {showDocs && <td className="px-3 py-3">{r.doc_kind === 'Proforma' && r.type === 'AR' && !r.locked_at ? <DocsMissingCell row={dm.get(r.id)} to={docsTabHref(docsMissingTarget({ ffId: r.ff_shipment_id, bookingId: r.booking_id, kinetic: false }))} /> : <span className="text-xs text-muted">—</span>}</td>}
                       {show('zoho') && <td className="px-5 py-3 text-xs">
-                        {r.zoho_invoice_id ? <Badge tone={STATUS_TONE[r.zoho_status ?? ''] ?? 'info'} label={zohoWord(r)} /> : <span className="text-muted">Not in Zoho</span>}
+                        {r.zoho_invoice_id ? <Badge tone={STATUS_TONE[r.zoho_status ?? ''] ?? 'info'} label={zohoWord(r)} /> : <span className="text-muted">{r.note ? '—' : 'Not in Zoho'}</span>}
                       </td>}
                     </tr>
                   )

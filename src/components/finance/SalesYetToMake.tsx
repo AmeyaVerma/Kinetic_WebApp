@@ -39,7 +39,7 @@ export function SalesYetToMakeCard({ rows, className = '', max = 5 }: { rows: Sa
             {shown.map((r) => { const make = !!salesNeed(r).make, then = make ? 'new=sales' : 'connect=1'; return (
               <li key={r.ref}><Link to={r.ff_id ? `/freight/${r.ff_id}?tab=invoicing&${then}` : `/nvocc/${encodeURIComponent(r.booking_ref ?? r.ref)}?tab=invoicing&${then}`} className="rkc-week-row" style={{ gridTemplateColumns: '76px minmax(0, 1fr) auto' }} title={make ? 'Make the sales invoice on this booking' : 'Connect the line invoices to the sales invoice on this booking'}>
                 <span className="rkc-week-when">Since<br />{fmtDay(r.since, true)}</span>
-                <span className="min-w-0"><span className="rkc-week-title sm:truncate">{r.ref}{r.customer ? ` · ${r.customer}` : ''}</span><span className="rkc-action-sub sm:truncate">{[what(r), r.line].filter(Boolean).join(' · ')}</span></span>
+                <span className="min-w-0"><span className="rkc-week-title">{r.ref}{r.customer ? ` · ${r.customer}` : ''}</span><span className="rkc-action-sub sm:truncate">{[what(r), r.line].filter(Boolean).join(' · ')}</span></span>
                 <span className={`rkc-pill rkc-pill-${make && r.days > 0 ? 'danger' : 'warn'}`}>{!make ? 'To connect' : r.days <= 0 ? 'Due today' : `${plural(r.days, 'day')} overdue`}</span>
               </Link></li>
             ) })}

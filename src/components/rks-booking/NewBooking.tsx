@@ -613,20 +613,6 @@ function RatesStep({ form, set }: { form: Form; set: <K extends keyof Form>(k: K
     <BkCard title="Rates" tag={<AdminOnlyTag />}>
       {!rows.length ? <p className="bk-muted text-[13px]">Add containers first, or set the rates on the booking's Rates tab after saving.</p> : (
         <>
-          <div className="mb-3 flex flex-wrap items-center gap-3">
-            <span className="bk-label">Rebate</span>
-            <div className="inline-flex overflow-hidden rounded-btn border border-line" role="radiogroup" aria-label="Rebate direction">
-              {(['from', 'to'] as const).map((d) => (
-                <button key={d} type="button" role="radio" aria-checked={rb.dir === d}
-                  className={`px-3 py-1 text-[12px] font-semibold transition-colors ${rb.dir === d ? 'bg-primary text-white' : 'text-muted hover:text-heading'}`}
-                  onClick={() => set('rebate', { ...rb, dir: d })}>{d === 'from' ? 'From' : 'To'}</button>
-              ))}
-            </div>
-            <div className="min-w-[16rem] flex-1 sm:max-w-sm">
-              <PartySearchField value={rb.party.name} roles={[]} placeholder={rb.dir === 'from' ? `${form.agent.name || 'The agent'} (the agent)` : 'Pick who gets the rebate'}
-                onSelect={(p) => set('rebate', { ...rb, party: { id: p.id, name: p.name } })} onClear={() => set('rebate', { ...rb, party: NONE })} />
-            </div>
-          </div>
           <div className="overflow-x-auto">
           <table className="min-w-[46rem] bk-table">
             <thead><tr><th>Type</th><th className="text-right">Qty</th><th className="text-right">Sell (USD)</th><th className="text-right">Buy (USD)</th><th className="text-right">Payable to line (USD)</th><th className="text-right">{rebHead} (USD)</th><th className="text-right">Incentive (USD)</th></tr></thead>

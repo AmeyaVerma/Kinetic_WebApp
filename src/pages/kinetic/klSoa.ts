@@ -10,7 +10,7 @@ export type SoaStatus = 'draft' | 'sent' | 'finalised' | 'settled'
 export interface KlSoaLine {
   id: string; booking_id: string | null; kind: 'commission' | 'freight_collect' | 'local_charge' | 'handling' | 'dnd_share' | 'manual'; side: 'Export' | 'Import'; charge: string | null; what: string
   collected: number | null; ours: number | null; agent_share: number | null; port_share: number | null; agent_due: number | null
-  src_currency: string | null; src_amount: number | null; needs_rate: string | null; red: boolean; removed: boolean; edited: boolean
+  src_currency: string | null; src_amount: number | null; needs_rate: string | null; red: boolean; removed: boolean; edited: boolean; /** the debit note this line is (SQL 4043) */ note_id?: string | null
   says: 'pending' | 'agreed' | 'disputed'; dispute: string | null; dispute_at: string | null; reply: string | null; replied_at: string | null
 }
 export interface KlSoaBooking { id: string; ref: string; date: string; side: 'Export' | 'Import'; pol: string | null; pod: string | null; terms: 'Collect' | 'Prepaid' | null; n20: number; n40: number; etd: string | null; eta: string | null; bl: string | null; closed_later: boolean }

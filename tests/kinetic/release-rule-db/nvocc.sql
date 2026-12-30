@@ -1,5 +1,7 @@
 \ir head.sql
 begin;
+-- SQL 4052 (ocean freight = the booking's sell) has its own test, payments/freight-from-sell-db.sql; off in here, where the rates are made up
+do $s$ begin if to_regprocedure('public._freight_sell_on(uuid)') is not null then execute 'create or replace function public._freight_sell_on(p_tenant uuid) returns boolean language sql stable security definer set search_path to ''public'' as ''select false'''; end if; end $s$;
 select pg_temp.pg();
 insert into pg_temp.t select 'ip', id from bookings b where tenant_id='346b813c-572d-487a-ba55-e800f04753fd' and direction='Import' and freight_terms='Prepaid' and not exists(select 1 from invoices i where i.booking_id=b.id) and not exists(select 1 from booking_milestones m where m.booking_id=b.id) and coalesce(cancelled,false)=false order by booking_ref limit 1;
 insert into pg_temp.t select 'ic', id from bookings b where tenant_id='346b813c-572d-487a-ba55-e800f04753fd' and direction='Import' and freight_terms='Collect' and not exists(select 1 from invoices i where i.booking_id=b.id and doc_kind='Tax Invoice') order by booking_ref limit 1;
