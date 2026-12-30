@@ -2,7 +2,7 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
-## (waiting for approval) Remove an uploaded TDS declaration; TDS certificates compared with the invoice
+## 30 Dec 2026: Remove an uploaded TDS declaration; TDS certificates compared with the invoice
 
 Built in Kin/Rks Dev (`kr/118`). RKS and Kinetic, freight forwarding and NVOCC.
 
