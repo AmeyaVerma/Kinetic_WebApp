@@ -118,7 +118,7 @@ export function ProfileMenu({ fedrex = false }: { fedrex?: boolean } = {}) {
               <span>Install the app{isIos() && !canPromptInstall() && <span className="block text-fs-caption font-normal text-text-muted">Tap Share, then Add to Home Screen.</span>}</span>
             </button>
           )}
-          {(!simple || mdPick) && <button role="menuitem" onClick={() => go('/me')} className={item}>My page</button>}
+          <button role="menuitem" onClick={() => go('/me')} className={item}>My page</button>
           {mdPick && <button role="menuitem" onClick={() => { mdPick.set(!mdPick.on); go('/home') }} className={item} data-testid="menu-md-view">{mdPick.on ? 'Normal view' : 'MD view'}</button>}
           {weekly && <button role="menuitem" onClick={() => go(WEEKLY_PATH)} className={item} data-testid="menu-weekly-check">Weekly check</button>}
           {putRight && <button role="menuitem" onClick={() => go(WEEKLY_PATH)} className={item} data-testid="menu-put-right">To put right</button>}
