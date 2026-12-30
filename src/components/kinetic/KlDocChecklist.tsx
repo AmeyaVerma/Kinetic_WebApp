@@ -1,3 +1,4 @@
+import { featureOn } from '../../lib/features'
 import { useEffect, useMemo, useState } from 'react'
 import { FileText } from 'lucide-react'
 import { Link, useNavigate } from 'react-router-dom'
@@ -52,6 +53,7 @@ export function klDocItems(booking: Booking, facts: KlBookingFacts): KlDocItem[]
     return [
       { key: 'hbl', label: 'House BL', docType: null, hint: 'Made here, on its own screen', auto: hblAuto },
       { key: 'can', label: 'Cargo arrival notice', docType: 'CAN', hint: 'Sent to the consignee when the vessel arrives', auto: ticked('lc_can_sent') ? 'Ticked on the Lifecycle' : null },
+      ...(featureOn('nv_freight_certificate') ? [{ key: 'freight_cert', label: 'Freight certificate', docType: null, hint: 'Made here, with the freight from the Sell', optional: true }] : []),
       { key: 'do', label: 'Delivery order', docType: 'DO', hint: 'Issued after the tax invoice is paid', auto: deliveryOrder },
       { key: 'offloading', label: 'Off loading letter', docType: 'Offloading Letter', hint: 'Only when the depot asks for one', optional: true },
       ...cargo,

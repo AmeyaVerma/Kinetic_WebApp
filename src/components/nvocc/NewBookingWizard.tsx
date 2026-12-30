@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom'
 import { Check, Plus, Trash2 } from 'lucide-react'
 import { Modal } from '../ui/Modal'
 import { DateInput } from '../ui/DateInput'
+import { OldFormNote, checkVersion } from '../../lib/appVersion'
 import { stopAtBadDate } from '../../lib/badDate'
 import { MasterPicker, type PickedMaster } from '../masters/MasterPicker'
 import { PartySearchField } from './PartySearchField'
@@ -98,8 +99,8 @@ export function NewBookingWizard({ open, onClose, onCreated, draft, fromEnquiry,
 
   // Save draft (plan part 2): the form as typed, no booking number. Rates are never kept in a draft: a draft row can be
   // read by the staff member who started it, so buy and sell must not land there (Admin re-enters them on confirm)
-  const saveDraft = async () => {
-    if (busy) return
+  const saveDraft = async (): Promise<string | null> => {
+    if (busy) return null
     const f: NvForm = { ...form, charges: [] }
     const row = {
       title: `${f.customer.name.trim() || 'New NVOCC booking'}${f.loading.name || f.destination.name ? `: ${f.loading.name || '?'} to ${f.destination.name || '?'}` : ''}`.slice(0, 160),
@@ -108,10 +109,12 @@ export function NewBookingWizard({ open, onClose, onCreated, draft, fromEnquiry,
     const res = draftId
       ? await supabase.from('rks_booking_drafts').update(row).eq('id', draftId)
       : await supabase.from('rks_booking_drafts').insert(row).select('id').single()
-    if (res.error) { setDraftMsg(`Draft not saved: ${res.error.message}`); return }
-    if (!draftId && res.data) setDraftId((res.data as { id: string }).id)
+    if (res.error) { setDraftMsg(`Draft not saved: ${res.error.message}`); return null }
+    const id = draftId || (res.data as { id: string } | null)?.id || null
+    if (!draftId && id) setDraftId(id)
     dirty.current = false
     setDraftMsg(`Draft saved. It shows on NVOCC bookings as Not yet confirmed and has no booking number yet.${f.hazardous && msds ? ' The MSDS file is not kept in a draft: attach it again before you confirm.' : ''}`)
+    return id
   }
 
   // 1730 (change 5): while Kinetic's KYC block is on, a customer with Partial or No KYC cannot get a new booking. Basics names it,
@@ -202,6 +205,7 @@ export function NewBookingWizard({ open, onClose, onCreated, draft, fromEnquiry,
       setBusy(false)
       if (out.lost) sent.current ||= JSON.stringify(form)
       setError(out.lost ? notConfirmed('Confirm booking') : `The booking is not made yet. ${out.message}`)
+      void checkVersion() // refused: perhaps this form is from before a release
       return
     }
     const dbId = out.dbId
@@ -273,6 +277,7 @@ export function NewBookingWizard({ open, onClose, onCreated, draft, fromEnquiry,
       }
     >
       <div className="bk space-y-4">
+        <OldFormNote save={saveDraft} />
         <ol ref={stepList} className="flex flex-wrap gap-4" aria-label="Steps">
           {steps.map((s, i) => (
             <li key={s} className={`bk-wizard-step ${i === step ? 'bk-wizard-on' : ''} ${i < step ? 'bk-wizard-done' : ''}`}>

@@ -12,7 +12,7 @@ Built in Kin/Rks Dev (`kr/110`, on top of `kr/109`). RKS, Kinetic and Fedrex.
 
 **Roll back:** revert the merge commit of `kr/110`, then `4061_undo.sql`.
 
-## (waiting for approval) Finance: "Not closed in Zoho"
+## 30 Dec 2026: Finance: "Not closed in Zoho"
 
 Built in Kin/Rks Dev (`kr/109`). RKS, Kinetic and Fedrex.
 
@@ -21,6 +21,37 @@ Built in Kin/Rks Dev (`kr/109`). RKS, Kinetic and Fedrex.
 **Live steps:** SQL 4060, then the website.
 
 **Roll back:** revert the merge commit of `kr/109`, then `4060_undo.sql`.
+
+## 30 Dec 2026: Freight certificate for Kinetic NVOCC imports; on the invoice's format for RKS and Kinetic
+
+Built in Kin/Rks Dev (`kr/111`). RKS and Kinetic.
+
+- **111** NVOCC import bookings make a freight certificate in the window freight forwarding has: draft, PDF, Word, issue, re-issue with the older versions kept. It stands at the arrival notice step of Lifecycle and in the More menu. The freight is the Sell the Admins entered, on Kinetic's NVOCC and freight forwarding, and is not typed over; without a Sell in USD no certificate is issued. Both use one number series.
+- The freight certificate of RKS and Kinetic is printed on the invoice's format. It gives the freight per container only: no quantity, no amount and no total, in the PDF, the Word file and the copied text. Certificates issued already stay as they are. Container sizes on it are written 20' GP.
+
+**Live steps:** SQL 4062, then the website.
+
+**Roll back:** revert the merge commit of `kr/111`, then `4062_undo.sql`.
+
+## 30 Dec 2026: The port is called Hazira
+
+Built in Kin/Rks Dev (`kr/113`). RKS and Kinetic.
+
+- **113** "Hazira Port/Surat" becomes "Hazira" in the Port master, on every freight booking (POD and FPOD), on the voyages and on bookings still in draft. The port code stays INHZA. Papers already issued and the history keep the old name.
+
+**Live steps:** SQL 4063 only; the website does not change.
+
+**Roll back:** `4063_undo.sql` puts the old name back where 4063 changed it.
+
+## 30 Dec 2026: New booking says when its form is out of date
+
+Built in Kin/Rks Dev (`kr/112`). RKS and Kinetic.
+
+- **112** A New booking window that was open during a release kept the old form: it was refused for the HBL freight terms without showing that box. The window now says that the form has been updated; "Save and refresh" keeps the draft, refreshes and opens the same draft in the new form. A draft without freight terms opens on the first step, where they are chosen. NVOCC bookings too.
+
+**Live steps:** the website only.
+
+**Roll back:** revert the merge commit of `kr/112`.
 
 ## 30 Dec 2026: ODeX's HBL Excel, filled from the HBL
 

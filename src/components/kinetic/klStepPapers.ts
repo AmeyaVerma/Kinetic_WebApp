@@ -19,6 +19,7 @@ export const IMPORT_PAPERS: StepPaper[] = [
   { step: 'lc_hbl_issued', item: 'hbl', label: 'House BL' },
   { step: 'vessel_sailed', make: 'onboard', label: 'Onboard confirmation' },
   { step: 'lc_can_sent', item: 'can', make: 'can', label: 'Cargo arrival notice' },
+  { step: 'lc_can_sent', item: 'freight_cert', label: 'Freight certificate' },
   { step: 'lc_do_released', item: 'do', make: 'do', label: 'Delivery order' },
   { step: 'lc_offloading_letter', item: 'offloading', make: 'offloading', label: 'Off-loading letter', ticks: 'both' },
 ]
