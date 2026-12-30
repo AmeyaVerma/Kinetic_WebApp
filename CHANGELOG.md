@@ -2,6 +2,16 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 30 Dec 2026: The port is called Hazira
+
+Built in Kin/Rks Dev (`kr/113`). RKS and Kinetic.
+
+- **113** "Hazira Port/Surat" becomes "Hazira" in the Port master, on every freight booking (POD and FPOD), on the voyages and on bookings still in draft. The port code stays INHZA. Papers already issued and the history keep the old name.
+
+**Live steps:** SQL 4063 only; the website does not change.
+
+**Roll back:** `4063_undo.sql` puts the old name back where 4063 changed it.
+
 ## 30 Dec 2026: New booking says when its form is out of date
 
 Built in Kin/Rks Dev (`kr/112`). RKS and Kinetic.

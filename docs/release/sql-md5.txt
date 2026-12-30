@@ -100,3 +100,5 @@ e5c73944647e8b4e1553deb2cb066aac 4057_freight_terms_needed.sql
 5d38a339c7d564d646770e8834a4be30 4058_undo.sql
 644b7081db7e7e2fffbabef551f82453 4059_odex_hbl_sheet.sql
 069ba8377ccf71e7fbf3c0708248e4d1 4059_undo.sql
+093bc227d8adcf3cd3dd0703307a29e1 4063_hazira_port_name.sql
+5bd19aa7a072fb46409dd7da88ffee6a 4063_undo.sql
