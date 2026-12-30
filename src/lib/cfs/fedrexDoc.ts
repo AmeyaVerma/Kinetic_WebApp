@@ -42,24 +42,37 @@ export function fedrexCompany(cfg: Record<string, string>, priv: Record<string, 
 const r2 = (n: number) => Math.round(n * 100) / 100
 // a stored time is UTC: its India day is printed, so a paper made after midnight does not carry yesterday's date
 const dmy = (v: string | null | undefined) => { if (!v) return ''; const d = v.length > 10 && !Number.isNaN(Date.parse(v)) ? new Date(v).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }) : v; return `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}` }
+/** Label and value pairs in two columns, without the ones that have no value: a paper never prints a dash for something nobody typed. */
+export const pairs = (list: [string, string | null | undefined][]): [string, string, string, string][] => {
+  const has = list.filter((x): x is [string, string] => !!x[1]?.trim())
+  return Array.from({ length: Math.ceil(has.length / 2) }, (_, i) => [...has[i * 2], ...(has[i * 2 + 1] ?? ['', '\u00a0'])] as [string, string, string, string])
+}
+/** "2x20', 1x40'": how sizes are written on every paper (Siddharth, 29 Dec 2026). */
+export const sizeCount = (rows: { size: string | null }[]) => { const m = new Map<string, number>(); rows.forEach((x) => { const k = (x.size ?? '').match(/^\d+/)?.[0]; if (k) m.set(k, (m.get(k) ?? 0) + 1) }); return [...m].sort(([a], [b]) => a.localeCompare(b)).map(([k, n]) => `${n}x${k}'`) }
+/** a charge name saved as "(40 ft)" prints as "(40')" */
+const feet = (t: string) => t.replace(/\b(20|40|45) ft\b/g, "$1'")
 const words = (n: number) => inWords(n).replace(/^Rupees /, '').replace(/ Only$/, '') + ' Rupees Only'
 
+const SYSTEM_MADE = 'This is a system generated document and does not need a stamp or signature.'
 /** Terms printed on every Fedrex sales document (from the Fedrex Tax Invoice they used before, kept word for word in meaning). */
 export function fedrexTerms(c: FedrexCompany): string[] {
+  // GSTIN and PAN stand under the company name: not said again here
   return [
-    `GSTIN: ${c.gstin ?? 'as per Settings'}${c.pan ? ` · PAN: ${c.pan}` : ''}${c.udyam ? ` · Udyam: ${c.udyam}` : ''}`,
+    ...(c.udyam ? [`Udyam: ${c.udyam}`] : []),
     `Payment by NEFT, RTGS, cheque or DD in favour of "${c.legalName.toUpperCase()}". Please quote the invoice number and send the payment advice to ${c.email}.`,
     'This document is not a guarantee for the delivery of container or cargo. Delivery is strictly on completion of customs and other statutory formalities.',
     'Storage is charged up to the date shown. If a container stays longer, the extra days are billed on a debit note before the NOC for gate pass.',
     `Cargo and containers shall be adequately insured against all possible risks during transportation and storage. ${c.legalName} assumes no liability in this regard.`,
     'If the invoice is not paid within the payment terms, interest at 18% p.a. may be charged from the date of the invoice.',
     'Subject to Mumbai jurisdiction.',
-    'This is a system generated document and does not need a stamp or signature.',
+    SYSTEM_MADE,
   ]
 }
+/** A credit note asks for no payment, so it carries only what is about it. */
+export const FEDREX_CREDIT_TERMS = ['The credit is set against the invoice named above. What is over is adjusted against the next payment or refunded on request.', 'Please tell us within 7 days if anything here differs from your books.', 'Subject to Mumbai jurisdiction.', SYSTEM_MADE]
 
 const bankBox = (c: FedrexCompany): [string, string][] | string =>
-  c.bankName || c.bankAccount ? [['Beneficiary', c.legalName.toUpperCase()], ['Bank', c.bankName || '-'], ['Account no.', c.bankAccount || 'as per Settings'], ['IFSC / RTGS', c.bankIfsc || '-']] : 'Bank details print once they are typed in Fedrex Settings.'
+  c.bankName || c.bankAccount ? [['Beneficiary', c.legalName.toUpperCase()], ['Bank', c.bankName], ['Account no.', c.bankAccount], ['IFSC / RTGS', c.bankIfsc]].filter(([, v]) => v) as [string, string][] : `Please ask ${c.email} for our bank details.`
 
 export interface FxLine { description: string; sac: string | null; uom?: string | null; qty: number; rate: number; amount: number; gst_rate?: number | null; cgst?: number | null; sgst?: number | null; igst?: number | null; tariff_note?: string | null }
 
@@ -73,7 +86,7 @@ export function fxLines(lines: FxLine[], mode: 'intra' | 'inter' | 'none'): RksL
     const sg = mode === 'intra' ? (has ? Number(l.sgst) : r2((amt * rate) / 200)) : 0
     const ig = mode === 'inter' ? (has ? Number(l.igst) : r2((amt * rate) / 100)) : 0
     return {
-      n: i + 1, name: l.description, sub: [l.tariff_note].filter((x): x is string => !!x && !/type the rate/i.test(x)), sac: l.sac ?? '996711', qty: Number(l.qty) || 0, uom: l.uom || 'NOS',
+      n: i + 1, name: feet(l.description), sub: [l.tariff_note].filter((x): x is string => !!x && !/type the rate/i.test(x)).map(feet), sac: l.sac ?? '996711', qty: Number(l.qty) || 0, uom: l.uom || 'NOS',
       rate: Number(l.rate) || 0, cur: null, fcRate: 0, fx: 1, taxable: amt, gstRate: rate, cgst: cg, sgst: sg, igst: ig, amount: r2(amt + cg + sg + ig),
     }
   })
@@ -107,13 +120,11 @@ function cfsBox(inv: Pick<FxInvoice, 'jo_no' | 'jo_type' | 'igm_no' | 'igm_date'
   const j = (...p: (string | null | undefined)[]) => p.filter(Boolean).join(' · ')
   return {
     title: 'Job order and cargo',
-    rows: [
-      ['CFS', j(partner?.code, partner?.operator), 'Job order', j(inv.jo_no, inv.jo_type)],
-      ['IGM no. / date', j(inv.igm_no, dmy(inv.igm_date), inv.item_no ? `item ${inv.item_no}` : ''), 'BE no. / date', j(inv.boe_no, dmy(inv.boe_date))],
-      ['BL no.', inv.bl_no ?? '', 'Vessel', inv.vessel ?? ''],
-      ['CHA', inv.cha_name ?? '', 'Shipping line', inv.line_name ?? ''],
-      ['Consignee', inv.consignee_name ?? '', 'Cargo', inv.item_desc ?? ''],
-    ] as [string, string, string, string][],
+    rows: pairs([
+      ['CFS', j(partner?.code, partner?.operator)], ['Job order', j(inv.jo_no, inv.jo_type)],
+      ['IGM no. / date', j(inv.igm_no, dmy(inv.igm_date), inv.item_no ? `item ${inv.item_no}` : '')], ['BE no. / date', j(inv.boe_no, dmy(inv.boe_date))],
+      ['BL no.', inv.bl_no], ['Vessel', inv.vessel], ['CHA', inv.cha_name], ['Shipping line', inv.line_name], ['Consignee', inv.consignee_name], ['Cargo', inv.item_desc],
+    ]),
   }
 }
 
@@ -121,7 +132,7 @@ function contTable(conts: FxCont[]): RksDoc['table'] {
   if (!conts.length) return null
   return {
     title: 'Containers',
-    cols: [{ label: '#', w: 16 }, { label: 'Container', w: 70 }, { label: 'Size', w: 30 }, { label: 'Cargo', w: 36 }, { label: 'Scan', w: 40 }, { label: 'Exam', w: 52 }, { label: 'Weight', w: 44, right: true },
+    cols: [{ label: '#', w: 16 }, { label: 'Container', w: 70 }, { label: 'Size', w: 30 }, { label: 'Cargo', w: 36 }, { label: 'Scan', w: 40 }, { label: 'Exam', w: 52 }, { label: 'Gross wt (kg)', w: 56, right: true },
       { label: 'Gate in', w: 48 }, { label: 'Storage from', w: 52 }, { label: 'Storage to', w: 50 }, { label: 'Days', w: 0, right: true }],
     rows: conts.map((c, i) => [String(i + 1), c.container_no, c.size ?? '', c.cargo ?? '', c.scan_type ?? '', c.examine ?? '', c.weight != null ? Number(c.weight).toLocaleString('en-IN') : '', dmy(c.gate_in), dmy(c.storage_from), dmy(c.storage_to), c.total_days != null ? String(c.total_days) : '']),
   }
@@ -132,8 +143,8 @@ export const CONTS_ON_PAGE_1 = 10
 function withConts(box: { title: string; rows: [string, string, string, string][] }, conts: FxCont[]): Pick<RksDoc, 'box' | 'table' | 'annex'> {
   const t = contTable(conts)
   if (conts.length <= CONTS_ON_PAGE_1) return { box, table: t }
-  const m = new Map<string, number>(); conts.forEach((c) => m.set(c.size || 'no size', (m.get(c.size || 'no size') ?? 0) + 1))
-  return { box: { ...box, rows: [...box.rows, ['Containers', [...m].map(([s, n]) => `${n} × ${s}`).join(', '), 'Container list', 'On the last page' + (conts.length > 46 ? 's' : '')]] }, table: null, annex: t }
+  const m = new Map<string, number>(); conts.forEach((c) => { const k = c.size ? c.size.replace(/^(\d+)/, "$1'") : 'no size'; m.set(k, (m.get(k) ?? 0) + 1) })
+  return { box: { ...box, rows: [...box.rows, ['Containers', [...m].map(([s, n]) => `${n}x${s}`).join(', '), 'Container list', 'On the last page' + (conts.length > 46 ? 's' : '')]] }, table: null, annex: t }
 }
 
 function companyBlock(c: FedrexCompany): RksDoc['company'] {
@@ -195,8 +206,8 @@ export function fedrexNoteDoc(n: FxNote, lines: FxLine[], against: { invoice_no:
     taxType: taxOf(n.gst_mode), currency: 'INR', lines: ls, remarks: [n.remarks].filter((x): x is string => !!x), summary: fxSummary(ls),
     totals: { taxable: Number(n.amount), cgst: Number(n.cgst), sgst: Number(n.sgst), igst: Number(n.igst), roundOff: 0, grand: Number(n.total) },
     totalLabel: cn ? 'Total credit (INR)' : 'Total debit (INR)', chip: cn ? 'Credit note: reduces the amount the customer owes us' : 'Debit note: adds to the amount the customer owes us',
-    words: words(Number(n.total)), bankTitle: 'Bank details for remittance', bank: cn ? 'The credit is adjusted against the next payment or refunded on request.' : bankBox(c),
-    terms: fedrexTerms(c), footLeft: null, palette: FEDREX_PALETTE, logoSize: FEDREX_LOGO_SIZE,
+    words: words(Number(n.total)), bankTitle: cn ? 'How it is given' : 'Bank details for remittance', bank: cn ? `Set against ${against?.invoice_no ?? 'your account'}.` : bankBox(c),
+    terms: cn ? FEDREX_CREDIT_TERMS : fedrexTerms(c), footLeft: null, palette: FEDREX_PALETTE, logoSize: FEDREX_LOGO_SIZE,
   }
 }
 
@@ -221,9 +232,9 @@ export function fedrexBillDoc(b: FxBill, lines: FxBillLine[], v: FxVendor | null
     title: 'PURCHASE INVOICE', sub: 'Vendor bill entry, for internal record', watermark: b.status === 'rejected' ? 'REJECTED' : null,
     company: companyBlock(c),
     partyLabel: 'Bill from (vendor)', party: { name: b.vendor_name, address: v?.address ?? '', gstin: v?.gstin ?? null, state: v?.state ?? null, stateCode: code },
-    detailsLabel: 'Purchase details', details: ([['Vendor inv. no.', b.bill_no], ['Bill date', dmy(b.bill_date)], ['Due date', dmy(b.due_date)], ['Status', status], ['Job order', jo?.jo_no ?? '']] as [string, string][]).filter(([, x]) => x),
+    detailsLabel: 'Purchase details', details: ([['Vendor inv. no.', b.bill_no], ['Bill date', dmy(b.bill_date)], ['Due date', dmy(b.due_date)], ['Status', status]] as [string, string][]).filter(([, x]) => x),
     docLabel: 'Vendor inv. no.', docNo: b.bill_no, note: b.description || null,
-    ship: null, box: jo ? { title: 'Job order', rows: [['CFS', partner?.code ?? '', 'Job order', jo.jo_no ?? ''], ['BL no.', jo.bl_no ?? '', 'IGM no.', jo.igm_no ?? ''], ['Consignee', jo.consignee_name ?? '', 'Vessel', jo.vessel ?? '']] } : null, table: null,
+    ship: null, box: jo ? { title: 'Job order', rows: pairs([['CFS', partner?.code], ['Job order', jo.jo_no], ['BL no.', jo.bl_no], ['IGM no.', jo.igm_no], ['Consignee', jo.consignee_name], ['Vessel', jo.vessel]]) } : null, table: null,
     taxType: taxOf(b.gst_mode), currency: 'INR', lines: ls, remarks: [], summary: fxSummary(ls),
     totals: { taxable: Number(b.subtotal), cgst: Number(b.cgst), sgst: Number(b.sgst), igst: Number(b.igst), roundOff: 0, grand: Number(b.total) },
     totalLabel: tdsAmt > 0 ? 'Invoice total (INR)' : 'Total payable (INR)', chip: 'Purchase: amount we owe the vendor',
@@ -276,10 +287,10 @@ export function fedrexNocDoc(n: FxNoc, rows: FxNocRow[], o: { jo_no: string; jo_
     company: companyBlock(c), docNo: n.noc_no ?? '',
     left: { label: 'To the CFS', name: partner ? `${partner.code} CFS` : '', lines: [partner?.operator ?? '', partner?.address ?? ''] },
     right: { label: 'NOC details', rows: [['NOC no.', n.noc_no ?? ''], ['Date', dmy(n.noc_at)], ['Job order', [o.jo_no, o.jo_type].filter(Boolean).join(' · ')], ...(o.lot_no ? [['Lot', `${o.lot_no}${o.lot_packages != null ? ` · ${o.lot_packages} packages` : ''}`] as [string, string]] : [])] },
-    box: { title: 'Cargo and customs', rows: [
-      ['IGM / item', [n.igm_no, n.item_no].filter(Boolean).join(' / '), 'BL no.', n.bl_no ?? ''], ['Bill of Entry', on(n.boe_no, n.boe_date), 'Out of Charge', on(n.ooc_no, n.ooc_date)],
-      ['Delivery Order', on(n.do_no, n.do_date), 'DO valid to', dmy(n.do_validity)], ['Consignee', n.consignee ?? '', 'CHA', n.cha ?? ''], ['Shipping line', n.line ?? '', 'Vessel', n.vessel ?? ''],
-      ['Cargo', n.cargo_desc ?? '', 'On the BL', [n.bl_packages != null ? `${n.bl_packages} packages` : '', n.bl_weight != null ? `${kg(n.bl_weight)} kg` : ''].filter(Boolean).join(', ')]] },
+    box: { title: 'Cargo and customs', rows: pairs([
+      ['BL no.', n.bl_no], ['IGM / item', [n.igm_no, n.item_no].filter(Boolean).join(' / ')], ['Bill of Entry', on(n.boe_no, n.boe_date)], ['Out of Charge', on(n.ooc_no, n.ooc_date)],
+      ['Delivery Order', on(n.do_no, n.do_date)], ['DO valid to', dmy(n.do_validity)], ['Consignee', n.consignee], ['CHA', n.cha], ['Shipping line', n.line], ['Vessel', n.vessel],
+      ['Cargo', n.cargo_desc], ['On the BL', [n.bl_packages != null ? `${n.bl_packages} packages` : '', n.bl_weight != null ? `${kg(n.bl_weight)} kg gross` : ''].filter(Boolean).join(', ')]]) },
     table: { title: o.loose ? 'Containers the cargo came in' : 'Containers', cols: [{ label: '#', w: 4 }, { label: 'Container', w: 19 }, { label: 'Size', w: 9 }, { label: 'Vehicle no.', w: 19 }, { label: 'CFS IN', w: 14 }, { label: 'Packages', w: 13, right: true }, { label: 'Gross weight (kg)', w: 18, right: true }],
       rows: rows.map((r, i) => [String(i + 1), r.container_no, r.size ?? '', o.loose ? '' : r.vehicle_no ?? '', dmy(r.cfs_in_at), r.packages != null ? String(r.packages) : '', kg(r.gross_weight)]),
       total: rows.length > 1 ? ['', `${rows.length} containers`, '', '', '', pk != null ? String(pk) : '', kg(plus(rows.map((r) => r.gross_weight)))] : null },
@@ -292,21 +303,19 @@ export function fedrexNocDoc(n: FxNoc, rows: FxNocRow[], o: { jo_no: string; jo_
 
 /** Whom the DRT letter goes to, as on every one of Fedrex's own letters. */
 const CONCOR = ['CONTAINER CORPORATION OF INDIA LIMITED,', 'CONTAINER FREIGHT STATION, DRONAGIRI RAIL', 'TERMINALS, SECTOR-2, PLOT NO. 33,34,35', 'NAVI MUMBAI - 400707']
-/** "01x20 & 02x40" */
-export const boxCount = (rows: { size: string | null }[]) => { const big = rows.filter((r) => /^4/.test(r.size ?? '')).length; return [[rows.length - big, 20], [big, 40]].filter(([n]) => n).map(([n, s]) => `${String(n).padStart(2, '0')}x${s}`).join(' & ') }
 /** NOC to DRT: the letter to CONCOR in Fedrex's own words (Sandesh, 27 Dec 2026). A TYPE column comes only when a box is not a plain one, as in the file. */
 export function fedrexDrtNoc(n: FxNoc, rows: (FxNocRow & { cargo?: string | null })[], o: { jo_type: string; destuff: boolean; lot_no?: number | null; lot_packages?: number | null }, c: FedrexCompany): FxLetter {
   const kind = (r: FxNocRow & { cargo?: string | null }) => (r.cargo && !/^general$/i.test(r.cargo) ? r.cargo.toUpperCase() : (/(RF|OT|FR|TK)$/i.exec(r.size ?? '')?.[1] ?? '').toUpperCase())
   const typed = rows.some(kind); const day = dmy(n.valid_to)
   return {
     title: 'NOC', docNo: n.noc_no ?? '', watermark: n.cancelled_at ? 'CANCELLED' : null,
-    company: { legalName: 'Fedrex Terminals', lines: [c.headOffice, c.regOffice, `E-Mail: ${c.email}`, [c.pan ? `PAN No: ${c.pan}` : '', c.gstin ? `GSTIN NO: ${c.gstin}` : ''].filter(Boolean).join('   ')].filter(Boolean), logoUrl: c.logoUrl },
-    date: dmy(n.noc_at), to: CONCOR, subject: { bl: n.bl_no ?? '', boxes: boxCount(rows), how: o.destuff ? 'Destuff' : 'Loaded' },
+    company: c.phone ? companyBlock(c) : { ...companyBlock(c), addressLines: [c.headOffice, c.regOffice, `E-mail: ${c.email}`] }, palette: FEDREX_PALETTE, logoSize: FEDREX_LOGO_SIZE,
+    date: dmy(n.noc_at), to: CONCOR, subject: { bl: n.bl_no ?? '', boxes: sizeCount(rows).join(' & '), how: o.destuff ? 'Destuff' : 'Loaded' },
     customer: o.jo_type === 'DPD' ? 'DPD CUSTOMER' : o.jo_type === 'Non-DPD' ? 'NON DPD CUSTOMER' : null,
     facts: [['Consignee', n.consignee ?? ''], ['CHA', n.cha ?? ''], ['BOE NO', [n.boe_no, n.boe_date ? `Date: ${dmy(n.boe_date)}` : ''].filter(Boolean).join('     ')], ...(o.lot_no ? [['Lot', `${o.lot_no}${o.lot_packages != null ? `, ${o.lot_packages} packages` : ''}`] as [string, string]] : [])],
     body: ['With reference to the above subject, we request you to please release above shipment to CHA or Consignee', 'Please Release the below container number against subject BL'],
     validTo: day, time: '23.55hrs', ask: 'Please allow gate pass till',
-    cols: ['SR NO', 'CONTAINER NO', 'CONT SIZE', ...(typed ? ['TYPE'] : [])], rows: rows.map((r, i) => [String(i + 1), r.container_no, (r.size ?? '').match(/^\d+/)?.[0] ?? '', ...(typed ? [kind(r) || 'GEN'] : [])]), prepared: n.prepared_by,
+    cols: ['SR NO', 'CONTAINER NO', 'CONT SIZE', ...(typed ? ['TYPE'] : [])], rows: rows.map((r, i) => [String(i + 1), r.container_no, (r.size ?? '').match(/^\d+/)?.[0].concat("'") ?? '', ...(typed ? [kind(r) || 'GEN'] : [])]), prepared: n.prepared_by,
   }
 }
 
@@ -320,16 +329,16 @@ export interface FxJobBox { container_no: string; size: string | null; cargo: st
 export function fedrexJobOrderDoc(j: FxJob, boxes: FxJobBox[], c: FedrexCompany, partner: FxPartner | undefined, preparedBy: string | null): FxPaper {
   const how = (t: string | null) => (t === 'destuff' ? 'Destuff in CFS' : t === 'loaded' ? 'Loaded' : '')
   const big = boxes.filter((b) => /^4/.test(b.size ?? '')).length
+  const hows = boxes.map((b) => how(b.delivery_type ?? j.delivery_type)); const mixed = new Set(hows).size > 1
   return {
     title: 'JOB ORDER', sub: j.jo_type === 'Enbloc' ? 'Enbloc movement, port to CFS' : `${j.jo_type} movement, port to CFS`, watermark: null, company: companyBlock(c), docNo: j.jo_no,
     left: { label: 'To the CFS', name: partner ? `${partner.code} CFS` : '', lines: [partner?.operator ?? '', partner?.address ?? ''] },
-    right: { label: 'Job order details', rows: [['Job order no.', j.jo_no], ['Date', dmy(j.created_at)], ['Type', j.jo_type], [j.bl_no ? 'BL no.' : 'EDI ref.', j.bl_no || j.edi_ref || ''], ['Boxes', `${boxes.length} (${boxes.length - big} x 20, ${big} x 40), ${boxes.length + big} TEU`]] },
-    box: { title: 'Shipment', rows: [
-      ['Vessel / voyage', [j.vessel, j.voyage].filter(Boolean).join(' / '), 'ETA', dmy(j.eta)], ['IGM no. / date', on(j.igm_no, j.igm_date), 'Item no.', j.item_no ?? ''], ['Shipping line', j.line ?? '', 'Terminal', j.port_of_discharge ?? ''],
-      ['Consignee', j.consignee ?? '', 'CHA', j.cha ?? ''], ['Port of loading', j.port_of_loading ?? '', 'Cargo', j.cargo_desc ?? ''], ['Packages', j.packages != null ? String(j.packages) : '', 'Gross weight', j.weight != null ? `${kg(j.weight)} kg` : ''],
-      ['Delivery', how(j.delivery_type), 'Given', j.delivery === 'partial' ? 'In lots' : 'In full']] },
-    table: { title: 'Containers', cols: [{ label: '#', w: 4 }, { label: 'Container', w: 19 }, { label: 'Size', w: 9 }, { label: 'Cargo', w: 16 }, { label: 'Seal no.', w: 15 }, { label: 'Packages', w: 11, right: true }, { label: 'Weight (kg)', w: 13, right: true }, { label: 'Delivery', w: 15 }],
-      rows: boxes.map((b, i) => [String(i + 1), b.container_no, b.size ?? '', b.cargo ?? '', b.seal_no ?? '', b.packages != null ? String(b.packages) : '', kg(b.weight), how(b.delivery_type ?? j.delivery_type)]),
+    right: { label: 'Job order details', rows: [['Job order no.', j.jo_no], ['Date', dmy(j.created_at)], [j.bl_no ? 'BL no.' : 'EDI ref.', j.bl_no || j.edi_ref || ''], ['Containers', boxes.length ? `${sizeCount(boxes).join(', ')} · ${boxes.length + big} TEU` : ''], ['Delivery', [mixed ? 'See the list' : hows[0] ?? how(j.delivery_type), j.delivery === 'partial' ? 'in lots' : 'in full'].filter(Boolean).join(', ')]] },
+    box: { title: 'Shipment', rows: pairs([
+      ['Vessel / voyage', [j.vessel, j.voyage].filter(Boolean).join(' / ')], ['ETA', dmy(j.eta)], ['IGM no. / date', on(j.igm_no, j.igm_date)], ['Item no.', j.item_no], ['Port of loading', j.port_of_loading], ['Terminal', j.port_of_discharge],
+      ['Shipping line', j.line], ['Consignee', j.consignee], ['CHA', j.cha], ['Cargo', j.cargo_desc], ['Packages', j.packages != null ? String(j.packages) : ''], ['Gross weight', j.weight != null ? `${kg(j.weight)} kg` : '']]) },
+    table: { title: 'Containers', cols: [{ label: '#', w: 4 }, { label: 'Container', w: 19 }, { label: 'Size', w: 9 }, { label: 'Cargo', w: 16 }, { label: 'Seal no.', w: 15 }, { label: 'Packages', w: 11, right: true }, { label: 'Gross weight (kg)', w: 15, right: true }, { label: 'Delivery', w: 15 }],
+      rows: boxes.map((b, i) => [String(i + 1), b.container_no, b.size ?? '', b.cargo ?? '', b.seal_no ?? '', b.packages != null ? String(b.packages) : '', kg(b.weight), mixed ? hows[i] : '']),
       total: boxes.length > 1 ? ['', `${boxes.length} containers`, '', '', '', String(plus(boxes.map((b) => b.packages)) ?? ''), kg(plus(boxes.map((b) => b.weight))), ''] : null },
     text: ['Please move the containers above from the port to your CFS and confirm the CFS IN date and weight of each. Tell us at once of any damage, seal difference or customs hold.'],
     sign: [`For ${c.legalName}${preparedBy ? ` (prepared by ${preparedBy})` : ''}`, `For ${partner?.code ?? 'the'} CFS, received by, name and date`], terms: [], palette: FEDREX_PALETTE, logoSize: FEDREX_LOGO_SIZE,
@@ -342,9 +351,9 @@ export function fedrexNoticeDoc(n: { stage: number; date: string; to: { label: s
   return {
     title: 'NOTICE: CARGO NOT CLEARED', sub: `${nth} notice, ${n.stage} days in the CFS`, watermark: null, company: companyBlock(c), docNo: `${j.jo_no}/N${n.stage}`,
     left: { label: n.to.label, name: n.to.name, lines: n.to.lines },
-    right: { label: 'Notice details', rows: [['Notice no.', `${j.jo_no}/N${n.stage}`], ['Date', dmy(n.date)], ['CFS', partner ? `${partner.code} CFS` : ''], ['Boxes', String(rows.length)]] },
-    box: { title: 'Shipment', rows: [['BL no.', j.bl_no || j.edi_ref || '', 'IGM / item', [on(j.igm_no, j.igm_date), j.item_no].filter(Boolean).join(' / ')], ['Consignee', j.consignee ?? '', 'CHA', j.cha ?? ''], ['Shipping line', j.line ?? '', 'Vessel / voyage', [j.vessel, j.voyage].filter(Boolean).join(' / ')], ['Cargo', j.cargo_desc ?? '', '', '']] },
-    table: { title: 'Containers', cols: [{ label: '#', w: 4 }, { label: 'Container', w: 22 }, { label: 'Size', w: 10 }, { label: 'CFS IN', w: 16 }, { label: 'Day of stay', w: 14, right: true }, { label: 'Packages', w: 14, right: true }, { label: 'Weight (kg)', w: 16, right: true }],
+    right: { label: 'Notice details', rows: [['Notice no.', `${j.jo_no}/N${n.stage}`], ['Date', dmy(n.date)], ['CFS', [partner ? `${partner.code} CFS` : '', partner?.address].filter(Boolean).join(', ')], ['Containers', sizeCount(rows).join(', ')]] },
+    box: { title: 'Shipment', rows: pairs([['BL no.', j.bl_no || j.edi_ref], ['IGM / item', [on(j.igm_no, j.igm_date), j.item_no].filter(Boolean).join(' / ')], ['Consignee', j.consignee], ['CHA', j.cha], ['Shipping line', j.line], ['Vessel / voyage', [j.vessel, j.voyage].filter(Boolean).join(' / ')], ['Cargo', j.cargo_desc]]) },
+    table: { title: 'Containers', cols: [{ label: '#', w: 4 }, { label: 'Container', w: 22 }, { label: 'Size', w: 10 }, { label: 'CFS IN', w: 16 }, { label: 'Day of stay', w: 14, right: true }, { label: 'Packages', w: 14, right: true }, { label: 'Gross weight (kg)', w: 17, right: true }],
       rows: rows.map((r, i) => [String(i + 1), r.container_no, r.size ?? '', dmy(r.cfs_in_date), String(r.day), r.packages != null ? String(r.packages) : '', kg(r.weight)]), total: null },
     text: [`The container${one ? '' : 's'} above ${one ? 'is' : 'are'} lying in the CFS and ${one ? 'has' : 'have'} not been cleared and taken delivery of. Please file the Bill of Entry if it is not filed, pay the duty and the CFS charges, and take delivery within 7 days of this notice.`,
       'Storage and other charges go on until the day of delivery.',
@@ -361,24 +370,24 @@ export function fedrexAdvanceDoc(a: Advance, of: string | null, cust: { gstin: s
   return {
     title: back ? 'REFUND VOUCHER' : a.kind === 'deposit' ? 'DEPOSIT RECEIPT' : 'ADVANCE RECEIPT', sub: 'Original for customer', watermark: a.voided_at ? 'VOID' : null, company: companyBlock(c), docNo: a.adv_no,
     left: { label: back ? 'Paid to' : 'Received from', name: a.customer_name, lines: [cust?.address ?? '', cust?.gstin ? `GSTIN ${cust.gstin}` : ''].filter(Boolean) },
-    right: { label: 'Details', rows: [['Number', a.adv_no], ['Date', dmy(a.received_on)], ...(of ? [['Given back from', of] as [string, string]] : [])] },
-    box: { title: 'Payment', rows: [['Mode', a.mode, 'UTR / reference', a.reference], ...(a.note ? [['Note', a.note, '', ''] as [string, string, string, string]] : [])] },
-    table: { title: 'Amount', cols: [{ label: 'Description', w: 70 }, { label: 'Amount (INR)', w: 30, right: true }], rows: [[back ? `Refund of ${of ?? 'advance'}` : a.kind === 'deposit' ? 'Deposit for CFS services' : 'Advance for CFS services', money2(amount)]], total: ['Total', money2(amount)] },
-    text: [words(amount), back ? 'The amount above was paid back from the advance or deposit named here.' : 'The amount above is kept for this customer and will be set against its invoices. What is not used is given back on request.'],
-    sign: [`For ${c.legalName}${a.created_by_name ? ` (prepared by ${a.created_by_name})` : ''}`], terms: ['This is not a tax invoice.', ...(back ? [] : ['Valid only once the payment is credited to our bank account.']), 'Subject to Mumbai jurisdiction.'], palette: FEDREX_PALETTE, logoSize: FEDREX_LOGO_SIZE,
+    right: { label: back ? 'Voucher details' : 'Receipt details', rows: [[back ? 'Voucher no.' : 'Receipt no.', a.adv_no], ['Date', dmy(a.received_on)], ['Given back from', of ?? ''], ['Mode', a.mode], ['UTR / reference', a.reference], ['Note', a.note ?? '']] },
+    box: null,
+    table: { title: 'Amount', cols: [{ label: 'Description', w: 70 }, { label: 'Amount (INR)', w: 30, right: true }], rows: [[back ? `Refund of ${of ?? 'advance'}` : a.kind === 'deposit' ? 'Deposit for CFS services' : 'Advance for CFS services', money2(amount)]], total: null },
+    text: [`Amount in words: ${words(amount)}`, back ? 'The amount above was paid back from the advance or deposit named here.' : 'The amount above is kept for this customer and will be set against its invoices. What is not used is given back on request.'],
+    sign: back ? [`For ${c.legalName}`, 'Received by, name and date'] : [], terms: ['This is not a tax invoice.', ...(back ? [] : ['Valid only once the payment is credited to our bank account.']), 'Subject to Mumbai jurisdiction.', ...(back ? [] : [SYSTEM_MADE])], palette: FEDREX_PALETTE, logoSize: FEDREX_LOGO_SIZE,
   }
 }
 
 /** Statement of account from a customer's ledger, written for the customer. */
 export function fedrexLedgerDoc(l: { name: string; gstin: string | null; from: string; to: string; opening: string; rows: string[][]; debit: string; credit: string; closing: string; meaning: string }, c: FedrexCompany): FxPaper {
   return {
-    title: 'STATEMENT OF ACCOUNT', sub: `${dmy(l.from)} to ${dmy(l.to)}`, watermark: null, company: companyBlock(c), docNo: l.name,
+    title: 'STATEMENT OF ACCOUNT', sub: 'All amounts in INR', watermark: null, company: companyBlock(c), docNo: l.name,
     left: { label: 'Customer', name: l.name, lines: l.gstin ? [`GSTIN ${l.gstin}`] : [] },
-    right: { label: 'Period', rows: [['From', dmy(l.from)], ['To', dmy(l.to)], ['Closing balance', l.closing]] },
-    box: { title: 'Balance', rows: [['Opening', l.opening, 'Closing', l.closing]] },
-    table: { title: 'Amounts in INR', cols: [{ label: 'Date', w: 11 }, { label: 'Type', w: 13 }, { label: 'Reference', w: 20 }, { label: 'Details', w: 20 }, { label: 'Debit', w: 11, right: true }, { label: 'Credit', w: 11, right: true }, { label: 'Balance', w: 14, right: true }],
+    right: { label: 'Statement details', rows: [['Period', `${dmy(l.from)} to ${dmy(l.to)}`], ['Closing balance', l.closing]], strong: l.closing },
+    box: null,
+    table: { title: 'Entries', cols: [{ label: 'Date', w: 11 }, { label: 'Type', w: 13 }, { label: 'Reference', w: 20 }, { label: 'Details', w: 20 }, { label: 'Debit', w: 11, right: true }, { label: 'Credit', w: 11, right: true }, { label: 'Balance', w: 14, right: true }],
       rows: [['', '', 'Opening balance', '', '', '', l.opening], ...l.rows], total: ['', '', 'Closing balance', '', l.debit, l.credit, l.closing] },
     text: [l.meaning, 'Dr: amount payable to us. Cr: money we hold for the customer.'],
-    sign: [`For ${c.legalName}`], terms: ['Please tell us within 7 days if anything here differs from your books.', 'Subject to Mumbai jurisdiction.'], palette: FEDREX_PALETTE, logoSize: FEDREX_LOGO_SIZE,
+    sign: [], terms: ['Please tell us within 7 days if anything here differs from your books.', 'Subject to Mumbai jurisdiction.', SYSTEM_MADE], palette: FEDREX_PALETTE, logoSize: FEDREX_LOGO_SIZE,
   }
 }

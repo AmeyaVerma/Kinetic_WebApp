@@ -92,7 +92,7 @@ export function Pills<T extends string>({ items, value, onChange }: { items: { k
 /** Excel and PDF of one list. Numbers stay numbers in Excel; the PDF prints rupees with commas and paise. `money` says which columns are rupees when the heading does not. */
 export function ExportBar({ name, headers, rows, money, title = name }: { name: string; headers: string[]; rows: (string | number | null | undefined)[][]; money?: number[]; title?: string }) {
   const { cfs } = useCfsUi()
-  const sub = `Fedrex Terminals · ${cfs === 'all' ? 'All CFS' : `${cfs} CFS`} · ${rows.length} row${rows.length === 1 ? '' : 's'} · ${fmtDate(todayIso())}`
+  const sub = `${cfs === 'all' ? 'All CFS' : `${cfs} CFS`} · ${rows.length} row${rows.length === 1 ? '' : 's'} · ${fmtDate(todayIso())}`
   const head = title.replace(/^fedrex-/, '').replace(/-/g, ' ').replace(/^./, (x) => x.toUpperCase())
   return (
     <>
