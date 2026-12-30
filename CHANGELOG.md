@@ -2,7 +2,7 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
-## (waiting for approval) Freight certificate: a right of its own, and a button on the Overview
+## 30 Dec 2026: Freight certificate: a right of its own, and a button on the Overview
 
 Built in Kin/Rks Dev (`kr/122`). RKS and Kinetic, freight forwarding and NVOCC.
 
