@@ -107,7 +107,7 @@ export function MdHome({ err, ready, live, all, free, owed, collected }: { err: 
       <DocDropCard />
       <ProfitCards />
 
-      <div className="m-stagger grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-[1.15fr_1fr_1fr]" data-testid="md-first-row">
+      <div className="m-stagger grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3" data-testid="md-first-row">
         <Card title={<Counted n={asks?.length}>Proformas for your decision</Counted>} right={<Link className="ops-link" to="/invoice-approvals">Invoicing</Link>}>
           {asks === undefined ? <MdWait /> : asks === null ? <MdNote bad>The proformas could not be read just now. Reload to try again.</MdNote>
             : !asks.length ? <MdNote>No proforma waits for you.</MdNote>
@@ -126,7 +126,7 @@ export function MdHome({ err, ready, live, all, free, owed, collected }: { err: 
         </Card>
       </div>
 
-      <div className="m-stagger grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3" data-testid="md-second-row">
+      <div className="m-stagger grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3" data-testid="md-second-row">
         <Card title="Needs you today">
           {report === undefined || !ready ? <MdWait /> : <>
             {!report && <MdNote bad>What is urgent could not be read just now. Reload to try again.</MdNote>}
@@ -153,7 +153,7 @@ export function MdHome({ err, ready, live, all, free, owed, collected }: { err: 
         </Card>}
       </div>
 
-      {extra.includes('freight') && <div className="m-stagger grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3"><MdFreightCard /></div>}
+      {extra.includes('freight') && <div className="m-stagger grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3"><MdFreightCard /></div>}
       <HomeSection id="due" title="Due before arrival" lay="pairs" parts={[
         !!toMake?.length && { key: 'tomake', n: toMake.length, node: <SalesYetToMakeCard rows={toMake} /> },
         freightDue !== null && { key: 'freight', n: freightDue?.rows.length, done: freightDue && !freightDue.rows.length ? { text: 'Freight invoices: all raised', note: freightDue.noEta ? `${plural(freightDue.noEta, 'booking')} with no ETA at POD not checked yet` : undefined } : null, node: <FreightNotRaisedCard data={freightDue} compact allTo="/freight?view=freightdue" /> },

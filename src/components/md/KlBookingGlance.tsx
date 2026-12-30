@@ -87,7 +87,7 @@ function Glance({ id }: { id: string }) {
   return (
     <OpsPage title={m.ref} sub={[m.customer || 'Customer not set', `${m.pol || 'POL'} → ${m.final || m.pod || 'POD'}`, m.vessel, m.boxes || (m.qty ? `${m.qty} × ${m.size ?? 'containers'}` : '')].filter(Boolean).join(' · ')} actions={actions}>
       <Bk><div className="bk-card bkt !pt-2" data-testid="glance-voyage"><p className="text-[13px] font-semibold text-text">{g.status}{`, ${klKind(g)}`}</p><KlVoyage b={{ dbId: id, cancelled: g.cancelled }} g={g} onHold={g.held} /></div></Bk>
-      <div className="mt-3 grid grid-cols-1 items-start gap-3 md:grid-cols-2 xl:grid-cols-3" data-testid="kl-booking-glance">
+      <div className="g12-fit mt-4 grid grid-cols-1" data-testid="kl-booking-glance">
         <Card title="Papers">
           <MdFacts>
             {g.hbl.length ? hblWords(g).map((h) => <MdFact key={h.no} k="House BL"><span className="text-right">{h.no}<span className="block text-[12px] text-text-muted">{h.is}</span></span></MdFact>) : <MdFact k="House BL">{none('Not made in the ERP')}</MdFact>}
@@ -121,8 +121,8 @@ function Glance({ id }: { id: string }) {
           </MdFacts>
         </Card>
       </div>
-      <div className="mt-3"><InvoiceMatch booking={id} again={again} noFreight={!!g.agent_collects} onOpen={setDoc} /></div>
-      <div className="mt-3"><KlReleaseGate key={again} bookingId={id} bookingRef={m.ref} onChanged={changed} /></div>
+      <div className="mt-4"><InvoiceMatch booking={id} again={again} noFreight={!!g.agent_collects} onOpen={setDoc} /></div>
+      <div className="mt-4"><KlReleaseGate key={again} bookingId={id} bookingRef={m.ref} onChanged={changed} /></div>
       {g.passes[0] && <p className="mt-2 text-[12px] text-text-muted">Last pass: {g.passes[0].what} by {g.passes[0].by}, {shortDay(g.passes[0].on, g.today)}</p>}
       <DocPdf doc={doc} onClose={() => setDoc(null)} />
     </OpsPage>

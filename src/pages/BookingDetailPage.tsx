@@ -625,12 +625,10 @@ function KlNvoccTabs({ booking, tab: raw, setTab, allocated, setBoxCount, entrie
         {tab === 'overview' && (
           <div className="space-y-4">
             {top ? (
-              <div className="grid items-start gap-4 lg:grid-cols-2">
+              <div className="g12-fit grid">
                 <KlLeftCard g={top.glance} may={top.may} go={setTab} onHold={top.onHold} />
-                <div className="space-y-4">
-                  <KlPapersCard g={top.glance} hblNo={booking.hblNo} onOpen={tabs.some((t) => t.key === 'documents') ? () => setTab('documents') : undefined} />
-                  <KlNvRatesCard key={booking.dbId} booking={booking} locked={locked} onMore={() => setTab('rates')} />
-                </div>
+                <KlPapersCard g={top.glance} hblNo={booking.hblNo} onOpen={tabs.some((t) => t.key === 'documents') ? () => setTab('documents') : undefined} />
+                <KlNvRatesCard key={booking.dbId} booking={booking} locked={locked} onMore={() => setTab('rates')} />
               </div>
             ) : booking.dbId && <KlStageLine bookingId={booking.dbId} version={entries.length} />}
             <NvCertOnOverview booking={booking} />

@@ -151,7 +151,7 @@ export function FinancePage() {
     return (
       <div className="flex flex-col gap-4 lg:flex-row lg:gap-7" data-testid="finance-section">
         <RksFinanceNav show={show} admin={full} />
-        <div className="min-w-0 flex-1 space-y-5">
+        <div className="min-w-0 flex-1 space-y-4">
           {/* glass design (20 Dec): the title row sits in the gradient hero */}
           {!pathname.endsWith('/office-expenses') && <InHero>
           <header className="page-header flex flex-wrap items-end justify-between gap-3 border-b border-border pb-4">
