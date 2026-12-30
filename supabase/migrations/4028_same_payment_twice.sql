@@ -80,38 +80,18 @@ begin
   end if;
   return new;
 end $function$;
-CREATE OR REPLACE FUNCTION public.rks_tax_invoice_check(p_invoice uuid)
- RETURNS jsonb
- LANGUAGE plpgsql
- STABLE SECURITY DEFINER
- SET search_path TO 'public'
-AS $function$
-declare i public.invoices%rowtype; v_docs jsonb; v_d text[] := '{}';
-begin
-  if auth.uid() is null or public.auth_role() in ('customer', 'agent') or not public.can_read_invoices() then return null; end if;
-  select * into i from public.invoices where id = p_invoice and tenant_id = public.auth_tenant_id() and deleted_at is null;
-  if not found or not public._rks_pay_rules(i.tenant_id) or i.type <> 'AR' then return null; end if;
-  if coalesce(i.doc_kind, 'Proforma') = 'Proforma' and i.ff_shipment_id is not null then
-    v_docs := public._ff_docs_missing(i.ff_shipment_id, i.party_id);
-    if v_docs is not null and jsonb_typeof(v_docs -> 'missing') = 'array' then
-      select coalesce(array_agg(x || ' pending'), '{}') into v_d from jsonb_array_elements_text(v_docs -> 'missing') x where x <> 'TDS letter'; -- 1532: 1611 asks for it as the TDS declaration
-    end if;
-  end if;
-  if coalesce(i.doc_kind, 'Proforma') = 'Proforma' and i.ff_shipment_id is null and i.booking_id is not null and public.kl_tenant(i.tenant_id) then -- 4028: Kinetic NVOCC, the papers create_tax_invoice asks for
+-- the check before Create Tax Invoice: one piece added, so what 4056 put there (a TDS declaration that is late) stays
+do $k$ declare d text := pg_get_functiondef('public.rks_tax_invoice_check(uuid)'::regprocedure); a constant text := $a$  return jsonb_build_object(
+    'missing', to_jsonb(public._rks_pay_missing(i.id)),$a$; begin
+  if (length(d) - length(replace(d, a, ''))) / length(a) <> 1 then raise exception '4028: rks_tax_invoice_check is not as expected. Nothing was changed.'; end if;
+  execute replace(d, a, $b$  if coalesce(i.doc_kind, 'Proforma') = 'Proforma' and i.ff_shipment_id is null and i.booking_id is not null and public.kl_tenant(i.tenant_id) then -- 4028: Kinetic NVOCC, the papers create_tax_invoice asks for
     v_docs := public._kl_docs_missing(i.booking_id, i.party_id);
     if v_docs is not null and jsonb_typeof(v_docs -> 'missing') = 'array' then
       select coalesce(array_agg(x || ' pending'), '{}') into v_d from jsonb_array_elements_text(v_docs -> 'missing') x;
     end if;
   end if;
-  return jsonb_build_object(
-    'missing', to_jsonb(public._rks_pay_missing(i.id)),
-    'docs', to_jsonb(v_d),
-    'balance', public._invoice_balance(i.id),
-    'tds_cut', public._tds_job_cut(i.tenant_id, i.ff_shipment_id, i.booking_id),
-    'letter_in', i.tds_letter is not null or public._tds_letter_in(i.tenant_id, i.ff_shipment_id, i.booking_id),
-    'override', case when i.tax_override_at is null then null
-                     else jsonb_build_object('at', i.tax_override_at, 'by', i.tax_override_by_name, 'reason', i.tax_override_reason) end);
-end $function$;
+$b$ || a);
+end $k$;
 -- Fedrex: small changes to the functions as they stand (3915 changed them on 30 Dec and already refuses a second bank payment with the same reference; this adds cash, and two presses waiting for each other)
 do $fx$ declare e text[]; d text; begin
   foreach e slice 1 in array array[
