@@ -184,12 +184,12 @@ export function KlBoxDatesGrid({ booking, allocated, onlyStep, canEdit: asked = 
  * Part 4 (18 Dec): like RKS, every step can carry a planned date (future allowed, SQL 1430). An open step whose planned date has passed
  * shows its date in red with "late"; the bell reminds every day before the planned date and every day from it until the step is done.
  */
-export function KlLifecycleView({ booking, allocated, papersIn, papersOf, hasPaperOpen, noPaperYet, onMakePaper, loose, looseOpen, toPapers, toStep }: {
+export function KlLifecycleView({ booking, allocated, papersIn, papersOf, hasPaperOpen, noPaperYet, onMakePaper, toPapers, toStep }: {
   booking: Booking; allocated: string[]
-  /** 28 Dec: the papers of a step stand under it (KlLifecycleTab); the ones without a step under Papers and money */
-  papersIn?: string; papersOf?: (step: string) => ReactNode; hasPaperOpen?: (step: string) => boolean; loose?: ReactNode; looseOpen?: boolean
+  /** 28 Dec: under a step, how its paper stands (KlLifecycleTab) */
+  papersIn?: string; papersOf?: (step: string) => ReactNode; hasPaperOpen?: (step: string) => boolean
   /** the step says a paper went out, but none was made, uploaded or sent here: asked once before the tick */ noPaperYet?: (step: string) => boolean; onMakePaper?: (step: string) => void
-  /** a link to the old Documents tab: the first paper still to come is scrolled into sight */ toPapers?: boolean; /** a link to one step (?step=): that one instead */ toStep?: string | null
+  /** a link to one paper: its step is opened and scrolled into sight */ toPapers?: boolean; /** a link to one step (?step=): that one instead */ toStep?: string | null
 }) {
   const lc = useKlLc(booking.dbId)
   const after = useAfterSave(booking.dbId)
@@ -326,7 +326,7 @@ export function KlLifecycleView({ booking, allocated, papersIn, papersOf, hasPap
 
         {sections.map(({ key: g, title, list, stage }) => {
           if (!list.length) return null
-          const gDone = list.filter((s) => s.done).length, last = byStage ? stage === KL_STAGES.length : g === KL_LC_GROUPS[KL_LC_GROUPS.length - 1], whole = gDone === list.length && !(last && looseOpen)
+          const gDone = list.filter((s) => s.done).length, whole = gDone === list.length
           // a stage further on folds too: open are the stage the booking is in, the next one, and one with the next step
           const later = stage >= 0 && stage <= 7 && (stage > stageNo + 1 || stage < stageNo) && !list.some((s) => s.step.key === next?.step.key)
           if ((whole || later) && !openGroups.has(g)) {
@@ -459,7 +459,6 @@ export function KlLifecycleView({ booking, allocated, papersIn, papersOf, hasPap
                   ), ...(bill === 'local' && inv.data ? [...mine, ...inv.data.rows.filter((r) => r.kind === 'other')].map((r) => <InvoiceStepRow key={r.id} r={r} may={inv.data!.may} onChanged={invChanged} />) : []),
                   ...(bill === 'local' && inv.data ? [<OtherInvoice key="others" scope={{ bookingId: booking.dbId!, bookingRef: booking.bookingRef }} data={inv.data} onChanged={invChanged} />] : [])]
                 })}
-                {last && loose && <li className="px-4 py-3" data-testid="loose-papers"><p className="mb-2 text-[13px] font-medium">Other papers</p>{loose}</li>}
               </ol>
             </BkCard>
           )
