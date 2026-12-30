@@ -171,7 +171,7 @@ function ChargeEditModal({ c, admin, onClose, onDone }: { c: Charge; admin: bool
     if (error) setErr(error.message); else { toast('Charge saved'); onDone() }
   }
   return (
-    <Modal open onClose={onClose} title={c.name} subtitle={`Code ${c.code}${c.added_by_name ? ` · added by ${c.added_by_name}` : ''}`} footer={<div className="flex gap-2"><Button variant="secondary" onClick={onClose}>Cancel</Button><Button onClick={() => void save()}>Save</Button></div>}>
+    <Modal open onClose={onClose} title={c.name} subtitle={`Code ${c.code}${c.added_by_name ? ` · added by ${c.added_by_name}` : ''}`} footer={<div className="flex gap-2"><Button variant="secondary" onClick={onClose}>Cancel</Button><Button onClick={() => save()}>Save</Button></div>}>
       <ErrorLine msg={err} />
       <div className="grid gap-4 sm:grid-cols-2">
         <Lab label="Charge name" wide><Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Lab>

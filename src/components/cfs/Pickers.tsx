@@ -266,7 +266,7 @@ export function AddVesselVoyageModal({ initial = '', onClose, onDone }: { initia
     toast('Vessel and voyage added to the master'); onDone(data as Voyage, vn)
   }
   return (
-    <Modal open onClose={onClose} title="Add vessel and voyage" subtitle="Saved to the vessel master. Its ETA, ETB, terminal and IGM show on every job order that uses it." footer={<div className="flex gap-2"><Button variant="secondary" onClick={onClose}>Cancel</Button><Button onClick={() => void save()} disabled={busy}>{busy ? 'Saving…' : 'Save'}</Button></div>}>
+    <Modal open onClose={onClose} title="Add vessel and voyage" subtitle="Saved to the vessel master. Its ETA, ETB, terminal and IGM show on every job order that uses it." footer={<div className="flex gap-2"><Button variant="secondary" onClick={onClose}>Cancel</Button><Button onClick={() => save()} disabled={busy}>{busy ? 'Saving…' : 'Save'}</Button></div>}>
       <ErrorLine msg={err} />
       <div className="grid gap-4 sm:grid-cols-2">
         <Lab label="Vessel" wide>{f.vessel && !vessels.rows.some((v) => v.name.trim().toUpperCase() === f.vessel.trim().toUpperCase())

@@ -19,7 +19,7 @@ import { useBackState } from '../../lib/backState'
 const cols = ['Container', 'Job order', 'Customer', 'Line', 'CFS', 'Type']
 const base = (r: YardRow) => [
   <Td key="c" bold mono>{r.c.container_no}</Td>,
-  <Td key="j"><Link className="hover:underline" to={`/cfs/job-orders/${r.jo.id}`}>{r.jo.jo_no}</Link></Td>,
+  <Td key="j"><Link className="hover:underline" to={`/cfs/job-orders/${r.jo.id}`}>{r.jo.jo_no}</Link>{r.jo.hold && <> <Chip tone="amber">On hold</Chip></>}</Td>,
   <Td key="u">{r.jo.customer_name}</Td>, <Td key="l">{r.jo.line}</Td>, <Td key="p">{r.jo.partner_code}</Td>, <Td key="t">{r.jo.jo_type}</Td>,
 ]
 
@@ -167,7 +167,7 @@ export function CfsCustomsPage() {
       <PageHeader title="Customs status" subtitle="RMS, exam and scan per box. These draft the invoice lines." actions={<ExportBar name="customs-status" headers={[...cols, 'RMS', 'Examine', 'Scan', 'Status']} rows={rows.map((r) => [r.c.container_no, r.jo.jo_no, r.jo.customer_name, r.jo.line, r.jo.partner_code, r.jo.jo_type, r.c.rms ? 'Y' : '', r.c.below25 ? 'below 25%' : r.c.above25 ? 'above 25%' : '', r.c.scan_type, r.c.customs_status ?? ''])} />} />
       <FxHeroFigures>{[
         <Stat key="t" label="Not cleared" value={y.loading ? undefined : y.inCfs.filter((r) => r.c.customs_status !== 'Cleared').length} tone={y.customsPending.length ? 'warn' : undefined} note="Inside the CFS" onClick={() => setF('todo')} />,
-        <Stat key="x" label="Examined or scanned" value={y.loading ? undefined : y.inCfs.filter((r) => r.c.below25 || r.c.above25 || r.c.scan_done).length} note="Charges go to the draft invoice" onClick={() => setF('all')} />,
+        <Stat key="x" label="Examined or scanned" value={y.loading ? undefined : y.inCfs.filter((r) => r.c.below25 || r.c.above25 || r.c.scan_type !== 'NA').length} note="Charges go to the draft invoice" onClick={() => setF('all')} />,
         <Stat key="c" label="Cleared, not out" value={y.loading ? undefined : y.cleared.length} note="Ready for delivery" to="/cfs/out" />,
       ]}</FxHeroFigures>
       <ErrorLine msg={err ?? y.error} />
@@ -182,7 +182,7 @@ export function CfsCustomsPage() {
           const lock = !can('cfs.customs.use')
           const sel = 'rounded-[8px] border border-line bg-card px-2 py-1 text-[13px] disabled:opacity-40'
           return (
-            <Card key={r.c.id} title={<span className="flex items-center gap-2 font-mono">{!lockAll && t.box(r.c.id, r.c.container_no)}{r.c.container_no}</span>} right={<span className="text-[12.5px] text-mut">{r.jo.jo_no} · {r.jo.customer_name} · {r.c.size} · {r.jo.partner_code}</span>}>
+            <Card key={r.c.id} title={<span className="flex items-center gap-2 font-mono">{!lockAll && t.box(r.c.id, r.c.container_no)}{r.c.container_no}</span>} right={<span className="text-[12.5px] text-mut">{r.jo.hold && <><Chip tone="amber">On hold</Chip> </>}{r.jo.jo_no} · {r.jo.customer_name} · {r.c.size} · {r.jo.partner_code}</span>}>
               <div className="grid gap-5 lg:grid-cols-[1fr_1fr]">
                 <div className="grid gap-2.5 sm:grid-cols-2">
                   <label className="flex items-center gap-2 text-[13.5px]"><input type="checkbox" className="accent-[var(--acc)]" disabled={lock} checked={r.c.rms} onChange={(e) => patch(r, e.target.checked ? { rms: true, below25: false, above25: false } : { rms: false }, `RMS ${e.target.checked ? 'ticked' : 'cleared'}`)} />RMS</label>

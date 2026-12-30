@@ -95,7 +95,7 @@ function EditRates({ cfs, t, rates, vendors, onClose, onDone }: { cfs: string; t
     if (error) setErr(error.message); else { toast(`${cfs} rates saved`); onDone() }
   }
   return (
-    <Modal open wide onClose={onClose} title={t ? `New version of the ${cfs} rates` : `Rates of ${cfs}`} subtitle="Bills dated before the start keep the old rates." footer={<div className="flex gap-2"><Button variant="secondary" onClick={onClose}>Cancel</Button><Button onClick={() => void save()} disabled={busy}>{busy ? 'Saving…' : 'Save'}</Button></div>}>
+    <Modal open wide onClose={onClose} title={t ? `New version of the ${cfs} rates` : `Rates of ${cfs}`} subtitle="Bills dated before the start keep the old rates." footer={<div className="flex gap-2"><Button variant="secondary" onClick={onClose}>Cancel</Button><Button onClick={() => save()} disabled={busy}>{busy ? 'Saving…' : 'Save'}</Button></div>}>
       <ErrorLine msg={err} />
       <div className="grid gap-4 sm:grid-cols-3">
         <Lab label="Starts on"><Input type="date" value={h.start} onChange={(e) => setH({ ...h, start: e.target.value })} /></Lab>

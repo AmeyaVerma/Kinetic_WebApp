@@ -9,6 +9,7 @@ import { Modal } from '../../components/ui/Modal'
 import { toast } from '../../components/ui/Toast'
 import { askText } from '../../components/ui/askText'
 import { useYard, type YardRow } from '../../lib/cfs/yard'
+import { toNum } from '../../lib/cfs/checks'
 import { addDays, daysBetween, fmtDate, todayIso, useCfsTenant, useConfig, useRows } from '../../lib/cfs/core'
 import { nextNumber, seriesKey } from '../../lib/cfs/numbers'
 import { fedrexDrtNoc, fedrexNocDoc, type FxNoc, type FxNocRow } from '../../lib/cfs/fedrexDoc'
@@ -45,8 +46,14 @@ export function CfsOutPage() {
   const [doc, setDoc] = useState(BLANK)
   const [nocFor, setNocFor] = useState<{ lot: Lot | null; rows: YardRow[]; loose: boolean } | null>(null)
   const [fix, setFix] = useState<YardRow | null>(null)
-  const [find, setFind] = useState('')
+  const [find, setFind] = useState(''); const [side, setSide] = useBackState<'in' | 'out'>('cfs-out.side', 'in')
   const jos = useMemo(() => y.list.filter((j) => !j.closed && y.rows.some((r) => r.jo.id === j.id && r.c.cfs_in_date && !r.c.cfs_out_date)), [y.list, y.rows])
+  // gone in full: still here, newest first, so a wrong day can be corrected and a NOC printed again
+  const goneJos = useMemo(() => {
+    const last = new Map<string, string>(); const left = new Set<string>()
+    for (const r of y.rows) { if (!r.c.cfs_out_date) left.add(r.jo.id); else if (r.c.cfs_out_date > (last.get(r.jo.id) ?? '')) last.set(r.jo.id, r.c.cfs_out_date) }
+    return y.list.filter((j) => last.has(j.id) && !left.has(j.id)).sort((a, b) => last.get(b.id)!.localeCompare(last.get(a.id)!) || b.jo_no.localeCompare(a.jo_no)).map((j) => ({ ...j, last: last.get(j.id)! }))
+  }, [y.list, y.rows])
   // a job order just gated out in full stays open here until another is picked, so its last NOC and dates can still be seen
   const jo = y.list.find((j) => j.id === sel && y.rows.some((r) => r.jo.id === j.id && r.c.cfs_in_date)) ?? null
   useEffect(() => { if (jo) setDoc(Object.fromEntries((Object.keys(BLANK) as DocKey[]).map((k) => [k, jo[k] ?? ''])) as typeof BLANK) }, [jo?.id]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -85,14 +92,34 @@ export function CfsOutPage() {
     await supabase.from('cfs_jo_events').insert({ tenant_id: tenant, job_order_id: jo.id, kind: 'docs', detail: `${label} ${v ? 'received' : 'unticked'}`, by_name: me })
     y.reload()
   }
-  const docField = (k: DocKey, date: boolean, ph?: string) => <Input type={date ? 'date' : 'text'} placeholder={ph} disabled={!docUse} value={doc[k]} onChange={(e) => setDoc((d) => ({ ...d, [k]: e.target.value }))} onBlur={(e) => { const v = date ? doc[k] : e.target.value; if (jo && (v || '') !== (jo[k] ?? '')) void patchJo({ [k]: v || null }) }} />
+  const docField = (k: DocKey, date: boolean, ph?: string) => <Input type={date ? 'date' : 'text'} placeholder={ph} disabled={!docUse} maxLength={date ? undefined : 40} max={date && k !== 'do_validity' ? todayIso() : undefined} value={doc[k]} onChange={(e) => setDoc((d) => ({ ...d, [k]: e.target.value }))} onBlur={(e) => { const v = date ? doc[k] : e.target.value; if (jo && (v || '') !== (jo[k] ?? '')) void patchJo({ [k]: v || null }) }} />
 
+  /** packages of a lot, never more than the BL has left (the database checks it again); null = nothing to save */
+  const askPk = async (l: Lot | null): Promise<number | null> => {
+    const room = jo?.packages == null ? null : jo.packages - myLots.filter((x) => x.id !== l?.id).reduce((s, x) => s + (x.packages ?? 0), 0)
+    if (room !== null && room <= 0) { setErr(`The lots already hold all ${jo!.packages} packages of the BL.`); return null }
+    const pk = await askText(l ? `Correct lot ${l.lot_no}` : 'New lot', { label: `Packages in this lot${room === null ? '' : ` (${room} left on the BL)`}`, initial: l?.packages ? String(l.packages) : '' })
+    if (pk === null) return null
+    const n = toNum(pk); if (!n || !Number.isInteger(n) || n < 0) { setErr('Packages must be a whole number above zero.'); return null }
+    if (room !== null && n > room) { setErr(`Only ${room} of the ${jo!.packages} packages on the BL are left for this lot.`); return null }
+    return n
+  }
+  const fixLot = async (l: Lot) => {
+    const n = await askPk(l); if (n === null || n === l.packages) return
+    const { error } = await supabase.from('cfs_lots').update({ packages: n }).eq('id', l.id)
+    if (error) { setErr(error.message); return }
+    await supabase.from('cfs_jo_events').insert({ tenant_id: tenant, job_order_id: l.job_order_id, kind: 'dates', detail: `Lot ${l.lot_no}: ${l.packages ?? '?'} packages corrected to ${n}`, by_name: me })
+    setErr(null); refresh()
+  }
+  const dropLot = async (l: Lot) => {
+    if ((await askText(`Remove lot ${l.lot_no} (${l.packages ?? '?'} packages)? Its boxes go back to "No lot".`, { confirmOnly: true, okLabel: 'Remove lot' })) === null) return
+    const { error } = await supabase.rpc('cfs_lot_remove', { p_lot: l.id })
+    if (error) setErr(error.message); else { setErr(null); toast(`Lot ${l.lot_no} removed`); refresh() }
+  }
   const addLot = async () => {
     if (!jo || !tenant) return
-    const pk = await askText('Packages in this lot')
-    if (pk === null || pk === undefined) return
-    const n = Number(pk); if (pk && (!Number.isInteger(n) || n <= 0)) { setErr('Packages must be a whole number.'); return }
-    const { error } = await supabase.from('cfs_lots').insert({ tenant_id: tenant, job_order_id: jo.id, lot_no: Math.max(0, ...myLots.map((l) => l.lot_no)) + 1, lot_date: todayIso(), packages: pk ? n : null })
+    const n = await askPk(null); if (n === null) return
+    const { error } = await supabase.from('cfs_lots').insert({ tenant_id: tenant, job_order_id: jo.id, lot_no: Math.max(0, ...myLots.map((l) => l.lot_no)) + 1, lot_date: todayIso(), packages: n })
     if (error) setErr(error.message); else { setErr(null); refresh() }
   }
   const setLot = async (r: YardRow, id: string) => {
@@ -126,6 +153,12 @@ export function CfsOutPage() {
       if (!why && held.length === rows.length) return
     }
     const list = why || !admin ? rows : rows.filter((r) => !held.includes(r))
+    // one click is not enough to send a box out: the day and the vehicle are read back first (an override has asked for its reason already)
+    if (!why) {
+      const car = (r: YardRow) => (veh[r.c.id] ?? r.c.vehicle_no ?? '').trim()
+      const what = list.length === 1 ? `${list[0].c.container_no}, ${car(list[0]) ? `vehicle ${car(list[0])}` : 'no vehicle number typed'}` : `${list.length} boxes${list.some((r) => !car(r)) ? `, ${list.filter((r) => !car(r)).length} without a vehicle number` : ''}`
+      if ((await askText(`CFS OUT on ${fmtDate(day)}: ${what}?`, { confirmOnly: true, okLabel: 'CFS OUT' })) === null) return
+    }
     const r1 = await runMany(list, 'gated out', (r) => {
       const m = missOf(r) ?? []
       if (m.length && !why) return Promise.resolve(`still missing ${m.join(', ')}`)
@@ -137,7 +170,7 @@ export function CfsOutPage() {
   }
 
   const unnamed = inside.filter((r) => !onNoc(r))
-  const shownJos = jos.filter((j) => !find || `${j.jo_no} ${j.customer_name ?? ''} ${j.bl_no ?? ''} ${y.rows.filter((r) => r.jo.id === j.id).map((r) => r.c.container_no).join(' ')}`.toLowerCase().includes(find.toLowerCase()))
+  const shownJos = (side === 'out' ? goneJos : jos).filter((j) => !find || `${j.jo_no} ${j.customer_name ?? ''} ${j.bl_no ?? ''} ${y.rows.filter((r) => r.jo.id === j.id).map((r) => r.c.container_no).join(' ')}`.toLowerCase().includes(find.toLowerCase())).slice(0, side === 'out' && !find ? 50 : undefined)
   const readyN = inside.filter((r) => missOf(r)?.length === 0).length
   return (
     <>
@@ -150,9 +183,9 @@ export function CfsOutPage() {
       <ErrorLine msg={err ?? y.error ?? nocs.error} />
       <BulkNote r={res} onClose={() => setRes(null)} />
       <div className="grid gap-5 xl:grid-cols-[320px_1fr]">
-        <Card title="Job orders with cargo in CFS" pad={false} className="self-start">
-          <div className="px-4 pb-3 pt-3"><Input placeholder="Job order, customer, BL or box" value={find} onChange={(e) => setFind(e.target.value)} /></div>
-          <ul className="max-h-[640px] overflow-y-auto">{shownJos.map((j) => { const n = y.rows.filter((r) => r.jo.id === j.id && r.c.cfs_in_date && !r.c.cfs_out_date).length; return <li key={j.id}><button type="button" onClick={() => { setSel(j.id); setErr(null); setRes(null); setDay(todayIso()) }} className={`block w-full border-b border-line px-4 py-3 text-left text-[13.5px] hover:bg-hov ${sel === j.id ? 'bg-accs' : ''}`}><b>{j.jo_no}</b> <span className="text-mut">{j.partner_code} · {j.jo_type} · {n} box{n === 1 ? '' : 'es'}</span>{j.hold && <> <Chip tone="red">On hold</Chip></>}<br /><span className="text-mut">{j.customer_name}</span></button></li> })}{!shownJos.length && <li className="p-4 text-sm text-mut">{find ? 'No match.' : 'Nothing waiting for delivery.'}</li>}</ul>
+        <Card title={side === 'out' ? 'Job orders gone out' : 'Job orders with cargo in CFS'} pad={false} className="self-start">
+          <div className="px-4 pb-3 pt-3"><Pills value={side} onChange={setSide} items={[{ key: 'in', label: 'In the CFS', n: jos.length }, { key: 'out', label: 'Gone out', n: goneJos.length }]} /><Input placeholder="Job order, customer, BL or box" value={find} onChange={(e) => setFind(e.target.value)} /></div>
+          <ul className="max-h-[640px] overflow-y-auto">{shownJos.map((j) => { const n = y.rows.filter((r) => r.jo.id === j.id && r.c.cfs_in_date && !r.c.cfs_out_date).length; return <li key={j.id}><button type="button" onClick={() => { setSel(j.id); setErr(null); setRes(null); setDay(todayIso()) }} className={`block w-full border-b border-line px-4 py-3 text-left text-[13.5px] hover:bg-hov ${sel === j.id ? 'bg-accs' : ''}`}><b>{j.jo_no}</b> <span className="text-mut">{j.partner_code} · {j.jo_type} · {side === 'out' ? `out ${fmtDate((j as unknown as { last: string }).last)}` : `${n} box${n === 1 ? '' : 'es'}`}</span>{j.hold && <> <Chip tone="red">On hold</Chip></>}<br /><span className="text-mut">{j.customer_name}</span></button></li> })}{!shownJos.length && <li className="p-4 text-sm text-mut">{find ? (side === 'out' ? 'No match.' : 'No match. Gone already? Look under Gone out.') : side === 'out' ? 'Nothing has gone out in full yet.' : 'Nothing waiting for delivery.'}</li>}</ul>
         </Card>
         {!jo ? <Card><p className="text-sm text-mut">Choose a job order on the left.</p></Card> : (
           <div className="min-w-0 space-y-5">
@@ -172,7 +205,7 @@ export function CfsOutPage() {
                 <Note tone={jo.packages != null && gone >= jo.packages ? 'green' : 'amber'}>Delivered {gone} of {jo.packages ?? '?'} packages on the BL. Balance in CFS: {jo.packages != null ? Math.max(0, jo.packages - gone) : '?'}.</Note>
                 {myLots.map((l) => { const n = live.find((x) => x.lot_id === l.id); const b = inside.filter((r) => r.c.lot_id === l.id); const loose = cs.filter(isLoose).filter((r) => r.c.cfs_in_date && !r.c.lot_id); return (
                   <div key={l.id} className="flex flex-wrap items-center justify-between gap-2 border-b border-line py-2 text-[13.5px]"><span>Lot {l.lot_no} · {l.packages ?? '?'} packages · {fmtDate(l.lot_date)}{b.length ? ` · ${b.map((r) => r.c.container_no).join(', ')}` : loose.length ? ' · loose cargo' : ''}</span>
-                    {n ? <Chip tone="green">NOC {n.noc_no}</Chip> : nocUse && <Button size="sm" variant="secondary" onClick={() => { setErr(null); if (b.length) setNocFor({ lot: l, rows: b, loose: false }); else if (loose.length) setNocFor({ lot: l, rows: loose, loose: true }); else setErr(`Put at least one box on lot ${l.lot_no} in the list below first.`) }}>Make NOC</Button>}</div>) })}
+                    {n ? <Chip tone="green">NOC {n.noc_no}</Chip> : nocUse && <span className="flex items-center gap-3"><button type="button" className="text-[12.5px] text-mut hover:underline" onClick={() => void fixLot(l)}>Correct</button><button type="button" className="text-[12.5px] text-mut hover:underline" onClick={() => void dropLot(l)}>Remove</button><Button size="sm" variant="secondary" onClick={() => { setErr(null); if (b.length) setNocFor({ lot: l, rows: b, loose: false }); else if (loose.length) setNocFor({ lot: l, rows: loose, loose: true }); else setErr(`Put at least one box on lot ${l.lot_no} in the list below first.`) }}>Make NOC</Button></span>}</div>) })}
                 {nocUse && <div className="py-3"><Button size="sm" variant="secondary" onClick={addLot}>+ Add lot</Button></div>}
               </>}
               {myNocs.length > 0 && <ul className="mb-3 space-y-2">{myNocs.map((n) => { const rows = nocRows.rows.filter((r) => r.noc_id === n.id); const l = myLots.find((x) => x.id === n.lot_id); return (
@@ -226,6 +259,7 @@ function NocModal({ jo, spec, missing, first, used, me, tenant, onClose, onDone 
     if (!no.trim()) { setErr('Type the NOC number.'); return }
     if (used.some((u) => (u ?? '').trim().toLowerCase() === no.trim().toLowerCase())) { setErr(`NOC number ${no.trim()} is already used.`); return }
     if (!pick.length) { setErr('Tick at least one box.'); return }
+    if (drt && !jo.boe_no?.trim()) { setErr('Type the Bill of Entry number under Delivery documents first: it prints on the NOC to DRT.'); return }
     if (drt && (!till || till < todayIso())) { setErr('The NOC must be valid till today or later.'); return }
     const { data, error } = await supabase.from('cfs_noc').insert({ tenant_id: tenant, job_order_id: jo.id, lot_id: lot?.id ?? null, noc_no: no.trim(), noc_at: new Date().toISOString(), igm_no: jo.igm_no, item_no: jo.item_no, vessel: [jo.vessel, jo.voyage].filter(Boolean).join(' ') || null, consignee: jo.consignee, do_no: jo.do_no, do_date: jo.do_date, do_validity: jo.do_validity, line: jo.line, cha: jo.cha, cargo_desc: jo.cargo_desc, ooc_no: jo.ooc_no, ooc_date: jo.ooc_date, bl_no: jo.bl_no, boe_no: jo.boe_no, boe_date: jo.boe_date, bl_weight: jo.weight, bl_packages: jo.packages, remarks: drt ? null : remarks.trim() || null, prepared_by: me, ...(drt ? { valid_to: till } : {}) }).select('id').single()
     if (error) { setErr(error.message.includes('duplicate') ? `NOC number ${no.trim()} is already used.` : error.message); return }

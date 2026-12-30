@@ -1,6 +1,7 @@
 import { EmptyArt, type EmptyArtKind } from '../ui/Moments'
 import { DateBox } from '../ui/DateInput'
 import type { ReactNode, InputHTMLAttributes, SelectHTMLAttributes, TextareaHTMLAttributes } from 'react'
+import { useEffect, useRef } from 'react'
 import { Link } from 'react-router-dom'
 import { Download, Printer } from 'lucide-react'
 import { useAccess } from '../../lib/access'
@@ -103,5 +104,8 @@ export function Note({ children, tone = 'gray' }: { children: ReactNode; tone?: 
   return <div className={`mb-4 rounded-[10px] px-4 py-2.5 text-[13px] ${TONES[tone]}`}>{children}</div>
 }
 export function ErrorLine({ msg }: { msg: string | null }) {
-  return msg ? <p role="alert" className="mb-3 rounded-[8px] bg-ers px-3 py-2 text-[13px] text-er">{msg}</p> : null
+  // a long form is saved from the bottom and the message stands on top: go to it, so a refusal is never silent
+  const at = useRef<HTMLParagraphElement>(null)
+  useEffect(() => { if (msg) at.current?.scrollIntoView({ block: 'nearest' }) }, [msg])
+  return msg ? <p ref={at} role="alert" className="mb-3 rounded-[8px] bg-ers px-3 py-2 text-[13px] text-er">{msg}</p> : null
 }

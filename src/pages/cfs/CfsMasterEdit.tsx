@@ -9,6 +9,7 @@ import { toast } from '../../components/ui/Toast'
 import { askText } from '../../components/ui/askText'
 import { useIsAdminView } from '../../components/ui/AdminOnlyTag'
 import { gstinProblem } from '../../lib/gstin'
+import { partyProblem } from '../../lib/cfs/checks'
 import { Tabs } from '../../components/ui/Tabs'
 import { useUrlParam } from '../../lib/useUrlState'
 import { PartyBranches, PartyContacts, PartyDocs } from './CfsPartyTabs'
@@ -144,6 +145,8 @@ export function MasterEditModal({ table, row, canEdit, all, onClose, onDone }: {
     const g = String(f.gstin ?? '').trim()
     const gBad = g && (isNew || g !== row.gstin) ? gstinProblem(g, String(f.pan ?? '')) : null
     if (gBad) { setErr(gBad); return }
+    const pBad = partyProblem(f, row); if (pBad) { setErr(pBad); return }
+    if (dup && (isNew || norm(f.name) !== norm(row.name) || g.toUpperCase() !== String(row.gstin ?? '').trim().toUpperCase()) && (await askText(`${String(dup.name)}${dup.gstin ? ` (GSTIN ${dup.gstin})` : ''} is already in the list. ${isNew ? 'Add a second one' : 'Save this one'} anyway?`, { confirmOnly: true, okLabel: isNew ? 'Add a second one' : 'Save anyway' })) === null) return
     const out: Row = {}
     for (const fl of m.fields) {
       const v = f[fl.k]
@@ -179,7 +182,7 @@ export function MasterEditModal({ table, row, canEdit, all, onClose, onDone }: {
   const money = table === 'cfs_customers' || table === 'cfs_vendors'
   return (
     <Modal open wide={!isNew} onClose={close} title={isNew ? `New ${m.noun}` : String(row.name ?? '')} subtitle={isNew ? (admin ? 'Saved at once.' : 'Usable at once; an Admin looks at new entries afterwards.') : [row.added_by_name ? `Added by ${row.added_by_name}${row.added_at ? ` on ${fmtDate(String(row.added_at))}` : ''}` : null, row.zoho_id && String(row.zoho_id).startsWith('ERP-') ? 'Added in ERP' : row.zoho_id ? 'From Zoho' : null].filter(Boolean).join(' · ') || undefined}
-      footer={<div className="flex w-full items-center gap-2">{!isNew && admin && <Button variant="secondary" onClick={() => void remove()}>Remove</Button>}<span className="ml-auto" /><Button variant="secondary" onClick={close}>Close</Button>{canEdit && tab === 'details' && <Button onClick={() => void save()} disabled={busy}>{busy ? 'Saving…' : 'Save'}</Button>}</div>}>
+      footer={<div className="flex w-full items-center gap-2">{!isNew && admin && <Button variant="secondary" onClick={() => void remove()}>Remove</Button>}<span className="ml-auto" /><Button variant="secondary" onClick={close}>Close</Button>{canEdit && tab === 'details' && <Button onClick={() => save()} disabled={busy}>{busy ? 'Saving…' : 'Save'}</Button>}</div>}>
       {!isNew && (money || table === 'cfs_parties') && <div className="mb-4"><Tabs active={tab} onChange={setTab} tabs={[{ key: 'details', label: 'Details' }, { key: 'branches', label: 'Branches' }, { key: 'contacts', label: 'Contacts' }, { key: 'documents', label: 'Documents' }, ...(money && access.can(table === 'cfs_customers' ? 'cfs.invoices.view' : 'cfs.bills.view') ? [{ key: 'money', label: table === 'cfs_customers' ? 'Ledger' : 'Bills and payments' }] : []), ...(table === 'cfs_customers' && access.can('cfs.tariffs.view') ? [{ key: 'tariff', label: 'Tariff' }] : [])]} /></div>}
       <ErrorLine msg={err} />
       {tab === 'branches' && !isNew && <PartyBranches table={table} id={String(row.id)} canEdit={canEdit} />}

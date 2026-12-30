@@ -524,5 +524,65 @@ begin
     perform pg_temp.no(format('select cfs_save_bill(%L, %L)', jsonb_build_object('bill_no', 'A9', 'bill_date', td + 1, 'vendor_id', ve), ln), 'future');
     perform pg_temp.no(format('select cfs_save_bill(%L, ''[{"description":"x","qty":1,"rate":100,"gst_rate":-18}]'')', jsonb_build_object('bill_no', 'A9', 'bill_date', td, 'vendor_id', ve)), 'between 0 and 40');
   end;
+  -- 3915: human errors
+  declare c1 uuid; ve uuid; vs uuid; vo uuid; j1 uuid; j2 uuid; j3 uuid; b1 uuid; b2 uuid; b3 uuid; l1 uuid; l2 uuid; v1 uuid; bl uuid; ln jsonb := '[{"description":"Handling","charge_code":"","qty":1,"rate":100}]'; o text;
+  begin
+    insert into public.cfs_customers (tenant_id, zoho_id, name) values (t, 'T3915', 'Sample Importer 3915') returning id into c1;
+    insert into public.cfs_vessels (tenant_id, name) values (t, 'SAMPLE SHIP 3915') returning id into vs;
+    insert into public.cfs_voyages (tenant_id, vessel_id, voyage, eta) values (t, vs, '1W', td + 5) returning id into vo;
+    insert into public.cfs_job_orders (tenant_id, partner_code, customer_id, hbl_no, source, jo_type, voyage_id, packages, delivery) values (t, 'MSWC', c1, 'HBL3915A', 'BL', 'DPD', vo, 100, 'partial') returning id into j1;
+    insert into public.cfs_job_orders (tenant_id, partner_code, customer_id, hbl_no, source, jo_type, voyage_id) values (t, 'MSWC', c1, 'HBL3915B', 'BL', 'DPD', vo) returning id into j2;
+    insert into public.cfs_job_orders (tenant_id, partner_code, customer_id, hbl_no, source, jo_type, voyage_id) values (t, 'MSWC', c1, 'HBL3915C', 'BL', 'DPD', vo) returning id into j3;
+    insert into public.cfs_containers (tenant_id, job_order_id, container_no) values (t, j1, 'ABCD3915001') returning id into b1; insert into public.cfs_containers (tenant_id, job_order_id, container_no) values (t, j3, 'ABCD3915003') returning id into b3;
+    -- boxes: twice, below zero, taken off
+    perform pg_temp.no(format('insert into cfs_containers (tenant_id, job_order_id, container_no) values (%L, %L, ''abcd 3915001'')', t, j1), 'on this job order already');
+    perform pg_temp.no(format('update cfs_containers set weight = -5 where id = %L', b1), 'below zero'); perform pg_temp.no(format('update cfs_job_orders set weight = -5 where id = %L', j1), 'below zero');
+    insert into public.cfs_containers (tenant_id, job_order_id, container_no) values (t, j1, 'ABCD3915002') returning id into b2;
+    perform pg_temp.no(format('select cfs_box_remove(%L, '' '')', b2), 'reason is needed'); perform public.cfs_box_remove(b2, 'Typed by mistake');
+    if exists (select 1 from public.cfs_containers where id = b2) or not exists (select 1 from public.cfs_jo_events where job_order_id = j1 and detail = 'Container ABCD3915002 taken off this job order' and reason = 'Typed by mistake') then raise exception 'FAIL: a box taken off'; end if;
+    update public.cfs_containers set port_in_date = td - 1 where id = b3; perform pg_temp.no(format('select cfs_box_remove(%L, ''x'')', b3), 'has arrived already');
+    -- RMS off: customs is open again; a box cleared by hand stays cleared
+    update public.cfs_containers set rms = true where id = b1; select customs_status into o from public.cfs_containers where id = b1; if o <> 'Cleared' then raise exception 'FAIL: RMS does not clear'; end if;
+    update public.cfs_containers set rms = false where id = b1; select customs_status into o from public.cfs_containers where id = b1; if o <> 'Pending' then raise exception 'FAIL: RMS off leaves %', o; end if;
+    update public.cfs_containers set customs_status = 'Cleared' where id = b1; update public.cfs_containers set seal_no = 'S1' where id = b1; select customs_status into o from public.cfs_containers where id = b1; if o <> 'Cleared' then raise exception 'FAIL: cleared by hand'; end if;
+    -- lots against the BL
+    insert into public.cfs_lots (tenant_id, job_order_id, lot_no, packages) values (t, j1, 1, 60) returning id into l1;
+    perform pg_temp.no(format('insert into cfs_lots (tenant_id, job_order_id, lot_no, packages) values (%L, %L, 2, 41)', t, j1), 'can have 40 at most');
+    insert into public.cfs_lots (tenant_id, job_order_id, lot_no, packages) values (t, j1, 2, 40) returning id into l2;
+    perform pg_temp.no(format('update cfs_lots set packages = 61 where id = %L', l1), '60 at most'); update public.cfs_lots set packages = 50 where id = l1; perform pg_temp.no(format('update cfs_lots set packages = 0 where id = %L', l1), 'above zero');
+    update public.cfs_containers set lot_id = l2 where id = b1; perform public.cfs_lot_remove(l2);
+    if (select lot_id from public.cfs_containers where id = b1) is not null or exists (select 1 from public.cfs_lots where id = l2) then raise exception 'FAIL: a lot removed'; end if;
+    insert into public.cfs_noc (tenant_id, job_order_id, lot_id, noc_no) values (t, j1, l1, 'NOC3915'); perform pg_temp.no(format('update cfs_lots set packages = 20 where id = %L', l1), 'NOC NOC3915 is made'); perform pg_temp.no(format('select cfs_lot_remove(%L)', l1), 'was made for lot 1');
+    -- papers
+    perform pg_temp.no(format('update cfs_job_orders set boe_no = ''abc'' where id = %L', j1), 'is not a Bill of Entry number'); perform pg_temp.no(format('update cfs_job_orders set ooc_date = %L where id = %L', td + 1, j1), 'Out of Charge date cannot be in the future');
+    perform pg_temp.no(format('update cfs_job_orders set boe_date = ''2006-12-28'' where id = %L', j1), 'two years back'); perform pg_temp.no(format('update cfs_job_orders set do_date = %L, do_validity = %L where id = %L', td, td - 1, j1), 'cannot end');
+    update public.cfs_job_orders set boe_no = '1234567', boe_date = td - 1, do_no = 'DO/77-A', do_date = td, do_validity = td + 5, ooc_no = 'OOC 12', ooc_date = td where id = j1;
+    perform pg_temp.no(format('update cfs_job_orders set ooc_date = %L where id = %L', td - 2, j1), 'before the Bill of Entry');
+    -- one voyage, three job orders: changed on one, told on all; the one whose box is at the port keeps its ETA
+    delete from public.cfs_jo_events where kind = 'voyage_sync' and job_order_id in (j1, j2, j3);
+    update public.cfs_job_orders set eta = td + 9, igm_no = 'IGM39' where id = j1;
+    select string_agg(eta || ' ' || igm_no, ',' order by hbl_no) into o from public.cfs_job_orders where id in (j1, j2, j3); if o <> (td + 9) || ' IGM39,' || (td + 9) || ' IGM39,' || (td + 5) || ' IGM39' then raise exception 'FAIL: voyage to job orders: %', o; end if;
+    select string_agg(detail || '|' || from_value || '|' || to_value, E'\n' order by detail) into o from public.cfs_jo_events where kind = 'voyage_sync' and job_order_id in (j2);
+    if o is distinct from 'SAMPLE SHIP 3915 1W changed on job order ' || (select jo_no from public.cfs_job_orders where id = j1) || '|ETA ' || to_char(td + 5, 'DD/MM/YYYY') || ', IGM blank|ETA ' || to_char(td + 9, 'DD/MM/YYYY') || ', IGM IGM39' then raise exception 'FAIL: voyage history: %', o; end if;
+    if (select count(*) from public.cfs_jo_events where kind = 'voyage_sync' and job_order_id in (j1, j2, j3)) <> 3 then raise exception 'FAIL: not one history line each'; end if;
+    update public.cfs_job_orders set igm_no = 'IGM40' where id = j3; if (select eta || ' ' || igm_no from public.cfs_voyages where id = vo) is distinct from (td + 9) || ' IGM40' then raise exception 'FAIL: an old ETA went back to the voyage'; end if;
+    update public.cfs_voyages set eta = td + 10 where id = vo; if not exists (select 1 from public.cfs_jo_events where job_order_id = j1 and detail like '%changed on Vessels and voyages') then raise exception 'FAIL: changed in the master'; end if;
+    -- payments
+    v1 := public.cfs_save_invoice(jsonb_build_object('proforma_no', 'PI-3915-1', 'partner_code', 'MSWC', 'customer_id', c1, 'job_order_id', j1, 'invoice_date', td, 'delivery_date', td), ln, '[]'); perform public.cfs_decide_proforma(v1, true, null);
+    perform pg_temp.no(format('insert into cfs_receipts (tenant_id, invoice_id, received_on, mode, reference, amount, paid_how, tds_amount, advice_path) values (%L, %L, %L, ''UPI'', ''U39'', 10, ''full'', 0, ''x'')', t, v1, td - 1), 'before the job order and the proforma');
+    insert into public.cfs_receipts (tenant_id, invoice_id, received_on, mode, reference, amount, paid_how, tds_amount, advice_path) values (t, v1, td, 'NEFT/RTGS', 'UTR-0039', 10, 'full', 0, 'x');
+    perform pg_temp.no(format('insert into cfs_receipts (tenant_id, invoice_id, received_on, mode, reference, amount, paid_how, tds_amount, advice_path) values (%L, %L, %L, ''UPI'', ''utr 39'', 10, ''full'', 0, ''x'')', t, v1, td), 'already recorded on this invoice');
+    insert into public.cfs_advances (tenant_id, kind, customer_id, received_on, mode, reference, amount, advice_path) values (t, 'advance', c1, td, 'UPI', 'ADV39', 5, 'x'), (t, 'deposit', c1, td, 'UPI', 'ADV39', 5, 'x');
+    perform pg_temp.no(format('insert into cfs_advances (tenant_id, kind, customer_id, received_on, mode, reference, amount, advice_path) values (%L, ''advance'', %L, %L, ''UPI'', ''adv-39'', 5, ''x'')', t, c1, td), 'already saved as FAD/');
+    perform pg_temp.no(format('insert into cfs_advances (tenant_id, kind, customer_id, received_on, mode, reference, amount, advice_path) values (%L, ''advance'', %L, ''2020-01-01'', ''UPI'', ''z9'', 5, ''x'')', t, c1), 'more than a year back');
+    insert into public.cfs_receipts (tenant_id, invoice_id, received_on, mode, reference, amount, paid_how, tds_amount, advice_path) values (t, v1, td, 'NEFT/RTGS', 'UTR40', (select total - 10 from public.cfs_invoices where id = v1), 'full', 0, 'x'); perform public.cfs_issue_invoice(v1, 'T3915/1', td);
+    -- notes
+    perform pg_temp.no(format('select cfs_save_note(%L, %L)', jsonb_build_object('kind', 'credit', 'note_no', 'FED/CN/MSW26-27/0001', 'reason', 'x', 'invoice_id', v1), ln), 'at most 16 characters'); perform pg_temp.no(format('select cfs_save_note(%L, %L)', jsonb_build_object('kind', 'credit', 'note_no', 'CN39', 'note_date', td + 1, 'reason', 'x', 'invoice_id', v1), ln), 'in the future');
+    perform pg_temp.no(format('select cfs_save_note(%L, %L)', jsonb_build_object('kind', 'debit', 'note_no', 'DN39', 'note_date', td - 1, 'reason', 'x', 'invoice_id', v1), ln), 'before the invoice');
+    -- a vendor payment
+    insert into public.cfs_vendors (tenant_id, zoho_id, name) values (t, 'V3915', 'Sample Vendor 3915') returning id into ve; bl := public.cfs_save_bill(jsonb_build_object('bill_no', 'B39', 'bill_date', td, 'vendor_id', ve), ln); perform set_config('session_replication_role', 'replica', true); update public.cfs_bills set status = 'approved' where id = bl; perform set_config('session_replication_role', 'origin', true);
+    insert into public.cfs_bill_payments (tenant_id, bill_id, paid_on, mode, reference, amount) values (t, bl, td, 'NEFT/RTGS', 'OUT39', 10);
+    perform pg_temp.no(format('insert into cfs_bill_payments (tenant_id, bill_id, paid_on, mode, reference, amount) values (%L, %L, %L, ''UPI'', ''out-39'', 10)', t, bl, td), 'already recorded on this bill');
+  end;
 end $$;
 rollback;
