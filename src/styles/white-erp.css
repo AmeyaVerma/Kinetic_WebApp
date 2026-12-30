@@ -57,9 +57,6 @@
   html[data-tenant]:not(#x) .we-hero:not(:has(> .rks-hero-slot > *)) { display: none; } /* a booking has its own banner card below */
   .lq-back { position: absolute; inset: 0; border-radius: inherit; z-index: -1; }
   html[data-tenant]:not(#x) .we-hero .lq { opacity: .95; }
-  html[data-tenant]:not(#x) .we-hero .lq-wash { left: 24%; top: -120%; width: 74%; height: 210%; }
-  html[data-tenant]:not(#x) .we-hero .lq-second { right: -8%; top: -60%; width: 46%; height: 200%; }
-  html[data-tenant]:not(#x) .we-hero .lq-band { right: -190px; bottom: auto; top: -90px; width: 620px; }
   html[data-tenant]:not(#x) .rks-hero-slot { padding: 22px 26px 24px; }
   html[data-tenant]:not(#x) .rks-hero-slot :is(h1, h2, p, span, div, a, button, label, li, svg, dt, dd) { text-shadow: none; }
   html[data-tenant]:not(#x) .rks-hero .page-header > div:first-child h1 { font-family: inherit; font-size: 32px !important; line-height: 38px !important; font-weight: 600; letter-spacing: -.04em; color: var(--text) !important; }
@@ -67,9 +64,6 @@
   /* a booking's own banner card: the same liquid, quieter, behind the route */
   html[data-tenant]:not(#x) main .bkt { isolation: isolate; border-radius: 22px !important; padding: 20px 24px 16px; }
   html[data-tenant]:not(#x) .bkt .lq { opacity: .6; }
-  html[data-tenant]:not(#x) .bkt .lq-wash { left: 34%; top: -130%; width: 70%; height: 200%; }
-  html[data-tenant]:not(#x) .bkt .lq-second { right: -8%; top: -60%; width: 40%; height: 180%; }
-  html[data-tenant]:not(#x) .bkt .lq-band { right: -230px; bottom: auto; top: -150px; width: 620px; }
   html[data-tenant]:not(#x) .bkt-title { font-size: 26px !important; line-height: 32px; font-weight: 600; letter-spacing: -.035em; }
   html[data-tenant]:not(#x) .bkt :is(.bk-muted, .bk-caption) { color: var(--text-2); }
   /* figures inside it */

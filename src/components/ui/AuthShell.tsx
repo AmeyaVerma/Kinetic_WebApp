@@ -1,7 +1,6 @@
 import { SeasonSky } from './Season'
-import { useRef, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { glowClock } from '../../lib/glowClock'
-import { useLiquid } from '../../lib/liquid'
 import { Liquid } from './Liquid'
 import { ShippingDeskLogo } from '../brand/ShippingDeskLogo'
 import { hostCompanyKind, loginBrand } from '../../lib/loginBrand'
@@ -38,10 +37,8 @@ export function AuthShell({
   // Subdomains v2 (22 Dec): on rks. / kinetic. / fedrex.shippingdesk.in the company's own logo and name replace the ShippingDesk mark
   // at the top, and "Powered by ShippingDesk" sits small under the card. Off (as before) until VITE_SHARED_SESSION is set.
   const own = brandedLoginKind()
-  const page = useRef<HTMLDivElement>(null)
-  useLiquid(page)
   return (
-    <div ref={page} className="sd-auth flex min-h-screen flex-col" data-brand={desk ? 'desk' : brand.kind} style={clock}>
+    <div className="sd-auth flex min-h-screen flex-col" data-brand={desk ? 'desk' : brand.kind} style={clock}>
       <SeasonSky lightsAt={0} />
       <header className="relative z-10 flex shrink-0 items-center px-6 pt-6 md:px-10 md:pt-8">
         {own ? <><span className="dark:hidden"><CompanyMark kind={own} size={38} /></span><span className="hidden dark:inline"><CompanyMark kind={own} size={38} nameClass="text-white" onDark /></span></>
