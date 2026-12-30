@@ -71,6 +71,7 @@ import { useKlBookingFacts } from '../components/kinetic/useKlBookingFacts'
 import { KlPartiesCard } from '../components/kinetic/KlPartiesCard'
 import { KlRatesTab } from '../components/kinetic/KlRatesTab'
 import { KlDocChecklist } from '../components/kinetic/KlDocChecklist'
+import { NvCertOnOverview } from '../components/kinetic/NvFreightCert'
 import { InvoicingTab } from '../components/booking/InvoicingTab'
 import { ContainerActivitiesTab } from '../components/booking/ContainerActivitiesTab'
 import { VesselLegsSection } from '../components/booking/VesselLegsSection'
@@ -632,6 +633,7 @@ function KlNvoccTabs({ booking, tab: raw, setTab, allocated, setBoxCount, entrie
                 </div>
               </div>
             ) : booking.dbId && <KlStageLine bookingId={booking.dbId} version={entries.length} />}
+            <NvCertOnOverview booking={booking} />
             <Card className="p-5"><BookingOverviewTab booking={booking} noMilestone={!!top} /></Card>
             <KlAgentsDepotCard booking={booking} onEdit={tabs.some((t) => t.key === 'shipment') ? () => setTab('shipment') : undefined} />
           </div>

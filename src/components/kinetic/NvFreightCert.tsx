@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState } from 'react'
 import { FileText } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
 import { useFeature } from '../../lib/features'
+import { useAccess } from '../../lib/access'
+import { blockReason, useKlBookingGate } from '../../lib/kycBlock'
 import { fmtDate } from '../../lib/dates'
 import { openInTab } from '../../lib/openFile'
 import { certFreightOf, type CertAnswer } from '../../lib/nvFreightCert'
@@ -53,4 +55,11 @@ export function NvFreightCert({ booking, canMake, why, slim, onMade }: { booking
       {open && <NvCertDialog booking={booking} onClose={() => setOpen(false)} onIssued={() => { void read(); onMade?.() }} />}
     </>
   )
+}
+
+/** siddharth, 30 Dec: the same row on the Overview, for whoever may make a certificate (SQL 4069). */
+export function NvCertOnOverview({ booking }: { booking: Booking }) {
+  const { can } = useAccess(), kyc = useKlBookingGate(booking.dbId)
+  if (booking.cancelled || !(can('kb.documents.use') || can('rb.documents.use') || can('rb.documents.freight_cert.use'))) return null
+  return <NvFreightCert booking={booking} slim canMake={!kyc?.blocked} why={kyc?.blocked ? `Blocked: ${blockReason(kyc)}` : undefined} />
 }

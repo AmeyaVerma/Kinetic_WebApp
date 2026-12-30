@@ -68,6 +68,8 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
   const shut = bookingLockedFor(shipment, realAdmin)
   const canUpload = access.can('rb.documents.upload.use') && !shut
   const canGenerate = access.can('rb.documents.generate.use')
+  const canCert = canGenerate || access.can('rb.documents.freight_cert.use') // SQL 4069: the freight certificate has a right of its own
+  const mayMake = (kind: DocKind | undefined) => (kind === 'FREIGHT_CERT' ? canCert : canGenerate)
   const kyc = useFfGate(shipment.dbId) // 1510 (change 5): Generate is grey while the customer's KYC blocks documents
   const canPortal = access.can('rb.documents.share_portal.use')
   const isAdmin = access.can('rb.documents.remove.use')
@@ -102,11 +104,11 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
   // F59: is there a sell rate in USD for the freight certificate? null = not asked yet
   const [sellIn, setSellIn] = useState<boolean | null>(null)
   useEffect(() => {
-    if (!certRule || !canGenerate || !shipment.dbId || shipment.bookingType !== 'Import') return
+    if (!certRule || !canCert || !shipment.dbId || shipment.bookingType !== 'Import') return
     let on = true
     void certFreight(shipment).then((x) => { if (on) setSellIn(x.lines.length > 0 && !x.other) })
     return () => { on = false }
-  }, [certRule, canGenerate, shipment])
+  }, [certRule, canCert, shipment])
   // More, Freight certificate: its row is brought into sight, and the window opens when it can be made
   const [params, setParams] = useSearchParams(), askedCert = params.get('make') === 'freight_cert'
   const [loaded, setLoaded] = useState(false), [toCert, setToCert] = useState(false), certRow = useRef<HTMLLIElement | null>(null)
@@ -249,11 +251,11 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
 
   // 75: Generate stays off, with one line saying why, until the document can be made
   useEffect(() => {
-    if (!askedCert || !loaded || (certRule && canGenerate && sellIn === null)) return
+    if (!askedCert || !loaded || (certRule && canCert && sellIn === null)) return
     const p = new URLSearchParams(params); p.delete('make'); setParams(p, { replace: true })
     setToCert(true); window.setTimeout(() => certRow.current?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 100)
     const had = files.some((x) => x.slot === 'FREIGHT_CERT' && x.kind === 'issued' && x.status !== 'Superseded')
-    if (canGenerate && !kyc?.blocked && (had || drafts.FREIGHT_CERT || !generateHint('FREIGHT_CERT'))) setIssuing('FREIGHT_CERT')
+    if (canCert && !kyc?.blocked && (had || drafts.FREIGHT_CERT || !generateHint('FREIGHT_CERT'))) setIssuing('FREIGHT_CERT')
   }) // the answer to one press: it takes itself off the address
   const generateHint = (kind: DocKind | undefined): string | null => {
     const have = (k: string) => files.some((x) => x.slot === k && x.status !== 'Superseded')
@@ -428,10 +430,10 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
                   )}
                   {latest && canUpload && (slot.key === 'HBL' || slot.key === 'MBL') && <Button size="sm" variant="ghost" disabled={busy === `check-${slot.key}`} onClick={() => void checkBl(latest)} title="Read this BL again and compare it with the booking (results in the BL check card)">{busy === `check-${slot.key}` ? 'Reading…' : 'Read BL'}</Button>}
                   {latest && !many && canRemove(latest) && deleting !== latest.id && <Button size="sm" variant="ghost" onClick={() => { setOpen((o) => ({ ...o, [slot.key]: true })); askRemove(latest.id) }} title="Remove this file"><Trash2 size={13} /> Remove</Button>}
-                  {slot.generate && slot.generate !== 'HBL_DRAFT' && canGenerate && !isOld && <Button size="sm" disabled={!!kyc?.blocked || (!issued && !draftAt && !!generateHint(slot.generate))} title={kyc?.blocked ? `Blocked: ${blockReason(kyc)}` : !issued && !draftAt ? generateHint(slot.generate) ?? undefined : undefined} onClick={() => setIssuing(slot.generate as DocKind)}>{issued ? 'Re-issue' : draftAt ? 'Open draft' : 'Generate'}</Button>}
+                  {slot.generate && slot.generate !== 'HBL_DRAFT' && mayMake(slot.generate as DocKind) && !isOld && <Button size="sm" disabled={!!kyc?.blocked || (!issued && !draftAt && !!generateHint(slot.generate))} title={kyc?.blocked ? `Blocked: ${blockReason(kyc)}` : !issued && !draftAt ? generateHint(slot.generate) ?? undefined : undefined} onClick={() => setIssuing(slot.generate as DocKind)}>{issued ? 'Re-issue' : draftAt ? 'Open draft' : 'Generate'}</Button>}
                 </div>
               </div>
-              {slot.generate && slot.generate !== 'HBL_DRAFT' && canGenerate && !isOld && !issued && !draftAt && generateHint(slot.generate) && <p className="mt-1 pl-8 text-[11px] text-muted">{generateHint(slot.generate)}</p>}
+              {slot.generate && slot.generate !== 'HBL_DRAFT' && mayMake(slot.generate as DocKind) && !isOld && !issued && !draftAt && generateHint(slot.generate) && <p className="mt-1 pl-8 text-[11px] text-muted">{generateHint(slot.generate)}</p>}
               {slot.key === 'FREIGHT_CERT' && <p className="mt-1 pl-8 empty:hidden"><CertChargeLine ffId={shipment.dbId} again={files} /></p>}
               {(slot.key === 'HBL' || slot.key === 'MBL') && latest && BlRowChecks({ slot: slot.key })}
               {/* F106: a draft standing as the final BL, by what the file prints or by its name; one press puts it under the draft row */}

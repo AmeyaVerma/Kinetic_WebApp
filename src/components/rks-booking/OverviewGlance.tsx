@@ -17,13 +17,15 @@ import { BkCard, Chip, Skel, bkDate, todayIst } from './ui'
 const TONE = { red: 'hold', amber: 'customs', grey: 'booked' } as const
 
 /** The Overview of an RKS booking (mockup 5): what is left, the shipment in short, and the rates (Admins only). Everything else is one press away on its own tab. */
-export function OverviewGlance({ shipment: f, steps, glance: g, docs, may, go, admin, onEditRates, onChangeDates }: {
+export function OverviewGlance({ shipment: f, steps, glance: g, docs, may, go, admin, onEditRates, onChangeDates, onMakeCert }: {
   shipment: FfShipment; steps: BookingSteps; glance: Glance | null | undefined
   /** the mandatory documents that are not in; null while they load */
   docs: string[] | null
   may: May; go: (tab: string, make?: 'freight' | 'local', step?: string) => void; admin: boolean; onEditRates: () => void
   /** Change sailing dates, for whoever may change the booking */
   onChangeDates?: () => void
+  /** siddharth, 30 Dec: the freight certificate from the Overview, for whoever may make one */
+  onMakeCert?: () => void
 }) {
   const zoho = useZohoBooksAccess()
   return (
@@ -33,6 +35,12 @@ export function OverviewGlance({ shipment: f, steps, glance: g, docs, may, go, a
         <ShipmentCard f={f} g={g ?? null} go={go} full={may.has('shipment')} onChangeDates={onChangeDates} />
         {admin && f.dbId && <AgentRatesSection key={f.dbId} card shipmentDbId={f.dbId} agentId={f.agentRef ?? null} agentName={f.agentName ?? null} direction={f.bookingType ?? null} onMore={onEditRates} />}
       </div>
+      {onMakeCert && (
+        <div className="bk-card flex flex-wrap items-center justify-between gap-3 px-5 py-3" data-testid="overview-cert">
+          <div className="min-w-0"><p className="text-[13px] font-bold" style={{ color: 'var(--bk-text)' }}>Freight certificate</p><p className="bk-muted text-[12px]">The freight comes from the Sell, per container.</p></div>
+          <button type="button" className="bk-btn bk-btn-sm shrink-0" onClick={onMakeCert}>Make freight certificate</button>
+        </div>
+      )}
       {zoho.show && f.dbId && (
         <Link to={`/finance/booking/${f.dbId}`} className="inline-flex min-h-10 items-center gap-1.5 text-[13px] font-semibold text-link hover:underline" data-testid="booking-zoho-in-finance">Zoho sales and purchases for this booking <ArrowUpRight size={14} aria-hidden="true" /></Link>
       )}
