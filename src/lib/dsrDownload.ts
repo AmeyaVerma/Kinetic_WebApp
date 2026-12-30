@@ -1,5 +1,5 @@
 import { exportMoneyDrop, logExport } from './exportLog'
-import { cellNumber, numberColumns } from './sheetNumbers'
+import { cellNumber, numberColumns, type NumKind } from './sheetNumbers'
 import { featureOn } from './features'
 
 /**
@@ -30,6 +30,8 @@ export interface SheetSpec {
   numbers?: boolean
   /** A report whose columns hold words and numbers under each other (the MIS): every cell that reads as a number is written as one. */
   mixed?: boolean
+  /** kr/124: several tables under each other, each with its own number columns: one entry per row, used in place of the columns' own. */
+  rowNums?: (NumKind | null)[][]
   /** Printed at the foot of every page: "Prepared by ..." */
   footer?: string
 }
@@ -145,10 +147,11 @@ export function buildXlsx(spec: SheetSpec, logo?: PreparedLogo | null): Blob {
   const headRow = spec.repeatHead ? r - 1 : r
   if (!spec.repeatHead) { rows.push(`<row r="${r}" ht="28" customHeight="1">${spec.cols.map((c, i) => cell(r, i, c.label, 6)).join('')}</row>`); r++ }
   let alt = false
+  const colNums = nums
   spec.rows.forEach((row, ri) => {
-    const kind = kinds[ri]
+    const kind = kinds[ri], nums = spec.rowNums?.[ri] ?? colNums
     if (kind === 'band') { alt = false; band(row[0] ?? '', 7, 20); return }
-    if (kind === 'head') { rows.push(`<row r="${r}" ht="28" customHeight="1">${spec.cols.map((c, i) => cell(r, i, c.label, 6)).join('')}</row>`); r++; return }
+    if (kind === 'head') { rows.push(`<row r="${r}" ht="28" customHeight="1">${spec.cols.map((c, i) => cell(r, i, c.label || (row[i] ?? ''), 6)).join('')}</row>`); r++; return }
     if (kind === 'total') { rows.push(`<row r="${r}">${row.map((v, i) => { const x = nums?.[i] ? cellNumber(v) : null; return x === null ? cell(r, i, v, 8) : num(r, i, x, numStyle[nums![i]!][2]) }).join('')}</row>`); r++; return }
     alt = !alt
     const cells = row.map((v, i) => {
@@ -222,8 +225,8 @@ export async function downloadXlsx(spec0: SheetSpec, filename: string): Promise<
   return ''
 }
 
-/** F88: the page font (Helvetica) has no rupee sign and prints a wrong character for it, so a sheet that carries one says "Rs" on the PDF. */
-export const pdfText = (s: string): string => s.replace(/₹\s*/g, 'Rs ')
+/** F88: the page font (Helvetica) has no rupee sign and prints a wrong character for it, so a sheet that carries one says "Rs" on the PDF. The arrow between two ports and the long minus are missing too: "to" and "-". */
+export const pdfText = (s: string): string => s.replace(/₹\s*/g, 'Rs ').replace(/\s*→\s*/g, ' to ').replace(/−/g, '-')
 const pdfSpec = (s: SheetSpec): SheetSpec => ({
   ...s, title: pdfText(s.title), heading: s.heading?.map(pdfText), subtitle: s.subtitle?.map(pdfText), footer: s.footer === undefined ? undefined : pdfText(s.footer),
   cols: s.cols.map((c) => ({ label: pdfText(c.label), group: pdfText(c.group) })), rows: s.rows.map((r) => r.map((x) => pdfText(String(x ?? '')))),
@@ -253,11 +256,11 @@ export async function downloadPdf(spec0: SheetSpec, filename: string): Promise<s
   const body = spec.rows.map((r, ri) => {
     const kind = kinds[ri]
     if (kind === 'band') { alt = false; return h(View, { key: `b${ri}`, wrap: false, minPresenceAhead: 40, style: { backgroundColor: `#${spec.theme?.band ?? LANE}`, padding: 4, marginTop: 6, border: '0.5pt solid #E5E7EB' } }, h(Text, { style: { fontSize: fs + 1.5, fontWeight: 700, color: spec.theme ? '#FFFFFF' : '#065F46', textAlign: spec.theme ? 'center' : 'left' } }, r[0] ?? '')) }
-    if (kind === 'head') return h(View, { key: `h${ri}`, wrap: false, style: { flexDirection: 'row', backgroundColor: `#${spec.theme?.head ?? BRAND}` } }, spec.cols.map((c, i) => h(Text, { key: i, style: { ...cellS(i), fontWeight: 700, color: '#FFFFFF', textAlign: 'center', borderRight: '0.5pt solid #34D399' } }, c.label)))
+    if (kind === 'head') return h(View, { key: `h${ri}`, wrap: false, style: { flexDirection: 'row', backgroundColor: `#${spec.theme?.head ?? BRAND}` } }, spec.cols.map((c, i) => h(Text, { key: i, style: { ...cellS(i), fontWeight: 700, color: '#FFFFFF', textAlign: 'center', borderRight: '0.5pt solid #34D399' } }, c.label || (r[i] ?? ''))))
     if (kind === 'total') return h(View, { key: `t${ri}`, wrap: false, style: { flexDirection: 'row', backgroundColor: `#${LANE}`, border: '0.5pt solid #E5E7EB' } }, r.map((v, ci) => h(Text, { key: ci, style: { ...cellS(ci), fontWeight: 700 } }, v)))
     alt = !alt
     return h(View, { key: `r${ri}`, wrap: false, style: { flexDirection: 'row', backgroundColor: alt ? `#${ALT}` : '#FFFFFF', borderBottom: '0.5pt solid #E5E7EB' } },
-      r.map((v, ci) => h(Text, { key: ci, style: cellS(ci) }, v || '—')))
+      r.map((v, ci) => h(Text, { key: ci, style: cellS(ci) }, v || (spec.repeatHead && !spec.cols[ci]?.label ? '' : '—'))))
   })
   const head = spec.repeatHead ? h(View, { key: 'head0' }) : h(View, { key: 'head', fixed: true }, [
     ...(spec.noGroups ? [] : [h(View, { key: 'g', style: { flexDirection: 'row', backgroundColor: spec.theme ? '#DCE3EE' : '#D1FAE5', borderBottom: '0.5pt solid #9ca3af' } },

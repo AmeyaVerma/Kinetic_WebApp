@@ -1,4 +1,5 @@
-import { useState, type CSSProperties, type ReactNode } from 'react'
+import { useShowAll } from '../../lib/exportAll'
+import { type CSSProperties, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { useFoldedCounts } from './foldCounts'
 
@@ -142,7 +143,7 @@ export function WeekStrip({ days, items, empty, max }: {
   /** Show this many first; the rest open with a press (the day tiles still mark them all). */
   max?: number
 }) {
-  const [all, setAll] = useState(false)
+  const [all, setAll] = useShowAll()
   const has = new Set((items ?? []).map((i) => i.iso))
   return (
     <div className="rkc-pad">

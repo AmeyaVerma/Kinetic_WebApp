@@ -1,3 +1,4 @@
+import { useShowAll } from '../../lib/exportAll'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabaseClient'
@@ -39,7 +40,7 @@ export function useTdsPending(enabled = true): TdsPending[] | null | undefined {
 }
 
 export function TdsPendingCard({ rows, max = 6 }: { rows: TdsPending[] | null | undefined; max?: number }) {
-  const [all, setAll] = useState(false)
+  const [all, setAll] = useShowAll()
   if (!rows?.length) return null
   return (
     <Card title={<span className="inline-flex items-center gap-2">TDS declarations pending<span className={`rkc-pill rkc-pill-${rows.some((r) => r.days > 0) ? 'danger' : 'warn'}`}>{rows.length}</span></span>}

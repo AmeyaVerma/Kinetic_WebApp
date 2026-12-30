@@ -1,3 +1,4 @@
+import { useShowAll } from '../../lib/exportAll'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabaseClient'
@@ -27,7 +28,7 @@ export function useSalesYetToMake(enabled = true): SalesToMake[] | null | undefi
 const what = (r: SalesToMake) => { const { make, connect, on } = salesNeed(r); return make ? [make.freight && '1 line freight', make.local && plural(make.local, 'line local'), make.other && plural(make.other, r.ff_id ? 'other purchase' : 'vendor invoice')].filter(Boolean).join(', ') : `Billed already: connect ${plural(connect, r.other ? 'purchase invoice' : 'line invoice')} to ${connectTo(on)}` }
 
 export function SalesYetToMakeCard({ rows, className = '', max = 5 }: { rows: SalesToMake[] | null | undefined; className?: string; max?: number }) {
-  const [all, setAll] = useState(false)
+  const [all, setAll] = useShowAll()
   if (rows === null) return null
   const open = stillToBill(rows).length, sorted = rows && [...rows].sort((a, b) => Number(!salesNeed(a).make) - Number(!salesNeed(b).make)), shown = all ? sorted : sorted?.slice(0, max)
   return (

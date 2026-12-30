@@ -1,3 +1,4 @@
+import { useShowAll } from '../../lib/exportAll'
 import { useEffect, useMemo, useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
 import type { NvJob } from '../../lib/klWork'
@@ -56,7 +57,7 @@ const at = (ref: string) => `/nvocc/${encodeURIComponent(ref)}?tab=shipment`
 const FIRST = 5
 
 export function IgmToFileCard({ data, wide = true }: { data: IgmData | undefined; wide?: boolean }) {
-  const [all, setAll] = useState(false)
+  const [all, setAll] = useShowAll()
   const rows = data?.rows, shown = all ? rows : rows?.slice(0, FIRST)
   return (
     <Card title={<span className="inline-flex items-center gap-2">IGM to be filed{!!rows?.length && <span className={`rkc-pill rkc-pill-${rows.some((r) => r.red) ? 'danger' : 'warn'}`}>{rows.length}</span>}</span>}

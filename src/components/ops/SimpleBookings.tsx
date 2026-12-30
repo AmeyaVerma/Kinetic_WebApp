@@ -163,19 +163,19 @@ export function SimpleBookings() {
   const place = (day: string | null, port: string) => <><span className="block whitespace-nowrap tabular-nums">{fmtDay(day)}</span><span className="ops-cap block">{port || '—'}</span></>
   const text = (v: string) => <span className="block" title={v || undefined}>{v || '—'}</span>
   const columns: Column<Row>[] = [
-    { key: 'booked', header: 'Booking date', sortValue: (b) => isoDay(b.bookedOn), render: (b) => <>
+    { key: 'booked', header: 'Booking date', exportAs: ['Booking date', 'Booking no.'], sortValue: (b) => isoDay(b.bookedOn), render: (b) => <>
       <span className="block whitespace-nowrap tabular-nums">{fmtDay(b.bookedOn)}</span>
       <span className="ops-cap mono block font-normal">{refOf(b)}{b.cancelled ? ' · Cancelled' : ''}</span></> },
     { key: 'customer', header: 'Customer', sortValue: (b) => b.customer, render: (b) => text(b.customer) },
-    ...(md ? [{ key: 'line', header: 'Line, agent', sortValue: (b: Row) => b.line, render: (b: Row) => <>{text(b.line)}<span className="ops-cap block">{b.agent || 'No agent'}</span></> }] : [
+    ...(md ? [{ key: 'line', header: 'Line, agent', exportAs: ['Line', 'Agent'], sortValue: (b: Row) => b.line, render: (b: Row) => <>{text(b.line)}<span className="ops-cap block">{b.agent || 'No agent'}</span></> }] : [
     { key: 'shipper', header: 'Shipper', sortValue: (b: Row) => b.shipper, render: (b: Row) => text(b.shipper) },
     { key: 'line', header: 'Line', sortValue: (b: Row) => b.line, render: (b: Row) => text(b.line) },
     { key: 'agent', header: 'Agent', sortValue: (b: Row) => b.agent, render: (b: Row) => text(b.agent) }]),
     ...(md ? [{ key: 'boxes', header: 'Containers', sortValue: (b: Row) => b.containers, render: (b: Row) => <span className="block whitespace-nowrap">{boxes(b)}</span> }] : []),
-    { key: 'etd', header: 'POL ETD', sortValue: (b) => isoDay(b.etd), render: (b) => place(b.etd, b.pol) },
-    { key: 'eta', header: 'POD ETA', sortValue: (b) => isoDay(b.eta), render: (b) => place(b.eta, b.pod) },
+    { key: 'etd', header: 'POL ETD', exportAs: ['POL ETD', 'POL'], sortValue: (b) => isoDay(b.etd), render: (b) => place(b.etd, b.pol) },
+    { key: 'eta', header: 'POD ETA', exportAs: ['POD ETA', 'POD'], sortValue: (b) => isoDay(b.eta), render: (b) => place(b.eta, b.pod) },
     ...(md ? RATE_COLUMNS.map((c): Column<Row> => ({ key: c.key, header: c.label, sortValue: (b) => figureOf(b, c.key), render: (b) => figure(b, c.key) })) : []),
-    { key: 'rates', header: md ? 'Edit' : 'Rates', width: md ? '11rem' : '6rem', render: (b) => { const gap = gapOf(b.id); return <span className="flex flex-wrap items-center gap-1"><button type="button" className="ops-btn" aria-label={`Rates for ${b.ref}`} onClick={(e) => { e.stopPropagation(); open(b) }}>Rates</button>{gap && <GapPills gap={gap} />}</span> } },
+    { key: 'rates', header: md ? 'Edit' : 'Rates', exportAs: ['Missing'], width: md ? '11rem' : '6rem', render: (b) => { const gap = gapOf(b.id); return <span className="flex flex-wrap items-center gap-1"><button type="button" className="ops-btn" aria-label={`Rates for ${b.ref}`} onClick={(e) => { e.stopPropagation(); open(b) }}>Rates</button>{gap && <GapPills gap={gap} />}</span> } },
   ]
 
   // a phone (Siddharth, 22 Dec: "you can make the mobile version a little more organised"): one short card per booking

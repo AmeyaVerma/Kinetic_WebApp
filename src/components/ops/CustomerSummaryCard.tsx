@@ -1,3 +1,4 @@
+import { useShowAll } from '../../lib/exportAll'
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ChevronDown } from 'lucide-react'
@@ -40,7 +41,7 @@ export function CustomerSummaryCard({ className = '' }: { className?: string }) 
   const [owed, setOwed] = useState<Owed[] | null | undefined>(undefined)
   const [key, setKey] = useBackState('md-customer-summary.key', '')
   const [open, setOpen] = useBackState('md-customer-summary.open', false)
-  const [all, setAll] = useState(false)
+  const [all, setAll] = useShowAll()
   const kin = useCompanyKind() === 'kinetic', nv = useFeature('customer_summary_nvocc') && kin
 
   useEffect(() => {

@@ -73,15 +73,15 @@ export function SimpleNvBookings() {
   const FIGS: { key: Fig; label: string }[] = seesProfit ? [{ key: 'sell', label: 'Sell' }, { key: 'slot', label: 'Slot cost' }, { key: 'other', label: 'Other buy' }, { key: 'margin', label: 'Margin' }] : []
   const figure = (r: Row, k: Fig) => { const l = figures(r)[k]; return l.length ? <span className={`block whitespace-nowrap font-semibold tabular-nums ${k === 'margin' ? profitTone(l[0].n) : k === 'sell' ? 'amt-sell' : 'amt-buy'}`}>{rateText(l)}</span> : <span className="text-text-muted">—</span> }
   const columns: Column<Row>[] = [
-    { key: 'ref', header: 'Booking', sortValue: (r) => r.b.bookingRef, render: (r) => <>{refOf(r)}<span className="ops-cap block tabular-nums">{fmtDay(r.b.bookingDate || r.b.createdAt || null)}</span></> },
+    { key: 'ref', header: 'Booking', exportAs: ['Booking no.', 'Booking date'], sortValue: (r) => r.b.bookingRef, render: (r) => <>{refOf(r)}<span className="ops-cap block tabular-nums">{fmtDay(r.b.bookingDate || r.b.createdAt || null)}</span></> },
     { key: 'customer', header: 'Customer', sortValue: (r) => r.b.bookingPartyName ?? '', render: (r) => <span className="block">{r.b.bookingPartyName || '—'}</span> },
     { key: 'line', header: 'Line', sortValue: (r) => r.b.shippingLine ?? '', render: (r) => <span className="block">{r.b.shippingLine || '—'}</span> },
     { key: 'boxes', header: 'Containers', render: (r) => <span className="block whitespace-nowrap">{r.boxes || '—'}</span> },
-    { key: 'etd', header: 'POL ETD', sortValue: (r) => day(r.b.etd), render: (r) => place(r.b.etd, r.b.pol) },
-    { key: 'eta', header: 'POD ETA', sortValue: (r) => day(r.b.eta), render: (r) => place(r.b.eta, r.b.finalPlaceOfDischarge || r.b.pod) },
+    { key: 'etd', header: 'POL ETD', exportAs: ['POL ETD', 'POL'], sortValue: (r) => day(r.b.etd), render: (r) => place(r.b.etd, r.b.pol) },
+    { key: 'eta', header: 'POD ETA', exportAs: ['POD ETA', 'POD'], sortValue: (r) => day(r.b.eta), render: (r) => place(r.b.eta, r.b.finalPlaceOfDischarge || r.b.pod) },
     { key: 'status', header: 'Status', render: (r) => (r.status ? <KlNvChip status={r.status} /> : null) },
     ...FIGS.map((f): Column<Row> => ({ key: f.key, header: f.label, sortValue: (r) => figures(r)[f.key][0]?.n ?? null, render: (r) => figure(r, f.key) })),
-    { key: 'rates', header: 'Edit', width: '11rem', render: (r) => <span className="flex flex-wrap items-center gap-1">{rates(r)}{gap(r)}</span> },
+    { key: 'rates', header: 'Edit', exportAs: ['Missing'], width: '11rem', render: (r) => <span className="flex flex-wrap items-center gap-1">{rates(r)}{gap(r)}</span> },
   ]
   const phoneCard = (r: Row) => (
     <>

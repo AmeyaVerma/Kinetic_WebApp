@@ -430,7 +430,7 @@ function NvoccListPage() {
         {view !== 'dsr' && view !== 'bl' && <button type="button" className="ops-btn" onClick={() => setShowFilters((v) => !v)} aria-expanded={showFilters}>Filters{nFilters ? ` (${nFilters})` : ''}</button>}
         {view !== 'dsr' && view !== 'bl' && <button type="button" className="ops-btn" onClick={() => void saveView()} title="The list opens with this tab, filters and sort next time">Set as my default</button>}
         {view !== 'dsr' && view !== 'bl' && (like
-          ? canDownload && <button type="button" className="ops-btn" disabled={!list.length} onClick={() => void exportList()} data-testid="bookings-excel"><FileSpreadsheet size={14} aria-hidden="true" />Excel</button>
+          ? canDownload && <button type="button" className="ops-btn" disabled={!list.length} onClick={() => void exportList()} data-own-excel data-testid="bookings-excel"><FileSpreadsheet size={14} aria-hidden="true" />Excel</button>
           : <CsvButton filename="nvocc-bookings" rows={csv} label="Export" />)}
         <button type="button" className="ops-btn ops-btn-primary" onClick={() => { setDraft(null); setFromEnquiry(null); setWizardOpen(true) }}>New NVOCC booking</button>
       </>}>

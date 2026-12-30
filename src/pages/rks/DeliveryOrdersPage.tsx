@@ -158,7 +158,7 @@ function List() {
 
   return (
     <OpsPage title="Delivery orders" sub={kl ? 'Freight imports, until every container is back' : 'Imports from 10 days before arrival until every container is back'}
-      actions={<button type="button" className="ops-btn min-h-10" disabled={!shown.length} onClick={() => void excel()}>Excel</button>}>
+      actions={<button type="button" data-own-excel className="ops-btn min-h-10" disabled={!shown.length} onClick={() => void excel()}>Excel</button>}>
       {msg?.text && <p role={msg.bad ? 'alert' : 'status'} className={`rounded-card border border-border bg-surface px-4 py-3 text-[13.5px] font-medium ${msg.bad ? 'text-er' : 'text-ok'}`} data-testid="do-message">{msg.text}</p>}
       <Card>
         <div className="flex flex-wrap gap-2 px-4 pb-3 pt-4 sm:px-6" role="group" aria-label="Whose turn" data-testid="do-chips">
