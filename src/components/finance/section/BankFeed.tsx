@@ -212,7 +212,7 @@ export function BankFeed() {
   })
 
   return (
-    <div className="space-y-5" data-testid="finance-bank-feed">
+    <div className="space-y-4" data-testid="finance-bank-feed">
       {/* The balance band */}
       <section className="relative overflow-hidden rounded-[14px] bg-[linear-gradient(135deg,var(--accent)_0%,color-mix(in_srgb,var(--accent)_55%,#020617)_100%)] px-6 py-6 text-white shadow-card sm:px-8">
         <div aria-hidden="true" className="pointer-events-none absolute -right-16 -top-24 h-72 w-72 rounded-full bg-white/[0.07]" />
@@ -241,7 +241,7 @@ export function BankFeed() {
           </div>
         </div>
 
-        <div className="relative mt-6 grid gap-6 sm:grid-cols-[1.3fr_1fr_1fr]">
+        <div className="relative mt-6 grid gap-6 sm:grid-cols-3">
           {showBalances ? <>
             <BandFigure label="In the bank, per statement" value={accounts ? splitLabel(stmt) : '…'} big />
             <BandFigure label="In Zoho Books" value={accounts ? splitLabel(books) : '…'} />
@@ -341,7 +341,7 @@ export function BankFeed() {
               )}
             </div>
           </div>
-          <div className="grid gap-3 px-5 pt-4 sm:grid-cols-3">
+          <div className="grid gap-4 px-5 pt-4 sm:grid-cols-3">
             <FlowFigure tone="in" label="Money in" value={splitLabel(inSum)} count={inPeriod.filter((x) => x.direction === 'in').length} />
             <FlowFigure tone="out" label="Money out" value={splitLabel(outSum)} count={inPeriod.filter((x) => x.direction === 'out').length} />
             <FlowFigure tone="net" label="Net" value={splitLabel(net)} negative={Object.values(net).some((v) => v < 0)} />

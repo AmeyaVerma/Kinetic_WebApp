@@ -85,7 +85,7 @@ function OwnerDashboard() {
 
   return (
     <>
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {home && (figures?.state === 'ready'
           ? figures.data.map((fig, i) => <FigureTile key={fig.key} label={fig.label} hint={fig.hint} feed={fig.feed} showIn={f.showIn} color={VIZ[i % VIZ.length]} profit={fig.key === 'gp' || fig.key === 'net_profit' || fig.key === 'gp_per_teu'}
             onOpen={fig.key === 'net_profit' ? (a.see('fin.overview') ? toStatements : undefined) : OPEN[fig.key] && a.see(OPEN_STEM[fig.key]) ? () => go.to(OPEN[fig.key]!) : undefined} />)

@@ -1,0 +1,8 @@
+-- Read only. Every row must say true.
+select 'a late declaration stops the next tax invoice' what, position('_cfs_tds_late(t, inv.customer_id, inv.job_order_id)' in prosrc) > 0 and position('issued_at = now()' in prosrc) > 0 from pg_proc where oid = 'public.cfs_issue_invoice(uuid,text,date)'::regprocedure
+union all select 'the day it was made is not moved by hand', position('new.issued_at is distinct from old.issued_at' in prosrc) > 0 from pg_proc where oid = 'public.cfs_invoice_before()'::regprocedure
+union all select 'a payment takes only a declaration that passed', position('was not passed as the TDS declaration' in prosrc) > 0 and position('new.tds_letter_path := null' in prosrc) > 0 from pg_proc where oid = 'public.cfs_receipt_before()'::regprocedure
+union all select 'only signed-in people ask the four', count(*) = 4 and bool_and(has_function_privilege('authenticated', oid, 'execute') and not has_function_privilege('anon', oid, 'execute')) from pg_proc where pronamespace = 'public'::regnamespace and proname ~ '^cfs_tds_(check|pending|hold|format)$'
+union all select 'nobody calls the helpers from outside', count(*) = 7 and not bool_or(has_function_privilege('authenticated', oid, 'execute') or has_function_privilege('anon', oid, 'execute')) from pg_proc where pronamespace = 'public'::regnamespace and proname ~ '^_cfs_tds_'
+union all select 'every pending one is an invoice that stands', not exists (select 1 from public.tenants t cross join lateral public._cfs_tds_open(t.id) o join public.cfs_invoices i on i.id = o.id where i.deleted_at is not null or i.status = 'cancelled')
+union all select 'it is marked as run', exists (select 1 from public._functions_before where migration = 3920 and signature = '(done)');

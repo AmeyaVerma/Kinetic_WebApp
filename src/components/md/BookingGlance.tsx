@@ -71,7 +71,7 @@ export function BookingGlance() {
       <InHero><div className="flex flex-wrap gap-1.5" data-testid="glance-chips"><Chip tone="blue">{mixOfShip(s)}</Chip><Chip tone={s.stage === 'closed' ? 'green' : 'grey'}>{STAGE_WORD[s.stage]}</Chip>
         {s.type === 'Import' && s.stage !== 'pipeline' && <Chip tone={s.doOut ? 'green' : s.doIn ? 'amber' : 'grey'}>{s.doOut ? 'DO released' : s.doIn ? 'DO received, not released' : 'No DO yet'}</Chip>}
         {g.out > 0 && <Chip tone="amber">{g.back ? `${g.out} empties out` : 'Empties out'}</Chip>}{s.hold && <Chip tone="red">On hold</Chip>}</div></InHero>
-      <div className="grid grid-cols-1 items-start gap-3 md:grid-cols-2 xl:grid-cols-3" data-testid="booking-glance">
+      <div className="g12-fit grid grid-cols-1" data-testid="booking-glance">
         <Card title="Money">
           <MdFacts>
             <MdFact k="Customer owes"><b className={`text-[15px] font-bold tabular-nums ${s.owed ? 'text-danger' : ''}`}>{s.invoiced ? inr(s.owed) : 'Not invoiced yet'}</b></MdFact>
@@ -83,9 +83,9 @@ export function BookingGlance() {
         </Card>
         <Card title="Shipment"><Shipment s={s} g={g} today={report!.today} reading={free === undefined} onRelease={admin && canReleaseDo(s) ? () => setRelease(true) : undefined} /></Card>
         <Card title="Containers"><Containers id={s.id} n={s.n} /></Card>
-        <Bk><AgentRatesSection key={again} card shipmentDbId={s.id} /></Bk>
+        <Bk className="grid"><AgentRatesSection key={again} card shipmentDbId={s.id} /></Bk>
       </div>
-      <div className="mt-3"><InvoiceMatch ff={s.id} again={again} onOpen={setDoc} /></div>
+      <div className="mt-4"><InvoiceMatch ff={s.id} again={again} onOpen={setDoc} /></div>
       <ReleaseDo open={release} onClose={closeRelease} ship={s} onDone={readAgain} />
       <DocPdf doc={doc} onClose={() => setDoc(null)} />
     </OpsPage>
