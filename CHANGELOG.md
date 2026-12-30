@@ -2,6 +2,16 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 30 Dec 2026: Finance: "Not closed in Zoho"
+
+Built in Kin/Rks Dev (`kr/109`). RKS, Kinetic and Fedrex.
+
+- **109** Card "Not closed in Zoho" on Finance, with its list: invoices and bills still open or a draft in Zoho, invoices and purchase bills not in Zoho, bank lines not matched. Each line says what to do; search, Excel and PDF. Where Zoho is not connected, "Entered in Zoho" takes a line off with the number it has there. Each person sees only the parts their Finance rights allow.
+
+**Live steps:** SQL 4060, then the website.
+
+**Roll back:** revert the merge commit of `kr/109`, then `4060_undo.sql`.
+
 ## 30 Dec 2026: Freight certificate for Kinetic NVOCC imports; on the invoice's format for RKS and Kinetic
 
 Built in Kin/Rks Dev (`kr/111`). RKS and Kinetic.

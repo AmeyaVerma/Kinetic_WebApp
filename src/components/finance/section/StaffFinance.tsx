@@ -17,6 +17,7 @@ import { heldWords, customersOwe, type CustomersOwe } from '../../../lib/custome
 import { OWED_WORD } from '../../../lib/companyReport'
 import { ZohoLateCard } from './ZohoLateCard'
 import { ZohoOpenCard } from './ZohoOpenCard'
+import { ZohoNotClosedCard } from './ZohoNotClosedCard'
 import { PaidNoBankCard } from './PaidNoBankCard'
 import { MetricCard } from '../../ui/MetricCard'
 import { AdminOnlyTag } from '../../ui/AdminOnlyTag'
@@ -241,6 +242,8 @@ export function FinanceOverview() {
         </div>
       )}
 
+      {/* kr/109: everything not closed in Zoho, with its list */}
+      {!simple && <ZohoNotClosedCard />}
       {/* 2100: what is not booked in Zoho on time; a click opens the list */}
       {(seeSales || seeBuy) && !simple && <ZohoLateCard feed={late} seeInvoices={seeSales} seeBuys={seeBuy} />}
 
