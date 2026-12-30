@@ -99,6 +99,7 @@ end_employee_access
 enter_vendor_bill
 expire_outbox_queue
 expire_quotations
+factory_bond_add
 ff_invoice_step_add
 ff_invoice_step_mark
 ff_invoice_step_remove

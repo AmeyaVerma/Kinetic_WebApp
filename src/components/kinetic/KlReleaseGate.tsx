@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { Check, X } from 'lucide-react'
 import { Button } from '../ui/Button'
 import { Chip } from '../ui/Chip'
@@ -25,6 +26,14 @@ type Ask = { kind: 'ask' | 'pass' | 'decline' | 'no_line_do' | 'hbl_back'; what:
 const NAME: Record<ReleaseDoor, string> = { BL: 'House BL', DO: 'DO' }
 const chip12 = '!text-[12px]'
 const link = 'min-h-6 text-left text-[13px] font-semibold text-link underline-offset-2 hover:underline max-md:min-h-10'
+
+/** SQL 4067: straight to the place where the consignee's factory bond is uploaded */
+function BondLink({ bookingId }: { bookingId: string }) {
+  const [who, setWho] = useState<{ name: string | null; code: string | null } | null>(null)
+  useEffect(() => { let on = true; void supabase.rpc('kl_bond_state', { p_booking: bookingId }).then(({ data }) => { if (on) setWho(data as typeof who) }); return () => { on = false } }, [bookingId])
+  if (!who?.name) return null
+  return <Link className={link} data-testid="bond-link" to={who.code ? `/master/parties/${encodeURIComponent(who.code)}?tab=documents` : '/master/parties/new'}>{who.code ? 'Upload in the customer profile' : 'Add the customer'}</Link>
+}
 
 export function KlReleaseGate({ bookingId, bookingRef, onChanged, folds }: { bookingId: string; bookingRef: string; onChanged?: () => void; /** one line while nothing holds the BL or the DO (the Lifecycle tab) */ folds?: boolean }) {
   const [shown, setShown] = useState(false)
@@ -118,6 +127,7 @@ export function KlReleaseGate({ bookingId, bookingRef, onChanged, folds }: { boo
     if (r.part === 'paper' && r.ok && s.do_out && !s.may_pass) return null
     if (r.key === 'agent') return <AgentCollected bookingId={bookingId} bookingRef={bookingRef} list={s.confirmations} mayConfirm={s.may_confirm} onChanged={changed} />
     if (r.key === 'hbl' && desk) return <button type="button" className={link} disabled={busy} data-testid="mark-hbl" onClick={() => void (r.ok ? markHbl(false) : markBack())}>{r.ok ? 'Take the mark away' : 'It is back or surrendered'}</button>
+    if (r.key === 'bond') return r.ok ? null : <BondLink bookingId={bookingId} />
     if (r.key === 'line_do' && desk) {
       const none = r.ok && r.detail.startsWith('Not needed')
       return <span className="flex flex-wrap gap-x-4">
@@ -177,7 +187,7 @@ export function KlReleaseGate({ bookingId, bookingRef, onChanged, folds }: { boo
         {s.may_pass && !pending && moneyOpen.length > 0 && <Button variant="secondary" className="min-h-10" data-testid="release-pass" onClick={() => start('pass')}>Release before payment</Button>}
         {!s.may_pass && s.may_ask && !pending && moneyOpen.length > 0 && <Button variant="secondary" className="min-h-10" data-testid="release-ask" onClick={() => start('ask')}>Ask Admin</Button>}
         {!s.may_pass && pending && <Chip className={chip12} variant="customs">Waiting for an Admin</Chip>}
-        <p className="min-w-0 flex-1 basis-64 text-[12px] text-text-muted">{moneyOpen.length > 0 ? s.may_pass ? 'You can pass unpaid or missing invoices and the agent’s confirmation, with a reason.' : 'Ask Admin: an Admin can pass unpaid or missing invoices and the agent’s confirmation, with a reason.' : 'Nothing here needs an Admin.'}{imp ? ' The original House BL back and the line’s DO are papers: nobody can pass them.' : ''}</p>
+        <p className="min-w-0 flex-1 basis-64 text-[12px] text-text-muted">{moneyOpen.length > 0 ? s.may_pass ? 'You can pass unpaid or missing invoices and the agent’s confirmation, with a reason.' : 'Ask Admin: an Admin can pass unpaid or missing invoices and the agent’s confirmation, with a reason.' : 'Nothing here needs an Admin.'}{imp ? ' The original House BL back, the factory bond and the line’s DO are papers: nobody can pass them.' : ''}</p>
         {said && <p role={said.ok ? 'status' : 'alert'} data-testid="release-said" className={`w-full text-[13px] font-medium ${said.ok ? 'text-ok' : 'text-danger'}`}>{said.text}</p>}
       </footer>
 
