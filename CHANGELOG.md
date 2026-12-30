@@ -2,6 +2,146 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 29 Dec 2026: ocean freight on an invoice is the booking's sell
+
+Built in Kin/Rks Dev (`kr/098`). RKS and Kinetic.
+
+- **098** A freight invoice is filled with the sell of the booking: containers, currency and rate. They cannot be changed on the invoice, and there is no discount; the database refuses another figure when it is saved or sent for approval. When the sell is not entered, the invoice says so and an Admin enters it on the Rates card first. On Kinetic NVOCC fewer containers can be billed, for one customer's part. Invoices sent, approved or made already stay as they are.
+
+**Live steps:** SQL 4052 first, then the website.
+
+**Roll back:** revert the merge commit of `kr/098`, then `4052_undo.sql` if the database part has to go too (it stops when data was already typed).
+
+## 29 Dec 2026: a debit note to an agent can be edited
+
+Built in Kin/Rks Dev (`kr/097`). RKS and Kinetic.
+
+- **097** Admins can change the shipments, the lines and the amounts of a debit note to an agent, from the Invoices list or from the SOA. The line on the SOA changes with it. Its number, date, agent and month stay. Only while that SOA is open.
+
+**Live steps:** SQL 4051 first, then the website.
+
+**Roll back:** revert the merge commit of `kr/097`, then `4051_undo.sql` if the database part has to go too (it stops when data was already typed).
+
+## 29 Dec 2026: a booking on an agent's debit note is not offered again
+
+Built in Kin/Rks Dev (`kr/096`). RKS and Kinetic.
+
+- **096** When a debit note to an agent is made, shipments that are on a standing debit note to that agent are left out of the list, and one line says how many and on which notes. The database refuses them too. Cancelling the note frees them. Counted per House BL.
+
+**Live steps:** SQL 4050 first, then the website.
+
+**Roll back:** revert the merge commit of `kr/096`, then `4050_undo.sql` if the database part has to go too (it stops when data was already typed).
+
+## 29 Dec 2026: Rates card on Kinetic NVOCC bookings
+
+Built in Kin/Rks Dev (`kr/095`). Kinetic NVOCC.
+
+- **095** The Overview has a Rates card for Admins: total sell, slot cost, other buy and margin, typed in the card itself. The same lines as Costing on the Invoicing tab.
+
+**Live steps:** website only.
+
+**Roll back:** revert the merge commit of `kr/095`. No database part.
+
+## 29 Dec 2026: debit notes to agents in the Invoices list
+
+Built in Kin/Rks Dev (`kr/094`). RKS and Kinetic.
+
+- **094** Admins see the debit notes to agents in the Invoices list, with the PDF, the bookings and the SOA. They are not counted in the totals. Nobody else sees them.
+
+**Live steps:** website only.
+
+**Roll back:** revert the merge commit of `kr/094`. No database part.
+
+## 29 Dec 2026: debit notes to an agent are for Admins only
+
+Built in Kin/Rks Dev (`kr/093`). RKS and Kinetic.
+
+- **093** Only an Admin can make or see a debit note to an agent. The Agent Debit Note was so already; now an ordinary Debit Note without a tax invoice, addressed to an agent, is too. Debit notes against a tax invoice and to customers are as before.
+
+**Live steps:** SQL 4049, database only.
+
+**Roll back:** revert the merge commit of `kr/093`, then `4049_undo.sql` if the database part has to go too (it stops when data was already typed).
+
+## 29 Dec 2026: the debit note to an agent looks like the invoice
+
+Built in Kin/Rks Dev (`kr/092`). RKS and Kinetic.
+
+- **092** A debit note to an agent, and the rebate note of an SOA, print on the tax invoice format: same header, boxes, charge table, amount in words, bank box and terms. USD, no GST, so no SAC and no tax columns. The shipments stand in one box as Bkg no.-HBL no.-3x20.
+
+**Live steps:** website only.
+
+**Roll back:** revert the merge commit of `kr/092`. No database part.
+
+## 29 Dec 2026: no LUT number on a debit note to an agent
+
+Built in Kin/Rks Dev (`kr/091`). RKS and Kinetic freight.
+
+- **091** A debit note to an agent, and the rebate note from the SOA, are made without a LUT number, and the daily check stops listing it. A LUT number that is filled still prints. Export tax invoices keep their own check.
+
+**Live steps:** SQL 4048 first, then the website.
+
+**Roll back:** revert the merge commit of `kr/091`, then `4048_undo.sql` if the database part has to go too (it stops when data was already typed).
+
+## 29 Dec 2026: Payable to line and Rebate on every Rates card
+
+Built in Kin/Rks Dev (`kr/090`). RKS and Kinetic freight.
+
+- **090** The Rates card on a booking's Overview shows Payable to line and Rebate on every booking; they were hidden when the MBL is Prepaid. On a prepaid booking they are kept but, as before, do not go on the SOA. Admins only, as the rest of the card.
+
+**Live steps:** website only.
+
+**Roll back:** revert the merge commit of `kr/091` (released together). No database part.
+
+## 29 Dec 2026: own lists on My page
+
+Built in Kin/Rks Dev (`kr/084`). RKS, Kinetic and Fedrex.
+
+- **084** My page has a person's own lists, the same at every company and seen by nobody else: Sales (customers with contact, lanes, last and next call, history) and Tracker (sheets of an Excel, each cell can be changed). Notes, deadlines, own table and mail lists are gone from the page; what was typed stays in the database.
+
+**Live steps:** SQL 4045 first, then the website.
+
+**Roll back:** revert the merge commit of `kr/084`, then `4045_undo.sql` if the database part has to go too (it stops when data was already typed).
+
+## 29 Dec 2026: agent debit note: choose the shipments by HBL number
+
+Built in Kin/Rks Dev (`kr/089`). RKS and Kinetic.
+
+- **089** The agent debit note lists that agent's own shipments with a search; tick one or more. The PDF and the SOA line name each shipment as booking no.-HBL no.-3x20 (the line's booking no. on freight); what is not there yet says pending. Another agent's shipment is refused.
+
+**Live steps:** SQL 4046 and 4047 first, then the website.
+
+**Roll back:** revert the merge commit of `kr/089`, then `4047_undo.sql` and `4046_undo.sql` if the database part has to go too (it stops when data was already typed).
+
+## 29 Dec 2026: more contrast in light mode
+
+Built in Kin/Rks Dev (`kr/088`). RKS and Kinetic.
+
+- **088** Labels, hints, box edges, cards and table lines are darker in light mode; locked boxes show their words at full strength. Company colours and the dark look are as they were.
+
+**Live steps:** website only.
+
+**Roll back:** revert the merge commit of `kr/088`. No database part.
+
+## 29 Dec 2026: number boxes without arrows, and every Rates box can be clicked
+
+Built in Kin/Rks Dev (`kr/087`). RKS, Kinetic and Fedrex.
+
+- **087** No up and down arrows in number boxes, and the mouse wheel scrolls the page instead of changing the number. On the Rates card (RKS and Kinetic freight) Edit brings all boxes and Save into sight.
+
+**Live steps:** website only.
+
+**Roll back:** revert the merge commit of `kr/087`. No database part.
+
+## 29 Dec 2026: total profit on the Rates card
+
+Built in Kin/Rks Dev (`kr/086`). RKS and Kinetic freight.
+
+- **086** The Rates card on a booking's Overview also shows Total profit: blue for a profit, red for a loss. Admins only, as the rest of the card.
+
+**Live steps:** website only.
+
+**Roll back:** revert the merge commit of `kr/086`. No database part.
+
 ## 29 Dec 2026: sales invoices yet to be made under Due before arrival
 
 Built in Kin/Rks Dev (`kr/085`). RKS and Kinetic.

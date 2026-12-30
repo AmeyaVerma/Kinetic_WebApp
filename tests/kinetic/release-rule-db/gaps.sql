@@ -1,6 +1,8 @@
 -- Ways round the release rule that were found when it was checked a second time. Every line must say PASS.
 \ir head.sql
 begin;
+-- SQL 4052 (ocean freight = the booking's sell) has its own test, payments/freight-from-sell-db.sql; off in here, where the rates are made up
+do $s$ begin if to_regprocedure('public._freight_sell_on(uuid)') is not null then execute 'create or replace function public._freight_sell_on(p_tenant uuid) returns boolean language sql stable security definer set search_path to ''public'' as ''select false'''; end if; end $s$;
 select pg_temp.pg();
 \set K '''346b813c-572d-487a-ba55-e800f04753fd'''
 insert into pg_temp.t select 'ip', b.id from bookings b where b.tenant_id=:K and direction='Import' and freight_terms='Prepaid' and not exists(select 1 from invoices i where i.booking_id=b.id) order by booking_ref limit 1;

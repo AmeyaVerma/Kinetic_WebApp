@@ -39,6 +39,7 @@ import './styles/phone-view.css' // Phone: short banner, folded Home, thumb-size
 import './styles/readable-preview.css' // easier to read, preview only and off (26 Dec): see the file
 import './styles/keyboard.css' // the keyboard ring on dark ground, RKS and Kinetic (26 Dec)
 import './styles/screen-edges.css' // no white strips behind the phone's status and address bars (Siddharth, 25 Dec); loaded last
+import './styles/light-contrast.css' // more contrast in light mode, RKS and Kinetic (Siddharth, 29 Dec); loaded last
 import App from './App'
 import { installReadablePreview } from './lib/readablePreview'
 import './store/persistedSlices'
@@ -51,6 +52,7 @@ import { registerServiceWorker } from './lib/push'
 import { installVersionWatch } from './lib/appVersion'
 import { installSaveFeedback } from './lib/saveFeedback'
 import { installMotion } from './lib/motionKit'
+import { installNumberWheel } from './lib/numberWheel'
 import { Toaster } from './components/ui/Toast'
 import { useAuthStore } from './store/useAuthStore'
 import { companyKindOf } from './lib/company'
@@ -62,6 +64,7 @@ installErrorTracking(supabase)
 // Off unless VITE_SENTRY_DSN is set (docs/SENTRY_SETUP.md).
 void initSentry()
 installDateFormat()
+installNumberWheel() // the wheel scrolls the page and never changes a number
 registerServiceWorker()
 // Signed in already: the page being opened downloads beside the sign-in checks, not after them (code only; what it shows still waits for them).
 void supabase.auth.getSession().then(({ data }) => { if (data.session) void warmPage(window.location.pathname === '/' ? '/home' : window.location.pathname) }, () => undefined)

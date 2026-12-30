@@ -124,6 +124,9 @@ export function AgentRatesSection({ shipmentDbId, agentId, direction, onNoteCrea
   useEffect(() => { onDirty?.(dirty) }, [dirty, onDirty])
   // the card and the full form can stand on one page: a save in one is read by the other, unless figures are being typed there
   const typing = useRef(false)
+  // 29 Dec: pressing Edit brings all the boxes and Save into sight, also on a small laptop
+  const form = useRef<HTMLFormElement>(null)
+  useEffect(() => { if (editing) form.current?.scrollIntoView({ block: 'nearest' }) }, [editing])
   useEffect(() => { typing.current = dirty }, [dirty])
   useEffect(() => {
     const again = () => { if (!typing.current) void load() }
@@ -264,7 +267,8 @@ export function AgentRatesSection({ shipmentDbId, agentId, direction, onNoteCrea
   }
 
   if (card) {
-    const shown = ([['sell', 'Sell'], ['buy', 'Buy'], ...(prepaid ? [] : [['paid', 'Payable to line'], ['rebate', reb.dir === 'to' || reb.partyId ? rebHead : 'Rebate']]), ...(incOn ? [['incentive', 'Incentive']] : [])]) as ['sell' | 'buy' | 'paid' | 'rebate' | 'incentive', string][]
+    // 29 Dec (Siddharth): Payable to line and Rebate stand on every booking's card, on a prepaid one too (there they are kept, and not counted on the SOA)
+    const shown = ([['sell', 'Sell'], ['buy', 'Buy'], ['paid', 'Payable to line'], ['rebate', reb.dir === 'to' || reb.partyId ? rebHead : 'Rebate'], ...(incOn ? [['incentive', 'Incentive']] : [])]) as ['sell' | 'buy' | 'paid' | 'rebate' | 'incentive', string][]
     const saved = rows.some((r) => r.savedQty !== null)
     const short = (n: number) => n.toLocaleString('en-IN', { maximumFractionDigits: 2 })
     // the total of one figure over all containers, per currency; "Not set" while no row has it
@@ -272,29 +276,35 @@ export function AgentRatesSection({ shipmentDbId, agentId, direction, onNoteCrea
       const has = rows.filter((r) => r.currency === cur && r[k] !== null)
       return has.length ? [`${sym(cur)}${short(has.reduce((a, r) => a + r.qty * (r[k] ?? 0), 0))}`] : []
     }).join(' + ')
+    // Siddharth, 29 Dec: the total profit on the card too. Same figure as the full form; none while a sell or a buy is missing, so a half-entered rate never reads as profit
+    const boxed = rows.filter((r) => r.qty > 0), anyRate = boxed.some((r) => r.sell !== null || r.buy !== null), whole = anyRate && boxed.every((r) => r.sell !== null && r.buy !== null)
+    const profit = !anyRate ? 'Not set' : !whole ? 'Sell or buy missing' : calc.profitUsd === null ? 'No exchange rate' : null
     const stop = () => { setEditing(false); setMsg(''); void load() }
     return (
       <BkCard title="Rates" tag={<AdminOnlyTag />} action={mayEdit && saved && !editing ? <button type="button" className="bk-btn bk-btn-sm" onClick={() => { setMsg(''); setEditing(true) }} data-testid="rates-edit">Edit</button> : undefined}>
         <div className="space-y-3" data-testid="overview-rates">
           {rows.length === 0 ? <p className="bk-muted text-[13px]">No containers on this booking yet. Rates open here once they are added.</p>
             : editing ? (
-              <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); if (dirty && !busy) void save() }}>
+              <form ref={form} className="scroll-my-6 space-y-3" autoComplete="off" onSubmit={(e) => { e.preventDefault(); if (dirty && !busy) void save() }}>
                 {rows.map((r, i) => (
                   <section key={r.type} aria-label={`Rates for ${r.type}`} className={`space-y-2 ${i ? 'border-t pt-3' : ''}`} style={i ? { borderColor: 'var(--bk-row)' } : undefined}>
                     <div className="flex items-center justify-between gap-2">
                       <p className="text-[13px] font-semibold">{r.type} <span className="bk-muted font-normal">{r.qty} container{r.qty === 1 ? '' : 's'}, per unit</span></p>
                       <span className="w-24"><Select aria-label={`Currency for ${r.type}`} value={r.currency} onChange={(e) => patch(r.type, { currency: e.target.value as 'USD' | 'INR' })}><option>USD</option><option>INR</option></Select></span>
                     </div>
+                    <div className="-my-1">
                     {shown.map(([k, label], n) => {
                       const off = k === 'buy' && calc.per[i].expectedBuy !== null
                       return (
-                        <label key={k} className="keep-grid grid grid-cols-[minmax(0,1fr)_8rem] items-center gap-x-2 text-[13px]">
+                        <label key={k} className="keep-grid grid grid-cols-[minmax(0,1fr)_8rem] items-center cursor-text gap-x-2 py-1 text-[13px]">
                           <span className="min-w-0 break-words">{label}</span>
                           <TextInput type="number" inputMode="decimal" min={0} step="any" autoFocus={i === 0 && n === 0} aria-label={`${label} per ${r.type}`} className={`w-full text-right ${AMT[k]} ${off ? 'border-warn ring-1 ring-warn/60' : ''}`} value={r[k] ?? ''} onChange={(e) => patch(r.type, { [k]: e.target.value === '' ? null : Math.max(0, +e.target.value) })} />
-                          {off && <span className="col-span-2 mt-0.5 text-right text-[12px] font-semibold text-warn">Should be {money(calc.per[i].expectedBuy as number)} (Payable to line {reb.dir === 'to' ? '+' : '−'} Rebate)</span>}
                         </label>
                       )
                     })}
+                    </div>
+                    {/* 29 Dec: under all the boxes, so no box moves while somebody types (Seema could not click Rebate) */}
+                    {shown.some(([k]) => k === 'buy') && calc.per[i].expectedBuy !== null && <p className="text-right text-[12px] font-semibold text-warn">Buy should be {money(calc.per[i].expectedBuy as number)} (Payable to line {reb.dir === 'to' ? '+' : '−'} Rebate)</p>}
                   </section>
                 ))}
                 <div className="flex gap-2">
@@ -306,12 +316,14 @@ export function AgentRatesSection({ shipmentDbId, agentId, direction, onNoteCrea
               <>
                 <div className="bkt-pair keep-grid" data-testid="rates-totals">
                   {shown.map(([k, label]) => { const t = total(k); return <div key={k} className="min-w-0"><div className="k">{label}{k === 'rebate' && label !== 'Rebate' ? '' : ' total'}</div><div className={`v ${t ? AMT[k] : ''}`}>{t || <span className="bk-muted font-normal">Not set</span>}</div></div> })}
+                  {showProfit && <div className="min-w-0"><div className="k">Total profit</div><div className={`v ${profit ? '' : profitTone(calc.profitUsd)}`} data-testid="rates-profit">{profit ? <span className="bk-muted font-normal">{profit}</span> : `${(calc.profitUsd ?? 0) < 0 ? '−' : ''}USD ${short(Math.abs(calc.profitUsd ?? 0))}`}</div></div>}
                 </div>
                 {saved && <p className="bk-muted text-[12px]">For {rows.filter((r) => r.qty > 0).map((r) => `${r.qty} × ${r.type}`).join(', ')}</p>}
                 {mayEdit && !saved && <button type="button" className="bk-btn bk-btn-primary w-full justify-center" onClick={() => { setMsg(''); setEditing(true) }} data-testid="rates-edit">Enter rates</button>}
               </>
             )}
           {msg && <p className="bk-muted text-[12px]" role="status">{msg}</p>}
+          {prepaid && rows.some((r) => (r.paid ?? 0) > 0 || (r.rebate ?? 0) > 0) && <p className="bk-muted text-[12px]" data-testid="rates-prepaid">Prepaid MBL: the rebate typed here does not go on the agent’s SOA.</p>}
           {!editing && termsAsk}
           {!editing && saved && oneSidedNote}
           {!editing && onMore && <button type="button" className="bk-link text-[13px] font-semibold" onClick={onMore} data-testid="rates-more">All rates and charges</button>}
@@ -378,7 +390,7 @@ export function AgentRatesSection({ shipmentDbId, agentId, direction, onNoteCrea
         <div>
           <p className="text-sm font-semibold text-heading">Rates per container type</p>
           <p className="text-[11px] text-muted">One row per container type on this booking. Types and quantities come from Container info. Rates are per unit, and none is required.</p>
-          {prepaid && <p className="mt-1 text-[11px] text-muted"><span className="rounded-full border border-line px-2 py-0.5 text-[10px] font-semibold">Prepaid</span> Only Sell and Buy count on a prepaid booking. Payable to line and the rebate are not used.</p>}
+          {prepaid && <p className="mt-1 text-[11px] text-muted"><span className="rounded-full border border-line px-2 py-0.5 text-[10px] font-semibold">Prepaid</span> Only Sell and Buy count on a prepaid booking. Payable to line and the rebate are typed on the Rates card of the Overview and do not go on the SOA.</p>}
         </div>
         <div className="flex flex-wrap gap-2">
           {mayEdit && prefillCandidates.length > 0 && <Button size="sm" variant="secondary" onClick={prefill}>Prefill buy from the agent’s agreement</Button>}
