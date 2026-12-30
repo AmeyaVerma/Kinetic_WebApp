@@ -23,7 +23,7 @@ void main(){
   vec2 d = texture(push, q).xy;                       // where this drop came from, in card heights
   vec2 p = vec2(q.x * asp, q.y) + d;
   vec2 e = q + vec2(d.x / asp, d.y) * .3;             // the same place on the card; its cover gives way less, so a card never goes blank
-  vec2 z = p * mix(1.05, .62, wide) + seed;
+  vec2 z = p * mix(1.05, .44, wide) + seed;
   vec2 a = vec2(s(z + vec2(0., t * .10)), s(z + vec2(5.2 - t * .08, 1.3)));
   vec2 b = vec2(s(z + 2.1 * a + vec2(1.7 + t * .09, 9.2)), s(z + 2.1 * a + vec2(8.3, 2.8 - t * .11)));
   float f = s(z + 2.3 * b);
