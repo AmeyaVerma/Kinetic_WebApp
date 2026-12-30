@@ -47,15 +47,19 @@ function BillsAndMastersToDecide() {
   const nav = useNavigate(); const can = useCan()
   const bills = useRows<{ id: string; bill_no: string; vendor_name: string; total: number; created_by_name: string | null; status: string | null; bill_date: string }>('cfs_bills', { build: (q) => q.eq('status', 'entered'), limit: 500 })
   const cfg = useConfig(); const pro = useRows<{ id: string; proforma_no: string | null; customer_name: string; total: number; approve_note: string | null }>('cfs_invoices', { select: 'id, proforma_no, customer_name, total, approve_note', build: (q) => q.eq('status', 'draft').is('approved_at', null).is('deleted_at', null), limit: 500 })
+  const notes = useRows<{ id: string; note_no: string; kind: string; total: number | null; amount: number; gst: number; created_by_name: string | null }>('cfs_notes', { select: 'id, note_no, kind, total, amount, gst, created_by_name', build: (q) => q.eq('status', 'pending'), limit: 500 })
+  const toDecide = can('cfs.notes.view') ? notes.rows : []
   const toApprove = cfg.loading || cfg.map.proforma_approval === 'off' || !can('cfs.invoices.view') ? [] : pro.rows.filter((i) => !i.approve_note)
   const seen = ['cfs_customers', 'cfs_vendors', 'cfs_parties', 'cfs_lines', 'cfs_vessels', 'cfs_charges'].map((t) => ({ t, r: useRows<{ id: string }>(t, { select: 'id', build: (q) => q.eq('review_status', 'review'), limit: 1000 }) })) // eslint-disable-line react-hooks/rules-of-hooks
   const tabOf: Record<string, [string, string]> = { cfs_customers: ['customers', 'customers'], cfs_vendors: ['vendors', 'vendors'], cfs_parties: ['parties', 'CHAs, shippers, consignees'], cfs_lines: ['lines', 'shipping lines'], cfs_vessels: ['vessels', 'vessels'], cfs_charges: ['charges', 'charges'] }
   const rev = seen.filter((x) => x.r.rows.length)
-  if (!bills.rows.length && !rev.length && !toApprove.length) return null
+  if (!bills.rows.length && !rev.length && !toApprove.length && !toDecide.length) return null
   return (
     <div className="mb-5 grid gap-4 lg:grid-cols-2">
       {toApprove.length > 0 && <Card title="Proformas to approve" right={`${toApprove.length}`} pad={false}>
         <Table head={['Proforma', 'Customer', 'Total']}>{toApprove.map((i) => <Tr key={i.id} onClick={() => nav(`/cfs/invoices/${i.id}`)}><Td bold>{i.proforma_no}</Td><Td>{i.customer_name}</Td><Td right>{inr(i.total)}</Td></Tr>)}</Table></Card>}
+      {toDecide.length > 0 && <Card title="Credit and debit notes to approve" right={`${toDecide.length}`} pad={false}>
+        <Table head={['Note', 'Kind', 'Total', 'By']}>{toDecide.map((n) => <Tr key={n.id} onClick={() => nav('/cfs/invoices?tab=notes')}><Td bold>{n.note_no}</Td><Td>{n.kind === 'credit' ? 'Credit' : 'Debit'}</Td><Td right>{inr(Number(n.total) || n.amount + n.gst)}</Td><Td>{n.created_by_name}</Td></Tr>)}</Table></Card>}
       {bills.rows.length > 0 && can('cfs.bills.view') && <Card title="Purchase bills to approve" right={`${bills.rows.length}`} pad={false}>
         <Table head={['Bill', 'Vendor', 'Total', 'By']}>{bills.rows.map((b) => <Tr key={b.id} onClick={() => nav(`/cfs/bills?bill=${b.id}`)}><Td bold>{b.bill_no}</Td><Td>{b.vendor_name}</Td><Td right>{inr(b.total)}</Td><Td>{b.created_by_name}</Td></Tr>)}</Table></Card>}
       {rev.length > 0 && <Card title="New master entries to look at">
@@ -76,7 +80,9 @@ export function CfsHome() {
   const y = useYard(); const can = useCan(); const access = useAccess(); const nav = useNavigate(); const user = useCurrentUser()
   const appr = useRows<Appr>('cfs_approvals', { limit: 500 })
   const cfg = useConfig(); const pro = useRows<{ id: string }>('cfs_invoices', { select: 'id', build: (q) => q.eq('status', 'draft').is('approved_at', null).is('approve_note', null).is('deleted_at', null), limit: 500 })
-  const pend = appr.rows.filter((a) => a.status === 'pending').length + (can('cfs.approvals.use') && !cfg.loading && cfg.map.proforma_approval !== 'off' ? pro.rows.length : 0)
+  const wait = (t: string, status: string) => ({ select: 'id', build: (q: { eq: (a: string, b: string) => unknown }) => q.eq('status', status), limit: 500, deps: [t] })
+  const nts = useRows<{ id: string }>('cfs_notes', wait('n', 'pending')); const bls = useRows<{ id: string }>('cfs_bills', wait('b', 'entered'))
+  const pend = appr.rows.filter((a) => a.status === 'pending').length + (can('cfs.approvals.use') && !cfg.loading && cfg.map.proforma_approval !== 'off' ? pro.rows.length : 0) + (can('cfs.approvals.use') ? (can('cfs.notes.view') ? nts.rows.length : 0) + (can('cfs.bills.view') ? bls.rows.length : 0) : 0)
   const portRed = y.port.filter((r) => (daysBetween(r.c.port_in_date, y.today) ?? 0) > y.redDays)
   const month = y.today.slice(0, 7)
   const inM = y.rows.filter((r) => r.c.cfs_in_date?.slice(0, 7) === month).length; const outM = y.out.filter((r) => r.c.cfs_out_date?.slice(0, 7) === month).length
@@ -114,7 +120,7 @@ export function CfsHome() {
     { key: 'free', n: may('/cfs/in-cfs') ? y.freeEnding.length : 0, title: 'Free days ending soon', note: `Within ${y.alertDays} days`, tone: 'amber', to: '/cfs/in-cfs', action: 'In CFS' },
     { key: 'customs', n: may('/cfs/customs') ? y.customsPending.length : 0, title: 'Customs not cleared', note: 'Waiting for out of charge', tone: 'amber', to: '/cfs/customs', action: 'Customs' },
     { key: 'unbilled', n: can('cfs.unbilled.view') ? y.outNotInvoiced.length : 0, title: 'Out, not invoiced', note: 'Gated out, no tax invoice yet', tone: 'coral', to: '/cfs/reports', action: 'Invoice' },
-    { key: 'appr', n: may('/cfs/approvals') ? pend : 0, title: 'Approvals waiting', note: 'Proformas and requests', tone: 'gray', to: '/cfs/approvals', action: 'Decide' },
+    { key: 'appr', n: may('/cfs/approvals') ? pend : 0, title: 'Approvals waiting', note: 'Proformas, bills, notes and requests', tone: 'gray', to: '/cfs/approvals', action: 'Decide' },
   ]
   const week: WeekDay[] = Array.from({ length: 7 }, (_, i) => {
     const iso = y.addDays(y.today, i)

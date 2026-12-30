@@ -22,6 +22,7 @@ Nothing goes into `main` before Siddharth has said yes to that branch. Fedrex De
 | 010 | `fr/010-storage-by-job-type` | Storage tables for a kind of job order (DPD, Non-DPD, En-Block), and storage multiples for ODC, reefer and HAZ boxes | Fedrex Dev | 3911 | merged and live, 28 Dec | database rules, tariff tests, click-through on a local copy, 112 of 112 | "Release: ... (Fedrex 010)" |
 | 011 | `fr/011-drt-purchase-rates` | Purchase rates of DRT: handling by kind of job order, rail freight by weight, rail scanning, reworking, seal cutting; "Ceiling" is now "Sling" | Fedrex Dev | 3912 | merged and live, 28 Dec | database rules, purchase rate tests, click-through on a local copy, 112 of 112 | "Release: ... (Fedrex 011)" |
 | 012 | `fr/012-tariff-pages` | Tariffs and rates in the look of Local charges and Terminal tariff: one tab with four cards, a list beside one sheet, 20' and 40' side by side, history | Fedrex Dev | none | merged and live, 28 Dec | click-through on a local copy, 112 of 112 | "Release: ... (Fedrex 012)" |
+| 013 | `fr/013-blocks` | Five things that stopped work: edited draft, boxes of a cancelled job order, own credit note, close after a deleted draft, new tariff in a customer | Fedrex Dev | 3913 | waiting for approval | database rules, click-through on a local copy, quick release checks | |
 
 ## Kin/Rks (kr)
 

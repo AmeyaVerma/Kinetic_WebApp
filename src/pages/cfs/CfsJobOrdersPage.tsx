@@ -34,15 +34,15 @@ export function CfsJobOrdersPage() {
   const month = todayIso().slice(0, 7)
   const byJo = useMemo(() => { const m = new Map<string, typeof y.rows>(); y.rows.forEach((r) => m.set(r.jo.id, [...(m.get(r.jo.id) ?? []), r])); return m }, [y.rows])
   const stage = (id: string) => { const jo = y.list.find((j) => j.id === id)!; return stageOf(jo, (byJo.get(id) ?? []).map((r) => r.c)) }
-  const cancelled = (j: JobOrder) => !!(j as JobOrder & { cancelled_at?: string | null }).cancelled_at
+  const cancelled = (j: JobOrder) => !!j.cancelled_at
   const isLive = (j: JobOrder) => !j.closed && !cancelled(j)
   const stopById = useMemo(() => new Map(y.list.map((j) => [j.id, stopOf(j, (byJo.get(j.id) ?? []).map((r) => r.c))])), [y.list, byJo])
-  const match = (j: (typeof y.list)[number]) => f === 'all' || f === j.jo_type || f === j.partner_code || (f === 'notmailed' && !j.mailed_at && !j.hold) || (f === 'pending' && ['Draft', 'Received', 'Mailed'].includes(stage(j.id))) || (f === 'month' && j.created_at.slice(0, 7) === month) || (f === 'hold' && j.hold)
+  const match = (j: (typeof y.list)[number]) => f === 'all' || f === j.jo_type || f === j.partner_code || (f === 'notmailed' && isLive(j) && !j.mailed_at && !j.hold) || (f === 'pending' && isLive(j) && ['Draft', 'Received', 'Mailed'].includes(stage(j.id))) || (f === 'month' && j.created_at.slice(0, 7) === month) || (f === 'hold' && isLive(j) && j.hold)
     || (f === 'live' && isLive(j)) || (f.startsWith('st-') && isLive(j) && stopById.get(j.id) === f.slice(3))
   const rows = y.list.filter(match)
-  const n = (k: F) => y.list.filter((j) => (k === 'all' ? true : k === 'Enbloc' || k === 'DPD' || k === 'Non-DPD' ? j.jo_type === k : k === 'MSWC' || k === 'DRT' ? j.partner_code === k : k === 'notmailed' ? !j.mailed_at && !j.hold : k === 'pending' ? ['Draft', 'Received', 'Mailed'].includes(stage(j.id)) : k === 'hold' ? j.hold : j.created_at.slice(0, 7) === month)).length
+  const n = (k: F) => y.list.filter((j) => (k === 'all' ? true : k === 'Enbloc' || k === 'DPD' || k === 'Non-DPD' ? j.jo_type === k : k === 'MSWC' || k === 'DRT' ? j.partner_code === k : k === 'notmailed' ? isLive(j) && !j.mailed_at && !j.hold : k === 'pending' ? isLive(j) && ['Draft', 'Received', 'Mailed'].includes(stage(j.id)) : k === 'hold' ? isLive(j) && j.hold : j.created_at.slice(0, 7) === month)).length
   const pill = (k: F, label: string) => ({ key: k, label, n: n(k) })
-  const exportRows = rows.map((j) => [j.jo_no, j.bl_no || j.edi_ref, j.customer_name, j.source, j.jo_type, j.partner_code, byJo.get(j.id)?.length ?? 0, stage(j.id)])
+  const exportRows = rows.map((j) => [j.jo_no, j.bl_no || j.edi_ref, j.customer_name, j.source, j.jo_type, j.partner_code, byJo.get(j.id)?.length ?? 0, cancelled(j) ? 'Cancelled' : stage(j.id)])
 
   // the road: live job orders by where their boxes are, with a short line under each stop from the same rows the yard screens use
   const ld = y.loading
@@ -76,7 +76,7 @@ export function CfsJobOrdersPage() {
       <Table head={['Job order', 'BL', 'Customer', 'Source', 'Type', 'CFS', 'Boxes', 'ETA', 'Stage']} loading={y.loading} art="gate" empty="No job orders match.">
         {rows.map((j) => {
           const s = stage(j.id)
-          const late = j.eta && !byJo.get(j.id)?.some((r) => r.c.port_in_date || r.c.cfs_in_date) && (daysBetween(j.eta, y.today) ?? 0) > 0
+          const late = isLive(j) && j.eta && !byJo.get(j.id)?.some((r) => r.c.port_in_date || r.c.cfs_in_date) && (daysBetween(j.eta, y.today) ?? 0) > 0
           const k = STOP_ORDER.indexOf(stopById.get(j.id) ?? 'received') + 1
           return (
             <Tr key={j.id} onClick={() => nav(`/cfs/job-orders/${j.id}`)}>
@@ -84,7 +84,7 @@ export function CfsJobOrdersPage() {
               <Td><Chip tone={TYPE_TONE[j.jo_type]}>{j.jo_type}</Chip></Td><Td>{j.partner_code}</Td><Td right>{byJo.get(j.id)?.length ?? 0}</Td>
               <Td><span className={late ? 'font-semibold text-er' : ''}>{fmtDate(j.eta)}</span></Td>
               <Td>
-                <span className="inline-flex items-center gap-1.5"><Chip tone={j.hold ? 'amber' : stageTone(s)}>{j.hold ? 'On hold' : s}</Chip></span>
+                <span className="inline-flex items-center gap-1.5"><Chip tone={cancelled(j) ? 'gray' : j.hold ? 'amber' : stageTone(s)}>{cancelled(j) ? 'Cancelled' : j.hold ? 'On hold' : s}</Chip></span>
                 {isLive(j) && <span className="mt-1.5 flex items-center gap-2" title={`Stop ${k} of 6 on the road`}><span className="block h-[5px] w-[64px] overflow-hidden rounded-full bg-line"><span className="fx-move-grad block h-full rounded-full" style={{ width: `${(k / 6) * 100}%`, background: 'linear-gradient(90deg, var(--fx-coral), var(--fx-amber), var(--fx-coral))', backgroundSize: '200% 100%' }} /></span><span className="text-[12px] text-mut">{k} of 6</span></span>}
               </Td>
             </Tr>

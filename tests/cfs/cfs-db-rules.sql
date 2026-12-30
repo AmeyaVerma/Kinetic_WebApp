@@ -423,5 +423,34 @@ begin
     update public.cfs_tariffs set free_days = 2, storage_rate = 5 where id = f1; -- their own storage: their own free days
     if public._cfs_free_days((select id from public.cfs_job_orders where mbl_no = 'BL-3911-1'), td) <> 2 then raise exception 'FAIL: own storage, own free days'; end if;
   end;
+  -- 3913: a cancelled job order, an Admin's own note, a deleted draft
+  declare j1 uuid; j2 uuid; c1 uuid; v uuid; nt uuid; o text;
+  begin
+    perform set_config('t.uid', adm::text, true), set_config('t.admin', '1', true);
+    insert into public.cfs_job_orders (tenant_id, partner_code, customer_id, customer_name, mbl_no, eta, status, delivery_type) values (t, 'MSWC', cu, 'Sample Importer', 'BL-3913-1', td, 'ready', 'loaded') returning id, jo_no into j1, o;
+    insert into public.cfs_job_orders (tenant_id, partner_code, customer_id, customer_name, mbl_no, eta, status, delivery_type) values (t, 'MSWC', cu, 'Sample Importer', 'BL-3913-2', td, 'ready', 'loaded') returning id into j2;
+    insert into public.cfs_containers (tenant_id, job_order_id, container_no, size) values (t, j1, 'ABCD3913001', '20GP') returning id into c1;
+    perform pg_temp.no(format('insert into cfs_containers (tenant_id, job_order_id, container_no) values (%L, %L, ''ABCD3913001'')', t, j2), 'already open in job order ' || o);
+    update public.cfs_job_orders set cancelled_at = now(), cancel_reason = 'Wrong BL' where id = j1;
+    insert into public.cfs_containers (tenant_id, job_order_id, container_no, size) values (t, j2, 'ABCD3913001', '20GP');
+    perform pg_temp.no(format('update cfs_containers set port_in_date = %L where id = %L', td, c1), 'is cancelled');
+    perform pg_temp.no(format('update cfs_job_orders set cancelled_at = null where id = %L', j1), 'stays cancelled');
+    update public.cfs_containers set seal_no = 'S1' where id = c1; -- its papers can still be put right
+    -- an Admin decides their own note; anyone else does not
+    insert into public.cfs_notes (tenant_id, kind, note_no, note_date, amount, gst, reason, created_by) values (t, 'credit', 'CN-3913-1', td, 100, 18, 'Rate difference', adm) returning id into nt;
+    update public.cfs_notes set status = 'approved' where id = nt;
+    perform set_config('t.uid', acc::text, true), set_config('t.admin', '', true), set_config('t.keys', k_acc, true);
+    insert into public.cfs_notes (tenant_id, kind, note_no, note_date, amount, gst, reason, created_by) values (t, 'credit', 'CN-3913-2', td, 100, 18, 'Rate difference', acc) returning id into nt;
+    perform pg_temp.no(format('update cfs_notes set status = ''approved'' where id = %L', nt), 'your own note');
+    -- a job order with a deleted draft closes; with a draft it does not
+    perform set_config('t.uid', adm::text, true), set_config('t.admin', '1', true);
+    set local session_replication_role = replica;
+    update public.cfs_containers set port_in_date = td - 2, cfs_in_date = td - 2, cfs_out_date = td where job_order_id = j2; update public.cfs_job_orders set invoiced = true where id = j2;
+    insert into public.cfs_invoices (tenant_id, partner_code, invoice_no, proforma_no, invoice_date, job_order_id, customer_name, status) values (t, 'MSWC', 'PI-3913', 'PI-3913', td, j2, 'Sample Importer', 'draft') returning id into v;
+    set local session_replication_role = origin;
+    perform pg_temp.no(format('update cfs_job_orders set closed = true where id = %L', j2), 'none left as a draft');
+    set local session_replication_role = replica; update public.cfs_invoices set deleted_at = now() where id = v; set local session_replication_role = origin;
+    update public.cfs_job_orders set closed = true where id = j2;
+  end;
 end $$;
 rollback;
