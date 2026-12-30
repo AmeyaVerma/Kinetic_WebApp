@@ -2,6 +2,16 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 30 Dec 2026: MBL and HBL freight terms are needed on a new booking
+
+Built in Kin/Rks Dev (`kr/103`). RKS and Kinetic freight.
+
+- **103** A new freight booking cannot be saved without the MBL and the HBL freight terms. The MBL decides whether the shipment is Prepaid or Collect.
+
+**Live steps:** the website first, then SQL 4057.
+
+**Roll back:** revert the merge commit of `kr/103`, then `4057_undo.sql` if the database part has to go too (it stops when data was already typed).
+
 ## 30 Dec 2026: Prepaid or Collect on the MBL and HBL is compared with the booking
 
 Built in Kin/Rks Dev (`kr/101`). RKS and Kinetic freight.
