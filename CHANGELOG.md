@@ -42,6 +42,17 @@ Built in Kin/Rks Dev (`kr/127`). RKS, Kinetic and Fedrex.
 
 **Roll back:** revert the merge commit of `kr/127`.
 
+## 31 Dec 2026: Fedrex: TDS declaration rules, per TEU, IGST outside Maharashtra
+
+Built in Fedrex Dev (`fr/022`, `fr/023` on top). Fedrex only; Kinetic and RKS unchanged.
+
+- **022** A TDS declaration is not needed for the payment or that invoice's own tax invoice. When it is not in within 3 days, the customer's next job order still gets its proforma, not its tax invoice. Each declaration is checked against the format and its invoice at upload; an Admin can let one through with a reason. Sales invoices shows how many are pending.
+- **023** A tariff charge per TEU counts a 40 ft twice. Outside Maharashtra only IGST, by the state when there is no GSTIN; place of supply comes from the GSTIN when the customer has no state. The lifecycle step is called "Other billing".
+
+**Live steps:** SQL 3920, then the website.
+
+**Roll back:** revert the merge commit of `fr/023`, then `3920_undo.sql`.
+
 ## 30 Dec 2026: One change of a vessel's dates moves every booking on it
 
 Built in Kin/Rks Dev (`kr/125`). RKS and Kinetic freight.
