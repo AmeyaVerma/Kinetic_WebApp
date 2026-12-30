@@ -2,6 +2,16 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 30 Dec 2026: Kinetic NVOCC: the customer's SI fills the House BL
+
+Built in Kin/Rks Dev (`kr/114`). Kinetic NVOCC only. Website only.
+
+- **114** On a House BL that is still a draft the customer's SI (PDF, photo, Word, Excel) is dropped in the box on top. Once it is read a window shows every detail beside what the BL says now, all ticked: shipper, consignee, notify party, packages, goods, marks, HS code, weights, measurement, and the containers' weights, packages and empty seals. One press puts the ticked ones on the BL, Undo takes them back. Count of containers, SAID TO CONTAIN, free days, clauses, vessel, ports, BL type and freight terms stay as they are; what differs there, a different seal and a container that is not on the booking are named for a person to look at. An SI sent on the portal has the same button. The booking itself is not changed.
+
+**Live steps:** the website only.
+
+**Roll back:** revert the merge commit of `kr/114`.
+
 ## 30 Dec 2026: A freight certificate made has its charge on an invoice
 
 Built in Kin/Rks Dev (`kr/116`, on top of `kr/115`). RKS and Kinetic, freight forwarding and NVOCC.

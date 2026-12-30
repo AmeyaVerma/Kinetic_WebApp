@@ -16,7 +16,7 @@ import { PageLoading } from '../../components/ui/Loading'
 import { bkDate } from '../../components/rks-booking/ui'
 import type { BlSnapshot } from '../../lib/pdf/blSnapshot'
 import type { BlType } from '../../lib/pdf/strings/bl'
-import { asDraft, readBlEdits, type BlTextKey } from '../../lib/pdf/klBlEdits'
+import { asDraft, readBlEdits, type BlEdits, type BlTextKey } from '../../lib/pdf/klBlEdits'
 import { countText, numOf, weightText, withPackages } from '../../lib/pdf/klBlChecks'
 import { downloadPdf, storeDocVersion } from '../../lib/pdf/docVersions'
 import { useKlBl, type KlBlData, type KlBlRow } from '../../components/kinetic/bl/useKlBl'
@@ -39,7 +39,7 @@ import { customerCopy, putSignature, signedBl } from '../../components/kinetic/b
 import { SiCard } from '../../components/kinetic/bl/SiCard'
 import { SiView } from '../../components/kinetic/bl/SiView'
 import { siAgainst, useSi } from '../../components/kinetic/bl/useSi'
-import { siLine, type SiItem } from '../../lib/siRead'
+import { fillFromSi, siLine, type SiFilled, type SiItem } from '../../lib/siRead'
 import { useOurSignature } from '../../components/kinetic/bl/OurSignature'
 
 /**
@@ -150,6 +150,13 @@ function OneBl({ booking, data, row, rows, back }: { booking: Booking; data: KlB
     const k = 'boxes' in u ? 'boxes' as const : u.text, was = d.draft[k]
     if ('boxes' in u) d.set('boxes', u.boxes); else d.set(u.text, u.value === from[u.text] ? undefined : u.value)
     return () => d.set(k, was as never)
+  }
+  const siFill = (skip: ReadonlySet<string>) => (si.file?.read && cmp ? fillFromSi(si.file.read, { val, boxes, blType: row.bl_type, freightTerms: booking.freightTerms }, new Set([...skip, ...cmp.sum.settled.map((i) => i.key)])) : null)
+  const putSi = (x: SiFilled) => {
+    const was: BlEdits = { ...d.draft }, keys = Object.keys(x.texts) as BlTextKey[]
+    for (const k of keys) d.set(k, x.texts[k] === from[k] ? undefined : x.texts[k])
+    if (x.boxes) d.set('boxes', x.boxes)
+    return () => { for (const k of [...keys, ...(x.boxes ? ['boxes' as const] : [])]) d.set(k, was[k] as never) }
   }
   const seeSi = () => { if (window.matchMedia('(max-width: 1099px)').matches) setSee(true); setSide('si') }
   const open = own.filter((o) => !o.ok).length + (waitsCustomer ? 1 : 0) + (s.paid ? 0 : 1) + (s.mto ? 0 : 1) + s.booking.length
@@ -304,7 +311,7 @@ function OneBl({ booking, data, row, rows, back }: { booking: Booking; data: KlB
 
       <div className={`blm-grid ${shows === 'both' ? 'is-both' : ''}`}>
         <div className="blm-steps">
-          <SiCard booking={booking} row={row} houses={rows.filter((b) => b.role === 'House' && b.status !== 'Cancelled')} si={si} cmp={cmp} canWrite={canWrite} me={me?.name ?? 'Ops'} onUse={useSiBox} onView={seeSi} settings={settings} />
+          <SiCard booking={booking} row={row} houses={rows.filter((b) => b.role === 'House' && b.status !== 'Cancelled')} si={si} cmp={cmp} canWrite={canWrite} me={me?.name ?? 'Ops'} onUse={useSiBox} fill={siFill} onFill={putSi} onView={seeSi} settings={settings} />
           <StepCard n={1} title="Parties" ok={!empty.parties.length && !named}>
             <div className="blm-cols3">
               <BlField {...f} k="consignor" label="Shipper" from={from.consignor} rows={4} warn={empty.parties.includes('Shipper') ? 'Needed before issue' : null} />

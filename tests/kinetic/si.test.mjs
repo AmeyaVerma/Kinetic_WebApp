@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { linesFromItems } from '../../src/lib/blParse.ts'
-import { compareSi, exact, goodsSpan, markOf, readSi, sameKey, samePort, sameText, siLine, siSum, wordsAgainst } from '../../src/lib/siRead.ts'
+import { compareSi, exact, fillFromSi, goodsSpan, markOf, readSi, sameKey, samePort, sameText, siLine, siSum, wordsAgainst } from '../../src/lib/siRead.ts'
 import { blockLines } from '../../src/lib/siFile.ts'
 import { shownChanges } from '../../src/lib/blShown.ts'
 let n = 0; const t = (name, f) => { f(); n++; if (process.env.V) console.log('ok', name) }
@@ -120,4 +120,17 @@ t('Use the SI: marks, kind of package and free days, each alone', () => {
   const a = nasty({ 'Marks and Numbers': 'LOT 5', 'Description of Goods': `1,260 PALLETS\nSAMPLE COTTON FABRICS\n${HSL}\n21 FREE DAYS` }).l
   assert.equal(by(a, 'packages').use.value, V.description.replace('PACKAGES', 'PALLETS')); assert.equal(by(a, 'freedays').use.value, V.description.replace('14 FREE', '21 FREE')); assert.equal(by(a, 'marks').use.value, V.description.replace('SAMPLE COTTON FABRICS\n', 'SAMPLE COTTON FABRICS\nLOT 5\n'))
 })
+// ---- the whole SI at once (30 Dec): the customer's details go in, what is ours stays word for word
+{
+  const OURS = "3x40' HC CONTAINER/S\nSAID TO CONTAIN\nSHIPPER`S LOAD STOW, WEIGH, SEAL AND COUNT\n\nGENERAL CARGO\n\n\nHS CODE- 111111\n\n\n14 FREE DAYS TO DISCHARGE AT JEBEL ALI & THEREAFTER DEMURRAGE\nCARRIER OR ITS AGENT IS NOT RESPONSIBLE FOR ACCIDENTAL LOSS/DAMAGE/THEFT OR NON DELIVERY OF CARGO"
+  const fresh = () => ({ ...bl({ consignor: 'OLD SHIPPER', consignee: '', notifyAddress: '', vesselVoyage: 'OTHER SHIP / 1', portOfDischarge: 'MUNDRA', description: OURS, grossWeight: '', netWeight: '', measurement: '' }, { boxes: boxes.map((b) => ({ ...b, seal: '', gross: '', pkgs: '' })), freightTerms: 'COLLECT', blType: 'Draft' }) })
+  const x = fillFromSi({ ...read, goods: 'SAMPLE SILK\nIN ROLLS', freeDays: '21', marks: 'LOT 5' }, fresh())
+  t('fill: every detail of the customer, in one press', () => { assert.deepEqual(x.rows.map((r) => r.key), ['shipper', 'consignee', 'notify', 'packages', 'goods', 'marks', 'hs', 'gross', 'net', 'measurement', 'boxes']); assert.equal(x.texts.consignor, read.shipper); assert.equal(x.texts.grossWeight, '75,430.000') })
+  t('fill: the goods column keeps our lines word for word', () => assert.equal(x.texts.description, OURS.replace('GENERAL CARGO', '1,260 PACKAGES\nSAMPLE SILK\nIN ROLLS\nLOT 5').replace('111111', read.hs[0])))
+  t('fill: ship, ports, free days, freight terms and BL type are never touched', () => { for (const k of ['vesselVoyage', 'portOfLoading', 'portOfDischarge', 'finalPort', 'portOfReceipt', 'shippedOnBoard', 'deliveryAgent']) assert.equal(x.texts[k], undefined, k) })
+  t('fill: empty seals, weights and packages of the containers', () => { assert.deepEqual(x.boxes.map((b) => [b.no, b.sizeType, b.seal, Number(b.gross), b.pkgs]), read.boxes.map((b) => [b.no, '40HC', b.seal, Number(b.gross), b.pkgs])) })
+  t('fill: a seal that differs and a container only on the SI are left for a person', () => { const y = fillFromSi(read, bl({}, { boxes: boxes.slice(0, 2) })); assert.equal(y.boxes, null); assert.deepEqual(y.rows.map((r) => r.key), ['consignee', 'gross']) })
+  t('fill: what is not ticked stays, and a second time there is nothing to do', () => { assert.deepEqual(fillFromSi(read, bl(), new Set(['gross'])).rows.map((r) => r.key), ['consignee']); const y = fillFromSi(read, bl()); assert.equal(fillFromSi(read, bl(y.texts)).rows.length, 0) })
+  t('fill: a box that could not be read is not emptied', () => { const y = fillFromSi({ ...read, shipper: null, goods: null, hs: [] }, fresh()); assert.equal(y.texts.consignor, undefined); assert.match(y.texts.description, /GENERAL CARGO[\s\S]*HS CODE- 111111/) })
+}
 console.log(`si: ${n} checks passed`)
