@@ -32,6 +32,48 @@ export function toSheet(name: string, data: unknown[][]): ImportSheet | null {
   return { name: name.trim().slice(0, 80) || 'Sheet', heading: all.slice(0, head).filter(filled).map((r) => r.filter(Boolean).join('  ')).join('\n'), columns, rows }
 }
 
+export type SheetCustomer = { company: string; people: { name: string; designation: string; phone: string; email: string; state: string }[]; offices: string[]; lanes: string[]; details: { label: string; value: string }[]; remark: string }
+type Part = 'company' | 'name' | 'designation' | 'phone' | 'email' | 'office' | 'lane' | 'remark' | 'no' | ''
+const partOf = (c: string): Part => {
+  const x = c.toLowerCase().replace(/[^a-z#]+/g, ' ').trim()
+  return /^(#|no|sr|sr no|s no)$/.test(x) ? 'no' : /^(company|customer|client)( name)?$/.test(x) ? 'company' : /^(contact person|contact|person|contact name|poc)$/.test(x) ? 'name' : /^(role|designation|position|post)$/.test(x) ? 'designation'
+    : /^(number|phone|mobile|contact number|contact no|phone no|mobile no|phone number|mobile number)$/.test(x) ? 'phone' : /^(e ?mail|mail)( id| address)?$/.test(x) ? 'email' : /^(office |company )?(address|location)$/.test(x) ? 'office'
+      : /^(ports?|lanes?|important lanes|sectors?)$/.test(x) ? 'lane' : /^(remarks?|notes?|comments?)$/.test(x) ? 'remark' : ''
+}
+/** "Asha Rao - Pricing" and "Asha Rao (Director)" are a name and a designation. */
+const nameAndPost = (s: string): [string, string] => { const m = /^(.+?)\s+-\s*(.+)$/.exec(s) ?? /^([^(]+?)\s*\(([^()]+)\)$/.exec(s); return m ? [m[1].trim(), m[2].trim()] : [s.replace(/\s+-$/, '').trim(), ''] }
+
+/**
+ * The customers of a customer sheet: one with a company column and a contact, phone or mail column. Null for any other sheet.
+ * A row without a company, or with the same company and no number of its own, is one more person of the customer above it.
+ * Every other column is kept under its own name, so nothing on the sheet is lost.
+ */
+export function toCustomers(s: ImportSheet): SheetCustomer[] | null {
+  const parts = s.columns.map(partOf), has = (p: Part) => parts.includes(p)
+  if (!has('company') || !(has('name') || has('phone') || has('email'))) return null
+  const out: SheetCustomer[] = [], add = (to: string[], v: string) => { if (v && !to.some((x) => x.toLowerCase() === v.toLowerCase())) to.push(v) }
+  for (const r of s.rows) {
+    const of = (p: Part) => r.filter((v, j) => parts[j] === p && v).join(' / ')
+    let c = out.at(-1)
+    const company = of('company').slice(0, 160)
+    if (company && !(c && !of('no') && c.company.toLowerCase() === company.toLowerCase())) out.push(c = { company, people: [], offices: [], lanes: [], details: [], remark: '' })
+    if (!company && !r.some((v, j) => v && parts[j] !== 'no')) continue
+    if (!c) out.push(c = { company: 'No company name', people: [], offices: [], lanes: [], details: [], remark: '' })
+    const [name, post] = nameAndPost(of('name')), p = { name, designation: of('designation') || post, phone: of('phone'), email: of('email'), state: '' }
+    if (of('designation') && post) p.name = of('name')
+    if (Object.values(p).some(Boolean)) c.people.push(p)
+    add(c.offices, of('office')); add(c.lanes, of('lane'))
+    const words = of('remark')
+    if (words && !c.remark.split('\n').includes(words)) c.remark = c.remark ? `${c.remark}\n${words}` : words
+    r.forEach((v, j) => {
+      if (parts[j] || !v) return
+      const d = c.details.find((x) => x.label === s.columns[j])
+      if (!d) c.details.push({ label: s.columns[j], value: v }); else if (!d.value.split(' / ').includes(v)) d.value += ` / ${v}`
+    })
+  }
+  return out.length ? out : null
+}
+
 export async function readSheets(file: File): Promise<{ sheets: ImportSheet[]; empty: string[] }> {
   const { default: readXlsxFile } = await import('read-excel-file/browser')
   const raw = (await readXlsxFile(file)) as unknown as { sheet: string; data: unknown[][] }[]
