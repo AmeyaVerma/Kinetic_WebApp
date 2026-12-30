@@ -32,6 +32,7 @@ Nothing goes into `main` before Siddharth has said yes to that branch. Fedrex De
 | 020 | `fr/020-rks-rules` | RKS rules that fit a CFS: GST 5% or 18% and never more, credit notes approved by an Admin only, sizes written 20' and 40'. Built on 019 | Fedrex Dev | 3918 | merged and live, 30 Dec | database test, unit tests, click-through on a built local copy | "Release: ... (Fedrex 020)" |
 | 021 | `fr/021-sandesh-changes` | Port in with today's date, customs and delivery papers in the job order, every box in CFS OUT, purchase invoice from the job order. Built on 020 | Fedrex Dev | 3919 | merged and live, 30 Dec | database test, click-through as Admin, operations and accounts on a built local copy, phone size | "Release: ... (Fedrex 021)" |
 | 022 | `fr/022-tds-declaration` | TDS declaration: not needed for the payment, due 3 days after the tax invoice, then the next tax invoice waits; checked at upload; card with the number pending | Fedrex Dev | 3920 | waits for approval | database test, click-through as staff, Admin and yard on a built local copy with a real filled-in declaration, phone size | |
+| 023 | `fr/023-teu-igst` | A per TEU charge counts a 40 ft twice; outside Maharashtra only IGST, by the state when there is no GSTIN; "Other billing" without the word incentive. On top of 022 | Fedrex Dev | none | waits for approval | rules test, click-through on a built local copy, phone size | |
 
 ## Kin/Rks (kr)
 

@@ -10,7 +10,7 @@ import { toast } from '../../components/ui/Toast'
 import { askText } from '../../components/ui/askText'
 import { useYard } from '../../lib/cfs/yard'
 import { useCfsTenant, useConfig, usePartners, useRows, addDays, daysBetween, fmtDate, inr, todayIso } from '../../lib/cfs/core'
-import { containerServices, groupServices, standardRate, storageDays, inWords, STANDARD_NOTE, type Billed, type ChargeDef, type Slab, type SvcBox, type TAddonD, type TLineD } from '../../lib/cfs/charges'
+import { containerServices, groupServices, perTeu, standardRate, storageDays, teuOf, TEU_NOTE, inWords, STANDARD_NOTE, type Billed, type ChargeDef, type Slab, type SvcBox, type TAddonD, type TLineD } from '../../lib/cfs/charges'
 import { Area, Card, ErrorLine, Input, Lab, Note, Select, useCan } from '../../components/cfs/ui'
 import { AddChargeModal, AddZohoPartyModal, Pick } from '../../components/cfs/Pickers'
 import type { InvContV, InvFull, InvLineV } from './CfsInvoicePrint'
@@ -25,6 +25,7 @@ import { SalePurchase } from '../../components/cfs/FxPurchase'
 import { SMALL, toReceive } from '../../lib/cfs/money'
 import { nextNumber, seriesKey } from '../../lib/cfs/numbers'
 import { mergeSameItems } from '../../lib/cfs/mergeLines'
+import { gstModeFor, gstPlace } from '../../lib/cfs/gst'
 import { jobTariff, storageFor, tariffCharges, tariffRate, type TTariff } from '../../lib/cfs/tariff'
 import { Modal } from '../../components/ui/Modal'
 import { Chip } from '../../components/cfs/ui'
@@ -92,24 +93,29 @@ export function CfsInvoicePage() {
     const dflt = standardRate(defs.rows.find((d) => d.code === code), size)
     return r != null ? { rate: String(r), note: '' } : dflt != null ? { rate: String(dflt), note: STANDARD_NOTE } : { rate: '', note: 'not in the tariff: type the rate' }
   }
+  /** quantity and rate: a charge per TEU counts a 40 ft twice */
+  const teu = (code: string, size: string | null, boxes: number) => { const r = rateOf(code, size); const two = perTeu(tAdd.rows, tid, code, size) && teuOf(size) === 2; return { ...r, qty: String(two ? boxes * 2 : boxes), note: two ? TEU_NOTE : r.note } }
   /** a charge picked by hand: one line, or one per size when 20 and 40 ft boxes are together (a charge per BL or per document stays one line) */
   const linesFor = (d: { code: string; name: string }): DLine[] => {
     const n = new Map<string, number>(); boxesOf().forEach((b) => { const k = /^4/.test(b.size ?? '') ? '40' : '20'; n.set(k, (n.get(k) ?? 0) + 1) })
     if (/BL|DOC|SHIP|JOB/i.test(uomOf(d.code))) return [{ description: d.name, charge_code: d.code, qty: '1', ...rateOf(d.code, [...n.keys()][0] ?? null), container_id: null }]
-    if (n.size < 2) return [{ description: d.name, charge_code: d.code, qty: String(Math.max(1, boxesOf().length)), ...rateOf(d.code, [...n.keys()][0] ?? null), container_id: null }]
-    return [...n].sort().map(([k, q]) => ({ description: `${d.name} (${k}')`, charge_code: d.code, qty: String(q), ...rateOf(d.code, k), container_id: null }))
+    if (n.size < 2) return [{ description: d.name, charge_code: d.code, ...teu(d.code, [...n.keys()][0] ?? null, Math.max(1, boxesOf().length)), container_id: null }]
+    return [...n].sort().map(([k, q]) => ({ description: `${d.name} (${k}')`, charge_code: d.code, ...teu(d.code, k, q), container_id: null }))
   }
   const [tariffOpen, setTariffOpen] = useState(false)
 
   const pickParty = (pid: string) => {
     const c = customers.rows.find((x) => x.id === pid)
     const g = (c?.gstin ?? '').slice(0, 2)
-    setF((p) => ({ ...p, party: pid, branch: '', ...(c ? { gst_mode: !g || g === '27' ? 'intra' : 'inter', place: c.state ? `${c.state}${g ? ` (${g})` : ''}` : p.place } : {}) }))
+    setF((p) => ({ ...p, party: pid, branch: '', ...(c ? { gst_mode: gstModeFor(c.gstin, c.state), place: c.state ? `${c.state}${g ? ` (${g})` : ''}` : p.place } : {}) }))
   }
   const pickBranch = (bid: string) => {
     const b = branches.rows.find((x) => x.id === bid); const g = (b?.gstin || party?.gstin || '').slice(0, 2); const st = b?.state || party?.state
-    setF((p) => ({ ...p, branch: bid, gst_mode: p.gst_mode === 'none' ? 'none' : !g || g === '27' ? 'intra' : 'inter', place: st ? `${st}${g ? ` (${g})` : ''}` : p.place }))
+    setF((p) => ({ ...p, branch: bid, gst_mode: p.gst_mode === 'none' ? 'none' : gstModeFor(b?.gstin || party?.gstin, st), place: st ? `${st}${g ? ` (${g})` : ''}` : p.place }))
   }
+  const taxPlace = party ? gstPlace(branch?.gstin || party.gstin, branch?.state || party.state) : null
+  // a customer added here, or an older draft: outside Maharashtra is IGST at once
+  useEffect(() => { if ((isNew || editing) && taxPlace === 'outside' && f.gst_mode === 'intra') setF((p) => ({ ...p, gst_mode: 'inter', place: p.place === 'Maharashtra (27)' && party?.state ? party.state : p.place })) }, [isNew, editing, taxPlace, f.gst_mode]) // eslint-disable-line react-hooks/exhaustive-deps
   // earlier invoices of this job order (Sandesh, 27 Dec: a box that leaves after the billed date gets a second invoice for the extra days and anything done since)
   const earlier = jo ? invs.rows.filter((i) => i.job_order_id === jo.id && i.status !== 'cancelled' && !i.deleted_at && i.id !== (editing ? inv?.id : '')) : []
   /** all lines from the tariff; with `storageOnly` (the delivery date changed) only the storage lines and the container days */
@@ -180,6 +186,7 @@ export function CfsInvoicePage() {
     if (!piNo.trim() && !oldTaxNo) { setErr('Type the proforma number.'); return }
     if (dup) { setErr(`Proforma number ${piNo} is already used.`); return }
     if (!party) { setErr('Pick the billing party from the customer list.'); return }
+    if (taxPlace === 'outside' && f.gst_mode === 'intra') { setErr(`${party.name} is outside Maharashtra: choose IGST.`); return }
     if (!lines.length) { setErr('The invoice has no lines.'); return }
     const lines_ = mergeSameItems(lines)
     if (lines.some((l) => !l.description.trim())) { setErr('Every line needs a description.'); return }
@@ -193,7 +200,7 @@ export function CfsInvoicePage() {
     const { data, error } = await supabase.rpc('cfs_save_invoice', {
       p_invoice: { id: editing ? inv?.id : undefined, proforma_no: piNo.trim() || null, branch_id: f.branch || null, partner_code: f.partner_code, invoice_no: oldTaxNo, invoice_date: f.invoice_date, delivery_date: f.delivery, job_order_id: jo.id, lot_id: f.lot || null, customer_id: party.id, place_of_supply: f.place, bl_no: jo.bl_no, sac: '996711', gst_mode: f.gst_mode, irn: f.irn || null, remarks: f.remarks || null, rcm: f.rcm, payment_mode: f.payment_mode, created_by_name: me,
         cha_name: s ? s.cha_name : jo.cha, consignee_name: s ? s.consignee_name : jo.consignee, vessel: s ? s.vessel : jo.vessel, line_name: s ? s.line_name : jo.line, igm_no: s ? s.igm_no : jo.igm_no, igm_date: s ? s.igm_date : jo.igm_date, item_no: s ? s.item_no : jo.item_no, boe_no: s ? s.boe_no : jo.boe_no, boe_date: s ? s.boe_date : jo.boe_date, item_desc: s ? s.item_desc : jo.cargo_desc },
-      p_lines: lines_.map((l) => ({ description: l.description, uom: uomOf(l.charge_code), charge_code: l.charge_code || null, container_id: l.container_id, qty: Number(l.qty || 1), rate: Number(l.rate || 0), note: l.note })),
+      p_lines: lines_.map((l) => ({ description: l.description, uom: perTeu(tAdd.rows, tid, l.charge_code) ? 'TEU' : uomOf(l.charge_code), charge_code: l.charge_code || null, container_id: l.container_id, qty: Number(l.qty || 1), rate: Number(l.rate || 0), note: l.note })),
       p_containers: conts.map((c) => ({ container_id: c.id || null, container_no: c.container_no, size: c.size, cargo: c.cargo, scan_type: c.scan_type, examine: c.examine, weight: c.weight, gate_in: c.gate_in, storage_from: c.storage_from, storage_to: c.storage_to, total_days: c.total_days, storage_charges: c.storage_charges })),
     })
     if (error) { setErr(error.message.includes('duplicate') ? `Proforma number ${piNo} is already used.` : error.message); return }
@@ -322,19 +329,20 @@ export function CfsInvoicePage() {
           <Lab label="Lot (partial delivery)"><Select value={f.lot} onChange={(e) => setF({ ...f, lot: e.target.value })}><option value="">Whole job order</option>{lots.map((l) => <option key={l.id} value={l.id}>Lot {l.lot_no}</option>)}</Select></Lab>
           <Lab label="Billing party (customer master only)"><Pick noun="customer" none="Choose…" value={f.party} onChange={pickParty} opts={customers.rows.map((c) => ({ id: c.id, name: c.name, sub: c.gstin }))} onAdd={(t) => setAddCust(t)} /></Lab>
           {branches.rows.length > 0 && <Lab label="Branch (its GSTIN goes on the invoice)"><Select value={f.branch} onChange={(e) => pickBranch(e.target.value)}><option value="">Main address</option>{branches.rows.map((b) => <option key={b.id} value={b.id}>{b.name}{b.gstin ? ` · ${b.gstin}` : ''}</option>)}</Select></Lab>}
-          <Lab label="GST"><Select value={f.gst_mode} onChange={(e) => setF({ ...f, gst_mode: e.target.value })}><option value="intra">CGST + SGST</option><option value="inter">IGST</option><option value="none">No GST</option></Select></Lab>
+          <Lab label="GST"><Select value={f.gst_mode} onChange={(e) => setF({ ...f, gst_mode: e.target.value })}><option value="intra" disabled={taxPlace === 'outside'}>CGST + SGST</option><option value="inter">IGST</option><option value="none">No GST</option></Select></Lab>
           <Lab label="Place of supply"><Input value={f.place} onChange={(e) => setF({ ...f, place: e.target.value })} /></Lab>
           <Lab label="Whether tax on RCM"><Select value={f.rcm} onChange={(e) => setF({ ...f, rcm: e.target.value })}><option>No</option><option>Yes</option></Select></Lab>
           <Lab label="Payment mode"><Input value={f.payment_mode} onChange={(e) => setF({ ...f, payment_mode: e.target.value })} /></Lab>
           <Lab label="IRN (optional)"><Input value={f.irn} onChange={(e) => setF({ ...f, irn: e.target.value })} /></Lab>
         </div>
         {party && <p className="mt-3 text-[12.5px] text-mut">{party.name}{branch ? `, ${branch.name}` : ''} · GSTIN {branch?.gstin || party.gstin || '-'} · PAN {party.pan || '-'} · {(branch && [branch.address, branch.city].filter(Boolean).join(', ')) || party.address}. These come from the customer master and print on the invoice.</p>}
+        {taxPlace === 'unknown' && f.gst_mode === 'intra' && <p className="mt-1 text-[12.5px] text-wa" data-testid="fx-no-state">{party?.name} has no GSTIN and no state in the customer master, so CGST + SGST is used. Outside Maharashtra it must be IGST: fill in the state.</p>}
         {jo && <p className="mt-1 text-[12.5px] text-mut">CHA {jo.cha || '-'} · Consignee {jo.consignee || '-'} · Vessel {jo.vessel || '-'} · IGM {jo.igm_no || '-'} · printed from the job order.</p>}
         <div className="mt-4 flex flex-wrap items-center gap-2"><Button variant="secondary" onClick={() => void redo()} disabled={!jo || drafting}>Draft lines from the tariff</Button><Button variant="secondary" onClick={() => setTariffOpen(true)} disabled={!tid}>Add tariff</Button>
           {jo && (tariffNow ? <span className="text-[12.5px] text-mut">Rates from <Chip tone="green" dot={false}>{tariffNow.customer_name} · {tariffNow.partner_code} v{tariffNow.version}</Chip>{party && joCust && party.id !== joCust ? `, the customer on the job order. Billed to ${party.name}.` : ''}</span> : <span className="text-[12.5px] text-wa">{jo.customer_name ? `${jo.customer_name}, the customer on the job order, has no ${f.partner_code} tariff. Add one in Masters, Customers, Tariff, or type the rates.` : 'The job order has no customer, so there is no tariff to read.'}</span>)}</div>
       </Card>
       {(lines.length > 0 || conts.length > 0 || notes.length > 0) && (
-        <Card className="mt-5" title="Charges (one line per service)" right={`${conts.length} container${conts.length === 1 ? '' : 's'}. Quantity is containers, or days for storage. Any line can be removed.`} pad={false}>
+        <Card className="mt-5" title="Charges (one line per service)" right={`${conts.length} container${conts.length === 1 ? '' : 's'}. Quantity is containers, days for storage, or TEU where the tariff is per TEU (a 40 ft is 2). Any line can be removed.`} pad={false}>
           <div className="overflow-x-auto"><table className="w-full min-w-[720px] text-[13.5px]"><thead><tr className="border-b border-line text-left text-[11.5px] uppercase text-mut"><th className="px-4 py-3">Service</th><th>Qty</th><th>Rate</th><th>GST</th><th className="text-right">Taxable</th><th className="text-right">Total</th><th /></tr></thead>
             <tbody>{lines.map((l, i) => { const up = (k: keyof DLine, v: string) => setLines(lines.map((x, j) => (j === i ? { ...x, [k]: v, ...(k === 'rate' ? { note: '' } : {}) } : x)))
               return <tr key={i} className="border-b border-line"><td className="px-4 py-2"><Input value={l.description} onChange={(e) => up('description', e.target.value)} />{poor(l) && l.note && <span className="text-[12px] text-wa">{l.note}</span>}</td><td className="px-1"><Input className="w-[70px]" value={l.qty} onChange={(e) => up('qty', e.target.value)} /></td><td className="px-1"><Input className="w-[110px]" value={l.rate} onChange={(e) => up('rate', e.target.value)} /></td><td className="px-2 text-mut">{calc[i]?.gstRate ?? 0}%</td><td className="px-4 text-right">{inr(calc[i]?.taxable ?? 0)}</td><td className="px-4 text-right">{inr(calc[i]?.amount ?? 0)}</td><td className="px-2"><button className="text-[12px] text-mut hover:underline" onClick={() => setLines(lines.filter((_, j) => j !== i))}>Remove</button></td></tr> })}</tbody></table></div>
@@ -351,7 +359,7 @@ export function CfsInvoicePage() {
       )}
       {addCust !== null && <AddZohoPartyModal table="cfs_customers" initial={addCust} onClose={() => setAddCust(null)} onDone={(id) => { setF((p) => ({ ...p, party: id })); customers.reload(); setAddCust(null) }} />}
       {addChg !== null && <AddChargeModal initial={addChg} onClose={() => setAddChg(null)} onDone={(d) => { setLines((p) => mergeSameItems([...p, ...linesFor(d)])); defs.reload(); setAddChg(null) }} />}
-      {tariffOpen && tid && <AddTariffModal title={tariffNow ? `${tariffNow.customer_name} · ${tariffNow.partner_code} v${tariffNow.version}` : 'Tariff'} charges={tariffCharges(tid, { lines: tLines.rows, addons: tAdd.rows, boxes: boxesOf(), delivery: (jo?.delivery_type ?? null) as 'loaded' | 'destuff' | null, joType: jo?.jo_type, names: defName })} have={lines.map((l) => l.description)} onClose={() => setTariffOpen(false)} onAdd={(add) => { setLines((p) => mergeSameItems([...p, ...add.map((c) => ({ description: c.label, charge_code: c.code, qty: String(c.qty), rate: c.rate == null ? '' : String(c.rate), note: c.rate == null ? 'no price in the tariff: type it' : '', container_id: null }))])); setTariffOpen(false) }} />}
+      {tariffOpen && tid && <AddTariffModal title={tariffNow ? `${tariffNow.customer_name} · ${tariffNow.partner_code} v${tariffNow.version}` : 'Tariff'} charges={tariffCharges(tid, { lines: tLines.rows, addons: tAdd.rows, boxes: boxesOf(), delivery: (jo?.delivery_type ?? null) as 'loaded' | 'destuff' | null, joType: jo?.jo_type, names: defName })} have={lines.map((l) => l.description)} onClose={() => setTariffOpen(false)} onAdd={(add) => { setLines((p) => mergeSameItems([...p, ...add.map((c) => ({ description: c.label, charge_code: c.code, qty: String(c.qty), rate: c.rate == null ? '' : String(c.rate), note: c.rate == null ? 'no price in the tariff: type it' : c.note ?? '', container_id: null }))])); setTariffOpen(false) }} />}
     </div>
   )
 }

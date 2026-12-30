@@ -65,7 +65,7 @@ export function draftFromCounts(n: CuCounts, size: string | null, tariffId: stri
 // There is no Loading charge. No charge is mandatory (Sandesh, 27 Dec 2026): weighment, fuel and congestion and risk recovery come when the tariff has a rate for them, or when the charge master says "comes on every proforma", and may be taken off.
 // =====================================================================================================================
 export interface TLineD { tariff_id: string; cargo_type: string; delivery: string; jo_type: string; size: string; item_name: string; rate: number | null; free_days: number | null }
-export interface TAddonD { tariff_id: string; code: string; label: string; size: string | null; rate: number | null; multiplier: number | null }
+export interface TAddonD { tariff_id: string; code: string; label: string; size: string | null; unit?: string | null; rate: number | null; multiplier: number | null }
 export interface ChargeDef { id: string; code: string; name: string; sac: string; gst_rate: number; mandatory: boolean; active: boolean; sort: number; default_rate?: number | null; default_rate40?: number | null; applies_to?: 'sales' | 'purchase' | 'both' | null }
 export interface SvcBox { id: string; container_no: string; size: string | null; cargo: string | null; rms: boolean; below25: boolean; above25: boolean; scan_type: 'NA' | 'D' | 'M'; delivery_type: 'loaded' | 'destuff' | null; cfs_in_date: string | null; cfs_out_date: string | null; free_days: number | null }
 export interface SvcRow { code: string; label: string; rate: number | null; qty: number; container_id: string | null; container_no: string | null; size: string; note: string }
@@ -83,6 +83,14 @@ export const DELIVERY_TARIFF: Record<'loaded' | 'destuff', string> = { loaded: '
 export const DELIVERY_LABEL: Record<'loaded' | 'destuff', string> = { loaded: 'Loaded (factory destuff)', destuff: 'Destuff at CFS' }
 export const deliveryOf = (c: { delivery_type: 'loaded' | 'destuff' | null }, jo: { delivery_type: 'loaded' | 'destuff' | null }) => c.delivery_type ?? jo.delivery_type ?? null
 const sz = (s: string | null | undefined) => { const n = (s ?? '').match(/^\d+/)?.[0]; return n === '45' ? '40' : n ?? '' }
+/** A tariff charge "per TEU" with one rate for every size: a 40 ft box (45 ft too) is two TEU and is charged twice (Siddharth, 30 Dec 2026). A rate typed for the 40 ft itself is already the price of the box. */
+export function perTeu(addons: { tariff_id: string; code: string; size: string | null; unit?: string | null; rate: number | null }[], tid: string | null | undefined, code: string, size?: string | null): boolean {
+  const mine = tid ? addons.filter((a) => a.tariff_id === tid && a.code === code) : []
+  if (size && mine.some((a) => a.size && sz(a.size) === sz(size))) return false
+  return mine.some((a) => !a.size && a.rate != null && /\bTEU\b/i.test(a.unit ?? ''))
+}
+export const teuOf = (size: string | null | undefined) => (sz(size) === '40' ? 2 : 1)
+export const TEU_NOTE = 'Per TEU: a 40 ft counts twice'
 const dayN = (a: string, b: string) => Math.round((Date.UTC(+b.slice(0, 4), +b.slice(5, 7) - 1, +b.slice(8, 10)) - Date.UTC(+a.slice(0, 4), +a.slice(5, 7) - 1, +a.slice(8, 10))) / 86400000)
 /** Days chargeable as storage: gate-in is day 1, free days come off, a box that has left stops counting at CFS OUT. */
 export function storageDays(c: { cfs_in_date: string | null; cfs_out_date: string | null; free_days: number | null }, today: string) {
@@ -132,7 +140,7 @@ export function containerServices(c: SvcBox, jo: { tariff_id: string | null; jo_
   const push = (code: string, rate: number | null, qty: number, note = '', label = name(code)) => rows.push({ code, label, rate, qty, container_id: c.id, container_no: c.container_no, size: sz(c.size), note })
   const ad = ctx.addons.filter((a) => a.tariff_id === tid)
   const price = (code: string) => { const mine = ad.filter((a) => a.code === code); const a = mine.find((x) => x.size && sz(x.size) === sz(c.size)) ?? mine.find((x) => !x.size); return a?.rate != null ? a.rate * (a.multiplier ?? 1) : null }
-  const done = (code: string, extra = '') => { const r = price(code); const s = r ?? standardRate(def(code), c.size); push(code, s, 1, [r != null ? '' : s != null ? STANDARD_NOTE : 'no price in tariff: type it', extra].filter(Boolean).join('; ')) }
+  const done = (code: string, extra = '') => { const r = price(code); const s = r ?? standardRate(def(code), c.size); const two = perTeu(ad, tid, code, c.size) && teuOf(c.size) === 2; push(code, s, two ? 2 : 1, [two ? TEU_NOTE : '', r != null ? '' : s != null ? STANDARD_NOTE : 'no price in tariff: type it', extra].filter(Boolean).join('; ')) }
   if (!before) {
     // handling by delivery type
     const dv = deliveryOf(c, jo)
