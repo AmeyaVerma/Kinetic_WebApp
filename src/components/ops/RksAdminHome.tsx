@@ -236,8 +236,8 @@ export function RksAdminHome(p: {
       {links.rows !== null && <LinkSuggestionsCard rows={links.rows} reload={links.load} />}
       {p.kl?.lead}
 
-      {(todoOn || show('week')) && <div className={`m-stagger grid grid-cols-1 gap-3 ${!show('week') ? '' : todoOn ? 'md:grid-cols-[minmax(260px,1fr)_minmax(0,2fr)]' : freightTop ? 'xl:grid-cols-[1.15fr_1fr]' : ''}`}>
-        {todoOn && <div className="flex min-w-0 flex-col gap-3">
+      {(todoOn || show('week')) && <div className={`m-stagger grid grid-cols-1 gap-4 ${!show('week') ? '' : todoOn ? 'g12-48' : freightTop ? 'g12-66' : ''}`}>
+        {todoOn && <div className="flex min-w-0 flex-col gap-4">
         <Card className="flex-auto" title={p.kl && !one ? 'Freight forwarding: needs you today' : 'Needs you today'} right={simple || !freightList ? undefined : one ? <LinkPair nv="/nvocc?show=open" ff="/freight?view=open" /> : <a className="ops-link" href="/freight">All bookings</a>}>
           <div data-testid="home-todo">{simple
             ? <CountList rows={invoiceTodo} empty={toApprove === null ? 'The invoices could not be checked just now. Reload to try again.' : 'No invoice waits for you.'} />
@@ -327,7 +327,7 @@ export function RksAdminHome(p: {
         </Card> },
         // Siddharth, 23 Dec: no exchange rate card on any Home; the $ button in the top bar has it (layout/FxButton)
         // two short cards stand under each other, beside the two long ones
-        approvalsNow && show('zoho') && zoho !== null ? { key: 'short', n: awaiting!.length, node: <div className="flex flex-col gap-3 [&>*:last-child]:grow"><AwaitingApprovalCard rows={awaiting!} /><ZohoNotBookedCard rows={zoho} compact /></div> }
+        approvalsNow && show('zoho') && zoho !== null ? { key: 'short', n: awaiting!.length, node: <div className="flex flex-col gap-4 [&>*:last-child]:grow"><AwaitingApprovalCard rows={awaiting!} /><ZohoNotBookedCard rows={zoho} compact /></div> }
           : show('zoho') && zoho !== null && { key: 'zoho', node: <ZohoNotBookedCard rows={zoho} compact /> },
         !(approvalsNow && show('zoho') && zoho !== null) && awaiting !== null && !mineSent && { key: 'awaiting', n: awaiting?.length, done: awaiting && !awaiting.length ? { text: 'Invoices for approval: none waiting' } : null, node: <AwaitingApprovalCard rows={awaiting} /> },
       ]} />
@@ -351,7 +351,7 @@ export function RksAdminHome(p: {
       ]} />
       <HomeSection id="data" title="Fix the data" parts={[
         show('missing') && { key: 'missing', done: meters && meters.every((m) => !m.n) ? { text: 'Open bookings: nothing missing' } : null, node: <Card title="Missing on open bookings" right={freightList ? <a className="ops-link" href="/freight?view=open">Bookings</a> : undefined}>
-          <div data-testid="home-missing" className="md:[&_.rkc-meters]:grid md:[&_.rkc-meters]:grid-cols-3 md:[&_.rkc-meters]:gap-x-8 md:[&_.rkc-meters>li]:!border-t-0"><Meters rows={meters} /></div>
+          <div data-testid="home-missing" className="md:[&_.rkc-meters]:grid md:[&_.rkc-meters]:grid-cols-3 xl:[&_.rkc-meters:has(>li:nth-child(4):last-child)]:grid-cols-4 md:[&_.rkc-meters]:gap-x-8 md:[&_.rkc-meters>li]:!border-t-0"><Meters rows={meters} /></div>
         </Card> },
       ]} />
     </OpsPage>

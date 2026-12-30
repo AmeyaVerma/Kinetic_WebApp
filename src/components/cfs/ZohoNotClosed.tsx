@@ -26,7 +26,7 @@ export function CfsZohoNotClosed({ connected }: { connected: boolean }) {
     <>
       <Card title="Not closed in Zoho" right={n ? <button type="button" className="font-semibold text-acc hover:underline" onClick={() => setOpen('all')}>Open the list ({n})</button> : undefined}>
         <p className="mb-3 text-[13px] text-mut">{!rows ? 'Reading…' : !n ? 'Nothing is open.' : connected ? 'Everything still open, missing or not matched.' : 'Zoho is not connected, so this shows what is issued here and not yet entered there.'}</p>
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           {sums.map((p) => (
             <button key={p.key} type="button" onClick={() => setOpen(p.key)} className="rounded-[12px] border border-line px-4 py-3 text-left hover:bg-hov">
               <span className="block text-[12.5px] text-mut">{p.label}</span><span className="text-[20px] font-bold text-ink">{p.count}</span>{Math.abs(p.inr) >= 1 && <span className="ml-2 text-[12.5px] text-mut">₹ {inr(p.inr)}</span>}

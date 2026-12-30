@@ -62,7 +62,7 @@ export function ReportsIndex() {
   const list = reportsFor(rks).filter((r) => a.see(reportStem(r.key)))
   if (rks) return <RksReportsIndex list={list} qs={f.qs} />
   return (
-    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3" data-testid="finance-reports">
+    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3" data-testid="finance-reports">
       {list.length === 0 && <p className="text-[13px] text-text-muted">No Finance reports are open to you. An Admin can tick them in Detailed access.</p>}
       {list.map((r, i) => (
         <Link key={r.key} to={{ pathname: `/finance/reports/${r.key}`, search: f.qs }} className="group flex items-start gap-3 rounded-card border border-border bg-surface px-4 py-3 hover:border-accent">
@@ -94,7 +94,7 @@ function RksReportsIndex({ list, qs }: { list: { key: string; label: string; wha
       {groups.map((g, gi) => (
         <section key={g.title}>
           <h3 className={`mb-3 text-[11px] font-semibold uppercase tracking-[0.12em] ${g.adminOnly ? 'text-warning' : 'text-text-muted'}`}>{g.title}</h3>
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
             {g.items.map((r, i) => {
               const color = VIZ[(gi * 3 + i) % VIZ.length]
               return (
@@ -387,7 +387,7 @@ function CashCollectionsReport() {
           ]
           return (
             <div className="space-y-3">
-              <div className="grid gap-3 lg:grid-cols-2">
+              <div className="grid gap-4 lg:grid-cols-2">
                 <Panel title="Overdue, by customer (number of invoices)" right={party && <button type="button" className="text-[12px] text-accent hover:underline" onClick={() => setParty('')}>Show all customers</button>}>
                   <RankBars items={[...byParty].sort((a, b) => b[1].length - a[1].length).map(([label, list]) => ({ label, value: list.length, sub: splitLabel(sumSplit(list)) }))} unit="invoices" color={VIZ[7]} onPick={setParty} />
                 </Panel>

@@ -104,7 +104,7 @@ export function BookingOverviewTab({ booking, noMilestone = false }: { booking: 
     blStatus === 'Released' ? 'done' : blStatus === 'Approved' ? 'success' : 'warn'
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       <Section icon={<Ship size={15} />} title="Shipment">
         <FieldPill label="Direction" value={bookingTypeLabel(booking)} />
         <FieldPill label="Port of loading" value={booking.pol} />
@@ -210,7 +210,7 @@ function Section({
         <span className="text-primary">{icon}</span>
         {title}
       </h3>
-      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">{children}</div>
+      <div className="g12-fit grid grid-cols-1 sm:max-lg:grid-cols-2">{children}</div>
     </div>
   )
 }

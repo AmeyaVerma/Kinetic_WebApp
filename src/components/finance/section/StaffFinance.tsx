@@ -215,7 +215,7 @@ export function FinanceOverview() {
   const avgDays = rc && rc.length ? Math.round(sum(rc.map((r) => r.days_to_collect ?? 0)) / rc.length) : null
 
   return (
-    <div className="space-y-5" data-testid="finance-money-overview">
+    <div className="space-y-4" data-testid="finance-money-overview">
       {/* the band: where the money stands right now */}
       <section className="relative overflow-hidden rounded-[16px] bg-[linear-gradient(135deg,var(--accent)_0%,color-mix(in_srgb,var(--accent)_52%,#020617)_100%)] px-6 py-6 text-white shadow-card sm:px-8">
         <div aria-hidden="true" className="pointer-events-none absolute -right-20 -top-24 h-72 w-72 rounded-full bg-white/[0.07]" />
@@ -238,26 +238,25 @@ export function FinanceOverview() {
       {/* siddharth, 30 Dec: ocean freight, gross, net and profit after tax, Admins only */}
       <ProfitCards />
 
-      {/* card review (20 Dec): bank lines still to match in Zoho; opens the Bank page on those lines */}
-      {seeBank && bank !== null && (
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      {/* the checks, two beside each other (kr/126) */}
+      <div className="g12-66 grid empty:hidden" data-testid="finance-checks">
+        {/* kr/109: everything not closed in Zoho, with its list */}
+        {!simple && <ZohoNotClosedCard />}
+        {/* 2100: what is not booked in Zoho on time; a click opens the list */}
+        {(seeSales || seeBuy) && !simple && <ZohoLateCard feed={late} seeInvoices={seeSales} seeBuys={seeBuy} />}
+        {/* kr/110: every customer's ledger at the year end */}
+        {!simple && <YearLedgerCard />}
+        {/* card review (20 Dec): bank lines still to match in Zoho; opens the Bank page on those lines */}
+        {seeBank && bank !== null && (
           <MetricCard label="Bank lines to match" value={bank?.lines.toLocaleString('en-IN')} loading={bank === undefined} tone={bank && bank.lines ? 'warning' : 'success'}
             sub={bank ? (bank.lines ? `In ${bank.accounts} account${bank.accounts === 1 ? '' : 's'}, not yet matched in Zoho` : 'Every line is matched') : undefined}
             onOpen={() => go('/finance/bank', bank?.lines ? { only: 'unmatched' } : undefined)} testId="fin-bank-to-match" />
-        </div>
-      )}
-
-      {/* kr/109: everything not closed in Zoho, with its list */}
-      {!simple && <ZohoNotClosedCard />}
-      {/* kr/110: every customer's ledger at the year end */}
-      {!simple && <YearLedgerCard />}
-      {/* 2100: what is not booked in Zoho on time; a click opens the list */}
-      {(seeSales || seeBuy) && !simple && <ZohoLateCard feed={late} seeInvoices={seeSales} seeBuys={seeBuy} />}
-
-      {/* F138: paid here, still open in Zoho; hidden for people who may not see Zoho */}
-      {!simple && zohoList && <ZohoOpenCard />}
-      {/* SQL 3666: marked paid, but not in the bank after 3 days; Admins only */}
-      {!simple && <PaidNoBankCard isAdmin={a.full} />}
+        )}
+        {/* F138: paid here, still open in Zoho; hidden for people who may not see Zoho */}
+        {!simple && zohoList && <ZohoOpenCard />}
+        {/* SQL 3666: marked paid, but not in the bank after 3 days; Admins only */}
+        {!simple && <PaidNoBankCard isAdmin={a.full} />}
+      </div>
 
       {/* Admin only: the totals and profit Ameya keeps for Admins */}
       {a.full && (seeSales || seeBuy) && (
@@ -272,7 +271,7 @@ export function FinanceOverview() {
         </section>
       )}
 
-      <div className="grid gap-5 xl:grid-cols-[1.15fr_1fr]">
+      <div className="g12-66 grid">
         {/* what needs someone today */}
         <Card title="Needs a look">
           <ul className="-mx-3 divide-y divide-border">
@@ -296,7 +295,7 @@ export function FinanceOverview() {
         </Card>}
       </div>
 
-      <div className="grid gap-5 lg:grid-cols-2">
+      <div className="g12-66 grid">
         {seeAr && <Card title="Money in: customers" action={<CardLink onClick={() => go('/finance/receivables')}>Receivables</CardLink>}>
           {arAge ? <AgeStrip data={arAge} onPick={(b) => go('/finance/receivables', b ? { age: b } : {})} /> : null}
           <div className="mt-5">{debtors ? <RankBars unit="" color={VIZ[0]} limit={6} onPick={(p) => go('/finance/receivables', { party: p, view: 'invoice' })}
@@ -322,7 +321,7 @@ export function FinanceOverview() {
       {/* the reports most used, one press away */}
       <section>
         <div className="mb-3 flex items-center justify-between"><h3 className="text-[14px] font-semibold text-text">Reports</h3><CardLink onClick={() => go('/finance/reports')}>All reports</CardLink></div>
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {OVERVIEW_REPORTS.filter((r) => a.see(STAFF_REPORTS.find((x) => x.key === r.key)!.stem)).map((r) => (
             <button key={r.key} type="button" onClick={() => go(`/finance/reports/${r.key}`)}
               className="group flex items-center gap-3 rounded-[12px] border border-border bg-surface px-4 py-3.5 text-left transition hover:-translate-y-0.5 hover:border-accent hover:shadow-md">
@@ -369,7 +368,7 @@ export function StaffReceivables() {
           const total = list.reduce((s, r) => s + r.balance_inr, 0)
           return (
             <>
-              <div className="grid gap-3 sm:grid-cols-3">
+              <div className="grid gap-4 sm:grid-cols-3">
                 <KpiCard label="Open balance" color={VIZ[0]} value={inrShort(total)} sub={`${list.length} invoices, ${parties.length} customers`} active={!lp.age} onOpen={() => lp.set('age', null)} />
                 <KpiCard label="Overdue" color={VIZ[7]} tone="bad" value={inrShort(age.slice(1).reduce((s, x) => s + x.inr, 0))} sub="Press to show only these" active={lp.age === 'overdue'} onOpen={() => lp.set('age', lp.age === 'overdue' ? null : 'overdue')} />
                 <KpiCard label="Over 90 days" color={VIZ[6]} value={inrShort(age[4].inr)} sub={`${age[4].count} invoices`} active={lp.age === 'Over 90 days'} onOpen={() => lp.set('age', lp.age === 'Over 90 days' ? null : 'Over 90 days')} />
@@ -496,7 +495,7 @@ export function StaffPayables() {
           const total = list.reduce((s, r) => s + r.balance_inr, 0)
           return (
             <>
-              <div className="grid gap-3 sm:grid-cols-3">
+              <div className="grid gap-4 sm:grid-cols-3">
                 <KpiCard label="We owe" color={VIZ[1]} value={inrShort(total)} sub={`${list.length} bills, ${parties.length} vendors`} active={!lp.age} onOpen={() => lp.set('age', null)} />
                 <KpiCard label="Overdue" color={VIZ[7]} tone="bad" value={inrShort(age.slice(1).reduce((s, x) => s + x.inr, 0))} sub="Press to show only these" active={lp.age === 'overdue'} onOpen={() => lp.set('age', lp.age === 'overdue' ? null : 'overdue')} />
                 <KpiCard label="Due this week" color={VIZ[4]} value={inrShort(weeks[1].inr)} sub={`${weeks[1].count} bills, see the calendar`} onOpen={() => nav({ pathname: '/finance/reports/payments-due', search: f.qs })} />
@@ -544,7 +543,7 @@ export function SalesRegister() {
           const months = perMonth(list, (r) => ({ date: r.doc_date, inr: r.total_inr }), monthsBetween(f.query.from, f.query.to), a.full)
           return (
             <>
-              <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
                 <KpiCard label="Documents" color={VIZ[5]} value={list.length} sub={`${list.filter((r) => r.src === 'erp').length} from the ERP, ${list.filter((r) => r.src === 'zoho').length} from Zoho`} onOpen={() => lp.set('view', null)} />
                 {tot != null && <KpiCard label="Sales total (Admin)" color={VIZ[2]} value={inrShort(tot)} sub="Before payments; credit notes taken off. By month" onOpen={() => lp.set('view', 'month')} />}
                 <KpiCard label="Customers billed" color={VIZ[0]} value={byCustomer.length} sub="Press to list them" onOpen={() => lp.set('view', 'customer')} />
@@ -618,7 +617,7 @@ export function PurchaseRegister() {
           const months = perMonth(list, (r) => ({ date: r.doc_date, inr: r.total_inr }), monthsBetween(f.query.from, f.query.to), a.full)
           return (
             <>
-              <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
                 <KpiCard label="Bills" color={VIZ[6]} value={list.length} sub="Zoho bills dated in the period" onOpen={() => lp.set('view', null)} />
                 {tot != null && <KpiCard label="Purchases total (Admin)" color={VIZ[2]} value={inrShort(tot)} sub="Bill totals, tax included. By month" onOpen={() => lp.set('view', 'month')} />}
                 <KpiCard label="Vendors" color={VIZ[1]} value={byVendor.length} sub="Press to list them" onOpen={() => lp.set('view', 'vendor')} />
@@ -725,7 +724,7 @@ function PaymentsReceivedReport() {
         const tds = splitOf(rows, (r) => ({ currency: r.currency, amount: r.tds }))
         return (
           <div className="space-y-3">
-            <div className="grid gap-3 sm:grid-cols-3">
+            <div className="grid gap-4 sm:grid-cols-3">
               <KpiCard label="Collected" color={VIZ[2]} tone="good" value={splitLabel(split)} sub={`${rows.length} payments, listed below`} onOpen={() => document.getElementById('payments-received-list')?.scrollIntoView({ behavior: 'smooth', block: 'start' })} />
               <KpiCard label="TDS cut by customers" color={VIZ[4]} value={splitLabel(tds)} sub="Opens the TDS report" onOpen={() => nav({ pathname: '/finance/reports/tds-deducted', search: f.qs })} />
               <KpiCard label="Customers who paid" color={VIZ[0]} value={new Set(rows.map((r) => r.party)).size} sub="Opens collection speed" onOpen={() => nav({ pathname: '/finance/reports/collection-speed', search: f.qs })} />

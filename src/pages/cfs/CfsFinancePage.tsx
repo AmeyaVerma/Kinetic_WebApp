@@ -84,12 +84,12 @@ export function CfsFinancePage() {
       ]}</FxHeroFigures>
       <ErrorLine msg={inv.error ?? bills.error} />
       {!zohoOn && <Note tone="amber">Fedrex's Zoho Books is not connected yet. Figures come from the invoices, bills and payments in this app. Once Ameya connects it, balances and the bank feed come from Zoho, and this note goes away.</Note>}
-      <div className="mb-5"><Tabs tabs={tabs} active={sec} onChange={go} /></div>
-      <div role="tabpanel" key={sec} className="space-y-5">
+      <div className="mb-4"><Tabs tabs={tabs} active={sec} onChange={go} /></div>
+      <div role="tabpanel" key={sec} className="space-y-4">
         {sec === 'home' && (<>
           <CfsZohoNotClosed connected={zohoOn} />
           <YearLedgerCard />
-          <div className="grid gap-5 xl:grid-cols-2">
+          <div className="g12-66 grid">
             <Card title="Waiting on you">
               <ul className="space-y-2 text-[13.5px]">
                 <li className="flex justify-between gap-3"><span>Bank lines not matched yet</span><Link to="/cfs/bank" className="font-semibold text-acc hover:underline">{d.unmatched}</Link></li>

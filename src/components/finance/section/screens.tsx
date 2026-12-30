@@ -77,7 +77,7 @@ export function Overview({ embedded }: { embedded?: boolean } = {}) {
   const { rule: rks, note } = useProfitRule()
   return (
     <div className="space-y-4" data-testid="finance-overview">
-      <div className="grid scroll-mt-20 gap-3 lg:grid-cols-3" id="zoho-statements">
+      <div className="grid scroll-mt-20 gap-4 lg:grid-cols-3" id="zoho-statements">
         {([['Profit and Loss', 'pnl'], ['Balance Sheet', 'balancesheet'], ['Cash Flow', 'cashflow']] as [string, ZohoReportKind][]).map(([t, kind], i) => (
           <Panel key={t} title={<span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full" style={{ background: VIZ[i + 2] }} />{t}</span>}>
             <ZohoReportBody kind={kind} />
@@ -247,7 +247,7 @@ export function Receivables() {
           const ageing = BUCKETS.map((b) => { const inB = data.filter((r) => bucketOf(daysLate(r.dueDate, f.today)) === b); return { bucket: b, n: inB.length, split: sumSplit(inB) } })
           return (
             <div className="space-y-3">
-              <div className="grid gap-3 lg:grid-cols-2">
+              <div className="grid gap-4 lg:grid-cols-2">
                 <Panel title="Ageing (number of invoices)">
                   <Bars data={ageing.map((a) => ({ label: a.bucket, n: a.n }))} x="label" series={[{ key: 'n', label: 'Invoices', color: VIZ[7] }]} height={220} />
                 </Panel>
@@ -440,7 +440,7 @@ export function Taxes() {
   ], [])
   return (
     <div className="space-y-4">
-      <div className="grid gap-3 lg:grid-cols-3" data-testid="finance-taxes">
+      <div className="grid gap-4 lg:grid-cols-3" data-testid="finance-taxes">
         {items.map(({ t, where }, i) => <Panel key={t} title={<span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full" style={{ background: VIZ[i + 3] }} />{t}</span>}><OpenInZoho what={t} where={where} /></Panel>)}
       </div>
       {/* 1520 (change 2): Form 16A from customers who cut TDS, tracked each quarter */}
