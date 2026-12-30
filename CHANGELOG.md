@@ -2,6 +2,16 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## (waiting for approval) Freight certificates signed and stamped, and easy to find in RKS
+
+Built in Kin/Rks Dev (`kr/117`). RKS and Kinetic, freight forwarding and NVOCC.
+
+- **117** On an import booking the freight certificate stands first in the Documents checklist (it was folded under Other documents), and More has "Freight certificate", which opens its window. When a certificate is issued, the server puts the signature and stamp of its own company on it, above "Authorised signatory"; the picture never goes to a browser. If that fails the certificate stands, and the person is told why. Only freight certificates and BLs carry it. Certificates issued before stay as they are.
+
+**Live steps:** SQL 4065, the signature picture of each company in Company settings, the function `sign-document`, then the website.
+
+**Roll back:** revert the merge commit of `kr/117`, deploy `sign-document` again, then `4065_undo.sql`.
+
 ## 30 Dec 2026: Home of every user tidied, RKS and Kinetic; "Sell/buy not put in yet" near the top
 
 Built in Kin/Rks Dev (`kr/107`). RKS and Kinetic. Website only.
