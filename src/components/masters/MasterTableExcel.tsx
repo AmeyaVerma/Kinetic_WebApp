@@ -44,7 +44,7 @@ export function MasterTableExcel({ title, table, order = 'name', className = '' 
   }
   return (
     <span className={`inline-flex items-center gap-2 ${className}`}>
-      <Button size="sm" variant="secondary" disabled={busy} onClick={() => void run()}><Download size={13} /> {busy ? 'Preparing…' : 'Download Excel'}</Button>
+      <Button data-own-excel size="sm" variant="secondary" disabled={busy} onClick={() => void run()}><Download size={13} /> {busy ? 'Preparing…' : 'Download Excel'}</Button>
       {msg && <span className="text-xs text-accent-coral">{msg}</span>}
     </span>
   )

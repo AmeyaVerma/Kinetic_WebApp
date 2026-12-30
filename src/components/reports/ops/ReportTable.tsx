@@ -1,3 +1,4 @@
+import { useShowAll } from '../../../lib/exportAll'
 import { useMemo, useState, type ReactNode } from 'react'
 import { ArrowDown, ArrowUp, FileDown, FileSpreadsheet, FileText } from 'lucide-react'
 import { RowOpen } from '../../ui/RowOpen'
@@ -59,7 +60,7 @@ export function ReportTable({ title, subtitle, cols, rows, total, sort: initial,
   onRow?: (row: Record<string, string | number>) => void
 }) {
   const [sort, setSort] = useState(initial ?? { col: cols.find((c) => c.num)?.key ?? cols[0].key, desc: true })
-  const [all, setAll] = useState(false)
+  const [all, setAll] = useShowAll()
   const sorted = useMemo(() => {
     const c = cols.find((x) => x.key === sort.col)
     return c ? sortBy(rows, (r) => (c.num ? Number(r[c.key] ?? 0) : String(r[c.sortKey ?? c.key] ?? r[c.key] ?? '')), sort.desc) : rows

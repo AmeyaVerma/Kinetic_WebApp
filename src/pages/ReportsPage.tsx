@@ -1,3 +1,4 @@
+import { setPageActions } from '../lib/pageActions'
 import { InHero } from '../components/ui/heroSlot'
 import { ProfitUsdInr } from '../components/reports/ProfitUsdInr'
 import { ActualProfit } from '../components/reports/ActualProfit'
@@ -236,9 +237,9 @@ function LegacyReportsPage() {
             {customerNames.map((n) => <option key={n} value={n}>{n}</option>)}
           </select>
         )}
-        <Button variant="ghost" size="sm" onClick={reload} disabled={loading}>
+        <div ref={setPageActions} className="flex flex-wrap items-center gap-2"><Button variant="ghost" size="sm" onClick={reload} disabled={loading}>
           <RefreshCw size={14} /> {loading ? 'Loading…' : 'Refresh'}
-        </Button>
+        </Button></div>
       </div>
       </InHero>
 

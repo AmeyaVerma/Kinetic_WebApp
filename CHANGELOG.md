@@ -2,6 +2,17 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 30 Dec 2026: Excel and PDF on every page
+
+Built in Kin/Rks Dev (`kr/124`, on top of `kr/123`). RKS and Kinetic, MD view and normal view.
+
+- **124** Every page has an Excel and a PDF button at the right of its title. The file holds what the page shows, with the search and filters in use, and every row of the list, not only the 25 or 50 on the screen. Where a list already had a fuller Excel, the button gives that one. The MD bookings pages give booking no., date, port and agent a column each, and say what is missing. Who may export is as before: the bookings or the accounts export tick; without the accounts tick no amount leaves, without the profit tick no profit, margin or rebate. A page that shows no buy to a person gives none in the file.
+- Files of several lists print empty cells empty, and "to" in place of the arrow between two ports.
+
+**Live steps:** website only, after `kr/123`.
+
+**Roll back:** revert the merge commit of `kr/124`.
+
 ## 30 Dec 2026: Four profit cards: ocean freight, gross, net, after tax
 
 Built in Kin/Rks Dev (`kr/123`). RKS and Kinetic, Admins only (in the database too).

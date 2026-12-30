@@ -1,3 +1,4 @@
+import { useShowAll } from '../../../lib/exportAll'
 import { fmtDate } from '../../../lib/dates'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { MetricCard } from '../../ui/MetricCard'
@@ -241,7 +242,7 @@ export function FinTable<R>({ title, subtitle, cols, rows, total, empty = 'Nothi
   initialSort?: { col: string; desc: boolean }
 }) {
   const [sort, setSort] = useState(initialSort ?? { col: cols.find((c) => c.num)?.key ?? cols[0].key, desc: true })
-  const [all, setAll] = useState(false)
+  const [all, setAll] = useShowAll()
   const sorted = useMemo(() => {
     const c = cols.find((x) => x.key === sort.col)
     return c ? sortBy(rows, (r) => c.value(r), sort.desc) : rows

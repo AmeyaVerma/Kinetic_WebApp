@@ -1,3 +1,4 @@
+import { useShowAll } from '../lib/exportAll'
 import { FilterChips } from '../components/ui/FilterChips'
 import { MiniShip } from '../components/ff/ShipLine'
 import { TrackerMilestones } from '../components/ff/TrackerMilestones'
@@ -143,7 +144,7 @@ function LegacyTrackerPage() {
 }
 
 function TrackerInner({ forceFf = false }: { forceFf?: boolean }) {
-  const [more, setMore] = useState(false)
+  const [more, setMore] = useShowAll()
   const lineTrack = useLineTracking()
   const ffAll = useDataStore((st) => st.ffShipments)
   const fetchFfAll = useDataStore((st) => st.fetchFfShipments)

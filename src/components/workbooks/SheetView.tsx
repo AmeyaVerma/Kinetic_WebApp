@@ -1,3 +1,4 @@
+import { useExportAll } from '../../lib/exportAll'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Filter, Pencil, Plus, Trash2, X } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
@@ -38,6 +39,7 @@ export function SheetView({ sheet, initialFilter, onColumns, onEdited }: { sheet
   const [showFilters, setShowFilters] = useState(false)
   const [colFilter, setColFilter] = useState<Record<number, string>>({})
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set())
+  const whole = useExportAll()
   const [limit, setLimit] = useState(PAGE)
   const [edit, setEdit] = useState<{ id: string; col: number; value: string } | null>(null)
   const editRef = useRef<HTMLTextAreaElement>(null)
@@ -159,7 +161,7 @@ export function SheetView({ sheet, initialFilter, onColumns, onEdited }: { sheet
   }
 
   const cycleSort = (j: number) => setSort((s) => (!s || s.col !== j ? { col: j, dir: 1 } : s.dir === 1 ? { col: j, dir: -1 } : null))
-  const shown = view.flat.slice(0, limit)
+  const shown = view.flat.slice(0, whole ? view.flat.length : limit)
 
   return (
     <div>
