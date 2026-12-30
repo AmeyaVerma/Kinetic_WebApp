@@ -37,10 +37,11 @@ export interface FcPayload extends DocCommon {
   bl_no: string; bl_date: string; vessel_voyage: string; pol: string; pod: string; goods: string
   containers: { no: string; size: string }[]
   containers_heading: string
-  freight: { description: string; basis: string; qty: string; currency: string; rate: string; amount: string }[]
+  /** siddharth, 30 Dec 2026: the freight per container only. The certificate never carries a quantity, an amount or a total. */
+  freight: { description: string; basis: string; currency: string; rate: string }[]
   terms: string
-  total: string
   currency: string
+  /** the rate per container in words, when there is one rate */
   words: string
 }
 

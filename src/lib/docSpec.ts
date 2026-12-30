@@ -111,8 +111,8 @@ export function specOfFc(p: FcPayload): DocSpec {
       { title: 'Parties', rows: [['Shipper', p.shipper_name], ['Shipper address', p.shipper_address], ['Consignee', p.consignee_name], ['Consignee address', p.consignee_address]] },
       { title: 'Shipment', rows: [['Bill of lading no.', p.bl_no], ['B/L date (shipped on board)', p.bl_date], ['Vessel / voyage', p.vessel_voyage], ['Port of loading', p.pol], ['Port of discharge', p.pod], ['Description of goods', p.goods]] },
       { title: `Containers (${p.containers_heading})`, table: { cols: ['#', 'Container no.', 'Size'], rows: p.containers.map((c, i) => [String(i + 1), c.no, c.size]) } },
-      { title: 'Freight', table: { cols: ['Description', 'Basis', 'Qty', 'Cur.', 'Rate', 'Amount'], rows: p.freight.map((r) => [r.description, r.basis, r.qty, r.currency, r.rate, r.amount]) } },
-      { title: 'Terms', rows: [['Freight terms', p.terms], ['Amount in words', p.words]] },
+      { title: 'Freight', table: { cols: ['Description', 'Basis', 'Cur.', 'Rate per container'], rows: p.freight.map((r) => [r.description, r.basis, r.currency, r.rate]) } },
+      { title: 'Terms', rows: [['Freight terms', p.terms], ...(p.words ? [['In words', p.words] as [string, string]] : [])] },
     ],
   }
 }

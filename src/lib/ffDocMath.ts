@@ -49,3 +49,10 @@ export function containersHeading(cs: { size: string }[]): string {
   for (const c of cs) { const k = c.size.trim() || 'container'; counts.set(k, (counts.get(k) ?? 0) + 1) }
   return Array.from(counts).map(([k, n]) => `${n} × ${k}`).join(', ')
 }
+
+/** The freight certificate's words: the rate per container, when all its lines have one rate; else none. */
+export function rateWords(freight: { rate: string }[], inWords: (n: number, cur: string) => string): string {
+  const rates = new Set(freight.map((r) => Number(r.rate.replace(/,/g, ''))))
+  const [one] = rates
+  return rates.size === 1 && one > 0 ? certificateWords(inWords(one, 'USD')).replace(/ Only$/, ' per container') : ''
+}

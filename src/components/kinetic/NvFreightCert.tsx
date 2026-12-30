@@ -34,7 +34,7 @@ export function NvFreightCert({ booking, canMake, why, slim, onMade }: { booking
     <>
       <div className={slim ? 'min-w-0 flex-1 max-md:basis-[55%]' : ''}>
         <p className="text-[13px] font-medium text-text">Freight certificate</p>
-        <p className="text-[12px] text-text-muted">{last ? `${last.no ?? 'Issued'}, ${last.version === 1 ? 'original' : `revision ${last.version - 1}`}, ${fmtDate(last.generated_at)}` : a === null ? 'Reading the Sell' : a.problem ? a.problem : `USD ${Number(a.amount).toLocaleString('en-US', { minimumFractionDigits: 2 })} from the Sell`}</p>
+        <p className="text-[12px] text-text-muted">{last ? `${last.no ?? 'Issued'}, ${last.version === 1 ? 'original' : `revision ${last.version - 1}`}, ${fmtDate(last.generated_at)}` : a === null ? 'Reading the Sell' : a.problem ? a.problem : `USD ${[...new Set((a.lines ?? []).map((l) => Number(l.rate).toLocaleString('en-US', { minimumFractionDigits: 2 })))].join(' and ')} per container, from the Sell`}</p>
         {last && a?.problem && <p className="text-[12px] text-danger">{a.problem}</p>}
       </div>
       <div className="flex flex-wrap items-center gap-2">

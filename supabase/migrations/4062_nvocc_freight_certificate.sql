@@ -22,7 +22,7 @@ end $$;
 revoke all on function public._kl_cert_booking(uuid) from public, anon, authenticated;
 
 create or replace function public.kl_cert_freight(p_booking uuid) returns jsonb language plpgsql stable security definer set search_path to 'public' as $$
-declare b public.bookings%rowtype := public._kl_cert_booking(p_booking); v_lines jsonb; v_total numeric; v_other text; v_inv numeric; v_nos text; v_boxes int;
+declare b public.bookings%rowtype := public._kl_cert_booking(p_booking); v_lines jsonb; v_total numeric; v_other text; v_inv numeric; v_nos text;
 begin
   if b.direction is distinct from 'Import' then return jsonb_build_object('problem', 'A freight certificate is for imports.'); end if;
   if coalesce(b.cancelled, false) or coalesce(b.voided, false) then return jsonb_build_object('problem', 'The booking is cancelled.'); end if;
@@ -32,6 +32,9 @@ begin
     into v_lines, v_total, v_other from public.booking_charges c where c.booking_id = b.id and c.type = 'sell' and c.charge_name ilike '%ocean freight%' and c.amount > 0;
   if v_lines is null then return jsonb_build_object('problem', 'The Sell is not entered on this booking yet. An Admin enters it in the Rates card on Overview.', 'terms', public._freight_terms(b.freight_terms)); end if;
   if v_other is not null then return jsonb_build_object('problem', 'The Sell on this booking is in ' || v_other || '. A freight certificate is always in USD, so an Admin has to enter it in USD.', 'terms', public._freight_terms(b.freight_terms)); end if;
+  -- the certificate gives the rate per container only: one amount for the shipment is that rate only when it has one box
+  if exists (select 1 from jsonb_array_elements(v_lines) x where not (x ->> 'per_box')::boolean) and coalesce(b.container_qty, 0) <> 1 then
+    return jsonb_build_object('problem', 'The Sell on this booking is one amount for the whole shipment. An Admin enters it per container in the Rates card on Overview.', 'terms', public._freight_terms(b.freight_terms)); end if;
   -- said, not a stop: an invoice from before that carries another freight
   select sum(l.qty * l.rate * (1 - coalesce(l.discount / nullif(l.amount, 0), 0))), string_agg(distinct coalesce(i.erp_ref, i.invoice_no), ', ') into v_inv, v_nos from public.invoices i join public.invoice_lines l on l.invoice_id = i.id
    where i.booking_id = b.id and i.ff_shipment_id is null and public._invoice_live_sale(i) and i.doc_kind = 'Tax Invoice' and i.locked_at is not null and l.currency = 'USD' and l.particulars ~* 'freight' and l.particulars !~* 'certificate';
@@ -59,7 +62,7 @@ begin
 end $$;
 
 create or replace function public.kl_cert_issue(p_booking uuid, p_expected text, p_revision int, p_payload jsonb, p_path text, p_name text) returns text language plpgsql security definer set search_path to 'public' as $$
-declare b public.bookings%rowtype := public._kl_cert_booking(p_booking); f jsonb; p record; v_no text; v_rev int; v_fy text := public.fy_code(); v_line numeric;
+declare b public.bookings%rowtype := public._kl_cert_booking(p_booking); f jsonb; p record; v_no text; v_rev int; v_fy text := public.fy_code(); v_line numeric[]; v_sell numeric[];
 begin
   perform 1 from public.bookings where id = b.id for update;
   f := public.kl_cert_freight(b.id);
@@ -67,10 +70,11 @@ begin
   if btrim(coalesce(p_payload ->> 'bl_no', '')) = '' then raise exception 'Bill of lading number is required.' using errcode = 'check_violation'; end if;
   if jsonb_typeof(p_payload -> 'containers') is distinct from 'array' or jsonb_array_length(p_payload -> 'containers') = 0 then raise exception 'At least one container is required.' using errcode = 'check_violation'; end if;
   if coalesce(p_payload ->> 'terms', '') not in ('Prepaid', 'Collect') then raise exception 'Choose Prepaid or Collect.' using errcode = 'check_violation'; end if;
-  -- the lines and the total are the Sell, whatever the window sent
-  select sum(case when replace(x ->> 'amount', ',', '') ~ '^\d+(\.\d+)?$' then replace(x ->> 'amount', ',', '')::numeric end) into v_line from jsonb_array_elements(case when jsonb_typeof(p_payload -> 'freight') = 'array' then p_payload -> 'freight' else '[]' end) x;
-  if p_payload ->> 'currency' is distinct from 'USD' or v_line is distinct from (f ->> 'amount')::numeric or replace(coalesce(p_payload ->> 'total', ''), ',', '') is distinct from to_char((f ->> 'amount')::numeric, 'FM999999999990.00') then
-    raise exception 'The freight on a certificate is the Sell of the booking, USD %. Close this window and open it again.', to_char((f ->> 'amount')::numeric, 'FM999,999,990.00') using errcode = 'restrict_violation'; end if;
+  -- the rates per container are the Sell, whatever the window sent; the certificate holds no amount and no total
+  select array_agg(case when replace(x ->> 'rate', ',', '') ~ '^\d+(\.\d+)?$' then replace(x ->> 'rate', ',', '')::numeric end order by replace(x ->> 'rate', ',', '')) into v_line from jsonb_array_elements(case when jsonb_typeof(p_payload -> 'freight') = 'array' then p_payload -> 'freight' else '[]' end) x;
+  select array_agg(round((x ->> 'rate')::numeric, 2) order by to_char((x ->> 'rate')::numeric, 'FM999999999990.00')) into v_sell from jsonb_array_elements(f -> 'lines') x;
+  if p_payload ->> 'currency' is distinct from 'USD' or v_line is distinct from v_sell or p_payload ? 'total' then
+    raise exception 'The freight on a certificate is the Sell of the booking, USD % per container. Close this window and open it again.', (select string_agg(to_char(n, 'FM999,999,990.00'), ' and ') from unnest(v_sell) n) using errcode = 'restrict_violation'; end if;
   if p_path not like b.id::text || '/freight_cert/%' or not exists (select 1 from storage.objects o where o.bucket_id = 'generated-documents' and o.name = p_path) then raise exception 'The file did not finish uploading. Press Issue again.' using errcode = 'restrict_violation'; end if;
   select v.version, v.snapshot ->> 'number' no into p from public.document_versions v where v.booking_id = b.id and v.doc_type = 'freight_cert' order by v.version desc limit 1;
   if found then v_no := p.no; v_rev := p.version;

@@ -41,8 +41,7 @@ export function FreightCertDocument({ p, f, logo }: { p: FcPayload; f: Fonts; lo
     </View>
   )
   const cols = [
-    { k: '#', w: 21, right: false }, { k: 'Description', w: 199, right: false }, { k: 'Basis', w: 108, right: false }, { k: 'Qty', w: 38, right: true },
-    { k: `Rate (${p.currency})`, w: 74, right: true }, { k: 'Total', w: 82, right: true },
+    { k: '#', w: 21, right: false }, { k: 'Description', w: 246, right: false }, { k: 'Basis', w: 125, right: false }, { k: `Rate per container (${p.currency})`, w: 130, right: true },
   ]
   const boxes: { no: string; size: string }[][] = []
   for (let i = 0; i < p.containers.length; i += 4) boxes.push(p.containers.slice(i, i + 4))
@@ -108,7 +107,7 @@ export function FreightCertDocument({ p, f, logo }: { p: FcPayload; f: Fonts; lo
           </View>
           {p.freight.map((l, i) => (
             <View key={i} wrap={false} style={{ flexDirection: 'row', minHeight: 19.5, borderBottomWidth: 0.7, borderBottomColor: C.row, paddingTop: 3.8, paddingBottom: 3 }}>
-              {[String(i + 1), l.description, l.basis, l.qty, l.rate, l.amount].map((v, n) => (
+              {[String(i + 1), l.description, l.basis, l.rate].map((v, n) => (
                 <View key={n} style={{ width: cols[n].w, paddingHorizontal: 4 }}>
                   {n === 1 || n === 2 ? <T bw={cols[n].w - 8} style={{ ...w(400), fontSize: 8.6 }}>{v}</T> : fig(v, cols[n].w - 8, 8.6, { ...w(400), textAlign: cols[n].right ? 'right' : 'left' })}
                 </View>
@@ -117,21 +116,15 @@ export function FreightCertDocument({ p, f, logo }: { p: FcPayload; f: Fonts; lo
           ))}
         </View>
 
-        <View wrap={false} style={{ flexDirection: 'row', marginTop: 8.2 }}>
-          <View style={{ width: 285, minHeight: 33.7, backgroundColor: C.words, borderRadius: 5, paddingTop: 4.8, paddingLeft: 7, paddingRight: 18, paddingBottom: 4 }}>
-            <T bw={260} style={{ ...w(400), fontSize: 8.6, lineHeight: 1.34 }}><Text style={w(700)}>Amount in words: </Text>{p.words}</T>
+        {p.words ? (
+          <View wrap={false} style={{ marginTop: 8.2, width: 522, backgroundColor: C.words, borderRadius: 5, paddingTop: 5.5, paddingHorizontal: 7, paddingBottom: 5 }}>
+            <T bw={508} style={{ ...w(400), fontSize: 8.6, lineHeight: 1.34 }}><Text style={w(700)}>In words: </Text>{p.words}</T>
           </View>
-          <View style={{ width: 228, marginLeft: 9, paddingTop: 2 }}>
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-              <T style={{ ...w(800), fontSize: 11.5, color: C.blue }}>Ocean freight ({p.currency})</T>
-              {fig(p.total, 112, 11.5, { ...w(800), color: C.blue }, true)}
-            </View>
-          </View>
-        </View>
+        ) : null}
 
         <View wrap={false} style={{ ...box, marginTop: 10, marginLeft: 0.4, width: 521.2 }}>
           {label('CERTIFICATION')}
-          <T bw={506} style={{ ...w(400), fontSize: 8.6, lineHeight: 1.4 }}>We certify that the ocean freight stated above was charged for the carriage of the above containers under the bill of lading stated, and that these details are true and correct as per our records. This certificate is issued at the request of the consignee for customs clearance and documentary purposes only, and carries no other liability.</T>
+          <T bw={506} style={{ ...w(400), fontSize: 8.6, lineHeight: 1.4 }}>We certify that the ocean freight per container stated above was charged for the carriage of the above containers under the bill of lading stated, and that these details are true and correct as per our records. This certificate is issued at the request of the consignee for customs clearance and documentary purposes only, and carries no other liability.</T>
           <T bw={506} style={{ ...w(400), fontSize: 7.6, lineHeight: 1.28, color: C.label, marginTop: 3 }}>Freight only. Excludes origin and destination local charges, insurance and duties.</T>
         </View>
         <View wrap={false} style={{ marginTop: 9, paddingLeft: 0.4 }}>

@@ -1,12 +1,12 @@
 import { supabase } from './supabaseClient'
 import { fmtDate, istDay } from './dates'
 import type { Booking } from './types'
-import { boxSize, certificateWords, containersHeading } from './ffDocMath'
+import { boxSize, containersHeading, rateWords } from './ffDocMath'
 import type { FcPayload } from './pdf/templates/RksDocuments'
 
 /**
  * SQL 4062: the freight certificate of a Kinetic NVOCC import, made in the RKS window (IssueDocumentDialog). The freight is the Sell the Admins entered and nothing else:
- * the window shows it locked and the database compares it again on Issue.
+ * the rate per container. The window shows it locked and the database compares it again on Issue.
  */
 export type CertBody = Omit<FcPayload, 'number' | 'issue_date' | 'issued_by' | 'issued_at' | 'revision' | 'revision_label' | 'company'>
 export interface CertAnswer { problem?: string; lines?: { qty: number; per_box: boolean; rate: number; amount: number }[]; amount?: number; currency?: string; terms?: string | null; note?: string | null }
@@ -19,7 +19,7 @@ export const partyOf = (t: string | null | undefined) => { const [name = '', ...
 
 export function certLines(a: CertAnswer, pol: string, pod: string, sizes: string[]): FcPayload['freight'] {
   const one = new Set(sizes.filter(Boolean)), basis = one.size === 1 ? `Per ${[...one][0].replace(/\s*[A-Za-z]+$/, '')} container` : 'Per container'
-  return (a.lines ?? []).map((l) => ({ description: `Ocean freight, ${title(pol)} to ${title(pod)}`, basis: l.per_box ? basis : 'Per shipment', qty: String(Number(l.qty)), currency: 'USD', rate: money(Number(l.rate)), amount: money(Number(l.amount)) }))
+  return (a.lines ?? []).map((l) => ({ description: `Ocean freight, ${title(pol)} to ${title(pod)}`, basis, currency: 'USD', rate: money(Number(l.rate)) }))
 }
 
 export async function certFreightOf(bookingDbId: string): Promise<CertAnswer> {
@@ -50,13 +50,13 @@ export async function certBody(booking: Booking, a: CertAnswer): Promise<CertBod
   const s = partyOf(r.shipper), c = partyOf(r.consignee), today = istDay(new Date())
   // shipped on board and the BL date are the ETD at the port of loading; a day still to come is a plan and stays blank
   const day = [r.shipped_on_board, r.etd, r.hbl_date].map((d) => d?.slice(0, 10)).find((d) => d && d <= today)
-  const freight = a.problem ? [] : certLines(a, r.pol ?? '', r.pod ?? '', cs.map((x) => x.size)), total = a.problem ? 0 : Number(a.amount ?? 0)
+  const freight = a.problem ? [] : certLines(a, r.pol ?? '', r.pod ?? '', cs.map((x) => x.size))
   const { amountInWords } = await import('./invoiceCalc')
   return {
     job_no: booking.bookingRef ?? booking.id, shipper_name: s.name, shipper_address: s.address, consignee_name: c.name, consignee_address: c.address,
     bl_no: (bl as { bl_number: string | null } | null)?.bl_number ?? r.hbl_no ?? r.mbl_no ?? '', bl_date: day ? fmtDate(day) : '', vessel_voyage: [r.vessel_name, r.voyage_no].filter(Boolean).join(' / '),
     pol: r.pol ?? '', pod: r.pod ?? '', goods: r.commodity ?? '', containers: cs, containers_heading: containersHeading(cs), freight, terms: a.terms ?? '',
-    total: money(total), currency: 'USD', words: total > 0 ? certificateWords(amountInWords(total, 'USD')) : '',
+    currency: 'USD', words: rateWords(freight, amountInWords),
   }
 }
 
