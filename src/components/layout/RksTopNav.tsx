@@ -23,7 +23,7 @@ import { inMenuLayer, useMenuSpot } from './useMenuSpot'
 import { useNavPill } from './useNavPill'
 import { APPROVALS_PATH, useInvoiceApprovalCount } from '../../lib/invoiceApprovals'
 import { BL_APPROVALS_PATH, useBlApprovalCount } from '../../lib/blApprovals'
-import { useMdView, useSimpleBookings, useSimpleView } from '../../lib/simpleView'
+import { useMdSwitch, useMdView, useSimpleBookings, useSimpleView } from '../../lib/simpleView'
 import { mdReportOf } from '../../lib/simplePages'
 import { slideTo, useMoreHint } from '../../lib/slideRow'
 import { useAccess } from '../../lib/access'
@@ -87,6 +87,7 @@ export function ProfileMenu({ fedrex = false }: { fedrex?: boolean } = {}) {
   const nav = useNavigate()
   const { pathname } = useLocation()
   const simple = useSimpleView() // no My page (tasks, quick booking) and no My requests (staff ask an Admin) for the MD
+  const mdPick = useMdSwitch()
   const access = useAccess(), kl = useCompanyKind() === 'kinetic' && !fedrex
   // Kinetic (E5): portal requests and mail, from the day a portal login, a request or a mail exists
   const inbox = useInboxLive(useAuthStore((s) => s.activeCompanyId), kl, true)
@@ -117,7 +118,8 @@ export function ProfileMenu({ fedrex = false }: { fedrex?: boolean } = {}) {
               <span>Install the app{isIos() && !canPromptInstall() && <span className="block text-fs-caption font-normal text-text-muted">Tap Share, then Add to Home Screen.</span>}</span>
             </button>
           )}
-          {!simple && <button role="menuitem" onClick={() => go('/me')} className={item}>My page</button>}
+          {(!simple || mdPick) && <button role="menuitem" onClick={() => go('/me')} className={item}>My page</button>}
+          {mdPick && <button role="menuitem" onClick={() => { mdPick.set(!mdPick.on); go('/home') }} className={item} data-testid="menu-md-view">{mdPick.on ? 'Normal view' : 'MD view'}</button>}
           {weekly && <button role="menuitem" onClick={() => go(WEEKLY_PATH)} className={item} data-testid="menu-weekly-check">Weekly check</button>}
           {putRight && <button role="menuitem" onClick={() => go(WEEKLY_PATH)} className={item} data-testid="menu-put-right">To put right</button>}
           <button role="menuitem" onClick={() => go('/my-settings')} className={item} data-testid="menu-my-settings">My settings</button>

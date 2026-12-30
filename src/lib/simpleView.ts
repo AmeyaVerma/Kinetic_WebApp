@@ -1,3 +1,4 @@
+import { create } from 'zustand'
 import { useAuthStore } from '../store/useAuthStore'
 import { companyKindOf } from './companyKind'
 import { useFeature } from './features'
@@ -13,12 +14,34 @@ import { useFeature } from './features'
  * Free days & M&R, Invoicing, Finance, Reports). Everyone else, and anyone at Fedrex, sees the usual screens.
  */
 export function useSimpleView(): boolean {
+  const by = useViewKind(), picked = useMdPick((p) => p.on)
+  return by === 'always' || (by === 'may' && picked)
+}
+
+/** 'always': an Admin has set the simple view for this person. 'may': an Admin on the usual screens whom SQL 4058 lets look at the MD view and go back. null: neither. */
+function useViewKind(): 'always' | 'may' | null {
   return useAuthStore((s) => {
-    if (s.previewAs || (s.viewAsRole && s.viewAsRole !== 'admin')) return false // a preview shows the previewed person's own screens
+    if (s.previewAs || (s.viewAsRole && s.viewAsRole !== 'admin')) return null // a preview shows the previewed person's own screens
     const c = s.companies.find((x) => x.id === s.activeCompanyId)
     const k = companyKindOf(c?.name)
-    return !!c?.simpleView && c.role === 'admin' && (k === 'rks' || k === 'kinetic')
+    return c?.role !== 'admin' || (k !== 'rks' && k !== 'kinetic') ? null : c.simpleView ? 'always' : c.mdSwitch ? 'may' : null
   })
+}
+
+/**
+ * "MD view" in the name menu (Siddharth, 30 Dec): an Admin on the usual screens looks at the ERP as the MD sees it, and goes back with "Normal view".
+ * Kept on this device for this person only. Screens only: no right changes, and nobody else's view does.
+ */
+const PICK_KEY = 'md-view-of'
+const pickedBy = () => { try { return localStorage.getItem(PICK_KEY) } catch { return null } }
+const useMdPick = create<{ on: boolean }>(() => ({ on: false }))
+const followUser = (id: string | undefined) => { const on = !!id && pickedBy() === id; if (useMdPick.getState().on !== on) useMdPick.setState({ on }) }
+followUser(useAuthStore.getState().session?.user.id)
+useAuthStore.subscribe((s, b) => { if (s.session?.user.id !== b.session?.user.id) followUser(s.session?.user.id) })
+/** null where there is no choice to make: staff, Fedrex, a preview, an Admin without the switch, and the people whose only view is the MD view. */
+export function useMdSwitch(): { on: boolean; set: (on: boolean) => void } | null {
+  const by = useViewKind(), on = useMdPick((p) => p.on), id = useAuthStore((s) => s.session?.user.id)
+  return by !== 'may' || !id ? null : { on, set: (v) => { try { if (v) localStorage.setItem(PICK_KEY, id); else localStorage.removeItem(PICK_KEY) } catch { /* the choice then lasts until the page is reloaded */ } useMdPick.setState({ on: v }) } }
 }
 
 /**
@@ -39,7 +62,8 @@ export type MdPart = 'agents' | 'nvocc' | 'freight' | 'docdrop'
 export const MD_PARTS: { id: MdPart; label: string; kl?: boolean }[] = [{ id: 'agents', label: 'Agents and SOA', kl: true }, { id: 'nvocc', label: 'NVOCC, what is going on', kl: true }, { id: 'freight', label: 'Forwarding, what is going on' }, { id: 'docdrop', label: 'Doc Drop' }]
 export function useMdParts(): MdPart[] {
   const raw = useAuthStore((s) => s.companies.find((x) => x.id === s.activeCompanyId)?.mdParts)
-  return MD_PARTS.filter((p) => raw?.includes(p.id)).map((p) => p.id)
+  const always = useAuthStore((s) => !!s.companies.find((x) => x.id === s.activeCompanyId)?.simpleView)
+  return MD_PARTS.filter((p) => !always || raw?.includes(p.id)).map((p) => p.id) // who switched to the MD view sees all its parts
 }
 
 /**

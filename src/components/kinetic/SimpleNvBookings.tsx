@@ -1,10 +1,14 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { ArrowRight, Search } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
 import { KL_SHOW, isKlShow, loadKlList, type KlShow } from '../../lib/klLists'
 import { useBackState } from '../../lib/backState'
-import { loadBookingStatuses } from '../../pages/kinetic/klBookings'
+import { loadBookingStatuses, loadCostLinesOf, type KlCostLine } from '../../pages/kinetic/klBookings'
+import { isSlotLine, realMargin, slotBoxCounts, usdEq } from '../../pages/kinetic/klSlotRules'
+import { useKlMoney } from '../../lib/klMoney'
+import { rateText } from '../../lib/mdRates'
+import { profitTone } from '../../lib/profitTone'
 import { nvIsDone, nvSearchHit } from '../../pages/kinetic/klNvList'
 import { boxLinesOf, boxLinesText } from '../nvocc/nvoccRules'
 import { useDataStore } from '../../store/useDataStore'
@@ -23,7 +27,7 @@ type Row = { b: Booking; id: string; status: string; boxes: string }
 const day = (v: string | null | undefined) => (v ?? '').slice(0, 10)
 
 export function SimpleNvBookings() {
-  const [params, setParams] = useSearchParams()
+  const [params, setParams] = useSearchParams(), nav = useNavigate()
   const { bookings, fetchBookings } = useDataStore()
   const [loaded, setLoaded] = useState(false), [st, setSt] = useState<Map<string, string>>(new Map())
   const [q, setQ] = useBackState('simple-nv.q', ''), [sort, setSort] = useBackState<'newest' | 'etd' | 'eta'>('simple-nv.sort', 'newest')
@@ -37,6 +41,9 @@ export function SimpleNvBookings() {
     void Promise.resolve(supabase.rpc('rks_rates_missing')).then(({ data, error }) => { if (on && !error) setGaps(new Map(((data as { booking_id: string; missing: string[]; kind?: string }[] | null) ?? []).filter((x) => x.kind === 'nvocc').map((x) => [x.booking_id, x.missing]))) }, () => undefined)
     return () => { on = false }
   }, [])
+  // 30 Dec (Siddharth): the list shows each booking's rates, the same sums as the Rates card
+  const { seesProfit } = useKlMoney(), [cost, setCost] = useState<Map<string, KlCostLine[]>>(new Map())
+  useEffect(() => { if (!key || !seesProfit) return; let on = true; void loadCostLinesOf(key.split(',')).then((m) => { if (on) setCost(m) }, () => undefined); return () => { on = false } }, [key, seesProfit])
   const word = params.get('show'), show: KlShow | null = isKlShow(word) ? word : null, scope = word === 'open' || word === 'hold' ? word : null
   useEffect(() => {
     if (!show) { setIds(null); return }
@@ -52,10 +59,18 @@ export function SimpleNvBookings() {
     const no = (a: Row, b: Row) => b.b.bookingRef.localeCompare(a.b.bookingRef, undefined, { numeric: true })
     return out.sort(sort === 'newest' ? no : (a, b) => (day(a.b[sort]) || '9999').localeCompare(day(b.b[sort]) || '9999') || no(a, b))
   }, [all, st, show, ids, scope, q, sort])
-  const rates = useCallback((r: Row) => <Link className="ops-btn no-underline" aria-label={`Rates for ${r.b.bookingRef}`} to={`/nvocc/${r.id}?full=1&tab=rates`}>Rates</Link>, [])
+  const rates = useCallback((r: Row) => <Link className="ops-btn no-underline" onClick={(e) => e.stopPropagation()} aria-label={`Rates for ${r.b.bookingRef}`} to={`/nvocc/${r.id}?full=1&tab=rates`}>Rates</Link>, [])
   const gap = (r: Row) => { const m = gaps.get(r.id); return m?.length ? <span className="flex flex-wrap gap-1">{m.map((x) => <Pill key={x} tone={/collect/i.test(x) ? 'warn' : 'danger'}>{x}</Pill>)}</span> : null }
   const refOf = (r: Row) => <Link to={`/nvocc/${r.id}`} className="mono inline-flex min-h-6 items-center font-semibold text-link hover:underline">{r.b.bookingRef}</Link>
   const place = (d: string | null | undefined, port: string | null | undefined) => <><span className="block whitespace-nowrap tabular-nums">{fmtDay(d ?? null) || '—'}</span><span className="ops-cap block">{port || '—'}</span></>
+  const sumOf = (l: KlCostLine[]) => ['USD', 'INR'].flatMap((cur) => { const x = l.filter((y) => y.currency === cur); return x.length ? [{ cur, n: x.reduce((a, y) => a + y.amount, 0) }] : [] })
+  const figures = (r: Row) => {
+    const l = cost.get(r.id) ?? [], buy = l.filter((x) => x.type === 'buy'), m = realMargin(l, usdEq, slotBoxCounts(r.b).reduce((a, c) => a + c.boxes, 0))
+    return { sell: sumOf(l.filter((x) => x.type === 'sell')), slot: sumOf(buy.filter((x) => isSlotLine(x.name))), other: sumOf(buy.filter((x) => !isSlotLine(x.name))), margin: m.sell > 0 && m.slotSaved ? [{ cur: 'USD', n: Math.round(m.margin) }] : [] }
+  }
+  type Fig = keyof ReturnType<typeof figures>
+  const FIGS: { key: Fig; label: string }[] = seesProfit ? [{ key: 'sell', label: 'Sell' }, { key: 'slot', label: 'Slot cost' }, { key: 'other', label: 'Other buy' }, { key: 'margin', label: 'Margin' }] : []
+  const figure = (r: Row, k: Fig) => { const l = figures(r)[k]; return l.length ? <span className={`block whitespace-nowrap font-semibold tabular-nums ${k === 'margin' ? profitTone(l[0].n) : k === 'sell' ? 'amt-sell' : 'amt-buy'}`}>{rateText(l)}</span> : <span className="text-text-muted">—</span> }
   const columns: Column<Row>[] = [
     { key: 'ref', header: 'Booking', sortValue: (r) => r.b.bookingRef, render: (r) => <>{refOf(r)}<span className="ops-cap block tabular-nums">{fmtDay(r.b.bookingDate || r.b.createdAt || null)}</span></> },
     { key: 'customer', header: 'Customer', sortValue: (r) => r.b.bookingPartyName ?? '', render: (r) => <span className="block">{r.b.bookingPartyName || '—'}</span> },
@@ -64,7 +79,8 @@ export function SimpleNvBookings() {
     { key: 'etd', header: 'POL ETD', sortValue: (r) => day(r.b.etd), render: (r) => place(r.b.etd, r.b.pol) },
     { key: 'eta', header: 'POD ETA', sortValue: (r) => day(r.b.eta), render: (r) => place(r.b.eta, r.b.finalPlaceOfDischarge || r.b.pod) },
     { key: 'status', header: 'Status', render: (r) => (r.status ? <KlNvChip status={r.status} /> : null) },
-    { key: 'rates', header: 'Rates', width: '15rem', render: (r) => <span className="flex items-center gap-2">{rates(r)}{gap(r)}</span> },
+    ...FIGS.map((f): Column<Row> => ({ key: f.key, header: f.label, sortValue: (r) => figures(r)[f.key][0]?.n ?? null, render: (r) => figure(r, f.key) })),
+    { key: 'rates', header: 'Edit', width: '11rem', render: (r) => <span className="flex flex-wrap items-center gap-1">{rates(r)}{gap(r)}</span> },
   ]
   const phoneCard = (r: Row) => (
     <>
@@ -77,6 +93,7 @@ export function SimpleNvBookings() {
       </div>
       <p className="mt-1.5 flex items-center gap-1.5 border-t border-border pt-1.5 text-[13px] text-text-muted"><span className="min-w-0 truncate">{r.b.pol || 'No POL'}</span><ArrowRight size={13} className="shrink-0" aria-hidden="true" /><span className="min-w-0 truncate">{r.b.pod || 'No POD'}</span><span className="ml-auto shrink-0">{r.boxes}</span></p>
       <p className="text-[13px] tabular-nums text-text-muted">ETD {fmtDay(r.b.etd ?? null) || '—'} · ETA {fmtDay(r.b.eta ?? null) || '—'}</p>
+      {cost.has(r.id) && FIGS.length > 0 && <div className="keep-grid mt-1.5 grid grid-cols-4 gap-x-3 border-t border-border pt-1.5 text-[12.5px]">{FIGS.map((f) => <div key={f.key} className="min-w-0"><span className="block text-[11px] text-text-muted">{f.label}</span>{figure(r, f.key)}</div>)}</div>}
       {gap(r) && <div className="mt-1.5 flex flex-wrap items-center gap-1 text-[12px] text-text-muted">Missing: {gap(r)}</div>}
     </>
   )
@@ -94,7 +111,7 @@ export function SimpleNvBookings() {
       {title && <p className="ops-note flex flex-wrap items-center gap-x-3 gap-y-1" data-testid="simple-scope">{ids === null && show ? 'This list could not be read just now.' : `Showing: ${title} (${rows.length})`}<button type="button" className="ops-link ml-auto min-h-6" onClick={() => setParams({}, { replace: true })}>Show all bookings</button></p>}
       {!title && loaded && <p className="ops-cap px-1">{plural(rows.length, 'booking')}</p>}
       <Card className="max-md:!overflow-visible max-md:!rounded-none max-md:!border-0 max-md:!bg-transparent max-md:!shadow-none max-md:before:hidden max-md:after:hidden max-md:![backdrop-filter:none]">
-        <DataTable<Row> screen="simple-nv-bookings" pageSize={50} phoneCards phoneCard={phoneCard} loading={!loaded || (!!show && ids === undefined)} rows={rows} rowKey={(r) => r.id} columns={columns}
+        <DataTable<Row> screen="simple-nv-bookings" pageSize={50} phoneCards phoneCard={phoneCard} loading={!loaded || (!!show && ids === undefined)} rows={rows} rowKey={(r) => r.id} columns={columns} onRowClick={(r) => nav(`/nvocc/${r.id}`)}
           empty={{ title: q.trim() ? 'No booking matches' : 'No bookings here', hint: q.trim() ? 'Check the number, or try part of a name.' : undefined }} />
       </Card>
     </OpsPage>
