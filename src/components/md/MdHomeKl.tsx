@@ -1,4 +1,5 @@
 import { DocDropCard } from '../home/DocDropCard'
+import { ProfitCards } from '../profit/ProfitCards'
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { inrShort, type Report } from '../../lib/companyReport'
@@ -51,6 +52,7 @@ function Page({ report, mis, failed }: { report?: Report; mis?: ReturnType<typeo
         ]} />
       </InHero>
       <DocDropCard />
+      <ProfitCards />
       {failed && <p className="ops-err" role="alert">The figures of the month could not be read just now. Reload to try again.</p>}
       {parts.includes('agents') && <AgentDueNote compact />}
       <div className="m-stagger grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3" data-testid="md-first-row">

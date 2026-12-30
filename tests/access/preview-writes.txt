@@ -225,6 +225,7 @@ portal_staff_login_remove
 portal_staff_login_role
 portal_staff_logins_close
 portal_view_as_start
+profit_tax_rate_set
 propose_bank_match
 publish_invoice
 purchase_doc_add

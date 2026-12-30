@@ -2,6 +2,16 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## (waiting for approval) Four profit cards: ocean freight, gross, net, after tax
+
+Built in Kin/Rks Dev (`kr/123`). RKS and Kinetic, Admins only (in the database too).
+
+- **123** Home, the MD view and Finance have four cards for this month, last month, this year or last year. Ocean freight profit is sell less buy. Gross profit is sales less purchase invoices, only of bookings with every invoice in. Net profit takes off every indirect expense (office expenses, renewals, salaries as one total). Profit after tax takes off the income tax at the rate an Admin enters for the year; every rate entered is kept with name and time. A card opens its details: the bookings behind it, what is not counted and why, and the calculation, with Excel and PDF. Without expenses the net profit reads "Not known yet" instead of repeating the gross profit. The Zoho figure on the profit dashboard is now called "Net profit in Zoho".
+
+**Live steps:** SQL 4070, then the website.
+
+**Roll back:** revert the merge commit of `kr/123`, then `4070_undo.sql`.
+
 ## 30 Dec 2026: Freight certificate: a right of its own, and a button on the Overview
 
 Built in Kin/Rks Dev (`kr/122`). RKS and Kinetic, freight forwarding and NVOCC.
