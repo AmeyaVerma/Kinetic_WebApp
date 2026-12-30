@@ -236,6 +236,26 @@ function PurchasePick({ invoiceId, ffId, bookingId, saveFirst, say }: { invoiceI
 
 const formRead: LineInvoice = { vendor: null, no: null, date: null, due: null, currency: null, taxable: null, gst: null, total: null, bl: null, boxes: [], charges: [], kind: null }
 const inv2 = (n: number | null | undefined, cur?: string | null) => (n == null ? '—' : `${cur && cur !== 'INR' ? `${cur} ` : ''}${Number(n).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`)
+/** siddharth, 30 Dec: the uploaded photo or PDF itself beside its details, to check one against the other. It is the same file as on the booking's documents. */
+function PurchaseFile({ path, name, onOpen }: { path: string; name: string; onOpen: () => void }) {
+  const [url, setUrl] = useState<string | null | undefined>(undefined)
+  useEffect(() => {
+    let live = true
+    void supabase.storage.from('ff-doc-files').createSignedUrl(path, 900).then(({ data }) => { if (live) setUrl(data?.signedUrl ?? null) }, () => { if (live) setUrl(null) })
+    return () => { live = false }
+  }, [path])
+  const photo = /\.(jpe?g|png|webp|gif)$/i.test(path) || /\.(jpe?g|png|webp|gif)$/i.test(name), pdf = /\.pdf$/i.test(path) || /\.pdf$/i.test(name)
+  return (
+    <figure className="min-w-0" data-testid="purchase-file">
+      <figcaption className="mb-1 flex items-baseline justify-between gap-2 text-[12px] text-muted"><span className="min-w-0 truncate" title={name}>{name}</span><button type="button" className="shrink-0 font-semibold text-link hover:underline" onClick={onOpen}>Open</button></figcaption>
+      {url === undefined ? <p className="text-[12px] text-muted">Loading the file…</p>
+        : url === null ? <p className="text-[12px] text-er">The file could not be shown.</p>
+        : photo ? <button type="button" className="block w-full" onClick={onOpen} aria-label={`Open ${name}`}><img src={url} alt={`Purchase invoice ${name}`} className="max-h-[26rem] w-full rounded-btn border border-line bg-white object-contain" /></button>
+        : pdf ? <iframe src={`${url}#toolbar=0&view=FitH`} title={`Purchase invoice ${name}`} className="h-[26rem] w-full rounded-btn border border-line bg-white max-md:hidden" />
+        : <p className="text-[12px] text-muted">Press Open to see this file.</p>}
+    </figure>
+  )
+}
 /** One purchase file. `table`: as a row of the booking's invoice list, connected to its sales invoice; else a line on the sales invoice. */
 export function PurchaseRow({ d, forInvoice, mayLink, mayPay, run, onError, table }: { d: PurchaseDoc; /** shown on this sales invoice: whether it is linked yet is read for this one */ forInvoice?: string | null; mayLink: boolean; mayPay: boolean; run: Run; onError: (t: string) => void; table?: { docsCol: boolean; under: boolean; onSales?: (id: string) => (() => void) | undefined; /** Invoicing > Purchases: name the booking */ booking?: boolean; /** connect to sales invoices, one or many */ connect?: boolean } }) {
   const [q, setQ] = useState<string | null>(null)
@@ -293,10 +313,13 @@ export function PurchaseRow({ d, forInvoice, mayLink, mayPay, run, onError, tabl
       {d.buy_note && <p className="mt-1.5 text-[13px] font-medium text-er" data-testid="purchase-buy-note">{d.buy_note}</p>}
       {d.rate_notes?.map((t) => <p key={t} className="mt-1.5 break-words text-[13px] font-medium text-er" data-testid="purchase-rate-note">{t}</p>)}
       {edit && (
-        <div className="mt-2 space-y-2.5 rounded-btn border border-line bg-surface-2/50 p-3">
+        <div className={`mt-2 rounded-btn border border-line bg-surface-2/50 p-3 ${d.path ? 'grid gap-4 lg:grid-cols-2' : ''}`}>
+          {d.path && <PurchaseFile path={d.path} name={d.file_name} onOpen={() => void open()} />}
+          <div className="min-w-0 space-y-2.5">
           <LineInvoiceForm value={edit} onChange={setEdit} read={d.inv ? { ...formRead, bl: d.inv.bl, boxes: d.inv.boxes ?? [], charges: d.inv.charges ?? [] } : null} />
           {nvDoc && <label className="block w-44"><span className="mb-1 block text-[12px] text-muted">What it is for</span><select value={kind} onChange={(e) => setKind(e.target.value as PurchaseKind)} className={`w-full ${box}`} data-testid="purchase-cost-type"><NvTypes /></select></label>}
           <Button size="sm" disabled={!!formProblem(edit)} onClick={async () => { if (nvDoc && kind !== (d.kind ?? 'other') && !(await run(supabase.rpc('purchase_doc_set_kind', { p_doc: d.id, p_kind: kind }), 'Type saved.'))) return; if (await run(saveDetails(d.id, edit, null, true), 'Details saved.')) setEdit(null) }}>Save details</Button>
+          </div>
         </div>
       )}
       {d.payments.length > 0 && (
