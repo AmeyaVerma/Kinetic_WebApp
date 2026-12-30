@@ -2,6 +2,11 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## (waiting for approval) No New Year decorations
+No string of lights, fireworks or "Happy New Year" on Home, the MD view, sign-in, the company chooser and the loading screens, in all three companies (`kr/131`). Nothing else changes.
+- Live steps: merge `kr/131-no-season`; no database change.
+- Roll back: revert the merge; the decorations come back until the end of 1 Jan 2027.
+
 ## 31 Dec 2026: Company chooser and sign-in pages in white
 
 Built in Kin/Rks Dev (`kr/129`). All three companies.
