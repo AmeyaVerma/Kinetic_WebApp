@@ -2,6 +2,21 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 30 Dec 2026: Fedrex 013 to 021
+
+Built in Fedrex Dev (`fr/013` to `fr/021`). Fedrex only.
+
+- **013 to 016** The 40 fixes of the full test of 28 Dec: work that was blocked, money and dates, checks against human error, lists and exports.
+- **017** A proforma goes to two approvers; the first yes or no counts.
+- **018** Purchase bills and sales invoices are linked, with the margin on the sale. A job order closes only with its purchase bill.
+- **019** Every paper is clean like the invoice.
+- **020** GST is 5% or 18%, never more than 18%. A credit note is approved by an Admin only. Sizes are written 20' and 40'.
+- **021** Port in opens with today's date. Customs and delivery papers are updated in the job order. CFS OUT lists every box in the CFS. A purchase invoice is uploaded or typed from the job order.
+
+**Live steps:** SQL 3913, 3914, 3915, 3916, 3917, 3918, 3919 in this order, then the website straight after.
+
+**Roll back:** revert the merge commits from the last one back, then the `_undo.sql` files from 3919 back.
+
 ## 29 Dec 2026: ocean freight on an invoice is the booking's sell
 
 Built in Kin/Rks Dev (`kr/098`). RKS and Kinetic.

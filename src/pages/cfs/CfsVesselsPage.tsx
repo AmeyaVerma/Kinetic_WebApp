@@ -2,7 +2,6 @@ import { stopAtBadDate } from '../../lib/badDate'
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabaseClient'
-import { useAuthStore } from '../../store/useAuthStore'
 import { PageHeader } from '../../components/ui/PageHeader'
 import { Button } from '../../components/ui/Button'
 import { Modal } from '../../components/ui/Modal'
@@ -19,7 +18,6 @@ interface Vessel { id: string; name: string; active: boolean }
  *  change the voyage, see which job orders and boxes it moves, then apply. Boxes already at the port or in the CFS keep their dates. */
 export function CfsVesselsPage() {
   const tenant = useCfsTenant(); const can = useCan(); const y = useYard()
-  const me = useAuthStore((s) => s.profile?.name ?? null)
   const vessels = useRows<Vessel>('cfs_vessels', { order: 'name', asc: true, limit: 3000 })
   const voyages = useRows<Voyage>('cfs_voyages', { limit: 5000 })
   const [f, setF] = useBackState<'live' | 'all'>('cfs-vessels.f', 'live')
@@ -62,14 +60,14 @@ export function CfsVesselsPage() {
           )
         })}
       </Table>
-      {edit && tenant && <SyncModal v={edit} vessel={vName.get(edit.vessel_id) ?? ''} tenant={tenant} me={me} rows={y.rows.filter((r) => (r.jo as typeof r.jo & { voyage_id?: string | null }).voyage_id === edit.id && !r.jo.closed)} onClose={() => setEdit(null)} onDone={() => { setEdit(null); voyages.reload(); y.reload() }} />}
+      {edit && tenant && <SyncModal v={edit} vessel={vName.get(edit.vessel_id) ?? ''} rows={y.rows.filter((r) => (r.jo as typeof r.jo & { voyage_id?: string | null }).voyage_id === edit.id && !r.jo.closed)} onClose={() => setEdit(null)} onDone={() => { setEdit(null); voyages.reload(); y.reload() }} />}
       {addVV && <AddVesselVoyageModal onClose={() => setAddVV(false)} onDone={() => { setAddVV(false); voyages.reload(); vessels.reload() }} />}
     </>
   )
 }
 
 /** Review, then apply: the voyage changes; open job orders on it take the new ETA and IGM; boxes already at the port keep their dates; every job order gets a History line. */
-function SyncModal({ v, vessel, tenant, me, rows, onClose, onDone }: { v: Voyage; vessel: string; tenant: string; me: string | null; rows: ReturnType<typeof useYard>['rows']; onClose: () => void; onDone: () => void }) {
+function SyncModal({ v, vessel, rows, onClose, onDone }: { v: Voyage; vessel: string; rows: ReturnType<typeof useYard>['rows']; onClose: () => void; onDone: () => void }) {
   const [f, setF] = useState({ eta: v.eta ?? '', etb: v.etb ?? '', terminal: v.terminal ?? '', igm_no: v.igm_no ?? '', igm_date: v.igm_date ?? '' })
   const [err, setErr] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -86,7 +84,6 @@ function SyncModal({ v, vessel, tenant, me, rows, onClose, onDone }: { v: Voyage
     for (const j of moves) {
       const b = await supabase.from('cfs_job_orders').update({ ...patch, ...(f.terminal ? { port_of_discharge: f.terminal } : {}) }).eq('id', j.id)
       if (b.error) { setErr(`${j.jo_no}: ${b.error.message}`); setBusy(false); return }
-      await supabase.from('cfs_jo_events').insert({ tenant_id: tenant, job_order_id: j.id, kind: 'voyage_sync', from_value: `ETA ${fmtDate(j.eta)}`, to_value: `ETA ${fmtDate(patch.eta)}`, detail: `${vessel} ${v.voyage} changed on Vessels and voyages`, by_name: me })
     }
     setBusy(false); toast(`Voyage saved; ${moves.length} job order(s) moved`); onDone()
   }

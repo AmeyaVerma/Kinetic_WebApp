@@ -60,7 +60,7 @@ export function CfsBuyRates({ canEdit }: { canEdit: boolean }) {
       <Pills value={cfs} onChange={(k) => setOpen(k === 'all' ? '' : k)} items={[{ key: 'all', label: 'All CFS' }, ...partners.rows.map((p) => ({ key: p.code, label: p.code }))]} />
       <Card className="min-w-0">
         <SheetHead title={cfs} sub={t ? `Version ${t.version}, from ${fmtDate(t.start_date)}. Bills from ${vendor(t) ?? '…'}.` : partners.rows.find((p) => p.code === cfs)?.name ?? ''}>
-          {t && <><ExportBar name={`${cfs}-purchase-rates`} headers={['Charge', 'Unit', 'Rate 20 ft', 'Rate 40 ft']} rows={rates.map((r) => [rateName(r), unit[r.unit], r.rate20, r.rate40])} /><Button size="sm" variant="secondary" onClick={() => setHist(true)}>History</Button></>}
+          {t && <><ExportBar name={`${cfs}-purchase-rates`} headers={['Charge', 'Unit', "Rate 20'", "Rate 40'"]} rows={rates.map((r) => [rateName(r), unit[r.unit], r.rate20, r.rate40])} /><Button size="sm" variant="secondary" onClick={() => setHist(true)}>History</Button></>}
           {canEdit && !b.loading && <Button size="sm" onClick={() => setEdit(true)}>{t ? 'New version' : `+ Rates of ${cfs}`}</Button>}</SheetHead>
         {t?.notes && <Note>{t.notes}</Note>}
         {t ? <BuySheet t={t} rates={rates} /> : !b.loading && <p className="text-[14px] text-ink">No purchase rates for {cfs} yet. Its bills are entered without a check.</p>}
@@ -95,7 +95,7 @@ function EditRates({ cfs, t, rates, vendors, onClose, onDone }: { cfs: string; t
     if (error) setErr(error.message); else { toast(`${cfs} rates saved`); onDone() }
   }
   return (
-    <Modal open wide onClose={onClose} title={t ? `New version of the ${cfs} rates` : `Rates of ${cfs}`} subtitle="Bills dated before the start keep the old rates." footer={<div className="flex gap-2"><Button variant="secondary" onClick={onClose}>Cancel</Button><Button onClick={() => void save()} disabled={busy}>{busy ? 'Saving…' : 'Save'}</Button></div>}>
+    <Modal open wide onClose={onClose} title={t ? `New version of the ${cfs} rates` : `Rates of ${cfs}`} subtitle="Bills dated before the start keep the old rates." footer={<div className="flex gap-2"><Button variant="secondary" onClick={onClose}>Cancel</Button><Button onClick={() => save()} disabled={busy}>{busy ? 'Saving…' : 'Save'}</Button></div>}>
       <ErrorLine msg={err} />
       <div className="grid gap-4 sm:grid-cols-3">
         <Lab label="Starts on"><Input type="date" value={h.start} onChange={(e) => setH({ ...h, start: e.target.value })} /></Lab>
@@ -105,8 +105,8 @@ function EditRates({ cfs, t, rates, vendors, onClose, onDone }: { cfs: string; t
         <Lab label="Ground rent times, special and HAZ"><Input inputMode="decimal" value={h.times} onChange={(e) => setH({ ...h, times: e.target.value })} /></Lab>
         <Lab label="Day slabs count from" wide><Select value={h.from} onChange={(e) => setH({ ...h, from: e.target.value as 'after_free' })}><option value="after_free">The first day after the free days</option><option value="day_one">The day of CFS IN (free days not charged)</option></Select></Lab>
       </div>
-      {GROUPS.filter((g) => rows.some((x) => groupKey(x.r) === g.key)).map((g) => <div key={g.key} className="mt-5"><b className="mb-1.5 block text-[14px]">{g.title}</b><Table head={[g.key === 'ground' || g.key === 'empty' ? 'Days' : 'Charge', 'Unit', '20 ft', '40 ft']}>{rows.map((x, i) => { if (groupKey(x.r) !== g.key) return null; const name = rateName(x.r); const up = (k: 'a' | 'b', v: string) => setRows(rows.map((o, j) => (j === i ? { ...o, [k]: v } : o))); return (
-        <Tr key={i}><Td className="whitespace-normal">{x.r.kind === 'charge' ? name : slabName(x.r).replace(/^d/, 'D')}</Td><Td>{unit[x.r.unit]}</Td><Td>{sizeOf(x.r) !== '40' && <Input aria-label={`${name}, 20 ft`} className="w-[96px]" inputMode="decimal" value={x.a} onChange={(e) => up('a', e.target.value)} />}</Td><Td>{sizeOf(x.r) !== '20' && <Input aria-label={`${name}, 40 ft`} className="w-[96px]" inputMode="decimal" value={x.b} onChange={(e) => up('b', e.target.value)} />}</Td></Tr>) })}</Table></div>)}
+      {GROUPS.filter((g) => rows.some((x) => groupKey(x.r) === g.key)).map((g) => <div key={g.key} className="mt-5"><b className="mb-1.5 block text-[14px]">{g.title}</b><Table head={[g.key === 'ground' || g.key === 'empty' ? 'Days' : 'Charge', 'Unit', "20'", "40'"]}>{rows.map((x, i) => { if (groupKey(x.r) !== g.key) return null; const name = rateName(x.r); const up = (k: 'a' | 'b', v: string) => setRows(rows.map((o, j) => (j === i ? { ...o, [k]: v } : o))); return (
+        <Tr key={i}><Td className="whitespace-normal">{x.r.kind === 'charge' ? name : slabName(x.r).replace(/^d/, 'D')}</Td><Td>{unit[x.r.unit]}</Td><Td>{sizeOf(x.r) !== '40' && <Input aria-label={`${name}, 20'`} className="w-[96px]" inputMode="decimal" value={x.a} onChange={(e) => up('a', e.target.value)} />}</Td><Td>{sizeOf(x.r) !== '20' && <Input aria-label={`${name}, 40'`} className="w-[96px]" inputMode="decimal" value={x.b} onChange={(e) => up('b', e.target.value)} />}</Td></Tr>) })}</Table></div>)}
       <div className="mt-4"><Lab label="Note"><Input value={h.notes} onChange={(e) => setH({ ...h, notes: e.target.value })} /></Lab></div>
     </Modal>
   )

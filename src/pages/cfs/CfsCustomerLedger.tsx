@@ -23,6 +23,7 @@ export function CustomerLedger({ id, name, gstin }: { id: string; name: string; 
   const l = useMemo(() => buildLedger(c.entries, null, from, to), [c, from, to])
   const loading = merged.loading || inv.loading || adv.loading || notes.loading || rc.loading; const err = merged.error ?? inv.error ?? adv.error ?? notes.error ?? rc.error
   const rows = (l.rows as (FxEntry & { balance: number })[]); const cells = rows.map((r) => [fmtDate(r.date), r.label, r.ref, r.note ?? '', amt(r.debit), amt(r.credit), drCr(r.balance)])
+  const bal = (n: number): [number, string] => [Math.abs(Math.round(n * 100) / 100), n > 0.004 ? 'Dr' : n < -0.004 ? 'Cr' : '']
   const credit = Math.round((c.held + c.extra) * 100) / 100
   const box = (label: string, n: number, sub: string, tone = '') => <div className="rounded-[12px] border border-line px-4 py-3"><p className="text-[12.5px] text-mut">{label}</p><p className={`font-mono text-[17px] font-semibold ${tone}`}>₹ {inr(n)}</p><p className="text-[12px] text-mut">{sub}</p></div>
   const parts = [c.held ? `₹ ${inr(c.held)} advance or deposit` : '', c.extra ? `₹ ${inr(c.extra)} paid too much or on a cancelled invoice` : ''].filter(Boolean)
@@ -37,7 +38,7 @@ export function CustomerLedger({ id, name, gstin }: { id: string; name: string; 
       <div className="mb-3 flex flex-wrap items-end gap-3 text-[13px]">
         <label className="text-mut">From <Input type="date" value={from} max={to} onChange={(e) => e.target.value && setFrom(e.target.value)} /></label>
         <label className="text-mut">To <Input type="date" value={to} min={from} onChange={(e) => e.target.value && setTo(e.target.value)} /></label>
-        <span className="flex flex-wrap items-center gap-2 sm:ml-auto"><ExportBar name={`fedrex-ledger-${name}`} headers={['Date', 'Type', 'Reference', 'Details', 'Debit', 'Credit', 'Balance']} rows={[['', '', 'Opening balance', '', '', '', drCr(l.opening)], ...cells, ['', '', 'Closing balance', '', amt(l.totalDebit), amt(l.totalCredit), drCr(l.closing)]]} />
+        <span className="flex flex-wrap items-center gap-2 sm:ml-auto"><ExportBar name={`fedrex-ledger-${name}`} headers={['Date', 'Type', 'Reference', 'Details', 'Debit', 'Credit', 'Balance', 'Dr / Cr']} money={[4, 5, 6]} rows={[['', '', 'Opening balance', '', '', '', ...bal(l.opening)], ...rows.map((r) => [fmtDate(r.date), r.label, r.ref, r.note ?? '', r.debit || '', r.credit || '', ...bal(r.balance)]), ['', '', 'Closing balance', '', l.totalDebit || '', l.totalCredit || '', ...bal(l.closing)]]} />
           {!loading && !fx.loading && <FxPdfButtons make={() => ({ paper: fedrexLedgerDoc({ name, gstin, from, to, opening: drCr(l.opening), rows: cells, debit: amt(l.totalDebit), credit: amt(l.totalCredit), closing: drCr(l.closing), meaning: balanceMeaning(l.closing, name).replace('₹', 'INR ') }, fx.co) })} name={`Ledger-${name}`} label="statement" />}</span>
       </div>
       <Card title={`Closing balance ${drCr(l.closing)}`} right="Dr: the customer owes us. Cr: we hold the customer’s money." pad={false}>
