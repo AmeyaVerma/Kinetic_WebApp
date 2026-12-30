@@ -4,14 +4,15 @@ export interface Word { text: string; x0: number; y0: number; x1: number; y1: nu
 export interface Pixels { data: Uint8ClampedArray; width: number; height: number }
 
 const W = 1000, CELL = 10 // the page is measured 1,000 wide, in squares of 10 by 10
+const US = /^(TO)?(RKSGLOBAL|KINETICINTER)/ // the line "To, <us>"; Fedrex gives its own
 const key = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, '')
 
 /** `words` in the same 1,000-wide measure as `px`. */
-export function measureInk(px: Pixels, words: Word[]): PageInk {
+export function measureInk(px: Pixels, words: Word[], us: RegExp = US): PageInk {
   const lines = new Map<number, Word[]>()
   for (const w of words) lines.set(w.line, [...(lines.get(w.line) ?? []), w])
   const rows = [...lines.values()].map((ws) => ({ k: key(ws.map((w) => w.text).join('')), x0: Math.min(...ws.map((w) => w.x0)), x1: Math.max(...ws.map((w) => w.x1)), y0: Math.min(...ws.map((w) => w.y0)), y1: Math.max(...ws.map((w) => w.y1)) })).sort((a, b) => a.y0 - b.y0)
-  const to = rows.findIndex((r) => /^(TO)?(RKSGLOBAL|KINETICINTER)/.test(r.k)), thanks = rows.find((r) => /THANKINGYOU/.test(r.k))
+  const to = rows.findIndex((r) => us.test(r.k)), thanks = rows.find((r) => /THANKINGYOU/.test(r.k))
   if (to < 0 || !thanks) return { head: 0, sign: 0, stamp: 0 }
   const letter = rows.slice(to).filter((r) => r.k.length > 12), x0 = Math.min(...letter.map((r) => r.x0)) - 10, x1 = Math.max(...letter.map((r) => r.x1)) + 10
   const cw = Math.ceil(px.width / CELL), ch = Math.ceil(px.height / CELL), lum = (i: number) => (px.data[i] * 3 + px.data[i + 1] * 6 + px.data[i + 2]) / 10
@@ -58,7 +59,7 @@ export function cleanPage(px: Pixels): void {
 }
 
 /** The page of `pages` that carries the letter, read and measured. */
-export async function readTdsPage(pages: (HTMLCanvasElement | Blob)[], say?: (m: string) => void): Promise<{ text: string; page: PageInk | null }> {
+export async function readTdsPage(pages: (HTMLCanvasElement | Blob)[], say?: (m: string) => void, us?: RegExp): Promise<{ text: string; page: PageInk | null }> {
   const { createWorker } = await import('tesseract.js')
   const worker = await createWorker('eng')
   let text = '', page: PageInk | null = null
@@ -81,7 +82,7 @@ export async function readTdsPage(pages: (HTMLCanvasElement | Blob)[], say?: (m:
       rows.sort((a, b) => a.y - b.y); const out: typeof rows[] = []
       for (const r of rows) { const last = out[out.length - 1]; if (last && Math.abs(last[0].y - r.y) < Math.min(9, r.h * 0.6)) last.push(r); else out.push([r]) }
       text += `${out.map((g) => g.sort((a, b) => a.x - b.x).map((r) => r.t).join(' ')).join('\n')}\n`
-      const small = draw(W), ink = measureInk({ data: small.g.getImageData(0, 0, small.c.width, small.c.height).data, width: small.c.width, height: small.c.height }, words)
+      const small = draw(W), ink = measureInk({ data: small.g.getImageData(0, 0, small.c.width, small.c.height).data, width: small.c.width, height: small.c.height }, words, us)
       if (!page || ink.sign > page.sign || ink.head > page.head && ink.sign >= page.sign) page = ink
     }
   } finally { await worker.terminate() }

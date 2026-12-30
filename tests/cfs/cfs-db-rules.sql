@@ -12,6 +12,8 @@ begin
   q := public.cfs_proforma_send(inv); perform public.cfs_proforma_decide(q, yes, why, public.cfs_proforma_approvals(inv)->0->>'seen');
   perform set_config('t.uid', u, true), set_config('t.admin', a, true);
 end $$;
+-- 3920: the format as it comes back from a scan (made-up customer), and one piece changed in it
+create function pg_temp.fm(inv text, day date, old text default 'zzz', new text default '') returns text language sql as $$ select replace(format(E'SAMPLE TDS Letterhead\nDate: 26/12/2026\nTo,\nFEDREX TERMINALS\nShop 1, Navi Mumbai 400707\nSubject: Tax deducted at source (TDS) deducted on invoice No. %1$s\nCompany Name: Sample Tds Importer\nCompany PAN No.: AAAPL1234C\nCompany TAN No.: MUMA12345B\nDear Sir,\nThis is to inform you that we have deducted TDS 2 %% against invoice No. %1$s Date %2$s.\nNet Amount: INR 1,000.00\nTDS Amount: INR 20.00\nTotal Amount: INR 1,180.00\nPaid Amount: INR 1,160.00\nWe hereby confirm that TDS certificate due to you will be issued within the due date.\nFollowing are the contact details of the person for getting TDS Certificates.\nName of the account person: Rahul Sample\nTelephone No.: 98200 00000\nEmail Id: a@sample.example\nAdditional contact person for collecting TDS certificate, if any:\nThanking you,\nFor Sample Tds Importer\n(Signature / Stamp)\nNote: in case of non-receipt of TDS credit in 26AS, FEDREX TERMINALS is free to lodge an official complaint to the TDS officials.', inv, to_char(day, 'DD/MM/YYYY')), old, new) $$;
 do $$
 declare t uuid := public.auth_tenant_id(); td date := (now() at time zone 'Asia/Kolkata')::date; ops uuid := gen_random_uuid(); acc uuid := gen_random_uuid(); adm uuid := gen_random_uuid();
   cu uuid; cr uuid; dup uuid; jo uuid; a uuid; b uuid; d uuid; l1 uuid; l2 uuid; n uuid; n2 uuid; inv uuid; inv2 uuid; bk uuid; br uuid; vd uuid; bl uuid; x text; j2 uuid; e uuid; i int; other uuid; s0 text; r record;
@@ -96,6 +98,8 @@ begin
   update public.zoho_bank_txns set removed_at = now() where txn_id in ('z1', 'z2'); perform public._cfs_bank_from_zoho(t);
   if (select string_agg(import_key, ' ') from public.cfs_bank_txns) <> 'zoho:z9' or (select id from public.cfs_bank_txns) <> bk or (select count(*) from public.cfs_bank_free('in')) <> 0 then raise exception 'FAIL: the bank line did not follow its new number'; end if;
   -- the TDS letter may come later; it is put on the payment, never taken off
+  perform pg_temp.no(format('update cfs_receipts set tds_letter_path = ''x/letter.pdf'' where invoice_id = %L and voided_at is null', inv), 'not passed as the TDS declaration');
+  insert into public.tds_letter_checks (tenant_id, path, invoice_id, how, ok, kind, checked_by) values (t, 'x/letter.pdf', inv, 'ocr', true, 'declaration', acc);
   update public.cfs_receipts set tds_letter_path = 'x/letter.pdf' where invoice_id = inv and voided_at is null returning id into e;
   if (select tds_letter_at from public.cfs_receipts where id = e) is null then raise exception 'FAIL: the day of the TDS letter'; end if;
   perform pg_temp.no(format('update cfs_receipts set tds_letter_path = null where id = %L', e), 'letter');
@@ -740,6 +744,64 @@ begin
     perform pg_temp.no('select cfs_out_check_all()', 'Not allowed');
     perform set_config('t.uid', adm::text, true), set_config('t.admin', '1', true), set_config('t.tenant', (select id::text from public.tenants where company_kind = 'rks'), true);
     perform pg_temp.no('select cfs_out_check_all()', 'Not allowed'); perform set_config('t.tenant', '', true);
+  end;
+
+  -- 3920: the TDS declaration: read against our format and the invoice, late after 3 days, and then the tax invoice of the next job order waits
+  declare c1 uuid; c2 uuid; j1 uuid; j2 uuid; i1 uuid; i2 uuid; i3 uuid; r1 uuid; pg jsonb := '{"head":200,"sign":170,"stamp":170}'; v jsonb; p text; r record; n int := 0;
+    ln jsonb := '[{"description":"Handling","charge_code":"handling","qty":1,"rate":1000}]';
+  begin
+    perform set_config('t.uid', adm::text, true), set_config('t.admin', '1', true), set_config('t.tenant', '', true);
+    perform public.cfs_approvers_set(array['2aee237f-6dc4-4a4a-8fc6-4d77839cd579']::uuid[]);
+    insert into public.cfs_customers (tenant_id, zoho_id, name, gstin, pan, state, payment_terms) values (t, 'T3920', 'Sample Tds Importer', '27AAAPL1234C1Z5', 'AAAPL1234C', 'Maharashtra', 0) returning id into c1;
+    insert into public.cfs_customers (tenant_id, zoho_id, name, gstin, state, payment_terms) values (t, 'T3920B', 'Sample Tds Importer Pune', '27AAAPL1234C2Z4', 'Maharashtra', 0) returning id into c2; -- the same PAN, only in the GSTIN
+    insert into public.cfs_job_orders (tenant_id, partner_code, customer_id, customer_name, mbl_no) values (t, 'MSWC', c1, 'Sample Tds Importer', 'BL-3920-1') returning id into j1;
+    insert into public.cfs_job_orders (tenant_id, partner_code, customer_id, customer_name, mbl_no) values (t, 'MSWC', c2, 'Sample Tds Importer Pune', 'BL-3920-2') returning id into j2;
+    i1 := public.cfs_save_invoice(jsonb_build_object('partner_code', 'MSWC', 'proforma_no', 'PI-3920-1', 'customer_id', c1, 'job_order_id', j1, 'invoice_date', td), ln, '[]'); perform pg_temp.ok(i1, true);
+    insert into public.cfs_receipts (tenant_id, invoice_id, received_on, mode, reference, amount, tds_amount, advice_path, paid_how, tds_letter_path) values (t, i1, td, 'UPI', 'U3920', 1160, 20, 'x/a.pdf', 'tds', 'x/unread.pdf') returning id into r1;
+    if (select tds_letter_path from public.cfs_receipts where id = r1) is not null then raise exception 'FAIL: 3920 a payment brought its own declaration'; end if;
+    v := public.cfs_tds_pending(); if not v @> jsonb_build_array(jsonb_build_object('id', i1, 'no', 'PI-3920-1', 'tds', 20, 'due', null)) then raise exception 'FAIL: 3920 pending on a proforma: %', v; end if;
+    -- not needed for its own tax invoice
+    perform public.cfs_issue_invoice(i1, 'T/3920/1', td);
+    if (select issued_at from public.cfs_invoices where id = i1) is null then raise exception 'FAIL: 3920 when it was made'; end if;
+    if not public.cfs_tds_pending() @> jsonb_build_array(jsonb_build_object('id', i1, 'no', 'T/3920/1', 'due', td + 3)) then raise exception 'FAIL: 3920 the due day'; end if;
+    perform pg_temp.no(format('update cfs_invoices set issued_at = now() + interval ''9 days'' where id = %L', i1), 'cannot be changed');
+    v := public.cfs_tds_format(i1); if v->'invoices'->0->>'pan' <> 'AAAPL1234C' or (v->'invoices'->0->>'rate')::numeric <> 2 or (v->'invoices'->0->>'total')::numeric <> 1180 then raise exception 'FAIL: 3920 the format: %', v; end if;
+    -- on the third day the next one still goes; from the fourth it waits, for the same PAN too; the proforma does not
+    i3 := public.cfs_save_invoice(jsonb_build_object('partner_code', 'MSWC', 'proforma_no', 'PI-3920-3', 'customer_id', c1, 'job_order_id', j1, 'invoice_date', td), ln, '[]'); perform pg_temp.ok(i3, true);
+    insert into public.cfs_receipts (tenant_id, invoice_id, received_on, mode, reference, amount, tds_amount, advice_path, paid_how) values (t, i3, td, 'UPI', 'U3920C', 1180, 0, 'x/a.pdf', 'full');
+    set local session_replication_role = replica; update public.cfs_invoices set issued_at = now() - interval '3 days' where id = i1; set local session_replication_role = origin;
+    i2 := public.cfs_save_invoice(jsonb_build_object('partner_code', 'MSWC', 'proforma_no', 'PI-3920-2', 'customer_id', c2, 'job_order_id', j2, 'invoice_date', td), ln, '[]'); if public.cfs_tds_hold(i2) <> '[]' then raise exception 'FAIL: 3920 held on the third day'; end if;
+    set local session_replication_role = replica; update public.cfs_invoices set issued_at = now() - interval '4 days' where id = i1; set local session_replication_role = origin;
+    if not public.cfs_tds_hold(i2) @> jsonb_build_array(jsonb_build_object('id', i1, 'no', 'T/3920/1')) or public.cfs_tds_hold(i3) <> '[]' then raise exception 'FAIL: 3920 what holds it'; end if;
+    perform pg_temp.ok(i2, true); insert into public.cfs_receipts (tenant_id, invoice_id, received_on, mode, reference, amount, tds_amount, advice_path, paid_how) values (t, i2, td, 'UPI', 'U3920B', 1180, 0, 'x/a.pdf', 'full');
+    perform pg_temp.no(format('select cfs_issue_invoice(%L, ''T/3920/2'', %L)', i2, td), 'not received within 3 days of the tax invoice: T/3920/1');
+    perform public.cfs_issue_invoice(i3, 'T/3920/3', td); -- the same job order goes on
+    -- what is refused, and why
+    perform set_config('t.uid', acc::text, true), set_config('t.admin', '', true), set_config('t.keys', k_acc, true);
+    for r in select * from (values (pg_temp.fm('T/3920/1', td), 'declaration', ''), (pg_temp.fm('PI-3920-1', td), 'mismatch', 'names the proforma'), (pg_temp.fm('T/3920/9', td), 'not-theirs', ''), (pg_temp.fm('T/3920/1', td - 1), 'mismatch', 'invoice date'),
+        (pg_temp.fm('T/3920/1', td, 'INR 1,000.00', 'INR 1,500.00'), 'mismatch', 'net amount'), (pg_temp.fm('T/3920/1', td, 'INR 20.00', 'INR 30.00'), 'mismatch', 'TDS amount'), (pg_temp.fm('T/3920/1', td, 'INR 1,180.00', 'INR 1,108.00'), 'mismatch', 'total amount'), (pg_temp.fm('T/3920/1', td, 'INR 1,160.00', 'INR 1,180.00'), 'mismatch', 'paid amount'),
+        (pg_temp.fm('T/3920/1', td, 'TDS 2 %', 'TDS 10 %'), 'mismatch', 'TDS 10%'), (pg_temp.fm('T/3920/1', td, 'AAAPL1234C', 'BBBPL9999C'), 'mismatch', 'PAN'), (pg_temp.fm('T/3920/1', td, 'Name: Sample Tds Importer', 'Name: Bright Stone'), 'mismatch', 'company name'), (pg_temp.fm('T/3920/1', td, 'FEDREX TERMINALS', 'RKS GLOBAL LOGISTICS'), 'not-us', ''),
+        (pg_temp.fm('T/3920/1', td, 'Date: 26/12/2026', 'Date:'), 'not-filled', 'date'), ('BILL OF LADING Shipper Sample Tds Importer Consignee to order Notify party same Vessel MSC ANNA Port of loading Mersin', 'bl', ''),
+        ('FORM NO. 16A Certificate under section 203 of the Income-tax Act, 1961 for tax deducted at source. Deductor Sample Tds Importer Deductee FEDREX TERMINALS', 'certificate', ''), ('FORM NO. 16A Certificate under section 203 of the Income-tax Act, 1961 for tax deducted at source. Deductor Sample Tds Importer Deductee SOMEBODY ELSE', 'not-us', ''),
+        ('FORM NO. 16A Certificate under section 203 of the Income-tax Act, 1961 for tax deducted at source. Deductor Sample Tds Importer Deductee FEDREX TERMINALS Period 01-Apr-2020 to 30-Jun-2020', 'mismatch', 'outside')) q(txt, want, says) loop
+      n := n + 1; p := t || '/receipts/' || i1 || '/' || n || '.pdf'; v := public.cfs_tds_check(i1, p, r.txt, 'ocr', 'a.pdf', pg);
+      if v->>'kind' <> r.want or coalesce(v->>'why', '') not ilike '%' || r.says || '%' or (v->>'ok')::boolean <> (r.want in ('declaration', 'certificate')) then raise exception 'FAIL: 3920 paper %: %', n, v; end if;
+    end loop;
+    v := public.cfs_tds_check(i1, t || '/receipts/' || i1 || '/s.pdf', pg_temp.fm('T/3920/1', td), 'ocr', 'a.pdf', '{"head":200,"sign":2,"stamp":0}'); if v->>'kind' <> 'not-signed' then raise exception 'FAIL: 3920 not signed: %', v; end if;
+    perform pg_temp.no(format('select cfs_tds_check(%L, %L, ''x'', ''ocr'', ''a.pdf'', null, ''He sent it by mail'')', i1, t || '/receipts/' || i1 || '/z.pdf'), 'Only an Admin'); perform pg_temp.no(format('select cfs_tds_check(%L, ''x/z.pdf'', ''x'', ''ocr'', ''a.pdf'')', i1), 'was not read');
+    -- a refused file is not kept; the right one is, and the next tax invoice goes
+    perform pg_temp.no(format('update cfs_receipts set tds_letter_path = %L where id = %L', t || '/receipts/' || i1 || '/4.pdf', r1), 'was not passed');
+    update public.cfs_receipts set tds_letter_path = t || '/receipts/' || i1 || '/1.pdf' where id = r1;
+    if public.cfs_tds_hold(i2) <> '[]' or public.cfs_tds_pending() @> jsonb_build_array(jsonb_build_object('id', i1)) then raise exception 'FAIL: 3920 still waits'; end if;
+    perform public.cfs_issue_invoice(i2, 'T/3920/2', td);
+    -- an Admin lets one file through with a reason, and it is written down
+    perform set_config('t.uid', adm::text, true), set_config('t.admin', '1', true);
+    v := public.cfs_tds_check(i1, t || '/receipts/' || i1 || '/adm.pdf', 'x', 'ocr', 'a.pdf', null, 'Seen the paper'); if v->>'kind' <> 'admin' or not exists (select 1 from public.tds_letter_checks where path like '%/adm.pdf' and ok and admin_reason = 'Seen the paper') then raise exception 'FAIL: 3920 the Admin: %', v; end if;
+    -- the yard and another company have nothing
+    perform set_config('t.uid', ops::text, true), set_config('t.admin', '', true), set_config('t.keys', k_ops, true);
+    if public.cfs_tds_pending() <> '[]' or public.cfs_tds_format(i1) is not null then raise exception 'FAIL: 3920 the yard sees it'; end if; perform pg_temp.no(format('select cfs_tds_check(%L, ''x'', ''x'', ''ocr'', ''x'')', i1), 'Not allowed');
+    perform set_config('t.uid', adm::text, true), set_config('t.admin', '1', true), set_config('t.tenant', (select id::text from public.tenants where company_kind = 'rks'), true);
+    if public.cfs_tds_pending() <> '[]' or public.cfs_tds_hold(i2) <> '[]' then raise exception 'FAIL: 3920 another company sees it'; end if; perform pg_temp.no(format('select cfs_tds_check(%L, ''x'', ''x'', ''ocr'', ''x'')', i1), 'Not allowed'); perform set_config('t.tenant', '', true);
   end;
 end $$;
 rollback;

@@ -1,3 +1,5 @@
+import { perTeu, TEU_NOTE, teuOf } from './charges.ts'
+
 /**
  * Changes 7-9 (Siddharth 21 Dec): every customer has its own tariff (per CFS, with versions). Invoices take their rates from the tariff
  * of the CUSTOMER on the job order, never the billing party's (Sandesh, 27 Dec): a charge picked on an invoice comes with its tariff rate (still editable), and "Add tariff" puts the tariff's charges on at once.
@@ -66,19 +68,19 @@ export function tariffRate(tid: string | null | undefined, code: string, ctx: { 
   return a?.rate != null ? a.rate * (a.multiplier ?? 1) : null
 }
 
-export interface TariffCharge { key: string; code: string; label: string; rate: number | null; qty: number; size: string | null }
+export interface TariffCharge { key: string; code: string; label: string; rate: number | null; qty: number; size: string | null; note?: string }
 /** Everything on a tariff as invoice lines: handling per container size (quantity = containers of that size), each add-on once per container (storage per day: 1). */
 export function tariffCharges(tid: string, ctx: { lines: TTLine[]; addons: TTAddon[]; boxes: { size: string | null }[]; delivery?: 'loaded' | 'destuff' | null; joType?: string | null; names: (code: string) => string }): TariffCharge[] {
   const bySize = new Map<string, number>()
   ctx.boxes.forEach((b) => bySize.set(sz(b.size), (bySize.get(sz(b.size)) ?? 0) + 1))
   if (!bySize.size) [...new Set(ctx.lines.filter((l) => l.tariff_id === tid).map((l) => sz(l.size)))].forEach((s) => bySize.set(s, 1))
-  const out: TariffCharge[] = []
+  const out: TariffCharge[] = []; const two = (code: string, s: string | null | undefined) => code !== 'storage_per_day' && perTeu(ctx.addons, tid, code, s) && teuOf(s) === 2
   for (const [s, n] of bySize) out.push({ key: `handling|${s}`, code: 'handling', label: `${ctx.names('handling')}${bySize.size > 1 ? ` (${s}')` : ''}`, rate: tariffRate(tid, 'handling', { ...ctx, size: s }), qty: n, size: s })
   const codes = [...new Set(ctx.addons.filter((a) => a.tariff_id === tid && !a.multiplier && a.code !== 'size45_pct').map((a) => a.code))]
   for (const code of codes) {
     const sized = ctx.addons.some((a) => a.tariff_id === tid && a.code === code && a.size)
-    if (sized || (bySize.size > 1 && code !== 'storage_per_day')) for (const [s, n] of bySize) out.push({ key: `${code}|${s}`, code, label: `${ctx.names(code)}${bySize.size > 1 ? ` (${s}')` : ''}`, rate: tariffRate(tid, code, { ...ctx, size: s }), qty: code === 'storage_per_day' ? 1 : n, size: s })
-    else out.push({ key: code, code, label: ctx.names(code), rate: tariffRate(tid, code, ctx), qty: code === 'storage_per_day' ? 1 : Math.max(1, ctx.boxes.length), size: null })
+    if (sized || (bySize.size > 1 && code !== 'storage_per_day')) for (const [s, n] of bySize) out.push({ key: `${code}|${s}`, code, label: `${ctx.names(code)}${bySize.size > 1 ? ` (${s}')` : ''}`, rate: tariffRate(tid, code, { ...ctx, size: s }), qty: code === 'storage_per_day' ? 1 : two(code, s) ? n * 2 : n, size: s, note: two(code, s) ? TEU_NOTE : '' })
+    else out.push({ key: code, code, label: ctx.names(code), rate: tariffRate(tid, code, ctx), qty: code === 'storage_per_day' ? 1 : Math.max(1, ctx.boxes.length) * (two(code, ctx.boxes[0]?.size) ? 2 : 1), size: null, note: two(code, ctx.boxes[0]?.size) ? TEU_NOTE : '' })
   }
   return out
 }
