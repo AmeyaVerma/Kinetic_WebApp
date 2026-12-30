@@ -1,4 +1,4 @@
-import { isMoneyColumn, isMoneyHeader } from './exportRules'
+import { isMoneyColumn, isMoneyHeader } from './exportRules.ts'
 
 /** kr/124: what a page shows, read from the page itself, as plain tables: the same columns, words and order the person has in front of them, so a download never holds a column that is not theirs to see. */
 export interface PageTable { title: string; headers: string[]; rows: string[][]; total?: string[] }
