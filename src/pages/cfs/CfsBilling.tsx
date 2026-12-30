@@ -1,5 +1,6 @@
 import { stopAtBadDate } from '../../lib/badDate'
 import { useProformaStates } from '../../lib/cfs/proformaApproval'
+import { useLinkGaps } from '../../lib/cfs/billSales'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { supabase } from '../../lib/supabaseClient'
@@ -64,13 +65,14 @@ export function CfsInvoicesPage() {
   const noZoho = live.filter((i) => !i.zoho_ref)
   const unpaid = live.filter((i) => due(i) > 0.5)
   const thisMonth = live.filter((i) => i.invoice_date.slice(0, 7) === todayIso().slice(0, 7))
-  const [q, setQ] = useBackState('cfs-billing.q', ''); const [st, setSt] = useBackState<'all' | 'approve' | 'proforma' | 'due' | 'paid' | 'cancelled'>('cfs-billing.st', 'all')
+  const [q, setQ] = useBackState('cfs-billing.q', ''); const [st, setSt] = useUrlParam<'all' | 'approve' | 'proforma' | 'due' | 'paid' | 'nobill' | 'cancelled'>('f', 'all', (v) => ['approve', 'proforma', 'due', 'paid', 'nobill', 'cancelled'].includes(v))
+  const seeBills = can('cfs.bills.view'); const gaps = useLinkGaps(!seeBills, invs.rows); const noBill = new Set(gaps.no_bill.map((g) => g.id))
   const ap = useProformaStates(invs.rows); const standOf = new Map(ap.rows.map((r) => [r.invoice_id, r.status]))
   const waitWord = (i: Inv) => { const s = standOf.get(i.id); return s === 'Waiting' ? 'With approver' : s === 'Rejected' || (!s && i.approve_note) ? 'Sent back' : s === 'Changed' ? 'Send again' : 'Not sent' }
   const waits = (i: Inv) => i.status === 'draft' && !i.approved_at && cfg.map.proforma_approval !== 'off'
   const stateOf = (i: Inv) => (i.status === 'cancelled' ? 'cancelled' : i.status === 'draft' ? 'proforma' : due(i) < SMALL ? 'paid' : 'due')
   const noOf = (i: Inv) => (i.status === 'draft' ? i.proforma_no || i.invoice_no : i.invoice_no)
-  const shown = (onlyNoZoho ? noZoho : invs.rows).filter((i) => (st === 'all' || (st === 'approve' ? waits(i) : stateOf(i) === st)) && (!q || `${i.invoice_no} ${i.proforma_no ?? ''} ${i.customer_name} ${i.bl_no ?? ''} ${y.list.find((j) => j.id === i.job_order_id)?.jo_no ?? ''}`.toLowerCase().includes(q.toLowerCase())))
+  const shown = (onlyNoZoho ? noZoho : invs.rows).filter((i) => (st === 'all' || (st === 'approve' ? waits(i) : st === 'nobill' ? noBill.has(i.id) : stateOf(i) === st)) && (!q || `${i.invoice_no} ${i.proforma_no ?? ''} ${i.customer_name} ${i.bl_no ?? ''} ${y.list.find((j) => j.id === i.job_order_id)?.jo_no ?? ''}`.toLowerCase().includes(q.toLowerCase())))
 
   const ageing = useMemo(() => {
     const m = new Map<string, number[]>()
@@ -127,7 +129,7 @@ export function CfsInvoicesPage() {
       <Pills value={tab} onChange={setTab} items={[{ key: 'inv', label: 'Invoices', n: invs.rows.length }, { key: 'advances', label: 'Advances and deposits' }, { key: 'notes', label: 'Credit and debit notes', n: notes.rows.length }, { key: 'reports', label: 'Reports' }, { key: 'age', label: 'Outstanding and payable' }, ...(showMargin ? [{ key: 'margin' as const, label: 'Margin (Admin)' }] : []), ...(admin && deleted.length ? [{ key: 'deleted' as const, label: 'Deleted drafts', n: deleted.length }] : [])]} />
       {tab === 'inv' && (
         <>
-          <div className="pill-row mb-4 flex flex-wrap items-center justify-between gap-2 text-[13px] text-mut"><div className="flex flex-wrap items-center gap-3"><Pills value={st} onChange={setSt} items={[{ key: 'all', label: 'All', n: invs.rows.length }, ...(cfg.map.proforma_approval !== 'off' ? [{ key: 'approve' as const, label: 'Not approved', n: invs.rows.filter(waits).length }] : []), ...(['proforma', 'due', 'paid', 'cancelled'] as const).map((k) => ({ key: k, label: { proforma: 'Proforma', due: 'To receive', paid: 'Paid', cancelled: 'Cancelled' }[k], n: invs.rows.filter((i) => stateOf(i) === k).length }))]} /><Input className="max-w-[260px]" placeholder="Number, customer, BL or job order" value={q} onChange={(e) => setQ(e.target.value)} /></div>
+          <div className="pill-row mb-4 flex flex-wrap items-center justify-between gap-2 text-[13px] text-mut"><div className="flex flex-wrap items-center gap-3"><Pills value={st} onChange={setSt} items={[{ key: 'all', label: 'All', n: invs.rows.length }, ...(cfg.map.proforma_approval !== 'off' ? [{ key: 'approve' as const, label: 'Not approved', n: invs.rows.filter(waits).length }] : []), ...(['proforma', 'due', 'paid', 'cancelled'] as const).map((k) => ({ key: k, label: { proforma: 'Proforma', due: 'To receive', paid: 'Paid', cancelled: 'Cancelled' }[k], n: invs.rows.filter((i) => stateOf(i) === k).length })), ...(seeBills ? [{ key: 'nobill' as const, label: 'No purchase bill', n: invs.rows.filter((i) => noBill.has(i.id)).length }] : [])]} /><Input className="max-w-[260px]" placeholder="Number, customer, BL or job order" value={q} onChange={(e) => setQ(e.target.value)} /></div>
             <span className="flex gap-2"><ExportBar name="sales-invoices" headers={['Invoice', 'Date', 'CFS', 'Customer', 'Taxable', 'GST', 'Total', 'Paid', 'Due', 'Status']} rows={shown.map((i) => [noOf(i), i.invoice_date, i.partner_code, i.customer_name, i.subtotal, i.cgst + i.sgst + i.igst, i.total, i.paid_amount, due(i), i.status])} /></span></div>
           {onlyNoZoho && <div className="mb-3 flex flex-wrap items-center gap-2 text-[13px] text-mut">Showing the {noZoho.length} issued invoices not in Zoho yet.<button type="button" className="font-semibold text-accent hover:underline" onClick={() => setOnlyNoZoho(false)}>Show all</button></div>}
           <Table head={['Invoice', 'Date', 'CFS', 'Customer', 'Total', 'Due', 'Status', '']} loading={invs.loading} empty={onlyNoZoho ? 'Every issued invoice is in Zoho.' : q || st !== 'all' ? 'No invoice matches.' : 'No invoices yet.'}>

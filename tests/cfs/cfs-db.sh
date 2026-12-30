@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Fedrex Terminals on a real Postgres: every Fedrex database file from 0400 on, the new ones (3900 to 3916) twice forward and once back, then the rules. A throwaway database with made-up people and
+# Fedrex Terminals on a real Postgres: every Fedrex database file from 0400 on, the new ones (3900 to 3917) twice forward and once back, then the rules. A throwaway database with made-up people and
 # parties; nothing is read from the live one. Needs a local Postgres (PGHOST/PGUSER as usual). Run from the repo root:  bash tests/cfs/cfs-db.sh
 set -uo pipefail
 export PGHOST="${PGHOST:-/var/run/postgresql}" PGOPTIONS='-c client_min_messages=warning'
@@ -18,20 +18,20 @@ shape() { psql -XAtq -d "$db" -c "select md5(string_agg(x, '|' order by x)) from
   union all select tgrelid::regclass || pg_get_triggerdef(oid) from pg_trigger where not tgisinternal and tgrelid::regclass::text ~ '^cfs_'
   union all select tablename || policyname || coalesce(qual, '') || coalesce(with_check, '') from pg_policies
   union all select key || value from cfs_config) s"; }
-new=(3900_fedrex_gate_out 3901_fedrex_purchase_scan_payments 3902_fedrex_masters_like_rks 3903_fedrex_invoice_numbers_like_rks 3904_fedrex_bank_from_zoho 3905_fedrex_terminal_on_voyage 3906_fedrex_buying_rates_drt_noc 3907_fedrex_sandesh_answers 3908_fedrex_customer_advances 3909_fedrex_suspend_login 3910_fedrex_staff_terms 3911_fedrex_storage_by_job_type 3912_fedrex_drt_purchase_rates 3913_fedrex_blocks 3914_fedrex_money 3915_fedrex_human_errors 3916_fedrex_invoice_approval)
+new=(3900_fedrex_gate_out 3901_fedrex_purchase_scan_payments 3902_fedrex_masters_like_rks 3903_fedrex_invoice_numbers_like_rks 3904_fedrex_bank_from_zoho 3905_fedrex_terminal_on_voyage 3906_fedrex_buying_rates_drt_noc 3907_fedrex_sandesh_answers 3908_fedrex_customer_advances 3909_fedrex_suspend_login 3910_fedrex_staff_terms 3911_fedrex_storage_by_job_type 3912_fedrex_drt_purchase_rates 3913_fedrex_blocks 3914_fedrex_money 3915_fedrex_human_errors 3916_fedrex_invoice_approval 3917_fedrex_purchase_sales_link)
 before=$(shape)
 for f in "${new[@]}"; do run "$m/$f.sql" -1; done
 for f in "${new[@]}"; do psql -Xq -1 -v ON_ERROR_STOP=1 -d "$db" -f "$m/$f.sql" >/dev/null 2>&1 && { echo "FAIL $f runs a second time"; bad=1; }; done
 after=$(shape)
-for n in 3916 3915 3914 3913 3912 3911 3910 3909 3908 3907 3906 3905 3904 3903 3902 3901 3900; do run "$m/${n}_undo.sql" -1; done
+for n in 3917 3916 3915 3914 3913 3912 3911 3910 3909 3908 3907 3906 3905 3904 3903 3902 3901 3900; do run "$m/${n}_undo.sql" -1; done
 [ "$(shape)" = "$before" ] || { echo "FAIL the undo files do not bring back what was there"; bad=1; }
 for f in "${new[@]}"; do run "$m/$f.sql" -1; done
 [ "$(shape)" = "$after" ] || { echo "FAIL a new run after the undo gives something else"; bad=1; }
-for p in 3900 3906 3907 3908 3909 3910 3911 3912 3913 3914 3915 3916; do psql -XAtq -d "$db" -f supabase/proofs/${p}_proof.sql | grep -v "|t$" && { echo "FAIL the proof $p has a row that is not true"; bad=1; }; done
+for p in 3900 3906 3907 3908 3909 3910 3911 3912 3913 3914 3915 3916 3917; do psql -XAtq -d "$db" -f supabase/proofs/${p}_proof.sql | grep -v "|t$" && { echo "FAIL the proof $p has a row that is not true"; bad=1; }; done
 psql -Xq -v ON_ERROR_STOP=1 -d "$db" -f tests/cfs/cfs-db-rules.sql || bad=1
 # with papers and payments in it, taking back loses nothing
 psql -Xq -v ON_ERROR_STOP=1 -d "$db" -f tests/cfs/cfs-db-keep.sql >/dev/null || bad=1
-for n in 3916 3915 3914 3913 3912 3911 3910 3909 3908 3907 3906 3905 3904 3903 3902 3901 3900; do run "$m/${n}_undo.sql" -1; done
+for n in 3917 3916 3915 3914 3913 3912 3911 3910 3909 3908 3907 3906 3905 3904 3903 3902 3901 3900; do run "$m/${n}_undo.sql" -1; done
 [ "$(psql -XAtq -d "$db" -c "select (select count(*) from cfs_bill_files) || ' ' || (select count(*) from cfs_party_branches) || ' ' || (select count(*) from cfs_containers where empty_depot is not null)")" = '1 1 1' ] || { echo 'FAIL the undo lost papers, branches or depots'; bad=1; }
 [ $bad = 0 ] && echo 'Fedrex database: files forward, back and forward, and every rule: passed'
 exit $bad
