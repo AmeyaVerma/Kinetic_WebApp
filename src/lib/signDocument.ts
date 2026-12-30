@@ -14,3 +14,12 @@ export async function callSignDocument(body: Record<string, unknown>) {
   const kind = open ? companyKindFrom(open) : tabCompanyKind()
   return supabase.functions.invoke('sign-document', { body, ...(kind ? { headers: { [COMPANY_HEADER]: kind } } : {}) })
 }
+
+/** Our signature and stamp on a freight certificate that was just issued (SQL 4065). null: they are on it; else why not, in plain words. */
+export async function signCertificate(path: string): Promise<string | null> {
+  const { data, error } = await callSignDocument({ action: 'sign_certificate', path })
+  if (!error) return (data as { state?: string } | null)?.state === 'on' ? null : 'The server did not answer.'
+  const res = (error as { context?: unknown }).context
+  const said = res instanceof Response ? ((await res.json().catch(() => null)) as { error?: string } | null)?.error : null
+  return !said ? 'The server could not be reached.' : /restricted to administrators|Unknown action/.test(said) ? 'The server cannot do this yet.' : said
+}

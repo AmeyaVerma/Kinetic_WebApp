@@ -135,7 +135,7 @@ function BookingBody({ shipment: f }: { shipment: FfShipment }) {
   const slim = !admin && access.loaded && (!bookingListOpen('freight', role, access) || !access.can(kinetic ? 'kbookings.ff_new.use' : 'bookings.new.use'))
   // the facts at the top (SQL 3395), read again when the booking, its steps or its invoices change
   const [glance, setGlance] = useState<Glance | null | undefined>(undefined)
-  const [params] = useSearchParams()
+  const [params, setParams] = useSearchParams(), certOn = useFeature('freight_certificate')
   const asked = params.get('tab') ?? 'overview'
   useEffect(() => {
     if (!rks || !f.dbId) return
@@ -221,6 +221,8 @@ function BookingBody({ shipment: f }: { shipment: FfShipment }) {
     { label: 'Pass to a colleague', run: () => setPassing(true), show: passOn && !!f.dbId && (admin || !rksCo || access.can('rb.lifecycle.view')) },
     { label: 'Change sailing dates', run: () => void changeDates(), show: mayDates },
     { label: 'Send', run: () => setSending(true), show: rks && !!f.dbId },
+    // siddharth, 30 Dec: made on Documents; this opens it there
+    { label: 'Freight certificate', run: () => { const next = new URLSearchParams(params); next.set('tab', 'documents'); next.set('make', 'freight_cert'); setParams(next) }, show: certOn && f.bookingType === 'Import' && !!f.dbId && access.can('rb.documents.view') && access.can('rb.documents.generate.use') },
     { label: 'Print or save as PDF', run: () => window.print() },
     { label: 'Copy booking no.', run: () => void navigator.clipboard?.writeText(f.ref) },
     // final decisions 14 Dec: Reuse booking moved from the header into More

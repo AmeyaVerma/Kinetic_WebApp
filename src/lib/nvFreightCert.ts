@@ -61,10 +61,10 @@ export async function certBody(booking: Booking, a: CertAnswer): Promise<CertBod
 }
 
 /** Keeps the PDF and takes the number in one go; the database gives the number back when anything is wrong. */
-export async function certIssue(booking: Booking, payload: FcPayload, blob: Blob): Promise<{ number: string } | { error: string }> {
+export async function certIssue(booking: Booking, payload: FcPayload, blob: Blob): Promise<{ number: string; path: string } | { error: string }> {
   const name = `${(booking.bookingRef ?? booking.id).replace(/[^A-Za-z0-9]+/g, '-')}_FREIGHT_CERT_v${payload.revision + 1}.pdf`, path = `${booking.dbId}/freight_cert/${Date.now()}-${name}`
   const up = await supabase.storage.from('generated-documents').upload(path, blob, { contentType: 'application/pdf', upsert: false })
   if (up.error) return { error: `The file could not be saved: ${up.error.message}` }
   const { data, error } = await supabase.rpc('kl_cert_issue', { p_booking: booking.dbId, p_expected: payload.number, p_revision: payload.revision, p_payload: payload, p_path: path, p_name: name })
-  return error ? { error: error.message } : { number: String(data) }
+  return error ? { error: error.message } : { number: String(data), path }
 }
