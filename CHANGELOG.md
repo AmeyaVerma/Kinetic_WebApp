@@ -2,6 +2,16 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## (waiting for approval) Debit notes to an agent in the booking's Invoicing
+
+Built in Kin/Rks Dev (`kr/119`, on top of `kr/118`). RKS and Kinetic, freight forwarding and NVOCC. Website only.
+
+- **119** The Invoicing list of a booking also shows the debit notes to an agent that name this booking: number, shipment as printed, date, agent, amount, On SOA or Cancelled, with Open PDF, Edit, Cancel it and SOA. They count in All and Debit Note. Admins only: nothing is asked for anybody else, and the database gives these notes to Admins only (SQL 4043, 4049).
+
+**Live steps:** the website only.
+
+**Roll back:** revert the merge commit of `kr/119`.
+
 ## (waiting for approval) Remove an uploaded TDS declaration; TDS certificates compared with the invoice
 
 Built in Kin/Rks Dev (`kr/118`). RKS and Kinetic, freight forwarding and NVOCC.
