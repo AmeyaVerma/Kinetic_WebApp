@@ -12,7 +12,7 @@ import { rksPdfBlob, paginate } from '../src/lib/pdf/templates/RksDocument'
 import { FxLetterDocument } from '../src/lib/pdf/templates/FxLetterDocument'
 import { FxPaperDocument } from '../src/lib/pdf/templates/FxPaperDocument'
 import { RksReceiptDocument } from '../src/lib/pdf/templates/RksReceiptDocument'
-import { fedrexBillDoc, fedrexCompany, fedrexDrtNoc, fedrexInvoiceDoc, fedrexJobOrderDoc, fedrexNocDoc, fedrexNoteDoc, fedrexReceiptDoc, type FxCont, type FxInvoice, type FxLine } from '../src/lib/cfs/fedrexDoc'
+import { fedrexAdvanceDoc, fedrexLedgerDoc, fedrexNoticeDoc, fedrexBillDoc, fedrexCompany, fedrexDrtNoc, fedrexInvoiceDoc, fedrexJobOrderDoc, fedrexNocDoc, fedrexNoteDoc, fedrexReceiptDoc, type FxCont, type FxInvoice, type FxLine } from '../src/lib/cfs/fedrexDoc'
 
 const dir = process.argv[2] ?? '.'
 const fontDir = process.cwd().replace(/\\/g, '/') + '/public/fonts/'
@@ -85,4 +85,11 @@ void (async () => {
   await renderToFile(createElement(FxPaperDocument, { d: fedrexJobOrderDoc(jo, b(45), co, mswc, 'Sample Person'), f: fonts }) as never, `${dir}/8 Fedrex Job Order SAMPLE.pdf`)
   for (const [name, n, type] of [['9 Fedrex NOC to DRT SAMPLE', 3, 'DPD'], ['9b Fedrex NOC to DRT long SAMPLE', 60, 'Non-DPD']] as const)
     await renderToFile(createElement(FxLetterDocument, { d: fedrexDrtNoc({ ...noc, noc_no: 'NOC/DRT26-27/0001', valid_to: '2026-12-28' }, b(n).map((r, i) => (n > 3 && i === 4 ? { ...r, cargo: 'HAZ' } : r)), { jo_type: type, destuff: false }, co), f: fonts }) as never, `${dir}/${name}.pdf`)
+  const paper = async (name: string, d: Parameters<typeof FxPaperDocument>[0]['d']) => renderToFile(createElement(FxPaperDocument, { d, f: fonts }) as never, `${dir}/${name}.pdf`)
+  await paper('11 Fedrex Notice 30 days SAMPLE', fedrexNoticeDoc({ stage: 30, date: '2026-12-26', to: { label: 'To the importer', name: 'Sample Industries Pvt Ltd', lines: ['Plot 14, Sector 11, Navi Mumbai 400614'] }, by: 'Sample Person' }, jo, b(3).map((r) => ({ ...r, cfs_in_date: '2026-11-25', day: 32 })), co, mswc))
+  await paper('11b Fedrex Notice 90 days SAMPLE', fedrexNoticeDoc({ stage: 90, date: '2026-12-26', to: { label: 'To the shipping line', name: 'Sample Line', lines: [] }, by: 'Sample Person' }, jo, b(1).map((r) => ({ ...r, cfs_in_date: '2026-09-25', day: 93 })), co, mswc))
+  const adv = { id: 'a', adv_no: 'ADV/26-27/0001', kind: 'deposit' as const, of_id: null, customer_id: 'c', customer_name: 'SAMPLE CLEARING AGENCY PVT LTD', received_on: '2026-12-26', mode: 'NEFT/RTGS', reference: 'UTR SAMPLE000123', amount: 150000, bank_txn_id: null, advice_path: null, note: 'For January arrivals', voided_at: null, void_reason: null, created_by_name: 'Sample Person' }
+  const cu = { gstin: '27ABCDE1234F1Z5', address: 'Office 12, Sector 19, Vashi, Navi Mumbai, Maharashtra 400703' }
+  await paper('12 Fedrex Deposit receipt SAMPLE', fedrexAdvanceDoc(adv, null, cu, co)); await paper('12b Fedrex Refund voucher SAMPLE', fedrexAdvanceDoc({ ...adv, adv_no: 'REF/26-27/0001', kind: 'refund', amount: 50000 }, 'ADV/26-27/0001', cu, co))
+  await paper('13 Fedrex Statement of account SAMPLE', fedrexLedgerDoc({ name: 'SAMPLE CLEARING AGENCY PVT LTD', gstin: cu.gstin, from: '2026-04-01', to: '2026-12-26', opening: '0.00', rows: Array.from({ length: 34 }, (_, i) => [`${String(1 + (i % 28)).padStart(2, '0')}/12/2026`, i % 2 ? 'Receipt' : 'Tax invoice', i % 2 ? `UTR SAMPLE${100 + i}` : `FED/MSW26-27/08${10 + i}`, i % 2 ? 'NEFT/RTGS' : 'FTM-JO-0912', i % 2 ? '' : '35,400.00', i % 2 ? '35,400.00' : '', i % 2 ? '0.00' : '35,400.00 Dr']), debit: '6,01,800.00', credit: '6,01,800.00', closing: '0.00', meaning: 'Nothing is owed on either side.' }, co))
 })()
