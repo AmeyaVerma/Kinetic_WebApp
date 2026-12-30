@@ -2,7 +2,7 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
-## (waiting for approval) Finance: "Not closed in Zoho"
+## 30 Dec 2026: Finance: "Not closed in Zoho"
 
 Built in Kin/Rks Dev (`kr/109`). RKS, Kinetic and Fedrex.
 
