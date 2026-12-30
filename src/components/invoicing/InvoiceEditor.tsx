@@ -62,6 +62,7 @@ import { LineMenu } from './LineMenu'
 import { lineFromItem, newKey } from './lineFromItem'
 import { isOceanLine } from '../../lib/freightSell'
 import { useFreightOnInvoice } from './useFreightOnInvoice'
+import { useCertOnInvoice } from './useCertOnInvoice'
 import { checkInvoice, CheckedRest, FaultList, type InvoiceCheck } from './InvoiceFaults'
 import { LOOK_FIRST, newFormKey, notConfirmed, saveOnce } from '../../lib/saveOnce'
 import { clearLost } from '../../lib/connectionNote'
@@ -526,6 +527,12 @@ export function InvoiceEditor({
     lines, setLines, local: isLocalBill(billType), auto: !row && !invoiceId && (!prefillLines?.length || !!tookOut) && (pickBooking ? billPick === 'local' : billType === 'local' && (billPick === 'local' || hasLocal === false)), percentDiscount: pctDisc, zeroGst: isSezTreatment(party?.gstTreatment),
   })
 
+  // SQL 4064: the charge of a freight certificate made for the booking
+  const cc = useCertOnInvoice({
+    on: typed && !locked && canEdit && (coKind === 'rks' || coKind === 'kinetic') && (row ? row.doc_kind === 'Proforma' : !invoiceId), ffId: onFf, bookingId: onBk, partyId: party?.id ?? null, invoiceId: row?.id ?? null,
+    local: isLocalBill(billType), lines, setLines, zeroGst: isSezTreatment(party?.gstTreatment), percentDiscount: pctDisc,
+  })
+
   // Package 063: what looks wrong is said beside the field while it is typed, by the rules of the approvers' list. No pop-up (Siddharth, 28 Dec) and nothing is stopped.
   const tells = !locked && canEdit && coKind !== 'fedrex'
   const bank = useBankRate(date, tells && lines.some((l) => l.currency === 'USD'))
@@ -871,7 +878,7 @@ export function InvoiceEditor({
 
       {noteWrongParty && <p role="status" data-testid="note-wrong-party" className="rounded-btn border border-border bg-chip-customs-bg px-3 py-2 text-sm font-medium text-warning">This {row?.doc_kind.toLowerCase()} is made out to {row?.party_name ?? 'one customer'}, but invoice {agn?.erp_ref ?? agn?.invoice_no} is billed to {agn?.party_name ?? 'another'}. Check which one is right.</p>}
       {!locked && canEdit && (against || agn) && <NoteFromInvoice src={noteSrc} failed={noteSrcFailed} credit={isCredit} sell={fs.bring} note={noteLines} total={totals.grand} currency={currency} onAdd={(ls) => setLines((old) => [...old, ...ls.map((l) => ({ ...l, key: newKey() }))])} />}
-      {lc.strip}{fs.strip}
+      {lc.strip}{fs.strip}{cc.strip}
       {/* Mobile pass (Ameya, 20 Dec: "Rework it"): on a phone each line is a card with the same fields, the same inputs and the same sums as the
           laptop table below (which a phone no longer shows). Nothing about how a line is worked out changes. */}
       <ul className="space-y-3 md:hidden" data-testid="invoice-line-cards">
@@ -888,7 +895,7 @@ export function InvoiceEditor({
                 <span className="mt-1 text-[12px] text-muted">{i + 1}.</span>
                 <div className="min-w-0 flex-1">
                   {locked ? <p className="text-[14px] font-semibold text-heading">{l.name}</p> : <input aria-label="Item name on this invoice" title="Changes the name on this invoice only. The Invoice Items master is not changed." value={l.name} onChange={(e) => patch(l.key, { name: e.target.value })} className="w-full rounded-input border border-line bg-surface px-2 py-1 text-[14px] font-semibold text-heading focus:border-primary focus:outline-none" />}
-                  {zohoTag(l)}{renamed(l)}{lc.note(l)}{fs.note(l)}
+                  {zohoTag(l)}{renamed(l)}{lc.note(l)}{fs.note(l)}{cc.note(l)}
                 </div>
                 {!locked && lineMenu(l, i, true)}
                 {!locked && !fs.keeps(l) && <button type="button" aria-label={`Remove ${l.name || 'this line'}`} onClick={() => setLines((ls) => ls.filter((x) => x.key !== l.key))} className="flex h-11 w-11 shrink-0 items-center justify-center text-muted hover:text-accent-coral"><X size={16} /></button>}
@@ -945,7 +952,7 @@ export function InvoiceEditor({
                   <td className="px-2 py-2">
                     {/* 17 Dec (Siddharth): the item name can be changed for this invoice only; the Invoice Items master keeps its own name */}
                     {locked ? <p className="text-[13px] text-heading">{l.name}</p> : <input aria-label="Item name on this invoice" title="Changes the name on this invoice only. The Invoice Items master is not changed." value={l.name} onChange={(e) => patch(l.key, { name: e.target.value })} className="w-48 rounded-input border border-line bg-surface px-2 py-1 text-[13px] text-heading focus:border-primary focus:outline-none" />}
-                  {zohoTag(l)}{renamed(l)}{lc.note(l)}{fs.note(l)}
+                  {zohoTag(l)}{renamed(l)}{lc.note(l)}{fs.note(l)}{cc.note(l)}
                   </td>
                   <td className="px-2 py-2"><input aria-label={`Narration of ${l.name}`} disabled={locked} value={l.narration} onChange={(e) => patch(l.key, { narration: e.target.value })} className="w-36 rounded-full border border-line bg-surface px-3 py-1 text-xs focus:border-primary focus:outline-none disabled:bg-transparent" /></td>
                   <td className="px-2 py-2"><input data-qty={l.key} aria-label={`Quantity of ${l.name}`} disabled={locked || fs.fixedQty(l)} type="number" min={0} step="any" value={l.qty || ''} onChange={(e) => patch(l.key, { qty: num(e.target.value) })} className={input} style={fitWidth(l.qty, 4)} />{qtyNote(l)}</td>

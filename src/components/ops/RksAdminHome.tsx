@@ -1,3 +1,4 @@
+import { ProfitCards } from '../profit/ProfitCards'
 import { DocDropCard } from '../home/DocDropCard'
 import { LinkSuggestionsCard, useLinkSuggestions } from '../finance/LinkSuggestions'
 import { Siren } from 'lucide-react'
@@ -212,7 +213,7 @@ export function RksAdminHome(p: {
   const freightCard = <FreightNotRaisedCard data={freightDue} compact allTo={simple ? '/freight?view=freightdue' : undefined} />
   const [allArriving, setAllArriving] = useState(false)
 
-  const owed = p.owed
+  const owed = p.owed, approvalsNow = !mineSent && !!awaiting?.length
   return (
     <OpsPage title={`${greetingNow()}${p.first ? `, ${p.first}` : ''}`} sub={todayLongNow()}
       actions={p.kl ? p.kl.actions : <>
@@ -224,6 +225,8 @@ export function RksAdminHome(p: {
         {p.kl ? p.kl.hero : <RksHeroStrip ongoing={simple ? report : null} all={p.base?.bookings} live={live} ready={ready} underDetention={p.underDetention} below={{ arriving: show('week'), freeDays: show('containers') }} />}
       </InHero>
       <DocDropCard />
+      {/* siddharth, 30 Dec: the four profit cards, Admins only */}
+      {p.cards.admin && <ProfitCards />}
       {!!passes.rows?.some((x) => x.status === 'Open') && <Card title="Passed between colleagues"><div className="space-y-2 px-5 pb-4" data-testid="home-passes">{passes.rows.filter((x) => x.status === 'Open').map((x) => <PassLine key={x.id} p={x} withRef />)}</div></Card>}
       {/* at Kinetic too with the one Home: it is silent while Kinetic has no Zoho connection */}
       {!simple && (!p.kl || !!one) && <ZohoLateNote />}
@@ -302,28 +305,9 @@ export function RksAdminHome(p: {
           "Job order sent to CFS" is ticked. Hidden cards drop out and the rest share the row. */}
       {/* Siddharth, 22 Dec ("the cards are very messed up", for everyone): the cards sit by job under a heading, the same order on every login.
           What a login may not see drops out, an empty block is not drawn, and a card with nothing pending becomes one line (HomeSections). */}
-      {one?.cards}
-      <HomeSection id="sailing" title="Due before sailing" parts={[
-        noBl !== null && { key: 'nobl', n: noBl?.rows.length, done: noBl && !noBl.rows.length ? { text: 'HBL and MBL: all received', note: blLeftOut(noBl) || undefined } : null, node: <BlNotInCard data={noBl} /> },
-      ]} />
-      <HomeSection id="due" title="Due before arrival" parts={[
-        // Siddharth, 29 Dec: "show this card, in due before arrival section in home"
-        toMake !== null && { key: 'tomake', n: toMake?.length, done: toMake && !toMake.length ? { text: 'Sales invoices: made for every purchase' } : null, node: <SalesYetToMakeCard rows={toMake} /> },
-        one?.igm,
-        show('freight') && !freightTop && freightDue !== null && { key: 'freight', n: pendingOf(freightDue), done: allDone(freightDue, 'Freight invoices: all raised', 'booking'), node: freightCard },
-        show('odex') && odexDue !== null && { key: 'odex', n: pendingOf(odexDue), done: allDone(odexDue, 'Odex filing: all filed', 'sea import'), node: <OdexFilingCard data={odexDue} /> },
-        show('joborders') && jobOrders !== null && { key: 'jo', n: pendingOf(jobOrders), done: allDone(jobOrders, 'Job orders: all sent', 'Nhava Sheva import'), node: <JobOrdersCard data={jobOrders} /> },
-      ]} />
-      <HomeSection id="boxes" title="Containers" parts={[
-        offload !== null && { key: 'offload', wide: true, n: offload?.rows.length, done: offload && !offload.rows.length && !offload.noDates.length ? { text: 'Empty offloading: none waiting' } : null,
-          node: <EmptyOffloadCard data={offload} to={simple ? '/mnr-tracking' : '/reports?view=mnr&r=empty'} /> },
-        show('containers') && { key: 'containers', node: <Card title={one ? 'Freight containers at destination' : 'Containers at destination'} right={<a className="ops-link" href={one ? '/free-days?tab=tracking&which=freight' : '/mnr-tracking'}>MNR</a>}>
-          <SplitBar parts={parts} note={noFree ? `${plural(noFree, 'container')} here with free days not set, so their last day cannot be counted.` : undefined} />
-        </Card> },
-        show('pendency') && pendency !== null && { key: 'pendency', done: pendency && !pendency.atPort && !pendency.routes.length ? { text: 'ICD and port pendency: none', to: '/reports?view=mnr' } : null, node: <IcdPendencyCard data={pendency} /> },
-      ]} />
       <HomeSection id="money" title="Money" parts={[
-        awaiting !== null && !mineSent && { key: 'awaiting', n: awaiting?.length, done: awaiting && !awaiting.length ? { text: 'Invoices for approval: none waiting' } : null, node: <AwaitingApprovalCard rows={awaiting} /> },
+        // Siddharth, 30 Dec: "also need a Sell/buy not put in yet card for admins at home": the first card under the to-do list
+        rates !== null && { key: 'rates', n: rates?.length, done: rates && !rates.length ? { text: 'Buy, sell and freight terms: all entered' } : null, node: <RatesMissingCard rows={rates} to={simple ? '/freight' : undefined} /> },
         show('money') && { key: 'money', node: <Card title={<span className="inline-flex items-center gap-2">Customers owe us {p.cards.admin && <AdminOnly />}</span>} right={<a className="ops-link" href={simple ? '/finance/receivables' : '/accounts?tab=reports&iview=outstanding'}>Receivables</a>}>
           <div className="rkc-pad" data-testid="home-money-cards">
             <p className="text-[28px] font-bold leading-tight text-text">{owed === undefined ? '–' : owed === null ? '—' : inr(owed.inr)}</p>
@@ -341,13 +325,33 @@ export function RksAdminHome(p: {
             ...(p.collected ? [{ key: 'in', title: 'Collected this month', sub: `${plural(p.collected.n, 'payment')}, without the TDS`, count: p.collected.usd ? `${inr(p.collected.inr)} + $${Math.round(p.collected.usd).toLocaleString('en-US')}` : inr(p.collected.inr), tone: 'ok' as const, to: simple ? '/finance/reports/payments-received' : `/accounts?tab=reports&iview=received&from=${istDay(new Date()).slice(0, 7)}-01`, button: 'Open' }] : []),
           ]} empty="Nothing open." />
         </Card> },
-        rates !== null && { key: 'rates', n: rates?.length, done: rates && !rates.length ? { text: 'Buy, sell and freight terms: all entered' } : null, node: <RatesMissingCard rows={rates} to={simple ? '/freight' : undefined} /> },
         // Siddharth, 23 Dec: no exchange rate card on any Home; the $ button in the top bar has it (layout/FxButton)
-        show('zoho') && zoho !== null && { key: 'zoho', node: <ZohoNotBookedCard rows={zoho} compact /> },
+        // two short cards stand under each other, beside the two long ones
+        approvalsNow && show('zoho') && zoho !== null ? { key: 'short', n: awaiting!.length, node: <div className="flex flex-col gap-3 [&>*:last-child]:grow"><AwaitingApprovalCard rows={awaiting!} /><ZohoNotBookedCard rows={zoho} compact /></div> }
+          : show('zoho') && zoho !== null && { key: 'zoho', node: <ZohoNotBookedCard rows={zoho} compact /> },
+        !(approvalsNow && show('zoho') && zoho !== null) && awaiting !== null && !mineSent && { key: 'awaiting', n: awaiting?.length, done: awaiting && !awaiting.length ? { text: 'Invoices for approval: none waiting' } : null, node: <AwaitingApprovalCard rows={awaiting} /> },
+      ]} />
+      {one?.cards}
+      <HomeSection id="due" title="Due before sailing and arrival" lay="pairs" parts={[
+        noBl !== null && { key: 'nobl', n: noBl?.rows.length, done: noBl && !noBl.rows.length ? { text: 'HBL and MBL: all received', note: blLeftOut(noBl) || undefined } : null, node: (row) => <BlNotInCard data={noBl} wide={row} /> },
+        show('freight') && !freightTop && freightDue !== null && { key: 'freight', n: pendingOf(freightDue), done: allDone(freightDue, 'Freight invoices: all raised', 'booking'), node: freightCard },
+        one?.igm,
+        // Siddharth, 29 Dec: "show this card, in due before arrival section in home"
+        toMake !== null && { key: 'tomake', n: toMake?.length, done: toMake && !toMake.length ? { text: 'Sales invoices: made for every purchase' } : null, node: <SalesYetToMakeCard rows={toMake} /> },
+        show('odex') && odexDue !== null && { key: 'odex', n: pendingOf(odexDue), done: allDone(odexDue, 'Odex filing: all filed', 'sea import'), node: <OdexFilingCard data={odexDue} /> },
+        show('joborders') && jobOrders !== null && { key: 'jo', n: pendingOf(jobOrders), done: allDone(jobOrders, 'Job orders: all sent', 'Nhava Sheva import'), node: <JobOrdersCard data={jobOrders} /> },
+      ]} />
+      <HomeSection id="boxes" title="Containers" lay="side" parts={[
+        offload !== null && { key: 'offload', wide: true, n: offload?.rows.length, done: offload && !offload.rows.length && !offload.noDates.length ? { text: 'Empty offloading: none waiting' } : null,
+          node: <EmptyOffloadCard data={offload} to={simple ? '/mnr-tracking' : '/reports?view=mnr&r=empty'} /> },
+        show('containers') && { key: 'containers', node: <Card title={one ? 'Freight containers at destination' : 'Containers at destination'} right={<a className="ops-link" href={one ? '/free-days?tab=tracking&which=freight' : '/mnr-tracking'}>MNR</a>}>
+          <SplitBar parts={parts} note={noFree ? `${plural(noFree, 'container')} here with free days not set, so their last day cannot be counted.` : undefined} />
+        </Card> },
+        show('pendency') && pendency !== null && { key: 'pendency', done: pendency && !pendency.atPort && !pendency.routes.length ? { text: 'ICD and port pendency: none', to: '/reports?view=mnr' } : null, node: <IcdPendencyCard data={pendency} /> },
       ]} />
       <HomeSection id="data" title="Fix the data" parts={[
         show('missing') && { key: 'missing', done: meters && meters.every((m) => !m.n) ? { text: 'Open bookings: nothing missing' } : null, node: <Card title="Missing on open bookings" right={freightList ? <a className="ops-link" href="/freight?view=open">Bookings</a> : undefined}>
-          <div data-testid="home-missing" className="md:[&_.rkc-meters]:grid md:[&_.rkc-meters]:grid-cols-3 md:[&_.rkc-meters]:gap-x-8"><Meters rows={meters} /></div>
+          <div data-testid="home-missing" className="md:[&_.rkc-meters]:grid md:[&_.rkc-meters]:grid-cols-3 md:[&_.rkc-meters]:gap-x-8 md:[&_.rkc-meters>li]:!border-t-0"><Meters rows={meters} /></div>
         </Card> },
       ]} />
     </OpsPage>

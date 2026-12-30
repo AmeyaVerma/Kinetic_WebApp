@@ -692,7 +692,7 @@ export async function ownerFigures(q: FinanceQuery, today: string): Promise<Owne
   const rks = featureOn('freight_profit'), one = featureOn('owed_one_figure'), nv = nvocc()
   return [
     { key: 'gp', label: rks ? "Month's profit" : "Month's GP", hint: rks ? 'Bookings with every invoice in, by profit month. The same figures as Company report, Profit.' + (nv ? ' NVOCC bookings by the month of sailing, less empty moves.' : '') : 'Issued Tax Invoices, Debit and Credit Notes less bills matched in Zoho, by profit month.', feed: pick("This month's GP", (o) => o.gp) },
-    { key: 'net_profit', label: 'Net profit', hint: 'Zoho Books Profit and Loss for this month, against last month.', feed: netProfit },
+    { key: 'net_profit', label: rks ? 'Net profit in Zoho' : 'Net profit', hint: 'Zoho Books Profit and Loss for this month, against last month.', feed: netProfit },
     { key: 'bank_balance', label: 'Bank balance', hint: 'All active bank accounts as Zoho Books shows them now. Each currency kept apart.', feed: bank },
     { key: 'overdue_receivables', label: 'Overdue receivables', hint: one ? 'Tax invoices, unpaid proformas and older invoices in Zoho only, past their due date.' : 'Issued Tax Invoices and Debit Notes past due and not paid, at the invoice day\'s rate. Against the end of last month.', feed: overdue },
     { key: 'payables_due_week', label: 'Payables due this week', hint: 'Open vendor bills falling due in the next 7 days. Against the same week last month.', feed: pick('Payables due this week', (o) => o.payablesDueWeek) },

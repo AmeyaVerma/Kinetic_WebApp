@@ -8,10 +8,11 @@ import type { Party } from '../../lib/types'
 import { openInTab } from '../../lib/openFile'
 import { supabase } from '../../lib/supabaseClient'
 import { PartyKycCard } from '../kyc/PartyKycCard'
+import { FactoryBondCard } from './FactoryBondCard'
 import { RemovedPapers } from './RemovedPapers'
 import { askText } from '../ui/askText'
 import { useAccess } from '../../lib/access'
-import { useFfKind } from '../../lib/company'
+import { useCompanyKind, useFfKind } from '../../lib/company'
 import { useCurrentUser } from '../../store/useAuthStore'
 import { kycChanged } from '../../lib/partyKyc'
 
@@ -54,7 +55,7 @@ export function PartyDocumentsSection({ party, actor, canEdit = true }: { party:
   }
 
   // F137 (SQL 3400), RKS: a paper comes off with a reason and can be put back. Your own, or with the Remove right; the database checks again
-  const rks = useFfKind() === 'rks', access = useAccess(), me = useCurrentUser()
+  const kinetic = useCompanyKind() === 'kinetic', rks = useFfKind() === 'rks', access = useAccess(), me = useCurrentUser()
   const [version, setVersion] = useState(0)
   const mayRemove = (by: string | null | undefined) => rks && canEdit && (String(me?.role) === 'admin' || access.can('rb.documents.remove.use') || (!!by && by === me?.name))
   const papersChanged = async () => { setVersion((n) => n + 1); kycChanged(party.id); await fetchPartyChildren(party.id) }
@@ -75,6 +76,7 @@ export function PartyDocumentsSection({ party, actor, canEdit = true }: { party:
     <div className="space-y-5">
     {/* 1500 (change 1): the KYC checklist by firm type sits above the free document list */}
     <PartyKycCard key={version} partyId={party.id} actor={actor} canEdit={canEdit} />
+    {kinetic && <FactoryBondCard party={party} canEdit={canEdit} />}
     <Card>
       <CardHeader title="Document Space" />
       <div className="grid grid-cols-1 gap-3 px-5 pb-3 sm:grid-cols-[auto_1fr_auto] sm:items-end">

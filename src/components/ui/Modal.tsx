@@ -15,10 +15,12 @@ interface Props {
   wide?: boolean
   /** Something was typed here: Esc, the cross and a press beside the window ask before it closes. A Cancel button of the form asks with mayClose (lib/leaveGuard). */
   changed?: boolean
+  /** It cannot be closed yet: no cross, and Esc or a press beside it does nothing. What is inside says what has to be done first. */
+  locked?: boolean
 }
 
-export function Modal({ open, onClose: closeNow, title, subtitle, children, footer, wide, changed = false }: Props) {
-  const onClose = useCallback(() => { if (mayClose(changed)) closeNow() }, [changed, closeNow])
+export function Modal({ open, onClose: closeNow, title, subtitle, children, footer, wide, changed = false, locked = false }: Props) {
+  const onClose = useCallback(() => { if (!locked && mayClose(changed)) closeNow() }, [changed, closeNow, locked])
   useLeaveGuard(open && changed)
   const box = useRef<HTMLDivElement>(null)
   // A1 (26 Dec): the keyboard goes into the window, Tab stays in it, closing gives the focus back to what opened it. Fedrex too since fr/006.
@@ -48,13 +50,13 @@ export function Modal({ open, onClose: closeNow, title, subtitle, children, foot
             <h3 className="text-base font-semibold">{title}</h3>
             {subtitle && <p className="mt-0.5 text-xs text-muted">{subtitle}</p>}
           </div>
-          <button
+          {!locked && <button
             onClick={onClose}
             aria-label="Close"
             className="flex h-8 w-8 items-center justify-center rounded-full max-md:h-11 max-md:w-11 text-[var(--icon)] hover:bg-surface-2"
           >
             <X size={16} />
-          </button>
+          </button>}
         </div>
         <div className="flex-1 overflow-y-auto px-6 py-4 max-md:px-4">{children}</div>
         {footer && <div className="flex justify-end gap-2 border-t border-line px-6 py-4 max-md:px-4 max-md:pb-[calc(1rem+env(safe-area-inset-bottom))]">{footer}</div>}

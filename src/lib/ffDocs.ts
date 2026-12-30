@@ -9,7 +9,7 @@ import { amountInWords, money } from './invoiceCalc'
 import { companyKindFrom, ffRulesOn } from './company'
 import { featureOn } from './features'
 import { freightFromSell, type CertLine, type SellRow } from './docFiling'
-import { certificateWords, containersHeading, fmt3, num, totalsOf } from './ffDocMath'
+import { boxSize, containersHeading, rateWords, fmt3, totalsOf } from './ffDocMath'
 import { ROLE_LABELS } from './rbac'
 import { fakeProblem, uploadProblem } from './uploadRules'
 import type { FfShipment } from './types'
@@ -383,24 +383,26 @@ export async function certFreight(f: FfShipment): Promise<{ lines: CertLine[]; o
   return { lines: freightFromSell(rows, routeOf(f)), other: rows.find((r) => r.currency !== 'USD')?.currency ?? null }
 }
 
+/** A freight line as the certificate has it: the rate per container, no quantity and no amount. */
+const perBox = (r: { description: string; basis: string; currency: string; rate: string }) => ({ description: r.description, basis: r.basis, currency: r.currency, rate: r.rate })
+
 export async function buildFcPayload(f: FfShipment): Promise<Omit<FcPayload, 'number' | 'issue_date' | 'issued_by' | 'issued_at' | 'revision' | 'revision_label' | 'company'>> {
   const [shipper, consignee, containers, onBoard, rates] = await Promise.all([
     loadParty(f.shipperPartyId), loadParty(f.consigneePartyId ?? f.bookingPartyId),
     f.dbId ? loadContainers(f.dbId) : Promise.resolve([]),
     f.dbId ? stepDate(f.dbId, f.bookingType === 'Import' ? 'imp_on_board' : 'exp_sailed') : Promise.resolve(null),
-    f.dbId ? supabase.from('ff_rate_lines').select('item_name, quantity, unit, currency, sell_rate, amount').eq('ff_shipment_id', f.dbId).ilike('item_name', '%ocean freight%') : Promise.resolve({ data: [] }),
+    f.dbId ? supabase.from('ff_rate_lines').select('item_name, unit, currency, sell_rate').eq('ff_shipment_id', f.dbId).ilike('item_name', '%ocean freight%') : Promise.resolve({ data: [] }),
   ])
-  const cs = containers.map((c) => ({ no: c.container_no ?? '', size: c.size_type ?? '' }))
+  const cs = containers.map((c) => ({ no: c.container_no ?? '', size: boxSize(c.size_type) }))
   const sizes = new Set(cs.map((c) => c.size.trim()).filter(Boolean))
-  const freight = (((rates as { data: { item_name: string; quantity: number; unit: string; currency: string; sell_rate: number; amount: number }[] | null }).data) ?? []).filter((r) => r.currency === 'USD' && (!featureOn('freight_certificate') || Number(r.sell_rate) > 0)).map((r) => ({ // never a line of 0; the Freight Certificate is always in USD (C8): an ocean freight line in another currency does not appear on it
-    description: `Ocean freight, ${titleCase(f.portOfLoading || f.origin || '')} to ${titleCase(f.destination || '')}`,
-    // "Per 20' container": the size without its type letters (GP, HC ...)
-    basis: sizes.size === 1 ? `Per ${Array.from(sizes)[0].replace(/\s*[A-Za-z]{2}$/, '')} container` : r.unit ? `Per ${r.unit.toLowerCase()}` : 'Per container',
-    qty: String(r.quantity), currency: r.currency, rate: money(Number(r.sell_rate)), amount: money(Number(r.amount)),
-  }))
-  if (!freight.length) freight.push(...(await certFreight(f)).lines)
-  const cur = 'USD'
-  const total = freight.reduce((a, r) => a + num(r.amount), 0)
+  // the Sell the Admins entered comes first; a line typed in Rates only where there is none, and only a rate per container (never a lump sum, never 0)
+  const sell = (await certFreight(f)).lines
+  const freight = sell.length ? sell.map(perBox) : (((rates as { data: { item_name: string; unit: string; currency: string; sell_rate: number }[] | null }).data) ?? [])
+    .filter((r) => r.currency === 'USD' && /cont|box|\b[24]0/i.test(r.unit ?? '') && (!featureOn('freight_certificate') || Number(r.sell_rate) > 0)).map((r) => ({
+      description: `Ocean freight, ${titleCase(f.portOfLoading || f.origin || '')} to ${titleCase(f.destination || '')}`,
+      // "Per 20' container": the size without its type letters (GP, HC ...)
+      basis: sizes.size === 1 ? `Per ${Array.from(sizes)[0].replace(/\s*[A-Za-z]{2}$/, '')} container` : 'Per container', currency: r.currency, rate: money(Number(r.sell_rate)),
+    }))
   // a day still to come is a plan, not "shipped on board": it stays blank and the window says so
   const blDate = f.blDate || (onBoard && onBoard <= datePart(new Date().toISOString()) ? onBoard : '')
   return {
@@ -416,15 +418,15 @@ export async function buildFcPayload(f: FfShipment): Promise<Omit<FcPayload, 'nu
     containers_heading: containersHeading(cs),
     freight,
     terms: f.mblFreightTerms || f.hblFreightTerms || '',
-    total: money(total), currency: cur,
-    words: total > 0 ? certificateWords(amountInWords(total, cur)) : '',
+    currency: 'USD', words: rateWords(freight, amountInWords),
   }
 }
 
 /** Recompute the parts of a payload that depend on other parts after the form edits them. */
 export function refreshFc(p: Omit<FcPayload, 'number' | 'issue_date' | 'issued_by' | 'issued_at' | 'revision' | 'revision_label' | 'company'>) {
-  const total = p.freight.reduce((a, r) => a + num(r.amount), 0)
-  return { ...p, containers_heading: containersHeading(p.containers), total: money(total), currency: 'USD', words: total > 0 ? certificateWords(amountInWords(total, 'USD')) : '' }
+  // a draft or an older certificate may still hold a quantity, an amount and a total: they are left behind
+  const { total: _total, ...rest } = p as typeof p & { total?: string }, freight = p.freight.map(perBox)
+  return { ...rest, freight, containers_heading: containersHeading(p.containers), currency: 'USD', words: rateWords(freight, amountInWords) }
 }
 
 // ── issuing ───────────────────────────────────────────────────────────────────────────────────────
@@ -459,9 +461,9 @@ export function commonFields(ns: NumberState, company: CompanyBlock) {
 }
 
 /** Builds the PDF in the browser from a payload. */
-export async function renderPdf(kind: DocKind, payload: CanPayload | FcPayload | GenPayload, logoUrl: string | null): Promise<Blob> {
-  const [{ pdf }, { createElement }, { CanDocument, FreightCertDocument, GenericDocument }, { loadInvoiceFonts }] = await Promise.all([
-    import('@react-pdf/renderer'), import('react'), import('./pdf/templates/RksDocuments'), import('./pdf/templates/InvoiceDocument'),
+export async function renderPdf(kind: DocKind, payload: CanPayload | FcPayload | GenPayload, logoUrl: string | null, /** a freight certificate: the spot for our signature, or where it will come */ sign?: 'spot' | 'say'): Promise<Blob> {
+  const [{ pdf }, { createElement }, { CanDocument, GenericDocument }, { loadInvoiceFonts }, { FreightCertDocument }] = await Promise.all([
+    import('@react-pdf/renderer'), import('react'), import('./pdf/templates/RksDocuments'), import('./pdf/templates/InvoiceDocument'), import('./pdf/templates/FreightCertDocument'),
   ])
   const fonts = await loadInvoiceFonts()
   if (kind === 'CAN') {
@@ -469,13 +471,13 @@ export async function renderPdf(kind: DocKind, payload: CanPayload | FcPayload |
     const { withRepeatedHeadings } = await import('./pdf/templates/docKit')
     return withRepeatedHeadings((lay) => pdf(createElement(CanDocument, { p: payload as CanPayload, f: fonts, logo: logoUrl, lay }) as never).toBlob())
   }
-  if (kind === 'FREIGHT_CERT') return pdf(createElement(FreightCertDocument, { p: payload as FcPayload, f: fonts, logo: logoUrl }) as never).toBlob()
+  if (kind === 'FREIGHT_CERT') return pdf(createElement(FreightCertDocument, { p: payload as FcPayload, f: fonts, logo: logoUrl, sign }) as never).toBlob()
   const { specOfGeneric } = await import('./docSpec')
   return pdf(createElement(GenericDocument, { spec: specOfGeneric(payload as GenPayload), f: fonts, logo: logoUrl }) as never).toBlob()
 }
 
 /** Stores the PDF and takes the number in one go (the database function rolls the number back if anything fails). */
-export async function issueDocument(f: FfShipment, kind: DocKind, payload: CanPayload | FcPayload | GenPayload, blob: Blob): Promise<{ number: string } | { error: string }> {
+export async function issueDocument(f: FfShipment, kind: DocKind, payload: CanPayload | FcPayload | GenPayload, blob: Blob): Promise<{ number: string; path: string } | { error: string }> {
   const slotFolder = kind
   // file name: booking no. + document type + version
   const fileName = `${f.ref.replace(/[^A-Za-z0-9]+/g, '-')}_${kind}_v${payload.revision + 1}.pdf`
@@ -486,7 +488,7 @@ export async function issueDocument(f: FfShipment, kind: DocKind, payload: CanPa
     p_ff: f.dbId, p_kind: kind, p_expected: payload.number, p_revision: payload.revision, p_payload: payload, p_path: path, p_name: fileName, p_size: blob.size,
   })
   if (error) return { error: error.message }
-  return { number: String(data) }
+  return { number: String(data), path }
 }
 
 export { containersHeading, totalsOf }

@@ -1,3 +1,4 @@
+import { isCertLine } from '../../lib/freightSell'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { supabase } from '../../lib/supabaseClient'
 import { Button } from '../ui/Button'
@@ -35,7 +36,9 @@ export function useLocalOnInvoice({ on, ffId, bookingId, partyId, date, currency
   const mine = useRef<Map<string, string>>(new Map()) // the lines filled by itself, as they were put in
   const list = useRef(lines); list.current = lines
   const place = on && !!partyId && (ffId || bookingId)
-  const untouched = (ls: EditorLine[]) => ls.length === mine.current.size && ls.every((l) => mine.current.get(l.key) === sig(l))
+  // the freight certificate's charge stands on its own (useCertOnInvoice): it neither counts here nor goes with these lines
+  const rest = (ls: EditorLine[]) => ls.filter((l) => !isCertLine(l.name)), cert = (ls: EditorLine[]) => ls.filter((l) => isCertLine(l.name))
+  const untouched = (all: EditorLine[]) => { const ls = rest(all); return ls.length === mine.current.size && ls.every((l) => mine.current.get(l.key) === sig(l)) }
 
   const get = useCallback(async (have: EditorLine[]) => {
     const { data, error } = await supabase.rpc('lc_for_invoice', { p_ff: ffId, p_booking: ffId ? null : bookingId, p_party: partyId, p_date: date || null, p_invoice: invoiceId, p_have: have.map((l) => ({ item_id: l.itemId, name: l.name, uom: l.uom, qty: l.qty, rate: l.rate, currency: l.currency })) })
@@ -49,11 +52,11 @@ export function useLocalOnInvoice({ on, ffId, bookingId, partyId, date, currency
   // by itself: only a new Local invoice with no lines, or with the lines it filled before and nobody changed (another customer or date)
   const autoNow = !!place && auto && local && currency === 'INR'
   useEffect(() => {
-    if (!autoNow || !(list.current.length === 0 || (mine.current.size > 0 && untouched(list.current)))) return
+    if (!autoNow || !(rest(list.current).length === 0 || (mine.current.size > 0 && untouched(list.current)))) return
     let live = true
     void get([]).then((f) => {
-      if (!live || !f || !(list.current.length === 0 || (mine.current.size > 0 && untouched(list.current)))) return
-      setFill(f); const add = asLines(f); mine.current = new Map(add.map((l) => [l.key, sig(l)])); setLines(() => add)
+      if (!live || !f || !(rest(list.current).length === 0 || (mine.current.size > 0 && untouched(list.current)))) return
+      setFill(f); const add = rest(asLines(f)); mine.current = new Map(add.map((l) => [l.key, sig(l)])); setLines((ls) => [...add, ...cert(ls)])
     })
     return () => { live = false }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -62,13 +65,13 @@ export function useLocalOnInvoice({ on, ffId, bookingId, partyId, date, currency
   useEffect(() => {
     // not asked of `auto`: it is already false by then, the type being Freight
     if (local || !mine.current.size || !untouched(list.current)) return
-    mine.current = new Map(); setFill(null); setLines(() => [])
+    mine.current = new Map(); setFill(null); setLines(cert)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [local])
   const byButton = async () => {
     const f = await get(lines); if (!f) return
-    setFill(f); const add = asLines(f)
-    if (add.length) setLines((ls) => { if (!ls.length) mine.current = new Map(add.map((l) => [l.key, sig(l)])); return [...ls, ...add] })
+    setFill(f); const add = rest(asLines(f))
+    if (add.length) setLines((ls) => { if (!rest(ls).length) mine.current = new Map(add.map((l) => [l.key, sig(l)])); return [...ls, ...add] })
   }
 
   // the check, half a second after the typing stops

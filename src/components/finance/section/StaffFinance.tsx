@@ -1,3 +1,4 @@
+import { ProfitCards } from '../../profit/ProfitCards'
 import { useBackState } from '../../../lib/backState'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
@@ -17,6 +18,8 @@ import { heldWords, customersOwe, type CustomersOwe } from '../../../lib/custome
 import { OWED_WORD } from '../../../lib/companyReport'
 import { ZohoLateCard } from './ZohoLateCard'
 import { ZohoOpenCard } from './ZohoOpenCard'
+import { ZohoNotClosedCard } from './ZohoNotClosedCard'
+import { YearLedgerCard } from '../../yearEnd/YearLedgers'
 import { PaidNoBankCard } from './PaidNoBankCard'
 import { MetricCard } from '../../ui/MetricCard'
 import { AdminOnlyTag } from '../../ui/AdminOnlyTag'
@@ -232,6 +235,9 @@ export function FinanceOverview() {
         </div>
       </section>
 
+      {/* siddharth, 30 Dec: ocean freight, gross, net and profit after tax, Admins only */}
+      <ProfitCards />
+
       {/* card review (20 Dec): bank lines still to match in Zoho; opens the Bank page on those lines */}
       {seeBank && bank !== null && (
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -241,6 +247,10 @@ export function FinanceOverview() {
         </div>
       )}
 
+      {/* kr/109: everything not closed in Zoho, with its list */}
+      {!simple && <ZohoNotClosedCard />}
+      {/* kr/110: every customer's ledger at the year end */}
+      {!simple && <YearLedgerCard />}
       {/* 2100: what is not booked in Zoho on time; a click opens the list */}
       {(seeSales || seeBuy) && !simple && <ZohoLateCard feed={late} seeInvoices={seeSales} seeBuys={seeBuy} />}
 

@@ -71,6 +71,7 @@ export function nvDoTurn(needs: NvNeed[], o: { issued: boolean; held?: boolean; 
   if (left.some((n) => n.key.startsWith('note:'))) return { who: 'admin', text: 'yes to the credit note', act: 'open' }
   if (has('agent')) return { who: 'agent', text: 'confirm the collection', act: 'open' }
   if (has('hbl')) return { who: 'documents', text: 'get the original House BL back', act: 'upload' }
+  if (has('bond')) return { who: 'documents', text: "get the consignee's factory bond", act: 'open' }
   if (has('line_do')) return { who: 'documents', text: "get the line's DO", act: 'upload' }
   if (left.length) return { who: left[0].part === 'money' ? 'accounts' : 'documents', text: left[0].label.toLowerCase(), act: 'open' }
   if (o.arriving) return { who: 'documents', text: 'mark it arrived first', act: 'open' }

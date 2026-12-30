@@ -1,19 +1,20 @@
-import { useRef, useState, type DragEvent } from 'react'
+import { useEffect, useRef, useState, type DragEvent } from 'react'
 import { FileUp } from 'lucide-react'
 import type { Booking } from '../../../lib/types'
 import { supabase } from '../../../lib/supabaseClient'
 import { fmtDateTime } from '../../../lib/dates'
 import { useDataStore } from '../../../store/useDataStore'
-import { wordsAgainst, type SiItem } from '../../../lib/siRead'
+import { wordsAgainst, type SiFilled, type SiItem } from '../../../lib/siRead'
 import { ReasonPop } from './parts'
+import { SiFillPop } from './SiFillPop'
 import { useFeature } from '../../../lib/features'
 import type { SiCompare, SiData } from './useSi'
 import type { KlBlRow } from './useKlBl'
 
-const one = (t: string) => t.split('\n').map((l) => l.trim()).filter(Boolean).join(', ')
+export const one = (t: string) => t.split('\n').map((l) => l.trim()).filter(Boolean).join(', ')
 
 /** A text, with what the other side does not have in heavy type. */
-const Words = ({ a, b }: { a: string; b: string }) => <>{a ? wordsAgainst(a, b).map((w, n) => <span key={n}>{n > 0 && ' '}{w.other ? <b className="font-bold text-text underline decoration-2 underline-offset-2">{w.word}</b> : w.word}</span>) : 'Empty'}</>
+export const Words = ({ a, b }: { a: string; b: string }) => <>{a ? wordsAgainst(a, b).map((w, n) => <span key={n}>{n > 0 && ' '}{w.other ? <b className="font-bold text-text underline decoration-2 underline-offset-2">{w.word}</b> : w.word}</span>) : 'Empty'}</>
 
 /** One box that is not the same: what each side says. The buttons stand after it, on the BL maker only. */
 export function SiDiff({ i, children }: { i: SiItem; children?: React.ReactNode }) {
@@ -33,16 +34,19 @@ export function SiDiff({ i, children }: { i: SiItem; children?: React.ReactNode 
 
 /**
  * "SI from customer", before the steps: put it up by a button or by dropping it, see whose it is and which one counts, and what differs from the BL as it is typed now. "Use the SI" puts one box
- * on the BL, through the same typing as a key press; "Correct as it is" keeps a short word instead. Nothing is filled by itself, and nothing here stops an issue.
+ * on the BL, through the same typing as a key press; "Correct as it is" keeps a short word instead. "Fill the BL from the SI" shows all of the customer's details first and puts the ticked ones in
+ * with one press; it opens by itself once an SI put up here is read. Nothing here stops an issue.
  */
-export function SiCard({ booking, row, houses, si, cmp, canWrite, me, onUse, onView, settings }: {
+export function SiCard({ booking, row, houses, si, cmp, canWrite, me, onUse, fill, onFill, onView, settings }: {
   booking: Booking; row: KlBlRow; /** the live House BLs of the booking */ houses: KlBlRow[]; si: SiData; cmp: SiCompare | null; canWrite: boolean; me: string
-  /** puts one box on the BL; answers how to take it back */ onUse: (i: SiItem) => (() => void) | null; /** opens the SI where the preview is */ onView: () => void; settings: string
+  /** puts one box on the BL; answers how to take it back */ onUse: (i: SiItem) => (() => void) | null; /** what the whole SI would put in */ fill: (skip: ReadonlySet<string>) => SiFilled | null; /** puts it in; answers how to take it back */ onFill: (f: SiFilled) => () => void; /** opens the SI where the preview is */ onView: () => void; settings: string
 }) {
   const pick = useRef<HTMLInputElement>(null), [over, setOver] = useState(false), [busy, setBusy] = useState(''), [err, setErr] = useState(''), [say, setSay] = useState<{ text: string; undo?: () => void } | null>(null)
-  const [mark, setMark] = useState<SiItem | null>(null), [all, setAll] = useState(false), [ask, setAsk] = useState<File | null>(null)
+  const [mark, setMark] = useState<SiItem | null>(null), [all, setAll] = useState(false), [ask, setAsk] = useState<File | null>(null), [pop, setPop] = useState<'' | 'wait' | 'open'>('')
   const upload = useDataStore((s) => s.uploadDocumentFile), keepRules = useFeature('file_rules')
   const draft = row.status === 'Draft', f = si.file, may = canWrite && draft
+  // an SI put up here: as soon as it is read, what it would put on the BL is shown
+  useEffect(() => { if (pop === 'wait' && cmp && !si.reading) setPop(fill(new Set())?.rows.length ? 'open' : '') }, [pop, cmp, si.reading, fill])
   if (!si.on || row.role !== 'House' || (!f && !may)) return null
 
   const put = async (file: File, only: string | null) => {
@@ -51,7 +55,7 @@ export function SiCard({ booking, row, houses, si, cmp, canWrite, me, onUse, onV
     if (e.error) { setBusy(''); setErr(e.error); return }
     const list = await si.reload()
     if (only) { const mine = list?.files.find((x) => x.source === 'staff'); const { error } = mine ? await supabase.rpc('kl_si_belongs', { p_file: mine.id, p_bl: only }) : { error: { message: 'It is saved for all BLs of the booking.' } }; if (error) setErr(error.message); await si.reload() }
-    setBusy(''); setSay({ text: `${file.name} is saved with the booking's documents${keepRules && si.file ? '. The older one stays there too' : ''}.` })
+    setBusy(''); setPop('wait'); setSay({ text: `${file.name} is saved with the booking's documents${keepRules && si.file ? '. The older one stays there too' : ''}.` })
   }
   const take = async (file: File | undefined) => {
     if (pick.current) pick.current.value = ''
@@ -80,13 +84,14 @@ export function SiCard({ booking, row, houses, si, cmp, canWrite, me, onUse, onV
   if (!f) return (
     <section aria-label="SI from customer" data-testid="si-card" className={`blm-card blm-drop ${over ? 'is-over' : ''}`} {...hover}>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <div className="min-w-0 flex-1"><h2 className="text-[15px] font-semibold text-text">SI from customer</h2><p className="text-[13px] text-text-muted">Drop it here to compare it with this BL. PDF, photo, Word or Excel, up to 15 MB.</p></div>
+        <div className="min-w-0 flex-1"><h2 className="text-[15px] font-semibold text-text">SI from customer</h2><p className="text-[13px] text-text-muted">Drop it here and its details go on this BL; our clauses stay. PDF, photo, Word or Excel, up to 15 MB.</p></div>
         {chooser}{btn('Choose file')}
       </div>
       <div className="mt-2 space-y-2 empty:hidden">{said}{whose}</div>
     </section>
   )
 
+  const can = may ? fill(new Set())?.rows.length ?? 0 : 0
   const s = cmp?.sum, open = s?.open ?? [], shown = all ? open : open.slice(0, 4)
   return (
     <section aria-label="SI from customer" data-testid="si-card" className={`blm-card blm-drop ${over ? 'is-over' : ''}`} {...(may ? hover : {})}>
@@ -98,7 +103,7 @@ export function SiCard({ booking, row, houses, si, cmp, canWrite, me, onUse, onV
         {houses.length > 1 && (may
           ? <label className="flex items-center gap-2 text-[13px] text-text-2">For<select className="blm-in !w-auto !py-1.5" style={{ fontFamily: 'inherit' }} value={f.bl_id ? 'one' : 'all'} onChange={async (e) => { const { error } = await supabase.rpc('kl_si_belongs', { p_file: f.id, p_bl: e.target.value === 'one' ? row.id : null }); setErr(error?.message ?? ''); await si.reload() }}><option value="all">All BLs</option><option value="one">This BL</option></select></label>
           : <p className="text-[13px] text-text-2">{f.bl_id ? 'For this BL' : 'For all BLs'}</p>)}
-        <div className="flex flex-wrap gap-2"><button type="button" className="blm-btn" onClick={onView}>See the SI</button>{may && <>{chooser}{btn('Newer SI')}</>}</div>
+        <div className="flex flex-wrap gap-2">{can > 0 && <button type="button" className="blm-btn is-main" disabled={!!busy || !!si.reading} onClick={() => setPop('open')}>Fill the BL from the SI</button>}<button type="button" className="blm-btn" onClick={onView}>See the SI</button>{may && <>{chooser}{btn('Newer SI')}</>}</div>
       </div>
       <div className="mt-2 space-y-2 empty:hidden">{said}{whose}{si.err && <p role="alert" className="text-[13.5px] text-danger">{si.err} <button type="button" className="blm-link" onClick={si.again}>Try again</button></p>}</div>
       {s && (
@@ -114,6 +119,7 @@ export function SiCard({ booking, row, houses, si, cmp, canWrite, me, onUse, onV
           {s.same.length > 0 && <p className="mt-1 text-text-muted">Same: {s.same.map((i) => i.name).join(', ')}.</p>}
         </div>
       )}
+      {pop === 'open' && may && <SiFillPop name={f.name} fill={fill} left={[...open, ...(s?.unread ?? [])]} onClose={() => setPop('')} onPut={(x) => { const undo = onFill(x); setPop(''); setSay({ text: `Taken from the SI: ${x.rows.map((i) => i.name).join(', ')}. Our clauses are as they were.`, undo }) }} />}
       {mark && <ReasonPop title={`${mark.name} is correct as it is`} note={`SI: ${one(mark.si) || 'empty'}. BL: ${one(mark.bl) || 'empty'}. It is asked again if either of them changes.`} button="Correct as it is" word="Why" placeholder="For example: customer confirmed by phone" onClose={() => setMark(null)}
         run={async (word) => { const { error } = await supabase.rpc('kl_si_mark', { p_bl: row.id, p_box: mark.key, p_si: mark.si, p_bl_text: mark.bl, p_word: word }); if (!error) await si.reload(); return error?.message ?? null }} />}
     </section>

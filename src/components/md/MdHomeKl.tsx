@@ -1,4 +1,5 @@
 import { DocDropCard } from '../home/DocDropCard'
+import { ProfitCards } from '../profit/ProfitCards'
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { inrShort, type Report } from '../../lib/companyReport'
@@ -51,6 +52,7 @@ function Page({ report, mis, failed }: { report?: Report; mis?: ReturnType<typeo
         ]} />
       </InHero>
       <DocDropCard />
+      <ProfitCards />
       {failed && <p className="ops-err" role="alert">The figures of the month could not be read just now. Reload to try again.</p>}
       {parts.includes('agents') && <AgentDueNote compact />}
       <div className="m-stagger grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3" data-testid="md-first-row">
@@ -97,8 +99,8 @@ export function RatesCard({ kl = true, report }: { /** false = RKS, which has no
   // the MD view's freight list finds the missing rates in the Company report (SimpleBookings), so its figure is counted there too
   const ff = simple ? report && ratesMissing(report).filter((r) => !r.ship.nv).length : miss?.filter((r) => r.kind !== 'nvocc').length
   const rows: GoRow[] = [...(miss === null ? [] : [
-    ...(kl ? [{ key: 'nv', title: 'NVOCC without sell or slot cost', n: nv, to: '/nvocc?show=rates', bad: true }] : []), { key: 'ff', title: kl ? 'Freight without sell or buy' : 'Buy, sell or freight terms missing', n: ff, to: simple ? '/freight?view=rates' : focusLink('rates'), bad: true }])]
-  return <Card title="Rates to fill" right={<Link className="ops-link" to="/local-charges">Local charges</Link>}>
+    ...(kl ? [{ key: 'nv', title: 'NVOCC without sell or slot cost', n: nv, to: '/nvocc?show=rates', bad: true }] : []), { key: 'ff', title: kl ? 'Freight without sell or buy' : 'Bookings without buy, sell or freight terms', n: ff, to: simple ? '/freight?view=rates' : focusLink('rates'), bad: true }])]
+  return <Card title="Sell/buy not put in yet" right={<Link className="ops-link" to="/local-charges">Local charges</Link>}>
     <div data-testid="md-rates">
       {rows.length > 0 && <CountRows rows={rows} />}
       {ports?.none ? <ul className="border-t border-border"><MdRow to="/local-charges" title="Ports without local charges" sub="No port is added yet" end={<Pill tone="warn">Add</Pill>} /></ul>

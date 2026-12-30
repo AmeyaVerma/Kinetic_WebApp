@@ -57,6 +57,9 @@ export async function fakeBodyProblem(body: unknown): Promise<string | null> {
 /** Shipping lines and Customs send container lists as .IGM, .JSON (CSN) and plain text: a Fedrex job order may keep those next to the BL (Sandesh, Dec 2026). No other place in the app. */
 export const isCfsEdiUpload = (url: string) => /\/object\/cfs-files\/[^?]*\.(igm|json|edi|txt|csv|xls|xml|dat|csn)(\?|$)/i.test(url)
 
+/** A customer's ledger at the year end (kr/110) often comes from Tally as .xls or .csv. Only that store. */
+export const isLedgerUpload = (url: string) => /\/object\/year-ledgers\/[^?]*\.(xls|csv)(\?|$)/i.test(url)
+
 /** The first problem among the files a storage request carries, or null. */
 export function uploadBodyProblem(body: unknown, anyType = false): string | null {
   if (body instanceof FormData) {

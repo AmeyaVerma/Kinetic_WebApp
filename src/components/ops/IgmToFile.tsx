@@ -55,17 +55,17 @@ export function useIgmDue(jobs: NvJob[] | undefined | 'read', on: boolean): IgmD
 const at = (ref: string) => `/nvocc/${encodeURIComponent(ref)}?tab=shipment`
 const FIRST = 5
 
-export function IgmToFileCard({ data }: { data: IgmData | undefined }) {
+export function IgmToFileCard({ data, wide = true }: { data: IgmData | undefined; wide?: boolean }) {
   const [all, setAll] = useState(false)
   const rows = data?.rows, shown = all ? rows : rows?.slice(0, FIRST)
   return (
     <Card title={<span className="inline-flex items-center gap-2">IGM to be filed{!!rows?.length && <span className={`rkc-pill rkc-pill-${rows.some((r) => r.red) ? 'danger' : 'warn'}`}>{rows.length}</span>}</span>}
-      right={<span className="text-xs text-text-muted">NVOCC imports arriving in {IGM_SHOW_DAYS} days or less, or arrived</span>}>
+      right={<span className="text-xs text-text-muted">{wide ? 'NVOCC imports arriving' : 'Arriving'} in {IGM_SHOW_DAYS} days or less, or arrived</span>}>
       <div className="rkc-pad" data-testid="igm-to-file">
         {!shown ? <div aria-busy="true"><span className="shimmer block h-10 rounded-chip" /><span className="shimmer mt-2 block h-10 rounded-chip" /></div>
           : !shown.length ? <p className="rkc-muted">The IGM is filed for every import arriving in {IGM_SHOW_DAYS} days or less, or arrived, that has an ETA.</p>
             : <ul className="rkc-week-list !mt-0">{shown.map((r) => (
-              <li key={r.id}><DueRow wide r={{ id: r.id, ref: r.job.ref, customer: r.job.customer, vessel: r.vessel, voyage: r.voyage, pod: r.job.pod, eta: r.job.eta, late: r.red ? 1 : 0 }}
+              <li key={r.id}><DueRow wide={wide} r={{ id: r.id, ref: r.job.ref, customer: r.job.customer, vessel: r.vessel, voyage: r.voyage, pod: r.job.pod, eta: r.job.eta, late: r.red ? 1 : 0 }}
                 to={at(r.job.ref)} title="Open the booking's Shipment tab and enter the IGM number" words="IGM not filed" arrival={igmWords(r)} /></li>))}</ul>}
         {rows && rows.length > FIRST && <button type="button" className="rkc-link !ml-0 min-h-10 sm:min-h-0" aria-expanded={all} onClick={() => setAll((v) => !v)}>{all ? 'Show fewer' : `Show all ${rows.length}`}</button>}
         {!!data?.noEta.length && <div className="rkc-note"><NoEtaNote ships={data.noEta} one="NVOCC import" to={(s) => at(s.ref)} /></div>}
@@ -75,4 +75,4 @@ export function IgmToFileCard({ data }: { data: IgmData | undefined }) {
 }
 
 /** The card as a part of a Home block: one short line once nothing is left, not drawn when it is not for this person. */
-export const igmPart = (d: IgmData | null | undefined): HomePart | false => d !== null && { key: 'igm', wide: true, n: d?.rows.length, node: <IgmToFileCard data={d} />, done: d && !d.rows.length && !d.noEta.length ? { text: 'IGM: filed for every import that is near' } : null }
+export const igmPart = (d: IgmData | null | undefined): HomePart | false => d !== null && { key: 'igm', n: d?.rows.length, node: (row) => <IgmToFileCard data={d} wide={row} />, done: d && !d.rows.length && !d.noEta.length ? { text: 'IGM: filed for every import that is near' } : null }

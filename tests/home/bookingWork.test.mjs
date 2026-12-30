@@ -26,6 +26,7 @@ assert.equal(otherCompanyOf('KLNVO2627000001', 'RKS Global Logistics', []).compa
 assert.equal(otherCompanyOf('RKSF2627000001', 'RKS Global Logistics', co), null)
 assert.equal(otherCompanyOf('hello', 'RKS Global Logistics', co), null)
 assert.equal(pdfText('₹1,200 and ₹ 5'), 'Rs 1,200 and Rs 5')
+assert.equal(pdfText('Mersin → Nhava Sheva, −500'), 'Mersin to Nhava Sheva, -500')
 
 // F66: fields saved together are one entry; the same change on many containers is one line
 const r = (o) => ({ id: 'x', at: '2026-12-24T10:00:00Z', who_id: 'c', who: 'C', kind: 'Container', ref: 'RKSF1', link: '/freight/1', before: null, after: '2026-12-23', what: 'x', ...o })

@@ -1,0 +1,18 @@
+/* The four profit cards and what they open (kr/123) */
+.pfc-grid { display: grid; gap: 12px; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+/* a button centres what is in it: every card starts at its top, also beside a taller one */
+.pfc-grid > button { display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; }
+@media (max-width: 1100px) { .pfc-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 480px) { .pfc-grid { grid-template-columns: minmax(0, 1fr); } }
+.pfc-blank { font-size: 17px; font-weight: 600; color: var(--text-muted); }
+.pfc-steps { width: 100%; max-width: 560px; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; color: var(--text); }
+.pfc-steps tbody tr :is(th, td) { padding: 8px 0; font-weight: 500; background: none; }
+.pfc-steps th { text-align: left; } .pfc-steps td { text-align: right; font-weight: 600; white-space: nowrap; }
+.pfc-steps .pfc-total :is(th, td) { border-top: 1px solid var(--border); font-size: 16px; font-weight: 700; }
+.pfc-sign { display: inline-block; width: 18px; color: var(--text-muted); }
+.pfc-none { font-size: 13px; font-weight: 500; color: var(--text-muted); }
+.pfc-list td { white-space: nowrap; } .pfc-list td:first-child, .pfc-list .pfc-words { white-space: normal; min-width: 150px; }
+.pfc-list .r { text-align: right; } .pfc-miss th:last-child { text-align: left; } .pfc-miss .pfc-words { color: var(--text-2); }
+.pfc-band :is(th, td) { background: color-mix(in srgb, var(--accent) 5%, transparent); font-weight: 600; color: var(--text); }
+.pfc-refs { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 13px; }
+@media (max-width: 639px) { .pfc-list :is(th, td) { padding-left: 6px; padding-right: 6px; } }

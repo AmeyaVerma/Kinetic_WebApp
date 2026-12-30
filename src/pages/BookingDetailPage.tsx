@@ -71,6 +71,7 @@ import { useKlBookingFacts } from '../components/kinetic/useKlBookingFacts'
 import { KlPartiesCard } from '../components/kinetic/KlPartiesCard'
 import { KlRatesTab } from '../components/kinetic/KlRatesTab'
 import { KlDocChecklist } from '../components/kinetic/KlDocChecklist'
+import { NvCertOnOverview } from '../components/kinetic/NvFreightCert'
 import { InvoicingTab } from '../components/booking/InvoicingTab'
 import { ContainerActivitiesTab } from '../components/booking/ContainerActivitiesTab'
 import { VesselLegsSection } from '../components/booking/VesselLegsSection'
@@ -155,7 +156,7 @@ const TABS = [
 
 /** Kinetic NVOCC booking (Siddharth 18 Dec): the RKS tabs and order. Containers & CRO, Container info and Container yard are one
     Container info tab; Parties and Product info sit on Shipment; Rates is Admin only; the activity log is History. */
-const KL_TAB_ALIAS: Record<string, string> = { agents: 'shipment', product: 'shipment', boxes: 'container', containers: 'container', yard: 'container', activities: 'container', documents: 'lifecycle', rates: 'invoicing', comment: 'comments' }
+const KL_TAB_ALIAS: Record<string, string> = { agents: 'shipment', product: 'shipment', boxes: 'container', containers: 'container', yard: 'container', activities: 'container', rates: 'invoicing', comment: 'comments' }
 
 /** On the MD view a Kinetic NVOCC booking opens as "Booking at a glance"; "Open full booking" and links to a tab open the page below. */
 export function BookingDetailPage() {
@@ -585,6 +586,7 @@ function useKlTabs(booking: import('../lib/types').Booking, isAdmin: boolean, bo
     { key: 'overview', label: 'Overview' },
     { key: 'shipment', label: 'Shipment' },
     { key: 'container', label: 'Container info', badge: boxCount },
+    { key: 'documents', label: 'Documents' },
     { key: 'lifecycle', label: 'Lifecycle' },
     { key: 'invoicing', label: 'Invoicing' },
     { key: 'comments', label: commentCount ? `Comments ${commentCount}` : 'Comments' },
@@ -596,8 +598,8 @@ function useKlTabs(booking: import('../lib/types').Booking, isAdmin: boolean, bo
 }
 
 /**
- * Kinetic NVOCC booking tabs in the RKS order (Siddharth 18 Dec): Overview, Shipment, Container info, Lifecycle (with the documents),
- * Invoicing (with the costing), Comments, History. Old tab names in links (?tab=boxes, containers, agents, product, yard, documents, rates) open the tab that holds them now.
+ * Kinetic NVOCC booking tabs in the RKS order (Siddharth 18 Dec): Overview, Shipment, Container info, Documents, Lifecycle,
+ * Invoicing (with the costing), Comments, History. Old tab names in links (?tab=boxes, containers, agents, product, yard, rates) open the tab that holds them now.
  */
 function KlNvoccTabs({ booking, tab: raw, setTab, allocated, setBoxCount, entries, activitiesCount, locked = false, tabs, setCommentCount, top }: {
   booking: import('../lib/types').Booking; tab: string; setTab: (t: string, make?: KlMake, step?: string) => void; allocated: string[]; locked?: boolean
@@ -626,11 +628,12 @@ function KlNvoccTabs({ booking, tab: raw, setTab, allocated, setBoxCount, entrie
               <div className="grid items-start gap-4 lg:grid-cols-2">
                 <KlLeftCard g={top.glance} may={top.may} go={setTab} onHold={top.onHold} />
                 <div className="space-y-4">
-                  <KlPapersCard g={top.glance} hblNo={booking.hblNo} onOpen={tabs.some((t) => t.key === 'lifecycle') ? () => setTab('documents') : undefined} />
+                  <KlPapersCard g={top.glance} hblNo={booking.hblNo} onOpen={tabs.some((t) => t.key === 'documents') ? () => setTab('documents') : undefined} />
                   <KlNvRatesCard key={booking.dbId} booking={booking} locked={locked} onMore={() => setTab('rates')} />
                 </div>
               </div>
             ) : booking.dbId && <KlStageLine bookingId={booking.dbId} version={entries.length} />}
+            <NvCertOnOverview booking={booking} />
             <Card className="p-5"><BookingOverviewTab booking={booking} noMilestone={!!top} /></Card>
             <KlAgentsDepotCard booking={booking} onEdit={tabs.some((t) => t.key === 'shipment') ? () => setTab('shipment') : undefined} />
           </div>
@@ -662,7 +665,7 @@ function KlNvoccTabs({ booking, tab: raw, setTab, allocated, setBoxCount, entrie
           // sweep 23: a closed or cancelled booking is read only here; its boxes cannot be added, swapped or released
           <KlContainerInfo booking={booking} allocated={allocated} onCount={setBoxCount} locked={locked} />
         )}
-        {tab === 'lifecycle' && <KlLifecycleTab booking={booking} allocated={allocated} toPapers={raw === 'documents'} toStep={params.get('step')} />}
+        {(tab === 'documents' || tab === 'lifecycle') && <KlLifecycleTab key={tab} view={tab} booking={booking} allocated={allocated} toStep={params.get('step')} go={(to, step) => setTab(to, undefined, step)} />}
         {tab === 'invoicing' && (
           <Card className="p-5">
             <InvoicingTab

@@ -135,7 +135,7 @@ function BookingBody({ shipment: f }: { shipment: FfShipment }) {
   const slim = !admin && access.loaded && (!bookingListOpen('freight', role, access) || !access.can(kinetic ? 'kbookings.ff_new.use' : 'bookings.new.use'))
   // the facts at the top (SQL 3395), read again when the booking, its steps or its invoices change
   const [glance, setGlance] = useState<Glance | null | undefined>(undefined)
-  const [params] = useSearchParams()
+  const [params, setParams] = useSearchParams(), certOn = useFeature('freight_certificate')
   const asked = params.get('tab') ?? 'overview'
   useEffect(() => {
     if (!rks || !f.dbId) return
@@ -217,10 +217,14 @@ function BookingBody({ shipment: f }: { shipment: FfShipment }) {
   const clear = useClearBooking(f, reuse.show && rksCo)
   const hold = useHoldBooking(f)
   // Siddharth 86/87: Documents, Comments and History are tabs already, so More keeps only what has no other place.
+  const mayCert = certOn && f.bookingType === 'Import' && f.workflowStatus !== 'Cancelled' && !!f.dbId && access.can('rb.documents.view') && (access.can('rb.documents.generate.use') || access.can('rb.documents.freight_cert.use'))
+  const makeCert = () => { const next = new URLSearchParams(params); next.set('tab', 'documents'); next.set('make', 'freight_cert'); setParams(next) }
   const more = [
     { label: 'Pass to a colleague', run: () => setPassing(true), show: passOn && !!f.dbId && (admin || !rksCo || access.can('rb.lifecycle.view')) },
     { label: 'Change sailing dates', run: () => void changeDates(), show: mayDates },
     { label: 'Send', run: () => setSending(true), show: rks && !!f.dbId },
+    // siddharth, 30 Dec: made on Documents; this opens it there
+    { label: 'Freight certificate', run: makeCert, show: mayCert },
     { label: 'Print or save as PDF', run: () => window.print() },
     { label: 'Copy booking no.', run: () => void navigator.clipboard?.writeText(f.ref) },
     // final decisions 14 Dec: Reuse booking moved from the header into More
@@ -296,7 +300,7 @@ function BookingBody({ shipment: f }: { shipment: FfShipment }) {
           {tab === 'overview' && (
             <div className="space-y-4">
               {rks
-                ? <OverviewGlance shipment={f} steps={steps} glance={glance} docs={missingDocs} may={may} go={(t, make, step) => { setOpenStep(step ?? null); setTab(t, make) }} admin={admin} onEditRates={openRates} onChangeDates={mayDates ? () => void changeDates() : undefined} />
+                ? <OverviewGlance shipment={f} steps={steps} glance={glance} docs={missingDocs} may={may} go={(t, make, step) => { setOpenStep(step ?? null); setTab(t, make) }} admin={admin} onEditRates={openRates} onMakeCert={mayCert ? makeCert : undefined} onChangeDates={mayDates ? () => void changeDates() : undefined} />
                 : <OverviewCards shipment={f} steps={steps} canSeeInvoices={canSeeInvoices} go={setTab} />}
               {/* 19 Dec (Ameya): the Rates section on the overview too, for Admins only. Staff never get it; the database also refuses
                   them the rate lines (rks_money_admin_only) and, from SQL 1630, the approved sell lines. */}

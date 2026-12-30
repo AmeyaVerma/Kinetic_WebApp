@@ -33,6 +33,7 @@ import { ZohoLastRun } from './ZohoLastRun'
 import { pushInvoiceToZoho, readZohoQueue } from '../finance/zohoPush'
 import { ReceiptsDialog, type ReceiptInvoice } from './ReceiptsDialog'
 import { MakeReceiptButton } from './MakeReceiptButton'
+import { AgentNoteRows, useBookingAgentNotes } from './AgentNoteRows'
 import { AdminDeleteInvoiceDialog } from './AdminDeleteInvoiceDialog'
 import { TdsLetterStrip, useTdsLetter } from './TdsLetterStrip'
 import { loadCostLines } from '../../pages/kinetic/klBookings'
@@ -232,6 +233,8 @@ export function InvoicingPanel({
   // 22 Dec (SQL 2660): where each invoice that is not final yet stands with the three approvers
   const [appr, setAppr] = useState<Map<string, ApprovalState>>(new Map())
   const adminView = useIsAdminView()
+  // 30 Dec 2026 (Siddharth): the debit notes to an agent that name this booking, Admins of RKS and Kinetic only
+  const agentNotes = useBookingAgentNotes(adminView && companyKind !== 'fedrex', companyKind === 'kinetic', booking ?? ff), noteN = agentNotes.rows.length
   // 1520 (change 2): TDS deducted on this booking, and is the customer's TDS letter in?
   const { state: tds, reload: reloadTds } = useTdsLetter(ff?.id ?? null, booking?.id ?? null)
 
@@ -294,9 +297,9 @@ export function InvoicingPanel({
   const counts = useMemo(() => {
     const c: Record<Tab, number> = { all: rows.length, sales: 0, purchase: 0, debit_note: 0, credit_note: 0 }
     for (const r of rows) c[kindOf(r)]++
-    c.purchase += purchaseDocs; c.all += purchaseDocs
+    c.purchase += purchaseDocs; c.debit_note += noteN; c.all += purchaseDocs + noteN
     return c
-  }, [rows, purchaseDocs])
+  }, [rows, purchaseDocs, noteN])
   const shown = rows.filter((r) => tab === 'all' || kindOf(r) === tab)
   const byId = new Map(rows.map((r) => [r.id, r]))
   const taxInvoices = rows.filter((r) => r.doc_kind === 'Tax Invoice' && r.locked_at)
@@ -424,7 +427,7 @@ export function InvoicingPanel({
       )}
 
       {/* 15 Dec: the type filters show only once the booking has an invoice */}
-      {(rows.length > 0 || purchaseDocs > 0) && <div className="flex flex-wrap gap-2">
+      {(rows.length > 0 || purchaseDocs > 0 || noteN > 0) && <div className="flex flex-wrap gap-2">
         {TABS.map((t) => (
           <button key={t.key} onClick={() => setTab(t.key)} className={`rounded-full px-3.5 py-1.5 text-[13px] font-semibold ${tab === t.key ? 'bg-heading text-white dark:text-surface' : 'bg-surface-2 text-body hover:bg-line'}`}>{t.label} ({counts[t.key]})</button>
         ))}
@@ -500,9 +503,10 @@ export function InvoicingPanel({
               )
             })}
             {(tab === 'all' || tab === 'purchase') && purchases.filter((d) => tab === 'purchase' || !firstSale(d)).map((d) => buyRow(d, false))}
+            {(tab === 'all' || tab === 'debit_note') && <AgentNoteRows notes={agentNotes} docsCol={docsCol} cols={docsCol ? 10 : 9} />}
             {(got.failed || buysFailed) && <tr><td colSpan={docsCol ? 10 : 9} className="py-2"><ReadFailed old={(got.of !== null && !got.failed) || shown.length > 0} what={got.failed ? 'The invoices' : 'The purchases'} again={() => Promise.all([got.failed ? load() : null, buysFailed ? buysAgain() : null])} /></td></tr>}
             {(booking?.id ?? ff?.id) && got.of === null && !got.failed && <tr data-testid="invoices-loading"><td colSpan={docsCol ? 10 : 9} className="p-3"><Loading rows={2} /></td></tr>}
-            {got.of !== null && !got.failed && !buysFailed && shown.length === 0 && !(purchaseDocs > 0 && (tab === 'all' || tab === 'purchase')) && <tr><td colSpan={docsCol ? 10 : 9}><EmptyState title="No invoices or bills here yet" hint="Use + Add above to raise an invoice or record a vendor bill for this booking." /></td></tr>}
+            {got.of !== null && !got.failed && !buysFailed && shown.length === 0 && !(noteN > 0 && (tab === 'all' || tab === 'debit_note')) && !(purchaseDocs > 0 && (tab === 'all' || tab === 'purchase')) && <tr><td colSpan={docsCol ? 10 : 9}><EmptyState title="No invoices or bills here yet" hint="Use + Add above to raise an invoice or record a vendor bill for this booking." /></td></tr>}
           </tbody>
         </table>
       </div>

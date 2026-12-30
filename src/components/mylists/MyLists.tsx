@@ -1,6 +1,6 @@
 import './mylists.css'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { ChevronRight, FileSpreadsheet, PhoneCall, Plus, Table2, Users } from 'lucide-react'
+import { ChevronRight, ContactRound, FileSpreadsheet, PhoneCall, Plus, Table2, Users } from 'lucide-react'
 import { Card } from '../ui/Card'
 import { Button } from '../ui/Button'
 import { Modal } from '../ui/Modal'
@@ -12,8 +12,12 @@ import { addList, ago, callDue, hide, importCustomers, importSheet, loadCustomer
 import { readSheets, toCustomers } from '../../lib/myListSheets'
 import { SalesList } from './SalesList'
 import { TrackerSheet } from './TrackerSheet'
+import { TrackerContacts } from './TrackerContacts'
+import { rolesOf } from '../../lib/trackerDirectory'
 import { useFresh } from './useFresh'
 
+/** The Master Tracker's own first page: every line and agent of its sheets with contacts, offices and ports. */
+const CONTACTS = 'contacts'
 export type Place = { section: '' | 'sales' | 'tracker'; list: string; customer: string }
 
 /** The person's own lists: Sales (lists of customers) and Master Tracker (the other sheets of an Excel). The same at every company the person opens. */
@@ -32,6 +36,7 @@ export function MyLists({ place, go }: { place: Place; go: (p: Partial<Place>) =
   useFresh(!!shared.length, () => { if (!busy) void load() })
 
   const sales = (lists ?? []).filter((l) => l.section === 'Sales'), sheets = (lists ?? []).filter((l) => l.section === 'Tracker')
+  const people = sheets.some((s) => rolesOf(s.columns ?? [])) // a sheet of lines or agents with their contacts
   const of = (id: string) => customers.filter((c) => c.list_id === id)
   const shown = customers.filter((c) => sales.some((l) => l.id === c.list_id)), due = shown.filter(callDue).sort((a, b) => (a.next_call ?? '').localeCompare(b.next_call ?? ''))
   const open = (lists ?? []).find((l) => l.id === place.list)
@@ -74,8 +79,8 @@ export function MyLists({ place, go }: { place: Place; go: (p: Partial<Place>) =
       <div className="grid items-stretch gap-4 md:grid-cols-2">
         <Tile name="Sales" icon={Users} testid="tile-sales" onOpen={() => go({ section: 'sales' })} figures={<><Big n={sales.length} w={sales.length === 1 ? 'list' : 'lists'} /><Big n={shown.length} w={shown.length === 1 ? 'customer' : 'customers'} /><Big n={due.length} w="to call today" /></>}
           items={sales.map((l) => ({ id: l.id, name: l.name, n: of(l.id).length }))} pick={(list) => go({ section: 'sales', list })} empty="No list yet" />
-        <Tile name="Master Tracker" icon={Table2} second testid="tile-tracker" onOpen={() => go({ section: 'tracker', list: sheets[0]?.id ?? '' })} figures={<Big n={sheets.length} w={sheets.length === 1 ? 'sheet' : 'sheets'} />}
-          items={sheets.map((s) => ({ id: s.id, name: s.name }))} pick={(list) => go({ section: 'tracker', list })} empty="No sheet yet" />
+        <Tile name="Master Tracker" icon={Table2} second testid="tile-tracker" onOpen={() => go({ section: 'tracker', list: people ? CONTACTS : (sheets[0]?.id ?? '') })} figures={<Big n={sheets.length} w={sheets.length === 1 ? 'sheet' : 'sheets'} />}
+          items={[...(people ? [{ id: CONTACTS, name: 'Contacts and ports' }] : []), ...sheets.map((s) => ({ id: s.id, name: s.name }))]} pick={(list) => go({ section: 'tracker', list })} empty="No sheet yet" />
       </div>
       {picker}
     </section>
@@ -95,14 +100,16 @@ export function MyLists({ place, go }: { place: Place; go: (p: Partial<Place>) =
       {crumb}{picker}{box}
       <div className="grid items-start gap-4 lg:grid-cols-[230px_minmax(0,1fr)]">
         <Card className="overflow-hidden">
+          {people && <button type="button" aria-current={place.list === CONTACTS} onClick={() => go({ list: CONTACTS, customer: '' })} data-testid="open-contacts" className={`mls-row mls-c0 flex w-full items-center gap-2.5 border-b border-border px-4 py-3 text-left text-fs-body text-text hover:bg-surface-head ${place.list === CONTACTS ? 'font-semibold' : 'font-medium'}`}><ContactRound size={17} className="mls-ink shrink-0" aria-hidden="true" />Contacts and ports</button>}
           <div className="flex items-center justify-between gap-2 px-4 pb-2 pt-3.5"><h2 className="text-fs-section font-semibold text-text">Sheets</h2><span className="text-fs-caption text-text-muted">{sheets.length}</span></div>
           <ul className="max-h-[26vh] overflow-y-auto lg:max-h-[62vh]">
-            {sheets.map((s, i) => <li key={s.id}><button type="button" aria-current={open?.id === s.id} onClick={() => go({ list: s.id })} className={`mls-row mls-c${i % 6} flex w-full items-center gap-2.5 px-4 py-2.5 text-left text-fs-body text-text hover:bg-surface-head`}><span className="mls-dot h-2.5 w-2.5 shrink-0 rounded-full" aria-hidden="true" /><span className={`min-w-0 break-words ${open?.id === s.id ? 'font-semibold' : ''}`}>{s.name}</span></button></li>)}
+            {sheets.map((s, i) => <li key={s.id}><button type="button" aria-current={open?.id === s.id} onClick={() => go({ list: s.id, customer: '' })} className={`mls-row mls-c${i % 6} flex w-full items-center gap-2.5 px-4 py-2.5 text-left text-fs-body text-text hover:bg-surface-head`}><span className="mls-dot h-2.5 w-2.5 shrink-0 rounded-full" aria-hidden="true" /><span className={`min-w-0 break-words ${open?.id === s.id ? 'font-semibold' : ''}`}>{s.name}</span></button></li>)}
             {!sheets.length && <li className="px-4 pb-3 text-fs-body text-text-muted">No sheets yet.</li>}
           </ul>
           <div className="flex flex-wrap gap-2 border-t border-border p-3">{importButton()}<Button size="sm" variant="secondary" onClick={() => setEdit('Tracker')}><Plus size={14} aria-hidden="true" /> New sheet</Button></div>
         </Card>
-        {open?.section === 'Tracker' ? <TrackerSheet key={open.id} list={open} tone={sheets.findIndex((s) => s.id === open.id) % 6} onRename={() => setEdit(open)} onDelete={() => remove(open)} shared={shared} onList={(l) => setLists((x) => (x ?? []).map((y) => (y.id === l.id ? l : y)))} />
+        {people && place.list === CONTACTS ? <TrackerContacts lists={sheets} shared={shared} picked={place.customer} pick={(id) => go({ customer: id })} openSheet={(id) => go({ list: id, customer: '' })} />
+          : open?.section === 'Tracker' ? <TrackerSheet key={open.id} list={open} tone={sheets.findIndex((s) => s.id === open.id) % 6} onRename={() => setEdit(open)} onDelete={() => remove(open)} shared={shared} onList={(l) => setLists((x) => (x ?? []).map((y) => (y.id === l.id ? l : y)))} />
           : <Card className="p-6 text-fs-body text-text-muted">{sheets.length ? 'Choose a sheet.' : 'Import an Excel: its customer sheets become lists in Sales, every other sheet comes here.'}</Card>}
       </div>
     </section>

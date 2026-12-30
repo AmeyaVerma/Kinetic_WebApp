@@ -204,8 +204,10 @@ export function KlBookingTopWired({ booking, onHold, isAdmin, ...p }: Omit<Param
     const next = new URLSearchParams(window.location.search); next.delete('do'); setParams(next, { replace: true })
     if (datesOn) void changeDates(sails[0])
   }, [askDates]) // eslint-disable-line react-hooks/exhaustive-deps
+  const certOn = useFeature('nv_freight_certificate') && live && booking.direction === 'Import' // SQL 4062: made on Documents
   const more = [
     ...sails.map((x) => ({ label: sails.length > 1 ? `Change sailing dates, ${x.name || 'vessel'}` : 'Change sailing dates', run: () => void changeDates(x), show: datesOn })),
+    { label: 'Freight certificate', run: () => { const next = new URLSearchParams(window.location.search); next.set('tab', 'documents'); next.set('step', 'lc_freight_certificate'); setParams(next) }, show: certOn },
     { label: 'Print or save as PDF', run: () => window.print() },
     { label: 'Copy booking no.', run: () => void navigator.clipboard?.writeText(booking.bookingRef) },
     { label: 'Pass to a colleague', run: () => setPassing(true), show: passOn },

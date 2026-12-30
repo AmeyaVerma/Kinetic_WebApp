@@ -186,6 +186,15 @@ export function StaffWorkHome({ cards, kl }: { cards: HomeCards; kl?: { actions:
   const shown = all ? rows : rows.slice(0, FIRST)
   const out = free?.filter((r) => !r.returned && r.discharged) ?? []
 
+  const boxCard = <Card title={kl ? 'Freight containers at destination' : 'Containers at destination'} right={<Link className="ops-link" to={kl ? '/free-days?tab=tracking&which=freight' : '/mnr-tracking'}>MNR</Link>}>
+          <SplitBar parts={free === undefined ? undefined : [
+            { key: 'in', label: 'Inside free days', value: out.filter((r) => r.left !== null && r.left > 3).length, tone: 'a' as const, to: kl ? '/free-days?tab=tracking&which=freight' : '/mnr-tracking?tab=Import&f=inside' },
+            { key: 'soon', label: 'Ending in 3 days', value: out.filter((r) => !(r.over > 0) && r.left !== null && r.left <= 3).length, tone: 'b' as const, to: kl ? '/free-days?tab=tracking&which=freight&f=soon' : '/detention?max=3' },
+            { key: 'over', label: 'Over free days', value: out.filter((r) => r.over > 0).length, tone: 'danger' as const, to: kl ? '/free-days?tab=tracking&which=freight&f=over' : '/detention?view=over' },
+            { key: 'back', label: 'Empty returned', value: free.filter((r) => !!r.returned).length, tone: 'muted' as const, to: kl ? '/free-days?tab=tracking&which=freight' : '/mnr-tracking?tab=Import&f=emptyback' }]} />
+        </Card>
+  // someone who works on containers only has them beside the work, not under an empty column
+  const beside = box && !docs && !money && cards.has('containers')
   return (
     <OpsPage title={`${greeting()}${name ? `, ${name}` : ''}`} sub={`${dayLong()}${!ready ? '' : staying.length ? ` · ${plural(staying.length, 'thing')} today${urgent ? `, ${urgent} urgent` : ''}` : whole ? ' · nothing waits for you' : ''}`}
       actions={kl ? kl.actions : rights.book ? <button type="button" className="ops-btn ops-btn-primary min-h-10" onClick={() => nav('/freight?new=1')}>New booking</button> : undefined}>
@@ -239,13 +248,8 @@ export function StaffWorkHome({ cards, kl }: { cards: HomeCards; kl?: { actions:
               })}</ul>}
             {!!kl && !!arriving && arriving.length > 4 && <div className="border-t border-border px-3 py-1"><MoreRows n={arriving.length} max={4} all={allComing} onToggle={() => setAllComing((v) => !v)} /></div>}
           </Card>}
-          {cards.has('containers') && <Card title={kl ? 'Freight containers at destination' : 'Containers at destination'} right={<Link className="ops-link" to={kl ? '/free-days?tab=tracking&which=freight' : '/mnr-tracking'}>MNR</Link>}>
-          <SplitBar parts={free === undefined ? undefined : [
-            { key: 'in', label: 'Inside free days', value: out.filter((r) => r.left !== null && r.left > 3).length, tone: 'a' as const, to: kl ? '/free-days?tab=tracking&which=freight' : '/mnr-tracking?tab=Import&f=inside' },
-            { key: 'soon', label: 'Ending in 3 days', value: out.filter((r) => !(r.over > 0) && r.left !== null && r.left <= 3).length, tone: 'b' as const, to: kl ? '/free-days?tab=tracking&which=freight&f=soon' : '/detention?max=3' },
-            { key: 'over', label: 'Over free days', value: out.filter((r) => r.over > 0).length, tone: 'danger' as const, to: kl ? '/free-days?tab=tracking&which=freight&f=over' : '/detention?view=over' },
-            { key: 'back', label: 'Empty returned', value: free.filter((r) => !!r.returned).length, tone: 'muted' as const, to: kl ? '/free-days?tab=tracking&which=freight' : '/mnr-tracking?tab=Import&f=emptyback' }]} />
-        </Card>}
+          {beside && boxCard}
+          {beside && pendency !== null && <IcdPendencyCard data={pendency} />}
           {owed && <Card title="Customers owe us" right={<Link className="ops-link" to="/accounts?tab=reports&iview=outstanding">Receivables</Link>}>
             <div className="rkc-pad"><p className="text-[26px] font-bold leading-tight tabular-nums text-text">{inr(owed.inr)}</p><p className="text-[13px] text-text-muted">{`${plural(owed.n, 'invoice')} · ${plural(owed.customers, 'customer')}${owed.usd ? ` · ${usd(owed.usd)}` : ''}`}</p><HeldLine held={owed.held} to="/accounts?tab=reports" /></div>
           </Card>}
@@ -253,13 +257,14 @@ export function StaffWorkHome({ cards, kl }: { cards: HomeCards; kl?: { actions:
       </div>
 
       {!!links.rows?.length && <LinkSuggestionsCard rows={links.rows} reload={links.load} />}
-      <HomeSection id="sailing" title="Due before sailing" parts={[
-        noBl !== null && { key: 'nobl', n: noBl?.rows.length, done: noBl && !noBl.rows.length ? { text: 'HBL and MBL: all received', note: blLeftOut(noBl) || undefined } : null, node: <BlNotInCard data={noBl} /> },
+      <HomeSection id="due" title="Due before sailing and arrival" lay="pairs" parts={[
+        noBl !== null && { key: 'nobl', n: noBl?.rows.length, done: noBl && !noBl.rows.length ? { text: 'HBL and MBL: all received', note: blLeftOut(noBl) || undefined } : null, node: (row) => <BlNotInCard data={noBl} wide={row} /> },
+        igmPart(igm),
       ]} />
-      <HomeSection id="due" title="Due before arrival" parts={[igmPart(igm)]} />
-      <HomeSection id="boxes" title="Containers" parts={[
+      <HomeSection id="boxes" title="Containers" lay="side" parts={[
         offload !== null && (docs || box) && { key: 'offload', wide: true, n: offload?.rows.length, done: offload && !offload.rows.length && !offload.noDates.length ? { text: 'Empty offloading: none waiting' } : null, node: <EmptyOffloadCard data={offload} to="/reports?view=mnr&r=empty" /> },
-        cards.has('pendency') && pendency !== null && { key: 'pendency', done: pendency && !pendency.atPort && !pendency.routes.length ? { text: 'ICD and port pendency: none', to: '/reports?view=mnr' } : null, node: <IcdPendencyCard data={pendency} /> },
+        !beside && cards.has('containers') && { key: 'containers', node: boxCard },
+        !beside && cards.has('pendency') && pendency !== null && { key: 'pendency', done: pendency && !pendency.atPort && !pendency.routes.length ? { text: 'ICD and port pendency: none', to: '/reports?view=mnr' } : null, node: <IcdPendencyCard data={pendency} /> },
       ]} />
     </OpsPage>
   )

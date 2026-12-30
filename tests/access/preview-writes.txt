@@ -100,6 +100,7 @@ end_employee_access
 enter_vendor_bill
 expire_outbox_queue
 expire_quotations
+factory_bond_add
 ff_invoice_step_add
 ff_invoice_step_mark
 ff_invoice_step_remove
@@ -129,6 +130,8 @@ kl_bl_save
 kl_bl_send
 kl_bl_send_for_approval
 kl_bl_sign_start
+kl_cert_draft
+kl_cert_issue
 kl_close_many
 kl_customs_hold_decide
 kl_customs_hold_remove
@@ -223,6 +226,7 @@ portal_staff_login_remove
 portal_staff_login_role
 portal_staff_logins_close
 portal_view_as_start
+profit_tax_rate_set
 propose_bank_match
 publish_invoice
 purchase_doc_add
@@ -252,6 +256,7 @@ release_document_request
 release_invoice_edit
 release_my_invoice_edits
 remove_party_document
+remove_tds_letter
 reopen_period
 request_agent_charge_change
 request_bl_amendment
@@ -381,9 +386,14 @@ verify_otp
 void_receipt
 work_assign
 work_set_status
+year_ledger_asked
+year_ledger_close
+year_ledger_reopen
+year_ledger_save
 zoho_bank_feed_seen
 zoho_books_pick
 zoho_link_existing
+zoho_mark_entered
 zoho_note_failure
 zoho_payment_clear
 zoho_set_custom_field

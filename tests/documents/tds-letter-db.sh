@@ -75,6 +75,15 @@ begin
   insert into booking_documents (booking_id, doc_type, status, storage_path) values (k.id, 'TDS_LETTER', 'uploaded', k.id || '/TDS_LETTER/1');
   begin perform tds_letter_check('x/other', good, 'text', 't.pdf', i.ff); raise exception 'a booking of the other company' using errcode = 'XX001'; exception when no_data_found then null; end;
   assert jsonb_array_length(coalesce(tds_format(i.ff) -> 'invoices', '[]')) = 0, 'an RKS invoice seen from Kinetic'; reset role;
+  -- 4066: a Kinetic NVOCC booking's own row, and the one on the invoice
+  set local session_replication_role = replica; delete from invoice_receipts where invoice_id in (select id from invoices where booking_id = k.id); insert into invoice_receipts (tenant_id, invoice_id, received_on, amount, currency, mode, tds_amount) values (kl, k.inv, '2026-12-23', 1, 'INR', 'Bank transfer', 20); set local session_replication_role = origin;
+  perform pg_temp.as_(sid, kl); assert not (tds_letter_status(null, k.id) ->> 'pending')::boolean, 'nvocc in';
+  perform remove_tds_letter('nv', (select id from booking_documents where booking_id = k.id and doc_type = 'TDS_LETTER'), 'wrong file');
+  assert (tds_letter_status(null, k.id) ->> 'pending')::boolean and (tds_letter_status(null, k.id) ->> 'letter') is null, 'a removed nvocc file no longer counts';
+  insert into storage.objects (bucket_id, name) values ('ff-doc-files', kl || '/receipts/tds-letters/' || k.inv || '/1.pdf');
+  j := tds_letter_check(kl || '/receipts/tds-letters/' || k.inv || '/1.pdf', pg_temp.fm('KINETIC INTERNATIONAL LOGISTICS PVT. LTD.', k.cust, k.no), 'ocr', 'n.jpg', null, null, k.inv, p_page => ink); assert (j ->> 'ok')::boolean, 'on the invoice: ' || j::text;
+  perform add_invoice_tds_letter(k.inv, kl || '/receipts/tds-letters/' || k.inv || '/1.pdf', 'n.pdf', 10, 'application/pdf'); assert not (tds_letter_status(null, k.id) ->> 'pending')::boolean, 'in again';
+  perform remove_tds_letter('inv', k.inv, 'wrong file'); assert (tds_letter_status(null, k.id) ->> 'pending')::boolean and (select tds_letter is null from invoices where id = k.inv), 'taken off the invoice';
   begin update invoices set tds_letter = jsonb_build_object('path', 'x/1') where id = k.inv; raise exception 'invoice unread' using errcode = 'XX001'; exception when check_violation then null; end;
   -- 7. a customer's own login: its own invoices only, and no format of another's
   select a.user_id into cu from portal_accounts a join profiles pr on pr.id = a.user_id where a.tenant_id = rks and pr.role = 'customer' and a.party_id is not null limit 1;
@@ -145,7 +154,25 @@ begin
     -- Form 16A for another quarter, and one made out to someone else
     j := tds_letter_check(p || 'c', 'FORM NO. 16A Certificate under section 203 of the Income-tax Act, 1961 for tax deducted at source. Deductor ZENITH STONE PVT LTD Deductee ' || us || ' Period 01-Jul-2026 To 30-Sep-2026', 'text', 't.pdf', i.ff); assert j ->> 'kind' = 'mismatch', 'wrong quarter: ' || j::text;
     j := tds_letter_check(p || 'c', 'FORM NO. 16A Certificate under section 203 of the Income-tax Act, 1961 for tax deducted at source. Deductor ZENITH STONE PVT LTD Deductee BRIGHT STONE Period 01-Oct-2026 To 31-Dec-2026', 'text', 't.pdf', i.ff); assert j ->> 'kind' = 'not-us', 'to someone else: ' || j::text;
-    j := tds_letter_check(p || 'c', 'FORM NO. 16A Certificate under section 203 of the Income-tax Act, 1961 for tax deducted at source. Deductor ZENITH STONE PVT LTD Deductee ' || us || ' Period 01-Oct-2026 To 31-Dec-2026', 'text', 't.pdf', i.ff); assert (j ->> 'ok')::boolean and jsonb_array_length(j -> 'for') = 2, 'right quarter: ' || j::text;
+    j := tds_letter_check(p || 'c', 'FORM NO. 16A Certificate under section 203 of the Income-tax Act, 1961 for tax deducted at source. Deductor ZENITH STONE PVT LTD Deductee ' || us || ' Period 01-Oct-2026 To 31-Dec-2026 Total 3,68,327.60 7,367.52', 'text', 't.pdf', i.ff); assert (j ->> 'ok')::boolean and jsonb_array_length(j -> 'for') = 2, 'right quarter: ' || j::text;
+    -- 4066: its amounts too. Only the invoice that is on it, none of ours, no amounts, no dates
+    foreach msg in array array['01-Oct-2026 To 31-Dec-2026 Rs 7,126.55|1', '01-Oct-2026 To 31-Dec-2026 Rs 12,000.00|1', '01-Oct-2026 To 31-Dec-2026 Rs 99,999.00 1,999.98|0', '01-Oct-2026 To 31-Dec-2026|0', 'Q3 Rs 7,126.55|0'] loop
+      j := tds_letter_check(p || 'c', 'FORM NO. 16A Certificate under section 203 of the Income-tax Act, 1961 for tax deducted at source. Deductor ZENITH STONE PVT LTD Deductee ' || us || ' Period ' || split_part(msg, '|', 1), 'text', 't.pdf', i.ff);
+      assert (j ->> 'ok')::boolean = (split_part(msg, '|', 2) = '1') and jsonb_array_length(coalesce(j -> 'for', '[]')) = split_part(msg, '|', 2)::int, 'certificate ' || msg || ': ' || j::text; end loop;
+    -- 4066: a declaration uploaded by mistake is taken off, with a reason, by Accounts, an Admin or the uploader
+    select id into r from ff_doc_files where storage_path = p || '2'; n := (select count(*) from _tds_late(co, d, o.ff, null));
+    j := tds_letter_status(i.ff) -> 'letters'; assert jsonb_array_length(j) = 1 and (j -> 0 ->> 'can')::boolean and j -> 0 ->> 'src' = 'ff', 'listed: ' || j::text;
+    begin perform remove_tds_letter('ff', r.id, ' '); raise exception 'without a reason' using errcode = 'XX001'; exception when check_violation then null; end;
+    begin perform remove_tds_letter('nv', r.id, 'wrong file'); raise exception 'wrong kind' using errcode = 'XX001'; exception when no_data_found then null; end;
+    perform pg_temp.as_('8b16fab2-7df4-442e-adf7-4275c75bc2cd', co); -- neither Accounts nor the uploader
+    begin perform remove_tds_letter('ff', r.id, 'wrong file'); raise exception 'anybody' using errcode = 'XX001'; exception when insufficient_privilege then null; end;
+    perform pg_temp.as_(sid, case co when rks then kl else rks end);
+    begin perform remove_tds_letter('ff', r.id, 'wrong file'); raise exception 'from the other company' using errcode = 'XX001'; exception when no_data_found then null; end;
+    perform pg_temp.as_(sid, co); perform remove_tds_letter('ff', r.id, 'wrong file');
+    assert (select deleted_at is not null and delete_reason = 'wrong file' from ff_doc_files where id = r.id) and (select count(*) from tds_letters_removed where row_id = r.id) = 1, 'kept with who and why';
+    assert (tds_letter_status(i.ff) ->> 'pending')::boolean and jsonb_array_length(tds_letter_status(i.ff) -> 'letters') = 0 and (select count(*) from _tds_late(co, d, o.ff, null)) = n + 1, 'pending again';
+    assert (select status from invoices where tenant_id = co and invoice_no = 'TEST-900002') = 'Paid', 'the invoice stays paid';
+    begin perform remove_tds_letter('ff', r.id, 'wrong file'); raise exception 'twice' using errcode = 'XX001'; exception when no_data_found then null; end;
   end loop;
   assert not has_function_privilege('authenticated', 'public._tds_late(uuid,uuid,uuid,uuid)', 'execute') and not has_function_privilege('authenticated', 'public._tds_letter_against(text,text,uuid,uuid,uuid,uuid,uuid)', 'execute'), 'rights 4056';
 end $$;

@@ -66,7 +66,7 @@ export const blLeftOut = (d: BlNotInData): string => {
   return parts.length ? `Also without a BL, not listed: ${parts.join(' and ')}.` : ''
 }
 
-export function BlNotInCard({ data, className = '' }: { data: BlNotInData | null | undefined; className?: string }) {
+export function BlNotInCard({ data, className = '', wide = true }: { data: BlNotInData | null | undefined; className?: string; /** the card has the whole row */ wide?: boolean }) {
   const { list } = useFreightRights()
   if (data === null) return null
   const rows = data?.rows, shown = rows?.slice(0, 5)
@@ -82,7 +82,7 @@ export function BlNotInCard({ data, className = '' }: { data: BlNotInData | null
         ) : (
           <ul className="rkc-week-list !mt-0">
             {shown.map((r) => (
-              <li key={r.b.id}><DueRow wide r={{ id: r.b.id, ref: r.b.ref, customer: r.b.customer, vessel: r.b.vessel, voyage: r.b.voyage, pod: r.b.pod, eta: r.b.etd, late: r.red ? 1 : 0 }} day="ETD"
+              <li key={r.b.id}><DueRow wide={wide} r={{ id: r.b.id, ref: r.b.ref, customer: r.b.customer, vessel: r.b.vessel, voyage: r.b.voyage, pod: r.b.pod, eta: r.b.etd, late: r.red ? 1 : 0 }} day="ETD"
                 to={`/freight/${r.b.id}?tab=documents`} title="Open the booking's Documents to add the BL" words={blMissingWords(r)} arrival={sailWords(r)} /></li>
             ))}
           </ul>

@@ -2,6 +2,187 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 30 Dec 2026: Four profit cards: ocean freight, gross, net, after tax
+
+Built in Kin/Rks Dev (`kr/123`). RKS and Kinetic, Admins only (in the database too).
+
+- **123** Home, the MD view and Finance have four cards for this month, last month, this year or last year. Ocean freight profit is sell less buy. Gross profit is sales less purchase invoices, only of bookings with every invoice in. Net profit takes off every indirect expense (office expenses, renewals, salaries as one total). Profit after tax takes off the income tax at the rate an Admin enters for the year; every rate entered is kept with name and time. A card opens its details: the bookings behind it, what is not counted and why, and the calculation, with Excel and PDF. Without expenses the net profit reads "Not known yet" instead of repeating the gross profit. The Zoho figure on the profit dashboard is now called "Net profit in Zoho".
+
+**Live steps:** SQL 4070, then the website.
+
+**Roll back:** revert the merge commit of `kr/123`, then `4070_undo.sql`.
+
+## 30 Dec 2026: Freight certificate: a right of its own, and a button on the Overview
+
+Built in Kin/Rks Dev (`kr/122`). RKS and Kinetic, freight forwarding and NVOCC.
+
+- **122** Making a freight certificate needed the rights to generate and issue every document. There is now one right for the freight certificate only, "Make the freight certificate, no other document", and Sudarshan has it at RKS and Kinetic. DO requests, HBL drafts, arrival notices and BLs stay as they were. The Overview of an import booking has "Make freight certificate" for whoever may make one.
+
+**Live steps:** SQL 4069, then the website.
+
+**Roll back:** revert the merge commit of `kr/122`, then `4069_undo.sql`.
+
+## 30 Dec 2026: No DO of a Kinetic NVOCC import without the consignee's factory bond
+
+Built in Kin/Rks Dev (`kr/120`, on top of `kr/119`). Kinetic NVOCC imports only.
+
+- **120** A customer's profile, Documents, has a Factory bond box: one bond per year. The file is read (PDF, scan or photo) and must show the word bond, the year and the customer's name; otherwise it is refused, and only an Admin can keep it, with a reason. The DO of an NVOCC import asks for the consignee's bond of the year the DO goes out: on the DO desk, in Documents, on the Lifecycle step and in the customer portal. It is a paper, so nobody can pass it, not an Admin either. In December the bond of the next year counts too. A consignee "TO ORDER" is taken from the notify party.
+
+**Live steps:** SQL 4067, then the website.
+
+**Roll back:** revert the merge commit of `kr/120`, then `4067_undo.sql`.
+
+## 30 Dec 2026: Debit notes to an agent in the booking's Invoicing
+
+Built in Kin/Rks Dev (`kr/119`, on top of `kr/118`). RKS and Kinetic, freight forwarding and NVOCC. Website only.
+
+- **119** The Invoicing list of a booking also shows the debit notes to an agent that name this booking: number, shipment as printed, date, agent, amount, On SOA or Cancelled, with Open PDF, Edit, Cancel it and SOA. They count in All and Debit Note. Admins only: nothing is asked for anybody else, and the database gives these notes to Admins only (SQL 4043, 4049).
+
+**Live steps:** the website only.
+
+**Roll back:** revert the merge commit of `kr/119`.
+
+## 30 Dec 2026: Remove an uploaded TDS declaration; TDS certificates compared with the invoice
+
+Built in Kin/Rks Dev (`kr/118`). RKS and Kinetic, freight forwarding and NVOCC.
+
+- **118** Where a TDS declaration shows as in (Invoicing of the booking, and the payment window), each file has View and Remove. Accounts, an Admin, or the person who uploaded it can remove it, with a reason; on a closed booking only an Admin. The invoice then shows its declaration as not received again and the 3-day rule counts again; the file is kept, and a paid invoice stays paid. A TDS certificate (Form 16A) must now show the TDS or the net amount of an invoice of that booking, with readable dates; the declaration format was already compared with the invoice field by field.
+
+**Live steps:** SQL 4066, then the website.
+
+**Roll back:** revert the merge commit of `kr/118`, then `4066_undo.sql`.
+
+## 30 Dec 2026: Kinetic NVOCC: the customer's SI fills the House BL
+
+Built in Kin/Rks Dev (`kr/114`). Kinetic NVOCC only. Website only.
+
+- **114** On a House BL that is still a draft the customer's SI (PDF, photo, Word, Excel) is dropped in the box on top. Once it is read a window shows every detail beside what the BL says now, all ticked: shipper, consignee, notify party, packages, goods, marks, HS code, weights, measurement, and the containers' weights, packages and empty seals. One press puts the ticked ones on the BL, Undo takes them back. Count of containers, SAID TO CONTAIN, free days, clauses, vessel, ports, BL type and freight terms stay as they are; what differs there, a different seal and a container that is not on the booking are named for a person to look at. An SI sent on the portal has the same button. The booking itself is not changed.
+
+**Live steps:** the website only.
+
+**Roll back:** revert the merge commit of `kr/114`.
+
+## 30 Dec 2026: A freight certificate made has its charge on an invoice
+
+Built in Kin/Rks Dev (`kr/116`, on top of `kr/115`). RKS and Kinetic, freight forwarding and NVOCC.
+
+- **116** Once a freight certificate is on a booking, a new Local invoice gets the "Freight certificate" line by itself and any other invoice offers it with one press. There is no standard amount: it starts with what that customer paid last time, or empty, and is typed. A Local invoice is not sent for approval, and the booking does not close, while the charge is on no invoice. Documents shows under the certificate which invoice has it. Invoices made already are not touched. Kinetic's Invoice items get "Freight certificate" as RKS has it.
+
+**Live steps:** `kr/115` first, SQL 4064, then the website.
+
+**Roll back:** revert the merge commit of `kr/116`, then `4064_undo.sql`.
+
+## 30 Dec 2026: Kinetic NVOCC: Documents and Lifecycle are two tabs
+
+Built in Kin/Rks Dev (`kr/115`). Kinetic NVOCC. Website only.
+
+- **115** Documents holds every paper: those made here (the BL first, then arrival notice, freight certificate, DO, off-loading letter and the others), those from the customer and others, the release of the House BL and the DO, and all files. Under each paper stands its Lifecycle step and whether it is done; making a paper that proves its step ticks it, the others have a tick button there. Lifecycle holds the steps and dates, with "Open in Documents" on the steps that have a paper. The freight certificate is a step of an import, needed only when the customer asks.
+
+**Live steps:** the website only.
+
+**Roll back:** revert the merge commit of `kr/115`.
+
+## 30 Dec 2026: Freight certificates signed and stamped, and easy to find in RKS
+
+Built in Kin/Rks Dev (`kr/117`). RKS and Kinetic, freight forwarding and NVOCC.
+
+- **117** On an import booking the freight certificate stands first in the Documents checklist (it was folded under Other documents), and More has "Freight certificate", which opens its window. When a certificate is issued, the server puts the signature and stamp of its own company on it, above "Authorised signatory"; the picture never goes to a browser. If that fails the certificate stands, and the person is told why. Only freight certificates and BLs carry it. Certificates issued before stay as they are.
+
+**Live steps:** SQL 4065, the signature picture of each company in Company settings, the function `sign-document`, then the website.
+
+**Roll back:** revert the merge commit of `kr/117`, deploy `sign-document` again, then `4065_undo.sql`.
+
+## 30 Dec 2026: Home of every user tidied, RKS and Kinetic; "Sell/buy not put in yet" near the top
+
+Built in Kin/Rks Dev (`kr/107`). RKS and Kinetic. Website only.
+
+- **107** The card "Buy, sell or freight terms missing" is called "Sell/buy not put in yet" and stands first under the to-do list for Admins (it was at the bottom). The other cards keep their figures and links, in blocks: Money, Due before sailing and arrival, Containers, Fix the data. Cards of one row are the same height, a booking takes two lines in every list, and the small container cards stand beside the empty offloading table. For Dhananjay both container cards stand beside the work list. No card is taken away and nobody sees a card they did not see before.
+
+**Live steps:** the website only.
+
+**Roll back:** revert the merge commit of `kr/107`.
+
+## 30 Dec 2026: Year-end ledgers from every customer
+
+Built in Kin/Rks Dev (`kr/110`, on top of `kr/109`). RKS, Kinetic and Fedrex.
+
+- **110** In the last 30 days of the financial year (from 2 March) a pop-up lists every customer invoiced or paid that year. Each is asked for their ledger by mail, WhatsApp or phone; Accounts cannot close the pop-up until all are asked, and it comes back once a day until the last customer is closed. The ledger is uploaded (Excel, PDF; a scan with its closing balance typed) and compared line by line with the ERP, and with Zoho where Zoho is connected. A customer whose balance differs is closed only with the reason. Card "Year-end ledgers" on Finance.
+
+**Live steps:** `kr/109` first with SQL 4060, then SQL 4061, then the website.
+
+**Roll back:** revert the merge commit of `kr/110`, then `4061_undo.sql`.
+
+## 30 Dec 2026: Finance: "Not closed in Zoho"
+
+Built in Kin/Rks Dev (`kr/109`). RKS, Kinetic and Fedrex.
+
+- **109** Card "Not closed in Zoho" on Finance, with its list: invoices and bills still open or a draft in Zoho, invoices and purchase bills not in Zoho, bank lines not matched. Each line says what to do; search, Excel and PDF. Where Zoho is not connected, "Entered in Zoho" takes a line off with the number it has there. Each person sees only the parts their Finance rights allow.
+
+**Live steps:** SQL 4060, then the website.
+
+**Roll back:** revert the merge commit of `kr/109`, then `4060_undo.sql`.
+
+## 30 Dec 2026: Freight certificate for Kinetic NVOCC imports; on the invoice's format for RKS and Kinetic
+
+Built in Kin/Rks Dev (`kr/111`). RKS and Kinetic.
+
+- **111** NVOCC import bookings make a freight certificate in the window freight forwarding has: draft, PDF, Word, issue, re-issue with the older versions kept. It stands at the arrival notice step of Lifecycle and in the More menu. The freight is the Sell the Admins entered, on Kinetic's NVOCC and freight forwarding, and is not typed over; without a Sell in USD no certificate is issued. Both use one number series.
+- The freight certificate of RKS and Kinetic is printed on the invoice's format. It gives the freight per container only: no quantity, no amount and no total, in the PDF, the Word file and the copied text. Certificates issued already stay as they are. Container sizes on it are written 20' GP.
+
+**Live steps:** SQL 4062, then the website.
+
+**Roll back:** revert the merge commit of `kr/111`, then `4062_undo.sql`.
+
+## 30 Dec 2026: The port is called Hazira
+
+Built in Kin/Rks Dev (`kr/113`). RKS and Kinetic.
+
+- **113** "Hazira Port/Surat" becomes "Hazira" in the Port master, on every freight booking (POD and FPOD), on the voyages and on bookings still in draft. The port code stays INHZA. Papers already issued and the history keep the old name.
+
+**Live steps:** SQL 4063 only; the website does not change.
+
+**Roll back:** `4063_undo.sql` puts the old name back where 4063 changed it.
+
+## 30 Dec 2026: New booking says when its form is out of date
+
+Built in Kin/Rks Dev (`kr/112`). RKS and Kinetic.
+
+- **112** A New booking window that was open during a release kept the old form: it was refused for the HBL freight terms without showing that box. The window now says that the form has been updated; "Save and refresh" keeps the draft, refreshes and opens the same draft in the new form. A draft without freight terms opens on the first step, where they are chosen. NVOCC bookings too.
+
+**Live steps:** the website only.
+
+**Roll back:** revert the merge commit of `kr/112`.
+
+## 30 Dec 2026: ODeX's HBL Excel, filled from the HBL
+
+Built in Kin/Rks Dev (`kr/108`). RKS and Kinetic freight forwarding, sea imports.
+
+- **108** "HBL Excel for ODeX" on the lifecycle step "Filed on Odex" and in Documents. It opens what was read from the HBL, one row per container; what the HBL does not print is typed there and kept. The file is ODeX's own template with only its empty data cells filled: headings, columns, dropdowns and colours are not touched. Only the MBL number and date come from the booking. Tare weight on the HBL or MBL now also goes into Container info when it is empty. An HS code no longer runs into the number on the next line.
+
+**Live steps:** SQL 4059, then the edge function `bl-auto-check` with its shared files, then the website.
+
+**Roll back:** revert the merge commit of `kr/108`, deploy `bl-auto-check` again from it, then `4059_undo.sql` if the database part has to go too (it stops when a sheet was already saved).
+
+## 30 Dec 2026: Master Tracker contacts and ports; customers without a name at the bottom
+
+Built in Kin/Rks Dev (`kr/106`). My page, all three companies.
+
+- **106** "Contacts and ports" in the Master Tracker: one card per line, operator or agent with every contact, the office each sits at, the ports they handle and their rates. Search, filter by port, office or sheet, add, edit, delete, Excel. It reads and writes the sheets themselves, which stay as they are. In every list of My page the customers without a name come last.
+
+**Live steps:** website only, no SQL.
+
+**Roll back:** revert the merge commit of `kr/106`.
+
+## 30 Dec 2026: purchase invoices without a type are connected in one press
+
+Built in Kin/Rks Dev (`kr/105`). RKS and Kinetic freight.
+
+- **105** On a booking that is billed already, a purchase kept without its type asks "Freight or local?" and for its sales invoice, and one press connects it. Home and Invoicing list it as "to connect", not as a sales invoice still to be made. The type can also be set under Details.
+
+**Live steps:** website only, no SQL.
+
+**Roll back:** revert the merge commit of `kr/105`.
+
 ## 30 Dec 2026: the fixes from the full test of 28 Dec
 
 Built in Kin/Rks Dev (`kr/099`). RKS and Kinetic.
