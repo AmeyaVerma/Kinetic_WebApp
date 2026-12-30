@@ -2,7 +2,7 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
-## (waiting for approval) Excel and PDF on every page
+## 30 Dec 2026: Excel and PDF on every page
 
 Built in Kin/Rks Dev (`kr/124`, on top of `kr/123`). RKS and Kinetic, MD view and normal view.
 
@@ -13,7 +13,7 @@ Built in Kin/Rks Dev (`kr/124`, on top of `kr/123`). RKS and Kinetic, MD view an
 
 **Roll back:** revert the merge commit of `kr/124`.
 
-## (waiting for approval) Four profit cards: ocean freight, gross, net, after tax
+## 30 Dec 2026: Four profit cards: ocean freight, gross, net, after tax
 
 Built in Kin/Rks Dev (`kr/123`). RKS and Kinetic, Admins only (in the database too).
 
