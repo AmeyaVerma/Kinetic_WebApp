@@ -88,6 +88,7 @@ html.reduce-motion:not(#x) .sd-pick .chooser-card:not([aria-disabled='true']):is
 /* ── the chooser's cards ── */
 html .sd-pick .sd-pick-name { color: var(--wa-ink); font-size: 21px; font-weight: 620; letter-spacing: -.03em; }
 html .sd-pick .sd-pick-type { color: var(--wa-mut); }
+html .sd-pick .chooser-card:is(:hover, [data-keys] :focus-visible) .sd-pick-type { color: var(--wa-ink); } /* readable when the deep colour runs under it */
 html .sd-pick .sd-pick-big { font-size: 50px; font-weight: 640; line-height: 1; letter-spacing: -.055em; font-variant-numeric: tabular-nums; }
 html .sd-pick .sd-pick-last { background: rgba(255, 255, 255, .8); color: var(--wa-ink); border: 1px solid var(--wa-line); }
 html.dark .sd-pick .sd-pick-last { background: rgba(12, 15, 22, .7); }
@@ -106,7 +107,7 @@ html .sd-auth .sd-auth-card { padding: 38px 34px 32px; }
 @media (max-width: 480px) { html .sd-auth .sd-auth-card { padding: 28px 22px 24px; } }
 html .sd-auth .sd-auth-card h2 { color: var(--wa-ink); font-family: inherit; font-size: 30px; font-weight: 640; letter-spacing: -.04em; }
 html .sd-auth .sd-auth-label { color: var(--wa-ink); letter-spacing: -.005em; }
-html .sd-auth :is(.sd-auth-muted, .sd-auth-card .text-text-muted) { color: var(--wa-mut); }
+html .sd-auth :is(.sd-auth-muted, .sd-auth-card .text-text-muted) { color: color-mix(in srgb, var(--wa-ink) 86%, var(--wa-card)); }
 html .sd-auth .sd-auth-input { background: var(--wa-field); color: var(--wa-ink); border: 1px solid var(--wa-line); border-radius: 12px; padding: 13px 14px; box-shadow: 0 1px 2px rgba(15, 23, 42, .04); }
 html .sd-auth .sd-auth-input::placeholder { color: var(--wa-mut); opacity: .7; }
 html .sd-auth .sd-auth-input:hover { border-color: rgba(var(--lq-1), .45); }
