@@ -2,7 +2,7 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
-## (waiting for approval) New booking says when its form is out of date
+## 30 Dec 2026: New booking says when its form is out of date
 
 Built in Kin/Rks Dev (`kr/112`). RKS and Kinetic.
 
