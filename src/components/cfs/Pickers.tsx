@@ -7,7 +7,7 @@ import { Modal } from '../ui/Modal'
 import { toast } from '../ui/Toast'
 import { gstinOffline } from '../../lib/gstinAutofill'
 import { useCfsTenant, useRows } from '../../lib/cfs/core'
-import { ErrorLine, Input, Lab } from './ui'
+import { ErrorLine, Input, Lab, Select } from './ui'
 
 /**
  * Fedrex pickers, RKS style (20 Dec, Siddharth: "why is the menu like this, fix it" and "make sure the drop down menu is the same format as rks,
@@ -266,7 +266,7 @@ export function AddVesselVoyageModal({ initial = '', onClose, onDone }: { initia
     toast('Vessel and voyage added to the master'); onDone(data as Voyage, vn)
   }
   return (
-    <Modal open onClose={onClose} title="Add vessel and voyage" subtitle="Saved to the vessel master. Its ETA, ETB, terminal and IGM show on every job order that uses it." footer={<div className="flex gap-2"><Button variant="secondary" onClick={onClose}>Cancel</Button><Button onClick={() => void save()} disabled={busy}>{busy ? 'Saving…' : 'Save'}</Button></div>}>
+    <Modal open onClose={onClose} title="Add vessel and voyage" subtitle="Saved to the vessel master. Its ETA, ETB, terminal and IGM show on every job order that uses it." footer={<div className="flex gap-2"><Button variant="secondary" onClick={onClose}>Cancel</Button><Button onClick={() => save()} disabled={busy}>{busy ? 'Saving…' : 'Save'}</Button></div>}>
       <ErrorLine msg={err} />
       <div className="grid gap-4 sm:grid-cols-2">
         <Lab label="Vessel" wide>{f.vessel && !vessels.rows.some((v) => v.name.trim().toUpperCase() === f.vessel.trim().toUpperCase())
@@ -348,14 +348,14 @@ export function AddChargeModal({ initial = '', onClose, onDone }: { initial?: st
   const save = async () => {
     if (!f.name.trim()) { setErr('Type the charge name.'); return }
     const code = 'x_' + f.name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 40)
-    const { data, error } = await supabase.from('cfs_charges').insert({ tenant_id: tenant, code, name: f.name.trim().toUpperCase(), sac: f.sac.trim() || '996711', gst_rate: Number(f.gst) || 0, sort: 300 }).select('id, code, name, sac, gst_rate').single()
+    const { data, error } = await supabase.from('cfs_charges').insert({ tenant_id: tenant, code, name: f.name.trim().toUpperCase(), sac: f.sac.trim() || '996711', gst_rate: Number(f.gst), sort: 300 }).select('id, code, name, sac, gst_rate').single()
     if (error) { setErr(error.message.includes('duplicate') ? 'That charge already exists.' : noRight(error.message)); return }
     toast('Charge added'); onDone(data as { id: string; code: string; name: string; sac: string; gst_rate: number })
   }
   return (
     <Modal open onClose={onClose} title="Add charge" subtitle="Saved to the charge master, for tariffs, invoices and purchase bills." footer={<div className="flex gap-2"><Button variant="secondary" onClick={onClose}>Cancel</Button><Button onClick={save}>Save</Button></div>}>
       <ErrorLine msg={err} />
-      <div className="grid gap-4 sm:grid-cols-3"><Lab label="Charge name"><Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Lab><Lab label="SAC"><Input value={f.sac} onChange={(e) => setF({ ...f, sac: e.target.value })} /></Lab><Lab label="GST %"><Input inputMode="decimal" value={f.gst} onChange={(e) => setF({ ...f, gst: e.target.value })} /></Lab></div>
+      <div className="grid gap-4 sm:grid-cols-3"><Lab label="Charge name"><Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Lab><Lab label="SAC"><Input value={f.sac} onChange={(e) => setF({ ...f, sac: e.target.value })} /></Lab><Lab label="GST %"><Select value={f.gst} onChange={(e) => setF({ ...f, gst: e.target.value })}><option value="18">18%</option><option value="5">5%</option></Select></Lab></div>
     </Modal>
   )
 }

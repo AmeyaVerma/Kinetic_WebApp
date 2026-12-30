@@ -1,4 +1,5 @@
 import { stopAtBadDate } from '../../lib/badDate'
+import { useLeaveGuard } from '../../lib/cfs/leaveGuard'
 import { useEffect, useRef, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { supabase } from '../../lib/supabaseClient'
@@ -10,13 +11,15 @@ import { askText } from '../../components/ui/askText'
 import { useYard } from '../../lib/cfs/yard'
 import { useCfsTenant, useConfig, usePartners, useRows, addDays, daysBetween, fmtDate, inr, todayIso } from '../../lib/cfs/core'
 import { containerServices, groupServices, standardRate, storageDays, inWords, STANDARD_NOTE, type Billed, type ChargeDef, type Slab, type SvcBox, type TAddonD, type TLineD } from '../../lib/cfs/charges'
-import { Card, ErrorLine, Input, Lab, Note, Select, useCan } from '../../components/cfs/ui'
+import { Area, Card, ErrorLine, Input, Lab, Note, Select, useCan } from '../../components/cfs/ui'
 import { AddChargeModal, AddZohoPartyModal, Pick } from '../../components/cfs/Pickers'
 import type { InvContV, InvFull, InvLineV } from './CfsInvoicePrint'
 import { FxPdfButtons, FxPdfPreview, useFedrexCompany } from '../../components/cfs/FxPdf'
 import { fedrexInvoiceDoc, fxLines, fxSummary } from '../../lib/cfs/fedrexDoc'
 import { FxPaidSidebar, PAID_GREEN } from '../../components/cfs/FxPaidSidebar'
+import { callName, decider, FX_APPROVALS, sendProforma, takeBackProforma, useProformaRequest, waitsFor } from '../../lib/cfs/proformaApproval'
 import { useCredits } from '../../lib/cfs/useCredits'
+import { SalePurchase } from '../../components/cfs/FxPurchase'
 import { SMALL, toReceive } from '../../lib/cfs/money'
 import { nextNumber, seriesKey } from '../../lib/cfs/numbers'
 import { mergeSameItems } from '../../lib/cfs/mergeLines'
@@ -92,7 +95,7 @@ export function CfsInvoicePage() {
     const n = new Map<string, number>(); boxesOf().forEach((b) => { const k = /^4/.test(b.size ?? '') ? '40' : '20'; n.set(k, (n.get(k) ?? 0) + 1) })
     if (/BL|DOC|SHIP|JOB/i.test(uomOf(d.code))) return [{ description: d.name, charge_code: d.code, qty: '1', ...rateOf(d.code, [...n.keys()][0] ?? null), container_id: null }]
     if (n.size < 2) return [{ description: d.name, charge_code: d.code, qty: String(Math.max(1, boxesOf().length)), ...rateOf(d.code, [...n.keys()][0] ?? null), container_id: null }]
-    return [...n].sort().map(([k, q]) => ({ description: `${d.name} (${k} ft)`, charge_code: d.code, qty: String(q), ...rateOf(d.code, k), container_id: null }))
+    return [...n].sort().map(([k, q]) => ({ description: `${d.name} (${k}')`, charge_code: d.code, qty: String(q), ...rateOf(d.code, k), container_id: null }))
   }
   const [tariffOpen, setTariffOpen] = useState(false)
 
@@ -123,12 +126,18 @@ export function CfsInvoicePage() {
     const boxes = boxesOf()
     const st = storageFor(tariffNow, jo.jo_type, f.partner_code, f.invoice_date, { tariffs: tariffs.rows, slabs: slabs.rows, addons: tAdd.rows, lines: tLines.rows })
     const ctx = { lines: tLines.rows, addons: tAdd.rows, defs: defs.rows, storageRate: st.tariff?.storage_rate ?? null, slabs: slabs.rows, storageFrom: st.tariff?.storage_from, freeDays: st.free, storageTid: st.tariff?.id, storageName: st.tariff?.customer_name, today: upto, billed }
-    const res = boxes.map((c) => ({ c, s: containerServices(c as unknown as SvcBox, { ...jo, tariff_id: tid }, ctx) })).filter((r) => !billed.has(r.c.id) || r.s.rows.length)
+    const freeOf = (c: (typeof boxes)[number]) => storageFor(tariffNow, jo.jo_type, f.partner_code, f.invoice_date, { tariffs: tariffs.rows, slabs: slabs.rows, addons: tAdd.rows, lines: tLines.rows }, { size: c.size, delivery: c.delivery_type ?? jo.delivery_type }).free
+    const res = boxes.map((c) => ({ c, s: containerServices(c as unknown as SvcBox, { ...jo, tariff_id: tid }, { ...ctx, freeDays: freeOf(c) }) })).filter((r) => !billed.has(r.c.id) || r.s.rows.length)
     const fresh = mergeSameItems(groupServices(res.flatMap((r) => r.s.rows)).map((g) => ({ description: g.description, charge_code: g.code, qty: String(g.qty), rate: g.rate == null ? '' : String(g.rate), note: g.note, container_id: null })))
     setLines((p) => (storageOnly ? [...p.filter((l) => l.charge_code !== 'storage_per_day'), ...fresh.filter((l) => l.charge_code === 'storage_per_day')] : fresh))
     const names = (l: typeof earlier) => l.map((i) => i.proforma_no || i.invoice_no).join(', ')
     const unpaid = earlier.filter((i) => i.status === 'draft' && i.paid_amount <= 0)
-    setNotes([...new Set([...res.flatMap((r) => r.s.notes),
+    const early = boxes.filter((c) => !c.cfs_out_date && c.cfs_in_date && c.cfs_in_date > upto); const ahead = daysBetween(todayIso(), upto) ?? 0
+    const otherFree = res.filter(({ c }) => { const t = freeOf(c); return tid && c.cfs_in_date && c.free_days != null && t != null && c.free_days !== t })
+    setNotes([...new Set([...(early.length ? [`The expected delivery date, ${fmtDate(upto)}, is before CFS IN of ${early.map((c) => `${c.container_no} (${fmtDate(c.cfs_in_date)})`).join(', ')}, so there is no storage on ${early.length === 1 ? 'it' : 'them'}. Correct the date.`] : []),
+      ...(ahead > 60 ? [`The expected delivery date is ${ahead} days ahead. Storage is counted up to it.`] : []),
+      ...otherFree.map(({ c }) => `${c.container_no} has ${c.free_days} free days; the tariff gives ${freeOf(c)}. The ${c.free_days} on the box are used. Change them under In CFS, Details, if that is not what was agreed.`),
+      ...res.flatMap((r) => r.s.notes),
       ...(billed.size ? [res.some((r) => billed.has(r.c.id)) ? `Already invoiced: ${names(earlier)}. Only what came after it is here: more storage days, and any scan or examination not billed yet.` : `Already invoiced: ${names(earlier)}. Nothing new on these containers up to ${fmtDate(upto)}. Choose a later delivery date, or add a charge.`] : []),
       ...(unpaid.length ? [`${names(unpaid)} is not paid yet. If the customer has not paid it, edit that proforma instead of making a second one.`] : [])])])
     setConts(res.map(({ c, s }, i) => {
@@ -156,7 +165,13 @@ export function CfsInvoicePage() {
   const gstSummary = fxSummary(calc)
   const merged = lines.length !== mergeSameItems(lines).length
 
-  const save = async () => {
+  // typed and not saved yet: leaving asks first. A new proforma opened from a job order and not touched is no work lost
+  const base = useRef(''); const [touched, setTouched] = useState(false); const state = JSON.stringify([f, lines, conts])
+  useEffect(() => { if (!editing) base.current = ''; else if (!base.current) base.current = state }, [editing, state])
+  useLeaveGuard(editing ? !!base.current && base.current !== state : isNew && (touched || (!!f.jo && f.jo !== preJo)))
+  const saving = useRef(false)
+  const save = async () => { if (saving.current) return; saving.current = true; try { await saveNow() } finally { saving.current = false } }
+  const saveNow = async () => {
     if (stopAtBadDate(document)) return
     setErr(null)
     if (!tenant || !jo) { setErr('Choose a CFS and a job order.'); return }
@@ -169,12 +184,15 @@ export function CfsInvoicePage() {
     const noRate = lines.filter((l) => l.rate.trim() === '' || !(Number(l.rate) >= 0) || !(Number(l.qty) > 0))
     if (noRate.length) { setErr(`No rate or quantity: ${noRate.map((l) => l.description).join(', ')}. Type it (0 only if it is free of charge), or remove the line.`); return }
     if (!f.delivery) { setErr('Give the expected delivery date: storage is counted up to it.'); return }
+    const early = boxesOf().find((c) => !c.cfs_out_date && c.cfs_in_date && c.cfs_in_date > f.delivery && conts.some((x) => x.id === c.id))
+    if (early) { setErr(`The expected delivery date is before CFS IN of ${early.container_no} (${fmtDate(early.cfs_in_date)}).`); return }
+    if (f.delivery > addDays(todayIso(), 366)) { setErr('The expected delivery date is more than a year ahead.'); return }
     const s = editing && inv ? inv : null
     const { data, error } = await supabase.rpc('cfs_save_invoice', {
       p_invoice: { id: editing ? inv?.id : undefined, proforma_no: piNo.trim() || null, branch_id: f.branch || null, partner_code: f.partner_code, invoice_no: oldTaxNo, invoice_date: f.invoice_date, delivery_date: f.delivery, job_order_id: jo.id, lot_id: f.lot || null, customer_id: party.id, place_of_supply: f.place, bl_no: jo.bl_no, sac: '996711', gst_mode: f.gst_mode, irn: f.irn || null, remarks: f.remarks || null, rcm: f.rcm, payment_mode: f.payment_mode, created_by_name: me,
         cha_name: s ? s.cha_name : jo.cha, consignee_name: s ? s.consignee_name : jo.consignee, vessel: s ? s.vessel : jo.vessel, line_name: s ? s.line_name : jo.line, igm_no: s ? s.igm_no : jo.igm_no, igm_date: s ? s.igm_date : jo.igm_date, item_no: s ? s.item_no : jo.item_no, boe_no: s ? s.boe_no : jo.boe_no, boe_date: s ? s.boe_date : jo.boe_date, item_desc: s ? s.item_desc : jo.cargo_desc },
       p_lines: lines_.map((l) => ({ description: l.description, uom: uomOf(l.charge_code), charge_code: l.charge_code || null, container_id: l.container_id, qty: Number(l.qty || 1), rate: Number(l.rate || 0), note: l.note })),
-      p_containers: conts.map((c) => ({ container_id: c.id, container_no: c.container_no, size: c.size, cargo: c.cargo, scan_type: c.scan_type, examine: c.examine, weight: c.weight, gate_in: c.gate_in, storage_from: c.storage_from, storage_to: c.storage_to, total_days: c.total_days, storage_charges: c.storage_charges })),
+      p_containers: conts.map((c) => ({ container_id: c.id || null, container_no: c.container_no, size: c.size, cargo: c.cargo, scan_type: c.scan_type, examine: c.examine, weight: c.weight, gate_in: c.gate_in, storage_from: c.storage_from, storage_to: c.storage_to, total_days: c.total_days, storage_charges: c.storage_charges })),
     })
     if (error) { setErr(error.message.includes('duplicate') ? `Proforma number ${piNo} is already used.` : error.message); return }
     toast('Proforma saved'); if (editing) { setEditing(false); setRev((x) => x + 1); return }
@@ -182,10 +200,15 @@ export function CfsInvoicePage() {
   }
   const cancel = async () => {
     if (!inv) return
-    const why = await askText('Reason for cancelling this invoice')
+    // the database keeps the money as an advance (cfs_invoice_cancelled); say so before, not after
+    const { data } = await supabase.from('cfs_receipts').select('amount, tds_amount, advance_id').eq('invoice_id', inv.id).is('voided_at', null)
+    const got = (data as { amount: number; tds_amount: number; advance_id: string | null }[] | null) ?? []; const plus = (a: number[]) => a.reduce((s, x) => s + Number(x), 0)
+    const cash = plus(got.filter((r) => !r.advance_id).map((r) => r.amount)); const adv = plus(got.filter((r) => r.advance_id).map((r) => r.amount)); const tds = plus(got.map((r) => r.tds_amount))
+    const money = [cash > 0 ? `₹ ${inr(cash)} received on it stays with ${inv.customer_name} as an advance, to use on the next proforma or give back.` : '', adv > 0 ? `₹ ${inr(adv)} paid from an advance goes back to that advance.` : '', tds > 0 ? `TDS of ₹ ${inr(tds)} no longer counts.` : ''].filter(Boolean).join(' ')
+    const why = await askText(`Cancel tax invoice ${inv.invoice_no}?`, { label: `${money ? `${money} ` : ''}Type the reason.`, okLabel: 'Cancel invoice' })
     if (!why) return
     const { error } = await supabase.from('cfs_invoices').update({ status: 'cancelled', cancel_reason: why }).eq('id', inv.id)
-    if (error) setErr(error.message); else { toast('Invoice cancelled'); nav('/cfs/invoices') }
+    if (error) setErr(error.message); else { toast(cash > 0 ? `Invoice cancelled. ₹ ${inr(cash)} is under Advances and deposits.` : 'Invoice cancelled'); nav('/cfs/invoices') }
   }
   const [issueOpen, setIssueOpen] = useState(false)
   const [payOpen, setPayOpen] = useState(false)
@@ -197,12 +220,18 @@ export function CfsInvoicePage() {
     const { error } = await supabase.rpc('cfs_delete_invoice', { p_id: inv.id, p_reason: why })
     if (error) setErr(error.message); else { toast('Draft deleted. It stays under Deleted drafts.'); nav('/cfs/invoices') }
   }
-  const decide = async (ok: boolean) => {
-    if (!inv) return
-    const why = ok ? null : await askText('What has to change on this proforma?')
-    if (!ok && !why) return
-    const { error } = await supabase.rpc('cfs_decide_proforma', { p_id: inv.id, p_ok: ok, p_note: why })
-    if (error) setErr(error.message); else { setErr(null); toast(ok ? 'Proforma approved' : 'Sent back'); setRev((v) => v + 1) }
+  const asked = useProformaRequest(isNew ? undefined : id, rev)
+  const [sending, setSending] = useState<string | null>(null)
+  const send = async () => {
+    if (!inv || sending === null) return
+    const e = await sendProforma(inv.id, sending)
+    if (e) { setErr(e); setSending(null); return }
+    setErr(null); setSending(null); toast('Sent for approval'); setRev((v) => v + 1)
+  }
+  const takeBack = async () => {
+    if (!asked) return
+    const e = await takeBackProforma(asked.id)
+    if (e) setErr(e); else { setErr(null); toast('Taken back'); setRev((v) => v + 1) }
   }
   const restore = async () => {
     if (!inv) return
@@ -211,16 +240,19 @@ export function CfsInvoicePage() {
   }
   const startEdit = () => {
     if (!inv) return
+    const boxOfNo = new Map(y.rows.filter((r) => r.jo.id === inv.job_order_id).map((r) => [r.c.container_no, r.c.id]))
     setF({ branch: (inv as InvFull & { branch_id?: string | null }).branch_id ?? '', proforma_no: (inv as InvFull & { proforma_no?: string | null }).proforma_no ?? '', partner_code: inv.partner_code, invoice_no: inv.invoice_no, invoice_date: inv.invoice_date, delivery: inv.delivery_date ?? savedC.map((c) => c.storage_to ?? '').sort().pop() ?? todayIso(), jo: inv.job_order_id ?? '', lot: inv.lot_id ?? '', party: inv.customer_id ?? '', gst_mode: inv.gst_mode, place: inv.place_of_supply ?? '', irn: inv.irn ?? '', remarks: inv.remarks ?? '', rcm: inv.rcm ?? 'No', payment_mode: inv.payment_mode ?? 'NEFT/RTGS' })
     setLines(saved.map((l) => ({ description: l.description, charge_code: l.charge_code ?? '', qty: String(l.qty), rate: String(l.rate), note: '', container_id: null })))
-    setConts(savedC); setNotes([]); setEditing(true)
+    // here a row's id is the container's own id; a saved row has an id of its own beside it
+    setConts(savedC.map((c) => ({ ...c, id: c.container_id ?? boxOfNo.get(c.container_no) ?? '' }))); setNotes([]); setEditing(true)
   }
   const fx = useFedrexCompany()
+  // drawn once, when all it prints is there: each redraw holds the page for a moment
   const doc = useMemo(() => {
-    if (!inv) return null
-    const j = y.list.find((x) => x.id === inv.job_order_id)
+    if (!inv || fx.loading || y.loading) return null
+    const j = y.all.find((x) => x.id === inv.job_order_id)
     return fedrexInvoiceDoc({ ...(inv as unknown as Parameters<typeof fedrexInvoiceDoc>[0]), jo_no: j?.jo_no ?? null, jo_type: j?.jo_type ?? null }, saved as unknown as Parameters<typeof fedrexInvoiceDoc>[1], savedC, fx.co, fx.partner(inv.partner_code))
-  }, [inv, saved, savedC, fx.co, y.list]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [inv, saved, savedC, fx.co, fx.loading, y.loading, y.all]) // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!isNew && inv && !editing) {
     const x = inv as InvFull & { deleted_at?: string | null; delete_reason?: string | null; deleted_by_name?: string | null; proforma_no?: string | null }
@@ -229,12 +261,14 @@ export function CfsInvoicePage() {
     const useIt = can('cfs.invoices.use')
     // Sandesh, 27 Dec: a proforma is approved before it goes to the customer
     const waits = inv.status === 'draft' && !x.deleted_at && !inv.approved_at && cfg.map.proforma_approval !== 'off'
-    const mayApprove = waits && can('cfs.approvals.use')
+    const open = waits && asked?.status === 'Waiting' ? asked : null; const no = asked?.status === 'Rejected' ? decider(asked) : null
     return (
       <>
         <div className="mb-1 text-[13px] text-mut"><Link to="/cfs/invoices" className="hover:underline">Sales invoices</Link> / {inv.status === 'draft' ? x.proforma_no || inv.invoice_no : inv.invoice_no}</div>
         <PageHeader title={title} subtitle={`${inv.customer_name} · ${inv.partner_code}${inv.status === 'draft' && !x.deleted_at ? ` · the tax invoice number is given when it is issued` : ''}`} actions={<>
-          {mayApprove && <><Button variant="secondary" onClick={() => void decide(false)}>Send back</Button><Button onClick={() => void decide(true)}>Approve</Button></>}
+          {open?.for_me && <Button onClick={() => nav(`${FX_APPROVALS}?open=${open.id}`)}>Approve or reject</Button>}
+          {open && useIt && <Button variant="secondary" onClick={() => void takeBack()}>Take back</Button>}
+          {waits && !open && asked !== undefined && useIt && <Button onClick={() => setSending('')}>{asked && asked.status !== 'Withdrawn' ? 'Send again' : 'Send for approval'}</Button>}
           {!x.deleted_at && inv.status === 'draft' && useIt && <>{inv.paid_amount <= 0 && <Button variant="secondary" onClick={startEdit}>Edit draft</Button>}{due >= SMALL ? <Button className={PAID_GREEN} onClick={() => setPayOpen(true)}>Paid</Button> : <><Button variant="secondary" onClick={() => setPayOpen(true)}>Payments</Button>{!waits && <Button onClick={() => setIssueOpen(true)}>Issue tax invoice</Button>}</>}</>}
           {!x.deleted_at && inv.status === 'issued' && (due >= SMALL && useIt ? <Button className={PAID_GREEN} onClick={() => setPayOpen(true)}>Paid</Button> : <Button variant="secondary" onClick={() => setPayOpen(true)}>Payments</Button>)}
           {!x.deleted_at && inv.status === 'issued' && useIt && <Button variant="secondary" onClick={cancel}>Cancel invoice</Button>}
@@ -244,13 +278,20 @@ export function CfsInvoicePage() {
         </>} />
         <ErrorLine msg={err} />
         {x.deleted_at && <Note tone="red">Deleted by {x.deleted_by_name ?? 'an Admin'}: {x.delete_reason}. Its number is free again. An Admin can restore it while the number is still free.</Note>}
-        {waits && <Note tone={inv.approve_note ? 'red' : 'amber'}>{inv.approve_note ? `Sent back by ${inv.approved_by_name ?? 'the approver'}: ${inv.approve_note} Edit the draft and save it to ask again.` : `Waiting for approval${mayApprove ? '' : ' by someone with the approvals tick'}. It can be sent to the customer after that.`}</Note>}
+        {waits && asked !== undefined && (open
+          ? <Note tone="amber">Waiting for {waitsFor(open)}. One yes is enough. Sent by {open.sent_by} on {fmtDate(open.sent_at)}. It can go to the customer after that. A change now means it has to be sent again.</Note>
+          : asked?.status === 'Changed' ? <Note tone="red">Changed after it was sent. Send it again.</Note>
+          : no || inv.approve_note ? <Note tone="red">Rejected by {callName(no?.name ?? inv.approved_by_name ?? 'the approver')}: {inv.approve_note ?? 'No reason was given.'} Correct it if needed and send it again.</Note>
+          : <Note tone="amber">Not sent for approval yet. It can go to the customer once it is approved.</Note>)}
         {!x.deleted_at && inv.status === 'draft' && inv.approved_at && <Note tone="green">Approved by {inv.approved_by_name} on {fmtDate(inv.approved_at)}. A change to the draft needs a new approval.</Note>}
-        {!x.deleted_at && inv.status === 'draft' && !waits && <Note tone="amber">Proforma: send this to the customer for payment. {due >= 0.5 ? `₹ ${inr(due)} still to receive${inv.paid_amount > 0 ? ` (₹ ${inr(inv.paid_amount)} received)` : ''}. Press Paid and give the UTR and payment advice. The tax invoice can be issued once it is paid in full.` : 'Paid in full. Issue the tax invoice: it gets its number and is frozen.'}{inv.needs_refresh ? ' Customs counts changed after this draft was made: edit the draft and draft the lines again so they match.' : ''}</Note>}
+        {!x.deleted_at && inv.status === 'draft' && !waits && <Note tone="amber">Proforma: send this to the customer for payment. {due >= 0.5 ? `₹ ${inr(due)} still to receive${inv.paid_amount > 0 ? ` (₹ ${inr(inv.paid_amount)} received)` : ''}. Press Paid and give the UTR and payment advice. The tax invoice can be issued once it is paid in full.` : 'Paid in full. Issue the tax invoice: it gets its number and is frozen.'}{inv.needs_refresh ? ' Customs counts or container dates changed after this draft was made: edit the draft and draft the lines again so they match.' : ''}</Note>}
         {inv.status === 'cancelled' && <Note tone="red">Cancelled: {inv.cancel_reason}</Note>}
         {inv.status === 'issued' && <Note>{due < 0.5 ? 'Paid in full.' : `₹ ${inr(due)} due of ₹ ${inr(inv.total)}${inv.paid_amount > 0 ? `, ₹ ${inr(inv.paid_amount)} received` : ''}${credited ? `, ₹ ${inr(Math.abs(credited))} ${credited > 0 ? 'credited' : 'debited'} by notes` : ''}.`}</Note>}
-        {!x.deleted_at && inv.status !== 'cancelled' && fx.missing.length > 0 && <Note tone="amber">Not on the invoice yet: {fx.missing.join(', ')}. An Admin types them once in Settings, Company.</Note>}
+        {!x.deleted_at && inv.status !== 'cancelled' && fx.missing.length > 0 && <Note tone="amber">Not on the invoice yet: {fx.missing.join(', ')}. {can('cfs.settings.use') ? <>Type them once in <Link className="font-semibold underline" to="/cfs/settings?tab=company">Settings, Company</Link>.</> : 'An Admin types them once in Settings, Company.'}</Note>}
+        {!x.deleted_at && <SalePurchase inv={inv} lines={saved} boxes={savedC.map((c) => c.container_no)} closed={!!y.all.find((j) => j.id === inv.job_order_id)?.closed} />}
         <Card pad={false}><div className="p-3"><FxPdfPreview doc={doc} /></div></Card>
+        {sending !== null && <Modal open onClose={() => setSending(null)} title="Send for approval" subtitle="It goes to all approvers. The first yes or no counts." footer={<div className="flex gap-2"><Button variant="secondary" onClick={() => setSending(null)}>Cancel</Button><Button onClick={() => void send()}>Send</Button></div>}>
+          <Lab label="Note for the approver, optional"><Area rows={3} maxLength={1000} value={sending} onChange={(e) => setSending(e.target.value)} /></Lab></Modal>}
         {payOpen && <FxPaidSidebar what={{ side: 'in', inv: { ...inv, proforma_no: x.proforma_no ?? null }, credit: credited }} onClose={() => setPayOpen(false)} onChanged={() => setRev((r) => r + 1)} />}
         {issueOpen && <IssueModal inv={inv} first={cfg.map[seriesKey('inv', inv.partner_code)]} used={invs.rows.filter((i) => i.id !== inv.id && !i.deleted_at).map((i) => i.invoice_no)} missing={fx.missing} onClose={() => setIssueOpen(false)} onDone={(no) => { setIssueOpen(false); toast(`Tax invoice ${no} issued`); invs.reload(); setRev((r) => r + 1) }} />}
       </>
@@ -258,10 +299,10 @@ export function CfsInvoicePage() {
   }
 
   const partnerList = partners.rows.filter((x) => x.active)
-  const candidates = y.list.filter((j) => (!f.partner_code || j.partner_code === f.partner_code) && !j.closed)
+  const candidates = y.list.filter((j) => (!f.partner_code || j.partner_code === f.partner_code) && !j.closed && !j.cancelled_at)
   const poor = (l: DLine) => l.rate === '' || l.note
   return (
-    <>
+    <div onInput={() => setTouched(true)}>
       <div className="mb-1 text-[13px] text-mut"><Link to="/cfs/invoices" className="hover:underline">Sales invoices</Link> / New</div>
       <PageHeader title={editing ? `Edit proforma ${inv?.proforma_no || inv?.invoice_no}` : 'New proforma'} subtitle="Charges come from the customer’s tariff. The tax invoice follows once it is paid." actions={<Button onClick={save} disabled={drafting}>Save proforma</Button>} />
       <ErrorLine msg={err} />
@@ -277,7 +318,7 @@ export function CfsInvoicePage() {
           <Lab label="Lot (partial delivery)"><Select value={f.lot} onChange={(e) => setF({ ...f, lot: e.target.value })}><option value="">Whole job order</option>{lots.map((l) => <option key={l.id} value={l.id}>Lot {l.lot_no}</option>)}</Select></Lab>
           <Lab label="Billing party (customer master only)"><Pick noun="customer" none="Choose…" value={f.party} onChange={pickParty} opts={customers.rows.map((c) => ({ id: c.id, name: c.name, sub: c.gstin }))} onAdd={(t) => setAddCust(t)} /></Lab>
           {branches.rows.length > 0 && <Lab label="Branch (its GSTIN goes on the invoice)"><Select value={f.branch} onChange={(e) => pickBranch(e.target.value)}><option value="">Main address</option>{branches.rows.map((b) => <option key={b.id} value={b.id}>{b.name}{b.gstin ? ` · ${b.gstin}` : ''}</option>)}</Select></Lab>}
-          <Lab label="GST"><Select value={f.gst_mode} onChange={(e) => setF({ ...f, gst_mode: e.target.value })}><option value="intra">CGST 9% + SGST 9%</option><option value="inter">IGST 18%</option><option value="none">No GST</option></Select></Lab>
+          <Lab label="GST"><Select value={f.gst_mode} onChange={(e) => setF({ ...f, gst_mode: e.target.value })}><option value="intra">CGST + SGST</option><option value="inter">IGST</option><option value="none">No GST</option></Select></Lab>
           <Lab label="Place of supply"><Input value={f.place} onChange={(e) => setF({ ...f, place: e.target.value })} /></Lab>
           <Lab label="Whether tax on RCM"><Select value={f.rcm} onChange={(e) => setF({ ...f, rcm: e.target.value })}><option>No</option><option>Yes</option></Select></Lab>
           <Lab label="Payment mode"><Input value={f.payment_mode} onChange={(e) => setF({ ...f, payment_mode: e.target.value })} /></Lab>
@@ -301,23 +342,23 @@ export function CfsInvoicePage() {
       {conts.length > 0 && (
         <Card className="mt-5" title="Container details (printed on the invoice)" pad={false}>
           <div className="overflow-x-auto"><table className="w-full min-w-[820px] text-[13px]"><thead><tr className="border-b border-line text-left text-[11.5px] uppercase text-mut"><th className="px-4 py-2">Container</th><th>Size</th><th>Cargo</th><th>Scan</th><th>Examine</th><th>Weight</th><th>Gate in</th><th>Storage from</th><th>Storage to</th><th>Days</th><th className="text-right">Storage</th></tr></thead>
-            <tbody>{conts.map((c) => <tr key={c.id} className="border-b border-line"><td className="px-4 py-2 font-mono">{c.container_no}</td><td>{c.size}</td><td>{c.cargo}</td><td>{c.scan_type}</td><td>{c.examine}</td><td>{c.weight}</td><td>{fmtDate(c.gate_in)}</td><td>{fmtDate(c.storage_from)}</td><td>{fmtDate(c.storage_to)}</td><td>{c.total_days}</td><td className="text-right">{inr(c.storage_charges)}</td></tr>)}</tbody></table></div>
+            <tbody>{conts.map((c) => <tr key={c.id || c.container_no} className="border-b border-line"><td className="px-4 py-2 font-mono">{c.container_no}</td><td>{c.size}</td><td>{c.cargo}</td><td>{c.scan_type}</td><td>{c.examine}</td><td>{c.weight}</td><td>{fmtDate(c.gate_in)}</td><td>{fmtDate(c.storage_from)}</td><td>{fmtDate(c.storage_to)}</td><td>{c.total_days}</td><td className="text-right">{inr(c.storage_charges)}</td></tr>)}</tbody></table></div>
         </Card>
       )}
       {addCust !== null && <AddZohoPartyModal table="cfs_customers" initial={addCust} onClose={() => setAddCust(null)} onDone={(id) => { setF((p) => ({ ...p, party: id })); customers.reload(); setAddCust(null) }} />}
       {addChg !== null && <AddChargeModal initial={addChg} onClose={() => setAddChg(null)} onDone={(d) => { setLines((p) => mergeSameItems([...p, ...linesFor(d)])); defs.reload(); setAddChg(null) }} />}
       {tariffOpen && tid && <AddTariffModal title={tariffNow ? `${tariffNow.customer_name} · ${tariffNow.partner_code} v${tariffNow.version}` : 'Tariff'} charges={tariffCharges(tid, { lines: tLines.rows, addons: tAdd.rows, boxes: boxesOf(), delivery: (jo?.delivery_type ?? null) as 'loaded' | 'destuff' | null, joType: jo?.jo_type, names: defName })} have={lines.map((l) => l.description)} onClose={() => setTariffOpen(false)} onAdd={(add) => { setLines((p) => mergeSameItems([...p, ...add.map((c) => ({ description: c.label, charge_code: c.code, qty: String(c.qty), rate: c.rate == null ? '' : String(c.rate), note: c.rate == null ? 'no price in the tariff: type it' : '', container_id: null }))])); setTariffOpen(false) }} />}
-    </>
+    </div>
   )
 }
 
 /** Change 9 (21 Dec): "Add tariff" in a sales invoice: the customer's tariff, charge by charge, ticked ones go onto the invoice with their rate (editable after). */
 function AddTariffModal({ title, charges, have, onClose, onAdd }: { title: string; charges: ReturnType<typeof tariffCharges>; have: string[]; onClose: () => void; onAdd: (c: ReturnType<typeof tariffCharges>) => void }) {
-  const [on, setOn] = useState<Record<string, boolean>>(() => Object.fromEntries(charges.map((c) => [c.key, c.rate != null && !have.includes(c.label)])))
+  const [on, setOn] = useState<Record<string, boolean>>(() => Object.fromEntries(charges.map((c) => [c.key, false])))
   const [qty, setQty] = useState<Record<string, string>>(() => Object.fromEntries(charges.map((c) => [c.key, String(c.qty)])))
   const picked = charges.filter((c) => on[c.key]).map((c) => ({ ...c, qty: Number(qty[c.key]) || 1 }))
   return (
-    <Modal open wide onClose={onClose} title="Add tariff" subtitle={`${title}. Ticked charges go on the invoice with the tariff rate; you can still change any rate after.`}
+    <Modal open wide onClose={onClose} title="Add tariff" subtitle={`${title}. Tick what was done: only that goes on the invoice, with the tariff rate, which you can still change after.`}
       footer={<div className="flex gap-2"><Button variant="secondary" onClick={onClose}>Cancel</Button><Button onClick={() => onAdd(picked)} disabled={!picked.length}>Add {picked.length} charge{picked.length === 1 ? '' : 's'}</Button></div>}>
       {!charges.length ? <Note>This tariff has no charges yet.</Note> : (
         <div className="overflow-x-auto"><table className="w-full text-[13.5px]"><thead><tr className="border-b border-line text-left text-[11.5px] uppercase text-mut"><th className="px-2 py-2" /><th>Charge</th><th>Qty</th><th className="text-right">Rate</th><th className="pr-2 text-right">Amount</th></tr></thead>
@@ -338,7 +379,13 @@ function IssueModal({ inv, first, used, missing, onClose, onDone }: { inv: InvFu
   const [date, setDate] = useState(todayIso()); const [typed, setTyped] = useState<string | null>(null); const [err, setErr] = useState<string | null>(null); const [busy, setBusy] = useState(false)
   const no = typed ?? (had || nextNumber(first, used, date))
   const taken = used.some((u) => u.trim().toLowerCase() === no.trim().toLowerCase())
+  const long = no.trim().length > 16; const back = daysBetween(date, todayIso()) ?? 0
   const go = async () => {
+    if (stopAtBadDate()) return
+    if (!date) { setErr('Give the tax invoice date.'); return }
+    if (date > todayIso()) { setErr('The tax invoice date cannot be in the future.'); return }
+    if (date < inv.invoice_date) { setErr(`The tax invoice date cannot be before the proforma date (${fmtDate(inv.invoice_date)}).`); return }
+    if (long) { setErr(`GST allows at most 16 characters in a tax invoice number. This one has ${no.trim().length}.`); return }
     if (!no.trim()) { setErr('Type the tax invoice number.'); return }
     if (taken) { setErr(`Invoice number ${no} is already used.`); return }
     setBusy(true); const { error } = await supabase.rpc('cfs_issue_invoice', { p_id: inv.id, p_no: no.trim(), p_date: date }); setBusy(false)
@@ -348,7 +395,9 @@ function IssueModal({ inv, first, used, missing, onClose, onDone }: { inv: InvFu
     <Modal open onClose={onClose} title="Issue tax invoice" subtitle={`${inv.customer_name} · ₹ ${inr(inv.total)}. After this nothing on it can change; a correction is a credit or debit note.`} footer={<div className="flex gap-2"><Button variant="secondary" onClick={onClose}>Cancel</Button><Button disabled={busy} onClick={() => void go()}>{busy ? 'Issuing…' : 'Issue tax invoice'}</Button></div>}>
       <ErrorLine msg={err} />
       {missing.length > 0 && <Note tone="red">The invoice will print without {missing.join(', ')}. An Admin types them in Settings, Company.</Note>}
-      <div className="grid gap-4 sm:grid-cols-2"><Lab label="Tax invoice number"><Input value={no} maxLength={16} onChange={(e) => setTyped(e.target.value)} /></Lab><Lab label="Tax invoice date"><Input type="date" max={todayIso()} value={date} onChange={(e) => setDate(e.target.value)} /></Lab></div>
+      <div className="grid gap-4 sm:grid-cols-2"><Lab label="Tax invoice number"><Input value={no} onChange={(e) => setTyped(e.target.value)} /></Lab><Lab label="Tax invoice date"><Input type="date" min={inv.invoice_date} max={todayIso()} value={date} onChange={(e) => setDate(e.target.value)} /></Lab></div>
+      {long && <Note tone="red">GST allows at most 16 characters in a tax invoice number. This one has {no.trim().length}.</Note>}
+      {back > 31 && <Note tone="amber">This date is {back} days back. The GST return of that month may be filed already.</Note>}
     </Modal>
   )
 }

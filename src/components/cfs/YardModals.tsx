@@ -5,25 +5,38 @@ import { useAuthStore } from '../../store/useAuthStore'
 import { Button } from '../ui/Button'
 import { Modal } from '../ui/Modal'
 import { toast } from '../ui/Toast'
+import { askText } from '../ui/askText'
 import { playMoment } from '../../lib/moments'
 import { daysBetween, fmtDate, todayIso, useCfsTenant } from '../../lib/cfs/core'
 import { fedrexNoticeDoc } from '../../lib/cfs/fedrexDoc'
 import type { YardRow } from '../../lib/cfs/yard'
 import { useStep } from './Bulk'
 import { FxPdfButtons, useFedrexCompany } from './FxPdf'
-import { Area, ErrorLine, Input, Lab, Note, Table, Td, Tr } from './ui'
+import { Area, ErrorLine, Input, Lab, Note, Table, Td, Tr, useCan } from './ui'
 
 /** CFS IN of one box: port out and CFS IN dates, the trailer it came on, its condition (Sandesh, 27 Dec 2026). The same form corrects the details later; the CFS IN date itself is not changed here. */
 export function CfsInModal({ r, onClose, onDone }: { r: YardRow; onClose: () => void; onDone: () => void }) {
-  const step = useStep(); const c = r.c; const isIn = !!c.cfs_in_date
-  const [f, setF] = useState({ out: c.port_out_date ?? '', day: c.cfs_in_date ?? todayIso(), free: c.free_days == null ? '' : String(c.free_days), trailer: c.trailer_no ?? '', cond: c.condition_remark ?? '' })
+  const step = useStep(); const can = useCan(); const c = r.c; const isIn = !!c.cfs_in_date
+  const [f, setF] = useState({ port: c.port_in_date ?? '', why: '', out: c.port_out_date ?? '', day: c.cfs_in_date ?? todayIso(), free: c.free_days == null ? '' : String(c.free_days), trailer: c.trailer_no ?? '', cond: c.condition_remark ?? '' })
   const [err, setErr] = useState<string | null>(null); const [busy, setBusy] = useState(false)
+  const moved = isIn && (f.day !== c.cfs_in_date || f.port !== (c.port_in_date ?? ''))
+  // the port-out day that was filled with the CFS IN day moves with it
+  const setDay = (day: string) => setF((p) => ({ ...p, day, out: isIn && p.out === p.day ? day : p.out }))
+  const back = async () => {
+    const why = await askText(`Take CFS IN of ${c.container_no} back?`, { label: 'The box goes back to Port pendency. Type the reason.', okLabel: 'Take back' })
+    if (!why) return
+    setBusy(true); const e = await step(r, { cfs_in_date: null, date_reason: why }, null, ''); setBusy(false)
+    if (e) { setErr(e); return }
+    toast('CFS IN taken back'); onDone()
+  }
   const save = async () => {
     if (stopAtBadDate()) return
+    if (!f.day || (isIn && c.port_in_date && !f.port)) { setErr('Give the date.'); return }
+    if (moved && !f.why.trim()) { setErr('Type the reason for correcting the date.'); return }
     const free = f.free.trim() === '' ? null : Number(f.free)
     if (free != null && (!Number.isInteger(free) || free < 0 || free > 365)) { setErr('Free days must be a whole number, or blank for the tariff.'); return }
     setBusy(true)
-    const e = await step(r, { ...(isIn ? {} : { cfs_in_date: f.day }), port_out_date: f.out || f.day, trailer_no: f.trailer.trim() || null, condition_remark: f.cond.trim() || null, ...(free !== c.free_days ? { free_days: free } : {}) }, 'cfs_in',
+    const e = await step(r, { ...(isIn ? {} : { cfs_in_date: f.day }), ...(moved ? { cfs_in_date: f.day, port_in_date: f.port || null, date_reason: f.why.trim() } : {}), port_out_date: f.out || f.day, trailer_no: f.trailer.trim() || null, condition_remark: f.cond.trim() || null, ...(free !== c.free_days ? { free_days: free } : {}) }, 'cfs_in',
       [isIn ? 'CFS IN details' : `CFS IN ${fmtDate(f.day)}`, `port out ${fmtDate(f.out || f.day)}`, f.trailer.trim() && `trailer ${f.trailer.trim().toUpperCase()}`, free != null && free !== c.free_days && `${free} free days`, f.cond.trim() && `condition: ${f.cond.trim()}`].filter(Boolean).join(', '))
     setBusy(false)
     if (e) { setErr(e); return }
@@ -32,16 +45,59 @@ export function CfsInModal({ r, onClose, onDone }: { r: YardRow; onClose: () => 
   }
   return (
     <Modal open onClose={onClose} title={`${isIn ? 'CFS IN details' : 'CFS IN'} · ${c.container_no}`} subtitle={`${r.jo.jo_no} · ${r.jo.customer_name ?? ''} · ${c.size ?? ''} · ${r.jo.partner_code}. Port in ${fmtDate(c.port_in_date) || 'not set'}.`}
-      footer={<div className="flex gap-2"><Button variant="secondary" onClick={onClose}>Cancel</Button><Button disabled={busy} onClick={() => void save()}>{busy ? 'Saving…' : isIn ? 'Save' : 'CFS IN'}</Button></div>}>
+      footer={<div className="flex gap-2"><Button variant="secondary" onClick={onClose}>Cancel</Button><Button disabled={busy} onClick={() => save()}>{busy ? 'Saving…' : isIn ? 'Save' : 'CFS IN'}</Button></div>}>
       <ErrorLine msg={err} />
       <div className="grid gap-4 sm:grid-cols-2">
-        <Lab label="CFS IN date (day 1 of the free days)"><Input type="date" max={todayIso()} disabled={isIn} value={f.day} onChange={(e) => setF({ ...f, day: e.target.value })} /></Lab>
+        <Lab label="CFS IN date (day 1 of the free days)"><Input type="date" max={todayIso()} value={f.day} onChange={(e) => setDay(e.target.value)} /></Lab>
+        {isIn && c.port_in_date && <Lab label="Port in date"><Input type="date" max={f.day || todayIso()} disabled={!can('cfs.port.use')} value={f.port} onChange={(e) => setF({ ...f, port: e.target.value })} /></Lab>}
         <Lab label="Port out date (blank: same day)"><Input type="date" max={f.day || todayIso()} value={f.out} onChange={(e) => setF({ ...f, out: e.target.value })} /></Lab>
         <Lab label="Trailer number"><Input value={f.trailer} placeholder="MH 43 AB 1234" onChange={(e) => setF({ ...f, trailer: e.target.value })} /></Lab>
         <Lab label="Free days"><Input inputMode="numeric" placeholder="per tariff" value={f.free} onChange={(e) => setF({ ...f, free: e.target.value })} /></Lab>
         <Lab label="Condition of the container" wide><Area rows={2} value={f.cond} placeholder="Sound, or the damage seen, seal difference" onChange={(e) => setF({ ...f, cond: e.target.value })} /></Lab>
+        {moved && <Lab label="Reason for correcting the date" wide><Input value={f.why} onChange={(e) => setF({ ...f, why: e.target.value })} /></Lab>}
       </div>
+      {moved && <div className="mt-3"><Note tone="amber">Both dates stay in the history. A proforma will ask to be drafted again. An issued invoice keeps the days it was billed with: put a difference on a credit or debit note.</Note></div>}
+      {isIn && !c.cfs_out_date && <button type="button" disabled={busy} className="mt-3 block text-[12.5px] text-er hover:underline" onClick={() => void back()}>Wrong box? Take CFS IN back</button>}
       <p className="mt-3 text-[12.5px] text-mut">If a scan is declared after the box is in, it moves on this same trailer.</p>
+    </Modal>
+  )
+}
+
+/** Port in of one box: today's date is filled, it can be changed before saving (the same way as CFS IN). */
+export function PortInNewModal({ r, onClose, onDone }: { r: YardRow; onClose: () => void; onDone: () => void }) {
+  const step = useStep(); const [day, setDay] = useState(todayIso()); const [err, setErr] = useState<string | null>(null); const [busy, setBusy] = useState(false)
+  const save = async () => {
+    if (stopAtBadDate()) return
+    if (!day) { setErr('Give the date.'); return }
+    setBusy(true); const e = await step(r, { port_in_date: day }, 'port_in', `port in ${fmtDate(day)}`); setBusy(false)
+    if (e) { setErr(e); return }
+    toast('Port in recorded'); onDone()
+  }
+  return (
+    <Modal open onClose={onClose} title={`Port in · ${r.c.container_no}`} subtitle={`${r.jo.jo_no} · ${r.jo.customer_name ?? ''} · ${r.c.size ?? ''} · ${r.jo.partner_code}. ETA ${fmtDate(r.jo.eta) || 'not set'}.`}
+      footer={<div className="flex gap-2"><Button variant="secondary" onClick={onClose}>Cancel</Button><Button disabled={busy} onClick={() => void save()}>{busy ? 'Saving…' : 'Port in'}</Button></div>}>
+      <ErrorLine msg={err} />
+      <Lab label="Port in date"><Input type="date" max={todayIso()} value={day} onChange={(e) => setDay(e.target.value)} /></Lab>
+    </Modal>
+  )
+}
+
+/** A port-in day typed wrong: corrected or taken back, with a reason. The database keeps both days in the history. */
+export function PortInModal({ r, onClose, onDone }: { r: YardRow; onClose: () => void; onDone: () => void }) {
+  const step = useStep(); const [day, setDay] = useState(r.c.port_in_date ?? ''); const [why, setWhy] = useState(''); const [err, setErr] = useState<string | null>(null); const [busy, setBusy] = useState(false)
+  const save = async (d: string | null) => {
+    if (d !== null && stopAtBadDate()) return
+    if (d === '' || d === r.c.port_in_date) { setErr('Give the right date.'); return }
+    if (!why.trim()) { setErr('Type the reason.'); return }
+    setBusy(true); const e = await step(r, { port_in_date: d, date_reason: why.trim() }, null, ''); setBusy(false)
+    if (e) { setErr(e); return }
+    toast(d ? 'Port in corrected' : 'Port in taken back'); onDone()
+  }
+  return (
+    <Modal open onClose={onClose} title={`Correct port in · ${r.c.container_no}`} subtitle={`Saved as ${fmtDate(r.c.port_in_date)}. Taken back, the box returns to Pipeline.`}
+      footer={<div className="flex flex-wrap gap-2"><Button variant="secondary" onClick={onClose}>Cancel</Button><Button variant="secondary" disabled={busy} onClick={() => void save(null)}>Take port in back</Button><Button disabled={busy} onClick={() => void save(day)}>Save</Button></div>}>
+      <ErrorLine msg={err} />
+      <div className="grid gap-4 sm:grid-cols-2"><Lab label="Port in date"><Input type="date" max={todayIso()} value={day} onChange={(e) => setDay(e.target.value)} /></Lab><Lab label="Reason"><Input value={why} onChange={(e) => setWhy(e.target.value)} /></Lab></div>
     </Modal>
   )
 }

@@ -5,14 +5,14 @@ import { useCfsTenant } from '../../lib/cfs/core'
 import type { YardRow } from '../../lib/cfs/yard'
 import { Note } from './ui'
 
-/** Writes one container change and one history line, so who/when/what is always kept. Returns the reason when the database refuses. */
+/** Writes one container change and one history line, so who/when/what is always kept (kind null: the database writes the line itself, as for a corrected day). Returns the reason when the database refuses. */
 export function useStep() {
   const tenant = useCfsTenant()
   const me = useAuthStore((s) => s.profile?.name ?? null)
-  return async (r: YardRow, patch: Record<string, unknown>, kind: string, detail: string, reason?: string) => {
+  return async (r: YardRow, patch: Record<string, unknown>, kind: string | null, detail: string, reason?: string) => {
     const { error } = await supabase.from('cfs_containers').update(patch).eq('id', r.c.id)
     if (error) return error.message
-    await supabase.from('cfs_jo_events').insert({ tenant_id: tenant, job_order_id: r.jo.id, container_id: r.c.id, kind, detail: `${r.c.container_no}: ${detail}`, reason: reason ?? null, by_name: me })
+    if (kind) await supabase.from('cfs_jo_events').insert({ tenant_id: tenant, job_order_id: r.jo.id, container_id: r.c.id, kind, detail: `${r.c.container_no}: ${detail}`, reason: reason ?? null, by_name: me })
     return null
   }
 }
