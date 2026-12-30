@@ -18,7 +18,7 @@ shape() { psql -XAtq -d "$db" -c "select md5(string_agg(x, '|' order by x)) from
   union all select tgrelid::regclass || pg_get_triggerdef(oid) from pg_trigger where not tgisinternal and tgrelid::regclass::text ~ '^cfs_'
   union all select tablename || policyname || coalesce(qual, '') || coalesce(with_check, '') from pg_policies
   union all select key || value from cfs_config) s"; }
-new=(3900_fedrex_gate_out 3901_fedrex_purchase_scan_payments 3902_fedrex_masters_like_rks 3903_fedrex_invoice_numbers_like_rks 3904_fedrex_bank_from_zoho 3905_fedrex_terminal_on_voyage 3906_fedrex_buying_rates_drt_noc 3907_fedrex_sandesh_answers 3908_fedrex_customer_advances 3909_fedrex_suspend_login 3910_fedrex_staff_terms 3911_fedrex_storage_by_job_type 3912_fedrex_drt_purchase_rates 3913_fedrex_blocks 3914_fedrex_money 3915_fedrex_human_errors 3916_fedrex_invoice_approval 3917_fedrex_purchase_sales_link 3918_fedrex_gst_18_credit_notes)
+new=(3900_fedrex_gate_out 3901_fedrex_purchase_scan_payments 3902_fedrex_masters_like_rks 3903_fedrex_invoice_numbers_like_rks 3904_fedrex_bank_from_zoho 3905_fedrex_terminal_on_voyage 3906_fedrex_buying_rates_drt_noc 3907_fedrex_sandesh_answers 3908_fedrex_customer_advances 3909_fedrex_suspend_login 3910_fedrex_staff_terms 3911_fedrex_storage_by_job_type 3912_fedrex_drt_purchase_rates 3913_fedrex_blocks 3914_fedrex_money 3915_fedrex_human_errors 3916_fedrex_invoice_approval 3917_fedrex_purchase_sales_link 3918_fedrex_gst_credit_notes)
 before=$(shape)
 for f in "${new[@]}"; do run "$m/$f.sql" -1; done
 for f in "${new[@]}"; do psql -Xq -1 -v ON_ERROR_STOP=1 -d "$db" -f "$m/$f.sql" >/dev/null 2>&1 && { echo "FAIL $f runs a second time"; bad=1; }; done
