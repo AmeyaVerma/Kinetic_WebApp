@@ -2,6 +2,16 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 30 Dec 2026: TDS declarations: three days, checked on upload, and a card for what is pending
+
+Built in Kin/Rks Dev (`kr/102`). RKS and Kinetic.
+
+- **102** A TDS declaration is not needed for the payment or that invoice's own Tax Invoice. When it is not in within 3 days, the customer's next booking still gets its proforma, not its Tax Invoice. Each declaration is checked against the format and its invoice when it is uploaded, and counts for that invoice only. The Invoicing page shows how many are pending.
+
+**Live steps:** SQL 4056 first, then the website.
+
+**Roll back:** revert the merge commit of `kr/102`, then `4056_undo.sql` if the database part has to go too (it stops when data was already typed).
+
 ## 30 Dec 2026: MD view for Admins who may have it, bookings with rates and invoices cross-checked
 
 Built in Kin/Rks Dev (`kr/104`). RKS and Kinetic.

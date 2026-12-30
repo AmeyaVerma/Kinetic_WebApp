@@ -16,6 +16,7 @@ import { Button } from '../../components/ui/Button'
 import { Loading } from '../../components/ui/Loading'
 import { EmptyState } from '../../components/ui/EmptyState'
 import { CreditNotesForDoCard } from '../../components/invoicing/CreditNoteYes'
+import { TdsPendingCard, useTdsPending } from '../../components/finance/TdsPending'
 import { KycRequestsCard } from '../../components/kyc/KycBlock'
 import { DecideFacts } from '../../components/md/DecideFacts'
 import { useCompanyReport } from '../../components/ops/useCompanyReport'
@@ -65,6 +66,7 @@ function usePhone() {
 const notOn = (m: string) => /could not find|does not exist|schema cache/i.test(m)
 
 export function SimpleInvoicingPage() {
+  const tdsDue = useTdsPending(), [tdsOpen, setTdsOpen] = useState(false)
   const [asks, setAsks] = useState<ApprovalRequest[] | null>(null)
   const [askErr, setAskErr] = useState('')
   const [owed, setOwed] = useState<OwedRow[] | null>(null)
@@ -147,6 +149,8 @@ export function SimpleInvoicingPage() {
         <div className={`min-w-0 space-y-4 ${wide ? 'lg:hidden' : ''}`}>
           {md && <KycRequestsCard />}
           <CreditNotesForDoCard />
+          {!!tdsDue?.length && <button type="button" aria-expanded={tdsOpen} data-testid="md-tds" onClick={() => setTdsOpen(!tdsOpen)} className="flex min-h-11 w-full items-center gap-2 rounded-card border border-border bg-surface px-4 text-left text-[13px] font-semibold text-text shadow-card"><span className={`rkc-pill rkc-pill-${tdsDue.some((r) => r.days > 0) ? 'danger' : 'warn'}`}>{tdsDue.length}</span>{tdsDue.length === 1 ? 'TDS declaration pending' : 'TDS declarations pending'}<ChevronDown size={15} aria-hidden="true" className={`ml-auto shrink-0 text-text-muted transition-transform ${tdsOpen ? 'rotate-180' : ''}`} /></button>}
+          {tdsOpen && <TdsPendingCard rows={tdsDue} />}
           {/* until the approvals are switched on in the database this card is not there at all */}
           {!notOn(askErr) && (
             <Card className="overflow-hidden" data-testid="md-approvals">
