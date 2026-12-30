@@ -2,6 +2,16 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 30 Dec 2026: Master Tracker contacts and ports; customers without a name at the bottom
+
+Built in Kin/Rks Dev (`kr/106`). My page, all three companies.
+
+- **106** "Contacts and ports" in the Master Tracker: one card per line, operator or agent with every contact, the office each sits at, the ports they handle and their rates. Search, filter by port, office or sheet, add, edit, delete, Excel. It reads and writes the sheets themselves, which stay as they are. In every list of My page the customers without a name come last.
+
+**Live steps:** website only, no SQL.
+
+**Roll back:** revert the merge commit of `kr/106`.
+
 ## 30 Dec 2026: the fixes from the full test of 28 Dec
 
 Built in Kin/Rks Dev (`kr/099`). RKS and Kinetic.
