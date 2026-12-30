@@ -124,7 +124,7 @@ export function PackageTypesMasterPage() {
           </div>
         )}
         {error && <p className="border-b border-line px-4 py-2 text-sm text-er">{error}</p>}
-        <div className="grid grid-cols-2 gap-px bg-line sm:grid-cols-3 lg:grid-cols-4">
+        <div className="grid grid-cols-1 gap-px bg-line sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
           {filtered.map((t) => (
             <div key={t.id} className={`flex items-center justify-between gap-2 bg-surface px-4 py-2.5 ${t.active ? '' : 'opacity-60'}`}>
               <span className="text-sm text-heading">{t.name} <span className="font-mono text-xs text-muted">({t.code})</span>

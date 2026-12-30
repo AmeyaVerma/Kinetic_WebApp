@@ -119,7 +119,7 @@
 
   /* ── cards and buttons of the page ── */
   html[data-tenant]:not(#x) main tbody > tr, html[data-tenant]:not(#x) main tbody > tr > td { border-color: color-mix(in srgb, var(--text) 11%, transparent) !important; }
-  html[data-tenant]:not(#x) main .gap-px.bg-line { background: var(--border); } html[data-tenant]:not(#x) main .gap-px.bg-line > * { background: var(--surface); }
+  html[data-tenant]:not(#x) main .gap-px.bg-line { background: var(--border); } html[data-tenant]:not(#x) main .gap-px.bg-line > * { background: var(--surface) !important; }
   html[data-tenant].dark:not(#x) :is(.rks-topnav, main) :is(span, b)[class*='rounded-full'].bg-danger { background: #DC2626; }
   html[data-tenant]:not(#x) main :is(.ops-card, .bk-card, .metric-card, .rounded-card.bg-surface, .rounded-xl.bg-surface, .fxc-panel, .rkc-panel, .fx-card) { background: var(--surface) !important; border-color: transparent !important; border-radius: 16px; box-shadow: var(--we-card) !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
   html[data-tenant]:not(#x) :is(main, [role='dialog']) :is(.bg-primary, .ops-btn-primary, .bk-btn-primary):is(a, button) { background: var(--we-btn) !important; color: var(--we-btn-ink) !important; border-color: transparent !important; }
@@ -129,3 +129,12 @@
   html[data-tenant]:not(#x) main :is(h1, h2, h3) { letter-spacing: -.022em; }
 }
 @media (max-width: 767px) { html[data-tenant]:not(#x) .we-hero { margin-inline: 12px; } html[data-tenant]:not(#x) .rks-hero-slot { padding: 16px; } }
+/* phones: a page's own title takes the full width, its buttons stand under it; the colours step back behind the text */
+@media (max-width: 767px) {
+  html[data-tenant]:not(#x) .rks-hero .page-header-own { flex-direction: column; align-items: stretch; gap: 12px; }
+  html[data-tenant]:not(#x) .rks-hero .page-header-own > div:first-child .justify-between { flex-wrap: wrap; }
+  html[data-tenant]:not(#x) .rks-hero .page-header-own > div:first-child .justify-between > :first-child { flex: 1 1 100%; }
+  html[data-tenant]:not(#x) .rks-hero .page-header-own button { white-space: nowrap; }
+  html[data-tenant]:not(#x) .we-hero .lq { opacity: .72; }
+}
+html[data-tenant='rks'].dark:not(#x) :is(.text-acc:not(.bg-acc), .ops-tab[aria-selected='true']) { color: #7FA2F6; }
