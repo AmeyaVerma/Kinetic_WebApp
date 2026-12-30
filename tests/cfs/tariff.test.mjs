@@ -19,7 +19,7 @@ assert.ok(got.rows.length === 1 && got.rows.every((r) => r.rate === null)); asse
 const { chargeCells, chargeRows, slabProblem } = await import('../../src/lib/cfs/tariffForm.ts')
 // lifecycle.ts takes only addDays from core.ts, which needs a browser: that one is given here
 const { registerHooks } = await import('node:module')
-registerHooks({ resolve: (n, c, next) => (n === './core' ? { url: 'data:text/javascript,' + encodeURIComponent('export const addDays = (d, n) => new Date(Date.parse(d) + n * 864e5).toISOString().slice(0, 10)'), format: 'module', shortCircuit: true } : next(/^\.\/\w+$/.test(n) ? `${n}.ts` : n, c)) })
+registerHooks({ resolve: (n, c, next) => (n === './core' ? { url: 'data:text/javascript,' + encodeURIComponent('export const addDays = (d, n) => new Date(Date.parse(d) + n * 864e5).toISOString().slice(0, 10); export const istDay = (x) => (x.length > 10 ? new Date(Date.parse(x) + 198e5).toISOString().slice(0, 10) : x)'), format: 'module', shortCircuit: true } : next(/^\.\/\w+$/.test(n) ? `${n}.ts` : n, c)) })
 const { STEPS, lifecycle, summary } = await import('../../src/lib/cfs/lifecycle.ts')
 // storage by day slab: after the free days, or from the day of CFS IN with the free days free; only the days after those already billed
 const slabs = [{ tariff_id: 'T', day_from: 8, day_to: null, rate20: 30, rate40: 60 }, { tariff_id: 'T', day_from: 1, day_to: 7, rate20: 10, rate40: 20 }]
@@ -32,7 +32,7 @@ const b2 = (id, size, o = {}) => ({ ...box, id, size, container_no: id, cfs_in_d
 const ctx = { lines: ['20', '40'].map((size) => ({ tariff_id: 'T', cargo_type: 'General', delivery: 'Factory destuff', jo_type: 'DPD', size, item_name: 'H', rate: +size * 10, free_days: null })), addons: [{ tariff_id: 'T', code: 'scan', label: 'Scan', size: '20', rate: 111, multiplier: null }],
   defs: [{ code: 'scan', name: 'SCAN', active: true, mandatory: false, default_rate: 500, default_rate40: 600 }, { code: 'weighment', name: 'WEIGH', active: true, mandatory: false, default_rate: 50 }, { code: 'docs', name: 'DOCS', active: true, mandatory: true, default_rate: 70 }], storageRate: null, slabs, storageFrom: 'after_free', freeDays: 5, today: '2026-12-14' }
 const jo2 = { tariff_id: 'T', jo_type: 'DPD', delivery_type: 'loaded' }; const run = (boxes, c = ctx) => groupServices(boxes.flatMap((b) => containerServices(b, jo2, c).rows)).map((l) => `${l.description} ${l.qty} x ${l.rate}`)
-assert.deepEqual(run([b2('A', '20GP'), b2('B', '40HC'), b2('C', '40HC')]), ['IMPORT HANDLING & TRANSPORTATION (20 ft) 1 x 200', 'IMPORT HANDLING & TRANSPORTATION (40 ft) 2 x 400', 'SCAN (20 ft) 1 x 111', 'SCAN (40 ft) 2 x 600', 'STORAGE CHARGES, DAY 1 TO 7 AFTER FREE DAYS (20 ft) 7 x 10', 'STORAGE CHARGES, DAY 8 ONWARDS AFTER FREE DAYS (20 ft) 2 x 30', 'STORAGE CHARGES, DAY 1 TO 7 AFTER FREE DAYS (40 ft) 14 x 20', 'STORAGE CHARGES, DAY 8 ONWARDS AFTER FREE DAYS (40 ft) 4 x 60', 'DOCS (20 ft) 1 x 70', 'DOCS (40 ft) 2 x 70'])
+assert.deepEqual(run([b2('A', '20GP'), b2('B', '40HC'), b2('C', '40HC')]), ["IMPORT HANDLING & TRANSPORTATION (20') 1 x 200", "IMPORT HANDLING & TRANSPORTATION (40') 2 x 400", "SCAN (20') 1 x 111", "SCAN (40') 2 x 600", "STORAGE CHARGES, DAY 1 TO 7 AFTER FREE DAYS (20') 7 x 10", "STORAGE CHARGES, DAY 8 ONWARDS AFTER FREE DAYS (20') 2 x 30", "STORAGE CHARGES, DAY 1 TO 7 AFTER FREE DAYS (40') 14 x 20", "STORAGE CHARGES, DAY 8 ONWARDS AFTER FREE DAYS (40') 4 x 60", "DOCS (20') 1 x 70", "DOCS (40') 2 x 70"])
 // the second invoice of a box: the extra days and what was done since, nothing twice
 const was = (o) => ({ ...ctx, billed: new Map([['A', { storage_to: '2026-12-12', scanned: true, below25: false, above25: false, ...o }]]) })
 assert.deepEqual([run([b2('A', '20GP')], was({})), run([b2('A', '20GP', { below25: true })], was({ scanned: false, storage_to: '2026-12-14' })), run([b2('A', '20GP', { below25: true })], was({ below25: true, storage_to: '2026-12-14' }))],
@@ -57,4 +57,16 @@ const sx = (boxes, addons = [{ tariff_id: 'S', code: 'storage_mult_3x', label: '
 assert.deepEqual(sx([b2('A', '20GP'), b2('B', '40HC'), b2('C', '20GP', { cargo: 'ODC' }), b2('D', '40HC', { cargo: 'ODC' }), b2('E', '40FR'), b2('F', '20OT')])[0], [[2, 10], [2, 20], [2, 30], [2, 30], [2, 30], [2, 30]])
 const hz = sx([b2('A', '40HC', { cargo: 'HAZ' })]); assert.deepEqual(hz[0], [[2, 20]]); assert.match(hz[1], /no storage multiple.*Check it/); assert.match(hz[1], /Every customer, DPD/)
 assert.deepEqual(sx([b2('A', '20RF'), b2('B', '40HC', { cargo: 'Reefer' }), b2('C', '20TK')], [{ tariff_id: 'S', code: 'storage_mult_2x', label: '', size: null, rate: null, multiplier: 2 }])[0], [[2, 20], [2, 20], [2, 20]])
+// 28 Dec 2026, full test. Free days are those of the handling line a box is charged by, else the tariff's (the database: _cfs_free_days)
+const lin = { ...t('L', 1, '2026-01-01', 'active'), storage_rate: 10, free_days: 10 }
+const fl = [['Dock destuff', 'DPD', '20', 7], ['Dock destuff', 'Any', '40', 5], ['Factory destuff', 'DPD', '20', null]].map(([delivery, jo_type, size, free_days]) => ({ tariff_id: 'L', cargo_type: 'General', delivery, jo_type, size, free_days }))
+const freeOf = (size, delivery, type = 'DPD') => storageFor(lin, type, 'MSWC', '2026-12-28', { tariffs: [lin], slabs: [], addons: [], lines: fl }, { size, delivery }).free
+assert.deepEqual([freeOf('20GP', 'destuff'), freeOf('40HC', 'destuff'), freeOf('20GP', 'loaded'), freeOf('20GP', null), freeOf('20GP', 'destuff', 'Enbloc')], [7, 5, 10, 10, 10])
+assert.equal(storageFor(lin, 'DPD', 'MSWC', '2026-12-28', { tariffs: [lin], slabs: [], addons: [], lines: fl }).free, 10)
+// a reefer box on the General handling rate is said, a General one is not
+const say = (cargo) => containerServices(b2('A', '20GP', { cargo }), jo2, ctx).notes.join(' ')
+assert.match(say('Reefer'), /A is Reefer: the tariff has no handling rate for Reefer, so the General rate is used/); assert.doesNotMatch(say('General'), /no handling rate for/)
+// a vendor's bill number written another way is the same number
+const { noKey } = await import('../../src/lib/cfs/numbers.ts')
+assert.equal(new Set(['INV/001', 'inv-1', 'INV001', ' Inv 0001 '].map(noKey)).size, 1); assert.notEqual(noKey('1/11'), noKey('11/1')); assert.notEqual(noKey('A-10'), noKey('A-1'))
 console.log('cfs tariff: ok')

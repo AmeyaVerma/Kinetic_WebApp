@@ -39,7 +39,7 @@ export function PartyBranches(p: P) {
       <Lab label="Branch name"><Input value={e.name} onChange={(x) => set('name', x.target.value)} placeholder="Bhiwandi" /></Lab><Lab label="GSTIN"><Input value={e.gstin ?? ''} onChange={(x) => set('gstin', x.target.value.toUpperCase().replace(/\s/g, ''))} /></Lab>
       <Lab label="Address" wide><Input value={e.address ?? ''} onChange={(x) => set('address', x.target.value)} /></Lab><Lab label="City"><Input value={e.city ?? ''} onChange={(x) => set('city', x.target.value)} /></Lab><Lab label="PIN code"><Input value={e.pincode ?? ''} onChange={(x) => set('pincode', x.target.value)} /></Lab><Lab label="State"><Input value={e.state ?? ''} onChange={(x) => set('state', x.target.value)} /></Lab>
       <label className="flex items-center gap-2 self-end pb-2 text-[13px]"><input type="checkbox" checked={e.active} onChange={(x) => setE({ ...e, active: x.target.checked })} />In use</label></div>
-      <div className="mt-3 flex gap-2"><Button size="sm" onClick={() => void save()}>Save branch</Button><Button size="sm" variant="secondary" onClick={() => { setE(null); setErr(null) }}>Cancel</Button></div></div>}
+      <div className="mt-3 flex gap-2"><Button size="sm" onClick={() => save()}>Save branch</Button><Button size="sm" variant="secondary" onClick={() => { setE(null); setErr(null) }}>Cancel</Button></div></div>}
   </>)
 }
 
@@ -61,7 +61,7 @@ export function PartyContacts(p: P) {
     {p.canEdit && !e && <div className="mt-3"><Button size="sm" variant="secondary" onClick={() => setE({ name: '', role: '', phone: '', email: '', active: true })}>+ Add contact</Button></div>}
     {e && <div className="mt-4 rounded-[12px] border border-line p-4"><div className="grid gap-3 sm:grid-cols-2">{([['name', 'Name'], ['role', 'Role (accounts, documents, gate)'], ['phone', 'Phone'], ['email', 'Email']] as const).map(([k, l]) => <Lab key={k} label={l}><Input value={e[k] ?? ''} onChange={(x) => setE({ ...e, [k]: x.target.value })} /></Lab>)}
       <label className="flex items-center gap-2 text-[13px]"><input type="checkbox" checked={e.active} onChange={(x) => setE({ ...e, active: x.target.checked })} />In use</label></div>
-      <div className="mt-3 flex gap-2"><Button size="sm" onClick={() => void save()}>Save contact</Button><Button size="sm" variant="secondary" onClick={() => { setE(null); setErr(null) }}>Cancel</Button></div></div>}
+      <div className="mt-3 flex gap-2"><Button size="sm" onClick={() => save()}>Save contact</Button><Button size="sm" variant="secondary" onClick={() => { setE(null); setErr(null) }}>Cancel</Button></div></div>}
   </>)
 }
 

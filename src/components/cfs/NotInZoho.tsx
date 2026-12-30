@@ -1,14 +1,15 @@
 import { Link } from 'react-router-dom'
-import { useRows, fmtDate, inr } from '../../lib/cfs/core'
+import { useCfsUi, useRows, fmtDate, inr } from '../../lib/cfs/core'
 import { AdminOnlyTag, useIsAdminView } from '../ui/AdminOnlyTag'
 import { FxPanel } from './FxCards'
 
 export interface ZohoGapInv { id: string; invoice_no: string; invoice_date: string; customer_name: string; total: number; status: string; zoho_ref: string | null }
 
-/** Issued Fedrex sales invoices that have no Zoho reference yet (the push to Zoho has not booked them). */
+/** Issued Fedrex sales invoices that have no Zoho reference yet (the push to Zoho has not booked them), of the CFS picked on top. */
 export function useNotInZoho() {
-  const r = useRows<ZohoGapInv>('cfs_invoices', { select: 'id, invoice_no, invoice_date, customer_name, total, status, zoho_ref', order: 'invoice_date', limit: 5000, build: (q) => q.eq('status', 'issued').is('zoho_ref', null) })
-  return r
+  const { cfs } = useCfsUi()
+  const r = useRows<ZohoGapInv & { partner_code: string | null }>('cfs_invoices', { select: 'id, partner_code, invoice_no, invoice_date, customer_name, total, status, zoho_ref', order: 'invoice_date', limit: 5000, build: (q) => q.eq('status', 'issued').is('zoho_ref', null) })
+  return cfs === 'all' ? r : { ...r, rows: r.rows.filter((i) => !i.partner_code || i.partner_code === cfs) }
 }
 
 /** "Invoices not in Zoho yet" (Ameya, 21 Dec: "add invoices not booked in zoho yet card in invoices and home"). Count for everyone who sees

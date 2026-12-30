@@ -14,9 +14,11 @@ import { PageHeader } from '../../components/ui/PageHeader'
 import { Button } from '../../components/ui/Button'
 import { toast } from '../../components/ui/Toast'
 import { useYard } from '../../lib/cfs/yard'
+import { FX_APPROVALS, useProformaStates } from '../../lib/cfs/proformaApproval'
+import { useWaiting } from '../../lib/cfs/waiting'
 import { useConfig, usePartners, useRows, fmtDT, inr, daysBetween, } from '../../lib/cfs/core'
 import { Card, Chip, ErrorLine, Note, Table, Td, Tr, useCan } from '../../components/cfs/ui'
-import { FxMeters, FxPanel, FxSplit, FxTodo, FxWeek, type Meter, type SplitPart, type TodoItem, type WeekDay, type WeekItem } from '../../components/cfs/FxCards'
+import { FxMeters, FxPanel, FxSplit, FxTodo, FxWeek, type Meter, type SplitPart, type WeekDay, type WeekItem } from '../../components/cfs/FxCards'
 import { NotInZohoCard } from '../../components/cfs/NotInZoho'
 
 interface Appr { id: string; kind: string; title: string; reason: string | null; status: 'pending' | 'approved' | 'rejected'; requested_by_name: string | null; decided_by_name: string | null; created_at: string }
@@ -46,16 +48,19 @@ export function CfsApprovalsPage() {
 function BillsAndMastersToDecide() {
   const nav = useNavigate(); const can = useCan()
   const bills = useRows<{ id: string; bill_no: string; vendor_name: string; total: number; created_by_name: string | null; status: string | null; bill_date: string }>('cfs_bills', { build: (q) => q.eq('status', 'entered'), limit: 500 })
-  const cfg = useConfig(); const pro = useRows<{ id: string; proforma_no: string | null; customer_name: string; total: number; approve_note: string | null }>('cfs_invoices', { select: 'id, proforma_no, customer_name, total, approve_note', build: (q) => q.eq('status', 'draft').is('approved_at', null).is('deleted_at', null), limit: 500 })
-  const toApprove = cfg.loading || cfg.map.proforma_approval === 'off' || !can('cfs.invoices.view') ? [] : pro.rows.filter((i) => !i.approve_note)
+  const cfg = useConfig(); const pro = useProformaStates()
+  const notes = useRows<{ id: string; note_no: string; kind: string; total: number | null; amount: number; gst: number; created_by_name: string | null }>('cfs_notes', { select: 'id, note_no, kind, total, amount, gst, created_by_name', build: (q) => q.eq('status', 'pending'), limit: 500 })
+  const toDecide = can('cfs.notes.view') ? notes.rows : []
+  const toApprove = cfg.loading || cfg.map.proforma_approval === 'off' || !pro.approver ? [] : pro.rows.filter((i) => i.status === 'Waiting')
   const seen = ['cfs_customers', 'cfs_vendors', 'cfs_parties', 'cfs_lines', 'cfs_vessels', 'cfs_charges'].map((t) => ({ t, r: useRows<{ id: string }>(t, { select: 'id', build: (q) => q.eq('review_status', 'review'), limit: 1000 }) })) // eslint-disable-line react-hooks/rules-of-hooks
   const tabOf: Record<string, [string, string]> = { cfs_customers: ['customers', 'customers'], cfs_vendors: ['vendors', 'vendors'], cfs_parties: ['parties', 'CHAs, shippers, consignees'], cfs_lines: ['lines', 'shipping lines'], cfs_vessels: ['vessels', 'vessels'], cfs_charges: ['charges', 'charges'] }
   const rev = seen.filter((x) => x.r.rows.length)
-  if (!bills.rows.length && !rev.length && !toApprove.length) return null
+  if (!bills.rows.length && !rev.length && !toApprove.length && !toDecide.length) return null
   return (
     <div className="mb-5 grid gap-4 lg:grid-cols-2">
-      {toApprove.length > 0 && <Card title="Proformas to approve" right={`${toApprove.length}`} pad={false}>
-        <Table head={['Proforma', 'Customer', 'Total']}>{toApprove.map((i) => <Tr key={i.id} onClick={() => nav(`/cfs/invoices/${i.id}`)}><Td bold>{i.proforma_no}</Td><Td>{i.customer_name}</Td><Td right>{inr(i.total)}</Td></Tr>)}</Table></Card>}
+      {toApprove.length > 0 && <Card title="Proformas to approve" right={`${toApprove.length}`}><Button onClick={() => nav(FX_APPROVALS)}>Open invoice approvals</Button></Card>}
+      {toDecide.length > 0 && <Card title="Credit and debit notes to approve" right={`${toDecide.length}`} pad={false}>
+        <Table head={['Note', 'Kind', 'Total', 'By']}>{toDecide.map((n) => <Tr key={n.id} onClick={() => nav('/cfs/invoices?tab=notes')}><Td bold>{n.note_no}</Td><Td>{n.kind === 'credit' ? 'Credit' : 'Debit'}</Td><Td right>{inr(Number(n.total) || n.amount + n.gst)}</Td><Td>{n.created_by_name}</Td></Tr>)}</Table></Card>}
       {bills.rows.length > 0 && can('cfs.bills.view') && <Card title="Purchase bills to approve" right={`${bills.rows.length}`} pad={false}>
         <Table head={['Bill', 'Vendor', 'Total', 'By']}>{bills.rows.map((b) => <Tr key={b.id} onClick={() => nav(`/cfs/bills?bill=${b.id}`)}><Td bold>{b.bill_no}</Td><Td>{b.vendor_name}</Td><Td right>{inr(b.total)}</Td><Td>{b.created_by_name}</Td></Tr>)}</Table></Card>}
       {rev.length > 0 && <Card title="New master entries to look at">
@@ -74,9 +79,7 @@ const todayLong = () => withWish(new Intl.DateTimeFormat('en-GB', { weekday: 'lo
 
 export function CfsHome() {
   const y = useYard(); const can = useCan(); const access = useAccess(); const nav = useNavigate(); const user = useCurrentUser()
-  const appr = useRows<Appr>('cfs_approvals', { limit: 500 })
-  const cfg = useConfig(); const pro = useRows<{ id: string }>('cfs_invoices', { select: 'id', build: (q) => q.eq('status', 'draft').is('approved_at', null).is('approve_note', null).is('deleted_at', null), limit: 500 })
-  const pend = appr.rows.filter((a) => a.status === 'pending').length + (can('cfs.approvals.use') && !cfg.loading && cfg.map.proforma_approval !== 'off' ? pro.rows.length : 0)
+  const waiting = useWaiting(y)
   const portRed = y.port.filter((r) => (daysBetween(r.c.port_in_date, y.today) ?? 0) > y.redDays)
   const month = y.today.slice(0, 7)
   const inM = y.rows.filter((r) => r.c.cfs_in_date?.slice(0, 7) === month).length; const outM = y.out.filter((r) => r.c.cfs_out_date?.slice(0, 7) === month).length
@@ -107,15 +110,6 @@ export function CfsHome() {
   if (!access.loaded) return <><PageHeader title={title} subtitle={todayLong()} /><PageLoading /></>
   // Ameya (21 Dec, "do the same for fedrex pages"): the RKS card set, not all the same: a to-do list with buttons, a week strip,
   // a split bar, meters and the gate chart. No route card on Home. Each card shows only to someone who holds the tick of the screen it opens.
-  const todo: TodoItem[] = [
-    { key: 'mail', n: may('/cfs/job-orders') ? y.notMailed.length : 0, title: 'Job orders not mailed to the CFS', note: 'Ready, waiting for Send to CFS', tone: 'coral', to: '/cfs/job-orders', action: 'Send' },
-    { key: 'port', n: may('/cfs/port') ? portRed.length : 0, title: `Boxes at the port over ${y.redDays} days`, note: 'Port pendency is running', tone: 'red', to: '/cfs/port', action: 'Port' },
-    { key: 'over', n: may('/cfs/in-cfs') ? overFree.length : 0, title: 'Boxes past their free days', note: 'Ground rent is running', tone: 'red', to: '/cfs/in-cfs', action: 'In CFS' },
-    { key: 'free', n: may('/cfs/in-cfs') ? y.freeEnding.length : 0, title: 'Free days ending soon', note: `Within ${y.alertDays} days`, tone: 'amber', to: '/cfs/in-cfs', action: 'In CFS' },
-    { key: 'customs', n: may('/cfs/customs') ? y.customsPending.length : 0, title: 'Customs not cleared', note: 'Waiting for out of charge', tone: 'amber', to: '/cfs/customs', action: 'Customs' },
-    { key: 'unbilled', n: can('cfs.unbilled.view') ? y.outNotInvoiced.length : 0, title: 'Out, not invoiced', note: 'Gated out, no tax invoice yet', tone: 'coral', to: '/cfs/reports', action: 'Invoice' },
-    { key: 'appr', n: may('/cfs/approvals') ? pend : 0, title: 'Approvals waiting', note: 'Proformas and requests', tone: 'gray', to: '/cfs/approvals', action: 'Decide' },
-  ]
   const week: WeekDay[] = Array.from({ length: 7 }, (_, i) => {
     const iso = y.addDays(y.today, i)
     const d = new Date(`${iso}T00:00:00Z`)
@@ -150,7 +144,7 @@ export function CfsHome() {
         {hero.length > 0 && <InHero><div className="rks-hero-kpis m-stagger grid grid-cols-2 gap-3 xl:grid-cols-4" style={STAGGER} data-testid="fx-home-hero-cards">{hero}</div></InHero>}
         <div className="grid items-start gap-4 xl:grid-cols-[1.25fr_1fr]" data-testid="fx-home-cards">
           <div className="space-y-4">
-            <FxPanel title="Needs you today"><FxTodo items={todo} /></FxPanel>
+            <FxPanel title="Needs you today">{waiting.loading ? <p className="fxc-empty">Looking…</p> : <FxTodo items={waiting.items} />}</FxPanel>
             {may('/cfs/pipeline') && <FxPanel title="Arriving this week" link={{ to: '/cfs/pipeline', label: 'Pipeline' }}><FxWeek days={week} items={weekItems} empty={`Nothing due at the port in the next ${y.ahead} days.`} /></FxPanel>}
             {gate && <FxPanel title="Gate in and out this month" link={may('/cfs/out') ? { to: '/cfs/out', label: 'CFS OUT' } : undefined}><div className="flex items-end gap-8 pt-1">{[['Gate in', inM, 'bg-accent'], ['Gate out', outM, 'bg-success']].map(([l, val, c]) => <div key={l as string} className="flex-1 text-center text-[13px] text-text-2"><div className="mx-auto flex h-[96px] items-end"><div className={`w-full rounded-t ${c}`} style={{ height: `${Math.max(4, (Number(val) / Math.max(inM, outM, 1)) * 96)}px` }} /></div><b className="mt-1 block text-[15px] text-text">{val}</b>{l}</div>)}</div></FxPanel>}
           </div>

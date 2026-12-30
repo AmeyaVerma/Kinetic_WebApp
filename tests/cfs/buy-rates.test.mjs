@@ -56,5 +56,5 @@ assert.deepEqual([n2(dk([L('buy_rail_in', 1, 600)], mix)), n2(dk([L('buy_rail_in
 assert.deepEqual([L('weighment', 1, 5), L('storage_per_day', 1, 5), L('buy_port_tpt', 1, 5)].map((l) => dk([l], [dp])[0][0]), [null, null, null])
 const ex = expectedLines(t, drt, [nd, box({ id: 'b3', jo_type: 'Enbloc', scan_type: 'D' })], { delivery_type: null }, '2026-12-31')
 assert.deepEqual(ex.lines.map((l) => [l.charge_code, l.rate]), [['handling', 13]]); assert.equal(ex.notes.length, 4)
-const bl = blankRates('DRT'); assert.equal(new Set(bl.map(rateName)).size, bl.length); assert.equal(bl.length, 23); assert.ok(rateName(bl[5]).endsWith('20 ft, above 10 to 20 t')); assert.deepEqual([sizeOf(drt[2]), sizeOf(drt[5]), sizeOf(drt[7]), sizeOf(bl[4]), sizeOf(bl[10])], ['20', '40', null, '20', '40']); assert.ok(blankRates().some((r) => r.kind === 'ground'))
+const bl = blankRates('DRT'); assert.equal(new Set(bl.map(rateName)).size, bl.length); assert.equal(bl.length, 23); assert.ok(rateName(bl[5]).endsWith("20', above 10 to 20 t")); assert.deepEqual([sizeOf(drt[2]), sizeOf(drt[5]), sizeOf(drt[7]), sizeOf(bl[4]), sizeOf(bl[10])], ['20', '40', null, '20', '40']); assert.ok(blankRates().some((r) => r.kind === 'ground'))
 console.log('cfs buying rates: ok')

@@ -1,10 +1,12 @@
 import { EmptyArt, type EmptyArtKind } from '../ui/Moments'
 import { DateBox } from '../ui/DateInput'
 import type { ReactNode, InputHTMLAttributes, SelectHTMLAttributes, TextareaHTMLAttributes } from 'react'
+import { useEffect, useRef } from 'react'
 import { Link } from 'react-router-dom'
 import { Download, Printer } from 'lucide-react'
 import { useAccess } from '../../lib/access'
-import { exportExcel, type Tone } from '../../lib/cfs/core'
+import { exportExcel, fmtDate, todayIso, useCfsUi, type Tone } from '../../lib/cfs/core'
+import { printList } from '../../lib/cfs/printList'
 import { Button } from '../ui/Button'
 import { CountUp, useChangeClass } from '../ui/motionKit'
 import { rowKeys } from '../../lib/tabArrows'
@@ -65,11 +67,13 @@ export const Td = ({ children, bold, right, mono, className = '' }: { children?:
 
 const inputCls = 'w-full rounded-[8px] border border-line bg-card px-3 py-2 text-[13.5px] text-ink placeholder:text-mut focus:border-acc focus:outline-none focus:ring-1 focus:ring-acc disabled:opacity-60'
 // Siddharth 49/58/68: a date box is the shared DD/MM/YYYY box
+// a box with its own width keeps it: "w-full" beside "w-[150px]" won before, and in a table the box shrank to two letters
+const box = (c?: string) => (/(^|\s)w-\[/.test(c ?? '') ? `${inputCls.replace('w-full ', '')} ${c}` : `${inputCls} ${c ?? ''}`)
 export const Input = (p: InputHTMLAttributes<HTMLInputElement>) => p.type === 'date'
-  ? <DateBox {...p} value={p.value as string | undefined} defaultValue={p.defaultValue as string | undefined} className={`${inputCls} ${p.className ?? ''}`} />
-  : <input {...p} className={`${inputCls} ${p.className ?? ''}`} />
-export const Select = (p: SelectHTMLAttributes<HTMLSelectElement>) => <select {...p} className={`${inputCls} ${p.className ?? ''}`} />
-export const Area = (p: TextareaHTMLAttributes<HTMLTextAreaElement>) => <textarea {...p} className={`${inputCls} ${p.className ?? ''}`} />
+  ? <DateBox {...p} value={p.value as string | undefined} defaultValue={p.defaultValue as string | undefined} className={box(p.className)} />
+  : <input {...p} className={box(p.className)} />
+export const Select = (p: SelectHTMLAttributes<HTMLSelectElement>) => <select {...p} className={box(p.className)} />
+export const Area = (p: TextareaHTMLAttributes<HTMLTextAreaElement>) => <textarea {...p} className={box(p.className)} />
 export function Lab({ label, children, wide }: { label: string; children: ReactNode; wide?: boolean }) {
   return <label className={`block ${wide ? 'sm:col-span-2' : ''}`}><span className="mb-1 block text-[12px] font-medium text-mut">{label}</span>{children}</label>
 }
@@ -87,11 +91,15 @@ export function Pills<T extends string>({ items, value, onChange }: { items: { k
 }
 
 /** Excel and PDF exports that match the screen (the PDF is the browser's print of this screen). */
-export function ExportBar({ name, headers, rows }: { name: string; headers: string[]; rows: (string | number | null | undefined)[][] }) {
+/** Excel and PDF of one list. Numbers stay numbers in Excel; the PDF prints rupees with commas and paise. `money` says which columns are rupees when the heading does not. */
+export function ExportBar({ name, headers, rows, money, title = name }: { name: string; headers: string[]; rows: (string | number | null | undefined)[][]; money?: number[]; title?: string }) {
+  const { cfs } = useCfsUi()
+  const sub = `${cfs === 'all' ? 'All CFS' : `${cfs} CFS`} · ${rows.length} row${rows.length === 1 ? '' : 's'} · ${fmtDate(todayIso())}`
+  const head = title.replace(/^fedrex-/, '').replace(/-/g, ' ').replace(/^./, (x) => x.toUpperCase())
   return (
     <>
       <Button variant="secondary" size="sm" onClick={() => exportExcel(name, headers, rows)}><Download size={14} /> Excel</Button>
-      <Button variant="secondary" size="sm" onClick={() => window.print()}><Printer size={14} /> PDF</Button>
+      <Button variant="secondary" size="sm" onClick={() => printList(head, headers, rows, sub, money ? (_, i) => money.includes(i) : undefined)}><Printer size={14} /> PDF</Button>
     </>
   )
 }
@@ -103,5 +111,8 @@ export function Note({ children, tone = 'gray' }: { children: ReactNode; tone?: 
   return <div className={`mb-4 rounded-[10px] px-4 py-2.5 text-[13px] ${TONES[tone]}`}>{children}</div>
 }
 export function ErrorLine({ msg }: { msg: string | null }) {
-  return msg ? <p role="alert" className="mb-3 rounded-[8px] bg-ers px-3 py-2 text-[13px] text-er">{msg}</p> : null
+  // a long form is saved from the bottom and the message stands on top: go to it, so a refusal is never silent
+  const at = useRef<HTMLParagraphElement>(null)
+  useEffect(() => { if (msg) at.current?.scrollIntoView({ block: 'nearest' }) }, [msg])
+  return msg ? <p ref={at} role="alert" className="mb-3 rounded-[8px] bg-ers px-3 py-2 text-[13px] text-er">{msg}</p> : null
 }
