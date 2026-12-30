@@ -17,6 +17,8 @@ import type { InvContV, InvFull, InvLineV } from './CfsInvoicePrint'
 import { FxPdfButtons, FxPdfPreview, useFedrexCompany } from '../../components/cfs/FxPdf'
 import { fedrexInvoiceDoc, fxLines, fxSummary } from '../../lib/cfs/fedrexDoc'
 import { FxPaidSidebar, PAID_GREEN } from '../../components/cfs/FxPaidSidebar'
+import { TdsHoldNote } from '../../components/cfs/FxTds'
+import { useTdsHold } from '../../lib/cfs/tds'
 import { callName, decider, FX_APPROVALS, sendProforma, takeBackProforma, useProformaRequest, waitsFor } from '../../lib/cfs/proformaApproval'
 import { useCredits } from '../../lib/cfs/useCredits'
 import { SalePurchase } from '../../components/cfs/FxPurchase'
@@ -210,7 +212,7 @@ export function CfsInvoicePage() {
     const { error } = await supabase.from('cfs_invoices').update({ status: 'cancelled', cancel_reason: why }).eq('id', inv.id)
     if (error) setErr(error.message); else { toast(cash > 0 ? `Invoice cancelled. ₹ ${inr(cash)} is under Advances and deposits.` : 'Invoice cancelled'); nav('/cfs/invoices') }
   }
-  const [issueOpen, setIssueOpen] = useState(false)
+  const [issueOpen, setIssueOpen] = useState(false); const tdsHold = useTdsHold(inv?.id, inv?.status === 'draft', rev)
   const [payOpen, setPayOpen] = useState(false)
   const admin = useIsAdminView()
   const delDraft = async () => {
@@ -261,6 +263,7 @@ export function CfsInvoicePage() {
     const useIt = can('cfs.invoices.use')
     // Sandesh, 27 Dec: a proforma is approved before it goes to the customer
     const waits = inv.status === 'draft' && !x.deleted_at && !inv.approved_at && cfg.map.proforma_approval !== 'off'
+    const held = tdsHold.rows.length > 0
     const open = waits && asked?.status === 'Waiting' ? asked : null; const no = asked?.status === 'Rejected' ? decider(asked) : null
     return (
       <>
@@ -269,7 +272,7 @@ export function CfsInvoicePage() {
           {open?.for_me && <Button onClick={() => nav(`${FX_APPROVALS}?open=${open.id}`)}>Approve or reject</Button>}
           {open && useIt && <Button variant="secondary" onClick={() => void takeBack()}>Take back</Button>}
           {waits && !open && asked !== undefined && useIt && <Button onClick={() => setSending('')}>{asked && asked.status !== 'Withdrawn' ? 'Send again' : 'Send for approval'}</Button>}
-          {!x.deleted_at && inv.status === 'draft' && useIt && <>{inv.paid_amount <= 0 && <Button variant="secondary" onClick={startEdit}>Edit draft</Button>}{due >= SMALL ? <Button className={PAID_GREEN} onClick={() => setPayOpen(true)}>Paid</Button> : <><Button variant="secondary" onClick={() => setPayOpen(true)}>Payments</Button>{!waits && <Button onClick={() => setIssueOpen(true)}>Issue tax invoice</Button>}</>}</>}
+          {!x.deleted_at && inv.status === 'draft' && useIt && <>{inv.paid_amount <= 0 && <Button variant="secondary" onClick={startEdit}>Edit draft</Button>}{due >= SMALL ? <Button className={PAID_GREEN} onClick={() => setPayOpen(true)}>Paid</Button> : <><Button variant="secondary" onClick={() => setPayOpen(true)}>Payments</Button>{!waits && <Button disabled={held} title={held ? 'Waits for a TDS declaration, see below' : undefined} onClick={() => setIssueOpen(true)}>Issue tax invoice</Button>}</>}</>}
           {!x.deleted_at && inv.status === 'issued' && (due >= SMALL && useIt ? <Button className={PAID_GREEN} onClick={() => setPayOpen(true)}>Paid</Button> : <Button variant="secondary" onClick={() => setPayOpen(true)}>Payments</Button>)}
           {!x.deleted_at && inv.status === 'issued' && useIt && <Button variant="secondary" onClick={cancel}>Cancel invoice</Button>}
           {!x.deleted_at && inv.status === 'draft' && admin && <Button variant="secondary" onClick={() => void delDraft()}>Delete draft</Button>}
@@ -284,7 +287,8 @@ export function CfsInvoicePage() {
           : no || inv.approve_note ? <Note tone="red">Rejected by {callName(no?.name ?? inv.approved_by_name ?? 'the approver')}: {inv.approve_note ?? 'No reason was given.'} Correct it if needed and send it again.</Note>
           : <Note tone="amber">Not sent for approval yet. It can go to the customer once it is approved.</Note>)}
         {!x.deleted_at && inv.status === 'draft' && inv.approved_at && <Note tone="green">Approved by {inv.approved_by_name} on {fmtDate(inv.approved_at)}. A change to the draft needs a new approval.</Note>}
-        {!x.deleted_at && inv.status === 'draft' && !waits && <Note tone="amber">Proforma: send this to the customer for payment. {due >= 0.5 ? `₹ ${inr(due)} still to receive${inv.paid_amount > 0 ? ` (₹ ${inr(inv.paid_amount)} received)` : ''}. Press Paid and give the UTR and payment advice. The tax invoice can be issued once it is paid in full.` : 'Paid in full. Issue the tax invoice: it gets its number and is frozen.'}{inv.needs_refresh ? ' Customs counts or container dates changed after this draft was made: edit the draft and draft the lines again so they match.' : ''}</Note>}
+        {!x.deleted_at && inv.status === 'draft' && !waits && <Note tone="amber">Proforma: send this to the customer for payment. {held && due < 0.5 ? 'Paid in full. The tax invoice can be issued once the TDS declaration below is in.' : due >= 0.5 ? `₹ ${inr(due)} still to receive${inv.paid_amount > 0 ? ` (₹ ${inr(inv.paid_amount)} received)` : ''}. Press Paid and give the UTR and payment advice. The tax invoice can be issued once it is paid in full.` : 'Paid in full. Issue the tax invoice: it gets its number and is frozen.'}{inv.needs_refresh ? ' Customs counts or container dates changed after this draft was made: edit the draft and draft the lines again so they match.' : ''}</Note>}
+        {!x.deleted_at && inv.status === 'draft' && <TdsHoldNote late={tdsHold.rows} />}
         {inv.status === 'cancelled' && <Note tone="red">Cancelled: {inv.cancel_reason}</Note>}
         {inv.status === 'issued' && <Note>{due < 0.5 ? 'Paid in full.' : `₹ ${inr(due)} due of ₹ ${inr(inv.total)}${inv.paid_amount > 0 ? `, ₹ ${inr(inv.paid_amount)} received` : ''}${credited ? `, ₹ ${inr(Math.abs(credited))} ${credited > 0 ? 'credited' : 'debited'} by notes` : ''}.`}</Note>}
         {!x.deleted_at && inv.status !== 'cancelled' && fx.missing.length > 0 && <Note tone="amber">Not on the invoice yet: {fx.missing.join(', ')}. {can('cfs.settings.use') ? <>Type them once in <Link className="font-semibold underline" to="/cfs/settings?tab=company">Settings, Company</Link>.</> : 'An Admin types them once in Settings, Company.'}</Note>}
