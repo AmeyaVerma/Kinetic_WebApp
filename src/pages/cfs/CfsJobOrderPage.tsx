@@ -471,6 +471,8 @@ export function CfsJobOrderPage() {
       {cancelled && <Note tone="gray">Cancelled: {(jo as JobOrder & { cancel_reason?: string | null }).cancel_reason}. Kept for the record, never deleted.</Note>}
       {jo?.closed && <Note tone="gray">Job closed {fmtDT(jo.closed_at)} by {jo.closed_by_name}. Nobody can edit it. Only an Admin can reopen it, with a reason.</Note>}
       {jo && !jo.closed && jo.invoiced && !allOut && can('cfs.jo.close') && <Note>Close job unlocks once every container is out (CFS OUT).</Note>}
+      {jo && !jo.closed && jo.invoiced && allOut && can('cfs.jo.close') && can('cfs.bills.view') && ex.loaded && !ex.bills.some((b) => b.status !== 'rejected') && <Note tone="amber">Close job needs its purchase bill. None is entered yet.</Note>}
+      {jo && !jo.closed && jo.invoiced && allOut && can('cfs.jo.close') && can('cfs.bills.view') && ex.bills.some((b) => b.status === 'entered') && <Note tone="amber">Close job waits for the approval of its purchase bill.</Note>}
       {jo?.hold && <Note tone="amber">On hold: {jo.hold_reason}. A job order is held, never deleted.</Note>}
       {jo?.status === 'draft' && <Note tone="amber">Draft. Still missing: {missing.join(', ') || 'nothing'}. Everything typed is kept.</Note>}
       {warns.map((w) => <Note key={w} tone="amber">{w}</Note>)}

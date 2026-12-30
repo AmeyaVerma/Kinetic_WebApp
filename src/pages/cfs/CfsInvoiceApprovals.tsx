@@ -8,6 +8,7 @@ import { ChangesFold, DecideBar, ReviewFrame } from '../../components/approvals/
 import { ApprovalNotes, ApprovalSteps } from '../../components/invoicing/ApprovalSteps'
 import { fedrexPdf, useFedrexCompany } from '../../components/cfs/FxPdf'
 import { useCan } from '../../components/cfs/ui'
+import { FxPurchaseCompare, PurchaseLine } from '../../components/cfs/FxPurchase'
 import { supabase } from '../../lib/supabaseClient'
 import { inr, useCfsUi } from '../../lib/cfs/core'
 import { fedrexInvoiceDoc } from '../../lib/cfs/fedrexDoc'
@@ -90,8 +91,9 @@ function Review({ r, full, wide, onWide, onClose, onDone }: ReviewProps<FxReques
     </>}>
       {r.status === 'Waiting' && r.old_dates && <p className="border-b border-border px-3 py-2 text-fs-table font-medium text-danger md:px-5">Customs counts or container dates changed after this proforma was made. Its charges may be old.</p>}
       {r.status === 'Waiting' && r.before && <ChangesFold list={changes} at={r.before.at} />}
-      {pdfErr ? <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center"><p className="text-fs-body text-text">{pdfErr}</p><Button variant="secondary" onClick={() => setAgain((n) => n + 1)}>Try again</Button></div>
-        : <PdfPages blob={blob} name={r.ref ?? 'proforma'} className="flex-1" />}
+      {data && <PurchaseLine invoiceId={r.invoice_id} lines={data.lines as { charge_code: string | null; description: string; amount: number }[]} boxes={(data.conts as { container_no: string }[]).map((c) => c.container_no)} />}
+      <FxPurchaseCompare invoiceId={r.invoice_id} phone={full} onSide={onWide} main={(lead) => pdfErr ? <>{lead && <div className="flex min-h-11 items-center border-b border-border px-2">{lead}</div>}<div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center"><p className="text-fs-body text-text">{pdfErr}</p><Button variant="secondary" onClick={() => setAgain((n) => n + 1)}>Try again</Button></div></>
+        : <PdfPages blob={blob} name={r.ref ?? 'proforma'} className="flex-1" lead={lead} />} />
     </ReviewFrame>
   )
 }

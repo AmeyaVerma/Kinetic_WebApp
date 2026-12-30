@@ -27,6 +27,7 @@ Nothing goes into `main` before Siddharth has said yes to that branch. Fedrex De
 | 015 | `fr/015-human-errors` | Wrong clicks and typing mistakes: same UTR twice, lots over the BL, a box typed by mistake, voyage changes, two tabs, unsaved work, paper numbers, customer details, lost upload messages. Built on 014 | Fedrex Dev | 3915 | waiting for approval | database rules, unit tests, click-through on a local copy, quick release checks | |
 | 016 | `fr/016-lists-exports` | Lists follow the CFS picked on top, the bell opens a list, wider search, My settings, money as numbers in Excel, PDF with every column, phone on papers, invoice page no longer stands still. Built on 015 | Fedrex Dev | none | waiting for approval | unit tests, click-through on a built local copy, quick release checks | |
 | 017 | `fr/017-invoice-approval` | Invoice approval as in RKS: a proforma goes to two approvers, the first yes or no counts. Built on 016 | Fedrex Dev | 3916 | waiting for approval | database test, click-through on a built local copy, quick release checks | |
+| 018 | `fr/018-purchase-sales-link` | Purchase bills and sales invoices linked, as in RKS: by themselves when it is plain, by hand otherwise; margin on the sale; purchase paper beside the proforma for the approver; a job order closes only with its purchase bill. Built on 017 | Fedrex Dev | 3917 | waiting for approval | database test, click-through on a built local copy, quick release checks | |
 
 ## Kin/Rks (kr)
 

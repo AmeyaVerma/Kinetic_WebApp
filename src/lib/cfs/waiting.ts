@@ -5,6 +5,7 @@ import { daysBetween, todayIso, useCfsTenant, useCfsUi, useConfig } from './core
 import { billDue, SMALL } from './money'
 import { useProformaStates, type FxStatus } from './proformaApproval'
 import type { useYard } from './yard'
+import { useLinkGaps } from './billSales'
 import type { TodoItem } from '../../components/cfs/FxCards'
 
 interface Pro { partner_code: string | null; approved_at: string | null; total: number; paid_amount: number }
@@ -19,7 +20,7 @@ export function useWaiting(y: ReturnType<typeof useYard>, again: unknown = 0): {
   const [g, setG] = useState<Got | null>(null); const ap = useProformaStates(again)
   const can = a.can
   const see = { appr: can('cfs.approvals.view'), inv: can('cfs.invoices.view'), notes: can('cfs.notes.view'), bills: can('cfs.bills.view'), bank: can('cfs.bank.view') }
-  const key = JSON.stringify(see)
+  const key = JSON.stringify(see); const gaps = useLinkGaps(!a.loaded || !see.bills, again)
   useEffect(() => {
     if (!tenant || !a.loaded) return
     let live = true
@@ -64,6 +65,8 @@ export function useWaiting(y: ReturnType<typeof useYard>, again: unknown = 0): {
     { key: 'notes', n: decide ? d.notes : 0, title: 'Credit and debit notes to approve', note: 'They count once approved', tone: 'amber', to: '/cfs/approvals', action: 'Decide' },
     { key: 'asks', n: d.asks, title: 'Requests waiting', note: 'They need an Admin', tone: 'amber', to: '/cfs/approvals', action: 'Decide' },
     { key: 'late', n: bills.filter((b) => b.status === 'approved' && billDue(b) >= SMALL).length, title: 'Purchase bills past the due date', note: 'Approved, not fully paid', tone: 'red', to: '/cfs/bills', action: 'Pay' },
+    { key: 'nosale', n: can('cfs.invoices.use') ? gaps.no_sale.filter((g) => mine(g.cfs)).length : 0, title: 'Purchase bills without a sale', note: 'Bought, no proforma on the job order yet', tone: 'coral', to: '/cfs/bills?f=nosale', action: 'Invoice' },
+    { key: 'nobill', n: can('cfs.bills.use') ? gaps.no_bill.filter((g) => mine(g.cfs)).length : 0, title: 'Invoiced, purchase bill not in', note: 'The CFS’s bill is not entered yet', tone: 'amber', to: '/cfs/invoices?f=nobill', action: 'Upload' },
     { key: 'bank', n: d.bank, title: 'Bank lines not matched', note: 'Which invoice or bill do they belong to', tone: 'gray', to: '/cfs/bank', action: 'Match' },
     { key: 'seen', n: d.seen, title: 'New master entries to look at', note: 'Added by staff, in use already', tone: 'gray', to: '/cfs/approvals', action: 'Look' },
   ]

@@ -174,6 +174,8 @@ begin
   -- a vendor's bill with its lines, before and after the job order is closed
   vd := public.cfs_save_bill(jsonb_build_object('bill_no', 'V/1', 'bill_date', td, 'vendor_name', 'Sample Transporter', 'job_order_id', jo), '[{"description":"Transport","qty":2,"rate":6000,"gst_rate":18}]');
   if (select count(*) from public.cfs_bill_lines where bill_id = vd) <> 1 or (select total from public.cfs_bills where id = vd) <> 14160 then raise exception 'FAIL: bill with lines'; end if;
+  perform pg_temp.no(format('update cfs_job_orders set closed = true where id = %L', jo), 'purchase bills are approved'); -- 3917
+  update public.cfs_bills set status = 'approved' where id = vd;
   update public.cfs_job_orders set closed = true where id = jo;
   perform pg_temp.no(format('insert into cfs_bill_lines (tenant_id, bill_id, sr, description, qty, rate, amount) values (%L, %L, 9, %L, 1, 1, 1)', t, vd, 'x'), 'closed');
   perform pg_temp.no(format('insert into cfs_invoice_containers (tenant_id, invoice_id, sr, container_no) values (%L, %L, 9, %L)', t, inv, 'ABCD1234567'), 'closed');
@@ -457,6 +459,8 @@ begin
     set local session_replication_role = origin;
     perform pg_temp.no(format('update cfs_job_orders set closed = true where id = %L', j2), 'none left as a draft');
     set local session_replication_role = replica; update public.cfs_invoices set deleted_at = now() where id = v; set local session_replication_role = origin;
+    perform pg_temp.no(format('update cfs_job_orders set closed = true where id = %L', j2), 'purchase bill is entered'); -- 3917
+    insert into public.cfs_bills (tenant_id, bill_no, vendor_name, job_order_id, status) values (t, 'B-3913', 'Sample Transporter', j2, 'approved');
     update public.cfs_job_orders set closed = true where id = j2;
   end;
   -- 3914: money
@@ -652,6 +656,54 @@ begin
     set local role authenticated; perform pg_temp.no('select 1 from cfs_invoice_approvals', 'permission denied'); perform pg_temp.no('update cfs_approvers set sort = 1', 'permission denied'); reset role;
     perform set_config('t.uid', b2::text, true), set_config('t.admin', '1', true), set_config('t.tenant', (select id::text from public.tenants where company_kind = 'rks'), true);
     perform pg_temp.no('select cfs_proforma_approvals()', 'Not allowed'); perform pg_temp.no(format('select cfs_proforma_decide(%L, true, null, null)', q), 'Only an approver'); perform set_config('t.tenant', '', true);
+  end;
+  -- 3917: purchase bills and sales invoices linked
+  declare j1 uuid; j2 uuid; ca uuid; cb uuid; i1 uuid; i2 uuid; b1 uuid; b2 uuid; b3 uuid; b4 uuid; o jsonb; ln jsonb := '[{"description":"Transport","qty":1,"rate":900}]'; m text;
+    n_links text := 'select count(*) from public.cfs_bill_sales where not off and bill_id = $1 and invoice_id = $2'; got int;
+  begin
+    perform set_config('t.uid', adm::text, true), set_config('t.admin', '1', true);
+    insert into public.cfs_job_orders (tenant_id, partner_code) values (t, 'MSWC') returning id into j1; insert into public.cfs_job_orders (tenant_id, partner_code) values (t, 'MSWC') returning id into j2;
+    insert into public.cfs_containers (tenant_id, job_order_id, container_no, size) values (t, j1, 'ABCD3917001', '20GP') returning id into ca; insert into public.cfs_containers (tenant_id, job_order_id, container_no, size) values (t, j1, 'ABCD3917002', '20GP') returning id into cb;
+    -- the bill first: it waits for its sale, and is linked when the first sales invoice comes
+    b1 := public.cfs_save_bill(jsonb_build_object('bill_no', 'B-3917-1', 'bill_date', td, 'vendor_name', 'Sample Transporter', 'job_order_id', j1), ln); set constraints all immediate; set constraints all deferred;
+    if not public.cfs_link_gaps()->'no_sale' @> jsonb_build_array(jsonb_build_object('id', b1)) then raise exception 'FAIL: a bill without a sale is not said'; end if;
+    insert into public.cfs_invoices (tenant_id, partner_code, invoice_no, proforma_no, invoice_date, job_order_id, customer_name, status) values (t, 'MSWC', 'PI-3917-1', 'PI-3917-1', td, j1, 'Sample Importer', 'draft') returning id into i1;
+    insert into public.cfs_invoice_containers (tenant_id, invoice_id, sr, container_id, container_no) values (t, i1, 1, ca, 'ABCD3917001'); set constraints all immediate; set constraints all deferred;
+    execute n_links into got using b1, i1; if got <> 1 then raise exception 'FAIL: not linked by itself'; end if;
+    if public.cfs_link_gaps()->'no_sale' @> jsonb_build_array(jsonb_build_object('id', b1)) then raise exception 'FAIL: still said to have no sale'; end if;
+    -- a second lot: the containers on the bill decide; a bill without containers is left to a person
+    insert into public.cfs_invoices (tenant_id, partner_code, invoice_no, proforma_no, invoice_date, job_order_id, customer_name, status) values (t, 'MSWC', 'PI-3917-2', 'PI-3917-2', td, j1, 'Sample Importer', 'draft') returning id into i2;
+    insert into public.cfs_invoice_containers (tenant_id, invoice_id, sr, container_id, container_no) values (t, i2, 1, cb, 'ABCD3917002');
+    b2 := public.cfs_save_bill(jsonb_build_object('bill_no', 'B-3917-2', 'bill_date', td, 'vendor_name', 'Sample Transporter', 'job_order_id', j1), jsonb_build_array(ln->0 || jsonb_build_object('container_id', cb, 'container_no', 'ABCD3917002')));
+    b3 := public.cfs_save_bill(jsonb_build_object('bill_no', 'B-3917-3', 'bill_date', td, 'vendor_name', 'Sample Transporter', 'job_order_id', j1), ln); set constraints all immediate; set constraints all deferred;
+    execute n_links into got using b2, i2; if got <> 1 then raise exception 'FAIL: not linked by its container'; end if;
+    execute n_links into got using b2, i1; if got <> 0 then raise exception 'FAIL: linked to the other lot'; end if;
+    if exists (select 1 from public.cfs_bill_sales where bill_id = b3) then raise exception 'FAIL: guessed between two lots'; end if;
+    o := public.cfs_bill_links(i2, null); if jsonb_array_length(o) <> 1 or o->0->>'bill_no' <> 'B-3917-2' or not (o->0->>'auto')::boolean or o->0->>'invoice_no' <> 'PI-3917-2' or (o->0->'lines'->0->>'amount')::numeric <> 900 then raise exception 'FAIL: the list: %', o; end if;
+    if jsonb_array_length(public.cfs_bill_link_choices(i2, null)) < 2 or public.cfs_bill_link_choices(i2, null)::text like '%B-3917-2"%' then raise exception 'FAIL: what can be linked'; end if;
+    if jsonb_array_length(public.cfs_bill_link_choices(null, b3)) <> 2 then raise exception 'FAIL: the sales a bill can go to'; end if;
+    -- by hand, and unlinked by hand stays unlinked
+    m := public.cfs_bill_link_set(b3, i1, true); if m <> 'Bill B-3917-3 is linked to PI-3917-1.' then raise exception 'FAIL: said: %', m; end if;
+    perform public.cfs_bill_link_set(b1, i1, false); update public.cfs_bills set status = 'approved' where id = b1; set constraints all immediate; set constraints all deferred;
+    execute n_links into got using b1, i1; if got <> 0 then raise exception 'FAIL: linked again by itself'; end if;
+    -- a bill with no job order goes onto the job order of the sale; one of another job order does not go
+    b4 := public.cfs_save_bill(jsonb_build_object('bill_no', 'B-3917-4', 'bill_date', td, 'vendor_name', 'Sample Transporter'), ln); m := public.cfs_bill_link_set(b4, i1, true); set constraints all immediate; set constraints all deferred;
+    if m not like '%It is on job order%' or (select job_order_id from public.cfs_bills where id = b4) <> j1 then raise exception 'FAIL: the job order of the bill: %', m; end if;
+    execute n_links into got using b4, i1; if got <> 1 then raise exception 'FAIL: the link went with the job order'; end if;
+    update public.cfs_bills set job_order_id = j2 where id = b4; set constraints all immediate; set constraints all deferred;
+    if exists (select 1 from public.cfs_bill_sales where bill_id = b4) then raise exception 'FAIL: linked to a sale of another job order'; end if;
+    perform pg_temp.no(format('select cfs_bill_link_set(%L, %L, true)', b4, i1), 'is on another job order');
+    -- a cancelled sale lets its bills go
+    update public.cfs_invoices set deleted_at = now() where id = i2; set constraints all immediate; set constraints all deferred;
+    execute n_links into got using b2, i1; if got <> 1 or exists (select 1 from public.cfs_bill_sales where invoice_id = i2) then raise exception 'FAIL: a deleted proforma keeps its bill'; end if;
+    -- the yard sees no purchase bill and links none; nobody reaches the table; another company has nothing
+    perform set_config('t.uid', ops::text, true), set_config('t.admin', '', true), set_config('t.keys', k_ops, true);
+    if jsonb_array_length(public.cfs_bill_links()) + jsonb_array_length(public.cfs_bill_link_choices(i1, null)) + jsonb_array_length(public.cfs_link_gaps()->'no_sale') <> 0 then raise exception 'FAIL: the yard sees purchase bills'; end if;
+    perform pg_temp.no(format('select cfs_bill_link_set(%L, %L, true)', b1, i1), 'may not link');
+    set local role authenticated; perform pg_temp.no('select 1 from cfs_bill_sales', 'permission denied'); reset role;
+    perform set_config('t.uid', adm::text, true), set_config('t.admin', '1', true), set_config('t.tenant', (select id::text from public.tenants where company_kind = 'rks'), true);
+    if jsonb_array_length(public.cfs_bill_links()) <> 0 then raise exception 'FAIL: another company sees the links'; end if;
+    perform pg_temp.no(format('select cfs_bill_link_set(%L, %L, true)', b1, i1), 'may not link'); perform set_config('t.tenant', '', true);
   end;
 end $$;
 rollback;

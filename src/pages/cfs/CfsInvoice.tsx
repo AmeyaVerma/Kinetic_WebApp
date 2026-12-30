@@ -19,6 +19,7 @@ import { fedrexInvoiceDoc, fxLines, fxSummary } from '../../lib/cfs/fedrexDoc'
 import { FxPaidSidebar, PAID_GREEN } from '../../components/cfs/FxPaidSidebar'
 import { callName, decider, FX_APPROVALS, sendProforma, takeBackProforma, useProformaRequest, waitsFor } from '../../lib/cfs/proformaApproval'
 import { useCredits } from '../../lib/cfs/useCredits'
+import { SalePurchase } from '../../components/cfs/FxPurchase'
 import { SMALL, toReceive } from '../../lib/cfs/money'
 import { nextNumber, seriesKey } from '../../lib/cfs/numbers'
 import { mergeSameItems } from '../../lib/cfs/mergeLines'
@@ -287,6 +288,7 @@ export function CfsInvoicePage() {
         {inv.status === 'cancelled' && <Note tone="red">Cancelled: {inv.cancel_reason}</Note>}
         {inv.status === 'issued' && <Note>{due < 0.5 ? 'Paid in full.' : `₹ ${inr(due)} due of ₹ ${inr(inv.total)}${inv.paid_amount > 0 ? `, ₹ ${inr(inv.paid_amount)} received` : ''}${credited ? `, ₹ ${inr(Math.abs(credited))} ${credited > 0 ? 'credited' : 'debited'} by notes` : ''}.`}</Note>}
         {!x.deleted_at && inv.status !== 'cancelled' && fx.missing.length > 0 && <Note tone="amber">Not on the invoice yet: {fx.missing.join(', ')}. An Admin types them once in Settings, Company.</Note>}
+        {!x.deleted_at && <SalePurchase inv={inv} lines={saved} boxes={savedC.map((c) => c.container_no)} closed={!!y.all.find((j) => j.id === inv.job_order_id)?.closed} />}
         <Card pad={false}><div className="p-3"><FxPdfPreview doc={doc} /></div></Card>
         {sending !== null && <Modal open onClose={() => setSending(null)} title="Send for approval" subtitle="It goes to all approvers. The first yes or no counts." footer={<div className="flex gap-2"><Button variant="secondary" onClick={() => setSending(null)}>Cancel</Button><Button onClick={() => void send()}>Send</Button></div>}>
           <Lab label="Note for the approver, optional"><Area rows={3} maxLength={1000} value={sending} onChange={(e) => setSending(e.target.value)} /></Lab></Modal>}
