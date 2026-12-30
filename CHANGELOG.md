@@ -2,6 +2,16 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 30 Dec 2026: One change of a vessel's dates moves every booking on it
+
+Built in Kin/Rks Dev (`kr/125`). RKS and Kinetic freight.
+
+- **125** "Change sailing dates" on a booking whose vessel was typed, and is not in the vessel list, moved only that booking. It now names and moves every open freight booking on the same vessel and voyage, from and to the same ports; without a voyage number, the ones with the same ETD. A booking to another port, or a closed or cancelled one, is named and keeps its own dates. A voyage of the vessel list takes such bookings along too. The history of each booking says where the dates came from.
+
+**Live steps:** SQL 4071, then the website.
+
+**Roll back:** revert the merge commit of `kr/125`, then `4071_undo.sql`.
+
 ## 30 Dec 2026: Excel and PDF on every page
 
 Built in Kin/Rks Dev (`kr/124`, on top of `kr/123`). RKS and Kinetic, MD view and normal view.

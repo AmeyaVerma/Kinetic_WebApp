@@ -9,7 +9,7 @@ import { Chip, Skel, todayIst } from './ui'
 
 interface Moves { id: string; ref: string; customer_name: string | null; booking_type: string | null; pol: string | null; pod: string | null; boxes: number; follows: boolean; why: string | null }
 export interface SailingAsk {
-  /** the sailing in the vessel master, or null when the booking's voyage is not in it (then only this booking moves) */
+  /** the sailing in the vessel master, or null when the booking's voyage is not in it (then it moves with the freight bookings of the same vessel and voyage, SQL 4071) */
   voyageId: string | null; voyageName: string
   ff?: { id: string; ref: string } | null
   now: { polEta: string; polEtd: string; podEta: string }
@@ -36,10 +36,9 @@ export function SailingDates({ ask, onClose, onSaved }: { ask: SailingAsk | null
     const t = ask.typed
     setD({ polEta: day(t?.polEta ?? ask.now.polEta), polEtd: day(t?.polEtd ?? ask.now.polEtd), podEta: day(t?.podEta ?? ask.now.podEta) })
     setSource(''); setNote(''); setErr(''); setBusy(false)
-    if (!ask.voyageId) { setRows([]); return }
     setRows(null)
     let live = true
-    void Promise.resolve(supabase.rpc('voyage_moves', { p_voyage: ask.voyageId })).then(({ data, error }) => { if (!live) return; setRows((data as Moves[] | null) ?? []); if (error) setErr('The bookings on this voyage could not be read. Close this and try again.') })
+    void Promise.resolve(ask.voyageId ? supabase.rpc('voyage_moves', { p_voyage: ask.voyageId }) : ask.ff ? supabase.rpc('sailing_moves', { p_ff: ask.ff.id }) : { data: [], error: null }).then(({ data, error }) => { if (!live) return; setRows((data as Moves[] | null) ?? []); if (error) setErr('The bookings on this vessel could not be read. Close this and try again.') })
     return () => { live = false }
   }, [ask])
   if (!ask) return null
@@ -47,7 +46,8 @@ export function SailingDates({ ask, onClose, onSaved }: { ask: SailingAsk | null
   const changed = d.polEta !== now.polEta || d.polEtd !== now.polEtd || d.podEta !== now.podEta
   const move = (rows ?? []).filter((r) => r.follows), stay = (rows ?? []).filter((r) => !r.follows)
   const wrong = changed ? dateProblem(now, d, todayIst()) : null, big = bigMoves(now, d)
-  const count = ask.voyageId ? move.length : 1
+  const count = ask.voyageId ? move.length : Math.max(1, move.length)
+  const list = !!ask.voyageId || (rows?.length ?? 0) > 1 // a booking alone on its vessel needs no list
   const save = async () => {
     const bad = wrong ?? sourceProblem(source, note)
     if (bad) { setErr(bad); return }
@@ -69,13 +69,13 @@ export function SailingDates({ ask, onClose, onSaved }: { ask: SailingAsk | null
     </div>
   )
   return (
-    <Modal open onClose={onClose} title="Change sailing dates" subtitle={ask.voyageId ? `Voyage ${ask.voyageName}. Every booking on it shows the same dates.` : `${ask.ff?.ref ?? 'This booking'} only: its voyage is not in the vessel list.`} wide
+    <Modal open onClose={onClose} title="Change sailing dates" subtitle={ask.voyageId ? `Voyage ${ask.voyageName}. Every booking on it shows the same dates.` : move.length > 1 ? 'Every open booking on the same vessel and voyage takes the new dates.' : `${ask.ff?.ref ?? 'This booking'}${rows === null ? '' : ' only: no other open booking is on this vessel and voyage.'}`} wide
       footer={
         <div className="bk flex w-full flex-wrap items-center justify-end gap-2">
           {err && <p className="bk-danger mr-auto text-[13px]" role="alert">{err}</p>}
           <button type="button" className="bk-btn" onClick={onClose} disabled={busy}>Cancel</button>
           <button type="button" className="bk-btn bk-btn-primary" disabled={!changed || busy || rows === null || !!wrong} onClick={() => void save()} data-testid="sailing-save">
-            {busy ? 'Saving…' : ask.voyageId ? (count ? `Change ${count} booking${count === 1 ? '' : 's'}` : 'Change the voyage') : 'Change the dates'}
+            {busy ? 'Saving…' : ask.voyageId || count > 1 ? (count ? `Change ${count} booking${count === 1 ? '' : 's'}` : 'Change the voyage') : 'Change the dates'}
           </button>
         </div>
       }>
@@ -90,9 +90,9 @@ export function SailingDates({ ask, onClose, onSaved }: { ask: SailingAsk | null
           </div>
           <input className="bk-input mt-2" maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} placeholder={source === 'Other' ? 'Say where from' : 'Note, if any'} aria-label="Note about the dates" />
         </div>
-        {ask.voyageId && (
+        {list && (
           <div>
-            <p className="mb-1.5 text-[13px] font-semibold" style={{ color: 'var(--bk-text)' }}>{rows === null ? 'Bookings on this voyage' : move.length === 0 ? 'No open booking is on this voyage' : move.length === 1 ? 'This changes one booking' : `This changes ${move.length} bookings`}</p>
+            <p className="mb-1.5 text-[13px] font-semibold" style={{ color: 'var(--bk-text)' }}>{rows === null ? 'Bookings on this vessel' : move.length === 0 ? 'No open booking is on this voyage' : move.length === 1 ? 'This changes one booking' : `This changes ${move.length} bookings`}</p>
             {rows === null ? <Skel h={64} /> : (
               <ul className="max-h-60 overflow-y-auto rounded-btn border border-line" data-testid="sailing-moves">
                 {[...move, ...stay].map((r) => (
