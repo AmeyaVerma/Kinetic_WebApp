@@ -14,6 +14,7 @@ import {
   buildCanPayload, buildFcPayload, commonFields, deriveFreeTime, discardDraft, isoFromTyped, issueDocument, lastIssuedBody, loadCompany, loadDraft, numberState, certFreight, refreshFc, renderPdf, saveDraft, totalsOf, revisionLabel,
   type NumberState,
 } from '../../lib/ffDocs'
+import { signCertificate } from '../../lib/signDocument'
 import { supabase } from '../../lib/supabaseClient'
 import { DOC_TITLE, buildGenericBody, changedFields, specOfCan, specOfFc, specOfGeneric, specToDocx, specToText, type DocKind, type DocSpec, type GenBody, type GenPayload } from '../../lib/docSpec'
 import type { CanContainer, CanPayload, FcPayload } from '../../lib/pdf/templates/RksDocuments'
@@ -21,7 +22,7 @@ import type { CompanyBlock } from '../../lib/pdf/templates/docKit'
 import type { Booking, FfShipment } from '../../lib/types'
 import { blockReason, useFfGate, useKlBookingGate } from '../../lib/kycBlock'
 import { certBody, certDraft, certFreightOf, certIssue, certState } from '../../lib/nvFreightCert'
-import { isKineticCompany, useFfKind } from '../../lib/company'
+import { isKineticCompany, isRksCompany, useFfKind } from '../../lib/company'
 import { noticeChanges } from '../../lib/noticeToBooking'
 import { useDataStore } from '../../store/useDataStore'
 import { toastError } from '../ui/Toast'
@@ -101,6 +102,7 @@ function IssueWindow({ kind, shipment, nv, onClose, onIssued }: { kind: DocKind;
   const rks = useFfKind() === 'rks'
   const certRule = useFeature('freight_certificate') // SQL 3674: RKS, and Kinetic freight
   /** siddharth, 30 Dec: on a Kinetic certificate the freight is the Sell and is not typed over */ const lockRate = certRule && isKineticCompany()
+  /** kr/117: signed and stamped for its own company */ const signs = kind === 'FREIGHT_CERT' && (isRksCompany() || isKineticCompany())
   const isGen = kind !== 'CAN' && kind !== 'FREIGHT_CERT'
   const [previewUrl, setPreviewUrl] = useState<string | null>(null)
   const [building, setBuilding] = useState(false)
@@ -180,7 +182,7 @@ function IssueWindow({ kind, shipment, nv, onClose, onIssued }: { kind: DocKind;
     const t = setTimeout(async () => {
       setBuilding(true)
       try {
-        const blob = await renderPdf(kind, full, company?.logoUrl ?? null)
+        const blob = await renderPdf(kind, full, company?.logoUrl ?? null, signs ? 'say' : undefined)
         blobRef.current = blob
         const url = URL.createObjectURL(blob)
         if (urlRef.current) URL.revokeObjectURL(urlRef.current)
@@ -190,7 +192,7 @@ function IssueWindow({ kind, shipment, nv, onClose, onIssued }: { kind: DocKind;
       setBuilding(false)
     }, 700)
     return () => clearTimeout(t)
-  }, [full, kind, company])
+  }, [full, kind, company, signs])
   useEffect(() => () => { if (urlRef.current) URL.revokeObjectURL(urlRef.current) }, [])
 
   const missing: string[] = []
@@ -286,10 +288,13 @@ function IssueWindow({ kind, shipment, nv, onClose, onIssued }: { kind: DocKind;
     setBusy(true); setErr('')
     // rebuild with the issue time so the PDF carries the moment of issue
     const final = { ...full, ...commonFields(ns as NumberState, company.block) } as CanPayload | FcPayload | GenPayload
-    const blob = await renderPdf(kind, final, company.logoUrl)
+    const blob = await renderPdf(kind, final, company.logoUrl, signs ? 'spot' : undefined)
     const res = nv ? await certIssue(nv, final as FcPayload, blob) : await issueDocument(shipment, kind, final, blob)
+    // the signature and stamp of the company go on at the server; the certificate stands either way
+    const unsigned = signs && !('error' in res) ? await signCertificate(res.path) : null
     setBusy(false)
     if ('error' in res) { setErr(res.error); return }
+    if (unsigned) toastError(`The certificate is issued, but our sign and stamp are not on it: ${unsigned} Press Re-issue to try again.`)
     logExport('pdf', `${DOC_TITLE[kind]} ${shipment.ref}`)
     const e = await saveToBooking()
     if (e) toastError(`The notice is issued, but the booking was not changed: ${e}`)
@@ -427,7 +432,7 @@ function IssueWindow({ kind, shipment, nv, onClose, onIssued }: { kind: DocKind;
             {kyc?.blocked && <div className="mb-1.5"><KycBlockedLine partyId={kyc.partyId} partyName={kyc.partyName} status={kyc.status} missing={kyc.missing} what="Issuing documents on this booking is" /></div>}
             {!!toBooking?.says.length && <p role="status" data-testid="notice-to-booking" className="mb-1 text-heading">Issuing also changes the booking: {toBooking.says.join(', ')}.{shipment.voyageId && Object.keys(toBooking.dates).length > 0 ? ' The date goes to the voyage, so its other bookings follow.' : ''}</p>}
             {notes.length > 0 && <p role="status" data-testid="doc-notes" className="mb-1 text-amber-800 dark:text-amber-200">{notes.join(' ')}</p>}
-            {missing.length > 0 ? <p className="text-accent-coral">Cannot issue yet. Missing: {missing.join(', ')}.</p> : <p className="text-muted">Issuing locks this version in the slot. Neither document is signed; both say so.</p>}
+            {missing.length > 0 ? <p className="text-accent-coral">Cannot issue yet. Missing: {missing.join(', ')}.</p> : <p className="text-muted">Issuing locks this version in the slot.{signs ? ' Our sign and stamp go on when it is issued.' : ' Neither document is signed; both say so.'}</p>}
             {err && <p className="mt-1 text-accent-coral">{err}</p>}
             {note && !err && <p key={note} className="m-fade mt-1 text-muted">{note === 'Text copied to the clipboard.' && <MTick className="mr-1 inline text-success" />}{note}</p>}
           </div>
