@@ -2,7 +2,7 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
-## (waiting for approval) No DO of a Kinetic NVOCC import without the consignee's factory bond
+## 30 Dec 2026: No DO of a Kinetic NVOCC import without the consignee's factory bond
 
 Built in Kin/Rks Dev (`kr/120`, on top of `kr/119`). Kinetic NVOCC imports only.
 
@@ -12,7 +12,7 @@ Built in Kin/Rks Dev (`kr/120`, on top of `kr/119`). Kinetic NVOCC imports only.
 
 **Roll back:** revert the merge commit of `kr/120`, then `4067_undo.sql`.
 
-## (waiting for approval) Debit notes to an agent in the booking's Invoicing
+## 30 Dec 2026: Debit notes to an agent in the booking's Invoicing
 
 Built in Kin/Rks Dev (`kr/119`, on top of `kr/118`). RKS and Kinetic, freight forwarding and NVOCC. Website only.
 
@@ -22,7 +22,7 @@ Built in Kin/Rks Dev (`kr/119`, on top of `kr/118`). RKS and Kinetic, freight fo
 
 **Roll back:** revert the merge commit of `kr/119`.
 
-## (waiting for approval) Remove an uploaded TDS declaration; TDS certificates compared with the invoice
+## 30 Dec 2026: Remove an uploaded TDS declaration; TDS certificates compared with the invoice
 
 Built in Kin/Rks Dev (`kr/118`). RKS and Kinetic, freight forwarding and NVOCC.
 
