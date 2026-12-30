@@ -1,0 +1,7 @@
+/* Light and dark flow out of the switch (siddharth, 30 Dec: "make dark mode flow from the switch"; kr/127), all three
+   companies. motionKit.withThemeFlow sets .theme-flow while the new colours spread from the button in a growing circle, both ways.
+   The page under them stays as it was, so nothing blends; no element plays a colour change of its own meanwhile. */
+html[data-tenant].theme-flow::view-transition-old(root), html[data-tenant].theme-flow::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+html[data-tenant].theme-flow::view-transition-old(root) { z-index: 0; }
+html[data-tenant].theme-flow::view-transition-new(root) { z-index: 1; }
+html.theme-flow *, html.theme-flow *::before, html.theme-flow *::after { transition: none !important; }

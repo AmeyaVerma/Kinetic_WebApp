@@ -2,6 +2,16 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 31 Dec 2026: Light and dark flow out of the switch
+
+Built in Kin/Rks Dev (`kr/127`). RKS, Kinetic and Fedrex.
+
+- **127** Pressing the moon or the sun, or Light / Dark in Settings, spreads the new colours over the page in a growing circle that starts at the button, both ways, in about 0.6 seconds. With "Reduce motion", or in a browser that cannot do it, the page fades or changes at once as before.
+
+**Live steps:** website only.
+
+**Roll back:** revert the merge commit of `kr/127`.
+
 ## 31 Dec 2026: One 12-column grid on Home, the MD view, Finance and a booking's Overview
 
 Built in Kin/Rks Dev (`kr/126`). RKS, Kinetic and Fedrex, every user.

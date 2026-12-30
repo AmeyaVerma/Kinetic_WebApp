@@ -43,6 +43,7 @@ import './styles/readable-preview.css' // easier to read, preview only and off (
 import './styles/keyboard.css' // the keyboard ring on dark ground, RKS and Kinetic (26 Dec)
 import './styles/screen-edges.css' // no white strips behind the phone's status and address bars (Siddharth, 25 Dec); loaded last
 import './styles/light-contrast.css' // more contrast in light mode, RKS and Kinetic (Siddharth, 29 Dec); loaded last
+import './styles/theme-flow.css' // light and dark flow out of the switch, all three companies (siddharth, 30 Dec)
 import App from './App'
 import { installReadablePreview } from './lib/readablePreview'
 import './lib/leaveGuard' // hears the browser's Back before the router does
