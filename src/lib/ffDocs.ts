@@ -461,7 +461,7 @@ export function commonFields(ns: NumberState, company: CompanyBlock) {
 }
 
 /** Builds the PDF in the browser from a payload. */
-export async function renderPdf(kind: DocKind, payload: CanPayload | FcPayload | GenPayload, logoUrl: string | null): Promise<Blob> {
+export async function renderPdf(kind: DocKind, payload: CanPayload | FcPayload | GenPayload, logoUrl: string | null, /** a freight certificate: the spot for our signature, or where it will come */ sign?: 'spot' | 'say'): Promise<Blob> {
   const [{ pdf }, { createElement }, { CanDocument, GenericDocument }, { loadInvoiceFonts }, { FreightCertDocument }] = await Promise.all([
     import('@react-pdf/renderer'), import('react'), import('./pdf/templates/RksDocuments'), import('./pdf/templates/InvoiceDocument'), import('./pdf/templates/FreightCertDocument'),
   ])
@@ -471,13 +471,13 @@ export async function renderPdf(kind: DocKind, payload: CanPayload | FcPayload |
     const { withRepeatedHeadings } = await import('./pdf/templates/docKit')
     return withRepeatedHeadings((lay) => pdf(createElement(CanDocument, { p: payload as CanPayload, f: fonts, logo: logoUrl, lay }) as never).toBlob())
   }
-  if (kind === 'FREIGHT_CERT') return pdf(createElement(FreightCertDocument, { p: payload as FcPayload, f: fonts, logo: logoUrl }) as never).toBlob()
+  if (kind === 'FREIGHT_CERT') return pdf(createElement(FreightCertDocument, { p: payload as FcPayload, f: fonts, logo: logoUrl, sign }) as never).toBlob()
   const { specOfGeneric } = await import('./docSpec')
   return pdf(createElement(GenericDocument, { spec: specOfGeneric(payload as GenPayload), f: fonts, logo: logoUrl }) as never).toBlob()
 }
 
 /** Stores the PDF and takes the number in one go (the database function rolls the number back if anything fails). */
-export async function issueDocument(f: FfShipment, kind: DocKind, payload: CanPayload | FcPayload | GenPayload, blob: Blob): Promise<{ number: string } | { error: string }> {
+export async function issueDocument(f: FfShipment, kind: DocKind, payload: CanPayload | FcPayload | GenPayload, blob: Blob): Promise<{ number: string; path: string } | { error: string }> {
   const slotFolder = kind
   // file name: booking no. + document type + version
   const fileName = `${f.ref.replace(/[^A-Za-z0-9]+/g, '-')}_${kind}_v${payload.revision + 1}.pdf`
@@ -488,7 +488,7 @@ export async function issueDocument(f: FfShipment, kind: DocKind, payload: CanPa
     p_ff: f.dbId, p_kind: kind, p_expected: payload.number, p_revision: payload.revision, p_payload: payload, p_path: path, p_name: fileName, p_size: blob.size,
   })
   if (error) return { error: error.message }
-  return { number: String(data) }
+  return { number: String(data), path }
 }
 
 export { containersHeading, totalsOf }

@@ -6,6 +6,7 @@ import { BookingPack } from './BookingPack'
 import { SiBlCompare } from './SiBlCompare'
 import { useCurrentUser } from '../../store/useAuthStore'
 import { logExport } from '../../lib/exportLog'
+import { useSearchParams } from 'react-router-dom'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { motionOn } from '../../lib/motionKit'
 import { ChevronDown, ChevronRight, Download, Eye, FileText, Globe2, Lock, Trash2, Upload, X } from 'lucide-react'
@@ -106,6 +107,9 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
     void certFreight(shipment).then((x) => { if (on) setSellIn(x.lines.length > 0 && !x.other) })
     return () => { on = false }
   }, [certRule, canGenerate, shipment])
+  // More, Freight certificate: its row is brought into sight, and the window opens when it can be made
+  const [params, setParams] = useSearchParams(), askedCert = params.get('make') === 'freight_cert'
+  const [loaded, setLoaded] = useState(false), [toCert, setToCert] = useState(false), certRow = useRef<HTMLLIElement | null>(null)
   const [bl, setBl] = useState<BlState | null>(null)
   const [dropped, setDropped] = useState<Map<string, string>>(() => new Map())
   useEffect(() => { let live = true; if (shipment.dbId) void droppedOn('ff_shipment_id', shipment.dbId).then((m) => { if (live) setDropped(m) }); return () => { live = false } }, [shipment.dbId, files])
@@ -150,7 +154,7 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
     const before = knownFiles.current
     knownFiles.current = new Set(got.map((x) => x.id))
     setFreshFiles(before && motionOn() ? new Set(got.filter((x) => !before.has(x.id)).map((x) => x.id)) : new Set())
-    setFiles(got)
+    setFiles(got); setLoaded(true)
     setHeld(got.some((x) => x.visible_to_portal && (x.slot === 'CUST_FREIGHT_INV' || x.slot === 'CUST_LOCAL_INV')) ? await papersHeld(shipment.dbId) : {})
     setDrafts(await listDraftKinds(shipment.dbId))
   }, [shipment.dbId])
@@ -244,6 +248,13 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
   }
 
   // 75: Generate stays off, with one line saying why, until the document can be made
+  useEffect(() => {
+    if (!askedCert || !loaded || (certRule && canGenerate && sellIn === null)) return
+    const p = new URLSearchParams(params); p.delete('make'); setParams(p, { replace: true })
+    setToCert(true); window.setTimeout(() => certRow.current?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 100)
+    const had = files.some((x) => x.slot === 'FREIGHT_CERT' && x.kind === 'issued' && x.status !== 'Superseded')
+    if (canGenerate && !kyc?.blocked && (had || drafts.FREIGHT_CERT || !generateHint('FREIGHT_CERT'))) setIssuing('FREIGHT_CERT')
+  }) // the answer to one press: it takes itself off the address
   const generateHint = (kind: DocKind | undefined): string | null => {
     const have = (k: string) => files.some((x) => x.slot === k && x.status !== 'Superseded')
     if (kind === 'CAN') {
@@ -275,8 +286,10 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
     ...checklist.map((c) => ({ slot: { ...defOf(c.slot), label: slotLabel(c.slot, shipment.bookingType) }, item: c })),
     ...legacy.map((k) => ({ slot: defOf(k), legacy: true })),
   ]
-  const topRows = rows.filter((r) => r.item?.mandatory || r.item?.blocks)
-  const otherRows = rows.filter((r) => !(r.item?.mandatory || r.item?.blocks))
+  // siddharth, 30 Dec: the freight certificate is made here, so on an import it stands first
+  const isCert = (r: { slot: SlotDef }) => certRule && shipment.bookingType === 'Import' && r.slot.key === 'FREIGHT_CERT'
+  const topRows = [...rows.filter(isCert), ...rows.filter((r) => !isCert(r) && (r.item?.mandatory || r.item?.blocks))]
+  const otherRows = rows.filter((r) => !topRows.includes(r))
   const otherIn = otherRows.filter((r) => stateOf(r.slot.key, files) !== 'Missing').length
 
   return (
@@ -387,7 +400,7 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
           const issued = live.find((x) => x.kind === 'issued')
           const draftAt = drafts[slot.key]
           return (
-            <li key={slot.key} className="px-4 py-3">
+            <li key={slot.key} ref={slot.key === 'FREIGHT_CERT' ? certRow : undefined} className={`px-4 py-3 ${slot.key === 'FREIGHT_CERT' && toCert ? 'ring-2 ring-inset ring-primary/40' : ''}`}>
               <div className="flex flex-wrap items-center gap-3">
                 <button type="button" onClick={() => setOpen((o) => ({ ...o, [slot.key]: !expanded }))} className="text-muted" aria-expanded={expanded} aria-label={`${expanded ? 'Hide' : 'Show'} the files of ${slot.label}`}>{expanded ? <ChevronDown size={15} /> : <ChevronRight size={15} />}</button>
                 <FileText size={15} className="text-muted" />
