@@ -2,6 +2,16 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## (waiting for approval) Home of every user tidied, RKS and Kinetic; "Sell/buy not put in yet" near the top
+
+Built in Kin/Rks Dev (`kr/107`). RKS and Kinetic. Website only.
+
+- **107** The card "Buy, sell or freight terms missing" is called "Sell/buy not put in yet" and stands first under the to-do list for Admins (it was at the bottom). The other cards keep their figures and links, in blocks: Money, Due before sailing and arrival, Containers, Fix the data. Cards of one row are the same height, a booking takes two lines in every list, and the small container cards stand beside the empty offloading table. For Dhananjay both container cards stand beside the work list. No card is taken away and nobody sees a card they did not see before.
+
+**Live steps:** the website only.
+
+**Roll back:** revert the merge commit of `kr/107`.
+
 ## 30 Dec 2026: Year-end ledgers from every customer
 
 Built in Kin/Rks Dev (`kr/110`, on top of `kr/109`). RKS, Kinetic and Fedrex.

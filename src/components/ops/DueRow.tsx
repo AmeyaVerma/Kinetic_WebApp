@@ -22,6 +22,14 @@ export function DueRow({ r, to, title, words, arrival, wide = false, day = 'ETA'
     </Link>
   )
   const pill = <span className={`rkc-pill shrink-0 whitespace-nowrap rkc-pill-${r.late > 0 ? 'danger' : 'warn'}`}>{words}</span>
+  // two lines a booking, so the cards of a block are as tall as each other; on a phone the facts stand under each other as before
+  if (!wide) return (
+    <Link to={to} className="rkc-week-row !block" title={title} data-testid="due-row">
+      <span className="flex items-center justify-between gap-3"><span className="flex min-w-0 items-baseline gap-2"><span className="rkc-week-title whitespace-nowrap">{r.ref}</span><span className="truncate text-[13px] font-medium max-sm:hidden" title={r.customer ?? undefined}>{r.customer || 'No customer'}</span></span>{pill}</span>
+      <span className="block truncate text-[13px] sm:hidden">{r.customer || 'No customer'}</span>
+      <span className="flex items-baseline justify-between gap-3 max-sm:block"><span className="rkc-action-sub block min-w-0 truncate" title={vessel}>{vessel}</span><span className="block shrink-0 text-[12px] text-text-muted">{day} {fmtDay(r.eta, true)} · {arrival.replace(/^ETA /, '')}</span></span>
+    </Link>
+  )
   return (
     <Link to={to} className={`rkc-week-row !block ${wide ? 'lg:!grid' : ''}`} title={title} style={wide ? { gridTemplateColumns: '9.5rem minmax(0, 1.2fr) minmax(0, 1.4fr) 13rem 9rem', alignItems: 'center', gap: 16 } : undefined} data-testid="due-row">
       <span className="flex items-center justify-between gap-2"><span className="rkc-week-title whitespace-nowrap">{r.ref}</span><span className={wide ? 'lg:hidden' : ''}>{pill}</span></span>

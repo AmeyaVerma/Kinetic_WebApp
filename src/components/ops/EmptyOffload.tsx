@@ -86,23 +86,23 @@ export function EmptyOffloadTable({ data }: { data: Offload }) {
           <table className="w-full text-left text-[13px]">
             <thead>
               <tr className="border-b border-border text-[12px] text-text-muted">
-                {['Sr no.', 'Customer', 'Booking', 'DO status', 'Offloaded', 'Balance', 'Line', 'Loc', 'Last day'].map((h) => <th key={h} className="px-4 py-2.5 font-medium">{h}</th>)}
+                {['Sr no.', 'Customer', 'Booking', 'DO status', 'Offloaded', 'Balance', 'Line', 'Loc', 'Last day'].map((h) => <th key={h} className="whitespace-nowrap px-3 py-2.5 font-medium first:pl-5 last:pr-5">{h}</th>)}
               </tr>
             </thead>
             <tbody>
               {rows.map((r, i) => (
                 <Fragment key={r.ffId}><tr className={openId === r.ffId ? '' : 'border-b border-border'}>
-                  <td className="px-4 py-2.5 tabular-nums text-text-muted">{i + 1}</td>
-                  <td className="px-4 py-2.5 font-medium text-text">{r.customer || '—'}</td>
-                  <td className="px-4 py-2.5"><span className="font-semibold tabular-nums text-text">{r.booked}</span><Link to={to(r)} className="block text-[12px] text-link hover:underline">{r.ref}</Link></td>
-                  <td className="px-4 py-2.5"><DoStatus r={r} /></td>
-                  <td className="px-4 py-2.5 tabular-nums text-text">{r.offloaded}</td>
-                  <td className="px-4 py-2.5 font-semibold tabular-nums text-text">{r.balance}</td>
-                  <td className="px-4 py-2.5 text-text">{r.line || '—'}</td>
-                  <td className="px-4 py-2.5 text-text">{r.loc || '—'}</td>
-                  <td className="px-4 py-2.5"><button type="button" className="flex items-start gap-1.5 text-left" aria-expanded={openId === r.ffId} aria-label={`Containers still out on ${r.ref}`} onClick={() => setOpenId(openId === r.ffId ? '' : r.ffId)} data-testid="offload-open"><span><LastDay r={r} />{r.due.length > 1 && <span className="block text-[12px] text-text-muted">{r.due.length} different days</span>}</span><ChevronDown size={15} aria-hidden="true" className={`mt-0.5 shrink-0 text-text-muted transition-transform ${openId === r.ffId ? 'rotate-180' : ''}`} /></button></td>
+                  <td className="py-2.5 pl-5 pr-3 tabular-nums text-text-muted">{i + 1}</td>
+                  <td className="px-3 py-2.5 font-medium text-text">{r.customer || '—'}</td>
+                  <td className="px-3 py-2.5"><span className="font-semibold tabular-nums text-text">{r.booked}</span><Link to={to(r)} className="block text-[12px] text-link hover:underline">{r.ref}</Link></td>
+                  <td className="px-3 py-2.5"><DoStatus r={r} /></td>
+                  <td className="px-3 py-2.5 tabular-nums text-text">{r.offloaded}</td>
+                  <td className="px-3 py-2.5 font-semibold tabular-nums text-text">{r.balance}</td>
+                  <td className="whitespace-nowrap px-3 py-2.5 text-text">{r.line || '—'}</td>
+                  <td className="whitespace-nowrap px-3 py-2.5 text-text">{r.loc || '—'}</td>
+                  <td className="py-2.5 pl-3 pr-5"><button type="button" className="flex items-start gap-1.5 text-left" aria-expanded={openId === r.ffId} aria-label={`Containers still out on ${r.ref}`} onClick={() => setOpenId(openId === r.ffId ? '' : r.ffId)} data-testid="offload-open"><span><LastDay r={r} />{r.due.length > 1 && <span className="block text-[12px] text-text-muted">{r.due.length} different days</span>}</span><ChevronDown size={15} aria-hidden="true" className={`mt-0.5 shrink-0 text-text-muted transition-transform ${openId === r.ffId ? 'rotate-180' : ''}`} /></button></td>
                 </tr>
-                {openId === r.ffId && <tr className="border-b border-border"><td colSpan={9} className="px-4 pb-4"><StillOut r={r} onSaved={onSaved} /></td></tr>}</Fragment>
+                {openId === r.ffId && <tr className="border-b border-border"><td colSpan={9} className="px-5 pb-4"><StillOut r={r} onSaved={onSaved} /></td></tr>}</Fragment>
               ))}
             </tbody>
           </table>
