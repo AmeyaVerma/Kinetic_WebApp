@@ -8,7 +8,7 @@ const r2 = (n: number) => Math.round(n * 100) / 100
  */
 export function sideBySide(bills: Pick<BillLink, 'bill_no' | 'subtotal' | 'shared' | 'lines'>[], sale: { charge_code?: string | null; description: string; amount: number }[], boxes: string[], costOnly: (code: string) => boolean): { rows: SideRow[]; bought: number; sold: number } {
   const m = new Map<string, SideRow>()
-  const at = (code: string | null | undefined, name: string) => { const key = code || `?${name.trim().toUpperCase()}`; const got = m.get(key); if (got) return got; const row: SideRow = { key, name: name.replace(/ \((20|40) ft\)$/, ''), bought: 0, sold: 0, word: '' }; m.set(key, row); return row }
+  const at = (code: string | null | undefined, name: string) => { const key = code || `?${name.trim().toUpperCase()}`; const got = m.get(key); if (got) return got; const row: SideRow = { key, name: name.replace(/ \((20|40)(?: ft|')\)$/, ''), bought: 0, sold: 0, word: '' }; m.set(key, row); return row }
   sale.forEach((l) => { at(l.charge_code, l.description).sold += Number(l.amount) })
   // an old bill typed as one sum has no lines: its whole sum counts
   bills.forEach((b) => (b.lines.length ? b.lines : [{ code: null, name: `Bill ${b.bill_no}`, box: null, amount: b.subtotal }]).forEach((l) => {

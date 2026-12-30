@@ -142,7 +142,7 @@ export function CfsInvoicesPage() {
         <Table head={['Note', 'Date', 'Against', 'Total', 'Reason', 'Status', '', '']} empty="No notes.">
           {notes.rows.map((n) => <Tr key={n.id}><Td bold>{n.kind === 'credit' ? 'CN' : 'DN'} {n.note_no}</Td><Td>{fmtDate(n.note_date)}</Td><Td>{invs.rows.find((i) => i.id === n.invoice_id)?.invoice_no ?? bills.rows.find((b) => b.id === n.bill_id)?.bill_no ?? ''}</Td><Td right>{inr(noteTotal(n))}</Td><Td>{n.reason}</Td>
             <Td><Chip tone={n.status === 'approved' ? 'green' : n.status === 'rejected' ? 'red' : 'amber'}>{n.status}</Chip></Td>
-            <Td>{n.status === 'pending' && can('cfs.approvals.use') && <div className="flex gap-1"><Button size="sm" onClick={() => decide(n, 'approved')}>Approve</Button><Button size="sm" variant="secondary" onClick={() => decide(n, 'rejected')}>Reject</Button></div>}</Td>
+            <Td>{n.status === 'pending' && can('cfs.approvals.use') && (n.kind === 'debit' || admin) && <div className="flex gap-1"><Button size="sm" onClick={() => decide(n, 'approved')}>Approve</Button><Button size="sm" variant="secondary" onClick={() => decide(n, 'rejected')}>Reject</Button></div>}{n.status === 'pending' && n.kind === 'credit' && !admin && <span className="text-[12.5px] text-mut">An Admin decides</span>}</Td>
             <Td><FxPdfButtons compact name={n.note_no} make={() => noteDoc(n)} /></Td></Tr>)}
         </Table>
       )}
@@ -229,7 +229,7 @@ function NoteModal({ kind0, invs, bills, onClose, onDone }: { kind0: 'credit' | 
     if (error) setErr(error.message.includes('duplicate') ? 'That note number is already used.' : error.message); else { toast('Note sent for approval'); onDone() }
   }
   return (
-    <Modal open onClose={onClose} title="Credit or debit note" subtitle="Lines from the charge master, GST as on the invoice. A note needs approval before it counts. Notes are never deleted."
+    <Modal open onClose={onClose} title="Credit or debit note" subtitle="Lines from the charge master, GST as on the invoice. A credit note needs an Admin’s approval before it counts, a debit note the approver’s. Notes are never deleted."
       footer={<div className="flex gap-2"><Button variant="secondary" onClick={onClose}>Cancel</Button><Button onClick={() => save()} disabled={busy}>{busy ? 'Saving…' : 'Send for approval'}</Button></div>}>
       <ErrorLine msg={err} />
       <div className="grid gap-4 sm:grid-cols-2">

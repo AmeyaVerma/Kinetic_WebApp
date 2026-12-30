@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../supabaseClient'
 import { useAccess } from '../access'
+import { useIsAdminView } from '../../components/ui/AdminOnlyTag'
 import { daysBetween, todayIso, useCfsTenant, useCfsUi, useConfig } from './core'
 import { billDue, SMALL } from './money'
 import { useProformaStates, type FxStatus } from './proformaApproval'
@@ -18,8 +19,8 @@ const NONE: Got = { asks: 0, pro: [], notes: 0, bills: [], seen: 0, bank: 0 }
 export function useWaiting(y: ReturnType<typeof useYard>, again: unknown = 0): { items: TodoItem[]; total: number; loading: boolean } {
   const tenant = useCfsTenant(); const a = useAccess(); const cfg = useConfig(); const { cfs } = useCfsUi()
   const [g, setG] = useState<Got | null>(null); const ap = useProformaStates(again)
-  const can = a.can
-  const see = { appr: can('cfs.approvals.view'), inv: can('cfs.invoices.view'), notes: can('cfs.notes.view'), bills: can('cfs.bills.view'), bank: can('cfs.bank.view') }
+  const can = a.can; const admin = useIsAdminView()
+  const see = { appr: can('cfs.approvals.view'), inv: can('cfs.invoices.view'), notes: can('cfs.notes.view'), bills: can('cfs.bills.view'), bank: can('cfs.bank.view'), admin }
   const key = JSON.stringify(see); const gaps = useLinkGaps(!a.loaded || !see.bills, again)
   useEffect(() => {
     if (!tenant || !a.loaded) return
@@ -29,7 +30,7 @@ export function useWaiting(y: ReturnType<typeof useYard>, again: unknown = 0): {
       const [asks, pro, notes, bills, bank, ...seen] = await Promise.all([
         see.appr ? count('cfs_approvals', (q) => q.eq('status', 'pending')) : 0,
         see.inv ? supabase.from('cfs_invoices').select('partner_code, approved_at, total, paid_amount').eq('tenant_id', tenant).eq('status', 'draft').is('deleted_at', null).limit(1000).then((r) => (r.data ?? []) as Pro[]) : [],
-        see.appr && see.notes ? count('cfs_notes', (q) => (cfs === 'all' ? q.eq('status', 'pending') : q.eq('status', 'pending').or(`partner_code.eq.${cfs},partner_code.is.null`))) : 0,
+        see.appr && see.notes ? count('cfs_notes', (q0) => { const q = see.admin ? q0.eq('status', 'pending') : q0.eq('status', 'pending').eq('kind', 'debit'); return cfs === 'all' ? q : q.or(`partner_code.eq.${cfs},partner_code.is.null`) }) : 0,
         see.bills ? supabase.from('cfs_bills').select('partner_code, status, bill_date, due_date, total, paid_amount, net_payable').eq('tenant_id', tenant).or(`status.eq.entered,and(status.eq.approved,due_date.lt.${todayIso()})`).limit(1000).then((r) => (r.data ?? []) as Bl[]) : [],
         see.bank ? count('cfs_bank_txns', (q) => q.or('match_status.is.null,match_status.in.(none,suggested)')) : 0,
         ...(see.appr ? ['cfs_customers', 'cfs_vendors', 'cfs_parties', 'cfs_lines', 'cfs_vessels', 'cfs_charges'].map((t) => count(t, (q) => q.eq('review_status', 'review'))) : []),

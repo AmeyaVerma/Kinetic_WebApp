@@ -95,7 +95,7 @@ export function CfsInvoicePage() {
     const n = new Map<string, number>(); boxesOf().forEach((b) => { const k = /^4/.test(b.size ?? '') ? '40' : '20'; n.set(k, (n.get(k) ?? 0) + 1) })
     if (/BL|DOC|SHIP|JOB/i.test(uomOf(d.code))) return [{ description: d.name, charge_code: d.code, qty: '1', ...rateOf(d.code, [...n.keys()][0] ?? null), container_id: null }]
     if (n.size < 2) return [{ description: d.name, charge_code: d.code, qty: String(Math.max(1, boxesOf().length)), ...rateOf(d.code, [...n.keys()][0] ?? null), container_id: null }]
-    return [...n].sort().map(([k, q]) => ({ description: `${d.name} (${k} ft)`, charge_code: d.code, qty: String(q), ...rateOf(d.code, k), container_id: null }))
+    return [...n].sort().map(([k, q]) => ({ description: `${d.name} (${k}')`, charge_code: d.code, qty: String(q), ...rateOf(d.code, k), container_id: null }))
   }
   const [tariffOpen, setTariffOpen] = useState(false)
 
@@ -318,7 +318,7 @@ export function CfsInvoicePage() {
           <Lab label="Lot (partial delivery)"><Select value={f.lot} onChange={(e) => setF({ ...f, lot: e.target.value })}><option value="">Whole job order</option>{lots.map((l) => <option key={l.id} value={l.id}>Lot {l.lot_no}</option>)}</Select></Lab>
           <Lab label="Billing party (customer master only)"><Pick noun="customer" none="Choose…" value={f.party} onChange={pickParty} opts={customers.rows.map((c) => ({ id: c.id, name: c.name, sub: c.gstin }))} onAdd={(t) => setAddCust(t)} /></Lab>
           {branches.rows.length > 0 && <Lab label="Branch (its GSTIN goes on the invoice)"><Select value={f.branch} onChange={(e) => pickBranch(e.target.value)}><option value="">Main address</option>{branches.rows.map((b) => <option key={b.id} value={b.id}>{b.name}{b.gstin ? ` · ${b.gstin}` : ''}</option>)}</Select></Lab>}
-          <Lab label="GST"><Select value={f.gst_mode} onChange={(e) => setF({ ...f, gst_mode: e.target.value })}><option value="intra">CGST 9% + SGST 9%</option><option value="inter">IGST 18%</option><option value="none">No GST</option></Select></Lab>
+          <Lab label="GST"><Select value={f.gst_mode} onChange={(e) => setF({ ...f, gst_mode: e.target.value })}><option value="intra">CGST + SGST</option><option value="inter">IGST</option><option value="none">No GST</option></Select></Lab>
           <Lab label="Place of supply"><Input value={f.place} onChange={(e) => setF({ ...f, place: e.target.value })} /></Lab>
           <Lab label="Whether tax on RCM"><Select value={f.rcm} onChange={(e) => setF({ ...f, rcm: e.target.value })}><option>No</option><option>Yes</option></Select></Lab>
           <Lab label="Payment mode"><Input value={f.payment_mode} onChange={(e) => setF({ ...f, payment_mode: e.target.value })} /></Lab>

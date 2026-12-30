@@ -208,7 +208,7 @@ export function BillForm({ edit, paper, more, all, y, jo: given = '', onClose, o
     if (!f.bill_date || f.bill_date > todayIso()) { setErr('The bill date cannot be in the future.'); return }
     if (f.due_date && f.due_date < f.bill_date) { setErr('The due date cannot be before the bill date.'); return }
     if (same) { setErr(`This bill is already entered: ${v.name} has bill ${same.bill_no} of ${fmtDate(same.bill_date)}.`); return }
-    if (f.gst_mode !== 'none' && ls.some((l) => !(n(l.gst_rate) >= 0 && n(l.gst_rate) <= 40))) { setErr('GST must be between 0 and 40%.'); return }
+    if (f.gst_mode !== 'none' && ls.some((l) => !(n(l.gst_rate) >= 0 && n(l.gst_rate) <= 18))) { setErr('GST cannot be more than 18%.'); return }
     if (ls.some((l) => !l.description.trim() || !(n(l.rate) > 0) || !(n(l.qty) > 0))) { setErr('Every line needs a charge, a quantity and a rate.'); return }
     if (!saved.current) {
       const { data, error } = await supabase.rpc('cfs_save_bill', {
@@ -248,6 +248,7 @@ export function BillForm({ edit, paper, more, all, y, jo: given = '', onClose, o
           {ls.length > 1 ? <button type="button" className="pb-2 text-[12px] text-mut hover:underline" onClick={() => setLs(ls.filter((_, j) => j !== i))}>Remove</button> : <span />}</div>) })}</div>
       <div className="mt-2"><Button size="sm" variant="secondary" onClick={() => setLs([...ls, blankBillLine()])}>+ Add charge</Button>{bt && theJo && boxes.length > 0 && !buy.loading && <Button size="sm" variant="secondary" className="ml-2" onClick={fromRates}>Fill from the {bt.partner_code} rates</Button>}</div>
       {fillNote.map((w) => <Note key={w} tone="amber">{w}</Note>)}
+      {f.gst_mode !== 'none' && ls.some((l) => l.gst_rate.trim() && ![5, 18].includes(n(l.gst_rate))) && <Note tone="amber">GST on a line is not 5% or 18%. Save it only if the vendor’s paper says so.</Note>}
       <div className="mt-4 space-y-0.5 text-right text-[13.5px]"><div>Before GST: {inr(sub)}</div><div>GST: {inr(gst)}</div><div className="font-semibold">Total: {inr(sub + gst)}</div>{tds > 0 && <><div>TDS {f.tds_section} {f.tds_rate}%: {inr(tds)}</div><div className="font-semibold">Net payable: {inr(sub + gst - tds)}</div></>}</div>
       {bt && !buy.loading && <BillCheck t={bt} rates={buy.of(bt.id)} lines={ls.map((l) => ({ charge_code: l.charge_code || null, description: l.description || 'Line without a charge', container_id: l.container_id || null, qty: n(l.qty), rate: n(l.rate) }))} boxes={f.jo ? boxes : null} date={f.bill_date || todayIso()} />}
       {addV !== null && <AddZohoPartyModal table="cfs_vendors" initial={addV} gstin={gstinOn} onClose={() => setAddV(null)} onDone={(id) => { vendors.reload(); setF((p) => ({ ...p, vendor: id })); setAddV(null) }} />}

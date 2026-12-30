@@ -74,7 +74,7 @@ const fd = new FormData(); fd.append('', new File(['x'], 'A.IGM')); assert.match
 
 // ---- bought beside sold (018)
 const bl = (o = {}) => ({ bill_no: 'B1', subtotal: 100, shared: 1, lines: [{ code: 'handling', name: 'HANDLING', box: 'A', qty: 1, rate: 60, amount: 60 }, { code: 'buy_empty_lift', name: 'LIFT', box: null, qty: 1, rate: 40, amount: 40 }], ...o })
-const sold = [{ charge_code: 'handling', description: 'HANDLING (20 ft)', amount: 50 }, { charge_code: 'handling', description: 'HANDLING (40 ft)', amount: 5 }, { charge_code: 'scan', description: 'SCAN', amount: 30 }]
+const sold = [{ charge_code: 'handling', description: 'HANDLING (20 ft)', amount: 50 }, { charge_code: 'handling', description: "HANDLING (40')", amount: 5 }, { charge_code: 'scan', description: 'SCAN', amount: 30 }]
 const only = (c) => c.startsWith('buy_')
 let sd = sideBySide([bl()], sold, ['A'], only)
 assert.deepEqual([sd.bought, sd.sold], [100, 85]); assert.deepEqual(sd.rows.map((r) => [r.name, r.bought, r.sold, r.word]), [['HANDLING', 60, 55, 'below'], ['SCAN', 0, 30, ''], ['LIFT', 40, 0, 'cost']])

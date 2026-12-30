@@ -449,7 +449,7 @@ begin
     insert into public.cfs_notes (tenant_id, kind, note_no, note_date, amount, gst, reason, created_by) values (t, 'credit', 'CN-3913-1', td, 100, 18, 'Rate difference', adm) returning id into nt;
     update public.cfs_notes set status = 'approved' where id = nt;
     perform set_config('t.uid', acc::text, true), set_config('t.admin', '', true), set_config('t.keys', k_acc, true);
-    insert into public.cfs_notes (tenant_id, kind, note_no, note_date, amount, gst, reason, created_by) values (t, 'credit', 'CN-3913-2', td, 100, 18, 'Rate difference', acc) returning id into nt;
+    insert into public.cfs_notes (tenant_id, kind, note_no, note_date, amount, gst, reason, created_by) values (t, 'debit', 'DN-3913-2', td, 100, 18, 'Rate difference', acc) returning id into nt;
     perform pg_temp.no(format('update cfs_notes set status = ''approved'' where id = %L', nt), 'your own note');
     -- a job order with a deleted draft closes; with a draft it does not
     perform set_config('t.uid', adm::text, true), set_config('t.admin', '1', true);
@@ -533,7 +533,7 @@ begin
     perform public.cfs_save_bill(jsonb_build_object('id', bl1, 'bill_no', 'INV-001', 'bill_date', td, 'vendor_id', ve), ln); perform public.cfs_save_bill(jsonb_build_object('bill_no', 'INV/002', 'bill_date', td, 'vendor_id', ve), ln);
     perform pg_temp.no(format('select cfs_save_bill(%L, %L)', jsonb_build_object('bill_no', 'A9', 'bill_date', td, 'due_date', td - 1, 'vendor_id', ve), ln), 'due date cannot be before');
     perform pg_temp.no(format('select cfs_save_bill(%L, %L)', jsonb_build_object('bill_no', 'A9', 'bill_date', td + 1, 'vendor_id', ve), ln), 'future');
-    perform pg_temp.no(format('select cfs_save_bill(%L, ''[{"description":"x","qty":1,"rate":100,"gst_rate":-18}]'')', jsonb_build_object('bill_no', 'A9', 'bill_date', td, 'vendor_id', ve)), 'between 0 and 40');
+    perform pg_temp.no(format('select cfs_save_bill(%L, ''[{"description":"x","qty":1,"rate":100,"gst_rate":-18}]'')', jsonb_build_object('bill_no', 'A9', 'bill_date', td, 'vendor_id', ve)), 'cannot be more than 18');
   end;
   -- 3915: human errors
   declare c1 uuid; ve uuid; vs uuid; vo uuid; j1 uuid; j2 uuid; j3 uuid; b1 uuid; b2 uuid; b3 uuid; l1 uuid; l2 uuid; v1 uuid; bl uuid; ln jsonb := '[{"description":"Handling","charge_code":"","qty":1,"rate":100}]'; o text;
@@ -704,6 +704,30 @@ begin
     perform set_config('t.uid', adm::text, true), set_config('t.admin', '1', true), set_config('t.tenant', (select id::text from public.tenants where company_kind = 'rks'), true);
     if jsonb_array_length(public.cfs_bill_links()) <> 0 then raise exception 'FAIL: another company sees the links'; end if;
     perform pg_temp.no(format('select cfs_bill_link_set(%L, %L, true)', b1, i1), 'may not link'); perform set_config('t.tenant', '', true);
+  end;
+
+  -- 3918: GST is 5 or 18 in total, and a credit note is decided by an Admin
+  declare n1 uuid; n2 uuid; c1 uuid := (select id from public.cfs_customers where tenant_id = t and zoho_id = 'T3914'); j1 uuid := (select id from public.cfs_job_orders where tenant_id = t and mbl_no = 'BL-3914'); begin
+    perform pg_temp.no(format('insert into cfs_charges (tenant_id, code, name, gst_rate) values (%L, ''x_big'', ''BIG'', 28)', t), '5% or 18%');
+    perform pg_temp.no(format('update cfs_charges set gst_rate = 12 where tenant_id = %L and code = ''handling''', t), '5% or 18%');
+    insert into public.cfs_charges (tenant_id, code, name, gst_rate) values (t, 'x_five', 'SAMPLE FIVE', 5);
+    insert into public.cfs_charges (tenant_id, code, name) values (t, 'x_3918', 'SAMPLE 3918');
+    -- a line at 5 and a line at 18 on one proforma and on one purchase bill; the server takes the invoice rate from the charge, whatever the screen sends
+    n1 := public.cfs_save_invoice(jsonb_build_object('proforma_no', 'PI-3918-1', 'partner_code', 'MSWC', 'customer_id', c1, 'job_order_id', j1, 'invoice_date', td, 'delivery_date', td), '[{"charge_code":"x_five","description":"SAMPLE FIVE","qty":1,"rate":1000,"gst_rate":18},{"charge_code":"handling","description":"Handling","qty":1,"rate":2000}]', '[]');
+    if (select round(cgst + sgst + igst, 2) from public.cfs_invoices where id = n1) is distinct from 410.00 or (select string_agg(gst_rate::int::text, ',' order by sr) from public.cfs_invoice_lines where invoice_id = n1) is distinct from '5,18' then raise exception 'FAIL: 3918 mixed GST on a proforma'; end if;
+    n2 := public.cfs_save_bill(jsonb_build_object('bill_no', 'B/3918', 'bill_date', td, 'vendor_id', (select id from public.cfs_vendors where tenant_id = t and zoho_id = 'V3914')), '[{"description":"x","qty":1,"rate":1000,"gst_rate":5},{"description":"y","qty":1,"rate":1000,"gst_rate":18}]');
+    if (select round(total - subtotal, 2) from public.cfs_bills where id = n2) is distinct from 230.00 then raise exception 'FAIL: 3918 mixed GST on a bill'; end if;
+    perform pg_temp.no(format('select cfs_save_bill(%L, ''[{"description":"x","qty":1,"rate":100,"gst_rate":28}]'')', jsonb_build_object('bill_no', 'B/3918-2', 'bill_date', td, 'vendor_id', (select id from public.cfs_vendors where tenant_id = t and zoho_id = 'V3914'))), 'cannot be more than 18');
+    update public.cfs_charges set name = 'SAMPLE 3918 B', gst_rate = 18 where tenant_id = t and code = 'x_3918';
+    insert into public.cfs_notes (tenant_id, kind, note_no, note_date, amount, gst, reason, created_by) values (t, 'credit', 'CN-3918-1', td, 100, 18, 'Rate difference', adm) returning id into n1;
+    insert into public.cfs_notes (tenant_id, kind, note_no, note_date, amount, gst, reason, created_by) values (t, 'debit', 'DN-3918-1', td, 100, 18, 'Extra days', adm) returning id into n2;
+    perform set_config('t.uid', acc::text, true), set_config('t.admin', '', true), set_config('t.keys', k_acc || ',cfs.approvals.use', true);
+    perform pg_temp.no(format('update cfs_notes set status = ''approved'' where id = %L', n1), 'by an Admin');
+    perform pg_temp.no(format('update cfs_notes set status = ''rejected'' where id = %L', n1), 'by an Admin');
+    update public.cfs_notes set status = 'approved' where id = n2;
+    perform set_config('t.uid', adm::text, true), set_config('t.admin', '1', true);
+    update public.cfs_notes set status = 'approved' where id = n1;
+    if (select count(*) from public.cfs_notes where id in (n1, n2) and status = 'approved') <> 2 then raise exception 'FAIL: the two notes'; end if;
   end;
 end $$;
 rollback;

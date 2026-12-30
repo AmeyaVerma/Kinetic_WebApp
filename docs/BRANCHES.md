@@ -29,6 +29,7 @@ Nothing goes into `main` before Siddharth has said yes to that branch. Fedrex De
 | 017 | `fr/017-invoice-approval` | Invoice approval as in RKS: a proforma goes to two approvers, the first yes or no counts. Built on 016 | Fedrex Dev | 3916 | waiting for approval | database test, click-through on a built local copy, quick release checks | |
 | 018 | `fr/018-purchase-sales-link` | Purchase bills and sales invoices linked, as in RKS: by themselves when it is plain, by hand otherwise; margin on the sale; purchase paper beside the proforma for the approver; a job order closes only with its purchase bill. Built on 017 | Fedrex Dev | 3917 | waiting for approval | database test, click-through on a built local copy, quick release checks | |
 | 019 | `fr/019-clean-papers` | Every Fedrex paper clean like the invoice: one heading, no blank fields, nothing twice, sizes as 1x40'. Built on 018. Website only | Fedrex Dev | none | waiting for approval | every paper drawn and looked at, short and long; paper rules test | |
+| 020 | `fr/020-rks-rules` | RKS rules that fit a CFS: GST 5% or 18% and never more, credit notes approved by an Admin only, sizes written 20' and 40'. Built on 019 | Fedrex Dev | 3918 | waiting for approval | database test, unit tests, click-through on a built local copy | |
 
 ## Kin/Rks (kr)
 
