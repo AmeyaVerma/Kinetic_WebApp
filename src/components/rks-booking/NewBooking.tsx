@@ -22,7 +22,7 @@ import { AMT } from '../../lib/amountTone'
 import { missingDetails, missingText, type MissingDetail } from '../../lib/partyMissing'
 import { usePartyGate } from '../../lib/kycBlock'
 import { PartyKycBlockLine } from '../kyc/KycBlock'
-import { cutoffToSave } from '../../lib/rksCutoff'
+import { cutoffAt } from '../../lib/rksCutoff'
 import { cleanContainerNo, containerNoFormatProblem } from '../../lib/entryRules'
 import { bigMoves, dateProblem } from '../../lib/bookingDates'
 import { MANY, averageDoubt } from '../../lib/boxChecks'
@@ -73,6 +73,7 @@ interface Form {
   datesTyped?: { polEtd?: boolean; podEta?: boolean }
   /** Ameya 20 Dec: the gate-in cut-off, exports only, entered with the vessel. Optional so an older draft still opens. */
   cutoff?: string
+  cutoffTime?: string
   commodity: string
   packages: string
   grossWeight: string
@@ -300,7 +301,7 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
     const more = {
       containers: rows.map((x) => ({ type: x.type.trim(), no: cleanContainerNo(x.no) })),
       received_on: form.receivedOn || null, // step 1 of this booking's own lifecycle
-      cutoff: form.mode.startsWith('Sea') && form.bookingType === 'Export' ? cutoffToSave(form.cutoff ?? '') || null : null, // Ameya 20 Dec: end of that day, India time
+      cutoff: form.mode.startsWith('Sea') && form.bookingType === 'Export' ? cutoffAt(form.cutoff ?? '', form.cutoffTime ?? '') : null, // India time; without an hour, the end of that day
       customer_reference: form.customerRef.trim() || null, note: form.notes.trim() || null,
       rates: rates.map((x) => ({ container_type: x.type, currency: 'USD', sell_rate: Number(x.sell) || 0, buy_rate: Number(x.buy) || 0, rebate_rate: agentRebate(optNum(x.rebate), false), line_paid_rate: optNum(x.paid), incentive_rate: Math.max(Number(x.incentive) || 0, 0), rebate_direction: rb.dir, rebate_party_id: rb.party.id })),
     }
@@ -465,7 +466,10 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
                     )}
                     {form.bookingType === 'Export' && (
                       <Field label="Gate-in cut-off" error={form.cutoff && form.polEtd && form.cutoff > form.polEtd ? 'Cut-off is after ETD.' : undefined}>
-                        <DateInput value={form.cutoff ?? ''} onChange={(v) => set('cutoff', v)} aria-label="Gate-in cut-off" />
+                        <div className="flex gap-2">
+                          <DateInput className="min-w-0 flex-1" value={form.cutoff ?? ''} onChange={(v) => set('cutoff', v)} aria-label="Gate-in cut-off, day" />
+                          <input type="time" aria-label="Gate-in cut-off, hour" disabled={!form.cutoff} className="w-[7.5rem] rounded-input border border-border bg-surface px-2 py-2 text-[13px] text-text disabled:opacity-50" value={form.cutoffTime ?? ''} onChange={(e) => set('cutoffTime', e.target.value)} />
+                        </div>
                       </Field>
                     )}
                   </>)}

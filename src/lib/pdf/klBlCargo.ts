@@ -139,11 +139,11 @@ export function klCargo(input: KlCargoInput): KlBlCargo {
       pkgs: num(c.noOfPkgs) > 0 ? String(num(c.noOfPkgs)) : '',
     }
   })
-  // "3x20FT GP CONTAINER/S": counted from the booking's types, in the order they first appear.
+  // "3x20' GP CONTAINER/S": counted from the booking's types, in the order they first appear.
   const counts = new Map<string, number>()
   for (const c of rows) {
     const st = sizeAndType(c.containerType || input.bookingType)
-    const key = (st.size ? st.size + 'FT ' : '') + st.type
+    const key = (st.size ? st.size + "' " : '') + st.type
     counts.set(key, (counts.get(key) ?? 0) + 1)
   }
   const header = [...counts.entries()].map(([k, n]) => n + 'x' + k + ' CONTAINER/S')

@@ -1,9 +1,6 @@
 // The lines beside the fields of an invoice: date, exchange rate, GST, quantity, no rate, and what is still needed (package 063)
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
-import ts from 'typescript'
-const js = ts.transpileModule(readFileSync(new URL('../../src/lib/invoiceHints.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText
-const { dateHint, rateHint, gstHint, zeroRate, boxesHint, startQty, stillNeeded } = await import('data:text/javascript;base64,' + Buffer.from(js).toString('base64'))
+const { dateHint, rateHint, gstChoices, gstHint, zeroRate, boxesHint, startQty, stillNeeded } = await import('../../src/lib/invoiceHints.ts')
 const today = '2026-12-29'
 // date: today, yesterday and 30 days ago are quiet; tomorrow, next year and 31 days ago are not
 for (const d of [today, '2026-12-28', '2026-11-29', '']) assert.equal(dateHint(d, today), '', d)
@@ -16,9 +13,10 @@ const bank = { rate: 90, on: '2026-12-24' }
 for (const [ex, warn] of [[0, false], [90, false], [92.5, false], [94.5, false], [95, true], [89.9, true], [8.5, true], [1.05, true], [850, true]]) assert.equal(rateHint(ex, bank, today).warn, warn, String(ex))
 assert.equal(rateHint(0, bank, today).text, 'Bank rate 90 of 24 Dec'); assert.equal(rateHint(8.5, bank, today).text, 'Below the bank rate 90 of 24 Dec'); assert.equal(rateHint(99, bank, today).text, '10% above the bank rate 90 of 24 Dec'); assert.equal(rateHint(850, bank, today).text, 'Far above the bank rate 90 of 24 Dec')
 assert.equal(rateHint(88, bank, '2027-01-20').warn, false, 'an old bank rate has moved'); assert.equal(rateHint(8.8, bank, '2027-01-20').warn, true); assert.equal(rateHint(90, null, today), null)
-// GST: freight 5, the rest 18; nothing said on an export or an SEZ customer
+// GST: 18 in total (siddharth, 30 Dec); ocean freight may carry 5; nothing said on an export or an SEZ customer
 const g = (name, gstRate, t = 'IGST', sez = false) => gstHint({ name, gstRate }, t, sez)
-assert.equal(g('OCEAN FREIGHT (GST)', 5), ''); assert.match(g('OCEAN FREIGHT (GST)', 18), /Freight is 5%/); assert.equal(g('BL FEES', 18, 'CGST_SGST'), ''); assert.match(g('BL FEES', 100), /GST 100%. Usually 18%/); assert.match(g('BL FEES', 0), /No GST/)
+assert.equal(g('OCEAN FREIGHT (GST)', 5), ''); assert.equal(g('OCEAN FREIGHT (GST)', 18), ''); assert.equal(g('BL FEES', 18, 'CGST_SGST'), ''); assert.match(g('BL FEES', 100), /GST is 18%, not 100%/); assert.match(g('BL FEES', 0), /GST is 18%, not 0%/); assert.match(g('BL FEES', 5), /not 5%/)
+assert.deepEqual(gstChoices('BL FEES', false), [18]); assert.deepEqual(gstChoices('OCEAN FREIGHT', false), [18, 5]); assert.deepEqual(gstChoices('HMF', false), [18, 0]); assert.deepEqual(gstChoices('BL FEES', false, [12]), [18, 12])
 assert.equal(g('BL FEES', 0, 'ZERO_RATED_LUT'), ''); assert.equal(g('BL FEES', 0, 'IGST', true), ''); assert.equal(g('REIMBURSEMENT OF DUTY', 0), ''); assert.equal(g('', 0), '')
 // no rate
 assert.equal(zeroRate({ name: 'BL FEES', rate: 0 }), true); assert.equal(zeroRate({ name: 'BL FEES', rate: 1 }), false); assert.equal(zeroRate({ name: '', rate: 0 }), false)

@@ -20,7 +20,7 @@ import { useLifecycleVersion } from '../../lib/lifecycleProgress'
 import { LineBookingNoWarning } from './LineBookingNoWarning'
 import { DoValidNote } from './ContainerInfoView'
 import { DateInput } from '../ui/DateInput'
-import { cutoffAt, cutoffDay, cutoffTime, cutoffToSave } from '../../lib/rksCutoff'
+import { cutoffAt, cutoffDay, cutoffTime } from '../../lib/rksCutoff'
 import { CutoffWarning } from './CutoffWarning'
 
 /** A short line under the IGM boxes; the save itself is not stopped. */
@@ -217,11 +217,11 @@ function useArrivalTicks(ffId: string | undefined): { pod: string | null; fpod: 
  */
 function CutoffF() {
   const c = useRksEdit()
-  const day = cutoffDay(c.val('plannedCyCutoff') as string | undefined)
+  const v = c.val('plannedCyCutoff') as string | undefined, day = cutoffDay(v), time = cutoffTime(v) // siddharth, 30 Dec: cut-offs also have a time
   if (!c.editing) {
     return (
       <>
-        <FieldPill label="Gate-in cut-off" value={bkDate(day)} />
+        <FieldPill label="Gate-in cut-off" value={day ? `${bkDate(day)}${time ? `, ${time}` : ''}` : ''} />
         <CutoffWarning shipment={c.shipment} className="col-span-full" />
       </>
     )
@@ -229,8 +229,11 @@ function CutoffF() {
   return (
     <div>
       <p className="bk-label mb-1">Gate-in cut-off</p>
-      <DateInput aria-label="Gate-in cut-off" value={day} onChange={(v) => c.set({ plannedCyCutoff: cutoffToSave(v) ?? '' })} />
-      <p className="bk-caption mt-0.5">A warning shows if a container is not gated in by this date.</p>
+      <div className="flex gap-2">
+        <DateInput className="min-w-0 flex-1" aria-label="Gate-in cut-off, day" value={day} onChange={(d) => c.set({ plannedCyCutoff: cutoffAt(d, time) ?? '' })} />
+        <input type="time" aria-label="Gate-in cut-off, hour" disabled={!day} className="w-[7.5rem] rounded-input border border-border bg-surface px-2 py-2 text-[13px] text-text disabled:opacity-50" value={time} onChange={(e) => c.set({ plannedCyCutoff: cutoffAt(day, e.target.value) ?? '' })} />
+      </div>
+      <p className="bk-caption mt-0.5">A warning shows if a container is not gated in by then. Without a time, the whole day counts.</p>
     </div>
   )
 }

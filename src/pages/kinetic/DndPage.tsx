@@ -350,10 +350,10 @@ function TariffSection({ seesAmounts, admin }: { seesAmounts: boolean; admin: bo
                             <tr key={i} className="border-t border-border">
                               <td className="px-3 py-2 text-text">{slabName(i, i === n - 1 && d?.toDay === null)}</td>
                               <td className="px-3 py-2 text-text-2">{d ? slabDays(d) : ''}</td>
-                              <td className="px-3 py-2 text-right tabular-nums text-text">{cell(a?.id, 'rate_20', a?.rate20, `${dir} 20 ft, ${slabName(i, false)}`)}</td>
-                              <td className="px-3 py-2 text-right tabular-nums text-text">{cell(a?.id, 'rate_40', a?.rate40, `${dir} 40 ft, ${slabName(i, false)}`)}</td>
-                              <td className="px-3 py-2 text-right tabular-nums text-text">{cell(b?.id, 'rate_20', b?.rate20, `${dir} special 20 ft, ${slabName(i, false)}`)}</td>
-                              <td className="px-3 py-2 text-right tabular-nums text-text">{cell(b?.id, 'rate_40', b?.rate40, `${dir} special 40 ft, ${slabName(i, false)}`)}</td>
+                              <td className="px-3 py-2 text-right tabular-nums text-text">{cell(a?.id, 'rate_20', a?.rate20, `${dir} 20', ${slabName(i, false)}`)}</td>
+                              <td className="px-3 py-2 text-right tabular-nums text-text">{cell(a?.id, 'rate_40', a?.rate40, `${dir} 40', ${slabName(i, false)}`)}</td>
+                              <td className="px-3 py-2 text-right tabular-nums text-text">{cell(b?.id, 'rate_20', b?.rate20, `${dir} special 20', ${slabName(i, false)}`)}</td>
+                              <td className="px-3 py-2 text-right tabular-nums text-text">{cell(b?.id, 'rate_40', b?.rate40, `${dir} special 40', ${slabName(i, false)}`)}</td>
                             </tr>
                           )
                         })}

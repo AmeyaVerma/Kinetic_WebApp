@@ -1,5 +1,5 @@
 import type { EditorLine, TaxType } from './invoiceCalc'
-import { isOceanLine } from './freightSell'
+import { isOceanLine } from './freightSell.ts'
 
 /**
  * What the person making an invoice is told beside the field, while typing (package 063). Pure rules, no database. Nothing here stops a save or a send: the lines point out,

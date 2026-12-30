@@ -264,7 +264,7 @@ function buildContainerRows(booking: Booking): ContainerSheetRow[] {
 }
 
 /**
- * The sample sheet prints size and type in separate columns ("20 FT" / "HD")
+ * The sample sheet prints size and type in separate columns ("20'" / "HD")
  * while the booking stores one string ("20 ft dry", "40 ft OT"). Split on the
  * leading digits; whatever follows is the type, upper-cased.
  *
@@ -277,7 +277,7 @@ function splitSizeType(raw: string, booking: Booking): { size: string; type: str
   const m = source.match(/^\s*(\d{2})\s*(?:ft|')?\s*(.*)$/i)
   if (!m) return { size: '', type: source.toUpperCase() }
   const rest = m[2].trim().toUpperCase()
-  return { size: m[1] + ' FT', type: rest }
+  return { size: m[1] + "'", type: rest }
 }
 
 /** "100 CARTONS\nGENERAL CARGO" -- packages and kind, then the commodity. */

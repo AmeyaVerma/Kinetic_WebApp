@@ -1,6 +1,6 @@
 /** Units an invoice line is billed in (Siddharth, 23 Dec: "let user change UOM, make a list ... include DAYS"). The code prints on the invoice. */
 const UOMS: [code: string, name: string][] = [
-  ['NOS', 'Numbers'], ['DAYS', 'Days'], ['CNT', 'Containers'], ['20GP', '20 ft'], ['40GP', '40 ft'], ['40HC', '40 ft high cube'], ['TEU', '20 ft equivalent'],
+  ['NOS', 'Numbers'], ['DAYS', 'Days'], ['CNT', 'Containers'], ['20GP', "20'"], ['40GP', "40'"], ['40HC', "40' high cube"], ['TEU', "20' equivalent"],
   ['BL', 'Per BL'], ['SHPT', 'Per shipment'], ['LS', 'Lumpsum'], ['KGS', 'Kilograms'], ['MTS', 'Metric tonnes'], ['CBM', 'Cubic metres'],
   ['PKG', 'Packages'], ['PCS', 'Pieces'], ['HRS', 'Hours'], ['SHIFT', 'Shifts'], ['TRIP', 'Trips'],
 ]

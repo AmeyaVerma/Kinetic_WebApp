@@ -56,7 +56,7 @@ export function ContainerDetailPage() {
           )}
         </div>
         <p className="mt-1 font-mono text-xs text-muted">
-          {container.size} {container.containerType} · ISO {container.isoType}
+          {container.size?.replace(/\s*FT\b/i, "'")} {container.containerType} · ISO {container.isoType}
         </p>
         <Link to={`/fleet/${encodeURIComponent(container.containerNo)}`} className="mt-1 inline-block text-xs font-medium text-link hover:underline">State and move history are on Fleet</Link>
         {!isAdmin && (

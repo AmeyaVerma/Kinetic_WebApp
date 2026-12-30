@@ -21,6 +21,9 @@ import type { CompanyBlock } from '../../lib/pdf/templates/docKit'
 import type { FfShipment } from '../../lib/types'
 import { blockReason, useFfGate } from '../../lib/kycBlock'
 import { useFfKind } from '../../lib/company'
+import { noticeChanges } from '../../lib/noticeToBooking'
+import { useDataStore } from '../../store/useDataStore'
+import { toastError } from '../ui/Toast'
 import { KycBlockedLine } from '../kyc/KycBlock'
 
 type CanBody = Omit<CanPayload, 'number' | 'issue_date' | 'issued_by' | 'issued_at' | 'revision' | 'revision_label' | 'company'>
@@ -78,6 +81,7 @@ export function IssueDocumentDialog({ kind, shipment, onClose, onIssued }: { kin
   const [fc, setFc] = useState<FcBody | null>(null)
   const [gen, setGen] = useState<GenBody | null>(null)
   const [cb, setCb] = useState<CanBody | null>(null)
+  /** the notice as this window opened it: what differs from it was typed here */ const canOpened = useRef<CanBody | null>(null)
   const [fb, setFb] = useState<FcBody | null>(null)
   const [earlier, setEarlier] = useState<{ label: string; body: Record<string, unknown> }[]>([])
   const [note, setNote] = useState('')
@@ -130,7 +134,7 @@ export function IssueDocumentDialog({ kind, shipment, onClose, onIssued }: { kin
       if (!live) return
       setCompany(co); setNs(state); setEarlier(list)
       if (draft) setNote(`Saved draft by ${draft.saved_by_name ?? 'staff'}, ${fmtDateTime(draft.saved_at)}.`)
-      if (kind === 'CAN') { setCan(body as CanBody); setCb(fresh as CanBody) }
+      if (kind === 'CAN') { canOpened.current = body as CanBody; setCan(body as CanBody); setCb(fresh as CanBody) }
       else if (kind === 'FREIGHT_CERT') { setFc(body as FcBody); setFb(fresh as FcBody) }
       else setGen(body as unknown as GenBody)
     })()
@@ -226,6 +230,31 @@ export function IssueDocumentDialog({ kind, shipment, onClose, onIssued }: { kin
     setNote('Started a new draft from an earlier document of this customer. Check every field before issuing.')
   }
 
+  // siddharth, 30 Dec: what is changed on the notice is changed on the booking too
+  const toBooking = kind === 'CAN' && can && cb && canOpened.current && !(shipment as { closedAt?: string | null }).closedAt ? noticeChanges(can, canOpened.current, cb) : null
+  const saveToBooking = async (): Promise<string | null> => {
+    if (!toBooking?.says.length || !shipment.dbId) return null
+    const bad: string[] = [], onVoyage = !!shipment.voyageId && Object.keys(toBooking.dates).length > 0
+    const own = { ...toBooking.booking, ...(onVoyage ? {} : toBooking.dates) }
+    if (Object.keys(own).length) {
+      const r = await supabase.from('ff_shipments').update(own).eq('id', shipment.dbId).select('id')
+      if (r.error || !r.data?.length) bad.push(r.error?.message ?? 'you may not change this booking')
+    }
+    if (onVoyage) {
+      const { data: v } = await supabase.from('vessel_voyages').select('pol_eta, pol_etd, pod_eta').eq('id', shipment.voyageId!).maybeSingle()
+      const was = v as { pol_eta: string | null; pol_etd: string | null; pod_eta: string | null } | null
+      const r = was ? await supabase.rpc('set_voyage_dates', { p_voyage: shipment.voyageId, p_pol_eta: was.pol_eta, p_pol_etd: toBooking.dates.pol_etd ?? was.pol_etd, p_pod_eta: toBooking.dates.pod_eta ?? was.pod_eta }) : { error: { message: 'the voyage could not be read' } }
+      if (r.error) bad.push(r.error.message)
+    }
+    for (const b of toBooking.boxes) {
+      const r = await supabase.from('ff_containers').update(b.set).eq('ff_shipment_id', shipment.dbId).ilike('container_no', b.no).select('id')
+      if (r.error || !r.data?.length) bad.push(`${b.no}: ${r.error?.message ?? 'not saved'}`)
+    }
+    const store = useDataStore.getState()
+    void (onVoyage ? store.fetchFfShipments() : store.refreshFfShipment(shipment.dbId))
+    return bad.length ? bad.join('. ') : null
+  }
+
   const issue = async () => {
     if (!full || !company || missing.length) return
     setBusy(true); setErr('')
@@ -236,6 +265,8 @@ export function IssueDocumentDialog({ kind, shipment, onClose, onIssued }: { kin
     setBusy(false)
     if ('error' in res) { setErr(res.error); return }
     logExport('pdf', `${DOC_TITLE[kind]} ${shipment.ref}`)
+    const e = await saveToBooking()
+    if (e) toastError(`The notice is issued, but the booking was not changed: ${e}`)
     onIssued()
     onClose()
   }
@@ -370,6 +401,7 @@ export function IssueDocumentDialog({ kind, shipment, onClose, onIssued }: { kin
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line px-5 py-3">
           <div className="min-w-0 text-xs">
             {kyc?.blocked && <div className="mb-1.5"><KycBlockedLine partyId={kyc.partyId} partyName={kyc.partyName} status={kyc.status} missing={kyc.missing} what="Issuing documents on this booking is" /></div>}
+            {!!toBooking?.says.length && <p role="status" data-testid="notice-to-booking" className="mb-1 text-heading">Issuing also changes the booking: {toBooking.says.join(', ')}.{shipment.voyageId && Object.keys(toBooking.dates).length > 0 ? ' The date goes to the voyage, so its other bookings follow.' : ''}</p>}
             {notes.length > 0 && <p role="status" data-testid="doc-notes" className="mb-1 text-amber-800 dark:text-amber-200">{notes.join(' ')}</p>}
             {missing.length > 0 ? <p className="text-accent-coral">Cannot issue yet. Missing: {missing.join(', ')}.</p> : <p className="text-muted">Issuing locks this version in the slot. Neither document is signed; both say so.</p>}
             {err && <p className="mt-1 text-accent-coral">{err}</p>}
