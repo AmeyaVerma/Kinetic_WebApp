@@ -64,10 +64,10 @@ export function SalePurchase({ inv, lines, boxes, closed }: { inv: { id: string;
   )
 }
 
-/** The purchase invoice form, opened from a sale: its job order is given, and the saved bill is linked to the sale. */
-function BillUpload({ file, jo, invoice, onClose, onDone }: { file: File; jo: string; invoice: string; onClose: () => void; onDone: () => void }) {
+/** The purchase invoice form with its job order given: from a sale (the saved bill is linked to it) or from the job order itself. Without a file the bill is typed. */
+export function BillUpload({ file, jo, invoice, onClose, onDone }: { file: File | null; jo: string; invoice?: string; onClose: () => void; onDone: () => void }) {
   const y = useYard(); const all = useRows<Bill>('cfs_bills', { order: 'bill_date', limit: 5000 })
-  return <BillForm edit={null} paper={file} more={0} all={all.rows} y={y} jo={jo} onClose={onClose} onDone={async (id) => { if (id) { const r = await setBillLink(id, invoice, true); if (r.error) toast(`The bill is saved, not linked: ${r.error}`) } onDone() }} />
+  return <BillForm edit={null} paper={file} more={0} all={all.rows} y={y} jo={jo} onClose={onClose} onDone={async (id) => { if (id && invoice) { const r = await setBillLink(id, invoice, true); if (r.error) toast(`The bill is saved, not linked: ${r.error}`) } onDone() }} />
 }
 
 /** On a purchase bill: the sales invoice it belongs to. */

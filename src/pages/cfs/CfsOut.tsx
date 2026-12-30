@@ -20,14 +20,13 @@ import { FxPdfButtons, useFedrexCompany } from '../../components/cfs/FxPdf'
 import { Stat } from '../../components/ops/ui'
 import { FxHeroFigures } from '../../components/cfs/FxCards'
 import { playMoment } from '../../lib/moments'
+import { DOCS, DocFields, useDocTick, type DocFlag } from '../../components/cfs/JoPapers'
 import { useBackState } from '../../lib/backState'
 
 interface Lot { id: string; job_order_id: string; lot_no: number; lot_date: string | null; packages: number | null; note: string | null }
 interface Noc extends FxNoc { id: string; job_order_id: string; lot_id: string | null; cancel_reason: string | null }
 interface NocRow extends FxNocRow { id: string; noc_id: string; container_id: string | null }
-const DOCS = [['doc_boe', 'Bill of Entry', 'boe_no', 'boe_date'], ['doc_bl', 'BL', null, null], ['doc_duty', 'Duty paid', null, null], ['doc_do', 'Delivery Order', 'do_no', 'do_date'], ['doc_ooc', 'Out of Charge', 'ooc_no', 'ooc_date']] as const
-const BLANK = { boe_no: '', boe_date: '', do_no: '', do_date: '', do_validity: '', ooc_no: '', ooc_date: '' }
-type DocKey = keyof typeof BLANK
+type View = 'in' | 'ready' | 'out' | 'jo'
 const isLoose = (r: YardRow) => (r.c.delivery_type ?? r.jo.delivery_type) === 'destuff'
 
 /**
@@ -43,10 +42,9 @@ export function CfsOutPage() {
   const [veh, setVeh] = useState<Record<string, string>>({})
   const [day, setDay] = useState(todayIso())
   const [miss, setMiss] = useState<Record<string, string[]> | null>(null); const [ask, setAsk] = useState(0)
-  const [doc, setDoc] = useState(BLANK)
   const [nocFor, setNocFor] = useState<{ lot: Lot | null; rows: YardRow[]; loose: boolean } | null>(null)
   const [fix, setFix] = useState<YardRow | null>(null)
-  const [find, setFind] = useState(''); const [side, setSide] = useBackState<'in' | 'out'>('cfs-out.side', 'in')
+  const [find, setFind] = useState(''); const [side, setSide] = useBackState<'in' | 'out'>('cfs-out.side', 'in'); const [view, setView] = useBackState<View>('cfs-out.view', 'in')
   const jos = useMemo(() => y.list.filter((j) => !j.closed && y.rows.some((r) => r.jo.id === j.id && r.c.cfs_in_date && !r.c.cfs_out_date)), [y.list, y.rows])
   // gone in full: still here, newest first, so a wrong day can be corrected and a NOC printed again
   const goneJos = useMemo(() => {
@@ -56,7 +54,6 @@ export function CfsOutPage() {
   }, [y.list, y.rows])
   // a job order just gated out in full stays open here until another is picked, so its last NOC and dates can still be seen
   const jo = y.list.find((j) => j.id === sel && y.rows.some((r) => r.jo.id === j.id && r.c.cfs_in_date)) ?? null
-  useEffect(() => { if (jo) setDoc(Object.fromEntries((Object.keys(BLANK) as DocKey[]).map((k) => [k, jo[k] ?? ''])) as typeof BLANK) }, [jo?.id]) // eslint-disable-line react-hooks/exhaustive-deps
   const cs = useMemo(() => (jo ? y.rows.filter((r) => r.jo.id === jo.id).sort((a, b) => a.c.container_no.localeCompare(b.c.container_no)) : []), [jo, y.rows])
   const inside = cs.filter((r) => r.c.cfs_in_date && !r.c.cfs_out_date)
   const myNocs = jo ? nocs.rows.filter((n) => n.job_order_id === jo.id) : []; const live = myNocs.filter((n) => !n.cancelled_at)
@@ -65,34 +62,23 @@ export function CfsOutPage() {
   const onNoc = (r: YardRow) => live.find((n) => nocRows.rows.some((x) => x.noc_id === n.id && x.container_id === r.c.id)) ?? null
   const ticks = useTicks(inside.map((r) => r.c.id))
 
-  const joId = jo?.id
+  // one question for every box in the CFS, so the list and the open job order always say the same
   useEffect(() => {
-    if (!joId || !day) { setMiss(null); return }
+    if (!day) { setMiss(null); return }
     let on = true
-    void supabase.rpc('cfs_out_check', { p_jo: joId, p_out: day }).then(({ data, error }) => {
+    void supabase.rpc('cfs_out_check_all', { p_out: day }).then(({ data, error }) => {
       if (!on) return
       if (error) { setErr(error.message); setMiss({}); return }
-      setMiss(Object.fromEntries(((data as { container_id: string; missing: string[] }[] | null) ?? []).map((x) => [x.container_id, x.missing])))
+      setMiss((data as Record<string, string[]> | null) ?? {})
     })
     return () => { on = false }
-  }, [joId, day, ask, y.rows])
+  }, [day, ask, y.rows])
   const refresh = useCallback(() => { y.reload(); nocs.reload(); nocRows.reload(); lots.reload(); setAsk((n) => n + 1) }, [y, nocs, nocRows, lots])
   const missOf = (r: YardRow) => miss?.[r.c.id] ?? null
   const union = [...new Set(inside.flatMap((r) => missOf(r) ?? []))]
 
-  const patchJo = async (p: Record<string, unknown>) => {
-    if (!jo) return
-    const { error } = await supabase.from('cfs_job_orders').update(p).eq('id', jo.id)
-    if (error) setErr(error.message); else { setErr(null); y.reload() }
-  }
-  const setFlag = async (k: (typeof DOCS)[number][0], label: string, v: boolean) => {
-    if (!jo) return
-    const { error } = await supabase.from('cfs_job_orders').update({ [k]: v }).eq('id', jo.id)
-    if (error) { setErr(error.message); return }
-    await supabase.from('cfs_jo_events').insert({ tenant_id: tenant, job_order_id: jo.id, kind: 'docs', detail: `${label} ${v ? 'received' : 'unticked'}`, by_name: me })
-    y.reload()
-  }
-  const docField = (k: DocKey, date: boolean, ph?: string) => <Input type={date ? 'date' : 'text'} placeholder={ph} disabled={!docUse} maxLength={date ? undefined : 40} max={date && k !== 'do_validity' ? todayIso() : undefined} value={doc[k]} onChange={(e) => setDoc((d) => ({ ...d, [k]: e.target.value }))} onBlur={(e) => { const v = date ? doc[k] : e.target.value; if (jo && (v || '') !== (jo[k] ?? '')) void patchJo({ [k]: v || null }) }} />
+  const tickDoc = useDocTick()
+  const setFlag = async (k: DocFlag, v: boolean) => { if (!jo) return; const e = await tickDoc(jo, k, v); setErr(e); if (!e) y.reload() }
 
   /** packages of a lot, never more than the BL has left (the database checks it again); null = nothing to save */
   const askPk = async (l: Lot | null): Promise<number | null> => {
@@ -166,23 +152,51 @@ export function CfsOutPage() {
     })
     if (list.length === 1 && r1.bad.length) setErr(`${r1.bad[0].no}: ${r1.bad[0].why}.`.replace(/\.\.$/, '.')); else setRes(r1)
     if (r1.done) { toast(r1.done === 1 ? 'CFS OUT recorded' : `${r1.done} boxes gated out`); playMoment('gateout', 'Out of the CFS', r1.done === 1 ? list.find((r) => !r1.bad.some((b) => b.no === r.c.container_no))!.c.container_no : `${r1.done} boxes`) }
-    ticks.clear(); refresh()
+    ticks.clear(); listTicks.clear(); refresh()
   }
 
   const unnamed = inside.filter((r) => !onNoc(r))
   const shownJos = (side === 'out' ? goneJos : jos).filter((j) => !find || `${j.jo_no} ${j.customer_name ?? ''} ${j.bl_no ?? ''} ${y.rows.filter((r) => r.jo.id === j.id).map((r) => r.c.container_no).join(' ')}`.toLowerCase().includes(find.toLowerCase())).slice(0, side === 'out' && !find ? 50 : undefined)
+  // every box in the CFS, whatever its job order
+  const hit = (r: YardRow) => !find || `${r.c.container_no} ${r.jo.jo_no} ${r.jo.customer_name ?? ''} ${r.jo.bl_no ?? ''} ${r.jo.line ?? ''}`.toLowerCase().includes(find.toLowerCase())
+  const allIn = y.inCfs.filter((r) => !r.jo.closed).sort((a, b) => (a.c.cfs_in_date ?? '').localeCompare(b.c.cfs_in_date ?? '') || a.c.container_no.localeCompare(b.c.container_no))
+  const readyRows = allIn.filter((r) => missOf(r)?.length === 0)
+  const allOut = [...y.out].sort((a, b) => b.c.cfs_out_date!.localeCompare(a.c.cfs_out_date!) || a.c.container_no.localeCompare(b.c.container_no))
+  const list = (view === 'ready' ? readyRows : view === 'out' ? allOut : allIn).filter(hit)
+  const listTicks = useTicks(view === 'in' || view === 'ready' ? list.map((r) => r.c.id) : [])
+  const papers = (r: YardRow) => { setSel(r.jo.id); setSide(r.c.cfs_out_date && !y.rows.some((x) => x.jo.id === r.jo.id && !x.c.cfs_out_date) ? 'out' : 'in'); setErr(null); setRes(null); setView('jo') }
+  const link = (r: YardRow) => <button type="button" className="block whitespace-nowrap text-[12.5px] text-acc hover:underline" onClick={() => papers(r)}>Papers, NOC</button>
+  const outDay = <span className="flex items-center gap-2 text-[13.5px]"><span className="whitespace-nowrap">CFS OUT date</span><Input type="date" aria-label="CFS OUT date" className="w-[150px]" max={todayIso()} min={addDays(todayIso(), -365)} value={day} onChange={(e) => setDay(e.target.value)} /></span>
+  const outBtn = (r: YardRow, m: string[] | null) => <Button size="sm" variant={m?.length ? 'secondary' : 'primary'} disabled={m === null || (!!m.length && !admin)} title={m?.length ? `Still missing: ${m.join(', ')}` : undefined} onClick={() => void go([r])}>{m?.length && admin ? 'Override' : 'CFS OUT'}</Button>
+  const vehBox = (r: YardRow) => <Input aria-label={`Vehicle of ${r.c.container_no}`} className="w-[140px]" placeholder="Vehicle no." value={veh[r.c.id] ?? r.c.vehicle_no ?? ''} onChange={(e) => setVeh({ ...veh, [r.c.id]: e.target.value.toUpperCase() })} />
   const readyN = inside.filter((r) => missOf(r)?.length === 0).length
   return (
     <>
-      <PageHeader title="CFS OUT" subtitle="Papers, NOC for gate pass, payment, then gate out." />
+      <PageHeader title="CFS OUT" subtitle="Papers, NOC for gate pass, payment, then gate out." actions={view === 'jo' ? undefined : <ExportBar name={view === 'out' ? 'cfs-gone-out' : 'cfs-out'} headers={['Container', 'Size', 'Job order', 'Customer', 'Line', 'CFS', 'Type', 'CFS IN', 'Vehicle', view === 'out' ? 'CFS OUT' : 'Still missing']} rows={list.map((r) => [r.c.container_no, r.c.size, r.jo.jo_no, r.jo.customer_name, r.jo.line, r.jo.partner_code, r.jo.jo_type, r.c.cfs_in_date, r.c.vehicle_no, view === 'out' ? r.c.cfs_out_date : (missOf(r) ?? []).join(', ') || 'Ready'])} />} />
       <FxHeroFigures>{[
-        <Stat key="w" label="Waiting for delivery" value={y.loading ? undefined : jos.length} note="Job orders with cargo in CFS" />,
+        <Stat key="w" label="Waiting for delivery" value={y.loading ? undefined : allIn.length} note={`Boxes, on ${jos.length} job order${jos.length === 1 ? '' : 's'}`} onClick={() => setView('in')} />,
         <Stat key="m" label="Gated out this month" value={y.loading ? undefined : y.out.filter((r) => r.c.cfs_out_date?.slice(0, 7) === y.today.slice(0, 7)).length} note="Boxes" />,
         ...(can('cfs.unbilled.view') ? [<Stat key="n" label="Out, not invoiced" value={y.loading ? undefined : y.outNotInvoiced.length} tone={y.outNotInvoiced.length ? 'warn' : undefined} note="Gated out, no tax invoice" to="/cfs/reports" />] : []),
       ]}</FxHeroFigures>
       <ErrorLine msg={err ?? y.error ?? nocs.error} />
       <BulkNote r={res} onClose={() => setRes(null)} />
-      <div className="grid gap-5 xl:grid-cols-[320px_1fr]">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <Pills value={view} onChange={(v) => { setView(v); setErr(null); setRes(null) }} items={[{ key: 'in', label: 'In the CFS', n: allIn.length }, { key: 'ready', label: 'Ready to go out', n: readyRows.length }, { key: 'out', label: 'Gone out', n: allOut.length }, { key: 'jo', label: 'Papers and NOC by job order' }]} />
+        {view !== 'jo' && <div className="flex flex-wrap items-center gap-3">{view !== 'out' && outUse && outDay}<Input className="w-[230px]" placeholder="Box, job order, customer or BL" value={find} onChange={(e) => setFind(e.target.value)} /></div>}
+      </div>
+      {view !== 'jo' ? <>
+        <BulkBar n={listTicks.n} onClear={listTicks.clear}><Button size="sm" onClick={() => void go(list.filter((r) => listTicks.has(r.c.id)))}>CFS OUT for {listTicks.n}</Button></BulkBar>
+        <Table head={[...(outUse && view !== 'out' ? [listTicks.head] : []), 'Container', 'Job order', 'Customer', 'Line', 'CFS', 'Type', 'CFS IN', 'Vehicle', ...(view === 'out' ? ['CFS OUT', ''] : ['Still missing', ''])]} loading={y.loading} art="gate" empty={find ? 'No match.' : view === 'out' ? 'Nothing has gone out yet.' : view === 'ready' ? 'No box is ready. Look under In the CFS for what is missing.' : 'Nothing in the CFS.'}>
+          {list.slice(0, view === 'out' && !find ? 200 : undefined).map((r) => { const m = missOf(r); const gone_ = view === 'out'; return (
+            <Tr key={r.c.id}>{outUse && !gone_ && <Td>{listTicks.box(r.c.id, r.c.container_no)}</Td>}<Td bold mono>{r.c.container_no}</Td>
+              <Td><Link className="hover:underline" to={`/cfs/job-orders/${r.jo.id}`}>{r.jo.jo_no}</Link>{r.jo.hold && <> <Chip tone="amber">On hold</Chip></>}</Td><Td className="max-w-[180px] whitespace-normal">{r.jo.customer_name}</Td><Td className="max-w-[150px] whitespace-normal">{r.jo.line}</Td><Td>{r.jo.partner_code}</Td><Td>{r.jo.jo_type}</Td><Td>{fmtDate(r.c.cfs_in_date)}</Td>
+              <Td>{gone_ || !outUse ? r.c.vehicle_no : vehBox(r)}</Td>
+              {gone_ ? <Td><Chip tone="green">Out {fmtDate(r.c.cfs_out_date)}</Chip></Td> : <Td className="min-w-[200px] max-w-[280px] whitespace-normal">{m === null ? <span className="text-mut">…</span> : m.length ? <span className="text-wa">{m.join(', ')}</span> : <Chip tone="green">Ready</Chip>}{link(r)}</Td>}
+              <Td><span className="flex items-center gap-3">{!gone_ && outUse && outBtn(r, m)}{gone_ && link(r)}{gone_ && admin && !r.jo.closed && <button type="button" className="text-[12.5px] text-mut hover:underline" onClick={() => setFix(r)}>Correct</button>}</span></Td></Tr>) })}
+        </Table>
+        {view === 'out' && !find && allOut.length > 200 && <Note>The last 200 are shown. Search for an older one; Excel and PDF have them all.</Note>}
+        {view !== 'out' && allIn.some((r) => missOf(r)?.length) && <div className="mt-4"><Note tone="amber">A box with something missing stays shut at the gate.{admin ? ' You hold the override: it needs a reason and stays in the history.' : ' Only an Admin can let it go, with a reason.'}</Note></div>}
+      </> : <div className="grid gap-5 xl:grid-cols-[320px_1fr]">
         <Card title={side === 'out' ? 'Job orders gone out' : 'Job orders with cargo in CFS'} pad={false} className="self-start">
           <div className="px-4 pb-3 pt-3"><Pills value={side} onChange={setSide} items={[{ key: 'in', label: 'In the CFS', n: jos.length }, { key: 'out', label: 'Gone out', n: goneJos.length }]} /><Input placeholder="Job order, customer, BL or box" value={find} onChange={(e) => setFind(e.target.value)} /></div>
           <ul className="max-h-[640px] overflow-y-auto">{shownJos.map((j) => { const n = y.rows.filter((r) => r.jo.id === j.id && r.c.cfs_in_date && !r.c.cfs_out_date).length; return <li key={j.id}><button type="button" onClick={() => { setSel(j.id); setErr(null); setRes(null); setDay(todayIso()) }} className={`block w-full border-b border-line px-4 py-3 text-left text-[13.5px] hover:bg-hov ${sel === j.id ? 'bg-accs' : ''}`}><b>{j.jo_no}</b> <span className="text-mut">{j.partner_code} · {j.jo_type} · {side === 'out' ? `out ${fmtDate((j as unknown as { last: string }).last)}` : `${n} box${n === 1 ? '' : 'es'}`}</span>{j.hold && <> <Chip tone="red">On hold</Chip></>}<br /><span className="text-mut">{j.customer_name}</span></button></li> })}{!shownJos.length && <li className="p-4 text-sm text-mut">{find ? (side === 'out' ? 'No match.' : 'No match. Gone already? Look under Gone out.') : side === 'out' ? 'Nothing has gone out in full yet.' : 'Nothing waiting for delivery.'}</li>}</ul>
@@ -191,10 +205,9 @@ export function CfsOutPage() {
           <div className="min-w-0 space-y-5">
             <Card title={<>Delivery documents · <Link className="hover:underline" to={`/cfs/job-orders/${jo.id}`}>{jo.jo_no}</Link></>} right={!inside.length ? <Chip tone="gray">Every box is out</Chip> : miss === null ? <Chip>Checking…</Chip> : union.length ? <Chip tone="amber">{readyN} of {inside.length} ready</Chip> : <Chip tone="green">Ready for CFS OUT</Chip>}>
               <div className="grid gap-3 sm:grid-cols-2">
-                {DOCS.map(([k, label, nk, dk]) => (
-                  <div key={k} className="rounded-[10px] border border-line p-3"><label className="flex items-center gap-2 text-[13.5px] font-semibold"><input type="checkbox" className="accent-[var(--acc)]" disabled={!docUse} checked={jo[k]} onChange={(e) => void setFlag(k, label, e.target.checked)} />{label}</label>
-                    {nk && dk && <div className="mt-2 grid grid-cols-2 gap-2">{docField(nk, false, 'Number')}{docField(dk, true)}</div>}
-                    {k === 'doc_do' && <div className="mt-2"><Lab label="DO valid to">{docField('do_validity', true)}</Lab>{jo.do_validity && inside.length > 0 && jo.do_validity < todayIso() && <p className="mt-1 text-[12px] font-medium text-er">The DO ended on {fmtDate(jo.do_validity)}. Get it extended before the gate.</p>}</div>}
+                {DOCS.map(([k, label]) => (
+                  <div key={k} className="rounded-[10px] border border-line p-3"><label className="flex items-center gap-2 text-[13.5px] font-semibold"><input type="checkbox" className="accent-[var(--acc)]" disabled={!docUse} checked={jo[k]} onChange={(e) => void setFlag(k, e.target.checked)} />{label}</label>
+                    <DocFields jo={jo} k={k} lock={!docUse} warn={inside.length > 0} onSaved={y.reload} onError={setErr} />
                   </div>
                 ))}
               </div>
@@ -216,23 +229,23 @@ export function CfsOutPage() {
               {!partial && (unnamed.length > 0 ? nocUse ? <Button onClick={() => { setErr(null); setNocFor({ lot: null, rows: unnamed, loose: false }) }}>{live.length ? `Make NOC for ${unnamed.length} more box${unnamed.length === 1 ? '' : 'es'}` : 'Make NOC'}</Button> : <p className="text-sm text-mut">No NOC yet.</p> : !myNocs.length && <p className="text-sm text-mut">No box is waiting for a NOC.</p>)}
             </Card>
 
-            <Card title="Gate out" right={outUse && inside.length > 0 ? <span className="flex items-center gap-2"><span>CFS OUT date</span><Input type="date" className="w-[150px]" max={todayIso()} min={addDays(todayIso(), -365)} value={day} onChange={(e) => setDay(e.target.value)} /></span> : undefined} pad={false}>
+            <Card title="Gate out" right={outUse && inside.length > 0 ? outDay : undefined} pad={false}>
               <div className="px-4 pt-3"><BulkBar n={ticks.n} onClear={ticks.clear}><Button size="sm" onClick={() => go(inside.filter((r) => ticks.has(r.c.id)))}>CFS OUT for {ticks.n}</Button></BulkBar></div>
               <Table head={[...(outUse ? [ticks.head] : []), 'Container', ...(partial ? ['Lot'] : []), 'Vehicle', 'CFS IN', 'Still missing', '']} empty="No containers.">
                 {cs.map((r) => { const m = missOf(r); const st = r.c.cfs_out_date ? 'out' : r.c.cfs_in_date ? 'in' : 'no'; return (
                   <Tr key={r.c.id}>{outUse && <Td>{st === 'in' && ticks.box(r.c.id, r.c.container_no)}</Td>}<Td bold mono>{r.c.container_no}</Td>
                     {partial && <Td>{st === 'in' && nocUse && !onNoc(r) && myLots.length ? <Select aria-label={`Lot of ${r.c.container_no}`} className="w-[110px]" value={r.c.lot_id ?? ''} onChange={(e) => void setLot(r, e.target.value)}><option value="">No lot</option>{myLots.map((l) => <option key={l.id} value={l.id}>Lot {l.lot_no}</option>)}</Select> : myLots.find((l) => l.id === r.c.lot_id) ? `Lot ${myLots.find((l) => l.id === r.c.lot_id)!.lot_no}` : <span className="text-mut">No lot</span>}</Td>}
-                    <Td>{st !== 'in' ? r.c.vehicle_no : outUse ? <Input className="w-[140px]" placeholder="Vehicle no." value={veh[r.c.id] ?? r.c.vehicle_no ?? ''} onChange={(e) => setVeh({ ...veh, [r.c.id]: e.target.value.toUpperCase() })} /> : r.c.vehicle_no}</Td>
+                    <Td>{st !== 'in' ? r.c.vehicle_no : outUse ? vehBox(r) : r.c.vehicle_no}</Td>
                     <Td>{fmtDate(r.c.cfs_in_date)}</Td>
                     <Td className="max-w-[320px] whitespace-normal">{st === 'out' ? '' : st === 'no' ? <span className="text-mut">Not in the CFS yet</span> : m === null ? <span className="text-mut">…</span> : m.length ? <span className="text-wa">{m.join(', ')}</span> : <Chip tone="green">Ready</Chip>}</Td>
-                    <Td>{st === 'out' ? <span className="flex items-center gap-2"><Chip tone="green">Out {fmtDate(r.c.cfs_out_date)}</Chip>{admin && !jo.closed && <button type="button" className="text-[12.5px] text-mut hover:underline" onClick={() => setFix(r)}>Correct</button>}</span> : st === 'in' && outUse && <Button size="sm" variant={m?.length ? 'secondary' : 'primary'} disabled={m === null || (!!m.length && !admin)} title={m?.length ? `Still missing: ${m.join(', ')}` : undefined} onClick={() => go([r])}>{m?.length && admin ? 'Override' : 'CFS OUT'}</Button>}</Td></Tr>
+                    <Td>{st === 'out' ? <span className="flex items-center gap-2"><Chip tone="green">Out {fmtDate(r.c.cfs_out_date)}</Chip>{admin && !jo.closed && <button type="button" className="text-[12.5px] text-mut hover:underline" onClick={() => setFix(r)}>Correct</button>}</span> : st === 'in' && outUse && outBtn(r, m)}</Td></Tr>
                 ) })}
               </Table>
             </Card>
             {union.length > 0 && <Note tone="amber">Before the gate opens: {union.join(', ')}.{union.some((u) => /payment|invoice/.test(u)) ? ' Accounts records the payment on the job order’s Invoicing tab.' : ''}{admin ? ' You hold the override: it needs a reason and stays in the history.' : ' Only an Admin can let a box go without these, with a reason.'}</Note>}
           </div>
         )}
-      </div>
+      </div>}
       {nocFor && jo && <NocModal jo={jo} spec={nocFor} missing={union.filter((u) => u !== 'NOC')} first={cfg.map[seriesKey('noc', jo.partner_code)]} used={nocs.rows.map((n) => n.noc_no)} me={me} tenant={tenant!} onClose={() => setNocFor(null)} onDone={() => { setNocFor(null); refresh() }} />}
       {fix && <FixOutModal r={fix} onClose={() => setFix(null)} onDone={() => { setFix(null); toast('CFS OUT corrected'); refresh() }} />}
     </>

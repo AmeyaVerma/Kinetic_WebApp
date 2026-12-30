@@ -3,7 +3,6 @@ import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { PageHeader } from '../../components/ui/PageHeader'
 import { Button } from '../../components/ui/Button'
-import { toast } from '../../components/ui/Toast'
 import { useYard, type YardRow } from '../../lib/cfs/yard'
 import { useRows, daysBetween, fmtDate, inr, todayIso } from '../../lib/cfs/core'
 import { containerServices, groupServices, type ChargeDef, type Slab, type SvcBox, type TAddonD, type TLineD } from '../../lib/cfs/charges'
@@ -11,9 +10,10 @@ import { Card, Chip, ErrorLine, ExportBar, Input, Note, Pills, Table, Td, Tr, us
 import { BulkBar, BulkNote, runMany, useStep, useTicks, type BulkResult } from '../../components/cfs/Bulk'
 import { Stat } from '../../components/ops/ui'
 import { FxHeroFigures } from '../../components/cfs/FxCards'
-import { CfsInModal, NoticeModal, PortInModal, noticeDue, type Notice } from '../../components/cfs/YardModals'
+import { CfsInModal, NoticeModal, PortInModal, PortInNewModal, noticeDue, type Notice } from '../../components/cfs/YardModals'
 import { jobTariff, storageFor, type TTariff } from '../../lib/cfs/tariff'
 import { FreeDaysBar } from '../../components/ui/Moments'
+import { CustomsFields, useCustoms, type Pat } from '../../components/cfs/JoPapers'
 import { useBackState } from '../../lib/backState'
 
 const cols = ['Container', 'Job order', 'Customer', 'Line', 'CFS', 'Type']
@@ -27,20 +27,13 @@ const base = (r: YardRow) => [
 export function CfsPipelinePage() {
   const y = useYard(); const can = useCan(); const step = useStep()
   const [err, setErr] = useState<string | null>(null)
-  const [dates, setDates] = useState<Record<string, string>>({})
+  const [open, setOpen] = useState<YardRow | null>(null)
   const [f, setF] = useBackState<'all' | 'soon' | 'late'>('cfs-pipeline.f', 'all')
   const days = (r: YardRow) => (r.jo.eta ? daysBetween(y.today, r.jo.eta) : null)
   const rows = y.pipeline.filter((r) => f === 'all' || (f === 'soon' ? (days(r) ?? 99) >= 0 && (days(r) ?? 99) <= y.ahead : (days(r) ?? 0) < 0))
   const use = can('cfs.port.use')
   const t = useTicks(rows.map((r) => r.c.id)); const [bulk, setBulk] = useState(todayIso()); const [res, setRes] = useState<BulkResult | null>(null)
   const save = (r: YardRow, d: string) => step(r, { port_in_date: d }, 'port_in', `port in ${fmtDate(d)}`)
-  const mark = async (r: YardRow) => {
-    // two steps: the first click fills today's date, the second saves it
-    if (!dates[r.c.id]) { setDates({ ...dates, [r.c.id]: todayIso() }); return }
-    if (stopAtBadDate(document)) return
-    const e = await save(r, dates[r.c.id])
-    if (e) setErr(e); else { setErr(null); toast('Port in recorded'); y.reload() }
-  }
   const markAll = async () => { if (stopAtBadDate(document)) return; setErr(null); setRes(await runMany(rows.filter((r) => t.has(r.c.id)), 'at the port', (r) => save(r, bulk || todayIso()))); y.reload() }
   return (
     <>
@@ -57,8 +50,9 @@ export function CfsPipelinePage() {
       <Table head={[...(use ? [t.head] : []), ...cols, 'ETA', 'In', '']} loading={y.loading} art="gate" empty="Nothing in the pipeline.">
         {rows.map((r) => { const d = days(r); return (
           <Tr key={r.c.id}>{use && <Td>{t.box(r.c.id, r.c.container_no)}</Td>}{base(r)}<Td>{fmtDate(r.jo.eta)}</Td><Td>{d == null ? '' : d < 0 ? <Chip tone="red">{-d} days late</Chip> : <Chip tone={d <= y.ahead ? 'amber' : 'gray'}>{d} days</Chip>}</Td>
-            <Td>{use && <div className="flex gap-2"><Input type="date" className="w-[150px]" value={dates[r.c.id] ?? ''} onChange={(e) => setDates({ ...dates, [r.c.id]: e.target.value })} /><Button size="sm" variant={dates[r.c.id] ? 'primary' : 'secondary'} onClick={() => { void mark(r) }}>{dates[r.c.id] ? 'Save' : 'Port in'}</Button></div>}</Td></Tr>) })}
+            <Td>{use && <Button size="sm" onClick={() => setOpen(r)}>Port in</Button>}</Td></Tr>) })}
       </Table>
+      {open && <PortInNewModal r={open} onClose={() => setOpen(null)} onDone={() => { setOpen(null); y.reload() }} />}
     </>
   )
 }
@@ -134,8 +128,6 @@ export function CfsInCfsPage() {
 }
 
 // ------------------------------------------------------------------ customs
-type Pat = Partial<{ rms: boolean; below25: boolean; above25: boolean; scan_type: 'NA' | 'D' | 'M'; scan_done: boolean; customs_status: string | null }>
-
 export function CfsCustomsPage() {
   const y = useYard(); const can = useCan(); const step = useStep()
   const lines = useRows<TLineD>('cfs_tariff_lines', { limit: 5000 })
@@ -147,20 +139,12 @@ export function CfsCustomsPage() {
   const money = can('cfs.tariffs.view') || can('cfs.invoices.view')
   const rows = y.inCfs.filter((r) => f === 'all' || r.c.customs_status !== 'Cleared')
 
-  const patch = async (r: YardRow, p: Pat, what: string) => {
-    const next = { ...r.c, ...p }
-    if (next.rms && (next.below25 || next.above25)) { setErr('RMS cannot go with an examination tick.'); return }
-    if (next.below25 && next.above25) { setErr('Below 25% and above 25% cannot both be ticked.'); return }
-    setErr(null)
-    const e = await step(r, p as Record<string, unknown>, 'customs', what)
-    if (e) setErr(e); else y.reload()
-  }
+  const { patch } = useCustoms(setErr, y.reload)
   const lockAll = !can('cfs.customs.use')
   const t = useTicks(rows.map((r) => r.c.id)); const [res, setRes] = useState<BulkResult | null>(null)
   const setMany = async (p: Pat, what: string, done: string) => { setErr(null); setRes(await runMany(rows.filter((r) => t.has(r.c.id)), done, (r) => step(r, p as Record<string, unknown>, 'customs', what))); t.clear(); y.reload() }
   // the same tariff and rules as the invoice: the customer on the job order
   const services = (r: YardRow) => { const tf = jobTariff(tariffs.rows, r.jo, r.jo.partner_code, y.today); const st = storageFor(tf, r.jo.jo_type, r.jo.partner_code, y.today, { tariffs: tariffs.rows, slabs: slabs.rows, addons: addons.rows, lines: lines.rows }, { size: r.c.size, delivery: r.c.delivery_type ?? r.jo.delivery_type }); const s = containerServices(r.c as unknown as SvcBox, { ...r.jo, tariff_id: tf?.id ?? null }, { lines: lines.rows, addons: addons.rows, defs: defs.rows, storageRate: st.tariff?.storage_rate ?? null, slabs: slabs.rows, storageFrom: st.tariff?.storage_from, freeDays: st.free, storageTid: st.tariff?.id, storageName: st.tariff?.customer_name, today: y.today }); return { rows: groupServices(s.rows), notes: s.notes } }
-  const exam = (c: YardRow['c']) => (c.below25 ? 'below' : c.above25 ? 'above' : 'none')
 
   return (
     <>
@@ -180,18 +164,11 @@ export function CfsCustomsPage() {
         {rows.map((r) => {
           const sv = services(r); const total = sv.rows.reduce((s, x) => s + (x.rate ?? 0) * x.qty, 0); const noPrice = sv.rows.some((x) => x.rate == null)
           const lock = !can('cfs.customs.use')
-          const sel = 'rounded-[8px] border border-line bg-card px-2 py-1 text-[13px] disabled:opacity-40'
           return (
             <Card key={r.c.id} title={<span className="flex items-center gap-2 font-mono">{!lockAll && t.box(r.c.id, r.c.container_no)}{r.c.container_no}</span>} right={<span className="text-[12.5px] text-mut">{r.jo.hold && <><Chip tone="amber">On hold</Chip> </>}{r.jo.jo_no} · {r.jo.customer_name} · {r.c.size} · {r.jo.partner_code}</span>}>
               <div className="grid gap-5 lg:grid-cols-[1fr_1fr]">
                 <div className="grid gap-2.5 sm:grid-cols-2">
-                  <label className="flex items-center gap-2 text-[13.5px]"><input type="checkbox" className="accent-[var(--acc)]" disabled={lock} checked={r.c.rms} onChange={(e) => patch(r, e.target.checked ? { rms: true, below25: false, above25: false } : { rms: false }, `RMS ${e.target.checked ? 'ticked' : 'cleared'}`)} />RMS</label>
-                  <label className="flex items-center gap-2 text-[13.5px]">Examine
-                    <select className={sel} disabled={lock || r.c.rms} value={exam(r.c)} onChange={(e) => patch(r, { below25: e.target.value === 'below', above25: e.target.value === 'above' }, `examine ${e.target.value}`)}><option value="none">None</option><option value="below">Below 25%</option><option value="above">Above 25%</option></select></label>
-                  <label className="flex items-center gap-2 text-[13.5px]">Scan
-                    <select className={sel} disabled={lock} value={r.c.scan_type} onChange={(e) => patch(r, { scan_type: e.target.value as 'NA' | 'D' | 'M' }, `scan ${e.target.value}`)}><option value="NA">NA</option><option value="D">D scan</option><option value="M">M scan</option></select></label>
-                  <label className="flex items-center gap-2 text-[13.5px]">Status
-                    <select className={sel} disabled={lock} value={r.c.customs_status ?? ''} onChange={(e) => patch(r, { customs_status: e.target.value || null }, `customs ${e.target.value || 'status cleared'}`)}><option value="">Not started</option><option>Pending</option><option>Examined</option><option>Cleared</option></select></label>
+                  <CustomsFields r={r} lock={lock} patch={patch} />
                   {r.c.scan_type !== 'NA' && !r.c.scan_done && <p className={`text-[12.5px] sm:col-span-2 ${r.c.trailer_no ? 'text-mut' : 'text-wa'}`}>{r.c.trailer_no ? `Scan: move it on the same trailer, ${r.c.trailer_no}.` : 'Scan: it must move on the trailer it came on, and that number is not recorded. Add it in In CFS, Details.'}</p>}
                 </div>
                 {money ? (

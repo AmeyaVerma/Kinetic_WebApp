@@ -23,6 +23,7 @@ import { useCfsTenant, useConfig, usePartners, useRows, stageOf, stageTone, vali
 import { buildMail, mailKindOf, REQUIRED_FILES, FILE_KINDS, isBlFile, isEdiFile, type MailKind } from '../../lib/cfs/mail'
 import { AddLookupModal, AddNameModal, AddPartyModal, AddVesselVoyageModal, AddZohoPartyModal, MasterPick, Pick, TerminalPick, usePartyOpts, vvLabel, type Voyage } from '../../components/cfs/Pickers'
 import { Area, Card, Chip, ErrorLine, Input, Lab, Note, Select, useCan } from '../../components/cfs/ui'
+import { DocFields, JoCustoms, useDocTick, type DocFlag } from '../../components/cfs/JoPapers'
 import { FxPdfButtons, fedrexPdf, useFedrexCompany } from '../../components/cfs/FxPdf'
 import { fedrexJobOrderDoc, type FxJob } from '../../lib/cfs/fedrexDoc'
 import { blSlot, doubt, mergeBoxes, ownBl, pickBl, sameName, sameVoyage, type JoRead, type OnJob } from '../../lib/cfs/joRead'
@@ -70,7 +71,7 @@ export function CfsJobOrderPage() {
   const tab = isNew ? 'details' : (sp.get('tab') ?? 'overview')
   const go = (t: string) => { const n = new URLSearchParams(sp); n.set('tab', t); setSp(n, { replace: true }) }
   const tenant = useCfsTenant()
-  const can = useCan()
+  const can = useCan(); const tickDoc = useDocTick()
   const me = useAuthStore((s) => s.profile?.name ?? null)
   const isAdmin = useCurrentUser()?.role === 'admin'
   const partners = usePartners()
@@ -421,6 +422,8 @@ export function CfsJobOrderPage() {
   if (!loaded) return <p className="text-sm text-mut">Loading…</p>
   const stage = jo ? stageOf(jo, cs) : 'Draft'
   const cancelled = !!(jo as (JobOrder & { cancelled_at?: string | null }) | null)?.cancelled_at
+  const docUse = can('cfs.docs.use') && !!jo && !jo.closed && !cancelled
+  const tick = async (k: DocFlag, v: boolean) => { if (!jo) return; const e = await tickDoc(jo, k, v); setErr(e); if (!e) await load() }
   const canFile = !locked && !cancelled && can('cfs.jo.use')
   const kind: MailKind = mailKindOf({ source, jo_type: (jo?.jo_type ?? (source === 'EDI' ? 'Enbloc' : f.jo_type)) as JobOrder['jo_type'] })
   const lateDays = sum.current?.late && sum.current.planned ? daysBetween(sum.current.planned, todayIso()) : null
@@ -572,24 +575,26 @@ export function CfsJobOrderPage() {
 
         {jo && tab === 'documents' && (
           <div className="grid items-start gap-5 xl:grid-cols-[1fr_1fr]">
-            <Card title="Documents needed">
+            <Card title="Delivery documents">
               {reading ? <Note tone="blue">{reading}</Note> : null}
               <ul className="text-[13.5px]">
                 {([['BL copy', 'BL', 'doc_bl'], ...(jo.source === 'EDI' ? [['EDI or IGM file', 'EDI', null]] : []), ['Bill of Entry', 'Bill of Entry', 'doc_boe'], ['Duty paid', 'Duty paid', 'doc_duty'], ['Delivery order', 'Delivery order', 'doc_do'], ['Out of charge', 'Out of charge', 'doc_ooc']] as [string, string, DocFlag | null][]).map(([l, k, flag]) => {
                   const mine = files.filter((x) => (k === 'BL' ? isBlFile(x.kind) : k === 'EDI' ? isEdiFile(x.kind) : x.kind === k)); const ok = mine.length > 0 || (!!flag && jo[flag])
                   return (
-                    <li key={l} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 border-b border-line py-2.5 last:border-0">
-                      <span className="min-w-0 flex-1"><span className="block text-ink">{l}</span>{mine.map((x) => <FileLink key={x.id} x={x} onOpen={openFile} />)}{ok && !mine.length && <span className="text-[12px] text-mut">Ticked on CFS OUT, no file here</span>}</span>
-                      <span className="flex items-center gap-2"><Chip tone={ok ? 'green' : 'red'}>{ok ? 'Received' : 'Missing'}</Chip>{canFile && <FilePick label={mine.length ? 'Add another' : 'Upload'} aria={`Upload ${l}`} onPick={(x) => void uploadDoc(x, k, flag, l)} />}</span>
+                    <li key={l} className="border-b border-line py-2.5 last:border-0"><div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
+                      <span className="min-w-0 flex-1"><span className="block text-ink">{l}</span>{mine.map((x) => <FileLink key={x.id} x={x} onOpen={openFile} />)}{ok && !mine.length && <span className="text-[12px] text-mut">Received, no file here</span>}</span>
+                      <span className="flex items-center gap-2">{flag && docUse && <label className="flex items-center gap-1.5 text-[12.5px] text-mut"><input type="checkbox" aria-label={`${l} received`} className="accent-[var(--acc)]" checked={jo[flag]} onChange={(e) => void tick(flag, e.target.checked)} />Tick</label>}<Chip tone={ok ? 'green' : 'red'}>{ok ? 'Received' : 'Missing'}</Chip>{canFile && <FilePick label={mine.length ? 'Add another' : 'Upload'} aria={`Upload ${l}`} onPick={(x) => void uploadDoc(x, k, flag, l)} />}</span></div>
+                      {flag && <DocFields jo={jo} k={flag} lock={!docUse} warn={cs.some((c) => c.cfs_in_date && !c.cfs_out_date)} onSaved={() => void load()} onError={setErr} />}
                     </li>)
                 })}
               </ul>
-              <p className="mt-3 text-[12.5px] text-mut">A paper uploaded here is also ticked on CFS OUT. The numbers and dates (Bill of Entry, DO validity) are typed there.</p>
+              <p className="mt-3 text-[12.5px] text-mut">The same ticks, numbers and dates as on CFS OUT. Uploading a paper ticks it.</p>
             </Card>
+            <div className="space-y-5"><JoCustoms rows={cs.map((c) => ({ c, jo }))} locked={jo.closed || cancelled} reload={() => void load()} />
             <Card title="Other files" right={`${files.filter(otherFile).length}`}>
               <ul className="mb-4 text-[13.5px]">{files.filter(otherFile).map((x) => <li key={x.id} className="flex items-center justify-between gap-3 border-b border-line py-2.5 last:border-0"><span className="min-w-0 flex-1"><span className="block break-words text-ink">{x.kind}</span><FileLink x={x} onOpen={openFile} /></span><span className="text-[12px] text-mut">{fmtDate(x.at)}</span></li>)}{!files.some(otherFile) && <li className="text-mut">No other files yet.</li>}</ul>
               {canFile && <Uploader onPick={(x, k) => void upload(x, k)} />}
-            </Card>
+            </Card></div>
           </div>
         )}
 
@@ -641,7 +646,6 @@ export function CfsJobOrderPage() {
 }
 
 
-type DocFlag = 'doc_bl' | 'doc_boe' | 'doc_duty' | 'doc_do' | 'doc_ooc'
 const NEEDED = ['Bill of Entry', 'Duty paid', 'Delivery order', 'Out of charge']
 const otherFile = (x: { kind: string }) => !isBlFile(x.kind) && !isEdiFile(x.kind) && !NEEDED.includes(x.kind)
 const FileLink = ({ x, onOpen }: { x: JFile; onOpen: (path: string) => void }) => <button type="button" className="flex max-w-full items-center gap-1.5 text-left text-[12.5px] text-mut hover:underline" onClick={() => void onOpen(x.storage_path)}><Paperclip size={13} className="shrink-0" /><span className="truncate">{x.file_name}</span></button>

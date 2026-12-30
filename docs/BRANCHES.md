@@ -30,6 +30,7 @@ Nothing goes into `main` before Siddharth has said yes to that branch. Fedrex De
 | 018 | `fr/018-purchase-sales-link` | Purchase bills and sales invoices linked, as in RKS: by themselves when it is plain, by hand otherwise; margin on the sale; purchase paper beside the proforma for the approver; a job order closes only with its purchase bill. Built on 017 | Fedrex Dev | 3917 | waiting for approval | database test, click-through on a built local copy, quick release checks | |
 | 019 | `fr/019-clean-papers` | Every Fedrex paper clean like the invoice: one heading, no blank fields, nothing twice, sizes as 1x40'. Built on 018. Website only | Fedrex Dev | none | waiting for approval | every paper drawn and looked at, short and long; paper rules test | |
 | 020 | `fr/020-rks-rules` | RKS rules that fit a CFS: GST 18% in total, credit notes approved by an Admin only, sizes written 20' and 40'. Built on 019 | Fedrex Dev | 3918 | waiting for approval | database test, unit tests, click-through on a built local copy | |
+| 021 | `fr/021-sandesh-changes` | Port in with today's date, customs and delivery papers in the job order, every box in CFS OUT, purchase invoice from the job order. Built on 020 | Fedrex Dev | 3919 | waiting for approval | database test, click-through as Admin, operations and accounts on a built local copy, phone size | |
 
 ## Kin/Rks (kr)
 

@@ -1,5 +1,7 @@
 import { useBillLinks } from '../../../lib/cfs/billSales'
-import { useMemo, useState, type ReactNode } from 'react'
+import { useMemo, useRef, useState, type ReactNode } from 'react'
+import { uploadProblem } from '../../../lib/uploadRules'
+import { BillUpload } from '../../../components/cfs/FxPurchase'
 import { isBlFile, isEdiFile } from '../../../lib/cfs/mail'
 import { Link } from 'react-router-dom'
 import { supabase } from '../../../lib/supabaseClient'
@@ -8,7 +10,7 @@ import { askText } from '../../../components/ui/askText'
 import { Button } from '../../../components/ui/Button'
 import { fmtDate, fmtDT, freeDays, inr, todayIso, type Container, type JobOrder } from '../../../lib/cfs/core'
 import { summary, type LcStep } from '../../../lib/cfs/lifecycle'
-import { Area, Card, Chip,  Input,  Note, Select, Table, Td, Tr } from '../../../components/cfs/ui'
+import { Area, Card, Chip,  Input,  Note, Select, Table, Td, Tr, useCan } from '../../../components/cfs/ui'
 import { billCounts, billDue, billLeft, billNet, billStands, SMALL, toReceive } from '../../../lib/cfs/money'
 import { FxPaidSidebar, PAID_GREEN } from '../../../components/cfs/FxPaidSidebar'
 import type { JoBill, JoInvoice, Receipt } from './data'
@@ -98,6 +100,8 @@ export function InvoicingTab({ jo, invoices, bills, receipts, receiptsReady, can
   const [pay, setPay] = useState<JoInvoice | null>(null)
   const due = (i: JoInvoice) => toReceive(i, new Map([[i.id, i.credit]]))
   const [payBill, setPayBill] = useState<JoBill | null>(null)
+  const can = useCan(); const canAdd = canBills && can('cfs.bills.use') && !jo.closed && !jo.cancelled_at
+  const [bill, setBill] = useState<{ file: File | null } | null>(null); const pick = useRef<HTMLInputElement>(null)
   const links = useBillLinks({ all: true }, !canBills, bills)
   const make = async (i: JoInvoice) => {
     const { data, error } = await supabase.rpc('cfs_make_receipt', { p_invoice: i.id })
@@ -139,12 +143,15 @@ export function InvoicingTab({ jo, invoices, bills, receipts, receiptsReady, can
         </Card>
       ) : <Note tone="amber">Payments as separate receipts (UTR, TDS, payment advice) and the Payment receipt need the Fedrex database update (SQL 2240). Until then the invoice screen’s Paid button records the amount.</Note>}
       {canBills && (
-        <Card title="Purchase bills on this job" right={<Link to="/cfs/bills" className="font-medium text-acc hover:underline">Open purchase bills</Link>} pad={false}>
+        <Card title="Purchase bills on this job" right={<span className="flex flex-wrap items-center gap-2">{canAdd && <><Button size="sm" variant="secondary" onClick={() => setBill({ file: null })}>+ Type a bill</Button><Button size="sm" onClick={() => pick.current?.click()}>+ Upload purchase invoice</Button>
+          <input ref={pick} type="file" accept=".pdf,.jpg,.jpeg,.png" className="hidden" aria-label="Purchase invoice for this job order" onChange={(e) => { const x = e.target.files?.[0]; e.target.value = ''; if (!x) return; const p = uploadProblem(x); if (p) toast(`${x.name}: ${p}`); else setBill({ file: x }) }} /></>}
+          <Link to="/cfs/bills" className="font-medium text-acc hover:underline">All bills</Link></span>} pad={false}>
           <Table head={['Bill', 'Date', 'Vendor', 'Sales invoice', 'Taxable', 'Total', 'TDS', 'Balance', 'Status', '']} empty="No purchase bill linked yet.">
             {bills.map((b) => <Tr key={b.id}><Td bold><Link to={`/cfs/bills?bill=${b.id}`} className="text-acc hover:underline">{b.bill_no}</Link></Td><Td>{fmtDate(b.bill_date)}</Td><Td>{b.vendor_name}</Td><Td>{links.rows.filter((l) => l.bill_id === b.id).map((l) => <Link key={l.invoice_id} to={`/cfs/invoices/${l.invoice_id}`} className="mr-2 text-acc hover:underline">{l.invoice_no}</Link>)}</Td><Td right>{inr(b.subtotal)}</Td><Td right>{inr(b.total)}</Td><Td right>{b.tds_amount ? inr(b.tds_amount) : ''}</Td><Td right>{billStands(b) ? inr(billLeft(b)) : ''}</Td><Td><Chip tone={b.status === 'rejected' ? 'red' : b.status === 'entered' ? 'amber' : billDue(b) < SMALL ? 'green' : 'blue'}>{b.status === 'rejected' ? 'Rejected' : b.status === 'entered' ? 'To approve' : billDue(b) < SMALL ? 'Paid' : b.paid_amount > 0 ? `Part paid of ${inr(billNet(b))}` : 'To pay'}</Chip></Td><Td>{b.status === 'approved' && canBills && billDue(b) >= SMALL && <button type="button" className={`rounded-btn border px-2.5 py-1 text-[12.5px] ${PAID_GREEN}`} onClick={() => setPayBill(b)}>Paid</button>}</Td></Tr>)}
           </Table>
         </Card>
       )}
+      {bill && <BillUpload file={bill.file} jo={jo.id} onClose={() => setBill(null)} onDone={() => { setBill(null); onChanged() }} />}
       {pay && <FxPaidSidebar what={{ side: 'in', inv: pay, credit: pay.credit }} onClose={() => setPay(null)} onChanged={onChanged} />}
       {payBill && <FxPaidSidebar what={{ side: 'out', bill: payBill }} onClose={() => setPayBill(null)} onChanged={onChanged} />}
     </div>
