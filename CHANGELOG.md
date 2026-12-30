@@ -2,6 +2,56 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 30 Dec 2026: TDS declarations: three days, checked on upload, and a card for what is pending
+
+Built in Kin/Rks Dev (`kr/102`). RKS and Kinetic.
+
+- **102** A TDS declaration is not needed for the payment or that invoice's own Tax Invoice. When it is not in within 3 days, the customer's next booking still gets its proforma, not its Tax Invoice. Each declaration is checked against the format and its invoice when it is uploaded, and counts for that invoice only. The Invoicing page shows how many are pending.
+
+**Live steps:** SQL 4056 first, then the website.
+
+**Roll back:** revert the merge commit of `kr/102`, then `4056_undo.sql` if the database part has to go too (it stops when data was already typed).
+
+## 30 Dec 2026: MD view for Admins who may have it, bookings with rates and invoices cross-checked
+
+Built in Kin/Rks Dev (`kr/104`). RKS and Kinetic.
+
+- **104** MD view in the name menu for Siddharth and Seema. In the MD view the bookings are a list with their rates; one tap opens overview, rates and the sales against the purchase invoices; a small button opens the whole booking.
+
+**Live steps:** SQL 4058 first, then the website.
+
+**Roll back:** revert the merge commit of `kr/104`, then `4058_undo.sql` if the database part has to go too (it stops when data was already typed).
+
+## 30 Dec 2026: MBL and HBL freight terms are needed on a new booking
+
+Built in Kin/Rks Dev (`kr/103`). RKS and Kinetic freight.
+
+- **103** A new freight booking cannot be saved without the MBL and the HBL freight terms. The MBL decides whether the shipment is Prepaid or Collect.
+
+**Live steps:** the website first, then SQL 4057.
+
+**Roll back:** revert the merge commit of `kr/103`, then `4057_undo.sql` if the database part has to go too (it stops when data was already typed).
+
+## 30 Dec 2026: Prepaid or Collect on the MBL and HBL is compared with the booking
+
+Built in Kin/Rks Dev (`kr/101`). RKS and Kinetic freight.
+
+- **101** The MBL and the HBL are read for Prepaid or Collect and compared with the booking; a difference is shown on the booking and in the lists at once.
+
+**Live steps:** SQL 4055 first, then the website.
+
+**Roll back:** revert the merge commit of `kr/101`, then `4055_undo.sql` if the database part has to go too (it stops when data was already typed).
+
+## 30 Dec 2026: lists shared with Capt. Khurana, several contacts per customer, Master Tracker
+
+Built in Kin/Rks Dev (`kr/100`). RKS, Kinetic and Fedrex.
+
+- **100** My page: a person's lists can be shared with a colleague; both see and change the same customers and sheets, the colleague reads the remarks but not when somebody was last called or texted. A customer takes several people (name, designation, phone, mail, office) and several office addresses, and a remark can be saved without a call. An Excel is split on import: customer sheets into Sales, other sheets into Master Tracker. Both stand side by side on the full width.
+
+**Live steps:** SQL 4053 first, then the website.
+
+**Roll back:** revert the merge commit of `kr/100`, then `4053_undo.sql` if the database part has to go too (it stops when data was already typed).
+
 ## 30 Dec 2026: Fedrex 013 to 021
 
 Built in Fedrex Dev (`fr/013` to `fr/021`). Fedrex only.

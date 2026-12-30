@@ -39,8 +39,9 @@ const BankMatchPanel = lazy(() => import('../finance/section/BankMatch').then((m
 /**
  * RKS "Paid" sidebar (SQL 1611, Ameya 19 Dec 2026, mockup v2 approved). Opens from Paid on the invoice, on the booking's invoice list,
  * on the Invoicing list and in the reports. Two ways to be paid:
- *  - Paid after TDS deduction (red; called "Paid without TDS" until 23 Dec): the customer cut 2% TDS on the taxable amount. Their TDS declaration is optional
- *    (Siddharth, 24 Dec, SQL 3220): "TDS declaration not received" stays on the invoice until it is uploaded, and nothing waits for it.
+ *  - Paid after TDS deduction (red; called "Paid without TDS" until 23 Dec): the customer cut 2% TDS on the taxable amount. Their TDS declaration is not needed
+ *    now (Siddharth, 24 Dec, SQL 3220): "TDS declaration not received" stays on the invoice until it is uploaded. 30 Dec (SQL 4056): it is due 3 days after the
+ *    Tax Invoice; later than that, the customer's next Tax Invoice waits for it (their proformas do not).
  *  - Paid in full, no TDS deducted (green; called "Paid with TDS" until 23 Dec): the customer paid the whole amount.
  * Either way the payment needs the UTR (cash: the cash receipt no.), the payment advice (paste a screenshot with Ctrl+V or pick a file) and a
  * confirmation that the money came in (pick the matching bank line, or tick it by hand). Paid records it; Pending saves what is there and
@@ -59,7 +60,8 @@ interface Receipt extends ReceiptLike {
 /** SQL 3302: the bank line a typed UTR is on, and what that transfer already paid. */
 interface UtrLine { date: string; amount: number; payee: string; used: number; left: number; on: string[]; txn_id: string }
 interface InvRow { id: string; subtotal: number | null; currency: string | null; doc_kind: string | null; ff_shipment_id: string | null; booking_id: string | null; tds_letter: { path: string; at: string } | null; locked_at: string | null; invoice_date: string | null }
-interface Check { missing: string[]; docs: string[]; balance: number; tds_cut: boolean; letter_in: boolean; override: { at: string; by: string | null; reason: string | null } | null }
+export interface LateTds { id: string; no: string; ref: string | null; ff: string | null; booking: string | null; made_on: string }
+interface Check { missing: string[]; docs: string[]; balance: number; tds_cut: boolean; letter_in: boolean; /** 4056: this customer's Tax Invoices of other bookings whose declaration is more than 3 days late */ tds_late?: LateTds[] | null; override: { at: string; by: string | null; reason: string | null } | null }
 interface BankLine { txn_id: string; date: string; amount: number; left: number; reference: string; payee: string; description: string; score: number; confidence: string | null; reasons: string | null }
 
 const MODES = ['Bank transfer', 'UPI', 'Cheque', 'Cash', 'Other']
@@ -70,7 +72,7 @@ const r2 = (v: number) => Math.round(v * 100) / 100
 /** The list of what a draft still needs before its Tax Invoice, as one line (used for the hover on a grey Create Tax Invoice). */
 export function pendingLine(c: Check | null | undefined): string {
   if (!c) return ''
-  return [...(c.missing ?? []), ...(c.docs ?? [])].join(', ')
+  return [...(c.missing ?? []), ...(c.docs ?? []), ...(c.tds_late?.length ? [`TDS declaration of ${c.tds_late.map((l) => l.no).join(', ')}`] : [])].join(', ')
 }
 export type { Check as RksTaxCheck }
 
@@ -196,7 +198,8 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
   const part = !full && cash > 0 && !over
   const overWords = over > 0 ? `More than the balance due by ${invoice.currency} ${money(over)}. Check the amount.` : ''
   const tooOld = rks && (inv?.doc_kind ?? '') === 'Proforma' && !!inv?.invoice_date && !!on && Date.parse(on) < Date.parse(inv.invoice_date) - 60 * 86_400_000
-  const letterIn = letter?.cut ? !letter.pending : (!!check?.letter_in || !!letter?.letter)
+  // 4056: a declaration counts for the invoice it names, so each invoice has its own answer
+  const letterIn = check?.tds_late !== undefined ? !!check?.letter_in : letter?.cut ? !letter.pending : (!!check?.letter_in || !!letter?.letter)
   const letterFile = letter?.letter ?? inv?.tds_letter ?? null
   const needLetter = how === 'without' && tdsNow > 0
   const fromBank = confirmedBy !== '' && confirmedBy !== 'hand'
@@ -422,7 +425,7 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
                     <button type="button" onClick={() => { setHow('without'); setAmountTouched(false) }} data-testid="paid-without-tds"
                       className={`rounded-btn border-2 p-4 text-left outline-none focus-visible:outline-none focus-visible:border-heading ${how === 'without' ? 'border-red-500 bg-red-50 dark:bg-surface-2' : 'border-line hover:border-red-300'}`}>
                       <p className="text-[14px] font-semibold text-red-700 dark:text-red-300">{TDS_CUT}</p>
-                      <p className="mt-1 text-[12px] leading-snug text-muted">Customer deducted TDS. The TDS declaration is optional.</p>
+                      <p className="mt-1 text-[12px] leading-snug text-muted">Customer deducted TDS. The TDS declaration can come after the Tax Invoice.</p>
                     </button>
                     <button type="button" onClick={() => { setHow('with'); setAmountTouched(false) }} data-testid="paid-with-tds"
                       className={`rounded-btn border-2 p-4 text-left outline-none focus-visible:outline-none focus-visible:border-heading ${how === 'with' ? 'border-green-600 bg-green-50 dark:bg-surface-2' : 'border-line hover:border-green-300'}`}>
@@ -439,7 +442,7 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
                       <b className="font-mono">{cur} {money(tdsFull)}</b>
                     </div>}
                     <p className="mt-1">{how === 'without'
-                      ? (tdsBefore > 0 ? `TDS already recorded ${cur} ${money(tdsBefore)}; cut now ${cur} ${money(tdsNow)}. ` : 'Deducted by the customer. ') + 'Their TDS declaration (Form 16A) can be added now or any time later.'
+                      ? (tdsBefore > 0 ? `TDS already recorded ${cur} ${money(tdsBefore)}; cut now ${cur} ${money(tdsNow)}. ` : 'Deducted by the customer. ') + 'Their TDS declaration is due within 3 days of the Tax Invoice.'
                       : 'No TDS deducted, so no TDS certificate is needed.'}</p>
                     {roundOff !== 0 && <div className="mt-2 flex items-center justify-between gap-2" data-testid="paid-round-off"><span>Round off, taken into the TDS (now {cur} {money(tdsSave)})</span><b className="font-mono">{roundOff > 0 ? '−' : '+'} {cur} {money(Math.abs(roundOff))}</b></div>}
                     {given > 0 && <div className="mt-2 flex items-center justify-between gap-2" data-testid="paid-given"><span>Round-off, up to ₹1: the invoice is settled</span><b className="font-mono">− {cur} {money(given)}</b></div>}
@@ -449,14 +452,14 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
 
                 {how === 'without' && (
                   <div>
-                    {step(2, letterIn, 'TDS declaration (optional)')}
+                    {step(2, letterIn, 'TDS declaration (not needed now)')}
                     {letterIn ? (
                       <p className="text-xs text-primary">On file{letterFile?.at ? ` since ${fmtDate(letterFile.at)}` : ''}.{letterFile?.path && <button className="ml-2 text-link hover:underline" onClick={() => void openFile(letterFile.path)}>View</button>}</p>
                     ) : (
                       <div className="flex flex-wrap items-center gap-2 text-xs">
                         <UploadButton variant="secondary" busy={letterBusy} onFile={(f) => void uploadLetter(f)} testId="paid-tds-letter">Upload TDS declaration</UploadButton>
                         <TdsFormatButton invoice={inv.id} />
-                        <span className="text-muted">Our format, filled in, signed and stamped, or Form 16A: PDF, JPG or PNG. Without it the invoice is still Paid, with the note "TDS declaration not received".</span>
+                        <span className="text-muted">Our format, filled in, signed and stamped, or Form 16A: PDF, JPG or PNG. The payment and this Tax Invoice go on without it. If it is not in within 3 days of the Tax Invoice, this customer's next Tax Invoice waits.</span>
                       </div>
                     )}
                   </div>

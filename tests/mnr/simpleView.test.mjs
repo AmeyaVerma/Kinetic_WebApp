@@ -47,7 +47,7 @@ assert.ok(row(withPage).includes('Invoicing /invoice-approvals')); assert.equal(
 // mockup 1 (25 Dec): Finance, Reports and Customer summary sit inside Company report, so nothing stands beside the main row
 assert.deepEqual(simpleNav(withPage).filter((i) => i.rank === undefined).map((i) => i.path).sort(), [])
 assert.ok(!simpleNav(withPage).some((i) => i.path === '/accounts'))
-for (const [from, to] of [['/enquiries', '/home'], ['/soa/x/2026-11', '/home'], ['/master/parties', '/home'], ['/hr', '/home'], ['/admin/users', '/home'], ['/me', '/home'], ['/some-new-page', '/home'],
+for (const [from, to] of [['/enquiries', '/home'], ['/soa/x/2026-11', '/home'], ['/master/parties', '/home'], ['/hr', '/home'], ['/admin/users', '/home'], ['/some-new-page', '/home'],
   ['/accounts', '/invoice-approvals'], ['/finance/no-dues', '/finance'], ['/finance/zoho-bookings', '/finance'], ['/freight/quotations', '/freight']]) assert.equal(simpleRedirect(from, '/invoice-approvals'), to, from)
 for (const p of ['/home', '/freight', '/freight/RKS-1', '/mnr-tracking', '/detention', '/reports', '/finance', '/finance/receivables', '/finance/reports/creditors', '/my-settings', '/invoice-approvals', '/help/x']) assert.equal(simpleRedirect(p, '/invoice-approvals'), null, p)
 assert.equal(simpleRedirect('/accounts', '/accounts'), null); assert.ok(!simplePageOpen('/homework', '/accounts'))

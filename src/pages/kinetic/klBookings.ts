@@ -57,6 +57,13 @@ export async function loadListProfit(): Promise<Map<string, { profit: number | n
 }
 
 export interface KlCostLine { id: string; name: string; type: 'buy' | 'sell'; amount: number; currency: string; vendorId: string | null }
+/** The costing lines of many bookings at once, for the MD view's list: the same lines the Rates card adds up. */
+export async function loadCostLinesOf(ids: string[]): Promise<Map<string, KlCostLine[]>> {
+  const out = new Map<string, KlCostLine[]>(), parts = Array.from({ length: Math.ceil(ids.length / 80) }, (_, i) => ids.slice(i * 80, i * 80 + 80))
+  const got = await Promise.all(parts.map((p) => supabase.from('booking_charge_lines').select('id, booking_id, charge_name, type, amount, currency, vendor_id').in('booking_id', p)))
+  for (const g of got) for (const r of (g.data ?? []) as { id: string; booking_id: string; charge_name: string | null; type: string; amount: number | null; currency: string | null; vendor_id: string | null }[]) out.set(r.booking_id, [...(out.get(r.booking_id) ?? []), { id: r.id, name: r.charge_name ?? 'Charge', type: r.type === 'buy' ? 'buy' : 'sell', amount: Number(r.amount ?? 0), currency: (r.currency ?? 'USD').toUpperCase(), vendorId: r.vendor_id }])
+  return out
+}
 /**
  * One booking's costing lines, the one source for Overview, Rates and the list's profit (K-F22). `fromTable` is true
  * when the view was missing and the table was read instead (marked on screen).

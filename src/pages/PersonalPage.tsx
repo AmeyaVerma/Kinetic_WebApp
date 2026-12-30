@@ -6,6 +6,7 @@ import { MorningButton } from '../components/layout/MorningButton'
 import { PageHeader } from '../components/ui/PageHeader'
 import { Card, CardHeader } from '../components/ui/Card'
 import { Skeleton } from '../components/ui/Skeleton'
+import { useSimpleView } from '../lib/simpleView'
 import { MyLists, type Place } from '../components/mylists/MyLists'
 import { COLUMNS_NAME } from '../components/list/useSavedColumns'
 import { supabase } from '../lib/supabaseClient'
@@ -78,19 +79,19 @@ export function PersonalPage() {
   }
 
   // where the person is in the lists stands in the address, so the browser's Back works
-  const [params, setParams] = useSearchParams()
+  const [params, setParams] = useSearchParams(), simple = useSimpleView()
   const sec = params.get('section'), place: Place = { section: sec === 'sales' || sec === 'tracker' ? sec : '', list: params.get('list') ?? '', customer: params.get('customer') ?? '' }
   const go = (p: Partial<Place>) => { const n = new URLSearchParams(); for (const [k, v] of Object.entries({ ...place, ...p })) if (v) n.set(k, v); setParams(n) }
-  const inside = mine && !!place.section
+  const inside = mine && (!!place.section || simple) // the simple view has the lists only: the summary and the saved views belong to pages it does not have
   const inputCls = 'rounded-input border border-border bg-surface px-2 py-1 text-fs-body text-text'
 
   return (
-    <div className="max-w-6xl">
+    <div>
       <PageHeader
         title={mine ? 'My page' : `${who || 'Person'}’s page`}
-        subtitle={mine ? 'Your lists are the same at every company you open. Only you can see them.' : 'You are looking at this page as Admin.'}
+        subtitle={mine ? 'Your lists are the same at every company you open.' : 'You are looking at this page as Admin.'}
         actions={<>
-          {mine && mayBook && <RouterLink to="/freight?new=1" className="inline-flex items-center gap-1.5 rounded-btn border border-border px-3 py-1.5 text-fs-body font-medium text-text hover:bg-surface-head"><Plus size={14} /> Quick booking</RouterLink>}
+          {mine && mayBook && !simple && <RouterLink to="/freight?new=1" className="inline-flex items-center gap-1.5 rounded-btn border border-border px-3 py-1.5 text-fs-body font-medium text-text hover:bg-surface-head"><Plus size={14} /> Quick booking</RouterLink>}
         </>}
       />
       {msg && <p className="mb-3 rounded-card bg-surface-head px-3 py-2 text-fs-body text-text">{msg}</p>}

@@ -105,7 +105,7 @@ export function FfDetailPage() {
   // Simple view (22 Dec): there is no booking page. A link to one (search, Reports, a notification) opens the bookings list on that booking.
   // MD view (F161, 25 Dec): it opens "Booking at a glance", for reading (RKS, and Kinetic with the switch md_view); the simple view alone keeps the list.
   const simple = useSimpleBookings(), md = useKlMdView(), [sp] = useSearchParams()
-  // "Open full booking" and links to a tab (make the invoice, enter the CFS) open the page where that is done, as on a Kinetic NVOCC booking
+  // 30 Dec (Siddharth): "Open full booking" and links to a tab (make the invoice, enter the CFS) open the page where that is done, as on a Kinetic NVOCC booking
   if (md && !sp.has('full') && !sp.has('tab')) return <BookingGlance />
   if (simple && !md) return <Navigate to={`/freight?booking=${encodeURIComponent(id ?? '')}`} replace />
   return kind === 'rks' ? <RksBookingPage /> : <FfDetailPageClassic />

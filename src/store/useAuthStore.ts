@@ -157,6 +157,8 @@ export interface Company {
   ticksOn?: boolean
   /** SQL 2650: this person uses the simple view here (RKS Admins only, see lib/simpleView.ts). */
   simpleView?: boolean
+  /** SQL 4058: "MD view" is in this person's name menu at this company */
+  mdSwitch?: boolean
   /** SQL 3704: the extra parts of this person's MD view (lib/simpleView.ts, useMdParts). */
   mdParts?: string[]
   /** Which of the three companies this is: the mark on its row (SQL 3620), else from its name. */
@@ -609,6 +611,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       if (!sv.error) {
         const on = new Set(((sv.data as { tenant_id: string; simple_view: boolean }[]) ?? []).filter((m) => m.simple_view).map((m) => m.tenant_id))
         companies.forEach((c) => { if (on.has(c.id)) c.simpleView = true })
+        for (const m of (sv.data as { tenant_id: string; md_switch?: boolean }[]) ?? []) { const c = m.md_switch && companies.find((x) => x.id === m.tenant_id); if (c) c.mdSwitch = true } // SQL 4058
         for (const m of (sv.data as { tenant_id: string; md_parts?: string[] | null }[]) ?? []) { const c = companies.find((x) => x.id === m.tenant_id); if (c && m.md_parts?.length) c.mdParts = m.md_parts }
       }
 

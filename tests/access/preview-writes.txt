@@ -187,6 +187,9 @@ mfa_make_backup_codes
 mfa_use_backup_code
 move_ff_doc_file
 my_list_add_customer
+my_list_cell_save
+my_list_column_save
+my_list_import_customers
 my_list_import_sheet
 new_quotation
 next_document_number

@@ -1,21 +1,27 @@
-import { useEffect, useMemo, useState } from 'react'
-import { Pencil, Plus, Search } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Lock, Pencil, Plus, Search } from 'lucide-react'
 import { Card } from '../ui/Card'
 import { Button } from '../ui/Button'
 import { DeleteButton } from '../ui/DeleteButton'
 import { Skeleton } from '../ui/Skeleton'
 import { toastError } from '../ui/Toast'
 import { MasterExcelButton } from '../masters/MasterExcelButton'
-import { addRow, dropRow, loadRows, saveList, saveRow, type MyList, type Row } from '../../lib/myLists'
+import { useFresh } from './useFresh'
+import { addRow, dropRow, loadRows, saveCell, saveColumn, type MyList, type Row, type Shared } from '../../lib/myLists'
 
 const PAGE = 100
 
 /** One sheet of the Tracker: find, type in any cell (saved when the box is left), add rows and columns, take it back as Excel. */
-export function TrackerSheet({ list, tone, onRename, onDelete, onColumns }: { list: MyList; tone: number; onRename: () => void; onDelete: () => Promise<string | null>; onColumns: (c: string[]) => void }) {
+export function TrackerSheet({ list, tone, shared, onRename, onDelete, onList }: { list: MyList; tone: number; shared: Shared[]; onRename: () => void; onDelete: () => Promise<string | null>; onList: (l: MyList) => void }) {
   const [rows, setRows] = useState<Row[] | null>(null), [q, setQ] = useState(''), [page, setPage] = useState(0), [err, setErr] = useState('')
   const columns = useMemo(() => list.columns ?? [], [list.columns])
-  useEffect(() => { let on = true; void loadRows(list.id).then((r) => { if (on) { setRows(r.data); setErr(r.error?.message ?? '') } }); return () => { on = false } }, [list.id])
-  const found = useMemo(() => { const w = q.toLowerCase().split(/\s+/).filter(Boolean); return (rows ?? []).filter((r) => w.every((x) => r.cells.join(' ').toLowerCase().includes(x))) }, [rows, q])
+  const table = useRef<HTMLDivElement>(null), ticket = useRef(0), saving = useRef(0)
+  const read = useCallback(async () => { const t = ++ticket.current, r = await loadRows(list.id); if (t === ticket.current && !saving.current) { setErr(r.error?.message ?? ''); if (!r.error) setRows(r.data) } }, [list.id])
+  useEffect(() => { const t = ticket; void read(); return () => { t.current++ } }, [read])
+  // what the other person typed comes in by itself, never while a cell is being typed in
+  useFresh(!!shared.length, () => { if (!table.current?.contains(document.activeElement)) void read() })
+  const own = list.own_columns ?? [], other = shared[0]
+  const found = useMemo(() => { const w = q.toLowerCase().split(/\s+/).filter(Boolean); return (rows ?? []).filter((r) => w.every((x) => [...r.cells, ...Object.values(r.theirs ?? {})].join(' ').toLowerCase().includes(x))) }, [rows, q])
   // a column as wide as its words, within limits
   const wide = useMemo(() => columns.map((c, j) => Math.min(300, Math.max(84, 26 + 7.4 * Math.max(c.length, ...(rows ?? []).slice(0, 200).map((r) => (r.cells[j] ?? '').length))))), [columns, rows])
   const pages = Math.max(1, Math.ceil(found.length / PAGE)), at = Math.min(page, pages - 1)
@@ -23,10 +29,12 @@ export function TrackerSheet({ list, tone, onRename, onDelete, onColumns }: { li
     if ((r.cells[j] ?? '') === v) return
     const cells = Array.from({ length: Math.max(columns.length, r.cells.length) }, (_, k) => (k === j ? v : (r.cells[k] ?? '')))
     setRows((x) => (x ?? []).map((y) => (y.id === r.id ? { ...y, cells } : y)))
-    const bad = await saveRow(r.id, cells)
+    saving.current++; ticket.current++
+    const bad = await saveCell(r.id, j, v)
+    saving.current--
     if (bad) { toastError(`Not saved: ${bad}`); setRows((x) => (x ?? []).map((y) => (y.id === r.id ? r : y))) }
   }
-  const heads = async (next: string[]) => { const bad = await saveList(list.id, { columns: next }); if (bad) toastError(`Not saved: ${bad}`); else onColumns(next) }
+  const head = async (j: number, name: string) => { const r = await saveColumn(list.id, j, name); if (r.error || !r.list) { toastError(`Not saved: ${r.error}`); return } onList(r.list); await read() }
   const more = async () => {
     const r = await addRow(list.id, Math.max(0, ...(rows ?? []).map((x) => x.pos)) + 1, columns.map(() => ''))
     if (r.error || !r.row) { toastError(r.error ?? 'Not added.'); return }
@@ -46,16 +54,16 @@ export function TrackerSheet({ list, tone, onRename, onDelete, onColumns }: { li
       {list.heading && <p className="whitespace-pre-line px-4 pb-3 text-fs-body font-medium text-text">{list.heading}</p>}
       {err && <p role="alert" className="px-4 pb-3 text-fs-body text-danger">{err}</p>}
       {!rows ? <div className="space-y-2 p-4"><Skeleton className="h-5 w-full" /><Skeleton className="h-5 w-full" /><Skeleton className="h-5 w-3/4" /></div> : (
-        <div className="mls-grid max-h-[62vh] overflow-auto border-y border-border">
+        <div ref={table} className="mls-grid max-h-[62vh] overflow-auto border-y border-border">
           <table className="border-collapse text-fs-body" style={{ width: Math.round(wide.reduce((a, b) => a + b, 92)), minWidth: '100%', tableLayout: 'fixed' }}>
             <colgroup><col style={{ width: 46 }} />{wide.map((w, j) => <col key={j} style={{ width: w }} />)}<col style={{ width: 46 }} /></colgroup>
             <thead><tr><th className="px-2 text-right text-fs-caption font-normal text-text-muted">No.</th>
-              {columns.map((c, j) => <th key={`${j}-${c}`} className="border-l border-border p-0"><input defaultValue={c} title={c} aria-label={`Name of column ${j + 1}`} onBlur={(e) => { const v = e.target.value.trim(); if (v && v !== c) void heads(columns.map((x, k) => (k === j ? v : x))); else e.target.value = c }} className="w-full px-2.5 py-2 font-semibold text-text" /></th>)}
-              <th className="p-0"><button type="button" onClick={() => void heads([...columns, `Column ${columns.length + 1}`])} aria-label="Add a column" title="Add a column" className="flex h-9 w-full items-center justify-center text-accent hover:bg-surface-head"><Plus size={16} aria-hidden="true" /></button></th></tr></thead>
+              {columns.map((c, j) => <th key={`${j}-${c}`} className="relative border-l border-border p-0">{!!own[j] && !!other && <Lock size={12} className="pointer-events-none absolute right-1.5 top-1/2 -translate-y-1/2 text-text-muted" aria-hidden="true" />}<input defaultValue={c} title={own[j] && other ? `${c}: ${own[j] === 'remark' && other.reads_mine ? `${other.name} can read yours, not change them` : 'only you see what you type here'}` : c} aria-label={`Name of column ${j + 1}`} onBlur={(e) => { const v = e.target.value.trim(); if (v && v !== c) void head(j, v); else e.target.value = c }} className="w-full px-2.5 py-2 font-semibold text-text" /></th>)}
+              <th className="p-0"><button type="button" onClick={() => void head(columns.length, `Column ${columns.length + 1}`)} aria-label="Add a column" title="Add a column" className="flex h-9 w-full items-center justify-center text-accent hover:bg-surface-head"><Plus size={16} aria-hidden="true" /></button></th></tr></thead>
             <tbody>{found.slice(at * PAGE, (at + 1) * PAGE).map((r, i) => (
               <tr key={r.id} data-row={r.id} className="border-t border-row-line">
                 <td className="px-2 text-right text-fs-caption text-text-muted">{at * PAGE + i + 1}</td>
-                {columns.map((c, j) => <td key={j} className="border-l border-row-line p-0"><input key={r.cells[j] ?? ''} defaultValue={r.cells[j] ?? ''} title={r.cells[j] || undefined} aria-label={`${c}, row ${at * PAGE + i + 1}`} onBlur={(e) => void type(r, j, e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }} className="w-full px-2.5 py-1.5 text-text" /></td>)}
+                {columns.map((c, j) => <td key={j} className="border-l border-row-line p-0"><input key={r.cells[j] ?? ''} defaultValue={r.cells[j] ?? ''} title={r.cells[j] || undefined} aria-label={`${c}, row ${at * PAGE + i + 1}`} onBlur={(e) => void type(r, j, e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }} className="w-full px-2.5 py-1.5 text-text" />{r.theirs?.[j] && <p className="mls-theirs px-2.5 pb-1.5 text-fs-table text-text-muted" title={`${other?.name ?? ''}: ${r.theirs[j]}`}><b className="font-semibold">{other?.name}:</b> {r.theirs[j]}</p>}</td>)}
                 <td className="p-0 text-center"><DeleteButton what={`row ${at * PAGE + i + 1}`} onConfirm={async () => { const e = await dropRow(r.id); if (!e) setRows((x) => (x ?? []).filter((y) => y.id !== r.id)); return e }} /></td>
               </tr>))}
               {!found.length && <tr><td colSpan={columns.length + 2} className="px-4 py-8 text-center text-text-muted">{rows.length ? 'Nothing matches.' : 'No rows yet.'}</td></tr>}

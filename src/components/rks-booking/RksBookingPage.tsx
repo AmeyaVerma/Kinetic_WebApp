@@ -27,6 +27,7 @@ import { BookingHeader } from './BookingHeader'
 import { BookingTop } from './BookingTop'
 import { BookingNotFound } from './BookingNotFound'
 import { ReadFailed } from '../ui/ReadFailed'
+import { BlTermsWarning } from './BlTermsWarning'
 import { OverviewGlance } from './OverviewGlance'
 import { useSailingDates } from './SailingDates'
 import { fullyPaid, type Glance, type TabName } from '../../lib/bookingGlance'
@@ -276,6 +277,8 @@ function BookingBody({ shipment: f }: { shipment: FfShipment }) {
       />}
 
       {f.dbId && <LegsPanel shipmentDbId={f.dbId} mode={f.mode} laneNeedsReview={f.laneNeedsReview} />}
+
+      {!edit.editing && <BlTermsWarning shipment={f} canEdit={edit.canEdit} actor={me?.name ?? 'Staff'} className="mb-3" />}
 
       <div ref={tabRow} className={rks ? 'bkt-tabs' : undefined}>
         <Tabs tabs={tabs} active={tab} onChange={(k) => setTab(k)} />

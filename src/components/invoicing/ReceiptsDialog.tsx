@@ -23,7 +23,7 @@ import { RksPaidSidebar } from './RksPaidSidebar'
  * receipt that is dated in the future, before the invoice, or larger than the balance; this screen only explains it. Admin can void one.
  * 1520 (change 2, 19 Dec 2026): receipts can also go on a Proforma. When cash is entered with no TDS and the rest is about the TDS rate on the
  * taxable amount (party's TDS section, +/- Rs 10), the database records the rest as "TDS deducted"; this screen shows that before saving.
- * The customer's TDS declaration is optional (SQL 3220); a note stays until it is in.
+ * The customer's TDS declaration is not needed for it (SQL 3220); it is due 3 days after the Tax Invoice (SQL 4056).
  * 1610 (RKS, 19 Dec 2026): on RKS this is "Mark paid". The amount starts at the balance, a bank or UPI payment needs the UTR and the
  * payment advice (a screenshot can be pasted with Ctrl+V), and a UTR already used on another receipt is shown (fine when one transfer paid
  * several invoices). Kinetic and Fedrex keep the screen as it was.

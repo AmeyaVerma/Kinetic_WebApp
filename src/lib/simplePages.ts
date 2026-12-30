@@ -5,7 +5,7 @@
  * A choice of screens only: his Admin rights are unchanged, and switching the simple view off brings every page back.
  * A list of what is kept, so a staff page added later stays off by itself.
  */
-const KEPT = ['/company', '/nvocc', '/free-days', '/customer-summary', '/home', '/freight', '/mnr-tracking', '/detention', '/reports', '/finance', '/local-charges', '/help', '/my-settings', '/my-kyc']
+const KEPT = ['/company', '/nvocc', '/free-days', '/customer-summary', '/home', '/freight', '/mnr-tracking', '/detention', '/reports', '/finance', '/local-charges', '/help', '/me', '/my-settings', '/my-kyc'] // /me since 30 Dec: Capt. Khurana's Sales and Tracker lists
 /**
  * The MD view (audit F160, 25 Dec 2026; Kinetic by the switch md_view) also keeps the agent SOA, an agent's own page (where the country a debit note needs is filled in),
  * customers, and Everything with the pages it opens: fleet, documents, delivery orders and Kinetic's approvals (a House BL carries our signature).
