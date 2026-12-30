@@ -2,6 +2,16 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## (waiting for approval) Freight certificate: a right of its own, and a button on the Overview
+
+Built in Kin/Rks Dev (`kr/122`). RKS and Kinetic, freight forwarding and NVOCC.
+
+- **122** Making a freight certificate needed the rights to generate and issue every document. There is now one right for the freight certificate only, "Make the freight certificate, no other document", and Sudarshan has it at RKS and Kinetic. DO requests, HBL drafts, arrival notices and BLs stay as they were. The Overview of an import booking has "Make freight certificate" for whoever may make one.
+
+**Live steps:** SQL 4069, then the website.
+
+**Roll back:** revert the merge commit of `kr/122`, then `4069_undo.sql`.
+
 ## 30 Dec 2026: No DO of a Kinetic NVOCC import without the consignee's factory bond
 
 Built in Kin/Rks Dev (`kr/120`, on top of `kr/119`). Kinetic NVOCC imports only.

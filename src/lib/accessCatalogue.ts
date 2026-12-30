@@ -167,6 +167,8 @@ U(RB, 'rb.documents.generate_word', 'Download a generated document as Word', { r
 U(RB, 'rb.documents.print_identity', 'Print with company address, LUT, terms and bank details', { r: 'sens:print_identity', k: '-' }, 'rb.documents.view')
 U(RB, 'rb.documents.check_bl', 'Read and check a BL file against the booking', { r: 'fn:can_write_documents&tabE:documents', k: '-' }, 'rb.documents.view')
 U(RB, 'rb.documents.issue', 'Issue (finalise) a document with its number', { r: 'fn:can_write_documents&tabE:documents', k: '-' }, 'rb.documents.view')
+// SQL 4069 (siddharth, 30 Dec): Sudarshan sir makes freight certificates, and no other document
+U(RB, 'rb.documents.freight_cert', 'Make the freight certificate, no other document', { r: 'admin', k: '-' }, 'rb.documents.view')
 E(RB, 'rb.comments', 'Comments tab', { r: 'fn:can_read_ff', k: '-' }, { r: 'fn:can_read_ff', k: '-' })
 E(RB, 'rb.history', 'History tab (change history of this booking)', { r: 'admin', k: '-' }, null)
 E(RB, 'rb.lifecycle', 'Lifecycle (the steps of the booking)', { r: 'fn:can_read_ff&tabV:lifecycle', k: '-' }, { r: 'tabE:lifecycle&fn:can_read_ff', k: '-' })
