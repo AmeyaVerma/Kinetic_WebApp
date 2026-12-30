@@ -449,7 +449,7 @@ begin
     insert into public.cfs_notes (tenant_id, kind, note_no, note_date, amount, gst, reason, created_by) values (t, 'credit', 'CN-3913-1', td, 100, 18, 'Rate difference', adm) returning id into nt;
     update public.cfs_notes set status = 'approved' where id = nt;
     perform set_config('t.uid', acc::text, true), set_config('t.admin', '', true), set_config('t.keys', k_acc, true);
-    insert into public.cfs_notes (tenant_id, kind, note_no, note_date, amount, gst, reason, created_by) values (t, 'credit', 'CN-3913-2', td, 100, 18, 'Rate difference', acc) returning id into nt;
+    insert into public.cfs_notes (tenant_id, kind, note_no, note_date, amount, gst, reason, created_by) values (t, 'debit', 'DN-3913-2', td, 100, 18, 'Rate difference', acc) returning id into nt;
     perform pg_temp.no(format('update cfs_notes set status = ''approved'' where id = %L', nt), 'your own note');
     -- a job order with a deleted draft closes; with a draft it does not
     perform set_config('t.uid', adm::text, true), set_config('t.admin', '1', true);
@@ -704,6 +704,23 @@ begin
     perform set_config('t.uid', adm::text, true), set_config('t.admin', '1', true), set_config('t.tenant', (select id::text from public.tenants where company_kind = 'rks'), true);
     if jsonb_array_length(public.cfs_bill_links()) <> 0 then raise exception 'FAIL: another company sees the links'; end if;
     perform pg_temp.no(format('select cfs_bill_link_set(%L, %L, true)', b1, i1), 'may not link'); perform set_config('t.tenant', '', true);
+  end;
+
+  -- 3918: GST is 18 in total, and a credit note is decided by an Admin
+  declare n1 uuid; n2 uuid; begin
+    perform pg_temp.no(format('insert into cfs_charges (tenant_id, code, name, gst_rate) values (%L, ''x_five'', ''FIVE'', 5)', t), '18% in total');
+    perform pg_temp.no(format('update cfs_charges set gst_rate = 12 where tenant_id = %L and code = ''handling''', t), '18% in total');
+    insert into public.cfs_charges (tenant_id, code, name) values (t, 'x_3918', 'SAMPLE 3918');
+    update public.cfs_charges set name = 'SAMPLE 3918 B', gst_rate = 18 where tenant_id = t and code = 'x_3918';
+    insert into public.cfs_notes (tenant_id, kind, note_no, note_date, amount, gst, reason, created_by) values (t, 'credit', 'CN-3918-1', td, 100, 18, 'Rate difference', adm) returning id into n1;
+    insert into public.cfs_notes (tenant_id, kind, note_no, note_date, amount, gst, reason, created_by) values (t, 'debit', 'DN-3918-1', td, 100, 18, 'Extra days', adm) returning id into n2;
+    perform set_config('t.uid', acc::text, true), set_config('t.admin', '', true), set_config('t.keys', k_acc || ',cfs.approvals.use', true);
+    perform pg_temp.no(format('update cfs_notes set status = ''approved'' where id = %L', n1), 'by an Admin');
+    perform pg_temp.no(format('update cfs_notes set status = ''rejected'' where id = %L', n1), 'by an Admin');
+    update public.cfs_notes set status = 'approved' where id = n2;
+    perform set_config('t.uid', adm::text, true), set_config('t.admin', '1', true);
+    update public.cfs_notes set status = 'approved' where id = n1;
+    if (select count(*) from public.cfs_notes where id in (n1, n2) and status = 'approved') <> 2 then raise exception 'FAIL: the two notes'; end if;
   end;
 end $$;
 rollback;

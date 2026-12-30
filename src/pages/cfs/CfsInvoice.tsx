@@ -95,7 +95,7 @@ export function CfsInvoicePage() {
     const n = new Map<string, number>(); boxesOf().forEach((b) => { const k = /^4/.test(b.size ?? '') ? '40' : '20'; n.set(k, (n.get(k) ?? 0) + 1) })
     if (/BL|DOC|SHIP|JOB/i.test(uomOf(d.code))) return [{ description: d.name, charge_code: d.code, qty: '1', ...rateOf(d.code, [...n.keys()][0] ?? null), container_id: null }]
     if (n.size < 2) return [{ description: d.name, charge_code: d.code, qty: String(Math.max(1, boxesOf().length)), ...rateOf(d.code, [...n.keys()][0] ?? null), container_id: null }]
-    return [...n].sort().map(([k, q]) => ({ description: `${d.name} (${k} ft)`, charge_code: d.code, qty: String(q), ...rateOf(d.code, k), container_id: null }))
+    return [...n].sort().map(([k, q]) => ({ description: `${d.name} (${k}')`, charge_code: d.code, qty: String(q), ...rateOf(d.code, k), container_id: null }))
   }
   const [tariffOpen, setTariffOpen] = useState(false)
 

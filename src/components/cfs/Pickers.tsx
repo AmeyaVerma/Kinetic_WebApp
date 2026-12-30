@@ -343,19 +343,19 @@ export function AddLookupModal({ kind, initial = '', onClose, onDone }: { kind: 
 /** Add a charge to the charge master (the same rule as Masters > Charges). onDone gets the new charge. */
 export function AddChargeModal({ initial = '', onClose, onDone }: { initial?: string; onClose: () => void; onDone: (c: { id: string; code: string; name: string; sac: string; gst_rate: number }) => void }) {
   const tenant = useCfsTenant()
-  const [f, setF] = useState({ name: initial, sac: '996711', gst: '18' })
+  const [f, setF] = useState({ name: initial, sac: '996711' })
   const [err, setErr] = useState<string | null>(null)
   const save = async () => {
     if (!f.name.trim()) { setErr('Type the charge name.'); return }
     const code = 'x_' + f.name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 40)
-    const { data, error } = await supabase.from('cfs_charges').insert({ tenant_id: tenant, code, name: f.name.trim().toUpperCase(), sac: f.sac.trim() || '996711', gst_rate: Number(f.gst) || 0, sort: 300 }).select('id, code, name, sac, gst_rate').single()
+    const { data, error } = await supabase.from('cfs_charges').insert({ tenant_id: tenant, code, name: f.name.trim().toUpperCase(), sac: f.sac.trim() || '996711', gst_rate: 18, sort: 300 }).select('id, code, name, sac, gst_rate').single()
     if (error) { setErr(error.message.includes('duplicate') ? 'That charge already exists.' : noRight(error.message)); return }
     toast('Charge added'); onDone(data as { id: string; code: string; name: string; sac: string; gst_rate: number })
   }
   return (
     <Modal open onClose={onClose} title="Add charge" subtitle="Saved to the charge master, for tariffs, invoices and purchase bills." footer={<div className="flex gap-2"><Button variant="secondary" onClick={onClose}>Cancel</Button><Button onClick={save}>Save</Button></div>}>
       <ErrorLine msg={err} />
-      <div className="grid gap-4 sm:grid-cols-3"><Lab label="Charge name"><Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Lab><Lab label="SAC"><Input value={f.sac} onChange={(e) => setF({ ...f, sac: e.target.value })} /></Lab><Lab label="GST %"><Input inputMode="decimal" value={f.gst} onChange={(e) => setF({ ...f, gst: e.target.value })} /></Lab></div>
+      <div className="grid gap-4 sm:grid-cols-3"><Lab label="Charge name"><Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Lab><Lab label="SAC"><Input value={f.sac} onChange={(e) => setF({ ...f, sac: e.target.value })} /></Lab><Lab label="GST %, fixed"><Input value="18" disabled /></Lab></div>
     </Modal>
   )
 }

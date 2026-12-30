@@ -73,11 +73,11 @@ export function tariffCharges(tid: string, ctx: { lines: TTLine[]; addons: TTAdd
   ctx.boxes.forEach((b) => bySize.set(sz(b.size), (bySize.get(sz(b.size)) ?? 0) + 1))
   if (!bySize.size) [...new Set(ctx.lines.filter((l) => l.tariff_id === tid).map((l) => sz(l.size)))].forEach((s) => bySize.set(s, 1))
   const out: TariffCharge[] = []
-  for (const [s, n] of bySize) out.push({ key: `handling|${s}`, code: 'handling', label: `${ctx.names('handling')}${bySize.size > 1 ? ` (${s} ft)` : ''}`, rate: tariffRate(tid, 'handling', { ...ctx, size: s }), qty: n, size: s })
+  for (const [s, n] of bySize) out.push({ key: `handling|${s}`, code: 'handling', label: `${ctx.names('handling')}${bySize.size > 1 ? ` (${s}')` : ''}`, rate: tariffRate(tid, 'handling', { ...ctx, size: s }), qty: n, size: s })
   const codes = [...new Set(ctx.addons.filter((a) => a.tariff_id === tid && !a.multiplier && a.code !== 'size45_pct').map((a) => a.code))]
   for (const code of codes) {
     const sized = ctx.addons.some((a) => a.tariff_id === tid && a.code === code && a.size)
-    if (sized || (bySize.size > 1 && code !== 'storage_per_day')) for (const [s, n] of bySize) out.push({ key: `${code}|${s}`, code, label: `${ctx.names(code)}${bySize.size > 1 ? ` (${s} ft)` : ''}`, rate: tariffRate(tid, code, { ...ctx, size: s }), qty: code === 'storage_per_day' ? 1 : n, size: s })
+    if (sized || (bySize.size > 1 && code !== 'storage_per_day')) for (const [s, n] of bySize) out.push({ key: `${code}|${s}`, code, label: `${ctx.names(code)}${bySize.size > 1 ? ` (${s}')` : ''}`, rate: tariffRate(tid, code, { ...ctx, size: s }), qty: code === 'storage_per_day' ? 1 : n, size: s })
     else out.push({ key: code, code, label: ctx.names(code), rate: tariffRate(tid, code, ctx), qty: code === 'storage_per_day' ? 1 : Math.max(1, ctx.boxes.length), size: null })
   }
   return out
