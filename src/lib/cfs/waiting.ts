@@ -3,10 +3,11 @@ import { supabase } from '../supabaseClient'
 import { useAccess } from '../access'
 import { daysBetween, todayIso, useCfsTenant, useCfsUi, useConfig } from './core'
 import { billDue, SMALL } from './money'
+import { useProformaStates, type FxStatus } from './proformaApproval'
 import type { useYard } from './yard'
 import type { TodoItem } from '../../components/cfs/FxCards'
 
-interface Pro { partner_code: string | null; approved_at: string | null; approve_note: string | null; total: number; paid_amount: number }
+interface Pro { partner_code: string | null; approved_at: string | null; total: number; paid_amount: number }
 interface Bl { partner_code: string | null; status: string | null; bill_date: string; due_date: string | null; total: number; paid_amount: number; net_payable: number | null }
 interface Got { asks: number; pro: Pro[]; notes: number; bills: Bl[]; seen: number; bank: number }
 const NONE: Got = { asks: 0, pro: [], notes: 0, bills: [], seen: 0, bank: 0 }
@@ -15,7 +16,7 @@ const NONE: Got = { asks: 0, pro: [], notes: 0, bills: [], seen: 0, bank: 0 }
  *  A new `again` reads the numbers afresh (the bell does so on every page and when it is opened). */
 export function useWaiting(y: ReturnType<typeof useYard>, again: unknown = 0): { items: TodoItem[]; total: number; loading: boolean } {
   const tenant = useCfsTenant(); const a = useAccess(); const cfg = useConfig(); const { cfs } = useCfsUi()
-  const [g, setG] = useState<Got | null>(null)
+  const [g, setG] = useState<Got | null>(null); const ap = useProformaStates(again)
   const can = a.can
   const see = { appr: can('cfs.approvals.view'), inv: can('cfs.invoices.view'), notes: can('cfs.notes.view'), bills: can('cfs.bills.view'), bank: can('cfs.bank.view') }
   const key = JSON.stringify(see)
@@ -26,7 +27,7 @@ export function useWaiting(y: ReturnType<typeof useYard>, again: unknown = 0): {
     void (async () => {
       const [asks, pro, notes, bills, bank, ...seen] = await Promise.all([
         see.appr ? count('cfs_approvals', (q) => q.eq('status', 'pending')) : 0,
-        see.inv ? supabase.from('cfs_invoices').select('partner_code, approved_at, approve_note, total, paid_amount').eq('tenant_id', tenant).eq('status', 'draft').is('deleted_at', null).limit(1000).then((r) => (r.data ?? []) as Pro[]) : [],
+        see.inv ? supabase.from('cfs_invoices').select('partner_code, approved_at, total, paid_amount').eq('tenant_id', tenant).eq('status', 'draft').is('deleted_at', null).limit(1000).then((r) => (r.data ?? []) as Pro[]) : [],
         see.appr && see.notes ? count('cfs_notes', (q) => (cfs === 'all' ? q.eq('status', 'pending') : q.eq('status', 'pending').or(`partner_code.eq.${cfs},partner_code.is.null`))) : 0,
         see.bills ? supabase.from('cfs_bills').select('partner_code, status, bill_date, due_date, total, paid_amount, net_payable').eq('tenant_id', tenant).or(`status.eq.entered,and(status.eq.approved,due_date.lt.${todayIso()})`).limit(1000).then((r) => (r.data ?? []) as Bl[]) : [],
         see.bank ? count('cfs_bank_txns', (q) => q.or('match_status.is.null,match_status.in.(none,suggested)')) : 0,
@@ -43,6 +44,7 @@ export function useWaiting(y: ReturnType<typeof useYard>, again: unknown = 0): {
   const asked = cfg.map.proforma_approval !== 'off'
   const paid = pro.filter((p) => (p.approved_at || !asked) && Number(p.total) > 0 && Number(p.total) - Number(p.paid_amount) < SMALL)
   const decide = can('cfs.approvals.use')
+  const stand = (...s: FxStatus[]) => (asked ? ap.rows.filter((r) => mine(r.cfs) && s.includes(r.status)).length : 0)
   const red = y.port.filter((r) => (daysBetween(r.c.port_in_date, y.today) ?? 0) > y.redDays)
   const over = y.inCfs.filter((r) => (y.fd(r)?.left ?? 0) < 0)
   const hold = y.list.filter((j) => j.hold && !j.closed && !j.cancelled_at)
@@ -55,8 +57,9 @@ export function useWaiting(y: ReturnType<typeof useYard>, again: unknown = 0): {
     { key: 'hold', n: can('cfs.jo.view') ? hold.length : 0, title: 'Job orders on hold', note: 'The gate is shut for them', tone: 'amber', to: '/cfs/job-orders', action: 'Open' },
     { key: 'unbilled', n: can('cfs.unbilled.view') ? y.outNotInvoiced.length : 0, title: 'Out, not invoiced', note: 'Gated out, no tax invoice yet', tone: 'coral', to: '/cfs/reports?r=r12', action: 'Invoice' },
     { key: 'paid', n: can('cfs.invoices.use') ? paid.length : 0, title: 'Paid, tax invoice not issued', note: 'The proforma is paid in full', tone: 'coral', to: '/cfs/invoices', action: 'Issue' },
-    { key: 'back', n: can('cfs.invoices.use') && asked ? pro.filter((p) => !p.approved_at && p.approve_note).length : 0, title: 'Proformas sent back', note: 'Correct them and save to ask again', tone: 'amber', to: '/cfs/invoices', action: 'Correct' },
-    { key: 'pro', n: decide && asked ? pro.filter((p) => !p.approved_at && !p.approve_note).length : 0, title: 'Proformas to approve', note: 'The customer gets them after that', tone: 'amber', to: '/cfs/approvals', action: 'Decide' },
+    { key: 'back', n: can('cfs.invoices.use') ? stand('Rejected', 'Changed') : 0, title: 'Proformas that came back', note: 'Rejected or changed: send them again', tone: 'amber', to: '/cfs/invoice-approvals', action: 'Correct' },
+    { key: 'unsent', n: can('cfs.invoices.use') ? stand(null, 'Withdrawn') : 0, title: 'Proformas not sent for approval', note: 'The customer gets them after that', tone: 'gray', to: '/cfs/invoices', action: 'Send' },
+    { key: 'pro', n: ap.approver ? stand('Waiting') : 0, title: 'Proformas to approve', note: 'One yes is enough', tone: 'coral', to: '/cfs/invoice-approvals', action: 'Decide' },
     { key: 'bills', n: decide ? bills.filter((b) => b.status === 'entered').length : 0, title: 'Purchase bills to approve', note: 'Entered, not decided', tone: 'amber', to: '/cfs/approvals', action: 'Decide' },
     { key: 'notes', n: decide ? d.notes : 0, title: 'Credit and debit notes to approve', note: 'They count once approved', tone: 'amber', to: '/cfs/approvals', action: 'Decide' },
     { key: 'asks', n: d.asks, title: 'Requests waiting', note: 'They need an Admin', tone: 'amber', to: '/cfs/approvals', action: 'Decide' },
