@@ -21,7 +21,7 @@ import { Loading } from '../ui/Loading'
 import { TdsRefused } from './TdsRefused'
 import { TdsFormatButton } from './TdsFormatButton'
 import { checkTdsLetter, type TdsAnswer } from '../../lib/tdsLetter'
-import { TdsLetterStrip, useTdsLetter } from './TdsLetterStrip'
+import { type HeldLetter, TdsHeld, TdsLetterStrip, useTdsLetter } from './TdsLetterStrip'
 import type { ReceiptInvoice } from './ReceiptsDialog'
 import { noTdsRoundOff, roundOffTds } from '../finance/section/bankSeveral'
 import { useFeature } from '../../lib/features'
@@ -200,7 +200,9 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
   const tooOld = rks && (inv?.doc_kind ?? '') === 'Proforma' && !!inv?.invoice_date && !!on && Date.parse(on) < Date.parse(inv.invoice_date) - 60 * 86_400_000
   // 4056: a declaration counts for the invoice it names, so each invoice has its own answer
   const letterIn = check?.tds_late !== undefined ? !!check?.letter_in : letter?.cut ? !letter.pending : (!!check?.letter_in || !!letter?.letter)
-  const letterFile = letter?.letter ?? inv?.tds_letter ?? null
+  // SQL 4066: what is in can be taken off again; an invoice with no booking has its own
+  const heldLetters: HeldLetter[] = letter?.letters ?? (inv?.tds_letter && !inv.ff_shipment_id && !inv.booking_id ? [{ src: 'inv', id: inv.id, name: 'TDS declaration', path: inv.tds_letter.path, at: inv.tds_letter.at, by: null, can: canRecord }] : [])
+  const letterGone = () => { void load(); void reloadLetter(); void reloadCheck(); onChanged() }
   const needLetter = how === 'without' && tdsNow > 0
   const fromBank = confirmedBy !== '' && confirmedBy !== 'hand'
   // a payment matched to a live bank line needs no payment advice file (SQL 2010)
@@ -407,6 +409,7 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
                 <TdsFormatButton invoice={inv.id} />
               </div>
             )}
+            {balance <= 0.005 && !(letter?.pending && inv.ff_shipment_id) && heldLetters.length > 0 && <div className="rounded-btn border border-line bg-surface-2/50 px-3 py-2 text-xs" data-testid="paid-tds-held"><p className="font-semibold text-heading">TDS declaration received</p><TdsHeld letters={heldLetters} onChanged={letterGone} /></div>}
             {balance <= 0.005 && letter?.pending && inv.ff_shipment_id && <TdsLetterStrip ff={{ id: inv.ff_shipment_id }} state={letter} onChanged={() => { void load(); void reloadLetter(); void reloadCheck(); onChanged() }} />}
 
             {notTds && <TdsRefused file={notTds.file} kind={notTds.answer.kind} why={notTds.answer.why ?? 'This is not the TDS declaration.'} busy={letterBusy} isAdmin={isAdmin} onAdvice={balance > 0.005 ? () => { setFile(notTds.file); setNotTds(null) } : undefined} onAnyway={(r) => void uploadLetter(notTds.file, r)} onCancel={() => setNotTds(null)} />}
@@ -454,7 +457,7 @@ export function RksPaidSidebar({ invoice, onClose, onChanged }: { invoice: Recei
                   <div>
                     {step(2, letterIn, 'TDS declaration (not needed now)')}
                     {letterIn ? (
-                      <p className="text-xs text-primary">On file{letterFile?.at ? ` since ${fmtDate(letterFile.at)}` : ''}.{letterFile?.path && <button className="ml-2 text-link hover:underline" onClick={() => void openFile(letterFile.path)}>View</button>}</p>
+                      <div className="text-xs"><p className="text-primary">On file.</p><TdsHeld letters={heldLetters} onChanged={letterGone} /></div>
                     ) : (
                       <div className="flex flex-wrap items-center gap-2 text-xs">
                         <UploadButton variant="secondary" busy={letterBusy} onFile={(f) => void uploadLetter(f)} testId="paid-tds-letter">Upload TDS declaration</UploadButton>
