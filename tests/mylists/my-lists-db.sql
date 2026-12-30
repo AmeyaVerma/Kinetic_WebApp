@@ -1,7 +1,7 @@
--- 4045: a list belongs to one person, at every company; nobody else reads or changes it; the last call follows the history. Everything is rolled back.
+-- 4045 (last call, remark and next call in my_list_mine since 4053): a list belongs to one person, at every company; nobody else reads or changes it; the last call follows the history. Everything is rolled back.
 \set ON_ERROR_STOP on
 begin;
-create temp table t_who as select (select p.id from profiles p join memberships m on m.user_id = p.id where p.status = 'Active' and m.role = 'admin' group by p.id order by count(*) desc, p.id limit 1) a,
+create temp table t_who as select (select p.id from profiles p join memberships m on m.user_id = p.id where p.status = 'Active' and m.role = 'admin' group by p.id order by count(*) desc, p.id = '594349ec-eea9-40e1-82c9-3cf75ec36ac2', p.id limit 1) a,
   (select p.id from profiles p join memberships m on m.user_id = p.id where p.status = 'Active' and m.role = 'staff' order by p.id limit 1) b;
 grant select on t_who to authenticated;
 create function pg_temp.be(u uuid) returns void language sql as $$ select set_config('request.jwt.claims', json_build_object('sub', u, 'role', 'authenticated')::text, true), set_config('request.jwt.claim.sub', u::text, true) $$;
@@ -11,13 +11,13 @@ do $$ declare a uuid := (select t.a from t_who t); b uuid := (select t.b from t_
   perform pg_temp.be(b);
   insert into my_lists (section, name) values ('Sales', 'TEST marbles') returning id into l;
   c := my_list_add_customer(l, jsonb_build_object('company', ' TEST Marble Co ', 'phone', '1', 'lanes', array['Mersin to Nhava Sheva'], 'last_called', d - 5, 'remark', 'asked for a rate'));
-  assert (select company = 'TEST Marble Co' and last_called = d - 5 and lanes = '{Mersin to Nhava Sheva}' from my_list_customers where id = c), 'customer';
+  assert (select company = 'TEST Marble Co' and phone = '1' and lanes = '{Mersin to Nhava Sheva}' from my_list_customers where id = c) and (select last_called = d - 5 from my_list_mine where customer_id = c), 'customer';
   insert into my_list_remarks (customer_id, kind, on_date, body) values (c, 'Call', d, 'ok') returning id into r;
-  assert (select last_called = d from my_list_customers where id = c), 'last call moves on';
-  assert (select last_remark = 'ok' from my_list_customers where id = c), 'last remark';
+  assert (select last_called = d from my_list_mine where customer_id = c), 'last call moves on';
+  assert (select last_remark = 'ok' from my_list_mine where customer_id = c), 'last remark';
   insert into my_list_remarks (customer_id, kind, body) values (c, 'Note', 'a note');
   delete from my_list_remarks where id = r;
-  assert (select last_called = d - 5 from my_list_customers where id = c), 'last call follows the history';
+  assert (select last_called = d - 5 from my_list_mine where customer_id = c), 'last call follows the history';
   s := my_list_import_sheet('Sheet 1', 'TEST.xlsx', null, '["A","B"]', '[["1","2"],["3",""]]');
   assert (select array_agg(cells order by pos) = array['["1","2"]'::jsonb, '["3",""]'] from my_list_rows where list_id = s), 'sheet in order';
   e := pg_temp.no(format('insert into my_list_customers (list_id, company) values (%L, ''x'')', s)); assert e ~ 'row-level security', 'customer in a sheet';
