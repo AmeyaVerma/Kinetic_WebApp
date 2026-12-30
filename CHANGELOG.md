@@ -2,6 +2,16 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 30 Dec 2026: New booking says when its form is out of date
+
+Built in Kin/Rks Dev (`kr/112`). RKS and Kinetic.
+
+- **112** A New booking window that was open during a release kept the old form: it was refused for the HBL freight terms without showing that box. The window now says that the form has been updated; "Save and refresh" keeps the draft, refreshes and opens the same draft in the new form. A draft without freight terms opens on the first step, where they are chosen. NVOCC bookings too.
+
+**Live steps:** the website only.
+
+**Roll back:** revert the merge commit of `kr/112`.
+
 ## 30 Dec 2026: ODeX's HBL Excel, filled from the HBL
 
 Built in Kin/Rks Dev (`kr/108`). RKS and Kinetic freight forwarding, sea imports.
