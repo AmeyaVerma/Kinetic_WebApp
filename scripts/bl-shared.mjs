@@ -2,7 +2,7 @@
 // into supabase/functions/_shared/bl/ (Deno needs ".ts" on every import). Run after changing any of them: node scripts/bl-shared.mjs
 // tests/booking/bl-auto.test.mjs fails when a copy is out of date.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-const FILES = ['blParse', 'blCompare', 'blSyncPlan', 'blOwnDetails', 'blPair', 'blTeach']
+const FILES = ['blParse', 'blCompare', 'blSyncPlan', 'blOwnDetails', 'blPair', 'blTeach', 'blExtras']
 const out = new URL('../supabase/functions/_shared/bl/', import.meta.url)
 mkdirSync(out, { recursive: true })
 for (const f of FILES) {

@@ -13,12 +13,14 @@ import { bumpLifecycle, stepCountText, useLifecycleVersion } from '../../lib/lif
 import { closeAsTick, stepProgress } from '../../lib/stepProgress'
 import { listFiles, type DocFile } from '../../lib/ffDocs'
 import { missingForStep } from '../../lib/docChecklist'
+import { ODEX_STEP_CODE } from '../../lib/odexFiling'
 import { oddTickDate } from '../../lib/docFiling'
 import { istDay } from '../../lib/dates'
 import type { FfShipment } from '../../lib/types'
 import { useUndo } from '../ui/UndoBar'
 import { LifecycleStepFiles } from '../ff/LifecycleStepFiles'
 import { InvoiceLine, InvoiceStepRow, OtherInvoice, useInvoiceSteps } from './InvoiceSteps'
+import { OdexHblButton } from '../ff/OdexHbl'
 import { MailsSent, SendJobOrderButton, useBookingMails } from '../ff/JobOrderDialog'
 import { StepDateEditor, ContainerDateGrid, type StepDate, type Cont } from '../ff/LifecycleStepExtras'
 import { LC_GROUPS, cleanStepName, ownSteps, phaseName, stepGroup, type LcGroup } from './lifecycleSpec'
@@ -487,6 +489,7 @@ export function LifecycleView({ shipment: f, openPhase = null, onPhaseOpened, op
                         {s.code === 'imp_job_order' && canTick && f.dbId && !t && (
                           <div className="mt-1"><SendJobOrderButton shipment={f} onSent={() => { setMailTick((n) => n + 1); void after() }} /><MailsSent mails={mails} /></div>
                         )}
+                        {s.code === ODEX_STEP_CODE && <div className="mt-1"><OdexHblButton shipment={f} /></div>}
                         {rks && f.dbId && s.code && sec.billing ? (  // KR8: RKS and Kinetic (SQL 1281); SQL 2215: Billing and Close phases
                           // 17 Dec (Ameya): every Invoicing and close step takes several documents, each with view, download and remove.
                           // A step with its own document slot (line and customer invoices, payment proof) keeps it, so the files also show on

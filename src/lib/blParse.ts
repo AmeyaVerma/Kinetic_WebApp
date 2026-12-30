@@ -293,6 +293,8 @@ export function blockByLabel(lines: Line[], labels: string[]): string | null {
 }
 
 const CONTAINER = /\b([A-Z]{3}[UJZ])\s?(\d{6})\s?-?\s?(\d)\b/g
+/** One container number, the owner code, the serial number and the check digit apart. */
+export const CONTAINER_NO = /\b([A-Z]{3}[UJZ])\s?(\d{6})\s?-?\s?(\d)\b/
 /** OCR reads O for 0, I or L for 1, S for 5, B for 8 (and the other way round): a loose pattern, fixed and kept only when the check digit passes. */
 const CONTAINER_LOOSE = /\b([A-Z0-9]{3}[UJZ])\s?([0-9OILSBZ]{6})\s?-?\s?([0-9OILSBZ])\b/g
 const toDigit: Record<string, string> = { O: '0', I: '1', L: '1', S: '5', B: '8', Z: '2' }
@@ -533,7 +535,8 @@ export function parseBl(lines: Line[], extraLabels: Partial<Record<BlField, stri
   if (read.bl_no && blDate(read.bl_no) && !/[A-Z]/i.test(read.bl_no)) read.bl_no = null
 
   // 18 Dec: cargo details. HS code without dots (as the booking keeps it), description of goods ("SAID TO CONTAIN …"), kind of packages.
-  const hs = all.match(/\bH\.?\s?S\.?\s*(?:CODE|NO\.?|NUMBER)?\s*[:#.\-]?\s*(\d{4}[\s.]?\d{2}(?:[\s.]?\d{2})?(?:[\s.]?\d{2})?)\b/i) ?? all.match(/\bHTS?\s*(?:CODE)?\s*[:#.\-]?\s*(\d{4}[\s.]?\d{2}(?:[\s.]?\d{2})?)\b/i)
+  // 30 Dec: the code ends with its line ("HS CODE: 251512" over "14 DAYS FREE TIME" was read as 25151214)
+  const hs = all.match(/\bH\.?\s?S\.?\s*(?:CODE|NO\.?|NUMBER)?\s*[:#.\-]?\s*(\d{4}[ .]?\d{2}(?:[ .]?\d{2})?(?:[ .]?\d{2})?)\b/i) ?? all.match(/\bHTS?\s*(?:CODE)?\s*[:#.\-]?\s*(\d{4}[ .]?\d{2}(?:[ .]?\d{2})?)\b/i)
   read.hs_code = hs ? hs[1].replace(/\D/g, '') : null
   const stcLine = lines.findIndex((l) => /\b(SAID TO CONTAIN|S\.\s?T\.\s?C\.?|STC)\b/i.test(l.text))
   let goods: string | null = null

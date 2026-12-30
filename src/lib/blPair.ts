@@ -10,6 +10,7 @@
  */
 import { containerAgreement, ctypeKey } from './blCompare.ts'
 import { containersAnywhere, iso6346Ok, weightNum, type BlRead } from './blParse.ts'
+import { boxExtras } from './blExtras.ts'
 
 /** The Container info code for a type printed on a BL (40'HC -> 40HC), or null when it is not one of the usual codes. */
 export function ctypeCode(v: string | null | undefined): string | null {
@@ -19,6 +20,8 @@ export function ctypeCode(v: string | null | undefined): string | null {
 
 export interface BothBox {
   no: string; seal: string | null; type: string | null; packages: string | null; gross_kg: string | null; net_kg: string | null
+  /** 30 Dec: the tare weight, where a BL prints it for the container */
+  tare_kg?: string | null
   /** details not filled because the two documents print them differently */
   left: { field: string; first: string | null; second: string | null }[]
 }
@@ -27,6 +30,9 @@ export interface OnBoth { both: BothBox[]; onlyFirst: string[]; onlySecond: stri
 /** Container numbers printed anywhere on both documents, with the details both agree on. */
 export function containersOnBoth(first: BlRead, second: BlRead): OnBoth {
   const a = containersAnywhere(first); const b = containersAnywhere(second)
+  const xa = boxExtras(first), xb = boxExtras(second)
+  // a tare weight one of them prints, or both print the same (scales differ by a few kilos); two different ones are left empty
+  const tare = (no: string) => { const x = xa.get(no)?.tare_kg, y = xb.get(no)?.tare_kg; return x && y && Math.abs(Number(x) - Number(y)) > 50 ? {} : x || y ? { tare_kg: x ?? y } : {} }
   const ag = new Map(containerAgreement(first, second).map((x) => [x.no, x]))
   const both: BothBox[] = a.filter((n) => b.includes(n)).map((no) => {
     const g = ag.get(no)
@@ -37,14 +43,14 @@ export function containersOnBoth(first: BlRead, second: BlRead): OnBoth {
     const m = g.merged
     return {
       no, seal: bad.has('seal') ? null : m.seal ?? null, type: bad.has('type') ? null : m.type ?? null, packages: bad.has('packages') ? null : m.packages ?? null,
-      gross_kg: bad.has('gross kg') ? null : m.gross_kg ?? null, net_kg: bad.has('net kg') ? null : m.net_kg ?? null,
+      gross_kg: bad.has('gross kg') ? null : m.gross_kg ?? null, net_kg: bad.has('net kg') ? null : m.net_kg ?? null, ...tare(no),
       left: g.diffs.map((d) => ({ field: d.field, first: d.hbl, second: d.mbl })),
     }
   })
   return { both, onlyFirst: a.filter((n) => !b.includes(n)), onlySecond: b.filter((n) => !a.includes(n)) }
 }
 
-export interface BoxRow { id: string; container_no: string | null; size_type: string | null; seal_no: string | null; packages: string | null; net_weight_kg: number | null; gross_weight_kg: number | null }
+export interface BoxRow { id: string; container_no: string | null; size_type: string | null; seal_no: string | null; packages: string | null; net_weight_kg: number | null; gross_weight_kg: number | null; tare_kg?: number | null }
 export type BoxOp =
   | { kind: 'update'; id: string; no: string; patch: Record<string, string | number> }
   | { kind: 'insert'; no: string; fill: Record<string, string | number> }
@@ -70,6 +76,7 @@ export function containerFillOps(rows: BoxRow[], both: BothBox[]): BoxOp[] {
       if (!mine.packages && c.packages) patch.packages = c.packages
       if (mine.gross_weight_kg == null && kg(c.gross_kg) != null) patch.gross_weight_kg = kg(c.gross_kg)!
       if (mine.net_weight_kg == null && kg(c.net_kg) != null) patch.net_weight_kg = kg(c.net_kg)!
+      if (mine.tare_kg === null && kg(c.tare_kg) != null) patch.tare_kg = kg(c.tare_kg)!
       if (!mine.size_type && ctypeCode(c.type)) patch.size_type = ctypeCode(c.type)!
       if (Object.keys(patch).length) ops.push({ kind: 'update', id: mine.id, no: c.no, patch })
       continue
@@ -79,6 +86,7 @@ export function containerFillOps(rows: BoxRow[], both: BothBox[]): BoxOp[] {
     if (c.packages) fill.packages = c.packages
     if (kg(c.gross_kg) != null) fill.gross_weight_kg = kg(c.gross_kg)!
     if (kg(c.net_kg) != null) fill.net_weight_kg = kg(c.net_kg)!
+    if (kg(c.tare_kg) != null) fill.tare_kg = kg(c.tare_kg)!
     const i = blanks.findIndex((b) => sameType(b.size_type, c.type))
     const slot = blanks.length ? blanks.splice(i >= 0 ? i : 0, 1)[0] : undefined
     if (!slot?.size_type && ctypeCode(c.type)) fill.size_type = ctypeCode(c.type)!
@@ -118,9 +126,11 @@ const wStr = (v: string | null | undefined) => { const n = weightNum(v); return 
 
 /** Every valid container number on one document, with the seal, type, packages and weights its container table prints for it. */
 export function containersOnOne(read: BlRead): BothBox[] {
+  const extra = boxExtras(read)
   return containersAnywhere(read).map((no) => {
+    const t = extra.get(no)?.tare_kg
     const c = (read.containers ?? []).find((x) => noOf(x.no).replace(/[^A-Z0-9]/g, '') === no)
-    return { no, seal: c?.seal ?? null, type: c?.type ?? null, packages: c?.packages ?? null, gross_kg: wStr(c?.gross_kg), net_kg: wStr(c?.net_kg), left: [] }
+    return { no, seal: c?.seal ?? null, type: c?.type ?? null, packages: c?.packages ?? null, gross_kg: wStr(c?.gross_kg), net_kg: wStr(c?.net_kg), ...(t ? { tare_kg: t } : {}), left: [] }
   })
 }
 

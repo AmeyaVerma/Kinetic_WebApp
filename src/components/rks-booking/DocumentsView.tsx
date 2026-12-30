@@ -1,3 +1,4 @@
+import { OdexHblCard } from '../ff/OdexHbl'
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { Lock } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
@@ -51,6 +52,7 @@ export function DocumentsView({ shipment: f, canSeeInvoices, onChanged }: { ship
       {f.dbId && canSeeInvoices && <ReleaseStrip ff={{ id: f.dbId }} />}
       {/* 19 Dec (Ameya): the BL check card moved to the end of the page, below the checklist */}
       {files && imp && <ArrivalNoticeGate shipment={f} files={files} onIssued={changedAbove} />}
+      {files && imp && <OdexHblCard shipment={f} hasHbl={!!live(files, 'HBL')} />}
       {String(f.mode ?? '').startsWith('Sea') && f.dbId && <ReleaseTypeCard shipment={f} />}
       {files && <SiHblCheck shipment={f} files={files} onChanged={changedAbove} />}
       {/* 180: the counts are shown once, in the checklist's own first line, not again in this header */}

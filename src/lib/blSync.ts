@@ -20,7 +20,7 @@ import { READER_VERSION } from './blParse'
 
 export interface SyncOutcome { written: Record<string, string>; refused: Record<string, string>; fill: FillResult | null; error: string | null; nothing: boolean }
 
-const BOX_COLS = 'container_no, size_type, seal_no, packages, net_weight_kg, gross_weight_kg'
+const BOX_COLS = 'container_no, size_type, seal_no, packages, net_weight_kg, gross_weight_kg, tare_kg'
 
 /** The booking's current values of the fields the BLs can fill. */
 export async function bookingNow(ffId: string): Promise<BookingNow> {

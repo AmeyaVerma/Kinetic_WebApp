@@ -100,7 +100,7 @@ eq(planHblSi(hbl, { containers: [] }, facts, {}, RKS_DETAILS).unconfirmed.some((
 eq(planBlSync(h, m, { bookingType: 'Export', containers: [] }, {}, RKS_DETAILS).issues.some((i) => i.area === 'HBL against MBL'), true, 'HBL/MBL seal difference still listed')
 
 // 6. the server's copy of the pure reader is the same as the app's (npm run bl:shared copies it)
-for (const f of ['blParse', 'blCompare', 'blSyncPlan', 'blOwnDetails', 'blPair', 'blTeach']) {
+for (const f of ['blParse', 'blCompare', 'blSyncPlan', 'blOwnDetails', 'blPair', 'blTeach', 'blExtras']) {
   const app = readFileSync(new URL(`../../src/lib/${f}.ts`, import.meta.url), 'utf8')
   let srv = ''
   try { srv = readFileSync(new URL(`../../supabase/functions/_shared/bl/${f}.ts`, import.meta.url), 'utf8') } catch { /* missing */ }
