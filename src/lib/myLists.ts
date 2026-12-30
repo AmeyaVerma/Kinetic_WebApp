@@ -1,5 +1,6 @@
 import { supabase } from './supabaseClient'
 import { readAll } from './readAll'
+import type { SheetCustomer } from './myListSheets'
 
 /**
  * The lists on My page (SQL 4045). They belong to the person, not to a company: the same at RKS, Kinetic and Fedrex.
@@ -7,7 +8,9 @@ import { readAll } from './readAll'
  */
 export type MyList = { id: string; section: 'Sales' | 'Tracker'; name: string; colour: number; pos: number; columns: string[] | null; own_columns: ('' | 'remark' | 'private')[]; file_name: string | null; heading: string | null }
 export type Person = { name: string; designation: string; phone: string; email: string; state: string }
-export type Customer = { id: string; list_id: string; company: string; people: Person[]; lanes: string[]; last_called: string | null; last_texted: string | null; last_remark: string | null; next_call: string | null }
+/** What the Excel said beside the known columns (product, source, last meeting...). */
+export type Detail = { label: string; value: string }
+export type Customer = { id: string; list_id: string; company: string; people: Person[]; offices: string[]; details: Detail[]; lanes: string[]; last_called: string | null; last_texted: string | null; last_remark: string | null; next_call: string | null }
 export type Kind = 'Call' | 'Text' | 'Note'
 export type Shared = { name: string; reads_mine: boolean; i_read: boolean }
 /** The other person's remarks, by customer: the words only. */
@@ -23,7 +26,7 @@ export const callDue = (c: Customer) => !!c.next_call && c.next_call <= today()
 export const quiet = (c: Customer) => !c.last_called || daysSince(c.last_called) > 30
 
 const LIST = 'id,section,name,colour,pos,columns,own_columns,file_name,heading'
-const CUST = 'id,list_id,company,people,lanes,mine:my_list_mine(last_called,last_texted,last_remark,next_call)'
+const CUST = 'id,list_id,company,people,offices,details,lanes,mine:my_list_mine(last_called,last_texted,last_remark,next_call)'
 const stamp = () => new Date().toISOString()
 type E = { error: { message: string } | null }
 const why = (r: E) => r.error?.message ?? null
@@ -55,10 +58,10 @@ export async function saveColumn(id: string, i: number, name: string) {
   return { list: r.data as MyList | null, error: why(r) }
 }
 
-export type CustomerForm = { company: string; people: Person[]; lanes: string[]; next_call: string; last_called: string; remark: string; list_id: string }
+export type CustomerForm = { company: string; people: Person[]; offices: string[]; details: Detail[]; lanes: string[]; next_call: string; last_called: string; remark: string; list_id: string }
 export const addCustomer = async (f: CustomerForm) => { const r = await supabase.rpc('my_list_add_customer', { p_list: f.list_id, p: { ...f, list_id: undefined } }); return { id: r.data as string | null, error: why(r) } }
 export const setNextCall = async (id: string, next: string | null) => why(await supabase.from('my_list_mine').upsert({ customer_id: id, next_call: next || null }, { onConflict: 'customer_id,user_id' }))
-export const saveCustomer = async (id: string, f: CustomerForm) => why(await supabase.from('my_list_customers').update({ company: f.company.trim(), people: f.people, lanes: f.lanes, list_id: f.list_id, updated_at: stamp() }).eq('id', id)) ?? (await setNextCall(id, f.next_call))
+export const saveCustomer = async (id: string, f: CustomerForm) => why(await supabase.from('my_list_customers').update({ company: f.company.trim(), people: f.people, offices: f.offices, details: f.details, lanes: f.lanes, list_id: f.list_id, updated_at: stamp() }).eq('id', id)) ?? (await setNextCall(id, f.next_call))
 export async function addRemark(id: string, kind: Kind, on: string, body: string, next: string | null) {
   const bad = why(await supabase.from('my_list_remarks').insert({ customer_id: id, kind, on_date: on, body: body.trim() }))
   return bad ?? (await setNextCall(id, next))
@@ -66,6 +69,7 @@ export async function addRemark(id: string, kind: Kind, on: string, body: string
 export const dropRemark = async (id: string) => why(await supabase.from('my_list_remarks').delete().eq('id', id))
 
 export const importSheet = async (file: string, s: { name: string; heading: string; columns: string[]; rows: string[][] }) => { const r = await supabase.rpc('my_list_import_sheet', { p_name: s.name, p_file: file, p_heading: s.heading, p_columns: s.columns, p_rows: s.rows }); return { id: r.data as string | null, error: why(r) } }
+export const importCustomers = async (file: string, name: string, c: SheetCustomer[]) => { const r = await supabase.rpc('my_list_import_customers', { p_name: name, p_file: file, p_customers: c }); return { id: r.data as string | null, error: why(r) } }
 export const saveCell = async (id: string, col: number, value: string) => why(await supabase.rpc('my_list_cell_save', { p_row: id, p_col: col, p_value: value }))
 export const addRow = async (list: string, pos: number, cells: string[]) => { const r = await supabase.from('my_list_rows').insert({ list_id: list, pos, cells }).select('id,pos,cells').single(); return { row: r.data as Row | null, error: why(r) } }
 export const dropRow = async (id: string) => why(await supabase.from('my_list_rows').delete().eq('id', id))

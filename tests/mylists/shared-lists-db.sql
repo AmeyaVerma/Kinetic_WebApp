@@ -25,6 +25,10 @@ do $$ declare a uuid := (select t.a from t_who t); b uuid := (select t.b from t_
   assert (select array_agg(x.cells order by x.pos) = array['["X","A words","05/12/2026","10"]'::jsonb, '["Y","","",""]'] from my_list_sheet(s) x), 'a: sheet as typed';
   select id into r2 from my_list_rows where list_id = s and pos = 1;
 
+  l2 := my_list_import_customers('TEST sheet of customers', 'T.xlsx', '[{"company":"TEST Co 1","people":[{"name":"P1","designation":"","phone":"1","email":"","state":""},{"name":"P2","designation":"","phone":"","email":"","state":""}],"offices":["Belapur","Vashi"],"details":[{"label":"Source","value":"S"}],"lanes":["All"],"remark":"R"},{"company":"TEST Co 2"}]');
+  assert (select section = 'Sales' from my_lists where id = l2) and (select offices = '{Belapur,Vashi}' and details->0->>'value' = 'S' and jsonb_array_length(people) = 2 from my_list_customers where list_id = l2 and company = 'TEST Co 1'), 'a customer sheet as a list, offices and other columns kept';
+  assert (select m.last_remark = 'R' and m.last_called is null from my_list_mine m join my_list_customers x on x.id = m.customer_id where x.list_id = l2), 'a remark is no call';
+  e := pg_temp.no($q$select my_list_import_customers('TEST none', null, '[{"company":"ok"},{"company":" "}]')$q$); assert e is not null and not exists (select 1 from my_lists where name = 'TEST none'), 'all or nothing';
   perform pg_temp.be(b); -- the other of the pair
   assert (select count(*) = 1 from my_lists where id = l) and (select people->1->>'state' = 'Rajasthan' from my_list_customers where id = c), 'b: sees the list and the people';
   assert (select count(*) = 0 from my_list_mine where customer_id = c) and (select count(*) = 0 from my_list_remarks where customer_id = c) and (select count(*) = 0 from my_list_cells_mine), 'b: no calls, texts or days';

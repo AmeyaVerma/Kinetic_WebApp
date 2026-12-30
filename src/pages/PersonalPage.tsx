@@ -86,7 +86,7 @@ export function PersonalPage() {
   const inputCls = 'rounded-input border border-border bg-surface px-2 py-1 text-fs-body text-text'
 
   return (
-    <div className="max-w-6xl">
+    <div>
       <PageHeader
         title={mine ? 'My page' : `${who || 'Person'}’s page`}
         subtitle={mine ? 'Your lists are the same at every company you open.' : 'You are looking at this page as Admin.'}

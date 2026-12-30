@@ -10,6 +10,9 @@ html.dark :is(.mls-c0, .mls-c1, .mls-c2, .mls-c3, .mls-c4, .mls-c5) { --ml-ink: 
 .mls-tile { position: relative; overflow: hidden; border-radius: 16px; background: var(--glass-hero, var(--accent)); color: #fff; text-align: left; }
 .mls-tile-b { background: linear-gradient(115deg, color-mix(in srgb, var(--rks-red, var(--danger)) 70%, #1B0B16), color-mix(in srgb, var(--accent) 70%, #0B1630)); }
 .mls-tile svg.mls-art { position: absolute; right: -6px; bottom: -10px; opacity: 0.16; }
+.mls-chip { border: 1px solid rgb(255 255 255 / 0.4); background: rgb(255 255 255 / 0.14); color: #fff; max-width: 100%; }
+.mls-chip:hover { background: rgb(255 255 255 / 0.26); }
+:is(.mls-open, .mls-chip):focus-visible { outline: 3px solid #fff; outline-offset: 3px; border-radius: 8px; }
 .mls-tile:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
 .mls-card { position: relative; overflow: hidden; }
 .mls-card::before { content: ''; position: absolute; inset: 0 auto 0 0; width: 6px; background: var(--ml); }

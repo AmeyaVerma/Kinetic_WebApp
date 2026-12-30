@@ -1,5 +1,5 @@
 import './mylists.css'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { ChevronRight, FileSpreadsheet, PhoneCall, Plus, Table2, Users } from 'lucide-react'
 import { Card } from '../ui/Card'
 import { Button } from '../ui/Button'
@@ -8,15 +8,15 @@ import { TextInput } from '../ui/Field'
 import { Skeleton } from '../ui/Skeleton'
 import { useUndo } from '../ui/UndoBar'
 import { toastError, toastOk } from '../ui/Toast'
-import { addList, ago, callDue, hide, importSheet, loadCustomers, loadLists, loadShared, loadTheirs, saveList, type Customer, type MyList, type Shared, type Theirs } from '../../lib/myLists'
-import { readSheets } from '../../lib/myListSheets'
+import { addList, ago, callDue, hide, importCustomers, importSheet, loadCustomers, loadLists, loadShared, loadTheirs, saveList, type Customer, type MyList, type Shared, type Theirs } from '../../lib/myLists'
+import { readSheets, toCustomers } from '../../lib/myListSheets'
 import { SalesList } from './SalesList'
 import { TrackerSheet } from './TrackerSheet'
 import { useFresh } from './useFresh'
 
 export type Place = { section: '' | 'sales' | 'tracker'; list: string; customer: string }
 
-/** The person's own lists: Sales (lists of customers) and Tracker (the sheets of an Excel). The same at every company the person opens. */
+/** The person's own lists: Sales (lists of customers) and Master Tracker (the other sheets of an Excel). The same at every company the person opens. */
 export function MyLists({ place, go }: { place: Place; go: (p: Partial<Place>) => void }) {
   const [lists, setLists] = useState<MyList[] | null>(null), [customers, setCustomers] = useState<Customer[]>([]), [err, setErr] = useState('')
   const [edit, setEdit] = useState<MyList | 'Sales' | 'Tracker' | null>(null), [busy, setBusy] = useState('')
@@ -41,16 +41,16 @@ export function MyLists({ place, go }: { place: Place; go: (p: Partial<Place>) =
     try {
       const { sheets: got, empty } = await readSheets(f)
       if (!got.length) { toastError('This Excel has nothing in it.'); return }
-      let first = '', done = 0
+      let first: Partial<Place> | null = null, done = 0, lists = 0
       for (const s of got) {
         setBusy(`Sheet ${done + 1} of ${got.length}: ${s.name}`)
-        const r = await importSheet(f.name, s)
+        const people = toCustomers(s), r = people ? await importCustomers(f.name, s.name, people) : await importSheet(f.name, s)
         if (r.error) { toastError(`${done} of ${got.length} sheets are in. "${s.name}" was not: ${r.error}`); break }
-        first ||= r.id ?? ''; done++
+        first ??= { section: people ? 'sales' : 'tracker', list: r.id ?? '' }; if (people) lists++; done++
       }
       await load()
-      if (done === got.length) toastOk(`${done} ${done === 1 ? 'sheet is' : 'sheets are'} in your Tracker.${empty.length ? ` Empty, left out: ${empty.join(', ')}.` : ''}`)
-      if (first) go({ section: 'tracker', list: first, customer: '' })
+      if (done === got.length) toastOk(`${[lists && `${lists} customer ${lists === 1 ? 'sheet' : 'sheets'} in Sales`, done - lists && `${done - lists} ${done - lists === 1 ? 'sheet' : 'sheets'} in Master Tracker`].filter(Boolean).join(', ')}.${empty.length ? ` Empty, left out: ${empty.join(', ')}.` : ''}`)
+      if (first) go({ list: '', customer: '', ...(first as Partial<Place>), ...(lists && lists < done ? { section: '', list: '' } : {}) })
     } catch { toastError('This file could not be read. Save it as .xlsx in Excel and try again.') } finally { setBusy('') }
   }
   const remove = async (l: MyList) => {
@@ -70,18 +70,12 @@ export function MyLists({ place, go }: { place: Place; go: (p: Partial<Place>) =
 
   if (!place.section) return (
     <section aria-label="My lists" className="mb-5" data-testid="my-lists">
-      <div className="mb-2 flex flex-wrap items-center justify-between gap-2"><span className="flex flex-wrap items-center gap-2.5"><h2 className="text-fs-section font-semibold text-text">Lists</h2>{both}</span>{!sheets.length && importButton('Add a Tracker from Excel')}</div>
-      <div className={`grid gap-4 ${sheets.length ? 'md:grid-cols-2' : ''}`}>
-        <button type="button" className="mls-tile lift p-5" onClick={() => go({ section: 'sales' })} data-testid="tile-sales">
-          <Users className="mls-art" size={120} aria-hidden="true" />
-          <span className="flex items-center gap-2 text-[17px] font-semibold">Sales <ChevronRight size={17} aria-hidden="true" /></span>
-          <span className="mt-3 flex flex-wrap gap-x-8 gap-y-2"><Big n={sales.length} w={sales.length === 1 ? 'list' : 'lists'} /><Big n={shown.length} w={shown.length === 1 ? 'customer' : 'customers'} /><Big n={due.length} w="to call today" /></span>
-        </button>
-        {!!sheets.length && <button type="button" className="mls-tile mls-tile-b lift p-5" onClick={() => go({ section: 'tracker', list: sheets[0].id })} data-testid="tile-tracker">
-          <Table2 className="mls-art" size={120} aria-hidden="true" />
-          <span className="flex items-center gap-2 text-[17px] font-semibold">Tracker <ChevronRight size={17} aria-hidden="true" /></span>
-          <span className="mt-3 flex flex-wrap items-end gap-x-8 gap-y-2"><Big n={sheets.length} w={sheets.length === 1 ? 'sheet' : 'sheets'} /><span className="max-w-[60%] truncate text-[13px] text-white/85">{sheets.map((s) => s.name).join(', ')}</span></span>
-        </button>}
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2"><span className="flex flex-wrap items-center gap-2.5"><h2 className="text-fs-section font-semibold text-text">Lists</h2>{both}</span>{importButton()}</div>
+      <div className="grid items-stretch gap-4 md:grid-cols-2">
+        <Tile name="Sales" icon={Users} testid="tile-sales" onOpen={() => go({ section: 'sales' })} figures={<><Big n={sales.length} w={sales.length === 1 ? 'list' : 'lists'} /><Big n={shown.length} w={shown.length === 1 ? 'customer' : 'customers'} /><Big n={due.length} w="to call today" /></>}
+          items={sales.map((l) => ({ id: l.id, name: l.name, n: of(l.id).length }))} pick={(list) => go({ section: 'sales', list })} empty="No list yet" />
+        <Tile name="Master Tracker" icon={Table2} second testid="tile-tracker" onOpen={() => go({ section: 'tracker', list: sheets[0]?.id ?? '' })} figures={<Big n={sheets.length} w={sheets.length === 1 ? 'sheet' : 'sheets'} />}
+          items={sheets.map((s) => ({ id: s.id, name: s.name }))} pick={(list) => go({ section: 'tracker', list })} empty="No sheet yet" />
       </div>
       {picker}
     </section>
@@ -91,13 +85,13 @@ export function MyLists({ place, go }: { place: Place; go: (p: Partial<Place>) =
     <nav aria-label="Where you are" className="mb-3 flex flex-wrap items-center gap-1.5 text-fs-body">
       <button type="button" className="font-medium text-accent hover:underline" onClick={() => go({ section: '', list: '', customer: '' })}>My page</button><ChevronRight size={14} className="text-text-muted" aria-hidden="true" />
       {place.section === 'sales' && open ? <><button type="button" className="font-medium text-accent hover:underline" onClick={() => go({ list: '', customer: '' })}>Sales</button><ChevronRight size={14} className="text-text-muted" aria-hidden="true" /><span aria-current="page" className="font-semibold text-text">{open.name}</span></>
-        : <span aria-current="page" className="font-semibold text-text">{place.section === 'sales' ? 'Sales' : 'Tracker'}</span>}
+        : <span aria-current="page" className="font-semibold text-text">{place.section === 'sales' ? 'Sales' : 'Master Tracker'}</span>}
       {both && <span className="ml-2">{both}</span>}
     </nav>
   )
 
   if (place.section === 'tracker') return (
-    <section aria-label="Tracker" data-testid="my-tracker">
+    <section aria-label="Master Tracker" data-testid="my-tracker">
       {crumb}{picker}{box}
       <div className="grid items-start gap-4 lg:grid-cols-[230px_minmax(0,1fr)]">
         <Card className="overflow-hidden">
@@ -109,7 +103,7 @@ export function MyLists({ place, go }: { place: Place; go: (p: Partial<Place>) =
           <div className="flex flex-wrap gap-2 border-t border-border p-3">{importButton()}<Button size="sm" variant="secondary" onClick={() => setEdit('Tracker')}><Plus size={14} aria-hidden="true" /> New sheet</Button></div>
         </Card>
         {open?.section === 'Tracker' ? <TrackerSheet key={open.id} list={open} tone={sheets.findIndex((s) => s.id === open.id) % 6} onRename={() => setEdit(open)} onDelete={() => remove(open)} shared={shared} onList={(l) => setLists((x) => (x ?? []).map((y) => (y.id === l.id ? l : y)))} />
-          : <Card className="p-6 text-fs-body text-text-muted">{sheets.length ? 'Choose a sheet.' : 'Import an Excel: every sheet in it becomes a list here.'}</Card>}
+          : <Card className="p-6 text-fs-body text-text-muted">{sheets.length ? 'Choose a sheet.' : 'Import an Excel: its customer sheets become lists in Sales, every other sheet comes here.'}</Card>}
       </div>
     </section>
   )
@@ -142,6 +136,24 @@ export function MyLists({ place, go }: { place: Place; go: (p: Partial<Place>) =
         <li><button type="button" onClick={() => setEdit('Sales')} data-testid="new-list" className="flex h-full min-h-[120px] w-full flex-col items-center justify-center gap-1.5 rounded-card border-2 border-dashed border-border p-5 text-fs-body font-semibold text-accent hover:border-accent hover:bg-surface-head"><Plus size={20} aria-hidden="true" />New list<span className="text-fs-table font-normal text-text-muted">For example Marble customers</span></button></li>
       </ul>
     </section>
+  )
+}
+
+/** One of the two tiles: the figures, and every list by name, one press away. */
+function Tile({ name, icon: Icon, second, testid, onOpen, figures, items, pick, empty }: { name: string; icon: typeof Users; second?: boolean; testid: string; onOpen: () => void; figures: ReactNode; items: { id: string; name: string; n?: number }[]; pick: (id: string) => void; empty: string }) {
+  return (
+    <div className={`mls-tile ${second ? 'mls-tile-b' : ''} flex flex-col p-5`}>
+      <Icon className="mls-art" size={120} aria-hidden="true" />
+      <button type="button" onClick={onOpen} data-testid={testid} className="mls-open block w-full text-left">
+        <span className="flex items-center gap-2 text-[17px] font-semibold">{name} <ChevronRight size={17} aria-hidden="true" /></span>
+        <span className="mt-3 flex flex-wrap gap-x-8 gap-y-2">{figures}</span>
+      </button>
+      <ul className="relative mt-4 flex flex-wrap gap-2">
+        {items.slice(0, 12).map((i) => <li key={i.id}><button type="button" onClick={() => pick(i.id)} className="mls-chip inline-flex min-h-8 items-center gap-2 rounded-full px-3 text-[13px] font-medium">{i.name}{i.n !== undefined && <span className="tabular-nums text-white/80">{i.n}</span>}</button></li>)}
+        {items.length > 12 && <li className="self-center text-[13px] text-white/85">+{items.length - 12} more</li>}
+        {!items.length && <li className="text-[13px] text-white/85">{empty}</li>}
+      </ul>
+    </div>
   )
 }
 

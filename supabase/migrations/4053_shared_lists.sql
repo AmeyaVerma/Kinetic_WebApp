@@ -1,7 +1,8 @@
 -- 4053 (Siddharth, 30 Dec 2026): two people can keep one set of Sales and Tracker lists (Siddharth and Capt. Khurana). Whatever either changes, both have.
 -- Each person's own, never shared: Last called, Last texted, Next call and the history of calls. Remarks are each person's own too; where the pair says so the
 -- other person reads the words, without the day and without "call" or "text". The same for Tracker columns with those names (Remarks, Last called, Last texted...).
--- A customer can have several people: name, designation, phone, mail and the state of their office. A text is kept beside calls and notes.
+-- A customer can have several people: name, designation, phone, mail and the state of their office; and several office addresses. A text is kept beside calls and notes.
+-- The customer sheets of an Excel become Sales lists; what such a sheet says beside that (product, source, last meeting...) is kept in "details".
 -- Undo: 4053_undo.sql
 set local lock_timeout = '5s';
 do $g$ begin if exists (select 1 from public._functions_before where migration = 4053) then raise exception '4053 has already been run. Nothing was changed.'; end if; end $g$;
@@ -33,6 +34,10 @@ create policy my_lists_own on public.my_lists for all to authenticated
 -- the people of a customer. person, phone and email stay as the first of them.
 alter table public.my_list_customers add column people jsonb not null default '[]' check (jsonb_typeof(people) = 'array' and jsonb_array_length(people) <= 30 and length(people::text) <= 20000);
 update public.my_list_customers set people = jsonb_build_array(jsonb_build_object('name', coalesce(person, ''), 'designation', '', 'phone', coalesce(phone, ''), 'email', coalesce(email, ''), 'state', '')) where coalesce(person, phone, email) is not null;
+alter table public.my_list_customers add column offices text[] not null default '{}' check (cardinality(offices) <= 30 and length(array_to_string(offices, '')) <= 12000),
+  add column details jsonb not null default '[]' check (jsonb_typeof(details) = 'array' and jsonb_array_length(details) <= 60 and length(details::text) <= 40000);
+comment on column public.my_list_customers.offices is 'Office addresses, one entry for each.';
+comment on column public.my_list_customers.details is 'Other columns of the Excel the customer came from: [{"label": "Source", "value": "..."}].';
 create function public._my_list_first_person() returns trigger language plpgsql set search_path to 'public' as $f$
 begin
   if tg_op = 'INSERT' and new.people = '[]' then return new; end if;
@@ -202,9 +207,11 @@ create or replace function public.my_list_add_customer(p_list uuid, p jsonb) ret
 declare v uuid; v_today date := (now() at time zone 'Asia/Kolkata')::date; v_called date := nullif(p->>'last_called', '')::date; v_next date := nullif(p->>'next_call', '')::date;
 begin
   if v_called > v_today then raise exception 'The last call cannot be in the future.' using errcode = 'check_violation'; end if;
-  insert into public.my_list_customers (list_id, company, people, lanes)
+  insert into public.my_list_customers (list_id, company, people, offices, details, lanes)
   values (p_list, btrim(p->>'company'), case when jsonb_typeof(p->'people') = 'array' then p->'people' when coalesce(nullif(btrim(p->>'person'), ''), nullif(btrim(p->>'phone'), ''), nullif(btrim(p->>'email'), '')) is null then '[]'
           else jsonb_build_array(jsonb_build_object('name', coalesce(btrim(p->>'person'), ''), 'designation', '', 'phone', coalesce(btrim(p->>'phone'), ''), 'email', coalesce(btrim(p->>'email'), ''), 'state', '')) end,
+          coalesce((select array_agg(x order by o) from jsonb_array_elements_text(case when jsonb_typeof(p->'offices') = 'array' then p->'offices' else '[]' end) with ordinality y(x, o)), '{}'),
+          case when jsonb_typeof(p->'details') = 'array' then p->'details' else '[]' end,
           coalesce((select array_agg(x) from jsonb_array_elements_text(case when jsonb_typeof(p->'lanes') = 'array' then p->'lanes' else '[]' end) x), '{}')) returning id into v;
   if v_called is not null then insert into public.my_list_remarks (customer_id, kind, on_date, body) values (v, 'Call', v_called, coalesce(btrim(p->>'remark'), ''));
   elsif btrim(coalesce(p->>'remark', '')) <> '' then insert into public.my_list_remarks (customer_id, kind, body) values (v, 'Note', btrim(p->>'remark')); end if;
@@ -212,9 +219,20 @@ begin
   return v;
 end $f$;
 
+-- one customer sheet of an Excel as a Sales list, all or nothing
+create function public.my_list_import_customers(p_name text, p_file text, p_customers jsonb) returns uuid language plpgsql security invoker set search_path to 'public' as $f$
+declare v uuid; n integer; c jsonb;
+begin
+  if jsonb_typeof(p_customers) is distinct from 'array' or jsonb_array_length(p_customers) not between 1 and 5000 then raise exception 'A list can take 1 to 5,000 customers at a time.' using errcode = 'check_violation'; end if;
+  select coalesce(max(pos), 0) + 1 into n from public.my_lists where section = 'Sales' and deleted_at is null;
+  insert into public.my_lists (section, name, file_name, colour, pos) values ('Sales', left(btrim(p_name), 80), left(p_file, 200), (n - 1) % 6, n) returning id into v;
+  for c in select x from jsonb_array_elements(p_customers) x loop perform public.my_list_add_customer(v, c); end loop;
+  return v;
+end $f$;
+
 do $p$ declare f text; begin
   foreach f in array array['_my_list_with()', 'my_list_shared_with()', '_my_list_first_person()', 'my_list_their_remarks(uuid)', '_my_list_own_column(text)', 'own_columns(public.my_lists)', '_my_list_split(uuid[], int[])', '_my_list_rows_split()', '_my_list_columns_split()',
-      'my_list_sheet(uuid)', 'my_list_cell_save(uuid, integer, text)', 'my_list_column_save(uuid, integer, text)'] loop
+      'my_list_import_customers(text, text, jsonb)', 'my_list_sheet(uuid)', 'my_list_cell_save(uuid, integer, text)', 'my_list_column_save(uuid, integer, text)'] loop
     execute format('revoke all on function public.%s from public, anon', f);
     if f !~ '(first_person|rows_split|columns_split)' then execute format('grant execute on function public.%s to authenticated', f); end if;
   end loop;
