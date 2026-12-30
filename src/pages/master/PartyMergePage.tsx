@@ -1,4 +1,5 @@
 import { useBackState } from '../../lib/backState'
+import { HeroTitle } from '../../components/ui/HeroTitle'
 import { useEffect, useState } from 'react'
 import { ArrowLeft } from 'lucide-react'
 import { Card } from '../../components/ui/Card'
@@ -176,11 +177,11 @@ export function PartyMergePage() {
 
   return (
     <div className="space-y-4">
-      <BackLink to="/master/parties" className="inline-flex items-center gap-1 text-xs font-medium text-link hover:underline"><ArrowLeft size={13} /> Parties</BackLink>
+      <HeroTitle><BackLink to="/master/parties" className="inline-flex items-center gap-1 text-xs font-medium text-link hover:underline"><ArrowLeft size={13} /> Parties</BackLink>
       <div>
         <h1 className="text-2xl font-bold">Duplicate parties</h1>
         <p className="mt-1 max-w-2xl text-sm text-muted">The system only proposes pairs. Open each pair, choose the record to keep and write the reason. Nothing is merged on its own and nothing is deleted.</p>
-      </div>
+      </div></HeroTitle>
       {!isAdmin && <p className="rounded-btn bg-surface-2 px-3 py-2 text-sm text-muted">Only an Admin, or someone an Admin has ticked, can look for and merge duplicate parties.</p>}
       {msg && <p className="rounded-btn bg-surface-2 px-3 py-2 text-xs text-body">{msg}</p>}
       {isAdmin && <ManualMerge onDone={() => void load()} />}

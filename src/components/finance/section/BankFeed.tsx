@@ -1,3 +1,4 @@
+import { LiquidBack } from '../../ui/Liquid'
 import { useBackState } from '../../../lib/backState'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
@@ -214,9 +215,8 @@ export function BankFeed() {
   return (
     <div className="space-y-4" data-testid="finance-bank-feed">
       {/* The balance band */}
-      <section className="relative overflow-hidden rounded-[14px] bg-[linear-gradient(135deg,var(--accent)_0%,color-mix(in_srgb,var(--accent)_55%,#020617)_100%)] px-6 py-6 text-white shadow-card sm:px-8">
-        <div aria-hidden="true" className="pointer-events-none absolute -right-16 -top-24 h-72 w-72 rounded-full bg-white/[0.07]" />
-        <div aria-hidden="true" className="pointer-events-none absolute -bottom-28 right-40 h-60 w-60 rounded-full bg-white/[0.05]" />
+      <section className="we-band px-6 py-6 sm:px-8">
+        <LiquidBack />
         <div className="relative flex flex-wrap items-start justify-between gap-4">
           <div className="flex items-center gap-2.5">
             <span className="grid h-9 w-9 place-items-center rounded-lg bg-white/15"><Landmark size={18} aria-hidden="true" /></span>

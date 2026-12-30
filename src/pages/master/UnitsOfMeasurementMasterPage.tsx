@@ -1,4 +1,5 @@
 import { useBackState } from '../../lib/backState'
+import { HeroTitle } from '../../components/ui/HeroTitle'
 import { useEffect, useState } from 'react'
 import { ArrowLeft, Plus } from 'lucide-react'
 import { Card } from '../../components/ui/Card'
@@ -93,7 +94,7 @@ export function UnitsOfMeasurementMasterPage() {
 
   return (
     <div className="space-y-5">
-      <div>
+      <HeroTitle><div>
         <BackLink to="/master/misc" className="inline-flex items-center gap-1.5 text-xs font-medium text-link hover:underline">
           <ArrowLeft size={13} /> Miscellaneous
         </BackLink>
@@ -112,7 +113,7 @@ export function UnitsOfMeasurementMasterPage() {
             </Button>
           )}
         </div>
-      </div>
+      </div></HeroTitle>
 
       {isAdmin && adding && (
         <Card className="p-4">

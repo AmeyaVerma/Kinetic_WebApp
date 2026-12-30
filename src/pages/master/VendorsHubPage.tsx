@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { HeroTitle } from '../../components/ui/HeroTitle'
 import { Link } from 'react-router-dom'
 import { ArrowLeft, ChevronRight, Warehouse, Container, UserCheck, Truck, Ship, Wrench } from 'lucide-react'
 import { Card } from '../../components/ui/Card'
@@ -106,7 +107,7 @@ export function VendorsHubPage() {
 
   return (
     <div className="space-y-5">
-      <BackLink to="/master" className="inline-flex items-center gap-1.5 text-sm text-link hover:underline">
+      <HeroTitle><BackLink to="/master" className="inline-flex items-center gap-1.5 text-sm text-link hover:underline">
         <ArrowLeft size={14} /> Back to Master Data
       </BackLink>
 
@@ -117,7 +118,7 @@ export function VendorsHubPage() {
           only — terms, rates and credit stay inside each company and are never visible to the
           other.
         </p>
-      </div>
+      </div></HeroTitle>
 
       {totalFlagged > 0 && (
         <div className="rounded-card border border-line bg-surface-2 px-4 py-3 text-xs text-muted">

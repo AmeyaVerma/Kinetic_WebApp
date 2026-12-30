@@ -1,5 +1,5 @@
 Software and fonts of others used in this app, with their licences.
-The Inter files in /fonts, used in PDFs, and the Inter Display file of the sign-in pages are under the same SIL Open Font License as @fontsource/inter below.
+The Inter files in /fonts, used in PDFs, and the Inter Display file of the sign-in pages are under the same SIL Open Font License as @fontsource/inter below. So are the Geist files used in the app: Copyright 2024 The Geist Project Authors (https://github.com/vercel/geist-font.git).
 
 ================================================================================
 @babel/runtime@7.29.10 (MIT)

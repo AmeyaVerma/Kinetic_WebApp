@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { HeroTitle } from '../../components/ui/HeroTitle'
 import { MasterDeleteButton } from '../../components/masters/MasterDeleteButton'
 import { useParams, useNavigate } from 'react-router-dom'
 import { ArrowLeft, Plus } from 'lucide-react'
@@ -119,7 +120,7 @@ export function SeaPortDetailPage() {
 
   return (
     <SaveScope className="space-y-5">
-      <div>
+      <HeroTitle><div>
         <BackLink to="/master/ports/sea-ports" className="inline-flex items-center gap-1.5 text-xs font-medium text-link hover:underline">
           <ArrowLeft size={13} /> Sea Ports with Terminals
         </BackLink>
@@ -129,7 +130,7 @@ export function SeaPortDetailPage() {
         {!isAdmin && (
           <p className="mt-1 text-xs text-muted">Fields are read-only here — only an Admin can edit port details.</p>
         )}
-      </div>
+      </div></HeroTitle>
 
       <Card className="p-5">
         <div className="space-y-5">

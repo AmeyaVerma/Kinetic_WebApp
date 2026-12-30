@@ -1,3 +1,4 @@
+import { setPageActions } from '../../lib/pageActions'
 import { LiquidBack } from '../ui/Liquid'
 import '../rks-booking/top.css'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
@@ -68,6 +69,7 @@ export function KlBookingTop({ booking: b, glance: g, status, statusWaiting, onH
           <KycBadge partyId={b.bookingPartyId && /^[0-9a-f-]{36}$/i.test(b.bookingPartyId) ? b.bookingPartyId : null} name={b.bookingPartyName} />
         </div>
         <div className="ml-auto flex flex-wrap items-center gap-2 max-sm:ml-0 max-sm:w-full">
+          <div ref={setPageActions} className="contents" />{/* Excel and PDF: beside the booking's own buttons, not in a row of their own */}
           {edit.editing ? <KlEditButtons /> : (
             <>
               <MoreMenu items={more.filter((m) => m.show !== false)} plain />

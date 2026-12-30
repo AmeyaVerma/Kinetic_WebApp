@@ -1,4 +1,5 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
+import { HeroTitle } from '../ui/HeroTitle'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { hideMoneyDiffs } from '../../lib/moneyRedact'
 import { StatementsPanel } from '../../pages/soa/Statements'
@@ -50,7 +51,7 @@ const PAGE = 20
  * An agent's detail (RKS Phase 7), built like the Customers detail: a header with four figures, then short tabs that each load
  * only when opened. Who sees what is enforced by the database; the tabs hidden here are only a convenience.
  */
-export function RksAgentDetail({ agent, onChanged, onDeleted, initialTab }: { agent: AgentRow; onChanged: () => void; onDeleted: () => void; initialTab?: string }) {
+export function RksAgentDetail({ agent, onChanged, onDeleted, initialTab, backLink }: { backLink?: ReactNode; agent: AgentRow; onChanged: () => void; onDeleted: () => void; initialTab?: string }) {
   // Part E (final decisions): RKS gets six tabs (Overview, Contacts, Bookings, Money, Documents, History); Kinetic keeps its ten
   const rksFinal = useFfKind() === 'rks' // KR4: RKS and Kinetic
   const klParty = useCompanyKind() === 'kinetic' // Kinetic keeps 'Linked party' for its NVOCC agents
@@ -140,10 +141,10 @@ export function RksAgentDetail({ agent, onChanged, onDeleted, initialTab }: { ag
 
   return (
     <Card className="space-y-5 p-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
+      <HeroTitle>{backLink}<div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <div className="flex flex-wrap items-center gap-3">
-            <h2 className="text-xl font-bold text-text">{agent.name}</h2>
+            <h1 className="text-xl font-bold text-text">{agent.name}</h1>
             <Badge tone={TONE[st]} label={st} />
           </div>
           <p className="mt-1 text-sm text-muted">{[agent.country, agent.code && `Code ${agent.code}`].filter(Boolean).join(' · ') || 'No country or code yet'}</p>
@@ -154,7 +155,7 @@ export function RksAgentDetail({ agent, onChanged, onDeleted, initialTab }: { ag
             <Button size="sm" onClick={() => navigate(`/freight?newAgent=${agent.id}`)}><Plus size={13} /> New booking with this agent</Button>
           </div>
         )}
-      </div>
+      </div></HeroTitle>
 
       {!financeOnly && (
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">

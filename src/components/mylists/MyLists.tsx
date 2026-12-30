@@ -1,3 +1,4 @@
+import { LiquidBack } from '../ui/Liquid'
 import './mylists.css'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { ChevronRight, ContactRound, FileSpreadsheet, PhoneCall, Plus, Table2, Users } from 'lucide-react'
@@ -149,7 +150,8 @@ export function MyLists({ place, go }: { place: Place; go: (p: Partial<Place>) =
 /** One of the two tiles: the figures, and every list by name, one press away. */
 function Tile({ name, icon: Icon, second, testid, onOpen, figures, items, pick, empty }: { name: string; icon: typeof Users; second?: boolean; testid: string; onOpen: () => void; figures: ReactNode; items: { id: string; name: string; n?: number }[]; pick: (id: string) => void; empty: string }) {
   return (
-    <div className={`mls-tile ${second ? 'mls-tile-b' : ''} flex flex-col p-5`}>
+    <div className={`mls-tile we-band ${second ? 'mls-tile-b' : ''} flex flex-col p-5`}>
+      <LiquidBack />
       <Icon className="mls-art" size={120} aria-hidden="true" />
       <button type="button" onClick={onOpen} data-testid={testid} className="mls-open block w-full text-left">
         <span className="flex items-center gap-2 text-[17px] font-semibold">{name} <ChevronRight size={17} aria-hidden="true" /></span>

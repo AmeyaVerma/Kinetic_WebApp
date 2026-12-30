@@ -1,4 +1,5 @@
 import { istDay } from '../../lib/dates'
+import { HeroTitle } from '../../components/ui/HeroTitle'
 import { useBackState } from '../../lib/backState'
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
@@ -224,7 +225,7 @@ export function VendorGroupMasterPage({ config }: { config: GroupMasterConfig })
 
   return (
     <SaveScope className="space-y-5">
-      <Link
+      <HeroTitle><Link
         to={config.backTo ?? '/master'}
         className="inline-flex items-center gap-1.5 text-sm text-link hover:underline"
       >
@@ -240,7 +241,7 @@ export function VendorGroupMasterPage({ config }: { config: GroupMasterConfig })
         <Button size="sm" onClick={() => setAdding((v) => !v)}>
           <Plus size={14} /> {adding ? 'Close' : 'Add'}
         </Button>
-      </div>
+      </div></HeroTitle>
       {adding && (
         <Card className="grid grid-cols-1 gap-3 p-4 sm:grid-cols-4">
           <label className="text-xs text-muted sm:col-span-2">Name<TextInput className="mt-1" value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} /></label>

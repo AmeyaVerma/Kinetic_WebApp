@@ -1,4 +1,5 @@
 import { useBackState } from '../lib/backState'
+import { HeroTitle } from '../components/ui/HeroTitle'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowLeft, Clock, RefreshCw } from 'lucide-react'
@@ -60,7 +61,7 @@ export function AgeingPage({ embedded = false }: { embedded?: boolean } = {}) {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
+      <HeroTitle off={embedded}><div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           {!embedded && <BackLink to="/accounts" className="mb-2 inline-flex items-center gap-1 text-xs text-muted hover:text-heading"><ArrowLeft size={12} /> Invoicing</BackLink>}
           {!embedded && <h1 className="text-2xl font-bold">Receipts and ageing</h1>}
@@ -76,7 +77,7 @@ export function AgeingPage({ embedded = false }: { embedded?: boolean } = {}) {
           {isAdmin && <label className="flex items-center gap-1.5 text-xs text-muted"><input type="checkbox" checked={showTest} onChange={(e) => setShowTest(e.target.checked)} className="accent-acc" /> Show test invoices</label>}
           <Button variant="ghost" size="sm" onClick={() => void load()}><RefreshCw size={14} /> Refresh</Button>
         </div>
-      </div>
+      </div></HeroTitle>
       {err && <p className="text-sm text-accent-coral">{err}</p>}
       {rows === null ? <Loading /> : rows.length === 0 ? (
         <Card className="p-8 text-center"><p className="text-sm text-heading">Nothing is owed on any Tax Invoice.</p><p className="mt-1 text-xs text-muted">When a Tax Invoice is raised and not fully paid, it appears here with its age.</p></Card>

@@ -1,3 +1,4 @@
+import { setPageActions } from '../../lib/pageActions'
 import { LiquidBack } from '../ui/Liquid'
 import { LifecycleVesselLine } from '../ff/LifecycleVesselLine'
 import './top.css'
@@ -68,6 +69,7 @@ export function BookingTop({ shipment: f, steps, glance: g, risk, more, below, n
           <KycBadge partyId={f.bookingPartyId ?? (f.customerId && /^[0-9a-f-]{36}$/i.test(f.customerId) ? f.customerId : null)} name={f.customerName} />
         </div>
         <div className="ml-auto flex flex-wrap items-center gap-2 max-sm:ml-0 max-sm:w-full">
+          <div ref={setPageActions} className="contents" />{/* Excel and PDF: beside the booking's own buttons, not in a row of their own */}
           {c.editing ? (
             <>
               <button type="button" className="bk-btn" onClick={c.cancel}>Cancel</button>

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { HeroTitle } from '../../components/ui/HeroTitle'
 import { ArrowLeft, Info } from 'lucide-react'
 import { Card } from '../../components/ui/Card'
 import { Button } from '../../components/ui/Button'
@@ -110,7 +111,7 @@ export function DocumentFeesMasterPage() {
 
   return (
     <div className="space-y-5">
-      <BackLink to="/master" className="inline-flex items-center gap-1.5 text-sm text-link hover:underline">
+      <HeroTitle><BackLink to="/master" className="inline-flex items-center gap-1.5 text-sm text-link hover:underline">
         <ArrowLeft size={14} /> Back to Master Data
       </BackLink>
 
@@ -121,7 +122,7 @@ export function DocumentFeesMasterPage() {
           What each document costs when a customer requests it. The portal&rsquo;s release flow
           raises a separate invoice per document, and this is where that amount comes from.
         </p>
-      </div>
+      </div></HeroTitle>
 
       <div className="flex items-start gap-2 rounded-card border border-line bg-surface-2 px-4 py-3 text-xs text-muted">
         <Info size={14} className="mt-0.5 shrink-0" />

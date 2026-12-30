@@ -1,4 +1,5 @@
 import { istDay } from '../lib/dates'
+import { HeroTitle } from '../components/ui/HeroTitle'
 import { useBackState } from '../lib/backState'
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
@@ -67,13 +68,13 @@ export function RateCardsPage() {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <HeroTitle><div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold">Rate cards</h1>
           <p className="mt-1 text-sm text-muted">Buy and sell tariffs by lane. A matching card prefills a quotation line.</p>
         </div>
         {!rksLook(kind) && <Link to="/freight/quotations" className="text-xs font-medium text-link hover:underline">Quotations →</Link>}
-      </div>
+      </div></HeroTitle>
       <Card className="p-5">
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           <Field label="Side"><Select value={side} onChange={(e) => setSide(e.target.value as 'buy' | 'sell')}><option value="buy">Buy (vendor)</option><option value="sell">Sell (customer)</option></Select></Field>

@@ -1,4 +1,5 @@
 import { useBackState } from '../../lib/backState'
+import { HeroTitle } from '../../components/ui/HeroTitle'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { ArrowLeft, Plus, Warehouse } from 'lucide-react'
@@ -49,7 +50,7 @@ export function IcdsMasterPage() {
 
   return (
     <div className="space-y-5">
-      <div>
+      <HeroTitle><div>
         <BackLink to="/master/ports" className="inline-flex items-center gap-1.5 text-xs font-medium text-link hover:underline">
           <ArrowLeft size={13} /> Ports / ICDs / Terminals
         </BackLink>
@@ -63,7 +64,7 @@ export function IcdsMasterPage() {
             <Button size="sm"><Plus size={13} /> Add ICD</Button>
           </Link>
         </div>
-      </div>
+      </div></HeroTitle>
 
       <Card className="overflow-hidden">
         <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-2.5">

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { HeroTitle } from '../../components/ui/HeroTitle'
 import { ArrowLeft } from 'lucide-react'
 import { Card } from '../../components/ui/Card'
 import { Button } from '../../components/ui/Button'
@@ -88,8 +89,8 @@ export function ImportPage() {
 
   return (
     <div className="space-y-5">
-      <BackLink to="/master/parties" className="inline-flex items-center gap-1.5 text-xs font-medium text-link hover:underline"><ArrowLeft size={13} /> Master data</BackLink>
-      <h1 className="text-2xl font-bold">Import from Excel</h1>
+      <HeroTitle><BackLink to="/master/parties" className="inline-flex items-center gap-1.5 text-xs font-medium text-link hover:underline"><ArrowLeft size={13} /> Master data</BackLink>
+      <h1 className="text-2xl font-bold">Import from Excel</h1></HeroTitle>
       <Card className="space-y-4 p-5">
         <div className="flex flex-wrap items-end gap-3">
           <label className="text-[11px] font-semibold text-muted">What to import

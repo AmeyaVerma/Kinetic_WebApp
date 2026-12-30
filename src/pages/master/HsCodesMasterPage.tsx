@@ -1,4 +1,5 @@
 import { useBackState } from '../../lib/backState'
+import { HeroTitle } from '../../components/ui/HeroTitle'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, Download, Info, Search } from 'lucide-react'
 import { Card } from '../../components/ui/Card'
@@ -190,7 +191,7 @@ export function HsCodesMasterPage() {
 
   return (
     <div className="space-y-5">
-      <BackLink to="/master" className="inline-flex items-center gap-1.5 text-sm text-link hover:underline">
+      <HeroTitle><BackLink to="/master" className="inline-flex items-center gap-1.5 text-sm text-link hover:underline">
         <ArrowLeft size={14} /> Back to Master Data
       </BackLink>
 
@@ -208,7 +209,7 @@ export function HsCodesMasterPage() {
             <Download size={14} /> {empty ? 'Load from reference file' : 'Re-sync from reference file'}
           </Button>
         )}
-      </div>
+      </div></HeroTitle>
 
       {importing && (
         <div className="rounded-card border border-line bg-surface-2 px-4 py-3 text-sm">

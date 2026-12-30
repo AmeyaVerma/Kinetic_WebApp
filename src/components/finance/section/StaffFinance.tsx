@@ -1,3 +1,4 @@
+import { LiquidBack } from '../../ui/Liquid'
 import { ProfitCards } from '../../profit/ProfitCards'
 import { useBackState } from '../../../lib/backState'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
@@ -217,9 +218,8 @@ export function FinanceOverview() {
   return (
     <div className="space-y-4" data-testid="finance-money-overview">
       {/* the band: where the money stands right now */}
-      <section className="relative overflow-hidden rounded-[16px] bg-[linear-gradient(135deg,var(--accent)_0%,color-mix(in_srgb,var(--accent)_52%,#020617)_100%)] px-6 py-6 text-white shadow-card sm:px-8">
-        <div aria-hidden="true" className="pointer-events-none absolute -right-20 -top-24 h-72 w-72 rounded-full bg-white/[0.07]" />
-        <div aria-hidden="true" className="pointer-events-none absolute -bottom-32 right-44 h-64 w-64 rounded-full bg-white/[0.05]" />
+      <section className="we-band px-6 py-6 sm:px-8">
+        <LiquidBack />
         <div className="relative flex flex-wrap items-center justify-between gap-3">
           <p className="text-[12.5px] font-medium text-white/80">Where the money stands today</p>
           <span className="rounded-full bg-white/15 px-3 py-1 text-[11.5px] font-medium">{seeSales ? `${sl?.length ?? 0} invoices and ${bl?.length ?? 0} bills this financial year` : 'Open balances, all dates'}</span>

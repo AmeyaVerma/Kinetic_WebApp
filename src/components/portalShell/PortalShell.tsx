@@ -1,3 +1,4 @@
+import { LiquidBack } from '../ui/Liquid'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, NavLink, useLocation } from 'react-router-dom'
 import { Bell, LogOut } from 'lucide-react'
@@ -98,7 +99,7 @@ export function PortalShell({ company, portal, partyName, userName, menu, onSign
             <div className="flex min-w-0 items-center gap-3">
               <NavLink to={items[0]?.to ?? '/'} aria-label={`${site.name}, ${items[0]?.label ?? 'Home'}`} className="shrink-0">
                 {company === 'rks' ? <RksGlassLogo className="h-[22px] w-auto lg:h-6" />
-                  : company === 'kinetic' ? <img src="/brand/kinetic-line-light.webp" width={800} height={105} alt={site.name} draggable={false} className="kl-topnav-logo h-[20px] w-auto lg:h-[26px]" />
+                  : company === 'kinetic' ? <><img src="/brand/kinetic-line-light.webp" width={800} height={105} alt={site.name} draggable={false} className="kl-topnav-logo hidden h-[20px] dark:block w-auto lg:h-[26px]" /><img src="/brand/kinetic-line.webp" width={800} height={105} alt={site.name} draggable={false} className="kl-topnav-logo h-[20px] w-auto dark:hidden lg:h-[26px]" /></>
                   : <span className="text-[14px] font-bold">{site.name}</span>}
               </NavLink>
               <span className={`whitespace-nowrap border-l border-white/25 pl-3 text-[13px] font-medium text-white/80 ${company === 'kinetic' ? 'max-sm:hidden' : ''}`}>{portalName}</span>
@@ -120,7 +121,7 @@ export function PortalShell({ company, portal, partyName, userName, menu, onSign
         </div>
         <section className="rks-hero" aria-label="Page title" style={{ marginTop: -barH, paddingTop: barH }}>
           {company === 'rks' && <RksHeroArt />}{company === 'kinetic' && <KineticHeroArt />}
-          <div ref={setHeroEl} className="rks-hero-slot" />
+          <div className="we-hero"><LiquidBack /><div ref={setHeroEl} className="rks-hero-slot" /></div>
         </section>
         <HeroSlotContext.Provider value={heroEl}>
           <main id="page" tabIndex={-1} style={{ outline: 'none' }} className={fullWidthShell(company) ? 'app-main w-full min-w-0 flex-1 pb-6 pt-5 lg:pt-6' : 'mx-auto w-full max-w-[1480px] flex-1 px-4 pb-6 pt-5 lg:p-page lg:pt-6'}>

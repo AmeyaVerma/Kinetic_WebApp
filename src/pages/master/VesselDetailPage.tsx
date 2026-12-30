@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { HeroTitle } from '../../components/ui/HeroTitle'
 import { isUuid } from '../../lib/uuid'
 import { useParams, useNavigate } from 'react-router-dom'
 import { ArrowLeft } from 'lucide-react'
@@ -109,7 +110,7 @@ export function VesselDetailPage() {
 
   return (
     <SaveScope className="space-y-5">
-      <div>
+      <HeroTitle><div>
         <BackLink to="/master/vessels" className="inline-flex items-center gap-1.5 text-xs font-medium text-link hover:underline">
           <ArrowLeft size={13} /> Vessels
         </BackLink>
@@ -121,7 +122,7 @@ export function VesselDetailPage() {
           <p className="mt-1 text-xs text-muted">Fields are read-only here. Ask an Admin to tick Vessels and voyages for you to edit vessel details.</p>
         )}
         <div className="mt-2"><MasterDeleteButton table="vessels" id={vessel.id} name={vessel.name} onDone={() => navigate('/master/vessels')} /></div>
-      </div>
+      </div></HeroTitle>
 
       <Card className="p-5">
         <div className="space-y-5">

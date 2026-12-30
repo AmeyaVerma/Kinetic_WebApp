@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { HeroTitle } from '../../components/ui/HeroTitle'
 import { useParams, Link } from 'react-router-dom'
 import { ArrowLeft } from 'lucide-react'
 import { Card } from '../../components/ui/Card'
@@ -43,7 +44,7 @@ export function ContainerDetailPage() {
 
   return (
     <SaveScope className="space-y-5">
-      <div>
+      <HeroTitle><div>
         <BackLink to="/master/containers/fleet" className="inline-flex items-center gap-1.5 text-xs font-medium text-link hover:underline">
           <ArrowLeft size={13} /> Container
         </BackLink>
@@ -62,7 +63,7 @@ export function ContainerDetailPage() {
         {!isAdmin && (
           <p className="mt-1 text-xs text-muted">Fields are read-only here — only an Admin can edit container details.</p>
         )}
-      </div>
+      </div></HeroTitle>
 
       <Card className="p-5">
         <OverviewTab container={container} isAdmin={isAdmin} actor={user?.name ?? 'Admin'} />

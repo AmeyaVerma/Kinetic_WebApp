@@ -1,4 +1,5 @@
 import { useBackState } from '../../lib/backState'
+import { HeroTitle } from '../../components/ui/HeroTitle'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { MasterDeleteButton } from '../../components/masters/MasterDeleteButton'
 import { ArrowLeft } from 'lucide-react'
@@ -116,12 +117,12 @@ export function InvoiceItemsMasterPage() {
 
   return (
     <SaveScope className="space-y-5">
-      <div>
+      <HeroTitle><div>
         <BackLink to="/master" className="inline-flex items-center gap-1.5 text-xs font-medium text-link hover:underline"><ArrowLeft size={13} /> Master Data</BackLink>
         <h1 className="mt-2 text-2xl font-bold">Invoicing · Invoice Items</h1>
           <MasterTableExcel title={"Invoice items"} table={'invoice_items'} className="mt-2" />
         <p className="mt-1 text-sm text-muted">The items every invoice line is picked from. Each company has its own list: RKS's was loaded from the workbook (ocean freight 5% GST, everything else 18%); Kinetic's comes from its own Zoho. {!isAdmin && 'Only an Admin can change a GST rate.'}</p>
-      </div>
+      </div></HeroTitle>
       <div className="flex flex-wrap items-center gap-2">
         {tab('all', 'All items')}{tab('goods', 'Goods or retail to review')}{tab('nosac', 'No SAC/HSN')}{tab('differs', 'Tax differs from Zoho')}{tab('ocean', 'Ocean freight')}{!rksList && tab('nokinetic', 'Not from Zoho')}
       </div>

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { HeroTitle } from '../../components/ui/HeroTitle'
 import { Link } from 'react-router-dom'
 import { ArrowLeft } from 'lucide-react'
 import { Card } from '../../components/ui/Card'
@@ -35,7 +36,7 @@ export function ContainerPositionReportPage() {
 
   return (
     <div className="space-y-5">
-      <div>
+      <HeroTitle><div>
         <BackLink to="/mnr" className="inline-flex items-center gap-1.5 text-xs font-medium text-link hover:underline">
           <ArrowLeft size={13} /> MNR
         </BackLink>
@@ -48,7 +49,7 @@ export function ContainerPositionReportPage() {
           </div>
           <CsvButton filename="container-position-report" rows={csvRows} />
         </div>
-      </div>
+      </div></HeroTitle>
 
       {fleet?.error && <p role="alert" className="text-sm text-accent-coral">The fleet could not be read: {fleet.error}</p>}
       {fleet && !fleet.error && (

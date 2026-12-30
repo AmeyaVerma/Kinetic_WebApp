@@ -1,4 +1,5 @@
 import { useBackState } from '../../lib/backState'
+import { HeroTitle } from '../../components/ui/HeroTitle'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowLeft, Plus } from 'lucide-react'
@@ -117,7 +118,7 @@ export function ContactMasterPage({
 
   return (
     <div className="space-y-4">
-      <div>
+      <HeroTitle><div>
         <Link
           to={backTo}
           className="inline-flex items-center gap-1 text-xs text-muted hover:text-ink"
@@ -127,7 +128,7 @@ export function ContactMasterPage({
         <h1 className="mt-1 text-2xl font-bold">{title}</h1>
           <MasterTableExcel title={title} table={table} className="mt-2" />
         <p className="text-sm text-muted">{description}</p>
-      </div>
+      </div></HeroTitle>
 
       <div className="flex flex-wrap items-center gap-2">
         <TextInput

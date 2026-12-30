@@ -1,4 +1,5 @@
 import { useBackState } from '../../lib/backState'
+import { HeroTitle } from '../../components/ui/HeroTitle'
 import { RowOpen } from '../../components/ui/RowOpen'
 import { useEffect, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -65,7 +66,7 @@ export function ContainersMasterPage() {
 
   return (
     <div className="space-y-5">
-      <div className="flex items-start justify-between gap-3">
+      <HeroTitle><div className="flex items-start justify-between gap-3">
         <div>
           <BackLink to="/master/containers" className="inline-flex items-center gap-1.5 text-xs font-medium text-link hover:underline">
             <ArrowLeft size={13} /> Containers
@@ -73,7 +74,7 @@ export function ContainersMasterPage() {
           <h1 className="mt-2 text-2xl font-bold">Container</h1>
           <p className="mt-1 text-sm text-muted">The physical container fleet Kinetic owns/operates.</p>
         </div>
-      </div>
+      </div></HeroTitle>
 
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
         <StatKpi label="Total Containers" value={kpis.total} icon={<ContainerIcon size={17} />} tint="#ECFDF5" color="#10B981" />
