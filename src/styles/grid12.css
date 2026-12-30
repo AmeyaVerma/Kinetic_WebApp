@@ -1,0 +1,27 @@
+/* The 12-column grid of Home, the MD view, Finance and a booking's or job order's Overview, all three companies (siddharth, 30 Dec; kr/126).
+   Cards take 3, 4, 6, 8 or 12 of the 12 columns and every gap is 16 px (gap-4). Rows of equal cards may use Tailwind's grid-cols-2, 3
+   or 4 with gap-4: with the same gap their edges fall on the same 12 columns. These classes are for the other rows.
+   Below the width named, the row keeps the columns its own classes give it (one on a phone). A card alone in its row takes all 12. */
+:is(.g12-84, .g12-48, .g12-66, .g12-fit) { gap: 16px; }
+:is(.g12-84, .g12-48, .g12-66, .g12-fit) > * { min-width: 0; }
+@media (min-width: 768px) {
+  .g12-48:has(> :nth-child(2)) { grid-template-columns: repeat(12, minmax(0, 1fr)); }
+  .g12-48:has(> :nth-child(2)) > :first-child { grid-column: span 4; }
+  .g12-48:has(> :nth-child(2)) > :nth-child(2) { grid-column: span 8; }
+}
+@media (min-width: 1024px) {
+  /* two beside each other; a last odd one takes the whole row */
+  .g12-66:has(> :nth-child(2)) { grid-template-columns: repeat(12, minmax(0, 1fr)); }
+  .g12-66:has(> :nth-child(2)) > * { grid-column: span 6; }
+  .g12-66:has(> :nth-child(2)) > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+  /* as many as there are: 2 = 6 each, 3 = 4 each, 4 = 3 each, more = 4 each */
+  .g12-fit:has(> :nth-child(2)) { grid-template-columns: repeat(12, minmax(0, 1fr)); }
+  .g12-fit:has(> :nth-child(2)) > * { grid-column: span 4; }
+  .g12-fit:has(> :nth-child(2):last-child) > * { grid-column: span 6; }
+  .g12-fit:has(> :nth-child(4):last-child) > * { grid-column: span 3; }
+}
+@media (min-width: 1280px) {
+  .g12-84:has(> :nth-child(2)) { grid-template-columns: repeat(12, minmax(0, 1fr)); }
+  .g12-84:has(> :nth-child(2)) > :first-child { grid-column: span 8; }
+  .g12-84:has(> :nth-child(2)) > :nth-child(2) { grid-column: span 4; }
+}

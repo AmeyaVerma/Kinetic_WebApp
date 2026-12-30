@@ -2,6 +2,16 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 31 Dec 2026: One 12-column grid on Home, the MD view, Finance and a booking's Overview
+
+Built in Kin/Rks Dev (`kr/126`). RKS, Kinetic and Fedrex, every user.
+
+- **126** On these four pages every card now takes 3, 4, 6, 8 or 12 of 12 columns and every gap between cards is 16 px, so the edges line up from the top of the page to the bottom. On a phone it is one column, as before. Finance shows its Zoho, bank and year-end checks two beside each other instead of six rows, and "Bank lines to match" no longer stands alone. The cards at the top of a booking's Overview are equally tall, and on a Kinetic NVOCC booking What is left, Papers and Rates stand beside each other, as at RKS. At Fedrex the same goes for Home, Finance and a job order's Overview and Documents. No card, figure or button was added or taken away.
+
+**Live steps:** website only.
+
+**Roll back:** revert the merge commit of `kr/126`.
+
 ## 31 Dec 2026: Fedrex: TDS declaration rules, per TEU, IGST outside Maharashtra
 
 Built in Fedrex Dev (`fr/022`, `fr/023` on top). Fedrex only; Kinetic and RKS unchanged.

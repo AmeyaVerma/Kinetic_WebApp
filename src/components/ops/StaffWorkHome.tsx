@@ -201,7 +201,7 @@ export function StaffWorkHome({ cards, kl }: { cards: HomeCards; kl?: { actions:
       {(err || dos.err || nv.err) && <p className="ops-err" role="alert">{err || dos.err || nv.err}</p>}
       <DocDropCard />
       {ready && !whole && <p className="px-1 text-[13px] text-text-muted" role="status">Some of the work could not be read yet, so this list may be short. Reload to try again.</p>}
-      <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+      <div className="g12-84 grid grid-cols-1 items-start">
         <Card title={<span className="inline-flex items-center gap-2.5">My work today, most urgent first{ready && <span className="rkc-pill rkc-count">{staying.length}</span>}</span>}>
           {!ready ? <div className="space-y-3 border-t border-border p-5" aria-busy="true">{[1, 2, 3, 4, 5].map((i) => <span key={i} className="shimmer block h-12 rounded-chip" />)}</div>
             : calm ? <AllDoneShip still={!sail.current.on} />

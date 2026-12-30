@@ -34,8 +34,8 @@ export function OverviewTab({ jo, cs, steps, invoices, bills, files, admin, go }
   const received = issued.reduce((s, i) => s + i.paid_amount, 0)
   const doWarn = jo.do_validity && !cs.every((c) => c.cfs_out_date) ? Math.round((Date.parse(jo.do_validity) - Date.parse(today)) / 86400000) : null
   return (
-    <div className="grid items-start gap-5 xl:grid-cols-[1.3fr_1fr]">
-      <div className="space-y-5">
+    <div className="g12-84 grid items-start">
+      <div className="space-y-4">
         <Card title="Next step">
           {nx ? (<>
             <div className="flex flex-wrap items-start justify-between gap-3">
@@ -63,7 +63,7 @@ export function OverviewTab({ jo, cs, steps, invoices, bills, files, admin, go }
           {doWarn !== null && doWarn <= 2 && <p className="mt-3 text-[13px] font-medium text-er">DO {doWarn < 0 ? `expired ${-doWarn} day(s) ago` : doWarn === 0 ? 'ends today' : `ends in ${doWarn} day(s)`} and boxes are still in the CFS.</p>}
         </Card>
       </div>
-      <div className="space-y-5">
+      <div className="space-y-4">
         <Card title="Parties">
           <div className="grid grid-cols-2 gap-x-5 gap-y-4">
             <Fact l="Customer (job order)" v={jo.customer_name} /><Fact l="Consignee" v={jo.consignee} /><Fact l="CHA" v={jo.cha} /><Fact l="Shipper" v={jo.shipper} />

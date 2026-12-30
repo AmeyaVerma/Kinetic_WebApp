@@ -199,5 +199,5 @@ export function FxMeters({ items, empty }: { items: Meter[]; empty: string }) {
 export function FxHeroFigures({ children }: { children: ReactNode[] }) {
   const items = children.filter(Boolean)
   if (!items.length) return null
-  return <InHero><div className={`rks-hero-kpis m-stagger grid grid-cols-2 gap-3 ${items.length >= 4 ? 'xl:grid-cols-4' : 'lg:grid-cols-3'}`} style={{ ['--m-step' as string]: '40ms' } as CSSProperties} data-testid="fx-hero-figures">{items}</div></InHero>
+  return <InHero><div className={`rks-hero-kpis m-stagger grid grid-cols-2 gap-4 ${items.length >= 4 ? 'xl:grid-cols-4' : 'lg:grid-cols-3'}`} style={{ ['--m-step' as string]: '40ms' } as CSSProperties} data-testid="fx-hero-figures">{items}</div></InHero>
 }

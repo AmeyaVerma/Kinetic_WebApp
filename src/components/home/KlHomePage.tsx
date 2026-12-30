@@ -128,7 +128,7 @@ function KlOneHome({ nv, ff, actions }: { nv: KlNvoccHome; ff: FfHome; actions: 
     arriving: rows && nvPick(rows, lists.arriving15, (b) => nvArriving15(b, today)).map(weekLine), sailing: rows && nvPick(rows, lists.sailing15, (b) => nvSailing15(b, today)).map(weekLine),
     noHbl: rows ? { n: nvPick(rows, lists.nohbl, nvNoHbl).length, of: rows.filter(nvOpen).length } : undefined,
     unbilled, igm: igmPart(igm),
-    cards: <PhoneFold id="nvocc" title="NVOCC steps, fleet and cut-offs"><div className={`m-stagger sd-home-grid grid grid-cols-1 gap-3 md:grid-cols-2 ${cut ? 'xl:grid-cols-3' : ''}`}><NvStepsCard h={nv} /><FleetByPortCard h={nv} />{cut && <CutoffsCard h={nv} />}</div></PhoneFold>,
+    cards: <PhoneFold id="nvocc" title="NVOCC steps, fleet and cut-offs"><div className={`m-stagger sd-home-grid grid grid-cols-1 gap-4 md:grid-cols-2 ${cut ? 'xl:grid-cols-3' : ''}`}><NvStepsCard h={nv} /><FleetByPortCard h={nv} />{cut && <CutoffsCard h={nv} />}</div></PhoneFold>,
   }
   return <OpsHome kl={{ hero: <KlHeroFigures nv={nv} ff={ff} open={nv.bookings ? nv.bookings.rows.filter(nvOpen).length : undefined} />, actions, lead: <><AgentDueNote compact />{nv.bookings?.error && <p className="ops-err" role="alert">Could not read the NVOCC bookings: {nv.bookings.error}</p>}</>, one }} />
 }
@@ -297,7 +297,7 @@ function KlNvoccLead({ nv, ff }: { nv: KlNvoccHome; ff: FfHome }) {
   if (!nv.nvOk && !nv.fleetOk && !nv.dndOk && !lane.money) return null
   return (
     <>
-      <div className="m-stagger grid grid-cols-1 gap-3 xl:grid-cols-[1.15fr_1fr]">
+      <div className="m-stagger g12-66 grid grid-cols-1">
         <Card title="NVOCC: needs you today" right={<a className="ops-link" href="/nvocc">NVOCC bookings</a>}>
           <div data-testid="kl-home-todo"><ActionList rows={rows} empty="Nothing on the NVOCC side needs you today." /></div>
           {(lane.docs || lane.box) && noEta.length > 0 && <div className="px-4 pb-3"><NoEtaNote ships={noEta} one="NVOCC booking" to={(s) => `/nvocc/${encodeURIComponent(s.ref)}?tab=shipment`} /></div>}
@@ -305,7 +305,7 @@ function KlNvoccLead({ nv, ff }: { nv: KlNvoccHome; ff: FfHome }) {
         <Arriving nv={nv} ff={ff} />
       </div>
       {((nv.nvOk && lane.docs) || (nv.fleetOk && lane.box)) && <PhoneFold id="nvocc" title="NVOCC steps, fleet and cut-offs">
-      <div className={`m-stagger sd-home-grid grid grid-cols-1 gap-3 ${[nv.nvOk && lane.docs, nv.fleetOk && lane.box, nv.nvOk && lane.docs].filter(Boolean).length === 3 ? 'md:grid-cols-2 xl:grid-cols-3' : 'xl:grid-cols-2'}`}>
+      <div className={`m-stagger sd-home-grid grid grid-cols-1 gap-4 ${[nv.nvOk && lane.docs, nv.fleetOk && lane.box, nv.nvOk && lane.docs].filter(Boolean).length === 3 ? 'md:grid-cols-2 xl:grid-cols-3' : 'xl:grid-cols-2'}`}>
         {nv.nvOk && lane.docs && <NvStepsCard h={nv} />}
         {nv.fleetOk && lane.box && <FleetByPortCard h={nv} />}
         {nv.nvOk && lane.docs && <CutoffsCard h={nv} />}
@@ -387,18 +387,18 @@ function StaffHome({ nv, ff }: { nv: KlNvoccHome; ff: FfHome }) {
   const mine = useMemo(() => approvals.filter((a) => a.status === 'Pending' && !!user?.name && a.requestedBy === user.name).length, [approvals, user?.name])
   return (
     <>
-      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
         <BookingTiles nv={nv} ff={ff} />
         <Stat label="My requests" value={read ? mine : undefined} note="Waiting for an Admin" to="/my-requests" />
       </div>
-      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
         <BoxTiles nv={nv} ff={ff} />
       </div>
 
-      <div className="grid grid-cols-1 gap-3 xl:grid-cols-[1.4fr_1fr]">
+      <div className="g12-84 grid grid-cols-1">
         {/* one list: the RKS My day items and, with the NVOCC tick, each open NVOCC booking's next step */}
         <MyDay extra={nv.ready ? nv.myDay : null} />
-        <div className="space-y-3">
+        <div className="space-y-4">
           <Arriving nv={nv} ff={ff} />
           {/* Access plan 22 Dec: "Recently opened" removed from Kinetic Home */}
         </div>
