@@ -21,8 +21,8 @@ const Fact = ({ l, v }: { l: string; v: ReactNode }) => (
 
 // ------------------------------------------------------------------------------------------------------------------ Overview
 /** Overview (RKS OverviewCards): next step with its due date, containers and free days, documents count, parties, vessel, money (Admin). */
-export function OverviewTab({ jo, cs, steps, invoices, bills, files, admin, go }: {
-  jo: JobOrder; cs: Container[]; steps: LcStep[]; invoices: JoInvoice[]; bills: JoBill[]; files: { kind: string }[]; admin: boolean; go: (tab: string) => void
+export function OverviewTab({ jo, cs, steps, invoices, bills, files, admin, other, go }: {
+  jo: JobOrder; cs: Container[]; steps: LcStep[]; invoices: JoInvoice[]; bills: JoBill[]; files: { kind: string }[]; admin: boolean; /** other billing, an Admin's view only */ other: number; go: (tab: string) => void
 }) {
   const sum = summary(steps)
   const today = todayIso()
@@ -31,6 +31,7 @@ export function OverviewTab({ jo, cs, steps, invoices, bills, files, admin, go }
   const issued = invoices.filter((i) => i.status === 'issued')
   const billed = issued.reduce((s, i) => s + i.subtotal - (i.total ? (i.credit * i.subtotal) / i.total : 0), 0)
   const cost = bills.filter(billCounts).reduce((s, b) => s + b.subtotal, 0)
+  const profit = billed - cost - other
   const received = issued.reduce((s, i) => s + i.paid_amount, 0)
   const doWarn = jo.do_validity && !cs.every((c) => c.cfs_out_date) ? Math.round((Date.parse(jo.do_validity) - Date.parse(today)) / 86400000) : null
   return (
@@ -82,7 +83,7 @@ export function OverviewTab({ jo, cs, steps, invoices, bills, files, admin, go }
           <Card title="Money on this job" right={<Chip tone="gray" dot={false}>Admin only</Chip>}>
             <div className="grid grid-cols-2 gap-x-5 gap-y-4">
               <Fact l="Billed (taxable)" v={`₹ ${inr(billed)}`} /><Fact l="Bills (cost)" v={`₹ ${inr(cost)}`} />
-              <Fact l="Received" v={`₹ ${inr(received)}`} /><Fact l="Profit" v={issued.length ? <span className={billed - cost >= 0 ? 'text-ok' : 'text-er'}>₹ {inr(billed - cost)}</span> : <span className="text-mut">not yet billed</span>} />
+              {other > 0 && <Fact l="Other billing" v={`₹ ${inr(other)}`} />}<Fact l="Received" v={`₹ ${inr(received)}`} /><Fact l="Profit" v={issued.length ? <span className={profit >= 0 ? 'text-ok' : 'text-er'}>₹ {inr(profit)}</span> : <span className="text-mut">not yet billed</span>} />
             </div>
           </Card>
         )}
