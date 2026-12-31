@@ -20,6 +20,7 @@ import { Stat } from '../../components/ops/ui'
 import { FxHeroFigures } from '../../components/cfs/FxCards'
 import { TdsPendingCard } from '../../components/cfs/FxTds'
 import { NotInZohoCard } from '../../components/cfs/NotInZoho'
+import { otherTotal, useOtherBilling } from '../../lib/cfs/otherBilling'
 import { useIsAdminView } from '../../components/ui/AdminOnlyTag'
 import { FxPdfButtons, useFedrexCompany } from '../../components/cfs/FxPdf'
 import { fedrexNoteDoc, type FxNote } from '../../lib/cfs/fedrexDoc'
@@ -86,12 +87,14 @@ export function CfsInvoicesPage() {
     bills.rows.forEach((b) => { const d = billDue(b); if (d < SMALL) return; const a = m.get(b.vendor_name) ?? [0, 0, 0, 0]; a[ageBucket(daysBetween(b.bill_date, todayIso()) ?? 0)] += d; m.set(b.vendor_name, a) })
     return [...m.entries()].sort()
   }, [bills.rows])
+  const other = useOtherBilling(admin && tab === 'margin')
   const margin = useMemo(() => y.list.map((j) => {
     const rev = live.filter((i) => i.job_order_id === j.id).reduce((s, i) => s + i.subtotal - notes.rows.filter((n) => n.invoice_id === i.id && n.status === 'approved').reduce((t, n) => t + (n.kind === 'credit' ? n.amount : -n.amount), 0), 0)
     const cost = bills.rows.filter((b) => b.job_order_id === j.id && billCounts(b)).reduce((s, b) => s + b.subtotal, 0)
     const n = y.rows.filter((r) => r.jo.id === j.id).length
-    return { j, rev, cost, margin: rev - cost, n }
-  }).filter((x) => x.rev || x.cost), [y.list, y.rows, invs.rows, bills.rows, notes.rows]) // eslint-disable-line react-hooks/exhaustive-deps
+    const oth = otherTotal(other.rows, j.id)
+    return { j, rev, cost, oth, margin: rev - cost - oth, n }
+  }).filter((x) => x.rev || x.cost || x.oth), [y.list, y.rows, invs.rows, bills.rows, notes.rows, other.rows]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const fx = useFedrexCompany()
   const noteDoc = async (n: Note_) => {
@@ -158,9 +161,10 @@ export function CfsInvoicesPage() {
       {tab === 'age' && <div className="space-y-5">{ageTable('Outstanding from customers (by invoice age)', ageing)}{can('cfs.bills.view') && ageTable('Payable to vendors (by bill age)', payable)}</div>}
       {tab === 'margin' && showMargin && (
         <>
-          <Note>Margin = invoiced amount before GST (less approved credit notes) minus purchase bills linked to the job order. Per container is the job order margin split evenly. Admin only.</Note>
-          <Table head={['Job order', 'Customer', 'Invoiced', 'Bills', 'Margin', 'Boxes', 'Per container']} empty="No invoices or bills linked to job orders yet.">
-            {margin.map((m) => <Tr key={m.j.id} onClick={() => nav(`/cfs/job-orders/${m.j.id}`)}><Td bold>{m.j.jo_no}</Td><Td>{m.j.customer_name}</Td><Td right>{inr(m.rev)}</Td><Td right>{inr(m.cost)}</Td><Td right><span className={profitTone(m.margin)}>{inr(m.margin)}</span></Td><Td right>{m.n}</Td><Td right>{m.n ? <span className={profitTone(m.margin / m.n)}>{inr(m.margin / m.n)}</span> : ''}</Td></Tr>)}
+          <Note>Margin = invoiced amount before GST (less approved credit notes) minus purchase bills linked to the job order{admin ? ' and its other billing' : ''}. Per container is the job order margin split evenly. Admin only.</Note>
+          <ErrorLine msg={other.error} />
+          <Table head={['Job order', 'Customer', 'Invoiced', 'Bills', ...(admin ? ['Other billing'] : []), 'Margin', 'Boxes', 'Per container']} empty="No invoices or bills linked to job orders yet.">
+            {margin.map((m) => <Tr key={m.j.id} onClick={() => nav(`/cfs/job-orders/${m.j.id}`)}><Td bold>{m.j.jo_no}</Td><Td>{m.j.customer_name}</Td><Td right>{inr(m.rev)}</Td><Td right>{inr(m.cost)}</Td>{admin && <Td right>{m.oth ? inr(m.oth) : ''}</Td>}<Td right><span className={profitTone(m.margin)}>{inr(m.margin)}</span></Td><Td right>{m.n}</Td><Td right>{m.n ? <span className={profitTone(m.margin / m.n)}>{inr(m.margin / m.n)}</span> : ''}</Td></Tr>)}
           </Table>
         </>
       )}

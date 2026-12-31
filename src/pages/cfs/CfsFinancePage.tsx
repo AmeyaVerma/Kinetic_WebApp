@@ -1,3 +1,5 @@
+import { otherTotal, useOtherBilling } from '../../lib/cfs/otherBilling'
+import { useIsAdminView } from '../../components/ui/AdminOnlyTag'
 import { useEffect, useMemo, useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
 import { Link, useSearchParams } from 'react-router-dom'
@@ -29,8 +31,9 @@ export function CfsFinancePage() {
   const inv = useRows<Inv>('cfs_invoices', { select: 'id, invoice_no, invoice_date, partner_code, customer_name, subtotal, cgst, sgst, igst, gst_mode, total, paid_amount, paid_on, status, job_order_id', order: 'invoice_date', limit: 20000 })
   const bills = useRows<Bill & BillX>('cfs_bills', { select: 'id, bill_no, bill_date, vendor_name, partner_code, subtotal, gst, total, paid_amount, due_date, job_order_id, zoho_ref, status, net_payable, tds_amount', order: 'bill_date', limit: 20000 })
   const bank = useRows<Txn>('cfs_bank_txns', { select: 'id, txn_date, narration, debit, credit, match_status', order: 'txn_date', limit: 2000 })
-  const jos = useRows<{ id: string; jo_no: string; customer_name: string | null }>('cfs_job_orders', { select: 'id, jo_no, customer_name', limit: 20000 }); const joOf = useMemo(() => new Map(jos.rows.map((j) => [j.id, j])), [jos.rows])
+  const jos = useRows<{ id: string; jo_no: string; customer_name: string | null; partner_code: string | null }>('cfs_job_orders', { select: 'id, jo_no, customer_name, partner_code', limit: 20000 }); const joOf = useMemo(() => new Map(jos.rows.map((j) => [j.id, j])), [jos.rows])
   const { credits, rows: notes } = useCredits()
+  const other = useOtherBilling(useIsAdminView())
   const [held, setHeld] = useState<number | null>(null)
   useEffect(() => { void supabase.rpc('cfs_advances_left').then(({ data }) => { if (data) setHeld((data as { left_amount: number }[]).reduce((s, x) => s + Number(x.left_amount), 0)) }) }, [])
   const t = todayIso()
@@ -55,8 +58,10 @@ export function CfsFinancePage() {
     fy.forEach((i) => { if (!i.job_order_id) return; const e = byJo.get(i.job_order_id) ?? { billed: 0, cost: 0 }; e.billed += i.subtotal; byJo.set(i.job_order_id, e) })
     nt.filter((n) => n.on >= fyStart).forEach((n) => { if (!n.jo) return; const e = byJo.get(n.jo) ?? { billed: 0, cost: 0 }; e.billed += n.sub; byJo.set(n.jo, e) })
     bl.filter((b) => b.bill_date >= fyStart).forEach((b) => { if (!b.job_order_id) return; const e = byJo.get(b.job_order_id) ?? { billed: 0, cost: 0 }; e.cost += b.subtotal; byJo.set(b.job_order_id, e) })
+    const oth = other.rows.filter((o) => o.spent_on >= fyStart && keep(joOf.get(o.job_order_id)?.partner_code ?? null))
+    oth.forEach((o) => { const e = byJo.get(o.job_order_id) ?? { billed: 0, cost: 0 }; e.cost += Number(o.amount); byJo.set(o.job_order_id, e) })
     return {
-      issued, open, due, age, bl, payable, wait: bills.rows.filter((b) => keep(b.partner_code) && b.status === 'entered'), fy, byJo, nt,
+      othFy: otherTotal(oth), issued, open, due, age, bl, payable, wait: bills.rows.filter((b) => keep(b.partner_code) && b.status === 'entered'), fy, byJo, nt,
       sales: sum(issued.filter((i) => i.invoice_date.startsWith(month)).map((i) => i.subtotal)) + sum(nt.filter((n) => n.on.startsWith(month)).map((n) => n.sub)),
       salesFy: sum(fy.map((i) => i.subtotal)) + sum(nt.filter((n) => n.on >= fyStart).map((n) => n.sub)),
       recv: sum(open.map(due)), over30: sum(open.filter((i) => age(i) > 30).map(due)),
@@ -67,7 +72,7 @@ export function CfsFinancePage() {
       unmatched: bank.rows.filter((x) => !x.match_status || x.match_status === 'none' || x.match_status === 'suggested').length,
       notInZoho: bl.filter((b) => !b.zoho_ref).length,
     }
-  }, [inv.rows, bills.rows, bank.rows, notes, credits, cfs, t])
+  }, [inv.rows, bills.rows, bank.rows, notes, credits, cfs, t, other.rows, joOf])
 
   const tabs = [
     { key: 'home', label: 'Home' }, { key: 'sales', label: 'Sales' }, { key: 'receivables', label: 'Receivables', badge: d.open.length || undefined }, { key: 'payables', label: 'Payables', badge: d.payable.length || undefined },
@@ -145,10 +150,11 @@ export function CfsFinancePage() {
           </>)
         })()}
         {sec === 'profit' && admin && (<>
+          <ErrorLine msg={other.error} />
           <div className="m-stagger grid gap-4 sm:grid-cols-3">
             <Tile label="Billed this financial year (taxable)" value={`₹ ${inr(d.salesFy)}`} />
-            <Tile label="CFS and other costs" value={`₹ ${inr(d.costFy)}`} />
-            <Tile label="Profit" value={`₹ ${inr(d.salesFy - d.costFy)}`} tone={d.salesFy - d.costFy < 0 ? 'red' : undefined} />
+            <Tile label="CFS and other costs" value={`₹ ${inr(d.costFy + d.othFy)}`} />
+            <Tile label="Profit" value={`₹ ${inr(d.salesFy - d.costFy - d.othFy)}`} tone={d.salesFy - d.costFy - d.othFy < 0 ? 'red' : undefined} />
           </div>
           <Table head={['Job order', 'Customer', 'Billed', 'Cost', 'Profit']} empty="No billed job order this year.">
             {[...d.byJo.entries()].sort((a, b) => (b[1].billed - b[1].cost) - (a[1].billed - a[1].cost)).map(([id, e]) => <Tr key={id} red={e.billed - e.cost < 0}><Td bold><Link to={`/cfs/job-orders/${id}?tab=invoicing`} className="text-acc hover:underline">{joOf.get(id)?.jo_no ?? (jos.loading ? '…' : 'Open')}</Link></Td><Td>{joOf.get(id)?.customer_name}</Td><Td right>{inr(e.billed)}</Td><Td right>{inr(e.cost)}</Td><Td right bold>{inr(e.billed - e.cost)}</Td></Tr>)}

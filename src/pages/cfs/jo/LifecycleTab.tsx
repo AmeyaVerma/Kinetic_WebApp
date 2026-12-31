@@ -49,7 +49,7 @@ export function LifecycleTab({ steps, ready, joId, tenant, me, canEdit, onChange
                     const now = s.n === nextN
                     return (
                       <li key={s.n} className="grid items-center gap-x-3 gap-y-2 py-3 sm:grid-cols-[28px_minmax(0,1fr)_130px_150px_170px]">
-                        <button type="button" disabled={!ready || !canEdit || (s.auto && s.done) || s.na} onClick={() => void tick(s)} aria-label={s.done ? `Untick step ${s.no}` : `Tick step ${s.no}`}
+                        <button type="button" disabled={!ready || !canEdit || (s.auto && s.done) || s.na || s.n === 20} onClick={() => void tick(s)} aria-label={s.done ? `Untick step ${s.no}` : `Tick step ${s.no}`}
                           title={s.auto && s.done ? 'Ticked from the job order’s data' : s.na ? 'Not needed for this job order' : undefined}
                           className={`flex h-[22px] w-[22px] items-center justify-center rounded-full border-2 transition-colors ${s.done ? 'border-acc bg-acc text-accink' : now ? 'border-acc ring-4 ring-accs' : 'border-line'} disabled:cursor-default`}>
                           {s.done && <Check size={13} strokeWidth={3} />}
@@ -60,7 +60,7 @@ export function LifecycleTab({ steps, ready, joId, tenant, me, canEdit, onChange
                         </div>
                         <span><Chip tone="gray" dot={false}>{s.role}</Chip></span>
                         <label className="text-[12px] text-mut">Planned
-                          <Input type="date" value={s.planned ?? ''} disabled={!ready || !canEdit || s.done || s.na} onChange={(e) => void plan(s, e.target.value)} className="mt-0.5 !py-1" />
+                          <Input type="date" value={s.planned ?? ''} disabled={!ready || !canEdit || s.done || s.na || s.n === 20} onChange={(e) => void plan(s, e.target.value)} className="mt-0.5 !py-1" />
                         </label>
                         <span className="text-[13px]">{s.na ? '' : s.done ? <span className="font-semibold text-ok">Done{s.doneOn ? ` ${fmtDate(s.doneOn)}` : ''}</span> : s.late ? <Chip tone="red">Late since {fmtDate(s.planned)}</Chip> : now ? <Chip tone="amber">Next</Chip> : ''}</span>
                       </li>

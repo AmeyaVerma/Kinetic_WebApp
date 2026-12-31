@@ -56,6 +56,8 @@ cfs_make_receipt
 cfs_master_merge
 cfs_master_remove
 cfs_master_review
+cfs_other_billing_remove
+cfs_other_billing_save
 cfs_restore_invoice
 cfs_save_bill
 cfs_save_buy_tariff
