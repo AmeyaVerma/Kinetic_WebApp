@@ -12,7 +12,7 @@ type Frames = PropertyIndexedKeyframes | Keyframe[]
 const an = (e: Element | null | undefined, k: Frames, ms: number, o: KeyframeAnimationOptions = {}): Promise<unknown> =>
   e && e.animate ? e.animate(k, { duration: ms, easing: OUT, fill: 'both', ...o }).finished.catch(() => undefined) : Promise.resolve()
 /** The same, but the element is left exactly as it was: for things that belong to the page. */
-const nudge = (e: Element | null | undefined, k: Frames, ms: number, o: KeyframeAnimationOptions = {}) => an(e, k, ms, { ...o, fill: o.delay ? 'backwards' : 'none' })
+const nudge = (e: Element | null | undefined, k: Frames, ms: number, o: KeyframeAnimationOptions = {}) => an(e, k, ms, { ...o, fill: 'none' })
 const wait = (ms: number) => new Promise((r) => window.setTimeout(r, ms))
 const ring = (a = .55, to = 10): PropertyIndexedKeyframes => ({ boxShadow: [`0 0 0 0 rgba(var(--lq-3), ${a})`, `0 0 0 ${to}px rgba(var(--lq-3), 0)`] })
 const shown = (e: Element | null | undefined): e is HTMLElement => { if (!e || !e.isConnected) return false; const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < window.innerHeight }
