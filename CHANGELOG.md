@@ -2,7 +2,7 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
-## (waiting for approval) Security deposits
+## 31 Dec 2026: Security deposits
 
 Built in Kin/Rks Dev (`kr/140`, on top of `kr/139`). All three companies. SQL 4073.
 
