@@ -116,7 +116,7 @@
   "src/lib/cfs/core.ts 4f89c8aca7f7",
   "src/lib/cfs/customerLedger.ts 4c09b7d210b2",
   "src/lib/cfs/edi.ts 2e4a2b03a2ec",
-  "src/lib/cfs/fedrexDoc.ts 63cab8c38686",
+  "src/lib/cfs/fedrexDoc.ts 69521476f3a2",
   "src/lib/cfs/financeFeed.ts b490ad22437b",
   "src/lib/cfs/financeRows.ts f5bf28450863",
   "src/lib/cfs/gst.ts 22d1e033f8b2",

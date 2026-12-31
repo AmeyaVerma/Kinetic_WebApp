@@ -37,6 +37,7 @@ Nothing goes into `main` before Siddharth has said yes to that branch. Fedrex De
 | 025 | `fr/025-finance` | Finance laid out and working like RKS Finance, with everything Fedrex Finance had; office expenses, no-dues, Form 16A | Fedrex Dev | 3923 | merged and live, 31 Dec | database test, unit test, click-through as Admin and staff on a built local copy, phone size | "Release: ... (Fedrex 025 and 026)" |
 | 026 | `fr/026-clean-papers` | Clean proforma and invoice: no office notes, free and paid days, GST address as the last term, new head office line; En-Block has 0 free days | Fedrex Dev | 3924 and a data file | merged and live, 31 Dec | database test, papers and tariff tests, DPD and En-Block proformas made on a built local copy | "Release: ... (Fedrex 025 and 026)" |
 | 027 | `fr/027-bl-first` | No proforma and no tax invoice without the BL file on the job order, En-Block as well | Fedrex Dev | 3925 | merged and live, 31 Dec | database test, click-through on a built local copy | "Release: ... (Fedrex 027)" |
+| 028 | `fr/028-gst-address-top` | Proforma and tax invoice: the GST registered address under the head office, no longer a term | Fedrex Dev | none | merged and live, 31 Dec | papers test, proformas made on a built local copy | "Release: ... (Fedrex 028)" |
 
 ## Kin/Rks (kr)
 

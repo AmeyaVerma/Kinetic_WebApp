@@ -2,6 +2,16 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 31 Dec 2026: Fedrex: GST address under the head office
+
+Built in Fedrex Dev (`fr/028`). Fedrex only.
+
+- **028** On the proforma and the tax invoice the GST registered address stands under the head office line, no longer in the terms.
+
+**Live steps:** website only.
+
+**Roll back:** revert the merge commit of `fr/028`.
+
 ## 31 Dec 2026: Fedrex: no invoice without the BL
 
 Built in Fedrex Dev (`fr/027`). Fedrex only.
