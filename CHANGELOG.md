@@ -2,7 +2,7 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
-## (waiting for approval) MD view: Bookings only, with a "Rates missing" filter
+## 31 Dec 2026: MD view: Bookings only, with a "Rates missing" filter
 
 Built in Kin/Rks Dev (`kr/138`). RKS and Kinetic.
 
