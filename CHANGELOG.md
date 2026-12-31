@@ -2,7 +2,7 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
-## (waiting for approval) The 19 touch animations
+## 31 Dec 2026: The 19 touch animations
 
 Built in Kin/Rks Dev (`kr/133`). RKS, Kinetic and Fedrex.
 
