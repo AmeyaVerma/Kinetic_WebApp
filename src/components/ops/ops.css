@@ -72,6 +72,9 @@ textarea.ops-input { height: auto; padding: 8px 10px; }
 .ops-sheet-band-n { font-weight: 400; font-size: 11.5px; color: var(--rail-text); letter-spacing: 0; }
 .ops-sheet-table { width: 100%; min-width: 1040px; border-collapse: collapse; font-size: 12px; }
 .ops-sheet-table th { background: var(--rail-active); color: var(--rail-text-active); font-weight: 600; font-size: 11.5px; padding: 0; border-right: 1px solid var(--rail); white-space: nowrap; }
+/* the company looks grey every table heading, which cannot be read on this navy row (31 Dec); on a phone the first heading had also turned white */
+html[data-tenant]:not(#x) main .ops-sheet-table thead th { color: var(--rail-text-active) !important; background: linear-gradient(var(--rail-active), var(--rail-active)), var(--rail); }
+html[data-tenant]:not(#x) main .ops-sheet-table thead th * { color: inherit !important; }
 .ops-sheet-table th button { display: inline-flex; width: 100%; align-items: center; justify-content: center; gap: 4px; padding: 7px 8px; color: inherit; font: inherit; }
 .ops-sheet-table th button:hover { background: var(--rail); }
 .ops-sheet-table td { padding: 5px 8px; border-bottom: 1px solid var(--row-line); border-right: 1px solid var(--row-line); white-space: nowrap; }

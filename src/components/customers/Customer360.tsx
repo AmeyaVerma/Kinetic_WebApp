@@ -2,7 +2,7 @@ import { useCompanyKind } from '../../lib/company'
 import { isBilled, isCredit, leftOn, partyAccount } from '../../lib/partyAccount'
 import { usePartyDocs, usePartyProformas, type PartyDoc, type PartyProformas } from './usePartyOwes'
 import { useBackState } from '../../lib/backState'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { MetricCard } from '../ui/MetricCard'
 import { Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabaseClient'
@@ -14,6 +14,8 @@ import { useAccess } from '../../lib/access'
 import { financialYear } from '../../lib/agents'
 import { Bars, VIZ } from '../reports/ops/Charts'
 import { profitColor, profitTone } from '../../lib/profitTone'
+import { useKlMdView } from '../../lib/klMd'
+import { CustomerArrivalSheet } from './CustomerArrivalSheet'
 
 interface Bk { id: string; ref: string; booking_type: string | null; lc_stage: string | null; closed: boolean; pol: string | null; pod: string | null; etd: string | null; created_at?: string | null }
 interface Inv { id: string; no: string; date: string | null; due: string | null; currency: string; amount: number; zoho: string | null }
@@ -28,7 +30,7 @@ const usd = (n: number) => Number(n).toLocaleString('en-US', { maximumFractionDi
  * the last mail queued or sent from the ERP, and the profit trend, which only an Admin receives: the database returns it to nobody else.
  * Contacts and documents already have their own tabs, so this page links to them.
  */
-export function Customer360({ partyId, onTab, rksFinal = false }: { partyId: string; onTab: (t: string) => void; rksFinal?: boolean }) {
+export function Customer360({ partyId, name = '', asList = false, setAsList, onTab, rksFinal = false }: { partyId: string; name?: string; asList?: boolean; setAsList?: (v: boolean) => void; onTab: (t: string) => void; rksFinal?: boolean }) {
   const isAdmin = String(useCurrentUser()?.role) === 'admin'
   const access = useAccess()
   // Redesign 23: staff get the overdue count and the average clearance instead of money (rks_customer_staff_stats, counts and days only)
@@ -37,6 +39,8 @@ export function Customer360({ partyId, onTab, rksFinal = false }: { partyId: str
   const [v, setV] = useState<View | null | undefined>(undefined)
   const [profit, setProfit] = useState<Profit[]>([])
   const [showClosed, setShowClosed] = useBackState('customer360.showClosed', true)
+  // Siddharth, 31 Dec: in the MD view the bookings of a customer are the arrival sheet; the plain list, closed ones too, is one press away
+  const sheetHere = useKlMdView() && access.can('dsr.sheets.view')
   useEffect(() => {
     let live = true
     void (async () => {
@@ -91,7 +95,8 @@ export function Customer360({ partyId, onTab, rksFinal = false }: { partyId: str
         {isAdmin && <Tile label="Profit this year" value={`₹ ${inr(profitFy)}`} sub="Admin only" tone={profitTone(profitFy)} go="c360-profit" />}
       </div>
       <Lanes lanes={lanes} />
-      <div id="c360-bookings" className="scroll-mt-20"><BookingsList list={list} showClosed={showClosed} setShowClosed={setShowClosed} /></div>
+      <div id="c360-bookings" className="scroll-mt-20"><BookingsList list={list} showClosed={showClosed} setShowClosed={setShowClosed}
+        sheet={sheetHere ? { on: !asList, set: (on) => setAsList?.(!on), body: () => <CustomerArrivalSheet partyId={partyId} name={name} /> } : undefined} /></div>
       <div id="c360-outstanding" className="scroll-mt-20"><Outstanding v={v} loaded={access.loaded} docs={docs} kl={kl} pf={pf} /></div>
       {isAdmin && (
         <section data-testid="profit-trend" id="c360-profit" className="scroll-mt-20">
@@ -191,12 +196,21 @@ function Lanes({ lanes }: { lanes: Lane[] }) {
   )
 }
 
-function BookingsList({ list, showClosed, setShowClosed }: { list: Bk[]; showClosed: boolean; setShowClosed: (v: boolean) => void }) {
+/** `sheet`: the MD view's arrival sheet in place of the list, with a switch between the two. */
+function BookingsList({ list, showClosed, setShowClosed, sheet }: { list: Bk[]; showClosed: boolean; setShowClosed: (v: boolean) => void; sheet?: { on: boolean; set: (on: boolean) => void; body: () => ReactNode } }) {
+  const onSheet = !!sheet?.on
   return (
     <section>
-      <div className="mb-2 flex items-center justify-between"><h4 className="text-sm font-semibold text-text">Bookings</h4>
-        <label className="flex items-center gap-1.5 text-xs text-muted"><input type="checkbox" className="accent-primary" checked={showClosed} onChange={(e) => setShowClosed(e.target.checked)} /> Include closed</label></div>
-      {list.length === 0 ? <p className="text-sm text-muted">No bookings yet.</p> : (
+      <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-2"><h4 className="text-sm font-semibold text-text">Bookings</h4>
+        {sheet && (
+          <div role="tablist" aria-label="Bookings view" className="ops inline-flex rounded-btn border border-line p-0.5">
+            {([[true, 'Arrival sheet'], [false, 'List']] as const).map(([k, label]) => (
+              <button key={label} type="button" role="tab" aria-selected={onSheet === k} onClick={() => sheet.set(k)} className={`ops-btn ops-btn-sm border-0 ${onSheet === k ? 'ops-btn-primary' : ''}`}>{label}</button>
+            ))}
+          </div>
+        )}
+        {!onSheet && <label className="ml-auto flex items-center gap-1.5 text-xs text-muted"><input type="checkbox" className="accent-primary" checked={showClosed} onChange={(e) => setShowClosed(e.target.checked)} /> Include closed</label>}</div>
+      {onSheet ? sheet.body() : list.length === 0 ? <p className="text-sm text-muted">No bookings yet.</p> : (
         <div className="overflow-x-auto"><table className="w-full min-w-[640px] text-left text-sm">
           <thead><tr className="border-b border-border text-[11px] uppercase text-muted"><th className="py-1.5">Booking</th><th>Type</th><th>Stage</th><th>Route</th><th>ETD</th></tr></thead>
           <tbody>{list.map((b) => (
