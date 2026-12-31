@@ -2,6 +2,18 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## (waiting for approval) Kinetic NVOCC: containers reused only after the empty return, CRO above the booking, remove a repair
+
+Built in Kin/Rks Dev (`kr/147`). Kinetic NVOCC only.
+
+- **147** A container on an open import cannot be moved to another import before it is back empty (allocating, picking up and typing its number on another booking were refused already), and its status cannot be set free by hand.
+- A CRO for more boxes than booked is refused: change the number on the booking first. An Admin can still issue it with a reason, which is kept. All open CROs of the booking count together.
+- "Remove this repair" for a repair entered on the wrong container, with a reason. A settled one only by an Admin, one that is on an invoice not at all. Removed repairs stay readable under Closed.
+
+**Live steps:** SQL 4075, then the website.
+
+**Roll back:** revert the merge commit of `kr/147`, then `4075_undo.sql`.
+
 ## 31 Dec 2026: MD view: the arrival sheet on a customer's page
 
 Built in Kin/Rks Dev (`kr/143`). RKS and Kinetic.

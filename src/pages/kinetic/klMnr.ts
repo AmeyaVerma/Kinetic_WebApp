@@ -93,3 +93,10 @@ export async function loadToRecover(bookingId: string): Promise<{ jobNo: string;
   type T = { job_no: string; container_no: string; damage: string; repair: string; amount: number; currency: string }
   return ((r.data ?? []) as T[]).map((x) => ({ jobNo: x.job_no, containerNo: x.container_no, damage: x.damage, repair: x.repair, amount: Number(x.amount), currency: x.currency }))
 }
+
+/** 4075: repairs removed because they were entered by mistake. */
+export interface RemovedRepair { id: string; job: string; box: string; damage: string | null; reason: string; by: string | null; at: string }
+export async function loadRemovedRepairs(): Promise<RemovedRepair[]> {
+  const r = await klRpc('kl_mnr_removed_list', {})
+  return Array.isArray(r.data) ? r.data as RemovedRepair[] : []
+}

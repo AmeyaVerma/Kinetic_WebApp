@@ -76,8 +76,9 @@ export function croIssueProblem(f: CroFormInput): string | null {
 const addDays = (iso: string, n: number) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10)
 
 /** Said in amber beside the field; the CRO still goes out. */
-export const croQtyNote = (qty: number, booked: number): string | null =>
-  booked > 0 && Number.isInteger(qty) && qty > booked ? `The booking is for ${booked} ${booked === 1 ? 'box' : 'boxes'}. This CRO releases ${qty}.` : null
+/** 4075: more boxes than booked, all live CROs of the booking together (the database counts and refuses the same). `out` = what the other live CROs release. */
+export const croQtyNote = (qty: number, booked: number, out = 0): string | null =>
+  booked > 0 && Number.isInteger(qty) && qty + out > booked ? `The booking is for ${booked} ${booked === 1 ? 'box' : 'boxes'}. ${out ? `With the CRO already out, this releases ${qty + out}.` : `This CRO releases ${qty}.`}` : null
 export function croValidNote(validUntil: string | null | undefined, etd: string | null | undefined): string | null {
   const v = isoDay(validUntil), e = isoDay(etd)
   return v && e && v > e ? `This is after the sailing date (ETD ${ddmmyyyy(e)}).` : null
