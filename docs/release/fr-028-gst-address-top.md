@@ -1,6 +1,6 @@
 # fr/028-gst-address-top (Fedrex): the GST address under the head office
 
-**Status: ready, waiting for Siddharth's yes.** Siddharth, 31 Dec 2026: "move the GST address below HO address in the top again".
+**Status: LIVE, 31 Dec 2026.** Siddharth, 31 Dec 2026: "move the GST address below HO address in the top again".
 
 ## What changed
 On the proforma and the tax invoice "GST registered address: ..." stands under the head office line, and is no longer the last term. Other papers are as before.
