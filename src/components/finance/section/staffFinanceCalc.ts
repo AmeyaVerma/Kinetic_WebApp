@@ -9,6 +9,8 @@ export interface ArDoc {
   src: 'erp' | 'zoho'; doc_id: string; number: string; doc_kind: string; party: string; doc_date: string | null; due_date: string | null; currency: string
   sub_total: number | null; tax_total: number | null; total: number; total_inr: number; received: number | null; tds: number | null
   balance: number; balance_inr: number; status: string; booking_ref: string | null; ff_shipment_id: string | null
+  /** Fedrex: which CFS */
+  cfs?: string | null
 }
 export interface ApDoc {
   /** erp: a vendor or port invoice entered here, not a Zoho bill (Kinetic, SQL 4027) */
@@ -16,10 +18,14 @@ export interface ApDoc {
   doc_id: string; number: string; reference: string; vendor: string; doc_date: string | null; due_date: string | null; currency: string
   sub_total: number | null; tax_total: number | null; total: number; total_inr: number; balance: number; balance_inr: number
   status: string; booking_ref: string | null; ff_shipment_id: string | null
+  /** Fedrex: which CFS, TDS we cut, what is paid */
+  cfs?: string | null; tds?: number; paid?: number
 }
 export interface Receipt {
   id: string; received_on: string; invoice_no: string; party: string; invoice_date: string | null; currency: string; amount: number; tds: number
   mode: string; reference: string; booking_ref: string | null; ff_shipment_id: string | null; days_to_collect: number | null
+  /** Fedrex: the row opens this invoice */
+  invoice_id?: string
 }
 
 export const AGE_BUCKETS = ['Not due', '1-30 days', '31-60 days', '61-90 days', 'Over 90 days'] as const

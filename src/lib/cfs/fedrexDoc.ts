@@ -16,8 +16,8 @@ import type { Advance } from './advances'
 export const FEDREX_PALETTE = { blue: '#C4372F', ink: '#2A1F1D', muted: '#6E625F', line: '#F0E4DF', box: '#EAD5CC', tint: '#FDEFE9', words: '#FFF6E0', chip: '#FDE7C0', terms: '#3E3431', faint: '#A1938F' }
 export const FEDREX_LOGO_SIZE: [number, number] = [150, 34]
 
-/** Head office and registered office when Settings has none typed yet (head office pin 400072, Siddharth 11 Dec). GSTIN, PAN and bank come from Settings only. */
-const HEAD_OFFICE = 'Head office: Crescent Business Square, Office No. 1009, 10th Floor, opp. Gundecha Enclave, Kherani Road, Saki Naka, Andheri (East), Mumbai 400072, Maharashtra'
+/** Head office and registered office when Settings has none typed yet (head office PIN 400076, Siddharth 30 Dec; without "opp. Gundecha Enclave", 31 Dec). GSTIN, PAN and bank come from Settings only. */
+const HEAD_OFFICE = 'Head office: Crescent Business Square, Office No. 1009, 10th Floor, Kherani Road, Saki Naka, Andheri (East), Mumbai 400076, Maharashtra'
 const REG_OFFICE = 'Registered office: A-304, Pratik Harmony, Plot No. 35, Sector 20, Kalamboli, Navi Mumbai, Raigad, Maharashtra 410218'
 
 export interface FedrexCompany {
@@ -55,13 +55,12 @@ const words = (n: number) => inWords(n).replace(/^Rupees /, '').replace(/ Only$/
 
 const SYSTEM_MADE = 'This is a system generated document and does not need a stamp or signature.'
 /** Terms printed on every Fedrex sales document (from the Fedrex Tax Invoice they used before, kept word for word in meaning). */
-export function fedrexTerms(c: FedrexCompany): string[] {
-  // GSTIN and PAN stand under the company name: not said again here
+export function fedrexTerms(c: FedrexCompany, storageTo?: string | null): string[] {
+  // GSTIN and PAN stand under the company name: not said again here; the Udyam number is on no paper (Siddharth, 31 Dec)
   return [
-    ...(c.udyam ? [`Udyam: ${c.udyam}`] : []),
     `Payment by NEFT, RTGS, cheque or DD in favour of "${c.legalName.toUpperCase()}". Please quote the invoice number and send the payment advice to ${c.email}.`,
     'This document is not a guarantee for the delivery of container or cargo. Delivery is strictly on completion of customs and other statutory formalities.',
-    'Storage is charged up to the date shown. If a container stays longer, the extra days are billed on a debit note before the NOC for gate pass.',
+    `Storage is charged up to ${storageTo ? dmy(storageTo) : 'the date billed'}. If a container stays longer, the extra days are billed on a debit note before the NOC for gate pass.`,
     `Cargo and containers shall be adequately insured against all possible risks during transportation and storage. ${c.legalName} assumes no liability in this regard.`,
     'If the invoice is not paid within the payment terms, interest at 18% p.a. may be charged from the date of the invoice.',
     'Subject to Mumbai jurisdiction.',
@@ -86,7 +85,7 @@ export function fxLines(lines: FxLine[], mode: 'intra' | 'inter' | 'none'): RksL
     const sg = mode === 'intra' ? (has ? Number(l.sgst) : r2((amt * rate) / 200)) : 0
     const ig = mode === 'inter' ? (has ? Number(l.igst) : r2((amt * rate) / 100)) : 0
     return {
-      n: i + 1, name: feet(l.description), sub: [l.tariff_note].filter((x): x is string => !!x && !/type the rate/i.test(x)).map(feet), sac: l.sac ?? '996711', qty: Number(l.qty) || 0, uom: l.uom || 'NOS',
+      n: i + 1, name: feet(l.description), sub: [] /* the rate note (tariff_note) is for the office and is never printed: customers get this paper (Siddharth, 31 Dec) */, sac: l.sac ?? '996711', qty: Number(l.qty) || 0, uom: l.uom || 'NOS',
       rate: Number(l.rate) || 0, cur: null, fcRate: 0, fx: 1, taxable: amt, gstRate: rate, cgst: cg, sgst: sg, igst: ig, amount: r2(amt + cg + sg + ig),
     }
   })
@@ -106,14 +105,22 @@ const taxOf = (mode: string): RksTax => (mode === 'inter' ? 'IGST' : mode === 'n
 const stateCode = (gstin: string | null | undefined) => (gstin && /^\d{2}/.test(gstin) ? gstin.slice(0, 2) : null)
 
 export interface FxInvoice {
-  invoice_no: string; invoice_date: string; status: string; partner_code: string; proforma_no?: string | null; due_date?: string | null
+  invoice_no: string; invoice_date: string; status: string; partner_code: string; proforma_no?: string | null; due_date?: string | null; delivery_date?: string | null
   customer_name: string; customer_gstin: string | null; customer_address: string | null; customer_state: string | null; customer_pan?: string | null; place_of_supply: string | null
   gst_mode: 'intra' | 'inter' | 'none'; subtotal: number; cgst: number; sgst: number; igst: number; round_off?: number | null; total: number
   rcm?: string | null; irn?: string | null; remarks?: string | null; payment_mode?: string | null
   bl_no: string | null; cha_name?: string | null; consignee_name?: string | null; vessel?: string | null; line_name?: string | null; igm_no?: string | null; igm_date?: string | null; item_no?: string | null
   boe_no?: string | null; boe_date?: string | null; item_desc?: string | null; jo_no?: string | null; jo_type?: string | null
 }
-export interface FxCont { container_no: string; size: string | null; cargo: string | null; scan_type: string | null; examine: string | null; weight: number | null; gate_in: string | null; storage_from: string | null; storage_to: string | null; total_days: number | null; storage_charges: number }
+export interface FxCont { container_no: string; size: string | null; cargo: string | null; scan_type: string | null; examine: string | null; weight: number | null; gate_in: string | null; storage_from: string | null; storage_to: string | null; total_days: number | null; free_days?: number | null; paid_days?: number | null; storage_charges: number }
+/** Paid days: the days after the free days that this invoice charges. Saved with the invoice; for a paper from before that, worked out from its dates: from CFS IN to the last day, without the free days and the days an earlier invoice has. */
+export function paidDays(c: Pick<FxCont, 'gate_in' | 'storage_from' | 'storage_to' | 'free_days' | 'paid_days'>): number | null {
+  if (c.paid_days != null) return c.paid_days
+  if (c.free_days == null) return null
+  if (!c.gate_in || !c.storage_from || !c.storage_to) return 0
+  const n = (a: string, b: string) => Math.round((Date.parse(b.slice(0, 10)) - Date.parse(a.slice(0, 10))) / 864e5)
+  return Math.max(0, n(c.gate_in, c.storage_to) + 1 - Math.max(c.free_days, n(c.gate_in, c.storage_from)))
+}
 export interface FxPartner { code: string; name: string; operator: string | null; address: string | null }
 
 function cfsBox(inv: Pick<FxInvoice, 'jo_no' | 'jo_type' | 'igm_no' | 'igm_date' | 'item_no' | 'boe_no' | 'boe_date' | 'bl_no' | 'vessel' | 'line_name' | 'cha_name' | 'consignee_name' | 'item_desc'>, partner: FxPartner | undefined) {
@@ -128,20 +135,20 @@ function cfsBox(inv: Pick<FxInvoice, 'jo_no' | 'jo_type' | 'igm_no' | 'igm_date'
   }
 }
 
-function contTable(conts: FxCont[]): RksDoc['table'] {
+function contTable(conts: FxCont[], upto?: string | null): RksDoc['table'] {
   if (!conts.length) return null
   return {
     title: 'Containers',
     cols: [{ label: '#', w: 16 }, { label: 'Container', w: 70 }, { label: 'Size', w: 30 }, { label: 'Cargo', w: 36 }, { label: 'Scan', w: 40 }, { label: 'Exam', w: 52 }, { label: 'Gross wt (kg)', w: 56, right: true },
-      { label: 'Gate in', w: 48 }, { label: 'Storage from', w: 52 }, { label: 'Storage to', w: 50 }, { label: 'Days', w: 0, right: true }],
-    rows: conts.map((c, i) => [String(i + 1), c.container_no, c.size ?? '', c.cargo ?? '', c.scan_type ?? '', c.examine ?? '', c.weight != null ? Number(c.weight).toLocaleString('en-IN') : '', dmy(c.gate_in), dmy(c.storage_from), dmy(c.storage_to), c.total_days != null ? String(c.total_days) : '']),
+      { label: 'Gate in', w: 52 }, { label: 'Storage upto', w: 56 }, { label: 'Free days', w: 44, right: true }, { label: 'Paid days', w: 0, right: true }],
+    rows: conts.map((c, i) => [String(i + 1), c.container_no, c.size ?? '', c.cargo ?? '', c.scan_type ?? '', c.examine ?? '', c.weight != null ? Number(c.weight).toLocaleString('en-IN') : '', dmy(c.gate_in), dmy(c.gate_in ? c.storage_to ?? upto : null), String(c.free_days ?? ''), String(paidDays(c) ?? '')]),
   }
 }
 
 /** up to this many containers print under the job order box; more get pages of their own at the end, and the box says how many of each size */
 export const CONTS_ON_PAGE_1 = 10
-function withConts(box: { title: string; rows: [string, string, string, string][] }, conts: FxCont[]): Pick<RksDoc, 'box' | 'table' | 'annex'> {
-  const t = contTable(conts)
+function withConts(box: { title: string; rows: [string, string, string, string][] }, conts: FxCont[], upto?: string | null): Pick<RksDoc, 'box' | 'table' | 'annex'> {
+  const t = contTable(conts, upto)
   if (conts.length <= CONTS_ON_PAGE_1) return { box, table: t }
   const m = new Map<string, number>(); conts.forEach((c) => { const k = c.size ? c.size.replace(/^(\d+)/, "$1'") : 'no size'; m.set(k, (m.get(k) ?? 0) + 1) })
   return { box: { ...box, rows: [...box.rows, ['Containers', [...m].map(([s, n]) => `${n}x${s}`).join(', '), 'Container list', 'On the last page' + (conts.length > 46 ? 's' : '')]] }, table: null, annex: t }
@@ -167,20 +174,20 @@ export function fedrexInvoiceDoc(inv: FxInvoice, lines: FxLine[], conts: FxCont[
   const ro = Number(inv.round_off ?? 0)
   const remarks = [inv.remarks].filter((x): x is string => !!x)
   return {
-    title: pro ? 'PROFORMA INVOICE' : 'TAX INVOICE', sub: pro ? 'Not a tax invoice · for payment' : 'Original for recipient', watermark: inv.status === 'cancelled' ? 'CANCELLED' : pro ? 'PROFORMA' : null,
-    company: companyBlock(c),
+    title: pro ? 'PROFORMA INVOICE' : 'TAX INVOICE', sub: pro ? '' : 'Original for recipient', watermark: inv.status === 'cancelled' ? 'CANCELLED' : pro ? 'PROFORMA' : null,
+    company: { ...companyBlock(c), addressLines: companyBlock(c).addressLines.filter((x) => x !== c.regOffice) }, // the registered (GST) address is the last term here, not in the heading (Siddharth, 31 Dec)
     partyLabel: 'Bill to', party: { name: inv.customer_name, address: inv.customer_address ?? '', gstin: inv.customer_gstin, state: inv.customer_state, stateCode: code },
     detailsLabel: pro ? 'Proforma details' : 'Invoice details', details: details.filter(([, v]) => v),
     docLabel: pro ? 'Proforma no.' : 'Invoice no.', docNo: no,
     note: inv.status === 'cancelled' ? 'This invoice is cancelled.' : null,
-    ship: null, ...withConts(cfsBox(inv, partner), conts),
+    ship: null, ...withConts(cfsBox(inv, partner), conts, inv.delivery_date),
     taxType: taxOf(inv.gst_mode), currency: 'INR', lines: ls, remarks,
     summary: fxSummary(ls),
     totals: { taxable: Number(inv.subtotal), cgst: Number(inv.cgst), sgst: Number(inv.sgst), igst: Number(inv.igst), roundOff: ro, grand: Number(inv.total) },
-    totalLabel: 'Total (INR)', chip: pro ? 'Proforma: the tax invoice follows once it is issued' : null,
+    totalLabel: 'Total (INR)', chip: null,
     words: words(Number(inv.total)),
     bankTitle: 'Bank details for remittance', bank: bankBox(c),
-    terms: fedrexTerms(c), footLeft: `Please quote ${no} with every payment.`,
+    terms: [...fedrexTerms(c, inv.delivery_date ?? conts.map((x) => x.storage_to ?? '').sort().pop()), c.regOffice.replace(/^Registered office/, 'GST registered address')], footLeft: null,
     palette: FEDREX_PALETTE, logoSize: FEDREX_LOGO_SIZE,
   }
 }

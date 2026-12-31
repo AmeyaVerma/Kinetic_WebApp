@@ -26,6 +26,7 @@ import { PaidNoBankCard } from './PaidNoBankCard'
 import { MetricCard } from '../../ui/MetricCard'
 import { AdminOnlyTag } from '../../ui/AdminOnlyTag'
 import { useKlApart } from './useKlApart'
+import { fp, fxWord, isFx } from './fxFinance'
 import { bankToMatch } from './bankToMatch'
 import {
   AGE_BUCKETS, ageing, arParts, isGroupCompany, byParty, collectionSpeed, daysLate, bucketOf, dueByWeek, fyQuarter, inr, inrShort, monthsBetween, perMonth, registerTotals, zohoDocUrl,
@@ -111,6 +112,7 @@ const place = (ff: string | null | undefined) => (ff === null && featureOn('fina
 function useOpenDoc() {
   const nav = useNavigate()
   return (d: { src?: 'erp' | 'zoho'; kind: 'invoice' | 'bill'; doc_id: string; booking_ref: string | null; ff_shipment_id?: string | null }) => {
+    if (isFx()) return nav(d.kind === 'bill' ? `/cfs/bills?bill=${d.doc_id}` : `/cfs/invoices/${d.doc_id}`)
     if (d.booking_ref) nav(`/${place(d.ff_shipment_id)}/${encodeURIComponent(d.booking_ref.split(', ')[0]!)}${d.src === 'erp' ? '?tab=invoicing' : ''}`)
     else if (d.src !== 'erp') window.open(zohoDocUrl(d.kind, d.doc_id), '_blank', 'noopener')
   }
@@ -176,7 +178,8 @@ const OVERVIEW_REPORTS: { key: string; label: string; what: string; color: strin
   { key: 'tds-deducted', label: 'TDS by customers', what: 'By customer and quarter', color: 'var(--viz-6)' },
 ]
 
-export function FinanceOverview() {
+/** `fx`: Fedrex's own cards. `checks` take the place of the checks made of Zoho and freight, `more` stands above the reports. */
+export function FinanceOverview({ fx }: { fx?: { checks: ReactNode; more: ReactNode } } = {}) {
   const f = useFinanceFilters()
   const a = useFinanceAccess()
   const nav = useNavigate()
@@ -190,10 +193,10 @@ export function FinanceOverview() {
   const buys = useFeed(() => (seeBuy ? staffAp('period', fy.from, f.today) : none), [seeBuy, fy.from, f.today])
   const receipts = useFeed(() => (seeAr ? staffReceipts(fy.from, f.today) : none), [seeAr, fy.from, f.today])
   // 2100 (Ameya, 19 Dec): invoices and purchases not booked in Zoho within 15 days or the same month
-  const late = useFeed(() => (seeSales || seeBuy ? zohoLate() : none), [seeSales, seeBuy])
+  const late = useFeed(() => ((seeSales || seeBuy) && !fx ? zohoLate() : none), [seeSales, seeBuy])
   const zohoList = useFeature('zoho_open_list') // SQL 3679: RKS; Kinetic once its own Zoho is connected
   const simple = useSimpleView() // 22 Dec: no Zoho or bank matching work on the MD's Overview
-  const seeBank = a.see('fin.bank') && !simple, rks = useCompanyKind() === 'rks'
+  const seeBank = a.see('fin.bank') && !simple && !fx, rks = useCompanyKind() === 'rks'
   const [bank, setBank] = useState<{ lines: number; accounts: number } | null | undefined>(undefined)
   useEffect(() => { if (!seeBank) return; let live = true; void bankToMatch(a.full).then((r) => { if (live) setBank(r) }); return () => { live = false } }, [seeBank, a.full])
   const ready = <T,>(x: { state: string; data?: T } | undefined): T | null => (x?.state === 'ready' ? (x as { data: T }).data : null)
@@ -227,12 +230,12 @@ export function FinanceOverview() {
         </div>
         <div className="relative mt-5 grid gap-6 sm:grid-cols-2 xl:grid-cols-4">
           {seeAr && <BandFigure big label="Customers owe us" value={ar ? inrShort(sum(ar.map((r) => r.balance_inr))) : dots}
-            sub={ar ? `${ar.length} open invoices · ${debtors?.length ?? 0} customers${rks && ar.some((r) => r.doc_kind === 'Proforma') ? ', unpaid proformas included' : ''}` : undefined} onOpen={() => go('/finance/receivables')} />}
+            sub={ar ? `${ar.length} open invoices · ${debtors?.length ?? 0} customers${rks && ar.some((r) => r.doc_kind === 'Proforma') ? ', unpaid proformas included' : ''}` : undefined} onOpen={() => go(fp('/finance/receivables'))} />}
           {seeAp && <BandFigure big label="We owe vendors" value={noZoho && ap && !ap.length ? 'Not known' : ap ? inrShort(sum(ap.map((r) => r.balance_inr))) : dots}
-            sub={noZoho && !ap?.length ? 'Nothing open on the invoices entered here. Zoho bills are not connected' : noZoho ? `${ap!.length} vendor and port invoices entered here. Zoho bills are not connected` : ap ? `${ap.length} open bills · ${creditors?.length ?? 0} vendors` : undefined} onOpen={() => go('/finance/payables')} />}
+            sub={noZoho && !ap?.length ? 'Nothing open on the invoices entered here. Zoho bills are not connected' : noZoho ? `${ap!.length} vendor and port invoices entered here. Zoho bills are not connected` : ap ? `${ap.length} open bills · ${creditors?.length ?? 0} vendors` : undefined} onOpen={() => go(fp('/finance/payables'))} />}
           {seeAr && <BandFigure label={`Collected, ${periodWord}`} value={collectedText}
-            sub={periodReceipts ? `${periodReceipts.length} payments recorded` : undefined} onOpen={() => go('/finance/reports/payments-received')} />}
-          {seeAr && <BandFigure label="Days to collect" value={avgDays == null ? 'None yet' : `${avgDays} days`} sub="From the approved proforma, average this year" onOpen={() => go('/finance/reports/collection-speed')} />}
+            sub={periodReceipts ? `${periodReceipts.length} payments recorded` : undefined} onOpen={() => go(fp('/finance/reports/payments-received'))} />}
+          {seeAr && <BandFigure label="Days to collect" value={avgDays == null ? 'None yet' : `${avgDays} days`} sub={fxWord('From the approved proforma, average this year', 'From the invoice date, average this year')} onOpen={() => go(fp('/finance/reports/collection-speed'))} />}
         </div>
       </section>
 
@@ -240,7 +243,7 @@ export function FinanceOverview() {
       <ProfitCards />
 
       {/* the checks, two beside each other (kr/126) */}
-      <div className="g12-66 grid empty:hidden" data-testid="finance-checks">
+      {fx ? fx.checks : <div className="g12-66 grid empty:hidden" data-testid="finance-checks">
         {/* kr/109: everything not closed in Zoho, with its list */}
         {!simple && <ZohoNotClosedCard />}
         {/* kr/140: customers' security deposits, first those still with us after the empty return */}
@@ -253,23 +256,23 @@ export function FinanceOverview() {
         {seeBank && bank !== null && (
           <MetricCard label="Bank lines to match" value={bank?.lines.toLocaleString('en-IN')} loading={bank === undefined} tone={bank && bank.lines ? 'warning' : 'success'}
             sub={bank ? (bank.lines ? `In ${bank.accounts} account${bank.accounts === 1 ? '' : 's'}, not yet matched in Zoho` : 'Every line is matched') : undefined}
-            onOpen={() => go('/finance/bank', bank?.lines ? { only: 'unmatched' } : undefined)} testId="fin-bank-to-match" />
+            onOpen={() => go(fp('/finance/bank'), bank?.lines ? { only: 'unmatched' } : undefined)} testId="fin-bank-to-match" />
         )}
         {/* F138: paid here, still open in Zoho; hidden for people who may not see Zoho */}
         {!simple && zohoList && <ZohoOpenCard />}
         {/* SQL 3666: marked paid, but not in the bank after 3 days; Admins only */}
         {!simple && <PaidNoBankCard isAdmin={a.full} />}
-      </div>
+      </div>}
 
       {/* Admin only: the totals and profit Ameya keeps for Admins */}
       {a.full && (seeSales || seeBuy) && (
         <section className="flex flex-wrap items-center gap-x-8 gap-y-3 rounded-[14px] border border-warning/40 bg-surface px-5 py-3.5" style={{ borderColor: 'color-mix(in srgb, var(--warning) 45%, transparent)' }}>
           <AdminOnlyTag />
-          <button type="button" onClick={() => go('/finance/sales-register', { p: 'this-fy' })} className="text-left"><span className="block text-[11px] text-text-muted">{kin ? 'Sales this FY, with GST' : 'Sales this FY'}</span><b className="font-mono text-[17px] text-text">{sl ? inrShort(sum(sl.map((r) => r.total_inr))) : dots}</b>{!!apart?.old && <span className="block text-[11.5px] text-text-muted" data-testid="fin-old-left-out">{apart.old} older {apart.old === 1 ? 'invoice' : 'invoices'} from the old ERP not counted. The MIS counts them</span>}</button>
-          <button type="button" onClick={() => go('/finance/purchases', { p: 'this-fy' })} className="text-left"><span className="block text-[11px] text-text-muted">{kin ? 'Purchases this FY, with GST' : 'Purchases this FY'}</span><b className="font-mono text-[17px] text-text">{noZoho && bl && !bl.length ? 'Not known' : bl ? inrShort(sum(bl.map((r) => r.total_inr))) : dots}</b></button>
+          <button type="button" onClick={() => go(fp('/finance/sales-register'), { p: 'this-fy' })} className="text-left"><span className="block text-[11px] text-text-muted">{kin || fx ? 'Sales this FY, with GST' : 'Sales this FY'}</span><b className="font-mono text-[17px] text-text">{sl ? inrShort(sum(sl.map((r) => r.total_inr))) : dots}</b>{!!apart?.old && <span className="block text-[11.5px] text-text-muted" data-testid="fin-old-left-out">{apart.old} older {apart.old === 1 ? 'invoice' : 'invoices'} from the old ERP not counted. The MIS counts them</span>}</button>
+          <button type="button" onClick={() => go(fp('/finance/purchases'), { p: 'this-fy' })} className="text-left"><span className="block text-[11px] text-text-muted">{kin || fx ? 'Purchases this FY, with GST' : 'Purchases this FY'}</span><b className="font-mono text-[17px] text-text">{noZoho && bl && !bl.length ? 'Not known' : bl ? inrShort(sum(bl.map((r) => r.total_inr))) : dots}</b></button>
           <span className="ml-auto flex flex-wrap gap-3">
-            <CardLink onClick={() => go('/finance/profit')}>Profit dashboard</CardLink>
-            <CardLink onClick={() => go('/finance/booking-profit')}>Booking profit</CardLink>
+            <CardLink onClick={() => go(fp('/finance/profit'))}>Profit dashboard</CardLink>
+            <CardLink onClick={() => go(fp('/finance/booking-profit'))}>{fxWord('Booking profit', 'Job order profit')}</CardLink>
           </span>
         </section>
       )}
@@ -279,39 +282,39 @@ export function FinanceOverview() {
         <Card title="Needs a look">
           <ul className="-mx-3 divide-y divide-border">
             {seeAr && arAge && <AttentionRow tone={sum(arAge.slice(1).map((x) => x.inr)) > 0 ? 'bad' : 'ok'} title="Overdue from customers"
-              detail={`${sum(arAge.slice(1).map((x) => x.count))} invoices past their due date`} value={inrShort(sum(arAge.slice(1).map((x) => x.inr)))} onOpen={() => go('/finance/receivables', { age: 'overdue' })} />}
+              detail={`${sum(arAge.slice(1).map((x) => x.count))} invoices past their due date`} value={inrShort(sum(arAge.slice(1).map((x) => x.inr)))} onOpen={() => go(fp('/finance/receivables'), { age: 'overdue' })} />}
             {seeAr && owedOver90 && owedOver90.count > 0 && <AttentionRow tone="bad" title="Over 90 days late" detail={`${owedOver90.count} invoices; chase these first`} value={inrShort(owedOver90.inr)}
-              onOpen={() => go('/finance/receivables', { age: 'Over 90 days' })} />}
+              onOpen={() => go(fp('/finance/receivables'), { age: 'Over 90 days' })} />}
             {seeAp && dueWeek && <AttentionRow tone={dueWeek.length ? 'warn' : 'ok'} title="Bills due in the next 7 days" detail={`${dueWeek.length} bills to pay this week`}
-              value={inrShort(sum(dueWeek.map((r) => r.balance_inr)))} onOpen={() => go('/finance/reports/payments-due')} />}
+              value={inrShort(sum(dueWeek.map((r) => r.balance_inr)))} onOpen={() => go(fp('/finance/reports/payments-due'))} />}
             {seeAp && apAge && <AttentionRow tone={sum(apAge.slice(1).map((x) => x.inr)) > 0 ? 'warn' : 'ok'} title="Bills already overdue" detail={`${sum(apAge.slice(1).map((x) => x.count))} bills past their due date`}
-              value={inrShort(sum(apAge.slice(1).map((x) => x.inr)))} onOpen={() => go('/finance/payables', { age: 'overdue' })} />}
+              value={inrShort(sum(apAge.slice(1).map((x) => x.inr)))} onOpen={() => go(fp('/finance/payables'), { age: 'overdue' })} />}
             {seeAr && debtors && debtors[0] && <AttentionRow tone="warn" title={`Biggest debtor: ${debtors[0].party}`} detail={`${debtors[0].count} open invoices, oldest ${Math.max(0, debtors[0].oldestLate)} days late`}
-              value={inrShort(debtors[0].inr)} onOpen={() => go('/finance/receivables', { party: debtors[0].party, view: 'invoice' })} />}
+              value={inrShort(debtors[0].inr)} onOpen={() => go(fp('/finance/receivables'), { party: debtors[0].party, view: 'invoice' })} />}
           </ul>
         </Card>
 
         {/* money collected month by month */}
-        {seeAr && <Card title="Money collected by month" action={<CardLink onClick={() => go('/finance/reports/payments-received', { p: 'this-fy' })}>All payments</CardLink>}>
+        {seeAr && <Card title="Money collected by month" action={<CardLink onClick={() => go(fp('/finance/reports/payments-received'), { p: 'this-fy' })}>All payments</CardLink>}>
           {rc ? <Bars height={210} x="label" data={perMonth(rc, (r) => ({ date: r.received_on, inr: r.currency === 'INR' ? r.amount : 0 }), months, true).map((m) => ({ label: monthShort(m.month), v: m.inr }))}
             series={[{ key: 'v', label: 'Collected (₹)', color: VIZ[2] }]} /> : <p className="py-16 text-center text-[12px] text-text-muted">Reading…</p>}
         </Card>}
       </div>
 
       <div className="g12-66 grid">
-        {seeAr && <Card title="Money in: customers" action={<CardLink onClick={() => go('/finance/receivables')}>Receivables</CardLink>}>
-          {arAge ? <AgeStrip data={arAge} onPick={(b) => go('/finance/receivables', b ? { age: b } : {})} /> : null}
-          <div className="mt-5">{debtors ? <RankBars unit="" color={VIZ[0]} limit={6} onPick={(p) => go('/finance/receivables', { party: p, view: 'invoice' })}
+        {seeAr && <Card title="Money in: customers" action={<CardLink onClick={() => go(fp('/finance/receivables'))}>Receivables</CardLink>}>
+          {arAge ? <AgeStrip data={arAge} onPick={(b) => go(fp('/finance/receivables'), b ? { age: b } : {})} /> : null}
+          <div className="mt-5">{debtors ? <RankBars unit="" color={VIZ[0]} limit={6} onPick={(p) => go(fp('/finance/receivables'), { party: p, view: 'invoice' })}
             items={debtors.map((p) => ({ label: p.party, value: Math.round(p.inr), sub: p.overdueInr > 0 ? `${inrShort(p.overdueInr)} overdue` : 'not overdue' }))} /> : null}</div>
         </Card>}
-        {seeAp && <Card title="Money out: vendors" action={<CardLink onClick={() => go('/finance/payables')}>Payables</CardLink>}>
-          {apAge ? <AgeStrip data={apAge} onPick={(b) => go('/finance/payables', b ? { age: b } : {})} /> : null}
-          <div className="mt-5">{creditors ? <RankBars unit="" color={VIZ[1]} limit={6} onPick={(p) => go('/finance/payables', { party: p, view: 'bill' })}
+        {seeAp && <Card title="Money out: vendors" action={<CardLink onClick={() => go(fp('/finance/payables'))}>Payables</CardLink>}>
+          {apAge ? <AgeStrip data={apAge} onPick={(b) => go(fp('/finance/payables'), b ? { age: b } : {})} /> : null}
+          <div className="mt-5">{creditors ? <RankBars unit="" color={VIZ[1]} limit={6} onPick={(p) => go(fp('/finance/payables'), { party: p, view: 'bill' })}
             items={creditors.map((p) => ({ label: p.party, value: Math.round(p.inr), sub: p.overdueInr > 0 ? `${inrShort(p.overdueInr)} overdue` : 'not overdue' }))} /> : null}</div>
         </Card>}
       </div>
 
-      {(seeSales || seeBuy) && <Card title={a.full ? 'Sales and purchases by month' : 'Invoices and bills by month'} action={<CardLink onClick={() => go('/finance/reports/sales-by-month', { p: 'this-fy' })}>Open report</CardLink>}>
+      {(seeSales || seeBuy) && <Card title={a.full ? 'Sales and purchases by month' : 'Invoices and bills by month'} action={<CardLink onClick={() => go(fp('/finance/reports/sales-by-month'), { p: 'this-fy' })}>Open report</CardLink>}>
         {sl || bl ? (() => {
           const s2 = sl ? perMonth(sl, (r) => ({ date: r.doc_date, inr: r.total_inr }), months, a.full) : null
           const b2 = bl ? perMonth(bl, (r) => ({ date: r.doc_date, inr: r.total_inr }), months, a.full) : null
@@ -321,12 +324,13 @@ export function FinanceOverview() {
         {!a.full && <p className="mt-2 text-[11.5px] text-text-muted">The number of documents each month. Amounts are for an Admin.</p>}
       </Card>}
 
+      {fx?.more}
       {/* the reports most used, one press away */}
       <section>
-        <div className="mb-3 flex items-center justify-between"><h3 className="text-[14px] font-semibold text-text">Reports</h3><CardLink onClick={() => go('/finance/reports')}>All reports</CardLink></div>
+        <div className="mb-3 flex items-center justify-between"><h3 className="text-[14px] font-semibold text-text">Reports</h3><CardLink onClick={() => go(fp('/finance/reports'))}>All reports</CardLink></div>
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {OVERVIEW_REPORTS.filter((r) => a.see(STAFF_REPORTS.find((x) => x.key === r.key)!.stem)).map((r) => (
-            <button key={r.key} type="button" onClick={() => go(`/finance/reports/${r.key}`)}
+            <button key={r.key} type="button" onClick={() => go(fp(`/finance/reports/${r.key}`))}
               className="group flex items-center gap-3 rounded-[12px] border border-border bg-surface px-4 py-3.5 text-left transition hover:-translate-y-0.5 hover:border-accent hover:shadow-md">
               <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[10px]" style={{ background: `color-mix(in srgb, ${r.color} 16%, transparent)`, color: r.color }}><FileSpreadsheet size={17} /></span>
               <span className="min-w-0 flex-1"><b className="block text-[13px] text-text">{r.label}</b><span className="block text-[11.5px] text-text-muted">{r.what}</span></span>
@@ -382,7 +386,7 @@ export function StaffReceivables() {
               <Panel title="Ageing" right={<span className="text-[11px] text-text-muted">Click a part to filter</span>}><AgeStrip data={age} active={lp.age} onPick={(b) => lp.set('age', b)} /></Panel>
               <div className="flex flex-wrap items-center gap-2">
                 <Seg value={view} options={[['customer', 'By customer'], ['invoice', 'By invoice']]} onChange={(v) => lp.set('view', v === 'customer' ? null : v)} />
-                <SearchBox value={q} onChange={setQ} placeholder="Search invoice, customer, booking" />
+                <SearchBox value={q} onChange={setQ} placeholder={fxWord('Search invoice, customer, booking', 'Search invoice, customer, job order')} />
                 {lp.party && <Chip onClear={() => lp.set('party', null)}>{lp.party}</Chip>}
                 {lp.age && <Chip onClear={() => lp.set('age', null)}>{lp.age === 'overdue' ? 'Overdue' : lp.age}</Chip>}
               </div>
@@ -402,7 +406,7 @@ export function StaffReceivables() {
 /** kr/066: the unpaid proformas without approval, which are not in the open balance (SQL 4032). */
 function useHeld() {
   const [h, setH] = useState<CustomersOwe['held']>()
-  useEffect(() => { let live = true; void customersOwe().then((o) => { if (live) setH(o?.held) }, () => undefined); return () => { live = false } }, [])
+  useEffect(() => { if (isFx()) return; let live = true; void customersOwe().then((o) => { if (live) setH(o?.held) }, () => undefined); return () => { live = false } }, [])
   return h
 }
 
@@ -439,18 +443,19 @@ function OwedPartsLine({ rows, group }: { rows: ArDoc[]; group: ArDoc[] }) {
 function ArTable({ title, rows, today, onRow, withTotal, subtitle }: { title: string; rows: ArDoc[]; today?: string; onRow: (r: ArDoc) => void; withTotal: boolean; subtitle?: string[] }) {
   const cols: FinCol<ArDoc>[] = [
     { key: 'no', label: 'Number', value: (r) => r.number, render: (r) => <span className="font-medium text-text">{r.number}</span> },
-    { key: 'src', label: 'From', value: (r) => (r.src === 'erp' ? 'ERP' : 'Zoho') },
+    ...(isFx() ? [] : [{ key: 'src', label: 'From', value: (r: ArDoc) => (r.src === 'erp' ? 'ERP' : 'Zoho') }]),
     { key: 'kind', label: 'Kind', value: (r) => r.doc_kind },
     { key: 'party', label: 'Customer', value: (r) => r.party },
     { key: 'date', label: 'Date', value: (r) => r.doc_date ?? '' },
-    { key: 'due', label: 'Due', value: (r) => r.due_date ?? '' },
-    ...(today ? [{ key: 'late', label: 'Days late', num: true, value: (r: ArDoc) => Math.max(0, daysLate(r.due_date, r.doc_date, today)) }] : []),
+    ...(isFx() ? [] : [{ key: 'due', label: 'Due', value: (r: ArDoc) => r.due_date ?? '' }]),
+    ...(today ? [{ key: 'late', label: fxWord('Days late', 'Days'), num: true, value: (r: ArDoc) => Math.max(0, daysLate(r.due_date, r.doc_date, today)) }] : []),
     { key: 'status', label: 'Status', value: (r) => r.status, render: (r) => <StatusPill s={r.status} /> },
-    { key: 'cur', label: 'Currency', value: (r) => r.currency },
+    isFx() ? { key: 'cfs', label: 'CFS', value: (r) => r.cfs ?? '' } : { key: 'cur', label: 'Currency', value: (r) => r.currency },
     { key: 'total', label: 'Invoice total', num: true, value: (r) => r.total, render: (r) => amountIn(r.currency, r.total, 0) },
-    { key: 'bal', label: 'Balance', num: true, value: (r) => r.balance, render: (r) => amountIn(r.currency, r.balance, 0) },
+    ...(isFx() ? [{ key: 'rec', label: 'Received', num: true, value: (r: ArDoc) => r.received ?? 0, render: (r: ArDoc) => inr(r.received ?? 0) }]
+      : [{ key: 'bal', label: 'Balance', num: true, value: (r: ArDoc) => r.balance, render: (r: ArDoc) => amountIn(r.currency, r.balance, 0) }]),
     { key: 'balinr', label: 'Balance (₹)', num: true, value: (r) => Math.round(r.balance_inr), render: (r) => <b>{inr(r.balance_inr)}</b> },
-    { key: 'booking', label: 'Booking', value: (r) => r.booking_ref ?? '' },
+    { key: 'booking', label: fxWord('Booking', 'Job order'), value: (r) => r.booking_ref ?? '' },
   ]
   return <FinTable title={title} subtitle={subtitle} rows={rows} cols={cols} initialSort={{ col: today ? 'late' : 'date', desc: true }} onRow={onRow} empty="No invoices for this choice."
     total={withTotal ? { no: 'Total', balinr: inr(rows.reduce((s, r) => s + r.balance_inr, 0)) } : undefined} />
@@ -468,11 +473,13 @@ function ApTable({ title, rows, today, onRow, total, subtitle, balance = true, l
     { key: 'due', label: 'Due', value: (r) => r.due_date ?? '' },
     ...(today ? [{ key: 'late', label: 'Days late', num: true, value: (r: ApDoc) => Math.max(0, daysLate(r.due_date, r.doc_date, today)) }] : []),
     { key: 'status', label: 'Status', value: (r) => r.status, render: (r) => <StatusPill s={r.status} /> },
-    { key: 'cur', label: 'Currency', value: (r) => r.currency },
+    ...(isFx() ? [{ key: 'cfs', label: 'CFS', value: (r: ApDoc) => r.cfs ?? '' }, { key: 'sub', label: 'Before tax', num: true, value: (r: ApDoc) => r.sub_total ?? 0, render: (r: ApDoc) => inr(r.sub_total ?? 0) }, { key: 'tax', label: 'GST', num: true, value: (r: ApDoc) => r.tax_total ?? 0, render: (r: ApDoc) => inr(r.tax_total ?? 0) }]
+      : [{ key: 'cur', label: 'Currency', value: (r: ApDoc) => r.currency }]),
     { key: 'total', label: 'Bill total', num: true, value: (r) => r.total, render: (r) => amountIn(r.currency, r.total, 0) },
     ...(balance ? [{ key: 'balinr', label: 'Balance (₹)', num: true, value: (r: ApDoc) => Math.round(r.balance_inr), render: (r: ApDoc) => <b>{inr(r.balance_inr)}</b> }] : []),
-    { key: 'ref', label: 'Reference', value: (r) => r.reference },
-    { key: 'booking', label: 'Booking', value: (r) => r.booking_ref ?? '', ...(linkCell ? { render: linkCell } : {}) },
+    ...(isFx() ? [{ key: 'tds', label: 'TDS', num: true, value: (r: ApDoc) => r.tds ?? 0, render: (r: ApDoc) => (r.tds ? inr(r.tds) : '—') }, { key: 'paid', label: 'Paid', num: true, value: (r: ApDoc) => r.paid ?? 0, render: (r: ApDoc) => (r.paid ? inr(r.paid) : '—') }] : []),
+    { key: 'ref', label: fxWord('Reference', 'Zoho'), value: (r) => r.reference || fxWord('', 'Not linked') },
+    { key: 'booking', label: fxWord('Booking', 'Job order'), value: (r) => r.booking_ref ?? '', ...(linkCell ? { render: linkCell } : {}) },
   ]
   return <FinTable title={title} subtitle={subtitle} rows={rows} cols={cols} initialSort={{ col: today ? 'late' : 'date', desc: true }} onRow={onRow} empty="No bills for this choice." total={total} />
 }
@@ -501,17 +508,17 @@ export function StaffPayables() {
               <div className="grid gap-4 sm:grid-cols-3">
                 <KpiCard label="We owe" color={VIZ[1]} value={inrShort(total)} sub={`${list.length} bills, ${parties.length} vendors`} active={!lp.age} onOpen={() => lp.set('age', null)} />
                 <KpiCard label="Overdue" color={VIZ[7]} tone="bad" value={inrShort(age.slice(1).reduce((s, x) => s + x.inr, 0))} sub="Press to show only these" active={lp.age === 'overdue'} onOpen={() => lp.set('age', lp.age === 'overdue' ? null : 'overdue')} />
-                <KpiCard label="Due this week" color={VIZ[4]} value={inrShort(weeks[1].inr)} sub={`${weeks[1].count} bills, see the calendar`} onOpen={() => nav({ pathname: '/finance/reports/payments-due', search: f.qs })} />
+                <KpiCard label="Due this week" color={VIZ[4]} value={inrShort(weeks[1].inr)} sub={`${weeks[1].count} bills, see the calendar`} onOpen={() => nav({ pathname: fp('/finance/reports/payments-due'), search: f.qs })} />
               </div>
               <Panel title="Ageing" right={<span className="text-[11px] text-text-muted">Click a part to filter</span>}><AgeStrip data={age} active={lp.age} onPick={(b) => lp.set('age', b)} /></Panel>
               <div className="flex flex-wrap items-center gap-2">
                 <Seg value={view} options={[['vendor', 'By vendor'], ['bill', 'By bill']]} onChange={(v) => lp.set('view', v === 'vendor' ? null : v)} />
-                <SearchBox value={q} onChange={setQ} placeholder="Search bill, vendor, reference" />
+                <SearchBox value={q} onChange={setQ} placeholder={fxWord('Search bill, vendor, reference', 'Search bill, vendor, job order')} />
                 {lp.party && <Chip onClear={() => lp.set('party', null)}>{lp.party}</Chip>}
                 {lp.age && <Chip onClear={() => lp.set('age', null)}>{lp.age === 'overdue' ? 'Overdue' : lp.age}</Chip>}
               </div>
               {view === 'vendor'
-                ? <FinTable title="Creditors" subtitle={['Open now, in ₹', kin ? 'Vendor and port invoices entered here, and Zoho bills' : 'Zoho bills']} rows={parties} initialSort={{ col: 'total', desc: true }} empty="Nothing is owed for this choice."
+                ? <FinTable title="Creditors" subtitle={['Open now, in ₹', fxWord(kin ? 'Vendor and port invoices entered here, and Zoho bills' : 'Zoho bills', 'Approved bills')]} rows={parties} initialSort={{ col: 'total', desc: true }} empty="Nothing is owed for this choice."
                     total={{ party: 'Total', n: parties.reduce((s, p) => s + p.count, 0), total: inr(total), ...Object.fromEntries(AGE_BUCKETS.map((_, i) => [`b${i}`, inr(parties.reduce((s, p) => s + p.byBucket[i], 0))])) }}
                     onRow={(p) => { lp.set('party', p.party); lp.set('view', 'bill') }} cols={partyCols('Vendor', (p) => lp.set('party', p))} />
                 : <ApTable title="Open bills" rows={list} today={f.today} links={links} onRow={(r) => open({ src: r.src, kind: 'bill', doc_id: r.doc_id, booking_ref: r.booking_ref, ff_shipment_id: r.ff_shipment_id })} total={{ no: 'Total', balinr: inr(total) }} />}
@@ -547,34 +554,34 @@ export function SalesRegister() {
           return (
             <>
               <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-                <KpiCard label="Documents" color={VIZ[5]} value={list.length} sub={`${list.filter((r) => r.src === 'erp').length} from the ERP, ${list.filter((r) => r.src === 'zoho').length} from Zoho`} onOpen={() => lp.set('view', null)} />
+                <KpiCard label="Documents" color={VIZ[5]} value={list.length} sub={fxWord(`${list.filter((r) => r.src === 'erp').length} from the ERP, ${list.filter((r) => r.src === 'zoho').length} from Zoho`, 'Tax invoices, credit and debit notes')} onOpen={() => lp.set('view', null)} />
                 {tot != null && <KpiCard label="Sales total (Admin)" color={VIZ[2]} value={inrShort(tot)} sub="Before payments; credit notes taken off. By month" onOpen={() => lp.set('view', 'month')} />}
                 <KpiCard label="Customers billed" color={VIZ[0]} value={byCustomer.length} sub="Press to list them" onOpen={() => lp.set('view', 'customer')} />
-                <KpiCard label="Still unpaid from these" color={VIZ[7]} value={inrShort(open$)} sub="Open now, opens Receivables" onOpen={() => nav({ pathname: '/finance/receivables', search: f.qs })} />
+                <KpiCard label="Still unpaid from these" color={VIZ[7]} value={inrShort(open$)} sub="Open now, opens Receivables" onOpen={() => nav({ pathname: fp('/finance/receivables'), search: f.qs })} />
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <Seg value={view} options={[['doc', 'By document'], ['customer', 'By customer'], ['month', 'By month']]} onChange={(v) => lp.set('view', v === 'doc' ? null : v)} />
-                <Seg value={src} options={[['all', 'All'], ['erp', 'ERP'], ['zoho', 'Zoho']]} onChange={setSrc} />
-                <SearchBox value={q} onChange={setQ} placeholder="Search number, customer, booking" />
+                {!isFx() && <Seg value={src} options={[['all', 'All'], ['erp', 'ERP'], ['zoho', 'Zoho']]} onChange={setSrc} />}
+                <SearchBox value={q} onChange={setQ} placeholder={fxWord('Search number, customer, booking', 'Search number, customer, job order')} />
                 {lp.party && <Chip onClear={() => lp.set('party', null)}>{lp.party}</Chip>}
               </div>
               {view === 'doc' && <FinTable title="Sales register" subtitle={[f.label]} rows={list} initialSort={{ col: 'date', desc: true }}
                 onRow={(r) => open({ src: r.src, kind: 'invoice', doc_id: r.doc_id, booking_ref: r.booking_ref })}
-                total={tot != null ? { no: 'Total', inr: inr(tot) } : undefined}
+                total={tot != null ? { no: 'Total', [fxWord('inr', 'total')]: inr(tot) } : undefined}
                 cols={[
                   { key: 'no', label: 'Number', value: (r) => r.number, render: (r) => <span className="font-medium text-text">{r.number}</span> },
-                  { key: 'src', label: 'From', value: (r) => (r.src === 'erp' ? 'ERP' : 'Zoho') },
+                  ...(isFx() ? [] : [{ key: 'src', label: 'From', value: (r: ArDoc) => (r.src === 'erp' ? 'ERP' : 'Zoho') }]),
                   { key: 'kind', label: 'Kind', value: (r) => r.doc_kind },
                   { key: 'party', label: 'Customer', value: (r) => r.party },
                   { key: 'date', label: 'Date', value: (r) => r.doc_date ?? '' },
-                  { key: 'due', label: 'Due', value: (r) => r.due_date ?? '' },
-                  { key: 'cur', label: 'Currency', value: (r) => r.currency },
+                  ...(isFx() ? [] : [{ key: 'due', label: 'Due', value: (r: ArDoc) => r.due_date ?? '' }]),
+                  isFx() ? { key: 'cfs', label: 'CFS', value: (r) => r.cfs ?? '' } : { key: 'cur', label: 'Currency', value: (r) => r.currency },
                   { key: 'sub', label: 'Before tax', num: true, value: (r) => r.sub_total ?? '', render: (r) => (r.sub_total == null ? '' : amountIn(r.currency, r.sub_total, 0)) },
                   { key: 'tax', label: 'Tax', num: true, value: (r) => r.tax_total ?? '', render: (r) => (r.tax_total == null ? '' : amountIn(r.currency, r.tax_total, 0)) },
                   { key: 'total', label: 'Total', num: true, value: (r) => r.total, render: (r) => amountIn(r.currency, r.total, 0) },
-                  { key: 'inr', label: 'Total (₹)', num: true, value: (r) => Math.round(r.total_inr), render: (r) => inr(r.total_inr) },
+                  ...(isFx() ? [{ key: 'bal', label: 'Balance', num: true, value: (r: ArDoc) => r.balance_inr, render: (r: ArDoc) => (r.balance_inr ? <b>{inr(r.balance_inr)}</b> : '—') }] : [{ key: 'inr', label: 'Total (₹)', num: true, value: (r: ArDoc) => Math.round(r.total_inr), render: (r: ArDoc) => inr(r.total_inr) }]),
                   { key: 'status', label: 'Status', value: (r) => r.status, render: (r) => <StatusPill s={r.status} /> },
-                  { key: 'booking', label: 'Booking', value: (r) => r.booking_ref ?? '' },
+                  { key: 'booking', label: fxWord('Booking', 'Job order'), value: (r) => r.booking_ref ?? '' },
                 ]} />}
               {view === 'customer' && <FinTable title="Sales register by customer" subtitle={[f.label]} rows={byCustomer} initialSort={{ col: a.full ? 'inr' : 'n', desc: true }}
                 onRow={(r) => { lp.set('party', r.party); lp.set('view', null) }}
@@ -621,17 +628,17 @@ export function PurchaseRegister() {
           return (
             <>
               <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-                <KpiCard label="Bills" color={VIZ[6]} value={list.length} sub="Zoho bills dated in the period" onOpen={() => lp.set('view', null)} />
+                <KpiCard label="Bills" color={VIZ[6]} value={list.length} sub={fxWord('Zoho bills dated in the period', 'Approved bills dated in the period')} onOpen={() => lp.set('view', null)} />
                 {tot != null && <KpiCard label="Purchases total (Admin)" color={VIZ[2]} value={inrShort(tot)} sub="Bill totals, tax included. By month" onOpen={() => lp.set('view', 'month')} />}
                 <KpiCard label="Vendors" color={VIZ[1]} value={byVendor.length} sub="Press to list them" onOpen={() => lp.set('view', 'vendor')} />
-                <KpiCard label="Still unpaid from these" color={VIZ[7]} value={inrShort(list.reduce((s, r) => s + r.balance_inr, 0))} sub="Open now, opens Payables" onOpen={() => nav({ pathname: '/finance/payables', search: f.qs })} />
+                <KpiCard label="Still unpaid from these" color={VIZ[7]} value={inrShort(list.reduce((s, r) => s + r.balance_inr, 0))} sub="Open now, opens Payables" onOpen={() => nav({ pathname: fp('/finance/payables'), search: f.qs })} />
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <Seg value={view} options={[['doc', 'By bill'], ['vendor', 'By vendor'], ['month', 'By month']]} onChange={(v) => lp.set('view', v === 'doc' ? null : v)} />
-                <SearchBox value={q} onChange={setQ} placeholder="Search bill, vendor, reference" />
+                <SearchBox value={q} onChange={setQ} placeholder={fxWord('Search bill, vendor, reference', 'Search bill, vendor, job order')} />
                 {lp.party && <Chip onClear={() => lp.set('party', null)}>{lp.party}</Chip>}
               </div>
-              {view === 'doc' && <ApTable title="Purchase register" subtitle={[f.label, 'Zoho bills']} rows={list} links={links} onRow={(r) => open({ kind: 'bill', doc_id: r.doc_id, booking_ref: r.booking_ref })} balance={false}
+              {view === 'doc' && <ApTable title="Purchase register" subtitle={[f.label, fxWord('Zoho bills', 'Approved bills')]} rows={list} links={links} onRow={(r) => open({ kind: 'bill', doc_id: r.doc_id, booking_ref: r.booking_ref })} balance={isFx()}
                 total={tot != null ? { no: 'Total', total: inr(tot) } : undefined} />}
               {view === 'vendor' && <FinTable title="Purchase register by vendor" subtitle={[f.label]} rows={byVendor} initialSort={{ col: a.full ? 'inr' : 'n', desc: true }}
                 onRow={(r) => { lp.set('party', r.vendor); lp.set('view', null) }}
@@ -667,7 +674,7 @@ function PartyAgeingReport({ kind }: { kind: 'ar' | 'ap' }) {
       {(rows) => {
         const parties = byParty(rows, (r) => ({ party: name(r), due: r.due_date, date: r.doc_date, inr: r.balance_inr }), f.today)
         const total = parties.reduce((s, p) => s + p.inr, 0)
-        const page = kind === 'ar' ? '/finance/receivables' : '/finance/payables'
+        const page = kind === 'ar' ? fp('/finance/receivables') : fp('/finance/payables')
         return (
           <div className="space-y-3">
             <Panel title="By age"><AgeStrip data={ageing(rows, (r) => ({ due: r.due_date, date: r.doc_date, inr: r.balance_inr }), f.today)} onPick={(b) => nav({ pathname: page, search: b ? `age=${encodeURIComponent(b)}` : '' })} /></Panel>
@@ -687,7 +694,7 @@ function BalancesReport({ kind }: { kind: 'ar' | 'ap' }) {
   const nav = useNavigate()
   const feed = useFeed<(ArDoc | ApDoc)[]>(() => (kind === 'ar' ? staffAr('open', ALL_FROM, ALL_TO) : staffAp('open', ALL_FROM, ALL_TO)), [kind])
   const name = (r: ArDoc | ApDoc) => ('party' in r ? r.party : r.vendor)
-  const page = kind === 'ar' ? '/finance/receivables' : '/finance/payables'
+  const page = kind === 'ar' ? fp('/finance/receivables') : fp('/finance/payables')
   return (
     <FeedView feed={feed}>
       {(rows) => {
@@ -729,12 +736,12 @@ function PaymentsReceivedReport() {
           <div className="space-y-3">
             <div className="grid gap-4 sm:grid-cols-3">
               <KpiCard label="Collected" color={VIZ[2]} tone="good" value={splitLabel(split)} sub={`${rows.length} payments, listed below`} onOpen={() => document.getElementById('payments-received-list')?.scrollIntoView({ behavior: 'smooth', block: 'start' })} />
-              <KpiCard label="TDS cut by customers" color={VIZ[4]} value={splitLabel(tds)} sub="Opens the TDS report" onOpen={() => nav({ pathname: '/finance/reports/tds-deducted', search: f.qs })} />
-              <KpiCard label="Customers who paid" color={VIZ[0]} value={new Set(rows.map((r) => r.party)).size} sub="Opens collection speed" onOpen={() => nav({ pathname: '/finance/reports/collection-speed', search: f.qs })} />
+              <KpiCard label="TDS cut by customers" color={VIZ[4]} value={splitLabel(tds)} sub="Opens the TDS report" onOpen={() => nav({ pathname: fp('/finance/reports/tds-deducted'), search: f.qs })} />
+              <KpiCard label="Customers who paid" color={VIZ[0]} value={new Set(rows.map((r) => r.party)).size} sub="Opens collection speed" onOpen={() => nav({ pathname: fp('/finance/reports/collection-speed'), search: f.qs })} />
             </div>
             <div id="payments-received-list" className="scroll-mt-20" />
             <FinTable title="Payments received" subtitle={[f.label]} rows={rows} initialSort={{ col: 'on', desc: true }}
-              onRow={(r) => r.booking_ref && nav(`/${place(r.ff_shipment_id)}/${encodeURIComponent(r.booking_ref)}?tab=invoicing`)}
+              onRow={(r) => { if (isFx()) nav(`/cfs/invoices/${r.invoice_id}`); else if (r.booking_ref) nav(`/${place(r.ff_shipment_id)}/${encodeURIComponent(r.booking_ref)}?tab=invoicing`) }}
               total={{ on: 'Total', amount: splitLabel(split), tds: splitLabel(tds) }}
               cols={[
                 { key: 'on', label: 'Received on', value: (r) => r.received_on },
@@ -746,7 +753,7 @@ function PaymentsReceivedReport() {
                 { key: 'mode', label: 'Mode', value: (r) => r.mode },
                 { key: 'ref', label: 'UTR / reference', value: (r) => r.reference },
                 { key: 'days', label: 'Days to collect', num: true, value: (r) => r.days_to_collect ?? '' },
-                { key: 'booking', label: 'Booking', value: (r) => r.booking_ref ?? '' },
+                { key: 'booking', label: fxWord('Booking', 'Job order'), value: (r) => r.booking_ref ?? '' },
               ]} />
           </div>
         )
@@ -767,10 +774,10 @@ function CollectionSpeedReport() {
           <div className="space-y-3">
             <Panel title="Slowest payers first (average days)">
               <RankBars unit="days" color={VIZ[7]} limit={12} items={list.map((p) => ({ label: p.party, value: p.avgDays, sub: `slowest ${p.slowest} days` }))}
-                onPick={(p) => nav({ pathname: '/finance/receivables', search: `party=${encodeURIComponent(p)}&view=invoice` })} />
+                onPick={(p) => nav({ pathname: fp('/finance/receivables'), search: `party=${encodeURIComponent(p)}&view=invoice` })} />
             </Panel>
             <FinTable title="Collection speed" subtitle={[f.label]} rows={list} initialSort={{ col: 'avg', desc: true }}
-              onRow={(p) => nav({ pathname: '/finance/receivables', search: `party=${encodeURIComponent(p.party)}&view=invoice` })}
+              onRow={(p) => nav({ pathname: fp('/finance/receivables'), search: `party=${encodeURIComponent(p.party)}&view=invoice` })}
               cols={[
                 { key: 'party', label: 'Customer', value: (r) => r.party, render: (r) => <span className="font-medium text-text">{r.party}</span> },
                 { key: 'n', label: 'Payments', num: true, value: (r) => r.receipts },
@@ -832,7 +839,7 @@ function TdsDeductedReport() {
           <div className="space-y-3">
             <RuleNote>TDS customers deducted when they paid, as recorded on each receipt. Form 16A tracking is on the Taxes page.</RuleNote>
             <FinTable title="TDS deducted by customers" subtitle={[f.label]} rows={by} initialSort={{ col: 'q', desc: true }}
-              onRow={() => nav({ pathname: '/finance/reports/payments-received', search: f.qs })}
+              onRow={() => nav({ pathname: fp('/finance/reports/payments-received'), search: f.qs })}
               total={{ party: 'Total', tds: splitLabel(splitOf(cut, (r) => ({ currency: r.currency, amount: r.tds }))) }}
               cols={[
                 { key: 'party', label: 'Customer', value: (r) => r.party, render: (r) => <span className="font-medium text-text">{r.party}</span> },

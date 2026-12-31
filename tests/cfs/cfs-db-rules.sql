@@ -435,6 +435,16 @@ begin
     end loop;
     update public.cfs_tariffs set free_days = 2, storage_rate = 5 where id = f1; -- their own storage: their own free days
     if public._cfs_free_days((select id from public.cfs_job_orders where mbl_no = 'BL-3911-1'), td) <> 2 then raise exception 'FAIL: own storage, own free days'; end if;
+    -- 3924: En-Block has no free days: with the customer's own storage, when a number is typed, and after a change of type; the invoice keeps free and paid days
+    if public._cfs_free_days((select id from public.cfs_job_orders where mbl_no = 'BL-3911-2'), td) <> 0 then raise exception 'FAIL: 3924 En-Block, own storage'; end if;
+    select c.id, c.job_order_id into b, j from public.cfs_containers c join public.cfs_job_orders o on o.id = c.job_order_id where o.mbl_no = 'BL-3911-2';
+    update public.cfs_containers set free_days = 14 where id = b; if (select free_days from public.cfs_containers where id = b) <> 0 then raise exception 'FAIL: 3924 typed free days on En-Block'; end if;
+    update public.cfs_job_orders set jo_type = 'DPD', change_reason = 'test' where id = j; if (select free_days from public.cfs_containers where id = b) <> 2 then raise exception 'FAIL: 3924 En-Block to DPD'; end if;
+    g := public.cfs_save_invoice(jsonb_build_object('partner_code', 'MSWC', 'proforma_no', 'P-3924', 'customer_id', c1, 'job_order_id', j), '[{"description":"Storage","charge_code":"storage_per_day","qty":3,"rate":5}]', jsonb_build_array(jsonb_build_object('container_id', b, 'container_no', 'ABCD3911002', 'free_days', 2, 'paid_days', 3)));
+    if (select free_days || '|' || paid_days from public.cfs_invoice_containers where invoice_id = g) <> '2|3' then raise exception 'FAIL: 3924 days on the invoice'; end if;
+    perform public.cfs_save_invoice(jsonb_build_object('id', g, 'partner_code', 'MSWC', 'proforma_no', 'P-3924', 'customer_id', c1, 'job_order_id', j), '[{"description":"H","charge_code":"handling","qty":1,"rate":5}]', jsonb_build_array(jsonb_build_object('container_id', b, 'container_no', 'ABCD3911002')));
+    if (select coalesce(free_days::text, '-') || '|' || coalesce(paid_days::text, '-') from public.cfs_invoice_containers where invoice_id = g) <> '2|-' then raise exception 'FAIL: 3924 a page from before this change'; end if;
+    update public.cfs_job_orders set jo_type = 'Enbloc', change_reason = 'test' where id = j; if (select free_days from public.cfs_containers where id = b) <> 0 or not (select needs_refresh from public.cfs_invoices where id = g) then raise exception 'FAIL: 3924 DPD to En-Block'; end if;
   end;
   -- 3913: a cancelled job order, an Admin's own note, a deleted draft
   declare j1 uuid; j2 uuid; c1 uuid; v uuid; nt uuid; o text;
@@ -822,6 +832,62 @@ begin
     set local role authenticated; if exists (select 1 from public.cfs_other_billing) then raise exception 'FAIL: 3922 accounts read it'; end if; reset role;
     perform set_config('t.uid', adm::text, true), set_config('t.admin', '1', true), set_config('t.tenant', (select id::text from public.tenants where company_kind = 'rks'), true);
     perform pg_temp.no(format('select cfs_other_billing_save(%L)', base), 'Not allowed'); set local role authenticated; if exists (select 1 from public.cfs_other_billing) then raise exception 'FAIL: 3922 another company reads it'; end if; reset role; perform set_config('t.tenant', '', true);
+  end;
+  -- 3923: Finance like RKS. Office expenses, no-dues certificates, the profit cards, the tax rate and Form 16A, each by its own tick; another company stays as it was
+  declare c1 uuid; v1 uuid; jp uuid; jq uuid; ia uuid; ib uuid; d jsonb; b0 jsonb; m text := to_char(td, 'YYYY-MM'); fy text := public.no_dues_fy_of(td); rksid uuid := (select id from public.tenants where company_kind = 'rks'); q int := case extract(quarter from td)::int when 1 then 4 else extract(quarter from td)::int - 1 end; g0 numeric; begin
+    perform set_config('t.uid', adm::text, true), set_config('t.admin', '1', true);
+    b0 := public.cfs_profit_cards(date_trunc('month', td)::date, td);
+    insert into public.cfs_customers (tenant_id, zoho_id, name) values (t, 'fin-c1', 'Finance Sample Importer') returning id into c1; insert into public.cfs_vendors (tenant_id, zoho_id, name) values (t, 'fin-v1', 'Finance Sample CFS') returning id into v1;
+    insert into public.cfs_job_orders (tenant_id, partner_code, customer_id, customer_name, mbl_no) values (t, 'MSWC', c1, 'Finance Sample Importer', 'FINBL1') returning id into jp;
+    insert into public.cfs_job_orders (tenant_id, partner_code, customer_id, customer_name, mbl_no) values (t, 'DRT', c1, 'Finance Sample Importer', 'FINBL2') returning id into jq;
+    set local session_replication_role = replica; -- the papers of a finished job order, without going through every step again
+    insert into public.cfs_invoices (id, tenant_id, partner_code, invoice_no, invoice_date, job_order_id, customer_id, customer_name, gst_mode, subtotal, cgst, sgst, igst, total, status) values
+      (gen_random_uuid(), t, 'MSWC', 'FIN/1', td, jp, c1, 'Finance Sample Importer', 'intra', 1000, 90, 90, 0, 1180, 'issued') returning id into ia;
+    insert into public.cfs_invoices (id, tenant_id, partner_code, invoice_no, invoice_date, job_order_id, customer_id, customer_name, gst_mode, subtotal, cgst, sgst, igst, total, status) values
+      (gen_random_uuid(), t, 'DRT', 'FIN/2', td, jq, c1, 'Finance Sample Importer', 'intra', 5000, 450, 450, 0, 5900, 'issued') returning id into ib;
+    insert into public.cfs_notes (tenant_id, kind, note_no, note_date, invoice_id, partner_code, amount, gst, reason, status) values (t, 'credit', 'FIN/C1', td, ia, 'MSWC', 50, 9, 'Sample', 'approved'), (t, 'credit', 'FIN/C2', td, ia, 'MSWC', 400, 72, 'Sample', 'pending');
+    insert into public.cfs_bills (tenant_id, bill_no, bill_date, vendor_id, vendor_name, job_order_id, partner_code, subtotal, gst, total, status) values (t, 'FB1', td, v1, 'Finance Sample CFS', jp, 'MSWC', 600, 108, 708, 'approved'), (t, 'FB2', td, v1, 'Finance Sample CFS', jq, 'DRT', 100, 18, 118, 'entered');
+    insert into public.cfs_receipts (tenant_id, invoice_id, received_on, mode, amount, tds_amount) values (t, ia, td, 'NEFT/RTGS', 1160, 20);
+    set local session_replication_role = origin;
+    perform public.cfs_other_billing_save(jsonb_build_object('job_order_id', jp, 'spent_on', td, 'detail', 'Sample cost', 'per', 'job', 'qty', 1, 'rate', 75));
+    d := public.cfs_profit_cards(date_trunc('month', td)::date, td);
+    if (select z->>'gross' || '/' || (z->>'sell') || '/' || (z->>'buy') || '/' || (z->>'freight') || '/' || (z->>'complete') from jsonb_array_elements(d->'bookings') z where z->>'id' = jp::text) is distinct from '275.00/950.00/600.00/75.00/true' then raise exception 'FAIL: 3923 the finished job order: %', d; end if;
+    if (select z->>'missing' || (z->>'complete') || coalesce(z->>'gross', 'none') from jsonb_array_elements(d->'bookings') z where z->>'id' = jq::text) is distinct from '["a purchase bill waits for approval"]falsenone' then raise exception 'FAIL: 3923 the open job order: %', d; end if;
+    if jsonb_array_length(d->'bookings') <> jsonb_array_length(b0->'bookings') + 2 or d->'loose' <> b0->'loose' or d->'expenses' <> '[]' or not d->'no_office' ? m or d->'tax' <> 'null' then raise exception 'FAIL: 3923 the rest: %', d; end if;
+    perform pg_temp.no(format('select cfs_profit_cards(%L, %L)', td, td - 40), 'up to a year');
+    -- office expenses: the cost before GST that is claimed back; and the tax rate
+    perform public.office_bill_save(jsonb_build_object('name', 'Office rent', 'month', m || '-01', 'base', 100, 'gst_pct', 18, 'gst_claimable', true, 'bill_date', td));
+    perform public.profit_tax_rate_set((d->>'fy')::int, 25.17); d := public.cfs_profit_cards(date_trunc('month', td)::date, td);
+    if d->'expenses'->0->>'inr' is distinct from '100.00' or d->'no_office' ? m or d->'tax'->>'rate' <> '25.17' then raise exception 'FAIL: 3923 office and tax: %', d; end if;
+    -- no-dues: the customer and the vendor of this year, one line each; marked asked, then back
+    if (select string_agg(side || invoices || bills, ',' order by side) from public.no_dues_list(fy) where party_name like 'Finance Sample%') is distinct from 'Customer20,Vendor02' then raise exception 'FAIL: 3923 the no-dues list'; end if;
+    perform public.no_dues_mark(fy, array['party:' || c1], 'asked', td); if (select status from public.no_dues_list(fy) where party_key = 'party:' || c1) <> 'Asked on mail' or (select count(*) from public.no_dues_list(fy) where party_key = 'party:' || c1) <> 1 then raise exception 'FAIL: 3923 asked'; end if;
+    if not exists (select 1 from public.no_dues_years() where fy_code = fy and asked = 1) then raise exception 'FAIL: 3923 the years'; end if;
+    -- Form 16A
+    if (select tds_inr || '/' || quarter from public.cfs_form16a_list() where party_id = c1) is distinct from '20.00/' || q then raise exception 'FAIL: 3923 Form 16A list'; end if;
+    perform pg_temp.no(format('select cfs_form16a_save(%L, %L, %s, '' '', %L, null, null)', c1, fy, q, td), 'certificate number'); perform pg_temp.no(format('select cfs_form16a_save(%L, %L, %s, ''A1'', %L, null, null)', c1, fy, q, td + 1), 'date');
+    perform pg_temp.no(format('select cfs_form16a_save(%L, %L, %s, ''A1'', %L, ''x/y.pdf'', null)', c1, fy, q, td), 'not been uploaded'); perform pg_temp.no(format('select cfs_form16a_save(%L, %L, %s, ''A1'', %L, null, null)', c1, fy, q % 4 + 1, td), 'cut no TDS');
+    perform public.cfs_form16a_save(c1, fy, q, 'A1', td, null, null); perform public.cfs_form16a_save(c1, fy, q, 'A2', td, null, null);
+    if (select status || cert_no || saved_by_name from public.cfs_form16a_list() where party_id = c1) is distinct from 'ReceivedA2Admin person' then raise exception 'FAIL: 3923 Form 16A saved'; end if;
+    -- accounts without the new ticks: no office expenses, no list, no profit; Form 16A by the invoice tick. With the see tick: sees, changes nothing
+    perform set_config('t.uid', acc::text, true), set_config('t.admin', '', true), set_config('t.keys', k_acc || ',cfs.finance.view', true);
+    perform pg_temp.no('select office_expenses()', 'do not have access'); if exists (select 1 from public.no_dues_list(fy)) or exists (select 1 from public.no_dues_years()) then raise exception 'FAIL: 3923 no-dues without the tick'; end if;
+    perform pg_temp.no(format('select cfs_profit_cards(%L, %L)', td, td), 'for Admins'); perform pg_temp.no('select profit_tax_rate_set(2026, 1)', 'for Admins'); if not exists (select 1 from public.cfs_form16a_list()) then raise exception 'FAIL: 3923 accounts and Form 16A'; end if;
+    set local role authenticated; perform pg_temp.no('select 1 from cfs_form16a', 'permission denied'); perform pg_temp.no('select _cfs_no_dues_src(null, null)', 'permission denied'); reset role;
+    perform set_config('t.keys', k_acc || ',cfs.finance.view,cfs.office.view,cfs.nodues.view', true);
+    if public.office_expenses()->>'can_use' <> 'false' or not exists (select 1 from public.no_dues_list(fy)) then raise exception 'FAIL: 3923 the see tick'; end if;
+    perform pg_temp.no(format('select office_bill_save(%L)', jsonb_build_object('name', 'Phone', 'month', m || '-01', 'amount', 5)), 'do not have access'); perform pg_temp.no(format('select no_dues_mark(%L, %L, ''asked'')', fy, array['party:' || c1]), 'do');
+    perform set_config('t.keys', k_acc || ',cfs.office.view,cfs.office.use,cfs.nodues.view,cfs.nodues.use', true); if not public.office_can_use() or not public.no_dues_can_use() then raise exception 'FAIL: 3923 the do tick'; end if;
+    perform set_config('t.uid', ops::text, true), set_config('t.keys', k_ops, true); perform pg_temp.no('select * from cfs_form16a_list()', 'Not allowed'); perform pg_temp.no(format('select cfs_form16a_save(%L, %L, %s, ''A3'', %L, null, null)', c1, fy, q, td), 'Not allowed');
+    -- another company: the Fedrex ticks open nothing there, its own do, and it sees nothing of Fedrex
+    perform set_config('t.tenant', rksid::text, true), set_config('t.keys', 'cfs.office.view,cfs.office.use,cfs.nodues.view,cfs.nodues.use', true);
+    if public.office_can_see() or public.office_can_use() or public.no_dues_can_see() or public.no_dues_can_use() then raise exception 'FAIL: 3923 a Fedrex tick works at another company'; end if;
+    perform set_config('t.keys', 'fin.office.view,fin.no_dues.view,fin.no_dues.use', true); if not public.office_can_see() or public.office_can_use() or not public.no_dues_can_use() then raise exception 'FAIL: 3923 another company lost its own'; end if;
+    perform set_config('t.uid', adm::text, true), set_config('t.admin', '1', true); if exists (select 1 from public.no_dues_list(fy)) or public.office_expenses()->'bills' <> '[]' then raise exception 'FAIL: 3923 another company sees Fedrex'; end if;
+    perform pg_temp.no(format('select cfs_profit_cards(%L, %L)', td, td), 'for Admins'); perform set_config('t.tenant', '', true);
+    -- the bell for a renewal goes to Fedrex's own page
+    insert into public.office_expense_renewals (tenant_id, name, renew_by, created_at) values (t, 'Fire policy', td + 7, now() - interval '60 days'); perform public.office_renewal_reminders();
+    if not exists (select 1 from public.notifications where type = 'renewal_due' and tenant_id = t and link = '/cfs/finance/office-expenses#renewals') then raise exception 'FAIL: 3923 the bell'; end if;
   end;
 end $$;
 rollback;

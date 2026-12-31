@@ -52,7 +52,7 @@ export function CfsInModal({ r, onClose, onDone }: { r: YardRow; onClose: () => 
         {isIn && c.port_in_date && <Lab label="Port in date"><Input type="date" max={f.day || todayIso()} disabled={!can('cfs.port.use')} value={f.port} onChange={(e) => setF({ ...f, port: e.target.value })} /></Lab>}
         <Lab label="Port out date (blank: same day)"><Input type="date" max={f.day || todayIso()} value={f.out} onChange={(e) => setF({ ...f, out: e.target.value })} /></Lab>
         <Lab label="Trailer number"><Input value={f.trailer} placeholder="MH 43 AB 1234" onChange={(e) => setF({ ...f, trailer: e.target.value })} /></Lab>
-        <Lab label="Free days"><Input inputMode="numeric" placeholder="per tariff" value={f.free} onChange={(e) => setF({ ...f, free: e.target.value })} /></Lab>
+        <Lab label={r.jo.jo_type === 'Enbloc' ? 'Free days (none for En-Block)' : 'Free days'}><Input inputMode="numeric" placeholder="per tariff" disabled={r.jo.jo_type === 'Enbloc'} value={r.jo.jo_type === 'Enbloc' ? '0' : f.free} onChange={(e) => setF({ ...f, free: e.target.value })} /></Lab>
         <Lab label="Condition of the container" wide><Area rows={2} value={f.cond} placeholder="Sound, or the damage seen, seal difference" onChange={(e) => setF({ ...f, cond: e.target.value })} /></Lab>
         {moved && <Lab label="Reason for correcting the date" wide><Input value={f.why} onChange={(e) => setF({ ...f, why: e.target.value })} /></Lab>}
       </div>

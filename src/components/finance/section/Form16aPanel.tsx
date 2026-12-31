@@ -9,6 +9,7 @@ import { openInTab } from '../../../lib/openFile'
 import { fmtDate } from '../../../lib/dates'
 import { money } from '../../../lib/invoiceCalc'
 import { Button } from '../../ui/Button'
+import { isFx } from './fxFinance'
 
 /**
  * Change 2 (19 Dec 2026, SQL 1520): Form 16A from customers, tracked each quarter. One row per customer and quarter in which they cut TDS
@@ -31,7 +32,7 @@ const TONE: Record<Row['status'], string> = { Received: 'bg-oks text-ok', Missin
 
 export function Form16aPanel() {
   const access = useAccess()
-  const canSave = access.can('acc.receipts.use')
+  const canSave = access.can(isFx() ? 'cfs.invoices.use' : 'acc.receipts.use')
   const [rows, setRows] = useState<Row[] | null>(null)
   const [fy, setFy] = useBackState('form16a-panel.fy', 'all')
   const [show, setShow] = useBackState<'all' | 'Missing' | 'Not due yet' | 'Received'>('form16a-panel.show', 'all')
@@ -43,7 +44,7 @@ export function Form16aPanel() {
   const [msg, setMsg] = useState('')
 
   const load = useCallback(async () => {
-    const { data, error } = await supabase.rpc('tds_form16a_list', { p_fy: null })
+    const { data, error } = await (isFx() ? supabase.rpc('cfs_form16a_list') : supabase.rpc('tds_form16a_list', { p_fy: null }))
     if (error) { setMsg(error.message); setRows([]); return }
     setRows(((data as Row[]) ?? []).map((r) => ({ ...r, tds_inr: Number(r.tds_inr), quarter: Number(r.quarter) })))
   }, [])
@@ -63,10 +64,11 @@ export function Form16aPanel() {
     if (file) {
       const tenant = useAuthStore.getState().activeCompanyId
       path = `${tenant}/receipts/form16a/${r.party_id}/${r.fy_code}-Q${r.quarter}-${Date.now()}-${safeName(file.name)}`
-      const up = await supabase.storage.from('ff-doc-files').upload(path, file, { contentType: file.type, upsert: false })
+      const up = await supabase.storage.from(isFx() ? 'cfs-files' : 'ff-doc-files').upload(path, file, { contentType: file.type, upsert: false })
       if (up.error) { setBusy(false); setMsg(up.error.message); return }
     }
-    const { error } = await supabase.rpc('save_form16a', { p_party: r.party_id, p_fy: r.fy_code, p_quarter: r.quarter, p_cert: cert, p_on: on, p_path: path, p_name: file?.name ?? null })
+    const args = { p_party: r.party_id, p_fy: r.fy_code, p_quarter: r.quarter, p_cert: cert, p_on: on, p_path: path, p_name: file?.name ?? null }
+    const { error } = await (isFx() ? supabase.rpc('cfs_form16a_save', args) : supabase.rpc('save_form16a', args))
     setBusy(false)
     if (error) { setMsg(error.message); return }
     setEditing(null); setCert(''); setFile(null); setOn(todayIst())
@@ -80,7 +82,7 @@ export function Form16aPanel() {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="text-[15px] font-semibold text-heading">Form 16A from customers</h2>
-          <p className="text-xs text-muted">Each quarter a customer cut TDS on our invoices. Due 15 days after the quarter's TDS return date (Q1 15 Aug, Q2 15 Nov, Q3 15 Feb, Q4 15 Jun). Missing ones are reminded on the bell every week.</p>
+          <p className="text-xs text-muted">Each quarter a customer cut TDS on our invoices. Due 15 days after the quarter's TDS return date (Q1 15 Aug, Q2 15 Nov, Q3 15 Feb, Q4 15 Jun).{isFx() ? '' : ' Missing ones are reminded on the bell every week.'}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {missing > 0 && <span className="rounded-badge bg-ers px-2 py-0.5 text-[11px] font-semibold text-er">{missing} missing</span>}
@@ -111,7 +113,7 @@ export function Form16aPanel() {
                     <td className="pr-3"><span className={`rounded-badge px-2 py-0.5 text-[10px] font-semibold ${TONE[r.status]}`}>{r.status}</span></td>
                     <td className="pr-3">
                       {r.status === 'Received' ? (
-                        <span>{r.cert_no ?? ''}{r.file_path && <button className="ml-1 text-link hover:underline" onClick={async () => { if (!(await openInTab(() => signedUrl(r.file_path as string)))) setMsg('The file could not be opened.') }}>{r.file_name ?? 'View'}</button>}
+                        <span>{r.cert_no ?? ''}{r.file_path && <button className="ml-1 text-link hover:underline" onClick={async () => { if (!(await openInTab(() => (isFx() ? supabase.storage.from('cfs-files').createSignedUrl(r.file_path as string, 300).then((x) => x.data?.signedUrl) : signedUrl(r.file_path as string))))) setMsg('The file could not be opened.') }}>{r.file_name ?? 'View'}</button>}
                           <span className="block text-[10px] text-muted">{r.received_on ? `Received ${fmtDate(r.received_on)}` : ''}{r.saved_by_name ? ` · ${r.saved_by_name}` : ''}</span></span>
                       ) : '—'}
                     </td>

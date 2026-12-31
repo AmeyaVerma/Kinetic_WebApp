@@ -9,6 +9,7 @@ import { CompanySwitcher } from './CompanySwitcher'
 import { ThemeMoonButton } from './ThemeToggle'
 import { CfsSearch, CfsSelector, CfsBell } from './FedrexTopbar'
 import { MyTodos } from './MyTodos'
+import { MyViews } from './MyViews'
 import { useCurrentUser } from '../../store/useAuthStore'
 import { useAccess } from '../../lib/access'
 import { useDismiss } from '../../lib/useDismiss'
@@ -102,6 +103,7 @@ export function FedrexTopNav() {
       <div className="rks-search order-last flex w-full min-w-0 basis-full pb-2 md:order-none md:ml-auto md:w-auto md:max-w-[16rem] md:flex-1 md:basis-auto md:pb-0"><CfsSearch /></div>
       <div className="rks-topnav-tools flex shrink-0 items-center gap-1.5 sm:gap-2">
         <span className="hidden sm:contents"><ThemeMoonButton /></span>
+        <MyViews />
         <MyTodos />
         <CfsBell />
         <ProfileMenu fedrex />

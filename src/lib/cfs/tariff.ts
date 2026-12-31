@@ -45,6 +45,10 @@ function lineFree(own: TTariff, joType: string | null | undefined, lines: { tari
 }
 /** Where storage comes from: the customer's own rate; without one, the table for the kind of job order. Free days then: the table's, or the customer's if their tariff covers that kind and gives more (the database fills them the same way at CFS IN). */
 export function storageFor(own: TTariff | null, joType: string | null | undefined, partner: string, date: string, ctx: { tariffs: TTariff[]; slabs: { tariff_id: string }[]; addons: TTAddon[]; lines: { tariff_id: string; jo_type: string; delivery?: string; size?: string; cargo_type?: string; free_days?: number | null }[] }, box?: { size: string | null; delivery: 'loaded' | 'destuff' | null }): { tariff: TTariff | null; free: number | null; standard: boolean } {
+  const r = storageOf(own, joType, partner, date, ctx, box)
+  return joType === 'Enbloc' ? { ...r, free: 0 } : r // En-Block has no free days, whatever the tariff says (Siddharth, 31 Dec 2026)
+}
+function storageOf(...[own, joType, partner, date, ctx, box]: Parameters<typeof storageFor>): ReturnType<typeof storageFor> {
   const std = own && hasStorage(own, ctx.slabs, ctx.addons) ? null : standardStorage(ctx.tariffs, joType, partner, date)
   const free = own ? lineFree(own, joType, ctx.lines, box) : null
   if (!std) return { tariff: own, free, standard: false }

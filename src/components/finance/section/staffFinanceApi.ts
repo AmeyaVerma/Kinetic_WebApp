@@ -3,6 +3,8 @@ import type { Feed } from './financeApi'
 import { isGroupCompany, type ApDoc, type ArDoc, type Receipt } from './staffFinanceCalc'
 import { useAuthStore } from '../../../store/useAuthStore'
 import { companyKindOf } from '../../../lib/companyKind'
+import { isFx } from './fxFinance'
+import { fxAp, fxAr, fxReceipts } from '../../../lib/cfs/financeFeed'
 
 /**
  * RKS staff Finance reads (SQL 1980). Every list comes from a server function that checks the person's Finance box and leaves out
@@ -52,8 +54,12 @@ const toReceipt = (r: Rec): Receipt => ({
   days_to_collect: numOrNull(r.days_to_collect),
 })
 
+/** Fedrex: the same lists from its own tables, read under its own ticks. */
+const fxFeed = async <T,>(run: Promise<T>): Promise<Feed<T>> => { try { return ok(await run) } catch (e) { return fail(e as { message?: string }) } }
+
 /** 'period' = sales register for the dates; 'open' = everything customers still owe (dates ignored). */
 export async function staffAr(mode: 'period' | 'open', from: string, to: string): Promise<Feed<ArDoc[]>> {
+  if (isFx()) return fxFeed(fxAr(mode, from, to))
   const r = await rows('fin_staff_ar', { p_mode: mode, p_from: from, p_to: to })
   // F62: at RKS (and Kinetic, SQL 3581) what Kinetic and Fedrex owe is never part of what customers owe; Receivables names it apart (staffArWithGroup)
   return r.error ? fail(r.error) : ok((r.data ?? []).map(toAr).filter((x) => mode === 'period' || !twoCompanies() || !isGroupCompany(x.party)))
@@ -61,15 +67,18 @@ export async function staffAr(mode: 'period' | 'open', from: string, to: string)
 const twoCompanies = () => { const s = useAuthStore.getState(); return companyKindOf(s.companies.find((c) => c.id === s.activeCompanyId)?.name) !== 'fedrex' }
 /** Everything still owed, the group companies too. */
 export async function staffArWithGroup(): Promise<Feed<ArDoc[]>> {
+  if (isFx()) return fxFeed(fxAr('open', ALL_FROM, ALL_TO))
   const r = await rows('fin_staff_ar', { p_mode: 'open', p_from: ALL_FROM, p_to: ALL_TO })
   return r.error ? fail(r.error) : ok((r.data ?? []).map(toAr))
 }
 /** 'period' = purchase register (Zoho bills) for the dates; 'open' = what is owed to vendors. */
 export async function staffAp(mode: 'period' | 'open', from: string, to: string): Promise<Feed<ApDoc[]>> {
+  if (isFx()) return fxFeed(fxAp(mode, from, to))
   const r = await rows('fin_staff_ap', { p_mode: mode, p_from: from, p_to: to })
   return r.error ? fail(r.error) : ok((r.data ?? []).map(toAp))
 }
 export async function staffReceipts(from: string, to: string): Promise<Feed<Receipt[]>> {
+  if (isFx()) return fxFeed(fxReceipts(from, to))
   const r = await rows('fin_staff_receipts', { p_from: from, p_to: to })
   return r.error ? fail(r.error) : ok((r.data ?? []).map(toReceipt))
 }

@@ -7,7 +7,8 @@ import { downloadPdf, downloadXlsx, sheetBrand } from '../../lib/dsrDownload'
 import { profitTone } from '../../lib/profitTone'
 import { useCompanyBrand } from '../../lib/useCompanyBrand'
 import { useAuthStore } from '../../store/useAuthStore'
-import { CARD, cardLine, figuresOf, fyWord, PERIODS, periodOf, purchaseOf, rupees, sheetOf, stepsOf, ymShort, type PBooking, type Period, type ProfitData, type ProfitFigures, type ProfitKey } from '../../lib/profitCards'
+import { fp, isFx } from '../finance/section/fxFinance'
+import { cardLine, cardOf, figuresOf, fyWord, PERIODS, periodOf, purchaseOf, rupees, sheetOf, stepsOf, ymShort, type PBooking, type Period, type ProfitData, type ProfitFigures, type ProfitKey } from '../../lib/profitCards'
 import { fmtDay, plural, todayIso } from '../ops/format'
 import { AdminOnlyTag, useIsAdminView } from '../ui/AdminOnlyTag'
 import { MetricCard } from '../ui/MetricCard'
@@ -26,17 +27,17 @@ const DOT: Record<ProfitKey, string> = { ocean: 'var(--amt-sell, var(--accent))'
 
 export function ProfitCards() {
   const admin = useIsAdminView()
-  return admin && (isRksCompany() || isKineticCompany()) ? <Cards /> : null
+  return admin && (isRksCompany() || isKineticCompany() || isFx()) ? <Cards fx={isFx()} /> : null
 }
 
-function Cards() {
+function Cards({ fx }: { fx: boolean }) {
   const [sp, setSp] = useSearchParams(), company = useAuthStore((s) => s.activeCompanyId), today = todayIso()
   const period = PERIODS.find((p) => p.key === sp.get('pperiod'))?.key ?? 'fy', open = KEYS.find((k) => k === sp.get('profit')) ?? null
   const [got, setGot] = useState<{ at: string; d: ProfitData | null } | null>(null), [n, setN] = useState(0)
   const span = periodOf(period, today), at = `${company}|${span.from}|${span.to}`
   useEffect(() => {
     let live = true
-    void Promise.resolve(supabase.rpc('profit_cards', { p_from: span.from, p_to: span.to })).then(({ data, error }) => { if (live) setGot({ at, d: error ? null : (data as ProfitData) }) }, () => { if (live) setGot({ at, d: null }) })
+    void Promise.resolve(fx ? supabase.rpc('cfs_profit_cards', { p_from: span.from, p_to: span.to }) : supabase.rpc('profit_cards', { p_from: span.from, p_to: span.to })).then(({ data, error }) => { if (live) setGot({ at, d: error ? null : (data as ProfitData) }) }, () => { if (live) setGot({ at, d: null }) })
     return () => { live = false }
   }, [at, n]) // eslint-disable-line react-hooks/exhaustive-deps
   const d = got?.at === at ? got.d : undefined, f = useMemo(() => (d ? figuresOf(d) : null), [d])
@@ -53,13 +54,13 @@ function Cards() {
       {d === null ? <p className="ops-err" role="alert">The profit could not be read just now. Reload to try again.</p>
         : <div className="pfc-grid">
           {KEYS.map((k) => {
-            const l = f && cardLine(k, f)
-            return <MetricCard key={k} testId={`profit-${k}`} label={CARD[k].name} title={`${CARD[k].rule}. Click for the details.`} color={DOT[k]} loading={!l} onOpen={() => set({ profit: k })}
+            const l = f && cardLine(k, f, fx)
+            return <MetricCard key={k} testId={`profit-${k}`} label={cardOf(k, fx).name} title={`${cardOf(k, fx).rule}. Click for the details.`} color={DOT[k]} loading={!l} onOpen={() => set({ profit: k })}
               value={l ? (l.value === null ? <span className="pfc-blank">{l.blank}</span> : <span className={profitTone(l.value)}>{rupees(l.value)}</span>) : undefined}
-              sub={l ? <><span className="block">{l.sub}</span><span className="block">{CARD[k].rule}</span></> : ''} />
+              sub={l ? <><span className="block">{l.sub}</span><span className="block">{cardOf(k, fx).rule}</span></> : ''} />
           })}
         </div>}
-      <Modal open={!!open} wide onClose={() => set({ profit: null }, true)} title={open ? CARD[open].name : ''} subtitle={open ? `${CARD[open].rule}. ${label}.` : undefined}>
+      <Modal open={!!open} wide onClose={() => set({ profit: null }, true)} title={open ? cardOf(open, fx).name : ''} subtitle={open ? `${cardOf(open, fx).rule}. ${label}.` : undefined}>
         {open && <div data-testid={`profit-detail-${open}`} className="space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-3"><Periods value={period} onPick={pick} />{d && f && <Files k={open} d={d} f={f} period={label} />}</div>
           {d === null ? <p className="ops-err" role="alert">The profit could not be read just now. Close this and try again.</p> : !d || !f ? <div aria-busy="true" className="space-y-3">{[0, 1, 2, 3].map((i) => <span key={i} className="shimmer block h-9 rounded-chip" />)}</div>
@@ -76,7 +77,7 @@ function Files({ k, d, f, period }: { k: ProfitKey; d: ProfitData; f: ProfitFigu
   const brand = useCompanyBrand(), [busy, setBusy] = useState('')
   const get = async (kind: 'excel' | 'pdf') => {
     setBusy(kind)
-    try { const m = await (kind === 'excel' ? downloadXlsx : downloadPdf)({ ...sheetOf(k, d, f, period), ...sheetBrand(brand.name, brand.logoUrl) }, `${CARD[k].name}, ${period}`); if (m) toastError(m) } catch { toastError('The file could not be made. Try again.') }
+    try { const m = await (kind === 'excel' ? downloadXlsx : downloadPdf)({ ...sheetOf(k, d, f, period), ...sheetBrand(brand.name, brand.logoUrl) }, `${cardOf(k, d.fx).name}, ${period}`); if (m) toastError(m) } catch { toastError('The file could not be made. Try again.') }
     setBusy('')
   }
   return <div className="flex gap-2">
@@ -85,9 +86,9 @@ function Files({ k, d, f, period }: { k: ProfitKey; d: ProfitData; f: ProfitFigu
   </div>
 }
 
-function Steps({ k, f, open }: { k: ProfitKey; f: ProfitFigures; /** a line that has its own card */ open?: (k: ProfitKey) => void }) {
+function Steps({ k, f, fx, open }: { k: ProfitKey; f: ProfitFigures; fx?: boolean; /** a line that has its own card */ open?: (k: ProfitKey) => void }) {
   const to: Record<string, ProfitKey> = { 'Gross profit': 'gross', 'Indirect expenses': 'net', 'Net profit': 'net' }
-  return <table className="pfc-steps keep" data-testid="profit-steps"><caption className="sr-only">How it is worked out</caption><tbody>{stepsOf(k, f).map((s) => {
+  return <table className="pfc-steps keep" data-testid="profit-steps"><caption className="sr-only">How it is worked out</caption><tbody>{stepsOf(k, f, fx).map((s) => {
     const card = open && to[s.label] !== k ? to[s.label] : undefined
     return <tr key={s.label} className={s.kind === 'total' ? 'pfc-total' : undefined}>
       <th scope="row"><span aria-hidden="true" className="pfc-sign">{s.kind === 'less' ? '−' : s.kind === 'total' ? '=' : ''}</span>{s.kind === 'less' && <span className="sr-only">Less </span>}{card ? <button type="button" className="oex-link" onClick={() => open!(card)}>{s.label}</button> : s.label}</th>
@@ -95,52 +96,53 @@ function Steps({ k, f, open }: { k: ProfitKey; f: ProfitFigures; /** a line that
   })}</tbody></table>
 }
 
-const link = (b: PBooking) => `/${b.nv ? 'nvocc' : 'freight'}/${b.id}`
+const link = (b: PBooking) => (isFx() ? `/cfs/job-orders/${b.id}?tab=invoicing` : `/${b.nv ? 'nvocc' : 'freight'}/${b.id}`)
 const Who = ({ b }: { b: PBooking }) => <><Link className="oex-link" to={link(b)}>{b.ref}</Link><span className="oex-mut block text-[12px]">{[b.customer === '—' ? '' : b.customer, b.lane].filter(Boolean).join(' · ')}</span></>
 const Num = ({ v, cls = '' }: { v: number | null; cls?: string }) => <td className={`r ${v === null ? 'oex-mut' : cls}`}>{v === null ? '–' : rupees(v)}</td>
 const Heads = ({ l }: { l: string[] }) => <thead><tr>{l.map((h, i) => <th key={h} scope="col" className={i ? 'r' : undefined}>{h}</th>)}</tr></thead>
 const Fold = ({ title, note, children }: { title: string; note?: string; children: ReactNode }) => <details className="border-t border-border"><summary className="oex-sum">{title}</summary>{note && <p className="oex-mut pb-2 text-[12.5px]">{note}</p>}<div className="overflow-x-auto pb-2">{children}</div></details>
 
 function Detail({ k, d, f, go, again }: { k: ProfitKey; d: ProfitData; f: ProfitFigures; go: (k: ProfitKey) => void; again: () => void }) {
+  const fx = !!d.fx, BK = fx ? 'Job order' : 'Booking', bk = BK.toLowerCase()
   if (k === 'ocean') return <>
-    <Steps k={k} f={f} />
-    {f.ocean.rows.length ? <div className="overflow-x-auto"><table className="oex-table keep pfc-list"><Heads l={['Booking', 'Containers', 'Sell', 'Buy', 'Profit']} />
+    <Steps k={k} f={f} fx={d.fx} />
+    {f.ocean.rows.length ? <div className="overflow-x-auto"><table className="oex-table keep pfc-list"><Heads l={[BK, 'Containers', fx ? 'Billed' : 'Sell', fx ? 'CFS bills' : 'Buy', 'Profit']} />
       <tbody>{f.ocean.rows.map((b) => <tr key={b.id}><td><Who b={b} /></td><td className="r">{b.n}</td><Num v={b.sell} cls="amt-sell" /><Num v={b.buy} cls="amt-buy" /><Num v={b.sell! - b.buy!} cls={profitTone(b.sell! - b.buy!)} /></tr>)}</tbody>
       <tfoot><tr><td>Total</td><td className="r">{f.ocean.rows.reduce((a, b) => a + b.n, 0)}</td><Num v={f.ocean.sell} /><Num v={f.ocean.buy} /><Num v={f.ocean.profit} /></tr></tfoot></table></div>
-      : <p className="oex-ask">No booking in this period has both its sell and its buy.</p>}
-    {f.ocean.open.length > 0 && <Fold title={`${plural(f.ocean.open.length, 'booking')} not counted: sell or buy is missing`} note="Open a booking to enter it."><table className="oex-table keep pfc-list"><Heads l={['Booking', 'Containers', 'Sell', 'Buy']} />
+      : <p className="oex-ask">{fx ? 'No job order in this period is finished: billed, and the bill of the CFS approved.' : 'No booking in this period has both its sell and its buy.'}</p>}
+    {f.ocean.open.length > 0 && <Fold title={fx ? `${plural(f.ocean.open.length, 'job order')} not counted: not finished` : `${plural(f.ocean.open.length, 'booking')} not counted: sell or buy is missing`} note={fx ? 'Gross profit says what each one misses.' : 'Open a booking to enter it.'}><table className="oex-table keep pfc-list"><Heads l={[BK, 'Containers', fx ? 'Billed' : 'Sell', fx ? 'CFS bills' : 'Buy']} />
       <tbody>{f.ocean.open.map((b) => <tr key={b.id}><td><Who b={b} /></td><td className="r">{b.n}</td><Num v={b.sell} cls="amt-sell" /><Num v={b.buy} cls="amt-buy" /></tr>)}</tbody></table></Fold>}
-    <p className="oex-mut text-[12.5px]">Rates times containers, without local charges, rebate or incentive.{d.usd ? ` USD at ₹${d.usd}, the latest rate in the ERP.` : ''}</p>
+    <p className="oex-mut text-[12.5px]">{fx ? 'Without GST. Approved credit notes are taken off. Other billing is taken off in the gross profit.' : 'Rates times containers, without local charges, rebate or incentive.'}{d.usd ? ` USD at ₹${d.usd}, the latest rate in the ERP.` : ''}</p>
   </>
   if (k === 'gross') return <>
-    <Steps k={k} f={f} />
-    {f.gross.rows.length + f.gross.loose.length > 0 ? <div className="overflow-x-auto"><table className="oex-table keep pfc-list"><Heads l={['Booking', 'Sales', 'Purchase', 'Gross profit']} />
-      <tbody>{f.gross.rows.map((b) => <tr key={b.id}><td><Who b={b} /></td><Num v={b.sales} cls="amt-sell" /><td className="r"><span className="amt-buy">{rupees(purchaseOf(b))}</span>{Math.round(b.freight) !== 0 && <span className="oex-mut block text-[12px]">{rupees(b.freight)} is ocean freight</span>}</td><Num v={b.gross} cls={profitTone(b.gross)} /></tr>)}
-        {f.gross.loose.map((x) => <tr key={x.name + x.m}><td><b className="font-semibold">{x.name}</b><span className="oex-mut block text-[12px]">{ymShort(x.m)}, on no booking</span></td><Num v={x.sales} cls="amt-sell" /><Num v={x.bills} cls="amt-buy" /><Num v={x.gross} cls={profitTone(x.gross)} /></tr>)}</tbody>
+    <Steps k={k} f={f} fx={d.fx} />
+    {f.gross.rows.length + f.gross.loose.length > 0 ? <div className="overflow-x-auto"><table className="oex-table keep pfc-list"><Heads l={[BK, 'Sales', 'Purchase', 'Gross profit']} />
+      <tbody>{f.gross.rows.map((b) => <tr key={b.id}><td><Who b={b} /></td><Num v={b.sales} cls="amt-sell" /><td className="r"><span className="amt-buy">{rupees(purchaseOf(b))}</span>{Math.round(b.freight) !== 0 && <span className="oex-mut block text-[12px]">{rupees(b.freight)} is {fx ? 'other billing' : 'ocean freight'}</span>}</td><Num v={b.gross} cls={profitTone(b.gross)} /></tr>)}
+        {f.gross.loose.map((x) => <tr key={x.name + x.m}><td><b className="font-semibold">{x.name}</b><span className="oex-mut block text-[12px]">{ymShort(x.m)}, on no {bk}</span></td><Num v={x.sales} cls="amt-sell" /><Num v={x.bills} cls="amt-buy" /><Num v={x.gross} cls={profitTone(x.gross)} /></tr>)}</tbody>
       <tfoot><tr><td>Total</td><Num v={f.gross.sales} /><Num v={f.gross.purchase} /><Num v={f.gross.profit} /></tr></tfoot></table></div>
-      : <p className="oex-ask">No booking in this period has every sales and purchase invoice in, so there is no gross profit yet.</p>}
-    {f.gross.open.length > 0 && <Fold title={`${plural(f.gross.open.length, 'booking')} not counted: an invoice is missing`} note="Counting them now would show the sales without their cost."><table className="oex-table keep pfc-list pfc-miss"><Heads l={['Booking', 'Sales', 'Purchase', 'Missing']} />
+      : <p className="oex-ask">No {bk} in this period has every sales and purchase invoice in, so there is no gross profit yet.</p>}
+    {f.gross.open.length > 0 && <Fold title={`${plural(f.gross.open.length, bk)} not counted: an invoice is missing`} note="Counting them now would show the sales without their cost."><table className="oex-table keep pfc-list pfc-miss"><Heads l={[BK, 'Sales', 'Purchase', 'Missing']} />
       <tbody>{f.gross.open.map((b) => <tr key={b.id}><td><Who b={b} /></td><Num v={b.sales} cls="amt-sell" /><Num v={purchaseOf(b)} cls="amt-buy" /><td className="pfc-words">{b.missing.join(', ')}</td></tr>)}</tbody></table></Fold>}
     {f.gross.looseOpen.length > 0 && <p className="oex-ask">{f.gross.looseOpen.map((x) => `${x.name}, ${ymShort(x.m)}`).join('; ')}: not counted, the exchange rate is missing.</p>}
-    {f.gross.none.length > 0 && <Fold title={`${plural(f.gross.none.length, 'booking')} with no invoice yet`}><ul className="pfc-refs">{f.gross.none.map((b) => <li key={b.id}><Link className="oex-link" to={link(b)}>{b.ref}</Link></li>)}</ul></Fold>}
-    <p className="oex-mut text-[12.5px]">Without GST. Ocean freight, local charges and every other line are in it. A booking counts in the month of its first tax invoice, else of its arrival{d.bookings.some((b) => b.nv) ? '; NVOCC in the month of sailing' : ''}.</p>
+    {f.gross.none.length > 0 && <Fold title={`${plural(f.gross.none.length, bk)} with no invoice yet`}><ul className="pfc-refs">{f.gross.none.map((b) => <li key={b.id}><Link className="oex-link" to={link(b)}>{b.ref}</Link></li>)}</ul></Fold>}
+    <p className="oex-mut text-[12.5px]">{fx ? 'Without GST, both CFS together. A job order counts in the month of its first tax invoice, with everything billed and bought for it. Other billing is in the purchase.' : <>Without GST. Ocean freight, local charges and every other line are in it. A booking counts in the month of its first tax invoice, else of its arrival{d.bookings.some((b) => b.nv) ? '; NVOCC in the month of sailing' : ''}.</>}</p>
   </>
   if (k === 'net') return <>
-    <Steps k={k} f={f} open={go} />
+    <Steps k={k} f={f} fx={d.fx} open={go} />
     {f.net.months.length ? <div className="overflow-x-auto"><table className="oex-table keep pfc-list"><Heads l={['Indirect expense', 'Amount']} />
       {f.net.months.map((m) => <tbody key={m.m}><tr className="pfc-band"><th scope="rowgroup">{ymShort(m.m)}</th><td className="r">{rupees(m.inr)}</td></tr>{m.rows.map((e, i) => <tr key={i}><td>{e.name}</td><td className="r">{rupees(e.inr)}</td></tr>)}</tbody>)}
       <tfoot><tr><td>Total</td><td className="r">{rupees(f.net.expenses)}</td></tr></tfoot></table></div>
-      : <p className="oex-ask">No office expense and no staff salary is entered for this period, so the net profit is not known. Without them it would only repeat the gross profit.</p>}
+      : <p className="oex-ask">{fx ? 'No office expense' : 'No office expense and no staff salary'} is entered for this period, so the net profit is not known. Without them it would only repeat the gross profit.</p>}
     {f.net.typed && f.net.gaps.length > 0 && <div className="oex-ask"><b className="font-semibold">The real net profit is lower than this.</b><ul className="mt-1 list-disc pl-5">{f.net.gaps.map((g) => <li key={g}>{g}</li>)}</ul></div>}
     {d.zoho_loose.n > 0 && <p className="oex-ask">{plural(d.zoho_loose.n, 'bill')} in Zoho, {rupees(d.zoho_loose.inr)} without GST, {d.zoho_loose.n === 1 ? 'is' : 'are'} on no booking and {d.zoho_loose.n === 1 ? 'is' : 'are'} not in these figures. Office bills among them have to be entered under Office expenses, line bills linked to their booking.</p>}
-    <p className="flex flex-wrap gap-2"><Link className="ops-btn no-underline" to="/finance/office-expenses">Enter office expenses</Link></p>
-    <p className="oex-mut text-[12.5px]">Office expenses before the GST that is claimed back, in the month they are for. Salaries as one total for the month.</p>
+    <p className="flex flex-wrap gap-2"><Link className="ops-btn no-underline" to={fp('/finance/office-expenses')}>Enter office expenses</Link></p>
+    <p className="oex-mut text-[12.5px]">Office expenses before the GST that is claimed back, in the month they are for. {fx ? 'Type salaries there as one total for the month.' : 'Salaries as one total for the month.'}</p>
   </>
   return <>
-    <Steps k={k} f={f} open={go} />
+    <Steps k={k} f={f} fx={d.fx} open={go} />
     <TaxRate key={`${d.fy}|${d.tax?.at}`} d={d} again={again} />
     {f.net.gaps.length > 0 && f.net.typed && <div className="oex-ask"><ul className="list-disc pl-5">{f.net.gaps.map((g) => <li key={g}>{g}</li>)}</ul></div>}
-    {!f.net.typed && <p className="oex-ask">The net profit is not known yet, because no office expense or salary is entered for this period. The tax is worked out as soon as it is.</p>}
+    {!f.net.typed && <p className="oex-ask">The net profit is not known yet, because no office expense {fx ? '' : 'or salary '}is entered for this period. The tax is worked out as soon as it is.</p>}
     <p className="oex-mut text-[12.5px]">An estimate for this period: the tax rate on the net profit, none on a loss. Depreciation, expenses the tax office does not allow and losses of earlier years are not in it, so the final tax comes from the accountant.</p>
   </>
 }

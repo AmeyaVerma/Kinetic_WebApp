@@ -18,7 +18,7 @@ import { STAFF_REPORTS } from './staffFinanceCalc'
  */
 export interface NavItem { path: string; label: string }
 
-interface Group { title: string; adminOnly?: boolean; items: { path: string; label: string; icon: ReactNode }[] }
+export interface Group { title: string; adminOnly?: boolean; items: { path: string; label: string; icon: ReactNode }[] }
 const I = 15
 export const RKS_NAV: Group[] = [
   { title: '', items: [{ path: 'overview', label: 'Overview', icon: <LayoutDashboard size={I} /> }] },
@@ -47,13 +47,13 @@ export const RKS_NAV: Group[] = [
 ]
 
 /** The grouped side menu (a row of chips on a narrow screen). `show(path)` says whether the person may open that page. */
-export function RksFinanceNav({ show, admin }: { show: (path: string) => boolean; admin: boolean }) {
+export function RksFinanceNav({ show, admin, nav = RKS_NAV, base = '/finance' }: { show: (path: string) => boolean; admin: boolean; /** Fedrex has its own list and address */ nav?: Group[]; base?: string }) {
   const { qs } = useFinanceFilters()
   // A non-Admin never sees the Admin group; Zoho by booking, which an Admin may also give to named viewers (1950), then sits under Reports.
-  const extra = admin ? [] : RKS_NAV.filter((g) => g.adminOnly).flatMap((g) => g.items).filter((i) => show(i.path))
-  const groups = RKS_NAV.map((g) => ({ ...g, items: [...g.items.filter((i) => show(i.path)), ...(g.title === 'Reports' ? extra : [])] }))
+  const extra = admin ? [] : nav.filter((g) => g.adminOnly).flatMap((g) => g.items).filter((i) => show(i.path))
+  const groups = nav.map((g) => ({ ...g, items: [...g.items.filter((i) => show(i.path)), ...(g.title === 'Reports' ? extra : [])] }))
     .filter((g) => g.items.length && (!g.adminOnly || admin))
-  const link = (path: string) => ({ pathname: `/finance/${path}`, search: qs })
+  const link = (path: string) => ({ pathname: `${base}/${path}`, search: qs })
   return (
     <>
       {/* wide screens: a quiet rail */}
@@ -94,9 +94,9 @@ export function RksFinanceNav({ show, admin }: { show: (path: string) => boolean
 }
 
 /** The page title of the open Finance page, from the menu. */
-export function useRksPageTitle(): { title: string; group: string; adminOnly: boolean } {
+export function useRksPageTitle(nav: Group[] = RKS_NAV): { title: string; group: string; adminOnly: boolean } {
   const { pathname } = useLocation()
-  const [seg0, sub] = pathname.replace(/^\/finance\/?/, '').split('/')
+  const [seg0, sub] = pathname.replace(/^(\/cfs)?\/finance\/?/, '').split('/')
   const seg = seg0 || 'overview'
   if (seg === 'reports' && sub) {
     const staff = STAFF_REPORTS.find((r) => r.key === sub)
@@ -104,7 +104,7 @@ export function useRksPageTitle(): { title: string; group: string; adminOnly: bo
     const adminOnly = !staff && !['cash-collections', 'unbilled-jobs', 'tds'].includes(sub)
     return { title: staff?.label ?? engine[sub] ?? 'Report', group: adminOnly ? 'Admin only' : 'Reports', adminOnly }
   }
-  for (const g of RKS_NAV) for (const i of g.items) if (i.path === seg) return { title: i.label, group: g.title, adminOnly: !!g.adminOnly }
+  for (const g of nav) for (const i of g.items) if (i.path === seg) return { title: i.label, group: g.title, adminOnly: !!g.adminOnly }
   if (seg === 'bookings' || seg === 'booking') return { title: 'Bookings behind a figure', group: 'Admin only', adminOnly: true }
   return { title: 'Finance', group: '', adminOnly: false }
 }

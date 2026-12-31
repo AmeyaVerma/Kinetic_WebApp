@@ -34,6 +34,23 @@ const line = [{ description: 'STORAGE CHARGES (40 ft)', sac: null, qty: 1, rate:
 const tax = m.fedrexInvoiceDoc(inv, line, [], co, cfs)
 assert.equal(tax.lines[0].name, "STORAGE CHARGES (40')")
 assert.deepEqual(tax.box.rows, [['CFS', 'MSWC', 'BL no.', 'BLT1']])
+// what the rate is based on stays on our screen: nothing under a charge on the customer's paper, whatever is saved, proforma or tax invoice
+for (const status of ['draft', 'issued']) for (const tariff_note of ['standard rate, not in the tariff', 'no price in tariff: type it', 'Per TEU: a 40 ft counts twice; standard rate, not in the tariff']) {
+  const d = m.fedrexInvoiceDoc({ ...inv, status, proforma_no: 'P1' }, [{ ...line[0], tariff_note }], [], co, cfs)
+  assert.deepEqual(d.lines[0].sub ?? [], []); assert.ok(!/tariff|standard rate|counts twice/i.test(JSON.stringify(d)), status)
+}
+assert.match(JSON.stringify(tax), /Kherani Road, Saki Naka.*400076/); assert.ok(!/Gundecha/i.test(JSON.stringify(tax)))
+// 31 Dec: free days and paid days in place of storage from, to and days; no Udyam, no line under the total; the day storage runs to stands in the terms
+{
+  const c1 = { container_no: 'TEST1234567', size: '40HC', cargo: 'General', scan_type: 'NA', examine: 'None', weight: 100, gate_in: '2026-12-01', storage_from: '2026-12-01', storage_to: '2026-12-20', total_days: 20, free_days: 14, paid_days: null, storage_charges: 0 }
+  assert.deepEqual([c1, { ...c1, storage_to: '2026-12-09' }, { ...c1, free_days: 0 }, { ...c1, storage_from: '2026-12-18' }, { ...c1, storage_from: null }, { ...c1, free_days: null }, { ...c1, paid_days: 4 }].map(m.paidDays), [6, 0, 20, 3, 0, null, 4])
+  const d = m.fedrexInvoiceDoc({ ...inv, status: 'draft', proforma_no: 'P1', delivery_date: '2026-12-20' }, line, [c1], m.fedrexCompany({ udyam_no: 'UDYAM-X' }, {}, null), cfs)
+  assert.deepEqual(d.table.cols.slice(-4).map((x) => x.label), ['Gate in', 'Storage upto', 'Free days', 'Paid days']); assert.deepEqual(d.table.rows[0].slice(-4), ['01/12/2026', '20/12/2026', '14', '6'])
+  const up = (o) => m.fedrexInvoiceDoc({ ...inv, delivery_date: '2026-12-20' }, line, [{ ...c1, ...o }], co, cfs).table.rows[0].at(-3)
+  assert.deepEqual([up({ storage_to: '2026-12-10' }), up({ storage_to: null }), up({ storage_to: null, gate_in: null })], ['10/12/2026', '20/12/2026', '']) // left earlier; nothing charged; not in yet
+  assert.equal(d.chip, null); assert.equal(d.footLeft, null); assert.equal(d.sub, ''); assert.ok(![d, tax].some((x) => /Registered office|Not a tax invoice/.test(JSON.stringify(x))));
+  for (const x of [d, tax]) { assert.match(x.terms.at(-1), /^GST registered address: A-304, Pratik Harmony/); assert.equal(x.company.addressLines.length, 1) } assert.equal(d.title, 'PROFORMA INVOICE'); assert.ok(!/udyam|follows once|Storage from|date shown/i.test(JSON.stringify(d))); assert.ok(d.terms.some((t) => t.startsWith('Storage is charged up to 20/12/2026.')))
+}
 const cn = m.fedrexNoteDoc({ kind: 'credit', note_no: 'C1', note_date: '2026-12-26', status: 'approved', reason: 'r', party_name: 'S', party_gstin: null, party_address: null, party_state: null, place_of_supply: null, gst_mode: 'intra', amount: 100, cgst: 9, sgst: 9, igst: 0, total: 118 }, line, { invoice_no: 'I1', invoice_date: '2026-12-26' }, co, cfs)
 assert.ok(!cn.terms.some((t) => /NEFT|18% p\.a\./.test(t)), 'a credit note asks for no payment')
 for (const d of [jo, let1, tax, cn]) assert.ok(!/Settings|"-"/.test(JSON.stringify(d)), 'nothing meant for the office, no dash')

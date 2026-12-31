@@ -52,7 +52,7 @@ assert.ok(lc.find((s) => s.n === 20).skip && !lc.find((s) => s.n === 20).late &&
 // 28 Dec 2026, Siddharth: a storage table for a kind of job order, used only when the customer has no storage rate; made-up rates
 const S = { ...t('S', 1, '2026-12-28', 'active'), customer_id: null, customer_name: 'Every customer, DPD', standard_for: 'DPD', free_days: 6, storage_from: 'day_one' }; const own = { ...t('T', 1, '2026-12-01', 'active'), free_days: 9 }
 const from = (o, kind, x = {}) => { const r = storageFor(o, kind, 'MSWC', '2026-12-29', { tariffs: [own, S], slabs: [{ tariff_id: 'S' }], addons: [], lines: [{ tariff_id: 'T', jo_type: 'DPD' }], ...x }); return [r.tariff?.id ?? null, r.free] }
-assert.deepEqual([from(own, 'DPD'), from({ ...own, free_days: 3 }, 'DPD'), from(own, 'DPD', { lines: [{ tariff_id: 'T', jo_type: 'Non-DPD' }] }), from(null, 'DPD'), from(own, 'Enbloc'), from(null, 'Enbloc')], [['S', 9], ['S', 6], ['S', 6], ['S', 6], ['T', 9], [null, null]])
+assert.deepEqual([from(own, 'DPD'), from({ ...own, free_days: 3 }, 'DPD'), from(own, 'DPD', { lines: [{ tariff_id: 'T', jo_type: 'Non-DPD' }] }), from(null, 'DPD'), from(own, 'Enbloc'), from(null, 'Enbloc')], [['S', 9], ['S', 6], ['S', 6], ['S', 6], ['T', 0], [null, 0]])
 assert.deepEqual([from(own, 'DPD', { slabs: [{ tariff_id: 'S' }, { tariff_id: 'T' }] }), from({ ...own, storage_rate: 0 }, 'DPD'), from(own, 'DPD', { addons: [{ tariff_id: 'T', code: 'storage_per_day', rate: 5 }] }), from(own, 'DPD', { addons: [{ tariff_id: 'T', code: 'storage_per_day', rate: null }] })].map((x) => x[0]), ['T', 'T', 'T', 'S'])
 assert.equal(jobTariff([S], { customer_id: null, customer_name: S.customer_name, tariff_id: 'S' }, 'MSWC', '2026-12-29'), null) // never a customer's tariff
 // days at rate 0 are no line; the multiple is on the 20 ft rate for a 40 ft box too, and never below its ordinary rate
@@ -65,7 +65,7 @@ assert.deepEqual(sx([b2('A', '20RF'), b2('B', '40HC', { cargo: 'Reefer' }), b2('
 const lin = { ...t('L', 1, '2026-01-01', 'active'), storage_rate: 10, free_days: 10 }
 const fl = [['Dock destuff', 'DPD', '20', 7], ['Dock destuff', 'Any', '40', 5], ['Factory destuff', 'DPD', '20', null]].map(([delivery, jo_type, size, free_days]) => ({ tariff_id: 'L', cargo_type: 'General', delivery, jo_type, size, free_days }))
 const freeOf = (size, delivery, type = 'DPD') => storageFor(lin, type, 'MSWC', '2026-12-28', { tariffs: [lin], slabs: [], addons: [], lines: fl }, { size, delivery }).free
-assert.deepEqual([freeOf('20GP', 'destuff'), freeOf('40HC', 'destuff'), freeOf('20GP', 'loaded'), freeOf('20GP', null), freeOf('20GP', 'destuff', 'Enbloc')], [7, 5, 10, 10, 10])
+assert.deepEqual([freeOf('20GP', 'destuff'), freeOf('40HC', 'destuff'), freeOf('20GP', 'loaded'), freeOf('20GP', null), freeOf('20GP', 'destuff', 'Enbloc')], [7, 5, 10, 10, 0]) // 31 Dec: En-Block has no free days, also with a storage rate of its own
 assert.equal(storageFor(lin, 'DPD', 'MSWC', '2026-12-28', { tariffs: [lin], slabs: [], addons: [], lines: fl }).free, 10)
 // a reefer box on the General handling rate is said, a General one is not
 const say = (cargo) => containerServices(b2('A', '20GP', { cargo }), jo2, ctx).notes.join(' ')

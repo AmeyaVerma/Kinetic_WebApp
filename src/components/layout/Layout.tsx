@@ -24,6 +24,7 @@ import { NAV_ITEMS, KL_NAV, klActivePath, simpleInvoicingPath } from './nav'
 import { useMdView, useSimpleView } from '../../lib/simpleView'
 import { MdReportsRow } from './MdReportsRow'
 import { PageExport } from './PageExport'
+import { isFxView } from '../list/SaveView'
 import { simpleRedirect } from '../../lib/simplePages'
 import { RksSidebar } from './RksSidebar'
 import { RksTopbar } from './RksTopbar'
@@ -231,7 +232,7 @@ export function Layout() {
               </div>
             )}
             {md && <MdReportsRow />}
-            {rksLook && <PageExport />}
+            {(rksLook || (kind === 'fedrex' && isFxView(pathname))) && <PageExport />}
             <div key={pageAs} className="page-in">
               <Suspense fallback={<PageLoading />}>{access.failed && kind !== 'fedrex' ? <AccessFailed /> : elsewhere ? <Navigate to={elsewhere} replace /> : <Outlet />}</Suspense>
             </div>

@@ -468,13 +468,16 @@ const FX: [string, string, string][] = [
   ['cfs.reports.view', 'Reports', 'Reports: see'], ['cfs.reports.use', 'Reports', 'Reports: export to Excel and PDF'], ['cfs.reports.revenue.view', 'Reports', 'Customer reports: revenue columns'], ['cfs.unbilled.view', 'Reports', 'Unbilled cargo list'],
   ['cfs.masters.view', 'Setup', 'Masters: see'], ['cfs.masters.use', 'Setup', 'Masters: add from a job order or an invoice, edit customers, vendors and lists'], ['cfs.tariffs.view', 'Setup', 'Tariffs: see (money)'], ['cfs.tariffs.use', 'Setup', 'Tariffs: create versions and edit (money)'],
   ['cfs.invoices.view', 'Billing', 'Sales invoices: see (money)'], ['cfs.invoices.use', 'Billing', 'Sales invoices: create, edit, final (money)'], ['cfs.bills.view', 'Billing', 'Purchase bills: see (money)'], ['cfs.bills.use', 'Billing', 'Purchase bills: enter (money)'],
-  ['cfs.notes.view', 'Billing', 'Credit and debit notes: see (money)'], ['cfs.notes.use', 'Billing', 'Credit and debit notes: raise (money)'], ['cfs.finance.view', 'Billing', 'Finance page: see (money)'], ['cfs.margin.view', 'Billing', 'Margin per container (Admin)'],
+  ['cfs.notes.view', 'Billing', 'Credit and debit notes: see (money)'], ['cfs.notes.use', 'Billing', 'Credit and debit notes: raise (money)'], ['cfs.finance.view', 'Billing', 'Finance page: see (money)'],
+  ['cfs.office.view', 'Billing', 'Office expenses: monthly bills, TDS to deposit and yearly renewals: see (money)'], ['cfs.office.use', 'Billing', 'Office expenses: add, change, upload the bill, remove, renew (money)'],
+  ['cfs.nodues.view', 'Billing', 'No-dues certificates: see'], ['cfs.nodues.use', 'Billing', 'No-dues certificates: mark asked or received, upload the certificate'],
+  ['cfs.margin.view', 'Billing', 'Margin per container (Admin)'],
   ['cfs.approvals.view', 'Setup', 'Approvals: see'], ['cfs.approvals.use', 'Setup', 'Approvals: decide'], ['cfs.bank.view', 'Setup', 'Bank (view only, money)'], ['cfs.bank.use', 'Setup', 'Bank: approve match suggestions (money)'],
   ['cfs.zoho.view', 'Setup', 'Zoho connection: see'], ['cfs.zoho.use', 'Setup', 'Zoho connection: change (Admin)'], ['cfs.settings.view', 'Setup', 'Company settings: see'], ['cfs.settings.use', 'Setup', 'Company settings: change'], ['cfs.readiness.view', 'Setup', 'Go-live readiness: see'],
 ]
 for (const [key, page, label] of FX) {
   const use = key.endsWith('.use')
-  out.push({ key, company: 'fedrex', page: `Fedrex: ${page}`, label, kind: use ? 'use' : 'view', requires: key === 'cfs.masters.use' ? 'cfs.jo.view' : use ? (FX.some(([k]) => k === key.replace(/\.use$/, '.view')) ? key.replace(/\.use$/, '.view') : key.startsWith('cfs.out') ? 'cfs.out.view' : 'cfs.jo.view') : null, rks: '-', kin: '-', sort: sort++ })
+  out.push({ key, company: 'fedrex', page: `Fedrex: ${page}`, label, kind: use ? 'use' : 'view', requires: key === 'cfs.office.view' || key === 'cfs.nodues.view' ? 'cfs.finance.view' : key === 'cfs.masters.use' ? 'cfs.jo.view' : use ? (FX.some(([k]) => k === key.replace(/\.use$/, '.view')) ? key.replace(/\.use$/, '.view') : key.startsWith('cfs.out') ? 'cfs.out.view' : 'cfs.jo.view') : null, rks: '-', kin: '-', sort: sort++ })
 }
 
 /** Every key, in the order a person reads them. */
