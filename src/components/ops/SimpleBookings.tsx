@@ -76,6 +76,7 @@ export function SimpleBookings() {
   const [q, setQ] = useBackState('simple-bookings.q', '')
   const [filters, setFilters] = useBackState<SimpleFilters>('simple-bookings.filters', NO_FILTERS)
   const [sort, setSort] = useBackState<SimpleSort>('simple-bookings.sort', 'newest')
+  const [missingOnly, setMissingOnly] = useBackState('simple-bookings.missing', false) // the MD view's "Rates missing" (Siddharth, 31 Dec)
   const [showFilters, setShowFilters] = useBackState('simple-bookings.showFilters', false) // a phone only; a computer always shows them
   const [tableKey, setTableKey] = useState(0)
   const [rates, setRates] = useState<Row | null>(null)
@@ -134,7 +135,7 @@ export function SimpleBookings() {
     return () => { live = false }
   }, [rows, view, one, md, report])
   // what is missing comes from the Company report: until it is read the list waits, so the whole list never stands there as if all were missing
-  const ratesView = md && view === 'rates' && !one, waitRates = ratesView && !!rows && report === undefined, noRates = ratesView && report === null
+  const ratesView = md && view === 'rates' && !one, missOn = md && missingOnly, waitRates = (ratesView || missOn) && !!rows && report === undefined, noRates = (ratesView || missOn) && report === null
   const scoped = useMemo(() => {
     let out = rows ?? []
     if (one) { const hit = out.filter((b) => b.id === one || b.ref === one); return hit }
@@ -144,15 +145,19 @@ export function SimpleBookings() {
     return out
   }, [rows, one, ids, stage, customer, month])
   const found = useMemo(() => scoped.filter((b) => findsBooking(b, q)), [scoped, q])
-  const list = useMemo(() => sortBookings(filterBookings(found, filters), sort), [found, filters, sort])
-  const nFilters = countFilters(filters)
+  // the same answer as the "missing" labels beside Rates, so the filter shows every booking that carries one
+  const lacking = new Set(found.filter((b) => gapOf(b.id)).map((b) => b.id)), byMissing = missOn && !!report
+  const pool = byMissing ? found.filter((b) => lacking.has(b.id)) : found
+  const list = sortBookings(filterBookings(pool, filters), sort)
+  const nFilters = countFilters(filters) + (missOn ? 1 : 0)
+  const clearFilters = () => { setFilters(NO_FILTERS); setMissingOnly(false) }
   const pickFilters = (f: SimpleFilters) => { setFilters(f); if (one) setParams({}, { replace: true }) }
   // a heading pressed on a computer sorts over this, so a pick here lets go of the heading first
   const pickSort = (v: SimpleSort) => { entrySet('sort.simple-bookings', null); setTableKey((k) => k + 1); setSort(v) }
   const scopeText = !rows ? '' : one ? (scoped.length ? `Showing booking ${scoped[0].ref}` : 'That booking is not on this list')
     : ids ? `Showing: ${view === 'report' ? readReportIds()?.label ?? 'From Reports' : VIEW_LABEL[view]}` : stage ? 'Showing the bookings at one stage'
       : customer !== null ? `Showing: bookings of ${scoped[0]?.customer || 'this customer'}${month ? `, ${monthName(month)}` : ''}` : ''
-  const showAll = () => { setParams({}, { replace: true }); setQ(''); setFilters(NO_FILTERS) }
+  const showAll = () => { setParams({}, { replace: true }); setQ(''); clearFilters() }
 
   const open = (b: Row) => { setDirty(false); setRates(b) }
   const close = useCallback(() => {
@@ -207,7 +212,7 @@ export function SimpleBookings() {
   // the arrival sheet stands in the address (?view=sheet), so Back returns to the list as it was left
   if (view === 'sheet' && access.can('dsr.sheets.view')) return <SimpleArrivalSheet rows={rows} err={err} onBack={() => setParams({})} />
   return (
-    <OpsPage title={ratesView ? 'Rates' : 'Bookings'} actions={access.can('dsr.sheets.view') ? <button type="button" className="ops-btn" onClick={() => setParams({ view: 'sheet' })}><FileSpreadsheet size={15} aria-hidden="true" />Arrival sheet</button> : undefined} sub={ratesView ? (waitRates || !rows ? <Skel w={160} h={12} /> : noRates ? undefined : `${plural(scoped.length, 'booking')} to enter`) : rows ? `${plural(rows.length, 'booking')}, ${SIMPLE_SORTS.find(([k]) => k === sort)![1].replace(/^[NO]/, (c) => c.toLowerCase())}` : <Skel w={160} h={12} />}>
+    <OpsPage title="Bookings" actions={access.can('dsr.sheets.view') ? <button type="button" className="ops-btn" onClick={() => setParams({ view: 'sheet' })}><FileSpreadsheet size={15} aria-hidden="true" />Arrival sheet</button> : undefined} sub={ratesView ? (waitRates || !rows ? <Skel w={160} h={12} /> : noRates ? undefined : `${plural(scoped.length, 'booking')} to enter`) : rows ? `${plural(rows.length, 'booking')}, ${SIMPLE_SORTS.find(([k]) => k === sort)![1].replace(/^[NO]/, (c) => c.toLowerCase())}` : <Skel w={160} h={12} />}>
       {err && <p className="ops-err">{err}</p>}
       {noRates && <p className="ops-err">Which bookings miss a buy, sell or terms could not be read just now, so all bookings show. Reload to try again.</p>}
       <div className="flex gap-2">
@@ -219,10 +224,12 @@ export function SimpleBookings() {
         </label>
         <FiltersButton open={showFilters} n={nFilters} onClick={() => setShowFilters((v) => !v)} />
       </div>
-      <SimpleBookingFilters rows={found} value={filters} onChange={pickFilters} sort={sort} onSort={pickSort} open={showFilters} />
+      <SimpleBookingFilters rows={pool} value={filters} onChange={pickFilters} onClear={clearFilters}
+        missing={md ? { on: missOn, n: report ? filterBookings(found, filters).filter((b) => lacking.has(b.id)).length : null, set: (v) => { setMissingOnly(v); if (one) setParams({}, { replace: true }) } } : undefined}
+        sort={sort} onSort={pickSort} open={showFilters} />
       {nFilters > 0 && rows && (
         <p className="flex items-center gap-3 px-1 text-[13px] text-text-muted" data-testid="simple-filtered">{plural(list.length, 'booking')} with {plural(nFilters, 'filter')}
-          <button type="button" className="ops-link ml-auto md:hidden" onClick={() => setFilters(NO_FILTERS)}>Clear filters</button></p>
+          <button type="button" className="ops-link ml-auto md:hidden" onClick={clearFilters}>Clear filters</button></p>
       )}
       {scopeText && (
         <p className="ops-note flex flex-wrap items-center gap-x-3 gap-y-1" data-testid="simple-scope">{scopeText}{!one && ` (${scoped.length})`}

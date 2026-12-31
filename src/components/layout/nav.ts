@@ -1,4 +1,4 @@
-import { Boxes, Container, Wallet, Database, ClipboardCheck, Users, UserCog, FileBarChart2, ShieldCheck, Route, House, Settings, Trash2, LifeBuoy, Landmark, Clock, Ship, FileText, Scale, Handshake, Briefcase, BadgeIndianRupee, Inbox, Anchor, type LucideIcon, Wrench, MapPin, Tag } from 'lucide-react'
+import { Boxes, Container, Wallet, Database, ClipboardCheck, Users, UserCog, FileBarChart2, ShieldCheck, Route, House, Settings, Trash2, LifeBuoy, Landmark, Clock, Ship, FileText, Scale, Handshake, Briefcase, Inbox, Anchor, type LucideIcon, Wrench, MapPin, Tag } from 'lucide-react'
 import type { ModuleKey } from '../../lib/rbac'
 import type { CompanyKind } from '../../lib/company'
 import type { FeatureKey } from '../../lib/features'
@@ -69,10 +69,10 @@ export const NAV_ITEMS: NavItem[] = [
 ]
 
 /**
- * The MD view's menu (Siddharth, 22 Dec; mockup "What each person opens", 26 Dec), RKS: Home, Bookings, Rates, Local charges, Customers, Invoicing, Everything,
+ * The MD view's menu (Siddharth, 22 Dec; mockup "What each person opens", 26 Dec), RKS: Home, Bookings, Local charges, Customers, Invoicing, Everything,
  * Company report, and MNR and SOA as he has them now. Finance, Reports and Customer summary sit inside Company report (MdReportsRow), so the menu stays short; staff
- * pages are off (lib/simplePages.ts). Takes the items already allowed for the person; Rates and Customers are addresses inside pages the person has.
- * Rates opens the bookings with the Rates button, the missing ones first.
+ * pages are off (lib/simplePages.ts). Takes the items already allowed for the person; Customers is an address inside a page the person has.
+ * No Rates item (Siddharth, 31 Dec: "md view doesnt need both, just keep bookings"): the bookings list shows the rates, what is missing and the Rates button itself.
  *
  * His Invoicing is the invoices sent to him for approval ("he should get the invoices once approved by me"): the Invoice approvals page
  * when the app has it. Without that page, Invoicing opens the full page.
@@ -82,16 +82,14 @@ const APPROVALS = '/invoice-approvals'
 export const simpleInvoicingPath = (items: Pick<NavItem, 'path'>[] = NAV_ITEMS): string => (items.some((i) => i.path === APPROVALS) ? APPROVALS : '/accounts')
 export function simpleNav(items: NavItem[]): NavItem[] {
   const invoicing = simpleInvoicingPath(items)
-  const main = ['/home', '/freight', FF_RATES, '/mnr-tracking', '/local-charges', '/customers', invoicing, '/soa', '/company']
-  const freight = items.find((i) => i.path === '/freight')
-  const more: NavItem[] = [...(freight ? [{ ...freight, label: 'Rates', path: FF_RATES, icon: BadgeIndianRupee, labelFor: undefined }] : []), { label: 'Customers', path: '/customers', icon: Users, module: 'customers' }]
+  const main = ['/home', '/freight', '/mnr-tracking', '/local-charges', '/customers', invoicing, '/soa', '/company']
+  const more: NavItem[] = [{ label: 'Customers', path: '/customers', icon: Users, module: 'customers' }]
   return [...items, ...more].filter((i) => main.includes(i.path)).map((i) => ({ ...i, label: i.path === invoicing ? 'Invoicing' : i.label, group: 'main' as const, rank: main.indexOf(i.path) }))
     .filter((i, n, l) => l.findIndex((x) => x.path === i.path) === n)
 }
-export const FF_RATES = '/freight?view=rates', NV_RATES = '/nvocc?show=rates'
 
 /**
- * The menu item an address belongs to, on a menu that may hold two addresses of one page (Bookings and Rates): the item whose question the address carries wins, else the
+ * The menu item an address belongs to, on a menu that may hold two addresses of one page: the item whose question the address carries wins, else the
  * page itself. null when none does.
  */
 export function rowActive(paths: string[], pathname: string, search: string): string | null {
@@ -179,12 +177,12 @@ export const KL_NAV: KlNavItem[] = [
 ]
 
 /**
- * The MD view's menu at Kinetic (switch md_view): Home, both booking lists, Rates, Local charges, Customers, Agents and SOA for whoever has that part, Invoicing,
+ * The MD view's menu at Kinetic (switch md_view): Home, both booking lists, Local charges, Customers, Agents and SOA for whoever has that part, Invoicing,
  * Company report; all in one row. From the items the person already has, so none is added that they may not open.
  */
 export function klMdNav(items: KlNavItem[], agents: boolean): KlNavItem[] {
   const has = (p: string) => items.find((i) => i.path === p), nv = has('/nvocc')
-  const l: (KlNavItem | false | undefined)[] = [has('/home'), nv && { ...nv, label: 'NVOCC' }, has('/freight') && { ...has('/freight')!, label: 'Freight' }, nv && { ...nv, label: 'Rates', path: NV_RATES, icon: BadgeIndianRupee, also: undefined }, has('/local-charges'),
+  const l: (KlNavItem | false | undefined)[] = [has('/home'), nv && { ...nv, label: 'NVOCC' }, has('/freight') && { ...has('/freight')!, label: 'Freight' }, has('/local-charges'),
     { label: 'Customers', path: '/customers', icon: Users, modules: ['customers'], group: 'main' }, agents && has('/soa') && { ...has('/soa')!, label: 'Agents and SOA', also: ['/agents'] },
     has('/invoice-approvals') && { ...has('/invoice-approvals')!, label: 'Invoicing', also: ['/approvals', '/bl-approvals'] }, has('/company')]
   return l.filter((i): i is KlNavItem => !!i).map((i) => ({ ...i, group: 'main' as const }))

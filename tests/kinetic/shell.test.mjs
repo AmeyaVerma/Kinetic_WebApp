@@ -61,10 +61,10 @@ ok('SOA, People and Permissions, HR, Agency agreements, person pages and Enquiri
 
 // ── The MD view's menu (E5) ──
 const mdMenu = (agents) => klMdNav(KL_NAV, agents).map((i) => `${i.label} ${i.path}`)
-assert.deepEqual(mdMenu(false), ['Home /home', 'NVOCC /nvocc', 'Freight /freight', 'Rates /nvocc?show=rates', 'Local charges /local-charges', 'Customers /customers', 'Invoicing /invoice-approvals', 'Company report /company'])
+assert.deepEqual(mdMenu(false), ['Home /home', 'NVOCC /nvocc', 'Freight /freight', 'Local charges /local-charges', 'Customers /customers', 'Invoicing /invoice-approvals', 'Company report /company'])
 assert.deepEqual(mdMenu(true).filter((x) => !mdMenu(false).includes(x)), ['Agents and SOA /soa'])
 for (const i of klMdNav(KL_NAV, true)) assert.ok(simplePageOpen(i.path.split('?')[0], '/invoice-approvals', true), `${i.path} would bounce to Home`)
-assert.ok(!klMdNav(KL_NAV.filter((i) => i.path !== '/nvocc'), true).some((i) => i.path.startsWith('/nvocc')), 'no Rates without the bookings')
+assert.ok(!klMdNav(KL_NAV.filter((i) => i.path !== '/nvocc'), true).some((i) => i.path.startsWith('/nvocc')), 'no bookings item for whoever may not open them')
 ok('MD menu: short, Agents and SOA only for that part, and every item opens')
 
 // ── Which rail item owns an address ──
@@ -113,3 +113,11 @@ assert.equal(loadingKind({ host: 'localhost' }), null)
 ok('loading screen picks the open company, then the address, then the company opened in this tab (never the last one used on the browser)')
 
 console.log(`\n${n} Kinetic shell checks passed`)
+
+// 31 Dec (kr/138): "Rates missing" on the MD view's lists follows the labels beside Rates; while they are read the list waits, and a failed read says so
+{
+  const { readFileSync } = await import('node:fs')
+  const ff = readFileSync('src/components/ops/SimpleBookings.tsx', 'utf8'), nv = readFileSync('src/components/kinetic/SimpleNvBookings.tsx', 'utf8')
+  if (!/found\.filter\(\(b\) => gapOf\(b\.id\)\)/.test(ff) || !/missing=\{md \?/.test(ff) || !/waitRates = \(ratesView \|\| missOn\)/.test(ff)) throw new Error('freight: Rates missing filter')
+  if (!/missingOnly && gaps === undefined/.test(nv) || !/missingOnly && gaps === null/.test(nv)) throw new Error('NVOCC: Rates missing filter')
+}

@@ -37,11 +37,11 @@ assert.equal(bookingDate('2026-12-01', '2026-12-03T00:00:00Z'), '2026-12-01'); a
 // the menu: Inbox out, Invoicing in, SOA on the main row, nothing added that was not there
 const plain = NAV_ITEMS.filter((i) => i.path !== '/invoice-approvals')
 const row = (items) => simpleNav(items).filter((i) => i.rank !== undefined).sort((a, z) => a.rank - z.rank).map((i) => `${i.label} ${i.path}`)
-// (26 Dec, "What each person opens": Rates and Customers join, Company report closes the row)
-assert.deepEqual(row(plain).map((x) => x.split(' ').pop()), ['/home', '/freight', '/freight?view=rates', '/mnr-tracking', '/local-charges', '/customers', '/accounts', '/soa', '/company'])
-assert.ok(row(plain).includes('Rates /freight?view=rates') && row(plain).includes('Bookings /freight') === false)
-for (const [p, q, on] of [['/freight', '?view=rates', '/freight?view=rates'], ['/freight', '', '/freight'], ['/freight/x', '?tab=a', '/freight'], ['/soa/a/2026-12', '', '/soa'], ['/hr', '', null]]) assert.equal(rowActive(row(plain).map((x) => x.split(' ').pop()), p, q), on, p + q)
-assert.ok(!simpleNav(plain.filter((i) => i.path !== '/freight')).some((i) => i.path.startsWith('/freight')), 'no Rates without the bookings')
+// (26 Dec, "What each person opens": Customers joins, Company report closes the row; 31 Dec: no Rates beside Bookings)
+assert.deepEqual(row(plain).map((x) => x.split(' ').pop()), ['/home', '/freight', '/mnr-tracking', '/local-charges', '/customers', '/accounts', '/soa', '/company'])
+assert.ok(!row(plain).some((x) => x.startsWith('Rates')))
+for (const [p, q, on] of [['/freight', '?view=rates', '/freight'], ['/freight', '', '/freight'], ['/freight/x', '?tab=a', '/freight'], ['/soa/a/2026-12', '', '/soa'], ['/hr', '', null]]) assert.equal(rowActive(row(plain).map((x) => x.split(' ').pop()), p, q), on, p + q)
+assert.ok(!simpleNav(plain.filter((i) => i.path !== '/freight')).some((i) => i.path.startsWith('/freight')), 'no bookings item for whoever may not open them')
 const withPage = [...plain, { ...plain.find((i) => i.path === '/accounts'), label: 'Invoice approvals', path: '/invoice-approvals' }]
 assert.ok(row(withPage).includes('Invoicing /invoice-approvals')); assert.equal(simpleInvoicingPath(withPage), '/invoice-approvals'); assert.equal(simpleInvoicingPath(plain), '/accounts')
 // mockup 1 (25 Dec): Finance, Reports and Customer summary sit inside Company report, so nothing stands beside the main row
