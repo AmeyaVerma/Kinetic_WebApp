@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, useLayoutEffect } from 'react'
+import { keepCardHeight } from '../components/ui/SignInHold'
 import { Eye, EyeOff, Mail } from 'lucide-react'
 import { AuthShell, authButton, authInput, authLabel } from '../components/ui/AuthShell'
 import { clearSignedIn, markSignedIn } from '../lib/authTransition'
@@ -57,6 +58,7 @@ export function LoginPage() {
   const [sent, setSent] = useState(false)
   const [busy, setBusy] = useState(false)
   const submitBtn = useRef<HTMLButtonElement>(null)
+  useLayoutEffect(() => keepCardHeight, []) // read as this form goes; the "Signed in" copy stands in its place (kr/142)
   // Set by the idle timeout when it ends a session, so the person is told why they are back at the sign-in screen.
   const idleNotice = useAuthStore((st) => st.authError)
 

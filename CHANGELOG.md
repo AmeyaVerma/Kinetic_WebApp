@@ -2,6 +2,18 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 31 Dec 2026: Smooth transitions between screens
+
+Built in Kin/Rks Dev (`kr/142`). RKS, Kinetic and Fedrex.
+
+- **142** Opening and switching a company: the logo and the ship stay from the moment they show until the page opens. They came and went at once when the company opens at its own address.
+- **142** The liquid that is running off never jumps back to a full page. The still picture painted during the reload is sharp and the live one fades in over it, on phones too. The picked card fades into its colour, and the sign-in card does not move when it turns into "Signed in".
+- **142** The company cards show only after the liquid has covered the sign-in page.
+
+**Live steps:** website only.
+
+**Roll back:** revert the merge commit of `kr/142`.
+
 ## 31 Dec 2026: Fedrex: other billing
 
 Built in Fedrex Dev (`fr/024`). Fedrex only.
