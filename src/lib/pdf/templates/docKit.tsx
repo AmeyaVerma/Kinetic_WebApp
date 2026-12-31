@@ -1,23 +1,22 @@
-import { Image, Text, View } from '@react-pdf/renderer'
+import { Text, View } from '@react-pdf/renderer'
 import { createContext, useContext, type ReactNode } from 'react'
 import type { Fonts } from './InvoiceDocument'
 import { FitText } from '../components/FitText'
 import { measure, type FontKind } from './fitText'
+import { P, PaperFoot, PaperGrid, PaperHead, PaperRefs, PaperSection, PaperTitle, look, type Look, type PaperCell } from './paperLook'
 
 /**
- * Building blocks for the two RKS documents (Cargo Arrival Notice, Freight Certificate), translated from the approved
- * HTML/CSS (docs/rks/documents/doc.css). CSS pixels are converted to PDF points (x 0.75). The page is A4 with the margins of
- * the source (9 / 13 / 8 / 13 mm). The letterhead and the footer are `fixed`, so a document that runs onto a second page
- * repeats them.
+ * Building blocks of the RKS papers, the freight papers of both companies, the statements and the agent SOA. They are drawn in the invoice's look
+ * (paperLook.tsx); this file only fits it to the props these papers use. A4 with the invoice's margins; the footer repeats on every page.
  */
-export const C = { blue: '#1847a8', navy: '#12305f', orange: '#e8501d', line: '#c9d3e3', soft: '#eef3fb', muted: '#5d6b82', ink: '#1c2430', hl: '#fff7e0' }
+export const C = { blue: P.blue, navy: P.ink, orange: '#e8501d', line: P.border, soft: P.sumFill, muted: P.label, ink: P.ink, hl: '#fff7e0' }
 export const px = (n: number) => n * 0.75
 /** The approved formats are set in Segoe UI; Inter is about 7% wider, so sizes are scaled down to keep the same line breaks. */
 export const sz = (n: number) => Math.round(n * 0.93 * 100) / 100
 /** The source sets line-height 1.32 on the ORIGINAL font size; with scaled glyphs the multiplier is raised so every line box keeps its original height. */
 export const LH = 1.345
 export const MM = 72 / 25.4
-export const PAGE_PAD = { paddingTop: 9 * MM, paddingBottom: 8 * MM + 14, paddingLeft: 13 * MM, paddingRight: 13 * MM }
+export const PAGE_PAD = { paddingTop: 34.5, paddingBottom: 56, paddingLeft: 13 * MM, paddingRight: 13 * MM }
 /**
  * Width of the page between the margins, in points: A4 portrait by default. A landscape document wraps its page in
  * <ContentW.Provider value={CW_LANDSCAPE}>. Every block below works out the width of its boxes from it, so a long value
@@ -27,7 +26,7 @@ export const CW = 595.28 - 26 * MM
 export const CW_LANDSCAPE = 841.89 - 26 * MM
 export const ContentW = createContext(CW)
 /** Width of the text inside one cell of a Grid of `cols` columns. */
-export const cellW = (cols: number, cw = CW) => cw / cols - px(14) - 0.75
+export const cellW = (cols: number, cw = CW) => cw / cols - 20.05
 
 export interface CompanyBlock {
   legalName: string
@@ -54,93 +53,30 @@ export interface CompanyBlock {
 export type W = (weight: 400 | 600 | 700) => { fontFamily: string; fontWeight?: 400 | 700 }
 export const weightOf = (f: Fonts): W => (w) => (f.inter ? { fontFamily: 'Inter', fontWeight: w === 600 ? 700 : w } : { fontFamily: w === 400 ? f.reg : f.bold })
 
+const useLook = (w: W): Look => ({ w, font: w(400).fontFamily === 'Inter' ? 'inter' : 'helv', cw: useContext(ContentW) })
+
 export function Letterhead({ c, logo, w }: { c: CompanyBlock; logo: string | null; w: W }) {
-  const [t1, t2] = (c.tagline || 'Your Cargo. Our Commitment.').split(/(?<=\.)\s+/)
-  // the logo column is about 100pt wide (the tagline under the logo), then a 10.5pt gap
-  const bw = useContext(ContentW) - 112
-  return (
-    <View fixed style={{ flexDirection: 'row', alignItems: 'center', paddingBottom: px(7), borderBottomWidth: px(2.2), borderBottomColor: C.blue, borderBottomStyle: 'solid' }}>
-      <View style={{ alignItems: 'center', marginRight: px(14) }}>
-        {logo ? <Image src={logo} style={{ height: px(40), width: px(40) * (535 / 184) }} /> : c.taxLine !== undefined ? null : <Text style={{ ...w(700), fontSize: sz(16), color: C.blue }}>{c.mark ?? 'RKS'}</Text>}
-        {c.taxLine === undefined && <Text style={{ ...w(700), fontSize: sz(6.6), marginTop: 2 }}>
-          <Text style={{ color: C.orange }}>{t1} </Text>
-          <Text style={{ color: C.blue }}>{t2 ?? ''}</Text>
-        </Text>}
-      </View>
-      <View style={{ flex: 1, alignItems: 'flex-end' }}>
-        <FitText bw={bw} style={{ ...w(700), fontSize: sz(11), color: C.navy, textAlign: 'right', ...(c.taxLine !== undefined ? { marginBottom: 4 } : c.nameGap ? { marginBottom: c.nameGap } : {}) }}>{c.legalName}</FitText>
-        <FitText bw={bw} style={{ ...w(400), fontSize: sz(7.6), color: C.muted, textAlign: 'right' }}>{c.addressLine}</FitText>
-        <FitText bw={bw} style={{ ...w(400), fontSize: sz(7.6), color: C.muted, textAlign: 'right' }}>{[c.tel, c.email, c.website].filter(Boolean).join(' · ')}</FitText>
-        <FitText bw={bw} style={{ ...w(400), fontSize: sz(7.6), color: C.muted, textAlign: 'right' }}>{c.taxLine ?? [`GSTIN ${c.gstin}`, `PAN ${c.pan}`, `CIN ${c.cin}`].join(' · ')}</FitText>
-      </View>
-    </View>
-  )
+  const ids: [string, string][] = c.taxLine !== undefined ? (c.taxLine ? [['', c.taxLine]] : []) : ([['GSTIN', c.gstin], ['PAN', c.pan], ['CIN', c.cin]] as [string, string][]).filter(([, v]) => v)
+  const l = useLook(w)
+  // a landscape page is short: the closer spacing at the top leaves the room to the table
+  return <PaperHead {...l} tight={l.cw === CW_LANDSCAPE} logo={logo} co={{ legalName: c.legalName, address: c.addressLine, contact: [c.tel, c.email, c.website].filter(Boolean).join('  ·  '), ids }} />
 }
 
-export function TitleRow({ title, sub, refs, w }: { title: string; sub: string; refs: [string, string][]; w: W }) {
-  const tw = useContext(ContentW) - px(250) - px(12)
-  const wide = refs.some(([x]) => x.length > 14)
-  const vw = px(250) * (wide ? 0.59 : 0.635) - px(16) - 1.5
-  return (
-    <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: px(10), marginBottom: px(8) }}>
-      <View style={{ justifyContent: 'center', flex: 1, paddingRight: px(12) }}>
-        <FitText bw={tw} style={{ ...w(700), fontSize: sz(17), color: C.blue, letterSpacing: 0.6, lineHeight: LH }}>{title}</FitText>
-        <FitText bw={tw} style={{ ...w(400), fontSize: sz(7.6), color: C.muted, marginTop: 0, lineHeight: LH }}>{sub}</FitText>
-      </View>
-      <View style={{ width: px(250), borderWidth: 0.75, borderColor: C.line, borderStyle: 'solid', borderRadius: 3, overflow: 'hidden' }}>
-        {refs.map(([k, v], i) => (
-          <View key={k} style={{ flexDirection: 'row', borderBottomWidth: i === refs.length - 1 ? 0 : 0.75, borderBottomColor: C.line, borderBottomStyle: 'solid' }}>
-            <FitText pw={px(250)} style={{ ...w(400), width: wide ? '41%' : '36.5%', backgroundColor: C.soft, color: C.muted, fontSize: sz(7.2), textTransform: 'uppercase', letterSpacing: 0.3, paddingVertical: px(3), paddingHorizontal: px(8) }}>{k}</FitText>
-            <FitText bw={vw} style={{ ...w(700), flex: 1, textAlign: 'right', fontSize: sz(8.6), paddingVertical: px(3), paddingHorizontal: px(8) }}>{v}</FitText>
-          </View>
-        ))}
-      </View>
-    </View>
-  )
+/** The title beside the logo, then the paper's own numbers in a box; with `party` that party's box stands beside them. */
+export function TitleRow({ title, sub, refs, w, party, label }: { title: string; sub: string; refs: [string, string][]; w: W; party?: { label: string; node: ReactNode }; label?: string }) {
+  const l = useLook(w)
+  return <><PaperTitle {...l} title={title} sub={sub} /><PaperRefs {...l} refs={refs} party={party} label={label} /></>
 }
 
-export function Section({ title, children, w, top = 6 }: { title: string; children: ReactNode; w: W; top?: number }) {
-  return (
-    <View style={{ marginTop: px(top) }} wrap>
-      <Text minPresenceAhead={40} style={{ ...w(700), fontSize: sz(8), textTransform: 'uppercase', letterSpacing: 0.6, color: C.navy, borderLeftWidth: px(3), borderLeftColor: C.orange, borderLeftStyle: 'solid', paddingLeft: px(6), marginBottom: px(3) }}>{title}</Text>
-      {children}
-    </View>
-  )
+export function Section({ title, children, w }: { title: string; children: ReactNode; w: W; /** kept for the callers; the spacing is the invoice's */ top?: number }) {
+  return <PaperSection title={title} grid={Grid} w={w}>{children}</PaperSection>
 }
 
-export interface Cell { k: string; v?: string; node?: ReactNode; hl?: boolean; big?: boolean; party?: boolean }
+export type Cell = PaperCell
 
-/** A bordered grid of labelled cells (the .grid / .cell blocks): the last column and the last row have no inner border. */
-export function Grid({ cols, cells, w }: { cols: number; cells: Cell[]; w: W }) {
-  const bw = cellW(cols, useContext(ContentW))
-  const rows: Cell[][] = []
-  for (let i = 0; i < cells.length; i += cols) rows.push(cells.slice(i, i + cols))
-  return (
-    <View style={{ borderWidth: 0.75, borderColor: C.line, borderStyle: 'solid', borderRadius: 3, overflow: 'hidden' }}>
-      {rows.map((row, ri) => (
-        <View key={ri} wrap={false} style={{ flexDirection: 'row' }}>
-          {Array.from({ length: cols }).map((_, ci) => {
-            const cell = row[ci]
-            return (
-              <View key={ci} style={{
-                width: `${100 / cols}%`, paddingTop: px(3), paddingBottom: px(4), paddingHorizontal: px(7),
-                borderRightWidth: ci === cols - 1 ? 0 : 0.75, borderRightColor: C.line, borderRightStyle: 'solid',
-                borderBottomWidth: ri === rows.length - 1 ? 0 : 0.75, borderBottomColor: C.line, borderBottomStyle: 'solid',
-                backgroundColor: cell?.hl ? C.hl : undefined,
-              }}>
-                {cell && (
-                  <>
-                    <FitText bw={bw} style={{ ...w(400), fontSize: sz(6.8), color: C.muted, textTransform: 'uppercase', letterSpacing: 0.3 }}>{cell.k}</FitText>
-                    {cell.node ?? <FitText bw={bw} one={cell.big} min={8.6} style={{ ...w(cell.big ? 700 : cell.party ? 700 : 600), fontSize: cell.big ? 11 : 8.6, color: cell.big ? C.navy : C.ink }}>{cell.v}</FitText>}
-                  </>
-                )}
-              </View>
-            )
-          })}
-        </View>
-      ))}
-    </View>
-  )
+/** Labelled values in the invoice's boxes, two to a row; a party gets a box of its own. */
+export function Grid({ cols, cells, w, title }: { cols: number; cells: Cell[]; w: W; title?: string }) {
+  return <PaperGrid {...useLook(w)} title={title} cols={cols} cells={cells} />
 }
 
 export interface Col { label: string; w: string; right?: boolean }
@@ -188,7 +124,7 @@ export function columnNeeds(cols: Col[], rows: string[][], total: string[] | und
   const words = (v: string) => (v ?? '').split(/\s+/).filter(Boolean)
   const longest = (v: string, size: number, bold: boolean, ls = 0) => Math.max(0, ...words(v).map((x) => measure(x, size, ls, bold, font)))
   return cols.map((c, i) => pad + Math.max(
-    longest(c.label.toUpperCase(), 7.2 * sc, true, 0.3),
+    longest(c.label, 7.4 * sc, true),
     ...rows.map((r) => longest(r[i] ?? '', 8.6 * sc, false)),
     total && (total[i] ?? '') && i > 0 ? longest(total[i], 8.6 * sc, true) : 0,
   ))
@@ -201,7 +137,7 @@ export function tableScale(cols: Col[], rows: string[][], total: string[] | unde
 }
 
 export function Table({ cols, rows, total, w, lay, grow }: { cols: Col[]; rows: string[][]; total?: string[]; w: W; lay?: TableLayout; /** how many times its share a column may grow to keep its longest word whole */ grow?: number }) {
-  const cw = useContext(ContentW) - 1.5
+  const cw = useContext(ContentW)
   const font: FontKind = w(400).fontFamily === 'Inter' ? 'inter' : 'helv'
   const sc = grow ? tableScale(cols, rows, total, cw, font) : 1
   // set smaller, every column gets what it needs and shares what is left
@@ -211,26 +147,27 @@ export function Table({ cols, rows, total, w, lay, grow }: { cols: Col[]; rows: 
   // a figure column (right-aligned) keeps its value on one line, shrinking it a little when it is long; any other cell wraps
   const cell = (c: Col, v: string, i: number, bold = false, head = false) => (
     <FitText key={i} pw={cw} one={c.right && !head} min={Math.min(6, 8.6 * sc)} style={{
-      ...w(head || bold ? 700 : 400), width: c.w, textAlign: c.right ? 'right' : 'left', fontSize: (head ? 7.2 : 8.6) * sc,
-      textTransform: head ? 'uppercase' : undefined, letterSpacing: head ? 0.3 : 0,
-      color: head ? '#ffffff' : C.ink, paddingVertical: head ? px(4) : px(3), paddingHorizontal: px(6) * sc,
+      ...w(head || bold ? 700 : 400), width: c.w, textAlign: c.right ? 'right' : 'left', fontSize: (head ? 7.4 : 8.6) * sc, lineHeight: 1.21,
+      color: head ? '#ffffff' : C.ink, paddingVertical: head ? 4.4 : 3.8, paddingHorizontal: px(6) * sc,
     }}>{v}</FitText>
   )
-  const head = <View style={{ flexDirection: 'row', backgroundColor: C.navy }}>{cols.map((c, i) => cell(c, c.label, i, true, true))}</View>
+  // without a laid-out `lay` the headings are `fixed` inside the table, so they come again on each page the table runs on to
+  const headRow = (fixed: boolean) => <View fixed={fixed} minPresenceAhead={40} style={{ flexDirection: 'row', backgroundColor: C.blue, alignItems: 'center' }}>{cols.map((c, i) => cell(c, c.label, i, true, true))}</View>
+  const head = headRow(false), short = !lay && rows.length <= 4 // a small table stays in one piece
   return (
-    <View style={{ borderWidth: 0.75, borderColor: C.line, borderStyle: 'solid' }}>
-      {head}
+    <View wrap={!short}>
+      {headRow(!lay && !short)}
       {rows.map((r, ri) => (
         <View key={ri} wrap={false}>
           {lay?.breaks.includes(ri) && head}
-          <View style={{ flexDirection: 'row', borderTopWidth: 0.75, borderTopColor: C.line, borderTopStyle: 'solid' }}>
+          <View style={{ flexDirection: 'row', borderBottomWidth: 0.7, borderBottomColor: P.row, borderBottomStyle: 'solid' }}>
             {lay?.sink && <Text style={{ position: 'absolute', fontSize: 1, color: '#ffffff' }} render={({ pageNumber }) => { lay.sink![ri] = pageNumber; return ' ' }} />}
             {cols.map((c, i) => cell(c, r[i] ?? '', i))}
           </View>
         </View>
       ))}
       {total && (
-        <View wrap={false} style={{ flexDirection: 'row', backgroundColor: C.soft, borderTopWidth: 0.75, borderTopColor: C.line, borderTopStyle: 'solid' }}>{(() => {
+        <View wrap={false} style={{ flexDirection: 'row', backgroundColor: C.soft }}>{(() => {
             // a label that has empty cells to its right spans them ("Total: 40 containers")
             let span = 1
             while (span < cols.length && !(total[span] ?? '') && span < 4 && total.slice(1, 4).every((x) => !x)) span++
@@ -243,43 +180,19 @@ export function Table({ cols, rows, total, w, lay, grow }: { cols: Col[]; rows: 
 }
 
 export function Footer({ left, right, w }: { left: string; right: string; w: W }) {
-  const cw = useContext(ContentW)
-  // the page is A4 portrait, or landscape when the content is the landscape width
-  const pageH = cw === CW_LANDSCAPE ? 595.28 : 841.89
-  // the right part takes what it needs, up to 40% of the width; the left part wraps in the rest, so the two never meet
-  const need = measure(`${right} · Page 99 of 99`, sz(6.8), 0, false, w(400).fontFamily === 'Inter' ? 'inter' : 'helv') + 2
-  const rw = Math.min(cw * 0.4, need)
-  const st = { ...w(400), fontSize: sz(6.8), color: C.muted, maxWidth: rw, textAlign: 'right' as const }
-  return (
-    <View fixed style={{ position: 'absolute', left: 13 * MM, right: 13 * MM, top: pageH - 8 * MM - 17, borderTopWidth: 0.75, borderTopColor: C.line, borderTopStyle: 'solid', paddingTop: px(3), flexDirection: 'row', justifyContent: 'space-between' }}>
-      <FitText bw={cw - rw - 8} style={{ ...w(400), fontSize: sz(6.8), color: C.muted, maxWidth: cw - rw - 8 }}>{left}</FitText>
-      {need <= rw ? (
-        <Text style={st} render={({ pageNumber, totalPages }) => `${right} · Page ${pageNumber} of ${totalPages}`} />
-      ) : (
-        // too long for one line: the reference wraps, and the page number goes under it (a page number is only known
-        // once the pages are laid out, so it cannot share a wrapping line)
-        <View style={{ alignItems: 'flex-end' }}>
-          <FitText bw={rw} style={st}>{right}</FitText>
-          <Text style={st} render={({ pageNumber, totalPages }) => `Page ${pageNumber} of ${totalPages}`} />
-        </View>
-      )}
-    </View>
-  )
+  const l = useLook(w)
+  return <PaperFoot {...l} left={left} right={right} pageH={l.cw === CW_LANDSCAPE ? 595.28 : 841.89} />
 }
 
-export const note = (w: W) => ({ ...w(400), fontSize: sz(7.4), color: C.muted })
+export const note = (w: W) => ({ ...w(400), fontSize: look().small, lineHeight: 1.28, color: C.muted })
 
-/**
- * A "label ... value" line under a table (opening balance, closing balance and the like): the label wraps on the left, the
- * value stays on the right on one line.
- */
-export function KV({ k, v, w, kStyle, vStyle, top = 3 }: { k: string; v: string; w: W; kStyle?: Record<string, unknown>; vStyle?: Record<string, unknown>; top?: number }) {
-  const cw = useContext(ContentW)
-  const vw = Math.min(cw * 0.4, 160)
+/** A "label ... value" line under a table (opening balance, closing balance), set like the invoice's totals: at the right, with a thin line under it. */
+export function KV({ k, v, w, kStyle, vStyle, top = 0 }: { k: string; v: string; w: W; kStyle?: Record<string, unknown>; vStyle?: Record<string, unknown>; top?: number }) {
+  const width = 300, vw = 110
   return (
-    <View wrap={false} style={{ marginTop: px(top), flexDirection: 'row', justifyContent: 'space-between' }}>
-      <FitText bw={cw - vw - 8} fs={sz(8.6)} style={{ ...w(400), flex: 1, paddingRight: 8, ...kStyle }}>{k}</FitText>
-      <FitText bw={vw} fs={sz(8.6)} one min={6} style={{ ...w(700), maxWidth: vw, textAlign: 'right', ...vStyle }}>{v}</FitText>
+    <View wrap={false} style={{ width: '100%', maxWidth: width, alignSelf: 'flex-end', marginTop: top > 4 ? 3 : 0, minHeight: 16.5, paddingVertical: 2.6, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderBottomWidth: 0.7, borderBottomColor: P.row, borderBottomStyle: 'solid' }}>
+      <FitText bw={width - vw - 8} fs={8.6} style={{ ...w(400), fontSize: 8.6, lineHeight: 1.21, flex: 1, paddingRight: 8, ...kStyle }}>{k}</FitText>
+      <FitText bw={vw} fs={8.6} one min={6} style={{ ...w(700), fontSize: 8.6, lineHeight: 1.21, maxWidth: vw, textAlign: 'right', ...vStyle }}>{v}</FitText>
     </View>
   )
 }

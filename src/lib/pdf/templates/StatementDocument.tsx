@@ -25,7 +25,10 @@ export interface StatementPdfPayload {
   generatedOn: string
 }
 
-const COLS = [{ label: 'Booking', w: '13%' }, { label: 'Customer', w: '15%' }, { label: 'Shipper', w: '15%' }, { label: 'POL → POD', w: '15%' }, { label: 'Containers', w: '12%' }, { label: 'Sell', w: '8.5%', right: true }, { label: 'Buy', w: '8.5%', right: true }, { label: 'Rebate from agent', w: '6.5%', right: true }, { label: 'Profit', w: '7.5%', right: true }]
+const COLS = [{ label: 'Booking', w: '13%' }, { label: 'Customer', w: '15%' }, { label: 'Shipper', w: '15%' }, { label: 'POL - POD', w: '18%' }, { label: 'Containers', w: '9%' }, { label: 'Sell', w: '8.5%', right: true }, { label: 'Buy', w: '8.5%', right: true }, { label: 'Rebate from agent', w: '6.5%', right: true }, { label: 'Profit', w: '7.5%', right: true }]
+
+/** the PDF font has no arrow: it came out as an apostrophe between the ports */
+const ports = (r: string[]) => r.map((v) => v.replace(/\s*→\s*/g, ' - '))
 
 export function StatementDocument({ p, f, logo }: { p: StatementPdfPayload; f: Fonts; logo: string | null }) {
   const w = weightOf(f)
@@ -40,10 +43,10 @@ export function StatementDocument({ p, f, logo }: { p: StatementPdfPayload; f: F
         <Letterhead c={p.company} logo={logo} w={w} />
         <TitleRow w={w} title="STATEMENT OF ACCOUNT" sub={`${p.agent} · ${p.period}`} refs={[['Statement', p.number || 'Draft'], ['Agent', p.agent], ['Period', p.period], ['Status', p.status]]} />
         <Section title="Imports (USD)" w={w} top={6}>
-          <Table w={w} cols={COLS} rows={p.imports.length ? p.imports : [['—', '', '', '', 'No import bookings', '', '', '', '']]} total={['Import subtotal', '', '', '', '', '', '', '', p.importSub]} />
+          <Table w={w} cols={COLS} rows={p.imports.length ? p.imports.map(ports) : [['—', '', '', '', 'No import bookings', '', '', '', '']]} total={['Import subtotal', '', '', '', '', '', '', '', p.importSub]} />
         </Section>
         <Section title="Exports (USD)" w={w} top={8}>
-          <Table w={w} cols={COLS} rows={p.exports.length ? p.exports : [['—', '', '', '', 'No export bookings', '', '', '', '']]} total={['Export subtotal', '', '', '', '', '', '', '', p.exportSub]} />
+          <Table w={w} cols={COLS} rows={p.exports.length ? p.exports.map(ports) : [['—', '', '', '', 'No export bookings', '', '', '', '']]} total={['Export subtotal', '', '', '', '', '', '', '', p.exportSub]} />
         </Section>
         <Section title="Balance (USD)" w={w} top={8}>
           {line('Opening balance', p.opening)}
