@@ -270,7 +270,7 @@ export function liquidOn(cv: HTMLCanvasElement, box: HTMLElement): () => void {
     look = new MutationObserver(() => { for (const c of cards) measure(c); wake() })
     look.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'data-tenant'] })
   }
-  const c: Card = { cv, box, ctx, seen: true, fresh: true, w: 0, h: 0, asp: 1, gw: 0, gh: 0, d: new Float32Array(0), v: new Float32Array(0), tmp: new Float32Array(0), energy: 0, px: NaN, py: NaN, seed: (seeds++ % 5) * 3.7, col: [], dark: false }
+  const c: Card = { cv, box, ctx, seen: true, fresh: true, w: 0, h: 0, asp: 1, gw: 0, gh: 0, d: new Float32Array(0), v: new Float32Array(0), tmp: new Float32Array(0), energy: 0, px: NaN, py: NaN, seed: box.closest('.sd-auth-card') ? 0 : (seeds++ % 5) * 3.7, col: [], dark: false }
   cards.add(c); measure(c); sight?.observe(box); size?.observe(box); wake()
   return () => {
     cards.delete(c); sight?.unobserve(box); size?.unobserve(box)

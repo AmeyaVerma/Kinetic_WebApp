@@ -42,6 +42,8 @@ export function CompanyChooserPage() {
   // 30 Dec (kr/132): the sign-in card's liquid covers the page by now, and parts into the cards below (lib/flow.ts)
   const [flowing] = useState(() => justSignedIn() && flowUp())
   const [ghost, setGhost] = useState(() => justSignedIn() && !flowing)
+  // the sign-in page stays under the liquid until it covers everything: the cards never show beside a half-poured page (kr/142)
+  const [pouring, setPouring] = useState(flowing)
   useEffect(() => { clearSignedIn() }, [])
   const row = useRef<HTMLDivElement>(null)
   const still = reducedMotion()
@@ -98,6 +100,7 @@ export function CompanyChooserPage() {
     const release = flowKeep()
     void (async () => {
       await flowCovered()
+      if (live) setPouring(false)
       for (let i = 0; i < 40 && live && !listDone.current; i++) await new Promise((r) => setTimeout(r, 20)) // every company's card is there
       await new Promise((r) => setTimeout(r, 180))
       if (!live) return
@@ -287,6 +290,7 @@ export function CompanyChooserPage() {
 
     </div>
     {handing && <div ref={flood} className={`sd-veil sd-veil-${handing.kind} sd-veil-flood`} style={{ clipPath: handing.clip, opacity: 0 }} aria-hidden="true" />}
+    {pouring && <div className="pointer-events-none fixed inset-0 z-50 overflow-hidden" aria-hidden="true"><SignInHold ghost /></div>}
     {ghost && (
       <div className={`sd-intro-ghost fixed inset-0 z-50 ${intro ? '' : 'login-out'}`} aria-hidden="true">
         <SignInHold ghost />

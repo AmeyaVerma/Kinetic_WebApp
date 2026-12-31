@@ -10,7 +10,7 @@ if (process.argv[1]?.endsWith('flow-still.mjs')) {
   const b = await pw.chromium.launch(), p = await b.newPage({ viewport: { width: 1600, height: 1000 } }), vars = []
   await p.setContent('<style>.sd-flow{position:fixed;inset:0;width:100%;height:100%}</style>'); await p.addScriptTag({ content: fs.readFileSync(`${out}/flow.js`, 'utf8') })
   for (const k of ['rks', 'kinetic', 'fedrex']) {
-    const url = await p.evaluate((ink) => { const F = window.F; if (!F.flowStand(ink)) throw new Error('no WebGL2'); const s = document.querySelector('.sd-flow'), c = document.createElement('canvas'); c.width = 80; c.height = 50; const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(s, 0, 0, 80, 50); F.flowEnd(); return c.toDataURL('image/webp', 0.86) }, k)
+    const url = await p.evaluate((ink) => { const F = window.F; if (!F.flowStand(ink)) throw new Error('no WebGL2'); const s = document.querySelector('canvas.sd-flow'), c = document.createElement('canvas'); c.width = 480; c.height = 300; const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(s, 0, 0, 480, 300); F.flowEnd(); return c.toDataURL('image/webp', 0.8) }, k)
     vars.push(`        --still-${k}: url("${url}") 0 0 / 100% 100% no-repeat fixed;`)
   }
   await b.close()

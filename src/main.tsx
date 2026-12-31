@@ -67,6 +67,7 @@ import { Toaster, toastNote } from './components/ui/Toast'
 import { installNumberBoxes } from './lib/numberBoxes'
 import { useAuthStore } from './store/useAuthStore'
 import { companyKindOf } from './lib/company'
+import { VeilHost } from './components/ui/CompanyVeil'
 import { startFeatures } from './lib/features'
 import { tabCompanyKind } from './lib/portalHost'
 
@@ -92,6 +93,7 @@ installSaveFeedback(() => {
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <App />
+    <VeilHost />
     {/* At the root so sign-in, portal and CFS screens get toasts too, not only screens inside Layout. */}
     <Toaster />
   </StrictMode>,

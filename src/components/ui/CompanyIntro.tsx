@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
 import { useAuthStore } from '../../store/useAuthStore'
 import { useCompanyBrand } from '../../lib/useCompanyBrand'
 import { KineticLogo } from '../brand/KineticLogo'
@@ -25,7 +24,7 @@ const reduced = (appSetting: boolean) => {
    seen, then waits until the app has drawn Home with its numbers (no loading placeholders left, checked twice in a row) but never more
    than VEIL_MAX_MS, and then fades out over VEIL_LEAVE_MS (keep with .sd-veil-leave in styles/quick-motion.css). */
 const VEIL_HOLD_MS = 1200
-const VEIL_MAX_MS = 3200
+const VEIL_MAX_MS = 3800
 const VEIL_LEAVE_MS = 700
 const FLOW_LEAVE_MS = 1200
 /** The app under the veil has drawn: its page is there and nothing in it is still a loading placeholder. */
@@ -51,7 +50,7 @@ export function CompanyIntro() {
   // Plays once per sign-in/company reload, and always plays when switching companies (kinetic.introForce).
   const key = session && companyId ? `${session.user.id}|${session.user.last_sign_in_at ?? ''}|${companyId}` : null
   useEffect(() => {
-    if (!key || !companyId || done.current === key) return
+    if (!key || !companyId || done.current === companyId) return // once per opening: a renewed sign-in must not bring it back over the page
     let seen: string | null = null
     let forced = false
     try {
@@ -61,7 +60,9 @@ export function CompanyIntro() {
         sessionStorage.removeItem('kinetic.introForce')
       }
     } catch { /* private window */ }
-    done.current = key
+    done.current = companyId
+    // picked just now. Each company's address keeps its own notes, so the hand-off counts too (kr/142: without it the logo came and went at once)
+    if (veilKind && handoffKind() === veilKind) forced = true
     if ((!forced && seen === key) || reduced(!!veilKind)) { endHandoff(); setShow(false); return }
     try { sessionStorage.setItem('kinetic.introFor', key) } catch { /* private window */ }
     setGo(false); setLeaving(false); setShow(true)
@@ -111,8 +112,7 @@ export function CompanyIntro() {
   }, [show, veilKind])
 
   if (!show) return null
-  // on the page itself, not inside the app's shell: the liquid sheet lies over the shell, and the logo and the ship must lie over the liquid
-  if (veilKind) return createPortal(<CompanyVeil kind={veilKind} leaving={leaving} onClick={skip} />, document.body)
+  if (veilKind) return <CompanyVeil kind={veilKind} leaving={leaving} onClick={skip} />
   return (
     <div
       className={`intro-screen ${isKinetic ? 'intro-kl' : ''} ${go ? 'intro-go' : ''}`}
