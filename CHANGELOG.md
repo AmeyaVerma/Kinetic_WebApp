@@ -2,7 +2,7 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
-## (waiting for approval) One booking off the "Freight invoices not raised" list
+## 31 Dec 2026: One booking off the "Freight invoices not raised" list
 
 Built in Kin/Rks Dev (`kr/137`). RKS.
 
