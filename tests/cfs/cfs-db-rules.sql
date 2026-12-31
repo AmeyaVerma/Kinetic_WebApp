@@ -435,6 +435,16 @@ begin
     end loop;
     update public.cfs_tariffs set free_days = 2, storage_rate = 5 where id = f1; -- their own storage: their own free days
     if public._cfs_free_days((select id from public.cfs_job_orders where mbl_no = 'BL-3911-1'), td) <> 2 then raise exception 'FAIL: own storage, own free days'; end if;
+    -- 3924: En-Block has no free days: with the customer's own storage, when a number is typed, and after a change of type; the invoice keeps free and paid days
+    if public._cfs_free_days((select id from public.cfs_job_orders where mbl_no = 'BL-3911-2'), td) <> 0 then raise exception 'FAIL: 3924 En-Block, own storage'; end if;
+    select c.id, c.job_order_id into b, j from public.cfs_containers c join public.cfs_job_orders o on o.id = c.job_order_id where o.mbl_no = 'BL-3911-2';
+    update public.cfs_containers set free_days = 14 where id = b; if (select free_days from public.cfs_containers where id = b) <> 0 then raise exception 'FAIL: 3924 typed free days on En-Block'; end if;
+    update public.cfs_job_orders set jo_type = 'DPD', change_reason = 'test' where id = j; if (select free_days from public.cfs_containers where id = b) <> 2 then raise exception 'FAIL: 3924 En-Block to DPD'; end if;
+    g := public.cfs_save_invoice(jsonb_build_object('partner_code', 'MSWC', 'proforma_no', 'P-3924', 'customer_id', c1, 'job_order_id', j), '[{"description":"Storage","charge_code":"storage_per_day","qty":3,"rate":5}]', jsonb_build_array(jsonb_build_object('container_id', b, 'container_no', 'ABCD3911002', 'free_days', 2, 'paid_days', 3)));
+    if (select free_days || '|' || paid_days from public.cfs_invoice_containers where invoice_id = g) <> '2|3' then raise exception 'FAIL: 3924 days on the invoice'; end if;
+    perform public.cfs_save_invoice(jsonb_build_object('id', g, 'partner_code', 'MSWC', 'proforma_no', 'P-3924', 'customer_id', c1, 'job_order_id', j), '[{"description":"H","charge_code":"handling","qty":1,"rate":5}]', jsonb_build_array(jsonb_build_object('container_id', b, 'container_no', 'ABCD3911002')));
+    if (select coalesce(free_days::text, '-') || '|' || coalesce(paid_days::text, '-') from public.cfs_invoice_containers where invoice_id = g) <> '2|-' then raise exception 'FAIL: 3924 a page from before this change'; end if;
+    update public.cfs_job_orders set jo_type = 'Enbloc', change_reason = 'test' where id = j; if (select free_days from public.cfs_containers where id = b) <> 0 or not (select needs_refresh from public.cfs_invoices where id = g) then raise exception 'FAIL: 3924 DPD to En-Block'; end if;
   end;
   -- 3913: a cancelled job order, an Admin's own note, a deleted draft
   declare j1 uuid; j2 uuid; c1 uuid; v uuid; nt uuid; o text;

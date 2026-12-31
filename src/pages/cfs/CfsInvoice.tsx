@@ -130,7 +130,7 @@ export function CfsInvoicePage() {
         billed.set(r.container_id, { storage_to: [b?.storage_to, r.storage_to].filter((x): x is string => !!x).sort().pop() ?? null, scanned: !!b?.scanned || (!!r.scan_type && r.scan_type !== 'NA'), below25: !!b?.below25 || r.examine === 'Below 25%', above25: !!b?.above25 || r.examine === 'Above 25%' })
       })
     }
-    const boxes = boxesOf()
+    const boxes = boxesOf().map((c) => (jo.jo_type === 'Enbloc' ? { ...c, free_days: 0 } : c)) // En-Block has no free days
     const st = storageFor(tariffNow, jo.jo_type, f.partner_code, f.invoice_date, { tariffs: tariffs.rows, slabs: slabs.rows, addons: tAdd.rows, lines: tLines.rows })
     const ctx = { lines: tLines.rows, addons: tAdd.rows, defs: defs.rows, storageRate: st.tariff?.storage_rate ?? null, slabs: slabs.rows, storageFrom: st.tariff?.storage_from, freeDays: st.free, storageTid: st.tariff?.id, storageName: st.tariff?.customer_name, today: upto, billed }
     const freeOf = (c: (typeof boxes)[number]) => storageFor(tariffNow, jo.jo_type, f.partner_code, f.invoice_date, { tariffs: tariffs.rows, slabs: slabs.rows, addons: tAdd.rows, lines: tLines.rows }, { size: c.size, delivery: c.delivery_type ?? jo.delivery_type }).free
@@ -150,9 +150,11 @@ export function CfsInvoicePage() {
     setConts(res.map(({ c, s }, i) => {
       const st = storageDays(c, upto); const was = billed.get(c.id)?.storage_to; const from = was && st.from ? addDays(was, 1) : st.from
       const days = from && st.to ? Math.max(0, (daysBetween(from, st.to) ?? -1) + 1) : 0
-      return { id: c.id, sr: i + 1, container_no: c.container_no, size: c.size, cargo: c.cargo, scan_type: c.scan_type, examine: c.rms ? 'RMS' : c.below25 ? 'Below 25%' : c.above25 ? 'Above 25%' : 'None', weight: c.weight, gate_in: c.cfs_in_date, storage_from: days ? from : null, storage_to: days ? st.to : was ?? null, total_days: days || null, storage_charges: s.rows.filter((x) => x.code === 'storage_per_day').reduce((a, x) => a + (x.rate ?? 0) * x.qty, 0) }
+      return { id: c.id, sr: i + 1, container_no: c.container_no, size: c.size, cargo: c.cargo, scan_type: c.scan_type, examine: c.rms ? 'RMS' : c.below25 ? 'Below 25%' : c.above25 ? 'Above 25%' : 'None', weight: c.weight, gate_in: c.cfs_in_date, storage_from: days ? from : null, storage_to: days ? st.to : was ?? null, total_days: days || null, free_days: jo.jo_type === 'Enbloc' ? 0 : c.free_days ?? freeOf(c), paid_days: s.rows.filter((x) => x.code === 'storage_per_day').reduce((a, x) => a + x.qty, 0), storage_charges: s.rows.filter((x) => x.code === 'storage_per_day').reduce((a, x) => a + (x.rate ?? 0) * x.qty, 0) }
     }))
   }
+  /** paid days as they print: they follow the storage lines, so a storage line taken off or changed by hand is not contradicted by the container table */
+  const paidNow = (c: InvContV) => { const st = lines.filter((l) => l.charge_code === 'storage_per_day'); return !st.length ? 0 : conts.length === 1 ? st.reduce((a, l) => a + (Number(l.qty) || 0), 0) : c.paid_days ?? null }
   const [drafting, setDrafting] = useState(false) // Save waits: right after the date is changed the storage lines are still being worked out
   const redo = async (d?: string) => { setDrafting(true); try { await draft(d ?? f.delivery, d !== undefined) } finally { setDrafting(false) } }
   const setDelivery = (d: string) => { setF((p) => ({ ...p, delivery: d })); if (d && (lines.length || conts.length)) void redo(d) }
@@ -200,7 +202,7 @@ export function CfsInvoicePage() {
       p_invoice: { id: editing ? inv?.id : undefined, proforma_no: piNo.trim() || null, branch_id: f.branch || null, partner_code: f.partner_code, invoice_no: oldTaxNo, invoice_date: f.invoice_date, delivery_date: f.delivery, job_order_id: jo.id, lot_id: f.lot || null, customer_id: party.id, place_of_supply: f.place, bl_no: jo.bl_no, sac: '996711', gst_mode: f.gst_mode, irn: f.irn || null, remarks: f.remarks || null, rcm: f.rcm, payment_mode: f.payment_mode, created_by_name: me,
         cha_name: s ? s.cha_name : jo.cha, consignee_name: s ? s.consignee_name : jo.consignee, vessel: s ? s.vessel : jo.vessel, line_name: s ? s.line_name : jo.line, igm_no: s ? s.igm_no : jo.igm_no, igm_date: s ? s.igm_date : jo.igm_date, item_no: s ? s.item_no : jo.item_no, boe_no: s ? s.boe_no : jo.boe_no, boe_date: s ? s.boe_date : jo.boe_date, item_desc: s ? s.item_desc : jo.cargo_desc },
       p_lines: lines_.map((l) => ({ description: l.description, uom: perTeu(tAdd.rows, tid, l.charge_code) ? 'TEU' : uomOf(l.charge_code), charge_code: l.charge_code || null, container_id: l.container_id, qty: Number(l.qty || 1), rate: Number(l.rate || 0), note: l.note })),
-      p_containers: conts.map((c) => ({ container_id: c.id || null, container_no: c.container_no, size: c.size, cargo: c.cargo, scan_type: c.scan_type, examine: c.examine, weight: c.weight, gate_in: c.gate_in, storage_from: c.storage_from, storage_to: c.storage_to, total_days: c.total_days, storage_charges: c.storage_charges })),
+      p_containers: conts.map((c) => ({ container_id: c.id || null, container_no: c.container_no, size: c.size, cargo: c.cargo, scan_type: c.scan_type, examine: c.examine, weight: c.weight, gate_in: c.gate_in, storage_from: c.storage_from, storage_to: c.storage_to, total_days: c.total_days, free_days: c.free_days ?? null, paid_days: paidNow(c), storage_charges: c.storage_charges })),
     })
     if (error) { setErr(error.message.includes('duplicate') ? `Proforma number ${piNo} is already used.` : error.message); return }
     toast('Proforma saved'); if (editing) { setEditing(false); setRev((x) => x + 1); return }
@@ -353,8 +355,8 @@ export function CfsInvoicePage() {
       )}
       {conts.length > 0 && (
         <Card className="mt-5" title="Container details (printed on the invoice)" pad={false}>
-          <div className="overflow-x-auto"><table className="w-full min-w-[820px] text-[13px]"><thead><tr className="border-b border-line text-left text-[11.5px] uppercase text-mut"><th className="px-4 py-2">Container</th><th>Size</th><th>Cargo</th><th>Scan</th><th>Examine</th><th>Weight</th><th>Gate in</th><th>Storage from</th><th>Storage to</th><th>Days</th><th className="text-right">Storage</th></tr></thead>
-            <tbody>{conts.map((c) => <tr key={c.id || c.container_no} className="border-b border-line"><td className="px-4 py-2 font-mono">{c.container_no}</td><td>{c.size}</td><td>{c.cargo}</td><td>{c.scan_type}</td><td>{c.examine}</td><td>{c.weight}</td><td>{fmtDate(c.gate_in)}</td><td>{fmtDate(c.storage_from)}</td><td>{fmtDate(c.storage_to)}</td><td>{c.total_days}</td><td className="text-right">{inr(c.storage_charges)}</td></tr>)}</tbody></table></div>
+          <div className="overflow-x-auto"><table className="w-full min-w-[820px] text-[13px]"><thead><tr className="border-b border-line text-left text-[11.5px] uppercase text-mut"><th className="px-4 py-2">Container</th><th>Size</th><th>Cargo</th><th>Scan</th><th>Examine</th><th>Weight</th><th>Gate in</th><th>Free days</th><th>Paid days</th><th className="text-right">Storage</th></tr></thead>
+            <tbody>{conts.map((c) => <tr key={c.id || c.container_no} className="border-b border-line"><td className="px-4 py-2 font-mono">{c.container_no}</td><td>{c.size}</td><td>{c.cargo}</td><td>{c.scan_type}</td><td>{c.examine}</td><td>{c.weight}</td><td>{fmtDate(c.gate_in)}</td><td>{c.free_days}</td><td>{paidNow(c)}</td><td className="text-right">{inr(c.storage_charges)}</td></tr>)}</tbody></table></div>
         </Card>
       )}
       {addCust !== null && <AddZohoPartyModal table="cfs_customers" initial={addCust} onClose={() => setAddCust(null)} onDone={(id) => { setF((p) => ({ ...p, party: id })); customers.reload(); setAddCust(null) }} />}

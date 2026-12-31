@@ -34,6 +34,7 @@ Nothing goes into `main` before Siddharth has said yes to that branch. Fedrex De
 | 022 | `fr/022-tds-declaration` | TDS declaration: not needed for the payment, due 3 days after the tax invoice, then the next tax invoice waits; checked at upload; card with the number pending | Fedrex Dev | 3920 | merged and live, 31 Dec | database test, click-through as staff, Admin and yard on a built local copy with a real filled-in declaration, phone size | "Release: ... (Fedrex 022 and 023)" |
 | 023 | `fr/023-teu-igst` | A per TEU charge counts a 40 ft twice; outside Maharashtra only IGST, by the state when there is no GSTIN; "Other billing" without the word incentive. On top of 022 | Fedrex Dev | none | merged and live, 31 Dec | rules test, click-through on a built local copy, phone size | "Release: ... (Fedrex 022 and 023)" |
 | 024 | `fr/024-other-billing` | Other billing: our own cost on a job order, seen by an Admin only, taken off the profit | Fedrex Dev | 3922 | merged and live, 31 Dec | database test, click-through as Admin and staff on a built local copy, phone size | "Release: ... (Fedrex 024)" |
+| 026 | `fr/026-clean-papers` | Clean proforma and invoice: no office notes, free and paid days, GST address as the last term, new head office line; En-Block has 0 free days | Fedrex Dev | 3924 and a data file | ready, waiting for Siddharth's yes | database test, papers and tariff tests, DPD and En-Block proformas made on a built local copy | |
 
 ## Kin/Rks (kr)
 
