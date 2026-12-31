@@ -10,6 +10,8 @@
  */
 export const BL_SHOW_DAYS = 3
 export const BL_READY_DAYS = 2
+/** Taken off the list by Siddharth, 31 Dec: RKSF2627000040 and RKSF2627000042, by booking id. The bookings themselves are not changed. */
+export const BL_NOT_ASKED: ReadonlySet<string> = new Set(['29d88a83-e2ae-4bac-a158-6aa1e73410e1', '1d09168b-c1d8-4d56-933c-832e356c5690'])
 /** The document slots that count as received. */
 export const BL_SLOTS = ['HBL', 'HBL_DRAFT', 'MBL', 'MBL_DRAFT']
 
@@ -42,7 +44,7 @@ export function blMissing(s: Pick<BlShip, 'hbl' | 'mbl'>, files: ReadonlySet<str
 export function blNotIn(ships: BlShip[], files: ReadonlyMap<string, ReadonlySet<string>>, today: string): { rows: Map<string, BlNotInRow>; hold: string[]; noEtd: string[] } {
   const rows = new Map<string, BlNotInRow>(), hold: string[] = [], noEtd: string[] = []
   for (const s of ships) {
-    if (!s.sea || !s.live) continue
+    if (!s.sea || !s.live || BL_NOT_ASKED.has(s.id)) continue
     const missing = blMissing(s, files.get(s.id))
     if (!missing) continue
     const toEtd = s.etd ? between(today, s.etd) : null
