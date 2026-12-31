@@ -145,8 +145,8 @@ export function SimpleBookings() {
     return out
   }, [rows, one, ids, stage, customer, month])
   const found = useMemo(() => scoped.filter((b) => findsBooking(b, q)), [scoped, q])
-  // the same answer as the "missing" labels beside Rates, so the filter shows every booking that carries one
-  const lacking = new Set(found.filter((b) => gapOf(b.id)).map((b) => b.id)), byMissing = missOn && !!report
+  // the red labels beside Rates (buy or sell); a booking that misses only its freight terms has its rates
+  const lacking = new Set(found.filter((b) => { const g = gapOf(b.id); return !!g && (g.buy || g.sell) }).map((b) => b.id)), byMissing = missOn && !!report
   const pool = byMissing ? found.filter((b) => lacking.has(b.id)) : found
   const list = sortBookings(filterBookings(pool, filters), sort)
   const nFilters = countFilters(filters) + (missOn ? 1 : 0)
