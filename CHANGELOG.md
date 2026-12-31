@@ -2,6 +2,20 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## (waiting for approval) Security deposits
+
+Built in Kin/Rks Dev (`kr/140`, on top of `kr/139`). All three companies. SQL 4073.
+
+- **140** A customer's security deposit for a booking. In Finance, Bank, a line of money in can be kept as "Security deposit" for a customer and booking; without a bank feed it is recorded with its UTR and the payment advice. It is not a payment and not income: no ledger, statement or outstanding counts it.
+- **140** It shows in the customer's profile and under Invoicing on the booking. From there, or from Finance, it is used on an open invoice (which records the payment) or given back, by hand or on the bank line of money out. Every step can be voided with a reason.
+- **140** Kinetic: no DO of an import, NVOCC or freight, without a security deposit on the booking. Nobody can pass it. DOs that are out already are not touched.
+- **140** "Security deposits still with us": every deposit whose boxes are all back empty, longest first, on the Kinetic Home and in Finance.
+- **140** Fedrex: a deposit names its job order, and the customer's ledger lists the deposits.
+
+**Live steps:** SQL 4073 first, then the website.
+
+**Roll back:** revert the merge commit of `kr/140`, then run `4073_undo.sql` (what was recorded is kept in `_data_before_4073_deposits`, `_moves` and `_fedrex`).
+
 ## (waiting for approval) Every list opens by POD ETA
 
 Built in Kin/Rks Dev (`kr/139`, on top of `kr/138`). All three companies.

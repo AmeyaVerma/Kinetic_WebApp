@@ -1,3 +1,4 @@
+import { DepositsBox } from '../deposits/Deposits'
 import { useEffect, useState, type ReactNode } from 'react'
 import { TryAgain } from '../ui/ReadFailed'
 import { supabase } from '../../lib/supabaseClient'
@@ -34,6 +35,7 @@ export function InvoicingSlot({ shipment: f, admin, prefill, rates }: { shipment
       {admin && <BookingMoneyLine ffId={f.dbId} />}
       {admin && rates}
       <InvoicingPanel closed={shut} onHold={!!f.onHold} ff={{ id: f.dbId, ref: f.ref }} prefill={admin ? prefill : undefined} partyId={f.bookingPartyId ?? (f.customerId && /^[0-9a-f-]{36}$/i.test(f.customerId) ? f.customerId : null)} lane={{ mode: f.mode, origin: f.origin, destination: f.destination }} />
+      <DepositsBox needed={kinetic && f.bookingType === 'Import'} booking={{ ff_id: f.dbId, booking_id: null, booking: f.ref, direction: f.bookingType ?? null, party_id: f.bookingPartyId ?? (f.customerId && /^[0-9a-f-]{36}$/i.test(f.customerId) ? f.customerId : null), party: f.customerName ?? null }} />
       {reefers > 0 && <ReeferLocals on={{ ff: f.dbId, ref: f.ref, boxes: reefers }} />}
       {admin && (
         <BkCard title="Costing">

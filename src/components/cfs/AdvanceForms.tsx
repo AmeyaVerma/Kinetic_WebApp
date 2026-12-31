@@ -25,9 +25,10 @@ export function AdvanceForm({ of, left = 0, bankLine, onClose, onDone }: { of?: 
   const tenant = useCfsTenant(); const me = useAuthStore((s) => s.profile?.name ?? null)
   const customers = useRows<{ id: string; name: string; status: string | null }>('cfs_customers', { select: 'id, name, status', order: 'name', asc: true, limit: 5000 })
   const [lines, setLines] = useState<Line[]>([]); const [q, setQ] = useState(''); const [line, setLine] = useState('')
-  const [f, setF] = useState({ customer: of?.customer_id ?? '', kind: 'advance' as 'advance' | 'deposit', amount: of ? String(left) : '', on: todayIso(), mode: 'NEFT/RTGS', ref: '', note: '' })
+  const [f, setF] = useState({ customer: of?.customer_id ?? '', kind: 'advance' as 'advance' | 'deposit', amount: of ? String(left) : '', on: todayIso(), mode: 'NEFT/RTGS', ref: '', note: '', jo: '' })
   const [file, setFile] = useState<File | null>(null); const [err, setErr] = useState<string | null>(null); const [busy, setBusy] = useState(false)
   const up = (p: Partial<typeof f>) => setF((x) => ({ ...x, ...p }))
+  const jobs = useRows<{ id: string; jo_no: string | null; customer_id: string | null; customer_name: string | null }>('cfs_job_orders', { select: 'id, jo_no, customer_id, customer_name', order: 'created_at', limit: 5000 })
   const active = useMemo(() => customers.rows.filter((c) => c.status !== 'Inactive'), [customers.rows])
   useEffect(() => { void supabase.rpc('cfs_bank_free', { p_side: of ? 'out' : 'in' }).then(({ data }) => setLines((data as Line[] | null) ?? [])) }, [of])
   const pick = (l: Line) => { setLine(l.id); setF((x) => ({ ...x, amount: of ? String(Math.min(left, Number(l.free))) : String(l.free), on: l.txn_date > todayIso() ? todayIso() : l.txn_date, ref: x.ref || (l.ref ?? '').slice(0, 60).toUpperCase() })) }
@@ -36,6 +37,7 @@ export function AdvanceForm({ of, left = 0, bankLine, onClose, onDone }: { of?: 
   const cur = lines.find((x) => x.id === line)
   useEffect(() => { if (cur && !of && !f.customer && active.length) { const c = customerOfLine({ ...cur, credit: Number(cur.amount), debit: 0, free: Number(cur.free) }, active); if (c) up({ customer: c }) } }, [cur, active]) // eslint-disable-line react-hooks/exhaustive-deps
   const party = of?.customer_name ?? active.find((c) => c.id === f.customer)?.name ?? ''; const word = party.toLowerCase().split(/[^a-z0-9]+/).find((w) => w.length > 3)
+  const mine = jobs.rows.filter((j) => j.customer_id === f.customer || (!j.customer_id && !!party && j.customer_name === party))
   const text = (l: Line) => `${l.narration ?? ''} ${l.ref ?? ''} ${l.amount} ${fmtDate(l.txn_date)}`.toLowerCase()
   const score = (l: Line) => (l.id === line ? 9 : 0) + (word && text(l).includes(word) ? 2 : 0) + (Number(f.amount) > 0 && Math.abs(Number(l.free) - Number(f.amount)) <= 1 ? 1 : 0)
   const shown = lines.filter((l) => !q || text(l).includes(q.toLowerCase())).sort((a, b) => score(b) - score(a) || b.txn_date.localeCompare(a.txn_date)).slice(0, 5)
@@ -44,7 +46,7 @@ export function AdvanceForm({ of, left = 0, bankLine, onClose, onDone }: { of?: 
   const save = async () => {
     if (stopAtBadDate()) return
     setErr(null); const amount = Number(f.amount)
-    const need = [f.customer ? '' : 'the customer', amount > 0 ? '' : amount < 0 ? 'an amount above zero' : 'the amount', f.on ? '' : 'the date', f.ref.trim() ? '' : cash ? 'the cash receipt number' : 'the UTR or reference number', of || line || file || cash ? '' : 'the bank line or the payment advice'].filter(Boolean)
+    const need = [f.customer ? '' : 'the customer', !of && f.kind === 'deposit' && !f.jo ? 'the job order' : '', amount > 0 ? '' : amount < 0 ? 'an amount above zero' : 'the amount', f.on ? '' : 'the date', f.ref.trim() ? '' : cash ? 'the cash receipt number' : 'the UTR or reference number', of || line || file || cash ? '' : 'the bank line or the payment advice'].filter(Boolean)
     if (need.length) { setErr(`Still needed: ${need.join(', ')}.`); return }
     if (of && amount > left + 0.005) { setErr(`Only ₹ ${inr(left)} is left of ${of.adv_no}.`); return }
     if (!of && !(await refAgainOk('in', f.ref, f.mode))) return
@@ -54,7 +56,7 @@ export function AdvanceForm({ of, left = 0, bankLine, onClose, onDone }: { of?: 
       const problem = bad ?? (await supabase.storage.from('cfs-files').upload(path, file, { contentType: file.type, upsert: false })).error?.message
       if (problem) { setBusy(false); setErr(problem); return }
     }
-    const { data, error } = await supabase.from('cfs_advances').insert({ tenant_id: tenant, kind: of ? 'refund' : f.kind, of_id: of?.id ?? null, customer_id: f.customer, customer_name: party, received_on: f.on, mode: f.mode, reference: f.ref.trim().toUpperCase(), amount, bank_txn_id: line || null, advice_path: path, note: f.note.trim() || null, created_by_name: me }).select('adv_no').single()
+    const { data, error } = await supabase.from('cfs_advances').insert({ tenant_id: tenant, kind: of ? 'refund' : f.kind, of_id: of?.id ?? null, job_order_id: !of && f.kind === 'deposit' ? f.jo : null, customer_id: f.customer, customer_name: party, received_on: f.on, mode: f.mode, reference: f.ref.trim().toUpperCase(), amount, bank_txn_id: line || null, advice_path: path, note: f.note.trim() || null, created_by_name: me }).select('adv_no').single()
     setBusy(false)
     if (error) { setErr(error.message); return }
     toast(`${of ? 'Refund' : KIND[f.kind]} ${(data as { adv_no: string }).adv_no} saved`); onDone()
@@ -64,8 +66,9 @@ export function AdvanceForm({ of, left = 0, bankLine, onClose, onDone }: { of?: 
       footer={<div className="flex gap-2"><Button variant="secondary" onClick={onClose}>Cancel</Button><Button disabled={busy} onClick={() => save()}>{busy ? 'Saving…' : `Save ${what}`}</Button></div>}>
       <ErrorLine msg={err} />
       <div className="grid gap-4 sm:grid-cols-2">
-        {!of && <Lab label="Customer"><Pick noun="customer" placeholder="Pick the customer…" value={f.customer} onChange={(v) => up({ customer: v })} opts={active} /></Lab>}
+        {!of && <Lab label="Customer"><Pick noun="customer" placeholder="Pick the customer…" value={f.customer} onChange={(v) => up({ customer: v, jo: '' })} opts={active} /></Lab>}
         {!of && <Lab label="Kind"><Select value={f.kind} onChange={(e) => up({ kind: e.target.value as 'advance' | 'deposit' })}><option value="advance">Advance (for coming invoices)</option><option value="deposit">Deposit (kept as security)</option></Select></Lab>}
+        {!of && f.kind === 'deposit' && <Lab label="Job order"><Select value={f.jo} onChange={(e) => up({ jo: e.target.value })}><option value="">{f.customer ? (mine.length ? 'Pick the job order…' : 'No job order of this customer') : 'Pick the customer first'}</option>{mine.map((j) => <option key={j.id} value={j.id}>{j.jo_no ?? 'Draft'}</option>)}</Select></Lab>}
         <Lab label={of ? 'Amount given back (₹)' : 'Amount received (₹)'}><Input inputMode="decimal" value={f.amount} onChange={(e) => up({ amount: amountText(e.target.value) })} /></Lab>
         <Lab label={of ? 'Date paid' : 'Date received'}><Input type="date" max={todayIso()} value={f.on} onChange={(e) => up({ on: e.target.value })} /></Lab>
         <Lab label="Mode"><Select value={f.mode} onChange={(e) => up({ mode: e.target.value })}>{MODES.map((m) => <option key={m}>{m}</option>)}</Select></Lab>

@@ -127,6 +127,7 @@ export function KlReleaseGate({ bookingId, bookingRef, onChanged, folds }: { boo
     if (r.part === 'paper' && r.ok && s.do_out && !s.may_pass) return null
     if (r.key === 'agent') return <AgentCollected bookingId={bookingId} bookingRef={bookingRef} list={s.confirmations} mayConfirm={s.may_confirm} onChanged={changed} />
     if (r.key === 'hbl' && desk) return <button type="button" className={link} disabled={busy} data-testid="mark-hbl" onClick={() => void (r.ok ? markHbl(false) : markBack())}>{r.ok ? 'Take the mark away' : 'It is back or surrendered'}</button>
+    if (r.key === 'deposit') return r.ok || !can('acc.receipts.use') ? null : <Link className={link} data-testid="deposit-link" to={`/nvocc/${encodeURIComponent(bookingRef)}?tab=invoicing`}>Record it under Invoicing</Link>
     if (r.key === 'bond') return r.ok ? null : <BondLink bookingId={bookingId} />
     if (r.key === 'line_do' && desk) {
       const none = r.ok && r.detail.startsWith('Not needed')
