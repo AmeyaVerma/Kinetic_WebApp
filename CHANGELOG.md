@@ -2,7 +2,7 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
-## (waiting for approval) Every list opens by POD ETA
+## 31 Dec 2026: Every list opens by POD ETA
 
 Built in Kin/Rks Dev (`kr/139`, on top of `kr/138`). All three companies.
 
