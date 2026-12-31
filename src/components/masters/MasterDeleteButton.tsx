@@ -51,7 +51,7 @@ export function MasterDeleteButton({ table, id, name, onDone, small = true }: { 
         ) : (
           <>
             <Button variant="ghost" onClick={close}>Cancel</Button>
-            <HoldYes busy={busy} label="Delete" className="inline-flex h-9 items-center justify-center rounded-control border px-4 text-sm font-semibold" onYes={() => void run(false)} />
+            <HoldYes busy={busy} label="Delete" className="inline-flex h-9 items-center justify-center rounded-btn border px-4 text-sm font-semibold" onYes={() => void run(false)} />
           </>
         )}>
         {used ? (

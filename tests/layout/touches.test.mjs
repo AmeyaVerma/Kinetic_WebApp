@@ -2,7 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { fieldTakesContainerNo, isFillWord, isSealField, justFull, normaliseNo, putRight, totalsDiffer } from '../../src/lib/touchRules.ts'
+import { fieldTakesContainerNo, isFillWord, isNeeded, isSealField, justFull, normaliseNo, putRight, totalsDiffer } from '../../src/lib/touchRules.ts'
 const read = (f) => readFileSync(f, 'utf8')
 
 test('a container number is judged only when it is whole, and not in a search box', () => {
@@ -35,3 +35,7 @@ test('Reduce motion and paper: off, and a delete is a plain Yes', () => {
 })
 test('the drop is for a save that went through', () => assert.match(read('src/lib/saveFeedback.ts'), /outcome\.kind === 'saved'\) \{ onSaved\(el\)/))
 test('Kinetic and Fedrex get the drop, not the RKS words', () => assert.match(read('src/lib/saveFeedback.ts'), /if \(!enabled\(\)\) return/))
+test('a grey Next calls the box that is still needed', () => {
+  assert.ok(isNeeded('POL', ['customer', 'POL'])); assert.ok(!isNeeded('POD', ['a POD that is not the POL'])); assert.ok(!isNeeded('', ['']))
+  for (const f of ['nvocc/NewBookingWizard', 'rks-booking/NewBooking']) assert.match(read(`src/components/${f}.tsx`), /stepNeeded\.length \? callMissing\(e\.currentTarget, stepNeeded\) : go\(step \+ 1\)/)
+})

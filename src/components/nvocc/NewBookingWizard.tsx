@@ -1,4 +1,5 @@
 import { useStack } from '../ui/useTouches'
+import { callMissing } from '../../lib/touches'
 import { cloneElement, isValidElement, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { toNewLine, useStepFocus } from '../ui/useStepFocus'
 import { Link } from 'react-router-dom'
@@ -271,7 +272,7 @@ export function NewBookingWizard({ open, onClose, onCreated, draft, fromEnquiry,
             <button type="button" className="bk-btn bk-btn-ghost" disabled={busy} onClick={() => void saveDraft()}>Save draft</button>
             {step > 0 && <button type="button" className="bk-btn" disabled={busy} onClick={() => go(step - 1)}>Back</button>}
             {step < steps.length - 1
-              ? <button type="button" className="bk-btn bk-btn-primary" disabled={stepNeeded.length > 0} onClick={() => go(step + 1)}>Next</button>
+              ? <button type="button" className="bk-btn bk-btn-primary" aria-disabled={stepNeeded.length > 0} onClick={(e) => (stepNeeded.length ? callMissing(e.currentTarget, stepNeeded) : go(step + 1))}>Next</button>
               : <button type="button" className="bk-btn bk-btn-primary" disabled={allNeeded.length > 0 || busy} onClick={() => void confirm()}>{busy ? 'Saving' : 'Confirm booking'}</button>}
           </div>
         </div>

@@ -5,7 +5,7 @@
  */
 import { motionOn } from './motionKit'
 import { containerNoProblem } from './containerNo'
-import { fieldTakesContainerNo, isFillWord, isSealField, normaliseNo, totalsDiffer } from './touchRules'
+import { fieldTakesContainerNo, isFillWord, isSealField, isNeeded, normaliseNo, totalsDiffer } from './touchRules'
 
 const SPRING = 'cubic-bezier(.3, 1.5, .5, 1)', OUT = 'cubic-bezier(.2, .8, .25, 1)', IO = 'cubic-bezier(.6, 0, .3, 1)'
 type Frames = PropertyIndexedKeyframes | Keyframe[]
@@ -225,6 +225,22 @@ export function leapTo(field: Element | null | undefined, btn: Element | null | 
   })
 }
 
+/** A grey "Next": the first box still needed is brought into view and called. `needed`: the words of "Still needed". */
+export function callMissing(btn: HTMLElement, needed: readonly string[]) {
+  const form = btn.closest('[role=dialog]')
+  if (!form) return
+  const all = [...form.querySelectorAll<HTMLElement>('.bk-label')].filter((l) => l.parentElement), bare = (l: Element) => (l.textContent ?? '').replace(/\*.*$/, '').trim()
+  const boxOf = (l: HTMLElement) => l.parentElement!.querySelector<HTMLElement>(FIELDS) ?? l.parentElement!.querySelector<HTMLElement>('button')
+  const at = all.find((l) => isNeeded(bare(l), needed)) ?? all.find((l) => l.parentElement!.querySelector(':scope > [role=alert]')) ?? all.find((l) => {
+    const b = /\*/.test(l.textContent ?? '') ? boxOf(l) : null
+    return !!b && (b.matches(FIELDS) ? !(b as HTMLInputElement).value.trim() : b.hasAttribute('aria-pressed') && !l.parentElement!.querySelector('[aria-pressed=true]'))
+  }) ?? all.find((l) => /\*/.test(l.textContent ?? '') && boxOf(l)?.matches('button:not([aria-pressed])')) // "Add containers"
+  const box = at && boxOf(at)
+  if (!box) return
+  box.scrollIntoView({ block: 'nearest' })
+  leapTo(box, btn)
+}
+
 /* ── 10. The amount flies into the total ── */
 export function flyToTotal(from: { left: number; top: number }, text: string, total: Element | null | undefined) {
   if (!shown(total) || !motionOn()) return
@@ -242,7 +258,7 @@ export function stackBoxes(anchor: Element | null | undefined, was: number, n: n
   const r = anchor.getBoundingClientRect(), all = Math.min(n, 12), old = Math.min(was, all - 1), cols = Math.min(6, all), up = Math.ceil(all / 6)
   const w = cols * 34 + 14, h = up * 17 + 18
   const o = over('tch-pile', `${Array.from({ length: all }, (_, i) => `<svg width="31" height="15" viewBox="0 0 31 15" style="left:${8 + (i % 6) * 34}px;bottom:${7 + Math.floor(i / 6) * 17}px"><rect width="31" height="15" rx="1.5" fill="rgb(var(--lq-${(i % 3) + 1}))"/><path d="M5 3v9M10 3v9M15 3v9M20 3v9M25 3v9" stroke="#fff" stroke-opacity=".4"/></svg>`).join('')}<i></i>${n > 12 ? `<b>+${n - 12}</b>` : ''}`,
-    { left: Math.max(8, Math.min(r.left, window.innerWidth - w - 40)), top: r.top - h - 8 > 60 ? r.top - h - 8 : r.bottom + 8, width: w + (n > 12 ? 28 : 0), height: h }, 2000)
+    { left: Math.max(8, Math.min(r.width > 420 ? r.right - w - 36 : r.left, window.innerWidth - w - 40)), top: r.top - h - 8 > 60 ? r.top - h - 8 : r.bottom + 8, width: w + (n > 12 ? 28 : 0), height: h }, 2000)
   void an(o, { opacity: [0, 1] }, 120)
   o.querySelectorAll('svg').forEach((b, i) => { if (i >= old) void an(b, { opacity: [1, 1, 1, 1], transform: ['translateY(-64px)', 'translateY(0)', 'translateY(-4px)', 'translateY(0)'], offset: [0, .6, .8, 1] }, 340, { easing: 'ease-in', delay: Math.min((i - old) * 70, 560) }) })
   window.setTimeout(() => void an(o, { opacity: [1, 0], transform: ['none', 'translateY(6px)'] }, 260), 1550)

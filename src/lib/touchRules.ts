@@ -28,3 +28,6 @@ export const putRight = (was: readonly string[] | null, now: readonly string[] |
 
 /** All of them are in now, and were not a moment ago. */
 export const justFull = (was: { done: number; of: number } | null, now: { done: number; of: number }): boolean => !!was && now.of > 0 && was.of > 0 && was.done < was.of && now.done >= now.of
+
+/** The name of a box ("POL", "Customer") against the words of "Still needed: customer, POL". */
+export const isNeeded = (name: string, needed: readonly string[]): boolean => !!name && needed.some((n) => n.trim().toLowerCase() === name.trim().toLowerCase())
