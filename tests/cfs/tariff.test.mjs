@@ -43,7 +43,11 @@ assert.deepEqual(chargeRows(chargeCells(rows)), rows); assert.deepEqual(chargeRo
 assert.ok(slabProblem([{ day_from: 1, day_to: null, rate20: 1, rate40: 1 }, { day_from: 1, day_to: null, rate20: 1, rate40: 1 }])); assert.equal(slabProblem([{ day_from: 1, day_to: 3, rate20: 1, rate40: 1 }, { day_from: 4, day_to: null, rate20: 1, rate40: null }]), null)
 // his order of the flow; the saved keys stay; the optional billing step never blocks
 assert.equal(STEPS.slice(11).map((s) => s.n).join(' '), '12 14 15 16 13 17 20 18 19'); assert.ok(STEPS.every((s, i) => s.no === i + 1))
-const lc = lifecycle({ jo: { created_at: '2026-12-01', status: 'ready', jo_type: 'DPD', mailed_at: null, eta: null, invoiced: false, closed: false, closed_at: null }, cs: [], files: [], invoices: [], bills: [], nocs: [] }, [], '2026-12-27')
+const lc = lifecycle({ jo: { created_at: '2026-12-01', status: 'ready', jo_type: 'DPD', mailed_at: null, eta: null, invoiced: false, closed: false, closed_at: null }, cs: [], files: [], invoices: [], bills: [], nocs: [], other: [] }, [], '2026-12-27')
+// other billing: ticks by itself when there is an entry; anyone but an Admin has no such step, and the numbers close up
+const lcS = lifecycle({ jo: { created_at: '2026-12-01', status: 'ready', jo_type: 'DPD', mailed_at: null, eta: null, invoiced: false, closed: false, closed_at: null }, cs: [], files: [], invoices: [], bills: [], nocs: [] }, [], '2026-12-27')
+const lcO = lifecycle({ jo: { created_at: '2026-12-01', status: 'ready', jo_type: 'DPD', mailed_at: null, eta: null, invoiced: false, closed: false, closed_at: null }, cs: [], files: [], invoices: [], bills: [], nocs: [], other: ['2026-12-20', '2026-12-22'] }, [], '2026-12-27')
+assert.ok(!lcS.some((s) => /other/i.test(s.name)) && lcS.every((s, i) => s.no === i + 1) && lcS.length === 19); assert.deepEqual(((s) => [s.done, s.doneOn, s.skip])(lcO.find((s) => s.n === 20)), [true, '2026-12-22', false])
 assert.ok(lc.find((s) => s.n === 20).skip && !lc.find((s) => s.n === 20).late && summary(lc).total === 19)
 // 28 Dec 2026, Siddharth: a storage table for a kind of job order, used only when the customer has no storage rate; made-up rates
 const S = { ...t('S', 1, '2026-12-28', 'active'), customer_id: null, customer_name: 'Every customer, DPD', standard_for: 'DPD', free_days: 6, storage_from: 'day_one' }; const own = { ...t('T', 1, '2026-12-01', 'active'), free_days: 9 }

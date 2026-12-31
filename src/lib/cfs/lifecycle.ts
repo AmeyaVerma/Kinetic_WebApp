@@ -34,7 +34,7 @@ const FLOW: Omit<StepDef, 'no'>[] = [
   { n: 16, phase: 'D', name: 'CFS OUT (gate out)', role: 'Operations', hint: 'Full: every box out; partial: lot by lot. Extra storage days need a second invoice first' },
   { n: 13, phase: 'D', name: 'Purchase invoice', role: 'Accounts', hint: 'The CFS’s bill, linked to the job order' },
   { n: 17, phase: 'D', name: 'Empty return', role: 'Operations', hint: 'Dock destuff boxes only, within DO validity', optional: true },
-  { n: 20, phase: 'E', name: 'Other billing', role: 'Accounts', hint: 'Only when there are any; ticked by hand', optional: true },
+  { n: 20, phase: 'E', name: 'Other billing', role: 'Accounts', hint: 'Only when there is any; ticks when a cost is added under Invoicing', optional: true },
   { n: 18, phase: 'E', name: 'Bill payment', role: 'Accounts', hint: 'Every vendor bill of the job order is paid' },
   { n: 19, phase: 'E', name: 'Job close', role: 'Admin', hint: 'Reopen needs an Admin and a reason' },
 ]
@@ -49,6 +49,8 @@ export interface LcFacts {
   invoices: { status: string; total: number; paid_amount: number; invoice_date: string; paid_on: string | null; credit?: number }[]
   bills: { total: number; paid_amount: number; bill_date: string; status?: string | null; net_payable?: number | null }[]
   nocs: { noc_at: string; cancelled_at?: string | null }[]
+  /** days of the other billing entries; not given to anyone but an Admin, and then the step is not there at all */
+  other?: string[]
   /** the ETA at Nhava Sheva */
   eta?: string | null
 }
@@ -90,7 +92,7 @@ export function autoDone(f: LcFacts): Record<number, string | null | false> {
     16: all('cfs_out_date') ? maxD(cs.map((c) => c.cfs_out_date)) : false,
     17: dock.length === 0 ? null : dock.every((c) => c.empty_date) ? maxD(dock.map((c) => c.empty_date)) : false,
     18: bills.length > 0 && billsPaid ? null : false,
-    20: false,
+    20: f.other?.length ? maxD(f.other) : false,
     19: jo.closed ? d10(jo.closed_at) : false,
   }
 }
@@ -112,8 +114,9 @@ export function plannedDates(f: LcFacts): Record<number, string | null> {
 
 export function lifecycle(f: LcFacts, rows: StepRow[], today: string): LcStep[] {
   const auto = autoDone(f); const plan = plannedDates(f)
-  return STEPS.map((s) => {
-    const row = rows.find((r) => r.step === s.n)
+  const flow = f.other ? STEPS : STEPS.filter((s) => s.n !== 20).map((s, i) => ({ ...s, no: i + 1 }))
+  return flow.map((s) => {
+    const row = s.n === 20 ? undefined : rows.find((r) => r.step === s.n)
     const a = auto[s.n]
     const na = s.n === 17 && a === null && f.cs.length > 0 && !f.cs.some((c) => (c.delivery_type ?? f.jo.delivery_type) === 'destuff')
     const autoOk = a !== false

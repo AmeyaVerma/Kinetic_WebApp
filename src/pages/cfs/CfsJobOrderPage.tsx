@@ -11,6 +11,9 @@ import { MoreMenu } from '../../components/rks-booking/BookingHeader'
 import { LifecycleVesselLine } from '../../components/ff/LifecycleVesselLine'
 import { lifecycle, summary } from '../../lib/cfs/lifecycle'
 import { useJoExtras, missingColumn } from './jo/data'
+import { OtherBillingCard } from '../../components/cfs/FxOtherBilling'
+import { otherTotal, useOtherBilling } from '../../lib/cfs/otherBilling'
+import { useIsAdminView } from '../../components/ui/AdminOnlyTag'
 import { LifecycleTab } from './jo/LifecycleTab'
 import { OverviewTab, InvoicingTab, CommentsTab, HistoryTab, type Ev } from './jo/Tabs'
 import { isoCheck, pasteContainers, MAX_BOX_KG } from './jo/containers'
@@ -397,7 +400,8 @@ export function CfsJobOrderPage() {
     if (data?.signedUrl) window.open(data.signedUrl, '_blank')
   }
 
-  const steps = useMemo(() => (jo ? lifecycle({ jo, cs, files, invoices: ex.invoices, bills: ex.bills, nocs: ex.nocs, eta: jo.eta }, ex.steps, todayIso()) : []), [jo, cs, files, ex.invoices, ex.bills, ex.nocs, ex.steps])
+  const seesOther = useIsAdminView(); const other = useOtherBilling(seesOther && !!jo, jo?.id)
+  const steps = useMemo(() => (jo ? lifecycle({ jo, cs, files, invoices: ex.invoices, bills: ex.bills, nocs: ex.nocs, eta: jo.eta, ...(seesOther ? { other: other.rows.map((o) => o.spent_on) } : {}) }, ex.steps, todayIso()) : []), [jo, cs, files, ex.invoices, ex.bills, ex.nocs, ex.steps, seesOther, other.rows])
   const sum = useMemo(() => summary(steps), [steps])
 
   const cancelJob = async () => {
@@ -489,7 +493,7 @@ export function CfsJobOrderPage() {
       {jo && <div className="mb-5"><Tabs tabs={tabs} active={tab} onChange={go} /></div>}
 
       <div role="tabpanel" key={tab} className="space-y-4">
-        {jo && tab === 'overview' && <OverviewTab jo={jo} cs={cs} steps={steps} invoices={ex.invoices} bills={ex.bills} files={files} admin={isAdmin} go={go} />}
+        {jo && tab === 'overview' && <OverviewTab jo={jo} cs={cs} steps={steps} invoices={ex.invoices} bills={ex.bills} files={files} admin={isAdmin} other={seesOther ? otherTotal(other.rows) : 0} go={go} />}
 
         {show('details') && (<>
           <Card title="Job order" right={jo ? `Saved ${fmtDT(jo.updated_at)}` : 'Not saved yet'}>
@@ -607,6 +611,7 @@ export function CfsJobOrderPage() {
         {jo && tab === 'lifecycle' && <LifecycleTab steps={steps} ready={ex.stepsReady} joId={jo.id} tenant={tenant!} me={me} canEdit={!locked && !cancelled} onChanged={ex.reload} />}
 
         {jo && tab === 'invoicing' && <InvoicingTab jo={jo} invoices={ex.invoices} bills={ex.bills} receipts={ex.receipts} receiptsReady={ex.receiptsReady} canUse={can('cfs.invoices.use')} canBills={can('cfs.bills.view')} onChanged={() => { ex.reload(); void load() }} />}
+        {jo && tab === 'invoicing' && seesOther && <OtherBillingCard jo={jo} boxes={cs.length} rows={other.rows} error={other.error} onChanged={other.reload} />}
 
         {jo && tab === 'mail' && (
           <Card title="Mail log" right={cfg.map.mail_from ? `Sent from ${cfg.map.mail_from}` : ''}>

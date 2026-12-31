@@ -2,6 +2,16 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 31 Dec 2026: Fedrex: other billing
+
+Built in Fedrex Dev (`fr/024`). Fedrex only.
+
+- **024** An Admin puts our own cost on a job order (Invoicing, "Other billing"): per container or one amount. It comes off the profit on the job order, in Sales invoices > Margin and in Finance > Profit. Staff and customers never see it, and the database gives it to an Admin only.
+
+**Live steps:** SQL 3922, then the website.
+
+**Roll back:** revert the merge commit of `fr/024`, then `3922_undo.sql` (it stops while there are entries).
+
 ## 31 Dec 2026: New booking: containers and type on one line
 
 Built in Kin/Rks Dev (`kr/141`, on top of `kr/133`). RKS and Kinetic.
