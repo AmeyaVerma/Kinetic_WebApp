@@ -42,3 +42,17 @@ test('muted text on the strongest wash of the card', () => {
   const wash = [79, 122, 255].map((v) => v * .62 + 255 * .38), ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + .05) / (y + .05) }
   assert.ok(ratio([0x0B, 0x0E, 0x14], wash) > 4.5)
 })
+
+// siddharth, 31 Dec: "the gradients are very grainy and not fluid they have lines in them" (kr/134). A formula of random numbers rounds differently
+// from one graphics card to the next, and its squares then no longer meet; and a small picture stretched over a card shows its steps.
+test('nothing in the liquid can tear: no grid of random numbers, in the cards or between the screens', () => {
+  for (const f of ['src/lib/liquid.ts', 'src/lib/flow.ts']) { const s = read(f); assert.ok(!/123\.34|float h\(vec2|float n\(vec2/.test(s), f); assert.match(s, /float s\(vec2 p\)\{[^}]*sin\(dot/, f) }
+})
+test('drawn point for point, lighter on a slower computer, and at rest when nobody is there', () => {
+  const src = read('src/lib/liquid.ts'), js = ts.transpileModule(src.slice(src.indexOf('/** How many points'), src.indexOf('function start(')), { compilerOptions: { target: 'ES2022' } }).outputText.replace(/export /g, '')
+  const { paceAt, drawnSize } = new Function(`${js}; return { paceAt, drawnSize }`)()
+  assert.deepEqual(drawnSize(420, 450, 2, 0), [420, 450]); const [w, h] = drawnSize(1500, 240, 1, 0); assert.ok(w > 1200 && Math.abs(w / h - 6.25) < 0.05)
+  assert.ok(drawnSize(1500, 240, 1, 2)[0] < drawnSize(1500, 240, 1, 1)[0])
+  assert.equal(paceAt(0), 1); assert.equal(paceAt(26000), 1); assert.ok(paceAt(28500) > 0 && paceAt(28500) < 1); assert.equal(paceAt(60000), 0)
+  assert.match(src, /soft = drawnByHand\(gl\)/); assert.match(src, /still = reducedMotion\(\) \|\| soft/)
+})

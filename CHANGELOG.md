@@ -2,6 +2,16 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## (waiting for approval) The liquid gradient without lines or grain, and lighter pages
+
+Built in Kin/Rks Dev (`kr/134`). RKS, Kinetic and Fedrex.
+
+- **134** On some graphics cards the liquid showed straight cuts and jagged edges, in the cards, the banners and between the screens. It was drawn from a grid of random numbers that such a card rounds differently from one square to the next, and at a small size that was then stretched. It is now made of soft waves, in which nothing can tear, and drawn point for point. Lighter as well: the flow is worked out on a small sheet and only the colours at full size; it waits while the page scrolls, rests after half a minute without a touch, and a computer that falls behind gets a smaller picture. Without a graphics card it is a still picture.
+
+**Live steps:** website only.
+
+**Roll back:** revert the merge commit of `kr/134`.
+
 ## 31 Dec 2026: Liquid from the start-up to the company, and loading screens in the new look
 
 Built in Kin/Rks Dev (`kr/132`). RKS, Kinetic and Fedrex.

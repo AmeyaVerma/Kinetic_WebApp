@@ -21,6 +21,11 @@ export const FLOW_INKS: Record<FlowInk, [number, number, number][]> = {
   kinetic: [[4, 54, 58], [13, 122, 114], [40, 196, 180], [150, 232, 226]],
   fedrex: [[112, 20, 16], [212, 54, 34], [240, 146, 14], [255, 200, 116]],
 }
+/** No graphics card: the computer works out every point itself, so the liquid gets a small sheet here and a still picture in the cards (lib/liquid.ts). */
+export function drawnByHand(gl: WebGL2RenderingContext): boolean {
+  const info = gl.getExtension('WEBGL_debug_renderer_info')
+  return /swiftshader|llvmpipe|softpipe|software|basic render/i.test(String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER)))
+}
 /** The liquid stands at this moment when a company's page reloads; index.html paints the same picture (scripts/flow-still.mjs). */
 export const FLOW_REST = 40
 
@@ -31,9 +36,11 @@ precision highp float;
 out vec4 o;
 uniform vec2 size; uniform float px, t, reach, amp, band, lead, split, fade; uniform int pools;
 uniform vec4 box[3]; uniform float rad[3]; uniform vec3 ink[4], old[4], part[12];
-float h(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
-float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*f*(f*(f*6.-15.)+10.); return mix(mix(h(i), h(i+vec2(1,0)), f.x), mix(h(i+vec2(0,1)), h(i+vec2(1,1)), f.x), f.y); }
-float s(vec2 p){ return n(p) * .68 + n(mat2(.8, .6, -.6, .8) * p * 1.9 + 7.1) * .32; }
+float s(vec2 p){                                      // soft waves, no grid of random numbers: nothing in it can tear, on any graphics card (kr/134)
+  p *= 1.32; p += .42 * sin(p.yx * vec2(1.7, 1.3) + vec2(.6, 2.9));
+  return .5 + .135 * (sin(dot(p, vec2(2.05, .85)) + .4) + sin(dot(p, vec2(-1.15, 2.25)) + 2.1) + sin(dot(p, vec2(1.55, -2.05)) + 4.4)) + .075 * sin(dot(p, vec2(-3.6, -2.7)) + 1.2);
+}
+float grain(vec2 p){ return fract(52.9829189 * fract(dot(p, vec2(.06711056, .00583715)))) - .5; } // half a colour step: no bands in the soft parts, and too little to see
 float card(vec2 p, vec4 b, float r){ vec2 q = abs(p - b.xy) - b.zw + r; return length(max(q, 0.)) + min(max(q.x, q.y), 0.) - r; }
 void main(){
   vec2 P = vec2(gl_FragCoord.x, size.y * px - gl_FragCoord.y) / px, u = P / size;
@@ -61,7 +68,7 @@ void main(){
   // its thickness: a soft light along the edge, a thin shine, and a shadow on the page beside it
   float rim = 1. - clamp(e / (m * .035), 0., 1.);
   c += c3 * rim * rim * .30 + pow(rim, 9.) * .34;
-  c += (h(gl_FragCoord.xy) - .5) / 160.;
+  c += grain(gl_FragCoord.xy) / 255.;
   float shade = exp(min(e, 0.) / 22.) * .20 * smoothstep(0., 60., reach);
   float al = mix(shade, 1., edge) * fade;
   o = vec4(clamp(c, 0., 1.) * edge * fade, al);
@@ -106,7 +113,7 @@ function make(): Sheet | null {
   cv.addEventListener('webglcontextlost', () => { if (sheet?.cv === cv) flowEnd() })
   const where = new Map<string, WebGLUniformLocation | null>()
   pin(); document.body.appendChild(cv)
-  sheet = { cv, gl, at: (k) => { if (!where.has(k)) where.set(k, gl.getUniformLocation(prog, k)); return where.get(k) ?? null }, scale: 1280, slow: 0 }
+  sheet = { cv, gl, at: (k) => { if (!where.has(k)) where.set(k, gl.getUniformLocation(prog, k)); return where.get(k) ?? null }, scale: drawnByHand(gl) ? 640 : 1280, slow: 0 }
   st.t = FLOW_REST; st.speed = 0; st.reach = 0; st.split = 0; st.fade = 1; st.old = null; st.pools = []
   return sheet
 }
