@@ -51,6 +51,7 @@ cfs_decide_bill
 cfs_decide_proforma
 cfs_delete_invoice
 cfs_issue_invoice
+cfs_link_tariff
 cfs_lot_remove
 cfs_make_receipt
 cfs_master_merge
