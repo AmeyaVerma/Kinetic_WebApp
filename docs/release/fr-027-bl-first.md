@@ -1,6 +1,6 @@
 # fr/027-bl-first (Fedrex): no proforma and no tax invoice without the BL
 
-**Status: ready, waiting for Siddharth's yes.** Siddharth, 31 Dec 2026: "need to ensure no invoices can be made, no proforma or tax without uploading the BL, especially for Enblock shipments".
+**Status: LIVE, 31 Dec 2026.** Siddharth, 31 Dec 2026: "need to ensure no invoices can be made, no proforma or tax without uploading the BL, especially for Enblock shipments".
 
 ## What changed
 1. A proforma or tax invoice is made only when the BL file (BL, HBL or MBL) is on the job order: DPD, Non-DPD and En-Block. The EDI file does not count, and neither does the tick "BL received" without a file.

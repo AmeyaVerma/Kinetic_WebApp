@@ -2,6 +2,16 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 31 Dec 2026: Fedrex: no invoice without the BL
+
+Built in Fedrex Dev (`fr/027`). Fedrex only.
+
+- **027** A proforma or tax invoice is made only when the BL file is on the job order: DPD, Non-DPD and En-Block. The screen says so and the database refuses it. The last BL stays while the job order has a proforma or tax invoice.
+
+**Live steps:** SQL 3925, then the website.
+
+**Roll back:** revert the merge commit, then `3925_undo.sql`.
+
 ## 31 Dec 2026: Fedrex: Finance like RKS, clean proforma and invoice
 
 Built in Fedrex Dev (`fr/025`, `fr/026`). Fedrex only.
