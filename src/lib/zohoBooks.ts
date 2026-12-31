@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { supabase } from './supabaseClient'
+import { isFx } from '../components/finance/section/fxFinance'
 import { useAuthStore } from '../store/useAuthStore'
 import { useIsAdminView } from '../components/ui/AdminOnlyTag'
 import type { BooksAccess } from '../components/finance/section/zohoBooksText'
@@ -15,6 +16,7 @@ export function useZohoBooksAccess(): { access: BooksAccess | null; show: boolea
   const previewing = useAuthStore((s) => !!s.previewAs || !!s.viewAsRole)
   const adminView = useIsAdminView()
   const reload = useCallback(() => {
+    if (isFx()) { setAccess({ can_view: false } as BooksAccess); return } // Fedrex's bills are linked on its own Bills page
     void supabase.rpc('zoho_books_access').then(({ data, error }) => setAccess(error ? { can_view: false } : (data as BooksAccess)))
   }, [])
   useEffect(() => { reload() }, [reload, company])

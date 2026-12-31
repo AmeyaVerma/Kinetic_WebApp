@@ -1,6 +1,6 @@
 # fr/026-clean-papers (Fedrex): clean proforma and invoice, free and paid days, no free days for En-Block
 
-**Status: ready, waiting for Siddharth's yes.** Siddharth, 31 Dec 2026, with photos of a proforma.
+**Status: LIVE, 31 Dec 2026, together with 025.** Siddharth, 31 Dec 2026, with photos of a proforma.
 
 ## What changed on the proforma and the tax invoice
 1. No office note under a charge ("standard rate, not in the tariff", "Per TEU: ..."). The charge and its amount are the same; our own form still shows the note while the charges are drafted.

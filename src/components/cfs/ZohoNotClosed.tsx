@@ -9,8 +9,8 @@ import { markEntered, partSums, PART_HELP, PARTS, pickRows, useZohoNotClosed, ty
 import { Card, ErrorLine, ExportBar, Input, Table, Td, Tr } from './ui'
 
 /** kr/109: "Not closed in Zoho" on Fedrex's Finance home. The same list as RKS and Kinetic, on Fedrex's own invoices, notes, bills and bank lines. */
-export function CfsZohoNotClosed({ connected }: { connected: boolean }) {
-  const { rows, error, again } = useZohoNotClosed()
+export function CfsZohoNotClosed({ connected, state }: { connected: boolean; state: ReturnType<typeof useZohoNotClosed> }) {
+  const { rows, error, again } = state
   const [open, setOpen] = useState<'' | 'all' | ZohoPart>(''), [q, setQ] = useState('')
   if (rows === null) return error ? <ErrorLine msg={error} /> : null
   const sums = rows ? partSums(rows) : [], n = rows?.length ?? 0, list = rows && open ? pickRows(rows, open, q) : []

@@ -2,6 +2,18 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 31 Dec 2026: Fedrex: Finance like RKS, clean proforma and invoice
+
+Built in Fedrex Dev (`fr/025`, `fr/026`). Fedrex only.
+
+- **025** Fedrex Finance is laid out and works like RKS Finance: side menu, Overview, registers, payables, office expenses, Form 16A, no-dues certificates, reports, profit dashboard for an Admin. Everything the old page had is still there.
+- **026** Proforma and tax invoice: Gate in, Storage upto, Free days and Paid days per container; no office notes, no Udyam, no registered office in the heading (the GST registered address is the last term); new head office line. A future "Storage upto" date can be chosen and the amounts follow it.
+- **026** En-Block job orders always have 0 free days.
+
+**Live steps:** SQL 3923, 3924, `supabase/data/3924_fedrex_address.sql`, then the website.
+
+**Roll back:** revert the merge commit, then `3924_fedrex_address_undo.sql`, `3924_undo.sql`, `3923_undo.sql`.
+
 ## 31 Dec 2026: Smooth transitions between screens
 
 Built in Kin/Rks Dev (`kr/142`). RKS, Kinetic and Fedrex.

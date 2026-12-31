@@ -12,6 +12,9 @@ const LISTS = ['/freight', '/nvocc', '/fleet', '/free-days', '/dnd', '/mnr', '/m
   '/enquiries', '/finance', '/soa', '/agents', '/customers', '/tracker', '/reports', '/local-charges', '/agreements', '/ageing', '/company', '/inbox', '/portal-requests', '/hr', '/tdr', '/detention', '/admin/users', '/bookings', '/requests']
 export const isListPage = (path: string) => LISTS.includes(path) || /^\/finance\/reports\/[a-z-]+$/.test(path) || /^\/(master|finance|reports|soa)\/[a-z][a-z-]*$/.test(path)
 
+/** Fedrex keeps views of its Finance only (Fedrex 025); elsewhere there it is as before. */
+export const isFxView = (path: string) => /^\/cfs\/finance(\/reports)?\/[a-z][a-z-]*$/.test(path)
+
 /** One star per page: the filter bar of the list has it when there is one, else the page's title row. */
 const useHosts = create<{ hosts: { id: string; bar: boolean }[] }>(() => ({ hosts: [] }))
 /** How many rows the list on screen holds now; the page's own list says it. */
@@ -34,7 +37,7 @@ export function useViewCount(n: number | null, on = true) {
 
 export function SaveView({ bar = false }: { bar?: boolean }) {
   const me = useId(), { pathname } = useLocation(), ready = useMyViews((s) => s.ready), previewing = useAuthStore((s) => !!s.previewAs), kind = useCompanyKind()
-  const able = ready && kind !== 'fedrex' && !previewing && isListPage(pathname)
+  const able = ready && !previewing && (kind === 'fedrex' ? isFxView(pathname) : isListPage(pathname))
   useEffect(() => {
     if (!able) return
     useHosts.setState((s) => ({ hosts: [...s.hosts, { id: me, bar }] }))

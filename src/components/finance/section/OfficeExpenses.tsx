@@ -3,6 +3,9 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { Plus, Download } from 'lucide-react'
 import { InHero } from '../../ui/heroSlot'
 import { HeroFigures } from '../../ui/rksCards'
+import { FxHeroFigures } from '../../cfs/FxCards'
+import { Stat } from '../../ops/ui'
+import { isFx } from './fxFinance'
 import { Card } from '../../ui/Card'
 import { toastError, toastOk } from '../../ui/Toast'
 import { openInTab } from '../../../lib/openFile'
@@ -60,6 +63,7 @@ export function OfficeExpenses() {
       : can ? <button type="button" className="oex-link" disabled={busy === b.id} aria-label={`Upload the bill of ${b.name}`} onClick={() => pickFile('bill', b.id!)}>{busy === b.id ? 'Uploading' : 'Upload'}</button> : none()
   const nameCell = (text: string, onOpen: () => void, sub?: string) => <>{can ? <button type="button" className="oex-name" onClick={onOpen}>{text}</button> : <span className="oex-name">{text}</span>}{sub && <span className="block text-[12px] oex-mut">{sub}</span>}</>
 
+  const figs = shown ? tilesOf(shown).map((x) => ({ label: x.label, value: x.value, note: x.note, tone: x.bad ? 'danger' as const : undefined, onClick: () => go(x.go) })) : ['Bills', 'Still to pay', 'TDS to deposit', 'Next renewal'].map((label) => ({ label, value: undefined }))
   return (
     <div className="space-y-3.5" data-testid="office-expenses">
       <InHero>
@@ -71,7 +75,7 @@ export function OfficeExpenses() {
           </div>
         </div>
       </InHero>
-      <InHero><HeroFigures testId="office-figures" items={shown ? tilesOf(shown).map((x) => ({ label: x.label, value: x.value, note: x.note, tone: x.bad ? 'danger' as const : undefined, onClick: () => go(x.go) })) : ['Bills', 'Still to pay', 'TDS to deposit', 'Next renewal'].map((label) => ({ label, value: undefined }))} /></InHero>
+      {isFx() ? <FxHeroFigures>{figs.map((x) => <Stat key={x.label} {...x} />)}</FxHeroFigures> : <InHero><HeroFigures testId="office-figures" items={figs} /></InHero>}
 
       <div ref={tabs} role="group" aria-label="Month" className="oex-tabs">{list.map((m) => <button key={m} type="button" aria-pressed={m === ym} className="oex-tab" onClick={() => setYm(m)}>{monthWord(m, m === ym || m.slice(0, 4) !== now.slice(0, 4))}</button>)}</div>
       {err && <p role="alert" className="oex-ask">{err}</p>}

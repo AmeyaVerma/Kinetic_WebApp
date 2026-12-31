@@ -17,6 +17,8 @@ import { CountUp } from '../../ui/motionKit'
 import { featureOn, useFeature } from '../../../lib/features'
 import { NV_PROFIT_RULE } from '../../../lib/profitWords'
 import { useCompanyKind } from '../../../lib/company'
+import { isFx } from './fxFinance'
+import { ExportBar } from '../../cfs/ui'
 
 /* ── Loading a feed ──────────────────────────────────────────────────────────── */
 
@@ -199,6 +201,12 @@ export interface FinCol<R> {
 
 const th = 'px-2.5 py-2.5 text-[11px] font-semibold uppercase tracking-wide text-text-muted select-none'
 
+/** Fedrex: its own Excel and PDF, as on every other Fedrex list. */
+function FxExport({ build }: { build: () => ExportTable }) {
+  const t = build(), rows = t.total ? [...t.rows, t.total] : t.rows
+  return <span className="inline-flex flex-wrap items-center gap-1.5"><ExportBar name={`fedrex-${t.title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`} title={t.title} headers={t.headers} rows={rows} /></span>
+}
+
 /** Excel, PDF and CSV for one Finance table: Admin, or staff with the Use box of the page or report the table sits on. */
 export function FinanceExport({ build }: { build: () => ExportTable }) {
   const stem = useFinStem()
@@ -208,6 +216,7 @@ export function FinanceExport({ build }: { build: () => ExportTable }) {
   const [busy, setBusy] = useState<ExportKind | null>(null)
   const [msg, setMsg] = useState('')
   if (!admin) return null
+  if (isFx()) return <FxExport build={build} />
   const run = async (kind: ExportKind) => {
     setBusy(kind); setMsg('')
     try { const why = await exportTable(kind, build(), { company, logoUrl }); if (why) setMsg(why) } catch (e) { setMsg(e instanceof Error ? e.message : 'The download did not work.') } finally { setBusy(null) }

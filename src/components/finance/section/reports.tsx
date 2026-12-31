@@ -16,6 +16,7 @@ import { ageColors, FeedView, FinTable, useProfitRule, OpenInZoho, MoneyText, Ru
 import { profitTone } from '../../../lib/profitTone'
 import { useCompanyKind } from '../../../lib/company'
 import { STAFF_REPORT_BODY } from './StaffFinance'
+import { fp, isFx } from './fxFinance'
 import { STAFF_REPORTS } from './staffFinanceCalc'
 
 function moneyCol<R>(key: string, label: string, get: (r: R) => Money | null | undefined, showIn: ShowIn, profit = false): FinCol<R> {
@@ -49,7 +50,10 @@ const SOURCE: Record<'engine' | 'erp' | 'zoho', { text: string; color: string }>
 }
 
 /** 1960 (RKS): the staff reports join the list; on RKS the old TDS pointer to Zoho gives way to the real TDS list. */
+/** Fedrex (025): the staff reports only, in its own words. */
+const FX_WHAT: Record<string, string> = { 'sales-register': 'Every tax invoice, credit and debit note in the period.', 'purchase-register': 'Every approved purchase bill in the period.' }
 function reportsFor(rks: boolean) {
+  if (isFx()) return STAFF_REPORTS.map((r) => ({ key: r.key, label: r.label, what: FX_WHAT[r.key] ?? r.what, source: 'erp' as const }))
   if (!rks) return FINANCE_REPORTS
   return [...STAFF_REPORTS.map((r) => ({ key: r.key, label: r.label, what: r.what, source: (r.stem === 'fin.purchases' || r.stem === 'fin.payables' ? 'zoho' : 'erp') as 'erp' | 'zoho' })),
     ...FINANCE_REPORTS.filter((r) => r.key !== 'tds')]
@@ -60,7 +64,7 @@ export function ReportsIndex() {
   const a = useFinanceAccess()
   const rks = useCompanyKind() !== 'fedrex' // Kinetic too (21 Dec)
   const list = reportsFor(rks).filter((r) => a.see(reportStem(r.key)))
-  if (rks) return <RksReportsIndex list={list} qs={f.qs} />
+  if (rks || isFx()) return <RksReportsIndex list={list} qs={f.qs} />
   return (
     <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3" data-testid="finance-reports">
       {list.length === 0 && <p className="text-[13px] text-text-muted">No Finance reports are open to you. An Admin can tick them in Detailed access.</p>}
@@ -98,7 +102,7 @@ function RksReportsIndex({ list, qs }: { list: { key: string; label: string; wha
             {g.items.map((r, i) => {
               const color = VIZ[(gi * 3 + i) % VIZ.length]
               return (
-                <Link key={r.key} to={{ pathname: `/finance/reports/${r.key}`, search: qs }}
+                <Link key={r.key} to={{ pathname: fp(`/finance/reports/${r.key}`), search: qs }}
                   className="group flex items-center gap-3 rounded-[12px] border border-border bg-surface px-4 py-3.5 transition hover:-translate-y-0.5 hover:border-accent hover:shadow-md">
                   <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[10px] text-[13px] font-bold" style={{ background: `color-mix(in srgb, ${color} 16%, transparent)`, color }}>{r.label.slice(0, 1)}</span>
                   <span className="min-w-0 flex-1"><b className="block text-[13px] text-text">{r.label}</b><span className="block truncate text-[11.5px] text-text-muted">{r.what}</span></span>
@@ -119,14 +123,14 @@ export function FinanceReport() {
   const a = useFinanceAccess()
   const rks = useCompanyKind() !== 'fedrex' // Kinetic too (21 Dec)
   const meta = reportsFor(rks).find((r) => r.key === key)
-  if (!meta || (a.loaded && !a.see(reportStem(key)))) return <Navigate to={{ pathname: '/finance/reports', search: f.qs }} replace />
+  if (!meta || (a.loaded && !a.see(reportStem(key)))) return <Navigate to={{ pathname: fp('/finance/reports'), search: f.qs }} replace />
   if (!a.loaded) return null
-  const Body = (rks ? STAFF_REPORT_BODY[key] : undefined) ?? BODY[key]
+  const Body = (rks || isFx() ? STAFF_REPORT_BODY[key] : undefined) ?? BODY[key]
   return (
     <FinStemScope stem={reportStem(key)}>
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2 text-[12px]">
-        <Link to={{ pathname: '/finance/reports', search: f.qs }} className="text-accent hover:underline">Reports</Link><ChevronRight size={13} className="text-text-muted" /><b className="text-text">{meta.label}</b>
+        <Link to={{ pathname: fp('/finance/reports'), search: f.qs }} className="text-accent hover:underline">Reports</Link><ChevronRight size={13} className="text-text-muted" /><b className="text-text">{meta.label}</b>
         <span className="text-text-muted">· {meta.what}</span>
       </div>
       <Body />
