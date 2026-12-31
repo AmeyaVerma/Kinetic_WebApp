@@ -283,7 +283,8 @@ export function CfsInvoicePage() {
           {!x.deleted_at && inv.status === 'issued' && useIt && <Button variant="secondary" onClick={cancel}>Cancel invoice</Button>}
           {!x.deleted_at && inv.status === 'draft' && admin && <Button variant="secondary" onClick={() => void delDraft()}>Delete draft</Button>}
           {x.deleted_at && admin && <Button onClick={() => void restore()}>Restore draft</Button>}
-          {doc && !waits && <FxPdfButtons make={() => doc} name={x.proforma_no && inv.status === 'draft' ? x.proforma_no : inv.invoice_no} label={inv.status === 'draft' ? 'Proforma' : 'Tax invoice'} />}
+          {/* Ameya, 31 Dec: every staff login may view and download a proforma before it is approved; approving, editing and sending stay as they were */}
+          {doc && <FxPdfButtons make={() => doc} name={x.proforma_no && inv.status === 'draft' ? x.proforma_no : inv.invoice_no} label={inv.status === 'draft' ? 'Proforma' : 'Tax invoice'} />}
         </>} />
         <ErrorLine msg={err} />
         {x.deleted_at && <Note tone="red">Deleted by {x.deleted_by_name ?? 'an Admin'}: {x.delete_reason}. Its number is free again. An Admin can restore it while the number is still free.</Note>}
