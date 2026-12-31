@@ -2,7 +2,7 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
-## (waiting for approval) The liquid gradient without lines or grain, and lighter pages
+## 31 Dec 2026: The liquid gradient without lines or grain, and lighter pages
 
 Built in Kin/Rks Dev (`kr/134`). RKS, Kinetic and Fedrex.
 
