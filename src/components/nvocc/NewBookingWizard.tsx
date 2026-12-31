@@ -1,3 +1,4 @@
+import { useStack } from '../ui/useTouches'
 import { cloneElement, isValidElement, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { toNewLine, useStepFocus } from '../ui/useStepFocus'
 import { Link } from 'react-router-dom'
@@ -476,6 +477,8 @@ function ContainersStep({ form, set, free, msds, setMsds }: { form: NvForm; set:
   const problems = boxLineProblems(lines)
   const total = lines.reduce((s, l) => s + (wholeNumber(l.count) ?? 0), 0)
   const heavy = averageDoubt(form.grossWeight, total, new Set(lines.map((l) => l.type.trim())).size === 1 ? lines[0].type : null)
+  const pile = useRef<HTMLDivElement>(null)
+  useStack(pile, total)
   const dupe = (i: number) => !!lines[i].type.trim() && lines.findIndex((l) => l.type.trim() === lines[i].type.trim()) !== i
   return (
     <>
@@ -494,7 +497,7 @@ function ContainersStep({ form, set, free, msds, setMsds }: { form: NvForm; set:
               {l.count !== '' && (wholeNumber(l.count) ?? 0) < 1 && <span className="bk-danger text-[11px]">At least 1.</span>}
             </div>
           ))}
-          <div className="flex flex-wrap items-center gap-3">
+          <div ref={pile} className="flex flex-wrap items-center gap-3">
             <button type="button" className="bk-btn bk-btn-sm" onClick={(e) => { set('boxes', [...lines, { type: '', count: '1' }]); toNewLine(e, 'How many containers of this type') }}>
               <Plus size={12} aria-hidden="true" /> {lines.length ? 'Add another type' : 'Add containers'}
             </button>

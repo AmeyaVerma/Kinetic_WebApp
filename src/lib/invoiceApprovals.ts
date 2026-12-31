@@ -1,3 +1,4 @@
+import { playMoment } from './moments'
 import { useCallback, useEffect, useState } from 'react'
 import { create } from 'zustand'
 import { supabase } from './supabaseClient'
@@ -65,7 +66,7 @@ export async function approvalList(): Promise<{ rows: ApprovalRequest[]; error: 
 
 export async function sendForApproval(invoiceId: string, kind: ApprovalKind, note?: string): Promise<string | null> {
   const { error } = await supabase.rpc('rks_invoice_approval_send', { p_invoice: invoiceId, p_kind: kind, p_note: note?.trim() || null })
-  if (!error) approvalsChanged()
+  if (!error) { approvalsChanged(); playMoment('sent', 'Sent for approval', kind) }
   return error?.message ?? null
 }
 

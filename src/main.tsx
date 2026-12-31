@@ -46,6 +46,7 @@ import './styles/light-contrast.css' // more contrast in light mode, RKS and Kin
 import './styles/theme-flow.css' // light and dark flow out of the switch, all three companies (siddharth, 30 Dec)
 import './styles/satisfy.css' // ticks, round choices and boxes to type in, all three companies (siddharth, 30 Dec)
 import './styles/white-auth.css' // sign-in pages and company chooser in white with liquid gradient cards (siddharth, 30 Dec); loaded last
+import './styles/touches.css' // the small answers to a press, all three companies (siddharth, 31 Dec; kr/133)
 import './styles/white-erp.css' // the sign-in page's look inside the app, all three companies (siddharth, 31 Dec; kr/130); loaded last
 import './styles/flow.css' // the liquid that carries one screen into the next (siddharth, 30 Dec; kr/132)
 import App from './App'
@@ -61,6 +62,7 @@ import { registerServiceWorker } from './lib/push'
 import { installVersionWatch } from './lib/appVersion'
 import { installSaveFeedback } from './lib/saveFeedback'
 import { installMotion } from './lib/motionKit'
+import { installTouches } from './lib/touches'
 import { Toaster, toastNote } from './components/ui/Toast'
 import { installNumberBoxes } from './lib/numberBoxes'
 import { useAuthStore } from './store/useAuthStore'
@@ -79,6 +81,7 @@ void supabase.auth.getSession().then(({ data }) => { if (data.session) void warm
 installVersionWatch()
 // Every Save / Update / Submit press shows Saved, or why it was not saved (Ameya, Dec 17). RKS only: the open RKS company, or the RKS portal tab.
 installMotion()
+installTouches()
 installNumberBoxes(toastNote) // the wheel never changes a number; several Excel cells never become one
 startFeatures() // the open company's switches (SQL 3620)
 installSaveFeedback(() => {

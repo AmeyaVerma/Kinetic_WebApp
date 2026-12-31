@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { featureOn } from './features'
 import { motionOn } from './motionKit'
+import { ripple } from './touches'
 
 /**
  * The short scenes of an RKS booking (Siddharth, 25 Dec: "okay add all"): the DO going out through the gate, empties landing on the stack. They are started
@@ -15,7 +16,10 @@ const on = () => motionOn() && (featureOn('booking_top') || featureOn('nv_bookin
 const play = (scene: Scene) => { if (on()) useScenes.setState((s) => ({ scene, at: s.at + 1 })) }
 
 export const playDoReleased = () => play({ kind: 'do' })
-export const markClosedHere = (ffId: string | null | undefined) => useScenes.setState({ closed: ffId ?? null })
+export const markClosedHere = (ffId: string | null | undefined) => {
+  useScenes.setState({ closed: ffId ?? null })
+  if (ffId) ripple(document.querySelector('section.rks-hero')) // kr/133: a ripple crosses the top of the page as the booking is put away
+}
 
 export const EMPTY_FIELD = 'empty_dropoff_on'
 export interface DateChange { id: string; d: string | null; old: string | null }

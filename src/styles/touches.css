@@ -1,0 +1,46 @@
+/* The drawings of lib/touches.ts (kr/133). They lie over the page and take no clicks. */
+.tch { position: fixed; z-index: 140; pointer-events: none; box-sizing: border-box; font-family: inherit; }
+.tch-pour { position: absolute; inset: 0; overflow: hidden; border-radius: inherit; pointer-events: none; }
+.tch-pour > span { position: absolute; inset: -14px 0 0; transform: translateY(115%); }
+.tch-pour svg { display: block; width: 400%; max-width: none; height: 150%; }
+.tch-tick path { fill: none; stroke: #fff; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 20; stroke-dashoffset: 20; }
+/* 1. the button is only a frame while the drop lies over it: no box of its own, its words kept for the screen reader */
+button[data-m-saved='drop'][data-m-saved='drop'][data-m-saved='drop'] { background: transparent !important; border-color: transparent !important; box-shadow: none !important; color: transparent !important; overflow: visible !important; }
+button[data-m-saved='drop'] > :not(.tch-drop) { visibility: hidden; }
+.tch-drop { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; }
+.tch-blob { position: relative; display: grid; place-items: center; overflow: hidden; isolation: isolate; }
+.tch-blob > .tch-tick, .tch-blob > b { grid-area: 1 / 1; position: relative; }
+.tch-blob > b { color: #fff; font-size: 13px; font-weight: 600; opacity: 0; white-space: nowrap; }
+.tch-wash { overflow: hidden; }
+.tch-wash > i { position: absolute; inset: 0; background: linear-gradient(100deg, transparent, rgba(16, 185, 129, .36), transparent); transform: translateX(-101%); }
+.tch-pool { overflow: hidden; opacity: .9; }
+.tch-lit { background: rgb(var(--lq-3)); opacity: 0; }
+.tch-run { background: linear-gradient(90deg, rgb(var(--lq-3)), rgb(var(--lq-1)) 60%, rgb(var(--lq-2))); }
+.tch-ripple { overflow: hidden; }
+.tch-ripple > i { position: absolute; left: 10%; top: 50%; width: 20px; height: 20px; margin: -10px; border-radius: 50%; background: rgb(var(--lq-3)); transform: scale(0); }
+.tch-melt > i { position: absolute; left: 0; right: 0; top: 0; height: 3px; border-radius: 3px; background: #DC2626; }
+.tch-melt > b { position: absolute; top: 1px; width: 6px; height: 9px; margin-left: -3px; border-radius: 50% 50% 50% 50% / 65% 65% 35% 35%; background: #DC2626; opacity: 0; }
+.tch-bead { width: 16px; height: 16px; border-radius: 50%; background: linear-gradient(135deg, rgb(var(--lq-3)), rgb(var(--lq-2))); }
+.tch-fly { color: rgb(var(--lq-1)); font-weight: 700; font-size: 15px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.dark .tch-fly, .dark .tch-copy { color: rgb(var(--lq-3)); }
+.tch-pile { border-radius: 12px; background: var(--surface-solid, var(--surface, #fff)); box-shadow: 0 0 0 1px rgba(var(--lq-1), .12), 0 14px 30px -14px rgba(var(--lq-1), .5); }
+.tch-pile > svg { position: absolute; }
+.tch-pile > i { position: absolute; left: 6px; right: 6px; bottom: 4px; height: 2px; border-radius: 2px; background: currentColor; opacity: .3; }
+.tch-pile > b { position: absolute; right: 8px; bottom: 7px; font-size: 13px; color: var(--text); }
+.tch-card { overflow: hidden; display: grid; place-items: center; isolation: isolate; }
+.tch-card > b { position: relative; color: #fff; font-size: 20px; font-weight: 600; letter-spacing: -.02em; opacity: 0; }
+.tch-seal { opacity: 0; border-radius: 8px; background: var(--surface-solid, var(--surface, #fff)); box-shadow: 0 6px 16px -8px rgba(var(--lq-1), .6); }
+.tch-copy { color: rgb(var(--lq-1)); white-space: nowrap; }
+.tch-sheet { width: 18px; height: 22px; border-radius: 3px; background: #fff; border: 1.5px solid rgb(var(--lq-1)); padding: 5px 3px; display: grid; gap: 3px; align-content: start; }
+.tch-sheet > i { height: 2px; border-radius: 2px; background: rgb(var(--lq-3)); }
+/* 9. hold to delete: the colour rises while it is held */
+.tch-hold { position: relative; overflow: hidden; isolation: isolate; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.tch-hold > i { position: absolute; inset: 0; z-index: -1; background: #B42318; clip-path: inset(0 calc(100% - var(--held, 0%)) 0 0); }
+.tch-hold > i::after { content: ''; position: absolute; inset: 0; background: radial-gradient(60% 120% at 80% 0, rgba(var(--lq-2), .55), transparent 70%); }
+/* 18. */
+@keyframes tch-back { to { transform: rotate(-360deg) } }
+.tch-back { animation: tch-back 520ms cubic-bezier(.6, 0, .3, 1); }
+@media (prefers-reduced-motion: reduce) { .tch { display: none; } .tch-back { animation: none; } }
+html.reduce-motion .tch { display: none; }
+html.reduce-motion .tch-back { animation: none; }
+@media print { .tch { display: none; } }

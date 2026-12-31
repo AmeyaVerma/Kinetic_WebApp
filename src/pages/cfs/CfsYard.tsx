@@ -174,7 +174,7 @@ export function CfsCustomsPage() {
                 {money ? (
                   <div className="text-[13px]"><b className="mb-1 block text-[12px] uppercase tracking-[0.06em] text-mut">Draft invoice lines</b>
                     {sv.rows.map((x, i) => <div key={i} className="flex justify-between border-b border-line py-1"><span>{x.description}{x.qty > 1 ? ` x ${x.qty}` : ''}</span><span className={x.rate == null ? 'text-wa' : ''}>{x.rate == null ? 'no price' : inr(x.rate * x.qty)}</span></div>)}
-                    <div className="flex justify-between pt-1.5 font-semibold"><span>Total before GST</span><span>{inr(total)}</span></div>
+                    <div className="flex justify-between pt-1.5 font-semibold"><span>Total before GST</span><span data-fly-total={total} className="inline-block">{inr(total)}</span></div>
                     {(noPrice || sv.notes.length > 0) && <p className="mt-1 text-[12px] text-wa">{sv.notes.join(' ') || 'A line has no price in the tariff and counts as zero until it is set.'}</p>}
                   </div>
                 ) : <p className="text-[13px] text-mut">Prices are shown to Admin and Accounts only.</p>}

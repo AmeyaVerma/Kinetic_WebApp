@@ -2,6 +2,16 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## (waiting for approval) The 19 touch animations
+
+Built in Kin/Rks Dev (`kr/133`). RKS, Kinetic and Fedrex.
+
+- **133** Small animations where something really happened: a drop on the button when a save went through, a tick that bounces, a container number that turns green or shakes by its check digit, a paper that sinks into the drop box, the step that flows to the next one, a ripple when a booking is closed, a missed field that calls the eye, amounts that fly to the total, boxes that stack, dates that travel down the list, a card that fills when every paper is in, a seal that snaps shut, a copied number that lifts off, an undo that turns back, the paper ship on sending for approval, the lock on a released DO, hold to confirm a delete, and a calm sea when nothing is left to do. None plays when a page opens. With Reduce motion they are off and a delete is a plain Yes, as before.
+
+**Live steps:** website only.
+
+**Roll back:** revert the merge commit of `kr/133`.
+
 ## (waiting for approval) One booking off the "Freight invoices not raised" list
 
 Built in Kin/Rks Dev (`kr/137`). RKS.

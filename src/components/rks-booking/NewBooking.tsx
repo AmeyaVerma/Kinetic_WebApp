@@ -1,3 +1,4 @@
+import { useStack } from '../ui/useTouches'
 import { OldFormNote, checkVersion } from '../../lib/appVersion'
 import { groupInOrder, mixSummary } from '../../lib/containerLabel'
 import { cloneElement, isValidElement, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
@@ -168,6 +169,8 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
   const sea = form.mode.startsWith('Sea')
   const fcl = form.mode === 'Sea FCL'
   const heavy = averageDoubt(form.grossWeight, form.cons.length, new Set(form.cons.map((x) => x.type.trim())).size === 1 ? form.cons[0].type : null)
+  const pile = useRef<HTMLDivElement>(null)
+  useStack(pile, form.cons.length, name === 'Containers')
   const portMaster = form.mode === 'Air' ? 'air_port' : 'sea_port'
   const podIsPol = same(form.loading, form.destination)
   // Ameya 20 Dec: the voyage comes from the vessel's voyages in master data, or is added in a pop-up; its dates fill ETD and ETA
@@ -516,7 +519,7 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
                           <button type="button" className="bk-btn bk-btn-ghost bk-btn-sm" aria-label="Remove this type" title="Remove these containers" onClick={() => set('cons', fromGroups(form.cons, conGroups(form.cons).filter((_, j) => j !== gi)))}><Trash2 size={13} aria-hidden="true" /></button>
                         </div>
                       ))}
-                      <div className="flex flex-wrap items-center gap-3">
+                      <div ref={pile} className="flex flex-wrap items-center gap-3">
                         <button type="button" className="bk-btn bk-btn-secondary bk-btn-sm" onClick={(e) => { set('cons', [...form.cons, { type: '', no: '' }]); toNewLine(e, 'How many containers of this type') }}>{form.cons.length ? 'Add another type' : 'Add containers'}</button>
                         {form.cons.length > 0 && <span className="bk-caption">{form.cons.length} container{form.cons.length === 1 ? '' : 's'}: {mixSummary(groupInOrder(form.cons.map((c) => c.type)))}</span>}
                       </div>

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Trash2 } from 'lucide-react'
 import { Button } from '../ui/Button'
+import { HoldYes } from '../ui/DeleteButton'
 import { Modal } from '../ui/Modal'
 import { TextInput } from '../ui/Field'
 import { toast } from '../ui/Toast'
@@ -50,7 +51,7 @@ export function MasterDeleteButton({ table, id, name, onDone, small = true }: { 
         ) : (
           <>
             <Button variant="ghost" onClick={close}>Cancel</Button>
-            <Button disabled={busy} className="bg-accent-coral text-white" onClick={() => void run(false)}>{busy ? 'Checking…' : 'Delete'}</Button>
+            <HoldYes busy={busy} label="Delete" className="inline-flex h-9 items-center justify-center rounded-control border px-4 text-sm font-semibold" onYes={() => void run(false)} />
           </>
         )}>
         {used ? (

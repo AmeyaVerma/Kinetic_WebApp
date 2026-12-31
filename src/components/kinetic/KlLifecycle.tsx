@@ -1,3 +1,4 @@
+import { bounceStep } from '../../lib/touches'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useCloseAsked, useLcVersion } from './klLcVersion'
 import { CalendarDays, Check } from 'lucide-react'
@@ -279,7 +280,7 @@ export function KlLifecycleView({ booking, allocated, papersIn, papersOf, hasPap
     setMsg({ text: day ? `${s.name}: done.` : `${s.name}: unticked.` })
     setDateFor(null)
     after()
-    if (day) focusNextStep(`kl-step-${s.key}`)
+    if (day) { focusNextStep(`kl-step-${s.key}`); bounceStep(`kl-step-${s.key}`) }
   }
   const plan = async (s: KlLcStep, day: string | null) => {
     setBusy(true); setMsg(null)
