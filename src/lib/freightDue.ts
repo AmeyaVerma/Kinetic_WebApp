@@ -10,6 +10,8 @@
  *    is left out: its freight is paid at origin, so there is no freight invoice to raise here.
  */
 export const FREIGHT_LEAD_DAYS = 15
+/** Taken off the list by Siddharth, 31 Dec: RKSF2627000054, by booking id. The booking itself is not changed. */
+export const FREIGHT_NOT_ASKED: ReadonlySet<string> = new Set(['ab95a2ba-9f9c-46e7-b3de-70e026e67302'])
 
 /** Lifecycle steps that say the freight invoice went to the customer (Ameya, 21 Dec: the booking stays on the card until this step is ticked or skipped; an invoice alone does not count). */
 export const FREIGHT_STEP_CODES = ['imp_cust_freight_inv', 'exp_freight_invoice']
@@ -62,7 +64,7 @@ export function freightNotRaised(ships: FreightShip[], raised: Set<string>, toda
   const rows: FreightDueRow[] = []
   const noEtaShips: { id: string; ref: string }[] = []
   for (const s of ships) {
-    if (!freightChecked(s) || raised.has(s.id)) continue
+    if (!freightChecked(s) || raised.has(s.id) || FREIGHT_NOT_ASKED.has(s.id)) continue
     if (!s.eta) { noEtaShips.push({ id: s.id, ref: s.ref }); continue }
     const dueOn = addDays(s.eta, -FREIGHT_LEAD_DAYS)
     if (dueOn > today) continue

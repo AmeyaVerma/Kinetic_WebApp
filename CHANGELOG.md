@@ -2,6 +2,16 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## (waiting for approval) One booking off the "Freight invoices not raised" list
+
+Built in Kin/Rks Dev (`kr/137`). RKS.
+
+- **137** RKSF2627000054 is no longer on the card "Freight invoices not raised" on Home and Invoicing. The booking is not changed.
+
+**Live steps:** website only.
+
+**Roll back:** revert the merge commit of `kr/137`.
+
 ## 31 Dec 2026: Fedrex: DSR and Finance have their own tick, customers added from inside a job order
 
 Built in Kin/Rks Dev (`kr/136`). Fedrex.
