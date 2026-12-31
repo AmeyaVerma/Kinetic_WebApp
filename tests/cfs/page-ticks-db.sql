@@ -1,0 +1,24 @@
+-- SQL 4072: Fedrex DSR and Finance have a tick of their own, and a customer can be added from a job order without the Masters page. Nothing is kept.
+begin;
+create function pg_temp.eq(n text, a anyelement, b anyelement) returns void language plpgsql as $$ begin if a is distinct from b then raise exception '%: % and not %', n, a, b; end if; end $$;
+create temp table w_ as select m.tenant_id t, m.user_id u from public.memberships m join public.tenants c on c.id = m.tenant_id where c.company_kind = 'fedrex' and m.role = 'staff' limit 1; grant select on w_ to public;
+do $$ begin if not exists (select 1 from w_) then raise exception 'no Fedrex staff on this copy'; end if; end $$;
+select pg_temp.eq('whoever has Job orders kept DSR', (select count(*) from public.access_grants g where g.key = 'cfs.jo.view' and not exists (select 1 from public.access_grants d where d.user_id = g.user_id and d.tenant_id = g.tenant_id and d.key = 'cfs.dsr.view')), 0::bigint);
+update public.profiles set status = 'Active', active_tenant_id = (select t from w_) where id = (select u from w_);
+delete from public.access_grants where user_id = (select u from w_);
+insert into public.access_grants (tenant_id, user_id, key, granted_by) select t, u, k, 'TEST' from w_, unnest(array['cfs.home.view', 'cfs.jo.view', 'cfs.jo.use', 'cfs.invoices.view', 'cfs.bills.view', 'cfs.reports.view', 'cfs.masters.use']) k;
+select set_config('request.jwt.claims', jsonb_build_object('sub', u, 'role', 'authenticated')::text, true) from w_;
+set local role authenticated;
+select pg_temp.eq('Job orders, Billing and Reports bring neither DSR nor Finance', array[public.can('cfs.jo.view'), public.can('cfs.invoices.view'), public.can('cfs.dsr.view'), public.can('cfs.finance.view')], array[true, true, false, false]);
+select pg_temp.eq('nor the Masters page', public.can('cfs.masters.view'), false);
+insert into public.cfs_customers (tenant_id, zoho_id, name) select t, 'TEST-4072', 'TEST-4072 CUSTOMER' from w_;
+insert into public.cfs_vendors (tenant_id, zoho_id, name) select t, 'TEST-4072', 'TEST-4072 VENDOR' from w_;
+select pg_temp.eq('a customer is added from the job order', (select count(*) from public.cfs_customers where name = 'TEST-4072 CUSTOMER'), 1::bigint);
+do $$ begin insert into public.cfs_charges (tenant_id, code, name) select t, 'test4072', 'TEST' from w_; raise exception 'charge added'; exception when insufficient_privilege then null; end $$;
+reset role;
+delete from public.access_grants where user_id = (select u from w_) and key = 'cfs.jo.view';
+select set_config('app.auth_role_c', '', true);
+set local role authenticated;
+select pg_temp.eq('without Job orders no adding', public.can('cfs.masters.use'), false);
+reset role;
+rollback;

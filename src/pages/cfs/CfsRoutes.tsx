@@ -44,9 +44,9 @@ export function CfsRoutes() {
       <Route path="settings" element={<Need any={['cfs.settings.view', 'cfs.zoho.view', 'cfs.readiness.view']}><SettingsPage /></Need>} />
       <Route path="job-orders" element={<Need any={['cfs.jo.view']}><JobOrdersPage /></Need>} />
       <Route path="job-orders/:id" element={<Need any={['cfs.jo.view']}><JobOrderPage /></Need>} />
-      <Route path="dsr" element={<Need any={['cfs.jo.view', 'cfs.reports.view']}><Dsr /></Need>} />
+      <Route path="dsr" element={<Need any={['cfs.dsr.view']}><Dsr /></Need>} />
       <Route path="vessels" element={<Need any={['cfs.masters.view']}><Vessels /></Need>} />
-      <Route path="finance" element={<Need any={['cfs.invoices.view', 'cfs.bills.view', 'cfs.bank.view']}><Finance /></Need>} />
+      <Route path="finance" element={<Need any={['cfs.finance.view']}><Finance /></Need>} />
       <Route path="pipeline" element={<Need any={['cfs.pipeline.view']}><Pipeline /></Need>} />
       <Route path="port" element={<Need any={['cfs.port.view']}><Port /></Need>} />
       <Route path="in-cfs" element={<Need any={['cfs.incfs.view']}><InCfs /></Need>} />
