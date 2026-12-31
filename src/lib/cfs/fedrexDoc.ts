@@ -135,20 +135,20 @@ function cfsBox(inv: Pick<FxInvoice, 'jo_no' | 'jo_type' | 'igm_no' | 'igm_date'
   }
 }
 
-function contTable(conts: FxCont[]): RksDoc['table'] {
+function contTable(conts: FxCont[], upto?: string | null): RksDoc['table'] {
   if (!conts.length) return null
   return {
     title: 'Containers',
     cols: [{ label: '#', w: 16 }, { label: 'Container', w: 70 }, { label: 'Size', w: 30 }, { label: 'Cargo', w: 36 }, { label: 'Scan', w: 40 }, { label: 'Exam', w: 52 }, { label: 'Gross wt (kg)', w: 56, right: true },
-      { label: 'Gate in', w: 60 }, { label: 'Free days', w: 50, right: true }, { label: 'Paid days', w: 0, right: true }],
-    rows: conts.map((c, i) => [String(i + 1), c.container_no, c.size ?? '', c.cargo ?? '', c.scan_type ?? '', c.examine ?? '', c.weight != null ? Number(c.weight).toLocaleString('en-IN') : '', dmy(c.gate_in), String(c.free_days ?? ''), String(paidDays(c) ?? '')]),
+      { label: 'Gate in', w: 52 }, { label: 'Storage upto', w: 56 }, { label: 'Free days', w: 44, right: true }, { label: 'Paid days', w: 0, right: true }],
+    rows: conts.map((c, i) => [String(i + 1), c.container_no, c.size ?? '', c.cargo ?? '', c.scan_type ?? '', c.examine ?? '', c.weight != null ? Number(c.weight).toLocaleString('en-IN') : '', dmy(c.gate_in), dmy(c.gate_in ? c.storage_to ?? upto : null), String(c.free_days ?? ''), String(paidDays(c) ?? '')]),
   }
 }
 
 /** up to this many containers print under the job order box; more get pages of their own at the end, and the box says how many of each size */
 export const CONTS_ON_PAGE_1 = 10
-function withConts(box: { title: string; rows: [string, string, string, string][] }, conts: FxCont[]): Pick<RksDoc, 'box' | 'table' | 'annex'> {
-  const t = contTable(conts)
+function withConts(box: { title: string; rows: [string, string, string, string][] }, conts: FxCont[], upto?: string | null): Pick<RksDoc, 'box' | 'table' | 'annex'> {
+  const t = contTable(conts, upto)
   if (conts.length <= CONTS_ON_PAGE_1) return { box, table: t }
   const m = new Map<string, number>(); conts.forEach((c) => { const k = c.size ? c.size.replace(/^(\d+)/, "$1'") : 'no size'; m.set(k, (m.get(k) ?? 0) + 1) })
   return { box: { ...box, rows: [...box.rows, ['Containers', [...m].map(([s, n]) => `${n}x${s}`).join(', '), 'Container list', 'On the last page' + (conts.length > 46 ? 's' : '')]] }, table: null, annex: t }
@@ -180,7 +180,7 @@ export function fedrexInvoiceDoc(inv: FxInvoice, lines: FxLine[], conts: FxCont[
     detailsLabel: pro ? 'Proforma details' : 'Invoice details', details: details.filter(([, v]) => v),
     docLabel: pro ? 'Proforma no.' : 'Invoice no.', docNo: no,
     note: inv.status === 'cancelled' ? 'This invoice is cancelled.' : null,
-    ship: null, ...withConts(cfsBox(inv, partner), conts),
+    ship: null, ...withConts(cfsBox(inv, partner), conts, inv.delivery_date),
     taxType: taxOf(inv.gst_mode), currency: 'INR', lines: ls, remarks,
     summary: fxSummary(ls),
     totals: { taxable: Number(inv.subtotal), cgst: Number(inv.cgst), sgst: Number(inv.sgst), igst: Number(inv.igst), roundOff: ro, grand: Number(inv.total) },

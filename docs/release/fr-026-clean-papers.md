@@ -4,7 +4,8 @@
 
 ## What changed on the proforma and the tax invoice
 1. No office note under a charge ("standard rate, not in the tariff", "Per TEU: ..."). The charge and its amount are the same; our own form still shows the note while the charges are drafted.
-2. Containers: "Free days" and "Paid days" in place of "Storage from", "Storage to" and "Days". Paid days are the days after the free days that this invoice charges. The day storage runs to now stands in the terms ("Storage is charged up to 31/12/2026").
+2. Containers: "Gate in", "Storage upto", "Free days" and "Paid days"; "Storage from" and "Days" are gone. Paid days are the days after the free days that this invoice charges. The day also stands in the terms ("Storage is charged up to 31/12/2026").
+   On the form the date box is now named "Storage upto (expected delivery date, can be a future date)". A future date worked before too: storage days, paid days and the total follow it, up to a year ahead.
 3. Gone: "Proforma: the tax invoice follows once it is issued", "Not a tax invoice, for payment", "Please quote ... with every payment", the Udyam term, the registered office in the heading.
 4. The registered address is the last term: "GST registered address: ...".
 5. Head office on every Fedrex paper: without "opp. Gundecha Enclave", PIN 400076 (it printed 400072).

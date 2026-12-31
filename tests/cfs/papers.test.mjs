@@ -45,7 +45,9 @@ assert.match(JSON.stringify(tax), /Kherani Road, Saki Naka.*400076/); assert.ok(
   const c1 = { container_no: 'TEST1234567', size: '40HC', cargo: 'General', scan_type: 'NA', examine: 'None', weight: 100, gate_in: '2026-12-01', storage_from: '2026-12-01', storage_to: '2026-12-20', total_days: 20, free_days: 14, paid_days: null, storage_charges: 0 }
   assert.deepEqual([c1, { ...c1, storage_to: '2026-12-09' }, { ...c1, free_days: 0 }, { ...c1, storage_from: '2026-12-18' }, { ...c1, storage_from: null }, { ...c1, free_days: null }, { ...c1, paid_days: 4 }].map(m.paidDays), [6, 0, 20, 3, 0, null, 4])
   const d = m.fedrexInvoiceDoc({ ...inv, status: 'draft', proforma_no: 'P1', delivery_date: '2026-12-20' }, line, [c1], m.fedrexCompany({ udyam_no: 'UDYAM-X' }, {}, null), cfs)
-  assert.deepEqual(d.table.cols.slice(-3).map((x) => x.label), ['Gate in', 'Free days', 'Paid days']); assert.deepEqual(d.table.rows[0].slice(-3), ['01/12/2026', '14', '6'])
+  assert.deepEqual(d.table.cols.slice(-4).map((x) => x.label), ['Gate in', 'Storage upto', 'Free days', 'Paid days']); assert.deepEqual(d.table.rows[0].slice(-4), ['01/12/2026', '20/12/2026', '14', '6'])
+  const up = (o) => m.fedrexInvoiceDoc({ ...inv, delivery_date: '2026-12-20' }, line, [{ ...c1, ...o }], co, cfs).table.rows[0].at(-3)
+  assert.deepEqual([up({ storage_to: '2026-12-10' }), up({ storage_to: null }), up({ storage_to: null, gate_in: null })], ['10/12/2026', '20/12/2026', '']) // left earlier; nothing charged; not in yet
   assert.equal(d.chip, null); assert.equal(d.footLeft, null); assert.equal(d.sub, ''); assert.ok(![d, tax].some((x) => /Registered office|Not a tax invoice/.test(JSON.stringify(x))));
   for (const x of [d, tax]) { assert.match(x.terms.at(-1), /^GST registered address: A-304, Pratik Harmony/); assert.equal(x.company.addressLines.length, 1) } assert.equal(d.title, 'PROFORMA INVOICE'); assert.ok(!/udyam|follows once|Storage from|date shown/i.test(JSON.stringify(d))); assert.ok(d.terms.some((t) => t.startsWith('Storage is charged up to 20/12/2026.')))
 }
