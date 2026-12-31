@@ -13,7 +13,7 @@ Built in Kin/Rks Dev (`kr/139`, on top of `kr/138`). All three companies.
 
 **Roll back:** revert the merge commit of `kr/139`.
 
-## (waiting for approval) MD view: Bookings only, with a "Rates missing" filter
+## 31 Dec 2026: MD view: Bookings only, with a "Rates missing" filter
 
 Built in Kin/Rks Dev (`kr/138`). RKS and Kinetic.
 
@@ -23,6 +23,16 @@ Built in Kin/Rks Dev (`kr/138`). RKS and Kinetic.
 **Live steps:** website only.
 
 **Roll back:** revert the merge commit of `kr/138`.
+
+## 31 Dec 2026: One booking off the "Freight invoices not raised" list
+
+Built in Kin/Rks Dev (`kr/137`). RKS.
+
+- **137** RKSF2627000054 is no longer on the card "Freight invoices not raised" on Home and Invoicing. The booking is not changed.
+
+**Live steps:** website only.
+
+**Roll back:** revert the merge commit of `kr/137`.
 
 ## 31 Dec 2026: Fedrex: DSR and Finance have their own tick, customers added from inside a job order
 

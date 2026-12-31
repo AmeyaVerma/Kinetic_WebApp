@@ -1,6 +1,6 @@
 // Freight invoices not raised (Ameya, 21 Dec): due 15 days before ETA at POD. Pure rules, no database.
 import assert from 'node:assert/strict'
-import { freightNotRaised, isFreightLine, lateWords, freightChecked, FREIGHT_STEP_CODES } from '../../src/lib/freightDue.ts'
+import { freightNotRaised, isFreightLine, lateWords, freightChecked, FREIGHT_NOT_ASKED, FREIGHT_STEP_CODES } from '../../src/lib/freightDue.ts'
 
 const ship = (o = {}) => ({ id: 'a', ref: 'RKSF1', type: 'Import', customer: 'C', vessel: 'V', voyage: '1', pod: 'Nhava Sheva', eta: '2026-12-30', hblTerms: 'Collect', onHold: false, cancelled: false, closed: false, ...o })
 const today = '2026-12-21'
@@ -28,4 +28,7 @@ assert.deepEqual(r.rows.map((x) => [x.id, x.late, x.toEta]), [['y', 26, -11], ['
 assert.deepEqual(FREIGHT_STEP_CODES, ['imp_cust_freight_inv', 'exp_freight_invoice'])
 r = freightNotRaised([ship({ id: 'k' }), ship({ id: 'n', eta: null })], new Set(['k', 'n']), today)
 assert.equal(r.rows.length, 0); assert.equal(r.noEta, 0)
+// taken off by hand: neither listed nor counted, and the next one stays
+assert.equal(FREIGHT_NOT_ASKED.size, 1)
+for (const id of FREIGHT_NOT_ASKED) { r = freightNotRaised([ship({ id }), ship({ id, eta: null }), ship({ id: 'stays' })], new Set(), today); assert.deepEqual([r.rows.map((x) => x.id), r.noEta], [['stays'], 0]) }
 console.log('freightDue: all checks pass')
