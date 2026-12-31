@@ -2,7 +2,7 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
-## (waiting for approval) Two old exports off the "HBL or MBL not received" list
+## 31 Dec 2026: Two old exports off the "HBL or MBL not received" list
 
 Built in Kin/Rks Dev (`kr/135`). RKS.
 
