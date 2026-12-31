@@ -1,3 +1,4 @@
+import { playMoment } from './moments'
 import { useEffect } from 'react'
 import { create } from 'zustand'
 import { supabase } from './supabaseClient'
@@ -33,7 +34,7 @@ export async function blApprovalList(): Promise<{ rows: BlRequest[]; error: stri
 /** Sends it: the request as before, and what the BL says now, so that the next time only the changes have to be read. */
 export async function sendBl(blId: string, shown: Record<string, string> | null, note = ''): Promise<string | null> {
   const { error } = featureOn('bl_approval_screen') ? await supabase.rpc('kl_bl_send', { p_bl: blId, p_note: note || null, p_shown: shown }) : await supabase.rpc('kl_bl_send_for_approval', { p_bl: blId })
-  if (!error) blApprovalsChanged()
+  if (!error) { blApprovalsChanged(); playMoment('sent', 'BL sent for approval') }
   return error?.message ?? null
 }
 export async function sayOnBl(approvalId: string, comment: string, withYes = false): Promise<string | null> {

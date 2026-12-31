@@ -4,6 +4,7 @@
  */
 import { flushSync } from 'react-dom'
 import { reducedMotion } from '../components/ui/motion'
+import { dropSaved } from './touches'
 
 export function motionOn(): boolean {
   if (typeof document === 'undefined') return false
@@ -37,37 +38,12 @@ export function fieldSaved(el: Element | null | undefined) {
   window.setTimeout(() => ring.remove(), 850)
 }
 
-const TICK_SVG = '<svg class="m-tick" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" style="vertical-align:-2px;margin-right:4px"><path d="M3 8.5l3.2 3L13 4.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>'
-
-/**
- * 15: after a save the button shows a tick for a moment, then its own label again. The tick is laid over the label and the label is
- * hidden by CSS (button[data-m-saved]). The button's own content belongs to React and is never replaced: replacing it left React
- * holding nodes that were no longer on the page, and the next change to the button then broke the whole tab ("removeChild").
- */
-export function buttonSaved(btn: HTMLElement | null | undefined) {
-  if (!btn || !motionOn() || !btn.isConnected || btn.dataset.mSaved) return
-  const now = getComputedStyle(btn), moved = now.position === 'static'
-  const cover = document.createElement('span')
-  cover.className = 'm-btn-saved'
-  cover.setAttribute('aria-hidden', 'true')
-  cover.style.color = now.color
-  cover.innerHTML = btn.getBoundingClientRect().width >= 70 ? `${TICK_SVG}Saved` : TICK_SVG
-  if (moved) btn.style.position = 'relative'
-  btn.dataset.mSaved = '1'
-  btn.appendChild(cover)
-  window.setTimeout(() => {
-    cover.remove()
-    if (moved) btn.style.position = ''
-    delete btn.dataset.mSaved
-  }, 650)
-}
-
-/** Called by saveFeedback when a press saved: 15 tick on the button, 18 tint on its row. */
+/** Called by saveFeedback when a press saved: 15 the drop on the button (kr/133: lib/touches.ts, laid over the button's own label, which React keeps), 18 tint on its row. */
 export function onSaved(btn: HTMLElement) {
   if (!motionOn()) return
   flashRow(btn)
   // only on a button with plain content, where a tick over the label reads well
-  if (btn.matches('button') && btn.children.length <= 2) buttonSaved(btn)
+  if (btn.matches('button') && btn.children.length <= 2) dropSaved(btn)
 }
 
 /** 6: light and dark cross-fade. Runs `apply` inside a view transition where the browser has one. */

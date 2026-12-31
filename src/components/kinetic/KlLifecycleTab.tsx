@@ -1,4 +1,5 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useFull } from '../ui/useTouches'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState, type ReactNode, useRef } from 'react'
 import { CheckCircle2, FileText } from 'lucide-react'
 import type { Booking } from '../../lib/types'
 import { supabase } from '../../lib/supabaseClient'
@@ -163,6 +164,8 @@ export function KlLifecycleTab({ view, booking, allocated, toStep, go }: { view:
     return () => window.clearTimeout(t)
   }, [ready, toStep])
 
+  const card = useRef<HTMLDivElement>(null)
+  useFull(card, ready ? { done: needed.filter(isIn).length, of: needed.length } : null, 'Every paper is in', booking.dbId)
   if (!booking.dbId) return isDocs ? <Bk><BkCard><p className="bk-muted text-[13px]">Save the booking first.</p></BkCard></Bk> : <KlLifecycleView booking={booking} allocated={allocated} />
   const inNow = needed.filter(isIn).length, count = `${inNow} of ${needed.length} papers in`
   if (!isDocs) return (
@@ -180,7 +183,7 @@ export function KlLifecycleTab({ view, booking, allocated, toStep, go }: { view:
       {err && <p role="alert" className="text-[13px] font-medium text-danger">{err}</p>}
       <Bk>
         <div className="space-y-4">
-          <BkCard title="Documents made here" tag={<Chip kind={inNow === needed.length ? 'delivered' : 'outline'}>{count}</Chip>}><div className="space-y-3">{here.map(paper)}</div></BkCard>
+          <div ref={card} className="rounded-card"><BkCard title="Documents made here" tag={<Chip kind={inNow === needed.length ? 'delivered' : 'outline'}>{count}</Chip>}><div className="space-y-3">{here.map(paper)}</div></BkCard></div>
           <BkCard title="From the customer and others"><div className="space-y-3">{uploads.map(paper)}</div></BkCard>
           <KlReleaseGate bookingId={booking.dbId} bookingRef={booking.id} folds />
           <section className="bk-card rounded-card border border-line bg-surface" data-testid="all-files">

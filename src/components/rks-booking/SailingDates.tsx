@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
+import { waveRows } from '../../lib/touches'
 import { fmtDate } from '../../lib/dates'
 import { bigMoves, dateProblem, daysBetween, type VoyDates } from '../../lib/bookingDates'
 import { DATE_SOURCES, moveWords, sourceProblem } from '../../lib/sailingDates'
@@ -56,9 +57,11 @@ export function SailingDates({ ask, onClose, onSaved }: { ask: SailingAsk | null
       p_voyage: ask.voyageId, p_ff: ask.voyageId ? null : ask.ff?.id ?? null, p_pol_eta: d.polEta || null, p_pol_etd: d.polEtd || null, p_pod_eta: d.podEta || null,
       p_seen: { pol_eta: now.polEta || null, pol_etd: now.polEtd || null, pod_eta: now.podEta || null }, p_source: source, p_note: note.trim() || null,
     })
+    if (error) { setBusy(false); setErr(error.message); return }
+    if (Number(data) < 0) { setBusy(false); setErr('Not saved yet: this voyage is waiting for an Admin, so its new dates need approval first. Ask an Admin to approve it in Approvals.'); return }
+    // the new dates run down the bookings they went to, then the window goes
+    await waveRows([...document.querySelectorAll('[data-testid="sailing-moves"] > li[data-moves]')])
     setBusy(false)
-    if (error) { setErr(error.message); return }
-    if (Number(data) < 0) { setErr('Not saved yet: this voyage is waiting for an Admin, so its new dates need approval first. Ask an Admin to approve it in Approvals.'); return }
     onSaved(Number(data))
   }
   const field = (k: 'polEta' | 'polEtd' | 'podEta', label: string) => (
@@ -96,8 +99,8 @@ export function SailingDates({ ask, onClose, onSaved }: { ask: SailingAsk | null
             {rows === null ? <Skel h={64} /> : (
               <ul className="max-h-60 overflow-y-auto rounded-btn border border-line" data-testid="sailing-moves">
                 {[...move, ...stay].map((r) => (
-                  <li key={r.id} className="flex flex-wrap items-center gap-x-3 gap-y-0.5 border-b border-line px-3 py-2 text-[13px] last:border-0">
-                    <span className="bk-mono font-semibold">{r.ref}</span>
+                  <li key={r.id} data-moves={r.follows ? '' : undefined} className="flex flex-wrap items-center gap-x-3 gap-y-0.5 border-b border-line px-3 py-2 text-[13px] last:border-0">
+                    <span data-flip="" className="bk-mono inline-block font-semibold">{r.ref}</span>
                     {r.id === ask.ff?.id && <Chip kind="transit">This booking</Chip>}
                     <span className="bk-text-2 min-w-0 flex-1 basis-40">{[r.customer_name, r.booking_type?.startsWith('NVOCC') ? r.booking_type : '', [r.pol, r.pod].filter(Boolean).join(' → '), r.boxes ? `${r.boxes} container${r.boxes === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · ')}</span>
                     {!r.follows && <span className="bk-caption">{r.why}: keeps its own dates</span>}

@@ -1,3 +1,4 @@
+import { AllDoneShip } from '../ui/doneMotion'
 import { ProfitCards } from '../profit/ProfitCards'
 import { DocDropCard } from '../home/DocDropCard'
 import { LinkSuggestionsCard, useLinkSuggestions } from '../finance/LinkSuggestions'
@@ -241,6 +242,7 @@ export function RksAdminHome(p: {
         <Card className="flex-auto" title={p.kl && !one ? 'Freight forwarding: needs you today' : 'Needs you today'} right={simple || !freightList ? undefined : one ? <LinkPair nv="/nvocc?show=open" ff="/freight?view=open" /> : <a className="ops-link" href="/freight">All bookings</a>}>
           <div data-testid="home-todo">{simple
             ? <CountList rows={invoiceTodo} empty={toApprove === null ? 'The invoices could not be checked just now. Reload to try again.' : 'No invoice waits for you.'} />
+            : todo && !todo.length ? <AllDoneShip still words="Nothing needs you today" />
             : <CountList rows={todo} empty="Nothing needs you today." />}</div>
           {one?.note && <div className="px-5 pb-3">{one.note}</div>}
           {!!report?.urgent.length && <div className="border-t border-border"><p className="flex items-center gap-1.5 bg-ers px-5 py-2 text-[13px] font-bold text-er"><Siren size={16} aria-hidden="true" />Urgent: due in 5 days or late</p><UrgentList urgent={report.urgent} /></div>}

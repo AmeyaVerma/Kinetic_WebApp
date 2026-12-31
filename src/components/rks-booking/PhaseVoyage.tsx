@@ -1,4 +1,5 @@
-import type { ReactNode } from 'react'
+import { useRef, type ReactNode } from 'react'
+import { useStageFlow } from '../ui/useTouches'
 import type { FfShipment } from '../../lib/types'
 import { LifecycleVesselLine } from '../ff/LifecycleVesselLine'
 import { deriveVesselStatus } from '../../lib/lifecycleVessel'
@@ -9,8 +10,10 @@ import { todayIst } from './ui'
 /** The row of 8 phases: a fill bar, the name and its count. With `onPick` each phase is a button (RKS: it opens the Lifecycle tab at that phase). A cancelled or closed booking has no phase it is in. */
 export function PhaseList({ rows, late = false, state, onPick }: { rows: PhaseRow[]; late?: boolean; state?: 'cancelled' | 'closed'; onPick?: (n: number) => void }) {
   const curIdx = state ? -1 : currentPhase(rows)
+  const list = useRef<HTMLOListElement>(null)
+  useStageFlow(list, curIdx < 0 ? null : curIdx, window.location.pathname)
   return (
-    <ol className="keep-grid mt-2 grid gap-1 px-[16px] max-sm:gap-[2px] max-sm:px-[8px]" style={{ gridTemplateColumns: `repeat(${rows.length}, minmax(0, 1fr))` }} aria-label="Lifecycle phases" data-testid="booking-phases">
+    <ol ref={list} className="keep-grid mt-2 grid gap-1 px-[16px] max-sm:gap-[2px] max-sm:px-[8px]" style={{ gridTemplateColumns: `repeat(${rows.length}, minmax(0, 1fr))` }} aria-label="Lifecycle phases" data-testid="booking-phases">
       {rows.map((r, i) => {
         const done = r.total > 0 && r.done >= r.total
         const cur = i === curIdx
@@ -19,7 +22,7 @@ export function PhaseList({ rows, late = false, state, onPick }: { rows: PhaseRo
         const said = `${r.name}: ${r.done} of ${r.total} steps${r.n === BILLING ? ' (runs alongside)' : ''}`
         const body = (
           <>
-            <span className="block h-[4px] overflow-hidden rounded-full" style={{ background: 'var(--bk-row, #E2E8F0)' }}>
+            <span data-stage="" className="block h-[4px] overflow-hidden rounded-full" style={{ background: 'var(--bk-row, #E2E8F0)' }}>
               <span className="bkt-bar block h-full" style={{ transform: `scaleX(${pct})`, background: tone }} />
             </span>
             <span className={`mt-1 block truncate text-[11px] sm:text-[12px] ${cur ? 'font-semibold' : ''}`} style={{ color: cur || done ? 'var(--bk-text, inherit)' : 'var(--bk-muted, #64748B)' }}>

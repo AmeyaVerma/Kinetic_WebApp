@@ -12,7 +12,7 @@
  */
 import { SaveWatch, isSaveLabel, isWriteRequest, isRowChange, failureText, normaliseLabel, NETWORK_TEXT, UNSURE_TEXT, isKeyedSave, type WriteResult } from './saveFeedbackCore'
 import { toastOk, toastError, toastCount, dropToast } from '../components/ui/Toast'
-import { onSaved } from './motionKit'
+import { motionOn, onSaved } from './motionKit'
 
 let toastsAtArm = 0
 let lastBad = 0
@@ -23,6 +23,7 @@ const watch = new SaveWatch<HTMLElement>({
   schedule: (fn, ms) => window.setTimeout(fn, ms),
   cancel: (t) => window.clearTimeout(t as number),
   onBusy: (el, busy) => {
+    if (busy && !enabled()) return
     if (busy) { el.setAttribute('data-saving', ''); el.setAttribute('aria-busy', 'true') }
     else { el.removeAttribute('data-saving'); if (el.getAttribute('aria-busy') === 'true' && !el.hasAttribute('disabled')) el.removeAttribute('aria-busy') }
   },
@@ -30,6 +31,7 @@ const watch = new SaveWatch<HTMLElement>({
     // RKS animations 15 and 18: the button shows a tick and its row glows (motionKit; nothing for Kinetic, Fedrex or reduce motion)
     // and the red message of the press before is no longer true
     if (outcome.kind === 'saved') { onSaved(el); dropToast(lastBad) }
+    if (!enabled()) return // kr/133: Kinetic and Fedrex get the drop on the button, their screens say the rest in their own words
     // The screen already told the person (its own toast during this save): one message is enough.
     if (toastCount() !== toastsAtArm) return
     // The booking page is asking for the reason right now (invoice made, key field changed): no red message beside the question.
@@ -45,7 +47,7 @@ function labelOf(el: HTMLElement): string {
 }
 
 function consider(el: HTMLElement | null) {
-  if (!el || !enabled()) return
+  if (!el || (!enabled() && !motionOn())) return
   if (el.closest('[data-save-feedback="off"]')) return
   if (el.hasAttribute('disabled') || el.getAttribute('aria-disabled') === 'true') return
   const label = labelOf(el)

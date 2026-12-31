@@ -1,3 +1,4 @@
+import { useFull } from '../ui/useTouches'
 import { CertChargeLine } from '../invoicing/CertChargeLine'
 import { droppedOn } from '../../lib/docDrop'
 import { useFeature } from '../../lib/features'
@@ -274,6 +275,8 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
   const siRule = siIsIn(files) && checklist.some((c) => c.relaxedBySi)
   const listed = new Set<string>(checklist.map((c) => c.slot))
   const counts = docCounts(checklist, files)
+  const whole = useRef<HTMLDivElement>(null)
+  useFull(whole, loaded && counts.mandTotal ? { done: counts.mandDone, of: counts.mandTotal } : null, 'Every mandatory paper is in', shipment.dbId)
   const defOf = (key: string) => SLOTS.find((x) => x.key === key) as SlotDef
   // A25: an HBL draft is compared with the SI; an MBL draft with the HBL (final if there is one, else its draft)
   const liveOf = (k: string) => files.find((x) => x.slot === k && x.status !== 'Superseded')
@@ -295,7 +298,7 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
   const otherIn = otherRows.filter((r) => stateOf(r.slot.key, files) !== 'Missing').length
 
   return (
-    <div className="space-y-3">
+    <div ref={whole} className="space-y-3 rounded-card">
       <p className="text-xs text-muted">
         {checklist.length > 0 ? <span className="font-semibold text-heading">Mandatory {counts.mandDone}/{counts.mandTotal} · All {counts.done}/{counts.total}</span> : 'Choose Import or Export on the booking to see its document checklist.'}
       </p>
