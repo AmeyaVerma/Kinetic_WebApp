@@ -45,7 +45,8 @@ export function readBlEdits(currentFields: unknown): BlEdits {
   if (!raw || typeof raw !== 'object') return {}
   const r = raw as Record<string, unknown>
   const out: BlEdits = {}
-  for (const k of BL_TEXT_KEYS) if (typeof r[k] === 'string') out[k] = r[k] as string
+  // the shipped on board date is the ETD at the port of loading and is not typed on a BL (SQL 4074); one typed before is not read
+  for (const k of BL_TEXT_KEYS) if (k !== 'shippedOnBoard' && typeof r[k] === 'string') out[k] = r[k] as string
   if (Array.isArray(r.boxes)) {
     out.boxes = (r.boxes as Record<string, unknown>[]).map((b) => ({
       no: String(b?.no ?? ''),
