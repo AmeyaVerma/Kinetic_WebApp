@@ -3,7 +3,7 @@ begin;
 create function pg_temp.eq(n text, a anyelement, b anyelement) returns void language plpgsql as $$ begin if a is distinct from b then raise exception '%: % and not %', n, a, b; end if; end $$;
 create temp table w_ as select m.tenant_id t, m.user_id u from public.memberships m join public.tenants c on c.id = m.tenant_id where c.company_kind = 'fedrex' and m.role = 'staff' limit 1; grant select on w_ to public;
 do $$ begin if not exists (select 1 from w_) then raise exception 'no Fedrex staff on this copy'; end if; end $$;
-select pg_temp.eq('whoever has Job orders kept DSR', (select count(*) from public.access_grants g where g.key = 'cfs.jo.view' and g.granted_by not like 'Siddharth%' and not exists (select 1 from public.access_grants d where d.user_id = g.user_id and d.tenant_id = g.tenant_id and d.key = 'cfs.dsr.view')), 0::bigint);
+select pg_temp.eq('whoever has Job orders kept DSR', (select count(*) from public.access_grants g where g.key = 'cfs.jo.view' and not exists (select 1 from public.access_grants d where d.user_id = g.user_id and d.tenant_id = g.tenant_id and d.key = 'cfs.dsr.view')), 0::bigint);
 update public.profiles set status = 'Active', active_tenant_id = (select t from w_) where id = (select u from w_);
 delete from public.access_grants where user_id = (select u from w_);
 insert into public.access_grants (tenant_id, user_id, key, granted_by) select t, u, k, 'TEST' from w_, unnest(array['cfs.home.view', 'cfs.jo.view', 'cfs.jo.use', 'cfs.invoices.view', 'cfs.bills.view', 'cfs.reports.view', 'cfs.masters.use']) k;

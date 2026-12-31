@@ -2,11 +2,11 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
-## (waiting for approval) Fedrex: DSR and Finance have their own tick, customers added from inside a job order
+## 31 Dec 2026: Fedrex: DSR and Finance have their own tick, customers added from inside a job order
 
 Built in Kin/Rks Dev (`kr/136`). Fedrex.
 
-- **136** DSR and Finance are ticks of their own under Users and roles, so a person can have Job orders and Billing without them. Whoever has the two pages today keeps them. A staff member can add a new customer from inside a job order, and a vendor from a purchase bill, without having the Masters page under Control.
+- **136** DSR and Finance are ticks of their own under Users and roles, so a person can have Job orders and Billing without them. Whoever has the two pages today keeps them, except Finance for the two new staff logins. A staff member can add a new customer from inside a job order, and a vendor from a purchase bill, without having the Masters page under Control.
 
 **Live steps:** run `4072_fedrex_dsr_finance_ticks.sql`, then the website.
 
