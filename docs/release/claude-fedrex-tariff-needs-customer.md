@@ -2,7 +2,7 @@
 
 Asked by Ameya, 31 Dec 2026: "For fedrex, why does it show not linked to a customer, ALL CUSTOMER TARRIFS should be linked to a customer when made. Fix it"
 
-**State: on the branch, not live. Waits for Ameya's yes, and his customer picks for the four tariffs.**
+**State: on the branch, not live. Waits for Ameya's yes to go live.** Customer picks: Ameya, 31 Dec: "For each one, add a customer", names in capitals.
 
 ## Why it happened
 The app's own forms (Tariffs, + New tariff; Customers, Tariff; copy a tariff) always save a customer. The four tariffs without one were made on 10 Dec by `scripts/fedrex-import.mjs` from the quotations: it looked the customer up by the first two words and saved no customer when none matched. They are MSWC v1, active, used by no job order:
@@ -21,12 +21,13 @@ The app's own forms (Tariffs, + New tariff; Customers, Tariff; copy a tariff) al
 1. `3921_fedrex_tariff_needs_customer.sql` as one transaction, before the website.
 2. `supabase/proofs/3921_proof.sql`: every row true, except the last until the four are linked.
 3. Website (main).
-4. Link the four, in the app (Tariffs, open the tariff, Link to a customer) or with `3921_links.sql` once the customers are picked. Then the last proof row is true too.
+4. `3921_links.sql` as one transaction: adds MOVEMENT HUB LOGISTICS, BLR LOGISTICS, VARDHAMAN SHIPPING and IMAGINE MARKETING as customers added in the ERP (zoho_id `ERP-3921-1..4`, no Zoho contact) and links each tariff to its own. The three plain tariffs take the capital name; the Imagine Marketing one keeps its label. It prints the four links. Then the last proof row is true too.
 
 ## Tested
 - Local Postgres 16 with stub tables: unlinked insert refused, storage table insert allowed, rate edit on an unlinked tariff allowed, taking a customer off refused, link refused for a customer with a running tariff, refused for a storage table, refused twice, allowed once; undo then run again works; a second run stops.
+- `3921_links.sql` on a local copy of the four rows: four customers made and linked; a second run stops; its undo puts all back. No customer of these four names exists on live (checked 31 Dec).
 - Page compiles (TypeScript transpile, no errors). Full typecheck and tests not run (no `npm ci` in this session).
 - Not tested: the page signed in.
 
 ## Undo
-Previous Vercel deployment, then `3921_undo.sql`. Links made stay; to take one off, set `customer_id` back to null after the undo.
+Previous Vercel deployment, then `3921_undo.sql`, then `3921_links_undo.sql` (puts the four tariffs back to no customer and their old names and removes the four customers; stops if one is already used).
