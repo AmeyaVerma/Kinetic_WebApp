@@ -10,7 +10,8 @@
 "Purchase bills with this sale" shows bought, sold and margin to staff as before, without other billing.
 
 ## Shared files
-`tests/access/preview-writes.txt` only (two names added, and `cfs_link_tariff`, which SQL 3921 of 31 Dec left out; `tests/release/fedrex.json` and `tests/cfs/cfs-db.sh` take in 3921 too). RKS and Kinetic unchanged.
+`tests/access/preview-writes.txt` only (two names added, and `cfs_link_tariff`, which SQL 3921 of 31 Dec left out; `tests/release/fedrex.json` and `tests/cfs/cfs-db.sh` take in 3921 too).
+`3921_links.sql` and its undo (Ameya's one-time data step, already run on live) moved unchanged from `supabase/migrations` to `supabase/data`: the release check allows one file per number. RKS and Kinetic unchanged.
 
 ## Database: `3922_fedrex_other_billing.sql`
 New table `cfs_other_billing`, new functions `cfs_other_billing_save` and `cfs_other_billing_remove`. Nothing existing is changed. Proof: `supabase/proofs/3922_proof.sql`.
