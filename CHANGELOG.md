@@ -2,6 +2,17 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 31 Dec 2026: MD view: Bookings only, with a "Rates missing" filter
+
+Built in Kin/Rks Dev (`kr/138`). RKS and Kinetic.
+
+- **138** "Rates" is off the MD view's menu. The bookings list already shows every rate, what is missing and the Rates button. The Home card "Sell/buy not put in yet" still opens the bookings that miss one.
+- **138** A "Rates missing" filter beside POD on the MD view's bookings, freight and NVOCC, with how many. It shows every booking that still needs a buy, a sell or a slot cost and works together with the other filters and the search.
+
+**Live steps:** website only.
+
+**Roll back:** revert the merge commit of `kr/138`.
+
 ## 31 Dec 2026: One booking off the "Freight invoices not raised" list
 
 Built in Kin/Rks Dev (`kr/137`). RKS.
