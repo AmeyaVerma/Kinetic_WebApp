@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { ArrowDown, ArrowUp, Check, Pencil, Star, Trash2, X } from 'lucide-react'
 import { useMyViews, viewLink, type MyView } from '../../lib/myViews'
-import { isListPage, SaveForm } from '../list/SaveView'
+import { isFxView, isListPage, SaveForm } from '../list/SaveView'
 import { useAuthStore } from '../../store/useAuthStore'
 import { useCompanyKind } from '../../lib/company'
 import { useDismiss } from '../../lib/useDismiss'
@@ -40,7 +40,7 @@ export function MyViews() {
   useDismiss(open, () => setOpen(false), box)
   useEffect(() => { setOpen(false); setAdding(false) }, [pathname, state])
   useEffect(() => { if (open) void useMyViews.getState().count(true) }, [open])
-  if (!ready || kind === 'fedrex') return null
+  if (!ready || (kind === 'fedrex' && !isFxView(pathname))) return null
   const on = openViewId(state)
   return (
     <div ref={box} className="relative" data-testid="my-views">
@@ -53,7 +53,7 @@ export function MyViews() {
           <ul className="max-h-[50vh] overflow-y-auto py-1">
             {views.map((v, i) => <Row key={v.id} v={v} on={v.id === on} first={i === 0} last={i === views.length - 1} />)}
           </ul>
-          {isListPage(pathname) && <div className="border-t border-border p-3">
+          {(kind === 'fedrex' || isListPage(pathname)) && <div className="border-t border-border p-3">
             {adding ? <SaveForm onDone={() => setAdding(false)} /> : <button type="button" className="ops-link text-[13px] font-medium" onClick={() => setAdding(true)}>Save this page as a view</button>}
           </div>}
         </div>

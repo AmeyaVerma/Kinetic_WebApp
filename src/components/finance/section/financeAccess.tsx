@@ -65,6 +65,11 @@ export function FinanceAccessProvider({ children }: { children: ReactNode }) {
   return <AccessCtx.Provider value={value}>{children}</AccessCtx.Provider>
 }
 
+/** Fedrex: the same screens asked with Fedrex's own ticks (CfsFinancePage says which). */
+export function FinanceAccessAs({ value, children }: { value: FinanceAccess; children: ReactNode }) {
+  return <AccessCtx.Provider value={value}>{children}</AccessCtx.Provider>
+}
+
 export function useFinanceAccess(): FinanceAccess {
   const shared = useContext(AccessCtx)
   const own = useFinanceAccessOwn(shared !== null)

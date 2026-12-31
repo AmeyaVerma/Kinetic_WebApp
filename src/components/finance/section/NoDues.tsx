@@ -17,6 +17,7 @@ import {
   type NoDuesRow, type NoDuesYear,
 } from '../../../lib/noDues'
 import { useFinanceAccess } from './financeAccess'
+import { isFx } from './fxFinance'
 import { useExit } from '../../ui/motionKit'
 
 /**
@@ -147,7 +148,7 @@ export function NoDues() {
         </div>
         <p className="mt-2 text-[12px] text-text-muted">
           Every customer with a sales invoice and every vendor with a bill dated in {year?.label ?? 'the year'}. A new list starts on 1 April.
-          Nothing is mailed from here: mail the party yourself, then mark it Asked on mail. A party asked {NO_DUES_CHASE_DAYS} days ago and not yet received comes back on the bell every week.
+          Nothing is mailed from here: mail the party yourself, then mark it Asked on mail. {isFx() ? `A party asked ${NO_DUES_CHASE_DAYS} days ago and not yet received turns red here.` : `A party asked ${NO_DUES_CHASE_DAYS} days ago and not yet received comes back on the bell every week.`}
         </p>
       </Card>
 
@@ -217,7 +218,7 @@ function NoDuesLine({ r, fy, canUse, picked, onPick, onDone }: {
       {canUse && <td className="px-3 py-2">{r.status !== 'Received' && <input type="checkbox" aria-label={`Pick ${r.name}`} checked={picked} onChange={onPick} />}</td>}
       <td className="px-3 py-2 font-medium text-text">
         {r.partyId ? <Link to={`/customers/${r.partyId}`} className="hover:text-accent hover:underline">{r.name}</Link> : r.name}
-        {!r.partyId && <span className="ml-1.5 text-[11px] font-normal text-text-muted">(not in parties)</span>}
+        {!r.partyId && !isFx() && <span className="ml-1.5 text-[11px] font-normal text-text-muted">(not in parties)</span>}
       </td>
       <td className="px-3 py-2 text-text-2">{r.side}</td>
       <td className="px-3 py-2 text-right tabular-nums text-text-2">{r.invoices} / {r.bills}</td>

@@ -37,6 +37,8 @@ html[data-tenant='fedrex'].dark .rks-hero {
   border-radius: 0 0 26px 26px; animation: fx-band 24s ease-in-out infinite alternate;
 }
 html[data-tenant='fedrex'] .rks-hero-slot { position: relative; z-index: 1; }
+/* Fedrex 025: the Save view box opens over the cards below the hero */
+html[data-tenant='fedrex'] :is(.rks-hero, .rks-hero-slot):has([data-testid='save-view'] [role='dialog']) { position: relative; z-index: 30; }
 html[data-tenant='fedrex'] .fx-hero-art { position: absolute; inset: 0; z-index: 0; overflow: hidden; border-radius: inherit; pointer-events: none; }
 html[data-tenant='fedrex'] .fx-hero-art::before {
   /* the v2 sheen: a faint light that turns slowly across the band */

@@ -10,6 +10,8 @@ export interface PBooking { id: string; ref: string; nv: boolean; customer: stri
 export interface PLoose { name: string; m: string; sales: number; bills: number; gross: number; complete: boolean; missing: string[] }
 export interface PExpense { m: string; name: string; inr: number; k: 'office' | 'renewal' | 'salary' | 'both' }
 export interface ProfitData {
+  /** Fedrex (SQL 3923): bookings are job orders, sell and buy the billed charges and the CFS's bills, freight is other billing */
+  fx?: boolean
   from: string; to: string; today: string; usd: number | null; fy: number; bookings: PBooking[]; loose: PLoose[]; expenses: PExpense[]
   no_office: string[]; no_salary: string[]; one_paid: string[]; zoho_loose: { n: number; inr: number }; tax: { rate: number; by: string | null; at: string } | null
 }
@@ -77,20 +79,27 @@ export const CARD: Record<ProfitKey, { name: string; rule: string }> = {
   net: { name: 'Net profit', rule: 'Gross profit less every indirect expense' },
   pat: { name: 'Profit after tax', rule: 'Net profit less income tax' },
 }
+const FX_CARD: typeof CARD = {
+  ocean: { name: 'CFS charges profit', rule: 'Charges billed less the CFS bills' },
+  gross: { name: 'Gross profit', rule: 'Charges billed less CFS bills and other billing' },
+  net: CARD.net, pat: CARD.pat,
+}
+export const cardOf = (k: ProfitKey, fx = false) => (fx ? FX_CARD : CARD)[k]
 /** The figure of a card and the line under it. `value` null = not known yet, and `sub` says why. */
-export function cardLine(k: ProfitKey, f: ProfitFigures): { value: number | null; blank: string; sub: string } {
+export function cardLine(k: ProfitKey, f: ProfitFigures, fx = false): { value: number | null; blank: string; sub: string } {
+  const w = fx ? 'job order' : 'booking'
   const s = (n: number) => (n === 1 ? '' : 's')
-  if (k === 'ocean') return { value: f.ocean.profit, blank: 'No rates yet', sub: f.of ? `${f.ocean.rows.length} of ${f.of} booking${s(f.of)} with sell and buy` : 'No booking in this period' }
-  if (k === 'gross') return { value: f.gross.profit, blank: 'Not known yet', sub: f.of ? `${f.gross.rows.length} of ${f.of} booking${s(f.of)} with every invoice in` : 'No booking in this period' }
-  if (k === 'net') return { value: f.net.profit, blank: 'Not known yet', sub: !f.net.typed ? 'No expense or salary is entered' : f.gross.profit === null ? 'Waits for the gross profit' : `After ${rupees(f.net.expenses)} of expenses${f.net.gaps.length ? ', not complete' : ''}` }
+  if (k === 'ocean') return { value: f.ocean.profit, blank: fx ? 'Not known yet' : 'No rates yet', sub: f.of ? `${f.ocean.rows.length} of ${f.of} ${w}${s(f.of)} ${fx ? 'finished' : 'with sell and buy'}` : `No ${w} in this period` }
+  if (k === 'gross') return { value: f.gross.profit, blank: 'Not known yet', sub: f.of ? `${f.gross.rows.length} of ${f.of} ${w}${s(f.of)} with every invoice in` : `No ${w} in this period` }
+  if (k === 'net') return { value: f.net.profit, blank: 'Not known yet', sub: !f.net.typed ? fx ? 'No office expense is entered' : 'No expense or salary is entered' : f.gross.profit === null ? 'Waits for the gross profit' : `After ${rupees(f.net.expenses)} of expenses${f.net.gaps.length ? ', not complete' : ''}` }
   return { value: f.pat.profit, blank: 'Not known yet', sub: f.pat.rate === null ? 'Tax rate is not set' : f.net.profit === null ? 'Waits for the net profit' : `Tax at ${f.pat.rate}%: ${rupees(f.pat.tax ?? 0)}` }
 }
 
 /** One line of a calculation. kind: a part, a part taken off, or a result. */
 export interface Step { label: string; value: number | null; kind: 'part' | 'less' | 'total'; note?: string }
-export function stepsOf(k: ProfitKey, f: ProfitFigures): Step[] {
+export function stepsOf(k: ProfitKey, f: ProfitFigures, fx = false): Step[] {
   const sales: Step[] = [{ label: 'Sales', value: f.gross.profit === null ? null : f.gross.sales, kind: 'part' }, { label: 'Purchase', value: f.gross.profit === null ? null : f.gross.purchase, kind: 'less' }, { label: 'Gross profit', value: f.gross.profit, kind: 'total' }]
-  if (k === 'ocean') return [{ label: 'Sell', value: f.ocean.profit === null ? null : f.ocean.sell, kind: 'part' }, { label: 'Buy', value: f.ocean.profit === null ? null : f.ocean.buy, kind: 'less' }, { label: CARD.ocean.name, value: f.ocean.profit, kind: 'total' }]
+  if (k === 'ocean') return [{ label: fx ? 'Charges billed' : 'Sell', value: f.ocean.profit === null ? null : f.ocean.sell, kind: 'part' }, { label: fx ? 'CFS bills' : 'Buy', value: f.ocean.profit === null ? null : f.ocean.buy, kind: 'less' }, { label: cardOf('ocean', fx).name, value: f.ocean.profit, kind: 'total' }]
   if (k === 'gross') return sales
   const net: Step[] = [{ label: 'Indirect expenses', value: f.net.typed ? f.net.expenses : null, kind: 'less', note: f.net.typed ? undefined : 'none entered' }, { label: 'Net profit', value: f.net.profit, kind: 'total' }]
   if (k === 'net') return [{ label: 'Gross profit', value: f.gross.profit, kind: 'part' }, ...net]
@@ -103,14 +112,15 @@ export function sheetOf(k: ProfitKey, d: ProfitData, f: ProfitFigures, period: s
   const rows: string[][] = [], kinds: ('row' | 'band' | 'total')[] = []
   const put = (kind: 'row' | 'band' | 'total', r: string[], w: number) => { rows.push([...r, ...Array(Math.max(0, w - r.length)).fill('')]); kinds.push(kind) }
   let heads: string[]
-  const about = [`Period: ${period}`, CARD[k].rule]
+  const fx = !!d.fx, BK = fx ? 'Job order' : 'Booking', LANE = fx ? 'CFS and BL' : 'POL and POD'
+  const about = [`Period: ${period}`, cardOf(k, fx).rule]
   if (k === 'ocean') {
-    heads = ['Booking', 'Month', 'Customer', 'POL and POD', 'Containers', 'Sell (INR)', 'Buy (INR)', 'Profit (INR)']
+    heads = [BK, 'Month', 'Customer', LANE, 'Containers', fx ? 'Billed (INR)' : 'Sell (INR)', fx ? 'CFS bills (INR)' : 'Buy (INR)', 'Profit (INR)']
     for (const b of f.ocean.rows) put('row', [b.ref, ymShort(b.m), b.customer, b.lane, String(b.n), cell(b.sell), cell(b.buy), cell(b.sell! - b.buy!)], heads.length)
     put('total', ['Total', '', '', '', String(sum(f.ocean.rows, (b) => b.n)), cell(f.ocean.sell), cell(f.ocean.buy), cell(f.ocean.profit)], heads.length)
-    if (f.ocean.open.length) { put('band', ['Not counted: sell or buy is missing'], heads.length); for (const b of f.ocean.open) put('row', [b.ref, ymShort(b.m), b.customer, b.lane, String(b.n), cell(b.sell), cell(b.buy), ''], heads.length) }
+    if (f.ocean.open.length) { put('band', [fx ? 'Not counted: not finished' : 'Not counted: sell or buy is missing'], heads.length); for (const b of f.ocean.open) put('row', [b.ref, ymShort(b.m), b.customer, b.lane, String(b.n), cell(b.sell), cell(b.buy), ''], heads.length) }
   } else if (k === 'gross') {
-    heads = ['Booking', 'Month', 'Customer', 'POL and POD', 'Sales (INR)', 'Purchase (INR)', 'Gross profit (INR)', 'Missing']
+    heads = [BK, 'Month', 'Customer', LANE, 'Sales (INR)', 'Purchase (INR)', 'Gross profit (INR)', 'Missing']
     for (const b of f.gross.rows) put('row', [b.ref, ymShort(b.m), b.customer, b.lane, cell(b.sales), cell(purchaseOf(b)), cell(b.gross), ''], heads.length)
     for (const x of f.gross.loose) put('row', [x.name, ymShort(x.m), '', '', cell(x.sales), cell(x.bills), cell(x.gross), ''], heads.length)
     put('total', ['Total', '', '', '', cell(f.gross.sales), cell(f.gross.purchase), cell(f.gross.profit), ''], heads.length)
@@ -119,9 +129,9 @@ export function sheetOf(k: ProfitKey, d: ProfitData, f: ProfitFigures, period: s
     heads = ['Line', 'Month', 'Amount (INR)']
     if (k === 'net') for (const m of f.net.months) for (const e of m.rows) put('row', [e.name, ymShort(m.m), cell(e.inr)], heads.length)
     put('band', ['Calculation'], heads.length)
-    for (const s of stepsOf(k, f)) put(s.kind === 'total' ? 'total' : 'row', [s.kind === 'less' ? `Less: ${s.label}` : s.label, '', s.value === null ? s.note ?? 'Not known yet' : cell(s.kind === 'less' ? -s.value : s.value)], heads.length)
+    for (const s of stepsOf(k, f, fx)) put(s.kind === 'total' ? 'total' : 'row', [s.kind === 'less' ? `Less: ${s.label}` : s.label, '', s.value === null ? s.note ?? 'Not known yet' : cell(s.kind === 'less' ? -s.value : s.value)], heads.length)
     about.push(...f.net.gaps)
   }
   if (k !== 'net' && d.usd) about.push(`USD at ₹${d.usd}`)
-  return { title: CARD[k].name, subtitle: about, cols: heads.map((label) => ({ label, group: '' })), rows, rowKinds: kinds, noGroups: true }
+  return { title: cardOf(k, fx).name, subtitle: about, cols: heads.map((label) => ({ label, group: '' })), rows, rowKinds: kinds, noGroups: true }
 }
