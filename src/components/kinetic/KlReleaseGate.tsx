@@ -127,6 +127,7 @@ export function KlReleaseGate({ bookingId, bookingRef, onChanged, folds }: { boo
     if (r.part === 'paper' && r.ok && s.do_out && !s.may_pass) return null
     if (r.key === 'agent') return <AgentCollected bookingId={bookingId} bookingRef={bookingRef} list={s.confirmations} mayConfirm={s.may_confirm} onChanged={changed} />
     if (r.key === 'hbl' && desk) return <button type="button" className={link} disabled={busy} data-testid="mark-hbl" onClick={() => void (r.ok ? markHbl(false) : markBack())}>{r.ok ? 'Take the mark away' : 'It is back or surrendered'}</button>
+    if (r.key === 'deposit') return r.ok || !can('acc.receipts.use') ? null : <Link className={link} data-testid="deposit-link" to={`/nvocc/${encodeURIComponent(bookingRef)}?tab=invoicing`}>Record it under Invoicing</Link>
     if (r.key === 'bond') return r.ok ? null : <BondLink bookingId={bookingId} />
     if (r.key === 'line_do' && desk) {
       const none = r.ok && r.detail.startsWith('Not needed')
@@ -187,7 +188,7 @@ export function KlReleaseGate({ bookingId, bookingRef, onChanged, folds }: { boo
         {s.may_pass && !pending && moneyOpen.length > 0 && <Button variant="secondary" className="min-h-10" data-testid="release-pass" onClick={() => start('pass')}>Release before payment</Button>}
         {!s.may_pass && s.may_ask && !pending && moneyOpen.length > 0 && <Button variant="secondary" className="min-h-10" data-testid="release-ask" onClick={() => start('ask')}>Ask Admin</Button>}
         {!s.may_pass && pending && <Chip className={chip12} variant="customs">Waiting for an Admin</Chip>}
-        <p className="min-w-0 flex-1 basis-64 text-[12px] text-text-muted">{moneyOpen.length > 0 ? s.may_pass ? 'You can pass unpaid or missing invoices and the agent’s confirmation, with a reason.' : 'Ask Admin: an Admin can pass unpaid or missing invoices and the agent’s confirmation, with a reason.' : 'Nothing here needs an Admin.'}{imp ? ' The original House BL back, the factory bond and the line’s DO are papers: nobody can pass them.' : ''}</p>
+        <p className="min-w-0 flex-1 basis-64 text-[12px] text-text-muted">{moneyOpen.length > 0 ? s.may_pass ? 'You can pass unpaid or missing invoices and the agent’s confirmation, with a reason.' : 'Ask Admin: an Admin can pass unpaid or missing invoices and the agent’s confirmation, with a reason.' : 'Nothing here needs an Admin.'}{imp ? ' The original House BL back, the factory bond, the security deposit and the line’s DO are needed: nobody can pass them.' : ''}</p>
         {said && <p role={said.ok ? 'status' : 'alert'} data-testid="release-said" className={`w-full text-[13px] font-medium ${said.ok ? 'text-ok' : 'text-danger'}`}>{said.text}</p>}
       </footer>
 

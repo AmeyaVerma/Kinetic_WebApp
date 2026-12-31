@@ -51,6 +51,7 @@ cfs_decide_bill
 cfs_decide_proforma
 cfs_delete_invoice
 cfs_issue_invoice
+cfs_link_tariff
 cfs_lot_remove
 cfs_make_receipt
 cfs_master_merge
@@ -329,6 +330,10 @@ save_form16a
 save_invoice
 save_invoice_once
 save_nv_bl_check
+security_deposit_add
+security_deposit_apply
+security_deposit_return
+security_deposit_void
 set_agent_agreement_dates
 set_backup_confirmation
 set_cfs_mail

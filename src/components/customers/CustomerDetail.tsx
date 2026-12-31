@@ -1,3 +1,4 @@
+import { DepositsBox } from '../deposits/Deposits'
 import { CustomerLocal } from '../local/CustomerLocal'
 import { useLocalChargesOpen } from '../../lib/localChargesOpen'
 import { useEffect, useState } from 'react'
@@ -117,6 +118,7 @@ export function CustomerDetail({ customer: c }: { customer: CustomerRecord }) {
       </div>
 
       <div className="mt-4">
+        {tab === 'overview' && <div className="mb-4 empty:hidden"><DepositsBox party={{ id: c.id, name: c.displayName || c.legalName }} /></div>}
         {tab === 'overview' && rks && <Customer360 partyId={c.id} onTab={setTab} rksFinal={rksFinal} />}
         {tab === 'details' && rksFinal && (
           <div className="space-y-6">

@@ -70,6 +70,7 @@ export function nvDoTurn(needs: NvNeed[], o: { issued: boolean; held?: boolean; 
   if (left.some((n) => n.key.startsWith('inv:'))) return { who: 'customer', text: 'payment', act: 'open' }
   if (left.some((n) => n.key.startsWith('note:'))) return { who: 'admin', text: 'yes to the credit note', act: 'open' }
   if (has('agent')) return { who: 'agent', text: 'confirm the collection', act: 'open' }
+  if (has('deposit')) return { who: 'accounts', text: "record the customer's security deposit", act: 'invoice' }
   if (has('hbl')) return { who: 'documents', text: 'get the original House BL back', act: 'upload' }
   if (has('bond')) return { who: 'documents', text: "get the consignee's factory bond", act: 'open' }
   if (has('line_do')) return { who: 'documents', text: "get the line's DO", act: 'upload' }

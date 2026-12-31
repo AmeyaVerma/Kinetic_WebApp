@@ -1,6 +1,6 @@
 /** Words and shapes for bank matching (SQL 2010). Kept apart from the screens so tests/finance/bank-match.test.mjs can check them. */
 export interface BankLink {
-  id: string; kind: 'receipt' | 'booking' | 'bill'; amount: number; booking_id: string | null; booking_ref: string | null
+  id: string; kind: 'receipt' | 'booking' | 'bill' | /** SQL 4073 */ 'deposit' | 'deposit_back'; amount: number; booking_id: string | null; booking_ref: string | null
   /** a number without a booking_id is an NVOCC booking (SQL 3663) */
   invoice_id: string | null; receipt_id: string | null; bill_source: 'erp' | 'zoho' | null; bill_ref: string | null
   doc_no: string | null; party: string | null; note: string | null; by: string | null; at: string
@@ -20,6 +20,8 @@ export const round2 = (v: number) => Math.round((Number(v) || 0) * 100) / 100
 
 /** What one link is, in a few words: "Payment on RKS2627058", "Zoho bill 551 on RKSF2627000018", "Booking RKSF2627000018". */
 export function linkLabel(l: Pick<BankLink, 'kind' | 'doc_no' | 'booking_ref' | 'bill_source'>): string {
+  if (l.kind === 'deposit') return `Security deposit ${l.doc_no ?? ''}`.trim()
+  if (l.kind === 'deposit_back') return `Given back, security deposit ${l.doc_no ?? ''}`.trim()
   if (l.kind === 'receipt') return `Payment on ${l.doc_no ?? 'an invoice'}`
   if (l.kind === 'bill') return `${l.bill_source === 'zoho' ? 'Zoho bill' : 'Bill'} ${l.doc_no ?? ''}`.trim() + (l.booking_ref ? ` on ${l.booking_ref}` : '')
   return `Booking ${l.booking_ref ?? ''}`.trim()

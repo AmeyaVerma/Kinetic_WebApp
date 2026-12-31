@@ -32,6 +32,7 @@ export function CfsTariffs({ canEdit }: { canEdit: boolean }) {
   const [open, setOpen] = useUrlParam<string>('open', '', () => true); const [q, setQ] = useState(''); const [hist, setHist] = useState(false)
   const [editing, setEditing] = useState<{ t: Tariff; asNew: boolean } | null>(null)
   const [adding, setAdding] = useState(false)
+  const [linking, setLinking] = useState<Tariff | null>(null)
   const saved = useMemo(() => tariffs.rows.filter((t) => isSaved(t) && (cfs === 'all' || t.partner_code === cfs)), [tariffs.rows, cfs])
   // one line per customer and CFS: the version in use, or the last one
   const list = useMemo(() => { const m = new Map<string, Tariff>(); for (const t of saved) { const k = groupOf(t); const o = m.get(k); if (!o || (t.status === 'active' && o.status !== 'active') || (t.status === o.status && t.version > o.version)) m.set(k, t) } return [...m.values()].sort((x, y) => x.customer_name.localeCompare(y.customer_name)) }, [saved])
@@ -56,6 +57,7 @@ export function CfsTariffs({ canEdit }: { canEdit: boolean }) {
               <ExportBar name={`${sel.customer_name}-${sel.partner_code}-tariff`} headers={['Part', 'Charge', "Rate 20'", "Rate 40'"]} rows={sheetExport(sel, lines.rows, addons.rows, slabs.rows)} />
               <Button size="sm" variant="secondary" onClick={() => setHist(true)}>History</Button>
               {canEdit && sel.status === 'active' && <><Button size="sm" variant="secondary" onClick={() => setEditing({ t: sel, asNew: true })}>New version</Button><Button size="sm" onClick={() => setEditing({ t: sel, asNew: false })}>Edit rates</Button></>}</SheetHead>
+            {!sel.standard_for && !sel.customer_id && <Note tone="amber">This tariff is not linked to a customer, so no job order takes its rates by the customer. {canEdit ? <Button size="sm" onClick={() => setLinking(sel)}>Link to a customer</Button> : 'Ask someone who edits tariffs to link it.'}</Note>}
             {sel.notes && <Note tone="amber">{sel.notes}</Note>}
             <TariffSheet t={sel} lines={lines.rows} addons={addons.rows} slabs={slabs.rows} />
             <p className="mt-3 text-[13px] text-mut">{savedBy(sel)}</p>
@@ -63,6 +65,7 @@ export function CfsTariffs({ canEdit }: { canEdit: boolean }) {
         </div>)}
       {hist && sel && <TariffHistory all={versions} lines={lines.rows} addons={addons.rows} slabs={slabs.rows} onClose={() => setHist(false)} />}
       {editing && <TariffForm t={editing.t} asNew={editing.asNew} lines={lines.rows.filter((l) => l.tariff_id === editing.t.id)} addons={addons.rows.filter((a) => a.tariff_id === editing.t.id)} slabs={slabs.rows} onClose={() => setEditing(null)} onDone={() => { setEditing(null); reload() }} />}
+      {linking && <LinkTariff t={linking} customers={customers.rows} onClose={() => setLinking(null)} onDone={() => { setLinking(null); reload() }} />}
       {adding && <NewTariff tenant={tenant!} customers={customers.rows} onClose={() => setAdding(false)} onDone={(id) => { setAdding(false); reload(); setOpen(id) }} />}
     </>
   )
@@ -73,6 +76,30 @@ export function CfsTariffs({ canEdit }: { canEdit: boolean }) {
 export async function dropTariff(id: string): Promise<string> {
   const { data, error } = await supabase.from('cfs_tariffs').update({ status: 'old', source: NOT_SAVED }).eq('id', id).select('id')
   return error || !data?.length ? ' An unfinished tariff was left behind: tell an Admin before invoicing.' : ''
+}
+
+/** 31 Dec (Ameya: "ALL CUSTOMER TARRIFS should be linked to a customer"): gives a tariff without a customer (the 10 Dec quotation import) its customer, every version at once. The database refuses a customer that already has a running tariff for the same CFS. */
+function LinkTariff({ t, customers, onClose, onDone }: { t: Tariff; customers: { id: string; name: string }[]; onClose: () => void; onDone: () => void }) {
+  const [cust, setCust] = useState('')
+  const [added, setAdded] = useState<{ id: string; name: string }[]>([]); const [addCust, setAddCust] = useState<string | null>(null)
+  const [err, setErr] = useState<string | null>(null); const [busy, setBusy] = useState(false)
+  const save = async () => {
+    const c = [...customers, ...added].find((x) => x.id === cust)
+    if (!c) { setErr('Pick the customer.'); return }
+    setBusy(true)
+    const { error } = await supabase.rpc('cfs_link_tariff', { p_tariff: t.id, p_customer: c.id })
+    setBusy(false)
+    if (error) { setErr(error.message); return }
+    toast(`${t.customer_name} is now ${c.name}'s ${t.partner_code} tariff`); onDone()
+  }
+  return (
+    <Modal open onClose={onClose} title="Link to a customer" subtitle={`${t.customer_name} · ${t.partner_code}`} footer={<div className="flex gap-2"><Button variant="secondary" onClick={onClose}>Cancel</Button><Button disabled={busy} onClick={() => void save()}>Link</Button></div>}>
+      <ErrorLine msg={err} />
+      <Lab label="Customer"><Pick noun="customer" none="Pick…" value={cust} onChange={setCust} opts={[...customers, ...added].map((c) => ({ id: c.id, name: c.name }))} onAdd={(x) => setAddCust(x)} /></Lab>
+      <p className="mt-3 text-[13px] text-mut">Job orders of this customer then take these rates. A customer that already has a {t.partner_code} tariff cannot take a second one.</p>
+      {addCust !== null && <AddZohoPartyModal table="cfs_customers" initial={addCust} onClose={() => setAddCust(null)} onDone={(id, name) => { setAdded((p) => [...p, { id, name }]); setCust(id); setAddCust(null) }} />}
+    </Modal>
+  )
 }
 
 const KINDS = [{ id: 'DPD', name: 'DPD' }, { id: 'Non-DPD', name: 'Non-DPD' }, { id: 'Enbloc', name: 'En-Block' }]

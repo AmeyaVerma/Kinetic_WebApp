@@ -1,3 +1,4 @@
+import { useDepositsPart } from '../deposits/DepositsHome'
 import { DocDropCard } from '../home/DocDropCard'
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
@@ -60,6 +61,7 @@ export function StaffWorkHome({ cards, kl }: { cards: HomeCards; kl?: { actions:
   const nv = useKlWork(!!kl, lanes)
   const nvBl = useKlBlPending(!!kl && docs)
   const igm = useIgmDue(nv.data?.jobs, !!kl && docs && !nv.err) // Siddharth, 28 Dec: for whoever does the documents
+  const deposits = useDepositsPart(!!kl && access.can('acc.receipts.use'))
   const doOn = useFeature('delivery_orders') && access.can('rb.lifecycle.view')
   const dos = useDeliveryOrders(doOn)
   const passes = usePasses()
@@ -260,6 +262,7 @@ export function StaffWorkHome({ cards, kl }: { cards: HomeCards; kl?: { actions:
       <HomeSection id="due" title="Due before sailing and arrival" lay="pairs" parts={[
         noBl !== null && { key: 'nobl', n: noBl?.rows.length, done: noBl && !noBl.rows.length ? { text: 'HBL and MBL: all received', note: blLeftOut(noBl) || undefined } : null, node: (row) => <BlNotInCard data={noBl} wide={row} /> },
         igmPart(igm),
+        deposits,
       ]} />
       <HomeSection id="boxes" title="Containers" lay="side" parts={[
         offload !== null && (docs || box) && { key: 'offload', wide: true, n: offload?.rows.length, done: offload && !offload.rows.length && !offload.noDates.length ? { text: 'Empty offloading: none waiting' } : null, node: <EmptyOffloadCard data={offload} to="/reports?view=mnr&r=empty" /> },

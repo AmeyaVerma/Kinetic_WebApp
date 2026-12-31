@@ -1,3 +1,4 @@
+import { compareEta } from '../../lib/etaOrder'
 import { todayIso } from './format'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { supabase } from '../../lib/supabaseClient'
@@ -133,8 +134,8 @@ export function OpsDsr() {
   // a customer with no bookings of the new direction would leave an empty list: the pick goes back to All customers
   useEffect(() => { if (rows && customer && !customers.some(([k]) => k === customer)) setCustomer('') }, [rows, customer, customers])
   const list = useMemo(() => ofKind.filter((b) => !customer || b.customerKey === customer).map((b) => ({ ...b, payStatus: pay.get(b.id) }))
-    // Ameya 17 Dec: booking-wise by default, the newest-added booking on top (the Excel download follows this order too)
-    .sort((a, b) => b.created.localeCompare(a.created) || b.ref.localeCompare(a.ref, undefined, { numeric: true })), [ofKind, customer, pay])
+    // by POD ETA (Siddharth, 31 Dec), the newest-added booking first on the same day (the Excel download follows this order too)
+    .sort((a, b) => compareEta(a.eta, b.eta) || b.created.localeCompare(a.created) || b.ref.localeCompare(a.ref, undefined, { numeric: true })), [ofKind, customer, pay])
   const shown = COLS.filter((c) => c.key === 'booking' || (visible.includes(c.key) && (rksCo || c.key !== 'payment')))
   const canEditRemark = access.can('rb.shipment.use')
   const remarkSaved = (id: string, remark: string) => setRows((rs) => rs?.map((r) => (r.id === id ? { ...r, remark } : r)))
@@ -188,7 +189,6 @@ export function OpsDsr() {
           onRowClick={(b) => { pushRecent({ id: b.id, ref: b.ref, customer: b.customer }); navigate(`/freight/${b.id}`) }}
           rowHref={(b) => `/freight/${b.id}`} rowLabel={(b) => `Open ${b.ref}`}
           columns={columns}
-          initialSort={{ key: 'booking', dir: 'desc' }}
           empty={{ title: keepClosed ? (customer ? 'This customer has no bookings' : 'No bookings') : (customer ? 'This customer has no open bookings' : kind ? `No open ${kind.toLowerCase()} bookings` : 'No open bookings') }}
           toolbar={<>
             <label className="ops-cap flex items-center gap-2">Customer

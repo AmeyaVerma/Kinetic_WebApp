@@ -1,3 +1,4 @@
+import { DepositsCard } from '../../deposits/Deposits'
 import { LiquidBack } from '../../ui/Liquid'
 import { ProfitCards } from '../../profit/ProfitCards'
 import { useBackState } from '../../../lib/backState'
@@ -242,6 +243,8 @@ export function FinanceOverview() {
       <div className="g12-66 grid empty:hidden" data-testid="finance-checks">
         {/* kr/109: everything not closed in Zoho, with its list */}
         {!simple && <ZohoNotClosedCard />}
+        {/* kr/140: customers' security deposits, first those still with us after the empty return */}
+        {!simple && <DepositsCard />}
         {/* 2100: what is not booked in Zoho on time; a click opens the list */}
         {(seeSales || seeBuy) && !simple && <ZohoLateCard feed={late} seeInvoices={seeSales} seeBuys={seeBuy} />}
         {/* kr/110: every customer's ledger at the year end */}

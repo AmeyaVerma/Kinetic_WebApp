@@ -1,3 +1,4 @@
+import { byEta } from '../../../../lib/etaOrder'
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Loading } from '../../../../components/ui/Loading'
@@ -29,7 +30,7 @@ export function AgentBookings({ rows, seesCollect }: { rows: AgentBooking[]; see
     return t === 'closed' ? k === 'closed' || k === 'delivered' || k === 'other' : k === t
   }
   const need = q.trim().toLowerCase()
-  const shown = rows.filter((b) => inTab(b, show) && (!need || [b.ref, b.vessel, ...(b.bl_numbers ?? [])].some((v) => (v ?? '').toLowerCase().includes(need))))
+  const shown = byEta(rows, (b) => b.eta).filter((b) => inTab(b, show) && (!need || [b.ref, b.vessel, ...(b.bl_numbers ?? [])].some((v) => (v ?? '').toLowerCase().includes(need))))
   const tabs: { key: Show; label: string }[] = [{ key: 'all', label: 'All' }, { key: 'active', label: 'Active' }, { key: 'arriving', label: 'Arrived' },
     ...(seesCollect ? [{ key: 'collect' as const, label: 'Freight to collect' }] : []), { key: 'closed', label: 'Closed' }]
   return (

@@ -1,3 +1,4 @@
+import { compareEta } from '../../lib/etaOrder'
 import { useMemo, useState } from 'react'
 import { printList } from '../../lib/cfs/printList'
 import { Link } from 'react-router-dom'
@@ -48,7 +49,7 @@ export function CfsDsrPage() {
   const rows = live
     .filter((r) => (stage === 'all' || where(r) === stage) && (!cust || r.jo.customer_name === cust) && (!ln || r.jo.line === ln))
     .filter((r) => !q || `${r.c.container_no} ${r.jo.jo_no} ${r.jo.bl_no ?? ''} ${r.jo.vessel ?? ''}`.toLowerCase().includes(q.toLowerCase()))
-    .sort((a, b) => (a.jo.eta ?? '').localeCompare(b.jo.eta ?? '') || a.c.container_no.localeCompare(b.c.container_no))
+    .sort((a, b) => compareEta(a.jo.eta, b.jo.eta, y.today) || a.c.container_no.localeCompare(b.c.container_no))
 
   const status = (r: YardRow) => {
     const s = stageOf(r.jo, [r.c])

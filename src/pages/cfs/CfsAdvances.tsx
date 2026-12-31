@@ -24,6 +24,7 @@ export function AdvancesTab({ invs, adding, onAdded }: { invs: InvRef[]; /** "+ 
   const adv = useRows<Advance>('cfs_advances', { order: 'created_at', limit: 5000 })
   const uses = useRows<Use>('cfs_receipts', { select: 'id, invoice_id, advance_id, received_on, amount, tds_amount, voided_at', build: (x) => x.not('advance_id', 'is', null), order: 'received_on', limit: 10000 })
   const customers = useRows<Cust>('cfs_customers', { select: 'id, name, gstin, address', limit: 5000 })
+  const jobs = useRows<{ id: string; jo_no: string | null }>('cfs_job_orders', { select: 'id, jo_no', limit: 10000 }); const joOf = (a: Advance) => (a.job_order_id ? jobs.rows.find((j) => j.id === a.job_order_id)?.jo_no ?? '' : '')
   const [left, setLeft] = useState<AdvLeft[] | null>(null); const [err, setErr] = useState<string | null>(null)
   const [q, setQ] = useBackState('cfs-advances.q', ''); const [st, setSt] = useBackState<'open' | 'used' | 'void' | 'all'>('cfs-advances.st', 'open')
   const [open, setOpen] = useState<string | null>(null); const [back, setBack] = useState(false); const [voiding, setVoiding] = useState<string | null>(null); const [why, setWhy] = useState('')
@@ -33,7 +34,7 @@ export function AdvancesTab({ invs, adding, onAdded }: { invs: InvRef[]; /** "+ 
 
   const sums = useMemo(() => advanceSums(adv.rows, left ?? []), [adv.rows, left])
   const state = (x: (typeof sums)[number]) => (x.a.voided_at ? 'void' : x.left < SMALL ? 'used' : 'open')
-  const shown = sums.filter((x) => (st === 'all' || state(x) === st) && (!q || `${x.a.adv_no} ${x.a.customer_name} ${x.a.reference} ${x.a.amount}`.toLowerCase().includes(q.toLowerCase())))
+  const shown = sums.filter((x) => (st === 'all' || state(x) === st) && (!q || `${x.a.adv_no} ${x.a.customer_name} ${x.a.reference} ${joOf(x.a)} ${x.a.amount}`.toLowerCase().includes(q.toLowerCase())))
   const held = sums.reduce((s, x) => s + x.left, 0); const n = (s: string) => sums.filter((x) => state(x) === s).length
   const cur = sums.find((x) => x.a.id === open)
   const invNo = (id: string) => { const i = invs.find((x) => x.id === id); return i ? (i.status === 'draft' ? i.proforma_no || i.invoice_no : i.invoice_no) : 'Invoice' }
@@ -55,9 +56,9 @@ export function AdvancesTab({ invs, adding, onAdded }: { invs: InvRef[]; /** "+ 
         <div className="flex flex-wrap items-center gap-3"><Pills value={st} onChange={setSt} items={[{ key: 'open', label: 'In hand', n: n('open') }, { key: 'used', label: 'Used up', n: n('used') }, { key: 'void', label: 'Voided', n: n('void') }, { key: 'all', label: 'All', n: sums.length }]} /><Input className="max-w-[240px]" placeholder="Customer, number, UTR" value={q} onChange={(e) => setQ(e.target.value)} /></div>
         <span className="flex items-center gap-3 text-[13px]"><span>In hand: <b className="font-mono">₹ {inr(held)}</b></span><ExportBar name="fedrex-advances" headers={['Number', 'Date', 'Customer', 'Kind', 'Mode', 'UTR / reference', 'Amount', 'Used on invoices', 'Given back', 'Left', 'Status']} rows={shown.map((x) => [x.a.adv_no, fmtDate(x.a.received_on), x.a.customer_name, KIND[x.a.kind], x.a.mode, x.a.reference, Number(x.a.amount), x.used, x.back, x.left, word[state(x)]])} /></span></div>
       <Table head={['Number', 'Date', 'Customer', 'Kind', 'UTR / reference', 'Amount', 'Used', 'Given back', 'Left', 'Status']} loading={adv.loading || (!left && !err)} empty={sums.length ? 'Nothing here.' : 'No advance or deposit yet. Record one with + New, or from a line on the Bank page.'}>
-        {shown.map((x) => <Tr key={x.a.id} onClick={() => { setErr(null); setOpen(x.a.id) }}><Td bold>{x.a.adv_no}</Td><Td>{fmtDate(x.a.received_on)}</Td><Td>{x.a.customer_name}</Td><Td>{KIND[x.a.kind]}</Td><Td mono>{x.a.reference}</Td><Td right>{inr(Number(x.a.amount))}</Td><Td right>{x.used ? inr(x.used) : ''}</Td><Td right>{x.back ? inr(x.back) : ''}</Td><Td right bold>{inr(x.left)}</Td><Td><Chip tone={tone[state(x)]}>{word[state(x)]}</Chip></Td></Tr>)}
+        {shown.map((x) => <Tr key={x.a.id} onClick={() => { setErr(null); setOpen(x.a.id) }}><Td bold>{x.a.adv_no}</Td><Td>{fmtDate(x.a.received_on)}</Td><Td>{x.a.customer_name}</Td><Td>{KIND[x.a.kind]}{joOf(x.a) && <span className="block text-[12px] text-mut">{joOf(x.a)}</span>}</Td><Td mono>{x.a.reference}</Td><Td right>{inr(Number(x.a.amount))}</Td><Td right>{x.used ? inr(x.used) : ''}</Td><Td right>{x.back ? inr(x.back) : ''}</Td><Td right bold>{inr(x.left)}</Td><Td><Chip tone={tone[state(x)]}>{word[state(x)]}</Chip></Td></Tr>)}
       </Table>
-      {cur && !back && <Modal open wide onClose={() => { setOpen(null); setVoiding(null); setErr(null) }} title={`${KIND[cur.a.kind]} ${cur.a.adv_no}`} subtitle={`${cur.a.customer_name} · ₹ ${inr(Number(cur.a.amount))} on ${fmtDate(cur.a.received_on)}, ${cur.a.mode} ${cur.a.reference}`}
+      {cur && !back && <Modal open wide onClose={() => { setOpen(null); setVoiding(null); setErr(null) }} title={`${KIND[cur.a.kind]} ${cur.a.adv_no}`} subtitle={`${joOf(cur.a) ? `${joOf(cur.a)} · ` : ''}${cur.a.customer_name} · ₹ ${inr(Number(cur.a.amount))} on ${fmtDate(cur.a.received_on)}, ${cur.a.mode} ${cur.a.reference}`}
         footer={<div className="flex flex-wrap items-center gap-2">{!cur.a.voided_at && <FxPdfButtons make={() => paper(cur.a)} name={cur.a.adv_no} label="receipt" />}{use && cur.left >= SMALL && <Button onClick={() => setBack(true)}>Give back</Button>}</div>}>
         <ErrorLine msg={err} />
         {cur.a.voided_at && <Note tone="red">Voided: {cur.a.void_reason}</Note>}

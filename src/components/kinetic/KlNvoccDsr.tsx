@@ -1,3 +1,4 @@
+import { compareEta } from '../../lib/etaOrder'
 import { todayIso } from '../ops/format'
 import { useMemo, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -63,7 +64,7 @@ function NvDsrReport({ dir, items, canDownload }: { dir: 'Import' | 'Export'; it
     return [...m.entries()].sort((a, b) => a[1].name.localeCompare(b[1].name))
   }, [rows])
   const list = useMemo(() => (rows ?? []).filter((b) => !customer || b.customer.trim().toLowerCase() === customer)
-    .sort((a, b) => b.created.localeCompare(a.created) || b.ref.localeCompare(a.ref, undefined, { numeric: true })), [rows, customer])
+    .sort((a, b) => compareEta(a.eta, b.eta) || b.created.localeCompare(a.created) || b.ref.localeCompare(a.ref, undefined, { numeric: true })), [rows, customer])
   const shown = cols.filter((c) => c.key === 'booking' || visible.includes(c.key))
   const columns: Column<NvItem>[] = shown.map((c) => ({ key: c.key, header: c.header, mono: c.mono, render: c.render ?? ((b: NvItem) => c.text(b) || '—'), sortValue: c.sort ?? c.text }))
   const name = customers.find(([k]) => k === customer)?.[1].name ?? ''
@@ -103,7 +104,6 @@ function NvDsrReport({ dir, items, canDownload }: { dir: 'Import' | 'Export'; it
           onRowClick={(b) => navigate(`/nvocc/${b.id}`)}
           rowHref={(b) => `/nvocc/${b.id}`} rowLabel={(b) => `Open ${b.ref}`}
           columns={columns}
-          initialSort={{ key: 'booking', dir: 'desc' }}
           empty={{ title: customer ? `This customer has no open ${dir.toLowerCase()} bookings` : `No open ${dir.toLowerCase()} bookings` }}
           toolbar={<>
             <label className="ops-cap flex items-center gap-2">Customer

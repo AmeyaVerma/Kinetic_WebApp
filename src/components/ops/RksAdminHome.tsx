@@ -85,7 +85,7 @@ export interface KlHomeParts {
   hero: ReactNode; actions: ReactNode; lead: ReactNode
   /** The one Kinetic Home (switch one_home): the NVOCC side joins the RKS Home's own cards, so there is one "Needs you today", one card for the next 15 days and nothing twice. */
   one?: { todo: KlTodoLine[] | undefined; note: ReactNode; arriving: KlWeekLine[] | undefined; sailing: KlWeekLine[] | undefined; cards: ReactNode
-    noHbl: { n: number; of: number } | undefined; unbilled: { nvocc: number; freight: number } | null; /** IGM to be filed on NVOCC imports (Siddharth, 28 Dec) */ igm?: HomePart | false }
+    noHbl: { n: number; of: number } | undefined; unbilled: { nvocc: number; freight: number } | null; /** IGM to be filed on NVOCC imports (Siddharth, 28 Dec) */ igm?: HomePart | false; /** deposits still with us after the empty return (kr/140) */ deposits?: HomePart | false }
 }
 
 export function RksAdminHome(p: {
@@ -338,6 +338,7 @@ export function RksAdminHome(p: {
         noBl !== null && { key: 'nobl', n: noBl?.rows.length, done: noBl && !noBl.rows.length ? { text: 'HBL and MBL: all received', note: blLeftOut(noBl) || undefined } : null, node: (row) => <BlNotInCard data={noBl} wide={row} /> },
         show('freight') && !freightTop && freightDue !== null && { key: 'freight', n: pendingOf(freightDue), done: allDone(freightDue, 'Freight invoices: all raised', 'booking'), node: freightCard },
         one?.igm,
+        one?.deposits,
         // Siddharth, 29 Dec: "show this card, in due before arrival section in home"
         toMake !== null && { key: 'tomake', n: toMake?.length, done: toMake && !toMake.length ? { text: 'Sales invoices: made for every purchase' } : null, node: <SalesYetToMakeCard rows={toMake} /> },
         show('odex') && odexDue !== null && { key: 'odex', n: pendingOf(odexDue), done: allDone(odexDue, 'Odex filing: all filed', 'sea import'), node: <OdexFilingCard data={odexDue} /> },

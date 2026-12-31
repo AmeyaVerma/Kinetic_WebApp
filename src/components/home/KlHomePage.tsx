@@ -1,3 +1,4 @@
+import { useDepositsPart } from '../deposits/DepositsHome'
 import { DocDropCard } from './DocDropCard'
 import { withWish } from '../../lib/season'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
@@ -116,7 +117,7 @@ const weekLine = (b: HomeNvBooking): KlWeekLine => ({ id: b.id, ref: b.ref, cust
 
 /** The one Kinetic Home of an Admin: the RKS Home with the NVOCC lines in its own cards, each figure opening exactly what it counts (lib/klFigures.ts). */
 function KlOneHome({ nv, ff, actions }: { nv: KlNvoccHome; ff: FfHome; actions: ReactNode }) {
-  const t = useKlTodo(nv, LANES_ALL, true), igm = useIgmDue('read', true)
+  const t = useKlTodo(nv, LANES_ALL, true), igm = useIgmDue('read', true), deposits = useDepositsPart(true)
   const [bills, setBills] = useState<Unbilled[] | null | undefined>(undefined)
   useEffect(() => { let live = true; void loadUnbilled().then((r) => { if (live) setBills(r) }, () => { if (live) setBills(null) }); return () => { live = false } }, [])
   const lists = useNvLists(), rows = lists && nv.bookings?.rows, today = nv.today, cut = !!nv.cutoffs?.alerts.length || !!nv.cutoffs?.error
@@ -127,7 +128,7 @@ function KlOneHome({ nv, ff, actions }: { nv: KlNvoccHome; ff: FfHome; actions: 
     note: t.noEta.length ? <NoEtaNote ships={t.noEta} one="NVOCC booking" to={(s) => `/nvocc/${encodeURIComponent(s.ref)}?tab=shipment`} /> : null,
     arriving: rows && nvPick(rows, lists.arriving15, (b) => nvArriving15(b, today)).map(weekLine), sailing: rows && nvPick(rows, lists.sailing15, (b) => nvSailing15(b, today)).map(weekLine),
     noHbl: rows ? { n: nvPick(rows, lists.nohbl, nvNoHbl).length, of: rows.filter(nvOpen).length } : undefined,
-    unbilled, igm: igmPart(igm),
+    unbilled, igm: igmPart(igm), deposits,
     cards: <PhoneFold id="nvocc" title="NVOCC steps, fleet and cut-offs"><div className={`m-stagger sd-home-grid grid grid-cols-1 gap-4 md:grid-cols-2 ${cut ? 'xl:grid-cols-3' : ''}`}><NvStepsCard h={nv} /><FleetByPortCard h={nv} />{cut && <CutoffsCard h={nv} />}</div></PhoneFold>,
   }
   return <OpsHome kl={{ hero: <KlHeroFigures nv={nv} ff={ff} open={nv.bookings ? nv.bookings.rows.filter(nvOpen).length : undefined} />, actions, lead: <><AgentDueNote compact />{nv.bookings?.error && <p className="ops-err" role="alert">Could not read the NVOCC bookings: {nv.bookings.error}</p>}</>, one }} />
