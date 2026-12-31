@@ -1,6 +1,6 @@
 // HBL or MBL not received yet (Siddharth, 28 Dec): sea freight bookings sailing in 3 days or less, or sailed, with either BL missing. Pure rules.
 import assert from 'node:assert/strict'
-import { blMissing, blNotIn, sailWords } from '../../src/lib/blNotIn.ts'
+import { BL_NOT_ASKED, blMissing, blNotIn, sailWords } from '../../src/lib/blNotIn.ts'
 
 const ship = (o = {}) => ({ id: 'a', hbl: '', mbl: '', sea: true, live: true, onHold: false, sailed: false, etd: '2026-12-30', ...o })
 const today = '2026-12-28', none = new Map()
@@ -38,4 +38,7 @@ assert.deepEqual(one({ etd: null, hbl: 'H', mbl: 'M' }).noEtd, [])
 
 assert.deepEqual([[3, false], [1, false], [0, false], [-1, false], [-5, true], [null, true], [2, true]].map(([toEtd, sailed]) => sailWords({ toEtd, sailed })),
   ['Sails in 3 days', 'Sails tomorrow', 'Sails today', 'ETD passed 1 day ago', 'Sailed 5 days ago', 'Sailed', 'Sailed'])
+// the two bookings taken off the list (Siddharth, 31 Dec) are in no part of it; every other booking still is
+assert.equal(BL_NOT_ASKED.size, 2)
+for (const id of BL_NOT_ASKED) for (const o of [{}, { sailed: true }, { onHold: true }, { etd: null }]) { const r = one({ id, ...o }); assert.deepEqual([r.rows.size, r.hold, r.noEtd], [0, [], []]) }
 console.log('blNotIn: ok')

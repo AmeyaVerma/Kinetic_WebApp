@@ -2,6 +2,16 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## (waiting for approval) Two old exports off the "HBL or MBL not received" list
+
+Built in Kin/Rks Dev (`kr/135`). RKS.
+
+- **135** RKSF2627000040 and RKSF2627000042 are no longer on the Home card "HBL or MBL not received" or in its list on Bookings. The bookings are not changed.
+
+**Live steps:** website only.
+
+**Roll back:** revert the merge commit of `kr/135`.
+
 ## 31 Dec 2026: The liquid gradient without lines or grain, and lighter pages
 
 Built in Kin/Rks Dev (`kr/134`). RKS, Kinetic and Fedrex.
