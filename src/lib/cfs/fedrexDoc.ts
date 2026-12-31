@@ -175,7 +175,7 @@ export function fedrexInvoiceDoc(inv: FxInvoice, lines: FxLine[], conts: FxCont[
   const remarks = [inv.remarks].filter((x): x is string => !!x)
   return {
     title: pro ? 'PROFORMA INVOICE' : 'TAX INVOICE', sub: pro ? '' : 'Original for recipient', watermark: inv.status === 'cancelled' ? 'CANCELLED' : pro ? 'PROFORMA' : null,
-    company: { ...companyBlock(c), addressLines: companyBlock(c).addressLines.filter((x) => x !== c.regOffice) }, // the registered (GST) address is the last term here, not in the heading (Siddharth, 31 Dec)
+    company: { ...companyBlock(c), addressLines: companyBlock(c).addressLines.map((x) => (x === c.regOffice ? x.replace(/^Registered office/, 'GST registered address') : x)) }, // the GST address stands under the head office (Siddharth, 31 Dec)
     partyLabel: 'Bill to', party: { name: inv.customer_name, address: inv.customer_address ?? '', gstin: inv.customer_gstin, state: inv.customer_state, stateCode: code },
     detailsLabel: pro ? 'Proforma details' : 'Invoice details', details: details.filter(([, v]) => v),
     docLabel: pro ? 'Proforma no.' : 'Invoice no.', docNo: no,
@@ -187,7 +187,7 @@ export function fedrexInvoiceDoc(inv: FxInvoice, lines: FxLine[], conts: FxCont[
     totalLabel: 'Total (INR)', chip: null,
     words: words(Number(inv.total)),
     bankTitle: 'Bank details for remittance', bank: bankBox(c),
-    terms: [...fedrexTerms(c, inv.delivery_date ?? conts.map((x) => x.storage_to ?? '').sort().pop()), c.regOffice.replace(/^Registered office/, 'GST registered address')], footLeft: null,
+    terms: fedrexTerms(c, inv.delivery_date ?? conts.map((x) => x.storage_to ?? '').sort().pop()), footLeft: null,
     palette: FEDREX_PALETTE, logoSize: FEDREX_LOGO_SIZE,
   }
 }
