@@ -80,9 +80,11 @@ let made = 0
 for (const t of TARIFFS) {
   const { data: have } = await sb.from('cfs_tariffs').select('id').eq('tenant_id', T).eq('partner_code', 'MSWC').ilike('customer_name', t.customer).limit(1)
   if (have?.length) continue
-  const { data: c } = await sb.from('cfs_customers').select('id').eq('tenant_id', T).ilike('name', `%${t.customer.split(':')[0].split(' ')[0]}%${t.customer.split(':')[0].split(' ')[1] ?? ''}%`).limit(1)
+  // 31 Dec: a tariff is made only for a customer in the master, matched on the full name (the database also refuses one without a customer, SQL 3921)
+  const { data: c } = await sb.from('cfs_customers').select('id').eq('tenant_id', T).is('merged_into', null).ilike('name', t.customer.replace(/[%_\\]/g, '\\$&')).limit(2)
+  if (c?.length !== 1) { console.log(`skipped ${t.customer}: ${c?.length ? 'more than one customer has this name' : 'no customer of this name in the master'}`); continue }
   const free = t.lines.find((l) => l.free)?.free ?? null
-  const { data: h, error } = await sb.from('cfs_tariffs').insert({ tenant_id: T, customer_id: c?.[0]?.id ?? null, customer_name: t.customer, partner_code: 'MSWC', name: `${t.customer} · MSWC`, free_days: free, source: t.src, notes: t.note ?? null }).select('id').single()
+  const { data: h, error } = await sb.from('cfs_tariffs').insert({ tenant_id: T, customer_id: c[0].id, customer_name: t.customer, partner_code: 'MSWC', name: `${t.customer} · MSWC`, free_days: free, source: t.src, notes: t.note ?? null }).select('id').single()
   if (error) throw new Error(error.message)
   const lines = t.lines.flatMap((l) => [['20', l.r20], ['40', l.r40]].map(([size, rate]) => ({ tenant_id: T, tariff_id: h.id, cargo_type: 'General', delivery: l.delivery, jo_type: l.jo, size, rate, free_days: l.free })))
   const adds = [...(t.common === false ? [] : COMMON), ...(t.add ?? [])].map(([code, label, size, unit, rate, mult]) => ({ tenant_id: T, tariff_id: h.id, code, label, size, unit, rate, multiplier: mult ?? null }))
