@@ -140,11 +140,20 @@ function readSaved(): Filters {
   } catch { return DEFAULT }
 }
 
-/** kind: the Import / Export pick of the DSR view (Ameya 21 Dec). When it names a direction the sheet opens on it; changing Type here changes it there. */
-export function OpsCustomerSheet({ rows, kind, onKind }: { rows: OpsBooking[] | undefined; kind?: '' | Kind; onKind?: (k: Kind) => void }) {
+/** The sheet on a customer's own page (MD view): kept per history step under its own name, so it never changes the picks of the full sheet, nor takes them over. */
+const ONE_STORE = 'party-arrival-sheet'
+function readOne(rows: OpsBooking[] | undefined): Filters {
+  const v = isReturning() ? entryGet<Partial<Filters>>(ONE_STORE) : undefined
+  if (v) return { ...DEFAULT, ...v, customer: '' }
+  return { ...DEFAULT, type: rows?.length && !rows.some((b) => b.type === 'Import') ? 'Export' : 'Import' }
+}
+
+/** only: the sheet of one customer, on that customer's page; `rows` then holds that customer's bookings alone and there is no customer to pick.
+ *  kind: the Import / Export pick of the DSR view (Ameya 21 Dec). When it names a direction the sheet opens on it; changing Type here changes it there. */
+export function OpsCustomerSheet({ rows, kind, onKind, only }: { rows: OpsBooking[] | undefined; kind?: '' | Kind; onKind?: (k: Kind) => void; only?: string }) {
   const navigate = useNavigate()
   const access = useAccess()
-  const [f, setF] = useState<Filters>(() => { const v = readSaved(); return kind && kind !== v.type ? { ...v, type: kind, country: '', port: '', hbl: '' } : v })
+  const [f, setF] = useState<Filters>(() => { if (only !== undefined) return readOne(rows); const v = readSaved(); return kind && kind !== v.type ? { ...v, type: kind, country: '', port: '', hbl: '' } : v })
   const [countries, setCountries] = useState<Map<string, string> | null>(null)
   const [msg, setMsg] = useState('')
   const set = (patch: Partial<Filters>) => { setMsg(''); setF((old) => ({ ...old, ...patch })) }
@@ -154,7 +163,7 @@ export function OpsCustomerSheet({ rows, kind, onKind }: { rows: OpsBooking[] | 
     loadPortCountries().then((m) => { if (live) setCountries(m) }).catch(() => { if (live) setCountries(new Map()) })
     return () => { live = false }
   }, [])
-  useEffect(() => { try { window.sessionStorage.setItem(STORE, JSON.stringify({ ...f, at: Date.now() })) } catch { /* private mode: nothing kept */ } entrySet(STORE, { ...f, at: Date.now() }) }, [f])
+  useEffect(() => { if (only !== undefined) { entrySet(ONE_STORE, f); return } try { window.sessionStorage.setItem(STORE, JSON.stringify({ ...f, at: Date.now() })) } catch { /* private mode: nothing kept */ } entrySet(STORE, { ...f, at: Date.now() }) }, [f, only])
 
   // the line booking number and the sheet remark of every booking on the sheet, read once per list (SQL 1160 adds the remark column;
   // before it is applied the read falls back to the line number alone and remarks are kept in this browser)
@@ -244,7 +253,7 @@ export function OpsCustomerSheet({ rows, kind, onKind }: { rows: OpsBooking[] | 
   }, [base, cols, f, extra])
 
   const total = { ships: sections.reduce((n, s) => n + s.items.length, 0), conts: sections.reduce((n, s) => n + s.containers, 0) }
-  const customerName = options.customers.find(([k]) => k === f.customer)?.[1].label ?? ''
+  const customerName = only ?? options.customers.find(([k]) => k === f.customer)?.[1].label ?? ''
   const filtered = !!(f.customer || f.country || f.line || f.port || f.hbl || f.q)
   const sortBy = (key: SortKey) => set({ sort: f.sort.key === key ? { key, dir: f.sort.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: key === 'booking' ? 'desc' : 'asc' } })
   const bookingDir = f.sort.key === 'booking' ? f.sort.dir : null
@@ -280,11 +289,11 @@ export function OpsCustomerSheet({ rows, kind, onKind }: { rows: OpsBooking[] | 
             <option value="Import">Import</option>
             <option value="Export">Export</option>
           </select></label>
-        <label className="ops-cap flex flex-col gap-1">Customer
+        {only === undefined && <label className="ops-cap flex flex-col gap-1">Customer
           <select className="ops-input min-w-[200px] max-w-[280px]" value={f.customer} onChange={(e) => set({ customer: e.target.value })}>
             <option value="">All customers</option>
             {options.customers.map(([k, c]) => <option key={k} value={k}>{c.label} ({c.n})</option>)}
-          </select></label>
+          </select></label>}
         <label className="ops-cap flex flex-col gap-1">Country
           <select className="ops-input" value={f.country} onChange={(e) => set({ country: e.target.value })}>
             <option value="">All countries</option>
@@ -327,7 +336,7 @@ export function OpsCustomerSheet({ rows, kind, onKind }: { rows: OpsBooking[] | 
         </span>
       </div>
       {msg && <p className="ops-note">{msg}</p>}
-      {rksCo && !f.customer && !loading && total.ships > 0 && <p className="ops-note" data-testid="sheet-internal"><b>Internal.</b> This sheet has every customer on it. Choose a customer above before you send it to one.</p>}
+      {rksCo && only === undefined && !f.customer && !loading && total.ships > 0 && <p className="ops-note" data-testid="sheet-internal"><b>Internal.</b> This sheet has every customer on it. Choose a customer above before you send it to one.</p>}
       {loading && <Card><p className="px-4 py-6 ops-cap">Loading the customer sheet…</p></Card>}
       {!loading && (
         <>

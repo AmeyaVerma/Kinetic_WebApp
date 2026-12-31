@@ -39,8 +39,10 @@ import { dateTimeAt } from '../../lib/klClock'
 import { PartyKycCard } from '../kyc/PartyKycCard'
 import { PortalLoginsCard } from './PortalLoginsCard'
 import { useFeature } from '../../lib/features'
+import { useKlMdView } from '../../lib/klMd'
 import { useCurrentUser } from '../../store/useAuthStore'
 import { useUrlParam } from '../../lib/useUrlState'
+import { useBackState } from '../../lib/backState'
 
 const TABS = [
   { key: 'general', label: 'General' },
@@ -66,6 +68,13 @@ const RKS_FINAL_TABS = [
   { key: 'audit', label: 'Audit log' },
 ]
 
+/** Scrolls to the arrival sheet once it is on the page (another tab may be open when the button is pressed). */
+function toSheet(tries = 40) {
+  const at = document.getElementById('c360-bookings')
+  if (at && (tries === 0 || at.querySelector('.ops-sheet'))) at.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  else if (tries > 0) window.setTimeout(() => toSheet(tries - 1), 100)
+}
+
 export function CustomerDetail({ customer: c }: { customer: CustomerRecord }) {
   const rks = useFfKind() === 'rks' // KP5: follows the RKS rules switch
   const rksOnly = useFfKind() === 'rks'
@@ -85,7 +94,11 @@ export function CustomerDetail({ customer: c }: { customer: CustomerRecord }) {
   const local = useLocalChargesOpen() // 26 Dec, SQL 3600: his own local charges, for whoever sees that page
   const finalTabs = RKS_FINAL_TABS.filter((t) => (canLedger || t.key !== 'ledger') && (local.open || t.key !== 'local'))
   // Part E: "Customer sheet" opens the DSR's customer sheet filtered to this customer (the sheet keys customers by their name)
+  // in the MD view the sheet stands on this page, under Overview
+  const [asList, setAsList] = useBackState('customer360.asList', false)
+  const mdView = useKlMdView() && access.can('dsr.sheets.view')
   const openSheet = () => {
+    if (mdView) { setTab('overview'); setAsList(false); toSheet(); return }
     try {
       window.sessionStorage.setItem('rks-dsr-pane', 'sheet')
       const old = JSON.parse(window.sessionStorage.getItem('rks-customer-sheet-v4') ?? 'null') as Record<string, unknown> | null
@@ -104,7 +117,7 @@ export function CustomerDetail({ customer: c }: { customer: CustomerRecord }) {
         </div>
         {rksFinal ? (
           <div className="flex flex-wrap items-center gap-2">
-            <Button size="sm" variant="secondary" onClick={openSheet}><Table2 size={13} /> Customer sheet</Button>
+            <Button size="sm" variant="secondary" onClick={openSheet}><Table2 size={13} /> {mdView ? 'Arrival sheet' : 'Customer sheet'}</Button>
             <StatusSelect customer={c} />
           </div>
         ) : <LifecycleActions customer={c} />}
@@ -119,7 +132,7 @@ export function CustomerDetail({ customer: c }: { customer: CustomerRecord }) {
 
       <div className="mt-4">
         {tab === 'overview' && <div className="mb-4 empty:hidden"><DepositsBox party={{ id: c.id, name: c.displayName || c.legalName }} /></div>}
-        {tab === 'overview' && rks && <Customer360 partyId={c.id} onTab={setTab} rksFinal={rksFinal} />}
+        {tab === 'overview' && rks && <Customer360 partyId={c.id} name={c.displayName || c.legalName} asList={asList} setAsList={setAsList} onTab={setTab} rksFinal={rksFinal} />}
         {tab === 'details' && rksFinal && (
           <div className="space-y-6">
             <section><h4 className="mb-2 text-sm font-semibold text-text">General</h4><div className="space-y-3"><PartyIdClashHint gstin={c.gstin ?? ''} iec={c.iec ?? ''} excludeId={c.id} /><GeneralTab c={c} /></div></section>

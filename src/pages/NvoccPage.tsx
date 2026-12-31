@@ -24,7 +24,7 @@ import { DateRangePick, MultiPick, TypeToggle } from '../components/ops/OpsFilte
 import { fmtDay } from '../components/ops/format'
 import { DraftBookings, loadDraft, type BookingDraft } from '../components/ff/DraftBookings'
 import { NewBookingWizard } from '../components/nvocc/NewBookingWizard'
-import { boxLinesOf, boxLinesText, boxTotal, profitView, type NvForm, type ProfitView } from '../components/nvocc/nvoccRules'
+import { profitView, type NvForm, type ProfitView } from '../components/nvocc/nvoccRules'
 import { nvFormFromEnquiry } from '../components/kinetic/klEnquiryForm'
 import { freightItem } from '../components/kinetic/klEnquiries'
 import { featureOn } from '../lib/features'
@@ -33,26 +33,23 @@ import { KlNvChip } from '../components/kinetic/KlNvChip'
 import { KlNvoccDsr } from '../components/kinetic/KlNvoccDsr'
 import { KlBlPending, useKlBlPending } from '../components/kinetic/KlBlPending'
 import { useAgentNames } from '../components/kinetic/KlPartiesCard'
-import { klBoxNos } from '../components/kinetic/klLifecycleSteps'
 import { useDataStore } from '../store/useDataStore'
-import { deriveStatus } from '../lib/milestones'
-import { fmtDate, istDay } from '../lib/dates'
+import { fmtDate } from '../lib/dates'
 import { supabase } from '../lib/supabaseClient'
 import { useKlMoney } from '../lib/klMoney'
 import { useAccess } from '../lib/access'
 import { profitTone } from '../lib/profitTone'
 import { NV_PROFIT_RULE } from '../lib/profitWords'
-import { bookingTypeLabel } from '../lib/bookingType'
-import { loadBookingProfit, loadBookingStatuses, loadListProfit, nextStepFor, type KlBookingStatus } from './kinetic/klBookings'
+import { loadBookingProfit, loadBookingStatuses, loadListProfit, type KlBookingStatus } from './kinetic/klBookings'
 import { bookingsWithSlot } from './kinetic/klSlot'
 import { NV_HOME_VIEWS } from './kinetic/klHome'
 import { loadNvExtras, type NvExtras, type NvItem } from './kinetic/klNvData'
+import { nvItemsOf } from './kinetic/klNvItems'
 import {
   NV_KEYS, NV_KEY_LABEL, NV_SCOPES, NV_SCOPE_LABEL, emptyNvListFilters, isNvScope, normNvFilters, nvArriving, nvFilterCount, nvFromHome,
   nvInScope, nvIsDone, nvPasses, nvPickOptions, nvSearchHit, nvStatusLabel, addDays,
   type NvFacts, type NvKey, type NvListFilters, type NvListRow, type NvScope, type NvView,
 } from './kinetic/klNvList'
-import type { Booking } from '../lib/types'
 import { entryGet, entrySet, isReturning, useBackState } from '../lib/backState'
 
 /**
@@ -74,8 +71,6 @@ const SESSION_KEY = 'kl-nvocc-bookings-state'
 const VIEWS: { id: NvView; label: string }[] = [{ id: 'all', label: 'All' }, { id: 'arriving', label: 'Arriving this week' }, { id: 'dsr', label: 'DSR view' }, { id: 'bl', label: 'BL pending' }]
 const isView = (v: unknown): v is NvView => v === 'all' || v === 'arriving' || v === 'dsr' || v === 'bl'
 
-/** The first planned cut-off on the booking (CY cut-off, gate close, SI cut-off), from the booking's own cut-off fields. */
-function cutoffOf(b: Booking): string | null { return b.plannedCyCutoff || b.plannedGateClose || b.plannedSiCutoff || null }
 const sym = (c: string) => (c === 'INR' ? '₹' : c === 'USD' ? '$' : `${c} `)
 const amt = (c: string, v: number) => `${v < 0 ? '-' : ''}${sym(c)}${Math.abs(Math.round(v)).toLocaleString('en-IN')}`
 function profitText(p: ProfitView): string {
@@ -101,37 +96,7 @@ function FinanceProfit({ p }: { p: { profit: number | null; missing: string[] } 
 const refCmp = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' })
 const addedMinute = (iso: string) => { const t = Date.parse(iso); return Number.isFinite(t) ? Math.floor(t / 60000) : 0 }
 const listRow = (x: NvItem): NvListRow => ({ direction: x.type, status: x.status, cancelled: !!x.b.cancelled, eta: x.eta, cutoff: x.cutoff })
-const uniq = (l: string[]) => l.filter((n, i, a) => !!n && a.indexOf(n) === i)
 
-/** One row per booking, from what the list reads: for the page, and for the number beside a saved view. */
-function nvItemsOf(shown: Booking[], stMap: Map<string, KlBookingStatus>, milestones: ReturnType<typeof useDataStore.getState>['milestones'], extras: NvExtras | null, agentNames: Map<string, string> | null): NvItem[] {
-  return shown.map((b) => {
-    const s = b.dbId ? stMap.get(b.dbId) : undefined
-    const status = s?.status ?? deriveStatus(b.direction, milestones.filter((x) => x.bookingId === b.id), b.cancelled)
-    const lines = boxLinesOf(b)
-    const qty = boxTotal(lines)
-    const type: 'Import' | 'Export' = b.direction === 'Import' ? 'Import' : 'Export'
-    const sub = !s || !qty ? '' : type === 'Import' ? (s.picked ? `${s.picked} attached` : 'Agent booking')
-      : s.returned && s.returned === s.picked ? 'Returned' : s.picked ? (status === 'Gated in' || status === 'BL approved' ? `${s.atPort} of ${qty} gated in` : `${s.picked} of ${qty} out`)
-      : `${s.allocated} of ${qty} allocated`
-    const id = b.dbId ?? ''
-    const depotIds = uniq([b.depotId ?? '', b.emptyYardId ?? '', b.returnDepotId ?? '', ...(extras?.croDepots.get(id) ?? [])])
-    const agentIds = uniq([b.originAgentId ?? '', b.podAgentId ?? ''])
-    return {
-      b, id: b.id, dbId: b.dbId ?? null, ref: b.bookingRef, customer: b.bookingPartyName ?? '', type, typeLabel: bookingTypeLabel(b), status,
-      boxText: boxLinesText(lines), boxSub: sub, qty, allocated: s ? s.allocated : null,
-      boxNos: uniq([...klBoxNos(b, extras?.boxes.get(id) ?? []), ...(b.containerNos ?? []).map((n) => n.trim().toUpperCase())]),
-      boxTypes: lines.map((l) => l.type),
-      hbl: (extras?.hbls.get(id) ?? []).join(', ') || b.hblNo || '', mbl: b.mblNo ?? '',
-      cros: extras?.cros.get(id) ?? [], dos: uniq([...(extras?.dos.get(id) ?? []), b.doNumber ?? '']),
-      agents: agentIds.map((a) => agentNames?.get(a) ?? '').filter(Boolean),
-      depots: depotIds.map((d) => extras?.depotNames.get(d) ?? '').filter(Boolean),
-      next: nextStepFor(status, b.direction, s, qty, { hasHbl: extras ? !!(extras.hbls.get(id)?.length || b.hblNo) : undefined, doOut: !!(extras?.dos.get(id)?.length || b.doNumber), sailDue: !!b.etd && istDay(b.etd) < istDay(new Date()) }), cutoff: type === 'Export' ? cutoffOf(b) : null,
-      vessel: [b.vesselName, b.voyageNo].filter(Boolean).join(' '), line: b.shippingLine ?? '', pol: b.pol ?? '', pod: b.pod ?? '', fpod: b.finalPlaceOfDischarge ?? '',
-      etd: b.etd || null, eta: b.eta || null, shipper: b.shipper ?? '', consignee: b.consignee ?? '', created: b.createdAt ?? '', isTest: !!b.isTest,
-    }
-  })
-}
 const nvFactsOf = (x: NvItem): NvFacts => ({
   type: x.type, etd: x.etd,
   values: { party: [x.customer], pol: [x.pol], pod: [x.pod], line: [x.line], agent: x.agents, boxType: x.boxTypes, depot: x.depots, status: [x.status] },

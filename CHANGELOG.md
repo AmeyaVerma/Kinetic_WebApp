@@ -2,6 +2,17 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## (waiting for approval) MD view: the arrival sheet on a customer's page
+
+Built in Kin/Rks Dev (`kr/143-md-customer-arrival-sheet`). RKS and Kinetic.
+
+- **143** In the MD view, a customer's Overview shows the arrival sheet under Bookings, with that customer's shipments only, its filters, and Excel and PDF. "List" brings back the plain list with the closed bookings. At Kinetic a customer with NVOCC imports gets the NVOCC arrival sheet too. The "Customer sheet" button on that page becomes "Arrival sheet" in the MD view and goes to it. The normal view is as before.
+- The column headings of the arrival sheets are readable again (grey on navy before), in light, dark and on a phone.
+
+**Live steps:** website only.
+
+**Roll back:** revert the merge commit of `kr/143`.
+
 ## 31 Dec 2026: Fedrex: GST address under the head office
 
 Built in Fedrex Dev (`fr/028`). Fedrex only.

@@ -61,14 +61,15 @@ function readSaved(): Filters {
   } catch { return DEFAULT }
 }
 
-export function KlNvoccSheet({ items, canDownload }: { items: NvItem[] | undefined; canDownload: boolean }) {
+/** only: the sheet of one customer, on that customer's page (MD view); `items` then holds that customer's bookings alone. */
+export function KlNvoccSheet({ items, canDownload, only }: { items: NvItem[] | undefined; canDownload: boolean; only?: string }) {
   const navigate = useNavigate()
-  const [f, setF] = useState<Filters>(readSaved)
+  const [f, setF] = useState<Filters>(() => (only === undefined ? readSaved() : DEFAULT))
   const [countries, setCountries] = useState<Map<string, string> | null>(null)
   const [clocks, setClocks] = useState<Map<string, NvClockRow[]> | null>(null)
   const [msg, setMsg] = useState('')
   const set = (patch: Partial<Filters>) => { setMsg(''); setF((old) => ({ ...old, ...patch })) }
-  useEffect(() => { entrySet(STORE, { ...f, at: Date.now() }) }, [f])
+  useEffect(() => { if (only === undefined) entrySet(STORE, { ...f, at: Date.now() }) }, [f, only])
   useEffect(() => {
     let live = true
     loadPortCountries().then((m) => { if (live) setCountries(m) }).catch(() => { if (live) setCountries(new Map()) })
@@ -115,7 +116,7 @@ export function KlNvoccSheet({ items, canDownload }: { items: NvItem[] | undefin
   }, [base, f])
 
   const total = { ships: sections.reduce((n, s) => n + s.rows.length, 0), conts: sections.reduce((n, s) => n + s.containers, 0) }
-  const customerName = options.customers.find(([k]) => k === f.customer)?.[1].label ?? ''
+  const customerName = only ?? options.customers.find(([k]) => k === f.customer)?.[1].label ?? ''
   const filtered = !!(f.customer || f.country || f.line || f.port || f.q)
   const sortBy = (key: SortKey) => set({ sort: f.sort.key === key ? { key, dir: f.sort.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: key === 'booking' ? 'desc' : 'asc' } })
 
@@ -144,11 +145,11 @@ export function KlNvoccSheet({ items, canDownload }: { items: NvItem[] | undefin
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-end gap-2">
-        <label className="ops-cap flex flex-col gap-1">Customer
+        {only === undefined && <label className="ops-cap flex flex-col gap-1">Customer
           <select className="ops-input min-w-[200px] max-w-[280px]" value={f.customer} onChange={(e) => set({ customer: e.target.value })}>
             <option value="">All customers</option>
             {options.customers.map(([k, c]) => <option key={k} value={k}>{c.label} ({c.n})</option>)}
-          </select></label>
+          </select></label>}
         <label className="ops-cap flex flex-col gap-1">Country
           <select className="ops-input" value={f.country} onChange={(e) => set({ country: e.target.value })}>
             <option value="">All countries</option>
