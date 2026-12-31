@@ -2,7 +2,7 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
-## (waiting for approval) New booking: containers and type on one line
+## 31 Dec 2026: New booking: containers and type on one line
 
 Built in Kin/Rks Dev (`kr/141`, on top of `kr/133`). RKS and Kinetic.
 
