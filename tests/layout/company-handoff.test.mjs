@@ -52,6 +52,7 @@ assert.ok(/createPortal\(<VeilView/.test(veil), 'the logo and the ship lie over 
 assert.equal((main.match(/<VeilHost \/>/g) || []).length, 1, 'drawn once, at the root, so no loading step can take the logo away')
 assert.ok(/useEffect|useLayoutEffect/.test(veil) && /export function CompanyVeil[\s\S]*?return null\n}/.test(veil), 'the loading steps only ask for it')
 assert.ok(/if \(veilKind && handoffKind\(\) === veilKind\) forced = true/.test(intro), 'a company just picked always gets its whole opening, on its own address too')
+assert.ok(/trim\(\)\.length > 20/.test(intro) && /veilElapsed\(\) \+ PAGE_MS/.test(intro), 'it does not lift off an empty page on slow internet')
 assert.ok(/done\.current === companyId\) return/.test(intro), 'a renewed sign-in never brings it back over the page')
 assert.ok(/if \(st\.out\) \{[^\n]*return \}/.test(flow), 'liquid that is running off never goes back to a full page')
 assert.ok(/flowUp = \(\) => !!sheet && !st\.out/.test(flow), 'nor is it taken over by the next screen')
