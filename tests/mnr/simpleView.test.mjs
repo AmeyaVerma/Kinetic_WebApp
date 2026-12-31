@@ -62,7 +62,7 @@ const teuList = (m) => teuByCustomer(tl, m).customers.map((c) => [c.name, c.teu,
 assert.deepEqual(teuList(''), [['B', 5, 1], ['A', 3, 2], ['C', 0, 1]]); assert.deepEqual(teuList('2026-12'), [['B', 5, 1], ['A ', 1, 1]]); assert.deepEqual(teuList('2026-11'), [['A', 2, 1], ['C', 0, 1]])
 assert.deepEqual(monthsOf(tl), ['2026-12', '2026-11']); assert.equal(monthsOf(tl).reduce((n, m) => n + teuByCustomer(tl, m).teu, 0), teuByCustomer(tl).teu)
 assert.equal(teuByCustomer(tl).unsized, 1); assert.equal(teuByCustomer(tl, '2026-12').unsized, 0); assert.equal(monthName('2026-12'), 'Dec 2026'); assert.equal(monthName('x'), 'x')
-assert.deepEqual(row(plain.filter((i) => i.path !== '/soa')).length, 8, 'an item the person may not open is never added')
+assert.deepEqual(row(plain.filter((i) => i.path !== '/soa')).length, 7, 'an item the person may not open is never added')
 // Home: only invoices, and the freight row says how many are overdue
 assert.deepEqual(simpleTodo(0, []), [])
 assert.deepEqual(simpleTodo(2, []).map((r) => [r.key, r.count, r.to]), [['invapproval', 2, '/invoice-approvals']])

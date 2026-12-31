@@ -6,6 +6,7 @@ const assert = {
   ok(v, m) { if (!v) throw new Error(m ?? 'expected truthy') },
   deepEqual(a, b) { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`expected ${JSON.stringify(b)}, got ${JSON.stringify(a)}`) },
 }
+import { readFileSync } from 'node:fs'
 import { NAV_ITEMS, navShownFor, KL_NAV, KL_NAV_GROUPS, klActivePath, klMdNav, KL_ADMIN_ONLY_PATHS } from '../../src/components/layout/nav.ts'
 import { simplePageOpen } from '../../src/lib/simplePages.ts'
 import { namesOtherCompany } from '../../src/lib/alertCompany.ts'
@@ -116,7 +117,6 @@ console.log(`\n${n} Kinetic shell checks passed`)
 
 // 31 Dec (kr/138): "Rates missing" on the MD view's lists follows the labels beside Rates; while they are read the list waits, and a failed read says so
 {
-  const { readFileSync } = await import('node:fs')
   const ff = readFileSync('src/components/ops/SimpleBookings.tsx', 'utf8'), nv = readFileSync('src/components/kinetic/SimpleNvBookings.tsx', 'utf8')
   if (!/found\.filter\(\(b\) => gapOf\(b\.id\)\)/.test(ff) || !/missing=\{md \?/.test(ff) || !/waitRates = \(ratesView \|\| missOn\)/.test(ff)) throw new Error('freight: Rates missing filter')
   if (!/missingOnly && gaps === undefined/.test(nv) || !/missingOnly && gaps === null/.test(nv)) throw new Error('NVOCC: Rates missing filter')
