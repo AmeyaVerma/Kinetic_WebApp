@@ -1,3 +1,4 @@
+import { DepositsBox } from '../../components/deposits/Deposits'
 import { useBackState } from '../../lib/backState'
 import { HeroTitle } from '../../components/ui/HeroTitle'
 import { useCompanyKind, useRksLook } from '../../lib/company'
@@ -147,6 +148,7 @@ export function PartyDetailPage() {
         />
         {/* Dec 17: the Overview stays mounted (hidden) on other tabs, so changes waiting for Save are not lost by switching tab */}
         <div className={tab === 'overview' ? 'mt-4' : 'hidden'}>
+          {tab === 'overview' && companyKind !== 'fedrex' && <div className="mb-5"><DepositsBox party={{ id: party.id, name: party.displayName || party.legalName }} /></div>}
           <OverviewTab party={party} isAdmin={canEditParty} canIdentity={isAdmin || access.can('master.identity.change.use')} actor={user?.name ?? 'Admin'} canMoney={canLedger} />
         </div>
       </Card>

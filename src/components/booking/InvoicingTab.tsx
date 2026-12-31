@@ -1,3 +1,4 @@
+import { DepositsBox } from '../deposits/Deposits'
 import { askWhy, hidingOn } from '../../lib/removed'
 import { useEffect, useState } from 'react'
 import { Plus } from 'lucide-react'
@@ -98,6 +99,8 @@ export function InvoicingTab({
       {kineticNvocc && booking.dbId && !sees && <KlTdsLetterNoAmounts bookingId={booking.dbId} />}
 
       {booking.dbId && sees && <InvoicingPanel again={listN} onChanged={() => setPaidN((n) => n + 1)} onHold={booking.workflowStatus === 'Hold'} booking={{ id: booking.dbId, ref: booking.bookingRef }} partyId={booking.bookingPartyId || null} partyName={booking.bookingPartyName} prefill={prefill} lane={{ mode: 'Sea FCL', origin: booking.pol, destination: booking.pod }} />}
+
+      {kineticNvocc && booking.dbId && sees && <DepositsBox needed={booking.direction === 'Import'} booking={{ ff_id: null, booking_id: booking.dbId, booking: booking.bookingRef, direction: booking.direction ?? null, party_id: booking.bookingPartyId ?? null, party: booking.bookingPartyName ?? null }} />}
 
       {/* 27 Dec: local charges of a 40' reefer export from Nhava Sheva, standard or changed for this booking */}
       {reefers > 0 && booking.dbId && sees && <ReeferLocals on={{ booking: booking.dbId, ref: booking.bookingRef, boxes: reefers }} />}
