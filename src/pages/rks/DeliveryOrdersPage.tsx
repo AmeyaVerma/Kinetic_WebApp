@@ -1,3 +1,4 @@
+import { etaAsc } from '../../lib/etaOrder'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, Navigate, useSearchParams } from 'react-router-dom'
 import { useAccess } from '../../lib/access'
@@ -63,7 +64,7 @@ function List() {
   const logo = useCompanyBrand().logoUrl
   const today = todayIso()
   const people = data?.people ?? {}
-  const rows = useMemo(() => [...(data?.rows ?? [])].sort(doOrder), [data])
+  const rows = useMemo(() => [...(data?.rows ?? [])].sort((a, b) => etaAsc(a.eta, b.eta) || doOrder(a, b)), [data])
   // the paper itself: a DO ready to be released with no DO file on the booking is told beside its button, it does not stop the release
   const toRelease = useMemo(() => rows.filter((r) => doTurn(r, today).act === 'release').map((r) => r.id), [rows, today])
   const [withFile, setWithFile] = useState<Set<string> | null>(null)
@@ -77,9 +78,9 @@ function List() {
     ? <span className="mt-1 block text-[12.5px] text-wa" data-testid="no-do-file">No DO file on this booking</span> : null
   const chips = useMemo(() => { const l = doChips(rows, data?.people ?? {}, lanes, today); return asks ? [...l, { key: 'notout', label: 'Arrived, not released', n: rows.filter(doNotOut).length, mine: false }] : l }, [rows, data, lanes, today, asks])
   const on = chips.some((c) => c.key === pick) ? pick : 'all'
-  // mine first, then by last free day and arrival
+  // by POD ETA (Siddharth, 31 Dec), the last free day breaks a tie; the Mine chip still picks out one's own
   const all = rows.map((r) => ({ r, t: doTurn(r, today) }))
-  const now = all.filter(({ r, t }) => on === 'all' || on === 'notout' && doNotOut(r) || (on === 'mine' ? isMine(t.who, lanes) : t.who === on)).sort((a, b) => Number(isMine(b.t.who, lanes)) - Number(isMine(a.t.who, lanes)))
+  const now = all.filter(({ r, t }) => on === 'all' || on === 'notout' && doNotOut(r) || (on === 'mine' ? isMine(t.who, lanes) : t.who === on))
 
   /**
    * What the press on this screen did (25 Dec): the row stays where it is while its new tick draws itself, then slides to its new place, or out when it no

@@ -1,3 +1,4 @@
+import { compareEta } from '../../lib/etaOrder'
 import { stopAtBadDate } from '../../lib/badDate'
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
@@ -41,7 +42,7 @@ export function CfsVesselsPage() {
   const list = voyages.rows
     .filter((v) => f === 'all' || byVoy.has(v.id) || (v.eta ?? '') >= y.today)
     .filter((v) => !q || `${vName.get(v.vessel_id) ?? ''} ${v.voyage} ${v.igm_no ?? ''}`.toLowerCase().includes(q.toLowerCase()))
-    .sort((a, b) => (b.eta ?? '').localeCompare(a.eta ?? ''))
+    .sort((a, b) => compareEta(a.eta, b.eta, y.today))
 
   return (
     <>

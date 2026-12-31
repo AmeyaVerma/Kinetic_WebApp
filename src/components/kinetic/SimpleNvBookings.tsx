@@ -18,6 +18,7 @@ import { Card, OpsPage } from '../ops/ui'
 import { Pill } from '../ops/UrgentList'
 import { fmtDay, plural } from '../ops/format'
 import { DataTable, type Column } from '../ui/DataTable'
+import { byEta } from '../../lib/etaOrder'
 import { KlNvChip } from './KlNvChip'
 import { RatesMissingButton } from '../ops/SimpleBookingFilters'
 
@@ -32,7 +33,7 @@ export function SimpleNvBookings() {
   const [params, setParams] = useSearchParams(), nav = useNavigate()
   const { bookings, fetchBookings, bookingsFailed } = useDataStore()
   const [loaded, setLoaded] = useState(false), [st, setSt] = useState<Map<string, string>>(new Map())
-  const [q, setQ] = useBackState('simple-nv.q', ''), [sort, setSort] = useBackState<'newest' | 'etd' | 'eta'>('simple-nv.sort', 'newest')
+  const [q, setQ] = useBackState('simple-nv.q', ''), [sort, setSort] = useBackState<'newest' | 'etd' | 'eta'>('simple-nv.sort', 'eta')
   const [gaps, setGaps] = useState<Map<string, string[]> | null | undefined>(undefined) // undefined: being read; null: could not be read
   const [missingOnly, setMissingOnly] = useBackState('simple-nv.missing', false) // "Rates missing" (Siddharth, 31 Dec)
   const [ids, setIds] = useState<Set<string> | null | undefined>(null)
@@ -60,6 +61,7 @@ export function SimpleNvBookings() {
       .filter((r) => (!show || (!!ids && ids.has(r.id))) && (!scope || (scope === 'hold' ? r.status === 'Hold' : !nvIsDone(r.status))))
       .filter((r) => nvSearchHit([r.b.bookingRef, r.b.hblNo, r.b.mblNo, r.b.bookingPartyName, r.b.shipper, r.b.consignee, r.b.vesselName, r.b.shippingLine, r.b.pol, r.b.pod, r.b.customerReference, ...(r.b.containerNos ?? [])], q))
     const no = (a: Row, b: Row) => b.b.bookingRef.localeCompare(a.b.bookingRef, undefined, { numeric: true })
+    if (sort === 'eta') return byEta(out.sort(no), (r) => r.b.eta)
     return out.sort(sort === 'newest' ? no : (a, b) => (day(a.b[sort]) || '9999').localeCompare(day(b.b[sort]) || '9999') || no(a, b))
   }, [all, st, show, ids, scope, q, sort])
   const lacks = (r: Row) => !!gaps?.get(r.id)?.length, rows = missingOnly && gaps ? matched.filter(lacks) : matched
@@ -110,7 +112,7 @@ export function SimpleNvBookings() {
           <input type="search" aria-label="Search NVOCC bookings" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Booking, BL, customer, consignee, vessel or port"
             className="h-12 w-full rounded-card border border-border bg-surface pl-11 pr-4 text-[15px] text-text shadow-card placeholder:text-text-muted focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent" />
         </label>
-        <select aria-label="Sort" className="ops-input !h-12 shrink-0" value={sort} onChange={(e) => setSort(e.target.value as 'newest' | 'etd' | 'eta')}><option value="newest">Newest first</option><option value="etd">ETD, soonest</option><option value="eta">ETA, soonest</option></select>
+        <select aria-label="Sort" className="ops-input !h-12 shrink-0" value={sort} onChange={(e) => setSort(e.target.value as 'newest' | 'etd' | 'eta')}><option value="eta">POD ETA, soonest</option><option value="etd">ETD, soonest</option><option value="newest">Newest first</option></select>
         <RatesMissingButton on={missingOnly} n={gaps ? matched.filter(lacks).length : null} set={setMissingOnly} className="!h-12 max-md:w-full" />
       </div>
       {missingOnly && gaps === null && <p className="ops-err">Which bookings miss a rate could not be read just now, so all bookings show. Reload to try again.</p>}

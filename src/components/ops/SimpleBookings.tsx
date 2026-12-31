@@ -75,7 +75,7 @@ export function SimpleBookings() {
   const [err, setErr] = useState('')
   const [q, setQ] = useBackState('simple-bookings.q', '')
   const [filters, setFilters] = useBackState<SimpleFilters>('simple-bookings.filters', NO_FILTERS)
-  const [sort, setSort] = useBackState<SimpleSort>('simple-bookings.sort', 'newest')
+  const [sort, setSort] = useBackState<SimpleSort>('simple-bookings.sort', 'eta')
   const [missingOnly, setMissingOnly] = useBackState('simple-bookings.missing', false) // the MD view's "Rates missing" (Siddharth, 31 Dec)
   const [showFilters, setShowFilters] = useBackState('simple-bookings.showFilters', false) // a phone only; a computer always shows them
   const [tableKey, setTableKey] = useState(0)
@@ -212,7 +212,7 @@ export function SimpleBookings() {
   // the arrival sheet stands in the address (?view=sheet), so Back returns to the list as it was left
   if (view === 'sheet' && access.can('dsr.sheets.view')) return <SimpleArrivalSheet rows={rows} err={err} onBack={() => setParams({})} />
   return (
-    <OpsPage title="Bookings" actions={access.can('dsr.sheets.view') ? <button type="button" className="ops-btn" onClick={() => setParams({ view: 'sheet' })}><FileSpreadsheet size={15} aria-hidden="true" />Arrival sheet</button> : undefined} sub={ratesView ? (waitRates || !rows ? <Skel w={160} h={12} /> : noRates ? undefined : `${plural(scoped.length, 'booking')} to enter`) : rows ? `${plural(rows.length, 'booking')}, ${SIMPLE_SORTS.find(([k]) => k === sort)![1].replace(/^[NO]/, (c) => c.toLowerCase())}` : <Skel w={160} h={12} />}>
+    <OpsPage title="Bookings" actions={access.can('dsr.sheets.view') ? <button type="button" className="ops-btn" onClick={() => setParams({ view: 'sheet' })}><FileSpreadsheet size={15} aria-hidden="true" />Arrival sheet</button> : undefined} sub={ratesView ? (waitRates || !rows ? <Skel w={160} h={12} /> : noRates ? undefined : `${plural(scoped.length, 'booking')} to enter`) : rows ? `${plural(rows.length, 'booking')}, ${SIMPLE_SORTS.find(([k]) => k === sort)![1].replace(/^[NO](?=[a-z])/, (c) => c.toLowerCase())}` : <Skel w={160} h={12} />}>
       {err && <p className="ops-err">{err}</p>}
       {noRates && <p className="ops-err">Which bookings miss a buy, sell or terms could not be read just now, so all bookings show. Reload to try again.</p>}
       <div className="flex gap-2">

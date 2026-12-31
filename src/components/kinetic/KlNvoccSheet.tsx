@@ -1,3 +1,4 @@
+import { compareEta } from '../../lib/etaOrder'
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { ArrowDown, ArrowUp } from 'lucide-react'
@@ -25,7 +26,7 @@ interface Row { b: NvItem; country: string; freeTill: string | null }
 interface SheetCol { key: SortKey | 'boxNos'; header: string; text: (r: Row) => string; sort?: (r: Row) => string | number | null; mono?: boolean; center?: boolean }
 
 const STORE = 'kl-nvocc-arrival-sheet'
-const DEFAULT: Filters = { customer: '', country: '', line: '', port: '', q: '', sort: { key: 'added', dir: 'desc' } }
+const DEFAULT: Filters = { customer: '', country: '', line: '', port: '', q: '', sort: { key: 'eta', dir: 'asc' } }
 
 const COLS: SheetCol[] = [
   { key: 'booking', header: 'Booking No.', text: (r) => r.b.ref, mono: true },
@@ -106,7 +107,7 @@ export function KlNvoccSheet({ items, canDownload }: { items: NvItem[] | undefin
     const list = base.filter((r) => (!f.customer || r.b.customer.trim().toLowerCase() === f.customer) && (!f.country || r.country === f.country)
       && (!f.line || r.b.line === f.line) && (!f.port || r.b.pol === f.port)
       && nvSearchHit([r.b.ref, r.b.hbl, r.b.mbl, r.b.shipper, r.b.consignee, r.b.customer, r.b.vessel, ...r.b.boxNos, ...r.b.dos], f.q))
-      .sort((a, b) => compare(val(a), val(b), f.sort.dir) || compare(a.b.ref, b.b.ref, 'desc'))
+      .sort((a, b) => (f.sort.key === 'eta' && f.sort.dir === 'asc' ? compareEta(a.b.eta, b.b.eta) : compare(val(a), val(b), f.sort.dir)) || compare(a.b.ref, b.b.ref, 'desc'))
     const m = new Map<string, Row[]>()
     for (const r of list) m.set(r.country, [...(m.get(r.country) ?? []), r])
     return [...m.entries()].map(([country, rows]) => ({ country, rows, containers: rows.reduce((n, r) => n + (r.b.qty || 0), 0) }))

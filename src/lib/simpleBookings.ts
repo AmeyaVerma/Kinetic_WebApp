@@ -1,3 +1,4 @@
+import { byEta } from './etaOrder.ts'
 import type { OpsBooking } from '../components/ops/data'
 
 /** The simple bookings list (Siddharth, 22 Dec): its pure parts, kept free of screens so the tests can load them. */
@@ -85,10 +86,10 @@ export function filterOptions(rows: Pickable[], f: SimpleFilters): Record<Simple
 }
 
 export type SimpleSort = 'newest' | 'oldest' | 'eta'
-export const SIMPLE_SORTS: [SimpleSort, string][] = [['newest', 'Newest first'], ['oldest', 'Oldest first'], ['eta', 'POD ETA, soonest first']]
+export const SIMPLE_SORTS: [SimpleSort, string][] = [['eta', 'POD ETA, soonest first'], ['newest', 'Newest first'], ['oldest', 'Oldest first']]
 /** The rows arrive newest first (by booking date). A booking with no ETA goes last. */
-export function sortBookings<T extends { eta: string | null }>(rows: T[], sort: SimpleSort): T[] {
+export function sortBookings<T extends { eta: string | null }>(rows: T[], sort: SimpleSort, today?: string): T[] {
   if (sort === 'oldest') return [...rows].reverse()
-  if (sort === 'eta') return [...rows].sort((a, b) => (a.eta?.slice(0, 10) ?? '9999').localeCompare(b.eta?.slice(0, 10) ?? '9999'))
+  if (sort === 'eta') return byEta(rows, (b) => b.eta, today)
   return rows
 }

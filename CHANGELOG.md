@@ -2,6 +2,17 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## (waiting for approval) Every list opens by POD ETA
+
+Built in Kin/Rks Dev (`kr/139`, on top of `kr/138`). All three companies.
+
+- **139** Bookings, DSR and arrival sheets, the MD view's lists, the customer and agent portals, and Fedrex job orders, DSR and vessels open with the next arrival first, then what has already arrived (latest first), and no ETA at the bottom. BL pending, delivery orders and MNR tracking list work that is still open after arrival, so there the earliest ETA stands first. Every other order can still be picked and is remembered for the person.
+- An order kept in a saved view from before is honoured, except "Newest first", which was the old default and not a choice.
+
+**Live steps:** website only.
+
+**Roll back:** revert the merge commit of `kr/139`.
+
 ## (waiting for approval) MD view: Bookings only, with a "Rates missing" filter
 
 Built in Kin/Rks Dev (`kr/138`). RKS and Kinetic.

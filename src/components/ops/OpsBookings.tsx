@@ -1,3 +1,4 @@
+import { compareEta, keptSort } from '../../lib/etaOrder'
 import { partyPick } from '../../lib/partyPick'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { replay } from '../../lib/motionKit'
@@ -43,7 +44,7 @@ import { entryGet, entrySet, isReturning, useBackState } from '../../lib/backSta
 
 /**
  * 04 Bookings (T2). One list with views, filters, a columns chooser and a saved view per person. 50 rows a page (final decisions 14 Dec),
- * newest added first unless the person saved another sort. Test bookings never reach the list (loadBookings leaves them out). Profit is a column for an Admin only, and
+ * POD ETA first (Siddharth, 31 Dec) unless the person saved another sort. Test bookings never reach the list (loadBookings leaves them out). Profit is a column for an Admin only, and
  * the profit query is sent only for an Admin.
  */
 
@@ -65,7 +66,7 @@ type Sort = 'newest' | 'oldest' | 'eta' | 'ref'
 // 22 Dec (Siddharth: "why cant we search bookings using the shipper name"): Shipper is a filter too, listing the shipper names on the bookings.
 type MultiKey = 'party' | 'shipper' | 'pol' | 'pod' | 'status' | 'agent' | 'line'
 interface Filters { type: '' | 'Import' | 'Export'; party: string[]; shipper: string[]; pol: string[]; pod: string[]; status: string[]; agent: string[]; line: string[]; etaFrom: string; etaTo: string }
-interface SavedView { view: View | Scope; filters: Filters; sort: Sort; scope?: Scope }
+interface SavedView { view: View | Scope; filters: Filters; sort: Sort; scope?: Scope; /** the order was kept after POD ETA became the default (31 Dec) */ picked?: boolean }
 const SCOPES: Scope[] = ['open', 'risk', 'hold', 'stale', 'closed']
 
 // 12 Dec (Siddharth 4 + 11): Mine, At risk, On hold and Closed are filters on All, not tabs.
@@ -248,7 +249,7 @@ export function OpsBookings() {
   const [scope, setScope] = useState<Scope>((remembered ? toScope(remembered.scope) : null) ?? toScope(fromUrl) ?? DEFAULT_SCOPE)
   const [docsOnly, setDocsOnly] = useState(remembered ? !!remembered.docsOnly : fromUrl === 'docs')
   const [filters, setFilters] = useState<Filters>(() => (remembered ? normFilters(remembered.filters) : EMPTY))
-  const [sort, setSort] = useState<Sort>(() => (remembered && isSort(remembered.sort) ? normSort(remembered.sort) : 'newest'))
+  const [sort, setSort] = useState<Sort>(() => (remembered && isSort(remembered.sort) ? normSort(remembered.sort) : 'eta'))
   const [q, setQ] = useState(remembered?.q ?? '')
   const [savedNote, setSavedNote] = useState('')
   useEffect(() => {
@@ -264,14 +265,15 @@ export function OpsBookings() {
         else if (v.view && (!RKS_ONLY.includes(v.view as View) || rksCo)) { setView(v.view as View); const sc = toScope(v.scope); if (sc) setScope(sc) }
       }
       if (v.filters && !remembered && !counted) setFilters(normFilters(v.filters))
-      if (isSort(v.sort) && !remembered) setSort(normSort(v.sort))
+      const kept = isSort(v.sort) ? keptSort({ sort: normSort(v.sort), picked: v.picked }) : undefined
+      if (kept && !remembered) setSort(kept)
     }, () => undefined)
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     entrySet(SESSION_KEY, { view, filters, sort, scope, docsOnly, q })
   }, [view, filters, sort, scope, docsOnly, q])
   const saveView = async () => {
-    const config: SavedView = { view, filters, sort, scope }
+    const config: SavedView = { view, filters, sort, scope, picked: true }
     const { error } = await supabase.from('saved_filters').upsert({ screen: SCREEN, name: VIEW_NAME, config }, { onConflict: 'user_id,tenant_id,screen,name' })
     setSavedNote(error ? 'Could not save the view.' : 'View saved. It opens like this next time.')
     window.setTimeout(() => setSavedNote(''), 4000)
@@ -279,7 +281,7 @@ export function OpsBookings() {
   // the sort is saved per person as soon as it changes
   const changeSort = (s: Sort) => {
     setSort(s)
-    void supabase.from('saved_filters').upsert({ screen: SCREEN, name: VIEW_NAME, config: { view, filters, sort: s, scope } }, { onConflict: 'user_id,tenant_id,screen,name' }).then(() => undefined)
+    void supabase.from('saved_filters').upsert({ screen: SCREEN, name: VIEW_NAME, config: { view, filters, sort: s, scope, picked: true } }, { onConflict: 'user_id,tenant_id,screen,name' }).then(() => undefined)
   }
 
   // data: bookings, steps, port codes, at-risk; profit only for an Admin
@@ -353,7 +355,7 @@ export function OpsBookings() {
     const by: Record<Sort, (a: OpsBooking, b: OpsBooking) => number> = {
       newest: byAddedDesc,
       oldest: byAddedAsc,
-      eta: (a, b) => (isoDay(a.eta) ?? '9999').localeCompare(isoDay(b.eta) ?? '9999'),
+      eta: (a, b) => compareEta(a.eta, b.eta) || byAddedDesc(a, b),
       ref: byAddedDesc,
     }
     return out.sort(by[sort])
@@ -622,7 +624,7 @@ export function OpsBookings() {
               {(view === 'all' || view === 'line' || view === 'odex' || view === 'nobl' || (rksCo && (view === 'arriving' || view === 'arriving30' || view === 'sailing'))) && showPick}
               <label className="ops-cap flex items-center gap-2">Sort
                 <select className="ops-input" value={normSort(sort)} onChange={(e) => changeSort(e.target.value as Sort)}>
-                  {(['newest', 'oldest', 'eta'] as Sort[]).map((k) => <option key={k} value={k}>{SORT_LABEL[k]}</option>)}
+                  {(['eta', 'newest', 'oldest'] as Sort[]).map((k) => <option key={k} value={k}>{SORT_LABEL[k]}</option>)}
                 </select></label>
               <TypeToggle value={filters.type} onChange={(v) => setFilters({ ...filters, type: v })} />
               {showFilters && <div className="flex w-full flex-wrap items-center gap-1.5 [&_.ops-btn]:max-md:!px-2 md:w-auto" data-testid="filter-row">
