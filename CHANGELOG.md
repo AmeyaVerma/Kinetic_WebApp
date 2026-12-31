@@ -18,7 +18,7 @@ Built in Kin/Rks Dev (`kr/139`, on top of `kr/138`). All three companies.
 Built in Kin/Rks Dev (`kr/138`). RKS and Kinetic.
 
 - **138** "Rates" is off the MD view's menu. The bookings list already shows every rate, what is missing and the Rates button. The Home card "Sell/buy not put in yet" still opens the bookings that miss one.
-- **138** A "Rates missing" filter beside POD on the MD view's bookings, freight and NVOCC, with how many. It shows every booking that carries a "missing" label and works together with the other filters and the search.
+- **138** A "Rates missing" filter beside POD on the MD view's bookings, freight and NVOCC, with how many. It shows every booking that still needs a buy, a sell or a slot cost and works together with the other filters and the search.
 
 **Live steps:** website only.
 

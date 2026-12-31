@@ -118,6 +118,6 @@ console.log(`\n${n} Kinetic shell checks passed`)
 // 31 Dec (kr/138): "Rates missing" on the MD view's lists follows the labels beside Rates; while they are read the list waits, and a failed read says so
 {
   const ff = readFileSync('src/components/ops/SimpleBookings.tsx', 'utf8'), nv = readFileSync('src/components/kinetic/SimpleNvBookings.tsx', 'utf8')
-  if (!/found\.filter\(\(b\) => gapOf\(b\.id\)\)/.test(ff) || !/missing=\{md \?/.test(ff) || !/waitRates = \(ratesView \|\| missOn\)/.test(ff)) throw new Error('freight: Rates missing filter')
+  if (!/g\.buy \|\| g\.sell/.test(ff) || !/missing=\{md \?/.test(ff) || !/waitRates = \(ratesView \|\| missOn\)/.test(ff)) throw new Error('freight: Rates missing filter')
   if (!/missingOnly && gaps === undefined/.test(nv) || !/missingOnly && gaps === null/.test(nv)) throw new Error('NVOCC: Rates missing filter')
 }

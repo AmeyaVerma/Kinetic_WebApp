@@ -64,7 +64,7 @@ export function SimpleNvBookings() {
     if (sort === 'eta') return byEta(out.sort(no), (r) => r.b.eta)
     return out.sort(sort === 'newest' ? no : (a, b) => (day(a.b[sort]) || '9999').localeCompare(day(b.b[sort]) || '9999') || no(a, b))
   }, [all, st, show, ids, scope, q, sort])
-  const lacks = (r: Row) => !!gaps?.get(r.id)?.length, rows = missingOnly && gaps ? matched.filter(lacks) : matched
+  const lacks = (r: Row) => !!gaps?.get(r.id)?.some((x) => !/collect|terms/i.test(x)), rows = missingOnly && gaps ? matched.filter(lacks) : matched
   const rates = useCallback((r: Row) => <Link className="ops-btn no-underline" onClick={(e) => e.stopPropagation()} aria-label={`Rates for ${r.b.bookingRef}`} to={`/nvocc/${r.id}?full=1&tab=rates`}>Rates</Link>, [])
   const gap = (r: Row) => { const m = gaps?.get(r.id); return m?.length ? <span className="flex flex-wrap gap-1">{m.map((x) => <Pill key={x} tone={/collect/i.test(x) ? 'warn' : 'danger'}>{x}</Pill>)}</span> : null }
   const refOf = (r: Row) => <Link to={`/nvocc/${r.id}`} className="mono inline-flex min-h-6 items-center font-semibold text-link hover:underline">{r.b.bookingRef}</Link>
@@ -112,8 +112,13 @@ export function SimpleNvBookings() {
           <input type="search" aria-label="Search NVOCC bookings" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Booking, BL, customer, consignee, vessel or port"
             className="h-12 w-full rounded-card border border-border bg-surface pl-11 pr-4 text-[15px] text-text shadow-card placeholder:text-text-muted focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent" />
         </label>
+<<<<<<< HEAD
         <select aria-label="Sort" className="ops-input !h-12 shrink-0" value={sort} onChange={(e) => setSort(e.target.value as 'newest' | 'etd' | 'eta')}><option value="eta">POD ETA, soonest</option><option value="etd">ETD, soonest</option><option value="newest">Newest first</option></select>
         <RatesMissingButton on={missingOnly} n={gaps ? matched.filter(lacks).length : null} set={setMissingOnly} className="!h-12 max-md:w-full" />
+=======
+        <select aria-label="Sort" className="ops-input !h-12 shrink-0" value={sort} onChange={(e) => setSort(e.target.value as 'newest' | 'etd' | 'eta')}><option value="newest">Newest first</option><option value="etd">ETD, soonest</option><option value="eta">ETA, soonest</option></select>
+        <RatesMissingButton on={missingOnly} n={gaps ? matched.filter(lacks).length : null} set={setMissingOnly} className="!h-12 max-md:w-full max-md:justify-center" />
+>>>>>>> kr/138-md-menu
       </div>
       {missingOnly && gaps === null && <p className="ops-err">Which bookings miss a rate could not be read just now, so all bookings show. Reload to try again.</p>}
       {title && <p className="ops-note flex flex-wrap items-center gap-x-3 gap-y-1" data-testid="simple-scope">{ids === null && show ? 'This list could not be read just now.' : `Showing: ${title} (${rows.length})`}<button type="button" className="ops-link ml-auto min-h-6" onClick={() => setParams({}, { replace: true })}>Show all bookings</button></p>}

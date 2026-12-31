@@ -44,8 +44,8 @@ export function SimpleBookingFilters({ rows, value, onChange, onClear, missing, 
       <div className="col-span-2 flex min-w-0 gap-1.5 md:gap-2 [&>div]:min-w-0 [&>div]:flex-auto md:[&>div]:flex-none [&_.ops-btn]:max-md:w-full [&_.ops-btn]:max-md:!px-1.5 [&_.ops-btn]:max-md:!text-[13px]">
         {SIMPLE_PICKS.map((k) => <MultiPick key={k} label={LABEL[k]} options={options[k]} value={value[k]} onChange={(v) => onChange({ ...value, [k]: v })} />)}
       </div>
-      {missing && <RatesMissingButton {...missing} className="col-span-2 max-md:!h-11 md:!h-[34px]" />}
-      {n > 0 && <button type="button" className="ops-link hidden text-[12.5px] md:ml-1 md:inline" onClick={onClear}>Clear filters</button>}
+      {missing && <RatesMissingButton {...missing} className="col-span-2 max-md:!h-11 max-md:justify-center md:!h-[34px]" />}
+      {n > 0 && <button type="button" className="ops-link text-[12.5px] max-md:!hidden md:ml-1" onClick={onClear}>Clear filters</button>}
     </div>
   )
 }
