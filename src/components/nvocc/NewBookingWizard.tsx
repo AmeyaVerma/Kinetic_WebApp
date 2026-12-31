@@ -1,3 +1,5 @@
+import { useStack } from '../ui/useTouches'
+import { callMissing } from '../../lib/touches'
 import { cloneElement, isValidElement, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { toNewLine, useStepFocus } from '../ui/useStepFocus'
 import { Link } from 'react-router-dom'
@@ -270,7 +272,7 @@ export function NewBookingWizard({ open, onClose, onCreated, draft, fromEnquiry,
             <button type="button" className="bk-btn bk-btn-ghost" disabled={busy} onClick={() => void saveDraft()}>Save draft</button>
             {step > 0 && <button type="button" className="bk-btn" disabled={busy} onClick={() => go(step - 1)}>Back</button>}
             {step < steps.length - 1
-              ? <button type="button" className="bk-btn bk-btn-primary" disabled={stepNeeded.length > 0} onClick={() => go(step + 1)}>Next</button>
+              ? <button type="button" className="bk-btn bk-btn-primary" aria-disabled={stepNeeded.length > 0} onClick={(e) => (stepNeeded.length ? callMissing(e.currentTarget, stepNeeded) : go(step + 1))}>Next</button>
               : <button type="button" className="bk-btn bk-btn-primary" disabled={allNeeded.length > 0 || busy} onClick={() => void confirm()}>{busy ? 'Saving' : 'Confirm booking'}</button>}
           </div>
         </div>
@@ -476,6 +478,8 @@ function ContainersStep({ form, set, free, msds, setMsds }: { form: NvForm; set:
   const problems = boxLineProblems(lines)
   const total = lines.reduce((s, l) => s + (wholeNumber(l.count) ?? 0), 0)
   const heavy = averageDoubt(form.grossWeight, total, new Set(lines.map((l) => l.type.trim())).size === 1 ? lines[0].type : null)
+  const pile = useRef<HTMLDivElement>(null)
+  useStack(pile, total)
   const dupe = (i: number) => !!lines[i].type.trim() && lines.findIndex((l) => l.type.trim() === lines[i].type.trim()) !== i
   return (
     <>
@@ -484,9 +488,9 @@ function ContainersStep({ form, set, free, msds, setMsds }: { form: NvForm; set:
           <p className="bk-label">Containers * <span className="bk-caption">(one line per type: how many x type)</span></p>
           {lines.map((l, i) => (
             <div key={i} className="flex flex-wrap items-center gap-2">
-              <CountBox className="bk-input w-20" value={l.count} max={999} allowEmpty onChange={(v) => upd(i, { count: v })} />
+              <CountBox className="bk-input bk-mono !h-[42px] !w-16 shrink-0 text-center" value={l.count} max={999} allowEmpty onChange={(v) => upd(i, { count: v })} />
               <span className="bk-caption">x</span>
-              <div className="w-48">
+              <div className="min-w-[8rem] max-w-[12rem] flex-1">
                 <MasterPicker master="container_type" value={l.type} onPick={(p) => upd(i, { type: p.name })} onClear={() => upd(i, { type: '' })} placeholder="20GP, 40HC" />
               </div>
               <button type="button" className="bk-btn bk-btn-ghost bk-btn-sm" aria-label="Remove this line" title="Remove this line" onClick={() => set('boxes', lines.filter((_, j) => j !== i))}><Trash2 size={13} aria-hidden="true" /></button>
@@ -494,7 +498,7 @@ function ContainersStep({ form, set, free, msds, setMsds }: { form: NvForm; set:
               {l.count !== '' && (wholeNumber(l.count) ?? 0) < 1 && <span className="bk-danger text-[11px]">At least 1.</span>}
             </div>
           ))}
-          <div className="flex flex-wrap items-center gap-3">
+          <div ref={pile} className="flex flex-wrap items-center gap-3">
             <button type="button" className="bk-btn bk-btn-sm" onClick={(e) => { set('boxes', [...lines, { type: '', count: '1' }]); toNewLine(e, 'How many containers of this type') }}>
               <Plus size={12} aria-hidden="true" /> {lines.length ? 'Add another type' : 'Add containers'}
             </button>
@@ -562,8 +566,8 @@ function RatesStep({ form, set, kinetic }: { form: NvForm; set: SetFn; kinetic: 
             <div className="min-w-[14rem] flex-1">
               <ItemPickField value={c.name} placeholder="Search charge item" onPick={(it) => upd(i, { itemId: it.id, name: it.name, amount: c.amount || (Number(it.default_rate) ? String(it.default_rate) : '') })} />
             </div>
-            <input className="bk-input w-32 text-right" inputMode="decimal" aria-label="Amount" placeholder="Amount" value={c.amount} onChange={(e) => upd(i, { amount: e.target.value.replace(/[^0-9.]/g, '') })} />
-            <select className="bk-input w-24" aria-label="Currency" value={c.currency} onChange={(e) => upd(i, { currency: e.target.value as 'USD' | 'INR' })}><option>USD</option><option>INR</option></select>
+            <input className="bk-input !w-32 text-right" inputMode="decimal" aria-label="Amount" placeholder="Amount" value={c.amount} onChange={(e) => upd(i, { amount: e.target.value.replace(/[^0-9.]/g, '') })} />
+            <select className="bk-input !w-24" aria-label="Currency" value={c.currency} onChange={(e) => upd(i, { currency: e.target.value as 'USD' | 'INR' })}><option>USD</option><option>INR</option></select>
             <button type="button" className="bk-btn bk-btn-ghost bk-btn-sm" aria-label="Remove this charge" onClick={() => set('charges', lines.filter((_, j) => j !== i))}><Trash2 size={13} aria-hidden="true" /></button>
           </div>
         ))}

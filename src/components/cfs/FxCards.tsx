@@ -1,3 +1,4 @@
+import { AllDoneShip } from '../ui/doneMotion'
 import type { CSSProperties, ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { InHero } from '../ui/heroSlot'
@@ -110,7 +111,7 @@ export interface TodoItem { key: string; title: string; note?: ReactNode; n: num
 /** To-do list: a dot, what it is, a short line, the count and a button that opens it. Rows with nothing to do are left out. */
 export function FxTodo({ items, empty = 'Nothing needs you right now.' }: { items: TodoItem[]; empty?: string }) {
   const live = items.filter((i) => i.n > 0)
-  if (!live.length) return <p className="fxc-empty">{empty}</p>
+  if (!live.length) return <AllDoneShip bare still words={empty} />
   return (
     <div className="fxc-todo">
       {live.map((i) => (

@@ -1,3 +1,4 @@
+import { bounceStep } from '../../lib/touches'
 import { Link } from 'react-router-dom'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { blankStandIns } from '../../lib/containerSlots'
@@ -251,6 +252,7 @@ export function LifecycleView({ shipment: f, openPhase = null, onPhaseOpened, op
     await after()
     focusNextStep(`lc-step-${s.id}`)
     if (motionOn()) replay(document.getElementById(`lc-step-${s.id}`), 'm-done-flash', 1300)
+    bounceStep(`lc-step-${s.id}`, 0)
     if (!s.is_closing) {
       useUndo.getState().offer(`${cleanStepName(s.name)} done.`, async () => {
         const r = await supabase.rpc('undo_ff_tick', { p_ff: f.dbId, p_step: s.id })

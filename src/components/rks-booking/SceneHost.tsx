@@ -4,7 +4,7 @@ import { MTick } from '../ui/motionKit'
 import '../ui/shippingScene.css'
 import './scenes.css'
 
-const LIFE = 1400
+const LIFE = 1400, DO_LIFE = 2100 // the lock opens first, then the truck goes
 const MOST = 8
 
 /** One small card over the page for 1.4 s. It takes no clicks and is hidden from screen readers: the page's own message says what was saved. */
@@ -12,11 +12,11 @@ export function SceneHost() {
   const { scene, at } = useScenes()
   useEffect(() => {
     if (!scene) return
-    const t = window.setTimeout(() => useScenes.setState({ scene: null }), LIFE)
+    const t = window.setTimeout(() => useScenes.setState({ scene: null }), scene.kind === 'do' ? DO_LIFE : LIFE)
     return () => window.clearTimeout(t)
   }, [scene, at])
   if (!scene) return null
-  return <div key={at} className="scn" aria-hidden="true" data-testid="scene">{scene.kind === 'do' ? <DoOut /> : <Empties s={scene} />}</div>
+  return <div key={at} className={`scn ${scene.kind === 'do' ? 'scn-do' : ''}`} aria-hidden="true" data-testid="scene">{scene.kind === 'do' ? <DoOut /> : <Empties s={scene} />}</div>
 }
 
 const ribs = (x: number, y: number, w: number, h: number) => Array.from({ length: Math.floor(w / 6) - 1 }, (_, i) => x + ((i + 1) * w) / Math.floor(w / 6)).map((r) => <line key={r} x1={r} x2={r} y1={y + 2} y2={y + h - 2} className="ss-rib" />)
@@ -32,6 +32,7 @@ function DoOut() {
         <g className="scn-truck">
           <g>
             <rect x="50" y="34" width="64" height="30" rx="1.5" className="ss-c0" />{ribs(50, 34, 64, 30)}
+            <g className="scn-lock"><path d="M75 47 V41 Q75 33 82 33 Q89 33 89 41 V47" className="scn-shackle" /><rect x="70" y="46" width="24" height="17" rx="4" className="ss-c1" /><circle cx="82" cy="53" r="2.4" fill="#fff" /><rect x="81" y="53.5" width="2" height="5" rx="1" fill="#fff" /></g>
             <rect x="48" y="65" width="100" height="4.5" rx="1.5" className="ss-hull" />
             <path d="M119 69 V44 Q119 40 123 40 H136 Q139 40 141 43 L149 55 Q151 58 151 61 V69 Z" className="ss-hull" />
             <path d="M127 45 H135 L142 56 H127 Z" className="ss-window" />

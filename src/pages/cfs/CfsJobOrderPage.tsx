@@ -1,3 +1,4 @@
+import { useFlip, useFull, useStack } from '../../components/ui/useTouches'
 import { stopAtBadDate } from '../../lib/badDate'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
@@ -423,11 +424,16 @@ export function CfsJobOrderPage() {
     toast(`${got.length} container number(s) added`)
   }
 
+  const stageChip = useRef<HTMLSpanElement>(null), papers = useRef<HTMLDivElement>(null)
+  useFlip(stageChip, jo ? stageOf(jo, cs) : null, jo?.id)
+  useFull(papers, jo && tab === 'documents' ? { done: [jo.doc_boe, jo.doc_duty, jo.doc_do, jo.doc_ooc].filter(Boolean).length, of: 4 } : null, 'Every delivery paper is in', jo?.id)
+  const pile = useRef<HTMLDivElement>(null)
+  useStack(pile, filled.length, loaded && (isNew || tab === 'containers'))
   if (!loaded) return <p className="text-sm text-mut">Loading…</p>
   const stage = jo ? stageOf(jo, cs) : 'Draft'
   const cancelled = !!(jo as (JobOrder & { cancelled_at?: string | null }) | null)?.cancelled_at
   const docUse = can('cfs.docs.use') && !!jo && !jo.closed && !cancelled
-  const tick = async (k: DocFlag, v: boolean) => { if (!jo) return; const e = await tickDoc(jo, k, v); setErr(e); if (!e) await load() }
+  const tick = async (k: DocFlag, v: boolean) => { if (!jo) return; const e = await tickDoc(jo, k, v); setErr(e); if (!e) { if (k === 'doc_do' && v) playMoment('unlocked', 'Delivery order is in', jo.jo_no); await load() } }
   const canFile = !locked && !cancelled && can('cfs.jo.use')
   const kind: MailKind = mailKindOf({ source, jo_type: (jo?.jo_type ?? (source === 'EDI' ? 'Enbloc' : f.jo_type)) as JobOrder['jo_type'] })
   const lateDays = sum.current?.late && sum.current.planned ? daysBetween(sum.current.planned, todayIso()) : null
@@ -457,7 +463,7 @@ export function CfsJobOrderPage() {
             {/* UI review (Ameya, 21 Dec): the job order number is already the page title in the band above, so this card no longer repeats it */}
             <div className="flex flex-wrap items-center gap-2">
               <BackLink to="/cfs/job-orders" className="mr-1 text-[13px] text-mut hover:underline">← Job orders</BackLink>
-              {jo && <Chip tone={cancelled ? 'gray' : jo.hold ? 'amber' : stageTone(stage)}>{cancelled ? 'Cancelled' : jo.hold ? 'On hold' : jo.status === 'draft' ? 'Draft' : stage}</Chip>}
+              {jo && <span ref={stageChip} className="inline-flex"><Chip tone={cancelled ? 'gray' : jo.hold ? 'amber' : stageTone(stage)}>{cancelled ? 'Cancelled' : jo.hold ? 'On hold' : jo.status === 'draft' ? 'Draft' : stage}</Chip></span>}
               {jo && <Chip tone="blue" dot={false}>{jo.jo_type}</Chip>}
               {f.partner_code && <Chip dot={false}>{f.partner_code} CFS</Chip>}
             </div>
@@ -554,7 +560,7 @@ export function CfsJobOrderPage() {
                 </tbody>
               </table>
             </div>
-            {!locked && <div className="flex flex-wrap items-center gap-2 border-t border-line p-3"><Button variant="secondary" size="sm" onClick={() => setRows((p) => [...p, emptyRow()])}>+ Add container</Button>
+            {!locked && <div ref={pile} className="flex flex-wrap items-center gap-2 border-t border-line p-3"><Button variant="secondary" size="sm" onClick={() => setRows((p) => [...p, emptyRow()])}>+ Add container</Button>
               <Button variant="secondary" size="sm" onClick={() => { void navigator.clipboard?.readText().then(pasteIn).catch(() => { const t = window.prompt('Paste container numbers (any separator)'); if (t) pasteIn(t) }) }}>Paste numbers</Button>
               <span className="text-[12px] text-mut">Paste a list from a mail or Excel; each number gets the check-digit test.</span></div>}
           </Card>
@@ -579,7 +585,7 @@ export function CfsJobOrderPage() {
 
         {jo && tab === 'documents' && (
           <div className="g12-66 grid items-start">
-            <Card title="Delivery documents">
+            <div ref={papers} className="rounded-card"><Card title="Delivery documents">
               {reading ? <Note tone="blue">{reading}</Note> : null}
               <ul className="text-[13.5px]">
                 {([['BL copy', 'BL', 'doc_bl'], ...(jo.source === 'EDI' ? [['EDI or IGM file', 'EDI', null]] : []), ['Bill of Entry', 'Bill of Entry', 'doc_boe'], ['Duty paid', 'Duty paid', 'doc_duty'], ['Delivery order', 'Delivery order', 'doc_do'], ['Out of charge', 'Out of charge', 'doc_ooc']] as [string, string, DocFlag | null][]).map(([l, k, flag]) => {
@@ -593,7 +599,7 @@ export function CfsJobOrderPage() {
                 })}
               </ul>
               <p className="mt-3 text-[12.5px] text-mut">The same ticks, numbers and dates as on CFS OUT. Uploading a paper ticks it.</p>
-            </Card>
+            </Card></div>
             <div className="space-y-4"><JoCustoms rows={cs.map((c) => ({ c, jo }))} locked={jo.closed || cancelled} reload={() => void load()} />
             <Card title="Other files" right={`${files.filter(otherFile).length}`}>
               <ul className="mb-4 text-[13.5px]">{files.filter(otherFile).map((x) => <li key={x.id} className="flex items-center justify-between gap-3 border-b border-line py-2.5 last:border-0"><span className="min-w-0 flex-1"><span className="block break-words text-ink">{x.kind}</span><FileLink x={x} onOpen={openFile} /></span><span className="text-[12px] text-mut">{fmtDate(x.at)}</span></li>)}{!files.some(otherFile) && <li className="text-mut">No other files yet.</li>}</ul>

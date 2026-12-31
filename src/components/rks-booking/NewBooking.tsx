@@ -1,3 +1,5 @@
+import { useStack } from '../ui/useTouches'
+import { callMissing } from '../../lib/touches'
 import { OldFormNote, checkVersion } from '../../lib/appVersion'
 import { groupInOrder, mixSummary } from '../../lib/containerLabel'
 import { cloneElement, isValidElement, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
@@ -168,6 +170,8 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
   const sea = form.mode.startsWith('Sea')
   const fcl = form.mode === 'Sea FCL'
   const heavy = averageDoubt(form.grossWeight, form.cons.length, new Set(form.cons.map((x) => x.type.trim())).size === 1 ? form.cons[0].type : null)
+  const pile = useRef<HTMLDivElement>(null)
+  useStack(pile, form.cons.length, name === 'Containers')
   const portMaster = form.mode === 'Air' ? 'air_port' : 'sea_port'
   const podIsPol = same(form.loading, form.destination)
   // Ameya 20 Dec: the voyage comes from the vessel's voyages in master data, or is added in a pop-up; its dates fill ETD and ETA
@@ -369,7 +373,7 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
             {(draftId || savedAt || dirty.current) && <button type="button" className="bk-btn bk-btn-ghost" disabled={busy} onClick={() => void discard()}>Discard draft</button>}
             {step > 0 && <button type="button" className="bk-btn" onClick={() => go(step - 1)}>Back</button>}
             {step < steps.length - 1
-              ? <button type="button" className="bk-btn bk-btn-primary" disabled={stepNeeded.length > 0} onClick={() => go(step + 1)}>Next</button>
+              ? <button type="button" className="bk-btn bk-btn-primary" aria-disabled={stepNeeded.length > 0} onClick={(e) => (stepNeeded.length ? callMissing(e.currentTarget, stepNeeded) : go(step + 1))}>Next</button>
               : <button type="button" className="bk-btn bk-btn-primary" disabled={allNeeded.length > 0 || busy} onClick={() => void confirm()}>{busy ? 'Saving' : 'Confirm booking'}</button>}
           </div>
         </div>
@@ -509,14 +513,14 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
                       <p className="bk-label">Containers *</p>
                       {conGroups(form.cons).map((g, gi) => (
                         <div key={gi} className="flex flex-wrap items-center gap-2">
-                          <CountBox className="bk-input bk-mono w-20" value={String(g.n)} max={99}
+                          <CountBox className="bk-input bk-mono !h-[42px] !w-16 shrink-0 text-center" value={String(g.n)} max={99}
                             onChange={(v) => set('cons', fromGroups(form.cons, conGroups(form.cons).map((x, j) => (j === gi ? { ...x, n: Number(v) } : x))))} />
                           <span className="bk-caption">×</span>
-                          <div className="w-48"><MasterPicker master="container_type" value={g.type} onPick={(p) => set('cons', fromGroups(form.cons, conGroups(form.cons).map((x, j) => (j === gi ? { ...x, type: p.name } : x))))} onClear={() => set('cons', fromGroups(form.cons, conGroups(form.cons).map((x, j) => (j === gi ? { ...x, type: '' } : x))))} placeholder="20GP, 40HC" /></div>
+                          <div className="min-w-[8rem] max-w-[12rem] flex-1"><MasterPicker master="container_type" value={g.type} onPick={(p) => set('cons', fromGroups(form.cons, conGroups(form.cons).map((x, j) => (j === gi ? { ...x, type: p.name } : x))))} onClear={() => set('cons', fromGroups(form.cons, conGroups(form.cons).map((x, j) => (j === gi ? { ...x, type: '' } : x))))} placeholder="20GP, 40HC" /></div>
                           <button type="button" className="bk-btn bk-btn-ghost bk-btn-sm" aria-label="Remove this type" title="Remove these containers" onClick={() => set('cons', fromGroups(form.cons, conGroups(form.cons).filter((_, j) => j !== gi)))}><Trash2 size={13} aria-hidden="true" /></button>
                         </div>
                       ))}
-                      <div className="flex flex-wrap items-center gap-3">
+                      <div ref={pile} className="flex flex-wrap items-center gap-3">
                         <button type="button" className="bk-btn bk-btn-secondary bk-btn-sm" onClick={(e) => { set('cons', [...form.cons, { type: '', no: '' }]); toNewLine(e, 'How many containers of this type') }}>{form.cons.length ? 'Add another type' : 'Add containers'}</button>
                         {form.cons.length > 0 && <span className="bk-caption">{form.cons.length} container{form.cons.length === 1 ? '' : 's'}: {mixSummary(groupInOrder(form.cons.map((c) => c.type)))}</span>}
                       </div>

@@ -1,3 +1,4 @@
+import { sailOff } from '../../lib/touches'
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabaseClient'
@@ -40,6 +41,9 @@ export function KlCloseList({ only }: { only?: Set<string> }) {
     if (error) { setMsg({ t: error.message, bad: true }); return }
     const r = data as { closed: number; left: { ref: string; why: string }[] }
     setMsg({ t: `${say(r.closed)} closed.${r.left.length ? ` Not closed: ${r.left.map((x) => `${x.ref} (${x.why.replace(/^(Before closing: |This booking cannot close yet: )/, '').replace(/ Write a note.*$/, '')})`).join('; ')}` : ''}`, bad: r.left.length > 0 })
+    // the closed ones sail off the list, then it is read again
+    const left = new Set(r.left.map((x) => x.ref))
+    await sailOff([...document.querySelectorAll<HTMLElement>('[data-testid="kl-close-list"] li[data-close]')].filter((li) => ticked.has(li.dataset.close!) && !left.has(li.dataset.ref!)))
     setTicked(new Set()); if (!r.left.length) setNote(''); bump()
   }
   return (
@@ -62,7 +66,7 @@ export function KlCloseList({ only }: { only?: Set<string> }) {
       <ul className="divide-y divide-border border-t border-border">
         {able.length > 1 && <li className="px-5 py-2"><label className="inline-flex min-h-10 cursor-pointer items-center gap-3 text-[13px] text-text"><input type="checkbox" className="!h-6 !w-6 accent-primary" checked={able.every((r) => ticked.has(r.booking_id))} onChange={(e) => setTicked(e.target.checked ? new Set(able.map((r) => r.booking_id)) : new Set())} />Tick all {able.length} that may be closed</label></li>}
         {list.map((r) => (
-          <li key={r.booking_id} className="flex items-start gap-3 px-5 py-2.5 text-[13px]">
+          <li key={r.booking_id} data-close={r.booking_id} data-ref={r.booking_ref} className="flex items-start gap-3 px-5 py-2.5 text-[13px]">
             {r.kind === 'NVOCC' ? <input type="checkbox" className="mt-0.5 !h-6 !w-6 shrink-0 accent-primary disabled:opacity-40" disabled={r.blockers.length > 0} aria-label={`Tick ${r.booking_ref}`} checked={ticked.has(r.booking_id)} onChange={() => setTicked((t) => { const s = new Set(t); if (s.has(r.booking_id)) s.delete(r.booking_id); else s.add(r.booking_id); return s })} /> : <span className="w-6 shrink-0" />}
             <span className="min-w-0 flex-1">
               <Link className="inline-flex min-h-6 items-center font-semibold text-accent hover:underline max-md:min-h-10" to={r.kind === 'NVOCC' ? `/mnr-tracking/nvocc/${r.booking_id}` : `/freight/${r.booking_id}`}>{r.booking_ref}</Link>

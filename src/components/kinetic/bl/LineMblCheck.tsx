@@ -1,3 +1,4 @@
+import { useMelts } from '../../ui/useTouches'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { supabase } from '../../../lib/supabaseClient'
 import { useFeature } from '../../../lib/features'
@@ -50,10 +51,12 @@ export function LineMblCheck({ booking, canWrite }: { booking: Booking; canWrite
     setBusy(false)
   }, [booking.shippingLine, booking.mblNo, booking.direction, load])
   useEffect(() => { void load().then((x) => { if (x?.file && !x.kept && canWrite && tried.current !== x.file.id) { tried.current = x.file.id; void check(x.file, null) } }) }, [load, canWrite, check])
+  const row = useRef<HTMLDivElement>(null)
+  useMelts(row, kept && !busy ? kept.results.filter((r) => r.status === 'differs').map((r) => r.label) : null, id)
   if (!on || !doc) return null
   const wrong = kept?.results.filter((r) => r.status === 'differs') ?? [], unread = kept?.results.filter((r) => r.status === 'unreadable') ?? []
   const text = err || (busy ? 'Reading the MBL…' : !kept ? 'Not checked yet' : wrong.length ? `${wrong.length === 1 ? 'One thing differs' : `${wrong.length} things differ`}. ${wrong.map(say).join('. ')}.`
     : unread.length ? `Nothing differs. Could not be read, please look: ${unread.map((r) => r.label).join(', ')}.` : 'Agrees with our House BLs')
-  return <CheckRow id="line-mbl" mark={kept && !wrong.length && !unread.length && !err ? 'ok' : 'note'} fold={false} title="The line's MBL" text={text}
-    action={canWrite && !busy ? <button type="button" className="blm-btn" aria-label="Check the line's MBL again" onClick={() => void check(doc, kept)}>{kept ? 'Check again' : 'Check'}</button> : undefined} />
+  return <div ref={row}><CheckRow id="line-mbl" mark={kept && !wrong.length && !unread.length && !err ? 'ok' : 'note'} fold={false} title="The line's MBL" text={text}
+    action={canWrite && !busy ? <button type="button" className="blm-btn" aria-label="Check the line's MBL again" onClick={() => void check(doc, kept)}>{kept ? 'Check again' : 'Check'}</button> : undefined} /></div>
 }

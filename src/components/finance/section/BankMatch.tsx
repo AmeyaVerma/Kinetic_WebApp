@@ -1,3 +1,4 @@
+import { DepositFromBank, useDepositRights } from '../../deposits/Deposits'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Check, Link2, Search, Sparkles, X } from 'lucide-react'
@@ -65,13 +66,14 @@ export function BankMatchPanel({ line, m, isAdmin, onClose, onChanged, several, 
   const left = m ? Number(m.left) : line.amount
   const links = m?.links ?? []
   const sugs = m?.suggestions ?? []
+  const depositRights = useDepositRights(), mayDeposit = (line.currency || 'INR') === 'INR' && (isIn ? depositRights.add : depositRights.back)
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const [stopped, setStopped] = useState<{ text: string; ask: '' | 'anyone' | 'admin'; go: (reason: string) => Promise<void> } | null>(null) // SQL 3302: another payer; a reason passes it
   const [stamping, setStamping] = useState(false) // Several: the rows just paid are being stamped
   const [removing, setRemoving] = useState<string | null>(null)
   const [why, setWhy] = useState('')
   const [amounts, setAmounts] = useState<Record<string, string>>({})
-  const [mode, setMode] = useState<'invoice' | 'several' | 'booking'>(several ? 'several' : isIn ? 'invoice' : 'booking')
+  const [mode, setMode] = useState<'invoice' | 'several' | 'booking' | 'deposit'>(several ? 'several' : isIn ? 'invoice' : 'booking')
   const [q, setQ] = useState('')
   const [invHits, setInvHits] = useState<InvoiceHit[]>([])
   const [bookHits, setBookHits] = useState<BookingHit[]>([])
@@ -90,7 +92,7 @@ export function BankMatchPanel({ line, m, isAdmin, onClose, onChanged, several, 
   // search by hand (after a short pause)
   useEffect(() => {
     const term = q.trim()
-    if (term.length < 2 || mode === 'several') { setInvHits([]); setBookHits([]); return }
+    if (term.length < 2 || mode === 'several' || mode === 'deposit') { setInvHits([]); setBookHits([]); return }
     let live = true
     const t = window.setTimeout(() => {
       if (mode === 'invoice') {
@@ -186,7 +188,8 @@ export function BankMatchPanel({ line, m, isAdmin, onClose, onChanged, several, 
                         <Button size="sm" disabled={!why.trim()} onClick={() => remove(l)}>{l.kind === 'receipt' && !l.paid_before ? 'Remove and void payment' : 'Remove'}</Button>
                         <Button size="sm" variant="ghost" onClick={() => { setRemoving(null); setWhy('') }}>Keep</Button>
                       </div>
-                    ) : (l.kind !== 'receipt' || l.paid_before || isAdmin) ? (
+                    ) : l.kind === 'deposit' || l.kind === 'deposit_back' ? <p className="mt-1.5 text-[11px] text-text-muted">To take it off, void it under Finance, Security deposits.</p>
+                    : (l.kind !== 'receipt' || l.paid_before || isAdmin) ? (
                       <button className="mt-1.5 text-[11.5px] font-medium text-danger hover:underline" onClick={() => { setRemoving(l.id); setWhy('') }} data-testid="bank-match-remove">Remove this match</button>
                     ) : <p className="mt-1.5 text-[11px] text-text-muted">This match recorded a payment; an Admin can remove it (the payment is voided with it).</p>}
                     <HistoryFold table="bank_txn_links" recordId={l.id} className="mt-1.5" />
@@ -231,14 +234,15 @@ export function BankMatchPanel({ line, m, isAdmin, onClose, onChanged, several, 
               <h4 className="mb-2 text-[12px] font-semibold uppercase tracking-wide text-text-muted">Match by hand</h4>
               {(
                 <div className="mb-3 inline-flex rounded-full border border-border bg-surface-head p-0.5 text-[12px]" role="group" aria-label="Match to">
-                  {(isIn ? [['invoice', 'One invoice'], ['several', 'Several invoices'], ['booking', 'A booking (no invoice yet)']] as const : [['booking', 'One bill or booking'], ['several', 'Several bills']] as const).map(([v, l]) => (
+                  {(isIn ? [['invoice', 'One invoice'], ['several', 'Several invoices'], ['booking', 'A booking (no invoice yet)'], ...(mayDeposit ? [['deposit', 'Security deposit'] as const] : [])] as const : [['booking', 'One bill or booking'], ['several', 'Several bills'], ...(mayDeposit ? [['deposit', 'Deposit given back'] as const] : [])] as const).map(([v, l]) => (
                     <button key={v} type="button" aria-pressed={mode === v} onClick={() => { setMode(v); setQ(''); setPick(null) }}
                       className={`h-7 rounded-full px-3 font-medium ${mode === v ? 'bg-surface text-text shadow-sm' : 'text-text-muted hover:text-text'}`}>{l}</button>
                   ))}
                 </div>
               )}
               {mode === 'several' && <BankSeveral txnId={line.txn_id} isIn={isIn} isAdmin={isAdmin} currency={line.currency || 'INR'} left={left} preTick={preTick} onSaved={(t) => done(t)} onStamping={setStamping} />}
-              {mode !== 'several' && <label className="relative flex items-center">
+              {mode === 'deposit' && <DepositFromBank txn={line.txn_id} isIn={isIn} left={left} onDone={done} onError={(t) => setMsg({ ok: false, text: t })} />}
+              {mode !== 'several' && mode !== 'deposit' && <label className="relative flex items-center">
                 <Search size={14} className="pointer-events-none absolute left-2.5 text-text-muted" aria-hidden="true" />
                 <input type="search" className={`${input} w-full pl-8`} value={q} onChange={(e) => { setQ(e.target.value); setPick(null) }} data-testid="bank-match-search"
                   placeholder={mode === 'invoice' ? 'Invoice no., customer, booking no. or HBL' : 'Booking no., HBL or MBL'} />

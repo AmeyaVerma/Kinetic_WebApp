@@ -32,3 +32,11 @@ html.reduce-motion .scn { display: none; }
 /* Kinetic: the same scenes in its own colours */
 html[data-tenant='kinetic'] .scn { --ss-0: #0F766E; --ss-hull: #0B3B3A; --ss-window: #BDEBE3; }
 html[data-tenant='kinetic'].dark .scn { --ss-0: #4FD1C1; --ss-hull: #DDF5F1; --ss-window: #17403D; }
+
+/* kr/133: the released DO opens the lock on the box, and only then the bar goes up */
+.scn-do { animation: scn-in 160ms ease-out both, scn-out 160ms ease-in 1940ms forwards; }
+.scn-shackle { fill: none; stroke: var(--ss-hull); stroke-width: 3.6; stroke-linecap: round; transform-box: fill-box; transform-origin: right bottom; animation: scn-shackle 320ms cubic-bezier(0.3, 1.5, 0.5, 1) 260ms both; }
+.scn-lock { transform-box: fill-box; transform-origin: center; animation: scn-lock 280ms ease-in 680ms both; }
+.scn-do .scn-bar { animation-delay: 840ms; } .scn-do .scn-truck { animation-delay: 1080ms; }
+@keyframes scn-shackle { from { transform: none } to { transform: translateY(-5px) rotate(26deg) } }
+@keyframes scn-lock { from { opacity: 1; transform: none } to { opacity: 0; transform: translateY(18px) rotate(12deg) } }

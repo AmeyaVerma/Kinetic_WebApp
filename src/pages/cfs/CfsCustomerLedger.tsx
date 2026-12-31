@@ -1,8 +1,10 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Card, Chip, ErrorLine, ExportBar, Input, Table, Td, Tr } from '../../components/cfs/ui'
 import { FxPdfButtons, useFedrexCompany } from '../../components/cfs/FxPdf'
 import { useBackState } from '../../lib/backState'
+import { supabase } from '../../lib/supabaseClient'
+import type { Advance, AdvLeft } from '../../lib/cfs/advances'
 import { fmtDate, inr, todayIso, useRows } from '../../lib/cfs/core'
 import { customerLedger, type FxEntry, type LAdv, type LInv, type LNote, type LRc } from '../../lib/cfs/customerLedger'
 import { fedrexLedgerDoc } from '../../lib/cfs/fedrexDoc'
@@ -35,6 +37,7 @@ export function CustomerLedger({ id, name, gstin }: { id: string; name: string; 
         {box('Credit free to use', credit, `${parts.join(', ') || 'none'}${c.proforma ? `. Besides that, ₹ ${inr(c.proforma)} is paid on proformas` : ''}`, credit ? 'text-ok' : '')}
         {box(c.net > 0 ? 'Still to receive' : 'Net credit', Math.abs(c.net), c.net > 0 ? 'after all money we hold' : c.net < 0 ? 'in the customer’s favour, proforma payments included' : 'nothing either way')}
       </div>
+      <DepositsOf ids={ids} />
       <div className="mb-3 flex flex-wrap items-end gap-3 text-[13px]">
         <label className="text-mut">From <Input type="date" value={from} max={to} onChange={(e) => e.target.value && setFrom(e.target.value)} /></label>
         <label className="text-mut">To <Input type="date" value={to} min={from} onChange={(e) => e.target.value && setTo(e.target.value)} /></label>
@@ -48,5 +51,21 @@ export function CustomerLedger({ id, name, gstin }: { id: string; name: string; 
         </Table>
       </Card>
     </>
+  )
+}
+
+/** The customer's security deposits with their job order (SQL 4073); nothing is shown while there is none. They are used on an invoice or given back under Sales invoices, Advances. */
+function DepositsOf({ ids }: { ids: string[] }) {
+  const own = { build: (q: any) => q.in('customer_id', ids).eq('kind', 'deposit').is('voided_at', null), deps: [ids.join()], order: 'received_on', limit: 1000 } // eslint-disable-line @typescript-eslint/no-explicit-any
+  const dep = useRows<Advance>('cfs_advances', own), jobs = useRows<{ id: string; jo_no: string | null }>('cfs_job_orders', { select: 'id, jo_no', limit: 10000 })
+  const [left, setLeft] = useState<AdvLeft[]>([])
+  useEffect(() => { let live = true; void supabase.rpc('cfs_advances_left').then(({ data }) => { if (live) setLeft((data as AdvLeft[] | null) ?? []) }); return () => { live = false } }, [])
+  if (!dep.rows.length) return null
+  const rest = (a: Advance) => Number(left.find((x) => x.id === a.id)?.left_amount ?? 0)
+  return (
+    <div className="mb-4"><Card title="Security deposits" right={`₹ ${inr(dep.rows.reduce((s, a) => s + rest(a), 0))} with us`} pad={false}>
+      <Table head={['Number', 'Job order', 'Received', 'UTR / reference', 'Amount', 'With us']} empty="None.">
+        {dep.rows.map((a) => <Tr key={a.id}><Td bold>{a.adv_no}</Td><Td>{a.job_order_id ? <Link className="text-acc hover:underline" to={`/cfs/job-orders/${a.job_order_id}`}>{jobs.rows.find((j) => j.id === a.job_order_id)?.jo_no ?? 'Job order'}</Link> : ''}</Td><Td>{fmtDate(a.received_on)}</Td><Td mono>{a.reference}</Td><Td right>{inr(Number(a.amount))}</Td><Td right bold>{inr(rest(a))}</Td></Tr>)}
+      </Table></Card></div>
   )
 }

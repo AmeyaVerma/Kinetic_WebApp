@@ -1,3 +1,4 @@
+import { useMelts } from '../ui/useTouches'
 import { OdexHblCard } from '../ff/OdexHbl'
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { Lock } from 'lucide-react'
@@ -213,6 +214,8 @@ function SiHblCheck({ shipment: f, files, onChanged }: { shipment: FfShipment; f
     : ''
   // W3: the customer's answer to the HBL draft on the portal (0650). undefined = loading, null = 0650 not applied
   const [reviews, setReviews] = useState<HblDraftReview[] | null | undefined>(undefined)
+  const cmp = useRef<HTMLTableSectionElement>(null)
+  useMelts(cmp, vals && !vals.unread ? diffs : null, f.dbId ?? '')
   const loadReviews = useCallback(async () => { if (f.dbId) setReviews(await listHblDraftReviews(f.dbId)) }, [f.dbId])
   useEffect(() => { void loadReviews() }, [loadReviews, draft?.id, draft?.visible_to_portal])
   const current = draft && reviews ? reviews.find((r) => r.doc_file_id === draft.id && r.status !== 'Withdrawn') : undefined
@@ -241,7 +244,7 @@ function SiHblCheck({ shipment: f, files, onChanged }: { shipment: FfShipment; f
           <div className="overflow-x-auto">
             <table className="bk-table phone-cards cmp-cards min-w-[36rem]" style={{ '--says-a': `"${label} says"` } as CSSProperties}>
               <thead><tr><th>Field</th><th>{label} says</th><th>HBL draft says</th><th aria-label="Result" /></tr></thead>
-              <tbody>
+              <tbody ref={cmp}>
                 {COMPARE_FIELDS.map((k) => {
                   const bad = diffs.includes(k)
                   return (

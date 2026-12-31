@@ -20,6 +20,21 @@ const Gate = ({ x }: { x: number }) => (
 const Ground = () => <rect x="0" y="100" width="320" height="30" className="mo-ground" />
 
 const SCENES: Record<MomentKind, ReactNode> = {
+  // kr/133: the paper folds itself into a ship and sails off to who approves it
+  sent: (
+    <>
+      <g className="mo-fold"><rect x="116" y="8" width="88" height="86" rx="4" className="mo-paper mo-line" />{[24, 36, 48, 60].map((y) => <rect key={y} x="130" y={y} width={y === 24 ? 34 : 60} height="4" rx="2" className="mo-c0" />)}</g>
+      <g className="mo-boat"><path d="M160 20 L190 74 H130 Z" className="mo-paper mo-line" /><path d="M160 20 V74" className="mo-line" /><path d="M96 72 L130 74 H190 L224 72 L200 104 H120 Z" className="mo-paper mo-line" /><path d="M112 95 H208" className="mo-band" /></g>
+      <g className="mo-sea"><path d={'M-40 101' + ' q10 -7 20 0 t20 0'.repeat(11) + ' V130 H-40 Z'} className="mo-water" /></g>
+    </>
+  ),
+  // the delivery order opens the lock
+  unlocked: (
+    <>
+      <Ground /><Box x={96} y={54} c="mo-c0" w={128} h={46} />
+      <g className="mo-lock"><path d="M146 58 V44 Q146 30 160 30 Q174 30 174 44 V58" className="mo-shackle" /><rect x="138" y="56" width="44" height="34" rx="7" className="mo-ink" /><circle cx="160" cy="70" r="4.5" className="mo-pane" /><rect x="158" y="71" width="4" height="10" rx="2" className="mo-pane" /></g>
+    </>
+  ),
   booked: (
     <>
       <g className="mo-drop"><path d="M160 -60 V14 M147 24 L160 14 L173 24" className="mo-rope" /><Box x={133} y={24} c="mo-c1" /></g>

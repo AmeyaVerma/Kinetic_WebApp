@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
+import { motionOn } from '../../lib/motionKit'
 import { createPortal } from 'react-dom'
 import { Trash2 } from 'lucide-react'
 
@@ -57,10 +58,43 @@ export function DeleteButton({ what, onConfirm, verb = 'Delete', children, disab
       className={`${at ? 'z-[80] rounded-card border border-border bg-[color:var(--surface-solid,var(--surface))] p-2 pl-3 shadow-lg ' : ''}inline-flex max-w-[22rem] flex-wrap items-center justify-end gap-1.5 whitespace-normal text-left font-sans text-[13px] text-text`}
       onClick={(e) => e.stopPropagation()} onKeyDown={(e) => { if (e.key === 'Escape' && !busy) { e.stopPropagation(); leave() } }}>
       <span className="break-words">{verb} <b>{what}</b>?</span>
-      <button type="button" disabled={busy} onClick={() => void yes()} className={`${btn} border-[#B42318] bg-[#B42318] text-white`}>{busy ? 'Wait…' : 'Yes'}</button>
+      <HoldYes busy={busy} className={btn} onYes={() => void yes()} />
       <button ref={no} type="button" disabled={busy} onClick={leave} className={`${btn} border-border bg-surface text-text`}>No</button>
       {err && <span role="alert" className="w-full text-danger">Not done: {err}</span>}
     </span>
   )
   return at ? <>{button}{createPortal(box, document.body)}</> : box
+}
+
+const HOLD_MS = 700
+/**
+ * kr/133: the Yes of a delete is held, and the colour runs through it; let go early and nothing is deleted. With the keyboard, a screen reader or Reduce motion
+ * it is a plain Yes, as before.
+ */
+export function HoldYes({ busy, className, onYes, label = 'Yes' }: { busy: boolean; className: string; onYes: () => void; label?: string }) {
+  const b = useRef<HTMLButtonElement>(null), raf = useRef(0), [short, setShort] = useState(false)
+  const hold = motionOn()
+  const stop = () => { cancelAnimationFrame(raf.current); raf.current = 0; b.current?.style.setProperty('--held', '0%') }
+  useEffect(() => () => cancelAnimationFrame(raf.current), [])
+  const start = (e: PointerEvent<HTMLButtonElement>) => {
+    if (busy || e.button !== 0) return
+    e.currentTarget.setPointerCapture?.(e.pointerId)
+    const t0 = performance.now()
+    setShort(false)
+    const step = (t: number) => {
+      const p = Math.min(1, Math.max(0, (t - t0) / HOLD_MS))
+      b.current?.style.setProperty('--held', `${p * 100}%`)
+      if (p < 1) { raf.current = requestAnimationFrame(step); return }
+      raf.current = 0
+      onYes()
+    }
+    raf.current = requestAnimationFrame(step)
+  }
+  if (!hold) return <button type="button" disabled={busy} onClick={onYes} className={`${className} border-[#B42318] bg-[#B42318] text-white`}>{busy ? 'Wait…' : label}</button>
+  return (
+    <button ref={b} type="button" disabled={busy} title="Press and hold" onPointerDown={start} onPointerUp={() => { if (raf.current) setShort(true); stop() }} onPointerCancel={stop} onContextMenu={(e) => e.preventDefault()}
+      onClick={(e) => { if (e.detail === 0) onYes() }} className={`${className} tch-hold border-[#B42318] bg-[#D92D20] text-white`}>
+      <i aria-hidden="true" />{busy ? 'Wait…' : short ? 'Keep holding' : <><span aria-hidden="true">Hold to confirm</span><span className="sr-only">{label}</span></>}
+    </button>
+  )
 }

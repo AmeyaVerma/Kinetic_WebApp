@@ -1,3 +1,4 @@
+import { etaAsc } from '../../lib/etaOrder'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAccess } from '../../lib/access'
@@ -43,7 +44,7 @@ export function OpsBlPending({ onCount }: { onCount?: (n: number, rows: BlPendin
   useEffect(() => { void load() }, [load])
   useEffect(() => { if (!note) return; const t = window.setTimeout(() => setNote(''), 5000); return () => window.clearTimeout(t) }, [note])
 
-  const list = useMemo(() => (rows ?? []).filter((r) => (!dir || r.booking_type === dir) && (!redOnly || r.red)), [rows, dir, redOnly])
+  const list = useMemo(() => (rows ?? []).filter((r) => (!dir || r.booking_type === dir) && (!redOnly || r.red)).sort((a, b) => etaAsc(a.eta_pod, b.eta_pod)), [rows, dir, redOnly])
   const redN = (rows ?? []).filter((r) => r.red).length
 
   const columns: Column<BlPendingRow>[] = [

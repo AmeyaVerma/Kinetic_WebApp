@@ -40,11 +40,20 @@ html[data-tenant='kinetic'].dark .dm-sea { --ss-0: #2DD4BF; --ss-1: #A394E8; --s
 .dm-ship svg { display: block; width: 100%; }
 .dm-water { position: absolute; left: 0; right: 0; bottom: 0; height: 14px; background: var(--dm-water);
   -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='14' viewBox='0 0 40 14'%3E%3Cpath d='M0 5 q10 -7 20 0 t20 0 V14 H0 Z'/%3E%3C/svg%3E") 0 0 / 40px 14px repeat-x; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='14' viewBox='0 0 40 14'%3E%3Cpath d='M0 5 q10 -7 20 0 t20 0 V14 H0 Z'/%3E%3C/svg%3E") 0 0 / 40px 14px repeat-x; }
+/* kr/133: a calm liquid sea in the company's own colours, all three companies; the ship lies on it and rocks a little */
+html[data-tenant] .dm-sea .dm-water { width: calc(100% + 40px); height: 17px; background: linear-gradient(90deg, rgb(var(--lq-3)), rgb(var(--lq-1)) 45%, rgb(var(--lq-2)) 78%, rgb(var(--lq-3))); animation: dm-swell 5.5s linear 4; }
+html[data-tenant] .dm-sea .dm-water-2 { opacity: .4; bottom: 4px; z-index: -1; animation-duration: 8s; animation-direction: reverse; }
+html[data-tenant] .dm-sea { isolation: isolate; }
+html[data-tenant='fedrex'] .dm-sea { --ss-0: #D63A24; --ss-1: #F59E0B; --ss-2: #F66E46; --ss-hull: #4A1611; }
+html[data-tenant='fedrex'].dark .dm-sea { --ss-hull: #FBE4D8; }
+.dm-ship svg { transform-origin: 50% 90%; animation: dm-rock 3.6s ease-in-out 6; }
+@keyframes dm-swell { to { transform: translateX(-40px) } }
+@keyframes dm-rock { 0%, 100% { transform: rotate(-1.6deg) } 50% { transform: translateY(1.5px) rotate(1.6deg) } }
 @keyframes dm-sail { 0% { opacity: 0; transform: translateX(calc(90px - 100cqw)) } 14% { opacity: 1 } 100% { opacity: 1; transform: none } }
 
 /* "7 days" in Arriving in the next 15 days: the pop the week strip's days had */
 html[data-tenant='rks'] .dm-day { display: inline-flex; animation: rk2-pop 320ms var(--rk2-ease, ease-out) calc(120ms + var(--dm-i, 0) * 40ms) backwards; }
 
-@media (prefers-reduced-motion: reduce) { :is(.dm-stamp, .dm-stamp > span, .dm-stamp::after, .dm-pop, .dm-draw path, .dm-ship), html[data-tenant='rks'] .dm-day { animation: none !important; } }
-html.reduce-motion :is(.dm-stamp, .dm-stamp > span, .dm-stamp::after, .dm-pop, .dm-draw path, .dm-ship, .dm-day) { animation: none !important; }
+@media (prefers-reduced-motion: reduce) { :is(.dm-stamp, .dm-stamp > span, .dm-stamp::after, .dm-pop, .dm-draw path, .dm-ship, .dm-ship svg, .dm-water), html[data-tenant='rks'] .dm-day { animation: none !important; } }
+html.reduce-motion :is(.dm-stamp, .dm-stamp > span, .dm-stamp::after, .dm-pop, .dm-draw path, .dm-ship, .dm-ship svg, .dm-water, .dm-day) { animation: none !important; }
 @media print { .dm-stamp { display: none; } }

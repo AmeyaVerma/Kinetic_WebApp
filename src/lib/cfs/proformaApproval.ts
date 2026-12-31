@@ -1,3 +1,4 @@
+import { playMoment } from '../moments'
 import { useCallback, useEffect, useState } from 'react'
 import { supabase } from '../supabaseClient'
 import { useAccess } from '../access'
@@ -26,7 +27,7 @@ const CHANGED = 'fx-proforma-approvals'
 const changed = () => window.dispatchEvent(new Event(CHANGED))
 const ask = async (fn: string, args: Record<string, unknown>) => { const { data, error } = await supabase.rpc(fn, args); if (!error) changed(); return { data, error: error?.message ?? null } }
 
-export const sendProforma = (id: string, note: string) => ask('cfs_proforma_send', { p_id: id, p_note: note.trim() || null }).then((r) => r.error)
+export const sendProforma = (id: string, note: string) => ask('cfs_proforma_send', { p_id: id, p_note: note.trim() || null }).then((r) => { if (!r.error) playMoment('sent', 'Sent for approval', 'Proforma'); return r.error })
 export const takeBackProforma = (id: string) => ask('cfs_proforma_take_back', { p_approval: id }).then((r) => r.error)
 export const decideProforma = (r: FxRequest, ok: boolean, comment: string) => ask('cfs_proforma_decide', { p_approval: r.id, p_ok: ok, p_comment: comment.trim() || null, p_seen: r.seen })
   .then((x) => ({ error: x.error, done: x.data as { result: 'approved' | 'rejected' | 'closed'; message?: string } | null }))

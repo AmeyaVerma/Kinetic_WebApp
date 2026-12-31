@@ -3,7 +3,7 @@ import { matchLine, type BankLine } from './bankMatch.ts'
 /** Money a customer keeps with Fedrex before there is an invoice (advance, deposit) and what was given back of it (refund). SQL 3908. */
 export interface Advance {
   id: string; adv_no: string; kind: 'advance' | 'deposit' | 'refund'; of_id: string | null; customer_id: string; customer_name: string; received_on: string; mode: string; reference: string; amount: number
-  bank_txn_id: string | null; advice_path: string | null; note: string | null; voided_at: string | null; void_reason: string | null; created_by_name: string | null
+  /** the job order a deposit is for (SQL 4073) */ job_order_id?: string | null; bank_txn_id: string | null; advice_path: string | null; note: string | null; voided_at: string | null; void_reason: string | null; created_by_name: string | null
 }
 export interface AdvLeft { id: string; adv_no: string; kind: 'advance' | 'deposit'; received_on: string; amount: number; left_amount: number }
 export const KIND = { advance: 'Advance', deposit: 'Deposit', refund: 'Refund' } as const

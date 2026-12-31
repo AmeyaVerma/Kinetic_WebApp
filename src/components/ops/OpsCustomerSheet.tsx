@@ -1,3 +1,4 @@
+import { compareEta } from '../../lib/etaOrder'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ArrowDown, ArrowUp } from 'lucide-react'
@@ -20,12 +21,12 @@ import { rowKeys } from '../../lib/tabArrows'
 /**
  * Customer sheet (Siddharth, 12 Dec: the old arrival sheet, renamed): the open bookings in his customer format, one section per country
  * (POL country on an import, POD country on an export), each with its own navy header row. Filled from the live bookings, never typed.
- * It opens by ETD POL, the earliest first. Sort by any column (click its header, click again to turn it round), or by booking number or newest added.
+ * It opens by ETA POD: the next arrival first, then those already arrived. Sort by any column (click its header, click again to turn it round), or by booking number or newest added.
  * Filters: Import or Export, customer, country, line, POL or POD, and a search box. No money column exists here, for anyone.
  */
 
 type Kind = 'Import' | 'Export'
-/** 'added' is no column: it orders by when the booking was added, newest on top (one press on its button; the sheet opens by ETD POL, Siddharth 24 Dec). */
+/** 'added' is no column: it orders by when the booking was added, newest on top (one press on its button; the sheet opens by ETA POD, Siddharth 31 Dec). */
 type SortKey = 'added' | 'booking' | 'bl' | 'containers' | 'party' | 'pol' | 'pod' | 'fpod' | 'line' | 'vessel' | 'etd' | 'eta' | 'status' | 'payment' | 'remark'
 interface Sort { key: SortKey; dir: 'asc' | 'desc' }
 type Hbl = '' | 'missing' | 'sailed'
@@ -35,7 +36,7 @@ interface SheetCol { key: SortKey; header: string; text: (b: OpsBooking) => stri
 
 // v4: the default order is ETD POL, the earliest first (Siddharth, 24 Dec), so an order kept from before that change does not stay on
 const STORE = 'rks-customer-sheet-v4'
-const DEFAULT: Filters = { type: 'Import', customer: '', country: '', line: '', port: '', hbl: '', q: '', sort: { key: 'etd', dir: 'asc' } }
+const DEFAULT: Filters = { type: 'Import', customer: '', country: '', line: '', port: '', hbl: '', q: '', sort: { key: 'eta', dir: 'asc' } }
 
 /** Per booking, read beside the list: the line's own booking number and the customer-facing remark typed on this sheet (SQL 1160). */
 interface Extra { line: string; remark: string; /** the latest thing that happened, in words with its date (24 Dec) */ latest?: string; latestOn?: string }
@@ -234,7 +235,7 @@ export function OpsCustomerSheet({ rows, kind, onKind }: { rows: OpsBooking[] | 
     const list = base.filter((x) => (!f.customer || x.b.customerKey === f.customer) && (!f.country || x.country === f.country) && (!f.line || x.b.line === f.line)
       && (!f.port || (f.type === 'Import' ? x.b.pol : x.b.pod) === f.port) && hblIs(x.b, f.hbl)
       && (!q || [sheetBookingNo(x.b, extra), x.b.ref, x.b.hbl, x.b.mbl, x.b.shipper, x.b.consignee, x.b.customer, x.b.vessel, x.b.voyage, ...x.b.containerNos].some((t) => t.toLowerCase().includes(q))))
-      .sort((a, b) => compare(val(a.b), val(b.b), f.sort.dir) || compare(a.b.ref, b.b.ref, f.sort.key === 'added' ? f.sort.dir : 'desc')
+      .sort((a, b) => (f.sort.key === 'eta' && f.sort.dir === 'asc' ? compareEta(a.b.eta, b.b.eta) : compare(val(a.b), val(b.b), f.sort.dir)) || compare(a.b.ref, b.b.ref, f.sort.key === 'added' ? f.sort.dir : 'desc')
         || compare(sheetBookingNo(a.b, extra), sheetBookingNo(b.b, extra), 'desc'))
     const m = new Map<string, OpsBooking[]>()
     for (const x of list) m.set(x.country, [...(m.get(x.country) ?? []), x.b])

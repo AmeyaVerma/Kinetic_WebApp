@@ -1,3 +1,4 @@
+import { AllDoneShip } from '../ui/doneMotion'
 import { ProfitCards } from '../profit/ProfitCards'
 import { DocDropCard } from '../home/DocDropCard'
 import { LinkSuggestionsCard, useLinkSuggestions } from '../finance/LinkSuggestions'
@@ -84,7 +85,7 @@ export interface KlHomeParts {
   hero: ReactNode; actions: ReactNode; lead: ReactNode
   /** The one Kinetic Home (switch one_home): the NVOCC side joins the RKS Home's own cards, so there is one "Needs you today", one card for the next 15 days and nothing twice. */
   one?: { todo: KlTodoLine[] | undefined; note: ReactNode; arriving: KlWeekLine[] | undefined; sailing: KlWeekLine[] | undefined; cards: ReactNode
-    noHbl: { n: number; of: number } | undefined; unbilled: { nvocc: number; freight: number } | null; /** IGM to be filed on NVOCC imports (Siddharth, 28 Dec) */ igm?: HomePart | false }
+    noHbl: { n: number; of: number } | undefined; unbilled: { nvocc: number; freight: number } | null; /** IGM to be filed on NVOCC imports (Siddharth, 28 Dec) */ igm?: HomePart | false; /** deposits still with us after the empty return (kr/140) */ deposits?: HomePart | false }
 }
 
 export function RksAdminHome(p: {
@@ -241,6 +242,7 @@ export function RksAdminHome(p: {
         <Card className="flex-auto" title={p.kl && !one ? 'Freight forwarding: needs you today' : 'Needs you today'} right={simple || !freightList ? undefined : one ? <LinkPair nv="/nvocc?show=open" ff="/freight?view=open" /> : <a className="ops-link" href="/freight">All bookings</a>}>
           <div data-testid="home-todo">{simple
             ? <CountList rows={invoiceTodo} empty={toApprove === null ? 'The invoices could not be checked just now. Reload to try again.' : 'No invoice waits for you.'} />
+            : todo && !todo.length ? <AllDoneShip still words="Nothing needs you today" />
             : <CountList rows={todo} empty="Nothing needs you today." />}</div>
           {one?.note && <div className="px-5 pb-3">{one.note}</div>}
           {!!report?.urgent.length && <div className="border-t border-border"><p className="flex items-center gap-1.5 bg-ers px-5 py-2 text-[13px] font-bold text-er"><Siren size={16} aria-hidden="true" />Urgent: due in 5 days or late</p><UrgentList urgent={report.urgent} /></div>}
@@ -336,6 +338,7 @@ export function RksAdminHome(p: {
         noBl !== null && { key: 'nobl', n: noBl?.rows.length, done: noBl && !noBl.rows.length ? { text: 'HBL and MBL: all received', note: blLeftOut(noBl) || undefined } : null, node: (row) => <BlNotInCard data={noBl} wide={row} /> },
         show('freight') && !freightTop && freightDue !== null && { key: 'freight', n: pendingOf(freightDue), done: allDone(freightDue, 'Freight invoices: all raised', 'booking'), node: freightCard },
         one?.igm,
+        one?.deposits,
         // Siddharth, 29 Dec: "show this card, in due before arrival section in home"
         toMake !== null && { key: 'tomake', n: toMake?.length, done: toMake && !toMake.length ? { text: 'Sales invoices: made for every purchase' } : null, node: <SalesYetToMakeCard rows={toMake} /> },
         show('odex') && odexDue !== null && { key: 'odex', n: pendingOf(odexDue), done: allDone(odexDue, 'Odex filing: all filed', 'sea import'), node: <OdexFilingCard data={odexDue} /> },

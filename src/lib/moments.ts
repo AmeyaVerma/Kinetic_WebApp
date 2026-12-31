@@ -6,7 +6,7 @@ import { supabase } from './supabaseClient'
  * Step animations (Siddharth, 23 Dec): one short drawing when a real step is saved, then it goes. Called only after the save went through;
  * nothing waits for it, it never blocks a click, and with Reduce motion on it does not show (the usual message still does).
  */
-export type MomentKind = 'booked' | 'approved' | 'mailed' | 'gatein' | 'gateout' | 'emptied'
+export type MomentKind = 'booked' | 'approved' | 'mailed' | 'gatein' | 'gateout' | 'emptied' | 'sent' | 'unlocked'
 export interface Moment { id: number; kind: MomentKind; title: string; sub?: string }
 export const useMoments = create<{ now: Moment | null }>(() => ({ now: null }))
 export const MOMENT_MS = 2100

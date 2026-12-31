@@ -1,3 +1,4 @@
+import { etaAsc } from '../lib/etaOrder'
 import { setPageActions } from '../lib/pageActions'
 import { SaveView } from '../components/list/SaveView'
 import { InHero } from '../components/ui/heroSlot'
@@ -111,7 +112,8 @@ export function MnrTrackingPage() {
 
   const all = useMemo(() => (boxes ? groupBookings(boxes, today) : []), [boxes, today])
   // Siddharth, 23 Dec: from 5 days before sailing until the booking is closed
-  const shown = useMemo(() => all.filter((b) => stillOnPage(b, today)), [all, today])
+  // by POD ETA (Siddharth, 31 Dec); what needs a hand keeps its colour and its chip, and leads on the same day
+  const shown = useMemo(() => all.filter((b) => stillOnPage(b, today)).sort((a, b) => etaAsc(a.head.eta, b.head.eta)), [all, today])
   const notYet = useMemo(() => notYetText(all, today), [all, today])
   // F183 (RKS): a booking whose every empty is back waits only to be closed; it sits folded at the foot of the list, not among the live ones
   const mine = useMemo(() => shown.filter((b) => tab === 'All' || b.type === tab), [shown, tab])

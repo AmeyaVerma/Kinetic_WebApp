@@ -1,6 +1,6 @@
 # fr/024-other-billing (Fedrex): other billing, our own cost on a job order
 
-**Status: waits for Siddharth's yes.** Siddharth, 30 and 31 Dec 2026 ("other booking works just like incentives but we dont show incentives", then "Build other billing").
+**Status: LIVE, 31 Dec 2026.** Siddharth, 30 and 31 Dec 2026 ("other booking works just like incentives but we dont show incentives", then "Build other billing").
 
 ## What changed
 1. **Job order, Invoicing:** an Admin sees the card "Other billing": date, what for, paid to, per container (quantity x rate) or one amount for the job order, paid on, remark. Entries can be edited, or removed with a reason (kept). A closed job order still takes them, a cancelled one does not.
@@ -10,8 +10,7 @@
 "Purchase bills with this sale" shows bought, sold and margin to staff as before, without other billing.
 
 ## Shared files
-`tests/access/preview-writes.txt` only (two names added, and `cfs_link_tariff`, which SQL 3921 of 31 Dec left out; `tests/release/fedrex.json` and `tests/cfs/cfs-db.sh` take in 3921 too).
-`3921_links.sql` and its undo (Ameya's one-time data step, already run on live) moved unchanged from `supabase/migrations` to `supabase/data`: the release check allows one file per number. RKS and Kinetic unchanged.
+`tests/access/preview-writes.txt` only (two names added). `tests/cfs/cfs-db.sh` takes in SQL 3921 of 31 Dec too.
 
 ## Database: `3922_fedrex_other_billing.sql`
 New table `cfs_other_billing`, new functions `cfs_other_billing_save` and `cfs_other_billing_remove`. Nothing existing is changed. Proof: `supabase/proofs/3922_proof.sql`.

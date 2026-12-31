@@ -1,3 +1,4 @@
+import { bounceStep } from '../../../lib/touches'
 import { useState } from 'react'
 import { Check } from 'lucide-react'
 import { supabase } from '../../../lib/supabaseClient'
@@ -25,7 +26,7 @@ export function LifecycleTab({ steps, ready, joId, tenant, me, canEdit, onChange
       if (!why) return
       if (await save(s.n, { done: false, untick_reason: why, done_at: null, done_by_name: me }, `Unticked ${s.no}. ${s.name}: ${why}`)) toast('Step unticked')
     } else {
-      if (await save(s.n, { done: true, done_at: new Date().toISOString(), done_by_name: me, untick_reason: null }, `Ticked ${s.no}. ${s.name}`)) { toast(`Step ${s.no} done`); if (s.n === 17) playMoment('emptied', 'Container emptied', s.name) }
+      if (await save(s.n, { done: true, done_at: new Date().toISOString(), done_by_name: me, untick_reason: null }, `Ticked ${s.no}. ${s.name}`)) { toast(`Step ${s.no} done`); bounceStep(`fx-step-${s.n}`); if (s.n === 17) playMoment('emptied', 'Container emptied', s.name) }
     }
   }
   const plan = async (s: LcStep, v: string) => { if ((v || null) !== (s.row?.planned_date ?? null) && v !== s.planned) await save(s.n, { planned_date: v || null, done: s.row?.done ?? null }, `Planned date of ${s.no}. ${s.name}: ${v ? fmtDate(v) : 'cleared'}`) }
@@ -48,8 +49,8 @@ export function LifecycleTab({ steps, ready, joId, tenant, me, canEdit, onChange
                   {list.map((s) => {
                     const now = s.n === nextN
                     return (
-                      <li key={s.n} className="grid items-center gap-x-3 gap-y-2 py-3 sm:grid-cols-[28px_minmax(0,1fr)_130px_150px_170px]">
-                        <button type="button" disabled={!ready || !canEdit || (s.auto && s.done) || s.na || s.n === 20} onClick={() => void tick(s)} aria-label={s.done ? `Untick step ${s.no}` : `Tick step ${s.no}`}
+                      <li key={s.n} id={`fx-step-${s.n}`} className="grid items-center gap-x-3 gap-y-2 py-3 sm:grid-cols-[28px_minmax(0,1fr)_130px_150px_170px]">
+                        <button type="button" data-tick-done={s.done ? '' : undefined} disabled={!ready || !canEdit || (s.auto && s.done) || s.na || s.n === 20} onClick={() => void tick(s)} aria-label={s.done ? `Untick step ${s.no}` : `Tick step ${s.no}`}
                           title={s.auto && s.done ? 'Ticked from the job order’s data' : s.na ? 'Not needed for this job order' : undefined}
                           className={`flex h-[22px] w-[22px] items-center justify-center rounded-full border-2 transition-colors ${s.done ? 'border-acc bg-acc text-accink' : now ? 'border-acc ring-4 ring-accs' : 'border-line'} disabled:cursor-default`}>
                           {s.done && <Check size={13} strokeWidth={3} />}

@@ -2,6 +2,83 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 31 Dec 2026: Fedrex: other billing
+
+Built in Fedrex Dev (`fr/024`). Fedrex only.
+
+- **024** An Admin puts our own cost on a job order (Invoicing, "Other billing"): per container or one amount. It comes off the profit on the job order, in Sales invoices > Margin and in Finance > Profit. Staff and customers never see it, and the database gives it to an Admin only.
+
+**Live steps:** SQL 3922, then the website.
+
+**Roll back:** revert the merge commit of `fr/024`, then `3922_undo.sql` (it stops while there are entries).
+
+## 31 Dec 2026: New booking: containers and type on one line
+
+Built in Kin/Rks Dev (`kr/141`, on top of `kr/133`). RKS and Kinetic.
+
+- **141** How many containers and which type are on one line, in small boxes of the same height. A style that made every box full width had stretched the number over the whole card. The amount and currency of a charge in the Kinetic NVOCC form had the same fault and are on one line too.
+- **141** On a phone the pile of containers appears under the button, not over the lines.
+
+**Live steps:** website only.
+
+**Roll back:** revert the merge commit of `kr/141`.
+
+## 31 Dec 2026: The 19 touch animations
+
+Built in Kin/Rks Dev (`kr/133`). RKS, Kinetic and Fedrex.
+
+- **133** Small animations where something really happened: a drop on the button when a save went through, a tick that bounces, a container number that turns green or shakes by its check digit, a paper that sinks into the drop box, the step that flows to the next one, a ripple when a booking is closed, a missed field that calls the eye, amounts that fly to the total, boxes that stack, dates that travel down the list, a card that fills when every paper is in, a seal that snaps shut, a copied number that lifts off, an undo that turns back, the paper ship on sending for approval, the lock on a released DO, hold to confirm a delete, and a calm sea when nothing is left to do. None plays when a page opens. With Reduce motion they are off and a delete is a plain Yes, as before.
+
+**Live steps:** website only.
+
+**Roll back:** revert the merge commit of `kr/133`.
+
+## 31 Dec 2026: Security deposits
+
+Built in Kin/Rks Dev (`kr/140`, on top of `kr/139`). All three companies. SQL 4073.
+
+- **140** A customer's security deposit for a booking. In Finance, Bank, a line of money in can be kept as "Security deposit" for a customer and booking; without a bank feed it is recorded with its UTR and the payment advice. It is not a payment and not income: no ledger, statement or outstanding counts it.
+- **140** It shows in the customer's profile and under Invoicing on the booking. From there, or from Finance, it is used on an open invoice (which records the payment) or given back, by hand or on the bank line of money out. Every step can be voided with a reason.
+- **140** Kinetic: no DO of an import, NVOCC or freight, without a security deposit on the booking. Nobody can pass it. DOs that are out already are not touched.
+- **140** "Security deposits still with us": every deposit whose boxes are all back empty, longest first, on the Kinetic Home and in Finance.
+- **140** Fedrex: a deposit names its job order, and the customer's ledger lists the deposits.
+
+**Live steps:** SQL 4073 first, then the website.
+
+**Roll back:** revert the merge commit of `kr/140`, then run `4073_undo.sql` (what was recorded is kept in `_data_before_4073_deposits`, `_moves` and `_fedrex`).
+
+## 31 Dec 2026: Every list opens by POD ETA
+
+Built in Kin/Rks Dev (`kr/139`, on top of `kr/138`). All three companies.
+
+- **139** Bookings, DSR and arrival sheets, the MD view's lists, the customer and agent portals, and Fedrex job orders, DSR and vessels open with the next arrival first, then what has already arrived (latest first), and no ETA at the bottom. BL pending, delivery orders and MNR tracking list work that is still open after arrival, so there the earliest ETA stands first. Every other order can still be picked and is remembered for the person.
+- An order kept in a saved view from before is honoured, except "Newest first", which was the old default and not a choice.
+
+**Live steps:** website only.
+
+**Roll back:** revert the merge commit of `kr/139`.
+
+## 31 Dec 2026: MD view: Bookings only, with a "Rates missing" filter
+
+Built in Kin/Rks Dev (`kr/138`). RKS and Kinetic.
+
+- **138** "Rates" is off the MD view's menu. The bookings list already shows every rate, what is missing and the Rates button. The Home card "Sell/buy not put in yet" still opens the bookings that miss one.
+- **138** A "Rates missing" filter beside POD on the MD view's bookings, freight and NVOCC, with how many. It shows every booking that still needs a buy, a sell or a slot cost and works together with the other filters and the search.
+
+**Live steps:** website only.
+
+**Roll back:** revert the merge commit of `kr/138`.
+
+## 31 Dec 2026: One booking off the "Freight invoices not raised" list
+
+Built in Kin/Rks Dev (`kr/137`). RKS.
+
+- **137** RKSF2627000054 is no longer on the card "Freight invoices not raised" on Home and Invoicing. The booking is not changed.
+
+**Live steps:** website only.
+
+**Roll back:** revert the merge commit of `kr/137`.
+
 ## 31 Dec 2026: Fedrex: DSR and Finance have their own tick, customers added from inside a job order
 
 Built in Kin/Rks Dev (`kr/136`). Fedrex.
