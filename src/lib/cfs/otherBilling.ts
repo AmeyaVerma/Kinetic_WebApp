@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { supabase } from '../supabaseClient'
 import { useCfsTenant } from './core'
 
-/** Other billing (Siddharth, 31 Dec 2026): our own cost on a job order, taken off its margin. Admin only, in the database too (SQL 3921); on no invoice, statement or paper. */
+/** Other billing (Siddharth, 31 Dec 2026): our own cost on a job order, taken off its margin. Admin only, in the database too (SQL 3922); on no invoice, statement or paper. */
 export interface OtherBilling { id: string; job_order_id: string; spent_on: string; detail: string; paid_to: string | null; per: 'container' | 'job'; qty: number; rate: number; amount: number; paid_on: string | null; note: string | null; created_by_name: string | null }
 export const otherTotal = (rows: Pick<OtherBilling, 'job_order_id' | 'amount'>[], jo?: string) => rows.filter((r) => !jo || r.job_order_id === jo).reduce((s, r) => s + Number(r.amount), 0)
 

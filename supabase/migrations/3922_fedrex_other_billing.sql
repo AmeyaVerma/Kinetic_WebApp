@@ -1,7 +1,7 @@
--- A second run stops here and changes nothing; 3921_undo.sql opens it again. Run as one transaction.
-do $once$ begin if exists (select 1 from public._functions_before where migration = 3921 and signature = '(done)') then raise exception '3921 has already been run. Nothing was changed.'; end if; end $once$;
+-- A second run stops here and changes nothing; 3922_undo.sql opens it again. Run as one transaction.
+do $once$ begin if exists (select 1 from public._functions_before where migration = 3922 and signature = '(done)') then raise exception '3922 has already been run. Nothing was changed.'; end if; end $once$;
 set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
--- 3921 (Siddharth, 31 Dec 2026, "Build other billing"): our own cost on a job order, taken off its margin. Only an Admin reads it or writes it: no tick on the access page gives it to anyone else.
+-- 3922 (Siddharth, 31 Dec 2026, "Build other billing"): our own cost on a job order, taken off its margin. Only an Admin reads it or writes it: no tick on the access page gives it to anyone else.
 -- It is on no invoice, no statement and no paper. Entries are taken off with a reason and stay in the table. Nothing that is there is changed.
 create table public.cfs_other_billing (
   id uuid primary key default gen_random_uuid(), tenant_id uuid not null references public.tenants(id), job_order_id uuid not null references public.cfs_job_orders(id),
@@ -61,5 +61,5 @@ begin
 end $f$;
 revoke all on function public.cfs_other_billing_save(jsonb), public.cfs_other_billing_remove(uuid, text) from public, anon, authenticated;
 grant execute on function public.cfs_other_billing_save(jsonb), public.cfs_other_billing_remove(uuid, text) to authenticated;
-insert into public._functions_before (migration, signature, body) values (3921, '(done)', '');
+insert into public._functions_before (migration, signature, body) values (3922, '(done)', '');
 notify pgrst, 'reload schema';

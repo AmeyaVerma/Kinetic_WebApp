@@ -803,25 +803,25 @@ begin
     perform set_config('t.uid', adm::text, true), set_config('t.admin', '1', true), set_config('t.tenant', (select id::text from public.tenants where company_kind = 'rks'), true);
     if public.cfs_tds_pending() <> '[]' or public.cfs_tds_hold(i2) <> '[]' then raise exception 'FAIL: 3920 another company sees it'; end if; perform pg_temp.no(format('select cfs_tds_check(%L, ''x'', ''x'', ''ocr'', ''x'')', i1), 'Not allowed'); perform set_config('t.tenant', '', true);
   end;
-  -- 3921: other billing. An Admin writes and reads it; accounts with every tick, the yard and another company do not
+  -- 3922: other billing. An Admin writes and reads it; accounts with every tick, the yard and another company do not
   declare o uuid; o2 uuid; jc uuid; base jsonb; begin
     perform set_config('t.uid', adm::text, true), set_config('t.admin', '1', true);
     insert into public.cfs_job_orders (tenant_id, partner_code, customer_name, mbl_no) values (t, 'MSWC', 'Sample Importer', 'OTHBL1') returning id into jc;
     base := jsonb_build_object('job_order_id', jc, 'spent_on', td, 'detail', ' Sample cost ', 'per', 'container', 'qty', 3, 'rate', 150.5);
-    o := public.cfs_other_billing_save(base); if not exists (select 1 from public.cfs_other_billing where id = o and amount = 451.5 and detail = 'Sample cost' and created_by_name = 'Admin person') then raise exception 'FAIL: 3921 save'; end if;
-    o2 := public.cfs_other_billing_save(base || '{"per": "job", "qty": 9, "rate": 700}'); if (select amount from public.cfs_other_billing where id = o2) <> 700 then raise exception 'FAIL: 3921 whole job order'; end if;
-    perform public.cfs_other_billing_save(base || jsonb_build_object('id', o, 'qty', 2, 'paid_on', td)); if (select amount from public.cfs_other_billing where id = o) <> 301 then raise exception 'FAIL: 3921 edit'; end if;
+    o := public.cfs_other_billing_save(base); if not exists (select 1 from public.cfs_other_billing where id = o and amount = 451.5 and detail = 'Sample cost' and created_by_name = 'Admin person') then raise exception 'FAIL: 3922 save'; end if;
+    o2 := public.cfs_other_billing_save(base || '{"per": "job", "qty": 9, "rate": 700}'); if (select amount from public.cfs_other_billing where id = o2) <> 700 then raise exception 'FAIL: 3922 whole job order'; end if;
+    perform public.cfs_other_billing_save(base || jsonb_build_object('id', o, 'qty', 2, 'paid_on', td)); if (select amount from public.cfs_other_billing where id = o) <> 301 then raise exception 'FAIL: 3922 edit'; end if;
     for r in select * from (values ('{"rate": 0}', 'above zero'), ('{"rate": -5}', 'above zero'), ('{"rate": 1.234}', 'two decimals'), ('{"rate": "NaN"}', 'above zero'), ('{"qty": 1.5}', 'whole number'), ('{"qty": 0}', 'whole number'), ('{"detail": " "}', 'what it is for'), ('{"spent_on": "2999-01-01"}', 'future'), ('{"paid_on": "2999-01-01"}', 'future'), ('{"spent_on": "0202-01-01"}', 'year'), ('{"spent_on": ""}', 'date'), ('{"per": "x"}', 'per container'), ('{"job_order_id": null}', 'not found')) q(ch, says) loop
       perform pg_temp.no(format('select cfs_other_billing_save(%L)', base || r.ch::jsonb), r.says); end loop;
     perform pg_temp.no(format('select cfs_other_billing_remove(%L, '' '')', o2), 'reason'); perform public.cfs_other_billing_remove(o2, 'Typed twice');
     perform pg_temp.no(format('select cfs_other_billing_remove(%L, ''again'')', o2), 'not there any more'); perform pg_temp.no(format('select cfs_other_billing_save(%L)', base || jsonb_build_object('id', o2)), 'not there any more');
-    set local role authenticated; if (select count(*) from public.cfs_other_billing where job_order_id = jc) <> 2 then raise exception 'FAIL: 3921 an Admin reads it'; end if;
+    set local role authenticated; if (select count(*) from public.cfs_other_billing where job_order_id = jc) <> 2 then raise exception 'FAIL: 3922 an Admin reads it'; end if;
     perform pg_temp.no(format('update cfs_other_billing set rate = 1 where id = %L', o), 'permission denied'); reset role;
     perform set_config('t.uid', acc::text, true), set_config('t.admin', '', true), set_config('t.keys', k_acc || ',cfs.margin.view', true);
     perform pg_temp.no(format('select cfs_other_billing_save(%L)', base), 'Not allowed'); perform pg_temp.no(format('select cfs_other_billing_remove(%L, ''because'')', o), 'Not allowed');
-    set local role authenticated; if exists (select 1 from public.cfs_other_billing) then raise exception 'FAIL: 3921 accounts read it'; end if; reset role;
+    set local role authenticated; if exists (select 1 from public.cfs_other_billing) then raise exception 'FAIL: 3922 accounts read it'; end if; reset role;
     perform set_config('t.uid', adm::text, true), set_config('t.admin', '1', true), set_config('t.tenant', (select id::text from public.tenants where company_kind = 'rks'), true);
-    perform pg_temp.no(format('select cfs_other_billing_save(%L)', base), 'Not allowed'); set local role authenticated; if exists (select 1 from public.cfs_other_billing) then raise exception 'FAIL: 3921 another company reads it'; end if; reset role; perform set_config('t.tenant', '', true);
+    perform pg_temp.no(format('select cfs_other_billing_save(%L)', base), 'Not allowed'); set local role authenticated; if exists (select 1 from public.cfs_other_billing) then raise exception 'FAIL: 3922 another company reads it'; end if; reset role; perform set_config('t.tenant', '', true);
   end;
 end $$;
 rollback;

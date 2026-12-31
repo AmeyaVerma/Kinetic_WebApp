@@ -1,10 +1,10 @@
--- Undo 3921: "Other billing" goes. The website before it goes first. It stops while there are entries, so no cost is lost by it.
-set local lock_timeout = '5s'; -- a busy table is waited for 5 seconds at most; then this file stops, nothing is changed, and it is run again
+-- Undo of 3921: tariffs can be saved without a customer again. Links already made stay (run 3921_links_undo.sql for those). Put the website back first.
+set local lock_timeout = '5s';
 do $u$ begin
-  if not exists (select 1 from public._functions_before where migration = 3921 and signature = '(done)') then raise exception '3921 is not there. Nothing was changed.'; end if;
-  if exists (select 1 from public.cfs_other_billing) then raise exception 'There are entries in other billing. Copy them out first. Nothing was changed.'; end if;
+  if not exists (select 1 from public._functions_before where migration = 3921 and signature = '(done)') then raise exception '3921 has not been run. Nothing was changed.'; end if;
 end $u$;
-drop function public.cfs_other_billing_save(jsonb), public.cfs_other_billing_remove(uuid, text);
-drop table public.cfs_other_billing;
+drop trigger if exists cfs_tariffs_needs_customer on public.cfs_tariffs;
+drop function if exists public.cfs_tariff_needs_customer();
+drop function if exists public.cfs_link_tariff(uuid, uuid);
 delete from public._functions_before where migration = 3921;
 notify pgrst, 'reload schema';
