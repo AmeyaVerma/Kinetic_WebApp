@@ -1,5 +1,7 @@
 -- the rules of 3900 to 3902, each tried the wrong way and the right way; everything rolls back
 begin;
+-- 3925 (the BL first) has its own part at the end; the parts before it try other rules on job orders without papers
+alter table public.cfs_invoices disable trigger cfs_invoices_needs_bl;
 create function pg_temp.no(q text, want text) returns void language plpgsql as $$
 begin execute q; raise exception 'FAIL: went through: %', q;
 exception when others then if sqlerrm like 'FAIL:%' then raise; end if; if sqlerrm not ilike '%' || want || '%' then raise exception 'FAIL: wrong refusal for "%": %', want, sqlerrm; end if; end $$;
@@ -889,5 +891,30 @@ begin
     insert into public.office_expense_renewals (tenant_id, name, renew_by, created_at) values (t, 'Fire policy', td + 7, now() - interval '60 days'); perform public.office_renewal_reminders();
     if not exists (select 1 from public.notifications where type = 'renewal_due' and tenant_id = t and link = '/cfs/finance/office-expenses#renewals') then raise exception 'FAIL: 3923 the bell'; end if;
   end;
+end $$;
+-- 3925: no proforma and no tax invoice without the BL file on the job order, En-Block as well
+set constraints all immediate; alter table public.cfs_invoices enable trigger cfs_invoices_needs_bl; -- waiting checks first, or the table cannot be altered
+do $$ declare t uuid := public.auth_tenant_id(); td date := (now() at time zone 'Asia/Kolkata')::date; c uuid; j uuid; i uuid; f uuid; h jsonb; k text; ln jsonb := '[{"description":"Handling","charge_code":"handling","qty":1,"rate":1000}]';
+begin
+  perform set_config('t.admin', '1', true), set_config('t.tenant', '', true);
+  insert into public.cfs_customers (tenant_id, zoho_id, name, gstin) values (t, 'Z3925', 'BL First Traders', '27AABCS1234F1Z5') returning id into c;
+  foreach k in array array['Enbloc', 'DPD', 'Non-DPD'] loop
+    insert into public.cfs_job_orders (tenant_id, partner_code, customer_id, jo_type, source, doc_bl) values (t, 'MSWC', c, k, case k when 'Enbloc' then 'EDI' else 'BL' end, true) returning id into j;
+    h := jsonb_build_object('partner_code', 'MSWC', 'proforma_no', 'PI-3925-' || k, 'customer_id', c, 'job_order_id', j, 'invoice_date', td);
+    perform pg_temp.no(format('select cfs_save_invoice(%L, %L)', h, ln), 'Upload the BL on job order');
+    insert into public.cfs_jo_files (tenant_id, job_order_id, kind, file_name, storage_path) values (t, j, 'EDI', 'a.edi', 'x/a.edi'), (t, j, 'Bill of Entry', 'b.pdf', 'x/b.pdf');
+    perform pg_temp.no(format('select cfs_save_invoice(%L, %L)', h, ln), 'Upload the BL on job order');
+    insert into public.cfs_jo_files (tenant_id, job_order_id, kind, file_name, storage_path) values (t, j, case k when 'DPD' then 'MBL' else 'BL' end, 'bl.pdf', 'x/bl.pdf') returning id into f;
+    i := public.cfs_save_invoice(h, ln);
+    perform pg_temp.no(format('delete from cfs_jo_files where id = %L', f), 'The BL stays'); perform pg_temp.no(format('update cfs_jo_files set kind = ''Other'' where id = %L', f), 'The BL stays');
+    -- a job order that lost its BL some other way: no change, no approval, no tax invoice; a payment mark goes on
+    alter table public.cfs_jo_files disable trigger cfs_jo_files_keep_bl; delete from public.cfs_jo_files where id = f; alter table public.cfs_jo_files enable trigger cfs_jo_files_keep_bl;
+    perform pg_temp.no(format('select cfs_save_invoice(%L, %L)', h || jsonb_build_object('id', i), replace(ln::text, '1000', '1200')), 'Upload the BL on job order');
+    perform pg_temp.no(format('select set_config(''cfs.inv_issue'', ''1'', true); update cfs_invoices set status = ''issued'' where id = %L', i), 'Upload the BL on job order');
+    perform pg_temp.no(format('select set_config(''cfs.inv_rpc'', ''1'', true); update cfs_invoices set approved_at = now() where id = %L', i), 'Upload the BL on job order');
+    update public.cfs_invoices set needs_refresh = true where id = i;
+    perform public.cfs_delete_invoice(i, 'test'); perform pg_temp.no(format('select cfs_restore_invoice(%L)', i), 'Upload the BL on job order');
+  end loop;
+  perform pg_temp.no(format('select cfs_save_invoice(%L, %L)', jsonb_build_object('partner_code', 'MSWC', 'proforma_no', 'PI-3925-0', 'customer_id', c, 'invoice_date', td), ln), 'Choose the job order first');
 end $$;
 rollback;

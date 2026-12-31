@@ -1,3 +1,4 @@
+import { useHasBl } from '../../../lib/cfs/blFirst'
 import { useBillLinks } from '../../../lib/cfs/billSales'
 import { useMemo, useRef, useState, type ReactNode } from 'react'
 import { uploadProblem } from '../../../lib/uploadRules'
@@ -98,7 +99,7 @@ export function OverviewTab({ jo, cs, steps, invoices, bills, files, admin, othe
 export function InvoicingTab({ jo, invoices, bills, receipts, receiptsReady, canUse, canBills, onChanged }: {
   jo: JobOrder; invoices: JoInvoice[]; bills: JoBill[]; receipts: Receipt[]; receiptsReady: boolean; canUse: boolean; canBills: boolean; onChanged: () => void
 }) {
-  const [pay, setPay] = useState<JoInvoice | null>(null)
+  const [pay, setPay] = useState<JoInvoice | null>(null); const hasBl = useHasBl(jo.id)
   const due = (i: JoInvoice) => toReceive(i, new Map([[i.id, i.credit]]))
   const [payBill, setPayBill] = useState<JoBill | null>(null)
   const can = useCan(); const canAdd = canBills && can('cfs.bills.use') && !jo.closed && !jo.cancelled_at
@@ -119,7 +120,7 @@ export function InvoicingTab({ jo, invoices, bills, receipts, receiptsReady, can
   }
   return (
     <div className="space-y-5">
-      <Card title="Sales invoices" right={canUse ? <Link to={`/cfs/invoices/new?jo=${jo.id}`} className="font-medium text-acc hover:underline">+ Proforma from the tariff</Link> : undefined} pad={false}>
+      <Card title="Sales invoices" right={canUse ? hasBl === false ? <span className="text-[12.5px] text-wa">Upload the BL first, then the proforma can be made.</span> : <Link to={`/cfs/invoices/new?jo=${jo.id}`} className="font-medium text-acc hover:underline">+ Proforma from the tariff</Link> : undefined} pad={false}>
         <Table head={['Invoice', 'Date', 'Bill to', 'Taxable', 'Total', 'Received', 'Due', 'Status', '']} empty="No invoice yet. The proforma takes every charge from the customer’s tariff; once it is paid in full it becomes the tax invoice.">
           {invoices.map((i) => (
             <Tr key={i.id}><Td bold><Link to={`/cfs/invoices/${i.id}`} className="text-acc hover:underline">{(i.status === 'draft' && i.proforma_no) || i.invoice_no}</Link></Td><Td>{fmtDate(i.invoice_date)}</Td><Td>{i.customer_name}</Td>

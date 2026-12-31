@@ -22,6 +22,7 @@ import { useTdsHold } from '../../lib/cfs/tds'
 import { callName, decider, FX_APPROVALS, sendProforma, takeBackProforma, useProformaRequest, waitsFor } from '../../lib/cfs/proformaApproval'
 import { useCredits } from '../../lib/cfs/useCredits'
 import { SalePurchase } from '../../components/cfs/FxPurchase'
+import { noBlText, useHasBl } from '../../lib/cfs/blFirst'
 import { SMALL, toReceive } from '../../lib/cfs/money'
 import { nextNumber, seriesKey } from '../../lib/cfs/numbers'
 import { mergeSameItems } from '../../lib/cfs/mergeLines'
@@ -62,6 +63,7 @@ export function CfsInvoicePage() {
     const c = await supabase.from('cfs_invoice_containers').select('*').eq('invoice_id', id).order('sr'); setSavedC((c.data as InvContV[]) ?? [])
   })() }, [id, isNew, rev])
   const jo = y.list.find((j) => j.id === f.jo)
+  const hasBl = useHasBl(isNew || editing ? f.jo || null : inv?.job_order_id ?? null)
   // From a job order's Invoicing tab: /cfs/invoices/new?jo=<id> opens the new invoice with that job order and its customer picked
   const [qs] = useSearchParams()
   const preJo = isNew ? qs.get('jo') : null
@@ -184,6 +186,7 @@ export function CfsInvoicePage() {
     if (stopAtBadDate(document)) return
     setErr(null)
     if (!tenant || !jo) { setErr('Choose a CFS and a job order.'); return }
+    if (hasBl === false) { setErr(noBlText(jo.jo_no)); return }
     if (!piNo.trim() && !oldTaxNo) { setErr('Type the proforma number.'); return }
     if (dup) { setErr(`Proforma number ${piNo} is already used.`); return }
     if (!party) { setErr('Pick the billing party from the customer list.'); return }
@@ -297,6 +300,7 @@ export function CfsInvoicePage() {
           : <Note tone="amber">Not sent for approval yet. It can go to the customer once it is approved.</Note>)}
         {!x.deleted_at && inv.status === 'draft' && inv.approved_at && <Note tone="green">Approved by {inv.approved_by_name} on {fmtDate(inv.approved_at)}. A change to the draft needs a new approval.</Note>}
         {!x.deleted_at && inv.status === 'draft' && !waits && <Note tone="amber">Proforma: send this to the customer for payment. {held && due < 0.5 ? 'Paid in full. The tax invoice can be issued once the TDS declaration below is in.' : due >= 0.5 ? `₹ ${inr(due)} still to receive${inv.paid_amount > 0 ? ` (₹ ${inr(inv.paid_amount)} received)` : ''}. Press Paid and give the UTR and payment advice. The tax invoice can be issued once it is paid in full.` : 'Paid in full. Issue the tax invoice: it gets its number and is frozen.'}{inv.needs_refresh ? ' Customs counts or container dates changed after this draft was made: edit the draft and draft the lines again so they match.' : ''}</Note>}
+        {!x.deleted_at && inv.status === 'draft' && hasBl === false && inv.job_order_id && <Note tone="red">The BL is not on the job order. Upload it first: without it this proforma cannot be changed or approved, and no tax invoice is made. <Link className="font-semibold underline" to={`/cfs/job-orders/${inv.job_order_id}`}>Open the job order</Link></Note>}
         {!x.deleted_at && inv.status === 'draft' && <TdsHoldNote late={tdsHold.rows} />}
         {inv.status === 'cancelled' && <Note tone="red">Cancelled: {inv.cancel_reason}</Note>}
         {inv.status === 'issued' && <Note>{due < 0.5 ? 'Paid in full.' : `₹ ${inr(due)} due of ₹ ${inr(inv.total)}${inv.paid_amount > 0 ? `, ₹ ${inr(inv.paid_amount)} received` : ''}${credited ? `, ₹ ${inr(Math.abs(credited))} ${credited > 0 ? 'credited' : 'debited'} by notes` : ''}.`}</Note>}
@@ -317,8 +321,9 @@ export function CfsInvoicePage() {
   return (
     <div onInput={() => setTouched(true)}>
       <div className="mb-1 text-[13px] text-mut"><Link to="/cfs/invoices" className="hover:underline">Sales invoices</Link> / New</div>
-      <PageHeader title={editing ? `Edit proforma ${inv?.proforma_no || inv?.invoice_no}` : 'New proforma'} subtitle="Charges come from the customer’s tariff. The tax invoice follows once it is paid." actions={<Button onClick={save} disabled={drafting}>Save proforma</Button>} />
+      <PageHeader title={editing ? `Edit proforma ${inv?.proforma_no || inv?.invoice_no}` : 'New proforma'} subtitle="Charges come from the customer’s tariff. The tax invoice follows once it is paid." actions={<Button onClick={save} disabled={drafting || (!!jo && hasBl === false)}>Save proforma</Button>} />
       <ErrorLine msg={err} />
+      {jo && hasBl === false && <Note tone="red">{noBlText(jo.jo_no)} <Link className="font-semibold underline" to={`/cfs/job-orders/${jo.id}`}>Open the job order</Link></Note>}
       {dup && <Note tone="red">Proforma number {piNo} is already used.</Note>}
       {notes.map((n) => <Note key={n} tone="amber">{n}</Note>)}
       <Card title="Invoice">
