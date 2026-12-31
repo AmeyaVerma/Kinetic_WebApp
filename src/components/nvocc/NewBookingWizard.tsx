@@ -488,9 +488,9 @@ function ContainersStep({ form, set, free, msds, setMsds }: { form: NvForm; set:
           <p className="bk-label">Containers * <span className="bk-caption">(one line per type: how many x type)</span></p>
           {lines.map((l, i) => (
             <div key={i} className="flex flex-wrap items-center gap-2">
-              <CountBox className="bk-input w-20" value={l.count} max={999} allowEmpty onChange={(v) => upd(i, { count: v })} />
+              <CountBox className="bk-input bk-mono !h-[42px] !w-16 shrink-0 text-center" value={l.count} max={999} allowEmpty onChange={(v) => upd(i, { count: v })} />
               <span className="bk-caption">x</span>
-              <div className="w-48">
+              <div className="min-w-[8rem] max-w-[12rem] flex-1">
                 <MasterPicker master="container_type" value={l.type} onPick={(p) => upd(i, { type: p.name })} onClear={() => upd(i, { type: '' })} placeholder="20GP, 40HC" />
               </div>
               <button type="button" className="bk-btn bk-btn-ghost bk-btn-sm" aria-label="Remove this line" title="Remove this line" onClick={() => set('boxes', lines.filter((_, j) => j !== i))}><Trash2 size={13} aria-hidden="true" /></button>
@@ -566,8 +566,8 @@ function RatesStep({ form, set, kinetic }: { form: NvForm; set: SetFn; kinetic: 
             <div className="min-w-[14rem] flex-1">
               <ItemPickField value={c.name} placeholder="Search charge item" onPick={(it) => upd(i, { itemId: it.id, name: it.name, amount: c.amount || (Number(it.default_rate) ? String(it.default_rate) : '') })} />
             </div>
-            <input className="bk-input w-32 text-right" inputMode="decimal" aria-label="Amount" placeholder="Amount" value={c.amount} onChange={(e) => upd(i, { amount: e.target.value.replace(/[^0-9.]/g, '') })} />
-            <select className="bk-input w-24" aria-label="Currency" value={c.currency} onChange={(e) => upd(i, { currency: e.target.value as 'USD' | 'INR' })}><option>USD</option><option>INR</option></select>
+            <input className="bk-input !w-32 text-right" inputMode="decimal" aria-label="Amount" placeholder="Amount" value={c.amount} onChange={(e) => upd(i, { amount: e.target.value.replace(/[^0-9.]/g, '') })} />
+            <select className="bk-input !w-24" aria-label="Currency" value={c.currency} onChange={(e) => upd(i, { currency: e.target.value as 'USD' | 'INR' })}><option>USD</option><option>INR</option></select>
             <button type="button" className="bk-btn bk-btn-ghost bk-btn-sm" aria-label="Remove this charge" onClick={() => set('charges', lines.filter((_, j) => j !== i))}><Trash2 size={13} aria-hidden="true" /></button>
           </div>
         ))}

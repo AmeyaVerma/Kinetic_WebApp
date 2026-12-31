@@ -513,10 +513,10 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
                       <p className="bk-label">Containers *</p>
                       {conGroups(form.cons).map((g, gi) => (
                         <div key={gi} className="flex flex-wrap items-center gap-2">
-                          <CountBox className="bk-input bk-mono w-20" value={String(g.n)} max={99}
+                          <CountBox className="bk-input bk-mono !h-[42px] !w-16 shrink-0 text-center" value={String(g.n)} max={99}
                             onChange={(v) => set('cons', fromGroups(form.cons, conGroups(form.cons).map((x, j) => (j === gi ? { ...x, n: Number(v) } : x))))} />
                           <span className="bk-caption">×</span>
-                          <div className="w-48"><MasterPicker master="container_type" value={g.type} onPick={(p) => set('cons', fromGroups(form.cons, conGroups(form.cons).map((x, j) => (j === gi ? { ...x, type: p.name } : x))))} onClear={() => set('cons', fromGroups(form.cons, conGroups(form.cons).map((x, j) => (j === gi ? { ...x, type: '' } : x))))} placeholder="20GP, 40HC" /></div>
+                          <div className="min-w-[8rem] max-w-[12rem] flex-1"><MasterPicker master="container_type" value={g.type} onPick={(p) => set('cons', fromGroups(form.cons, conGroups(form.cons).map((x, j) => (j === gi ? { ...x, type: p.name } : x))))} onClear={() => set('cons', fromGroups(form.cons, conGroups(form.cons).map((x, j) => (j === gi ? { ...x, type: '' } : x))))} placeholder="20GP, 40HC" /></div>
                           <button type="button" className="bk-btn bk-btn-ghost bk-btn-sm" aria-label="Remove this type" title="Remove these containers" onClick={() => set('cons', fromGroups(form.cons, conGroups(form.cons).filter((_, j) => j !== gi)))}><Trash2 size={13} aria-hidden="true" /></button>
                         </div>
                       ))}

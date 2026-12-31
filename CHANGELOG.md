@@ -2,6 +2,17 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 31 Dec 2026: New booking: containers and type on one line
+
+Built in Kin/Rks Dev (`kr/141`, on top of `kr/133`). RKS and Kinetic.
+
+- **141** How many containers and which type are on one line, in small boxes of the same height. A style that made every box full width had stretched the number over the whole card. The amount and currency of a charge in the Kinetic NVOCC form had the same fault and are on one line too.
+- **141** On a phone the pile of containers appears under the button, not over the lines.
+
+**Live steps:** website only.
+
+**Roll back:** revert the merge commit of `kr/141`.
+
 ## 31 Dec 2026: The 19 touch animations
 
 Built in Kin/Rks Dev (`kr/133`). RKS, Kinetic and Fedrex.
