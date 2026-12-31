@@ -2,7 +2,7 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
-## (waiting for approval) Liquid from the start-up to the company, and loading screens in the new look
+## 31 Dec 2026: Liquid from the start-up to the company, and loading screens in the new look
 
 Built in Kin/Rks Dev (`kr/132`). RKS, Kinetic and Fedrex.
 
