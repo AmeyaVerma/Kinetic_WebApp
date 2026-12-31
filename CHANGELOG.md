@@ -2,7 +2,7 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
-## (waiting for approval) Smooth transitions between screens
+## 31 Dec 2026: Smooth transitions between screens
 
 Built in Kin/Rks Dev (`kr/142`). RKS, Kinetic and Fedrex.
 
