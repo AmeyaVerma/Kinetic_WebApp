@@ -11,8 +11,8 @@ select set_config('request.jwt.claims', jsonb_build_object('sub', u, 'role', 'au
 set local role authenticated;
 select pg_temp.eq('Job orders, Billing and Reports bring neither DSR nor Finance', array[public.can('cfs.jo.view'), public.can('cfs.invoices.view'), public.can('cfs.dsr.view'), public.can('cfs.finance.view')], array[true, true, false, false]);
 select pg_temp.eq('nor the Masters page', public.can('cfs.masters.view'), false);
-insert into public.cfs_customers (tenant_id, name) select t, 'TEST-4072 CUSTOMER' from w_;
-insert into public.cfs_vendors (tenant_id, name) select t, 'TEST-4072 VENDOR' from w_;
+insert into public.cfs_customers (tenant_id, zoho_id, name) select t, 'TEST-4072', 'TEST-4072 CUSTOMER' from w_;
+insert into public.cfs_vendors (tenant_id, zoho_id, name) select t, 'TEST-4072', 'TEST-4072 VENDOR' from w_;
 select pg_temp.eq('a customer is added from the job order', (select count(*) from public.cfs_customers where name = 'TEST-4072 CUSTOMER'), 1::bigint);
 do $$ begin insert into public.cfs_charges (tenant_id, code, name) select t, 'test4072', 'TEST' from w_; raise exception 'charge added'; exception when insufficient_privilege then null; end $$;
 reset role;
