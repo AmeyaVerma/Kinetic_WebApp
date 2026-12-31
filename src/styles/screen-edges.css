@@ -7,9 +7,9 @@ html[data-tenant='fedrex'] { background-color: #F6F3F1; }
 html[data-tenant='rks'].dark { background-color: #060B1A; }
 html[data-tenant='kinetic'].dark { background-color: #061114; }
 html[data-tenant='fedrex'].dark { background-color: #110A09; }
-html:has(.sd-veil-rks) { background-color: #131C54 !important; }
-html:has(.sd-veil-kinetic) { background-color: #164F63 !important; }
-html:has(.sd-veil-fedrex) { background-color: #8E3325 !important; }
+html:has(.sd-veil-rks) { background-color: #0A48C8 !important; }
+html:has(.sd-veil-kinetic) { background-color: #0D7A72 !important; }
+html:has(.sd-veil-fedrex) { background-color: #D43622 !important; }
 html:has(.sd-auth), html:has(.sd-pick) { background-color: #0B3A4E !important; }
 html.dark:has(.sd-auth), html.dark:has(.sd-pick) { background-color: #050B14 !important; }
 html:has(.sd-auth[data-brand='rks']) { background-color: #131C54 !important; }

@@ -1,5 +1,4 @@
 import './kineticLogo.css'
-import { ShippingScene } from '../ui/ShippingScene'
 import type { CSSProperties } from 'react'
 
 /**
@@ -16,16 +15,5 @@ export function KineticLogo({ play = false, tone = 'auto', width, className = ''
       <img className="kl-logo-a3" src="/brand/kinetic-line-arrow-3.webp" width={1600} height={236} alt="" draggable={false} />
       <img className="kl-logo-word" src="/brand/kinetic-line-word.webp" width={1600} height={236} alt="" draggable={false} />
     </span>
-  )
-}
-
-/** Row 001: the loading screen while Kinetic Line opens (sign-in, refresh, "Loading your companies…"). */
-export function KineticBootScreen({ text }: { text?: string }) {
-  return (
-    <div className="kl-boot" role="status" aria-live="polite" aria-label={text ?? 'Loading'} data-testid="kl-boot">
-      <ShippingScene />
-      <KineticLogo play />
-      {text && <p className="kl-boot-text">{text.replace(/[….]+$/, '')}</p>}
-    </div>
   )
 }

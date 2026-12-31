@@ -7,6 +7,7 @@ import { hostCompanyKind } from '../lib/hostCompany'
 import { brandedLoginKind } from '../lib/companyAddress'
 import { isAgentLoginPath, isNotRecognised, pickerUrl } from '../lib/portalHost'
 import { loginKind } from '../lib/loginBrand'
+import { Hello } from '../components/ui/Hello'
 import { privacyLink } from '../lib/privacyPage'
 import { reducedMotion } from '../components/ui/motion'
 
@@ -101,6 +102,8 @@ export function LoginPage() {
   const own = brandedLoginKind()
   const privacy = privacyLink(hostCompanyKind())
   return (
+    <>
+    <Hello />
     <AuthShell
       title={forgot ? 'Reset your password' : agentPage ? 'Agent sign in' : 'Sign in'}
       subtitle={forgot ? "We'll email you a link to set a new one." : agentPage ? 'For agent offices. Your logins come from Kinetic Mumbai.' : 'Use your username or email and password.'}
@@ -181,5 +184,6 @@ export function LoginPage() {
       )}
       {privacy && <p className="mt-5 text-center text-xs"><a href={privacy} target="_blank" rel="noopener" className="font-semibold text-accent hover:underline" data-testid="privacy-link">Privacy</a></p>}
     </AuthShell>
+    </>
   )
 }

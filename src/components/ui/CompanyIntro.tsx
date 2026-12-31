@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useAuthStore } from '../../store/useAuthStore'
 import { useCompanyBrand } from '../../lib/useCompanyBrand'
 import { KineticLogo } from '../brand/KineticLogo'
 import { CompanyVeil } from './CompanyVeil'
+import { flowDrain, flowUp, heroPool } from '../../lib/flow'
 import { endHandoff, handoffKind, veilElapsed, type HandoffKind } from '../../lib/companyHandoff'
 
 /**
@@ -25,6 +27,7 @@ const reduced = (appSetting: boolean) => {
 const VEIL_HOLD_MS = 1200
 const VEIL_MAX_MS = 3200
 const VEIL_LEAVE_MS = 700
+const FLOW_LEAVE_MS = 1200
 /** The app under the veil has drawn: its page is there and nothing in it is still a loading placeholder. */
 const appDrawn = () => {
   const main = document.querySelector('main')
@@ -93,7 +96,10 @@ export function CompanyIntro() {
   }, [go, veilKind, leaving])
   useEffect(() => {
     if (!leaving) return
-    const t = setTimeout(() => { setShow(false); endHandoff() }, VEIL_LEAVE_MS)
+    // the liquid runs into the banner at the top of the page (lib/flow.ts); without it the veil fades as before
+    const flow = flowUp()
+    if (flow) void flowDrain(heroPool(), FLOW_LEAVE_MS)
+    const t = setTimeout(() => { setShow(false); endHandoff() }, flow ? FLOW_LEAVE_MS : VEIL_LEAVE_MS)
     return () => clearTimeout(t)
   }, [leaving])
   const skip = () => { if (veilKind) setLeaving(true); else setShow(false) }
@@ -105,7 +111,8 @@ export function CompanyIntro() {
   }, [show, veilKind])
 
   if (!show) return null
-  if (veilKind) return <CompanyVeil kind={veilKind} leaving={leaving} onClick={skip} />
+  // on the page itself, not inside the app's shell: the liquid sheet lies over the shell, and the logo and the ship must lie over the liquid
+  if (veilKind) return createPortal(<CompanyVeil kind={veilKind} leaving={leaving} onClick={skip} />, document.body)
   return (
     <div
       className={`intro-screen ${isKinetic ? 'intro-kl' : ''} ${go ? 'intro-go' : ''}`}

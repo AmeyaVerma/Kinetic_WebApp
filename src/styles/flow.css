@@ -1,0 +1,83 @@
+/* The liquid that carries one screen into the next (siddharth, 30 Dec; kr/132; lib/flow.ts draws it). */
+.sd-flow { position: fixed; inset: 0; z-index: 299; display: block; width: 100%; height: 100vh; height: 100lvh; pointer-events: none; }
+@media print { .sd-flow { display: none; } }
+
+/* start-up: only the page's own white until the liquid covers it, then the form is under it */
+html.sd-hello .sd-auth > * { opacity: 0; }
+html.sd-hello-land .sd-auth header { opacity: 0; }
+html:is(.sd-hello, .sd-hello-land):not(#x) .sd-auth-card { animation: none; }
+.sd-hello-mark { position: fixed; inset: 0; z-index: 301; display: flex; align-items: center; justify-content: center; padding-bottom: 8vh; pointer-events: none; transform-origin: 0 0; font-family: 'Inter Display', 'Inter', 'Segoe UI', system-ui, sans-serif; }
+.sd-hello-mark > * { color: #FFFFFF; transition: color 260ms ease 140ms; opacity: 0; }
+.sd-hello-mark.is-in > * { animation: sd-hello-in 620ms cubic-bezier(.2, .8, .2, 1) both; }
+.sd-hello-mark svg g > * { transition: fill 260ms ease 140ms; }
+html.sd-hello .sd-hello-mark :is(svg g > *, span > span) { fill: #7DF0E2; color: #FFFFFF; }
+html.sd-hello-land .sd-hello-mark > * { color: #0B0E14; }
+html.dark.sd-hello-land .sd-hello-mark > * { color: #F7F8FA; }
+@keyframes sd-hello-in { from { opacity: 0; transform: translateY(14px) scale(.94); } to { opacity: 1; transform: none; } }
+@media (max-width: 480px) { .sd-hello-mark { zoom: .82; } }
+
+/* opening a company: the liquid is the colour screen; the logo and the ship sit on it, and leave first */
+html:not(#x) .sd-veil.is-flow { background: transparent; }
+.sd-veil.is-flow .sd-veil-glow { display: none; }
+html:not(.reduce-motion) .sd-veil.is-flow .ss { animation: sd-s-fade 600ms ease-out calc(var(--veil-t) + 150ms) both; }
+html:not(.reduce-motion) .sd-veil.is-flow.sd-veil-leave { animation: none !important; }
+html:not(.reduce-motion) .sd-veil.is-flow.sd-veil-leave :is(.sd-veil-core, .ss) { animation: sd-flow-away 340ms cubic-bezier(.4, 0, .7, .4) both !important; }
+@keyframes sd-flow-away { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(-14px); } }
+
+/* ── the loading screens in the app's own look (siddharth, 30 Dec: "the loading screens dont match the ui anymore") ── */
+.sd-boot, .sd-veil { --lq-1: 37, 99, 235; --lq-2: 20, 184, 166; --lq-3: 79, 122, 255; --bt-page: #FAFBFD; --bt-card: #FFFFFF; --bt-glass: rgba(255, 255, 255, .84); --bt-ink: #0B0E14; --bt-mut: #525A69;
+  font-family: 'Geist', 'Inter', 'Segoe UI', system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+:is(.sd-boot[data-co='rks'], .sd-veil-rks) { --lq-1: 8, 63, 180; --lq-2: 214, 52, 42; --lq-3: 79, 122, 255; }
+:is(.sd-boot[data-co='kinetic'], .sd-veil-kinetic) { --lq-1: 15, 118, 110; --lq-2: 45, 212, 191; --lq-3: 56, 182, 206; }
+:is(.sd-boot[data-co='fedrex'], .sd-veil-fedrex) { --lq-1: 214, 58, 36; --lq-2: 245, 158, 11; --lq-3: 246, 110, 70; }
+.dark :is(.sd-boot, .sd-veil) { --bt-page: #08090D; --bt-card: #10131A; --bt-glass: rgba(12, 15, 22, .72); --bt-ink: #F7F8FA; --bt-mut: #A0A8B6; }
+
+/* a company's logo on a card */
+.sd-card-logo { display: block; color: var(--bt-ink); }
+.sd-card-logo-rks { width: 190px; height: auto; translate: -15.4% 0; } /* the letters in the middle; the speed lines hang off to the left */
+html:not(.dark) .sd-card-logo-rks :is([fill='#FFFFFF' i], [fill='#fff' i], [fill='white']) { fill: #083FB4; }
+html:not(.dark) .sd-card-logo-rks stop { stop-color: #083FB4; }
+.sd-card-logo-kl { --kl-logo-w: 250px; }
+.sd-card-logo-fx img { width: 220px; height: auto; }
+html:not(.dark) .sd-card-logo-fx img { filter: brightness(.88) saturate(1.5); }
+
+/* before the app shows: the white page and one card with the liquid in it */
+.sd-boot { position: fixed; inset: 0; z-index: 150; display: flex; align-items: center; justify-content: center; padding: 0 20px 8vh; color: var(--bt-ink);
+  background: radial-gradient(900px 520px at 50% 42%, rgba(var(--lq-3), .10), transparent 72%) var(--bt-page); animation: sd-boot-in 420ms ease-out 150ms both; }
+.sd-boot-card { position: relative; isolation: isolate; display: flex; flex-direction: column; align-items: center; width: min(420px, 100%); padding: 44px 28px 26px; border-radius: 22px; background: var(--bt-card); text-align: center;
+  box-shadow: 0 0 0 1px rgba(var(--lq-1), .06), 0 1px 2px rgba(15, 23, 42, .04), 0 34px 70px -34px rgba(var(--lq-1), .5); }
+.dark .sd-boot-card { box-shadow: 0 0 0 1px rgba(255, 255, 255, .08), 0 24px 60px -24px rgba(0, 0, 0, .9); }
+.sd-boot-card .ss-voyage { width: min(230px, 80%); margin: 34px auto 20px; }
+.sd-boot-text { margin: 0; font-size: 16px; line-height: 24px; font-weight: 600; letter-spacing: -.015em; }
+.sd-boot-slow { margin: 2px 0 0; min-height: 20px; font-size: 13px; line-height: 20px; color: var(--bt-mut); }
+@keyframes sd-boot-in { from { opacity: 0 } to { opacity: 1 } }
+html:has(.sd-boot) { background: #FAFBFD !important; }
+html.dark:has(.sd-boot) { background: #08090D !important; }
+
+/* opening a company: the app's white card on the liquid, and the ship in white glass */
+html:not(#x) .sd-veil .sd-veil-core { gap: 18px; padding: 36px 48px 28px; border: 0; border-radius: 22px; color: var(--bt-ink); background: var(--bt-glass);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .5), 0 34px 80px -30px rgba(2, 8, 23, .55); }
+html.dark:not(#x) .sd-veil .sd-veil-core { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .12), 0 34px 80px -30px rgba(0, 0, 0, .8); }
+html:not(#x) .sd-veil .sd-veil-core::before { display: none; }
+html:not(#x) .sd-veil .sd-veil-name { font-family: inherit; font-size: 15px; font-weight: 500; letter-spacing: -.01em; color: var(--bt-mut); }
+.sd-veil .ss { --ss-hull: #FFFFFF; --ss-window: rgba(var(--lq-1), .85); --ss-0: rgba(255, 255, 255, .92); --ss-1: rgb(var(--lq-2)); --ss-2: color-mix(in srgb, rgb(var(--lq-3)) 42%, #FFFFFF); --ss-far: rgba(255, 255, 255, .13); --ss-line: rgba(255, 255, 255, .6);
+  --ss-sea-1: rgba(255, 255, 255, .10); --ss-sea-2: rgba(255, 255, 255, .20); }
+.sd-veil .ss-rib { stroke: rgba(var(--lq-1), .28); }
+@media (max-width: 639px) { html:not(#x) .sd-veil .sd-veil-core { padding: 28px 30px 22px; gap: 14px; } .sd-card-logo-rks { width: 160px; } .sd-card-logo-kl { --kl-logo-w: 214px; } .sd-card-logo-fx img { width: 190px; } }
+
+/* a page of the app on its way: its cards, with their lines still to come, in a breath of the company's colour */
+.sd-page-wait { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.sd-wait-card { display: flex; flex-direction: column; gap: 14px; padding: 20px; border-radius: var(--r-card, 16px); background: var(--surface); box-shadow: var(--sh); }
+.sd-wait-wide { grid-column: 1 / -1; }
+@media (max-width: 639px) { .sd-page-wait { grid-template-columns: 1fr; } .sd-page-wait > .sd-wait-card:nth-child(n+2):not(.sd-wait-wide) { display: none; } }
+html[data-tenant]:not(#x) .shimmer { background: linear-gradient(90deg, rgba(var(--lq-1), .07) 25%, rgba(var(--lq-3), .17) 37%, rgba(var(--lq-1), .07) 63%) 0 0 / 200% 100%; }
+html[data-tenant].dark:not(#x) .shimmer { background: linear-gradient(90deg, rgba(255, 255, 255, .06) 25%, rgba(var(--lq-3), .22) 37%, rgba(255, 255, 255, .06) 63%) 0 0 / 200% 100%; }
+@media (prefers-reduced-motion: reduce) { .sd-boot { animation: none; } html[data-tenant]:not(#x) .shimmer { background: rgba(var(--lq-1), .08); } }
+html.reduce-motion .sd-boot { animation: none; }
+html.reduce-motion[data-tenant]:not(#x) .shimmer { background: rgba(var(--lq-1), .08); }
+
+/* iPhone and iPad (siddharth's picture, 30 Dec): Safari cuts a fixed layer off above its floating buttons, and the page showed under the ship. On a
+   touch screen the sheet and the opening screen are part of the page instead, held at the top of the window (--sd-y, lib/flow.ts), so they run on under the buttons. */
+@media (hover: none) {
+  .sd-flow, .sd-veil { position: absolute; inset: auto; top: var(--sd-y, 0px); left: 0; width: 100%; height: 100vh; height: 100lvh; }
+}

@@ -6,7 +6,6 @@ import { BrowserRouter, Routes, Route, Navigate, useLocation, useSearchParams } 
 import { NewVersionWatch } from './lib/appVersion'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { justSignedIn } from './lib/authTransition'
-import { ShippingBoot } from './components/ui/ShippingScene'
 import { SignInHold } from './components/ui/SignInHold'
 import { Layout } from './components/layout/Layout'
 import { Guard } from './components/layout/RouteGuard'
@@ -157,7 +156,7 @@ import { useFeature } from './lib/features'
 import { useSimpleView } from './lib/simpleView'
 import { simpleInvoicingPath } from './components/layout/nav'
 import { isExternal, LANDING } from './lib/rbac'
-import { KineticBootScreen } from './components/brand/KineticLogo'
+import { BootCard } from './components/ui/BootCard'
 import { browserLoadingKind } from './lib/loadingBrand'
 import { handoffKind } from './lib/companyHandoff'
 import { CompanyVeil } from './components/ui/CompanyVeil'
@@ -176,8 +175,7 @@ function BootScreen({ text }: { text?: string }) {
   // Siddharth 20 Dec: RKS or Fedrex just picked: their colour screen stays up while the company loads (no white page, no spinner)
   const opening = handoffKind()
   if (opening) return <CompanyVeil kind={opening} waiting />
-  if (browserLoadingKind(activeName) === 'kinetic') return <KineticBootScreen text={text} />
-  return <ShippingBoot text={text} />
+  return <BootCard kind={browserLoadingKind(activeName)} text={text} />
 }
 
 /**

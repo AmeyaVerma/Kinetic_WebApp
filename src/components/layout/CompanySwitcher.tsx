@@ -1,7 +1,8 @@
 import { useRef, useState } from 'react'
 import { useDismiss } from '../../lib/useDismiss'
 import { Building2, Check, ChevronDown } from 'lucide-react'
-import { companyCode } from '../../lib/company'
+import { flowDrain, flowFill, flowUp, heroPool } from '../../lib/flow'
+import { companyCode, companyKindOf } from '../../lib/company'
 import { staffLabel } from '../../lib/rbac'
 import { useAuthStore } from '../../store/useAuthStore'
 import { useUiStore } from '../../store/useUiStore'
@@ -28,7 +29,12 @@ export function CompanySwitcher() {
       if (!window.confirm(`You have ${n > 1 ? `${n} unsaved changes` : 'unsaved changes'}. Switch company and discard them?`)) return
       letGo()
     }
-    await setActiveCompany(id)
+    // 30 Dec (kr/132): the company picked pours over the page from here, the colours of the one being left running ahead of it
+    const kind = (cid: string | null) => companyKindOf(companies.find((c) => c.id === cid)?.name), before = useAuthStore.getState().authError
+    const covered = flowFill(kind(id), box.current?.getBoundingClientRect() ?? null, { ms: 1000, from: kind(activeCompanyId), rest: true, r: 12 })
+    await setActiveCompany(id, covered)
+    const after = useAuthStore.getState().authError
+    if (after && after !== before && flowUp()) { await covered; void flowDrain(heroPool(), 700) } // it could not be opened: give the page back
   }
 
   return (

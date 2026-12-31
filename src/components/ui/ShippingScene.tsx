@@ -1,5 +1,4 @@
 import type { CSSProperties } from 'react'
-import { useAfter } from './Loading'
 import { SeasonDeck, SeasonSky } from './Season'
 import './shippingScene.css'
 
@@ -67,26 +66,14 @@ export function ShippingScene({ kind = 'ship' }: { kind?: 'ship' | 'truck' }) {
   )
 }
 
-/** Before the company is known (a refresh, "Loading your companies"): the scene on the app's own page colour, with what is happening under it. */
-export function ShippingBoot({ text }: { text?: string }) {
-  const slow = useAfter(6000)
-  return (
-    <div className="ss-boot" role="status" aria-live="polite" data-testid="shipping-boot">
-      <ShippingScene />
-      <div className="ss-top">
-        <p className="ss-boot-text">{(text ?? 'Loading').replace(/[….]+$/, '')}</p>
-        <p className="ss-boot-slow">{slow ? 'Still working. Your connection may be slow.' : '\u00a0'}</p>
-      </div>
-    </div>
-  )
-}
-
-/** Inside the app while a page opens: a small ship crossing from one port to the other, above the grey placeholders. */
-export function VoyageLine() {
+/** Inside the app while a page opens: a small ship (Fedrex: a trailer) crossing from one port to the other, above the placeholders. */
+export function VoyageLine({ truck = false }: { truck?: boolean }) {
   return (
     <div className="ss-voyage" aria-hidden="true">
       <span className="ss-port" /><span className="ss-lane"><span className="ss-lane-ship">
-        <svg viewBox="0 0 34 18"><rect x="3" y="4" width="5" height="8" rx="1" className="ss-hull" /><rect x="10" y="7" width="5" height="4" className="ss-c0" /><rect x="16" y="7" width="5" height="4" className="ss-c1" /><rect x="22" y="7" width="5" height="4" className="ss-c2" /><rect x="10" y="2.4" width="5" height="4" className="ss-c2" /><rect x="16" y="2.4" width="5" height="4" className="ss-c0" /><path d="M1 12 H29 L33 10 L29 17 H4 Q1.5 17 1 12 Z" className="ss-hull" /></svg>
+        {truck
+          ? <svg viewBox="0 0 34 18"><rect x="1" y="3" width="10" height="8.4" rx="1" className="ss-c0" /><rect x="12" y="3" width="10" height="8.4" rx="1" className="ss-c1" /><path d="M1 12 H23 V5 H28 L32 9.5 V14 H1 Z" className="ss-hull" />{[6, 17, 28].map((x) => <circle key={x} cx={x} cy="15" r="2.4" className="ss-hull" />)}</svg>
+          : <svg viewBox="0 0 34 18"><rect x="3" y="4" width="5" height="8" rx="1" className="ss-hull" /><rect x="10" y="7" width="5" height="4" className="ss-c0" /><rect x="16" y="7" width="5" height="4" className="ss-c1" /><rect x="22" y="7" width="5" height="4" className="ss-c2" /><rect x="10" y="2.4" width="5" height="4" className="ss-c2" /><rect x="16" y="2.4" width="5" height="4" className="ss-c0" /><path d="M1 12 H29 L33 10 L29 17 H4 Q1.5 17 1 12 Z" className="ss-hull" /></svg>}
       </span></span><span className="ss-port" />
     </div>
   )

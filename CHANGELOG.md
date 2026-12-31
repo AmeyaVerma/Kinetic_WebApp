@@ -2,6 +2,16 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 31 Dec 2026: Liquid from the start-up to the company, and loading screens in the new look
+
+Built in Kin/Rks Dev (`kr/132`). RKS, Kinetic and Fedrex.
+
+- **132** One sheet of the same liquid carries each screen into the next. Start-up: a drop opens into ShippingDesk's colours, the mark shows, and the liquid runs into the sign-in card (once per browser tab; any key or click ends it). Signed in: the card's liquid spills over the page and parts into one pool per company card. Opening a company: the picked card pours that company's colours over the page, and they run into the banner once the page has drawn. Switching company from the top bar does the same, with the colours of the company being left ahead at the edge. The loading screens have the look of the app, each company its own: the opening screen is a white card on the liquid with a white ship (Fedrex: a trailer), a refresh shows one white card with the liquid in it, and a page on its way shows its cards. On iPhone and iPad the opening screen runs on under the browser's buttons. Under "Reduce motion", or where the browser cannot draw the liquid, the screens change plainly.
+
+**Live steps:** website only.
+
+**Roll back:** revert the merge commit of `kr/132`.
+
 ## 31 Dec 2026: The new look with the liquid gradient on every page
 
 Built in Kin/Rks Dev (`kr/130`). RKS, Kinetic and Fedrex, every user, light and dark, computer and phone. Needs `kr/129`.
