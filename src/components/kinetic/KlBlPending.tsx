@@ -1,3 +1,4 @@
+import { etaAsc } from '../../lib/etaOrder'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Search } from 'lucide-react'
@@ -48,6 +49,7 @@ export function KlBlPending({ state }: { state: KlBlPendingState }) {
     const q = find.trim().toLowerCase()
     return (rows ?? []).filter((r) => (!type || r.direction === type) && (!redOnly || r.red)
       && (!q || [r.ref, r.customer, ...r.blNos].some((v) => v.toLowerCase().includes(q))))
+      .sort((a, b) => etaAsc(a.etaPod, b.etaPod))
   }, [rows, find, type, redOnly])
   const n = state.count
 

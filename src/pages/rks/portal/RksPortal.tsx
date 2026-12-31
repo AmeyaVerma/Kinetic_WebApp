@@ -1,3 +1,4 @@
+import { byEta } from '../../../lib/etaOrder'
 import { useEffect, useMemo, useState } from 'react'
 import { Link, Navigate, Route, Routes, useNavigate, useParams } from 'react-router-dom'
 import { Boxes, FileText, Home, Receipt, Ship, Stamp, Download, MessageSquare, Bell, Building2 } from 'lucide-react'
@@ -145,7 +146,7 @@ function HomePage({ home, rows, invoices }: { home: RksHome; rows: RksShipmentRo
     loadRksSheet().then((x) => { if (live) { setSheet(x); setSheetError(x ? '' : 'The arrival sheet cannot be shown just now.') } }).catch((e: unknown) => { if (live) { setSheet(null); setSheetError(e instanceof Error ? e.message : 'Could not load the arrival sheet.') } })
     return () => { live = false }
   }, [wantSheet])
-  const moving = rows.filter((r) => portalBucket(portalStatus(r, home.companyCode)) !== 'delivered' && portalStatus(r, home.companyCode).label !== 'Cancelled').slice(0, 6)
+  const moving = byEta(rows, (r) => r.eta).filter((r) => portalBucket(portalStatus(r, home.companyCode)) !== 'delivered' && portalStatus(r, home.companyCode).label !== 'Cancelled').slice(0, 6)
   const waiting = rows.filter((r) => r.hblDraftWaiting)
   const owed = totalsByCurrency(owing(invoices), today())
   return (
@@ -199,7 +200,7 @@ function ShipmentsPage({ company, rules, canAsk, rows }: { company: RksHome['com
   const [q, setQ] = useState('')
   const [filters, setFilters] = useState<string[]>([])
   const [page, setPage] = useState(0)
-  const withStatus = useMemo(() => rows.map((r) => ({ r, st: portalStatus(r, company) })), [rows, company])
+  const withStatus = useMemo(() => byEta(rows, (r) => r.eta).map((r) => ({ r, st: portalStatus(r, company) })), [rows, company])
   const count = (t: ShipTab) => (t === 'all' ? withStatus.length : withStatus.filter((x) => portalBucket(x.st) === t).length)
   const shown = withStatus.filter(({ r, st }) => {
     if (tab !== 'all' && portalBucket(st) !== tab) return false

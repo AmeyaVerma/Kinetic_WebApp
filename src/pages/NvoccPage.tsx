@@ -1,3 +1,4 @@
+import { compareEta, keptSort } from '../lib/etaOrder'
 import { partyPick } from '../lib/partyPick'
 import { playBooked } from '../lib/moments'
 import { useEffect, useMemo, useState } from 'react'
@@ -65,7 +66,7 @@ import { entryGet, entrySet, isReturning, useBackState } from '../lib/backState'
 type Sort = 'newest' | 'oldest' | 'eta' | 'etd'
 const SORT_LABEL: Record<Sort, string> = { newest: 'Newest first', oldest: 'Oldest first', eta: 'POD ETA, soonest first', etd: 'ETD, soonest first' }
 const isSort = (v: unknown): v is Sort => typeof v === 'string' && v in SORT_LABEL
-interface SavedView { view: NvView; scope: NvScope; filters: NvListFilters; sort: Sort }
+interface SavedView { view: NvView; scope: NvScope; filters: NvListFilters; sort: Sort; /** the order was kept after POD ETA became the default (31 Dec) */ picked?: boolean }
 const SCREEN = 'kl-nvocc-bookings'
 const VIEW_NAME = '__view__'
 const SESSION_KEY = 'kl-nvocc-bookings-state'
@@ -161,7 +162,7 @@ function readRemembered(): SavedView | null {
   try {
     const v = entryGet<Partial<SavedView>>(SESSION_KEY)
     if (!v) return null
-    return { view: isView(v.view) ? v.view : 'all', scope: isNvScope(v.scope) ? v.scope : 'all', filters: normNvFilters(v.filters), sort: isSort(v.sort) ? v.sort : 'newest' }
+    return { view: isView(v.view) ? v.view : 'all', scope: isNvScope(v.scope) ? v.scope : 'all', filters: normNvFilters(v.filters), sort: isSort(v.sort) ? v.sort : 'eta' }
   } catch { return null }
 }
 
@@ -216,7 +217,7 @@ function NvoccListPage() {
   const [view, setView] = useState<NvView>(remembered?.view ?? home.view ?? 'all')
   const [scope, setScope] = useState<NvScope>(remembered?.scope ?? home.scope ?? 'all')
   const [filters, setFilters] = useState<NvListFilters>(() => remembered?.filters ?? emptyNvListFilters())
-  const [sort, setSort] = useState<Sort>(remembered?.sort ?? 'newest')
+  const [sort, setSort] = useState<Sort>(remembered?.sort ?? 'eta')
   const water = !!home.water && params.get('show') === 'water'
   // C5 (SQL 3688): counts in shipment order, calm rows, phone cards and Excel like the RKS list; ?show=word opens exactly the bookings the figure with that word counts
   const like = useFeature('booking_lists')
@@ -243,7 +244,8 @@ function NvoccListPage() {
       if (isView(v.view)) setView(v.view)
       if (isNvScope(v.scope)) setScope(v.scope)
       if (v.filters) setFilters(normNvFilters(v.filters))
-      if (isSort(v.sort)) setSort(v.sort)
+      const kept = isSort(v.sort) ? keptSort(v) : undefined
+      if (kept) setSort(kept)
     }, () => undefined)
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
@@ -251,14 +253,14 @@ function NvoccListPage() {
   }, [view, scope, filters, sort])
   const [savedNote, setSavedNote] = useState('')
   const saveView = async () => {
-    const config: SavedView = { view, scope, filters, sort }
+    const config: SavedView = { view, scope, filters, sort, picked: true }
     const { error } = await supabase.from('saved_filters').upsert({ screen: SCREEN, name: VIEW_NAME, config }, { onConflict: 'user_id,tenant_id,screen,name' })
     setSavedNote(error ? 'Could not save the view.' : 'View saved. It opens like this next time.')
     window.setTimeout(() => setSavedNote(''), 4000)
   }
   const changeSort = (s: Sort) => {
     setSort(s)
-    void supabase.from('saved_filters').upsert({ screen: SCREEN, name: VIEW_NAME, config: { view, scope, filters, sort: s } }, { onConflict: 'user_id,tenant_id,screen,name' }).then(() => undefined)
+    void supabase.from('saved_filters').upsert({ screen: SCREEN, name: VIEW_NAME, config: { view, scope, filters, sort: s, picked: true } }, { onConflict: 'user_id,tenant_id,screen,name' }).then(() => undefined)
   }
 
   // data: the bookings, their box-based status, the BL / CRO / DO numbers, boxes and depots; profit only for an Admin
@@ -318,7 +320,7 @@ function NvoccListPage() {
     const by: Record<Sort, (a: NvItem, b: NvItem) => number> = {
       newest: (a, b) => addedMinute(b.created) - addedMinute(a.created) || refCmp(b.ref, a.ref),
       oldest: (a, b) => addedMinute(a.created) - addedMinute(b.created) || refCmp(a.ref, b.ref),
-      eta: (a, b) => (a.eta?.slice(0, 10) ?? '9999').localeCompare(b.eta?.slice(0, 10) ?? '9999') || refCmp(b.ref, a.ref),
+      eta: (a, b) => compareEta(a.eta, b.eta) || refCmp(b.ref, a.ref),
       etd: (a, b) => (a.etd?.slice(0, 10) ?? '9999').localeCompare(b.etd?.slice(0, 10) ?? '9999') || refCmp(b.ref, a.ref),
     }
     return out.sort(by[sort])

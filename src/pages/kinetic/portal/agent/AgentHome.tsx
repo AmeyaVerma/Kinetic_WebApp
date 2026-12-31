@@ -1,3 +1,4 @@
+import { byEta } from '../../../../lib/etaOrder'
 import { Link } from 'react-router-dom'
 import type { ReactNode } from 'react'
 import { InHero } from '../../../../components/ui/heroSlot'
@@ -71,7 +72,7 @@ export function AgentHome({ me, bookings, sees }: { me: PortalMe; bookings: Agen
         </PCard>
         {sees.bookings ? (
           <PCard title="Bookings" actions={<Link to="/agent/bookings" className={LINK}>See all</Link>} pad={false}>
-            {open.length === 0 ? <Empty>No open bookings right now.</Empty> : <BookingTable rows={open.slice(0, 10)} />}
+            {open.length === 0 ? <Empty>No open bookings right now.</Empty> : <BookingTable rows={byEta(open, (b) => b.eta).slice(0, 10)} />}
           </PCard>
         ) : (
           <PCard title="Gate moves" actions={<Link to="/agent/gate-moves" className={LINK}>See all</Link>} pad={false}>

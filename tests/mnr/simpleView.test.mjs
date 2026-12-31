@@ -78,5 +78,5 @@ assert.equal(filterBookings(fl, F({ shipper: ['s one'], pol: ['mersin', 'izmir']
 assert.deepEqual(filterOptions(fl, NO_FILTERS).party.map((o) => [o.value, o.label, o.n]), [['a co', 'A Co', 2], ['id:p1', 'B Company', 1]])
 assert.deepEqual(filterOptions(fl, F({ type: 'Import', shipper: ['s two'] })).shipper.map((o) => [o.label, o.n]), [['S One', 2], ['S Two', 0]])
 assert.equal(countFilters(F({ type: 'Export', pol: ['x', 'y'] })), 3)
-assert.deepEqual(sortBookings(fl, 'eta').map((b) => b.eta), ['2026-12-20', '2026-12-30', null]); assert.equal(sortBookings(fl, 'oldest')[0], fl[2]); assert.equal(sortBookings(fl, 'newest'), fl)
+assert.deepEqual(sortBookings(fl, 'eta', '2026-12-19').map((b) => b.eta), ['2026-12-20', '2026-12-30', null]); assert.equal(sortBookings(fl, 'oldest')[0], fl[2]); assert.equal(sortBookings(fl, 'newest'), fl)
 console.log('simple view: all tests passed')
