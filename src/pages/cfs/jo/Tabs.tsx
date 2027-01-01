@@ -23,8 +23,8 @@ const Fact = ({ l, v }: { l: string; v: ReactNode }) => (
 
 // ------------------------------------------------------------------------------------------------------------------ Overview
 /** Overview (RKS OverviewCards): next step with its due date, containers and free days, documents count, parties, vessel, money (Admin). */
-export function OverviewTab({ jo, cs, steps, invoices, bills, files, admin, other, go }: {
-  jo: JobOrder; cs: Container[]; steps: LcStep[]; invoices: JoInvoice[]; bills: JoBill[]; files: { kind: string }[]; admin: boolean; /** other billing, an Admin's view only */ other: number; go: (tab: string) => void
+export function OverviewTab({ jo, cs, steps, invoices, bills, files, admin, profit: seesProfit, other, go }: {
+  jo: JobOrder; cs: Container[]; steps: LcStep[]; invoices: JoInvoice[]; bills: JoBill[]; files: { kind: string }[]; admin: boolean; /** may see profit (SQL 3928) */ profit: boolean; /** other billing, only with profit */ other: number; go: (tab: string) => void
 }) {
   const sum = summary(steps)
   const today = todayIso(); const till = useStorageTill(jo.id, invoices)
@@ -85,8 +85,8 @@ export function OverviewTab({ jo, cs, steps, invoices, bills, files, admin, othe
         {admin && (
           <Card title="Money on this job" right={<Chip tone="gray" dot={false}>Admin only</Chip>}>
             <div className="grid grid-cols-2 gap-x-5 gap-y-4">
-              <Fact l="Billed (taxable)" v={`₹ ${inr(billed)}`} /><Fact l="Bills (cost)" v={`₹ ${inr(cost)}`} />
-              {other > 0 && <Fact l="Other billing" v={`₹ ${inr(other)}`} />}<Fact l="Received" v={`₹ ${inr(received)}`} /><Fact l="Profit" v={issued.length ? <span className={profit >= 0 ? 'text-ok' : 'text-er'}>₹ {inr(profit)}</span> : <span className="text-mut">not yet billed</span>} />
+              <Fact l="Billed (taxable)" v={`₹ ${inr(billed)}`} />{seesProfit && <Fact l="Bills (cost)" v={`₹ ${inr(cost)}`} />}
+              {other > 0 && <Fact l="Other billing" v={`₹ ${inr(other)}`} />}<Fact l="Received" v={`₹ ${inr(received)}`} />{seesProfit && <Fact l="Profit" v={issued.length ? <span className={profit >= 0 ? 'text-ok' : 'text-er'}>₹ {inr(profit)}</span> : <span className="text-mut">not yet billed</span>} />}
             </div>
           </Card>
         )}

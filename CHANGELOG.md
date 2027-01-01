@@ -13,6 +13,16 @@ Asked by siddharth, 1 Jan. Branch `siddharth/rks-freight-cert-hbl-terms`. RKS an
 
 **Roll back:** revert the merge commit of `siddharth/rks-freight-cert-hbl-terms`.
 
+## 1 Jan 2027: Fedrex: profit and loss only for two people
+
+Built in Fedrex Dev (`fr/032`). Fedrex only; RKS and Kinetic keep their own rule.
+
+- Profit, margin, other billing and sales beside purchases are shown only to the two people on the list in the database. Being an Admin is no longer enough, and staff with the Bills tick no longer see the margin on an invoice.
+
+**Live steps:** SQL 3928, then the website.
+
+**Roll back:** revert the merge commit of `fr/032`, then `3928_undo.sql`.
+
 ## 1 Jan 2027: Kinetic NVOCC: delete your own unsent draft, take an agent SOA back
 
 Built in Kin/Rks Dev (`kr/150`). Kinetic NVOCC only.
