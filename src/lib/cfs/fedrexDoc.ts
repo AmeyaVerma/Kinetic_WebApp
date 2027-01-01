@@ -137,13 +137,16 @@ function cfsBox(inv: Pick<FxInvoice, 'jo_no' | 'jo_type' | 'igm_no' | 'igm_date'
 
 function contTable(conts: FxCont[], upto?: string | null): RksDoc['table'] {
   if (!conts.length) return null
+  // a further storage invoice says till when storage was paid before it (Siddharth, 1 Jan 2027); a first one has no such column
+  const before = conts.map((c) => (c.gate_in && c.storage_from && c.storage_from > c.gate_in && (paidDays(c) ?? 0) > 0 ? dayBefore(c.storage_from) : null)); const more = before.some(Boolean)
   return {
     title: 'Containers',
-    cols: [{ label: '#', w: 16 }, { label: 'Container', w: 70 }, { label: 'Size', w: 30 }, { label: 'Cargo', w: 36 }, { label: 'Scan', w: 40 }, { label: 'Exam', w: 52 }, { label: 'Gross wt (kg)', w: 56, right: true },
-      { label: 'Gate in', w: 52 }, { label: 'Storage upto', w: 56 }, { label: 'Free days', w: 44, right: true }, { label: 'Paid days', w: 0, right: true }],
-    rows: conts.map((c, i) => [String(i + 1), c.container_no, c.size ?? '', c.cargo ?? '', c.scan_type ?? '', c.examine ?? '', c.weight != null ? Number(c.weight).toLocaleString('en-IN') : '', dmy(c.gate_in), dmy(c.gate_in ? c.storage_to ?? upto : null), String(c.free_days ?? ''), String(paidDays(c) ?? '')]),
+    cols: [{ label: '#', w: 16 }, { label: 'Container', w: more ? 66 : 70 }, { label: 'Size', w: 30 }, { label: 'Cargo', w: 36 }, { label: 'Scan', w: more ? 32 : 40 }, { label: 'Exam', w: more ? 48 : 52 }, { label: 'Gross wt (kg)', w: 56, right: true },
+      { label: 'Gate in', w: more ? 48 : 52 }, ...(more ? [{ label: 'Paid till', w: 48 }] : []), { label: 'Storage upto', w: more ? 52 : 56 }, { label: 'Free days', w: more ? 42 : 44, right: true }, { label: 'Paid days', w: 0, right: true }],
+    rows: conts.map((c, i) => [String(i + 1), c.container_no, c.size ?? '', c.cargo ?? '', c.scan_type ?? '', c.examine ?? '', c.weight != null ? Number(c.weight).toLocaleString('en-IN') : '', dmy(c.gate_in), ...(more ? [dmy(before[i])] : []), dmy(c.gate_in && !(c.storage_to && c.storage_to < c.gate_in) ? c.storage_to ?? upto : null), String(c.free_days ?? ''), String(paidDays(c) ?? '')]),
   }
 }
+const dayBefore = (d: string) => new Date(Date.parse(`${d.slice(0, 10)}T00:00:00Z`) - 864e5).toISOString().slice(0, 10)
 
 /** up to this many containers print under the job order box; more get pages of their own at the end, and the box says how many of each size */
 export const CONTS_ON_PAGE_1 = 10

@@ -22,6 +22,7 @@ import { useTdsHold } from '../../lib/cfs/tds'
 import { callName, decider, FX_APPROVALS, sendProforma, takeBackProforma, useProformaRequest, waitsFor } from '../../lib/cfs/proformaApproval'
 import { useCredits } from '../../lib/cfs/useCredits'
 import { SalePurchase } from '../../components/cfs/FxPurchase'
+import { extensionDate, tillDates, unbilledTo, useStorageTill } from '../../lib/cfs/storageTill'
 import { noBlText, useHasBl } from '../../lib/cfs/blFirst'
 import { SMALL, toReceive } from '../../lib/cfs/money'
 import { nextNumber, seriesKey } from '../../lib/cfs/numbers'
@@ -67,6 +68,8 @@ export function CfsInvoicePage() {
   // From a job order's Invoicing tab: /cfs/invoices/new?jo=<id> opens the new invoice with that job order and its customer picked
   const [qs] = useSearchParams()
   const preJo = isNew ? qs.get('jo') : null
+  const ext = !!preJo && qs.get('ext') === '1' && f.jo === preJo // Storage extension: only the storage days after the ones already billed
+  const till = useStorageTill(isNew && f.jo ? f.jo : undefined)
   useEffect(() => {
     // waits for the customer list: picked before it was here, the billing party stayed empty
     if (!preJo || f.jo || customers.loading) return
@@ -136,7 +139,7 @@ export function CfsInvoicePage() {
     const st = storageFor(tariffNow, jo.jo_type, f.partner_code, f.invoice_date, { tariffs: tariffs.rows, slabs: slabs.rows, addons: tAdd.rows, lines: tLines.rows })
     const ctx = { lines: tLines.rows, addons: tAdd.rows, defs: defs.rows, storageRate: st.tariff?.storage_rate ?? null, slabs: slabs.rows, storageFrom: st.tariff?.storage_from, freeDays: st.free, storageTid: st.tariff?.id, storageName: st.tariff?.customer_name, today: upto, billed }
     const freeOf = (c: (typeof boxes)[number]) => storageFor(tariffNow, jo.jo_type, f.partner_code, f.invoice_date, { tariffs: tariffs.rows, slabs: slabs.rows, addons: tAdd.rows, lines: tLines.rows }, { size: c.size, delivery: c.delivery_type ?? jo.delivery_type }).free
-    const res = boxes.map((c) => ({ c, s: containerServices(c as unknown as SvcBox, { ...jo, tariff_id: tid }, { ...ctx, freeDays: freeOf(c) }) })).filter((r) => !billed.has(r.c.id) || r.s.rows.length)
+    const res = boxes.map((c) => ({ c, s: containerServices(c as unknown as SvcBox, { ...jo, tariff_id: tid }, { ...ctx, freeDays: freeOf(c) }) })).filter((r) => (ext ? r.s.rows.some((x) => x.code === 'storage_per_day') : !billed.has(r.c.id) || r.s.rows.length))
     const fresh = mergeSameItems(groupServices(res.flatMap((r) => r.s.rows)).map((g) => ({ description: g.description, charge_code: g.code, qty: String(g.qty), rate: g.rate == null ? '' : String(g.rate), note: g.note, container_id: null })))
     setLines((p) => (storageOnly ? [...p.filter((l) => l.charge_code !== 'storage_per_day'), ...fresh.filter((l) => l.charge_code === 'storage_per_day')] : fresh))
     const names = (l: typeof earlier) => l.map((i) => i.proforma_no || i.invoice_no).join(', ')
@@ -147,8 +150,9 @@ export function CfsInvoicePage() {
       ...(ahead > 60 ? [`The expected delivery date is ${ahead} days ahead. Storage is counted up to it.`] : []),
       ...otherFree.map(({ c }) => `${c.container_no} has ${c.free_days} free days; the tariff gives ${freeOf(c)}. The ${c.free_days} on the box are used. Change them under In CFS, Details, if that is not what was agreed.`),
       ...res.flatMap((r) => r.s.notes),
-      ...(billed.size ? [res.some((r) => billed.has(r.c.id)) ? `Already invoiced: ${names(earlier)}. Only what came after it is here: more storage days, and any scan or examination not billed yet.` : `Already invoiced: ${names(earlier)}. Nothing new on these containers up to ${fmtDate(upto)}. Choose a later delivery date, or add a charge.`] : []),
-      ...(unpaid.length ? [`${names(unpaid)} is not paid yet. If the customer has not paid it, edit that proforma instead of making a second one.`] : [])])])
+      ...(billed.size ? [res.some((r) => billed.has(r.c.id)) ? ext ? `Already invoiced: ${names(earlier)}. Only the storage days after it are here.` : `Already invoiced: ${names(earlier)}. Only what came after it is here: more storage days, and any scan or examination not billed yet.` : `Already invoiced: ${names(earlier)}. Nothing new on these containers up to ${fmtDate(upto)}. Choose a later delivery date, or add a charge.`] : []),
+      ...(ext && res.some((r) => !billed.has(r.c.id)) ? [`${res.filter((r) => !billed.has(r.c.id)).map((r) => r.c.container_no).join(', ')} has no invoice yet. An extension bills storage only: make the normal proforma for the other charges.`] : []),
+      ...(unpaid.length && !ext ? [`${names(unpaid)} is not paid yet. If the customer has not paid it, edit that proforma instead of making a second one.`] : [])])])
     setConts(res.map(({ c, s }, i) => {
       const st = storageDays(c, upto); const was = billed.get(c.id)?.storage_to; const from = was && st.from ? addDays(was, 1) : st.from
       const days = from && st.to ? Math.max(0, (daysBetween(from, st.to) ?? -1) + 1) : 0
@@ -157,12 +161,18 @@ export function CfsInvoicePage() {
   }
   /** paid days as they print: they follow the storage lines, so a storage line taken off or changed by hand is not contradicted by the container table */
   const paidNow = (c: InvContV) => { const st = lines.filter((l) => l.charge_code === 'storage_per_day'); return !st.length ? 0 : conts.length === 1 ? st.reduce((a, l) => a + (Number(l.qty) || 0), 0) : c.paid_days ?? null }
+  const charged = lines.filter((l) => l.charge_code === 'storage_per_day').reduce((a, l) => a + (Number(l.qty) || 0), 0); const due_ = conts.reduce((a, c) => a + (c.paid_days ?? 0), 0)
+  // the storage invoice before this one, not paid yet: its date is changed, no second one is made (the database refuses it too)
+  const openStorage = isNew ? conts.map((c) => till.map.get(c.id)).find((t) => t?.open_id || t?.open_till) ?? null : null
+  const openText = openStorage ? `Storage till ${fmtDate(openStorage.open_till)} is on ${openStorage.open_no ?? 'another invoice'}, which is not paid in full yet. Change the Storage upto date on that one, or record its payment first.` : ''
+  const paidTill = tillDates(conts.map((c) => till.map.get(c.id)).map((t) => (t && t.paid_till && t.free_till && t.paid_till > t.free_till ? t.paid_till : null)))
   const [drafting, setDrafting] = useState(false) // Save waits: right after the date is changed the storage lines are still being worked out
   const redo = async (d?: string) => { setDrafting(true); try { await draft(d ?? f.delivery, d !== undefined) } finally { setDrafting(false) } }
-  const setDelivery = (d: string) => { setF((p) => ({ ...p, delivery: d })); if (d && (lines.length || conts.length)) void redo(d) }
+  // with nothing drafted yet (a second proforma opens empty when today is billed already) a new date drafts it all
+  const setDelivery = (d: string) => { setF((p) => ({ ...p, delivery: d })); if (!d || !jo) return; if (ext || lines.length || conts.length) void redo(d); else { setDrafting(true); void draft(d).finally(() => setDrafting(false)) } }
   // opened from a job order: the charges of the tariff are there at once
   const drafted = useRef(false); const ready = !tariffs.loading && !tLines.loading && !tAdd.loading && !defs.loading && !slabs.loading && !invs.loading
-  useEffect(() => { if (!preJo || drafted.current || !ready || f.jo !== preJo || !jo || lines.length || !boxesOf().length) return; drafted.current = true; void redo() }, [preJo, ready, f.jo, f.party, y.rows]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!preJo || drafted.current || !ready || f.jo !== preJo || !jo || lines.length || !boxesOf().length || (ext && !till.ready)) return; drafted.current = true; if (ext) setDelivery(extensionDate(boxesOf().filter((c) => !c.cfs_out_date).map((c) => till.map.get(c.id)).filter((x) => !!x), todayIso())); else void redo() }, [preJo, ready, f.jo, f.party, y.rows, till.ready]) // eslint-disable-line react-hooks/exhaustive-deps
   const addCharge = () => { const d = defs.rows.find((x) => x.code === addPick); if (!d) return; setLines((p) => mergeSameItems([...p, ...linesFor(d)])); setAddPick('') }
 
   // 2440 (RKS way): GST rate per line from the charge master, split per line, total rounded to the rupee with the round-off shown
@@ -200,12 +210,14 @@ export function CfsInvoicePage() {
     const early = boxesOf().find((c) => !c.cfs_out_date && c.cfs_in_date && c.cfs_in_date > f.delivery && conts.some((x) => x.id === c.id))
     if (early) { setErr(`The expected delivery date is before CFS IN of ${early.container_no} (${fmtDate(early.cfs_in_date)}).`); return }
     if (f.delivery > addDays(todayIso(), 366)) { setErr('The expected delivery date is more than a year ahead.'); return }
+    if (openStorage && charged > 0) { setErr(openText); return }
+    const noStorage = !lines.some((l) => l.charge_code === 'storage_per_day')
     const s = editing && inv ? inv : null
     const { data, error } = await supabase.rpc('cfs_save_invoice', {
       p_invoice: { id: editing ? inv?.id : undefined, proforma_no: piNo.trim() || null, branch_id: f.branch || null, partner_code: f.partner_code, invoice_no: oldTaxNo, invoice_date: f.invoice_date, delivery_date: f.delivery, job_order_id: jo.id, lot_id: f.lot || null, customer_id: party.id, place_of_supply: f.place, bl_no: jo.bl_no, sac: '996711', gst_mode: f.gst_mode, irn: f.irn || null, remarks: f.remarks || null, rcm: f.rcm, payment_mode: f.payment_mode, created_by_name: me,
         cha_name: s ? s.cha_name : jo.cha, consignee_name: s ? s.consignee_name : jo.consignee, vessel: s ? s.vessel : jo.vessel, line_name: s ? s.line_name : jo.line, igm_no: s ? s.igm_no : jo.igm_no, igm_date: s ? s.igm_date : jo.igm_date, item_no: s ? s.item_no : jo.item_no, boe_no: s ? s.boe_no : jo.boe_no, boe_date: s ? s.boe_date : jo.boe_date, item_desc: s ? s.item_desc : jo.cargo_desc },
       p_lines: lines_.map((l) => ({ description: l.description, uom: perTeu(tAdd.rows, tid, l.charge_code) ? 'TEU' : uomOf(l.charge_code), charge_code: l.charge_code || null, container_id: l.container_id, qty: Number(l.qty || 1), rate: Number(l.rate || 0), note: l.note })),
-      p_containers: conts.map((c) => ({ container_id: c.id || null, container_no: c.container_no, size: c.size, cargo: c.cargo, scan_type: c.scan_type, examine: c.examine, weight: c.weight, gate_in: c.gate_in, storage_from: c.storage_from, storage_to: c.storage_to, total_days: c.total_days, free_days: c.free_days ?? null, paid_days: paidNow(c), storage_charges: c.storage_charges })),
+      p_containers: conts.map((c) => ({ container_id: c.id || null, container_no: c.container_no, size: c.size, cargo: c.cargo, scan_type: c.scan_type, examine: c.examine, weight: c.weight, gate_in: c.gate_in, storage_from: c.storage_from, storage_to: noStorage && (c.paid_days ?? 0) > 0 ? unbilledTo(c) : c.storage_to, total_days: c.total_days, free_days: c.free_days ?? null, paid_days: paidNow(c), storage_charges: c.storage_charges })),
     })
     if (error) { setErr(error.message.includes('duplicate') ? `Proforma number ${piNo} is already used.` : error.message); return }
     toast('Proforma saved'); if (editing) { setEditing(false); setRev((x) => x + 1); return }
@@ -321,10 +333,13 @@ export function CfsInvoicePage() {
   return (
     <div onInput={() => setTouched(true)}>
       <div className="mb-1 text-[13px] text-mut"><Link to="/cfs/invoices" className="hover:underline">Sales invoices</Link> / New</div>
-      <PageHeader title={editing ? `Edit proforma ${inv?.proforma_no || inv?.invoice_no}` : 'New proforma'} subtitle="Charges come from the customer’s tariff. The tax invoice follows once it is paid." actions={<Button onClick={save} disabled={drafting || (!!jo && hasBl === false)}>Save proforma</Button>} />
+      <PageHeader title={editing ? `Edit proforma ${inv?.proforma_no || inv?.invoice_no}` : ext ? 'Storage extension' : 'New proforma'} subtitle={ext ? 'Pick the new Storage upto date. Only the days after the last billed day are charged.' : 'Charges come from the customer’s tariff. The tax invoice follows once it is paid.'} actions={<Button onClick={save} disabled={drafting || (!!jo && hasBl === false)}>Save proforma</Button>} />
       <ErrorLine msg={err} />
       {jo && hasBl === false && <Note tone="red">{noBlText(jo.jo_no)} <Link className="font-semibold underline" to={`/cfs/job-orders/${jo.id}`}>Open the job order</Link></Note>}
       {dup && <Note tone="red">Proforma number {piNo} is already used.</Note>}
+      {openStorage && charged > 0 && <Note tone="red">{openText} {openStorage.open_id && <Link className="font-semibold underline" to={`/cfs/invoices/${openStorage.open_id}`}>Open {openStorage.open_no}</Link>}</Note>}
+      {isNew && paidTill.length > 0 && <Note tone="green">Storage paid till {paidTill.map(fmtDate).join(', ')}. This proforma bills the days after it.</Note>}
+      {charged < due_ && conts.length > 0 && !drafting && <Note tone="amber">{charged ? `The storage lines have ${charged} day${charged === 1 ? '' : 's'}; the containers have ${due_}. The days left out are not billed later.` : `No storage is charged here, so the ${due_} storage day${due_ === 1 ? '' : 's'} stay open for the next invoice. To give them free of charge, keep the line and put the rate at 0.`}</Note>}
       {notes.map((n) => <Note key={n} tone="amber">{n}</Note>)}
       <Card title="Invoice">
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -345,7 +360,7 @@ export function CfsInvoicePage() {
         {party && <p className="mt-3 text-[12.5px] text-mut">{party.name}{branch ? `, ${branch.name}` : ''} · GSTIN {branch?.gstin || party.gstin || '-'} · PAN {party.pan || '-'} · {(branch && [branch.address, branch.city].filter(Boolean).join(', ')) || party.address}. These come from the customer master and print on the invoice.</p>}
         {taxPlace === 'unknown' && f.gst_mode === 'intra' && <p className="mt-1 text-[12.5px] text-wa" data-testid="fx-no-state">{party?.name} has no GSTIN and no state in the customer master, so CGST + SGST is used. Outside Maharashtra it must be IGST: fill in the state.</p>}
         {jo && <p className="mt-1 text-[12.5px] text-mut">CHA {jo.cha || '-'} · Consignee {jo.consignee || '-'} · Vessel {jo.vessel || '-'} · IGM {jo.igm_no || '-'} · printed from the job order.</p>}
-        <div className="mt-4 flex flex-wrap items-center gap-2"><Button variant="secondary" onClick={() => void redo()} disabled={!jo || drafting}>Draft lines from the tariff</Button><Button variant="secondary" onClick={() => setTariffOpen(true)} disabled={!tid}>Add tariff</Button>
+        <div className="mt-4 flex flex-wrap items-center gap-2"><Button variant="secondary" onClick={() => void redo(ext ? f.delivery : undefined)} disabled={!jo || drafting}>{ext ? 'Work out the storage again' : 'Draft lines from the tariff'}</Button><Button variant="secondary" onClick={() => setTariffOpen(true)} disabled={!tid}>Add tariff</Button>
           {jo && (tariffNow ? <span className="text-[12.5px] text-mut">Rates from <Chip tone="green" dot={false}>{tariffNow.customer_name} · {tariffNow.partner_code} v{tariffNow.version}</Chip>{party && joCust && party.id !== joCust ? `, the customer on the job order. Billed to ${party.name}.` : ''}</span> : <span className="text-[12.5px] text-wa">{jo.customer_name ? `${jo.customer_name}, the customer on the job order, has no ${f.partner_code} tariff. Add one in Masters, Customers, Tariff, or type the rates.` : 'The job order has no customer, so there is no tariff to read.'}</span>)}</div>
       </Card>
       {(lines.length > 0 || conts.length > 0 || notes.length > 0) && (

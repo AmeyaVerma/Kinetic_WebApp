@@ -1,3 +1,4 @@
+import { tillDates, tillTone, useStorageTill } from '../../../lib/cfs/storageTill'
 import { useHasBl } from '../../../lib/cfs/blFirst'
 import { useBillLinks } from '../../../lib/cfs/billSales'
 import { useMemo, useRef, useState, type ReactNode } from 'react'
@@ -26,7 +27,7 @@ export function OverviewTab({ jo, cs, steps, invoices, bills, files, admin, othe
   jo: JobOrder; cs: Container[]; steps: LcStep[]; invoices: JoInvoice[]; bills: JoBill[]; files: { kind: string }[]; admin: boolean; /** other billing, an Admin's view only */ other: number; go: (tab: string) => void
 }) {
   const sum = summary(steps)
-  const today = todayIso()
+  const today = todayIso(); const till = useStorageTill(jo.id, invoices)
   const nx = sum.current
   const docs: [string, boolean][] = [['BL copy', files.some((x) => isBlFile(x.kind)) || jo.doc_bl], ['EDI file', jo.source !== 'EDI' || files.some((x) => isEdiFile(x.kind))], ['Bill of Entry', jo.doc_boe], ['Duty paid', jo.doc_duty], [`DO${jo.do_validity ? `, valid to ${fmtDate(jo.do_validity)}` : ''}`, jo.doc_do], ['OOC', jo.doc_ooc]]
   const issued = invoices.filter((i) => i.status === 'issued')
@@ -48,12 +49,13 @@ export function OverviewTab({ jo, cs, steps, invoices, bills, files, admin, othe
           </>) : <p className="text-[13.5px] text-ok">Every step is done.</p>}
         </Card>
         <Card title="Containers and free days" right={`${cs.length} box(es)`} pad={false}>
-          <Table head={['Container', 'Size', 'CFS IN', 'Free days end', 'Customs', 'Delivery']} empty="No containers yet.">
+          <Table head={['Container', 'Size', 'CFS IN', 'Free days end', 'Storage paid till', 'Customs', 'Delivery']} empty="No containers yet.">
             {cs.map((c) => {
               const fd = c.free_days == null ? null : freeDays(c.cfs_in_date, c.free_days, today)
               return (
                 <Tr key={c.id}><Td mono>{c.container_no}</Td><Td>{c.size}</Td><Td>{fmtDate(c.cfs_in_date)}</Td>
                   <Td>{fd ? <span className="inline-flex items-center gap-2">{fmtDate(fd.lastFree)} {c.cfs_out_date ? <Chip tone="gray">Out</Chip> : fd.left >= 0 ? <Chip tone={fd.left <= 2 ? 'amber' : 'green'}>{fd.left} left</Chip> : <Chip tone="red">{-fd.left} over</Chip>}</span> : <span className="text-mut">{c.cfs_in_date ? 'not set' : 'from CFS IN'}</span>}</Td>
+                  <Td>{(() => { const t = till.map.get(c.id); return !t?.paid_till ? '' : c.cfs_out_date ? fmtDate(t.paid_till) : <span className="inline-flex items-center gap-2"><Chip tone={tillTone(t.paid_till, today)}>{fmtDate(t.paid_till)}</Chip>{t.paid_till === t.free_till && <span className="text-[12px] text-mut">free days</span>}</span> })()}</Td>
                   <Td>{c.rms ? <Chip tone="green">RMS</Chip> : c.below25 ? <Chip tone="amber">Exam up to 25%</Chip> : c.above25 ? <Chip tone="amber">Exam above 25%</Chip> : c.customs_status ? <Chip tone="gray">{c.customs_status}</Chip> : ''}{c.scan_type && c.scan_type !== 'NA' ? <> <Chip tone="blue">Scan {c.scan_type}</Chip></> : null}</Td>
                   <Td>{(c.delivery_type ?? jo.delivery_type) === 'destuff' ? 'Destuff' : (c.delivery_type ?? jo.delivery_type) === 'loaded' ? 'Loaded' : ''}</Td></Tr>
               )
@@ -100,6 +102,8 @@ export function InvoicingTab({ jo, invoices, bills, receipts, receiptsReady, can
   jo: JobOrder; invoices: JoInvoice[]; bills: JoBill[]; receipts: Receipt[]; receiptsReady: boolean; canUse: boolean; canBills: boolean; onChanged: () => void
 }) {
   const [pay, setPay] = useState<JoInvoice | null>(null); const hasBl = useHasBl(jo.id)
+  const till = useStorageTill(jo.id, invoices); const ts = [...till.map.values()]; const paid = tillDates(ts.map((t) => t.paid_till)); const open = ts.find((t) => t.open_till)
+  const extend = canUse && hasBl !== false && !jo.closed && !jo.cancelled_at && ts.length > 0 && invoices.some((i) => i.status !== 'cancelled' && !i.deleted_at)
   const due = (i: JoInvoice) => toReceive(i, new Map([[i.id, i.credit]]))
   const [payBill, setPayBill] = useState<JoBill | null>(null)
   const can = useCan(); const canAdd = canBills && can('cfs.bills.use') && !jo.closed && !jo.cancelled_at
@@ -120,6 +124,11 @@ export function InvoicingTab({ jo, invoices, bills, receipts, receiptsReady, can
   }
   return (
     <div className="space-y-5">
+      {paid.length > 0 && <div data-testid="fx-storage-till" className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-line bg-card px-5 py-4">
+        <div><p className="text-[12px] text-mut">Storage paid till</p><p className="mt-0.5 flex flex-wrap items-center gap-2 text-[15px] font-semibold text-ink">{paid.map((d) => <Chip key={d} tone={tillTone(d, todayIso())}>{fmtDate(d)}</Chip>)}{paid.length > 1 && <span className="text-[12.5px] font-normal text-mut">differs per container, see Overview</span>}</p>
+          {open && <p className="mt-1 text-[12.5px] text-wa">Billed till {fmtDate(open.open_till)}{open.open_no ? ` on ${open.open_no}` : ''}, not paid in full yet.</p>}</div>
+        {extend && (open ? open.open_id && <Link to={`/cfs/invoices/${open.open_id}`} className="font-medium text-acc hover:underline">Change the date on {open.open_no}</Link> : <Link to={`/cfs/invoices/new?jo=${jo.id}&ext=1`} className="font-medium text-acc hover:underline">+ Storage extension</Link>)}
+      </div>}
       <Card title="Sales invoices" right={canUse ? hasBl === false ? <span className="text-[12.5px] text-wa">Upload the BL first, then the proforma can be made.</span> : <Link to={`/cfs/invoices/new?jo=${jo.id}`} className="font-medium text-acc hover:underline">+ Proforma from the tariff</Link> : undefined} pad={false}>
         <Table head={['Invoice', 'Date', 'Bill to', 'Taxable', 'Total', 'Received', 'Due', 'Status', '']} empty="No invoice yet. The proforma takes every charge from the customer’s tariff; once it is paid in full it becomes the tax invoice.">
           {invoices.map((i) => (

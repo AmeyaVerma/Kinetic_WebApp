@@ -11,6 +11,7 @@ import { useRows, stageOf, fmtDate, daysBetween, exportExcel } from '../../lib/c
 import { missingColumn } from './jo/data'
 import { Pick } from '../../components/cfs/Pickers'
 import { Chip, ErrorLine, Input, Note, Pills, Table, Td, Tr, useCan } from '../../components/cfs/ui'
+import { tillTone, useStorageTill } from '../../lib/cfs/storageTill'
 import { useBackState } from '../../lib/backState'
 
 type Stage = 'all' | 'pipeline' | 'port' | 'incfs' | 'out'
@@ -23,7 +24,7 @@ interface Inv { id: string; job_order_id: string; status: string; total: number;
 export function CfsDsrPage() {
   const y = useYard(); const can = useCan()
   const inv = useRows<Inv>('cfs_invoices', { select: 'id, job_order_id, status, total, paid_amount', limit: 20000 })
-  const { credits } = useCredits()
+  const { credits } = useCredits(); const till = useStorageTill(null, y.rows)
   const [stage, setStage] = useBackState<Stage>('cfs-dsr.stage', 'all')
   const [cust, setCust] = useBackState('cfs-dsr.cust', '')
   const [ln, setLn] = useBackState('cfs-dsr.line', '')
@@ -67,10 +68,10 @@ export function CfsDsrPage() {
     toast('Remark saved'); y.reload()
   }
 
-  const head = ['Job order', 'Customer', 'BL', 'Container', 'Size', 'Line', 'Vessel / voyage', 'ETA', 'Port in', 'Port out', 'CFS IN', 'CFS OUT', 'Status', 'Days in CFS', 'Free days', 'Billing', 'Remark']
+  const head = ['Job order', 'Customer', 'BL', 'Container', 'Size', 'Line', 'Vessel / voyage', 'ETA', 'Port in', 'Port out', 'CFS IN', 'CFS OUT', 'Status', 'Days in CFS', 'Free days', 'Storage paid till', 'Billing', 'Remark']
   const line = (r: YardRow) => {
     const fd = y.fd(r)
-    return [r.jo.jo_no, r.jo.customer_name, r.jo.bl_no ?? r.jo.edi_ref, r.c.container_no, r.c.size, r.jo.line, [r.jo.vessel, r.jo.voyage].filter(Boolean).join(' / '), fmtDate(r.jo.eta), fmtDate(r.c.port_in_date), fmtDate(r.c.port_out_date), fmtDate(r.c.cfs_in_date), fmtDate(r.c.cfs_out_date), status(r), inDays(r), fd ? (fd.left >= 0 ? `${fd.left} left` : `${-fd.left} over`) : '', bill.get(r.jo.id) ?? 'Not billed', remark(r, 'dsr_remark')]
+    return [r.jo.jo_no, r.jo.customer_name, r.jo.bl_no ?? r.jo.edi_ref, r.c.container_no, r.c.size, r.jo.line, [r.jo.vessel, r.jo.voyage].filter(Boolean).join(' / '), fmtDate(r.jo.eta), fmtDate(r.c.port_in_date), fmtDate(r.c.port_out_date), fmtDate(r.c.cfs_in_date), fmtDate(r.c.cfs_out_date), status(r), inDays(r), fd ? (fd.left >= 0 ? `${fd.left} left` : `${-fd.left} over`) : '', fmtDate(till.map.get(r.c.id)?.paid_till ?? null), bill.get(r.jo.id) ?? 'Not billed', remark(r, 'dsr_remark')]
   }
   const customerSheet = () => {
     if (!cust) { toast('Pick a customer first; the customer sheet holds only that customer’s boxes'); return }
@@ -79,7 +80,7 @@ export function CfsDsrPage() {
   // the line sees its own boxes, without whom they are billed to or whether they are paid
   const lineSheet = () => {
     if (!ln) { toast('Pick a shipping line first; the line sheet holds only that line’s boxes'); return }
-    const keep = head.map((h, i) => (['Customer', 'Free days', 'Billing', 'Remark'].includes(h) ? -1 : i)).filter((i) => i >= 0)
+    const keep = head.map((h, i) => (['Customer', 'Free days', 'Storage paid till', 'Billing', 'Remark'].includes(h) ? -1 : i)).filter((i) => i >= 0)
     void exportExcel(`DSR ${ln} ${y.today}`, keep.map((i) => head[i]), rows.map((r) => { const l = line(r); return keep.map((i) => l[i]) }))
   }
   // the paper leaves the internal note out, like the two sheets: a printed DSR gets passed on
@@ -109,6 +110,7 @@ export function CfsDsrPage() {
               <Td mono>{r.c.container_no}</Td><Td>{r.c.size}</Td><Td>{r.jo.line}</Td><Td>{[r.jo.vessel, r.jo.voyage].filter(Boolean).join(' / ')}</Td><Td>{fmtDate(r.jo.eta)}</Td><Td>{fmtDate(r.c.port_in_date)}</Td><Td>{fmtDate(r.c.port_out_date)}</Td><Td>{fmtDate(r.c.cfs_in_date)}</Td><Td>{fmtDate(r.c.cfs_out_date)}</Td>
               <Td>{status(r)}</Td><Td right>{inDays(r)}</Td>
               <Td>{fd && !r.c.cfs_out_date ? (fd.left >= 0 ? <Chip tone={fd.left <= y.alertDays ? 'amber' : 'green'}>{fd.left} left</Chip> : <Chip tone="red">{-fd.left} over</Chip>) : ''}</Td>
+              <Td>{(() => { const t = till.map.get(r.c.id)?.paid_till; return !t ? '' : r.c.cfs_out_date ? fmtDate(t) : <Chip tone={tillTone(t, y.today)}>{fmtDate(t)}</Chip> })()}</Td>
               <Td><Chip tone={b === 'Paid' ? 'green' : b === 'Not billed' ? (r.c.cfs_out_date ? 'red' : 'gray') : 'amber'}>{b}</Chip></Td>
               {(['dsr_remark', 'dsr_internal'] as const).map((k) => (
                 <Td key={k} className="min-w-[200px]">{can('cfs.jo.use') ? <Input value={remark(r, k)} placeholder={k === 'dsr_remark' ? 'For the customer' : 'Office only'} onChange={(e) => setEdit({ ...edit, [r.c.id]: { ...edit[r.c.id], [k]: e.target.value } })} onBlur={() => void saveRemark(r, k)} /> : remark(r, k)}</Td>
