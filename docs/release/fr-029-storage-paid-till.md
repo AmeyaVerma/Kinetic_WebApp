@@ -1,6 +1,6 @@
 # fr/029-storage-paid-till (Fedrex): storage paid till, and the storage extension
 
-**Status: built, waits for approval.** Siddharth, 1 Jan 2027: "the system should automatically take the storage paid till date, and a further storage invoice takes its days from that date".
+**Status: LIVE, 1 Jan 2027.** Siddharth, 1 Jan 2027: "the system should automatically take the storage paid till date, and a further storage invoice takes its days from that date".
 
 ## What changed
 1. "Storage paid till" per container: job order (Overview, Invoicing), DSR (screen, Excel, customer sheet, PDF; not the line sheet) and In CFS. Free days count as covered. It moves once the storage invoice is paid in full, and back when a payment is voided or the invoice cancelled. It is worked out each time, never typed or stored.
