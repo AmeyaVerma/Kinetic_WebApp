@@ -157,6 +157,8 @@ function IssueWindow({ kind, shipment, nv, onClose, onIssued }: { kind: DocKind;
       if (kind === 'FREIGHT_CERT') {
         // a draft or an earlier certificate from before the rate was entered takes it now
         if (lockRate || !(body.freight as unknown[] | undefined)?.length) body.freight = (fresh as FcBody).freight
+        // the House BL's terms as the booking has them now, also over a draft or an earlier certificate
+        body.terms = (fresh as FcBody).terms
         const o = (await certFreight(shipment)).other; if (live) setOtherCur(o)
       }
       if (!live) return
@@ -228,7 +230,7 @@ function IssueWindow({ kind, shipment, nv, onClose, onIssued }: { kind: DocKind;
     if (sellNote) notes.push(sellNote)
     if (nv && sellWhy) missing.push('the Sell per container in USD (an Admin enters it in the Rates card on Overview)')
     else if (fc.freight.length === 0 || otherCur) missing.push(certRule ? 'The sell rate in USD (an Admin enters it on the booking)' : 'An ocean freight line (add it in Rates)')
-    if (!fc.terms) missing.push('Freight terms (Prepaid or Collect)')
+    if (!fc.terms) missing.push(nv ? 'Freight terms (Prepaid or Collect)' : 'the HBL freight terms (enter them on the booking)')
   }
 
   if (isGen && gen) {
@@ -256,7 +258,7 @@ function IssueWindow({ kind, shipment, nv, onClose, onIssued }: { kind: DocKind;
   const copyText = async () => { const sp = specNow(); if (sp) { await navigator.clipboard.writeText(specToText(sp)); setNote('Text copied to the clipboard.') } }
   const applyEarlier = (i: number) => {
     const b = earlier[i]?.body; if (!b) return
-    if (kind === 'CAN') setCan({ ...(cb as CanBody), ...(b as unknown as CanBody), free_from: (b as { free_from?: string }).free_from }); else if (kind === 'FREIGHT_CERT') setFc({ ...(fb as FcBody), ...(b as unknown as FcBody) }); else setGen(b as unknown as GenBody)
+    if (kind === 'CAN') setCan({ ...(cb as CanBody), ...(b as unknown as CanBody), free_from: (b as { free_from?: string }).free_from }); else if (kind === 'FREIGHT_CERT') setFc({ ...(fb as FcBody), ...(b as unknown as FcBody), terms: (fb as FcBody).terms }); else setGen(b as unknown as GenBody)
     setNote('Started a new draft from an earlier document of this customer. Check every field before issuing.')
   }
 
@@ -405,10 +407,10 @@ function IssueWindow({ kind, shipment, nv, onClose, onIssued }: { kind: DocKind;
                   <Field label="Port of loading" value={fc.pol} base={fb?.pol} onChange={setF('pol')} />
                   <Field label="Port of discharge" value={fc.pod} base={fb?.pod} onChange={setF('pod')} />
                   <label className="block text-[11px] text-muted">Freight terms
-                    <select value={fc.terms} onChange={(e) => setF('terms')(e.target.value)} className="mt-0.5 w-full rounded-input border border-line bg-surface px-2.5 py-1.5 text-[13px] text-heading">
+                    <select value={fc.terms} disabled={!nv} onChange={(e) => setF('terms')(e.target.value)} className="mt-0.5 w-full rounded-input border border-line bg-surface px-2.5 py-1.5 text-[13px] text-heading">
                       <option value="">Not set</option><option>Prepaid</option><option>Collect</option>
                     </select>
-                    <span className="mt-0.5 block text-[10px] text-muted">{nv ? 'From the booking' : "From the booking's MBL terms, else HBL terms"}</span>
+                    <span className="mt-0.5 block text-[10px] text-muted">{nv ? 'From the booking' : "As on the House BL. To change it, change the HBL freight terms on the booking."}</span>
                   </label>
                 </div>
                 <FcContainers rows={fc.containers} onChange={(rows) => setFc({ ...fc, containers: rows })} />
