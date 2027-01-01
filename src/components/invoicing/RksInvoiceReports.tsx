@@ -18,6 +18,7 @@ import { downloadXlsx, sheetBrand } from '../../lib/dsrDownload'
 import { useCompanyBrand } from '../../lib/useCompanyBrand'
 import { useAuthStore } from '../../store/useAuthStore'
 import { OwedNote } from '../ops/OwedNote'
+import { NvoccLeftOut } from './NvoccLeftOut'
 import { ReceiptsDialog, type ReceiptInvoice } from './ReceiptsDialog'
 import { useUrlParam } from '../../lib/useUrlState'
 import { useBackState } from '../../lib/backState'
@@ -338,6 +339,7 @@ export function RksInvoiceReports() {
         </div>
         {mayExport && !blocked && <Button size="sm" variant="secondary" onClick={() => void excel()}>Download Excel</Button>}
       </div>
+      {!blocked && <NvoccLeftOut />}
       {blocked && <p className="rounded-btn border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">{blocked}</p>}
       {msg && <p className="text-xs text-accent-coral">{msg}</p>}
 
@@ -388,7 +390,7 @@ export function RksInvoiceReports() {
 
       {view === 'outstanding' && !blocked && (
         <>
-          <OwedNote here="This report lists what was billed here; the older ones are on Finance." />
+          <OwedNote here="This report lists what was billed here; the older ones are on Finance." leftOutSaid />
           <div className="flex flex-wrap items-end gap-2 text-[13px]">{customerF}{polF}{podF}{curF}</div>
           <p className="text-[12px] text-text-muted">What each customer still owes on approved proformas and Tax Invoices, after cash and TDS{outstanding.length ? `: ${sumByCur(outstanding.map((o) => ({ currency: o.currency, v: o.due })))} in all` : ''}. Click a customer to open their unpaid invoices here.</p>
           {notCounted}
