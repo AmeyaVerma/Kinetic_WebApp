@@ -38,6 +38,7 @@ Nothing goes into `main` before Siddharth has said yes to that branch. Fedrex De
 | 026 | `fr/026-clean-papers` | Clean proforma and invoice: no office notes, free and paid days, GST address as the last term, new head office line; En-Block has 0 free days | Fedrex Dev | 3924 and a data file | merged and live, 31 Dec | database test, papers and tariff tests, DPD and En-Block proformas made on a built local copy | "Release: ... (Fedrex 025 and 026)" |
 | 027 | `fr/027-bl-first` | No proforma and no tax invoice without the BL file on the job order, En-Block as well | Fedrex Dev | 3925 | merged and live, 31 Dec | database test, click-through on a built local copy | "Release: ... (Fedrex 027)" |
 | 028 | `fr/028-gst-address-top` | Proforma and tax invoice: the GST registered address under the head office, no longer a term | Fedrex Dev | none | merged and live, 31 Dec | papers test, proformas made on a built local copy | "Release: ... (Fedrex 028)" |
+| 029 | `fr/029-storage-paid-till` | Storage paid till per container, storage extension from the day after it, no second storage invoice while the last is unpaid | Fedrex Dev | 3926 | built, waits for approval | database test, click-through on a built local copy | |
 
 ## Kin/Rks (kr)
 

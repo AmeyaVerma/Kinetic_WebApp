@@ -46,6 +46,9 @@ assert.match(JSON.stringify(tax), /Kherani Road, Saki Naka.*400076/); assert.ok(
   assert.deepEqual([c1, { ...c1, storage_to: '2026-12-09' }, { ...c1, free_days: 0 }, { ...c1, storage_from: '2026-12-18' }, { ...c1, storage_from: null }, { ...c1, free_days: null }, { ...c1, paid_days: 4 }].map(m.paidDays), [6, 0, 20, 3, 0, null, 4])
   const d = m.fedrexInvoiceDoc({ ...inv, status: 'draft', proforma_no: 'P1', delivery_date: '2026-12-20' }, line, [c1], m.fedrexCompany({ udyam_no: 'UDYAM-X' }, {}, null), cfs)
   assert.deepEqual(d.table.cols.slice(-4).map((x) => x.label), ['Gate in', 'Storage upto', 'Free days', 'Paid days']); assert.deepEqual(d.table.rows[0].slice(-4), ['01/12/2026', '20/12/2026', '14', '6'])
+  // a further storage invoice prints till when storage was paid before it; a container without days of its own on it has none
+  const e = m.fedrexInvoiceDoc(inv, [], [{ ...c1, storage_from: '2026-12-18', paid_days: 3 }, { ...c1, storage_from: '2026-12-18', storage_to: '2026-12-17', paid_days: 0 }], co, undefined)
+  assert.deepEqual(e.table.cols.slice(-5).map((x) => x.label), ['Gate in', 'Paid till', 'Storage upto', 'Free days', 'Paid days']); assert.deepEqual(e.table.rows.map((r) => r[8]), ['17/12/2026', ''])
   const up = (o) => m.fedrexInvoiceDoc({ ...inv, delivery_date: '2026-12-20' }, line, [{ ...c1, ...o }], co, cfs).table.rows[0].at(-3)
   assert.deepEqual([up({ storage_to: '2026-12-10' }), up({ storage_to: null }), up({ storage_to: null, gate_in: null })], ['10/12/2026', '20/12/2026', '']) // left earlier; nothing charged; not in yet
   assert.equal(d.chip, null); assert.equal(d.footLeft, null); assert.equal(d.sub, ''); assert.ok(![d, tax].some((x) => /Registered office|Not a tax invoice/.test(JSON.stringify(x))));

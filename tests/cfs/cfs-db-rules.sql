@@ -917,4 +917,38 @@ begin
   end loop;
   perform pg_temp.no(format('select cfs_save_invoice(%L, %L)', jsonb_build_object('partner_code', 'MSWC', 'proforma_no', 'PI-3925-0', 'customer_id', c, 'invoice_date', td), ln), 'Choose the job order first');
 end $$;
+-- 3926: storage paid till; a further storage paper takes only the days after it, and only once the one before is paid
+do $$ declare t uuid := public.auth_tenant_id(); td date := (now() at time zone 'Asia/Kolkata')::date; c uuid; j uuid; b uuid; b2 uuid; a uuid; i2 uuid; i3 uuid; r record; h jsonb; ln jsonb := '[{"description":"Storage","charge_code":"storage_per_day","qty":2,"rate":100}]'; other jsonb := '[{"description":"Scan","charge_code":"scan","qty":1,"rate":100}]';
+  pay text := 'select set_config(''cfs.inv_rpc'', ''1'', true); update cfs_invoices set paid_amount = %s where id = %L';
+begin
+  insert into public.cfs_customers (tenant_id, zoho_id, name, gstin) values (t, 'Z3926', 'Paid Till Traders', '27AABCP1234F1Z5') returning id into c;
+  insert into public.cfs_job_orders (tenant_id, partner_code, customer_id, jo_type, source, doc_bl) values (t, 'MSWC', c, 'DPD', 'BL', true) returning id into j;
+  insert into public.cfs_jo_files (tenant_id, job_order_id, kind, file_name, storage_path) values (t, j, 'BL', 'bl.pdf', 'x/bl.pdf');
+  insert into public.cfs_containers (tenant_id, job_order_id, container_no, size, port_in_date, cfs_in_date, free_days) values (t, j, 'TEMU3926017', '20', td - 9, td - 9, 10) returning id into b; -- free days end today
+  insert into public.cfs_containers (tenant_id, job_order_id, container_no, size, port_in_date, cfs_in_date, free_days) values (t, j, 'TEMU3926022', '20', td - 9, td - 9, 10) returning id into b2;
+  select * into r from public.cfs_storage_till(j) where container_id = b; if r.free_till <> td or r.paid_till <> td or r.open_till is not null then raise exception 'FAIL: 3926 the free days count as covered: %', r; end if;
+  h := jsonb_build_object('partner_code', 'MSWC', 'customer_id', c, 'job_order_id', j, 'invoice_date', td);
+  a := public.cfs_save_invoice(h || '{"proforma_no":"PI-3926-1"}', ln, jsonb_build_array(jsonb_build_object('container_id', b, 'container_no', 'TEMU3926017', 'gate_in', td - 9, 'storage_from', td - 9, 'storage_to', td + 2, 'free_days', 10, 'paid_days', 2)));
+  select * into r from public.cfs_storage_till(j) where container_id = b; if r.paid_till <> td or r.billed_till <> td + 2 or r.open_id <> a or r.open_no <> 'PI-3926-1' or r.open_till <> td + 2 then raise exception 'FAIL: 3926 unpaid: %', r; end if;
+  -- unpaid: no second storage paper; one without storage is fine, and so is another container
+  perform pg_temp.no(format('select cfs_save_invoice(%L, %L, %L)', h || '{"proforma_no":"PI-3926-2"}', ln, jsonb_build_array(jsonb_build_object('container_id', b, 'container_no', 'TEMU3926017', 'gate_in', td - 9, 'storage_from', td + 3, 'storage_to', td + 3, 'free_days', 10, 'paid_days', 1))), 'not paid in full yet');
+  i3 := public.cfs_save_invoice(h || '{"proforma_no":"PI-3926-3"}', other, jsonb_build_array(jsonb_build_object('container_id', b, 'container_no', 'TEMU3926017', 'gate_in', td - 9, 'storage_from', td + 3, 'storage_to', td + 2, 'free_days', 10, 'paid_days', 0), jsonb_build_object('container_id', b2, 'container_no', 'TEMU3926022', 'gate_in', td - 9, 'storage_from', td - 9, 'storage_to', td + 1, 'free_days', 10, 'paid_days', 1)));
+  -- the unpaid one itself takes a new date
+  perform public.cfs_save_invoice(h || jsonb_build_object('id', a, 'proforma_no', 'PI-3926-1'), ln, jsonb_build_array(jsonb_build_object('container_id', b, 'container_no', 'TEMU3926017', 'gate_in', td - 9, 'storage_from', td - 9, 'storage_to', td + 2, 'free_days', 10, 'paid_days', 2)));
+  -- part paid is not paid; paid moves the date by itself
+  execute format(pay, '50', a); if (select paid_till from public.cfs_storage_till(j) where container_id = b) <> td then raise exception 'FAIL: 3926 part paid'; end if;
+  execute format(pay, 'total', a); select * into r from public.cfs_storage_till(j) where container_id = b; if r.paid_till <> td + 2 or r.open_till is not null then raise exception 'FAIL: 3926 paid: %', r; end if;
+  -- the same days twice are refused, the day after is taken
+  perform pg_temp.no(format('select cfs_save_invoice(%L, %L, %L)', h || '{"proforma_no":"PI-3926-2"}', ln, jsonb_build_array(jsonb_build_object('container_id', b, 'container_no', 'TEMU3926017', 'gate_in', td - 9, 'storage_from', td + 2, 'storage_to', td + 3, 'free_days', 10, 'paid_days', 2))), 'is already on');
+  i2 := public.cfs_save_invoice(h || '{"proforma_no":"PI-3926-2"}', ln, jsonb_build_array(jsonb_build_object('container_id', b, 'container_no', 'TEMU3926017', 'gate_in', td - 9, 'storage_from', td + 3, 'storage_to', td + 3, 'free_days', 10, 'paid_days', 1)));
+  select * into r from public.cfs_storage_till(j) where container_id = b; if r.paid_till <> td + 2 or r.billed_till <> td + 3 or r.open_id <> i2 then raise exception 'FAIL: 3926 the second: %', r; end if;
+  -- a payment taken back moves the date back
+  execute format(pay, '0', a); if (select paid_till from public.cfs_storage_till(j) where container_id = b) <> td then raise exception 'FAIL: 3926 taken back'; end if; execute format(pay, 'total', a);
+  -- a deleted draft gives its days back, and does not return once they are on another
+  perform public.cfs_delete_invoice(i2, 'test'); perform public.cfs_save_invoice(h || '{"proforma_no":"PI-3926-4"}', ln, jsonb_build_array(jsonb_build_object('container_id', b, 'container_no', 'TEMU3926017', 'gate_in', td - 9, 'storage_from', td + 3, 'storage_to', td + 4, 'free_days', 10, 'paid_days', 2)));
+  perform pg_temp.no(format('select cfs_restore_invoice(%L)', i2), 'on another invoice by now');
+  -- a yard person sees the dates, not the invoice; another company nothing; nobody without a tick
+  perform set_config('t.admin', '', true), set_config('t.keys', 'cfs.incfs.view', true); select * into r from public.cfs_storage_till() where container_id = b; if r.paid_till <> td + 2 or r.open_id is not null or r.open_no is not null or r.open_till <> td + 4 then raise exception 'FAIL: 3926 the yard: %', r; end if;
+  perform set_config('t.keys', '', true); perform pg_temp.no('select * from cfs_storage_till()', 'Not allowed'); perform set_config('t.admin', '1', true);
+end $$;
 rollback;
