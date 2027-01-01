@@ -2,7 +2,7 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
-## (waiting for approval) Kinetic NVOCC: delete your own unsent draft, take an agent SOA back
+## 1 Jan 2027: Kinetic NVOCC: delete your own unsent draft, take an agent SOA back
 
 Built in Kin/Rks Dev (`kr/150`). Kinetic NVOCC only.
 
