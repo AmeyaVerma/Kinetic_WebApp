@@ -10,7 +10,7 @@ import '../finance/section/office.css'
 import './figures.css'
 
 /** PDF and Excel of one table or summary, with the company's name and logo (change 21). */
-export function FileButtons({ spec, file }: { spec: () => Pick<SheetSpec, 'title' | 'subtitle' | 'cols' | 'rows' | 'rowKinds' | 'noGroups'>; file: string }) {
+export function FileButtons({ spec, file }: { spec: () => Pick<SheetSpec, 'title' | 'heading' | 'subtitle' | 'cols' | 'rows' | 'rowKinds' | 'noGroups'>; file: string }) {
   const brand = useCompanyBrand(), [busy, setBusy] = useState('')
   const get = async (kind: 'excel' | 'pdf') => {
     setBusy(kind)
@@ -50,10 +50,10 @@ export function FigTable<T>({ title, note, cols, rows, id, to, max = 10, period,
   const go = useNavigate(), [all, setAll] = useShowAll(), [by, setBy] = useState<{ i: number; down: boolean } | null>(null)
   const val = (c: Col<T>, r: T) => c.v(r)
   const list = by ? [...rows].sort((a, b) => { const c = cols[by.i], x = val(c, a), y = val(c, b); if (x === null || y === null) return Number(x === null) - Number(y === null); const n = typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y)); return by.down ? -n : n }) : rows
-  const sums = cols.map((c) => (!c.num || c.sum === false ? null : c.sum !== undefined ? c.sum : rows.reduce((a, r) => a + (Number(val(c, r)) || 0), 0)))
+  const sums = cols.map((c) => (!c.num || c.sum === false ? null : c.sum !== undefined ? c.sum : rows.every((r) => val(c, r) === null) ? null : rows.reduce((a, r) => a + (Number(val(c, r)) || 0), 0)))
   const cell = (c: Col<T>, r: T) => { const v = val(c, r); return v === null ? '' : typeof v === 'number' ? dec(v) : v }
   const withTotal = total && rows.length > 1 && sums.some((s) => s !== null)
-  const spec = () => ({ title, subtitle: period, noGroups: true, cols: cols.map((c) => ({ label: c.head, group: '' })), rows: [...list.map((r) => cols.map((c) => cell(c, r))), ...(withTotal ? [cols.map((_, i) => (i === 0 ? 'Total' : sums[i] === null ? '' : dec(sums[i]!)))] : [])], rowKinds: [...list.map(() => 'row' as const), ...(withTotal ? ['total' as const] : [])] })
+  const spec = () => ({ title, heading: [title], subtitle: period, noGroups: true, cols: cols.map((c) => ({ label: c.head, group: '' })), rows: [...list.map((r) => cols.map((c) => cell(c, r))), ...(withTotal ? [cols.map((_, i) => (i === 0 ? 'Total' : sums[i] === null ? '' : dec(sums[i]!)))] : [])], rowKinds: [...list.map(() => 'row' as const), ...(withTotal ? ['total' as const] : [])] })
   const shown = all ? list : list.slice(0, max)
   return <Card title={<span>{title}{rows.length > max && !all && <span className="ml-2 text-[12.5px] font-normal text-text-muted">{max} of {rows.length}</span>}</span>} right={rows.length ? <FileButtons spec={spec} file={`${title}, ${period[0] ?? ''}`} /> : undefined}>
     <div data-testid={testId}>

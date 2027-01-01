@@ -112,7 +112,7 @@ function ByTables({ f, period, link, what }: { f: Figures; period: string[]; lin
     ...(fr ? [{ head: 'Profit USD', num: true, strong: true, v: (g: Group) => (g.n ? two(g.usd) : null), fmt: usN, show: missing((g) => usN(g.usd)) }, per('usd')]
       : [{ head: 'Local sales', num: true, v: (g: Group) => known(g, g.ls), fmt: rs }, { head: 'Local purchases', num: true, v: (g: Group) => known(g, g.lc), fmt: rs }, { head: 'Local profit', num: true, strong: true, v: (g: Group) => known(g, g.local), fmt: rs, show: missing((g) => (g.localN ? rs(g.local) : '—')) }, per('local')])]
   const t = (by: By) => <FigTable key={by} title={`By ${by === 'pol' ? 'POL' : by}`} testId={`by-${by}`} period={[fr ? 'Ocean freight profit' : 'Local charges profit', ...period]} rows={groupBy(f.closed, by)} id={(g) => g.key} to={(g) => link(what, { by, key: g.key })} empty="No booking was closed in this period." cols={cols(by)} />
-  return fr ? <><div className="cf-row cf-2">{t('customer')}{t('pol')}</div><div className="cf-row cf-2">{t('line')}{t('lane')}</div></> : <>{t('customer')}<div className="cf-row cf-2">{t('pol')}{t('line')}</div></>
+  return fr ? <><div className="cf-row cf-2">{t('customer')}{t('pol')}</div><div className="cf-row cf-2">{t('line')}{t('lane')}</div></> : <>{t('customer')}{t('pol')}{t('line')}</>
 }
 
 const bookingCols: Col<FBooking>[] = [{ head: 'Booking', v: (b) => b.ref }, { head: 'Customer', v: (b) => b.customer, wrap: true }, { head: 'Route', v: routeOf }, { head: 'Line', v: (b) => b.line }, { head: 'TEUs', num: true, v: (b) => b.teu }]

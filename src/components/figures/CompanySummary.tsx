@@ -44,7 +44,7 @@ function Summary({ only }: { only?: 'profit' }) {
     net: { label: 'Net profit', value: f.net === null ? null : rsShort(f.net), deltas: vs((x) => x.net, 'rupees'), sub: f.spent === null ? 'No office expense or salary is entered' : 'Gross profit less indirect expenses', n: f.net },
     pat: { label: 'Profit after tax', value: f.after === null ? null : rsShort(f.after), deltas: vs((x) => x.after, 'rupees'), sub: taxWords(f), n: f.after },
   } : null
-  const spec = () => ({ title: 'Company summary', subtitle: [spanLine(span)], noGroups: true, cols: ['Figure', 'Value', 'Against the period before', 'Against last year', 'Note'].map((label) => ({ label, group: '' })), rows: cards && f && open && d ? [
+  const spec = () => ({ title: 'Company summary', heading: ['Company summary'], subtitle: [spanLine(span)], noGroups: true, cols: ['Figure', 'Value', 'Against the period before', 'Against last year', 'Note'].map((label) => ({ label, group: '' })), rows: cards && f && open && d ? [
     ...Object.values(cards).map((c) => [c.label, c.value === null ? 'Not known yet' : String(c.value), ...[0, 1].map((i) => word(c.deltas[i])), c.sub ?? '']),
     ['Freight profit, closed bookings', us(f.usd), '', '', `${f.teu} TEUs`], ['Local profit, closed bookings', rs(f.local), '', '', `${f.localN} of ${f.counted.length} bookings with every local invoice in`], ['Ancillary profit', rs(f.anc), '', '', ''],
     ['Unrealised freight profit, open bookings', us(open.usd), '', '', `${open.rows.length} bookings, ${open.teu} TEUs. Not counted in profit`]] : [] })
