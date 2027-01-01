@@ -408,6 +408,8 @@ export interface VesselLeg {
   /** Berthing and sailing from the voyage master, India time "YYYY-MM-DDTHH:MM". */
   berthingAt?: string | null
   sailingAt?: string | null
+  /** this booking keeps its own POL ETA, POL ETD and POD ETA for this vessel (SQL 4076) */
+  ownDates?: boolean | null
 }
 
 /* ── Booking (doc §1–2) ──────────────────────────────────────── */

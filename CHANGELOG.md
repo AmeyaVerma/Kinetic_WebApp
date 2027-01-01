@@ -2,6 +2,18 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 1 Jan 2027: RKS and Kinetic: a vessel date changes for one booking or for all
+
+Built in Kin/Rks Dev (`kr/148`). RKS and Kinetic, freight and NVOCC.
+
+- **148** Changing POL ETA, POL ETD or POD ETA on a booking asks one thing, and only when other bookings are on the same vessel and voyage: "Change for this booking" or "Change for all bookings with this vessel", with those bookings listed. The window that asked for the reason is gone. A booking alone on its vessel is saved straight away.
+- A booking changed on its own keeps its own dates until someone changes the dates for all bookings, or the booking moves to another voyage. The same question comes from the booking's menu, Edit and Save, New booking and the arrival notice.
+- "Saved" is no longer shown while a question is still open.
+
+**Live steps:** SQL 4076, then the website.
+
+**Roll back:** revert the merge commit of `kr/148`, then `4076_undo.sql`.
+
 ## 1 Jan 2027: Kinetic NVOCC: containers reused only after the empty return, CRO above the booking, remove a repair
 
 Built in Kin/Rks Dev (`kr/147`). Kinetic NVOCC only.

@@ -58,7 +58,7 @@ export function VoyageBookings({ voyage, canChange, onChanged }: { voyage: Voyag
   const kept = useMemo(() => (rows ?? []).filter((b) => !follows(b)), [rows])
   const changed = draft.pol_eta !== d10(voyage.pol_eta) || draft.pol_etd !== d10(voyage.pol_etd) || draft.pod_eta !== d10(voyage.pod_eta)
 
-  // F171: RKS changes a sailing's dates in one window everywhere, with the bookings that move and where the dates came from
+  // F171: RKS changes a sailing's dates in one window everywhere, with the bookings that move
   const rks = useFeature('sailing_dates') // RKS always, Kinetic by its switch (C6): its window lists the freight and the NVOCC bookings
   const sailing = useSailingDates()
   const ask = async () => {

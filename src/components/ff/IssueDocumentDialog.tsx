@@ -25,6 +25,7 @@ import { certBody, certDraft, certFreightOf, certIssue, certState } from '../../
 import { isKineticCompany, isRksCompany, useFfKind } from '../../lib/company'
 import { noticeChanges } from '../../lib/noticeToBooking'
 import { useDataStore } from '../../store/useDataStore'
+import { useSailingDates, voyageNow } from '../rks-booking/SailingDates'
 import { toastError } from '../ui/Toast'
 import { KycBlockedLine } from '../kyc/KycBlock'
 
@@ -108,6 +109,7 @@ function IssueWindow({ kind, shipment, nv, onClose, onIssued }: { kind: DocKind;
   const [building, setBuilding] = useState(false)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
+  const sailing = useSailingDates(), datesOn = useFeature('sailing_dates')
   const [badDays, setBadDays] = useState<Set<string>>(new Set()), badDay = (k: string) => (bad: boolean) => setBadDays((s) => { if (s.has(k) === bad) return s; const n = new Set(s); if (bad) n.add(k); else n.delete(k); return n })
   const urlRef = useRef<string | null>(null)
 
@@ -263,12 +265,18 @@ function IssueWindow({ kind, shipment, nv, onClose, onIssued }: { kind: DocKind;
   const saveToBooking = async (): Promise<string | null> => {
     if (!toBooking?.says.length || !shipment.dbId) return null
     const bad: string[] = [], onVoyage = !!shipment.voyageId && Object.keys(toBooking.dates).length > 0
-    const own = { ...toBooking.booking, ...(onVoyage ? {} : toBooking.dates) }
+    const ask = datesOn && Object.keys(toBooking.dates).length > 0 // this booking or all bookings with the vessel
+    const own = { ...toBooking.booking, ...(onVoyage || ask ? {} : toBooking.dates) }
     if (Object.keys(own).length) {
       const r = await supabase.from('ff_shipments').update(own).eq('id', shipment.dbId).select('id')
       if (r.error || !r.data?.length) bad.push(r.error?.message ?? 'you may not change this booking')
     }
-    if (onVoyage) {
+    if (ask) {
+      const d = (x: unknown) => String(x ?? '').slice(0, 10), now = { polEta: d(shipment.polEta), polEtd: d(shipment.polEtd), podEta: d(shipment.podEta) }
+      const moved = await sailing.askSailing({ voyageId: shipment.voyageId ?? null, voyageName: [shipment.vesselName, shipment.voyageNo].filter(Boolean).join(' '), ff: { id: shipment.dbId, ref: shipment.ref }, now,
+        onVoyage: shipment.voyageId ? await voyageNow(shipment.voyageId) : null, typed: { ...now, polEtd: d(toBooking.dates.pol_etd ?? now.polEtd), podEta: d(toBooking.dates.pod_eta ?? now.podEta) } })
+      if (moved === null) bad.push('the sailing dates were left as they are')
+    } else if (onVoyage) {
       const { data: v } = await supabase.from('vessel_voyages').select('pol_eta, pol_etd, pod_eta').eq('id', shipment.voyageId!).maybeSingle()
       const was = v as { pol_eta: string | null; pol_etd: string | null; pod_eta: string | null } | null
       const r = was ? await supabase.rpc('set_voyage_dates', { p_voyage: shipment.voyageId, p_pol_eta: was.pol_eta, p_pol_etd: toBooking.dates.pol_etd ?? was.pol_etd, p_pod_eta: toBooking.dates.pod_eta ?? was.pod_eta }) : { error: { message: 'the voyage could not be read' } }
@@ -279,7 +287,7 @@ function IssueWindow({ kind, shipment, nv, onClose, onIssued }: { kind: DocKind;
       if (r.error || !r.data?.length) bad.push(`${b.no}: ${r.error?.message ?? 'not saved'}`)
     }
     const store = useDataStore.getState()
-    void (onVoyage ? store.fetchFfShipments() : store.refreshFfShipment(shipment.dbId))
+    void (onVoyage || ask ? store.fetchFfShipments() : store.refreshFfShipment(shipment.dbId))
     return bad.length ? bad.join('. ') : null
   }
 
@@ -317,7 +325,7 @@ function IssueWindow({ kind, shipment, nv, onClose, onIssued }: { kind: DocKind;
   const setF = (k: keyof FcBody) => (v: string) => setFc((c) => (c ? { ...c, [k]: v } : c))
 
   // on the page itself, not inside the card it was opened from: a glass card would keep the form within its own edges
-  return createPortal(
+  return <>{sailing.node}{createPortal(
     <div className="fixed inset-0 z-50 flex items-stretch justify-center bg-black/50 p-3 max-sm:p-0">
       <div ref={box} {...(keys ? { role: 'dialog', 'aria-modal': true, 'aria-label': ns?.existing ? `Re-issue ${title}` : `Generate ${title}`, tabIndex: -1, style: { outline: 'none' } } : {})} onInput={() => { typed.current = true }} className="flex w-full max-w-[1400px] flex-col overflow-hidden rounded-card border border-line bg-surface shadow-card">
         <div className="flex items-center justify-between border-b border-line px-5 py-3">
@@ -430,7 +438,7 @@ function IssueWindow({ kind, shipment, nv, onClose, onIssued }: { kind: DocKind;
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line px-5 py-3">
           <div className="min-w-0 text-xs">
             {kyc?.blocked && <div className="mb-1.5"><KycBlockedLine partyId={kyc.partyId} partyName={kyc.partyName} status={kyc.status} missing={kyc.missing} what="Issuing documents on this booking is" /></div>}
-            {!!toBooking?.says.length && <p role="status" data-testid="notice-to-booking" className="mb-1 text-heading">Issuing also changes the booking: {toBooking.says.join(', ')}.{shipment.voyageId && Object.keys(toBooking.dates).length > 0 ? ' The date goes to the voyage, so its other bookings follow.' : ''}</p>}
+            {!!toBooking?.says.length && <p role="status" data-testid="notice-to-booking" className="mb-1 text-heading">Issuing also changes the booking: {toBooking.says.join(', ')}.{shipment.voyageId && Object.keys(toBooking.dates).length > 0 ? (datesOn ? ' If other bookings are on this vessel, you are asked whether they change too.' : ' The date goes to the voyage, so its other bookings follow.') : ''}</p>}
             {notes.length > 0 && <p role="status" data-testid="doc-notes" className="mb-1 text-amber-800 dark:text-amber-200">{notes.join(' ')}</p>}
             {missing.length > 0 ? <p className="text-accent-coral">Cannot issue yet. Missing: {missing.join(', ')}.</p> : <p className="text-muted">Issuing locks this version in the slot.{signs ? ' Our sign and stamp go on when it is issued.' : ' Neither document is signed; both say so.'}</p>}
             {err && <p className="mt-1 text-accent-coral">{err}</p>}
@@ -450,7 +458,7 @@ function IssueWindow({ kind, shipment, nv, onClose, onIssued }: { kind: DocKind;
       </div>
     </div>,
     document.body,
-  )
+  )}</>
 }
 
 function ContainerRows({ rows, onChange }: { rows: CanContainer[]; onChange: (r: CanContainer[]) => void }) {

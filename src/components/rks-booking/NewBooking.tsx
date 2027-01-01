@@ -37,7 +37,7 @@ import { useFeature } from '../../lib/features'
 import { loadEnquiry } from '../../lib/enquiries'
 import { alreadySaved, LOOK_FIRST, newFormKey, notConfirmed } from '../../lib/saveOnce'
 import { clearLost } from '../../lib/connectionNote'
-import { useSailingDates } from './SailingDates'
+import { saveSailing, useSailingDates } from './SailingDates'
 import { ContainerNoTick } from '../ui/ContainerNoTick'
 
 /** A picked value: the name is kept, the id only when the master has it. pending = added by someone and waiting for Admin. */
@@ -276,19 +276,26 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
     setBusy(true); setError('')
     // 153: no spaces at the start or end of any text that is saved (names picked or typed, numbers, notes)
     const form = trimForm(typed)
+    let ownDates: { polEta: string; polEtd: string; podEta: string } | null = null
     // dates typed over a picked voyage are saved on the voyage first: the database fills every booking's dates from its voyage
     if (form.mode.startsWith('Sea') && form.voyageId && (form.datesTyped?.polEtd || form.datesTyped?.podEta)) {
       if (rks) {
-        // F171: the bookings that move are shown, and the source of the new dates is asked, before the booking is made
+        // F171: this booking or all bookings with the vessel, asked before the booking is made; for this one alone they are written once it is there
         const { data } = await supabase.from('vessel_voyages').select('pol_eta, pol_etd, pod_eta').eq('id', form.voyageId).maybeSingle()
         const v = data as { pol_eta: string | null; pol_etd: string | null; pod_eta: string | null } | null
         if (!v) { setBusy(false); setError('The booking is not made yet: the voyage could not be read. Try again.'); return }
         const at = { polEta: v.pol_eta ?? '', polEtd: form.datesTyped.polEtd ? form.polEtd : v.pol_etd ?? '', podEta: form.datesTyped.podEta ? form.podEta : v.pod_eta ?? '' }
         if (at.polEtd !== (v.pol_etd ?? '') || at.podEta !== (v.pod_eta ?? '')) {
           setBusy(false)
-          const moved = await sailing.askSailing({ voyageId: form.voyageId, voyageName: [form.vessel.name, form.voyage].filter(Boolean).join(' '), now: { polEta: v.pol_eta ?? '', polEtd: v.pol_etd ?? '', podEta: v.pod_eta ?? '' }, typed: at })
-          if (moved === null) { setError('The booking is not made yet: the sailing dates were not changed.'); return }
+          const was = { polEta: v.pol_eta ?? '', polEtd: v.pol_etd ?? '', podEta: v.pod_eta ?? '' }
+          const how = await sailing.pickSailing({ voyageId: form.voyageId, voyageName: [form.vessel.name, form.voyage].filter(Boolean).join(' '), now: was, typed: at })
+          if (how === null) { setError('The booking is not made yet.'); return }
           setBusy(true)
+          if (how === 'one') ownDates = at
+          else {
+            const r = await saveSailing('all', { voyageId: form.voyageId, ffId: null, to: at, now: was })
+            if (r.error) { setBusy(false); setError(`The booking is not made yet: ${r.error}`); return }
+          }
         }
       } else {
       const now = await supabase.from('vessel_voyages').select('pol_eta, pol_etd, pod_eta').eq('id', form.voyageId).maybeSingle()
@@ -340,6 +347,10 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
     clearLost()
     const dbId = out.dbId || undefined
     const warn: string[] = []
+    if (dbId && ownDates && form.voyageId) {
+      const r = await saveSailing('one', { voyageId: form.voyageId, ffId: dbId, to: ownDates, now: null })
+      if (r.error) warn.push(`its own sailing dates: ${r.error}`)
+    }
     // RKS change 6: a booking made from an enquiry is linked back to it, and the enquiry is marked Won (Admin only: the table refuses staff)
     if (dbId && form.enquiryId && admin) {
       const r = await supabase.from('enquiries').update({ status: 'Won', booking_id: dbId, decided_by_name: me?.name ?? null }).eq('id', form.enquiryId)

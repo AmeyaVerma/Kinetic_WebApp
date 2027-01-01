@@ -12,12 +12,14 @@ import { supabase } from '../../lib/supabaseClient'
 import { useUiStore } from '../../store/useUiStore'
 import { useDataStore } from '../../store/useDataStore'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
-import type { Booking } from '../../lib/types'
+import type { Booking, VesselLeg } from '../../lib/types'
 import { useCompanyKind } from '../../lib/company'
 import { useAccess, useRoleOnlyView } from '../../lib/access'
 import { useLeaveGuard } from '../../lib/leaveGuard'
 import { BAD_DATE, badDateLeft } from '../../lib/bookingChecks'
 import { askText } from '../ui/askText'
+import { useFeature } from '../../lib/features'
+import { saveSailing, useSailingDates, voyageNow } from '../rks-booking/SailingDates'
 import { bkDateTime } from '../rks-booking/ui'
 
 /**
@@ -150,6 +152,9 @@ export function BookingEditProvider({
     [draft, booking],
   )
 
+  const sailing = useSailingDates(), { pickSailing } = sailing, datesOn = useFeature('sailing_dates')
+  const fetchBookings = useDataStore((s) => s.fetchBookings)
+
   const save = useCallback(async () => {
     // a date box still holding something that is no date: nothing is saved, so the box is not emptied without a word
     if (badDateLeft()) { setError(BAD_DATE); return }
@@ -165,10 +170,26 @@ export function BookingEditProvider({
         return
       }
     }
+    // a vessel's dates typed here: for this booking, or for all bookings with this vessel (siddharth, 1 Jan 2027). Asked only when others are on it.
+    let out = draft
+    const later: { voyageId: string; to: { polEta: string; polEtd: string; podEta: string } }[] = []
+    if (datesOn && draft.vesselLegs && booking.dbId) {
+      const at = (l: Partial<VesselLeg>) => ({ polEta: String(l.etaOrigin ?? '').slice(0, 10), polEtd: String(l.etdOrigin ?? '').slice(0, 10), podEta: String(l.etaDestination ?? '').slice(0, 10) })
+      const legs = [...(draft.vesselLegs as VesselLeg[])], had = booking.vesselLegs ?? []
+      for (const [i, l] of legs.entries()) {
+        const was = had.find((x) => x.id === l.id) ?? (!had.length && i === 0 ? { voyageId: booking.voyageId, etaOrigin: null, etdOrigin: booking.etd, etaDestination: booking.eta } : null)
+        if (!l.voyageId || !was || was.voyageId !== l.voyageId || JSON.stringify(at(was)) === JSON.stringify(at(l))) continue
+        const how = await pickSailing({ voyageId: l.voyageId, voyageName: [l.vesselName, l.voyageNo].filter(Boolean).join(' '), ff: { id: booking.dbId, ref: booking.bookingRef }, now: at(was), typed: at(l) })
+        if (how === null) { setError('Not saved.'); return }
+        if (how === 'one') legs[i] = { ...l, ownDates: true }
+        else { later.push({ voyageId: l.voyageId, to: at(l) }); legs[i] = { ...l, etaOrigin: was.etaOrigin ?? null, etdOrigin: was.etdOrigin ?? null, etaDestination: was.etaDestination ?? null } }
+      }
+      out = { ...draft, vesselLegs: legs }
+    }
     setSaving(true)
     setError(null)
     try {
-      const write = (reason?: string) => saveBookingEdits(booking.id, draft, user?.name ?? (isAdmin ? 'Admin' : 'Staff'), baseVersion.current, reason)
+      const write = (reason?: string) => saveBookingEdits(booking.id, out, user?.name ?? (isAdmin ? 'Admin' : 'Staff'), baseVersion.current, reason)
       const wantsReason = (e: unknown) => e instanceof Error && /has an invoice.*reason/i.test(e.message)
       try { await write() } catch (e) {
         // SQL 4040: a customer, port or Import/Export changed after the invoice needs a reason, kept in the history (as on freight bookings)
@@ -177,6 +198,15 @@ export function BookingEditProvider({
         // the same words as the last time are the same reason to the database: the time makes them new
         try { await write(why) } catch (again) { if (!wantsReason(again)) throw again; await write(`${why} (${bkDateTime(new Date())})`) }
       }
+      for (const x of later) {
+        const r = await saveSailing('all', { voyageId: x.voyageId, ffId: null, to: x.to, now: null, onVoyage: await voyageNow(x.voyageId) })
+        if (r.error) {
+          setDraft({ vesselLegs: draft.vesselLegs }); baseVersion.current = undefined
+          setError(`${fields.length > 1 ? 'The rest of the booking is saved. ' : ''}The sailing dates were not changed: ${r.error}`); setSaving(false)
+          return
+        }
+      }
+      if (later.length) await fetchBookings()
       setDraft({})
       setEditing(false)
     } catch (e) {
@@ -187,7 +217,7 @@ export function BookingEditProvider({
       setError(other?.text ?? why)
     }
     setSaving(false)
-  }, [draft, booking, saveBookingEdits, user, isAdmin, validate])
+  }, [draft, booking, saveBookingEdits, user, isAdmin, validate, datesOn, pickSailing, fetchBookings])
 
   const dirtyCount = Object.keys(draft).length
 
@@ -221,7 +251,7 @@ export function BookingEditProvider({
     [editing, isAdmin, canEdit, ready, approvalPath, editable, dirtyCount, saving, error, begin, cancel, save, valueOf, setField],
   )
 
-  return <Ctx.Provider value={value}>{children}</Ctx.Provider>
+  return <Ctx.Provider value={value}>{children}{sailing.node}</Ctx.Provider>
 }
 
 /**
