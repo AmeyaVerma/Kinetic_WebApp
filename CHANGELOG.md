@@ -2,7 +2,7 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
-## (waiting for approval) RKS and Kinetic: no invoice of 0, no containers from a wrong BL, waiting proformas on Home
+## 1 Jan 2027: RKS and Kinetic: no invoice of 0, no containers from a wrong BL, waiting proformas on Home
 
 Built in Kin/Rks Dev (`kr/149`). RKS and Kinetic.
 
