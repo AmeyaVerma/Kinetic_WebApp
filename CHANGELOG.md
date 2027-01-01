@@ -2,7 +2,7 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
-## (waiting for approval) RKS and Kinetic: every paper in the invoice's look
+## 1 Jan 2027: RKS and Kinetic: every paper in the invoice's look
 
 Built in Kin/Rks Dev (`kr/144`). RKS and Kinetic.
 
