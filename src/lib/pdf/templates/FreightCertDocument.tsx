@@ -16,8 +16,9 @@ const dash = (v: string | undefined | null) => (v && v.trim() ? v.trim() : '-')
 /** The spot for the signature and stamp is a link to this address; the server puts the picture there and takes the link out (functions/sign-document/certificate.ts). */
 export const SIGN_SPOT = 'https://sign.invalid/certificate'
 
-/** `sign`: 'spot' on the certificate that is issued, 'say' in the preview, where the picture is not shown (it never goes to a browser). */
-export function FreightCertDocument({ p, f, logo, sign }: { p: FcPayload; f: Fonts; logo: string | null; sign?: 'spot' | 'say' }) {
+/** `sign`: 'spot' on the certificate that is issued, 'say' in the preview, where the picture is not shown (it never goes to a browser).
+ *  `plain`: RKS (siddharth, 1 Jan 2027): the sign and stamp stand at the foot of the page, right above "For RKS ...", with no issued-by, signatory or verify line. */
+export function FreightCertDocument({ p, f, logo, sign, plain }: { p: FcPayload; f: Fonts; logo: string | null; sign?: 'spot' | 'say'; plain?: boolean }) {
   const c = p.company
   const w = (weight: 400 | 700 | 800) => (f.inter ? { fontFamily: 'Inter', fontWeight: weight } : { fontFamily: weight === 400 ? f.reg : f.bold })
   const isBold = (st: St) => Number(st.fontWeight ?? 400) >= 700 || String(st.fontFamily ?? '').includes('Bold')
@@ -131,6 +132,12 @@ export function FreightCertDocument({ p, f, logo, sign }: { p: FcPayload; f: Fon
           <T bw={506} style={{ ...w(400), fontSize: 8.6, lineHeight: 1.4 }}>We certify that the ocean freight per container stated above was charged for the carriage of the above containers under the bill of lading stated, and that these details are true and correct as per our records. This certificate is issued at the request of the consignee for customs clearance and documentary purposes only, and carries no other liability.</T>
           <T bw={506} style={{ ...w(400), fontSize: 7.6, lineHeight: 1.28, color: C.label, marginTop: 3 }}>Freight only. Excludes origin and destination local charges, insurance and duties.</T>
         </View>
+        {plain && sign ? (
+          <View wrap={false} style={{ marginTop: 'auto', paddingTop: 9, alignItems: 'flex-end', paddingRight: 16 }}>
+            {sign === 'spot' ? <Link src={SIGN_SPOT} style={{ width: 85, height: 85 }}><View style={{ width: 85, height: 85 }} /></Link>
+              : <View style={{ width: 85, height: 85, borderWidth: 0.75, borderStyle: 'dashed', borderColor: C.border, borderRadius: 42.5, justifyContent: 'center' }}><T style={{ ...w(400), fontSize: 7.4, color: C.label, textAlign: 'center' }}>Sign and stamp go{'\n'}on when issued</T></View>}
+          </View>
+        ) : (
         <View wrap={false} style={{ marginTop: 9, paddingLeft: 0.4, flexDirection: 'row', justifyContent: 'space-between' }}>
           <T bw={300} style={{ width: 300, ...w(400), fontSize: 7.6, lineHeight: 1.28, color: C.label }}>Issued by {p.issued_by}, {p.issued_at}.{sign ? '' : ' Computer-generated certificate, no signature required.'}</T>
           {sign ? (
@@ -142,10 +149,11 @@ export function FreightCertDocument({ p, f, logo, sign }: { p: FcPayload; f: Fon
             </View>
           ) : null}
         </View>
+        )}
 
         <View fixed style={{ position: 'absolute', left: 36.7, top: 795.7, width: 522, height: 0.7, backgroundColor: C.border }} />
         <View fixed style={{ position: 'absolute', left: 36.8, top: 801, width: 522, flexDirection: 'row' }}>
-          <View style={{ flex: 1, paddingRight: 8 }}>{c.email ? <T bw={219} style={{ ...w(400), fontSize: 7.6, color: C.label }}>To verify, write to {c.email}</T> : null}</View>
+          <View style={{ flex: 1, paddingRight: 8 }}>{c.email && !(plain && sign) ? <T bw={219} style={{ ...w(400), fontSize: 7.6, color: C.label }}>To verify, write to {c.email}</T> : null}</View>
           <Text style={{ width: 60, ...w(400), fontSize: 7.6, color: C.label, textAlign: 'center' }} render={({ pageNumber, totalPages }) => (totalPages > 1 ? `Page ${pageNumber} of ${totalPages}` : '')} />
           <View style={{ flex: 1, paddingLeft: 8 }}><T bw={223} style={{ ...w(700), fontSize: 7.6, color: C.label, textAlign: 'right' }}>{forCompany(c.legalName)}</T></View>
         </View>
