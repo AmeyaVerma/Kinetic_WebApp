@@ -35,7 +35,9 @@ import { igmPart, useIgmDue } from '../ops/IgmToFile'
 import { supabase } from '../../lib/supabaseClient'
 import { loadNvBookings } from '../../pages/kinetic/klHomeData'
 import { klBookings, type KlBooking } from '../../lib/klBoxes'
-import { readKlBoxes } from '../../lib/klBoxesRead'
+import { readKlBoxesTogether } from '../../lib/klBoxesTogether'
+import { useNvDest } from '../kinetic/KlDestBoxes'
+import type { NvDest } from '../../lib/klDestBoxes'
 import { NoEtaNote } from '../ops/NoEtaNote'
 import { useAuthStore } from '../../store/useAuthStore'
 
@@ -116,7 +118,7 @@ const LANES_ALL = { docs: true, box: true, money: false }
 const weekLine = (b: HomeNvBooking): KlWeekLine => ({ id: b.id, ref: b.ref, customer: b.customer ?? '', pol: b.pol ?? '', pod: b.pod ?? '', vessel: b.vessel ?? '', etd: b.etd, eta: b.eta, sailed: ['Sailed', 'BL released'].includes(b.status) })
 
 /** The one Kinetic Home of an Admin: the RKS Home with the NVOCC lines in its own cards, each figure opening exactly what it counts (lib/klFigures.ts). */
-function KlOneHome({ nv, ff, actions }: { nv: KlNvoccHome; ff: FfHome; actions: ReactNode }) {
+function KlOneHome({ nv, ff, actions, dest }: { nv: KlNvoccHome; ff: FfHome; actions: ReactNode; dest: NvDest | null | undefined }) {
   const t = useKlTodo(nv, LANES_ALL, true), igm = useIgmDue('read', true), deposits = useDepositsPart(true)
   const [bills, setBills] = useState<Unbilled[] | null | undefined>(undefined)
   useEffect(() => { let live = true; void loadUnbilled().then((r) => { if (live) setBills(r) }, () => { if (live) setBills(null) }); return () => { live = false } }, [])
@@ -131,7 +133,7 @@ function KlOneHome({ nv, ff, actions }: { nv: KlNvoccHome; ff: FfHome; actions: 
     unbilled, igm: igmPart(igm), deposits,
     cards: <PhoneFold id="nvocc" title="NVOCC steps, fleet and cut-offs"><div className={`m-stagger sd-home-grid grid grid-cols-1 gap-4 md:grid-cols-2 ${cut ? 'xl:grid-cols-3' : ''}`}><NvStepsCard h={nv} /><FleetByPortCard h={nv} />{cut && <CutoffsCard h={nv} />}</div></PhoneFold>,
   }
-  return <OpsHome kl={{ hero: <KlHeroFigures nv={nv} ff={ff} open={nv.bookings ? nv.bookings.rows.filter(nvOpen).length : undefined} />, actions, lead: <><AgentDueNote compact />{nv.bookings?.error && <p className="ops-err" role="alert">Could not read the NVOCC bookings: {nv.bookings.error}</p>}</>, one }} />
+  return <OpsHome kl={{ hero: <KlHeroFigures nv={nv} ff={ff} open={nv.bookings ? nv.bookings.rows.filter(nvOpen).length : undefined} />, actions, dest, lead: <><AgentDueNote compact />{nv.bookings?.error && <p className="ops-err" role="alert">Could not read the NVOCC bookings: {nv.bookings.error}</p>}</>, one }} />
 }
 
 function KlCardHome() {
@@ -142,6 +144,8 @@ function KlCardHome() {
   const nv = useKlNvoccHome()
   const cards = useHomeCards()
   const ff = useFfHome(admin)
+  // Siddharth, 2 Jan 2027 ("Add NVOCC boxes"): the NVOCC boxes at destination, for the Homes that show the containers card
+  const dest = useNvDest(cards.has('containers'))
   const first = firstName(user?.name)
   const actions = (nv.canNew || ff.ffNew) ? (
     <div className="flex flex-wrap gap-2">
@@ -155,8 +159,8 @@ function KlCardHome() {
   // this same Home, showing only its ticked cards, as at RKS.
   if (!admin && !cards.loaded) return null
   // E3 (switch one_home): Admins get ONE Home, the NVOCC side inside the same cards; everyone else, and the switch off, the two halves of before
-  if (admin && one) return <KlOneHome nv={nv} ff={ff} actions={actions} />
-  if (admin || cards.any) return <OpsHome kl={{ hero: <KlHeroFigures nv={nv} ff={ff} />, actions, lead: <><AgentDueNote compact /><KlNvoccLead nv={nv} ff={ff} /></> }} />
+  if (admin && one) return <KlOneHome nv={nv} ff={ff} actions={actions} dest={dest} />
+  if (admin || cards.any) return <OpsHome kl={{ hero: <KlHeroFigures nv={nv} ff={ff} />, actions, dest, lead: <><AgentDueNote compact /><KlNvoccLead nv={nv} ff={ff} /></> }} />
   return (
     <OpsPage title={`${greeting()}${first ? `, ${first}` : ''}`} sub={todayLong()} actions={actions}>
       {ff.err && <p className="ops-err">{ff.err}</p>}
@@ -232,7 +236,7 @@ function useNvContainers(enabled: boolean): KlBooking[] | null | undefined {
   useEffect(() => {
     if (!enabled) return
     let live = true
-    void readKlBoxes().then((r) => { if (live) setRows(r.rows ? klBookings(r.rows) : null) }, () => { if (live) setRows(null) })
+    void readKlBoxesTogether().then((r) => { if (live) setRows(r.rows ? klBookings(r.rows) : null) }, () => { if (live) setRows(null) })
     return () => { live = false }
   }, [enabled])
   return enabled ? rows : null

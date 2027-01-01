@@ -16,6 +16,8 @@ import { Card, OpsPage, AdminOnly } from './ui'
 import { ZohoLateNote } from './ZohoLateNote'
 import { AwaitingApprovalCard, MyApprovalsCard, useAwaitingApprovals } from './AwaitingApprovalCard'
 import { addDays, arrivalWords, inr, isoDay, plural, todayIso, usd } from './format'
+import { KlDestBoxes } from '../kinetic/KlDestBoxes'
+import type { NvDest } from '../../lib/klDestBoxes'
 import { AHEAD_DAYS, arrivingNextDays, arrivingThisWeek, chipOf, lineBookingPending, sailingThisWeek, type FreeRow, type OpsBooking } from './data'
 import { loadReleaseHold, releaseHoldCounts } from '../../lib/releaseHold'
 import { exportBlReleaseCounts, loadExportBlRelease } from '../../lib/exportBlRelease'
@@ -83,6 +85,8 @@ export interface KlTodoLine { key: string; title: string; mark?: string; sub?: s
 export interface KlWeekLine { id: string; ref: string; customer: string; pol: string; pod: string; vessel: string; etd: string | null; eta: string | null; sailed: boolean }
 export interface KlHomeParts {
   hero: ReactNode; actions: ReactNode; lead: ReactNode
+  /** Siddharth, 2 Jan 2027 ("Add NVOCC boxes"): our NVOCC boxes at destination, beside the freight containers in the same card. undefined while it loads; null for a login that may not read them, which keeps the freight card of before. */
+  dest: NvDest | null | undefined
   /** The one Kinetic Home (switch one_home): the NVOCC side joins the RKS Home's own cards, so there is one "Needs you today", one card for the next 15 days and nothing twice. */
   one?: { todo: KlTodoLine[] | undefined; note: ReactNode; arriving: KlWeekLine[] | undefined; sailing: KlWeekLine[] | undefined; cards: ReactNode
     noHbl: { n: number; of: number } | undefined; unbilled: { nvocc: number; freight: number } | null; /** IGM to be filed on NVOCC imports (Siddharth, 28 Dec) */ igm?: HomePart | false; /** deposits still with us after the empty return (kr/140) */ deposits?: HomePart | false }
@@ -347,7 +351,11 @@ export function RksAdminHome(p: {
       <HomeSection id="boxes" title="Containers" lay="side" parts={[
         offload !== null && { key: 'offload', wide: true, n: offload?.rows.length, done: offload && !offload.rows.length && !offload.noDates.length ? { text: 'Empty offloading: none waiting' } : null,
           node: <EmptyOffloadCard data={offload} to={simple ? '/mnr-tracking' : '/reports?view=mnr&r=empty'} /> },
-        show('containers') && { key: 'containers', node: <Card title={one ? 'Freight containers at destination' : 'Containers at destination'} right={<a className="ops-link" href={one ? '/free-days?tab=tracking&which=freight' : '/mnr-tracking'}>MNR</a>}>
+        show('containers') && { key: 'containers', node: p.kl && p.kl.dest !== null
+          ? <Card title="Containers at destination" right={<a className="ops-link" href="/free-days?tab=tracking">MNR</a>}>
+            <KlDestBoxes nv={p.kl.dest} freight={parts} note={noFree ? `${plural(noFree, 'freight container')} here with free days not set, so their last day cannot be counted.` : undefined} />
+          </Card>
+          : <Card title={one ? 'Freight containers at destination' : 'Containers at destination'} right={<a className="ops-link" href={one ? '/free-days?tab=tracking&which=freight' : '/mnr-tracking'}>MNR</a>}>
           <SplitBar parts={parts} note={noFree ? `${plural(noFree, 'container')} here with free days not set, so their last day cannot be counted.` : undefined} />
         </Card> },
         show('pendency') && pendency !== null && { key: 'pendency', done: pendency && !pendency.atPort && !pendency.routes.length ? { text: 'ICD and port pendency: none', to: '/reports?view=mnr' } : null, node: <IcdPendencyCard data={pendency} /> },

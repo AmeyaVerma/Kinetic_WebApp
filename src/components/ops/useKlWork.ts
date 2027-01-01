@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
 import { useAccess } from '../../lib/access'
 import { klBookings, type KlBooking } from '../../lib/klBoxes'
-import { readKlBoxes } from '../../lib/klBoxesRead'
+import { readKlBoxesTogether } from '../../lib/klBoxesTogether'
 import type { MyLanes } from '../../lib/deliveryOrders'
 import type { KlFacts, NvBoxes, NvJob, NvProforma, NvRepair, NvUnbilled } from '../../lib/klWork'
 import { loadUnbilled } from '../../lib/unbilled'
@@ -39,7 +39,7 @@ export function useKlWork(on: boolean, lanes: MyLanes & { loaded: boolean }): { 
       const safe = <T,>(p: Promise<{ rows: T; bad: boolean }>, empty: T) => p.catch(() => ({ rows: empty, bad: true }))
       const [main, boxes, cuts, sur, unb, det, pfs] = await Promise.all([
         Promise.resolve(supabase.rpc('kl_my_work')).then(({ data, error }) => ({ data: data as Answer | null, err: error?.message ?? '' }), (e) => ({ data: null, err: String(e) })),
-        docs || box ? safe(readKlBoxes().then((r) => ({ rows: klBookings(r.rows ?? []).filter((b) => !b.allBack).map(boxesFor), bad: !r.rows })), []) : none([] as NvBoxes[]),
+        docs || box ? safe(readKlBoxesTogether().then((r) => ({ rows: klBookings(r.rows ?? []).filter((b) => !b.allBack).map(boxesFor), bad: !r.rows })), []) : none([] as NvBoxes[]),
         docs || box ? safe(loadKlCutoffAlerts(company).then((r) => ({ rows: r.alerts.map((a) => ({ ref: a.ref, party: a.party, kind: a.kind, due: a.due, missing: a.missing })), bad: !!r.error })), []) : none([]),
         docs ? safe(loadSurrenderBoard().then((r) => ({ rows: r.rows.map((s) => ({ ref: s.bookingRef, bl: s.blNumber, state: s.state, eta: s.eta })), bad: !!r.error })), []) : none([]),
         money ? safe(loadUnbilled().then((r) => ({ rows: (r ?? []) as NvUnbilled[], bad: r === null })), []) : none([] as NvUnbilled[]),

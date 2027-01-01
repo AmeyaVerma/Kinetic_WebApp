@@ -12,6 +12,7 @@ import { useFeature } from '../../lib/features'
 import { klWaiting, klWork, oneList } from '../../lib/klWork'
 import { useKlBlPending } from '../kinetic/KlBlPending'
 import { useKlWork } from './useKlWork'
+import { KlDestBoxes, useNvDest } from '../kinetic/KlDestBoxes'
 import { finishPass, markFiled, markLinePaid, releaseDo, setFreeDays } from '../../lib/quickSteps'
 import { loadReleaseHold, type ReleaseHoldRow } from '../../lib/releaseHold'
 import { exportBlReleaseCounts, loadExportBlRelease } from '../../lib/exportBlRelease'
@@ -61,6 +62,7 @@ export function StaffWorkHome({ cards, kl }: { cards: HomeCards; kl?: { actions:
   const oneOwed = useFeature('owed_one_figure')
   const nv = useKlWork(!!kl, lanes)
   const nvBl = useKlBlPending(!!kl && docs)
+  const nvDest = useNvDest(!!kl && cards.has('containers'))
   const igm = useIgmDue(nv.data?.jobs, !!kl && docs && !nv.err) // Siddharth, 28 Dec: for whoever does the documents
   const deposits = useDepositsPart(!!kl && access.can('acc.receipts.use'))
   const doOn = useFeature('delivery_orders') && access.can('rb.lifecycle.view')
@@ -190,12 +192,16 @@ export function StaffWorkHome({ cards, kl }: { cards: HomeCards; kl?: { actions:
   const shown = all ? rows : rows.slice(0, FIRST)
   const out = free?.filter((r) => !r.returned && r.discharged) ?? []
 
-  const boxCard = <Card title={kl ? 'Freight containers at destination' : 'Containers at destination'} right={<Link className="ops-link" to={kl ? '/free-days?tab=tracking&which=freight' : '/mnr-tracking'}>MNR</Link>}>
-          <SplitBar parts={free === undefined ? undefined : [
+  const ffParts = free === undefined ? undefined : [
             { key: 'in', label: 'Inside free days', value: out.filter((r) => r.left !== null && r.left > 3).length, tone: 'a' as const, to: kl ? '/free-days?tab=tracking&which=freight' : '/mnr-tracking?tab=Import&f=inside' },
             { key: 'soon', label: 'Ending in 3 days', value: out.filter((r) => !(r.over > 0) && r.left !== null && r.left <= 3).length, tone: 'b' as const, to: kl ? '/free-days?tab=tracking&which=freight&f=soon' : '/detention?max=3' },
             { key: 'over', label: 'Over free days', value: out.filter((r) => r.over > 0).length, tone: 'danger' as const, to: kl ? '/free-days?tab=tracking&which=freight&f=over' : '/detention?view=over' },
-            { key: 'back', label: 'Empty returned', value: free.filter((r) => !!r.returned).length, tone: 'muted' as const, to: kl ? '/free-days?tab=tracking&which=freight' : '/mnr-tracking?tab=Import&f=emptyback' }]} />
+            { key: 'back', label: 'Empty returned', value: free.filter((r) => !!r.returned).length, tone: 'muted' as const, to: kl ? '/free-days?tab=tracking&which=freight' : '/mnr-tracking?tab=Import&f=emptyback' }]
+  // Siddharth, 2 Jan 2027 ("Add NVOCC boxes"): at Kinetic the card counts our NVOCC boxes beside the freight containers, for a login that may read them
+  const boxCard = kl && nvDest !== null
+    ? <Card title="Containers at destination" right={<Link className="ops-link" to="/free-days?tab=tracking">MNR</Link>}><KlDestBoxes nv={nvDest} freight={ffParts} /></Card>
+    : <Card title={kl ? 'Freight containers at destination' : 'Containers at destination'} right={<Link className="ops-link" to={kl ? '/free-days?tab=tracking&which=freight' : '/mnr-tracking'}>MNR</Link>}>
+          <SplitBar parts={ffParts} />
         </Card>
   // someone who works on containers only has them beside the work, not under an empty column
   const beside = box && !docs && !money && cards.has('containers')
