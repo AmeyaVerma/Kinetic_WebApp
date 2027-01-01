@@ -24,6 +24,7 @@ export interface KlSoaSheet {
   bookings: KlSoaBooking[]; lines: KlSoaLine[]; balance: KlSoaBalance
   agreements: { ref: string; port: string; from: string; to: string | null }[]
   no_agent: { id: string; ref: string; date: string; side: string; end: 'POL' | 'POD'; port: string }[]
+  /** who took it back from the agent last, and why (SQL 4078) */ taken_back?: { at: string; by: string | null; reason: string } | null
   /** bookings that belong here now but stand on another statement already */ elsewhere: { id: string; ref: string; on: string; on_id: string }[]
 }
 export const STATUS_WORD: Record<SoaStatus, string> = { draft: 'Draft', sent: 'Sent to agent', finalised: 'Finalised', settled: 'Settled' }

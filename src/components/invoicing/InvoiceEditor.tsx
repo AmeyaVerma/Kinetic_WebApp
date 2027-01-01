@@ -9,6 +9,7 @@ import { RecordHistory } from '../admin/RecordHistory'
 import { RecordComments } from '../work/RecordComments'
 import { SendButton } from '../ui/SendButton'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { toastOk } from '../ui/Toast'
 import { X } from 'lucide-react'
 import { loadPrintIdentity } from '../../lib/identity'
 import { supabase } from '../../lib/supabaseClient'
@@ -166,7 +167,9 @@ export function InvoiceEditor({
   const isRksEd = useFfKind() === 'rks' && !booking
   const canCreate = isRksEd ? (access.can('acc.invoice.create.use') || access.can('rb.invoicing.use')) : (access.can('acc.invoice.create.use') || access.can('kb.invoicing.use'))
   const canEdit = isRksEd ? (access.can('acc.invoice.edit.use') || access.can('acc.invoice.create.use') || access.can('rb.invoicing.use')) : canCreate // Management reads only
-  const canDelete = isRksEd ? access.can('acc.invoice.delete.use') : role === 'admin'
+  const adminDelete = isRksEd ? access.can('acc.invoice.delete.use') : role === 'admin'
+  const [ownDraft, setOwnDraft] = useState(false) // SQL 4078: one's own Kinetic NVOCC draft that was never sent
+  const canDelete = adminDelete || ownDraft
   const isRks = isRksEd
   const coKind = useCompanyKind()
   // Part 5 (18 Dec): a Kinetic NVOCC invoice (opened from an NVOCC booking) keeps Kinetic's own editor, but takes three RKS rules:
@@ -273,6 +276,14 @@ export function InvoiceEditor({
   // F123 (SQL 3313, 3523): on RKS and Kinetic a proforma is locked once it is sent; Take back opens it again. The database refuses a change too.
   const sentLock = coKind !== 'fedrex' && !!row && !row.locked_at && (apprWaiting || appr?.request?.status === 'Approved')
   const locked = closed || sentLock
+  const ownId = klNvocc && !adminDelete && !locked ? row?.id : undefined
+  const sentOnce = appr?.request?.status // a draft sent for approval is not one's own to delete any more
+  useEffect(() => {
+    let on = true
+    if (!ownId) { setOwnDraft(false); return }
+    void supabase.rpc('my_draft_deletable', { p_id: ownId }).then(({ data }) => { if (on) setOwnDraft(data === true) })
+    return () => { on = false }
+  }, [ownId, sentOnce])
   const apprKind: ApprovalKind | null = row?.locked_at ? null
     : isNoteDoc(row?.doc_kind) || docType !== 'sales'
       ? (() => { const k = (docType === 'credit_note' || row?.doc_kind === 'Credit Note') ? 'Credit Note' : 'Debit Note'; return row ? (appr?.needs_final ? k : null) : setup?.[k] ? k : null })()
@@ -688,7 +699,9 @@ export function InvoiceEditor({
     setBusy(false)
     if (error) { setMsg({ ok: false, text: error.message }); return }
     const delId = row.id; const delLabel = row.erp_ref ?? 'Draft'
-    useUndo.getState().offer(`${delLabel} deleted.`, async () => { const r = await supabase.rpc('restore_invoice', { p_id: delId }); return r.error ? r.error.message : null })
+    // Undo only for somebody who may bring an invoice back
+    if (!adminDelete && !access.can('acc.invoice.restore.use')) toastOk(`${delLabel} deleted. An Admin can bring it back for 30 days.`)
+    else useUndo.getState().offer(`${delLabel} deleted.`, async () => { const r = await supabase.rpc('restore_invoice', { p_id: delId }); return r.error ? r.error.message : null })
     setDeleting(false)
     onClose()
   }

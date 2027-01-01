@@ -151,7 +151,7 @@ function StartModal({ agents, first, agent: given, month: gm, onClose, onDone }:
 }
 
 /* ── one statement ──────────────────────────────────────────────────────────────────────────────────────────────────────── */
-type Ask = { kind: 'price' | 'accept' | 'reply' | 'answer'; line: KlSoaLine } | { kind: 'add' | 'pay' | 'finalise' | 'send' } | { kind: 'undo'; group: string } | null
+type Ask = { kind: 'price' | 'accept' | 'reply' | 'answer'; line: KlSoaLine } | { kind: 'add' | 'pay' | 'finalise' | 'send' | 'takeback' } | { kind: 'undo'; group: string } | null
 
 export function SettlementDetailPage() {
   const admin = useIsAdminView()
@@ -214,6 +214,7 @@ export function SettlementDetailPage() {
     } catch (e) { setMsg({ ok: false, text: e instanceof Error ? e.message : 'The file could not be made.' }) }
   }
   const onPortal = portal && (logins ?? 0) > 0
+  const answered = live.some((l) => l.says !== 'pending' || !!l.dispute_at) // then it cannot be taken back (SQL 4078)
   const main = draft ? <Button className={tap} disabled={busy || red > 0 || !live.length} why={red ? 'Price the red lines first' : 'There are no lines yet'} onClick={() => { setLogins(null); setAsk({ kind: 'send' }); void loadAgentsOverview().then((o) => setLogins(o.missing ? -1 : o.rows.get(s.agent.id)?.portalUsers ?? 0), () => setLogins(-1)) }}>Send to agent</Button>
     : s.status === 'sent' ? <Button className={tap} disabled={busy || disputed.length > 0} why="Settle the disputed lines first" onClick={() => setAsk({ kind: 'finalise' })}>Finalise</Button>
     : s.status === 'finalised' ? <Button className={tap} disabled={busy} onClick={() => setAsk({ kind: 'pay' })}>Record a payment</Button> : null
@@ -223,8 +224,9 @@ export function SettlementDetailPage() {
       <Link to="/soa/nvocc" className={`inline-block ${link}`}>← All agent SOAs</Link>
       <PageHeader title={`SOA · ${agent} · ${title}`} tag={<><AdminOnlyTag /><Chip variant={disputed.length && s.status === 'sent' ? 'hold' : CHIP[s.status]}>{disputed.length && s.status === 'sent' ? 'Disputed' : STATUS_WORD[s.status]}</Chip></>}
         subtitle={<>{s.ref} · by booking date · {s.currency}{s.agreements.length ? ` · agreement ${s.agreements.map((a) => `${a.ref} (${a.port})`).join(', ')}` : ''}{s.sent_at ? ` · sent ${fmtDate(s.sent_at)}` : ''}</>}
-        actions={<>{ourOn && <CopyButtons label="Our copy" title="With slot cost and margin. Not for the agent." onPick={(k) => file(k, true)} />}<CopyButtons label="Agent's copy" title="Without slot cost or margin" onPick={(k) => file(k)} />{main}</>} />
+        actions={<>{ourOn && <CopyButtons label="Our copy" title="With slot cost and margin. Not for the agent." onPick={(k) => file(k, true)} />}<CopyButtons label="Agent's copy" title="Without slot cost or margin" onPick={(k) => file(k)} />{s.status === 'sent' && <Button variant="secondary" className={tap} disabled={busy || answered} why={answered ? 'The agent has answered a line already' : undefined} onClick={() => setAsk({ kind: 'takeback' })}>Take back</Button>}{main}</>} />
       {msg && <p role={msg.ok ? 'status' : 'alert'} className={`rounded-card border bg-surface px-4 py-2.5 text-fs-body ${msg.ok ? 'border-border text-text' : 'border-border text-danger'}`}>{msg.text}</p>}
+      {draft && s.taken_back && <p className="text-fs-body text-text-2">Taken back {fmtDate(s.taken_back.at)}{s.taken_back.by ? ` by ${s.taken_back.by}` : ''}: {s.taken_back.reason}</p>}
       <AgentDueNote agentId={s.agent.id} except={s.id} tick={busy ? 0 : s.lines.length + b.left} />
 
       {draft && rates.map((c) => <FxAsk key={c} cur={c} to={s.currency} busy={busy} onSave={(v) => act('kl_settlement_set_fx', { p_settlement: s.id, p_currency: c, p_rate: v }, `1 ${s.currency} = ${v} ${c}. The lines are worked out again.`)} />)}
@@ -284,6 +286,7 @@ export function SettlementDetailPage() {
       {ask?.kind === 'finalise' && <Modal open onClose={() => setAsk(null)} title={`Finalise ${title}?`} footer={<div className="flex justify-end gap-2"><Button variant="ghost" className={tap} onClick={() => setAsk(null)}>Cancel</Button><Button className={tap} disabled={busy} onClick={async () => { setAsk(null); await act('kl_settlement_finalise', { p_settlement: s.id }, 'Finalised.') }}>Finalise</Button></div>}>
         <DialogFocus /><p className="text-fs-body text-text">The lines are fixed after this. A correction goes into the next month.{pending > 0 ? ` ${pending} line${pending === 1 ? ' has' : 's have'} no answer from the agent yet.` : ''}</p></Modal>}
       {ask?.kind === 'pay' && <PayModal currency={s.currency} left={b.left} agent={agent} onClose={() => setAsk(null)} onDone={async (v, on, ref) => { const e = await act('kl_settlement_record_payment', { p_settlement: s.id, p_amount: v, p_on: on, p_ref: ref }, 'Payment recorded.'); if (!e) setAsk(null); return e }} />}
+      {ask?.kind === 'takeback' && <TextModal title={`Take back ${title} from ${agent}?`} subtitle="It becomes a draft again, so you can correct and send it. Tell the agent not to use the copy they have." label="Reason" ok="Take back" onClose={() => setAsk(null)} onDone={async (v) => { if (v.trim().length < 5) return 'Say why in a few words.'; const e = await act('kl_settlement_take_back', { p_settlement: s.id, p_reason: v.trim() }, 'Taken back. It is a draft again.'); if (!e) setAsk(null); return e }} />}
       {ask?.kind === 'undo' && <TextModal title="Take this payment off?" label="Reason" ok="Take it off" onClose={() => setAsk(null)} onDone={async (v) => { const e = await act('kl_settlement_payment_undo', { p_group: ask.group, p_reason: v }, 'The payment is taken off and the balance is open again.'); if (!e) setAsk(null); return e }} />}
     </div>
   )
@@ -374,9 +377,9 @@ function AmountsModal({ title, line, currency, note, onClose, onDone }: { title:
       {note && <label className={`${fieldLabel} sm:col-span-3`}>Note to the agent<input className={field} value={n} onChange={(e) => setN(e.target.value)} /></label>}</div>
     <p className="mt-2 text-fs-caption text-text-2">What the agent collected and is not ours is the agent’s share, less the port’s part.</p></Window>
 }
-function TextModal({ title, label, ok, onClose, onDone }: { title: string; label: string; ok: string; onClose: () => void; onDone: (v: string) => Done }) {
+function TextModal({ title, subtitle, label, ok, onClose, onDone }: { title: string; subtitle?: string; label: string; ok: string; onClose: () => void; onDone: (v: string) => Done }) {
   const [v, setV] = useState('')
-  return <Window title={title} ok={ok} disabled={!v.trim()} onClose={onClose} onOk={() => onDone(v)}><label className={fieldLabel}>{label}<textarea className={field} rows={3} value={v} onChange={(e) => setV(e.target.value)} /></label></Window>
+  return <Window title={title} subtitle={subtitle} ok={ok} disabled={!v.trim()} onClose={onClose} onOk={() => onDone(v)}><label className={fieldLabel}>{label}<textarea className={field} rows={3} value={v} onChange={(e) => setV(e.target.value)} /></label></Window>
 }
 function AnswerModal({ line, onClose, onDone }: { line: KlSoaLine; onClose: () => void; onDone: (yes: boolean, note: string) => Done }) {
   const [note, setNote] = useState('')
