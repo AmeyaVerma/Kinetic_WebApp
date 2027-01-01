@@ -2,7 +2,7 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
-## (waiting for approval) Shared sign-in settings are saved by an Admin of RKS or Kinetic
+## 2 Jan 2027: Shared sign-in settings are saved by an Admin of RKS or Kinetic
 
 Built in Kin/Rks Dev (`kr/151`).
 
@@ -22,6 +22,16 @@ Asked by siddharth, 1 Jan. Branch `siddharth/rks-freight-cert-hbl-terms`. RKS an
 **Live steps:** the website only. No SQL, no edge function. Right after it is live, siddharth issues the certificate of RKSF2627000033 first, before any other RKS certificate.
 
 **Roll back:** revert the merge commit of `siddharth/rks-freight-cert-hbl-terms`.
+
+## 1 Jan 2027: Kinetic NVOCC: Tax Invoice before the papers on a booking an Admin names
+
+Built in Kin/Rks Dev (`kr/156`). Kinetic NVOCC, KLNVO2627000062 only.
+
+- **156** The Tax Invoice of this booking can be made before its HBL, IGM no. and arrival notice are in. The booking still shows them as missing and the DO still needs its papers. Approval, payment, KYC and TDS rules stay.
+
+**Live steps:** SQL 4081, asked for by an Admin on 1 Jan. Nothing on the website.
+
+**Roll back:** run `4081_undo.sql`.
 
 ## 1 Jan 2027: Kinetic NVOCC: delete your own unsent draft, take an agent SOA back
 
