@@ -12,7 +12,7 @@ const loadSell = async (ffId: string | null, bookingId: string | null): Promise<
   return d && { missing: d.missing ?? null, lines: (d.lines ?? []).map((r) => ({ ...r, qty: Number(r.qty), rate: Number(r.rate) })) }
 }
 /** The charge the line is billed as: the company's own active Ocean Freight item. */
-const oceanItem = async (kinetic: boolean): Promise<InvoiceItem | null> => {
+export const oceanItem = async (kinetic: boolean): Promise<InvoiceItem | null> => {
   const names = kinetic ? ['OCEAN FREIGHT CHARGES', 'OCEAN FREIGHT'] : ['OCEAN FREIGHT', 'OCEAN FREIGHT CHARGES']
   const { data } = await supabase.from('invoice_items').select('id, item_code, name, sac_hsn, gst_rate, default_uom, default_currency, default_rate, applies_to').in('name', names).eq('active', true)
   const all = (data as InvoiceItem[] | null) ?? []

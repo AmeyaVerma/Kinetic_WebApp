@@ -4,7 +4,7 @@ import { agentProfit, isPrepaidTerms, savedAgentRate, type AgentRateRow } from '
 /** The booking's rates as totals for the MD view's list (Siddharth, 30 Dec: "the bookings to be seen as a list with the purchase rates and everything"): the same sums as the Rates card. */
 export type RateKey = 'sell' | 'buy' | 'paid' | 'rebate' | 'incentive' | 'profit'
 export interface RateTotals { /** what each figure comes to, per currency */ t: Record<RateKey, { cur: string; n: number }[]>; /** no profit while a sell or a buy is missing */ whole: boolean }
-export const RATE_COLUMNS: { key: RateKey; label: string }[] = [{ key: 'sell', label: 'Sell' }, { key: 'buy', label: 'Buy' }, { key: 'paid', label: 'Payable to line' }, { key: 'rebate', label: 'Rebate' }, { key: 'incentive', label: 'Incentive' }, { key: 'profit', label: 'Profit' }]
+export const RATE_COLUMNS: { key: RateKey; label: string }[] = [{ key: 'sell', label: 'Final sell' }, { key: 'buy', label: 'Buy' }, { key: 'profit', label: 'Profit' }, { key: 'incentive', label: 'Incentive' }, { key: 'paid', label: 'Payable to line' }, { key: 'rebate', label: 'Rebate' }]
 
 export function rateTotals(s: Pick<Ship, 'boxes' | 'n' | 'mbl_t'>, rows: AgentRateRow[]): RateTotals {
   const by = new Map<string, Record<RateKey, number>>(), prepaid = isPrepaidTerms(s.mbl_t, null)
@@ -16,7 +16,7 @@ export function rateTotals(s: Pick<Ship, 'boxes' | 'n' | 'mbl_t'>, rows: AgentRa
     boxes += qty
     const u = savedAgentRate(r, prepaid), a = by.get(r.currency) ?? { sell: 0, buy: 0, paid: 0, rebate: 0, incentive: 0, profit: 0 }
     if (!u.sell || !u.buy) whole = false
-    for (const [k, v] of [['sell', u.sell], ['buy', u.buy], ['paid', u.paid], ['rebate', u.rebate], ['incentive', u.incentive]] as const) if (v) { a[k] += qty * v; seen[k] = true }
+    for (const [k, v] of [['sell', u.sell], ['buy', u.buy], ['paid', u.paid], ['rebate', Math.max(Number(r.rebate_rate ?? 0), 0)], ['incentive', u.incentive]] as const) if (v) { a[k] += qty * v; seen[k] = true }
     a.profit += qty * agentProfit(u.sell, u.buy, u.incentive)
     by.set(r.currency, a)
   }

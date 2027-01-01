@@ -2,7 +2,7 @@ import { useStack } from '../ui/useTouches'
 import { callMissing } from '../../lib/touches'
 import { OldFormNote, checkVersion } from '../../lib/appVersion'
 import { groupInOrder, mixSummary } from '../../lib/containerLabel'
-import { cloneElement, isValidElement, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { cloneElement, Fragment, isValidElement, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { toNewLine, useStepFocus } from '../ui/useStepFocus'
 import { Link } from 'react-router-dom'
 import { Check, Trash2 } from 'lucide-react'
@@ -19,7 +19,7 @@ import { MasterPicker, type PickedMaster } from '../masters/MasterPicker'
 import { VoyageModal, VoyageSelect, draftFromBooking, useVesselVoyages, type VoyageRow } from '../masters/VoyagePick'
 import { PartySearchField } from '../nvocc/PartySearchField'
 import { BkCard, Chip, AdminOnlyTag, bkDate, inr, todayIst, useIsAdmin, usd } from './ui'
-import { agentProfit, agentRebate, buyMismatch, rebateLabel, type RebateDir } from '../../lib/agentRates'
+import { agentProfit, agentRebate, finalSell, payableToLine, rebateHead, type RebateDir } from '../../lib/agentRates'
 import { profitTone } from '../../lib/profitTone'
 import { AMT } from '../../lib/amountTone'
 import { missingDetails, missingText, type MissingDetail } from '../../lib/partyMissing'
@@ -46,7 +46,7 @@ const NONE: Pick = { id: null, name: '' }
 interface ContRow { type: string; no: string }
 // 16 Dec: every figure is typed: Sell, Buy, Payable to line, Rebate from agent. Buy should equal Payable to line − Rebate; a row that does not
 // is flagged, never blocked (lib/agentRates). rebate is optional so an older draft still opens.
-interface RateRow { type: string; sell: string; buy: string; paid: string; rebate?: string; /** 2270: incentive per container */ incentive?: string }
+interface RateRow { type: string; /** 1 Jan: the ocean freight per container; the final sell is this plus the incentive (lib/rebate) */ sell: string; buy: string; /** older drafts only: worked out now */ paid: string; rebate?: string; /** 2270: incentive per container */ incentive?: string }
 const optNum = (v: string | undefined) => (v === '' || v === undefined ? null : Number(v) || 0)
 type Mode = 'Sea FCL' | 'Sea LCL' | 'Air'
 
@@ -318,7 +318,7 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
       received_on: form.receivedOn || null, // step 1 of this booking's own lifecycle
       cutoff: form.mode.startsWith('Sea') && form.bookingType === 'Export' ? cutoffAt(form.cutoff ?? '', form.cutoffTime ?? '') : null, // India time; without an hour, the end of that day
       customer_reference: form.customerRef.trim() || null, note: form.notes.trim() || null,
-      rates: rates.map((x) => ({ container_type: x.type, currency: 'USD', sell_rate: Number(x.sell) || 0, buy_rate: Number(x.buy) || 0, rebate_rate: agentRebate(optNum(x.rebate), false), line_paid_rate: optNum(x.paid), incentive_rate: Math.max(Number(x.incentive) || 0, 0), rebate_direction: rb.dir, rebate_party_id: rb.party.id })),
+      rates: rates.map((x) => ({ container_type: x.type, currency: 'USD', sell_rate: finalSell(optNum(x.sell), optNum(x.incentive)) ?? 0, buy_rate: Number(x.buy) || 0, rebate_rate: agentRebate(optNum(x.rebate), false), line_paid_rate: payableToLine(optNum(x.buy), optNum(x.rebate)), incentive_rate: Math.max(Number(x.incentive) || 0, 0), rebate_direction: rb.dir, rebate_party_id: rb.party.id })),
     }
     const ref = createFfShipment({
       mode: form.mode as FfMode, bookingType: form.bookingType,
@@ -623,48 +623,48 @@ function Field({ label, children, pending, error, wide }: { label: string; child
   )
 }
 
-const RATE_KEYS = ['sell', 'buy', 'paid', 'rebate', 'incentive'] as const
+const RATE_KEYS = ['sell', 'incentive', 'buy', 'rebate'] as const
+const RATE_NAME = { sell: 'Ocean freight', incentive: 'Incentive', buy: 'Buy', rebate: 'Rebate' } as const
 const belowZero = (v: string | undefined) => (v ?? '').trim().startsWith('-')
 
 function RatesStep({ form, set }: { form: Form; set: <K extends keyof Form>(k: K, v: Form[K]) => void }) {
   const types = [...new Set(form.cons.map((c) => c.type.trim()).filter(Boolean))]
   const rows: RateRow[] = types.map((t) => form.rates.find((r) => r.type === t) ?? { type: t, sell: '', buy: '', paid: '', rebate: '', incentive: '' })
   const qty = (t: string) => form.cons.filter((c) => c.type.trim() === t).length
-  const upd = (t: string, k: 'sell' | 'buy' | 'paid' | 'rebate' | 'incentive', v: string) => set('rates', rows.map((r) => (r.type === t ? { ...r, [k]: v.replace(/[^0-9.-]/g, '').replace(/(?!^)-/g, '') } : r)))
-  const tot = (k: 'sell' | 'buy' | 'paid' | 'rebate' | 'incentive') => rows.reduce((s, r) => s + (Number(r[k]) || 0) * qty(r.type), 0)
-  const rb = form.rebate ?? { dir: 'from' as RebateDir, party: NONE }
-  const expected = (r: RateRow) => buyMismatch(optNum(r.buy), optNum(r.paid), optNum(r.rebate), false, rb.dir)
-  const rebHead = rebateLabel(rb.dir, rb.party.name || (rb.dir === 'from' ? form.agent.name || 'agent' : ''))
-  const sign = rb.dir === 'to' ? '+' : '−'
+  const upd = (t: string, k: (typeof RATE_KEYS)[number], v: string) => set('rates', rows.map((r) => (r.type === t ? { ...r, [k]: v.replace(/[^0-9.-]/g, '').replace(/(?!^)-/g, '') } : r)))
+  const sum = (f: (r: RateRow) => number | null) => rows.reduce((s, r) => s + (f(r) ?? 0) * qty(r.type), 0), tot = (k: 'buy' | 'rebate' | 'incentive') => sum((r) => optNum(r[k]))
+  const sellOf = (r: RateRow) => finalSell(optNum(r.sell), optNum(r.incentive)), paidOf = (r: RateRow) => payableToLine(optNum(r.buy), optNum(r.rebate))
+  const rb = form.rebate ?? { dir: 'from' as RebateDir, party: NONE }, rebHead = rebateHead(rb.dir, rb.party.id, rb.party.name), profit = agentProfit(sum(sellOf), tot('buy'), tot('incentive'))
   return (
     <BkCard title="Rates" tag={<AdminOnlyTag />}>
       {!rows.length ? <p className="bk-muted text-[13px]">Add containers first, or set the rates on the booking's Rates tab after saving.</p> : (
         <>
           <div className="overflow-x-auto">
           <table className="min-w-[46rem] bk-table">
-            <thead><tr><th>Type</th><th className="text-right">Qty</th><th className="text-right">Sell (USD)</th><th className="text-right">Buy (USD)</th><th className="text-right">Payable to line (USD)</th><th className="text-right">{rebHead} (USD)</th><th className="text-right">Incentive (USD)</th></tr></thead>
+            <thead><tr><th>Type</th><th className="text-right">Qty</th><th className="text-right">Ocean freight (USD)</th><th className="text-right">Incentive (USD)</th><th className="text-right">Final sell (USD)</th><th className="text-right">Buy (USD)</th><th className="text-right">{rebHead} (USD)</th><th className="text-right">Payable to line (USD)</th></tr></thead>
             <tbody>
               {rows.map((r) => (
                 <tr key={r.type}>
                   <td className="bk-mono">{r.type}</td>
                   <td className="bk-mono text-right">{qty(r.type)}</td>
-                  {(['sell', 'buy', 'paid', 'rebate', 'incentive'] as const).map((k) => {
-                    const off = k === 'buy' ? expected(r) : null
-                    return (
-                      <td key={k} className="w-[15%]">
-                        <input className={`bk-input bk-mono text-right ${AMT[k]} ${off !== null ? 'border-warn ring-1 ring-warn/60' : ''}`} inputMode="decimal" aria-label={`${k} per ${r.type}`} value={r[k] ?? ''} onChange={(e) => upd(r.type, k, e.target.value)} />
-                        {off !== null && <p className="mt-1 text-right text-[10px] font-semibold text-warn">Should be {usd(off)}</p>}
+                  {RATE_KEYS.map((k) => (
+                    <Fragment key={k}>
+                      <td className="w-[15%]">
+                        <input className={`bk-input bk-mono text-right ${AMT[k]}`} inputMode="decimal" aria-label={`${RATE_NAME[k]} per ${r.type}`} value={r[k] ?? ''} onChange={(e) => upd(r.type, k, e.target.value)} />
                         {belowZero(r[k]) && <p className="bk-danger mt-1 text-right text-[10px]" role="alert">Not below zero</p>}
-                        {k === 'sell' && lossPerBox(optNum(r.sell), optNum(r.buy), optNum(r.incentive)) !== null && <p className="bk-amber mt-1 text-right text-[11px] font-semibold" style={{ whiteSpace: 'nowrap' }} role="status">{usd(lossPerBox(optNum(r.sell), optNum(r.buy), optNum(r.incentive)))} loss each</p>}
                       </td>
-                    )
-                  })}
+                      {k === 'incentive' && <td className={`bk-mono text-right ${AMT.sell}`}>{sellOf(r) === null ? '–' : usd(sellOf(r)!)}
+                        {lossPerBox(sellOf(r), optNum(r.buy), optNum(r.incentive)) !== null && <p className="bk-amber mt-1 text-right text-[11px] font-semibold" style={{ whiteSpace: 'nowrap' }} role="status">{usd(lossPerBox(sellOf(r), optNum(r.buy), optNum(r.incentive)))} loss each</p>}</td>}
+                      {k === 'rebate' && <td className={`bk-mono text-right ${AMT.paid}`}>{paidOf(r) === null ? '–' : usd(paidOf(r)!)}</td>}
+                    </Fragment>
+                  ))}
                 </tr>
               ))}
             </tbody>
           </table>
           </div>
-          <p className="bk-caption mt-2">Per container, none required. Totals: sell <b className="amt-sell"><RollFigure value={usd(tot('sell'))} /></b>, buy <b className="amt-buy"><RollFigure value={usd(tot('buy'))} /></b>, payable to line <b className="amt-line"><RollFigure value={usd(tot('paid'))} /></b>, {rebHead.replace(/^Rebate/, 'rebate')} <b className="amt-rebate"><RollFigure value={usd(tot('rebate'))} /></b>, incentive <b className="amt-incentive"><RollFigure value={usd(tot('incentive'))} /></b>, profit (sell − buy − incentive) <b className={`font-semibold ${profitTone(agentProfit(tot('sell'), tot('buy'), tot('incentive')))}`}><RollFigure value={usd(agentProfit(tot('sell'), tot('buy'), tot('incentive')))} /></b>. Buy should equal payable to line {sign} rebate (collect); a prepaid booking uses sell and buy only.</p>
+          <p className="bk-caption mt-2">Per container, none required. Totals: final sell <b className="amt-sell"><RollFigure value={usd(sum(sellOf))} /></b>, buy <b className="amt-buy"><RollFigure value={usd(tot('buy'))} /></b>, profit <b className={`font-semibold ${profitTone(profit)}`}><RollFigure value={usd(profit)} /></b>, incentive <b className="amt-incentive"><RollFigure value={usd(tot('incentive'))} /></b>, payable to line <b className="amt-line"><RollFigure value={usd(sum(paidOf))} /></b>, {rebHead.replace(/^Rebate/, 'rebate')} <b className="amt-rebate"><RollFigure value={usd(tot('rebate'))} /></b>. Final sell = ocean freight + incentive. Profit = ocean freight − buy. Payable to line = buy + rebate.</p>
+          {tot('buy') > 0 && <p className="bk-note bk-note-warn mt-2" role="status" data-testid="new-buy-lock">Buy will be saved as {rows.filter((r) => optNum(r.buy)).map((r) => `${usd(optNum(r.buy)!)} per ${r.type}`).join(', ')}. It cannot be changed after the booking is saved, by anyone.</p>}
         </>
       )}
     </BkCard>
@@ -713,7 +713,7 @@ function ReviewRates({ form }: { form: Form }) {
     <div className="mt-3" data-testid="review-rates">
       <p className="bk-label flex items-center gap-2">Rates, saved with the booking <AdminOnlyTag /></p>
       {rows.map((r) => {
-        const n = form.cons.filter((c) => c.type.trim() === r.type).length, sell = optNum(r.sell), buy = optNum(r.buy), profit = agentProfit(n * (sell ?? 0), n * (buy ?? 0), n * (optNum(r.incentive) ?? 0))
+        const n = form.cons.filter((c) => c.type.trim() === r.type).length, sell = finalSell(optNum(r.sell), optNum(r.incentive)), buy = optNum(r.buy), profit = agentProfit(n * (sell ?? 0), n * (buy ?? 0), n * (optNum(r.incentive) ?? 0))
         return (
           <p key={r.type} className="mt-1 text-[13px]"><b className="bk-mono font-semibold">{n} × {r.type}</b>: sell <span className="amt-sell">{sell ? usd(sell) : 'not entered'}</span>, buy <span className="amt-buy">{buy ? usd(buy) : 'not entered'}</span>
             {sell && buy ? <>, <span className={profit < 0 ? 'bk-danger font-semibold' : ''}>{profit < 0 ? `a loss of ${usd(-profit)} on all containers. Check the sell and the buy.` : `profit ${usd(profit)}`}</span></> : null}</p>

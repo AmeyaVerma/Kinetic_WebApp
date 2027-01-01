@@ -1,28 +1,14 @@
 import { supabase } from './supabaseClient'
-import { rebateDirOf, type RebateDir } from './rebate'
+import { payableToLine, rebateDirOf, type RebateDir } from './rebate'
 
-export { agentSideRebate, bookingRebate, buyMismatch, rebateDirOf, rebateLabel, type RebateDir } from './rebate'
+export { agentSideRebate, bookingRebate, finalSell, oceanOf, payableToLine, rebateDirOf, rebateHead, rebateLabel, type RebateDir } from './rebate'
 
 /**
- * Agent rates (Siddharth, 16 Dec 2026). One place for the card, the SOA screens and the statement.
- *
- * Every figure is typed; nothing is filled in by the system.
- * Collect shipment, per container type: Sell / unit, Buy / unit, Payable to line / unit, Rebate from agent / unit, all typed.
- *   Check (never a block): Buy should equal Payable to line − Rebate from agent; a row where it does not is flagged with the expected Buy.
- *   Profit = Sell − Buy (the typed Buy).
- * Prepaid shipment: only Sell and Buy. Payable to line and the rebate are not used. Profit = Sell − Buy.
- * No field is required: a blank counts as 0 and never blocks a save.
- * The database keeps every figure as typed from SQL 1243 on (the 0850/1164 trigger that worked the rebate out is removed).
- *
- * 19 Dec (Ameya, SQL 1975): the rebate has a direction and a party from the parties master.
- *   From = we receive it (blank party = the booking's agent, which is how every older rate reads). Buy should be Payable to line − Rebate.
- *   To   = we pay it to the party. Buy should be Payable to line + Rebate (the rebate paid out is part of our cost).
- *   Profit stays Sell − Buy, so the rebate reaches the profit through the typed Buy either way.
- *   Only a From rebate whose party is blank or the agent's own party is money the agent owes us (agent SOA, debit note, statements).
- *
- * 20 Dec (Ameya, SQL 2270): an Incentive per unit on every row (prepaid and collect). Profit = Sell − Buy − Incentive everywhere
- * the rate profit is shown (booking rates, Rates tab, Finance estimated GP, unbilled jobs, agent money report). Admin only, like the rest.
- * The agent statements and SOA keep Sell − Buy: that is what the agent settles with us, and the incentive is our own cost.
+ * Agent rates, per container type. One place for the card, the SOA screens and the statement. Admins only, by the database.
+ * January changes 1 to 3 (Siddharth, 2 Jan 2027, SQL 4082): ocean freight and incentive are typed and together are the final sell; the buy is typed once and
+ * then locked for everyone; the rebate is typed; payable to line = buy + rebate, worked out by the database. Profit = final sell − incentive − buy.
+ * The rebate has a direction and a party (SQL 1975): only a From rebate with no party, or the agent's own, is money the agent owes us, and on a Prepaid
+ * booking it does not go on the agent's SOA.
  */
 
 /** Rebate from the agent for one unit (or one total): as typed, never below 0; 0 on a prepaid shipment. */
@@ -47,16 +33,10 @@ export const freightKind = (t: { hbl_freight_terms?: string | null; mbl_freight_
   return ((t.mbl_freight_terms ?? '').trim() || (t.freight_terms ?? '').trim()) === 'Collect' ? 'Collect' : 'Not set'
 }
 
-/** Payable to line of a saved row: the saved figure, else (older rows) buy + rebate when a rebate was saved, else blank. */
-export const savedPayableToLine = (row: { buy_rate: number | null; rebate_rate: number | null; line_paid_rate?: number | null }) =>
-  row.line_paid_rate !== null && row.line_paid_rate !== undefined
-    ? Number(row.line_paid_rate)
-    : Number(row.rebate_rate ?? 0) > 0 ? Number(row.buy_rate ?? 0) + Number(row.rebate_rate) : null
-
-/** One saved row, per unit, as typed. Prepaid: no Payable to line and no rebate. */
+/** One saved row, per unit. Prepaid: no rebate from the agent. */
 export const savedAgentRate = (row: { sell_rate: number | null; buy_rate: number | null; rebate_rate: number | null; line_paid_rate?: number | null; incentive_rate?: number | null }, prepaid: boolean) => ({
   sell: Number(row.sell_rate ?? 0), buy: Number(row.buy_rate ?? 0), incentive: Math.max(Number(row.incentive_rate ?? 0), 0),
-  paid: prepaid ? null : savedPayableToLine(row), rebate: agentRebate(Number(row.rebate_rate ?? 0), prepaid),
+  paid: payableToLine(Number(row.buy_rate ?? 0), Number(row.rebate_rate ?? 0)), rebate: agentRebate(Number(row.rebate_rate ?? 0), prepaid),
 })
 
 export interface AgentRateRow {

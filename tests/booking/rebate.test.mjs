@@ -1,17 +1,21 @@
 // 19 Dec (Ameya, SQL 1975): the rebate is From or To a party. Buy check, label and the agent's share.
 // Run: node tests/booking/rebate.test.mjs
-import { agentSideRebate, bookingRebate, buyMismatch, rebateDirOf, rebateLabel } from '../../src/lib/rebate.ts'
+import { agentSideRebate, bookingRebate, finalSell, oceanOf, payableToLine, rebateHead, rebateDirOf, rebateLabel } from '../../src/lib/rebate.ts'
 
 let bad = 0
 const eq = (a, b, m) => { if (JSON.stringify(a) !== JSON.stringify(b)) { console.error('FAIL', m, '=>', JSON.stringify(a), 'expected', JSON.stringify(b)); bad++ } }
-// Buy check: From = Payable − Rebate (as before), To = Payable + Rebate
-eq(buyMismatch(790, 1053, 263, false), null, 'From: 1053 − 263 = 790 matches (default is From, older callers unchanged)')
-eq(buyMismatch(790, 1053, 263, false, 'from'), null, 'From: matches')
-eq(buyMismatch(800, 1053, 263, false, 'from'), 790, 'From: flags the Buy that would match')
-eq(buyMismatch(1100, 1000, 100, false, 'to'), null, 'To: 1000 + 100 = 1100 matches')
-eq(buyMismatch(900, 1000, 100, false, 'to'), 1100, 'To: flags 1100')
-eq(buyMismatch(900, 1000, 100, true, 'to'), null, 'prepaid: no check')
 // labels
+// 1 Jan 2027 (Siddharth): the sell is ocean freight + incentive; his own example, 1158 with an incentive of 100
+eq(oceanOf(1158, 100), 1058, 'a saved sell of 1158 with an incentive of 100 is an ocean freight of 1058')
+eq(finalSell(1058, 100), 1158, 'ocean freight + incentive = final sell')
+eq(finalSell(1158, null), 1158, 'no incentive: the ocean freight is the final sell')
+eq(finalSell(null, null), null, 'nothing typed: no sell')
+eq(oceanOf(0, 0), null, 'no sell saved: no ocean freight')
+eq(payableToLine(1079, 25), 1104, 'payable to line = buy + rebate')
+eq(payableToLine(700, null), 700, 'no rebate: the buy')
+eq(payableToLine(null, 50), null, 'no buy: no payable')
+eq(rebateHead('from', null, 'X'), 'Rebate', 'the agent\'s rebate')
+eq(rebateHead('to', 'p', 'ABC'), 'Rebate to ABC', 'another party by name')
 eq(rebateLabel('from', 'Acme Lines'), 'Rebate from Acme Lines', 'from label')
 eq(rebateLabel('to', 'ABC Traders'), 'Rebate to ABC Traders', 'to label')
 eq(rebateLabel('from', null), 'Rebate from agent', 'blank party on From = agent')
