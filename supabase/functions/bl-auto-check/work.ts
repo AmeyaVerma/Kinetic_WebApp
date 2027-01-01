@@ -3,7 +3,7 @@
 import { READER_VERSION, type BlRead } from '../_shared/bl/blParse.ts'
 import { RKS_DETAILS, type OwnDetails } from '../_shared/bl/blOwnDetails.ts'
 import type { BookingFacts } from '../_shared/bl/blCompare.ts'
-import { planBlSync, planHblSi, type BookingNow, type SyncPlan } from '../_shared/bl/blSyncPlan.ts'
+import { OTHER_SHIPMENT, otherShipment, planBlSync, planHblSi, type BookingNow, type SyncPlan } from '../_shared/bl/blSyncPlan.ts'
 import { containerFillOps, containersOnBoth, DOC_NAME, oneDocOnly, oneDocPlan, oneDocText, type BoxOp, type BoxRow, type DocSlot } from '../_shared/bl/blPair.ts'
 
 export { READER_VERSION }
@@ -47,6 +47,8 @@ export function decide(hbl: BlRead, second: BlRead, secondSlot: 'MBL' | 'SI', sh
   const on = containersOnBoth(hbl, second)
   const ops = containerFillOps(rows, on.both)
   const list = (xs: SyncPlan['issues']) => xs.map((x) => `${x.area}: ${x.text}`)
+  // kr/149: a BL of another shipment gives nothing, its containers neither; a person can still take them
+  if (plan.other) return { plan, patch: {}, ops: [], issues: null, status: 'discrepancies', detail: [OTHER_SHIPMENT, ...list(plan.issues)] }
   // 19 Dec (Ameya: "if a container is just on one bl Flag it"): never added, always recorded with the booking's check
   const have = new Set(rows.map((r) => String(r.container_no ?? '').replace(/\s+/g, '').toUpperCase()))
   const oneDoc = oneDocOnly(on, secondSlot)
@@ -94,10 +96,11 @@ export function bookedCount(v: unknown): number | null {
  * an MBL where one or both are drafts give the containers printed on both. Only Container info is touched: no booking field is filled
  * from a draft. Nothing already in Container info is overwritten, and a number already there is never added again.
  */
-export function decideOneDoc(reads: Partial<Record<DocSlot, BlRead | null>>, rows: BoxRow[], booked: unknown = null): OneDocDecision | null {
+export function decideOneDoc(reads: Partial<Record<DocSlot, BlRead | null>>, rows: BoxRow[], booked: unknown = null, ship: ShipRow | null = null): OneDocDecision | null {
   const want = bookedCount(booked)
   const p = oneDocPlan(reads, want)
   if (!p) return null
+  if (ship && otherShipment(reads.HBL ?? reads.HBL_DRAFT, factsOf(ship, rows))) return { from: p.from, ops: [], boxes: [], flags: [], countIssue: null, status: 'nothing new', detail: [OTHER_SHIPMENT] }
   const have = new Set(rows.map((r) => String(r.container_no ?? '').replace(/\s+/g, '').toUpperCase()))
   const flags = p.flags.map((f) => `${f.no} is on the ${f.on} but not on the ${f.missing}${have.has(f.no) ? ' (it is already in Container info)' : ', so it was not added to Container info'}`)
   const from = `from the ${p.from.map((s) => DOC_NAME[s]).join(' and ')}`

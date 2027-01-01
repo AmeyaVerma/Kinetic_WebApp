@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs'
 import { linesFromItems, parseBl, containersAnywhere } from '../../src/lib/blParse.ts'
 import { compareHblSi } from '../../src/lib/blCompare.ts'
 import { containersOnBoth, containerFillOps, ctypeCode, oneDocOnly, oneDocText } from '../../src/lib/blPair.ts'
-import { decide } from '../../supabase/functions/bl-auto-check/work.ts'
+import { decide, decideOneDoc } from '../../supabase/functions/bl-auto-check/work.ts'
 import { planHblSi, planBlSync } from '../../src/lib/blSyncPlan.ts'
 import { RKS_DETAILS } from '../../src/lib/blOwnDetails.ts'
 
@@ -105,6 +105,18 @@ for (const f of ['blParse', 'blCompare', 'blSyncPlan', 'blOwnDetails', 'blPair',
   let srv = ''
   try { srv = readFileSync(new URL(`../../supabase/functions/_shared/bl/${f}.ts`, import.meta.url), 'utf8') } catch { /* missing */ }
   eq(srv.replace(/^\/\/ GENERATED.*\n/, '').replace(/from '(\.\/[A-Za-z]+)'/g, "from '$1.ts'"), app.replace(/from '(\.\/[A-Za-z]+)'/g, "from '$1.ts'"), `server copy of ${f}.ts is up to date (run: node scripts/bl-shared.mjs)`)
+}
+
+// kr/149 (A13): the server takes no container from the BL of another shipment, with a second BL or alone
+{
+  const d1 = (x, y) => it(x, y[0], y[1])
+  const hh = { ...read([d1(40, [800, 'B/L NO: RKSHBL1']), d1(40, [600, 'MSCU1234566 SEAL: ML778899 40HC 600 CARTONS 12,500.00 KGS'])]), shipper: 'ACME EXPORTS', consignee: 'BRIGHT IMPORTS LLP', vessel: 'MSC ANNA', voyage: '412W' }
+  const ship = { id: 'x', tenant_id: 't', ref: 'R', booking_type: 'Export', shipper: 'Zenith Metals', consignee: 'Coral Foods', vessel_name: 'EVER GOLDEN', voyage_no: '099E' }
+  const a1 = decide(hh, hh, 'MBL', ship, []), a2 = decideOneDoc({ HBL: hh }, [], 1, ship)
+  eq([a1.ops.length, Object.keys(a1.patch).length, a1.status], [0, 0, 'discrepancies'], 'two BLs of another shipment: nothing taken')
+  eq([a2.ops.length, a2.status], [0, 'nothing new'], 'one BL of another shipment: nothing taken')
+  const same = { ...ship, vessel_name: 'MSC ANNA' }
+  eq([decide(hh, hh, 'MBL', same, []).ops.length, decideOneDoc({ HBL: hh }, [], 1, same).ops.length], [1, 1], 'the vessel fits: taken as before')
 }
 
 if (bad) { console.error(`${bad} failed`); process.exit(1) }

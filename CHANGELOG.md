@@ -2,6 +2,19 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 1 Jan 2027: RKS and Kinetic: no invoice of 0, no containers from a wrong BL, waiting proformas on Home
+
+Built in Kin/Rks Dev (`kr/149`). RKS and Kinetic.
+
+- **149** An invoice or note with a total of 0 cannot be sent for approval or created; the page says why and Save draft still works.
+- A House BL whose shipper, consignee, vessel and voyage are all different from the booking gives nothing: not its fields, not its containers. The BL check says that it looks like another shipment and offers "Take the containers anyway". The automatic check on the server follows the same rule.
+- When the line leaves our phone, mail, GST or PAN off the MBL, that is an amber note and the booking is filled. A wrong one, or one missing on our own House BL, still stops it.
+- RKS: "My work today" of whoever does the accounts has two more lines, "Proformas not sent for approval" and "Approved proformas, not paid yet". Each opens the Invoicing list on exactly those; the list's Status has "Proforma to be paid" for the second.
+
+**Live steps:** the website, then the edge function `bl-auto-check`. No database change.
+
+**Roll back:** revert the merge commit of `kr/149`, then deploy `bl-auto-check` from the commit before it.
+
 ## 1 Jan 2027: RKS and Kinetic: who to call today
 
 Built in Kin/Rks Dev (`kr/145`). RKS and Kinetic, My page and Sales. Admins only.
