@@ -2,6 +2,16 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## (waiting for approval) Shared sign-in settings are saved by an Admin of RKS or Kinetic
+
+Built in Kin/Rks Dev (`kr/151`).
+
+- **151** The sign-in settings are one set for the whole app, so an Admin of RKS or Kinetic saves them. A company keeps its own settings. No screen changes.
+
+**Live steps:** SQL 4079, nothing on the website.
+
+**Roll back:** run `4079_undo.sql`.
+
 ## 1 Jan 2027: Kinetic NVOCC: delete your own unsent draft, take an agent SOA back
 
 Built in Kin/Rks Dev (`kr/150`). Kinetic NVOCC only.
