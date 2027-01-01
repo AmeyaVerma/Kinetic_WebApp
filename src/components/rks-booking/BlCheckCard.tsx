@@ -6,8 +6,8 @@ import { confirmBlCheck, listBlChecks, runBlCheck, type BlCheck } from '../../li
 import { BL_FIELDS, type BlRead } from '../../lib/blParse'
 import { checkRules, compareHblMbl, compareHblSi, compareWithBooking, type BookingFacts, type BlRule, type CompareRow, type RowStatus } from '../../lib/blCompare'
 import { loadBlRules } from '../../lib/blRules'
-import { planBlSync, planHblSi, SYNC_LABEL, type SyncField } from '../../lib/blSyncPlan'
-import { applyBlSync, bookingNow, hasSomethingToSync, lastSync, outcomeText, type SecondDoc, type SyncOutcome } from '../../lib/blSync'
+import { OTHER_SHIPMENT, otherShipment, planBlSync, planHblSi, SYNC_LABEL, type SyncField } from '../../lib/blSyncPlan'
+import { applyBlSync, bookingNow, containersToAdd, hasSomethingToSync, lastSync, outcomeText, takeContainers, type SecondDoc, type SyncOutcome } from '../../lib/blSync'
 import { siReadOf } from '../../lib/blAuto'
 import { cleanRead, READER_VERSION } from '../../lib/blParse'
 import { useOwnBlDetails } from '../../lib/blOwn'
@@ -122,6 +122,26 @@ export function BlCheckCard({ shipment: f, files, onChanged }: { shipment: FfShi
       if (!o.nothing) { await load(); onChanged() }
     } finally { setSyncing(false) }
   }, [last, second, plan, f.dbId, load, onChanged])
+  // kr/149: the HBL of another shipment gives nothing by itself; its containers only when a person takes them
+  const foreign = useMemo(() => !!now && otherShipment(last.HBL?.read, facts), [now, last, facts])
+  const [canTake, setCanTake] = useState(false)
+  useEffect(() => {
+    let live = true
+    setCanTake(false)
+    const h = last.HBL
+    if (foreign && f.dbId && h) void containersToAdd(f.dbId, h.read, second?.read ?? h.read).then((y) => { if (live) setCanTake(y) }, () => undefined)
+    return () => { live = false }
+  }, [foreign, last, second, f.dbId, boxes])
+  const take = async () => {
+    const h = last.HBL
+    if (!f.dbId || !h || syncing) return
+    setSyncing(true)
+    try {
+      const o = await takeContainers(f.dbId, h, second, plan)
+      setOutcome(o)
+      if (!o.nothing) { await load(); onChanged() }
+    } finally { setSyncing(false) }
+  }
   // nothing disagrees and everything was confirmed: fill the booking by itself (once per pair of reads)
   useEffect(() => {
     const h = last.HBL; const m = second
@@ -166,6 +186,11 @@ export function BlCheckCard({ shipment: f, files, onChanged }: { shipment: FfShi
     <BkCard title="BL check" tag={failing.length ? <span className="text-[12px] font-medium text-accent-coral">{failing.length} rule{failing.length === 1 ? '' : 's'} not met</span> : undefined}>
       <div className="space-y-3" data-testid="bl-check-card">
         {!last.HBL && !last.MBL && <p className="text-[12.5px] text-muted">Upload the HBL or MBL (PDF, scan or photo) and it is read here by itself. Nothing has been read yet.</p>}
+        {foreign && <div className="space-y-2 rounded-btn border border-accent-coral/50 bg-accent-coral/10 px-3 py-2 text-[12.5px] text-accent-coral" role="status" data-testid="bl-other-shipment">
+          <p className="flex items-start gap-2 font-semibold"><ShieldAlert size={14} className="mt-0.5 shrink-0" /><span>{OTHER_SHIPMENT}</span></p>
+          {canTake && canTeach && <div className="flex flex-wrap items-center gap-2"><Button size="sm" variant="secondary" disabled={syncing} onClick={() => void take()} data-testid="bl-take-anyway">{syncing ? 'Taking…' : 'Take the containers anyway'}</Button><span className="text-[11.5px] text-muted">Only if this is the right BL. Nothing else is changed.</span></div>}
+          {!plan && outcome && <p className={outcome.error ? 'text-accent-coral' : 'text-heading'}>Booking: {outcomeText(outcome)}.</p>}
+        </div>}
         {plan && <SyncBlock plan={plan} second={secondName} outcome={outcome} synced={synced} syncing={syncing} onFill={() => void sync('manual')} />}
         <OneDocFlag boxes={oneDoc} have={boxes.map((b) => String(b.no ?? '').replace(/\s+/g, '').toUpperCase()).filter(Boolean)} />
         {failing.length > 0 && (
@@ -346,19 +371,23 @@ const SOURCE: Record<string, string> = { auto: 'by itself', manual: 'with Fill a
 
 /** 18 Dec: the discrepancies to bring to their attention, and the fill of the booking once there are none. */
 function SyncBlock({ plan, second, outcome, synced, syncing, onFill }: { plan: ReturnType<typeof planBlSync>; second: 'MBL' | 'SI'; outcome: SyncOutcome | null; synced: Awaited<ReturnType<typeof lastSync>>; syncing: boolean; onFill: () => void }) {
-  const tone = plan.issues.length ? 'border-accent-coral/50 bg-accent-coral/10' : plan.unconfirmed.length ? 'border-wa/50 bg-wa/10' : 'border-ok/40 bg-ok/10'
+  const tone = plan.issues.length ? 'border-accent-coral/50 bg-accent-coral/10' : plan.unconfirmed.length || plan.notes.length ? 'border-wa/50 bg-wa/10' : 'border-ok/40 bg-ok/10'
   const willFill = Object.keys(plan.patch).length
   return (
     <div className={`space-y-1.5 rounded-btn border px-3 py-2 text-[12.5px] ${tone}`} data-testid="bl-sync">
       {plan.issues.length > 0 && <>
-        <p className="font-semibold text-accent-coral">{plan.issues.length} discrepanc{plan.issues.length === 1 ? 'y' : 'ies'} to check. The booking is not filled from the BLs until they are fixed. Containers printed on both are still added to Container info.</p>
+        <p className="font-semibold text-accent-coral">{plan.issues.length} discrepanc{plan.issues.length === 1 ? 'y' : 'ies'} to check. The booking is not filled from the BLs until they are fixed.{plan.other ? '' : ' Containers printed on both are still added to Container info.'}</p>
         <ul className="m-stagger space-y-0.5 text-accent-coral" style={STAGGER_120}>{plan.issues.map((x, i) => <li key={i} className="flex items-start gap-2"><AlertTriangle size={13} className="mt-0.5 shrink-0" /><span><b>{x.area}:</b> {x.text}</span></li>)}</ul>
       </>}
       {plan.unconfirmed.length > 0 && <>
         <p className={`font-semibold ${plan.issues.length ? 'text-heading' : 'text-wa'}`}>{plan.issues.length ? 'Also not confirmed' : 'Nothing disagrees, but these could not be confirmed. Check them on the PDF.'}</p>
         <ul className="m-stagger space-y-0.5 text-wa" style={STAGGER_120}>{plan.unconfirmed.map((x, i) => <li key={i} className="flex items-start gap-2"><HelpCircle size={13} className="mt-0.5 shrink-0" /><span><b>{x.area}:</b> {x.text}</span></li>)}</ul>
-        {!plan.issues.length && <div className="pt-1"><Button size="sm" disabled={syncing} onClick={onFill} data-testid="bl-sync-fill-anyway">{syncing ? 'Filling…' : 'Fill anyway'}</Button> <span className="text-[11.5px] text-muted">Fills only empty booking fields and Container info.</span></div>}
+        {!plan.issues.length && !plan.other && <div className="pt-1"><Button size="sm" disabled={syncing} onClick={onFill} data-testid="bl-sync-fill-anyway">{syncing ? 'Filling…' : 'Fill anyway'}</Button> <span className="text-[11.5px] text-muted">Fills only empty booking fields and Container info.</span></div>}
       </>}
+      {plan.notes.length > 0 && <div data-testid="bl-sync-notes">
+        <p className="font-semibold text-wa">Left off the line's MBL. This does not stop the booking from being filled; ask the line to add it if it is needed.</p>
+        <ul className="space-y-0.5 text-wa">{plan.notes.map((x, i) => <li key={i} className="flex items-start gap-2"><HelpCircle size={13} className="mt-0.5 shrink-0" /><span><b>{x.area}:</b> {x.text}</span></li>)}</ul>
+      </div>}
       {plan.ready && <p className="flex items-center gap-2 text-ok"><CheckCircle2 size={14} /> HBL and {second} checked: nothing disagrees.{syncing ? ' Filling the booking…' : ''}</p>}
       {!outcome && !plan.issues.length && willFill > 0 && <p className="text-[11.5px] text-muted">Would fill: {Object.keys(plan.patch).map((k) => SYNC_LABEL[k as SyncField]).join(', ')}.</p>}
       {outcome && <p className={outcome.error ? 'text-accent-coral' : 'text-heading'}>Booking: {outcomeText(outcome)}.</p>}

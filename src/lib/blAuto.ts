@@ -124,7 +124,7 @@ export async function readStale(f: FfShipment, files: DocFile[], state: BlState,
 export async function fillIfClean(f: FfShipment, state: BlState): Promise<SyncOutcome | null> {
   const { plan, last } = state
   const second = secondOf(state)
-  if (!f.dbId || !plan || !last.HBL || !second) return null
+  if (!f.dbId || !plan || plan.other || !last.HBL || !second) return null
   let o: SyncOutcome
   if (plan.ready) {
     if (!(await hasSomethingToSync(f.dbId, last.HBL.read, second.read, plan))) return null
