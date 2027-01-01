@@ -3,7 +3,7 @@
 import { linesFromItems, parseBl, junk, weightNum } from '../../src/lib/blParse.ts'
 import { containerAgreement, sameCType, compareHblMbl, agreedWeight, sameParty, printedOn, agreedText } from '../../src/lib/blCompare.ts'
 import { ownDetailIssues, RKS_DETAILS, fixOcrOwn } from '../../src/lib/blOwnDetails.ts'
-import { planBlSync } from '../../src/lib/blSyncPlan.ts'
+import { otherShipment, planBlSync } from '../../src/lib/blSyncPlan.ts'
 import { applyShown, layoutKeyOf, sameLayout, teachFieldOf } from '../../src/lib/blTeach.ts'
 
 let bad = 0
@@ -56,6 +56,22 @@ eq(p.patch.hbl_no, 'RKSHBL1', 'fills HBL no')
 eq(p.patch.mbl_no, 'MEDU123456', 'fills MBL no')
 eq(p.patch.number_of_containers, '2', 'fills number of containers')
 eq(p.patch.hs_code, '030617', 'fills HS code')
+
+// kr/149 (A29): what the line left off its MBL is a note; the booking is filled all the same. Anything wrong, or missing on our own HBL, still stops it
+const noBox = bl('MEDU123456', 'PSA45538', RKS.replace(/GST:.*$/, '').split('\n')); noBox.delivery_agent = null; noBox.delivery_agent_block = null; noBox._text = String(noBox._text).replaceAll('27AAOCR7670N1ZE', '').replaceAll('AAOCR7670N', '')
+const pn = planBlSync(hbl, noBox, facts, {}, RKS_DETAILS)
+eq([pn.issues, pn.notes.map((n) => n.text), pn.ready, pn.patch.mbl_no], [[], ['GST missing', 'PAN missing'], true, 'MEDU123456'], 'GST and PAN left off the MBL: a note, and filled')
+const wrongGst = { ...mbl, consignee_block: RKS.replace('27AAOCR7670N1ZE', '27ABCDE1234F1Z5') }
+eq(planBlSync(hbl, wrongGst, facts, {}, RKS_DETAILS).issues.some((i) => i.text.startsWith('GST wrong')), true, 'a wrong GST on the MBL still stops it')
+const hblNo = { ...hbl, delivery_agent_block: 'RKS GLOBAL LOGISTICS PVT LTD', _text: 'x' }
+eq(planBlSync(hblNo, mbl, facts, {}, RKS_DETAILS).issues.some((i) => i.area === 'HBL delivery agent' && i.text === 'GST missing'), true, 'missing on the HBL still stops it')
+
+// kr/149 (A13): all four different = another shipment; one that fits, or one not known on the booking, is not
+const far = { ...facts, shipper: 'Zenith Metals', consignee: 'Coral Foods LLP', vessel: 'EVER GOLDEN', voyage: '099E' }
+eq(otherShipment(hbl, far), true, 'all four differ')
+for (const [k, v] of [['shipper', facts.shipper], ['consignee', facts.consignee], ['vessel', 'MSC ANNA'], ['voyage', '412W'], ['shipper', ''], ['voyage', null]]) eq(otherShipment(hbl, { ...far, [k]: v }), false, `${k} = ${v}: not another shipment`)
+const po = planBlSync(hbl, mbl, far, {}, RKS_DETAILS)
+eq([po.other, po.ready], [true, false], 'the plan says so'); eq(p.other, false, 'the right BL is not another shipment')
 
 const mblSeal = bl('MEDU123456', 'PSA99999', RKS.split('\n'))
 const p2 = planBlSync(hbl, mblSeal, facts, {}, RKS_DETAILS)

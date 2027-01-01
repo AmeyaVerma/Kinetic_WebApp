@@ -14,6 +14,19 @@ export interface FreeBox { ffId: string; ref: string; customer: string; line: st
 interface DueShip { id: string; ref: string; customer: string; eta: string }
 export interface CountLine { key: string; title: string; n: number; one: string; to: string; urgent?: boolean }
 
+/** A28: how many of RKS's own proformas stand where (lib/proformaState). `unpaid` are approved, with money still to come. */
+export interface OpenProformas { unsent: number; unpaid: number }
+/** The Status of the Invoicing list that holds the approved ones still to be paid, whether due, overdue or part paid. */
+export const PF_TO_PAY = 'Proforma to be paid'
+export function countProformas(words: (string | null)[]): OpenProformas {
+  return { unsent: words.filter((w) => w === 'Not sent for approval').length, unpaid: words.filter((w) => w === 'Unpaid' || w === 'Overdue' || w === 'Part paid').length }
+}
+/** Two grouped lines of "My work today", never one for each proforma. */
+export const proformaLines = (p: OpenProformas | null | undefined): CountLine[] => (p ? [
+  { key: 'pfunsent', title: 'Proformas not sent for approval', n: p.unsent, one: 'proforma', to: '/accounts?type=Proforma&status=Not%20sent%20for%20approval' },
+  { key: 'pfunpaid', title: 'Approved proformas, not paid yet', n: p.unpaid, one: 'proforma', to: `/accounts?type=Proforma&status=${encodeURIComponent(PF_TO_PAY)}` },
+] : [])
+
 /** Line and vendor invoices of a booking that hang on no sales invoice (sales_yet_to_make). `billed` (SQL 4037): the sales invoices and proformas already there for freight or local charges. */
 export interface ToMake { ff_id: string | null; /** a Kinetic NVOCC booking */ booking_ref?: string | null; ref: string; customer: string | null; freight: number; local: number; other: number; billed?: Billed[] }
 /** One that is there: `waiting` is a proforma with the approvers, which takes no purchase before they answer. */

@@ -371,7 +371,7 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
     const plan = bl?.plan
     const pick = (list: Issue[]) => list.filter((x) => x.slot === slot || x.slot === 'both')
     const issues = plan ? pick(plan.issues) : []
-    const unconf = plan ? pick(plan.unconfirmed) : []
+    const unconf = plan ? pick(plan.unconfirmed) : [], notes = plan ? pick(plan.notes) : []
     const line = (x: Issue, kind: 'issue' | 'unconf', i: number) => {
       const field = teachFieldOf(x.area, x.key)
       return (
@@ -388,8 +388,8 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
         {busyMsg ? <p className="text-muted" role="status">{busyMsg}</p>
           : !mine ? <p className="text-muted">Not read yet.</p>
           : !plan ? <p className="text-muted">{mine.read._scanned ? 'No text could be read on this file, even by OCR. Check it by eye.' : `Read. The checks run once the ${other} is in too.`}</p>
-          : !issues.length && !unconf.length ? <p className="flex items-center gap-1.5 text-ok"><CheckCircle2 size={13} /> Checked: nothing on this {slot} disagrees.</p>
-          : <ul className="space-y-1">{issues.map((x, i) => line(x, 'issue', i))}{unconf.map((x, i) => line(x, 'unconf', i))}</ul>}
+          : !issues.length && !unconf.length && !notes.length ? <p className="flex items-center gap-1.5 text-ok"><CheckCircle2 size={13} /> Checked: nothing on this {slot} disagrees.</p>
+          : <ul className="space-y-1">{issues.map((x, i) => line(x, 'issue', i))}{unconf.map((x, i) => line(x, 'unconf', i))}{notes.map((x, i) => <li key={`note${i}`} className="flex !flex-nowrap items-start gap-2 bk-amber"><HelpCircle size={13} className="mt-0.5 shrink-0" /><span><b>{x.area}:</b> {x.text}. The booking is filled all the same.</span></li>)}</ul>}
       </div>
     )
   }

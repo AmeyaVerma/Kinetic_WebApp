@@ -7,7 +7,7 @@ import { useCurrentUser } from '../../store/useAuthStore'
 import { useAccess, useFreightRights } from '../../lib/access'
 import { firstName } from '../../lib/firstName'
 import { withWish } from '../../lib/season'
-import { myWork, isUrgent, shortDate, waitingOnOthers, whenChip, type CountLine, type WorkFacts, type WorkRow } from '../../lib/myWork'
+import { myWork, isUrgent, proformaLines, shortDate, waitingOnOthers, whenChip, type CountLine, type WorkFacts, type WorkRow } from '../../lib/myWork'
 import { useFeature } from '../../lib/features'
 import { klWaiting, klWork, oneList } from '../../lib/klWork'
 import { useKlBlPending } from '../kinetic/KlBlPending'
@@ -20,6 +20,7 @@ import { LinkSuggestionsCard, useLinkSuggestions } from '../finance/LinkSuggesti
 import { useFreightNotRaised } from '../finance/FreightNotRaised'
 import { useSalesYetToMake } from '../finance/SalesYetToMake'
 import { useZohoLate } from '../finance/ZohoNotBooked'
+import { useOpenProformas } from './openProformas'
 import { LEAVE_MS, rksMotion } from '../../lib/doneMotion'
 import { AllDoneShip, useSlide } from '../ui/doneMotion'
 import { MoreRows, SplitBar } from '../ui/rksCards'
@@ -72,6 +73,7 @@ export function StaffWorkHome({ cards, kl }: { cards: HomeCards; kl?: { actions:
   const awaiting = useAwaitingApprovals(money)
   const links = useLinkSuggestions(money && !kl)
   const zoho = useZohoLate(money && cards.has('zoho'))
+  const pfs = useOpenProformas(money && !kl)
   const pendency = useIcdPendency(cards.has('pendency'))
   const offload = useEmptyOffload(true)
 
@@ -133,10 +135,10 @@ export function StaffWorkHome({ cards, kl }: { cards: HomeCards; kl?: { actions:
     kl: !!kl, today, me: lanes, people: dos.data?.people ?? {}, dos: (dos.data?.rows ?? []).filter((r) => !kl || !!r.arrived_on || r.started || !!r.eta && r.eta <= addDays(today, 10)), odex: odex?.rows ?? [], jobs: jobs?.rows ?? [], releaseBl: release ?? [], freight: freight?.rows ?? [], toMake: toMake ?? [],
     sentBack: (awaiting ?? []).filter((r) => r.status === 'Rejected' || r.status === 'Changed'),
     boxes: free ?? [], usual, passes: passes.rows ?? [],
-    counts: [...(counts ?? []), ...(zoho ? [{ key: 'zoho', title: 'Not booked in Zoho yet', n: zoho.length, one: 'document', to: '/finance', urgent: zoho.some((z) => z.state === 'late') }] : [])],
-  }), [kl, today, lanes, dos.data, odex, jobs, release, freight, toMake, awaiting, free, usual, passes.rows, counts, zoho])
+    counts: [...(counts ?? []), ...proformaLines(pfs), ...(zoho ? [{ key: 'zoho', title: 'Not booked in Zoho yet', n: zoho.length, one: 'document', to: '/finance', urgent: zoho.some((z) => z.state === 'late') }] : [])],
+  }), [kl, today, lanes, dos.data, odex, jobs, release, freight, toMake, awaiting, free, usual, passes.rows, counts, pfs, zoho])
   // everything arrives together, then draws once: a list that grows under the finger is pressed wrong
-  const whole = [dos.data, passes.rows, odex, jobs, freight, toMake, awaiting, zoho, free, release, counts].every((x) => x !== undefined) && (!kl || !!nv.data && (!docs || !!nvBl.count || !!nvBl.error))
+  const whole = [dos.data, passes.rows, odex, jobs, freight, toMake, awaiting, zoho, pfs, free, release, counts].every((x) => x !== undefined) && (!kl || !!nv.data && (!docs || !!nvBl.count || !!nvBl.error))
   const ready = lanes.loaded && (whole || waited)
   const customerAnswers = useFeature('portal_rules')
   const nvData = nv.data, nvBlN = nvBl.count?.n ?? 0, nvBlRed = nvBl.count?.red ?? 0
@@ -151,7 +153,7 @@ export function StaffWorkHome({ cards, kl }: { cards: HomeCards; kl?: { actions:
   // a list that could not be read (null) may hide work, so then the plain words stay
   const lost = (on: boolean, x: unknown) => on && x === null
   const allRead = whole && clean === lane && !err && !dos.err && !passes.failed && (!kl || !nv.failed && !nvBl.error) && !lost(doOn, dos.data) && !lost(docs && cards.has('odex'), odex) && !lost(cards.has('joborders'), jobs)
-    && !lost(money && cards.has('freight'), freight) && !lost(money, toMake) && !lost(money, awaiting) && !lost(money && cards.has('zoho'), zoho)
+    && !lost(money && cards.has('freight'), freight) && !lost(money, toMake) && !lost(money, awaiting) && !lost(money && cards.has('zoho'), zoho) && !lost(money && !kl, pfs)
 
   const calm = ready && !rows.length && allRead, sail = useRef({ on: true, was: false }) // the ship crosses on opening and after a line finished here; when a later read brings the empty list back it is simply there
   useEffect(() => { if (!calm && sail.current.was) sail.current.on = false; sail.current.was = calm }, [calm])
